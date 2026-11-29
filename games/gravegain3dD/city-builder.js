@@ -881,6 +881,123 @@ export function buildFuturisticDC(scene) {
     addBox(M.neonCyan, 52, 12.2, 13, 36, 0.4, 0.4);
   }
 
+  // ---- 3B. MORE WASHINGTON, D.C. CIVIC LANDMARKS ----
+  // Union Station: monumental Beaux-Arts concourse with a bright 2847 arrival canopy.
+  {
+    const x = 176, z = 101;
+    addBox(M.marbleDark, x, 0.32, z, 38, 0.64, 24, 0, true, { kind: 'plaza', vaultable: true });
+    addBox(M.marble, x, 5.4, z, 30, 10.2, 17, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x, 10.7, z, 25, 1.0, 14);
+    addSphere(M.marble, x, 12.8, z, 10, 5.2, 10);
+    addCyl(M.neonGold, x, 15.4, z, 2.6, 1.0);
+    for (let i = -5; i <= 5; i++) {
+      const px = x + i * 2.35;
+      addBox(M.glassDark, px, 4.7, z - 8.65, 1.25, 6.5, 0.28);
+      addBox(M.marble, px, 5.3, z - 8.9, 1.5, 7.7, 0.38);
+    }
+    addBox(M.neonCyan, x, 9.6, z - 9.15, 28, 0.34, 0.22);
+    addBox(M.marble, x, 0.35, z - 14, 18, 0.7, 3, 0, true, { kind: 'steps', vaultable: true });
+  }
+
+  // Supreme Court: a classical temple front facing the Capitol district.
+  {
+    const x = 218, z = 4;
+    addBox(M.marbleDark, x, 0.30, z, 30, 0.6, 22, 0, true, { kind: 'plaza', vaultable: true });
+    addBox(M.marble, x, 5.0, z + 3, 23, 9, 14, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x, 10.1, z - 5.3, 28, 1.2, 8);
+    addBox(M.marble, x, 11.5, z - 8.2, 28, 1.8, 2.4);
+    for (let i = -5; i <= 5; i++) {
+      addCyl(M.marble, x + i * 2.35, 5.2, z - 7.1, 0.72, 9.6);
+    }
+    addBox(M.marble, x, 12.8, z - 7.2, 29, 0.45, 3.0);
+    for (let s = 0; s < 4; s++) {
+      addBox(M.marble, x, 0.22 + s * 0.33, z - 14 + s * 1.05, 22 + s * 2.0, 0.44, 1.15, 0, true, { kind: 'steps', vaultable: true });
+    }
+    addBox(M.neonGold, x, 13.2, z - 8.8, 16, 0.18, 0.18);
+  }
+
+  // Library of Congress: a copper-lit reading-room dome and broad marble wings.
+  {
+    const x = 218, z = -31;
+    addBox(M.marbleDark, x, 0.28, z, 31, 0.56, 22, 0, true, { kind: 'plaza', vaultable: true });
+    addBox(M.marble, x, 4.5, z, 24, 8.2, 17, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x - 13, 3.2, z, 7, 5.8, 14, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x + 13, 3.2, z, 7, 5.8, 14, 0, true, { kind: 'landmark', vaultable: false });
+    addCyl(M.marble, x, 9.4, z, 14, 2.1);
+    addSphere(M.marble, x, 12.3, z, 13.2, 8.2, 13.2);
+    addCyl(M.neonGold, x, 16.6, z, 3.1, 1.0);
+    addSphere(M.neonGold, x, 18.1, z, 1.2, 1.2, 1.2);
+    for (let i = -4; i <= 4; i++) {
+      addBox(M.glassDark, x + i * 2.4, 3.8, z - 8.65, 1.15, 5.4, 0.25);
+    }
+    addBox(M.neonCyan, x, 7.0, z - 8.85, 22, 0.28, 0.2);
+  }
+
+  // National Archives: restrained marble facade and a luminous Declaration vault.
+  {
+    const x = -14, z = 18;
+    addBox(M.marbleDark, x, 0.24, z, 32, 0.48, 18, 0, true, { kind: 'plaza', vaultable: true });
+    addBox(M.marble, x, 4.2, z + 2.0, 24, 7.2, 12, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x, 8.0, z - 5.0, 29, 1.1, 6);
+    for (let i = -5; i <= 5; i++) {
+      addCyl(M.marble, x + i * 2.35, 4.5, z - 5.0, 0.64, 7.8);
+    }
+    addBox(M.neonGold, x, 9.2, z - 7.7, 28, 0.22, 0.24);
+    addBox(M.holoBlue, x, 3.2, z + 8.2, 6.2, 4.4, 0.35);
+    addBox(M.neonCyan, x, 5.7, z + 8.0, 7.0, 0.20, 0.45);
+    for (let s = 0; s < 3; s++) addBox(M.marble, x, 0.2 + s * 0.32, z - 12 + s * 1.1, 24 + s * 2, 0.4, 1.1, 0, true, { kind: 'steps', vaultable: true });
+  }
+
+  // National Cathedral: Georgetown's neo-Gothic twin towers and rose window.
+  {
+    const x = -204, z = 165;
+    addBox(M.cobble, x, 0.26, z, 32, 0.52, 48, 0, true, { kind: 'plaza', vaultable: true });
+    addBox(M.marble, x, 7.0, z + 5, 19, 13, 30, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x, 12.9, z - 9, 27, 2.2, 11, 0, true, { kind: 'landmark', vaultable: false });
+    for (const side of [-1, 1]) {
+      const tx = x + side * 9;
+      addBox(M.marble, tx, 12, z - 11, 6, 24, 7, 0, true, { kind: 'landmark', vaultable: false });
+      addBox(M.marble, tx, 26, z - 11, 4.6, 6, 5.4);
+      addCyl(M.marble, tx, 30, z - 11, 1.0, 4.2);
+      addCyl(M.neonPurple, tx, 32.6, z - 11, 0.22, 1.2);
+    }
+    addCyl(M.neonPurple, x, 12, z - 14.8, 4.5, 0.24);
+    addCyl(M.marble, x, 12, z - 15.0, 2.5, 0.28);
+    addBox(M.marble, x, 0.4, z - 21, 16, 0.8, 4, 0, true, { kind: 'steps', vaultable: true });
+  }
+
+  // Kennedy Center: a bright river-facing performing arts pavilion.
+  {
+    const x = -86, z = 94;
+    addBox(M.marbleDark, x, 0.25, z, 34, 0.5, 27, 0, true, { kind: 'plaza', vaultable: true });
+    addBox(M.marble, x, 5.2, z, 27, 9.4, 18, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, x, 10.2, z, 30, 1.0, 21);
+    addBox(M.glassDark, x, 4.6, z - 9.2, 23, 6.5, 0.28);
+    for (let i = -5; i <= 5; i++) {
+      addCyl(M.marble, x + i * 2.5, 5.0, z - 10.3, 0.62, 10.0);
+    }
+    addBox(M.neonPink, x, 10.8, z - 10.7, 27, 0.26, 0.26);
+    addBox(M.neonGold, x, 12.2, z + 11.4, 10, 0.3, 0.3);
+  }
+
+  // FDR and MLK memorial gardens: low stone walls, water channels, and illuminated inscriptions.
+  for (const site of [
+    { id: 'fdr', x: -84, z: -65, color: M.neonGreen },
+    { id: 'mlk', x: -8, z: -63, color: M.neonGold }
+  ]) {
+    addCyl(M.marbleDark, site.x, 0.24, site.z, 21, 0.48, true, { kind: 'plaza', vaultable: true });
+    addCyl(M.water, site.x, 0.42, site.z, 12, 0.12);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI * 0.25 + i * Math.PI * 0.5;
+      const px = site.x + Math.cos(a) * 8.2;
+      const pz = site.z + Math.sin(a) * 8.2;
+      addBox(M.marble, px, 1.8, pz, 5.2, 3.2, 2.0, a, true, { kind: 'memorial_stone', vaultable: false });
+      addBox(site.color, px, 3.5, pz, 2.4, 0.14, 0.14, a);
+    }
+    addCyl(M.marble, site.x, 1.6, site.z, 2.2, 2.8, true, { kind: 'monument', vaultable: false });
+    addSphere(site.color, site.x, 3.4, site.z, 1.1, 1.1, 1.1);
+  }
+
   // ---- 4. ELEVATED MAG-RAIL MONORAIL ALONG K STREET (Z = 118) ----
   {
     const railY = 10.5;

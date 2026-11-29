@@ -1637,9 +1637,9 @@
     },
     {
       "slug": "gravegain3dD",
-      "title": "GraveGain3dD: Earth Civilian Simulator",
-      "capsule": "images/capsules/gravegain3d-d.svg",
-      "description": "Explore a living, neon-soaked Washington, D.C. in Earth 2847: hijack and fly hover-cars, run timed Fixer gigs and Cyber-Cab fares, evade adaptive Metro-Sec pursuits, upgrade your loadout, and uncover 12 Earth Exodus Lore Shards across iconic landmarks.",
+      "title": "GraveGain 3dD: Earth Criminal Simulator",
+      "capsule": "images/capsules/gravegain3d-d-v2.webp",
+      "description": "Explore neon-soaked Washington, D.C. in Earth 2847: hijack and fly hover-cars, run Fixer gigs and Cyber-Cab fares, evade Metro-Sec, and hunt 12 lore shards. Satirical alternate history gives your self-appointed envoy automatic release after arrests and free healthcare.",
       "genre": "Action",
       "tags": [
         "Open World",

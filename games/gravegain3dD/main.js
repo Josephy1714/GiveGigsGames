@@ -1,4 +1,4 @@
-// GraveGain3dD: Earth Civilian Simulator — Futuristic Washington, D.C.
+// GraveGain 3dD: Earth Criminal Simulator — Futuristic Washington, D.C.
 // Built on the GraveGain3dC Babylon.js 9.37.0 Engine
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
@@ -66,6 +66,7 @@ const ui = {
   districtSub: document.getElementById('district-sub'),
   clock: document.getElementById('game-clock'),
   stars: document.getElementById('wanted-stars'),
+  heatPill: document.getElementById('heat-state'),
   cash: document.getElementById('cash-val'),
   shards: document.getElementById('shards-val'),
   hpVal: document.getElementById('hp-val'),
@@ -99,6 +100,16 @@ const ui = {
   weaponCard: document.querySelector('.weapon-card'),
   missionList: document.getElementById('mission-log-list'),
   loreList: document.getElementById('lore-codex-list'),
+  careerRank: document.getElementById('career-rank'),
+  careerRep: document.getElementById('career-rep'),
+  careerProgress: document.getElementById('career-progress'),
+  careerGigs: document.getElementById('career-gigs'),
+  careerFares: document.getElementById('career-fares'),
+  careerHijacks: document.getElementById('career-hijacks'),
+  careerKills: document.getElementById('career-kills'),
+  careerDistance: document.getElementById('career-distance'),
+  careerHeat: document.getElementById('career-heat'),
+  careerReleases: document.getElementById('career-releases'),
   toastStack: document.getElementById('toast-stack'),
   compass: document.getElementById('hud-compass'),
   mobileMissionPill: document.getElementById('mobile-mission-pill'),
@@ -563,7 +574,7 @@ const state = {
   noiseEvent: { x: 0, z: 0, radius: 0, level: 0, t: -999 },
   lastKnownPos: null,
   ownedVehicles: [],
-  playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0 },
+  playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0, diplomaticReleases: 0 },
   gigOffers: [],
   activeGigTimers: {},
   repairCostsPaid: 0,
@@ -1022,16 +1033,12 @@ function ensureBustOverlay() {
   return bustOverlay;
 }
 
-// Slice 4: BUSTED — freeze, fade, fine, disarm reserves, relocate, immunity.
+// Diplomatic immunity: Metro-Sec detains the player briefly, then releases them without charges or penalties.
 function bustPlayer() {
-  const hadGig = state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length;
-  if (hadGig) failMission('busted'); // Slice 5: busted fails the active gig (60s cooldown).
   if (state.playerVehicle) toggleVehicle();
-  state.bustFreeze = 2.5;
+  state.bustFreeze = 1.6;
   ensureBustOverlay().style.opacity = '0.55';
-  const fine = Math.max(50, Math.round(state.cash * 0.10));
-  addCash(-fine); // receipt via the cash-delta readout
-  for (const w of WEAPONS) if (Number.isFinite(w.ammo)) w.ammo = 0; // zero reserve ammo, keep owned guns
+  state.playerStats.diplomaticReleases = (Number(state.playerStats.diplomaticReleases) || 0) + 1;
   let best = null, bestD = Infinity;
   for (const g of [...GARAGES, ...KIOSKS]) {
     const d = Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z);
@@ -1050,23 +1057,21 @@ function bustPlayer() {
   state.wantedCooldown = 0;
   state.bustedCooldown = 10; // immunity window
   feel.trauma = 0;
-  showBanner(`BUSTED · METRO-SEC DETAINMENT (-₡${fine.toLocaleString()})`, '#f87171', 4.0);
+  showBanner('DIPLOMATIC IMMUNITY · RELEASED WITHOUT CHARGES', '#67e8f9', 4.0);
   saveProgress();
 }
 
-// Slice 4: WASTED — itemized hospital fee.
+// Envoy health plan: full treatment is covered by the player's self-created diplomatic post.
 function wastedFlow() {
   if (state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length) failMission('killed'); // Slice 5
-  const fee = Math.max(0, Math.round(state.cash * ECONOMY.hospitalRate));
   if (state.playerVehicle) toggleVehicle();
   state.hp = MAX_PLAYER_HP;
-  state.armor = 25;
+  state.armor = 50;
   state.wanted = 0;
   state.heat = 0;
   state.heatState = 'clean';
   state.searchTimer = 0;
   state.wantedCooldown = 0;
-  addCash(-fee);
   feel.traversal = null;
   state.playerPos.set(-12, 0.12, 22);
   state.playerVel.set(0, 0, 0);
@@ -1074,7 +1079,7 @@ function wastedFlow() {
   feel.onFootVz = 0;
   addTrauma(0.6);
   flashVignette('hit-hp', 0.55);
-  showBanner(`FLATLINED · MED-DRONE EVAC (-₡${fee.toLocaleString()})`, '#ef4444', 4.0);
+  showBanner('ENVOY HEALTH PLAN · FULL MED-DRONE CARE COVERED ₡0', '#67e8f9', 4.0);
   saveProgress();
 }
 
@@ -1704,7 +1709,7 @@ function damagePlayer(dmg) {
   flashVignette(shielded ? 'hit-armor' : 'hit-hp', 0.25);
 
   if (state.hp <= 0) {
-    // GTA-style Wasted / Flatlined respawn (Slice 4: itemized hospital fee)!
+    // GTA-style Wasted / Flatlined respawn, now covered by the envoy health plan.
     wastedFlow();
   }
 }
@@ -2162,6 +2167,7 @@ function minimapZoomStep(delta) {
 }
 
 function updateMapLists() {
+  updateCareerDossier();
   const services = document.getElementById('map-service-list');
   if (!services.childElementCount) {
     for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS]]) {
@@ -2207,6 +2213,42 @@ function updateMapLists() {
       </div>`;
     }).join('');
   }
+}
+
+function updateCareerDossier() {
+  const stats = state.playerStats || {};
+  const count = (value) => Math.max(0, Math.floor(Number(value) || 0));
+  const gigs = new Set(state.completedMissions).size;
+  const fares = count(stats.faresCompleted);
+  const hijacks = count(stats.hijacks);
+  const takedowns = count(stats.kills);
+  const releases = count(stats.diplomaticReleases);
+  const miles = Math.max(0, Number(stats.distanceDriven) || 0) / 1609.344;
+  const wantedMinutes = Math.max(0, Number(stats.timeWanted) || 0) / 60;
+  const rep = gigs * 250 + fares * 65 + hijacks * 25 + takedowns * 10 + Math.floor(miles * 20);
+  const ranks = [
+    { name: 'UNKNOWN', at: 0 },
+    { name: 'GETAWAY DRIVER', at: 250 },
+    { name: 'FIXER REGULAR', at: 700 },
+    { name: 'DISTRICT OPERATOR', at: 1450 },
+    { name: 'UNDERWORLD ACE', at: 2600 },
+    { name: 'NEO-DC LEGEND', at: 4200 }
+  ];
+  let rankIndex = 0;
+  for (let i = 1; i < ranks.length; i++) if (rep >= ranks[i].at) rankIndex = i;
+  const rank = ranks[rankIndex];
+  const next = ranks[rankIndex + 1];
+  ui.careerRank.textContent = rank.name;
+  ui.careerRep.textContent = `${rep.toLocaleString()} REP`;
+  ui.careerProgress.value = next ? Math.round((rep - rank.at) / (next.at - rank.at) * 100) : 100;
+  ui.careerProgress.setAttribute('aria-valuetext', next ? `${next.at - rep} reputation to ${next.name}` : 'Maximum reputation rank');
+  ui.careerGigs.textContent = `${gigs} / ${MISSIONS.length}`;
+  ui.careerFares.textContent = fares.toLocaleString();
+  ui.careerHijacks.textContent = hijacks.toLocaleString();
+  ui.careerKills.textContent = takedowns.toLocaleString();
+  ui.careerDistance.textContent = `${miles.toFixed(1)} mi`;
+  ui.careerHeat.textContent = `${wantedMinutes.toFixed(1)} min`;
+  ui.careerReleases.textContent = releases.toLocaleString();
 }
 
 // ---- HUD & Title Buttons ----
@@ -3419,16 +3461,9 @@ engine.runRenderLoop(() => {
   const heatShown = Math.max(0, Math.round(state.heat));
   ui.stars.textContent = '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) + (state.heat > 0 ? ` ·${heatShown}` : '');
   ui.stars.classList.toggle('hot', state.wanted > 0);
-  if (!ui.heatPill) {
-    const pill = document.createElement('span');
-    pill.id = 'heat-state';
-    pill.style.cssText = 'font-size:11px;letter-spacing:2px;padding:2px 8px;border:1px solid #38bdf8;border-radius:999px;color:#38bdf8;';
-    ui.stars.after(pill);
-    ui.heatPill = pill;
-  }
   const pillLabel = state.heatState.toUpperCase() + (state.wanted > 0 ? ` ·${state.wanted}` : '');
   if (ui.heatPill.textContent !== pillLabel) ui.heatPill.textContent = pillLabel;
-  ui.heatPill.style.display = state.heatState === 'clean' ? 'none' : 'inline-block';
+  ui.heatPill.classList.toggle('hidden', state.heatState === 'clean');
   ui.heatPill.style.color = state.wanted > 0 ? '#f87171' : '#38bdf8';
   ui.heatPill.style.borderColor = state.wanted > 0 ? '#f87171' : '#38bdf8';
   ui.cash.textContent = `₡${state.cash.toLocaleString()}`;

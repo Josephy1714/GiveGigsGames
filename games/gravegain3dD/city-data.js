@@ -1,4 +1,4 @@
-// GraveGain3dD: Earth Civilian Simulator (2847) — Neo-Washington, D.C. World Blueprint
+// GraveGain 3dD: Earth Criminal Simulator (2847) — Neo-Washington, D.C. World Blueprint
 // Coordinate system: X = West(-) to East(+), Z = South(-) to North(+), Y = Up(+)
 
 export const WORLD_BOUNDS = { minX: -230, maxX: 230, minZ: -215, maxZ: 215 };
@@ -437,7 +437,15 @@ export const LANDMARKS = [
   { id: 'jefferson', name: 'Jefferson Bio-Rotunda', x: -46, z: -97, icon: '◎', color: '#f472b6' },
   { id: 'pentagon', name: 'Neo-Pentagon', x: -76, z: -168, icon: '⬠', color: '#f97316' },
   { id: 'launchpad', name: 'LuckyStarShip420 Pad', x: 158, z: -167, icon: '🚀', color: '#22d3ee' },
-  { id: 'airspace', name: 'Smithsonian Holo-Hall', x: 52, z: -20, icon: '✦', color: '#a78bfa' }
+  { id: 'airspace', name: 'Smithsonian Holo-Hall', x: 52, z: -20, icon: '✦', color: '#a78bfa' },
+  { id: 'union_station', name: 'Union Station', x: 176, z: 101, icon: '🚉', color: '#fbbf24' },
+  { id: 'supreme_court', name: 'Supreme Court', x: 218, z: 4, icon: '⚖', color: '#e2e8f0' },
+  { id: 'library_congress', name: 'Library of Congress', x: 218, z: -31, icon: '📚', color: '#fcd34d' },
+  { id: 'archives', name: 'National Archives', x: -14, z: 18, icon: '▤', color: '#cbd5e1' },
+  { id: 'cathedral', name: 'National Cathedral', x: -204, z: 165, icon: '✝', color: '#c4b5fd' },
+  { id: 'kennedy_center', name: 'Kennedy Center', x: -86, z: 94, icon: '♫', color: '#fda4af' },
+  { id: 'fdr_memorial', name: 'FDR Memorial', x: -84, z: -65, icon: '🪨', color: '#86efac' },
+  { id: 'mlk_memorial', name: 'MLK Memorial', x: -8, z: -63, icon: '✊', color: '#fde68a' }
 ];
 
 // Pay 'n' Cloak garages (drive in to repair, respray, and clear Wanted stars)
@@ -466,7 +474,6 @@ export const ECONOMY = {
   cloakBase: 75,
   cloakPerStar: 60,
   repairPerHull: 2,
-  hospitalRate: 0.10,
   fareBase: 40,
   farePerUnit: 1.1,
   impoundFee: 150,
@@ -515,7 +522,7 @@ export const RAMP_TRUCK_ROUTES = [
 // 12 Hidden GraveGain 2847 Lore Shards across Neo-Washington DC
 export const LORE_SHARDS = [
   { id: 0, x: 0, z: 16, title: 'Washington Spire Log #01', text: 'In 2847, eight centuries after LuckyStarShip420 broke orbit, the Spire orbital rings still relay deep-space telemetry across the Mall.' },
-  { id: 1, x: 136, z: 0, title: 'Capitol Rotunda Decree', text: 'Senate Resolution 2847-G declared Earth Civilian Status sovereign for every resident rebuilding Neo-Washington below the orbital tether.' },
+  { id: 1, x: 136, z: 0, title: 'Envoy Credential #001', text: 'Satirical alternate-history file: a paperwork loophole accidentally created by Donald Trump in November 2026 lets you declare yourself Earth’s Special Diplomatic Envoy to the GraveGain universe. Your self-created post triggers automatic release after every Metro-Sec arrest and covers all medical care. This is fictional worldbuilding, not real law.' },
   { id: 2, x: -132, z: 0, title: 'Lincoln Memorial Plaque', text: 'Someone projected "WE ARE STILL HERE" across the Lincoln frieze the night the first 2847 sky-elevators locked their gates.' },
   { id: 3, x: -17, z: 54, title: 'Executive Fence Leak', text: 'Leaked White House Citadel memo: Metro-Sec drone wings doubled patrols to keep scavengers away from South Bank relay dishes.' },
   { id: 4, x: -46, z: -90, title: 'Tidal Basin Blossom Note', text: 'Inside the Tidal Basin Bio-Dome, engineered 2847 cherry trees bloom year-round on purified Potomac fusion-scrubber mist.' },

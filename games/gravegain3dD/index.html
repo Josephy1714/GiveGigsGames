@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>GraveGain3dD: Earth Civilian Simulator — Neo-Washington D.C.</title>
+  <title>GraveGain 3dD: Earth Criminal Simulator — Neo-Washington D.C.</title>
   <link rel="stylesheet" href="game.css" />
   <link rel="stylesheet" href="../_shared/gravegain.css" />
 </head>
@@ -120,13 +120,16 @@
   <div id="overlay">
     <div class="title-card">
       <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
-      <h1>GRAVEGAIN 3D D</h1>
-      <h2>EARTH CIVILIAN SIMULATOR · NEO-WASHINGTON D.C.</h2>
+      <h1>GRAVEGAIN 3DD</h1>
+      <h2>EARTH CRIMINAL SIMULATOR · NEO-WASHINGTON D.C.</h2>
       <p class="lore-blurb">
         Eight centuries after the colony ark <strong>LuckyStarShip420</strong> broke orbit, Earth 2847 still rebuilds.
         Futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
         cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
         run underground Fixer gigs, collect 12 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
+      </p>
+      <p class="lore-blurb alternate-history">
+        <strong>Satirical alternate history:</strong> Donald Trump accidentally creates a sovereign-citizen paperwork loophole in November 2026. You use it to appoint yourself Earth’s Special Diplomatic Envoy to the GraveGain universe: Metro-Sec must release you after every arrest, and your self-created envoy post covers all healthcare. <em>Fictional worldbuilding, not real law.</em>
       </p>
       <div class="landmark-pills">
         <span>Washington Spire</span>
@@ -182,6 +185,22 @@
             <summary>City services</summary>
             <div id="map-service-list"></div>
           </details>
+          <section class="career-dossier" aria-label="Criminal career dossier">
+            <div class="career-heading">
+              <div><span class="career-kicker">NEO-DC UNDERWORLD</span><strong id="career-rank">UNKNOWN</strong></div>
+              <span id="career-rep">0 REP</span>
+            </div>
+            <progress id="career-progress" value="0" max="100" aria-label="Progress to next reputation rank"></progress>
+            <div class="career-metrics">
+              <div><span>FIXER GIGS</span><strong id="career-gigs">0 / 5</strong></div>
+              <div><span>CAB FARES</span><strong id="career-fares">0</strong></div>
+              <div><span>HIJACKS</span><strong id="career-hijacks">0</strong></div>
+              <div><span>TAKEDOWNS</span><strong id="career-kills">0</strong></div>
+              <div><span>DISTANCE</span><strong id="career-distance">0.0 mi</strong></div>
+              <div><span>TIME WANTED</span><strong id="career-heat">0 min</strong></div>
+              <div><span>DIPLOMATIC RELEASES</span><strong id="career-releases">0</strong></div>
+            </div>
+          </section>
           <div id="map-legend" aria-label="Map legend">
             <span><i class="dot green"></i>Pay 'n' Cloak</span>
             <span><i class="dot orange"></i>Gear shop</span>
@@ -248,7 +267,7 @@
 
   <!-- Busted / Wasted overlay with receipt line slot -->
   <div id="busted-overlay" class="hidden" role="alert" aria-live="assertive">
-    <h3 id="busted-title">BUSTED</h3>
+    <h3 id="busted-title">DIPLOMATIC RELEASE</h3>
     <p id="busted-receipt" aria-live="polite"></p>
   </div>
 

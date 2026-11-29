@@ -565,6 +565,16 @@ html, body {
   color: #cbd5e1;
 }
 
+.alternate-history {
+  padding: 8px 11px;
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.55);
+  font-size: 12px;
+}
+.alternate-history strong { color: #fde68a; }
+.alternate-history em { color: #94a3b8; }
+
 .landmark-pills {
   display: flex;
   flex-wrap: wrap;
@@ -702,6 +712,25 @@ html, body {
   flex-direction: column;
   gap: 2px;
 }
+
+.career-dossier {
+  padding: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(12, 31, 48, 0.96), rgba(18, 18, 36, 0.94));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.04), 0 8px 20px rgba(0, 0, 0, 0.2);
+}
+
+.career-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.career-heading > div { display: grid; gap: 3px; }
+.career-kicker { color: #7dd3fc; font-size: 9px; font-weight: 800; letter-spacing: 0.13em; }
+.career-heading strong { color: #f8fafc; font-size: 14px; letter-spacing: 0.04em; }
+#career-rep { color: #facc15; font-size: 11px; font-weight: 900; white-space: nowrap; }
+#career-progress { display: block; width: 100%; height: 7px; margin: 9px 0; accent-color: #38bdf8; }
+.career-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.career-metrics > div { display: grid; gap: 2px; padding: 6px 7px; border-radius: 7px; background: rgba(2, 6, 23, 0.48); }
+.career-metrics span { color: #94a3b8; font-size: 9px; font-weight: 800; letter-spacing: 0.08em; }
+.career-metrics strong { color: #e2e8f0; font-size: 12px; }
 
 .gig-btn.active { border-color: var(--cyan); background: rgba(56, 189, 248, 0.18); }
 .gig-btn.done strong { color: var(--green); }

@@ -358,10 +358,10 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Babylon.js 3D arena FPS with pointer-lock aim and Player-mode touch controls."
   },
   gravegain3dD: {
-    objective: "Live as an Earth civilian in futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. Roam the open city, complete 5 Fixer gigs, run Cyber-Cab fares, and decrypt 12 Earth Exodus Lore Shards.",
+    objective: "Build a criminal reputation in futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. In satirical alternate history, a November 2026 paperwork loophole makes you a self-appointed envoy with arrest release and free healthcare. Roam the city, complete 5 Fixer gigs, run Cyber-Cab fares, and decrypt 12 lore shards.",
     modes: "Seamless Open-World GTA Sandbox across 10 Neo-DC districts with 5 Fixer missions, repeatable Cyber-Cab fares, Stunt Jumps, Pay 'n' Cloak garages, and a 5-star Metro-Sec Wanted system.",
-    systems: "Iconic futuristic Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail), 7 vehicle classes with AI traffic, 5 weapons, dynamic day/sunset/night cycle, procedural Neo-DC in-car radio, and live 2D radar + full map.",
-    saves: "Browser localStorage: gravegain3dd_dc_save_v1 (credits, completed gigs, and collected lore shards).",
+    systems: "Iconic futuristic Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail), 7 vehicle classes with AI traffic, 12 weapons, dynamic day/sunset/night cycle, procedural Neo-DC in-car radio, live 2D radar + full map, and a persistent criminal career dossier.",
+    saves: "Browser localStorage: gravegain3dd_dc_save_v2 (career reputation, diplomatic releases, cash, gigs, lore shards, settings, and tutorial state).",
     platform: "Babylon.js 3D open-world action sandbox built on the GraveGain3dC engine with 3rd/1st-person camera and touch controls."
   },
   gravegain4d: {
