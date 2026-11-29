@@ -11,7 +11,7 @@
 // helpers; seeded api.rand only (R); heavy sub-parts gated on DETAIL (0..3).
 export function buildSkyline(api, detailArg) {
   const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
-    getDistrictAt, rand, isWaterAt, isPointInAnyCircle, animated } = api;
+    ROADS, getDistrictAt, rand, isWaterAt, isPointInAnyCircle, animated } = api;
   const R = () => rand();
   const D = (typeof detailArg === 'number') ? detailArg : ((api && typeof api.detail === 'number') ? api.detail : 3);
   const stats = { boxes: 0, cyls: 0, spheres: 0, colliders: 0 };
@@ -20,7 +20,22 @@ export function buildSkyline(api, detailArg) {
   const C = (m,x,y,z,dm,h,c=false,meta) => { const k = addCyl(m,x,y,z,dm,h,c,meta||{}); stats.cyls++; return k; };
   const S = (m,x,y,z,a,b2,c2) => { const k = addSphere(m,x,y,z,a,b2,c2); stats.spheres++; return k; };
   const K = (x,y,z,w,h,d,meta) => { addAABBCollider(x,y,z,w,h,d,meta||{}); stats.colliders++; };
-  function clearOf(x, z) { try { if (isWaterAt(x, z)) return false; } catch (e) {} try { if (isPointInAnyCircle(x, z)) return false; } catch (e2) {} return true; }
+  function clearOf(x, z) {
+    try { if (isWaterAt(x, z).inWater) return false; } catch (e) {}
+    try { if (isPointInAnyCircle(x, z)) return false; } catch (e2) {}
+    if (Array.isArray(ROADS)) {
+      for (let i = 0; i < ROADS.length; i++) {
+        const r = ROADS[i];
+        const vx = r.x2 - r.x1, vz = r.z2 - r.z1;
+        const lenSq = vx * vx + vz * vz;
+        const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - r.x1) * vx + (z - r.z1) * vz) / lenSq)) : 0;
+        const dx = x - (r.x1 + t * vx), dz = z - (r.z1 + t * vz);
+        const hw = (r.width || 14) * 0.5 + 24;
+        if (dx * dx + dz * dz < hw * hw) return false;
+      }
+    }
+    return true;
+  }
   function beacon(x, y, z, mat, ph) { const m = S(mat, x, y, z, 1.1, 1.1, 1.1); try { m._ph = ph; } catch (e) {} _beacons.push(m); return m; }
   function glazingBars(cx, cy, cz, w, h, face, mat) {
     // vertical glazing bars across one facade band

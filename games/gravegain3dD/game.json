@@ -1,9 +1,9 @@
 {
   "title": "GraveGain 3dD: Earth Criminal Simulator",
   "slug": "gravegain3dD",
-  "version": "0.14.0",
-  "notes": "10-mission future-crime saga (Diplomatic Immunity to Orbital Reckoning) with multi-step hits, heat escapes, street-circuit GP, plus 9 playable careers (paparazzi, bodyguard, rideshare, food delivery, cop, firefighter, medic and more), each with 4 XP ranks and rank-multiplied pay, 1,000 lazily loaded player combat voice clips (OpenAI Ash/Marin presets) and 500 lazily loaded NPC/cops voice clips using the other 11 OpenAI voices, plus code-generated mission voice acting (voices.js) and 500 hand-written NPC street lines (npc-lines.js). A witness system counts crimes only if seen by cops or reported by surviving callers. Hyper-density world pass: street furniture along every curb (hydrants, bins, meters, bike racks, planters, newsstands, metro totems), avenue tree canopy, facade doors/balconies/fire escapes/shop signs, alley clutter, waterfront reeds/buoys, district micro-POIs (food carts, construction, pocket plazas). Secondary landmarks relocated to 4x map coords (Union Station, Supreme Court, Library, Archives, Cathedral, Kennedy, FDR/MLK, Pad 420, Smithsonian). Expanded BUILDING_ZONES fill, streaming neighborhood fill for empty in-bounds chunks, 96 civilians citywide, 42 ground + 18 sky AI traffic, ambient bird flocks, district weather wisps (petals/ash/ion/pollen).",
-  "description": "Experience what is happening back on Earth in the GraveGain Universe! Explore a hyper-detailed open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Memorial Launchpad. Dense street life: curb furniture, avenue canopy, storefronts, vendors, birds, and district weather. Hijack hover-cars, run Fixer gigs, drive Cyber-Cab fares, unlock Safehouses, Cyberware & Custom Paints, dodge 5-star Metro-Sec lockdowns, and uncover Earth Exodus Lore Shards. In a satirical alternate timeline, a November 2026 paperwork loophole makes you an envoy with automatic release after arrests and free healthcare.",
+  "version": "0.15.2",
+  "notes": "Safehouse Rest clears heat; Call Starter / Stash ride; unlocked lofts on map FT. Unified aerials + indoor heat mute. ECONOMY kill/jack payouts wired. Career verbs clear/photo/channel, cyberware, landmark interiors, barricades, fleet favorites, campaign briefs.",
+  "description": "Experience what is happening back on Earth in the GraveGain Universe in 2847! Explore a hyper-detailed open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Memorial Launchpad. Dense street life: curb furniture, avenue canopy, storefronts, vendors, birds, and district weather. Hijack hover-cars, run Fixer gigs, drive Cyber-Cab fares, unlock Safehouses, Cyberware & Custom Paints, dodge 5-star Metro-Sec lockdowns, and uncover Earth Exodus Lore Shards. In a satirical alternate timeline, a November 2026 paperwork loophole makes you an envoy with automatic release after arrests and free healthcare.",
   "genre": "Open World",
   "tags": [
     "HTML5",
@@ -24,22 +24,24 @@
   "controls": {
     "keyboard": {
       "WASD / Arrows": "Move / Drive",
-      "Mouse": "Look / Aim & Fire",
-      "F / E": "Enter / Hijack Vehicle or Resupply at Kiosk",
-      "Space": "Jump (On-Foot) / Drift Handbrake (Driving)",
-      "Shift": "Sprint (On-Foot) / Turbo Boost (Driving)",
-      "1-0 / [ ] / GUN": "Switch all 12 weapons (5 classics + 7 party arsenal)",
-      "V": "Toggle Third-Person / First-Person Camera",
-      "M": "Open Full Washington, D.C. Map, Fixer Gigs & Lore Codex",
-      "T": "Start / Cancel Cyber-Cab Fare",
-      "R": "Reload Weapon (on foot) / Cycle In-Car Neo-DC Radio (driving)",
-      "L": "Shift Time of Day (Afternoon / Sunset / Neon Night)",
-      "K": "Toggle Neon Rain",
-      "E": "Interact / Shop at Kiosk (also enters vehicles)",
-      "F": "Enter / Exit Vehicle (hijack occupied, hotwire new)",
-      "H": "Open Controls / Help Modal (restart tutorial coach)",
-      "Esc / P": "Pause: Resume, Restart/Abandon Gig, Save Now, Wipe Save, Help",
-      "+ / -": "Minimap Zoom (persisted in settings)"
+      "Mouse": "Look, aim & fire (LMB); hold RMB to aim without pointer lock",
+      "F / E": "Enter / hijack vehicle; E also talks to pedestrians/NPCs and interacts with kiosks and garage bays",
+      "Space": "Jump / vault / mantle (on foot) / handbrake drift (driving) / VTOL ascend (flying cars)",
+      "Shift": "Sprint (on foot) / turbo boost (driving)",
+      "Ctrl / Q": "VTOL descend while in a flying car",
+      "1–0 / [ ] / Mouse wheel / GUN": "Switch all 12 weapons; hold Tab for radial weapon wheel",
+      "V / C": "Toggle third-person / first-person camera",
+      "M": "Full city map, Fixer gigs & lore codex",
+      "U": "Smartphone — fleet, GPS, gigs, garage, radio, contacts",
+      "T": "Start / cancel Cyber-Cab fare",
+      "R": "Reload weapon (on foot) / cycle in-car Neo-DC radio (driving)",
+      "L": "Shift time of day (afternoon / sunset / neon night)",
+      "K": "Toggle neon rain",
+      "G": "Pay 'n' Cloak showroom when near a bay; otherwise set current ride as starter",
+      "X": "Recall your starter car to your position",
+      "H": "Controls / help modal (restart tutorial coach from help)",
+      "Esc / P": "Pause: resume, restart/abandon gig, save now, wipe save, help",
+      "+ / −": "Minimap zoom (persisted in settings)"
     },
     "touch": true,
     "mouse": true
@@ -56,8 +58,10 @@
     "version": 3,
     "key": "gravegain3dd_dc_save_v3",
     "migratesFrom": "gravegain3dd_dc_save_v2",
-    "autosaveOn": ["mission step", "cash change", "kills", "shard pickup", "cloak", "busted/wasted", "pagehide"],
+    "legacyKeys": ["gravegain3dd_dc_save_v1"],
+    "autosaveOn": ["mission step", "cash change", "kills", "shard pickup", "cloak", "vehicle custom", "busted/wasted", "pagehide"],
     "manual": "Pause menu > SAVE NOW; reset via WIPE SAVE (confirm + reload)"
   },
-  "tutorial": "First-run coach: move > enter car > drive (80m) > map > gig. Gated by save.tutorialDone, skippable via toast click, resumable across sessions, restartable from Help [H]."
+  "tutorial": "First-run coach: move > enter car > drive > map > gig. Gated by save.tutorialDone, skippable via toast click, resumable across sessions, restartable from Help [H].",
+  "bootstrap": "index.html loads bootstrap.js only; bootstrap dynamic-imports main.js (all game modules)."
 }

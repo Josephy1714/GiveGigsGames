@@ -23,9 +23,10 @@ export function buildWaterways(api, opts) {
   const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider, rand } = api;
   const getPotomacCenterZ = api.getPotomacCenterZ; const getPotomacHalfWidth = api.getPotomacHalfWidth;
   const getDistrictAt = api.getDistrictAt; const isWaterAt = api.isWaterAt;
-  const isPointInAnyCircle = api.isPointInAnyCircle; const animated = api.animated;
+  const isPointInAnyCircle = api.isPointInAnyCircle;
+  const animated = api.animated || [];
   void getPotomacCenterZ; void getPotomacHalfWidth; void getDistrictAt; void isWaterAt;
-  void isPointInAnyCircle; void animated;
+  void isPointInAnyCircle;
   const detail = (opts && typeof opts.detail === 'number') ? opts.detail :
     ((api.detail === undefined || api.detail === null) ? 3 : (api.detail | 0));
   const MED = detail >= 1; const HEAVY = detail >= 2;
@@ -6062,6 +6063,36 @@ export function buildWaterways(api, opts) {
   if (HEAVY) { heavyMeshes.push(addBox(M.neonGold, 264.50, 1.50, -390.62, 1.00, 0.13, 0.05, 0.00, false)); n++; }
   stats.overlooks++;
   stats.parts = n; stats.heavy = heavyMeshes.length;
+  // ---- Iconic capstone: Potomac nav beacons + memorial arch dedication panel ----
+  const buoyLights = [];
+  const navNodes = [[-328, -488], [88, -464], [288, -448]];
+  for (let ni = 0; ni < navNodes.length; ni++) {
+    const bx = navNodes[ni][0], bz = navNodes[ni][1];
+    addCyl(M.concrete, bx, 0.4, bz, 1.6, 0.8, false); n++;
+    addCyl(M.steel, bx, 1.8, bz, 0.25, 2.8, false); n++;
+    addBox(M.neonCyan, bx, 2.8, bz, 1.2, 0.4, 1.2, 0, false); n++;
+    stats.buoys++;
+    if (HEAVY) {
+      const lamp = addSphere(M.lampGlow, bx, 3.3, bz, 0.7, 0.7, 0.7); n++;
+      heavyMeshes.push(lamp);
+      buoyLights.push(lamp);
+    }
+  }
+  addBox(M.marbleDark, -712, 8.55, -376, 11, 0.9, 0.35, 0, false); n++;
+  addBox(M.holoBlue, -712, 9.05, -376, 9, 1.1, 0.12, 0, false); n++;
+  addBox(M.neonGold, -712, 9.1, -376.25, 7, 0.2, 0.06, 0, false); n++;
+  if (HEAVY) {
+    const archBeacon = addSphere(M.lampGlow, -712, 9.8, -376, 0.9, 0.9, 0.9); n++;
+    heavyMeshes.push(archBeacon);
+    buoyLights.push(archBeacon);
+  }
+  stats.kiosks++;
+  if (buoyLights.length) {
+    animated.push((t) => {
+      const on = (t % 1.8) < 1.3;
+      for (let i = 0; i < buoyLights.length; i++) buoyLights[i].isVisible = on;
+    });
+  }
   return { bridges: stats.bridges, archBridges: stats.arch, suspensionBridges: stats.susp,
     buoys: stats.buoys, marinas: stats.marinas, docks: stats.docks, locks: stats.locks,
     promenades: stats.promenades, kiosks: stats.kiosks, flags: stats.flags,

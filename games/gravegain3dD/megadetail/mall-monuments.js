@@ -4,7 +4,7 @@
 // unpickable, chunk-registered); repeats via instancing; seeded rand() stream only;
 // per-frame work pushed into animated[]; DETAIL flag gates heavy trim at build + runtime.
 export function buildMallMonuments(api) {
-  const { scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+  const { scene, BABYLON, M, addBox, addCyl, addSphere, addDynBox, addDynCyl, addSurfaceBox, addAABBCollider,
     ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
     getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
     rand, isWaterAt, isPointInAnyCircle, registerChunkMesh, towers = [], animated = [] } = api;
@@ -23,6 +23,11 @@ export function buildMallMonuments(api) {
   addBox(M.sidewalk, -560.00, 2.25, 0.00, 72.00, 0.50, 72.00); // MM-0005 spire-plaza-step-ring-4 tread
   addBox(M.capitolPlaza, -560.00, 2.75, 0.00, 60.00, 0.50, 60.00); // MM-0006 spire-plaza-step-ring-5 tread
   addBox(M.marble, -560.00, 8.00, 0.00, 30.00, 10.00, 30.00, 0, true, { kind: 'civic', vaultable: false }); // MM-0007 spire-base-block mass
+  // Gameplay silhouette: spire corner beacons (always visible, not H-gated)
+  addBox(M.neonCyan, -574.50, 72.00, 0.00, 0.50, 128.00, 0.50); // MM-spire-edge-W
+  addBox(M.neonCyan, -545.50, 72.00, 0.00, 0.50, 128.00, 0.50); // MM-spire-edge-E
+  addBox(M.neonCyan, -560.00, 72.00, 14.50, 0.50, 128.00, 0.50); // MM-spire-edge-S
+  addBox(M.neonCyan, -560.00, 72.00, -14.50, 0.50, 128.00, 0.50); // MM-spire-edge-N
   addBox(M.marbleDark, -560.00, 13.40, 0.00, 32.00, 1.20, 32.00); // MM-0008 spire-base-cap-cornice
   H(addBox(M.winGold, -570.50, 10.60, 15.15, 2.00, 1.60, 0.25)); // MM-0009 spire-frieze-engraved-panel-S0
   H(addBox(M.winGold, -567.50, 10.60, 15.15, 2.00, 1.60, 0.25)); // MM-0010 spire-frieze-engraved-panel-S1
@@ -320,6 +325,8 @@ export function buildMallMonuments(api) {
   addBox(M.marbleDark, -340.00, 0.90, -13.00, 284.00, 1.20, 1.60); // MM-0290 pool-rim-wall-N mass
   addBox(M.marbleDark, -481.00, 0.90, 0.00, 1.60, 1.20, 27.60); // MM-0291 pool-end-wall-W
   addBox(M.marbleDark, -199.00, 0.90, 0.00, 1.60, 1.20, 27.60); // MM-0292 pool-end-wall-E
+  addBox(M.neonCyan, -340.00, 1.20, 14.20, 282.00, 0.45, 0.45); // MM-pool-rim-beacon-S
+  addBox(M.neonCyan, -340.00, 1.20, -14.20, 282.00, 0.45, 0.45); // MM-pool-rim-beacon-N
   H(addBox(M.capitolPlaza, -473.00, 1.65, 13.00, 10.00, 0.35, 2.00)); // MM-0293 pool-coping-stone-S00
   H(addBox(M.capitolPlaza, -473.00, 1.65, -13.00, 10.00, 0.35, 2.00)); // MM-0294 pool-coping-stone-N00
   H(addBox(M.capitolPlaza, -462.80, 1.65, 13.00, 10.00, 0.35, 2.00)); // MM-0295 pool-coping-stone-S01
@@ -3191,6 +3198,18 @@ export function buildMallMonuments(api) {
   H(addBox(M.holoBlue, 50.00, 5.20, -52.00, 3.00, 1.00, 0.20)); // MM-2888 kiosk-7 sign-band
   H(addBox(M.neonCyan, 48.00, 2.00, -50.00, 0.30, 2.00, 0.30)); // MM-2889 kiosk-7 corner-light
   addSphere(M.lampGlow, 52.00, 5.00, -52.00, 0.80, 0.80, 0.80); // MM-2890 kiosk-7 roof-beacon
+
+  // Lincoln memorial colonnade silhouette (anchors to LANDMARKS when present)
+  let lmx = -584, lmz = 0;
+  for (let li = 0; li < (LANDMARKS || []).length; li++) {
+    const lm = LANDMARKS[li];
+    if (lm && lm.id === 'lincoln' && Number.isFinite(lm.x)) { lmx = lm.x; lmz = lm.z; break; }
+  }
+  addBox(M.neonGold, lmx, 21.6, lmz + 26.4, 40.00, 0.55, 0.55); // MM-lincoln-pediment-line
+  for (let col = -22; col <= 22; col += 5.5) {
+    addBox(M.neonGold, lmx + 15.6, 12.0, lmz + col, 0.45, 17.5, 0.45); // MM-lincoln-col-E
+    addBox(M.neonGold, lmx - 15.6, 12.0, lmz + col, 0.45, 17.5, 0.45); // MM-lincoln-col-W
+  }
 
   // ============ PER-FRAME HOOKS (flag wave + beacon spin + DETAIL gating) ============
   // Chunk culling runs first in update(); this callback runs after (animated[] order),

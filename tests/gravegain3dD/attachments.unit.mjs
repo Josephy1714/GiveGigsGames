@@ -117,6 +117,15 @@ function stockRow() {
   assert.equal(d.count, 2, 'two fitted');
   assert.ok(d.text.includes('noise'), 'summary mentions stealth');
 }
+// captureBase snapshots stock handling once; repeated apply does not compound.
+{
+  const row = stockRow();
+  captureBase(row);
+  const snap = { ...row.baseStats };
+  applyToRow(row, 'smg', { muzzle: 'compensator' });
+  applyToRow(row, 'smg', { muzzle: 'compensator' });
+  assert.equal(row.spread, snap.spread * 1.05, 'second apply uses same base, not compounded spread');
+}
 // ADS aim math: tightens cone + steadies look on foot, inert in vehicles.
 {
   assert.equal(adsSpreadMultiplier(true, false), 0.55, 'ads tightens cone on foot');

@@ -3,15 +3,38 @@
 // KIT: only M.* shared mats + addBox/addCyl/addSphere/addSurfaceBox/addAABBCollider;
 // seeded api.rand only; static instancing frozen via helpers; LOD via registerChunkMesh.
 export function buildKStreetCanyon(api) {
-  const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+  const { M, addBox: _addBox, addCyl: _addCyl, addSphere: _addSphere,
+    addSurfaceBox: _addSurfaceBox, addAABBCollider: _addAABBCollider,
     ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
     getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
     rand, isWaterAt, isPointInAnyCircle, registerChunkMesh, towers, animated } = api;
+  // Local author grid sits north of K Street NW (road z=472) in the arcology belt.
+  const KZ = 538;
+  const addBox = (mat, x, y, z, ...rest) => _addBox(mat, x, y, z + KZ, ...rest);
+  const addCyl = (mat, x, y, z, ...rest) => _addCyl(mat, x, y, z + KZ, ...rest);
+  const addSphere = (mat, x, y, z, ...rest) => _addSphere(mat, x, y, z + KZ, ...rest);
+  const addSurfaceBox = (x, y, z, ...rest) => _addSurfaceBox(x, y, z + KZ, ...rest);
+  const addAABBCollider = (x, y, z, ...rest) => _addAABBCollider(x, y, z + KZ, ...rest);
   const DETAIL = (api && typeof api.detail === "number") ? api.detail : 3;
   const R = () => rand();
   const holoPulse = [];
   let placed = 0;
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
+  function nearRoad(wx, wz, pad = 22) {
+    for (let i = 0; i < ROADS.length; i++) {
+      const r = ROADS[i];
+      const vx = r.x2 - r.x1, vz = r.z2 - r.z1;
+      const lenSq = vx * vx + vz * vz;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((wx - r.x1) * vx + (wz - r.z1) * vz) / lenSq)) : 0;
+      const dx = wx - (r.x1 + t * vx), dz = wz - (r.z1 + t * vz);
+      const hw = (r.width || 14) * 0.5 + pad;
+      if (dx * dx + dz * dz < hw * hw) return true;
+    }
+    return false;
+  }
+  function skip(x, z, pad = 22) {
+    const wz = z + KZ;
+    return isWaterAt(x, wz).inWater || isPointInAnyCircle(x, wz) || nearRoad(x, wz, pad);
+  }
 
   // ---------- MODULE 1: arcology towers with setbacks (14 per canyon wall) ----------
   if (!skip(-390.17, -27.21)) { // tower S0T0
@@ -3375,7 +3398,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -403.59, 35.12, -13.69, 0.22, 5.91, 0.30);
     addBox(M.steel, -400.40, 35.12, -13.69, 0.22, 5.91, 0.30);
     addBox(M.neonCyan, -403.59, 38.83, -13.69, 13.98, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -403.59, 35.12, -13.69, 12.78, 5.91, 0.30));
+    holoPulse.push(addBox(M.holoPink, -403.59, 35.12, -13.69, 12.78, 5.91, 0.30));
   }
 
   if (!skip(-367.99, 13.48)) { // billboard H1
@@ -3389,7 +3412,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -367.99, 25.44, 13.48, 0.22, 5.76, 0.30);
     addBox(M.steel, -365.45, 25.44, 13.48, 0.22, 5.76, 0.30);
     addBox(M.neonGold, -367.99, 29.07, 13.48, 11.37, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -367.99, 25.44, 13.48, 10.17, 5.76, 0.30));
+    holoPulse.push(addBox(M.holoPink, -367.99, 25.44, 13.48, 10.17, 5.76, 0.30));
   }
 
   if (!skip(-331.18, -13.27)) { // billboard H2
@@ -3403,7 +3426,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -331.18, 35.69, -13.27, 0.22, 5.99, 0.30);
     addBox(M.steel, -329.07, 35.69, -13.27, 0.22, 5.99, 0.30);
     addBox(M.neonPink, -331.18, 39.44, -13.27, 9.66, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -331.18, 35.69, -13.27, 8.46, 5.99, 0.30));
+    holoPulse.push(addBox(M.holoPink, -331.18, 35.69, -13.27, 8.46, 5.99, 0.30));
   }
 
   if (!skip(-295.55, 14.89)) { // billboard H3
@@ -3417,7 +3440,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -295.55, 35.58, 14.89, 0.22, 5.47, 0.30);
     addBox(M.steel, -292.44, 35.58, 14.89, 0.22, 5.47, 0.30);
     addBox(M.neonGreen, -295.55, 39.06, 14.89, 13.65, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -295.55, 35.58, 14.89, 12.45, 5.47, 0.30));
+    holoPulse.push(addBox(M.holoPink, -295.55, 35.58, 14.89, 12.45, 5.47, 0.30));
   }
 
   if (!skip(-265.24, -15.32)) { // billboard H4
@@ -3431,7 +3454,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -265.24, 22.28, -15.32, 0.22, 5.98, 0.30);
     addBox(M.steel, -262.29, 22.28, -15.32, 0.22, 5.98, 0.30);
     addBox(M.neonOrange, -265.24, 26.02, -15.32, 13.02, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -265.24, 22.28, -15.32, 11.82, 5.98, 0.30));
+    holoPulse.push(addBox(M.holoPink, -265.24, 22.28, -15.32, 11.82, 5.98, 0.30));
   }
 
   if (!skip(-229.55, 15.85)) { // billboard H5
@@ -3445,7 +3468,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -229.55, 31.73, 15.85, 0.22, 7.63, 0.30);
     addBox(M.steel, -226.35, 31.73, 15.85, 0.22, 7.63, 0.30);
     addBox(M.neonPurple, -229.55, 36.29, 15.85, 13.97, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -229.55, 31.73, 15.85, 12.77, 7.63, 0.30));
+    holoPulse.push(addBox(M.holoPink, -229.55, 31.73, 15.85, 12.77, 7.63, 0.30));
   }
 
   if (!skip(-195.26, -12.44)) { // billboard H6
@@ -3459,7 +3482,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -195.26, 26.29, -12.44, 0.22, 5.04, 0.30);
     addBox(M.steel, -193.01, 26.29, -12.44, 0.22, 5.04, 0.30);
     addBox(M.neonCyan, -195.26, 29.56, -12.44, 10.20, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -195.26, 26.29, -12.44, 9.00, 5.04, 0.30));
+    holoPulse.push(addBox(M.holoPink, -195.26, 26.29, -12.44, 9.00, 5.04, 0.30));
   }
 
   if (!skip(-163.25, 12.74)) { // billboard H7
@@ -3473,7 +3496,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -163.25, 24.71, 12.74, 0.22, 6.29, 0.30);
     addBox(M.steel, -161.10, 24.71, 12.74, 0.22, 6.29, 0.30);
     addBox(M.neonGold, -163.25, 28.60, 12.74, 9.78, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -163.25, 24.71, 12.74, 8.58, 6.29, 0.30));
+    holoPulse.push(addBox(M.holoPink, -163.25, 24.71, 12.74, 8.58, 6.29, 0.30));
   }
 
   if (!skip(-125.89, -15.68)) { // billboard H8
@@ -3487,7 +3510,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -125.89, 42.67, -15.68, 0.22, 7.63, 0.30);
     addBox(M.steel, -122.79, 42.67, -15.68, 0.22, 7.63, 0.30);
     addBox(M.neonPink, -125.89, 47.24, -15.68, 13.58, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -125.89, 42.67, -15.68, 12.38, 7.63, 0.30));
+    holoPulse.push(addBox(M.holoPink, -125.89, 42.67, -15.68, 12.38, 7.63, 0.30));
   }
 
   if (!skip(-91.25, 15.90)) { // billboard H9
@@ -3501,7 +3524,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -91.25, 32.81, 15.90, 0.22, 7.66, 0.30);
     addBox(M.steel, -89.00, 32.81, 15.90, 0.22, 7.66, 0.30);
     addBox(M.neonGreen, -91.25, 37.39, 15.90, 10.20, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -91.25, 32.81, 15.90, 9.00, 7.66, 0.30));
+    holoPulse.push(addBox(M.holoPink, -91.25, 32.81, 15.90, 9.00, 7.66, 0.30));
   }
 
   if (!skip(-62.58, -15.19)) { // billboard H10
@@ -3515,7 +3538,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -62.58, 27.84, -15.19, 0.22, 7.86, 0.30);
     addBox(M.steel, -60.03, 27.84, -15.19, 0.22, 7.86, 0.30);
     addBox(M.neonOrange, -62.58, 32.52, -15.19, 11.42, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -62.58, 27.84, -15.19, 10.22, 7.86, 0.30));
+    holoPulse.push(addBox(M.holoPink, -62.58, 27.84, -15.19, 10.22, 7.86, 0.30));
   }
 
   if (!skip(-27.81, 13.18)) { // billboard H11
@@ -3529,7 +3552,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, -27.81, 31.13, 13.18, 0.22, 6.41, 0.30);
     addBox(M.steel, -25.47, 31.13, 13.18, 0.22, 6.41, 0.30);
     addBox(M.neonPurple, -27.81, 35.08, 13.18, 10.56, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, -27.81, 31.13, 13.18, 9.36, 6.41, 0.30));
+    holoPulse.push(addBox(M.holoPink, -27.81, 31.13, 13.18, 9.36, 6.41, 0.30));
   }
 
   if (!skip(11.36, -12.83)) { // billboard H12
@@ -3543,7 +3566,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 11.36, 34.14, -12.83, 0.22, 7.04, 0.30);
     addBox(M.steel, 13.65, 34.14, -12.83, 0.22, 7.04, 0.30);
     addBox(M.neonCyan, 11.36, 38.41, -12.83, 10.35, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 11.36, 34.14, -12.83, 9.15, 7.04, 0.30));
+    holoPulse.push(addBox(M.holoPink, 11.36, 34.14, -12.83, 9.15, 7.04, 0.30));
   }
 
   if (!skip(44.79, 13.45)) { // billboard H13
@@ -3557,7 +3580,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 44.79, 30.70, 13.45, 0.22, 5.47, 0.30);
     addBox(M.steel, 46.90, 30.70, 13.45, 0.22, 5.47, 0.30);
     addBox(M.neonGold, 44.79, 34.19, 13.45, 9.63, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 44.79, 30.70, 13.45, 8.43, 5.47, 0.30));
+    holoPulse.push(addBox(M.holoPink, 44.79, 30.70, 13.45, 8.43, 5.47, 0.30));
   }
 
   if (!skip(74.09, -13.49)) { // billboard H14
@@ -3571,7 +3594,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 74.09, 37.77, -13.49, 0.22, 6.17, 0.30);
     addBox(M.steel, 76.55, 37.77, -13.49, 0.22, 6.17, 0.30);
     addBox(M.neonPink, 74.09, 41.60, -13.49, 11.02, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 74.09, 37.77, -13.49, 9.82, 6.17, 0.30));
+    holoPulse.push(addBox(M.holoPink, 74.09, 37.77, -13.49, 9.82, 6.17, 0.30));
   }
 
   if (!skip(111.65, 14.20)) { // billboard H15
@@ -3585,7 +3608,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 111.65, 36.11, 14.20, 0.22, 5.13, 0.30);
     addBox(M.steel, 113.76, 36.11, 14.20, 0.22, 5.13, 0.30);
     addBox(M.neonGreen, 111.65, 39.42, 14.20, 9.65, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 111.65, 36.11, 14.20, 8.45, 5.13, 0.30));
+    holoPulse.push(addBox(M.holoPink, 111.65, 36.11, 14.20, 8.45, 5.13, 0.30));
   }
 
   if (!skip(146.23, -12.89)) { // billboard H16
@@ -3599,7 +3622,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 146.23, 24.15, -12.89, 0.22, 7.73, 0.30);
     addBox(M.steel, 148.69, 24.15, -12.89, 0.22, 7.73, 0.30);
     addBox(M.neonOrange, 146.23, 28.76, -12.89, 11.04, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 146.23, 24.15, -12.89, 9.84, 7.73, 0.30));
+    holoPulse.push(addBox(M.holoPink, 146.23, 24.15, -12.89, 9.84, 7.73, 0.30));
   }
 
   if (!skip(180.09, 14.59)) { // billboard H17
@@ -3613,7 +3636,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 180.09, 36.29, 14.59, 0.22, 6.56, 0.30);
     addBox(M.steel, 182.72, 36.29, 14.59, 0.22, 6.56, 0.30);
     addBox(M.neonPurple, 180.09, 40.32, 14.59, 11.71, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 180.09, 36.29, 14.59, 10.51, 6.56, 0.30));
+    holoPulse.push(addBox(M.holoPink, 180.09, 36.29, 14.59, 10.51, 6.56, 0.30));
   }
 
   if (!skip(210.14, -14.46)) { // billboard H18
@@ -3627,7 +3650,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 210.14, 32.48, -14.46, 0.22, 6.46, 0.30);
     addBox(M.steel, 212.96, 32.48, -14.46, 0.22, 6.46, 0.30);
     addBox(M.neonCyan, 210.14, 36.47, -14.46, 12.47, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 210.14, 32.48, -14.46, 11.27, 6.46, 0.30));
+    holoPulse.push(addBox(M.holoPink, 210.14, 32.48, -14.46, 11.27, 6.46, 0.30));
   }
 
   if (!skip(243.42, 15.23)) { // billboard H19
@@ -3641,7 +3664,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 243.42, 43.30, 15.23, 0.22, 6.25, 0.30);
     addBox(M.steel, 246.24, 43.30, 15.23, 0.22, 6.25, 0.30);
     addBox(M.neonGold, 243.42, 47.17, 15.23, 12.45, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 243.42, 43.30, 15.23, 11.25, 6.25, 0.30));
+    holoPulse.push(addBox(M.holoPink, 243.42, 43.30, 15.23, 11.25, 6.25, 0.30));
   }
 
   if (!skip(281.51, -12.24)) { // billboard H20
@@ -3655,7 +3678,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 281.51, 31.53, -12.24, 0.22, 7.65, 0.30);
     addBox(M.steel, 283.55, 31.53, -12.24, 0.22, 7.65, 0.30);
     addBox(M.neonPink, 281.51, 36.10, -12.24, 9.36, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 281.51, 31.53, -12.24, 8.16, 7.65, 0.30));
+    holoPulse.push(addBox(M.holoPink, 281.51, 31.53, -12.24, 8.16, 7.65, 0.30));
   }
 
   if (!skip(316.45, 12.87)) { // billboard H21
@@ -3669,7 +3692,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 316.45, 25.73, 12.87, 0.22, 5.59, 0.30);
     addBox(M.steel, 318.68, 25.73, 12.87, 0.22, 5.59, 0.30);
     addBox(M.neonGreen, 316.45, 29.28, 12.87, 10.12, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 316.45, 25.73, 12.87, 8.92, 5.59, 0.30));
+    holoPulse.push(addBox(M.holoPink, 316.45, 25.73, 12.87, 8.92, 5.59, 0.30));
   }
 
   if (!skip(351.71, -13.89)) { // billboard H22
@@ -3683,7 +3706,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 351.71, 35.07, -13.89, 0.22, 5.24, 0.30);
     addBox(M.steel, 354.21, 35.07, -13.89, 0.22, 5.24, 0.30);
     addBox(M.neonOrange, 351.71, 38.44, -13.89, 11.20, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 351.71, 35.07, -13.89, 10.00, 5.24, 0.30));
+    holoPulse.push(addBox(M.holoPink, 351.71, 35.07, -13.89, 10.00, 5.24, 0.30));
   }
 
   if (!skip(383.98, 12.26)) { // billboard H23
@@ -3697,7 +3720,7 @@ export function buildKStreetCanyon(api) {
     addBox(M.steel, 383.98, 36.45, 12.26, 0.22, 5.80, 0.30);
     addBox(M.steel, 386.86, 36.45, 12.26, 0.22, 5.80, 0.30);
     addBox(M.neonPurple, 383.98, 40.10, 12.26, 12.72, 0.18, 0.18);
-    holoPulse.push(addBox(M.holoBlue, 383.98, 36.45, 12.26, 11.52, 5.80, 0.30));
+    holoPulse.push(addBox(M.holoPink, 383.98, 36.45, 12.26, 11.52, 5.80, 0.30));
   }
 
 
@@ -7300,10 +7323,12 @@ export function buildKStreetCanyon(api) {
   // ---------- animated holo flicker (cheap visibility pulse, DETAIL-gated) ----------
   if (DETAIL >= 1) {
     animated.push((t) => {
-      const on = (t % 2.4) < 2.0;
       for (let k = 0; k < holoPulse.length; k++) {
         const m = holoPulse[k];
-        if (m) m.isVisible = on || (k % 4 !== 0);
+        if (!m) continue;
+        // Staggered magenta holo flicker — K Street lobbyist arcology read.
+        const phase = (k * 0.17) % 2.4;
+        m.isVisible = ((t + phase) % 2.4) < 1.85;
       }
     });
   }

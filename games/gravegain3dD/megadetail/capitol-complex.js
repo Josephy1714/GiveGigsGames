@@ -45,8 +45,8 @@ export function buildCapitolComplex(api) {
     const nm = String((LAND[i] && (LAND[i].name || LAND[i].id)) || '');
     if (/capitol/i.test(nm)) { anchor = LAND[i]; break; }
   }
-  let cx = anchor && Number.isFinite(anchor.x) ? anchor.x : 0;
-  let cz = anchor && Number.isFinite(anchor.z) ? anchor.z : -300;
+  let cx = anchor && Number.isFinite(anchor.x) ? anchor.x : 632;
+  let cz = anchor && Number.isFinite(anchor.z) ? anchor.z : 0;
   if (api.BUILDING_ZONES && !anchor) {
     for (let i = 0; i < api.BUILDING_ZONES.length; i++) {
       if (api.BUILDING_ZONES[i].biome === 'capitol_marble') {
@@ -56,7 +56,7 @@ export function buildCapitolComplex(api) {
       }
     }
   }
-  if (api.isWaterAt && api.isWaterAt(cx, cz)) { cz += 60; }
+  if (api.isWaterAt?.(cx, cz).inWater) { cz += 60; }
   const R = function () { return rand(); };
   const jitter = function (amt) { return (R() - 0.5) * 2 * amt; };
   // Walkable plaza shell + mass colliders for the three main masses.
@@ -590,6 +590,19 @@ export function buildCapitolComplex(api) {
       B('steel', cx + 56 + wb * 5.2, 15.5, cz + 15.6, 2.5, 0.25, 0.3, 0, false, 'house-banner-rod-' + wb);
     }
   }
+
+  // ---------------------------------------------------------------- P0: gameplay-distance silhouette (always on; not DETAIL-gated)
+  B('neonCyan', cx, 44.0, cz - 6, 74, 0.55, 0.55, 0, false, 'dome-equator-halo-x');
+  B('neonCyan', cx, 44.0, cz - 6, 0.55, 0.55, 74, 0, false, 'dome-equator-halo-z');
+  B('neonGold', cx - 78, 25.4, cz + 15.7, 60, 0.48, 0.48, 0, false, 'senate-roofline-beacon');
+  B('neonPink', cx + 78, 25.4, cz + 15.7, 60, 0.48, 0.48, 0, false, 'house-roofline-beacon');
+  B('neonGold', cx, 20.8, cz + 45.2, 100, 0.52, 0.52, 0, false, 'west-portico-crown');
+  B('marbleDark', cx, 9.5, cz + 44.8, 98, 18.5, 2.2, 0, false, 'west-colonnade-mass-read');
+  for (let wc = 0; wc < 12; wc++) {
+    const qx = cx - 44 + wc * 8;
+    B('neonCyan', qx, 19.8, cz + 44.9, 2.0, 0.45, 0.45, 0, false, 'portico-cap-beacon-' + wc);
+  }
+  S('lampGlow', cx, 84.5, cz - 6, 3.4, 3.4, 3.4, 'freedom-crown-beacon');
 
   // ---------------------------------------------------------------- P: night searchlight beacons
   // Parent-animated dynamic rigs (no chunk registration, no freeze): a slow revolving

@@ -4,7 +4,10 @@
 // unpickable, chunk-registered); repeats via instancing; seeded rand() stream only;
 // per-frame work pushed into animated[]; DETAIL flag gates heavy trim at build + runtime.
 export function buildUnionStation(api) {
-  const { scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+  const { scene, BABYLON, M,
+    addBox: _addBox, addCyl: _addCyl, addSphere: _addSphere,
+    addDynBox: _addDynBox, addDynCyl: _addDynCyl,
+    addSurfaceBox: _addSurfaceBox, addAABBCollider: _addAABBCollider,
     ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
     getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
     rand, isWaterAt, isPointInAnyCircle, registerChunkMesh, towers = [], animated = [] } = api;
@@ -14,8 +17,28 @@ export function buildUnionStation(api) {
   const H = (m) => { heavyDetail.push(m); return m; };
   const stats = { headhouse: 0, shed: 0, platforms: 0, guideways: 0, plaza: 0 };
   const flicker = [];
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
-  const UX = 210.0, UZ = -250.0;
+  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }
+  const UX0 = 210.0, UZ0 = -250.0;
+  let UX = UX0, UZ = UZ0;
+  for (let li = 0; li < (LANDMARKS || []).length; li++) {
+    const lm = LANDMARKS[li];
+    const lid = String((lm && lm.id) || '');
+    if (lid === 'union_station' || /union\s*station/i.test(String((lm && lm.name) || ''))) {
+      if (Number.isFinite(lm.x)) UX = lm.x;
+      if (Number.isFinite(lm.z)) UZ = lm.z;
+      break;
+    }
+  }
+  const usOx = UX - UX0, usOz = UZ - UZ0;
+  const sx = (x) => x + usOx;
+  const sz = (z) => z + usOz;
+  const addBox = (mat, x, y, z, ...rest) => _addBox(mat, sx(x), y, sz(z), ...rest);
+  const addCyl = (mat, x, y, z, ...rest) => _addCyl(mat, sx(x), y, sz(z), ...rest);
+  const addSphere = (mat, x, y, z, ...rest) => _addSphere(mat, sx(x), y, sz(z), ...rest);
+  const addSurfaceBox = (x, y, z, ...rest) => _addSurfaceBox(sx(x), y, sz(z), ...rest);
+  const addAABBCollider = (x, y, z, ...rest) => _addAABBCollider(sx(x), y, sz(z), ...rest);
+  const addDynBox = (mat, parent, lx, y, lz, ...rest) => _addDynBox(mat, parent, lx, y, lz, ...rest);
+  const addDynCyl = (mat, parent, lx, y, lz, ...rest) => _addDynCyl(mat, parent, lx, y, lz, ...rest);
   if (!skip(UX, UZ)) {
 
   // ================= A. HEADHOUSE (arch facade + clock + columns) ================
@@ -537,7 +560,7 @@ export function buildUnionStation(api) {
   H(addBox(M.steel, 212.60, 60.50, -212.45, 0.50, 0.50, 0.18)); // US-0514 clock-numeral-S-11
   H(addBox(M.steel, 212.60, 60.50, -227.55, 0.50, 0.50, 0.18)); // US-0515 clock-numeral-N-11
   const clockNode = new BABYLON.TransformNode('us-clock', scene);
-  clockNode.position.set(210.00, 62.00, -212.20);
+  clockNode.position.set(sx(210.00), 62.00, sz(-212.20));
   const clockMin = addDynBox(M.steel, clockNode, 0, 1.6, 0, 0.35, 3.4, 0.20); // US minute-hand
   const clockHr = addDynBox(M.neonGold, clockNode, 0, -1.0, 0, 0.45, 2.2, 0.20); // US hour-hand
   addDynCyl(M.marbleDark, clockNode, 0, 0, -0.25, 1.2, 0.5); // US clock-hub
@@ -2465,7 +2488,7 @@ export function buildUnionStation(api) {
   H(addSphere(M.marble, 199.00, 4.10, -151.00, 1.30, 1.40, 1.30)); // US-2420 fountain-seahorse-3 head
   H(addBox(M.neonGold, 199.00, 3.20, -151.00, 1.60, 0.25, 0.25)); // US-2421 fountain-seahorse-3 gilt-band
   const fountainNode = new BABYLON.TransformNode('us-fountain', scene);
-  fountainNode.position.set(210.00, 1.20, -140.00);
+  fountainNode.position.set(sx(210.00), 1.20, sz(-140.00));
   const sprayPulse = [];
   for (let k = 0; k < 6; k++) { const m = addDynBox(M.winCyan, fountainNode, Math.cos(k * 1.047) * 10.5, 3.0, Math.sin(k * 1.047) * 10.5, 0.6, 1.6, 0.6); sprayPulse.push(m); } // US spray-pulse
   animated.push((t) => { const s = 0.7 + 0.3 * Math.sin(t * 3.0); for (let i = 0; i < sprayPulse.length; i++) sprayPulse[i].scaling.y = 1.6 * s; });
@@ -2791,16 +2814,42 @@ export function buildUnionStation(api) {
   H(addSphere(M.lampGlow, 272.00, 4.50, -198.00, 0.90, 0.90, 0.90)); // US-2733 plaza-lamp-7 globe
   addBox(M.steel, 272.00, 1.00, -198.00, 0.60, 0.50, 0.60); // US-2734 plaza-lamp-7 base
   H(addBox(M.neonGold, 272.00, 4.00, -198.00, 0.50, 0.20, 0.50)); // US-2735 plaza-lamp-7 collar
+  // Gameplay-distance silhouette: portico, clock tower, train shed (always on)
+  addBox(M.neonGold, 210.00, 21.2, -204.00, 138.00, 0.55, 0.55); // US-hero-portico-crown
+  addBox(M.neonCyan, 210.00, 62.00, -212.40, 10.00, 10.00, 0.65); // US-hero-clock-face-ring-S
+  addBox(M.neonCyan, 210.00, 62.00, -227.60, 10.00, 10.00, 0.65); // US-hero-clock-face-ring-N
+  addSphere(M.lampGlow, 210.00, 88.00, -220.00, 3.60, 3.60, 3.60); // US-hero-tower-finial
+  addBox(M.neonCyan, 210.00, 11.8, -310.00, 210.00, 0.50, 0.50); // US-hero-shed-ridge
+  for (let pci = 0; pci < 10; pci++) {
+    addBox(M.neonGold, 151.50 + pci * 13.00, 17.2, -204.00, 0.45, 3.2, 0.45); // US-hero-col-cap
+  }
   if (DETAIL >= 1) {
     animated.push((t) => { const on = (t % 2.4) < 2.0; for (let k = 0; k < flicker.length; k++) { const m = flicker[k]; if (m) m.isVisible = on || (k % 4 !== 0); } });
   }
+  let usLastDetail = -2;
+  animated.push((t, dt, view, detail) => {
+    const d = (typeof detail === 'number') ? detail : ((view && typeof view.detail === 'number') ? view.detail : DETAIL);
+    if (d !== usLastDetail) {
+      usLastDetail = d;
+      const showHeavy = d >= 1;
+      for (let i = 0; i < heavyDetail.length; i++) heavyDetail[i].setEnabled(showHeavy);
+    }
+  });
   stats.plaza = 1;
+  stats.anchor = { x: UX, z: UZ };
   } // end skip guard
   addSurfaceBox(UX, 0.2, UZ+110.0, 190, 0.4, 150, 0, { kind: 'plaza_walk' });
   addAABBCollider(UX, 8.0, UZ-60.0, 120, 16.0, 170, { kind: 'station_keepout' });
   void ROADS; void CIRCLES; void DISTRICTS; void BUILDING_ZONES;
   void LANDMARKS; void getDistrictAt; void registerChunkMesh; void towers;
   void getPotomacCenterZ; void getPotomacHalfWidth;
-  return stats;
+  return {
+    ...stats,
+    heavy: heavyDetail.length,
+    setDetail(d) {
+      const showHeavy = d >= 1;
+      for (let i = 0; i < heavyDetail.length; i++) heavyDetail[i].setEnabled(showHeavy);
+    }
+  };
 }
 

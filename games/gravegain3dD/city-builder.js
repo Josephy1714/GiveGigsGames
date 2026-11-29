@@ -2,27 +2,11 @@
 // Strict babylon-arena.entry.js compatibility + Rotated OBB / Spatial Hash / Vault / Occlusion / Water Physics
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
-  WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS,
+  WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS, SAFEHOUSES,
   LANDMARKS, POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,
   getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt, getTrafficSignalPhase
 } from './city-data.js';
 import { applyHyperDensity } from './world-density.js';
-import { buildMallMonuments } from './megadetail/mall-monuments.js';
-import { buildCapitolComplex, buildCapitolBoulevard, buildCapitolAnnex1, buildCapitolAnnex2, buildCapitolAnnex3, buildCapitolAnnex4 } from './megadetail/capitol-complex.js';
-import { buildKStreetCanyon } from './megadetail/kstreet-canyon.js';
-import { buildGeorgetownRow } from './megadetail/georgetown-row.js';
-import { buildTidalBasin } from './megadetail/tidal-basin.js';
-import { buildPentagonFortress } from './megadetail/pentagon-fortress.js';
-import { buildSpaceportPad } from './megadetail/spaceport-pad.js';
-import { buildUnionStation } from './megadetail/union-station.js';
-import { buildInteriors } from './megadetail/interiors.js';
-import { buildStreetlife } from './megadetail/streetlife.js';
-import { buildSkyline } from './megadetail/skyline.js';
-import { buildWaterways } from './megadetail/waterways.js';
-import { buildParksPlazas } from './megadetail/parks-plazas.js';
-import { buildNightDressing } from './megadetail/nightdressing.js';
-import { buildFleetVariety } from './megadetail/fleet-variety.js';
-import { buildCrowdProps } from './megadetail/crowd-props.js';
 
 // Deterministic PRNG for 2847 Neo-DC skyline
 function mulberry32(seed) {
@@ -36,17 +20,21 @@ function mulberry32(seed) {
 }
 
 export const CITY_SEED = 0;
-// Build-time megadetail level (0..3): 0 skips the 16-module megadetail pass
-// entirely (city builds exactly as before); 3 builds full detail.
-const MEGA_DETAIL = 3;
+// Level 0 is for inspecting the base city. Level 1 keeps landmarks and
+// interiors. Higher levels add street dressing and more architectural trim.
+const DEFAULT_MEGA_DETAIL = 3;
 export const getRampHeight = () => 0;
 
-export function buildFuturisticDC(scene, seed = CITY_SEED) {
+export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
+  const MEGA_DETAIL = Number.isFinite(options?.megaDetail)
+    ? Math.max(0, Math.min(3, options.megaDetail | 0))
+    : DEFAULT_MEGA_DETAIL;
   const rand = mulberry32(seed);
   const colliders = []; // All horizontal/vertical blocking colliders (AABB + rotated OBB)
   const obbs = [];      // Subset of rotated OBB colliders
   const surfaces = [];  // Walkable floor/deck surfaces (bridges, plazas, steps)
   const bridges = [];   // Water-exempt bridge/pier footprints
+  const movingPlatforms = [];
   const animated = [];  // update(t, dt, view, detail) callbacks
   const megaLOD = [];   // collected megadetail setDetail(d) handles (15b pass)
   let lastMegaDetail = -1;
@@ -118,19 +106,44 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
   let nextColliderId = 1;
   let visitCounter = 0;
 
-  function insertIntoGrid(gridMap, item) {
+  function forEachGridCell(item, visit) {
     const gx0 = Math.floor(item.minX / CELL);
     const gx1 = Math.floor(item.maxX / CELL);
     const gz0 = Math.floor(item.minZ / CELL);
     const gz1 = Math.floor(item.maxZ / CELL);
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
-        const k = `${gx},${gz}`;
-        let list = gridMap.get(k);
-        if (!list) { list = []; gridMap.set(k, list); }
-        list.push(item);
+        visit(`${gx},${gz}`);
       }
     }
+  }
+
+  function insertIntoGrid(gridMap, item) {
+    forEachGridCell(item, (key) => {
+      let list = gridMap.get(key);
+      if (!list) gridMap.set(key, list = []);
+      list.push(item);
+    });
+  }
+
+  function removeFromGrid(gridMap, item) {
+    forEachGridCell(item, (key) => {
+      const list = gridMap.get(key);
+      if (!list) return;
+      const index = list.indexOf(item);
+      if (index !== -1) list.splice(index, 1);
+      if (!list.length) gridMap.delete(key);
+    });
+  }
+
+  function removeChunkColliders(removed) {
+    for (const collider of removed) removeFromGrid(colliderGrid, collider);
+    // The vehicle grind probe holds a reference to this array.
+    let kept = 0;
+    for (const collider of colliders) {
+      if (!removed.has(collider)) colliders[kept++] = collider;
+    }
+    colliders.length = kept;
   }
 
   function addOBB(cx, cz, halfW, halfD, rotY, minY, maxY, meta = {}) {
@@ -177,6 +190,53 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     colliders.push(c);
     insertIntoGrid(colliderGrid, c);
     return c;
+  }
+
+  function createMovingPlatform(root, kind, positionAt) {
+    positionAt(root.position, 0);
+    const platform = { root, kind, positionAt, bodies: [], dx: 0, dy: 0, dz: 0 };
+    movingPlatforms.push(platform);
+    return platform;
+  }
+
+  function addMovingPlatformCollider(platform, x, y, z, w, h, d) {
+    const pos = platform.root.position;
+    platform.bodies.push(addAABBCollider(pos.x + x, pos.y + y, pos.z + z, w, h, d,
+      { kind: platform.kind, vaultable: false }));
+  }
+
+  function updateMovingPlatforms(t) {
+    for (const platform of movingPlatforms) {
+      const pos = platform.root.position;
+      const previousX = pos.x, previousY = pos.y, previousZ = pos.z;
+      platform.positionAt(pos, t);
+      const dx = platform.dx = pos.x - previousX;
+      const dy = platform.dy = pos.y - previousY;
+      const dz = platform.dz = pos.z - previousZ;
+      if (!dx && !dy && !dz) continue;
+      for (const body of platform.bodies) {
+        if (dx || dz) removeFromGrid(colliderGrid, body);
+        body.minX += dx; body.maxX += dx;
+        body.minY += dy; body.maxY += dy;
+        body.minZ += dz; body.maxZ += dz;
+        if (dx || dz) insertIntoGrid(colliderGrid, body);
+      }
+    }
+  }
+
+  function carryPlatformRider(pos, footOffset) {
+    const feet = pos.y - footOffset;
+    for (const { bodies, dx, dy, dz } of movingPlatforms) {
+      if (!dx && !dy && !dz) continue;
+      for (const body of bodies) {
+        if (Math.abs(feet - (body.maxY - dy)) > 0.08 ||
+          pos.x < body.minX - dx || pos.x > body.maxX - dx ||
+          pos.z < body.minZ - dz || pos.z > body.maxZ - dz) continue;
+        pos.x += dx; pos.y += dy; pos.z += dz;
+        return true;
+      }
+    }
+    return false;
   }
 
   function addSurfaceBox(x, y, z, w, h, d, rotY = 0, meta = {}) {
@@ -303,7 +363,34 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       const c = CIRCLES[i];
       if (Math.hypot(midX - c.x, midZ - c.z) < c.outerR + 40) return true;
     }
+    // Gameplay POIs are built with chunking off (never registered); block procedural
+    // outer fill from spawning duplicate blocks on garages, kiosks, shards, safehouses.
+    for (let i = 0; i < GARAGES.length; i++) {
+      const p = GARAGES[i];
+      if (Math.hypot(midX - p.x, midZ - p.z) < 88) return true;
+    }
+    for (let i = 0; i < KIOSKS.length; i++) {
+      const p = KIOSKS[i];
+      if (Math.hypot(midX - p.x, midZ - p.z) < 56) return true;
+    }
+    for (let i = 0; i < LORE_SHARDS.length; i++) {
+      const p = LORE_SHARDS[i];
+      if (Math.hypot(midX - p.x, midZ - p.z) < 48) return true;
+    }
+    for (let i = 0; i < SAFEHOUSES.length; i++) {
+      const p = SAFEHOUSES[i];
+      if (Math.hypot(midX - p.x, midZ - p.z) < 72) return true;
+    }
     return false;
+  }
+
+  function chunkIntersectsWorld(cx, cz) {
+    const x0 = cx * CHUNK_SIZE;
+    const z0 = cz * CHUNK_SIZE;
+    const x1 = x0 + CHUNK_SIZE;
+    const z1 = z0 + CHUNK_SIZE;
+    return x1 >= WORLD_BOUNDS.minX && x0 <= WORLD_BOUNDS.maxX &&
+      z1 >= WORLD_BOUNDS.minZ && z0 <= WORLD_BOUNDS.maxZ;
   }
 
   function generateOuterChunk(cx, cz) {
@@ -313,8 +400,16 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     const midX = x0 + CHUNK_SIZE * 0.5;
     const midZ = z0 + CHUNK_SIZE * 0.5;
     const crand = mulberry32(chunkHash(seed, cx, cz));
-    const ch = { cx, cz, x: midX, z: midZ, meshes: [], active: true, isOuter: true };
+    const ch = { cx, cz, x: midX, z: midZ, meshes: [], colliders: [], active: true, isOuter: true };
     const pushM = (m) => { ch.meshes.push(m); return m; };
+    const solidBox = (material, x, y, z, w, h, d, kind, vaultable = false) => {
+      pushM(addBox(material, x, y, z, w, h, d));
+      ch.colliders.push(addAABBCollider(x, y, z, w, h, d, { kind, vaultable }));
+    };
+    const solidCyl = (material, x, y, z, diam, h, kind, vaultable = false) => {
+      pushM(addCyl(material, x, y, z, diam, h));
+      ch.colliders.push(addAABBCollider(x, y, z, diam, h, diam, { kind, vaultable }));
+    };
 
     // Ground & cross avenues
     pushM(addBox(M.ground, midX, -0.05, midZ, CHUNK_SIZE, 0.08, CHUNK_SIZE));
@@ -331,7 +426,16 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       [midX - qOff, midZ + qOff],
       [midX + qOff, midZ + qOff]
     ];
+    const chunkOnWater = isWaterAt(midX, midZ).inWater;
     for (const [qx, qz] of quads) {
+      if (isWaterAt(qx, qz).inWater) {
+        if (chunkOnWater) {
+          pushM(addBox(M.sidewalk, qx, 0.08, qz, 28, 0.14, 28));
+          solidCyl(M.steel, qx - 8, 3.2, qz, 0.22, 6.4, 'streetlight');
+          pushM(addBox(M.lampGlow, qx - 8, 6.5, qz, 0.55, 0.18, 0.55));
+        }
+        continue;
+      }
       const roll = crand();
       if (roll < 0.22) {
         // Pocket Park with trees / cherry blossoms
@@ -340,14 +444,14 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         for (let t = 0; t < 7; t++) {
           const tx = qx + (crand() - 0.5) * 38;
           const tz = qz + (crand() - 0.5) * 38;
-          pushM(addCyl(M.trunk, tx, 2.2, tz, 0.5, 4.4));
+          solidCyl(M.trunk, tx, 2.2, tz, 0.5, 4.4, 'tree');
           pushM(addSphere(isBlossom ? M.blossom : M.foliage, tx, 5.2, tz, 4.5, 3.6, 4.5));
         }
         for (let b = 0; b < 3; b++) {
           const bx = qx + (crand() - 0.5) * 30;
           const bz = qz + (crand() - 0.5) * 30;
-          pushM(addBox(M.steel, bx, 0.4, bz, 2.4, 0.8, 0.7));
-          pushM(addBox(M.marbleDark, bx + 3.5, 0.4, bz, 1.6, 0.8, 1.0));
+          solidBox(M.steel, bx, 0.4, bz, 2.4, 0.8, 0.7, 'bench', true);
+          solidBox(M.marbleDark, bx + 3.5, 0.4, bz, 1.6, 0.8, 1.0, 'planter', true);
           pushM(addSphere(M.foliage, bx + 3.5, 1.0, bz, 1.3, 0.8, 1.3));
         }
       } else if (roll < 0.58) {
@@ -355,36 +459,36 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         for (const rx of [-15, 15]) {
           for (const rz of [-14, 14]) {
             const h = 10 + crand() * 10;
-            pushM(addBox(M.brickNeo, qx + rx, h * 0.5, qz + rz, 20, h, 20));
-            pushM(addBox(M.marbleDark, qx + rx, h + 0.6, qz + rz, 21, 1.2, 21));
+            solidBox(M.brickNeo, qx + rx, h * 0.5, qz + rz, 20, h, 20, 'building');
+            solidBox(M.marbleDark, qx + rx, h + 0.6, qz + rz, 21, 1.2, 21, 'roof');
             pushM(addBox(M.glassDark, qx + rx, 1.6, qz + rz + 10.2, 3.2, 2.8, 0.3));
             pushM(addBox(M.neonPink, qx + rx, 3.2, qz + rz + 10.4, 4.0, 0.2, 0.2));
             pushM(addBox(M.winGold, qx + rx, h * 0.55, qz + rz + 10.15, 14, 1.0, 0.2));
           }
         }
-        pushM(addBox(M.concrete, qx, 0.55, qz, 1.4, 1.1, 1.4));
-        pushM(addBox(M.steel, qx + 4, 0.5, qz - 3, 0.7, 1.0, 0.7));
+        solidBox(M.concrete, qx, 0.55, qz, 1.4, 1.1, 1.4, 'planter', true);
+        solidBox(M.steel, qx + 4, 0.5, qz - 3, 0.7, 1.0, 0.7, 'bollard', true);
       } else {
         // Neoclassical Federal / Office Building with facade bands & plaza props
         const h = 16 + crand() * 26;
         const w = 36 + crand() * 14;
         const d = 36 + crand() * 14;
         const matBody = crand() < 0.6 ? M.marble : M.concrete;
-        pushM(addBox(matBody, qx, h * 0.5, qz, w, h, d));
-        pushM(addBox(M.marbleDark, qx, h + 1.0, qz, w + 1.5, 2.0, d + 1.5));
+        solidBox(matBody, qx, h * 0.5, qz, w, h, d, 'building');
+        solidBox(M.marbleDark, qx, h + 1.0, qz, w + 1.5, 2.0, d + 1.5, 'roof');
         pushM(addBox(M.neonCyan, qx, h + 2.2, qz, w * 0.7, 0.4, d * 0.7));
         for (let band = 1; band <= 3; band++) {
           pushM(addBox(M.winCyan, qx, 4 + band * (h / 5), qz + d * 0.5 + 0.15, w * 0.7, 1.0, 0.2));
         }
-        pushM(addBox(M.steel, qx - w * 0.35, 0.4, qz - d * 0.55, 2.4, 0.8, 0.7));
+        solidBox(M.steel, qx - w * 0.35, 0.4, qz - d * 0.55, 2.4, 0.8, 0.7, 'bench', true);
         pushM(addBox(M.holoBlue, qx + w * 0.4, 2.2, qz - d * 0.55, 1.2, 1.6, 0.12));
       }
       // Corner streetlight + curb clutter
-      pushM(addCyl(M.steel, qx - 24, 3.5, qz - 24, 0.25, 7.0));
+      solidCyl(M.steel, qx - 24, 3.5, qz - 24, 0.25, 7.0, 'streetlight');
       pushM(addBox(M.lampGlow, qx - 24, 7.1, qz - 24, 0.7, 0.2, 0.7));
-      pushM(addCyl(M.neonOrange, qx - 20, 0.45, qz - 24, 0.35, 0.9));
-      pushM(addBox(M.steel, qx - 24, 0.55, qz - 20, 0.65, 1.1, 0.65));
-      pushM(addBox(M.marbleDark, qx - 18, 0.4, qz - 18, 1.5, 0.8, 1.0));
+      solidCyl(M.neonOrange, qx - 20, 0.45, qz - 24, 0.35, 0.9, 'bollard', true);
+      solidBox(M.steel, qx - 24, 0.55, qz - 20, 0.65, 1.1, 0.65, 'bollard', true);
+      solidBox(M.marbleDark, qx - 18, 0.4, qz - 18, 1.5, 0.8, 1.0, 'planter', true);
       pushM(addSphere(M.foliage, qx - 18, 1.0, qz - 18, 1.2, 0.8, 1.2));
     }
 
@@ -400,7 +504,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     lastChunkViewX = vx;
     lastChunkViewZ = vz;
 
-    const baseRadius = detail > 0 ? 480 : 380;
+    const baseRadius = detail > 0 ? 480 : 320;
     const onSq = baseRadius * baseRadius;
     const offSq = (baseRadius + 50) * (baseRadius + 50);
     const unloadSq = (baseRadius + 240) * (baseRadius + 240);
@@ -412,6 +516,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     for (let cx = vcx - cRad; cx <= vcx + cRad; cx++) {
       for (let cz = vcz - cRad; cz <= vcz + cRad; cz++) {
         const k = `${cx},${cz}`;
+        if (!chunkIntersectsWorld(cx, cz)) continue;
         if (chunks.has(k) || isCoreChunk(cx, cz)) continue;
         const midX = (cx + 0.5) * CHUNK_SIZE;
         const midZ = (cz + 0.5) * CHUNK_SIZE;
@@ -420,22 +525,32 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       }
     }
 
+    let changed = false;
+    const removedColliders = new Set();
     for (const [k, ch] of chunks.entries()) {
       const dx = ch.x - vx;
       const dz = ch.z - vz;
       const dSq = dx * dx + dz * dz;
       if (ch.isOuter && dSq > unloadSq) {
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].dispose();
+        for (const collider of ch.colliders) removedColliders.add(collider);
         chunks.delete(k);
+        changed = true;
         continue;
       }
       if (ch.active && dSq > offSq) {
         ch.active = false;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(false);
+        changed = true;
       } else if (!ch.active && dSq < onSq) {
         ch.active = true;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(true);
+        changed = true;
       }
+    }
+    if (removedColliders.size) removeChunkColliders(removedColliders);
+    if (changed && scene.isActiveMeshesFrozen) {
+      try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
     }
   }
 
@@ -1045,8 +1160,12 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
   }
 
   // (H) SMITHSONIAN HOLO-MUSEUMS (Flanking the National Mall — X=208, Z=-80)
+  // Split west façade into north/south wings so the Holo-Hall vestibule at
+  // (208,-94) has a ~7 m door gap for megadetail/interiors.js entry.
   {
-    addBox(M.marble, 208, 5.5, -96, 38, 11, 14, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, 208, 5.5, -102.5, 38, 11, 5.5, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, 208, 5.5, -89.5, 38, 11, 5.5, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, 219, 5.5, -96, 12, 11, 14, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.glassDark, 208, 5.5, -88.7, 26, 8, 0.8);
     addSphere(M.holoBlue, 208, 12.5, -96, 14, 7, 11);
     addBox(M.neonPurple, 208, 11.2, -89, 38, 0.4, 0.4);
@@ -1219,7 +1338,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
   {
     const railY = 10.5;
     const kz = 472;
-    addBox(M.steel, 0, railY, kz, 1560, 1.1, 2.2);
+    addBox(M.steel, 0, railY, kz, 1560, 1.1, 2.2, 0, true, { kind: 'monorail_track', vaultable: false });
     addBox(M.neonCyan, 0, railY + 0.6, kz, 1560, 0.16, 1.8);
     for (let x = -720; x <= 720; x += 60) {
       if (Math.abs(x - (-472)) < 36) continue; // Keep Washington Circle clear
@@ -1227,22 +1346,22 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       addBox(M.steel, x, railY - 0.5, kz - 4.0, 1.4, 1.1, 9.2);
     }
     const trainRoot = new BABYLON.TransformNode('magrail-train', scene);
-    trainRoot.position.set(0, railY + 1.8, kz);
+    const train = createMovingPlatform(trainRoot, 'monorail_car', (pos, t) => {
+      pos.set(Math.sin(t * 0.08) * 700, railY + 1.8, kz);
+    });
     for (let c = -1; c <= 1; c++) {
       const car = BABYLON.MeshBuilder.CreateBox('mcar' + c, { width: 11, height: 2.6, depth: 2.5 }, scene);
       car.material = M.marble;
       car.position.x = c * 12;
       car.isPickable = false;
       car.parent = trainRoot;
+      addMovingPlatformCollider(train, car.position.x, 0, 0, 11, 2.6, 2.5);
       const strip = BABYLON.MeshBuilder.CreateBox('mstrip' + c, { width: 10.6, height: 0.7, depth: 2.65 }, scene);
       strip.material = M.neonCyan;
       strip.position.set(c * 12, 0.25, 0);
       strip.isPickable = false;
       strip.parent = trainRoot;
     }
-    animated.push((t) => {
-      trainRoot.position.x = Math.sin(t * 0.08) * 700;
-    });
   }
 
   // ---- 5. PROCEDURAL 2847 BIOME-STYLED DC SKYLINE & NEIGHBORHOODS ----
@@ -1513,21 +1632,37 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
   // ---- 7. PAY 'N' CLOAK GARAGES ----
   chunkingActive = false;
   for (const g of GARAGES) {
-    addBox(M.steel, g.x, 3.4, g.z, 12, 6.8, 12, g.rotY, false);
+    addBox(M.asphalt, g.x, 0.11, g.z, 15, 0.12, 15, g.rotY);
+    addSurfaceBox(g.x, 0.14, g.z, 14, 0.22, 14, g.rotY, { kind: 'garage_bay' });
+    addBox(M.steel, g.x, 3.4, g.z, 12, 6.8, 12, g.rotY, false, { kind: 'garage', vaultable: false });
     addBox(M.neonGreen, g.x, 7.0, g.z, 12.6, 0.55, 12.6, g.rotY);
     addBox(M.holoBlue, g.x, 2.5, g.z, 9.5, 5.0, 9.5, g.rotY);
+    addBox(M.neonGold, g.x, 1.15, g.z + 7.2, 3.2, 0.45, 0.18, g.rotY);
+  }
+  const garageHalos = [];
+  for (const g of GARAGES) {
     const halo = BABYLON.MeshBuilder.CreateTorus('gar-' + g.id, { diameter: 5.5, thickness: 0.35, tessellation: 18 }, scene);
     halo.material = M.neonGreen;
     halo.position.set(g.x, 9.5, g.z);
     halo.isPickable = false;
-    animated.push((t) => { halo.rotation.y = t * 1.8; halo.rotation.x = Math.sin(t * 1.5) * 0.4; });
+    garageHalos.push(halo);
   }
+  animated.push((t) => {
+    for (let i = 0; i < garageHalos.length; i++) {
+      const halo = garageHalos[i];
+      halo.rotation.y = t * 1.8;
+      halo.rotation.x = Math.sin(t * 1.5 + i * 0.7) * 0.4;
+    }
+  });
 
   // ---- 8. BLACK-MARKET GEAR KIOSKS ----
   for (const k of KIOSKS) {
+    addBox(M.sidewalk, k.x, 0.06, k.z, 7.2, 0.12, 5.6);
+    addSurfaceBox(k.x, 0.08, k.z, 6.8, 0.14, 5.2, 0, { kind: 'kiosk_pad' });
     addBox(M.steel, k.x, 1.8, k.z, 3.8, 3.6, 2.6, 0, true, { kind: 'kiosk', vaultable: false });
     addBox(M.neonOrange, k.x, 3.8, k.z, 4.2, 0.45, 3.0);
     addBox(M.neonGold, k.x, 2.1, k.z + 1.38, 2.8, 1.4, 0.15);
+    addBox(M.holoPink, k.x, 3.55, k.z - 1.42, 2.4, 1.0, 0.12);
   }
 
   // ---- 9. (Static STUNT_JUMPS removed — replaced by Moving Ramp Trucks in M2) ----
@@ -1657,54 +1792,43 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       { name: 'potomac-ferry-2', zOff: -3.5, xMin: -102, xMax: 6, omega: 0.13, phase: Math.PI, accent: M.neonGold, barge: false },
       { name: 'potomac-barge-1', zOff: 0, xMin: 142, xMax: 180, omega: 0.22, phase: 1.1, accent: M.neonOrange, barge: true }
     ];
-    const boatNodes = [];
-
     for (const v of vessels) {
       const root = new BABYLON.TransformNode(v.name, scene);
+      const mid = (v.xMin + v.xMax) * 0.5;
+      const range = (v.xMax - v.xMin) * 0.5;
+      const platform = createMovingPlatform(root, 'river_vessel', (pos, t) => {
+        const x = mid + Math.sin(t * v.omega + v.phase) * range;
+        pos.set(x, 0.15 + Math.sin(t * 2.2 + v.phase) * 0.12, getPotomacCenterZ(x) + v.zOff);
+      });
+      // Double-ended boats reverse along the same course and stay upright.
+      // Riders and collision bodies share the hull's translation and bob.
+      const solidBox = (material, x, y, z, w, h, d) => {
+        addDynBox(material, root, x, y, z, w, h, d);
+        addMovingPlatformCollider(platform, x, y, z, w, h, d);
+      };
       const len = v.barge ? 11.5 : 10.2;
       const wid = v.barge ? 4.4 : 3.6;
       addDynBox(M.holoBlue, root, 0, 0.35, 0, len + 0.6, 0.28, wid + 0.5);
-      addDynBox(M.steel, root, 0, 0.85, 0, len, 0.85, wid);
-      addDynBox(v.accent, root, 0, 1.32, 0, len + 0.15, 0.18, wid + 0.15);
+      solidBox(M.steel, 0, 0.85, 0, len, 0.85, wid);
+      solidBox(v.accent, 0, 1.32, 0, len + 0.15, 0.18, wid + 0.15);
 
       if (v.barge) {
-        addDynBox(M.concrete, root, -3.6, 2.35, 0, 2.8, 2.1, 3.4);
+        solidBox(M.concrete, -3.6, 2.35, 0, 2.8, 2.1, 3.4);
         addDynBox(M.neonCyan, root, -2.15, 2.65, 0, 0.2, 0.75, 2.8);
-        addDynBox(M.neonOrange, root, 0.4, 2.1, -0.9, 3.2, 1.5, 1.4);
-        addDynBox(M.neonCyan, root, 0.4, 2.1, 0.9, 3.2, 1.5, 1.4);
-        addDynBox(M.neonGold, root, 3.6, 1.95, 0, 2.4, 1.2, 2.6);
+        solidBox(M.neonOrange, 0.4, 2.1, -0.9, 3.2, 1.5, 1.4);
+        solidBox(M.neonCyan, 0.4, 2.1, 0.9, 3.2, 1.5, 1.4);
+        solidBox(M.neonGold, 3.6, 1.95, 0, 2.4, 1.2, 2.6);
       } else {
-        addDynBox(M.marble, root, -0.3, 1.95, 0, 6.8, 1.35, 2.9);
+        solidBox(M.marble, -0.3, 1.95, 0, 6.8, 1.35, 2.9);
         addDynBox(M.winCyan, root, -0.2, 2.0, 0, 6.2, 0.65, 3.02);
-        addDynBox(M.glassDark, root, 3.4, 1.6, 0, 1.6, 0.75, 2.2);
+        solidBox(M.glassDark, 3.4, 1.6, 0, 1.6, 0.75, 2.2);
         addDynCyl(M.steel, root, -1.6, 3.2, 0, 0.22, 1.6);
         addDynBox(v.accent, root, -1.6, 4.1, 0, 0.45, 0.35, 0.45);
       }
       addDynBox(M.neonGold, root, len * 0.5 + 0.12, 1.05, 0, 0.22, 0.32, 1.2);
       addDynBox(M.neonPink, root, -len * 0.5 - 0.12, 1.05, 0, 0.22, 0.26, 1.4);
 
-      boatNodes.push({
-        root,
-        cx: (v.xMin + v.xMax) * 0.5,
-        amp: (v.xMax - v.xMin) * 0.5,
-        zOff: v.zOff,
-        omega: v.omega,
-        phase: v.phase
-      });
     }
-
-    animated.push((t) => {
-      for (let i = 0; i < boatNodes.length; i++) {
-        const b = boatNodes[i];
-        const ang = t * b.omega + b.phase;
-        const x = b.cx + Math.sin(ang) * b.amp;
-        const vel = Math.cos(ang);
-        const z = getPotomacCenterZ(x) + b.zOff;
-        b.root.position.set(x, 0.15 + Math.sin(t * 2.2 + b.phase) * 0.12, z);
-        b.root.rotation.y = vel >= 0 ? 0 : Math.PI;
-        b.root.rotation.z = Math.sin(t * 1.9 + b.phase) * 0.03;
-      }
-    });
   }
 
   // ---- 14. STREET-LEVEL URBAN COVER (VAULTABLE BARRIERS, SHELTERS, BOLLARDS, PIERS & CAFES) ----
@@ -1839,82 +1963,246 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // ---- 15. HYPER-DENSITY PASS (street furniture, canopy, facades, micro-POIs) ----
   chunkingActive = true;
-  applyHyperDensity({
-    scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
-    ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
-    getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
-    rand, isWaterAt, isPointInAnyCircle,
-    registerChunkMesh, towers: slice6Towers, animated
+  const MEGA_CELL = 320;
+  const megaBatches = new Map();
+  const _thinNoop = () => {};
+  const makeThinProxy = (x, y, z, sx, sy, sz, rotY = 0) => ({
+    _thin: true,
+    isVisible: true,
+    isPickable: false,
+    position: { x, y, z },
+    rotation: { x: 0, y: rotY, z: 0 },
+    scaling: { x: sx, y: sy, z: sz },
+    setEnabled: _thinNoop
   });
-  // ---- 15b. MEGADETAIL PASS (16 authored district/landmark modules, additive) ----
-  // Each builder receives the same KIT api object, gated by api.detail (0..3).
-  // Everything is guarded: a single module failure can never break the city build,
-  // and detail 0 skips the pass entirely (no behavior change when detail is off).
-  // Per-frame LOD flows through the shared animated[] registry (update() forwards
-  // view + detail) plus the collected setDetail() handles below.
+  const pushMegaThin = (shape, material, x, y, z, sx, sy, sz, rotY = 0) => {
+    if (!material) return makeThinProxy(x, y, z, sx, sy, sz, rotY);
+    const cx = Math.floor(x / MEGA_CELL);
+    const cz = Math.floor(z / MEGA_CELL);
+    const key = `${cx},${cz}|${shape}|${material.name}`;
+    let batch = megaBatches.get(key);
+    if (!batch) {
+      batch = { cx, cz, shape, material, matrices: [] };
+      megaBatches.set(key, batch);
+    }
+    const arr = batch.matrices;
+    if (rotY) {
+      const c = Math.cos(rotY);
+      const s = Math.sin(rotY);
+      arr.push(
+        c * sx, 0, -s * sx, 0,
+        0, sy, 0, 0,
+        s * sz, 0, c * sz, 0,
+        x, y, z, 1
+      );
+    } else {
+      arr.push(
+        sx, 0, 0, 0,
+        0, sy, 0, 0,
+        0, 0, sz, 0,
+        x, y, z, 1
+      );
+    }
+    return makeThinProxy(x, y, z, sx, sy, sz, rotY);
+  };
+  const megaAddBox = (material, x, y, z, w, h, d, rotY = 0, collide = false, meta = {}) => {
+    if (material === M.grass || material === M.blossomGround) landscapedGround.push({ x, z, w, d });
+    if (collide) {
+      if (Math.abs(rotY) >= 0.001) {
+        addOBB(x, z, w * 0.5, d * 0.5, rotY, y - h * 0.5, y + h * 0.5, meta);
+      } else {
+        addAABBCollider(x, y, z, w, h, d, meta);
+      }
+    }
+    return pushMegaThin('box', material, x, y, z, w, h, d, rotY);
+  };
+  const megaAddCyl = (material, x, y, z, diam, h, collide = false, meta = {}) => {
+    if (collide) {
+      addAABBCollider(x, y, z, diam, h, diam, meta);
+    }
+    return pushMegaThin('cyl', material, x, y, z, diam, h, diam, 0);
+  };
+  const megaAddSphere = (material, x, y, z, sx, sy, sz) => {
+    return pushMegaThin('sph', material, x, y, z, sx, sy, sz, 0);
+  };
+  const flushMegaThinInstances = () => {
+    let batchIdx = 0;
+    for (const batch of megaBatches.values()) {
+      if (!batch.matrices.length) continue;
+      let m;
+      if (batch.shape === 'box') {
+        m = BABYLON.MeshBuilder.CreateBox('mt_b_' + (batchIdx++), { size: 1 }, scene);
+      } else if (batch.shape === 'cyl') {
+        m = BABYLON.MeshBuilder.CreateCylinder('mt_c_' + (batchIdx++), { diameter: 1, height: 1, tessellation: 10 }, scene);
+      } else {
+        m = BABYLON.MeshBuilder.CreateSphere('mt_s_' + (batchIdx++), { diameter: 1, segments: 8 }, scene);
+      }
+      m.material = batch.material;
+      m.isPickable = false;
+      m.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16, true);
+      m.thinInstanceRefreshBoundingInfo(false);
+      m.freezeWorldMatrix();
+      registerChunkMesh(m, (batch.cx + 0.5) * MEGA_CELL, (batch.cz + 0.5) * MEGA_CELL);
+    }
+    megaBatches.clear();
+  };
+  // Soft-GL / lite boots (megaDetail 0) skip the 7k+ instance density pass —
+  // it is the main SwiftShader hang / multi-minute first-frame source.
   if (MEGA_DETAIL > 0) {
+    applyHyperDensity({
+      scene, BABYLON, M,
+      addBox: megaAddBox, addCyl: megaAddCyl, addSphere: megaAddSphere,
+      pushThin: pushMegaThin,
+      addSurfaceBox, addAABBCollider,
+      ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
+      getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
+      rand, isWaterAt, isPointInAnyCircle,
+      registerChunkMesh, towers: slice6Towers, animated
+    });
+    flushMegaThinInstances();
+  }
+  chunkingActive = false;
+  for (const ch of chunks.values()) {
+    if (ch.x * ch.x + ch.z * ch.z > 480 * 480) {
+      ch.active = false;
+      for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(false);
+    }
+  }
+  // ---- 15b. MEGADETAIL PASS (16 authored district/landmark modules, lazy-loaded) ----
+  // Keep decorative modules out of the low detail load. The title screen
+  // waits for this build so landings and entrances use the finished city.
+  const landmarkInteriors = [];
+  let detailReady = Promise.resolve();
+  if (MEGA_DETAIL > 0) {
+    const isOnDrivableRoad = (x, y, z, w, h, d) => {
+      const minY = y - h * 0.5, maxY = y + h * 0.5;
+      if (minY >= 2.8 || maxY <= 1.45) return false;
+      const rx = w * 0.5, rz = d * 0.5;
+      for (let i = 0; i < ROADS.length; i++) {
+        const r = ROADS[i];
+        const vx = r.x2 - r.x1, vz = r.z2 - r.z1;
+        const lenSq = vx * vx + vz * vz;
+        if (!lenSq) continue;
+        const hw = (r.width || 14) * 0.5 - 1.0;
+        const hwSq = hw * hw;
+        for (const sx of [x - rx * 0.85, x, x + rx * 0.85]) {
+          for (const sz of [z - rz * 0.85, z, z + rz * 0.85]) {
+            const t = Math.max(0, Math.min(1, ((sx - r.x1) * vx + (sz - r.z1) * vz) / lenSq));
+            const dx = sx - (r.x1 + t * vx), dz = sz - (r.z1 + t * vz);
+            if (dx * dx + dz * dz < hwSq) return true;
+          }
+        }
+      }
+      return false;
+    };
+    const megaSafeAddBox = (material, x, y, z, w, h, d, rotY = 0, collide = false, meta = {}) =>
+      megaAddBox(material, x, y, z, w, h, d, rotY, collide && !isOnDrivableRoad(x, y, z, w, h, d), meta);
+    const megaSafeAddCyl = (material, x, y, z, diam, h, collide = false, meta = {}) =>
+      megaAddCyl(material, x, y, z, diam, h, collide && !isOnDrivableRoad(x, y, z, diam, h, diam), meta);
+    const megaSafeAddAABB = (x, y, z, w, h, d, meta) => {
+      if (!isOnDrivableRoad(x, y, z, w, h, d)) return addAABBCollider(x, y, z, w, h, d, meta);
+      return null;
+    };
     const megaApi = {
-      scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+      scene, BABYLON, M,
+      addBox: megaSafeAddBox, addCyl: megaSafeAddCyl, addSphere: megaAddSphere,
+      addDynBox, addDynCyl, addSurfaceBox, addAABBCollider: megaSafeAddAABB,
       ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
       getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
       rand, isWaterAt, isPointInAnyCircle,
       registerChunkMesh, towers: slice6Towers, animated,
       detail: MEGA_DETAIL
     };
-    const runMega = (name, fn) => {
+    const degreeApi = {
+      ...megaApi,
+      addBox(material, x, y, z, w, h, d, heading = 0, collide = false, meta) {
+        return megaSafeAddBox(material, x, y, z, w, h, d, heading * Math.PI / 180, collide, meta);
+      }
+    };
+    const runMega = (name, fn, api = megaApi) => {
       try {
         if (typeof fn !== 'function') return;
-        const res = fn(megaApi);
+        const res = fn(api);
         if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
+        if (name === 'interiors' && res && Array.isArray(res.landmarkInteriors)) {
+          landmarkInteriors.push(...res.landmarkInteriors);
+        }
       } catch (err) {
         if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] ' + name + ' skipped:', err && err.message ? err.message : err);
       }
     };
-    runMega('mall-monuments', buildMallMonuments);
-    runMega('capitol-complex', buildCapitolComplex);
-    runMega('capitol-boulevard', buildCapitolBoulevard);
-    runMega('capitol-annex1', buildCapitolAnnex1);
-    runMega('capitol-annex2', buildCapitolAnnex2);
-    runMega('capitol-annex3', buildCapitolAnnex3);
-    runMega('capitol-annex4', buildCapitolAnnex4);
-    runMega('kstreet-canyon', buildKStreetCanyon);
-    runMega('tidal-basin', buildTidalBasin);
-    runMega('pentagon-fortress', buildPentagonFortress);
-    runMega('union-station', buildUnionStation);
-    runMega('interiors', buildInteriors);
-    runMega('streetlife', buildStreetlife);
-    runMega('parks-plazas', buildParksPlazas);
-    runMega('nightdressing', buildNightDressing);
-    runMega('fleet-variety', buildFleetVariety);
-    runMega('crowd-props', buildCrowdProps);
-    try {
-      if (typeof buildGeorgetownRow === 'function') {
-        const res = buildGeorgetownRow(megaApi, { detail: MEGA_DETAIL });
-        if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
+    const loadMegaDetail = async () => {
+      try {
+        const specs = [
+          ['mall-monuments', import('./megadetail/mall-monuments.js'), (m) => [m.buildMallMonuments]],
+          ['capitol-complex', import('./megadetail/capitol-complex.js'), (m) => [
+            ['capitol-complex', m.buildCapitolComplex],
+            ['capitol-boulevard', m.buildCapitolBoulevard],
+            ['capitol-annex1', m.buildCapitolAnnex1],
+            ['capitol-annex2', m.buildCapitolAnnex2],
+            ['capitol-annex3', m.buildCapitolAnnex3],
+            ['capitol-annex4', m.buildCapitolAnnex4],
+          ]],
+          ['kstreet-canyon', import('./megadetail/kstreet-canyon.js'), (m) => [m.buildKStreetCanyon]],
+          ['georgetown-row', import('./megadetail/georgetown-row.js'), (m) => [(a) => m.buildGeorgetownRow(a, { detail: MEGA_DETAIL })]],
+          ['tidal-basin', import('./megadetail/tidal-basin.js'), (m) => [m.buildTidalBasin]],
+          ['pentagon-fortress', import('./megadetail/pentagon-fortress.js'), (m) => [m.buildPentagonFortress]],
+          ['union-station', import('./megadetail/union-station.js'), (m) => [m.buildUnionStation]],
+          ['waterways', import('./megadetail/waterways.js'), (m) => [(a) => m.buildWaterways(a, { detail: MEGA_DETAIL })]],
+          ['spaceport-pad', import('./megadetail/spaceport-pad.js'), (m) => [(a) => m.buildSpaceportPad(a, MEGA_DETAIL)]],
+          ['interiors', import('./megadetail/interiors.js'), (m) => [m.buildInteriors]],
+          ...(MEGA_DETAIL >= 2 ? [
+            ['streetlife', import('./megadetail/streetlife.js'), (m) => [m.buildStreetlife], degreeApi],
+          ] : []),
+          ['parks-plazas', import('./megadetail/parks-plazas.js'), (m) => [m.buildParksPlazas]],
+          ...(MEGA_DETAIL >= 2 ? [
+            ['nightdressing', import('./megadetail/nightdressing.js'), (m) => [m.buildNightDressing], degreeApi],
+            ['fleet-variety', import('./megadetail/fleet-variety.js'), (m) => [m.buildFleetVariety], degreeApi],
+            ['crowd-props', import('./megadetail/crowd-props.js'), (m) => [m.buildCrowdProps], degreeApi],
+          ] : []),
+          ['skyline', import('./megadetail/skyline.js'), (m) => [(a) => m.buildSkyline(a, MEGA_DETAIL)]],
+        ];
+        const settled = await Promise.allSettled(specs.map(([, p]) => p));
+        chunkingActive = true;
+        for (let i = 0; i < specs.length; i++) {
+          const [name, , extract, apiOverride] = specs[i];
+          const st = settled[i];
+          if (st.status !== 'fulfilled') {
+            if (typeof console !== 'undefined' && console.warn) {
+              console.warn('[megadetail] ' + name + ' import skipped:', st.reason?.message || st.reason);
+            }
+            continue;
+          }
+          const items = extract(st.value);
+          for (const item of items) {
+            if (Array.isArray(item)) runMega(item[0], item[1], apiOverride || megaApi);
+            else runMega(name, item, apiOverride || megaApi);
+          }
+        }
+        flushMegaThinInstances();
+        chunkingActive = false;
+        const vx = Number.isFinite(lastChunkViewX) ? lastChunkViewX : 0;
+        const vz = Number.isFinite(lastChunkViewZ) ? lastChunkViewZ : 0;
+        const offSq = 530 * 530;
+        for (const ch of chunks.values()) {
+          const dx = ch.x - vx, dz = ch.z - vz;
+          const show = dx * dx + dz * dz <= offSq;
+          ch.active = show;
+          for (let j = 0; j < ch.meshes.length; j++) ch.meshes[j].setEnabled(show);
+        }
+        lastMegaDetail = -1;
+        if (scene.isActiveMeshesFrozen) {
+          try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
+        }
+      } catch (err) {
+        chunkingActive = false;
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[megadetail] async load skipped:', err && err.message ? err.message : err);
+        }
       }
-    } catch (err) {
-      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] georgetown-row skipped:', err && err.message ? err.message : err);
-    }
-    try {
-      if (typeof buildWaterways === 'function') {
-        const res = buildWaterways(megaApi, { detail: MEGA_DETAIL });
-        if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
-      }
-    } catch (err) {
-      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] waterways skipped:', err && err.message ? err.message : err);
-    }
-    try {
-      if (typeof buildSkyline === 'function') buildSkyline(megaApi, MEGA_DETAIL);
-    } catch (err) {
-      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] skyline skipped:', err && err.message ? err.message : err);
-    }
-    try {
-      if (typeof buildSpaceportPad === 'function') buildSpaceportPad(megaApi, MEGA_DETAIL);
-    } catch (err) {
-      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] spaceport-pad skipped:', err && err.message ? err.message : err);
-    }
+    };
+    detailReady = loadMegaDetail();
   }
-  chunkingActive = false;
 
   // ---- Traffic light cycling animation ----
 
@@ -2025,10 +2313,27 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     return hit;
   }
 
+  function resolveCircleMotion(pos, fromX, fromZ, radius, height, opts) {
+    const dx = pos.x - fromX;
+    const dz = pos.z - fromZ;
+    const steps = Math.ceil(Math.hypot(dx, dz) / radius);
+    if (steps <= 1) return resolveCircleCollision(pos, radius, height, opts);
+
+    // Advance by at most the footprint radius so a thin wall cannot fall
+    // between two otherwise clear vehicle positions.
+    for (let step = 1; step <= steps; step++) {
+      pos.x = fromX + dx * step / steps;
+      pos.z = fromZ + dz * step / steps;
+      if (resolveCircleCollision(pos, radius, height, opts)) return true;
+    }
+    return false;
+  }
+
   // 3D Kay-Kajiya slab ray vs box [minX..maxX, minY..maxY, minZ..maxZ]
   function raySlab3D(ox, oy, oz, dx, dy, dz, minX, maxX, minY, maxY, minZ, maxZ) {
     let tMin = 0;
     let tMax = 1;
+    let entryAxis = -1;
     const axes = [
       [ox, dx, minX, maxX],
       [oy, dy, minY, maxY],
@@ -2042,28 +2347,28 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         let t1 = (lo - o) / d;
         let t2 = (hi - o) / d;
         if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
-        tMin = Math.max(tMin, t1);
+        if (t1 >= 0 && (t1 > tMin || entryAxis < 0)) {
+          tMin = t1;
+          entryAxis = a;
+        }
         tMax = Math.min(tMax, t2);
         if (tMin > tMax) return null;
       }
     }
-    return { tMin, tMax };
+    return { tMin, tMax, entryAxis };
   }
 
-  function raycastOcclusion(origin, target, margin = 0.45, forCamera = true) {
+  function firstColliderContact(origin, target, forCamera, radius = 0) {
     const dx = target.x - origin.x;
     const dy = target.y - origin.y;
     const dz = target.z - origin.z;
-    const len = Math.hypot(dx, dy, dz);
-    if (len < 0.001) return target.clone();
-
     const vid = ++visitCounter;
-    const gx0 = Math.floor(Math.min(origin.x, target.x) / CELL);
-    const gx1 = Math.floor(Math.max(origin.x, target.x) / CELL);
-    const gz0 = Math.floor(Math.min(origin.z, target.z) / CELL);
-    const gz1 = Math.floor(Math.max(origin.z, target.z) / CELL);
+    const gx0 = Math.floor((Math.min(origin.x, target.x) - radius) / CELL);
+    const gx1 = Math.floor((Math.max(origin.x, target.x) + radius) / CELL);
+    const gz0 = Math.floor((Math.min(origin.z, target.z) - radius) / CELL);
+    const gz1 = Math.floor((Math.max(origin.z, target.z) + radius) / CELL);
 
-    let bestT = 1.0;
+    let contact = null;
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
         const list = colliderGrid.get(`${gx},${gz}`);
@@ -2074,24 +2379,49 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
           b.visited = vid;
           if (forCamera && b.maxY <= 2.0) continue;
 
-          let hit = null;
+          let lx = origin.x;
+          let lz = origin.z;
+          let ldx = dx;
+          let ldz = dz;
           if (b.isOBB) {
-            const [lox, loz] = toLocal(origin.x, origin.z, b);
-            const ldx = dx * b.cosY - dz * b.sinY;
-            const ldz = dx * b.sinY + dz * b.cosY;
-            hit = raySlab3D(lox, origin.y, loz, ldx, dy, ldz, -b.halfW, b.halfW, b.minY, b.maxY, -b.halfD, b.halfD);
-          } else {
-            hit = raySlab3D(origin.x, origin.y, origin.z, dx, dy, dz, b.minX, b.maxX, b.minY, b.maxY, b.minZ, b.maxZ);
+            [lx, lz] = toLocal(origin.x, origin.z, b);
+            ldx = dx * b.cosY - dz * b.sinY;
+            ldz = dx * b.sinY + dz * b.cosY;
           }
-          if (hit && hit.tMin > (forCamera ? 0.01 : 0) && hit.tMin < bestT) {
-            bestT = hit.tMin;
-          }
+          const hit = raySlab3D(lx, origin.y, lz, ldx, dy, ldz,
+            (b.isOBB ? -b.halfW : b.minX) - radius,
+            (b.isOBB ? b.halfW : b.maxX) + radius,
+            b.minY - radius, b.maxY + radius,
+            (b.isOBB ? -b.halfD : b.minZ) - radius,
+            (b.isOBB ? b.halfD : b.maxZ) + radius);
+          if (!hit || (radius === 0 && hit.tMin <= (forCamera ? 0.01 : 0)) ||
+            (contact && hit.tMin >= contact.t)) continue;
+          const nx = hit.entryAxis === 0 ? -Math.sign(ldx) : 0;
+          const ny = hit.entryAxis === 1 ? -Math.sign(dy) : 0;
+          const nz = hit.entryAxis === 2 ? -Math.sign(ldz) : 0;
+          const [normalX, normalZ] = b.isOBB ? toWorldDelta(nx, nz, b) : [nx, nz];
+          contact = { t: hit.tMin, normalX, normalY: ny, normalZ };
         }
       }
     }
 
-    if (bestT < 1.0) {
-      const clampedDist = Math.max(forCamera ? 0.6 : 0, bestT * len - margin);
+    return contact;
+  }
+
+  function sweepProjectile(origin, target, radius) {
+    return firstColliderContact(origin, target, false, radius);
+  }
+
+  function raycastOcclusion(origin, target, margin = 0.45, forCamera = true) {
+    const dx = target.x - origin.x;
+    const dy = target.y - origin.y;
+    const dz = target.z - origin.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.001) return target.clone();
+
+    const contact = firstColliderContact(origin, target, forCamera);
+    if (contact && contact.t < 1) {
+      const clampedDist = Math.max(forCamera ? 0.6 : 0, contact.t * len - margin);
       const s = clampedDist / len;
       return new BABYLON.Vector3(origin.x + dx * s, origin.y + dy * s, origin.z + dz * s);
     }
@@ -2118,8 +2448,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     ) ? 'soft' : 'hard';
   }
 
-  function getSurfaceHeight(x, z, currentY = 100, radius = 0.55) {
-    let bestY = 0;
+  function findSurfaceHeight(x, z, radius, limitY, ceiling) {
+    let bestY = ceiling ? Infinity : 0;
     const vid = ++visitCounter;
     const gx0 = Math.floor((x - radius) / CELL);
     const gx1 = Math.floor((x + radius) / CELL);
@@ -2128,33 +2458,29 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
-        const sList = surfaceGrid.get(`${gx},${gz}`);
-        if (sList) {
-          for (let i = 0; i < sList.length; i++) {
-            const s = sList[i];
-            if (s.visited === vid) continue;
-            s.visited = vid;
-            if (s.maxY > currentY + 0.45) continue;
-            if (pointInsideColliderFootprint(x, z, s, radius) && s.maxY > bestY) {
-              bestY = s.maxY;
-            }
-          }
-        }
-        const cList = colliderGrid.get(`${gx},${gz}`);
-        if (cList) {
-          for (let i = 0; i < cList.length; i++) {
-            const b = cList[i];
+        const key = `${gx},${gz}`;
+        for (const grid of [surfaceGrid, colliderGrid]) {
+          const list = grid.get(key);
+          if (!list) continue;
+          for (const b of list) {
             if (b.visited === vid) continue;
             b.visited = vid;
-            if (b.maxY > currentY + 0.45) continue; // Strictly clamp auto-step to <= 0.45m!
-            if (pointInsideColliderFootprint(x, z, b, radius) && b.maxY > bestY) {
-              bestY = b.maxY;
-            }
+            const y = ceiling ? b.minY : b.maxY;
+            const isCloser = ceiling ? y >= limitY && y < bestY : y <= limitY && y > bestY;
+            if (isCloser && pointInsideColliderFootprint(x, z, b, radius)) bestY = y;
           }
         }
       }
     }
     return bestY;
+  }
+
+  function getSurfaceHeight(x, z, currentY = 100, radius = 0.55, stepHeight = 0.45) {
+    return findSurfaceHeight(x, z, radius, currentY + stepHeight, false);
+  }
+
+  function getCeilingHeight(x, z, headY, radius) {
+    return findSurfaceHeight(x, z, radius, headY, true);
   }
 
   function isWaterAt(x, z) {
@@ -2502,12 +2828,18 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     surfaces,
     bridges,
     shardMeshes,
+    landmarkInteriors,
+    detailReady,
     addOBB,
     resolveCircleCollision,
+    resolveCircleMotion,
     raycastOcclusion,
+    sweepProjectile,
     probeVaultOrMantle,
     getRampHeight,
     getSurfaceHeight,
+    getCeilingHeight,
+    carryPlatformRider,
     getFootstepSurface,
     isWaterAt,
     getDistrictAt,
@@ -2526,7 +2858,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     },
     hasTrafficSignal: (x, z) => signalPositions.has(x + ',' + z),
     setTimeOfDay,
-    update(t, dt, view = null, detail = 0) {
+    update(t, dt, view = null, detail = 0, platformTime = t) {
       if (view) {
         updateChunks(view, detail);
         updateStreetlightPools(view, detail);
@@ -2541,6 +2873,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         }
       }
       for (let i = 0; i < animated.length; i++) animated[i](t, dt, view, detail);
+      updateMovingPlatforms(platformTime);
     }
   };
 }

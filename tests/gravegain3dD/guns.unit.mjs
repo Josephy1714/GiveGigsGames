@@ -90,6 +90,19 @@ assert.equal(ammoLabel({ magSize: Infinity }), '∞');
   assert.ok(canFire(pogo));
 }
 
+// Reserve exhaustion: reload stops when reserve is empty mid-fill.
+{
+  const confetti = { ...gunItemById('confetti'), ...createGunState(gunItemById('confetti')) };
+  confetti.mag = 0;
+  confetti.reserve = 5;
+  assert.equal(startReload(confetti), true);
+  updateReload(confetti, 10);
+  assert.equal(confetti.mag, 5, 'partial reload tops up from small reserve');
+  assert.equal(confetti.reserve, 0);
+  confetti.mag = 0;
+  assert.equal(startReload(confetti), false, 'no reserve left');
+}
+
 assert.equal(gunItemByIdx(3).id, 'shotgun');
 assert.equal(gunItemById('nope'), null);
 assert.equal(gunItemByIdx(99), null);

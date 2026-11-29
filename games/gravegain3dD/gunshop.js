@@ -1,6 +1,7 @@
 // GraveGain3dD: Gun Shops — purchasable arsenal + firing-range anchors
 // Self-contained: defines shop data, builds 3D shops, exposes shop logic for main.js
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import { GUN_ITEMS, gunShopDesc, isInfiniteAmmo } from './guns.js';
 
 export const GUN_SHOPS = [
   { id: 'gs-kstreet', name: 'K-STAR ARMORY', x: 210, z: 540, rotY: 0, district: 'kstreet' },
@@ -8,14 +9,41 @@ export const GUN_SHOPS = [
   { id: 'gs-spaceport', name: 'PAD 420 MUNITIONS', x: 474, z: -486, rotY: Math.PI, district: 'spaceport' },
 ];
 
-export const GUN_CATALOG = [
-  { id: 'pulse', name: 'PULSE PISTOL', price: 0, weaponIdx: 1, desc: 'Standard envoy sidearm. Infinite reserve.', ammoRefill: 0 },
-  { id: 'smg', name: 'STREET SMG', price: 450, weaponIdx: 2, desc: 'Rapid 9mm stream. +240 rounds.', ammoRefill: 240 },
-  { id: 'shotgun', name: 'RIOT SHOTGUN', price: 750, weaponIdx: 3, desc: '5-pellet crowd answer. +56 shells.', ammoRefill: 56 },
-  { id: 'rail', name: 'RAIL CARBINE', price: 1400, weaponIdx: 4, desc: '115m hyper-velocity piercer. +32 cells.', ammoRefill: 32 },
-  { id: 'boomer', name: 'BOOMERANG BEAM', price: 900, weaponIdx: 7, desc: 'Curving pursuit bolt. +60 cells.', ammoRefill: 60 },
-  { id: 'moonball', name: 'MOONBALL LAUNCHER', price: 1100, weaponIdx: 10, desc: 'Lobbed splash ordnance. +42 moons.', ammoRefill: 42 },
-];
+/** Per-district kiosk copy for the shop overlay (main.js). */
+export const GUN_SHOP_COPY = {
+  'gs-kstreet': {
+    tagline: 'K-Street grade — SMGs, shotguns & street optics.',
+    rangeHint: 'Indoor lanes behind the storefront — headshots triple score.',
+    accent: '#22d3ee',
+  },
+  'gs-georgetown': {
+    tagline: 'Canal iron — marksman rails & quiet muzzle jobs.',
+    rangeHint: 'Georgetown back lot: holograms drift — lead your shots.',
+    accent: '#fb923c',
+  },
+  'gs-spaceport': {
+    tagline: 'Pad munitions — party ordnance & moonball heavies.',
+    rangeHint: 'Outdoor pad range — wave holograms on the plaza south-east.',
+    accent: '#a78bfa',
+  },
+};
+
+// Full purchasable arsenal (12 weapons minus melee fist). Pulse is free starter gear.
+export const GUN_CATALOG = GUN_ITEMS.filter((g) => g.id !== 'fist')
+  .map((g) => ({
+    id: g.id,
+    name: g.name,
+    price: g.price,
+    weaponIdx: g.weaponIdx,
+    category: g.category,
+    desc: gunShopDesc(g),
+    ammoRefill: isInfiniteAmmo(g) ? 0 : (g.ammoRefill ?? g.reserveStart),
+  }))
+  .sort((a, b) => a.price - b.price || a.weaponIdx - b.weaponIdx);
+
+export function shopCopyFor(shopId) {
+  return GUN_SHOP_COPY[shopId] || { tagline: 'Envoy-licensed armory.', rangeHint: 'Firing range out back.', accent: '#38bdf8' };
+}
 
 function mkMat(scene, name, diff, emis, alpha = 1, spec = [0.5, 0.55, 0.6]) {
   const m = new BABYLON.StandardMaterial(name, scene);
@@ -105,7 +133,8 @@ export function buildGunShops(scene, city) {
       const p = 0.75 + Math.sin(t * 3.1 + si * 2.1) * 0.25;
       signMats[si].alpha = p;
     });
-    // Display guns on back racks (6 rifles + side pistols)
+    // Display guns on back racks (one prop per catalog tier slot)
+    const rackColors = [[0.2, 0.95, 1], [1, 0.82, 0.2], [0.85, 0.32, 1], [0.35, 1, 0.38], [0.99, 0.22, 0.65], [1, 0.73, 0.2]];
     for (let i = 0; i < 6; i++) {
       const lx = -5 + i * 2;
       const body = BABYLON.MeshBuilder.CreateBox(`gs-dgun-${shop.id}-${i}`, { width: 0.16, height: 0.22, depth: 1.5 }, scene);
@@ -115,15 +144,22 @@ export function buildGunShops(scene, city) {
       body.isPickable = false;
       body.parent = root;
       const rail = BABYLON.MeshBuilder.CreateBox(`gs-drail-${shop.id}-${i}`, { width: 0.07, height: 0.07, depth: 1.3 }, scene);
-      rail.material = gunGlow;
+      const glow = mkMat(scene, `gs-rail-${shop.id}-${i}`, rackColors[i % rackColors.length], rackColors[i % rackColors.length]);
+      glow.disableLighting = true;
+      rail.material = glow;
       rail.position.copyFrom(place(lx, 3.14, -2.2));
       rail.rotation.y = shop.rotY || 0;
       rail.isPickable = false;
       rail.parent = root;
+      animated.push((t) => { glow.emissiveColor.set(rackColors[i % rackColors.length][0] * (0.85 + Math.sin(t * 4 + i) * 0.15), rackColors[i % rackColors.length][1] * (0.85 + Math.sin(t * 4 + i) * 0.15), rackColors[i % rackColors.length][2] * (0.85 + Math.sin(t * 4 + i) * 0.15)); });
     }
     // Door mat + exterior lamps
     box(trimGold, 0, 0.06, 10.5, 6, 0.12, 3);
-    shops.push({ data: shop, root, counterPos: place(0, 0, 5.5) });
+    // Range arch hint behind the shop
+    box(trimCyan, 0, 4.2, -12, 8, 0.2, 0.2);
+    box(trimCyan, -3.8, 3.6, -12, 0.2, 2.8, 0.2);
+    box(trimCyan, 3.8, 3.6, -12, 0.2, 2.8, 0.2);
+    shops.push({ data: shop, root, counterPos: place(0, 0, 5.5), copy: shopCopyFor(shop.id) });
   });
 
   return {

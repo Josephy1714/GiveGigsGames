@@ -1,0 +1,33 @@
+#!/usr/bin/env node
+/**
+ * Run all GraveGain3dD Node unit tests (no browser).
+ * Usage: node tests/gravegain3dD/run-units.mjs
+ */
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const units = [
+  'guns.unit.mjs',
+  'attachments.unit.mjs',
+  'lighting-curves.unit.mjs',
+  'missions.unit.mjs',
+  'save-schema.unit.mjs',
+];
+
+let failed = 0;
+for (const file of units) {
+  const res = spawnSync(process.execPath, [path.join(__dirname, file)], {
+    stdio: 'inherit',
+    cwd: path.resolve(__dirname, '..', '..'),
+  });
+  if (res.status !== 0) failed += 1;
+}
+
+if (failed) {
+  console.error(`\nGraveGain3dD unit suite FAILED (${failed}/${units.length} files).`);
+  process.exit(1);
+}
+console.log(`\nGraveGain3dD unit suite PASSED (${units.length} files).`);
+process.exit(0);

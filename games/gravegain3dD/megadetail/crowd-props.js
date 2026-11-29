@@ -11,7 +11,7 @@ export function buildCrowdProps(api) {
   const DETAIL = (api && typeof api.detail === "number") ? api.detail : 3;
   const R = () => rand();
   let placed = 0;
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
+  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }
   const sway = [];
   if (!skip(-414.30, -52.03)) { // LUG-A0V0
     placed++;

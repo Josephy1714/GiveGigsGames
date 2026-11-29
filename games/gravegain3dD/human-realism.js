@@ -44,6 +44,24 @@ const IRIS_COLORS = [
 const texCache = new Map();
 const matCache = new Map();
 const srcCache = new Map();
+let humanQualityTier = 0;
+
+export function setHumanQualityTier(tier) {
+  humanQualityTier = Math.max(0, tier | 0);
+  for (const m of matCache.values()) {
+    if (m?.sclera) {
+      retunePbrForTier(m.sclera, humanQualityTier);
+      retunePbrForTier(m.iris, humanQualityTier);
+      retunePbrForTier(m.pupil, humanQualityTier);
+    } else {
+      retunePbrForTier(m, humanQualityTier);
+    }
+  }
+}
+
+export function getHumanQualityTier() {
+  return humanQualityTier;
+}
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -157,6 +175,28 @@ function paintStrands(ctx, w, h, color, seed) {
   }
 }
 
+function paintLeather(ctx, w, h, seed) {
+  const rnd = mulberry32(seed);
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, '#1a1a1f');
+  g.addColorStop(1, '#0b0b0d');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 160; i++) {
+    const y = (i / 160) * h;
+    ctx.strokeStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.12)';
+    ctx.lineWidth = 0.6 + rnd() * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y + (rnd() - 0.5) * 2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 300; i++) {
+    ctx.fillStyle = rnd() > 0.5 ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.05)';
+    ctx.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 2, 1);
+  }
+}
+
 function paintWeave(ctx, w, h, color, seed) {
   const rnd = mulberry32(seed);
   const dark = color.map((c) => c * 0.82);
@@ -176,9 +216,32 @@ function paintWeave(ctx, w, h, color, seed) {
 
 // --- PBR material factories (cached per scene) -------------------------------
 
+function retunePbrForTier(m, tier = humanQualityTier) {
+  if (!m || m.getClassName?.() !== 'PBRMaterial') return m;
+  try {
+    m.maxSimultaneousLights = tier >= 2 ? 2 : 4;
+    if (m.bumpTexture && typeof m.bumpTexture.level === 'number') {
+      const base = m.metadata?.bumpBase ?? m.bumpTexture.level;
+      m.bumpTexture.level = base * (tier >= 2 ? 0.72 : 1);
+    }
+    if (tier >= 3 && m.clearCoat && typeof m.clearCoat === 'object') {
+      m.clearCoat.isEnabled = false;
+    }
+    if (tier >= 3 && m.anisotropy && typeof m.anisotropy === 'object') {
+      m.anisotropy.isEnabled = false;
+    }
+    if (tier >= 3 && m.subSurface && typeof m.subSurface === 'object') {
+      m.subSurface.isTranslucencyEnabled = false;
+    }
+  } catch { /* headless */ }
+  return m;
+}
+
 function pbr(scene, name) {
   const m = new BABYLON.PBRMaterial(name, scene);
   m.metallic = 0;
+  try { m.environmentIntensity = 0.85; } catch { /* optional */ }
+  retunePbrForTier(m);
   return m;
 }
 
@@ -210,7 +273,12 @@ export function getSkinMaterial(scene, toneIdx = 2) {
   m.bumpTexture = canvasTexture(scene, key + '-bump', 128, 128,
     (c, w, h) => paintPoreBump(c, w, h, 2000 + toneIdx));
   m.bumpTexture.level = 0.35;
-  m.roughness = 0.55;
+  m.metadata = { ...(m.metadata || {}), bumpBase: 0.35 };
+  m.roughness = 0.52;
+  try {
+    if (typeof m.microSurface === 'number') m.microSurface = 0.42;
+    if (typeof m.indexOfRefraction === 'number') m.indexOfRefraction = 1.4;
+  } catch { /* optional PBR fields */ }
   m.emissiveColor = new BABYLON.Color3(0.05, 0.022, 0.014);
   withSubSurface(m, 0.38);
   matCache.set(key, m);
@@ -254,6 +322,7 @@ export function getHairMaterial(scene, colorKey = 'noir') {
   m.bumpTexture = canvasTexture(scene, key + '-bump', 128, 128,
     (c, w, h) => paintStrands(c, w, h, [0.5, 0.5, 0.5], 4000 + colorKey.length));
   m.bumpTexture.level = 0.5;
+  m.metadata = { ...(m.metadata || {}), bumpBase: 0.5 };
   m.roughness = 0.42;
   if (m.anisotropy && typeof m.anisotropy === 'object') {
     m.anisotropy.isEnabled = true;
@@ -268,15 +337,22 @@ export function getFabricMaterial(scene, baseColor, tag = 'cloth') {
   const key = 'real-fabric-' + tag + '-' + baseColor.map((c) => Math.round(c * 255)).join('-');
   if (matCache.has(key)) return matCache.get(key);
   const m = pbr(scene, key);
-  m.albedoTexture = canvasTexture(scene, key + '-albedo', 128, 128,
+  const texScale = humanQualityTier >= 2 ? 96 : 128;
+  m.albedoTexture = canvasTexture(scene, key + '-albedo', texScale, texScale,
     (c, w, h) => paintWeave(c, w, h, baseColor, key.length * 7919));
-  m.bumpTexture = canvasTexture(scene, key + '-bump', 128, 128,
+  m.bumpTexture = canvasTexture(scene, key + '-bump', texScale, texScale,
     (c, w, h) => paintWeave(c, w, h, [0.5, 0.5, 0.5], key.length * 104729));
-  m.bumpTexture.level = 0.6;
-  m.roughness = 0.88;
+  const bump = tag === 'ch-pants' ? 0.48 : tag === 'ch-cop' ? 0.72 : 0.6;
+  m.bumpTexture.level = bump;
+  m.metadata = { ...(m.metadata || {}), bumpBase: bump };
+  m.roughness = tag === 'ch-cop' ? 0.76 : tag === 'ch-pants' ? 0.92 : 0.88;
+  if (tag === 'ch-cop') {
+    m.metallic = 0.08;
+    m.roughness = 0.68;
+  }
   if (m.sheen && typeof m.sheen === 'object') {
-    m.sheen.isEnabled = true;
-    m.sheen.intensity = 0.45;
+    m.sheen.isEnabled = tag !== 'ch-pants';
+    m.sheen.intensity = tag === 'ch-cop' ? 0.28 : 0.45;
     if (m.sheen.color?.set) m.sheen.color.set(0.7, 0.72, 0.75);
   } else {
     m.emissiveColor = new BABYLON.Color3(baseColor[0] * 0.06, baseColor[1] * 0.06, baseColor[2] * 0.06);
@@ -299,9 +375,14 @@ export function getLipMaterial(scene) {
 export function getShoeMaterial(scene) {
   if (matCache.has('real-shoe')) return matCache.get('real-shoe');
   const m = pbr(scene, 'real-shoe');
-  m.albedoColor = new BABYLON.Color3(0.09, 0.09, 0.11);
-  m.roughness = 0.5;
-  withClearCoat(m, 0.4, 0.4);
+  m.albedoTexture = canvasTexture(scene, 'real-shoe-albedo', 96, 96,
+    (c, w, h) => paintLeather(c, w, h, 8801));
+  m.bumpTexture = canvasTexture(scene, 'real-shoe-bump', 64, 64,
+    (c, w, h) => paintLeather(c, w, h, 8802));
+  m.bumpTexture.level = 0.45;
+  m.metadata = { ...(m.metadata || {}), bumpBase: 0.45 };
+  m.roughness = 0.48;
+  withClearCoat(m, 0.35, 0.42);
   matCache.set('real-shoe', m);
   return m;
 }
@@ -361,9 +442,17 @@ function graftEyes(scene, layer, irisIdx) {
   }
 }
 
+function graftBrows(scene, layer, toneIdx) {
+  const skin = getSkinMaterial(scene, toneIdx);
+  for (const sx of [-1, 1]) {
+    partInst(scene, layer, 'brow-' + toneIdx, skin, 'box', 0, sx * 0.07, 1.786, 0.171, 0.10, 0.022, 0.030);
+  }
+}
+
 function graftFaceDetails(scene, layer, toneIdx) {
   const skin = getSkinMaterial(scene, toneIdx);
   const lip = getLipMaterial(scene);
+  graftBrows(scene, layer, toneIdx);
   partInst(scene, layer, 'nose', skin, 'sphere', 6, 0, 1.665, 0.185, 0.035, 0.055, 0.030);
   partInst(scene, layer, 'lip', lip, 'sphere', 8, 0, 1.595, 0.182, 0.13, 0.032, 0.025);
   for (const sx of [-1, 1]) {
@@ -462,6 +551,7 @@ export function applyRealisticHumanGraphics(scene, charMgr) {
   tune(M('ch-cvisor'), { emis: [1.0, 0.25, 0.2], specPower: 64 });
 
   let faces = 0;
+  const liteCrowd = humanQualityTier >= 2;
   const upgradeRig = (rig, { detail, tone, hairStyle, hairColor, iris, headGear, hasVisor }) => {
     if (!rig?.root) return false;
     if (rig.root.metadata?.realism) return false;
@@ -469,9 +559,11 @@ export function applyRealisticHumanGraphics(scene, charMgr) {
     const layer = new BABYLON.TransformNode('face-realism', scene);
     layer.parent = rig.root;
     graftToneCap(scene, layer, tone);
-    if (!hasVisor) graftEyes(scene, layer, iris);
-    if (headGear !== 'hood') graftHair(scene, layer, hairStyle, hairColor);
+    const showFace = !liteCrowd || detail === 'full';
+    if (showFace && !hasVisor) graftEyes(scene, layer, iris);
+    if (showFace && headGear !== 'hood') graftHair(scene, layer, hairStyle, hairColor);
     if (detail === 'full') graftFaceDetails(scene, layer, tone);
+    else if (!liteCrowd && !hasVisor) graftBrows(scene, layer, tone);
     graftHandsShoes(scene, rig, tone);
     faces++;
     return true;

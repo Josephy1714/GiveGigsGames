@@ -1,15 +1,57 @@
-import { NPC_LINES } from './npc-lines.js';
+import { NPC_LINES, NPC_LINE_COUNTS, NPC_VOICE_CATEGORIES } from './npc-lines.js';
 
-const NPC_VOICES = ['alloy', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse', 'cedar'];
+/** OpenAI presets used for street life (Ash/Marin are reserved for the player). */
+export const NPC_VOICES = ['alloy', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse', 'cedar'];
+
+/** TTS delivery hints — keep in sync with `scripts/generate-npc-voice-clips.mjs`. */
+export const NPC_VOICE_DELIVERY = {
+  greet: 'Speak as a relaxed, friendly city pedestrian. Keep it conversational, warm, and brief.',
+  mad: 'Speak as an irritated city pedestrian. Sound annoyed and quick, with comic exasperation rather than menace.',
+  scared: 'Speak as a frightened civilian reacting to sudden danger. Make it urgent, breathy, and clear.',
+  flee: 'Speak as a civilian running from danger. Use breathless urgency, but keep every word intelligible.',
+  phone: 'Speak as a panicked witness urgently reporting a crime to emergency dispatch. Keep the pacing brisk and clear.',
+  reported: 'Speak as a vindicated witness warning a suspect that Metro-Sec has been called. Sound excited and indignant.',
+  cop: 'Speak as a Metro-Sec officer in a fast-moving pursuit. Use confident command presence, clipped urgent delivery, and clear radio-call timing.',
+};
+
 const NPC_CLIPS = Object.create(null);
+const NPC_CLIP_BY_ID = Object.create(null);
+const NPC_CLIP_MANIFEST = [];
 let nextClipId = 1;
 
 for (const [category, lines] of Object.entries(NPC_LINES)) {
   NPC_CLIPS[category] = lines.map((text, index) => {
-    const clip = { id: nextClipId, index, voice: NPC_VOICES[(nextClipId - 1) % NPC_VOICES.length], text };
-    nextClipId++;
+    const id = nextClipId++;
+    const clip = {
+      id,
+      index,
+      categoryIndex: index + 1,
+      category,
+      voice: NPC_VOICES[(id - 1) % NPC_VOICES.length],
+      text,
+      file: `clips/${NPC_VOICES[(id - 1) % NPC_VOICES.length]}/${String(id).padStart(3, '0')}.mp3`,
+    };
+    NPC_CLIP_BY_ID[id] = clip;
+    NPC_CLIP_MANIFEST.push(clip);
     return clip;
   });
+}
+
+export { NPC_CLIPS, NPC_CLIP_MANIFEST, NPC_LINE_COUNTS, NPC_VOICE_CATEGORIES };
+
+export function getNpcClipById(id) {
+  return NPC_CLIP_BY_ID[id] ?? null;
+}
+
+export function getNpcClipsForCategory(category) {
+  return NPC_CLIPS[category] ?? [];
+}
+
+/** Lines whose recorded voice preset matches an NPC's stable `voiceSeed`. */
+export function getNpcClipsForVoice(voice, category) {
+  const pool = NPC_CLIPS[category];
+  if (!pool?.length) return [];
+  return pool.filter(line => line.voice === voice);
 }
 
 let activeNpcClip = null;
@@ -34,6 +76,8 @@ export function playNpcVoiceClip(audio, npc, category) {
     const clip = new Audio();
     clip.preload = 'none';
     clip.src = url.href;
+    clip.dataset.npcClipId = String(clipData.id);
+    clip.dataset.npcCategory = category;
     const volume = audio.getVolumes?.().masterVolume ?? 0.8;
     clip.volume = Math.max(0, Math.min(1, Number(volume) || 0));
     clip.addEventListener('ended', () => {

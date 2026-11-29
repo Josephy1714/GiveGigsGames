@@ -20,8 +20,9 @@
 // INTEGRATOR: import { buildParksPlazas } in city-builder.js and call it inside the
 //   section-15 block between chunkingActive=true/false, passing the same api object
 //   given to applyHyperDensity. Returns a stats object (recorded, no RNG consumed).
-// ANCHORS (local park layout, clear of ROADS/CIRCLES/water via caller guards):
-//   DUPONT_CIRCLE = { x: 210, z: 140, r: 26 } fountain + balustrade + pergola lawn.
+// ANCHORS:
+//   DOWNTOWN_COURTYARD = { x: 210, z: 140, r: 26 } Penn Quarter fountain campus (not embassy Dupont).
+//   DUPONT_EMBASSY = { x: -224, z: 704, r: 26 } true Dupont Circle / embassy holo-fountain (MODULE D).
 //   POCKET_PLAZAS P1..P4 around (168..252, 96..184). STATUE_ROW x 176..244 z 188.
 //   GARDEN_BEDS grid (150..190, 200..240). CHESS_GROVE (232, 214). AMPHITHEATER (120, 250, r 34).
 export function buildParksPlazas(api) {
@@ -34,10 +35,10 @@ export function buildParksPlazas(api) {
   const stats = { coping: 0, rails: 0, jets: 0, spouts: 0, benches: 0, pergola: 0,
     rafters: 0, planters: 0, kiosks: 0, bollards: 0, lamps: 0, statues: 0, urns: 0,
     beds: 0, hedges: 0, topiary: 0, flowers: 0, trellis: 0, tables: 0, squares: 0,
-    stools: 0, steps: 0, pilasters: 0, signs: 0, walls: 0, colliders: 0 };
+    stools: 0, steps: 0, pilasters: 0, signs: 0, walls: 0, colliders: 0, dupontEmbassy: 0 };
   const DCX = 210, DCZ = 140, BASIN_R = 26;
 
-  // ---- MODULE 1: Dupont circle fountain basin, coping ring, balustrade, jets ----
+  // ---- MODULE 1: Downtown courtyard fountain (Penn Quarter campus; see MODULE D for real Dupont) ----
   addSurfaceBox(210.000, -0.250, 140.000, 58.000, 0.500, 58.000, 0.000, { kind: 'courtyard' });
   // basin coping segment dupont-0 (angle 0.0deg)
   addBox(M.marbleDark, 236.000, 0.550, 140.000, 4.400, 1.100, 1.700, 0.000, false, {});
@@ -7634,6 +7635,29 @@ export function buildParksPlazas(api) {
   addCyl(M.marble, 152.800, 1.600, 251.400, 0.900, 1.100, false, {});
   addSphere(M.foliage, 152.800, 2.400, 251.400, 0.800, 0.700, 0.800);
   stats.walls++;
+
+  // ---- MODULE D: Dupont Embassy Circle holo-fountain (city-data dupont_circle @ -224, 704) ----
+  {
+    const dupX = -224, dupZ = 704, dupR = 26;
+    addSurfaceBox(dupX, -0.25, dupZ, 58, 0.5, 58, 0, { kind: 'courtyard' });
+    addCyl(M.water, dupX, 0.12, dupZ, dupR * 1.55, 0.2, false, {});
+    addCyl(M.marbleDark, dupX, 0.55, dupZ, dupR + 4, 1.1, false, {});
+    addCyl(M.marble, dupX, 1.15, dupZ, dupR + 4.6, 0.28, false, {});
+    addCyl(M.concrete, dupX, -0.08, dupZ, dupR + 2.2, 0.35, false, {});
+    addCyl(M.neonPurple, dupX, 4.8, dupZ, 0.35, 6.2, false, {});
+    addSphere(M.neonPurple, dupX, 8.1, dupZ, 1.1, 1.1, 1.1);
+    if (heavy) {
+      addSphere(M.holoPink, dupX, 6.0, dupZ, dupR * 0.5, 0.35, dupR * 0.5);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const bx = dupX + Math.cos(a) * (dupR + 8);
+        const bz = dupZ + Math.sin(a) * (dupR + 8);
+        addCyl(M.steel, bx, 0.55, bz, 0.35, 1.1, false, {});
+        addBox(M.neonPurple, bx, 1.25, bz, 0.4, 0.18, 0.4, 0, false, {});
+      }
+    }
+    stats.dupontEmbassy = 1;
+  }
 
   return stats;
 }

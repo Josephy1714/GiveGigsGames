@@ -3,8 +3,9 @@
 // Spaceport Tether Climber, Ionospheric Aurora, Horizon Mega-Citadel, Curved Water Shimmers & ACES Post-Processing
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { getPotomacCenterZ, TIDAL_BASIN, REFLECTING_POOL } from './city-data.js';
+import { ACES_EXPOSURE, ACES_CONTRAST } from './lighting-curves.js';
 
-export function createAtmosphericSky(scene) {
+export function createAtmosphericSky(scene, options = {}) {
   const mkEmissive = (name, rgb, alpha = 1) => {
     const m = new BABYLON.StandardMaterial(name, scene);
     m.emissiveColor = new BABYLON.Color3(...rgb);
@@ -144,9 +145,10 @@ export function createAtmosphericSky(scene) {
     const dist = 340;
     const st = starSrc.createInstance('st-' + i);
     st.position.set(Math.cos(a) * Math.cos(elev) * dist, Math.sin(elev) * dist + 30, Math.sin(a) * Math.cos(elev) * dist);
-    st.scaling.setAll(0.7 + (i % 4) * 0.35);
+    const baseScale = 0.7 + (i % 4) * 0.35;
+    st.scaling.setAll(baseScale);
     st.isPickable = false;
-    stars.push(st);
+    stars.push({ mesh: st, base: baseScale, phase: i * 0.71 });
   }
 
   // Volumetric Sky-Beams over DC's signature 2847 landmarks
@@ -219,13 +221,42 @@ export function createAtmosphericSky(scene) {
   // Diet: single bloom layer lives in main.js ('dc-glow', scene-wide). The
   // selective 'neo-dc-glow' layer here was a duplicate second fullscreen blur
   // pass, so it is removed; addGlowMesh/updateSky keep their (guarded) API.
-  let glowLayer = null;
+  let glowLayer = options.glowLayer || null;
+  let skyQualityTier = 0;
 
   function addGlowMesh(mesh) {
     if (glowLayer && mesh && typeof glowLayer.addIncludedOnlyMesh === 'function') {
-      glowLayer.addIncludedOnlyMesh(mesh);
+      try { glowLayer.addIncludedOnlyMesh(mesh); } catch { /* glow unavailable */ }
     }
   }
+
+  function bindGlowLayer(layer) {
+    glowLayer = layer || null;
+    if (!glowLayer) return;
+    addGlowMesh(sunHalo);
+    addGlowMesh(sunOrb);
+    for (let i = 0; i < beams.length; i++) addGlowMesh(beams[i].mesh);
+  }
+
+  function setSkyQualityTier(tier) {
+    skyQualityTier = Math.max(0, tier | 0);
+    const heavyOff = skyQualityTier >= 2;
+    const leanOff = skyQualityTier >= 3;
+    try {
+      orbRing1.setEnabled(!heavyOff);
+      orbRing2.setEnabled(!heavyOff);
+      auroraRing.setEnabled(!heavyOff);
+      tether.setEnabled(!heavyOff);
+      climber.setEnabled(!heavyOff);
+      if (leanOff) {
+        for (let i = 0; i < beams.length; i++) beams[i].mesh.setEnabled(false);
+      } else {
+        for (let i = 0; i < beams.length; i++) beams[i].mesh.setEnabled(true);
+      }
+    } catch { /* headless */ }
+  }
+
+  if (glowLayer) bindGlowLayer(glowLayer);
 
   function setOnLightning(cb) {
     onLightningCb = typeof cb === 'function' ? cb : null;
@@ -250,8 +281,11 @@ export function createAtmosphericSky(scene) {
     }
   }
 
-  function updateSky(dayPhase, time, playerPos, biomeInfo = undefined, stormCover = 0) {
+  function updateSky(dayPhase, time, playerPos, biomeInfo = undefined, stormCover = 0, qualityTier = undefined) {
     if (biomeInfo !== undefined) setBiomeTint(biomeInfo);
+    if (qualityTier !== undefined) setSkyQualityTier(qualityTier);
+    updateNightWindows(dayPhase, stormCover);
+    setWetShimmer(Math.max(0, Math.min(1, stormCover * 0.92)));
 
     const sunAngle = dayPhase * Math.PI * 2;
     const sunY = Math.sin(sunAngle);
@@ -320,9 +354,14 @@ export function createAtmosphericSky(scene) {
     // Stars fade in smoothly at dusk/night
     const starAlpha = Math.max(0, (0.55 - daylight) * 1.85) * (1 - stormCover);
     starMat.alpha = starAlpha;
-    const showStars = starAlpha > 0.04;
+    const showStars = starAlpha > 0.04 && skyQualityTier < 2;
     for (let i = 0; i < stars.length; i++) {
-      stars[i].setEnabled(showStars);
+      const entry = stars[i];
+      entry.mesh.setEnabled(showStars);
+      if (showStars) {
+        const tw = entry.base * (0.72 + Math.sin(time * (2.0 + (i % 5) * 0.28) + entry.phase) * 0.28);
+        entry.mesh.scaling.setAll(tw);
+      }
     }
 
     // Volumetric sky-beams pulse gently + sway + storm/lightning response
@@ -337,7 +376,9 @@ export function createAtmosphericSky(scene) {
     }
 
     // Water shimmer glints glide smoothly along curved Potomac, Tidal Basin & Reflecting Pool
+    const shimmerStride = skyQualityTier >= 3 ? 2 : 1;
     for (let i = 0; i < shimmers.length; i++) {
+      if (shimmerStride > 1 && (i + ((time * 30) | 0)) % shimmerStride !== 0) continue;
       const sh = shimmers[i];
       const nx = sh.baseX + Math.sin(time * 0.55 + sh.phase) * sh.span;
       sh.mesh.position.x = nx;
@@ -373,6 +414,9 @@ export function createAtmosphericSky(scene) {
     nightWindowState,
     glowLayer,
     addGlowMesh,
+    bindGlowLayer,
+    setSkyQualityTier,
+    getSkyQualityTier: () => skyQualityTier,
     triggerLightning,
     setOnLightning,
     getLightningFlash: () => lightningFlash
@@ -394,10 +438,14 @@ export function configurePostProcessing(scene) {
   ip.toneMappingEnabled = true;
   // 1 = TONEMAPPING_ACES in Babylon.js ImageProcessingConfiguration
   ip.toneMappingType = 1;
-  ip.exposure = 1.22;
-  ip.contrast = 1.22;
+  // Match lighting-curves headroom so BUILD-17 exposure animation does not clip pale stone.
+  ip.exposure = ACES_EXPOSURE;
+  ip.contrast = ACES_CONTRAST;
+  try {
+    if (typeof ip.saturation === 'number') ip.saturation = 1.06;
+  } catch { /* older bundle */ }
   ip.vignetteEnabled = true;
-  ip.vignetteWeight = 1.35;
+  ip.vignetteWeight = 1.22;
   ip.vignetteStretch = 0.5;
   ip.vignetteColor = new BABYLON.Color4(0.01, 0.03, 0.08, 1);
 }

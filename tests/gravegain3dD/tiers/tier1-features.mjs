@@ -270,12 +270,14 @@ registerTest({
   features: ["F02"],
   name: "Curved Potomac River & bridges navigable without falling through",
   isolation: "shared",
+  timeoutMs: 90000,
   async fn({ page }) {
     await requireTelemetry(page, "Potomac bridge traversal requires telemetry");
-    // Navigate south across Potomac bridge corridor toward south bank (z < -140)
-    const endSnap = await navigateTo(page, -12, -145, { tolerance: 16, timeoutMs: 14000, sprint: true });
+    // Navigate south across 4x 14th St Mag-Bridge (x = 88, bridgeZ: [-516, -412])
+    await navigateTo(page, 88, -405, { tolerance: 18, timeoutMs: 55000, sprint: true });
+    const endSnap = await navigateTo(page, 88, -525, { tolerance: 18, timeoutMs: 25000, sprint: true });
     assert(endSnap.playerPos.y > -1.0, `Player fell below bridge/water level: y=${endSnap.playerPos.y}`);
-    assert(endSnap.playerPos.z < -120, `Expected player to cross Potomac south span (z < -120), got z=${endSnap.playerPos.z.toFixed(1)}`);
+    assert(endSnap.playerPos.z < -480, `Expected player to cross Potomac south span (z < -480), got z=${endSnap.playerPos.z.toFixed(1)}`);
   },
 });
 
@@ -334,12 +336,12 @@ registerTest({
   async fn({ page }) {
     const s0 = await requireTelemetry(page, "District detection requires telemetry");
     const seen = new Set([s0.activeDistrict]);
-    await navigateTo(page, 0, 118, { tolerance: 18, timeoutMs: 9000, sprint: true });
+    await navigateTo(page, 0, 165, { tolerance: 18, timeoutMs: 35000, sprint: true });
     const s1 = await requireTelemetry(page);
     seen.add(s1.activeDistrict);
     const hudDist = (await page.locator("#district-name").textContent())?.trim();
     assert(hudDist && hudDist.length > 0, "#district-name must be populated");
-    assert(seen.size >= 2, `Expected distinct activeDistrict values across Mall and K-Street, got ${[...seen].join(", ")}`);
+    assert(seen.size >= 2, `Expected distinct activeDistrict values across Mall and Executive/K-Street, got ${[...seen].join(", ")}`);
   },
 });
 
@@ -404,9 +406,10 @@ registerTest({
   features: ["F03"],
   name: "Neo-Pentagon restricted lockdown sets wanted >= 3",
   isolation: "shared",
+  timeoutMs: 90000,
   async fn({ page }) {
     await requireTelemetry(page, "Neo-Pentagon lockdown requires telemetry");
-    const snap = await navigateTo(page, -72, -162, { tolerance: 18, timeoutMs: 16000, sprint: true });
+    const snap = await navigateTo(page, -105, -560, { tolerance: 18, timeoutMs: 75000, sprint: true });
     const stars = (await page.locator("#wanted-stars").textContent()) || "";
     const filledCount = (stars.match(/★/g) || []).length;
     assert(snap.wanted >= 3, `Expected snap.wanted >= 3 at Neo-Pentagon, got ${snap.wanted}`);
@@ -420,18 +423,19 @@ registerTest({
   features: ["F03"],
   name: "Lore Shards decrypt cleanly and persist in localStorage",
   isolation: "shared",
+  timeoutMs: 90000,
   async fn({ page, markDirty }) {
     await requireTelemetry(page, "Lore shard collection requires telemetry");
     markDirty();
     const beforeCash = (await page.locator("#cash-val").textContent()) || "";
-    await navigateTo(page, 0, 16, { tolerance: 3.5, timeoutMs: 9000, sprint: true });
+    await navigateTo(page, -56, 120, { tolerance: 3.5, timeoutMs: 75000, sprint: true });
     await waitForAnimationFrames(page, 4);
     const shardsText = (await page.locator("#shards-val").textContent()) || "";
     const shardNum = parseInt(shardsText.split("/")[0], 10);
     assert(shardNum >= 1, `Expected #shards-val >= 1 after collecting Washington Spire shard, got "${shardsText}"`);
     const afterCash = (await page.locator("#cash-val").textContent()) || "";
     assert(afterCash !== beforeCash, `Expected cash to increase from ${beforeCash}, got ${afterCash}`);
-    const saved = await page.evaluate(() => localStorage.getItem("gravegain3dd_dc_save_v1"));
+    const saved = await page.evaluate(() => localStorage.getItem("gravegain3dd_dc_save_v3"));
     assert(saved && saved.length > 5, "Expected decrypted shard to persist in localStorage");
   },
 });
@@ -445,13 +449,14 @@ registerTest({
   features: ["F04"],
   name: "Telemetry exposes activeBiome across distinct city regions",
   isolation: "shared",
+  timeoutMs: 65000,
   async fn({ page }) {
     const s0 = await requireTelemetry(page, "activeBiome check");
     assert(typeof s0.activeBiome === "string" && s0.activeBiome.length > 0, `Expected non-empty activeBiome, got ${s0.activeBiome}`);
     const biomes = new Set([s0.activeBiome]);
-    await navigateTo(page, 0, 118, { tolerance: 18, timeoutMs: 8000, sprint: true });
+    await navigateTo(page, 0, 165, { tolerance: 18, timeoutMs: 25000, sprint: true });
     biomes.add((await requireTelemetry(page)).activeBiome);
-    await navigateTo(page, -46, -98, { tolerance: 20, timeoutMs: 10000, sprint: true });
+    await navigateTo(page, 0, -165, { tolerance: 20, timeoutMs: 35000, sprint: true });
     biomes.add((await requireTelemetry(page)).activeBiome);
     assert(biomes.size >= 2, `Expected distinct activeBiome values across zones, got ${[...biomes].join(", ")}`);
   },
@@ -463,17 +468,18 @@ registerTest({
   features: ["F04"],
   name: "Distinct visual palette rendered per biome",
   isolation: "shared",
+  timeoutMs: 45000,
   async fn({ page }) {
     await requireTelemetry(page, "Biome palette comparison requires telemetry");
     const mallStats = await sampleCanvasStats(page);
-    await navigateTo(page, 0, 118, { tolerance: 18, timeoutMs: 9000, sprint: true });
+    await navigateTo(page, 0, 165, { tolerance: 18, timeoutMs: 30000, sprint: true });
     await waitForAnimationFrames(page, 2);
     const kstreetStats = await sampleCanvasStats(page);
     const delta =
       Math.abs(mallStats.meanR - kstreetStats.meanR) +
       Math.abs(mallStats.meanG - kstreetStats.meanG) +
       Math.abs(mallStats.meanB - kstreetStats.meanB);
-    assert(delta > 8, `Expected measurable RGB palette shift between Eco-Mall and K-Street, delta=${delta.toFixed(2)}`);
+    assert(delta > 8, `Expected measurable RGB palette shift between Eco-Mall and Executive/K-Street, delta=${delta.toFixed(2)}`);
   },
 });
 
@@ -504,8 +510,8 @@ registerTest({
   isolation: "shared",
   async fn({ page }) {
     await requireTelemetry(page, "Kiosk/Garage verification requires telemetry");
-    // Move toward K-Street Gear Kiosk or Mall Kiosk and check [E] prompt
-    await navigateTo(page, 28, 86, { tolerance: 5, timeoutMs: 12000, sprint: true });
+    // Move toward Mall Gear Kiosk (0, 28) and check [E] prompt
+    await navigateTo(page, 0, 28, { tolerance: 5, timeoutMs: 18000, sprint: true });
     await page.keyboard.press("KeyE");
     await waitForAnimationFrames(page, 2);
     const snap = await requireTelemetry(page);
@@ -1331,8 +1337,11 @@ registerTest({
   features: ["F12"],
   name: "Vaulting over low barrier/bench on National Mall",
   isolation: "shared",
+  timeoutMs: 35000,
   async fn({ page }) {
     await requireTelemetry(page, "Mall barrier vaulting requires telemetry");
+    await navigateTo(page, 49, 89, { tolerance: 3.5, timeoutMs: 20000, sprint: true });
+    await navigateTo(page, 49, 92.2, { tolerance: 1.5, timeoutMs: 6000, sprint: false });
     let vaulted = false;
     await page.keyboard.down("KeyW");
     for (let i = 0; i < 6; i++) {
@@ -1355,13 +1364,22 @@ registerTest({
   features: ["F12"],
   name: "Vaulting/hurdling over parked ground car hood or roof",
   isolation: "shared",
+  timeoutMs: 35000,
   async fn({ page }) {
     await requireTelemetry(page, "Car hood vaulting requires telemetry");
+    // Prior shared tests may leave the player far from cars; return to Mall curb parked row.
+    await navigateTo(page, -12, 36, { tolerance: 8, timeoutMs: 18000, sprint: true });
+    const nearest = await page.evaluate(() =>
+      window.GraveGainGame.nearestVehicleDist({ groundOnly: true, parkedOnly: true, excludeMicro: true, maxDist: 120 })
+    );
+    assert(nearest, "Expected a parked ground car near Mall for hood vault");
+    await page.evaluate(({ x, z }) => window.GraveGainGame.faceToward(x, z), nearest);
     await page.keyboard.down("KeyW");
     await page.keyboard.press("Space");
     await new Promise((r) => setTimeout(r, 250));
-    const s = await requireTelemetry(page);
+    const s = await requireTelemetry(page, "Car hood vault result");
     await page.keyboard.up("KeyW");
+    assert(s.playerPos && Number.isFinite(s.playerPos.y), "playerPos required after vault attempt");
     assert(typeof s.isVaulting === "boolean", "isVaulting boolean telemetry required");
     assert(s.isVaulting || s.playerPos.y > 0.5, "Expected car vault or jump elevation");
   },
@@ -1391,7 +1409,9 @@ registerTest({
   features: ["F12"],
   name: "Normal jump in open space works without false vault",
   isolation: "shared",
+  timeoutMs: 30000,
   async fn({ page }) {
+    await navigateTo(page, -12, 22, { tolerance: 6, timeoutMs: 18000, sprint: true });
     const s0 = await requireTelemetry(page, "Open space jump check");
     await page.keyboard.press("Space");
     await new Promise((r) => setTimeout(r, 120));
@@ -1407,21 +1427,33 @@ registerTest({
   features: ["F12"],
   name: "Vaulting completes cleanly and restores ground movement",
   isolation: "shared",
+  timeoutMs: 35000,
   async fn({ page }) {
     await requireTelemetry(page, "Post-vault ground restoration requires telemetry");
+    // Clear leftover map/modal and re-anchor on Mall lawn after prior shared timeouts.
+    await page.keyboard.press("Escape");
+    await navigateTo(page, -12, 22, { tolerance: 6, timeoutMs: 18000, sprint: true });
     await page.keyboard.down("KeyW");
     await page.keyboard.press("Space");
     await new Promise((r) => setTimeout(r, 650));
     await page.keyboard.up("KeyW");
-    const s = await requireTelemetry(page);
+    const s = await requireTelemetry(page, "Post-vault telemetry");
+    assert(
+      s.playerPos && Number.isFinite(s.playerPos.x) && Number.isFinite(s.playerPos.z),
+      "playerPos required after vault (telemetry must not be incomplete)"
+    );
     assertEqual(s.isVaulting, false, "isVaulting must return to false after vault completes");
-    const pBefore = { ...s.playerPos };
+    const pBefore = { x: s.playerPos.x, z: s.playerPos.z };
     await page.keyboard.down("KeyD");
     await new Promise((r) => setTimeout(r, 350));
     await page.keyboard.up("KeyD");
-    const pAfter = await requireTelemetry(page);
+    const pAfter = await requireTelemetry(page, "Post-vault movement");
     assert(
-      Math.hypot(pAfter.playerPos.x - pBefore.playerPos.x, pAfter.playerPos.z - pBefore.playerPos.z) > 0.4,
+      pAfter.playerPos && Number.isFinite(pAfter.playerPos.x) && Number.isFinite(pAfter.playerPos.z),
+      "playerPos required for post-vault movement check"
+    );
+    assert(
+      Math.hypot(pAfter.playerPos.x - pBefore.x, pAfter.playerPos.z - pBefore.z) > 0.4,
       "Normal movement must resume immediately after vault"
     );
   },
@@ -1470,14 +1502,15 @@ registerTest({
   features: ["F13"],
   name: "Player taking damage updates HP/armor bars & #fx-vignette",
   isolation: "shared",
+  timeoutMs: 95000,
   async fn({ page, markDirty }) {
     await requireTelemetry(page, "Player damage vignette requires telemetry");
     markDirty();
-    await navigateTo(page, -72, -162, { tolerance: 18, timeoutMs: 14000, sprint: true });
+    await navigateTo(page, -105, -560, { tolerance: 18, timeoutMs: 75000, sprint: true });
     const hurt = await waitForCondition(async () => {
       const s = await readTelemetry(page);
       return s && (s.armor < 50 || s.hp < 100) ? s : null;
-    }, 8000, 150, "cop/drone damage to player");
+    }, 10000, 150, "cop/drone damage to player");
     assert(hurt.armor < 50 || hurt.hp < 100, "Expected armor or HP to decrease under Metro-Sec fire");
   },
 });
@@ -1488,11 +1521,11 @@ registerTest({
   features: ["F13"],
   name: "Player lethal damage triggers ~2.5s FLATLINED ragdoll before evac",
   isolation: "shared",
-  timeoutMs: 45000,
+  timeoutMs: 95000,
   async fn({ page, markDirty }) {
     await requireTelemetry(page, "Player FLATLINED ragdoll requires telemetry");
     markDirty();
-    await navigateTo(page, -72, -162, { tolerance: 18, timeoutMs: 14000, sprint: true });
+    await navigateTo(page, -105, -560, { tolerance: 18, timeoutMs: 75000, sprint: true });
     const flatlined = await waitForCondition(async () => {
       const s = await readTelemetry(page);
       return s && s.hp <= 0 ? s : null;

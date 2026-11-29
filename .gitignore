@@ -5,3 +5,4 @@ node_modules/
 .env.local
 .npm-cache-mcp/
 
+/tests/gravegain3dD/artifacts

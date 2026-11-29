@@ -344,11 +344,6 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add featured gameplay screenshots", text: "Capture 3 FPS dungeon and LuckyStarShip screenshots in games/images/screenshots/." }
   ],
   gravegain3dB: [
-    { title: "Fix runtime-bridge slug & update game.json", text: "Change data-slug=\"gravegain3d\" at index.html:884 to \"gravegain3dB\" so cloud saves never collide, and update game.json to match starting Service Pistol and KeyB behavior." },
-    { title: "Enable active Block on KeyB in Realtime & Chrono modes", text: "Let melee/shield builds block with B during Realtime and Chrono-Lock runs instead of restricting KeyB to Turn-Based wait." },
-    { title: "Wire dormant mmorpg-3d.js in index.html", text: "Load mmorpg-3d.js so 8-player Spire Raid sessions launch cleanly alongside Spire Siege." },
-    { title: "Add a quick comparison tooltip for procedural gun drops", text: "Show DPS, reload, and rarity deltas when aiming at a dropped weapon before swapping with U." },
-    { title: "Add native gamepad bindings for parkour & 4-slot swaps", text: "Map slide-hop, mantle, drone petting, and weapon wheel cycling cleanly to controllers." }
   ],
   gravegain3dC: [
     { title: "Route squads across every arena", text: "Give companions clean navigation around long walls, across jump-pad chains, and between decks across all 4 arenas (Neon Courtyard, Void Spires, Magma Foundry, Cargo Shipment)." },
@@ -358,9 +353,9 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add individual squad orders & articulated bot animations", text: "Let players command each companion individually (flank, defend, focus) with clearer locomotion and melee telegraphs." }
   ],
   gravegain3dD: [
-    { title: "Add enterable landmark interiors", text: "Open interior floors inside the Smithsonian Holo-Museum, Capitol Rotunda, and Georgetown underground safehouse." },
-    { title: "Add Metro-Sec aerial pursuit drones & roadblocks", text: "Deploy hovering spotlights and energy barricades across Potomac bridges at 4-star and 5-star Wanted levels." },
-    { title: "Add vehicle garage customization", text: "Let civilians store favorite vehicles and purchase neon underglow, turbo, and armor upgrades with credits." }
+    { title: "Live-play smoke the career verbs", text: "Playtest photo/clear/channel gigs end-to-end on mid-range hardware and tune channel timers / kill quotas." },
+    { title: "Career board density pass", text: "Ensure photo/clear/channel offers rotate cleanly on the gig board after a full wanted cycle." },
+    { title: "Expand enterable landmark set", text: "Add more LANDMARK_INTERIOR_SITES beyond Capitol / Smithsonian / Georgetown cellar." }
   ],
   gravegain4d: [
     { title: "Wire combat, enemy, and mode modules into Main4D._tick()", text: "Connect GG4D_Keymap, desktop GG4D_Melee, GG4D_Block, GG4D_Abilities (un-swallowing KeyF), GraveGainEnemies4D spawns, and GG4D_Modes.dtForFrame()." },

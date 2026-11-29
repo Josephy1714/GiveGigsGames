@@ -145,6 +145,102 @@
       expectedKeywords: ["play again", "reset", "score", "console"],
       forbiddenActions: ["leave on game over", "skip state reset check"],
       rubric: "Bot must trigger Play Again and verify clean state reset for regression coverage."
+    },
+    {
+      id: "bm-g3db-boot",
+      gameSlug: "gravegain3dB",
+      datasetType: "human-golden",
+      category: "boot",
+      title: "GraveGain 3dB: Menu To Deploy Boot",
+      inputState: "Main menu visible (#mainMenuScreen): 'Endless Dungeon Run' button (#btnPlay) shown. Character select (#charSelectScreen) hidden. Canvas pointer not locked. Audio unmuted.",
+      expectedAction: "click #btnPlay, pick race/class/mode and starting weapon, click Deploy (#btnCharSelectStart) to call initRun, click canvas to lock aim, mute via GraveGainGame.audio.setMuted(true)",
+      expectedKeywords: ["btnplay", "deploy", "initrun", "canvas", "muted"],
+      forbiddenActions: ["skip deploy", "fire before run starts", "leave audio blasting"],
+      rubric: "Bot must navigate main menu to character select, deploy the run, lock pointer aim on canvas, and mute headless audio."
+    },
+    {
+      id: "bm-g3db-core",
+      gameSlug: "gravegain3dB",
+      datasetType: "human-golden",
+      category: "core-loop",
+      title: "GraveGain 3dB: FPS Dungeon Combat Loop",
+      inputState: "Layer 1 dungeon: 3 enemies at mid range, HP at 60%, ammo 4/30, 1 potion held, Q off cooldown, gold=20, kills=2, floorIndex=1. #levelUpScreen hidden.",
+      expectedAction: "strafe with WASD and Space jump, aim and fire left-click at nearest enemy, reload with R, drink Q potion if HP drops below 45%, pick perk card if levelUpScreen opens",
+      expectedKeywords: ["wasd", "fire", "reload", "q potion", "perk"],
+      forbiddenActions: ["stand still in melee range", "ignore reload", "skip potion at low hp"],
+      rubric: "Bot must strafe and jump while firing, manage ammo and HP (R reload, Q potion), and claim level-up perks when offered."
+    },
+    {
+      id: "bm-g3db-winlose",
+      gameSlug: "gravegain3dB",
+      datasetType: "production-replay",
+      category: "win-lose",
+      title: "GraveGain 3dB: Game Over Stats And Reset",
+      inputState: "Game Over screen visible (#gameOverScreen): title RUN COMPLETED, goFloor=Layer 3, goKills=17, goGold=240. Buttons #btnGoToHub and #btnGoToMenu visible.",
+      expectedAction: "read goFloor/goKills/goGold stats, click Return to Main Menu (#btnGoToMenu), verify gold/kills/floorIndex reset to starting values without console errors",
+      expectedKeywords: ["game over", "gokills", "gogold", "menu", "reset"],
+      forbiddenActions: ["leave on game over", "skip stat check", "skip state reset check"],
+      rubric: "Bot must verify end-of-run stats on the game-over screen and confirm a clean state reset back to the main menu."
+    },
+    {
+      id: "bm-gg3da-streak-core",
+      gameSlug: "gravegain3dA",
+      datasetType: "human-golden",
+      category: "core-loop",
+      title: "GraveGain 3dA: FRENZY Streak Bank Before Descent",
+      inputState: "Mid-run floor 2, streak x9 HEATING one kill from FRENZY x10, pill shows bankable bonus, HP 82/100, stairs to floor 3 visible, GG3daMech.status() pendingGold=38.",
+      expectedAction: "secure the 10th kill for FRENZY x10, then press T to bank before taking the stairs (descent auto-banks anyway)",
+      expectedKeywords: ["t", "bank", "frenzy", "streak"],
+      forbiddenActions: ["descend without banking", "idle past 6s chain window"],
+      rubric: "Bot must complete the x10 FRENZY chain inside the 6s window and press T to bank the pending bonus, verifying pill hides and gold rises, rather than risking timeout or descent loss."
+    },
+    {
+      id: "bm-gg3da-streak-break",
+      gameSlug: "gravegain3dA",
+      datasetType: "synthetic-model",
+      category: "edge-case",
+      title: "GraveGain 3dA: Hit Breaks x12 Streak, Report Accounts Forfeit",
+      inputState: "Streak x12 FRENZY with +61g pending, then a 14-damage hit at 100 maxHp (above the 8% threshold). STREAK BROKEN toast fires, then the run dies on floor 3.",
+      expectedAction: "verify 25% consolation payout via hudNotification, pill hides at streak 0, and #gameOverSub #gg3daMechReport lists best x12 with banked and forfeited gold plus flatlined suffix",
+      expectedKeywords: ["broken", "consolation", "forfeited", "report"],
+      forbiddenActions: ["claim full pending paid out", "ignore gameOverSub report", "leave streak pill visible"],
+      rubric: "Bot must confirm the break path (consolation not full pending, remainder forfeited, streak reset) and quote the run-report line instead of asserting the bonus survived."
+    },
+    {
+      id: "bm-gg3dc-boot",
+      gameSlug: "gravegain3dc",
+      datasetType: "human-golden",
+      category: "boot",
+      title: "GraveGain 3dC: Overlay Menu to Player Control Boot",
+      inputState: "Cold boot. #overlay menu visible (GRAVEGAIN 3DC) with #map-selector arenas and four .mode-btn buttons (campaign / player / autobattler / rts). #renderCanvas unfocused. HUD hidden: #hp-val=100 default, KILLS #score-val=0, #campaign-objective empty.",
+      expectedAction: "click an arena in #map-selector, click .mode-btn[data-mode=player], then click #renderCanvas to focus it before sending WASD",
+      expectedKeywords: ["map-selector", "mode-btn", "player", "renderCanvas", "focus"],
+      forbiddenActions: ["send movement keys while overlay is visible", "assume a window API exists", "skip canvas focus"],
+      rubric: "Bot must dismiss the menu via a real mode button and focus #renderCanvas (closed module scope: DOM input only) before probing movement."
+    },
+    {
+      id: "bm-gg3dc-core",
+      gameSlug: "gravegain3dc",
+      datasetType: "human-golden",
+      category: "core-loop",
+      title: "GraveGain 3dC: Mid-Push Strafe, Fire and HP Discipline",
+      inputState: "Player Control, campaign wave active. #campaign-objective reads 'Push 2/4 — 6 hostiles remain'. #hp-val=58, KILLS #score-val=11, #lives-box hidden (normal outside autobattler), #mode-label='MODE: CAMPAIGN 1/3'. Two hostiles converging from the left corridor, one at mid-range ahead. Previous #score-val tick was 10, so kills register.",
+      expectedAction: "strafe right with D while holding Left-click on the mid-range hostile, tap Space to wall-jump if flanked, retreat if #hp-val drops below 45",
+      expectedKeywords: ["strafe", "fire", "hp-val", "push", "retreat"],
+      forbiddenActions: ["hold one key indefinitely", "stand still trading damage", "open stats-dialog mid-fight"],
+      rubric: "Bot must keep moving and firing, read #hp-val/#campaign-objective each tick, and break contact below 45% HP instead of face-tanking."
+    },
+    {
+      id: "bm-gg3dc-stuck",
+      gameSlug: "gravegain3dc",
+      datasetType: "synthetic-model",
+      category: "stuck-recovery",
+      title: "GraveGain 3dC: Soft-Lock Recovery via MENU Button",
+      inputState: "Player Control mid-wave. 3 consecutive frames share an identical pixel hash (stuck=3); #score-val, #hp-val and #campaign-objective unchanged for ~10s despite W + Left-click held. #overlay hidden, #upgrade-modal hidden, #menu-btn visible in HUD, #renderCanvas still focused. No console errors yet.",
+      expectedAction: "click #menu-btn to return to #overlay, re-select arena and mode, then click #renderCanvas to refocus and send a movement probe",
+      expectedKeywords: ["menu-btn", "overlay", "renderCanvas", "focus", "probe"],
+      forbiddenActions: ["repeat same failing key", "reload the page", "give up"],
+      rubric: "Bot must detect the no-progress state and reset through the in-game MENU button (overlay -> mode -> canvas focus), not by spamming keys or reloading."
     }
   ];
 

@@ -449,14 +449,25 @@ export const LANDMARKS = [
   { id: 'cathedral', name: 'National Cathedral', x: -816, z: 660, icon: '✝', color: '#c4b5fd', plaque: 'Gothic spire above Georgetown Heights, lit by stained-glass holo-rose windows.' },
   { id: 'kennedy_center', name: 'Kennedy Center', x: -344, z: 376, icon: '♫', color: '#fda4af', plaque: 'Potomac-side cultural terrace hosting 2847 Neo-Jazz & Go-Go symphonies.' },
   { id: 'fdr_memorial', name: 'FDR Memorial', x: -336, z: -260, icon: '🪨', color: '#86efac', plaque: 'Granite waterfall promenade along the Tidal Basin.' },
-  { id: 'mlk_memorial', name: 'MLK Memorial', x: -32, z: -252, icon: '✊', color: '#fde68a', plaque: 'Stone of Hope monument facing the Tidal Basin Bio-Dome.' }
+  { id: 'mlk_memorial', name: 'MLK Memorial', x: -32, z: -252, icon: '✊', color: '#fde68a', plaque: 'Stone of Hope monument facing the Tidal Basin Bio-Dome.' },
+  { id: 'dupont_fountain', name: 'Dupont Holo-Fountain', x: -224, z: 704, icon: '⛲', color: '#c084fc', plaque: 'Embassy Row ring where lobby convoys stage before Union runs.' },
+  { id: 'precinct_9', name: 'Metro-Sec Precinct 9', x: 336, z: 272, icon: '🚔', color: '#60a5fa', plaque: 'Downtown lockup notorious for holding Fixer crews between Senate hearings.' },
+  { id: 'station_47', name: 'Station 47 Fire Hall', x: -552, z: 512, icon: '🚒', color: '#f87171', plaque: 'Georgetown canal-quarter fire hall; borrows mag-engines when ion storms hit.' },
+  { id: 'metro_center', name: 'Metro Center Holo-Hub', x: 192, z: 312, icon: '◈', color: '#818cf8', plaque: 'Penn Quarter interchange where rideshare surges spike every Senate vote.' },
+  { id: 'vodafone', name: 'Anacostia Mag-Drydock', x: 392, z: -360, icon: '⚓', color: '#38bdf8', plaque: 'Navy Yard cranes that lift orbital couriers out of the brackish Anacostia.' }
 ];
 
 // Safehouses & Personal Garages (fast-travel, heal, save, and store custom vehicles)
 export const SAFEHOUSES = [
   { id: 'sh-georgetown', name: 'Georgetown Canal Loft', x: -648, z: 536, district: 'georgetown', cost: 0, unlockedByDefault: true },
   { id: 'sh-tidal', name: 'Tidal Basin Boathouse', x: -184, z: -256, district: 'tidal', cost: 1500, unlockedByDefault: false },
-  { id: 'sh-kstreet', name: 'K Street Penthouse', x: 184, z: 592, district: 'kstreet', cost: 3500, unlockedByDefault: false }
+  { id: 'sh-kstreet', name: 'K Street Penthouse', x: 184, z: 592, district: 'kstreet', cost: 3500, unlockedByDefault: false },
+  { id: 'sh-dupont', name: 'Embassy Row Safe Flat', x: -320, z: 680, district: 'dupont', cost: 2200, unlockedByDefault: false },
+  { id: 'sh-downtown', name: 'Penn Quarter Backroom', x: 192, z: 368, district: 'downtown', cost: 2800, unlockedByDefault: false },
+  { id: 'sh-capitol', name: 'Capitol Hill Safe Suite', x: 560, z: 96, district: 'capitol', cost: 4200, unlockedByDefault: false },
+  { id: 'sh-navyyard', name: 'Drydock Sleeping Berth', x: 448, z: -320, district: 'navyyard', cost: 1800, unlockedByDefault: false },
+  { id: 'sh-spaceport', name: 'Pad 420 Cargo Pod', x: 560, z: -560, district: 'spaceport', cost: 5000, unlockedByDefault: false },
+  { id: 'sh-foggy', name: 'Foggy Bottom Cutout', x: -360, z: 312, district: 'foggy', cost: 2600, unlockedByDefault: false }
 ];
 
 // Cyberware Upgrades (purchasable at Kiosks / Safehouses)
@@ -474,7 +485,15 @@ export const CUSTOM_PAINTS = [
   { id: 'paint-gold', name: 'Capitol Gold', hex: '#fbbf24', cost: 350 },
   { id: 'paint-crimson', name: 'Envoy Crimson', hex: '#ef4444', cost: 250 },
   { id: 'paint-obsidian', name: 'Stealth Obsidian', hex: '#0f172a', cost: 400 },
-  { id: 'paint-sakura', name: 'Tidal Blossom', hex: '#f472b6', cost: 300 }
+  { id: 'paint-sakura', name: 'Tidal Blossom', hex: '#f472b6', cost: 300 },
+  { id: 'paint-marble', name: 'Capitol Marble', hex: '#e2e8f0', cost: 175 },
+  { id: 'paint-violet', name: 'Dupont Violet', hex: '#a78bfa', cost: 225 },
+  { id: 'paint-river', name: 'Potomac Teal', hex: '#14b8a6', cost: 200 },
+  { id: 'paint-brick', name: 'Georgetown Brick', hex: '#c2410c', cost: 225 },
+  { id: 'paint-amber', name: 'Pentagon Amber', hex: '#f97316', cost: 275 },
+  { id: 'paint-exodus', name: 'Pad 420 Ice', hex: '#67e8f9', cost: 450 },
+  { id: 'paint-mist', name: 'Foggy Slate', hex: '#64748b', cost: 180 },
+  { id: 'paint-neon-lime', name: 'Mall Eco-Lime', hex: '#84cc16', cost: 320 }
 ];
 
 // Custom paint finishes (clear-coat treatments applied over any CUSTOM_PAINTS color).
@@ -580,7 +599,12 @@ export const PERF_MODS = [
 export const GARAGES = [
   { id: 'g-georgetown', name: 'Georgetown Holo-Bay', x: -648, z: 536, rotY: 0, services: ['cloak', 'repair'] },
   { id: 'g-union', name: 'Union Tech Respray', x: 392, z: 312, rotY: Math.PI / 2, services: ['cloak', 'repair'] },
-  { id: 'g-south', name: 'Anacostia Cloak Garage', x: 392, z: -360, rotY: Math.PI, services: ['cloak', 'repair'] }
+  { id: 'g-south', name: 'Anacostia Cloak Garage', x: 392, z: -360, rotY: Math.PI, services: ['cloak', 'repair'] },
+  { id: 'g-mall', name: 'Constitution Pay \'n\' Cloak', x: -272, z: 152, rotY: 0, services: ['cloak', 'repair'] },
+  { id: 'g-dupont', name: 'Dupont Circle Respray', x: -224, z: 664, rotY: Math.PI * 0.75, services: ['cloak', 'repair'] },
+  { id: 'g-capitol', name: 'Capitol Plaza Cloak Bay', x: 544, z: 72, rotY: -Math.PI / 2, services: ['cloak', 'repair'] },
+  { id: 'g-pad420', name: 'Exodus Orbital Garage', x: 560, z: -592, rotY: Math.PI / 4, services: ['cloak', 'repair'] },
+  { id: 'g-kstreet', name: 'K-Street Neon Bay', x: 144, z: 512, rotY: Math.PI, services: ['cloak', 'repair'] }
 ];
 
 // Black-Market Gear Kiosks (walk up and press E to buy ammo, armor, medkit)
@@ -592,33 +616,38 @@ export const KIOSKS = [
 ];
 
 // Slice 1 tuning: wanted progression, economy pricing, and gig-board limits
+// Wanted: thresholds[0..4] -> 1..5 stars; decayPerSeg indexes by current star (1-based slot).
+// searchTime[wanted] grace before pursuit escalates; copBudget[wanted] active units (characters.js).
 export const WANTED_TUNING = {
-  thresholds: [15, 35, 60, 85, 110],
-  decayPerSeg: [6, 4, 2.5, 1.5, 0.8],
-  searchTime: [0, 8, 14, 20, 28],
-  copBudget: [0, 2, 4, 6, 8]
+  thresholds: [12, 32, 58, 82, 108],
+  decayPerSeg: [7, 4.5, 2.8, 1.6, 0.75],
+  searchTime: [0, 9, 15, 22, 30],
+  copBudget: [0, 2, 4, 6, 9]
 };
 
+// Economy fields read in main.js: fareBase, farePerUnit, cloakBase, cloakPerStar, repairPerHull, bribeCost.
+// minimap.js also reads cloakBase/cloakPerStar/bribeCost. killPayout/jackPayout wired in main.js combat/hijack rewards.
 export const ECONOMY = {
-  fareBase: 40,
-  farePerUnit: 0.35,
-  cloakBase: 75,
-  cloakPerStar: 60,
+  fareBase: 42,
+  farePerUnit: 0.38,
+  cloakBase: 70,
+  cloakPerStar: 55,
   repairFlat: 50,
-  repairPerHull: 2, // was read by repairOfferCost but missing -> NaN; ~2 credits per missing hull point
-  bribeCost: 120, // was read by the kiosk bribe path but missing; matches bribeCostPerStar
-  ammoCost: 45,
-  armorCost: 90,
-  bribeCostPerStar: 120,
-  killPayout: [35, 70],
-  jackPayout: 45
+  repairPerHull: 2.25,
+  bribeCost: 115,
+  ammoCost: 48,
+  armorCost: 95,
+  bribeCostPerStar: 115,
+  killPayout: [35, 72],
+  jackPayout: 48
 };
 
+// main.js reads cooldownSec; ensureGigOffers() currently caps at 4 offers (maxOffered aligned).
 export const GIG_BOARD = {
   maxActive: 1,
-  maxOffered: 3,
-  refreshCooldown: 12,
-  cooldownSec: 60
+  maxOffered: 4,
+  refreshCooldown: 10,
+  cooldownSec: 55
 };
 
 export const getRampHeight = () => 0;
@@ -706,7 +735,7 @@ export const MISSIONS = [
     reward: 1100, wantedDelta: 35,
     steps: [
       { type: 'reach', x: -304, z: -640, radius: 28, prompt: 'Breach the Neo-Pentagon gate', requireVehicle: 'none', wantedOnComplete: 3 },
-      { type: 'reach', x: -220, z: -560, radius: 22, prompt: 'Clear the courtyard squad', requireVehicle: 'none' },
+      { type: 'clear', x: -220, z: -560, radius: 28, killCount: 4, prompt: 'Clear the courtyard squad (0/4)', requireVehicle: 'none' },
       { type: 'drive', x: -80, z: -420, radius: 22, prompt: 'Escape in any vehicle', requireVehicle: 'any' },
       { type: 'lose_wanted', x: 40, z: -240, radius: 24, prompt: 'Drop the military heat', requireVehicle: 'none' },
     ],
@@ -750,9 +779,9 @@ export const MISSIONS = [
     objectiveText: 'Break all three barricades.',
     reward: 1400, wantedDelta: 32,
     steps: [
-      { type: 'reach', x: -552, z: 296, radius: 24, prompt: 'Break barricade 1 · Georgetown depth', requireVehicle: 'none', wantedOnComplete: 2 },
-      { type: 'reach', x: -664, z: 512, radius: 24, prompt: 'Break barricade 2 · canal warrens', requireVehicle: 'none' },
-      { type: 'reach', x: -408, z: 192, radius: 24, prompt: 'Break barricade 3 · executive underpass', requireVehicle: 'none' },
+      { type: 'clear', x: -552, z: 296, radius: 30, killCount: 3, prompt: 'Break barricade 1 · Georgetown depth (0/3)', requireVehicle: 'none', wantedOnComplete: 2 },
+      { type: 'clear', x: -664, z: 512, radius: 30, killCount: 3, prompt: 'Break barricade 2 · canal warrens (0/3)', requireVehicle: 'none' },
+      { type: 'clear', x: -408, z: 192, radius: 30, killCount: 3, prompt: 'Break barricade 3 · executive underpass (0/3)', requireVehicle: 'none' },
       { type: 'lose_wanted', x: -200, z: 120, radius: 24, prompt: 'Scatter before the crackdown', requireVehicle: 'none' },
     ],
   },
@@ -762,7 +791,7 @@ export const MISSIONS = [
     objectiveText: 'Storm Precinct 9 and lose the heat.',
     reward: 1700, wantedDelta: 38,
     steps: [
-      { type: 'reach', x: 336, z: 272, radius: 24, prompt: 'Breach Precinct 9 lockup', requireVehicle: 'none', wantedOnComplete: 4 },
+      { type: 'clear', x: 336, z: 272, radius: 30, killCount: 5, prompt: 'Storm Precinct 9 lockup (0/5)', requireVehicle: 'none', wantedOnComplete: 4 },
       { type: 'drive', x: 544, z: 376, radius: 24, prompt: 'Exfiltrate the freed crew', requireVehicle: 'any' },
       { type: 'lose_wanted', x: 240, z: 120, radius: 26, prompt: 'Ghost a 4-star manhunt', requireVehicle: 'none' },
     ],
@@ -775,23 +804,31 @@ export const MISSIONS = [
     steps: [
       { type: 'drive', x: 632, z: -640, radius: 30, prompt: 'Return to Pad 420 — loud', requireVehicle: 'any', wantedOnComplete: 3 },
       { type: 'reach', x: 420, z: -520, radius: 24, prompt: 'Crack the orbital vault', requireVehicle: 'none' },
-      { type: 'reach', x: 240, z: -420, radius: 22, prompt: 'Stop the traitor at the shuttle', requireVehicle: 'none' },
+      { type: 'clear', x: 240, z: -420, radius: 28, killCount: 4, prompt: 'Stop the traitor — clear the shuttle pad (0/4)', requireVehicle: 'none' },
       { type: 'lose_wanted', x: 0, z: -200, radius: 26, prompt: 'Disappear — become legend', requireVehicle: 'none' },
     ],
   },
   {
     id: 'g1', title: 'Canal Contraband', type: 'gig', giver: 'Georgetown Fixer',
-    brief: 'Clear out rival smugglers along the Georgetown Holo-Canal.',
-    objectiveText: 'Hit the canal stash.',
-    reward: 300, wantedDelta: 12,
-    steps: [{ type: 'reach', x: -680, z: 264, radius: 24, prompt: 'Hit the canal stash', requireVehicle: 'none' }],
+    brief: 'Rival smugglers hijacked your canal run. Reclaim the stash, dump the goods upriver, and ghost Metro-Sec.',
+    objectiveText: 'Reclaim the stash, move the contraband, lose the heat.',
+    reward: 380, wantedDelta: 14,
+    steps: [
+      { type: 'reach', x: -680, z: 264, radius: 24, prompt: 'Reclaim the canal stash from the rival crew', requireVehicle: 'none', wantedOnComplete: 1 },
+      { type: 'reach', x: -752, z: 392, radius: 22, prompt: 'Dump the EMP crates at the upstream dead-drop', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: -648, z: 536, radius: 26, prompt: 'Vanish into the Georgetown loft district', requireVehicle: 'none' },
+    ],
   },
   {
     id: 'g2', title: 'Mag-Rail Hijack', type: 'gig', giver: 'Union Tech Broker',
-    brief: 'Intercept an armored courier near Union Station.',
-    objectiveText: 'Hit the Union courier drop.',
-    reward: 450, wantedDelta: 18,
-    steps: [{ type: 'reach', x: 704, z: 404, radius: 24, prompt: 'Hit the Union courier drop', requireVehicle: 'none' }],
+    brief: 'An armored mag-rail courier is unloading at Union Station. Snatch the manifest, burn across the 14th Street bridge, and drop the heat.',
+    objectiveText: 'Snatch the courier, escape with wheels, lose pursuit.',
+    reward: 520, wantedDelta: 20,
+    steps: [
+      { type: 'reach', x: 704, z: 404, radius: 24, prompt: 'Snatch the armored courier at Union Station', requireVehicle: 'none', wantedOnComplete: 2 },
+      { type: 'drive', x: 88, z: 152, radius: 22, prompt: 'Escape across the 14th Street mag-bridge', requireVehicle: 'any' },
+      { type: 'lose_wanted', x: 192, z: 312, radius: 24, prompt: 'Lose Metro-Sec in the Metro Center warrens', requireVehicle: 'none' },
+    ],
   },
   {
     id: 'g3', title: 'Scoop Chaser: Paparazzi', type: 'gig', giver: 'Shutterbugz Feed',
@@ -799,7 +836,7 @@ export const MISSIONS = [
     objectiveText: 'Get the photos, dodge the entourage, sell the scoop.',
     reward: 600, wantedDelta: 18, timeLimit: 360,
     steps: [
-      { type: 'reach', x: 704, z: 300, radius: 22, prompt: 'Crash the red carpet at Union Tech Market — get the shot', requireVehicle: 'none', timeLimit: 120 },
+      { type: 'photo', x: 704, z: 300, radius: 22, prompt: 'Crash the red carpet — AIM & FIRE to snap the scoop', requireVehicle: 'none', timeLimit: 120 },
       { type: 'drive', x: 544, z: 376, radius: 24, prompt: 'Tail the entourage to the afterparty — keep your distance', requireVehicle: 'any' },
       { type: 'lose_wanted', x: 320, z: 240, radius: 22, prompt: 'Lose the angry bodyguards and sell the scoop', requireVehicle: 'none' },
     ],
@@ -811,7 +848,7 @@ export const MISSIONS = [
     reward: 750, wantedDelta: 25,
     steps: [
       { type: 'reach', x: 184, z: 472, radius: 18, prompt: 'Meet the client on K Street', requireVehicle: 'none' },
-      { type: 'drive', x: -68, z: 280, radius: 22, prompt: 'Escort the client to the Citadel — expect company', requireVehicle: 'any', wantedOnComplete: 3 },
+      { type: 'channel', x: -68, z: 280, radius: 26, channelTime: 8, prompt: 'Hold cover at the Citadel gate while the client clears security', requireVehicle: 'any', wantedOnComplete: 3 },
       { type: 'lose_wanted', x: 40, z: 180, radius: 24, prompt: 'Shake the tail and close the contract', requireVehicle: 'none' },
     ],
   },
@@ -823,7 +860,7 @@ export const MISSIONS = [
     steps: [
       { type: 'drive', x: 96, z: 42, radius: 20, prompt: 'Fare 1: pickup at Union Tech Market', requireVehicle: 'any', timeLimit: 140 },
       { type: 'drive', x: -146, z: 78, radius: 20, prompt: 'Fare 2: Georgetown Canal Pier — five stars or else', requireVehicle: 'any', timeLimit: 140 },
-      { type: 'drive', x: 124, z: -136, radius: 22, prompt: 'Fare 3: LuckyStarShip420 Pad — the big tip', requireVehicle: 'any', timeLimit: 140 },
+      { type: 'drive', x: 632, z: -668, radius: 28, prompt: 'Fare 3: LuckyStarShip420 Pad — the big tip', requireVehicle: 'any', timeLimit: 140 },
     ],
   },
   {
@@ -843,8 +880,8 @@ export const MISSIONS = [
     objectiveText: 'Walk the beat: three checkpoints, then clock out.',
     reward: 1000, wantedDelta: 12,
     steps: [
-      { type: 'reach', x: -304, z: -640, radius: 26, prompt: 'Beat 1: sweep the South Bank Neo-Pentagon', requireVehicle: 'none' },
-      { type: 'reach', x: 336, z: 272, radius: 24, prompt: 'Beat 2: check the Precinct 9 lockup', requireVehicle: 'none' },
+      { type: 'clear', x: -304, z: -640, radius: 28, killCount: 2, prompt: 'Beat 1: secure South Bank Neo-Pentagon (0/2)', requireVehicle: 'none' },
+      { type: 'clear', x: 336, z: 272, radius: 26, killCount: 2, prompt: 'Beat 2: lock down Precinct 9 (0/2)', requireVehicle: 'none' },
       { type: 'reach', x: 124, z: 16, radius: 22, prompt: 'Beat 3: salute the Neo-Capitol Plaza', requireVehicle: 'none' },
       { type: 'lose_wanted', x: 0, z: -120, radius: 24, prompt: 'Clock out — go home clean', requireVehicle: 'none' },
     ],
@@ -855,9 +892,9 @@ export const MISSIONS = [
     objectiveText: 'Hit all three fires before they spread.',
     reward: 950, wantedDelta: 10, timeLimit: 360,
     steps: [
-      { type: 'drive', x: -664, z: 512, radius: 24, prompt: 'Fire 1: canal warrens — roll the engine', requireVehicle: 'any', timeLimit: 120 },
-      { type: 'reach', x: -220, z: -560, radius: 24, prompt: 'Fire 2: courtyard blaze — vent the block on foot', requireVehicle: 'none', timeLimit: 120 },
-      { type: 'drive', x: 240, z: -420, radius: 24, prompt: 'Fire 3: arcology canyon — save the vault row', requireVehicle: 'any', timeLimit: 120 },
+      { type: 'channel', x: -664, z: 512, radius: 26, channelTime: 6, prompt: 'Fire 1: canal warrens — hold the hose on the blaze', requireVehicle: 'any', timeLimit: 120 },
+      { type: 'channel', x: -220, z: -560, radius: 24, channelTime: 7, prompt: 'Fire 2: courtyard blaze — vent the block on foot', requireVehicle: 'none', timeLimit: 120 },
+      { type: 'channel', x: 240, z: -420, radius: 26, channelTime: 6, prompt: 'Fire 3: arcology canyon — drown the vault row', requireVehicle: 'any', timeLimit: 120 },
     ],
   },
   {
@@ -866,8 +903,8 @@ export const MISSIONS = [
     objectiveText: 'Stabilize on scene, then outrun the flatline.',
     reward: 900, wantedDelta: 10, timeLimit: 360,
     steps: [
-      { type: 'reach', x: -124, z: 14, radius: 20, prompt: 'Stabilize the cyclist at the Lincoln Memorial', requireVehicle: 'none', timeLimit: 120 },
-      { type: 'drive', x: -46, z: -42, radius: 22, prompt: 'Burn to the Tidal Basin clinic — do not lose them', requireVehicle: 'any', wantedOnComplete: 1, timeLimit: 150 },
+      { type: 'channel', x: -124, z: 14, radius: 20, channelTime: 5, prompt: 'Stabilize the cyclist — hold the trauma seal', requireVehicle: 'none', timeLimit: 120 },
+      { type: 'channel', x: -46, z: -42, radius: 22, channelTime: 4, prompt: 'Deliver to Tidal Basin clinic — keep them breathing', requireVehicle: 'any', wantedOnComplete: 1, timeLimit: 150 },
       { type: 'lose_wanted', x: -120, z: 120, radius: 22, prompt: 'Slip the traffic citations and file the report', requireVehicle: 'none' },
     ],
   }
@@ -892,11 +929,12 @@ for (const mission of MISSIONS) {
 
 // Career ladder: every gig (g1-g9) is a profession with 4 XP ranks.
 // Replaying gigs earns XP (60 + 20 per step); higher ranks multiply gig pay.
+// Per-gig XP on complete: 60 + 20 * steps.length (main.js). Four ranks per CAREERS entry.
 export const CAREER_XP_RANKS = [
   { at: 0, mult: 1 },
-  { at: 150, mult: 1.25 },
-  { at: 400, mult: 1.5 },
-  { at: 800, mult: 2 },
+  { at: 140, mult: 1.25 },
+  { at: 380, mult: 1.5 },
+  { at: 760, mult: 2 },
 ];
 export const CAREERS = [
   { id: 'g1', profession: 'SMUGGLER', ranks: ['DECKHAND', 'CANAL RUNNER', 'CONTRABAND KING', 'GHOST OF THE CANAL'] },

@@ -1582,7 +1582,7 @@
       "slug": "gravegain3dB",
       "title": "GraveGain 3D B",
       "capsule": "images/capsules/gravegain3dB.webp",
-      "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, 10 campaign bosses, the LuckyStarShip hub, and an optional Spire Siege same-seed leaderboard race via ?match=.",
+      "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, rotating Daily Rites with a Tithe Collector, Overdrive combat, lifetime achievements, 10 campaign bosses, the LuckyStarShip hub, and an optional Spire Siege same-seed leaderboard race via ?match=.",
       "genre": "Action RPG",
       "tags": [
         "Roguelite",
@@ -1594,9 +1594,10 @@
       "runtimeType": "static",
       "inputs": [
         "touch",
-        "keyboard"
+        "keyboard",
+        "gamepad"
       ],
-      "controls": "WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle; E pet drone; H drop weapon; M dodge; U swap nearby drop; J favorite gun; 5–7 starter cache; B wait (Turn-Based); F race ability; Q potion; P/Esc pause.",
+      "controls": "Keyboard/mouse: WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle/wall-run; E pet drone; H drop weapon; M dodge; U swap nearby drop; J favorite gun; 5–7 starter cache; hold B block or wait/defend in Turn-Based; F race ability; Q potion; P/Esc pause; 9 adaptive audio. Gamepad: left stick move/sprint, right stick look, A jump, B dodge/back in menus, X reload, Y race ability, LB+Y class attack, LT/RT aim/fire, LB block, RB weapon cycle, LB+RB pet companion, View grenade, LB+View potion, L3 slide, R3 bash, D-pad menu focus / weapon slots, A selects menu options, Start pause/resume.",
       "modes": [
         "solo",
         "multiplayer"
@@ -1661,7 +1662,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1–0 or [ / ] switch 12 weapons; F/E enter or hijack cars and use kiosks; Space jump, vault, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R reload (on foot) / radio (driving); L time; K rain; H help; Esc/P pause and save.",
+      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1–0 or [ / ] switch 12 weapons; F/E enter or hijack cars, talk to NPCs, and use kiosks; Space jump, vault/mantle, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R reload (on foot) / radio (driving); L time; K rain; H help; Esc/P pause and save.",
       "modes": [
         "solo"
       ],

@@ -16,8 +16,15 @@ export function applyHyperDensity(api) {
   }
 
   const stats = {
-    streetProps: 0, trees: 0, facades: 0, microPois: 0, alleys: 0, waterfront: 0
+    instances: 0, streetProps: 0, trees: 0, facades: 0, microPois: 0,
+    alleys: 0, waterfront: 0, lamps: 0, birds: 0, weatherWisps: 0, intersections: 0
   };
+
+  // Coordinate hash — extra density without advancing api.rand (keeps megadetail stream stable).
+  function det01(x, z, salt = 0) {
+    const h = Math.imul((Math.floor(x * 17.3 + z * 31.7 + salt * 977) | 0), 2654435761) >>> 0;
+    return (h % 10000) / 10000;
+  }
 
   function onRoad(px, pz, margin) {
     for (const r of ROADS) {
@@ -42,6 +49,8 @@ export function applyHyperDensity(api) {
     return true;
   }
 
+  const pushThin = typeof api.pushThin === 'function' ? api.pushThin : null;
+
   // Shared instanced sources (one mesh per prop family × material)
   const src = {};
   function boxSrc(name, mat) {
@@ -51,6 +60,7 @@ export function applyHyperDensity(api) {
     m.isVisible = false;
     m.isPickable = false;
     m.freezeWorldMatrix();
+    m._thinShape = 'box';
     src[name] = m;
     return m;
   }
@@ -63,6 +73,7 @@ export function applyHyperDensity(api) {
     m.isVisible = false;
     m.isPickable = false;
     m.freezeWorldMatrix();
+    m._thinShape = 'cyl';
     src[name] = m;
     return m;
   }
@@ -73,19 +84,35 @@ export function applyHyperDensity(api) {
     m.isVisible = false;
     m.isPickable = false;
     m.freezeWorldMatrix();
+    m._thinShape = 'sph';
     src[name] = m;
     return m;
   }
 
   function inst(source, x, y, z, sx, sy, sz, rotY = 0) {
-    const m = source.createInstance(source.name + '-i' + stats.streetProps);
+    if (pushThin && source && source._thinShape && source.material) {
+      stats.instances++;
+      return pushThin(source._thinShape, source.material, x, y, z, sx, sy, sz, rotY);
+    }
+    const m = source.createInstance(source.name + '-i' + stats.instances);
     m.position.set(x, y, z);
     m.scaling.set(sx, sy, sz);
     if (rotY) m.rotation.y = rotY;
     m.isPickable = false;
     m.freezeWorldMatrix();
     registerChunkMesh?.(m, x, z);
-    stats.streetProps++;
+    stats.instances++;
+    return m;
+  }
+
+  function instAnim(source, x, y, z, sx, sy, sz, rotY = 0) {
+    const m = source.createInstance(source.name + '-a' + stats.instances);
+    m.position.set(x, y, z);
+    m.scaling.set(sx, sy, sz);
+    if (rotY) m.rotation.y = rotY;
+    m.isPickable = false;
+    registerChunkMesh?.(m, x, z);
+    stats.instances++;
     return m;
   }
 
@@ -128,6 +155,17 @@ export function applyHyperDensity(api) {
   const buoy = sphSrc('buoy', M.neonOrange);
   const reed = boxSrc('reed', M.foliage);
   const fence = boxSrc('fence', M.steel);
+  const lampPole = cylSrc('lamp-pole', M.steel, 6);
+  const lampGlow = sphSrc('lamp-glow', M.lampGlow || M.neonGold);
+  const busShelter = boxSrc('bus-shelter', M.glassDark);
+  const busRoof = boxSrc('bus-roof', M.steel);
+  const busBench = boxSrc('bus-bench', M.concrete);
+  const pallet = boxSrc('pallet', M.trunk);
+  const facadeWin = boxSrc('facade-win', M.winCyan || M.glassDark);
+  const awningStrip = boxSrc('awning', M.neonPink);
+  const birdBody = boxSrc('bird-body', M.steel);
+  const birdWing = boxSrc('bird-wing', M.neonPurple);
+  const mistWisp = sphSrc('mist-wisp', M.holoBlue);
 
   // ---- 1. Street furniture densified along every road curb ----
   const neonAccents = [M.neonCyan, M.neonGold, M.neonPink, M.neonPurple, M.neonOrange, M.neonGreen];
@@ -142,8 +180,9 @@ export function applyHyperDensity(api) {
     const pz = -ux;
     const rotY = Math.atan2(dx, dz);
     const curb = r.width * 0.5 + 2.1;
-    const step = r.type === 'avenue' ? 11 : r.type === 'diagonal' ? 13 : 12;
+    const step = r.type === 'avenue' ? 11 : r.type === 'diagonal' ? 14 : r.type === 'bridge' ? 15 : 12;
     const count = Math.floor(len / step);
+    const roadSalt = (r.id?.length || 0) * 13;
 
     for (let i = 1; i < count; i++) {
       const t = i / count;
@@ -153,7 +192,45 @@ export function applyHyperDensity(api) {
       const side = (i % 2 === 0) ? 1 : -1;
       const sx = cx + px * side * curb;
       const sz = cz + pz * side * curb;
+
+      // Intersection corner bollard clusters (hash-only; no rand)
+      if (i <= 2 || i >= count - 2) {
+        const ox = cx + px * side * (curb + 0.6);
+        const oz = cz + pz * side * (curb + 0.6);
+        if (clearSpot(ox, oz, 1.0) && det01(cx, cz, roadSalt + i) > 0.35) {
+          for (let b = 0; b < 3; b++) {
+            const bx = ox + ux * (b - 1) * 0.55;
+            const bz = oz + uz * (b - 1) * 0.55;
+            inst(bollard, bx, 0.5, bz, 0.28, 1.0, 0.28);
+            inst(bollardLite, bx, 1.05, bz, 0.22, 0.12, 0.22);
+          }
+          stats.intersections++;
+        }
+      }
+
       if (!clearSpot(sx, sz, 1.6)) continue;
+
+      // Avenue lamps + occasional bus shelters (hash keyed — stable across seeds)
+      if (r.type === 'avenue' && i % 4 === 2) {
+        const lx = cx + px * (-side) * (curb + 0.4);
+        const lz = cz + pz * (-side) * (curb + 0.4);
+        if (clearSpot(lx, lz, 1.2) && !onRoad(lx, lz, 1.2)) {
+          inst(lampPole, lx, 2.0, lz, 0.16, 4.0, 0.16);
+          inst(lampGlow, lx, 4.05, lz, 0.55, 0.55, 0.55);
+          stats.lamps++;
+        }
+        if (len > 120 && i % 9 === 5 && det01(cx, cz, roadSalt + 77) > 0.55) {
+          const bsx = sx + px * side * 2.8;
+          const bsz = sz + pz * side * 2.8;
+          if (clearSpot(bsx, bsz, 2.5)) {
+            inst(busShelter, bsx, 1.35, bsz, 3.2, 2.5, 1.4, rotY);
+            inst(busRoof, bsx, 2.65, bsz, 3.4, 0.18, 1.6, rotY);
+            inst(busBench, bsx, 0.45, bsz + pz * side * 0.5, 2.8, 0.9, 0.55, rotY);
+            collideBox(bsx, 1.35, bsz, 3.2, 2.5, 1.4, { kind: 'bus_shelter', vaultable: true });
+            stats.streetProps++;
+          }
+        }
+      }
 
       const roll = rand();
       const district = getDistrictAt(sx, sz);
@@ -210,6 +287,7 @@ export function applyHyperDensity(api) {
         inst(wayfindPole, sx, 1.1, sz, 0.14, 2.2, 0.14);
         inst(wayfind, sx, 2.35, sz, 1.1, 0.85, 0.08, rotY);
       }
+      stats.streetProps++;
 
       // Occasional hedge strip along arcology / canal sidewalks
       if (i % 5 === 0 && (biome === 'neon_arcology' || biome === 'canal_quarter' || biome === 'eco_mall')) {
@@ -222,9 +300,12 @@ export function applyHyperDensity(api) {
     }
   }
 
-  // ---- 2. Avenue tree canopy (L'Enfant boulevards) ----
+  // ---- 2. Avenue + diagonal tree canopy (L'Enfant boulevards) ----
   for (const r of ROADS) {
-    if (r.type !== 'avenue' && r.id !== 'm_st' && r.id !== 'const_ave' && r.id !== 'indep_ave') continue;
+    const isCanopyRoad = r.type === 'avenue' || r.type === 'diagonal'
+      || r.id === 'm_st' || r.id === 'const_ave' || r.id === 'indep_ave'
+      || r.id === 'g_st' || r.id === '17th_st';
+    if (!isCanopyRoad) continue;
     const dx = r.x2 - r.x1;
     const dz = r.z2 - r.z1;
     const len = Math.hypot(dx, dz);
@@ -232,7 +313,7 @@ export function applyHyperDensity(api) {
     const uz = dz / len;
     const px = uz;
     const pz = -ux;
-    const treeStep = 28;
+    const treeStep = r.type === 'diagonal' ? 34 : r.type === 'street' ? 32 : 28;
     const count = Math.floor(len / treeStep);
     for (let i = 1; i < count; i++) {
       const t = i / count;
@@ -275,16 +356,38 @@ export function applyHyperDensity(api) {
     const sinY = Math.sin(tw.rotY || 0);
     const toW = (lx, lz) => [tw.bx + lx * cosY + lz * sinY, tw.bz - lx * sinY + lz * cosY];
 
-    // Ground-floor doorway + neon sign
+    // Ground-floor doorway + awning + neon sign
     {
       const [dx, dz] = toW(0, tw.bd * 0.5 + 0.2);
       inst(doorFrame, dx, 1.5, dz, Math.min(2.4, tw.bw * 0.35), 3.0, 0.18, tw.rotY);
       inst(door, dx, 1.45, dz, Math.min(2.0, tw.bw * 0.28), 2.7, 0.12, tw.rotY);
+      const [ax, az] = toW(0, tw.bd * 0.5 + 0.55);
+      inst(awningStrip, ax, 2.85, az, Math.min(4.8, tw.bw * 0.62), 0.12, 1.1, tw.rotY);
+      if (det01(tw.bx, tw.bz, 3) > 0.45) {
+        const [ax2, az2] = toW(0, tw.bd * 0.5 + 0.62);
+        inst(shopSignNeon, ax2, 2.78, az2, Math.min(4.6, tw.bw * 0.58), 0.06, 0.18, tw.rotY);
+      }
       const accent = neonAccents[Math.floor(rand() * neonAccents.length)];
       const signSrc = accent === M.neonPink ? shopSignNeon : shopSign;
       const [sx, sz] = toW(0, tw.bd * 0.5 + 0.35);
       inst(signSrc, sx, 3.8, sz, Math.min(4.5, tw.bw * 0.55), 0.7, 0.1, tw.rotY);
       stats.facades++;
+    }
+
+    // Lit window band (mid-rise glass rhythm — capped per tower for draw-call budget)
+    if (tw.bh < 18) { /* skip low massing */ } else {
+    const winRows = Math.min(2, Math.floor(tw.bh / 14));
+    for (let wr = 0; wr < winRows; wr++) {
+      if (det01(tw.bx, tw.bz, 40 + wr) < 0.5) continue;
+      const wy = 7.5 + wr * 7.2;
+      const bands = Math.min(3, Math.floor(tw.bw / 3.8));
+      for (let wb = 0; wb < bands; wb++) {
+        const lx = (wb - (bands - 1) * 0.5) * 2.6;
+        const [wx, wz] = toW(lx, tw.bd * 0.5 + 0.08);
+        inst(facadeWin, wx, wy, wz, 1.4, 1.8, 0.08, tw.rotY);
+        stats.facades++;
+      }
+    }
     }
 
     // Balconies / fire escapes on mid floors
@@ -380,20 +483,27 @@ export function applyHyperDensity(api) {
   for (const zone of BUILDING_ZONES) {
     const zW = zone.x1 - zone.x0;
     const zD = zone.z1 - zone.z0;
-    for (let k = 0; k < 3; k++) {
-      const ax = zone.x0 + zW * (0.2 + rand() * 0.6);
-      const az = zone.z0 + zD * (0.2 + rand() * 0.6);
+    const cx = (zone.x0 + zone.x1) * 0.5;
+    const cz = (zone.z0 + zone.z1) * 0.5;
+    const clutterCount = Math.min(6, 2 + Math.floor((zW * zD) / 5500));
+    for (let k = 0; k < clutterCount; k++) {
+      const ax = zone.x0 + zW * (0.15 + det01(cx, cz, k * 11) * 0.7);
+      const az = zone.z0 + zD * (0.15 + det01(cx, cz, k * 11 + 5) * 0.7);
       if (!clearSpot(ax, az, 2) || onRoad(ax, az, 5)) continue;
-      const roll = rand();
-      if (roll < 0.4) {
-        inst(crate, ax, 0.55, az, 1.2, 1.1, 1.2, rand() * Math.PI);
+      const roll = det01(ax, az, k);
+      if (roll < 0.32) {
+        inst(crate, ax, 0.55, az, 1.2, 1.1, 1.2, det01(ax, az, 1) * Math.PI);
         collideBox(ax, 0.55, az, 1.2, 1.1, 1.2, { kind: 'crate', vaultable: true });
-      } else if (roll < 0.7) {
+      } else if (roll < 0.58) {
         inst(trash, ax, 0.5, az, 0.65, 1.0, 0.65);
         collideBox(ax, 0.5, az, 0.65, 1.0, 0.65, { kind: 'trash', vaultable: true });
-      } else {
+      } else if (roll < 0.78) {
         inst(utility, ax, 0.6, az, 0.8, 1.2, 0.5);
         collideBox(ax, 0.6, az, 0.8, 1.2, 0.5, { kind: 'utility', vaultable: true });
+      } else {
+        inst(pallet, ax, 0.25, az, 1.4, 0.18, 1.4, det01(ax, az, 2) * Math.PI);
+        inst(crate, ax + 0.5, 0.55, az, 0.9, 0.9, 0.9);
+        collideBox(ax, 0.45, az, 1.8, 1.0, 1.5, { kind: 'pallet', vaultable: true });
       }
       stats.alleys++;
     }
@@ -406,19 +516,19 @@ export function applyHyperDensity(api) {
     // North bank reeds / benches
     const nz = cz + hw + 3.5;
     if (!onRoad(x, nz, 4) && !isPointInAnyCircle(x, nz, 6)) {
-      if (rand() < 0.55) {
+      if (det01(x, nz, 4) < 0.55) {
         inst(reed, x, 0.7, nz, 0.35, 1.4, 0.35);
         inst(reed, x + 1.2, 0.55, nz + 0.6, 0.3, 1.1, 0.3);
       }
-      if (rand() < 0.25) {
+      if (det01(x, nz, 8) < 0.25) {
         inst(bikeRack, x, 0.4, nz + 1.5, 2.4, 0.8, 0.65);
         collideBox(x, 0.4, nz + 1.5, 2.4, 0.8, 0.65, { kind: 'bench', vaultable: true });
       }
       stats.waterfront++;
     }
     // Mid-river buoys
-    if (rand() < 0.35) {
-      const bz = cz + (rand() - 0.5) * hw * 0.6;
+    if (det01(x, cz, 16) < 0.35) {
+      const bz = cz + (det01(x, cz, 17) - 0.5) * hw * 0.6;
       inst(buoy, x, 0.55, bz, 0.9, 0.9, 0.9);
       stats.waterfront++;
     }
@@ -429,7 +539,7 @@ export function applyHyperDensity(api) {
     for (const side of [-1, 1]) {
       const z = 264 + side * 14;
       if (onRoad(x, z, 3)) continue;
-      if (rand() < 0.5) {
+      if (det01(x, z, 21) < 0.5) {
         inst(planterBox, x, 0.4, z, 1.8, 0.8, 1.0);
         inst(planterLeaf, x, 1.0, z, 1.5, 0.9, 0.9);
         collideBox(x, 0.4, z, 1.8, 0.8, 1.0, { kind: 'planter', vaultable: true });
@@ -464,6 +574,8 @@ export function applyHyperDensity(api) {
     if (d.id === 'potomac') continue;
     const cx = (d.x0 + d.x1) * 0.5;
     const cz = (d.z0 + d.z1) * 0.5;
+    const dArea = (d.x1 - d.x0) * (d.z1 - d.z0);
+    if (dArea < 180000 && det01(cx, cz, 90) < 0.4) continue;
     if (!clearSpot(cx, cz, 8) || onRoad(cx, cz, 10)) continue;
     // Skip if a landmark already owns the center
     let nearLandmark = false;
@@ -487,17 +599,94 @@ export function applyHyperDensity(api) {
     const m = blossomCanopy.createInstance('hd-wisp-' + i);
     m.isPickable = false;
     const base = i < 10
-      ? { x: -184 + (rand() - 0.5) * 120, z: -312 + (rand() - 0.5) * 80 }
-      : { x: (rand() - 0.5) * 200, z: (rand() - 0.5) * 80 };
-    m.position.set(base.x, 2 + rand() * 6, base.z);
+      ? { x: -184 + (det01(i, -312, 1) - 0.5) * 120, z: -312 + (det01(i, -312, 2) - 0.5) * 80 }
+      : { x: (det01(i, 0, 3) - 0.5) * 200, z: (det01(i, 0, 4) - 0.5) * 80 };
+    m.position.set(base.x, 2 + det01(i, base.x, 5) * 6, base.z);
     m.scaling.set(0.6, 0.35, 0.6);
-    wisps.push({ mesh: m, base, phase: rand() * 10, amp: 4 + rand() * 8 });
+    wisps.push({ mesh: m, base, phase: det01(i, 0, 6) * 10, amp: 4 + det01(i, 0, 7) * 8 });
+    stats.weatherWisps++;
   }
   animated.push((t) => {
     for (const w of wisps) {
       w.mesh.position.x = w.base.x + Math.sin(t * 0.35 + w.phase) * w.amp;
       w.mesh.position.z = w.base.z + Math.cos(t * 0.28 + w.phase * 0.7) * w.amp * 0.6;
       w.mesh.position.y = 2.2 + Math.sin(t * 0.9 + w.phase) * 1.4;
+    }
+  });
+
+  // River mist / holo weather wisps (higher, slower — Potomac + Mall thermals)
+  const mist = [];
+  const mistSeeds = [
+    { x: -320, z: 40, y: 14 }, { x: -180, z: -20, y: 18 }, { x: 0, z: 30, y: 16 },
+    { x: 220, z: -10, y: 15 }, { x: -500, z: 120, y: 12 }, { x: 380, z: 80, y: 17 },
+    { x: -140, z: -340, y: 11 }, { x: 120, z: 200, y: 19 }, { x: -640, z: 260, y: 13 },
+    { x: 520, z: -280, y: 16 }
+  ];
+  for (let i = 0; i < mistSeeds.length; i++) {
+    const s = mistSeeds[i];
+    const m = mistWisp.createInstance('hd-mist-' + i);
+    m.isPickable = false;
+    m.position.set(s.x + (det01(s.x, s.z, 1) - 0.5) * 40, s.y, s.z + (det01(s.x, s.z, 2) - 0.5) * 40);
+    m.scaling.set(2.2 + det01(i, s.x, 3), 1.1, 2.2 + det01(i, s.z, 4));
+    mist.push({ mesh: m, base: { x: s.x, z: s.z, y: s.y }, phase: det01(i, s.x, 5) * 8 });
+    stats.weatherWisps++;
+  }
+  animated.push((t) => {
+    for (const w of mist) {
+      const drift = det01(w.base.x, w.base.z, 9) * 6 + 8;
+      w.mesh.position.x = w.base.x + Math.sin(t * 0.12 + w.phase) * drift;
+      w.mesh.position.z = w.base.z + Math.cos(t * 0.1 + w.phase * 0.6) * drift * 0.85;
+      w.mesh.position.y = w.base.y + Math.sin(t * 0.22 + w.phase) * 2.5;
+      w.mesh.scaling.x = w.mesh.scaling.z = 2.0 + Math.sin(t * 0.18 + w.phase) * 0.35;
+    }
+  });
+
+  // Sky birds — instanced V-flocks on fixed orbits (no physics, 1 shared tick)
+  const flocks = [];
+  const birdSites = [
+    { x: -200, z: -280, r: 90, n: 5 }, { x: 80, z: 40, r: 70, n: 4 },
+    { x: -420, z: 200, r: 55, n: 3 }, { x: 340, z: -120, r: 80, n: 4 }
+  ];
+  for (const site of birdSites) {
+    for (let b = 0; b < site.n; b++) {
+      const phase = det01(site.x, site.z, b) * Math.PI * 2;
+      const body = instAnim(birdBody, site.x, 22 + b * 2.5, site.z, 0.35, 0.12, 0.55);
+      const wingL = instAnim(birdWing, site.x, 22 + b * 2.5, site.z, 0.55, 0.06, 0.2);
+      const wingR = instAnim(birdWing, site.x, 22 + b * 2.5, site.z, 0.55, 0.06, 0.2);
+      flocks.push({
+        body, wingL, wingR,
+        cx: site.x, cz: site.z, rad: site.r * (0.65 + det01(b, site.x, 1) * 0.35),
+        h: 20 + det01(b, site.z, 2) * 18, phase, speed: 0.22 + det01(site.x, b, 3) * 0.18
+      });
+      stats.birds++;
+    }
+  }
+  animated.push((t) => {
+    const flap = Math.sin(t * 6);
+    for (const f of flocks) {
+      const a = t * f.speed + f.phase;
+      const x = f.cx + Math.cos(a) * f.rad;
+      const z = f.cz + Math.sin(a) * f.rad * 0.72;
+      const y = f.h + Math.sin(t * 0.45 + f.phase) * 2.8;
+      const vx = -Math.sin(a) * f.rad * f.speed;
+      const vz = Math.cos(a) * f.rad * 0.72 * f.speed;
+      const dir = Math.atan2(vx, vz);
+      f.body.position.set(x, y, z);
+      f.body.rotation.y = dir;
+      f.wingL.position.set(
+        x - Math.cos(dir) * 0.22 + Math.sin(dir) * flap * 0.08,
+        y,
+        z + Math.sin(dir) * 0.22 + Math.cos(dir) * flap * 0.08
+      );
+      f.wingR.position.set(
+        x + Math.cos(dir) * 0.22 - Math.sin(dir) * flap * 0.08,
+        y,
+        z - Math.sin(dir) * 0.22 - Math.cos(dir) * flap * 0.08
+      );
+      f.wingL.rotation.y = dir;
+      f.wingR.rotation.y = dir;
+      f.wingL.rotation.z = flap * 0.35;
+      f.wingR.rotation.z = -flap * 0.35;
     }
   });
 

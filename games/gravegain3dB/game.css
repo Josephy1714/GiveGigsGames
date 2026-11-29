@@ -306,6 +306,7 @@
 }
 
 .btn-game {
+    text-decoration: none;
     font-family: var(--grave-font);
     font-weight: 700;
     font-size: 1rem;
@@ -325,6 +326,25 @@
     border-color: var(--grave-border-hover);
     transform: translateY(-2px);
     box-shadow: 0 4px 15px rgba(220, 60, 110, 0.3);
+}
+
+.btn-game:focus-visible {
+    outline: 3px solid #fde68a;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 5px rgba(253, 230, 138, 0.2);
+}
+
+/* Keep the adaptive-audio toggle clear of the bottom-right touch action grid. */
+body.touch-enabled #gg3dbAudioBtn {
+    right: 10px !important;
+    bottom: calc(230px + env(safe-area-inset-bottom)) !important;
+}
+
+@media (max-height: 520px) {
+    body.touch-enabled #gg3dbAudioBtn {
+        top: 70px !important;
+        bottom: auto !important;
+    }
 }
 
 .btn-primary {

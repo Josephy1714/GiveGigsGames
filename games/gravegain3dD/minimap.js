@@ -1,6 +1,6 @@
 // GraveGain3dD: Open-World 2D Minimap Radar & Full Interactive Washington, D.C. Map
 import {
-  ROADS, LANDMARKS, GARAGES, KIOSKS, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph,
+  ROADS, LANDMARKS, GARAGES, KIOSKS, SAFEHOUSES, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph,
   DISTRICTS, POTOMAC_CURVE, TIDAL_BASIN, REFLECTING_POOL, GEORGETOWN_CANAL, CIRCLES
 } from './city-data.js';
 
@@ -117,6 +117,9 @@ export function getRoadInstruction(route) {
     const nextX = road[i + 1].x - road[i].x;
     const nextZ = road[i + 1].z - road[i].z;
     const angle = Math.atan2(dz * nextX - dx * nextZ, dx * nextX + dz * nextZ);
+    if (Math.abs(angle) >= Math.PI * 0.62) {
+      return { action: 'Turn around', distance };
+    }
     if (Math.abs(angle) >= Math.PI * 0.18) {
       return { action: angle > 0 ? 'Turn right' : 'Turn left', distance };
     }
@@ -125,7 +128,15 @@ export function getRoadInstruction(route) {
   const last = road[road.length - 1];
   const destination = route[route.length - 1];
   distance += Math.hypot(last.x - destination.x, last.z - destination.z);
+  if (distance > 35) return { action: 'Continue straight', distance };
   return { action: 'Destination ahead', distance };
+}
+
+/** Shared GPS label format (matches mission-bar distance rounding). */
+export function formatGpsLabel(instruction) {
+  if (!instruction) return '';
+  const roundedDistance = Math.round(instruction.distance / 5) * 5;
+  return instruction.action + (roundedDistance > 0 ? ' · ' + roundedDistance + ' m' : '');
 }
 
 export function createMinimap(miniCanvas, fullCanvas) {
@@ -143,6 +154,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
   let cachedRouteAt = -Infinity;
   let cachedWaypoint = null;
   let lastSidebarAt = -Infinity;
+  let gpsHudQueued = false;
+  let pendingGpsInstruction = null;
+  let hudChromeReady = false;
 
   const palette = () => (colorblindMode ? ROUTE_PALETTES.colorblind : ROUTE_PALETTES.standard);
   const nowOf = (state) => (state && typeof state.time === 'number' ? state.time : performance.now() / 1000);
@@ -381,6 +395,93 @@ export function createMinimap(miniCanvas, fullCanvas) {
     return Math.max(base, wanted * perStar);
   }
 
+  function drawGearGlyph(ctx, x, y, size, alpha, fill) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.fillStyle = fill || '#f97316';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = Math.max(1, size * 0.16);
+    ctx.beginPath();
+    const teeth = 6;
+    for (let i = 0; i < teeth; i++) {
+      const a0 = (i / teeth) * Math.PI * 2;
+      const a1 = a0 + Math.PI / teeth * 0.55;
+      const a2 = a0 + Math.PI / teeth;
+      const outer = size * 0.46;
+      const inner = size * 0.28;
+      const x0 = Math.sin(a0) * outer;
+      const y0 = -Math.cos(a0) * outer;
+      if (i === 0) ctx.moveTo(x0, y0);
+      else ctx.lineTo(x0, y0);
+      ctx.lineTo(Math.sin(a1) * outer * 1.08, -Math.cos(a1) * outer * 1.08);
+      ctx.lineTo(Math.sin(a2) * inner, -Math.cos(a2) * inner);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.14, 0, Math.PI * 2);
+    ctx.fillStyle = '#0d1522';
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function landmarkGlyph(lm) {
+    const glyphs = {
+      washington: '▲', capitol: '◉', lincoln: '▣', whitehouse: '★', jefferson: '◎',
+      pentagon: '⬠', launchpad: '↑', airspace: '✦', union_station: '▤', supreme_court: '⚖',
+      library_congress: '≡', archives: '▦', cathedral: '✝', kennedy_center: '♫',
+      fdr_memorial: '◈', mlk_memorial: '✊', dupont_fountain: '◌', precinct_9: '◆',
+      station_47: '✚', metro_center: '◇', vodafone: '⚓'
+    };
+    return glyphs[lm.id] || (lm.icon && lm.icon.length <= 2 ? lm.icon : '◆');
+  }
+
+  function drawLandmarkMarker(ctx, lm, p, mode) {
+    const radar = mode === 'radar';
+    const r = radar ? 3.4 : 5.2;
+    const glyph = landmarkGlyph(lm);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.fillStyle = lm.color || '#38bdf8';
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = radar ? 1.3 : 1.7;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r, 0);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    const pulse = 0.35 + (radar ? 0.12 : 0.2);
+    ctx.globalAlpha = pulse;
+    ctx.strokeStyle = lm.color || '#38bdf8';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, 0, r + (radar ? 2.2 : 3.4), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.font = (radar ? 'bold 7px' : 'bold 9px') + ' system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#020617';
+    ctx.fillText(glyph, 0, radar ? 0.4 : 0.6);
+    ctx.restore();
+    if (!radar && lm.name) {
+      ctx.save();
+      ctx.font = 'bold 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.strokeText(lm.name, p.x, p.y - 11);
+      ctx.fillText(lm.name, p.x, p.y - 11);
+      ctx.restore();
+    }
+  }
+
   function drawWrenchGlyph(ctx, x, y, size, alpha) {
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -404,6 +505,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
   // vendor chain. Last-seen lists also back click/fast-travel lookup.
   let lastGunShops = [];
   let lastRanges = [];
+  let lastUnlockedSafehouses = [];
 
   function listOf(state, key) {
     return state && Array.isArray(state[key]) ? state[key] : [];
@@ -412,6 +514,37 @@ export function createMinimap(miniCanvas, fullCanvas) {
   function rememberShops(state) {
     lastGunShops = listOf(state, 'gunShops');
     lastRanges = listOf(state, 'firingRanges');
+    lastUnlockedSafehouses = listOf(state, 'unlockedSafehouses');
+  }
+
+  function unlockedSafehouseMarkers() {
+    return SAFEHOUSES
+      .filter((sh) => sh.unlockedByDefault || lastUnlockedSafehouses.includes(sh.id))
+      .map((sh) => ({ ...sh, kind: 'safehouse', name: sh.name || 'Safehouse' }));
+  }
+
+  function drawSafehouses(ctx, toScreen, withLabels) {
+    for (const sh of unlockedSafehouseMarkers()) {
+      const p = toScreen(sh.x, sh.z);
+      ctx.save();
+      ctx.fillStyle = '#a78bfa';
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 6);
+      ctx.lineTo(p.x + 5.5, p.y + 4);
+      ctx.lineTo(p.x - 5.5, p.y + 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (withLabels) {
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#e9d5ff';
+        ctx.fillText('⌂', p.x, p.y - 8);
+      }
+      ctx.restore();
+    }
   }
 
   // Shops: filled cyan squares; ranges: hollow cyan diamonds.
@@ -470,6 +603,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
   // active; kiosk bribe icon states reflect affordability/availability.
   function drawServiceStates(ctx, state, toScreen) {
     if (!state) return;
+    const compact = ctx.canvas.width <= 220;
     const cash = state.cash ?? state.money ?? Infinity;
     const price = cloakPriceFor(state);
     const cooling = (state.garageCooldown || 0) > 0;
@@ -491,8 +625,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
     const wanted = wantedOf(state);
     const bribeCost = (ECONOMY && ECONOMY.bribeCost) || 200;
     for (const k of KIOSKS) {
-      if (!k.services || !k.services.includes('bribe')) continue;
       const p = toScreen(k.x, k.z);
+      drawGearGlyph(ctx, p.x, p.y, compact ? 7.5 : 9, 1, '#f97316');
+      if (!k.services || !k.services.includes('bribe')) continue;
       // Bribes only clear heat while searching/evading, never mid-pursuit.
       const bribable = wanted > 0 && (state.heatState === 'search' || state.heatState === 'evaded') && cash >= bribeCost;
       ctx.save();
@@ -591,14 +726,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ctx.fillRect(p.x - 4, p.y - 4, 8, 8);
     }
 
-    // Black-Market Kiosks (Orange Dots)
-    for (const k of KIOSKS) {
-      const p = toScreen(k.x, k.z);
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Gear kiosks render via drawServiceStates (orange cog glyph = HUD legend).
   }
 
   function drawWorldGeometry(ctx, toScreen, scale) {
@@ -683,22 +811,130 @@ export function createMinimap(miniCanvas, fullCanvas) {
     ctx.restore();
   }
 
-  // Slice 9: GPS HUD — turn arrow + distance readout in #gps-instruction/#gps-turn.
-  // Main.js also writes #gps-instruction with the same label format, so writes are idempotent.
-  function updateGpsHud(instruction) {
-    if (typeof document === 'undefined') return;
-    const label = instruction
-      ? instruction.action + (Math.round(instruction.distance / 5) * 5 > 0 ? ' - ' + Math.round(instruction.distance / 5) * 5 + ' m' : '')
-      : '';
+  function ensureGpsHudDom() {
+    if (typeof document === 'undefined') return null;
     const hint = document.getElementById('gps-instruction');
-    if (hint && hint.textContent !== label) hint.textContent = label;
-    if (hint) hint.classList.toggle('hidden', !instruction);
-    const turn = document.getElementById('gps-turn');
-    if (!turn) return;
-    const action = instruction ? instruction.action.toLowerCase() : '';
-    const arrow = !instruction ? '' : action.includes('left') ? '◀' : action.includes('right') ? '▶' : '▲';
+    if (!hint) return null;
+    let turn = document.getElementById('gps-turn');
+    let text = document.getElementById('gps-text');
+    if (!turn || !text) {
+      hint.replaceChildren();
+      turn = document.createElement('span');
+      turn.id = 'gps-turn';
+      turn.setAttribute('aria-hidden', 'true');
+      text = document.createElement('span');
+      text.id = 'gps-text';
+      hint.appendChild(turn);
+      hint.appendChild(text);
+    }
+    return { hint, turn, text };
+  }
+
+  function gpsArrowFor(action) {
+    if (!action) return '';
+    const lower = action.toLowerCase();
+    if (lower.includes('left')) return '◀';
+    if (lower.includes('right')) return '▶';
+    if (lower.includes('around') || lower.includes('u-turn')) return '↻';
+    return '▲';
+  }
+
+  /** GPS HUD — #gps-text + #gps-turn; microtask runs after main.js overwrites parent textContent. */
+  function updateGpsHud(instruction) {
+    const dom = ensureGpsHudDom();
+    if (!dom) return;
+    const { hint, turn, text } = dom;
+    const label = formatGpsLabel(instruction);
+    if (text.textContent !== label) text.textContent = label;
+    const arrow = gpsArrowFor(instruction ? instruction.action : '');
     if (turn.textContent !== arrow) turn.textContent = arrow;
-    turn.classList.toggle('hidden', !instruction);
+    hint.classList.toggle('hidden', !instruction);
+  }
+
+  function scheduleGpsHud(instruction) {
+    pendingGpsInstruction = instruction;
+    if (gpsHudQueued) return;
+    gpsHudQueued = true;
+    queueMicrotask(() => {
+      gpsHudQueued = false;
+      updateGpsHud(pendingGpsInstruction);
+    });
+  }
+
+  function ensureMinimapHudChrome() {
+    if (typeof document === 'undefined' || hudChromeReady) return;
+    const wrap = document.getElementById('minimap-wrap');
+    if (!wrap) return;
+    hudChromeReady = true;
+    if (!wrap.querySelector('.north-ring')) {
+      const ring = document.createElement('div');
+      ring.className = 'north-ring';
+      const tick = document.createElement('span');
+      tick.className = 'north-tick';
+      tick.textContent = 'N';
+      ring.appendChild(tick);
+      wrap.insertBefore(ring, wrap.firstChild);
+    }
+    if (!document.getElementById('minimap-zoom-in')) {
+      const row = document.createElement('div');
+      row.className = 'minimap-zoom-row';
+      const out = document.createElement('button');
+      out.type = 'button';
+      out.id = 'minimap-zoom-out';
+      out.className = 'minimap-zoom-btn';
+      out.setAttribute('aria-label', 'Zoom radar out');
+      out.textContent = '−';
+      const inn = document.createElement('button');
+      inn.type = 'button';
+      inn.id = 'minimap-zoom-in';
+      inn.className = 'minimap-zoom-btn';
+      inn.setAttribute('aria-label', 'Zoom radar in');
+      inn.textContent = '+';
+      row.appendChild(out);
+      row.appendChild(inn);
+      wrap.appendChild(row);
+      const applyZoom = (delta) => {
+        const next = Math.max(0.5, Math.min(3, Math.round((radarZoom + delta) * 2) / 2));
+        radarZoom = next;
+        staticBake = null;
+        const slider = document.getElementById('setting-minimap-zoom');
+        if (slider) {
+          slider.value = String(next);
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+      out.addEventListener('click', () => applyZoom(-0.5));
+      inn.addEventListener('click', () => applyZoom(0.5));
+    }
+  }
+
+  function syncNorthRingDom(yaw) {
+    if (typeof document === 'undefined') return;
+    const ring = document.querySelector('#minimap-wrap .north-ring');
+    if (!ring) return;
+    ring.style.transform = northUp ? 'rotate(0deg)' : 'rotate(' + (-yaw) + 'rad)';
+  }
+
+  function drawRadarBezel(ctx, W, H) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.62)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(W * 0.5, H * 0.5, W * 0.5 - 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.arc(W * 0.5, H * 0.5, W * 0.44, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.9)';
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(radarZoom.toFixed(1) + '×', W - 5, H - 3);
+    ctx.restore();
   }
 
   function gigRequireVehicle(m) {
@@ -754,6 +990,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
   }
 
   function drawMinimap(state) {
+    ensureMinimapHudChrome();
     rememberShops(state);
     const W = miniCanvas.width;
     const H = miniCanvas.height;
@@ -766,10 +1003,13 @@ export function createMinimap(miniCanvas, fullCanvas) {
       y: H * 0.5 - (wz - pz) * scale
     });
 
-    mctx.save();
+      mctx.save();
     // Base fill stays unrotated so heading-up mode never leaves bare corners.
     mctx.fillStyle = '#0d1522';
     mctx.fillRect(0, 0, W, H);
+    mctx.beginPath();
+    mctx.arc(W * 0.5, H * 0.5, W * 0.5 - 2, 0, Math.PI * 2);
+    mctx.clip();
     // Slice 9 north-up toggle: heading-up rotates the world so the arrow points up.
     if (!northUp) {
       mctx.translate(W * 0.5, H * 0.5);
@@ -823,18 +1063,16 @@ export function createMinimap(miniCanvas, fullCanvas) {
     // Active Metro-Sec Aerial Pursuit Drones (pulsing magenta/red triangles)
     drawDrones(mctx, state.drones, toScreen, state.time, W, H, 4.6);
 
-    // Landmarks (tiny glowing diamond markers)
+    // Neo-DC landmark diamonds (id-specific glyphs from city-data)
     for (const lm of LANDMARKS) {
       const p = toScreen(lm.x, lm.z);
-      if (p.x < -10 || p.x > W + 10 || p.y < -10 || p.y > H + 10) continue;
-      mctx.fillStyle = lm.color;
-      mctx.beginPath();
-      mctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
-      mctx.fill();
+      if (p.x < -12 || p.x > W + 12 || p.y < -12 || p.y > H + 12) continue;
+      drawLandmarkMarker(mctx, lm, p, 'radar');
     }
 
     // QA-20: gun shops (cyan squares) + firing ranges (hollow diamonds).
     drawGunShops(mctx, state, toScreen, false, W, H);
+    drawSafehouses(mctx, toScreen, false);
 
     let instruction = null;
 
@@ -857,8 +1095,19 @@ export function createMinimap(miniCanvas, fullCanvas) {
       const edge = clampToRadarEdge(raw, W, H);
       const qp = edge.p;
       instruction = getRoadInstruction(drawWaypointRoute(mctx, state, toScreen, qp, [5, 4], 18, 2));
+      const isGig = navTarget.color === '#38bdf8' || navTarget.step;
       const pulse = 5.5 + Math.sin(state.time * 6) * 1.5;
-      mctx.fillStyle = navTarget.color || palette().route;
+      if (isGig) {
+        mctx.save();
+        mctx.strokeStyle = '#22d3ee';
+        mctx.globalAlpha = 0.55 + Math.sin(state.time * 5) * 0.25;
+        mctx.lineWidth = 1.6;
+        mctx.beginPath();
+        mctx.arc(qp.x, qp.y, pulse + 3.2, 0, Math.PI * 2);
+        mctx.stroke();
+        mctx.restore();
+      }
+      mctx.fillStyle = isGig ? '#22d3ee' : (navTarget.color || palette().route);
       mctx.strokeStyle = '#020617';
       mctx.lineWidth = 2;
       mctx.beginPath();
@@ -897,8 +1146,10 @@ export function createMinimap(miniCanvas, fullCanvas) {
     mctx.font = 'bold 10px system-ui, sans-serif';
     mctx.fillText('N', nPos.x, nPos.y);
 
-    // Slice 9: GPS turn-arrow + distance readout HUD hooks.
-    updateGpsHud(instruction);
+    drawRadarBezel(mctx, W, H);
+    syncNorthRingDom(yaw);
+
+    scheduleGpsHud(instruction);
     return instruction;
   }
 
@@ -972,7 +1223,8 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ...GARAGES.map((g) => ({ ...g, name: g.name || "Pay 'n' Cloak", kind: 'garage' })),
       ...KIOSKS.map((k) => ({ ...k, name: k.name || 'Gear Kiosk', kind: 'kiosk' })),
       ...lastGunShops.map((s) => ({ ...s, kind: 'gunshop' })),
-      ...lastRanges.map((s) => ({ ...s, kind: 'range' }))
+      ...lastRanges.map((s) => ({ ...s, kind: 'range' })),
+      ...unlockedSafehouseMarkers()
     ];
     for (const item of candidates) {
       const x = fullCanvas.width / 2 + fullOffsetX + item.x * scale;
@@ -1018,21 +1270,14 @@ export function createMinimap(miniCanvas, fullCanvas) {
     }
     fctx.restore();
 
-    // Landmarks with labels
-    fctx.font = 'bold 11px system-ui, sans-serif';
-    fctx.textAlign = 'center';
     for (const lm of LANDMARKS) {
       const p = toScreen(lm.x, lm.z);
-      fctx.fillStyle = lm.color;
-      fctx.beginPath();
-      fctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
-      fctx.fill();
-      fctx.fillStyle = '#f8fafc';
-      fctx.fillText(lm.name, p.x, p.y - 8);
+      drawLandmarkMarker(fctx, lm, p, 'tactical');
     }
 
     // QA-20: gun shops + firing ranges with name labels.
     drawGunShops(fctx, state, toScreen, true);
+    drawSafehouses(fctx, toScreen, true);
 
     // Active Drones on Tactical Map
     drawDrones(fctx, state.drones, toScreen, state.time, W, H, 5.2);
@@ -1129,7 +1374,11 @@ export function createMinimap(miniCanvas, fullCanvas) {
     setColorblindMode: (v) => { colorblindMode = v === true; clearRouteCache(); },
     toggleColorblindMode: () => { colorblindMode = !colorblindMode; clearRouteCache(); return colorblindMode; },
     isColorblindMode: () => colorblindMode,
-    setRadarZoom: (z) => { radarZoom = Math.max(0.5, Math.min(3, Number(z) || 1)); },
+    setRadarZoom: (z) => {
+      const nz = Math.max(0.5, Math.min(3, Number(z) || 1));
+      if (Math.abs(nz - radarZoom) > 1e-6) staticBake = null;
+      radarZoom = nz;
+    },
     getRadarZoom: () => radarZoom,
     refreshMapSidebar,
     clearRouteCache

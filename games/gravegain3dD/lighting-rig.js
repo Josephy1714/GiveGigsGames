@@ -8,8 +8,13 @@ import {
   computeRimIntensity,
   computeFillIntensity,
   computeBlobAlpha,
+  computeRimDiffuse,
+  computeFillDiffuse,
+  computeExposureOffset,
   applyToneMappingDefaults,
   tuneShadowGenerator,
+  ACES_EXPOSURE,
+  MAX_EXPOSURE,
 } from './lighting-curves.js';
 
 const AO_BLOB_PREFIX = 'ao-blob-';
@@ -49,6 +54,10 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
     blobCount: 0,
     toneMapping: null,
     shadowTune: {},
+    shadowGen: shadowGen || null,
+    sceneIp: null,
+    baseExposure: ACES_EXPOSURE,
+    _exposureSmooth: ACES_EXPOSURE,
   };
 
   // Cool rim/back light from the opposite side of the key sun.
@@ -90,13 +99,22 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
       if (cfg && Number.isFinite(cfg.TONEMAPPING_ACES)) aces = cfg.TONEMAPPING_ACES;
     } catch { /* fall back to numeric ACES id */ }
     rig.toneMapping = applyToneMappingDefaults(ip, aces);
+    if (ip) {
+      rig.sceneIp = ip;
+      if (Number.isFinite(ip.exposure)) {
+        rig.baseExposure = ip.exposure;
+        rig._exposureSmooth = ip.exposure;
+      }
+    }
   } catch { /* no post-processing in this build */ }
 
   // Screen-space AO when the vendor bundle ships it; blob contact AO below
-  // is the guaranteed path, so SSAO stays a guarded bonus.
+  // is the guaranteed path, so SSAO stays a guarded bonus (skipped on software GL).
   try {
     const Ctor = BABYLON.SSAO2RenderingPipeline;
-    if (typeof Ctor === 'function' && camera) {
+    const renderer = String(scene.getEngine?.()?.getGlInfo?.()?.renderer || '');
+    const isSoftware = /SwiftShader|llvmpipe|Software/i.test(renderer);
+    if (typeof Ctor === 'function' && camera && !isSoftware) {
       const ssao = new Ctor('build17-ssao', scene, 0.75, [camera]);
       if (typeof ssao.totalStrength === 'number') ssao.totalStrength = 0.6;
       if (typeof ssao.radius === 'number') ssao.radius = 2.5;
@@ -180,16 +198,58 @@ export function setRigQualityTier(rig, tierIndex) {
   } catch { /* keep rendering without SSAO */ }
 }
 
-export function updateLightingRig(rig, dayPhase, { stormCover = 0 } = {}) {
+function lerpChannel(cur, target, ease) {
+  return cur + (target - cur) * ease;
+}
+
+export function updateLightingRig(rig, dayPhase, { stormCover = 0, exposureEase = 0.1 } = {}) {
   if (!rig) return null;
   const daylight = computeDaylight(dayPhase);
   const s = Math.max(0, Math.min(1, Number(stormCover) || 0));
+  const phase = Number(dayPhase);
   try {
-    if (rig.rim) rig.rim.intensity = computeRimIntensity(daylight, s);
+    if (rig.rim) {
+      rig.rim.intensity = computeRimIntensity(daylight, s, phase);
+      const rd = computeRimDiffuse(phase, daylight, s);
+      rig.rim.diffuse.r = lerpChannel(rig.rim.diffuse.r, rd.r, 0.14);
+      rig.rim.diffuse.g = lerpChannel(rig.rim.diffuse.g, rd.g, 0.14);
+      rig.rim.diffuse.b = lerpChannel(rig.rim.diffuse.b, rd.b, 0.14);
+      const spec = 0.22 + (1 - daylight) * 0.18;
+      rig.rim.specular.r = lerpChannel(rig.rim.specular.r, rd.r * spec, 0.12);
+      rig.rim.specular.g = lerpChannel(rig.rim.specular.g, rd.g * spec, 0.12);
+      rig.rim.specular.b = lerpChannel(rig.rim.specular.b, rd.b * spec, 0.12);
+    }
   } catch { /* frozen light */ }
   try {
-    if (rig.fill) rig.fill.intensity = computeFillIntensity(daylight, s);
+    if (rig.fill) {
+      rig.fill.intensity = computeFillIntensity(daylight, s, phase);
+      const fd = computeFillDiffuse(phase, daylight, s);
+      rig.fill.diffuse.r = lerpChannel(rig.fill.diffuse.r, fd.r, 0.12);
+      rig.fill.diffuse.g = lerpChannel(rig.fill.diffuse.g, fd.g, 0.12);
+      rig.fill.diffuse.b = lerpChannel(rig.fill.diffuse.b, fd.b, 0.12);
+    }
   } catch { /* frozen light */ }
+  try {
+    if (rig.shadowGen) {
+      rig.shadowTune = tuneShadowGenerator(rig.shadowGen, daylight, phase, s) || {};
+    }
+  } catch { /* host shadow frozen */ }
+  try {
+    const ip = rig.sceneIp;
+    if (ip && Number.isFinite(ip.exposure)) {
+      const ease = Math.max(0.02, Math.min(0.35, Number(exposureEase) || 0.1));
+      const target = Math.min(
+        MAX_EXPOSURE,
+        Math.max(0.85, (rig.baseExposure ?? ACES_EXPOSURE) + computeExposureOffset(daylight, phase, s)),
+      );
+      rig._exposureSmooth = lerpChannel(rig._exposureSmooth ?? ip.exposure, target, ease);
+      // Writing ip.exposure calls scene.markAllMaterialsAsDirty on every submesh;
+      // update only past a 0.02 deadband so smooth easing never triggers per-frame stalls.
+      if (Math.abs(rig._exposureSmooth - ip.exposure) >= 0.02) {
+        ip.exposure = rig._exposureSmooth;
+      }
+    }
+  } catch { /* no IP in this build */ }
   try {
     if (rig.blobMat && !rig.blobTex) rig.blobMat.alpha = computeBlobAlpha(daylight, s);
     else if (rig.blobMat && rig.blobTex) {

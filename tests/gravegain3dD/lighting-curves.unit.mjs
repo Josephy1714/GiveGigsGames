@@ -11,6 +11,7 @@ import {
   tuneShadowGenerator,
   ACES_EXPOSURE,
   ACES_CONTRAST,
+  MAX_EXPOSURE,
 } from '../../games/gravegain3dD/lighting-curves.js';
 
 const approx = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
@@ -47,7 +48,7 @@ assert.equal(computeDaylight(NaN), 0.5, 'non-finite dayPhase falls back neutral'
   assert.ok(computeBlobAlpha(1, 1) < computeBlobAlpha(1, 0), 'storm softens blob');
 }
 
-// Tone mapping: fills defaults, never clobbers artist values.
+// Tone mapping: fills defaults, never clobbers artist values within cap, clamps over-bright exposure.
 {
   const ip = { toneMappingEnabled: false, toneMappingType: 0, exposure: 1.0, contrast: 1.0 };
   const r = applyToneMappingDefaults(ip, 1);
@@ -55,9 +56,14 @@ assert.equal(computeDaylight(NaN), 0.5, 'non-finite dayPhase falls back neutral'
   assert.equal(ip.toneMappingType, 1);
   assert.equal(ip.exposure, ACES_EXPOSURE);
   assert.equal(ip.contrast, ACES_CONTRAST);
-  const tuned = { toneMappingEnabled: true, toneMappingType: 1, exposure: 1.4, contrast: 1.1 };
+  const tuned = { toneMappingEnabled: true, toneMappingType: 1, exposure: 1.05, contrast: 1.1 };
   const r2 = applyToneMappingDefaults(tuned, 1);
   assert.ok(r2.applied && !r2.exposure && !r2.contrast, 'artist values preserved');
+  assert.equal(tuned.exposure, 1.05, 'in-range artist exposure untouched');
+  const over = { toneMappingEnabled: true, toneMappingType: 1, exposure: 1.4, contrast: 1.1 };
+  const r3 = applyToneMappingDefaults(over, 1);
+  assert.ok(r3.applied && r3.exposure && !r3.contrast, 'over-bright exposure clamped');
+  assert.equal(over.exposure, MAX_EXPOSURE, 'exposure clamped to MAX_EXPOSURE');
   assert.equal(applyToneMappingDefaults(null, 1).applied, false, 'missing ip is safe');
 }
 

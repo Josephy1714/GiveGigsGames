@@ -287,18 +287,99 @@
     gravegain3dA: {
       slug: "gravegain3dA",
       controls:
-        "WASD move · Mouse/arrows look · Left-click melee · Right-click block/cast · F/Shift ability · Space jump · Q potion · E interact · Esc/P pause",
-      goal: "Descend 3D dungeon floors, defeat monsters, loot gold, and survive.",
+        "WASD move · Mouse/arrows look · Left-click melee · Right-click block/cast · F/Shift ability · Space jump · Q potion · E interact · T bank streak · Esc/P pause",
+      goal: "Descend 3D dungeon floors, defeat monsters, loot gold, and survive. Chain kills into a GraveStreak and bank it before you bleed.",
       boot: [
         "Click Endless Dungeon Run (#btnPlay), select race/class/mode, and click Deploy (#btnCharSelectStart).",
-        "Click canvas to aim/attack, drink potion (Q) below 45% HP."
+        "Click canvas to aim/attack, drink potion (Q) below 45% HP.",
+        "Note the one-time GRAVESTREAK tutorial toast (6s chain window, T/potion/stairs bank, hits forfeit half).",
+        "Expect the streak pill (#gg3daStreakPill) hidden until streak >= 2."
       ],
       autoplay: [
         "Project enemies via GraveGainBotInput.projectEnemy() when available.",
-        "Sweep dungeon corridors deterministically, drink Q potion when HP < 45%, and pick perk cards on level-up."
+        "Sweep dungeon corridors deterministically, drink Q potion when HP < 45%, and pick perk cards on level-up.",
+        "STREAK-CORE: chain kills < 6s apart (poll 400ms); press T to bank at FRENZY x10+ or before stairs/boss/potion.",
+        "STREAK-BREAK: on HP drop >= 8% maxHp expect STREAK BROKEN toast, 25% consolation payout, pill hides.",
+        "Pouch/run-report: on gameOver read #gameOverSub #gg3daMechReport (best/banked/forfeited, extracted vs flatlined).",
+        "Probe window.GG3daMech.status() (streak/tier/pendingGold/bestStreakRun) and .bank() as oracle, not driver."
       ],
-      tips: ["Q potion at half health, not empty.", "Bank loot at LuckyStarShip between floors."],
-      preferredKeys: ["w", "a", "s", "d", " ", "q", "f"]
+      tips: [
+        "Q potion at half health, not empty.",
+        "Bank loot at LuckyStarShip between floors.",
+        "Bank at FRENZY (x10); MYTHIC (x30) pays 4x but one 8%-HP hit forfeits half the pending bonus.",
+        "Potion auto-banks at streak >= 3; stairs/descent and 6s timeout auto-bank; STREAK_CAP x40 force-banks (jackpot)."
+      ],
+      preferredKeys: ["w", "a", "s", "d", " ", "q", "f", "t"],
+      streak: {
+        dlc: "GraveStreak (gg3da-mech-streak.js)",
+        windowMs: 6000,
+        bankKey: "KeyT",
+        cap: 40,
+        tiers: ["EMBER x1", "WARM x2 1.2x", "HEATING x5 1.5x", "FRENZY x10 2x", "RUTHLESS x20 3x", "MYTHIC x30 4x"],
+        economy: "pendingGold = (2 + 0.65*streak) * tierMult; pendingXp = (1 + 1.5*streak) * tierMult",
+        autoBank: ["manual T (streak >= 2)", "potion at streak >= 3", "floor descent", "6s chain/cooldown timeout", "x40 jackpot", "gameOver final sweep"],
+        onHit: "HP drop >= 8% maxHp breaks streak: 25% consolation paid via hudNotification, 50% forfeited, toast STREAK BROKEN",
+        pill: "#gg3daStreakPill shows streak/tier/bankable, hidden while streak < 2 or run inactive",
+        report: "#gg3daMechReport in #gameOverSub (best/banked/forfeited, extracted vs flatlined)",
+        oracle: "window.GG3daMech.status() / .bank()",
+        persistence: "localStorage gg3da_mech_stats_v1"
+      }
+    },
+    gravegain3dB: {
+      slug: "gravegain3dB",
+      controls:
+        "WASD move · Mouse look/aim · Left-click fire · Right-click aim · Space jump · Shift sprint · C slide · Q potion · R reload · E companion/interact · F ability · M dodge · G grenade · V melee · 1-4 weapons · Esc/P pause",
+      goal: "Descend 3D dungeon layers as a gunner, slay monsters, loot gold, pick level-up perks, and survive.",
+      boot: [
+        "Click Endless Dungeon Run (#btnPlay) on #mainMenuScreen to open #charSelectScreen.",
+        "Pick race/class/mode and starting weapon, then click Deploy (#btnCharSelectStart) to call GraveGainGame.initRun.",
+        "Click the canvas once to lock pointer aim; mute headless audio via GraveGainGame.audio.setMuted(true)."
+      ],
+      autoplay: [
+        "Move with WASD bursts + Space jumps; sweep aim toward enemies and fire left-click; reload (R) when hudWeaponAmmo is low.",
+        "Drink Q potion below 45% HP; dodge (M) / slide (C) out of melee range; grenade (G) grouped enemies.",
+        "Pick a perk card when #levelUpScreen opens; verify #hudHpText, #hudGoldText, #hudFloorText, #hudWeaponAmmo update.",
+        "Stuck recovery: if floorIndex/kills/gold stall for 3 ticks, re-press movement keys, tap Space jump, click canvas to re-lock pointer, then resume sweep.",
+        "Win/lose detection: watch #gameOverScreen (gameOverTitle/gameOverSub/goFloor/goKills/goGold); click #btnGoToMenu and verify clean state reset."
+      ],
+      tips: [
+        "Q potion at half health, not empty; reload behind cover.",
+        "Bank loot at LuckyStarShip hub between layers."
+      ],
+      preferredKeys: ["w", "a", "s", "d", " ", "q", "r", "e", "m", "g"]
+    },
+    gravegain3dc: {
+      slug: "gravegain3dc",
+      controls:
+        "Player: WASD move · Mouse look · hold Left-click fire · Space jump/wall-jump · Shift dash · 1-4 switch weapons · Q hold/follow · E upgrade aimed bot · F fullscreen · P stats · Touch: move pad, drag aim, HUD buttons (JUMP/FIRE/DASH) · Menu: .mode-btn[data-mode] in #overlay · #menu-btn back to menu · #next-run-btn next autobattler run · Esc/P pause",
+      goal: "Survive Babylon.js arena waves in Player Control, clear campaign pushes ('Push x/y' in #campaign-objective), or last 3 lives in Auto-Battler and spend scrap in the upgrade shop between runs.",
+      boot: [
+        "Wait for #overlay menu (GRAVEGAIN 3DC) with arena/map selector and mode buttons; do NOT probe keys while overlay is visible.",
+        "Pick an arena in #map-selector (and a mission in #campaign-mission-selector for campaign), then click a mode button: .mode-btn[data-mode=player] for Player Control, .mode-btn[data-mode=campaign] for BEGIN COLONY CAMPAIGN, .mode-btn[data-mode=autobattler] for 3-lives bot runs.",
+        "After the mode starts, click #renderCanvas once to focus it — main.js is a CLOSED module scope with no window API, so all input must go through DOM focus plus keyboard/mouse events.",
+        "Confirm HUD is live: #hud visible with #hp-val, KILLS #score-val, #mode-label, and (campaign) #campaign-briefing plus #campaign-objective text like 'Push 1/4'.",
+        "On touch layouts use the on-screen pads: #touch-move to advance, drag on #renderCanvas to aim, #btn-fire to shoot, #btn-jump/#btn-dash for mobility. Verify each HUD button fires its action once."
+      ],
+      autoplay: [
+        "Keep #renderCanvas focused; move with WASD, aim with mouse, hold Left-click to fire, tap Space to jump/wall-jump and Shift to dash. Strafe between shots; never hold one movement key indefinitely.",
+        "Survive the wave: kite hostiles at mid-range, switch weapons with 1-4 when dry, read #hp-val each tick and retreat/cover when HP drops below 45%. Watch #campaign-objective ('Push x/y', 'N hostiles remain') to confirm wave progress.",
+        "Use the upgrade shop between runs: when #upgrade-modal opens (RUN OVER), read #scrap-val, click one affordable upgrade in #upgrade-list, then click #next-run-btn (START NEXT RUN) to start the next autobattler run.",
+        "Track KILLS via #score-val (rises only on kills) and draft-codex progress via #campaign-briefing; open Stats with P and close #stats-dialog before resuming play.",
+        "Detect losing: #lives-val at 0 (autobattler) or #upgrade-modal visible means the run is over — buy upgrades and click #next-run-btn. In Player Control, HP 0 with overlay reappearing means death — re-pick a mode button.",
+        "Recover from stuck/soft-lock: if 3 consecutive frames share a pixel hash or no HUD value changes for ~10s, click #menu-btn to return to #overlay, re-select arena + mode, and re-focus #renderCanvas. Never repeat the same failing key.",
+        "Exercise RTS Squad mode once per session: click .mode-btn[data-mode=rts], tap ground to Rally bots, press Q to toggle hold/follow, and aim at a nearby bot + press E to confirm the single-bot upgrade prompt appears.",
+        "Report visual or console bugs with the mode, arena/map, wave or 'Push x/y' value, and HUD readings (HP/KILLS/lives)."
+      ],
+      tips: [
+        "Closed scope: there is no GraveGainBotInput/projectEnemy hook here (that is 3dA) — drive DOM only: focus #renderCanvas, send keys, click HUD/menu buttons.",
+        "DLC observers read #score-val/#lives-val/#campaign-briefing, so keep those HUD nodes intact and never cover them with overlays while playing.",
+        "#lives-box is hidden outside autobattler mode; a missing #lives-val is normal in Player Control, not a bug.",
+        "Dash (Shift) breaks encirclement when 3+ hostiles converge; wall-jump (Space at a wall) reaches upper lanes.",
+        "F toggles fullscreen and P opens stats — flag it if either traps focus or leaves #renderCanvas unfocused.",
+        "Campaign flow: each mission chains pushes ('Push 1/4' … 'Push 4/4'); 'Exercise clear' text means advance, not victory — keep playing until the cleared-for-planetfall briefing.",
+        "Autobattler spectate: you command upgrades, not aim — buy from #upgrade-list promptly when the modal opens so the next push starts at full strength."
+      ],
+      preferredKeys: ["w", "a", "s", "d", " ", "Shift", "1", "2", "3", "4", "q", "e", "f", "p"]
     },
     gravegain4dA: {
       slug: "gravegain4dA",

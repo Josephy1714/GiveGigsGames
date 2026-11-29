@@ -13,7 +13,7 @@ export function buildSpaceportPad(api, detail = 3) {
   const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
     getDistrictAt, rand, isWaterAt, isPointInAnyCircle, animated } = api;
   const R = () => rand();
-  const PX = 420.0, PZ = 640.0, PY = 0.0; // Pad 420 anchor (orbital_industrial).
+  const PX = 632.0, PZ = -668.0, PY = 0.0; // LuckyStarShip420 Pad (city-data launchpad landmark).
   const D = (typeof detail === 'number') ? detail : 3;
   const stats = { boxes: 0, cyls: 0, spheres: 0, colliders: 0 };
   const _beacons = []; const _holo = [];
@@ -5703,5 +5703,24 @@ export function buildSpaceportPad(api, detail = 3) {
   // per-frame: beacon blink + holo flicker (dynMat-free: visibility only, matrices stay frozen).
   animated.push((t) => { const s = (t % 1.4) < 0.8; for (let i = 0; i < _beacons.length; i++) _beacons[i].isVisible = s; });
   animated.push((t, dt) => { const s = (t % 2.7) < 2.4; for (let i = 0; i < _holo.length; i++) _holo[i].isVisible = s; });
-  return { pad: 420, detail: D, boxes: stats.boxes, cyls: stats.cyls, spheres: stats.spheres, colliders: stats.colliders };
+  // ---- Iconic capstone: Exodus memorial wall + orbital tether mast (anchors city-builder holo ship) ----
+  B(M.marbleDark, PX, 0.55, PZ + 28, 26, 1.15, 0.85, 0, true, { kind: 'memorial' });
+  B(M.marble, PX, 1.05, PZ + 28, 24, 0.35, 0.6, 0, false);
+  B(M.holoBlue, PX, 1.45, PZ + 28.22, 16, 1.7, 0.14, 0, false);
+  B(M.neonCyan, PX - 6.5, 1.45, PZ + 28.26, 2.8, 0.24, 0.08, 0, false);
+  B(M.neonCyan, PX + 6.5, 1.45, PZ + 28.26, 2.8, 0.24, 0.08, 0, false);
+  B(M.neonGold, PX, 1.48, PZ + 28.26, 5.0, 0.28, 0.08, 0, false);
+  addSurfaceBox(PX, 0.08, PZ + 26, 20, 0.18, 7, 0, { kind: 'plaza' });
+  C(M.steel, PX, 48, PZ - 6, 1.35, 96, false);
+  C(M.neonCyan, PX, 48, PZ - 6, 1.55, 96, false);
+  for (let i = 0; i < 9; i++) {
+    const ty = 14 + i * 9;
+    B(M.neonOrange, PX, ty, PZ - 6, 0.4, 0.4, 0.4, 0, false);
+    _beacons.push(S(M.lampGlow, PX, ty + 0.55, PZ - 6, 0.95, 0.95, 0.95));
+  }
+  B(M.neonGold, PX, 97, PZ - 6, 2.8, 0.55, 2.8, 0, false);
+  _holo.push(S(M.holoBlue, PX, 26, PZ, 5.5, 5.5, 5.5));
+  B(M.neonPink, PX, 32, PZ + 6, 8, 0.22, 0.22, 0, false);
+  B(M.neonPink, PX, 32, PZ - 18, 8, 0.22, 0.22, 0, false);
+  return { pad: 420, anchorX: PX, anchorZ: PZ, detail: D, boxes: stats.boxes, cyls: stats.cyls, spheres: stats.spheres, colliders: stats.colliders };
 }

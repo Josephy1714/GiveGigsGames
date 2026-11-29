@@ -7,7 +7,10 @@ import {
   BOARD_FINISHES, BOARD_RAILS, BOARD_STICKERS, CAR_VISUAL_PARTS, PERF_MODS
 } from './city-data.js';
 import { buildFuturisticDC } from './city-builder.js';
-import { createVehicleManager, MIN_BOOST_HULL, STARTER_FLEET_DEF, findStarterCandidate, FLEET_STARTER, FLEET_MAX } from './vehicles.js';
+import {
+  createVehicleManager, MIN_BOOST_HULL, STARTER_FLEET_DEF, findStarterCandidate, FLEET_STARTER, FLEET_MAX,
+  vehiclePersistKey, serializeGarageBlob, normalizeFavoriteUids, toggleFavoriteUid, FLEET_FAVORITES_MAX
+} from './vehicles.js';
 import { createCharacterManager } from './characters.js';
 import { createHologramRange } from './hologram-targets.js';
 import { createAudioEngine, RADIO_STATIONS } from './audio.js';
@@ -19,7 +22,7 @@ import { createMinimap } from './minimap.js';
 import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
 import { createLightingRig, attachCharacterAO, updateLightingRig, setRigQualityTier, isAoBlobMesh } from './lighting-rig.js';
-import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS } from './gunshop.js';
+import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS, shopCopyFor } from './gunshop.js';
 import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
 import {
   GUN_ITEMS, gunItemByIdx, createGunState, canFire, consumeShot,
@@ -27,12 +30,20 @@ import {
 } from './guns.js';
 import { buildFiringRanges, FIRING_RANGES } from './firing-range.js';
 import { buildGenderClinics, findNearestGenderClinic, applyGenderToAvatar, GENDER_OPTIONS } from './gender-clinic.js';
+import {
+  buildSafehouses, findNearestSafehouse, isSafehouseUnlocked, unlockSafehouse,
+  purchaseCyberware, cyberwareMods, maxArmorFor, CYBERWARE_UPGRADES, SAFEHOUSES
+} from './safehouse-cyber.js';
+import { CAMPAIGN } from './campaign/campaign.js';
 import { applyRealisticHumanGraphics } from './human-realism.js';
 import { ensureAnim, startDeath } from './realistic-animation.js';
+
+const CAMPAIGN_BY_ID = Object.fromEntries((CAMPAIGN?.missions || []).map((row) => [row.id, row]));
 
 const MAX_PLAYER_HP = 100;
 const HEALTH_REGEN_DELAY = 5;
 const HEALTH_REGEN_PER_SECOND = 12;
+const FLATLINE_EVAC_DELAY = 2.5; // FLATLINED ragdoll window before med-drone evac
 const MAX_STAMINA = 100;
 const STAMINA_DRAIN_PER_SECOND = 22;
 const STAMINA_REGEN_PER_SECOND = 18;
@@ -118,6 +129,25 @@ function segmentPointDistanceSq(pointX, pointY, pointZ, start, end) {
   return ox * ox + oy * oy + oz * oz;
 }
 
+// Enterable landmark shells (coords match megadetail/interiors.js interiorShell sites).
+const LANDMARK_INTERIOR_SITES = [
+  {
+    id: 'capitol-rotunda', name: 'Capitol Holo-Rotunda',
+    outdoor: { x: 586, z: 0, r: 6.5 },
+    indoor: { x: 598, z: 0, y: 2.35, floorY: 1.15, r: 20, yaw: -Math.PI / 2 }
+  },
+  {
+    id: 'smithsonian-holo', name: 'Smithsonian Holo-Hall',
+    outdoor: { x: 194, z: -94, r: 6.5 },
+    indoor: { x: 208, z: -94, y: 2.05, floorY: 1.0, r: 18, yaw: -Math.PI / 2 }
+  },
+  {
+    id: 'sh-georgetown', name: 'Georgetown Canal Cellar',
+    outdoor: { x: -648, z: 528, r: 5.5 },
+    indoor: { x: -648, z: 542, y: -0.6, floorY: -2.25, r: 12, yaw: Math.PI }
+  }
+];
+
 const TAXI_SPOTS = [
   { name: 'Lincoln Cyber-Memorial', x: -124, z: 14 },
   { name: 'Neo-Capitol Plaza', x: 124, z: 16 },
@@ -125,7 +155,7 @@ const TAXI_SPOTS = [
   { name: 'K Street Metro Hub', x: 22, z: 118 },
   { name: 'Georgetown Canal Pier', x: -146, z: 78 },
   { name: 'Tidal Basin Blossoms', x: -46, z: -42 },
-  { name: 'LuckyStarShip420 Pad', x: 124, z: -136 },
+  { name: 'LuckyStarShip420 Pad', x: 632, z: -668 },
   { name: 'Union Tech Market', x: 96, z: 42 }
 ];
 
@@ -209,8 +239,10 @@ const engine = new BABYLON.Engine(canvas, true, {
   stencil: false,
   powerPreference: 'high-performance'
 });
+const isSoftwareGL = /SwiftShader|llvmpipe|Software/i.test(String(engine.getGlInfo?.()?.renderer || ''));
 const renderScales = [1, 1.18, 1.4, 1.67];
-let renderScaleIndex = 0;
+let renderScaleIndex = isSoftwareGL ? 3 : 0;
+if (isSoftwareGL) engine.setHardwareScalingLevel(renderScales[renderScaleIndex]);
 let renderWindowTime = 0;
 let renderWindowFrames = 0;
 let slowWindows = 0;
@@ -223,7 +255,6 @@ let slice7Shimmers = null;
 let slice7Beams = null;
 let slice7Pods = null;
 let slice7CullTimer = 0;
-let slice7ActiveDirty = false;
 let slice7QualityHidden = false;
 
 function applyRenderScaleDetail(idx) {
@@ -278,7 +309,9 @@ scene.skipPointerMovePicking = true;
 scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
 configurePostProcessing(scene);
 
-const glow = new BABYLON.GlowLayer('dc-glow', scene, { mainTextureRatio: 0.4, blurKernelSize: 32 });
+const glow = isSoftwareGL
+  ? { intensity: 0.58, isEnabled: false }
+  : new BABYLON.GlowLayer('dc-glow', scene, { mainTextureRatio: 0.4, blurKernelSize: 32 });
 glow.intensity = 0.58;
 
 const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
@@ -460,7 +493,21 @@ function updateChaseCamera(subject, anchor, desired, dt, followRate) {
 
 
 // ---- Build Futuristic Washington, D.C. World ----
-const city = buildFuturisticDC(scene);
+// Keep the city layout and interiors on software WebGL while reducing
+// decorative geometry and district trim.
+function resolveMegaDetail() {
+  try {
+    const params = new URLSearchParams(location.search || '');
+    if (params.has('mega')) {
+      const n = Number(params.get('mega'));
+      if (Number.isFinite(n)) return Math.max(0, Math.min(3, n | 0));
+    }
+    if (params.get('lite') === '1' || params.get('lite') === 'true') return 1;
+  } catch { /* non-browser */ }
+  return isSoftwareGL ? 1 : 3;
+}
+const city = buildFuturisticDC(scene, undefined, { megaDetail: resolveMegaDetail() });
+await city.detailReady;
 const vehicleMgr = createVehicleManager(scene, city);
 const charMgr = createCharacterManager(scene, city, camera);
 const fpRig = charMgr.firstPersonRig;
@@ -470,6 +517,7 @@ let fpAimBlend = 0, fpLower = 0, fpDip = 0;
 const gunShopSys = buildGunShops(scene, city);
 const firingRangeSys = buildFiringRanges(scene, city);
 const genderClinicSys = buildGenderClinics(scene, city);
+const safehouseSys = buildSafehouses(scene, city, () => state.unlockedSafehouses);
 applyRealisticHumanGraphics(scene, charMgr);
 const audio = createAudioEngine();
 // Voice unlock: browsers gate AudioContext behind a user gesture, and one-shot
@@ -518,8 +566,8 @@ function slice7MeshesFor(root) {
 }
 
 function updateSlice7Quality(dt, daylight) {
-  // Single shadow map off at the lowest quality tier.
-  if (renderScaleIndex >= 2) {
+  // Single shadow map off at the lowest quality tier or on software GL.
+  if (isSoftwareGL || renderScaleIndex >= 2) {
     if (dirLight.shadowEnabled !== false) dirLight.shadowEnabled = false;
   } else if (dirLight.shadowEnabled !== true) {
     dirLight.shadowEnabled = true;
@@ -530,7 +578,7 @@ function updateSlice7Quality(dt, daylight) {
   if (refresh) slice7CullTimer = 0.25;
 
   // Shadow casters: player avatar + player vehicle + nearest 8 vehicles (throttled).
-  if (refresh && dirLight.shadowEnabled) {
+  if (refresh && dirLight.shadowEnabled && shadowGen) {
     const list = shadowGen.getShadowMap().renderList;
     list.length = 0;
     const avRoot = charMgr.playerAvatar && charMgr.playerAvatar.root;
@@ -609,23 +657,22 @@ function updateSlice7Quality(dt, daylight) {
     belly.intensity = 0;
   }
 
-  // Refreeze the active-mesh list when meshes were added/removed (frozen behind graphicsLost).
-  // Freeze always happens after a frame evaluates (see onAfterRender below), never pre-render.
-  if (slice7ActiveDirty && !graphicsLost) {
-    try { scene.unfreezeActiveMeshes(); } catch (err) { /* keep rendering unfrozen */ }
-    slice7ActiveDirty = false;
-    slice7FreezeQueued = true;
-  }
 }
 
 // ---- Slice 7: lighting/shadow/quality kit (additive; base hemi/dir/camera values kept) ----
-const shadowGen = new BABYLON.ShadowGenerator(2048, dirLight);
-shadowGen.useBlurExponentialShadowMap = true;
-shadowGen.blurKernel = 16;
-// Ground/buildings present at world-build time receive shadows.
+const shadowGen = isSoftwareGL ? null : new BABYLON.ShadowGenerator(2048, dirLight);
+if (shadowGen) {
+  shadowGen.useBlurExponentialShadowMap = true;
+  shadowGen.blurKernel = 16;
+} else {
+  dirLight.shadowEnabled = false;
+}
+// Ground/buildings present at world-build time receive shadows on hardware GPUs.
 const slice7Receivers = scene.meshes.slice();
-for (const m of slice7Receivers) {
-  try { m.receiveShadows = true; } catch (err) { /* non-mesh nodes */ }
+if (!isSoftwareGL) {
+  for (const m of slice7Receivers) {
+    try { m.receiveShadows = true; } catch (err) { /* non-mesh nodes */ }
+  }
 }
 // Cache far-field dressing for quality-tier + distance culls.
 slice7Stars = scene.meshes.filter(m => (m.name || '').startsWith('st-'));
@@ -656,17 +703,8 @@ for (const m of slice7Receivers) {
   if (slice7Animated.test(m.name || '')) continue;
   try { m.freezeWorldMatrix(); } catch (err) { /* leave dynamic */ }
 }
-let slice7FreezeQueued = true; // freeze after the first evaluated render, never pre-render.
-scene.onAfterRenderObservable.add(() => {
-  if (!slice7FreezeQueued || graphicsLost || document.hidden) return;
-  slice7FreezeQueued = false;
-  try {
-    scene.freezeActiveMeshes();
-    slice7ActiveDirty = false;
-  } catch (err) { /* keep rendering unfrozen */ }
-});
-scene.onNewMeshAddedObservable.add(() => { slice7ActiveDirty = true; });
-scene.onMeshRemovedObservable.add(() => { slice7ActiveDirty = true; });
+// Static world matrices stay frozen. Active meshes must be evaluated as the
+// camera turns and city chunks are enabled, even if no mesh was created.
 
 // 3D Waypoint Beacon Pillar (visible across the DC skyline!)
 const beaconMat = new BABYLON.StandardMaterial('beacon-mat', scene);
@@ -800,6 +838,8 @@ const state = {
   ownedGuns: ['pulse'],
   ownedAttachments: [],
   gunMods: {},
+  cyberwareOwned: [],
+  unlockedSafehouses: [],
   rangeBest: 0,
   fireCd: 0,
   bloodDecalCount: 0,
@@ -831,6 +871,7 @@ const state = {
   evadeTimer: 0,
   bustedCooldown: 0,
   bustFreeze: 0,
+  flatlineTimer: 0, // >0 while FLATLINED (hp held at 0 until med-drone evac)
   noiseEvent: { x: 0, z: 0, radius: 0, level: 0, t: -999 },
   lastKnownPos: null,
   ownedVehicles: [], // v2 legacy: numeric vehicle ids (kept for rollback; ownership now checks ownedFleet first)
@@ -858,11 +899,17 @@ const state = {
   lastExitVehicle: null, // vehicle id whose engine stays bound after exit
   lastExitTimer: 0, // 8s re-enter window
   missionTimeLeft: null, // per-mission timeLimit countdown (m6)
+  missionStepKills: 0, // kills toward active `clear` mission step
+  missionPhotoReady: false, // paparazzi `photo` step captured this objective
+  missionChannel: 0, // seconds held in-zone for `channel` steps (extinguish/stabilize/cover)
+  fleetFavoriteUids: [], // starred fleet uids (phone FLEET ★)
   raceCountdown: null, // 3-2-1 GO seconds remaining for m3 race_start
   raceGateLock: null, // { x, z, radius } gate the countdown is pinned to
   raceCountdownTick: -1,
   taxiRating: 5.0,
   promptCooldown: 0,
+  // Active landmark interior visit (outdoor pose saved for exit).
+  interiorSession: null,
   // Slice 13: pause/help overlays, first-run coach, persisted settings row.
   paused: false, // Esc/P freeze (rAF renders, sim halted, audio suspended)
   helpOpen: false, // H help modal
@@ -928,8 +975,15 @@ function loadSave() {
     if (Number.isFinite(raw.heat)) {
       state.heat = Math.max(0, Math.min(120, raw.heat));
       state.wanted = deriveWantedTier();
-      state.heatState = state.wanted > 0 ? 'search' : 'clean';
-      state.searchTimer = state.wanted > 0 ? WANTED_TUNING.searchTime[Math.min(4, state.wanted)] : 0;
+      const heatStates = ['clean', 'witnessed', 'pursuit', 'search', 'evaded'];
+      if (typeof raw.heatState === 'string' && heatStates.includes(raw.heatState) && state.wanted > 0) {
+        state.heatState = raw.heatState;
+      } else {
+        state.heatState = state.wanted > 0 ? 'search' : 'clean';
+      }
+      if (Number.isFinite(raw.searchTimer) && raw.searchTimer >= 0) state.searchTimer = raw.searchTimer;
+      else state.searchTimer = state.wanted > 0 ? WANTED_TUNING.searchTime[Math.min(4, state.wanted)] : 0;
+      if (Number.isFinite(raw.evadeTimer) && raw.evadeTimer >= 0) state.evadeTimer = raw.evadeTimer;
       state.wantedCooldown = state.searchTimer;
     }
     if (Array.isArray(raw.ownedVehicles)) state.ownedVehicles = raw.ownedVehicles.filter((n) => Number.isInteger(n));
@@ -987,18 +1041,25 @@ function loadSave() {
         if (live) applyFleetCustomToVehicle(entry, live);
       }
       for (const v of byIndex) {
-        const saved = state.vehicleCustom[String(v.id)];
+        const uidKey = typeof vehiclePersistKey === 'function' ? vehiclePersistKey(v) : null;
+        const saved = (uidKey && state.vehicleCustom[uidKey])
+          || state.vehicleCustom[String(v.id)]
+          || state.vehicleCustom[vehicleFingerprint(v)];
         if (saved) {
-          v.mods = { perf: { ...(saved.perf || {}) }, visual: { ...(saved.visual || {}) } };
-          v.neonColor = saved.neonColor || null;
-          if (Array.isArray(saved.paint) && v.bodyMat) v.bodyMat.diffuseColor.set(saved.paint[0], saved.paint[1], saved.paint[2]);
-          try { vehicleMgr.applyCustomizationVisuals(v); } catch { /* cosmetic only */ }
-          try {
-            const eff = vehicleMgr.effectiveVehicleStats(v);
-            const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 1;
-            v.maxHp = eff.maxHp;
-            v.hp = Math.max(v.hp, Math.round(v.maxHp * ratio));
-          } catch { /* cosmetic only */ }
+          if (typeof vehicleMgr.applyGarageBlob === 'function') {
+            try { vehicleMgr.applyGarageBlob(v, saved); } catch { /* cosmetic only */ }
+          } else {
+            v.mods = { perf: { ...(saved.perf || {}) }, visual: { ...(saved.visual || {}) } };
+            v.neonColor = saved.neonColor || null;
+            if (Array.isArray(saved.paint) && v.bodyMat) v.bodyMat.diffuseColor.set(saved.paint[0], saved.paint[1], saved.paint[2]);
+            try { vehicleMgr.applyCustomizationVisuals(v); } catch { /* cosmetic only */ }
+            try {
+              const eff = vehicleMgr.effectiveVehicleStats(v);
+              const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 1;
+              v.maxHp = eff.maxHp;
+              v.hp = Math.max(v.hp, Math.round(v.maxHp * ratio));
+            } catch { /* cosmetic only */ }
+          }
         }
         const savedFinish = state.boardFinishes[v.spec?.id];
         if (savedFinish && v.spec?.isMicro && vehicleMgr.applyBoardFinish) {
@@ -1020,6 +1081,15 @@ function loadSave() {
       state.gunMods = clean.equipped;
     }
     if (Number.isFinite(raw.rangeBest) && raw.rangeBest >= 0) state.rangeBest = raw.rangeBest;
+    if (Array.isArray(raw.cyberwareOwned)) {
+      state.cyberwareOwned = raw.cyberwareOwned.filter((id) => CYBERWARE_UPGRADES.some((u) => u.id === id));
+    }
+    if (Array.isArray(raw.unlockedSafehouses)) {
+      state.unlockedSafehouses = raw.unlockedSafehouses.filter((id) => SAFEHOUSES.some((s) => s.id === id));
+    }
+    if (Array.isArray(raw.fleetFavoriteUids)) {
+      state.fleetFavoriteUids = normalizeFavoriteUids(raw.fleetFavoriteUids);
+    }
     if (raw.playerStats && typeof raw.playerStats === 'object') {
       state.playerStats = { ...state.playerStats, ...raw.playerStats };
     }
@@ -1100,6 +1170,9 @@ function saveProgress() {
     fleetVersion: 1,
     cash: state.cash,
     heat: state.heat,
+    heatState: state.heatState,
+    searchTimer: state.searchTimer,
+    evadeTimer: state.evadeTimer,
     wanted: state.wanted,
     ownedVehicles: state.ownedVehicles,
     ownedFleet: state.ownedFleet.filter(Boolean).map(sanitizeFleetEntry).filter(Boolean),
@@ -1130,6 +1203,9 @@ function saveProgress() {
     ownedGuns: state.ownedGuns,
     ownedAttachments: state.ownedAttachments,
     gunMods: state.gunMods,
+    cyberwareOwned: state.cyberwareOwned,
+    unlockedSafehouses: state.unlockedSafehouses,
+    fleetFavoriteUids: state.fleetFavoriteUids,
     rangeBest: state.rangeBest
   });
 }
@@ -1147,6 +1223,7 @@ function reapplyGunMods() {
 }
 reapplyGunMods();
 applyGenderToAvatar(charMgr, state.genderId);
+if (typeof charMgr.setOwnedCyberware === 'function') charMgr.setOwnedCyberware(state.cyberwareOwned);
 if (typeof charMgr.setPlayerOutfit === 'function') state.outfitId = charMgr.setPlayerOutfit(state.outfitId || 'street');
 if (typeof charMgr.setFirstPersonVisible === 'function') charMgr.setFirstPersonVisible(state.firstPerson);
 // FP eye-projector: camera-parented so it stays visible while the avatar hides in FP.
@@ -1224,6 +1301,8 @@ function selectWeapon(idx, silent = false) {
   cancelReload(WEAPONS[state.weaponIdx]); // switching cancels a reload in progress
   state.weaponIdx = (idx + WEAPONS.length) % WEAPONS.length;
   const w = WEAPONS[state.weaponIdx];
+  if (ui.weaponName) ui.weaponName.textContent = w.name;
+  if (ui.weaponAmmo) ui.weaponAmmo.textContent = ammoLabel(w);
   charMgr.setPlayerWeaponVisual(state.weaponIdx, w.color);
   // Draw animation: freshly equipped FP gun rises into frame.
   if (typeof fpRig !== 'undefined' && fpRig) fpRig.draw = 1;
@@ -1309,6 +1388,146 @@ function careerInfo(gigId) {
   return { career, xp, idx, rankName: career.ranks[Math.min(idx, career.ranks.length - 1)], mult: CAREER_XP_RANKS[idx].mult, nextAt: next ? next.at : null };
 }
 
+function grantCareerXP(gigId, gain) {
+  if (!CAREERS.some((c) => c.id === gigId) || !Number.isFinite(gain) || gain <= 0) return null;
+  const before = careerInfo(gigId);
+  const prev = Math.max(0, Math.floor(Number(state.careerXP[gigId]) || 0));
+  state.careerXP[gigId] = prev + Math.floor(gain);
+  const after = careerInfo(gigId);
+  if (after.idx > before.idx) {
+    const msg = `RANK UP · ${after.career.profession} ${after.rankName} · PAY ×${after.mult}`;
+    setTimeout(() => showBanner(msg, '#facc15', 5), 800);
+    try { setTimeout(() => speakVoice(audio, `Rank up! ${after.career.profession}. ${after.rankName}. Pay multiplied!`, 'dispatch'), 900); } catch { /* voice best-effort */ }
+  }
+  return after;
+}
+
+function findLandmarkInteriorPortal() {
+  const inside = !!state.interiorSession;
+  for (const site of LANDMARK_INTERIOR_SITES) {
+    const anchor = inside && state.interiorSession?.siteId === site.id ? site.indoor : site.outdoor;
+    if (inside && state.interiorSession?.siteId !== site.id) continue;
+    const yOk = inside
+      ? (state.playerPos.y >= site.indoor.floorY - 0.85 && state.playerPos.y <= site.indoor.floorY + 8.5)
+      : (state.playerPos.y < 14);
+    if (!yOk) continue;
+    if (Math.hypot(state.playerPos.x - anchor.x, state.playerPos.z - anchor.z) < anchor.r) {
+      return { site, mode: inside ? 'exit' : 'enter' };
+    }
+  }
+  return null;
+}
+
+function tryInteriorPortal() {
+  const portal = findLandmarkInteriorPortal();
+  if (!portal) return false;
+  if (state.playerVehicle) {
+    showBanner('EXIT THE RIDE FIRST — INTERIORS ARE ON FOOT', '#f97316', 2.4);
+    return true;
+  }
+  if (portal.mode === 'enter') {
+    state.interiorSession = {
+      siteId: portal.site.id,
+      outX: state.playerPos.x,
+      outY: state.playerPos.y,
+      outZ: state.playerPos.z,
+      outYaw: state.playerYaw
+    };
+    const { indoor } = portal.site;
+    state.playerPos.set(indoor.x, indoor.y, indoor.z);
+    if (Number.isFinite(indoor.yaw)) state.playerYaw = indoor.yaw;
+    state.playerVehicle = null;
+    feel.traversal = null;
+    // Drop outdoor pursuit immediately; heat still decays faster while inside.
+    if (state.heatState === 'pursuit' || state.heatState === 'witnessed') {
+      state.heatState = 'search';
+      state.searchTimer = Math.min(state.searchTimer || 0, 6);
+      state.wantedCooldown = state.searchTimer;
+    }
+    // Stand down aerials now (don't wait for a render tick — headless/hidden
+    // tabs can skip the sim loop and leave searchlights orbiting indoors).
+    standDownPursuitDrones();
+    const heatHint = state.wanted > 0 ? ' · HEAT COOLING' : '';
+    showBanner(`${portal.site.name.toUpperCase()} — INSIDE · [E] EXIT${heatHint}`, '#38bdf8', 3.4);
+  } else {
+    const back = state.interiorSession;
+    state.playerPos.set(back.outX, back.outY, back.outZ);
+    state.playerYaw = back.outYaw;
+    state.interiorSession = null;
+    showBanner('BACK OUTSIDE', '#94a3b8', 2.0);
+  }
+  saveProgress();
+  return true;
+}
+
+function isIndoors() {
+  return !!state.interiorSession;
+}
+
+function standDownPursuitDrones() {
+  for (const d of worldSys.drones || []) {
+    if (!d.active) continue;
+    d.active = false;
+    if (d.root) d.root.setEnabled(false);
+    if (d.spot) d.spot.intensity = 0;
+  }
+  for (const d of charMgr.drones || []) {
+    if (!d.active) continue;
+    d.active = false;
+    if (d.root) d.root.setEnabled(false);
+  }
+}
+
+function aerialHeatStateForWorld() {
+  // Landmark interiors mute outdoor pursuit / searchlight escalation.
+  if (isIndoors()) return 'clean';
+  if (state.wanted >= 4 && state.heatState === 'search') return 'pursuit';
+  return state.heatState;
+}
+
+function outdoorWantedLevel() {
+  return isIndoors() ? 0 : state.wanted;
+}
+
+function rewriteClearPrompt(step, kills) {
+  const need = Math.max(1, step.killCount || 3);
+  const base = String(step.prompt || 'Clear the zone').replace(/\s*\(\d+\/\d+\)\s*$/, '');
+  return `${base} (${Math.min(kills, need)}/${need})`;
+}
+
+function rewriteChannelPrompt(step, held) {
+  const need = Math.max(1.5, step.channelTime || 5);
+  const pct = Math.min(100, Math.floor((held / need) * 100));
+  const base = String(step.prompt || 'Hold position').replace(/\s*[—-]\s*\d+%\s*$/, '');
+  return `${base} — ${pct}%`;
+}
+
+function noteMissionKill(atX, atZ) {
+  if (state.activeMissionIdx < 0 || state.activeMissionIdx >= MISSIONS.length) return;
+  const step = MISSIONS[state.activeMissionIdx].steps[state.missionStep];
+  if (!step || step.type !== 'clear') return;
+  const r = (step.radius || 24) * 1.35;
+  if (Math.hypot((atX ?? state.playerPos.x) - step.x, (atZ ?? state.playerPos.z) - step.z) > r) return;
+  state.missionStepKills++;
+  const need = Math.max(1, step.killCount || 3);
+  if (state.missionStepKills < need && state.promptCooldown <= 0) {
+    showBanner(rewriteClearPrompt(step, state.missionStepKills), '#f97316', 1.8);
+    state.promptCooldown = 1.2;
+  }
+}
+
+function noteMissionPhoto() {
+  if (state.activeMissionIdx < 0 || state.activeMissionIdx >= MISSIONS.length) return false;
+  const step = MISSIONS[state.activeMissionIdx].steps[state.missionStep];
+  if (!step || step.type !== 'photo' || state.missionPhotoReady) return false;
+  const r = step.radius || 22;
+  if (Math.hypot(state.playerPos.x - step.x, state.playerPos.z - step.z) > r) return false;
+  state.missionPhotoReady = true;
+  flashVignette('hit-armor', 0.28);
+  showBanner('SCOOP CAPTURED — FRAME LOCKED', '#f472b6', 2.4);
+  return true;
+}
+
 function getTelemetrySnapshot() {
   const district = getDistrictAt(state.playerPos.x, state.playerPos.z) || DISTRICTS[0];
   const weapon = WEAPONS[state.weaponIdx];
@@ -1336,6 +1555,10 @@ function getTelemetrySnapshot() {
     isSprinting: !!state.isSprinting,
     isVaulting: !!feel.traversal,
     wanted: state.wanted,
+    heat: state.heat,
+    heatState: state.heatState,
+    indoors: isIndoors(),
+    interiorSiteId: state.interiorSession?.siteId || null,
     activeDistrict: district.name,
     activeBiome: district.id,
     missionStep: missionStepLabel(),
@@ -1392,6 +1615,19 @@ window.GraveGainGame.fire = (opts = {}) => {
 window.GraveGainGame.selectWeapon = (idx) => selectWeapon(idx);
 window.GraveGainGame.buyKiosk = () => buyAtKiosk();
 window.GraveGainGame.toggleVehicle = () => toggleVehicle();
+window.GraveGainGame.cancelHotwire = () => cancelHotwire();
+window.GraveGainGame.tryTalkPedestrian = () => tryTalkPedestrian();
+window.GraveGainGame.findTalkableCivilian = (maxDist = 24) => {
+  const hit = findTalkableCivilian(maxDist);
+  if (!hit) return null;
+  return {
+    x: hit.civ.pos.x,
+    y: hit.civ.pos.y,
+    z: hit.civ.pos.z,
+    dist: hit.dist,
+    name: PED_NAMES_2847[hit.idx % PED_NAMES_2847.length],
+  };
+};
 window.GraveGainGame.nearestVehicleDist = (opts = {}) => {
   const groundOnly = !!opts.groundOnly;
   const parkedOnly = !!opts.parkedOnly;
@@ -1424,6 +1660,12 @@ window.GraveGainGame.nearestVehicleDist = (opts = {}) => {
 window.GraveGainGame.grantCash = (amount) => {
   state.cash = Math.max(0, Math.round(Number(amount) || 0));
 };
+window.GraveGainGame.botCensus = () => charMgr.robots.map((r) => ({
+  kind: r.kind,
+  x: Math.round(r.pos.x * 10) / 10,
+  y: Math.round(r.pos.y * 10) / 10,
+  z: Math.round(r.pos.z * 10) / 10
+}));
 window.GraveGainGame.faceToward = (x, z) => {
   const yaw = Math.atan2(x - state.playerPos.x, z - state.playerPos.z);
   state.playerYaw = yaw;
@@ -1457,6 +1699,40 @@ window.GraveGainGame.getWeapons = () => WEAPONS.map((w) => ({
   resupply: w.resupply || null
 }));
 window.GraveGainGame.reload = () => tryReload();
+window.GraveGainGame.forceWanted = (stars) => {
+  const target = Math.max(0, Math.min(5, Math.floor(Number(stars) || 0)));
+  if (target === 0) {
+    state.wanted = 0;
+    state.heat = 0;
+    state.heatState = 'clean';
+    state.searchTimer = 0;
+    state.wantedCooldown = 0;
+    return getTelemetrySnapshot();
+  }
+  addWanted(target);
+  return getTelemetrySnapshot();
+};
+window.GraveGainGame.damagePlayer = (dmg) => {
+  damagePlayer(Number(dmg) || 0);
+  return getTelemetrySnapshot();
+};
+window.GraveGainGame.tryInterior = () => tryInteriorPortal();
+window.GraveGainGame.teleport = (x, y, z) => {
+  if (state.playerVehicle) state.playerVehicle = null;
+  state.playerPos.set(Number(x) || 0, Number.isFinite(y) ? y : 0.2, Number(z) || 0);
+  state.playerVel.set(0, 0, 0);
+  return getTelemetrySnapshot();
+};
+window.GraveGainGame.droneCensus = () => ({
+  charActive: (charMgr.drones || []).filter((d) => d.active).length,
+  worldActive: (worldSys.drones || []).filter((d) => d.active).length,
+  charTotal: (charMgr.drones || []).length,
+  worldTotal: (worldSys.drones || []).length,
+  indoors: isIndoors()
+});
+window.GraveGainGame.interiorSites = () => LANDMARK_INTERIOR_SITES.map((s) => ({
+  id: s.id, name: s.name, outdoor: s.outdoor, indoor: s.indoor
+}));
 
 // Reuses the single state.noiseEvent object — no per-frame allocation.
 function emitNoiseEvent(x, z, radius, level, kind = null) {
@@ -1464,8 +1740,24 @@ function emitNoiseEvent(x, z, radius, level, kind = null) {
   n.x = x; n.z = z; n.radius = radius; n.level = level; n.kind = kind; n.t = state.time;
 }
 
+function economyPayout(range, fallback = 0) {
+  if (Array.isArray(range) && range.length >= 2) {
+    const a = Number(range[0]);
+    const b = Number(range[1]);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      return Math.round(lo + Math.random() * (hi - lo));
+    }
+  }
+  if (Number.isFinite(range)) return Math.round(range);
+  return fallback;
+}
+
 function addHeat(amount, source = 'crime', pos = null) {
   if (!Number.isFinite(amount) || amount <= 0) return;
+  // Indoors: mute outdoor heat escalation (interiors are hard cover from Metro-Sec eyes).
+  if (isIndoors()) return;
   state.heat = Math.max(0, Math.min(HEAT_MAX, state.heat + amount));
   const at = pos || state.playerPos;
   state.lastKnownPos = { x: at.x, z: at.z, t: state.time };
@@ -1560,10 +1852,27 @@ function bustPlayer() {
   saveProgress();
 }
 
-// Envoy health plan: full treatment is covered by the player's self-created diplomatic post.
-function wastedFlow() {
+// Hold hp at 0 for FLATLINE_EVAC_DELAY so telemetry / death-cam can observe flatline before med-drone.
+function beginFlatline() {
+  if (state.flatlineTimer > 0) return;
   if (state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length) failMission('killed'); // Slice 5
   if (state.playerVehicle) toggleVehicle();
+  state.hp = 0;
+  state.flatlineTimer = FLATLINE_EVAC_DELAY;
+  state.isSprinting = false;
+  feel.traversal = null;
+  feel.onFootVx = 0;
+  feel.onFootVz = 0;
+  state.playerVel.set(0, 0, 0);
+  state.activeRagdolls += 1;
+  addTrauma(0.6);
+  flashVignette('hit-hp', 0.55);
+  showBanner('FLATLINED · MED-DRONE INBOUND', '#ef4444', FLATLINE_EVAC_DELAY);
+}
+
+// Envoy health plan: full treatment is covered by the player's self-created diplomatic post.
+function wastedFlow() {
+  state.flatlineTimer = 0;
   state.hp = MAX_PLAYER_HP;
   state.armor = 50;
   state.wanted = 0;
@@ -1574,10 +1883,12 @@ function wastedFlow() {
   feel.traversal = null;
   state.playerPos.set(-12, 0.12, 22);
   state.playerVel.set(0, 0, 0);
+  state.playerGrounded = true;
   feel.onFootVx = 0;
   feel.onFootVz = 0;
-  addTrauma(0.6);
-  flashVignette('hit-hp', 0.55);
+  if (state.spawnWithStarter) placeStarterNearPlayer();
+  addTrauma(0.35);
+  flashVignette('hit-hp', 0.35);
   showBanner('ENVOY HEALTH PLAN · FULL MED-DRONE CARE COVERED ₡0', '#67e8f9', 4.0);
   saveProgress();
 }
@@ -1668,6 +1979,9 @@ function startMission(idx) {
   state.customWaypoint = null;
   state.activeMissionIdx = idx;
   state.missionStep = 0;
+  state.missionStepKills = 0;
+  state.missionPhotoReady = false;
+  state.missionChannel = 0;
   state.raceElapsed = null;
   state.raceCountdown = null;
   state.raceGateLock = null;
@@ -1677,10 +1991,14 @@ function startMission(idx) {
   saveProgress();
   advanceTutorial(4); // Slice 13: coach graduates on the first gig start.
   const action = state.completedMissions.includes(m.id) ? 'GIG REPLAY' : 'GIG STARTED';
-  showBanner(`${action}: ${m.title}`, '#38bdf8', 3.4);
+  const first = m.steps[0];
+  const startPrompt = first?.type === 'clear'
+    ? `${action}: ${m.title} — ${rewriteClearPrompt(first, 0)}`
+    : `${action}: ${m.title}`;
+  showBanner(startPrompt, '#38bdf8', 3.4);
   try {
     const line = playMissionCue(audio, m.id, 0);
-    if (line) showBanner(`${VOICE_ROLES[line.r]?.name || 'FIXER'}: ${line.t}`, '#e2e8f0', 4.5);
+    if (line) pushToast(`${VOICE_ROLES[line.r]?.name || 'FIXER'}: ${line.t}`, '#e2e8f0');
   } catch { /* voice is best-effort */ }
   updateMapLists();
 }
@@ -1693,6 +2011,9 @@ function failMission(reason) {
   state.activeGigTimers[m.id] = GIG_BOARD.cooldownSec;
   state.activeMissionIdx = -1;
   state.missionStep = 0;
+  state.missionStepKills = 0;
+  state.missionPhotoReady = false;
+  state.missionChannel = 0;
   state.raceElapsed = null;
   state.raceCountdown = null;
   state.raceGateLock = null;
@@ -1888,10 +2209,10 @@ function vehicleFingerprint(v) {
 // v3 saves: ownedFleet = [{uid,typeId,paintId,paintHex,hpPct}] validated field-by-field; any bad
 //   entry drops, never fatal. Both rows are dual-written so a v3 client rolls back to v2 cleanly.
 const STARTER_VEHICLE_OPTIONS = [
+  { typeId: 'sky_coupe', paintId: 'paint-sakura', label: 'AERO-POTOMAC SPINNER · TIDAL BLOSSOM' },
   { typeId: 'coupe', paintId: 'paint-cyan', label: 'POTOMAC GT-99 · NEO-DC CYAN' },
   { typeId: 'ebike', paintId: 'paint-magenta', label: 'ANACOSTIA E-BIKE · K-STREET MAGENTA' },
-  { typeId: 'escooter', paintId: 'paint-gold', label: 'VOLTA ZIP-SCOOT · CAPITOL GOLD' },
-  { typeId: 'sky_coupe', paintId: 'paint-sakura', label: 'AERO-POTOMAC SPINNER · TIDAL BLOSSOM' }
+  { typeId: 'escooter', paintId: 'paint-gold', label: 'VOLTA ZIP-SCOOT · CAPITOL GOLD' }
 ];
 function fleetPaintById(paintId) {
   return (typeof CUSTOM_PAINTS !== 'undefined' ? CUSTOM_PAINTS : []).find((p) => p && p.id === paintId) || null;
@@ -1985,7 +2306,7 @@ function syncOwnedFleet() {
     }
   } catch { /* vehicleMgr not ready: save proceeds with last-synced fleet */ }
 }
-// Starter selection (phone-app/garage UI calls this; index 0 default = coupe).
+// Starter selection (phone-app/garage UI calls this; new games default to the Aero-Potomac Spinner).
 // Marks the matching parked starter vehicle owned with its signature paint, no cash charged.
 function selectStarterVehicle(typeId) {
   const opt = STARTER_VEHICLE_OPTIONS.find((o) => o.typeId === typeId) || STARTER_VEHICLE_OPTIONS[0];
@@ -2021,26 +2342,75 @@ function setStarterVehicle(v, silent = false) {
   return true;
 }
 function autoAdoptStarter() {
-  // First owned ride becomes the starter so the feature works with old saves.
+  // Preserve a saved selection; new games default to the Aero-Potomac Spinner.
   if (getStarterVehicle()) return;
+  const preferred = findStarterCandidate(vehicleMgr.vehicles, 'sky_coupe');
+  if (preferred) {
+    if (!state.ownedVehicles.includes(vehicleFingerprint(preferred))) grantVehicleOwnership(preferred);
+    if (setStarterVehicle(preferred, true)) {
+      state.starterVehicleUid = ensureVehicleUid(preferred);
+      saveProgress();
+      return;
+    }
+  }
   const first = ownedVehicleById(state.ownedVehicles[0]);
-  if (first) { state.starterVehicleId = vehicleFingerprint(first); saveProgress(); }
+  if (first) {
+    state.starterVehicleId = vehicleFingerprint(first);
+    state.starterVehicleUid = ensureVehicleUid(first);
+    saveProgress();
+  }
 }
 function placeStarterNearPlayer(radius = 6) {
   const s = getStarterVehicle();
   if (!s) return null;
   if (state.playerVehicle === s) return s;
-  // Park the starter beside the player, facing them; keep AI off so it never drives away.
-  const a = state.playerYaw || 0;
-  s.pos.set(state.playerPos.x - Math.sin(a) * radius, Math.max(0.2, state.playerPos.y + 0.1), state.playerPos.z - Math.cos(a) * radius);
-  s.rotY = a;
+  const player = state.playerPos;
+  const footprint = Math.hypot(s.spec.w, s.spec.l) * 0.5;
+  const height = s.spec.h * 1.12 + 0.06;
+  const anchor = new BABYLON.Vector3(player.x, player.y + 1.05, player.z);
+  const parking = new BABYLON.Vector3();
+  let heading = null;
+  // Try behind the player first, then either side, staying within entry range.
+  for (const offset of [0, 1, -1, 2, -2, 3, -3, 4]) {
+    const a = state.playerYaw + offset * Math.PI / 4;
+    const x = player.x - Math.sin(a) * radius;
+    const z = player.z - Math.cos(a) * radius;
+    if (x < WORLD_BOUNDS.minX + 6 || x > WORLD_BOUNDS.maxX - 6 ||
+      z < WORLD_BOUNDS.minZ + 6 || z > WORLD_BOUNDS.maxZ - 6 || city.isWaterAt(x, z).inWater) continue;
+    const floor = city.getSurfaceHeight(x, z, player.y, 0.55);
+    if (Math.abs(floor - player.y) > 1.8) continue;
+    parking.set(x, floor + (s.spec.canFly ? 0.85 : 0.2), z);
+    if (city.resolveCircleCollision(parking, footprint, height)) continue;
+    const occupied = vehicleMgr.vehicles.some((other) => other !== s &&
+      Math.abs(other.pos.y - parking.y) < 2 &&
+      Math.hypot(other.pos.x - x, other.pos.z - z) < footprint + Math.hypot(other.spec.w, other.spec.l) * 0.5);
+    if (occupied) continue;
+    const access = new BABYLON.Vector3(x, parking.y + 0.6, z);
+    if (BABYLON.Vector3.DistanceSquared(access, city.raycastOcclusion(anchor, access, 0, false)) > 0.001) continue;
+    heading = a;
+    break;
+  }
+  if (heading === null) return null;
+  s.pos.copyFrom(parking);
+  s.rotY = heading;
+  s.root.position.copyFrom(parking);
+  s.root.rotation.set(0, heading, 0);
   s.speed = 0; s.vel.set(0, 0, 0); s.vy = 0;
+  s.grounded = true; s.airborne = false; s.stuntTimer = 0;
   s.ai = false; s.occupied = false; s.driver = null; s.driverEntity = null;
   return s;
 }
 function dedupeStrings(list) { return [...new Set((list || []).filter((x) => typeof x === 'string'))]; }
 // Persists a live vehicle's mod/paint state into vehicleCustom, then saves.
 function persistVehicleCustom(v) {
+  try {
+    const key = typeof vehiclePersistKey === 'function' ? vehiclePersistKey(v) : vehicleFingerprint(v);
+    if (typeof serializeGarageBlob === 'function') {
+      state.vehicleCustom[key] = serializeGarageBlob(v);
+      if (key !== String(v.id)) delete state.vehicleCustom[String(v.id)];
+      return;
+    }
+  } catch { /* fall through to legacy fingerprint blob */ }
   state.vehicleCustom[vehicleFingerprint(v)] = {
     perf: { ...(v.mods?.perf || {}) },
     visual: { ...(v.mods?.visual || {}) },
@@ -2060,6 +2430,7 @@ function tryBuyCustomAtGarage(v, offerId, paintRGB) {
   if (cat) {
     r = vehicleMgr.buyPerfModOnVehicle(v, cat.id);
     if (!r.ok) { showBanner(r.reason.startsWith('requires') ? `NEEDS ${r.reason.split(':')[1]} FIRST` : 'ALREADY OWNED', '#f97316', 2.2); return true; }
+    try { vehicleMgr.syncVehiclePerfStats?.(v); } catch { /* perf sync best-effort */ }
   } else {
     if (part.slot === 'spoiler' && v.spec.isMicro) { showBanner('NO SPOILERS ON MICRO RIDES', '#f97316', 2.2); return true; }
     r = vehicleMgr.buyVisualOnVehicle(v, part.id, paintRGB || null);
@@ -2088,15 +2459,17 @@ function tryEnterVehicle(v) {
       return;
     }
     charMgr.alertCivilians(state.playerPos, 26, 'hijack');
-    addHeat(12, 'hijack', state.playerPos);
     if (v.driverEntity) charMgr.ejectDriver(v.driverEntity, v);
     else if (typeof charMgr.spawnDriver === 'function') { /* victim already fled */ }
     v.driver = null;
     v.occupied = false;
     v.driverEntity = null;
     state.playerStats.hijacks++;
+    const jackPay = economyPayout(ECONOMY.jackPayout, 48);
+    addCash(jackPay);
+    audio.playCash();
     saveProgress();
-    showBanner('HIJACK! DRIVER EJECTED · WITNESSES MAY TALK', '#ef4444', 2.8);
+    showBanner(`HIJACK! +₡${jackPay} · WITNESSES MAY TALK`, '#ef4444', 2.8);
   }
   const wasPolice = v.spec.isPolice;
   const owned = isOwnedVehicle(v);
@@ -2255,6 +2628,7 @@ function fireWeapon() {
   }
   const w = WEAPONS[state.weaponIdx];
   if (w.reloading) return;
+  noteMissionPhoto();
   if (!canFire(w)) {
     if (!w.melee && Number.isFinite(w.mag) && w.mag <= 0 && w.ammo > 0) {
       tryReload(); // empty mag, rounds in reserve: auto-reload
@@ -2410,6 +2784,7 @@ function damageDrone(d, dmg) {
     addTrauma(0.65);
     triggerHitStop(0.035);
     state.playerStats.kills++;
+    noteMissionKill(d.pos.x, d.pos.z);
     if (state.playerStats.kills % 2 === 0) playPlayerVoiceLine(audio, state.genderId, 'kill');
     addCash(250);
     showBanner('METRO-SEC PURSUIT DRONE DESTROYED! +₡250', '#facc15', 3.0);
@@ -2429,11 +2804,8 @@ function damageVehicle(v, dmg) {
     const dist = BABYLON.Vector3.Distance(v.pos, state.playerPos);
     addTrauma(Math.max(0.25, Math.min(0.85, 1.1 - dist / 45)));
     triggerHitStop(0.042);
-    if (v === state.playerVehicle) {
-      toggleVehicle();
-      damagePlayer(38);
-      showBanner('VEHICLE DESTROYED! EJECTED FROM WRECK', '#ef4444', 3.2);
-    }
+    const ejected = v === state.playerVehicle;
+    if (ejected) toggleVehicle();
     // Reset destroyed car cleanly onto an avenue / sky lane with full hull so traffic stays rich
     v.hp = v.maxHp;
     v.speed = 0;
@@ -2443,6 +2815,11 @@ function damageVehicle(v, dmg) {
     const respawnY = v.spec.canFly ? (v.driver ? (v.cruiseY || 24) : 0.85) : 0.2;
     v.pos.set(124, respawnY, -38 + (Math.random() - 0.5) * 30);
     v.root.position.copyFrom(v.pos);
+    // Reset the wreck before damage can respawn the player and recall their ride.
+    if (ejected) {
+      showBanner('VEHICLE DESTROYED! EJECTED FROM WRECK', '#ef4444', 3.2);
+      damagePlayer(38);
+    }
     // Blowing up a ride only counts if witnessed or phoned in.
     charMgr.witnessCrime(boomX, boomZ, 'mayhem');
   }
@@ -2496,6 +2873,9 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
     triggerHitStop(0.032);
     // Murder only counts if a cop sees it or a witness phones it in.
     charMgr.witnessCrime(c.pos.x, c.pos.z, 'murder');
+    state.playerStats.kills++;
+    noteMissionKill(c.pos.x, c.pos.z);
+    if (state.playerStats.kills % 2 === 0) playPlayerVoiceLine(audio, state.genderId, 'kill');
     saveProgress();
   } else {
     addTrauma(0.1);
@@ -2519,6 +2899,7 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
     worldSys.spawnSparks(new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.1, cop.pos.z), 'fire', 11);
     worldSys.spawnBloodDecal(cop.pos.x, cop.pos.z, 1.35);
     state.playerStats.kills++;
+    noteMissionKill(cop.pos.x, cop.pos.z);
     if (state.playerStats.kills % 2 === 0) playPlayerVoiceLine(audio, state.genderId, 'kill');
     state.activeRagdolls += 1;
     addCash(120);
@@ -2533,7 +2914,68 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
   }
 }
 
+const PED_NAMES_2847 = [
+  'Kira Vance', 'Marcus Thorne', 'Elena Rostova', 'Devon Locke', 'Sora Takahashi',
+  'Tariq Mercer', 'Nadia Kestrel', 'Julian Park', 'Zara Reyes', 'Cole Halcyon'
+];
+const PED_LINES_2847 = [
+  'Careful near K Street — Metro-Sec drones scan every envoy badge twice.',
+  'Heard LuckyStarShip420 cleared the Oort relay last cycle.',
+  'Wait till you see Tidal Basin after sunset — those bio-blossoms glow.',
+  'If heat spikes, hit a Pay \'n\' Cloak bay before the interceptors box you in.',
+  'Word is the November 2026 loophole still holds up in District court.'
+];
+let activeDialogueTarget = null;
+let activeDialogueIdx = 0;
+
+function findTalkableCivilian(maxDist = 4.5) {
+  if (state.playerVehicle || !charMgr?.civilians?.length) return null;
+  let best = null;
+  let bestD = maxDist;
+  for (let i = 0; i < charMgr.civilians.length; i++) {
+    const c = charMgr.civilians[i];
+    if (!c || c.state === 'down' || c.state === 'flee' || c.state === 'cower' || c.state === 'calling') continue;
+    const d = Math.hypot(c.pos.x - state.playerPos.x, c.pos.z - state.playerPos.z);
+    if (d < bestD) { bestD = d; best = { civ: c, idx: i, dist: d }; }
+  }
+  return best;
+}
+
+function closeNpcDialogue() {
+  state.dialogueOpen = false;
+  state.activeNpcName = '';
+  activeDialogueTarget = null;
+  activeDialogueIdx = 0;
+}
+
+function tryTalkPedestrian() {
+  if (state.playerVehicle) return false;
+  if (state.dialogueOpen) {
+    activeDialogueIdx++;
+    if (activeDialogueIdx >= 2 || !activeDialogueTarget) {
+      closeNpcDialogue();
+      return true;
+    }
+    const line = PED_LINES_2847[(activeDialogueTarget.idx + activeDialogueIdx) % PED_LINES_2847.length];
+    showBanner(`${state.activeNpcName.toUpperCase()}: "${line}" [E / ESC]`, '#38bdf8', 4.0);
+    return true;
+  }
+  const hit = findTalkableCivilian(4.5);
+  if (!hit) return false;
+  const name = PED_NAMES_2847[hit.idx % PED_NAMES_2847.length];
+  activeDialogueTarget = hit;
+  activeDialogueIdx = 0;
+  state.dialogueOpen = true;
+  state.activeNpcName = name;
+  state.isSprinting = false;
+  const line = PED_LINES_2847[hit.idx % PED_LINES_2847.length];
+  showBanner(`${name.toUpperCase()}: "${line}" [E NEXT · ESC CLOSE]`, '#38bdf8', 4.5);
+  return true;
+}
+
 function damagePlayer(dmg) {
+  if (state.flatlineTimer > 0 || !Number.isFinite(dmg) || dmg <= 0) return;
+  closeNpcDialogue();
   cancelHotwire(); // Slice 5: damage cancels an in-progress hotwire.
   let shielded = false;
   if (state.armor > 0) {
@@ -2550,8 +2992,8 @@ function damagePlayer(dmg) {
   flashVignette(shielded ? 'hit-armor' : 'hit-hp', 0.25);
 
   if (state.hp <= 0) {
-    // Open-world Wasted / Flatlined respawn, now covered by the envoy health plan.
-    wastedFlow();
+    // Open-world FLATLINED window, then med-drone evac via wastedFlow.
+    beginFlatline();
   }
 }
 
@@ -2765,7 +3207,7 @@ function buyAtKiosk() {
   }
   addCash(-100);
   state.hp = MAX_PLAYER_HP;
-  state.armor = 100;
+  state.armor = maxArmorFor(state.cyberwareOwned);
   // BUILD-11: `ammo` is the reserve pool — kiosk tops up reserves, mags keep their rounds.
   WEAPONS[2].ammo = Math.max(WEAPONS[2].ammo, 240);
   WEAPONS[3].ammo = Math.max(WEAPONS[3].ammo, 56);
@@ -2794,6 +3236,7 @@ function ensureMenuRoot() {
 function openGunShopMenu(shop) {
   const root = ensureMenuRoot();
   const card = root.querySelector('#ggd-shop-card');
+  const copy = shopCopyFor(shop.id);
   const rows = GUN_CATALOG.map((g) => {
     const owned = state.ownedGuns.includes(g.id);
     const afford = state.cash >= g.price;
@@ -2812,8 +3255,9 @@ function openGunShopMenu(shop) {
       <button data-bench="${id}" style="min-width:110px">GUNSMITH</button>
     </div>`;
     }).join('');
-  card.innerHTML = `<h3 style="margin:0 0 4px">${shop.name}</h3>
-    <p style="margin:0 0 8px;color:#94a3b8">Cash ₡${state.cash} · Range behind the shop · E closes</p>${rows}
+  card.innerHTML = `<h3 style="margin:0 0 4px;color:${copy.accent || '#38bdf8'}">${shop.name}</h3>
+    <p style="margin:0 0 4px;color:#94a3b8">${copy.tagline || 'Envoy-licensed armory.'}</p>
+    <p style="margin:0 0 8px;color:#94a3b8">Cash ₡${state.cash} · ${copy.rangeHint || 'Range behind the shop'} · E closes</p>${rows}
     <h3 style="margin:12px 0 4px">GUNSMITH BENCH <small style="color:#94a3b8">attachments change handling</small></h3>${benchRows || '<p style="color:#94a3b8"><small>Own a gun to customize it here.</small></p>'}
     <p style="color:#94a3b8"><small>Buying also refills that weapon's ammo. Firing-range holograms: shoot the glowing people for points.</small></p>`;
   root.classList.remove('hidden');
@@ -3147,11 +3591,130 @@ function tryGarageMenu() {
   return true;
 }
 
+function openSafehouseMenu(sh) {
+  const root = ensureMenuRoot();
+  const card = root.querySelector('#ggd-shop-card');
+  const unlocked = isSafehouseUnlocked(sh, state.unlockedSafehouses);
+  const cwRows = CYBERWARE_UPGRADES.map((u) => {
+    const owned = state.cyberwareOwned.includes(u.id);
+    const afford = state.cash >= u.cost;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.2)">
+      <div><strong>${u.name}</strong><br/><small style="color:#94a3b8">${u.desc}</small></div>
+      <button data-cw="${u.id}" ${owned || !afford ? 'disabled' : ''} style="min-width:120px">${owned ? 'INSTALLED' : `BUY ₡${u.cost}`}</button>
+    </div>`;
+  }).join('');
+  const unlockBtn = unlocked
+    ? `<p style="color:#22c55e;margin:0 0 8px">SAFEHOUSE ONLINE · heal · heat clear · cyberware · stash · map FT</p>
+       <button id="sh-rest" style="width:100%;margin-bottom:8px">REST &amp; RECOVER (FREE)</button>
+       <div style="display:flex;gap:8px;margin-bottom:10px">
+         <button id="sh-recall" style="flex:1">CALL STARTER</button>
+         <button id="sh-stash" style="flex:1">STASH CURRENT RIDE</button>
+       </div>`
+    : `<p style="color:#f97316;margin:0 0 8px">LOCKED · purchase deed for ₡${sh.cost || 0}</p>
+       <button id="sh-unlock" ${state.cash < (sh.cost || 0) ? 'disabled' : ''} style="width:100%;margin-bottom:10px">UNLOCK ₡${sh.cost || 0}</button>`;
+  card.innerHTML = `<h3 style="margin:0 0 4px">${sh.name}</h3>
+    <p style="margin:0 0 8px;color:#94a3b8">Cash ₡${state.cash} · Cyberware ${state.cyberwareOwned.length}/${CYBERWARE_UPGRADES.length} · E closes</p>
+    ${unlockBtn}
+    <h3 style="margin:8px 0 4px">CYBERWARE BENCH</h3>${unlocked ? cwRows : '<p style="color:#94a3b8"><small>Unlock the loft to install implants.</small></p>'}`;
+  root.classList.remove('hidden');
+  card.querySelector('#sh-unlock')?.addEventListener('click', () => {
+    const res = unlockSafehouse(sh.id, state.cash, state.unlockedSafehouses);
+    if (!res.ok) {
+      showBanner(res.reason === 'cash' ? `NEED ₡${sh.cost} TO UNLOCK ${sh.name}` : 'SAFEHOUSE ALREADY ONLINE', '#f97316', 2.4);
+      return;
+    }
+    addCash(-res.cost);
+    state.unlockedSafehouses = res.unlocked;
+    audio.playCash();
+    showBanner(`${sh.name.toUpperCase()} UNLOCKED — REST · STASH · CYBERWARE · MAP FT`, '#22c55e', 3.0);
+    saveProgress();
+    openSafehouseMenu(sh);
+  });
+  card.querySelector('#sh-rest')?.addEventListener('click', () => {
+    state.hp = MAX_PLAYER_HP;
+    state.armor = maxArmorFor(state.cyberwareOwned);
+    state.stamina = MAX_STAMINA;
+    // Safehouse loft is hard cover — cool Metro-Sec heat like landmark interiors.
+    const hadHeat = state.wanted > 0 || state.heat > 0;
+    if (hadHeat) {
+      state.wanted = 0;
+      state.heat = 0;
+      state.heatState = 'evaded';
+      state.searchTimer = 0;
+      state.wantedCooldown = 0;
+      state.evadeTimer = 6;
+      standDownPursuitDrones();
+    }
+    flashVignette('heal', 0.35);
+    audio.playCash();
+    showBanner(
+      hadHeat
+        ? `${sh.name.toUpperCase()} REST — FULL RECOVER · HEAT CLEARED`
+        : `${sh.name.toUpperCase()} REST — HP/ARMOR/STAMINA FULL`,
+      '#22c55e',
+      2.8
+    );
+    saveProgress();
+    root.classList.add('hidden');
+  });
+  card.querySelector('#sh-recall')?.addEventListener('click', () => {
+    root.classList.add('hidden');
+    const s = placeStarterNearPlayer(7);
+    if (s) showBanner(`${s.spec.name.toUpperCase()} DELIVERED TO THE LOFT · F TO DRIVE`, '#38bdf8', 3.0);
+    else showBanner('NO STARTER SET — ENTER A RIDE AND PRESS G', '#f97316', 2.8);
+  });
+  card.querySelector('#sh-stash')?.addEventListener('click', () => {
+    const v = state.playerVehicle
+      || vehicleMgr.findNearestVehicle(state.playerPos, 9);
+    if (!v) {
+      showBanner('NO RIDE NEARBY TO STASH — STAND NEXT TO ONE OR BE IN IT', '#f97316', 2.8);
+      return;
+    }
+    if (!isOwnedVehicle(v)) grantVehicleOwnership(v);
+    setStarterVehicle(v, true);
+    persistVehicleCustom(v);
+    if (state.playerVehicle === v) toggleVehicle();
+    // Park at loft curb so CALL STARTER / X recall stays local.
+    const curbX = sh.x + 6;
+    const curbZ = sh.z - 4;
+    const floor = city.getSurfaceHeight(curbX, curbZ, 0.2, 0.55);
+    v.pos.set(curbX, floor + (v.spec.canFly ? 0.85 : 0.2), curbZ);
+    v.rotY = Math.atan2(sh.x - curbX, sh.z - curbZ);
+    v.root.position.copyFrom(v.pos);
+    v.root.rotation.set(0, v.rotY, 0);
+    v.speed = 0; v.vel.set(0, 0, 0); v.vy = 0;
+    v.grounded = true; v.airborne = false; v.ai = false;
+    v.occupied = false; v.driver = null; v.driverEntity = null;
+    saveProgress();
+    root.classList.add('hidden');
+    showBanner(`${v.spec.name.toUpperCase()} STASHED AT ${sh.name.toUpperCase()} · X TO RECALL`, '#22c55e', 3.2);
+  });
+  card.querySelectorAll('[data-cw]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = purchaseCyberware(btn.getAttribute('data-cw'), state.cash, state.cyberwareOwned);
+      if (!res.ok) {
+        showBanner(res.reason === 'cash' ? `NEED ₡${res.upgrade?.cost}` : 'ALREADY INSTALLED', '#f97316', 2.2);
+        return;
+      }
+      addCash(-res.cost);
+      state.cyberwareOwned = res.owned;
+      if (typeof charMgr.setOwnedCyberware === 'function') charMgr.setOwnedCyberware(state.cyberwareOwned);
+      if (res.upgrade.id === 'cw-subdermal') state.armor = Math.min(maxArmorFor(state.cyberwareOwned), state.armor + 35);
+      audio.playCash();
+      showBanner(`INSTALLED ${res.upgrade.name.toUpperCase()}`, '#22d3ee', 2.8);
+      saveProgress();
+      openSafehouseMenu(sh);
+    });
+  });
+}
+
 function tryGunShopOrClinic() {
   const shop = findNearestGunShop(state.playerPos.x, state.playerPos.z, 9);
   if (shop) { openGunShopMenu(shop); return true; }
   const clinic = findNearestGenderClinic(state.playerPos.x, state.playerPos.z, 9);
   if (clinic) { openClinicMenu(clinic); return true; }
+  const safehouse = findNearestSafehouse(state.playerPos.x, state.playerPos.z, 8.5);
+  if (safehouse) { openSafehouseMenu(safehouse); return true; }
   return false;
 }
 
@@ -3194,15 +3757,22 @@ function scoreRangeShot() {
 const keys = new Set();
 let mouseDown = false;
 let dragging = false;
-let pointerLockAttempted = false;
-let fallbackAimMoved = false;
+let pointerLockPending = false;
+let pointerLockUnavailable = false;
 let lastMouseX = 0, lastMouseY = 0;
 
 window.addEventListener('keydown', (e) => {
   if (!state.started || graphicsLost) return;
   const code = e.code;
+  if (code === 'Space' || code.startsWith('Arrow') || (e.ctrlKey && code === 'KeyW')) {
+    e.preventDefault();
+  }
   // Slice 13: H opens help, Esc/P pauses (Esc resumes). Help closes first.
   // Phone closes first on Esc/U (never pauses through it).
+  if (state.dialogueOpen && code === 'Escape') {
+    closeNpcDialogue();
+    return;
+  }
   if (code === 'KeyH' && !e.repeat && !state.mapOpen && !state.phoneOpen && !state.showcaseOpen) {
     toggleHelp();
     return;
@@ -3279,7 +3849,9 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyX') {
     if (!e.repeat && !state.mapOpen && !state.paused && !state.helpOpen) {
       const s = placeStarterNearPlayer(6);
-      showBanner(s ? `${s.spec.name.toUpperCase()} RECALLED TO YOUR POSITION` : 'NO STARTER SET — ENTER A RIDE THEN PRESS G', s ? '#22c55e' : '#f97316', 2.4);
+      const message = s ? `${s.spec.name.toUpperCase()} PARKED NEARBY`
+        : getStarterVehicle() ? 'NO CLEAR SPACE TO PARK NEARBY' : 'NO STARTER SET — ENTER A RIDE THEN PRESS G';
+      showBanner(message, s ? '#22c55e' : '#f97316', 2.4);
     }
     return;
   }
@@ -3293,7 +3865,7 @@ window.addEventListener('keydown', (e) => {
 
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
-    if (!tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk()) toggleVehicle();
+    if (!tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
   } else if (code === 'KeyV' || code === 'KeyC') {
     state.firstPerson = !state.firstPerson;
     camTransition = 0.25;
@@ -3310,8 +3882,16 @@ window.addEventListener('keydown', (e) => {
   } else if (code === 'KeyT') {
     toggleTaxiJob();
   } else if (code === 'KeyL') {
-    state.dayPhase = (state.dayPhase + 0.16) % 1;
-    showBanner('TIME OF DAY SHIFTED', '#fde68a', 1.5);
+    const todAnchors = [0.38, 0.50, 0.70];
+    let best = 0;
+    let bestD = 1;
+    for (let i = 0; i < todAnchors.length; i++) {
+      const d = Math.min(Math.abs(state.dayPhase - todAnchors[i]), 1 - Math.abs(state.dayPhase - todAnchors[i]));
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    state.dayPhase = todAnchors[(best + 1) % todAnchors.length];
+    const labels = ['AFTERNOON', 'SUNSET', 'NEON NIGHT'];
+    showBanner(`TIME OF DAY · ${labels[(best + 1) % labels.length]}`, '#fde68a', 1.5);
   } else if (code === 'KeyK') {
     const raining = worldSys.toggleRain();
     showBanner(raining ? 'WEATHER: NEON RAIN' : 'WEATHER: CLEAR SKY', '#38bdf8', 1.8);
@@ -3325,32 +3905,42 @@ window.addEventListener('keydown', (e) => {
   else if (code === 'BracketRight') selectWeapon(state.weaponIdx + 1);
 });
 
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-
-canvas.addEventListener('mousedown', (e) => {
-  if (!state.started || state.mapOpen || state.phoneOpen) return;
-  audio.ensureCtx();
-  if (e.button === 0) {
-    const locked = document.pointerLockElement === canvas;
-    if (!locked && !pointerLockAttempted && !fallbackAimMoved) {
-      // The first click only acquires pointer lock. If lock is unavailable,
-      // the next click fires, and right-drag can aim before that first shot.
-      pointerLockAttempted = true;
-      try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (err) { /* click-to-fire remains available */ }
-      return;
-    }
-    fallbackAimMoved = false;
-    dragging = true;
-    lastMouseX = e.clientX;
-    lastMouseY = e.clientY;
-    mouseDown = true;
-    if (!state.playerVehicle || state.playerVehicle.spec.allowDriveby) fireWeapon();
-  }
-}, { capture: true });
+window.addEventListener('keyup', (e) => {
+  keys.delete(e.code);
+  if (!keys.has('ShiftLeft') && !keys.has('ShiftRight')) state.isSprinting = false;
+});
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-window.addEventListener('mouseup', (e) => { mouseDown = false; dragging = false; if (e.button === 2) state.aiming = false; }, { capture: true });
+function finishMouseInput(e) {
+  if (e.pointerType !== 'mouse') return;
+  if (e.type === 'pointercancel' || !(e.buttons & 1)) {
+    mouseDown = false;
+    dragging = false;
+  }
+  if (e.type === 'pointercancel' || !(e.buttons & 2)) state.aiming = false;
+}
+window.addEventListener('pointerup', finishMouseInput, { capture: true });
+window.addEventListener('pointercancel', finishMouseInput, { capture: true });
+
+function acceptsCanvasInput() {
+  return state.started && !graphicsLost && !state.mapOpen && !state.phoneOpen &&
+    !state.paused && !state.helpOpen;
+}
+
+function onPointerLockError() {
+  if (!pointerLockPending) return;
+  pointerLockPending = false;
+  pointerLockUnavailable = true;
+}
+
+function beginMouseFire(e) {
+  dragging = document.pointerLockElement !== canvas;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+  mouseDown = true;
+  if (!state.playerVehicle || state.playerVehicle.spec.allowDriveby) fireWeapon();
+}
 
 function applyLook(yaw, pitch) {
   if (state.showcaseOpen && showcaseCar) {
@@ -3367,11 +3957,20 @@ function applyLook(yaw, pitch) {
   }
 }
 
-window.addEventListener('mousemove', (e) => {
-  if (!state.started || state.mapOpen || state.phoneOpen) return;
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || !acceptsCanvasInput()) return;
+  // A mouse with one button already held reports the next press or release
+  // as pointermove. Keep fire and aim independent when both buttons are used.
+  if (e.button !== -1) {
+    finishMouseInput(e);
+    if (e.target === canvas || document.pointerLockElement === canvas) {
+      if (e.button === 0 && (e.buttons & 1)) beginMouseFire(e);
+      if (e.button === 2 && (e.buttons & 2)) state.aiming = true;
+    }
+  }
   if (document.pointerLockElement === canvas) {
     applyLook(e.movementX * 0.0024, e.movementY * 0.0022);
-  } else if (dragging) {
+  } else if (dragging && !aimLookPointer) {
     applyLook((e.clientX - lastMouseX) * 0.004, (e.clientY - lastMouseY) * 0.003);
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
@@ -3381,24 +3980,45 @@ window.addEventListener('mousemove', (e) => {
 let aimLookPointer = null;
 let vehicleLookPointer = null;
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button === 2 && !state.mapOpen && !aimLookPointer) {
+  if (!acceptsCanvasInput()) return;
+  if (e.pointerType === 'mouse' && e.button === 2 && !aimLookPointer) {
     // Dedicated right-drag aim/look works without pointer lock and does not fire.
     // Holding right mouse is also aim-down-sights (desktop + touch-drag).
     e.preventDefault();
-    if (state.started) state.aiming = true;
-    aimLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    canvas.setPointerCapture(e.pointerId);
+    state.aiming = true;
+    if (document.pointerLockElement !== canvas) {
+      aimLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    }
     return;
   }
-  if (e.button !== 0 || (!state.playerVehicle && !state.showcaseOpen) || state.mapOpen || state.phoneOpen || vehicleLookPointer) return;
+  if (e.button !== 0) return;
+  if (e.pointerType === 'mouse') {
+    audio.ensureCtx();
+    if (pointerLockPending) return;
+    if (document.pointerLockElement !== canvas && !pointerLockUnavailable && canvas.requestPointerLock) {
+      // Babylon can suppress compatibility mouse events. Request capture from
+      // the trusted pointer event while the user gesture is still active.
+      pointerLockPending = true;
+      try {
+        canvas.requestPointerLock()?.catch(onPointerLockError);
+        return;
+      } catch {
+        onPointerLockError();
+      }
+    }
+    beginMouseFire(e);
+    return;
+  }
+  if ((!state.playerVehicle && !state.showcaseOpen) || vehicleLookPointer) return;
   vehicleLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 }, { capture: true });
 canvas.addEventListener('pointermove', (e) => {
-  if (aimLookPointer?.id === e.pointerId && !state.mapOpen && !state.phoneOpen) {
+  if (!acceptsCanvasInput()) return;
+  if (aimLookPointer?.id === e.pointerId && document.pointerLockElement !== canvas) {
     const dx = e.clientX - aimLookPointer.x;
     const dy = e.clientY - aimLookPointer.y;
-    if (dx || dy) fallbackAimMoved = true;
     applyLook(dx * 0.004, dy * 0.003);
     aimLookPointer.x = e.clientX;
     aimLookPointer.y = e.clientY;
@@ -3456,13 +4076,20 @@ function releaseGameplayInputs() {
   if (pointerId != null && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
 }
 
-window.addEventListener('blur', releaseGameplayInputs);
+window.addEventListener('blur', () => {
+  releaseGameplayInputs();
+  pointerLockUnavailable = false;
+});
 document.addEventListener('pointerlockchange', () => {
+  pointerLockPending = false;
+  pointerLockUnavailable = false;
   if (document.pointerLockElement !== canvas) {
-    mouseDown = false;
-    dragging = false;
+    releaseGameplayInputs();
+  } else if (!acceptsCanvasInput()) {
+    document.exitPointerLock();
   }
 });
+document.addEventListener('pointerlockerror', onPointerLockError);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseGameplayInputs();
   updateAudioPause();
@@ -3531,7 +4158,8 @@ function drawCurrentFullMap() {
     waypoint: getActiveWaypoint(),
     gunShops: GUN_SHOPS,
     firingRanges: FIRING_RANGES,
-    drones: [...worldSys.drones, ...charMgr.drones]
+    unlockedSafehouses: state.unlockedSafehouses,
+    drones: [...(worldSys.drones || [])]
   });
 }
 
@@ -3619,12 +4247,33 @@ function refreshPhoneStatus() {
 function renderPhoneFleet() {
   const host = ui.phoneFleetList;
   if (!host) return;
-  const rows = (state.ownedFleet || []).map((e) => {
+  const favs = normalizeFavoriteUids(state.fleetFavoriteUids);
+  const ordered = [...(state.ownedFleet || [])].sort((a, b) => {
+    const af = favs.includes(a.uid) ? 0 : 1;
+    const bf = favs.includes(b.uid) ? 0 : 1;
+    return af - bf;
+  });
+  const rows = ordered.map((e) => {
     const live = vehicleMgr.vehicles.find((c) => c && ensureVehicleUid(c) === e.uid);
     const active = e.uid === state.starterVehicleUid;
-    return `<button data-fleet-uid="${e.uid}"><strong>${e.typeId.toUpperCase()}${active ? ' · STARTER' : ''}</strong><span>${live ? `HULL ${Math.round(live.hp)}/${live.maxHp}` : 'IN STORAGE'} · ${e.paintId || 'stock'}</span></button>`;
+    const fav = favs.includes(e.uid);
+    return `<div class="phone-fleet-row" style="display:flex;gap:6px;align-items:stretch;margin-bottom:6px">
+      <button type="button" data-fleet-fav="${e.uid}" title="Favorite (max ${FLEET_FAVORITES_MAX})" style="min-width:44px">${fav ? '★' : '☆'}</button>
+      <button type="button" data-fleet-uid="${e.uid}" style="flex:1;text-align:left"><strong>${e.typeId.toUpperCase()}${active ? ' · STARTER' : ''}${fav ? ' · FAV' : ''}</strong><span>${live ? `HULL ${Math.round(live.hp)}/${live.maxHp}` : 'IN STORAGE'} · ${e.paintId || 'stock'}</span></button>
+    </div>`;
   }).join('');
   host.innerHTML = rows || '<p class="phone-hint">No owned rides yet — press F near a parked car.</p>';
+  if (rows) host.insertAdjacentHTML('beforeend', `<p class="phone-hint">★ favorites pin to the top (${favs.length}/${FLEET_FAVORITES_MAX}). Tap a ride to set starter.</p>`);
+  host.querySelectorAll('[data-fleet-fav]').forEach((b) => {
+    b.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      state.fleetFavoriteUids = toggleFavoriteUid(state.fleetFavoriteUids, b.dataset.fleetFav);
+      state.phoneTap = 1;
+      saveProgress();
+      renderPhoneFleet();
+      showBanner(state.fleetFavoriteUids.includes(b.dataset.fleetFav) ? 'FAVORITE SAVED' : 'FAVORITE CLEARED', '#22d3ee', 1.6);
+    });
+  });
   host.querySelectorAll('[data-fleet-uid]').forEach((b) => {
     b.addEventListener('click', () => {
       state.starterVehicleUid = b.dataset.fleetUid;
@@ -3641,7 +4290,7 @@ function renderPhoneFleet() {
 function renderPhoneServices() {
   const host = ui.phoneServiceList;
   if (!host || host.childElementCount) return;
-  for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS]]) {
+  for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS], ['Safehouse', SAFEHOUSES]]) {
     for (const location of locations) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -3814,6 +4463,7 @@ function togglePause(force) {
     if (document.pointerLockElement === canvas) document.exitPointerLock?.();
     document.getElementById('pause-resume')?.focus();
     try { audio.playPause?.(); } catch { /* optional cue */ }
+    saveProgress();
   }
   updateAudioPause();
 }
@@ -3840,7 +4490,7 @@ function updateMapLists() {
   updateCareerDossier();
   const services = document.getElementById('map-service-list');
   if (!services.childElementCount) {
-    for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS]]) {
+    for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS], ['Safehouse', SAFEHOUSES]]) {
       for (const location of locations) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -3864,9 +4514,13 @@ function updateMapLists() {
       const record = m.steps[0].type === 'checkpoint' && state.raceBest !== null ? ' · BEST ' + formatRaceTime(state.raceBest) : '';
       const career = m.type === 'gig' ? careerInfo(m.id) : null;
       const careerTag = career ? ` · ${career.rankName} ×${career.mult}` : '';
-      return `<button class="gig-btn ${active ? 'active' : ''} ${done ? 'done' : ''}" data-midx="${i}" ${cd > 0 ? 'disabled' : ''}>
-        <strong>${m.title}</strong>
+      const saga = CAMPAIGN_BY_ID[m.id];
+      const blurb = saga?.briefLong || m.brief || m.objectiveText || '';
+      const actTag = saga?.sagaAct ? ` · ACT ${saga.sagaAct}` : '';
+      return `<button class="gig-btn ${active ? 'active' : ''} ${done ? 'done' : ''}" data-midx="${i}" ${cd > 0 ? 'disabled' : ''} title="${String(blurb).replace(/"/g, '&quot;')}">
+        <strong>${m.title}${actTag}</strong>
         <span>${m.giver} · ₡${m.reward}${careerTag} · ${action}${record}</span>
+        <small style="display:block;color:#94a3b8;margin-top:4px">${String(blurb).slice(0, 140)}${blurb.length > 140 ? '…' : ''}</small>
       </button>`;
     }).join('');
     ui.missionList.querySelectorAll('.gig-btn').forEach(btn => {
@@ -3934,87 +4588,111 @@ function updateCareerDossier() {
 
 // ---- Title-screen gender picker (play as Male / Female / Trans Woman) ----
 (function initGenderPicker() {
-  const host = document.querySelector('#overlay .title-card');
-  if (!host || document.getElementById('ggd-gender-pick')) return;
-  const wrap = document.createElement('div');
-  wrap.id = 'ggd-gender-pick';
-  wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', 'Choose your envoy');
-  wrap.style.cssText = 'margin:12px 0;padding:10px;border:1px solid rgba(244,114,182,0.4);border-radius:10px;background:rgba(12,20,36,0.6)';
-  const title = document.createElement('div');
-  title.innerHTML = '<strong>CHOOSE YOUR ENVOY</strong> <small style="color:#94a3b8">(change anytime at a clinic — free)</small>';
-  title.style.marginBottom = '8px';
-  wrap.appendChild(title);
-  const row = document.createElement('div');
-  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
-  for (const g of GENDER_OPTIONS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.genderPick = g.id;
-    b.textContent = `${g.label} · ${g.pronouns}`;
-    b.title = g.desc;
-    b.style.cssText = 'flex:1;min-width:140px;padding:8px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:#0b1526;color:#f1f5f9;cursor:pointer';
-    if (g.id === state.genderId) { b.style.outline = '2px solid #f472b6'; }
-    b.addEventListener('click', () => {
-      state.genderId = applyGenderToAvatar(charMgr, g.id);
-      saveProgress();
-      for (const x of row.querySelectorAll('[data-gender-pick]')) x.style.outline = '';
-      b.style.outline = '2px solid #f472b6';
-    });
-    row.appendChild(b);
+  try {
+    const host = document.querySelector('#overlay .title-card');
+    if (!host || document.getElementById('ggd-gender-pick')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'ggd-gender-pick';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', 'Choose your envoy');
+    wrap.style.cssText = 'margin:12px 0;padding:10px;border:1px solid rgba(244,114,182,0.4);border-radius:10px;background:rgba(12,20,36,0.6)';
+    const title = document.createElement('div');
+    title.innerHTML = '<strong>CHOOSE YOUR ENVOY</strong> <small style="color:#94a3b8">(change anytime at a clinic — free)</small>';
+    title.style.marginBottom = '8px';
+    wrap.appendChild(title);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+    for (const g of GENDER_OPTIONS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.genderPick = g.id;
+      b.textContent = `${g.label} · ${g.pronouns}`;
+      b.setAttribute('aria-pressed', String(g.id === state.genderId));
+      b.title = g.desc;
+      b.style.cssText = 'flex:1;min-width:140px;padding:8px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:#0b1526;color:#f1f5f9;cursor:pointer';
+      if (g.id === state.genderId) { b.style.outline = '2px solid #f472b6'; }
+      b.addEventListener('click', () => {
+        state.genderId = applyGenderToAvatar(charMgr, g.id);
+        saveProgress();
+        for (const x of row.querySelectorAll('[data-gender-pick]')) {
+          x.style.outline = '';
+          x.setAttribute('aria-pressed', 'false');
+        }
+        b.style.outline = '2px solid #f472b6';
+        b.setAttribute('aria-pressed', 'true');
+      });
+      row.appendChild(b);
+    }
+    wrap.appendChild(row);
+    // start-btn lives inside .mode-choices — insert before that row, not the button itself
+    const modeChoices = host.querySelector('.mode-choices');
+    if (modeChoices) host.insertBefore(wrap, modeChoices);
+    else host.appendChild(wrap);
+  } catch (err) {
+    console.warn('initGenderPicker skipped', err);
   }
-  wrap.appendChild(row);
-  const startBtn = document.getElementById('start-btn');
-  host.insertBefore(wrap, startBtn);
 })();
 
 // ---- Title-screen starter picker + spawn-with-starter toggle (mirrors initGenderPicker pattern) ----
 (function initStarterPicker() {
-  const host = document.querySelector('#overlay .title-card');
-  if (!host || document.getElementById('ggd-starter-pick')) return;
-  const wrap = document.createElement('div');
-  wrap.id = 'ggd-starter-pick';
-  wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', 'Choose your starter ride');
-  wrap.style.cssText = 'margin:12px 0;padding:10px;border:1px solid rgba(56,189,248,0.4);border-radius:10px;background:rgba(12,20,36,0.6)';
-  const title = document.createElement('div');
-  title.innerHTML = '<strong>CHOOSE YOUR STARTER</strong> <small style=color:#94a3b8>(G in-game re-sets it · X recalls it)</small>';
-  title.style.marginBottom = '8px';
-  wrap.appendChild(title);
-  const row = document.createElement('div');
-  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
-  for (const def of STARTER_FLEET_DEF) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.starterPick = def.typeId;
-    b.textContent = def.label;
-    b.title = def.label;
-    b.style.cssText = 'flex:1;min-width:140px;padding:8px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:#0b1526;color:#f1f5f9;cursor:pointer';
-    b.addEventListener('click', () => {
-      const cand = findStarterCandidate(vehicleMgr.vehicles, def.typeId);
-      if (cand && !state.ownedVehicles.includes(vehicleFingerprint(cand))) {
-        state.ownedVehicles.push(vehicleFingerprint(cand));
-        grantVehicleOwnership(cand);
-      }
-      const target = cand || getStarterVehicle();
-      if (target) { setStarterVehicle(target, true); showBanner(`${target.spec.name.toUpperCase()} SET AS STARTER`, '#22c55e', 2.2); }
-      for (const x of row.querySelectorAll('[data-starter-pick]')) x.style.outline = '';
-      b.style.outline = '2px solid #38bdf8';
-      saveProgress();
-    });
-    row.appendChild(b);
+  try {
+    const host = document.querySelector('#overlay .title-card');
+    if (!host || document.getElementById('ggd-starter-pick')) return;
+    autoAdoptStarter();
+    const selectedStarter = getStarterVehicle();
+    const wrap = document.createElement('div');
+    wrap.id = 'ggd-starter-pick';
+    wrap.setAttribute('role', 'group');
+    wrap.setAttribute('aria-label', 'Choose your starter ride');
+    wrap.style.cssText = 'margin:12px 0;padding:10px;border:1px solid rgba(56,189,248,0.4);border-radius:10px;background:rgba(12,20,36,0.6)';
+    const title = document.createElement('div');
+    title.innerHTML = '<strong>CHOOSE YOUR STARTER</strong> <small style=color:#94a3b8>(G in-game re-sets it · X recalls it)</small>';
+    title.style.marginBottom = '8px';
+    wrap.appendChild(title);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+    for (const def of STARTER_FLEET_DEF) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.starterPick = def.typeId;
+      b.textContent = def.label;
+      b.title = def.label;
+      b.setAttribute('aria-pressed', String(selectedStarter?.spec.id === def.typeId));
+      b.style.cssText = 'flex:1;min-width:140px;padding:8px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:#0b1526;color:#f1f5f9;cursor:pointer';
+      if (selectedStarter?.spec.id === def.typeId) b.style.outline = '2px solid #38bdf8';
+      b.addEventListener('click', () => {
+        const cand = findStarterCandidate(vehicleMgr.vehicles, def.typeId);
+        if (cand && !state.ownedVehicles.includes(vehicleFingerprint(cand))) {
+          state.ownedVehicles.push(vehicleFingerprint(cand));
+          grantVehicleOwnership(cand);
+        }
+        const target = cand || getStarterVehicle();
+        if (target) { setStarterVehicle(target, true); showBanner(`${target.spec.name.toUpperCase()} SET AS STARTER`, '#22c55e', 2.2); }
+        for (const x of row.querySelectorAll('[data-starter-pick]')) {
+          x.style.outline = '';
+          x.setAttribute('aria-pressed', 'false');
+        }
+        b.style.outline = '2px solid #38bdf8';
+        b.setAttribute('aria-pressed', 'true');
+        saveProgress();
+      });
+      row.appendChild(b);
+    }
+    wrap.appendChild(row);
+    const opt = document.createElement('label');
+    opt.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:8px;color:#e2e8f0;cursor:pointer';
+    const box = document.createElement('input');
+    box.type = 'checkbox'; box.id = 'ggd-spawn-with-starter'; box.checked = !!state.spawnWithStarter;
+    box.addEventListener('change', () => { state.spawnWithStarter = box.checked; saveProgress(); });
+    opt.appendChild(box);
+    opt.appendChild(document.createTextNode('Spawn with starter beside me (Start + respawn)'));
+    wrap.appendChild(opt);
+    const modeChoices = host.querySelector('.mode-choices');
+    if (modeChoices) host.insertBefore(wrap, modeChoices);
+    else host.appendChild(wrap);
+  } catch (err) {
+    console.warn('initStarterPicker skipped', err);
   }
-  wrap.appendChild(row);
-  const opt = document.createElement('label');
-  opt.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:8px;color:#e2e8f0;cursor:pointer';
-  const box = document.createElement('input');
-  box.type = 'checkbox'; box.id = 'ggd-spawn-with-starter'; box.checked = !!state.spawnWithStarter;
-  box.addEventListener('change', () => { state.spawnWithStarter = box.checked; saveProgress(); });
-  opt.appendChild(box);
-  opt.appendChild(document.createTextNode('Spawn with starter beside me (Start + respawn)'));
-  wrap.appendChild(opt);
-  const startBtn = document.getElementById('start-btn');
-  host.insertBefore(wrap, startBtn);
 })();
 
 // ---- HUD & Title Buttons ----
@@ -4098,7 +4776,15 @@ document.getElementById('showcase-siren')?.addEventListener('click', () => {
 });
 document.getElementById('showcase-close')?.addEventListener('click', () => closeShowcase());
 document.getElementById('btn-time').addEventListener('click', () => {
-  state.dayPhase = (state.dayPhase + 0.16) % 1;
+  const todAnchors = [0.38, 0.50, 0.70];
+  let best = 0, bestD = 1;
+  for (let i = 0; i < todAnchors.length; i++) {
+    const d = Math.min(Math.abs(state.dayPhase - todAnchors[i]), 1 - Math.abs(state.dayPhase - todAnchors[i]));
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  state.dayPhase = todAnchors[(best + 1) % todAnchors.length];
+  const labels = ['AFTERNOON', 'SUNSET', 'NEON NIGHT'];
+  showBanner(`TIME OF DAY · ${labels[(best + 1) % labels.length]}`, '#fde68a', 1.5);
 });
 document.getElementById('btn-rain')?.addEventListener('click', () => {
   const raining = worldSys.toggleRain();
@@ -4266,8 +4952,6 @@ const graphicsStatus = document.getElementById('graphics-status');
 const graphicsRetry = document.getElementById('graphics-retry');
 engine.onContextLostObservable.add(() => {
   graphicsLost = true;
-  try { scene.unfreezeActiveMeshes(); } catch (err) { /* already unfrozen */ }
-  slice7ActiveDirty = false;
   releaseGameplayInputs();
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   audio.setPaused(true);
@@ -4285,7 +4969,6 @@ engine.onContextRestoredObservable.add(() => {
   }
   lastTime = performance.now();
   resetRenderTiming();
-  slice7FreezeQueued = true; // refreeze after the next evaluated render, never pre-render.
   updateAudioPause();
 });
 
@@ -4303,8 +4986,11 @@ for (const m of scene.meshes) {
 
 engine.runRenderLoop(() => {
   const now = performance.now();
+  // Leave time for the title controls to paint and respond on software WebGL.
+  if (!state.started && isSoftwareGL && now - lastTime < 100) return;
   const frameSeconds = (now - lastTime) / 1000;
   const rawDt = Math.min(0.05, frameSeconds);
+  const hotwireDt = Math.min(0.25, Math.max(rawDt, frameSeconds));
   lastTime = now;
   if (document.hidden || graphicsLost) return;
   if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) sampleRenderTiming(frameSeconds);
@@ -4334,10 +5020,11 @@ engine.runRenderLoop(() => {
   districtHaze += (hazeTarget - districtHaze) * atmosphereBlend;
   stormCover += ((worldSys.isRaining() ? 1 : 0) - stormCover) * atmosphereBlend;
   city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover);
-  city.update(state.time, dt, camera.position, renderScaleIndex);
+  city.update(state.time, dt, camera.position, isSoftwareGL ? 0 : Math.max(0, 3 - renderScaleIndex));
   try { gunShopSys.update(state.time); } catch { /* ignore */ }
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
   try { genderClinicSys.update(state.time); } catch { /* ignore */ }
+  try { safehouseSys.update(state.time); } catch { /* ignore */ }
   skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover);
   // Slice 7: ease hemi/dir intensity + dir direction off the same daylight value the sky uses.
   const slice7Daylight = Math.max(0, Math.min(1, (Math.sin(state.dayPhase * Math.PI * 2) + 0.25) / 1.1));
@@ -4375,9 +5062,17 @@ engine.runRenderLoop(() => {
 
   if (state.raceElapsed !== null) state.raceElapsed += dt;
 
-  const regenTime = Math.max(0, dt - state.healthRegenDelay);
-  state.healthRegenDelay = Math.max(0, state.healthRegenDelay - dt);
-  state.hp = Math.min(MAX_PLAYER_HP, state.hp + regenTime * HEALTH_REGEN_PER_SECOND);
+  // FLATLINED → med-drone evac after FLATLINE_EVAC_DELAY (hp stays 0 for telemetry / death cam).
+  if (state.flatlineTimer > 0) {
+    state.flatlineTimer = Math.max(0, state.flatlineTimer - dt);
+    if (state.flatlineTimer <= 0) wastedFlow();
+  }
+
+  if (state.flatlineTimer <= 0) {
+    const regenTime = Math.max(0, dt - state.healthRegenDelay);
+    state.healthRegenDelay = Math.max(0, state.healthRegenDelay - dt);
+    state.hp = Math.min(MAX_PLAYER_HP, state.hp + regenTime * HEALTH_REGEN_PER_SECOND);
+  }
 
   // Banner countdown
   if (state.bannerTimer > 0) {
@@ -4387,6 +5082,7 @@ engine.runRenderLoop(() => {
 
   // Controls snapshot
   const wantsSprintInput = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost;
+  const cwMods = cyberwareMods(state.cyberwareOwned);
   const controls = {
     forward: keys.has('KeyW') || keys.has('ArrowUp') || touchState.moveY > 0.25,
     back: keys.has('KeyS') || keys.has('ArrowDown') || touchState.moveY < -0.25,
@@ -4397,13 +5093,15 @@ engine.runRenderLoop(() => {
     jump: keys.has('Space') || touchState.ascend || touchState.jumpPressed,
     handbrake: keys.has('Space'),
     ascend: keys.has('Space') || touchState.ascend,
-    descend: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyQ') || keys.has('KeyX') || touchState.descend
+    descend: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyQ') || keys.has('KeyX') || touchState.descend,
+    turboRechargeMult: cwMods.rechargeMult,
+    senseMult: cwMods.senseMult
   };
 
   touchState.jumpPressed = false;
 
-  // Slice 4: BUSTED freeze — ignore all controls while the fade holds.
-  if (state.bustFreeze > 0) {
+  // Slice 4: BUSTED / FLATLINED freeze — ignore all controls while the fade / death cam holds.
+  if (state.bustFreeze > 0 || state.flatlineTimer > 0) {
     for (const k of Object.keys(controls)) controls[k] = false;
   }
 
@@ -4454,7 +5152,10 @@ engine.runRenderLoop(() => {
     const canSprint = wantsSprintInput && moving && state.stamina > 1 && state.fireCd <= 0;
     state.isSprinting = canSprint;
     controls.sprint = canSprint;
-    if (canSprint) state.stamina = Math.max(0, state.stamina - STAMINA_DRAIN_PER_SECOND * dt);
+    if (canSprint) {
+      const drain = STAMINA_DRAIN_PER_SECOND / Math.max(0.5, cyberwareMods(state.cyberwareOwned).sprintMult);
+      state.stamina = Math.max(0, state.stamina - drain * dt);
+    }
     else state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * dt);
     const spd = controls.sprint ? 14.8 : 8.8;
 
@@ -4505,10 +5206,19 @@ engine.runRenderLoop(() => {
         worldSys.spawnDustBurst(state.playerPos, 5, 2.2);
       }
 
+      const fromY = state.playerPos.y;
       const prevVy = state.playerVel.y;
       state.playerVel.y -= 28 * dt;
       state.playerPos.y += state.playerVel.y * dt;
-      const floorY = (city.getSurfaceHeight ? city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, state.playerPos.y, 0.55) : 0) + 0.12;
+      const stepHeight = state.playerGrounded ? 0.45 : 0.02;
+      const floorY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, fromY - 0.12, 0.55, stepHeight) + 0.12;
+      if (state.playerVel.y > 0) {
+        const ceiling = city.getCeilingHeight(state.playerPos.x, state.playerPos.z, fromY + 1.9, 0.65);
+        if (state.playerPos.y + 1.9 > ceiling) {
+          state.playerPos.y = ceiling - 1.9;
+          state.playerVel.y = 0;
+        }
+      }
       if (state.playerPos.y <= floorY) {
         if (!state.playerGrounded && prevVy < -5) {
           const impact = Math.min(1.6, Math.abs(prevVy) / 11);
@@ -4725,22 +5435,53 @@ engine.runRenderLoop(() => {
   }
 
   // ---- Update Skyline Traffic, Metro-Sec Drones, Rain & VFX ----
-  worldSys.update(dt, state.time, state.playerPos, state.wanted, (drone) => {
+  // worldSys owns pursuit aerials; outdoorWanted/heat go to 0 while indoors.
+  worldSys.update(dt, state.time, state.playerPos, outdoorWantedLevel(), (drone) => {
     const target = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.0, state.playerPos.z);
     const dir = target.subtract(drone.pos).normalize();
     dir.x += (Math.random() - 0.5) * 0.06;
     dir.z += (Math.random() - 0.5) * 0.06;
     spawnProjectile(drone.pos.clone(), dir.scale(58), 9 + state.wanted * 2, [1.0, 0.25, 0.25], 'cop', 1.8);
   }, {
-    heatState: state.heatState,
+    heatState: aerialHeatStateForWorld(),
     weatherBias: district.weatherBias || 'clear'
   });
   city.setRoadWetness(worldSys.getRoadWetness());
   vehicleMgr.updateHeadlights(state.playerVehicle, state.dayPhase, stormCover);
 
-  // ---- Update Civilians, Metro-Sec Enforcers & Aerial Pursuit Drones ----
+  // ---- Potomac energy barricades (4–5★): hard-stop + hull chip ----
+  if (state.playerVehicle && typeof worldSys.getActiveBridgeBarricades === 'function') {
+    const blocks = worldSys.getActiveBridgeBarricades();
+    const v = state.playerVehicle;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      const dx = v.pos.x - b.x;
+      const dz = v.pos.z - b.z;
+      const cos = Math.cos(-(b.rotY || 0));
+      const sin = Math.sin(-(b.rotY || 0));
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      if (Math.abs(lx) < (b.halfW || 5) + 1.4 && Math.abs(lz) < (b.halfD || 0.85) + 1.4) {
+        const speed = Math.abs(v.speed || 0);
+        v.speed *= -0.32;
+        if (v.vel) { v.vel.x *= -0.45; v.vel.z *= -0.45; }
+        if (speed > 7) {
+          damageVehicle(v, Math.round(10 + speed * 0.85));
+          addTrauma(Math.min(0.55, 0.22 + speed / 40));
+          worldSys.spawnSparks(v.pos, 'cyan', 10);
+          if (state.promptCooldown <= 0) {
+            showBanner('METRO-SEC ENERGY BARRICADE — FIND ANOTHER BRIDGE', '#f97316', 2.4);
+            state.promptCooldown = 2.2;
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // ---- Update Civilians, Metro-Sec Enforcers (aerials owned by worldSys) ----
   charMgr.update(
-    dt, state.time, state.playerPos, state.playerVehicle, state.wanted,
+    dt, state.time, state.playerPos, state.playerVehicle, outdoorWantedLevel(),
     (cop) => {
       const target = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.2, state.playerPos.z);
       const startY = cop.isDrone ? cop.pos.y - 0.25 : cop.pos.y + 1.4;
@@ -4751,7 +5492,8 @@ engine.runRenderLoop(() => {
       spawnProjectile(start, dir.scale(52), 7 + state.wanted * 2, [1, 0.22, 0.18], 'cop', 1.5);
     },
     (victim) => {
-      addCash(40);
+      const killPay = economyPayout(ECONOMY.killPayout, 40);
+      addCash(killPay);
       audio.playCash();
       addTrauma(0.32);
       triggerHitStop(0.028);
@@ -4765,11 +5507,16 @@ engine.runRenderLoop(() => {
         audio.playFleshHit?.(true);
         // Vehicular manslaughter only counts if witnessed or phoned in.
         charMgr.witnessCrime(victim.pos.x, victim.pos.z, 'vehicular');
+        state.playerStats.kills++;
+        noteMissionKill(victim.pos.x, victim.pos.z);
       }
     },
-    (heatCtx.heat = state.heat, heatCtx.heatState = state.heatState,
-      heatCtx.noiseEvent = state.noiseEvent, heatCtx.lastKnownPos = state.lastKnownPos,
+    (heatCtx.heat = isIndoors() ? 0 : state.heat,
+      heatCtx.heatState = isIndoors() ? 'clean' : state.heatState,
+      heatCtx.noiseEvent = isIndoors() ? null : state.noiseEvent,
+      heatCtx.lastKnownPos = isIndoors() ? null : state.lastKnownPos,
       heatCtx.searchTimer = state.searchTimer,
+      heatCtx.suppressDrones = true, // worldSys owns Metro-Sec aerial pursuit
       heatCtx.onCrimeWitnessed = handleCrimeWitnessed, heatCtx.onNpcVoice = handleNpcVoice,
       heatCtx.onPhoneStarted = handlePhoneStarted, heatCtx.onPhoneReported = handlePhoneReported,
       heatCtx.onPhoneStopped = handlePhoneStopped, heatCtx)
@@ -4799,24 +5546,23 @@ engine.runRenderLoop(() => {
       p.pos.x += p.waveX * shift;
       p.pos.z += p.waveZ * shift;
     }
-    const hitX = p.pos.x;
-    const hitZ = p.pos.z;
-    let wallHit = city.resolveCircleCollision(p.pos, 0.25 * p.size, 0.5);
-    if (wallHit && p.bounces > 0 && p.life > 0) {
-      const dx = p.pos.x - hitX;
-      const dz = p.pos.z - hitZ;
-      const length = Math.hypot(dx, dz);
-      if (length > 0.001) {
-        const normalX = dx / length;
-        const normalZ = dz / length;
-        const inward = p.vel.x * normalX + p.vel.z * normalZ;
-        if (inward < 0) {
-          p.vel.x -= 2 * inward * normalX;
-          p.vel.z -= 2 * inward * normalZ;
-          p.bounces--;
-          wallHit = false;
-          worldSys.spawnSparks(p.pos, 'cyan', 4);
-        }
+    const contact = city.sweepProjectile(previousPosition, p.pos, 0.275 * p.size);
+    let wallHit = !!contact;
+    if (contact) {
+      const { t, normalX, normalY, normalZ } = contact;
+      BABYLON.Vector3.LerpToRef(previousPosition, p.pos, t, p.pos);
+      const inward = p.vel.x * normalX + p.vel.y * normalY + p.vel.z * normalZ;
+      if (inward < 0 && p.bounces > 0 && p.life > 0) {
+        p.vel.x -= 2 * inward * normalX;
+        p.vel.y -= 2 * inward * normalY;
+        p.vel.z -= 2 * inward * normalZ;
+        // Step off the contact plane so the next sweep can leave it.
+        p.pos.x += 0.002 * normalX;
+        p.pos.y += 0.002 * normalY;
+        p.pos.z += 0.002 * normalZ;
+        p.bounces--;
+        wallHit = false;
+        worldSys.spawnSparks(p.pos, 'cyan', 4);
       }
     }
     if (p.effect?.lob && p.pos.y < 0.15) {
@@ -4956,30 +5702,31 @@ engine.runRenderLoop(() => {
   if (bustOverlay) bustOverlay.style.opacity = state.bustFreeze > 0 ? '0.55' : '0';
   if (state.wanted > 0 || state.heat > 0) {
     state.playerStats.timeWanted += dt;
+    const indoorBoost = isIndoors() ? 2.6 : 1;
     if (state.heatState === 'pursuit' || state.heatState === 'witnessed') {
-      state.searchTimer -= dt;
+      state.searchTimer -= dt * indoorBoost;
       state.wantedCooldown = Math.max(0, state.searchTimer); // migration alias
       if (state.searchTimer <= 0) state.heatState = 'search';
     } else if (state.heatState === 'search') {
       const decayIdx = state.wanted > 0 ? Math.min(WANTED_TUNING.decayPerSeg.length - 1, state.wanted - 1) : 0;
-      state.heat = Math.max(0, state.heat - WANTED_TUNING.decayPerSeg[decayIdx] * dt);
+      state.heat = Math.max(0, state.heat - WANTED_TUNING.decayPerSeg[decayIdx] * dt * indoorBoost);
       const prevTier = state.wanted;
       state.wanted = deriveWantedTier();
       if (state.wanted === 0 && prevTier > 0) {
         state.heatState = 'evaded';
         state.evadeTimer = 6;
         if (MISSIONS[state.activeMissionIdx]?.steps[state.missionStep]?.type === 'lose_wanted') saveProgress();
-        showBanner('METRO-SEC PURSUIT EVADED', '#22c55e', 2.8);
+        showBanner(isIndoors() ? 'HEAT COOLED INSIDE — METRO-SEC LOST YOU' : 'METRO-SEC PURSUIT EVADED', '#22c55e', 2.8);
       }
     } else if (state.heatState === 'evaded') {
-      state.evadeTimer -= dt;
+      state.evadeTimer -= dt * indoorBoost;
       if (state.evadeTimer <= 0) state.heatState = 'clean';
       if (state.heat <= 0 && state.wanted <= 0) state.heatState = state.evadeTimer <= 0 ? 'clean' : 'evaded';
     }
   }
 
   // ---- Slice 4: BUSTED on cop contact during pursuit (close range, no immunity) ----
-  if (state.heatState === 'pursuit' && state.bustedCooldown <= 0 && state.bustFreeze <= 0) {
+  if (!isIndoors() && state.heatState === 'pursuit' && state.bustedCooldown <= 0 && state.bustFreeze <= 0 && state.flatlineTimer <= 0) {
     for (const cop of charMgr.cops) {
       if (!cop.active || cop.isDrone) continue;
       if (Math.hypot(cop.pos.x - state.playerPos.x, cop.pos.z - state.playerPos.z) < 2.4) {
@@ -5029,9 +5776,10 @@ engine.runRenderLoop(() => {
   }
 
   // ---- Lore Shards Collection ----
+  const shardPickupR = 3.4 * (controls.senseMult || 1);
   for (const item of city.shardMeshes) {
     if (item.collected) continue;
-    if (Math.hypot(item.data.x - state.playerPos.x, item.data.z - state.playerPos.z) < 3.4 && Math.abs(state.playerPos.y - 1.5) < 5.5) {
+    if (Math.hypot(item.data.x - state.playerPos.x, item.data.z - state.playerPos.z) < shardPickupR && Math.abs(state.playerPos.y - 1.5) < 5.5) {
       item.collected = true;
       item.mesh.setEnabled(false);
       state.collectedShards.push(item.data.id);
@@ -5106,7 +5854,7 @@ engine.runRenderLoop(() => {
     if (!hw || hwDist > 7.2 || hw.driver === 'player') {
       state.hotwire = null;
     } else {
-      state.hotwire.t += dt;
+      state.hotwire.t += hotwireDt;
       if (state.hotwire.t >= state.hotwire.dur) {
         const wasOcc = hw.driver === 'ai' || hw.driver === 'police';
         finishEnterVehicle(hw, hw.spec.isPolice, wasOcc);
@@ -5189,6 +5937,7 @@ engine.runRenderLoop(() => {
           addCash(fare);
           audio.playMissionComplete();
           showBanner(`CYBER-CAB FARE COMPLETE · +₡${fare} (TIP +₡${finalTip})`, '#22c55e', 3.5);
+          grantCareerXP('g5', Math.max(18, Math.round(14 + job.distance * 0.35)));
           state.taxiJob = null;
           saveProgress();
         }
@@ -5247,7 +5996,23 @@ engine.runRenderLoop(() => {
         showBanner(needText, '#f97316', 2.5);
         state.promptCooldown = 3;
       }
-      const canFinish = (type !== 'lose_wanted' || state.wanted === 0) && reqOk;
+      if (type === 'channel') {
+        const needHold = Math.max(1.5, objective.step.channelTime || 5);
+        if (nearSurface && reqOk) {
+          state.missionChannel = Math.min(needHold, state.missionChannel + dt);
+          if (state.promptCooldown <= 0 && state.missionChannel < needHold) {
+            showBanner(rewriteChannelPrompt(objective.step, state.missionChannel), '#38bdf8', 1.1);
+            state.promptCooldown = 0.9;
+          }
+        } else {
+          state.missionChannel = Math.max(0, state.missionChannel - dt * 1.6);
+        }
+      }
+      const clearNeed = type === 'clear' ? Math.max(1, objective.step.killCount || 3) : 0;
+      const clearDone = type !== 'clear' || state.missionStepKills >= clearNeed;
+      const photoDone = type !== 'photo' || state.missionPhotoReady;
+      const channelDone = type !== 'channel' || state.missionChannel >= Math.max(1.5, objective.step.channelTime || 5);
+      const canFinish = (type !== 'lose_wanted' || state.wanted === 0) && reqOk && clearDone && photoDone && channelDone;
       const reached = nearSurface && canFinish && (!isRaceGate || isAtRaceGate(objective, gateHeading, state.playerPos));
       if (reached && type === 'race_start') {
         // Slice 5: m3 3-2-1 countdown. False start (leaving the gate) resets to the gate.
@@ -5256,6 +6021,9 @@ engine.runRenderLoop(() => {
         if (wantedOnComplete) addWanted(wantedOnComplete);
         const m = MISSIONS[state.activeMissionIdx];
         state.missionStep++;
+        state.missionStepKills = 0;
+        state.missionPhotoReady = false;
+        state.missionChannel = 0;
         if (state.missionStep < m.steps.length && Number.isFinite(m.steps[state.missionStep].timeLimit)) {
           state.missionTimeLeft = m.steps[state.missionStep].timeLimit;
         }
@@ -5280,15 +6048,7 @@ engine.runRenderLoop(() => {
             } catch { /* voice best-effort */ }
             setTimeout(() => playPlayerVoiceLine(audio, state.genderId, 'combat'), 6500);
           }
-          if (gigInfo) {
-            state.careerXP[m.id] = gigInfo.xp + 60 + 20 * m.steps.length;
-            const after = careerInfo(m.id);
-            if (after.idx > gigInfo.idx) {
-              const msg = `RANK UP · ${after.career.profession} ${after.rankName} · PAY ×${after.mult}`;
-              setTimeout(() => showBanner(msg, '#facc15', 5), 2600);
-              try { setTimeout(() => speakVoice(audio, `Rank up! ${after.career.profession}. ${after.rankName}. Pay multiplied!`, 'dispatch'), 2600); } catch { /* voice best-effort */ }
-            }
-          }
+          if (gigInfo) grantCareerXP(m.id, 60 + 20 * m.steps.length);
           const nextUnfinished = MISSIONS.findIndex((_, offset) => {
             const next = MISSIONS[(state.activeMissionIdx + 1 + offset) % MISSIONS.length];
             return !state.completedMissions.includes(next.id);
@@ -5299,10 +6059,14 @@ engine.runRenderLoop(() => {
             ? MISSIONS[state.activeMissionIdx].timeLimit : null;
         } else {
           audio.playCash();
+          const nextStep = m.steps[state.missionStep];
+          const updated = nextStep?.type === 'clear'
+            ? rewriteClearPrompt(nextStep, 0)
+            : (nextStep?.prompt || 'OBJECTIVE UPDATED');
           try {
             const mid = playMissionCue(audio, m.id, 1);
-            showBanner(mid ? `${VOICE_ROLES[mid.r]?.name || 'FIXER'}: ${mid.t}` : 'OBJECTIVE UPDATED', '#38bdf8', 3.2);
-          } catch { showBanner('OBJECTIVE UPDATED', '#38bdf8', 2.2); }
+            showBanner(mid ? `${VOICE_ROLES[mid.r]?.name || 'FIXER'}: ${mid.t}` : updated, '#38bdf8', 3.2);
+          } catch { showBanner(updated, '#38bdf8', 2.2); }
         }
         saveProgress();
       }
@@ -5494,7 +6258,7 @@ engine.runRenderLoop(() => {
     const mph = vehSpeed * 2.4;
     const speedOpacity = state.playerVehicle
       ? Math.min(0.85, (isBoosting ? 0.55 : 0) + Math.max(0, (mph - 95) / 110))
-      : 0;
+      : (state.isSprinting && onFootSpeed > 5 ? 0.35 : 0);
     ui.speedLines.style.opacity = speedOpacity.toFixed(2);
   }
   if (ui.crosshair && (!state.playerVehicle || state.playerVehicle.spec.allowDriveby)) {
@@ -5521,7 +6285,9 @@ engine.runRenderLoop(() => {
   ui.hpVal.textContent = Math.round(state.hp);
   ui.hpBar.value = state.hp;
   ui.armorVal.textContent = Math.round(state.armor);
-  ui.armorBar.value = state.armor;
+  const armorCap = maxArmorFor(state.cyberwareOwned);
+  ui.armorBar.max = armorCap;
+  ui.armorBar.value = Math.min(armorCap, state.armor);
 
   const curW = WEAPONS[state.weaponIdx];
   ui.weaponName.textContent = curW.name;
@@ -5570,15 +6336,26 @@ engine.runRenderLoop(() => {
   // Slice 5: distinct interact prompts — hijack / hotwire / repair / cloak / gig-pickup / bribe.
   let prompt = '';
   if (!state.playerVehicle) {
+    const interiorPortal = findLandmarkInteriorPortal();
     const nearCar = vehicleMgr.findNearestVehicle(state.playerPos, 7.2);
     const nearKiosk = KIOSKS.find(k => Math.hypot(k.x - state.playerPos.x, k.z - state.playerPos.z) < 6.5);
     const nearGarage = GARAGES.find(g => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 7.2);
     const nearGunShop = findNearestGunShop(state.playerPos.x, state.playerPos.z, 9);
     const nearClinic = nearGunShop ? null : findNearestGenderClinic(state.playerPos.x, state.playerPos.z, 9);
-    if (nearGunShop) {
+    const nearSafehouse = (nearGunShop || nearClinic) ? null : findNearestSafehouse(state.playerPos.x, state.playerPos.z, 8.5);
+    if (interiorPortal) {
+      prompt = interiorPortal.mode === 'enter'
+        ? `[E] ENTER ${interiorPortal.site.name.toUpperCase()}`
+        : `[E] EXIT ${interiorPortal.site.name.toUpperCase()}`;
+    } else if (nearGunShop) {
       prompt = `[E] ${nearGunShop.name} — BUY GUNS · RANGE BEHIND SHOP (BEST ${state.rangeBest})`;
     } else if (nearClinic) {
       prompt = `[E] ${nearClinic.name} — AFFIRM GENDER (CURRENT: ${state.genderId.toUpperCase()}) · FREE`;
+    } else if (nearSafehouse) {
+      const open = isSafehouseUnlocked(nearSafehouse, state.unlockedSafehouses);
+      prompt = open
+        ? `[E] ${nearSafehouse.name} — REST · CYBERWARE (${state.cyberwareOwned.length}/${CYBERWARE_UPGRADES.length})`
+        : `[E] ${nearSafehouse.name} — UNLOCK SAFEHOUSE (₡${nearSafehouse.cost || 0})`;
     } else if (state.hotwire) {
       const hw = vehicleMgr.vehicles.find(v => v.id === state.hotwire.vid);
       const pct = Math.floor(state.hotwire.t / state.hotwire.dur * 100);
@@ -5609,9 +6386,14 @@ engine.runRenderLoop(() => {
         const action = nearCar.spec.canFly ? 'Fly' : 'Drive';
         prompt = `[F] ${action} ${nearCar.spec.name}${tag}`;
       }
-    } else if (objective && !objective.custom && !state.taxiJob && objective.step) {
-      const gd = Math.hypot(objective.x - state.playerPos.x, objective.z - state.playerPos.z);
-      if (gd < 30) prompt = `GIG PICKUP: ${objective.label} — DRIVE INTO THE BEACON`;
+    } else {
+      const talkCiv = findTalkableCivilian(4.5);
+      if (talkCiv) {
+        prompt = `[E] TALK TO ${PED_NAMES_2847[talkCiv.idx % PED_NAMES_2847.length].toUpperCase()}`;
+      } else if (objective && !objective.custom && !state.taxiJob && objective.step) {
+        const gd = Math.hypot(objective.x - state.playerPos.x, objective.z - state.playerPos.z);
+        if (gd < 30) prompt = `GIG PICKUP: ${objective.label} — DRIVE INTO THE BEACON`;
+      }
     }
   } else {
     const nearGarage = GARAGES.find(g => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 7.2);
@@ -5658,7 +6440,14 @@ engine.runRenderLoop(() => {
       const best = (current.step.type === 'checkpoint' || current.step.type === 'race_start') && state.raceBest !== null
         ? ' · BEST ' + formatRaceTime(state.raceBest) : '';
       objectiveDistanceM = Math.hypot(current.x - state.playerPos.x, current.z - state.playerPos.z);
-      missionBodyText = current.step.prompt + cd + limit + clock + best + ` · ${Math.round(objectiveDistanceM)}m`;
+      const clearHud = current.step.type === 'clear'
+        ? rewriteClearPrompt(current.step, state.missionStepKills)
+        : current.step.type === 'channel'
+          ? rewriteChannelPrompt(current.step, state.missionChannel)
+          : current.step.type === 'photo' && state.missionPhotoReady
+            ? 'SCOOP CAPTURED — leave the carpet to sell it'
+            : current.step.prompt;
+      missionBodyText = clearHud + cd + limit + clock + best + ` · ${Math.round(objectiveDistanceM)}m`;
     } else {
       missionTitleText = 'FIXER GIGS';
       missionBodyText = 'Open the map to replay a completed gig.';
@@ -5693,11 +6482,12 @@ engine.runRenderLoop(() => {
       playerVehicle: state.playerVehicle,
       vehicles: vehicleMgr.vehicles,
       cops: charMgr.cops,
-      drones: [...(worldSys.drones || []), ...(charMgr.drones || [])],
+      drones: [...(worldSys.drones || [])],
       wantedLevel: state.wanted,
       waypoint: wp,
       gunShops: GUN_SHOPS,
       firingRanges: FIRING_RANGES,
+      unlockedSafehouses: state.unlockedSafehouses,
       time: state.time
     });
     const instruction = roadInstruction || getFlightInstruction(wp, state.playerVehicle);
@@ -5840,19 +6630,32 @@ window.addEventListener('resize', () => {
         if (typeof pushToast === 'function') pushToast('Cannot fast-travel while wanted!', '#ef4444');
         return;
       }
+      // Refresh unlocked loft markers before hit-test (map may have been open a while).
+      if (typeof minimap.drawFullMap === 'function') drawCurrentFullMap();
       const target = minimap.findFastTravelTarget(e.clientX, e.clientY);
       if (!target) return;
       if (state && state.playerPos) {
-        state.playerPos.x = target.x;
-        state.playerPos.z = target.z;
-        if (state.playerVehicle && state.playerVehicle.mesh) {
-          state.playerVehicle.mesh.position.x = target.x;
-          state.playerVehicle.mesh.position.z = target.z;
+        const floor = city.getSurfaceHeight(target.x, target.z, state.playerPos.y, 0.55);
+        const y = floor + 0.2;
+        state.playerPos.set(target.x, y, target.z);
+        state.playerVel.set(0, 0, 0);
+        if (state.playerVehicle) {
+          const v = state.playerVehicle;
+          v.pos.set(target.x, floor + (v.spec?.canFly ? 0.85 : 0.2), target.z);
+          v.root.position.copyFrom(v.pos);
+          v.speed = 0; v.vel.set(0, 0, 0); v.vy = 0;
         } else if (charMgr && charMgr.playerMesh) {
-          charMgr.playerMesh.position.x = target.x;
-          charMgr.playerMesh.position.z = target.z;
+          charMgr.playerMesh.position.copyFrom(state.playerPos);
         }
-        if (typeof pushToast === 'function') pushToast(`Fast-traveled to ${target.name}`, '#38bdf8');
+        if (typeof pushToast === 'function') {
+          pushToast(
+            target.kind === 'safehouse'
+              ? `Fast-traveled to safehouse · ${target.name}`
+              : `Fast-traveled to ${target.name}`,
+            '#38bdf8'
+          );
+        }
+        toggleFullMap(false);
       }
     };
     fullMapCanvas.addEventListener('dblclick', tryFastTravel);

@@ -45,7 +45,7 @@ UX, UZ = 210.0, -250.0
 SHX, SHZ = UX, UZ-60.0
 PLX, PLZ = UX, UZ+110.0
 E("  const flicker = [];")
-E("  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }")
+E("  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }")
 E("  const UX = 210.0, UZ = -250.0;")
 E("  if (!skip(UX, UZ)) {")
 E("")

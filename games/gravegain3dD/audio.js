@@ -1,7 +1,7 @@
 // GraveGain3dD: Procedural Web Audio SFX, Engine Hum, Sirens & Neo-DC In-Car Radio
 
 // Slice 10: audio settings keys persisted by Slice 13 settings-row writes.
-export const AUDIO_SAVE_KEYS = ['muted', 'masterVolume', 'radioVolume', 'engineVolume'];
+export const AUDIO_SAVE_KEYS = ['muted', 'masterVolume', 'radioVolume', 'engineVolume', 'voiceVolume'];
 
 export const RADIO_STATIONS = [
   { id: 'off', name: 'RADIO OFF', bpm: 0 },
@@ -32,6 +32,11 @@ export function createAudioEngine() {
   let masterVolume = 1;
   let radioVolume = 1;
   let engineVolume = 1;
+  let voiceVolume = 1;
+  let voiceBus = null;
+  let voiceDuckSec = 0;
+  const externalVoices = new Set();
+  const audioStateListeners = new Set();
   // Slice 10: mute persistence (Slice 13 settings row writes these save payload keys)
   const MUTE_STORAGE_KEY = 'gravegain3dD.muted';
   try {
@@ -86,6 +91,9 @@ export function createAudioEngine() {
       sfxBus = ctx.createGain();
       sfxBus.gain.value = 1;
       sfxBus.connect(output);
+      voiceBus = ctx.createGain();
+      voiceBus.gain.value = voiceVolume;
+      voiceBus.connect(output);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
@@ -356,6 +364,71 @@ export function createAudioEngine() {
   // when booting without a user gesture, so autoplay policy never throws.
   function canPlay() {
     return !!ctx && ctx.state === 'running' && !muted && !paused;
+  }
+
+  function emitAudioState() {
+    const snapshot = { muted, paused, canPlay: canPlay(), canPlayVoices: !muted && !paused };
+    for (const fn of audioStateListeners) {
+      try { fn(snapshot); } catch { /* listener best-effort */ }
+    }
+  }
+
+  function syncExternalVoices() {
+    const active = !muted && !paused;
+    const vol = Math.max(0, Math.min(1, masterVolume * voiceVolume));
+    for (const clip of externalVoices) {
+      if (!clip || typeof clip !== 'object') continue;
+      try {
+        if (!active) {
+          if (!clip.paused && !clip.ended) clip._ggResume = true;
+          clip.pause();
+          clip.volume = 0;
+        } else {
+          clip.volume = vol;
+          if (clip._ggResume && clip.paused && !clip.ended) {
+            clip._ggResume = false;
+            const p = clip.play();
+            if (p?.catch) p.catch(() => {});
+          }
+        }
+      } catch { /* DOM clip best-effort */ }
+    }
+  }
+
+  function trackExternalVoice(clip) {
+    if (!clip) return clip;
+    externalVoices.add(clip);
+    const drop = () => externalVoices.delete(clip);
+    clip.addEventListener?.('ended', drop, { once: true });
+    clip.addEventListener?.('error', drop, { once: true });
+    syncExternalVoices();
+    return clip;
+  }
+
+  function untrackExternalVoice(clip) {
+    if (clip) externalVoices.delete(clip);
+  }
+
+  // Managed HTML Audio for player/NPC barks — mute/pause follows the Web Audio director.
+  function playManagedClip(url, opts = {}) {
+    if (muted || paused) return null;
+    try {
+      const clip = new Audio();
+      clip.preload = opts.preload || 'none';
+      clip.src = url;
+      const vol = Math.max(0, Math.min(1, Number(opts.volume ?? masterVolume * voiceVolume) || 0));
+      clip.volume = vol;
+      trackExternalVoice(clip);
+      const play = clip.play();
+      if (play?.catch) play.catch(() => untrackExternalVoice(clip));
+      return clip;
+    } catch {
+      return null;
+    }
+  }
+
+  function setVoiceDuck(seconds = 0) {
+    voiceDuckSec = Math.max(voiceDuckSec, Math.max(0, Number(seconds) || 0));
   }
 
   // Slice 10: one-shot synth that never creates/resumes a context on its own.
@@ -822,11 +895,20 @@ export function createAudioEngine() {
     }
     if (!alarmActive && pursuit && wantedLevel >= 2) alarmActive = true;
     if (alarmActive && !(pursuit && wantedLevel >= 2)) alarmActive = alarmTimer > 0;
+    if (voiceDuckSec > 0) voiceDuckSec = Math.max(0, voiceDuckSec - dt);
+    const voiceDucking = voiceDuckSec > 0;
+
     const station = RADIO_STATIONS[radioIdx];
     if (radioBus) {
       let duck = alarmActive ? 0.5 : 1; // -6dB
+      if (voiceDucking) duck *= 0.38;
       if (station.id === 'news' && (sirenIntensity > 0 || (wantedLevel >= 2 && pursuit))) duck *= 0.5;
       radioBus.gain.setTargetAtTime(duck * radioVolume, ctx.currentTime, 0.12);
+    }
+    if (engineBus && voiceDucking) {
+      engineBus.gain.setTargetAtTime(0.58 * engineVolume, ctx.currentTime, 0.14);
+    } else if (engineBus) {
+      engineBus.gain.setTargetAtTime(engineVolume, ctx.currentTime, 0.14);
     }
 
     // Slice 10: low-HP heartbeat when hull/player fraction drops below 28%
@@ -923,14 +1005,29 @@ export function createAudioEngine() {
       persistMute();
       if (output && ctx) output.gain.setTargetAtTime(muted || paused ? 0 : masterVolume, ctx.currentTime, 0.025);
       if (muted) silenceVehicleNodes();
+      syncExternalVoices();
+      emitAudioState();
       return muted;
     },
     isMuted: () => muted,
+    isPaused: () => paused,
+    canPlayVoices: () => !muted && !paused,
+    onAudioStateChange: (fn) => {
+      if (typeof fn === 'function') audioStateListeners.add(fn);
+      return () => audioStateListeners.delete(fn);
+    },
+    routeVoiceOutput: () => (voiceBus && ctx ? voiceBus : output),
+    trackExternalVoice,
+    untrackExternalVoice,
+    playManagedClip,
+    setVoiceDuck,
     setMuted(value) {
       muted = !!value;
       persistMute();
       if (output && ctx) output.gain.setTargetAtTime(muted || paused ? 0 : masterVolume, ctx.currentTime, 0.025);
       if (muted) silenceVehicleNodes();
+      syncExternalVoices();
+      emitAudioState();
       return muted;
     },
     setPaused(value) {
@@ -938,6 +1035,8 @@ export function createAudioEngine() {
       paused = value;
       if (output && ctx) output.gain.setTargetAtTime(paused || muted ? 0 : masterVolume, ctx.currentTime, 0.025);
       if (paused) silenceVehicleNodes();
+      syncExternalVoices();
+      emitAudioState();
     },
     // Slice 10: master/radio/engine sub-mix gains
     setMasterVolume(v) {
@@ -952,17 +1051,25 @@ export function createAudioEngine() {
       engineVolume = Math.max(0, Math.min(2, Number(v) || 0));
       if (engineBus && ctx) engineBus.gain.setTargetAtTime(engineVolume, ctx.currentTime, 0.025);
     },
-    getVolumes: () => ({ masterVolume, radioVolume, engineVolume }),
-    // Slice 10: save payload keys for Slice 13 settings-row writes
-    getSavePayload: () => ({ muted, masterVolume, radioVolume, engineVolume }),
+    setVoiceVolume(v) {
+      voiceVolume = Math.max(0, Math.min(2, Number(v) || 0));
+      if (voiceBus && ctx) voiceBus.gain.setTargetAtTime(voiceVolume, ctx.currentTime, 0.025);
+      syncExternalVoices();
+    },
+    getVolumes: () => ({ masterVolume, radioVolume, engineVolume, voiceVolume }),
+  // Slice 10: save payload keys for Slice 13 settings-row writes
+    getSavePayload: () => ({ muted, masterVolume, radioVolume, engineVolume, voiceVolume }),
     applySavePayload: (save) => {
       if (!save || typeof save !== 'object') return;
       if (typeof save.muted === 'boolean') muted = save.muted;
       if (Number.isFinite(save.masterVolume)) masterVolume = Math.max(0, Math.min(2, save.masterVolume));
       if (Number.isFinite(save.radioVolume)) radioVolume = Math.max(0, Math.min(2, save.radioVolume));
       if (Number.isFinite(save.engineVolume)) engineVolume = Math.max(0, Math.min(2, save.engineVolume));
+      if (Number.isFinite(save.voiceVolume)) voiceVolume = Math.max(0, Math.min(2, save.voiceVolume));
       persistMute();
       if (output && ctx) output.gain.setTargetAtTime(muted || paused ? 0 : masterVolume, ctx.currentTime, 0.025);
+      if (voiceBus && ctx) voiceBus.gain.setTargetAtTime(voiceVolume, ctx.currentTime, 0.025);
+      syncExternalVoices();
     },
     getMuteStorageKey: () => MUTE_STORAGE_KEY,
     update

@@ -6,6 +6,9 @@
 //  - Two-bone IK legs (hip + grafted knee) with procedural foot trajectories
 //    (stance + swing-lift) so feet plant instead of skating; analytic solver
 //    exported as solveTwoBone for reuse (aim arms use FK + elbow graft).
+//  - Aim / combat / cower / cover / vehicle-driver / micro-rider pose layers
+//    (poseAim, poseCombatAim, poseCower, poseCover, poseVehicleDriver,
+//    poseMicroRider) for consistent blends across on-foot and ride states.
 //  - Bone-based facial expression: grafted brow / eyelid / jaw nodes driven by
 //    mood weights (neutral, alert, angry, fear, pain, dead) plus auto-blink.
 //  - Staged death: flinch -> crumple -> ground fall timeline (replaces the
@@ -43,6 +46,7 @@ export function createAnimState() {
     baseY: undefined,
     gaitW: { idle: 1, walk: 0, run: 0 },
     aimW: 0,
+    coverW: 0,
     blinkT: 2.2,
     blink: 0,
     mood: 'neutral',
@@ -130,8 +134,144 @@ export function setMood(st, name) {
 }
 
 export function smoothAim(st, target, dt) {
-  st.aimW = lerp(st.aimW, clamp(target, 0, 1), Math.min(1, dt * 8));
+  if (!st) return 0;
+  st.aimW = lerp(st.aimW, clamp(target, 0, 1), Math.min(1, (dt > 0 ? dt : 0.016) * 8));
   return st.aimW;
+}
+
+export function smoothCover(st, target, dt) {
+  if (!st) return 0;
+  st.coverW = lerp(st.coverW ?? 0, clamp(target, 0, 1), Math.min(1, (dt > 0 ? dt : 0.016) * 7));
+  return st.coverW;
+}
+
+// FK aim layer: blends raised weapon arm + optional support hand over locomotion.
+// opts: aimYaw, aimPitch, recoil (0..1), twoHanded (default true), additiveTorso (default true)
+export function poseAim(rig, w, opts = {}) {
+  if (!rig || w < 0.001) return;
+  const blend = clamp(w, 0, 1);
+  const aimYaw = clamp(opts.aimYaw ?? 0, -1.15, 1.15);
+  const aimPitch = clamp(opts.aimPitch ?? 0, -0.7, 0.7);
+  const recoil = clamp(opts.recoil ?? 0, 0, 1);
+  const twoHand = opts.twoHanded !== false;
+  const armRaise = -1.32 - recoil * 0.3 + aimPitch * 0.22;
+  try {
+    if (rig.armR) {
+      rig.armR.rotation.x = lerp(rig.armR.rotation.x, armRaise, blend);
+      rig.armR.rotation.y = lerp(rig.armR.rotation.y, aimYaw, blend);
+      rig.armR.rotation.z = lerp(rig.armR.rotation.z, 0.05 * (1 - blend * 0.5), blend);
+    }
+    if (rig.armL) {
+      if (twoHand) {
+        rig.armL.rotation.x = lerp(rig.armL.rotation.x, -0.92 - recoil * 0.12, blend * 0.88);
+        rig.armL.rotation.y = lerp(rig.armL.rotation.y, aimYaw * 0.55, blend * 0.75);
+        rig.armL.rotation.z = lerp(rig.armL.rotation.z, 0.14, blend * 0.8);
+      } else {
+        rig.armL.rotation.x = lerp(rig.armL.rotation.x, -0.28, blend * 0.45);
+      }
+    }
+    if (rig.elbowR) {
+      rig.elbowR.rotation.x = lerp(rig.elbowR.rotation.x, -(0.62 + recoil * 0.38), blend);
+    }
+    if (rig.elbowL && twoHand) {
+      rig.elbowL.rotation.x = lerp(rig.elbowL.rotation.x, -0.42, blend * 0.85);
+    }
+    if (rig.torso && opts.additiveTorso !== false) {
+      rig.torso.rotation.y += aimYaw * 0.32 * blend;
+      rig.torso.rotation.x += aimPitch * 0.14 * blend - recoil * 0.06 * blend;
+    }
+    if (rig.weaponMesh && typeof opts.recoil === 'number') {
+      const bz = rig.weaponMesh.metadata?.baseZ ?? 0.22;
+      rig.weaponMesh.position.z = bz - recoil * 0.32;
+    }
+  } catch (e) { /* disposed */ }
+}
+
+// One-handed combat ready (cops / pistols) — less left-arm override than full ADS.
+export function poseCombatAim(rig, w, opts = {}) {
+  poseAim(rig, w, { twoHanded: false, ...opts });
+  if (!rig?.armR || w < 0.01) return;
+  const blend = clamp(w, 0, 1);
+  const pitch = clamp(opts.aimPitch ?? -0.08, -0.5, 0.35);
+  try {
+    rig.armR.rotation.x = lerp(rig.armR.rotation.x, -1.22 + pitch * 0.2, blend);
+    if (rig.elbowR) rig.elbowR.rotation.x = lerp(rig.elbowR.rotation.x, -0.55, blend);
+  } catch (e) { /* disposed */ }
+}
+
+export function poseCower(rig, w = 1, t = 0) {
+  if (!rig || w < 0.01) return;
+  const shake = Math.sin((t || 0) * 11.5) * 0.05 * w;
+  try {
+    if (rig.armL) {
+      rig.armL.rotation.x = lerp(rig.armL.rotation.x, -0.95 + shake, w);
+      rig.armL.rotation.z = lerp(rig.armL.rotation.z, 0.18, w);
+    }
+    if (rig.armR) {
+      rig.armR.rotation.x = lerp(rig.armR.rotation.x, -0.95 - shake, w);
+      rig.armR.rotation.z = lerp(rig.armR.rotation.z, -0.18, w);
+    }
+    if (rig.torso) rig.torso.rotation.x = lerp(rig.torso.rotation.x, -0.1, w * 0.45);
+    if (rig.root) rig.root.rotation.x = lerp(rig.root.rotation.x, -0.14, w * 0.35);
+    if (rig.elbowL) rig.elbowL.rotation.x = lerp(rig.elbowL.rotation.x, -0.35, w);
+    if (rig.elbowR) rig.elbowR.rotation.x = lerp(rig.elbowR.rotation.x, -0.35, w);
+  } catch (e) { /* disposed */ }
+}
+
+export function poseCover(rig, w = 1) {
+  if (!rig || w < 0.01) return;
+  try {
+    if (rig.root) rig.root.rotation.x = lerp(rig.root.rotation.x, 0.38, w);
+    if (rig.torso) {
+      rig.torso.rotation.x = lerp(rig.torso.rotation.x, 0.24, w);
+      rig.torso.rotation.z = lerp(rig.torso.rotation.z, 0.06, w);
+    }
+    if (rig.armL) rig.armL.rotation.x = lerp(rig.armL.rotation.x, -0.58, w);
+    if (rig.armR) rig.armR.rotation.x = lerp(rig.armR.rotation.x, -0.48, w);
+    if (rig.kneeL) rig.kneeL.rotation.x = lerp(rig.kneeL.rotation.x, -0.88, w);
+    if (rig.kneeR) rig.kneeR.rotation.x = lerp(rig.kneeR.rotation.x, -0.78, w);
+    if (rig.legL) rig.legL.rotation.x = lerp(rig.legL.rotation.x, 0.15, w * 0.6);
+    if (rig.legR) rig.legR.rotation.x = lerp(rig.legR.rotation.x, 0.12, w * 0.6);
+  } catch (e) { /* disposed */ }
+}
+
+// Seated / wheel pose for hover-cruiser drive-by (avatar still visible on some rides).
+export function poseVehicleDriver(rig, st, s, t, dt) {
+  if (!rig) return;
+  st = st || ensureAnim(rig);
+  const steer = clamp(s?.steer ?? 0, -1, 1);
+  const spdN = clamp(s?.spdN ?? 0, 0, 1);
+  const brake = s?.braking ? 1 : 0;
+  const aimOn = !!(s?.firing || s?.aiming);
+  smoothAim(st, aimOn ? 1 : 0, dt > 0 ? dt : 0.016);
+  try {
+    if (rig.torso) {
+      rig.torso.rotation.x = 0.1 + spdN * 0.06 - brake * 0.12
+        + Math.sin((t || 0) * 2.4) * 0.008 * (1 - spdN);
+      rig.torso.rotation.z = lerp(rig.torso.rotation.z, -steer * 0.1, 0.35);
+      rig.torso.rotation.y = lerp(rig.torso.rotation.y, steer * 0.14, 0.35);
+    }
+    if (rig.armL) {
+      rig.armL.rotation.x = lerp(rig.armL.rotation.x, -0.58 - steer * 0.18, 0.4);
+      rig.armL.rotation.z = lerp(rig.armL.rotation.z, 0.22, 0.4);
+    }
+    if (rig.armR) {
+      rig.armR.rotation.x = lerp(rig.armR.rotation.x, -0.52 + steer * 0.12, 0.4);
+      rig.armR.rotation.z = lerp(rig.armR.rotation.z, -0.12, 0.4);
+    }
+    if (rig.legL) rig.legL.rotation.x = lerp(rig.legL.rotation.x, -0.28, 0.25);
+    if (rig.legR) rig.legR.rotation.x = lerp(rig.legR.rotation.x, -0.32, 0.25);
+    if (rig.elbowL) rig.elbowL.rotation.x = lerp(rig.elbowL.rotation.x, -0.3, 0.3);
+    if (rig.elbowR) rig.elbowR.rotation.x = lerp(rig.elbowR.rotation.x, -0.28, 0.3);
+  } catch (e) { /* disposed */ }
+  if (st.aimW > 0.01) {
+    poseAim(rig, st.aimW, {
+      aimYaw: s?.aimYaw ?? 0,
+      aimPitch: s?.aimPitch ?? 0,
+      recoil: s?.recoil ?? 0,
+      twoHanded: false,
+    });
+  }
 }
 
 function updateExprWeights(st, dt) {
@@ -182,16 +322,19 @@ export function updateFace(rig, st, t, dt) {
 // root yaw/position (copyFrom) stays with the caller. dt<=0 derives from t.
 export function poseLocomotion(rig, st, speed, t, dt, opts = {}) {
   if (!rig || !st || !rig.legL || !rig.legR) return st;
+  if (st.deathT >= 0) return st;
   if (!(dt > 0)) {
     dt = st.lastT < 0 ? 0.016 : clamp(t - st.lastT, 0, 0.05);
   }
   st.lastT = t;
+  if (opts.aimTarget !== undefined) smoothAim(st, opts.aimTarget, dt);
+  if (opts.coverTarget !== undefined) smoothCover(st, opts.coverTarget, dt);
   if (rig.root?.position) {
     if (st.baseY === undefined || Math.abs(rig.root.position.y - st.baseY) > 0.5) {
       st.baseY = rig.root.position.y; // re-anchor after teleports (vehicle enter/exit, respawn)
     }
   }
-  advanceGait(st, speed, dt);
+  advanceGait(st, Math.abs(speed), dt);
   const { idle, walk, run } = st.gaitW;
   const p = st.phase + (opts.phase || 0);
   const t2 = t || 0;
@@ -233,15 +376,21 @@ export function poseLocomotion(rig, st, speed, t, dt, opts = {}) {
     rig.legR.rotation.x = sw * sR + walk * 0.10 * Math.sin(2 * (p + Math.PI) + 1.3) + run * 0.08 * Math.sin(2 * (p + Math.PI) + 0.9);
   }
 
+  const aimFade = 1 - (st.aimW || 0) * 0.92;
+  const coverFade = 1 - (st.coverW || 0) * 0.88;
+  const upperMul = aimFade * coverFade;
+  const accelLean = clamp(opts.accel ?? 0, -1, 1) * 0.06;
+
   // Torso: run lean, stride counter-rotation, strafe/turn lean, breath.
   if (rig.torso) {
-    rig.torso.rotation.x = run * 0.22 + walk * 0.05 * Math.sin(2 * p + 0.5) + idle * 0.018 * Math.sin(t2 * 1.7);
-    rig.torso.rotation.y = (walk * 0.07 + run * 0.10) * Math.sin(p) + (opts.turn || 0) * 0.2;
-    rig.torso.rotation.z = idle * 0.030 * Math.sin(t2 * 0.9) + (opts.strafe || 0) * 0.12;
+    rig.torso.rotation.x = run * 0.22 + walk * 0.05 * Math.sin(2 * p + 0.5) + idle * 0.018 * Math.sin(t2 * 1.7)
+      + accelLean + (opts.cover ?? st.coverW ?? 0) * 0.18;
+    rig.torso.rotation.y = ((walk * 0.07 + run * 0.10) * Math.sin(p) + (opts.turn || 0) * 0.2) * upperMul;
+    rig.torso.rotation.z = (idle * 0.030 * Math.sin(t2 * 0.9) + (opts.strafe || 0) * 0.12) * upperMul;
   }
 
   // Arms: counter-swing with elbow bend; run pumps; idle micro-sway.
-  const armSwing = walk * 0.48 + run * 0.85;
+  const armSwing = (walk * 0.48 + run * 0.85) * upperMul;
   const elbows = rig.elbowL && rig.elbowR;
   if (rig.armL && rig.armR) {
     const sL = Math.sin(p);
@@ -251,10 +400,24 @@ export function poseLocomotion(rig, st, speed, t, dt, opts = {}) {
     rig.armL.rotation.z = 0.08 + idle * 0.03 * Math.sin(t2 * 0.9);
     rig.armR.rotation.z = -0.08 - idle * 0.03 * Math.sin(t2 * 0.9);
     if (elbows) {
-      const bend = 0.25 + walk * 0.25 + run * 0.75;
+      const bend = (0.25 + walk * 0.25 + run * 0.75) * upperMul;
       rig.elbowL.rotation.x = -(bend + walk * 0.2 * Math.max(0, sL) + run * 0.25 * Math.max(0, sL));
       rig.elbowR.rotation.x = -(bend + walk * 0.2 * Math.max(0, sR) + run * 0.25 * Math.max(0, sR));
     }
+  }
+
+  const coverW = opts.cover ?? st.coverW ?? 0;
+  if (coverW > 0.01) poseCover(rig, coverW);
+  const cowerW = opts.cower ?? 0;
+  if (cowerW > 0.01) poseCower(rig, cowerW, t2);
+  if (opts.combatAim > 0.01) poseCombatAim(rig, opts.combatAim, { aimYaw: opts.aimYaw, aimPitch: opts.aimPitch });
+  else if ((st.aimW > 0.05 || opts.applyAim) && !opts.skipAim) {
+    poseAim(rig, st.aimW, {
+      aimYaw: opts.aimYaw ?? 0,
+      aimPitch: opts.aimPitch ?? 0,
+      recoil: opts.recoil ?? 0,
+      twoHanded: opts.twoHanded !== false,
+    });
   }
 
   updateFace(rig, st, t2, dt);
@@ -310,6 +473,8 @@ export function updateDeath(rig, st, dt) {
         rig.root.position.y = baseY - 0.22 * crumple * (1 - fall) - 0.78 * fall + flinch * 0.18;
       }
     }
+    if (rig?.legL) rig.legL.rotation.x = -0.55 * crumple - 0.25 * fall;
+    if (rig?.legR) rig.legR.rotation.x = -0.42 * crumple - 0.18 * fall;
     if (rig?.kneeL) rig.kneeL.rotation.x = -1.7 * crumple * (1 - fall * 0.35) - 0.4 * fall;
     if (rig?.kneeR) rig.kneeR.rotation.x = -1.35 * crumple * (1 - fall * 0.35) - 0.25 * fall;
     if (rig?.armL) {
@@ -339,6 +504,7 @@ export function resetAnim(rig, st) {
   st.dead = false;
   st.mood = 'neutral';
   st.aimW = 0;
+  st.coverW = 0;
   st.blink = 0;
   st.gaitW = { idle: 1, walk: 0, run: 0 };
   st.baseY = undefined;
@@ -465,4 +631,121 @@ export function graftFace(rig, B, scene, cache = {}) {
   } catch (e) {
     return false;
   }
+}
+
+// Micro-rider pose (e-scooters, boards, bikes). s = riderState from vehicles.js.
+export function poseMicroRider(rig, specId, s, t, dt = 0.016) {
+  if (!rig?.root || !rig?.torso || !rig?.armL || !rig?.armR || !rig?.legL || !rig?.legR) return;
+  const style = specId === 'bike' || specId === 'ebike' ? 'cycle'
+    : specId === 'escooter' || specId === 'scooter' ? 'scoot'
+    : specId === 'esk8' || specId === 'eskate' ? 'board'
+    : specId === 'hoverbike' ? 'bike-tuck' : 'surf';
+  const lean = s ? Math.min(1, s.spdN || 0) : 0;
+  const steer = s?.steer || 0;
+  const mount = s?.mountT ?? 1;
+  const crouch = 1 - mount;
+  const crashT = s?.crashT || 0;
+  const airborne = !!(s && s.airborne);
+  const airTime = (s && s.airTime) || 0;
+  const trick = (s && s.trick) || null;
+  const trickT = Math.max(0, Math.min(1, (s && s.trickT) || 0));
+  const grinding = !!(s && s.grind);
+  const grindSide = (s && s.grindSide) || 1;
+  const manual = Math.max(0, Math.min(1, (s && s.manual) || 0));
+  const st = ensureAnim(rig);
+  smoothAim(st, s?.firing ? 1 : 0, dt);
+  const aimBlend = st.aimW;
+  const aimYaw = clamp(s?.aimYaw ?? 0, -1.1, 1.1);
+  const recoil = clamp(s?.recoil ?? 0, 0, 1);
+  const stanceW = 1 - clamp(s?.dismountT ?? 0, 0, 1);
+  try {
+    rig.root.position.y -= crouch * 0.55;
+    if (crashT > 0) {
+      const k = Math.max(0, crashT);
+      const amp = Math.min(1, crashT * 1.4);
+      rig.root.rotation.x = Math.sin(k * 9.0) * 0.55 * k;
+      rig.root.rotation.z = Math.cos(k * 7.3) * 0.6 * k;
+      rig.torso.rotation.set(Math.sin(crashT * 11) * 0.5 * amp, 0, Math.cos(crashT * 8.2) * 0.4 * amp);
+      rig.armL.rotation.set(Math.sin(t * 31) * 1.3 * amp, 0, 1.1 * amp);
+      rig.armR.rotation.set(Math.sin(t * 37 + 1.7) * 1.3 * amp, 0, -1.1 * amp);
+      rig.legL.rotation.set(Math.sin(t * 41 + 0.6) * 1.1 * amp, 0, 0);
+      rig.legR.rotation.set(Math.sin(t * 35 + 2.9) * 1.1 * amp, 0, 0);
+      return;
+    }
+    rig.root.rotation.x *= 0.8;
+    rig.root.rotation.z *= 0.8;
+    if (style === 'cycle') {
+      const stand = (s && s.sprint) ? 1 : 0;
+      rig.root.position.y += stand * 0.08;
+      rig.torso.rotation.set(((s && s.sprint ? 0.55 : 0.18 + lean * 0.25) + crouch * 0.5) * stanceW, 0, 0);
+      rig.armL.rotation.set((-0.9 - lean * 0.3) * stanceW, 0, 0.08 * stanceW);
+      rig.armR.rotation.set((-0.9 - lean * 0.3) * stanceW, 0, -0.08 * stanceW);
+      const ped = t * (4 + lean * 10);
+      rig.legL.rotation.set((Math.sin(ped) * 0.85 - crouch * 0.9) * stanceW, 0, 0);
+      rig.legR.rotation.set((-Math.sin(ped) * 0.85 - crouch * 0.9) * stanceW, 0, 0);
+    } else if (style === 'scoot') {
+      rig.torso.rotation.set((0.12 + lean * 0.18 + crouch * 0.55) * stanceW, 0, 0);
+      rig.armL.rotation.set(-0.85 * stanceW, 0, 0.06 * stanceW);
+      rig.armR.rotation.set((-0.85 - steer * 0.25) * stanceW, 0, -0.06 * stanceW);
+      const kick = Math.sin(t * 7) > 0.6 ? 0.55 : 0.12;
+      rig.legL.rotation.set(-0.08 * stanceW, 0, 0);
+      rig.legR.rotation.set((kick - crouch * 0.7) * stanceW, 0, 0);
+    } else if (style === 'board') {
+      const push = (s && s.pushing) || (specId === 'eskate' && Math.sin(t * 7) > 0.55) ? 0.9 : -0.35;
+      rig.torso.rotation.set((0.30 + lean * 0.25 - (s && s.braking ? 0.22 : 0) + crouch * 0.4) * stanceW, 0.55 * stanceW, -steer * 0.25 * stanceW);
+      rig.armL.rotation.set((-0.3 - steer * 0.5) * stanceW, 0, 0.7 * stanceW);
+      rig.armR.rotation.set((-0.3 + steer * 0.5) * stanceW, 0, -0.7 * stanceW);
+      rig.legL.rotation.set(-0.5 * stanceW, 0, 0);
+      rig.legR.rotation.set(push * stanceW, 0, 0);
+    } else if (style === 'bike-tuck') {
+      rig.torso.rotation.set((0.62 + crouch * 0.3 - (s && s.boosting ? 0.12 : 0)) * stanceW, 0, 0);
+      rig.armL.rotation.set(-1.1 * stanceW, 0, 0.05 * stanceW);
+      rig.armR.rotation.set(-1.1 * stanceW, 0, -0.05 * stanceW);
+      const tb = (-0.9 - lean * 0.25 - crouch * 0.4) * stanceW;
+      rig.legL.rotation.set(tb, 0, 0);
+      rig.legR.rotation.set(tb, 0, 0);
+    } else {
+      rig.torso.rotation.set((0.34 + lean * 0.2 + crouch * 0.45) * stanceW, 0.6 * stanceW, -steer * 0.3 * stanceW);
+      rig.armL.rotation.set(-0.25 * stanceW, 0, 0.85 * stanceW);
+      rig.armR.rotation.set(-0.25 * stanceW, 0, -0.85 * stanceW);
+      rig.legL.rotation.set((-0.55 - lean * 0.2 - crouch * 0.5) * stanceW, 0, 0);
+      rig.legR.rotation.set((-0.45 - lean * 0.2 - crouch * 0.5) * stanceW, 0, 0);
+      rig.root.position.y += Math.sin(t * 3.4) * 0.03;
+    }
+    if (grinding) {
+      rig.torso.rotation.x = (0.72 + lean * 0.1) * stanceW;
+      rig.torso.rotation.z = 0.12 * grindSide * stanceW;
+      rig.armL.rotation.set(-0.2, 0, 1.25 * stanceW);
+      rig.armR.rotation.set(-0.2, 0, -1.25 * stanceW);
+      rig.legL.rotation.set(-0.95 * stanceW, 0, 0);
+      rig.legR.rotation.set(0.45 * stanceW, 0, 0);
+      rig.root.position.y -= 0.12;
+    } else if (airborne) {
+      const pop = (trick === 'ollie' || trick === 'kickflip') ? Math.sin(trickT * Math.PI) : 0;
+      const bal = Math.max(pop, Math.min(0.6, airTime * 1.2));
+      rig.torso.rotation.x += 0.15 * bal;
+      rig.legL.rotation.x += (-1.05 - rig.legL.rotation.x) * bal;
+      rig.legR.rotation.x += (-1.05 - rig.legR.rotation.x) * bal;
+      rig.armL.rotation.z += (1.15 - rig.armL.rotation.z) * bal;
+      rig.armL.rotation.x += (-0.4 - rig.armL.rotation.x) * bal;
+      rig.armR.rotation.z += (-1.15 - rig.armR.rotation.z) * bal;
+      if (trick === 'kickflip') {
+        const fl = Math.sin(trickT * Math.PI * 2);
+        rig.legL.rotation.x += fl * 0.5;
+        rig.legR.rotation.x -= fl * 0.5;
+        rig.armL.rotation.x += -0.5 * pop;
+      }
+      if (pop > 0) rig.root.position.y += pop * 0.35;
+    }
+    if (manual > 0.01 && !grinding) {
+      rig.torso.rotation.x += -0.42 * manual * stanceW;
+      rig.armL.rotation.x += -0.35 * manual * stanceW;
+      rig.armR.rotation.x += -0.35 * manual * stanceW;
+      rig.legL.rotation.x += (0.25 - rig.legL.rotation.x) * manual * 0.7;
+      rig.root.position.y -= 0.06 * manual;
+    }
+    if (s && s.braking) rig.torso.rotation.x -= 0.18 * stanceW;
+    if (aimBlend > 0.01) poseAim(rig, aimBlend, { aimYaw, recoil, twoHanded: false });
+    rig.root.rotation.z += (-steer * 0.18 - rig.root.rotation.z) * 0.35;
+  } catch (e) { /* disposed */ }
 }

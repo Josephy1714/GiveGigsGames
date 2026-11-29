@@ -11,8 +11,9 @@ export function buildNightDressing(api) {
   const DETAIL = (api && typeof api.detail === "number") ? api.detail : 3;
   const R = () => rand();
   const glowPulse = [];
+  function trackGlow(mesh) { if (mesh) glowPulse.push(mesh); return mesh; }
   let placed = 0;
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
+  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }
   function districtPalette(x, z) {
     const d = getDistrictAt(x, z);
     const id = (d && d.id) || (d && d.name) || "default";
@@ -42,12 +43,12 @@ export function buildNightDressing(api) {
     addBox(M.neonOrange, -447.56, 5.45, 67.14, 0.92, 0.12, 0.10, 270);
     addBox(M.steel, -447.56, 5.31, 67.14, 1.06, 0.05, 0.12, 270);
     addBox(M.steel, -447.56, 3.10, 67.14, 0.14, 6.40, 0.60, 270);
-    addSphere(M.neonCyan, -447.56, 6.78, 67.14, 0.22, 0.22, 0.22);
+    trackGlow(addSphere(M.neonCyan, -447.56, 6.78, 67.14, 0.22, 0.22, 0.22));
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -447.56, 1.60, 67.14, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, -447.56, 2.90, 67.14, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, -447.56, 4.20, 67.14, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, -447.56, 5.50, 67.14, 0.10, 0.10, 0.56, 270);
+    trackGlow(addBox(M.lampGlow, -447.56, 1.60, 67.14, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, -447.56, 2.90, 67.14, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, -447.56, 4.20, 67.14, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, -447.56, 5.50, 67.14, 0.10, 0.10, 0.56, 270));
     addBox(M.steel, -447.56, 0.42, 67.14, 1.60, 0.16, 0.70, 270);
     addBox(M.neonPink, -447.56, 6.10, 67.14, 1.20, 0.10, 0.12, 270);
     }
@@ -57,24 +58,24 @@ export function buildNightDressing(api) {
     addBox(M.brickNeo, -416.45, 4.40, 63.01, 7.20, 1.60, 0.60, 270, true);
     addBox(M.steel, -416.45, 5.32, 63.01, 7.50, 0.14, 0.72, 270);
     addBox(M.steel, -416.45, 3.48, 63.01, 7.50, 0.14, 0.72, 270);
-    addBox(M.neonGreen, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T0
-    addBox(M.neonGold, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T1
-    addBox(M.neonGreen, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T2
-    addBox(M.neonGold, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T3
-    addBox(M.neonGreen, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T4
-    addBox(M.neonGold, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T5
-    addBox(M.neonGreen, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T6
-    addBox(M.neonGold, -416.45, 4.40, 63.01, 0.14, 1.10, 0.66, 270); // tube T7
+    addBox(M.neonGreen, -416.45, 4.40, 59.91, 0.14, 1.10, 0.66, 270); // tube T0
+    addBox(M.neonGold, -416.45, 4.40, 60.80, 0.14, 1.10, 0.66, 270); // tube T1
+    addBox(M.neonGreen, -416.45, 4.40, 61.69, 0.14, 1.10, 0.66, 270); // tube T2
+    addBox(M.neonGold, -416.45, 4.40, 62.58, 0.14, 1.10, 0.66, 270); // tube T3
+    addBox(M.neonGreen, -416.45, 4.40, 63.47, 0.14, 1.10, 0.66, 270); // tube T4
+    addBox(M.neonGold, -416.45, 4.40, 64.36, 0.14, 1.10, 0.66, 270); // tube T5
+    addBox(M.neonGreen, -416.45, 4.40, 65.25, 0.14, 1.10, 0.66, 270); // tube T6
+    addBox(M.neonGold, -416.45, 4.40, 66.14, 0.14, 1.10, 0.66, 270); // tube T7
     addBox(M.marble, -416.45, 5.52, 63.01, 7.70, 0.12, 0.80, 270);
     if (DETAIL >= 2) {
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B0
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B1
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B2
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B3
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B4
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B5
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B6
-    addSphere(M.lampGlow, -416.45, 3.18, 63.01, 0.09, 0.09, 0.09); // bulb B7
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 59.91, 0.09, 0.09, 0.09)); // bulb B0
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 60.80, 0.09, 0.09, 0.09)); // bulb B1
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 61.69, 0.09, 0.09, 0.09)); // bulb B2
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 62.58, 0.09, 0.09, 0.09)); // bulb B3
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 63.47, 0.09, 0.09, 0.09)); // bulb B4
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 64.36, 0.09, 0.09, 0.09)); // bulb B5
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 65.25, 0.09, 0.09, 0.09)); // bulb B6
+    trackGlow(addSphere(M.lampGlow, -416.45, 3.18, 66.14, 0.09, 0.09, 0.09)); // bulb B7
     addBox(M.neonPurple, -416.45, 4.40, 63.01, 7.30, 0.08, 0.10, 270);
     addCyl(M.steel, -416.45, 2.60, 63.01, 0.18, 1.60);
     }
@@ -138,9 +139,9 @@ export function buildNightDressing(api) {
     if (DETAIL >= 2) {
     addBox(M.marble, -359.40, 5.86, 67.26, 5.05, 0.12, 0.72, 0);
     addSphere(M.neonGold, -359.40, 6.10, 67.26, 0.20, 0.20, 0.20);
-    addBox(M.lampGlow, -359.40, 2.00, 67.26, 0.09, 0.09, 0.62, 0);
-    addBox(M.lampGlow, -359.40, 3.10, 67.26, 0.09, 0.09, 0.62, 0);
-    addBox(M.lampGlow, -359.40, 4.20, 67.26, 0.09, 0.09, 0.62, 0);
+    trackGlow(addBox(M.lampGlow, -359.40, 2.00, 67.26, 0.09, 0.09, 0.62, 0));
+    trackGlow(addBox(M.lampGlow, -359.40, 3.10, 67.26, 0.09, 0.09, 0.62, 0));
+    trackGlow(addBox(M.lampGlow, -359.40, 4.20, 67.26, 0.09, 0.09, 0.62, 0));
     }
   }
   if (!skip(-318.73, 63.46)) { // neonwall V4 S4
@@ -182,9 +183,9 @@ export function buildNightDressing(api) {
     addSphere(M.neonPurple, -295.89, 6.35, 60.02, 0.18, 0.18, 0.18);
     addSphere(M.neonGreen, -295.89, 6.35, 60.02, 0.18, 0.18, 0.18);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -295.89, 2.10, 60.02, 0.08, 0.08, 0.60, 90);
-    addBox(M.lampGlow, -295.89, 3.50, 60.02, 0.08, 0.08, 0.60, 90);
-    addBox(M.lampGlow, -295.89, 4.90, 60.02, 0.08, 0.08, 0.60, 90);
+    trackGlow(addBox(M.lampGlow, -295.89, 2.10, 60.02, 0.08, 0.08, 0.60, 90));
+    trackGlow(addBox(M.lampGlow, -295.89, 3.50, 60.02, 0.08, 0.08, 0.60, 90));
+    trackGlow(addBox(M.lampGlow, -295.89, 4.90, 60.02, 0.08, 0.08, 0.60, 90));
     addBox(M.marble, -295.89, 0.90, 60.02, 6.10, 0.18, 0.70, 90);
     addCyl(M.steel, -295.89, 6.20, 60.02, 0.14, 0.60);
     }
@@ -209,10 +210,10 @@ export function buildNightDressing(api) {
     addBox(M.steel, -256.99, 3.10, 61.59, 0.14, 6.40, 0.60, 180);
     addSphere(M.neonCyan, -256.99, 6.78, 61.59, 0.22, 0.22, 0.22);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -256.99, 1.60, 61.59, 0.10, 0.10, 0.56, 180);
-    addBox(M.lampGlow, -256.99, 2.90, 61.59, 0.10, 0.10, 0.56, 180);
-    addBox(M.lampGlow, -256.99, 4.20, 61.59, 0.10, 0.10, 0.56, 180);
-    addBox(M.lampGlow, -256.99, 5.50, 61.59, 0.10, 0.10, 0.56, 180);
+    trackGlow(addBox(M.lampGlow, -256.99, 1.60, 61.59, 0.10, 0.10, 0.56, 180));
+    trackGlow(addBox(M.lampGlow, -256.99, 2.90, 61.59, 0.10, 0.10, 0.56, 180));
+    trackGlow(addBox(M.lampGlow, -256.99, 4.20, 61.59, 0.10, 0.10, 0.56, 180));
+    trackGlow(addBox(M.lampGlow, -256.99, 5.50, 61.59, 0.10, 0.10, 0.56, 180));
     addBox(M.steel, -256.99, 0.42, 61.59, 1.60, 0.16, 0.70, 180);
     addBox(M.neonPink, -256.99, 6.10, 61.59, 1.20, 0.10, 0.12, 180);
     }
@@ -303,9 +304,9 @@ export function buildNightDressing(api) {
     if (DETAIL >= 2) {
     addBox(M.marble, -176.32, 5.86, 65.08, 5.05, 0.12, 0.72, 0);
     addSphere(M.neonGold, -176.32, 6.10, 65.08, 0.20, 0.20, 0.20);
-    addBox(M.lampGlow, -176.32, 2.00, 65.08, 0.09, 0.09, 0.62, 0);
-    addBox(M.lampGlow, -176.32, 3.10, 65.08, 0.09, 0.09, 0.62, 0);
-    addBox(M.lampGlow, -176.32, 4.20, 65.08, 0.09, 0.09, 0.62, 0);
+    trackGlow(addBox(M.lampGlow, -176.32, 2.00, 65.08, 0.09, 0.09, 0.62, 0));
+    trackGlow(addBox(M.lampGlow, -176.32, 3.10, 65.08, 0.09, 0.09, 0.62, 0));
+    trackGlow(addBox(M.lampGlow, -176.32, 4.20, 65.08, 0.09, 0.09, 0.62, 0));
     }
   }
   if (!skip(-138.63, 60.40)) { // neonwall V4 S10
@@ -347,9 +348,9 @@ export function buildNightDressing(api) {
     addSphere(M.neonPurple, -105.30, 6.35, 61.23, 0.18, 0.18, 0.18);
     addSphere(M.neonGreen, -105.30, 6.35, 61.23, 0.18, 0.18, 0.18);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -105.30, 2.10, 61.23, 0.08, 0.08, 0.60, 180);
-    addBox(M.lampGlow, -105.30, 3.50, 61.23, 0.08, 0.08, 0.60, 180);
-    addBox(M.lampGlow, -105.30, 4.90, 61.23, 0.08, 0.08, 0.60, 180);
+    trackGlow(addBox(M.lampGlow, -105.30, 2.10, 61.23, 0.08, 0.08, 0.60, 180));
+    trackGlow(addBox(M.lampGlow, -105.30, 3.50, 61.23, 0.08, 0.08, 0.60, 180));
+    trackGlow(addBox(M.lampGlow, -105.30, 4.90, 61.23, 0.08, 0.08, 0.60, 180));
     addBox(M.marble, -105.30, 0.90, 61.23, 6.10, 0.18, 0.70, 180);
     addCyl(M.steel, -105.30, 6.20, 61.23, 0.14, 0.60);
     }
@@ -374,10 +375,10 @@ export function buildNightDressing(api) {
     addBox(M.steel, -77.11, 3.10, 62.34, 0.14, 6.40, 0.60, 270);
     addSphere(M.neonCyan, -77.11, 6.78, 62.34, 0.22, 0.22, 0.22);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -77.11, 1.60, 62.34, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, -77.11, 2.90, 62.34, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, -77.11, 4.20, 62.34, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, -77.11, 5.50, 62.34, 0.10, 0.10, 0.56, 270);
+    trackGlow(addBox(M.lampGlow, -77.11, 1.60, 62.34, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, -77.11, 2.90, 62.34, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, -77.11, 4.20, 62.34, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, -77.11, 5.50, 62.34, 0.10, 0.10, 0.56, 270));
     addBox(M.steel, -77.11, 0.42, 62.34, 1.60, 0.16, 0.70, 270);
     addBox(M.neonPink, -77.11, 6.10, 62.34, 1.20, 0.10, 0.12, 270);
     }
@@ -468,9 +469,9 @@ export function buildNightDressing(api) {
     if (DETAIL >= 2) {
     addBox(M.marble, 19.52, 5.86, 67.59, 5.05, 0.12, 0.72, 0);
     addSphere(M.neonGold, 19.52, 6.10, 67.59, 0.20, 0.20, 0.20);
-    addBox(M.lampGlow, 19.52, 2.00, 67.59, 0.09, 0.09, 0.62, 0);
-    addBox(M.lampGlow, 19.52, 3.10, 67.59, 0.09, 0.09, 0.62, 0);
-    addBox(M.lampGlow, 19.52, 4.20, 67.59, 0.09, 0.09, 0.62, 0);
+    trackGlow(addBox(M.lampGlow, 19.52, 2.00, 67.59, 0.09, 0.09, 0.62, 0));
+    trackGlow(addBox(M.lampGlow, 19.52, 3.10, 67.59, 0.09, 0.09, 0.62, 0));
+    trackGlow(addBox(M.lampGlow, 19.52, 4.20, 67.59, 0.09, 0.09, 0.62, 0));
     }
   }
   if (!skip(53.68, 64.64)) { // neonwall V4 S16
@@ -512,9 +513,9 @@ export function buildNightDressing(api) {
     addSphere(M.neonPurple, 71.41, 6.35, 65.43, 0.18, 0.18, 0.18);
     addSphere(M.neonGreen, 71.41, 6.35, 65.43, 0.18, 0.18, 0.18);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 71.41, 2.10, 65.43, 0.08, 0.08, 0.60, 270);
-    addBox(M.lampGlow, 71.41, 3.50, 65.43, 0.08, 0.08, 0.60, 270);
-    addBox(M.lampGlow, 71.41, 4.90, 65.43, 0.08, 0.08, 0.60, 270);
+    trackGlow(addBox(M.lampGlow, 71.41, 2.10, 65.43, 0.08, 0.08, 0.60, 270));
+    trackGlow(addBox(M.lampGlow, 71.41, 3.50, 65.43, 0.08, 0.08, 0.60, 270));
+    trackGlow(addBox(M.lampGlow, 71.41, 4.90, 65.43, 0.08, 0.08, 0.60, 270));
     addBox(M.marble, 71.41, 0.90, 65.43, 6.10, 0.18, 0.70, 270);
     addCyl(M.steel, 71.41, 6.20, 65.43, 0.14, 0.60);
     }
@@ -539,10 +540,10 @@ export function buildNightDressing(api) {
     addBox(M.steel, 110.69, 3.10, 61.29, 0.14, 6.40, 0.60, 270);
     addSphere(M.neonCyan, 110.69, 6.78, 61.29, 0.22, 0.22, 0.22);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 110.69, 1.60, 61.29, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, 110.69, 2.90, 61.29, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, 110.69, 4.20, 61.29, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, 110.69, 5.50, 61.29, 0.10, 0.10, 0.56, 270);
+    trackGlow(addBox(M.lampGlow, 110.69, 1.60, 61.29, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, 110.69, 2.90, 61.29, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, 110.69, 4.20, 61.29, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, 110.69, 5.50, 61.29, 0.10, 0.10, 0.56, 270));
     addBox(M.steel, 110.69, 0.42, 61.29, 1.60, 0.16, 0.70, 270);
     addBox(M.neonPink, 110.69, 6.10, 61.29, 1.20, 0.10, 0.12, 270);
     }
@@ -633,9 +634,9 @@ export function buildNightDressing(api) {
     if (DETAIL >= 2) {
     addBox(M.marble, 197.27, 5.86, 61.77, 5.05, 0.12, 0.72, 270);
     addSphere(M.neonGold, 197.27, 6.10, 61.77, 0.20, 0.20, 0.20);
-    addBox(M.lampGlow, 197.27, 2.00, 61.77, 0.09, 0.09, 0.62, 270);
-    addBox(M.lampGlow, 197.27, 3.10, 61.77, 0.09, 0.09, 0.62, 270);
-    addBox(M.lampGlow, 197.27, 4.20, 61.77, 0.09, 0.09, 0.62, 270);
+    trackGlow(addBox(M.lampGlow, 197.27, 2.00, 61.77, 0.09, 0.09, 0.62, 270));
+    trackGlow(addBox(M.lampGlow, 197.27, 3.10, 61.77, 0.09, 0.09, 0.62, 270));
+    trackGlow(addBox(M.lampGlow, 197.27, 4.20, 61.77, 0.09, 0.09, 0.62, 270));
     }
   }
   if (!skip(239.91, 64.70)) { // neonwall V4 S22
@@ -677,9 +678,9 @@ export function buildNightDressing(api) {
     addSphere(M.neonPurple, 263.09, 6.35, 67.88, 0.18, 0.18, 0.18);
     addSphere(M.neonGreen, 263.09, 6.35, 67.88, 0.18, 0.18, 0.18);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 263.09, 2.10, 67.88, 0.08, 0.08, 0.60, 0);
-    addBox(M.lampGlow, 263.09, 3.50, 67.88, 0.08, 0.08, 0.60, 0);
-    addBox(M.lampGlow, 263.09, 4.90, 67.88, 0.08, 0.08, 0.60, 0);
+    trackGlow(addBox(M.lampGlow, 263.09, 2.10, 67.88, 0.08, 0.08, 0.60, 0));
+    trackGlow(addBox(M.lampGlow, 263.09, 3.50, 67.88, 0.08, 0.08, 0.60, 0));
+    trackGlow(addBox(M.lampGlow, 263.09, 4.90, 67.88, 0.08, 0.08, 0.60, 0));
     addBox(M.marble, 263.09, 0.90, 67.88, 6.10, 0.18, 0.70, 0);
     addCyl(M.steel, 263.09, 6.20, 67.88, 0.14, 0.60);
     }
@@ -704,10 +705,10 @@ export function buildNightDressing(api) {
     addBox(M.steel, 297.40, 3.10, 65.57, 0.14, 6.40, 0.60, 270);
     addSphere(M.neonCyan, 297.40, 6.78, 65.57, 0.22, 0.22, 0.22);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 297.40, 1.60, 65.57, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, 297.40, 2.90, 65.57, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, 297.40, 4.20, 65.57, 0.10, 0.10, 0.56, 270);
-    addBox(M.lampGlow, 297.40, 5.50, 65.57, 0.10, 0.10, 0.56, 270);
+    trackGlow(addBox(M.lampGlow, 297.40, 1.60, 65.57, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, 297.40, 2.90, 65.57, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, 297.40, 4.20, 65.57, 0.10, 0.10, 0.56, 270));
+    trackGlow(addBox(M.lampGlow, 297.40, 5.50, 65.57, 0.10, 0.10, 0.56, 270));
     addBox(M.steel, 297.40, 0.42, 65.57, 1.60, 0.16, 0.70, 270);
     addBox(M.neonPink, 297.40, 6.10, 65.57, 1.20, 0.10, 0.12, 270);
     }
@@ -798,9 +799,9 @@ export function buildNightDressing(api) {
     if (DETAIL >= 2) {
     addBox(M.marble, 385.21, 5.86, 62.16, 5.05, 0.12, 0.72, 90);
     addSphere(M.neonGold, 385.21, 6.10, 62.16, 0.20, 0.20, 0.20);
-    addBox(M.lampGlow, 385.21, 2.00, 62.16, 0.09, 0.09, 0.62, 90);
-    addBox(M.lampGlow, 385.21, 3.10, 62.16, 0.09, 0.09, 0.62, 90);
-    addBox(M.lampGlow, 385.21, 4.20, 62.16, 0.09, 0.09, 0.62, 90);
+    trackGlow(addBox(M.lampGlow, 385.21, 2.00, 62.16, 0.09, 0.09, 0.62, 90));
+    trackGlow(addBox(M.lampGlow, 385.21, 3.10, 62.16, 0.09, 0.09, 0.62, 90));
+    trackGlow(addBox(M.lampGlow, 385.21, 4.20, 62.16, 0.09, 0.09, 0.62, 90));
     }
   }
   if (!skip(420.60, 60.29)) { // neonwall V4 S28
@@ -842,9 +843,9 @@ export function buildNightDressing(api) {
     addSphere(M.neonPurple, 457.49, 6.35, 65.05, 0.18, 0.18, 0.18);
     addSphere(M.neonGreen, 457.49, 6.35, 65.05, 0.18, 0.18, 0.18);
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 457.49, 2.10, 65.05, 0.08, 0.08, 0.60, 180);
-    addBox(M.lampGlow, 457.49, 3.50, 65.05, 0.08, 0.08, 0.60, 180);
-    addBox(M.lampGlow, 457.49, 4.90, 65.05, 0.08, 0.08, 0.60, 180);
+    trackGlow(addBox(M.lampGlow, 457.49, 2.10, 65.05, 0.08, 0.08, 0.60, 180));
+    trackGlow(addBox(M.lampGlow, 457.49, 3.50, 65.05, 0.08, 0.08, 0.60, 180));
+    trackGlow(addBox(M.lampGlow, 457.49, 4.90, 65.05, 0.08, 0.08, 0.60, 180));
     addBox(M.marble, 457.49, 0.90, 65.05, 6.10, 0.18, 0.70, 180);
     addCyl(M.steel, 457.49, 6.20, 65.05, 0.14, 0.60);
     }
@@ -967,9 +968,9 @@ export function buildNightDressing(api) {
     addBox(M.armorDeck, -382.63, 6.15, 127.04, 3.50, 0.22, 3.50, 90);
     if (DETAIL >= 2) {
     addBox(M.steel, -382.63, 0.55, 127.04, 3.50, 0.20, 3.50, 90);
-    addBox(M.lampGlow, -382.63, 2.10, 127.04, 3.34, 0.08, 0.10, 90);
-    addBox(M.lampGlow, -382.63, 3.50, 127.04, 3.34, 0.08, 0.10, 90);
-    addBox(M.lampGlow, -382.63, 4.90, 127.04, 3.34, 0.08, 0.10, 90);
+    trackGlow(addBox(M.lampGlow, -382.63, 2.10, 127.04, 3.34, 0.08, 0.10, 90));
+    trackGlow(addBox(M.lampGlow, -382.63, 3.50, 127.04, 3.34, 0.08, 0.10, 90));
+    trackGlow(addBox(M.lampGlow, -382.63, 4.90, 127.04, 3.34, 0.08, 0.10, 90));
     }
   }
   if (!skip(-346.38, 131.50)) { // winpack P4 V4 S34
@@ -1153,9 +1154,9 @@ export function buildNightDressing(api) {
     addBox(M.armorDeck, -173.26, 6.15, 130.22, 3.50, 0.22, 3.50, 270);
     if (DETAIL >= 2) {
     addBox(M.steel, -173.26, 0.55, 130.22, 3.50, 0.20, 3.50, 270);
-    addBox(M.lampGlow, -173.26, 2.10, 130.22, 3.34, 0.08, 0.10, 270);
-    addBox(M.lampGlow, -173.26, 3.50, 130.22, 3.34, 0.08, 0.10, 270);
-    addBox(M.lampGlow, -173.26, 4.90, 130.22, 3.34, 0.08, 0.10, 270);
+    trackGlow(addBox(M.lampGlow, -173.26, 2.10, 130.22, 3.34, 0.08, 0.10, 270));
+    trackGlow(addBox(M.lampGlow, -173.26, 3.50, 130.22, 3.34, 0.08, 0.10, 270));
+    trackGlow(addBox(M.lampGlow, -173.26, 4.90, 130.22, 3.34, 0.08, 0.10, 270));
     }
   }
   if (!skip(-152.69, 124.78)) { // winpack P4 V4 S40
@@ -1339,9 +1340,9 @@ export function buildNightDressing(api) {
     addBox(M.armorDeck, 22.31, 6.15, 128.94, 3.50, 0.22, 3.50, 180);
     if (DETAIL >= 2) {
     addBox(M.steel, 22.31, 0.55, 128.94, 3.50, 0.20, 3.50, 180);
-    addBox(M.lampGlow, 22.31, 2.10, 128.94, 3.34, 0.08, 0.10, 180);
-    addBox(M.lampGlow, 22.31, 3.50, 128.94, 3.34, 0.08, 0.10, 180);
-    addBox(M.lampGlow, 22.31, 4.90, 128.94, 3.34, 0.08, 0.10, 180);
+    trackGlow(addBox(M.lampGlow, 22.31, 2.10, 128.94, 3.34, 0.08, 0.10, 180));
+    trackGlow(addBox(M.lampGlow, 22.31, 3.50, 128.94, 3.34, 0.08, 0.10, 180));
+    trackGlow(addBox(M.lampGlow, 22.31, 4.90, 128.94, 3.34, 0.08, 0.10, 180));
     }
   }
   if (!skip(46.30, 124.84)) { // winpack P4 V4 S46
@@ -1525,9 +1526,9 @@ export function buildNightDressing(api) {
     addBox(M.armorDeck, 218.32, 6.15, 127.13, 3.50, 0.22, 3.50, 0);
     if (DETAIL >= 2) {
     addBox(M.steel, 218.32, 0.55, 127.13, 3.50, 0.20, 3.50, 0);
-    addBox(M.lampGlow, 218.32, 2.10, 127.13, 3.34, 0.08, 0.10, 0);
-    addBox(M.lampGlow, 218.32, 3.50, 127.13, 3.34, 0.08, 0.10, 0);
-    addBox(M.lampGlow, 218.32, 4.90, 127.13, 3.34, 0.08, 0.10, 0);
+    trackGlow(addBox(M.lampGlow, 218.32, 2.10, 127.13, 3.34, 0.08, 0.10, 0));
+    trackGlow(addBox(M.lampGlow, 218.32, 3.50, 127.13, 3.34, 0.08, 0.10, 0));
+    trackGlow(addBox(M.lampGlow, 218.32, 4.90, 127.13, 3.34, 0.08, 0.10, 0));
     }
   }
   if (!skip(250.00, 126.26)) { // winpack P4 V4 S52
@@ -1711,9 +1712,9 @@ export function buildNightDressing(api) {
     addBox(M.armorDeck, 417.26, 6.15, 131.87, 3.50, 0.22, 3.50, 270);
     if (DETAIL >= 2) {
     addBox(M.steel, 417.26, 0.55, 131.87, 3.50, 0.20, 3.50, 270);
-    addBox(M.lampGlow, 417.26, 2.10, 131.87, 3.34, 0.08, 0.10, 270);
-    addBox(M.lampGlow, 417.26, 3.50, 131.87, 3.34, 0.08, 0.10, 270);
-    addBox(M.lampGlow, 417.26, 4.90, 131.87, 3.34, 0.08, 0.10, 270);
+    trackGlow(addBox(M.lampGlow, 417.26, 2.10, 131.87, 3.34, 0.08, 0.10, 270));
+    trackGlow(addBox(M.lampGlow, 417.26, 3.50, 131.87, 3.34, 0.08, 0.10, 270));
+    trackGlow(addBox(M.lampGlow, 417.26, 4.90, 131.87, 3.34, 0.08, 0.10, 270));
     }
   }
   if (!skip(443.23, 124.78)) { // winpack P4 V4 S58
@@ -1931,7 +1932,7 @@ export function buildNightDressing(api) {
     addCyl(M.concrete, -408.68, 0.70, 195.25, 0.36, 0.30); // foot Y2
     addCyl(M.concrete, -408.68, 0.70, 195.25, 0.36, 0.30); // foot Y3
     addCyl(M.concrete, -408.68, 0.70, 195.25, 0.36, 0.30); // foot Y4
-    addBox(M.lampGlow, -408.68, 1.35, 195.25, 2.50, 0.10, 0.12, 90);
+    trackGlow(addBox(M.lampGlow, -408.68, 1.35, 195.25, 2.50, 0.10, 0.12, 90));
     }
   }
   if (!skip(-360.04, 194.85)) { // antenna V4 S64
@@ -2109,7 +2110,7 @@ export function buildNightDressing(api) {
     addCyl(M.concrete, -216.62, 0.70, 196.34, 0.36, 0.30); // foot Y2
     addCyl(M.concrete, -216.62, 0.70, 196.34, 0.36, 0.30); // foot Y3
     addCyl(M.concrete, -216.62, 0.70, 196.34, 0.36, 0.30); // foot Y4
-    addBox(M.lampGlow, -216.62, 1.35, 196.34, 2.50, 0.10, 0.12, 0);
+    trackGlow(addBox(M.lampGlow, -216.62, 1.35, 196.34, 2.50, 0.10, 0.12, 0));
     }
   }
   if (!skip(-179.15, 199.53)) { // antenna V4 S69
@@ -2287,7 +2288,7 @@ export function buildNightDressing(api) {
     addCyl(M.concrete, -28.10, 0.70, 195.73, 0.36, 0.30); // foot Y2
     addCyl(M.concrete, -28.10, 0.70, 195.73, 0.36, 0.30); // foot Y3
     addCyl(M.concrete, -28.10, 0.70, 195.73, 0.36, 0.30); // foot Y4
-    addBox(M.lampGlow, -28.10, 1.35, 195.73, 2.50, 0.10, 0.12, 0);
+    trackGlow(addBox(M.lampGlow, -28.10, 1.35, 195.73, 2.50, 0.10, 0.12, 0));
     }
   }
   if (!skip(10.19, 199.80)) { // antenna V4 S74
@@ -2465,7 +2466,7 @@ export function buildNightDressing(api) {
     addCyl(M.concrete, 153.73, 0.70, 194.96, 0.36, 0.30); // foot Y2
     addCyl(M.concrete, 153.73, 0.70, 194.96, 0.36, 0.30); // foot Y3
     addCyl(M.concrete, 153.73, 0.70, 194.96, 0.36, 0.30); // foot Y4
-    addBox(M.lampGlow, 153.73, 1.35, 194.96, 2.50, 0.10, 0.12, 270);
+    trackGlow(addBox(M.lampGlow, 153.73, 1.35, 194.96, 2.50, 0.10, 0.12, 270));
     }
   }
   if (!skip(198.58, 193.00)) { // antenna V4 S79
@@ -2643,7 +2644,7 @@ export function buildNightDressing(api) {
     addCyl(M.concrete, 332.32, 0.70, 198.44, 0.36, 0.30); // foot Y2
     addCyl(M.concrete, 332.32, 0.70, 198.44, 0.36, 0.30); // foot Y3
     addCyl(M.concrete, 332.32, 0.70, 198.44, 0.36, 0.30); // foot Y4
-    addBox(M.lampGlow, 332.32, 1.35, 198.44, 2.50, 0.10, 0.12, 270);
+    trackGlow(addBox(M.lampGlow, 332.32, 1.35, 198.44, 2.50, 0.10, 0.12, 270));
     }
   }
   if (!skip(377.21, 198.31)) { // antenna V4 S84
@@ -2821,7 +2822,7 @@ export function buildNightDressing(api) {
     addCyl(M.concrete, 526.73, 0.70, 198.01, 0.36, 0.30); // foot Y2
     addCyl(M.concrete, 526.73, 0.70, 198.01, 0.36, 0.30); // foot Y3
     addCyl(M.concrete, 526.73, 0.70, 198.01, 0.36, 0.30); // foot Y4
-    addBox(M.lampGlow, 526.73, 1.35, 198.01, 2.50, 0.10, 0.12, 90);
+    trackGlow(addBox(M.lampGlow, 526.73, 1.35, 198.01, 2.50, 0.10, 0.12, 90));
     }
   }
   if (!skip(567.04, 196.96)) { // antenna V4 S89
@@ -2907,11 +2908,11 @@ export function buildNightDressing(api) {
     addCyl(M.steel, -404.93, 9.45, 267.65, 0.30, 0.50); // cap B4
     addBox(M.steel, -404.93, 8.40, 267.65, 0.90, 0.30, 0.90, 270); // plinth
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270); // cap lamp C0
-    addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270); // cap lamp C1
-    addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270); // cap lamp C2
-    addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270); // cap lamp C3
-    addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270); // cap lamp C4
+    trackGlow(addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, -404.93, 9.55, 267.65, 0.08, 0.08, 0.08, 270));
     addBox(M.concrete, -404.93, 8.32, 267.65, 5.60, 0.10, 1.10, 270);
     }
   }
@@ -3102,11 +3103,11 @@ export function buildNightDressing(api) {
     addCyl(M.steel, -230.67, 9.45, 264.48, 0.30, 0.50); // cap B4
     addBox(M.steel, -230.67, 8.40, 264.48, 0.90, 0.30, 0.90, 180); // plinth
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180); // cap lamp C0
-    addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180); // cap lamp C1
-    addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180); // cap lamp C2
-    addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180); // cap lamp C3
-    addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180); // cap lamp C4
+    trackGlow(addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180));
+    trackGlow(addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180));
+    trackGlow(addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180));
+    trackGlow(addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180));
+    trackGlow(addBox(M.lampGlow, -230.67, 9.55, 264.48, 0.08, 0.08, 0.08, 180));
     addBox(M.concrete, -230.67, 8.32, 264.48, 5.60, 0.10, 1.10, 180);
     }
   }
@@ -3297,11 +3298,11 @@ export function buildNightDressing(api) {
     addCyl(M.steel, -65.40, 9.45, 261.65, 0.30, 0.50); // cap B4
     addBox(M.steel, -65.40, 8.40, 261.65, 0.90, 0.30, 0.90, 0); // plinth
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0); // cap lamp C0
-    addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0); // cap lamp C1
-    addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0); // cap lamp C2
-    addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0); // cap lamp C3
-    addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0); // cap lamp C4
+    trackGlow(addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, -65.40, 9.55, 261.65, 0.08, 0.08, 0.08, 0));
     addBox(M.concrete, -65.40, 8.32, 261.65, 5.60, 0.10, 1.10, 0);
     }
   }
@@ -3492,11 +3493,11 @@ export function buildNightDressing(api) {
     addCyl(M.steel, 107.25, 9.45, 261.67, 0.30, 0.50); // cap B4
     addBox(M.steel, 107.25, 8.40, 261.67, 0.90, 0.30, 0.90, 0); // plinth
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0); // cap lamp C0
-    addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0); // cap lamp C1
-    addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0); // cap lamp C2
-    addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0); // cap lamp C3
-    addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0); // cap lamp C4
+    trackGlow(addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0));
+    trackGlow(addBox(M.lampGlow, 107.25, 9.55, 261.67, 0.08, 0.08, 0.08, 0));
     addBox(M.concrete, 107.25, 8.32, 261.67, 5.60, 0.10, 1.10, 0);
     }
   }
@@ -3687,11 +3688,11 @@ export function buildNightDressing(api) {
     addCyl(M.steel, 292.20, 9.45, 261.30, 0.30, 0.50); // cap B4
     addBox(M.steel, 292.20, 8.40, 261.30, 0.90, 0.30, 0.90, 270); // plinth
     if (DETAIL >= 2) {
-    addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270); // cap lamp C0
-    addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270); // cap lamp C1
-    addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270); // cap lamp C2
-    addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270); // cap lamp C3
-    addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270); // cap lamp C4
+    trackGlow(addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270));
+    trackGlow(addBox(M.lampGlow, 292.20, 9.55, 261.30, 0.08, 0.08, 0.08, 270));
     addBox(M.concrete, 292.20, 8.32, 261.30, 5.60, 0.10, 1.10, 270);
     }
   }
@@ -5177,12 +5178,13 @@ export function buildNightDressing(api) {
     }
   }
   // ---------- animated glow tick (cheap visibility pulse, DETAIL-gated) ----------
-  if (DETAIL >= 1) {
+  if (DETAIL >= 1 && glowPulse.length) {
     animated.push((t) => {
-      const on = (t % 3.1) < 2.6;
       for (let k = 0; k < glowPulse.length; k++) {
         const m = glowPulse[k];
-        if (m) m.isVisible = on || (k % 4 !== 0);
+        if (!m) continue;
+        const phase = (k * 0.17) % 2.2;
+        m.isVisible = ((t + phase) % 2.8) < 2.15;
       }
     });
   }

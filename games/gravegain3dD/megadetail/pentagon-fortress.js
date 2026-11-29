@@ -7,7 +7,8 @@
 export function buildPentagonFortress(api) {
   const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider, rand, animated } = api;
   const R = () => rand();
-  const detail = (api && typeof api.detail === 'number') ? api.detail : 0;
+  const detail = (api && typeof api.detail === 'number') ? api.detail : 3;
+  // South Bank armor-deck anchor (pairs with city-builder M.armorDeck @ -488, -700).
   const PX = -488.0, PZ = -700.0;
   const beacons = [];
   const j = () => (R() - 0.5) * 2.0;
@@ -208,27 +209,27 @@ export function buildPentagonFortress(api) {
   addBox(M.concrete, PX + -3.10, 11.0, PZ + -0.05, 10.0, 22.0, 10.0, 0, true, { kind: 'pentagon_tower', vaultable: false });
   addBox(M.marbleDark, PX + 48.43, 22.6, PZ + 27.49, 11.4, 1.2, 11.4, 0, false, { kind: 'pentagon_towercap_0' });
   addCyl(M.steel, PX + 15.07, 24.4, PZ + 34.26, 0.9, 3.4, false, { kind: 'pentagon_finial_0' });
-  addCyl(M.neonGold, PX + -18.50, 23.2, PZ + -27.44, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_0' });
+  addCyl(M.neonOrange, PX + -18.50, 23.2, PZ + -27.44, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_0' });
   // corner tower C1
   addBox(M.concrete, PX + -11.16, 11.0, PZ + 13.26, 10.0, 22.0, 10.0, 0, true, { kind: 'pentagon_tower', vaultable: false });
   addBox(M.marbleDark, PX + -14.20, 22.6, PZ + -30.46, 11.4, 1.2, 11.4, 0, false, { kind: 'pentagon_towercap_1' });
   addCyl(M.steel, PX + 53.75, 24.4, PZ + 19.99, 0.9, 3.4, false, { kind: 'pentagon_finial_1' });
-  addCyl(M.neonGold, PX + -24.24, 23.2, PZ + -16.77, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_1' });
+  addCyl(M.neonOrange, PX + -24.24, 23.2, PZ + -16.77, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_1' });
   // corner tower C2
   addBox(M.concrete, PX + -10.77, 11.0, PZ + -0.72, 10.0, 22.0, 10.0, 0, true, { kind: 'pentagon_tower', vaultable: false });
   addBox(M.marbleDark, PX + -0.51, 22.6, PZ + 18.12, 11.4, 1.2, 11.4, 0, false, { kind: 'pentagon_towercap_2' });
   addCyl(M.steel, PX + 44.23, 24.4, PZ + 22.95, 0.9, 3.4, false, { kind: 'pentagon_finial_2' });
-  addCyl(M.neonGold, PX + 51.77, 23.2, PZ + -11.91, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_2' });
+  addCyl(M.neonOrange, PX + 51.77, 23.2, PZ + -11.91, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_2' });
   // corner tower C3
   addBox(M.concrete, PX + -54.92, 11.0, PZ + -6.20, 10.0, 22.0, 10.0, 0, true, { kind: 'pentagon_tower', vaultable: false });
   addBox(M.marbleDark, PX + 6.75, 22.6, PZ + -22.48, 11.4, 1.2, 11.4, 0, false, { kind: 'pentagon_towercap_3' });
   addCyl(M.steel, PX + 42.67, 24.4, PZ + -18.89, 0.9, 3.4, false, { kind: 'pentagon_finial_3' });
-  addCyl(M.neonGold, PX + 54.93, 23.2, PZ + -6.35, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_3' });
+  addCyl(M.neonOrange, PX + 54.93, 23.2, PZ + -6.35, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_3' });
   // corner tower C4
   addBox(M.concrete, PX + -41.63, 11.0, PZ + -7.25, 10.0, 22.0, 10.0, 0, true, { kind: 'pentagon_tower', vaultable: false });
   addBox(M.marbleDark, PX + -2.69, 22.6, PZ + 26.65, 11.4, 1.2, 11.4, 0, false, { kind: 'pentagon_towercap_4' });
   addCyl(M.steel, PX + 24.30, 24.4, PZ + 16.24, 0.9, 3.4, false, { kind: 'pentagon_finial_4' });
-  addCyl(M.neonGold, PX + -29.96, 23.2, PZ + 16.40, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_4' });
+  addCyl(M.neonOrange, PX + -29.96, 23.2, PZ + 16.40, 2.2, 0.5, false, { kind: 'pentagon_beaconcollar_4' });
   // ===== MODULE B: courtyard - paving, colonnade, planters, memorial =====
   addSurfaceBox(PX, 0.28, PZ, 120, 0.5, 96, 0, { kind: 'courtyard' });
   addBox(M.capitolPlaza, PX, 0.10, PZ, 120, 0.3, 96, 0, false, { kind: 'courtyard_slab' });

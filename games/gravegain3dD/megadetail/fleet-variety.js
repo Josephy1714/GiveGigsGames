@@ -21,7 +21,19 @@ export function buildFleetVariety(api) {
   const R = () => rand();
   const strobes = [];
   let placed = 0;
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
+  function skip(x, z) {
+    if (isWaterAt(x, z).inWater || isPointInAnyCircle(x, z)) return true;
+    for (let i = 0; i < ROADS.length; i++) {
+      const r = ROADS[i];
+      const vx = r.x2 - r.x1, vz = r.z2 - r.z1;
+      const lenSq = vx * vx + vz * vz;
+      const t = lenSq > 0 ? Math.max(0, Math.min(1, ((x - r.x1) * vx + (z - r.z1) * vz) / lenSq)) : 0;
+      const dx = x - (r.x1 + t * vx), dz = z - (r.z1 + t * vz);
+      const hw = (r.width || 14) * 0.5 + 2.5;
+      if (dx * dx + dz * dz < hw * hw) return true;
+    }
+    return false;
+  }
   function pad(x, z, w, d, rot) {
     addBox(M.asphalt, x, 0.06, z, w, 0.12, d, rot, false);
     addBox(M.laneDash, x, 0.14, z, w * 0.06, 0.02, d * 0.9, rot, false);

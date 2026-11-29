@@ -36,6 +36,11 @@ export const HOLO_WAVES = [
 const INTER_WAVE_DELAY = 2.5;
 const HOLO_TINT = [0.25, 0.9, 1.0];
 
+/** Damage multipliers vs torso for projectile hits (head rewards crisp aim). */
+export const HOLO_HIT_MULT = { head: 1.45, torso: 1, limb: 0.88 };
+
+const SEG_HIT_RADIUS = 1.12;
+
 export function waveConfig(wave) {
   const base = HOLO_WAVES[Math.min(wave - 1, HOLO_WAVES.length - 1)];
   const loops = Math.max(0, wave - HOLO_WAVES.length);
@@ -54,6 +59,25 @@ function segmentPointDistSq(px, py, pz, a, b) {
   const oy = a.y + dy * t - py;
   const oz = a.z + dz * t - pz;
   return ox * ox + oy * oy + oz * oz;
+}
+
+function closestPointOnSegment(px, py, pz, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dz = b.z - a.z;
+  const lenSq = dx * dx + dy * dy + dz * dz;
+  const t = lenSq > 1e-8
+    ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy + (pz - a.z) * dz) / lenSq))
+    : 0;
+  return { x: a.x + dx * t, y: a.y + dy * t, z: a.z + dz * t, t };
+}
+
+function holoHitZone(target, hitY) {
+  const base = target.pos.y;
+  const rel = hitY - base;
+  if (rel > 1.52) return 'head';
+  if (rel > 0.92) return 'torso';
+  return 'limb';
 }
 
 export function createHologramRange(scene, city = null, opts = {}) {
@@ -276,33 +300,41 @@ export function createHologramRange(scene, city = null, opts = {}) {
 
   // Low-level damage; returns { target, killed } or null. Feedback (hitmarker,
   // sparks, cash) is the caller's job via onTargetDown + return value.
-  function damageTarget(t, dmg, dirX = 0, dirZ = 0) {
+  function damageTarget(t, dmg, dirX = 0, dirZ = 0, zone = 'torso') {
     if (!t || (t.state !== 'active' && t.state !== 'spawning')) return null;
-    t.hp -= dmg;
-    t.flash = 1;
+    const mult = HOLO_HIT_MULT[zone] ?? 1;
+    const dealt = Math.max(1, Math.round(dmg * mult));
+    t.hp -= dealt;
+    t.flash = zone === 'head' ? 1.25 : 1;
     stats.hits++;
     const killed = t.hp <= 0;
     if (killed) startFalling(t);
-    return { target: t, killed };
+    return { target: t, killed, zone, dmgDealt: dealt };
   }
 
   function damageFromSegment(a, b, dmg) {
     if (!enabled) return null;
     let best = null;
     let bestDist = Infinity;
+    let bestHit = null;
     for (const t of targets) {
       if (t.state !== 'active' && t.state !== 'spawning') continue;
-      const dSq = segmentPointDistSq(t.pos.x, t.pos.y + 1.15, t.pos.z, a, b);
-      if (dSq < 1.05 * 1.05 && dSq < bestDist) {
+      const cx = t.pos.x;
+      const cy = t.pos.y + 1.15;
+      const cz = t.pos.z;
+      const dSq = segmentPointDistSq(cx, cy, cz, a, b);
+      if (dSq < SEG_HIT_RADIUS * SEG_HIT_RADIUS && dSq < bestDist) {
         bestDist = dSq;
         best = t;
+        bestHit = closestPointOnSegment(cx, cy, cz, a, b);
       }
     }
     if (!best) return null;
     const dirX = (b.x - a.x);
     const dirZ = (b.z - a.z);
     const len = Math.hypot(dirX, dirZ) || 1;
-    return damageTarget(best, dmg, dirX / len, dirZ / len);
+    const zone = holoHitZone(best, bestHit?.y ?? best.pos.y + 1.15);
+    return damageTarget(best, dmg, dirX / len, dirZ / len, zone);
   }
 
   function damageMelee(center, range, dmg, dirX = 0, dirZ = 0) {
@@ -411,10 +443,11 @@ export function createHologramRange(scene, city = null, opts = {}) {
         }
         v.root.position.copyFrom(t.pos);
         v.root.rotation.y = Math.PI + Math.sin(time * 0.8 + t.phase) * 0.12;
-        // Ragdoll-lite idle: gentle limb sway so hits read against motion.
         const sway = Math.sin(time * 2.2 + t.phase) * 0.08;
         v.armL.rotation.x = sway;
         v.armR.rotation.x = -sway;
+        v.legL.rotation.x = sway * 0.5;
+        v.legR.rotation.x = -sway * 0.5;
         applyHoloLook(t, time);
         continue;
       }

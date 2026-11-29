@@ -1,7 +1,7 @@
-// GraveGain 3dD — NPC voice bank: 500 hand-written lines for street life.
-// Categories: greet, mad, scared, flee, phone (calling the cops), reported, cop.
-// Each line has a compressed OpenAI speech clip. A stable NPC seed selects one
-// of the 11 non-player voice presets; audio is requested only when the NPC speaks.
+// GraveGain 3dD — NPC voice bank: 500 hand-written lines for Neo-Washington street life.
+// Categories: greet, mad, scared, flee, phone (witness dialing Metro-Sec), reported, cop.
+// Clip id N maps to voice preset VOICES[(N-1) % 11] and `clips/<voice>/<NNN>.mp3` — do not reorder.
+// Each pedestrian keeps one preset from `voiceSeed`; audio loads on demand, never at boot.
 const GREET = [
   'Hey, envoy! Nice coat.', 'Beautiful smog today, huh?', 'You look lost, friend.', 'Welcome to Neo-DC!',
   'Crazy times we live in.', 'Heard the news from orbit?', 'Nice ride you got there.', 'Watch the puddles, they bite.',
@@ -89,37 +89,10 @@ const FLEE = [
   'DON’T STOP TILL IT’S OVER!', 'IT’S NEVER OVER!',
 ];
 const PHONE = [
-  'Somebody call the cops!', 'I’m calling Metro-Sec!', 'Calling them right now!', 'Hello? Police? YES, NOW!',
-  'Yes, I’d like to report a maniac!', 'There’s a maniac with a gun!', 'Guns! So many guns!', 'Shots fired! Shots fired!',
-  'Send everyone! Send the drones!', 'We need cops! Lots of cops!', 'Downtown! Near the — hold on!', 'I’m at the Mall! The scary part!',
-  'The scary part is all of it!', 'Someone just died! I think!', 'No, definitely died. Very dead.', 'There’s a body! A BODY!',
-  'Don’t hang up! Don’t hang up!', 'Stay on the line? I’m staying!', 'I’m hiding behind a kiosk!', 'The kiosk guy is also hiding!',
-  'Describe them? Uh. Dangerous!', 'Big? Mean? Armed? All three!', 'They have a car! A fast one!', 'They’re getting away!',
-  'Hurry! Before they leave!', 'What’s my name? A concerned citizen!', 'No, I won’t hold. HURRY!', 'Yes, I’ll stay on the line!',
-  'Okay, I’m whispering now.', 'They can’t hear me. Probably.', 'Can you hear me? Nod if yes.', 'This is a phone. Nodding is useless.',
-  'Focus. Maniac. Guns. Come fast.', 'How fast? FASTER than that.', 'What do you mean, paperwork?', 'No, I will NOT fill a form first!',
-  'People are dying and you want FORMS?!', 'Fine! Form 12-B! Maniac! Downtown!', 'There! Filed! Now SEND COPS!',
-  'The app crashed! I’m calling back!', 'Your hold music is terrible!', 'Do NOT put me on hold!', 'I’ve been on hold for— THEY’RE STILL HERE!',
-  'Okay, new plan. I’m following them.', 'I’m following the maniac. For you.', 'You owe me hazard pay.', 'I’m billing the city for this.',
-  'Tell my story if I don’t make it!', 'I’m too young for journalism!', 'I’m too old for journalism!', 'Is this being recorded? Good.',
-  'I want it on record: I’M BRAVE!', 'Very brave! Still calling!', 'Almost done! Keep the line open!', 'They’re sending units! I hear sirens!',
-  'Sirens! Music to my ears!', 'Tell them to hurry! HURRY!', 'Yes, I’ll flag them down!', 'I’m waving! Can’t miss me!',
-  'I’m the one with the phone! Obviously!', 'Everyone has a phone. I’m the LOUD one!',
+  "Metro-Sec! Now! Gunfire on the Mall!", "I’m dialing dispatch—do not hang up!", "Hello? Police? YES, RIGHT NOW!", "Yes, armed suspect! Neo-DC downtown!", "Shots fired near Union Station!", "They’re shooting on K Street!", "Guns! Automatic! Send drones!", "Witness on site! I’m staying on the line!", "We need Metro-Sec! Full response!", "National Mall! Monument row!", "Georgetown canal—wait, wrong block!", "I’m behind a newsstand! He can’t see me!", "Food cart guy is also praying!", "Someone’s down! I think they’re dead!", "No—definitely dead. Very dead.", "Envoy plate or stolen ride—either way, fast!", "They’re hijacking a cyber-cab!", "Don’t hang up! I’m not done!", "I’m whispering. They have weird ears.", "Tall. Armored. Diplomatic immunity maybe?", "Big attitude. Bigger gun.", "Suspect heading toward the Spire!", "They’re boosting a courier bot!", "Hurry! Before they hit the arcology!", "Name? Concerned citizen with data plan!", "I won’t hold. People are bleeding!", "Fine, I’ll hold—MOVE FASTER!", "Grid cam must have this. Use that!", "What do you mean verify my witness badge?", "No, I will NOT file a civic form first!", "People die while you parse PDFs?!", "Form 12-B! Maniac! Mall sector!", "Filed! Now launch the interceptors!", "The app crashed mid-panic! I’m calling back!", "Your hold music is a war crime!", "Do NOT transfer me to billing!", "I’ve been on hold—they’re STILL shooting!", "New plan: I’m tailing them for you.", "I’m live-streaming to dispatch. You’re welcome.", "Bill the city for my therapy later.", "Tell Georgetown I tried.", "If I die, my search history dies with me.", "Recording this for the Senate circus.", "On record: brave, unpaid, and loud.", "Sirens yet? I hear ghosts.", "Flagging units at the metro totem!", "I’m the one waving both arms!", "Everyone has a phone. I’m the useful one!", "Heat’s rising off them like a furnace!", "Witness lock engaged—don’t lose me!", "They’re fleeing toward Pad 420 traffic!", "Send foot units AND sky drones!", "Copy? Loud and clear! Still scared!", "Almost done—keep the channel open!", "I smell ozone. That’s bad, right?", "Yeah, that’s bad. Hurry!", "They’re cutting through the protest line!", "Metro-Sec better love me after this!", "The Dome deserves better than this mess!", "Suspect still armed! Still rude!", "Dispatch, do you copy my panic?!",
 ];
 const REPORTED = [
-  'They’re coming for you!', 'Cops are on the way!', 'You’re done! Done, you hear?!', 'Say goodbye to freedom!',
-  'The drones are already airborne!', 'I gave them your description!', 'Ugly! I said ugly!', 'Run all you want! They’ll find you!',
-  'Metro-Sec doesn’t forgive!', 'Enjoy your cell!', 'The cells have great lighting, I hear!', 'Hope you like orange jumpsuits!',
-  'Orange is the new you!', 'That’s what you get!', 'Justice! Sweet, sweet justice!', 'I did that! ME! You’re welcome, city!',
-  'Somebody give me a medal!', 'I want a parade!', 'A small parade. I’m humble.', 'Did you SEE that?! I called the cops!',
-  'I’m basically a hero now.', 'Hero of the Mall! That’s me!', 'Put it on my citizen record!', 'Five stars for bravery, please!',
-  'My mom will be so proud!', 'Mom! I reported a crime!', 'I’m shaking! But victorious!', 'Worth it! Totally worth it!',
-  'You picked the wrong crowd to scare!', 'This neighborhood looks out for its own!', 'We see everything here!', 'The grid sees you, pal!',
-  'Smile! The cameras got it all!', 'There are cameras EVERYWHERE, genius!', 'You can’t hide from the grid!', 'Nowhere to run now!',
-  'Give up! It’s over!', 'Hands up when they get here!', 'Don’t even think about running!', 'Oh, you’re running. Classic.',
-  'They’ll catch you. They always do.', 'Almost always. Mostly. Sometimes.', 'Okay, occasionally. But STILL!',
-  'I did my part! The rest is on them!', 'My civic duty is DONE!', 'Democracy in action, baby!', 'Neo-DC thanks me. You’re welcome.',
-  'Somebody high-five me! Anyone!', 'No high-fives? The sirens are enough.', 'Best day of my life!',
+  "Metro-Sec’s rolling! You’re cooked!", "I finished the call—you’re done!", "Say bye to diplomatic parking!", "The drones already hate you!", "I gave dispatch your ugly profile!", "Run! The grid already won!", "Heat’s climbing on your tab!", "Enjoy the orange jumpsuit era!", "That’s what happens on MY block!", "Hero of the Mall signing off!", "Put my name on a plaque!", "Did you SEE me dial?! Legend!", "Mom! I snitched professionally!", "Shaking? Sure. Victorious? Absolutely!", "You scared the wrong noodle cart!", "Georgetown looks out for itself!", "Union Station cameras got you!", "Smile for the traffic cam!", "The Spire sees everything, genius!", "No alley hides you from Metro-Sec!", "Hands up when the strobes hit!", "Don’t even think about orbit!", "Oh, you’re running. Adorable.", "They catch envoy plates too!", "Almost always. Mostly. Today for sure!", "I did my civic chore—you’re welcome!", "Democracy called. It was me.", "Neo-DC thanks me. You don’t.", "Sirens are my applause!", "Best shift snack break ever!", "Witness tier unlocked!", "Your wanted level just ticked up!", "Interceptors love a chase!", "I hope you like paperwork!", "The Fixer won’t save you now!", "K Street remembers this!", "Canal patrol’s en route!", "Protest line saw everything!", "Even the pigeons testified!", "You picked a crowded crime scene!", "My citizen score goes crazy!", "High-five? No? Sirens’ll do!", "Justice tastes like victory noodles!", "Can’t kill the witness if I’m loud!", "Grid upload complete—game over!", "Metro-Sec doesn’t forgive tourists!", "Orbital immunity has limits, pal!", "Tell the Senate I said hi!", "That’s street justice, baby!", "Your heat map is glowing!",
 ];
 const COP = [
   'METRO-SEC! FREEZE!', 'FREEZE! HANDS UP!', 'STOP RIGHT THERE!', 'STOP! POLICE ACTION!',
@@ -145,3 +118,17 @@ const COP = [
   'ANOTHER WIN FOR METRO-SEC!',
 ];
 export const NPC_LINES = { greet: GREET, mad: MAD, scared: SCARED, flee: FLEE, phone: PHONE, reported: REPORTED, cop: COP };
+
+export const NPC_VOICE_CATEGORIES = {
+  greet: { label: 'Street greeting', trigger: 'Pedestrian within 7m while walking', lines: GREET.length },
+  mad: { label: 'Victimized anger', trigger: 'Cower or robbed state', lines: MAD.length },
+  scared: { label: 'Panic', trigger: 'Flee state (non-caller)', lines: SCARED.length },
+  flee: { label: 'Flight', trigger: 'Flee state alt', lines: FLEE.length },
+  phone: { label: 'Witness call', trigger: 'Calling Metro-Sec', lines: PHONE.length },
+  reported: { label: 'After report', trigger: 'Completed witness call', lines: REPORTED.length },
+  cop: { label: 'Metro-Sec bark', trigger: 'Cop spawn / pursuit', lines: COP.length },
+};
+
+export const NPC_LINE_COUNTS = Object.fromEntries(
+  Object.entries(NPC_LINES).map(([k, v]) => [k, v.length]),
+);

@@ -1,6 +1,16 @@
 // GraveGain3dD: Futuristic DC Vehicles, Arcade Open-World Driving Physics & AI Traffic
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
-import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS } from './city-data.js';
+import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS, NEON_OPTIONS } from './city-data.js';
+
+// ---- Garage customization integration (main.js hooks; do not remove exports) ----
+// Save: prefer vehiclePersistKey(v) over numeric v.id; store serializeGarageBlob(v) per uid
+//   in state.vehicleCustom[uid] and/or ownedFleet[].garage (see mergeGarageIntoFleetEntry).
+// Load: vehicleMgr.applyGarageBlob(v, blob) after spawn reconcile (replaces manual mods merge).
+// Buy: openGarageMenu -> tryBuyCustomAtGarage -> buyPerfModOnVehicle / buyVisualOnVehicle -> persistVehicleCustom.
+// Fleet favorites: state.fleetFavoriteUids = normalizeFavoriteUids(raw); toggleFavoriteUid(list, uid).
+// Phone GARAGE tab: call renderPhoneGarage with ownedFleet + favorites from normalizeFavoriteUids.
+export const GARAGE_BLOB_VERSION = 1;
+export const FLEET_FAVORITES_MAX = 6;
 
 export const MIN_BOOST_HULL = 0.18;
 
@@ -60,13 +70,13 @@ export const FLEET_STARTER = [
 let wildSeq = 0;
 // Starter fleet: the parked player-enterable rides near the Mall (resolved by spec-id).
 export const STARTER_FLEET_DEF = [
+  { typeId: 'sky_coupe', label: 'Aero-Potomac Spinner (starter flyer)' },
   { typeId: 'coupe', label: 'Potomac GT-99 (starter car)' },
   { typeId: 'sports', label: 'Valkyrie Vector X (starter car)' },
   { typeId: 'taxi', label: 'DC Cyber-Cab' },
   { typeId: 'ebike', label: 'Anacostia E-Bike (starter micro)' },
   { typeId: 'escooter', label: 'Volta Zip-Scoot' },
-  { typeId: 'hoverboard', label: 'Anacostia Hover-Board' },
-  { typeId: 'sky_coupe', label: 'Aero-Potomac Spinner (starter flyer)' }
+  { typeId: 'hoverboard', label: 'Anacostia Hover-Board' }
 ];
 export const STARTER_FLEET_TYPE_IDS = ['coupe', 'bike', 'ebike', 'escooter', 'scooter', 'esk8', 'eskate', 'hoverboard', 'hoverbike', 'hover_surf', 'sky_coupe'];
 export function findStarterCandidate(vehicles, typeId) {
@@ -205,6 +215,111 @@ export function effectiveVehicleStats(v) {
   const ids = Object.values(v?.mods?.perf || {});
   const out = statsWithMods(s, v.baseMaxHp || s.hp, ids);
   return { maxSpeed: out.maxSpeed, accel: out.accel, turn: out.turn, maxHp: out.maxHp };
+}
+export function syncVehiclePerfStats(v) {
+  if (!v || !v.spec) return null;
+  const eff = effectiveVehicleStats(v);
+  const ratio = v.maxHp > 0 ? Math.min(1, Math.max(0, v.hp / v.maxHp)) : 1;
+  v.maxHp = Math.round(eff.maxHp);
+  v.hp = Math.min(v.maxHp, Math.max(v.hp > 0 ? 1 : 0, Math.round(v.maxHp * ratio)) || v.maxHp);
+  if (v.damageGlow && v.hp >= v.maxHp * 0.5) v.damageGlow.isVisible = false;
+  return eff;
+}
+function neonRgbFromId(neonId) {
+  const n = (NEON_OPTIONS || []).find((x) => x && x.id === neonId);
+  if (!n || !n.hex) return null;
+  return hexToRgb01(n.hex);
+}
+export function vehiclePersistKey(v) {
+  if (!v) return '';
+  return v.uid ? String(v.uid) : (v.id != null ? String(v.id) : '');
+}
+export function sanitizeGarageBlob(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const perf = {};
+  const visual = {};
+  if (raw.perf && typeof raw.perf === 'object') {
+    for (const [slot, id] of Object.entries(raw.perf)) {
+      if (typeof slot === 'string' && typeof id === 'string' && (PERF_MODS || []).some((m) => m && m.id === id)) perf[slot] = id;
+    }
+  }
+  if (raw.visual && typeof raw.visual === 'object') {
+    for (const [slot, id] of Object.entries(raw.visual)) {
+      if (typeof slot === 'string' && typeof id === 'string') visual[slot] = id;
+    }
+  }
+  let neonColor = null;
+  if (Array.isArray(raw.neonColor) && raw.neonColor.length >= 3) {
+    neonColor = [Number(raw.neonColor[0]) || 0, Number(raw.neonColor[1]) || 0, Number(raw.neonColor[2]) || 0];
+  }
+  const neonId = typeof raw.neonId === 'string' ? raw.neonId : null;
+  if (!neonColor && neonId) neonColor = neonRgbFromId(neonId);
+  let paint = null;
+  if (Array.isArray(raw.paint) && raw.paint.length >= 3) {
+    paint = [Number(raw.paint[0]) || 0, Number(raw.paint[1]) || 0, Number(raw.paint[2]) || 0];
+  }
+  return {
+    v: GARAGE_BLOB_VERSION,
+    perf,
+    visual,
+    neonColor,
+    neonId,
+    paint,
+    favorite: !!raw.favorite
+  };
+}
+export function serializeGarageBlob(v) {
+  if (!v) return null;
+  const paint = getVehiclePaint(v);
+  return sanitizeGarageBlob({
+    v: GARAGE_BLOB_VERSION,
+    perf: v.mods?.perf || {},
+    visual: v.mods?.visual || {},
+    neonColor: v.neonColor ? v.neonColor.slice(0, 3) : null,
+    neonId: v.neonId || null,
+    paint: paint || undefined,
+    favorite: !!v.favorite
+  });
+}
+export function mergeGarageIntoFleetEntry(entry, blob) {
+  if (!entry || typeof entry !== 'object') return null;
+  const g = sanitizeGarageBlob(blob);
+  if (!g) return { ...entry };
+  const out = { ...entry, garage: g };
+  if (g.favorite) out.favorite = true;
+  return out;
+}
+export function normalizeFavoriteUids(list, max = FLEET_FAVORITES_MAX) {
+  const out = [];
+  const seen = new Set();
+  for (const uid of list || []) {
+    if (typeof uid !== 'string' || !uid || seen.has(uid)) continue;
+    seen.add(uid);
+    out.push(uid);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+export function toggleFavoriteUid(list, uid) {
+  const cur = normalizeFavoriteUids(list);
+  if (!uid) return cur;
+  const i = cur.indexOf(uid);
+  if (i >= 0) { cur.splice(i, 1); return cur; }
+  if (cur.length >= FLEET_FAVORITES_MAX) cur.shift();
+  cur.push(uid);
+  return cur;
+}
+function turboTuning(v) {
+  const eng = perfTierOf(v?.mods, 'engine');
+  const susp = perfTierOf(v?.mods, 'susp');
+  return {
+    boostSpeed: 1.40 + eng * 0.05,
+    boostAccel: 1.72 + eng * 0.07,
+    flyBoostSpeed: 1.42 + eng * 0.05,
+    flyBoostAccel: 1.70 + eng * 0.07,
+    recharge: 1 + eng * 0.14 + susp * 0.06,
+    drain: 1 / (1 + eng * 0.10)
+  };
 }
 
 // ---- Skateboard trucks + wheels (turn/grip/speed mults; boards only) ----
@@ -979,14 +1094,20 @@ export function createVehicleManager(scene, city) {
       if (p) { const rgb = hexToRgb01(p.hex); if (rgb) setVehiclePaint(v, rgb); }
     }
     if (c.neon && c.neon !== 'neon-none' && v.trimMat) {
-      const n = [{ id: 'neon-cyan', hex: '#22d3ee' }, { id: 'neon-magenta', hex: '#e879f9' }, { id: 'neon-gold', hex: '#fbbf24' }].find(x => x.id === c.neon);
-      if (n) { const rgb = hexToRgb01(n.hex); if (rgb) v.trimMat.emissiveColor.set(rgb[0], rgb[1], rgb[2]); }
+      const rgb = neonRgbFromId(c.neon);
+      if (rgb) {
+        v.neonColor = rgb;
+        v.neonId = c.neon;
+        if (!v.mods) v.mods = { perf: {}, visual: {} };
+        v.mods.visual.neon = 'neon-kit';
+      }
     }
     v.customFinish = c.finish || 'gloss';
     v.customDeck = c.deck; v.customGrip = c.grip; v.customTrucks = c.trucks; v.customRails = c.rails; v.customWheels = c.wheels;
     const t = tunedStats(v.spec, c);
     v.maxHp = Math.round(t.hp);
     v.hp = Math.min(v.hp, v.maxHp);
+    if (v.mods?.visual?.neon === 'neon-kit' || v.neonColor) applyCustomizationVisuals(v);
   }
   function clearSlotMeshes(v, slot) {
     v.customNodes = v.customNodes || {};
@@ -1036,10 +1157,22 @@ export function createVehicleManager(scene, city) {
         }
       }
     }
-    // Neon: tint the per-vehicle trimMat in place (trim strip + underglow share it).
-    if (vis.neon && v.neonColor && v.trimMat) {
-      v.trimMat.emissiveColor.set(v.neonColor[0], v.neonColor[1], v.neonColor[2]);
-      v.trimMat.diffuseColor.set(v.neonColor[0], v.neonColor[1], v.neonColor[2]);
+    const neonActive = vis.neon === 'neon-kit' || (!!vis.neon && !!v.neonColor);
+    if (v.underglow) {
+      v.underglow.isVisible = neonActive;
+      if (neonActive) v.underglow.material = v.trimMat;
+    }
+    // Neon: tint trim + underglow plane (shared trimMat — no extra materials).
+    if (neonActive && v.neonColor && v.trimMat) {
+      const [r, g, b] = v.neonColor;
+      v.trimMat.emissiveColor.set(r * 1.25, g * 1.25, b * 1.25);
+      v.trimMat.diffuseColor.set(r, g, b);
+      v.trimMat.alpha = 0.92;
+    } else if (v.trimMat && v.spec) {
+      const glow = v.spec.glow || [0.2, 0.8, 1];
+      v.trimMat.emissiveColor.set(glow[0], glow[1], glow[2]);
+      v.trimMat.diffuseColor.set(glow[0], glow[1], glow[2]);
+      v.trimMat.alpha = 1;
     }
     // Armor shell: side plates scale with armor tier, reusing bodyMat.
     const armorTier = perfTierOf(v.mods, 'armor');
@@ -1054,6 +1187,18 @@ export function createVehicleManager(scene, city) {
       }
     }
   }
+  function applyGarageBlob(v, raw) {
+    const b = sanitizeGarageBlob(raw);
+    if (!b || !v) return false;
+    v.mods = { perf: { ...b.perf }, visual: { ...b.visual } };
+    v.neonColor = b.neonColor;
+    v.neonId = b.neonId;
+    v.favorite = b.favorite;
+    if (b.paint && v.bodyMat) setVehiclePaint(v, b.paint);
+    syncVehiclePerfStats(v);
+    applyCustomizationVisuals(v);
+    return true;
+  }
   function buyPerfModOnVehicle(v, modId) {
     const m = PERF_BY_ID[modId];
     if (!m || m.slot === '__none') return { ok: false, reason: 'unknown' };
@@ -1062,17 +1207,28 @@ export function createVehicleManager(scene, city) {
     if (m.requires && cur !== m.requires) return { ok: false, reason: 'requires:' + m.requires };
     if (m.slot === 'spoiler') return { ok: false, reason: 'visual-only' };
     v.mods.perf[m.slot] = modId;
-    if (m.slot === 'armor') {
-      const eff = effectiveVehicleStats(v);
-      const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 1;
-      v.maxHp = eff.maxHp;
-      v.hp = Math.round(v.maxHp * ratio);
-      applyCustomizationVisuals(v);
+    const stats = syncVehiclePerfStats(v);
+    applyCustomizationVisuals(v);
+    return { ok: true, mod: m, stats };
+  }
+  function setVehicleNeon(v, { color, neonId, paintRGB } = {}) {
+    if (!v || !v.mods) return false;
+    v.mods.visual.neon = 'neon-kit';
+    if (Array.isArray(paintRGB) && paintRGB.length >= 3) v.neonColor = paintRGB.slice(0, 3);
+    else if (Array.isArray(color) && color.length >= 3) v.neonColor = color.slice(0, 3);
+    else if (neonId) {
+      v.neonId = neonId;
+      const rgb = neonRgbFromId(neonId);
+      if (rgb) v.neonColor = rgb;
     }
-    return { ok: true, mod: m };
+    applyCustomizationVisuals(v);
+    return !!v.neonColor;
   }
   function buyVisualOnVehicle(v, partId, paintRGB) {
-    if (partId === 'neon-kit') { v.mods.visual.neon = 'neon-kit'; if (paintRGB) v.neonColor = paintRGB.slice(); applyCustomizationVisuals(v); return { ok: true }; }
+    if (partId === 'neon-kit') {
+      setVehicleNeon(v, { paintRGB: paintRGB || neonRgbFromId(v.neonId) || getVehiclePaint(v) });
+      return { ok: true };
+    }
     if (partId === 'armor-shell') return { ok: false, reason: 'auto' };
     const slot = partId.startsWith('wheels') ? 'wheels' : partId.startsWith('spoiler') ? 'spoiler' : null;
     if (!slot) return { ok: false, reason: 'unknown' };
@@ -1216,6 +1372,8 @@ export function createVehicleManager(scene, city) {
       rearBar: visual.rearBar,
       underglow: visual.underglow,
       damageGlow: visual.damageGlow,
+      neonId: opts.neonId || null,
+      favorite: !!opts.favorite,
       micro: visual.micro || null,
       pos: new BABYLON.Vector3(x, initialY, z),
       vel: new BABYLON.Vector3(0, 0, 0),
@@ -1273,9 +1431,15 @@ export function createVehicleManager(scene, city) {
     };
     if (v.spec.isMicro && v.spec.microStyle === 'board') applyBoardKitToVehicle(v);
     if (opts.boardFinish) applyBoardFinish(v, opts.boardFinish);
-    if (v.mods && (Object.keys(v.mods.perf).length || Object.keys(v.mods.visual).length || v.neonColor)) applyCustomizationVisuals(v);
+    if (v.underglow) v.underglow.isVisible = false;
+    if (opts.garage) applyGarageBlob(v, opts.garage);
+    if (v.mods && (Object.keys(v.mods.perf).length || Object.keys(v.mods.visual).length || v.neonColor)) {
+      syncVehiclePerfStats(v);
+      applyCustomizationVisuals(v);
+    }
     if (opts.customPaint && !v.custom.paint) v.custom.paint = null;
     applyVehicleCustom(v);
+    if (v.mods?.visual?.neon === 'neon-kit' || v.neonColor) applyCustomizationVisuals(v);
     if (opts.custom) v.hp = v.maxHp;
     if (opts.rampTruck) {
       v.isRampTruck = true;
@@ -1559,6 +1723,24 @@ export function createVehicleManager(scene, city) {
     return _bailOutResult;
   }
 
+  const worldCollision = { skipLowVaultable: true };
+  const groundClearance = 0.2;
+  const hoverClearance = 0.85;
+
+  function groundSupport(v) {
+    const step = v.grounded ? 0.45 : 0.02;
+    const radius = Math.max(0.3, v.spec.w * 0.38);
+    return city.getSurfaceHeight(v.pos.x, v.pos.z, v.pos.y - groundClearance, radius, step) + groundClearance;
+  }
+
+  function settleGroundVehicle(v, dt) {
+    const floor = groundSupport(v);
+    v.vy -= 30 * dt;
+    v.pos.y = Math.max(floor, v.pos.y + v.vy * dt);
+    v.grounded = v.pos.y <= floor;
+    if (v.grounded) v.vy = 0;
+  }
+
   function update(dt, t, playerPos, playerVehicle, controls, wantedLevel, onStunt, onHitWall, onLand, onHitVehicle, roadWetness = 0, civilians = [], hooks = {}) {
     if (hooks) {
       if (typeof hooks.onVehicleDamaged === 'function') onVehicleDamagedCb = hooks.onVehicleDamaged;
@@ -1576,6 +1758,8 @@ export function createVehicleManager(scene, city) {
     damageMat.alpha = 0.48 + dmgPulse * 0.34;
 
     for (const v of vehicles) {
+      const fromX = v.pos.x;
+      const fromZ = v.pos.z;
       let isBoosting = false;
       const hullRatio = v.hp / v.maxHp;
       const engineWear = Math.max(0, Math.min(1, (0.60 - hullRatio) / 0.60));
@@ -1613,12 +1797,14 @@ export function createVehicleManager(scene, city) {
         v.isBoosting = boosting;
         v.isDrifting = false;
 
-        if (boosting) v.boost = Math.max(0, v.boost - dt * 0.36);
-        else v.boost = Math.min(1, v.boost + dt * 0.18);
+        const TURBO = turboTuning(v);
+        const turboRechargeMult = Math.max(0.5, controls.turboRechargeMult || 1);
+        if (boosting) v.boost = Math.max(0, v.boost - dt * 0.36 * TURBO.drain);
+        else v.boost = Math.min(1, v.boost + dt * 0.18 * TURBO.recharge * turboRechargeMult);
 
         const EFFFLY = effectiveVehicleStats(v);
-        const maxSpd = EFFFLY.maxSpeed * speedFactorFromHull * (boosting ? 1.42 : 1.0);
-        const acc = EFFFLY.accel * powerFactorFromHull * (boosting ? 1.7 : 1.0);
+        const maxSpd = EFFFLY.maxSpeed * speedFactorFromHull * (boosting ? TURBO.flyBoostSpeed : 1.0);
+        const acc = EFFFLY.accel * powerFactorFromHull * (boosting ? TURBO.flyBoostAccel : 1.0);
 
         if (throttle > 0) {
           v.speed = Math.min(maxSpd, v.speed + acc * dt);
@@ -1647,19 +1833,34 @@ export function createVehicleManager(scene, city) {
         v.pos.x += v.vel.x * dt;
         v.pos.z += v.vel.z * dt;
 
+        // Sweep the lateral move before testing the vertical path at the
+        // resulting location. This also prevents landing on the far side
+        // of a wall that stopped the vehicle.
+        const bodyHeight = v.spec.h * 1.12 + 0.06;
+        v.pos.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, v.pos.x));
+        v.pos.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, v.pos.z));
+        if (city.resolveCircleMotion(v.pos, fromX, fromZ, 2.3, bodyHeight, worldCollision)) {
+          const hitSpd = Math.abs(v.speed);
+          if (hitSpd > 10 && onHitWall) onHitWall(hitSpd);
+          v.speed *= -0.25;
+          v.vel.scaleInPlace(0.35);
+        }
+
         // Vertical VTOL Thrusters + Automatic Altitude Hold
+        const fromY = v.pos.y;
         const targetVy = climb > 0 ? (boosting ? 28 : 20) * speedFactorFromHull : climb < 0 ? -19 : 0;
         v.vy += (targetVy - v.vy) * Math.min(1, dt * (climb !== 0 ? 6.5 : 5.5));
         v.pos.y += v.vy * dt;
 
-        const surfaceY = city.getSurfaceHeight ? city.getSurfaceHeight(v.pos.x, v.pos.z, v.pos.y, 1.8) : 0;
-        const minY = surfaceY + 0.85;
-        const maxY = 88;
+        const surfaceY = city.getSurfaceHeight(v.pos.x, v.pos.z, fromY - hoverClearance, 1.8, 0.02);
+        const minY = surfaceY + hoverClearance;
+        const ceiling = v.vy > 0 ? city.getCeilingHeight(v.pos.x, v.pos.z, fromY + bodyHeight, 2.3) : Infinity;
+        const maxY = Math.min(88, ceiling - bodyHeight);
         if (v.pos.y <= minY) {
+          v.pos.y = minY;
           if (!v.grounded && Math.abs(v.vy) > 8) {
             onLand && onLand(0, Math.abs(v.vy), v.pos);
           }
-          v.pos.y = minY;
           if (v.vy < 0) v.vy = 0;
           v.grounded = true;
           v.airborne = false;
@@ -1670,18 +1871,6 @@ export function createVehicleManager(scene, city) {
           }
           v.grounded = false;
           v.airborne = true;
-        }
-
-        // World bounds & skyscraper/building side collisions
-        v.pos.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, v.pos.x));
-        v.pos.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, v.pos.z));
-        if (city.resolveCircleCollision(v.pos, 2.3, 2.0, { skipLowVaultable: true })) {
-          const hitSpd = Math.abs(v.speed);
-          if (hitSpd > 10) {
-            if (onHitWall) onHitWall(hitSpd);
-          }
-          v.speed *= -0.25;
-          v.vel.scaleInPlace(0.35);
         }
 
         // Smooth aerial banking, climb/dive pitch & subtle hover bob
@@ -1730,12 +1919,14 @@ export function createVehicleManager(scene, city) {
           v.driftScore = 0;
         }
 
-        if (boosting) v.boost = Math.max(0, v.boost - dt * 0.40);
+        const TURBO = turboTuning(v);
+        const turboRechargeMult = Math.max(0.5, controls.turboRechargeMult || 1);
+        if (boosting) v.boost = Math.max(0, v.boost - dt * 0.40 * TURBO.drain);
         else {
           // Drifting around corners or slipstreaming recharges turbo capacitor faster!
           const driftRecharge = (activeDrift && steer !== 0) ? 0.24 : 0;
           const draftRecharge = drafting ? 0.18 : 0;
-          v.boost = Math.min(1, v.boost + dt * (0.16 + driftRecharge + draftRecharge));
+          v.boost = Math.min(1, v.boost + dt * (0.16 + driftRecharge + draftRecharge) * TURBO.recharge * turboRechargeMult);
         }
 
         const MT = v.spec.isMicro ? microTune(v) : null;
@@ -1830,8 +2021,8 @@ export function createVehicleManager(scene, city) {
             }
           }
         }
-        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * surf.maxSpeedMult * (boosting ? 1.40 : 1.0) * (drafting ? 1.14 : 1.0) * bSpdG * pSpdG;
-        let acc = v.spec.accel * powerFactorFromHull * (boosting ? 1.72 : 1.0) * (drafting ? 1.20 : 1.0) * bAccG * pAccG;
+        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * surf.maxSpeedMult * (boosting ? TURBO.boostSpeed : 1.0) * (drafting ? 1.14 : 1.0) * bSpdG * pSpdG;
+        let acc = v.spec.accel * powerFactorFromHull * (boosting ? TURBO.boostAccel : 1.0) * (drafting ? 1.20 : 1.0) * bAccG * pAccG;
         if (MT && MT.soft && throttle > 0) acc *= (0.55 + 0.45 * Math.min(1, Math.abs(v.speed) / 12)); // ebike torque-soft launch, full pull at speed
 
         if (MT && !MT.powered && throttle > 0 && v.grounded) {
@@ -1928,7 +2119,7 @@ export function createVehicleManager(scene, city) {
           }
         }
         const rampHit = movingRampHit || city.getRampHeight(v.pos.x, v.pos.z);
-        const groundY = rampHit ? 0.2 + rampHit.height : 0.2;
+        const groundY = Math.max(groundSupport(v), groundClearance + (rampHit ? rampHit.height : 0));
         if (rampHit && v.speed > 20 && v.pos.y <= groundY + 0.6) {
           v.vy = Math.max(v.vy, Math.min(18.5, v.speed * 0.35));
           v.grounded = false;
@@ -1983,7 +2174,7 @@ export function createVehicleManager(scene, city) {
         const worldCollisionRadius = v.spec.isMicro
           ? Math.max(0.55, v.spec.w * 0.65)
           : Math.max(1.25, Math.min(1.7, v.spec.w * 0.62));
-        if (city.resolveCircleCollision(v.pos, worldCollisionRadius, 2.2, { skipLowVaultable: true })) {
+        if (city.resolveCircleMotion(v.pos, fromX, fromZ, worldCollisionRadius, 2.2, worldCollision)) {
           const hitSpd = Math.abs(v.speed);
           if (hitSpd > 10) {
             v.suspensionVel -= Math.min(3.0, hitSpd * 0.08);
@@ -2158,7 +2349,7 @@ export function createVehicleManager(scene, city) {
             ? Math.max(10, playerPos.y + 4.5)
             : v.cruiseY + Math.sin(t * 1.15 + v.hoverPhase) * 1.4;
           v.pos.y += (targetY - v.pos.y) * Math.min(1, dt * 2.2);
-          if (city.resolveCircleCollision(v.pos, 2.3, 2.0, { skipLowVaultable: true })) {
+          if (city.resolveCircleMotion(v.pos, fromX, fromZ, 2.3, 2.0, worldCollision)) {
             v.pos.y += 8 * dt;
             v.rotY += 0.7 * dt;
           }
@@ -2166,8 +2357,8 @@ export function createVehicleManager(scene, city) {
           v.root.position.copyFrom(v.pos);
           v.root.rotation.set(0.03, v.rotY, bank);
         } else {
-          v.pos.y = 0.2;
-          if (city.resolveCircleCollision(v.pos, 2.2, 2.2, { skipLowVaultable: true })) {
+          settleGroundVehicle(v, dt);
+          if (city.resolveCircleMotion(v.pos, fromX, fromZ, 2.2, 2.2, worldCollision)) {
             v.rotY += 0.8 * dt;
             v.speed *= 0.5;
           }
@@ -2180,11 +2371,11 @@ export function createVehicleManager(scene, city) {
         if (Math.abs(v.speed) > 0.15) {
           v.pos.x += Math.sin(v.rotY) * v.speed * dt;
           v.pos.z += Math.cos(v.rotY) * v.speed * dt;
-          city.resolveCircleCollision(v.pos, 2.2, 2.2, { skipLowVaultable: true });
+          city.resolveCircleMotion(v.pos, fromX, fromZ, 2.2, 2.2, worldCollision);
         }
         if (v.spec.canFly) {
-          const surfaceY = city.getSurfaceHeight ? city.getSurfaceHeight(v.pos.x, v.pos.z, v.pos.y, 1.8) : 0;
-          const restY = surfaceY + 0.85;
+          const surfaceY = city.getSurfaceHeight(v.pos.x, v.pos.z, v.pos.y - hoverClearance, 1.8, 0.02);
+          const restY = surfaceY + hoverClearance;
           if (v.pos.y > restY + 0.05) {
             v.pos.y = Math.max(restY, v.pos.y - 7.5 * dt);
           } else {
@@ -2196,7 +2387,8 @@ export function createVehicleManager(scene, city) {
           v.root.position.set(v.pos.x, v.pos.y + bob, v.pos.z);
           v.root.rotation.x *= Math.pow(0.1, dt);
           v.root.rotation.z *= Math.pow(0.1, dt);
-        } else if (Math.abs(v.speed) > 0.15) {
+        } else if (Math.abs(v.speed) > 0.15 || !v.grounded) {
+          settleGroundVehicle(v, dt);
           v.root.position.copyFrom(v.pos);
         }
       }
@@ -2212,18 +2404,25 @@ export function createVehicleManager(scene, city) {
 
       // ---- Turbo Boost Thruster Flames ----
       if (v.boostFlames) {
+        const engTier = perfTierOf(v.mods, 'engine');
         for (let fi = 0; fi < v.boostFlames.length; fi++) {
           const fl = v.boostFlames[fi];
           fl.outer.isVisible = isBoosting;
           fl.core.isVisible = isBoosting;
           if (isBoosting) {
-            const flicker = 1.05 + Math.sin(t * 44 + fi * 1.9) * 0.28;
+            const flicker = 1.05 + Math.sin(t * (44 + engTier * 6) + fi * 1.9) * (0.28 + engTier * 0.05);
             const widthPulse = 0.92 + Math.cos(t * 36 + fi) * 0.14;
-            fl.outer.scaling.set(widthPulse, flicker * 1.35, widthPulse);
+            fl.outer.scaling.set(widthPulse, flicker * (1.35 + engTier * 0.08), widthPulse);
           } else {
             fl.outer.scaling.set(1, 1, 1);
           }
         }
+      }
+
+      // ---- Neon underglow pulse (garage neon-kit only) ----
+      if (v.underglow && v.underglow.isVisible && v.mods?.visual?.neon === 'neon-kit' && v.neonColor) {
+        const pulse = 0.82 + 0.18 * Math.sin(t * 5.5 + (v.hoverPhase || 0));
+        v.underglow.scaling.set(1, pulse, 1);
       }
 
       // ---- Brake Light Flare ----
@@ -2531,12 +2730,18 @@ export function createVehicleManager(scene, city) {
     boardTruckOf,
     boardWheelOf,
     applyCustomizationVisuals,
+    applyGarageBlob,
     buyPerfModOnVehicle,
     buyVisualOnVehicle,
+    setVehicleNeon,
     defaultVehicleCustom,
     normalizeVehicleCustom,
     tunedStats,
     effectiveVehicleStats,
+    syncVehiclePerfStats,
+    serializeGarageBlob,
+    sanitizeGarageBlob,
+    vehiclePersistKey,
     perfTierOf,
     starterVehicleIds,
     damageVehicle,

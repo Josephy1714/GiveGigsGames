@@ -1,4 +1,5 @@
-// Garage / kiosk / station-concourse interior shells — visible through openings.
+// Garage / kiosk / station-concourse shells + enterable landmark interiors
+// (Smithsonian Holo-Hall, Capitol Rotunda vestibule, Georgetown safehouse cellar).
 // KIT: only M.* shared mats + addBox/addCyl/addSurfaceBox; seeded baked coords
 // (generator seed 20261129, no Math.random); static freeze via helpers;
 // repeats share identical dims for instance pooling; LOD via registerChunkMesh;
@@ -11,8 +12,53 @@ export function buildInteriors(api) {
   const DETAIL = (api && typeof api.detail === "number") ? api.detail : 3;
   const R = () => rand(); void R;
   const stripPulse = [];
+  const landmarkInteriors = [];
   let placed = 0;
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
+  let interiorColliders = 0;
+  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }
+
+  function interiorWall(x, y, z, w, h, d) {
+    addBox(M.marbleDark, x, y, z, w, h, d, 0, true, { kind: 'interior_wall', vaultable: false });
+    addAABBCollider(x, y, z, w, h, d, { kind: 'interior_wall', vaultable: false });
+    interiorColliders++;
+  }
+
+  /** Walkable room shell; gapFace = west|east|north|south (open entrance, no wall collider). */
+  function interiorShell(x, z, w, d, floorY, h, gapFace, gapW, id, name) {
+    const hw = w * 0.5;
+    const hd = d * 0.5;
+    const wy = floorY + h * 0.5;
+    addSurfaceBox(x, floorY + 0.06, z, w, 0.14, d, 0, { kind: 'interior_floor', landmark: id });
+    addBox(M.marble, x, floorY + h + 0.15, z, w + 0.5, 0.35, d + 0.5);
+    const fullWall = (face) => {
+      if (face === 'north') interiorWall(x, wy, z - hd + 0.28, w, h, 0.56);
+      else if (face === 'south') interiorWall(x, wy, z + hd - 0.28, w, h, 0.56);
+      else if (face === 'west') interiorWall(x - hw + 0.28, wy, z, 0.56, h, d);
+      else interiorWall(x + hw - 0.28, wy, z, 0.56, h, d);
+    };
+    const gappedWall = (face) => {
+      const span = (face === 'north' || face === 'south') ? w : d;
+      const seg = (span - gapW) * 0.5;
+      if (face === 'north') {
+        interiorWall(x - hw + seg * 0.5, wy, z - hd + 0.28, seg, h, 0.56);
+        interiorWall(x + hw - seg * 0.5, wy, z - hd + 0.28, seg, h, 0.56);
+      } else if (face === 'south') {
+        interiorWall(x - hw + seg * 0.5, wy, z + hd - 0.28, seg, h, 0.56);
+        interiorWall(x + hw - seg * 0.5, wy, z + hd - 0.28, seg, h, 0.56);
+      } else if (face === 'west') {
+        interiorWall(x - hw + 0.28, wy, z - hd + seg * 0.5, 0.56, h, seg);
+        interiorWall(x - hw + 0.28, wy, z + hd - seg * 0.5, 0.56, h, seg);
+      } else {
+        interiorWall(x + hw - 0.28, wy, z - hd + seg * 0.5, 0.56, h, seg);
+        interiorWall(x + hw - 0.28, wy, z + hd - seg * 0.5, 0.56, h, seg);
+      }
+    };
+    for (const f of ['north', 'south', 'east', 'west']) {
+      if (f === gapFace) gappedWall(f); else fullWall(f);
+    }
+    landmarkInteriors.push({ id, name, x, z, radius: Math.max(hw, hd) + 2.5, entrance: gapFace });
+    placed++;
+  }
 
   // ---------- GARAGE G0 shell -380.0,-120.0 ----------
   if (!skip(-380.00, -120.00)) {
@@ -4189,6 +4235,119 @@ export function buildInteriors(api) {
   }
   }
 
+  // ---------- CAPITOL HOLO-ROTUNDA VESTIBULE (west of Neo-Capitol, walk-in) ----------
+  {
+    const cx = 632;
+    const cz = 0;
+    const ix = cx - 34;
+    const iz = cz;
+    const floorY = 1.15;
+    const roomH = 6.2;
+    const roomW = 24;
+    const roomD = 38;
+    if (!skip(ix, iz)) {
+      interiorShell(ix, iz, roomW, roomD, floorY, roomH, 'west', 8.5, 'capitol-rotunda', 'Capitol Holo-Rotunda');
+      addBox(M.capitolPlaza, ix, floorY + 0.12, iz, roomW - 1.4, 0.08, roomD - 1.4);
+      addBox(M.crosswalk, ix - roomW * 0.5 + 4.2, floorY + 0.14, iz, 5.5, 0.06, 4.5);
+      addBox(M.neonGold, ix - roomW * 0.5 + 0.45, floorY + 3.8, iz, 0.35, 5.6, 8.6);
+      addBox(M.winCyan, ix - roomW * 0.5 + 0.58, floorY + 3.6, iz, 0.12, 4.8, 8.2);
+      stripPulse.push(addBox(M.holoBlue, ix, floorY + 4.9, iz, 0.18, 1.4, 0.18));
+      addCyl(M.marble, ix, floorY + roomH * 0.55, iz, 5.2, roomH * 0.85);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const px = ix + Math.cos(a) * 7.8;
+        const pz = iz + Math.sin(a) * 7.8;
+        addCyl(M.marble, px, floorY + 2.6, pz, 1.3, 4.8);
+        addBox(M.winGold, px, floorY + 5.3, pz, 0.8, 0.3, 0.8);
+      }
+      interiorWall(ix + 5.5, floorY + 1.6, iz - 10, 3.2, 2.8, 1.2);
+      addBox(M.armorDeck, ix + 5.5, floorY + 1.05, iz - 10, 3.0, 0.18, 1.0);
+      addBox(M.neonOrange, ix + 5.5, floorY + 1.15, iz - 10, 2.4, 0.12, 0.8);
+      interiorWall(ix - 4, floorY + 1.6, iz + 11, 3.2, 2.8, 1.2);
+      addBox(M.steel, ix - 4, floorY + 2.5, iz + 11, 2.6, 0.15, 0.9);
+      stripPulse.push(addBox(M.neonCyan, ix - 4, floorY + 2.2, iz + 11.55, 2.2, 0.5, 0.08));
+      addBox(M.glassDark, ix + roomW * 0.5 - 0.35, floorY + 3.0, iz, 0.22, 4.2, 12);
+      if (DETAIL >= 1) {
+        addBox(M.laneDash, ix, floorY + 0.13, iz, roomW - 4, 0.05, 0.4);
+        for (let b = -3; b <= 3; b++) {
+          addBox(M.marbleDark, ix + b * 3.2, floorY + 0.22, iz - 9, 2.2, 0.55, 2.2);
+        }
+      }
+    }
+  }
+
+  // ---------- SMITHSONIAN HOLO-HALL GALLERY (208,-94) west entrance from the Mall ----------
+  {
+    const ix = 208;
+    const iz = -94;
+    const floorY = 1.0;
+    const roomH = 5.4;
+    const roomW = 28;
+    const roomD = 20;
+    if (!skip(ix, iz)) {
+      interiorShell(ix, iz, roomW, roomD, floorY, roomH, 'west', 7.0, 'smithsonian-holo', 'Smithsonian Holo-Hall');
+      addBox(M.marble, ix, floorY + 0.11, iz, roomW - 1.2, 0.07, roomD - 1.0);
+      addBox(M.crosswalk, ix - roomW * 0.5 + 3.8, floorY + 0.12, iz, 5.0, 0.06, 3.8);
+      addBox(M.neonPurple, ix - roomW * 0.5 + 0.5, floorY + 3.5, iz, 0.32, 5.2, 6.8);
+      stripPulse.push(addBox(M.holoBlue, ix - roomW * 0.5 + 0.62, floorY + 3.3, iz, 0.12, 4.6, 6.2));
+      addSphere(M.holoBlue, ix + 2, floorY + 3.6, iz - 2, 4.2, 2.2, 3.6);
+      addCyl(M.steel, ix + 2, floorY + 0.9, iz - 2, 0.35, 5.4);
+      for (const off of [-5.5, 5.5]) {
+        addCyl(M.marbleDark, ix + off, floorY + 1.2, iz + 4, 1.8, 2.2);
+        addBox(M.armorDeck, ix + off, floorY + 0.98, iz + 4, 2.4, 0.22, 1.8);
+        stripPulse.push(addBox(M.neonCyan, ix + off, floorY + 2.35, iz + 4.95, 1.4, 0.45, 0.1));
+        addBox(M.steel, ix + off, floorY + 1.45, iz + 4, 0.16, 1.4, 2.8);
+      }
+      interiorWall(ix - 6, floorY + 1.5, iz - 5, 4.5, 2.6, 1.1);
+      addBox(M.glassDark, ix - 6, floorY + 1.6, iz - 4.35, 4.2, 2.2, 0.2);
+      addBox(M.winGold, ix + 8, floorY + 2.8, iz, 10, 0.12, 0.5);
+      stripPulse.push(addBox(M.winCyan, ix + 9, floorY + 2.85, iz, 8, 0.1, 0.08));
+      if (DETAIL >= 2) {
+        addBox(M.neonGold, ix, floorY + roomH + 0.05, iz, roomW - 2, 0.18, 0.28);
+        for (let k = 0; k < 5; k++) {
+          addBox(M.steel, ix - 8 + k * 4, floorY + 4.1, iz + 6, 0.12, 0.12, 3.2);
+        }
+      }
+    }
+  }
+
+  // ---------- GEORGETOWN CANAL SAFEHOUSE CELLAR (sh-georgetown @ -648,536) ----------
+  {
+    const ix = -648;
+    const iz = 542;
+    const floorY = -2.25;
+    const roomH = 4.0;
+    const roomW = 18;
+    const roomD = 14;
+    if (!skip(ix, iz)) {
+      interiorShell(ix, iz, roomW, roomD, floorY, roomH, 'north', 5.5, 'sh-georgetown', 'Georgetown Canal Loft ? cellar');
+      addBox(M.brickNeo, ix, floorY + 0.1, iz, roomW - 1.0, 0.12, roomD - 0.8);
+      for (let s = 0; s < 6; s++) {
+        const sz = 527.5 - s * 2.3;
+        const sy = 0.14 + s * 0.38;
+        addSurfaceBox(ix, sy, sz, 4.8, 0.32, 2.0, 0, { kind: 'interior_stairs' });
+        addBox(M.brickNeo, ix, sy, sz, 4.9, 0.18, 2.05);
+      }
+      addBox(M.crosswalk, ix, 2.55, 525.5, 4.5, 0.06, 3.2);
+      addBox(M.neonGold, ix, 2.7, 524.8, 4.6, 0.22, 0.3);
+      stripPulse.push(addBox(M.holoBlue, ix, 3.15, 524.2, 3.2, 1.0, 0.12));
+      addBox(M.neonOrange, ix, 3.0, 523.8, 2.8, 0.35, 0.25);
+      interiorWall(ix - 4.5, floorY + 1.0, iz + 2, 3.0, 1.8, 5.5);
+      addBox(M.armorDeck, ix - 4.5, floorY + 0.75, iz + 2, 2.8, 0.22, 5.2);
+      addBox(M.marbleDark, ix + 5, floorY + 1.05, iz - 3, 2.8, 0.22, 3.8);
+      addBox(M.winCyan, ix + 5, floorY + 1.35, iz - 3, 2.4, 0.35, 0.12);
+      interiorWall(ix + 4, floorY + 1.25, iz - 2.5, 2.4, 2.2, 1.0);
+      addCyl(M.steel, ix, floorY + 2.6, iz, 0.25, 3.4);
+      stripPulse.push(addBox(M.neonCyan, ix, floorY + 3.55, iz, 0.45, 0.35, 0.45));
+      addBox(M.steel, ix - 3, floorY + 0.85, iz + 4.5, 4.2, 0.15, 2.2);
+      stripPulse.push(addBox(M.neonPink, ix - 3, floorY + 1.05, iz + 5.1, 3.5, 0.2, 0.1));
+      if (DETAIL >= 1) {
+        addBox(M.marbleDark, ix + 6.5, floorY + 0.22, iz + 4, 1.0, 0.06, 4.0);
+        addBox(M.marbleDark, ix + 6.5, floorY + 0.22, iz - 4, 1.0, 0.06, 4.0);
+      }
+    }
+  }
+
   // ---------- animated strip flicker (cheap visibility pulse, DETAIL-gated) ----------
   if (DETAIL >= 1) {
     animated.push((t) => {
@@ -4202,6 +4361,6 @@ export function buildInteriors(api) {
   void ROADS; void CIRCLES; void DISTRICTS; void BUILDING_ZONES;
   void LANDMARKS; void getDistrictAt; void registerChunkMesh; void towers;
   void getPotomacCenterZ; void getPotomacHalfWidth;
-  void addSphere; void addAABBCollider; void isPointInAnyCircle; void isWaterAt;
-  return { placed, stripCount: stripPulse.length };
+  void addSphere; void isPointInAnyCircle; void isWaterAt;
+  return { placed, stripCount: stripPulse.length, landmarkInteriors, interiorColliders };
 }

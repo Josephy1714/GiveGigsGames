@@ -1,6 +1,6 @@
 // GraveGain3dD: Articulated 3D Player Avatar, Earth Civilians & Metro-Sec Enforcers
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
-import { WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase } from './city-data.js';
+import { WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase, CYBERWARE_UPGRADES } from './city-data.js';
 import {
   ensureAnim, poseLocomotion, updateFace, graftFullBodyIK, graftFace,
   setMood, smoothAim, startDeath, updateDeath, resetAnim
@@ -72,6 +72,11 @@ export function createCharacterManager(scene, city, camera = null) {
   const visionConeMat = mkMat('ch-vcone', [1.0, 0.85, 0.2], [0.9, 0.7, 0.1]);
   visionConeMat.alpha = 0.16;
   visionConeMat.backFaceCulling = false;
+  const cyberChromeMat = mkMat('ch-cychrome', [0.52, 0.56, 0.62], [0.06, 0.08, 0.12]);
+  const cyberGlowMat = mkMat('ch-cyglow', [0.18, 0.92, 1.0], [0.22, 0.95, 1.0]);
+  const cyberPulseMat = mkMat('ch-cypulse', [0.95, 0.28, 0.48], [0.85, 0.2, 0.4]);
+  cyberGlowMat.disableLighting = true;
+  cyberPulseMat.disableLighting = true;
 
   // ARM+HAND: clothing-dependent arm/hand variants. sleeveMat colors the arm
   // boxes, cuffMat draws the wrist band, gloveMat draws the hand box.
@@ -161,7 +166,16 @@ export function createCharacterManager(scene, city, camera = null) {
     return outfit.id;
   }
 
-  function animateHumanoid(rig, speed, t, phase = 0) {
+  // Shortest-arc yaw helper for smooth turn lean (no snap spins).
+  function dampAngleKeys(cur, target, rate, dt) {
+    let d = (target - cur) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    const step = Math.max(-Math.abs(rate * dt), Math.min(Math.abs(rate * dt), d));
+    return cur + step;
+  }
+
+  function animateHumanoid(rig, speed, t, phase = 0, opts = {}) {
     const swing = Math.min(1, speed / 7) * 0.72;
     const s = Math.sin(t * 9.5 + phase) * swing;
     rig.legL.rotation.x = s;
@@ -179,7 +193,17 @@ export function createCharacterManager(scene, city, camera = null) {
       }
       const st = ensureAnim(rig);
       if (st) {
-        poseLocomotion(rig, st, speed, t, 0, { phase });
+        poseLocomotion(rig, st, speed, t, 0, {
+          phase,
+          accel: opts.accel || 0,
+          turn: opts.turn || 0,
+          strafe: opts.strafe || 0,
+          aimYaw: opts.aimYaw || 0,
+          aimPitch: opts.aimPitch || 0,
+          recoil: opts.recoil || 0
+        });
+        if (opts.mood) st.mood = opts.mood;
+        else if (st.mood === 'fear') st.mood = 'neutral';
         updateFace(rig, st, t, 0);
       }
     } catch { /* legacy pose stands */ }
@@ -413,12 +437,138 @@ export function createCharacterManager(scene, city, camera = null) {
   playerAvatar.slideTimer = 0;
   playerAvatar.slideDir = { x: 0, z: 1 };
   playerAvatar.rollTimer = 0;
+  playerAvatar.rollDuration = 0.48;
+  playerAvatar.slideDuration = 0.65;
   playerAvatar.rollDir = { x: 0, z: 1 };
   playerAvatar.isInvulnerable = false;
   playerAvatar.vaultTimer = 0;
   playerAvatar.isSwimming = false;
   playerAvatar.currentWeaponIdx = 0;
   playerAvatar.isSilenced = false;
+  playerAvatar.ownedCyberware = new Set();
+  playerAvatar.cyberwareIds = [];
+  const cyberwareNodes = { layer: null, parts: {}, fpOptic: null };
+
+  function sanitizeOwnedCyberware(ids) {
+    const valid = new Set(CYBERWARE_UPGRADES.map((u) => u.id));
+    const out = [];
+    for (const id of Array.isArray(ids) ? ids : []) {
+      if (valid.has(id) && !out.includes(id)) out.push(id);
+    }
+    return out;
+  }
+
+  function getCyberwareModifiers() {
+    const owned = playerAvatar.ownedCyberware;
+    const has = (id) => owned.has(id);
+    return {
+      sprintMult: has('cw-reflex') ? 1.2 : 1,
+      dodgeSpeedMult: has('cw-reflex') ? 1.2 : 1,
+      slideSpeedMult: has('cw-reflex') ? 1.2 : 1,
+      maxArmorBonus: has('cw-subdermal') ? 35 : 0,
+      witnessRadiusMult: has('cw-optic') ? 1.28 : 1,
+      witnessLosBonus: has('cw-optic') ? 6 : 0,
+      turboRechargeMult: has('cw-capacitor') ? 1.25 : 1,
+      abilityRechargeMult: has('cw-capacitor') ? 1.25 : 1,
+    };
+  }
+
+  function applyCyberwareVisuals(ownedIds = null) {
+    const ids = ownedIds == null
+      ? [...playerAvatar.ownedCyberware]
+      : sanitizeOwnedCyberware(ownedIds);
+    playerAvatar.ownedCyberware = new Set(ids);
+    let layer = cyberwareNodes.layer;
+    if (!layer) {
+      layer = scene.getTransformNodeByName('avatar-cyberware-layer');
+      if (!layer) {
+        layer = new BABYLON.TransformNode('avatar-cyberware-layer', scene);
+        layer.parent = playerAvatar.root;
+      }
+      cyberwareNodes.layer = layer;
+    }
+    for (const child of [...layer.getChildren()]) child.dispose();
+    cyberwareNodes.parts = {};
+    const mkPart = (name, mat, x, y, z, w, h, d) => {
+      const p = boxInst(mat, layer, x, y, z, w, h, d);
+      p.name = name;
+      cyberwareNodes.parts[name] = p;
+      return p;
+    };
+    if (ids.includes('cw-reflex')) {
+      mkPart('cw-reflex-spine', cyberGlowMat, 0, 1.05, -0.19, 0.08, 0.55, 0.06);
+      mkPart('cw-reflex-neck', cyberChromeMat, 0, 1.52, -0.12, 0.22, 0.05, 0.08);
+    }
+    if (ids.includes('cw-subdermal')) {
+      mkPart('cw-subdermal-l', cyberChromeMat, -0.22, 1.12, 0.14, 0.06, 0.42, 0.04);
+      mkPart('cw-subdermal-r', cyberChromeMat, 0.22, 1.12, 0.14, 0.06, 0.42, 0.04);
+      mkPart('cw-subdermal-core', cyberPulseMat, 0, 1.08, 0.16, 0.18, 0.22, 0.05);
+    }
+    if (ids.includes('cw-optic')) {
+      mkPart('cw-optic-rim', cyberGlowMat, 0, 1.72, 0.20, 0.38, 0.13, 0.08);
+      mkPart('cw-optic-scan', playerVisor, 0, 1.73, 0.22, 0.28, 0.04, 0.02);
+    }
+    if (ids.includes('cw-capacitor')) {
+      mkPart('cw-cap-hip', cyberPulseMat, -0.28, 0.92, -0.18, 0.14, 0.22, 0.10);
+      mkPart('cw-cap-cable', cyberChromeMat, -0.26, 1.02, -0.14, 0.05, 0.35, 0.05);
+    }
+    if (cyberwareNodes.fpOptic) {
+      try { cyberwareNodes.fpOptic.dispose(); } catch { /* disposed */ }
+      cyberwareNodes.fpOptic = null;
+    }
+    if (ids.includes('cw-optic') && firstPersonRig?.gun) {
+      const bracket = BABYLON.MeshBuilder.CreateBox('fp-cw-optic', { width: 0.16, height: 0.05, depth: 0.03 }, scene);
+      bracket.material = cyberGlowMat;
+      bracket.parent = firstPersonRig.gun;
+      bracket.position.set(0, 0.09, 0.18);
+      bracket.isPickable = false;
+      cyberwareNodes.fpOptic = bracket;
+    }
+    playerAvatar.cyberwareIds = ids.slice();
+    return ids;
+  }
+
+  function setOwnedCyberware(ids) {
+    return applyCyberwareVisuals(ids);
+  }
+
+  function getOwnedCyberware() {
+    return [...playerAvatar.ownedCyberware];
+  }
+
+  function hasCyberware(id) {
+    return playerAvatar.ownedCyberware.has(id);
+  }
+
+  function describeCyberwareBuild() {
+    const owned = getOwnedCyberware();
+    if (!owned.length) {
+      return { count: 0, text: 'Baseline chrome — no cyberware installed.', mods: getCyberwareModifiers() };
+    }
+    const names = owned.map((cid) => CYBERWARE_UPGRADES.find((u) => u.id === cid)?.name || cid);
+    return { count: owned.length, text: names.join(' · '), mods: getCyberwareModifiers() };
+  }
+
+  function updateCyberwareAnim(t, dt) {
+    const parts = cyberwareNodes.parts;
+    if (parts['cw-optic-scan']) {
+      const pulse = 0.85 + Math.sin(t * 5.5) * 0.15;
+      parts['cw-optic-scan'].scaling.y = 0.04 * pulse;
+    }
+    if (parts['cw-cap-hip']) {
+      const pulse = 0.9 + Math.sin(t * 3.2 + 1.1) * 0.1;
+      parts['cw-cap-hip'].scaling.set(pulse, pulse, pulse);
+    }
+    if (parts['cw-reflex-spine']) {
+      cyberGlowMat.emissiveColor.set(0.22 + Math.sin(t * 4) * 0.06, 0.95, 1.0);
+    }
+    if (cyberwareNodes.fpOptic) {
+      cyberwareNodes.fpOptic.scaling.y = 0.9 + Math.sin(t * 6) * 0.12;
+    }
+    void dt;
+  }
+
+  applyCyberwareVisuals([]);
 
   const SILENCED_WEAPON_INDICES = new Set([1]); // Pulse Pistol
   function getWeaponNoiseRadius(weaponIdx) {
@@ -474,7 +624,9 @@ export function createCharacterManager(scene, city, camera = null) {
     if (playerAvatar.slideTimer > 0 || playerAvatar.rollTimer > 0 || playerAvatar.isSwimming) return false;
     const len = Math.hypot(dirX, dirZ) || 1;
     playerAvatar.slideDir = { x: dirX / len, z: dirZ / len };
-    playerAvatar.slideTimer = 0.65;
+    const slideMult = getCyberwareModifiers().slideSpeedMult;
+    playerAvatar.slideTimer = 0.65 / slideMult;
+    playerAvatar.slideDuration = playerAvatar.slideTimer;
     return true;
   }
 
@@ -482,7 +634,9 @@ export function createCharacterManager(scene, city, camera = null) {
     if (playerAvatar.rollTimer > 0 || playerAvatar.isSwimming) return false;
     const len = Math.hypot(dirX, dirZ) || 1;
     playerAvatar.rollDir = { x: dirX / len, z: dirZ / len };
-    playerAvatar.rollTimer = 0.48;
+    const dodgeMult = getCyberwareModifiers().dodgeSpeedMult;
+    playerAvatar.rollTimer = 0.48 / dodgeMult;
+    playerAvatar.rollDuration = playerAvatar.rollTimer;
     playerAvatar.isInvulnerable = true;
     return true;
   }
@@ -504,6 +658,38 @@ export function createCharacterManager(scene, city, camera = null) {
   }
 
   function updatePlayerAvatarAnim(speed, t, dt, isAiming = false) {
+    // Landing impact tracking: watch vertical velocity for a hard touchdown,
+    // then play a squash-and-recover on the avatar root.
+    try {
+      const py = playerAvatar.root.position.y;
+      const pdt = Math.max(dt, 0.001);
+      if (playerAvatar._prevY === undefined) playerAvatar._prevY = py;
+      const vy = (playerAvatar._prevY - py) / pdt;
+      if (vy > 4) playerAvatar._fallPeak = Math.max(playerAvatar._fallPeak || 0, vy);
+      if ((playerAvatar._fallPeak || 0) > 0 && Math.abs(vy) < 1.0) {
+        playerAvatar.landT = Math.min(0.35, 0.15 + playerAvatar._fallPeak * 0.02);
+        playerAvatar.landDur = playerAvatar.landT;
+        playerAvatar._fallPeak = 0;
+      }
+      playerAvatar._prevY = py;
+      if (playerAvatar.landT > 0) {
+        playerAvatar.landT = Math.max(0, playerAvatar.landT - dt);
+        const k = Math.sin((playerAvatar.landT / (playerAvatar.landDur || 0.28)) * Math.PI);
+        playerAvatar.root.scaling.y = 1 - 0.20 * k;
+        playerAvatar.root.scaling.x = 1 + 0.07 * k;
+        playerAvatar.root.scaling.z = 1 + 0.07 * k;
+        if (playerAvatar.landT === 0) playerAvatar.root.scaling.set(1, 1, 1);
+      }
+      // Locomotion dynamics for the IK rig: accel lean + turn lean.
+      const yaw = playerAvatar.root.rotation.y;
+      const pAccel = Math.max(-1, Math.min(1, (speed - (playerAvatar._ps ?? 0)) / (pdt * 9)));
+      let pTurn = (yaw - (playerAvatar._py ?? yaw)) / pdt;
+      pTurn = Math.max(-3, Math.min(3, pTurn));
+      playerAvatar._ps = speed;
+      playerAvatar._py = yaw;
+      playerAvatar._gaitTurn = pTurn;
+      playerAvatar._gaitAccel = pAccel;
+    } catch { /* cosmetic only */ }
     if (playerAvatar.comboTimer > 0) {
       playerAvatar.comboTimer = Math.max(0, playerAvatar.comboTimer - dt);
       if (playerAvatar.comboTimer === 0) playerAvatar.comboStep = 0;
@@ -519,7 +705,8 @@ export function createCharacterManager(scene, city, camera = null) {
     }
     if (playerAvatar.rollTimer > 0) {
       playerAvatar.rollTimer = Math.max(0, playerAvatar.rollTimer - dt);
-      const prog = 1 - playerAvatar.rollTimer / 0.48;
+      const rollDur = playerAvatar.rollDuration || 0.48;
+      const prog = 1 - playerAvatar.rollTimer / rollDur;
       playerAvatar.torso.rotation.x = prog * Math.PI * 2;
       playerAvatar.legL.rotation.x = 1.1;
       playerAvatar.legR.rotation.x = 1.1;
@@ -556,7 +743,10 @@ export function createCharacterManager(scene, city, camera = null) {
       return;
     }
     playerAvatar.torso.rotation.x = 0;
-    animateHumanoid(playerAvatar, speed, t);
+    animateHumanoid(playerAvatar, speed, t, 0, {
+      accel: playerAvatar._gaitAccel || 0,
+      turn: playerAvatar._gaitTurn || 0
+    });
     // BUILD-16: smooth aim blend (instead of a binary aim snap) + pain face.
     smoothAim(ensureAnim(playerAvatar), isAiming ? 1 : 0, dt);
     if (playerAvatar.recoil > 0.25) setMood(playerAvatar.anim, 'pain');
@@ -593,6 +783,7 @@ export function createCharacterManager(scene, city, camera = null) {
     } else {
       playerAvatar.torso.rotation.y = 0;
     }
+    try { updateCyberwareAnim(t, dt); } catch { /* visuals optional */ }
   }
 
   // ---- Earth Civilians (96 walking Neo-DC districts — denser than a tour-bus crowd) ----
@@ -671,6 +862,9 @@ export function createCharacterManager(scene, city, camera = null) {
       : (i % 4 === 3 ? touristMat : civOutfits[i % civOutfits.length]);
     const headGear = isProtester ? 'cap' : (district === 'georgetown' && i % 2 === 0 ? 'cap' : (i % 4 === 3 ? 'hood' : null));
     const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear);
+    if (!isProtester && i % 6 === 2) {
+      boxInst(cyberChromeMat, rig.root, 0.17, 1.71, 0.12, 0.06, 0.05, 0.04);
+    }
     rig.root.position.set(x, 0.12, z);
     const protestSign = isProtester ? attachProtestSign(rig, i) : null;
     const witnessEye = boxInst(witnessEyeMat, rig.root, 0, 2.35, 0, 0.24, 0.14, 0.14);
@@ -795,6 +989,248 @@ export function createCharacterManager(scene, city, camera = null) {
       hoverBaseY: 5.95 + (i % 3) * 0.52,
       phase: i * 1.57
     });
+  }
+
+  // ---- City Automatons: bipedal service units, wheeled couriers & utility bots ----
+  // Ambient machines that share the streets with civilians: Metro-Sec patrol
+  // bipeds, porter bipeds, courier + sweeper wheeled units, hexapod maintenance
+  // spiders and a hovering traffic camera. They wander waypoints, never fight.
+  const botSteel = mkMat('bot-steel', [0.52, 0.58, 0.66], [0.06, 0.07, 0.09]);
+  const botDark = mkMat('bot-dark', [0.10, 0.12, 0.16], [0.02, 0.02, 0.03]);
+  const botCyan = mkMat('bot-cyan', [0.2, 0.9, 1.0], [0.2, 0.9, 1.0]);
+  const botAmber = mkMat('bot-amber', [1.0, 0.62, 0.12], [1.0, 0.55, 0.10]);
+  const botRust = mkMat('bot-rust', [0.72, 0.34, 0.12], [0.20, 0.08, 0.02]);
+  const botWhite = mkMat('bot-white', [0.85, 0.87, 0.90], [0.08, 0.08, 0.09]);
+
+  const robots = [];
+
+  function botLimb(mat, parent, x, y, w, h, d) {
+    const pivot = new BABYLON.TransformNode('botlimb', scene);
+    pivot.parent = parent;
+    pivot.position.set(x, y, 0);
+    boxInst(mat, pivot, 0, -h * 0.5, 0, w, h, d);
+    return pivot;
+  }
+
+  function buildBipedBot(shellMat, eyeMat, cargo) {
+    const rig = buildHumanoid(shellMat, eyeMat);
+    // Antenna fin + glowing chest core mark it as machine, not civilian.
+    boxInst(botDark, rig.root, 0.14, 2.02, 0, 0.05, 0.28, 0.05);
+    boxInst(eyeMat, rig.root, 0.14, 2.18, 0, 0.09, 0.09, 0.09);
+    rig.coreMesh = boxInst(eyeMat, rig.root, 0, 1.18, 0.17, 0.20, 0.20, 0.04);
+    if (cargo) boxInst(botDark, rig.root, 0, 1.30, -0.28, 0.48, 0.55, 0.30);
+    return rig;
+  }
+
+  function buildWheeledBot(bodyMat, stripeMat, wide) {
+    const root = new BABYLON.TransformNode('wheeledbot', scene);
+    const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 1.0, 0.03, 1.3);
+    const w = wide ? 0.95 : 0.62;
+    boxInst(bodyMat, root, 0, 0.52, 0, w, 0.5, 1.25);
+    boxInst(stripeMat, root, 0, 0.62, 0, w + 0.02, 0.10, 1.27);
+    boxInst(botDark, root, 0, 0.86, 0.35, w * 0.7, 0.22, 0.4);
+    boxInst(stripeMat, root, 0, 0.88, 0.56, w * 0.5, 0.08, 0.04);
+    const wheels = [];
+    const wy = 0.30, wz = 0.48, wx = w / 2 + 0.10;
+    for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+      const wheel = BABYLON.MeshBuilder.CreateCylinder('botwheel', { diameter: 0.6, height: 0.22, tessellation: 12 }, scene);
+      wheel.material = botDark;
+      wheel.parent = root;
+      wheel.position.set(sx * wx, wy, sz * wz);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.isPickable = false;
+      const hub = BABYLON.MeshBuilder.CreateCylinder('bothub', { diameter: 0.22, height: 0.24, tessellation: 8 }, scene);
+      hub.material = stripeMat;
+      hub.parent = wheel;
+      hub.isPickable = false;
+      wheels.push(wheel);
+    }
+    return { root, shadow, wheels };
+  }
+
+  function buildSpiderBot() {
+    const root = new BABYLON.TransformNode('spiderbot', scene);
+    const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 1.2, 0.03, 1.2);
+    boxInst(botDark, root, 0, 0.62, 0, 0.55, 0.35, 0.8);
+    boxInst(botAmber, root, 0, 0.66, 0.42, 0.30, 0.10, 0.06);
+    boxInst(botAmber, root, 0, 0.95, 0, 0.16, 0.16, 0.16);
+    const legs = [];
+    const rows = [-0.28, 0, 0.28];
+    for (const sz of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const pivot = new BABYLON.TransformNode('spiderleg', scene);
+        pivot.parent = root;
+        pivot.position.set(sz * 0.28, 0.55, rows[k]);
+        const leg = boxInst(botSteel, pivot, sz * 0.30, -0.22, 0, 0.09, 0.09, 0.62);
+        leg.rotation.y = sz * 0.5;
+        // Tripod gait groups: (left 0,2 + right 1) vs (right 0,2 + left 1).
+        legs.push({ pivot, grp: (k + (sz < 0 ? 0 : 1)) % 2, baseY: sz * 0.5 });
+      }
+    }
+    return { root, shadow, legs };
+  }
+
+  function buildHoverCam() {
+    const root = new BABYLON.TransformNode('hovercam', scene);
+    const core = BABYLON.MeshBuilder.CreateSphere('hover-core', { diameter: 0.55, segments: 10 }, scene);
+    core.material = botSteel;
+    core.parent = root;
+    core.isPickable = false;
+    const eye = BABYLON.MeshBuilder.CreateSphere('hover-eye', { diameter: 0.20, segments: 8 }, scene);
+    eye.material = botCyan;
+    eye.parent = root;
+    eye.position.set(0, 0, 0.26);
+    eye.isPickable = false;
+    const ring = BABYLON.MeshBuilder.CreateTorus('hover-ring', { diameter: 1.0, thickness: 0.06, tessellation: 16 }, scene);
+    ring.material = botDark;
+    ring.parent = root;
+    ring.rotation.x = Math.PI / 2;
+    ring.isPickable = false;
+    return { root, ring, eye };
+  }
+
+  const ROBOT_DEFS = [
+    { kind: 'patrol', speed: 2.6 }, { kind: 'patrol', speed: 2.9 },
+    { kind: 'porter', speed: 1.8 }, { kind: 'porter', speed: 2.0 },
+    { kind: 'courier', speed: 5.2 }, { kind: 'courier', speed: 5.6 },
+    { kind: 'sweeper', speed: 1.4 },
+    { kind: 'spider', speed: 3.0 }, { kind: 'spider', speed: 3.3 },
+    { kind: 'hovercam', speed: 2.2 }
+  ];
+
+  ROBOT_DEFS.forEach((def, i) => {
+    const base = civSpots[(i * 5 + 2) % civSpots.length];
+    const x = base[0] + 3 + (Math.random() - 0.5) * 10;
+    const z = base[1] - 3 + (Math.random() - 0.5) * 10;
+    const bot = {
+      kind: def.kind,
+      speed: def.speed,
+      pos: new BABYLON.Vector3(x, 0.12, z),
+      target: null,
+      rotY: Math.random() * Math.PI * 2,
+      timer: 1 + Math.random() * 3,
+      phase: Math.random() * 6,
+      wheels: null, legs: null, brush: null, ring: null, bobY: 0
+    };
+    if (def.kind === 'patrol') {
+      bot.rig = buildBipedBot(copArmor, copVisor, false);
+    } else if (def.kind === 'porter') {
+      bot.rig = buildBipedBot(botWhite, botCyan, true);
+    } else if (def.kind === 'courier') {
+      const b = buildWheeledBot(botSteel, botCyan, false);
+      bot.root = b.root; bot.shadow = b.shadow; bot.wheels = b.wheels;
+    } else if (def.kind === 'sweeper') {
+      const b = buildWheeledBot(botRust, botAmber, true);
+      bot.root = b.root; bot.shadow = b.shadow; bot.wheels = b.wheels;
+      const brush = BABYLON.MeshBuilder.CreateCylinder('sweep-brush', { diameter: 0.34, height: 1.1, tessellation: 10 }, scene);
+      brush.material = botDark;
+      brush.parent = b.root;
+      brush.position.set(0, 0.20, 0.85);
+      brush.rotation.z = Math.PI / 2;
+      brush.isPickable = false;
+      bot.brush = brush;
+    } else if (def.kind === 'spider') {
+      const b = buildSpiderBot();
+      bot.root = b.root; bot.shadow = b.shadow; bot.legs = b.legs;
+    } else {
+      const b = buildHoverCam();
+      bot.root = b.root; bot.ring = b.ring; bot.eye = b.eye; bot.bobY = 2.8 + (i % 3) * 0.4;
+      bot.pos.y = bot.bobY;
+    }
+    const root = bot.rig ? bot.rig.root : bot.root;
+    root.position.copyFrom(bot.pos);
+    root.rotation.y = bot.rotY;
+    robots.push(bot);
+  });
+
+  function updateRobots(dt, t, playerPos) {
+    for (const r of robots) {
+      const root = r.rig ? r.rig.root : r.root;
+      const dx = r.pos.x - playerPos.x;
+      const dz = r.pos.z - playerPos.z;
+      const distSq = dx * dx + dz * dz;
+      if (r.shadow) r.shadow.setEnabled(distSq < 1600);
+      if (distSq > 22500) { root.setEnabled(false); continue; }
+      root.setEnabled(true);
+      if (distSq > 3600 && ((aiFrame + ((r.phase * 7) | 0)) & 1) === 0) {
+        root.position.copyFrom(r.pos);
+        root.rotation.y = r.rotY;
+        continue;
+      }
+      r.timer -= dt;
+      const tx = r.target ? r.target.x : r.pos.x;
+      const tz = r.target ? r.target.z : r.pos.z;
+      const tdx = tx - r.pos.x;
+      const tdz = tz - r.pos.z;
+      // Servo smoothing: ease speed toward cruise/stop instead of stepping.
+      const wantSpd = (!r.target || (tdx * tdx + tdz * tdz < 4) || r.timer <= 0) ? 0 : r.speed;
+      r.spd = (r.spd ?? 0) + (wantSpd - (r.spd ?? 0)) * Math.min(1, dt * 3.2);
+      const rAccel = Math.max(-1, Math.min(1, (r.spd - (r._ps ?? 0)) / (Math.max(dt, 0.001) * 6)));
+      r._ps = r.spd;
+      if (!r.target || (tdx * tdx + tdz * tdz < 4) || r.timer <= 0) {
+        const nx = r.pos.x + (Math.random() - 0.5) * 110;
+        const nz = r.pos.z + (Math.random() - 0.5) * 110;
+        r.target = { x: Math.max(-900, Math.min(900, nx)), z: Math.max(-840, Math.min(840, nz)) };
+        r.timer = 6 + Math.random() * 8;
+      } else if (r.spd > 0.15) {
+        // Shortest-arc steering: curved paths, no snap spins.
+        const wantYaw = Math.atan2(tdx, tdz);
+        r.rotY = dampAngleKeys(r.rotY, wantYaw, 3.4, dt);
+        r.pos.x += Math.sin(r.rotY) * r.spd * dt;
+        r.pos.z += Math.cos(r.rotY) * r.spd * dt;
+        if (city.resolveCircleCollision(r.pos, 0.6, 1.8) ||
+            Math.abs(r.pos.x) > WORLD_BOUNDS.maxX - 14 ||
+            Math.abs(r.pos.z) > WORLD_BOUNDS.maxZ - 14) {
+          r.rotY += Math.PI * 0.75;
+          r.target = null;
+        }
+      }
+      const rTurn = Math.max(-3, Math.min(3, (r.rotY - (r._pr ?? r.rotY)) / Math.max(dt, 0.001)));
+      r._pr = r.rotY;
+      root.position.copyFrom(r.pos);
+      root.rotation.y = r.rotY;
+      const near = Math.sqrt(distSq) < 60;
+      if (r.rig) {
+        // Idle servo scan: look around slowly when stopped.
+        const idleScan = r.spd < 0.3 ? Math.sin(t * 0.55 + r.phase) * 0.9 : 0;
+        if (near) animateHumanoid(r.rig, r.spd, t, r.phase, { accel: rAccel, turn: rTurn + idleScan });
+        // Chest core breathes while idle, burns steady at cruise.
+        if (r.rig.coreMesh) {
+          const pulse = r.spd < 0.3 ? 1 + 0.10 * Math.sin(t * 2.6 + r.phase) : 1.02;
+          r.rig.coreMesh.scaling.set(pulse, pulse, 1);
+        }
+      }
+      if (r.wheels) {
+        for (const w of r.wheels) w.rotation.x += r.spd * dt * 2.4;
+        // Suspension bob + lean into accel and turns.
+        root.position.y = r.pos.y + Math.abs(Math.sin(t * 11 + r.phase)) * 0.022 * Math.min(1, r.spd / 3);
+        root.rotation.x = -rAccel * 0.05;
+        root.rotation.z = -rTurn * 0.06;
+      }
+      if (r.brush) {
+        r.brush.rotation.x += dt * (4 + r.spd * 3);
+        root.position.y = r.pos.y + Math.abs(Math.sin(t * 23 + r.phase)) * 0.012;
+      }
+      if (r.legs) {
+        // Alternating tripod gait: lift + swing per group, body sway + bob.
+        r.stride = (r.stride || 0) + dt * (1.5 + r.spd * 1.6);
+        for (const leg of r.legs) {
+          const g = Math.sin(r.stride * 2 + leg.grp * Math.PI);
+          leg.pivot.rotation.y = leg.baseY + g * 0.34 * Math.min(1, r.spd / 2);
+          leg.pivot.rotation.x = Math.max(0, g) * 0.5 * Math.min(1, r.spd / 2);
+        }
+        root.rotation.z = Math.sin(r.stride * 2) * 0.035 * Math.min(1, r.spd / 2);
+        root.position.y = r.pos.y + Math.abs(Math.sin(r.stride * 2)) * 0.05 * Math.min(1, r.spd / 2);
+      }
+      if (r.ring) {
+        r.ring.rotation.z += dt * (1.2 + r.spd);
+        // Bank into turns, sweep the eye, breathe altitude.
+        root.rotation.z = -rTurn * 0.12;
+        root.rotation.x = Math.min(0.18, r.spd * 0.03);
+        root.position.y = r.bobY + Math.sin(t * 1.7 + r.phase) * 0.25 + Math.sin(t * 0.4 + r.phase * 2) * 0.2;
+        if (r.eye) r.eye.position.x = Math.sin(t * 0.8 + r.phase) * 0.10;
+      }
+    }
   }
 
   let taxiPassenger = null;
@@ -998,11 +1434,13 @@ export function createCharacterManager(scene, city, camera = null) {
   // sure nobody sees — and the cops never learn. Everyone else panics and flees.
   function witnessCrime(x, z, kind = 'crime', radius = 38) {
     reportCrime(x, z, kind);
+    const cw = getCyberwareModifiers();
+    const witnessReach = radius * cw.witnessRadiusMult + cw.witnessLosBonus;
     let activeCallers = 0;
     for (const c of civilians) if (c.state === 'calling' && c.callTimer > 0) activeCallers++;
     const maxNew = Math.max(0, 2 - activeCallers);
     const cands = [];
-    const rSq = radius * radius;
+    const rSq = witnessReach * witnessReach;
     for (const c of civilians) {
       if (c.state === 'down' || c.state === 'calling') continue;
       const wdx = c.pos.x - x;
@@ -1332,8 +1770,21 @@ export function createCharacterManager(scene, city, camera = null) {
       c.rig.root.position.copyFrom(c.pos);
       c.rig.root.rotation.y = c.rotY;
       c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.42 * Math.min(1, c.flinchTimer / 0.22) : 0;
-      // Slice 3 LOD: skip limb swing beyond 60m; cower/robbed hold a hands-up pose
-      if (lodDist < 60) animateHumanoid(c.rig, spd, t, c.phase);
+      // Slice 3 LOD: skip limb swing beyond 60m; cower/robbed hold a hands-up pose.
+      // Feed gait dynamics (accel lean, turn lean, fear faces) into the IK rig.
+      if (lodDist < 60) {
+        const cdt = Math.max(dt, 0.001);
+        const cAccel = Math.max(-1, Math.min(1, (spd - (c._ps ?? 0)) / (cdt * 8)));
+        let cTurn = (c.rotY - (c._pr ?? c.rotY)) / cdt;
+        cTurn = Math.max(-3, Math.min(3, cTurn));
+        c._ps = spd;
+        c._pr = c.rotY;
+        animateHumanoid(c.rig, spd, t, c.phase, {
+          accel: cAccel,
+          turn: cTurn,
+          mood: c.state === 'flee' ? 'fear' : undefined
+        });
+      }
       if (c.state === 'cower' || c.state === 'robbed') {
         c.rig.armL.rotation.x = -0.9;
         c.rig.armR.rotation.x = -0.9;
@@ -1343,6 +1794,10 @@ export function createCharacterManager(scene, city, camera = null) {
         c.rig.armL.rotation.x = -2.45 + Math.sin(t * 4.4 + c.phase) * 0.16;
       }
     }
+
+    // Update City Automatons (biped patrol/porters, wheeled couriers/sweepers,
+    // spider maintenance bots, hover traffic cam) on the civilian tick.
+    updateRobots(dt, t, playerPos);
 
     // Update Metro-Sec Enforcers based on Wanted Level
     // Slice 3: cop budget comes from WANTED_TUNING instead of wanted*2
@@ -1481,9 +1936,16 @@ export function createCharacterManager(scene, city, camera = null) {
       cop.rig.root.position.copyFrom(cop.pos);
       cop.rig.root.rotation.y = cop.rotY;
       cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.38 * Math.min(1, cop.flinchTimer / 0.22) : (cop.inCover ? 0.35 : 0);
-      // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m
+      // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m.
+      // Feed gait dynamics into the IK rig so interceptors lean into the chase.
       if (seenDistSq < 3600 && !fxDisabled) {
-        animateHumanoid(cop.rig, moveSpd, t, cop.phase);
+        const kdt = Math.max(dt, 0.001);
+        const kAccel = Math.max(-1, Math.min(1, (moveSpd - (cop._ps ?? 0)) / (kdt * 8)));
+        let kTurn = (cop.rotY - (cop._pr ?? cop.rotY)) / kdt;
+        kTurn = Math.max(-3, Math.min(3, kTurn));
+        cop._ps = moveSpd;
+        cop._pr = cop.rotY;
+        animateHumanoid(cop.rig, moveSpd, t, cop.phase, { accel: kAccel, turn: kTurn });
         if (immune) cop.rig.armR.rotation.x = -2.2; // Diplomatic Immunity salute
         else if (distSq < 484 && !cop.inCover) cop.rig.armR.rotation.x = -1.25; // BUILD-16: aim at the player
       }
@@ -1531,8 +1993,11 @@ export function createCharacterManager(scene, city, camera = null) {
       }
     }
 
-    // Update Metro-Sec Aerial Pursuit Drones (active at Wanted >= 3★, up to 4 drones)
-    const desiredDrones = wantedLevel < 3 ? 0 : Math.min(drones.length, wantedLevel - 1);
+    // Update Metro-Sec Aerial Pursuit Drones (active at Wanted >= 3★, up to 4 drones).
+    // When suppressDrones is set (main.js — worldSys owns aerial pursuit), stand down.
+    const desiredDrones = ctx.suppressDrones || wantedLevel < 3
+      ? 0
+      : Math.min(drones.length, wantedLevel - 1);
     let activeDrones = 0;
     for (const d of drones) if (d.active) activeDrones++;
 
@@ -1554,7 +2019,8 @@ export function createCharacterManager(scene, city, camera = null) {
         continue;
       }
 
-      if (wantedLevel < 3 || d.hp <= 0) {
+      // Hard stand-down when suppressed or heat drops (mirrors world-systems.js).
+      if (desiredDrones === 0 || d.hp <= 0) {
         d.active = false;
         d.root.setEnabled(false);
         continue;
@@ -1595,8 +2061,10 @@ export function createCharacterManager(scene, city, camera = null) {
 
   return {
     playerAvatar,
+    playerMesh: playerAvatar.root,
     firstPersonRig,
     PLAYER_OUTFITS,
+    CYBERWARE_UPGRADES,
     applyArmHandVariant,
     setPlayerOutfit,
     setFirstPersonVisible,
@@ -1614,12 +2082,21 @@ export function createCharacterManager(scene, city, camera = null) {
     tryVaultOrMantle,
     updateSwimState,
     getWeaponNoiseRadius,
+    sanitizeOwnedCyberware,
+    setOwnedCyberware,
+    getOwnedCyberware,
+    hasCyberware,
+    getCyberwareModifiers,
+    applyCyberwareVisuals,
+    describeCyberwareBuild,
+    updateCyberwareAnim,
     applyWeaponSynergy,
     setDiplomaticImmunity,
     applyHitFlinch,
     civilians,
     cops,
     drones,
+    robots,
     alertCivilians,
     reportCrime,
     witnessCrime,

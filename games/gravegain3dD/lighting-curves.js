@@ -17,27 +17,130 @@ function clamp01(v) {
   return Math.max(0, Math.min(1, Number(v)));
 }
 
-// Cool rim/back light: strongest at dusk/night so human silhouettes keep an
-// edge when the key goes down. Never fully off (keeps night reads).
-export function computeRimIntensity(daylight, stormCover = 0) {
+// Sun elevation -1..1; matches city-builder / sky sunY.
+export function computeSunY(dayPhase) {
+  const p = Number(dayPhase);
+  if (!Number.isFinite(p)) return 0;
+  return Math.sin(p * TAU);
+}
+
+// Golden-hour weight: peaks when |sunY| is small (horizon). Same 4.5 scale as city-builder.
+export function computeSunsetFactor(dayPhase) {
+  return Math.max(0, 1 - Math.abs(computeSunY(dayPhase)) * 4.5);
+}
+
+// Afternoon warmth before the horizon band: keeps default dayPhase ~0.38 cinematic.
+export function computeCinematicWarmth(dayPhase) {
+  const sunY = computeSunY(dayPhase);
+  const goldenHour = Math.max(0, 1 - Math.abs(sunY) * 4.2);
+  const lateDay = sunY > 0.08
+    ? Math.pow(Math.max(0, Math.min(1, (0.92 - sunY) / 0.72)), 1.12)
+    : 0;
+  return Math.max(goldenHour, lateDay * 0.78);
+}
+
+// Aligns with graphics-upgrade computeNightWindowLevel (Slice 8).
+export function computeNeonNightFactor(daylight, stormCover = 0) {
   const d = clamp01(daylight);
   const s = clamp01(stormCover);
-  return (0.30 + (1 - d) * 0.85) * (1 - s * 0.35);
+  const night = Math.max(0, Math.min(1, (0.62 - d) * 2.2));
+  return night * (1 - s * 0.35);
+}
+
+function phaseBoost(dayPhase, daylight) {
+  if (dayPhase == null || !Number.isFinite(dayPhase)) return { warmth: 0, neon: 0 };
+  return {
+    warmth: computeCinematicWarmth(dayPhase),
+    neon: computeNeonNightFactor(daylight),
+  };
+}
+
+// Cool rim/back light: strongest at dusk/night so human silhouettes keep an
+// edge when the key goes down. Never fully off (keeps night reads).
+// Optional dayPhase adds golden-hour warmth + neon-night edge without changing unit-test path.
+export function computeRimIntensity(daylight, stormCover = 0, dayPhase = null) {
+  const d = clamp01(daylight);
+  const s = clamp01(stormCover);
+  let v = 0.30 + (1 - d) * 0.85;
+  const { warmth, neon } = phaseBoost(dayPhase, d);
+  v += warmth * 0.11;
+  v += neon * 0.22;
+  return v * (1 - s * 0.35);
 }
 
 // Soft frontal fill: steadies faces under harsh noon and lifts night shadows.
 // Lower amplitude than the key so modeling stays directional.
-export function computeFillIntensity(daylight, stormCover = 0) {
+export function computeFillIntensity(daylight, stormCover = 0, dayPhase = null) {
   const d = clamp01(daylight);
   const s = clamp01(stormCover);
-  return (0.22 + d * 0.30) * (1 - s * 0.25);
+  let v = 0.22 + d * 0.30;
+  const { warmth, neon } = phaseBoost(dayPhase, d);
+  v += warmth * 0.08;
+  v += neon * 0.16;
+  return v * (1 - s * 0.25);
 }
 
 // Shadow darkness scalar: deep shadows at noon, lifted at night so PBR skin
 // and fabric never crush to black when dir intensity is low.
-export function computeShadowDarkness(daylight) {
+export function computeShadowDarkness(daylight, dayPhase = null) {
   const d = clamp01(daylight);
-  return 0.22 + d * 0.38;
+  let dark = 0.22 + d * 0.38;
+  if (dayPhase != null && Number.isFinite(dayPhase)) {
+    const warmth = computeCinematicWarmth(dayPhase);
+    const neon = computeNeonNightFactor(d);
+    dark -= warmth * 0.05;
+    dark -= neon * 0.10;
+  }
+  return Math.max(0.12, Math.min(0.62, dark));
+}
+
+// ACES exposure nudge: magic-hour pop + neon-night lift (applied on top of artist base).
+export function computeExposureOffset(daylight, dayPhase, stormCover = 0) {
+  const d = clamp01(daylight);
+  const s = clamp01(stormCover);
+  const sunset = computeSunsetFactor(dayPhase);
+  const neon = computeNeonNightFactor(d, s);
+  return sunset * 0.045 + neon * 0.065 - s * 0.028;
+}
+
+// Rim RGB (0..1): cool noon edge → amber sunset → cyan-magenta neon night.
+export function computeRimDiffuse(dayPhase, daylight, stormCover = 0) {
+  const d = clamp01(daylight);
+  const s = clamp01(stormCover);
+  const warmth = computeCinematicWarmth(dayPhase);
+  const neon = computeNeonNightFactor(d, s);
+  let r = 0.45 + warmth * 0.38 + neon * 0.32;
+  let g = 0.62 + warmth * 0.06 - neon * 0.14;
+  let b = 1.0 - warmth * 0.48 + neon * 0.08;
+  const stormGray = 1 - s * 0.22;
+  r *= stormGray;
+  g = (g + s * 0.06) * stormGray;
+  b = (b + s * 0.12) * stormGray;
+  return {
+    r: Math.max(0.12, Math.min(1, r)),
+    g: Math.max(0.12, Math.min(1, g)),
+    b: Math.max(0.12, Math.min(1, b)),
+  };
+}
+
+// Fill RGB: warm afternoon skin → sunset peach → cool neon bounce from signs.
+export function computeFillDiffuse(dayPhase, daylight, stormCover = 0) {
+  const d = clamp01(daylight);
+  const s = clamp01(stormCover);
+  const warmth = computeCinematicWarmth(dayPhase);
+  const neon = computeNeonNightFactor(d, s);
+  let r = 1.0 + warmth * 0.06 + neon * 0.05;
+  let g = 0.92 + warmth * 0.04 + neon * 0.02;
+  let b = 0.82 - warmth * 0.18 + neon * 0.22;
+  const stormCool = 1 - s * 0.12;
+  r *= stormCool;
+  g *= stormCool;
+  b = (b + s * 0.08) * stormCool;
+  return {
+    r: Math.max(0.2, Math.min(1, r)),
+    g: Math.max(0.2, Math.min(1, g)),
+    b: Math.max(0.2, Math.min(1, b)),
+  };
 }
 
 // Blob-AO alpha under humans: contact reads hardest in bright sun, softer at
@@ -90,9 +193,11 @@ export function applyToneMappingDefaults(ip, acesType) {
 
 // Shadow-generator tuning guarded for partial Babylon builds: only touches
 // properties that already exist on the object, returns what was applied.
-export function tuneShadowGenerator(sg, daylight = 1) {
+export function tuneShadowGenerator(sg, daylight = 1, dayPhase = null, stormCover = 0) {
   const applied = {};
   if (!sg || typeof sg !== 'object') return applied;
+  const d = clamp01(daylight);
+  const s = clamp01(stormCover);
   const set = (key, value) => {
     try {
       if (typeof sg[key] === 'number') {
@@ -101,12 +206,16 @@ export function tuneShadowGenerator(sg, daylight = 1) {
       }
     } catch { /* read-only build: skip */ }
   };
-  set('bias', 0.002);
+  set('bias', 0.002 + s * 0.0015);
   if (!('normalBias' in Object(sg)) || typeof sg.normalBias !== 'number') {
     // blur-exponential path: keep blurKernel where the host set it.
   } else {
     set('normalBias', 0.02);
   }
-  set('darkness', computeShadowDarkness(daylight));
+  set('darkness', computeShadowDarkness(daylight, dayPhase));
+  if (typeof sg.blurKernel === 'number') {
+    const soft = 14 + (1 - d) * 7 + s * 5;
+    set('blurKernel', soft);
+  }
   return applied;
 }

@@ -1,6 +1,6 @@
 ﻿// georgetown-row.js - Georgetown canal-front megadetail: brick rowhouses + canal locks + footbridges + gas lamps + garden walls + church spire.
 // KIT CONTRACT (scout result 1): entry export function buildGeorgetownRow(api, opts) takes the same api object
-// applyHyperDensity receives: { scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+// applyHyperDensity receives: { scene, BABYLON, M, addBox, addCyl, addSphere, addDynBox, addSurfaceBox, addAABBCollider,
 // ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS, getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
 // rand, isWaterAt, isPointInAnyCircle, registerChunkMesh, towers, animated }. CALLER sets chunkingActive=true
 // around the call so registerChunkMesh registers (helpers call it internally on every instance).
@@ -12,7 +12,7 @@ import { GEORGETOWN_CANAL } from '../city-data.js';
 const CANAL = GEORGETOWN_CANAL || { x0: -904, x1: -504, z: 264, halfW: 9.6 };
 export function buildGeorgetownRow(api, opts) {
   opts = opts || {};
-  const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider, rand, animated } = api;
+  const { scene, BABYLON, M, addBox, addCyl, addSphere, addDynBox, addSurfaceBox, addAABBCollider, rand, animated } = api;
   const isWaterAt = api.isWaterAt; const isPointInAnyCircle = api.isPointInAnyCircle;
   const detail = (opts && typeof opts.detail === 'number') ? opts.detail : 3;
   const MED = detail >= 1; const HEAVY = detail >= 2;
@@ -6851,7 +6851,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.winGold, -867.50, 2.35, 275.00, 0.70, 0.80, 0.28, 0, false); n++;
   addBox(M.marble, -867.50, 3.10, 275.00, 1.10, 0.20, 0.35, 0, false); n++;
   }
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -892.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -892.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -893.20, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -891.80, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++; }
   // LOCK CHAMBER L-1 at x=-810.00
@@ -6890,7 +6890,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.winGold, -797.50, 2.35, 275.00, 0.70, 0.80, 0.28, 0, false); n++;
   addBox(M.marble, -797.50, 3.10, 275.00, 1.10, 0.20, 0.35, 0, false); n++;
   }
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -822.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -822.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -823.20, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -821.80, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++; }
   // LOCK CHAMBER L-2 at x=-740.00
@@ -6929,7 +6929,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.winGold, -727.50, 2.35, 275.00, 0.70, 0.80, 0.28, 0, false); n++;
   addBox(M.marble, -727.50, 3.10, 275.00, 1.10, 0.20, 0.35, 0, false); n++;
   }
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -752.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -752.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -753.20, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -751.80, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++; }
   // LOCK CHAMBER L-3 at x=-670.00
@@ -6968,7 +6968,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.winGold, -657.50, 2.35, 275.00, 0.70, 0.80, 0.28, 0, false); n++;
   addBox(M.marble, -657.50, 3.10, 275.00, 1.10, 0.20, 0.35, 0, false); n++;
   }
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -682.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -682.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -683.20, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -681.80, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++; }
   // LOCK CHAMBER L-4 at x=-600.00
@@ -7007,7 +7007,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.winGold, -587.50, 2.35, 275.00, 0.70, 0.80, 0.28, 0, false); n++;
   addBox(M.marble, -587.50, 3.10, 275.00, 1.10, 0.20, 0.35, 0, false); n++;
   }
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -612.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -612.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -613.20, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -611.80, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++; }
   // LOCK CHAMBER L-5 at x=-530.00
@@ -7046,7 +7046,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.winGold, -517.50, 2.35, 275.00, 0.70, 0.80, 0.28, 0, false); n++;
   addBox(M.marble, -517.50, 3.10, 275.00, 1.10, 0.20, 0.35, 0, false); n++;
   }
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -542.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -542.50, 2.5, 252.90, 1.4, 0.5, 0.14, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -543.20, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++;
   heavyMeshes.push(addBox(M.steel, -541.80, 1.9, 252.90, 0.1, 1.4, 0.1, 0, false)); n++; }
   // FOOTBRIDGE F-0 at x=-860.00
@@ -7719,7 +7719,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.marbleDark, -820.00, 1.10, 289.00, 3.00, 1.40, 0.30, 0, false); n++;
   addBox(M.winGold, -820.00, 1.25, 289.00, 2.40, 0.70, 0.34, 0, false); n++;
   addBox(M.marble, -820.00, 1.95, 289.00, 3.20, 0.20, 0.40, 0, false); n++;
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -820.00, 2.35, 289.00, 2.4, 0.22, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -820.00, 2.35, 289.00, 2.4, 0.22, 0.14, 0, false)); n++;
   heavyMeshes.push(addSphere(M.foliage, -840.00, 0.8, 302.00, 1.4, 1.0, 1.4)); n++;
   heavyMeshes.push(addSphere(M.foliage, -800.00, 0.8, 302.00, 1.4, 1.0, 1.4)); n++;
   heavyMeshes.push(addSphere(M.blossom, -838.00, 1.6, 305.00, 0.9, 0.7, 0.9)); n++;
@@ -7803,7 +7803,7 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.marbleDark, -660.00, 1.10, 213.00, 3.00, 1.40, 0.30, 0, false); n++;
   addBox(M.winGold, -660.00, 1.25, 213.00, 2.40, 0.70, 0.34, 0, false); n++;
   addBox(M.marble, -660.00, 1.95, 213.00, 3.20, 0.20, 0.40, 0, false); n++;
-  if (HEAVY) { heavyMeshes.push(addBox(M.neonCyan, -660.00, 2.35, 213.00, 2.4, 0.22, 0.14, 0, false)); n++;
+  if (HEAVY) { heavyMeshes.push(addBox(M.neonPink, -660.00, 2.35, 213.00, 2.4, 0.22, 0.14, 0, false)); n++;
   heavyMeshes.push(addSphere(M.foliage, -680.00, 0.8, 226.00, 1.4, 1.0, 1.4)); n++;
   heavyMeshes.push(addSphere(M.foliage, -640.00, 0.8, 226.00, 1.4, 1.0, 1.4)); n++;
   heavyMeshes.push(addSphere(M.blossom, -678.00, 1.6, 229.00, 0.9, 0.7, 0.9)); n++;
@@ -7823,10 +7823,10 @@ export function buildGeorgetownRow(api, opts) {
   addBox(M.marble, -481.80, 5.50, 295.80, 1.70, 0.40, 1.70, 0, false); n++;
   addBox(M.marbleDark, -481.80, 2.60, 304.20, 1.40, 5.20, 1.40, 0, false); n++;
   addBox(M.marble, -481.80, 5.50, 304.20, 1.70, 0.40, 1.70, 0, false); n++;
-  addBox(M.winCyan, -486.00, 2.20, 295.40, 1.60, 2.40, 0.20, 0, false); n++;
+  addBox(M.winGold, -486.00, 2.20, 295.40, 1.60, 2.40, 0.20, 0, false); n++;
   addBox(M.marble, -486.00, 3.55, 295.40, 2.00, 0.30, 0.30, 0, false); n++;
   addBox(M.marbleDark, -486.00, 0.85, 295.40, 2.00, 0.25, 0.35, 0, false); n++;
-  addBox(M.winCyan, -486.00, 5.00, 295.40, 1.60, 2.40, 0.20, 0, false); n++;
+  addBox(M.winGold, -486.00, 5.00, 295.40, 1.60, 2.40, 0.20, 0, false); n++;
   addBox(M.marble, -486.00, 6.35, 295.40, 2.00, 0.30, 0.30, 0, false); n++;
   addBox(M.marbleDark, -486.00, 3.65, 295.40, 2.00, 0.25, 0.35, 0, false); n++;
   addBox(M.marbleDark, -486.00, 10.40, 296.90, 3.00, 3.00, 0.30, 0, false); n++;
@@ -7866,7 +7866,7 @@ export function buildGeorgetownRow(api, opts) {
   addCyl(M.steel, -477.00, 2.20, 291.50, 0.20, 4.00, false); n++;
   addBox(M.lampGlow, -477.00, 4.40, 291.50, 0.50, 0.60, 0.50, 0, false); n++;
   if (HEAVY) { heavyMeshes.push(addBox(M.marbleDark, -486, 2.0, 291.7, 4.0, 1.2, 0.2, 0, false)); n++;
-  heavyMeshes.push(addBox(M.neonCyan, -486, 2.1, 291.75, 3.4, 0.4, 0.1, 0, false)); n++; }
+  heavyMeshes.push(addBox(M.neonPink, -486, 2.1, 291.75, 3.4, 0.4, 0.1, 0, false)); n++; }
   }
   // WALL SIGN FRAMES (HEAVY) - chandlery, ropewalk, coal, packet office
   if (HEAVY && !waterSkip(-892.00, 277.20)) {
@@ -7877,7 +7877,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -890.30, 6.8, 277.20, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -893.70, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -890.30, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -892.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -892.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-862.00, 250.80)) {
   heavyMeshes.push(addBox(M.marbleDark, -862.00, 6.8, 250.80, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -862.00, 6.8, 250.92, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7886,7 +7886,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -860.30, 6.8, 250.80, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -863.70, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -860.30, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -862.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -862.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-832.00, 277.20)) {
   heavyMeshes.push(addBox(M.marbleDark, -832.00, 6.8, 277.20, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -832.00, 6.8, 277.32, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7895,7 +7895,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -830.30, 6.8, 277.20, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -833.70, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -830.30, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -832.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -832.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-802.00, 250.80)) {
   heavyMeshes.push(addBox(M.marbleDark, -802.00, 6.8, 250.80, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -802.00, 6.8, 250.92, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7904,7 +7904,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -800.30, 6.8, 250.80, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -803.70, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -800.30, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -802.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -802.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-772.00, 277.20)) {
   heavyMeshes.push(addBox(M.marbleDark, -772.00, 6.8, 277.20, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -772.00, 6.8, 277.32, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7913,7 +7913,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -770.30, 6.8, 277.20, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -773.70, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -770.30, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -772.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -772.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-742.00, 250.80)) {
   heavyMeshes.push(addBox(M.marbleDark, -742.00, 6.8, 250.80, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -742.00, 6.8, 250.92, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7922,7 +7922,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -740.30, 6.8, 250.80, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -743.70, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -740.30, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -742.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -742.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-712.00, 277.20)) {
   heavyMeshes.push(addBox(M.marbleDark, -712.00, 6.8, 277.20, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -712.00, 6.8, 277.32, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7931,7 +7931,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -710.30, 6.8, 277.20, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -713.70, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -710.30, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -712.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -712.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-682.00, 250.80)) {
   heavyMeshes.push(addBox(M.marbleDark, -682.00, 6.8, 250.80, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -682.00, 6.8, 250.92, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7940,7 +7940,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -680.30, 6.8, 250.80, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -683.70, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -680.30, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -682.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -682.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-652.00, 277.20)) {
   heavyMeshes.push(addBox(M.marbleDark, -652.00, 6.8, 277.20, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -652.00, 6.8, 277.32, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7949,7 +7949,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -650.30, 6.8, 277.20, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -653.70, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -650.30, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -652.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -652.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-622.00, 250.80)) {
   heavyMeshes.push(addBox(M.marbleDark, -622.00, 6.8, 250.80, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -622.00, 6.8, 250.92, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7958,7 +7958,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -620.30, 6.8, 250.80, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -623.70, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -620.30, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -622.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -622.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-592.00, 277.20)) {
   heavyMeshes.push(addBox(M.marbleDark, -592.00, 6.8, 277.20, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -592.00, 6.8, 277.32, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7967,7 +7967,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -590.30, 6.8, 277.20, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -593.70, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -590.30, 7.55, 277.20, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -592.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -592.00, 7.5, 277.20, 0.3, 0.3, 0.3)); n++; }
   if (HEAVY && !waterSkip(-562.00, 250.80)) {
   heavyMeshes.push(addBox(M.marbleDark, -562.00, 6.8, 250.80, 3.2, 1.1, 0.22, 0, false)); n++;
   heavyMeshes.push(addBox(M.neonGold, -562.00, 6.8, 250.92, 2.8, 0.14, 0.06, 0, false)); n++;
@@ -7976,7 +7976,7 @@ export function buildGeorgetownRow(api, opts) {
   heavyMeshes.push(addBox(M.steel, -560.30, 6.8, 250.80, 0.12, 1.3, 0.3, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -563.70, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
   heavyMeshes.push(addBox(M.marble, -560.30, 7.55, 250.80, 0.35, 0.2, 0.35, 0, false)); n++;
-  heavyMeshes.push(addSphere(M.winCyan, -562.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
+  heavyMeshes.push(addSphere(M.winGold, -562.00, 7.5, 250.80, 0.3, 0.3, 0.3)); n++; }
   animated.push((t) => {
     for (let i = 0; i < swayers.length; i++) {
       const sw = swayers[i];

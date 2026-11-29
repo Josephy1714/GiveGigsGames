@@ -8,6 +8,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startStaticServer } from "./lib/server.mjs";
+import { SAVE_KEYS } from "./save-schema.unit.mjs";
 import {
   assert,
   assertEqual,
@@ -392,8 +393,8 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
   step(`Mission replay armed (${snap.missionStep})`);
 
   const cashBefore = snap.cash;
-  const rawSave = await page.evaluate(() => localStorage.getItem("gravegain3dd_dc_save_v1"));
-  assert(rawSave && rawSave.includes("m1"), "save blob must include completed m1 before reload");
+  const rawSave = await page.evaluate((key) => localStorage.getItem(key), SAVE_KEYS.v3);
+  assert(rawSave && rawSave.includes("m1"), `save blob (${SAVE_KEYS.v3}) must include completed m1 before reload`);
   step(`Save checkpoint captured (cash=${cashBefore})`);
   return { log, rawSave, cashBefore };
 }
@@ -489,13 +490,13 @@ async function main() {
         initScript: () => {},
       });
       try {
-        await ctx.context.addInitScript((save) => {
+        await ctx.context.addInitScript(({ save, key }) => {
           try {
-            localStorage.setItem("gravegain3dd_dc_save_v1", save);
+            localStorage.setItem(key, save);
           } catch {
             /* ignore */
           }
-        }, saveBlob);
+        }, { save: saveBlob, key: SAVE_KEYS.v3 });
         await bootAndEnterCity(ctx.page, server.baseUrl, { framesAfterStart: 3 });
         const snap = await requireTelemetry(ctx.page);
         assert(snap.completedMissions.includes("m1"), "checkpoint reload keeps completed m1");

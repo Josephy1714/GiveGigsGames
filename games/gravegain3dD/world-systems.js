@@ -1,6 +1,6 @@
 // GraveGain3dD: Skyline Flying Traffic, Metro-Sec Pursuit Drones, Neon Rain & Pooled 3D VFX
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
-import { WORLD_BOUNDS } from './city-data.js';
+import { WORLD_BOUNDS, ROADS } from './city-data.js';
 
 const FULL_TURN = Math.PI * 2;
 
@@ -25,6 +25,23 @@ function buildDroneAltitudeProfile(route, city) {
     }
     return height;
   });
+}
+
+// Fixed choke points on the six Potomac mag-bridges (derived from ROADS.bridgeZ midpoints).
+function buildPotomacBridgeAnchors() {
+  const anchors = [];
+  for (const road of ROADS) {
+    if (road.type !== 'bridge' || !road.bridgeZ || !road.bridgeZ.length) continue;
+    const xs = road.points?.[0]?.x ?? road.x1 ?? 0;
+    const zSum = road.bridgeZ.reduce((a, z) => a + z, 0);
+    anchors.push({
+      x: xs,
+      z: zSum / road.bridgeZ.length,
+      roadId: road.id,
+      laneX: xs
+    });
+  }
+  return anchors;
 }
 
 export function createWorldSystems(scene, city = null) {
@@ -140,8 +157,9 @@ export function createWorldSystems(scene, city = null) {
   }
 
   // ---- 2. Metro-Sec Aerial Pursuit Drones (activate at Wanted 3★-5★) ----
+  const DRONE_COUNT = 4;
   const drones = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < DRONE_COUNT; i++) {
     const root = new BABYLON.TransformNode('drone-' + i, scene);
     const core = BABYLON.MeshBuilder.CreateSphere('dc-' + i, { diameter: 2.2, segments: 10 }, scene);
     core.material = droneBody;
@@ -159,20 +177,37 @@ export function createWorldSystems(scene, city = null) {
     eye.parent = root;
     eye.isPickable = false;
 
-    const cone = BABYLON.MeshBuilder.CreateCylinder('dcone-' + i, { diameterTop: 0.6, diameterBottom: 7.5, height: 14, tessellation: 12 }, scene);
+    const cone = BABYLON.MeshBuilder.CreateCylinder('dcone-' + i, {
+      diameterTop: 0.55, diameterBottom: 8.2, height: 15, tessellation: 12
+    }, scene);
     cone.material = coneMat;
-    cone.position.set(0, -7.2, 0);
+    cone.position.set(0, -7.5, 0);
     cone.parent = root;
     cone.isPickable = false;
+
+    // Pooled search SpotLight — world-updated each frame (perf: off at tier >= 2).
+    const spot = new BABYLON.SpotLight('drone-spot-' + i,
+      new BABYLON.Vector3(0, 12, 0), new BABYLON.Vector3(0, -1, 0.15),
+      Math.PI / 4.2, 3, scene);
+    spot.diffuse = new BABYLON.Color3(1.0, 0.22, 0.2);
+    spot.specular = new BABYLON.Color3(0.9, 0.85, 0.85);
+    spot.intensity = 0;
 
     root.setEnabled(false);
     drones.push({
       root,
+      core,
+      ring,
+      eye,
+      cone,
+      spot,
       pos: new BABYLON.Vector3(0, 16, 0),
       active: false,
       hp: 85,
       orbitAngle: i * (Math.PI / 2),
-      fireCd: 1.5 + i * 0.4
+      fireCd: 1.5 + i * 0.4,
+      phase: i * 1.57,
+      ringSpin: 0
     });
   }
 
@@ -614,39 +649,142 @@ export function createWorldSystems(scene, city = null) {
     return on;
   }
 
-  // ---- Slice 8: high-heat roadblock props (reuse shuttle/drone meshes) ----
-  // Barrier bars (shuttle hull palette) with Metro-Sec eye strips. Shown only
-  // at high heat; hidden otherwise. No new imports, no new materials.
-  const roadblocks = [];
-  for (let i = 0; i < 6; i++) {
+  // ---- Slice 8: Potomac bridge energy barricades (Metro-Sec choke points) ----
+  const bridgeAnchors = buildPotomacBridgeAnchors();
+  const potomacBarricades = [];
+  const bridgeSurfaceY = (x, z) => {
+    if (city && typeof city.getSurfaceHeight === 'function') {
+      return Math.max(0.85, city.getSurfaceHeight(x, z, 0.85, 1.2));
+    }
+    return 1.05;
+  };
+  for (let i = 0; i < bridgeAnchors.length; i++) {
+    const anchor = bridgeAnchors[i];
+    const root = new BABYLON.TransformNode('potomac-barricade-' + i, scene);
+    const y = bridgeSurfaceY(anchor.x, anchor.z);
+    root.position.set(anchor.x, y, anchor.z);
+    // Span east-west across the bridge deck (bridges run N-S).
+    root.rotation.y = Math.PI / 2;
+
     const bar = BABYLON.MeshBuilder.CreateBox('drone-roadblock-' + i, {
-      width: 3.2, height: 1.1, depth: 0.7
+      width: 10.5, height: 1.15, depth: 0.62
     }, scene);
     bar.material = i % 2 ? droneBody : shuttleBody;
+    bar.parent = root;
     bar.isPickable = false;
+
     const strip = BABYLON.MeshBuilder.CreateBox('drone-roadblock-eye-' + i, {
-      width: 3.3, height: 0.22, depth: 0.74
+      width: 10.7, height: 0.2, depth: 0.66
     }, scene);
     strip.material = i % 3 === 2 ? droneEye : shuttleCyan;
-    strip.parent = bar;
+    strip.position.y = 0.52;
+    strip.parent = root;
     strip.isPickable = false;
-    bar.setEnabled(false);
-    roadblocks.push(bar);
+
+    const pillarL = BABYLON.MeshBuilder.CreateBox('drone-rb-pil-l-' + i, {
+      width: 0.38, height: 3.4, depth: 0.38
+    }, scene);
+    pillarL.material = shuttleBody;
+    pillarL.position.set(-5.1, 1.8, 0);
+    pillarL.parent = root;
+    pillarL.isPickable = false;
+
+    const pillarR = pillarL.clone('drone-rb-pil-r-' + i);
+    pillarR.position.x = 5.1;
+    pillarR.parent = root;
+
+    const field = BABYLON.MeshBuilder.CreateBox('drone-rb-field-' + i, {
+      width: 9.6, height: 2.85, depth: 0.12
+    }, scene);
+    field.material = ionMat;
+    field.position.y = 1.65;
+    field.parent = root;
+    field.isPickable = false;
+
+    root.setEnabled(false);
+    potomacBarricades.push({
+      root,
+      bar,
+      strip,
+      field,
+      anchor,
+      sparkCd: 0.8 + i * 0.22,
+      deployed: false
+    });
   }
 
-  function updateRoadblocks(playerPos, heatState, wantedLevel) {
-    const show = heatState === 'pursuit' && wantedLevel >= 4;
-    for (let i = 0; i < roadblocks.length; i++) {
-      const bar = roadblocks[i];
-      bar.setEnabled(show);
-      if (!show) continue;
-      const a = (i / roadblocks.length) * Math.PI * 2 + 0.35;
-      const bx = playerPos.x + Math.cos(a) * 24;
-      const bz = playerPos.z + Math.sin(a) * 24;
-      bar.position.set(bx, Math.max(0.7, playerPos.y + 0.4), bz);
-      bar.rotation.y = -a + Math.PI / 2;
+  let roadblockPulse = 0;
+
+  function barricadeHeatActive(heatState, wantedLevel) {
+    if (wantedLevel < 4) return false;
+    if (heatState === 'clean' || heatState === 'evaded') return false;
+    if (heatState === 'pursuit') return true;
+    if (wantedLevel >= 5 && (heatState === 'search' || heatState === 'witnessed')) return true;
+    return wantedLevel >= 4 && heatState === 'search';
+  }
+
+  function updateRoadblocks(playerPos, heatState, wantedLevel, t = 0, dt = 0.016) {
+    const siege = barricadeHeatActive(heatState, wantedLevel);
+    roadblockPulse = siege ? 0.5 + 0.5 * Math.sin(t * 5.4) : 0;
+    ionMat.alpha = siege ? 0.42 + roadblockPulse * 0.28 : 0.7;
+
+    if (!siege) {
+      for (const b of potomacBarricades) {
+        b.deployed = false;
+        b.root.setEnabled(false);
+      }
+      return false;
     }
-    return show;
+
+    const wantAll = wantedLevel >= 5;
+  // 4★: four nearest bridges; 5★: all six Potomac mag-bridges.
+    const ranked = potomacBarricades
+      .map((b, idx) => {
+        const dx = playerPos.x - b.anchor.x;
+        const dz = playerPos.z - b.anchor.z;
+        return { b, idx, d2: dx * dx + dz * dz };
+      })
+      .sort((a, c) => a.d2 - c.d2);
+
+    const showCount = wantAll ? ranked.length : Math.min(4, ranked.length);
+    const showSet = new Set(ranked.slice(0, showCount).map(r => r.idx));
+
+    for (let i = 0; i < potomacBarricades.length; i++) {
+      const b = potomacBarricades[i];
+      const on = showSet.has(i);
+      b.deployed = on;
+      b.root.setEnabled(on);
+      if (!on) continue;
+      const y = bridgeSurfaceY(b.anchor.x, b.anchor.z);
+      b.root.position.y = y;
+      b.field.scaling.y = 0.85 + roadblockPulse * 0.22;
+      b.strip.position.y = 0.52 + Math.sin(t * 8 + i) * 0.03;
+      b.sparkCd -= dt;
+      if (b.sparkCd <= 0 && (playerPos.x - b.anchor.x) ** 2 + (playerPos.z - b.anchor.z) ** 2 < 140 ** 2) {
+        b.sparkCd = 1.4 + Math.random() * 2.2;
+        const fx = b.anchor.x + (Math.random() - 0.5) * 8;
+        const fz = b.anchor.z + (Math.random() - 0.5) * 2;
+        spawnSparks(new BABYLON.Vector3(fx, y + 1.7, fz), 'cyan', 2);
+      }
+    }
+    return true;
+  }
+
+  function getActiveBridgeBarricades() {
+    const out = [];
+    for (const b of potomacBarricades) {
+      if (!b.deployed) continue;
+      out.push({
+        x: b.anchor.x,
+        z: b.anchor.z,
+        y: b.root.position.y,
+        halfW: 5.4,
+        halfD: 0.85,
+        rotY: Math.PI / 2,
+        roadId: b.anchor.roadId
+      });
+    }
+    return out;
   }
 
   // ---- Frame Update ----
@@ -712,20 +850,29 @@ export function createWorldSystems(scene, city = null) {
       }
     }
     // Searchlight cones tighten at high heat, idle otherwise (single scalar).
-    coneMat.alpha = heatState === 'pursuit' ? 0.30 : 0.22;
+    const beamHeat = heatState === 'pursuit' ? 1.0 : heatState === 'search' ? 0.72 : 0.55;
+    coneMat.alpha = heatState === 'pursuit' ? 0.34 : heatState === 'search' ? 0.26 : 0.18;
+    const useDroneSpots = qualityTier < 2;
     let activeDrones = 0;
     for (const d of drones) if (d.active) activeDrones++;
 
     for (let i = 0; i < drones.length; i++) {
       const d = drones[i];
       if (!d.active) {
+        if (d.spot) d.spot.intensity = 0;
         if (activeDrones < desiredDrones) {
           d.active = true;
-          d.hp = 70 + wantedLevel * 10;
+          d.hp = 70 + wantedLevel * 12;
           d.orbitAngle = t + i * 1.57;
-          d.pos.set(playerPos.x + Math.cos(d.orbitAngle) * 34, 18, playerPos.z + Math.sin(d.orbitAngle) * 34);
+          const spawnR = heatState === 'pursuit' ? 32 : 48;
+          d.pos.set(
+            playerPos.x + Math.cos(d.orbitAngle) * spawnR,
+            15 + altBoost,
+            playerPos.z + Math.sin(d.orbitAngle) * spawnR
+          );
           d.root.position.copyFrom(d.pos);
           d.root.setEnabled(true);
+          spawnSparks(d.pos, 'cyan', 5);
           activeDrones++;
         }
         continue;
@@ -733,21 +880,57 @@ export function createWorldSystems(scene, city = null) {
       if (desiredDrones === 0) {
         d.active = false;
         d.root.setEnabled(false);
+        if (d.spot) d.spot.intensity = 0;
         continue;
       }
-      d.orbitAngle += dt * (0.75 + i * 0.12);
-      const targetX = playerPos.x + Math.cos(d.orbitAngle) * 18;
-      const targetZ = playerPos.z + Math.sin(d.orbitAngle) * 18;
-      const targetY = 14.5 + altBoost + Math.sin(t * 2.2 + i) * 1.8;
-      d.pos.x += (targetX - d.pos.x) * Math.min(1, dt * 2.4);
-      d.pos.y += (targetY - d.pos.y) * Math.min(1, dt * 2.4);
-      d.pos.z += (targetZ - d.pos.z) * Math.min(1, dt * 2.4);
+      const orbitR = heatState === 'pursuit' ? 16 + i * 1.5 : 22 + i * 2;
+      const chaseRate = heatState === 'pursuit' ? 3.1 : 2.2;
+      d.orbitAngle += dt * (0.75 + i * 0.12 + (heatState === 'pursuit' ? 0.35 : 0));
+      const targetX = playerPos.x + Math.cos(d.orbitAngle) * orbitR;
+      const targetZ = playerPos.z + Math.sin(d.orbitAngle) * orbitR;
+      const targetY = 13.5 + altBoost + Math.sin(t * 2.2 + d.phase) * 1.8;
+      d.pos.x += (targetX - d.pos.x) * Math.min(1, dt * chaseRate);
+      d.pos.y += (targetY - d.pos.y) * Math.min(1, dt * chaseRate);
+      d.pos.z += (targetZ - d.pos.z) * Math.min(1, dt * chaseRate);
       d.root.position.copyFrom(d.pos);
-      d.root.rotation.y = Math.atan2(playerPos.x - d.pos.x, playerPos.z - d.pos.z);
+      const aimYaw = Math.atan2(playerPos.x - d.pos.x, playerPos.z - d.pos.z);
+      d.root.rotation.y = aimYaw;
+      d.root.rotation.x = heatState === 'pursuit' ? 0.18 : 0.08;
+
+      const distH = Math.hypot(playerPos.x - d.pos.x, playerPos.z - d.pos.z);
+      const beamScale = beamHeat * (0.72 + Math.min(1, 42 / Math.max(8, distH)) * 0.45);
+      if (d.cone) d.cone.scaling.set(beamScale, 1, beamScale);
+      if (d.ring) {
+        d.ringSpin += dt * (2.8 + wantedLevel * 0.35);
+        d.ring.rotation.y = d.ringSpin;
+        d.ring.rotation.x = Math.sin(t * 2.4 + d.phase) * 0.16;
+      }
+      if (d.eye) {
+        const pulse = 0.78 + 0.22 * Math.sin(t * 11 + d.phase);
+        d.eye.scaling.setAll(pulse);
+      }
+
+      if (d.spot && useDroneSpots) {
+        const night = heatState === 'pursuit' || heatState === 'search';
+        const spotPow = night ? (0.35 + wantedLevel * 0.22) * (0.4 + Math.min(1, 55 / Math.max(10, distH))) : 0;
+        d.spot.intensity = spotPow * (0.85 + beamHeat * 0.25);
+        d.spot.position.set(d.pos.x, d.pos.y - 0.4, d.pos.z);
+        const tx = playerPos.x - d.pos.x;
+        const ty = (playerPos.y + 0.6) - d.pos.y;
+        const tz = playerPos.z - d.pos.z;
+        const len = Math.hypot(tx, ty, tz) || 1;
+        d.spot.direction.set(tx / len, ty / len, tz / len);
+        d.spot.angle = heatState === 'pursuit' ? Math.PI / 4.5 : Math.PI / 5.2;
+      } else if (d.spot) {
+        d.spot.intensity = 0;
+      }
 
       d.fireCd -= dt;
-      if (d.fireCd <= 0 && Math.hypot(playerPos.x - d.pos.x, playerPos.z - d.pos.z) < 42) {
-        d.fireCd = Math.max(0.85, 2.0 - wantedLevel * 0.22);
+      if (d.fireCd <= 0 && distH < 44) {
+        d.fireCd = Math.max(0.75, 1.95 - wantedLevel * 0.24);
+        spawnMuzzleFlash(d.pos, new BABYLON.Vector3(
+          playerPos.x - d.pos.x, playerPos.y - d.pos.y, playerPos.z - d.pos.z
+        ).normalize(), 'fire');
         onDroneShot && onDroneShot(d);
       }
     }
@@ -814,7 +997,7 @@ export function createWorldSystems(scene, city = null) {
     // Slice 8: near-camera splash quads + high-heat roadblocks.
     const camPos = scene.activeCamera ? scene.activeCamera.position : null;
     updateSplashes(dt, playerPos, camPos);
-    updateRoadblocks(playerPos, heatState, wantedLevel);
+    updateRoadblocks(playerPos, heatState, wantedLevel, t, dt);
 
     // 4. Update Pooled VFX Particles (free-list recycle) + lingering blood puddles
     updateBloodDecals(dt);
@@ -875,8 +1058,10 @@ export function createWorldSystems(scene, city = null) {
 
   return {
     drones,
+    potomacBarricades,
     damageDrone,
     nearestAmbientDrone,
+    getActiveBridgeBarricades,
     setRain,
     setRainDetail,
     setWeatherBias,

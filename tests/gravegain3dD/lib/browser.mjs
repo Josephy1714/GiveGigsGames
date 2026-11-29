@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 export const SWIFTSHADER_ARGS = [
   "--use-gl=angle",
   "--use-angle=swiftshader",
+  "--enable-unsafe-swiftshader",
   "--enable-webgl",
   "--ignore-gpu-blocklist",
 ];
@@ -122,9 +123,18 @@ export async function openGameContext(browser, options = {}) {
     initScript = null,
     offlineOrigin = null,
     blockExternal = false,
+    videoDir = null,
+    videoSize = null,
   } = options;
 
-  const context = await browser.newContext({ viewport, hasTouch });
+  const contextOptions = { viewport, hasTouch };
+  if (videoDir) {
+    contextOptions.recordVideo = {
+      dir: videoDir,
+      size: videoSize || { width: viewport.width || 1280, height: viewport.height || 720 },
+    };
+  }
+  const context = await browser.newContext(contextOptions);
   if (clearStorage) {
     await context.addInitScript(() => {
       try {
@@ -223,8 +233,23 @@ export async function openGameContext(browser, options = {}) {
     context,
     page,
     tracker,
-    async close() {
+    async close(saveAsPath = null) {
+      const video = videoDir ? page.video() : null;
       await context.close().catch(() => {});
+      if (!video) return null;
+      if (saveAsPath) {
+        try {
+          await video.saveAs(saveAsPath);
+          await video.delete().catch(() => {});
+          return fs.existsSync(saveAsPath) ? saveAsPath : null;
+        } catch {
+          // Video may be empty if the page never painted; ignore.
+          // Leave hash-named file for harness cleanupAnonymousWebms if present.
+          return null;
+        }
+      }
+      await video.delete().catch(() => {});
+      return null;
     },
   };
 }
@@ -246,15 +271,27 @@ export async function waitForAnimationFrames(page, count = 2) {
 }
 
 export async function bootAndEnterCity(page, baseUrl, options = {}) {
-  const url = `${baseUrl}/games/gravegain3dD/index.html`;
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
-  await page.waitForSelector("#start-btn", { state: "visible", timeout: 15000 });
-  await page.waitForFunction(() => {
-    const start = document.getElementById("start-btn");
-    const graphicsError = document.getElementById("graphics-status");
-    return (start && !start.disabled) || (graphicsError && !graphicsError.classList.contains("hidden"));
-  }, { timeout: 20000 });
-  const graphicsFailure = await page.locator("#graphics-status:not(.hidden)").innerText().catch(() => "");
+  // Software WebGL keeps landmarks and colliders with lighter street dressing.
+  const bootQuery = options.bootQuery ?? "lite=1";
+  const url = `${baseUrl}/games/gravegain3dD/index.html${bootQuery ? `?${bootQuery}` : ""}`;
+  const bootTimeoutMs = options.bootTimeoutMs ?? 60000;
+  const hudTimeoutMs = options.hudTimeoutMs ?? 30000;
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.waitForSelector("#start-btn", { state: "visible", timeout: 20000 });
+  // Playwright: pageFunction, arg, options — options must be the 3rd argument.
+  await page.waitForFunction(
+    () => {
+      const start = document.getElementById("start-btn");
+      const graphicsError = document.getElementById("graphics-status");
+      return (start && !start.disabled) || (graphicsError && !graphicsError.classList.contains("hidden"));
+    },
+    undefined,
+    { timeout: bootTimeoutMs }
+  );
+  const graphicsFailure = await page.evaluate(() => {
+    const status = document.getElementById("graphics-status");
+    return status && !status.classList.contains("hidden") ? status.innerText : "";
+  });
   if (graphicsFailure) {
     const warnings = page._errorTracker?.consoleWarnings?.slice(-6).join(" | ");
     throw new Error(`3D game startup failed: ${graphicsFailure.replace(/\s+/g, " ").trim()}${warnings ? ` (browser warnings: ${warnings})` : ""}`);
@@ -263,7 +300,7 @@ export async function bootAndEnterCity(page, baseUrl, options = {}) {
     await options.beforeStart(page);
   }
   await page.click("#start-btn");
-  await page.waitForSelector("#hud:not(.hidden)", { timeout: 15000 });
+  await page.waitForSelector("#hud:not(.hidden)", { timeout: hudTimeoutMs });
   await waitForAnimationFrames(page, options.framesAfterStart ?? 2);
   return readTelemetry(page);
 }
@@ -511,29 +548,53 @@ export async function sample2DCanvasStats(page, selector) {
 }
 
 // Closed-loop real keyboard/mouse navigation using window.GraveGainGame telemetry (never teleports!)
+// Contract: requireArrival defaults to true — if final dist > tolerance, throws with x/z/dist/target.
+// Pass { requireArrival: false } for intentional soft navigation (best-effort repositioning).
 export async function navigateTo(page, targetX, targetZ, opts = {}) {
   const {
     tolerance = 10,
     timeoutMs = 14000,
     sprint = true,
     useVehicle = false,
+    requireArrival = true,
   } = opts;
 
   let snap = await requireTelemetry(page, "navigateTo requires telemetry");
   const distToTarget = (s) => Math.hypot(targetX - s.playerPos.x, targetZ - s.playerPos.z);
   if (distToTarget(snap) <= tolerance) return snap;
 
-  // Ensure pointer lock or keyboard turn capability
-  const box = await page.locator("#renderCanvas").boundingBox();
+  // Vehicle steering uses the keyboard. Walking needs actual relative mouse
+  // motion, and clicking while already locked would fire the equipped weapon.
+  const walking = !useVehicle && snap.mode !== "driving";
+  const box = walking ? await page.locator("#renderCanvas").boundingBox() : null;
+  const centerX = box ? box.x + box.width / 2 : 0;
+  const centerY = box ? box.y + box.height / 2 : 0;
+  const isLocked = () => document.pointerLockElement === document.getElementById("renderCanvas");
+  let pointerLocked = false;
+  let mouseX = centerX;
   if (box) {
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
+    pointerLocked = await page.evaluate(isLocked);
+    if (!pointerLocked) {
+      await page.mouse.click(centerX, centerY);
+      const acquired = await page.waitForFunction(isLocked, null, { timeout: 1200 }).catch(() => null);
+      pointerLocked = !!acquired;
+      await acquired?.dispose();
+    }
+    await page.mouse.move(centerX, centerY);
+    if (!pointerLocked) await page.mouse.down({ button: "right" });
+    snap = await requireTelemetry(page);
   }
-  const pointerLocked = await page.evaluate(() => document.pointerLockElement === document.getElementById("renderCanvas"));
-  if (!pointerLocked && box) {
-    // Pointer lock is unavailable in some headless/browser configurations;
-    // use the game's supported right-drag aim control for mouse steering.
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down({ button: "right" });
+
+  async function turnByPixels(pixels) {
+    if (!box) return;
+    if (!pointerLocked && Math.abs(mouseX + pixels - centerX) > box.width * 0.42) {
+      await page.mouse.up({ button: "right" });
+      await page.mouse.move(centerX, centerY);
+      await page.mouse.down({ button: "right" });
+      mouseX = centerX;
+    }
+    mouseX += pixels;
+    await page.mouse.move(mouseX, centerY);
   }
 
   // Probe forward vector & yaw steering sign cleanly
@@ -577,9 +638,9 @@ export async function navigateTo(page, targetX, targetZ, opts = {}) {
 
   // Probe mouse steering polarity if on foot
   let mouseSign = 1;
-  if (!useVehicle && afterStep.mode !== "driving") {
+  if (box && afterStep.mode !== "driving") {
     const y0 = afterStep.playerYaw ?? 0;
-    await page.mouse.move((box?.width || 1280) / 2 + 40, (box?.height || 720) / 2);
+    await turnByPixels(40);
     await new Promise((r) => setTimeout(r, 60));
     const y1 = (await requireTelemetry(page))?.playerYaw ?? y0;
     const dy = Math.atan2(Math.sin(y1 - y0), Math.cos(y1 - y0));
@@ -619,7 +680,7 @@ export async function navigateTo(page, targetX, targetZ, opts = {}) {
       } else {
         const movePx = Math.max(-180, Math.min(180, err * 140 * mouseSign));
         if (Math.abs(movePx) > 3) {
-          await page.mouse.move((box?.width || 1280) / 2 + movePx, (box?.height || 720) / 2);
+          await turnByPixels(movePx);
         }
       }
 
@@ -645,7 +706,19 @@ export async function navigateTo(page, targetX, targetZ, opts = {}) {
     await releaseAllInputs(page);
   }
 
-  return requireTelemetry(page);
+  snap = await requireTelemetry(page, "navigateTo final snap");
+  const finalDist = distToTarget(snap);
+  if (requireArrival && finalDist > tolerance) {
+    const x = snap.playerPos?.x;
+    const z = snap.playerPos?.z;
+    throw new Error(
+      `navigateTo failed to reach target within ${timeoutMs}ms: ` +
+        `final=(${Number(x).toFixed(2)}, ${Number(z).toFixed(2)}) ` +
+        `dist=${finalDist.toFixed(2)} > tolerance=${tolerance} ` +
+        `target=(${targetX}, ${targetZ})`
+    );
+  }
+  return snap;
 }
 
 export function assert(condition, message) {

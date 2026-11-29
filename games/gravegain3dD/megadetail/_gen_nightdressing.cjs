@@ -25,7 +25,7 @@ emit('  const DETAIL = (api && typeof api.detail === "number") ? api.detail : 3;
 emit("  const R = () => rand();");
 emit("  const glowPulse = [];");
 emit("  let placed = 0;");
-emit("  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }");
+emit("  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }");
 emit("  function districtPalette(x, z) {");
 emit("    const d = getDistrictAt(x, z);");
 emit("    const id = (d && d.id) || (d && d.name) || \"default\";");

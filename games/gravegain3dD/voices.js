@@ -1,6 +1,9 @@
 // GraveGain 3dD — 10-mission voice pack. 100% code-generated, zero audio files.
 // Tiny parametric robot-voice synth: each role is 3 numbers, each line is text.
 // Total pack is ~6KB vs ~2MB for recorded WAVs.
+import { NPC_LINES } from './npc-lines.js';
+import { playNpcVoiceClip } from './npc-voice-clips.js';
+
 export const VOICE_ROLES = {
   fixer: { base: 140, wobble: 24, wave: 'sawtooth', name: 'FIXER' },
   vance: { base: 110, wobble: 14, wave: 'square', name: 'SEN. VANCE' },
@@ -14,7 +17,9 @@ export const VOICE_ROLES = {
   chief: { base: 80, wobble: 16, wave: 'sawtooth', name: 'STATION 47' },
 };
 
-// m1..m10 saga: briefing / mid / complete. Intense future-crime arc.
+export const VOICE_CUE_NAMES = ['briefing', 'mid', 'complete'];
+
+// m1..m10 saga + g1..g9 gigs: briefing / mid / complete. Intense future-crime arc.
 export const VOICE_LINES = {
   m1: [
     { r: 'fixer', t: 'Kid, jack a Cyber-Cruiser on K Street. The Citadel pays in creds, not questions.' },
@@ -119,30 +124,88 @@ function hashN(s) {
   return h >>> 0;
 }
 
-// Compressed voice synthesis: one osc per syllable chunk, pitch from text hash.
-// Small by design: synth code + text banks, no samples, no assets.
-//
+let retryHandles = [];
+let directorBound = false;
+let activeMissionVoiceGen = 0;
+
+function clearVoiceRetries() {
+  for (const id of retryHandles) clearTimeout(id);
+  retryHandles = [];
+}
+
+function ensureDirector(audio) {
+  if (directorBound || !audio?.onAudioStateChange) return;
+  directorBound = true;
+  audio.onAudioStateChange(({ muted, paused }) => {
+    if (muted || paused) clearVoiceRetries();
+  });
+}
+
+function estimateLineDurationSec(text) {
+  const words = String(text).split(/\s+/).filter(Boolean).length;
+  return Math.min(9, Math.max(1.2, words * 0.38 + 0.5));
+}
+
+function spatialPan(spatial) {
+  const p = spatial.position;
+  const l = spatial.listener;
+  const dx = (p.x ?? 0) - (l.x ?? 0);
+  const dz = (p.z ?? 0) - (l.z ?? 0);
+  const dy = (p.y ?? 0) - (l.y ?? 0);
+  const dist = Math.hypot(dx, dy, dz);
+  const side = spatial.yaw !== undefined && spatial.yaw !== null
+    ? (dx * Math.cos(spatial.yaw) - dz * Math.sin(spatial.yaw)) / Math.max(6, dist)
+    : dx / Math.max(6, dist);
+  const attenuation = Math.max(0.15, Math.min(1, 1 - dist / 42));
+  return { pan: Math.max(-1, Math.min(1, side)), gain: attenuation };
+}
+
+function connectSyllable(g, ctx, audio, spatial) {
+  const bus = audio?.routeVoiceOutput?.() || ctx.destination;
+  if (!spatial?.position || !spatial?.listener || typeof ctx.createStereoPanner !== 'function') {
+    g.connect(bus);
+    return;
+  }
+  const { pan, gain: distGain } = spatialPan(spatial);
+  const panner = ctx.createStereoPanner();
+  panner.pan.value = pan;
+  const dist = ctx.createGain();
+  dist.gain.value = distGain;
+  g.connect(dist).connect(panner).connect(bus);
+}
+
 // Playback guarantee: one-shot lines (briefings, rank-ups, reports) must not
 // die when the AudioContext is still suspended (autoplay policy) or the map
 // screen has audio paused. Every speak tries now, then retries once ~700ms
 // later when the map has closed and the context has had a chance to resume.
 function attemptWithRetry(audio, renderFn) {
   if (!audio || typeof audio.ensureCtx !== 'function') return false;
+  ensureDirector(audio);
+  if (audio.isMuted?.() || audio.isPaused?.()) return false;
+
   const attempt = () => {
+    if (audio.isMuted?.() || audio.isPaused?.()) return false;
     let ctx = null;
     try { ctx = audio.ensureCtx(); } catch { ctx = null; }
     if (!ctx || ctx.state !== 'running') return false;
     try { renderFn(ctx); } catch { return false; }
     return true;
   };
+
   if (attempt()) return true;
-  // Two retries: covers suspended-context resume lag AND the map screen
-  // closing (audio unpauses after gig buttons dismiss the modal).
-  setTimeout(() => { attempt(); }, 700);
-  setTimeout(() => { attempt(); }, 1600);
+  const t1 = setTimeout(() => { attempt(); }, 700);
+  const t2 = setTimeout(() => { attempt(); }, 1600);
+  retryHandles.push(t1, t2);
   return false;
 }
-export function speakVoice(audio, text, roleId = 'fixer') {
+
+function scheduleVoiceDuck(audio, text) {
+  const sec = estimateLineDurationSec(text);
+  audio?.setVoiceDuck?.(sec);
+}
+
+export function speakVoice(audio, text, roleId = 'fixer', spatial = null) {
+  scheduleVoiceDuck(audio, text);
   return attemptWithRetry(audio, (ctx) => {
     const role = VOICE_ROLES[roleId] || VOICE_ROLES.fixer;
     const words = String(text).split(/\s+/).filter(Boolean);
@@ -167,7 +230,8 @@ export function speakVoice(audio, text, roleId = 'fixer') {
         g.gain.setValueAtTime(0.0001, t);
         g.gain.linearRampToValueAtTime(0.11, t + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-        osc.connect(flt).connect(g).connect(ctx.destination);
+        osc.connect(flt).connect(g);
+        connectSyllable(g, ctx, audio, spatial);
         osc.start(t);
         osc.stop(t + dur + 0.02);
         t += dur + 0.015;
@@ -182,13 +246,49 @@ export function playMissionCue(audio, missionId, cueIdx = 0) {
   const lines = VOICE_LINES[missionId];
   if (!lines || !lines[cueIdx]) return null;
   const line = lines[cueIdx];
-  speakVoice(audio, line.t, line.r);
+  const gen = ++activeMissionVoiceGen;
+  clearVoiceRetries();
+  const ok = speakVoice(audio, line.t, line.r);
+  if (!ok && gen === activeMissionVoiceGen) {
+    // Retries will pick up via attemptWithRetry; line metadata still valid for UI banners.
+  }
   return line;
+}
+
+export function playMissionFailVoice(audio, missionId = null) {
+  const role = missionId && VOICE_LINES[missionId]?.[0]?.r ? VOICE_LINES[missionId][0].r : 'dispatch';
+  const roleName = VOICE_ROLES[role]?.name || 'DISPATCH';
+  try { audio?.playGigFail?.(); } catch { /* sfx best-effort */ }
+  speakVoice(audio, `${roleName} reports gig scrubbed. Cool off and re-offer when the heat dies.`, role);
+}
+
+export function getMissionVoiceLine(missionId, cueIdx = 0) {
+  return VOICE_LINES[missionId]?.[cueIdx] ?? null;
+}
+
+// Recorded NPC clip first; parametric street synth fallback from npc-lines bank.
+export function playNpcStreetVoice(audio, npc, category, listener = null, yaw = null) {
+  if (!audio || !npc) return false;
+  if (audio.isMuted?.() || audio.isPaused?.()) return false;
+
+  const recorded = playNpcVoiceClip(audio, npc, category);
+  if (recorded) return true;
+
+  const pool = NPC_LINES[category];
+  if (!pool?.length) return false;
+  const seed = Math.abs(Math.floor(Number(npc.voiceSeed) || 0));
+  const text = pool[(seed + category.length) % pool.length];
+  const gender = npc.gender === 'f' ? 'f' : 'm';
+  const spatial = listener && npc.position
+    ? { position: npc.position, listener, yaw }
+    : (npc.position && listener ? { position: npc.position, listener, yaw } : null);
+  return speakNpcVoice(audio, text, gender, seed, spatial);
 }
 
 // Per-NPC street voice: timbre from NPC gender, detuned per NPC seed so every
 // civilian and cop sounds distinct. Same tiny synth core — still zero assets.
-export function speakNpcVoice(audio, text, gender = 'm', seed = 0) {
+export function speakNpcVoice(audio, text, gender = 'm', seed = 0, spatial = null) {
+  scheduleVoiceDuck(audio, text);
   return attemptWithRetry(audio, (ctx) => {
     const s = Math.abs(Math.floor(Number(seed) || 0));
     const female = gender === 'f';
@@ -218,7 +318,8 @@ export function speakNpcVoice(audio, text, gender = 'm', seed = 0) {
         g.gain.setValueAtTime(0.0001, t);
         g.gain.linearRampToValueAtTime(0.09, t + 0.012);
         g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-        osc.connect(flt).connect(g).connect(ctx.destination);
+        osc.connect(flt).connect(g);
+        connectSyllable(g, ctx, audio, spatial);
         osc.start(t);
         osc.stop(t + dur + 0.02);
         t += dur + 0.015;

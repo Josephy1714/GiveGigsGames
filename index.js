@@ -218,6 +218,10 @@
             <button class="icon-btn icon-btn--raised gcard-fav${favorite ? " is-on" : ""}" type="button" data-fav="${escapeHTML(game.slug)}"
               aria-pressed="${favorite}" aria-label="${favorite ? "Remove from favorites" : "Add to favorites"}: ${escapeHTML(game.title)}"
               data-tip="${favorite ? "In favorites" : "Add to favorites"}">${icon("heart")}</button>
+            <a class="icon-btn icon-btn--raised gcard-action" href="/ggg/info/${encodeURIComponent(game.slug)}"
+              aria-label="Details: ${escapeHTML(game.title)}" data-tip="Game details">${icon("info")}</a>
+            <a class="icon-btn icon-btn--raised gcard-action" href="/ggg/test/${encodeURIComponent(game.slug)}"
+              aria-label="Test mode: ${escapeHTML(game.title)}" data-tip="Test mode">${icon("wrench")}</a>
           </div>
         </div>
         <div class="gcard-body">

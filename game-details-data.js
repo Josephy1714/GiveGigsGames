@@ -346,9 +346,9 @@ window.GIVEGIGSGAMES_DETAILS = {
   gravegain3dB: {
     objective: "Fight through vertical 3D dungeons with procedural gun rolls, parkour mobility, and a flying cat/dog battle drone to defeat campaign bosses.",
     modes: "10-Mission Campaign, Endless Dungeon, Realtime/Chrono-Lock/Turn-Based modes, plus optional Spire Siege netplay (?match=).",
-    systems: "23 FPS weapons + procedural maker/barrel/feed/rarity/behavior rolls, 10 Boss Armory guns, 8 Skill Trees (72 nodes), 16 Synergies, slide-hop/mantle/wall-run, and pettable battle drone.",
-    saves: "Browser localStorage: GraveGain3D progression, saved deployment armory guns (max 8), and story progress.",
-    platform: "Three.js 3D looter-shooter with Spell Wheel and 16-button mobile touch layout."
+    systems: "23 FPS weapons + procedural maker/barrel/feed/rarity/behavior rolls, 10 Boss Armory guns, 8 Skill Trees (72 nodes), 16 Synergies, slide-hop/mantle/wall-run, pettable battle drone, Overdrive combat meter, core achievements, and Daily Rite challenges with a Tithe Collector miniboss.",
+    saves: "Browser localStorage: GraveGain3D progression, saved deployment armory guns (max 8), story progress, Combat Records (runs, kills, boss kills, deepest layer, best chain, Overdrives, core achievements), Daily Rite achievement progress, adaptive-audio preference, and onboarding preferences.",
+    platform: "Three.js 3D looter-shooter with Spell Wheel, 16-button mobile touch layout, standard gamepad support, and controller-navigable menus."
   },
   gravegain3dC: {
     objective: "Train as a human soldier aboard the LuckyStarShip420, the human colony ship crossing into the GraveGain universe. Select any unlocked exercise and prepare for an unknown planet surface.",
@@ -358,10 +358,10 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Babylon.js 3D arena FPS with pointer-lock aim and Player-mode touch controls."
   },
   gravegain3dD: {
-    objective: "Build a criminal reputation in futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. In satirical alternate history, a November 2026 paperwork loophole makes you a self-appointed envoy with arrest release and free healthcare. Roam the city, complete 5 Fixer gigs, run Cyber-Cab fares, and decrypt 12 lore shards.",
-    modes: "Seamless Open-World GTA Sandbox across 10 Neo-DC districts with 5 Fixer missions, repeatable Cyber-Cab fares, Stunt Jumps, Pay 'n' Cloak garages, and a 5-star Metro-Sec Wanted system.",
-    systems: "Iconic futuristic Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail), 7 vehicle classes with AI traffic, 12 weapons, dynamic day/sunset/night cycle, procedural Neo-DC in-car radio, live 2D radar + full map, and a persistent criminal career dossier.",
-    saves: "Browser localStorage: gravegain3dd_dc_save_v2 (career reputation, diplomatic releases, cash, gigs, lore shards, settings, and tutorial state).",
+    objective: "Build a criminal reputation in 2847 futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. In satirical alternate history, a November 2026 paperwork loophole makes you a self-appointed envoy with arrest release and free healthcare. Roam the city, complete a 10-mission story saga plus 9 career gigs (19 missions total), run Cyber-Cab fares, and decrypt 8 Earth Exodus Lore Shards.",
+    modes: "Seamless Open-World Sandbox across 14 Neo-DC districts with 10 Story Missions + 9 Career Gigs (19 total), Cyber-Cab fares, Safehouses, Cyberware, Pay 'n' Cloak garages, Battle Royale mode, and a 5-star Metro-Sec Wanted system.",
+    systems: "Iconic 2847 Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail, Smithsonian Arcology), 22+ ground/flying/micro vehicle classes with AI traffic, 12 weapons with attachments, dynamic day/sunset/night cycle, procedural Neo-DC radio, live 2D radar + full map, smartphone apps, and persistent career ranks.",
+    saves: "Browser localStorage: gravegain3dd_dc_save_v3 (migrates from v1/v2; career reputation, career XP, diplomatic releases, cash, owned fleet, safehouses, cyberware, lore shards, settings, and tutorial state).",
     platform: "Babylon.js 3D open-world action sandbox built on the GraveGain3dC engine with 3rd/1st-person camera and touch controls."
   },
   gravegain4d: {

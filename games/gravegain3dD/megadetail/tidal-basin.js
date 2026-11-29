@@ -14,21 +14,20 @@
 //   - Materials ONLY from shared M.* (pre-frozen via mat()); no new StandardMaterials.
 //   - DETAIL flag: buildDetail = api.detail ?? 3; heavy sub-parts (festival stalls, spare
 //     boats, outer petal drifts, string-light bulbs) are skipped when buildDetail <= 0.
-//   - No per-frame work exported: statics are chunk-culled; nothing here pushes animated[]
-//     because boat/petal motion would need dynamic parents outside the KIT helper set.
+//   - Per-frame work: optional blossom-beacon chase on iconic capstone only (animated[]).
 // INTEGRATOR: import { buildTidalBasin } in city-builder.js and call it inside the
 //   section-15 block between chunkingActive=true/false, passing the same api object
 //   given to applyHyperDensity. Returns a stats object (recorded, no RNG consumed).
 // ANCHOR: TIDAL_BASIN = { x: -184, z: -312, radius: 92 } (city-data.js:140).
 export function buildTidalBasin(api) {
   const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
-    getDistrictAt, rand, isWaterAt, isPointInAnyCircle, towers } = api;
+    getDistrictAt, rand, isWaterAt, isPointInAnyCircle, towers, animated = [] } = api;
   const buildDetail = (api.detail === undefined || api.detail === null) ? 3 : (api.detail | 0);
   const heavy = buildDetail > 0;
   const R = () => rand();
   void getDistrictAt; void isWaterAt; void isPointInAnyCircle; void towers;
   const stats = { trees: 0, heroTrees: 0, lanterns: 0, pathLights: 0, docks: 0, boats: 0,
-    platforms: 0, stalls: 0, seawallSegs: 0, stairs: 0, bollards: 0, signs: 0, bricks: 0, petals: 0 };
+    platforms: 0, stalls: 0, seawallSegs: 0, stairs: 0, bollards: 0, signs: 0, bricks: 0, petals: 0, iconic: 0 };
   const CX = -184, CZ = -312, BASIN_R = 92;
 
   // ---- Seawall ring: cap stones, coping, weep holes, railing posts/rails/panels ----
@@ -7202,6 +7201,40 @@ export function buildTidalBasin(api) {
   addCyl(M.concrete, -80.954, 0.350, -340.018, 0.500, 0.600, false, {});
   addSphere(M.blossom, -79.754, 0.400, -340.318, 0.800, 0.250, 0.700);
 
-  // stats recorded only — no RNG consumed here, no side channels.
+  // ---- Iconic capstone: Jefferson island lamp ring + north gateway (boathouse approach) ----
+  const IX = -184, IZ = -388;
+  const blossomBeacons = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const lx = IX + Math.cos(a) * 18;
+    const lz = IZ + Math.sin(a) * 18;
+    addCyl(M.marbleDark, lx, 0.35, lz, 1.4, 0.7, false, {});
+    addCyl(M.steel, lx, 2.2, lz, 0.18, 3.2, false, {});
+    addBox(M.neonPink, lx, 3.5, lz, 0.5, 0.14, 0.5, a, false, {});
+    if (heavy) {
+      blossomBeacons.push(addSphere(M.lampGlow, lx, 4.0, lz, 0.55, 0.55, 0.55));
+    }
+  }
+  addBox(M.holoBlue, IX, 1.25, IZ + 20, 10, 1.4, 0.12, 0, false, {});
+  addBox(M.winGold, IX, 1.3, IZ + 20.15, 8, 0.6, 0.06, 0, false, {});
+  addCyl(M.marble, -204, 3.5, -256, 0.5, 7, false, {});
+  addCyl(M.marble, -164, 3.5, -256, 0.5, 7, false, {});
+  addBox(M.marbleDark, -184, 7.2, -256, 42, 0.8, 2.2, 0, false, {});
+  addBox(M.neonPink, -184, 7.55, -256, 38, 0.22, 0.18, 0, false, {});
+  addSurfaceBox(-184, 0.35, -256, 40, 0.35, 8, 0, { kind: 'plaza' });
+  if (heavy) {
+    blossomBeacons.push(addSphere(M.lampGlow, -184, 8.2, -256, 1.2, 1.2, 1.2));
+  }
+  stats.signs += 2;
+  stats.iconic = 1;
+  if (blossomBeacons.length) {
+    animated.push((t) => {
+      const tick = (t * 3) | 0;
+      for (let i = 0; i < blossomBeacons.length; i++) {
+        blossomBeacons[i].isVisible = ((tick + i) % 3) !== 0;
+      }
+    });
+  }
+
   return stats;
 }

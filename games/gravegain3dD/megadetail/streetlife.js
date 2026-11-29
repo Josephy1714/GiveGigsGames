@@ -11,7 +11,7 @@ export function buildStreetlife(api) {
   const R = () => rand();
   const holoPulse = [];
   let placed = 0;
-  function skip(x, z) { return isWaterAt(x, z) || isPointInAnyCircle(x, z); }
+  function skip(x, z) { return isWaterAt(x, z).inWater || isPointInAnyCircle(x, z); }
   // ---------- MODULE 1: vendor stalls (12 variants, layered trim) ----------
   if (!skip(-407.80, -50.56)) { // stall V0 S0
     placed++;
@@ -5481,13 +5481,13 @@ export function buildStreetlife(api) {
     addBox(M.steel, -9.65, 4.70, 133.19, 1.60, 0.14, 0.14, 90);
     addBox(M.steel, -10.35, 3.95, 133.19, 0.10, 1.40, 0.10, 90);
     addBox(M.steel, -8.95, 3.95, 133.19, 0.10, 1.40, 0.10, 90);
-    addBox(M.holoBlue, -9.65, 3.95, 133.19, 1.50, 1.20, 0.10, 90);
+    holoPulse.push(addBox(M.holoBlue, -9.65, 3.95, 133.19, 1.50, 1.20, 0.10, 90));
     addBox(M.steel, -9.65, 4.60, 133.19, 1.62, 0.10, 0.14, 90);
     addBox(M.steel, -9.65, 3.30, 133.19, 1.62, 0.10, 0.14, 90);
     addBox(M.winCyan, -9.65, 3.95, 133.26, 1.30, 0.22, 0.04, 90);
     if (DETAIL >= 2) {
       addCyl(M.steel, -10.40, 4.70, 133.19, 0.44, 0.20);
-      addBox(M.holoBlue, -9.65, 2.75, 133.19, 1.10, 0.45, 0.08, 90);
+      holoPulse.push(addBox(M.holoBlue, -9.65, 2.75, 133.19, 1.10, 0.45, 0.08, 90));
       addSphere(M.lampGlow, -9.65, 4.48, 133.19, 0.10, 0.10, 0.10);
     }
   }
@@ -5517,13 +5517,13 @@ export function buildStreetlife(api) {
     addBox(M.steel, 65.07, 5.70, 132.91, 1.60, 0.14, 0.14, 270);
     addBox(M.steel, 64.37, 4.95, 132.91, 0.10, 1.40, 0.10, 270);
     addBox(M.steel, 65.77, 4.95, 132.91, 0.10, 1.40, 0.10, 270);
-    addBox(M.holoBlue, 65.07, 4.95, 132.91, 1.50, 1.20, 0.10, 270);
+    holoPulse.push(addBox(M.holoBlue, 65.07, 4.95, 132.91, 1.50, 1.20, 0.10, 270));
     addBox(M.steel, 65.07, 5.60, 132.91, 1.62, 0.10, 0.14, 270);
     addBox(M.steel, 65.07, 4.30, 132.91, 1.62, 0.10, 0.14, 270);
     addBox(M.winCyan, 65.07, 4.95, 132.98, 1.30, 0.22, 0.04, 270);
     if (DETAIL >= 2) {
       addCyl(M.steel, 64.32, 5.70, 132.91, 0.44, 0.20);
-      addBox(M.holoBlue, 65.07, 3.75, 132.91, 1.10, 0.45, 0.08, 270);
+      holoPulse.push(addBox(M.holoBlue, 65.07, 3.75, 132.91, 1.10, 0.45, 0.08, 270));
       addSphere(M.lampGlow, 65.07, 5.48, 132.91, 0.10, 0.10, 0.10);
     }
   }
@@ -5553,13 +5553,13 @@ export function buildStreetlife(api) {
     addBox(M.steel, 119.75, 4.70, 133.81, 1.60, 0.14, 0.14, 90);
     addBox(M.steel, 119.05, 3.95, 133.81, 0.10, 1.40, 0.10, 90);
     addBox(M.steel, 120.45, 3.95, 133.81, 0.10, 1.40, 0.10, 90);
-    addBox(M.holoBlue, 119.75, 3.95, 133.81, 1.50, 1.20, 0.10, 90);
+    holoPulse.push(addBox(M.holoBlue, 119.75, 3.95, 133.81, 1.50, 1.20, 0.10, 90));
     addBox(M.steel, 119.75, 4.60, 133.81, 1.62, 0.10, 0.14, 90);
     addBox(M.steel, 119.75, 3.30, 133.81, 1.62, 0.10, 0.14, 90);
     addBox(M.winCyan, 119.75, 3.95, 133.88, 1.30, 0.22, 0.04, 90);
     if (DETAIL >= 2) {
       addCyl(M.steel, 119.00, 4.70, 133.81, 0.44, 0.20);
-      addBox(M.holoBlue, 119.75, 2.75, 133.81, 1.10, 0.45, 0.08, 90);
+      holoPulse.push(addBox(M.holoBlue, 119.75, 2.75, 133.81, 1.10, 0.45, 0.08, 90));
       addSphere(M.lampGlow, 119.75, 4.48, 133.81, 0.10, 0.10, 0.10);
     }
   }
@@ -5589,13 +5589,13 @@ export function buildStreetlife(api) {
     addBox(M.steel, 191.76, 5.70, 134.78, 1.60, 0.14, 0.14, 180);
     addBox(M.steel, 191.06, 4.95, 134.78, 0.10, 1.40, 0.10, 180);
     addBox(M.steel, 192.46, 4.95, 134.78, 0.10, 1.40, 0.10, 180);
-    addBox(M.holoBlue, 191.76, 4.95, 134.78, 1.50, 1.20, 0.10, 180);
+    holoPulse.push(addBox(M.holoBlue, 191.76, 4.95, 134.78, 1.50, 1.20, 0.10, 180));
     addBox(M.steel, 191.76, 5.60, 134.78, 1.62, 0.10, 0.14, 180);
     addBox(M.steel, 191.76, 4.30, 134.78, 1.62, 0.10, 0.14, 180);
     addBox(M.winCyan, 191.76, 4.95, 134.85, 1.30, 0.22, 0.04, 180);
     if (DETAIL >= 2) {
       addCyl(M.steel, 191.01, 5.70, 134.78, 0.44, 0.20);
-      addBox(M.holoBlue, 191.76, 3.75, 134.78, 1.10, 0.45, 0.08, 180);
+      holoPulse.push(addBox(M.holoBlue, 191.76, 3.75, 134.78, 1.10, 0.45, 0.08, 180));
       addSphere(M.lampGlow, 191.76, 5.48, 134.78, 0.10, 0.10, 0.10);
     }
   }
@@ -5625,13 +5625,13 @@ export function buildStreetlife(api) {
     addBox(M.steel, 278.94, 4.70, 131.79, 1.60, 0.14, 0.14, 0);
     addBox(M.steel, 278.24, 3.95, 131.79, 0.10, 1.40, 0.10, 0);
     addBox(M.steel, 279.64, 3.95, 131.79, 0.10, 1.40, 0.10, 0);
-    addBox(M.holoBlue, 278.94, 3.95, 131.79, 1.50, 1.20, 0.10, 0);
+    holoPulse.push(addBox(M.holoBlue, 278.94, 3.95, 131.79, 1.50, 1.20, 0.10, 0));
     addBox(M.steel, 278.94, 4.60, 131.79, 1.62, 0.10, 0.14, 0);
     addBox(M.steel, 278.94, 3.30, 131.79, 1.62, 0.10, 0.14, 0);
     addBox(M.winCyan, 278.94, 3.95, 131.86, 1.30, 0.22, 0.04, 0);
     if (DETAIL >= 2) {
       addCyl(M.steel, 278.19, 4.70, 131.79, 0.44, 0.20);
-      addBox(M.holoBlue, 278.94, 2.75, 131.79, 1.10, 0.45, 0.08, 0);
+      holoPulse.push(addBox(M.holoBlue, 278.94, 2.75, 131.79, 1.10, 0.45, 0.08, 0));
       addSphere(M.lampGlow, 278.94, 4.48, 131.79, 0.10, 0.10, 0.10);
     }
   }
@@ -6502,12 +6502,14 @@ export function buildStreetlife(api) {
     }
   }
   // ---------- animated holo flicker (cheap visibility pulse, DETAIL-gated) ----------
-  if (DETAIL >= 1) {
+  if (DETAIL >= 1 && holoPulse.length) {
     animated.push((t) => {
-      const on = (t % 2.4) < 2.0;
       for (let k = 0; k < holoPulse.length; k++) {
         const m = holoPulse[k];
-        if (m) m.isVisible = on || (k % 4 !== 0);
+        if (!m) continue;
+        const phase = (k * 0.31) % 1.9;
+        const on = ((t + phase) % 2.4) < 1.85;
+        m.isVisible = on || (k % 3 !== 0);
       }
     });
   }
