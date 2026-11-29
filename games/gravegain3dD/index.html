@@ -47,14 +47,20 @@
         <strong id="weapon-ammo">∞</strong>
       </div>
       <div class="bars-card">
-        <div class="bar-line"><span>HP</span><progress id="hp-bar" value="500" max="500"></progress><strong id="hp-val">500</strong></div>
+        <div class="bar-line"><span>HP</span><progress id="hp-bar" value="100" max="100"></progress><strong id="hp-val">100</strong></div>
         <div class="bar-line armor"><span>ARM</span><progress id="armor-bar" value="50" max="100"></progress><strong id="armor-val">50</strong></div>
       </div>
     </div>
 
     <!-- Center Event Banner & Context Prompt -->
     <div id="event-banner" class="hidden" role="status"></div>
+    <div id="toast-stack" aria-live="polite"></div>
+    <div id="hud-compass" aria-hidden="true">▲</div>
     <div id="interact-prompt" class="hidden"></div>
+    <div id="mobile-mission-pill" class="hidden" aria-live="polite">
+      <strong id="mobile-mission-title">01 · EXODUS COURIER</strong>
+      <span id="mobile-objective">Grab a vehicle and pick up the encrypted starship black-box in Georgetown.</span>
+    </div>
 
     <!-- Bottom-Left: Live GTA Minimap Radar -->
     <div id="minimap-wrap">
@@ -89,6 +95,7 @@
       <div id="touch-move">MOVE</div>
       <div id="touch-actions">
         <button id="btn-car">CAR</button>
+        <button id="btn-weapon" type="button" aria-label="Switch weapon">GUN</button>
         <button id="btn-fire">FIRE</button>
         <button id="btn-aim" type="button" aria-label="Auto-aim" aria-pressed="false">AIM</button>
         <button id="btn-boost">BOOST</button>
@@ -102,12 +109,12 @@
   <!-- Title Screen Overlay (Cinematic Live Skyline Background) -->
   <div id="overlay">
     <div class="title-card">
-      <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2099</div>
+      <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
       <h1>GRAVEGAIN 3D D</h1>
       <h2>EARTH CIVILIAN SIMULATOR · NEO-WASHINGTON D.C.</h2>
       <p class="lore-blurb">
-        The colony ark <strong>LuckyStarShip420</strong> has departed into the unknown GraveGain sector.
-        Back on Earth, futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
+        Eight centuries after the colony ark <strong>LuckyStarShip420</strong> broke orbit, Earth 2847 still rebuilds.
+        Futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
         cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
         run underground Fixer gigs, collect 12 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
       </p>
@@ -123,7 +130,7 @@
       <button id="start-btn" class="primary-btn" disabled>▶ ENTER NEO-WASHINGTON D.C.</button>
       <div class="controls-grid">
         <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
-        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0 or [ / ] to switch weapons</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0, [ / ], or GUN to switch all 12 weapons</div>
         <div><strong>Drag</strong> Look Around While Driving</div>
         <div><strong>F / E</strong> Enter / Hijack Car &amp; Shop</div>
         <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>

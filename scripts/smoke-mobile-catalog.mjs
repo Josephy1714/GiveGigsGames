@@ -333,6 +333,37 @@ try {
           await activate(frame.locator('[data-mode="autobattler"]'));
           await frame.locator("#overlay").waitFor({ state: "hidden" });
         }
+        if (game.slug === "gravegain3dD") {
+          const startBtn = frame.locator("#start-btn");
+          await startBtn.waitFor({ state: "visible", timeout: 20000 });
+          await frame.waitForFunction(() => {
+            const btn = document.querySelector("#start-btn");
+            return btn && !btn.disabled;
+          }, null, { timeout: 20000 });
+          await startBtn.evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
+          await activate(startBtn);
+          await frame.locator("#hud:not(.hidden)").waitFor({ state: "visible", timeout: 15000 });
+          if (!desktop) {
+            await frame.locator("#touch-move").waitFor({ state: "visible", timeout: 5000 });
+            await frame.locator("#btn-weapon").waitFor({ state: "visible", timeout: 5000 });
+            const weapon = await frame.locator("#weapon-name").textContent();
+            await activate(frame.locator("#btn-weapon"));
+            await frame.waitForFunction(
+              previous => document.querySelector("#weapon-name").textContent.trim() !== previous,
+              weapon.trim()
+            );
+            await frame.locator("#btn-fly-up").waitFor({ state: "visible" });
+            assert.equal((await frame.locator("#btn-fly-up").textContent()).trim(), "JUMP");
+          } else {
+            await frame.evaluate(() => document.exitPointerLock?.());
+            const weapon = await frame.locator("#weapon-name").textContent();
+            await activate(frame.locator("#weapon-name"));
+            await frame.waitForFunction(
+              previous => document.querySelector("#weapon-name").textContent.trim() !== previous,
+              weapon.trim()
+            );
+          }
+        }
         if (game.slug === "semester-survival-runner") {
           await activate(frame.locator("#play"));
           await frame.locator("#world").waitFor({ state: "visible" });

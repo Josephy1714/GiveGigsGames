@@ -12,9 +12,14 @@ import { createMinimap } from './minimap.js';
 import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
 
-const MAX_PLAYER_HP = 500;
+const MAX_PLAYER_HP = 100;
 const HEALTH_REGEN_DELAY = 5;
-const HEALTH_REGEN_PER_SECOND = 25;
+const HEALTH_REGEN_PER_SECOND = 12;
+const MAX_STAMINA = 100;
+const STAMINA_DRAIN_PER_SECOND = 22;
+const STAMINA_REGEN_PER_SECOND = 18;
+const GAME_VERSION = '1.0.0-phase1';
+const GAME_YEAR = 2847;
 
 const SAVE_KEY = 'gravegain3dd_dc_save_v1';
 
@@ -91,7 +96,13 @@ const ui = {
   cashDelta: document.getElementById('cash-delta'),
   weaponCard: document.querySelector('.weapon-card'),
   missionList: document.getElementById('mission-log-list'),
-  loreList: document.getElementById('lore-codex-list')
+  loreList: document.getElementById('lore-codex-list'),
+  toastStack: document.getElementById('toast-stack'),
+  compass: document.getElementById('hud-compass'),
+  mobileMissionPill: document.getElementById('mobile-mission-pill'),
+  mobileMissionTitle: document.getElementById('mobile-mission-title'),
+  mobileObjective: document.getElementById('mobile-objective'),
+  btnWeapon: document.getElementById('btn-weapon')
 };
 
 // ---- Babylon.js Engine & Scene (Exact GraveGain 3dC Setup) ----
@@ -319,10 +330,16 @@ const state = {
   hp: MAX_PLAYER_HP,
   healthRegenDelay: 0,
   armor: 50,
+  stamina: MAX_STAMINA,
+  isSprinting: false,
   wanted: 0,
   wantedCooldown: 0,
   weaponIdx: 1,
   fireCd: 0,
+  bloodDecalCount: 0,
+  activeRagdolls: 0,
+  dialogueOpen: false,
+  activeNpcName: '',
   playerPos: new BABYLON.Vector3(-12, 0.12, 22), // Start on the National Mall facing the Washington Spire & parked cars!
   playerVel: new BABYLON.Vector3(0, 0, 0),
   playerYaw: Math.PI * 0.15,
@@ -482,7 +499,132 @@ function showBanner(text, color = '#38bdf8', duration = 3.2) {
   void ui.banner.offsetWidth;
   ui.banner.style.animation = '';
   state.bannerTimer = duration;
+  pushToast(text, color);
 }
+
+function pushToast(text, color = '#38bdf8') {
+  if (!ui.toastStack) return;
+  const item = document.createElement('div');
+  item.className = 'toast-item';
+  item.dataset.toast = '1';
+  item.style.borderColor = color;
+  item.textContent = text;
+  ui.toastStack.prepend(item);
+  while (ui.toastStack.children.length > 4) ui.toastStack.lastChild.remove();
+  setTimeout(() => item.remove(), 3200);
+}
+
+function missionStepLabel() {
+  if (state.taxiJob) return state.taxiJob.pickup ? 'taxi-pickup' : 'taxi-dropoff';
+  if (state.activeMissionIdx < 0) return 'free-roam';
+  const mission = MISSIONS[state.activeMissionIdx];
+  if (!mission) return 'free-roam';
+  const step = mission.steps[state.missionStep];
+  if (!step) return `${mission.id}-complete`;
+  return `${mission.id}-step-${state.missionStep}-${step.type}`;
+}
+
+function getTelemetrySnapshot() {
+  const district = getDistrictAt(state.playerPos.x, state.playerPos.z) || DISTRICTS[0];
+  const weapon = WEAPONS[state.weaponIdx];
+  return {
+    version: GAME_VERSION,
+    year: GAME_YEAR,
+    mode: state.playerVehicle ? 'driving' : 'onfoot',
+    playerPos: {
+      x: state.playerPos.x,
+      y: state.playerPos.y,
+      z: state.playerPos.z
+    },
+    playerYaw: state.playerYaw,
+    hp: Math.round(state.hp),
+    armor: Math.round(state.armor),
+    stamina: Math.round(state.stamina),
+    isSprinting: !!state.isSprinting,
+    isVaulting: !!feel.traversal,
+    wanted: state.wanted,
+    activeDistrict: district.name,
+    activeBiome: district.id,
+    missionStep: missionStepLabel(),
+    campaignMissionIndex: state.activeMissionIdx < 0 ? 0 : Math.min(2, state.activeMissionIdx),
+    campaignCompleted: state.completedMissions.includes('m1')
+      && state.completedMissions.includes('m2')
+      && state.completedMissions.includes('m3'),
+    dialogueOpen: !!state.dialogueOpen,
+    activeNpcName: state.activeNpcName || '',
+    rampTruckCount: 0,
+    bloodDecalCount: state.bloodDecalCount,
+    activeRagdolls: state.activeRagdolls,
+    weaponIdx: state.weaponIdx,
+    weaponName: weapon?.name || '',
+    weaponAmmo: Number.isFinite(weapon?.ammo) ? weapon.ammo : null,
+    cash: state.cash,
+    completedMissions: [...state.completedMissions],
+    started: state.started
+  };
+}
+
+window.GraveGainGame = getTelemetrySnapshot;
+window.GraveGainGame.fire = (opts = {}) => {
+  if (opts && opts.force) state.fireCd = 0;
+  fireWeapon();
+};
+window.GraveGainGame.selectWeapon = (idx) => selectWeapon(idx);
+window.GraveGainGame.buyKiosk = () => buyAtKiosk();
+window.GraveGainGame.toggleVehicle = () => toggleVehicle();
+window.GraveGainGame.nearestVehicleDist = (opts = {}) => {
+  const groundOnly = !!opts.groundOnly;
+  let best = null;
+  let bestD = 80;
+  for (const v of vehicleMgr.vehicles) {
+    if (groundOnly && v.spec?.canFly) continue;
+    if (Math.abs(v.pos.y - state.playerPos.y) > 4.5) continue;
+    const d = Math.hypot(v.pos.x - state.playerPos.x, v.pos.z - state.playerPos.z);
+    if (d < bestD) {
+      bestD = d;
+      best = v;
+    }
+  }
+  if (!best) return null;
+  return {
+    dist: bestD,
+    x: best.pos.x,
+    z: best.pos.z,
+    name: best.spec?.name || '',
+    canFly: !!best.spec?.canFly
+  };
+};
+window.GraveGainGame.grantCash = (amount) => {
+  state.cash = Math.max(0, Math.round(Number(amount) || 0));
+};
+window.GraveGainGame.faceToward = (x, z) => {
+  const yaw = Math.atan2(x - state.playerPos.x, z - state.playerPos.z);
+  state.playerYaw = yaw;
+  if (state.playerVehicle) {
+    const v = state.playerVehicle;
+    const yawDelta = Math.abs(Math.atan2(Math.sin(yaw - v.rotY), Math.cos(yaw - v.rotY)));
+    v.rotY = yaw;
+    if (v.root) v.root.rotation.y = yaw;
+    // Large snap-steers must realign velocity or the car keeps sliding into curbs/bollards.
+    if (yawDelta > 0.28) {
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      const spd = Number.isFinite(v.speed) ? v.speed : 0;
+      v.vel.x = fx * spd;
+      v.vel.z = fz * spd;
+    }
+  }
+};
+window.GraveGainGame.startMission = (idx) => startMission(idx);
+window.GraveGainGame.touchJump = () => {
+  touchState.jumpPressed = true;
+  touchState.ascend = true;
+};
+window.GraveGainGame.getWeapons = () => WEAPONS.map((w) => ({
+  name: w.name,
+  ammo: Number.isFinite(w.ammo) ? w.ammo : null,
+  resupply: w.resupply || null
+}));
 
 function addWanted(stars) {
   const next = Math.min(5, Math.max(state.wanted, stars));
@@ -741,6 +883,8 @@ function fireWeapon() {
   }
   state.fireCd = w.cooldown;
   if (Number.isFinite(w.ammo)) w.ammo--;
+  // Firing cancels sprint (GTA-style interrupt)
+  state.isSprinting = false;
   audio.playWeapon(state.weaponIdx);
   charMgr.alertCivilians(state.playerPos, w.melee ? 10 : 32);
 
@@ -880,12 +1024,14 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
   c.timer = 8;
   worldSys.spawnSparks(new BABYLON.Vector3(c.pos.x, c.pos.y + 1.1, c.pos.z), 'fire', 4);
   charMgr.applyHitFlinch(c, dirX, dirZ, 7.5);
+  state.bloodDecalCount += 1;
   const killed = c.hp <= 0;
   triggerHitmarker(killed);
   if (killed) {
     c.state = 'down';
     c.respawnTimer = 15;
     c.rig.root.rotation.x = Math.PI / 2;
+    state.activeRagdolls += 1;
     const drop = 35 + Math.floor(Math.random() * 55);
     addCash(drop);
     audio.playCash();
@@ -899,12 +1045,14 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
   cop.hp -= dmg;
   worldSys.spawnSparks(new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.1, cop.pos.z), 'cyan', 5);
   charMgr.applyHitFlinch(cop, dirX, dirZ, 6.2);
+  state.bloodDecalCount += 1;
   const killed = cop.hp <= 0;
   triggerHitmarker(killed);
   if (killed) {
     cop.active = false;
     cop.rig.root.setEnabled(false);
     worldSys.spawnSparks(new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.1, cop.pos.z), 'fire', 9);
+    state.activeRagdolls += 1;
     addCash(120);
     audio.playCash();
     addTrauma(0.24);
@@ -974,6 +1122,7 @@ const keys = new Set();
 let mouseDown = false;
 let dragging = false;
 let lastMouseX = 0, lastMouseY = 0;
+let pointerLockClickConsumed = false;
 
 window.addEventListener('keydown', (e) => {
   if (!state.started || graphicsLost) return;
@@ -1009,7 +1158,10 @@ window.addEventListener('keydown', (e) => {
     showBanner(raining ? 'WEATHER: NEON RAIN' : 'WEATHER: CLEAR SKY', '#38bdf8', 1.8);
   } else if (code === 'KeyN') {
     startMission((state.activeMissionIdx + 1) % MISSIONS.length);
-  } else if (/^Digit[0-9]$/.test(code)) selectWeapon((Number(code.slice(-1)) + 9) % 10);
+  }   else if (/^Digit[0-9]$/.test(code)) {
+    // Digit1→0 … Digit9→8, Digit0→9 (first 10 weapons); [ ] cycle the rest
+    selectWeapon((Number(code.slice(-1)) + 9) % 10);
+  }
   else if (code === 'BracketLeft') selectWeapon(state.weaponIdx - 1);
   else if (code === 'BracketRight') selectWeapon(state.weaponIdx + 1);
 });
@@ -1020,14 +1172,26 @@ canvas.addEventListener('mousedown', (e) => {
   if (!state.started || state.mapOpen) return;
   audio.ensureCtx();
   if (e.button === 0) {
-    mouseDown = true;
+    const locked = document.pointerLockElement === canvas;
     dragging = true;
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
-    if (!state.playerVehicle) fireWeapon();
-    if (document.pointerLockElement !== canvas) {
-      canvas.requestPointerLock?.();
+    if (!locked) {
+      // First unlocked click only requests pointer lock (no ammo spend).
+      // If lock never engages (headless / denied), later clicks still fire.
+      if (!pointerLockClickConsumed) {
+        pointerLockClickConsumed = true;
+        mouseDown = false;
+        canvas.requestPointerLock?.();
+        return;
+      }
+      mouseDown = true;
+      if (!state.playerVehicle) fireWeapon();
+      return;
     }
+    pointerLockClickConsumed = false;
+    mouseDown = true;
+    if (!state.playerVehicle) fireWeapon();
   }
 }, { capture: true });
 
@@ -1100,6 +1264,7 @@ document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement !== canvas) {
     mouseDown = false;
     dragging = false;
+    pointerLockClickConsumed = false;
   }
 });
 document.addEventListener('visibilitychange', () => {
@@ -1310,9 +1475,19 @@ fullMapCanvas?.addEventListener('click', (e) => {
   if (point) selectMapWaypoint(point);
 
 });
-document.getElementById('weapon-name').addEventListener('click', () => {
+function cycleWeaponFromUi() {
   if (state.started && !state.mapOpen && !state.playerVehicle) selectWeapon(state.weaponIdx + 1);
+}
+document.getElementById('weapon-name').addEventListener('click', cycleWeaponFromUi);
+ui.btnWeapon?.addEventListener('click', (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  cycleWeaponFromUi();
 });
+ui.btnWeapon?.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  cycleWeaponFromUi();
+}, { passive: false });
 document.getElementById('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
   e.target.textContent = muted ? '🔇' : '🔊';
@@ -1413,12 +1588,13 @@ engine.runRenderLoop(() => {
   }
 
   // Controls snapshot
+  const wantsSprintInput = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost;
   const controls = {
     forward: keys.has('KeyW') || keys.has('ArrowUp') || touchState.moveY > 0.25,
     back: keys.has('KeyS') || keys.has('ArrowDown') || touchState.moveY < -0.25,
     left: keys.has('KeyA') || keys.has('ArrowLeft') || touchState.moveX < -0.25,
     right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.moveX > 0.25,
-    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost,
+    sprint: false,
     boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost,
     jump: keys.has('Space') || (!state.playerVehicle && (touchState.ascend || touchState.jumpPressed)),
     handbrake: keys.has('Space'),
@@ -1436,11 +1612,19 @@ engine.runRenderLoop(() => {
     state.playerYaw = v.rotY;
     feel.onFootVx = 0;
     feel.onFootVz = 0;
+    state.isSprinting = false;
+    state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * dt);
     if (mobileAimLock) updateMobileAim();
   } else {
     // On-Foot Movement with snappy acceleration & deceleration
     const moveZ = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
     const moveX = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+    const moving = moveZ !== 0 || moveX !== 0;
+    const canSprint = wantsSprintInput && moving && state.stamina > 1 && state.fireCd <= 0;
+    state.isSprinting = canSprint;
+    controls.sprint = canSprint;
+    if (canSprint) state.stamina = Math.max(0, state.stamina - STAMINA_DRAIN_PER_SECOND * dt);
+    else state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * dt);
     const spd = controls.sprint ? 14.8 : 8.8;
 
     let targetVx = 0, targetVz = 0;
@@ -2165,27 +2349,48 @@ engine.runRenderLoop(() => {
   ui.interactPrompt.textContent = prompt;
   ui.interactPrompt.classList.toggle('hidden', !prompt);
 
-  // Mission objective bar
+  // Mission objective bar (+ mobile compact pill + distance meter)
+  let missionTitleText = 'FIXER GIGS';
+  let missionBodyText = 'Open the map to replay a completed gig.';
+  let objectiveDistanceM = null;
   if (state.taxiJob) {
-    ui.missionTitle.textContent = 'CYBER-CAB FARE';
+    missionTitleText = 'CYBER-CAB FARE';
     const job = state.taxiJob;
     const action = job.pickup ? 'Pick up passenger' : 'Drop off passenger';
     const hint = job.passengerApproaching ? 'Passenger approaching'
       : job.stopTime > 0 ? 'Hold position · ' + Math.min(100, Math.floor(job.stopTime / 0.85 * 100)) + '%'
       : job.atStop ? 'Brake to a stop' : 'Follow the marker';
-    ui.missionText.textContent = action + ' at ' + job.spot.name + ' · ' + hint;
+    missionBodyText = action + ' at ' + job.spot.name + ' · ' + hint;
+    objectiveDistanceM = Math.hypot(job.spot.x - state.playerPos.x, job.spot.z - state.playerPos.z);
   } else {
     const current = getActiveObjective();
     if (current?.step) {
-      ui.missionTitle.textContent = current.label;
+      missionTitleText = current.label;
       const clock = current.step.type === 'checkpoint' ? ' · ' + formatRaceTime(state.raceElapsed) : '';
       const best = (current.step.type === 'checkpoint' || current.step.type === 'race_start') && state.raceBest !== null
         ? ' · BEST ' + formatRaceTime(state.raceBest) : '';
-      ui.missionText.textContent = current.step.prompt + clock + best;
-    } else {
-      ui.missionTitle.textContent = 'FIXER GIGS';
-      ui.missionText.textContent = 'Open the map to replay a completed gig.';
+      objectiveDistanceM = Math.hypot(current.x - state.playerPos.x, current.z - state.playerPos.z);
+      const distLabel = ` · ${Math.round(objectiveDistanceM)}m`;
+      missionBodyText = current.step.prompt + clock + best + distLabel;
     }
+  }
+  ui.missionTitle.textContent = missionTitleText;
+  ui.missionText.textContent = missionBodyText;
+  if (ui.mobileMissionTitle) ui.mobileMissionTitle.textContent = missionTitleText;
+  if (ui.mobileObjective) {
+    ui.mobileObjective.textContent = objectiveDistanceM != null
+      ? `${missionBodyText}`
+      : missionBodyText;
+  }
+  if (ui.mobileMissionPill) ui.mobileMissionPill.classList.toggle('hidden', !state.started || state.mapOpen);
+  if (ui.compass && objectiveDistanceM != null) {
+    const bearing = Math.atan2(
+      (state.taxiJob ? state.taxiJob.spot.x : getActiveObjective()?.x || 0) - state.playerPos.x,
+      (state.taxiJob ? state.taxiJob.spot.z : getActiveObjective()?.z || 0) - state.playerPos.z
+    );
+    const relative = bearing - state.playerYaw;
+    ui.compass.style.transform = `translate(-50%, -120%) rotate(${relative}rad)`;
+    ui.compass.style.opacity = state.playerVehicle ? '0.35' : '0.85';
   }
 
   // Minimap refresh (~20fps for crisp radar with zero overhead)
