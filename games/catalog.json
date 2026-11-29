@@ -1612,6 +1612,37 @@
       "packageBytes": 2786715
     },
     {
+      "slug": "gravegain3dD",
+      "title": "GraveGain3dD: Earth Civilian Simulator",
+      "capsule": "images/capsules/gravegain3d-d.svg",
+      "description": "Experience what is happening back on Earth in the GraveGain Universe! Explore an open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Launchpad. Hijack hover-cars, run 5 Fixer gigs, drive Cyber-Cab fares, dodge 5-star Metro-Sec lockdowns, and uncover 12 Earth Exodus Lore Shards.",
+      "genre": "Action",
+      "tags": [
+        "Open World",
+        "GTA",
+        "Driving",
+        "3D",
+        "Sci-Fi",
+        "Washington DC"
+      ],
+      "emoji": "🏛️",
+      "featured": true,
+      "featuredPriority": 1,
+      "recommended": true,
+      "status": "experimental",
+      "entrypoint": "gravegain3dD/index.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "controls": "WASD/Arrows move or drive; Mouse look & shoot (1–5 weapons); F/E enter or hijack vehicle & shop; Space jump/drift; Shift sprint/boost; V 3rd/1st person camera; M full DC map & gigs; T Cyber-Cab; R radio; L time of day.",
+      "modes": [
+        "solo"
+      ],
+      "guideEntrypoint": "gravegain3dD/guide.html"
+    },
+    {
       "slug": "gravegain4d",
       "title": "GraveGain 4D",
       "capsule": "images/capsules/gravegain4d.webp",

@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html data-grave-dimension="3d" lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GraveGain3dD: Earth Civilian Simulator — Neo-Washington D.C.</title>
+  <link rel="stylesheet" href="game.css" />
+  <link rel="stylesheet" href="../_shared/gravegain.css" />
+</head>
+<body>
+  <canvas id="renderCanvas"></canvas>
+
+  <!-- GTA-Style Open World HUD -->
+  <div id="hud" class="hidden">
+    <div id="fx-vignette" aria-hidden="true"></div>
+    <div id="speed-lines" aria-hidden="true"></div>
+    <div id="crosshair"><span class="ch-dot"></span></div>
+    <div id="hitmarker" aria-hidden="true"></div>
+
+    <!-- Top-Left: District, Clock & Quick Toolbar -->
+    <div id="top-left">
+      <div class="district-card">
+        <div id="district-name">NATIONAL MALL</div>
+        <div id="district-sub">Civic Monument Corridor</div>
+      </div>
+      <div class="quick-bar">
+        <span id="game-clock">15:00</span>
+        <button id="btn-map" title="City Map & Gigs (M)">MAP [M]</button>
+        <button id="btn-taxi" title="Toggle Cyber-Cab Fare (T)">CAB [T]</button>
+        <button id="btn-radio" title="Cycle In-Car Radio (R)">RADIO [R]</button>
+        <button id="btn-time" title="Shift Time of Day (L)">☀/🌙 [L]</button>
+        <button id="btn-rain" title="Toggle Neon Rain (K)">🌧 [K]</button>
+        <button id="btn-mute" title="Toggle Audio">🔊</button>
+      </div>
+    </div>
+
+    <!-- Top-Right: GTA Wanted Stars, Credits, Weapon, Health & Armor -->
+    <div id="top-right">
+      <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
+      <div class="stat-row">
+        <span id="cash-delta" aria-hidden="true"></span>
+        <span id="cash-val">₡450</span>
+        <span class="shard-pill">SHARDS <strong id="shards-val">0/12</strong></span>
+      </div>
+      <div class="weapon-card">
+        <button id="weapon-name" type="button" title="Next weapon">PULSE PISTOL</button>
+        <strong id="weapon-ammo">∞</strong>
+      </div>
+      <div class="bars-card">
+        <div class="bar-line"><span>HP</span><progress id="hp-bar" value="500" max="500"></progress><strong id="hp-val">500</strong></div>
+        <div class="bar-line armor"><span>ARM</span><progress id="armor-bar" value="50" max="100"></progress><strong id="armor-val">50</strong></div>
+      </div>
+    </div>
+
+    <!-- Center Event Banner & Context Prompt -->
+    <div id="event-banner" class="hidden" role="status"></div>
+    <div id="interact-prompt" class="hidden"></div>
+
+    <!-- Bottom-Left: Live GTA Minimap Radar -->
+    <div id="minimap-wrap">
+      <canvas id="minimap-canvas" width="176" height="176"></canvas>
+      <div id="gps-instruction" class="hidden"></div>
+      <div class="minimap-legend">
+        <span><i class="dot green"></i>Cloak</span>
+        <span><i class="dot orange"></i>Gear</span>
+        <span><i class="dot cyan"></i>Gig</span>
+      </div>
+    </div>
+
+    <!-- Bottom-Center: Mission Objective Tracker -->
+    <div id="mission-bar">
+      <strong id="mission-title">01 · EXODUS COURIER</strong>
+      <span id="mission-text">Grab a vehicle and pick up the encrypted starship black-box in Georgetown.</span>
+    </div>
+
+    <!-- Bottom-Right: Vehicle Speedometer, Altitude, Boost & Radio -->
+    <div id="vehicle-panel" class="hidden">
+      <div id="veh-name">Potomac GT-99</div>
+      <div id="veh-speed">0 MPH</div>
+      <div id="veh-alt" class="hidden">ALT 0m · VTOL FLIGHT</div>
+      <div id="veh-flight-hint" class="hidden">SPACE ↑ · CTRL / Q ↓ · SHIFT BOOST</div>
+      <div class="boost-row"><span id="veh-boost-label">BOOST</span><progress id="veh-boost" value="100" max="100"></progress></div>
+      <div class="boost-row hull"><span>HULL</span><progress id="veh-hp" value="100" max="100"></progress></div>
+      <div id="radio-name">DC-99 SYNTHWAVE</div>
+    </div>
+
+    <!-- Mobile Touch Rig -->
+    <div id="mobile-controls">
+      <div id="touch-move">MOVE</div>
+      <div id="touch-actions">
+        <button id="btn-car">CAR</button>
+        <button id="btn-fire">FIRE</button>
+        <button id="btn-aim" type="button" aria-label="Auto-aim" aria-pressed="false">AIM</button>
+        <button id="btn-boost">BOOST</button>
+        <button id="btn-fly-up" class="hidden">UP ↑</button>
+        <button id="btn-fly-down" class="hidden">DN ↓</button>
+        <button id="btn-cam">CAM</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title Screen Overlay (Cinematic Live Skyline Background) -->
+  <div id="overlay">
+    <div class="title-card">
+      <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2099</div>
+      <h1>GRAVEGAIN 3D D</h1>
+      <h2>EARTH CIVILIAN SIMULATOR · NEO-WASHINGTON D.C.</h2>
+      <p class="lore-blurb">
+        The colony ark <strong>LuckyStarShip420</strong> has departed into the unknown GraveGain sector.
+        Back on Earth, futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
+        cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
+        run underground Fixer gigs, collect 12 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
+      </p>
+      <div class="landmark-pills">
+        <span>Washington Spire</span>
+        <span>Neo-Capitol Dome</span>
+        <span>Lincoln Cyber-Memorial</span>
+        <span>White House Citadel</span>
+        <span>Cherry Blossom Basin</span>
+        <span>Neo-Pentagon</span>
+        <span>Pad 420 Spaceport</span>
+      </div>
+      <button id="start-btn" class="primary-btn" disabled>▶ ENTER NEO-WASHINGTON D.C.</button>
+      <div class="controls-grid">
+        <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0 or [ / ] to switch weapons</div>
+        <div><strong>Drag</strong> Look Around While Driving</div>
+        <div><strong>F / E</strong> Enter / Hijack Car &amp; Shop</div>
+        <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
+        <div><strong>Space / Ctrl / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
+        <div><strong>V</strong> 3rd / 1st Person Camera</div>
+        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Radio · Time</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Washington, D.C. Map, Fixer Gigs & Lore Codex Modal -->
+  <div id="map-modal" class="hidden" role="dialog" aria-label="Neo-Washington DC City Map">
+    <div class="map-shell">
+      <div class="map-header">
+        <div>
+          <h3>NEO-WASHINGTON D.C. · TACTICAL CITY MAP</h3>
+          <span class="map-sub">Tap or click to set a GPS pin · Drag to pan · Pinch or scroll to zoom · Green = Pay 'n' Cloak · Orange = Gear · Blue = You</span>
+        </div>
+        <div class="map-actions">
+          <button id="map-zoom-out" type="button" aria-label="Zoom out">−</button>
+          <button id="map-zoom-in" type="button" aria-label="Zoom in">+</button>
+          <button id="map-zoom-reset" type="button">Reset view</button>
+          <button id="close-map-btn" class="close-btn">RESUME [M / ESC]</button>
+        </div>
+      </div>
+      <div class="map-body">
+        <canvas id="fullmap-canvas" width="540" height="460"></canvas>
+        <div class="map-sidebar">
+          <details class="map-services">
+            <summary>City services</summary>
+            <div id="map-service-list"></div>
+          </details>
+          <h4>FIXER GIGS</h4>
+          <div id="mission-log-list"></div>
+          <h4>EARTH EXODUS LORE CODEX (12 SHARDS)</h4>
+          <div id="lore-codex-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="graphics-status" class="hidden" aria-live="assertive" aria-labelledby="graphics-title">
+    <div>
+      <h2 id="graphics-title">3D graphics unavailable</h2>
+      <p id="graphics-message"></p>
+      <button id="graphics-retry" class="primary-btn" type="button">Reload game</button>
+    </div>
+  </section>
+  <script type="module" src="bootstrap.js"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+{
+  "title": "GraveGain3dD: Earth Civilian Simulator",
+  "slug": "gravegain3dD",
+  "description": "Experience what is happening back on Earth in the GraveGain Universe! Explore an open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Memorial Launchpad. Hijack hover-cars, run 5 Fixer gigs, drive Cyber-Cab fares, dodge 5-star Metro-Sec lockdowns, and uncover 12 Earth Exodus Lore Shards.",
+  "genre": "Open World",
+  "tags": [
+    "HTML5",
+    "Open World",
+    "Action",
+    "Driving",
+    "GTA",
+    "Babylon.js",
+    "WebGL",
+    "3D"
+  ],
+  "maker": {
+    "name": "Antigravity Dev",
+    "bio": "Specializing in high-fidelity HTML5 game experiences with immersive systems and rich game-feel.",
+    "url": "https://4weird.com",
+    "urlLabel": "4weird"
+  },
+  "controls": {
+    "keyboard": {
+      "WASD / Arrows": "Move / Drive",
+      "Mouse": "Look / Aim & Fire",
+      "F / E": "Enter / Hijack Vehicle or Resupply at Kiosk",
+      "Space": "Jump (On-Foot) / Drift Handbrake (Driving)",
+      "Shift": "Sprint (On-Foot) / Turbo Boost (Driving)",
+      "1-5": "Switch Weapons (Fist, Pulse Pistol, SMG, Shotgun, Rail Carbine)",
+      "V": "Toggle Third-Person / First-Person Camera",
+      "M": "Open Full Washington, D.C. Map, Fixer Gigs & Lore Codex",
+      "T": "Start / Cancel Cyber-Cab Fare",
+      "R": "Cycle In-Car Neo-DC Radio",
+      "L": "Shift Time of Day (Afternoon / Sunset / Neon Night)"
+    },
+    "touch": true,
+    "mouse": true
+  },
+  "technical": {
+    "canvasSize": {
+      "width": 1280,
+      "height": 720
+    },
+    "targetFPS": 120,
+    "mobileOptimized": true
+  }
+}

@@ -1,0 +1,656 @@
+// GraveGain3dD: Articulated 3D Player Avatar, Earth Civilians & Metro-Sec Enforcers
+import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import { WORLD_BOUNDS, getTrafficSignalPhase } from './city-data.js';
+
+export function createCharacterManager(scene, city) {
+  const mkMat = (name, diff, emis = [0, 0, 0]) => {
+    const m = new BABYLON.StandardMaterial(name, scene);
+    m.diffuseColor = new BABYLON.Color3(...diff);
+    m.emissiveColor = new BABYLON.Color3(...emis);
+    m.specularColor = new BABYLON.Color3(0.25, 0.28, 0.32);
+    return m;
+  };
+
+  const skinMat = mkMat('ch-skin', [0.82, 0.66, 0.54], [0.05, 0.03, 0.02]);
+  const darkPants = mkMat('ch-pants', [0.12, 0.14, 0.19], [0.02, 0.02, 0.03]);
+  const playerJacket = mkMat('ch-pjacket', [0.08, 0.62, 0.88], [0.05, 0.25, 0.40]);
+  const playerVisor = mkMat('ch-pvisor', [0.2, 0.95, 1.0], [0.2, 0.95, 1.0]);
+  const copArmor = mkMat('ch-cop', [0.10, 0.14, 0.24], [0.03, 0.05, 0.12]);
+  const copVisor = mkMat('ch-cvisor', [1.0, 0.22, 0.18], [1.0, 0.22, 0.15]);
+  const shadowMat = mkMat('ch-shadow', [0.02, 0.03, 0.05], [0, 0, 0]);
+  shadowMat.alpha = 0.48;
+  const weaponBodyMat = mkMat('ch-wbody', [0.14, 0.18, 0.25], [0.03, 0.05, 0.09]);
+  const weaponGlowMat = mkMat('ch-wglow', [0.15, 0.92, 1.0], [0.18, 0.92, 1.0]);
+  const poleMat = mkMat('ch-pole', [0.45, 0.50, 0.58], [0.05, 0.06, 0.08]);
+
+  const droneBodyMat = mkMat('ch-dbody', [0.09, 0.13, 0.22], [0.03, 0.06, 0.14]);
+  const droneRingMat = mkMat('ch-dring', [1.0, 0.22, 0.18], [1.0, 0.24, 0.18]);
+  const droneAccentMat = mkMat('ch-dacc', [0.15, 0.85, 1.0], [0.18, 0.88, 1.0]);
+  const droneBeamMat = mkMat('ch-dbeam', [1.0, 0.22, 0.18], [1.0, 0.20, 0.15]);
+  droneBeamMat.alpha = 0.20;
+
+  const holoSignMats = [
+    [0.12, 0.90, 1.0],
+    [1.0, 0.78, 0.18],
+    [1.0, 0.32, 0.68],
+    [1.0, 0.46, 0.14]
+  ].map((rgb, idx) => {
+    const m = mkMat('ch-holosign-' + idx, rgb, rgb);
+    m.alpha = 0.62;
+    m.backFaceCulling = false;
+    return m;
+  });
+  const holoBarMat = mkMat('ch-holobar', [0.95, 0.98, 1.0], [0.92, 0.96, 1.0]);
+
+  const civOutfits = [
+    mkMat('civ-0', [0.78, 0.30, 0.36], [0.06, 0.02, 0.02]),
+    mkMat('civ-1', [0.22, 0.68, 0.44], [0.02, 0.06, 0.03]),
+    mkMat('civ-2', [0.85, 0.66, 0.24], [0.06, 0.04, 0.01]),
+    mkMat('civ-3', [0.56, 0.34, 0.82], [0.04, 0.02, 0.08]),
+    mkMat('civ-4', [0.72, 0.76, 0.82], [0.05, 0.05, 0.06])
+  ];
+
+  // Shared primitive sources for fast instancing
+  const boxSrc = new Map();
+  function boxInst(mat, parent, x, y, z, w, h, d) {
+    let src = boxSrc.get(mat.name);
+    if (!src) {
+      src = BABYLON.MeshBuilder.CreateBox('chsrc-' + mat.name, { size: 1 }, scene);
+      src.material = mat;
+      src.isVisible = false;
+      src.isPickable = false;
+      boxSrc.set(mat.name, src);
+    }
+    const inst = src.createInstance('cp');
+    inst.parent = parent;
+    inst.position.set(x, y, z);
+    inst.scaling.set(w, h, d);
+    inst.isPickable = false;
+    return inst;
+  }
+
+  function buildHumanoid(jacketMat, visorMat) {
+    const root = new BABYLON.TransformNode('humanoid', scene);
+    // Ground Contact Shadow
+    boxInst(shadowMat, root, 0, 0.03, 0, 0.78, 0.03, 0.78);
+    // Torso + Glowing Cyber Collar Trim
+    boxInst(jacketMat, root, 0, 1.18, 0, 0.56, 0.66, 0.32);
+    if (visorMat) boxInst(visorMat, root, 0, 1.48, 0, 0.60, 0.07, 0.36);
+    // Head + Cyber-Visor
+    boxInst(skinMat, root, 0, 1.70, 0, 0.36, 0.36, 0.36);
+    if (visorMat) boxInst(visorMat, root, 0, 1.72, 0.18, 0.34, 0.11, 0.06);
+    // Articulated Limbs (pivoted via sub-nodes for clean walking animations)
+    const mkLimb = (mat, x, y, w, h, d) => {
+      const pivot = new BABYLON.TransformNode('limb', scene);
+      pivot.parent = root;
+      pivot.position.set(x, y, 0);
+      boxInst(mat, pivot, 0, -h * 0.5, 0, w, h, d);
+      return pivot;
+    };
+    const armL = mkLimb(jacketMat, -0.37, 1.44, 0.18, 0.60, 0.20);
+    const armR = mkLimb(jacketMat, 0.37, 1.44, 0.18, 0.60, 0.20);
+    const legL = mkLimb(darkPants, -0.15, 0.85, 0.21, 0.84, 0.24);
+    const legR = mkLimb(darkPants, 0.15, 0.85, 0.21, 0.84, 0.24);
+    return { root, armL, armR, legL, legR };
+  }
+
+  function animateHumanoid(rig, speed, t, phase = 0) {
+    const swing = Math.min(1, speed / 7) * 0.72;
+    const s = Math.sin(t * 9.5 + phase) * swing;
+    rig.legL.rotation.x = s;
+    rig.legR.rotation.x = -s;
+    rig.armL.rotation.x = -s * 0.85;
+    rig.armR.rotation.x = s * 0.85;
+  }
+
+  // Player Third-Person Avatar + Visible Futuristic Weapon Mesh
+  const playerAvatar = buildHumanoid(playerJacket, playerVisor);
+  const weaponMesh = BABYLON.MeshBuilder.CreateBox('player-weapon-body', { width: 0.11, height: 0.15, depth: 0.56 }, scene);
+  weaponMesh.material = weaponBodyMat;
+  weaponMesh.parent = playerAvatar.armR;
+  weaponMesh.position.set(0, -0.52, 0.22);
+  weaponMesh.isPickable = false;
+
+  const weaponRail = BABYLON.MeshBuilder.CreateBox('player-weapon-rail', { width: 0.05, height: 0.045, depth: 0.48 }, scene);
+  weaponRail.material = weaponGlowMat;
+  weaponRail.parent = weaponMesh;
+  weaponRail.position.set(0, 0.07, 0.04);
+  weaponRail.isPickable = false;
+
+  const weaponMuzzle = BABYLON.MeshBuilder.CreateCylinder('player-weapon-muzzle', { diameter: 0.075, height: 0.14, tessellation: 8 }, scene);
+  weaponMuzzle.material = weaponGlowMat;
+  weaponMuzzle.parent = weaponMesh;
+  weaponMuzzle.rotation.x = Math.PI / 2;
+  weaponMuzzle.position.set(0, 0.01, 0.31);
+  weaponMuzzle.isPickable = false;
+
+  const weaponGrip = BABYLON.MeshBuilder.CreateBox('player-weapon-grip', { width: 0.08, height: 0.14, depth: 0.11 }, scene);
+  weaponGrip.material = weaponBodyMat;
+  weaponGrip.parent = weaponMesh;
+  weaponGrip.position.set(0, -0.11, -0.14);
+  weaponGrip.rotation.x = 0.22;
+  weaponGrip.isPickable = false;
+
+  playerAvatar.weaponMesh = weaponMesh;
+  playerAvatar.weaponGlowMat = weaponGlowMat;
+  playerAvatar.recoil = 0;
+  playerAvatar.punchTimer = 0;
+
+  function setPlayerWeaponVisual(weaponIdx, rgb) {
+    const isMelee = weaponIdx === 0;
+    weaponMesh.setEnabled(!isMelee);
+    if (rgb) {
+      weaponGlowMat.diffuseColor.set(rgb[0], rgb[1], rgb[2]);
+      weaponGlowMat.emissiveColor.set(rgb[0], rgb[1], rgb[2]);
+    }
+  }
+
+  function triggerPlayerAttackAnim(isMelee, kick = 0.22) {
+    if (isMelee) {
+      playerAvatar.punchTimer = 0.24;
+    } else {
+      playerAvatar.recoil = Math.min(0.45, playerAvatar.recoil + kick);
+    }
+  }
+
+  function updatePlayerAvatarAnim(speed, t, dt, isAiming = false) {
+    animateHumanoid(playerAvatar, speed, t);
+    if (playerAvatar.recoil > 0) {
+      playerAvatar.recoil = Math.max(0, playerAvatar.recoil - dt * 2.8);
+    }
+    if (playerAvatar.punchTimer > 0) {
+      playerAvatar.punchTimer = Math.max(0, playerAvatar.punchTimer - dt);
+      const p = Math.sin((playerAvatar.punchTimer / 0.24) * Math.PI);
+      playerAvatar.armR.rotation.x = -1.65 * p;
+      playerAvatar.armL.rotation.x = 0.55 * p;
+    } else if (weaponMesh.isEnabled()) {
+      // Raise gun arm slightly when armed + kick back on recoil
+      const aimBase = isAiming ? -1.35 : -0.75;
+      playerAvatar.armR.rotation.x = aimBase - playerAvatar.recoil * 1.15;
+      weaponMesh.position.z = 0.22 - playerAvatar.recoil * 0.32;
+    }
+  }
+
+  // ---- Earth Civilians (40 walking around National Mall, Georgetown, K Street, Launchpad) ----
+  // First 8 are Exodus Protesters around the Washington Spire & LuckyStarShip420 Launchpad
+  const civilians = [];
+  const protesterSpots = [
+    // Washington Spire vigil (around 0, 0)
+    [-14, 15], [14, 15], [-16, -13], [15, -14],
+    // LuckyStarShip420 Launchpad vigil (around 158, -167, safely south of Potomac)
+    [140, -146], [154, -144], [166, -148], [148, -154]
+  ];
+  const civSpots = [
+    [-65, 16], [-20, 16], [28, 16], [78, 16], [116, 12],
+    [-65, -16], [28, -16], [85, -16], [-135, 65], [-135, 105],
+    [-40, 110], [10, 110], [50, 110], [95, 110], [-45, -52],
+    [138, -135], [150, -135], [-128, 145], [35, 58], [140, 58]
+  ];
+
+  function attachProtestSign(rig, idx) {
+    const signRoot = new BABYLON.TransformNode('protest-sign-' + idx, scene);
+    signRoot.parent = rig.armL;
+    signRoot.position.set(0, -0.52, 0.08);
+    // Counter-rotate so pole & holographic placard stay upright above the shoulder when armL is raised
+    signRoot.rotation.x = 2.45;
+
+    boxInst(poleMat, signRoot, 0, 0.56, 0, 0.045, 1.18, 0.045);
+    const signMat = holoSignMats[idx % holoSignMats.length];
+    const placard = BABYLON.MeshBuilder.CreateBox('holo-placard-' + idx, { width: 1.04, height: 0.54, depth: 0.04 }, scene);
+    placard.material = signMat;
+    placard.parent = signRoot;
+    placard.position.set(0, 1.24, 0);
+    placard.isPickable = false;
+
+    // Bright holographic text bars across both faces of the placard
+    boxInst(holoBarMat, placard, 0, 0.11, 0, 0.80, 0.06, 0.055);
+    boxInst(holoBarMat, placard, -0.06, -0.02, 0, 0.66, 0.05, 0.055);
+    boxInst(holoBarMat, placard, 0.04, -0.14, 0, 0.54, 0.045, 0.055);
+    return signRoot;
+  }
+
+  for (let i = 0; i < 40; i++) {
+    const isProtester = i < protesterSpots.length;
+    const base = isProtester ? protesterSpots[i] : civSpots[i % civSpots.length];
+    const rig = buildHumanoid(civOutfits[i % civOutfits.length], i % 3 === 0 ? playerVisor : null);
+    const spreadX = isProtester ? 6 : 26;
+    const spreadZ = isProtester ? 6 : 22;
+    const x = base[0] + (Math.random() - 0.5) * spreadX;
+    const z = base[1] + (Math.random() - 0.5) * spreadZ;
+    rig.root.position.set(x, 0.12, z);
+    const protestSign = isProtester ? attachProtestSign(rig, i) : null;
+    civilians.push({
+      rig,
+      pos: new BABYLON.Vector3(x, 0.12, z),
+      homePos: isProtester ? new BABYLON.Vector3(base[0], 0.12, base[1]) : null,
+      isProtester,
+      protestSign,
+      rotY: Math.random() * Math.PI * 2,
+      speed: isProtester ? (1.4 + Math.random() * 0.8) : (2.2 + Math.random() * 1.4),
+      crossing: null,
+      crossingCooldown: 3 + Math.random() * 14,
+      state: 'walk', // 'walk' | 'flee' | 'down'
+      timer: 2 + Math.random() * 5,
+      hp: 45,
+      respawnTimer: 0,
+      phase: Math.random() * 6
+    });
+  }
+
+  // ---- Metro-Sec Enforcers (dynamically active based on Wanted Level 1-5★) ----
+  const cops = [];
+  for (let i = 0; i < 10; i++) {
+    const rig = buildHumanoid(copArmor, copVisor);
+    rig.root.setEnabled(false);
+    cops.push({
+      rig,
+      pos: new BABYLON.Vector3(0, 0.12, 0),
+      rotY: 0,
+      active: false,
+      hp: 90,
+      fireCd: 0.8 + Math.random(),
+      phase: i * 1.3
+    });
+  }
+
+  // ---- Metro-Sec Aerial Pursuit Drones (up to 4, active at Wanted >= 3★) ----
+  const drones = [];
+  for (let i = 0; i < 4; i++) {
+    const root = new BABYLON.TransformNode('metro-drone-' + i, scene);
+
+    const core = BABYLON.MeshBuilder.CreateSphere('drone-core-' + i, { diameter: 1.15, segments: 10 }, scene);
+    core.material = droneBodyMat;
+    core.parent = root;
+    core.scaling.set(1.05, 0.62, 1.15);
+    core.isPickable = false;
+
+    const eye = BABYLON.MeshBuilder.CreateSphere('drone-eye-' + i, { diameter: 0.36, segments: 8 }, scene);
+    eye.material = droneRingMat;
+    eye.parent = root;
+    eye.position.set(0, -0.06, 0.56);
+    eye.isPickable = false;
+
+    // Side thruster nacelles
+    boxInst(droneAccentMat, root, -0.82, 0.02, 0, 0.24, 0.16, 0.58);
+    boxInst(droneAccentMat, root, 0.82, 0.02, 0, 0.24, 0.16, 0.58);
+
+    // Rotating glowing scanner ring
+    const ring = BABYLON.MeshBuilder.CreateTorus('drone-ring-' + i, { diameter: 2.35, thickness: 0.11, tessellation: 20 }, scene);
+    ring.material = droneRingMat;
+    ring.parent = root;
+    ring.isPickable = false;
+
+    // Subtle downward holographic searchlight cone
+    const beam = BABYLON.MeshBuilder.CreateCylinder('drone-beam-' + i, {
+      diameterTop: 0.24, diameterBottom: 2.3, height: 4.4, tessellation: 10
+    }, scene);
+    beam.material = droneBeamMat;
+    beam.parent = root;
+    beam.position.set(0, -2.35, 0);
+    beam.isPickable = false;
+
+    root.setEnabled(false);
+    drones.push({
+      root,
+      rig: { root },
+      ring,
+      pos: new BABYLON.Vector3(0, 6.5, 0),
+      rotY: 0,
+      active: false,
+      isDrone: true,
+      hp: 85,
+      fireCd: 1.1 + i * 0.4,
+      orbitAngle: (i / 4) * Math.PI * 2,
+      orbitSpeed: (i % 2 === 0 ? 1 : -1) * (0.62 + i * 0.08),
+      orbitRadius: 14 + i * 2.4,
+      hoverBaseY: 5.95 + (i % 3) * 0.52,
+      phase: i * 1.57
+    });
+  }
+
+  let taxiPassenger = null;
+  let passengerJob = null;
+  let passengerExit = null;
+
+  function passengerDoor(vehicle, passengerPos = null) {
+    let x = Math.cos(vehicle.rotY);
+    let z = -Math.sin(vehicle.rotY);
+    if (passengerPos && (passengerPos.x - vehicle.pos.x) * x + (passengerPos.z - vehicle.pos.z) * z < 0) {
+      x = -x;
+      z = -z;
+    }
+    return { x: vehicle.pos.x + x * 2.1, z: vehicle.pos.z + z * 2.1, sideX: x, sideZ: z };
+  }
+
+  function releaseTaxiPassenger(vehicle) {
+    if (!taxiPassenger) return;
+    const door = passengerDoor(vehicle);
+    taxiPassenger.root.position.set(door.x, vehicle.pos.y, door.z);
+    passengerExit = { x: door.x + door.sideX * 6, z: door.z + door.sideZ * 6, remaining: 3.6 };
+  }
+
+  function updateTaxiPassenger(dt, t, job, stopped = false) {
+    if (!job?.pickup && !passengerExit) {
+      taxiPassenger?.root.setEnabled(false);
+      passengerJob = null;
+      return false;
+    }
+    if (!taxiPassenger) {
+      taxiPassenger = buildHumanoid(civOutfits[2], playerVisor);
+      taxiPassenger.root.name = 'cyber-cab-passenger';
+    }
+    const { root } = taxiPassenger;
+    const pos = root.position;
+    if (job?.pickup && passengerJob !== job) {
+      passengerJob = job;
+      passengerExit = null;
+      pos.set(job.spot.x + 2.8, 0.12, job.spot.z - 1.8);
+      city.resolveCircleCollision(pos, 0.48, 1.8);
+    }
+    const target = job?.pickup && stopped ? passengerDoor(job.vehicle, pos) : passengerExit;
+    let speed = 0;
+    let reached = false;
+    if (target) {
+      const dx = target.x - pos.x;
+      const dz = target.z - pos.z;
+      const distance = Math.hypot(dx, dz);
+      reached = distance < 1.4;
+      if (!reached) {
+        speed = passengerExit ? 2.6 : 4.6;
+        root.rotation.y = Math.atan2(dx, dz);
+        const travel = Math.min(distance, speed * dt);
+        pos.x += dx / distance * travel;
+        pos.z += dz / distance * travel;
+        city.resolveCircleCollision(pos, 0.48, 1.8);
+      }
+    }
+    const surface = city.getSurfaceHeight(pos.x, pos.z, pos.y + 0.35, 0.45);
+    pos.y = surface + 0.12;
+    if (passengerExit) {
+      passengerExit.remaining -= dt;
+      if (reached || passengerExit.remaining <= 0) passengerExit = null;
+    }
+    root.setEnabled(!!job?.pickup || !!passengerExit);
+    animateHumanoid(taxiPassenger, speed, t);
+    if (!job) passengerJob = null;
+    return stopped && reached;
+  }
+
+  function applyHitFlinch(entity, dirX, dirZ, force = 6.5) {
+    entity.flinchTimer = 0.16;
+    entity.knockX = dirX * force;
+    entity.knockZ = dirZ * force;
+  }
+
+  function alertCivilians(origin, radius = 26) {
+    for (const c of civilians) {
+      if (c.state === 'down') continue;
+      if (Math.hypot(c.pos.x - origin.x, c.pos.z - origin.z) < radius) {
+        c.crossing = null;
+        c.state = 'flee';
+        c.timer = 6 + Math.random() * 4;
+      }
+    }
+  }
+
+  function update(dt, t, playerPos, playerVehicle, wantedLevel, onCopShot, onCivilianHit) {
+    // Update Civilians
+    for (const c of civilians) {
+      if (c.state === 'down') {
+        c.crossing = null;
+        c.respawnTimer -= dt;
+        if (c.respawnTimer <= 0) {
+          c.state = 'walk';
+          c.hp = 45;
+          c.rig.root.rotation.x = 0;
+          c.rig.root.setEnabled(true);
+          if (c.isProtester && c.homePos) {
+            c.pos.set(c.homePos.x + (Math.random() - 0.5) * 6, 0.12, c.homePos.z + (Math.random() - 0.5) * 6);
+          } else {
+            const base = civSpots[Math.floor(Math.random() * civSpots.length)];
+            c.pos.set(base[0] + (Math.random() - 0.5) * 20, 0.12, base[1] + (Math.random() - 0.5) * 20);
+          }
+        }
+        continue;
+      }
+
+      // Check if player vehicle hits civilian
+      if (playerVehicle && Math.abs(playerVehicle.speed) > 9 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
+        if (Math.hypot(c.pos.x - playerVehicle.pos.x, c.pos.z - playerVehicle.pos.z) < 2.6) {
+          c.hp = 0;
+          c.state = 'down';
+          c.respawnTimer = 14;
+          c.rig.root.rotation.x = Math.PI / 2;
+          onCivilianHit && onCivilianHit(c);
+          continue;
+        }
+      }
+
+      c.timer -= dt;
+      c.crossingCooldown -= dt;
+      let spd = c.speed;
+      if (!c.isProtester && c.state === 'walk' && !c.crossing && c.crossingCooldown <= 0) {
+        const entry = city.findCrosswalk(c.pos);
+        if (entry) c.crossing = { entry, entered: false, timeRemaining: 24 };
+        c.crossingCooldown = 7 + Math.random() * 13;
+      }
+      if (c.state === 'flee') {
+        spd = 7.4;
+        c.rotY = Math.atan2(c.pos.x - playerPos.x, c.pos.z - playerPos.z);
+        if (c.timer <= 0) c.state = 'walk';
+      } else if (!c.crossing && c.timer <= 0) {
+        if (c.isProtester && c.homePos && Math.hypot(c.pos.x - c.homePos.x, c.pos.z - c.homePos.z) > 10) {
+          c.rotY = Math.atan2(c.homePos.x - c.pos.x, c.homePos.z - c.pos.z) + (Math.random() - 0.5) * 0.6;
+        } else {
+          c.rotY += (Math.random() - 0.5) * 2.2;
+        }
+        c.timer = 3 + Math.random() * 5;
+      }
+
+      if (c.crossing) {
+        const crossing = c.crossing;
+        const { entry } = crossing;
+        crossing.timeRemaining -= dt;
+        const entryDistance = Math.hypot(entry.x - c.pos.x, entry.z - c.pos.z);
+        const exitDistance = Math.hypot(entry.exitX - c.pos.x, entry.exitZ - c.pos.z);
+        if ((crossing.entered && exitDistance < 0.5) || crossing.timeRemaining <= 0) {
+          c.crossing = null;
+          c.crossingCooldown = 12 + Math.random() * 10;
+        } else {
+          const crossingSpeed = Math.max(c.speed, 3.65);
+          const needed = exitDistance / crossingSpeed + 0.6;
+          if (!crossing.entered && entryDistance < 0.55 &&
+              getTrafficSignalPhase(t, entry.eastWest) === 'green' &&
+              getTrafficSignalPhase(t + needed, entry.eastWest) === 'green') {
+            crossing.entered = true;
+          }
+          if (crossing.entered) {
+            c.rotY = Math.atan2(entry.exitX - c.pos.x, entry.exitZ - c.pos.z);
+            spd = crossingSpeed;
+          } else if (entryDistance < 0.55) {
+            c.rotY = Math.atan2(entry.exitX - c.pos.x, entry.exitZ - c.pos.z);
+            spd = 0;
+          } else {
+            c.rotY = Math.atan2(entry.x - c.pos.x, entry.z - c.pos.z);
+          }
+        }
+      }
+
+      c.pos.x += Math.sin(c.rotY) * spd * dt;
+      c.pos.z += Math.cos(c.rotY) * spd * dt;
+      if (c.flinchTimer > 0) {
+        c.flinchTimer = Math.max(0, c.flinchTimer - dt);
+        c.pos.x += (c.knockX || 0) * dt;
+        c.pos.z += (c.knockZ || 0) * dt;
+        c.knockX = (c.knockX || 0) * Math.pow(0.02, dt);
+        c.knockZ = (c.knockZ || 0) * Math.pow(0.02, dt);
+      }
+      if (city.resolveCircleCollision(c.pos, 0.6, 1.8) ||
+          Math.abs(c.pos.x) > WORLD_BOUNDS.maxX - 14 ||
+          Math.abs(c.pos.z) > WORLD_BOUNDS.maxZ - 14 ||
+          (c.pos.z < -98 && c.pos.z > -133)) {
+        c.rotY += Math.PI * 0.75;
+      }
+      c.rig.root.position.copyFrom(c.pos);
+      c.rig.root.rotation.y = c.rotY;
+      c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.32 * (c.flinchTimer / 0.16) : 0;
+      animateHumanoid(c.rig, spd, t, c.phase);
+      if (c.isProtester) {
+        // Hold & gently pump the glowing holographic protest sign above shoulder
+        c.rig.armL.rotation.x = -2.45 + Math.sin(t * 4.4 + c.phase) * 0.16;
+      }
+    }
+
+    // Update Metro-Sec Enforcers based on Wanted Level
+    const desiredCops = wantedLevel === 0 ? 0 : Math.min(cops.length, wantedLevel * 2);
+    let activeCount = 0;
+    for (const cop of cops) if (cop.active) activeCount++;
+
+    for (const cop of cops) {
+      if (!cop.active) {
+        if (activeCount < desiredCops) {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = 32 + Math.random() * 18;
+          const sx = Math.max(WORLD_BOUNDS.minX + 20, Math.min(WORLD_BOUNDS.maxX - 20, playerPos.x + Math.cos(ang) * dist));
+          const sz = Math.max(WORLD_BOUNDS.minZ + 20, Math.min(WORLD_BOUNDS.maxZ - 20, playerPos.z + Math.sin(ang) * dist));
+          if (sz > -100 || sz < -134) {
+            cop.pos.set(sx, 0.12, sz);
+            cop.hp = 70 + wantedLevel * 18;
+            cop.active = true;
+            cop.rig.root.setEnabled(true);
+            cop.rig.root.position.copyFrom(cop.pos);
+            activeCount++;
+          }
+        }
+        continue;
+      }
+
+      if (wantedLevel === 0) {
+        cop.active = false;
+        cop.rig.root.setEnabled(false);
+        continue;
+      }
+
+      const dx = playerPos.x - cop.pos.x;
+      const dz = playerPos.z - cop.pos.z;
+      const dist = Math.hypot(dx, dz);
+
+      // Despawn if player outran them far away
+      if (dist > 95) {
+        cop.active = false;
+        cop.rig.root.setEnabled(false);
+        continue;
+      }
+
+      // Knock down if player rams them with vehicle
+      if (playerVehicle && Math.abs(playerVehicle.speed) > 12 && dist < 2.7) {
+        cop.hp = 0;
+        cop.active = false;
+        cop.rig.root.setEnabled(false);
+        continue;
+      }
+
+      cop.rotY = Math.atan2(dx, dz);
+      const moveSpd = dist > 16 ? 7.8 + wantedLevel * 0.5 : (dist < 10 ? 0 : 4.2);
+      if (moveSpd > 0) {
+        cop.pos.x += Math.sin(cop.rotY) * moveSpd * dt;
+        cop.pos.z += Math.cos(cop.rotY) * moveSpd * dt;
+      }
+      if (cop.flinchTimer > 0) {
+        cop.flinchTimer = Math.max(0, cop.flinchTimer - dt);
+        cop.pos.x += (cop.knockX || 0) * dt;
+        cop.pos.z += (cop.knockZ || 0) * dt;
+        cop.knockX = (cop.knockX || 0) * Math.pow(0.02, dt);
+        cop.knockZ = (cop.knockZ || 0) * Math.pow(0.02, dt);
+      }
+      if (moveSpd > 0 || cop.flinchTimer > 0) {
+        city.resolveCircleCollision(cop.pos, 0.7, 1.9);
+      }
+      cop.rig.root.position.copyFrom(cop.pos);
+      cop.rig.root.rotation.y = cop.rotY;
+      cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.28 * (cop.flinchTimer / 0.16) : 0;
+      animateHumanoid(cop.rig, moveSpd, t, cop.phase);
+
+      // Fire pulse bolts when within 36 units
+      cop.fireCd -= dt;
+      if (dist < 36 && cop.fireCd <= 0) {
+        cop.fireCd = Math.max(0.55, 1.45 - wantedLevel * 0.16);
+        onCopShot && onCopShot(cop);
+      }
+    }
+
+    // Update Metro-Sec Aerial Pursuit Drones (active at Wanted >= 3★, up to 4 drones)
+    const desiredDrones = wantedLevel < 3 ? 0 : Math.min(drones.length, wantedLevel - 1);
+    let activeDrones = 0;
+    for (const d of drones) if (d.active) activeDrones++;
+
+    for (const d of drones) {
+      if (!d.active) {
+        if (activeDrones < desiredDrones) {
+          const ang = d.orbitAngle;
+          const spawnDist = 28 + Math.random() * 10;
+          const sx = Math.max(WORLD_BOUNDS.minX + 16, Math.min(WORLD_BOUNDS.maxX - 16, playerPos.x + Math.cos(ang) * spawnDist));
+          const sz = Math.max(WORLD_BOUNDS.minZ + 16, Math.min(WORLD_BOUNDS.maxZ - 16, playerPos.z + Math.sin(ang) * spawnDist));
+          d.pos.set(sx, d.hoverBaseY, sz);
+          d.hp = 75 + wantedLevel * 15;
+          d.fireCd = 0.9 + Math.random() * 0.8;
+          d.active = true;
+          d.root.setEnabled(true);
+          d.root.position.copyFrom(d.pos);
+          activeDrones++;
+        }
+        continue;
+      }
+
+      if (wantedLevel < 3 || d.hp <= 0) {
+        d.active = false;
+        d.root.setEnabled(false);
+        continue;
+      }
+
+      d.orbitAngle += d.orbitSpeed * dt;
+      const targetX = Math.max(WORLD_BOUNDS.minX + 14, Math.min(WORLD_BOUNDS.maxX - 14, playerPos.x + Math.cos(d.orbitAngle) * d.orbitRadius));
+      const targetZ = Math.max(WORLD_BOUNDS.minZ + 14, Math.min(WORLD_BOUNDS.maxZ - 14, playerPos.z + Math.sin(d.orbitAngle) * d.orbitRadius));
+      const targetY = Math.max(5.5, Math.min(7.5, d.hoverBaseY + Math.sin(t * 2.4 + d.phase) * 0.45));
+
+      const follow = Math.min(1, dt * 3.4);
+      d.pos.x += (targetX - d.pos.x) * follow;
+      d.pos.y = Math.max(5.5, Math.min(7.5, d.pos.y + (targetY - d.pos.y) * follow));
+      d.pos.z += (targetZ - d.pos.z) * follow;
+
+      const dx = playerPos.x - d.pos.x;
+      const dz = playerPos.z - d.pos.z;
+      const horizDist = Math.hypot(dx, dz);
+      d.rotY = Math.atan2(dx, dz);
+
+      d.root.position.copyFrom(d.pos);
+      d.root.rotation.y = d.rotY;
+      d.root.rotation.x = 0.14; // slight forward/downward pursuit pitch
+      d.ring.rotation.y += dt * 3.5;
+      d.ring.rotation.x = Math.sin(t * 2.8 + d.phase) * 0.22;
+
+      // Fire downward energy bolts via onCopShot when within 38 units
+      d.fireCd -= dt;
+      if (horizDist < 38 && d.fireCd <= 0) {
+        d.fireCd = Math.max(0.75, 1.85 - wantedLevel * 0.2);
+        onCopShot && onCopShot(d);
+      }
+    }
+  }
+
+  return {
+    playerAvatar,
+    animateHumanoid,
+    setPlayerWeaponVisual,
+    triggerPlayerAttackAnim,
+    updatePlayerAvatarAnim,
+    applyHitFlinch,
+    civilians,
+    cops,
+    drones,
+    alertCivilians,
+    updateTaxiPassenger,
+    releaseTaxiPassenger,
+    update
+  };
+}

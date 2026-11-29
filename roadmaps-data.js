@@ -357,6 +357,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Gate RTS + ADD BOT spawning with scrap or unit caps", text: "Prevent unbounded bot spawning in RTS Squad mode so frame rates stay locked on mid-range hardware." },
     { title: "Add individual squad orders & articulated bot animations", text: "Let players command each companion individually (flank, defend, focus) with clearer locomotion and melee telegraphs." }
   ],
+  gravegain3dD: [
+    { title: "Add enterable landmark interiors", text: "Open interior floors inside the Smithsonian Holo-Museum, Capitol Rotunda, and Georgetown underground safehouse." },
+    { title: "Add Metro-Sec aerial pursuit drones & roadblocks", text: "Deploy hovering spotlights and energy barricades across Potomac bridges at 4-star and 5-star Wanted levels." },
+    { title: "Add vehicle garage customization", text: "Let civilians store favorite vehicles and purchase neon underglow, turbo, and armor upgrades with credits." }
+  ],
   gravegain4d: [
     { title: "Wire combat, enemy, and mode modules into Main4D._tick()", text: "Connect GG4D_Keymap, desktop GG4D_Melee, GG4D_Block, GG4D_Abilities (un-swallowing KeyF), GraveGainEnemies4D spawns, and GG4D_Modes.dtForFrame()." },
     { title: "Decouple Space Jump from Putt charging", text: "Stop Space from triggering startPuttCharge() in input4d.js so jumping never fires accidental putts." },

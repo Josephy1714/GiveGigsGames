@@ -357,6 +357,13 @@ window.GIVEGIGSGAMES_DETAILS = {
     saves: "Browser localStorage: gravegain3dc_roguelite_v1 (Auto-Battler upgrades & scrap).",
     platform: "Babylon.js 3D arena FPS with pointer-lock aim and Player-mode touch controls."
   },
+  gravegain3dD: {
+    objective: "Live as an Earth civilian in futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. Roam the open city, complete 5 Fixer gigs, run Cyber-Cab fares, and decrypt 12 Earth Exodus Lore Shards.",
+    modes: "Seamless Open-World GTA Sandbox across 10 Neo-DC districts with 5 Fixer missions, repeatable Cyber-Cab fares, Stunt Jumps, Pay 'n' Cloak garages, and a 5-star Metro-Sec Wanted system.",
+    systems: "Iconic futuristic Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail), 7 vehicle classes with AI traffic, 5 weapons, dynamic day/sunset/night cycle, procedural Neo-DC in-car radio, and live 2D radar + full map.",
+    saves: "Browser localStorage: gravegain3dd_dc_save_v1 (credits, completed gigs, and collected lore shards).",
+    platform: "Babylon.js 3D open-world action sandbox built on the GraveGain3dC engine with 3rd/1st-person camera and touch controls."
+  },
   gravegain4d: {
     objective: "Putt lost souls across 10 MoonRock 4D hyperdungeon rifts (total par 42), shifting along the W-axis, breaching branes at portals, and rewinding via Chrono-Sand.",
     modes: "10-Rift Campaign, 27-room Endless Tesseract Hyperdungeon, LuckyStarShip Hub, plus optional 8-player Dream-Raid (?mmorpg=).",

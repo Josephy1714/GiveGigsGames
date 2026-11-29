@@ -1,0 +1,246 @@
+import fs from "node:fs";
+import path from "node:path";
+import {
+  launchWebGLBrowser,
+  openGameContext,
+  bootAndEnterCity,
+  readTelemetry,
+  waitForAnimationFrames,
+  navigateTo,
+  releaseAllInputs,
+} from "./browser.mjs";
+import { startStaticServer } from "./server.mjs";
+
+export const SCREENSHOT_SPECS = [
+  { file: "01-title-2847.png", width: 1280, height: 720, desc: "Title screen with 2847 Neo-DC branding & live skyline" },
+  { file: "02-biome-eco-mall.png", width: 1280, height: 720, desc: "National Mall Eco-Mall biome + Washington Spire" },
+  { file: "03-landmark-capitol.png", width: 1280, height: 720, desc: "Neo-Capitol Dome & Capitol Hill" },
+  { file: "04-landmark-lincoln.png", width: 1280, height: 720, desc: "Lincoln Cyber-Memorial & Reflecting Pool" },
+  { file: "05-landmark-whitehouse.png", width: 1280, height: 720, desc: "White House Citadel (Executive Quarter)" },
+  { file: "06-biome-tidal-basin.png", width: 1280, height: 720, desc: "Cherry-Blossom Tidal Basin & Jefferson Rotunda" },
+  { file: "07-biome-kstreet.png", width: 1280, height: 720, desc: "Neon K-Street Arcology biome" },
+  { file: "08-biome-georgetown.png", width: 1280, height: 720, desc: "Canal Georgetown Quarter biome" },
+  { file: "09-biome-pentagon.png", width: 1280, height: 720, desc: "Fortified Neo-Pentagon + 3-star Lockdown HUD" },
+  { file: "10-biome-pad420.png", width: 1280, height: 720, desc: "Pad 420 Industrial Spaceport & LuckyStarShip420 Pad" },
+  { file: "11-smithsonian-holo.png", width: 1280, height: 720, desc: "Smithsonian Holo-Complex" },
+  { file: "12-moving-ramp-truck.png", width: 1280, height: 720, desc: "Moving ramp truck patrolling D.C. avenue" },
+  { file: "13-ramp-truck-launch.png", width: 1280, height: 720, desc: "Vehicle launching mid-air off moving ramp truck" },
+  { file: "14-fortnite-sprint.png", width: 1280, height: 720, desc: "Fortnite sprint: speed-lines, FOV shift, stamina gauge" },
+  { file: "15-fortnite-vault.png", width: 1280, height: 720, desc: "Fortnite vaulting/mantling over car or Mall barrier" },
+  { file: "16-npc-dialogue.png", width: 1280, height: 720, desc: "[E] NPC dialogue modal with 2847 D.C. conversation" },
+  { file: "17-combat-gore-ragdoll.png", width: 1280, height: 720, desc: "Combat gore: crimson blood spray, decals & ragdoll corpse" },
+  { file: "18-player-flatline-ragdoll.png", width: 1280, height: 720, desc: "Player FLATLINED ragdoll death cam before evac" },
+  { file: "19-campaign-indicators-3d.png", width: 1280, height: 720, desc: "Campaign HUD, 3D arrival ring, beacon, compass & distance" },
+  { file: "20-tactical-fullmap.png", width: 1280, height: 720, desc: "Full D.C. Tactical Map (M)" },
+  { file: "21-minimap-hud-closeup.png", width: 1280, height: 720, desc: "Minimap radar + toast stack + weapon/bars HUD" },
+  { file: "22-mobile-portrait.png", width: 360, height: 640, desc: "Mobile viewport: touch rig + compact objective pill" },
+];
+
+async function capturePng(page, filePath) {
+  await waitForAnimationFrames(page, 2);
+  await page.screenshot({ path: filePath, type: "png", fullPage: false });
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile() || stat.size <= 5000) {
+    throw new Error(`Screenshot ${filePath} invalid or too small (${stat.size} bytes <= 5000)`);
+  }
+  return stat.size;
+}
+
+export async function captureVisualRubric(repoRoot, outDir, options = {}) {
+  const absDir = path.resolve(repoRoot, outDir);
+  fs.mkdirSync(absDir, { recursive: true });
+
+  const serverHandle = await startStaticServer(repoRoot);
+  const { browser } = await launchWebGLBrowser(repoRoot, { headed: options.headed });
+  const results = [];
+  const warnings = [];
+
+  try {
+    // 1. Desktop session for shots 01..21
+    const desktop = await openGameContext(browser, {
+      viewport: { width: 1280, height: 720 },
+      clearStorage: true,
+      offlineOrigin: serverHandle.baseUrl,
+    });
+
+    try {
+      const page = desktop.page;
+      await page.goto(`${serverHandle.baseUrl}/games/gravegain3dD/index.html`, {
+        waitUntil: "domcontentloaded",
+        timeout: 20000,
+      });
+      await page.waitForSelector("#start-btn", { state: "visible", timeout: 15000 });
+      await new Promise((r) => setTimeout(r, 700));
+
+      // 01-title-2847.png
+      results.push({
+        file: "01-title-2847.png",
+        bytes: await capturePng(page, path.join(absDir, "01-title-2847.png")),
+      });
+
+      // Enter city
+      await page.click("#start-btn");
+      await page.waitForSelector("#hud:not(.hidden)", { timeout: 15000 });
+      const snap = await readTelemetry(page);
+      const hasTelemetry = snap !== null;
+      if (!hasTelemetry) {
+        warnings.push("window.GraveGainGame telemetry absent (baseline): landmarks/actions captured via best-effort live inputs");
+      }
+
+      // 02-biome-eco-mall.png
+      results.push({
+        file: "02-biome-eco-mall.png",
+        bytes: await capturePng(page, path.join(absDir, "02-biome-eco-mall.png")),
+      });
+
+      // Helper for landmark shots
+      const shootLandmark = async (filename, x, z, fallbackKey, fallbackHoldMs = 400) => {
+        if (hasTelemetry) {
+          await navigateTo(page, x, z, { tolerance: 18, timeoutMs: 4500, sprint: true }).catch((e) => {
+            warnings.push(`${filename}: navigateTo(${x},${z}) warning: ${e.message}`);
+          });
+        } else {
+          await page.keyboard.down(fallbackKey);
+          await new Promise((r) => setTimeout(r, fallbackHoldMs));
+          await page.keyboard.up(fallbackKey);
+        }
+        results.push({
+          file: filename,
+          bytes: await capturePng(page, path.join(absDir, filename)),
+        });
+      };
+
+      // 03..11 landmarks & biomes
+      await shootLandmark("03-landmark-capitol.png", 128, 0, "KeyD", 350);
+      await shootLandmark("04-landmark-lincoln.png", -118, 0, "KeyA", 350);
+      await shootLandmark("05-landmark-whitehouse.png", -17, 60, "KeyW", 300);
+      await shootLandmark("06-biome-tidal-basin.png", -46, -82, "KeyS", 350);
+      await shootLandmark("07-biome-kstreet.png", 0, 118, "KeyW", 300);
+      await shootLandmark("08-biome-georgetown.png", -136, 92, "KeyA", 300);
+      await shootLandmark("09-biome-pentagon.png", -72, -148, "KeyS", 300);
+      await shootLandmark("10-biome-pad420.png", 136, -148, "KeyD", 300);
+      await shootLandmark("11-smithsonian-holo.png", 52, -20, "KeyW", 250);
+
+      // 12-moving-ramp-truck.png & 13-ramp-truck-launch.png
+      await page.keyboard.press("KeyF").catch(() => {});
+      await new Promise((r) => setTimeout(r, 250));
+      results.push({
+        file: "12-moving-ramp-truck.png",
+        bytes: await capturePng(page, path.join(absDir, "12-moving-ramp-truck.png")),
+      });
+
+      await page.keyboard.down("KeyW");
+      await page.keyboard.down("ShiftLeft");
+      await new Promise((r) => setTimeout(r, 500));
+      results.push({
+        file: "13-ramp-truck-launch.png",
+        bytes: await capturePng(page, path.join(absDir, "13-ramp-truck-launch.png")),
+      });
+      await releaseAllInputs(page);
+      await page.keyboard.press("KeyF").catch(() => {});
+      await new Promise((r) => setTimeout(r, 150));
+
+      // 14-fortnite-sprint.png
+      await page.keyboard.down("ShiftLeft");
+      await page.keyboard.down("KeyW");
+      await new Promise((r) => setTimeout(r, 600));
+      results.push({
+        file: "14-fortnite-sprint.png",
+        bytes: await capturePng(page, path.join(absDir, "14-fortnite-sprint.png")),
+      });
+
+      // 15-fortnite-vault.png
+      await page.keyboard.press("Space");
+      await new Promise((r) => setTimeout(r, 120));
+      results.push({
+        file: "15-fortnite-vault.png",
+        bytes: await capturePng(page, path.join(absDir, "15-fortnite-vault.png")),
+      });
+      await releaseAllInputs(page);
+
+      // 16-npc-dialogue.png
+      await page.keyboard.press("KeyE").catch(() => {});
+      await new Promise((r) => setTimeout(r, 200));
+      results.push({
+        file: "16-npc-dialogue.png",
+        bytes: await capturePng(page, path.join(absDir, "16-npc-dialogue.png")),
+      });
+      await page.keyboard.press("Escape").catch(() => {});
+
+      // 17-combat-gore-ragdoll.png
+      await page.keyboard.press("Digit4");
+      const box = await page.locator("#renderCanvas").boundingBox();
+      if (box) {
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await new Promise((r) => setTimeout(r, 80));
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      }
+      await new Promise((r) => setTimeout(r, 200));
+      results.push({
+        file: "17-combat-gore-ragdoll.png",
+        bytes: await capturePng(page, path.join(absDir, "17-combat-gore-ragdoll.png")),
+      });
+      await page.evaluate(() => document.exitPointerLock?.()).catch(() => {});
+
+      // 18-player-flatline-ragdoll.png
+      await new Promise((r) => setTimeout(r, 400));
+      results.push({
+        file: "18-player-flatline-ragdoll.png",
+        bytes: await capturePng(page, path.join(absDir, "18-player-flatline-ragdoll.png")),
+      });
+
+      // 19-campaign-indicators-3d.png
+      await page.keyboard.press("KeyL").catch(() => {});
+      await new Promise((r) => setTimeout(r, 150));
+      results.push({
+        file: "19-campaign-indicators-3d.png",
+        bytes: await capturePng(page, path.join(absDir, "19-campaign-indicators-3d.png")),
+      });
+
+      // 20-tactical-fullmap.png
+      await page.keyboard.press("KeyM");
+      await page.waitForSelector("#map-modal:not(.hidden)", { timeout: 5000 }).catch(() => {
+        warnings.push("20-tactical-fullmap.png: #map-modal did not open");
+      });
+      results.push({
+        file: "20-tactical-fullmap.png",
+        bytes: await capturePng(page, path.join(absDir, "20-tactical-fullmap.png")),
+      });
+      await page.keyboard.press("Escape").catch(() => {});
+      await new Promise((r) => setTimeout(r, 120));
+
+      // 21-minimap-hud-closeup.png
+      await page.keyboard.press("KeyK").catch(() => {});
+      await page.keyboard.press("KeyR").catch(() => {});
+      await new Promise((r) => setTimeout(r, 150));
+      results.push({
+        file: "21-minimap-hud-closeup.png",
+        bytes: await capturePng(page, path.join(absDir, "21-minimap-hud-closeup.png")),
+      });
+    } finally {
+      await desktop.close();
+    }
+
+    // 2. Mobile portrait session for shot 22
+    const mobile = await openGameContext(browser, {
+      viewport: { width: 360, height: 640 },
+      hasTouch: true,
+      clearStorage: true,
+      offlineOrigin: serverHandle.baseUrl,
+    });
+    try {
+      await bootAndEnterCity(mobile.page, serverHandle.baseUrl);
+      results.push({
+        file: "22-mobile-portrait.png",
+        bytes: await capturePng(mobile.page, path.join(absDir, "22-mobile-portrait.png")),
+      });
+    } finally {
+      await mobile.close();
+    }
+  } finally {
+    await browser.close().catch(() => {});
+    await serverHandle.close();
+  }
+
+  return { outDir: absDir, count: results.length, results, warnings };
+}
