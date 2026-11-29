@@ -209,12 +209,18 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
     if (dist < 7.0) {
       await releaseAllInputs(page);
       await page.evaluate(() => window.GraveGainGame.toggleVehicle());
-      await waitForAnimationFrames(page, 4);
-      snap = await requireTelemetry(page);
-      if (snap.mode === "driving") {
+      // Starter cars now use the 1.2s hotwire flow. Stay still long enough
+      // for either a direct entry or the hotwire timer to complete.
+      const enteredSnap = await waitForCondition(async () => {
+        const current = await requireTelemetry(page);
+        return current?.mode === "driving" ? current : null;
+      }, 1800, 80, "vehicle entry / hotwire").catch(() => null);
+      if (enteredSnap) {
+        snap = enteredSnap;
         entered = true;
         break;
       }
+      continue;
     }
     await page.keyboard.down("KeyW");
     await page.keyboard.down("ShiftLeft");

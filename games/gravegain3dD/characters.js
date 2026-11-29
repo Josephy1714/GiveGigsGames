@@ -155,7 +155,7 @@ export function createCharacterManager(scene, city) {
   boxInst(playerJacket, playerAvatar.root, -0.38, 1.52, 0, 0.24, 0.12, 0.28);
   boxInst(playerJacket, playerAvatar.root, 0.38, 1.52, 0, 0.24, 0.12, 0.28);
   // Slice 3 muzzle-flash quad: toggled on fire, auto-hidden after 60ms
-  const muzzleFlash = BABYLON.MeshBuilder.CreateBox('player-muzzle-flash', { width: 0.34, height: 0.34, depth: 0.01 }, scene);
+  const muzzleFlash = BABYLON.MeshBuilder.CreatePlane('player-muzzle-flash', { width: 0.34, height: 0.34 }, scene);
   muzzleFlash.material = muzzleFlashMat;
   muzzleFlash.parent = weaponMesh;
   muzzleFlash.position.set(0, 0.01, 0.44);

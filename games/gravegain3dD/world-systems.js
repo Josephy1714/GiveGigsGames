@@ -394,15 +394,16 @@ export function createWorldSystems(scene, city = null) {
     }
   }
 
-  // ---- Slice 8: 2 pooled headlight DirectionalLights + translucent cones (alpha 0.20) ----
+  // ---- Slice 8: 2 pooled headlight SpotLights + translucent cones (alpha 0.20) ----
   // Slot 0 follows the player vehicle, slot 1 the nearest cop car. Reuses the
   // existing shuttle/drone palette; no new imports.
   const headConeMat = mkMat('ws-headcone', [1.0, 0.95, 0.82], [1.0, 0.92, 0.72], 0.20);
   const headSpots = [];
   const headCones = [];
   for (let i = 0; i < 2; i++) {
-    const spot = new BABYLON.DirectionalLight('ws-headlight-' + i,
-      new BABYLON.Vector3(0, -1, 0.2), scene);
+    const spot = new BABYLON.SpotLight('ws-headlight-' + i,
+      new BABYLON.Vector3(0, -10, 0), new BABYLON.Vector3(0, -1, 0.2),
+      Math.PI / 3.4, 2, scene);
     spot.diffuse = new BABYLON.Color3(1.0, 0.95, 0.82);
     spot.specular = new BABYLON.Color3(1.0, 1.0, 1.0);
     spot.intensity = 0;
@@ -434,6 +435,7 @@ export function createWorldSystems(scene, city = null) {
       const fx = Math.sin(rotY);
       const fz = Math.cos(rotY);
       const py = v.pos.y || 0;
+      spot.position.set(v.pos.x + fx * 2.2, py + 1.2, v.pos.z + fz * 2.2);
       spot.direction.set(fx, -0.18, fz);
       spot.intensity = 0.4 + 1.6 * on;
       cone.setEnabled(true);

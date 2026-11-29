@@ -1181,7 +1181,7 @@ export function buildFuturisticDC(scene) {
     const winPlaneSource = (material) => {
       let src = winPlaneSources.get(material.name);
       if (!src) {
-        src = BABYLON.MeshBuilder.CreateBox('slice6-win-' + material.name, { width: 1, height: 1, depth: 0.01 }, scene);
+        src = BABYLON.MeshBuilder.CreatePlane('slice6-win-' + material.name, { width: 1, height: 1 }, scene);
         src.material = material;
         src.isVisible = false;
         src.isPickable = false;
@@ -1215,7 +1215,7 @@ export function buildFuturisticDC(scene) {
     acSrc.material = M.steel;
     const antSrc = BABYLON.MeshBuilder.CreateCylinder('slice6-ant', { diameter: 0.5, height: 6, tessellation: 8 }, scene);
     antSrc.material = M.steel;
-    const bbSrc = BABYLON.MeshBuilder.CreateBox('slice6-bb', { width: 1, height: 1, depth: 0.01 }, scene);
+    const bbSrc = BABYLON.MeshBuilder.CreatePlane('slice6-bb', { width: 1, height: 1 }, scene);
     bbSrc.material = M.holoBlue;
     for (const s of [acSrc, antSrc, bbSrc]) { s.isVisible = false; s.isPickable = false; s.freezeWorldMatrix(); }
     let acCount = 0;
