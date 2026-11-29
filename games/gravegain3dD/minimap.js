@@ -1,5 +1,5 @@
 // GraveGain3dD: GTA-Style 2D Minimap Radar & Full Interactive Washington, D.C. Map
-import { ROADS, LANDMARKS, GARAGES, KIOSKS, WORLD_BOUNDS, buildRoadGraph } from './city-data.js';
+import { ROADS, LANDMARKS, GARAGES, KIOSKS, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph } from './city-data.js';
 
 const DISTRICT_LABELS = [
   { name: 'NATIONAL MALL', x: -68, z: 22 },
@@ -10,6 +10,19 @@ const DISTRICT_LABELS = [
   { name: 'NEO-PENTAGON', x: -142, z: -168 },
   { name: 'PAD 420', x: 158, z: -194 }
 ];
+
+// Slice 9: colorblind-safe palette toggle for the heat ring + GPS route line.
+// Standard keeps the legacy yellow route / red heat; colorblind uses Okabe-Ito
+// blue (route) + vermillion/amber (heat/ghost), both readable under deuteranopia.
+const ROUTE_PALETTES = {
+  standard: { route: '#facc15', heat: '#ef4444', ghost: '#f87171' },
+  colorblind: { route: '#0072B2', heat: '#D55E00', ghost: '#E69F00' }
+};
+
+const HIJACK_RADIUS = 7.2;
+const ROUTE_RECOMPUTE_HZ = 2; // Slice 9: findRoadRoute runs at most 2Hz, never per-frame.
+const ROUTE_CACHE_TTL = 1 / ROUTE_RECOMPUTE_HZ;
+const ROUTE_WAYPOINT_MOVE_M = 4; // Cache survives until the waypoint moves more than 4m.
 
 function projectOntoRoad(nodes, point) {
   let closest = null;
@@ -120,6 +133,37 @@ export function createMinimap(miniCanvas, fullCanvas) {
 
   const roadNodes = buildRoadGraph();
 
+  // ---- Slice 9 addon state (additive; defaults reproduce legacy behavior) ----
+  let northUp = true; // true = north-up radar; false = heading-up (world rotates, arrow points up).
+  let colorblindMode = false; // true = Okabe-Ito safe heat ring + route line.
+  let radarZoom = 1; // minimap zoom-scale multiplier (0.5..3).
+  let cachedRoute = null;
+  let cachedRouteKey = '';
+  let cachedRouteAt = -Infinity;
+  let cachedWaypoint = null;
+  let lastSidebarAt = -Infinity;
+
+  const palette = () => (colorblindMode ? ROUTE_PALETTES.colorblind : ROUTE_PALETTES.standard);
+  const nowOf = (state) => (state && typeof state.time === 'number' ? state.time : performance.now() / 1000);
+  const wantedOf = (state) => (state ? (state.wantedLevel ?? state.wanted ?? 0) : 0);
+
+  // Slice 9: fare + gig-step routing shares the drawWaypointRoute path.
+  // Explicit waypoint wins (main.js already merges taxi/gig/custom into it);
+  // otherwise fall back to the taxi fare spot, then any gig/objective/custom step.
+  function resolveRouteTarget(state) {
+    if (!state) return null;
+    if (state.waypoint) return state.waypoint;
+    const spot = state.taxiJob && state.taxiJob.spot;
+    if (spot && typeof spot.x === 'number' && typeof spot.z === 'number') {
+      return { x: spot.x, z: spot.z, color: '#facc15' };
+    }
+    for (const key of ['gigStep', 'objective', 'activeObjective', 'customWaypoint']) {
+      const c = state[key];
+      if (c && typeof c.x === 'number' && typeof c.z === 'number') return c;
+    }
+    return null;
+  }
+
   function drawGpsLine(ctx, points, color, dash, dashOffset, lineWidth) {
     ctx.save();
     ctx.strokeStyle = color || '#facc15';
@@ -144,14 +188,43 @@ export function createMinimap(miniCanvas, fullCanvas) {
   }
 
   function drawWaypointRoute(ctx, state, toScreen, directEnd, dash, speed, width) {
-    const route = state.playerVehicle && !state.playerVehicle.spec.canFly
-      ? findRoadRoute(roadNodes, state.playerPos, state.waypoint)
-      : null;
+    const target = resolveRouteTarget(state);
+    if (!target || !state.playerPos) return null;
+    const color = target.color || palette().route;
+    // Ground-only road routing; VTOL cabs fly straight. Guards missing spec hooks.
+    const spec = state.playerVehicle ? state.playerVehicle.spec : null;
+    const useRoad = Boolean(state.playerVehicle && spec && !spec.canFly);
+    let route = null;
+    if (useRoad) {
+      // Slice 9 re-route throttle: recompute Dijkstra at most 2Hz and keep the
+      // cached route until the waypoint moves more than 4m. Never per-frame.
+      const now = nowOf(state);
+      const key = Math.round(target.x * 10) + ':' + Math.round(target.z * 10);
+      const moved = cachedWaypoint ? Math.hypot(target.x - cachedWaypoint.x, target.z - cachedWaypoint.z) : Infinity;
+      const fresh = cachedRoute && key === cachedRouteKey && moved <= ROUTE_WAYPOINT_MOVE_M && (now - cachedRouteAt) < ROUTE_CACHE_TTL;
+      if (fresh) {
+        route = cachedRoute;
+      } else {
+        route = findRoadRoute(roadNodes, state.playerPos, target);
+        cachedRoute = route;
+        cachedRouteKey = key;
+        cachedRouteAt = now;
+        cachedWaypoint = { x: target.x, z: target.z };
+      }
+    }
+    const end = directEnd || toScreen(target.x, target.z);
     const points = route
       ? route.map(point => toScreen(point.x, point.z))
-      : [toScreen(state.playerPos.x, state.playerPos.z), directEnd];
-    drawGpsLine(ctx, points, state.waypoint.color, route ? [] : dash, -(state.time || 0) * speed, width);
+      : [toScreen(state.playerPos.x, state.playerPos.z), end];
+    drawGpsLine(ctx, points, color, route ? [] : dash, -(state.time || 0) * speed, width);
     return route;
+  }
+
+  function clearRouteCache() {
+    cachedRoute = null;
+    cachedRouteKey = '';
+    cachedRouteAt = -Infinity;
+    cachedWaypoint = null;
   }
 
   function drawDrones(ctx, drones, toScreen, time, maxW, maxH, baseRadius = 4.6) {
@@ -181,6 +254,184 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Slice 9: Metro-Sec foot-officer sight-cone wedges (translucent; red while wanted).
+  function drawSightCones(ctx, cops, toScreen, scale, wanted) {
+    if (!Array.isArray(cops) || cops.length === 0) return;
+    for (const cop of cops) {
+      if (!cop || cop.active === false) continue;
+      const cx = cop.pos ? cop.pos.x : cop.x;
+      const cz = cop.pos ? cop.pos.z : cop.z;
+      if (typeof cx !== 'number' || typeof cz !== 'number') continue;
+      const yaw = cop.rotY ?? cop.yaw ?? 0;
+      const range = cop.sightRange ?? cop.viewDist ?? 18;
+      const fov = cop.fov ?? (Math.PI / 3);
+      const p = toScreen(cx, cz);
+      const dx = Math.sin(yaw);
+      const dy = -Math.cos(yaw);
+      const base = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.globalAlpha = wanted > 0 ? 0.26 : 0.12;
+      ctx.fillStyle = wanted > 0 ? palette().heat : '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.arc(p.x, p.y, Math.max(4, range * scale), base - fov / 2, base + fov / 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // Slice 9: nearest enterable vehicle within hijack range (7.2m) for the outline.
+  function nearestEnterableVehicle(state) {
+    if (!state || !Array.isArray(state.vehicles) || !state.playerPos) return null;
+    let best = null;
+    let bestDist = HIJACK_RADIUS;
+    for (const v of state.vehicles) {
+      if (!v || v === state.playerVehicle || v.driver === 'player') continue;
+      const vx = v.pos ? v.pos.x : v.x;
+      const vz = v.pos ? v.pos.z : v.z;
+      if (typeof vx !== 'number' || typeof vz !== 'number') continue;
+      if (typeof v.hp === 'number' && v.hp <= 0) continue;
+      const d = Math.hypot(vx - state.playerPos.x, vz - state.playerPos.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = v;
+      }
+    }
+    return best;
+  }
+
+  function drawHijackOutline(ctx, state, toScreen, time) {
+    const target = nearestEnterableVehicle(state);
+    if (!target) return;
+    const vx = target.pos ? target.pos.x : target.x;
+    const vz = target.pos ? target.pos.z : target.z;
+    const p = toScreen(vx, vz);
+    const pulse = 0.5 + 0.5 * Math.sin((time || 0) * 9);
+    ctx.save();
+    ctx.strokeStyle = '#fde047';
+    ctx.globalAlpha = 0.65 + pulse * 0.35;
+    ctx.lineWidth = 2;
+    if (target.spec && target.spec.canFly) {
+      ctx.translate(p.x, p.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.strokeRect(-5.5, -5.5, 11, 11);
+    } else {
+      ctx.strokeRect(p.x - 5.5, p.y - 5.5, 11, 11);
+    }
+    ctx.restore();
+  }
+
+  // Slice 9: heat layer — pulsing red ring scaled by wanted stars + lastKnownPos
+  // ghost blip while Metro-Sec is searching.
+  function drawHeatLayer(ctx, state, toScreen, W, H) {
+    if (!state || !state.playerPos) return;
+    const wanted = wantedOf(state);
+    const time = state.time || 0;
+    if (wanted > 0) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 6);
+      const r = (12 + wanted * 5) * radarZoom + pulse * 3;
+      ctx.save();
+      ctx.strokeStyle = palette().heat;
+      ctx.globalAlpha = 0.55 + pulse * 0.35;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 4]);
+      ctx.lineDashOffset = -time * 22;
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const lkp = state.lastKnownPos;
+    const searching = state.heatState === 'search' || (state.searchTimer || 0) > 0 || (state.wantedCooldown || 0) > 0;
+    if (lkp && typeof lkp.x === 'number' && typeof lkp.z === 'number' && searching) {
+      const p = toScreen(lkp.x, lkp.z);
+      if (p.x < -14 || p.x > W + 14 || p.y < -14 || p.y > H + 14) return;
+      const blink = Math.floor(time * 3) % 2 === 0;
+      ctx.save();
+      ctx.strokeStyle = palette().ghost;
+      ctx.globalAlpha = blink ? 0.95 : 0.45;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = palette().ghost;
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('?', p.x, p.y + 3.2);
+      ctx.restore();
+    }
+  }
+
+  function cloakPriceFor(state) {
+    const wanted = wantedOf(state);
+    const base = (ECONOMY && ECONOMY.cloakBase) || 75;
+    const perStar = (ECONOMY && ECONOMY.cloakPerStar) || 60;
+    return Math.max(base, wanted * perStar);
+  }
+
+  function drawWrenchGlyph(ctx, x, y, size, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = '#f8fafc';
+    ctx.lineWidth = Math.max(1.2, size * 0.18);
+    ctx.lineCap = 'round';
+    // Open-end wrench: small arc jaw + handle.
+    ctx.beginPath();
+    ctx.arc(x - size * 0.12, y - size * 0.14, size * 0.3, Math.PI * 0.75, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - size * 0.02, y - size * 0.02);
+    ctx.lineTo(x + size * 0.3, y + size * 0.32);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Slice 9: garage wrench icons dim when cash < price or garageCooldown is
+  // active; kiosk bribe icon states reflect affordability/availability.
+  function drawServiceStates(ctx, state, toScreen) {
+    if (!state) return;
+    const cash = state.cash ?? state.money ?? Infinity;
+    const price = cloakPriceFor(state);
+    const cooling = (state.garageCooldown || 0) > 0;
+    const garageOk = cash >= price && !cooling;
+    for (const g of GARAGES) {
+      const p = toScreen(g.x, g.z);
+      drawWrenchGlyph(ctx, p.x, p.y, 8, garageOk ? 1 : 0.32);
+      if (!garageOk) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.8)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x - 6, p.y + 6);
+        ctx.lineTo(p.x + 6, p.y - 6);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+    const wanted = wantedOf(state);
+    const bribeCost = (ECONOMY && ECONOMY.bribeCost) || 200;
+    for (const k of KIOSKS) {
+      if (!k.services || !k.services.includes('bribe')) continue;
+      const p = toScreen(k.x, k.z);
+      // Bribes only clear heat while searching/evading, never mid-pursuit.
+      const bribable = wanted > 0 && (state.heatState === 'search' || state.heatState === 'evaded') && cash >= bribeCost;
+      ctx.save();
+      ctx.globalAlpha = bribable ? 1 : 0.4;
+      ctx.fillStyle = bribable ? '#22c55e' : '#64748b';
+      ctx.font = 'bold 8px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.beginPath();
+      ctx.arc(p.x + 5, p.y - 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#020617';
+      ctx.fillText('$', p.x + 5, p.y - 2.2);
       ctx.restore();
     }
   }
@@ -241,10 +492,111 @@ export function createMinimap(miniCanvas, fullCanvas) {
     }
   }
 
+  // Slice 9: clamp an off-screen POI to the radar edge + outward angle for the arrow.
+  function clampToRadarEdge(p, W, H) {
+    const dx = p.x - W * 0.5;
+    const dy = p.y - H * 0.5;
+    const maxR = W * 0.44;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= maxR) return { p, clamped: false, angle: Math.atan2(dy, dx) };
+    return {
+      p: { x: W * 0.5 + (dx / dist) * maxR, y: H * 0.5 + (dy / dist) * maxR },
+      clamped: true,
+      angle: Math.atan2(dy, dx)
+    };
+  }
+
+  function drawEdgeArrow(ctx, p, angle, color) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(angle + Math.PI / 2);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(5, 5);
+    ctx.lineTo(-5, 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Slice 9: GPS HUD — turn arrow + distance readout in #gps-instruction/#gps-turn.
+  // Main.js also writes #gps-instruction with the same label format, so writes are idempotent.
+  function updateGpsHud(instruction) {
+    if (typeof document === 'undefined') return;
+    const label = instruction
+      ? instruction.action + (Math.round(instruction.distance / 5) * 5 > 0 ? ' - ' + Math.round(instruction.distance / 5) * 5 + ' m' : '')
+      : '';
+    const hint = document.getElementById('gps-instruction');
+    if (hint && hint.textContent !== label) hint.textContent = label;
+    if (hint) hint.classList.toggle('hidden', !instruction);
+    const turn = document.getElementById('gps-turn');
+    if (!turn) return;
+    const action = instruction ? instruction.action.toLowerCase() : '';
+    const arrow = !instruction ? '' : action.includes('left') ? '◀' : action.includes('right') ? '▶' : '▲';
+    if (turn.textContent !== arrow) turn.textContent = arrow;
+    turn.classList.toggle('hidden', !instruction);
+  }
+
+  function gigRequireVehicle(m) {
+    if (!m || !Array.isArray(m.steps)) return 'any';
+    for (const s of m.steps) {
+      if (s && s.requireVehicle) return s.requireVehicle;
+    }
+    return 'any';
+  }
+
+  // Slice 9: full-map sidebar companion — gig board list (title/giver/reward/
+  // requireVehicle/cooldown) + custom waypoint + fare history. Sidebar-only DOM
+  // inside .map-sidebar; never touches or replaces the map canvas.
+  function refreshMapSidebar(state) {
+    if (typeof document === 'undefined' || !state) return;
+    const sidebar = document.querySelector('.map-sidebar');
+    if (!sidebar) return;
+    let box = document.getElementById('slice9-gig-board');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'slice9-gig-board';
+      box.className = 'slice9-board';
+      sidebar.appendChild(box);
+    }
+    const timers = state.activeGigTimers || state.gigCooldowns || {};
+    const offers = state.gigOffers || [];
+    const done = state.completedMissions || [];
+    const rows = (Array.isArray(MISSIONS) ? MISSIONS : []).map((m) => {
+      const cd = Math.ceil(timers[m.id] || 0);
+      const status = state.activeMissionIdx >= 0 && MISSIONS[state.activeMissionIdx] && MISSIONS[state.activeMissionIdx].id === m.id
+        ? 'ACTIVE'
+        : cd > 0 ? ('COOLDOWN ' + cd + 'S')
+        : done.includes(m.id) ? 'DONE — REPLAYABLE'
+        : offers.includes(m.id) ? 'OFFERED' : 'LOCKED';
+      const req = gigRequireVehicle(m);
+      return '<div class="slice9-gig" data-gig="' + m.id + '">' +
+        '<strong>' + m.title + '</strong>' +
+        '<span>' + m.giver + ' — $' + m.reward + ' — vehicle: ' + req + ' — ' + status + '</span>' +
+        '</div>';
+    }).join('');
+    const cw = state.customWaypoint;
+    const cwRow = '<div class="slice9-waypoint">CUSTOM WAYPOINT: ' +
+      (cw && typeof cw.x === 'number' ? '(' + Math.round(cw.x) + ', ' + Math.round(cw.z) + ')' : 'none — click the map to set a GPS pin') +
+      '</div>';
+    const fares = Array.isArray(state.fareHistory) ? state.fareHistory : (Array.isArray(state.completedFares) ? state.completedFares : []);
+    const fareRows = fares.length === 0
+      ? '<div class="slice9-fare">No fares yet — run a cyber-cab fare [T].</div>'
+      : fares.slice(-6).reverse().map((f) => '<div class="slice9-fare">' +
+        (f.label || f.pickup || f.from || 'Fare') + ' → ' + (f.dropoff || f.to || '') +
+        ' — $' + (f.fare ?? f.meter ?? 0) + (f.rating ? ' — ★' + Number(f.rating).toFixed(1) : '') + '</div>').join('');
+    const html = '<h4>FIXER BOARD (LIVE)</h4>' + rows + cwRow + '<h4>FARE HISTORY</h4>' + fareRows;
+    if (box.innerHTML !== html) box.innerHTML = html;
+  }
+
   function drawMinimap(state) {
     const W = miniCanvas.width;
     const H = miniCanvas.height;
-    const scale = 0.62; // World units -> radar pixels
+    const scale = 0.62 * radarZoom; // Slice 9: zoom-scale multiplier (default 1).
     const px = state.playerPos.x;
     const pz = state.playerPos.z;
 
@@ -254,7 +606,19 @@ export function createMinimap(miniCanvas, fullCanvas) {
     });
 
     mctx.save();
+    // Base fill stays unrotated so heading-up mode never leaves bare corners.
+    mctx.fillStyle = '#0d1522';
+    mctx.fillRect(0, 0, W, H);
+    // Slice 9 north-up toggle: heading-up rotates the world so the arrow points up.
+    if (!northUp) {
+      mctx.translate(W * 0.5, H * 0.5);
+      mctx.rotate(-(state.playerYaw || 0));
+      mctx.translate(-W * 0.5, -H * 0.5);
+    }
     drawWorldGeometry(mctx, toScreen, scale);
+
+    // Slice 9 service affordability overlays (wrench dim + kiosk bribe state).
+    drawServiceStates(mctx, state, toScreen);
 
     // Nearby Vehicles (Squares for regular cars, Diamonds for flying cars)
     for (const v of state.vehicles) {
@@ -278,6 +642,12 @@ export function createMinimap(miniCanvas, fullCanvas) {
         mctx.fillRect(p.x - 2, p.y - 2, 4, 4);
       }
     }
+
+    // Slice 9: hijack outline on the nearest enterable vehicle within 7.2m.
+    drawHijackOutline(mctx, state, toScreen, state.time);
+
+    // Slice 9: cop sight-cone wedges under the foot-officer blips.
+    drawSightCones(mctx, state.cops, toScreen, scale, wantedOf(state));
 
     // Active Metro-Sec Foot Officers
     for (const cop of state.cops) {
@@ -304,30 +674,43 @@ export function createMinimap(miniCanvas, fullCanvas) {
 
     let instruction = null;
 
-    // Active Mission / Taxi Waypoint (clamped to radar edge if off-screen!)
-    if (state.waypoint) {
-      let p = toScreen(state.waypoint.x, state.waypoint.z);
-      const dx = p.x - W * 0.5;
-      const dy = p.y - H * 0.5;
-      const maxR = W * 0.44;
-      const dist = Math.hypot(dx, dy);
-      if (dist > maxR) {
-        p = { x: W * 0.5 + (dx / dist) * maxR, y: H * 0.5 + (dy / dist) * maxR };
+    // Slice 9: remaining gig-step dots share the route color (guarded, optional).
+    if (Array.isArray(state.gigSteps)) {
+      for (const step of state.gigSteps) {
+        if (!step || typeof step.x !== 'number' || typeof step.z !== 'number') continue;
+        const edge = clampToRadarEdge(toScreen(step.x, step.z), W, H);
+        mctx.fillStyle = step.color || palette().route;
+        mctx.beginPath();
+        mctx.arc(edge.p.x, edge.p.y, 2.4, 0, Math.PI * 2);
+        mctx.fill();
       }
-      instruction = getRoadInstruction(drawWaypointRoute(mctx, state, toScreen, p, [5, 4], 18, 2));
+    }
+
+    // Active Mission / Taxi / Gig-step Waypoint (clamped to radar edge if off-screen!)
+    const navTarget = resolveRouteTarget(state);
+    if (navTarget) {
+      const raw = toScreen(navTarget.x, navTarget.z);
+      const edge = clampToRadarEdge(raw, W, H);
+      const qp = edge.p;
+      instruction = getRoadInstruction(drawWaypointRoute(mctx, state, toScreen, qp, [5, 4], 18, 2));
       const pulse = 5.5 + Math.sin(state.time * 6) * 1.5;
-      mctx.fillStyle = state.waypoint.color || '#facc15';
+      mctx.fillStyle = navTarget.color || palette().route;
       mctx.strokeStyle = '#020617';
       mctx.lineWidth = 2;
       mctx.beginPath();
-      mctx.arc(p.x, p.y, pulse, 0, Math.PI * 2);
+      mctx.arc(qp.x, qp.y, pulse, 0, Math.PI * 2);
       mctx.fill();
       mctx.stroke();
+      // Slice 9: off-screen gig/fare arrow clamps to the radar edge.
+      if (edge.clamped) drawEdgeArrow(mctx, edge.p, edge.angle, navTarget.color || palette().route);
     }
+
+    // Slice 9: heat layer (pulsing wanted ring + search ghost blip).
+    drawHeatLayer(mctx, state, toScreen, W, H);
 
     // Player Directional Arrow at Center
     mctx.translate(W * 0.5, H * 0.5);
-    mctx.rotate(state.playerYaw);
+    mctx.rotate(northUp ? state.playerYaw : 0);
     mctx.fillStyle = '#38bdf8';
     mctx.strokeStyle = '#ffffff';
     mctx.lineWidth = 1.6;
@@ -341,10 +724,17 @@ export function createMinimap(miniCanvas, fullCanvas) {
     mctx.stroke();
     mctx.restore();
 
-    // North indicator
+    // North indicator (orbits the dial in heading-up mode)
+    const yaw = state.playerYaw || 0;
+    const nPos = northUp
+      ? { x: W * 0.5 - 3.5, y: 11 }
+      : { x: W * 0.5 + Math.sin(yaw) * (H * 0.5 - 12) - 3.5, y: H * 0.5 - Math.cos(yaw) * (H * 0.5 - 12) };
     mctx.fillStyle = '#e2e8f0';
     mctx.font = 'bold 10px system-ui, sans-serif';
-    mctx.fillText('N', W * 0.5 - 3.5, 11);
+    mctx.fillText('N', nPos.x, nPos.y);
+
+    // Slice 9: GPS turn-arrow + distance readout HUD hooks.
+    updateGpsHud(instruction);
     return instruction;
   }
 
@@ -419,6 +809,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
     fctx.save();
     drawWorldGeometry(fctx, toScreen, scale);
 
+    // Slice 9: affordability overlays carry over to the tactical map.
+    drawServiceStates(fctx, state || {}, toScreen);
+
     // Crisp District Zone Labels
     fctx.save();
     fctx.font = '700 11px system-ui, sans-serif';
@@ -450,19 +843,52 @@ export function createMinimap(miniCanvas, fullCanvas) {
     // Active Drones on Tactical Map
     drawDrones(fctx, state.drones, toScreen, state.time, W, H, 5.2);
 
+    // Slice 9: search ghost blip on the tactical map while Metro-Sec hunts.
+    const lkp = state.lastKnownPos;
+    const searching = state.heatState === 'search' || (state.searchTimer || 0) > 0;
+    if (lkp && typeof lkp.x === 'number' && searching) {
+      const p = toScreen(lkp.x, lkp.z);
+      fctx.save();
+      fctx.strokeStyle = palette().ghost;
+      fctx.lineWidth = 2;
+      fctx.setLineDash([5, 4]);
+      fctx.beginPath();
+      fctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+      fctx.stroke();
+      fctx.setLineDash([]);
+      fctx.fillStyle = palette().ghost;
+      fctx.font = 'bold 11px system-ui, sans-serif';
+      fctx.textAlign = 'center';
+      fctx.fillText('?', p.x, p.y + 4);
+      fctx.restore();
+    }
+
     const pp = toScreen(state.playerPos.x, state.playerPos.z);
 
-    // Waypoint + Dashed GPS Navigation Line
-    if (state.waypoint) {
-      const p = toScreen(state.waypoint.x, state.waypoint.z);
+    // Waypoint + Dashed GPS Navigation Line (fare/gig steps share this path)
+    const navTarget = resolveRouteTarget(state);
+    if (navTarget) {
+      const p = toScreen(navTarget.x, navTarget.z);
       drawWaypointRoute(fctx, state, toScreen, p, [8, 6], 24, 2.4);
-      fctx.fillStyle = state.waypoint.color || '#facc15';
+      fctx.fillStyle = navTarget.color || palette().route;
       fctx.strokeStyle = '#020617';
       fctx.lineWidth = 2;
       fctx.beginPath();
       fctx.arc(p.x, p.y, 7, 0, Math.PI * 2);
       fctx.fill();
       fctx.stroke();
+    }
+
+    // Slice 9: remaining gig-step dots on the tactical map.
+    if (Array.isArray(state.gigSteps)) {
+      for (const step of state.gigSteps) {
+        if (!step || typeof step.x !== 'number' || typeof step.z !== 'number') continue;
+        const p = toScreen(step.x, step.z);
+        fctx.fillStyle = step.color || palette().route;
+        fctx.beginPath();
+        fctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        fctx.fill();
+      }
     }
 
     // Player Marker
@@ -474,6 +900,14 @@ export function createMinimap(miniCanvas, fullCanvas) {
     fctx.fill();
     fctx.stroke();
     fctx.restore();
+
+    // Slice 9: sidebar companion (gig board + custom waypoint + fare history),
+    // throttled to 1Hz; sidebar-only DOM, never a map replacement.
+    const now = nowOf(state);
+    if (now - lastSidebarAt >= 1) {
+      lastSidebarAt = now;
+      try { refreshMapSidebar(state); } catch { /* DOM optional */ }
+    }
   }
 
   function fullMapScreenToWorld(clientX, clientY) {
@@ -485,5 +919,24 @@ export function createMinimap(miniCanvas, fullCanvas) {
     return { x: Math.round(wx), z: Math.round(wz) };
   }
 
-  return { drawMinimap, drawFullMap, fullMapScreenToWorld, fullMapPoint, zoomFullMap, panFullMap, findFullMapService };
+  return {
+    drawMinimap,
+    drawFullMap,
+    fullMapScreenToWorld,
+    fullMapPoint,
+    zoomFullMap,
+    panFullMap,
+    findFullMapService,
+    // Slice 9 hooks (all optional for main.js; guarded reads keep old calls safe).
+    setNorthUp: (v) => { northUp = v !== false; },
+    toggleNorthUp: () => { northUp = !northUp; return northUp; },
+    isNorthUp: () => northUp,
+    setColorblindMode: (v) => { colorblindMode = v === true; clearRouteCache(); },
+    toggleColorblindMode: () => { colorblindMode = !colorblindMode; clearRouteCache(); return colorblindMode; },
+    isColorblindMode: () => colorblindMode,
+    setRadarZoom: (z) => { radarZoom = Math.max(0.5, Math.min(3, Number(z) || 1)); },
+    getRadarZoom: () => radarZoom,
+    refreshMapSidebar,
+    clearRouteCache
+  };
 }

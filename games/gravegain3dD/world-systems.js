@@ -213,6 +213,50 @@ export function createWorldSystems(scene, city = null) {
     }
   }
 
+  // ---- Slice 8: pooled neon-rain splash quads (near-camera only, <= 40m) ----
+  // Flat ground quads that flicker where streaks land. Positions are always
+  // recycled within 30m of the camera, so nothing ever renders past 40m.
+  const splashMat = mkMat('ws-splash', [0.6, 0.9, 1.0], [0.5, 0.85, 1.0], 0.5);
+  const splashSrc = BABYLON.MeshBuilder.CreateGround('rd-splash-src', { width: 0.6, height: 0.6 }, scene);
+  splashSrc.material = splashMat;
+  splashSrc.isVisible = false;
+  splashSrc.isPickable = false;
+  const splashes = [];
+  for (let i = 0; i < 24; i++) {
+    const m = splashSrc.createInstance('rd-splash-' + i);
+    m.isPickable = false;
+    m.setEnabled(false);
+    splashes.push({
+      mesh: m,
+      ox: (Math.random() - 0.5) * 60,
+      oz: (Math.random() - 0.5) * 60,
+      life: Math.random() * 0.35,
+      maxLife: 0.35
+    });
+  }
+
+  function updateSplashes(dt, playerPos, camPos) {
+    const cx = camPos ? camPos.x : playerPos.x;
+    const cz = camPos ? camPos.z : playerPos.z;
+    for (const s of splashes) {
+      if (!rainEnabled) { s.mesh.setEnabled(false); continue; }
+      s.mesh.setEnabled(true);
+      s.life -= dt;
+      if (s.life <= 0) {
+        s.life = s.maxLife = 0.22 + Math.random() * 0.22;
+        // Recycle strictly within 30m of the camera (never past 40m).
+        const a = Math.random() * Math.PI * 2;
+        const r = 4 + Math.random() * 26;
+        s.ox = Math.cos(a) * r;
+        s.oz = Math.sin(a) * r;
+      }
+      const frac = Math.max(0, s.life / s.maxLife);
+      s.mesh.position.set(cx + s.ox, playerPos.y + 0.08, cz + s.oz);
+      s.mesh.scaling.set(0.5 + (1 - frac) * 1.6, 1, 0.5 + (1 - frac) * 1.6);
+    }
+    splashMat.alpha = rainEnabled ? 0.28 + roadWetness * 0.22 : 0;
+  }
+
   // ---- 4. Pooled 3D VFX Burst Particles (Explosions, Sparks, Boost Exhaust, Smoke) ----
   const vfxSrcFire = BABYLON.MeshBuilder.CreateBox('vfx-f', { size: 0.55 }, scene);
   vfxSrcFire.material = vfxFire; vfxSrcFire.isVisible = false; vfxSrcFire.isPickable = false;
@@ -221,17 +265,69 @@ export function createWorldSystems(scene, city = null) {
   const vfxSrcSmoke = BABYLON.MeshBuilder.CreateBox('vfx-s', { size: 0.72 }, scene);
   vfxSrcSmoke.material = vfxSmoke; vfxSrcSmoke.isVisible = false; vfxSrcSmoke.isPickable = false;
 
-  const particles = [];
+  // ---- Slice 8: single pooled VFX free-list (cap 60 live, shared muzzle pool) ----
+  // One free-list across the vfxFire/vfxCyan/vfxSmoke mats; dead slots are
+  // recycled via setEnabled(false). Gunfire outranks explosions/smoke when full
+  // (only a kind-mismatched steal disposes its single instance to rebuild it).
+  const VFX_CAP = 60;
+  const vfxLive = [];
+  const vfxFree = [];
+  let vfxSeq = 0;
+  const vfxSrcFor = (kind) => kind === 'cyan' ? vfxSrcCyan : kind === 'smoke' ? vfxSrcSmoke : vfxSrcFire;
+
+  function vfxAcquire(kind) {
+    for (let i = vfxFree.length - 1; i >= 0; i--) {
+      if (vfxFree[i].kind === kind) return vfxFree.splice(i, 1)[0];
+    }
+    if (vfxLive.length + vfxFree.length < VFX_CAP) {
+      const mesh = vfxSrcFor(kind).createInstance('vp-' + (vfxSeq++ % 512));
+      mesh.isPickable = false;
+      return { mesh, kind };
+    }
+    return null;
+  }
+
+  function vfxEvictForGunfire() {
+    // Steal the oldest non-gunfire slot (smoke/explosion) so gunfire stays live.
+    for (let i = 0; i < vfxLive.length; i++) {
+      if (!vfxLive[i].gunfire) return vfxLive.splice(i, 1)[0];
+    }
+    return vfxLive.length ? vfxLive.shift() : null;
+  }
 
   function spawnParticle(kind, x, y, z, vx, vy, vz, life, scale = 1, gravity = -12) {
-    if (particles.length > 140) return;
-    const src = kind === 'cyan' ? vfxSrcCyan : kind === 'smoke' ? vfxSrcSmoke : vfxSrcFire;
-    const mesh = src.createInstance('vp');
-    mesh.position.set(x, y, z);
-    mesh.scaling.setAll(scale);
-    mesh.isPickable = false;
-    particles.push({ mesh, x, y, z, vx, vy, vz, life, maxLife: life, scale, gravity });
+    const k = kind === 'cyan' ? 'cyan' : kind === 'smoke' ? 'smoke' : 'fire';
+    // Gunfire: short-lived cyan tracers + muzzle flashes. Everything else yields.
+    const gunfire = k === 'cyan' || (k === 'fire' && life <= 0.3);
+    let slot = vfxAcquire(k);
+    if (!slot) {
+      if (!gunfire) return; // explosions/smoke drop when the pool is full.
+      slot = vfxEvictForGunfire();
+      if (!slot) return;
+      slot.mesh.dispose();
+      const mesh = vfxSrcFor(k).createInstance('vp-' + (vfxSeq++ % 512));
+      mesh.isPickable = false;
+      slot = { mesh, kind: k };
+    }
+    slot.mesh.setEnabled(true);
+    slot.mesh.position.set(x, y, z);
+    slot.mesh.scaling.setAll(scale);
+    slot.mesh.isPickable = false;
+    slot.x = x; slot.y = y; slot.z = z;
+    slot.vx = vx; slot.vy = vy; slot.vz = vz;
+    slot.life = life; slot.maxLife = life;
+    slot.scale = scale; slot.gravity = gravity;
+    slot.gunfire = gunfire;
+    vfxLive.push(slot);
   }
+
+  function vfxRelease(i) {
+    const slot = vfxLive.splice(i, 1)[0];
+    slot.mesh.setEnabled(false);
+    vfxFree.push(slot);
+  }
+
+  const particles = vfxLive;
 
   function spawnExplosion(pos, power = 1) {
     for (let i = 0; i < 18; i++) {
@@ -298,8 +394,99 @@ export function createWorldSystems(scene, city = null) {
     }
   }
 
+  // ---- Slice 8: 2 pooled headlight SpotLights + translucent cones (alpha 0.20) ----
+  // Slot 0 follows the player vehicle, slot 1 the nearest cop car. Reuses the
+  // existing shuttle/drone palette; no new imports.
+  const headConeMat = mkMat('ws-headcone', [1.0, 0.95, 0.82], [1.0, 0.92, 0.72], 0.20);
+  const headSpots = [];
+  const headCones = [];
+  for (let i = 0; i < 2; i++) {
+    const spot = new BABYLON.SpotLight('ws-headlight-' + i,
+      new BABYLON.Vector3(0, -10, 0), new BABYLON.Vector3(0, -1, 0.2),
+      Math.PI / 3.4, 2, scene);
+    spot.diffuse = new BABYLON.Color3(1.0, 0.95, 0.82);
+    spot.specular = new BABYLON.Color3(1.0, 1.0, 1.0);
+    spot.intensity = 0;
+    const cone = BABYLON.MeshBuilder.CreateCylinder('vfx-headcone-' + i, {
+      diameterTop: 0.5, diameterBottom: 4.2, height: 9, tessellation: 10
+    }, scene);
+    cone.material = headConeMat;
+    cone.isPickable = false;
+    cone.setEnabled(false);
+    headSpots.push(spot);
+    headCones.push(cone);
+  }
+
+  // Duck-typed: works with player/cop vehicle objects ({ pos: Vector3, rotY }).
+  function updateHeadlights(playerVeh, copVeh, daylight = 0.5) {
+    const night = 1 - Math.max(0, Math.min(1, daylight));
+    const on = night > 0.25 ? Math.min(1, (night - 0.25) * 2) : 0;
+    const pair = [playerVeh, copVeh];
+    for (let i = 0; i < 2; i++) {
+      const v = pair[i];
+      const spot = headSpots[i];
+      const cone = headCones[i];
+      if (!v || !v.pos || on <= 0) {
+        spot.intensity = 0;
+        cone.setEnabled(false);
+        continue;
+      }
+      const rotY = v.rotY || 0;
+      const fx = Math.sin(rotY);
+      const fz = Math.cos(rotY);
+      const py = v.pos.y || 0;
+      spot.position.set(v.pos.x + fx * 2.2, py + 1.2, v.pos.z + fz * 2.2);
+      spot.direction.set(fx, -0.18, fz);
+      spot.intensity = 0.4 + 1.6 * on;
+      cone.setEnabled(true);
+      cone.position.set(v.pos.x + fx * 6.2, Math.max(0.6, py + 0.4), v.pos.z + fz * 6.2);
+      cone.rotation.set(Math.PI / 2 - 0.18, rotY, 0);
+    }
+    return on;
+  }
+
+  // ---- Slice 8: high-heat roadblock props (reuse shuttle/drone meshes) ----
+  // Barrier bars (shuttle hull palette) with Metro-Sec eye strips. Shown only
+  // at high heat; hidden otherwise. No new imports, no new materials.
+  const roadblocks = [];
+  for (let i = 0; i < 6; i++) {
+    const bar = BABYLON.MeshBuilder.CreateBox('drone-roadblock-' + i, {
+      width: 3.2, height: 1.1, depth: 0.7
+    }, scene);
+    bar.material = i % 2 ? droneBody : shuttleBody;
+    bar.isPickable = false;
+    const strip = BABYLON.MeshBuilder.CreateBox('drone-roadblock-eye-' + i, {
+      width: 3.3, height: 0.22, depth: 0.74
+    }, scene);
+    strip.material = i % 3 === 2 ? droneEye : shuttleCyan;
+    strip.parent = bar;
+    strip.isPickable = false;
+    bar.setEnabled(false);
+    roadblocks.push(bar);
+  }
+
+  function updateRoadblocks(playerPos, heatState, wantedLevel) {
+    const show = heatState === 'pursuit' && wantedLevel >= 4;
+    for (let i = 0; i < roadblocks.length; i++) {
+      const bar = roadblocks[i];
+      bar.setEnabled(show);
+      if (!show) continue;
+      const a = (i / roadblocks.length) * Math.PI * 2 + 0.35;
+      const bx = playerPos.x + Math.cos(a) * 24;
+      const bz = playerPos.z + Math.sin(a) * 24;
+      bar.position.set(bx, Math.max(0.7, playerPos.y + 0.4), bz);
+      bar.rotation.y = -a + Math.PI / 2;
+    }
+    return show;
+  }
+
   // ---- Frame Update ----
-  function update(dt, t, playerPos, wantedLevel, onDroneShot) {
+  // ctx (6th, optional): heatState string ('clean'|'witnessed'|'pursuit'|
+  // 'search'|'evaded') or an object carrying heatState. Backward compatible:
+  // main.js already passes state.heatState positionally; older 5-arg calls
+  // fall back to the wanted-int ladder.
+  function update(dt, t, playerPos, wantedLevel, onDroneShot, ctx = undefined) {
+    const heatState = typeof ctx === 'string' ? ctx : (ctx && ctx.heatState);
     // 1. Update Skyline Hover-Traffic
     for (const f of flyers) {
       if (f.lane.axis === 'x') {
@@ -334,8 +521,26 @@ export function createWorldSystems(scene, city = null) {
       root.rotation.z = Math.sign(route.speed) * (0.10 + 0.06 * Math.sin(angle));
     }
 
-    // 2. Update Metro-Sec Aerial Pursuit Drones (3★ -> 1, 4★ -> 2, 5★ -> 4)
-    const desiredDrones = wantedLevel >= 5 ? 4 : wantedLevel === 4 ? 2 : wantedLevel === 3 ? 1 : 0;
+    // 2. Update Metro-Sec Aerial Pursuit Drones (3★ -> 1, 4★ -> 2, 5★ -> 4,
+    // Slice 8: heatState drives count + altitude, not just the wanted int)
+    let desiredDrones = wantedLevel >= 5 ? 4 : wantedLevel === 4 ? 2 : wantedLevel === 3 ? 1 : 0;
+    let altBoost = 0;
+    if (heatState) {
+      if (heatState === 'clean' || heatState === 'evaded') {
+        desiredDrones = 0; // stood down: no searchlights while cold/evaded
+      } else if (heatState === 'witnessed') {
+        desiredDrones = Math.max(desiredDrones, 1); // one high scout
+        altBoost = 7;
+      } else if (heatState === 'search') {
+        desiredDrones = Math.max(1, Math.ceil(desiredDrones / 2)); // half stick, high
+        altBoost = 4;
+      } else if (heatState === 'pursuit') {
+        desiredDrones = Math.max(desiredDrones, 2); // full press, low
+        altBoost = 0;
+      }
+    }
+    // Searchlight cones tighten at high heat, idle otherwise (single scalar).
+    coneMat.alpha = heatState === 'pursuit' ? 0.30 : 0.22;
     let activeDrones = 0;
     for (const d of drones) if (d.active) activeDrones++;
 
@@ -361,7 +566,7 @@ export function createWorldSystems(scene, city = null) {
       d.orbitAngle += dt * (0.75 + i * 0.12);
       const targetX = playerPos.x + Math.cos(d.orbitAngle) * 18;
       const targetZ = playerPos.z + Math.sin(d.orbitAngle) * 18;
-      const targetY = 14.5 + Math.sin(t * 2.2 + i) * 1.8;
+      const targetY = 14.5 + altBoost + Math.sin(t * 2.2 + i) * 1.8;
       d.pos.x += (targetX - d.pos.x) * Math.min(1, dt * 2.4);
       d.pos.y += (targetY - d.pos.y) * Math.min(1, dt * 2.4);
       d.pos.z += (targetZ - d.pos.z) * Math.min(1, dt * 2.4);
@@ -401,13 +606,17 @@ export function createWorldSystems(scene, city = null) {
       }
     }
 
-    // 4. Update Pooled VFX Particles
+    // Slice 8: near-camera splash quads + high-heat roadblocks.
+    const camPos = scene.activeCamera ? scene.activeCamera.position : null;
+    updateSplashes(dt, playerPos, camPos);
+    updateRoadblocks(playerPos, heatState, wantedLevel);
+
+    // 4. Update Pooled VFX Particles (free-list recycle, cap 60 live)
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
       if (p.life <= 0) {
-        p.mesh.dispose();
-        particles.splice(i, 1);
+        vfxRelease(i);
         continue;
       }
       p.vy += p.gravity * dt;
@@ -449,6 +658,9 @@ export function createWorldSystems(scene, city = null) {
     spawnDriftSmoke,
     spawnMuzzleFlash,
     spawnDustBurst,
-    update
+    updateHeadlights,
+    updateRoadblocks,
+    update,
+    VFX_CAP
   };
 }

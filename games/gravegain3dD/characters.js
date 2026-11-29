@@ -1,6 +1,6 @@
 // GraveGain3dD: Articulated 3D Player Avatar, Earth Civilians & Metro-Sec Enforcers
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
-import { WORLD_BOUNDS, getTrafficSignalPhase } from './city-data.js';
+import { WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase } from './city-data.js';
 
 export function createCharacterManager(scene, city) {
   const mkMat = (name, diff, emis = [0, 0, 0]) => {
@@ -28,6 +28,16 @@ export function createCharacterManager(scene, city) {
   const droneAccentMat = mkMat('ch-dacc', [0.15, 0.85, 1.0], [0.18, 0.88, 1.0]);
   const droneBeamMat = mkMat('ch-dbeam', [1.0, 0.22, 0.18], [1.0, 0.20, 0.15]);
   droneBeamMat.alpha = 0.20;
+
+  // Slice 3: player muzzle-flash + cop shoulder strobes (vehicle siren hues) + ped outfits
+  const muzzleFlashMat = mkMat('ch-mflash', [1.0, 0.98, 0.9], [1.0, 0.95, 0.75]);
+  muzzleFlashMat.disableLighting = true;
+  muzzleFlashMat.backFaceCulling = false;
+  muzzleFlashMat.alpha = 0.92;
+  const copStrobeRed = mkMat('ch-sred', [1, 0.1, 0.1], [1, 0.15, 0.1]);
+  const copStrobeBlue = mkMat('ch-sblu', [0.1, 0.45, 1], [0.15, 0.55, 1]);
+  const exodusOrange = mkMat('civ-exodus', [0.98, 0.45, 0.10], [0.35, 0.12, 0.02]);
+  const metroGrey = mkMat('civ-metro', [0.42, 0.45, 0.50], [0.06, 0.06, 0.07]);
 
   const holoSignMats = [
     [0.12, 0.90, 1.0],
@@ -69,16 +79,23 @@ export function createCharacterManager(scene, city) {
     return inst;
   }
 
-  function buildHumanoid(jacketMat, visorMat) {
+  function buildHumanoid(jacketMat, visorMat, headGear = null) {
     const root = new BABYLON.TransformNode('humanoid', scene);
     // Ground Contact Shadow
-    boxInst(shadowMat, root, 0, 0.03, 0, 0.78, 0.03, 0.78);
+    const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 0.78, 0.03, 0.78);
     // Torso + Glowing Cyber Collar Trim
     boxInst(jacketMat, root, 0, 1.18, 0, 0.56, 0.66, 0.32);
     if (visorMat) boxInst(visorMat, root, 0, 1.48, 0, 0.60, 0.07, 0.36);
     // Head + Cyber-Visor
     boxInst(skinMat, root, 0, 1.70, 0, 0.36, 0.36, 0.36);
     if (visorMat) boxInst(visorMat, root, 0, 1.72, 0.18, 0.34, 0.11, 0.06);
+    // Slice 3 head variants: protest cap vs metro hood, built via the shared boxInst path
+    if (headGear === 'cap') {
+      boxInst(jacketMat, root, 0, 1.92, 0.02, 0.40, 0.09, 0.40);
+      boxInst(jacketMat, root, 0, 1.89, 0.30, 0.34, 0.05, 0.22);
+    } else if (headGear === 'hood') {
+      boxInst(jacketMat, root, 0, 1.78, -0.06, 0.46, 0.42, 0.44);
+    }
     // Articulated Limbs (pivoted via sub-nodes for clean walking animations)
     const mkLimb = (mat, x, y, w, h, d) => {
       const pivot = new BABYLON.TransformNode('limb', scene);
@@ -91,7 +108,7 @@ export function createCharacterManager(scene, city) {
     const armR = mkLimb(jacketMat, 0.37, 1.44, 0.18, 0.60, 0.20);
     const legL = mkLimb(darkPants, -0.15, 0.85, 0.21, 0.84, 0.24);
     const legR = mkLimb(darkPants, 0.15, 0.85, 0.21, 0.84, 0.24);
-    return { root, armL, armR, legL, legR };
+    return { root, armL, armR, legL, legR, shadow };
   }
 
   function animateHumanoid(rig, speed, t, phase = 0) {
@@ -131,6 +148,22 @@ export function createCharacterManager(scene, city) {
   weaponGrip.rotation.x = 0.22;
   weaponGrip.isPickable = false;
 
+  // Slice 3 player trim: collar edging + visor stripe reusing playerVisor emissive, backpack + shoulder pads
+  boxInst(playerVisor, playerAvatar.root, 0, 1.55, 0.05, 0.62, 0.05, 0.34);
+  boxInst(playerVisor, playerAvatar.root, 0, 1.62, 0.185, 0.30, 0.05, 0.04);
+  boxInst(playerJacket, playerAvatar.root, 0, 1.22, -0.26, 0.42, 0.52, 0.20);
+  boxInst(playerJacket, playerAvatar.root, -0.38, 1.52, 0, 0.24, 0.12, 0.28);
+  boxInst(playerJacket, playerAvatar.root, 0.38, 1.52, 0, 0.24, 0.12, 0.28);
+  // Slice 3 muzzle-flash quad: toggled on fire, auto-hidden after 60ms
+  const muzzleFlash = BABYLON.MeshBuilder.CreatePlane('player-muzzle-flash', { width: 0.34, height: 0.34 }, scene);
+  muzzleFlash.material = muzzleFlashMat;
+  muzzleFlash.parent = weaponMesh;
+  muzzleFlash.position.set(0, 0.01, 0.44);
+  muzzleFlash.isPickable = false;
+  muzzleFlash.setEnabled(false);
+  playerAvatar.muzzleFlash = muzzleFlash;
+  playerAvatar.muzzleTimer = 0;
+
   playerAvatar.weaponMesh = weaponMesh;
   playerAvatar.weaponGlowMat = weaponGlowMat;
   playerAvatar.recoil = 0;
@@ -150,11 +183,19 @@ export function createCharacterManager(scene, city) {
       playerAvatar.punchTimer = 0.24;
     } else {
       playerAvatar.recoil = Math.min(0.45, playerAvatar.recoil + kick);
+      if (playerAvatar.muzzleFlash) {
+        playerAvatar.muzzleFlash.setEnabled(true);
+        playerAvatar.muzzleTimer = 0.06;
+      }
     }
   }
 
   function updatePlayerAvatarAnim(speed, t, dt, isAiming = false) {
     animateHumanoid(playerAvatar, speed, t);
+    if (playerAvatar.muzzleTimer > 0) {
+      playerAvatar.muzzleTimer -= dt;
+      if (playerAvatar.muzzleTimer <= 0) playerAvatar.muzzleFlash?.setEnabled(false);
+    }
     if (playerAvatar.recoil > 0) {
       playerAvatar.recoil = Math.max(0, playerAvatar.recoil - dt * 2.8);
     }
@@ -212,7 +253,10 @@ export function createCharacterManager(scene, city) {
   for (let i = 0; i < 40; i++) {
     const isProtester = i < protesterSpots.length;
     const base = isProtester ? protesterSpots[i] : civSpots[i % civSpots.length];
-    const rig = buildHumanoid(civOutfits[i % civOutfits.length], i % 3 === 0 ? playerVisor : null);
+    // Slice 3 ped outfits: Exodus protest orange + Metro-Sec grey, cap/hood head variants
+    const outfit = isProtester ? exodusOrange : (i % 4 === 3 ? metroGrey : civOutfits[i % civOutfits.length]);
+    const headGear = isProtester ? 'cap' : (i % 4 === 3 ? 'hood' : (i % 5 === 0 ? 'cap' : null));
+    const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear);
     const spreadX = isProtester ? 6 : 26;
     const spreadZ = isProtester ? 6 : 22;
     const x = base[0] + (Math.random() - 0.5) * spreadX;
@@ -229,7 +273,7 @@ export function createCharacterManager(scene, city) {
       speed: isProtester ? (1.4 + Math.random() * 0.8) : (2.2 + Math.random() * 1.4),
       crossing: null,
       crossingCooldown: 3 + Math.random() * 14,
-      state: 'walk', // 'walk' | 'flee' | 'down'
+      state: 'walk', // 'walk' | 'calm' | 'alert' | 'flee' | 'cower' | 'robbed' | 'down'
       timer: 2 + Math.random() * 5,
       hp: 45,
       respawnTimer: 0,
@@ -242,11 +286,18 @@ export function createCharacterManager(scene, city) {
   for (let i = 0; i < 10; i++) {
     const rig = buildHumanoid(copArmor, copVisor);
     rig.root.setEnabled(false);
+    // Slice 3: red/blue shoulder strobes reusing the vehicle siren hues, phase offset per cop
+    const strobeL = boxInst(copStrobeRed, rig.root, -0.38, 1.56, 0, 0.12, 0.08, 0.14);
+    const strobeR = boxInst(copStrobeBlue, rig.root, 0.38, 1.56, 0, 0.12, 0.08, 0.14);
     cops.push({
       rig,
+      strobeL,
+      strobeR,
       pos: new BABYLON.Vector3(0, 0.12, 0),
       rotY: 0,
       active: false,
+      role: i < 2 ? 'interceptor' : 'foot',
+      targetPos: null,
       hp: 90,
       fireCd: 0.8 + Math.random(),
       phase: i * 1.3
@@ -294,6 +345,7 @@ export function createCharacterManager(scene, city) {
       root,
       rig: { root },
       ring,
+      beam,
       pos: new BABYLON.Vector3(0, 6.5, 0),
       rotY: 0,
       active: false,
@@ -348,6 +400,10 @@ export function createCharacterManager(scene, city) {
       city.resolveCircleCollision(pos, 0.48, 1.8);
     }
     const target = job?.pickup && stopped ? passengerDoor(job.vehicle, pos) : passengerExit;
+    // Slice 3: pickup civ waits facing the cab, then embarks via the door target once stopped
+    if (job?.pickup && !stopped && job.vehicle) {
+      root.rotation.y = Math.atan2(job.vehicle.pos.x - pos.x, job.vehicle.pos.z - pos.z);
+    }
     let speed = 0;
     let reached = false;
     if (target) {
@@ -382,6 +438,15 @@ export function createCharacterManager(scene, city) {
     entity.knockZ = dirZ * force;
   }
 
+  // Slice 3 crime + witness memory: gunfire/impacts are reported, cops confirm by LOS within 6s
+  const recentCrimes = [];
+  let lastNoiseEvent = null;
+
+  function reportCrime(x, z, kind = 'gunfire') {
+    recentCrimes.push({ x, z, kind, age: 0, reported: false });
+    if (recentCrimes.length > 12) recentCrimes.shift();
+  }
+
   function alertCivilians(origin, radius = 26) {
     for (const c of civilians) {
       if (c.state === 'down') continue;
@@ -391,9 +456,94 @@ export function createCharacterManager(scene, city) {
         c.timer = 6 + Math.random() * 4;
       }
     }
+    reportCrime(origin.x, origin.z, 'disturbance');
   }
 
-  function update(dt, t, playerPos, playerVehicle, wantedLevel, onCopShot, onCivilianHit) {
+  function setCivState(civ, next, dur = 6) {
+    if (!civ || civ.state === 'down') return;
+    civ.crossing = null;
+    civ.state = next;
+    civ.timer = dur;
+  }
+
+  function cowerCivilian(civ, dur = 6) { setCivState(civ, 'cower', dur); }
+  function robCivilian(civ, dur = 8) { setCivState(civ, 'robbed', dur); }
+
+  // Slice 3 driver APIs: hijack victims cower 6s then flee via the cower state machine
+  function ejectDriver(ent, vehicle = null) {
+    if (vehicle && vehicle.driverEntity === ent) vehicle.driverEntity = null;
+    if (vehicle && vehicle.driver && vehicle.driver !== 'player') vehicle.driver = null;
+    if (ent && ent.pos) {
+      const door = vehicle && vehicle.pos
+        ? { x: vehicle.pos.x + 2.1, z: vehicle.pos.z + 1.2 }
+        : { x: ent.pos.x, z: ent.pos.z };
+      ent.pos.set(door.x, ent.pos.y || 0.12, door.z);
+      try { ent.rig?.root?.position?.copyFrom?.(ent.pos); } catch (e) { /* headless */ }
+      try { ent.rig?.root?.setEnabled?.(true); } catch (e) { /* headless */ }
+      cowerCivilian(ent, 6);
+    }
+    return ent;
+  }
+
+  function spawnDriver(vehicle, outfit = null) {
+    const rig = buildHumanoid(outfit || metroGrey, null, 'hood');
+    const sx = vehicle?.pos ? vehicle.pos.x + 2.1 : 0;
+    const sz = vehicle?.pos ? vehicle.pos.z + 1.2 : 0;
+    rig.root.position.set(sx, 0.12, sz);
+    const civ = {
+      rig,
+      pos: new BABYLON.Vector3(sx, 0.12, sz),
+      homePos: null,
+      isProtester: false,
+      protestSign: null,
+      rotY: Math.random() * Math.PI * 2,
+      speed: 2.2 + Math.random() * 1.4,
+      crossing: null,
+      crossingCooldown: 5,
+      state: 'walk',
+      timer: 3,
+      hp: 45,
+      respawnTimer: 0,
+      phase: Math.random() * 6
+    };
+    civilians.push(civ);
+    return civ;
+  }
+
+  function setCopTarget(cop, target) {
+    if (!cop) return;
+    cop.targetPos = target ? { x: target.x, z: target.z } : null;
+  }
+
+  function update(dt, t, playerPos, playerVehicle, wantedLevel, onCopShot, onCivilianHit, ctx = {}) {
+    // Slice 3 trailing context: heat search state, noise, last-known position, witness/evade hooks
+    const heat = ctx.heat ?? wantedLevel / 5;
+    const heatState = ctx.heatState || (wantedLevel >= 3 ? 'hot' : wantedLevel >= 1 ? 'warm' : 'cold');
+    const lastKnownPos = ctx.lastKnownPos || null;
+    // Gunfire or impact noise within 14m flees via the alertCivilians radius param (once per event)
+    if (ctx.noiseEvent && ctx.noiseEvent !== lastNoiseEvent) {
+      lastNoiseEvent = ctx.noiseEvent;
+      alertCivilians({ x: ctx.noiseEvent.x, z: ctx.noiseEvent.z }, ctx.noiseEvent.radius ?? 14);
+    }
+    // Slice 3 witness: a cop within 30m with LOS of the crime position within 6s calls onCrimeWitnessed
+    for (let i = recentCrimes.length - 1; i >= 0; i--) {
+      const crime = recentCrimes[i];
+      crime.age += dt;
+      if (crime.age > 6) { recentCrimes.splice(i, 1); continue; }
+      if (crime.reported) continue;
+      for (const cop of cops) {
+        if (!cop.active) continue;
+        if (Math.hypot(cop.pos.x - crime.x, cop.pos.z - crime.z) > 30) continue;
+        let clear = true;
+        if (city.raycastOcclusion) {
+          const eye = new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.5, cop.pos.z);
+          const tgt = new BABYLON.Vector3(crime.x, cop.pos.y + 1.0, crime.z);
+          const hit = city.raycastOcclusion(eye, tgt, 0.1, false);
+          if (hit && BABYLON.Vector3.DistanceSquared(tgt, hit) > 0.01) clear = false;
+        }
+        if (clear) { crime.reported = true; ctx.onCrimeWitnessed?.(crime); break; }
+      }
+    }
     // Update Civilians
     for (const c of civilians) {
       if (c.state === 'down') {
@@ -414,6 +564,12 @@ export function createCharacterManager(scene, city) {
         continue;
       }
 
+      // Slice 3 ped LOD: hide far peds entirely, keep ground shadows only within 40m
+      const lodDist = Math.hypot(c.pos.x - playerPos.x, c.pos.z - playerPos.z);
+      if (c.rig.shadow) c.rig.shadow.setEnabled(lodDist < 40);
+      if (lodDist > 150) { c.rig.root.setEnabled(false); continue; }
+      c.rig.root.setEnabled(true);
+
       // Check if player vehicle hits civilian
       if (playerVehicle && Math.abs(playerVehicle.speed) > 9 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
         if (Math.hypot(c.pos.x - playerVehicle.pos.x, c.pos.z - playerVehicle.pos.z) < 2.6) {
@@ -421,7 +577,8 @@ export function createCharacterManager(scene, city) {
           c.state = 'down';
           c.respawnTimer = 14;
           c.rig.root.rotation.x = Math.PI / 2;
-          onCivilianHit && onCivilianHit(c);
+          onCivilianHit?.(c);
+          alertCivilians(c.pos, 14);
           continue;
         }
       }
@@ -434,9 +591,21 @@ export function createCharacterManager(scene, city) {
         if (entry) c.crossing = { entry, entered: false, timeRemaining: 24 };
         c.crossingCooldown = 7 + Math.random() * 13;
       }
-      if (c.state === 'flee') {
+      if (c.state === 'cower' || c.state === 'robbed') {
+        // Hijack victims cower 6s (robbed holds longer), then flee
+        spd = 0;
+        c.rig.armL.rotation.x = -0.9;
+        c.rig.armR.rotation.x = -0.9;
+        if (c.timer <= 0) { c.state = 'flee'; c.timer = 6 + Math.random() * 4; }
+      } else if (c.state === 'flee') {
         spd = 7.4;
         c.rotY = Math.atan2(c.pos.x - playerPos.x, c.pos.z - playerPos.z);
+        if (c.timer <= 0) { c.state = 'alert'; c.timer = 3; }
+      } else if (c.state === 'alert') {
+        spd = 0;
+        if (c.timer <= 0) { c.state = 'calm'; c.timer = 2 + Math.random() * 2; }
+      } else if (c.state === 'calm') {
+        spd = c.speed * 0.5;
         if (c.timer <= 0) c.state = 'walk';
       } else if (!c.crossing && c.timer <= 0) {
         if (c.isProtester && c.homePos && Math.hypot(c.pos.x - c.homePos.x, c.pos.z - c.homePos.z) > 10) {
@@ -494,7 +663,12 @@ export function createCharacterManager(scene, city) {
       c.rig.root.position.copyFrom(c.pos);
       c.rig.root.rotation.y = c.rotY;
       c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.32 * (c.flinchTimer / 0.16) : 0;
-      animateHumanoid(c.rig, spd, t, c.phase);
+      // Slice 3 LOD: skip limb swing beyond 60m; cower/robbed hold a hands-up pose
+      if (lodDist < 60) animateHumanoid(c.rig, spd, t, c.phase);
+      if (c.state === 'cower' || c.state === 'robbed') {
+        c.rig.armL.rotation.x = -0.9;
+        c.rig.armR.rotation.x = -0.9;
+      }
       if (c.isProtester) {
         // Hold & gently pump the glowing holographic protest sign above shoulder
         c.rig.armL.rotation.x = -2.45 + Math.sin(t * 4.4 + c.phase) * 0.16;
@@ -502,7 +676,10 @@ export function createCharacterManager(scene, city) {
     }
 
     // Update Metro-Sec Enforcers based on Wanted Level
-    const desiredCops = wantedLevel === 0 ? 0 : Math.min(cops.length, wantedLevel * 2);
+    // Slice 3: cop budget comes from WANTED_TUNING instead of wanted*2
+    const budget = WANTED_TUNING?.copBudget;
+    const clampedWanted = Math.max(0, Math.min(wantedLevel, (budget ? budget.length : 6) - 1, 5));
+    const desiredCops = wantedLevel === 0 ? 0 : Math.min(cops.length, budget ? (budget[clampedWanted] ?? wantedLevel * 2) : wantedLevel * 2);
     let activeCount = 0;
     for (const cop of cops) if (cop.active) activeCount++;
 
@@ -531,9 +708,19 @@ export function createCharacterManager(scene, city) {
         continue;
       }
 
-      const dx = playerPos.x - cop.pos.x;
-      const dz = playerPos.z - cop.pos.z;
-      const dist = Math.hypot(dx, dz);
+      // Slice 3: manual target override, else converge on lastKnownPos + sweep when unseen
+      const pursuit = cop.targetPos || playerPos;
+      const seenDist = Math.hypot(playerPos.x - cop.pos.x, playerPos.z - cop.pos.z);
+      const playerUnseen = !cop.targetPos && seenDist > 45;
+      let dx = pursuit.x - cop.pos.x;
+      let dz = pursuit.z - cop.pos.z;
+      let dist = Math.hypot(dx, dz);
+      if (playerUnseen && lastKnownPos && wantedLevel > 0) {
+        const sweepR = 10 + (cops.indexOf(cop) % 4) * 10;
+        dx = (lastKnownPos.x + Math.sin(t * 0.7 + cop.phase) * sweepR) - cop.pos.x;
+        dz = (lastKnownPos.z + Math.cos(t * 0.7 + cop.phase) * sweepR) - cop.pos.z;
+        dist = Math.hypot(dx, dz);
+      }
 
       // Despawn if player outran them far away
       if (dist > 95) {
@@ -551,10 +738,20 @@ export function createCharacterManager(scene, city) {
       }
 
       cop.rotY = Math.atan2(dx, dz);
-      const moveSpd = dist > 16 ? 7.8 + wantedLevel * 0.5 : (dist < 10 ? 0 : 4.2);
+      // Slice 3 roles: interceptors (cops 1-2) ram/pit via vehicle contact, the rest stay on foot
+      const isInterceptor = cop.role === 'interceptor' && playerVehicle && wantedLevel >= 1;
+      const moveSpd = isInterceptor ? 9.6 : (dist > 16 ? 7.8 + wantedLevel * 0.5 : (dist < 10 ? 0 : 4.2));
       if (moveSpd > 0) {
         cop.pos.x += Math.sin(cop.rotY) * moveSpd * dt;
         cop.pos.z += Math.cos(cop.rotY) * moveSpd * dt;
+      }
+      if (isInterceptor && playerVehicle?.pos && dist < 3.4) {
+        const px = playerVehicle.pos.x - cop.pos.x;
+        const pz = playerVehicle.pos.z - cop.pos.z;
+        const pl = Math.hypot(px, pz) || 1;
+        const shove = (4.5 - dist) * 2.2 * dt;
+        playerVehicle.pos.x += (px / pl) * shove;
+        playerVehicle.pos.z += (pz / pl) * shove;
       }
       if (cop.flinchTimer > 0) {
         cop.flinchTimer = Math.max(0, cop.flinchTimer - dt);
@@ -569,13 +766,39 @@ export function createCharacterManager(scene, city) {
       cop.rig.root.position.copyFrom(cop.pos);
       cop.rig.root.rotation.y = cop.rotY;
       cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.28 * (cop.flinchTimer / 0.16) : 0;
-      animateHumanoid(cop.rig, moveSpd, t, cop.phase);
+      // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m
+      if (seenDist < 60) animateHumanoid(cop.rig, moveSpd, t, cop.phase);
+      if (cop.rig.shadow) cop.rig.shadow.setEnabled(seenDist < 40);
+      // Slice 3 shoulder strobes alternate red/blue with a per-cop phase offset
+      const strobeOn = Math.sin(t * 9 + cop.phase) > 0;
+      if (cop.strobeL) cop.strobeL.setEnabled(strobeOn);
+      if (cop.strobeR) cop.strobeR.setEnabled(!strobeOn);
 
       // Fire pulse bolts when within 36 units
       cop.fireCd -= dt;
       if (dist < 36 && cop.fireCd <= 0) {
         cop.fireCd = Math.max(0.55, 1.45 - wantedLevel * 0.16);
-        onCopShot && onCopShot(cop);
+        // Slice 3 accuracy falloff beyond 40m: gate long-range shots instead of firing blind
+        if (seenDist <= 40 || Math.random() < 40 / seenDist) onCopShot?.(cop);
+      }
+    }
+
+    // Slice 3 search expiry: sweep ran out over searchTimer while unseen -> evaded
+    if (wantedLevel > 0 && typeof ctx.searchTimer === 'number') {
+      ctx.searchTimer -= dt;
+      if (ctx.searchTimer <= 0 && !ctx.evadedFired) {
+        let seen = false;
+        for (const cop of cops) {
+          if (!cop.active) continue;
+          if (Math.hypot(playerPos.x - cop.pos.x, playerPos.z - cop.pos.z) < 40) { seen = true; break; }
+        }
+        if (!seen) {
+          for (const d of drones) {
+            if (!d.active) continue;
+            if (Math.hypot(playerPos.x - d.pos.x, playerPos.z - d.pos.z) < 40) { seen = true; break; }
+          }
+        }
+        if (!seen) { ctx.evadedFired = true; ctx.onEvaded?.(); }
       }
     }
 
@@ -628,12 +851,15 @@ export function createCharacterManager(scene, city) {
       d.root.rotation.x = 0.14; // slight forward/downward pursuit pitch
       d.ring.rotation.y += dt * 3.5;
       d.ring.rotation.x = Math.sin(t * 2.8 + d.phase) * 0.22;
+      // Slice 3: searchlight cone scales with heatState, reusing the drone beam material
+      const beamScale = (heatState === 'hot' ? 1.35 : heatState === 'warm' ? 1.0 : 0.7) * (0.8 + heat * 0.4);
+      if (d.beam) d.beam.scaling.set(beamScale, 1, beamScale);
 
       // Fire downward energy bolts via onCopShot when within 38 units
       d.fireCd -= dt;
       if (horizDist < 38 && d.fireCd <= 0) {
         d.fireCd = Math.max(0.75, 1.85 - wantedLevel * 0.2);
-        onCopShot && onCopShot(d);
+        onCopShot?.(d);
       }
     }
   }
@@ -649,6 +875,13 @@ export function createCharacterManager(scene, city) {
     cops,
     drones,
     alertCivilians,
+    reportCrime,
+    setCivState,
+    cowerCivilian,
+    robCivilian,
+    ejectDriver,
+    spawnDriver,
+    setCopTarget,
     updateTaxiPassenger,
     releaseTaxiPassenger,
     update

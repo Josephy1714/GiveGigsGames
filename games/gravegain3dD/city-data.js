@@ -442,17 +442,41 @@ export const LANDMARKS = [
 
 // Pay 'n' Cloak garages (drive in to repair, respray, and clear Wanted stars)
 export const GARAGES = [
-  { id: 'g-georgetown', name: 'Georgetown Holo-Bay', x: -162, z: 134, rotY: 0 },
-  { id: 'g-union', name: 'Union Tech Respray', x: 98, z: 78, rotY: Math.PI / 2 },
-  { id: 'g-south', name: 'Anacostia Cloak Garage', x: 98, z: -90, rotY: Math.PI }
+  { id: 'g-georgetown', name: 'Georgetown Holo-Bay', x: -162, z: 134, rotY: 0, services: ['cloak', 'repair'] },
+  { id: 'g-union', name: 'Union Tech Respray', x: 98, z: 78, rotY: Math.PI / 2, services: ['cloak', 'repair'] },
+  { id: 'g-south', name: 'Anacostia Cloak Garage', x: 98, z: -90, rotY: Math.PI, services: ['cloak', 'repair'] }
 ];
 
 // Black-Market Gear Kiosks (walk up and press E to buy ammo, armor, medkit)
 export const KIOSKS = [
-  { id: 'k-kstreet', name: 'K Street Armaments', x: 46, z: 128 },
-  { id: 'k-georgetown', name: 'Canal Street Surplus', x: -146, z: 50 },
-  { id: 'k-spaceport', name: 'Exodus Black-Market', x: 112, z: -128 }
+  { id: 'k-kstreet', name: 'K Street Armaments', x: 46, z: 128, services: ['ammo', 'armor', 'bribe'] },
+  { id: 'k-georgetown', name: 'Canal Street Surplus', x: -146, z: 50, services: ['ammo', 'armor', 'bribe'] },
+  { id: 'k-spaceport', name: 'Exodus Black-Market', x: 112, z: -128, services: ['ammo', 'armor', 'bribe'] }
 ];
+
+// Slice 1 tuning: wanted progression, economy pricing, and gig-board limits
+export const WANTED_TUNING = {
+  thresholds: [15, 35, 60, 85, 110],
+  decayPerSeg: [6, 4, 2.5, 1.5, 0.8],
+  searchTime: [0, 8, 14, 20, 28],
+  copBudget: [0, 2, 4, 6, 8]
+};
+
+export const ECONOMY = {
+  cloakBase: 75,
+  cloakPerStar: 60,
+  repairPerHull: 2,
+  hospitalRate: 0.10,
+  fareBase: 40,
+  farePerUnit: 1.1,
+  impoundFee: 150,
+  bribeCost: 200
+};
+
+export const GIG_BOARD = {
+  cooldownSec: 60,
+  maxActive: 1
+};
 
 // Static stunt jump ramps removed in 2847 — replaced by Moving Ramp Trucks in M2!
 export const STUNT_JUMPS = [];
@@ -512,9 +536,10 @@ export const MISSIONS = [
     giver: 'Fixer Mara (Pad 420)',
     reward: 650,
     startX: 124, startZ: -120,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
     steps: [
-      { type: 'drive', x: -148, z: 92, radius: 14, prompt: 'Grab a vehicle and pick up the encrypted starship black-box in Georgetown.' },
-      { type: 'drive', x: 132, z: 22, radius: 14, prompt: 'Deliver the black-box to the Capitol Hill underground drop.' }
+      { type: 'drive', x: -148, z: 92, radius: 14, requireVehicle: 'ground', prompt: 'Grab a vehicle and pick up the encrypted starship black-box in Georgetown.' },
+      { type: 'drive', x: 132, z: 22, radius: 14, requireVehicle: 'ground', prompt: 'Deliver the black-box to the Capitol Hill underground drop.' }
     ]
   },
   {
@@ -523,6 +548,7 @@ export const MISSIONS = [
     giver: 'Ghost-Net Broker',
     reward: 1100,
     startX: 46, startZ: 124,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
     steps: [
       { type: 'reach', x: -24, z: 152, radius: 10, prompt: 'Infiltrate the K Street Corporate Plaza and hack the lobbyist relay.', wantedOnComplete: 2 },
       { type: 'lose_wanted', x: -46, z: -64, radius: 16, prompt: 'Metro-Sec alerted! Escape the pursuit (or hit a Pay \'n\' Cloak) and reach the Tidal Basin safehouse.' }
@@ -534,12 +560,13 @@ export const MISSIONS = [
     giver: 'DC Underground Racers',
     reward: 1400,
     startX: -118, startZ: 28,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
     steps: [
-      { type: 'checkpoint', x: 22, z: 38, radius: 14, prompt: 'RACE: Blast east down Constitution Ave! (1/5)' },
-      { type: 'checkpoint', x: 124, z: 38, radius: 14, prompt: 'RACE: Round Capitol Plaza Blvd! (2/5)' },
-      { type: 'checkpoint', x: 124, z: -38, radius: 14, prompt: 'RACE: Swing onto Independence Ave! (3/5)' },
-      { type: 'checkpoint', x: 22, z: -140, radius: 14, prompt: 'RACE: Cross the 14th St Mag-Bridge! (4/5)' },
-      { type: 'checkpoint', x: -118, z: -38, radius: 16, prompt: 'RACE: Cross Arlington Memorial Bridge to the finish! (5/5)' }
+      { type: 'checkpoint', x: 22, z: 38, radius: 14, requireVehicle: 'ground', prompt: 'RACE: Blast east down Constitution Ave! (1/5)' },
+      { type: 'checkpoint', x: 124, z: 38, radius: 14, requireVehicle: 'ground', prompt: 'RACE: Round Capitol Plaza Blvd! (2/5)' },
+      { type: 'checkpoint', x: 124, z: -38, radius: 14, requireVehicle: 'ground', prompt: 'RACE: Swing onto Independence Ave! (3/5)' },
+      { type: 'checkpoint', x: 22, z: -140, radius: 14, requireVehicle: 'ground', prompt: 'RACE: Cross the 14th St Mag-Bridge! (4/5)' },
+      { type: 'checkpoint', x: -118, z: -38, radius: 16, requireVehicle: 'ground', prompt: 'RACE: Cross Arlington Memorial Bridge to the finish! (5/5)' }
     ]
   },
   {
@@ -548,6 +575,7 @@ export const MISSIONS = [
     giver: 'Civilian Broadcast Cell',
     reward: 1850,
     startX: -56, startZ: 78,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
     steps: [
       { type: 'reach', x: -17, z: 54, radius: 11, prompt: 'Approach the White House South Gate and plant the signal scrambler.', wantedOnComplete: 2 },
       { type: 'reach', x: 0, z: 12, radius: 11, prompt: 'Upload the civilian GraveGain broadcast at the base of the Washington Spire!', wantedOnComplete: 3 },
@@ -560,9 +588,49 @@ export const MISSIONS = [
     giver: 'Fixer Mara (Final Gig)',
     reward: 2800,
     startX: 72, startZ: -140,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
     steps: [
       { type: 'reach', x: -76, z: -146, radius: 12, prompt: 'Breach the South Bank Neo-Pentagon perimeter and grab the deep-space telemetry core!', wantedOnComplete: 3 },
       { type: 'drive', x: 158, z: -148, radius: 16, prompt: 'Outrun the District Lockdown and deliver the core to LuckyStarShip420 Launchpad!' }
+    ]
+  },
+  {
+    id: 'm6',
+    title: '06 · NIGHT SHIFT CAB',
+    giver: 'K Street Hub',
+    reward: 950,
+    startX: 46, startZ: 128,
+    timeLimit: 150,
+    failText: 'The fare walked out — cab gig failed.',
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
+    steps: [
+      { type: 'drive', x: -146, z: 50, radius: 14, requireVehicle: 'ground', prompt: 'Pick up the late-night fare near Canal Street Surplus.' },
+      { type: 'drive', x: 98, z: 78, radius: 14, requireVehicle: 'ground', prompt: 'Drop the fare at Union Tech Respray before the meter runs out.' }
+    ]
+  },
+  {
+    id: 'm7',
+    title: '07 · SHARD RUNNER',
+    giver: 'Fixer Mara (Shard Trade)',
+    reward: 1600,
+    startX: 32, startZ: 152,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
+    steps: [
+      { type: 'reach', x: 32, z: 152, radius: 10, prompt: 'Recover the K Street Arcology memo shard.' },
+      { type: 'reach', x: 52, z: -12, radius: 10, prompt: 'Recover the Holo-Hall archive shard.' },
+      { type: 'lose_wanted', x: -162, z: 134, radius: 16, prompt: 'Lose Metro-Sec heat and lay low at Georgetown Holo-Bay.' }
+    ]
+  },
+  {
+    id: 'm8',
+    title: '08 · SKYLINE REPO',
+    giver: 'Union Respray Chop Shop',
+    reward: 3200,
+    startX: 98, startZ: 78,
+    bonus: { noDamage: 0.25, noWanted: 0.2, parTime: 0.15 },
+    steps: [
+      { type: 'drive', x: 98, z: 78, radius: 14, prompt: 'Steal any aircraft at Union Tech Respray.' },
+      { type: 'drive', x: 158, z: -148, radius: 16, requireVehicle: 'canFly', prompt: 'Deliver the repo to LuckyStarShip420 Launchpad — stay airborne!' }
     ]
   }
 ];

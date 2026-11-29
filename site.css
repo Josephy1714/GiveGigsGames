@@ -218,6 +218,19 @@ p {
   flex: 1;
 }
 
+/* Search replaces the browse homepage with catalog results only. */
+body.is-searching .hero,
+body.is-searching .ticker,
+body.is-searching .row-section,
+body.is-searching .settings,
+body.is-searching .contribute {
+  display: none !important;
+}
+
+body.is-searching .catalog {
+  margin-top: 0;
+}
+
 .sidebar {
   display: none;
 }

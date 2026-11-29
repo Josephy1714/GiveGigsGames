@@ -44,11 +44,44 @@
   <section>
     <h2>Controls &amp; Tips</h2>
     <ul>
-      <li><strong>Move / Drive:</strong> <code>WASD</code> or <code>Arrow Keys</code>. Press <code>F</code> or <code>E</code> near any car to drive or hijack it.</li>
+      <li><strong>Move / Drive:</strong> <code>WASD</code> or <code>Arrow Keys</code>. <code>F</code> enters/exits cars, <code>E</code> interacts (enter car, shop at kiosks).</li>
       <li><strong>Drift &amp; Boost:</strong> Hold <code>Space</code> to handbrake-drift and <code>Shift</code> for turbo boost.</li>
       <li><strong>Weapons:</strong> Keys <code>1–5</code> or Mouse Wheel (Kinetic Fist, Pulse Pistol, Street SMG, Riot Shotgun, Rail Carbine). Left-click to fire.</li>
-      <li><strong>Lose Wanted Stars:</strong> Outrun Metro-Sec until your heat cools down, or drive straight into any green <strong>Pay 'n' Cloak Garage</strong> on your minimap to repair, respray, and clear all stars instantly.</li>
-      <li><strong>Map &amp; Extras:</strong> Press <code>M</code> for the full DC Map (click anywhere on the map to drop a custom GPS waypoint), Fixer Gigs &amp; Lore Codex; <code>T</code> for Cyber-Cab fares; <code>R</code> to cycle in-car radio; <code>V</code> to toggle 3rd/1st-person camera; <code>L</code> to shift time of day; <code>K</code> to toggle Neon Rain.</li>
+      <li><strong>Camera:</strong> <code>V</code> toggles 3rd/1st-person. <strong>Map:</strong> <code>M</code> opens the full DC Map (click anywhere to drop a custom GPS waypoint), Fixer Gigs &amp; Lore Codex.</li>
+      <li><strong>Taxi:</strong> <code>T</code> starts/cancels a Cyber-Cab fare (needs a yellow cab). <strong>Radio:</strong> <code>R</code> cycles in-car stations. <strong>Lights/Time:</strong> <code>L</code> shifts time of day. <strong>Rain:</strong> <code>K</code> toggles Neon Rain.</li>
+      <li><strong>Help &amp; Pause:</strong> <code>H</code> opens the Controls/Help modal anytime. <code>Esc</code>/<code>P</code> pauses (resume, restart/abandon gig, manual save, wipe save, help) — the sim freezes and audio suspends. <code>Esc</code> resumes.</li>
+      <li><strong>Minimap Zoom:</strong> <code>+</code> / <code>−</code> zooms the radar; your zoom is saved with your settings.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Heat, Hijack &amp; Hotwire</h2>
+    <ul>
+      <li><strong>Heat states:</strong> clean → witnessed → pursuit → search → evaded. Higher stars mean more Metro-Sec interceptors and longer search timers.</li>
+      <li><strong>Hijack:</strong> occupied cars can be hijacked on foot within 3m while slow (under 6 speed) — it adds heat and alerts civilians.</li>
+      <li><strong>Hotwire:</strong> new (unowned) cars need a 1.2s hotwire held still; taking damage cancels it. Cars you have driven before remember you.</li>
+      <li><strong>Lose Wanted Stars:</strong> outrun Metro-Sec until your heat cools down, or drive into any green <strong>Pay 'n' Cloak Garage</strong> to repair, respray, and clear all stars instantly.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Economy: Fares, Tips, Cloak, Repair, Bribe</h2>
+    <ul>
+      <li><strong>Cyber-Cab fares</strong> pay a base fare plus distance, with <strong>tips</strong> for clean, fast driving — reckless damage eats the tip and your 5-star passenger rating.</li>
+      <li><strong>Pay 'n' Cloak</strong> garages charge a base fee plus per-star (cloak ₡75 + ₡60/star) and hull repair per point (repair ₡2/hull).</li>
+      <li><strong>Kiosks</strong> sell gear resupply (HP/armor/ammo, ₡100) and bribes (<strong>cloak-bribe ₡200</strong>) that clear wanted stars without a garage visit.</li>
+      <li><strong>Busted</strong> costs a 10% cash fine and zeroes reserve ammo; <strong>Wasted</strong> costs a 10% hospital fee — both fail the active gig.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Fixer Gigs: Fail &amp; 60s Re-offer</h2>
+    <p>A destroyed vehicle, flatline, expired meter, busted, or abandoned gig <strong>fails the gig</strong> and puts it on a <strong>60-second cooldown</strong> — then it is automatically re-offered on the Fixer board (map screen, <code>M</code>). Finish or cancel your cab fare (<code>T</code>) before starting the next gig.</p>
+  </section>
+  <section>
+    <h2>Save (v2), Tutorial &amp; Settings</h2>
+    <ul>
+      <li><strong>Autosave</strong> triggers on mission steps, cash changes, kills, shards, cloaks, busted/wasted — plus <code>pagehide</code> when you leave. <strong>Manual save</strong> and <strong>reset (wipe + reload)</strong> live in the pause menu (<code>Esc</code>/<code>P</code>) with a confirm step.</li>
+      <li><strong>v2 migration:</strong> old v1 saves load automatically; missing tutorial/settings rows fall back to defaults.</li>
+      <li><strong>First-run coach:</strong> move → enter car → drive → map → gig. It resumes where you left off, click the toast to skip, and the Help modal (<code>H</code>) restarts it anytime.</li>
+      <li><strong>Settings</strong> (title screen + saved): master / radio / engine gain, mute, reduce-flash, minimap zoom — applied on boot before the first frame.</li>
     </ul>
   </section>
 </main>

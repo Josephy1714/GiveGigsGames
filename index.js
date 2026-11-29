@@ -532,10 +532,34 @@
     });
   }
 
+  function isSearching() {
+    return Boolean(state.query.trim());
+  }
+
+  let wasSearching = false;
+
+  function syncSearchMode() {
+    const searching = isSearching();
+    document.body.classList.toggle("is-searching", searching);
+    const title = byId("all-games-title");
+    if (title) title.textContent = searching ? "Search results" : "All games";
+    if (searching) {
+      stopHero();
+      if (!wasSearching) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    } else if (wasSearching && loaded) {
+      startHero();
+    }
+    wasSearching = searching;
+  }
+
   function renderGrid() {
     if (!loaded) return;
     const list = filteredGames();
-    count.textContent = `${list.length} ${list.length === 1 ? "game" : "games"}${activeFilterCount() || state.query ? ` of ${games.length}` : ""}`;
+    const searching = isSearching();
+    syncSearchMode();
+    count.textContent = `${list.length} ${list.length === 1 ? "game" : "games"}${activeFilterCount() || searching ? ` of ${games.length}` : ""}`;
     grid.setAttribute("aria-busy", "false");
     grid.classList.toggle("list-view", state.view === "list");
     grid.classList.toggle("grid-view", state.view !== "list");
@@ -838,6 +862,11 @@
       state.query = search.value;
       renderGrid();
     }, 90);
+  });
+  search.addEventListener("search", () => {
+    clearTimeout(searchTimer);
+    state.query = search.value;
+    renderGrid();
   });
 
   /* ------------------------------------------------------------------ *

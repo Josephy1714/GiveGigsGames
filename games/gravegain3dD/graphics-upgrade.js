@@ -310,7 +310,31 @@ export function createAtmosphericSky(scene) {
     }
   }
 
-  return { updateSky, setBiomeTint };
+  // ---- Slice 8: night-window uniform scalar + wet shimmer hook (additive) ----
+  // Single scalar driven by dayPhase; no per-window work. main.js/city applies it
+  // to shared window materials (one emissiveIntensity write, never per-window).
+  const nightWindowState = { level: 0 };
+  function updateNightWindows(dayPhase, stormCover = 0) {
+    nightWindowState.level = computeNightWindowLevel(dayPhase, stormCover);
+    return nightWindowState.level;
+  }
+
+  // Wet-road shimmer response: rain-slick reflections glow harder. Additive only.
+  function setWetShimmer(wetness = 0) {
+    const w = Math.max(0, Math.min(1, wetness));
+    shimmerMat.alpha = 0.36 + w * 0.22;
+    return shimmerMat.alpha;
+  }
+
+  return { updateSky, setBiomeTint, updateNightWindows, setWetShimmer, nightWindowState };
+}
+
+// ---- Slice 8: pure night-window level helper (dayPhase uniform scalar) ----
+export function computeNightWindowLevel(dayPhase, stormCover = 0) {
+  const sunY = Math.sin(dayPhase * Math.PI * 2);
+  const daylight = Math.max(0, Math.min(1, (sunY + 0.25) / 1.1));
+  const night = Math.max(0, Math.min(1, (0.62 - daylight) * 2.2));
+  return night * (1 - Math.max(0, Math.min(1, stormCover)) * 0.35);
 }
 
 // ---- ACES Filmic Tone Mapping, Contrast & Cinematic Vignette ----

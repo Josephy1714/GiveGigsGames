@@ -1,5 +1,8 @@
 // GraveGain3dD: Procedural Web Audio SFX, Engine Hum, Sirens & Neo-DC In-Car Radio
 
+// Slice 10: audio settings keys persisted by Slice 13 settings-row writes.
+export const AUDIO_SAVE_KEYS = ['muted', 'masterVolume', 'radioVolume', 'engineVolume'];
+
 export const RADIO_STATIONS = [
   { id: 'off', name: 'RADIO OFF', bpm: 0 },
   { id: 'synth', name: 'DC-99 SYNTHWAVE', bpm: 118, notes: [110, 130.81, 146.83, 164.81, 196, 220], wave: 'sawtooth' },
@@ -18,6 +21,30 @@ export function createAudioEngine() {
   let radioTimer = 0;
   let sirenTimer = 0;
   let contactNoise = null;
+  // Slice 10: mix buses (additive; output stays the master gain)
+  let radioBus = null;
+  let engineBus = null;
+  let sfxBus = null;
+  let masterVolume = 1;
+  let radioVolume = 1;
+  let engineVolume = 1;
+  // Slice 10: mute persistence (Slice 13 settings row writes these save payload keys)
+  const MUTE_STORAGE_KEY = 'gravegain3dD.muted';
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_STORAGE_KEY) === '1') muted = true;
+  } catch { /* storage blocked: stay unmuted */ }
+  function persistMute() {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0');
+    } catch { /* ignore */ }
+  }
+  // Slice 10: pursuit / sting / heartbeat state
+  let alarmActive = false;
+  let alarmTimer = 0;
+  let lastWanted = 0;
+  let heartbeatTimer = 0;
+  let sirenVoices = null;
+  let rainNodes = null;
 
   // Lazily-initialized continuous vehicle audio graph (engine hum, drift screech, turbo boost whoosh)
   let vehNodes = null;
@@ -32,8 +59,18 @@ export function createAudioEngine() {
     if (!ctx) {
       ctx = new AudioCtx();
       output = ctx.createGain();
-      output.gain.value = 1;
+      output.gain.value = muted || paused ? 0 : masterVolume;
       output.connect(ctx.destination);
+      // Slice 10: sub-mix buses reused by radio / engine graph / one-shots
+      radioBus = ctx.createGain();
+      radioBus.gain.value = radioVolume;
+      radioBus.connect(output);
+      engineBus = ctx.createGain();
+      engineBus.gain.value = engineVolume;
+      engineBus.connect(output);
+      sfxBus = ctx.createGain();
+      sfxBus.gain.value = 1;
+      sfxBus.connect(output);
     }
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     return ctx;
@@ -63,9 +100,10 @@ export function createAudioEngine() {
     const engineGain = ctx.createGain();
     engineGain.gain.setValueAtTime(0, now);
 
+    const engineOut = typeof engineBus !== 'undefined' && engineBus ? engineBus : output;
     engineOsc.connect(engineFilter);
     engineSub.connect(engineSubGain).connect(engineFilter);
-    engineFilter.connect(engineGain).connect(output);
+    engineFilter.connect(engineGain).connect(engineOut);
     engineOsc.start(now);
     engineSub.start(now);
 
@@ -88,7 +126,7 @@ export function createAudioEngine() {
     const driftGain = ctx.createGain();
     driftGain.gain.setValueAtTime(0, now);
 
-    noiseSrc.connect(driftFilter).connect(driftGain).connect(output);
+    noiseSrc.connect(driftFilter).connect(driftGain).connect(engineOut);
 
     // 3. Turbo Boost Whoosh (swept bandpass noise + subtle turbine whine)
     const boostFilter = ctx.createBiquadFilter();
@@ -105,18 +143,27 @@ export function createAudioEngine() {
     const turbineGain = ctx.createGain();
     turbineGain.gain.setValueAtTime(0.18, now);
 
-    noiseSrc.connect(boostFilter).connect(boostGain).connect(output);
+    noiseSrc.connect(boostFilter).connect(boostGain).connect(engineOut);
     turbineOsc.connect(turbineGain).connect(boostGain);
 
     const flightGain = ctx.createGain();
     flightGain.gain.setValueAtTime(0, now);
-    turbineOsc.connect(flightGain).connect(output);
+    turbineOsc.connect(flightGain).connect(engineOut);
 
     const tireFilter = ctx.createBiquadFilter();
     tireFilter.type = 'lowpass';
     const tireGain = ctx.createGain();
     tireGain.gain.setValueAtTime(0, now);
-    noiseSrc.connect(tireFilter).connect(tireGain).connect(output);
+    noiseSrc.connect(tireFilter).connect(tireGain).connect(engineOut);
+
+    // Slice 10: rain-on-canopy hiss reuses the same looping noise source (engine graph reused)
+    const rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = 'highpass';
+    rainFilter.frequency.setValueAtTime(3800, now);
+    const rainGain = ctx.createGain();
+    rainGain.gain.setValueAtTime(0, now);
+    noiseSrc.connect(rainFilter).connect(rainGain).connect(engineOut);
+    rainNodes = { rainFilter, rainGain };
 
     noiseSrc.start(now);
     turbineOsc.start(now);
@@ -174,14 +221,157 @@ export function createAudioEngine() {
     droneAudio.distance = distance;
   }
 
-  function silenceVehicleNodes() {
-    if (!vehNodes || !ctx) return;
+  // Slice 10: ground-unit siren voices extend the drone-ambience distance/pan model
+  // to the nearest 4 cop cars. Intensity follows the copBudget table; when the table
+  // is missing, Wanted >= 2 falls back to a base wail.
+  function sirenBudgetFor(wantedLevel, copBudget) {
+    if (Array.isArray(copBudget)) {
+      const idx = Math.max(0, Math.min(Math.floor(wantedLevel), copBudget.length - 1, 5));
+      const v = Number(copBudget[idx]);
+      if (Number.isFinite(v)) return Math.max(0, v);
+    }
+    return wantedLevel >= 2 ? 2 : 0;
+  }
+
+  function ensureSirenVoices() {
+    if (sirenVoices || !ctx || ctx.state !== 'running') return sirenVoices;
+    sirenVoices = [];
+    for (let i = 0; i < 4; i++) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(i % 2 === 0 ? 660 : 880, ctx.currentTime);
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      const pan = ctx.createStereoPanner?.();
+      osc.connect(gain);
+      if (pan) gain.connect(pan).connect(sfxBus || output);
+      else gain.connect(sfxBus || output);
+      osc.start();
+      sirenVoices.push({ osc, gain, pan, source: null, distance: 0, phase: i });
+    }
+    return sirenVoices;
+  }
+
+  function updateGroundSirens(dt, wantedLevel, cops, listener, yaw, copBudget) {
+    if (!canPlay()) return 0;
+    const budget = sirenBudgetFor(wantedLevel, copBudget);
+    if (wantedLevel < 2 || budget <= 0) {
+      if (sirenVoices) {
+        const now = ctx.currentTime;
+        for (const v of sirenVoices) {
+          v.gain.gain.setTargetAtTime(0, now, 0.12);
+          v.source = null;
+        }
+      }
+      return 0;
+    }
+    const voices = ensureSirenVoices();
+    if (!voices) return 0;
     const now = ctx.currentTime;
-    vehNodes.engineGain.gain.setTargetAtTime(0, now, 0.05);
-    vehNodes.driftGain.gain.setTargetAtTime(0, now, 0.04);
-    vehNodes.boostGain.gain.setTargetAtTime(0, now, 0.05);
-    vehNodes.flightGain.gain.setTargetAtTime(0, now, 0.05);
-    vehNodes.tireGain.gain.setTargetAtTime(0, now, 0.05);
+    // Nearest-4 selection by XZ distance when listener/cops are known.
+    let units = [];
+    if (Array.isArray(cops) && cops.length && listener) {
+      units = cops
+        .map((c) => {
+          const p = c?.position || c?.pos || c;
+          if (!p) return null;
+          const dx = (p.x ?? 0) - (listener.x ?? 0);
+          const dz = (p.z ?? 0) - (listener.z ?? 0);
+          const dy = (p.y ?? 0) - (listener.y ?? 0);
+          return { cop: c, dx, dz, distance: Math.hypot(dx, dy, dz) };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 4);
+    }
+    const intensity = Math.max(0, Math.min(1.4, budget / 6));
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i];
+      const unit = units[i];
+      if (unit) {
+        const level = Math.max(0, 1 - unit.distance / 55);
+        const side = yaw !== undefined && yaw !== null
+          ? (unit.dx * Math.cos(yaw) - unit.dz * Math.sin(yaw)) / Math.max(8, unit.distance)
+          : 0;
+        const hi = (Math.floor(now / 0.65) + v.phase) % 2 === 0;
+        v.osc.frequency.setTargetAtTime(hi ? 660 : 880, now, 0.06);
+        v.gain.gain.setTargetAtTime(level * level * 0.05 * (0.5 + intensity), now, 0.12);
+        v.pan?.pan.setTargetAtTime(Math.max(-1, Math.min(1, side)), now, 0.12);
+        v.source = unit.cop;
+        v.distance = unit.distance;
+      } else if (!units.length) {
+        // No positional data: voice 0 carries the legacy base wail; the rest stay silent.
+        if (i === 0) {
+          const hi = Math.floor(now / 0.65) % 2 === 0;
+          v.osc.frequency.setTargetAtTime(hi ? 660 : 880, now, 0.06);
+          v.gain.gain.setTargetAtTime(0.028 * (0.5 + intensity), now, 0.12);
+          v.pan?.pan.setTargetAtTime(0, now, 0.12);
+        } else {
+          v.gain.gain.setTargetAtTime(0, now, 0.12);
+          v.source = null;
+        }
+      } else {
+        v.gain.gain.setTargetAtTime(0, now, 0.12);
+        v.source = null;
+      }
+    }
+    return intensity;
+  }
+
+  function silenceVehicleNodes() {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (vehNodes) {
+      vehNodes.engineGain.gain.setTargetAtTime(0, now, 0.05);
+      vehNodes.driftGain.gain.setTargetAtTime(0, now, 0.04);
+      vehNodes.boostGain.gain.setTargetAtTime(0, now, 0.05);
+      vehNodes.flightGain.gain.setTargetAtTime(0, now, 0.05);
+      vehNodes.tireGain.gain.setTargetAtTime(0, now, 0.05);
+    }
+    if (rainNodes) rainNodes.rainGain.gain.setTargetAtTime(0, now, 0.1);
+    if (sirenVoices) {
+      for (const v of sirenVoices) {
+        v.gain.gain.setTargetAtTime(0, now, 0.1);
+        v.source = null;
+      }
+    }
+  }
+
+  // Slice 10: engine-ready guard — new cues stay silent (never construct AudioContext)
+  // when booting without a user gesture, so autoplay policy never throws.
+  function canPlay() {
+    return !!ctx && ctx.state === 'running' && !muted && !paused;
+  }
+
+  // Slice 10: one-shot synth that never creates/resumes a context on its own.
+  function blip(freq, dur = 0.1, type = 'sine', vol = 0.06, endFreq = null, when = 0) {
+    if (!canPlay()) return;
+    const now = ctx.currentTime + when;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + dur);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(gain).connect(sfxBus || output);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  }
+
+  function radioBlip(freq, dur = 0.1, type = 'sine', vol = 0.05, endFreq = null, when = 0) {
+    if (!canPlay()) return;
+    const now = ctx.currentTime + when;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + dur);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    osc.connect(gain).connect(radioBus || output);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
   }
 
   function tone(freq, dur = 0.1, type = 'sawtooth', vol = 0.06, endFreq = null) {
@@ -331,16 +521,139 @@ export function createAudioEngine() {
     tone(160, 0.08, 'triangle', 0.07, 70);
   }
 
+  // Slice 10: new one-shot cues. Every one is engine-ready guarded (canPlay/blip),
+  // so booting without a gesture stays silent and error-free. Callers should still
+  // use optional chaining (audio.playAlarm?.()) for older engine builds.
+  function playAlarm() {
+    if (!canPlay()) return;
+    alarmActive = true;
+    alarmTimer = 6;
+    for (let i = 0; i < 4; i++) {
+      blip(i % 2 === 0 ? 740 : 554, 0.16, 'square', 0.055, null, i * 0.19);
+      blip(i % 2 === 0 ? 370 : 277, 0.16, 'triangle', 0.05, null, i * 0.19);
+    }
+  }
+
+  function playHonk(kind = 'car') {
+    if (!canPlay()) return;
+    if (kind === 'truck') {
+      blip(174, 0.28, 'sawtooth', 0.08, 165);
+      blip(220, 0.28, 'sawtooth', 0.07, 208);
+    } else {
+      blip(392, 0.16, 'square', 0.06, 370);
+      blip(494, 0.16, 'square', 0.05, 466, 0.02);
+    }
+  }
+
+  function playHotwire() {
+    if (!canPlay()) return;
+    blip(180, 0.05, 'square', 0.05, 90);
+    blip(320, 0.05, 'square', 0.045, 140, 0.09);
+    blip(240, 0.05, 'square', 0.05, 110, 0.18);
+    blip(520, 0.22, 'sawtooth', 0.07, 760, 0.3); // starter catches
+  }
+
+  function playStarterCrank() {
+    if (!canPlay()) return;
+    for (let i = 0; i < 3; i++) {
+      blip(95 + Math.random() * 15, 0.09, 'sawtooth', 0.075, 60, i * 0.12);
+    }
+    blip(160, 0.3, 'triangle', 0.06, 320, 0.38); // engine catches
+  }
+
+  function playBusted() {
+    if (!canPlay()) return;
+    [330, 262, 208, 156].forEach((n, i) => blip(n, 0.24, 'triangle', 0.075, n * 0.97, i * 0.16));
+    blip(98, 0.5, 'sine', 0.08, 49, 0.1);
+  }
+
+  function playFareTick() {
+    if (!canPlay()) return;
+    blip(1320, 0.05, 'sine', 0.05, 1560);
+  }
+
+  function playWantedSting(stars = 1) {
+    if (!canPlay()) return;
+    const s = Math.max(1, Math.min(5, Math.floor(stars) || 1));
+    const base = 220 * Math.pow(2, (s - 1) * 2 / 12);
+    blip(base, 0.14, 'sawtooth', 0.08, base * 0.99);
+    blip(base * 1.335, 0.16, 'sawtooth', 0.07, base * 1.33, 0.1);
+    if (s >= 3) blip(base * 2, 0.2, 'square', 0.05, base * 1.99, 0.2);
+  }
+
+  function playCooldownClear() {
+    if (!canPlay()) return;
+    blip(660, 0.12, 'sine', 0.06, 660);
+    blip(990, 0.2, 'sine', 0.06, 990, 0.11);
+  }
+
+  function playShard() {
+    if (!canPlay()) return;
+    blip(1568, 0.1, 'sine', 0.06, 2093);
+    blip(2093, 0.16, 'sine', 0.05, 2637, 0.07);
+  }
+
+  function playGigAccept() {
+    if (!canPlay()) return;
+    blip(523.25, 0.12, 'triangle', 0.07);
+    blip(783.99, 0.2, 'triangle', 0.07, null, 0.1);
+  }
+
+  function playGigFail() {
+    if (!canPlay()) return;
+    blip(311, 0.16, 'sawtooth', 0.06, 294);
+    blip(208, 0.26, 'sawtooth', 0.06, 185, 0.14);
+  }
+
+  function playHeartbeat() {
+    if (!canPlay()) return;
+    blip(58, 0.1, 'sine', 0.11, 40);
+    blip(52, 0.09, 'sine', 0.09, 38, 0.16);
+  }
+
+  function playUiClick() {
+    if (!canPlay()) return;
+    blip(880, 0.035, 'sine', 0.04, 660);
+  }
+
+  function playUiHover() {
+    if (!canPlay()) return;
+    blip(1320, 0.025, 'sine', 0.022, 1180);
+  }
+
+  function playPause(entering = true) {
+    if (!canPlay()) return;
+    if (entering) {
+      blip(900, 0.22, 'sine', 0.055, 240);
+      blip(300, 0.2, 'triangle', 0.04, 120, 0.02);
+    } else {
+      blip(240, 0.22, 'sine', 0.055, 900);
+    }
+  }
+
   function cycleRadio() {
     radioIdx = (radioIdx + 1) % RADIO_STATIONS.length;
     tone(740, 0.05, 'sine', 0.04, 520);
     return RADIO_STATIONS[radioIdx];
   }
 
-  function update(dt, inVehicle, speed, wantedLevel, isDrifting = false, isBoosting = false, vehicle = null, underPower = false, wetness = 0) {
+  // Slice 10: trailing extras stay optional so existing 9-arg callers keep working.
+  // Accepts either a legacy heatState string or an object:
+  // { heatState, cops, listener, yaw, copBudget, hpFrac, pursuit }
+  function update(dt, inVehicle, speed, wantedLevel, isDrifting = false, isBoosting = false, vehicle = null, underPower = false, wetness = 0, extras = null) {
     if (muted || paused || !ctx || ctx.state !== 'running') {
       silenceVehicleNodes();
       return;
+    }
+    let heatState = typeof extras === 'string' ? extras : extras?.heatState;
+    const cops = Array.isArray(extras) ? extras : extras?.cops;
+    const listener = extras?.listener;
+    const yaw = extras?.yaw;
+    const copBudget = extras?.copBudget;
+    const pursuit = extras?.pursuit ?? (wantedLevel >= 2);
+    let hpFrac = extras?.hpFrac;
+    if (!Number.isFinite(hpFrac) && vehicle && Number.isFinite(vehicle.hp) && Number.isFinite(vehicle.maxHp) && vehicle.maxHp > 0) {
+      hpFrac = vehicle.hp / vehicle.maxHp;
     }
 
     // Continuous vehicle engine hum (low-pass filtered sawtooth + triangle sub), drift screech & turbo boost whoosh
@@ -384,16 +697,25 @@ export function createAudioEngine() {
         nodes.engineFilter.frequency.setTargetAtTime(targetCutoff + boostAdd * 190, now, 0.08);
         nodes.engineGain.gain.setTargetAtTime(targetEngGain, now, 0.08);
 
-        // Subtle drift tire screech when drifting at speed
-        const driftingNow = !flying && Boolean(isDrifting) && absSpeed > 4;
+        // Slice 10: skid intensity follows lateral slip when the vehicle reports it
+        const slipRaw = vehicle?.lateralSlip ?? vehicle?.slip ?? vehicle?.driftAmount ?? (isDrifting ? 1 : 0);
+        const slip = Math.max(0, Math.min(1.2, Number(slipRaw) || 0));
+        const driftingNow = !flying && (Boolean(isDrifting) || slip > 0.15) && absSpeed > 4;
         nodes.driftFilter.frequency.setTargetAtTime(1480 + Math.min(420, absSpeed * 9), now, 0.07);
-        nodes.driftGain.gain.setTargetAtTime(driftingNow ? 0.024 : 0, now, 0.06);
+        nodes.driftGain.gain.setTargetAtTime(driftingNow ? Math.min(0.038, 0.010 + slip * 0.024) : 0, now, 0.06);
 
         // Subtle turbo boost whoosh when boosting
         const boostingNow = Boolean(isBoosting);
         nodes.boostFilter.frequency.setTargetAtTime(420 + spdNorm * 460, now, 0.08);
         nodes.turbineOsc.frequency.setTargetAtTime(260 + spdNorm * 260 + lift * 180, now, 0.09);
         nodes.boostGain.gain.setTargetAtTime(boostingNow ? 0.034 : 0, now, 0.07);
+
+        // Slice 10: rain-on-canopy hiss tied to wetness (engine graph reused)
+        if (rainNodes) {
+          const wet = Math.max(0, Math.min(1, Number(wetness) || 0));
+          rainNodes.rainFilter.frequency.setTargetAtTime(3400 + wet * 1600, now, 0.15);
+          rainNodes.rainGain.gain.setTargetAtTime(wet * 0.02, now, 0.15);
+        }
       } else {
         engineVehicle = null;
         engineGear = 0;
@@ -401,17 +723,57 @@ export function createAudioEngine() {
       }
     }
 
-    // Police siren wail when Wanted >= 2
-    if (wantedLevel >= 2) {
+    // Slice 10: rain-on-canopy hiss tied to wetness is driven inside the nodes block above.
+
+    // Slice 10: wanted stings per star on escalation, cooldown-clear chime on clear
+    if (wantedLevel !== lastWanted) {
+      if (wantedLevel > lastWanted && wantedLevel >= 1) playWantedSting(wantedLevel);
+      if (wantedLevel === 0 && lastWanted > 0) playCooldownClear();
+      lastWanted = wantedLevel;
+    }
+
+    // Slice 10: positional ground-unit sirens (nearest 4 cop cars); intensity follows
+    // the copBudget table with a Wanted >= 2 base wail when the table is missing.
+    const sirenIntensity = updateGroundSirens(dt, wantedLevel, cops, listener, yaw, copBudget);
+    if (wantedLevel >= 2 && sirenIntensity <= 0) {
+      // Table explicitly budgets zero (or no voices yet): keep the legacy base wail.
       sirenTimer -= dt;
       if (sirenTimer <= 0) {
         sirenTimer = 0.65;
         const hi = Math.random() > 0.5;
         tone(hi ? 660 : 880, 0.55, 'sine', 0.025, hi ? 880 : 660);
       }
+    } else {
+      sirenTimer = Math.min(sirenTimer, 0.1);
     }
-    // In-car Neo-DC procedural radio arpeggio
+
+    // Slice 10: alarm ducks the radio bus by ~6dB during pursuit; the news station
+    // ducks further under active sirens so broadcasts stay intelligible.
+    if (alarmTimer > 0) {
+      alarmTimer -= dt;
+      if (alarmTimer <= 0) alarmActive = false;
+    }
+    if (!alarmActive && pursuit && wantedLevel >= 2) alarmActive = true;
+    if (alarmActive && !(pursuit && wantedLevel >= 2)) alarmActive = alarmTimer > 0;
     const station = RADIO_STATIONS[radioIdx];
+    if (radioBus) {
+      let duck = alarmActive ? 0.5 : 1; // -6dB
+      if (station.id === 'news' && (sirenIntensity > 0 || (wantedLevel >= 2 && pursuit))) duck *= 0.5;
+      radioBus.gain.setTargetAtTime(duck * radioVolume, ctx.currentTime, 0.12);
+    }
+
+    // Slice 10: low-HP heartbeat when hull/player fraction drops below 28%
+    if (Number.isFinite(hpFrac) && hpFrac < 0.28) {
+      heartbeatTimer -= dt;
+      if (heartbeatTimer <= 0) {
+        heartbeatTimer = 0.55 + hpFrac * 1.1;
+        playHeartbeat();
+      }
+    } else {
+      heartbeatTimer = 0;
+    }
+
+    // In-car Neo-DC procedural radio arpeggio (routed through the radio bus)
     if (inVehicle && station.bpm > 0) {
       const stepDur = 60 / station.bpm / 2;
       radioTimer -= dt;
@@ -419,7 +781,7 @@ export function createAudioEngine() {
         radioTimer = stepDur;
         const note = station.notes[radioStep % station.notes.length];
         const octave = (radioStep % 8 === 0 || radioStep % 8 === 4) ? 0.5 : (radioStep % 3 === 0 ? 2 : 1);
-        tone(note * octave, stepDur * 0.85, station.wave, 0.022, note * octave * 0.99);
+        radioBlip(note * octave, stepDur * 0.85, station.wave, 0.022, note * octave * 0.99);
         radioStep++;
       }
     }
@@ -445,19 +807,70 @@ export function createAudioEngine() {
     playCarDoor,
     cycleRadio,
     getStation: () => RADIO_STATIONS[radioIdx],
+    // Slice 10: new cues (all engine-ready guarded; call with optional chaining)
+    playAlarm,
+    playHonk,
+    playHotwire,
+    playStarterCrank,
+    playBusted,
+    playFareTick,
+    playWantedSting,
+    playCooldownClear,
+    playShard,
+    playGigAccept,
+    playGigFail,
+    playHeartbeat,
+    playUiClick,
+    playUiHover,
+    playPause,
+    sirenBudgetFor,
     toggleMute: () => {
       muted = !muted;
-      if (output) output.gain.setTargetAtTime(muted || paused ? 0 : 1, ctx.currentTime, 0.025);
+      persistMute();
+      if (output && ctx) output.gain.setTargetAtTime(muted || paused ? 0 : masterVolume, ctx.currentTime, 0.025);
       if (muted) silenceVehicleNodes();
       return muted;
     },
     isMuted: () => muted,
+    setMuted(value) {
+      muted = !!value;
+      persistMute();
+      if (output && ctx) output.gain.setTargetAtTime(muted || paused ? 0 : masterVolume, ctx.currentTime, 0.025);
+      if (muted) silenceVehicleNodes();
+      return muted;
+    },
     setPaused(value) {
       if (paused === value) return;
       paused = value;
-      if (output) output.gain.setTargetAtTime(paused || muted ? 0 : 1, ctx.currentTime, 0.025);
+      if (output && ctx) output.gain.setTargetAtTime(paused || muted ? 0 : masterVolume, ctx.currentTime, 0.025);
       if (paused) silenceVehicleNodes();
     },
+    // Slice 10: master/radio/engine sub-mix gains
+    setMasterVolume(v) {
+      masterVolume = Math.max(0, Math.min(2, Number(v) || 0));
+      if (output && ctx && !muted && !paused) output.gain.setTargetAtTime(masterVolume, ctx.currentTime, 0.025);
+    },
+    setRadioVolume(v) {
+      radioVolume = Math.max(0, Math.min(2, Number(v) || 0));
+      if (radioBus && ctx) radioBus.gain.setTargetAtTime(radioVolume, ctx.currentTime, 0.025);
+    },
+    setEngineVolume(v) {
+      engineVolume = Math.max(0, Math.min(2, Number(v) || 0));
+      if (engineBus && ctx) engineBus.gain.setTargetAtTime(engineVolume, ctx.currentTime, 0.025);
+    },
+    getVolumes: () => ({ masterVolume, radioVolume, engineVolume }),
+    // Slice 10: save payload keys for Slice 13 settings-row writes
+    getSavePayload: () => ({ muted, masterVolume, radioVolume, engineVolume }),
+    applySavePayload: (save) => {
+      if (!save || typeof save !== 'object') return;
+      if (typeof save.muted === 'boolean') muted = save.muted;
+      if (Number.isFinite(save.masterVolume)) masterVolume = Math.max(0, Math.min(2, save.masterVolume));
+      if (Number.isFinite(save.radioVolume)) radioVolume = Math.max(0, Math.min(2, save.radioVolume));
+      if (Number.isFinite(save.engineVolume)) engineVolume = Math.max(0, Math.min(2, save.engineVolume));
+      persistMute();
+      if (output && ctx) output.gain.setTargetAtTime(muted || paused ? 0 : masterVolume, ctx.currentTime, 0.025);
+    },
+    getMuteStorageKey: () => MUTE_STORAGE_KEY,
     update
   };
 }

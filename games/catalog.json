@@ -2,6 +2,30 @@
   "version": 1,
   "games": [
     {
+      "title": "GraveGain 2dF: Fight of Farms",
+      "slug": "gravegain2dF",
+      "description": "Before humans reached MoonRock, Dwarves, Orcs, and Elves built farms and battled rival settlements under Giantess.",
+      "genre": "Strategy",
+      "tags": [
+        "Farming",
+        "Simulation",
+        "Strategy",
+        "Offline-friendly"
+      ],
+      "emoji": "🌾",
+      "entrypoint": "gravegain2dF/index.html",
+      "status": "preview",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "runtimeType": "static",
+      "controls": "Click or tap farm tools, plots, and deployment buttons. On keyboard, use Tab and Enter to operate the controls."
+    },
+    {
       "slug": "gravegain2dD",
       "title": "GraveGain2dD: Moonlit Run",
       "capsule": "images/capsules/gravegain2dD.webp",

@@ -2,7 +2,8 @@
 // Built on the GraveGain3dC Babylon.js 9.37.0 Engine
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
-  WORLD_BOUNDS, DISTRICTS, LANDMARKS, GARAGES, KIOSKS, MISSIONS, LORE_SHARDS, getDistrictAt
+  WORLD_BOUNDS, DISTRICTS, LANDMARKS, GARAGES, KIOSKS, MISSIONS, LORE_SHARDS, getDistrictAt,
+  WANTED_TUNING, ECONOMY, GIG_BOARD
 } from './city-data.js';
 import { buildFuturisticDC } from './city-builder.js';
 import { createVehicleManager, MIN_BOOST_HULL } from './vehicles.js';
@@ -16,7 +17,8 @@ const MAX_PLAYER_HP = 500;
 const HEALTH_REGEN_DELAY = 5;
 const HEALTH_REGEN_PER_SECOND = 25;
 
-const SAVE_KEY = 'gravegain3dd_dc_save_v1';
+const SAVE_KEY = 'gravegain3dd_dc_save_v2';
+const SAVE_KEY_V1 = 'gravegain3dd_dc_save_v1';
 
 const WEAPONS = [
   { name: 'KINETIC FIST', damage: 28, cooldown: 0.36, range: 3.6, speed: 0, pellets: 1, spread: 0, melee: true, color: [0.4, 0.9, 1.0], ammo: Infinity, recoil: 0.025, shake: 0.14, bloom: 0.45 },
@@ -107,6 +109,32 @@ let renderWindowFrames = 0;
 let slowWindows = 0;
 let fastWindows = 0;
 
+// ---- Slice 7: quality-tier detail state (additive; base renderScales/timing untouched) ----
+let slice7Stars = null;
+let slice7Citadel = null;
+let slice7Shimmers = null;
+let slice7Beams = null;
+let slice7Pods = null;
+let slice7CullTimer = 0;
+let slice7ActiveDirty = false;
+let slice7QualityHidden = false;
+
+function applyRenderScaleDetail(idx) {
+  if (idx <= 0) glow.intensity = 0.58;
+  else if (idx === 1) glow.intensity = 0.48;
+  else glow.intensity = 0.35;
+  if (slice7Stars && slice7Citadel) {
+    if (idx >= 2) {
+      for (const m of slice7Stars) m.setEnabled(false);
+      for (const m of slice7Citadel) m.setEnabled(false);
+      slice7QualityHidden = true;
+    } else if (slice7QualityHidden) {
+      for (const m of slice7Citadel) m.setEnabled(true);
+      slice7QualityHidden = false;
+    }
+  }
+}
+
 function resetRenderTiming() {
   renderWindowTime = 0;
   renderWindowFrames = 0;
@@ -133,6 +161,7 @@ function sampleRenderTiming(seconds) {
   renderScaleIndex = next;
   engine.setHardwareScalingLevel(renderScales[next]);
   worldSys.setRainDetail(next);
+  applyRenderScaleDetail(next);
   resetRenderTiming();
 }
 
@@ -160,6 +189,9 @@ camera.fov = 1.02;
 const chasePosition = new BABYLON.Vector3();
 let chaseSubject = null;
 let chaseDistance = 0;
+let camTransition = 0; // Slice 7: V-key 1st/3rd toggle ease (0.25s, ~3 frames), no snap.
+const slice7FpPos = new BABYLON.Vector3();
+const slice7DirTarget = new BABYLON.Vector3();
 const vehicleLook = { yaw: 0, pitch: 0, idle: 0 };
 
 function turnVehicleCamera(yaw, pitch) {
@@ -173,7 +205,12 @@ function updateChaseCamera(subject, anchor, desired, dt, followRate) {
   const changedSubject = chaseSubject !== subject;
   if (changedSubject) {
     chaseSubject = subject;
-    chasePosition.copyFrom(desired);
+    // Slice 7: ease into the new subject during the V-key transition window, snap otherwise.
+    if (camTransition > 0) {
+      BABYLON.Vector3.LerpToRef(chasePosition, desired, 1 - Math.exp(-dt * followRate * 4), chasePosition);
+    } else {
+      chasePosition.copyFrom(desired);
+    }
   } else {
     BABYLON.Vector3.LerpToRef(chasePosition, desired, 1 - Math.exp(-dt * followRate), chasePosition);
   }
@@ -196,6 +233,164 @@ const audio = createAudioEngine();
 const minimap = createMinimap(miniCanvas, fullMapCanvas);
 const worldSys = createWorldSystems(scene, city);
 const skySys = createAtmosphericSky(scene);
+
+// ---- Slice 7: per-frame lighting/quality upkeep (shadows, spot pool, culls) ----
+const slice7CasterCache = new Map();
+function slice7MeshesFor(root) {
+  let arr = slice7CasterCache.get(root);
+  if (!arr) {
+    arr = root.getChildMeshes(false);
+    slice7CasterCache.set(root, arr);
+  }
+  return arr;
+}
+
+function updateSlice7Quality(dt, daylight) {
+  // Single shadow map off at the lowest quality tier.
+  if (renderScaleIndex >= 2) {
+    if (dirLight.shadowEnabled !== false) dirLight.shadowEnabled = false;
+  } else if (dirLight.shadowEnabled !== true) {
+    dirLight.shadowEnabled = true;
+  }
+
+  slice7CullTimer -= dt;
+  const refresh = slice7CullTimer <= 0;
+  if (refresh) slice7CullTimer = 0.25;
+
+  // Shadow casters: player avatar + player vehicle + nearest 8 vehicles (throttled).
+  if (refresh && dirLight.shadowEnabled) {
+    const list = shadowGen.getShadowMap().renderList;
+    list.length = 0;
+    const avRoot = charMgr.playerAvatar && charMgr.playerAvatar.root;
+    if (avRoot && avRoot.isEnabled()) {
+      for (const m of slice7MeshesFor(avRoot)) if (m.isEnabled()) list.push(m);
+    }
+    const pv = state.playerVehicle;
+    if (pv) {
+      for (const m of slice7MeshesFor(pv.root)) if (m.isEnabled()) list.push(m);
+    }
+    const others = [];
+    for (const v of vehicleMgr.vehicles) {
+      if (v === pv) continue;
+      const dx = v.pos.x - state.playerPos.x;
+      const dz = v.pos.z - state.playerPos.z;
+      if (dx * dx + dz * dz < 120 * 120) others.push([dx * dx + dz * dz, v]);
+    }
+    others.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < Math.min(8, others.length); i++) {
+      for (const m of slice7MeshesFor(others[i][1].root)) if (m.isEnabled()) list.push(m);
+    }
+  }
+
+  // Star/citadel visibility follows the quality tier (stars re-enabled by updateSky).
+  if (renderScaleIndex >= 2) {
+    if (!slice7QualityHidden) {
+      for (const m of slice7Stars) m.setEnabled(false);
+      for (const m of slice7Citadel) m.setEnabled(false);
+      slice7QualityHidden = true;
+    }
+  } else if (slice7QualityHidden) {
+    for (const m of slice7Citadel) m.setEnabled(true);
+    slice7QualityHidden = false;
+  }
+
+  // Distance-cull far shimmers/beams/pods beyond 300m (hysteresis re-enable at 280m).
+  if (refresh) {
+    const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const cullFar = (arr) => {
+      for (const m of arr) {
+        const wp = m.getAbsolutePosition();
+        const dx = wp.x - cx, dy = wp.y - cy, dz = wp.z - cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > 300 * 300) {
+          if (m.isEnabled()) { m.setEnabled(false); m._slice7Culled = true; }
+        } else if (m._slice7Culled && d2 < 280 * 280) {
+          m.setEnabled(true);
+          m._slice7Culled = false;
+        }
+      }
+    };
+    cullFar(slice7Shimmers);
+    cullFar(slice7Beams);
+    cullFar(slice7Pods);
+  }
+
+  // VTOL/headlight pool: 2 SpotLights max, player-only.
+  const nightF = Math.min(1, Math.pow(1 - daylight, 1.5) + stormCover * 0.38);
+  const pv = state.playerVehicle;
+  const head = slice7Spots[0];
+  const belly = slice7Spots[1];
+  if (pv && !pv.spec.canFly && pv.grounded !== false && nightF > 0.03) {
+    const dx = Math.sin(pv.rotY), dz = Math.cos(pv.rotY);
+    head.position.set(pv.pos.x + dx * 2.4, pv.pos.y + 1.15, pv.pos.z + dz * 2.4);
+    head.direction.set(dx, -0.16, dz);
+    head.intensity = 0.5 + nightF * 2.4;
+  } else {
+    head.intensity = 0;
+  }
+  if (pv && pv.spec.canFly && !pv.grounded) {
+    belly.position.set(pv.pos.x, pv.pos.y - 0.5, pv.pos.z);
+    belly.direction.set(0, -1, 0);
+    belly.intensity = 0.6 + nightF * 2.0;
+  } else {
+    belly.intensity = 0;
+  }
+
+  // Refreeze the active-mesh list when meshes were added/removed (frozen behind graphicsLost).
+  // Freeze always happens after a frame evaluates (see onAfterRender below), never pre-render.
+  if (slice7ActiveDirty && !graphicsLost) {
+    try { scene.unfreezeActiveMeshes(); } catch (err) { /* keep rendering unfrozen */ }
+    slice7ActiveDirty = false;
+    slice7FreezeQueued = true;
+  }
+}
+
+// ---- Slice 7: lighting/shadow/quality kit (additive; base hemi/dir/camera values kept) ----
+const shadowGen = new BABYLON.ShadowGenerator(2048, dirLight);
+shadowGen.useBlurExponentialShadowMap = true;
+shadowGen.blurKernel = 16;
+// Ground/buildings present at world-build time receive shadows.
+const slice7Receivers = scene.meshes.slice();
+for (const m of slice7Receivers) {
+  try { m.receiveShadows = true; } catch (err) { /* non-mesh nodes */ }
+}
+// Cache far-field dressing for quality-tier + distance culls.
+slice7Stars = scene.meshes.filter(m => (m.name || '').startsWith('st-'));
+slice7Citadel = scene.meshes.filter(m => (m.name || '').startsWith('hc-'));
+slice7Shimmers = scene.meshes.filter(m => (m.name || '').startsWith('sh-'));
+slice7Beams = scene.meshes.filter(m => (m.name || '').startsWith('beam-'));
+slice7Pods = scene.meshes.filter(m => (m.name || '').startsWith('orb-pod-'));
+// Player-only light pool: [0] ground headlight spot, [1] VTOL belly spot.
+const slice7Spots = [];
+for (let i = 0; i < 2; i++) {
+  const s = new BABYLON.SpotLight('slice7-spot-' + i,
+    new BABYLON.Vector3(0, 6, 0), new BABYLON.Vector3(0, -1, 0), Math.PI / 3.2, 2, scene);
+  s.diffuse = new BABYLON.Color3(0.78, 0.87, 1.0);
+  s.specular = new BABYLON.Color3(0.6, 0.7, 1.0);
+  s.intensity = 0;
+  slice7Spots.push(s);
+}
+// Freeze verifiably-static city geometry (skip parented, instanced, and animated dressing).
+const slice7Animated = /spire-ring|pentagon-radar|holo-drive|sculp|shard-|gar-|skycar|boat|train|metro|water|river|pool|basin|aurora|tether|climber|sun-|halo|horizon|orbital|flyer-|sh-|beam-|st-|hc-|orb-pod-|drone|rain|vfx|vp|rd-/i;
+for (const m of slice7Receivers) {
+  if (!m || m.parent) continue;
+  if (typeof m.freezeWorldMatrix !== 'function') continue;
+  if (m.isWorldMatrixFrozen) continue;
+  if ((m.getClassName && m.getClassName() || '') === 'InstancedMesh') continue;
+  if (slice7Animated.test(m.name || '')) continue;
+  try { m.freezeWorldMatrix(); } catch (err) { /* leave dynamic */ }
+}
+let slice7FreezeQueued = true; // freeze after the first evaluated render, never pre-render.
+scene.onAfterRenderObservable.add(() => {
+  if (!slice7FreezeQueued || graphicsLost || document.hidden) return;
+  slice7FreezeQueued = false;
+  try {
+    scene.freezeActiveMeshes();
+    slice7ActiveDirty = false;
+  } catch (err) { /* keep rendering unfrozen */ }
+});
+scene.onNewMeshAddedObservable.add(() => { slice7ActiveDirty = true; });
+scene.onMeshRemovedObservable.add(() => { slice7ActiveDirty = true; });
 
 // 3D Waypoint Beacon Pillar (visible across the DC skyline!)
 const beaconMat = new BABYLON.StandardMaterial('beacon-mat', scene);
@@ -340,12 +535,57 @@ const state = {
   bannerTimer: 0,
   lastDistrictId: '',
   garageCooldown: 0,
-  smokeTimer: 0
+  // Slice 4: heat model (0..100 float, clamped with headroom so the 110 tuning tier is reachable).
+  // `wanted` stays the 0-5 display tier derived from heat; `wantedCooldown` mirrors `searchTimer`.
+  heat: 0,
+  heatState: 'clean', // clean | witnessed | pursuit | search | evaded
+  searchTimer: 0,
+  evadeTimer: 0,
+  bustedCooldown: 0,
+  bustFreeze: 0,
+  noiseEvent: { x: 0, z: 0, radius: 0, level: 0, t: -999 },
+  lastKnownPos: null,
+  ownedVehicles: [],
+  playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0 },
+  gigOffers: [],
+  activeGigTimers: {},
+  repairCostsPaid: 0,
+  smokeTimer: 0,
+  // Slice 5: hijack/hotwire session state, exit engine binding, gig flow, race countdown.
+  hotwire: null, // { vid, t, dur } — 1.2s progress, cancelled by damage
+  lastExitVehicle: null, // vehicle id whose engine stays bound after exit
+  lastExitTimer: 0, // 8s re-enter window
+  missionTimeLeft: null, // per-mission timeLimit countdown (m6)
+  raceCountdown: null, // 3-2-1 GO seconds remaining for m3 race_start
+  raceGateLock: null, // { x, z, radius } gate the countdown is pinned to
+  raceCountdownTick: -1,
+  taxiRating: 5.0,
+  promptCooldown: 0,
+  // Slice 13: pause/help overlays, first-run coach, persisted settings row.
+  paused: false, // Esc/P freeze (rAF renders, sim halted, audio suspended)
+  helpOpen: false, // H help modal
+  tutorialDone: false, // first-run coach completed (persisted; skippable/resumable)
+  tutorialStep: 0, // 0 move · 1 enter car · 2 drive · 3 map · 4 gig
+  tutorialActive: false, // coach toast visible this run
+  tutorialDriveAccum: 0, // metres driven toward step 2 while coaching
+  settings: { master: 0.8, radio: 0.8, engine: 0.8, muted: false, reduceFlash: false, minimapZoom: 1 }
 };
 
+// Slice 4: reusable per-frame context for charMgr.update (mutated, never reallocated).
+const heatCtx = { heat: 0, heatState: 'clean', noiseEvent: null, lastKnownPos: null, searchTimer: 0 };
+
 function loadSave() {
+  let raw = null;
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+    raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+  } catch { raw = null; }
+  if (!raw) {
+    // Slice 4: v1 migration — parse the old key, then fill new defaults below.
+    try {
+      raw = JSON.parse(localStorage.getItem(SAVE_KEY_V1));
+    } catch { raw = null; }
+  }
+  try {
     if (!raw) return;
     if (Number.isFinite(raw.raceBest) && raw.raceBest > 0) state.raceBest = raw.raceBest;
     if (typeof raw.cash === 'number') state.cash = raw.cash;
@@ -371,28 +611,114 @@ function loadSave() {
       }
       if (MISSIONS[state.activeMissionIdx].steps[state.missionStep].type === 'lose_wanted' && Number.isInteger(raw.missionWanted)) {
         state.wanted = Math.max(0, Math.min(5, raw.missionWanted));
-        state.wantedCooldown = state.wanted > 0 ? 22 : 0;
+        state.heat = state.wanted > 0 ? WANTED_TUNING.thresholds[state.wanted - 1] + 1 : 0;
+        state.heatState = state.wanted > 0 ? 'search' : 'clean';
+        state.searchTimer = state.wanted > 0 ? WANTED_TUNING.searchTime[Math.min(4, state.wanted)] : 0;
+        state.wantedCooldown = state.searchTimer;
       }
+    }
+    // Slice 4: v2 fields (missing in v1 saves — defaults from initial state stay).
+    if (Number.isFinite(raw.heat)) {
+      state.heat = Math.max(0, Math.min(120, raw.heat));
+      state.wanted = deriveWantedTier();
+      state.heatState = state.wanted > 0 ? 'search' : 'clean';
+      state.searchTimer = state.wanted > 0 ? WANTED_TUNING.searchTime[Math.min(4, state.wanted)] : 0;
+      state.wantedCooldown = state.searchTimer;
+    }
+    if (Array.isArray(raw.ownedVehicles)) state.ownedVehicles = raw.ownedVehicles;
+    if (raw.playerStats && typeof raw.playerStats === 'object') {
+      state.playerStats = { ...state.playerStats, ...raw.playerStats };
+    }
+    if (Array.isArray(raw.gigOffers)) state.gigOffers = raw.gigOffers;
+    const gigCd = raw.gigCooldowns || raw.activeGigTimers;
+    if (gigCd && typeof gigCd === 'object') state.activeGigTimers = gigCd;
+    if (Number.isFinite(raw.repairCostsPaid) && raw.repairCostsPaid >= 0) state.repairCostsPaid = raw.repairCostsPaid;
+    // Slice 13: tutorial + settings row (missing in older saves — defaults above stay).
+    if (raw.tutorialDone === true) { state.tutorialDone = true; state.tutorialActive = false; }
+    if (Number.isInteger(raw.tutorialStep) && raw.tutorialStep >= 0 && raw.tutorialStep <= 4 && !state.tutorialDone) {
+      state.tutorialStep = raw.tutorialStep;
+    }
+    if (raw.settings && typeof raw.settings === 'object') {
+      const s = raw.settings;
+      if (Number.isFinite(s.master)) state.settings.master = Math.max(0, Math.min(1, s.master));
+      if (Number.isFinite(s.radio)) state.settings.radio = Math.max(0, Math.min(1, s.radio));
+      if (Number.isFinite(s.engine)) state.settings.engine = Math.max(0, Math.min(1, s.engine));
+      if (typeof s.muted === 'boolean') state.settings.muted = s.muted;
+      if (typeof s.reduceFlash === 'boolean') state.settings.reduceFlash = s.reduceFlash;
+      if (Number.isFinite(s.minimapZoom)) state.settings.minimapZoom = Math.max(0.5, Math.min(3, s.minimapZoom));
+    } else {
+      // Slice 10 legacy keys: fold the standalone rows into the settings row.
+      try {
+        if (typeof audio !== 'undefined' && audio.getSavePayload) {
+          const legacy = audio.getSavePayload();
+          if (typeof legacy.muted === 'boolean') state.settings.muted = legacy.muted;
+          if (Number.isFinite(legacy.masterVolume)) state.settings.master = Math.max(0, Math.min(1, legacy.masterVolume));
+          if (Number.isFinite(legacy.radioVolume)) state.settings.radio = Math.max(0, Math.min(1, legacy.radioVolume));
+          if (Number.isFinite(legacy.engineVolume)) state.settings.engine = Math.max(0, Math.min(1, legacy.engineVolume));
+        }
+      } catch { /* storage blocked: keep defaults */ }
     }
   } catch { /* ignore */ }
 }
 
-function saveProgress() {
+// Slice 13: apply the persisted settings row to engine + DOM before the first frame.
+function applySettingsToEngine() {
+  const s = state.settings;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
-      cash: state.cash,
-      completedMissions: state.completedMissions,
-      collectedShards: state.collectedShards,
-      activeMissionIdx: state.activeMissionIdx,
-      missionStep: state.missionStep,
-      raceElapsed: state.raceElapsed,
-      raceBest: state.raceBest,
-      missionWanted: MISSIONS[state.activeMissionIdx]?.steps[state.missionStep]?.type === 'lose_wanted' ? state.wanted : 0
-    }));
-  } catch { /* ignore */ }
+    audio.applySavePayload({ muted: s.muted, masterVolume: s.master, radioVolume: s.radio, engineVolume: s.engine });
+  } catch { /* audio not ready: volumes apply on next ensureCtx */ }
+  try { minimap.setRadarZoom(s.minimapZoom); } catch { /* ignore */ }
+  document.documentElement.classList.toggle('reduce-flash', !!s.reduceFlash);
+  const setRange = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(Math.round(v * 100)); };
+  setRange('setting-volume-master', s.master);
+  setRange('setting-volume-radio', s.radio);
+  setRange('setting-volume-engine', s.engine);
+  const muteBox = document.getElementById('setting-audio-mute');
+  if (muteBox) muteBox.checked = !!s.muted;
+  const flashBox = document.getElementById('setting-reduce-flash');
+  if (flashBox) flashBox.checked = !!s.reduceFlash;
+  const zoom = document.getElementById('setting-minimap-zoom');
+  if (zoom) zoom.value = String(s.minimapZoom);
+  const muteBtn = document.getElementById('btn-mute');
+  if (muteBtn) muteBtn.textContent = s.muted ? '🔇' : '🔊';
+}
+
+// Slice 4: every localStorage write goes through here so failures warn visibly.
+function persistSave(data) {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+  } catch {
+    showBanner('SAVE FAILED · STORAGE BLOCKED — PROGRESS NOT SAVED', '#f97316', 3.0);
+  }
+}
+
+function saveProgress() {
+  persistSave({
+    v: 2,
+    cash: state.cash,
+    heat: state.heat,
+    wanted: state.wanted,
+    ownedVehicles: state.ownedVehicles,
+    playerStats: state.playerStats,
+    gigOffers: state.gigOffers,
+    gigCooldowns: state.activeGigTimers,
+    repairCostsPaid: state.repairCostsPaid,
+    completedMissions: state.completedMissions,
+    collectedShards: state.collectedShards,
+    activeMissionIdx: state.activeMissionIdx,
+    missionStep: state.missionStep,
+    raceElapsed: state.raceElapsed,
+    raceBest: state.raceBest,
+    missionWanted: MISSIONS[state.activeMissionIdx]?.steps[state.missionStep]?.type === 'lose_wanted' ? state.wanted : 0,
+    tutorialDone: state.tutorialDone,
+    tutorialStep: state.tutorialStep,
+    settings: { ...state.settings }
+  });
 }
 loadSave();
-window.addEventListener('pagehide', () => { if (state.raceElapsed !== null) saveProgress(); });
+applySettingsToEngine();
+// Slice 4: persist on mission step / cash / shard / busted / wasted changes too, not only raceElapsed.
+window.addEventListener('pagehide', () => { saveProgress(); });
 
 // ---- Gamefeel State & Helpers ----
 const feel = {
@@ -434,6 +760,7 @@ function triggerHitmarker(isKill = false) {
 }
 
 function flashVignette(type, dur = 0.24) {
+  if (state.settings.reduceFlash) return; // Slice 13: photosensitive-safe mode (CSS also kills strobing).
   feel.vignetteType = type;
   feel.vignetteTimer = Math.max(feel.vignetteTimer, dur);
   if (ui.fxVignette) {
@@ -484,19 +811,129 @@ function showBanner(text, color = '#38bdf8', duration = 3.2) {
   state.bannerTimer = duration;
 }
 
-function addWanted(stars) {
-  const next = Math.min(5, Math.max(state.wanted, stars));
-  if (next > state.wanted) {
-    state.wanted = next;
-    showBanner(`METRO-SEC ALERT · WANTED ${'★'.repeat(state.wanted)}`, '#f87171', 2.6);
+// Slice 4: heat model. `wanted` is the 0-5 display tier derived from heat via WANTED_TUNING.
+const WANTED_TIER_NAMES = ['CLEAN', 'SUSPICIOUS', 'PURSUIT', 'LOCKDOWN', 'LOCKDOWN', 'MAXIMUM'];
+const HEAT_MAX = 120; // headroom above the 0..100 band so the 110 tuning tier is reachable.
+
+function deriveWantedTier() {
+  const th = WANTED_TUNING.thresholds;
+  let tier = 0;
+  for (let i = 0; i < th.length; i++) if (state.heat >= th[i]) tier = i + 1;
+  return Math.max(0, Math.min(5, tier));
+}
+
+function setWantedTier() {
+  const tier = deriveWantedTier();
+  if (tier > state.wanted) {
+    state.wanted = tier;
+    showBanner(`METRO-SEC ALERT · ${WANTED_TIER_NAMES[tier]} ${'★'.repeat(tier)}`, '#f87171', 2.6);
+  } else {
+    state.wanted = tier;
   }
-  state.wantedCooldown = 22;
+  return tier;
+}
+
+// Reuses the single state.noiseEvent object — no per-frame allocation.
+function emitNoiseEvent(x, z, radius, level) {
+  const n = state.noiseEvent;
+  n.x = x; n.z = z; n.radius = radius; n.level = level; n.t = state.time;
+}
+
+function addHeat(amount, source = 'crime', pos = null) {
+  if (!Number.isFinite(amount) || amount <= 0) return;
+  state.heat = Math.max(0, Math.min(HEAT_MAX, state.heat + amount));
+  const at = pos || state.playerPos;
+  state.lastKnownPos = { x: at.x, z: at.z, t: state.time };
+  emitNoiseEvent(at.x, at.z, 30, amount);
+  if (state.heatState === 'clean' || state.heatState === 'evaded') state.heatState = 'witnessed';
+  setWantedTier();
+  if (state.wanted > 0) state.heatState = 'pursuit';
+  state.searchTimer = WANTED_TUNING.searchTime[Math.min(4, state.wanted)];
+  state.wantedCooldown = state.searchTimer; // migration alias
+}
+
+function addWanted(stars) {
+  // Slice 4: legacy star API now maps onto the heat model.
+  const target = Math.max(0, Math.min(5, Math.floor(stars)));
+  if (target <= state.wanted) {
+    state.searchTimer = Math.max(state.searchTimer, 8);
+    state.wantedCooldown = state.searchTimer;
+    return;
+  }
+  addHeat(Math.max(8, WANTED_TUNING.thresholds[target - 1] - state.heat + 1), 'crime', null);
 }
 
 function bumpWanted() {
-  state.wanted = Math.min(5, state.wanted + 1);
-  state.wantedCooldown = 22;
-  showBanner(`METRO-SEC ALERT · WANTED ${'★'.repeat(state.wanted)}`, '#f87171', 2.4);
+  // Slice 4: one tier up through the heat model.
+  const next = WANTED_TUNING.thresholds[Math.min(state.wanted, 4)];
+  addHeat(Math.max(8, next - state.heat + 1), 'crime', null);
+}
+
+let bustOverlay = null;
+function ensureBustOverlay() {
+  if (!bustOverlay) {
+    bustOverlay = document.createElement('div');
+    bustOverlay.id = 'bust-overlay';
+    bustOverlay.style.cssText = 'position:fixed;inset:0;background:#0b1120;opacity:0;pointer-events:none;transition:opacity 0.4s;z-index:60;';
+    document.body.appendChild(bustOverlay);
+  }
+  return bustOverlay;
+}
+
+// Slice 4: BUSTED — freeze, fade, fine, disarm reserves, relocate, immunity.
+function bustPlayer() {
+  const hadGig = state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length;
+  if (hadGig) failMission('busted'); // Slice 5: busted fails the active gig (60s cooldown).
+  if (state.playerVehicle) toggleVehicle();
+  state.bustFreeze = 2.5;
+  ensureBustOverlay().style.opacity = '0.55';
+  const fine = Math.max(50, Math.round(state.cash * 0.10));
+  addCash(-fine); // receipt via the cash-delta readout
+  for (const w of WEAPONS) if (Number.isFinite(w.ammo)) w.ammo = 0; // zero reserve ammo, keep owned guns
+  let best = null, bestD = Infinity;
+  for (const g of [...GARAGES, ...KIOSKS]) {
+    const d = Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z);
+    if (d < bestD) { bestD = d; best = g; }
+  }
+  if (best) {
+    const gy = city.getSurfaceHeight ? city.getSurfaceHeight(best.x + 3.5, best.z + 3.5, 2.8, 0.55) : 0;
+    state.playerPos.set(best.x + 3.5, gy + 0.12, best.z + 3.5);
+    state.playerVel.set(0, 0, 0);
+    state.playerGrounded = true;
+  }
+  state.wanted = 0;
+  state.heat = 0;
+  state.heatState = 'clean';
+  state.searchTimer = 0;
+  state.wantedCooldown = 0;
+  state.bustedCooldown = 10; // immunity window
+  feel.trauma = 0;
+  showBanner(`BUSTED · METRO-SEC DETAINMENT (-₡${fine.toLocaleString()})`, '#f87171', 4.0);
+  saveProgress();
+}
+
+// Slice 4: WASTED — itemized hospital fee.
+function wastedFlow() {
+  if (state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length) failMission('killed'); // Slice 5
+  const fee = Math.max(0, Math.round(state.cash * ECONOMY.hospitalRate));
+  if (state.playerVehicle) toggleVehicle();
+  state.hp = MAX_PLAYER_HP;
+  state.armor = 25;
+  state.wanted = 0;
+  state.heat = 0;
+  state.heatState = 'clean';
+  state.searchTimer = 0;
+  state.wantedCooldown = 0;
+  addCash(-fee);
+  feel.traversal = null;
+  state.playerPos.set(-12, 0.12, 22);
+  state.playerVel.set(0, 0, 0);
+  feel.onFootVx = 0;
+  feel.onFootVz = 0;
+  addTrauma(0.6);
+  flashVignette('hit-hp', 0.55);
+  showBanner(`FLATLINED · MED-DRONE EVAC (-₡${fee.toLocaleString()})`, '#ef4444', 4.0);
+  saveProgress();
 }
 
 // ---- Active Waypoint Resolver ----
@@ -569,16 +1006,104 @@ function getActiveObjective() {
 
 function startMission(idx) {
   if (idx < 0 || idx >= MISSIONS.length) return;
+  const m = MISSIONS[idx];
+  // Slice 5: taxi fare blocks gig pickup except the m3 race — prompt cancel-first.
+  if (state.taxiJob && m.id !== 'm3') {
+    showBanner('FINISH OR CANCEL THE FARE FIRST (T) BEFORE THE NEXT GIG', '#facc15', 3.0);
+    return;
+  }
+  // Slice 5: gig states — offered/active/failed/cooldown. Cooldown gigs refuse pickup.
+  const cd = state.activeGigTimers[m.id];
+  if (cd > 0) {
+    showBanner(`${m.title} COOLING DOWN · ${Math.ceil(cd)}S — CHECK THE FIXER BOARD`, '#94a3b8', 2.5);
+    return;
+  }
   state.taxiJob = null;
   state.customWaypoint = null;
   state.activeMissionIdx = idx;
   state.missionStep = 0;
   state.raceElapsed = null;
+  state.raceCountdown = null;
+  state.raceGateLock = null;
+  state.raceCountdownTick = -1;
+  state.missionTimeLeft = Number.isFinite(m.timeLimit) ? m.timeLimit : null;
+  state.gigOffers = state.gigOffers.filter(id => id !== m.id);
   saveProgress();
-  const m = MISSIONS[idx];
+  advanceTutorial(4); // Slice 13: coach graduates on the first gig start.
   const action = state.completedMissions.includes(m.id) ? 'GIG REPLAY' : 'GIG STARTED';
   showBanner(`${action}: ${m.title}`, '#38bdf8', 3.4);
   updateMapLists();
+}
+
+// Slice 5: gig failure — destroyed / killed / timeout / busted. 60s cooldown, re-offer via Fixer board.
+function failMission(reason) {
+  if (state.activeMissionIdx < 0 || state.activeMissionIdx >= MISSIONS.length) return;
+  const m = MISSIONS[state.activeMissionIdx];
+  const label = { destroyed: 'VEHICLE DESTROYED', killed: 'FLATLINED', timeout: 'METER EXPIRED', busted: 'BUSTED', abandoned: 'ABANDONED' }[reason] || 'FAILED';
+  state.activeGigTimers[m.id] = GIG_BOARD.cooldownSec;
+  state.activeMissionIdx = -1;
+  state.missionStep = 0;
+  state.raceElapsed = null;
+  state.raceCountdown = null;
+  state.raceGateLock = null;
+  state.raceCountdownTick = -1;
+  state.missionTimeLeft = null;
+  showBanner(`GIG FAILED: ${m.title} · ${label} — RE-OFFER IN ${GIG_BOARD.cooldownSec}S (FIXER BOARD)`, '#ef4444', 4.2);
+  saveProgress();
+  updateMapLists();
+}
+
+// Slice 5: m3 3-2-1 countdown shared by the gig path and the on-fare m3 exception.
+function startRaceCountdown(gx, gz, radius) {
+  if (state.raceCountdown !== null) return;
+  state.raceCountdown = 3.2;
+  state.raceGateLock = { x: gx, z: gz, radius: radius || 13 };
+  state.raceCountdownTick = 4;
+  audio.playCash();
+  showBanner('POTOMAC STREET CIRCUIT · ON YOUR MARKS…', '#facc15', 2.0);
+}
+
+function tickRaceCountdown(dt) {
+  if (state.raceCountdown === null || !state.raceGateLock) return;
+  const lock = state.raceGateLock;
+  const offGate = Math.hypot(lock.x - state.playerPos.x, lock.z - state.playerPos.z) > lock.radius + 4;
+  if (offGate) {
+    // False start — leaving the gate resets to the gate.
+    state.raceCountdown = null;
+    state.raceGateLock = null;
+    state.raceCountdownTick = -1;
+    state.raceElapsed = null;
+    showBanner('FALSE START — BACK TO THE GATE', '#ef4444', 2.8);
+    return;
+  }
+  state.raceCountdown -= dt;
+  const tick = Math.ceil(state.raceCountdown);
+  if (tick !== state.raceCountdownTick && tick >= 0) {
+    state.raceCountdownTick = tick;
+    if (tick > 0) {
+      showBanner(`··· ${tick} ···`, '#facc15', 0.9);
+      audio.playCash();
+    } else {
+      state.raceCountdown = null;
+      state.raceGateLock = null;
+      state.raceElapsed = 0;
+      audio.playCash();
+      showBanner('POTOMAC STREET CIRCUIT · GO!', '#facc15', 2.5);
+      saveProgress();
+    }
+  }
+}
+
+// Slice 5: keep the Fixer board stocked with unfinished, non-cooling gigs.
+function ensureGigOffers() {
+  for (const m of MISSIONS) {
+    if (state.completedMissions.includes(m.id)) continue;
+    if ((state.activeGigTimers[m.id] || 0) > 0) continue;
+    if (state.gigOffers.includes(m.id)) continue;
+    if (state.activeMissionIdx >= 0 && MISSIONS[state.activeMissionIdx]?.id === m.id) continue;
+    if (state.gigOffers.length >= 4) break;
+    state.gigOffers.push(m.id);
+  }
 }
 
 function toggleTaxiJob() {
@@ -591,8 +1116,19 @@ function toggleTaxiJob() {
     showBanner('CYBER-CAB FARE CANCELLED', '#94a3b8', 2.0);
     return;
   }
+  // Slice 5: fares need a cab (ground or sky taxi). Other cars get a prompt, not a fare.
+  if (!state.playerVehicle.spec.isTaxi) {
+    showBanner('CYBER-CAB FARES NEED A TAXI — FIND A YELLOW CAB', '#facc15', 2.8);
+    return;
+  }
   const spot = TAXI_SPOTS[Math.floor(Math.random() * TAXI_SPOTS.length)];
-  state.taxiJob = { pickup: true, spot, vehicle: state.playerVehicle, stopTime: 0 };
+  // Slice 5: phase pickup/dropoff, meter, tip, timer, rating lifecycle.
+  state.taxiJob = {
+    pickup: true, phase: 'pickup', spot, vehicle: state.playerVehicle, stopTime: 0,
+    distance: 0, meter: 0, tip: 60, timer: 0, idleTimer: 0, rating: state.taxiRating,
+    startHull: state.playerVehicle.hp, lowestHull: state.playerVehicle.hp,
+    atStop: false, passengerApproaching: false
+  };
   showBanner(`CYBER-CAB FARE: PICK UP PASSENGER AT ${spot.name.toUpperCase()}`, '#facc15', 3.4);
 }
 
@@ -655,8 +1191,11 @@ function toggleVehicle() {
     }
     v.driver = null;
     state.playerVehicle = null;
-    const exitX = v.pos.x - Math.cos(v.rotY) * 2.6;
-    const exitZ = v.pos.z + Math.sin(v.rotY) * 2.6;
+    // Slice 5: exit stores the 2.2m side transform; the engine stays bound for 8s.
+    state.lastExitVehicle = v.id;
+    state.lastExitTimer = 8;
+    const exitX = v.pos.x - Math.cos(v.rotY) * 2.2;
+    const exitZ = v.pos.z + Math.sin(v.rotY) * 2.2;
     const surfaceY = city.getSurfaceHeight ? city.getSurfaceHeight(exitX, exitZ, v.pos.y, 0.7) : 0;
     const exitY = Math.max(surfaceY + 0.12, v.pos.y - 0.35);
     state.playerPos.set(exitX, exitY, exitZ);
@@ -669,17 +1208,70 @@ function toggleVehicle() {
   }
   const v = vehicleMgr.findNearestVehicle(state.playerPos, 7.2);
   if (!v) return;
-  const wasOccupied = v.driver === 'ai' || v.driver === 'police';
+  if (state.hotwire && state.hotwire.vid === v.id) return; // hotwire already running — let it finish
+  tryEnterVehicle(v);
+}
+
+// Slice 5: occupied + speed<6 + 3m on-foot hijack path; owned-memory skips hotwire,
+// new vehicles get a 1.2s hotwire progress bar in the interact prompt, cancellable by damage.
+function vehicleFingerprint(v) {
+  return v.id;
+}
+
+function tryEnterVehicle(v) {
+  const dist = Math.hypot(v.pos.x - state.playerPos.x, v.pos.z - state.playerPos.z);
+  const occupied = v.driver === 'ai' || v.driver === 'police' || (v.occupied && v.driver);
+  const speed = Math.abs(v.speed || 0);
+  if (occupied) {
+    // On-foot hijack path: close, slow, outside the car.
+    if (dist > 3) {
+      showBanner('TOO FAR — GET WITHIN 3M TO HIJACK', '#f97316', 2.0);
+      return;
+    }
+    if (speed >= 6) {
+      showBanner('TOO FAST — WAIT FOR THE VEHICLE TO SLOW BELOW 6', '#f97316', 2.0);
+      return;
+    }
+    charMgr.alertCivilians(state.playerPos, 26);
+    addHeat(12, 'hijack', state.playerPos);
+    if (v.driverEntity) charMgr.ejectDriver(v.driverEntity, v);
+    else if (typeof charMgr.spawnDriver === 'function') { /* victim already fled */ }
+    v.driver = null;
+    v.occupied = false;
+    v.driverEntity = null;
+    state.playerStats.hijacks++;
+    saveProgress();
+    showBanner('HIJACK! DRIVER EJECTED · METRO-SEC NOTIFIED', '#ef4444', 2.8);
+  }
   const wasPolice = v.spec.isPolice;
+  const owned = state.ownedVehicles.includes(vehicleFingerprint(v)) ||
+    (state.lastExitVehicle === v.id && state.lastExitTimer > 0);
+  if (!owned && !wasPolice) {
+    // New vehicle: 1.2s hotwire before the engine turns over.
+    state.hotwire = { vid: v.id, t: 0, dur: 1.2 };
+    showBanner('HOTWIRING… HOLD STILL — DAMAGE CANCELS', '#facc15', 1.6);
+    return;
+  }
+  finishEnterVehicle(v, wasPolice, occupied);
+}
+
+function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
+  state.hotwire = null;
   vehicleLook.yaw = 0;
   vehicleLook.pitch = 0;
   vehicleLook.idle = 0;
   feel.traversal = null;
   v.driver = 'player';
   v.ai = false;
+  v.occupied = true;
   state.playerVehicle = v;
+  if (!state.ownedVehicles.includes(vehicleFingerprint(v))) {
+    state.ownedVehicles.push(vehicleFingerprint(v));
+    saveProgress();
+  }
   charMgr.playerAvatar.root.setEnabled(false);
   audio.playCarDoor();
+  advanceTutorial(1); // Slice 13: coach step 1 clears on first vehicle entry.
   if (v.spec.canFly) {
     showBanner(`${v.spec.name.toUpperCase()} · FLIGHT MODE [SPACE ↑ · CTRL/Q ↓]`, '#22d3ee', 3.2);
   } else {
@@ -687,6 +1279,13 @@ function toggleVehicle() {
   }
   if (wasPolice) addWanted(2);
   else if (wasOccupied) addWanted(1);
+}
+
+// Slice 5: damage cancels an in-progress hotwire.
+function cancelHotwire() {
+  if (!state.hotwire) return;
+  state.hotwire = null;
+  showBanner('HOTWIRE INTERRUPTED — TAKE COVER AND RETRY', '#ef4444', 2.2);
 }
 
 let mobileAutoAim = false;
@@ -743,6 +1342,7 @@ function fireWeapon() {
   if (Number.isFinite(w.ammo)) w.ammo--;
   audio.playWeapon(state.weaponIdx);
   charMgr.alertCivilians(state.playerPos, w.melee ? 10 : 32);
+  emitNoiseEvent(state.playerPos.x, state.playerPos.z, w.melee ? 10 : 32, 1);
 
   // Tactile recoil, crosshair bloom, camera shake & avatar attack animation
   feel.recoilPitch = Math.min(0.14, feel.recoilPitch + (w.recoil || 0.02));
@@ -840,6 +1440,7 @@ function damageDrone(d, dmg) {
     audio.playExplosion();
     addTrauma(0.65);
     triggerHitStop(0.035);
+    state.playerStats.kills++;
     addCash(250);
     showBanner('METRO-SEC PURSUIT DRONE DESTROYED! +₡250', '#facc15', 3.0);
     bumpWanted();
@@ -849,6 +1450,7 @@ function damageDrone(d, dmg) {
 
 function damageVehicle(v, dmg) {
   if (!v) return;
+  routeVehicleDamage(v, dmg, 'impact');
   v.hp = Math.max(0, v.hp - dmg);
   if (v.hp <= 0) {
     worldSys.spawnExplosion(v.pos, 1.6);
@@ -871,6 +1473,29 @@ function damageVehicle(v, dmg) {
     v.pos.set(124, respawnY, -38 + (Math.random() - 0.5) * 30);
     v.root.position.copyFrom(v.pos);
     addWanted(Math.max(2, state.wanted));
+  }
+}
+
+// Slice 5: onVehicleDamaged callback — routes fare tip decay + mission fail m3/m5 + ramming cop +8 heat.
+function decayFareTip(amount) {
+  const job = state.taxiJob;
+  if (!job || job.phase !== 'dropoff') return;
+  job.tip = Math.max(0, job.tip - amount); // damage decays tip, never below zero
+  job.lowestHull = Math.min(job.lowestHull, job.vehicle.hp);
+  job.rating = Math.max(1, job.rating - amount / 60);
+}
+
+function routeVehicleDamage(v, dmg, cause = 'impact') {
+  if (v && v === state.playerVehicle) {
+    decayFareTip(dmg * 0.5);
+    // m3 race and m5 getaway fail when the ride is wrecked.
+    const activeId = state.activeMissionIdx >= 0 ? MISSIONS[state.activeMissionIdx]?.id : null;
+    if ((activeId === 'm3' || activeId === 'm5') && v.hp - dmg <= 0) {
+      failMission('destroyed');
+    }
+  }
+  if (cause === 'ram-cop' || cause === 'cop-ram') {
+    addHeat(8, 'ramming', state.playerPos);
   }
 }
 
@@ -905,6 +1530,7 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
     cop.active = false;
     cop.rig.root.setEnabled(false);
     worldSys.spawnSparks(new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.1, cop.pos.z), 'fire', 9);
+    state.playerStats.kills++;
     addCash(120);
     audio.playCash();
     addTrauma(0.24);
@@ -915,6 +1541,7 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
 }
 
 function damagePlayer(dmg) {
+  cancelHotwire(); // Slice 5: damage cancels an in-progress hotwire.
   let shielded = false;
   if (state.armor > 0) {
     shielded = true;
@@ -929,28 +1556,61 @@ function damagePlayer(dmg) {
   flashVignette(shielded ? 'hit-armor' : 'hit-hp', 0.25);
 
   if (state.hp <= 0) {
-    // GTA-style Wasted / Flatlined respawn!
-    if (state.playerVehicle) toggleVehicle();
-    state.hp = MAX_PLAYER_HP;
-    state.armor = 25;
-    state.wanted = 0;
-    addCash(-100);
-    feel.traversal = null;
-    state.playerPos.set(-12, 0.12, 22);
-    state.playerVel.set(0, 0, 0);
-    feel.onFootVx = 0;
-    feel.onFootVz = 0;
-    addTrauma(0.6);
-    flashVignette('hit-hp', 0.55);
-    showBanner('FLATLINED · MED-DRONE EVAC (-₡100)', '#ef4444', 4.0);
-    saveProgress();
+    // GTA-style Wasted / Flatlined respawn (Slice 4: itemized hospital fee)!
+    wastedFlow();
   }
 }
 
 // ---- Kiosk Shopping ----
+function cloakFee() {
+  return Math.max(ECONOMY.cloakBase, state.wanted * ECONOMY.cloakPerStar);
+}
+
+function repairOfferCost(v) {
+  const hullPct = Math.round(v.hp / v.maxHp * 100);
+  if (hullPct >= 60) return 0;
+  return Math.round((100 - hullPct) * ECONOMY.repairPerHull);
+}
+
+// Slice 5: kiosk bribe — ECONOMY.bribeCost for wanted-1, only search/evaded, never pursuit.
+function tryBribeAtKiosk(near) {
+  if (state.wanted <= 0) return false;
+  if (state.heatState === 'pursuit') {
+    showBanner('BRIBE REFUSED — SHAKE THE PURSUIT FIRST (SEARCH/EVADED ONLY)', '#f97316', 2.6);
+    return true;
+  }
+  if (state.heatState !== 'search' && state.heatState !== 'evaded') {
+    showBanner('BRIBE REFUSED — LAY LOW UNTIL METRO-SEC SEARCHES', '#f97316', 2.6);
+    return true;
+  }
+  if (state.cash < ECONOMY.bribeCost) {
+    showBanner(`BRIBE NEEDS ₡${ECONOMY.bribeCost} — HIT A GIG OR FARE FIRST`, '#f97316', 2.4);
+    return true;
+  }
+  addCash(-ECONOMY.bribeCost);
+  state.heat = state.wanted > 1 ? WANTED_TUNING.thresholds[state.wanted - 2] + 1 : 0;
+  setWantedTier();
+  if (state.wanted === 0) {
+    state.heatState = 'evaded';
+    state.evadeTimer = 6;
+    state.searchTimer = 0;
+    state.wantedCooldown = 0;
+  } else {
+    state.heatState = 'search';
+    state.searchTimer = WANTED_TUNING.searchTime[Math.min(4, state.wanted)];
+    state.wantedCooldown = state.searchTimer;
+  }
+  audio.playCash();
+  showBanner(`KIOSK BRIBE ACCEPTED · HEAT DOWN TO ${'★'.repeat(state.wanted)}${'☆'.repeat(5 - state.wanted)} (-₡${ECONOMY.bribeCost})`, '#22c55e', 3.0);
+  saveProgress();
+  return true;
+}
+
 function buyAtKiosk() {
   const near = KIOSKS.find(k => Math.hypot(k.x - state.playerPos.x, k.z - state.playerPos.z) < 6.5);
   if (!near) return false;
+  // Slice 5: wanted players get the bribe path first (search/evaded only, never pursuit).
+  if (state.wanted > 0 && tryBribeAtKiosk(near)) return true;
   if (state.cash < 100) {
     showBanner('NEED ₡100 FOR GEAR RESUPPLY (HP + ARMOR + AMMO)', '#f97316', 2.4);
     return true;
@@ -978,6 +1638,33 @@ let lastMouseX = 0, lastMouseY = 0;
 window.addEventListener('keydown', (e) => {
   if (!state.started || graphicsLost) return;
   const code = e.code;
+  // Slice 13: H opens help, Esc/P pauses (Esc resumes). Help closes first.
+  if (code === 'KeyH' && !e.repeat && !state.mapOpen) {
+    toggleHelp();
+    return;
+  }
+  if (state.helpOpen) {
+    if (code === 'Escape' || code === 'KeyH') toggleHelp(false);
+    return;
+  }
+  if (code === 'Escape' || code === 'KeyP') {
+    if (state.mapOpen) {
+      if (code === 'Escape') toggleFullMap(false);
+    } else if (!e.repeat) {
+      togglePause();
+    }
+    return;
+  }
+  // Slice 13: +/- minimap zoom (works paused or live; never a gameplay key).
+  if (code === 'Equal' || code === 'NumpadAdd') {
+    if (!e.repeat) minimapZoomStep(0.5);
+    return;
+  }
+  if (code === 'Minus' || code === 'NumpadSubtract') {
+    if (!e.repeat) minimapZoomStep(-0.5);
+    return;
+  }
+  if (state.paused) return;
   if (code === 'KeyM') {
     if (!e.repeat) toggleFullMap();
     return;
@@ -987,6 +1674,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (document.hidden || e.repeat) return;
+  // Slice 13: coach step 0 clears on the first move key.
+  if (code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
+      code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') {
+    advanceTutorial(0);
+  }
   keys.add(code);
 
   if (code === 'KeyF') toggleVehicle();
@@ -994,6 +1686,7 @@ window.addEventListener('keydown', (e) => {
     if (!buyAtKiosk()) toggleVehicle();
   } else if (code === 'KeyV' || code === 'KeyC') {
     state.firstPerson = !state.firstPerson;
+    camTransition = 0.25;
     if (!state.playerVehicle) charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
     showBanner(state.firstPerson ? 'CAMERA: FIRST-PERSON' : 'CAMERA: THIRD-PERSON GTA', '#38bdf8', 1.8);
   } else if (code === 'KeyR' && state.playerVehicle) {
@@ -1104,7 +1797,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseGameplayInputs();
-  audio.setPaused(document.hidden || state.mapOpen || graphicsLost);
+  updateAudioPause();
   resetRenderTiming();
   lastTime = performance.now();
 });
@@ -1152,6 +1845,7 @@ ui.btnFlyDown?.addEventListener('touchend', () => { touchState.descend = false; 
 ui.btnFlyDown?.addEventListener('touchcancel', () => { touchState.descend = false; }, { passive: true });
 document.getElementById('btn-cam')?.addEventListener('click', () => {
   state.firstPerson = !state.firstPerson;
+  camTransition = 0.25;
   if (!state.playerVehicle) charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
 });
 
@@ -1173,12 +1867,13 @@ function toggleFullMap(force) {
   state.mapOpen = force !== undefined ? force : !state.mapOpen;
   mapModal.classList.toggle('hidden', !state.mapOpen);
   resetRenderTiming();
-  audio.setPaused(document.hidden || state.mapOpen || graphicsLost);
+  updateAudioPause();
   if (state.mapOpen) {
     releaseGameplayInputs();
     if (document.pointerLockElement === canvas) document.exitPointerLock?.();
     updateMapLists();
     drawCurrentFullMap();
+    advanceTutorial(3); // Slice 13: coach step 3 clears on first map open.
   }
 }
 
@@ -1193,6 +1888,112 @@ function selectMapWaypoint(point) {
     showBanner(point.name ? 'GPS ROUTE · ' + point.name : 'GPS WAYPOINT SET (' + point.x + ', ' + point.z + ')', '#f472b6', 2.4);
   }
   drawCurrentFullMap();
+}
+
+// Slice 13: pause / help / tutorial coach (additive; map + audio pause paths untouched).
+const pauseModal = document.getElementById('pause-modal');
+const helpModal = document.getElementById('help-modal');
+const tutorialToast = document.getElementById('tutorial-toast');
+
+function updateAudioPause() {
+  audio.setPaused(document.hidden || state.mapOpen || state.paused || graphicsLost);
+}
+
+const TUTORIAL_TEXTS = [
+  'COACH · Move with WASD / Arrows — click here to skip coaching',
+  'COACH · Press F near a car to ENTER it (E works too) — click to skip',
+  'COACH · Drive! Hold W + SHIFT for turbo boost — click to skip',
+  'COACH · Press M for the city map, Fixer gigs & Lore Codex — click to skip',
+  'COACH · Start a Fixer gig from the map board to graduate — click to skip'
+];
+
+function showTutorialStep() {
+  if (!tutorialToast) return;
+  if (!state.tutorialActive || state.tutorialDone) {
+    tutorialToast.classList.add('hidden');
+    return;
+  }
+  tutorialToast.textContent = TUTORIAL_TEXTS[Math.min(state.tutorialStep, TUTORIAL_TEXTS.length - 1)];
+  tutorialToast.classList.remove('hidden');
+  tutorialToast.classList.add('coach');
+}
+
+function startTutorial(fresh) {
+  if (state.tutorialDone && !fresh) return;
+  if (fresh) { state.tutorialDone = false; state.tutorialStep = 0; }
+  state.tutorialActive = true;
+  state.tutorialDriveAccum = 0;
+  showTutorialStep();
+  saveProgress();
+}
+
+function advanceTutorial(step) {
+  if (!state.tutorialActive || state.tutorialDone || state.tutorialStep !== step) return;
+  state.tutorialStep = step + 1;
+  if (state.tutorialStep >= TUTORIAL_TEXTS.length) {
+    state.tutorialDone = true;
+    state.tutorialActive = false;
+    if (tutorialToast) tutorialToast.classList.add('hidden');
+    showBanner('COACH COMPLETE · TUTORIAL DONE (RESTART ANYTIME IN HELP [H])', '#22c55e', 4.0);
+  } else {
+    showTutorialStep();
+  }
+  saveProgress();
+}
+
+function skipTutorial() {
+  if (!state.tutorialActive) return;
+  state.tutorialDone = true;
+  state.tutorialActive = false;
+  if (tutorialToast) tutorialToast.classList.add('hidden');
+  showBanner('COACHING SKIPPED · RESTART ANYTIME IN HELP [H]', '#94a3b8', 3.0);
+  saveProgress();
+}
+
+function toggleHelp(force) {
+  state.helpOpen = force !== undefined ? force : !state.helpOpen;
+  if (!helpModal) return;
+  helpModal.classList.toggle('hidden', !state.helpOpen);
+  if (state.helpOpen) {
+    releaseGameplayInputs();
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    document.getElementById('help-close')?.focus();
+  } else if (!state.paused && !state.mapOpen && state.started) {
+    canvas.focus?.();
+  }
+  updateAudioPause();
+}
+
+function togglePause(force) {
+  if (!state.started || state.mapOpen || graphicsLost) return;
+  state.paused = force !== undefined ? force : !state.paused;
+  if (!pauseModal) return;
+  pauseModal.classList.toggle('hidden', !state.paused);
+  if (state.paused) {
+    releaseGameplayInputs();
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    document.getElementById('pause-resume')?.focus();
+    try { audio.playPause?.(); } catch { /* optional cue */ }
+  }
+  updateAudioPause();
+}
+
+// Slice 13: abandon = fail path without a destruction penalty (same 60s board cooldown).
+function abandonGig() {
+  if (state.activeMissionIdx < 0 || state.activeMissionIdx >= MISSIONS.length) {
+    showBanner('NO ACTIVE GIG TO ABANDON', '#94a3b8', 2.0);
+    return;
+  }
+  failMission('abandoned');
+}
+
+function minimapZoomStep(delta) {
+  const next = Math.max(0.5, Math.min(3, (Number(state.settings.minimapZoom) || 1) + delta));
+  state.settings.minimapZoom = Math.round(next * 2) / 2;
+  try { minimap.setRadarZoom(state.settings.minimapZoom); } catch { /* ignore */ }
+  const zoom = document.getElementById('setting-minimap-zoom');
+  if (zoom) zoom.value = String(state.settings.minimapZoom);
+  saveProgress();
 }
 
 function updateMapLists() {
@@ -1211,12 +2012,16 @@ function updateMapLists() {
     }
   }
   if (ui.missionList) {
+    // Slice 5: Fixer board — gig states offered / active / failed-cooldown via GIG_BOARD.
     ui.missionList.innerHTML = MISSIONS.map((m, i) => {
       const done = state.completedMissions.includes(m.id);
       const active = state.activeMissionIdx === i;
-      const action = active ? (done ? 'RESTART REPLAY' : 'RESTART') : done ? 'REPLAY' : 'START';
+      const cd = state.activeGigTimers[m.id] || 0;
+      const offered = state.gigOffers.includes(m.id);
+      const action = active ? (done ? 'RESTART REPLAY' : 'RESTART')
+        : cd > 0 ? `COOLDOWN ${Math.ceil(cd)}S` : done ? 'REPLAY' : offered ? 'START · OFFERED' : 'START';
       const record = m.steps[0].type === 'checkpoint' && state.raceBest !== null ? ' · BEST ' + formatRaceTime(state.raceBest) : '';
-      return `<button class="gig-btn ${active ? 'active' : ''} ${done ? 'done' : ''}" data-midx="${i}">
+      return `<button class="gig-btn ${active ? 'active' : ''} ${done ? 'done' : ''}" data-midx="${i}" ${cd > 0 ? 'disabled' : ''}>
         <strong>${m.title}</strong>
         <span>${m.giver} · ₡${m.reward} · ${action}${record}</span>
       </button>`;
@@ -1246,6 +2051,7 @@ document.getElementById('start-btn').addEventListener('click', () => {
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
   showBanner('WELCOME TO NEO-WASHINGTON D.C. · PRESS F NEAR A CAR TO DRIVE', '#38bdf8', 4.5);
+  startTutorial(false); // Slice 13: first-run coach resumes at the saved step; no-op when done.
 });
 document.getElementById('btn-map').addEventListener('click', () => toggleFullMap());
 document.getElementById('close-map-btn').addEventListener('click', () => toggleFullMap(false));
@@ -1316,7 +2122,89 @@ document.getElementById('weapon-name').addEventListener('click', () => {
 document.getElementById('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
   e.target.textContent = muted ? '🔇' : '🔊';
+  const muteBox = document.getElementById('setting-audio-mute');
+  if (muteBox) muteBox.checked = muted;
+  state.settings.muted = muted;
+  saveProgress();
 });
+
+// Slice 13: pause menu, help modal, settings row, coach toast wiring (additive).
+document.getElementById('pause-resume')?.addEventListener('click', () => togglePause(false));
+document.getElementById('pause-restart-gig')?.addEventListener('click', () => {
+  if (state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length) {
+    const idx = state.activeMissionIdx;
+    togglePause(false);
+    startMission(idx);
+  } else {
+    showBanner('NO ACTIVE GIG TO RESTART', '#94a3b8', 2.0);
+  }
+});
+document.getElementById('pause-abandon-gig')?.addEventListener('click', () => {
+  abandonGig();
+  togglePause(false);
+});
+document.getElementById('pause-save')?.addEventListener('click', () => {
+  saveProgress();
+  showBanner('PROGRESS SAVED · CASH · GIG · SHARDS · SETTINGS', '#22c55e', 2.5);
+});
+document.getElementById('pause-wipe-save')?.addEventListener('click', () => {
+  if (!window.confirm('WIPE SAVE? Cash, gigs, shards, tutorial & settings reset to defaults.')) return;
+  try {
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(SAVE_KEY_V1);
+  } catch { /* storage blocked */ }
+  location.reload();
+});
+document.getElementById('pause-help')?.addEventListener('click', () => toggleHelp(true));
+document.getElementById('help-close')?.addEventListener('click', () => toggleHelp(false));
+document.getElementById('help-tutorial')?.addEventListener('click', () => {
+  toggleHelp(false);
+  startTutorial(true);
+});
+document.getElementById('overlay-help-btn')?.addEventListener('click', () => toggleHelp(true));
+tutorialToast?.addEventListener('click', () => skipTutorial());
+
+function bindSettingsRow() {
+  const master = document.getElementById('setting-volume-master');
+  const radio = document.getElementById('setting-volume-radio');
+  const engineIn = document.getElementById('setting-volume-engine');
+  const muteBox = document.getElementById('setting-audio-mute');
+  const flashBox = document.getElementById('setting-reduce-flash');
+  const zoom = document.getElementById('setting-minimap-zoom');
+  master?.addEventListener('input', () => {
+    state.settings.master = Math.max(0, Math.min(1, Number(master.value) / 100));
+    audio.setMasterVolume(state.settings.master);
+    saveProgress();
+  });
+  radio?.addEventListener('input', () => {
+    state.settings.radio = Math.max(0, Math.min(1, Number(radio.value) / 100));
+    audio.setRadioVolume(state.settings.radio);
+    saveProgress();
+  });
+  engineIn?.addEventListener('input', () => {
+    state.settings.engine = Math.max(0, Math.min(1, Number(engineIn.value) / 100));
+    audio.setEngineVolume(state.settings.engine);
+    saveProgress();
+  });
+  muteBox?.addEventListener('change', () => {
+    state.settings.muted = !!muteBox.checked;
+    audio.setMuted(state.settings.muted);
+    const muteBtn = document.getElementById('btn-mute');
+    if (muteBtn) muteBtn.textContent = state.settings.muted ? '🔇' : '🔊';
+    saveProgress();
+  });
+  flashBox?.addEventListener('change', () => {
+    state.settings.reduceFlash = !!flashBox.checked;
+    document.documentElement.classList.toggle('reduce-flash', state.settings.reduceFlash);
+    saveProgress();
+  });
+  zoom?.addEventListener('input', () => {
+    state.settings.minimapZoom = Math.max(0.5, Math.min(3, Number(zoom.value) || 1));
+    try { minimap.setRadarZoom(state.settings.minimapZoom); } catch { /* ignore */ }
+    saveProgress();
+  });
+}
+bindSettingsRow();
 
 // ---- Main Frame Loop ----
 let lastTime = performance.now();
@@ -1329,6 +2217,8 @@ const graphicsStatus = document.getElementById('graphics-status');
 const graphicsRetry = document.getElementById('graphics-retry');
 engine.onContextLostObservable.add(() => {
   graphicsLost = true;
+  try { scene.unfreezeActiveMeshes(); } catch (err) { /* already unfrozen */ }
+  slice7ActiveDirty = false;
   releaseGameplayInputs();
   if (document.pointerLockElement === canvas) document.exitPointerLock?.();
   audio.setPaused(true);
@@ -1346,8 +2236,21 @@ engine.onContextRestoredObservable.add(() => {
   }
   lastTime = performance.now();
   resetRenderTiming();
-  audio.setPaused(document.hidden || state.mapOpen);
+  slice7FreezeQueued = true; // refreeze after the next evaluated render, never pre-render.
+  updateAudioPause();
 });
+
+// Slice 7: every VFX/rain/shimmer/beacon mesh stays non-pickable (skipPointerMovePicking).
+for (const m of scene.meshes) {
+  const n = m.name || '';
+  if (n === 'mission-beacon' || n === 'p' || n === 'rain-src' ||
+    n.startsWith('taxi-stop-') || n.startsWith('race-gate') || n.startsWith('proj-src') ||
+    n.startsWith('rd-') || n.startsWith('vp') || n.startsWith('vfx') ||
+    n.startsWith('sh-') || n.startsWith('beam-') || n.startsWith('st-') ||
+    n.startsWith('hc-') || n.startsWith('orb-pod-')) {
+    try { m.isPickable = false; } catch (err) { /* ignore */ }
+  }
+}
 
 engine.runRenderLoop(() => {
   const now = performance.now();
@@ -1355,7 +2258,7 @@ engine.runRenderLoop(() => {
   const rawDt = Math.min(0.05, frameSeconds);
   lastTime = now;
   if (document.hidden || graphicsLost) return;
-  if (state.started && !state.mapOpen) sampleRenderTiming(frameSeconds);
+  if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) sampleRenderTiming(frameSeconds);
 
   // Brief impact hit-stop micro-freeze for juicy explosions & takedowns
   if (feel.hitStop > 0) {
@@ -1368,7 +2271,7 @@ engine.runRenderLoop(() => {
   state.time += dt;
 
   // Dynamic Day/Sunset/Night Cycle (1 full cycle ~ 4.5 minutes)
-  if (state.started && !state.mapOpen) {
+  if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) {
     state.dayPhase = (state.dayPhase + dt / 270) % 1;
   }
   const skyPosition = state.started ? state.playerPos : camera.position;
@@ -1384,9 +2287,23 @@ engine.runRenderLoop(() => {
   city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover);
   city.update(state.time, dt, camera.position, renderScaleIndex);
   skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover);
+  // Slice 7: ease hemi/dir intensity + dir direction off the same daylight value the sky uses.
+  const slice7Daylight = Math.max(0, Math.min(1, (Math.sin(state.dayPhase * Math.PI * 2) + 0.25) / 1.1));
+  const slice7Ease = 1 - Math.exp(-dt * 2);
+  hemi.intensity += ((0.42 + slice7Daylight * 0.58) - hemi.intensity) * slice7Ease;
+  dirLight.intensity += (((0.28 + slice7Daylight * 0.85) * (1 - stormCover * 0.58)) - dirLight.intensity) * slice7Ease;
+  slice7DirTarget.set(
+    Math.cos(state.dayPhase * Math.PI * 2) * 0.6,
+    -Math.max(0.25, Math.abs(Math.sin(state.dayPhase * Math.PI * 2))),
+    -0.35
+  );
+  dirLight.direction.x += (slice7DirTarget.x - dirLight.direction.x) * slice7Ease;
+  dirLight.direction.y += (slice7DirTarget.y - dirLight.direction.y) * slice7Ease;
+  dirLight.direction.z += (slice7DirTarget.z - dirLight.direction.z) * slice7Ease;
+  updateSlice7Quality(dt, slice7Daylight);
 
   if (!state.started) {
-    worldSys.update(dt, state.time, state.playerPos, 0, null);
+    worldSys.update(dt, state.time, state.playerPos, 0, null, 'clean');
     // Cinematic orbiting skyline preview over the National Mall!
     const a = state.time * 0.14;
     camera.position.set(Math.cos(a) * 115, 42 + Math.sin(a * 2) * 8, Math.sin(a) * 95);
@@ -1395,7 +2312,8 @@ engine.runRenderLoop(() => {
     return;
   }
 
-  if (state.mapOpen) {
+  // Slice 13: map / pause / help all freeze the sim (render-only, audio suspended).
+  if (state.mapOpen || state.paused || state.helpOpen) {
     scene.render();
     return;
   }
@@ -1427,6 +2345,11 @@ engine.runRenderLoop(() => {
   };
 
   touchState.jumpPressed = false;
+
+  // Slice 4: BUSTED freeze — ignore all controls while the fade holds.
+  if (state.bustFreeze > 0) {
+    for (const k of Object.keys(controls)) controls[k] = false;
+  }
 
   // ---- Update Player (On-Foot OR Driving) ----
   let onFootSpeed = 0;
@@ -1571,6 +2494,10 @@ engine.runRenderLoop(() => {
       audio.playCrash(relSpeed / 20);
       addTrauma(Math.min(0.45, relSpeed / 55));
       worldSys.spawnSparks(contactPos, 'fire', 7);
+      // Slice 5: ramming a cop is +8 heat; contact decays the fare tip.
+      if (otherVeh?.spec?.isPolice && state.playerVehicle && relSpeed > 10) {
+        routeVehicleDamage(state.playerVehicle, 0, 'ram-cop');
+      }
       if (relSpeed > 16 && state.playerVehicle) {
         damageVehicle(state.playerVehicle, Math.round((relSpeed - 13) * 0.75));
       }
@@ -1579,10 +2506,12 @@ engine.runRenderLoop(() => {
       }
     },
     worldSys.getRoadWetness(),
-    charMgr.civilians
+    charMgr.civilians,
+    { onVehicleDamaged: (v, dmg, cause) => routeVehicleDamage(v, dmg, cause) }
   );
 
   // Boost exhaust, ignition punch, drift smoke & low-hull vehicle smoke VFX
+  if (state.playerVehicle) state.playerStats.distanceDriven += Math.abs(state.playerVehicle.speed || 0) * dt;
   state.smokeTimer += dt;
   feel.driftFxTimer += dt;
   if (state.playerVehicle) {
@@ -1615,7 +2544,7 @@ engine.runRenderLoop(() => {
     dir.x += (Math.random() - 0.5) * 0.06;
     dir.z += (Math.random() - 0.5) * 0.06;
     spawnProjectile(drone.pos.clone(), dir.scale(58), 9 + state.wanted * 2, [1.0, 0.25, 0.25], 'cop', 1.8);
-  });
+  }, state.heatState);
   city.setRoadWetness(worldSys.getRoadWetness());
   vehicleMgr.updateHeadlights(state.playerVehicle, state.dayPhase, stormCover);
 
@@ -1636,7 +2565,10 @@ engine.runRenderLoop(() => {
       audio.playCash();
       addTrauma(0.18);
       addWanted(Math.max(1, state.wanted));
-    }
+    },
+    (heatCtx.heat = state.heat, heatCtx.heatState = state.heatState,
+      heatCtx.noiseEvent = state.noiseEvent, heatCtx.lastKnownPos = state.lastKnownPos,
+      heatCtx.searchTimer = state.searchTimer, heatCtx)
   );
 
   // ---- Update Projectiles ----
@@ -1715,6 +2647,7 @@ engine.runRenderLoop(() => {
               audio.playExplosion();
               addTrauma(0.5);
               triggerHitStop(0.03);
+              state.playerStats.kills++;
               addCash(180);
               audio.playCash();
               showBanner('METRO-SEC DRONE DESTROYED! +₡180', '#22d3ee', 2.4);
@@ -1794,29 +2727,78 @@ engine.runRenderLoop(() => {
     }
   }
 
-  if (state.wanted > 0) {
-    state.wantedCooldown -= dt;
-    if (state.wantedCooldown <= 0) {
-      state.wanted--;
-      state.wantedCooldown = 18;
-      if (MISSIONS[state.activeMissionIdx]?.steps[state.missionStep]?.type === 'lose_wanted') saveProgress();
-      if (state.wanted === 0) showBanner('METRO-SEC PURSUIT EVADED', '#22c55e', 2.8);
+  // ---- Slice 4: Heat decay (decayPerSeg table), search timer (searchTime table) & evade ----
+  state.bustedCooldown = Math.max(0, state.bustedCooldown - dt);
+  state.bustFreeze = Math.max(0, state.bustFreeze - dt);
+  if (bustOverlay) bustOverlay.style.opacity = state.bustFreeze > 0 ? '0.55' : '0';
+  if (state.wanted > 0 || state.heat > 0) {
+    state.playerStats.timeWanted += dt;
+    if (state.heatState === 'pursuit' || state.heatState === 'witnessed') {
+      state.searchTimer -= dt;
+      state.wantedCooldown = Math.max(0, state.searchTimer); // migration alias
+      if (state.searchTimer <= 0) state.heatState = 'search';
+    } else if (state.heatState === 'search') {
+      const decayIdx = state.wanted > 0 ? Math.min(WANTED_TUNING.decayPerSeg.length - 1, state.wanted - 1) : 0;
+      state.heat = Math.max(0, state.heat - WANTED_TUNING.decayPerSeg[decayIdx] * dt);
+      const prevTier = state.wanted;
+      state.wanted = deriveWantedTier();
+      if (state.wanted === 0 && prevTier > 0) {
+        state.heatState = 'evaded';
+        state.evadeTimer = 6;
+        if (MISSIONS[state.activeMissionIdx]?.steps[state.missionStep]?.type === 'lose_wanted') saveProgress();
+        showBanner('METRO-SEC PURSUIT EVADED', '#22c55e', 2.8);
+      }
+    } else if (state.heatState === 'evaded') {
+      state.evadeTimer -= dt;
+      if (state.evadeTimer <= 0) state.heatState = 'clean';
+      if (state.heat <= 0 && state.wanted <= 0) state.heatState = state.evadeTimer <= 0 ? 'clean' : 'evaded';
     }
   }
 
-  // ---- Pay 'n' Cloak Garages Check ----
+  // ---- Slice 4: BUSTED on cop contact during pursuit (close range, no immunity) ----
+  if (state.heatState === 'pursuit' && state.bustedCooldown <= 0 && state.bustFreeze <= 0) {
+    for (const cop of charMgr.cops) {
+      if (!cop.active || cop.isDrone) continue;
+      if (Math.hypot(cop.pos.x - state.playerPos.x, cop.pos.z - state.playerPos.z) < 2.4) {
+        bustPlayer();
+        break;
+      }
+    }
+  }
+
+  // ---- Slice 5: Pay 'n' Cloak Garages ----
+  // Fee = max(ECONOMY.cloakBase, wanted * ECONOMY.cloakPerStar); broke denies with a KIOSK hint.
+  // Hull below 60 offers a (100-hull) * ECONOMY.repairPerHull repair first via addCash.
   state.garageCooldown = Math.max(0, state.garageCooldown - dt);
   if (state.playerVehicle && state.playerPos.y < 8 && state.garageCooldown <= 0) {
     for (const g of GARAGES) {
       if (Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 7.2) {
-        const fee = state.cash >= 150 ? 150 : 0;
+        const fee = cloakFee();
+        const repair = repairOfferCost(state.playerVehicle);
+        if (state.cash < fee + repair) {
+          if (state.promptCooldown <= 0) {
+            showBanner(`PAY 'N' CLOAK NEEDS ₡${fee + repair} — RUN A FARE OR GIG (OR BRIBE AT A KIOSK)`, '#f97316', 2.6);
+            state.promptCooldown = 3;
+          }
+          break;
+        }
+        if (repair > 0) {
+          addCash(-repair);
+          state.repairCostsPaid += repair;
+        }
         addCash(-fee);
+        state.repairCostsPaid += fee;
+        state.playerStats.cloaksUsed++;
         state.wanted = 0;
+        state.heat = 0;
+        state.heatState = 'clean';
+        state.searchTimer = 0;
+        state.wantedCooldown = 0;
         vehicleMgr.resprayVehicle(state.playerVehicle);
         audio.playRespray();
         flashVignette('heal', 0.3);
         state.garageCooldown = 8;
-        showBanner(`${g.name.toUpperCase()}: RESPRAYED & WANTED CLEARED! (-₡${fee})`, '#22c55e', 3.4);
+        showBanner(`${g.name.toUpperCase()}: RESPRAYED & WANTED CLEARED! (-₡${fee + repair})`, '#22c55e', 3.4);
         saveProgress();
         break;
       }
@@ -1875,63 +2857,185 @@ engine.runRenderLoop(() => {
     beaconMesh.setEnabled(false);
   }
 
+  // ---- Slice 5: gig timers, hotwire progress, exit binding, prompt throttle ----
+  state.promptCooldown = Math.max(0, state.promptCooldown - dt);
+  state.lastExitTimer = Math.max(0, state.lastExitTimer - dt);
+  if (state.lastExitTimer <= 0) state.lastExitVehicle = null;
+  for (const gid of Object.keys(state.activeGigTimers)) {
+    state.activeGigTimers[gid] -= dt;
+    if (state.activeGigTimers[gid] <= 0) {
+      delete state.activeGigTimers[gid];
+      const gm = MISSIONS.find(m => m.id === gid);
+      if (gm && !state.completedMissions.includes(gid) &&
+        !(state.activeMissionIdx >= 0 && MISSIONS[state.activeMissionIdx]?.id === gid) &&
+        !state.gigOffers.includes(gid)) {
+        state.gigOffers.push(gid);
+        showBanner(`FIXER BOARD: ${gm.title} RE-OFFERED — OPEN THE MAP`, '#38bdf8', 3.0);
+        updateMapLists();
+      }
+    }
+  }
+  ensureGigOffers();
+  // Hotwire 1.2s progress — needs the player on foot, close, and undamaged.
+  if (state.hotwire && !state.playerVehicle) {
+    const hw = vehicleMgr.vehicles.find(v => v.id === state.hotwire.vid);
+    const hwDist = hw ? Math.hypot(hw.pos.x - state.playerPos.x, hw.pos.z - state.playerPos.z) : Infinity;
+    if (!hw || hwDist > 7.2 || hw.driver === 'player') {
+      state.hotwire = null;
+    } else {
+      state.hotwire.t += dt;
+      if (state.hotwire.t >= state.hotwire.dur) {
+        const wasOcc = hw.driver === 'ai' || hw.driver === 'police';
+        finishEnterVehicle(hw, hw.spec.isPolice, wasOcc);
+      }
+    }
+  } else if (state.hotwire && state.playerVehicle) {
+    state.hotwire = null;
+  }
+  // Per-step / per-mission time limits fail the gig on expiry.
+  if (state.missionTimeLeft !== null && state.activeMissionIdx >= 0) {
+    state.missionTimeLeft -= dt;
+    if (state.missionTimeLeft <= 0) failMission('timeout');
+  }
+
   if (objective) {
     const d = Math.hypot(objective.x - state.playerPos.x, objective.z - state.playerPos.z);
     const nearSurface = d < (objective.step?.radius || 13) &&
       state.playerPos.y - city.getSurfaceHeight(objective.x, objective.z, state.playerPos.y, 0.55) < 5;
     if (state.taxiJob) {
       const job = state.taxiJob;
+      job.timer += dt;
       const cab = state.playerVehicle;
-      if (!job.pickup) job.lowestHull = Math.min(job.lowestHull, job.vehicle.hp);
+      if (cab !== job.vehicle) {
+        // Lost the cab mid-fare — prompt, then the toggleVehicle cancel path clears it.
+        state.taxiJob = null;
+        showBanner('CYBER-CAB FARE LOST · CAB ABANDONED', '#94a3b8', 2.5);
+      } else {
+      if (job.phase === 'dropoff') job.lowestHull = Math.min(job.lowestHull, job.vehicle.hp);
       job.atStop = cab === job.vehicle && nearSurface;
       const stopped = job.atStop &&
         Math.hypot(cab.vel.x, cab.vel.z) < 1.6 && Math.abs(cab.vy) < 1.4 &&
         (!cab.spec.canFly || cab.grounded);
       const passengerAtDoor = charMgr.updateTaxiPassenger(dt, state.time, job, stopped);
       job.stopTime = stopped ? job.stopTime + dt : 0;
-      const ready = !job.pickup || passengerAtDoor || job.stopTime >= 3.2;
+      // Slice 5: 25s idle pickup cancels the fare + rating hit.
+      if (job.phase === 'pickup' && !job.atStop) {
+        job.idleTimer += dt;
+        if (job.idleTimer > 25) {
+          state.taxiJob = null;
+          state.taxiRating = Math.max(1, state.taxiRating - 1);
+          charMgr.updateTaxiPassenger(dt, state.time, null);
+          showBanner('FARE CANCELLED · PASSENGER WALKED OUT — RATING HIT', '#f97316', 3.5);
+          saveProgress();
+        }
+      } else {
+        job.idleTimer = 0;
+      }
+      if (state.taxiJob) {
+      // Live meter: ECONOMY base + per-unit distance + current tip.
+      job.meter = Math.round(ECONOMY.fareBase + ECONOMY.farePerUnit * (job.distance || 0)) + Math.max(0, Math.round(job.tip));
+      const ready = job.phase === 'dropoff' || passengerAtDoor || job.stopTime >= 3.2;
       job.passengerApproaching = stopped && !ready;
       if (ready && job.stopTime >= 0.85) {
-        if (job.pickup) {
+        if (job.phase === 'pickup') {
           const destinations = TAXI_SPOTS.filter(spot => spot !== job.spot);
           const next = destinations[Math.floor(Math.random() * destinations.length)];
           job.distance = Math.hypot(next.x - job.spot.x, next.z - job.spot.z);
           job.spot = next;
           job.pickup = false;
+          job.phase = 'dropoff';
           job.stopTime = 0;
           job.atStop = false;
           job.passengerApproaching = false;
+          job.idleTimer = 0;
+          job.dropoffTime = 0;
           job.startHull = cab.hp;
           job.lowestHull = cab.hp;
           audio.playCarDoor();
           showBanner('PASSENGER ABOARD · DRIVE TO ' + next.name.toUpperCase(), '#facc15', 3.4);
         } else {
           charMgr.releaseTaxiPassenger(cab);
-          const safeRide = job.lowestHull === job.startHull ? 90 : 0;
-          const fare = 200 + Math.round(job.distance * 0.65) + safeRide;
+          // Slice 5: fare = ECONOMY.fareBase + farePerUnit * distance + tip;
+          // tip rewards speed-without-damage, decays with damage, never below zero.
+          job.dropoffTime = Math.max(1, job.timer);
+          const speedBonus = Math.min(40, Math.round(job.distance / job.dropoffTime * 0.8));
+          const finalTip = Math.max(0, Math.round(job.tip) + speedBonus);
+          const fare = Math.round(ECONOMY.fareBase + ECONOMY.farePerUnit * job.distance) + finalTip;
+          state.playerStats.faresCompleted++;
+          state.taxiRating = Math.max(1, Math.min(5, state.taxiRating + (job.lowestHull >= job.startHull ? 0.2 : -0.3)));
           addCash(fare);
           audio.playMissionComplete();
-          showBanner('CYBER-CAB FARE COMPLETE · +₡' + fare + (safeRide ? ' · SAFE RIDE BONUS' : ''), '#22c55e', 3.5);
+          showBanner(`CYBER-CAB FARE COMPLETE · +₡${fare} (TIP +₡${finalTip})`, '#22c55e', 3.5);
           state.taxiJob = null;
           saveProgress();
         }
       }
-    } else if (objective.step) {
+      }
+      // Slice 5: fare blocks gig beacon pickup except the m3 race.
+      const gm = state.activeMissionIdx >= 0 ? MISSIONS[state.activeMissionIdx] : null;
+      if (gm && state.taxiJob) {
+        const gstep = gm.steps[state.missionStep];
+        if (gstep) {
+          const gd = Math.hypot(gstep.x - state.playerPos.x, gstep.z - state.playerPos.z);
+          const gsurf = state.playerPos.y - city.getSurfaceHeight(gstep.x, gstep.z, state.playerPos.y, 0.55) < 5;
+          if (gd < (gstep.radius || 13) && gsurf) {
+            if (gm.id === 'm3' && (gstep.type === 'race_start' || gstep.type === 'checkpoint')) {
+              const inGroundCab = state.playerVehicle && !state.playerVehicle.spec.canFly;
+              const gateObj = { x: gstep.x, z: gstep.z, step: gstep };
+              if (gstep.type !== 'race_start' || (inGroundCab && isAtRaceGate(gateObj, getRaceGateHeading(gateObj), state.playerPos))) {
+                startRaceCountdown(gstep.x, gstep.z, gstep.radius);
+              }
+            } else if (state.promptCooldown <= 0) {
+              showBanner('FINISH OR CANCEL THE FARE FIRST (T) BEFORE THE GIG', '#facc15', 2.5);
+              state.promptCooldown = 3;
+            }
+          }
+          tickRaceCountdown(dt);
+        }
+      }
+      } // end cab check
+    } else if (objective.step && state.activeMissionIdx >= 0) {
+      const activeMission = MISSIONS[state.activeMissionIdx];
+      // Slice 5: an active fare blocks gig beacon pickup except the m3 race.
+      if (state.taxiJob && activeMission?.id !== 'm3') {
+        if (nearSurface && state.promptCooldown <= 0) {
+          showBanner('FINISH OR CANCEL THE FARE FIRST (T) BEFORE THE GIG', '#facc15', 2.5);
+          state.promptCooldown = 3;
+        }
+      } else {
       const { type, wantedOnComplete } = objective.step;
-      const hasGroundVehicle = state.playerVehicle && !state.playerVehicle.spec.canFly;
-      const canFinish = (type !== 'lose_wanted' || state.wanted === 0) &&
-        (type !== 'drive' || state.playerVehicle) &&
-        ((type !== 'checkpoint' && type !== 'race_start') || hasGroundVehicle);
+      const req = objective.step.requireVehicle;
+      const pv = state.playerVehicle;
+      const reqOk = req === 'ground' ? !!(pv && !pv.spec.canFly)
+        : req === 'canFly' ? !!(pv && pv.spec.canFly)
+        : req === 'taxi' ? !!(pv && pv.spec.isTaxi)
+        : req === 'any' ? !!pv
+        : req === 'none' ? true
+        : type === 'drive' ? !!pv // legacy bare drive = any vehicle
+        : (type !== 'checkpoint' && type !== 'race_start') ? true
+        : !!(pv && !pv.spec.canFly); // legacy race gates need ground cars
+      const needText = objective.step.failText || activeMission?.failText ||
+        (req === 'canFly' ? 'Repo needs a VTOL spinner'
+          : req === 'taxi' ? 'THIS GIG NEEDS A CAB'
+          : req === 'ground' ? 'NEED A GROUND VEHICLE — NOT ON FOOT'
+          : 'NEED WHEELS — GRAB A VEHICLE');
+      // Slice 5: drive steps fail on-foot with a prompt (no silent skip).
+      if (!reqOk && nearSurface && state.promptCooldown <= 0) {
+        showBanner(needText, '#f97316', 2.5);
+        state.promptCooldown = 3;
+      }
+      const canFinish = (type !== 'lose_wanted' || state.wanted === 0) && reqOk;
       const reached = nearSurface && canFinish && (!isRaceGate || isAtRaceGate(objective, gateHeading, state.playerPos));
       if (reached && type === 'race_start') {
-        state.raceElapsed = 0;
-        audio.playCash();
-        showBanner('POTOMAC STREET CIRCUIT · GO!', '#facc15', 2.5);
-        saveProgress();
+        // Slice 5: m3 3-2-1 countdown. False start (leaving the gate) resets to the gate.
+        startRaceCountdown(objective.x, objective.z, objective.step.radius);
       } else if (reached) {
         if (wantedOnComplete) addWanted(wantedOnComplete);
         const m = MISSIONS[state.activeMissionIdx];
         state.missionStep++;
+        if (state.missionStep < m.steps.length && Number.isFinite(m.steps[state.missionStep].timeLimit)) {
+          state.missionTimeLeft = m.steps[state.missionStep].timeLimit;
+        }
         if (state.missionStep >= m.steps.length) {
           addCash(m.reward);
           if (!state.completedMissions.includes(m.id)) state.completedMissions.push(m.id);
@@ -1951,12 +3055,17 @@ engine.runRenderLoop(() => {
           });
           state.activeMissionIdx = nextUnfinished < 0 ? -1 : (state.activeMissionIdx + 1 + nextUnfinished) % MISSIONS.length;
           state.missionStep = 0;
+          state.missionTimeLeft = state.activeMissionIdx >= 0 && Number.isFinite(MISSIONS[state.activeMissionIdx].timeLimit)
+            ? MISSIONS[state.activeMissionIdx].timeLimit : null;
         } else {
           audio.playCash();
           showBanner('OBJECTIVE UPDATED', '#38bdf8', 2.2);
         }
         saveProgress();
       }
+      } // end fare-block else
+      // Slice 5: race countdown ticks + false-start reset, independent of the reach edge.
+      tickRaceCountdown(dt);
     }
   }
 
@@ -1967,11 +3076,13 @@ engine.runRenderLoop(() => {
   feel.trauma = Math.max(0, feel.trauma - dt * 1.45);
   feel.recoilPitch = Math.max(0, feel.recoilPitch - dt * 0.36);
   feel.chBloom = Math.max(0, feel.chBloom - dt * 3.4);
+  camTransition = Math.max(0, camTransition - dt);
   const shakeMag = feel.trauma * feel.trauma;
-  const shakeX = Math.sin(state.time * 53.1) * shakeMag * 0.55;
-  const shakeY = Math.cos(state.time * 61.7) * shakeMag * 0.48;
-  const shakeZ = Math.sin(state.time * 47.3) * shakeMag * 0.45;
-  const shakeRoll = Math.sin(state.time * 42.9) * shakeMag * 0.045;
+  const shakeScale = state.playerVehicle ? 0.35 : 0.25;
+  const shakeX = Math.sin(state.time * 53.1) * shakeMag * 0.55 * shakeScale;
+  const shakeY = Math.cos(state.time * 61.7) * shakeMag * 0.48 * shakeScale;
+  const shakeZ = Math.sin(state.time * 47.3) * shakeMag * 0.45 * shakeScale;
+  const shakeRoll = Math.sin(state.time * 42.9) * shakeMag * 0.045 * shakeScale;
 
   let targetFov = 1.02;
   let targetCamRoll = 0;
@@ -1997,7 +3108,12 @@ engine.runRenderLoop(() => {
     targetCamRoll = -steerInput * Math.min(1, isFlyer ? 0.85 : absSpd / 25) * (isFlyer ? 0.045 : v.isDrifting ? 0.055 : 0.022);
 
     if (state.firstPerson) {
-      camera.position.set(v.pos.x + shakeX * 0.35, v.pos.y + v.spec.h * 0.92 + v.suspensionDip * 0.5 + shakeY * 0.35, v.pos.z + shakeZ * 0.35);
+      slice7FpPos.set(v.pos.x + shakeX * 0.35, v.pos.y + v.spec.h * 0.92 + v.suspensionDip * 0.5 + shakeY * 0.35, v.pos.z + shakeZ * 0.35);
+      if (camTransition > 0) {
+        BABYLON.Vector3.LerpToRef(camera.position, slice7FpPos, 1 - Math.exp(-dt * 14), camera.position);
+      } else {
+        camera.position.copyFrom(slice7FpPos);
+      }
       camera.setTarget(new BABYLON.Vector3(
         v.pos.x + viewX * Math.cos(viewPitch) * 20,
         v.pos.y + v.spec.h * 0.85 - Math.sin(viewPitch) * 20 + (isFlyer ? v.vy * 0.25 : 0),
@@ -2012,7 +3128,7 @@ engine.runRenderLoop(() => {
       );
       const anchor = new BABYLON.Vector3(v.pos.x, v.pos.y + Math.max(1.65, v.spec.h * 0.85), v.pos.z);
       updateChaseCamera(v, anchor, desired, dt, 8.5);
-      const lookAhead = 5.5 * Math.max(0, Math.cos(vehicleLook.yaw));
+      const lookAhead = Math.min(16, 5.5 + absSpd * 0.14) * Math.max(0, Math.cos(vehicleLook.yaw));
       camera.setTarget(new BABYLON.Vector3(
         v.pos.x + viewX * lookAhead,
         v.pos.y + 1.65 + (isFlyer ? v.vy * 0.12 : 0),
@@ -2027,11 +3143,16 @@ engine.runRenderLoop(() => {
       : 0;
 
     if (state.firstPerson) {
-      camera.position.set(
+      slice7FpPos.set(
         state.playerPos.x + shakeX * 0.25,
         state.playerPos.y + 1.72 + bobY - feel.landDip + shakeY * 0.25,
         state.playerPos.z + shakeZ * 0.25
       );
+      if (camTransition > 0) {
+        BABYLON.Vector3.LerpToRef(camera.position, slice7FpPos, 1 - Math.exp(-dt * 14), camera.position);
+      } else {
+        camera.position.copyFrom(slice7FpPos);
+      }
       camera.setTarget(new BABYLON.Vector3(
         state.playerPos.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 20,
         state.playerPos.y + 1.72 + bobY - feel.landDip - Math.sin(effPitch) * 20,
@@ -2039,17 +3160,20 @@ engine.runRenderLoop(() => {
       ));
     } else {
       const camDist = 6.2;
+      // Slice 7: 0.9m right shoulder offset on foot (0 in vehicle).
+      const shoulderX = Math.cos(state.playerYaw) * 0.9;
+      const shoulderZ = -Math.sin(state.playerYaw) * 0.9;
       const desired = new BABYLON.Vector3(
-        state.playerPos.x - Math.sin(state.playerYaw) * camDist + shakeX,
+        state.playerPos.x - Math.sin(state.playerYaw) * camDist + shoulderX + shakeX,
         state.playerPos.y + 3.2 + effPitch * 3.0 - feel.landDip * 0.6 + shakeY,
-        state.playerPos.z - Math.cos(state.playerYaw) * camDist + shakeZ
+        state.playerPos.z - Math.cos(state.playerYaw) * camDist + shoulderZ + shakeZ
       );
       const anchor = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.72, state.playerPos.z);
       updateChaseCamera(state.playerPos, anchor, desired, dt, 12);
       camera.setTarget(new BABYLON.Vector3(
-        state.playerPos.x + Math.sin(state.playerYaw) * 4,
+        state.playerPos.x + Math.sin(state.playerYaw) * 4 + shoulderX,
         state.playerPos.y + 1.6 - effPitch * 2.5,
-        state.playerPos.z + Math.cos(state.playerYaw) * 4
+        state.playerPos.z + Math.cos(state.playerYaw) * 4 + shoulderZ
       ));
     }
   }
@@ -2061,13 +3185,20 @@ engine.runRenderLoop(() => {
   camera.fov = feel.camFov;
   camera.rotation.z = feel.camRoll + shakeRoll;
 
+  // Slice 13: coach step 2 clears after ~80m of driving.
+  if (state.tutorialActive && !state.tutorialDone && state.tutorialStep === 2 && state.playerVehicle) {
+    state.tutorialDriveAccum += Math.abs(state.playerVehicle.speed || 0) * dt;
+    if (state.tutorialDriveAccum >= 80) advanceTutorial(2);
+  }
+
   // ---- Audio Update ----
   const vehSpeed = state.playerVehicle ? Math.abs(state.playerVehicle.speed) : 0;
   const isDrifting = !!(state.playerVehicle && state.playerVehicle.isDrifting);
   const isBoosting = !!(state.playerVehicle && state.playerVehicle.isBoosting);
   audio.update(
     dt, !!state.playerVehicle, vehSpeed, state.wanted, isDrifting, isBoosting,
-    state.playerVehicle, controls.forward || controls.back || controls.ascend, worldSys.getRoadWetness()
+    state.playerVehicle, controls.forward || controls.back || controls.ascend, worldSys.getRoadWetness(),
+    state.heatState
   );
   audio.updateDroneAmbience(dt, worldSys.nearestAmbientDrone(camera.position), camera.position, camera.rotation.y);
 
@@ -2100,8 +3231,22 @@ engine.runRenderLoop(() => {
   const hours = Math.floor((state.dayPhase * 24 + 6) % 24);
   const mins = Math.floor(((state.dayPhase * 24 + 6) % 1) * 60);
   ui.clock.textContent = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
-  ui.stars.textContent = '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted);
+  // Slice 4: heat-pip augmentation of the wanted stars + heat-state pill.
+  const heatShown = Math.max(0, Math.round(state.heat));
+  ui.stars.textContent = '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) + (state.heat > 0 ? ` ·${heatShown}` : '');
   ui.stars.classList.toggle('hot', state.wanted > 0);
+  if (!ui.heatPill) {
+    const pill = document.createElement('span');
+    pill.id = 'heat-state';
+    pill.style.cssText = 'font-size:11px;letter-spacing:2px;padding:2px 8px;border:1px solid #38bdf8;border-radius:999px;color:#38bdf8;';
+    ui.stars.after(pill);
+    ui.heatPill = pill;
+  }
+  const pillLabel = state.heatState.toUpperCase() + (state.wanted > 0 ? ` ·${state.wanted}` : '');
+  if (ui.heatPill.textContent !== pillLabel) ui.heatPill.textContent = pillLabel;
+  ui.heatPill.style.display = state.heatState === 'clean' ? 'none' : 'inline-block';
+  ui.heatPill.style.color = state.wanted > 0 ? '#f87171' : '#38bdf8';
+  ui.heatPill.style.borderColor = state.wanted > 0 ? '#f87171' : '#38bdf8';
   ui.cash.textContent = `₡${state.cash.toLocaleString()}`;
   ui.shards.textContent = `${state.collectedShards.length}/12`;
   ui.hpVal.textContent = Math.round(state.hp);
@@ -2150,16 +3295,54 @@ engine.runRenderLoop(() => {
     if (ui.btnFlyDown) ui.btnFlyDown.classList.add('hidden');
   }
 
-  // Context interact prompt
+  // Slice 5: distinct interact prompts — hijack / hotwire / repair / cloak / gig-pickup / bribe.
   let prompt = '';
   if (!state.playerVehicle) {
     const nearCar = vehicleMgr.findNearestVehicle(state.playerPos, 7.2);
     const nearKiosk = KIOSKS.find(k => Math.hypot(k.x - state.playerPos.x, k.z - state.playerPos.z) < 6.5);
-    if (nearKiosk) prompt = `[E] ${nearKiosk.name} — Resupply HP/Armor/Ammo (₡100)`;
-    else if (nearCar) {
-      const action = nearCar.driver ? 'Hijack' : nearCar.spec.canFly ? 'Fly' : 'Drive';
+    const nearGarage = GARAGES.find(g => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 7.2);
+    if (state.hotwire) {
+      const hw = vehicleMgr.vehicles.find(v => v.id === state.hotwire.vid);
+      const pct = Math.floor(state.hotwire.t / state.hotwire.dur * 100);
+      prompt = hw ? `[F] HOTWIRING ${hw.spec.name}… ${Math.min(99, pct)}% — DAMAGE CANCELS` : '';
+    } else if (nearKiosk) {
+      if (state.wanted > 0 && (state.heatState === 'search' || state.heatState === 'evaded')) {
+        prompt = state.cash >= ECONOMY.bribeCost
+          ? `[E] BRIBE ${nearKiosk.name} — wanted -1 (₡${ECONOMY.bribeCost})`
+          : `[E] BRIBE ${nearKiosk.name} — NEED ₡${ECONOMY.bribeCost}`;
+      } else if (state.wanted > 0) {
+        prompt = `${nearKiosk.name} — BRIBE UNAVAILABLE IN PURSUIT, EVADE FIRST`;
+      } else {
+        prompt = `[E] ${nearKiosk.name} — Resupply HP/Armor/Ammo (₡100)`;
+      }
+    } else if (nearGarage) {
+      prompt = `${nearGarage.name} — DRIVE IN TO REPAIR + CLOAK`;
+    } else if (nearCar) {
+      const occupied = nearCar.driver === 'ai' || nearCar.driver === 'police';
+      const speed = Math.abs(nearCar.speed || 0);
       const tag = nearCar.spec.canFly ? ' [FLYING CAR]' : '';
-      prompt = `[F] ${action} ${nearCar.spec.name}${tag}`;
+      if (occupied) {
+        prompt = (Math.hypot(nearCar.pos.x - state.playerPos.x, nearCar.pos.z - state.playerPos.z) <= 3 && speed < 6)
+          ? `[F] HIJACK ${nearCar.spec.name}${tag} — DRIVER INSIDE`
+          : `[F] HIJACK ${nearCar.spec.name}${tag} — SLOW IT DOWN, GET CLOSE`;
+      } else if (!state.ownedVehicles.includes(nearCar.id) && !(state.lastExitVehicle === nearCar.id && state.lastExitTimer > 0) && !nearCar.spec.isPolice) {
+        prompt = `[F] HOTWIRE ${nearCar.spec.name}${tag} — 1.2S, HOLD STILL`;
+      } else {
+        const action = nearCar.spec.canFly ? 'Fly' : 'Drive';
+        prompt = `[F] ${action} ${nearCar.spec.name}${tag}`;
+      }
+    } else if (objective && !objective.custom && !state.taxiJob && objective.step) {
+      const gd = Math.hypot(objective.x - state.playerPos.x, objective.z - state.playerPos.z);
+      if (gd < 30) prompt = `GIG PICKUP: ${objective.label} — DRIVE INTO THE BEACON`;
+    }
+  } else {
+    const nearGarage = GARAGES.find(g => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 7.2);
+    if (nearGarage) {
+      const fee = cloakFee();
+      const repair = repairOfferCost(state.playerVehicle);
+      prompt = state.cash >= fee + repair
+        ? `[GARAGE] CLOAK ${nearGarage.name} — respray + wanted clear (₡${fee}${repair ? ` + repair ₡${repair}` : ''})`
+        : `[GARAGE] CLOAK ${nearGarage.name} — NEED ₡${fee + repair} (KIOSK BRIBE ₡${ECONOMY.bribeCost}?)`;
     }
   }
   ui.interactPrompt.textContent = prompt;
@@ -2169,19 +3352,26 @@ engine.runRenderLoop(() => {
   if (state.taxiJob) {
     ui.missionTitle.textContent = 'CYBER-CAB FARE';
     const job = state.taxiJob;
-    const action = job.pickup ? 'Pick up passenger' : 'Drop off passenger';
+    const action = job.phase === 'pickup' ? 'Pick up passenger' : 'Drop off passenger';
     const hint = job.passengerApproaching ? 'Passenger approaching'
       : job.stopTime > 0 ? 'Hold position · ' + Math.min(100, Math.floor(job.stopTime / 0.85 * 100)) + '%'
       : job.atStop ? 'Brake to a stop' : 'Follow the marker';
-    ui.missionText.textContent = action + ' at ' + job.spot.name + ' · ' + hint;
+    // Slice 5: meter + tip + timer + rating readout.
+    const meter = `METER ₡${job.meter || 0} · TIP ₡${Math.max(0, Math.round(job.tip || 0))}`;
+    const clock = ` · ${Math.floor(job.timer / 60)}:${String(Math.floor(job.timer % 60)).padStart(2, '0')}`;
+    const rating = ` · ★${Number(job.rating ?? state.taxiRating).toFixed(1)}`;
+    ui.missionText.textContent = action + ' at ' + job.spot.name + ' · ' + hint + ' · ' + meter + clock + rating;
   } else {
     const current = getActiveObjective();
     if (current?.step) {
       ui.missionTitle.textContent = current.label;
-      const clock = current.step.type === 'checkpoint' ? ' · ' + formatRaceTime(state.raceElapsed) : '';
+      // Slice 5: 3-2-1 countdown + per-step time limit + race timer readout.
+      const cd = state.raceCountdown !== null ? ' · START IN ' + Math.max(1, Math.ceil(state.raceCountdown)) : '';
+      const limit = state.missionTimeLeft !== null ? ' · ⏱' + Math.ceil(state.missionTimeLeft) + 'S' : '';
+      const clock = current.step.type === 'checkpoint' && state.raceElapsed !== null ? ' · ' + formatRaceTime(state.raceElapsed) : '';
       const best = (current.step.type === 'checkpoint' || current.step.type === 'race_start') && state.raceBest !== null
         ? ' · BEST ' + formatRaceTime(state.raceBest) : '';
-      ui.missionText.textContent = current.step.prompt + clock + best;
+      ui.missionText.textContent = current.step.prompt + cd + limit + clock + best;
     } else {
       ui.missionTitle.textContent = 'FIXER GIGS';
       ui.missionText.textContent = 'Open the map to replay a completed gig.';

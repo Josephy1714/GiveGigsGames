@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GraveGain 2dF: Fight of Farms</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="../html/vendor/three-r128.min.js" defer></script>
+  <script src="../_shared/gravegain-kit.js" defer></script>
+  <script src="../_shared/gravegain-races.js" defer></script>
+  <script src="../_shared/gravegain-props.js" defer></script>
+  <script src="../_shared/gravegain-weapons.js" defer></script>
+  <script src="scene.js" defer></script>
+  <script src="game.js" defer></script>
+  <script src="../_shared/game-select.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div><p class="eyebrow">MOONROCK · BEFORE THE HUMANS</p><h1>GraveGain 2dF: Fight of Farms</h1></div>
+      <div id="day" class="pill"></div>
+    </header>
+    <p class="story">Long before humans reached MoonRock, Giantess watched over a moon alive with magic. Across the Central Highlands, Southern Wastes and Northern Groves, rival settlements farmed, traded and fought for their fortunes.</p>
+    <div class="race-picker"><label for="race">Choose your people</label> <select id="race"><option value="">Choose a race</option><option value="dwarf">Dwarves</option><option value="orc">Orcs</option><option value="elf">Elves</option></select><p id="race-description"></p></div>
+    <div id="game-content" hidden>
+    <nav aria-label="Game view">
+      <button type="button" data-view="farm" aria-controls="farm">Farmstead</button>
+      <button type="button" data-view="raids" aria-controls="raids">Rival farms</button>
+    </nav>
+    <div id="resources" aria-label="Resources"></div>
+    <div class="scene-wrap"><canvas id="world" aria-label="Animated view of your MoonRock farm and raid crew"></canvas><span id="scene-caption"></span></div>
+    <section id="farm" aria-label="Farmstead">
+      <div class="farm-layout">
+        <div class="field card">
+          <div class="field-heading"><h2>The fields</h2><span id="weather"></span></div>
+          <div id="plots"></div>
+          <div id="tools" aria-label="Farm tools"></div>
+          <p id="farm-status" class="status" role="status">Choose a tool and work your land.</p>
+        </div>
+        <aside class="card">
+          <h2>Farm store</h2>
+          <p>Sell your harvest to fund the farm and recruit your raid crew.</p>
+          <button id="sell" type="button">Sell harvest</button>
+          <button id="supplies" type="button">Buy seed bundle · 8 coins</button>
+          <hr>
+          <h2>Turn in</h2>
+          <p id="forecast"></p>
+          <button id="sleep" class="primary" type="button">Sleep until morning</button>
+        </aside>
+      </div>
+    </section>
+    <section id="raids" aria-label="Rival farms" hidden>
+      <div class="raid-layout">
+        <aside class="card">
+          <h2>Training yard</h2>
+          <p>Scouts gain +1 power against patrols. Breakers gain +1 against barricades. Each starts with 1 power.</p>
+          <button id="scout" type="button"></button>
+          <button id="breaker" type="button"></button>
+          <hr>
+          <label for="rival">Scout a rival farm</label>
+          <select id="rival"></select>
+          <p id="campaign"></p>
+        </aside>
+        <div class="card battlefield">
+          <div class="field-heading"><h2 id="rival-name"></h2><span id="reward" class="pill"></span></div>
+          <p>Deploy your crew across three lanes. Match or beat the defense in at least two lanes to win. Units in failed lanes are lost. One raid per day.</p>
+          <div id="lanes"></div>
+          <button id="launch" class="primary" type="button">Launch raid</button>
+          <p id="raid-status" class="status" role="status"></p>
+        </div>
+      </div>
+    </section>
+    </div>
+    <footer id="save-status">Progress saves in this browser.</footer>
+  </main>
+</body>
+</html>

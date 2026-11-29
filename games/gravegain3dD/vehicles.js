@@ -6,21 +6,31 @@ export const MIN_BOOST_HULL = 0.18;
 
 export const VEHICLE_TYPES = [
   // Regular Ground Cars
-  { id: 'coupe', name: 'Potomac GT-99', maxSpeed: 54, accel: 34, turn: 2.35, hp: 120, w: 2.3, h: 1.15, l: 4.9, color: [0.10, 0.72, 0.96], glow: [0.06, 0.55, 0.9] },
-  { id: 'sedan', name: 'Capitol Mag-Sedan', maxSpeed: 42, accel: 26, turn: 2.15, hp: 140, w: 2.25, h: 1.3, l: 4.8, color: [0.82, 0.85, 0.90], glow: [0.15, 0.75, 1.0] },
-  { id: 'taxi', name: 'DC Cyber-Cab', maxSpeed: 44, accel: 28, turn: 2.3, hp: 140, w: 2.25, h: 1.35, l: 4.7, color: [0.98, 0.76, 0.12], glow: [1.0, 0.82, 0.2], isTaxi: true },
-  { id: 'suv', name: 'K-Street Exec SUV', maxSpeed: 39, accel: 24, turn: 1.9, hp: 200, w: 2.55, h: 1.65, l: 5.3, color: [0.14, 0.16, 0.21], glow: [0.7, 0.35, 1.0] },
-  { id: 'sports', name: 'Valkyrie Vector X', maxSpeed: 62, accel: 40, turn: 2.55, hp: 110, w: 2.35, h: 1.05, l: 5.0, color: [0.96, 0.22, 0.36], glow: [1.0, 0.28, 0.48] },
-  { id: 'police', name: 'Metro-Sec Interceptor', maxSpeed: 56, accel: 36, turn: 2.4, hp: 185, w: 2.35, h: 1.32, l: 5.0, color: [0.09, 0.12, 0.18], glow: [0.15, 0.65, 1.0], isPolice: true },
-  { id: 'van', name: 'Exodus Cargo Hauler', maxSpeed: 34, accel: 20, turn: 1.75, hp: 240, w: 2.6, h: 2.15, l: 5.8, color: [0.22, 0.48, 0.38], glow: [0.2, 0.95, 0.55] },
+  { id: 'coupe', name: 'Potomac GT-99', maxSpeed: 54, accel: 34, turn: 2.35, hp: 120, w: 2.3, h: 1.15, l: 4.9, color: [0.10, 0.72, 0.96], glow: [0.06, 0.55, 0.9], hotwireTime: 0.6, alarmChance: 0.05 },
+  { id: 'sedan', name: 'Capitol Mag-Sedan', maxSpeed: 42, accel: 26, turn: 2.15, hp: 140, w: 2.25, h: 1.3, l: 4.8, color: [0.82, 0.85, 0.90], glow: [0.15, 0.75, 1.0], hotwireTime: 1.2, alarmChance: 0.10 },
+  { id: 'taxi', name: 'DC Cyber-Cab', maxSpeed: 44, accel: 28, turn: 2.3, hp: 140, w: 2.25, h: 1.35, l: 4.7, color: [0.98, 0.76, 0.12], glow: [1.0, 0.82, 0.2], isTaxi: true, taxiMeter: true, hotwireTime: 1.2, alarmChance: 0.10 },
+  { id: 'suv', name: 'K-Street Exec SUV', maxSpeed: 39, accel: 24, turn: 1.9, hp: 200, w: 2.55, h: 1.65, l: 5.3, color: [0.14, 0.16, 0.21], glow: [0.7, 0.35, 1.0], hotwireTime: 1.2, alarmChance: 0.08 },
+  { id: 'sports', name: 'Valkyrie Vector X', maxSpeed: 62, accel: 40, turn: 2.55, hp: 110, w: 2.35, h: 1.05, l: 5.0, color: [0.96, 0.22, 0.36], glow: [1.0, 0.28, 0.48], hotwireTime: 1.8, alarmChance: 0.25 },
+  { id: 'police', name: 'Metro-Sec Interceptor', maxSpeed: 56, accel: 36, turn: 2.4, hp: 185, w: 2.35, h: 1.32, l: 5.0, color: [0.09, 0.12, 0.18], glow: [0.15, 0.65, 1.0], isPolice: true, hotwireTime: 1.8, alarmChance: 0 },
+  { id: 'van', name: 'Exodus Cargo Hauler', maxSpeed: 34, accel: 20, turn: 1.75, hp: 240, w: 2.6, h: 2.15, l: 5.8, color: [0.22, 0.48, 0.38], glow: [0.2, 0.95, 0.55], hotwireTime: 0.6, alarmChance: 0.05 },
+  { id: 'pickup', name: 'Anacostia Hauler 6x6', maxSpeed: 42, accel: 26, turn: 2.15, hp: 140, w: 2.45, h: 1.45, l: 5.2, color: [0.42, 0.32, 0.14], glow: [1.0, 0.62, 0.15], hotwireTime: 0.6, alarmChance: 0.05 },
+  { id: 'muscle', name: 'Benning Road Bruiser', maxSpeed: 42, accel: 26, turn: 2.15, hp: 140, w: 2.4, h: 1.2, l: 5.0, color: [0.45, 0.08, 0.28], glow: [1.0, 0.25, 0.65], hotwireTime: 1.2, alarmChance: 0.15 },
   // Flying Hover-Cars (VTOL Spinners)
-  { id: 'sky_coupe', name: 'Aero-Potomac Spinner', maxSpeed: 64, accel: 38, turn: 2.45, hp: 135, w: 2.45, h: 1.15, l: 5.1, color: [0.08, 0.78, 0.98], glow: [0.14, 0.96, 1.0], canFly: true, cruiseY: 22 },
-  { id: 'sky_taxi', name: 'Sky-Cab 2099', maxSpeed: 54, accel: 32, turn: 2.35, hp: 145, w: 2.4, h: 1.32, l: 4.9, color: [0.98, 0.78, 0.14], glow: [1.0, 0.88, 0.25], isTaxi: true, canFly: true, cruiseY: 28 },
-  { id: 'sky_sports', name: 'Valkyrie Aero-X', maxSpeed: 74, accel: 44, turn: 2.65, hp: 120, w: 2.5, h: 1.05, l: 5.3, color: [0.94, 0.18, 0.56], glow: [1.0, 0.32, 0.80], canFly: true, cruiseY: 34 },
-  { id: 'sky_police', name: 'Metro-Sec Sky-Cruiser', maxSpeed: 66, accel: 40, turn: 2.5, hp: 195, w: 2.45, h: 1.3, l: 5.1, color: [0.10, 0.14, 0.22], glow: [0.18, 0.72, 1.0], isPolice: true, canFly: true, cruiseY: 26 }
+  { id: 'sky_coupe', name: 'Aero-Potomac Spinner', maxSpeed: 64, accel: 38, turn: 2.45, hp: 135, w: 2.45, h: 1.15, l: 5.1, color: [0.08, 0.78, 0.98], glow: [0.14, 0.96, 1.0], canFly: true, cruiseY: 22, hotwireTime: 0.6, alarmChance: 0.05 },
+  { id: 'sky_taxi', name: 'Sky-Cab 2099', maxSpeed: 54, accel: 32, turn: 2.35, hp: 145, w: 2.4, h: 1.32, l: 4.9, color: [0.98, 0.78, 0.14], glow: [1.0, 0.88, 0.25], isTaxi: true, taxiMeter: true, canFly: true, cruiseY: 28, hotwireTime: 1.2, alarmChance: 0.10 },
+  { id: 'sky_sports', name: 'Valkyrie Aero-X', maxSpeed: 74, accel: 44, turn: 2.65, hp: 120, w: 2.5, h: 1.05, l: 5.3, color: [0.94, 0.18, 0.56], glow: [1.0, 0.32, 0.80], canFly: true, cruiseY: 34, hotwireTime: 1.8, alarmChance: 0.25 },
+  { id: 'sky_police', name: 'Metro-Sec Sky-Cruiser', maxSpeed: 66, accel: 40, turn: 2.5, hp: 195, w: 2.45, h: 1.3, l: 5.1, color: [0.10, 0.14, 0.22], glow: [0.18, 0.72, 1.0], isPolice: true, canFly: true, cruiseY: 26, hotwireTime: 1.8, alarmChance: 0 }
 ];
 
 const TRAFFIC_LANE_OFFSET = 2.15;
+// Slice 2 traffic tuning (additive constants).
+const STOP_LINE_QUEUE_GAP = 3.2;
+const HONK_INTERVAL = 4.0;
+const OVERTAKE_LEADER_SPEED = 4.0;
+const OVERTAKE_WAIT_TIME = 5.0;
+const OVERTAKE_DURATION = 2.5;
+const PANIC_RADIUS = 12.0;
+const PANIC_DURATION = 6.0;
 
 function getTrafficLane(from, to) {
   const dx = to.x - from.x;
@@ -113,6 +123,8 @@ export function createVehicleManager(scene, city) {
     const root = new BABYLON.TransformNode('veh-' + spec.id, scene);
     const bodyMat = mkMat('vbody-' + Math.random().toString(36).slice(2, 7), paintColor || spec.color, [0.04, 0.05, 0.07]);
     const trimMat = mkMat('vtrim-' + Math.random().toString(36).slice(2, 7), spec.glow, spec.glow);
+    trimMat.alpha = 0.86;
+    trimMat.backFaceCulling = false;
 
     const part = (mesh, m, x, y, z) => {
       mesh.parent = root;
@@ -137,6 +149,8 @@ export function createVehicleManager(scene, city) {
     const tailLights = [];
     const boostFlames = [];
     const hoverPods = [];
+    const wheels = [];
+    let wheelSrc = null;
     for (const sx of [-1, 1]) {
       part(BABYLON.MeshBuilder.CreateBox('hl', { width: 0.48, height: 0.18, depth: 0.1 }, scene), headMat, sx * (spec.w * 0.34), spec.h * 0.46, spec.l * 0.505);
       // Ground headlight glow strip projecting in front of regular ground vehicles
@@ -210,10 +224,26 @@ export function createVehicleManager(scene, city) {
           hoverPods.push(glowDisc);
         }
       } else {
-        // 4 Futuristic Wheel / Mag-Pods
+        // 4 Futuristic Wheel / Mag-Pods (instanced cylinders; spun + front-steered in update)
         for (const sz of [-1, 1]) {
-          const w = part(BABYLON.MeshBuilder.CreateCylinder('wh', { diameter: 0.72, height: 0.36, tessellation: 10 }, scene), wheelMat, sx * (spec.w * 0.48), 0.36, sz * (spec.l * 0.31));
+          const pivot = new BABYLON.TransformNode('wh-pivot', scene);
+          pivot.parent = root;
+          pivot.position.set(sx * (spec.w * 0.48), 0.36, sz * (spec.l * 0.31));
+          let w;
+          if (!wheelSrc) {
+            wheelSrc = BABYLON.MeshBuilder.CreateCylinder('wh', { diameter: 0.72, height: 0.36, tessellation: 10 }, scene);
+            wheelSrc.material = wheelMat;
+            wheelSrc.parent = pivot;
+            wheelSrc.isPickable = false;
+            w = wheelSrc;
+          } else {
+            w = wheelSrc.createInstance('wh-' + (sx > 0 ? 'r' : 'l') + (sz > 0 ? 'f' : 'b'));
+            w.parent = pivot;
+            w.isPickable = false;
+          }
           w.rotation.z = Math.PI / 2;
+          w.doNotSyncBoundingInfo = true;
+          wheels.push({ pivot, mesh: w, front: sz > 0 });
         }
       }
     }
@@ -228,18 +258,47 @@ export function createVehicleManager(scene, city) {
     );
     damageGlow.isVisible = false;
 
-    let sirenL = null, sirenR = null;
+    let sirenL = null, sirenR = null, taxiSign = null;
     if (spec.isPolice) {
       sirenL = part(BABYLON.MeshBuilder.CreateBox('srL', { width: 0.55, height: 0.22, depth: 0.32 }, scene), sirenRed, -0.35, spec.h * 1.24, cabZ);
       sirenR = part(BABYLON.MeshBuilder.CreateBox('srR', { width: 0.55, height: 0.22, depth: 0.32 }, scene), sirenBlue, 0.35, spec.h * 1.24, cabZ);
     } else if (spec.isTaxi) {
-      part(BABYLON.MeshBuilder.CreateBox('tx', { width: 0.72, height: 0.24, depth: 0.36 }, scene), taxiSignMat, 0, spec.h * 1.25, cabZ);
+      taxiSign = part(BABYLON.MeshBuilder.CreateBox('tx', { width: 0.72, height: 0.24, depth: 0.36 }, scene), taxiSignMat, 0, spec.h * 1.25, cabZ);
     }
 
-    return { root, bodyMat, trimMat, sirenL, sirenR, tailLights, boostFlames, hoverPods, damageGlow };
+    // Slice 2 mesh kit (additive: 3 boxes + 1 underglow plane, shared mats only,
+    // no new StandardMaterials, statics frozen, isPickable=false via part()).
+    const canopy = part(BABYLON.MeshBuilder.CreateBox('canopy', { width: spec.w * 0.7, height: spec.h * 0.1, depth: cabLen * 0.6 }, scene), glassMat, 0, spec.h * 1.17, cabZ);
+    const frontBar = part(BABYLON.MeshBuilder.CreateBox('lbar-f', { width: spec.w * 0.72, height: 0.12, depth: 0.1 }, scene), headMat, 0, spec.h * 0.46, spec.l * 0.505);
+    const rearBar = part(BABYLON.MeshBuilder.CreateBox('lbar-r', { width: spec.w * 0.72, height: 0.12, depth: 0.1 }, scene), tailMat, 0, spec.h * 0.48, -spec.l * 0.505);
+    const underglow = part(BABYLON.MeshBuilder.CreateGround('uglow', { width: spec.w + 0.5, height: spec.l + 0.5 }, scene), trimMat, 0, 0.06, 0);
+    for (const m of [canopy, frontBar, rearBar, underglow]) {
+      m.freezeNormals();
+      m.doNotSyncBoundingInfo = true;
+    }
+
+    return { root, bodyMat, trimMat, sirenL, sirenR, taxiSign, tailLights, boostFlames, hoverPods, rotorDiscs: hoverPods, wheels, frontBar, rearBar, underglow, damageGlow };
   }
 
-  function spawnVehicle(typeId, x, z, rotY = 0, ai = true, startY = null) {
+  // Slice 2: shared police/taxi/alarm strobe callback (additive; preserves prior siren gating).
+  function animateEmergencyLights(v, t, wantedLevel) {
+    if (v.sirenL && v.sirenR) {
+      const active = (v.sirenOn && (v.driver === 'player' || wantedLevel > 0)) || v.alarmOn;
+      const blink = Math.floor(t * 9) % 2 === 0;
+      v.sirenL.scaling.y = active && blink ? 1.45 : 0.7;
+      v.sirenR.scaling.y = active && !blink ? 1.45 : 0.7;
+    } else if (v.alarmOn) {
+      // Siren-lite for alarmed civilian cars: pulse the tail lights.
+      const blink = Math.floor(t * 6) % 2 === 0;
+      for (const tl of v.tailLights || []) tl.scaling.set(blink ? 1.3 : 1, blink ? 1.4 : 1, 1);
+    }
+    if (v.taxiSign) {
+      const blink = Math.floor(t * 2.2) % 2 === 0;
+      v.taxiSign.scaling.set(1, blink ? 1.15 : 0.85, 1);
+    }
+  }
+
+  function spawnVehicle(typeId, x, z, rotY = 0, ai = true, startY = null, opts = {}) {
     const spec = VEHICLE_TYPES.find(v => v.id === typeId) || VEHICLE_TYPES[0];
     const visual = buildVehicleMesh(spec);
     const initialY = startY !== null
@@ -254,9 +313,15 @@ export function createVehicleManager(scene, city) {
       bodyMat: visual.bodyMat,
       sirenL: visual.sirenL,
       sirenR: visual.sirenR,
+      taxiSign: visual.taxiSign,
       tailLights: visual.tailLights,
       boostFlames: visual.boostFlames,
       hoverPods: visual.hoverPods,
+      rotorDiscs: visual.rotorDiscs,
+      wheels: visual.wheels,
+      frontBar: visual.frontBar,
+      rearBar: visual.rearBar,
+      underglow: visual.underglow,
       damageGlow: visual.damageGlow,
       pos: new BABYLON.Vector3(x, initialY, z),
       vel: new BABYLON.Vector3(0, 0, 0),
@@ -267,6 +332,20 @@ export function createVehicleManager(scene, city) {
       maxHp: spec.hp,
       driver: null, // 'player' | 'ai' | 'police' | null
       ai,
+      occupied: opts.occupied ?? ai,
+      driverEntity: opts.driverEntity ?? null,
+      engineOn: opts.engineOn ?? ai,
+      alarmOn: opts.alarmOn ?? false,
+      heatLink: opts.heatLink ?? false,
+      leadSpeed: Infinity,
+      honkTimer: HONK_INTERVAL,
+      overtakeWait: 0,
+      overtakeT: 0,
+      panicTimer: 0,
+      alarmFxTimer: 0,
+      smokeFxTimer: 0,
+      steerVis: 0,
+      bodyEmisBase: [0.04, 0.05, 0.07],
       targetNode: null,
       prevNode: null,
       sirenOn: !!spec.isPolice,
@@ -288,6 +367,7 @@ export function createVehicleManager(scene, city) {
     v.root.rotation.y = rotY;
     if (ai) {
       v.driver = spec.isPolice ? 'police' : 'ai';
+      if (!v.driverEntity) v.driverEntity = { kind: v.driver };
       pickNearestNode(v);
     }
     vehicles.push(v);
@@ -322,7 +402,7 @@ export function createVehicleManager(scene, city) {
   spawnVehicle('sky_police', -36, 62, 0, false);
 
   // 20 Regular AI Traffic Vehicles cruising DC avenues
-  const trafficPool = ['sedan', 'taxi', 'coupe', 'suv', 'van', 'sports', 'police'];
+  const trafficPool = ['sedan', 'taxi', 'coupe', 'suv', 'van', 'sports', 'police', 'pickup', 'muscle'];
   for (let i = 0; i < 20; i++) {
     const n = nodes[(i * 3) % nodes.length];
     const next = nodes[n.neighbors[0]];
@@ -352,15 +432,56 @@ export function createVehicleManager(scene, city) {
     v.targetNode = next;
   }
 
-  function resprayVehicle(v) {
+  function resprayVehicle(v, opts = {}) {
+    if (!v) return;
+    const { repair = true } = opts;
     const colors = [
       [0.10, 0.82, 1.0], [1.0, 0.24, 0.56], [0.22, 0.96, 0.45],
       [1.0, 0.72, 0.12], [0.65, 0.32, 1.0], [0.95, 0.95, 0.98]
     ];
     const c = colors[Math.floor(Math.random() * colors.length)];
     v.bodyMat.diffuseColor.set(c[0], c[1], c[2]);
-    v.hp = v.maxHp;
-    if (v.damageGlow) v.damageGlow.isVisible = false;
+    if (repair) {
+      v.hp = v.maxHp;
+      if (v.damageGlow) v.damageGlow.isVisible = false;
+    }
+    v.alarmOn = false;
+    v.heatLink = false;
+  }
+
+  // Slice 2: optional damage routing + panic broadcast (all additive).
+  let onVehicleDamagedCb = null;
+  let audioHook = null;
+  let worldSysHook = null;
+
+  function setOnVehicleDamaged(cb) {
+    onVehicleDamagedCb = typeof cb === 'function' ? cb : null;
+  }
+
+  function emitVehicleDamaged(v, dmg, cause = 'impact') {
+    if (typeof onVehicleDamagedCb === 'function') return onVehicleDamagedCb(v, dmg, cause);
+    return undefined;
+  }
+
+  function damageVehicle(v, dmg, cause = 'impact') {
+    if (!v) return;
+    const handled = emitVehicleDamaged(v, dmg, cause);
+    if (handled === true) return;
+    v.hp = Math.max(0, v.hp - dmg);
+    if (v.hp < v.maxHp * 0.5 && worldSysHook && typeof worldSysHook.spawnSmokePuff === 'function') {
+      worldSysHook.spawnSmokePuff(v.pos);
+    }
+  }
+
+  function panicTraffic(x, z, radius = PANIC_RADIUS) {
+    for (const v of vehicles) {
+      if (!v.driver || v.driver === 'player') continue;
+      if (Math.hypot(v.pos.x - x, v.pos.z - z) <= radius) {
+        v.panicTimer = PANIC_DURATION;
+        v.overtakeWait = 0;
+        v.honkTimer = HONK_INTERVAL;
+      }
+    }
   }
 
   function trafficSpeedLimit(vehicle, playerPos, playerVehicle, cruiseSpeed, civilians) {
@@ -388,7 +509,8 @@ export function createVehicleManager(scene, city) {
       const otherHalfLength = (other.spec.l * Math.abs(headingCos) + other.spec.w * headingSin) * 0.5;
       const gap = ahead - halfLength - otherHalfLength;
       const leadSpeed = Math.max(0, other.speed * headingCos);
-      limit = Math.min(limit, Math.max(0, leadSpeed + (gap - 2) / 0.8));
+      if (leadSpeed < vehicle.leadSpeed) vehicle.leadSpeed = leadSpeed;
+      limit = Math.min(limit, Math.max(0, leadSpeed + (gap - STOP_LINE_QUEUE_GAP) / 0.8));
     }
 
     if (!playerVehicle && Math.abs(playerPos.y - vehicle.pos.y) < 2.5) {
@@ -415,7 +537,12 @@ export function createVehicleManager(scene, city) {
     return limit;
   }
 
-  function update(dt, t, playerPos, playerVehicle, controls, wantedLevel, onStunt, onHitWall, onLand, onHitVehicle, roadWetness = 0, civilians = []) {
+  function update(dt, t, playerPos, playerVehicle, controls, wantedLevel, onStunt, onHitWall, onLand, onHitVehicle, roadWetness = 0, civilians = [], hooks = {}) {
+    if (hooks) {
+      if (typeof hooks.onVehicleDamaged === 'function') onVehicleDamagedCb = hooks.onVehicleDamaged;
+      if (hooks.audio) audioHook = hooks.audio;
+      if (hooks.worldSys) worldSysHook = hooks.worldSys;
+    }
     // Pulse shared dark-orange hood damage material
     const dmgPulse = 0.5 + 0.5 * Math.sin(t * 8.5);
     damageMat.emissiveColor.set(0.68 + dmgPulse * 0.42, 0.18 + dmgPulse * 0.18, 0.02 + dmgPulse * 0.03);
@@ -433,13 +560,8 @@ export function createVehicleManager(scene, city) {
       v.isDrifting = false;
       v.isBoosting = false;
 
-      // Police flashing lightbar
-      if (v.sirenL && v.sirenR) {
-        const active = v.sirenOn && (v.driver === 'player' || wantedLevel > 0);
-        const blink = Math.floor(t * 9) % 2 === 0;
-        v.sirenL.scaling.y = active && blink ? 1.45 : 0.7;
-        v.sirenR.scaling.y = active && !blink ? 1.45 : 0.7;
-      }
+      // Police / taxi / alarm strobes (Slice 2 shared callback).
+      animateEmergencyLights(v, t, wantedLevel);
 
       if (v === playerVehicle && v.spec.canFly) {
         // ---- PLAYER FLYING CAR (VTOL SPINNER) 3D ARCADE FLIGHT PHYSICS ----
@@ -473,6 +595,7 @@ export function createVehicleManager(scene, city) {
         const dirSign = v.speed >= -0.5 ? 1 : -1;
         const yawFactor = 0.65 + 0.35 * speedFactor;
         v.rotY += steer * v.spec.turn * yawFactor * dirSign * dt;
+        v.steerVis = steer * 0.45;
 
         const fx = Math.sin(v.rotY);
         const fz = Math.cos(v.rotY);
@@ -572,6 +695,7 @@ export function createVehicleManager(scene, city) {
         const dirSign = v.speed >= -0.2 ? 1 : -1;
         const turnRate = v.spec.turn * (drifting ? 1.48 : 1.0);
         v.rotY += steer * turnRate * speedFactor * dirSign * dt;
+        v.steerVis = steer * 0.45;
 
         const fx = Math.sin(v.rotY);
         const fz = Math.cos(v.rotY);
@@ -663,7 +787,10 @@ export function createVehicleManager(scene, city) {
           tx = node.x + (lane?.offsetX ?? 0);
           tz = node.z + (lane?.offsetZ ?? 0);
           desiredSpeed = v.spec.canFly ? 25 : 16;
-          if (lane && city.hasTrafficSignal(node.x, node.z)) {
+          if (v.panicTimer > 0) v.panicTimer = Math.max(0, v.panicTimer - dt);
+          const panicking = v.panicTimer > 0;
+          if (panicking) desiredSpeed *= 1.5;
+          if (lane && !panicking && city.hasTrafficSignal(node.x, node.z)) {
             const limit = getSignalSpeedLimit(v, lane, node, t);
             signalBraking = limit < desiredSpeed;
             desiredSpeed = Math.min(desiredSpeed, limit);
@@ -690,6 +817,37 @@ export function createVehicleManager(scene, city) {
             tx -= lane.forwardX * remaining;
             tz -= lane.forwardZ * remaining;
           }
+          // Slice 2: overtake a stalled leader (<4 m/s for 5s+) via the adjacent
+          // lane (mirrored getTrafficLane offset), when that lane reads clear.
+          if (lane && v.overtakeT <= 0) {
+            if (v.leadSpeed < OVERTAKE_LEADER_SPEED && v.speed < OVERTAKE_LEADER_SPEED) v.overtakeWait += dt;
+            else v.overtakeWait = 0;
+            if (v.overtakeWait > OVERTAKE_WAIT_TIME) {
+              const ax = v.pos.x - lane.offsetX * 2;
+              const az = v.pos.z - lane.offsetZ * 2;
+              let clear = true;
+              for (const other of vehicles) {
+                if (other === v || Math.abs(other.pos.y - v.pos.y) >= 3) continue;
+                const ox = other.pos.x - v.pos.x;
+                const oz = other.pos.z - v.pos.z;
+                const ahead = ox * lane.forwardX + oz * lane.forwardZ;
+                if (ahead < -2 || ahead > 10) continue;
+                const sideAdj = Math.abs((other.pos.x - ax) * lane.forwardZ - (other.pos.z - az) * lane.forwardX);
+                if (sideAdj < 2.2) { clear = false; break; }
+              }
+              if (clear) {
+                v.overtakeT = OVERTAKE_DURATION;
+                v.overtakeWait = 0;
+              } else {
+                v.overtakeWait = OVERTAKE_WAIT_TIME;
+              }
+            }
+          }
+          if (lane && v.overtakeT > 0) {
+            v.overtakeT -= dt;
+            tx -= lane.offsetX * 2;
+            tz -= lane.offsetZ * 2;
+          }
         }
 
         const desiredAngle = Math.atan2(tx - v.pos.x, tz - v.pos.z);
@@ -698,11 +856,29 @@ export function createVehicleManager(scene, city) {
         while (diff < -Math.PI) diff += Math.PI * 2;
         if (!chasing) {
           desiredSpeed *= 1 - 0.64 * Math.min(1, Math.abs(diff) / (Math.PI * 0.65));
+          v.leadSpeed = Infinity;
           desiredSpeed = trafficSpeedLimit(v, playerPos, playerVehicle, desiredSpeed, civilians);
+        }
+        if (!chasing && !v.spec.canFly) {
+          // Slice 2: panic-flee burst (x1.5 cruise floor; signals already ignored).
+          if (v.panicTimer > 0) desiredSpeed = Math.max(desiredSpeed, 24);
+          // Slice 2: 4s honk timer while queued at a stop line / behind a leader.
+          const queued = desiredSpeed < 1.5 && v.speed < 1.5;
+          if (queued) {
+            v.honkTimer -= dt;
+            if (v.honkTimer <= 0) {
+              v.honkTimer = HONK_INTERVAL;
+              const ah = audioHook || hooks.audio;
+              if (ah && typeof ah.playHonk === 'function') ah.playHonk();
+            }
+          } else {
+            v.honkTimer = HONK_INTERVAL;
+          }
         }
         isBraking = desiredSpeed < v.speed - 2.5 || (signalBraking && desiredSpeed < 0.5);
         const turnDelta = Math.max(-2.4 * dt, Math.min(2.4 * dt, diff * 3.5 * dt));
         v.rotY += turnDelta;
+        v.steerVis = Math.max(-0.5, Math.min(0.5, diff * 0.6));
 
         const speedResponse = signalBraking && desiredSpeed < v.speed ? 8 : 3;
         v.speed += (desiredSpeed - v.speed) * Math.min(1, dt * speedResponse);
@@ -795,6 +971,56 @@ export function createVehicleManager(scene, city) {
         }
       }
 
+      // ---- Slice 2: wheel spin + front steering yaw (instanced mag-pods) ----
+      if (v.wheels && v.wheels.length) {
+        const spin = (v.speed / 0.36) * dt;
+        for (const w of v.wheels) {
+          w.mesh.rotate(BABYLON.Axis.Y, spin, BABYLON.Space.LOCAL);
+          if (w.front) w.pivot.rotation.y = v.steerVis || 0;
+        }
+      }
+
+      // ---- Slice 2: VTOL rotor-disc spin-up tied to grounded ----
+      if (v.rotorDiscs && v.rotorDiscs.length) {
+        const spinUp = v.grounded ? 0.25 : 1.0;
+        for (const disc of v.rotorDiscs) {
+          disc.rotation.y += dt * (6 + 26 * spinUp);
+          const rs = 0.9 + 0.1 * spinUp;
+          disc.scaling.set(rs, 1, rs);
+        }
+      }
+
+      // ---- Slice 2: damage lerp (body emissive toward damage glow) + pooled smoke ----
+      {
+        const hull = v.maxHp > 0 ? Math.max(0, Math.min(1, v.hp / v.maxHp)) : 1;
+        const wear = 1 - hull;
+        const de = damageMat.emissiveColor;
+        const be = v.bodyEmisBase || [0.04, 0.05, 0.07];
+        v.bodyMat.emissiveColor.set(
+          be[0] + (de.r - be[0]) * wear,
+          be[1] + (de.g - be[1]) * wear,
+          be[2] + (de.b - be[2]) * wear
+        );
+        if (v.driver === 'player') v.engineOn = true;
+        if (hull < 0.45 && worldSysHook && typeof worldSysHook.spawnSmokePuff === 'function') {
+          v.smokeFxTimer -= dt;
+          if (v.smokeFxTimer <= 0) {
+            v.smokeFxTimer = hull < 0.25 ? 0.12 : 0.3;
+            worldSysHook.spawnSmokePuff(v.pos);
+          }
+        }
+      }
+
+      // ---- Slice 2: alarmOn siren-lite audio loop (existence-guarded) ----
+      if (v.alarmOn) {
+        v.alarmFxTimer -= dt;
+        if (v.alarmFxTimer <= 0) {
+          v.alarmFxTimer = 0.9;
+          const ah2 = audioHook || hooks.audio;
+          if (ah2 && typeof ah2.playAlarm === 'function') ah2.playAlarm();
+        }
+      }
+
       // ---- Visual Damage Indicator (Pulsing Dark-Orange Hood Glow < 50% HP) ----
       if (v.damageGlow) {
         const damaged = v.hp < v.maxHp * 0.5;
@@ -856,6 +1082,10 @@ export function createVehicleManager(scene, city) {
           pv.bumpCd = 0.22;
           pv.suspensionVel -= Math.min(2.6, closingSpeed * 0.07);
           onHitVehicle?.(closingSpeed, new BABYLON.Vector3(contactX, Math.max(a.pos.y, b.pos.y) + 0.7, contactZ), other);
+        }
+        // Slice 2: ramming a cop car reports cause 'ram-cop' through the damage callback.
+        if (closingSpeed > 7 && other.spec && other.spec.isPolice) {
+          emitVehicleDamaged(other, 0, 'ram-cop');
         }
       }
     }
@@ -928,5 +1158,5 @@ export function createVehicleManager(scene, city) {
     return best;
   }
 
-  return { vehicles, spawnVehicle, resprayVehicle, update, updateHeadlights, findNearestVehicle };
+  return { vehicles, spawnVehicle, resprayVehicle, damageVehicle, setOnVehicleDamaged, panicTraffic, update, updateHeadlights, findNearestVehicle };
 }

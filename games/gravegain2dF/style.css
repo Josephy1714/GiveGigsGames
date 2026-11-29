@@ -1,0 +1,54 @@
+:root { color-scheme: light; font: 16px/1.45 system-ui,sans-serif; color: #24372a; background: #f3ecd9; --paper: #fffbef; --border: #d3c5a8; --green: #30593d; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1120px; margin: auto; padding: 28px clamp(12px, 4vw, 38px) 80px; }
+header, .field-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+header { margin-bottom: 18px; }
+h1, h2, h3 { font-family: Georgia,serif; margin: 0; line-height: 1.06; }
+h1 { font-size: clamp(3rem, 8vw, 6rem); letter-spacing: -.065em; }
+h2 { font-size: 1.65rem; }
+h3 { font-size: 1.15rem; }
+.eyebrow { margin: 0 0 6px; font-size: .71rem; font-weight: 800; letter-spacing: .17em; }
+.pill { display: inline-block; border: 1px solid var(--border); background: var(--paper); padding: 5px 11px; border-radius: 2em; font-weight: 700; }
+nav { display: flex; gap: 8px; }
+button, select { min-height: 42px; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font: inherit; font-weight: 700; color: inherit; background: #fffdf5; }
+button { cursor: pointer; }
+button:disabled { opacity: .58; cursor: default; }
+button:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #d1ac65; }
+button:focus-visible, select:focus-visible { outline: 3px solid #93471b; outline-offset: 2px; }
+button[aria-pressed="true"], .primary { background: var(--green); color: #fffdf5; border-color: var(--green); }
+#resources { display: flex; flex-wrap: wrap; gap: 6px 24px; padding: 12px 2px; font-size: .92rem; }
+.farm-layout, .raid-layout { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(210px, 1fr); gap: 12px; align-items: start; }
+.raid-layout { grid-template-columns: minmax(210px, 1fr) minmax(0, 2.25fr); }
+.card { background: var(--paper); border-radius: 14px; border: 1px solid var(--border); padding: clamp(12px, 2vw, 20px); }
+aside button, select { width: 100%; margin-top: 6px; }
+aside label { font-weight: 700; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+#plots { margin: 12px 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 12px; border: 4px solid #61754b; border-radius: 12px; background: repeating-linear-gradient(115deg,#9aaa70 0 14px,#95a56b 14px 28px); }
+.plot { display: grid; place-content: center; min-width: 0; min-height: clamp(62px, 10vw, 94px); padding: 3px; background: repeating-linear-gradient(0deg,#855836 0 2px,#996b44 2px 9px); border: 2px solid #735038; color: #fff8e7; font-size: .7rem; text-shadow: 0 1px 2px #342519; }
+.plot[data-wet="true"] { background: repeating-linear-gradient(0deg,#594237 0 2px,#6a4c3a 2px 9px); }
+.plot span { font-size: clamp(1.15rem, 3vw, 2rem); text-shadow: none; }
+.plot[data-ready="true"] { border-color: #f4d27c; }
+#tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.status { margin-bottom: 0; color: #465b43; }
+.battlefield { background: #f2f3e2; }
+#lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.lane { border: 1px solid var(--border); background: var(--paper); border-radius: 9px; padding: 10px; }
+.lane[data-result="won"] { border: 2px solid #497849; }
+.lane[data-result="lost"] { border: 2px solid #975138; }
+.lane p { margin: 6px 0; font-size: .86rem; }
+.unit-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px; margin-bottom: 4px; }
+.unit-row button { padding: 2px; min-width: 30px; min-height: 36px; }
+footer { margin-top: 12px; font-size: .85rem; color: #465b43; }
+@media (max-width: 740px) { .farm-layout, .raid-layout { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { #lanes { grid-template-columns: 1fr; } }
+.race-picker { margin-bottom: 14px; }
+.race-picker label { font-weight: 700; }
+.race-picker select { width: auto; }
+.race-picker p { margin: 6px 0; }
+body[data-race="dwarf"] #plots { background: #3d4650; border-color: #333b42; }
+.plot[data-glow="true"] span { filter: drop-shadow(0 0 7px #ccff86); }
+body[data-race="elf"] #plots { background: #91ae72; }
+.scene-wrap { position: relative; margin-bottom: 12px; overflow: hidden; border-radius: 14px; background: #293e39; border: 1px solid var(--border); }
+#world { width: 100%; height: clamp(190px, 30vw, 300px); display: block; }
+#scene-caption { position: absolute; bottom: 10px; left: 12px; color: #fff9e8; font-size: .8rem; font-weight: 700; text-shadow: 0 1px 4px #000; pointer-events: none; }

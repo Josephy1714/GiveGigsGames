@@ -840,3 +840,432 @@ html, body {
   pointer-events: auto;
   cursor: pointer;
 }
+
+/* ---- Slice 12: wanted heat, cooldown, directional FX, toasts, modals, minimap ---- */
+/* NOTE: layout grids (#top-left, #top-right, bottom-row panels) are untouched. */
+
+/* Wanted heat states: 0 dim (base), 1-2 gold (.warm), 3+ siren (.hot), 5-star (.lockdown). */
+#wanted-stars.warm,
+#wanted-stars[data-wanted="1"],
+#wanted-stars[data-wanted="2"] {
+  color: var(--gold);
+  text-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+}
+
+#wanted-stars.hot {
+  color: var(--gold);
+  text-shadow:
+    -2px 0 10px rgba(248, 113, 113, 0.8),
+    2px 0 10px rgba(56, 189, 248, 0.8);
+  animation: sirenFlash 0.65s ease-in-out infinite;
+}
+
+#wanted-stars.lockdown,
+#wanted-stars[data-wanted="5"] {
+  color: #f87171;
+  text-shadow: 0 0 16px rgba(248, 113, 113, 0.95);
+  animation: lockdownPulse 0.8s ease-in-out infinite;
+}
+
+@keyframes sirenFlash {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(1.08); }
+}
+
+@keyframes lockdownPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.6; transform: scale(1.14); }
+}
+
+/* Heat-state pill (JS sets inline colors; stylesheet gives shape when unstyled). */
+#heat-state {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  padding: 2px 8px;
+  border: 1px solid var(--cyan);
+  border-radius: 999px;
+  color: var(--cyan);
+  background: rgba(8, 16, 30, 0.7);
+}
+
+.wanted-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 40vw;
+}
+
+/* Cooldown shimmer bar. Toggle .tab-hidden from a visibilitychange
+   listener to pause the shimmer while the tab is hidden. */
+#wanted-cooldown {
+  width: 150px;
+  height: 8px;
+  accent-color: var(--cyan);
+}
+
+#wanted-cooldown:not(.hidden) {
+  animation: cooldownShimmer 1.4s ease-in-out infinite;
+}
+
+#wanted-cooldown.tab-hidden,
+#wanted-cooldown.tab-hidden:not(.hidden) {
+  animation-play-state: paused;
+}
+
+@keyframes cooldownShimmer {
+  0%, 100% { opacity: 1; transform: translateX(0); }
+  50% { opacity: 0.55; transform: translateX(3px); }
+}
+
+/* Directional damage vignette: combined with hit-hp/hit-armor/heal tints. */
+#fx-vignette.from-front {
+  background: radial-gradient(circle at 50% 42%, transparent 46%, rgba(239, 68, 68, 0.6) 100%);
+  opacity: 1;
+}
+
+#fx-vignette.from-behind {
+  background: radial-gradient(circle at 50% 62%, transparent 46%, rgba(239, 68, 68, 0.6) 100%);
+  opacity: 1;
+}
+
+#fx-vignette.from-left {
+  background: radial-gradient(circle at 38% 50%, transparent 44%, rgba(239, 68, 68, 0.6) 100%);
+  opacity: 1;
+}
+
+#fx-vignette.from-right {
+  background: radial-gradient(circle at 62% 50%, transparent 44%, rgba(239, 68, 68, 0.6) 100%);
+  opacity: 1;
+}
+
+/* Combo pop. JS re-triggers via .pop; queue/max-3 handled in JS. */
+#combo {
+  position: fixed;
+  bottom: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 8;
+}
+
+#combo.pop {
+  animation: comboPop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes comboPop {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.6); }
+  55% { opacity: 1; transform: translateX(-50%) scale(1.18); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+/* Objective toast stack (newest last; JS caps at 3, oldest drops). */
+#objective-toast {
+  position: fixed;
+  bottom: 168px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: min(480px, 90vw);
+  pointer-events: none;
+  z-index: 8;
+}
+
+#objective-toast .toast-item {
+  background: rgba(5, 11, 22, 0.92);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--gold);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  text-align: center;
+  animation: toastSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Coach-mark pulse for the tutorial toast. */
+#tutorial-toast {
+  position: fixed;
+  bottom: 210px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(8, 17, 32, 0.94);
+  border: 1px solid var(--cyan);
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #e0f2fe;
+  text-align: center;
+  max-width: min(440px, 90vw);
+  z-index: 8;
+}
+
+#tutorial-toast.coach {
+  animation: coachPulse 1.6s ease-in-out infinite;
+  cursor: pointer;
+}
+
+/* Slice 13: photosensitive-safe mode + coach toast legibility. */
+.reduce-flash #fx-vignette,
+.reduce-flash #speed-lines {
+  animation: none !important;
+  opacity: 0 !important;
+}
+
+.reduce-flash #tutorial-toast.coach {
+  animation: none;
+}
+
+@keyframes coachPulse {
+  0%, 100% { opacity: 1; transform: translateX(-50%) scale(1); }
+  50% { opacity: 0.82; transform: translateX(-50%) scale(1.04); }
+}
+
+/* Pause / help modal overlays. */
+#pause-modal,
+#help-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(3, 8, 18, 0.78);
+  backdrop-filter: blur(8px);
+}
+
+.pause-shell,
+.help-shell {
+  width: min(560px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  background: #081222;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.pause-shell h3,
+.help-shell h3 {
+  margin: 0;
+  color: var(--cyan);
+  letter-spacing: 0.1em;
+}
+
+.pause-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.pause-shell button,
+.help-shell button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(15, 28, 48, 0.9);
+  color: var(--text);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+#pause-modal :focus-visible,
+#help-modal :focus-visible,
+#map-modal :focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+/* Minimap north-ring + zoom controls (canvas element itself untouched). */
+#minimap-wrap .north-ring {
+  position: absolute;
+  inset: 6px;
+  border: 1px dashed rgba(56, 189, 248, 0.5);
+  border-radius: 50%;
+  pointer-events: none;
+  transition: transform 0.2s linear;
+}
+
+#minimap-wrap .north-tick {
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--gold);
+  pointer-events: none;
+}
+
+.minimap-zoom-btn,
+#minimap-zoom-in,
+#minimap-zoom-out {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.minimap-zoom-row {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+/* Busted overlay receipt slot. */
+#busted-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-content: center;
+  gap: 8px;
+  background: rgba(3, 7, 16, 0.9);
+  text-align: center;
+}
+
+#busted-title {
+  margin: 0;
+  font-size: clamp(40px, 8vw, 84px);
+  letter-spacing: 0.1em;
+  color: #f87171;
+}
+
+#busted-receipt {
+  margin: 0;
+  font-size: 14px;
+  color: #cbd5e1;
+}
+
+/* Reduced motion: kill siren, pulses, speed-lines, combo/toast/coach motion. */
+@media (prefers-reduced-motion: reduce) {
+  #wanted-stars.hot,
+  #wanted-stars.lockdown,
+  #wanted-stars[data-wanted="5"] {
+    animation: none;
+  }
+  #fx-vignette.low-hp,
+  #wanted-cooldown:not(.hidden),
+  #combo.pop,
+  #objective-toast .toast-item,
+  #tutorial-toast.coach {
+    animation: none;
+  }
+  #speed-lines {
+    animation: none;
+    opacity: 0;
+  }
+  #cash-delta.pop,
+  #hitmarker.show,
+  .weapon-card.pop,
+  #veh-speed.boosting {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Mobile: pills wrap under bars, sidebar bottom sheet, 44px targets. */
+@media (hover: none) and (pointer: coarse), (max-width: 760px) {
+  .wanted-row {
+    max-width: 60vw;
+  }
+  #heat-state {
+    order: 3;
+    flex-basis: 100%;
+  }
+  #wanted-cooldown {
+    width: 120px;
+  }
+  #combo {
+    bottom: 200px;
+  }
+  #objective-toast {
+    bottom: 236px;
+  }
+  #tutorial-toast {
+    bottom: 278px;
+  }
+  .map-sidebar {
+    max-height: 38vh;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+  .minimap-zoom-btn,
+  #minimap-zoom-in,
+  #minimap-zoom-out,
+  .map-actions button,
+  .pause-shell button,
+  .help-shell button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* Slice 12 gap close: base styles for remaining Slice 11 ids. */
+#heat-state {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+#hotwire-bar {
+  width: 160px;
+  height: 8px;
+  accent-color: var(--gold);
+}
+#dmg-direction {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 4;
+}
+#overlay-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#setting-minimap-zoom {
+  min-width: 44px;
+  min-height: 44px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #hotwire-bar,
+  #dmg-direction,
+  #overlay-settings {
+    animation: none;
+    transition: none;
+  }
+}

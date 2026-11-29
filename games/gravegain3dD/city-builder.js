@@ -913,6 +913,7 @@ export function buildFuturisticDC(scene) {
   // ---- 5. PROCEDURAL 2847 BIOME-STYLED DC SKYLINE & NEIGHBORHOODS ----
   const neonPalette = [M.neonCyan, M.neonGold, M.neonPink, M.neonPurple, M.neonGreen];
   const winPalette = [M.winCyan, M.winGold, M.winPink];
+  const slice6Towers = []; // Slice 6 registry (record-only: no RNG consumed here)
 
   for (const zone of BUILDING_ZONES) {
     const zW = zone.x1 - zone.x0;
@@ -948,6 +949,7 @@ export function buildFuturisticDC(scene) {
           neonPalette[Math.floor(rand() * neonPalette.length)];
         const winMat = winPalette[Math.floor(rand() * winPalette.length)];
         const rotY = (zone.id === 'K-C1-S' || zone.id === 'K-E1') ? 0.18 : 0;
+        slice6Towers.push({ bx, bz, bw, bd, bh, rotY, style: zone.style, winMat, accent });
 
         // Main building tower (OBB if rotated, AABB otherwise)
         addBox(bodyMat, bx, bh * 0.5, bz, bw, bh, bd, rotY, true, { kind: 'building', vaultable: false });
@@ -997,6 +999,159 @@ export function buildFuturisticDC(scene) {
           }
         }
       }
+    }
+  }
+
+  // ---- 5b. SLICE 6: block infill, window planes, rooftop props, neon trim (additive) ----
+  // Runs strictly AFTER the zone loop, so the mulberry32(28470420) stream leaves every
+  // existing tower byte-identical. Adds no colliders/OBBs (rooftop props sit above 3m),
+  // no surfaces beyond flat walkable filler quads, no shard changes, no new animated
+  // entries, and no new materials (all sources reuse existing M.* mats).
+  {
+    const trimPalette = [M.neonCyan, M.neonGold, M.neonPurple];
+    // District-template ground pick: reuse an existing ground mat per district groundColor family.
+    const districtGroundMat = (d) => {
+      switch (d ? d.biome : '') {
+        case 'eco_mall': return M.grass;
+        case 'capitol_marble': return M.capitolPlaza;
+        case 'executive_citadel': return M.grass;
+        case 'magrail_hub': return M.concrete;
+        case 'neon_arcology': return M.arcologyFloor;
+        case 'canal_quarter': return M.cobble;
+        case 'blossom_biodome': return M.blossomGround;
+        case 'fortified_defense': return M.armorDeck;
+        case 'orbital_industrial': return M.blastPad;
+        default: return M.concrete;
+      }
+    };
+    const quadOnRoad = (cx, cz, pad) => {
+      for (const r of ROADS) {
+        const dx = r.x2 - r.x1;
+        const dz = r.z2 - r.z1;
+        const len2 = dx * dx + dz * dz;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((cx - r.x1) * dx + (cz - r.z1) * dz) / len2)) : 0;
+        const dist = Math.hypot(cx - (r.x1 + dx * t), cz - (r.z1 + dz * t));
+        if (dist <= r.width * 0.5 + pad) return true;
+      }
+      return false;
+    };
+
+    // (a) Courtyard / parking filler quads in gaps around BUILDING_ZONES (flat => walkable).
+    let fillerCount = 0;
+    for (const zone of BUILDING_ZONES) {
+      const zW = zone.x1 - zone.x0;
+      const zD = zone.z1 - zone.z0;
+      for (let k = 0; k < 2; k++) {
+        const parking = k === 1;
+        const qw = Math.min(20, Math.max(6, zW * (0.22 + rand() * 0.12)));
+        const qd = Math.min(20, Math.max(6, zD * (0.22 + rand() * 0.12)));
+        const qx = zone.x0 + zW * 0.5 + (rand() - 0.5) * Math.max(0, zW - qw);
+        const qz = zone.z0 + zD * 0.5 + (rand() - 0.5) * Math.max(0, zD - qd);
+        if (quadOnRoad(qx, qz, Math.max(qw, qd) * 0.5)) continue;
+        if (isWaterAt(qx, qz).inWater) continue;
+        if (isPointInAnyCircle(qx, qz, Math.max(qw, qd) * 0.5)) continue;
+        const qmat = parking ? M.asphalt : districtGroundMat(getDistrictAt(qx, qz));
+        const qy = 0.06;
+        const qh = 0.06;
+        addBox(qmat, qx, qy, qz, qw, qh, qd);
+        addSurfaceBox(qx, qy, qz, qw, qh, qd, 0, { kind: parking ? 'parking' : 'courtyard' });
+        fillerCount++;
+      }
+    }
+
+    // (b) Window strips: 2 emissive planes per tower, one shared plane source per win color.
+    const winPlaneSources = new Map();
+    const winPlaneSource = (material) => {
+      let src = winPlaneSources.get(material.name);
+      if (!src) {
+        src = BABYLON.MeshBuilder.CreatePlane('slice6-win-' + material.name, { width: 1, height: 1 }, scene);
+        src.material = material;
+        src.isVisible = false;
+        src.isPickable = false;
+        src.freezeWorldMatrix();
+        winPlaneSources.set(material.name, src);
+      }
+      return src;
+    };
+    for (const wm of winPalette) winPlaneSource(wm);
+    let winPlaneCount = 0;
+    for (const tw of slice6Towers) {
+      const src = winPlaneSource(tw.winMat);
+      const wy = tw.bh * 0.55;
+      const pw = Math.max(2.5, tw.bw * 0.66);
+      const ph = Math.min(2.4, Math.max(1.0, tw.bh * 0.10));
+      const off = tw.bd * 0.5 + 0.18;
+      const cosY = Math.cos(tw.rotY);
+      const sinY = Math.sin(tw.rotY);
+      for (const side of [1, -1]) {
+        const m = src.createInstance('slice6-win-i' + (winPlaneCount++));
+        m.position.set(tw.bx + sinY * off * side, wy, tw.bz + cosY * off * side);
+        m.scaling.set(pw, ph, 1);
+        m.rotation.y = tw.rotY + (side < 0 ? Math.PI : 0);
+        m.isPickable = false;
+        m.freezeWorldMatrix();
+      }
+    }
+
+    // (c) Rooftop props: 3 shared instanced meshes (AC box, antenna cyl tess 8, holo plane).
+    const acSrc = BABYLON.MeshBuilder.CreateBox('slice6-ac', { size: 1 }, scene);
+    acSrc.material = M.steel;
+    const antSrc = BABYLON.MeshBuilder.CreateCylinder('slice6-ant', { diameter: 0.5, height: 6, tessellation: 8 }, scene);
+    antSrc.material = M.steel;
+    const bbSrc = BABYLON.MeshBuilder.CreatePlane('slice6-bb', { width: 1, height: 1 }, scene);
+    bbSrc.material = M.holoBlue;
+    for (const s of [acSrc, antSrc, bbSrc]) { s.isVisible = false; s.isPickable = false; s.freezeWorldMatrix(); }
+    let acCount = 0;
+    let antCount = 0;
+    let bbCount = 0;
+    for (const tw of slice6Towers) {
+      const cosY = Math.cos(tw.rotY);
+      const sinY = Math.sin(tw.rotY);
+      const toWorld = (lx, lz) => [tw.bx + lx * cosY + lz * sinY, tw.bz - lx * sinY + lz * cosY];
+      if (rand() < 0.65) {
+        const m = acSrc.createInstance('slice6-ac-i' + (acCount++));
+        const [px, pz] = toWorld((rand() - 0.5) * tw.bw * 0.5, (rand() - 0.5) * tw.bd * 0.5);
+        m.position.set(px, tw.bh + 0.85, pz);
+        m.scaling.set(1.5, 0.9, 1.2);
+        m.rotation.y = tw.rotY;
+        m.isPickable = false;
+        m.freezeWorldMatrix();
+      }
+      if (tw.bh > 24 && rand() < 0.5) {
+        const m = antSrc.createInstance('slice6-ant-i' + (antCount++));
+        const [px, pz] = toWorld((rand() - 0.5) * tw.bw * 0.3, (rand() - 0.5) * tw.bd * 0.3);
+        m.position.set(px, tw.bh + 3.4, pz);
+        m.scaling.set(1, 1, 1);
+        m.isPickable = false;
+        m.freezeWorldMatrix();
+      }
+      if ((tw.style === 'tech' || tw.style === 'skyscraper') && rand() < 0.5) {
+        const m = bbSrc.createInstance('slice6-bb-i' + (bbCount++));
+        const [px, pz] = toWorld(0, tw.bd * 0.25);
+        m.position.set(px, tw.bh + 1.5, pz);
+        m.scaling.set(Math.min(6, Math.max(2.5, tw.bw * 0.6)), 2.2, 1);
+        m.rotation.y = tw.rotY;
+        m.isPickable = false;
+        m.freezeWorldMatrix();
+      }
+    }
+
+    // (d) Ground-floor neon trim strips (skip Georgetown brick rowhouses).
+    let trimCount = 0;
+    for (let i = 0; i < slice6Towers.length; i++) {
+      const tw = slice6Towers[i];
+      if (tw.style === 'georgetown') continue;
+      const tm = (tw.accent === M.neonCyan || tw.accent === M.neonGold || tw.accent === M.neonPurple)
+        ? tw.accent : trimPalette[i % trimPalette.length];
+      addBox(tm, tw.bx, 0.35, tw.bz, tw.bw + 0.75, 0.18, tw.bd + 0.75, tw.rotY);
+      trimCount++;
+    }
+
+    const slice6Dev = (typeof process !== 'undefined' && process.env && process.env.NODE_ENV !== 'production') ||
+      (typeof window !== 'undefined' && window.location && /localhost|127\.0\.0\.1/.test(window.location.hostname || ''));
+    if (slice6Dev) {
+      console.log('[slice6] fillers=' + fillerCount + ' winPlanes=' + winPlaneCount +
+        ' ac=' + acCount + ' antennas=' + antCount + ' billboards=' + bbCount + ' trims=' + trimCount);
     }
   }
 

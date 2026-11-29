@@ -36,7 +36,12 @@
 
     <!-- Top-Right: GTA Wanted Stars, Credits, Weapon, Health & Armor -->
     <div id="top-right">
-      <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
+      <div class="wanted-row">
+        <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
+        <span id="heat-state" class="hidden" title="Heat state">CLEAR</span>
+      </div>
+      <span id="wanted-status" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);"></span>
+      <progress id="wanted-cooldown" class="hidden" value="0" max="100" aria-label="Wanted search cooldown"></progress>
       <div class="stat-row">
         <span id="cash-delta" aria-hidden="true"></span>
         <span id="cash-val">₡450</span>
@@ -55,11 +60,16 @@
     <!-- Center Event Banner & Context Prompt -->
     <div id="event-banner" class="hidden" role="status"></div>
     <div id="interact-prompt" class="hidden"></div>
+    <progress id="hotwire-bar" class="hidden" value="0" max="100" aria-label="Hotwire progress"></progress>
+    <div id="dmg-direction" class="hidden" aria-hidden="true"></div>
+    <span id="combo" class="hidden" title="Style combo">x1</span>
+    <div id="objective-toast" class="hidden" aria-hidden="true"></div>
+    <div id="tutorial-toast" class="hidden" role="status"></div>
 
     <!-- Bottom-Left: Live GTA Minimap Radar -->
     <div id="minimap-wrap">
       <canvas id="minimap-canvas" width="176" height="176"></canvas>
-      <div id="gps-instruction" class="hidden"></div>
+      <div id="gps-instruction" class="hidden"><span id="gps-turn" data-source="getRoadInstruction" aria-hidden="true"></span><span id="gps-text"></span></div>
       <div class="minimap-legend">
         <span><i class="dot green"></i>Cloak</span>
         <span><i class="dot orange"></i>Gear</span>
@@ -121,6 +131,15 @@
         <span>Pad 420 Spaceport</span>
       </div>
       <button id="start-btn" class="primary-btn" disabled>▶ ENTER NEO-WASHINGTON D.C.</button>
+      <div id="overlay-settings" role="group" aria-label="Audio and display settings">
+        <label>MASTER <input id="setting-volume-master" type="range" min="0" max="100" value="80" /></label>
+        <label>RADIO <input id="setting-volume-radio" type="range" min="0" max="100" value="80" /></label>
+        <label>ENGINE <input id="setting-volume-engine" type="range" min="0" max="100" value="80" /></label>
+        <label>MUTE <input id="setting-audio-mute" type="checkbox" /></label>
+        <label>REDUCE FLASH <input id="setting-reduce-flash" type="checkbox" /></label>
+        <label>MINIMAP ZOOM <input id="setting-minimap-zoom" type="range" min="1" max="4" step="0.5" value="1" /></label>
+      </div>
+      <button id="overlay-help-btn" type="button">CONTROLS / HELP [H]</button>
       <div class="controls-grid">
         <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
         <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0 or [ / ] to switch weapons</div>
@@ -156,13 +175,74 @@
             <summary>City services</summary>
             <div id="map-service-list"></div>
           </details>
+          <div id="map-legend" aria-label="Map legend">
+            <span><i class="dot green"></i>Pay 'n' Cloak</span>
+            <span><i class="dot orange"></i>Gear shop</span>
+            <span><i class="dot cyan"></i>Fixer gig</span>
+            <span><i class="dot blue"></i>You</span>
+            <span><i class="dot red"></i>Metro-Sec</span>
+          </div>
+          <div id="map-filters" role="group" aria-label="Gig filters">
+            <button id="gig-filter-all" type="button" aria-pressed="true">All</button>
+            <button id="gig-filter-available" type="button" aria-pressed="false">Available</button>
+            <button id="gig-filter-active" type="button" aria-pressed="false">Active</button>
+            <button id="gig-filter-cooldown" type="button" aria-pressed="false">Cooldown</button>
+          </div>
           <h4>FIXER GIGS</h4>
           <div id="mission-log-list"></div>
+          <section id="gig-board" aria-label="Gig board">
+            <h4>GIG BOARD</h4>
+            <div id="gig-board-list"></div>
+            <p id="gig-board-cooldown-note" class="hidden">Gig on cooldown — check back soon.</p>
+          </section>
           <h4>EARTH EXODUS LORE CODEX (12 SHARDS)</h4>
           <div id="lore-codex-list"></div>
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Help modal: full controls grid (mirrored out of title overlay) -->
+  <div id="help-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Controls and help">
+    <div class="help-shell">
+      <h3>CONTROLS &amp; HELP</h3>
+      <div id="help-controls" class="controls-grid">
+        <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0 or [ / ] to switch weapons</div>
+        <div><strong>Drag</strong> Look Around While Driving</div>
+        <div><strong>F / E</strong> Enter / Hijack Car &amp; Shop</div>
+        <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
+        <div><strong>Space / Ctrl / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
+        <div><strong>V</strong> 3rd / 1st Person Camera</div>
+        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Radio · Time</div>
+        <div><strong>Esc / P</strong> Pause · Esc resumes</div>
+        <div><strong>H</strong> This help</div>
+        <div><strong>+ / −</strong> Minimap zoom (saved)</div>
+        <div><strong>K</strong> Neon rain · <strong>E</strong> Interact / shop · <strong>F</strong> Enter / exit car</div>
+      </div>
+      <button id="help-tutorial" type="button">RESTART TUTORIAL COACH</button>
+      <button id="help-close" type="button" class="close-btn">CLOSE [ESC]</button>
+    </div>
+  </div>
+
+  <!-- Pause menu: Esc/P opens, Esc resumes -->
+  <div id="pause-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Paused">
+    <div class="pause-shell">
+      <h3>PAUSED</h3>
+      <p class="pause-hint">Esc / P pauses · Esc resumes</p>
+      <button id="pause-resume" type="button" class="primary-btn">RESUME [ESC]</button>
+      <button id="pause-restart-gig" type="button">RESTART GIG</button>
+      <button id="pause-abandon-gig" type="button">ABANDON GIG</button>
+      <button id="pause-save" type="button">SAVE NOW</button>
+      <button id="pause-wipe-save" type="button">WIPE SAVE</button>
+      <button id="pause-help" type="button">HELP [H]</button>
+    </div>
+  </div>
+
+  <!-- Busted / Wasted overlay with receipt line slot -->
+  <div id="busted-overlay" class="hidden" role="alert" aria-live="assertive">
+    <h3 id="busted-title">BUSTED</h3>
+    <p id="busted-receipt" aria-live="polite"></p>
   </div>
 
   <section id="graphics-status" class="hidden" aria-live="assertive" aria-labelledby="graphics-title">
