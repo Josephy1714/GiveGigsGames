@@ -53,9 +53,9 @@
     "mobileOptimized": true
   },
   "save": {
-    "version": 2,
-    "key": "gravegain3dd_dc_save_v2",
-    "migratesFrom": "gravegain3dd_dc_save_v1",
+    "version": 3,
+    "key": "gravegain3dd_dc_save_v3",
+    "migratesFrom": "gravegain3dd_dc_save_v2",
     "autosaveOn": ["mission step", "cash change", "kills", "shard pickup", "cloak", "busted/wasted", "pagehide"],
     "manual": "Pause menu > SAVE NOW; reset via WIPE SAVE (confirm + reload)"
   },

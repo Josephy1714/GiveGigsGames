@@ -216,27 +216,10 @@ export function createAtmosphericSky(scene) {
   let nextLightningTime = 4.5;
   let onLightningCb = null;
 
-  // Selective GlowLayer / bloom (guarded for headless/minimal Babylon builds)
+  // Diet: single bloom layer lives in main.js ('dc-glow', scene-wide). The
+  // selective 'neo-dc-glow' layer here was a duplicate second fullscreen blur
+  // pass, so it is removed; addGlowMesh/updateSky keep their (guarded) API.
   let glowLayer = null;
-  if (typeof BABYLON.GlowLayer === 'function') {
-    try {
-      glowLayer = new BABYLON.GlowLayer('neo-dc-glow', scene, {
-        mainTextureFixedSize: 512,
-        blurKernelSize: 32
-      });
-      glowLayer.intensity = 0.65;
-      if (typeof glowLayer.addIncludedOnlyMesh === 'function') {
-        [sunOrb, orbRing1, orbRing2, podSrc, climber, shimmerSrc].forEach((m) => {
-          if (m) glowLayer.addIncludedOnlyMesh(m);
-        });
-        beams.forEach((b) => {
-          if (b && b.mesh) glowLayer.addIncludedOnlyMesh(b.mesh);
-        });
-      }
-    } catch {
-      glowLayer = null;
-    }
-  }
 
   function addGlowMesh(mesh) {
     if (glowLayer && mesh && typeof glowLayer.addIncludedOnlyMesh === 'function') {

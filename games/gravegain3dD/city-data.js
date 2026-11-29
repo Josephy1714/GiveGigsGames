@@ -477,6 +477,105 @@ export const CUSTOM_PAINTS = [
   { id: 'paint-sakura', name: 'Tidal Blossom', hex: '#f472b6', cost: 300 }
 ];
 
+// Custom paint finishes (clear-coat treatments applied over any CUSTOM_PAINTS color).
+export const CUSTOM_FINISHES = [
+  { id: 'gloss', name: 'Showroom Gloss', cost: 0 },
+  { id: 'matte', name: 'Matte', cost: 150 },
+  { id: 'metallic', name: 'Metallic Flake', cost: 300 },
+  { id: 'chrome', name: 'Chrome', cost: 600 },
+  { id: 'iridescent', name: 'Holo Iridescent', cost: 800 }
+];
+
+// Neon underglow options (tints the per-vehicle trimMat; no extra materials).
+export const NEON_OPTIONS = [
+  { id: 'neon-none', name: 'No Neon', cost: 0 },
+  { id: 'neon-cyan', name: 'Cyan Underglow', hex: '#22d3ee', cost: 200 },
+  { id: 'neon-magenta', name: 'Magenta Underglow', hex: '#e879f9', cost: 250 },
+  { id: 'neon-gold', name: 'Gold Underglow', hex: '#fbbf24', cost: 350 },
+  { id: 'neon-cop', name: 'Interceptor Strobe', copOnly: true, cost: 400 }
+];
+
+// Wheel options by vehicle class (car = ground non-micro, flyer = canFly,
+// cycle/scoot/board/hover = microStyle). Visual diameter + trim tint only.
+export const WHEEL_OPTIONS = [
+  { id: 'wheel-stock', name: 'Stock', cost: 0, classes: ['car', 'flyer', 'cycle', 'scoot', 'board'] },
+  { id: 'wheel-mag', name: 'Mag Pods', cost: 300, classes: ['car', 'flyer'] },
+  { id: 'wheel-turbo', name: 'Turbo Fans', cost: 550, classes: ['car', 'flyer'] },
+  { id: 'wheel-grip', name: 'Grip Tires', cost: 200, classes: ['cycle', 'scoot'] },
+  { id: 'wheel-street54', name: '54mm Street', cost: 120, classes: ['board'] },
+  { id: 'wheel-cruiser60', name: '60mm Cruiser', cost: 180, classes: ['board'] },
+  { id: 'wheel-glow', name: 'LED Core', cost: 320, classes: ['board', 'scoot', 'cycle'] },
+  { id: 'wheel-hovercoil', name: 'Repulsor Coil', cost: 450, classes: ['hover'] }
+];
+
+// Skateboard truck options (visual stance + turn/grip feel, boards only).
+export const TRUCK_OPTIONS = [
+  { id: 'truck-stock', name: 'Stock Trucks', cost: 0, classes: ['board'] },
+  { id: 'truck-hollow', name: 'Hollow Lights', cost: 150, classes: ['board'] },
+  { id: 'truck-titanium', name: 'Titanium', cost: 320, classes: ['board'] }
+];
+
+// Skateboard deck + grip-art options (deck re-tints bodyMat, art reuses trimMat).
+export const DECK_OPTIONS = [
+  { id: 'deck-stock', name: 'Stock Deck', cost: 0 },
+  { id: 'deck-popsicle', name: 'Popsicle 8.0', cost: 100 },
+  { id: 'deck-shaped', name: 'Shaped 8.75', cost: 160 },
+  { id: 'deck-longboard', name: 'Dancer Longboard', cost: 240 },
+  { id: 'deck-carbon', name: 'Carbon E-Deck', cost: 500, boardIds: ['esk8'] }
+];
+export const GRIP_ART = [
+  { id: 'grip-black', name: 'Black Grip', cost: 0 },
+  { id: 'grip-dcflag', name: 'DC Flag', cost: 120 },
+  { id: 'grip-anacostia', name: 'Anacostia Nights', cost: 180 },
+  { id: 'grip-holo', name: 'Holo Flames', cost: 300 }
+];
+
+// Board-shop catalogs: deck finishes, side rails, deck stickers (Pay 'n' Cloak board menu).
+export const BOARD_FINISHES = [
+  { id: 'finish-matte', name: 'Sidewalk Matte', color: [0.16, 0.17, 0.20], spec: 0.12, cost: 150 },
+  { id: 'finish-gloss', name: 'Gallery Gloss', color: [0.10, 0.72, 0.96], spec: 0.65, cost: 200 },
+  { id: 'finish-metal', name: 'K-Street Chrome', color: [0.75, 0.78, 0.85], spec: 0.95, cost: 350 },
+  { id: 'finish-neon', name: 'Anacostia Neon', color: [0.12, 0.14, 0.20], spec: 0.45, cost: 400, trimBoost: [0.35, 1.0, 0.85] },
+  { id: 'finish-crimson', name: 'Envoy Crimson', color: [0.60, 0.08, 0.12], spec: 0.55, cost: 250 }
+];
+export const BOARD_RAILS = [
+  { id: 'rail-stock', name: 'Stock Rails', color: null, cost: 0 },
+  { id: 'rail-cyan', name: 'Cyan Rails', color: [0.13, 0.83, 0.93], cost: 80 },
+  { id: 'rail-magenta', name: 'Magenta Rails', color: [0.91, 0.35, 0.98], cost: 120 },
+  { id: 'rail-gold', name: 'Capitol Gold Rails', color: [0.98, 0.75, 0.15], cost: 175 }
+];
+export const BOARD_STICKERS = [
+  { id: 'sticker-none', name: 'No Stickers', color: null, cost: 0, count: 0 },
+  { id: 'sticker-bolt', name: 'Volt-Bolt Slaps', color: [1.0, 0.85, 0.15], cost: 50, count: 2 },
+  { id: 'sticker-blossom', name: 'Tidal Blossoms', color: [0.96, 0.45, 0.71], cost: 90, count: 2 },
+  { id: 'sticker-ghost', name: 'Exodus Ghost', color: [0.85, 0.95, 1.0], cost: 120, count: 1 }
+];
+
+// Car visual parts (additive meshes reuse bodyMat/trimMat; micro rejects spoiler).
+export const CAR_VISUAL_PARTS = [
+  { id: 'wheels-street', slot: 'wheels', name: 'Street Mag Set', cost: 150, desc: 'Trim-ring wheel kit (visual)' },
+  { id: 'wheels-sport', slot: 'wheels', name: 'Sport Mag Set', cost: 300, desc: 'Sport wheel kit (visual)' },
+  { id: 'wheels-halo', slot: 'wheels', name: 'Halo Ring Set', cost: 500, desc: 'Glowing halo rings (visual)' },
+  { id: 'spoiler-lip', slot: 'spoiler', name: 'Lip Spoiler', cost: 200, desc: 'Rear lip (visual, cars/flyers only)' },
+  { id: 'spoiler-gt', slot: 'spoiler', name: 'GT Wing', cost: 400, desc: 'Full GT wing (visual, cars/flyers only)' },
+  { id: 'neon-kit', slot: 'neon', name: 'Neon Underglow Kit', cost: 180, desc: 'Enables underglow color (uses any CUSTOM_PAINTS color, no extra fee)' },
+  { id: 'armor-shell', slot: 'armor', name: 'Armor Shell Plating', cost: 0, desc: 'Auto-fitted visual when armor perf tier owned (not sold separately)' }
+];
+
+// Performance mods (additive deltas on top of spec stats; tiered per slot).
+export const PERF_MODS = [
+  { id: 'engine-1', slot: 'engine', tier: 1, name: 'Street Tune', cost: 300, delta: { maxSpeed: 4, accel: 3 }, desc: '+4 top speed, +3 accel' },
+  { id: 'engine-2', slot: 'engine', tier: 2, name: 'Sport Tune', cost: 650, requires: 'engine-1', delta: { maxSpeed: 8, accel: 6 }, desc: '+8 top speed, +6 accel (total)' },
+  { id: 'engine-3', slot: 'engine', tier: 3, name: 'Works Tune', cost: 1100, requires: 'engine-2', delta: { maxSpeed: 12, accel: 9 }, desc: '+12 top speed, +9 accel (total)' },
+  { id: 'tires-sport', slot: 'tires', tier: 1, name: 'Sport Compound', cost: 250, delta: { turn: 0.25 }, desc: '+0.25 turn' },
+  { id: 'tires-slick', slot: 'tires', tier: 2, name: 'Slick Compound', cost: 550, requires: 'tires-sport', delta: { turn: 0.45 }, desc: '+0.45 turn (total)' },
+  { id: 'susp-street', slot: 'susp', tier: 1, name: 'Street Dampers', cost: 300, delta: { maxSpeed: 2, turn: 0.12 }, desc: '+2 top speed, +0.12 turn' },
+  { id: 'susp-race', slot: 'susp', tier: 2, name: 'Race Dampers', cost: 600, requires: 'susp-street', delta: { maxSpeed: 4, turn: 0.22 }, desc: '+4 top speed, +0.22 turn (total)' },
+  { id: 'armor-1', slot: 'armor', tier: 1, name: 'Bolted Plating I', cost: 350, delta: { maxHp: 40, maxSpeed: -1 }, desc: '+40 hull, -1 top speed' },
+  { id: 'armor-2', slot: 'armor', tier: 2, name: 'Bolted Plating II', cost: 700, requires: 'armor-1', delta: { maxHp: 80, maxSpeed: -2 }, desc: '+80 hull, -2 top speed (total)' },
+  { id: 'armor-3', slot: 'armor', tier: 3, name: 'Bolted Plating III', cost: 1100, requires: 'armor-2', delta: { maxHp: 120, maxSpeed: -3 }, desc: '+120 hull, -3 top speed (total)' }
+];
+
 // Pay 'n' Cloak garages (drive in to repair, respray, and clear Wanted stars)
 export const GARAGES = [
   { id: 'g-georgetown', name: 'Georgetown Holo-Bay', x: -648, z: 536, rotY: 0, services: ['cloak', 'repair'] },
@@ -501,9 +600,13 @@ export const WANTED_TUNING = {
 };
 
 export const ECONOMY = {
+  fareBase: 40,
+  farePerUnit: 0.35,
   cloakBase: 75,
   cloakPerStar: 60,
   repairFlat: 50,
+  repairPerHull: 2, // was read by repairOfferCost but missing -> NaN; ~2 credits per missing hull point
+  bribeCost: 120, // was read by the kiosk bribe path but missing; matches bribeCostPerStar
   ammoCost: 45,
   armorCost: 90,
   bribeCostPerStar: 120,
@@ -514,7 +617,8 @@ export const ECONOMY = {
 export const GIG_BOARD = {
   maxActive: 1,
   maxOffered: 3,
-  refreshCooldown: 12
+  refreshCooldown: 12,
+  cooldownSec: 60
 };
 
 export const getRampHeight = () => 0;
@@ -569,8 +673,8 @@ export const MISSIONS = [
     reward: 350, wantedDelta: 15,
     steps: [
       { type: 'drive', x: 184, z: 472, radius: 18, prompt: 'Jack a Cyber-Cruiser on K Street', requireVehicle: 'any' },
-      { type: 'lose_wanted', x: -40, z: 380, radius: 22, prompt: 'Ghost the Metro-Sec heat', requireVehicle: 'none' },
-      { type: 'drive', x: -68, z: 280, radius: 20, prompt: 'Deliver to the White House Citadel', requireVehicle: 'any', wantedOnComplete: 1 },
+      { type: 'lose_wanted', x: -40, z: 152, radius: 22, prompt: 'Ghost the Metro-Sec heat', requireVehicle: 'none' },
+      { type: 'drive', x: -40, z: 312, radius: 30, prompt: 'Deliver to the White House Citadel', requireVehicle: 'any', wantedOnComplete: 1 },
     ],
   },
   {

@@ -454,3 +454,5 @@
         font-size: 10px;
     }
 }
+/* Title keyart backdrop under a dark gradient so the card stays readable. */
+#TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}

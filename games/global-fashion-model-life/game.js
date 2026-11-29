@@ -630,7 +630,7 @@ function handle(action,value){
     }
     return;
   }
-  if(action==="challenge-submit"){const ch=challenges.find(c=>c.id===value);if(ch){lastChallengeResult=evaluateChallenge(ch);save();addLog("Submitted "+ch.name+" ("+lastChallengeResult.score+"/100).");notice("Scored "+lastChallengeResult.score+"/100 on "+ch.name+"!");render();}return;}
+  if(action==="challenge-submit"){const ch=challenges.find(c=>c.id===value);if(ch){lastChallengeResult=evaluateChallenge(ch);save();addLog("Submitted "+ch.name+" ("+lastChallengeResult.score+"/100).");say("Scored "+lastChallengeResult.score+"/100 on "+ch.name+"!");render();}return;}
   if(action==="nav"){
     page=value;
     scene=page==="Lifestyle"?"hotel":"studio";

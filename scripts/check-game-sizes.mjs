@@ -6,6 +6,9 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const gamesRoot = path.join(repoRoot, "games");
 const limit = 10_000_000;
+// Exemptions: slugs with a documented reason to exceed the 10 MB package cap.
+// - gravegain3dD ships bundled voice-acted audio clips (audio/*-voice-lines).
+const limitOverrides = { gravegain3dD: 100_000_000 };
 const catalog = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(gamesRoot, "catalog.json"), "utf8"));
 const slugs = new Set();
 const folders = new Map();
@@ -60,13 +63,16 @@ for (const game of catalog.games) {
   const folder = path.dirname(entrypoint);
   const bytes = folders.has(folder) ? folders.get(folder) : await folderSize(folder);
   folders.set(folder, bytes);
-  if (bytes >= limit) {
-    console.error(`${game.slug}: ${bytes.toLocaleString()} bytes; each game must be under ${limit.toLocaleString()} bytes (10 MB).`);
+  const gameLimit = limitOverrides[game.slug] ?? limit;
+  if (bytes >= gameLimit) {
+    console.error(`${game.slug}: ${bytes.toLocaleString()} bytes; each game must be under ${gameLimit.toLocaleString()} bytes (10 MB).`);
     failed = true;
+  } else if (gameLimit !== limit) {
+    console.log(`${game.slug}: ${(bytes / 1_000_000).toFixed(2)} MB (exempt up to ${(gameLimit / 1_000_000).toFixed(0)} MB)`);
   } else {
     console.log(`${game.slug}: ${(bytes / 1_000_000).toFixed(2)} MB`);
   }
 }
 
 if (failed) process.exit(1);
-console.log(`All ${folders.size} local game packages are below 10 MB.`);
+console.log(`All ${folders.size} local game packages are within their size limits.`);

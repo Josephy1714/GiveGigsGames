@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>GraveGain 3dD: Earth Criminal Simulator — Neo-Washington D.C.</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050a14'/%3E%3Ctext x='32' y='44' font-family='Verdana,sans-serif' font-size='28' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3E3D%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%23facc15'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="game.css" />
   <link rel="stylesheet" href="../_shared/gravegain.css" />
 </head>
@@ -28,9 +29,10 @@
         <button id="btn-map" title="City Map & Gigs (M)">MAP [M]</button>
         <button id="btn-taxi" title="Toggle Cyber-Cab Fare (T)">CAB [T]</button>
         <button id="btn-radio" title="Cycle In-Car Radio (R)">RADIO [R]</button>
+        <button id="btn-phone" title="Smartphone (U)">PHONE [U]</button>
         <button id="btn-time" title="Shift Time of Day (L)">☀/🌙 [L]</button>
         <button id="btn-rain" title="Toggle Neon Rain (K)">🌧 [K]</button>
-        <button id="btn-photo" title="Photo Mode (P)">📷 [P]</button>
+        <button id="btn-photo" title="Photo Mode">📷</button>
         <button id="btn-mute" title="Toggle Audio">🔊</button>
       </div>
     </div>
@@ -42,6 +44,7 @@
           <circle class="ring-bg" cx="18" cy="18" r="15" />
           <circle id="wanted-ring-fill" class="ring-fill" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="94.25" />
         </svg>
+        <img id="wanted-badge" src="assets/hud-wanted-badge.png" alt="" aria-hidden="true" />
         <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
         <span id="heat-state" class="hidden" title="Heat state">CLEAR</span>
       </div>
@@ -50,7 +53,7 @@
       <div class="stat-row">
         <span id="cash-delta" aria-hidden="true"></span>
         <span id="cash-val">₡450</span>
-        <span class="shard-pill">SHARDS <strong id="shards-val">0/24</strong></span>
+        <span class="shard-pill">SHARDS <strong id="shards-val">0/8</strong></span>
       </div>
       <div class="weapon-card">
         <button id="weapon-name" type="button" title="Next weapon">PULSE PISTOL</button>
@@ -124,6 +127,7 @@
         <button id="btn-fly-up" class="hidden">UP ↑</button>
         <button id="btn-fly-down" class="hidden">DN ↓</button>
         <button id="btn-cam">CAM</button>
+        <button id="btn-phone-touch" type="button" aria-label="Smartphone">PHONE</button>
       </div>
     </div>
 
@@ -164,6 +168,7 @@
   <!-- Title Screen Overlay (Cinematic Live Skyline Background) -->
   <div id="overlay">
     <div class="title-card">
+      <img class="title-keyart" src="assets/title-keyart.jpg" alt="Neon-noir Neo-Washington D.C. skyline keyart" />
       <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
       <h1>GRAVEGAIN 3DD</h1>
       <h2>EARTH CRIMINAL SIMULATOR · NEO-WASHINGTON D.C.</h2>
@@ -171,7 +176,7 @@
         Eight centuries after the colony ark <strong>LuckyStarShip420</strong> broke orbit, Earth 2847 still rebuilds.
         Futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
         cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
-        run underground Fixer gigs, collect 12 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
+        run underground Fixer gigs, collect 8 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
       </p>
       <p class="lore-blurb alternate-history">
         <strong>Satirical alternate history:</strong> Donald Trump accidentally creates a sovereign-citizen paperwork loophole in November 2026. You use it to appoint yourself Earth’s Special Diplomatic Envoy to the GraveGain universe: Metro-Sec must release you after every arrest, and your self-created envoy post covers all healthcare. <em>Fictional worldbuilding, not real law.</em>
@@ -197,7 +202,7 @@
       <button id="overlay-help-btn" type="button">CONTROLS / HELP [H]</button>
       <div class="controls-grid">
         <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
-        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0, [ / ], or GUN to switch all 12 weapons</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · Hold RMB to aim · 1–0, [ / ], or GUN to switch all 12 weapons</div>
         <div><strong>Drag</strong> Look Around While Driving</div>
         <div><strong>F / E</strong> Enter / Hijack Car &amp; Shop</div>
         <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
@@ -271,10 +276,35 @@
             <div id="gig-board-list"></div>
             <p id="gig-board-cooldown-note" class="hidden">Gig on cooldown — check back soon.</p>
           </section>
-          <h4>EARTH EXODUS LORE CODEX (24 SHARDS)</h4>
+          <h4>EARTH EXODUS LORE CODEX (8 SHARDS)</h4>
           <div id="lore-codex-list"></div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Smartphone: holo-slab overlay (fleet / map / gigs / garage / radio / contacts) -->
+  <div id="phone-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Smartphone">
+    <div class="phone-shell">
+      <div class="phone-notch"></div>
+      <div class="phone-status"><span id="phone-clock">15:00</span><span id="phone-context">NEO-DC · CLEAN</span></div>
+      <div class="phone-tabs" role="tablist" aria-label="Phone apps">
+        <button type="button" data-ptab="fleet" aria-pressed="true">FLEET</button>
+        <button type="button" data-ptab="map" aria-pressed="false">MAP</button>
+        <button type="button" data-ptab="gigs" aria-pressed="false">GIGS</button>
+        <button type="button" data-ptab="garage" aria-pressed="false">GARAGE</button>
+        <button type="button" data-ptab="radio" aria-pressed="false">RADIO</button>
+        <button type="button" data-ptab="contacts" aria-pressed="false">CONTACTS</button>
+      </div>
+      <div class="phone-screens">
+        <section id="phone-panel-fleet" data-pscreen="fleet" role="tabpanel" aria-label="Fleet"><div id="phone-fleet-list"></div></section>
+        <section id="phone-screen-map" data-pscreen="map" role="tabpanel" aria-label="Map" class="hidden"><div id="phone-service-list"></div><button id="phone-clear-wp" type="button">CLEAR WAYPOINT</button><p class="phone-hint">Pins the same GPS route as the city map.</p></section>
+        <section id="phone-screen-gigs" data-pscreen="gigs" role="tabpanel" aria-label="Gigs" class="hidden"><div id="phone-gig-list"></div><button id="phone-abandon-gig" type="button">ABANDON ACTIVE GIG</button></section>
+        <section id="phone-screen-garage" data-pscreen="garage" role="tabpanel" aria-label="Garage" class="hidden"><div class="phone-row"><button id="phone-lights" type="button">HEADLIGHTS</button><button id="phone-siren" type="button">SIREN</button><button id="phone-autopilot" type="button">AUTOPILOT</button></div><div id="phone-paint-list"></div><button id="phone-pin-garage" type="button">NAVIGATE: NEAREST CLOAK GARAGE</button><p class="phone-hint">Respray + cloak still happen drive-through at Pay 'n' Cloak bays.</p></section>
+        <section id="phone-screen-radio" data-pscreen="radio" role="tabpanel" aria-label="Radio" class="hidden"><div id="phone-radio-list"></div></section>
+        <section id="phone-screen-contacts" data-pscreen="contacts" role="tabpanel" aria-label="Contacts" class="hidden"><div id="phone-contact-list"></div></section>
+      </div>
+      <button id="phone-close-btn" class="close-btn" type="button">HANG UP [U / ESC]</button>
     </div>
   </div>
 
@@ -284,7 +314,7 @@
       <h3>CONTROLS &amp; HELP</h3>
       <div id="help-controls" class="controls-grid">
         <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
-        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0 or [ / ] to switch weapons</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · Hold RMB to aim · 1–0 or [ / ] to switch weapons</div>
         <div><strong>Drag</strong> Look Around While Driving</div>
         <div><strong>F / E</strong> Enter / Hijack Car &amp; Shop</div>
         <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
@@ -295,6 +325,8 @@
         <div><strong>H</strong> This help</div>
         <div><strong>+ / −</strong> Minimap zoom (saved)</div>
         <div><strong>K</strong> Neon rain · <strong>E</strong> Interact / shop · <strong>F</strong> Enter / exit car</div>
+        <div><strong>U</strong> Smartphone (fleet &amp; contacts)</div>
+        <div><strong>G</strong> Showcase / set starter · <strong>X</strong> Recall starter</div>
       </div>
       <button id="help-tutorial" type="button">RESTART TUTORIAL COACH</button>
       <button id="help-close" type="button" class="close-btn">CLOSE [ESC]</button>
@@ -312,6 +344,24 @@
       <button id="pause-save" type="button">SAVE NOW</button>
       <button id="pause-wipe-save" type="button">WIPE SAVE</button>
       <button id="pause-help" type="button">HELP [H]</button>
+    </div>
+  </div>
+
+  <!-- Starter-Car Garage Showcase: rotatable preview + customization entry -->
+  <div id="showcase-modal" class="hidden" role="dialog" aria-modal="false" aria-label="Starter car showcase">
+    <div class="showcase-shell">
+      <span class="gig-card-kicker">PAY 'N' CLOAK SHOWROOM</span>
+      <h3 id="showcase-name">STARTER CAR</h3>
+      <p id="showcase-garage" class="showcase-garage"></p>
+      <p id="showcase-stats" class="showcase-stats"></p>
+      <h4>CUSTOM PAINT — <span id="showcase-paint-name"></span></h4>
+      <div id="showcase-paints" class="showcase-grid" role="group" aria-label="Custom paints"></div>
+      <button id="showcase-buy" type="button" class="primary-btn">BUY PAINT [E]</button>
+      <button id="showcase-repair" type="button">REPAIR HULL [R]</button>
+      <button id="showcase-cloak-btn" type="button">CLOAK + RESPRAY [C]</button>
+      <button id="showcase-lights" type="button">HEADLIGHTS</button>
+      <button id="showcase-siren" type="button">SIREN</button>
+      <button id="showcase-close" type="button" class="close-btn">CLOSE [G / ESC]</button>
     </div>
   </div>
 

@@ -14,7 +14,7 @@
 @media(prefers-reduced-motion:reduce){.ss-adventure-shell *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
 
 /* Mobile-first play shell: visible fullscreen, clear start flow and held touch controls. */
-.ss-game-menu{position:absolute;inset:0;z-index:90;display:grid;place-items:center;padding:clamp(18px,4vw,48px);box-sizing:border-box;background:linear-gradient(135deg,rgba(5,10,22,.90),rgba(8,19,38,.78));backdrop-filter:blur(12px);color:#f7f9ff;text-align:center}
+.ss-game-menu{position:absolute;inset:0;z-index:90;display:grid;place-items:center;padding:clamp(18px,4vw,48px);box-sizing:border-box;background:linear-gradient(135deg,rgba(5,10,22,.88),rgba(8,19,38,.82)),url("assets/title-keyart.jpg") center/cover no-repeat;backdrop-filter:blur(12px);color:#f7f9ff;text-align:center}
 .ss-game-menu__panel{width:min(100%,680px);padding:clamp(22px,5vw,46px);border:1px solid rgba(170,205,255,.26);border-radius:26px;background:linear-gradient(145deg,rgba(16,31,55,.96),rgba(7,15,29,.96));box-shadow:0 24px 90px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.08)}
 .ss-game-menu__eyebrow{font:800 11px/1.2 system-ui,sans-serif;letter-spacing:.24em;text-transform:uppercase;color:#83c7ff}
 .ss-game-menu h1{margin:14px 0 10px;font:900 clamp(26px,5vw,52px)/1.02 system-ui,sans-serif;letter-spacing:-.04em;color:#fff}

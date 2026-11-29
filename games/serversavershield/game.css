@@ -1090,3 +1090,7 @@ body {
     background: linear-gradient(135deg, #22c55e, #16a34a);
     box-shadow: 0 0 25px rgba(34, 197, 94, 0.7);
 }
+/* Title keyart backdrop behind the start screen. */
+#startScreen {
+    background: linear-gradient(rgba(4, 8, 18, 0.72) 0%, rgba(4, 8, 18, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

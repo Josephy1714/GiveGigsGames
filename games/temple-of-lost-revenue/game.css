@@ -164,3 +164,5 @@
 .TEMPLATE-4weird-game-frame.is-fullscreen .TEMPLATE-4weird-overlay-content h2 { font-size:2.4rem !important; }
 .TEMPLATE-4weird-game-frame.is-fullscreen .TEMPLATE-4weird-overlay-content p { font-size:1.1rem !important; }
 .TEMPLATE-4weird-game-frame.is-fullscreen .hud-item { font-size:1.05rem !important; }
+/* Title keyart backdrop under a dark gradient so the card stays readable. */
+#TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}

@@ -177,8 +177,15 @@ export function createWorldSystems(scene, city = null) {
   }
 
   // ---- 3. Neon Rain Weather System ----
+  // Diet: ambient density follows the renderScale quality tier (main.js forwards
+  // the index via setRainDetail). Caps index [full, high, balanced, performance].
   let rainEnabled = false;
   let activeRainCount = 150;
+  let qualityTier = 0;
+  const BIRD_CAPS = [28, 20, 12, 6];
+  const WISP_CAPS = [48, 36, 24, 12];
+  const birdCap = () => BIRD_CAPS[qualityTier] ?? 28;
+  const wispCap = () => WISP_CAPS[qualityTier] ?? 48;
   let roadWetness = 0;
   let rainCenter = null;
   const rainSpan = 52;
@@ -264,11 +271,20 @@ export function createWorldSystems(scene, city = null) {
     const mat = biasMat[activeBias] || null;
     const on = !!mat;
     if (on) wispSrc.material = mat;
-    for (let i = 0; i < wisps.length; i++) wisps[i].mesh.setEnabled(on);
+    for (let i = 0; i < wisps.length; i++) wisps[i].mesh.setEnabled(on && i < wispCap());
+  }
+
+  // Diet: park ambient instances above the tier cap so the per-frame loops
+  // never re-enable them; called whenever the tier or weather bias changes.
+  function applyAmbientCaps() {
+    for (let i = 0; i < birds.length; i++) if (i >= birdCap()) birds[i].mesh.setEnabled(false);
+    for (let i = 0; i < wisps.length; i++) if (i >= wispCap()) wisps[i].mesh.setEnabled(false);
   }
 
   function setRainDetail(detail) {
     const count = [150, 125, 100, 78][detail] ?? 150;
+    qualityTier = Math.max(0, Math.min(3, detail | 0));
+    applyAmbientCaps();
     if (count === activeRainCount) return;
     activeRainCount = count;
     if (rainEnabled) {
@@ -762,8 +778,8 @@ export function createWorldSystems(scene, city = null) {
       }
     }
 
-    // Ambient birds flock near the camera
-    for (let i = 0; i < birds.length; i++) {
+    // Ambient birds flock near the camera (diet: iterate only the tier cap)
+    for (let i = 0; i < birdCap(); i++) {
       const b = birds[i];
       const ang = t * b.speed + b.phase;
       const x = playerPos.x + b.ox + Math.cos(ang) * b.radius;
@@ -777,9 +793,9 @@ export function createWorldSystems(scene, city = null) {
       b.mesh.scaling.x = 0.55 + Math.abs(Math.sin(t * 14 + b.phase)) * 0.55;
     }
 
-    // District weather wisps (petals / ash / ion / pollen)
+    // District weather wisps (petals / ash / ion / pollen; diet: tier cap)
     if (biasMat[activeBias]) {
-      for (let i = 0; i < wisps.length; i++) {
+      for (let i = 0; i < wispCap(); i++) {
         const w = wisps[i];
         w.oy += (Math.sin(t + w.phase) * 0.4 - 0.15) * dt;
         w.ox += Math.cos(t * 0.4 + w.phase) * w.spd * dt;

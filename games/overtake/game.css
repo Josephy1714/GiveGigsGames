@@ -2322,3 +2322,7 @@
     gap: 0.5rem;
   }
 }
+/* Title keyart backdrop behind the menu panel. */
+#menuPanel {
+    background: linear-gradient(rgba(6, 8, 18, 0.7) 0%, rgba(6, 8, 18, 0.88) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

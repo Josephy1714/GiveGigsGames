@@ -209,6 +209,10 @@
 .screen-overlay.hidden {
     display: none !important;
 }
+/* Title keyart backdrop behind the main menu. */
+#mainMenuScreen {
+    background: linear-gradient(rgba(6, 4, 14, 0.7) 0%, rgba(6, 4, 14, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}
 
 .menu-content {
     width: 90%;

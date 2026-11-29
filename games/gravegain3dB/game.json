@@ -55,7 +55,7 @@
       "Ctrl": "Crouch",
       "B": "Wait a turn in Turn-Based mode",
       "Space": "Jump; tap again near a ledge to mantle, or press S + Space on a raised deck to drop through. In turn-based mode, wait a turn. Humans can hold to glide; Dwarves can double-jump.",
-      "F": "Use class ability",
+      "F": "Use race ability",
       "Q": "Drink healing potion",
       "Escape / P": "Pause Game"
     },

@@ -1029,3 +1029,7 @@ html, body {
     font-size: 11px;
     color: #cbd5e1;
 }
+/* Title keyart backdrop behind the start screen. */
+#startScreen {
+    background: linear-gradient(rgba(3, 10, 18, 0.7) 0%, rgba(3, 10, 18, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

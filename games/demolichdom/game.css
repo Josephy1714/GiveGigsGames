@@ -484,3 +484,7 @@ html, body {
     .dl-stick-base { width: 112px; height: 112px; }
     .bar { width: 92px; }
 }
+/* Title keyart backdrop behind the main menu. */
+#mainMenu {
+    background: linear-gradient(rgba(5, 5, 12, 0.7) 0%, rgba(5, 5, 12, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

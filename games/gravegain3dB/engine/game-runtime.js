@@ -717,7 +717,22 @@
             this.removeOrbitingGlaive();
             this.gigglesHelpUses = 3;
             this.gigglesHelpUsed = false;
-            try { if (window.GigglesHelpDraft) setTimeout(() => window.GigglesHelpDraft.present('gravegain3d', this, () => this.updateHUD(), true), 0); } catch (_) {}
+            // Offer Giggles' help on demand instead of blocking deploy behind a
+            // modal: the draft helper pauses the game while open, so auto-showing
+            // it left every run starting paused. The pill reopens it any time.
+            try {
+                if (window.GigglesHelpDraft && !document.getElementById('gigglesHelpReopen')) {
+                    const reopen = document.createElement('button');
+                    reopen.id = 'gigglesHelpReopen';
+                    reopen.type = 'button';
+                    reopen.textContent = '▰ GG · HELP (3 left)';
+                    reopen.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99999;padding:9px 13px;border:2px solid #cba55c;border-radius:9px;background:#241d14;color:#f3d487;font-weight:bold;cursor:pointer';
+                    reopen.addEventListener('click', () => {
+                        try { window.GigglesHelpDraft.present('gravegain3d', this, () => this.updateHUD()); } catch (_) {}
+                    });
+                    document.body.appendChild(reopen);
+                }
+            } catch (_) {}
             this.floorIndex = 1;
             this.kills = 0;
             this.turnCount = 1;
@@ -3376,7 +3391,7 @@
         }
 
         fireWeapon(ignoreCooldown = false) {
-            if (!this.player || this.player.isDead || this.weaponSwapTimer > 0 || (!ignoreCooldown && this.weaponCooldown > 0)) return false;
+            if (!this.player || this.player.isDead || this.isPaused || this.weaponSwapTimer > 0 || (!ignoreCooldown && this.weaponCooldown > 0)) return false;
             const weapon = this.weaponInventory[this.activeWeaponIndex];
             if (!weapon) return false;
             if (this.weaponReloadTimer > 0) {
@@ -5217,8 +5232,8 @@
             const weaponReport = document.getElementById('goWeaponReport');
             weaponReport.replaceChildren(...Array.from(this.runCombatStats.weapons.values(), stats => {
                 const row = document.createElement('li');
-                const accuracy = Math.round(stats.hits / stats.shots * 100);
-                row.textContent = `${stats.name} · ${stats.kills || 0} kills · ${Math.round(stats.healthDamage || 0)} health damage · ${stats.hits}/${stats.shots} hits (${accuracy}%) · ${stats.weakPoints} weak-point shots`;
+                const accuracy = stats.shots > 0 ? `${Math.round(stats.hits / stats.shots * 100)}%` : '—';
+                row.textContent = `${stats.name} · ${stats.kills || 0} kills · ${Math.round(stats.healthDamage || 0)} health damage · ${stats.hits}/${stats.shots} hits (${accuracy}) · ${stats.weakPoints} weak-point shots`;
                 return row;
             }));
             weaponReport.hidden = this.runCombatStats.weapons.size === 0;
@@ -5290,6 +5305,14 @@
 
             document.getElementById('btnSaveSettings').addEventListener('click', () => {
                 this.audio.masterVolume = document.getElementById('settingsMasterVol').value / 100;
+                if (typeof this.audio.setVolumes === 'function') {
+                    const musicEl = document.getElementById('settingsMusicVol');
+                    const sfxEl = document.getElementById('settingsSfxVol');
+                    const mix = {};
+                    if (musicEl) mix.music = Number(musicEl.value) / 100;
+                    if (sfxEl) mix.sfx = Number(sfxEl.value) / 100;
+                    this.audio.setVolumes(mix);
+                }
                 const requestedDifficulty = document.getElementById('settingsDifficulty').value;
                 this.difficulty = DifficultyData[requestedDifficulty] ? requestedDifficulty : 'normal';
                 this.input.lookSensitivity = (parseFloat(document.getElementById('settingsMouseSens').value) || 3.5) * 0.00065;

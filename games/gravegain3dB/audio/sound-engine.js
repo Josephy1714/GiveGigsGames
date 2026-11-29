@@ -30,6 +30,7 @@ class SoundEngine {
     }
 
     playSfx(type, pitchMod = 1.0) {
+        if (this.muted) return;
         this.initCtx();
         if (!this.ctx) return;
 
@@ -170,6 +171,19 @@ class SoundEngine {
             thudGain.connect(this.ctx.destination);
             thud.start(now);
             thud.stop(now + 0.065);
+        } else if (type === 'ui_click') {
+            // Single shared UI click cue, reused by every menu/HUD button.
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(1900 * pitchMod, now);
+            osc.frequency.exponentialRampToValueAtTime(900 * pitchMod, now + 0.03);
+            gain.gain.setValueAtTime(0.1 * mainVol, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.05);
         } else if (type === 'reload') {
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
@@ -376,6 +390,13 @@ class SoundEngine {
 
     setMuted(muted) {
         this.muted = !!muted;
+        try {
+            if (this.muted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+        } catch (e) {}
+        try {
+            const fw = window.FourWeirdMusic || window.FourweirdMusic;
+            if (fw && typeof fw.setMuted === 'function') fw.setMuted(this.muted);
+        } catch (e) {}
         this._applyAmbientGain();
         return this.muted;
     }
@@ -384,9 +405,32 @@ class SoundEngine {
         return this.setMuted(!this.muted);
     }
 
+    setVolumes(opts) {
+        opts = opts || {};
+        if (typeof opts.master === 'number') this.masterVolume = Math.min(1, Math.max(0, opts.master));
+        if (typeof opts.music === 'number') this.musicVolume = Math.min(1, Math.max(0, opts.music));
+        if (typeof opts.sfx === 'number') this.sfxVolume = Math.min(1, Math.max(0, opts.sfx));
+        this._applyAmbientGain();
+        this._forwardVolumes();
+        return { master: this.masterVolume, music: this.musicVolume, sfx: this.sfxVolume, muted: this.muted };
+    }
+
+    _forwardVolumes() {
+        try {
+            const fw = window.FourWeirdMusic || window.FourweirdMusic;
+            if (fw && typeof fw.setVolumes === 'function') {
+                fw.setVolumes({ master: this.masterVolume, music: this.musicVolume, sfx: this.sfxVolume });
+            }
+        } catch (e) {}
+    }
+
+    click() { this.playSfx('ui_click'); }
+
     startAmbientMusic() {
-        // Constant background hum disabled
-        return;
+        // Music decision: the procedural detuned A2 bed IS the soundtrack
+        // (no song assets ship with the game); the audio director swells its
+        // musicVolume scalar in combat. Re-enabled 2026-11-29.
+        this._forwardVolumes();
         this.initCtx();
         if (!this.ctx) return;
         if (this.ctx.state === 'closed') return;
@@ -471,6 +515,7 @@ class SoundEngine {
     }
 
     speak(text, speaker) {
+        if (this.muted) return;
         if ('speechSynthesis' in window) {
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(text);

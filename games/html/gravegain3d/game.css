@@ -236,6 +236,11 @@
     display: none !important;
 }
 
+/* Title keyart backdrop behind the main menu. */
+#mainMenuScreen {
+    background: linear-gradient(rgba(5, 4, 16, 0.7) 0%, rgba(5, 4, 16, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}
+
 /* Keep the active 3D run's HUD, action controls, and arena inside the embed. */
 #gameMain:not(.hidden) {
     display: flex !important;

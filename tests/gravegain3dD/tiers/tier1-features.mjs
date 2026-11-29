@@ -420,7 +420,7 @@ registerTest({
   features: ["F03"],
   name: "Lore Shards decrypt cleanly and persist in localStorage",
   isolation: "shared",
-  async fn({ page, markDirty, tracker }) {
+  async fn({ page, markDirty }) {
     await requireTelemetry(page, "Lore shard collection requires telemetry");
     markDirty();
     const beforeCash = (await page.locator("#cash-val").textContent()) || "";
@@ -575,7 +575,7 @@ registerTest({
   features: ["F05"],
   name: "Shooting NPC increments bloodDecalCount",
   isolation: "shared",
-  async fn({ page, markDirty, tracker }) {
+  async fn({ page, markDirty }) {
     const s0 = await requireTelemetry(page, "bloodDecalCount telemetry required");
     markDirty();
     await sweepAndFireAtTargets(page, "Digit2", 8);
@@ -749,7 +749,7 @@ registerTest({
   name: "Enter (F), drive (WASD), boost (Shift), drift (Space), exit (F)",
   isolation: "shared",
   timeoutMs: 75000,
-  async fn({ page, markDirty, tracker }) {
+  async fn({ page, markDirty }) {
     for (const [dx, dz] of [[0, 0], ["KeyW", 500], ["KeyD", 500], ["KeyA", 700]]) {
       if (dx) {
         await page.keyboard.down(dx);
@@ -782,22 +782,9 @@ registerTest({
           mode: snap.mode,
           vehicleName: snap.vehicleName,
           vehicleSpeed: snap.vehicleSpeed,
-          vehicleGrounded: snap.vehicleGrounded,
-          vehicleWorldCollision: snap.vehicleWorldCollision,
-          vehicleThrottle: snap.vehicleThrottle,
-          paused: snap.paused,
-          mapOpen: snap.mapOpen,
-          helpOpen: snap.helpOpen,
-          bustFreeze: snap.bustFreeze,
-          inputKeys: snap.inputKeys,
-          controlsForward: snap.controlsForward,
-          vehiclePosition: snap.vehiclePosition,
-          playerPos: snap.playerPos,
-          wanted: snap.wanted,
-          hp: snap.hp
+          vehiclePosition: snap.vehiclePosition
         };
       });
-      console.log(`T1-F07-02 drive debug: ${JSON.stringify({ game, speedText: await page.locator("#veh-speed").textContent().catch(() => null), visible: await page.locator("#vehicle-panel:not(.hidden)").count(), hidden: await page.evaluate(() => document.hidden), errors: tracker?.pageErrors, consoleErrors: tracker?.consoleErrors })}`);
       throw new Error(`${error.message}; driving telemetry=${JSON.stringify(game)}`);
     }
     await page.keyboard.press("Space");

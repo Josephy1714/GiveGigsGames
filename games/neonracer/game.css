@@ -851,3 +851,10 @@ html, body {
     width: 100% !important;
     height: 100% !important;
 }
+
+/* Title keyart backdrop: keyart photo under a dark gradient so the card stays readable. */
+#TEMPLATE-4weird-start-screen {
+    background:
+        linear-gradient(rgba(7, 3, 18, 0.72) 0%, rgba(7, 3, 18, 0.88) 100%),
+        url("assets/title-keyart.jpg") center / cover no-repeat;
+}

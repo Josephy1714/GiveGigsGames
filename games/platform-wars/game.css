@@ -8,6 +8,7 @@ h1 i{color:var(--phone);font-style:normal}
 header p{letter-spacing:.35em;color:#aeb6d4}
 header b{color:var(--desk)}
 .panel{max-width:640px;margin:20px auto;padding:24px;border:1px solid #53649c;border-radius:20px;background:#121832cc;text-align:center;box-shadow:0 15px 60px #0008}
+#lobby{background:linear-gradient(rgba(8,10,24,.78),rgba(8,10,24,.92)),url("assets/title-keyart.jpg") center/cover no-repeat !important}
 .lobby-grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:10px 0}
 .mode{display:flex;gap:12px;justify-content:center;margin:16px 0;flex-wrap:wrap}
 button{background:#26325e;border:1px solid #7288cb;color:white;border-radius:10px;padding:11px 17px;font-weight:800;cursor:pointer;min-height:42px;transition:transform .12s ease,filter .12s ease}

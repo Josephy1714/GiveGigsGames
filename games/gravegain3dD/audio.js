@@ -686,6 +686,13 @@ export function createAudioEngine() {
     return RADIO_STATIONS[radioIdx];
   }
 
+  function setRadio(id) {
+    const i = RADIO_STATIONS.findIndex((s) => s.id === id);
+    if (i >= 0) radioIdx = i;
+    tone(740, 0.05, 'sine', 0.04, 520);
+    return RADIO_STATIONS[radioIdx];
+  }
+
   // Slice 10: trailing extras stay optional so existing 9-arg callers keep working.
   // Accepts either a legacy heatState string or an object:
   // { heatState, cops, listener, yaw, copBudget, hpFrac, pursuit }
@@ -892,6 +899,7 @@ export function createAudioEngine() {
     playKickPush,
     playMicroFeel,
     cycleRadio,
+    setRadio,
     getStation: () => RADIO_STATIONS[radioIdx],
     // Slice 10: new cues (all engine-ready guarded; call with optional chaining)
     playAlarm,

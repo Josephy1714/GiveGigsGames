@@ -208,13 +208,12 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
     return s && !s.isVaulting && s.playerPos.y < 0.8 ? s : null;
   }, 5000, 100, "land after vault before driving");
 
-  // The South Gate police car is beside the just-cleared barrier, so enter the
-  // nearby car instead of crossing back through the bollard pocket.
-  await navigateTo(page, -36, 48, { tolerance: 5, timeoutMs: 8000, sprint: true });
+  // Return to the deterministic starter sedan/coupe row after vaulting.
+  await navigateTo(page, -12, 22, { tolerance: 3, timeoutMs: 10000, sprint: true });
   let entered = false;
   const driveDeadline = Date.now() + 25000;
   while (Date.now() < driveDeadline && !entered) {
-    const nearest = await page.evaluate(() => window.GraveGainGame.nearestVehicleDist({ groundOnly: true, maxDist: 1200 }));
+    const nearest = await page.evaluate(() => window.GraveGainGame.nearestVehicleDist({ groundOnly: true, parkedOnly: true, excludeMicro: true, maxDist: 1200 }));
     assert(nearest, `Expected at least one ground vehicle in the city near ${snap.playerPos.x.toFixed(1)},${snap.playerPos.z.toFixed(1)}`);
     await page.evaluate(({ x, z }) => window.GraveGainGame.faceToward(x, z), nearest);
     snap = await requireTelemetry(page);
@@ -343,33 +342,40 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
     return requireTelemetry(page);
   }
 
-  // Step 1: Georgetown pickup — Constitution → Arlington north (stay clear of parked sports at -132,86)
-  snap = await driveTo(page, -148, 92, {
-    within: 11,
+  // M1 follows city-data.js: K Street, lose heat by the Mall, then White House.
+  snap = await driveTo(page, 184, 472, {
+    within: 18,
     timeoutMs: 80000,
     via: [
-      [-8, 38, 12],
-      [-56, 38, 14],
-      [-118, 38, 14],
-      [-118, 100, 14],
-      [-148, 100, 12],
+      [22, 38, 14],
+      [88, 152, 16],
+      [88, 312, 16],
+      [88, 472, 16],
     ],
     done: (s) => String(s.missionStep).includes("m1-step-1"),
   });
-  assert(String(snap.missionStep).includes("m1-step-1"), `expected m1 step 1, got ${snap.missionStep}`);
-  step("Mission step 1 (Georgetown pickup) complete");
+  assert(String(snap.missionStep).includes("m1-step-1"), `expected m1 step 1 after K Street, got ${snap.missionStep}`);
+  step("Mission step 1 (K Street) complete");
 
-  // Step 2: Capitol drop — east to Arlington (clear of canal), then Constitution east
-  snap = await driveTo(page, 132, 22, {
-    within: 11,
+  // Step 2: clear wanted heat at the Mall, then deliver to the White House.
+  snap = await driveTo(page, -40, 152, {
+    within: 22,
+    timeoutMs: 80000,
+    via: [
+      [88, 472, 16],
+      [88, 312, 16],
+      [88, 152, 16],
+    ],
+    done: (s) => String(s.missionStep).includes("m1-step-2"),
+  });
+  assert(String(snap.missionStep).includes("m1-step-2"), `expected m1 step 2 after losing heat, got ${snap.missionStep}`);
+  step("Mission step 2 (lose Metro-Sec heat) complete");
+
+  snap = await driveTo(page, -40, 312, {
+    within: 30,
     timeoutMs: 100000,
     via: [
-      [-118, 92, 14],
-      [-118, 38, 14],
-      [-56, 38, 14],
-      [22, 38, 14],
-      [124, 38, 14],
-      [132, 28, 12],
+      [-40, 152, 16],
     ],
     done: (s) => Array.isArray(s.completedMissions) && s.completedMissions.includes("m1"),
   });

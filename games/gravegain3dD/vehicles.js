@@ -1,6 +1,6 @@
 // GraveGain3dD: Futuristic DC Vehicles, Arcade Open-World Driving Physics & AI Traffic
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
-import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES } from './city-data.js';
+import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS } from './city-data.js';
 
 export const MIN_BOOST_HULL = 0.18;
 
@@ -31,6 +31,234 @@ export const VEHICLE_TYPES = [
   { id: 'hoverbike', name: 'Anacostia Hoverbike', maxSpeed: 58, accel: 44, turn: 2.9, hp: 90, w: 1.1, h: 1.2, l: 3.4, color: [0.08, 0.75, 0.85], glow: [0.15, 0.95, 1.0], hotwireTime: 0.6, alarmChance: 0.05, isMicro: true, microStyle: 'hover', allowDriveby: true },
   { id: 'hover_surf', name: 'Tidal Hover-Surf', maxSpeed: 48, accel: 30, turn: 2.9, hp: 100, w: 1.1, h: 0.9, l: 2.6, color: [0.05, 0.85, 0.75], glow: [0.10, 1.00, 0.85], hotwireTime: 0.6, alarmChance: 0.05, isMicro: true, microStyle: 'hover', allowDriveby: true }
 ];
+
+// ---- Starter fleet: stable uids decouple ownership from spawn-index ids ----
+export const FLEET_VERSION = 1;
+export const FLEET_MAX = 40; // save-size cap: owned/customized rows only
+export const FLEET_STARTER = [
+  { uid: 'fleet:coupe:mall-1', typeId: 'coupe', x: -8, z: 26, rotY: Math.PI / 2 },
+  { uid: 'fleet:sports:mall-1', typeId: 'sports', x: 14, z: 28, rotY: Math.PI / 2 },
+  { uid: 'fleet:taxi:mall-1', typeId: 'taxi', x: -26, z: 28, rotY: -Math.PI / 2 },
+  { uid: 'fleet:police:mall-1', typeId: 'police', x: -36, z: 48, rotY: 0 },
+  { uid: 'fleet:suv:city-1', typeId: 'suv', x: 120, z: -112, rotY: 0 },
+  { uid: 'fleet:sports:city-2', typeId: 'sports', x: -132, z: 86, rotY: Math.PI / 2 },
+  { uid: 'fleet:bike:mall-1', typeId: 'bike', x: -12, z: 22, rotY: Math.PI / 2 },
+  { uid: 'fleet:ebike:mall-1', typeId: 'ebike', x: -4, z: 22, rotY: Math.PI / 2 },
+  { uid: 'fleet:escooter:mall-1', typeId: 'escooter', x: 4, z: 22, rotY: Math.PI / 2 },
+  { uid: 'fleet:scooter:mall-1', typeId: 'scooter', x: 8, z: 24, rotY: Math.PI / 2 },
+  { uid: 'fleet:esk8:mall-1', typeId: 'esk8', x: 20, z: 24, rotY: Math.PI / 2 },
+  { uid: 'fleet:eskate:mall-1', typeId: 'eskate', x: 24, z: 22, rotY: Math.PI / 2 },
+  { uid: 'fleet:hoverboard:mall-1', typeId: 'hoverboard', x: -14, z: 30, rotY: Math.PI / 2 },
+  { uid: 'fleet:hoverbike:mall-1', typeId: 'hoverbike', x: 10, z: 32, rotY: Math.PI / 2 },
+  { uid: 'fleet:hover_surf:mall-1', typeId: 'hover_surf', x: 18, z: 32, rotY: Math.PI / 2 },
+  { uid: 'fleet:sky_coupe:mall-1', typeId: 'sky_coupe', x: 2, z: 32, rotY: Math.PI / 2 },
+  { uid: 'fleet:sky_taxi:mall-1', typeId: 'sky_taxi', x: -18, z: 36, rotY: -Math.PI / 2 },
+  { uid: 'fleet:sky_sports:far-1', typeId: 'sky_sports', x: 620, z: -640, rotY: -Math.PI / 4 },
+  { uid: 'fleet:sky_sports:mall-2', typeId: 'sky_sports', x: -110, z: 26, rotY: Math.PI / 2 },
+  { uid: 'fleet:sky_police:mall-1', typeId: 'sky_police', x: -36, z: 62, rotY: 0 }
+];
+let wildSeq = 0;
+// Starter fleet: the parked player-enterable rides near the Mall (resolved by spec-id).
+export const STARTER_FLEET_DEF = [
+  { typeId: 'coupe', label: 'Potomac GT-99 (starter car)' },
+  { typeId: 'sports', label: 'Valkyrie Vector X (starter car)' },
+  { typeId: 'taxi', label: 'DC Cyber-Cab' },
+  { typeId: 'ebike', label: 'Anacostia E-Bike (starter micro)' },
+  { typeId: 'escooter', label: 'Volta Zip-Scoot' },
+  { typeId: 'hoverboard', label: 'Anacostia Hover-Board' },
+  { typeId: 'sky_coupe', label: 'Aero-Potomac Spinner (starter flyer)' }
+];
+export const STARTER_FLEET_TYPE_IDS = ['coupe', 'bike', 'ebike', 'escooter', 'scooter', 'esk8', 'eskate', 'hoverboard', 'hoverbike', 'hover_surf', 'sky_coupe'];
+export function findStarterCandidate(vehicles, typeId) {
+  return (vehicles || []).find((v) => v && v.spec && v.spec.id === typeId && !v.ai) || null;
+}
+
+// ---- Custom paint / finish system (pure resolvers; applied in buildVehicleMesh) ----
+export const PAINT_FINISHES = {
+  gloss: { specular: [0.45, 0.50, 0.55], specularPower: 64, emissiveBoost: 0.00, trimAlpha: 0.86 },
+  metallic: { specular: [0.90, 0.92, 0.95], specularPower: 128, emissiveBoost: 0.00, trimAlpha: 0.90 },
+  matte: { specular: [0.12, 0.12, 0.13], specularPower: 8, emissiveBoost: 0.00, trimAlpha: 0.70 },
+  neon: { specular: [0.50, 0.55, 0.60], specularPower: 32, emissiveBoost: 0.55, trimAlpha: 1.00 },
+  stealth: { specular: [0.20, 0.22, 0.25], specularPower: 16, emissiveBoost: 0.00, trimAlpha: 0.45 }
+};
+export const LIVERY_DEFS = {
+  stock: {},
+  taxi: { body: [0.98, 0.76, 0.12], trim: [1.00, 0.82, 0.20] },
+  shadow: { body: [0.09, 0.12, 0.18], trimDim: 0.35 },
+  racing: { trimBoost: 1.6 }
+};
+export const BODY_EMIS_BASE = [0.04, 0.05, 0.07];
+export function hexToRgb01(hex) {
+  const h = String(hex || '').replace('#', '');
+  const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+  if (!Number.isFinite(n)) return null;
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+function defaultFinishFor(spec) {
+  if (spec.isMicro) return 'matte';
+  if (spec.canFly) return 'metallic';
+  return 'gloss';
+}
+// Normalizes every accepted paint arg: undefined | [r,g,b] (legacy) | '#hex' | { color, finish, livery }.
+export function resolvePaint(spec, paint) {
+  const dflt = { color: (spec.color || [0.5, 0.5, 0.5]).slice(), finish: defaultFinishFor(spec), livery: 'stock' };
+  if (paint == null) return dflt;
+  if (Array.isArray(paint)) return { ...dflt, color: paint.slice(0, 3) };
+  if (typeof paint === 'string') return { ...dflt, color: hexToRgb01(paint) || dflt.color };
+  if (typeof paint === 'object') {
+    const out = { ...dflt, finish: paint.finish || dflt.finish, livery: paint.livery || 'stock' };
+    if (Array.isArray(paint.color)) out.color = paint.color.slice(0, 3);
+    else if (typeof paint.color === 'string') out.color = hexToRgb01(paint.color) || dflt.color;
+    if (!PAINT_FINISHES[out.finish]) out.finish = dflt.finish;
+    if (!LIVERY_DEFS[out.livery]) out.livery = 'stock';
+    return out;
+  }
+  return dflt;
+}
+// Livery = preset body/trim treatment using EXISTING mats only (no new meshes/materials).
+export function applyPaintFinish(bodyMat, trimMat, paint, spec) {
+  const fin = PAINT_FINISHES[paint.finish] || PAINT_FINISHES.gloss;
+  const liv = LIVERY_DEFS[paint.livery] || {};
+  let body = paint.color;
+  let trim = spec.glow;
+  if (paint.livery === 'taxi' || paint.livery === 'shadow') { body = liv.body; trim = liv.trim || spec.glow; }
+  bodyMat.diffuseColor.set(body[0], body[1], body[2]);
+  bodyMat.specularColor.set(fin.specular[0], fin.specular[1], fin.specular[2]);
+  bodyMat.specularPower = fin.specularPower;
+  bodyMat.emissiveColor.set(
+    BODY_EMIS_BASE[0] + body[0] * fin.emissiveBoost,
+    BODY_EMIS_BASE[1] + body[1] * fin.emissiveBoost,
+    BODY_EMIS_BASE[2] + body[2] * fin.emissiveBoost
+  );
+  if (trimMat) {
+    const boost = (liv.trimBoost || 1) * (liv.trimDim || 1);
+    trimMat.diffuseColor.set(trim[0], trim[1], trim[2]);
+    trimMat.emissiveColor.set(trim[0] * boost, trim[1] * boost, trim[2] * boost);
+    trimMat.alpha = Math.min(1, fin.trimAlpha);
+    if (liv.trimDim) trimMat.alpha = Math.min(1, fin.trimAlpha * liv.trimDim);
+  }
+  return paint;
+}
+export function getVehiclePaint(v) {
+  try { const c = v.bodyMat.diffuseColor; return [c.r, c.g, c.b]; } catch { return null; }
+}
+export function setVehiclePaint(v, rgb) {
+  if (!v || !v.bodyMat || !Array.isArray(rgb)) return;
+  v.bodyMat.diffuseColor.set(rgb[0], rgb[1], rgb[2]);
+  v.alarmOn = false;
+  v.heatLink = false;
+}
+
+// ---- Custom vehicle data model (static catalogs live in city-data.js) ----
+export const CUSTOM_CLASS_OF = (spec) => spec.canFly ? 'flyer' : !spec.isMicro ? 'car' : (spec.microStyle || 'board');
+export function defaultVehicleCustom(spec) {
+  const c = CUSTOM_CLASS_OF(spec);
+  const d = { paint: null, finish: 'gloss', neon: spec.glow ? null : 'neon-cyan', wheels: 'wheel-stock', perf: [] };
+  if (c === 'board') { d.deck = 'deck-stock'; d.grip = 'grip-black'; d.trucks = 'truck-stock'; d.rails = true; }
+  else { d.deck = null; d.grip = null; d.trucks = null; d.rails = false; }
+  return d;
+}
+export function normalizeVehicleCustom(spec, raw) {
+  const d = defaultVehicleCustom(spec);
+  if (!raw || typeof raw !== 'object') return d;
+  const o = { ...d };
+  for (const k of ['paint', 'finish', 'neon', 'wheels', 'deck', 'grip', 'trucks']) {
+    if (typeof raw[k] === 'string') o[k] = raw[k];
+  }
+  if (typeof raw.rails === 'boolean') o.rails = raw.rails;
+  if (Array.isArray(raw.perf)) o.perf = raw.perf.filter(x => typeof x === 'string').slice(0, 4);
+  else if (raw.perf && typeof raw.perf === 'object') o.perf = Object.values(raw.perf).filter(x => typeof x === 'string').slice(0, 4);
+  if (o.deck && CUSTOM_CLASS_OF(spec) !== 'board') o.deck = null;
+  return o;
+}
+// Stat derivation shared by tunedStats + effectiveVehicleStats (PERF_MODS delta form,
+// tolerant of a legacy { maxSpeed } multiplier shape).
+function statsWithMods(spec, baseMaxHp, perfIds) {
+  let maxSpeed = spec.maxSpeed, accel = spec.accel, turn = spec.turn, armorHp = 0;
+  const done = new Set();
+  for (const id of perfIds || []) {
+    if (done.has(id)) continue;
+    done.add(id);
+    const m = (PERF_MODS || []).find(x => x.id === id);
+    if (!m) continue;
+    const d = m.delta || m.mods || {};
+    if (m.slot === 'armor') { armorHp = Math.max(armorHp, d.maxHp || d.hp || 0); maxSpeed += (d.maxSpeed || 0); }
+    else if (m.mods && !m.delta) { if (d.maxSpeed) maxSpeed *= d.maxSpeed; if (d.accel) accel *= d.accel; if (d.turn) turn *= d.turn; }
+    else { maxSpeed += (d.maxSpeed || 0); accel += (d.accel || 0); turn += (d.turn || 0); }
+  }
+  return { maxSpeed: Math.max(8, maxSpeed), accel: Math.max(6, accel), turn: Math.max(0.8, turn), maxHp: (baseMaxHp || spec.hp) + armorHp };
+}
+export function tunedStats(spec, custom) {
+  const ids = Array.isArray(custom?.perf) ? custom.perf : (custom?.perf ? Object.values(custom.perf) : []);
+  const s = statsWithMods(spec, spec.hp, ids);
+  return { maxSpeed: s.maxSpeed, accel: s.accel, turn: s.turn, hp: s.maxHp };
+}
+const PERF_BY_ID = Object.fromEntries((PERF_MODS || []).map(m => [m.id, m]));
+export function perfTierOf(mods, slot) {
+  const s = String(slot);
+  let best = 0;
+  for (const id of Object.values(mods?.perf || {})) { const m = PERF_BY_ID[id]; if (m && m.slot === s) best = Math.max(best, m.tier || 0); }
+  return best;
+}
+export function effectiveVehicleStats(v) {
+  const s = v.spec;
+  const ids = Object.values(v?.mods?.perf || {});
+  const out = statsWithMods(s, v.baseMaxHp || s.hp, ids);
+  return { maxSpeed: out.maxSpeed, accel: out.accel, turn: out.turn, maxHp: out.maxHp };
+}
+
+// ---- Skateboard trucks + wheels (turn/grip/speed mults; boards only) ----
+export const BOARD_TRUCKS = [
+  { id: 'stock-cast', name: 'Stock Cast Trucks', price: 0, turnMult: 1.00, turnLowAdd: 0.00, gripMult: 1.00, carveAdd: 0, steerLagAdd: 0, track: 0.56, desc: 'Neutral baseline.' },
+  { id: 'carver-cx', name: 'Carver CX Surf', price: 220, turnMult: 1.18, turnLowAdd: 0.06, gripMult: 0.92, carveAdd: 0.3, steerLagAdd: -1, track: 0.64, desc: 'Loose carve/pump, less slide grip.' },
+  { id: 'street-tkp', name: 'Street TKP', price: 180, turnMult: 1.08, turnLowAdd: 0.04, gripMult: 1.08, carveAdd: 0, steerLagAdd: 2, track: 0.50, desc: 'Stable pop/grind platform.' },
+  { id: 'precision-dh', name: 'Precision DH', price: 350, turnMult: 0.85, turnLowAdd: 0.12, gripMult: 1.15, carveAdd: 0.1, steerLagAdd: 2, track: 0.60, desc: 'High-speed stability, sluggish low-speed.' }
+];
+export const BOARD_WHEEL_SETS = [
+  { id: 'street-54', name: 'Street 54mm', price: 0, dia: 0.30, speedMult: 1.00, accelMult: 1.05, gripMult: 0.95, coastAdd: -0.02, glow: [1.0, 0.62, 0.15], desc: 'Light pop wheels.' },
+  { id: 'cruiser-70', name: 'Cruiser 70mm', price: 120, dia: 0.34, speedMult: 1.08, accelMult: 0.97, gripMult: 1.05, coastAdd: 0.02, glow: [0.20, 1.0, 0.75], desc: 'Balanced urethane.' },
+  { id: 'terrain-105', name: 'All-Terrain 105mm', price: 300, dia: 0.42, speedMult: 1.15, accelMult: 0.88, gripMult: 1.12, coastAdd: 0.04, glow: [0.15, 0.95, 1.0], desc: 'Pneumatic; fast, slow to spool.' },
+  { id: 'led-60', name: 'LED Glow 60mm', price: 200, dia: 0.32, speedMult: 1.02, accelMult: 1.00, gripMult: 1.00, coastAdd: 0.00, glow: [1.0, 0.32, 0.80], desc: 'Cosmetic LED glow.' }
+];
+function isBoardRide(v) { return !!v && !!v.spec && !!v.spec.isMicro && v.spec.microStyle === 'board'; }
+export function boardTruckOf(v) {
+  const id = (v && v.truckId) || (v && v.spec && v.spec.id === 'eskate' ? 'street-tkp' : 'stock-cast');
+  return BOARD_TRUCKS.find(t => t.id === id) || BOARD_TRUCKS[0];
+}
+export function boardWheelOf(v) {
+  const id = (v && v.wheelId) || (v && v.spec && v.spec.id === 'esk8' ? 'cruiser-70' : 'street-54');
+  return BOARD_WHEEL_SETS.find(w => w.id === id) || BOARD_WHEEL_SETS[0];
+}
+
+// ---- AI customs roaming traffic tuning (stock specs + custom paint only; zero mesh churn) ----
+const CUSTOM_TRAFFIC = {
+  groundMax: 6, skyMax: 3, roamFraction: 0.18,
+  despawnGround: 380, despawnSky: 520, respawnMin: 140, respawnMax: 260,
+  sweepEvery: 0.5
+};
+const CUSTOM_PAINT_RGB = [
+  [0.13, 0.83, 0.93], [0.91, 0.47, 0.98], [0.98, 0.75, 0.14],
+  [0.94, 0.27, 0.27], [0.06, 0.09, 0.16], [0.96, 0.45, 0.71]
+];
+function customPaintRGB() {
+  if (Array.isArray(CUSTOM_PAINTS) && CUSTOM_PAINTS.length) {
+    const entry = CUSTOM_PAINTS[Math.floor(Math.random() * CUSTOM_PAINTS.length)];
+    const m = /^#([0-9a-f]{6})$/i.exec(entry.hex || '');
+    if (m) {
+      const n = parseInt(m[1], 16);
+      return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    }
+  }
+  return CUSTOM_PAINT_RGB[Math.floor(Math.random() * CUSTOM_PAINT_RGB.length)];
+}
+function countCustoms(list, canFly) {
+  let n = 0;
+  for (const v of list) {
+    if (!v.isCustom || v.driver === 'player') continue;
+    if (!!v.spec.canFly === !!canFly) n++;
+  }
+  return n;
+}
 
 // Skate-3 ground-arcade tuning for micro rides (additive lookup; cars never read it).
 // coast is a pow() base per second: larger = MORE momentum than the car 0.28 baseline.
@@ -230,10 +458,11 @@ export function createVehicleManager(scene, city) {
 
   function buildVehicleMesh(spec, paintColor, withRamp = false) {
     const root = new BABYLON.TransformNode('veh-' + spec.id, scene);
-    const bodyMat = mkMat('vbody-' + Math.random().toString(36).slice(2, 7), paintColor || spec.color, [0.04, 0.05, 0.07]);
+    const paint = resolvePaint(spec, paintColor);
+    const bodyMat = mkMat('vbody-' + Math.random().toString(36).slice(2, 7), paint.color, BODY_EMIS_BASE);
     const trimMat = mkMat('vtrim-' + Math.random().toString(36).slice(2, 7), spec.glow, spec.glow);
-    trimMat.alpha = 0.86;
     trimMat.backFaceCulling = false;
+    applyPaintFinish(bodyMat, trimMat, paint, spec);
 
     const part = (mesh, m, x, y, z) => {
       mesh.parent = root;
@@ -400,7 +629,7 @@ export function createVehicleManager(scene, city) {
       m.doNotSyncBoundingInfo = true;
     }
 
-    return { root, bodyMat, trimMat, sirenL, sirenR, taxiSign, tailLights, boostFlames, hoverPods, rotorDiscs: hoverPods, wheels, frontBar, rearBar, underglow, damageGlow };
+    return { root, bodyMat, trimMat, paint, sirenL, sirenR, taxiSign, tailLights, boostFlames, hoverPods, rotorDiscs: hoverPods, wheels, frontBar, rearBar, underglow, damageGlow };
   }
 
   // Micro-ride mesh kit: one parametrized builder for all 9 micro specs
@@ -644,6 +873,296 @@ export function createVehicleManager(scene, city) {
     return { root, bodyMat, trimMat, sirenL: null, sirenR: null, taxiSign: null, tailLights, boostFlames, hoverPods, rotorDiscs: (style === 'hover' ? [] : hoverPods), wheels, frontBar: null, rearBar: null, underglow, damageGlow, micro };
   }
 
+  // Slice T-custom: visual applicators (all additive; zero new StandardMaterials —
+  // overlays reuse the per-vehicle bodyMat/trimMat or shared kit mats, every new
+  // mesh is isPickable=false with frozen statics, statics never move per-frame).
+  function snapshotBoardBase(v) {
+    if (!v?.micro || v.micro.finishBase) return;
+    v.micro.finishBase = {
+      body: [v.bodyMat.diffuseColor.r, v.bodyMat.diffuseColor.g, v.bodyMat.diffuseColor.b],
+      bodySpec: [v.bodyMat.specularColor.r, v.bodyMat.specularColor.g, v.bodyMat.specularColor.b],
+      trim: [v.trimMat.emissiveColor.r, v.trimMat.emissiveColor.g, v.trimMat.emissiveColor.b],
+      trimDiff: [v.trimMat.diffuseColor.r, v.trimMat.diffuseColor.g, v.trimMat.diffuseColor.b]
+    };
+    v.micro.finishNodes = [];
+  }
+  function clearBoardFinishNodes(v) {
+    for (const n of (v?.micro?.finishNodes || [])) { try { n.dispose(); } catch { /* ignore */ } }
+    if (v?.micro) v.micro.finishNodes = [];
+  }
+  function getBoardFinish(v) {
+    return v?.boardFinish || { finishId: null, railId: 'rail-stock', stickerId: 'sticker-none' };
+  }
+  // finish/rail/sticker rows come from city-data BOARD_* catalogs (or null).
+  // Boards + hovers accept finish+sticker; rails are boards-only.
+  function applyBoardFinish(v, { finish = null, rail = null, sticker = null } = {}) {
+    if (!v || !v.spec?.isMicro || !v.micro?.deckTilt) return false;
+    snapshotBoardBase(v);
+    clearBoardFinishNodes(v);
+    const base = v.micro.finishBase;
+    const isHover = v.spec.microStyle === 'hover';
+    if (finish && finish.color) {
+      v.bodyMat.diffuseColor.set(finish.color[0], finish.color[1], finish.color[2]);
+      const s = finish.spec ?? 0.45;
+      v.bodyMat.specularColor.set(s, s, s);
+    } else {
+      v.bodyMat.diffuseColor.set(base.body[0], base.body[1], base.body[2]);
+      v.bodyMat.specularColor.set(base.bodySpec[0], base.bodySpec[1], base.bodySpec[2]);
+    }
+    if (finish?.trimBoost) v.trimMat.emissiveColor.set(finish.trimBoost[0], finish.trimBoost[1], finish.trimBoost[2]);
+    else if (rail?.color && !isHover) {
+      v.trimMat.emissiveColor.set(rail.color[0], rail.color[1], rail.color[2]);
+      v.trimMat.diffuseColor.set(rail.color[0], rail.color[1], rail.color[2]);
+    } else {
+      v.trimMat.emissiveColor.set(base.trim[0], base.trim[1], base.trim[2]);
+      v.trimMat.diffuseColor.set(base.trimDiff[0], base.trimDiff[1], base.trimDiff[2]);
+    }
+    // Rails: additive side strips over the deck edge (eskate already has trimMat
+    // rails underneath; overlays sit outboard so both read as one rail).
+    if (!isHover && rail?.color && rail.id !== 'rail-stock') {
+      const deckW = v.spec.microStyle === 'scoot' ? 0.42 : v.spec.w;
+      const deckL = v.spec.microStyle === 'scoot' ? 1.15 : v.spec.l;
+      for (const sx of [-1, 1]) {
+        const m = BABYLON.MeshBuilder.CreateBox('mfinish-rail', { width: 0.06, height: 0.07, depth: deckL * 0.9 }, scene);
+        m.parent = v.micro.deckTilt;
+        m.material = v.trimMat;
+        m.position.set(sx * (deckW * 0.5 + 0.06), 0.05, 0);
+        m.isPickable = false;
+        m.freezeNormals(); m.doNotSyncBoundingInfo = true;
+        v.micro.finishNodes.push(m);
+      }
+    }
+    // Stickers: thin slap boxes on the deck top face, reusing shared kit mats
+    // (never tinted, never created) so no new materials are allocated.
+    if (sticker && sticker.count > 0 && sticker.color) {
+      const stMat = sticker.id === 'sticker-blossom' ? boostPinkMat : sticker.id === 'sticker-ghost' ? headGlowMat : taxiSignMat;
+      const deckL = v.spec.microStyle === 'scoot' ? 1.15 : v.spec.l;
+      const deckW = v.spec.microStyle === 'scoot' ? 0.42 : v.spec.w;
+      const slots = sticker.count >= 2 ? [deckL * 0.22, -deckL * 0.22] : [0];
+      for (const z of slots) {
+        const m = BABYLON.MeshBuilder.CreateBox('mfinish-sticker', { width: Math.min(0.3, deckW * 0.5), height: 0.015, depth: 0.3 }, scene);
+        m.parent = v.micro.deckTilt;
+        m.material = stMat;
+        m.position.set(0, 0.072, z);
+        m.rotation.y = z >= 0 ? 0.18 : -0.18;
+        m.isPickable = false;
+        m.freezeNormals(); m.doNotSyncBoundingInfo = true;
+        v.micro.finishNodes.push(m);
+      }
+    }
+    v.boardFinish = { finishId: finish?.id || null, railId: rail?.id || 'rail-stock', stickerId: sticker?.id || 'sticker-none' };
+    return true;
+  }
+  // Visual kit: rescale board wheels to the selected diameter, set truck stance,
+  // and tint the per-vehicle trimMat (strip + edge + underglow share it — no new materials).
+  function applyBoardKitToVehicle(v) {
+    if (!isBoardRide(v) || !v.wheels || !v.trimMat) return;
+    const T = boardTruckOf(v), W = boardWheelOf(v);
+    for (const w of v.wheels) {
+      const cur = w.pivot.position.y > 0 ? w.pivot.position.y * 2 : W.dia;
+      const s = W.dia / cur;
+      if (w.mesh && w.mesh.scaling && typeof w.mesh.scaling.set === 'function') w.mesh.scaling.set(s, s, s);
+      w.pivot.position.y = W.dia * 0.5;
+      const sx = Math.sign(w.pivot.position.x) || 1;
+      w.pivot.position.x = sx * (T.track / 2);
+    }
+    try {
+      v.trimMat.emissiveColor.set(W.glow[0], W.glow[1], W.glow[2]);
+      v.trimMat.diffuseColor.set(W.glow[0], W.glow[1], W.glow[2]);
+    } catch { /* headless/material-mock safe */ }
+  }
+  // Applies a normalized custom descriptor onto a live vehicle (paint + hull).
+  function applyVehicleCustom(v) {
+    const c = v.custom || (v.custom = normalizeVehicleCustom(v.spec, null));
+    if (c.paint && v.bodyMat) {
+      const p = (CUSTOM_PAINTS || []).find(x => x.id === c.paint);
+      if (p) { const rgb = hexToRgb01(p.hex); if (rgb) setVehiclePaint(v, rgb); }
+    }
+    if (c.neon && c.neon !== 'neon-none' && v.trimMat) {
+      const n = [{ id: 'neon-cyan', hex: '#22d3ee' }, { id: 'neon-magenta', hex: '#e879f9' }, { id: 'neon-gold', hex: '#fbbf24' }].find(x => x.id === c.neon);
+      if (n) { const rgb = hexToRgb01(n.hex); if (rgb) v.trimMat.emissiveColor.set(rgb[0], rgb[1], rgb[2]); }
+    }
+    v.customFinish = c.finish || 'gloss';
+    v.customDeck = c.deck; v.customGrip = c.grip; v.customTrucks = c.trucks; v.customRails = c.rails; v.customWheels = c.wheels;
+    const t = tunedStats(v.spec, c);
+    v.maxHp = Math.round(t.hp);
+    v.hp = Math.min(v.hp, v.maxHp);
+  }
+  function clearSlotMeshes(v, slot) {
+    v.customNodes = v.customNodes || {};
+    const arr = v.customNodes[slot] || [];
+    for (const m of arr) { try { m.dispose(); } catch { /* ignore */ } }
+    v.customNodes[slot] = [];
+  }
+  function trackNode(v, slot, m) {
+    v.customNodes = v.customNodes || {};
+    (v.customNodes[slot] = v.customNodes[slot] || []).push(m);
+    return m;
+  }
+  function applyCustomizationVisuals(v) {
+    const vis = v.mods?.visual || {};
+    const spec = v.spec;
+    for (const slot of ['wheels', 'spoiler', 'neon', 'armor']) clearSlotMeshes(v, slot);
+    // Wheels: trim rings on each wheel pivot (cars/flyers) reusing bodyMat/trimMat.
+    if (vis.wheels) {
+      const isHalo = vis.wheels === 'wheels-halo';
+      for (const w of (v.wheels || [])) {
+        const ring = BABYLON.MeshBuilder.CreateTorus('cust-ring', { diameter: 0.74, thickness: isHalo ? 0.09 : 0.05, tessellation: 12 }, scene);
+        ring.parent = w.pivot || v.root;
+        ring.material = isHalo ? v.trimMat : v.bodyMat;
+        ring.rotation.y = Math.PI / 2;
+        ring.isPickable = false;
+        ring.freezeNormals(); ring.doNotSyncBoundingInfo = true;
+        trackNode(v, 'wheels', ring);
+      }
+    }
+    // Spoiler (cars/flyers only; rejected for micro at purchase, guarded here too).
+    if (vis.spoiler && !spec.isMicro) {
+      const gt = vis.spoiler === 'spoiler-gt';
+      const blade = BABYLON.MeshBuilder.CreateBox('cust-spoil', { width: spec.w * 0.78, height: gt ? 0.1 : 0.08, depth: gt ? 0.5 : 0.3 }, scene);
+      blade.parent = v.root; blade.material = v.bodyMat;
+      blade.position.set(0, spec.h * (gt ? 1.25 : 1.16), -spec.l * 0.48);
+      blade.isPickable = false;
+      blade.freezeNormals(); blade.doNotSyncBoundingInfo = true;
+      trackNode(v, 'spoiler', blade);
+      if (gt) {
+        for (const sx of [-1, 1]) {
+          const strut = BABYLON.MeshBuilder.CreateBox('cust-strut', { width: 0.09, height: 0.34, depth: 0.12 }, scene);
+          strut.parent = v.root; strut.material = v.bodyMat;
+          strut.position.set(sx * spec.w * 0.3, spec.h * 1.05, -spec.l * 0.48);
+          strut.isPickable = false;
+          strut.freezeNormals(); strut.doNotSyncBoundingInfo = true;
+          trackNode(v, 'spoiler', strut);
+        }
+      }
+    }
+    // Neon: tint the per-vehicle trimMat in place (trim strip + underglow share it).
+    if (vis.neon && v.neonColor && v.trimMat) {
+      v.trimMat.emissiveColor.set(v.neonColor[0], v.neonColor[1], v.neonColor[2]);
+      v.trimMat.diffuseColor.set(v.neonColor[0], v.neonColor[1], v.neonColor[2]);
+    }
+    // Armor shell: side plates scale with armor tier, reusing bodyMat.
+    const armorTier = perfTierOf(v.mods, 'armor');
+    if (armorTier > 0) {
+      for (const sx of [-1, 1]) {
+        const plate = BABYLON.MeshBuilder.CreateBox('cust-armor', { width: 0.1, height: 0.3 + 0.12 * armorTier, depth: spec.l * 0.5 }, scene);
+        plate.parent = v.root; plate.material = v.bodyMat;
+        plate.position.set(sx * (spec.w * 0.5 + 0.06), spec.h * 0.45, 0);
+        plate.isPickable = false;
+        plate.freezeNormals(); plate.doNotSyncBoundingInfo = true;
+        trackNode(v, 'armor', plate);
+      }
+    }
+  }
+  function buyPerfModOnVehicle(v, modId) {
+    const m = PERF_BY_ID[modId];
+    if (!m || m.slot === '__none') return { ok: false, reason: 'unknown' };
+    const cur = v.mods.perf[m.slot];
+    if (cur === modId) return { ok: false, reason: 'owned' };
+    if (m.requires && cur !== m.requires) return { ok: false, reason: 'requires:' + m.requires };
+    if (m.slot === 'spoiler') return { ok: false, reason: 'visual-only' };
+    v.mods.perf[m.slot] = modId;
+    if (m.slot === 'armor') {
+      const eff = effectiveVehicleStats(v);
+      const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 1;
+      v.maxHp = eff.maxHp;
+      v.hp = Math.round(v.maxHp * ratio);
+      applyCustomizationVisuals(v);
+    }
+    return { ok: true, mod: m };
+  }
+  function buyVisualOnVehicle(v, partId, paintRGB) {
+    if (partId === 'neon-kit') { v.mods.visual.neon = 'neon-kit'; if (paintRGB) v.neonColor = paintRGB.slice(); applyCustomizationVisuals(v); return { ok: true }; }
+    if (partId === 'armor-shell') return { ok: false, reason: 'auto' };
+    const slot = partId.startsWith('wheels') ? 'wheels' : partId.startsWith('spoiler') ? 'spoiler' : null;
+    if (!slot) return { ok: false, reason: 'unknown' };
+    if (slot === 'spoiler' && v.spec.isMicro) return { ok: false, reason: 'no-spoiler-on-micro' };
+    v.mods.visual[slot] = partId;
+    applyCustomizationVisuals(v);
+    return { ok: true };
+  }
+  function spawnCustomVehicle(typeId, x, z, rotY = 0, ai = true, startY = null) {
+    const fly = (VEHICLE_TYPES.find(s => s.id === typeId) || {}).canFly === true;
+    const cap = fly ? CUSTOM_TRAFFIC.skyMax : CUSTOM_TRAFFIC.groundMax;
+    const cur = countCustoms(vehicles, fly);
+    if (ai && cur >= cap) return null; // perf cap: recycle, don't grow
+    const v = spawnVehicle(typeId, x, z, rotY, ai, startY, { paintColor: customPaintRGB() });
+    if (!v) return null;
+    v.isCustom = true;
+    return v;
+  }
+  function seedCustomTraffic() {
+    // Parked showcase customs next to the starter fleet (ai=false => never recycled, enterable as usual).
+    const parked = [
+      ['sports', 20, 28], ['coupe', -14, 26], ['suv', 126, -112],
+      ['sky_coupe', 8, 32], ['sky_taxi', -24, 36]
+    ];
+    for (const [type, x, z] of parked) {
+      const v = spawnVehicle(type, x, z, Math.PI / 2, false, null, { paintColor: customPaintRGB() });
+      if (v) { v.isCustom = true; v.isCustomParked = true; }
+    }
+    // Convert a slice of already-spawned stock AI into roaming customs (no new meshes).
+    let groundBudget = CUSTOM_TRAFFIC.groundMax, skyBudget = CUSTOM_TRAFFIC.skyMax;
+    for (const v of vehicles) {
+      if (groundBudget <= 0 && skyBudget <= 0) break;
+      if (!v.ai || v.driver === 'player' || v.isRampTruck || v.isCustom) continue;
+      if (v.spec.canFly && skyBudget > 0) {
+        v.bodyMat.diffuseColor.set(...customPaintRGB());
+        v.isCustom = true; skyBudget--;
+      } else if (!v.spec.canFly && skyBudget >= 0 && groundBudget > 0 && Math.random() < 0.35) {
+        v.bodyMat.diffuseColor.set(...customPaintRGB());
+        v.isCustom = true; groundBudget--;
+      }
+    }
+  }
+  function recycleFarTraffic(playerPos, playerVehicle, wantedLevel) {
+    for (const v of vehicles) {
+      if (!v.ai || v === playerVehicle || v.isRampTruck) continue;
+      if (!v.driver || v.driver === 'player') continue; // parked/empty never recycled
+      if (v.driver === 'police' && wantedLevel >= (v.spec.canFly ? 3 : 2)) continue; // active chaser
+      const fly = !!v.spec.canFly;
+      const dx = v.pos.x - playerPos.x, dz = v.pos.z - playerPos.z;
+      const dist = Math.hypot(dx, dz);
+      const limit = fly ? CUSTOM_TRAFFIC.despawnSky : CUSTOM_TRAFFIC.despawnGround;
+      if (dist < limit) continue;
+      // Teleport-recycle to a road-graph node in a ring around the player.
+      let node = null;
+      for (let tries = 0; tries < 8; tries++) {
+        const c = nodes[Math.floor(Math.random() * nodes.length)];
+        if (!c || !c.neighbors || !c.neighbors.length) continue;
+        const d = Math.hypot(c.x - playerPos.x, c.z - playerPos.z);
+        if (d >= CUSTOM_TRAFFIC.respawnMin && d <= CUSTOM_TRAFFIC.respawnMax + 160) { node = c; break; }
+      }
+      if (!node || !node.neighbors.length) continue;
+      const next = nodes[node.neighbors[Math.floor(Math.random() * node.neighbors.length)]];
+      if (!next) continue;
+      const lane = fly ? null : getTrafficLane(node, next);
+      const t = 0.15 + Math.random() * 0.6;
+      v.pos.set(
+        node.x + (next.x - node.x) * t + (lane ? lane.offsetX : 0),
+        fly ? (v.cruiseY || v.spec.cruiseY || 24) : 0.2,
+        node.z + (next.z - node.z) * t + (lane ? lane.offsetZ : 0)
+      );
+      v.prevNode = node.id;
+      v.targetNode = next;
+      v.rotY = Math.atan2(next.x - node.x, next.z - node.z);
+      v.speed = 0; v.vel.set(0, 0, 0);
+      v.panicTimer = 0; v.overtakeT = 0; v.overtakeWait = 0; v.leadSpeed = Infinity;
+      v.root.position.copyFrom(v.pos);
+      v.root.rotation.y = v.rotY;
+      // Refresh the custom mix without growing the pool.
+      if (!v.isCustom && Math.random() < CUSTOM_TRAFFIC.roamFraction) {
+        const cur = countCustoms(vehicles, fly);
+        const cap = fly ? CUSTOM_TRAFFIC.skyMax : CUSTOM_TRAFFIC.groundMax;
+        if (cur < cap) {
+          v.bodyMat.diffuseColor.set(...customPaintRGB());
+          v.isCustom = true;
+        }
+      }
+    }
+  }
+  let vCustomSweepT = 0;
+
   // Slice 2: shared police/taxi/alarm strobe callback (additive; preserves prior siren gating).
   function animateEmergencyLights(v, t, wantedLevel) {
     if (v.sirenL && v.sirenR) {
@@ -671,10 +1190,20 @@ export function createVehicleManager(scene, city) {
         ? (ai ? (spec.cruiseY || 24) + (vehicles.length % 3) * 4.5 : 0.85)
         : 0.2;
     const v = {
-      id: vehicles.length,
+      id: vehicles.length, // runtime row index only — never persisted; use uid
+      uid: opts.uid || ('wild:' + spec.id + ':' + (wildSeq++)),
       spec,
       root: visual.root,
       bodyMat: visual.bodyMat,
+      trimMat: visual.trimMat,
+      paint: visual.paint || null,
+      baseMaxHp: spec.hp,
+      mods: (opts.mods && typeof opts.mods === 'object') ? { perf: { ...(opts.mods.perf || {}) }, visual: { ...(opts.mods.visual || {}) } } : { perf: {}, visual: {} },
+      neonColor: opts.neonColor || null,
+      custom: normalizeVehicleCustom(spec, opts.custom || null),
+      boardFinish: null,
+      truckId: opts.truckId || null,
+      wheelId: opts.wheelId || null,
       sirenL: visual.sirenL,
       sirenR: visual.sirenR,
       taxiSign: visual.taxiSign,
@@ -742,6 +1271,12 @@ export function createVehicleManager(scene, city) {
       steerSm: 0, pushT: Math.random(), pumpPrev: 0, pumpCd: 0, carveSm: 0,
       trick: trickState()
     };
+    if (v.spec.isMicro && v.spec.microStyle === 'board') applyBoardKitToVehicle(v);
+    if (opts.boardFinish) applyBoardFinish(v, opts.boardFinish);
+    if (v.mods && (Object.keys(v.mods.perf).length || Object.keys(v.mods.visual).length || v.neonColor)) applyCustomizationVisuals(v);
+    if (opts.customPaint && !v.custom.paint) v.custom.paint = null;
+    applyVehicleCustom(v);
+    if (opts.custom) v.hp = v.maxHp;
     if (opts.rampTruck) {
       v.isRampTruck = true;
       v.rampRoute = opts.rampTruck.route;
@@ -771,31 +1306,17 @@ export function createVehicleManager(scene, city) {
   }
 
   // Spawn curated starter cars near the National Mall / Launchpad + living DC AI traffic!
-  // Parked regular ground cars ready to hop into right away
-  spawnVehicle('coupe', -8, 26, Math.PI / 2, false);
-  spawnVehicle('sports', 14, 28, Math.PI / 2, false);
-  spawnVehicle('taxi', -26, 28, -Math.PI / 2, false);
-  spawnVehicle('police', -36, 48, 0, false);
-  spawnVehicle('suv', 120, -112, 0, false);
-  spawnVehicle('sports', -132, 86, Math.PI / 2, false);
-
-  // Parked micro rides (player-only; kept out of AI traffic pools).
-  spawnVehicle('bike', -12, 22, Math.PI / 2, false);
-  spawnVehicle('ebike', -4, 22, Math.PI / 2, false);
-  spawnVehicle('escooter', 4, 22, Math.PI / 2, false);
-  spawnVehicle('scooter', 8, 24, Math.PI / 2, false);
-  spawnVehicle('esk8', 20, 24, Math.PI / 2, false);
-  spawnVehicle('eskate', 24, 22, Math.PI / 2, false);
-  spawnVehicle('hoverboard', -14, 30, Math.PI / 2, false);
-  spawnVehicle('hoverbike', 10, 32, Math.PI / 2, false);
-  spawnVehicle('hover_surf', 18, 32, Math.PI / 2, false);
-
-  // Parked flying cars (VTOL Spinners) ready to lift off right away!
-  spawnVehicle('sky_coupe', 2, 32, Math.PI / 2, false);
-  spawnVehicle('sky_taxi', -18, 36, -Math.PI / 2, false);
-  spawnVehicle('sky_sports', 620, -640, -Math.PI / 4, false);
-  spawnVehicle('sky_sports', -110, 26, Math.PI / 2, false);
-  spawnVehicle('sky_police', -36, 62, 0, false);
+  // Same 20 parked player-enterable rides at the same coordinates (uid-tagged for
+  // save-stable ownership); ambient steals stay bare spawnVehicle calls below.
+  const starterVehicleIds = [];
+  const parkStarter = (typeId, x, z, rotY, uid) => {
+    const v = spawnVehicle(typeId, x, z, rotY, false, null, uid ? { uid } : {});
+    // Starter fleet grant = 1 car + 1 VTOL + all 9 micros; police/taxi/suv/sky
+    // variants stay ambient stealables (hotwire/hijack path unchanged).
+    if (STARTER_FLEET_TYPE_IDS.includes(typeId)) starterVehicleIds.push(v.id);
+    return v;
+  };
+  for (const s of FLEET_STARTER) parkStarter(s.typeId, s.x, s.z, s.rotY, s.uid);
 
   // 42 Regular AI Traffic Vehicles cruising the full L'Enfant grid
   const trafficPool = ['sedan', 'taxi', 'coupe', 'suv', 'van', 'sports', 'police', 'pickup', 'muscle'];
@@ -832,6 +1353,8 @@ export function createVehicleManager(scene, city) {
     v.targetNode = next;
   }
 
+  seedCustomTraffic();
+
   // Moving stunt haulers carry a solid, visibly inclined rear ramp. They follow
   // authored DC routes so their launch decks are easy to find while exploring.
   for (const [index, route] of RAMP_TRUCK_ROUTES.slice(0, 2).entries()) {
@@ -845,15 +1368,26 @@ export function createVehicleManager(scene, city) {
     truck.occupied = false;
   }
 
+  // opts.paint ([r,g,b] triple, '#hex', or { color, finish, livery }) = explicit
+  // garage/fleet choice; absent = legacy random Pay'n'Cloak roll. opts.repair
+  // (default true) restores hull; cloak flow keeps calling resprayVehicle(v).
   function resprayVehicle(v, opts = {}) {
-    if (!v) return;
-    const { repair = true } = opts;
-    const colors = [
-      [0.10, 0.82, 1.0], [1.0, 0.24, 0.56], [0.22, 0.96, 0.45],
-      [1.0, 0.72, 0.12], [0.65, 0.32, 1.0], [0.95, 0.95, 0.98]
-    ];
-    const c = colors[Math.floor(Math.random() * colors.length)];
-    v.bodyMat.diffuseColor.set(c[0], c[1], c[2]);
+    if (!v || !v.bodyMat) return;
+    const { repair = true, paint, paintColor, color, finish, livery } = opts;
+    let paintRec;
+    const explicit = paint !== undefined ? paint : (paintColor !== undefined ? paintColor : (color !== undefined || finish !== undefined || livery !== undefined ? { color, finish, livery } : undefined));
+    if (explicit !== undefined) {
+      paintRec = resolvePaint(v.spec, explicit);
+    } else {
+      const colors = [
+        [0.10, 0.82, 1.0], [1.0, 0.24, 0.56], [0.22, 0.96, 0.45],
+        [1.0, 0.72, 0.12], [0.65, 0.32, 1.0], [0.95, 0.95, 0.98]
+      ];
+      const c = colors[Math.floor(Math.random() * colors.length)];
+      paintRec = { color: c, finish: (v.paint && v.paint.finish) || defaultFinishFor(v.spec), livery: (v.paint && v.paint.livery) || 'stock' };
+    }
+    applyPaintFinish(v.bodyMat, v.trimMat || null, paintRec, v.spec);
+    v.paint = paintRec;
     if (repair) {
       v.hp = v.maxHp;
       if (v.damageGlow) v.damageGlow.isVisible = false;
@@ -1031,6 +1565,11 @@ export function createVehicleManager(scene, city) {
       if (hooks.audio) audioHook = hooks.audio;
       if (hooks.worldSys) worldSysHook = hooks.worldSys;
     }
+    vCustomSweepT += dt;
+    if (vCustomSweepT >= CUSTOM_TRAFFIC.sweepEvery) {
+      vCustomSweepT = 0;
+      recycleFarTraffic(playerPos, playerVehicle, wantedLevel);
+    }
     // Pulse shared dark-orange hood damage material
     const dmgPulse = 0.5 + 0.5 * Math.sin(t * 8.5);
     damageMat.emissiveColor.set(0.68 + dmgPulse * 0.42, 0.18 + dmgPulse * 0.18, 0.02 + dmgPulse * 0.03);
@@ -1077,13 +1616,14 @@ export function createVehicleManager(scene, city) {
         if (boosting) v.boost = Math.max(0, v.boost - dt * 0.36);
         else v.boost = Math.min(1, v.boost + dt * 0.18);
 
-        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * (boosting ? 1.42 : 1.0);
-        const acc = v.spec.accel * powerFactorFromHull * (boosting ? 1.7 : 1.0);
+        const EFFFLY = effectiveVehicleStats(v);
+        const maxSpd = EFFFLY.maxSpeed * speedFactorFromHull * (boosting ? 1.42 : 1.0);
+        const acc = EFFFLY.accel * powerFactorFromHull * (boosting ? 1.7 : 1.0);
 
         if (throttle > 0) {
           v.speed = Math.min(maxSpd, v.speed + acc * dt);
         } else if (throttle < 0) {
-          v.speed = Math.max(-v.spec.maxSpeed * speedFactorFromHull * 0.42, v.speed - acc * 1.15 * dt);
+          v.speed = Math.max(-EFFFLY.maxSpeed * speedFactorFromHull * 0.42, v.speed - acc * 1.15 * dt);
         } else {
           // Smooth air-drag damping to hover
           v.speed *= Math.pow(0.32, dt);
@@ -1094,7 +1634,7 @@ export function createVehicleManager(scene, city) {
         const speedFactor = Math.min(1, Math.abs(v.speed) / 14);
         const dirSign = v.speed >= -0.5 ? 1 : -1;
         const yawFactor = 0.65 + 0.35 * speedFactor;
-        v.rotY += steer * v.spec.turn * yawFactor * dirSign * dt;
+        v.rotY += steer * EFFFLY.turn * yawFactor * dirSign * dt;
         v.steerVis = steer * 0.45;
 
         const fx = Math.sin(v.rotY);
@@ -1163,7 +1703,6 @@ export function createVehicleManager(scene, city) {
         if (v.nearMissCd > 0) v.nearMissCd = Math.max(0, v.nearMissCd - dt);
 
         const throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
-        v.lastThrottle = throttle;
         const steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
         const drifting = controls.handbrake;
         const boosting = controls.boost && boostAvailable && throttle > 0;
@@ -1200,6 +1739,17 @@ export function createVehicleManager(scene, city) {
         }
 
         const MT = v.spec.isMicro ? microTune(v) : null;
+        // Board-kit + perf-mod multipliers (1.0 for stock rides, so old-car feel is unchanged).
+        const BOARDK = (v.spec.isMicro && v.spec.microStyle === 'board')
+          ? { T: boardTruckOf(v), W: boardWheelOf(v) } : null;
+        const PEFFG = effectiveVehicleStats(v);
+        const pSpdG = v.spec.maxSpeed > 0 ? PEFFG.maxSpeed / v.spec.maxSpeed : 1;
+        const pAccG = v.spec.accel > 0 ? PEFFG.accel / v.spec.accel : 1;
+        const pTrnG = v.spec.turn > 0 ? PEFFG.turn / v.spec.turn : 1;
+        const bTurnG = BOARDK ? BOARDK.T.turnMult : 1;
+        const bGripG = BOARDK ? BOARDK.T.gripMult * BOARDK.W.gripMult : 1;
+        const bSpdG = BOARDK ? BOARDK.W.speedMult : 1;
+        const bAccG = BOARDK ? BOARDK.W.accelMult : 1;
         // FEEL + T1 unified micro hop/ollie: single jump rising-edge for trick rides only.
         // Space doubles as handbrake: tap = ollie/hop, hold = drift (intended).
         if (v.microHopCd > 0) v.microHopCd = Math.max(0, v.microHopCd - dt);
@@ -1280,8 +1830,8 @@ export function createVehicleManager(scene, city) {
             }
           }
         }
-        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * surf.maxSpeedMult * (boosting ? 1.40 : 1.0) * (drafting ? 1.14 : 1.0);
-        let acc = v.spec.accel * powerFactorFromHull * (boosting ? 1.72 : 1.0) * (drafting ? 1.20 : 1.0);
+        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * surf.maxSpeedMult * (boosting ? 1.40 : 1.0) * (drafting ? 1.14 : 1.0) * bSpdG * pSpdG;
+        let acc = v.spec.accel * powerFactorFromHull * (boosting ? 1.72 : 1.0) * (drafting ? 1.20 : 1.0) * bAccG * pAccG;
         if (MT && MT.soft && throttle > 0) acc *= (0.55 + 0.45 * Math.min(1, Math.abs(v.speed) / 12)); // ebike torque-soft launch, full pull at speed
 
         if (MT && !MT.powered && throttle > 0 && v.grounded) {
@@ -1292,10 +1842,10 @@ export function createVehicleManager(scene, city) {
         } else if (throttle > 0) {
           v.speed = Math.min(maxSpd, v.speed + acc * dt);
         } else if (throttle < 0) {
-          v.speed = Math.max(-v.spec.maxSpeed * speedFactorFromHull * 0.42, v.speed - acc * 1.18 * dt);
+          v.speed = Math.max(-v.spec.maxSpeed * speedFactorFromHull * 0.42 * pSpdG, v.speed - acc * 1.18 * dt);
         } else {
           // Natural coasting friction (micro keeps momentum: own coast base)
-          v.speed *= Math.pow(MT ? MT.coast : 0.28, dt);
+          v.speed *= Math.pow(MT ? MT.coast + (BOARDK ? BOARDK.W.coastAdd : 0) : 0.28, dt);
           if (Math.abs(v.speed) < 0.2) v.speed = 0;
         }
         if (MT && throttle <= 0 && v.grounded) {
@@ -1305,21 +1855,21 @@ export function createVehicleManager(scene, city) {
           if (flip && v.pumpCd <= 0 && (MT.pump || 0) > 0) { v.speed = Math.min(maxSpd, v.speed + MT.pump * 2.6); v.pumpCd = 0.38; if (hooks.onRideTrick) hooks.onRideTrick({ trick: 'pump', pos: v.pos }); }
           v.pumpPrev = steer;
           // Carve retention: smooth sustained lean scrubs less than the shared handbrake drag below.
-          if ((MT.carve || 0) > 0 && Math.abs(v.steerSm || 0) > 0.15 && !drifting) v.speed *= Math.pow(0.985, -MT.carve * dt * 10 * 0.1);
+          if ((MT.carve || 0) > 0 && Math.abs(v.steerSm || 0) > 0.15 && !drifting) v.speed *= Math.pow(0.985, -(MT.carve + (BOARDK ? BOARDK.T.carveAdd : 0)) * dt * 10 * 0.1);
         }
 
         if (drifting) v.speed *= Math.pow(0.52, dt);
 
         // Weight-shift steering: smoothed steer per micro ride; speed-sensitive turn bleeds at speed.
-        if (MT) { v.steerSm += (steer - v.steerSm) * Math.min(1, dt * MT.steerLag); } else { v.steerSm = steer; }
+        if (MT) { v.steerSm += (steer - v.steerSm) * Math.min(1, dt * (MT.steerLag + (BOARDK ? BOARDK.T.steerLagAdd : 0))); } else { v.steerSm = steer; }
         const effSteer = MT ? v.steerSm : steer;
         // Steering scales with speed & reverses when backing up
         const speedFactor = MT
-          ? Math.min(1, Math.abs(v.speed) / 8) * (MT.turnLow + (1 - MT.turnLow) * Math.exp(-Math.abs(v.speed) / MT.turnFall))
+          ? Math.min(1, Math.abs(v.speed) / 8) * ((MT.turnLow + (BOARDK ? BOARDK.T.turnLowAdd : 0)) + (1 - (MT.turnLow + (BOARDK ? BOARDK.T.turnLowAdd : 0))) * Math.exp(-Math.abs(v.speed) / MT.turnFall))
           : Math.min(1, Math.abs(v.speed) / 8);
         const dirSign = v.speed >= -0.2 ? 1 : -1;
         const turnRate = MT
-          ? v.spec.turn * (drifting ? 1.48 * (MT.slide || 1.0) : 1.0) * (v.spec.microStyle === 'hover' && Math.abs(v.speed) > 25 ? (MT.bank || 1.0) : 1.0)
+          ? v.spec.turn * bTurnG * pTrnG * (drifting ? 1.48 * (MT.slide || 1.0) : 1.0) * (v.spec.microStyle === 'hover' && Math.abs(v.speed) > 25 ? (MT.bank || 1.0) : 1.0)
           : v.spec.turn * (drifting ? 1.48 : 1.0);
         v.rotY += effSteer * turnRate * speedFactor * dirSign * dt;
         v.steerVis = effSteer * 0.45;
@@ -1328,7 +1878,7 @@ export function createVehicleManager(scene, city) {
         const fx = Math.sin(v.rotY);
         const fz = Math.cos(v.rotY);
         // Drift lateral slip blend + surface grip (micro: grip falls with speed = momentum, carve keeps lateral grip)
-        const gripBase = MT ? (MT.gripHi + (MT.gripLo - MT.gripHi) * Math.min(1, Math.abs(v.speed) / v.spec.maxSpeed)) : 7.8;
+        const gripBase = MT ? (MT.gripHi * bGripG + (MT.gripLo * bGripG - MT.gripHi * bGripG) * Math.min(1, Math.abs(v.speed) / (v.spec.maxSpeed * bSpdG * pSpdG))) : 7.8;
         const gripDrift = MT ? 2.3 * (MT.slide || 1.0) : 2.3;
         const grip = ((drifting ? gripDrift : gripBase) + (MT && !drifting ? (MT.carve || 0) * (v.carveSm || 0) * 1.6 : 0)) * surf.gripMult;
         const blend = 1 - Math.exp(-grip * dt);
@@ -1433,9 +1983,7 @@ export function createVehicleManager(scene, city) {
         const worldCollisionRadius = v.spec.isMicro
           ? Math.max(0.55, v.spec.w * 0.65)
           : Math.max(1.25, Math.min(1.7, v.spec.w * 0.62));
-        const worldCollision = city.resolveCircleCollision(v.pos, worldCollisionRadius, 2.2, { skipLowVaultable: true });
-        v.worldCollision = worldCollision;
-        if (worldCollision) {
+        if (city.resolveCircleCollision(v.pos, worldCollisionRadius, 2.2, { skipLowVaultable: true })) {
           const hitSpd = Math.abs(v.speed);
           if (hitSpd > 10) {
             v.suspensionVel -= Math.min(3.0, hitSpd * 0.08);
@@ -1953,18 +2501,44 @@ export function createVehicleManager(scene, city) {
 
   function findNearestVehicle(pos, maxDist = 7.5) {
     let best = null, bestD = maxDist;
+    let bestEnterable = null, bestEnterableD = maxDist;
     for (const v of vehicles) {
       if (Math.abs(v.pos.y - pos.y) > 4.5) continue;
       const d = Math.hypot(v.pos.x - pos.x, v.pos.z - pos.z);
       if (d < bestD) { bestD = d; best = v; }
+      const occupied = v.driver === 'ai' || v.driver === 'police' || (v.occupied && v.driver);
+      const enterable = !occupied || (d <= 3 && Math.abs(v.speed || 0) < 6);
+      if (enterable && d < bestEnterableD) { bestEnterableD = d; bestEnterable = v; }
     }
-    return best;
+    // Prefer a parked/owned car or a valid slow hijack target. Otherwise keep
+    // the closest occupied car so tryEnterVehicle can show its helpful refusal.
+    return bestEnterable || best;
   }
 
   return {
     vehicles,
     spawnVehicle,
+    spawnCustomVehicle,
     resprayVehicle,
+    setVehiclePaint,
+    getVehiclePaint,
+    resolvePaint,
+    applyPaintFinish,
+    applyVehicleCustom,
+    applyBoardFinish,
+    getBoardFinish,
+    applyBoardKitToVehicle,
+    boardTruckOf,
+    boardWheelOf,
+    applyCustomizationVisuals,
+    buyPerfModOnVehicle,
+    buyVisualOnVehicle,
+    defaultVehicleCustom,
+    normalizeVehicleCustom,
+    tunedStats,
+    effectiveVehicleStats,
+    perfTierOf,
+    starterVehicleIds,
     damageVehicle,
     setOnVehicleDamaged,
     panicTraffic,

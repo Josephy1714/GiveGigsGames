@@ -15,8 +15,8 @@ export const CAMPAIGN = {
       objectiveText: 'Hijack a vehicle and reach the White House Citadel.',
       beats: [
         'Jack a Cyber-Cruiser on K Street (184,472, drive/any).',
-        'Ghost the Metro-Sec heat (-40,380, lose_wanted).',
-        'Deliver to the White House Citadel (-68,280, drive/any).',
+        'Ghost the Metro-Sec heat (-40,152, lose_wanted).',
+        'Deliver to the White House Citadel approach (-40,312, drive/any).',
       ],
       failStates: ['killed', 'busted', 'timeout', 'abandoned'],
       hooks: { reward: 350, wantedDelta: 15, unlocks: 'm2', lore: null },

@@ -50,8 +50,13 @@ export function computeBlobAlpha(daylight, stormCover = 0) {
 
 // ACES defaults applied only when the scene config is missing them or still
 // holds engine defaults, so artist-tuned values are never clobbered.
-export const ACES_EXPOSURE = 1.22;
-export const ACES_CONTRAST = 1.22;
+// Exposure is kept conservative (1.08) so noon daylight on pale stone
+// (capitol plaza, blast pad) keeps highlight headroom instead of clipping.
+export const ACES_EXPOSURE = 1.08;
+export const ACES_CONTRAST = 1.12;
+// Hard ceiling for daylight exposure: any scene exposure above this is
+// clamped back so bright-noon reads stay under clip.
+export const MAX_EXPOSURE = 1.12;
 
 export function applyToneMappingDefaults(ip, acesType) {
   if (!ip || typeof ip !== 'object') return { applied: false, reason: 'no-ip' };
@@ -68,6 +73,9 @@ export function applyToneMappingDefaults(ip, acesType) {
     }
     if (!Number.isFinite(ip.exposure) || ip.exposure === 1.0) {
       ip.exposure = ACES_EXPOSURE;
+      out.exposure = true;
+    } else if (ip.exposure > MAX_EXPOSURE) {
+      ip.exposure = MAX_EXPOSURE;
       out.exposure = true;
     }
     if (!Number.isFinite(ip.contrast) || ip.contrast === 1.0) {

@@ -3,13 +3,14 @@
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, DISTRICTS, LANDMARKS, GARAGES, KIOSKS, MISSIONS, LORE_SHARDS, getDistrictAt,
-  WANTED_TUNING, ECONOMY, GIG_BOARD, CAREERS, CAREER_XP_RANKS
+  WANTED_TUNING, ECONOMY, GIG_BOARD, CAREERS, CAREER_XP_RANKS, CUSTOM_PAINTS,
+  BOARD_FINISHES, BOARD_RAILS, BOARD_STICKERS, CAR_VISUAL_PARTS, PERF_MODS
 } from './city-data.js';
 import { buildFuturisticDC } from './city-builder.js';
-import { createVehicleManager, MIN_BOOST_HULL } from './vehicles.js';
+import { createVehicleManager, MIN_BOOST_HULL, STARTER_FLEET_DEF, findStarterCandidate, FLEET_STARTER, FLEET_MAX } from './vehicles.js';
 import { createCharacterManager } from './characters.js';
 import { createHologramRange } from './hologram-targets.js';
-import { createAudioEngine } from './audio.js';
+import { createAudioEngine, RADIO_STATIONS } from './audio.js';
 import { playMissionCue, speakVoice, VOICE_ROLES } from './voices.js';
 import { playPlayerVoiceLine } from './player-voice-lines.js';
 import { playNpcVoiceClip } from './npc-voice-clips.js';
@@ -19,6 +20,7 @@ import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
 import { createLightingRig, attachCharacterAO, updateLightingRig, setRigQualityTier, isAoBlobMesh } from './lighting-rig.js';
 import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS } from './gunshop.js';
+import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
 import {
   GUN_ITEMS, gunItemByIdx, createGunState, canFire, consumeShot,
   startReload, updateReload, cancelReload, ammoLabel
@@ -40,6 +42,7 @@ const GAME_YEAR = 2847;
 const SAVE_KEY = 'gravegain3dd_dc_save_v3';
 const SAVE_KEY_V2 = 'gravegain3dd_dc_save_v2';
 const SAVE_KEY_V1 = 'gravegain3dd_dc_save_v1';
+const FLEET_SAVE_VERSION = 3;
 
 const WEAPONS = [
   { name: 'KINETIC FIST', damage: 52, cooldown: 0.34, range: 3.8, speed: 0, pellets: 1, spread: 0, melee: true, color: [0.4, 0.9, 1.0], ammo: Infinity, recoil: 0.032, shake: 0.18, bloom: 0.55 },
@@ -79,6 +82,8 @@ for (const w of WEAPONS) {
   w.reloading = false;
   w.reloadT = 0;
 }
+// Gun-attachment base snapshot: re-equips always recompute from stock.
+for (const w of WEAPONS) captureBase(w);
 
 // Drive-by tuning per micro ride: muzzle origin = rider hand height above v.pos.y;
 // cooldown/spread scale with speed; recoil scales per-ride feel. Cars (no allowDriveby) never read this.
@@ -187,7 +192,15 @@ const ui = {
   mobileMissionPill: document.getElementById('mobile-mission-pill'),
   mobileMissionTitle: document.getElementById('mobile-mission-title'),
   mobileObjective: document.getElementById('mobile-objective'),
-  btnWeapon: document.getElementById('btn-weapon')
+  btnWeapon: document.getElementById('btn-weapon'),
+  phoneClock: document.getElementById('phone-clock'),
+  phoneContext: document.getElementById('phone-context'),
+  phoneFleetList: document.getElementById('phone-fleet-list'),
+  phoneServiceList: document.getElementById('phone-service-list'),
+  phoneGigList: document.getElementById('phone-gig-list'),
+  phonePaintList: document.getElementById('phone-paint-list'),
+  phoneRadioList: document.getElementById('phone-radio-list'),
+  phoneContactList: document.getElementById('phone-contact-list')
 };
 
 // ---- Babylon.js Engine & Scene (Exact GraveGain 3dC Setup) ----
@@ -449,7 +462,11 @@ function updateChaseCamera(subject, anchor, desired, dt, followRate) {
 // ---- Build Futuristic Washington, D.C. World ----
 const city = buildFuturisticDC(scene);
 const vehicleMgr = createVehicleManager(scene, city);
-const charMgr = createCharacterManager(scene, city);
+const charMgr = createCharacterManager(scene, city, camera);
+const fpRig = charMgr.firstPersonRig;
+// First-person feel state: aim blend, look-velocity sway, sprint/reload poses.
+let fpPrevYaw = 0, fpPrevPitch = 0, fpSwayX = 0, fpSwayY = 0;
+let fpAimBlend = 0, fpLower = 0, fpDip = 0;
 const gunShopSys = buildGunShops(scene, city);
 const firingRangeSys = buildFiringRanges(scene, city);
 const genderClinicSys = buildGenderClinics(scene, city);
@@ -767,6 +784,7 @@ const state = {
   started: false,
   mapOpen: false,
   firstPerson: false,
+  aiming: false,
   time: 0,
   dayPhase: 0.38, // Starts in crisp late-afternoon transitioning into glowing neon sunset!
   cash: 450,
@@ -780,6 +798,8 @@ const state = {
   weaponIdx: 1,
   genderId: 'male',
   ownedGuns: ['pulse'],
+  ownedAttachments: [],
+  gunMods: {},
   rangeBest: 0,
   fireCd: 0,
   bloodDecalCount: 0,
@@ -813,7 +833,20 @@ const state = {
   bustFreeze: 0,
   noiseEvent: { x: 0, z: 0, radius: 0, level: 0, t: -999 },
   lastKnownPos: null,
-  ownedVehicles: [],
+  ownedVehicles: [], // v2 legacy: numeric vehicle ids (kept for rollback; ownership now checks ownedFleet first)
+  ownedFleet: [], // v3 rich fleet: [{ uid, typeId, paintId, paintHex, hpPct }]
+  starterVehicleUid: null, // fleet uid of the chosen starter (null = not chosen yet)
+  legacyOwnedIds: [], // transient: v2 numeric ids not yet reconciled to fleet (never persisted)
+  vehicleCustom: {}, // fingerprint -> { perf:{slot:modId}, visual:{slot:partId}, neonColor:[r,g,b]|null, paint:[r,g,b]|null }
+  boardFinishes: {}, // specId -> { finishId, railId, stickerId } (one board per spec in starter fleet)
+  starterVehicleId: null, // active starter = owned vehicle id (vehicleFingerprint); null = none yet
+  starterCarId: null, // first vehicle id ever entered (spawn order is deterministic so it survives reloads)
+  spawnWithStarter: true, // title-screen option: spawn next to starter on Start/respawn
+  showcaseOpen: false,
+  phoneOpen: false, // smartphone overlay (live world, audio stays up like the radio)
+  phoneTab: 'fleet', // persisted last phone tab
+  phonePrevFP: false, // first-person value to restore on phone close
+  outfitId: 'street',
   playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0, diplomaticReleases: 0 },
   careerXP: {}, // gigId -> xp; drives CAREERS ranks + rank pay in city-data.js
   gigOffers: [],
@@ -862,7 +895,7 @@ function loadSave() {
   try {
     if (!raw) return;
     if (Number.isFinite(raw.raceBest) && raw.raceBest > 0) state.raceBest = raw.raceBest;
-    if (typeof raw.cash === 'number') state.cash = raw.cash;
+    if (typeof raw.cash === 'number') state.cash = Number.isFinite(raw.cash) ? Math.max(0, raw.cash) : state.cash;
     if (Array.isArray(raw.completedMissions)) state.completedMissions = raw.completedMissions;
     if (Array.isArray(raw.collectedShards)) {
       state.collectedShards = raw.collectedShards;
@@ -899,9 +932,93 @@ function loadSave() {
       state.searchTimer = state.wanted > 0 ? WANTED_TUNING.searchTime[Math.min(4, state.wanted)] : 0;
       state.wantedCooldown = state.searchTimer;
     }
-    if (Array.isArray(raw.ownedVehicles)) state.ownedVehicles = raw.ownedVehicles;
+    if (Array.isArray(raw.ownedVehicles)) state.ownedVehicles = raw.ownedVehicles.filter((n) => Number.isInteger(n));
+    // v3 rich fleet: validate entry-by-entry; a corrupt row drops, never wipes the fleet.
+    if (Array.isArray(raw.ownedFleet)) {
+      state.ownedFleet = raw.ownedFleet.map(sanitizeFleetEntry).filter(Boolean);
+    } else {
+      state.ownedFleet = [];
+    }
+    if (typeof raw.starterVehicleUid === 'string' && raw.starterVehicleUid) {
+      state.starterVehicleUid = raw.starterVehicleUid;
+    }
+    if (Number.isInteger(raw.starterVehicleId) && raw.starterVehicleId >= 0) state.starterVehicleId = raw.starterVehicleId;
+    if (Number.isInteger(raw.starterCarId) && raw.starterCarId >= 0) state.starterCarId = raw.starterCarId;
+    if (typeof raw.spawnWithStarter === 'boolean') state.spawnWithStarter = raw.spawnWithStarter;
+    if (raw.vehicleCustom && typeof raw.vehicleCustom === 'object') {
+      const clean = {};
+      for (const [k, val] of Object.entries(raw.vehicleCustom)) {
+        if (/^\d+$/.test(k) && val && typeof val === 'object') clean[k] = val;
+      }
+      state.vehicleCustom = clean;
+    }
+    if (raw.boardFinishes && typeof raw.boardFinishes === 'object') state.boardFinishes = raw.boardFinishes;
+    if (typeof raw.phoneTab === 'string' && ['fleet', 'map', 'gigs', 'garage', 'radio', 'contacts'].includes(raw.phoneTab)) state.phoneTab = raw.phoneTab;
+    if (typeof raw.outfitId === 'string') state.outfitId = raw.outfitId;
+    // v2 -> v3 reconciliation: numeric ids resolve against live spawns (vehicleMgr
+    // exists here: created before loadSave is called). Unknown ids stay valid via
+    // the legacy includes() path. Starter fleet is granted idempotently.
+    try {
+      const byIndex = (typeof vehicleMgr !== 'undefined' && vehicleMgr.vehicles) || [];
+      for (const nid of state.ownedVehicles) {
+        const live = byIndex[nid];
+        if (live && live.spec && ensureVehicleUid(live) && !fleetEntryForUid(live.uid)) {
+          state.ownedFleet.push({ uid: live.uid, typeId: live.spec.id, paintId: 'stock', paintHex: null, hpPct: 1 });
+        } else if (!live || !live.spec) {
+          if (!state.legacyOwnedIds.includes(nid)) state.legacyOwnedIds.push(nid);
+        }
+      }
+      // Starter fleet grant (new games + idempotent backfill for pre-fleet saves).
+      if (typeof vehicleMgr !== 'undefined' && Array.isArray(vehicleMgr.starterVehicleIds)) {
+        let starterAdded = false;
+        for (const id of vehicleMgr.starterVehicleIds) {
+          if (!state.ownedVehicles.includes(id)) { state.ownedVehicles.push(id); starterAdded = true; }
+          const live = byIndex[id];
+          if (live && live.spec && ensureVehicleUid(live) && !fleetEntryForUid(live.uid)) {
+            state.ownedFleet.push({ uid: live.uid, typeId: live.spec.id, paintId: 'stock', paintHex: null, hpPct: 1 });
+            starterAdded = true;
+          }
+        }
+        if (starterAdded) queueSaveAfterLoad = true; // persist the grant below
+      }
+      // Re-apply saved customs onto live vehicles (paint + hull + mods) after reconcile.
+      for (const entry of state.ownedFleet) {
+        const live = byIndex.find((c) => c && ensureVehicleUid(c) === entry.uid);
+        if (live) applyFleetCustomToVehicle(entry, live);
+      }
+      for (const v of byIndex) {
+        const saved = state.vehicleCustom[String(v.id)];
+        if (saved) {
+          v.mods = { perf: { ...(saved.perf || {}) }, visual: { ...(saved.visual || {}) } };
+          v.neonColor = saved.neonColor || null;
+          if (Array.isArray(saved.paint) && v.bodyMat) v.bodyMat.diffuseColor.set(saved.paint[0], saved.paint[1], saved.paint[2]);
+          try { vehicleMgr.applyCustomizationVisuals(v); } catch { /* cosmetic only */ }
+          try {
+            const eff = vehicleMgr.effectiveVehicleStats(v);
+            const ratio = v.maxHp > 0 ? v.hp / v.maxHp : 1;
+            v.maxHp = eff.maxHp;
+            v.hp = Math.max(v.hp, Math.round(v.maxHp * ratio));
+          } catch { /* cosmetic only */ }
+        }
+        const savedFinish = state.boardFinishes[v.spec?.id];
+        if (savedFinish && v.spec?.isMicro && vehicleMgr.applyBoardFinish) {
+          try {
+            vehicleMgr.applyBoardFinish(v, {
+              finish: (BOARD_FINISHES || []).find((x) => x.id === savedFinish.finishId) || null,
+              rail: (BOARD_RAILS || []).find((x) => x.id === savedFinish.railId) || null,
+              sticker: (BOARD_STICKERS || []).find((x) => x.id === savedFinish.stickerId) || null
+            });
+          } catch { /* cosmetic only */ }
+        }
+      }
+    } catch { /* pre-spawn or headless: legacy row still authorizes entry */ }
     if (typeof raw.genderId === 'string' && GENDER_OPTIONS.some((g) => g.id === raw.genderId)) state.genderId = raw.genderId;
     if (Array.isArray(raw.ownedGuns)) state.ownedGuns = raw.ownedGuns.filter((g) => typeof g === 'string');
+    {
+      const clean = sanitizeLoad(raw.ownedAttachments, raw.gunMods);
+      state.ownedAttachments = clean.owned;
+      state.gunMods = clean.equipped;
+    }
     if (Number.isFinite(raw.rangeBest) && raw.rangeBest >= 0) state.rangeBest = raw.rangeBest;
     if (raw.playerStats && typeof raw.playerStats === 'object') {
       state.playerStats = { ...state.playerStats, ...raw.playerStats };
@@ -977,12 +1094,23 @@ function persistSave(data) {
 }
 
 function saveProgress() {
+  syncOwnedFleet();
   persistSave({
-    v: 2,
+    v: FLEET_SAVE_VERSION,
+    fleetVersion: 1,
     cash: state.cash,
     heat: state.heat,
     wanted: state.wanted,
     ownedVehicles: state.ownedVehicles,
+    ownedFleet: state.ownedFleet.filter(Boolean).map(sanitizeFleetEntry).filter(Boolean),
+    starterVehicleUid: state.starterVehicleUid,
+    starterVehicleId: state.starterVehicleId,
+    starterCarId: state.starterCarId,
+    spawnWithStarter: state.spawnWithStarter,
+    vehicleCustom: state.vehicleCustom,
+    boardFinishes: state.boardFinishes,
+    phoneTab: state.phoneTab,
+    outfitId: state.outfitId,
     playerStats: state.playerStats,
     careerXP: state.careerXP,
     gigOffers: state.gigOffers,
@@ -1000,11 +1128,31 @@ function saveProgress() {
     settings: { ...state.settings },
     genderId: state.genderId,
     ownedGuns: state.ownedGuns,
+    ownedAttachments: state.ownedAttachments,
+    gunMods: state.gunMods,
     rangeBest: state.rangeBest
   });
 }
+let queueSaveAfterLoad = false;
 loadSave();
+if (queueSaveAfterLoad) { queueSaveAfterLoad = false; saveProgress(); }
+// Re-fit saved attachments onto the live WEAPONS rows.
+function reapplyGunMods() {
+  for (const w of WEAPONS) {
+    if (!w.id || w.id === 'fist') continue;
+    const slots = state.gunMods[w.id];
+    if (slots && Object.keys(slots).length) applyToRow(w, w.id, slots);
+    else resetRow(w);
+  }
+}
+reapplyGunMods();
 applyGenderToAvatar(charMgr, state.genderId);
+if (typeof charMgr.setPlayerOutfit === 'function') state.outfitId = charMgr.setPlayerOutfit(state.outfitId || 'street');
+if (typeof charMgr.setFirstPersonVisible === 'function') charMgr.setFirstPersonVisible(state.firstPerson);
+// FP eye-projector: camera-parented so it stays visible while the avatar hides in FP.
+const eyePhone = (typeof charMgr.buildEyePhone === 'function') ? charMgr.buildEyePhone(camera) : null;
+try { charMgr.attachFpRig?.(camera); } catch { /* rig not ready */ }
+let eyePhoneT = 0;
 applySettingsToEngine();
 // Slice 4: persist on mission step / cash / shard / busted / wasted changes too, not only raceElapsed.
 window.addEventListener('pagehide', () => { saveProgress(); });
@@ -1058,7 +1206,10 @@ function flashVignette(type, dur = 0.24) {
 }
 
 function addCash(amount) {
-  if (!amount) return;
+  if (!amount || !Number.isFinite(amount) || !Number.isFinite(state.cash)) {
+    if (!Number.isFinite(state.cash)) state.cash = 0;
+    return;
+  }
   state.cash = Math.max(0, state.cash + amount);
   if (ui.cashDelta) {
     ui.cashDelta.textContent = amount > 0 ? `+₡${amount.toLocaleString()}` : `-₡${Math.abs(amount).toLocaleString()}`;
@@ -1074,6 +1225,8 @@ function selectWeapon(idx, silent = false) {
   state.weaponIdx = (idx + WEAPONS.length) % WEAPONS.length;
   const w = WEAPONS[state.weaponIdx];
   charMgr.setPlayerWeaponVisual(state.weaponIdx, w.color);
+  // Draw animation: freshly equipped FP gun rises into frame.
+  if (typeof fpRig !== 'undefined' && fpRig) fpRig.draw = 1;
   if (ui.crosshair) {
     const cssRgb = `rgb(${Math.round(w.color[0] * 255)}, ${Math.round(w.color[1] * 255)}, ${Math.round(w.color[2] * 255)})`;
     ui.crosshair.style.setProperty('--ch-color', cssRgb);
@@ -1170,15 +1323,6 @@ function getTelemetrySnapshot() {
       z: state.playerVehicle.pos.z
     } : null,
     vehicleName: state.playerVehicle?.spec?.id || null,
-    inputKeys: [...keys],
-    controlsForward: Boolean(state.lastControlsForward),
-    vehicleGrounded: state.playerVehicle ? Boolean(state.playerVehicle.grounded) : null,
-    vehicleWorldCollision: state.playerVehicle ? Boolean(state.playerVehicle.worldCollision) : null,
-    vehicleThrottle: state.playerVehicle ? Number(state.playerVehicle.lastThrottle) || 0 : null,
-    paused: Boolean(state.paused),
-    mapOpen: Boolean(state.mapOpen),
-    helpOpen: Boolean(state.helpOpen),
-    bustFreeze: Number(state.bustFreeze) || 0,
     playerPos: {
       x: state.playerPos.x,
       y: state.playerPos.y,
@@ -1250,11 +1394,15 @@ window.GraveGainGame.buyKiosk = () => buyAtKiosk();
 window.GraveGainGame.toggleVehicle = () => toggleVehicle();
 window.GraveGainGame.nearestVehicleDist = (opts = {}) => {
   const groundOnly = !!opts.groundOnly;
+  const parkedOnly = !!opts.parkedOnly;
+  const excludeMicro = !!opts.excludeMicro;
   const maxDist = Number.isFinite(opts.maxDist) && opts.maxDist >= 0 ? opts.maxDist : 80;
   let best = null;
   let bestD = maxDist;
   for (const v of vehicleMgr.vehicles) {
     if (groundOnly && v.spec?.canFly) continue;
+    if (parkedOnly && v.driver) continue;
+    if (excludeMicro && v.spec?.isMicro) continue;
     if (Math.abs(v.pos.y - state.playerPos.y) > 4.5) continue;
     const d = Math.hypot(v.pos.x - state.playerPos.x, v.pos.z - state.playerPos.z);
     if (d < bestD) {
@@ -1269,7 +1417,8 @@ window.GraveGainGame.nearestVehicleDist = (opts = {}) => {
     z: best.pos.z,
     name: best.spec?.name || '',
     canFly: !!best.spec?.canFly,
-    occupied: best.driver === 'ai' || best.driver === 'police'
+    occupied: best.driver === 'ai' || best.driver === 'police',
+    speed: Number(best.speed) || 0
   };
 };
 window.GraveGainGame.grantCash = (amount) => {
@@ -1704,6 +1853,7 @@ function toggleVehicle() {
     state.playerGrounded = exitY <= surfaceY + 0.25;
     city.resolveCircleCollision(state.playerPos, 0.7, 1.8);
     charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+    try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
     // Reset any micro-rider pose (board/scoot/hover lean) back to neutral.
     {
       const r = charMgr.playerAvatar;
@@ -1729,6 +1879,198 @@ function toggleVehicle() {
 // new vehicles get a 1.2s hotwire progress bar in the interact prompt, cancellable by damage.
 function vehicleFingerprint(v) {
   return v.id;
+}
+
+// ---- Owned-fleet (v3 save): stable uids + custom configs, v1/v2 migration-safe ----
+// v1 saves: no `v` field, no ownedVehicles -> fleet stays [], starter null (defaults below hold).
+// v2 saves: ownedVehicles = [numericId...] -> reconciled against vehicleMgr.vehicles at load,
+//   unknown ids park in state.legacyOwnedIds and keep working through the legacy path.
+// v3 saves: ownedFleet = [{uid,typeId,paintId,paintHex,hpPct}] validated field-by-field; any bad
+//   entry drops, never fatal. Both rows are dual-written so a v3 client rolls back to v2 cleanly.
+const STARTER_VEHICLE_OPTIONS = [
+  { typeId: 'coupe', paintId: 'paint-cyan', label: 'POTOMAC GT-99 · NEO-DC CYAN' },
+  { typeId: 'ebike', paintId: 'paint-magenta', label: 'ANACOSTIA E-BIKE · K-STREET MAGENTA' },
+  { typeId: 'escooter', paintId: 'paint-gold', label: 'VOLTA ZIP-SCOOT · CAPITOL GOLD' },
+  { typeId: 'sky_coupe', paintId: 'paint-sakura', label: 'AERO-POTOMAC SPINNER · TIDAL BLOSSOM' }
+];
+function fleetPaintById(paintId) {
+  return (typeof CUSTOM_PAINTS !== 'undefined' ? CUSTOM_PAINTS : []).find((p) => p && p.id === paintId) || null;
+}
+function sanitizePaintHex(hex, fallback) {
+  if (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) return hex.toLowerCase();
+  return fallback;
+}
+function hexToRgb01Local(hex) {
+  const h = String(hex || '').replace('#', '');
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+  return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+}
+function sanitizeFleetEntry(e) {
+  if (!e || typeof e !== 'object') return null;
+  if (typeof e.uid !== 'string' || !e.uid) return null;
+  if (typeof e.typeId !== 'string' || !e.typeId) return null;
+  const paint = fleetPaintById(e.paintId) || fleetPaintById('paint-cyan');
+  const paintHex = sanitizePaintHex(e.paintHex, paint ? paint.hex : '#22d3ee');
+  const hpPct = Number.isFinite(Number(e.hpPct)) ? Math.max(0, Math.min(1, Number(e.hpPct))) : 1;
+  return { uid: e.uid, typeId: e.typeId, paintId: paint ? paint.id : 'paint-cyan', paintHex, hpPct };
+}
+// Stable per-session uid for a live vehicle; parked/starter spawns get deterministic uids so
+// reconciled v2 ids map onto the same uid across reloads (no dupes when spawn order is stable).
+function ensureVehicleUid(v) {
+  if (v.uid) return v.uid;
+  v.uid = 'fleet-' + v.spec.id + '-' + v.id;
+  return v.uid;
+}
+function fleetEntryForUid(uid) {
+  return state.ownedFleet.find((e) => e.uid === uid) || null;
+}
+function isOwnedVehicle(v) {
+  ensureVehicleUid(v);
+  if (fleetEntryForUid(v.uid)) return true;
+  if (state.ownedVehicles.includes(vehicleFingerprint(v))) return true; // v2 legacy row
+  if (state.lastExitVehicle === v.id && state.lastExitTimer > 0) return true; // 8s re-enter window
+  return false;
+}
+// Grants ownership with a custom config; idempotent per uid. Called from finishEnterVehicle
+// (default config) and selectStarterVehicle / garage paint purchase (custom config).
+function grantVehicleOwnership(v, custom = {}) {
+  const uid = ensureVehicleUid(v);
+  let entry = fleetEntryForUid(uid);
+  if (!entry) {
+    const paint = fleetPaintById(custom.paintId) || null;
+    const base = {
+      uid,
+      typeId: v.spec.id,
+      paintId: paint ? paint.id : (custom.paintId || 'stock'),
+      paintHex: sanitizePaintHex(custom.paintHex || (paint && paint.hex), null),
+      hpPct: Number.isFinite(v.maxHp) && v.maxHp > 0 ? Math.max(0, Math.min(1, v.hp / v.maxHp)) : 1
+    };
+    if (!base.paintHex) base.paintHex = null; // stock paint: no override applied
+    entry = { uid: base.uid, typeId: base.typeId, paintId: base.paintId, paintHex: base.paintHex, hpPct: base.hpPct };
+    state.ownedFleet.push(entry);
+  } else {
+    if (custom.paintId || custom.paintHex) {
+      const paint = fleetPaintById(custom.paintId) || fleetPaintById(entry.paintId);
+      entry.paintId = custom.paintId || entry.paintId;
+      entry.paintHex = sanitizePaintHex(custom.paintHex || (paint && paint.hex), entry.paintHex);
+    }
+  }
+  applyFleetCustomToVehicle(entry, v);
+  if (!state.ownedVehicles.includes(vehicleFingerprint(v))) state.ownedVehicles.push(vehicleFingerprint(v));
+  return entry;
+}
+// Applies a fleet entry's custom config onto a live vehicle (paint + hull). Stock paint skips.
+function applyFleetCustomToVehicle(entry, v) {
+  if (!entry || !v) return;
+  try {
+    if (entry.paintHex && v.bodyMat && v.bodyMat.diffuseColor && typeof v.bodyMat.diffuseColor.set === 'function') {
+      const c = hexToRgb01Local(entry.paintHex);
+      if (c) v.bodyMat.diffuseColor.set(c[0], c[1], c[2]);
+    }
+    if (Number.isFinite(entry.hpPct) && Number.isFinite(v.maxHp)) {
+      v.hp = Math.max(1, Math.round(v.maxHp * Math.max(0, Math.min(1, entry.hpPct))));
+      if (v.damageGlow && v.hp >= v.maxHp * 0.5) v.damageGlow.isVisible = false;
+    }
+  } catch { /* cosmetic only: never break entry/exit */ }
+}
+// Syncs live owned vehicles (hull wear) back into the fleet so saves capture current state.
+function syncOwnedFleet() {
+  try {
+    for (const v of vehicleMgr.vehicles) {
+      if (!v || v.driver !== 'player') continue;
+      const entry = fleetEntryForUid(ensureVehicleUid(v));
+      if (entry && Number.isFinite(v.maxHp) && v.maxHp > 0) {
+        entry.hpPct = Math.max(0, Math.min(1, v.hp / v.maxHp));
+      }
+    }
+  } catch { /* vehicleMgr not ready: save proceeds with last-synced fleet */ }
+}
+// Starter selection (phone-app/garage UI calls this; index 0 default = coupe).
+// Marks the matching parked starter vehicle owned with its signature paint, no cash charged.
+function selectStarterVehicle(typeId) {
+  const opt = STARTER_VEHICLE_OPTIONS.find((o) => o.typeId === typeId) || STARTER_VEHICLE_OPTIONS[0];
+  const paint = fleetPaintById(opt.paintId);
+  let v = null;
+  try {
+    v = vehicleMgr.vehicles.find((c) => c && c.spec && c.spec.id === opt.typeId && !c.driver && c.ai === false) || null;
+  } catch { v = null; }
+  if (!v) return null;
+  const entry = grantVehicleOwnership(v, { paintId: paint.id, paintHex: paint.hex });
+  state.starterVehicleUid = entry.uid;
+  saveProgress();
+  return entry;
+}
+// ---- Starter fleet: active-starter get/set/switch + spawn-with-starter ----
+function ownedVehicleById(vid) {
+  return vehicleMgr.vehicles.find((v) => v && v.id === vid) || null;
+}
+function getStarterVehicle() {
+  const s = ownedVehicleById(state.starterVehicleId);
+  if (s && state.ownedVehicles.includes(vehicleFingerprint(s))) return s;
+  return null;
+}
+function setStarterVehicle(v, silent = false) {
+  if (!v || !state.ownedVehicles.includes(vehicleFingerprint(v))) {
+    if (!silent) showBanner('OWN THAT RIDE FIRST (F TO ENTER IT) BEFORE SETTING IT AS STARTER', '#f97316', 2.4);
+    return false;
+  }
+  state.starterVehicleId = vehicleFingerprint(v);
+  saveProgress();
+  if (!silent) showBanner(`${v.spec.name.toUpperCase()} SET AS STARTER · SPAWNS WITH YOU`, '#22c55e', 2.6);
+  try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+  return true;
+}
+function autoAdoptStarter() {
+  // First owned ride becomes the starter so the feature works with old saves.
+  if (getStarterVehicle()) return;
+  const first = ownedVehicleById(state.ownedVehicles[0]);
+  if (first) { state.starterVehicleId = vehicleFingerprint(first); saveProgress(); }
+}
+function placeStarterNearPlayer(radius = 6) {
+  const s = getStarterVehicle();
+  if (!s) return null;
+  if (state.playerVehicle === s) return s;
+  // Park the starter beside the player, facing them; keep AI off so it never drives away.
+  const a = state.playerYaw || 0;
+  s.pos.set(state.playerPos.x - Math.sin(a) * radius, Math.max(0.2, state.playerPos.y + 0.1), state.playerPos.z - Math.cos(a) * radius);
+  s.rotY = a;
+  s.speed = 0; s.vel.set(0, 0, 0); s.vy = 0;
+  s.ai = false; s.occupied = false; s.driver = null; s.driverEntity = null;
+  return s;
+}
+function dedupeStrings(list) { return [...new Set((list || []).filter((x) => typeof x === 'string'))]; }
+// Persists a live vehicle's mod/paint state into vehicleCustom, then saves.
+function persistVehicleCustom(v) {
+  state.vehicleCustom[vehicleFingerprint(v)] = {
+    perf: { ...(v.mods?.perf || {}) },
+    visual: { ...(v.mods?.visual || {}) },
+    neonColor: v.neonColor ? v.neonColor.slice() : null,
+    paint: [v.bodyMat.diffuseColor.r, v.bodyMat.diffuseColor.g, v.bodyMat.diffuseColor.b]
+  };
+  saveProgress();
+}
+// Purchase helper for garage-driven custom offers (perf mods + visual parts).
+function tryBuyCustomAtGarage(v, offerId, paintRGB) {
+  const cat = (PERF_MODS || []).find(m => m.id === offerId);
+  const part = (CAR_VISUAL_PARTS || []).find(p => p.id === offerId);
+  const entry = cat || part;
+  if (!entry) return false;
+  if (state.cash < entry.cost) { showBanner(`NEED ₡${entry.cost} — ${entry.name}`, '#f97316', 2.2); return true; }
+  let r;
+  if (cat) {
+    r = vehicleMgr.buyPerfModOnVehicle(v, cat.id);
+    if (!r.ok) { showBanner(r.reason.startsWith('requires') ? `NEEDS ${r.reason.split(':')[1]} FIRST` : 'ALREADY OWNED', '#f97316', 2.2); return true; }
+  } else {
+    if (part.slot === 'spoiler' && v.spec.isMicro) { showBanner('NO SPOILERS ON MICRO RIDES', '#f97316', 2.2); return true; }
+    r = vehicleMgr.buyVisualOnVehicle(v, part.id, paintRGB || null);
+    if (!r.ok) { showBanner('ALREADY FITTED', '#f97316', 2.2); return true; }
+  }
+  addCash(-entry.cost);
+  state.repairCostsPaid += entry.cost;
+  persistVehicleCustom(v);
+  try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+  showBanner(`${entry.name.toUpperCase()} FITTED (-₡${entry.cost})`, '#22c55e', 2.6);
+  return true;
 }
 
 function tryEnterVehicle(v) {
@@ -1757,8 +2099,7 @@ function tryEnterVehicle(v) {
     showBanner('HIJACK! DRIVER EJECTED · WITNESSES MAY TALK', '#ef4444', 2.8);
   }
   const wasPolice = v.spec.isPolice;
-  const owned = state.ownedVehicles.includes(vehicleFingerprint(v)) ||
-    (state.lastExitVehicle === v.id && state.lastExitTimer > 0);
+  const owned = isOwnedVehicle(v);
   if (!owned && !wasPolice) {
     // New vehicle: spec hotwireTime (1.2s default); step-on rides skip it.
     const hwDur = v.spec.hotwireTime ?? 1.2;
@@ -1783,13 +2124,42 @@ function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
   v.ai = false;
   v.occupied = true;
   state.playerVehicle = v;
-  if (!state.ownedVehicles.includes(vehicleFingerprint(v))) {
-    state.ownedVehicles.push(vehicleFingerprint(v));
+  if (!isOwnedVehicle(v)) {
+    grantVehicleOwnership(v);
     saveProgress();
+  }
+  autoAdoptStarter();
+  if (state.starterCarId === null || state.starterCarId === undefined) {
+    state.starterCarId = v.id;
+    showBanner(`${v.spec.name.toUpperCase()} DESIGNATED STARTER CAR — PRESS G AT A GARAGE TO SHOWCASE IT`, '#facc15', 4.0);
+    saveProgress();
+  }
+  // Re-apply saved customs for this ride (fleet paint + mods + board finish).
+  {
+    const entry = fleetEntryForUid(ensureVehicleUid(v));
+    if (entry) applyFleetCustomToVehicle(entry, v);
+    const saved = state.vehicleCustom[vehicleFingerprint(v)];
+    if (saved) {
+      v.mods = { perf: { ...(saved.perf || {}) }, visual: { ...(saved.visual || {}) } };
+      v.neonColor = saved.neonColor || null;
+      if (Array.isArray(saved.paint) && v.bodyMat) v.bodyMat.diffuseColor.set(saved.paint[0], saved.paint[1], saved.paint[2]);
+      try { vehicleMgr.applyCustomizationVisuals(v); } catch { /* cosmetic only */ }
+    }
+    const savedFinish = state.boardFinishes[v.spec?.id];
+    if (savedFinish && v.spec?.isMicro && vehicleMgr.applyBoardFinish) {
+      try {
+        vehicleMgr.applyBoardFinish(v, {
+          finish: (BOARD_FINISHES || []).find((x) => x.id === savedFinish.finishId) || null,
+          rail: (BOARD_RAILS || []).find((x) => x.id === savedFinish.railId) || null,
+          sticker: (BOARD_STICKERS || []).find((x) => x.id === savedFinish.stickerId) || null
+        });
+      } catch { /* cosmetic only */ }
+    }
   }
   // Micro rides keep the avatar visible (standing on the rider mount); cars hide it.
   const isMicroRide = !!v.spec.isMicro;
   charMgr.playerAvatar.root.setEnabled(isMicroRide ? (!state.firstPerson) : false);
+  try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
   if (isMicroRide && v.micro) v.micro.mountT = 0;
   audio.playCarDoor();
   advanceTutorial(1); // Slice 13: coach step 1 clears on first vehicle entry.
@@ -1904,7 +2274,7 @@ function fireWeapon() {
   audio.playWeapon(state.weaponIdx);
   playPlayerVoiceLine(audio, state.genderId, 'firing');
   charMgr.witnessCrime(state.playerPos.x, state.playerPos.z, 'gunfire', w.melee ? 10 : 32);
-  emitNoiseEvent(state.playerPos.x, state.playerPos.z, w.melee ? 10 : 32, 1, 'gunfire');
+  emitNoiseEvent(state.playerPos.x, state.playerPos.z, (w.melee ? 10 : 32) * (w.noiseMult ?? 1), 1, 'gunfire');
 
   // Tactile recoil, crosshair bloom, camera shake & avatar attack animation
   const rMult = rideTune ? rideTune.recoil : 1;
@@ -1985,11 +2355,12 @@ function fireWeapon() {
   worldSys.spawnMuzzleFlash(muzzlePos, forward, state.weaponIdx === 3 ? 'fire' : 'cyan');
 
   const moveSpread = ride ? spdN * 0.035 : 0; // riding fast widens the cone slightly
+  const adsSpread = adsSpreadMultiplier(state.aiming, !!state.playerVehicle); // ADS tightens the cone
   for (let p = 0; p < w.pellets; p++) {
     const dir = forward.clone();
-    dir.x += (Math.random() - 0.5) * (w.spread + moveSpread);
-    dir.y += (Math.random() - 0.5) * (w.spread + moveSpread);
-    dir.z += (Math.random() - 0.5) * (w.spread + moveSpread);
+    dir.x += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
+    dir.y += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
+    dir.z += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.normalize();
     const velocity = dir.scale(w.speed);
     if (ride) { // inherit ~half the ride velocity so fast rides don't outrun slow ordnance
@@ -2195,6 +2566,160 @@ function repairOfferCost(v) {
   return Math.round((100 - hullPct) * ECONOMY.repairPerHull);
 }
 
+// ---- Starter-Car Garage Showcase (G near a Pay'n'Cloak garage) ----
+let showcaseCar = null; // vehicle ref being orbited; null when closed
+const showcaseCam = { yaw: 0.6, pitch: 0.32, dist: 11 }; // drag-rotated, wheel-zoomed
+let showcasePaintIdx = 0;
+
+function reapplyVehiclePaints() {
+  if (!vehicleMgr || !vehicleMgr.vehicles || typeof vehicleMgr.setVehiclePaint !== 'function') return;
+  for (const entry of state.ownedFleet || []) {
+    if (!entry.paintHex) continue;
+    const v = vehicleMgr.vehicles.find((cand) => cand && ensureVehicleUid(cand) === entry.uid);
+    if (v) vehicleMgr.setVehiclePaint(v, hexToRgb01Local(entry.paintHex));
+  }
+}
+
+function getShowcaseCandidate() {
+  if (state.playerVehicle) return state.playerVehicle;
+  if (state.starterCarId !== null && state.starterCarId !== undefined) {
+    const v = vehicleMgr.vehicles.find((cand) => cand.id === state.starterCarId);
+    if (v) return v;
+  }
+  return null;
+}
+
+function openShowcase() {
+  const g = GARAGES.find((gg) => Math.hypot(gg.x - state.playerPos.x, gg.z - state.playerPos.z) < 14);
+  if (!g) {
+    showBanner('SHOWCASE NEEDS A GARAGE — DRIVE TO A GREEN PAY \'N\' CLOAK BAY [G]', '#f97316', 2.6);
+    return;
+  }
+  const v = getShowcaseCandidate();
+  if (!v) {
+    showBanner('NO STARTER CAR YET — ENTER ANY PARKED CAR FIRST [F]', '#f97316', 2.6);
+    return;
+  }
+  if (Math.hypot(v.pos.x - g.x, v.pos.z - g.z) > 20) {
+    showBanner('STARTER CAR TOO FAR FROM THIS GARAGE — BRING IT WITHIN 20M', '#f97316', 2.6);
+    return;
+  }
+  showcaseCar = v;
+  showcaseCam.yaw = v.rotY + 0.6; showcaseCam.pitch = 0.32; showcaseCam.dist = Math.max(9, v.spec.l * 2.1);
+  state.showcaseOpen = true;
+  if (typeof keys !== 'undefined' && keys.clear) keys.clear(); // freeze held drive inputs
+  if (document.exitPointerLock) { try { document.exitPointerLock(); } catch { /* ignore */ } }
+  renderShowcasePanel(g);
+  document.getElementById('showcase-modal')?.classList.remove('hidden');
+  try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
+  showBanner(`${v.spec.name.toUpperCase()} ON THE TURNTABLE — DRAG TO ROTATE · WHEEL TO ZOOM`, '#22d3ee', 3.0);
+}
+
+function closeShowcase(silent = false) {
+  if (!state.showcaseOpen) return;
+  state.showcaseOpen = false;
+  showcaseCar = null;
+  document.getElementById('showcase-modal')?.classList.add('hidden');
+  if (!silent) { try { audio.playUiClick?.(); } catch { /* cue is best-effort */ } }
+}
+
+function turnShowcaseCamera(yaw, pitch) {
+  showcaseCam.yaw += yaw;
+  showcaseCam.pitch = Math.max(0.08, Math.min(1.1, showcaseCam.pitch + pitch));
+}
+
+function updateShowcaseCamera() {
+  const v = showcaseCar;
+  if (!v) return;
+  const cx = v.pos.x + Math.sin(showcaseCam.yaw) * Math.cos(showcaseCam.pitch) * showcaseCam.dist;
+  const cz = v.pos.z + Math.cos(showcaseCam.yaw) * Math.cos(showcaseCam.pitch) * showcaseCam.dist;
+  const cy = v.pos.y + Math.sin(showcaseCam.pitch) * showcaseCam.dist + v.spec.h * 0.4;
+  camera.position.set(cx, cy, cz);
+  camera.setTarget(new BABYLON.Vector3(v.pos.x, v.pos.y + v.spec.h * 0.55, v.pos.z));
+}
+
+function renderShowcasePanel(garage) {
+  const v = showcaseCar;
+  if (!v) return;
+  const el = (id) => document.getElementById(id);
+  el('showcase-name').textContent = `${v.spec.name} ${v.id === state.starterCarId ? '· STARTER' : ''}`;
+  const entry = fleetEntryForUid(ensureVehicleUid(v));
+  el('showcase-stats').textContent =
+    `TOP ${v.spec.maxSpeed} · ACCEL ${v.spec.accel} · HULL ${Math.round(v.hp)}/${v.maxHp}` +
+    (entry?.paintHex ? ` · PAINT ${entry.paintHex.toUpperCase()}` : '') +
+    (v.spec.canFly ? ' · VTOL' : '') + (v.spec.isMicro ? ' · MICRO' : '');
+  el('showcase-garage').textContent = garage ? garage.name.toUpperCase() : '';
+  const grid = el('showcase-paints');
+  grid.innerHTML = '';
+  (CUSTOM_PAINTS || []).forEach((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'showcase-swatch' + (i === showcasePaintIdx ? ' selected' : '');
+    b.title = `${p.name} — ₡${p.cost}`;
+    b.setAttribute('aria-label', `${p.name}, ${p.cost} credits`);
+    const dot = document.createElement('span');
+    dot.className = 'swatch-dot';
+    dot.style.background = p.hex;
+    b.appendChild(dot);
+    const lab = document.createElement('span');
+    lab.textContent = `₡${p.cost}`;
+    b.appendChild(lab);
+    b.addEventListener('click', () => { showcasePaintIdx = i; previewShowcasePaint(); renderShowcasePanel(garage); });
+    grid.appendChild(b);
+  });
+  const paint = (CUSTOM_PAINTS || [])[showcasePaintIdx];
+  el('showcase-paint-name').textContent = paint ? `${paint.name.toUpperCase()} — ₡${paint.cost}` : '';
+  el('showcase-repair').textContent = `REPAIR HULL (₡${repairOfferCost(v)}) [R]`;
+  el('showcase-cloak').textContent = `CLOAK + RESPRAY (₡${cloakFee()}) [C]`;
+  el('showcase-lights').textContent = `HEADLIGHTS: ${v.headlightsOn ? 'ON' : 'OFF'}`;
+  el('showcase-siren').style.display = v.spec.isPolice ? '' : 'none';
+  el('showcase-siren').textContent = `SIREN: ${v.sirenOn ? 'ON' : 'OFF'}`;
+}
+
+function previewShowcasePaint() {
+  if (!showcaseCar || typeof vehicleMgr.setVehiclePaint !== 'function') return;
+  vehicleMgr.setVehiclePaint(showcaseCar, hexToRgb01Local((CUSTOM_PAINTS || [])[showcasePaintIdx]?.hex || '#22d3ee'));
+  try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
+}
+
+function buyShowcasePaint() {
+  const v = showcaseCar;
+  const paint = (CUSTOM_PAINTS || [])[showcasePaintIdx];
+  if (!v || !paint) return;
+  if (state.cash < paint.cost) {
+    showBanner(`CUSTOM PAINT NEEDS ₡${paint.cost} — RUN A FARE OR GIG FIRST`, '#f97316', 2.4);
+    return;
+  }
+  addCash(-paint.cost);
+  vehicleMgr.resprayVehicle(v, { paint: paint.hex, repair: false });
+  grantVehicleOwnership(v, { paintId: paint.id, paintHex: paint.hex });
+  state.playerStats.cloaksUsed++;
+  try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+  try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+  saveProgress();
+  renderShowcasePanel(GARAGES.find((g) => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 14));
+  showBanner(`${v.spec.name.toUpperCase()} REPAINTED · ${paint.name.toUpperCase()} (-₡${paint.cost})`, '#22c55e', 3.0);
+}
+
+function repairShowcaseCar() {
+  const v = showcaseCar;
+  if (!v) return;
+  const cost = repairOfferCost(v);
+  if (cost <= 0) { showBanner('HULL ALREADY SHOWROOM-CLEAN (60%+)', '#22d3ee', 2.0); return; }
+  if (state.cash < cost) {
+    showBanner(`HULL REPAIR NEEDS ₡${cost}`, '#f97316', 2.2);
+    return;
+  }
+  addCash(-cost);
+  state.repairCostsPaid += cost;
+  v.hp = v.maxHp;
+  if (v.damageGlow) v.damageGlow.isVisible = false;
+  try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+  saveProgress();
+  renderShowcasePanel(GARAGES.find((g) => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 14));
+  showBanner(`SHOWROOM RESTORATION COMPLETE (-₡${cost})`, '#22c55e', 2.6);
+}
+
 // Slice 5: kiosk bribe — ECONOMY.bribeCost for wanted-1, only search/evaded, never pursuit.
 function tryBribeAtKiosk(near) {
   if (state.wanted <= 0) return false;
@@ -2277,10 +2802,24 @@ function openGunShopMenu(shop) {
       <button data-gun="${g.id}" ${owned || !afford ? 'disabled' : ''} style="min-width:110px">${owned ? 'OWNED' : `BUY ₡${g.price}`}</button>
     </div>`;
   }).join('');
+  const benchRows = state.ownedGuns
+    .filter((id) => id !== 'fist' && WEAPONS.some((w) => w.id === id))
+    .map((id) => {
+      const row = WEAPONS.find((w) => w.id === id);
+      const build = describeBuild(id, state.gunMods[id] || {});
+      return `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(148,163,184,0.2)">
+      <div><strong>${row.name}</strong> <small style="color:#22d3ee">${build.count > 0 ? `+${build.count}` : 'STOCK'}</small><br/><small style="color:#94a3b8">${build.text}</small></div>
+      <button data-bench="${id}" style="min-width:110px">GUNSMITH</button>
+    </div>`;
+    }).join('');
   card.innerHTML = `<h3 style="margin:0 0 4px">${shop.name}</h3>
     <p style="margin:0 0 8px;color:#94a3b8">Cash ₡${state.cash} · Range behind the shop · E closes</p>${rows}
+    <h3 style="margin:12px 0 4px">GUNSMITH BENCH <small style="color:#94a3b8">attachments change handling</small></h3>${benchRows || '<p style="color:#94a3b8"><small>Own a gun to customize it here.</small></p>'}
     <p style="color:#94a3b8"><small>Buying also refills that weapon's ammo. Firing-range holograms: shoot the glowing people for points.</small></p>`;
   root.classList.remove('hidden');
+  card.querySelectorAll('[data-bench]').forEach((btn) => {
+    btn.addEventListener('click', () => openGunsmithMenu(btn.dataset.bench, shop));
+  });
   card.querySelectorAll('[data-gun]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const g = GUN_CATALOG.find((x) => x.id === btn.dataset.gun);
@@ -2297,6 +2836,69 @@ function openGunShopMenu(shop) {
       showBanner(`${g.name} PURCHASED · EQUIPPED`, '#22c55e', 2.6);
       openGunShopMenu(shop);
     });
+  });
+}
+
+function openGunsmithMenu(gunId, returnShop) {
+  const root = ensureMenuRoot();
+  const card = root.querySelector('#ggd-shop-card');
+  const row = WEAPONS.find((w) => w.id === gunId);
+  if (!row) { openGunShopMenu(returnShop); return; }
+  if (!state.gunMods[gunId]) state.gunMods[gunId] = {};
+  const fitted = state.gunMods[gunId];
+  const build = describeBuild(gunId, fitted);
+  const sections = SLOTS.map((slot) => {
+    const opts = slotOptions(gunId, slot.id);
+    if (!opts.length) return '';
+    const cur = fitted[slot.id];
+    const optRows = opts.map((a) => {
+      const owned = state.ownedAttachments.includes(a.id);
+      const isFit = cur === a.id;
+      const afford = state.cash >= a.price;
+      const label = isFit ? 'FITTED' : owned ? 'FIT' : `BUY ₡${a.price}`;
+      return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 12px;">
+        <div><strong>${a.name}</strong><br/><small style="color:#94a3b8">${a.desc}</small></div>
+        <button data-att="${a.id}" data-gun="${gunId}" ${isFit || (!owned && !afford) ? 'disabled' : ''} style="min-width:110px">${label}</button>
+      </div>`;
+    }).join('');
+    return `<div style="margin-top:8px"><strong style="color:#22d3ee">${slot.label.toUpperCase()}</strong>${cur ? ` <button data-strip="${slot.id}" data-gun="${gunId}" style="min-width:70px">REMOVE</button>` : ''}${optRows}</div>`;
+  }).join('');
+  card.innerHTML = `<h3 style="margin:0 0 4px">GUNSMITH · ${row.name}</h3>
+    <p style="margin:0 0 8px;color:#94a3b8">Cash ₡${state.cash} · ${build.text}</p>${sections}
+    <button data-back="1" style="margin-top:12px;min-width:110px">← BACK TO SHOP</button>`;
+  root.classList.remove('hidden');
+  card.querySelectorAll('[data-att]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const a = attachmentById(btn.dataset.att);
+      const gid = btn.dataset.gun;
+      if (!a) return;
+      if (!state.ownedAttachments.includes(a.id)) {
+        if (state.cash < a.price) return;
+        addCash(-a.price);
+        state.ownedAttachments.push(a.id);
+        audio.playCash();
+      }
+      const res = equipAttachment(state.gunMods, state.ownedAttachments, gid, a.id);
+      if (!res.ok) { showBanner(res.reason.toUpperCase(), '#f97316', 2.2); return; }
+      const wrow = WEAPONS.find((w) => w.id === gid);
+      applyToRow(wrow, gid, state.gunMods[gid] || {});
+      saveProgress();
+      showBanner(`${a.name} FITTED · ${describeBuild(gid, state.gunMods[gid] || {}).text.toUpperCase()}`, '#22d3ee', 2.6);
+      openGunsmithMenu(gid, returnShop);
+    });
+  });
+  card.querySelectorAll('[data-strip]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const gid = btn.dataset.gun;
+      unequipSlot(state.gunMods, gid, btn.dataset.strip);
+      applyToRow(WEAPONS.find((w) => w.id === gid), gid, state.gunMods[gid] || {});
+      saveProgress();
+      audio.playCash();
+      openGunsmithMenu(gid, returnShop);
+    });
+  });
+  card.querySelectorAll('[data-back]').forEach((btn) => {
+    btn.addEventListener('click', () => openGunShopMenu(returnShop));
   });
 }
 
@@ -2323,6 +2925,226 @@ function openClinicMenu(clinic) {
       openClinicMenu(clinic);
     });
   });
+}
+
+// ---- Pay'n'Cloak customization menu (reuses the shared shop overlay) ----
+function openGarageMenu(garage) {
+  const v = state.playerVehicle;
+  if (!v) return;
+  const root = ensureMenuRoot();
+  const card = root.querySelector('#ggd-shop-card');
+  const paintRows = (CUSTOM_PAINTS || []).map((p) => {
+    const afford = state.cash >= p.cost;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 12px;border-bottom:1px solid rgba(148,163,184,0.2)">
+      <div><strong>${p.name}</strong><br/><small style="color:#94a3b8">₡${p.cost}</small></div>
+      <button data-paint="${p.id}" ${!afford ? 'disabled' : ''} style="min-width:110px">PREVIEW · BUY</button>
+    </div>`;
+  }).join('');
+  const cloakCost = cloakFee();
+  const repairCost = repairOfferCost(v);
+  const perfRows = (PERF_MODS || []).map((m) => {
+    const owned = (v.mods?.perf || {})[m.slot] === m.id;
+    const afford = state.cash >= m.cost;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 12px;border-bottom:1px solid rgba(148,163,184,0.2)">
+      <div><strong>${m.name}</strong><br/><small style="color:#94a3b8">${m.desc} · ₡${m.cost}</small></div>
+      <button data-perf="${m.id}" ${owned || !afford ? 'disabled' : ''} style="min-width:110px">${owned ? 'OWNED' : 'BUY'}</button>
+    </div>`;
+  }).join('');
+  const visualRows = (CAR_VISUAL_PARTS || []).filter((p) => p.cost > 0).map((p) => {
+    const owned = (v.mods?.visual || {})[p.slot] === p.id || ((v.mods?.visual || {}).neon === p.id);
+    const afford = state.cash >= p.cost;
+    const blocked = p.slot === 'spoiler' && v.spec.isMicro;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 12px;border-bottom:1px solid rgba(148,163,184,0.2)">
+      <div><strong>${p.name}</strong><br/><small style="color:#94a3b8">${p.desc} · ₡${p.cost}</small></div>
+      <button data-visual="${p.id}" ${owned || !afford || blocked ? 'disabled' : ''} style="min-width:110px">${blocked ? 'NO MICRO' : owned ? 'FITTED' : 'BUY'}</button>
+    </div>`;
+  }).join('');
+  const origPaint = vehicleMgr.getVehiclePaint ? vehicleMgr.getVehiclePaint(v) : null;
+  card.innerHTML = `<h3 style="margin:0 0 4px">${garage?.name || "PAY 'N' CLOAK"} · CUSTOMIZE</h3>
+    <p style="margin:0 0 8px;color:#94a3b8">Riding: ${v.spec.name} · Cash ₡${state.cash} · Hover/preview is free — BUY commits</p>
+    <div style="margin-top:8px"><strong style="color:#22d3ee">CUSTOM PAINT</strong>${paintRows}</div>
+    <div style="margin-top:8px"><strong style="color:#22d3ee">PERFORMANCE</strong>${perfRows}</div>
+    <div style="margin-top:8px"><strong style="color:#22d3ee">VISUAL KITS</strong>${visualRows}</div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button data-cloak="1" style="min-width:130px" ${state.cash < cloakCost + repairCost ? 'disabled' : ''}>CLOAK + RESPRAY ₡${cloakCost + repairCost}</button>
+      <button data-repair="1" style="min-width:130px" ${repairCost <= 0 || state.cash < repairCost ? 'disabled' : ''}>REPAIR HULL ₡${repairCost}</button>
+      <button data-gclose="1" style="min-width:110px">DONE [E]</button>
+    </div>
+    <p style="color:#94a3b8"><small>Paint previews live on hover/focus; E closes and reverts unbought previews.</small></p>`;
+  root.classList.remove('hidden');
+  card.querySelectorAll('[data-paint]').forEach((btn) => {
+    const preview = () => {
+      const p = (CUSTOM_PAINTS || []).find((x) => x.id === btn.dataset.paint);
+      const rgb = p && hexToRgb01Local(p.hex);
+      if (rgb && vehicleMgr.setVehiclePaint) vehicleMgr.setVehiclePaint(v, rgb);
+    };
+    btn.addEventListener('mouseenter', preview);
+    btn.addEventListener('focus', preview);
+    btn.addEventListener('click', () => {
+      const p = (CUSTOM_PAINTS || []).find((x) => x.id === btn.dataset.paint);
+      if (!p) return;
+      if (state.cash < p.cost) { showBanner(`CUSTOM PAINT NEEDS ₡${p.cost} — RUN A FARE OR GIG FIRST`, '#f97316', 2.4); return; }
+      addCash(-p.cost);
+      vehicleMgr.resprayVehicle(v, { paint: p.hex, repair: false });
+      grantVehicleOwnership(v, { paintId: p.id, paintHex: p.hex });
+      try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+      try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+      saveProgress();
+      showBanner(`${v.spec.name.toUpperCase()} REPAINTED · ${p.name.toUpperCase()} (-₡${p.cost})`, '#22c55e', 2.6);
+      openGarageMenu(garage);
+    });
+  });
+  card.querySelectorAll('[data-perf]').forEach((btn) => {
+    btn.addEventListener('click', () => { if (tryBuyCustomAtGarage(v, btn.dataset.perf)) openGarageMenu(garage); });
+  });
+  card.querySelectorAll('[data-visual]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const part = (CAR_VISUAL_PARTS || []).find((p) => p.id === btn.dataset.visual);
+      const paintRGB = part && part.slot === 'neon' ? hexToRgb01Local((fleetPaintById('paint-cyan') || {}).hex || '#22d3ee') : null;
+      if (tryBuyCustomAtGarage(v, btn.dataset.visual, paintRGB)) openGarageMenu(garage);
+    });
+  });
+  card.querySelectorAll('[data-cloak]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const fee = cloakFee();
+      const rep = repairOfferCost(v);
+      if (state.cash < fee + rep) { showBanner(`CLOAK NEEDS ₡${fee + rep}`, '#f97316', 2.2); return; }
+      addCash(-(fee + rep));
+      state.repairCostsPaid += fee + rep;
+      state.wanted = 0; state.heat = 0; state.heatState = 'clean';
+      state.searchTimer = 0; state.wantedCooldown = 0;
+      vehicleMgr.resprayVehicle(v);
+      try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+      saveProgress();
+      showBanner('CLOAKED · WANTED CLEARED', '#22c55e', 2.6);
+      openGarageMenu(garage);
+    });
+  });
+  card.querySelectorAll('[data-repair]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const rep = repairOfferCost(v);
+      if (rep <= 0) return;
+      if (state.cash < rep) { showBanner(`HULL REPAIR NEEDS ₡${rep}`, '#f97316', 2.2); return; }
+      addCash(-rep);
+      state.repairCostsPaid += rep;
+      v.hp = v.maxHp;
+      if (v.damageGlow) v.damageGlow.isVisible = false;
+      try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+      saveProgress();
+      showBanner('HULL RESTORED', '#22c55e', 2.2);
+      openGarageMenu(garage);
+    });
+  });
+  card.querySelectorAll('[data-gclose]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (origPaint && vehicleMgr.setVehiclePaint) vehicleMgr.setVehiclePaint(v, origPaint);
+      root.classList.add('hidden');
+    });
+  });
+}
+// ---- Board-shop menu (micro rides: finish + rails + stickers, live preview) ----
+function boardFinishRows() {
+  const v = state.playerVehicle;
+  const saved = state.boardFinishes[v?.spec?.id] || { finishId: null, railId: 'rail-stock', stickerId: 'sticker-none' };
+  return { v, saved };
+}
+function lookupBoardSet(ids) {
+  const f = (BOARD_FINISHES || []).find((x) => x.id === ids.finishId) || null;
+  const r = (BOARD_RAILS || []).find((x) => x.id === ids.railId) || (BOARD_RAILS || [])[0];
+  const s = (BOARD_STICKERS || []).find((x) => x.id === ids.stickerId) || (BOARD_STICKERS || [])[0];
+  return { f, r, s };
+}
+function boardDraftCost(ids) {
+  const { f, r, s } = lookupBoardSet(ids);
+  return (f?.cost || 0) + (r?.cost || 0) + (s?.cost || 0);
+}
+function previewBoard(ids) {
+  const { v } = boardFinishRows();
+  if (!v) return;
+  const { f, r, s } = lookupBoardSet(ids);
+  try { vehicleMgr.applyBoardFinish(v, { finish: f, rail: r, sticker: s }); } catch { /* cosmetic only */ }
+}
+function openBoardFinishMenu(garage) {
+  const { v, saved } = boardFinishRows();
+  if (!v || !v.spec?.isMicro) return;
+  let draft = { ...saved };
+  previewBoard(draft); // show saved combo immediately so CURRENT state is visible
+  const root = ensureMenuRoot();
+  const card = root.querySelector('#ggd-shop-card');
+  const sec = (title, rows, key) => `<div style="margin-top:8px"><strong style="color:#22d3ee">${title}</strong>` + rows.map((o) => {
+    const cur = draft[key] === o.id || (!draft[key] && (o.id === 'rail-stock' || o.id === 'sticker-none'));
+    const afford = state.cash >= (o.cost || 0);
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0 6px 12px;">
+      <div><strong>${o.name}</strong><br/><small style="color:#94a3b8">${o.cost ? `₡${o.cost}` : 'FREE'}</small></div>
+      <button data-bsec="${key}" data-bid="${o.id}" ${cur || !afford ? 'disabled' : ''} style="min-width:110px">${cur ? 'CURRENT' : 'PREVIEW'}</button>
+    </div>`;
+  }).join('') + `</div>`;
+  const total = boardDraftCost(draft);
+  card.innerHTML = `<h3 style="margin:0 0 4px">${garage?.name || "PAY 'N' CLOAK"} · BOARD SHOP</h3>
+    <p style="margin:0 0 8px;color:#94a3b8">Riding: ${v.spec.name} · Cash ₡${state.cash} · Preview is free — BUY commits ₡${total}</p>`
+    + sec('DECK FINISH', BOARD_FINISHES || [], 'finishId')
+    + sec('RAILS', BOARD_RAILS || [], 'railId')
+    + sec('STICKERS', BOARD_STICKERS || [], 'stickerId')
+    + `<div style="display:flex;gap:8px;margin-top:12px">
+      <button data-bbuy="1" style="min-width:130px" ${state.cash < total ? 'disabled' : ''}>BUY ₡${total}</button>
+      <button data-bclose="1" style="min-width:110px">DONE [E]</button>
+    </div>
+    <p style="color:#94a3b8"><small>Finish repaints the deck · rails add neon edge strips (boards only) · stickers are deck slaps. E closes and reverts unbought previews.</small></p>`;
+  root.classList.remove('hidden');
+  card.querySelectorAll('[data-bsec]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft[btn.dataset.bsec] = btn.dataset.bid;
+      previewBoard(draft); // LIVE PREVIEW: applied to the board mesh under the menu
+      try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+      openBoardFinishMenu(garage);
+    });
+  });
+  card.querySelectorAll('[data-bbuy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cost = boardDraftCost(draft);
+      if (state.cash < cost) { showBanner(`BOARD SHOP NEEDS ₡${cost}`, '#f97316', 2.2); return; }
+      addCash(-cost);
+      state.boardFinishes[v.spec.id] = { ...draft };
+      previewBoard(draft);
+      saveProgress();
+      try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+      showBanner('BOARD CUSTOMIZED · FINISH SAVED', '#22c55e', 2.6);
+      openBoardFinishMenu(garage);
+    });
+  });
+  card.querySelectorAll('[data-bclose]').forEach((btn) => {
+    btn.addEventListener('click', () => root.classList.add('hidden'));
+  });
+}
+function tryBoardGarage() {
+  const v = state.playerVehicle;
+  if (!v || !v.spec?.isMicro) return false;
+  const g = GARAGES.find((x) => Math.hypot(x.x - state.playerPos.x, x.z - state.playerPos.z) < 7.2);
+  if (!g) return false;
+  const root = ensureMenuRoot();
+  if (!root.classList.contains('hidden')) {
+    // Close: revert to last SAVED combo (discards unbought preview), then hide.
+    const saved = state.boardFinishes[v.spec.id] || { finishId: null, railId: 'rail-stock', stickerId: 'sticker-none' };
+    previewBoard(saved);
+    root.classList.add('hidden');
+  } else {
+    openBoardFinishMenu(g);
+  }
+  return true;
+}
+function tryGarageMenu() {
+  const v = state.playerVehicle;
+  if (!v) return false;
+  const g = GARAGES.find((x) => Math.hypot(x.x - state.playerPos.x, x.z - state.playerPos.z) < 7.2);
+  if (!g) return false;
+  const root = ensureMenuRoot();
+  if (!root.classList.contains('hidden')) {
+    root.classList.add('hidden');
+    return true;
+  }
+  if (v.spec?.isMicro) openBoardFinishMenu(g);
+  else openGarageMenu(g);
+  return true;
 }
 
 function tryGunShopOrClinic() {
@@ -2380,7 +3202,8 @@ window.addEventListener('keydown', (e) => {
   if (!state.started || graphicsLost) return;
   const code = e.code;
   // Slice 13: H opens help, Esc/P pauses (Esc resumes). Help closes first.
-  if (code === 'KeyH' && !e.repeat && !state.mapOpen) {
+  // Phone closes first on Esc/U (never pauses through it).
+  if (code === 'KeyH' && !e.repeat && !state.mapOpen && !state.phoneOpen && !state.showcaseOpen) {
     toggleHelp();
     return;
   }
@@ -2389,7 +3212,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (code === 'Escape' || code === 'KeyP') {
-    if (state.mapOpen) {
+    if (state.phoneOpen) {
+      if (!e.repeat && (code === 'Escape' || code === 'KeyU')) togglePhone(false);
+    } else if (state.mapOpen) {
       if (code === 'Escape') toggleFullMap(false);
     } else if (!e.repeat) {
       togglePause();
@@ -2414,6 +3239,50 @@ window.addEventListener('keydown', (e) => {
     if (code === 'Escape') toggleFullMap(false);
     return;
   }
+  // Showcase swallows all gameplay keys while open (drive input frozen).
+  if (state.showcaseOpen) {
+    if (code === 'KeyG' || code === 'Escape') closeShowcase();
+    else if (code === 'KeyE') buyShowcasePaint();
+    else if (code === 'KeyR') repairShowcaseCar();
+    else if (code === 'KeyC' && showcaseCar) {
+      if (state.cash >= cloakFee()) {
+        addCash(-cloakFee());
+        state.wanted = 0; state.heat = 0; state.heatState = 'clean';
+        state.searchTimer = 0; state.wantedCooldown = 0;
+        vehicleMgr.resprayVehicle(showcaseCar);
+        try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+        saveProgress();
+        showBanner('SHOWCASE CLOAKED · WANTED CLEARED', '#22c55e', 2.6);
+      } else showBanner('CLOAK DENIED — INSUFFICIENT CREDITS', '#f97316', 2.2);
+    }
+    return;
+  }
+  // Smartphone on U (phone stays live-world; Esc/U closes, never pauses through).
+  if (code === 'KeyU') {
+    if (!e.repeat && !state.mapOpen && !state.paused && !state.helpOpen) togglePhone();
+    return;
+  }
+  if (state.phoneOpen) {
+    if (code === 'Escape' || code === 'KeyU') togglePhone(false);
+    return;
+  }
+  // G: garage-context (showcase near a bay, else set starter) · X: recall starter.
+  if (code === 'KeyG') {
+    if (!e.repeat && !state.mapOpen && !state.paused && !state.helpOpen) {
+      const nearBay = GARAGES.some((g) => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 14);
+      if (nearBay) openShowcase();
+      else if (state.playerVehicle) setStarterVehicle(state.playerVehicle);
+      else { const near = vehicleMgr.findNearestVehicle(state.playerPos, 7.2); if (near) setStarterVehicle(near); }
+    }
+    return;
+  }
+  if (code === 'KeyX') {
+    if (!e.repeat && !state.mapOpen && !state.paused && !state.helpOpen) {
+      const s = placeStarterNearPlayer(6);
+      showBanner(s ? `${s.spec.name.toUpperCase()} RECALLED TO YOUR POSITION` : 'NO STARTER SET — ENTER A RIDE THEN PRESS G', s ? '#22c55e' : '#f97316', 2.4);
+    }
+    return;
+  }
   if (document.hidden || e.repeat) return;
   // Slice 13: coach step 0 clears on the first move key.
   if (code === 'KeyW' || code === 'KeyA' || code === 'KeyS' || code === 'KeyD' ||
@@ -2424,11 +3293,12 @@ window.addEventListener('keydown', (e) => {
 
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
-    if (!tryGunShopOrClinic() && !buyAtKiosk()) toggleVehicle();
+    if (!tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk()) toggleVehicle();
   } else if (code === 'KeyV' || code === 'KeyC') {
     state.firstPerson = !state.firstPerson;
     camTransition = 0.25;
     if (!state.playerVehicle) charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+    try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
     showBanner(state.firstPerson ? 'CAMERA: FIRST-PERSON' : 'CAMERA: THIRD-PERSON', '#38bdf8', 1.8);
   } else if (code === 'KeyR') {
     if (state.playerVehicle) {
@@ -2458,7 +3328,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 
 canvas.addEventListener('mousedown', (e) => {
-  if (!state.started || state.mapOpen) return;
+  if (!state.started || state.mapOpen || state.phoneOpen) return;
   audio.ensureCtx();
   if (e.button === 0) {
     const locked = document.pointerLockElement === canvas;
@@ -2480,19 +3350,25 @@ canvas.addEventListener('mousedown', (e) => {
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
-window.addEventListener('mouseup', () => { mouseDown = false; dragging = false; }, { capture: true });
+window.addEventListener('mouseup', (e) => { mouseDown = false; dragging = false; if (e.button === 2) state.aiming = false; }, { capture: true });
 
 function applyLook(yaw, pitch) {
+  if (state.showcaseOpen && showcaseCar) {
+    turnShowcaseCamera(yaw, pitch);
+    return;
+  }
   if (state.playerVehicle) {
     turnVehicleCamera(yaw, pitch);
   } else {
-    state.playerYaw += yaw;
-    state.playerPitch = Math.max(-0.55, Math.min(0.75, state.playerPitch + pitch));
+    // Aim-down-sights steadies the look.
+    const sens = adsSensitivityMultiplier(state.aiming, !!state.playerVehicle);
+    state.playerYaw += yaw * sens;
+    state.playerPitch = Math.max(-0.55, Math.min(0.75, state.playerPitch + pitch * sens));
   }
 }
 
 window.addEventListener('mousemove', (e) => {
-  if (!state.started || state.mapOpen) return;
+  if (!state.started || state.mapOpen || state.phoneOpen) return;
   if (document.pointerLockElement === canvas) {
     applyLook(e.movementX * 0.0024, e.movementY * 0.0022);
   } else if (dragging) {
@@ -2507,17 +3383,19 @@ let vehicleLookPointer = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (e.button === 2 && !state.mapOpen && !aimLookPointer) {
     // Dedicated right-drag aim/look works without pointer lock and does not fire.
+    // Holding right mouse is also aim-down-sights (desktop + touch-drag).
     e.preventDefault();
+    if (state.started) state.aiming = true;
     aimLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
     canvas.setPointerCapture(e.pointerId);
     return;
   }
-  if (e.button !== 0 || !state.playerVehicle || state.mapOpen || vehicleLookPointer) return;
+  if (e.button !== 0 || (!state.playerVehicle && !state.showcaseOpen) || state.mapOpen || state.phoneOpen || vehicleLookPointer) return;
   vehicleLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 }, { capture: true });
 canvas.addEventListener('pointermove', (e) => {
-  if (aimLookPointer?.id === e.pointerId && !state.mapOpen) {
+  if (aimLookPointer?.id === e.pointerId && !state.mapOpen && !state.phoneOpen) {
     const dx = e.clientX - aimLookPointer.x;
     const dy = e.clientY - aimLookPointer.y;
     if (dx || dy) fallbackAimMoved = true;
@@ -2526,10 +3404,14 @@ canvas.addEventListener('pointermove', (e) => {
     aimLookPointer.y = e.clientY;
     return;
   }
-  if (vehicleLookPointer?.id !== e.pointerId || !state.playerVehicle || state.mapOpen) return;
+  if (vehicleLookPointer?.id !== e.pointerId || (!state.playerVehicle && !state.showcaseOpen) || state.mapOpen) return;
   if (document.pointerLockElement !== canvas) {
     const touch = e.pointerType === 'touch';
-    turnVehicleCamera(
+    if (state.showcaseOpen && showcaseCar) turnShowcaseCamera(
+      (e.clientX - vehicleLookPointer.x) * (touch ? 0.009 : 0.004),
+      (e.clientY - vehicleLookPointer.y) * (touch ? 0.007 : 0.003)
+    );
+    else turnVehicleCamera(
       (e.clientX - vehicleLookPointer.x) * (touch ? 0.009 : 0.004),
       (e.clientY - vehicleLookPointer.y) * (touch ? 0.007 : 0.003)
     );
@@ -2539,14 +3421,19 @@ canvas.addEventListener('pointermove', (e) => {
 }, { capture: true });
 canvas.addEventListener('pointerup', (e) => {
   if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
+  if (e.button === 2) state.aiming = false;
 }, { capture: true });
 canvas.addEventListener('lostpointercapture', (e) => {
-  if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
+  if (aimLookPointer?.id === e.pointerId) { aimLookPointer = null; state.aiming = false; }
   if (vehicleLookPointer?.id === e.pointerId) vehicleLookPointer = null;
 });
 
 window.addEventListener('wheel', (e) => {
-  if (!state.started || state.mapOpen || (state.playerVehicle && !state.playerVehicle.spec.allowDriveby)) return;
+  if (!state.started || state.mapOpen || state.phoneOpen || (state.playerVehicle && !state.playerVehicle.spec.allowDriveby)) return;
+  if (state.showcaseOpen && showcaseCar) {
+    showcaseCam.dist = Math.max(6, Math.min(22, showcaseCam.dist + (e.deltaY > 0 ? 1.2 : -1.2)));
+    return;
+  }
   selectWeapon(state.weaponIdx + (e.deltaY > 0 ? 1 : -1));
 });
 
@@ -2558,6 +3445,7 @@ function releaseGameplayInputs() {
   keys.clear();
   mouseDown = false;
   dragging = false;
+  state.aiming = false;
   padId = null;
   Object.assign(touchState, { moveX: 0, moveY: 0, fire: false, boost: false, ascend: false, descend: false, jumpPressed: false });
   const aimPointerId = aimLookPointer?.id;
@@ -2585,7 +3473,7 @@ const touchPad = document.getElementById('touch-move');
 if (touchPad) {
   let ox = 0, oy = 0;
   touchPad.addEventListener('touchstart', (e) => {
-    if (state.mapOpen || document.hidden) return;
+    if (state.mapOpen || state.phoneOpen || document.hidden) return;
     const t = e.changedTouches[0];
     padId = t.identifier; ox = t.clientX; oy = t.clientY;
     audio.ensureCtx();
@@ -2606,7 +3494,7 @@ document.getElementById('btn-fire')?.addEventListener('touchstart', () => { touc
 document.getElementById('btn-fire')?.addEventListener('touchend', () => { touchState.fire = false; }, { passive: true });
 document.getElementById('btn-fire')?.addEventListener('touchcancel', () => { touchState.fire = false; }, { passive: true });
 ui.aim?.addEventListener('click', () => {
-  if (!state.started || state.mapOpen || state.playerVehicle) return;
+  if (!state.started || state.mapOpen || state.phoneOpen || state.playerVehicle) return;
   mobileAutoAim = !mobileAutoAim;
   ui.aim.setAttribute('aria-pressed', String(mobileAutoAim));
   updateMobileAim();
@@ -2624,9 +3512,11 @@ ui.btnFlyDown?.addEventListener('touchstart', () => { touchState.descend = true;
 ui.btnFlyDown?.addEventListener('touchend', () => { touchState.descend = false; }, { passive: true });
 ui.btnFlyDown?.addEventListener('touchcancel', () => { touchState.descend = false; }, { passive: true });
 document.getElementById('btn-cam')?.addEventListener('click', () => {
+  if (state.phoneOpen || state.showcaseOpen) return;
   state.firstPerson = !state.firstPerson;
   camTransition = 0.25;
   if (!state.playerVehicle) charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+  try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
 });
 
 // ---- Full Map & Mission Log Modal ----
@@ -2657,6 +3547,174 @@ function toggleFullMap(force) {
     drawCurrentFullMap();
     advanceTutorial(3); // Slice 13: coach step 3 clears on first map open.
   }
+}
+
+// ---- Smartphone (U / touch): holo-slab overlay, live world, guarded cues ----
+const phoneModal = document.getElementById('phone-modal');
+
+function setPhoneTab(tab) {
+  const valid = ['fleet', 'map', 'gigs', 'garage', 'radio', 'contacts'];
+  const next = valid.includes(tab) ? tab : 'fleet';
+  if (state.phoneTab === next) { applyPhoneTab(); return; }
+  state.phoneTab = next;
+  applyPhoneTab();
+  try { audio.playUiHover?.(); } catch { /* cue is best-effort */ }
+  saveProgress();
+}
+
+function applyPhoneTab() {
+  const tab = state.phoneTab || 'fleet';
+  for (const btn of document.querySelectorAll('[data-ptab]')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.ptab === tab));
+  }
+  for (const panel of document.querySelectorAll('[data-pscreen]')) {
+    panel.classList.toggle('hidden', panel.dataset.pscreen !== tab);
+  }
+}
+
+function togglePhone(force) {
+  if (!state.started || typeof graphicsLost !== 'undefined' && graphicsLost || !phoneModal) return;
+  const next = force !== undefined ? force : !state.phoneOpen;
+  if (next === state.phoneOpen) return;
+  if (next) {
+    if (state.mapOpen || state.paused || state.helpOpen) return;
+    try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
+    state.phonePrevFP = state.firstPerson;
+    state.phoneOpen = true;
+    state.firstPerson = true; // reading glass up: FP keeps the 3D context steady
+    camTransition = 0.25;
+    try { charMgr.playerAvatar.root.setEnabled(false); } catch { /* avatar not ready */ }
+    phoneModal.classList.toggle('hidden', false);
+    if (ui.interactPrompt) ui.interactPrompt.classList.add('hidden');
+    if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    renderPhoneFleet();
+    renderPhoneServices();
+    renderPhoneGigs();
+    renderPhoneGarage();
+    renderPhoneRadio();
+    renderPhoneContacts();
+    applyPhoneTab();
+    refreshPhoneStatus();
+    document.getElementById('phone-close-btn')?.focus();
+  } else {
+    state.phoneOpen = false;
+    state.firstPerson = !!state.phonePrevFP;
+    camTransition = 0.25;
+    try {
+      const isMicroRide = !!state.playerVehicle?.spec?.isMicro;
+      if (!state.playerVehicle || isMicroRide) charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+      charMgr.setFirstPersonVisible?.(state.firstPerson);
+    } catch { /* avatar not ready */ }
+    phoneModal.classList.toggle('hidden', true);
+    try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
+    if (!state.paused && !state.mapOpen && state.started) canvas.focus?.();
+  }
+}
+
+function refreshPhoneStatus() {
+  if (ui.phoneClock) ui.phoneClock.textContent = ui.clock?.textContent || '15:00';
+  if (ui.phoneContext) ui.phoneContext.textContent = `NEO-DC · ${state.heatState?.toUpperCase() || 'CLEAN'} · ${'★'.repeat(state.wanted || 0) || '☆☆☆☆☆'}`;
+}
+
+function renderPhoneFleet() {
+  const host = ui.phoneFleetList;
+  if (!host) return;
+  const rows = (state.ownedFleet || []).map((e) => {
+    const live = vehicleMgr.vehicles.find((c) => c && ensureVehicleUid(c) === e.uid);
+    const active = e.uid === state.starterVehicleUid;
+    return `<button data-fleet-uid="${e.uid}"><strong>${e.typeId.toUpperCase()}${active ? ' · STARTER' : ''}</strong><span>${live ? `HULL ${Math.round(live.hp)}/${live.maxHp}` : 'IN STORAGE'} · ${e.paintId || 'stock'}</span></button>`;
+  }).join('');
+  host.innerHTML = rows || '<p class="phone-hint">No owned rides yet — press F near a parked car.</p>';
+  host.querySelectorAll('[data-fleet-uid]').forEach((b) => {
+    b.addEventListener('click', () => {
+      state.starterVehicleUid = b.dataset.fleetUid;
+      const live = vehicleMgr.vehicles.find((c) => c && ensureVehicleUid(c) === state.starterVehicleUid);
+      if (live && state.ownedVehicles.includes(live.id)) setStarterVehicle(live, true);
+      state.phoneTap = 1;
+      saveProgress();
+      renderPhoneFleet();
+      showBanner('STARTER UPDATED', '#22c55e', 1.8);
+    });
+  });
+}
+
+function renderPhoneServices() {
+  const host = ui.phoneServiceList;
+  if (!host || host.childElementCount) return;
+  for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS]]) {
+    for (const location of locations) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<strong>${type} · ${location.name}</strong><span>SET GPS PIN</span>`;
+      b.addEventListener('click', () => { selectMapWaypoint(location); refreshPhoneStatus(); });
+      host.append(b);
+    }
+  }
+}
+
+function renderPhoneGigs() {
+  const host = ui.phoneGigList;
+  if (!host) return;
+  host.innerHTML = MISSIONS.map((m, i) => {
+    const done = state.completedMissions.includes(m.id);
+    const active = state.activeMissionIdx === i;
+    const cd = state.activeGigTimers[m.id] || 0;
+    const offered = state.gigOffers.includes(m.id);
+    const action = active ? 'RESTART' : cd > 0 ? `COOLDOWN ${Math.ceil(cd)}S` : done ? 'REPLAY' : offered ? 'START · OFFERED' : 'START';
+    return `<button data-pgig="${i}" ${cd > 0 ? 'disabled' : ''}><strong>${m.title}${active ? ' · ACTIVE' : ''}</strong><span>${m.giver} · ₡${m.reward} · ${action}</span></button>`;
+  }).join('');
+  host.querySelectorAll('[data-pgig]').forEach((b) => b.addEventListener('click', () => {
+    startMission(Number(b.dataset.pgig));
+    renderPhoneGigs();
+  }));
+}
+
+function renderPhoneGarage() {
+  const host = ui.phonePaintList;
+  if (!host) return;
+  host.innerHTML = (CUSTOM_PAINTS || []).map((p) => `<button data-paint="${p.id}"><strong>${p.name}</strong><span>₡${p.cost} · AT PAY 'N' CLOAK BAY</span></button>`).join('');
+  host.querySelectorAll('[data-paint]').forEach((b) => b.addEventListener('click', () => {
+    const p = (CUSTOM_PAINTS || []).find((x) => x.id === b.dataset.paint);
+    if (p) showBanner(`${p.name} · ₡${p.cost} · DRIVE INTO A CLOAK GARAGE TO APPLY`, '#22d3ee', 2.6);
+    state.phoneTap = 1;
+  }));
+}
+
+function renderPhoneRadio() {
+  const host = ui.phoneRadioList;
+  if (!host) return;
+  host.innerHTML = RADIO_STATIONS.map((s) => `<button data-radio="${s.id}"><strong>${s.name}</strong><span>${s.bpm ? `${s.bpm} BPM · ${s.style || ''}` : 'MUTED'}</span></button>`).join('');
+  host.querySelectorAll('[data-radio]').forEach((b) => b.addEventListener('click', () => {
+    const st = audio.setRadio ? audio.setRadio(b.dataset.radio) : audio.cycleRadio();
+    showBanner(`RADIO: ${st.name}`, '#a78bfa', 2.0);
+  }));
+}
+
+function renderPhoneContacts() {
+  const host = ui.phoneContactList;
+  if (!host || host.childElementCount) return;
+  const dial = (label, fn) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.innerHTML = `<strong>${label[0]}</strong><span>${label[1]}</span>`;
+    b.addEventListener('click', fn);
+    host.append(b);
+  };
+  dial(['FIXER · K-MAMA', 'Next offered gig / open gig board'], () => {
+    const next = MISSIONS.findIndex((m) => state.gigOffers.includes(m.id));
+    if (next >= 0) { togglePhone(false); startMission(next); }
+    else setPhoneTab('gigs');
+  });
+  dial(['MECHANIC · OCTANE', 'GPS: nearest cloak garage'], () => {
+    const g = [...GARAGES].sort((a, b) => (Math.hypot(a.x - state.playerPos.x, a.z - state.playerPos.z) - Math.hypot(b.x - state.playerPos.x, b.z - state.playerPos.z)))[0];
+    if (g) { selectMapWaypoint(g); refreshPhoneStatus(); }
+  });
+  dial(['DEALER · CANAL DOC', 'GPS: nearest gear kiosk'], () => {
+    const k = [...KIOSKS].sort((a, b) => (Math.hypot(a.x - state.playerPos.x, a.z - state.playerPos.z) - Math.hypot(b.x - state.playerPos.x, b.z - state.playerPos.z)))[0];
+    if (k) { selectMapWaypoint(k); refreshPhoneStatus(); }
+  });
+  dial(['DISPATCH · CYBER-CAB', 'Toggle taxi fare job'], () => toggleTaxiJob());
+  dial(['INFORMANT · STATIC', 'Snitch the heat readout'], () => showBanner(`HEAT: ${state.heatState?.toUpperCase()} · WANTED ${'★'.repeat(state.wanted || 0) || 'NONE'}`, '#f87171', 2.4));
 }
 
 function selectMapWaypoint(point) {
@@ -2910,6 +3968,55 @@ function updateCareerDossier() {
   host.insertBefore(wrap, startBtn);
 })();
 
+// ---- Title-screen starter picker + spawn-with-starter toggle (mirrors initGenderPicker pattern) ----
+(function initStarterPicker() {
+  const host = document.querySelector('#overlay .title-card');
+  if (!host || document.getElementById('ggd-starter-pick')) return;
+  const wrap = document.createElement('div');
+  wrap.id = 'ggd-starter-pick';
+  wrap.setAttribute('role', 'group');
+  wrap.setAttribute('aria-label', 'Choose your starter ride');
+  wrap.style.cssText = 'margin:12px 0;padding:10px;border:1px solid rgba(56,189,248,0.4);border-radius:10px;background:rgba(12,20,36,0.6)';
+  const title = document.createElement('div');
+  title.innerHTML = '<strong>CHOOSE YOUR STARTER</strong> <small style=color:#94a3b8>(G in-game re-sets it · X recalls it)</small>';
+  title.style.marginBottom = '8px';
+  wrap.appendChild(title);
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap';
+  for (const def of STARTER_FLEET_DEF) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.starterPick = def.typeId;
+    b.textContent = def.label;
+    b.title = def.label;
+    b.style.cssText = 'flex:1;min-width:140px;padding:8px;border-radius:8px;border:1px solid rgba(56,189,248,0.5);background:#0b1526;color:#f1f5f9;cursor:pointer';
+    b.addEventListener('click', () => {
+      const cand = findStarterCandidate(vehicleMgr.vehicles, def.typeId);
+      if (cand && !state.ownedVehicles.includes(vehicleFingerprint(cand))) {
+        state.ownedVehicles.push(vehicleFingerprint(cand));
+        grantVehicleOwnership(cand);
+      }
+      const target = cand || getStarterVehicle();
+      if (target) { setStarterVehicle(target, true); showBanner(`${target.spec.name.toUpperCase()} SET AS STARTER`, '#22c55e', 2.2); }
+      for (const x of row.querySelectorAll('[data-starter-pick]')) x.style.outline = '';
+      b.style.outline = '2px solid #38bdf8';
+      saveProgress();
+    });
+    row.appendChild(b);
+  }
+  wrap.appendChild(row);
+  const opt = document.createElement('label');
+  opt.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:8px;color:#e2e8f0;cursor:pointer';
+  const box = document.createElement('input');
+  box.type = 'checkbox'; box.id = 'ggd-spawn-with-starter'; box.checked = !!state.spawnWithStarter;
+  box.addEventListener('change', () => { state.spawnWithStarter = box.checked; saveProgress(); });
+  opt.appendChild(box);
+  opt.appendChild(document.createTextNode('Spawn with starter beside me (Start + respawn)'));
+  wrap.appendChild(opt);
+  const startBtn = document.getElementById('start-btn');
+  host.insertBefore(wrap, startBtn);
+})();
+
 // ---- HUD & Title Buttons ----
 document.getElementById('start-btn').addEventListener('click', () => {
   audio.ensureCtx();
@@ -2917,7 +4024,14 @@ document.getElementById('start-btn').addEventListener('click', () => {
   state.started = true;
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
-  showBanner('WELCOME TO NEO-WASHINGTON D.C. · PRESS F NEAR A CAR TO DRIVE', '#38bdf8', 4.5);
+  autoAdoptStarter();
+  if (state.spawnWithStarter) {
+    const s = placeStarterNearPlayer(6);
+    if (s) showBanner(`${s.spec.name.toUpperCase()} READY BESIDE YOU · F TO DRIVE · G TO CHANGE STARTER`, '#38bdf8', 4.0);
+    else showBanner('WELCOME TO NEO-WASHINGTON D.C. · PRESS F NEAR A CAR TO DRIVE', '#38bdf8', 4.5);
+  } else {
+    showBanner('WELCOME TO NEO-WASHINGTON D.C. · PRESS F NEAR A CAR TO DRIVE', '#38bdf8', 4.5);
+  }
   startTutorial(false); // Slice 13: first-run coach resumes at the saved step; no-op when done.
 });
 document.getElementById('btn-map').addEventListener('click', () => toggleFullMap());
@@ -2926,6 +4040,63 @@ document.getElementById('btn-radio').addEventListener('click', () => {
   const st = audio.cycleRadio();
   showBanner(`RADIO: ${st.name}`, '#a78bfa', 2.0);
 });
+// Smartphone wiring (U key + touch button; live world, guarded cues).
+document.getElementById('btn-phone')?.addEventListener('click', () => {
+  if (!state.started) return;
+  togglePhone();
+});
+document.getElementById('btn-phone-touch')?.addEventListener('click', () => {
+  if (!state.started || state.mapOpen || state.paused || state.helpOpen) return;
+  togglePhone();
+});
+document.getElementById('phone-close-btn')?.addEventListener('click', () => togglePhone(false));
+for (const btn of document.querySelectorAll('[data-ptab]')) {
+  btn.addEventListener('click', () => setPhoneTab(btn.dataset.ptab));
+}
+document.getElementById('phone-clear-wp')?.addEventListener('click', () => selectMapWaypoint(state.customWaypoint || { x: state.playerPos.x, z: state.playerPos.z }));
+document.getElementById('phone-lights')?.addEventListener('click', () => {
+  if (state.playerVehicle) { vehicleMgr.toggleHeadlights?.(state.playerVehicle); showBanner('HEADLIGHTS TOGGLED', '#fde68a', 1.5); }
+  else showBanner('GARAGE REMOTE NEEDS A RIDE · PRESS F NEAR A CAR', '#94a3b8', 2.0);
+});
+document.getElementById('phone-siren')?.addEventListener('click', () => {
+  if (state.playerVehicle) { vehicleMgr.toggleSiren?.(state.playerVehicle); showBanner('SIREN TOGGLED', '#f87171', 1.5); }
+  else showBanner('NO VEHICLE LINKED', '#94a3b8', 2.0);
+});
+document.getElementById('phone-autopilot')?.addEventListener('click', () => {
+  if (state.playerVehicle) { vehicleMgr.toggleAutopilot?.(state.playerVehicle); showBanner('AUTOPILOT TOGGLED', '#38bdf8', 1.5); }
+  else showBanner('NO VEHICLE LINKED', '#94a3b8', 2.0);
+});
+document.getElementById('phone-pin-garage')?.addEventListener('click', () => {
+  const g = [...GARAGES].sort((a, b) => (Math.hypot(a.x - state.playerPos.x, a.z - state.playerPos.z) - Math.hypot(b.x - state.playerPos.x, b.z - state.playerPos.z)))[0];
+  if (g) selectMapWaypoint(g);
+});
+document.getElementById('phone-abandon-gig')?.addEventListener('click', () => { abandonGig(); renderPhoneGigs(); });
+// Starter-car showcase modal wiring.
+document.getElementById('showcase-buy')?.addEventListener('click', buyShowcasePaint);
+document.getElementById('showcase-repair')?.addEventListener('click', repairShowcaseCar);
+document.getElementById('showcase-cloak-btn')?.addEventListener('click', () => {
+  if (!showcaseCar) return;
+  if (state.cash < cloakFee()) { showBanner(`CLOAK NEEDS ₡${cloakFee()}`, '#f97316', 2.2); return; }
+  addCash(-cloakFee()); state.wanted = 0; state.heat = 0; state.heatState = 'clean';
+  state.searchTimer = 0; state.wantedCooldown = 0;
+  vehicleMgr.resprayVehicle(showcaseCar);
+  try { audio.playRespray?.(); } catch { /* cue is best-effort */ }
+  saveProgress();
+  showBanner('SHOWCASE CLOAKED · WANTED CLEARED', '#22c55e', 2.6);
+});
+document.getElementById('showcase-lights')?.addEventListener('click', () => {
+  if (!showcaseCar) return;
+  vehicleMgr.toggleHeadlights(showcaseCar);
+  try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
+  renderShowcasePanel(GARAGES.find((g) => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 14));
+});
+document.getElementById('showcase-siren')?.addEventListener('click', () => {
+  if (!showcaseCar || !showcaseCar.spec.isPolice) return;
+  vehicleMgr.toggleSiren(showcaseCar);
+  try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
+  renderShowcasePanel(GARAGES.find((g) => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 14));
+});
+document.getElementById('showcase-close')?.addEventListener('click', () => closeShowcase());
 document.getElementById('btn-time').addEventListener('click', () => {
   state.dayPhase = (state.dayPhase + 0.16) % 1;
 });
@@ -3028,6 +4199,7 @@ document.getElementById('pause-wipe-save')?.addEventListener('click', () => {
   if (!window.confirm('WIPE SAVE? Cash, gigs, shards, tutorial & settings reset to defaults.')) return;
   try {
     localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem(SAVE_KEY_V2);
     localStorage.removeItem(SAVE_KEY_V1);
   } catch { /* storage blocked */ }
   location.reload();
@@ -3227,7 +4399,6 @@ engine.runRenderLoop(() => {
     ascend: keys.has('Space') || touchState.ascend,
     descend: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyQ') || keys.has('KeyX') || touchState.descend
   };
-  state.lastControlsForward = controls.forward;
 
   touchState.jumpPressed = false;
 
@@ -3384,7 +4555,41 @@ engine.runRenderLoop(() => {
       charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
       charMgr.playerAvatar.root.rotation.y = state.playerYaw;
       charMgr.updatePlayerAvatarAnim(onFootSpeed, state.time, dt, mouseDown || touchState.fire);
-    } else {
+    }
+    // First-person viewmodel: hip pose, ADS center, look sway, sprint
+    // carry, reload dip, draw rise, fire kick. Flash auto-hides.
+    if (fpRig) {
+      fpRig.root.setEnabled(state.started && state.firstPerson && !state.playerVehicle);
+      if (fpRig.flashT > 0) {
+        fpRig.flashT -= dt;
+        if (fpRig.flashT <= 0 && fpRig.flash) fpRig.flash.setEnabled(false);
+      }
+      if (fpRig.kick > 0) fpRig.kick = Math.max(0, fpRig.kick - dt * 2.2);
+      if (fpRig.draw > 0) fpRig.draw = Math.max(0, fpRig.draw - dt * 2.5);
+      const adsOn = state.aiming && !WEAPONS[state.weaponIdx].melee;
+      fpAimBlend += ((adsOn ? 1 : 0) - fpAimBlend) * Math.min(1, dt * 12);
+      const yawV = (state.playerYaw - fpPrevYaw) / Math.max(dt, 1e-4);
+      const pitchV = (state.playerPitch - fpPrevPitch) / Math.max(dt, 1e-4);
+      fpPrevYaw = state.playerYaw;
+      fpPrevPitch = state.playerPitch;
+      fpSwayX += (Math.max(-1, Math.min(1, -yawV * 0.03)) - fpSwayX) * Math.min(1, dt * 8);
+      fpSwayY += (Math.max(-1, Math.min(1, pitchV * 0.03)) - fpSwayY) * Math.min(1, dt * 8);
+      const lowering = (state.isSprinting && onFootSpeed > 5 && !adsOn) ? 1 : 0;
+      fpLower += (lowering - fpLower) * Math.min(1, dt * 8);
+      const dipping = WEAPONS[state.weaponIdx].reloading ? 1 : 0;
+      fpDip += (dipping - fpDip) * Math.min(1, dt * 10);
+      const b = fpAimBlend;
+      const swayDamp = 1 - b * 0.7;
+      const fk = fpRig.kick;
+      fpRig.root.position.set(
+        0.25 + (0.0 - 0.25) * b + fpSwayX * 0.05 * swayDamp,
+        -0.24 + (-0.185 + 0.24) * b + fpSwayY * 0.04 * swayDamp - fpDip * 0.12 - fpRig.draw * 0.18 - fpLower * 0.1 + fk * 0.18,
+        0.55 + (0.42 - 0.55) * b - fk * 0.55 + fpLower * 0.08
+      );
+      fpRig.root.rotation.x = fk * 0.9 - fpDip * 0.55 - fpRig.draw * 0.7;
+      fpRig.root.rotation.z = -fpLower * 0.35;
+    }
+    if (ridingMicroForAvatar) {
       // Timer-only decay: the ride pose owns all joints, but these must still tick.
       const pa = charMgr.playerAvatar;
       if (pa.comboTimer > 0) { pa.comboTimer = Math.max(0, pa.comboTimer - dt); if (pa.comboTimer === 0) pa.comboStep = 0; }
@@ -3834,7 +5039,7 @@ engine.runRenderLoop(() => {
       audio.playCash();
       worldSys.spawnSparks(new BABYLON.Vector3(item.data.x, 1.4, item.data.z), 'cyan', 10);
       flashVignette('hit-armor', 0.22);
-      showBanner(`LORE SHARD DECRYPTED (${state.collectedShards.length}/12): ${item.data.title}`, '#22d3ee', 4.2);
+      showBanner(`LORE SHARD DECRYPTED (${state.collectedShards.length}/${LORE_SHARDS.length}): ${item.data.title}`, '#22d3ee', 4.2);
       saveProgress();
     }
   }
@@ -4127,7 +5332,11 @@ engine.runRenderLoop(() => {
 
   if (state.firstPerson) chaseSubject = null;
 
-  if (state.playerVehicle) {
+  if (state.showcaseOpen && showcaseCar) {
+    updateShowcaseCamera();
+  } else if (state.playerVehicle) {
+    // On-foot viewmodel never rides along: hide it the moment we drive.
+    if (fpRig) fpRig.root.setEnabled(false);
     const v = state.playerVehicle;
     const absSpd = Math.abs(v.speed);
     const isFlyer = !!v.spec.canFly;
@@ -4174,7 +5383,11 @@ engine.runRenderLoop(() => {
       ));
     }
   } else {
-    targetFov = 1.02 + (controls.sprint && onFootSpeed > 5 ? 0.07 : 0);
+    // ADS zooms the eye; strafe leans the horizon a touch.
+    const adsZoom = state.aiming && !WEAPONS[state.weaponIdx].melee;
+    targetFov = adsZoom ? 0.78 : 1.02 + (controls.sprint && onFootSpeed > 5 ? 0.07 : 0);
+    const strafeIn = ((controls.right ? 1 : 0) - (controls.left ? 1 : 0)) + (touchState.moveX || 0);
+    targetCamRoll = Math.max(-1, Math.min(1, strafeIn)) * -0.012;
     const effPitch = Math.max(-0.62, Math.min(0.75, state.playerPitch - feel.recoilPitch));
     const bobY = (state.playerGrounded && onFootSpeed > 1.5)
       ? -Math.cos(feel.bobPhase) * (state.firstPerson ? 0.065 : 0.03)
@@ -4196,6 +5409,30 @@ engine.runRenderLoop(() => {
         state.playerPos.y + 1.72 + bobY - feel.landDip - Math.sin(effPitch) * 20,
         state.playerPos.z + Math.cos(state.playerYaw) * Math.cos(effPitch) * 20
       ));
+      // FP phone hand + eye-projector: on-foot first-person only, hidden in vehicles.
+      try {
+        const wantPhone = !!state.firstPerson && !state.playerVehicle;
+        const spd = (typeof onFootSpeed !== 'undefined' ? onFootSpeed : 0) || 0;
+        if (charMgr.updateFpPhoneArm && charMgr.fpRig) {
+          charMgr.updateFpPhoneArm(charMgr.fpRig, state.time, {
+            visible: wantPhone,
+            bobY: (typeof bobY !== 'undefined' ? bobY : 0),
+            moving: Math.min(1, spd / 7),
+            tap: state.phoneTap || 0
+          });
+          if (typeof state.phoneTap === 'number' && state.phoneTap > 0) state.phoneTap = Math.max(0, state.phoneTap - dt * 4);
+        }
+        if (eyePhone && charMgr.updateEyePhone) {
+          const target = (state.phoneOpen && wantPhone) ? 1 : 0;
+          eyePhoneT += (target - eyePhoneT) * Math.min(1, dt * 6);
+          if (Math.abs(target - eyePhoneT) < 0.005) eyePhoneT = target;
+          const eye = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.72 + bobY, state.playerPos.z);
+          const fx = Math.sin(state.playerYaw) * Math.cos(effPitch);
+          const fz = Math.cos(state.playerYaw) * Math.cos(effPitch);
+          const dev = new BABYLON.Vector3(eye.x + fx * 0.45 - fz * 0.20, eye.y - Math.sin(effPitch) * 0.45 - 0.08, eye.z + fz * 0.45 + fx * 0.20);
+          charMgr.updateEyePhone(eyePhone, dev, eye, eyePhoneT, state.time);
+        }
+      } catch { /* cosmetic rigs only */ }
     } else {
       const camDist = 6.2;
       // Slice 7: 0.9m right shoulder offset on foot (0 in vehicle).
@@ -4280,7 +5517,7 @@ engine.runRenderLoop(() => {
   ui.heatPill.style.color = state.wanted > 0 ? '#f87171' : '#38bdf8';
   ui.heatPill.style.borderColor = state.wanted > 0 ? '#f87171' : '#38bdf8';
   ui.cash.textContent = `₡${state.cash.toLocaleString()}`;
-  ui.shards.textContent = `${state.collectedShards.length}/12`;
+  ui.shards.textContent = `${state.collectedShards.length}/${LORE_SHARDS.length}`;
   ui.hpVal.textContent = Math.round(state.hp);
   ui.hpBar.value = state.hp;
   ui.armorVal.textContent = Math.round(state.armor);
@@ -4289,7 +5526,7 @@ engine.runRenderLoop(() => {
   const curW = WEAPONS[state.weaponIdx];
   ui.weaponName.textContent = curW.name;
   ui.weaponAmmo.textContent = ammoLabel(curW);
-  ui.crosshair.classList.toggle('hidden', !!(state.playerVehicle && !state.playerVehicle.spec.allowDriveby));
+  ui.crosshair.classList.toggle('hidden', !!(state.playerVehicle && !state.playerVehicle.spec.allowDriveby) || (fpAimBlend > 0.5 && !state.playerVehicle));
   if (ui.aim) ui.aim.disabled = !!(state.playerVehicle && !state.playerVehicle.spec.allowDriveby);
 
   if (state.playerVehicle) {
@@ -4357,7 +5594,7 @@ engine.runRenderLoop(() => {
         prompt = `[E] ${nearKiosk.name} — Resupply HP/Armor/Ammo (₡100)`;
       }
     } else if (nearGarage) {
-      prompt = `${nearGarage.name} — DRIVE IN TO REPAIR + CLOAK`;
+      prompt = `${nearGarage.name} — DRIVE IN TO REPAIR + CLOAK · [G] STARTER-CAR SHOWCASE · G SETS STARTER · X RECALLS STARTER`;
     } else if (nearCar) {
       const occupied = nearCar.driver === 'ai' || nearCar.driver === 'police';
       const speed = Math.abs(nearCar.speed || 0);
@@ -4381,9 +5618,13 @@ engine.runRenderLoop(() => {
     if (nearGarage) {
       const fee = cloakFee();
       const repair = repairOfferCost(state.playerVehicle);
-      prompt = state.cash >= fee + repair
-        ? `[GARAGE] CLOAK ${nearGarage.name} — respray + wanted clear (₡${fee}${repair ? ` + repair ₡${repair}` : ''})`
-        : `[GARAGE] CLOAK ${nearGarage.name} — NEED ₡${fee + repair} (KIOSK BRIBE ₡${ECONOMY.bribeCost}?)`;
+      if (nearGarage && state.playerVehicle?.spec?.isMicro) {
+        prompt = `[E] ${nearGarage.name} — BOARD SHOP (finish · rails · stickers, live preview)`;
+      } else if (nearGarage) {
+        prompt = state.cash >= fee + repair
+          ? `[GARAGE] CLOAK ${nearGarage.name} — respray + wanted clear (₡${fee}${repair ? ` + repair ₡${repair}` : ''}) · [G] SHOWCASE · [E] CUSTOMIZE`
+          : `[GARAGE] CLOAK ${nearGarage.name} — NEED ₡${fee + repair} (KIOSK BRIBE ₡${ECONOMY.bribeCost}?) · [G] SHOWCASE`;
+      }
     }
   }
   ui.interactPrompt.textContent = prompt;
@@ -4505,7 +5746,7 @@ window.addEventListener('resize', () => {
       wheelSlotsEl.appendChild(btn);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' && state && state.started && !state.paused) {
+      if (e.key === 'Tab' && state && state.started && !state.paused && !state.phoneOpen && !state.showcaseOpen) {
         e.preventDefault();
         wheelEl.classList.remove('hidden');
       }
@@ -4586,7 +5827,7 @@ window.addEventListener('resize', () => {
     });
   }
   window.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() === 'p' && state && state.started && !state.mapOpen) togglePhotoMode();
+    // P is pause-only (main keydown handler); photo mode is button-only via #btn-photo.
     if (e.key === 'Escape' && photoActive) togglePhotoMode(false);
     if (e.key.toLowerCase() === 'h' && photoActive) document.body.classList.toggle('photo-hide-ui');
   });
@@ -4666,11 +5907,11 @@ window.addEventListener('resize', () => {
       if (gp && typeof keys !== 'undefined') {
         const lx = Math.abs(gp.axes[0] || 0) > 0.2 ? gp.axes[0] : 0;
         const ly = Math.abs(gp.axes[1] || 0) > 0.2 ? gp.axes[1] : 0;
-        keys.KeyA = lx < -0.25;
-        keys.KeyD = lx > 0.25;
-        keys.KeyW = ly < -0.25 || (gp.buttons[7]?.pressed ?? false);
-        keys.KeyS = ly > 0.25 || (gp.buttons[6]?.pressed ?? false);
-        keys.Space = gp.buttons[0]?.pressed ?? false;
+        if (lx < -0.25) keys.add('KeyA'); else keys.delete('KeyA');
+        if (lx > 0.25) keys.add('KeyD'); else keys.delete('KeyD');
+        if (ly < -0.25 || (gp.buttons[7]?.pressed ?? false)) keys.add('KeyW'); else keys.delete('KeyW');
+        if (ly > 0.25 || (gp.buttons[6]?.pressed ?? false)) keys.add('KeyS'); else keys.delete('KeyS');
+        if (gp.buttons[0]?.pressed ?? false) keys.add('Space'); else keys.delete('Space');
       }
     }
   }, 60);

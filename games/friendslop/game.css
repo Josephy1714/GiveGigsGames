@@ -138,6 +138,11 @@
     display: none;
 }
 
+/* Title keyart backdrop under a dark veil so the card stays readable. */
+#friendslop-4weird-start-screen {
+    background: linear-gradient(rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.85) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}
+
 .friendslop-4weird-overlay-content {
     text-align: center;
     background: rgba(15, 15, 30, 0.95);

@@ -608,3 +608,7 @@ body { touch-action: manipulation; padding-top: env(safe-area-inset-top); paddin
     .fragment { padding: 14px 20px; }
     .bin.targetable { border-width: 3px; }
 }
+/* Title keyart backdrop behind the start screen. */
+#startScreen {
+    background: linear-gradient(rgba(6, 8, 20, 0.7) 0%, rgba(6, 8, 20, 0.88) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

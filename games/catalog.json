@@ -1582,7 +1582,7 @@
       "slug": "gravegain3dB",
       "title": "GraveGain 3D B",
       "capsule": "images/capsules/gravegain3dB.webp",
-      "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, 10 campaign bosses, and the LuckyStarShip hub.",
+      "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, 10 campaign bosses, the LuckyStarShip hub, and an optional Spire Siege same-seed leaderboard race via ?match=.",
       "genre": "Action RPG",
       "tags": [
         "Roguelite",
@@ -1596,7 +1596,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle; E pet drone; F ability; Q potion; P/Esc pause.",
+      "controls": "WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle; E pet drone; H drop weapon; M dodge; U swap nearby drop; J favorite gun; 5–7 starter cache; B wait (Turn-Based); F race ability; Q potion; P/Esc pause.",
       "modes": [
         "solo",
         "multiplayer"
@@ -1640,8 +1640,8 @@
       "slug": "gravegain3dD",
       "title": "GraveGain 3dD: Earth Criminal Simulator",
       "capsule": "images/capsules/gravegain3d-d-v2.webp",
-      "description": "Explore neon-soaked Washington, D.C. in Earth 2847: hijack and fly hover-cars, run Fixer gigs and Cyber-Cab fares, evade Metro-Sec, and hunt 12 lore shards. Satirical alternate history gives your self-appointed envoy automatic release after arrests and free healthcare.",
-      "genre": "Action",
+      "description": "Explore neon-soaked Washington, D.C. in Earth 2847: hijack and fly hover-cars, run Fixer gigs and Cyber-Cab fares, evade Metro-Sec, and hunt 8 lore shards. Satirical alternate history gives your self-appointed envoy automatic release after arrests and free healthcare.",
+      "genre": "Open World",
       "tags": [
         "Open World",
         "GTA",
@@ -1661,7 +1661,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1–0 or [ / ] switch 12 weapons; F/E enter or hijack cars and use kiosks; Space jump, vault, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R radio; L time; K rain; H help; Esc/P pause and save.",
+      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1–0 or [ / ] switch 12 weapons; F/E enter or hijack cars and use kiosks; Space jump, vault, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R reload (on foot) / radio (driving); L time; K rain; H help; Esc/P pause and save.",
       "modes": [
         "solo"
       ],

@@ -149,7 +149,7 @@ html, body {
 #overlay, #upgrade-modal {
     position: fixed;
     inset: 0;
-    background: rgba(8, 10, 16, 0.84);
+    background: linear-gradient(rgba(6, 8, 16, 0.72) 0%, rgba(6, 8, 16, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
     display: flex;
     flex-direction: column;
     align-items: center;

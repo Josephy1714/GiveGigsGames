@@ -1628,3 +1628,90 @@ html, body {
   font-weight: 700;
 }
 body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: none; }
+
+#phone-modal { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center end; padding: 20px; background: rgba(3, 8, 18, 0.45); backdrop-filter: blur(3px); }
+#phone-modal.hidden { display: none; }
+.phone-shell { width: min(360px, 92vw); max-height: 88vh; overflow: auto; background: linear-gradient(160deg, rgba(8, 30, 48, 0.92), rgba(10, 12, 28, 0.94)); border: 1px solid rgba(34, 211, 238, 0.55); border-radius: 26px; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 0 24px rgba(34, 211, 238, 0.35), inset 0 0 18px rgba(34, 211, 238, 0.12); position: relative; }
+.phone-shell::after { content: ""; position: absolute; inset: 0; border-radius: 26px; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px); }
+.phone-notch { width: 120px; height: 6px; border-radius: 3px; background: rgba(148, 163, 184, 0.5); margin: 0 auto; }
+.phone-status { display: flex; justify-content: space-between; font-size: 11px; letter-spacing: 0.1em; color: var(--cyan); }
+.phone-tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.phone-tabs button { min-height: 36px; border-radius: 8px; border: 1px solid var(--border); background: rgba(15, 28, 48, 0.9); color: var(--text); font-size: 10px; font-weight: 800; cursor: pointer; }
+.phone-tabs button[aria-pressed="true"] { background: rgba(34, 211, 238, 0.25); box-shadow: 0 0 10px rgba(34, 211, 238, 0.5); }
+.phone-screens { display: grid; gap: 8px; }
+.phone-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+#phone-modal button { cursor: pointer; }
+#phone-modal .phone-row button, #phone-service-list button, #phone-gig-list button, #phone-radio-list button, #phone-contact-list button, #phone-paint-list button, #phone-fleet-list button { width: 100%; text-align: left; background: rgba(15, 28, 48, 0.9); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; padding: 8px 10px; color: var(--text); display: flex; flex-direction: column; gap: 2px; }
+#phone-modal .phone-row button { text-align: center; align-items: center; }
+.phone-hint { font-size: 11px; color: var(--muted); margin: 0; }
+#phone-modal :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+#showcase-modal { position: fixed; top: 0; right: 0; bottom: 0; z-index: 45; display: flex; align-items: center; justify-content: flex-end; padding: 16px; pointer-events: none; }
+#showcase-modal.hidden { display: none; }
+.showcase-shell { pointer-events: auto; width: min(340px, 92vw); max-height: 92vh; overflow: auto; background: #081222; border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.showcase-shell h3 { margin: 0; color: var(--cyan); letter-spacing: 0.08em; }
+.showcase-shell h4 { margin: 6px 0 0; font-size: 0.75rem; color: var(--muted); letter-spacing: 0.1em; }
+.showcase-garage { margin: 0; font-size: 12px; color: #4ade80; font-weight: 800; }
+.showcase-stats { margin: 0; font-size: 12px; color: var(--text); }
+.showcase-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.showcase-swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border); background: rgba(15, 28, 48, 0.9); color: var(--text); font-size: 11px; font-weight: 800; }
+.showcase-swatch.selected { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); }
+.swatch-dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.4); }
+.showcase-shell button { min-height: 44px; border: 1px solid var(--border); border-radius: 8px; background: rgba(15, 28, 48, 0.9); color: var(--text); font-weight: 800; cursor: pointer; }
+#showcase-modal :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+/* ---- Art-director assets (assets/manifest.json) ---- */
+#overlay {
+  background:
+    linear-gradient(rgba(5, 11, 22, 0.72), rgba(3, 7, 16, 0.9)),
+    url("assets/title-keyart.jpg") center / cover no-repeat;
+}
+.title-keyart {
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  margin-bottom: 14px;
+}
+#wanted-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  vertical-align: middle;
+}
+
+/* D-daylight-visuals: title CTA above the settings pickers + above the fold.
+   Explicit flex order keeps ENTER above audio/display sliders even if DOM
+   order changes; capped keyart keeps the CTA visible at 720p without scroll. */
+.title-card { display: flex; flex-direction: column; align-items: center; }
+.title-card .title-keyart { order: 0; max-height: min(180px, 20vh); }
+.title-card .eyebrow { order: 1; }
+.title-card h1 { order: 2; }
+.title-card h2 { order: 3; }
+.title-card .lore-blurb { order: 4; }
+.title-card .landmark-pills { order: 5; }
+#start-btn { order: 6; margin-top: 6px; scroll-margin-top: 8px; }
+#overlay-settings { order: 7; justify-content: center; }
+#overlay-help-btn { order: 8; }
+.title-card .controls-grid { order: 9; width: 100%; }
+
+/* D-daylight-visuals: center welcome banner auto-fades (~5s) instead of
+   snapping out when the JS banner timer hides it. */
+#event-banner { animation: bannerIn 0.22s cubic-bezier(0.16, 1, 0.3, 1), bannerAutoFade 0.6s ease 4.4s forwards; }
+@keyframes bannerAutoFade { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #event-banner { animation: none; } }
+
+/* D-daylight-visuals: keep masthead + CTA above the fold on short (720p)
+   viewports by collapsing below-the-fold extras (pills, controls grid —
+   still one click away behind CONTROLS / HELP). */
+@media (max-height: 800px) {
+  .title-card { padding: 14px 20px; }
+  .title-card .title-keyart { max-height: 80px; margin-bottom: 6px; }
+  .title-card h1 { font-size: 30px; }
+  .title-card h2 { font-size: 13px; margin-bottom: 6px; }
+  .title-card .lore-blurb { font-size: 12px; line-height: 1.4; margin-bottom: 6px; }
+  .title-card .alternate-history { display: none; }
+  .title-card .landmark-pills { display: none; }
+  .title-card .controls-grid { display: none; }
+}

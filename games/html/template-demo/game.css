@@ -10,3 +10,7 @@
 .game-frame {
     box-shadow: 0 0 30px rgba(139, 92, 246, 0.2);
 }
+/* Title keyart backdrop behind the start screen. */
+#start-screen {
+    background: linear-gradient(rgba(8, 6, 20, 0.66) 0%, rgba(8, 6, 20, 0.88) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

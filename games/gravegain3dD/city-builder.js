@@ -7,6 +7,22 @@ import {
   getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt, getTrafficSignalPhase
 } from './city-data.js';
 import { applyHyperDensity } from './world-density.js';
+import { buildMallMonuments } from './megadetail/mall-monuments.js';
+import { buildCapitolComplex, buildCapitolBoulevard, buildCapitolAnnex1, buildCapitolAnnex2, buildCapitolAnnex3, buildCapitolAnnex4 } from './megadetail/capitol-complex.js';
+import { buildKStreetCanyon } from './megadetail/kstreet-canyon.js';
+import { buildGeorgetownRow } from './megadetail/georgetown-row.js';
+import { buildTidalBasin } from './megadetail/tidal-basin.js';
+import { buildPentagonFortress } from './megadetail/pentagon-fortress.js';
+import { buildSpaceportPad } from './megadetail/spaceport-pad.js';
+import { buildUnionStation } from './megadetail/union-station.js';
+import { buildInteriors } from './megadetail/interiors.js';
+import { buildStreetlife } from './megadetail/streetlife.js';
+import { buildSkyline } from './megadetail/skyline.js';
+import { buildWaterways } from './megadetail/waterways.js';
+import { buildParksPlazas } from './megadetail/parks-plazas.js';
+import { buildNightDressing } from './megadetail/nightdressing.js';
+import { buildFleetVariety } from './megadetail/fleet-variety.js';
+import { buildCrowdProps } from './megadetail/crowd-props.js';
 
 // Deterministic PRNG for 2847 Neo-DC skyline
 function mulberry32(seed) {
@@ -20,6 +36,9 @@ function mulberry32(seed) {
 }
 
 export const CITY_SEED = 0;
+// Build-time megadetail level (0..3): 0 skips the 16-module megadetail pass
+// entirely (city builds exactly as before); 3 builds full detail.
+const MEGA_DETAIL = 3;
 export const getRampHeight = () => 0;
 
 export function buildFuturisticDC(scene, seed = CITY_SEED) {
@@ -28,7 +47,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
   const obbs = [];      // Subset of rotated OBB colliders
   const surfaces = [];  // Walkable floor/deck surfaces (bridges, plazas, steps)
   const bridges = [];   // Water-exempt bridge/pier footprints
-  const animated = [];  // update(t, dt) callbacks
+  const animated = [];  // update(t, dt, view, detail) callbacks
+  const megaLOD = [];   // collected megadetail setDetail(d) handles (15b pass)
+  let lastMegaDetail = -1;
   const shardMeshes = [];
 
   // ---- Material Palette ----
@@ -57,9 +78,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     arcologyFloor: mat('dc-arcology-fl', [0.07, 0.09, 0.14], [0.015, 0.02, 0.045], [0.35, 0.4, 0.5]),
     blossomGround: mat('dc-blossom-fl', [0.12, 0.24, 0.22], [0.04, 0.04, 0.05]),
     cobble: mat('dc-cobble', [0.22, 0.18, 0.20], [0.025, 0.02, 0.025]),
-    blastPad: mat('dc-blastpad', [0.14, 0.16, 0.20], [0.015, 0.025, 0.035]),
+    blastPad: mat('dc-blastpad', [0.11, 0.13, 0.17], [0.010, 0.018, 0.028]),
     armorDeck: mat('dc-armordeck', [0.15, 0.14, 0.16], [0.03, 0.02, 0.015]),
-    capitolPlaza: mat('dc-capplaza', [0.26, 0.28, 0.33], [0.03, 0.035, 0.045]),
+    capitolPlaza: mat('dc-capplaza', [0.19, 0.21, 0.25], [0.02, 0.024, 0.032]),
     asphalt: mat('dc-asphalt', [0.09, 0.10, 0.13], [0.01, 0.012, 0.018], [0.22, 0.24, 0.28]),
     sidewalk: mat('dc-sidewalk', [0.26, 0.29, 0.33], [0.03, 0.035, 0.04]),
     laneDash: mat('dc-lane', [0.65, 0.85, 1.0], [0.25, 0.48, 0.65]),
@@ -1511,7 +1532,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // ---- 9. (Static STUNT_JUMPS removed — replaced by Moving Ramp Trucks in M2) ----
 
-  // ---- 10. 12 COLLECTIBLE GRAVEGAIN 2847 LORE SHARDS ----
+  // ---- 10. 8 COLLECTIBLE GRAVEGAIN 2847 LORE SHARDS ----
   for (const s of LORE_SHARDS) {
     const mesh = BABYLON.MeshBuilder.CreateBox('shard-' + s.id, { size: 1.15 }, scene);
     mesh.material = M.neonCyan;
@@ -1825,6 +1846,74 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     rand, isWaterAt, isPointInAnyCircle,
     registerChunkMesh, towers: slice6Towers, animated
   });
+  // ---- 15b. MEGADETAIL PASS (16 authored district/landmark modules, additive) ----
+  // Each builder receives the same KIT api object, gated by api.detail (0..3).
+  // Everything is guarded: a single module failure can never break the city build,
+  // and detail 0 skips the pass entirely (no behavior change when detail is off).
+  // Per-frame LOD flows through the shared animated[] registry (update() forwards
+  // view + detail) plus the collected setDetail() handles below.
+  if (MEGA_DETAIL > 0) {
+    const megaApi = {
+      scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+      ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
+      getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
+      rand, isWaterAt, isPointInAnyCircle,
+      registerChunkMesh, towers: slice6Towers, animated,
+      detail: MEGA_DETAIL
+    };
+    const runMega = (name, fn) => {
+      try {
+        if (typeof fn !== 'function') return;
+        const res = fn(megaApi);
+        if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
+      } catch (err) {
+        if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] ' + name + ' skipped:', err && err.message ? err.message : err);
+      }
+    };
+    runMega('mall-monuments', buildMallMonuments);
+    runMega('capitol-complex', buildCapitolComplex);
+    runMega('capitol-boulevard', buildCapitolBoulevard);
+    runMega('capitol-annex1', buildCapitolAnnex1);
+    runMega('capitol-annex2', buildCapitolAnnex2);
+    runMega('capitol-annex3', buildCapitolAnnex3);
+    runMega('capitol-annex4', buildCapitolAnnex4);
+    runMega('kstreet-canyon', buildKStreetCanyon);
+    runMega('tidal-basin', buildTidalBasin);
+    runMega('pentagon-fortress', buildPentagonFortress);
+    runMega('union-station', buildUnionStation);
+    runMega('interiors', buildInteriors);
+    runMega('streetlife', buildStreetlife);
+    runMega('parks-plazas', buildParksPlazas);
+    runMega('nightdressing', buildNightDressing);
+    runMega('fleet-variety', buildFleetVariety);
+    runMega('crowd-props', buildCrowdProps);
+    try {
+      if (typeof buildGeorgetownRow === 'function') {
+        const res = buildGeorgetownRow(megaApi, { detail: MEGA_DETAIL });
+        if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
+      }
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] georgetown-row skipped:', err && err.message ? err.message : err);
+    }
+    try {
+      if (typeof buildWaterways === 'function') {
+        const res = buildWaterways(megaApi, { detail: MEGA_DETAIL });
+        if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
+      }
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] waterways skipped:', err && err.message ? err.message : err);
+    }
+    try {
+      if (typeof buildSkyline === 'function') buildSkyline(megaApi, MEGA_DETAIL);
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] skyline skipped:', err && err.message ? err.message : err);
+    }
+    try {
+      if (typeof buildSpaceportPad === 'function') buildSpaceportPad(megaApi, MEGA_DETAIL);
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.warn) console.warn('[megadetail] spaceport-pad skipped:', err && err.message ? err.message : err);
+    }
+  }
   chunkingActive = false;
 
   // ---- Traffic light cycling animation ----
@@ -2442,7 +2531,16 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         updateChunks(view, detail);
         updateStreetlightPools(view, detail);
       }
-      for (let i = 0; i < animated.length; i++) animated[i](t, dt);
+      // Per-frame megadetail LOD: run setDetail handles once per detail change,
+      // forward (view, detail) so module animated callbacks can LOD-gate too.
+      // Extra args are harmless to legacy (t, dt) callbacks.
+      if (detail !== lastMegaDetail) {
+        lastMegaDetail = detail;
+        for (let i = 0; i < megaLOD.length; i++) {
+          try { megaLOD[i](detail); } catch (err) { /* guarded: LOD never breaks the frame */ }
+        }
+      }
+      for (let i = 0; i < animated.length; i++) animated[i](t, dt, view, detail);
     }
   };
 }

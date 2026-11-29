@@ -176,7 +176,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
     ctx.beginPath();
     ctx.lineJoin = 'round';
     ctx.moveTo(points[0].x, points[0].y);
-    for (const point of points.slice(1)) ctx.lineTo(point.x, point.y);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
     if (!dash.length) {
       ctx.strokeStyle = '#020617';
       ctx.lineWidth = lineWidth + 2;
@@ -214,9 +214,13 @@ export function createMinimap(miniCanvas, fullCanvas) {
       }
     }
     const end = directEnd || toScreen(target.x, target.z);
-    const points = route
-      ? route.map(point => toScreen(point.x, point.z))
-      : [toScreen(state.playerPos.x, state.playerPos.z), end];
+    let points;
+    if (route) {
+      points = new Array(route.length);
+      for (let i = 0; i < route.length; i++) points[i] = toScreen(route[i].x, route[i].z);
+    } else {
+      points = [toScreen(state.playerPos.x, state.playerPos.z), end];
+    }
     drawGpsLine(ctx, points, color, route ? [] : dash, -(state.time || 0) * speed, width);
     return route;
   }
@@ -505,7 +509,8 @@ export function createMinimap(miniCanvas, fullCanvas) {
     }
   }
 
-  function drawWorldGeometry(ctx, toScreen, scale) {
+  // Diet: static base shared by the live full-map draw and the baked radar layer.
+  function paintStaticBase(ctx, toScreen, scale) {
     // Background city base
     ctx.fillStyle = '#0d1522';
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
@@ -594,6 +599,57 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  function drawWorldGeometry(ctx, toScreen, scale) {
+    paintStaticBase(ctx, toScreen, scale);
+  }
+
+  // Diet: baked static radar base. World-space offscreen canvas, re-baked only
+  // when the radar scale changes; each frame blits one drawImage subrect
+  // instead of re-stroking every road/circle/water path. Canvas capped at 2048px.
+  let staticBake = null;
+  function ensureStaticBake(scale) {
+    if (staticBake && Math.abs(staticBake.scale - scale) < 1e-6) return staticBake;
+    if (typeof document === 'undefined') return null;
+    let bs = scale;
+    const worldW = WORLD_BOUNDS.maxX - WORLD_BOUNDS.minX;
+    const worldH = WORLD_BOUNDS.maxZ - WORLD_BOUNDS.minZ;
+    const shrink = Math.max(1, (worldW * bs) / 2048, (worldH * bs) / 2048);
+    bs /= shrink;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(2, Math.ceil(worldW * bs));
+    canvas.height = Math.max(2, Math.ceil(worldH * bs));
+    const bctx = canvas.getContext('2d');
+    paintStaticBase(bctx, (wx, wz) => ({
+      x: (wx - WORLD_BOUNDS.minX) * bs,
+      y: (WORLD_BOUNDS.maxZ - wz) * bs
+    }), bs);
+    staticBake = { canvas, scale, bs };
+    return staticBake;
+  }
+
+  // Blits the player-centered radar rect (sized to cover heading-up rotation)
+  // from the bake. Runs inside the caller's transform; falls back to a live
+  // paint when baking is unavailable (no DOM) or out of world range.
+  function drawBakedRadarBase(ctx, scale, W, H, px, pz) {
+    const bake = ensureStaticBake(scale);
+    if (!bake) { paintStaticBase(ctx, (wx, wz) => ({
+      x: W * 0.5 + (wx - px) * scale,
+      y: H * 0.5 - (wz - pz) * scale
+    }), scale); return; }
+    const bs = bake.bs;
+    const half = Math.hypot(W, H) * 0.5 / scale;
+    const cx0 = Math.max(px - half, WORLD_BOUNDS.minX);
+    const cx1 = Math.min(px + half, WORLD_BOUNDS.maxX);
+    const cz0 = Math.max(pz - half, WORLD_BOUNDS.minZ);
+    const cz1 = Math.min(pz + half, WORLD_BOUNDS.maxZ);
+    if (cx0 >= cx1 || cz0 >= cz1) return;
+    ctx.drawImage(bake.canvas,
+      (cx0 - WORLD_BOUNDS.minX) * bs, (WORLD_BOUNDS.maxZ - cz1) * bs,
+      (cx1 - cx0) * bs, (cz1 - cz0) * bs,
+      W * 0.5 + (cx0 - px) * scale, H * 0.5 - (cz1 - pz) * scale,
+      (cx1 - cx0) * scale, (cz1 - cz0) * scale);
   }
 
   // Slice 9: clamp an off-screen POI to the radar edge + outward angle for the arrow.
@@ -720,7 +776,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
       mctx.rotate(-(state.playerYaw || 0));
       mctx.translate(-W * 0.5, -H * 0.5);
     }
-    drawWorldGeometry(mctx, toScreen, scale);
+    drawBakedRadarBase(mctx, scale, W, H, px, pz);
 
     // Slice 9 service affordability overlays (wrench dim + kiosk bribe state).
     drawServiceStates(mctx, state, toScreen);

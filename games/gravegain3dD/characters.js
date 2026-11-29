@@ -6,7 +6,7 @@ import {
   setMood, smoothAim, startDeath, updateDeath, resetAnim
 } from './realistic-animation.js';
 
-export function createCharacterManager(scene, city) {
+export function createCharacterManager(scene, city, camera = null) {
   const mkMat = (name, diff, emis = [0, 0, 0]) => {
     const m = new BABYLON.StandardMaterial(name, scene);
     m.diffuseColor = new BABYLON.Color3(...diff);
@@ -73,6 +73,18 @@ export function createCharacterManager(scene, city) {
   visionConeMat.alpha = 0.16;
   visionConeMat.backFaceCulling = false;
 
+  // ARM+HAND: clothing-dependent arm/hand variants. sleeveMat colors the arm
+  // boxes, cuffMat draws the wrist band, gloveMat draws the hand box.
+  // Existing materials only — outfits reuse civ mats, zero new textures.
+  const PLAYER_OUTFITS = [
+    { id: 'street', label: 'Street Cyan', sleeve: playerJacket, cuff: playerVisor, glove: darkPants },
+    { id: 'kstreet', label: 'K-Street Suit', sleeve: kStreetSuitMat, cuff: civOutfits[2], glove: copArmor },
+    { id: 'gtown', label: 'Georgetown', sleeve: georgetownMat, cuff: civOutfits[4], glove: darkPants },
+    { id: 'tourist', label: 'Mall Tourist', sleeve: touristMat, cuff: civOutfits[4], glove: skinMat },
+    { id: 'exodus', label: 'Exodus Protest', sleeve: exodusOrange, cuff: metroGrey, glove: exodusOrange },
+    { id: 'metrosec', label: 'Metro-Sec', sleeve: copArmor, cuff: metroGrey, glove: darkPants }
+  ];
+
   // Shared primitive sources for fast instancing
   const boxSrc = new Map();
   function boxInst(mat, parent, x, y, z, w, h, d) {
@@ -122,6 +134,31 @@ export function createCharacterManager(scene, city) {
     const legL = mkLimb(darkPants, -0.15, 0.85, 0.21, 0.84, 0.24);
     const legR = mkLimb(darkPants, 0.15, 0.85, 0.21, 0.84, 0.24);
     return { root, torso, armL, armR, legL, legR, shadow };
+  }
+
+  // Dresses a rig's arms for one outfit: recolors arm boxes via per-arm
+  // sleeve instances, adds a cuff band + glove hand at each wrist.
+  // Idempotent: removes prior variant nodes before rebuilding.
+  function applyArmHandVariant(rig, outfitId) {
+    const outfit = PLAYER_OUTFITS.find((o) => o.id === outfitId) || PLAYER_OUTFITS[0];
+    const sleeveMat = outfit.sleeve || playerJacket;
+    const cuffMat = outfit.cuff || playerVisor;
+    const gloveMat = outfit.glove || darkPants;
+    for (const key of ['armL', 'armR']) {
+      const pivot = rig[key];
+      if (!pivot) continue;
+      for (const child of [...pivot.getChildren()]) {
+        if (child.name === 'sleeve-var' || child.name === 'cuff-var' || child.name === 'glove-var') child.dispose();
+      }
+      const armBox = boxInst(sleeveMat, pivot, 0, -0.30, 0, 0.18, 0.60, 0.20);
+      armBox.name = 'sleeve-var';
+      const cuff = boxInst(cuffMat, pivot, 0, -0.52, 0, 0.20, 0.08, 0.22);
+      cuff.name = 'cuff-var';
+      const glove = boxInst(gloveMat, pivot, 0, -0.64, 0.01, 0.17, 0.16, 0.20);
+      glove.name = 'glove-var';
+    }
+    rig.armVariant = outfit.id;
+    return outfit.id;
   }
 
   function animateHumanoid(rig, speed, t, phase = 0) {
@@ -182,6 +219,135 @@ export function createCharacterManager(scene, city) {
   boxInst(playerJacket, playerAvatar.root, 0, 1.22, -0.26, 0.42, 0.52, 0.20);
   boxInst(playerJacket, playerAvatar.root, -0.38, 1.52, 0, 0.24, 0.12, 0.28);
   boxInst(playerJacket, playerAvatar.root, 0.38, 1.52, 0, 0.24, 0.12, 0.28);
+  applyArmHandVariant(playerAvatar, 'street');
+  // First-person arm rig: camera-attached (attachFpRig), visible ONLY in first person.
+  // Built from the same outfit mats so sleeves/cuffs/gloves always match.
+  const fpRigRoot = new BABYLON.TransformNode('fp-arms', scene);
+  const fpArmL = new BABYLON.TransformNode('fp-armL', scene);
+  fpArmL.parent = fpRigRoot; fpArmL.position.set(-0.28, -0.30, 0.55);
+  const fpArmR = new BABYLON.TransformNode('fp-armR', scene);
+  fpArmR.parent = fpRigRoot; fpArmR.position.set(0.28, -0.30, 0.55);
+  const fpRig = { root: fpRigRoot, armL: fpArmL, armR: fpArmR, armVariant: 'street' };
+  function rebuildFpArms() {
+    for (const pivot of [fpArmL, fpArmR]) {
+      for (const child of [...pivot.getChildren()]) child.dispose();
+      const outfit = PLAYER_OUTFITS.find((o) => o.id === fpRig.armVariant) || PLAYER_OUTFITS[0];
+      boxInst(outfit.sleeve || playerJacket, pivot, 0, -0.10, 0, 0.13, 0.34, 0.15).name = 'fp-sleeve';
+      boxInst(outfit.cuff || playerVisor, pivot, 0, -0.28, 0, 0.14, 0.06, 0.16).name = 'fp-cuff';
+      boxInst(outfit.glove || darkPants, pivot, 0, -0.38, 0.02, 0.12, 0.14, 0.16).name = 'fp-glove';
+    }
+  }
+  rebuildFpArms();
+  fpRigRoot.setEnabled(false);
+  playerAvatar.fpRig = fpRig;
+  function setPlayerOutfit(outfitId) {
+    const id = applyArmHandVariant(playerAvatar, outfitId);
+    fpRig.armVariant = id;
+    rebuildFpArms();
+    return id;
+  }
+  // Binds visibility to camera mode. Call after every firstPerson toggle,
+  // enter/exit vehicle, and hotwire finish. fpRig visible IFF firstPerson;
+  // third-person avatar rule is left to the caller (car/micro/on-foot).
+  function setFirstPersonVisible(isFP) {
+    fpRigRoot.setEnabled(!!isFP);
+  }
+  function attachFpRig(camera) {
+    fpRigRoot.parent = camera;
+    fpRigRoot.position.set(0, 0, 0);
+    fpRigRoot.rotation.set(0, 0, 0);
+    return fpRig;
+  }
+  // FP eye-projector: scene-parented mini rig (visible in FP where avatar root
+  // is disabled). Zero new materials — reuses jacket/visor/glow mats. All
+  // meshes isPickable=false. Camera-forward is +Z local (matches the FP-arm
+  // framing); the beam runs fixed-forward from the device.
+  function buildEyePhone(camera) {
+    const rig = new BABYLON.TransformNode('fp-eyephone-rig', scene);
+    rig.parent = camera;
+    rig.position.set(0.24, -0.26, 0.42);
+    rig.rotation.set(-0.28, -0.38, 0.10);
+    const mk = (name, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, parent = rig) => {
+      const m = BABYLON.MeshBuilder.CreateBox(name, { width: w, height: h, depth: d }, scene);
+      m.material = mat;
+      m.position.set(x, y, z);
+      m.rotation.set(rx, ry, rz);
+      m.parent = parent;
+      m.isPickable = false;
+      return m;
+    };
+    const device = new BABYLON.TransformNode('fp-eyephone-dev', scene);
+    device.parent = rig;
+    device.position.set(-0.01, -0.01, 0.175);
+    device.rotation.set(-0.35, 0, 0.06);
+    mk('fp-eyephone-body', weaponBodyMat, 0.078, 0.012, 0.158, 0, 0, 0, 0, 0, 0, device);
+    const screen = BABYLON.MeshBuilder.CreatePlane('fp-eyephone-screen', { width: 0.068, height: 0.142 }, scene);
+    screen.material = weaponGlowMat;
+    screen.parent = device;
+    screen.rotation.x = -Math.PI / 2;
+    screen.position.set(0, 0.0075, 0.004);
+    screen.isPickable = false;
+    mk('fp-eyephone-notch', weaponBodyMat, 0.03, 0.004, 0.008, 0, 0.0075, -0.068, 0, 0, 0, device);
+    const glare = mk('fp-eyephone-glare', playerVisor, 0.012, 0.002, 0.13, -0.02, 0.008, 0.004, 0, 0.08, 0, device);
+    glare.isPickable = false;
+    // Lens: small emissive dot above the device; beam: fixed-forward projector cone.
+    const lens = BABYLON.MeshBuilder.CreateBox('fp-eyephone-lens', { width: 0.03, height: 0.02, depth: 0.02 }, scene);
+    lens.material = weaponGlowMat;
+    lens.parent = device;
+    lens.position.set(0, 0.03, 0.10);
+    lens.isPickable = false;
+    const beam = BABYLON.MeshBuilder.CreateCylinder('fp-eyephone-beam', { diameterTop: 0.012, diameterBottom: 0.16, height: 1, tessellation: 10 }, scene);
+    beam.material = visionConeMat;
+    beam.parent = device;
+    beam.rotation.x = Math.PI / 2;
+    beam.position.set(0, 0.10, 0.60);
+    beam.isPickable = false;
+    rig.setEnabled(false);
+    return { rig, device, screen, lens, beam, sway: Math.random() * 10 };
+  }
+  // Per-frame eye-projector motion: breathing sway + open/close pop. T 0..1.
+  function updateEyePhone(fp, devicePos, eyePos, T, t) {
+    if (!fp?.rig) return;
+    fp.rig.setEnabled(T > 0.02);
+    if (T <= 0.02) return;
+    fp.sway += 0.016;
+    const swayAmp = 0.006;
+    fp.rig.position.y = -0.26 + Math.sin(t * 1.7 + fp.sway) * swayAmp;
+    fp.rig.position.x = 0.24 + Math.sin(t * 1.1 + fp.sway * 1.3) * swayAmp * 0.6;
+    fp.rig.rotation.z = 0.10 + Math.sin(t * 0.9) * 0.008;
+    // Device pop-in + lens pulse; beam length flickers with T.
+    const pop = 0.6 + 0.4 * T;
+    fp.device.position.z = 0.175 * pop;
+    fp.device.scaling.set(pop, pop, pop);
+    const pulse = 1 + Math.sin(t * 9) * 0.12;
+    fp.lens.scaling.set(pulse, pulse, pulse);
+    const flick = T * (0.9 + 0.1 * Math.sin(t * 47));
+    const len = 0.9;
+    fp.beam.scaling.set(Math.max(0.001, flick), Math.max(0.001, len * T), Math.max(0.001, flick));
+    void devicePos; void eyePos;
+  }
+  // Per-frame FP arm motion: breathing sway + walk bob + optional thumb tap.
+  // opts: { visible, bobY (camera bob meters), moving (0..1), tap (0..1 impulse) }
+  function updateFpPhoneArm(fp, t, opts = {}) {
+    if (!fp?.root) return;
+    const { visible = true, bobY = 0, moving = 0, tap = 0 } = opts;
+    fp.root.setEnabled(visible);
+    if (!visible) return;
+    fp.swayT = (fp.swayT || 0) + 0.016;
+    const swayAmp = 0.006 + moving * 0.012;
+    // Root is camera-parented at origin; sway the arm pivots, not the root.
+    for (const pivot of [fp.armL, fp.armR]) {
+      if (!pivot) continue;
+      const side = pivot === fp.armL ? -1 : 1;
+      pivot.position.y = -0.30 + Math.sin(t * 1.7 + fp.swayT) * swayAmp + bobY * 0.35;
+      pivot.position.x = side * 0.28 + Math.sin(t * 1.1 + fp.swayT * 1.3) * swayAmp * 0.6;
+    }
+    const k = Math.max(0, Math.min(1, tap));
+    for (const pivot of [fp.armL, fp.armR]) {
+      if (!pivot) continue;
+      pivot.rotation.x = -k * 0.18;
+    }
+  }
   // Slice 3 muzzle-flash quad: toggled on fire, auto-hidden after 60ms
   const muzzleFlash = BABYLON.MeshBuilder.CreatePlane('player-muzzle-flash', { width: 0.34, height: 0.34 }, scene);
   muzzleFlash.material = muzzleFlashMat;
@@ -191,6 +357,52 @@ export function createCharacterManager(scene, city) {
   muzzleFlash.setEnabled(false);
   playerAvatar.muzzleFlash = muzzleFlash;
   playerAvatar.muzzleTimer = 0;
+
+  // First-person viewmodel: camera-mounted hands + gun, shown only in FP.
+  // Reuses the shared weapon/skin/jacket materials so attachments, weapon
+  // swaps, gender and realism retunes all carry over automatically.
+  const fpRoot = new BABYLON.TransformNode('fp-rig', scene);
+  if (camera) fpRoot.parent = camera;
+  fpRoot.position.set(0.25, -0.24, 0.55);
+  fpRoot.setEnabled(false);
+  const fpGun = new BABYLON.TransformNode('fp-gun', scene);
+  fpGun.parent = fpRoot;
+  const fpAdd = (mat, parent, x, y, z, w, h, d, rotX = 0) => {
+    const m = BABYLON.MeshBuilder.CreateBox('fp-part', { size: 1 }, scene);
+    m.material = mat;
+    m.position.set(x, y, z);
+    m.scaling.set(w, h, d);
+    if (rotX) m.rotation.x = rotX;
+    m.isPickable = false;
+    m.parent = parent;
+    return m;
+  };
+  fpAdd(weaponBodyMat, fpGun, 0, 0, 0.1, 0.09, 0.13, 0.5);
+  fpAdd(weaponGlowMat, fpGun, 0, 0.075, 0.12, 0.045, 0.05, 0.42);
+  fpAdd(weaponBodyMat, fpGun, 0, -0.1, -0.08, 0.07, 0.12, 0.1, 0.22);
+  const fpMuzzle = BABYLON.MeshBuilder.CreateCylinder('fp-muzzle', { diameter: 0.07, height: 0.12, tessellation: 8 }, scene);
+  fpMuzzle.material = weaponGlowMat;
+  fpMuzzle.rotation.x = Math.PI / 2;
+  fpMuzzle.position.set(0, 0.01, 0.38);
+  fpMuzzle.isPickable = false;
+  fpMuzzle.parent = fpGun;
+  // Hands: right on the grip, left forward on the guard. Skin + jacket mats
+  // are shared with the third-person avatar (same hands, same tone).
+  fpAdd(skinMat, fpRoot, 0.02, -0.13, 0.02, 0.09, 0.1, 0.12);
+  fpAdd(playerJacket, fpRoot, 0.03, -0.17, -0.14, 0.11, 0.11, 0.2);
+  fpAdd(skinMat, fpRoot, -0.13, -0.1, 0.28, 0.085, 0.095, 0.11);
+  fpAdd(playerJacket, fpRoot, -0.17, -0.13, 0.12, 0.1, 0.1, 0.18);
+  const fpFlashMat = mkMat('ch-fpflash', [1.0, 0.98, 0.9], [1.0, 0.95, 0.75]);
+  fpFlashMat.disableLighting = true;
+  fpFlashMat.backFaceCulling = false;
+  fpFlashMat.alpha = 0.95;
+  const fpFlash = BABYLON.MeshBuilder.CreatePlane('fp-flash', { width: 0.4, height: 0.4 }, scene);
+  fpFlash.material = fpFlashMat;
+  fpFlash.position.set(0, 0.01, 0.5);
+  fpFlash.isPickable = false;
+  fpFlash.setEnabled(false);
+  fpFlash.parent = fpGun;
+  const firstPersonRig = { root: fpRoot, gun: fpGun, flash: fpFlash, kick: 0, flashT: 0, draw: 0 };
 
   playerAvatar.weaponMesh = weaponMesh;
   playerAvatar.weaponGlowMat = weaponGlowMat;
@@ -220,6 +432,7 @@ export function createCharacterManager(scene, city) {
     playerAvatar.isSilenced = SILENCED_WEAPON_INDICES.has(weaponIdx);
     const isMelee = weaponIdx === 0;
     weaponMesh.setEnabled(!isMelee);
+    if (typeof firstPersonRig !== 'undefined' && firstPersonRig.gun) firstPersonRig.gun.setEnabled(!isMelee);
     if (rgb) {
       weaponGlowMat.diffuseColor.set(rgb[0], rgb[1], rgb[2]);
       weaponGlowMat.emissiveColor.set(rgb[0], rgb[1], rgb[2]);
@@ -227,10 +440,21 @@ export function createCharacterManager(scene, city) {
   }
 
   function triggerPlayerAttackAnim(isMelee, kick = 0.22, opts = {}) {
+    // First-person viewmodel feedback (mirrors the third-person flash/recoil).
+    const fpKick = (amount) => {
+      if (typeof firstPersonRig === 'undefined' || !firstPersonRig) return;
+      firstPersonRig.kick = Math.min(0.35, firstPersonRig.kick + amount);
+    };
+    const fpFlash = (silenced) => {
+      if (typeof firstPersonRig === 'undefined' || !firstPersonRig || !firstPersonRig.flash) return;
+      firstPersonRig.flash.setEnabled(true);
+      firstPersonRig.flashT = silenced ? 0.03 : 0.06;
+    };
     if (isMelee) {
       playerAvatar.comboStep = playerAvatar.comboTimer > 0 ? (playerAvatar.comboStep + 1) % 3 : 0;
       playerAvatar.comboTimer = 0.75;
       playerAvatar.punchTimer = playerAvatar.comboStep === 2 ? 0.32 : 0.24;
+      fpKick(0.12);
       return playerAvatar.comboStep;
     } else {
       const silenced = opts.isSilenced ?? playerAvatar.isSilenced;
@@ -240,6 +464,8 @@ export function createCharacterManager(scene, city) {
         playerAvatar.muzzleFlash.scaling.setAll(silenced ? 0.45 : 1.0);
         playerAvatar.muzzleTimer = silenced ? 0.03 : 0.06;
       }
+      fpKick(silenced ? kick * 0.45 : kick);
+      fpFlash(silenced);
     }
     return 0;
   }
@@ -732,6 +958,9 @@ export function createCharacterManager(scene, city) {
   // Slice 3 crime + witness memory: gunfire/impacts are reported, cops confirm by LOS within 6s
   const recentCrimes = [];
   let lastNoiseEvent = null;
+  // Diet: witness LOS scan runs every 3rd frame; far ambient peds tick every 2nd.
+  let witnessStagger = 0;
+  let aiFrame = 0;
 
   function reportCrime(x, z, kind = 'gunfire') {
     recentCrimes.push({ x, z, kind, age: 0, reported: false });
@@ -739,9 +968,12 @@ export function createCharacterManager(scene, city) {
   }
 
   function alertCivilians(origin, radius = 26, kind = 'disturbance') {
+    const rSq = radius * radius;
     for (const c of civilians) {
       if (c.state === 'down' || c.state === 'calling') continue;
-      if (Math.hypot(c.pos.x - origin.x, c.pos.z - origin.z) < radius) {
+      const adx = c.pos.x - origin.x;
+      const adz = c.pos.z - origin.z;
+      if (adx * adx + adz * adz < rSq) {
         c.crossing = null;
         c.state = 'flee';
         c.timer = 6 + Math.random() * 4;
@@ -770,11 +1002,14 @@ export function createCharacterManager(scene, city) {
     for (const c of civilians) if (c.state === 'calling' && c.callTimer > 0) activeCallers++;
     const maxNew = Math.max(0, 2 - activeCallers);
     const cands = [];
+    const rSq = radius * radius;
     for (const c of civilians) {
       if (c.state === 'down' || c.state === 'calling') continue;
-      const d = Math.hypot(c.pos.x - x, c.pos.z - z);
-      if (d > radius) continue;
-      cands.push({ c, d });
+      const wdx = c.pos.x - x;
+      const wdz = c.pos.z - z;
+      const dSq = wdx * wdx + wdz * wdz;
+      if (dSq > rSq) continue;
+      cands.push({ c, d: dSq });
     }
     cands.sort((a, b) => a.d - b.d);
     let callers = 0;
@@ -872,14 +1107,19 @@ export function createCharacterManager(scene, city) {
       alertCivilians({ x: ctx.noiseEvent.x, z: ctx.noiseEvent.z }, ctx.noiseEvent.radius ?? 14, ctx.noiseEvent.kind || 'disturbance');
     }
     // Slice 3 witness: a cop within 30m with LOS of the crime position within 6s calls onCrimeWitnessed
+    // Diet: expiry ticks every frame, but the LOS/raycast scan runs every 3rd frame.
+    witnessStagger = (witnessStagger + 1) % 3;
+    aiFrame++;
     for (let i = recentCrimes.length - 1; i >= 0; i--) {
       const crime = recentCrimes[i];
       crime.age += dt;
       if (crime.age > 6) { recentCrimes.splice(i, 1); continue; }
-      if (crime.reported) continue;
+      if (crime.reported || witnessStagger !== 0) continue;
       for (const cop of cops) {
         if (!cop.active) continue;
-        if (Math.hypot(cop.pos.x - crime.x, cop.pos.z - crime.z) > 30) continue;
+        const cdx = cop.pos.x - crime.x;
+        const cdz = cop.pos.z - crime.z;
+        if (cdx * cdx + cdz * cdz > 900) continue;
         let clear = true;
         if (city.raycastOcclusion) {
           const eye = new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.5, cop.pos.z);
@@ -930,14 +1170,23 @@ export function createCharacterManager(scene, city) {
       }
 
       // Slice 3 ped LOD: hide far peds entirely, keep ground shadows only within 40m
-      const lodDist = Math.hypot(c.pos.x - playerPos.x, c.pos.z - playerPos.z);
-      if (c.rig.shadow) c.rig.shadow.setEnabled(lodDist < 40);
-      if (lodDist > 150) { c.rig.root.setEnabled(false); continue; }
+      // Diet: squared-distance early-outs; ambient walkers beyond 60m tick every 2nd frame.
+      const lodDx = c.pos.x - playerPos.x;
+      const lodDz = c.pos.z - playerPos.z;
+      const lodDistSq = lodDx * lodDx + lodDz * lodDz;
+      if (c.rig.shadow) c.rig.shadow.setEnabled(lodDistSq < 1600);
+      if (lodDistSq > 22500) { c.rig.root.setEnabled(false); continue; }
       c.rig.root.setEnabled(true);
+      if (lodDistSq > 3600 && c.state === 'walk' && ((aiFrame + ((c.phase * 7) | 0)) & 1) === 0) {
+        c.rig.root.position.copyFrom(c.pos);
+        c.rig.root.rotation.y = c.rotY;
+        continue;
+      }
+      const lodDist = Math.sqrt(lodDistSq);
 
       // Check if player vehicle hits civilian — lower speed threshold, wider bumper.
       if (playerVehicle && Math.abs(playerVehicle.speed) > 7 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
-        if (Math.hypot(c.pos.x - playerVehicle.pos.x, c.pos.z - playerVehicle.pos.z) < 2.9) {
+        if ((c.pos.x - playerVehicle.pos.x) ** 2 + (c.pos.z - playerVehicle.pos.z) ** 2 < 8.41) {
           c.hp = 0;
           c.state = 'down';
           c.respawnTimer = 14;
@@ -1150,28 +1399,32 @@ export function createCharacterManager(scene, city) {
       }
 
       // Slice 3: manual target override, else converge on lastKnownPos + sweep when unseen
+      // Diet: squared-distance early-outs, one sqrt per cop per frame.
       const pursuit = cop.targetPos || playerPos;
-      const seenDist = Math.hypot(playerPos.x - cop.pos.x, playerPos.z - cop.pos.z);
-      const playerUnseen = !cop.targetPos && seenDist > 45;
+      const sDx = playerPos.x - cop.pos.x;
+      const sDz = playerPos.z - cop.pos.z;
+      const seenDistSq = sDx * sDx + sDz * sDz;
+      const seenDist = Math.sqrt(seenDistSq);
+      const playerUnseen = !cop.targetPos && seenDistSq > 2025;
       let dx = pursuit.x - cop.pos.x;
       let dz = pursuit.z - cop.pos.z;
-      let dist = Math.hypot(dx, dz);
       if (playerUnseen && lastKnownPos && wantedLevel > 0) {
         const sweepR = 10 + (cops.indexOf(cop) % 4) * 10;
         dx = (lastKnownPos.x + Math.sin(t * 0.7 + cop.phase) * sweepR) - cop.pos.x;
         dz = (lastKnownPos.z + Math.cos(t * 0.7 + cop.phase) * sweepR) - cop.pos.z;
-        dist = Math.hypot(dx, dz);
       }
+      let distSq = dx * dx + dz * dz;
+      let dist = Math.sqrt(distSq);
 
       // Despawn if player outran them far away
-      if (dist > 95) {
+      if (distSq > 9025) {
         cop.active = false;
         cop.rig.root.setEnabled(false);
         continue;
       }
 
       // Knock down if player rams them with vehicle
-      if (playerVehicle && Math.abs(playerVehicle.speed) > 9 && dist < 3.0) {
+      if (playerVehicle && Math.abs(playerVehicle.speed) > 9 && distSq < 9) {
         cop.hp = 0;
         cop.active = false;
         const dx = cop.pos.x - playerVehicle.pos.x;
@@ -1201,13 +1454,13 @@ export function createCharacterManager(scene, city) {
       const isInterceptor = cop.role === 'interceptor' && playerVehicle && wantedLevel >= 1;
       const moveSpd = (fxDisabled || immune || cop.inCover) ? 0
         : isInterceptor ? 9.6
-        : (dist > 16 ? 7.8 + wantedLevel * 0.5 : (dist < 10 ? 0 : 4.2));
+        : (distSq > 256 ? 7.8 + wantedLevel * 0.5 : (distSq < 100 ? 0 : 4.2));
       if (moveSpd > 0) {
-        const flankAngle = (cop.role === 'flank' && dist < 22) ? (cop.phase > 3 ? 0.55 : -0.55) : 0;
+        const flankAngle = (cop.role === 'flank' && distSq < 484) ? (cop.phase > 3 ? 0.55 : -0.55) : 0;
         cop.pos.x += Math.sin(cop.rotY + flankAngle) * moveSpd * dt;
         cop.pos.z += Math.cos(cop.rotY + flankAngle) * moveSpd * dt;
       }
-      if (isInterceptor && playerVehicle?.pos && dist < 3.4) {
+      if (isInterceptor && playerVehicle?.pos && distSq < 11.56) {
         const px = playerVehicle.pos.x - cop.pos.x;
         const pz = playerVehicle.pos.z - cop.pos.z;
         const pl = Math.hypot(px, pz) || 1;
@@ -1229,16 +1482,16 @@ export function createCharacterManager(scene, city) {
       cop.rig.root.rotation.y = cop.rotY;
       cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.38 * Math.min(1, cop.flinchTimer / 0.22) : (cop.inCover ? 0.35 : 0);
       // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m
-      if (seenDist < 60 && !fxDisabled) {
+      if (seenDistSq < 3600 && !fxDisabled) {
         animateHumanoid(cop.rig, moveSpd, t, cop.phase);
         if (immune) cop.rig.armR.rotation.x = -2.2; // Diplomatic Immunity salute
-        else if (dist < 22 && !cop.inCover) cop.rig.armR.rotation.x = -1.25; // BUILD-16: aim at the player
+        else if (distSq < 484 && !cop.inCover) cop.rig.armR.rotation.x = -1.25; // BUILD-16: aim at the player
       }
       // BUILD-16: bone-based expression follows cop intent (faces grafted lazily).
-      setMood(ensureAnim(cop.rig), cop.inCover || dist < 22 ? 'angry' : 'alert');
-      if (cop.rig.shadow) cop.rig.shadow.setEnabled(seenDist < 40);
+      setMood(ensureAnim(cop.rig), cop.inCover || distSq < 484 ? 'angry' : 'alert');
+      if (cop.rig.shadow) cop.rig.shadow.setEnabled(seenDistSq < 1600);
       if (cop.visionCone) {
-        cop.visionCone.setEnabled(seenDist < 55 && !immune);
+        cop.visionCone.setEnabled(seenDistSq < 3025 && !immune);
         const coneScale = heatState === 'hot' ? 1.25 : 0.9;
         cop.visionCone.scaling.set(coneScale, 1, coneScale);
         if (heatState === 'warm') cop.visionCone.rotation.y = Math.sin(t * 2.2 + cop.phase) * 0.45;
@@ -1252,7 +1505,7 @@ export function createCharacterManager(scene, city) {
       // Fire pulse bolts when within 36 units (suppressed if Diplomatic Immunity or party-disabled)
       cop.fireCd -= dt;
       cop.voiceCd = Math.max(0, (cop.voiceCd || 0) - dt);
-      if (!fxDisabled && !immune && !cop.inCover && dist < 36 && cop.fireCd <= 0) {
+      if (!fxDisabled && !immune && !cop.inCover && distSq < 1296 && cop.fireCd <= 0) {
         cop.fireCd = Math.max(0.55, 1.45 - wantedLevel * 0.16);
         // Slice 3 accuracy falloff beyond 40m: gate long-range shots instead of firing blind
         if (seenDist <= 40 || Math.random() < 40 / seenDist) onCopShot?.(cop);
@@ -1266,12 +1519,12 @@ export function createCharacterManager(scene, city) {
         let seen = false;
         for (const cop of cops) {
           if (!cop.active) continue;
-          if (Math.hypot(playerPos.x - cop.pos.x, playerPos.z - cop.pos.z) < 40) { seen = true; break; }
+          if ((playerPos.x - cop.pos.x) ** 2 + (playerPos.z - cop.pos.z) ** 2 < 1600) { seen = true; break; }
         }
         if (!seen) {
           for (const d of drones) {
             if (!d.active) continue;
-            if (Math.hypot(playerPos.x - d.pos.x, playerPos.z - d.pos.z) < 40) { seen = true; break; }
+            if ((playerPos.x - d.pos.x) ** 2 + (playerPos.z - d.pos.z) ** 2 < 1600) { seen = true; break; }
           }
         }
         if (!seen) { ctx.evadedFired = true; ctx.onEvaded?.(); }
@@ -1319,7 +1572,7 @@ export function createCharacterManager(scene, city) {
 
       const dx = playerPos.x - d.pos.x;
       const dz = playerPos.z - d.pos.z;
-      const horizDist = Math.hypot(dx, dz);
+      const horizDistSq = dx * dx + dz * dz;
       d.rotY = Math.atan2(dx, dz);
 
       d.root.position.copyFrom(d.pos);
@@ -1333,7 +1586,7 @@ export function createCharacterManager(scene, city) {
 
       // Fire downward energy bolts via onCopShot when within 38 units
       d.fireCd -= dt;
-      if (horizDist < 38 && d.fireCd <= 0) {
+      if (horizDistSq < 1444 && d.fireCd <= 0) {
         d.fireCd = Math.max(0.75, 1.85 - wantedLevel * 0.2);
         onCopShot?.(d);
       }
@@ -1342,6 +1595,16 @@ export function createCharacterManager(scene, city) {
 
   return {
     playerAvatar,
+    firstPersonRig,
+    PLAYER_OUTFITS,
+    applyArmHandVariant,
+    setPlayerOutfit,
+    setFirstPersonVisible,
+    attachFpRig,
+    updateFpPhoneArm,
+    buildEyePhone,
+    updateEyePhone,
+    fpRig: playerAvatar.fpRig,
     animateHumanoid,
     setPlayerWeaponVisual,
     triggerPlayerAttackAnim,

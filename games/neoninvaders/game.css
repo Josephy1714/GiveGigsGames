@@ -224,3 +224,5 @@ body{overscroll-behavior-y:none}
 #neon-invaders-autofire.on{background:rgba(255,0,255,.25)}
 @media (pointer:fine){#neon-invaders-fire,#neon-invaders-autofire{display:none}}
 @media (max-width:600px){#TEMPLATE-4weird-gameCanvas{width:100%;height:auto}}
+/* Title keyart backdrop under a dark gradient so the card stays readable. */
+#TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
