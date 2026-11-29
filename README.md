@@ -144,7 +144,7 @@ node scripts/gameplay-tester.mjs --native "Window Title" --steps 8
 | [`templates/vanilla-game/`](templates/vanilla-game/) | Minimal plain HTML/CSS/JS starter template for new games. |
 | [`tester/`](tester/index.html) | Automated Gameplay Tester & AI Debugger Studio frontend and `tester/engine/` modules. |
 | `scripts/` | Catalog generator, CI validation checks, Playwright smoke test, gameplay tester CLI/bridge, and GiveGigs sync script. |
-| [`vercel.json`](vercel.json) | Redirect and rewrite rules for `/ggg/*` routes. |
+| [`vercel.json`](vercel.json) | Redirect and rewrite rules for `/ggg/*` routes, plus no-store response headers so browsers request the current deployment's game files. |
 | `backup/mjgames1/` | Gitignored local snapshot directory (not tracked or published). |
 
 ---
