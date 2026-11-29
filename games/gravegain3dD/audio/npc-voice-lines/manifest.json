@@ -1,0 +1,4002 @@
+[
+  {
+    "id": 1,
+    "category": "greet",
+    "categoryIndex": 1,
+    "voice": "alloy",
+    "text": "Hey, envoy! Nice coat.",
+    "file": "clips/alloy/001.mp3"
+  },
+  {
+    "id": 2,
+    "category": "greet",
+    "categoryIndex": 2,
+    "voice": "ballad",
+    "text": "Beautiful smog today, huh?",
+    "file": "clips/ballad/002.mp3"
+  },
+  {
+    "id": 3,
+    "category": "greet",
+    "categoryIndex": 3,
+    "voice": "coral",
+    "text": "You look lost, friend.",
+    "file": "clips/coral/003.mp3"
+  },
+  {
+    "id": 4,
+    "category": "greet",
+    "categoryIndex": 4,
+    "voice": "echo",
+    "text": "Welcome to Neo-DC!",
+    "file": "clips/echo/004.mp3"
+  },
+  {
+    "id": 5,
+    "category": "greet",
+    "categoryIndex": 5,
+    "voice": "fable",
+    "text": "Crazy times we live in.",
+    "file": "clips/fable/005.mp3"
+  },
+  {
+    "id": 6,
+    "category": "greet",
+    "categoryIndex": 6,
+    "voice": "nova",
+    "text": "Heard the news from orbit?",
+    "file": "clips/nova/006.mp3"
+  },
+  {
+    "id": 7,
+    "category": "greet",
+    "categoryIndex": 7,
+    "voice": "onyx",
+    "text": "Nice ride you got there.",
+    "file": "clips/onyx/007.mp3"
+  },
+  {
+    "id": 8,
+    "category": "greet",
+    "categoryIndex": 8,
+    "voice": "sage",
+    "text": "Watch the puddles, they bite.",
+    "file": "clips/sage/008.mp3"
+  },
+  {
+    "id": 9,
+    "category": "greet",
+    "categoryIndex": 9,
+    "voice": "shimmer",
+    "text": "You new around here?",
+    "file": "clips/shimmer/009.mp3"
+  },
+  {
+    "id": 10,
+    "category": "greet",
+    "categoryIndex": 10,
+    "voice": "verse",
+    "text": "Love what you did with your armor.",
+    "file": "clips/verse/010.mp3"
+  },
+  {
+    "id": 11,
+    "category": "greet",
+    "categoryIndex": 11,
+    "voice": "cedar",
+    "text": "Big game tonight, you going?",
+    "file": "clips/cedar/011.mp3"
+  },
+  {
+    "id": 12,
+    "category": "greet",
+    "categoryIndex": 12,
+    "voice": "alloy",
+    "text": "The Metro runs late again.",
+    "file": "clips/alloy/012.mp3"
+  },
+  {
+    "id": 13,
+    "category": "greet",
+    "categoryIndex": 13,
+    "voice": "ballad",
+    "text": "Cherry blossoms early this year.",
+    "file": "clips/ballad/013.mp3"
+  },
+  {
+    "id": 14,
+    "category": "greet",
+    "categoryIndex": 14,
+    "voice": "coral",
+    "text": "Stay dry out there.",
+    "file": "clips/coral/014.mp3"
+  },
+  {
+    "id": 15,
+    "category": "greet",
+    "categoryIndex": 15,
+    "voice": "echo",
+    "text": "Heard Pad 420 launches Friday.",
+    "file": "clips/echo/015.mp3"
+  },
+  {
+    "id": 16,
+    "category": "greet",
+    "categoryIndex": 16,
+    "voice": "fable",
+    "text": "You got the time?",
+    "file": "clips/fable/016.mp3"
+  },
+  {
+    "id": 17,
+    "category": "greet",
+    "categoryIndex": 17,
+    "voice": "nova",
+    "text": "This city never sleeps, I swear.",
+    "file": "clips/nova/017.mp3"
+  },
+  {
+    "id": 18,
+    "category": "greet",
+    "categoryIndex": 18,
+    "voice": "onyx",
+    "text": "Lovely weather for crime.",
+    "file": "clips/onyx/018.mp3"
+  },
+  {
+    "id": 19,
+    "category": "greet",
+    "categoryIndex": 19,
+    "voice": "sage",
+    "text": "Keep your head down, friend.",
+    "file": "clips/sage/019.mp3"
+  },
+  {
+    "id": 20,
+    "category": "greet",
+    "categoryIndex": 20,
+    "voice": "shimmer",
+    "text": "Neon looks good on you.",
+    "file": "clips/shimmer/020.mp3"
+  },
+  {
+    "id": 21,
+    "category": "greet",
+    "categoryIndex": 21,
+    "voice": "verse",
+    "text": "You from off-world?",
+    "file": "clips/verse/021.mp3"
+  },
+  {
+    "id": 22,
+    "category": "greet",
+    "categoryIndex": 22,
+    "voice": "cedar",
+    "text": "First time in Georgetown?",
+    "file": "clips/cedar/022.mp3"
+  },
+  {
+    "id": 23,
+    "category": "greet",
+    "categoryIndex": 23,
+    "voice": "alloy",
+    "text": "The canal smells better today.",
+    "file": "clips/alloy/023.mp3"
+  },
+  {
+    "id": 24,
+    "category": "greet",
+    "categoryIndex": 24,
+    "voice": "ballad",
+    "text": "Blessed day, envoy!",
+    "file": "clips/ballad/024.mp3"
+  },
+  {
+    "id": 25,
+    "category": "greet",
+    "categoryIndex": 25,
+    "voice": "coral",
+    "text": "You dropped something? No? Okay.",
+    "file": "clips/coral/025.mp3"
+  },
+  {
+    "id": 26,
+    "category": "greet",
+    "categoryIndex": 26,
+    "voice": "echo",
+    "text": "Fine evening for a stroll.",
+    "file": "clips/echo/026.mp3"
+  },
+  {
+    "id": 27,
+    "category": "greet",
+    "categoryIndex": 27,
+    "voice": "fable",
+    "text": "Heard the Fixer pays well.",
+    "file": "clips/fable/027.mp3"
+  },
+  {
+    "id": 28,
+    "category": "greet",
+    "categoryIndex": 28,
+    "voice": "nova",
+    "text": "Do not feed the drones.",
+    "file": "clips/nova/028.mp3"
+  },
+  {
+    "id": 29,
+    "category": "greet",
+    "categoryIndex": 29,
+    "voice": "onyx",
+    "text": "Nice boots. Real leather?",
+    "file": "clips/onyx/029.mp3"
+  },
+  {
+    "id": 30,
+    "category": "greet",
+    "categoryIndex": 30,
+    "voice": "sage",
+    "text": "The Spire looks amazing tonight.",
+    "file": "clips/sage/030.mp3"
+  },
+  {
+    "id": 31,
+    "category": "greet",
+    "categoryIndex": 31,
+    "voice": "shimmer",
+    "text": "You look like trouble. Respect.",
+    "file": "clips/shimmer/031.mp3"
+  },
+  {
+    "id": 32,
+    "category": "greet",
+    "categoryIndex": 32,
+    "voice": "verse",
+    "text": "Coffee? I know a cart.",
+    "file": "clips/verse/032.mp3"
+  },
+  {
+    "id": 33,
+    "category": "greet",
+    "categoryIndex": 33,
+    "voice": "cedar",
+    "text": "Rain again. Classic.",
+    "file": "clips/cedar/033.mp3"
+  },
+  {
+    "id": 34,
+    "category": "greet",
+    "categoryIndex": 34,
+    "voice": "alloy",
+    "text": "Stay out of the restricted zone.",
+    "file": "clips/alloy/034.mp3"
+  },
+  {
+    "id": 35,
+    "category": "greet",
+    "categoryIndex": 35,
+    "voice": "ballad",
+    "text": "The jazz on K Street slaps.",
+    "file": "clips/ballad/035.mp3"
+  },
+  {
+    "id": 36,
+    "category": "greet",
+    "categoryIndex": 36,
+    "voice": "coral",
+    "text": "You seen my dog? Never mind.",
+    "file": "clips/coral/036.mp3"
+  },
+  {
+    "id": 37,
+    "category": "greet",
+    "categoryIndex": 37,
+    "voice": "echo",
+    "text": "Big fan of your work. Whatever it is.",
+    "file": "clips/echo/037.mp3"
+  },
+  {
+    "id": 38,
+    "category": "greet",
+    "categoryIndex": 38,
+    "voice": "fable",
+    "text": "Shiny jacket, huh?",
+    "file": "clips/fable/038.mp3"
+  },
+  {
+    "id": 39,
+    "category": "greet",
+    "categoryIndex": 39,
+    "voice": "nova",
+    "text": "The river glows extra tonight.",
+    "file": "clips/nova/039.mp3"
+  },
+  {
+    "id": 40,
+    "category": "greet",
+    "categoryIndex": 40,
+    "voice": "onyx",
+    "text": "Peace, envoy.",
+    "file": "clips/onyx/040.mp3"
+  },
+  {
+    "id": 41,
+    "category": "greet",
+    "categoryIndex": 41,
+    "voice": "sage",
+    "text": "How is the air up there?",
+    "file": "clips/sage/041.mp3"
+  },
+  {
+    "id": 42,
+    "category": "greet",
+    "categoryIndex": 42,
+    "voice": "shimmer",
+    "text": "You walk like a cop. Kidding!",
+    "file": "clips/shimmer/042.mp3"
+  },
+  {
+    "id": 43,
+    "category": "greet",
+    "categoryIndex": 43,
+    "voice": "verse",
+    "text": "Kidding! Please do not hurt me.",
+    "file": "clips/verse/043.mp3"
+  },
+  {
+    "id": 44,
+    "category": "greet",
+    "categoryIndex": 44,
+    "voice": "cedar",
+    "text": "Great day for noodles.",
+    "file": "clips/cedar/044.mp3"
+  },
+  {
+    "id": 45,
+    "category": "greet",
+    "categoryIndex": 45,
+    "voice": "alloy",
+    "text": "The arcology hums so nice.",
+    "file": "clips/alloy/045.mp3"
+  },
+  {
+    "id": 46,
+    "category": "greet",
+    "categoryIndex": 46,
+    "voice": "ballad",
+    "text": "You heading uptown?",
+    "file": "clips/ballad/046.mp3"
+  },
+  {
+    "id": 47,
+    "category": "greet",
+    "categoryIndex": 47,
+    "voice": "coral",
+    "text": "Mind the barricades on Fifth.",
+    "file": "clips/coral/047.mp3"
+  },
+  {
+    "id": 48,
+    "category": "greet",
+    "categoryIndex": 48,
+    "voice": "echo",
+    "text": "The trams are free today!",
+    "file": "clips/echo/048.mp3"
+  },
+  {
+    "id": 49,
+    "category": "greet",
+    "categoryIndex": 49,
+    "voice": "fable",
+    "text": "I love this stupid city.",
+    "file": "clips/fable/049.mp3"
+  },
+  {
+    "id": 50,
+    "category": "greet",
+    "categoryIndex": 50,
+    "voice": "nova",
+    "text": "You smell like ozone. Cool.",
+    "file": "clips/nova/050.mp3"
+  },
+  {
+    "id": 51,
+    "category": "greet",
+    "categoryIndex": 51,
+    "voice": "onyx",
+    "text": "Evening, citizen.",
+    "file": "clips/onyx/051.mp3"
+  },
+  {
+    "id": 52,
+    "category": "greet",
+    "categoryIndex": 52,
+    "voice": "sage",
+    "text": "The stars are out. Sort of.",
+    "file": "clips/sage/052.mp3"
+  },
+  {
+    "id": 53,
+    "category": "greet",
+    "categoryIndex": 53,
+    "voice": "shimmer",
+    "text": "Heard the Senate is a circus.",
+    "file": "clips/shimmer/053.mp3"
+  },
+  {
+    "id": 54,
+    "category": "greet",
+    "categoryIndex": 54,
+    "voice": "verse",
+    "text": "Nice implants. Who is your tech?",
+    "file": "clips/verse/054.mp3"
+  },
+  {
+    "id": 55,
+    "category": "greet",
+    "categoryIndex": 55,
+    "voice": "cedar",
+    "text": "Do not talk to the pigeons.",
+    "file": "clips/cedar/055.mp3"
+  },
+  {
+    "id": 56,
+    "category": "greet",
+    "categoryIndex": 56,
+    "voice": "alloy",
+    "text": "The pigeons listen, though.",
+    "file": "clips/alloy/056.mp3"
+  },
+  {
+    "id": 57,
+    "category": "greet",
+    "categoryIndex": 57,
+    "voice": "ballad",
+    "text": "You look hungry. Eat something.",
+    "file": "clips/ballad/057.mp3"
+  },
+  {
+    "id": 58,
+    "category": "greet",
+    "categoryIndex": 58,
+    "voice": "coral",
+    "text": "Rough night? Same.",
+    "file": "clips/coral/058.mp3"
+  },
+  {
+    "id": 59,
+    "category": "greet",
+    "categoryIndex": 59,
+    "voice": "echo",
+    "text": "The Dome gleams today.",
+    "file": "clips/echo/059.mp3"
+  },
+  {
+    "id": 60,
+    "category": "greet",
+    "categoryIndex": 60,
+    "voice": "fable",
+    "text": "Watch out for pickpockets.",
+    "file": "clips/fable/060.mp3"
+  },
+  {
+    "id": 61,
+    "category": "greet",
+    "categoryIndex": 61,
+    "voice": "nova",
+    "text": "Not me. I am reformed.",
+    "file": "clips/nova/061.mp3"
+  },
+  {
+    "id": 62,
+    "category": "greet",
+    "categoryIndex": 62,
+    "voice": "onyx",
+    "text": "Mostly reformed.",
+    "file": "clips/onyx/062.mp3"
+  },
+  {
+    "id": 63,
+    "category": "greet",
+    "categoryIndex": 63,
+    "voice": "sage",
+    "text": "Okay, fully unreformed.",
+    "file": "clips/sage/063.mp3"
+  },
+  {
+    "id": 64,
+    "category": "greet",
+    "categoryIndex": 64,
+    "voice": "shimmer",
+    "text": "You did not hear that.",
+    "file": "clips/shimmer/064.mp3"
+  },
+  {
+    "id": 65,
+    "category": "greet",
+    "categoryIndex": 65,
+    "voice": "verse",
+    "text": "Beautiful chaos, this city.",
+    "file": "clips/verse/065.mp3"
+  },
+  {
+    "id": 66,
+    "category": "greet",
+    "categoryIndex": 66,
+    "voice": "cedar",
+    "text": "Ever been to the Tidal Basin?",
+    "file": "clips/cedar/066.mp3"
+  },
+  {
+    "id": 67,
+    "category": "greet",
+    "categoryIndex": 67,
+    "voice": "alloy",
+    "text": "The blossoms are fake. Still pretty.",
+    "file": "clips/alloy/067.mp3"
+  },
+  {
+    "id": 68,
+    "category": "greet",
+    "categoryIndex": 68,
+    "voice": "ballad",
+    "text": "Stay lucky out there.",
+    "file": "clips/ballad/068.mp3"
+  },
+  {
+    "id": 69,
+    "category": "greet",
+    "categoryIndex": 69,
+    "voice": "coral",
+    "text": "The night market has the best skewers.",
+    "file": "clips/coral/069.mp3"
+  },
+  {
+    "id": 70,
+    "category": "greet",
+    "categoryIndex": 70,
+    "voice": "echo",
+    "text": "You got change for a cred-chip?",
+    "file": "clips/echo/070.mp3"
+  },
+  {
+    "id": 71,
+    "category": "greet",
+    "categoryIndex": 71,
+    "voice": "fable",
+    "text": "Never mind, keep it.",
+    "file": "clips/fable/071.mp3"
+  },
+  {
+    "id": 72,
+    "category": "greet",
+    "categoryIndex": 72,
+    "voice": "nova",
+    "text": "Generous! Bless you!",
+    "file": "clips/nova/072.mp3"
+  },
+  {
+    "id": 73,
+    "category": "greet",
+    "categoryIndex": 73,
+    "voice": "onyx",
+    "text": "Wait, I do not want your money.",
+    "file": "clips/onyx/073.mp3"
+  },
+  {
+    "id": 74,
+    "category": "greet",
+    "categoryIndex": 74,
+    "voice": "sage",
+    "text": "Take it. Take the money.",
+    "file": "clips/sage/074.mp3"
+  },
+  {
+    "id": 75,
+    "category": "greet",
+    "categoryIndex": 75,
+    "voice": "shimmer",
+    "text": "Why are we yelling? Sorry.",
+    "file": "clips/shimmer/075.mp3"
+  },
+  {
+    "id": 76,
+    "category": "greet",
+    "categoryIndex": 76,
+    "voice": "verse",
+    "text": "Sorry. Loud streets.",
+    "file": "clips/verse/076.mp3"
+  },
+  {
+    "id": 77,
+    "category": "greet",
+    "categoryIndex": 77,
+    "voice": "cedar",
+    "text": "You take care now.",
+    "file": "clips/cedar/077.mp3"
+  },
+  {
+    "id": 78,
+    "category": "greet",
+    "categoryIndex": 78,
+    "voice": "alloy",
+    "text": "See you in the next life.",
+    "file": "clips/alloy/078.mp3"
+  },
+  {
+    "id": 79,
+    "category": "greet",
+    "categoryIndex": 79,
+    "voice": "ballad",
+    "text": "Kidding! This life. Hopefully.",
+    "file": "clips/ballad/079.mp3"
+  },
+  {
+    "id": 80,
+    "category": "greet",
+    "categoryIndex": 80,
+    "voice": "coral",
+    "text": "Okay bye!",
+    "file": "clips/coral/080.mp3"
+  },
+  {
+    "id": 81,
+    "category": "greet",
+    "categoryIndex": 81,
+    "voice": "echo",
+    "text": "Hey! Over here!",
+    "file": "clips/echo/081.mp3"
+  },
+  {
+    "id": 82,
+    "category": "greet",
+    "categoryIndex": 82,
+    "voice": "fable",
+    "text": "Psst. Friend. Hey.",
+    "file": "clips/fable/082.mp3"
+  },
+  {
+    "id": 83,
+    "category": "greet",
+    "categoryIndex": 83,
+    "voice": "nova",
+    "text": "Looking sharp today.",
+    "file": "clips/nova/083.mp3"
+  },
+  {
+    "id": 84,
+    "category": "greet",
+    "categoryIndex": 84,
+    "voice": "onyx",
+    "text": "That armor is regulation, right?",
+    "file": "clips/onyx/084.mp3"
+  },
+  {
+    "id": 85,
+    "category": "greet",
+    "categoryIndex": 85,
+    "voice": "sage",
+    "text": "Right? ...Right.",
+    "file": "clips/sage/085.mp3"
+  },
+  {
+    "id": 86,
+    "category": "greet",
+    "categoryIndex": 86,
+    "voice": "shimmer",
+    "text": "Have a blessed cycle.",
+    "file": "clips/shimmer/086.mp3"
+  },
+  {
+    "id": 87,
+    "category": "greet",
+    "categoryIndex": 87,
+    "voice": "verse",
+    "text": "The grid provides.",
+    "file": "clips/verse/087.mp3"
+  },
+  {
+    "id": 88,
+    "category": "greet",
+    "categoryIndex": 88,
+    "voice": "cedar",
+    "text": "Praise the grid, I guess.",
+    "file": "clips/cedar/088.mp3"
+  },
+  {
+    "id": 89,
+    "category": "greet",
+    "categoryIndex": 89,
+    "voice": "alloy",
+    "text": "Walk safe, envoy.",
+    "file": "clips/alloy/089.mp3"
+  },
+  {
+    "id": 90,
+    "category": "mad",
+    "categoryIndex": 1,
+    "voice": "ballad",
+    "text": "Hey! Watch it!",
+    "file": "clips/ballad/090.mp3"
+  },
+  {
+    "id": 91,
+    "category": "mad",
+    "categoryIndex": 2,
+    "voice": "coral",
+    "text": "What is wrong with you?!",
+    "file": "clips/coral/091.mp3"
+  },
+  {
+    "id": 92,
+    "category": "mad",
+    "categoryIndex": 3,
+    "voice": "echo",
+    "text": "You bumped me!",
+    "file": "clips/echo/092.mp3"
+  },
+  {
+    "id": 93,
+    "category": "mad",
+    "categoryIndex": 4,
+    "voice": "fable",
+    "text": "Are you insane?!",
+    "file": "clips/fable/093.mp3"
+  },
+  {
+    "id": 94,
+    "category": "mad",
+    "categoryIndex": 5,
+    "voice": "nova",
+    "text": "Back off, psycho!",
+    "file": "clips/nova/094.mp3"
+  },
+  {
+    "id": 95,
+    "category": "mad",
+    "categoryIndex": 6,
+    "voice": "onyx",
+    "text": "I will report you!",
+    "file": "clips/onyx/095.mp3"
+  },
+  {
+    "id": 96,
+    "category": "mad",
+    "categoryIndex": 7,
+    "voice": "sage",
+    "text": "Do that again, I dare you.",
+    "file": "clips/sage/096.mp3"
+  },
+  {
+    "id": 97,
+    "category": "mad",
+    "categoryIndex": 8,
+    "voice": "shimmer",
+    "text": "You got a problem?!",
+    "file": "clips/shimmer/097.mp3"
+  },
+  {
+    "id": 98,
+    "category": "mad",
+    "categoryIndex": 9,
+    "voice": "verse",
+    "text": "Yeah? You want some?!",
+    "file": "clips/verse/098.mp3"
+  },
+  {
+    "id": 99,
+    "category": "mad",
+    "categoryIndex": 10,
+    "voice": "cedar",
+    "text": "Come here and say that!",
+    "file": "clips/cedar/099.mp3"
+  },
+  {
+    "id": 100,
+    "category": "mad",
+    "categoryIndex": 11,
+    "voice": "alloy",
+    "text": "I know Krav Maga!",
+    "file": "clips/alloy/100.mp3"
+  },
+  {
+    "id": 101,
+    "category": "mad",
+    "categoryIndex": 12,
+    "voice": "ballad",
+    "text": "My cousin is Metro-Sec!",
+    "file": "clips/ballad/101.mp3"
+  },
+  {
+    "id": 102,
+    "category": "mad",
+    "categoryIndex": 13,
+    "voice": "coral",
+    "text": "You are dead! You hear me?!",
+    "file": "clips/coral/102.mp3"
+  },
+  {
+    "id": 103,
+    "category": "mad",
+    "categoryIndex": 14,
+    "voice": "echo",
+    "text": "Unbelievable! Tourists!",
+    "file": "clips/echo/103.mp3"
+  },
+  {
+    "id": 104,
+    "category": "mad",
+    "categoryIndex": 15,
+    "voice": "fable",
+    "text": "This is MY sidewalk!",
+    "file": "clips/fable/104.mp3"
+  },
+  {
+    "id": 105,
+    "category": "mad",
+    "categoryIndex": 16,
+    "voice": "nova",
+    "text": "Learn to drive, maniac!",
+    "file": "clips/nova/105.mp3"
+  },
+  {
+    "id": 106,
+    "category": "mad",
+    "categoryIndex": 17,
+    "voice": "onyx",
+    "text": "My noodles! You owe me noodles!",
+    "file": "clips/onyx/106.mp3"
+  },
+  {
+    "id": 107,
+    "category": "mad",
+    "categoryIndex": 18,
+    "voice": "sage",
+    "text": "That was my new coat!",
+    "file": "clips/sage/107.mp3"
+  },
+  {
+    "id": 108,
+    "category": "mad",
+    "categoryIndex": 19,
+    "voice": "shimmer",
+    "text": "Do you pay for that?!",
+    "file": "clips/shimmer/108.mp3"
+  },
+  {
+    "id": 109,
+    "category": "mad",
+    "categoryIndex": 20,
+    "voice": "verse",
+    "text": "I am calling my lawyer!",
+    "file": "clips/verse/109.mp3"
+  },
+  {
+    "id": 110,
+    "category": "mad",
+    "categoryIndex": 21,
+    "voice": "cedar",
+    "text": "My lawyer eats people like you!",
+    "file": "clips/cedar/110.mp3"
+  },
+  {
+    "id": 111,
+    "category": "mad",
+    "categoryIndex": 22,
+    "voice": "alloy",
+    "text": "Okay, that one hurt.",
+    "file": "clips/alloy/111.mp3"
+  },
+  {
+    "id": 112,
+    "category": "mad",
+    "categoryIndex": 23,
+    "voice": "ballad",
+    "text": "Why?! Why would you do that?!",
+    "file": "clips/ballad/112.mp3"
+  },
+  {
+    "id": 113,
+    "category": "mad",
+    "categoryIndex": 24,
+    "voice": "coral",
+    "text": "What did I ever do to you?!",
+    "file": "clips/coral/113.mp3"
+  },
+  {
+    "id": 114,
+    "category": "mad",
+    "categoryIndex": 25,
+    "voice": "echo",
+    "text": "I am too pretty to die!",
+    "file": "clips/echo/114.mp3"
+  },
+  {
+    "id": 115,
+    "category": "mad",
+    "categoryIndex": 26,
+    "voice": "fable",
+    "text": "Not the face! Not the face!",
+    "file": "clips/fable/115.mp3"
+  },
+  {
+    "id": 116,
+    "category": "mad",
+    "categoryIndex": 27,
+    "voice": "nova",
+    "text": "My implants cost more than you!",
+    "file": "clips/nova/116.mp3"
+  },
+  {
+    "id": 117,
+    "category": "mad",
+    "categoryIndex": 28,
+    "voice": "onyx",
+    "text": "You scratched my chrome!",
+    "file": "clips/onyx/117.mp3"
+  },
+  {
+    "id": 118,
+    "category": "mad",
+    "categoryIndex": 29,
+    "voice": "sage",
+    "text": "That chrome was imported!",
+    "file": "clips/sage/118.mp3"
+  },
+  {
+    "id": 119,
+    "category": "mad",
+    "categoryIndex": 30,
+    "voice": "shimmer",
+    "text": "I will sue this whole district!",
+    "file": "clips/shimmer/119.mp3"
+  },
+  {
+    "id": 120,
+    "category": "mad",
+    "categoryIndex": 31,
+    "voice": "verse",
+    "text": "Sue! I said sue!",
+    "file": "clips/verse/120.mp3"
+  },
+  {
+    "id": 121,
+    "category": "mad",
+    "categoryIndex": 32,
+    "voice": "cedar",
+    "text": "Somebody hold my bag!",
+    "file": "clips/cedar/121.mp3"
+  },
+  {
+    "id": 122,
+    "category": "mad",
+    "categoryIndex": 33,
+    "voice": "alloy",
+    "text": "Hold my bag! It is on!",
+    "file": "clips/alloy/122.mp3"
+  },
+  {
+    "id": 123,
+    "category": "mad",
+    "categoryIndex": 34,
+    "voice": "ballad",
+    "text": "You picked the wrong pedestrian!",
+    "file": "clips/ballad/123.mp3"
+  },
+  {
+    "id": 124,
+    "category": "mad",
+    "categoryIndex": 35,
+    "voice": "coral",
+    "text": "I grew up in the Undercity!",
+    "file": "clips/coral/124.mp3"
+  },
+  {
+    "id": 125,
+    "category": "mad",
+    "categoryIndex": 36,
+    "voice": "echo",
+    "text": "Undercity rules, baby!",
+    "file": "clips/echo/125.mp3"
+  },
+  {
+    "id": 126,
+    "category": "mad",
+    "categoryIndex": 37,
+    "voice": "fable",
+    "text": "Come on then! Come on!",
+    "file": "clips/fable/126.mp3"
+  },
+  {
+    "id": 127,
+    "category": "mad",
+    "categoryIndex": 38,
+    "voice": "nova",
+    "text": "Yeah, keep walking! Coward!",
+    "file": "clips/nova/127.mp3"
+  },
+  {
+    "id": 128,
+    "category": "mad",
+    "categoryIndex": 39,
+    "voice": "onyx",
+    "text": "Lucky I am late for work!",
+    "file": "clips/onyx/128.mp3"
+  },
+  {
+    "id": 129,
+    "category": "mad",
+    "categoryIndex": 40,
+    "voice": "sage",
+    "text": "You are lucky I am peaceful!",
+    "file": "clips/sage/129.mp3"
+  },
+  {
+    "id": 130,
+    "category": "mad",
+    "categoryIndex": 41,
+    "voice": "shimmer",
+    "text": "I am peaceful! Mostly!",
+    "file": "clips/shimmer/130.mp3"
+  },
+  {
+    "id": 131,
+    "category": "mad",
+    "categoryIndex": 42,
+    "voice": "verse",
+    "text": "Count to ten. Count to ten.",
+    "file": "clips/verse/131.mp3"
+  },
+  {
+    "id": 132,
+    "category": "mad",
+    "categoryIndex": 43,
+    "voice": "cedar",
+    "text": "Breathe. Just breathe.",
+    "file": "clips/cedar/132.mp3"
+  },
+  {
+    "id": 133,
+    "category": "mad",
+    "categoryIndex": 44,
+    "voice": "alloy",
+    "text": "My therapist warned me about you!",
+    "file": "clips/alloy/133.mp3"
+  },
+  {
+    "id": 134,
+    "category": "mad",
+    "categoryIndex": 45,
+    "voice": "ballad",
+    "text": "You owe me an apology!",
+    "file": "clips/ballad/134.mp3"
+  },
+  {
+    "id": 135,
+    "category": "mad",
+    "categoryIndex": 46,
+    "voice": "coral",
+    "text": "Apology ACCEPTED. Not!",
+    "file": "clips/coral/135.mp3"
+  },
+  {
+    "id": 136,
+    "category": "mad",
+    "categoryIndex": 47,
+    "voice": "echo",
+    "text": "I remember faces, you know!",
+    "file": "clips/echo/136.mp3"
+  },
+  {
+    "id": 137,
+    "category": "mad",
+    "categoryIndex": 48,
+    "voice": "fable",
+    "text": "I got your plate number!",
+    "file": "clips/fable/137.mp3"
+  },
+  {
+    "id": 138,
+    "category": "mad",
+    "categoryIndex": 49,
+    "voice": "nova",
+    "text": "No plates? Suspicious!",
+    "file": "clips/nova/138.mp3"
+  },
+  {
+    "id": 139,
+    "category": "mad",
+    "categoryIndex": 50,
+    "voice": "onyx",
+    "text": "Real suspicious behavior!",
+    "file": "clips/onyx/139.mp3"
+  },
+  {
+    "id": 140,
+    "category": "mad",
+    "categoryIndex": 51,
+    "voice": "sage",
+    "text": "The grid sees everything!",
+    "file": "clips/sage/140.mp3"
+  },
+  {
+    "id": 141,
+    "category": "mad",
+    "categoryIndex": 52,
+    "voice": "shimmer",
+    "text": "Smile! Hidden cameras!",
+    "file": "clips/shimmer/141.mp3"
+  },
+  {
+    "id": 142,
+    "category": "mad",
+    "categoryIndex": 53,
+    "voice": "verse",
+    "text": "You are on WorldStar Orbit!",
+    "file": "clips/verse/142.mp3"
+  },
+  {
+    "id": 143,
+    "category": "mad",
+    "categoryIndex": 54,
+    "voice": "cedar",
+    "text": "Great. Just great.",
+    "file": "clips/cedar/143.mp3"
+  },
+  {
+    "id": 144,
+    "category": "mad",
+    "categoryIndex": 55,
+    "voice": "alloy",
+    "text": "Fantastic. Love that for me.",
+    "file": "clips/alloy/144.mp3"
+  },
+  {
+    "id": 145,
+    "category": "mad",
+    "categoryIndex": 56,
+    "voice": "ballad",
+    "text": "This is why I hate the Mall.",
+    "file": "clips/ballad/145.mp3"
+  },
+  {
+    "id": 146,
+    "category": "mad",
+    "categoryIndex": 57,
+    "voice": "coral",
+    "text": "The Mall was a mistake.",
+    "file": "clips/coral/146.mp3"
+  },
+  {
+    "id": 147,
+    "category": "mad",
+    "categoryIndex": 58,
+    "voice": "echo",
+    "text": "Go back to orbit!",
+    "file": "clips/echo/147.mp3"
+  },
+  {
+    "id": 148,
+    "category": "mad",
+    "categoryIndex": 59,
+    "voice": "fable",
+    "text": "Off-worlder trash!",
+    "file": "clips/fable/148.mp3"
+  },
+  {
+    "id": 149,
+    "category": "mad",
+    "categoryIndex": 60,
+    "voice": "nova",
+    "text": "Hey! I pay taxes here!",
+    "file": "clips/nova/149.mp3"
+  },
+  {
+    "id": 150,
+    "category": "mad",
+    "categoryIndex": 61,
+    "voice": "onyx",
+    "text": "Well. I would, hypothetically.",
+    "file": "clips/onyx/150.mp3"
+  },
+  {
+    "id": 151,
+    "category": "mad",
+    "categoryIndex": 62,
+    "voice": "sage",
+    "text": "You cannot treat people like this!",
+    "file": "clips/sage/151.mp3"
+  },
+  {
+    "id": 152,
+    "category": "mad",
+    "categoryIndex": 63,
+    "voice": "shimmer",
+    "text": "People have RIGHTS, you know!",
+    "file": "clips/shimmer/152.mp3"
+  },
+  {
+    "id": 153,
+    "category": "mad",
+    "categoryIndex": 64,
+    "voice": "verse",
+    "text": "I know my rights!",
+    "file": "clips/verse/153.mp3"
+  },
+  {
+    "id": 154,
+    "category": "mad",
+    "categoryIndex": 65,
+    "voice": "cedar",
+    "text": "I know most of my rights!",
+    "file": "clips/cedar/154.mp3"
+  },
+  {
+    "id": 155,
+    "category": "mad",
+    "categoryIndex": 66,
+    "voice": "alloy",
+    "text": "Some of my rights!",
+    "file": "clips/alloy/155.mp3"
+  },
+  {
+    "id": 156,
+    "category": "mad",
+    "categoryIndex": 67,
+    "voice": "ballad",
+    "text": "Okay, I am calling someone!",
+    "file": "clips/ballad/156.mp3"
+  },
+  {
+    "id": 157,
+    "category": "mad",
+    "categoryIndex": 68,
+    "voice": "coral",
+    "text": "Someone who cares! Unlike you!",
+    "file": "clips/coral/157.mp3"
+  },
+  {
+    "id": 158,
+    "category": "mad",
+    "categoryIndex": 69,
+    "voice": "echo",
+    "text": "My mom will hear about this!",
+    "file": "clips/echo/158.mp3"
+  },
+  {
+    "id": 159,
+    "category": "mad",
+    "categoryIndex": 70,
+    "voice": "fable",
+    "text": "Mom! Mom, are you seeing this?!",
+    "file": "clips/fable/159.mp3"
+  },
+  {
+    "id": 160,
+    "category": "mad",
+    "categoryIndex": 71,
+    "voice": "nova",
+    "text": "Fine! I forgive you! LEAVE!",
+    "file": "clips/nova/160.mp3"
+  },
+  {
+    "id": 161,
+    "category": "mad",
+    "categoryIndex": 72,
+    "voice": "onyx",
+    "text": "We are done here!",
+    "file": "clips/onyx/161.mp3"
+  },
+  {
+    "id": 162,
+    "category": "mad",
+    "categoryIndex": 73,
+    "voice": "sage",
+    "text": "Walk away. Both of us. Now.",
+    "file": "clips/sage/162.mp3"
+  },
+  {
+    "id": 163,
+    "category": "mad",
+    "categoryIndex": 74,
+    "voice": "shimmer",
+    "text": "This is not over!",
+    "file": "clips/shimmer/163.mp3"
+  },
+  {
+    "id": 164,
+    "category": "mad",
+    "categoryIndex": 75,
+    "voice": "verse",
+    "text": "It is over. It is so over.",
+    "file": "clips/verse/164.mp3"
+  },
+  {
+    "id": 165,
+    "category": "mad",
+    "categoryIndex": 76,
+    "voice": "cedar",
+    "text": "Ugh! Unbelievable!",
+    "file": "clips/cedar/165.mp3"
+  },
+  {
+    "id": 166,
+    "category": "mad",
+    "categoryIndex": 77,
+    "voice": "alloy",
+    "text": "I need a new city.",
+    "file": "clips/alloy/166.mp3"
+  },
+  {
+    "id": 167,
+    "category": "mad",
+    "categoryIndex": 78,
+    "voice": "ballad",
+    "text": "I need a new PLANET.",
+    "file": "clips/ballad/167.mp3"
+  },
+  {
+    "id": 168,
+    "category": "mad",
+    "categoryIndex": 79,
+    "voice": "coral",
+    "text": "Somebody saw that, right?!",
+    "file": "clips/coral/168.mp3"
+  },
+  {
+    "id": 169,
+    "category": "mad",
+    "categoryIndex": 80,
+    "voice": "echo",
+    "text": "You all saw that, right?!",
+    "file": "clips/echo/169.mp3"
+  },
+  {
+    "id": 170,
+    "category": "scared",
+    "categoryIndex": 1,
+    "voice": "fable",
+    "text": "AHHH!",
+    "file": "clips/fable/170.mp3"
+  },
+  {
+    "id": 171,
+    "category": "scared",
+    "categoryIndex": 2,
+    "voice": "nova",
+    "text": "OH NO OH NO OH NO!",
+    "file": "clips/nova/171.mp3"
+  },
+  {
+    "id": 172,
+    "category": "scared",
+    "categoryIndex": 3,
+    "voice": "onyx",
+    "text": "GUN! GUN!",
+    "file": "clips/onyx/172.mp3"
+  },
+  {
+    "id": 173,
+    "category": "scared",
+    "categoryIndex": 4,
+    "voice": "sage",
+    "text": "SOMEONE IS SHOOTING!",
+    "file": "clips/sage/173.mp3"
+  },
+  {
+    "id": 174,
+    "category": "scared",
+    "categoryIndex": 5,
+    "voice": "shimmer",
+    "text": "GET DOWN! EVERYBODY DOWN!",
+    "file": "clips/shimmer/174.mp3"
+  },
+  {
+    "id": 175,
+    "category": "scared",
+    "categoryIndex": 6,
+    "voice": "verse",
+    "text": "PLEASE DO NOT SHOOT!",
+    "file": "clips/verse/175.mp3"
+  },
+  {
+    "id": 176,
+    "category": "scared",
+    "categoryIndex": 7,
+    "voice": "cedar",
+    "text": "I HAVE A FAMILY!",
+    "file": "clips/cedar/176.mp3"
+  },
+  {
+    "id": 177,
+    "category": "scared",
+    "categoryIndex": 8,
+    "voice": "alloy",
+    "text": "I HAVE PLANTS! THEY NEED ME!",
+    "file": "clips/alloy/177.mp3"
+  },
+  {
+    "id": 178,
+    "category": "scared",
+    "categoryIndex": 9,
+    "voice": "ballad",
+    "text": "DO NOT KILL ME!",
+    "file": "clips/ballad/178.mp3"
+  },
+  {
+    "id": 179,
+    "category": "scared",
+    "categoryIndex": 10,
+    "voice": "coral",
+    "text": "I AM TOO YOUNG!",
+    "file": "clips/coral/179.mp3"
+  },
+  {
+    "id": 180,
+    "category": "scared",
+    "categoryIndex": 11,
+    "voice": "echo",
+    "text": "I AM TOO OLD FOR THIS!",
+    "file": "clips/echo/180.mp3"
+  },
+  {
+    "id": 181,
+    "category": "scared",
+    "categoryIndex": 12,
+    "voice": "fable",
+    "text": "MOMMY!",
+    "file": "clips/fable/181.mp3"
+  },
+  {
+    "id": 182,
+    "category": "scared",
+    "categoryIndex": 13,
+    "voice": "nova",
+    "text": "SOMEBODY HELP!",
+    "file": "clips/nova/182.mp3"
+  },
+  {
+    "id": 183,
+    "category": "scared",
+    "categoryIndex": 14,
+    "voice": "onyx",
+    "text": "HELP! HELP! HELP!",
+    "file": "clips/onyx/183.mp3"
+  },
+  {
+    "id": 184,
+    "category": "scared",
+    "categoryIndex": 15,
+    "voice": "sage",
+    "text": "WHY IS THIS HAPPENING?!",
+    "file": "clips/sage/184.mp3"
+  },
+  {
+    "id": 185,
+    "category": "scared",
+    "categoryIndex": 16,
+    "voice": "shimmer",
+    "text": "NOT AGAIN! NOT TODAY!",
+    "file": "clips/shimmer/185.mp3"
+  },
+  {
+    "id": 186,
+    "category": "scared",
+    "categoryIndex": 17,
+    "voice": "verse",
+    "text": "MY LEGS! MY LEGS WON’T MOVE!",
+    "file": "clips/verse/186.mp3"
+  },
+  {
+    "id": 187,
+    "category": "scared",
+    "categoryIndex": 18,
+    "voice": "cedar",
+    "text": "I CAN’T FEEL MY FEET!",
+    "file": "clips/cedar/187.mp3"
+  },
+  {
+    "id": 188,
+    "category": "scared",
+    "categoryIndex": 19,
+    "voice": "alloy",
+    "text": "IS THIS REAL?!",
+    "file": "clips/alloy/188.mp3"
+  },
+  {
+    "id": 189,
+    "category": "scared",
+    "categoryIndex": 20,
+    "voice": "ballad",
+    "text": "THIS ISN’T REAL!",
+    "file": "clips/ballad/189.mp3"
+  },
+  {
+    "id": 190,
+    "category": "scared",
+    "categoryIndex": 21,
+    "voice": "coral",
+    "text": "WAKE UP WAKE UP WAKE UP!",
+    "file": "clips/coral/190.mp3"
+  },
+  {
+    "id": 191,
+    "category": "scared",
+    "categoryIndex": 22,
+    "voice": "echo",
+    "text": "IT’S JUST A DRILL! RIGHT?!",
+    "file": "clips/echo/191.mp3"
+  },
+  {
+    "id": 192,
+    "category": "scared",
+    "categoryIndex": 23,
+    "voice": "fable",
+    "text": "SOMEONE CALL METRO-SEC!",
+    "file": "clips/fable/192.mp3"
+  },
+  {
+    "id": 193,
+    "category": "scared",
+    "categoryIndex": 24,
+    "voice": "nova",
+    "text": "WHERE ARE THE COPS?!",
+    "file": "clips/nova/193.mp3"
+  },
+  {
+    "id": 194,
+    "category": "scared",
+    "categoryIndex": 25,
+    "voice": "onyx",
+    "text": "THE COPS NEVER COME!",
+    "file": "clips/onyx/194.mp3"
+  },
+  {
+    "id": 195,
+    "category": "scared",
+    "categoryIndex": 26,
+    "voice": "sage",
+    "text": "RUN! EVERYONE RUN!",
+    "file": "clips/sage/195.mp3"
+  },
+  {
+    "id": 196,
+    "category": "scared",
+    "categoryIndex": 27,
+    "voice": "shimmer",
+    "text": "DUCK AND COVER!",
+    "file": "clips/shimmer/196.mp3"
+  },
+  {
+    "id": 197,
+    "category": "scared",
+    "categoryIndex": 28,
+    "voice": "verse",
+    "text": "COVER YOUR HEADS!",
+    "file": "clips/verse/197.mp3"
+  },
+  {
+    "id": 198,
+    "category": "scared",
+    "categoryIndex": 29,
+    "voice": "cedar",
+    "text": "HOLD YOUR CHILDREN!",
+    "file": "clips/cedar/198.mp3"
+  },
+  {
+    "id": 199,
+    "category": "scared",
+    "categoryIndex": 30,
+    "voice": "alloy",
+    "text": "I DON’T HAVE CHILDREN! HOLD SOMEONE’S!",
+    "file": "clips/alloy/199.mp3"
+  },
+  {
+    "id": 200,
+    "category": "scared",
+    "categoryIndex": 31,
+    "voice": "ballad",
+    "text": "MY NOODLES ARE RUINED!",
+    "file": "clips/ballad/200.mp3"
+  },
+  {
+    "id": 201,
+    "category": "scared",
+    "categoryIndex": 32,
+    "voice": "coral",
+    "text": "MY WHOLE DAY IS RUINED!",
+    "file": "clips/coral/201.mp3"
+  },
+  {
+    "id": 202,
+    "category": "scared",
+    "categoryIndex": 33,
+    "voice": "echo",
+    "text": "I JUST MOPPED THIS!",
+    "file": "clips/echo/202.mp3"
+  },
+  {
+    "id": 203,
+    "category": "scared",
+    "categoryIndex": 34,
+    "voice": "fable",
+    "text": "THAT WAS MY FAVORITE WALL!",
+    "file": "clips/fable/203.mp3"
+  },
+  {
+    "id": 204,
+    "category": "scared",
+    "categoryIndex": 35,
+    "voice": "nova",
+    "text": "THEY SHOT MY FAVORITE WALL!",
+    "file": "clips/nova/204.mp3"
+  },
+  {
+    "id": 205,
+    "category": "scared",
+    "categoryIndex": 36,
+    "voice": "onyx",
+    "text": "I’M CALLING MY MOM!",
+    "file": "clips/onyx/205.mp3"
+  },
+  {
+    "id": 206,
+    "category": "scared",
+    "categoryIndex": 37,
+    "voice": "sage",
+    "text": "TELL MY MOM I LOVE HER!",
+    "file": "clips/sage/206.mp3"
+  },
+  {
+    "id": 207,
+    "category": "scared",
+    "categoryIndex": 38,
+    "voice": "shimmer",
+    "text": "TELL MY PLANTS I LOVE THEM!",
+    "file": "clips/shimmer/207.mp3"
+  },
+  {
+    "id": 208,
+    "category": "scared",
+    "categoryIndex": 39,
+    "voice": "verse",
+    "text": "DELETE MY SEARCH HISTORY!",
+    "file": "clips/verse/208.mp3"
+  },
+  {
+    "id": 209,
+    "category": "scared",
+    "categoryIndex": 40,
+    "voice": "cedar",
+    "text": "SOMEONE LIVESTREAM THIS!",
+    "file": "clips/cedar/209.mp3"
+  },
+  {
+    "id": 210,
+    "category": "scared",
+    "categoryIndex": 41,
+    "voice": "alloy",
+    "text": "DON’T LIVESTREAM THIS!",
+    "file": "clips/alloy/210.mp3"
+  },
+  {
+    "id": 211,
+    "category": "scared",
+    "categoryIndex": 42,
+    "voice": "ballad",
+    "text": "I’M TOO FAMOUS TO DIE!",
+    "file": "clips/ballad/211.mp3"
+  },
+  {
+    "id": 212,
+    "category": "scared",
+    "categoryIndex": 43,
+    "voice": "coral",
+    "text": "I’M TOO ANONYMOUS TO DIE!",
+    "file": "clips/coral/212.mp3"
+  },
+  {
+    "id": 213,
+    "category": "scared",
+    "categoryIndex": 44,
+    "voice": "echo",
+    "text": "THIS WASN’T IN THE BROCHURE!",
+    "file": "clips/echo/213.mp3"
+  },
+  {
+    "id": 214,
+    "category": "scared",
+    "categoryIndex": 45,
+    "voice": "fable",
+    "text": "THE BROCHURE LIED!",
+    "file": "clips/fable/214.mp3"
+  },
+  {
+    "id": 215,
+    "category": "scared",
+    "categoryIndex": 46,
+    "voice": "nova",
+    "text": "I WANT A REFUND ON THIS CITY!",
+    "file": "clips/nova/215.mp3"
+  },
+  {
+    "id": 216,
+    "category": "scared",
+    "categoryIndex": 47,
+    "voice": "onyx",
+    "text": "I WANT TO SPEAK TO THE MANAGER!",
+    "file": "clips/onyx/216.mp3"
+  },
+  {
+    "id": 217,
+    "category": "scared",
+    "categoryIndex": 48,
+    "voice": "sage",
+    "text": "THE MANAGER IS ALSO RUNNING!",
+    "file": "clips/sage/217.mp3"
+  },
+  {
+    "id": 218,
+    "category": "scared",
+    "categoryIndex": 49,
+    "voice": "shimmer",
+    "text": "EVERYBODY IS RUNNING!",
+    "file": "clips/shimmer/218.mp3"
+  },
+  {
+    "id": 219,
+    "category": "scared",
+    "categoryIndex": 50,
+    "voice": "verse",
+    "text": "FOLLOW THE CROWD! FOLLOW THE CROWD!",
+    "file": "clips/verse/219.mp3"
+  },
+  {
+    "id": 220,
+    "category": "scared",
+    "categoryIndex": 51,
+    "voice": "cedar",
+    "text": "DON’T TRAMPLE ME!",
+    "file": "clips/cedar/220.mp3"
+  },
+  {
+    "id": 221,
+    "category": "scared",
+    "categoryIndex": 52,
+    "voice": "alloy",
+    "text": "MY SHOE! MY SHOE!",
+    "file": "clips/alloy/221.mp3"
+  },
+  {
+    "id": 222,
+    "category": "scared",
+    "categoryIndex": 53,
+    "voice": "ballad",
+    "text": "LEAVE THE SHOE!",
+    "file": "clips/ballad/222.mp3"
+  },
+  {
+    "id": 223,
+    "category": "scared",
+    "categoryIndex": 54,
+    "voice": "coral",
+    "text": "I CAN’T DIE IN THESE SHOES!",
+    "file": "clips/coral/223.mp3"
+  },
+  {
+    "id": 224,
+    "category": "scared",
+    "categoryIndex": 55,
+    "voice": "echo",
+    "text": "THESE WERE EXPENSIVE SHOES!",
+    "file": "clips/echo/224.mp3"
+  },
+  {
+    "id": 225,
+    "category": "scared",
+    "categoryIndex": 56,
+    "voice": "fable",
+    "text": "MY IMPLANTS ARE MALFUNCTIONING!",
+    "file": "clips/fable/225.mp3"
+  },
+  {
+    "id": 226,
+    "category": "scared",
+    "categoryIndex": 57,
+    "voice": "nova",
+    "text": "MY HEART IS IN MY THROAT!",
+    "file": "clips/nova/226.mp3"
+  },
+  {
+    "id": 227,
+    "category": "scared",
+    "categoryIndex": 58,
+    "voice": "onyx",
+    "text": "I CAN TASTE FEAR! METALLIC!",
+    "file": "clips/onyx/227.mp3"
+  },
+  {
+    "id": 228,
+    "category": "scared",
+    "categoryIndex": 59,
+    "voice": "sage",
+    "text": "WHY IS EVERYTHING SO LOUD?!",
+    "file": "clips/sage/228.mp3"
+  },
+  {
+    "id": 229,
+    "category": "scared",
+    "categoryIndex": 60,
+    "voice": "shimmer",
+    "text": "MAKE IT STOP! MAKE IT STOP!",
+    "file": "clips/shimmer/229.mp3"
+  },
+  {
+    "id": 230,
+    "category": "scared",
+    "categoryIndex": 61,
+    "voice": "verse",
+    "text": "I TAKE IT ALL BACK!",
+    "file": "clips/verse/230.mp3"
+  },
+  {
+    "id": 231,
+    "category": "scared",
+    "categoryIndex": 62,
+    "voice": "cedar",
+    "text": "I’M SORRY FOR EVERYTHING!",
+    "file": "clips/cedar/231.mp3"
+  },
+  {
+    "id": 232,
+    "category": "scared",
+    "categoryIndex": 63,
+    "voice": "alloy",
+    "text": "I’M SORRY FOR THE PIGEONS!",
+    "file": "clips/alloy/232.mp3"
+  },
+  {
+    "id": 233,
+    "category": "scared",
+    "categoryIndex": 64,
+    "voice": "ballad",
+    "text": "THE PIGEONS KNEW! THEY FLED FIRST!",
+    "file": "clips/ballad/233.mp3"
+  },
+  {
+    "id": 234,
+    "category": "scared",
+    "categoryIndex": 65,
+    "voice": "coral",
+    "text": "SMART PIGEONS! FOLLOW THE PIGEONS!",
+    "file": "clips/coral/234.mp3"
+  },
+  {
+    "id": 235,
+    "category": "scared",
+    "categoryIndex": 66,
+    "voice": "echo",
+    "text": "BE THE PIGEON! BE THE PIGEON!",
+    "file": "clips/echo/235.mp3"
+  },
+  {
+    "id": 236,
+    "category": "scared",
+    "categoryIndex": 67,
+    "voice": "fable",
+    "text": "I’M HAVING A PANIC ATTACK!",
+    "file": "clips/fable/236.mp3"
+  },
+  {
+    "id": 237,
+    "category": "scared",
+    "categoryIndex": 68,
+    "voice": "nova",
+    "text": "THIS IS FINE! THIS IS FINE!",
+    "file": "clips/nova/237.mp3"
+  },
+  {
+    "id": 238,
+    "category": "scared",
+    "categoryIndex": 69,
+    "voice": "onyx",
+    "text": "EVERYTHING IS FINE!",
+    "file": "clips/onyx/238.mp3"
+  },
+  {
+    "id": 239,
+    "category": "scared",
+    "categoryIndex": 70,
+    "voice": "sage",
+    "text": "NOTHING IS FINE!",
+    "file": "clips/sage/239.mp3"
+  },
+  {
+    "id": 240,
+    "category": "scared",
+    "categoryIndex": 71,
+    "voice": "shimmer",
+    "text": "I CAN’T LOOK! I CAN’T LOOK!",
+    "file": "clips/shimmer/240.mp3"
+  },
+  {
+    "id": 241,
+    "category": "scared",
+    "categoryIndex": 72,
+    "voice": "verse",
+    "text": "SOMEBODY DO SOMETHING!",
+    "file": "clips/verse/241.mp3"
+  },
+  {
+    "id": 242,
+    "category": "scared",
+    "categoryIndex": 73,
+    "voice": "cedar",
+    "text": "ANYBODY! PLEASE!",
+    "file": "clips/cedar/242.mp3"
+  },
+  {
+    "id": 243,
+    "category": "flee",
+    "categoryIndex": 1,
+    "voice": "alloy",
+    "text": "RUNNNN!",
+    "file": "clips/alloy/243.mp3"
+  },
+  {
+    "id": 244,
+    "category": "flee",
+    "categoryIndex": 2,
+    "voice": "ballad",
+    "text": "MOVE MOVE MOVE!",
+    "file": "clips/ballad/244.mp3"
+  },
+  {
+    "id": 245,
+    "category": "flee",
+    "categoryIndex": 3,
+    "voice": "coral",
+    "text": "OUT OF THE WAY!",
+    "file": "clips/coral/245.mp3"
+  },
+  {
+    "id": 246,
+    "category": "flee",
+    "categoryIndex": 4,
+    "voice": "echo",
+    "text": "COMING THROUGH!",
+    "file": "clips/echo/246.mp3"
+  },
+  {
+    "id": 247,
+    "category": "flee",
+    "categoryIndex": 5,
+    "voice": "fable",
+    "text": "DON’T STOP! DON’T STOP!",
+    "file": "clips/fable/247.mp3"
+  },
+  {
+    "id": 248,
+    "category": "flee",
+    "categoryIndex": 6,
+    "voice": "nova",
+    "text": "KEEP RUNNING!",
+    "file": "clips/nova/248.mp3"
+  },
+  {
+    "id": 249,
+    "category": "flee",
+    "categoryIndex": 7,
+    "voice": "onyx",
+    "text": "FASTER! FASTER!",
+    "file": "clips/onyx/249.mp3"
+  },
+  {
+    "id": 250,
+    "category": "flee",
+    "categoryIndex": 8,
+    "voice": "sage",
+    "text": "MY LUNGS! MY LUNGS!",
+    "file": "clips/sage/250.mp3"
+  },
+  {
+    "id": 251,
+    "category": "flee",
+    "categoryIndex": 9,
+    "voice": "shimmer",
+    "text": "I’M TOO OLD FOR SPRINTING!",
+    "file": "clips/shimmer/251.mp3"
+  },
+  {
+    "id": 252,
+    "category": "flee",
+    "categoryIndex": 10,
+    "voice": "verse",
+    "text": "CARDIO! HATE IT!",
+    "file": "clips/verse/252.mp3"
+  },
+  {
+    "id": 253,
+    "category": "flee",
+    "categoryIndex": 11,
+    "voice": "cedar",
+    "text": "WHY DID I SKIP LEG DAY?!",
+    "file": "clips/cedar/253.mp3"
+  },
+  {
+    "id": 254,
+    "category": "flee",
+    "categoryIndex": 12,
+    "voice": "alloy",
+    "text": "LEG DAY WOULD’VE SAVED ME!",
+    "file": "clips/alloy/254.mp3"
+  },
+  {
+    "id": 255,
+    "category": "flee",
+    "categoryIndex": 13,
+    "voice": "ballad",
+    "text": "THIS WAY! THIS WAY!",
+    "file": "clips/ballad/255.mp3"
+  },
+  {
+    "id": 256,
+    "category": "flee",
+    "categoryIndex": 14,
+    "voice": "coral",
+    "text": "NOT THAT WAY! NOT THAT WAY!",
+    "file": "clips/coral/256.mp3"
+  },
+  {
+    "id": 257,
+    "category": "flee",
+    "categoryIndex": 15,
+    "voice": "echo",
+    "text": "FOLLOW ME! I KNOW A SHORTCUT!",
+    "file": "clips/echo/257.mp3"
+  },
+  {
+    "id": 258,
+    "category": "flee",
+    "categoryIndex": 16,
+    "voice": "fable",
+    "text": "I DON’T KNOW A SHORTCUT!",
+    "file": "clips/fable/258.mp3"
+  },
+  {
+    "id": 259,
+    "category": "flee",
+    "categoryIndex": 17,
+    "voice": "nova",
+    "text": "THERE’S NO EXIT!",
+    "file": "clips/nova/259.mp3"
+  },
+  {
+    "id": 260,
+    "category": "flee",
+    "categoryIndex": 18,
+    "voice": "onyx",
+    "text": "FIND AN EXIT!",
+    "file": "clips/onyx/260.mp3"
+  },
+  {
+    "id": 261,
+    "category": "flee",
+    "categoryIndex": 19,
+    "voice": "sage",
+    "text": "INTO THE ALLEY! INTO THE ALLEY!",
+    "file": "clips/sage/261.mp3"
+  },
+  {
+    "id": 262,
+    "category": "flee",
+    "categoryIndex": 20,
+    "voice": "shimmer",
+    "text": "NOT THE DEAD END! NOT THE DEAD END!",
+    "file": "clips/shimmer/262.mp3"
+  },
+  {
+    "id": 263,
+    "category": "flee",
+    "categoryIndex": 21,
+    "voice": "verse",
+    "text": "UNDER THE SCAFFOLD!",
+    "file": "clips/verse/263.mp3"
+  },
+  {
+    "id": 264,
+    "category": "flee",
+    "categoryIndex": 22,
+    "voice": "cedar",
+    "text": "BEHIND THE KIOSK!",
+    "file": "clips/cedar/264.mp3"
+  },
+  {
+    "id": 265,
+    "category": "flee",
+    "categoryIndex": 23,
+    "voice": "alloy",
+    "text": "INTO THE CROWD! BLEND IN!",
+    "file": "clips/alloy/265.mp3"
+  },
+  {
+    "id": 266,
+    "category": "flee",
+    "categoryIndex": 24,
+    "voice": "ballad",
+    "text": "ACT NATURAL! ACT NATURAL!",
+    "file": "clips/ballad/266.mp3"
+  },
+  {
+    "id": 267,
+    "category": "flee",
+    "categoryIndex": 25,
+    "voice": "coral",
+    "text": "DON’T LOOK BACK!",
+    "file": "clips/coral/267.mp3"
+  },
+  {
+    "id": 268,
+    "category": "flee",
+    "categoryIndex": 26,
+    "voice": "echo",
+    "text": "NEVER LOOK BACK!",
+    "file": "clips/echo/268.mp3"
+  },
+  {
+    "id": 269,
+    "category": "flee",
+    "categoryIndex": 27,
+    "voice": "fable",
+    "text": "LOOKING BACK! I’M LOOKING BACK!",
+    "file": "clips/fable/269.mp3"
+  },
+  {
+    "id": 270,
+    "category": "flee",
+    "categoryIndex": 28,
+    "voice": "nova",
+    "text": "THEY’RE STILL THERE!",
+    "file": "clips/nova/270.mp3"
+  },
+  {
+    "id": 271,
+    "category": "flee",
+    "categoryIndex": 29,
+    "voice": "onyx",
+    "text": "THEY’RE GAINING!",
+    "file": "clips/onyx/271.mp3"
+  },
+  {
+    "id": 272,
+    "category": "flee",
+    "categoryIndex": 30,
+    "voice": "sage",
+    "text": "DROP THE BAGS!",
+    "file": "clips/sage/272.mp3"
+  },
+  {
+    "id": 273,
+    "category": "flee",
+    "categoryIndex": 31,
+    "voice": "shimmer",
+    "text": "NOT THE GROCERIES!",
+    "file": "clips/shimmer/273.mp3"
+  },
+  {
+    "id": 274,
+    "category": "flee",
+    "categoryIndex": 32,
+    "voice": "verse",
+    "text": "MY GROCERIES! ...WORTH IT!",
+    "file": "clips/verse/274.mp3"
+  },
+  {
+    "id": 275,
+    "category": "flee",
+    "categoryIndex": 33,
+    "voice": "cedar",
+    "text": "SHOES OFF! SHOES OFF!",
+    "file": "clips/cedar/275.mp3"
+  },
+  {
+    "id": 276,
+    "category": "flee",
+    "categoryIndex": 34,
+    "voice": "alloy",
+    "text": "RUNNING BAREFOOT NOW!",
+    "file": "clips/alloy/276.mp3"
+  },
+  {
+    "id": 277,
+    "category": "flee",
+    "categoryIndex": 35,
+    "voice": "ballad",
+    "text": "MY FEET! MY BEAUTIFUL FEET!",
+    "file": "clips/ballad/277.mp3"
+  },
+  {
+    "id": 278,
+    "category": "flee",
+    "categoryIndex": 36,
+    "voice": "coral",
+    "text": "SOMEONE CATCH ME!",
+    "file": "clips/coral/278.mp3"
+  },
+  {
+    "id": 279,
+    "category": "flee",
+    "categoryIndex": 37,
+    "voice": "echo",
+    "text": "DON’T CATCH ME! KEEP RUNNING!",
+    "file": "clips/echo/279.mp3"
+  },
+  {
+    "id": 280,
+    "category": "flee",
+    "categoryIndex": 38,
+    "voice": "fable",
+    "text": "SPLIT UP! SPLIT UP!",
+    "file": "clips/fable/280.mp3"
+  },
+  {
+    "id": 281,
+    "category": "flee",
+    "categoryIndex": 39,
+    "voice": "nova",
+    "text": "EVERYONE FOR THEMSELVES!",
+    "file": "clips/nova/281.mp3"
+  },
+  {
+    "id": 282,
+    "category": "flee",
+    "categoryIndex": 40,
+    "voice": "onyx",
+    "text": "SAVE YOURSELVES!",
+    "file": "clips/onyx/282.mp3"
+  },
+  {
+    "id": 283,
+    "category": "flee",
+    "categoryIndex": 41,
+    "voice": "sage",
+    "text": "WOMEN AND ROBOTS FIRST!",
+    "file": "clips/sage/283.mp3"
+  },
+  {
+    "id": 284,
+    "category": "flee",
+    "categoryIndex": 42,
+    "voice": "shimmer",
+    "text": "I’M A ROBOT! DOES THAT COUNT?!",
+    "file": "clips/shimmer/284.mp3"
+  },
+  {
+    "id": 285,
+    "category": "flee",
+    "categoryIndex": 43,
+    "voice": "verse",
+    "text": "DOES ANYONE HAVE A CAR?!",
+    "file": "clips/verse/285.mp3"
+  },
+  {
+    "id": 286,
+    "category": "flee",
+    "categoryIndex": 44,
+    "voice": "cedar",
+    "text": "UBER! UB! ANYONE?!",
+    "file": "clips/cedar/286.mp3"
+  },
+  {
+    "id": 287,
+    "category": "flee",
+    "categoryIndex": 45,
+    "voice": "alloy",
+    "text": "TAXI! TAXI! TAKE MY MONEY!",
+    "file": "clips/alloy/287.mp3"
+  },
+  {
+    "id": 288,
+    "category": "flee",
+    "categoryIndex": 46,
+    "voice": "ballad",
+    "text": "I’LL PAY DOUBLE!",
+    "file": "clips/ballad/288.mp3"
+  },
+  {
+    "id": 289,
+    "category": "flee",
+    "categoryIndex": 47,
+    "voice": "coral",
+    "text": "I’LL PAY TRIPLE!",
+    "file": "clips/coral/289.mp3"
+  },
+  {
+    "id": 290,
+    "category": "flee",
+    "categoryIndex": 48,
+    "voice": "echo",
+    "text": "JUST KEEP YOUR HEAD DOWN!",
+    "file": "clips/echo/290.mp3"
+  },
+  {
+    "id": 291,
+    "category": "flee",
+    "categoryIndex": 49,
+    "voice": "fable",
+    "text": "HEAD DOWN! LEGS PUMPING!",
+    "file": "clips/fable/291.mp3"
+  },
+  {
+    "id": 292,
+    "category": "flee",
+    "categoryIndex": 50,
+    "voice": "nova",
+    "text": "BREATHE IN! BREATHE OUT!",
+    "file": "clips/nova/292.mp3"
+  },
+  {
+    "id": 293,
+    "category": "flee",
+    "categoryIndex": 51,
+    "voice": "onyx",
+    "text": "DON’T TRIP! DON’T TRIP!",
+    "file": "clips/onyx/293.mp3"
+  },
+  {
+    "id": 294,
+    "category": "flee",
+    "categoryIndex": 52,
+    "voice": "sage",
+    "text": "I TRIPPED! KEEP GOING WITHOUT ME!",
+    "file": "clips/sage/294.mp3"
+  },
+  {
+    "id": 295,
+    "category": "flee",
+    "categoryIndex": 53,
+    "voice": "shimmer",
+    "text": "NO! GET UP! GET UP!",
+    "file": "clips/shimmer/295.mp3"
+  },
+  {
+    "id": 296,
+    "category": "flee",
+    "categoryIndex": 54,
+    "voice": "verse",
+    "text": "UP! UP! UP!",
+    "file": "clips/verse/296.mp3"
+  },
+  {
+    "id": 297,
+    "category": "flee",
+    "categoryIndex": 55,
+    "voice": "cedar",
+    "text": "THE BRIDGE! TO THE BRIDGE!",
+    "file": "clips/cedar/297.mp3"
+  },
+  {
+    "id": 298,
+    "category": "flee",
+    "categoryIndex": 56,
+    "voice": "alloy",
+    "text": "THE CANAL! LOSE THEM IN THE CANAL!",
+    "file": "clips/alloy/298.mp3"
+  },
+  {
+    "id": 299,
+    "category": "flee",
+    "categoryIndex": 57,
+    "voice": "ballad",
+    "text": "I CAN’T SWIM!",
+    "file": "clips/ballad/299.mp3"
+  },
+  {
+    "id": 300,
+    "category": "flee",
+    "categoryIndex": 58,
+    "voice": "coral",
+    "text": "LEARN TODAY!",
+    "file": "clips/coral/300.mp3"
+  },
+  {
+    "id": 301,
+    "category": "flee",
+    "categoryIndex": 59,
+    "voice": "echo",
+    "text": "HOLD MY NOODLES! HOLD MY — DROPPED THEM!",
+    "file": "clips/echo/301.mp3"
+  },
+  {
+    "id": 302,
+    "category": "flee",
+    "categoryIndex": 60,
+    "voice": "fable",
+    "text": "MY NOODLES! AVENGE MY NOODLES!",
+    "file": "clips/fable/302.mp3"
+  },
+  {
+    "id": 303,
+    "category": "flee",
+    "categoryIndex": 61,
+    "voice": "nova",
+    "text": "TELL THE NOODLE GUY I’M SORRY!",
+    "file": "clips/nova/303.mp3"
+  },
+  {
+    "id": 304,
+    "category": "flee",
+    "categoryIndex": 62,
+    "voice": "onyx",
+    "text": "ALMOST THERE! ALMOST THERE!",
+    "file": "clips/onyx/304.mp3"
+  },
+  {
+    "id": 305,
+    "category": "flee",
+    "categoryIndex": 63,
+    "voice": "sage",
+    "text": "I SEE THE LIGHTS! I SEE THE LIGHTS!",
+    "file": "clips/sage/305.mp3"
+  },
+  {
+    "id": 306,
+    "category": "flee",
+    "categoryIndex": 64,
+    "voice": "shimmer",
+    "text": "SAFE ZONE! SAFE ZONE!",
+    "file": "clips/shimmer/306.mp3"
+  },
+  {
+    "id": 307,
+    "category": "flee",
+    "categoryIndex": 65,
+    "voice": "verse",
+    "text": "IS IT OVER?! IS IT OVER?!",
+    "file": "clips/verse/307.mp3"
+  },
+  {
+    "id": 308,
+    "category": "flee",
+    "categoryIndex": 66,
+    "voice": "cedar",
+    "text": "DON’T STOP TILL IT’S OVER!",
+    "file": "clips/cedar/308.mp3"
+  },
+  {
+    "id": 309,
+    "category": "flee",
+    "categoryIndex": 67,
+    "voice": "alloy",
+    "text": "IT’S NEVER OVER!",
+    "file": "clips/alloy/309.mp3"
+  },
+  {
+    "id": 310,
+    "category": "phone",
+    "categoryIndex": 1,
+    "voice": "ballad",
+    "text": "Somebody call the cops!",
+    "file": "clips/ballad/310.mp3"
+  },
+  {
+    "id": 311,
+    "category": "phone",
+    "categoryIndex": 2,
+    "voice": "coral",
+    "text": "I’m calling Metro-Sec!",
+    "file": "clips/coral/311.mp3"
+  },
+  {
+    "id": 312,
+    "category": "phone",
+    "categoryIndex": 3,
+    "voice": "echo",
+    "text": "Calling them right now!",
+    "file": "clips/echo/312.mp3"
+  },
+  {
+    "id": 313,
+    "category": "phone",
+    "categoryIndex": 4,
+    "voice": "fable",
+    "text": "Hello? Police? YES, NOW!",
+    "file": "clips/fable/313.mp3"
+  },
+  {
+    "id": 314,
+    "category": "phone",
+    "categoryIndex": 5,
+    "voice": "nova",
+    "text": "Yes, I’d like to report a maniac!",
+    "file": "clips/nova/314.mp3"
+  },
+  {
+    "id": 315,
+    "category": "phone",
+    "categoryIndex": 6,
+    "voice": "onyx",
+    "text": "There’s a maniac with a gun!",
+    "file": "clips/onyx/315.mp3"
+  },
+  {
+    "id": 316,
+    "category": "phone",
+    "categoryIndex": 7,
+    "voice": "sage",
+    "text": "Guns! So many guns!",
+    "file": "clips/sage/316.mp3"
+  },
+  {
+    "id": 317,
+    "category": "phone",
+    "categoryIndex": 8,
+    "voice": "shimmer",
+    "text": "Shots fired! Shots fired!",
+    "file": "clips/shimmer/317.mp3"
+  },
+  {
+    "id": 318,
+    "category": "phone",
+    "categoryIndex": 9,
+    "voice": "verse",
+    "text": "Send everyone! Send the drones!",
+    "file": "clips/verse/318.mp3"
+  },
+  {
+    "id": 319,
+    "category": "phone",
+    "categoryIndex": 10,
+    "voice": "cedar",
+    "text": "We need cops! Lots of cops!",
+    "file": "clips/cedar/319.mp3"
+  },
+  {
+    "id": 320,
+    "category": "phone",
+    "categoryIndex": 11,
+    "voice": "alloy",
+    "text": "Downtown! Near the — hold on!",
+    "file": "clips/alloy/320.mp3"
+  },
+  {
+    "id": 321,
+    "category": "phone",
+    "categoryIndex": 12,
+    "voice": "ballad",
+    "text": "I’m at the Mall! The scary part!",
+    "file": "clips/ballad/321.mp3"
+  },
+  {
+    "id": 322,
+    "category": "phone",
+    "categoryIndex": 13,
+    "voice": "coral",
+    "text": "The scary part is all of it!",
+    "file": "clips/coral/322.mp3"
+  },
+  {
+    "id": 323,
+    "category": "phone",
+    "categoryIndex": 14,
+    "voice": "echo",
+    "text": "Someone just died! I think!",
+    "file": "clips/echo/323.mp3"
+  },
+  {
+    "id": 324,
+    "category": "phone",
+    "categoryIndex": 15,
+    "voice": "fable",
+    "text": "No, definitely died. Very dead.",
+    "file": "clips/fable/324.mp3"
+  },
+  {
+    "id": 325,
+    "category": "phone",
+    "categoryIndex": 16,
+    "voice": "nova",
+    "text": "There’s a body! A BODY!",
+    "file": "clips/nova/325.mp3"
+  },
+  {
+    "id": 326,
+    "category": "phone",
+    "categoryIndex": 17,
+    "voice": "onyx",
+    "text": "Don’t hang up! Don’t hang up!",
+    "file": "clips/onyx/326.mp3"
+  },
+  {
+    "id": 327,
+    "category": "phone",
+    "categoryIndex": 18,
+    "voice": "sage",
+    "text": "Stay on the line? I’m staying!",
+    "file": "clips/sage/327.mp3"
+  },
+  {
+    "id": 328,
+    "category": "phone",
+    "categoryIndex": 19,
+    "voice": "shimmer",
+    "text": "I’m hiding behind a kiosk!",
+    "file": "clips/shimmer/328.mp3"
+  },
+  {
+    "id": 329,
+    "category": "phone",
+    "categoryIndex": 20,
+    "voice": "verse",
+    "text": "The kiosk guy is also hiding!",
+    "file": "clips/verse/329.mp3"
+  },
+  {
+    "id": 330,
+    "category": "phone",
+    "categoryIndex": 21,
+    "voice": "cedar",
+    "text": "Describe them? Uh. Dangerous!",
+    "file": "clips/cedar/330.mp3"
+  },
+  {
+    "id": 331,
+    "category": "phone",
+    "categoryIndex": 22,
+    "voice": "alloy",
+    "text": "Big? Mean? Armed? All three!",
+    "file": "clips/alloy/331.mp3"
+  },
+  {
+    "id": 332,
+    "category": "phone",
+    "categoryIndex": 23,
+    "voice": "ballad",
+    "text": "They have a car! A fast one!",
+    "file": "clips/ballad/332.mp3"
+  },
+  {
+    "id": 333,
+    "category": "phone",
+    "categoryIndex": 24,
+    "voice": "coral",
+    "text": "They’re getting away!",
+    "file": "clips/coral/333.mp3"
+  },
+  {
+    "id": 334,
+    "category": "phone",
+    "categoryIndex": 25,
+    "voice": "echo",
+    "text": "Hurry! Before they leave!",
+    "file": "clips/echo/334.mp3"
+  },
+  {
+    "id": 335,
+    "category": "phone",
+    "categoryIndex": 26,
+    "voice": "fable",
+    "text": "What’s my name? A concerned citizen!",
+    "file": "clips/fable/335.mp3"
+  },
+  {
+    "id": 336,
+    "category": "phone",
+    "categoryIndex": 27,
+    "voice": "nova",
+    "text": "No, I won’t hold. HURRY!",
+    "file": "clips/nova/336.mp3"
+  },
+  {
+    "id": 337,
+    "category": "phone",
+    "categoryIndex": 28,
+    "voice": "onyx",
+    "text": "Yes, I’ll stay on the line!",
+    "file": "clips/onyx/337.mp3"
+  },
+  {
+    "id": 338,
+    "category": "phone",
+    "categoryIndex": 29,
+    "voice": "sage",
+    "text": "Okay, I’m whispering now.",
+    "file": "clips/sage/338.mp3"
+  },
+  {
+    "id": 339,
+    "category": "phone",
+    "categoryIndex": 30,
+    "voice": "shimmer",
+    "text": "They can’t hear me. Probably.",
+    "file": "clips/shimmer/339.mp3"
+  },
+  {
+    "id": 340,
+    "category": "phone",
+    "categoryIndex": 31,
+    "voice": "verse",
+    "text": "Can you hear me? Nod if yes.",
+    "file": "clips/verse/340.mp3"
+  },
+  {
+    "id": 341,
+    "category": "phone",
+    "categoryIndex": 32,
+    "voice": "cedar",
+    "text": "This is a phone. Nodding is useless.",
+    "file": "clips/cedar/341.mp3"
+  },
+  {
+    "id": 342,
+    "category": "phone",
+    "categoryIndex": 33,
+    "voice": "alloy",
+    "text": "Focus. Maniac. Guns. Come fast.",
+    "file": "clips/alloy/342.mp3"
+  },
+  {
+    "id": 343,
+    "category": "phone",
+    "categoryIndex": 34,
+    "voice": "ballad",
+    "text": "How fast? FASTER than that.",
+    "file": "clips/ballad/343.mp3"
+  },
+  {
+    "id": 344,
+    "category": "phone",
+    "categoryIndex": 35,
+    "voice": "coral",
+    "text": "What do you mean, paperwork?",
+    "file": "clips/coral/344.mp3"
+  },
+  {
+    "id": 345,
+    "category": "phone",
+    "categoryIndex": 36,
+    "voice": "echo",
+    "text": "No, I will NOT fill a form first!",
+    "file": "clips/echo/345.mp3"
+  },
+  {
+    "id": 346,
+    "category": "phone",
+    "categoryIndex": 37,
+    "voice": "fable",
+    "text": "People are dying and you want FORMS?!",
+    "file": "clips/fable/346.mp3"
+  },
+  {
+    "id": 347,
+    "category": "phone",
+    "categoryIndex": 38,
+    "voice": "nova",
+    "text": "Fine! Form 12-B! Maniac! Downtown!",
+    "file": "clips/nova/347.mp3"
+  },
+  {
+    "id": 348,
+    "category": "phone",
+    "categoryIndex": 39,
+    "voice": "onyx",
+    "text": "There! Filed! Now SEND COPS!",
+    "file": "clips/onyx/348.mp3"
+  },
+  {
+    "id": 349,
+    "category": "phone",
+    "categoryIndex": 40,
+    "voice": "sage",
+    "text": "The app crashed! I’m calling back!",
+    "file": "clips/sage/349.mp3"
+  },
+  {
+    "id": 350,
+    "category": "phone",
+    "categoryIndex": 41,
+    "voice": "shimmer",
+    "text": "Your hold music is terrible!",
+    "file": "clips/shimmer/350.mp3"
+  },
+  {
+    "id": 351,
+    "category": "phone",
+    "categoryIndex": 42,
+    "voice": "verse",
+    "text": "Do NOT put me on hold!",
+    "file": "clips/verse/351.mp3"
+  },
+  {
+    "id": 352,
+    "category": "phone",
+    "categoryIndex": 43,
+    "voice": "cedar",
+    "text": "I’ve been on hold for— THEY’RE STILL HERE!",
+    "file": "clips/cedar/352.mp3"
+  },
+  {
+    "id": 353,
+    "category": "phone",
+    "categoryIndex": 44,
+    "voice": "alloy",
+    "text": "Okay, new plan. I’m following them.",
+    "file": "clips/alloy/353.mp3"
+  },
+  {
+    "id": 354,
+    "category": "phone",
+    "categoryIndex": 45,
+    "voice": "ballad",
+    "text": "I’m following the maniac. For you.",
+    "file": "clips/ballad/354.mp3"
+  },
+  {
+    "id": 355,
+    "category": "phone",
+    "categoryIndex": 46,
+    "voice": "coral",
+    "text": "You owe me hazard pay.",
+    "file": "clips/coral/355.mp3"
+  },
+  {
+    "id": 356,
+    "category": "phone",
+    "categoryIndex": 47,
+    "voice": "echo",
+    "text": "I’m billing the city for this.",
+    "file": "clips/echo/356.mp3"
+  },
+  {
+    "id": 357,
+    "category": "phone",
+    "categoryIndex": 48,
+    "voice": "fable",
+    "text": "Tell my story if I don’t make it!",
+    "file": "clips/fable/357.mp3"
+  },
+  {
+    "id": 358,
+    "category": "phone",
+    "categoryIndex": 49,
+    "voice": "nova",
+    "text": "I’m too young for journalism!",
+    "file": "clips/nova/358.mp3"
+  },
+  {
+    "id": 359,
+    "category": "phone",
+    "categoryIndex": 50,
+    "voice": "onyx",
+    "text": "I’m too old for journalism!",
+    "file": "clips/onyx/359.mp3"
+  },
+  {
+    "id": 360,
+    "category": "phone",
+    "categoryIndex": 51,
+    "voice": "sage",
+    "text": "Is this being recorded? Good.",
+    "file": "clips/sage/360.mp3"
+  },
+  {
+    "id": 361,
+    "category": "phone",
+    "categoryIndex": 52,
+    "voice": "shimmer",
+    "text": "I want it on record: I’M BRAVE!",
+    "file": "clips/shimmer/361.mp3"
+  },
+  {
+    "id": 362,
+    "category": "phone",
+    "categoryIndex": 53,
+    "voice": "verse",
+    "text": "Very brave! Still calling!",
+    "file": "clips/verse/362.mp3"
+  },
+  {
+    "id": 363,
+    "category": "phone",
+    "categoryIndex": 54,
+    "voice": "cedar",
+    "text": "Almost done! Keep the line open!",
+    "file": "clips/cedar/363.mp3"
+  },
+  {
+    "id": 364,
+    "category": "phone",
+    "categoryIndex": 55,
+    "voice": "alloy",
+    "text": "They’re sending units! I hear sirens!",
+    "file": "clips/alloy/364.mp3"
+  },
+  {
+    "id": 365,
+    "category": "phone",
+    "categoryIndex": 56,
+    "voice": "ballad",
+    "text": "Sirens! Music to my ears!",
+    "file": "clips/ballad/365.mp3"
+  },
+  {
+    "id": 366,
+    "category": "phone",
+    "categoryIndex": 57,
+    "voice": "coral",
+    "text": "Tell them to hurry! HURRY!",
+    "file": "clips/coral/366.mp3"
+  },
+  {
+    "id": 367,
+    "category": "phone",
+    "categoryIndex": 58,
+    "voice": "echo",
+    "text": "Yes, I’ll flag them down!",
+    "file": "clips/echo/367.mp3"
+  },
+  {
+    "id": 368,
+    "category": "phone",
+    "categoryIndex": 59,
+    "voice": "fable",
+    "text": "I’m waving! Can’t miss me!",
+    "file": "clips/fable/368.mp3"
+  },
+  {
+    "id": 369,
+    "category": "phone",
+    "categoryIndex": 60,
+    "voice": "nova",
+    "text": "I’m the one with the phone! Obviously!",
+    "file": "clips/nova/369.mp3"
+  },
+  {
+    "id": 370,
+    "category": "phone",
+    "categoryIndex": 61,
+    "voice": "onyx",
+    "text": "Everyone has a phone. I’m the LOUD one!",
+    "file": "clips/onyx/370.mp3"
+  },
+  {
+    "id": 371,
+    "category": "reported",
+    "categoryIndex": 1,
+    "voice": "sage",
+    "text": "They’re coming for you!",
+    "file": "clips/sage/371.mp3"
+  },
+  {
+    "id": 372,
+    "category": "reported",
+    "categoryIndex": 2,
+    "voice": "shimmer",
+    "text": "Cops are on the way!",
+    "file": "clips/shimmer/372.mp3"
+  },
+  {
+    "id": 373,
+    "category": "reported",
+    "categoryIndex": 3,
+    "voice": "verse",
+    "text": "You’re done! Done, you hear?!",
+    "file": "clips/verse/373.mp3"
+  },
+  {
+    "id": 374,
+    "category": "reported",
+    "categoryIndex": 4,
+    "voice": "cedar",
+    "text": "Say goodbye to freedom!",
+    "file": "clips/cedar/374.mp3"
+  },
+  {
+    "id": 375,
+    "category": "reported",
+    "categoryIndex": 5,
+    "voice": "alloy",
+    "text": "The drones are already airborne!",
+    "file": "clips/alloy/375.mp3"
+  },
+  {
+    "id": 376,
+    "category": "reported",
+    "categoryIndex": 6,
+    "voice": "ballad",
+    "text": "I gave them your description!",
+    "file": "clips/ballad/376.mp3"
+  },
+  {
+    "id": 377,
+    "category": "reported",
+    "categoryIndex": 7,
+    "voice": "coral",
+    "text": "Ugly! I said ugly!",
+    "file": "clips/coral/377.mp3"
+  },
+  {
+    "id": 378,
+    "category": "reported",
+    "categoryIndex": 8,
+    "voice": "echo",
+    "text": "Run all you want! They’ll find you!",
+    "file": "clips/echo/378.mp3"
+  },
+  {
+    "id": 379,
+    "category": "reported",
+    "categoryIndex": 9,
+    "voice": "fable",
+    "text": "Metro-Sec doesn’t forgive!",
+    "file": "clips/fable/379.mp3"
+  },
+  {
+    "id": 380,
+    "category": "reported",
+    "categoryIndex": 10,
+    "voice": "nova",
+    "text": "Enjoy your cell!",
+    "file": "clips/nova/380.mp3"
+  },
+  {
+    "id": 381,
+    "category": "reported",
+    "categoryIndex": 11,
+    "voice": "onyx",
+    "text": "The cells have great lighting, I hear!",
+    "file": "clips/onyx/381.mp3"
+  },
+  {
+    "id": 382,
+    "category": "reported",
+    "categoryIndex": 12,
+    "voice": "sage",
+    "text": "Hope you like orange jumpsuits!",
+    "file": "clips/sage/382.mp3"
+  },
+  {
+    "id": 383,
+    "category": "reported",
+    "categoryIndex": 13,
+    "voice": "shimmer",
+    "text": "Orange is the new you!",
+    "file": "clips/shimmer/383.mp3"
+  },
+  {
+    "id": 384,
+    "category": "reported",
+    "categoryIndex": 14,
+    "voice": "verse",
+    "text": "That’s what you get!",
+    "file": "clips/verse/384.mp3"
+  },
+  {
+    "id": 385,
+    "category": "reported",
+    "categoryIndex": 15,
+    "voice": "cedar",
+    "text": "Justice! Sweet, sweet justice!",
+    "file": "clips/cedar/385.mp3"
+  },
+  {
+    "id": 386,
+    "category": "reported",
+    "categoryIndex": 16,
+    "voice": "alloy",
+    "text": "I did that! ME! You’re welcome, city!",
+    "file": "clips/alloy/386.mp3"
+  },
+  {
+    "id": 387,
+    "category": "reported",
+    "categoryIndex": 17,
+    "voice": "ballad",
+    "text": "Somebody give me a medal!",
+    "file": "clips/ballad/387.mp3"
+  },
+  {
+    "id": 388,
+    "category": "reported",
+    "categoryIndex": 18,
+    "voice": "coral",
+    "text": "I want a parade!",
+    "file": "clips/coral/388.mp3"
+  },
+  {
+    "id": 389,
+    "category": "reported",
+    "categoryIndex": 19,
+    "voice": "echo",
+    "text": "A small parade. I’m humble.",
+    "file": "clips/echo/389.mp3"
+  },
+  {
+    "id": 390,
+    "category": "reported",
+    "categoryIndex": 20,
+    "voice": "fable",
+    "text": "Did you SEE that?! I called the cops!",
+    "file": "clips/fable/390.mp3"
+  },
+  {
+    "id": 391,
+    "category": "reported",
+    "categoryIndex": 21,
+    "voice": "nova",
+    "text": "I’m basically a hero now.",
+    "file": "clips/nova/391.mp3"
+  },
+  {
+    "id": 392,
+    "category": "reported",
+    "categoryIndex": 22,
+    "voice": "onyx",
+    "text": "Hero of the Mall! That’s me!",
+    "file": "clips/onyx/392.mp3"
+  },
+  {
+    "id": 393,
+    "category": "reported",
+    "categoryIndex": 23,
+    "voice": "sage",
+    "text": "Put it on my citizen record!",
+    "file": "clips/sage/393.mp3"
+  },
+  {
+    "id": 394,
+    "category": "reported",
+    "categoryIndex": 24,
+    "voice": "shimmer",
+    "text": "Five stars for bravery, please!",
+    "file": "clips/shimmer/394.mp3"
+  },
+  {
+    "id": 395,
+    "category": "reported",
+    "categoryIndex": 25,
+    "voice": "verse",
+    "text": "My mom will be so proud!",
+    "file": "clips/verse/395.mp3"
+  },
+  {
+    "id": 396,
+    "category": "reported",
+    "categoryIndex": 26,
+    "voice": "cedar",
+    "text": "Mom! I reported a crime!",
+    "file": "clips/cedar/396.mp3"
+  },
+  {
+    "id": 397,
+    "category": "reported",
+    "categoryIndex": 27,
+    "voice": "alloy",
+    "text": "I’m shaking! But victorious!",
+    "file": "clips/alloy/397.mp3"
+  },
+  {
+    "id": 398,
+    "category": "reported",
+    "categoryIndex": 28,
+    "voice": "ballad",
+    "text": "Worth it! Totally worth it!",
+    "file": "clips/ballad/398.mp3"
+  },
+  {
+    "id": 399,
+    "category": "reported",
+    "categoryIndex": 29,
+    "voice": "coral",
+    "text": "You picked the wrong crowd to scare!",
+    "file": "clips/coral/399.mp3"
+  },
+  {
+    "id": 400,
+    "category": "reported",
+    "categoryIndex": 30,
+    "voice": "echo",
+    "text": "This neighborhood looks out for its own!",
+    "file": "clips/echo/400.mp3"
+  },
+  {
+    "id": 401,
+    "category": "reported",
+    "categoryIndex": 31,
+    "voice": "fable",
+    "text": "We see everything here!",
+    "file": "clips/fable/401.mp3"
+  },
+  {
+    "id": 402,
+    "category": "reported",
+    "categoryIndex": 32,
+    "voice": "nova",
+    "text": "The grid sees you, pal!",
+    "file": "clips/nova/402.mp3"
+  },
+  {
+    "id": 403,
+    "category": "reported",
+    "categoryIndex": 33,
+    "voice": "onyx",
+    "text": "Smile! The cameras got it all!",
+    "file": "clips/onyx/403.mp3"
+  },
+  {
+    "id": 404,
+    "category": "reported",
+    "categoryIndex": 34,
+    "voice": "sage",
+    "text": "There are cameras EVERYWHERE, genius!",
+    "file": "clips/sage/404.mp3"
+  },
+  {
+    "id": 405,
+    "category": "reported",
+    "categoryIndex": 35,
+    "voice": "shimmer",
+    "text": "You can’t hide from the grid!",
+    "file": "clips/shimmer/405.mp3"
+  },
+  {
+    "id": 406,
+    "category": "reported",
+    "categoryIndex": 36,
+    "voice": "verse",
+    "text": "Nowhere to run now!",
+    "file": "clips/verse/406.mp3"
+  },
+  {
+    "id": 407,
+    "category": "reported",
+    "categoryIndex": 37,
+    "voice": "cedar",
+    "text": "Give up! It’s over!",
+    "file": "clips/cedar/407.mp3"
+  },
+  {
+    "id": 408,
+    "category": "reported",
+    "categoryIndex": 38,
+    "voice": "alloy",
+    "text": "Hands up when they get here!",
+    "file": "clips/alloy/408.mp3"
+  },
+  {
+    "id": 409,
+    "category": "reported",
+    "categoryIndex": 39,
+    "voice": "ballad",
+    "text": "Don’t even think about running!",
+    "file": "clips/ballad/409.mp3"
+  },
+  {
+    "id": 410,
+    "category": "reported",
+    "categoryIndex": 40,
+    "voice": "coral",
+    "text": "Oh, you’re running. Classic.",
+    "file": "clips/coral/410.mp3"
+  },
+  {
+    "id": 411,
+    "category": "reported",
+    "categoryIndex": 41,
+    "voice": "echo",
+    "text": "They’ll catch you. They always do.",
+    "file": "clips/echo/411.mp3"
+  },
+  {
+    "id": 412,
+    "category": "reported",
+    "categoryIndex": 42,
+    "voice": "fable",
+    "text": "Almost always. Mostly. Sometimes.",
+    "file": "clips/fable/412.mp3"
+  },
+  {
+    "id": 413,
+    "category": "reported",
+    "categoryIndex": 43,
+    "voice": "nova",
+    "text": "Okay, occasionally. But STILL!",
+    "file": "clips/nova/413.mp3"
+  },
+  {
+    "id": 414,
+    "category": "reported",
+    "categoryIndex": 44,
+    "voice": "onyx",
+    "text": "I did my part! The rest is on them!",
+    "file": "clips/onyx/414.mp3"
+  },
+  {
+    "id": 415,
+    "category": "reported",
+    "categoryIndex": 45,
+    "voice": "sage",
+    "text": "My civic duty is DONE!",
+    "file": "clips/sage/415.mp3"
+  },
+  {
+    "id": 416,
+    "category": "reported",
+    "categoryIndex": 46,
+    "voice": "shimmer",
+    "text": "Democracy in action, baby!",
+    "file": "clips/shimmer/416.mp3"
+  },
+  {
+    "id": 417,
+    "category": "reported",
+    "categoryIndex": 47,
+    "voice": "verse",
+    "text": "Neo-DC thanks me. You’re welcome.",
+    "file": "clips/verse/417.mp3"
+  },
+  {
+    "id": 418,
+    "category": "reported",
+    "categoryIndex": 48,
+    "voice": "cedar",
+    "text": "Somebody high-five me! Anyone!",
+    "file": "clips/cedar/418.mp3"
+  },
+  {
+    "id": 419,
+    "category": "reported",
+    "categoryIndex": 49,
+    "voice": "alloy",
+    "text": "No high-fives? The sirens are enough.",
+    "file": "clips/alloy/419.mp3"
+  },
+  {
+    "id": 420,
+    "category": "reported",
+    "categoryIndex": 50,
+    "voice": "ballad",
+    "text": "Best day of my life!",
+    "file": "clips/ballad/420.mp3"
+  },
+  {
+    "id": 421,
+    "category": "cop",
+    "categoryIndex": 1,
+    "voice": "coral",
+    "text": "METRO-SEC! FREEZE!",
+    "file": "clips/coral/421.mp3"
+  },
+  {
+    "id": 422,
+    "category": "cop",
+    "categoryIndex": 2,
+    "voice": "echo",
+    "text": "FREEZE! HANDS UP!",
+    "file": "clips/echo/422.mp3"
+  },
+  {
+    "id": 423,
+    "category": "cop",
+    "categoryIndex": 3,
+    "voice": "fable",
+    "text": "STOP RIGHT THERE!",
+    "file": "clips/fable/423.mp3"
+  },
+  {
+    "id": 424,
+    "category": "cop",
+    "categoryIndex": 4,
+    "voice": "nova",
+    "text": "STOP! POLICE ACTION!",
+    "file": "clips/nova/424.mp3"
+  },
+  {
+    "id": 425,
+    "category": "cop",
+    "categoryIndex": 5,
+    "voice": "onyx",
+    "text": "ON THE GROUND! NOW!",
+    "file": "clips/onyx/425.mp3"
+  },
+  {
+    "id": 426,
+    "category": "cop",
+    "categoryIndex": 6,
+    "voice": "sage",
+    "text": "DOWN! DOWN! DOWN!",
+    "file": "clips/sage/426.mp3"
+  },
+  {
+    "id": 427,
+    "category": "cop",
+    "categoryIndex": 7,
+    "voice": "shimmer",
+    "text": "HANDS WHERE I CAN SEE THEM!",
+    "file": "clips/shimmer/427.mp3"
+  },
+  {
+    "id": 428,
+    "category": "cop",
+    "categoryIndex": 8,
+    "voice": "verse",
+    "text": "SHOW ME YOUR HANDS!",
+    "file": "clips/verse/428.mp3"
+  },
+  {
+    "id": 429,
+    "category": "cop",
+    "categoryIndex": 9,
+    "voice": "cedar",
+    "text": "DROP THE WEAPON!",
+    "file": "clips/cedar/429.mp3"
+  },
+  {
+    "id": 430,
+    "category": "cop",
+    "categoryIndex": 10,
+    "voice": "alloy",
+    "text": "DROP IT! DROP IT!",
+    "file": "clips/alloy/430.mp3"
+  },
+  {
+    "id": 431,
+    "category": "cop",
+    "categoryIndex": 11,
+    "voice": "ballad",
+    "text": "WEAPON DOWN! LAST WARNING!",
+    "file": "clips/ballad/431.mp3"
+  },
+  {
+    "id": 432,
+    "category": "cop",
+    "categoryIndex": 12,
+    "voice": "coral",
+    "text": "LAST WARNING! COMPLY!",
+    "file": "clips/coral/432.mp3"
+  },
+  {
+    "id": 433,
+    "category": "cop",
+    "categoryIndex": 13,
+    "voice": "echo",
+    "text": "YOU ARE IN VIOLATION!",
+    "file": "clips/echo/433.mp3"
+  },
+  {
+    "id": 434,
+    "category": "cop",
+    "categoryIndex": 14,
+    "voice": "fable",
+    "text": "VIOLATION OF ARTICLE 847!",
+    "file": "clips/fable/434.mp3"
+  },
+  {
+    "id": 435,
+    "category": "cop",
+    "categoryIndex": 15,
+    "voice": "nova",
+    "text": "READING YOUR RECORD NOW!",
+    "file": "clips/nova/435.mp3"
+  },
+  {
+    "id": 436,
+    "category": "cop",
+    "categoryIndex": 16,
+    "voice": "onyx",
+    "text": "RECORD IS NOT GREAT, FRIEND!",
+    "file": "clips/onyx/436.mp3"
+  },
+  {
+    "id": 437,
+    "category": "cop",
+    "categoryIndex": 17,
+    "voice": "sage",
+    "text": "WOW. WOW WOW WOW.",
+    "file": "clips/sage/437.mp3"
+  },
+  {
+    "id": 438,
+    "category": "cop",
+    "categoryIndex": 18,
+    "voice": "shimmer",
+    "text": "DISPATCH, WE GOT A LIVE ONE!",
+    "file": "clips/shimmer/438.mp3"
+  },
+  {
+    "id": 439,
+    "category": "cop",
+    "categoryIndex": 19,
+    "voice": "verse",
+    "text": "SUSPECT SPOTTED! MOVING IN!",
+    "file": "clips/verse/439.mp3"
+  },
+  {
+    "id": 440,
+    "category": "cop",
+    "categoryIndex": 20,
+    "voice": "cedar",
+    "text": "ALL UNITS! CONVERGE!",
+    "file": "clips/cedar/440.mp3"
+  },
+  {
+    "id": 441,
+    "category": "cop",
+    "categoryIndex": 21,
+    "voice": "alloy",
+    "text": "FOOT PURSUIT! FOOT PURSUIT!",
+    "file": "clips/alloy/441.mp3"
+  },
+  {
+    "id": 442,
+    "category": "cop",
+    "categoryIndex": 22,
+    "voice": "ballad",
+    "text": "SUSPECT IS RUNNING!",
+    "file": "clips/ballad/442.mp3"
+  },
+  {
+    "id": 443,
+    "category": "cop",
+    "categoryIndex": 23,
+    "voice": "coral",
+    "text": "AFTER THEM! AFTER THEM!",
+    "file": "clips/coral/443.mp3"
+  },
+  {
+    "id": 444,
+    "category": "cop",
+    "categoryIndex": 24,
+    "voice": "echo",
+    "text": "CUT THEM OFF! CUT THEM OFF!",
+    "file": "clips/echo/444.mp3"
+  },
+  {
+    "id": 445,
+    "category": "cop",
+    "categoryIndex": 25,
+    "voice": "fable",
+    "text": "FLANK LEFT! FLANK LEFT!",
+    "file": "clips/fable/445.mp3"
+  },
+  {
+    "id": 446,
+    "category": "cop",
+    "categoryIndex": 26,
+    "voice": "nova",
+    "text": "I GOT RIGHT! I GOT RIGHT!",
+    "file": "clips/nova/446.mp3"
+  },
+  {
+    "id": 447,
+    "category": "cop",
+    "categoryIndex": 27,
+    "voice": "onyx",
+    "text": "DON’T LET THEM REACH A CAR!",
+    "file": "clips/onyx/447.mp3"
+  },
+  {
+    "id": 448,
+    "category": "cop",
+    "categoryIndex": 28,
+    "voice": "sage",
+    "text": "THEY GOT A CAR! THEY GOT A CAR!",
+    "file": "clips/sage/448.mp3"
+  },
+  {
+    "id": 449,
+    "category": "cop",
+    "categoryIndex": 29,
+    "voice": "shimmer",
+    "text": "VEHICLE PURSUIT! VEHICLE PURSUIT!",
+    "file": "clips/shimmer/449.mp3"
+  },
+  {
+    "id": 450,
+    "category": "cop",
+    "categoryIndex": 30,
+    "voice": "verse",
+    "text": "CALL IN THE INTERCEPTORS!",
+    "file": "clips/verse/450.mp3"
+  },
+  {
+    "id": 451,
+    "category": "cop",
+    "categoryIndex": 31,
+    "voice": "cedar",
+    "text": "DEPLOY SPIKE PROTOCOL!",
+    "file": "clips/cedar/451.mp3"
+  },
+  {
+    "id": 452,
+    "category": "cop",
+    "categoryIndex": 32,
+    "voice": "alloy",
+    "text": "PIT THEM! PIT THEM!",
+    "file": "clips/alloy/452.mp3"
+  },
+  {
+    "id": 453,
+    "category": "cop",
+    "categoryIndex": 33,
+    "voice": "ballad",
+    "text": "RAMMING SPEED! AUTHORIZED!",
+    "file": "clips/ballad/453.mp3"
+  },
+  {
+    "id": 454,
+    "category": "cop",
+    "categoryIndex": 34,
+    "voice": "coral",
+    "text": "SHOTS FIRED! SHOTS FIRED!",
+    "file": "clips/coral/454.mp3"
+  },
+  {
+    "id": 455,
+    "category": "cop",
+    "categoryIndex": 35,
+    "voice": "echo",
+    "text": "OFFICER UNDER FIRE!",
+    "file": "clips/echo/455.mp3"
+  },
+  {
+    "id": 456,
+    "category": "cop",
+    "categoryIndex": 36,
+    "voice": "fable",
+    "text": "RETURNING FIRE!",
+    "file": "clips/fable/456.mp3"
+  },
+  {
+    "id": 457,
+    "category": "cop",
+    "categoryIndex": 37,
+    "voice": "nova",
+    "text": "WEAPONS FREE! WEAPONS FREE!",
+    "file": "clips/nova/457.mp3"
+  },
+  {
+    "id": 458,
+    "category": "cop",
+    "categoryIndex": 38,
+    "voice": "onyx",
+    "text": "TAKE THE SHOT! TAKE THE SHOT!",
+    "file": "clips/onyx/458.mp3"
+  },
+  {
+    "id": 459,
+    "category": "cop",
+    "categoryIndex": 39,
+    "voice": "sage",
+    "text": "COVER ME! COVER ME!",
+    "file": "clips/sage/459.mp3"
+  },
+  {
+    "id": 460,
+    "category": "cop",
+    "categoryIndex": 40,
+    "voice": "shimmer",
+    "text": "MOVING! COVER ME!",
+    "file": "clips/shimmer/460.mp3"
+  },
+  {
+    "id": 461,
+    "category": "cop",
+    "categoryIndex": 41,
+    "voice": "verse",
+    "text": "RELOADING! COVER ME!",
+    "file": "clips/verse/461.mp3"
+  },
+  {
+    "id": 462,
+    "category": "cop",
+    "categoryIndex": 42,
+    "voice": "cedar",
+    "text": "SUSPECT IS HIT! SUSPECT IS HIT!",
+    "file": "clips/cedar/462.mp3"
+  },
+  {
+    "id": 463,
+    "category": "cop",
+    "categoryIndex": 43,
+    "voice": "alloy",
+    "text": "THEY’RE STILL MOVING!",
+    "file": "clips/alloy/463.mp3"
+  },
+  {
+    "id": 464,
+    "category": "cop",
+    "categoryIndex": 44,
+    "voice": "ballad",
+    "text": "HOW ARE THEY STILL MOVING?!",
+    "file": "clips/ballad/464.mp3"
+  },
+  {
+    "id": 465,
+    "category": "cop",
+    "categoryIndex": 45,
+    "voice": "coral",
+    "text": "WHAT ARE THEY WEARING?!",
+    "file": "clips/coral/465.mp3"
+  },
+  {
+    "id": 466,
+    "category": "cop",
+    "categoryIndex": 46,
+    "voice": "echo",
+    "text": "DISPATCH, WE NEED BACKUP!",
+    "file": "clips/echo/466.mp3"
+  },
+  {
+    "id": 467,
+    "category": "cop",
+    "categoryIndex": 47,
+    "voice": "fable",
+    "text": "SEND EVERYTHING YOU GOT!",
+    "file": "clips/fable/467.mp3"
+  },
+  {
+    "id": 468,
+    "category": "cop",
+    "categoryIndex": 48,
+    "voice": "nova",
+    "text": "THIS ONE IS SLIPPERY!",
+    "file": "clips/nova/468.mp3"
+  },
+  {
+    "id": 469,
+    "category": "cop",
+    "categoryIndex": 49,
+    "voice": "onyx",
+    "text": "SLIPPERY AND RUDE!",
+    "file": "clips/onyx/469.mp3"
+  },
+  {
+    "id": 470,
+    "category": "cop",
+    "categoryIndex": 50,
+    "voice": "sage",
+    "text": "THE DISRESPECT! THE DISRESPECT!",
+    "file": "clips/sage/470.mp3"
+  },
+  {
+    "id": 471,
+    "category": "cop",
+    "categoryIndex": 51,
+    "voice": "shimmer",
+    "text": "NOBODY OUTRUNS METRO-SEC!",
+    "file": "clips/shimmer/471.mp3"
+  },
+  {
+    "id": 472,
+    "category": "cop",
+    "categoryIndex": 52,
+    "voice": "verse",
+    "text": "GIVE IT UP! GIVE IT UP!",
+    "file": "clips/verse/472.mp3"
+  },
+  {
+    "id": 473,
+    "category": "cop",
+    "categoryIndex": 53,
+    "voice": "cedar",
+    "text": "YOU CAN’T HIDE FOREVER!",
+    "file": "clips/cedar/473.mp3"
+  },
+  {
+    "id": 474,
+    "category": "cop",
+    "categoryIndex": 54,
+    "voice": "alloy",
+    "text": "THE GRID HAS YOUR FACE!",
+    "file": "clips/alloy/474.mp3"
+  },
+  {
+    "id": 475,
+    "category": "cop",
+    "categoryIndex": 55,
+    "voice": "ballad",
+    "text": "WE HAVE YOUR PLATE!",
+    "file": "clips/ballad/475.mp3"
+  },
+  {
+    "id": 476,
+    "category": "cop",
+    "categoryIndex": 56,
+    "voice": "coral",
+    "text": "NO PLATES? IMPRESSIVE. STILL CAUGHT.",
+    "file": "clips/coral/476.mp3"
+  },
+  {
+    "id": 477,
+    "category": "cop",
+    "categoryIndex": 57,
+    "voice": "echo",
+    "text": "WANTED LEVEL RISING!",
+    "file": "clips/echo/477.mp3"
+  },
+  {
+    "id": 478,
+    "category": "cop",
+    "categoryIndex": 58,
+    "voice": "fable",
+    "text": "RESISTANCE IS FUTILE! AND ILLEGAL!",
+    "file": "clips/fable/478.mp3"
+  },
+  {
+    "id": 479,
+    "category": "cop",
+    "categoryIndex": 59,
+    "voice": "nova",
+    "text": "ARTICLE 12 SAYS HELLO!",
+    "file": "clips/nova/479.mp3"
+  },
+  {
+    "id": 480,
+    "category": "cop",
+    "categoryIndex": 60,
+    "voice": "onyx",
+    "text": "YOU HAVE THE RIGHT TO REMAIN SILENT!",
+    "file": "clips/onyx/480.mp3"
+  },
+  {
+    "id": 481,
+    "category": "cop",
+    "categoryIndex": 61,
+    "voice": "sage",
+    "text": "ANYTHING YOU SAY IMPRESSES NO ONE!",
+    "file": "clips/sage/481.mp3"
+  },
+  {
+    "id": 482,
+    "category": "cop",
+    "categoryIndex": 62,
+    "voice": "shimmer",
+    "text": "YOUR DIPLOMACY WON’T SAVE YOU!",
+    "file": "clips/shimmer/482.mp3"
+  },
+  {
+    "id": 483,
+    "category": "cop",
+    "categoryIndex": 63,
+    "voice": "verse",
+    "text": "ENVOY OR NOT, YOU’RE MINE!",
+    "file": "clips/verse/483.mp3"
+  },
+  {
+    "id": 484,
+    "category": "cop",
+    "categoryIndex": 64,
+    "voice": "cedar",
+    "text": "THE PAPERWORK LOVES YOU, PAL!",
+    "file": "clips/cedar/484.mp3"
+  },
+  {
+    "id": 485,
+    "category": "cop",
+    "categoryIndex": 65,
+    "voice": "alloy",
+    "text": "CUFFS OUT! CUFFS OUT!",
+    "file": "clips/alloy/485.mp3"
+  },
+  {
+    "id": 486,
+    "category": "cop",
+    "categoryIndex": 66,
+    "voice": "ballad",
+    "text": "ONE MORE STEP AND IT’S OVER!",
+    "file": "clips/ballad/486.mp3"
+  },
+  {
+    "id": 487,
+    "category": "cop",
+    "categoryIndex": 67,
+    "voice": "coral",
+    "text": "OVER! IT’S OVER!",
+    "file": "clips/coral/487.mp3"
+  },
+  {
+    "id": 488,
+    "category": "cop",
+    "categoryIndex": 68,
+    "voice": "echo",
+    "text": "IT’S NOT OVER! AFTER THEM!",
+    "file": "clips/echo/488.mp3"
+  },
+  {
+    "id": 489,
+    "category": "cop",
+    "categoryIndex": 69,
+    "voice": "fable",
+    "text": "HOW ARE THEY STILL RUNNING?!",
+    "file": "clips/fable/489.mp3"
+  },
+  {
+    "id": 490,
+    "category": "cop",
+    "categoryIndex": 70,
+    "voice": "nova",
+    "text": "DO THEY EVER GET TIRED?!",
+    "file": "clips/nova/490.mp3"
+  },
+  {
+    "id": 491,
+    "category": "cop",
+    "categoryIndex": 71,
+    "voice": "onyx",
+    "text": "I’M TOO OLD FOR THIS SHIFT!",
+    "file": "clips/onyx/491.mp3"
+  },
+  {
+    "id": 492,
+    "category": "cop",
+    "categoryIndex": 72,
+    "voice": "sage",
+    "text": "I’M TOO YOUNG FOR THIS SHIFT!",
+    "file": "clips/sage/492.mp3"
+  },
+  {
+    "id": 493,
+    "category": "cop",
+    "categoryIndex": 73,
+    "voice": "shimmer",
+    "text": "SHIFT CHANGE CAN’T COME FAST ENOUGH!",
+    "file": "clips/shimmer/493.mp3"
+  },
+  {
+    "id": 494,
+    "category": "cop",
+    "categoryIndex": 74,
+    "voice": "verse",
+    "text": "MY PENSION! MY BEAUTIFUL PENSION!",
+    "file": "clips/verse/494.mp3"
+  },
+  {
+    "id": 495,
+    "category": "cop",
+    "categoryIndex": 75,
+    "voice": "cedar",
+    "text": "FOR THE DOME! FOR THE DOME!",
+    "file": "clips/cedar/495.mp3"
+  },
+  {
+    "id": 496,
+    "category": "cop",
+    "categoryIndex": 76,
+    "voice": "alloy",
+    "text": "JUSTICE NEVER SLEEPS! NEITHER DO I!",
+    "file": "clips/alloy/496.mp3"
+  },
+  {
+    "id": 497,
+    "category": "cop",
+    "categoryIndex": 77,
+    "voice": "ballad",
+    "text": "STAY DOWN! STAY DOWN!",
+    "file": "clips/ballad/497.mp3"
+  },
+  {
+    "id": 498,
+    "category": "cop",
+    "categoryIndex": 78,
+    "voice": "coral",
+    "text": "GOT YOU! GOT YOU!",
+    "file": "clips/coral/498.mp3"
+  },
+  {
+    "id": 499,
+    "category": "cop",
+    "categoryIndex": 79,
+    "voice": "echo",
+    "text": "BOOK THEM! BOOK THEM!",
+    "file": "clips/echo/499.mp3"
+  },
+  {
+    "id": 500,
+    "category": "cop",
+    "categoryIndex": 80,
+    "voice": "fable",
+    "text": "ANOTHER WIN FOR METRO-SEC!",
+    "file": "clips/fable/500.mp3"
+  }
+]

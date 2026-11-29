@@ -422,6 +422,9 @@ export function buildRoadGraph() {
 
   const nodes = rawNodes.map((n, i) => ({
     ...n,
+    // Vehicle traffic consumes neighbor IDs directly from each node; retain
+    // the edge-rich `adj` result below for pathfinding callers as well.
+    neighbors: adj[i].map((link) => link.to),
     degree: adj[i].length,
     isIntersection: adj[i].length >= 3
   }));
@@ -483,6 +486,7 @@ export const GARAGES = [
 
 // Black-Market Gear Kiosks (walk up and press E to buy ammo, armor, medkit)
 export const KIOSKS = [
+  { id: 'k-mall', name: 'National Mall Supply', x: 0, z: 28, services: ['ammo', 'armor', 'bribe'] },
   { id: 'k-kstreet', name: 'K Street Armaments', x: 184, z: 512, services: ['ammo', 'armor', 'bribe'] },
   { id: 'k-georgetown', name: 'Canal Street Surplus', x: -584, z: 200, services: ['ammo', 'armor', 'bribe'] },
   { id: 'k-spaceport', name: 'Exodus Black-Market', x: 448, z: -512, services: ['ammo', 'armor', 'bribe'] }
@@ -513,7 +517,6 @@ export const GIG_BOARD = {
   refreshCooldown: 12
 };
 
-export const STUNT_JUMPS = [];
 export const getRampHeight = () => 0;
 
 // Ramp-Truck Mobile Jump Routes
@@ -556,100 +559,251 @@ export const LORE_SHARDS = [
   { id: 'shard-08', title: 'Reflecting Pool Fusion', x: -272, z: 0, text: 'The Reflecting Pool acts as a low-albedo thermal sink for the National Mall eco-canopy.' }
 ];
 
-// Story + Side-Gig Missions (4x Scale coordinates)
+// 10-mission future-crime saga + 2 side gigs (4x Scale coordinates).
+// Each story mission is a multi-step chain: hit, heat, payoff. Voice lines live in voices.js.
 export const MISSIONS = [
   {
-    id: 'm1',
-    title: 'Diplomatic Immunity',
-    type: 'story',
-    giver: 'Chief of Staff',
-    brief: 'Steal a Cyber-Cruiser from K Street and deliver it to the White House Citadel.',
+    id: 'm1', title: '01 · Diplomatic Immunity', type: 'story', giver: 'Chief of Staff',
+    brief: 'Steal a Cyber-Cruiser from K Street, ghost the heat, deliver to the White House Citadel.',
     objectiveText: 'Hijack a vehicle and reach the White House Citadel.',
-    requiresVehicle: true,
-    startX: 184, startZ: 472,
-    targetX: -68, targetZ: 280,
-    radius: 20,
-    reward: 350,
-    wantedDelta: 15
+    reward: 350, wantedDelta: 15,
+    steps: [
+      { type: 'drive', x: 184, z: 472, radius: 18, prompt: 'Jack a Cyber-Cruiser on K Street', requireVehicle: 'any' },
+      { type: 'lose_wanted', x: -40, z: 380, radius: 22, prompt: 'Ghost the Metro-Sec heat', requireVehicle: 'none' },
+      { type: 'drive', x: -68, z: 280, radius: 20, prompt: 'Deliver to the White House Citadel', requireVehicle: 'any', wantedOnComplete: 1 },
+    ],
   },
   {
-    id: 'm2',
-    title: 'Senate Subpoena',
-    type: 'story',
-    giver: 'Senator Vance',
-    brief: 'Neutralize the rogue lobbyist convoy near Dupont Circle before they reach Union Station.',
-    objectiveText: 'Eliminate the 2 rogue enforcers at Dupont Circle.',
-    targetX: -224, targetZ: 704,
-    radius: 26,
-    enemies: 2,
-    reward: 500,
-    wantedDelta: 22
+    id: 'm2', title: '02 · Senate Subpoena', type: 'story', giver: 'Senator Vance',
+    brief: 'Bury the lobbyist convoy at Dupont Circle before it reaches Union Station.',
+    objectiveText: 'Hit both convoy stops, then vanish.',
+    reward: 500, wantedDelta: 22,
+    steps: [
+      { type: 'reach', x: -224, z: 704, radius: 26, prompt: 'Ambush the convoy at Dupont Circle', requireVehicle: 'none', wantedOnComplete: 2 },
+      { type: 'reach', x: 320, z: 560, radius: 22, prompt: 'Intercept the runner near Union approach', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: 96, z: 420, radius: 22, prompt: 'Lose the Senate heat', requireVehicle: 'none' },
+    ],
   },
   {
-    id: 'm3',
-    title: 'Tidal Extraction',
-    type: 'story',
-    giver: 'Bio-Dome Curator',
-    brief: 'Recover the stolen Cherry-Blossom Genome core from the Tidal Basin Bio-Dome.',
-    objectiveText: 'Defeat the syndicate guards at the Jefferson Bio-Rotunda.',
-    targetX: -184, targetZ: -388,
-    radius: 24,
-    enemies: 3,
-    reward: 700,
-    wantedDelta: 25
+    id: 'm3', title: '03 · Tidal Extraction', type: 'story', giver: 'Bio-Dome Curator',
+    brief: 'Take back the Cherry-Blossom Genome core from the Jefferson Bio-Rotunda.',
+    objectiveText: 'Breach the Bio-Rotunda and exfiltrate with the core.',
+    reward: 700, wantedDelta: 25,
+    steps: [
+      { type: 'reach', x: -184, z: -388, radius: 24, prompt: 'Breach the Jefferson Bio-Rotunda', requireVehicle: 'none', wantedOnComplete: 2 },
+      { type: 'reach', x: -46, z: -168, radius: 20, prompt: 'Exfiltrate through the Tidal Basin', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: -120, z: 40, radius: 22, prompt: 'Go dark in the Mall canopy', requireVehicle: 'none' },
+    ],
   },
   {
-    id: 'm4',
-    title: 'Pentagon Blackout',
-    type: 'story',
-    giver: 'Director Kael',
-    brief: 'Infiltrate South Bank Neo-Pentagon and neutralize the rogue defense squad.',
-    objectiveText: 'Eliminate the 4 Neo-Pentagon guards and escape.',
-    targetX: -304, targetZ: -640,
-    radius: 28,
-    enemies: 4,
-    reward: 1100,
-    wantedDelta: 35
+    id: 'm4', title: '04 · Pentagon Blackout', type: 'story', giver: 'Director Kael',
+    brief: 'South Bank Neo-Pentagon went dark. Four rogue guns. Lights out.',
+    objectiveText: 'Storm the Pentagon courtyard and escape.',
+    reward: 1100, wantedDelta: 35,
+    steps: [
+      { type: 'reach', x: -304, z: -640, radius: 28, prompt: 'Breach the Neo-Pentagon gate', requireVehicle: 'none', wantedOnComplete: 3 },
+      { type: 'reach', x: -220, z: -560, radius: 22, prompt: 'Clear the courtyard squad', requireVehicle: 'none' },
+      { type: 'drive', x: -80, z: -420, radius: 22, prompt: 'Escape in any vehicle', requireVehicle: 'any' },
+      { type: 'lose_wanted', x: 40, z: -240, radius: 24, prompt: 'Drop the military heat', requireVehicle: 'none' },
+    ],
   },
   {
-    id: 'm5',
-    title: 'Exodus Launchpad Heist',
-    type: 'story',
-    giver: 'Orbital Syndicate',
-    brief: 'Seize the cryo-fuel manifest at LuckyStarShip420 Pad and clear the orbital security team.',
-    objectiveText: 'Defeat the 5 Pad 420 security officers.',
-    targetX: 632, targetZ: -640,
-    radius: 30,
-    enemies: 5,
-    reward: 1600,
-    wantedDelta: 40
+    id: 'm5', title: '05 · Exodus Launchpad Heist', type: 'story', giver: 'Orbital Syndicate',
+    brief: 'Crack the cryo-fuel manifest at LuckyStarShip420 Pad.',
+    objectiveText: 'Hit the pad, crack the manifest, run the perimeter.',
+    reward: 1600, wantedDelta: 40,
+    steps: [
+      { type: 'drive', x: 632, z: -640, radius: 30, prompt: 'Storm Pad 420 security', requireVehicle: 'any', wantedOnComplete: 3 },
+      { type: 'reach', x: 520, z: -560, radius: 22, prompt: 'Crack the fuel manifest', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: 320, z: -420, radius: 24, prompt: 'Outrun the orbital lockdown', requireVehicle: 'none' },
+    ],
   },
   {
-    id: 'g1',
-    title: 'Canal Contraband',
-    type: 'gig',
-    giver: 'Georgetown Fixer',
+    id: 'm6', title: '06 · Neon Rain Requiem', type: 'story', giver: 'Georgetown Fixer',
+    brief: 'A K-Street snitch runs with your bounty. Chase him through the neon rain.',
+    objectiveText: 'Run down the snitch, then disappear.',
+    reward: 900, wantedDelta: 28,
+    steps: [
+      { type: 'drive', x: 144, z: 592, radius: 22, prompt: 'Chase the snitch down K Street', requireVehicle: 'any', wantedOnComplete: 2 },
+      { type: 'reach', x: -32, z: 512, radius: 20, prompt: 'Cut him off at the metro totem', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: -200, z: 420, radius: 22, prompt: 'Vanish into the canal quarter', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'm7', title: '07 · Ghost Convoy GP', type: 'story', giver: 'Orbital Syndicate',
+    brief: 'Potomac street circuit. Beat the drone pacers gate by gate.',
+    objectiveText: 'Win the Ghost Convoy Grand Prix.',
+    reward: 1200, wantedDelta: 20, timeLimit: 240,
+    steps: [
+      { type: 'race_start', x: 60, z: -40, radius: 13, prompt: 'Line up on the Potomac grid', requireVehicle: 'ground' },
+      { type: 'checkpoint', x: 220, z: -120, radius: 13, prompt: 'Gate 2 · riverside sweeper', requireVehicle: 'ground' },
+      { type: 'checkpoint', x: -140, z: -180, radius: 13, prompt: 'Final gate · blossom straight', requireVehicle: 'ground' },
+    ],
+  },
+  {
+    id: 'm8', title: '08 · Undercity Uprising', type: 'story', giver: 'Bio-Dome Curator',
+    brief: 'Three barricades, three warlords. Break the Undercity siege.',
+    objectiveText: 'Break all three barricades.',
+    reward: 1400, wantedDelta: 32,
+    steps: [
+      { type: 'reach', x: -552, z: 296, radius: 24, prompt: 'Break barricade 1 · Georgetown depth', requireVehicle: 'none', wantedOnComplete: 2 },
+      { type: 'reach', x: -664, z: 512, radius: 24, prompt: 'Break barricade 2 · canal warrens', requireVehicle: 'none' },
+      { type: 'reach', x: -408, z: 192, radius: 24, prompt: 'Break barricade 3 · executive underpass', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: -200, z: 120, radius: 24, prompt: 'Scatter before the crackdown', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'm9', title: '09 · Precinct Storm', type: 'story', giver: 'Director Kael',
+    brief: 'Precinct 9 holds our people. Storm the lockup, then ghost.',
+    objectiveText: 'Storm Precinct 9 and lose the heat.',
+    reward: 1700, wantedDelta: 38,
+    steps: [
+      { type: 'reach', x: 336, z: 272, radius: 24, prompt: 'Breach Precinct 9 lockup', requireVehicle: 'none', wantedOnComplete: 4 },
+      { type: 'drive', x: 544, z: 376, radius: 24, prompt: 'Exfiltrate the freed crew', requireVehicle: 'any' },
+      { type: 'lose_wanted', x: 240, z: 120, radius: 26, prompt: 'Ghost a 4-star manhunt', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'm10', title: '10 · Orbital Reckoning', type: 'story', giver: 'Orbital Syndicate',
+    brief: 'The traitor, the vault, the shuttle. End it at Pad 420 before liftoff.',
+    objectiveText: 'Finish the reckoning at Pad 420.',
+    reward: 2500, wantedDelta: 45, timeLimit: 360,
+    steps: [
+      { type: 'drive', x: 632, z: -640, radius: 30, prompt: 'Return to Pad 420 — loud', requireVehicle: 'any', wantedOnComplete: 3 },
+      { type: 'reach', x: 420, z: -520, radius: 24, prompt: 'Crack the orbital vault', requireVehicle: 'none' },
+      { type: 'reach', x: 240, z: -420, radius: 22, prompt: 'Stop the traitor at the shuttle', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: 0, z: -200, radius: 26, prompt: 'Disappear — become legend', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'g1', title: 'Canal Contraband', type: 'gig', giver: 'Georgetown Fixer',
     brief: 'Clear out rival smugglers along the Georgetown Holo-Canal.',
-    objectiveText: 'Eliminate 2 rival smugglers at the Georgetown Canal.',
-    targetX: -680, targetZ: 264,
-    radius: 24,
-    enemies: 2,
-    reward: 300,
-    wantedDelta: 12
+    objectiveText: 'Hit the canal stash.',
+    reward: 300, wantedDelta: 12,
+    steps: [{ type: 'reach', x: -680, z: 264, radius: 24, prompt: 'Hit the canal stash', requireVehicle: 'none' }],
   },
   {
-    id: 'g2',
-    title: 'Mag-Rail Hijack',
-    type: 'gig',
-    giver: 'Union Tech Broker',
+    id: 'g2', title: 'Mag-Rail Hijack', type: 'gig', giver: 'Union Tech Broker',
     brief: 'Intercept an armored courier near Union Station.',
-    objectiveText: 'Neutralize the 3 Union Station couriers.',
-    targetX: 704, targetZ: 404,
-    radius: 24,
-    enemies: 3,
-    reward: 450,
-    wantedDelta: 18
+    objectiveText: 'Hit the Union courier drop.',
+    reward: 450, wantedDelta: 18,
+    steps: [{ type: 'reach', x: 704, z: 404, radius: 24, prompt: 'Hit the Union courier drop', requireVehicle: 'none' }],
+  },
+  {
+    id: 'g3', title: 'Scoop Chaser: Paparazzi', type: 'gig', giver: 'Shutterbugz Feed',
+    brief: 'Orbital heiress Vex Moreau lands at Union Tech Market at dusk. Beat the rival drones to the red carpet, tail her entourage to the afterparty, then vanish before her bodyguards make you the story.',
+    objectiveText: 'Get the photos, dodge the entourage, sell the scoop.',
+    reward: 600, wantedDelta: 18, timeLimit: 360,
+    steps: [
+      { type: 'reach', x: 704, z: 300, radius: 22, prompt: 'Crash the red carpet at Union Tech Market — get the shot', requireVehicle: 'none', timeLimit: 120 },
+      { type: 'drive', x: 544, z: 376, radius: 24, prompt: 'Tail the entourage to the afterparty — keep your distance', requireVehicle: 'any' },
+      { type: 'lose_wanted', x: 320, z: 240, radius: 22, prompt: 'Lose the angry bodyguards and sell the scoop', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'g4', title: 'V-VIP Escort: Bodyguard', type: 'gig', giver: 'K-Street Concierge',
+    brief: 'A nervous envoy courier needs a shadow from the K-Street arcology to the White House Citadel. Ride shotgun, draw the heat, and deliver them breathing.',
+    objectiveText: 'Meet the client, escort them downtown, shake pursuit.',
+    reward: 750, wantedDelta: 25,
+    steps: [
+      { type: 'reach', x: 184, z: 472, radius: 18, prompt: 'Meet the client on K Street', requireVehicle: 'none' },
+      { type: 'drive', x: -68, z: 280, radius: 22, prompt: 'Escort the client to the Citadel — expect company', requireVehicle: 'any', wantedOnComplete: 3 },
+      { type: 'lose_wanted', x: 40, z: 180, radius: 24, prompt: 'Shake the tail and close the contract', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'g5', title: 'Surge Shift: Rideshare', type: 'gig', giver: 'ZoomPool Dispatch',
+    brief: 'Surge pricing is spiking across Neo-DC. Chain three fares — Union Tech Market, the Georgetown Canal Pier, and Pad 420 — before the surge dies. Any wheels work; ratings matter.',
+    objectiveText: 'Chain three surge fares before the timer runs out.',
+    reward: 800, wantedDelta: 8, timeLimit: 420,
+    steps: [
+      { type: 'drive', x: 96, z: 42, radius: 20, prompt: 'Fare 1: pickup at Union Tech Market', requireVehicle: 'any', timeLimit: 140 },
+      { type: 'drive', x: -146, z: 78, radius: 20, prompt: 'Fare 2: Georgetown Canal Pier — five stars or else', requireVehicle: 'any', timeLimit: 140 },
+      { type: 'drive', x: 124, z: -136, radius: 22, prompt: 'Fare 3: LuckyStarShip420 Pad — the big tip', requireVehicle: 'any', timeLimit: 140 },
+    ],
+  },
+  {
+    id: 'g6', title: 'Neon Eats Blitz: Delivery', type: 'gig', giver: 'Neon Eats App',
+    brief: 'Three piping-hot orders, one dying timer. Grab the bags at the K-Street ghost kitchen, then thread the White House South Gate and the Neo-Capitol Plaza before the noodles go cold.',
+    objectiveText: 'Grab the bags, nail every drop before the food dies.',
+    reward: 650, wantedDelta: 8, timeLimit: 360,
+    steps: [
+      { type: 'reach', x: 22, z: 118, radius: 18, prompt: 'Grab the order bags at the K-Street ghost kitchen', requireVehicle: 'none', timeLimit: 90 },
+      { type: 'drive', x: -17, z: 42, radius: 20, prompt: 'Drop 1: White House South Gate — still steaming', requireVehicle: 'any', timeLimit: 130 },
+      { type: 'drive', x: 124, z: 16, radius: 20, prompt: 'Drop 2: Neo-Capitol Plaza — beat the cold timer', requireVehicle: 'any', timeLimit: 130 },
+    ],
+  },
+  {
+    id: 'g7', title: 'Auxiliary Patrol: Cop', type: 'gig', giver: 'Director Kael',
+    brief: 'Metro-Sec is short-staffed and deputizing anyone with a pulse. Walk the South Bank beat, check the Precinct 9 lockup, salute the Capitol Dome, then go off duty clean.',
+    objectiveText: 'Walk the beat: three checkpoints, then clock out.',
+    reward: 1000, wantedDelta: 12,
+    steps: [
+      { type: 'reach', x: -304, z: -640, radius: 26, prompt: 'Beat 1: sweep the South Bank Neo-Pentagon', requireVehicle: 'none' },
+      { type: 'reach', x: 336, z: 272, radius: 24, prompt: 'Beat 2: check the Precinct 9 lockup', requireVehicle: 'none' },
+      { type: 'reach', x: 124, z: 16, radius: 22, prompt: 'Beat 3: salute the Neo-Capitol Plaza', requireVehicle: 'none' },
+      { type: 'lose_wanted', x: 0, z: -120, radius: 24, prompt: 'Clock out — go home clean', requireVehicle: 'none' },
+    ],
+  },
+  {
+    id: 'g8', title: 'Blaze Response: Firefighter', type: 'gig', giver: 'Station 47 Chief',
+    brief: 'Ion storms have set the canal quarter and the south bank ablaze. Run Station 47\u2019s borrowed engine to all three fires before they spread. Sirens optional, speed mandatory.',
+    objectiveText: 'Hit all three fires before they spread.',
+    reward: 950, wantedDelta: 10, timeLimit: 360,
+    steps: [
+      { type: 'drive', x: -664, z: 512, radius: 24, prompt: 'Fire 1: canal warrens — roll the engine', requireVehicle: 'any', timeLimit: 120 },
+      { type: 'reach', x: -220, z: -560, radius: 24, prompt: 'Fire 2: courtyard blaze — vent the block on foot', requireVehicle: 'none', timeLimit: 120 },
+      { type: 'drive', x: 240, z: -420, radius: 24, prompt: 'Fire 3: arcology canyon — save the vault row', requireVehicle: 'any', timeLimit: 120 },
+    ],
+  },
+  {
+    id: 'g9', title: 'Trauma Team: Medic', type: 'gig', giver: 'Trauma Team Dispatcher',
+    brief: 'Two crash victims, one golden hour. Stabilize the cyclist at the Lincoln Cyber-Memorial, then burn rubber to the Tidal Basin clinic with the second patient flatlining in the back.',
+    objectiveText: 'Stabilize on scene, then outrun the flatline.',
+    reward: 900, wantedDelta: 10, timeLimit: 360,
+    steps: [
+      { type: 'reach', x: -124, z: 14, radius: 20, prompt: 'Stabilize the cyclist at the Lincoln Memorial', requireVehicle: 'none', timeLimit: 120 },
+      { type: 'drive', x: -46, z: -42, radius: 22, prompt: 'Burn to the Tidal Basin clinic — do not lose them', requireVehicle: 'any', wantedOnComplete: 1, timeLimit: 150 },
+      { type: 'lose_wanted', x: -120, z: 120, radius: 22, prompt: 'Slip the traffic citations and file the report', requireVehicle: 'none' },
+    ],
   }
+];
+
+// Current mission flow is step-based. Keep older single-target mission data
+// playable by converting its legacy target fields into a single objective.
+for (const mission of MISSIONS) {
+  if (Array.isArray(mission.steps) && mission.steps.length > 0) continue;
+  const x = Number.isFinite(mission.targetX) ? mission.targetX : mission.startX;
+  const z = Number.isFinite(mission.targetZ) ? mission.targetZ : mission.startZ;
+  if (!Number.isFinite(x) || !Number.isFinite(z)) continue;
+  mission.steps = [{
+    type: mission.requiresVehicle ? 'drive' : 'reach',
+    x,
+    z,
+    radius: Number.isFinite(mission.radius) ? mission.radius : 14,
+    prompt: mission.objectiveText || mission.brief || mission.title,
+    requireVehicle: mission.requiresVehicle ? 'any' : 'none'
+  }];
+}
+
+// Career ladder: every gig (g1-g9) is a profession with 4 XP ranks.
+// Replaying gigs earns XP (60 + 20 per step); higher ranks multiply gig pay.
+export const CAREER_XP_RANKS = [
+  { at: 0, mult: 1 },
+  { at: 150, mult: 1.25 },
+  { at: 400, mult: 1.5 },
+  { at: 800, mult: 2 },
+];
+export const CAREERS = [
+  { id: 'g1', profession: 'SMUGGLER', ranks: ['DECKHAND', 'CANAL RUNNER', 'CONTRABAND KING', 'GHOST OF THE CANAL'] },
+  { id: 'g2', profession: 'REPO AGENT', ranks: ['PAPER PUSHER', 'LICENSED REPO', 'ASSET REAPER', 'GHOST REPOSSESSOR'] },
+  { id: 'g3', profession: 'PAPARAZZI', ranks: ['LENS NOOB', 'SCOOP HOUND', 'FRONT-PAGE FIXTURE', 'MOST WANTED LENS'] },
+  { id: 'g4', profession: 'BODYGUARD', ranks: ['DOORSTOP', 'LICENSED SHADOW', 'V-VIP SHIELD', 'UNTOUCHABLE'] },
+  { id: 'g5', profession: 'RIDESHARE DRIVER', ranks: ['ROOKIE FARE', 'SURGE CHASER', 'FIVE-STAR ICON', 'KING OF THE CURB'] },
+  { id: 'g6', profession: 'DELIVERY RIDER', ranks: ['COLD BAGGER', 'HOT HANDLER', 'NEON DASHER', 'FLAVOR GHOST'] },
+  { id: 'g7', profession: 'AUXILIARY COP', ranks: ['CADET', 'BEAT WALKER', 'PRECINCT PILLAR', 'BADGE OF LEGENDS'] },
+  { id: 'g8', profession: 'FIREFIGHTER', ranks: ['BUCKET HAND', 'HOSE JOCKEY', 'BLAZE TAMER', 'PHOENIX OF STATION 47'] },
+  { id: 'g9', profession: 'COMBAT MEDIC', ranks: ['INTERN', 'FIELD STITCHER', 'TRAUMA ANGEL', 'LIFEBRINGER'] },
 ];
 
 // Verified non-overlapping city blocks tagged with 2847 biomes (4x Scale)
@@ -688,5 +842,21 @@ export const BUILDING_ZONES = [
   // South Bank & Pad 420 Support (Z: -736..-600)
   { id: 'SB-W', biome: 'fortified_defense', x0: -664, x1: -512, z0: -736, z1: -600, style: 'tech', count: 4, minH: 16, maxH: 30 },
   { id: 'SB-E1', biome: 'orbital_industrial', x0: 136, x1: 248, z0: -736, z1: -600, style: 'industrial', count: 3, minH: 16, maxH: 28 },
-  { id: 'SB-E2', biome: 'orbital_industrial', x0: 336, x1: 448, z0: -736, z1: -600, style: 'industrial', count: 3, minH: 14, maxH: 26 }
+  { id: 'SB-E2', biome: 'orbital_industrial', x0: 336, x1: 448, z0: -736, z1: -600, style: 'industrial', count: 3, minH: 14, maxH: 26 },
+
+  // Density fill — previously empty L'Enfant blocks (keep clear of diagonals / circles / water)
+  { id: 'DT-W', biome: 'magrail_hub', x0: 144, x1: 248, z0: 336, z1: 432, style: 'tech', count: 4, minH: 24, maxH: 48 },
+  { id: 'DT-C', biome: 'magrail_hub', x0: 336, x1: 448, z0: 336, z1: 432, style: 'skyscraper', count: 4, minH: 28, maxH: 56 },
+  { id: 'FB-C', biome: 'executive_citadel', x0: -416, x1: -304, z0: 336, z1: 432, style: 'federal', count: 4, minH: 18, maxH: 34 },
+  { id: 'CAP-N', biome: 'capitol_marble', x0: 544, x1: 656, z0: 64, z1: 144, style: 'federal', count: 3, minH: 16, maxH: 30 },
+  { id: 'CAP-S', biome: 'capitol_marble', x0: 544, x1: 656, z0: -144, z1: -64, style: 'federal', count: 3, minH: 16, maxH: 28 },
+  { id: 'CAP-E', biome: 'capitol_marble', x0: 784, x1: 856, z0: -64, z1: 64, style: 'federal', count: 3, minH: 18, maxH: 32 },
+  { id: 'DUP-W', biome: 'neon_arcology', x0: -408, x1: -272, z0: 744, z1: 824, style: 'skyscraper', count: 4, minH: 30, maxH: 64 },
+  { id: 'DUP-E', biome: 'neon_arcology', x0: 144, x1: 272, z0: 744, z1: 824, style: 'skyscraper', count: 4, minH: 32, maxH: 68 },
+  { id: 'K-MID', biome: 'neon_arcology', x0: -208, x1: -80, z0: 592, z1: 664, style: 'skyscraper', count: 4, minH: 36, maxH: 72 },
+  { id: 'GT-CANAL', biome: 'canal_quarter', x0: -664, x1: -544, z0: 512, z1: 664, style: 'georgetown', count: 5, minH: 12, maxH: 24 },
+  { id: 'NY-W', biome: 'orbital_industrial', x0: 240, x1: 336, z0: -384, z1: -280, style: 'industrial', count: 3, minH: 14, maxH: 26 },
+  { id: 'NY-E', biome: 'orbital_industrial', x0: 544, x1: 656, z0: -384, z1: -280, style: 'industrial', count: 3, minH: 16, maxH: 28 },
+  { id: 'PAD-N', biome: 'orbital_industrial', x0: 544, x1: 720, z0: -600, z1: -512, style: 'industrial', count: 4, minH: 14, maxH: 30 },
+  { id: 'PEN-E', biome: 'fortified_defense', x0: -208, x1: -112, z0: -736, z1: -600, style: 'tech', count: 3, minH: 14, maxH: 26 }
 ];

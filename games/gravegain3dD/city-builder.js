@@ -3,9 +3,10 @@
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS,
-  POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,
+  LANDMARKS, POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,
   getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt, getTrafficSignalPhase
 } from './city-data.js';
+import { applyHyperDensity } from './world-density.js';
 
 // Deterministic PRNG for 2847 Neo-DC skyline
 function mulberry32(seed) {
@@ -257,12 +258,31 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
   }
 
   function isCoreChunk(cx, cz) {
-    const x0 = cx * CHUNK_SIZE;
-    const x1 = x0 + CHUNK_SIZE;
-    const z0 = cz * CHUNK_SIZE;
-    const z1 = z0 + CHUNK_SIZE;
-    return x1 >= WORLD_BOUNDS.minX && x0 <= WORLD_BOUNDS.maxX &&
-           z1 >= WORLD_BOUNDS.minZ && z0 <= WORLD_BOUNDS.maxZ;
+    // Chunks that already received authored meshes during build stay locked.
+    // Empty in-bounds cells may stream neighborhood fill (was: entire WORLD_BOUNDS
+    // treated as core, so Dupont/Navy Yard/Capitol flanks stayed blank plates).
+    const k = `${cx},${cz}`;
+    if (chunks.has(k)) return true;
+    const midX = (cx + 0.5) * CHUNK_SIZE;
+    const midZ = (cz + 0.5) * CHUNK_SIZE;
+    // Protect National Mall corridor + Reflecting Pool
+    if (Math.abs(midZ) < 170 && midX > -720 && midX < 540) return true;
+    // Protect Potomac water band
+    const potZ = getPotomacCenterZ(midX);
+    if (Math.abs(midZ - potZ) < getPotomacHalfWidth(midX) + 48) return true;
+    // Protect Tidal Basin
+    if (Math.hypot(midX - TIDAL_BASIN.x, midZ - TIDAL_BASIN.z) < TIDAL_BASIN.radius + 60) return true;
+    // Protect landmark plazas
+    for (let i = 0; i < LANDMARKS.length; i++) {
+      const lm = LANDMARKS[i];
+      if (Math.hypot(midX - lm.x, midZ - lm.z) < 95) return true;
+    }
+    // Protect traffic circle interiors
+    for (let i = 0; i < CIRCLES.length; i++) {
+      const c = CIRCLES[i];
+      if (Math.hypot(midX - c.x, midZ - c.z) < c.outerR + 40) return true;
+    }
+    return false;
   }
 
   function generateOuterChunk(cx, cz) {
@@ -282,7 +302,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     pushM(addBox(M.sidewalk, midX, 0.05, midZ, 16, 0.12, CHUNK_SIZE));
     pushM(addBox(M.asphalt, midX, 0.11, midZ, 12, 0.12, CHUNK_SIZE));
 
-    // 4 quadrants: DC neoclassical blocks, brick rowhouses, or pocket parks
+    // 4 quadrants: DC neoclassical blocks, brick rowhouses, or pocket parks (+ street clutter)
     const qOff = CHUNK_SIZE * 0.25;
     const quads = [
       [midX - qOff, midZ - qOff],
@@ -296,23 +316,35 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         // Pocket Park with trees / cherry blossoms
         pushM(addBox(M.grass, qx, 0.04, qz, 54, 0.08, 54));
         const isBlossom = crand() < 0.35;
-        for (let t = 0; t < 4; t++) {
+        for (let t = 0; t < 7; t++) {
           const tx = qx + (crand() - 0.5) * 38;
           const tz = qz + (crand() - 0.5) * 38;
           pushM(addCyl(M.trunk, tx, 2.2, tz, 0.5, 4.4));
           pushM(addSphere(isBlossom ? M.blossom : M.foliage, tx, 5.2, tz, 4.5, 3.6, 4.5));
         }
+        for (let b = 0; b < 3; b++) {
+          const bx = qx + (crand() - 0.5) * 30;
+          const bz = qz + (crand() - 0.5) * 30;
+          pushM(addBox(M.steel, bx, 0.4, bz, 2.4, 0.8, 0.7));
+          pushM(addBox(M.marbleDark, bx + 3.5, 0.4, bz, 1.6, 0.8, 1.0));
+          pushM(addSphere(M.foliage, bx + 3.5, 1.0, bz, 1.3, 0.8, 1.3));
+        }
       } else if (roll < 0.58) {
-        // DC Brick Rowhouses
+        // DC Brick Rowhouses with stoops, awnings, and alley clutter
         for (const rx of [-15, 15]) {
           for (const rz of [-14, 14]) {
             const h = 10 + crand() * 10;
             pushM(addBox(M.brickNeo, qx + rx, h * 0.5, qz + rz, 20, h, 20));
             pushM(addBox(M.marbleDark, qx + rx, h + 0.6, qz + rz, 21, 1.2, 21));
+            pushM(addBox(M.glassDark, qx + rx, 1.6, qz + rz + 10.2, 3.2, 2.8, 0.3));
+            pushM(addBox(M.neonPink, qx + rx, 3.2, qz + rz + 10.4, 4.0, 0.2, 0.2));
+            pushM(addBox(M.winGold, qx + rx, h * 0.55, qz + rz + 10.15, 14, 1.0, 0.2));
           }
         }
+        pushM(addBox(M.concrete, qx, 0.55, qz, 1.4, 1.1, 1.4));
+        pushM(addBox(M.steel, qx + 4, 0.5, qz - 3, 0.7, 1.0, 0.7));
       } else {
-        // Neoclassical Federal / Office Building
+        // Neoclassical Federal / Office Building with facade bands & plaza props
         const h = 16 + crand() * 26;
         const w = 36 + crand() * 14;
         const d = 36 + crand() * 14;
@@ -320,10 +352,19 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
         pushM(addBox(matBody, qx, h * 0.5, qz, w, h, d));
         pushM(addBox(M.marbleDark, qx, h + 1.0, qz, w + 1.5, 2.0, d + 1.5));
         pushM(addBox(M.neonCyan, qx, h + 2.2, qz, w * 0.7, 0.4, d * 0.7));
+        for (let band = 1; band <= 3; band++) {
+          pushM(addBox(M.winCyan, qx, 4 + band * (h / 5), qz + d * 0.5 + 0.15, w * 0.7, 1.0, 0.2));
+        }
+        pushM(addBox(M.steel, qx - w * 0.35, 0.4, qz - d * 0.55, 2.4, 0.8, 0.7));
+        pushM(addBox(M.holoBlue, qx + w * 0.4, 2.2, qz - d * 0.55, 1.2, 1.6, 0.12));
       }
-      // Corner streetlight
+      // Corner streetlight + curb clutter
       pushM(addCyl(M.steel, qx - 24, 3.5, qz - 24, 0.25, 7.0));
       pushM(addBox(M.lampGlow, qx - 24, 7.1, qz - 24, 0.7, 0.2, 0.7));
+      pushM(addCyl(M.neonOrange, qx - 20, 0.45, qz - 24, 0.35, 0.9));
+      pushM(addBox(M.steel, qx - 24, 0.55, qz - 20, 0.65, 1.1, 0.65));
+      pushM(addBox(M.marbleDark, qx - 18, 0.4, qz - 18, 1.5, 0.8, 1.0));
+      pushM(addSphere(M.foliage, qx - 18, 1.0, qz - 18, 1.2, 0.8, 1.2));
     }
 
     chunks.set(k, ch);
@@ -941,9 +982,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     animated.push((t) => { radar.rotation.y = t * 1.4; });
   }
 
-  // (G) LUCKYSTARSHIP 420 MEMORIAL LAUNCHPAD & ORBITAL TETHER BASE (X=158, Z=-167)
+  // (G) LUCKYSTARSHIP 420 MEMORIAL LAUNCHPAD & ORBITAL TETHER BASE (X=632, Z=-668)
   {
-    const sx = 158, sz = -167;
+    const sx = 632, sz = -668;
     addCyl(M.concrete, sx, 0.4, sz, 44, 0.8);
     addSurfaceBox(sx, 0.4, sz, 36, 0.8, 36, 0, { kind: 'plaza' });
     addCyl(M.steel, sx, 0.9, sz, 28, 0.35);
@@ -982,15 +1023,15 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
     });
   }
 
-  // (H) SMITHSONIAN HOLO-MUSEUMS (Flanking the National Mall)
+  // (H) SMITHSONIAN HOLO-MUSEUMS (Flanking the National Mall — X=208, Z=-80)
   {
-    addBox(M.marble, 52, 5.5, -20, 38, 11, 14, 0, true, { kind: 'landmark', vaultable: false });
-    addBox(M.glassDark, 52, 5.5, -12.7, 26, 8, 0.8);
-    addSphere(M.holoBlue, 52, 12.5, -20, 14, 7, 11);
-    addBox(M.neonPurple, 52, 11.2, -13, 38, 0.4, 0.4);
+    addBox(M.marble, 208, 5.5, -96, 38, 11, 14, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.glassDark, 208, 5.5, -88.7, 26, 8, 0.8);
+    addSphere(M.holoBlue, 208, 12.5, -96, 14, 7, 11);
+    addBox(M.neonPurple, 208, 11.2, -89, 38, 0.4, 0.4);
 
     {
-      const sx = 52, sz = -4.5;
+      const sx = 208, sz = -80.5;
       addCyl(M.marbleDark, sx, 0.35, sz, 9.2, 0.7, true, { kind: 'plinth', vaultable: true });
       addCyl(M.marble, sx, 0.85, sz, 6.8, 0.5);
       addCyl(M.neonPurple, sx, 1.12, sz, 6.2, 0.12);
@@ -1031,15 +1072,15 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       });
     }
 
-    addBox(M.marble, 52, 6.0, 20, 36, 12, 14, 0, true, { kind: 'landmark', vaultable: false });
-    addSphere(M.marbleDark, 52, 13.5, 20, 13, 8, 13);
-    addBox(M.neonCyan, 52, 12.2, 13, 36, 0.4, 0.4);
+    addBox(M.marble, 208, 6.0, -64, 36, 12, 14, 0, true, { kind: 'landmark', vaultable: false });
+    addSphere(M.marbleDark, 208, 13.5, -64, 13, 8, 13);
+    addBox(M.neonCyan, 208, 12.2, -71, 36, 0.4, 0.4);
   }
 
-  // ---- 3B. MORE WASHINGTON, D.C. CIVIC LANDMARKS ----
+  // ---- 3B. MORE WASHINGTON, D.C. CIVIC LANDMARKS (aligned to LANDMARKS 4x coords) ----
   // Union Station: monumental Beaux-Arts concourse with a bright 2847 arrival canopy.
   {
-    const x = 176, z = 101;
+    const x = 704, z = 404;
     addBox(M.marbleDark, x, 0.32, z, 38, 0.64, 24, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 5.4, z, 30, 10.2, 17, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 10.7, z, 25, 1.0, 14);
@@ -1056,7 +1097,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // Supreme Court: a classical temple front facing the Capitol district.
   {
-    const x = 218, z = 4;
+    const x = 872, z = 16;
     addBox(M.marbleDark, x, 0.30, z, 30, 0.6, 22, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 5.0, z + 3, 23, 9, 14, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 10.1, z - 5.3, 28, 1.2, 8);
@@ -1073,7 +1114,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // Library of Congress: a copper-lit reading-room dome and broad marble wings.
   {
-    const x = 218, z = -31;
+    const x = 872, z = -124;
     addBox(M.marbleDark, x, 0.28, z, 31, 0.56, 22, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 4.5, z, 24, 8.2, 17, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x - 13, 3.2, z, 7, 5.8, 14, 0, true, { kind: 'landmark', vaultable: false });
@@ -1090,7 +1131,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // National Archives: restrained marble facade and a luminous Declaration vault.
   {
-    const x = -14, z = 18;
+    const x = -56, z = 72;
     addBox(M.marbleDark, x, 0.24, z, 32, 0.48, 18, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 4.2, z + 2.0, 24, 7.2, 12, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 8.0, z - 5.0, 29, 1.1, 6);
@@ -1105,7 +1146,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // National Cathedral: Georgetown's neo-Gothic twin towers and rose window.
   {
-    const x = -204, z = 165;
+    const x = -816, z = 660;
     addBox(M.cobble, x, 0.26, z, 32, 0.52, 48, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 7.0, z + 5, 19, 13, 30, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 12.9, z - 9, 27, 2.2, 11, 0, true, { kind: 'landmark', vaultable: false });
@@ -1123,7 +1164,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // Kennedy Center: a bright river-facing performing arts pavilion.
   {
-    const x = -86, z = 94;
+    const x = -344, z = 376;
     addBox(M.marbleDark, x, 0.25, z, 34, 0.5, 27, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 5.2, z, 27, 9.4, 18, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 10.2, z, 30, 1.0, 21);
@@ -1137,8 +1178,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
 
   // FDR and MLK memorial gardens: low stone walls, water channels, and illuminated inscriptions.
   for (const site of [
-    { id: 'fdr', x: -84, z: -65, color: M.neonGreen },
-    { id: 'mlk', x: -8, z: -63, color: M.neonGold }
+    { id: 'fdr', x: -336, z: -260, color: M.neonGreen },
+    { id: 'mlk', x: -32, z: -252, color: M.neonGold }
   ]) {
     addCyl(M.marbleDark, site.x, 0.24, site.z, 21, 0.48, true, { kind: 'plaza', vaultable: true });
     addCyl(M.water, site.x, 0.42, site.z, 12, 0.12);
@@ -1774,6 +1815,17 @@ export function buildFuturisticDC(scene, seed = CITY_SEED) {
       }
     }
   }
+
+  // ---- 15. HYPER-DENSITY PASS (street furniture, canopy, facades, micro-POIs) ----
+  chunkingActive = true;
+  applyHyperDensity({
+    scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+    ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
+    getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
+    rand, isWaterAt, isPointInAnyCircle,
+    registerChunkMesh, towers: slice6Towers, animated
+  });
+  chunkingActive = false;
 
   // ---- Traffic light cycling animation ----
 

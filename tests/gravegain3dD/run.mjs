@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { parseCliArgs, runTestSuite, validateRegistry } from "./lib/harness.mjs";
 import { startStaticServer } from "./lib/server.mjs";
+import { buildRoadGraph, MISSIONS } from "../../games/gravegain3dD/city-data.js";
 import {
   bootAndEnterCity,
   checkNoRuntimeErrors,
@@ -54,6 +55,27 @@ async function runSelfCheck(options) {
   if (!reg.valid) {
     throw new Error(`Registry validation failed: ${JSON.stringify(reg)}`);
   }
+
+  // (a2) Runtime data contracts: vehicle traffic consumes neighbor IDs from
+  // every road node, and all mission consumers expect nonempty step arrays.
+  const graph = buildRoadGraph();
+  const invalidNodes = graph.nodes.filter((node, index) =>
+    node.id !== index ||
+    !Array.isArray(node.neighbors) ||
+    node.neighbors.length === 0 ||
+    node.neighbors.some((id) => !Number.isInteger(id) || !graph.nodes[id])
+  );
+  const invalidMissions = MISSIONS.filter((mission) =>
+    !Array.isArray(mission.steps) ||
+    mission.steps.length === 0 ||
+    mission.steps.some((step) => !Number.isFinite(step.x) || !Number.isFinite(step.z))
+  );
+  if (invalidNodes.length || invalidMissions.length) {
+    throw new Error(
+      `Runtime data contract failed: invalidNodes=${invalidNodes.length}, invalidMissions=${invalidMissions.map((m) => m.id).join(",")}`
+    );
+  }
+  console.log(`[a2] Runtime data: roadNodes=${graph.nodes.length}, missions=${MISSIONS.length}, schemas valid`);
 
   // (b) Ephemeral HTTP server check: 200 on index.html, 204 on /favicon.ico and /_vercel/insights/script.js
   const server = await startStaticServer(REPO_ROOT);

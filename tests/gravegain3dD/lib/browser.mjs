@@ -86,6 +86,7 @@ export function createErrorTracker() {
   return {
     pageErrors: [],
     consoleErrors: [],
+    consoleWarnings: [],
     failedRequests: [],
     httpErrors: [],
     externalRequests: [],
@@ -95,6 +96,7 @@ export function createErrorTracker() {
 export function resetTracker(tracker) {
   tracker.pageErrors.length = 0;
   tracker.consoleErrors.length = 0;
+  tracker.consoleWarnings.length = 0;
   tracker.failedRequests.length = 0;
   tracker.httpErrors.length = 0;
   tracker.externalRequests.length = 0;
@@ -161,6 +163,7 @@ export async function openGameContext(browser, options = {}) {
   };
   page._heldInputs = { heldKeys, heldMouse };
   const tracker = createErrorTracker();
+  page._errorTracker = tracker;
 
   if (offlineOrigin && blockExternal) {
     await page.route("**/*", (route) => {
@@ -196,6 +199,8 @@ export async function openGameContext(browser, options = {}) {
   page.on("console", (msg) => {
     if (msg.type() === "error") {
       tracker.consoleErrors.push(msg.text());
+    } else if (msg.type() === "warning") {
+      tracker.consoleWarnings.push(msg.text());
     }
   });
   page.on("requestfailed", (req) => {
@@ -244,6 +249,16 @@ export async function bootAndEnterCity(page, baseUrl, options = {}) {
   const url = `${baseUrl}/games/gravegain3dD/index.html`;
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 20000 });
   await page.waitForSelector("#start-btn", { state: "visible", timeout: 15000 });
+  await page.waitForFunction(() => {
+    const start = document.getElementById("start-btn");
+    const graphicsError = document.getElementById("graphics-status");
+    return (start && !start.disabled) || (graphicsError && !graphicsError.classList.contains("hidden"));
+  }, { timeout: 20000 });
+  const graphicsFailure = await page.locator("#graphics-status:not(.hidden)").innerText().catch(() => "");
+  if (graphicsFailure) {
+    const warnings = page._errorTracker?.consoleWarnings?.slice(-6).join(" | ");
+    throw new Error(`3D game startup failed: ${graphicsFailure.replace(/\s+/g, " ").trim()}${warnings ? ` (browser warnings: ${warnings})` : ""}`);
+  }
   if (typeof options.beforeStart === "function") {
     await options.beforeStart(page);
   }
@@ -512,6 +527,13 @@ export async function navigateTo(page, targetX, targetZ, opts = {}) {
   const box = await page.locator("#renderCanvas").boundingBox();
   if (box) {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
+  }
+  const pointerLocked = await page.evaluate(() => document.pointerLockElement === document.getElementById("renderCanvas"));
+  if (!pointerLocked && box) {
+    // Pointer lock is unavailable in some headless/browser configurations;
+    // use the game's supported right-drag aim control for mouse steering.
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down({ button: "right" });
   }
 
   // Probe forward vector & yaw steering sign cleanly

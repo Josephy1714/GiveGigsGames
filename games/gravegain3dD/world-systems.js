@@ -45,9 +45,16 @@ export function createWorldSystems(scene, city = null) {
   const droneEye = mkMat('ws-deye', [1.0, 0.18, 0.15], [1.0, 0.18, 0.15]);
   const coneMat = mkMat('ws-cone', [1.0, 0.25, 0.25], [0.95, 0.18, 0.22], 0.22);
   const rainMat = mkMat('ws-rain', [0.55, 0.85, 1.0], [0.45, 0.78, 1.0], 0.45);
+  const petalMat = mkMat('ws-petal', [1.0, 0.62, 0.78], [0.55, 0.22, 0.38], 0.72);
+  const ashMat = mkMat('ws-ash', [0.55, 0.42, 0.28], [0.28, 0.16, 0.08], 0.55);
+  const ionMat = mkMat('ws-ion', [0.35, 0.95, 1.0], [0.25, 0.9, 1.0], 0.7);
+  const pollenMat = mkMat('ws-pollen', [0.95, 0.92, 0.55], [0.55, 0.5, 0.18], 0.5);
+  const birdMat = mkMat('ws-bird', [0.12, 0.14, 0.18], [0.04, 0.05, 0.08]);
   const vfxFire = mkMat('ws-fire', [1.0, 0.48, 0.1], [1.0, 0.42, 0.08]);
   const vfxCyan = mkMat('ws-vcyan', [0.2, 0.95, 1.0], [0.2, 0.95, 1.0]);
   const vfxSmoke = mkMat('ws-smoke', [0.22, 0.24, 0.28], [0.12, 0.08, 0.06], 0.78);
+  const vfxBlood = mkMat('ws-blood', [0.55, 0.04, 0.06], [0.42, 0.02, 0.04]);
+  const bloodDecalMat = mkMat('ws-blood-decal', [0.42, 0.03, 0.05], [0.18, 0.01, 0.02], 0.82);
 
   // ---- 1. Skyline Flying Hover-Traffic (14 aerial shuttles cruising DC air lanes) ----
   const flyers = [];
@@ -204,6 +211,62 @@ export function createWorldSystems(scene, city = null) {
     return rainEnabled;
   }
 
+  // ---- Ambient flock birds (near-camera flock loops) ----
+  const birds = [];
+  const birdSrc = BABYLON.MeshBuilder.CreateBox('ws-bird-src', { width: 0.55, height: 0.08, depth: 0.22 }, scene);
+  birdSrc.material = birdMat;
+  birdSrc.isVisible = false;
+  birdSrc.isPickable = false;
+  for (let i = 0; i < 28; i++) {
+    const m = birdSrc.createInstance('ws-bird-' + i);
+    m.isPickable = false;
+    m.setEnabled(false);
+    birds.push({
+      mesh: m,
+      phase: Math.random() * FULL_TURN,
+      radius: 18 + Math.random() * 40,
+      height: 10 + Math.random() * 22,
+      speed: 0.55 + Math.random() * 0.55,
+      ox: (Math.random() - 0.5) * 80,
+      oz: (Math.random() - 0.5) * 80
+    });
+  }
+
+  // ---- District weather wisps (petals / ash / ion / pollen) ----
+  const biasMat = {
+    blossom_petals: petalMat,
+    clear_pollen: pollenMat,
+    ash_amber: ashMat,
+    ion_sparks: ionMat
+  };
+  const wispSrc = BABYLON.MeshBuilder.CreateBox('ws-wisp-src', { size: 0.28 }, scene);
+  wispSrc.material = petalMat;
+  wispSrc.isVisible = false;
+  wispSrc.isPickable = false;
+  const wisps = [];
+  for (let i = 0; i < 48; i++) {
+    const m = wispSrc.createInstance('ws-wisp-' + i);
+    m.isPickable = false;
+    m.setEnabled(false);
+    wisps.push({
+      mesh: m,
+      ox: (Math.random() - 0.5) * 56,
+      oy: Math.random() * 18,
+      oz: (Math.random() - 0.5) * 56,
+      spd: 1.2 + Math.random() * 2.4,
+      phase: Math.random() * FULL_TURN
+    });
+  }
+  let activeBias = 'clear';
+
+  function setWeatherBias(bias) {
+    activeBias = bias || 'clear';
+    const mat = biasMat[activeBias] || null;
+    const on = !!mat;
+    if (on) wispSrc.material = mat;
+    for (let i = 0; i < wisps.length; i++) wisps[i].mesh.setEnabled(on);
+  }
+
   function setRainDetail(detail) {
     const count = [150, 125, 100, 78][detail] ?? 150;
     if (count === activeRainCount) return;
@@ -257,23 +320,39 @@ export function createWorldSystems(scene, city = null) {
     splashMat.alpha = rainEnabled ? 0.28 + roadWetness * 0.22 : 0;
   }
 
-  // ---- 4. Pooled 3D VFX Burst Particles (Explosions, Sparks, Boost Exhaust, Smoke) ----
+  // ---- 4. Pooled 3D VFX Burst Particles (Explosions, Sparks, Boost Exhaust, Smoke, Blood) ----
   const vfxSrcFire = BABYLON.MeshBuilder.CreateBox('vfx-f', { size: 0.55 }, scene);
   vfxSrcFire.material = vfxFire; vfxSrcFire.isVisible = false; vfxSrcFire.isPickable = false;
   const vfxSrcCyan = BABYLON.MeshBuilder.CreateBox('vfx-c', { size: 0.42 }, scene);
   vfxSrcCyan.material = vfxCyan; vfxSrcCyan.isVisible = false; vfxSrcCyan.isPickable = false;
   const vfxSrcSmoke = BABYLON.MeshBuilder.CreateBox('vfx-s', { size: 0.72 }, scene);
   vfxSrcSmoke.material = vfxSmoke; vfxSrcSmoke.isVisible = false; vfxSrcSmoke.isPickable = false;
+  const vfxSrcBlood = BABYLON.MeshBuilder.CreateBox('vfx-b', { size: 0.28 }, scene);
+  vfxSrcBlood.material = vfxBlood; vfxSrcBlood.isVisible = false; vfxSrcBlood.isPickable = false;
 
-  // ---- Slice 8: single pooled VFX free-list (cap 60 live, shared muzzle pool) ----
-  // One free-list across the vfxFire/vfxCyan/vfxSmoke mats; dead slots are
-  // recycled via setEnabled(false). Gunfire outranks explosions/smoke when full
+  // Ground blood splatters — recycled pool, linger longer than burst particles.
+  const bloodDecalSrc = BABYLON.MeshBuilder.CreateGround('vfx-blood-decal-src', { width: 1, height: 1 }, scene);
+  bloodDecalSrc.material = bloodDecalMat;
+  bloodDecalSrc.isVisible = false;
+  bloodDecalSrc.isPickable = false;
+  const BLOOD_DECAL_CAP = 36;
+  const bloodDecals = [];
+  let bloodDecalSeq = 0;
+  let bloodDecalCursor = 0;
+
+  // ---- Slice 8: single pooled VFX free-list (cap 72 live, shared muzzle pool) ----
+  // One free-list across the vfxFire/vfxCyan/vfxSmoke/vfxBlood mats; dead slots are
+  // recycled via setEnabled(false). Gunfire/blood outranks explosions/smoke when full
   // (only a kind-mismatched steal disposes its single instance to rebuild it).
-  const VFX_CAP = 60;
+  const VFX_CAP = 72;
   const vfxLive = [];
   const vfxFree = [];
   let vfxSeq = 0;
-  const vfxSrcFor = (kind) => kind === 'cyan' ? vfxSrcCyan : kind === 'smoke' ? vfxSrcSmoke : vfxSrcFire;
+  const vfxSrcFor = (kind) =>
+    kind === 'cyan' ? vfxSrcCyan
+      : kind === 'smoke' ? vfxSrcSmoke
+        : kind === 'blood' ? vfxSrcBlood
+          : vfxSrcFire;
 
   function vfxAcquire(kind) {
     for (let i = vfxFree.length - 1; i >= 0; i--) {
@@ -288,7 +367,7 @@ export function createWorldSystems(scene, city = null) {
   }
 
   function vfxEvictForGunfire() {
-    // Steal the oldest non-gunfire slot (smoke/explosion) so gunfire stays live.
+    // Steal the oldest non-priority slot (smoke/explosion) so gunfire/blood stays live.
     for (let i = 0; i < vfxLive.length; i++) {
       if (!vfxLive[i].gunfire) return vfxLive.splice(i, 1)[0];
     }
@@ -296,9 +375,12 @@ export function createWorldSystems(scene, city = null) {
   }
 
   function spawnParticle(kind, x, y, z, vx, vy, vz, life, scale = 1, gravity = -12) {
-    const k = kind === 'cyan' ? 'cyan' : kind === 'smoke' ? 'smoke' : 'fire';
-    // Gunfire: short-lived cyan tracers + muzzle flashes. Everything else yields.
-    const gunfire = k === 'cyan' || (k === 'fire' && life <= 0.3);
+    const k = kind === 'cyan' ? 'cyan'
+      : kind === 'smoke' ? 'smoke'
+        : kind === 'blood' ? 'blood'
+          : 'fire';
+    // Priority: short-lived cyan tracers/muzzle, plus blood combat spray.
+    const gunfire = k === 'cyan' || k === 'blood' || (k === 'fire' && life <= 0.3);
     let slot = vfxAcquire(k);
     if (!slot) {
       if (!gunfire) return; // explosions/smoke drop when the pool is full.
@@ -391,6 +473,77 @@ export function createWorldSystems(scene, city = null) {
       const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
       const sp = 1.5 + Math.random() * spread;
       spawnParticle('smoke', pos.x + Math.cos(a) * 0.3, pos.y + 0.15, pos.z + Math.sin(a) * 0.3, Math.cos(a) * sp, 1.2 + Math.random() * 1.5, Math.sin(a) * sp, 0.36 + Math.random() * 0.18, 0.65, -3);
+    }
+  }
+
+  // Directional arterial spray + mist. intensity 0.6 = graze, 1 = hit, 1.6+ = kill.
+  function spawnBloodBurst(pos, dirX = 0, dirZ = 0, intensity = 1) {
+    const len = Math.hypot(dirX, dirZ);
+    const nx = len > 0.01 ? dirX / len : (Math.random() - 0.5);
+    const nz = len > 0.01 ? dirZ / len : (Math.random() - 0.5);
+    const count = Math.max(4, Math.round(7 + intensity * 10));
+    const y = (pos.y ?? 0) + 1.05;
+    for (let i = 0; i < count; i++) {
+      const cone = (Math.random() - 0.5) * (0.9 + intensity * 0.35);
+      const cx = nx * Math.cos(cone) - nz * Math.sin(cone);
+      const cz = nx * Math.sin(cone) + nz * Math.cos(cone);
+      const sp = (2.2 + Math.random() * 7.5) * (0.7 + intensity * 0.55);
+      const vy = (1.2 + Math.random() * 5.5) * (0.55 + intensity * 0.5);
+      spawnParticle(
+        'blood',
+        pos.x + (Math.random() - 0.5) * 0.22,
+        y + (Math.random() - 0.5) * 0.35,
+        pos.z + (Math.random() - 0.5) * 0.22,
+        cx * sp + (Math.random() - 0.5) * 1.8,
+        vy,
+        cz * sp + (Math.random() - 0.5) * 1.8,
+        0.28 + Math.random() * 0.42,
+        0.28 + Math.random() * 0.55 * intensity,
+        -22
+      );
+    }
+    // Kill/heavy hits leave a ground puddle under the body + a few forward streaks.
+    if (intensity >= 0.85) {
+      spawnBloodDecal(pos.x, pos.z, 0.55 + intensity * 0.55);
+      const streakN = intensity >= 1.35 ? 3 : 1;
+      for (let s = 0; s < streakN; s++) {
+        const d = 0.55 + s * 0.7 + Math.random() * 0.45;
+        spawnBloodDecal(pos.x + nx * d, pos.z + nz * d, 0.35 + Math.random() * 0.45 * intensity);
+      }
+    }
+  }
+
+  function spawnBloodDecal(x, z, scale = 0.8) {
+    let slot;
+    if (bloodDecals.length < BLOOD_DECAL_CAP) {
+      const mesh = bloodDecalSrc.createInstance('bd-' + (bloodDecalSeq++ % 256));
+      mesh.isPickable = false;
+      slot = { mesh, life: 0, maxLife: 1, sx: 1, sz: 1 };
+      bloodDecals.push(slot);
+    } else {
+      slot = bloodDecals[bloodDecalCursor % bloodDecals.length];
+      bloodDecalCursor = (bloodDecalCursor + 1) % bloodDecals.length;
+    }
+    const sc = Math.max(0.35, scale) * (0.85 + Math.random() * 0.35);
+    slot.life = slot.maxLife = 9 + Math.random() * 7;
+    slot.sx = sc;
+    slot.sz = sc * (0.55 + Math.random() * 0.7);
+    slot.mesh.setEnabled(true);
+    slot.mesh.position.set(x, 0.06 + Math.random() * 0.02, z);
+    slot.mesh.rotation.y = Math.random() * Math.PI * 2;
+    slot.mesh.scaling.set(slot.sx, 1, slot.sz);
+  }
+
+  function updateBloodDecals(dt) {
+    for (const d of bloodDecals) {
+      if (d.life <= 0) { d.mesh.setEnabled(false); continue; }
+      d.life -= dt;
+      const frac = Math.max(0, d.life / d.maxLife);
+      if (frac <= 0) { d.mesh.setEnabled(false); continue; }
+      // Hold size most of the life, then shrink away in the last ~30%.
+      const fade = frac > 0.3 ? 1 : frac / 0.3;
+      d.mesh.scaling.set(d.sx * fade, 1, d.sz * fade);
+      d.mesh.setEnabled(true);
     }
   }
 
@@ -487,6 +640,9 @@ export function createWorldSystems(scene, city = null) {
   // fall back to the wanted-int ladder.
   function update(dt, t, playerPos, wantedLevel, onDroneShot, ctx = undefined) {
     const heatState = typeof ctx === 'string' ? ctx : (ctx && ctx.heatState);
+    const weatherBias = (ctx && typeof ctx === 'object' && ctx.weatherBias) ? ctx.weatherBias : null;
+    if (weatherBias && weatherBias !== activeBias) setWeatherBias(weatherBias);
+    else if (!weatherBias && activeBias !== 'clear' && activeBias !== 'neon_rain') setWeatherBias('clear');
     // 1. Update Skyline Hover-Traffic
     for (const f of flyers) {
       if (f.lane.axis === 'x') {
@@ -606,23 +762,67 @@ export function createWorldSystems(scene, city = null) {
       }
     }
 
+    // Ambient birds flock near the camera
+    for (let i = 0; i < birds.length; i++) {
+      const b = birds[i];
+      const ang = t * b.speed + b.phase;
+      const x = playerPos.x + b.ox + Math.cos(ang) * b.radius;
+      const z = playerPos.z + b.oz + Math.sin(ang) * b.radius;
+      const y = playerPos.y + b.height + Math.sin(ang * 2.2) * 1.6;
+      const visible = (x - playerPos.x) ** 2 + (z - playerPos.z) ** 2 < 120 ** 2;
+      if (b.mesh.isEnabled() !== visible) b.mesh.setEnabled(visible);
+      if (!visible) continue;
+      b.mesh.position.set(x, y, z);
+      b.mesh.rotation.y = ang + Math.PI * 0.5;
+      b.mesh.scaling.x = 0.55 + Math.abs(Math.sin(t * 14 + b.phase)) * 0.55;
+    }
+
+    // District weather wisps (petals / ash / ion / pollen)
+    if (biasMat[activeBias]) {
+      for (let i = 0; i < wisps.length; i++) {
+        const w = wisps[i];
+        w.oy += (Math.sin(t + w.phase) * 0.4 - 0.15) * dt;
+        w.ox += Math.cos(t * 0.4 + w.phase) * w.spd * dt;
+        w.oz += Math.sin(t * 0.35 + w.phase) * w.spd * 0.7 * dt;
+        if (w.oy < 0.4 || w.oy > 22 || Math.abs(w.ox) > 32 || Math.abs(w.oz) > 32) {
+          w.oy = 4 + Math.random() * 12;
+          w.ox = (Math.random() - 0.5) * 50;
+          w.oz = (Math.random() - 0.5) * 50;
+        }
+        w.mesh.position.set(playerPos.x + w.ox, playerPos.y + w.oy, playerPos.z + w.oz);
+        w.mesh.rotation.y = t * 1.5 + w.phase;
+        w.mesh.scaling.setAll(0.35 + (activeBias === 'ion_sparks' ? 0.4 : 0.2) * Math.abs(Math.sin(t * 3 + w.phase)));
+      }
+    }
+
     // Slice 8: near-camera splash quads + high-heat roadblocks.
     const camPos = scene.activeCamera ? scene.activeCamera.position : null;
     updateSplashes(dt, playerPos, camPos);
     updateRoadblocks(playerPos, heatState, wantedLevel);
 
-    // 4. Update Pooled VFX Particles (free-list recycle, cap 60 live)
+    // 4. Update Pooled VFX Particles (free-list recycle) + lingering blood puddles
+    updateBloodDecals(dt);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
       if (p.life <= 0) {
+        // Blood droplets that hit the floor leave a tiny ground mark.
+        if (p.kind === 'blood' && p.y <= 0.22 && Math.random() < 0.35) {
+          spawnBloodDecal(p.x, p.z, 0.22 + Math.random() * 0.28);
+        }
         vfxRelease(i);
         continue;
       }
       p.vy += p.gravity * dt;
       p.x += p.vx * dt;
-      p.y = Math.max(0.15, p.y + p.vy * dt);
+      p.y = Math.max(0.12, p.y + p.vy * dt);
       p.z += p.vz * dt;
+      // Blood sticks and smears once it hits the pavement.
+      if (p.kind === 'blood' && p.y <= 0.14) {
+        p.vx *= 0.55;
+        p.vz *= 0.55;
+        p.vy = Math.min(p.vy, 0);
+      }
       const frac = p.life / p.maxLife;
       p.mesh.position.set(p.x, p.y, p.z);
       p.mesh.scaling.setAll(Math.max(0.05, p.scale * frac));
@@ -663,6 +863,7 @@ export function createWorldSystems(scene, city = null) {
     nearestAmbientDrone,
     setRain,
     setRainDetail,
+    setWeatherBias,
     toggleRain: () => setRain(!rainEnabled),
     isRaining: () => rainEnabled,
     getRoadWetness: () => roadWetness,
@@ -673,6 +874,8 @@ export function createWorldSystems(scene, city = null) {
     spawnDriftSmoke,
     spawnMuzzleFlash,
     spawnDustBurst,
+    spawnBloodBurst,
+    spawnBloodDecal,
     updateHeadlights,
     updateRoadblocks,
     update,

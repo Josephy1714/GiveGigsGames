@@ -75,7 +75,7 @@ async function fireOnce(page) {
     await waitForAnimationFrames(page, 2);
     after = await requireTelemetry(page);
   }
-  assert(after.weaponAmmo < before, `Fire did not consume ammo for ${after.weaponName} (${before}→${after.weaponAmmo})`);
+  assert(after.weaponAmmo < before, `Fire did not consume ammo for ${after.weaponName} (${before}→${after.weaponAmmo}); mode=${after.mode}`);
 }
 
 async function runDesktopPhase1(page, baseUrl, tracker) {
@@ -127,9 +127,9 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
     }, 3000, 80, "exit vehicle before kiosk");
   }
   for (let attempt = 0; attempt < 3; attempt++) {
-    await navigateTo(page, 46, 128, { tolerance: 4, timeoutMs: 28000, sprint: true });
+    await navigateTo(page, 0, 28, { tolerance: 4, timeoutMs: 12000, sprint: true });
     snap = await requireTelemetry(page);
-    const dist = Math.hypot(46 - snap.playerPos.x, 128 - snap.playerPos.z);
+    const dist = Math.hypot(0 - snap.playerPos.x, 28 - snap.playerPos.z);
     if (dist < 6.5) break;
     if (attempt === 2) {
       assert(dist < 6.5, `Need to be within kiosk radius, dist=${dist.toFixed(2)}`);
@@ -144,7 +144,7 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
   assertEqual(snap.hp, 100, "kiosk restores hp");
   await selectWeaponByName(page, "BUBBLE BLASTER");
   snap = await requireTelemetry(page);
-  assert(snap.weaponAmmo >= 120, `Bubble Blaster resupply expected >=120, got ${snap.weaponAmmo}`);
+  assert(snap.weaponReserve >= 120, `Bubble Blaster reserve after resupply expected >=120, got ${snap.weaponReserve}`);
   step("Kiosk resupply restored HP + new-weapon ammo");
 
   // Ordinary jump on open ground near kiosk
@@ -169,6 +169,13 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
   // Vault / mantle: approach South Gate barrier from the south and hop over
   await navigateTo(page, -32, 38, { tolerance: 4, timeoutMs: 22000, sprint: true });
   // Face north toward the vaultable barrier at z≈47
+  let vaultAimDrag = false;
+  if (!(await page.evaluate(() => document.pointerLockElement === document.getElementById("renderCanvas")))) {
+    const canvasBox = await page.locator("#renderCanvas").boundingBox();
+    await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
+    await page.mouse.down({ button: "right" });
+    vaultAimDrag = true;
+  }
   for (let i = 0; i < 18; i++) {
     await page.mouse.move(640 + 90, 360);
     await waitForAnimationFrames(page, 1);
@@ -176,6 +183,7 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
     // Forward is roughly +Z when yaw≈0
     if (Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) < 0.35) break;
   }
+  if (vaultAimDrag) await page.mouse.up({ button: "right" });
   let vaulted = false;
   await page.keyboard.down("KeyW");
   await page.keyboard.down("ShiftLeft");
@@ -195,18 +203,24 @@ async function runDesktopPhase1(page, baseUrl, tracker) {
     return s && !s.isVaulting ? s : null;
   }, 2500, 80, "vault complete");
   step("Vault/mantle over Mall obstacle");
+  await waitForCondition(async () => {
+    const s = await requireTelemetry(page);
+    return s && !s.isVaulting && s.playerPos.y < 0.8 ? s : null;
+  }, 5000, 100, "land after vault before driving");
 
-  // Drive — return to Mall curb cars (avoid South Gate bollard pocket north of z≈47)
-  await navigateTo(page, -8, 26, { tolerance: 5, timeoutMs: 22000, sprint: true });
+  // The South Gate police car is beside the just-cleared barrier, so enter the
+  // nearby car instead of crossing back through the bollard pocket.
+  await navigateTo(page, -36, 48, { tolerance: 5, timeoutMs: 8000, sprint: true });
   let entered = false;
   const driveDeadline = Date.now() + 25000;
   while (Date.now() < driveDeadline && !entered) {
-    const nearest = await page.evaluate(() => window.GraveGainGame.nearestVehicleDist({ groundOnly: true }));
-    assert(nearest, "Expected at least one ground vehicle in the city");
+    const nearest = await page.evaluate(() => window.GraveGainGame.nearestVehicleDist({ groundOnly: true, maxDist: 1200 }));
+    assert(nearest, `Expected at least one ground vehicle in the city near ${snap.playerPos.x.toFixed(1)},${snap.playerPos.z.toFixed(1)}`);
     await page.evaluate(({ x, z }) => window.GraveGainGame.faceToward(x, z), nearest);
     snap = await requireTelemetry(page);
     const dist = Math.hypot(nearest.x - snap.playerPos.x, nearest.z - snap.playerPos.z);
-    if (dist < 7.0) {
+    const enterRange = nearest.occupied ? 2.8 : 7.0;
+    if (dist < enterRange) {
       await releaseAllInputs(page);
       await page.evaluate(() => window.GraveGainGame.toggleVehicle());
       // Starter cars now use the 1.2s hotwire flow. Stay still long enough

@@ -1,4 +1,4 @@
-// GraveGain3dD: GTA-Style 2D Minimap Radar & Full Interactive Washington, D.C. Map
+// GraveGain3dD: Open-World 2D Minimap Radar & Full Interactive Washington, D.C. Map
 import {
   ROADS, LANDMARKS, GARAGES, KIOSKS, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph,
   DISTRICTS, POTOMAC_CURVE, TIDAL_BASIN, REFLECTING_POOL, GEORGETOWN_CANAL, CIRCLES
@@ -132,7 +132,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
   const mctx = miniCanvas.getContext('2d');
   const fctx = fullCanvas ? fullCanvas.getContext('2d') : null;
 
-  const roadNodes = buildRoadGraph();
+  const { nodes: roadNodes } = buildRoadGraph();
 
   // ---- Slice 9 addon state (additive; defaults reproduce legacy behavior) ----
   let northUp = true; // true = north-up radar; false = heading-up (world rotates, arrow points up).
@@ -394,6 +394,74 @@ export function createMinimap(miniCanvas, fullCanvas) {
     ctx.restore();
   }
 
+  // QA-20: gun-shop + firing-range markers. Shops/ranges arrive via
+  // state.gunShops / state.firingRanges (main.js passes GUN_SHOPS /
+  // FIRING_RANGES) so this canvas-only module never imports the Babylon
+  // vendor chain. Last-seen lists also back click/fast-travel lookup.
+  let lastGunShops = [];
+  let lastRanges = [];
+
+  function listOf(state, key) {
+    return state && Array.isArray(state[key]) ? state[key] : [];
+  }
+
+  function rememberShops(state) {
+    lastGunShops = listOf(state, 'gunShops');
+    lastRanges = listOf(state, 'firingRanges');
+  }
+
+  // Shops: filled cyan squares; ranges: hollow cyan diamonds.
+  // withLabels draws name text (tactical map); W/H enables radar culling.
+  function drawGunShops(ctx, state, toScreen, withLabels, W, H) {
+    const shops = listOf(state, 'gunShops');
+    const ranges = listOf(state, 'firingRanges');
+    const visible = (p) => W == null || (p.x >= -10 && p.x <= W + 10 && p.y >= -10 && p.y <= H + 10);
+    for (const s of ranges) {
+      if (typeof s.x !== 'number' || typeof s.z !== 'number') continue;
+      const p = toScreen(s.x, s.z);
+      if (!visible(p)) continue;
+      ctx.save();
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 5);
+      ctx.lineTo(p.x + 5, p.y);
+      ctx.lineTo(p.x, p.y + 5);
+      ctx.lineTo(p.x - 5, p.y);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+      if (withLabels && s.name) {
+        ctx.save();
+        ctx.font = '10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#a5f3fc';
+        ctx.fillText(s.name, p.x, p.y + 14);
+        ctx.restore();
+      }
+    }
+    for (const s of shops) {
+      if (typeof s.x !== 'number' || typeof s.z !== 'number') continue;
+      const p = toScreen(s.x, s.z);
+      if (!visible(p)) continue;
+      ctx.save();
+      ctx.fillStyle = '#22d3ee';
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(p.x - 3.5, p.y - 3.5, 7, 7);
+      ctx.strokeRect(p.x - 3.5, p.y - 3.5, 7, 7);
+      ctx.restore();
+      if (withLabels && s.name) {
+        ctx.save();
+        ctx.font = 'bold 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(s.name, p.x, p.y - 10);
+        ctx.restore();
+      }
+    }
+  }
+
   // Slice 9: garage wrench icons dim when cash < price or garageCooldown is
   // active; kiosk bribe icon states reflect affordability/availability.
   function drawServiceStates(ctx, state, toScreen) {
@@ -630,6 +698,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
   }
 
   function drawMinimap(state) {
+    rememberShops(state);
     const W = miniCanvas.width;
     const H = miniCanvas.height;
     const scale = 0.62 * radarZoom; // Slice 9: zoom-scale multiplier (default 1).
@@ -707,6 +776,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
       mctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
       mctx.fill();
     }
+
+    // QA-20: gun shops (cyan squares) + firing ranges (hollow diamonds).
+    drawGunShops(mctx, state, toScreen, false, W, H);
 
     let instruction = null;
 
@@ -820,7 +892,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
     const scale = baseMapScale() * fullZoom;
     let nearest = null;
     let best = 13;
-    for (const service of [...GARAGES, ...KIOSKS]) {
+    for (const service of [...GARAGES, ...KIOSKS, ...lastGunShops, ...lastRanges]) {
       const x = fullCanvas.width / 2 + fullOffsetX + service.x * scale;
       const y = fullCanvas.height / 2 + fullOffsetY - service.z * scale;
       const distance = Math.hypot((point.x - x) * rect.width / fullCanvas.width, (point.y - y) * rect.height / fullCanvas.height);
@@ -842,7 +914,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
     const candidates = [
       ...LANDMARKS.map((lm) => ({ ...lm, kind: 'landmark' })),
       ...GARAGES.map((g) => ({ ...g, name: g.name || "Pay 'n' Cloak", kind: 'garage' })),
-      ...KIOSKS.map((k) => ({ ...k, name: k.name || 'Gear Kiosk', kind: 'kiosk' }))
+      ...KIOSKS.map((k) => ({ ...k, name: k.name || 'Gear Kiosk', kind: 'kiosk' })),
+      ...lastGunShops.map((s) => ({ ...s, kind: 'gunshop' })),
+      ...lastRanges.map((s) => ({ ...s, kind: 'range' }))
     ];
     for (const item of candidates) {
       const x = fullCanvas.width / 2 + fullOffsetX + item.x * scale;
@@ -858,6 +932,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
 
   function drawFullMap(state) {
     if (!fctx) return;
+    rememberShops(state);
     const W = fullCanvas.width;
     const H = fullCanvas.height;
     const scale = baseMapScale() * fullZoom;
@@ -899,6 +974,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
       fctx.fillStyle = '#f8fafc';
       fctx.fillText(lm.name, p.x, p.y - 8);
     }
+
+    // QA-20: gun shops + firing ranges with name labels.
+    drawGunShops(fctx, state, toScreen, true);
 
     // Active Drones on Tactical Map
     drawDrones(fctx, state.drones, toScreen, state.time, W, H, 5.2);

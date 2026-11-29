@@ -1,6 +1,10 @@
 // GraveGain3dD: Articulated 3D Player Avatar, Earth Civilians & Metro-Sec Enforcers
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase } from './city-data.js';
+import {
+  ensureAnim, poseLocomotion, updateFace, graftFullBodyIK, graftFace,
+  setMood, smoothAim, startDeath, updateDeath, resetAnim
+} from './realistic-animation.js';
 
 export function createCharacterManager(scene, city) {
   const mkMat = (name, diff, emis = [0, 0, 0]) => {
@@ -88,7 +92,7 @@ export function createCharacterManager(scene, city) {
     return inst;
   }
 
-  function buildHumanoid(jacketMat, visorMat, headGear = null) {
+  function buildHumanoid(jacketMat, visorMat, headGear = null, detail = 'lite') {
     const root = new BABYLON.TransformNode('humanoid', scene);
     // Ground Contact Shadow
     const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 0.78, 0.03, 0.78);
@@ -127,6 +131,21 @@ export function createCharacterManager(scene, city) {
     rig.legR.rotation.x = -s;
     rig.armL.rotation.x = -s * 0.85;
     rig.armR.rotation.x = s * 0.85;
+    // BUILD-16: realistic animation upgrade (additive — legacy swing above
+    // stays as the fallback pose). Grafts IK knees + face nodes once per rig,
+    // then blends gait locomotion and facial expression over the base pose.
+    try {
+      if (!rig.animGrafted) {
+        rig.animGrafted = true;
+        try { graftFullBodyIK(rig, BABYLON, scene); } catch { /* fallback: FK legs */ }
+        try { graftFace(rig, BABYLON, scene); } catch { /* fallback: no face nodes */ }
+      }
+      const st = ensureAnim(rig);
+      if (st) {
+        poseLocomotion(rig, st, speed, t, 0, { phase });
+        updateFace(rig, st, t, 0);
+      }
+    } catch { /* legacy pose stands */ }
   }
 
   // Player Third-Person Avatar + Visible Futuristic Weapon Mesh
@@ -312,6 +331,10 @@ export function createCharacterManager(scene, city) {
     }
     playerAvatar.torso.rotation.x = 0;
     animateHumanoid(playerAvatar, speed, t);
+    // BUILD-16: smooth aim blend (instead of a binary aim snap) + pain face.
+    smoothAim(ensureAnim(playerAvatar), isAiming ? 1 : 0, dt);
+    if (playerAvatar.recoil > 0.25) setMood(playerAvatar.anim, 'pain');
+    else if (playerAvatar.anim?.mood === 'pain' && playerAvatar.recoil <= 0.1) setMood(playerAvatar.anim, 'neutral');
     if (playerAvatar.muzzleTimer > 0) {
       playerAvatar.muzzleTimer -= dt;
       if (playerAvatar.muzzleTimer <= 0) playerAvatar.muzzleFlash?.setEnabled(false);
@@ -337,8 +360,8 @@ export function createCharacterManager(scene, city) {
       }
     } else if (weaponMesh.isEnabled()) {
       playerAvatar.torso.rotation.y = 0;
-      // Raise gun arm slightly when armed + kick back on recoil
-      const aimBase = isAiming ? -1.35 : -0.75;
+      // Raise gun arm slightly when armed + kick back on recoil (aim blends smoothly)
+      const aimBase = -0.75 - (playerAvatar.anim?.aimW ?? (isAiming ? 1 : 0)) * 0.6;
       playerAvatar.armR.rotation.x = aimBase - playerAvatar.recoil * 1.15;
       weaponMesh.position.z = 0.22 - playerAvatar.recoil * 0.32;
     } else {
@@ -346,20 +369,33 @@ export function createCharacterManager(scene, city) {
     }
   }
 
-  // ---- Earth Civilians (40 walking around National Mall, Georgetown, K Street, Launchpad) ----
-  // First 8 are Exodus Protesters around the Washington Spire & LuckyStarShip420 Launchpad
+  // ---- Earth Civilians (96 walking Neo-DC districts — denser than a tour-bus crowd) ----
+  // First 12 are Exodus Protesters around the Washington Spire & LuckyStarShip420 Launchpad
   const civilians = [];
   const protesterSpots = [
-    // Washington Spire vigil (around 0, 0)
-    [-14, 15], [14, 15], [-16, -13], [15, -14],
-    // LuckyStarShip420 Launchpad vigil (around 158, -167, safely south of Potomac)
-    [140, -146], [154, -144], [166, -148], [148, -154]
+    // Washington Spire vigil (0, 0)
+    [-14, 15], [14, 15], [-16, -13], [15, -14], [-22, 8], [22, -8],
+    // LuckyStarShip420 Launchpad vigil (632, -668)
+    [612, -652], [640, -648], [656, -660], [624, -680], [648, -684], [608, -672]
   ];
   const civSpots = [
-    [-65, 16], [-20, 16], [28, 16], [78, 16], [116, 12],
-    [-65, -16], [28, -16], [85, -16], [-135, 65], [-135, 105],
-    [-40, 110], [10, 110], [50, 110], [95, 110], [-45, -52],
-    [138, -135], [150, -135], [-128, 145], [35, 58], [140, 58]
+    // National Mall
+    [-65, 16], [-20, 16], [28, 16], [78, 16], [200, 12], [400, 20],
+    [-65, -16], [28, -16], [85, -16], [280, -20], [500, -16], [-200, 40],
+    // Georgetown / Canal
+    [-640, 280], [-720, 400], [-580, 520], [-800, 600], [-680, 700], [-560, 200],
+    // K Street / Dupont arcology
+    [-200, 520], [40, 520], [200, 560], [400, 600], [-300, 720], [100, 760], [500, 720],
+    // Downtown / Union Tech
+    [200, 280], [360, 320], [480, 360], [640, 400], [120, 200], [300, 200],
+    // Executive / Foggy Bottom / Kennedy
+    [-100, 280], [-300, 360], [-200, 400], [-60, 360],
+    // Capitol Hill
+    [600, 80], [700, 40], [800, 20], [680, -80], [820, -100],
+    // Tidal / Navy Yard / Spaceport
+    [-200, -280], [-40, -240], [280, -320], [400, -360], [600, -560], [700, -640],
+    // South Bank near Pentagon fringe
+    [-400, -560], [-200, -580], [200, -600]
   ];
 
   function attachProtestSign(rig, idx) {
@@ -385,16 +421,19 @@ export function createCharacterManager(scene, city) {
   }
 
   function getDistrict(x, z) {
-    if (z > 65) return x < -60 ? 'georgetown' : 'kstreet';
-    if (x > 95 && z < -90) return 'launchpad';
+    if (x > 500 && z < -480) return 'launchpad';
+    if (x < -470 && z > 150) return 'georgetown';
+    if (z > 450) return 'kstreet';
+    if (z > 150 && x > 80) return 'kstreet';
+    if (Math.abs(z) < 150 && x > -200 && x < 500) return 'mall';
     return 'mall';
   }
 
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 96; i++) {
     const isProtester = i < protesterSpots.length;
     const base = isProtester ? protesterSpots[i] : civSpots[i % civSpots.length];
-    const spreadX = isProtester ? 6 : 26;
-    const spreadZ = isProtester ? 6 : 22;
+    const spreadX = isProtester ? 10 : 36;
+    const spreadZ = isProtester ? 10 : 28;
     const x = base[0] + (Math.random() - 0.5) * spreadX;
     const z = base[1] + (Math.random() - 0.5) * spreadZ;
     const district = getDistrict(x, z);
@@ -423,7 +462,14 @@ export function createCharacterManager(scene, city) {
       speed: isProtester ? (1.4 + Math.random() * 0.8) : district === 'kstreet' ? (2.8 + Math.random() * 1.2) : (2.2 + Math.random() * 1.4),
       crossing: null,
       crossingCooldown: 3 + Math.random() * 14,
-      state: 'walk', // 'walk' | 'calm' | 'alert' | 'flee' | 'cower' | 'robbed' | 'down'
+      gender: Math.random() < 0.5 ? 'f' : 'm',
+      voiceSeed: Math.floor(Math.random() * 1000000),
+      voiceCd: 5 + Math.random() * 20,
+      callTimer: 0,
+      callKind: null,
+      callNotified: false,
+      lastState: 'walk',
+      state: 'walk', // 'walk' | 'calm' | 'alert' | 'flee' | 'cower' | 'robbed' | 'calling' | 'down'
       timer: 2 + Math.random() * 5,
       hp: 45,
       respawnTimer: 0,
@@ -449,6 +495,9 @@ export function createCharacterManager(scene, city) {
     visionCone.isPickable = false;
     cops.push({
       rig,
+      gender: Math.random() < 0.5 ? 'f' : 'm',
+      voiceSeed: Math.floor(Math.random() * 1000000),
+      voiceCd: 0,
       strobeL,
       strobeR,
       visionCone,
@@ -595,9 +644,17 @@ export function createCharacterManager(scene, city) {
   }
 
   function applyHitFlinch(entity, dirX, dirZ, force = 6.5) {
-    entity.flinchTimer = 0.16;
+    entity.flinchTimer = 0.22;
     entity.knockX = dirX * force;
     entity.knockZ = dirZ * force;
+    // Snap torso/arms into a pain recoil so hits read before the knock slides.
+    if (entity.rig) {
+      try {
+        if (entity.rig.torso) entity.rig.torso.rotation.x = -0.35;
+        if (entity.rig.armL) entity.rig.armL.rotation.x = -1.1;
+        if (entity.rig.armR) entity.rig.armR.rotation.x = -0.85;
+      } catch (e) { /* disposed */ }
+    }
   }
 
   let diplomaticImmunity = false;
@@ -681,9 +738,9 @@ export function createCharacterManager(scene, city) {
     if (recentCrimes.length > 12) recentCrimes.shift();
   }
 
-  function alertCivilians(origin, radius = 26) {
+  function alertCivilians(origin, radius = 26, kind = 'disturbance') {
     for (const c of civilians) {
-      if (c.state === 'down') continue;
+      if (c.state === 'down' || c.state === 'calling') continue;
       if (Math.hypot(c.pos.x - origin.x, c.pos.z - origin.z) < radius) {
         c.crossing = null;
         c.state = 'flee';
@@ -691,7 +748,54 @@ export function createCharacterManager(scene, city) {
         c.witnessTimer = 4.5;
       }
     }
-    reportCrime(origin.x, origin.z, 'disturbance');
+    reportCrime(origin.x, origin.z, kind);
+  }
+
+  function hasLos(ax, az, bx, bz) {
+    if (!city.raycastOcclusion) return true;
+    try {
+      const eye = new BABYLON.Vector3(ax, 1.6, az);
+      const tgt = new BABYLON.Vector3(bx, 1.2, bz);
+      const hit = city.raycastOcclusion(eye, tgt, 0.1, false);
+      return !hit || BABYLON.Vector3.DistanceSquared(tgt, hit) <= 0.01;
+    } catch { return true; }
+  }
+
+  // Phone-call witness system: up to 2 nearest civilians with line-of-sight to
+  // the crime stop to phone it in (state 'calling', ~6.5s). Kill them — or make
+  // sure nobody sees — and the cops never learn. Everyone else panics and flees.
+  function witnessCrime(x, z, kind = 'crime', radius = 38) {
+    reportCrime(x, z, kind);
+    let activeCallers = 0;
+    for (const c of civilians) if (c.state === 'calling' && c.callTimer > 0) activeCallers++;
+    const maxNew = Math.max(0, 2 - activeCallers);
+    const cands = [];
+    for (const c of civilians) {
+      if (c.state === 'down' || c.state === 'calling') continue;
+      const d = Math.hypot(c.pos.x - x, c.pos.z - z);
+      if (d > radius) continue;
+      cands.push({ c, d });
+    }
+    cands.sort((a, b) => a.d - b.d);
+    let callers = 0;
+    for (const { c } of cands) {
+      if (callers < maxNew && hasLos(c.pos.x, c.pos.z, x, z)) {
+        c.crossing = null;
+        c.state = 'calling';
+        c.timer = 999;
+        c.callTimer = 6.5;
+        c.callKind = kind;
+        c.callNotified = false;
+        c.phoneChatter = 1.5;
+        if (c.witnessEye) c.witnessEye.setEnabled(true);
+        callers++;
+      } else {
+        c.crossing = null;
+        c.state = 'flee';
+        c.timer = 6 + Math.random() * 4;
+        c.witnessTimer = 4.5;
+      }
+    }
   }
 
   function setCivState(civ, next, dur = 6) {
@@ -727,6 +831,13 @@ export function createCharacterManager(scene, city) {
     rig.root.position.set(sx, 0.12, sz);
     const civ = {
       rig,
+      gender: Math.random() < 0.5 ? 'f' : 'm',
+      voiceSeed: Math.floor(Math.random() * 1000000),
+      voiceCd: 8 + Math.random() * 15,
+      callTimer: 0,
+      callKind: null,
+      callNotified: false,
+      lastState: 'walk',
       pos: new BABYLON.Vector3(sx, 0.12, sz),
       homePos: null,
       isProtester: false,
@@ -758,7 +869,7 @@ export function createCharacterManager(scene, city) {
     // Gunfire or impact noise within 14m flees via the alertCivilians radius param (once per event)
     if (ctx.noiseEvent && ctx.noiseEvent !== lastNoiseEvent) {
       lastNoiseEvent = ctx.noiseEvent;
-      alertCivilians({ x: ctx.noiseEvent.x, z: ctx.noiseEvent.z }, ctx.noiseEvent.radius ?? 14);
+      alertCivilians({ x: ctx.noiseEvent.x, z: ctx.noiseEvent.z }, ctx.noiseEvent.radius ?? 14, ctx.noiseEvent.kind || 'disturbance');
     }
     // Slice 3 witness: a cop within 30m with LOS of the crime position within 6s calls onCrimeWitnessed
     for (let i = recentCrimes.length - 1; i >= 0; i--) {
@@ -781,12 +892,31 @@ export function createCharacterManager(scene, city) {
     }
     // Update Civilians
     for (const c of civilians) {
+      // Caller silenced mid-call: killed before the report went out.
+      if (c.state === 'down' && c.lastState === 'calling' && (c.callTimer || 0) > 0) {
+        if (c.witnessEye) c.witnessEye.setEnabled(false);
+        ctx.onPhoneStopped?.(c);
+        c.callTimer = 0;
+      }
       if (c.state === 'down') {
         c.crossing = null;
+        // Slide the corpse along leftover knock while the staged death plays.
+        if (c.flinchTimer > 0) {
+          c.flinchTimer = Math.max(0, c.flinchTimer - dt);
+          c.pos.x += (c.knockX || 0) * dt;
+          c.pos.z += (c.knockZ || 0) * dt;
+          c.knockX = (c.knockX || 0) * Math.pow(0.04, dt);
+          c.knockZ = (c.knockZ || 0) * Math.pow(0.04, dt);
+          c.rig.root.position.x = c.pos.x;
+          c.rig.root.position.z = c.pos.z;
+        }
+        // BUILD-16 staged death: progress flinch -> crumple -> ground fall.
+        if (c.rig.anim) updateDeath(c.rig, c.rig.anim, dt);
         c.respawnTimer -= dt;
         if (c.respawnTimer <= 0) {
           c.state = 'walk';
           c.hp = 45;
+          resetAnim(c.rig, c.rig.anim);
           c.rig.root.rotation.x = 0;
           c.rig.root.setEnabled(true);
           if (c.isProtester && c.homePos) {
@@ -805,15 +935,21 @@ export function createCharacterManager(scene, city) {
       if (lodDist > 150) { c.rig.root.setEnabled(false); continue; }
       c.rig.root.setEnabled(true);
 
-      // Check if player vehicle hits civilian
-      if (playerVehicle && Math.abs(playerVehicle.speed) > 9 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
-        if (Math.hypot(c.pos.x - playerVehicle.pos.x, c.pos.z - playerVehicle.pos.z) < 2.6) {
+      // Check if player vehicle hits civilian — lower speed threshold, wider bumper.
+      if (playerVehicle && Math.abs(playerVehicle.speed) > 7 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
+        if (Math.hypot(c.pos.x - playerVehicle.pos.x, c.pos.z - playerVehicle.pos.z) < 2.9) {
           c.hp = 0;
           c.state = 'down';
           c.respawnTimer = 14;
-          c.rig.root.rotation.x = Math.PI / 2;
-          onCivilianHit?.(c);
-          alertCivilians(c.pos, 14);
+          const dx = c.pos.x - (playerVehicle?.pos.x ?? c.pos.x);
+          const dz = c.pos.z - (playerVehicle?.pos.z ?? c.pos.z);
+          // Launch the body along the vehicle travel vector.
+          const launch = Math.min(18, Math.abs(playerVehicle.speed) * 0.55);
+          c.knockX = Math.sin(playerVehicle.rotY) * launch + dx * 0.4;
+          c.knockZ = Math.cos(playerVehicle.rotY) * launch + dz * 0.4;
+          c.flinchTimer = 0.35;
+          startDeath(ensureAnim(c.rig), dx, dz);
+          onCivilianHit?.(c); // main routes witnessCrime('vehicular') + panic here
           continue;
         }
       }
@@ -832,6 +968,28 @@ export function createCharacterManager(scene, city) {
         c.rig.armL.rotation.x = -0.9;
         c.rig.armR.rotation.x = -0.9;
         if (c.timer <= 0) { c.state = 'flee'; c.timer = 6 + Math.random() * 4; }
+      } else if (c.state === 'calling') {
+        // Phone witness: stands still, staring at the player, narrating the 911 call.
+        spd = 0;
+        c.rotY = Math.atan2(playerPos.x - c.pos.x, playerPos.z - c.pos.z);
+        c.rig.armR.rotation.x = -2.2; // phone to the ear
+        c.callTimer -= dt;
+        c.phoneChatter -= dt;
+        if (c.witnessEye) c.witnessEye.setEnabled(true);
+        if (!c.callNotified) {
+          c.callNotified = true;
+          ctx.onPhoneStarted?.(c);
+          ctx.onNpcVoice?.(c, 'phone');
+        } else if (c.phoneChatter <= 0 && c.callTimer > 1.5) {
+          c.phoneChatter = 2.6 + Math.random() * 1.5;
+          ctx.onNpcVoice?.(c, 'phone');
+        }
+        if (c.callTimer <= 0) {
+          if (c.witnessEye) c.witnessEye.setEnabled(false);
+          c.state = 'flee';
+          c.timer = 6 + Math.random() * 4;
+          ctx.onPhoneReported?.({ x: c.pos.x, z: c.pos.z, kind: c.callKind || 'crime', caller: c });
+        }
       } else if (c.state === 'flee') {
         spd = 7.4;
         c.rotY = Math.atan2(c.pos.x - playerPos.x, c.pos.z - playerPos.z);
@@ -906,9 +1064,25 @@ export function createCharacterManager(scene, city) {
       } else if (c.witnessEye) {
         c.witnessEye.setEnabled(false);
       }
+      // Street-voice triggers: greetings up close, anger when victimized, panic on the run.
+      c.voiceCd = Math.max(0, (c.voiceCd || 0) - dt);
+      if (c.state === 'walk' && lodDist < 7 && c.voiceCd <= 0 && Math.random() < dt * 0.6) {
+        c.voiceCd = 22 + Math.random() * 25;
+        ctx.onNpcVoice?.(c, 'greet');
+      }
+      if (c.lastState !== undefined && c.lastState !== c.state) {
+        if ((c.state === 'cower' || c.state === 'robbed') && c.voiceCd <= 0) {
+          c.voiceCd = 12 + Math.random() * 10;
+          ctx.onNpcVoice?.(c, 'mad');
+        } else if (c.state === 'flee' && c.voiceCd <= 0 && c.lastState !== 'calling') {
+          c.voiceCd = 10 + Math.random() * 8;
+          ctx.onNpcVoice?.(c, Math.random() < 0.5 ? 'scared' : 'flee');
+        }
+      }
+      c.lastState = c.state;
       c.rig.root.position.copyFrom(c.pos);
       c.rig.root.rotation.y = c.rotY;
-      c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.32 * (c.flinchTimer / 0.16) : 0;
+      c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.42 * Math.min(1, c.flinchTimer / 0.22) : 0;
       // Slice 3 LOD: skip limb swing beyond 60m; cower/robbed hold a hands-up pose
       if (lodDist < 60) animateHumanoid(c.rig, spd, t, c.phase);
       if (c.state === 'cower' || c.state === 'robbed') {
@@ -931,6 +1105,21 @@ export function createCharacterManager(scene, city) {
 
     for (const cop of cops) {
       if (!cop.active) {
+        // BUILD-16: finish a staged death before the body is hidden/reused.
+        if (cop.rig.anim?.deathT >= 0 && !cop.rig.anim.dead) {
+          if (cop.flinchTimer > 0) {
+            cop.flinchTimer = Math.max(0, cop.flinchTimer - dt);
+            cop.pos.x += (cop.knockX || 0) * dt;
+            cop.pos.z += (cop.knockZ || 0) * dt;
+            cop.knockX = (cop.knockX || 0) * Math.pow(0.04, dt);
+            cop.knockZ = (cop.knockZ || 0) * Math.pow(0.04, dt);
+            cop.rig.root.position.x = cop.pos.x;
+            cop.rig.root.position.z = cop.pos.z;
+          }
+          updateDeath(cop.rig, cop.rig.anim, dt);
+          continue;
+        }
+        if (cop.rig.anim?.deathT >= 0) cop.rig.root.setEnabled(false);
         if (activeCount < desiredCops) {
           const ang = Math.random() * Math.PI * 2;
           const dist = 32 + Math.random() * 18;
@@ -940,8 +1129,13 @@ export function createCharacterManager(scene, city) {
             cop.pos.set(sx, 0.12, sz);
             cop.hp = 70 + wantedLevel * 18;
             cop.active = true;
+            resetAnim(cop.rig, cop.rig.anim);
             cop.rig.root.setEnabled(true);
             cop.rig.root.position.copyFrom(cop.pos);
+            if ((cop.voiceCd || 0) <= 0) {
+              cop.voiceCd = 30;
+              ctx.onNpcVoice?.(cop, 'cop');
+            }
             activeCount++;
           }
         }
@@ -950,6 +1144,7 @@ export function createCharacterManager(scene, city) {
 
       if (wantedLevel === 0) {
         cop.active = false;
+        resetAnim(cop.rig, cop.rig.anim);
         cop.rig.root.setEnabled(false);
         continue;
       }
@@ -976,10 +1171,16 @@ export function createCharacterManager(scene, city) {
       }
 
       // Knock down if player rams them with vehicle
-      if (playerVehicle && Math.abs(playerVehicle.speed) > 12 && dist < 2.7) {
+      if (playerVehicle && Math.abs(playerVehicle.speed) > 9 && dist < 3.0) {
         cop.hp = 0;
         cop.active = false;
-        cop.rig.root.setEnabled(false);
+        const dx = cop.pos.x - playerVehicle.pos.x;
+        const dz = cop.pos.z - playerVehicle.pos.z;
+        const launch = Math.min(16, Math.abs(playerVehicle.speed) * 0.5);
+        cop.knockX = Math.sin(playerVehicle.rotY) * launch;
+        cop.knockZ = Math.cos(playerVehicle.rotY) * launch;
+        cop.flinchTimer = 0.3;
+        startDeath(ensureAnim(cop.rig), dx, dz);
         continue;
       }
 
@@ -1026,12 +1227,15 @@ export function createCharacterManager(scene, city) {
       }
       cop.rig.root.position.copyFrom(cop.pos);
       cop.rig.root.rotation.y = cop.rotY;
-      cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.28 * (cop.flinchTimer / 0.16) : (cop.inCover ? 0.35 : 0);
+      cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.38 * Math.min(1, cop.flinchTimer / 0.22) : (cop.inCover ? 0.35 : 0);
       // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m
       if (seenDist < 60 && !fxDisabled) {
         animateHumanoid(cop.rig, moveSpd, t, cop.phase);
         if (immune) cop.rig.armR.rotation.x = -2.2; // Diplomatic Immunity salute
+        else if (dist < 22 && !cop.inCover) cop.rig.armR.rotation.x = -1.25; // BUILD-16: aim at the player
       }
+      // BUILD-16: bone-based expression follows cop intent (faces grafted lazily).
+      setMood(ensureAnim(cop.rig), cop.inCover || dist < 22 ? 'angry' : 'alert');
       if (cop.rig.shadow) cop.rig.shadow.setEnabled(seenDist < 40);
       if (cop.visionCone) {
         cop.visionCone.setEnabled(seenDist < 55 && !immune);
@@ -1047,6 +1251,7 @@ export function createCharacterManager(scene, city) {
 
       // Fire pulse bolts when within 36 units (suppressed if Diplomatic Immunity or party-disabled)
       cop.fireCd -= dt;
+      cop.voiceCd = Math.max(0, (cop.voiceCd || 0) - dt);
       if (!fxDisabled && !immune && !cop.inCover && dist < 36 && cop.fireCd <= 0) {
         cop.fireCd = Math.max(0.55, 1.45 - wantedLevel * 0.16);
         // Slice 3 accuracy falloff beyond 40m: gate long-range shots instead of firing blind
@@ -1154,6 +1359,7 @@ export function createCharacterManager(scene, city) {
     drones,
     alertCivilians,
     reportCrime,
+    witnessCrime,
     setCivState,
     cowerCivilian,
     robCivilian,

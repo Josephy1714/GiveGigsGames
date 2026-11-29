@@ -7,6 +7,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder.js";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder.js";
 import { CreateTorus } from "@babylonjs/core/Meshes/Builders/torusBuilder.js";
 import "@babylonjs/core/Layers/effectLayerSceneComponent.js";
+import "@babylonjs/core/Engines/Extensions/engine.dynamicTexture.js";
 import "@babylonjs/core/Culling/ray.js";
 import "@babylonjs/core/Meshes/instancedMesh.js";
 
@@ -20,6 +21,8 @@ export { HemisphericLight } from "@babylonjs/core/Lights/hemisphericLight.js";
 export { SpotLight } from "@babylonjs/core/Lights/spotLight.js";
 export { ShadowGenerator } from "@babylonjs/core/Lights/Shadows/shadowGenerator.js";
 export { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial.js";
+export { PBRMaterial } from "@babylonjs/core/Materials/PBR/pbrMaterial.js";
+export { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture.js";
 export { TransformNode } from "@babylonjs/core/Meshes/transformNode.js";
 export { Axis, Space } from "@babylonjs/core/Maths/math.axis.js";
 export { Color3, Color4 } from "@babylonjs/core/Maths/math.color.js";

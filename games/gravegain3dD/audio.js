@@ -442,8 +442,26 @@ export function createAudioEngine() {
     }
   }
 
+  // Wet impact thump for flesh hits; heavier low end on kills.
+  function playFleshHit(isKill = false) {
+    const c = ensureCtx();
+    if (!c || c.state !== 'running') return;
+    tone(isKill ? 95 : 140, isKill ? 0.11 : 0.06, 'sawtooth', isKill ? 0.07 : 0.045, isKill ? 55 : 90);
+    tone(isKill ? 210 : 280, isKill ? 0.08 : 0.045, 'triangle', isKill ? 0.055 : 0.035, isKill ? 70 : 150);
+    if (isKill) setTimeout(() => tone(70, 0.14, 'sine', 0.06, 40), 28);
+  }
+
   function playWeaponSwitch() {
     tone(420, 0.04, 'triangle', 0.04, 640);
+  }
+
+  function playReload() {
+    tone(300, 0.05, 'square', 0.05, 180); // mag out click
+    setTimeout(() => tone(520, 0.06, 'triangle', 0.055, 760), 90); // mag in clack
+  }
+
+  function playEmptyClick() {
+    tone(190, 0.03, 'square', 0.045, 120); // dry-fire click
   }
 
   function playJump() {
@@ -534,6 +552,22 @@ export function createAudioEngine() {
 
   function playCarDoor() {
     tone(160, 0.08, 'triangle', 0.07, 70);
+  }
+
+  function playKickPush(spdN = 0.3) {
+    if (!canPlay()) return;
+    const f = 300 + spdN * 260 + Math.random() * 40;
+    blip(f, 0.07, 'triangle', 0.05, f * 0.82);
+    blip(140 + spdN * 60, 0.05, 'sine', 0.035, 90);
+  }
+
+  // FEEL: single guarded micro-feel cue (grind tick / near-miss whoosh / trick callout / pump puff).
+  function playMicroFeel(kind, opt = 0) {
+    if (!canPlay()) return;
+    if (kind === 'grind') { blip(2400 + Math.random() * 900, 0.05, 'square', 0.022, 1400); }
+    else if (kind === 'whoosh') { blip(320, 0.22, 'sawtooth', 0.05, 1400); blip(640, 0.18, 'sine', 0.035, 1800, 0.03); }
+    else if (kind === 'trick') { blip(660, 0.09, 'triangle', 0.055, 990); blip(990, 0.12, 'triangle', 0.05, 1320, 0.08); }
+    else if (kind === 'pump') { blip(180 + Number(opt) * 40, 0.09, 'sine', 0.035, 320); }
   }
 
   // Slice 10: new one-shot cues. Every one is engine-ready guarded (canPlay/blip),
@@ -701,7 +735,9 @@ export function createAudioEngine() {
         // Engine profile by vehicle class (hover, sport/cyber, heavy, bike, standard)
         const maxSpd = vehicle?.spec?.maxSpeed || 48;
         const vName = String(vehicle?.spec?.name || vehicle?.spec?.id || '').toLowerCase();
-        const isBike = vName.includes('bike') || vName.includes('cycle');
+        const isBike = vName.includes('bike') || vName.includes('cycle') || vName.includes('scoot') || vName.includes('deck') || vName.includes('zip-');
+        const isMicroRide = !!vehicle?.spec?.isMicro || vName.includes('hover') || vName.includes('surf') || vName.includes('volt');
+        void isMicroRide;
         const isHeavy = vName.includes('truck') || vName.includes('van') || vName.includes('riot') || maxSpd < 40;
         const isSport = !flying && !isHeavy && maxSpd >= 56;
         const profPitch = flying ? 1.0 : isBike ? 1.38 : isHeavy ? 0.72 : isSport ? 1.18 : 1.0;
@@ -837,7 +873,10 @@ export function createAudioEngine() {
     playWeapon,
     updateDroneAmbience,
     playHitMarker,
+    playFleshHit,
     playWeaponSwitch,
+    playReload,
+    playEmptyClick,
     playJump,
     playLand,
     playFootstep,
@@ -850,6 +889,8 @@ export function createAudioEngine() {
     playExplosion,
     playRespray,
     playCarDoor,
+    playKickPush,
+    playMicroFeel,
     cycleRadio,
     getStation: () => RADIO_STATIONS[radioIdx],
     // Slice 10: new cues (all engine-ready guarded; call with optional chaining)

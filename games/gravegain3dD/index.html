@@ -10,7 +10,7 @@
 <body>
   <canvas id="renderCanvas"></canvas>
 
-  <!-- GTA-Style Open World HUD -->
+  <!-- Open-World HUD -->
   <div id="hud" class="hidden">
     <div id="fx-vignette" aria-hidden="true"></div>
     <div id="speed-lines" aria-hidden="true"></div>
@@ -35,7 +35,7 @@
       </div>
     </div>
 
-    <!-- Top-Right: GTA Wanted Stars, Credits, Weapon, Health & Armor -->
+    <!-- Top-Right: Wanted Stars, Credits, Weapon, Health & Armor -->
     <div id="top-right">
       <div class="wanted-row">
         <svg id="wanted-ring" class="wanted-ring hidden" viewBox="0 0 36 36" aria-hidden="true">
@@ -77,7 +77,7 @@
       <span id="mobile-objective">Grab a vehicle and pick up the encrypted starship black-box in Georgetown.</span>
     </div>
 
-    <!-- Bottom-Left: Live GTA Minimap Radar -->
+    <!-- Bottom-Left: Live Minimap Radar -->
     <div id="minimap-wrap">
       <canvas id="minimap-canvas" width="176" height="176"></canvas>
       <div id="gps-instruction" class="hidden"><span id="gps-turn" data-source="getRoadInstruction" aria-hidden="true"></span><span id="gps-text"></span></div>
@@ -203,7 +203,8 @@
         <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
         <div><strong>Space / Ctrl / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
         <div><strong>V</strong> 3rd / 1st Person Camera</div>
-        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Radio · Time</div>
+        <div><strong>R</strong> Reload Weapon (on foot)</div>
+        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Reload / Radio · Time</div>
       </div>
     </div>
   </div>
@@ -236,6 +237,10 @@
               <span id="career-rep">0 REP</span>
             </div>
             <progress id="career-progress" value="0" max="100" aria-label="Progress to next reputation rank"></progress>
+            <div class="career-ladder-wrap">
+              <span class="career-kicker">PROFESSIONAL CAREERS · REPLAY GIGS FOR XP + RANK PAY</span>
+              <div id="career-ladder"></div>
+            </div>
             <div class="career-metrics">
               <div><span>FIXER GIGS</span><strong id="career-gigs">0 / 15</strong></div>
               <div><span>CAB FARES</span><strong id="career-fares">0</strong></div>
@@ -285,8 +290,8 @@
         <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
         <div><strong>Space / Ctrl / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
         <div><strong>V</strong> 3rd / 1st Person Camera</div>
-        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Radio · Time</div>
-        <div><strong>Esc / P</strong> Pause · Esc resumes</div>
+        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Reload / Radio · Time</div>
+        <div><strong>R</strong> Reload weapon (on foot) · <strong>Esc / P</strong> Pause · Esc resumes</div>
         <div><strong>H</strong> This help</div>
         <div><strong>+ / −</strong> Minimap zoom (saved)</div>
         <div><strong>K</strong> Neon rain · <strong>E</strong> Interact / shop · <strong>F</strong> Enter / exit car</div>
