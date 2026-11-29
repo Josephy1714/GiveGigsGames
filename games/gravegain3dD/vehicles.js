@@ -17,7 +17,7 @@ export const VEHICLE_TYPES = [
   { id: 'muscle', name: 'Benning Road Bruiser', maxSpeed: 42, accel: 26, turn: 2.15, hp: 140, w: 2.4, h: 1.2, l: 5.0, color: [0.45, 0.08, 0.28], glow: [1.0, 0.25, 0.65], hotwireTime: 1.2, alarmChance: 0.15 },
   // Flying Hover-Cars (VTOL Spinners)
   { id: 'sky_coupe', name: 'Aero-Potomac Spinner', maxSpeed: 64, accel: 38, turn: 2.45, hp: 135, w: 2.45, h: 1.15, l: 5.1, color: [0.08, 0.78, 0.98], glow: [0.14, 0.96, 1.0], canFly: true, cruiseY: 22, hotwireTime: 0.6, alarmChance: 0.05 },
-  { id: 'sky_taxi', name: 'Sky-Cab 2099', maxSpeed: 54, accel: 32, turn: 2.35, hp: 145, w: 2.4, h: 1.32, l: 4.9, color: [0.98, 0.78, 0.14], glow: [1.0, 0.88, 0.25], isTaxi: true, taxiMeter: true, canFly: true, cruiseY: 28, hotwireTime: 1.2, alarmChance: 0.10 },
+  { id: 'sky_taxi', name: 'Sky-Cab 2847', maxSpeed: 54, accel: 32, turn: 2.35, hp: 145, w: 2.4, h: 1.32, l: 4.9, color: [0.98, 0.78, 0.14], glow: [1.0, 0.88, 0.25], isTaxi: true, taxiMeter: true, canFly: true, cruiseY: 28, hotwireTime: 1.2, alarmChance: 0.10 },
   { id: 'sky_sports', name: 'Valkyrie Aero-X', maxSpeed: 74, accel: 44, turn: 2.65, hp: 120, w: 2.5, h: 1.05, l: 5.3, color: [0.94, 0.18, 0.56], glow: [1.0, 0.32, 0.80], canFly: true, cruiseY: 34, hotwireTime: 1.8, alarmChance: 0.25 },
   { id: 'sky_police', name: 'Metro-Sec Sky-Cruiser', maxSpeed: 66, accel: 40, turn: 2.5, hp: 195, w: 2.45, h: 1.3, l: 5.1, color: [0.10, 0.14, 0.22], glow: [0.18, 0.72, 1.0], isPolice: true, canFly: true, cruiseY: 26, hotwireTime: 1.8, alarmChance: 0 }
 ];
@@ -635,7 +635,7 @@ export function createVehicleManager(scene, city) {
         // World bounds & skyscraper/building side collisions
         v.pos.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, v.pos.x));
         v.pos.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, v.pos.z));
-        if (city.resolveCircleCollision(v.pos, 2.3, 2.0)) {
+        if (city.resolveCircleCollision(v.pos, 2.3, 2.0, { skipLowVaultable: true })) {
           const hitSpd = Math.abs(v.speed);
           if (hitSpd > 10) {
             if (onHitWall) onHitWall(hitSpd);
@@ -740,7 +740,7 @@ export function createVehicleManager(scene, city) {
         // World bounds & building collision
         v.pos.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, v.pos.x));
         v.pos.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, v.pos.z));
-        if (city.resolveCircleCollision(v.pos, 2.2, 2.2)) {
+        if (city.resolveCircleCollision(v.pos, 2.2, 2.2, { skipLowVaultable: true })) {
           const hitSpd = Math.abs(v.speed);
           if (hitSpd > 10) {
             v.suspensionVel -= Math.min(3.0, hitSpd * 0.08);
@@ -890,7 +890,7 @@ export function createVehicleManager(scene, city) {
             ? Math.max(10, playerPos.y + 4.5)
             : v.cruiseY + Math.sin(t * 1.15 + v.hoverPhase) * 1.4;
           v.pos.y += (targetY - v.pos.y) * Math.min(1, dt * 2.2);
-          if (city.resolveCircleCollision(v.pos, 2.3, 2.0)) {
+          if (city.resolveCircleCollision(v.pos, 2.3, 2.0, { skipLowVaultable: true })) {
             v.pos.y += 8 * dt;
             v.rotY += 0.7 * dt;
           }
@@ -899,7 +899,7 @@ export function createVehicleManager(scene, city) {
           v.root.rotation.set(0.03, v.rotY, bank);
         } else {
           v.pos.y = 0.2;
-          if (city.resolveCircleCollision(v.pos, 2.2, 2.2)) {
+          if (city.resolveCircleCollision(v.pos, 2.2, 2.2, { skipLowVaultable: true })) {
             v.rotY += 0.8 * dt;
             v.speed *= 0.5;
           }
@@ -912,7 +912,7 @@ export function createVehicleManager(scene, city) {
         if (Math.abs(v.speed) > 0.15) {
           v.pos.x += Math.sin(v.rotY) * v.speed * dt;
           v.pos.z += Math.cos(v.rotY) * v.speed * dt;
-          city.resolveCircleCollision(v.pos, 2.2, 2.2);
+          city.resolveCircleCollision(v.pos, 2.2, 2.2, { skipLowVaultable: true });
         }
         if (v.spec.canFly) {
           const surfaceY = city.getSurfaceHeight ? city.getSurfaceHeight(v.pos.x, v.pos.z, v.pos.y, 1.8) : 0;

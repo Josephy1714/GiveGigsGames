@@ -1522,7 +1522,8 @@ export function buildFuturisticDC(scene) {
     return x >= b.minX - pad && x <= b.maxX + pad && z >= b.minZ - pad && z <= b.maxZ + pad;
   }
 
-  function resolveCircleCollision(pos, radius, height = 2.0) {
+  function resolveCircleCollision(pos, radius, height = 2.0, opts = null) {
+    const skipLowVaultable = !!(opts && opts.skipLowVaultable);
     let hit = false;
     for (let pass = 0; pass < 2; pass++) {
       const vid = ++visitCounter;
@@ -1539,6 +1540,8 @@ export function buildFuturisticDC(scene) {
             const b = list[i];
             if (b.visited === vid) continue;
             b.visited = vid;
+            // Vehicles can clear low vaultable street furniture (bollards, jersey barriers, benches).
+            if (skipLowVaultable && b.vaultable !== false && b.maxY <= 1.45) continue;
             if (pos.y >= b.maxY - 0.05 || pos.y + height <= b.minY + 0.05) continue;
 
             if (b.isOBB) {

@@ -512,11 +512,16 @@ html, body {
   place-items: center;
   background: radial-gradient(circle at center, rgba(5, 11, 22, 0.35), rgba(3, 7, 16, 0.88));
   padding: 20px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  align-content: safe center;
 }
 
 .title-card {
   max-width: 720px;
   width: 100%;
+  max-height: min(92vh, 920px);
+  overflow-y: auto;
   background: rgba(7, 15, 29, 0.88);
   border: 1px solid rgba(56, 189, 248, 0.45);
   border-radius: 18px;
@@ -839,6 +844,124 @@ html, body {
   padding: 5px 2px;
   pointer-events: auto;
   cursor: pointer;
+  min-height: 28px;
+  min-width: 44px;
+  text-align: left;
+}
+
+#toast-stack {
+  position: fixed;
+  top: 96px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 40;
+  max-width: min(320px, 70vw);
+}
+
+.toast-item {
+  background: rgba(8, 18, 34, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e0f2fe;
+  animation: toast-in 0.2s ease-out;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+#hud-compass {
+  position: fixed;
+  top: 54%;
+  left: 50%;
+  transform: translate(-50%, -120%);
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  color: #67e8f9;
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+  pointer-events: none;
+  z-index: 12;
+  opacity: 0.85;
+}
+
+#mobile-mission-pill {
+  display: none;
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  z-index: 35;
+  background: rgba(6, 16, 30, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  border-radius: 10px;
+  padding: 8px 10px;
+  pointer-events: none;
+}
+
+#mobile-mission-pill strong {
+  display: block;
+  font-size: 11px;
+  color: #67e8f9;
+  margin-bottom: 2px;
+}
+
+#mobile-mission-pill span,
+#mobile-objective {
+  display: block;
+  font-size: 11px;
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 760px) {
+  #mobile-mission-pill { display: block; }
+  #mobile-mission-pill.hidden { display: none; }
+  #hud-compass { top: 48%; }
+  #touch-actions {
+    grid-template-columns: 1fr 1fr 1fr;
+    bottom: 16px;
+    right: 12px;
+  }
+  #touch-actions button {
+    width: 52px;
+    height: 52px;
+    font-size: 10px;
+  }
+  .weapon-card {
+    min-height: 44px;
+    padding: 6px 10px;
+  }
+  .title-card {
+    max-height: 88vh;
+    padding: 16px 14px;
+  }
+  .title-card h1 { font-size: clamp(26px, 8vw, 40px); }
+  .lore-blurb {
+    font-size: 12px;
+    line-height: 1.45;
+    margin-bottom: 12px;
+  }
+  .landmark-pills { display: none; }
+  .controls-grid {
+    margin-top: 12px;
+    font-size: 11px;
+    grid-template-columns: 1fr;
+  }
+  #start-btn {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+  }
 }
 
 /* ---- Slice 12: wanted heat, cooldown, directional FX, toasts, modals, minimap ---- */
