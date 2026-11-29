@@ -211,6 +211,48 @@ export function createAtmosphericSky(scene) {
   let activeBiomeTint = null;
   let curTintR = 0, curTintG = 0, curTintB = 0;
 
+  // Dynamic thunder/lightning state during Neon Rain
+  let lightningFlash = 0;
+  let nextLightningTime = 4.5;
+  let onLightningCb = null;
+
+  // Selective GlowLayer / bloom (guarded for headless/minimal Babylon builds)
+  let glowLayer = null;
+  if (typeof BABYLON.GlowLayer === 'function') {
+    try {
+      glowLayer = new BABYLON.GlowLayer('neo-dc-glow', scene, {
+        mainTextureFixedSize: 512,
+        blurKernelSize: 32
+      });
+      glowLayer.intensity = 0.65;
+      if (typeof glowLayer.addIncludedOnlyMesh === 'function') {
+        [sunOrb, orbRing1, orbRing2, podSrc, climber, shimmerSrc].forEach((m) => {
+          if (m) glowLayer.addIncludedOnlyMesh(m);
+        });
+        beams.forEach((b) => {
+          if (b && b.mesh) glowLayer.addIncludedOnlyMesh(b.mesh);
+        });
+      }
+    } catch {
+      glowLayer = null;
+    }
+  }
+
+  function addGlowMesh(mesh) {
+    if (glowLayer && mesh && typeof glowLayer.addIncludedOnlyMesh === 'function') {
+      glowLayer.addIncludedOnlyMesh(mesh);
+    }
+  }
+
+  function setOnLightning(cb) {
+    onLightningCb = typeof cb === 'function' ? cb : null;
+  }
+
+  function triggerLightning(strength = 1) {
+    lightningFlash = Math.max(lightningFlash, Math.min(1.5, strength));
+    if (onLightningCb) onLightningCb(lightningFlash);
+  }
+
   function setBiomeTint(biomeInfo) {
     if (!biomeInfo) {
       activeBiomeTint = null;
@@ -259,13 +301,20 @@ export function createAtmosphericSky(scene) {
     curTintG += (tgtG - curTintG) * 0.06;
     curTintB += (tgtB - curTintB) * 0.06;
 
+    // Dynamic thunder/lightning during Neon Rain
+    if (stormCover > 0.35 && time >= nextLightningTime) {
+      nextLightningTime = time + 3.2 + ((Math.sin(time * 17.3) * 0.5 + 0.5) * 6.5);
+      triggerLightning(0.8 + stormCover * 0.5);
+    }
+    lightningFlash = Math.max(0, lightningFlash - 0.08);
+
     horizonRing.position.set(playerPos.x, 42, playerPos.z);
     horizonMat.emissiveColor.set(
-      0.08 + daylight * 0.24 + sunset * 0.68 + curTintR * 0.8,
-      0.24 + daylight * 0.40 + sunset * 0.18 + curTintG * 0.8,
-      0.48 + daylight * 0.42 + sunset * 0.20 + curTintB * 0.8
+      0.08 + daylight * 0.24 + sunset * 0.68 + curTintR * 0.8 + lightningFlash * 0.45,
+      0.24 + daylight * 0.40 + sunset * 0.18 + curTintG * 0.8 + lightningFlash * 0.62,
+      0.48 + daylight * 0.42 + sunset * 0.20 + curTintB * 0.8 + lightningFlash * 0.85
     );
-    horizonMat.alpha = 0.22 + sunset * 0.24 + (1 - daylight) * 0.12;
+    horizonMat.alpha = 0.22 + sunset * 0.24 + (1 - daylight) * 0.12 + lightningFlash * 0.28;
 
     // Dual counter-rotating orbital mega-rings + station pods
     orbRing1.rotation.y = time * 0.018;
@@ -293,10 +342,15 @@ export function createAtmosphericSky(scene) {
       stars[i].setEnabled(showStars);
     }
 
-    // Volumetric sky-beams pulse gently
-    const beamBoost = 0.6 + (1 - daylight) * 0.9;
+    // Volumetric sky-beams pulse gently + sway + storm/lightning response
+    const beamBoost = (0.6 + (1 - daylight) * 0.9) * (1 + stormCover * 0.35 + lightningFlash * 0.5);
     for (let i = 0; i < beams.length; i++) {
       beams[i].mat.alpha = beams[i].baseAlpha * beamBoost * (0.85 + Math.sin(time * 1.6 + i) * 0.15);
+      beams[i].mesh.rotation.z = Math.sin(time * 0.22 + i * 1.3) * 0.035;
+    }
+
+    if (glowLayer) {
+      glowLayer.intensity = 0.5 + (1 - daylight) * 0.35 + lightningFlash * 0.45;
     }
 
     // Water shimmer glints glide smoothly along curved Potomac, Tidal Basin & Reflecting Pool
@@ -304,6 +358,8 @@ export function createAtmosphericSky(scene) {
       const sh = shimmers[i];
       const nx = sh.baseX + Math.sin(time * 0.55 + sh.phase) * sh.span;
       sh.mesh.position.x = nx;
+      sh.mesh.position.y = (sh.mode === 'potomac' ? 0.09 : 0.185) + Math.sin(time * 2.1 + sh.phase) * 0.015;
+      sh.mesh.scaling.z = 1.0 + Math.sin(time * 1.7 + sh.phase) * 0.25;
       if (sh.mode === 'potomac') {
         sh.mesh.position.z = getPotomacCenterZ(nx) + sh.zOff;
       }
@@ -326,7 +382,18 @@ export function createAtmosphericSky(scene) {
     return shimmerMat.alpha;
   }
 
-  return { updateSky, setBiomeTint, updateNightWindows, setWetShimmer, nightWindowState };
+  return {
+    updateSky,
+    setBiomeTint,
+    updateNightWindows,
+    setWetShimmer,
+    nightWindowState,
+    glowLayer,
+    addGlowMesh,
+    triggerLightning,
+    setOnLightning,
+    getLightningFlash: () => lightningFlash
+  };
 }
 
 // ---- Slice 8: pure night-window level helper (dayPhase uniform scalar) ----

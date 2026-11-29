@@ -629,6 +629,20 @@ export function createWorldSystems(scene, city = null) {
     }
   }
 
+  function damageDrone(drone, dmg, onDestroyed) {
+    if (!drone || !drone.active) return false;
+    drone.hp -= dmg;
+    spawnSparks(drone.pos, 'cyan', 4);
+    if (drone.hp <= 0) {
+      drone.active = false;
+      drone.root.setEnabled(false);
+      spawnExplosion(drone.pos, 1.25);
+      onDestroyed && onDestroyed(drone);
+      return true;
+    }
+    return false;
+  }
+
   function nearestAmbientDrone(listener) {
     let closest = null;
     let bestDistance = 42 ** 2;
@@ -645,6 +659,7 @@ export function createWorldSystems(scene, city = null) {
 
   return {
     drones,
+    damageDrone,
     nearestAmbientDrone,
     setRain,
     setRainDetail,

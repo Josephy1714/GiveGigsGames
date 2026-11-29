@@ -5,9 +5,13 @@ export const AUDIO_SAVE_KEYS = ['muted', 'masterVolume', 'radioVolume', 'engineV
 
 export const RADIO_STATIONS = [
   { id: 'off', name: 'RADIO OFF', bpm: 0 },
-  { id: 'synth', name: 'DC-99 SYNTHWAVE', bpm: 118, notes: [110, 130.81, 146.83, 164.81, 196, 220], wave: 'sawtooth' },
-  { id: 'lofi', name: 'POTOMAC CHILLWAVE', bpm: 84, notes: [146.83, 174.61, 220, 261.63, 293.66], wave: 'triangle' },
-  { id: 'news', name: 'EARTH EXODUS BROADCAST', bpm: 96, notes: [82.41, 98, 110, 123.47], wave: 'sine' }
+  { id: 'synth', name: 'DC-99 SYNTHWAVE', bpm: 118, notes: [110, 130.81, 146.83, 164.81, 196, 220], wave: 'sawtooth', style: 'synth' },
+  { id: 'lofi', name: 'POTOMAC CHILLWAVE', bpm: 84, notes: [146.83, 174.61, 220, 261.63, 293.66], wave: 'triangle', style: 'lofi' },
+  { id: 'news', name: 'EARTH EXODUS BROADCAST', bpm: 96, notes: [82.41, 98, 110, 123.47], wave: 'sine', style: 'news' },
+  { id: 'kstreet', name: 'K-STREET CYBERPUNK', bpm: 132, notes: [98, 116.54, 130.81, 146.83, 174.61, 196], wave: 'sawtooth', style: 'cyber' },
+  { id: 'neojazz', name: 'GEORGETOWN NEO-JAZZ', bpm: 98, notes: [130.81, 155.56, 196, 233.08, 293.66], wave: 'triangle', style: 'jazz' },
+  { id: 'orbital', name: 'PAD 420 ORBITAL AMBIENT', bpm: 72, notes: [110, 164.81, 220, 246.94, 329.63], wave: 'sine', style: 'ambient' },
+  { id: 'gogo', name: 'DC GO-GO 2847', bpm: 112, notes: [110, 130.81, 146.83, 164.81, 196], wave: 'square', style: 'gogo' }
 ];
 
 export function createAudioEngine() {
@@ -60,7 +64,18 @@ export function createAudioEngine() {
       ctx = new AudioCtx();
       output = ctx.createGain();
       output.gain.value = muted || paused ? 0 : masterVolume;
-      output.connect(ctx.destination);
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const compressor = ctx.createDynamicsCompressor();
+        compressor.threshold.value = -14;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.004;
+        compressor.release.value = 0.18;
+        output.connect(compressor);
+        compressor.connect(ctx.destination);
+      } else {
+        output.connect(ctx.destination);
+      }
       // Slice 10: sub-mix buses reused by radio / engine graph / one-shots
       radioBus = ctx.createGain();
       radioBus.gain.value = radioVolume;
@@ -683,10 +698,19 @@ export function createAudioEngine() {
         const hull = vehicle ? vehicle.hp / vehicle.maxHp : 1;
         const roughness = Math.max(0, Math.min(1, (0.36 - hull) / 0.36));
         const sputter = (Math.sin(engineTime * 20) + 0.5 * Math.sin(engineTime * 43)) * roughness;
-        const targetFreq = flying
+        // Engine profile by vehicle class (hover, sport/cyber, heavy, bike, standard)
+        const maxSpd = vehicle?.spec?.maxSpeed || 48;
+        const vName = String(vehicle?.spec?.name || vehicle?.spec?.id || '').toLowerCase();
+        const isBike = vName.includes('bike') || vName.includes('cycle');
+        const isHeavy = vName.includes('truck') || vName.includes('van') || vName.includes('riot') || maxSpd < 40;
+        const isSport = !flying && !isHeavy && maxSpd >= 56;
+        const profPitch = flying ? 1.0 : isBike ? 1.38 : isHeavy ? 0.72 : isSport ? 1.18 : 1.0;
+        const profCutoff = flying ? 1.0 : isBike ? 1.25 : isHeavy ? 0.75 : isSport ? 1.3 : 1.0;
+
+        const targetFreq = (flying
           ? 54 + spdNorm * 40 + lift * 23 + boostAdd * 22 + sputter * 6
-          : 48 + revs * 88 + load * 10 + boostAdd * 18 + sputter * 9;
-        const targetCutoff = flying ? 145 + spdNorm * 155 : 155 + revs * 310 + load * 105;
+          : 48 + revs * 88 + load * 10 + boostAdd * 18 + sputter * 9) * profPitch;
+        const targetCutoff = (flying ? 145 + spdNorm * 155 : 155 + revs * 310 + load * 105) * profCutoff;
         const targetEngGain = (flying ? 0.017 : 0.022) + load * 0.01 + boostAdd * 0.007 + sputter * 0.004;
         nodes.flightGain.gain.setTargetAtTime(flying ? 0.01 + lift * 0.011 + spdNorm * 0.005 : 0, now, 0.08);
         nodes.tireFilter.frequency.setTargetAtTime(650 + spdNorm * 440 + wetness * 650, now, 0.1);
@@ -773,15 +797,36 @@ export function createAudioEngine() {
       heartbeatTimer = 0;
     }
 
-    // In-car Neo-DC procedural radio arpeggio (routed through the radio bus)
+    // In-car Neo-DC multi-track generative radio (routed through the radio bus)
     if (inVehicle && station.bpm > 0) {
       const stepDur = 60 / station.bpm / 2;
       radioTimer -= dt;
       if (radioTimer <= 0) {
         radioTimer = stepDur;
+        const step = radioStep % 16;
         const note = station.notes[radioStep % station.notes.length];
-        const octave = (radioStep % 8 === 0 || radioStep % 8 === 4) ? 0.5 : (radioStep % 3 === 0 ? 2 : 1);
-        radioBlip(note * octave, stepDur * 0.85, station.wave, 0.022, note * octave * 0.99);
+        const style = station.style || station.id;
+
+        // Track 1: Kick / Sub-drum
+        if (style === 'gogo' ? (step % 4 === 0 || step === 6 || step === 10 || step === 14) : (step % 4 === 0)) {
+          radioBlip(style === 'cyber' ? 68 : 56, 0.11, 'sine', 0.032, 28);
+        }
+        // Track 2: Snare / Percussion
+        if (style === 'gogo' ? (step % 4 === 2 || step === 7 || step === 11) : (step % 8 === 4)) {
+          radioBlip(210, 0.07, 'triangle', 0.018, 95);
+        }
+        // Track 3: Hi-hat / Cowbell pulse
+        if (style !== 'ambient' && style !== 'news' && (step % 2 === 1 || style === 'cyber')) {
+          radioBlip(style === 'gogo' ? 880 : 1420, 0.03, 'square', 0.008, 620);
+        }
+        // Track 4: Bassline
+        if (step % 2 === 0 || style === 'cyber') {
+          radioBlip(note * 0.5, stepDur * 0.9, style === 'jazz' ? 'triangle' : 'sawtooth', 0.018, note * 0.495);
+        }
+        // Track 5: Lead / Pad melody
+        const octave = (step % 8 === 0) ? 1 : (step % 3 === 0 ? 2 : 1);
+        const leadDur = style === 'ambient' ? stepDur * 2.4 : stepDur * 0.85;
+        radioBlip(note * octave, leadDur, station.wave, style === 'ambient' ? 0.016 : 0.02, note * octave * 0.992);
         radioStep++;
       }
     }

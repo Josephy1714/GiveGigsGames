@@ -30,6 +30,7 @@
         <button id="btn-radio" title="Cycle In-Car Radio (R)">RADIO [R]</button>
         <button id="btn-time" title="Shift Time of Day (L)">☀/🌙 [L]</button>
         <button id="btn-rain" title="Toggle Neon Rain (K)">🌧 [K]</button>
+        <button id="btn-photo" title="Photo Mode (P)">📷 [P]</button>
         <button id="btn-mute" title="Toggle Audio">🔊</button>
       </div>
     </div>
@@ -37,6 +38,10 @@
     <!-- Top-Right: GTA Wanted Stars, Credits, Weapon, Health & Armor -->
     <div id="top-right">
       <div class="wanted-row">
+        <svg id="wanted-ring" class="wanted-ring hidden" viewBox="0 0 36 36" aria-hidden="true">
+          <circle class="ring-bg" cx="18" cy="18" r="15" />
+          <circle id="wanted-ring-fill" class="ring-fill" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="94.25" />
+        </svg>
         <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
         <span id="heat-state" class="hidden" title="Heat state">CLEAR</span>
       </div>
@@ -45,7 +50,7 @@
       <div class="stat-row">
         <span id="cash-delta" aria-hidden="true"></span>
         <span id="cash-val">₡450</span>
-        <span class="shard-pill">SHARDS <strong id="shards-val">0/12</strong></span>
+        <span class="shard-pill">SHARDS <strong id="shards-val">0/24</strong></span>
       </div>
       <div class="weapon-card">
         <button id="weapon-name" type="button" title="Next weapon">PULSE PISTOL</button>
@@ -92,7 +97,14 @@
     <!-- Bottom-Right: Vehicle Speedometer, Altitude, Boost & Radio -->
     <div id="vehicle-panel" class="hidden">
       <div id="veh-name">Potomac GT-99</div>
-      <div id="veh-speed">0 MPH</div>
+      <div class="veh-gauge-row">
+        <svg class="veh-arc" viewBox="0 0 120 68" aria-hidden="true">
+          <path class="arc-bg" d="M 14 60 A 46 46 0 0 1 106 60" />
+          <path id="veh-speed-arc" class="arc-fill" d="M 14 60 A 46 46 0 0 1 106 60" stroke-dasharray="144.5" stroke-dashoffset="144.5" />
+          <path id="veh-alt-arc" class="arc-alt hidden" d="M 24 60 A 36 36 0 0 1 96 60" stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+        </svg>
+        <div id="veh-speed">0 MPH</div>
+      </div>
       <div id="veh-alt" class="hidden">ALT 0m · VTOL FLIGHT</div>
       <div id="veh-flight-hint" class="hidden">SPACE ↑ · CTRL / Q ↓ · SHIFT BOOST</div>
       <div class="boost-row"><span id="veh-boost-label">BOOST</span><progress id="veh-boost" value="100" max="100"></progress></div>
@@ -102,7 +114,7 @@
 
     <!-- Mobile Touch Rig -->
     <div id="mobile-controls">
-      <div id="touch-move">MOVE</div>
+      <div id="touch-move"><span class="touch-label">MOVE</span><div id="touch-thumb" aria-hidden="true"></div></div>
       <div id="touch-actions">
         <button id="btn-car">CAR</button>
         <button id="btn-weapon" type="button" aria-label="Switch weapon">GUN</button>
@@ -112,6 +124,39 @@
         <button id="btn-fly-up" class="hidden">UP ↑</button>
         <button id="btn-fly-down" class="hidden">DN ↓</button>
         <button id="btn-cam">CAM</button>
+      </div>
+    </div>
+
+    <!-- Radial Weapon Wheel (Hold Tab) -->
+    <div id="weapon-wheel" class="hidden" role="dialog" aria-label="Weapon Wheel">
+      <div class="wheel-center">
+        <strong id="wheel-selected-name">PULSE PISTOL</strong>
+        <span id="wheel-selected-desc">Click or release to equip</span>
+      </div>
+      <div id="weapon-wheel-slots"></div>
+    </div>
+
+    <!-- Post-Gig Summary Card -->
+    <div id="post-gig-card" class="hidden" role="status" aria-live="polite">
+      <div class="gig-card-kicker">FIXER GIG COMPLETE</div>
+      <h4 id="post-gig-title">EXODUS COURIER</h4>
+      <div class="gig-card-stats">
+        <div><span>PAYOUT</span><strong id="post-gig-payout">+₡500</strong></div>
+        <div><span>REP</span><strong id="post-gig-rep">+120</strong></div>
+        <div><span>BONUS</span><strong id="post-gig-bonus">CLEAN RUN</strong></div>
+      </div>
+      <button id="post-gig-dismiss" type="button">CONTINUE</button>
+    </div>
+
+    <!-- Photo Mode Overlay -->
+    <div id="photo-mode-hud" class="hidden" role="dialog" aria-label="Photo Mode">
+      <div class="photo-bar">
+        <strong>📷 PHOTO MODE</strong>
+        <label>FOV <input id="photo-fov" type="range" min="30" max="110" value="65" /></label>
+        <button id="photo-filter-btn" type="button">FILTER: NONE</button>
+        <button id="photo-hide-btn" type="button">HIDE UI [H]</button>
+        <button id="photo-snap-btn" type="button">SNAP</button>
+        <button id="photo-exit-btn" type="button">EXIT [P / ESC]</button>
       </div>
     </div>
   </div>
@@ -192,7 +237,7 @@
             </div>
             <progress id="career-progress" value="0" max="100" aria-label="Progress to next reputation rank"></progress>
             <div class="career-metrics">
-              <div><span>FIXER GIGS</span><strong id="career-gigs">0 / 5</strong></div>
+              <div><span>FIXER GIGS</span><strong id="career-gigs">0 / 15</strong></div>
               <div><span>CAB FARES</span><strong id="career-fares">0</strong></div>
               <div><span>HIJACKS</span><strong id="career-hijacks">0</strong></div>
               <div><span>TAKEDOWNS</span><strong id="career-kills">0</strong></div>
@@ -221,7 +266,7 @@
             <div id="gig-board-list"></div>
             <p id="gig-board-cooldown-note" class="hidden">Gig on cooldown — check back soon.</p>
           </section>
-          <h4>EARTH EXODUS LORE CODEX (12 SHARDS)</h4>
+          <h4>EARTH EXODUS LORE CODEX (24 SHARDS)</h4>
           <div id="lore-codex-list"></div>
         </div>
       </div>

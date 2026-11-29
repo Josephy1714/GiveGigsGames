@@ -56,6 +56,14 @@ function getSignalSpeedLimit(vehicle, lane, node, time) {
   return Math.max(0, (ahead - stopDistance) * 1.6);
 }
 
+const _contactAxes = [
+  { x: 0, z: 0 },
+  { x: 0, z: 0 },
+  { x: 0, z: 0 },
+  { x: 0, z: 0 }
+];
+const _contactResult = { x: 0, z: 0, overlap: 0 };
+
 function getVehicleContact(a, b, aForward, bForward) {
   if (a.pos.y >= b.pos.y + b.spec.h + 0.3 || b.pos.y >= a.pos.y + a.spec.h + 0.3) return null;
   const dx = b.pos.x - a.pos.x;
@@ -64,9 +72,16 @@ function getVehicleContact(a, b, aForward, bForward) {
   const bRadius = Math.hypot(b.spec.l, b.spec.w) * 0.5;
   if (dx * dx + dz * dz >= (aRadius + bRadius) ** 2) return null;
 
-  const axes = [aForward, { x: aForward.z, z: -aForward.x }, bForward, { x: bForward.z, z: -bForward.x }];
-  let contact = null;
-  for (const axis of axes) {
+  _contactAxes[0].x = aForward.x;  _contactAxes[0].z = aForward.z;
+  _contactAxes[1].x = aForward.z;  _contactAxes[1].z = -aForward.x;
+  _contactAxes[2].x = bForward.x;  _contactAxes[2].z = bForward.z;
+  _contactAxes[3].x = bForward.z;  _contactAxes[3].z = -bForward.x;
+
+  let bestOverlap = Infinity;
+  let bestX = 0;
+  let bestZ = 0;
+  for (let i = 0; i < 4; i++) {
+    const axis = _contactAxes[i];
     const center = dx * axis.x + dz * axis.z;
     const aHalf = (a.spec.l * Math.abs(axis.x * aForward.x + axis.z * aForward.z)
       + a.spec.w * Math.abs(axis.x * aForward.z - axis.z * aForward.x)) * 0.5;
@@ -74,12 +89,17 @@ function getVehicleContact(a, b, aForward, bForward) {
       + b.spec.w * Math.abs(axis.x * bForward.z - axis.z * bForward.x)) * 0.5;
     const overlap = aHalf + bHalf - Math.abs(center);
     if (overlap <= 0) return null;
-    if (!contact || overlap < contact.overlap) {
+    if (overlap < bestOverlap) {
       const sign = center < 0 ? -1 : 1;
-      contact = { x: axis.x * sign, z: axis.z * sign, overlap };
+      bestOverlap = overlap;
+      bestX = axis.x * sign;
+      bestZ = axis.z * sign;
     }
   }
-  return contact;
+  _contactResult.x = bestX;
+  _contactResult.z = bestZ;
+  _contactResult.overlap = bestOverlap;
+  return _contactResult;
 }
 
 export function createVehicleManager(scene, city) {
@@ -359,6 +379,15 @@ export function createVehicleManager(scene, city) {
       suspensionVel: 0,
       isDrifting: false,
       isBoosting: false,
+      isDrafting: false,
+      draftTimer: 0,
+      driftScore: 0,
+      driftTimer: 0,
+      nearMissCd: 0,
+      headlightsOn: true,
+      autopilot: false,
+      airPitch: 0,
+      airRoll: 0,
       bumpCd: 0,
       cruiseY: (spec.cruiseY || 24) + (vehicles.length % 3) * 4.5,
       hoverPhase: vehicles.length * 1.37
@@ -537,6 +566,81 @@ export function createVehicleManager(scene, city) {
     return limit;
   }
 
+  const _headings = [];
+  const _surfaceGrip = { gripMult: 1, dragMult: 1, maxSpeedMult: 1 };
+  const _bailOutResult = { speed: 0, vx: 0, vz: 0, rotY: 0 };
+
+  function getSurfaceGrip(x, z, roadWetness) {
+    const surface = city.getSurfaceType ? city.getSurfaceType(x, z) : 'asphalt';
+    let gripMult = 1 - roadWetness * 0.24;
+    let dragMult = 1.0;
+    let maxSpeedMult = 1.0;
+    if (surface === 'grass' || surface === 'dirt') {
+      gripMult *= 0.68;
+      dragMult = 1.35;
+      maxSpeedMult = 0.84;
+    } else if (surface === 'water') {
+      gripMult *= 0.45;
+      dragMult = 1.8;
+      maxSpeedMult = 0.55;
+    } else if (surface === 'ramp') {
+      gripMult *= 1.08;
+    }
+    _surfaceGrip.gripMult = gripMult;
+    _surfaceGrip.dragMult = dragMult;
+    _surfaceGrip.maxSpeedMult = maxSpeedMult;
+    return _surfaceGrip;
+  }
+
+  function isSlipstreaming(v) {
+    if (Math.abs(v.speed) < 14) return false;
+    const fx = Math.sin(v.rotY);
+    const fz = Math.cos(v.rotY);
+    for (let i = 0; i < vehicles.length; i++) {
+      const other = vehicles[i];
+      if (other === v || other.speed < 12) continue;
+      const dx = other.pos.x - v.pos.x;
+      const dz = other.pos.z - v.pos.z;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < 36 || distSq > 784) continue; // 6m to 28m
+      const dist = Math.sqrt(distSq);
+      const dot = (dx * fx + dz * fz) / dist;
+      if (dot > 0.92) return true;
+    }
+    return false;
+  }
+
+  function toggleSiren(v) {
+    if (!v || !v.spec.isPolice) return false;
+    v.sirenOn = !v.sirenOn;
+    return v.sirenOn;
+  }
+
+  function toggleHeadlights(v) {
+    if (!v) return false;
+    v.headlightsOn = !v.headlightsOn;
+    return v.headlightsOn;
+  }
+
+  function toggleAutopilot(v) {
+    if (!v || !v.spec.canFly) return false;
+    v.autopilot = !v.autopilot;
+    return v.autopilot;
+  }
+
+  function bailOut(v) {
+    if (!v) return null;
+    v.driver = null;
+    v.occupied = false;
+    v.engineOn = false;
+    v.autopilot = false;
+    _bailOutResult.speed = v.speed;
+    _bailOutResult.vx = v.vel.x;
+    _bailOutResult.vz = v.vel.z;
+    _bailOutResult.rotY = v.rotY;
+    return _bailOutResult;
+  }
+
   function update(dt, t, playerPos, playerVehicle, controls, wantedLevel, onStunt, onHitWall, onLand, onHitVehicle, roadWetness = 0, civilians = [], hooks = {}) {
     if (hooks) {
       if (typeof hooks.onVehicleDamaged === 'function') onVehicleDamagedCb = hooks.onVehicleDamaged;
@@ -565,9 +669,21 @@ export function createVehicleManager(scene, city) {
 
       if (v === playerVehicle && v.spec.canFly) {
         // ---- PLAYER FLYING CAR (VTOL SPINNER) 3D ARCADE FLIGHT PHYSICS ----
-        const throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
+        if (controls.toggleAutopilot) toggleAutopilot(v);
+        if (controls.toggleSiren) toggleSiren(v);
+        if (controls.toggleHeadlights) toggleHeadlights(v);
+        let throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
         const steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
-        const climb = (controls.ascend ? 1 : 0) - (controls.descend ? 1 : 0);
+        let climb = (controls.ascend ? 1 : 0) - (controls.descend ? 1 : 0);
+        if (v.autopilot) {
+          if (throttle === 0 && steer === 0 && climb === 0) {
+            throttle = 0.65;
+            const altDiff = v.cruiseY - v.pos.y;
+            if (Math.abs(altDiff) > 1.0) climb = Math.max(-0.8, Math.min(0.8, altDiff * 0.15));
+          } else if (Math.abs(steer) > 0 || throttle < 0) {
+            v.autopilot = false;
+          }
+        }
         const boosting = controls.boost && boostAvailable && (throttle > 0 || climb > 0);
         isBoosting = boosting;
         isBraking = throttle < 0;
@@ -658,25 +774,48 @@ export function createVehicleManager(scene, city) {
         v.root.rotation.x = v.visualPitch;
       } else if (v === playerVehicle) {
         // ---- PLAYER ARCADE GTA DRIVING PHYSICS (REGULAR GROUND CARS) ----
+        if (controls.toggleSiren) toggleSiren(v);
+        if (controls.toggleHeadlights) toggleHeadlights(v);
+        if (v.nearMissCd > 0) v.nearMissCd = Math.max(0, v.nearMissCd - dt);
+
         const throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
         const steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
         const drifting = controls.handbrake;
         const boosting = controls.boost && boostAvailable && throttle > 0;
         const activeDrift = drifting && v.grounded && Math.abs(v.speed) > 9;
+        const surf = getSurfaceGrip(v.pos.x, v.pos.z, roadWetness);
+        const drafting = isSlipstreaming(v);
+
         isBoosting = boosting;
         isBraking = !!(controls.back || controls.handbrake || throttle < 0);
         v.isBoosting = boosting;
         v.isDrifting = activeDrift;
+        v.isDrafting = drafting;
+        v.draftTimer = drafting ? v.draftTimer + dt : 0;
+
+        if (activeDrift) {
+          v.driftTimer += dt;
+          v.driftScore += Math.abs(v.speed) * (0.6 + Math.abs(steer) * 0.8) * 3.5 * dt;
+        } else if (v.driftTimer > 0) {
+          if (v.driftTimer > 0.4 && v.driftScore >= 25) {
+            const pts = Math.round(v.driftScore);
+            onStunt && onStunt(pts);
+            hooks.onDriftScore && hooks.onDriftScore(pts);
+          }
+          v.driftTimer = 0;
+          v.driftScore = 0;
+        }
 
         if (boosting) v.boost = Math.max(0, v.boost - dt * 0.40);
         else {
-          // Drifting around corners recharges boost faster for arcade reward!
+          // Drifting around corners or slipstreaming recharges turbo capacitor faster!
           const driftRecharge = (activeDrift && steer !== 0) ? 0.24 : 0;
-          v.boost = Math.min(1, v.boost + dt * (0.16 + driftRecharge));
+          const draftRecharge = drafting ? 0.18 : 0;
+          v.boost = Math.min(1, v.boost + dt * (0.16 + driftRecharge + draftRecharge));
         }
 
-        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * (boosting ? 1.40 : 1.0);
-        const acc = v.spec.accel * powerFactorFromHull * (boosting ? 1.72 : 1.0);
+        const maxSpd = v.spec.maxSpeed * speedFactorFromHull * surf.maxSpeedMult * (boosting ? 1.40 : 1.0) * (drafting ? 1.14 : 1.0);
+        const acc = v.spec.accel * powerFactorFromHull * (boosting ? 1.72 : 1.0) * (drafting ? 1.20 : 1.0);
 
         if (throttle > 0) {
           v.speed = Math.min(maxSpd, v.speed + acc * dt);
@@ -699,11 +838,32 @@ export function createVehicleManager(scene, city) {
 
         const fx = Math.sin(v.rotY);
         const fz = Math.cos(v.rotY);
-        // Drift lateral slip blend
-        const grip = (drifting ? 2.3 : 7.8) * (1 - roadWetness * 0.24);
+        // Drift lateral slip blend + surface grip
+        const grip = (drifting ? 2.3 : 7.8) * surf.gripMult;
         const blend = 1 - Math.exp(-grip * dt);
         v.vel.x += (fx * v.speed - v.vel.x) * blend;
         v.vel.z += (fz * v.speed - v.vel.z) * blend;
+        if (surf.dragMult > 1) {
+          v.speed *= Math.pow(0.82, (surf.dragMult - 1) * dt * 5);
+        }
+
+        // Near-miss speed bonus when passing close to AI traffic at high speed
+        if (Math.abs(v.speed) > 22 && v.nearMissCd <= 0 && v.bumpCd <= 0) {
+          for (let ni = 0; ni < vehicles.length; ni++) {
+            const other = vehicles[ni];
+            if (other === v || other.spec.canFly) continue;
+            const ndx = other.pos.x - v.pos.x;
+            const ndz = other.pos.z - v.pos.z;
+            const dSq = ndx * ndx + ndz * ndz;
+            if (dSq > 6.5 && dSq < 23.0) { // ~2.5m to 4.8m
+              v.nearMissCd = 1.6;
+              v.boost = Math.min(1, v.boost + 0.15);
+              onStunt && onStunt(150);
+              hooks.onNearMiss && hooks.onNearMiss(150);
+              break;
+            }
+          }
+        }
 
         v.pos.x += v.vel.x * dt;
         v.pos.z += v.vel.z * dt;
@@ -756,12 +916,14 @@ export function createVehicleManager(scene, city) {
         v.suspensionVel += (-springK * v.suspensionDip - dampC * v.suspensionVel) * dt;
         v.suspensionDip = Math.max(-0.28, Math.min(0.22, v.suspensionDip + v.suspensionVel * dt));
 
-        const targetRoll = -steer * speedFactor * (drifting ? 0.16 : 0.075);
+        const targetRoll = v.grounded
+          ? -steer * speedFactor * (drifting ? 0.16 : 0.075)
+          : (v.airRoll = Math.max(-0.45, Math.min(0.45, v.airRoll - steer * 1.4 * dt)));
         const boostPitch = boosting ? -0.055 : 0;
         const brakePitch = (isBraking && v.speed > 5) ? 0.055 : 0;
         const targetPitch = v.grounded
-          ? (-throttle * 0.035 + boostPitch + brakePitch)
-          : Math.max(-0.38, Math.min(0.38, -v.vy * 0.025));
+          ? ((v.airPitch = 0), (v.airRoll = 0), (-throttle * 0.035 + boostPitch + brakePitch))
+          : (v.airPitch = Math.max(-0.45, Math.min(0.45, v.airPitch - throttle * 1.2 * dt - v.vy * 0.008)));
 
         const attBlend = 1 - Math.exp(-12 * dt);
         v.visualRoll += (targetRoll - v.visualRoll) * attBlend;
@@ -1002,11 +1164,14 @@ export function createVehicleManager(scene, city) {
           be[2] + (de.b - be[2]) * wear
         );
         if (v.driver === 'player') v.engineOn = true;
-        if (hull < 0.45 && worldSysHook && typeof worldSysHook.spawnSmokePuff === 'function') {
+        if (hull < 0.60 && worldSysHook && typeof worldSysHook.spawnSmokePuff === 'function') {
           v.smokeFxTimer -= dt;
           if (v.smokeFxTimer <= 0) {
-            v.smokeFxTimer = hull < 0.25 ? 0.12 : 0.3;
+            v.smokeFxTimer = hull < 0.22 ? 0.10 : hull < 0.40 ? 0.22 : 0.42;
             worldSysHook.spawnSmokePuff(v.pos);
+            if (hull < 0.22 && typeof worldSysHook.spawnSparks === 'function') {
+              worldSysHook.spawnSparks(v.pos, 'fire', 3);
+            }
           }
         }
       }
@@ -1032,14 +1197,18 @@ export function createVehicleManager(scene, city) {
       }
     }
 
-    // Resolve vehicle contacts along the shallowest overlapping axis.
-    const headings = vehicles.map(v => ({ x: Math.sin(v.rotY), z: Math.cos(v.rotY) }));
+    // Resolve vehicle contacts along the shallowest overlapping axis (zero-alloc).
+    while (_headings.length < vehicles.length) _headings.push({ x: 0, z: 0 });
+    for (let i = 0; i < vehicles.length; i++) {
+      _headings[i].x = Math.sin(vehicles[i].rotY);
+      _headings[i].z = Math.cos(vehicles[i].rotY);
+    }
     for (let i = 0; i < vehicles.length; i++) {
       const a = vehicles[i];
-      const fa = headings[i];
+      const fa = _headings[i];
       for (let j = i + 1; j < vehicles.length; j++) {
         const b = vehicles[j];
-        const fb = headings[j];
+        const fb = _headings[j];
         const contact = getVehicleContact(a, b, fa, fb);
         if (!contact) continue;
         const { x: nx, z: nz, overlap } = contact;
@@ -1158,5 +1327,19 @@ export function createVehicleManager(scene, city) {
     return best;
   }
 
-  return { vehicles, spawnVehicle, resprayVehicle, damageVehicle, setOnVehicleDamaged, panicTraffic, update, updateHeadlights, findNearestVehicle };
+  return {
+    vehicles,
+    spawnVehicle,
+    resprayVehicle,
+    damageVehicle,
+    setOnVehicleDamaged,
+    panicTraffic,
+    toggleSiren,
+    toggleHeadlights,
+    toggleAutopilot,
+    bailOut,
+    update,
+    updateHeadlights,
+    findNearestVehicle
+  };
 }

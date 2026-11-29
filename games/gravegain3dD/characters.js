@@ -59,6 +59,15 @@ export function createCharacterManager(scene, city) {
     mkMat('civ-3', [0.56, 0.34, 0.82], [0.04, 0.02, 0.08]),
     mkMat('civ-4', [0.72, 0.76, 0.82], [0.05, 0.05, 0.06])
   ];
+  // District-specific civilian outfits (K Street suits, Georgetown preppy, Mall tourists)
+  const kStreetSuitMat = mkMat('civ-kstreet', [0.14, 0.16, 0.22], [0.02, 0.02, 0.04]);
+  const georgetownMat = mkMat('civ-gtown', [0.48, 0.18, 0.24], [0.04, 0.02, 0.03]);
+  const touristMat = mkMat('civ-tourist', [0.18, 0.72, 0.78], [0.03, 0.08, 0.10]);
+  const witnessEyeMat = mkMat('ch-witness-eye', [1.0, 0.85, 0.15], [1.0, 0.85, 0.15]);
+  witnessEyeMat.disableLighting = true;
+  const visionConeMat = mkMat('ch-vcone', [1.0, 0.85, 0.2], [0.9, 0.7, 0.1]);
+  visionConeMat.alpha = 0.16;
+  visionConeMat.backFaceCulling = false;
 
   // Shared primitive sources for fast instancing
   const boxSrc = new Map();
@@ -84,7 +93,7 @@ export function createCharacterManager(scene, city) {
     // Ground Contact Shadow
     const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 0.78, 0.03, 0.78);
     // Torso + Glowing Cyber Collar Trim
-    boxInst(jacketMat, root, 0, 1.18, 0, 0.56, 0.66, 0.32);
+    const torso = boxInst(jacketMat, root, 0, 1.18, 0, 0.56, 0.66, 0.32);
     if (visorMat) boxInst(visorMat, root, 0, 1.48, 0, 0.60, 0.07, 0.36);
     // Head + Cyber-Visor
     boxInst(skinMat, root, 0, 1.70, 0, 0.36, 0.36, 0.36);
@@ -108,7 +117,7 @@ export function createCharacterManager(scene, city) {
     const armR = mkLimb(jacketMat, 0.37, 1.44, 0.18, 0.60, 0.20);
     const legL = mkLimb(darkPants, -0.15, 0.85, 0.21, 0.84, 0.24);
     const legR = mkLimb(darkPants, 0.15, 0.85, 0.21, 0.84, 0.24);
-    return { root, armL, armR, legL, legR, shadow };
+    return { root, torso, armL, armR, legL, legR, shadow };
   }
 
   function animateHumanoid(rig, speed, t, phase = 0) {
@@ -168,8 +177,28 @@ export function createCharacterManager(scene, city) {
   playerAvatar.weaponGlowMat = weaponGlowMat;
   playerAvatar.recoil = 0;
   playerAvatar.punchTimer = 0;
+  playerAvatar.comboStep = 0;
+  playerAvatar.comboTimer = 0;
+  playerAvatar.slideTimer = 0;
+  playerAvatar.slideDir = { x: 0, z: 1 };
+  playerAvatar.rollTimer = 0;
+  playerAvatar.rollDir = { x: 0, z: 1 };
+  playerAvatar.isInvulnerable = false;
+  playerAvatar.vaultTimer = 0;
+  playerAvatar.isSwimming = false;
+  playerAvatar.currentWeaponIdx = 0;
+  playerAvatar.isSilenced = false;
+
+  const SILENCED_WEAPON_INDICES = new Set([1]); // Pulse Pistol
+  function getWeaponNoiseRadius(weaponIdx) {
+    if (weaponIdx === 0) return 5;
+    if (SILENCED_WEAPON_INDICES.has(weaponIdx)) return 4.5;
+    return 24;
+  }
 
   function setPlayerWeaponVisual(weaponIdx, rgb) {
+    playerAvatar.currentWeaponIdx = weaponIdx;
+    playerAvatar.isSilenced = SILENCED_WEAPON_INDICES.has(weaponIdx);
     const isMelee = weaponIdx === 0;
     weaponMesh.setEnabled(!isMelee);
     if (rgb) {
@@ -178,19 +207,110 @@ export function createCharacterManager(scene, city) {
     }
   }
 
-  function triggerPlayerAttackAnim(isMelee, kick = 0.22) {
+  function triggerPlayerAttackAnim(isMelee, kick = 0.22, opts = {}) {
     if (isMelee) {
-      playerAvatar.punchTimer = 0.24;
+      playerAvatar.comboStep = playerAvatar.comboTimer > 0 ? (playerAvatar.comboStep + 1) % 3 : 0;
+      playerAvatar.comboTimer = 0.75;
+      playerAvatar.punchTimer = playerAvatar.comboStep === 2 ? 0.32 : 0.24;
+      return playerAvatar.comboStep;
     } else {
-      playerAvatar.recoil = Math.min(0.45, playerAvatar.recoil + kick);
+      const silenced = opts.isSilenced ?? playerAvatar.isSilenced;
+      playerAvatar.recoil = Math.min(0.45, playerAvatar.recoil + (silenced ? kick * 0.45 : kick));
       if (playerAvatar.muzzleFlash) {
         playerAvatar.muzzleFlash.setEnabled(true);
-        playerAvatar.muzzleTimer = 0.06;
+        playerAvatar.muzzleFlash.scaling.setAll(silenced ? 0.45 : 1.0);
+        playerAvatar.muzzleTimer = silenced ? 0.03 : 0.06;
       }
     }
+    return 0;
+  }
+
+  function startSlide(dirX = 0, dirZ = 1) {
+    if (playerAvatar.slideTimer > 0 || playerAvatar.rollTimer > 0 || playerAvatar.isSwimming) return false;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    playerAvatar.slideDir = { x: dirX / len, z: dirZ / len };
+    playerAvatar.slideTimer = 0.65;
+    return true;
+  }
+
+  function startDodgeRoll(dirX = 0, dirZ = 1) {
+    if (playerAvatar.rollTimer > 0 || playerAvatar.isSwimming) return false;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    playerAvatar.rollDir = { x: dirX / len, z: dirZ / len };
+    playerAvatar.rollTimer = 0.48;
+    playerAvatar.isInvulnerable = true;
+    return true;
+  }
+
+  function tryVaultOrMantle(playerPos, forwardX, forwardZ) {
+    if (playerAvatar.vaultTimer > 0 || playerAvatar.isSwimming) return false;
+    if (city?.raycastOcclusion) {
+      const origin = new BABYLON.Vector3(playerPos.x, playerPos.y + 0.6, playerPos.z);
+      const tgt = new BABYLON.Vector3(playerPos.x + forwardX * 1.6, playerPos.y + 0.6, playerPos.z + forwardZ * 1.6);
+      const hit = city.raycastOcclusion(origin, tgt, 0.1, false);
+      if (!hit) return false;
+    }
+    playerAvatar.vaultTimer = 0.42;
+    return true;
+  }
+
+  function updateSwimState(inWater) {
+    playerAvatar.isSwimming = !!inWater;
   }
 
   function updatePlayerAvatarAnim(speed, t, dt, isAiming = false) {
+    if (playerAvatar.comboTimer > 0) {
+      playerAvatar.comboTimer = Math.max(0, playerAvatar.comboTimer - dt);
+      if (playerAvatar.comboTimer === 0) playerAvatar.comboStep = 0;
+    }
+    if (playerAvatar.slideTimer > 0) {
+      playerAvatar.slideTimer = Math.max(0, playerAvatar.slideTimer - dt);
+      playerAvatar.torso.rotation.x = -0.65;
+      playerAvatar.legL.rotation.x = 1.15;
+      playerAvatar.legR.rotation.x = 0.35;
+      playerAvatar.armL.rotation.x = 0.6;
+      playerAvatar.armR.rotation.x = -0.4;
+      return;
+    }
+    if (playerAvatar.rollTimer > 0) {
+      playerAvatar.rollTimer = Math.max(0, playerAvatar.rollTimer - dt);
+      const prog = 1 - playerAvatar.rollTimer / 0.48;
+      playerAvatar.torso.rotation.x = prog * Math.PI * 2;
+      playerAvatar.legL.rotation.x = 1.1;
+      playerAvatar.legR.rotation.x = 1.1;
+      if (playerAvatar.rollTimer === 0) {
+        playerAvatar.isInvulnerable = false;
+        playerAvatar.torso.rotation.x = 0;
+      }
+      return;
+    }
+    if (playerAvatar.vaultTimer > 0) {
+      playerAvatar.vaultTimer = Math.max(0, playerAvatar.vaultTimer - dt);
+      const arc = Math.sin((playerAvatar.vaultTimer / 0.42) * Math.PI);
+      playerAvatar.torso.rotation.x = 0.45 * arc;
+      playerAvatar.armL.rotation.x = -1.4 * arc;
+      playerAvatar.armR.rotation.x = -1.4 * arc;
+      playerAvatar.legL.rotation.x = 0.9 * arc;
+      playerAvatar.legR.rotation.x = -0.5 * arc;
+      return;
+    }
+    if (playerAvatar.isSwimming) {
+      if (speed > 0.5) {
+        playerAvatar.torso.rotation.x = 1.35;
+        playerAvatar.armL.rotation.x = Math.sin(t * 7) * 1.4;
+        playerAvatar.armR.rotation.x = Math.sin(t * 7 + Math.PI) * 1.4;
+        playerAvatar.legL.rotation.x = Math.sin(t * 9) * 0.6;
+        playerAvatar.legR.rotation.x = -Math.sin(t * 9) * 0.6;
+      } else {
+        playerAvatar.torso.rotation.x = 0.15;
+        playerAvatar.armL.rotation.z = 0.45 + Math.sin(t * 3.5) * 0.25;
+        playerAvatar.armR.rotation.z = -0.45 - Math.sin(t * 3.5) * 0.25;
+        playerAvatar.legL.rotation.x = Math.sin(t * 4) * 0.3;
+        playerAvatar.legR.rotation.x = -Math.sin(t * 4) * 0.3;
+      }
+      return;
+    }
+    playerAvatar.torso.rotation.x = 0;
     animateHumanoid(playerAvatar, speed, t);
     if (playerAvatar.muzzleTimer > 0) {
       playerAvatar.muzzleTimer -= dt;
@@ -201,14 +321,28 @@ export function createCharacterManager(scene, city) {
     }
     if (playerAvatar.punchTimer > 0) {
       playerAvatar.punchTimer = Math.max(0, playerAvatar.punchTimer - dt);
-      const p = Math.sin((playerAvatar.punchTimer / 0.24) * Math.PI);
-      playerAvatar.armR.rotation.x = -1.65 * p;
-      playerAvatar.armL.rotation.x = 0.55 * p;
+      const dur = playerAvatar.comboStep === 2 ? 0.32 : 0.24;
+      const p = Math.sin((playerAvatar.punchTimer / dur) * Math.PI);
+      if (playerAvatar.comboStep === 0) {
+        playerAvatar.armR.rotation.x = -1.65 * p;
+        playerAvatar.armL.rotation.x = 0.55 * p;
+      } else if (playerAvatar.comboStep === 1) {
+        playerAvatar.armL.rotation.x = -1.75 * p;
+        playerAvatar.armR.rotation.x = 0.45 * p;
+        playerAvatar.torso.rotation.y = 0.35 * p;
+      } else {
+        playerAvatar.armR.rotation.x = -2.25 * p;
+        playerAvatar.armL.rotation.x = -0.8 * p;
+        playerAvatar.torso.rotation.y = -0.65 * p;
+      }
     } else if (weaponMesh.isEnabled()) {
+      playerAvatar.torso.rotation.y = 0;
       // Raise gun arm slightly when armed + kick back on recoil
       const aimBase = isAiming ? -1.35 : -0.75;
       playerAvatar.armR.rotation.x = aimBase - playerAvatar.recoil * 1.15;
       weaponMesh.position.z = 0.22 - playerAvatar.recoil * 0.32;
+    } else {
+      playerAvatar.torso.rotation.y = 0;
     }
   }
 
@@ -250,27 +384,43 @@ export function createCharacterManager(scene, city) {
     return signRoot;
   }
 
+  function getDistrict(x, z) {
+    if (z > 65) return x < -60 ? 'georgetown' : 'kstreet';
+    if (x > 95 && z < -90) return 'launchpad';
+    return 'mall';
+  }
+
   for (let i = 0; i < 40; i++) {
     const isProtester = i < protesterSpots.length;
     const base = isProtester ? protesterSpots[i] : civSpots[i % civSpots.length];
-    // Slice 3 ped outfits: Exodus protest orange + Metro-Sec grey, cap/hood head variants
-    const outfit = isProtester ? exodusOrange : (i % 4 === 3 ? metroGrey : civOutfits[i % civOutfits.length]);
-    const headGear = isProtester ? 'cap' : (i % 4 === 3 ? 'hood' : (i % 5 === 0 ? 'cap' : null));
-    const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear);
     const spreadX = isProtester ? 6 : 26;
     const spreadZ = isProtester ? 6 : 22;
     const x = base[0] + (Math.random() - 0.5) * spreadX;
     const z = base[1] + (Math.random() - 0.5) * spreadZ;
+    const district = getDistrict(x, z);
+    // District-specific civilian outfits
+    const outfit = isProtester ? exodusOrange
+      : district === 'kstreet' ? kStreetSuitMat
+      : district === 'georgetown' ? georgetownMat
+      : district === 'launchpad' ? (i % 2 === 0 ? exodusOrange : metroGrey)
+      : (i % 4 === 3 ? touristMat : civOutfits[i % civOutfits.length]);
+    const headGear = isProtester ? 'cap' : (district === 'georgetown' && i % 2 === 0 ? 'cap' : (i % 4 === 3 ? 'hood' : null));
+    const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear);
     rig.root.position.set(x, 0.12, z);
     const protestSign = isProtester ? attachProtestSign(rig, i) : null;
+    const witnessEye = boxInst(witnessEyeMat, rig.root, 0, 2.35, 0, 0.24, 0.14, 0.14);
+    witnessEye.setEnabled(false);
     civilians.push({
       rig,
+      witnessEye,
+      witnessTimer: 0,
+      district,
       pos: new BABYLON.Vector3(x, 0.12, z),
       homePos: isProtester ? new BABYLON.Vector3(base[0], 0.12, base[1]) : null,
       isProtester,
       protestSign,
       rotY: Math.random() * Math.PI * 2,
-      speed: isProtester ? (1.4 + Math.random() * 0.8) : (2.2 + Math.random() * 1.4),
+      speed: isProtester ? (1.4 + Math.random() * 0.8) : district === 'kstreet' ? (2.8 + Math.random() * 1.2) : (2.2 + Math.random() * 1.4),
       crossing: null,
       crossingCooldown: 3 + Math.random() * 14,
       state: 'walk', // 'walk' | 'calm' | 'alert' | 'flee' | 'cower' | 'robbed' | 'down'
@@ -289,10 +439,22 @@ export function createCharacterManager(scene, city) {
     // Slice 3: red/blue shoulder strobes reusing the vehicle siren hues, phase offset per cop
     const strobeL = boxInst(copStrobeRed, rig.root, -0.38, 1.56, 0, 0.12, 0.08, 0.14);
     const strobeR = boxInst(copStrobeBlue, rig.root, 0.38, 1.56, 0, 0.12, 0.08, 0.14);
+    const visionCone = BABYLON.MeshBuilder.CreateCylinder('cop-vcone-' + i, {
+      diameterTop: 0.4, diameterBottom: 7.5, height: 10, tessellation: 12
+    }, scene);
+    visionCone.material = visionConeMat;
+    visionCone.parent = rig.root;
+    visionCone.rotation.x = Math.PI / 2;
+    visionCone.position.set(0, 0.9, 5.2);
+    visionCone.isPickable = false;
     cops.push({
       rig,
       strobeL,
       strobeR,
+      visionCone,
+      role: i % 3 === 0 ? 'flank' : 'suppress',
+      inCover: false,
+      coverTimer: 0,
       pos: new BABYLON.Vector3(0, 0.12, 0),
       rotY: 0,
       active: false,
@@ -438,6 +600,78 @@ export function createCharacterManager(scene, city) {
     entity.knockZ = dirZ * force;
   }
 
+  let diplomaticImmunity = false;
+  function setDiplomaticImmunity(active) {
+    diplomaticImmunity = !!active;
+  }
+
+  // 12-weapon + party arsenal synergy system
+  function applyWeaponSynergy(entity, weaponName, sourcePos = null) {
+    if (!entity || !entity.pos) return null;
+    if (!entity.effects) entity.effects = {};
+    const key = String(weaponName || '').toLowerCase();
+    let synergy = null;
+    if (key.includes('bubble')) {
+      entity.effects.bubble = 4.0;
+      if (entity.effects.disco > 0) { entity.effects.partyFloat = 4.5; synergy = 'party-float'; }
+    } else if (key.includes('disco')) {
+      entity.effects.disco = 5.0;
+      if (entity.effects.bubble > 0) { entity.effects.partyFloat = 4.5; synergy = 'party-float'; }
+    } else if (key.includes('boomerang')) {
+      entity.effects.boomerang = 2.5;
+    } else if (key.includes('pogo')) {
+      entity.effects.pogo = 3.0;
+      entity.velY = 9.5;
+    } else if (key.includes('confetti')) {
+      entity.effects.confetti = 3.5;
+      if (entity.effects.glitch > 0) { entity.effects.systemCrash = 4.0; synergy = 'system-crash'; }
+    } else if (key.includes('moonball')) {
+      entity.effects.moonball = 4.0;
+      if (sourcePos) {
+        const dx = entity.pos.x - sourcePos.x;
+        const dz = entity.pos.z - sourcePos.z;
+        const len = Math.hypot(dx, dz) || 1;
+        applyHitFlinch(entity, dx / len, dz / len, 12.0);
+      }
+    } else if (key.includes('glitch')) {
+      entity.effects.glitch = 4.0;
+      if (entity.effects.confetti > 0) { entity.effects.systemCrash = 4.0; synergy = 'system-crash'; }
+    }
+    return synergy;
+  }
+
+  function updateEntityEffects(entity, dt, t) {
+    const fx = entity.effects;
+    if (!fx) return false;
+    let disabled = false;
+    for (const k of Object.keys(fx)) {
+      if (fx[k] > 0) fx[k] = Math.max(0, fx[k] - dt);
+    }
+    if (fx.bubble > 0 || fx.partyFloat > 0) {
+      entity.pos.y = Math.max(entity.pos.y, 1.4 + Math.sin(t * 3.5 + (entity.phase || 0)) * 0.45);
+      disabled = true;
+    }
+    if (fx.disco > 0 || fx.partyFloat > 0) {
+      if (entity.rig) {
+        entity.rig.armL.rotation.z = 0.8 + Math.sin(t * 10) * 0.6;
+        entity.rig.armR.rotation.z = -0.8 - Math.sin(t * 10) * 0.6;
+        entity.rig.torso.rotation.y = Math.sin(t * 6) * 0.4;
+      }
+      disabled = true;
+    }
+    if (fx.pogo > 0) {
+      entity.pos.y = 0.12 + Math.abs(Math.sin(t * 7 + (entity.phase || 0))) * 2.4;
+    }
+    if (fx.glitch > 0 || fx.systemCrash > 0) {
+      entity.rotY += (Math.random() - 0.5) * 14 * dt;
+      disabled = true;
+    }
+    if (fx.confetti > 0 || fx.boomerang > 0) {
+      disabled = true;
+    }
+    return disabled;
+  }
+
   // Slice 3 crime + witness memory: gunfire/impacts are reported, cops confirm by LOS within 6s
   const recentCrimes = [];
   let lastNoiseEvent = null;
@@ -454,6 +688,7 @@ export function createCharacterManager(scene, city) {
         c.crossing = null;
         c.state = 'flee';
         c.timer = 6 + Math.random() * 4;
+        c.witnessTimer = 4.5;
       }
     }
     reportCrime(origin.x, origin.z, 'disturbance');
@@ -660,6 +895,17 @@ export function createCharacterManager(scene, city) {
           (c.pos.z < -98 && c.pos.z > -133)) {
         c.rotY += Math.PI * 0.75;
       }
+      updateEntityEffects(c, dt, t);
+      if (c.witnessTimer > 0) {
+        c.witnessTimer = Math.max(0, c.witnessTimer - dt);
+        if (c.witnessEye) {
+          c.witnessEye.setEnabled(true);
+          c.witnessEye.position.y = 2.35 + Math.sin(t * 6 + c.phase) * 0.08;
+          c.witnessEye.rotation.y += dt * 3;
+        }
+      } else if (c.witnessEye) {
+        c.witnessEye.setEnabled(false);
+      }
       c.rig.root.position.copyFrom(c.pos);
       c.rig.root.rotation.y = c.rotY;
       c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.32 * (c.flinchTimer / 0.16) : 0;
@@ -737,13 +983,28 @@ export function createCharacterManager(scene, city) {
         continue;
       }
 
+      const fxDisabled = updateEntityEffects(cop, dt, t);
+      const immune = (ctx.diplomaticImmunity ?? diplomaticImmunity) && wantedLevel < 5;
+
       cop.rotY = Math.atan2(dx, dz);
-      // Slice 3 roles: interceptors (cops 1-2) ram/pit via vehicle contact, the rest stay on foot
+      if (cop.flinchTimer > 0 && cop.coverTimer <= 0 && Math.random() < 0.35) {
+        cop.inCover = true;
+        cop.coverTimer = 1.6;
+      }
+      if (cop.coverTimer > 0) {
+        cop.coverTimer -= dt;
+        if (cop.coverTimer <= 0) cop.inCover = false;
+      }
+
+      // Slice 3 roles: interceptors (cops 1-2) ram/pit via vehicle contact, flankers strafe, others suppress
       const isInterceptor = cop.role === 'interceptor' && playerVehicle && wantedLevel >= 1;
-      const moveSpd = isInterceptor ? 9.6 : (dist > 16 ? 7.8 + wantedLevel * 0.5 : (dist < 10 ? 0 : 4.2));
+      const moveSpd = (fxDisabled || immune || cop.inCover) ? 0
+        : isInterceptor ? 9.6
+        : (dist > 16 ? 7.8 + wantedLevel * 0.5 : (dist < 10 ? 0 : 4.2));
       if (moveSpd > 0) {
-        cop.pos.x += Math.sin(cop.rotY) * moveSpd * dt;
-        cop.pos.z += Math.cos(cop.rotY) * moveSpd * dt;
+        const flankAngle = (cop.role === 'flank' && dist < 22) ? (cop.phase > 3 ? 0.55 : -0.55) : 0;
+        cop.pos.x += Math.sin(cop.rotY + flankAngle) * moveSpd * dt;
+        cop.pos.z += Math.cos(cop.rotY + flankAngle) * moveSpd * dt;
       }
       if (isInterceptor && playerVehicle?.pos && dist < 3.4) {
         const px = playerVehicle.pos.x - cop.pos.x;
@@ -765,18 +1026,28 @@ export function createCharacterManager(scene, city) {
       }
       cop.rig.root.position.copyFrom(cop.pos);
       cop.rig.root.rotation.y = cop.rotY;
-      cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.28 * (cop.flinchTimer / 0.16) : 0;
+      cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.28 * (cop.flinchTimer / 0.16) : (cop.inCover ? 0.35 : 0);
       // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m
-      if (seenDist < 60) animateHumanoid(cop.rig, moveSpd, t, cop.phase);
+      if (seenDist < 60 && !fxDisabled) {
+        animateHumanoid(cop.rig, moveSpd, t, cop.phase);
+        if (immune) cop.rig.armR.rotation.x = -2.2; // Diplomatic Immunity salute
+      }
       if (cop.rig.shadow) cop.rig.shadow.setEnabled(seenDist < 40);
+      if (cop.visionCone) {
+        cop.visionCone.setEnabled(seenDist < 55 && !immune);
+        const coneScale = heatState === 'hot' ? 1.25 : 0.9;
+        cop.visionCone.scaling.set(coneScale, 1, coneScale);
+        if (heatState === 'warm') cop.visionCone.rotation.y = Math.sin(t * 2.2 + cop.phase) * 0.45;
+        else cop.visionCone.rotation.y = 0;
+      }
       // Slice 3 shoulder strobes alternate red/blue with a per-cop phase offset
       const strobeOn = Math.sin(t * 9 + cop.phase) > 0;
       if (cop.strobeL) cop.strobeL.setEnabled(strobeOn);
       if (cop.strobeR) cop.strobeR.setEnabled(!strobeOn);
 
-      // Fire pulse bolts when within 36 units
+      // Fire pulse bolts when within 36 units (suppressed if Diplomatic Immunity or party-disabled)
       cop.fireCd -= dt;
-      if (dist < 36 && cop.fireCd <= 0) {
+      if (!fxDisabled && !immune && !cop.inCover && dist < 36 && cop.fireCd <= 0) {
         cop.fireCd = Math.max(0.55, 1.45 - wantedLevel * 0.16);
         // Slice 3 accuracy falloff beyond 40m: gate long-range shots instead of firing blind
         if (seenDist <= 40 || Math.random() < 40 / seenDist) onCopShot?.(cop);
@@ -870,6 +1141,13 @@ export function createCharacterManager(scene, city) {
     setPlayerWeaponVisual,
     triggerPlayerAttackAnim,
     updatePlayerAvatarAnim,
+    startSlide,
+    startDodgeRoll,
+    tryVaultOrMantle,
+    updateSwimState,
+    getWeaponNoiseRadius,
+    applyWeaponSynergy,
+    setDiplomaticImmunity,
     applyHitFlinch,
     civilians,
     cops,

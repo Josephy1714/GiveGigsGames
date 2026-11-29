@@ -1,15 +1,16 @@
 // GraveGain3dD: GTA-Style 2D Minimap Radar & Full Interactive Washington, D.C. Map
-import { ROADS, LANDMARKS, GARAGES, KIOSKS, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph } from './city-data.js';
+import {
+  ROADS, LANDMARKS, GARAGES, KIOSKS, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph,
+  DISTRICTS, POTOMAC_CURVE, TIDAL_BASIN, REFLECTING_POOL, GEORGETOWN_CANAL, CIRCLES
+} from './city-data.js';
 
-const DISTRICT_LABELS = [
-  { name: 'NATIONAL MALL', x: -68, z: 22 },
-  { name: 'K STREET', x: 18, z: 162 },
-  { name: 'GEORGETOWN', x: -168, z: 118 },
-  { name: 'CAPITOL HILL', x: 172, z: 48 },
-  { name: 'TIDAL BASIN', x: -46, z: -54 },
-  { name: 'NEO-PENTAGON', x: -142, z: -168 },
-  { name: 'PAD 420', x: 158, z: -194 }
-];
+const DISTRICT_LABELS = DISTRICTS
+  .filter((d) => d.id !== 'potomac')
+  .map((d) => ({
+    name: d.name,
+    x: (d.x0 + d.x1) * 0.5,
+    z: (d.z0 + d.z1) * 0.5
+  }));
 
 // Slice 9: colorblind-safe palette toggle for the heat ring + GPS route line.
 // Standard keeps the legacy yellow route / red heat; colorblind uses Okabe-Ito
@@ -449,18 +450,45 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
     };
 
-    rect(-142, -30, 122, 30, '#133827'); // National Mall
-    rect(-50, 46, 16, 110, '#133827');   // White House Lawns
-    rect(-105, -122, 13, -46, '#133827'); // Tidal Basin Park
+    for (const id of ['mall', 'executive', 'tidal']) {
+      const d = DISTRICTS.find((dist) => dist.id === id);
+      if (d) rect(d.x0, d.z0, d.x1, d.z1, '#133827');
+    }
 
-    // Potomac River & Reflecting Pool & Tidal Basin
-    rect(-235, -131, 235, -101, '#0e3c68'); // Potomac River
-    rect(-118, -5.5, -30, 5.5, '#19649c');  // Reflecting Pool
-    const tb = toScreen(-46, -78);
+    // Curved Potomac River, Georgetown Canal, Reflecting Pool & Tidal Basin
+    if (POTOMAC_CURVE.length >= 2) {
+      ctx.fillStyle = '#0e3c68';
+      ctx.beginPath();
+      for (let i = 0; i < POTOMAC_CURVE.length; i++) {
+        const p = POTOMAC_CURVE[i];
+        const s = toScreen(p.x, p.z + p.halfW);
+        if (i === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      }
+      for (let i = POTOMAC_CURVE.length - 1; i >= 0; i--) {
+        const p = POTOMAC_CURVE[i];
+        const s = toScreen(p.x, p.z - p.halfW);
+        ctx.lineTo(s.x, s.y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (GEORGETOWN_CANAL) {
+      rect(GEORGETOWN_CANAL.x0, GEORGETOWN_CANAL.z - GEORGETOWN_CANAL.halfW, GEORGETOWN_CANAL.x1, GEORGETOWN_CANAL.z + GEORGETOWN_CANAL.halfW, '#145285');
+    }
+    rect(REFLECTING_POOL.x0, REFLECTING_POOL.z0, REFLECTING_POOL.x1, REFLECTING_POOL.z1, '#19649c');
+    const tb = toScreen(TIDAL_BASIN.x, TIDAL_BASIN.z);
     ctx.fillStyle = '#145285';
     ctx.beginPath();
-    ctx.arc(tb.x, tb.y, 24 * scale, 0, Math.PI * 2);
+    ctx.arc(tb.x, tb.y, TIDAL_BASIN.radius * scale, 0, Math.PI * 2);
     ctx.fill();
+    if (TIDAL_BASIN.islandR) {
+      const isl = toScreen(TIDAL_BASIN.islandX, TIDAL_BASIN.islandZ);
+      ctx.fillStyle = '#133827';
+      ctx.beginPath();
+      ctx.arc(isl.x, isl.y, TIDAL_BASIN.islandR * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // DC Road Network
     ctx.strokeStyle = '#334155';
@@ -472,6 +500,14 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ctx.beginPath();
       ctx.moveTo(p1.x, p1.y);
       ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+    for (const c of CIRCLES) {
+      const cp = toScreen(c.x, c.z);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = Math.max(2, (c.outerR - c.innerR) * scale * 0.72);
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, ((c.outerR + c.innerR) * 0.5) * scale, 0, Math.PI * 2);
       ctx.stroke();
     }
 
@@ -796,6 +832,30 @@ export function createMinimap(miniCanvas, fullCanvas) {
     return nearest;
   }
 
+  function findFastTravelTarget(clientX, clientY) {
+    if (!fullCanvas) return null;
+    const point = fullMapPoint(clientX, clientY);
+    const rect = fullCanvas.getBoundingClientRect();
+    const scale = baseMapScale() * fullZoom;
+    let nearest = null;
+    let best = 16;
+    const candidates = [
+      ...LANDMARKS.map((lm) => ({ ...lm, kind: 'landmark' })),
+      ...GARAGES.map((g) => ({ ...g, name: g.name || "Pay 'n' Cloak", kind: 'garage' })),
+      ...KIOSKS.map((k) => ({ ...k, name: k.name || 'Gear Kiosk', kind: 'kiosk' }))
+    ];
+    for (const item of candidates) {
+      const x = fullCanvas.width / 2 + fullOffsetX + item.x * scale;
+      const y = fullCanvas.height / 2 + fullOffsetY - item.z * scale;
+      const distance = Math.hypot((point.x - x) * rect.width / fullCanvas.width, (point.y - y) * rect.height / fullCanvas.height);
+      if (distance < best) {
+        best = distance;
+        nearest = item;
+      }
+    }
+    return nearest;
+  }
+
   function drawFullMap(state) {
     if (!fctx) return;
     const W = fullCanvas.width;
@@ -927,6 +987,7 @@ export function createMinimap(miniCanvas, fullCanvas) {
     zoomFullMap,
     panFullMap,
     findFullMapService,
+    findFastTravelTarget,
     // Slice 9 hooks (all optional for main.js; guarded reads keep old calls safe).
     setNorthUp: (v) => { northUp = v !== false; },
     toggleNorthUp: () => { northUp = !northUp; return northUp; },

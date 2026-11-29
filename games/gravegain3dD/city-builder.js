@@ -2,7 +2,7 @@
 // Strict babylon-arena.entry.js compatibility + Rotated OBB / Spatial Hash / Vault / Occlusion / Water Physics
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
-  ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS,
+  WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS,
   POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,
   getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt, getTrafficSignalPhase
 } from './city-data.js';
@@ -18,10 +18,11 @@ function mulberry32(seed) {
   };
 }
 
+export const CITY_SEED = 0;
 export const getRampHeight = () => 0;
 
-export function buildFuturisticDC(scene) {
-  const rand = mulberry32(28470420);
+export function buildFuturisticDC(scene, seed = CITY_SEED) {
+  const rand = mulberry32(seed);
   const colliders = []; // All horizontal/vertical blocking colliders (AABB + rotated OBB)
   const obbs = [];      // Subset of rotated OBB colliders
   const surfaces = [];  // Walkable floor/deck surfaces (bridges, plazas, steps)
@@ -229,6 +230,153 @@ export function buildFuturisticDC(scene) {
     return src;
   }
 
+  // ---- Spatial Chunking Pool (160m x 160m streaming chunks for 4x DC) ----
+  const CHUNK_SIZE = 160;
+  const chunks = new Map();
+  let chunkingActive = false;
+  let lastChunkViewX = Infinity;
+  let lastChunkViewZ = Infinity;
+
+  function registerChunkMesh(mesh, x, z) {
+    if (!chunkingActive) return;
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
+    const k = `${cx},${cz}`;
+    let ch = chunks.get(k);
+    if (!ch) {
+      ch = { cx, cz, x: (cx + 0.5) * CHUNK_SIZE, z: (cz + 0.5) * CHUNK_SIZE, meshes: [], active: true };
+      chunks.set(k, ch);
+    }
+    ch.meshes.push(mesh);
+  }
+
+  function chunkHash(s, cx, cz) {
+    let h = (s | 0) ^ Math.imul(cx | 0, 374761393) ^ Math.imul(cz | 0, 668265263);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return (h ^ (h >>> 16)) >>> 0;
+  }
+
+  function isCoreChunk(cx, cz) {
+    const x0 = cx * CHUNK_SIZE;
+    const x1 = x0 + CHUNK_SIZE;
+    const z0 = cz * CHUNK_SIZE;
+    const z1 = z0 + CHUNK_SIZE;
+    return x1 >= WORLD_BOUNDS.minX && x0 <= WORLD_BOUNDS.maxX &&
+           z1 >= WORLD_BOUNDS.minZ && z0 <= WORLD_BOUNDS.maxZ;
+  }
+
+  function generateOuterChunk(cx, cz) {
+    const k = `${cx},${cz}`;
+    const x0 = cx * CHUNK_SIZE;
+    const z0 = cz * CHUNK_SIZE;
+    const midX = x0 + CHUNK_SIZE * 0.5;
+    const midZ = z0 + CHUNK_SIZE * 0.5;
+    const crand = mulberry32(chunkHash(seed, cx, cz));
+    const ch = { cx, cz, x: midX, z: midZ, meshes: [], active: true, isOuter: true };
+    const pushM = (m) => { ch.meshes.push(m); return m; };
+
+    // Ground & cross avenues
+    pushM(addBox(M.ground, midX, -0.05, midZ, CHUNK_SIZE, 0.08, CHUNK_SIZE));
+    pushM(addBox(M.sidewalk, midX, 0.05, midZ, CHUNK_SIZE, 0.12, 16));
+    pushM(addBox(M.asphalt, midX, 0.11, midZ, CHUNK_SIZE, 0.12, 12));
+    pushM(addBox(M.sidewalk, midX, 0.05, midZ, 16, 0.12, CHUNK_SIZE));
+    pushM(addBox(M.asphalt, midX, 0.11, midZ, 12, 0.12, CHUNK_SIZE));
+
+    // 4 quadrants: DC neoclassical blocks, brick rowhouses, or pocket parks
+    const qOff = CHUNK_SIZE * 0.25;
+    const quads = [
+      [midX - qOff, midZ - qOff],
+      [midX + qOff, midZ - qOff],
+      [midX - qOff, midZ + qOff],
+      [midX + qOff, midZ + qOff]
+    ];
+    for (const [qx, qz] of quads) {
+      const roll = crand();
+      if (roll < 0.22) {
+        // Pocket Park with trees / cherry blossoms
+        pushM(addBox(M.grass, qx, 0.04, qz, 54, 0.08, 54));
+        const isBlossom = crand() < 0.35;
+        for (let t = 0; t < 4; t++) {
+          const tx = qx + (crand() - 0.5) * 38;
+          const tz = qz + (crand() - 0.5) * 38;
+          pushM(addCyl(M.trunk, tx, 2.2, tz, 0.5, 4.4));
+          pushM(addSphere(isBlossom ? M.blossom : M.foliage, tx, 5.2, tz, 4.5, 3.6, 4.5));
+        }
+      } else if (roll < 0.58) {
+        // DC Brick Rowhouses
+        for (const rx of [-15, 15]) {
+          for (const rz of [-14, 14]) {
+            const h = 10 + crand() * 10;
+            pushM(addBox(M.brickNeo, qx + rx, h * 0.5, qz + rz, 20, h, 20));
+            pushM(addBox(M.marbleDark, qx + rx, h + 0.6, qz + rz, 21, 1.2, 21));
+          }
+        }
+      } else {
+        // Neoclassical Federal / Office Building
+        const h = 16 + crand() * 26;
+        const w = 36 + crand() * 14;
+        const d = 36 + crand() * 14;
+        const matBody = crand() < 0.6 ? M.marble : M.concrete;
+        pushM(addBox(matBody, qx, h * 0.5, qz, w, h, d));
+        pushM(addBox(M.marbleDark, qx, h + 1.0, qz, w + 1.5, 2.0, d + 1.5));
+        pushM(addBox(M.neonCyan, qx, h + 2.2, qz, w * 0.7, 0.4, d * 0.7));
+      }
+      // Corner streetlight
+      pushM(addCyl(M.steel, qx - 24, 3.5, qz - 24, 0.25, 7.0));
+      pushM(addBox(M.lampGlow, qx - 24, 7.1, qz - 24, 0.7, 0.2, 0.7));
+    }
+
+    chunks.set(k, ch);
+  }
+
+  function updateChunks(view, detail = 0) {
+    const vx = view.x || 0;
+    const vz = view.z || 0;
+    const dxv = vx - lastChunkViewX;
+    const dzv = vz - lastChunkViewZ;
+    if (dxv * dxv + dzv * dzv < 400) return; // Update when camera moves > 20m
+    lastChunkViewX = vx;
+    lastChunkViewZ = vz;
+
+    const baseRadius = detail > 0 ? 480 : 380;
+    const onSq = baseRadius * baseRadius;
+    const offSq = (baseRadius + 50) * (baseRadius + 50);
+    const unloadSq = (baseRadius + 240) * (baseRadius + 240);
+
+    // Lazily generate outer DC chunks within active radius
+    const cRad = Math.ceil(baseRadius / CHUNK_SIZE);
+    const vcx = Math.floor(vx / CHUNK_SIZE);
+    const vcz = Math.floor(vz / CHUNK_SIZE);
+    for (let cx = vcx - cRad; cx <= vcx + cRad; cx++) {
+      for (let cz = vcz - cRad; cz <= vcz + cRad; cz++) {
+        const k = `${cx},${cz}`;
+        if (chunks.has(k) || isCoreChunk(cx, cz)) continue;
+        const midX = (cx + 0.5) * CHUNK_SIZE;
+        const midZ = (cz + 0.5) * CHUNK_SIZE;
+        const dSq = (midX - vx) * (midX - vx) + (midZ - vz) * (midZ - vz);
+        if (dSq <= onSq) generateOuterChunk(cx, cz);
+      }
+    }
+
+    for (const [k, ch] of chunks.entries()) {
+      const dx = ch.x - vx;
+      const dz = ch.z - vz;
+      const dSq = dx * dx + dz * dz;
+      if (ch.isOuter && dSq > unloadSq) {
+        for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].dispose();
+        chunks.delete(k);
+        continue;
+      }
+      if (ch.active && dSq > offSq) {
+        ch.active = false;
+        for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(false);
+      } else if (!ch.active && dSq < onSq) {
+        ch.active = true;
+        for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(true);
+      }
+    }
+  }
+
   const landscapedGround = [];
   let instCount = 0;
   function addBox(material, x, y, z, w, h, d, rotY = 0, collide = false, meta = {}) {
@@ -239,6 +387,7 @@ export function buildFuturisticDC(scene) {
     if (material === M.grass || material === M.blossomGround) landscapedGround.push({ x, z, w, d });
     m.isPickable = false;
     m.freezeWorldMatrix();
+    registerChunkMesh(m, x, z);
     if (collide) {
       if (Math.abs(rotY) >= 0.001) {
         addOBB(x, z, w * 0.5, d * 0.5, rotY, y - h * 0.5, y + h * 0.5, meta);
@@ -255,6 +404,7 @@ export function buildFuturisticDC(scene) {
     m.scaling.set(diam, h, diam);
     m.isPickable = false;
     m.freezeWorldMatrix();
+    registerChunkMesh(m, x, z);
     if (collide) {
       addAABBCollider(x, y, z, diam, h, diam, meta);
     }
@@ -267,6 +417,7 @@ export function buildFuturisticDC(scene) {
     m.scaling.set(sx, sy, sz);
     m.isPickable = false;
     m.freezeWorldMatrix();
+    registerChunkMesh(m, x, z);
     return m;
   }
 
@@ -293,82 +444,85 @@ export function buildFuturisticDC(scene) {
     return m;
   }
 
-  // ---- 1. Base Ground, 6 Distinct Biome Plates & Curved Water Bodies ----
-  const baseGround = BABYLON.MeshBuilder.CreateGround('base-ground', { width: 520, height: 500 }, scene);
+  // ---- 1. Base Ground, Distinct Biome Plates & Curved Water Bodies (4x Massive DC) ----
+  const baseGround = BABYLON.MeshBuilder.CreateGround('base-ground', { width: 2050, height: 1900 }, scene);
   baseGround.material = M.ground;
   baseGround.position.set(0, -0.06, 0);
   baseGround.isPickable = false;
   baseGround.freezeWorldMatrix();
 
-  // Distinct ground plates for each 2847 biome (carefully kept clear of curved Potomac & Reflecting Pool)
+  // Distinct ground plates for each 2847 biome (scaled to 4x DC, clear of curved Potomac & Reflecting Pool)
   // (1) Eco-Mall & Executive Quarter Lawns
-  addBox(M.grass, -15, 0.015, 0, 270, 0.07, 68);
-  addBox(M.grass, -17, 0.015, 78, 66, 0.07, 68);
+  addBox(M.grass, -60, 0.015, 0, 1080, 0.07, 272);
+  addBox(M.grass, -68, 0.015, 312, 264, 0.07, 272);
   // (2) Capitol Marble Plaza
-  addBox(M.capitolPlaza, 168, 0.015, 0, 96, 0.07, 92);
+  addBox(M.capitolPlaza, 672, 0.015, 0, 384, 0.07, 368);
   // (3) K Street Neon Arcology Wet Cyber-Grid
-  addBox(M.arcologyFloor, 56, 0.014, 166, 336, 0.07, 96);
+  addBox(M.arcologyFloor, 224, 0.014, 664, 1344, 0.07, 384);
   // (4) Georgetown Canal Quarter Cobblestone
-  addBox(M.cobble, -171, 0.014, 126, 118, 0.07, 176);
+  addBox(M.cobble, -684, 0.014, 504, 472, 0.07, 704);
   // (5) Tidal Basin Blossom Bio-Dome Promenade (north of curved Potomac)
-  addBox(M.blossomGround, -46, 0.015, -74, 130, 0.07, 66);
+  addBox(M.blossomGround, TIDAL_BASIN.x, 0.015, TIDAL_BASIN.z + 16, 480, 0.07, 240);
   // (6) Neo-Pentagon Fortified Defense Deck (south of South Bank Pkwy)
-  addBox(M.armorDeck, -122, 0.015, -175, 200, 0.07, 76);
+  addBox(M.armorDeck, -488, 0.015, -700, 800, 0.07, 304);
   // (7) Pad 420 Spaceport Blast Concrete
-  addBox(M.blastPad, 128, 0.015, -168, 196, 0.07, 88);
+  addBox(M.blastPad, 512, 0.015, -672, 784, 0.07, 352);
 
-  // Reflecting Pool (shortened west end to x=-108 so Lincoln Circle at (-146,0) stays clean)
-  addBox(M.marbleDark, -68, 0.055, 0, 84, 0.13, 14);
-  addBox(M.water, -68, 0.11, 0, 80, 0.12, 11);
-  addBox(M.neonCyan, -68, 0.16, 6.2, 80, 0.08, 0.35);
-  addBox(M.neonCyan, -68, 0.16, -6.2, 80, 0.08, 0.35);
+  // Reflecting Pool (driven by REFLECTING_POOL from city-data.js)
+  {
+    const rpW = REFLECTING_POOL.x1 - REFLECTING_POOL.x0;
+    const rpD = REFLECTING_POOL.z1 - REFLECTING_POOL.z0;
+    const rpCx = (REFLECTING_POOL.x0 + REFLECTING_POOL.x1) * 0.5;
+    const rpCz = (REFLECTING_POOL.z0 + REFLECTING_POOL.z1) * 0.5;
+    addBox(M.marbleDark, rpCx, 0.055, rpCz, rpW + 8, 0.13, rpD + 4);
+    addBox(M.water, rpCx, 0.11, rpCz, rpW, 0.12, rpD);
+    addBox(M.neonCyan, rpCx, 0.16, rpCz + rpD * 0.5 + 0.8, rpW, 0.08, 0.5);
+    addBox(M.neonCyan, rpCx, 0.16, rpCz - rpD * 0.5 - 0.8, rpW, 0.08, 0.5);
+  }
 
   // Tidal Basin circular water body + Jefferson Bio-Dome island causeway
-  addCyl(M.marbleDark, TIDAL_BASIN.x, 0.05, TIDAL_BASIN.z, TIDAL_BASIN.radius * 2 + 4, 0.12);
+  addCyl(M.marbleDark, TIDAL_BASIN.x, 0.05, TIDAL_BASIN.z, TIDAL_BASIN.radius * 2 + 8, 0.12);
   addCyl(M.water, TIDAL_BASIN.x, 0.10, TIDAL_BASIN.z, TIDAL_BASIN.radius * 2, 0.12);
   // North-side pedestrian causeway across Tidal Basin to Jefferson Rotunda
-  addBox(M.marbleDark, -46, 0.22, -64, 7.5, 0.36, 26);
-  addSurfaceBox(-46, 0.22, -64, 7.5, 0.36, 26, 0, { kind: 'bridge' });
-  registerBridgeFootprint(-46, -64, 4.0, 14, 0);
+  {
+    const causewayZ = (TIDAL_BASIN.z + TIDAL_BASIN.islandZ) * 0.5 + 28;
+    const causewayLen = Math.max(40, TIDAL_BASIN.radius * 1.15);
+    addBox(M.marbleDark, TIDAL_BASIN.x, 0.22, causewayZ, 12, 0.36, causewayLen);
+    addSurfaceBox(TIDAL_BASIN.x, 0.22, causewayZ, 12, 0.36, causewayLen, 0, { kind: 'bridge' });
+    registerBridgeFootprint(TIDAL_BASIN.x, causewayZ, 6.5, causewayLen * 0.5 + 2, 0);
+  }
 
-  // Georgetown Canal (Z = 66, X: -226..-126) + vaultable stone parapets + 3 footbridges
+  // Georgetown Canal + vaultable stone parapets + 4 footbridges
   {
     const cLen = GEORGETOWN_CANAL.x1 - GEORGETOWN_CANAL.x0;
     const cCx = (GEORGETOWN_CANAL.x0 + GEORGETOWN_CANAL.x1) * 0.5;
-    addBox(M.marbleDark, cCx, 0.04, GEORGETOWN_CANAL.z, cLen + 2, 0.12, GEORGETOWN_CANAL.halfW * 2 + 1.8);
+    addBox(M.marbleDark, cCx, 0.04, GEORGETOWN_CANAL.z, cLen + 4, 0.12, GEORGETOWN_CANAL.halfW * 2 + 2.4);
     addBox(M.water, cCx, 0.09, GEORGETOWN_CANAL.z, cLen, 0.14, GEORGETOWN_CANAL.halfW * 2);
-    // Canal footbridges at X = -196, -152, -132 (exempt from water)
-    const canalBridges = [-196, -152, -132];
-    for (const bx of canalBridges) {
-      addBox(M.brickNeo, bx, 0.28, GEORGETOWN_CANAL.z, 5.2, 0.32, 6.8);
-      addSurfaceBox(bx, 0.28, GEORGETOWN_CANAL.z, 5.2, 0.32, 6.8, 0, { kind: 'bridge' });
-      registerBridgeFootprint(bx, GEORGETOWN_CANAL.z, 2.8, 3.6, 0);
-      addBox(M.neonPink, bx - 2.4, 0.72, GEORGETOWN_CANAL.z, 0.25, 0.65, 6.8, 0, true, { kind: 'railing', vaultable: true });
-      addBox(M.neonPink, bx + 2.4, 0.72, GEORGETOWN_CANAL.z, 0.25, 0.65, 6.8, 0, true, { kind: 'railing', vaultable: true });
-    }
-    // Vaultable canal parapets between bridges & roads
-    const parapetSpans = [[-225, -200], [-192, -184], [-171, -156], [-148, -136]];
-    for (const [px0, px1] of parapetSpans) {
-      const pw = px1 - px0;
-      const pcx = (px0 + px1) * 0.5;
-      addBox(M.cobble, pcx, 0.40, GEORGETOWN_CANAL.z + 3.2, pw, 0.80, 0.7, 0, true, { kind: 'parapet', vaultable: true });
-      addBox(M.cobble, pcx, 0.40, GEORGETOWN_CANAL.z - 3.2, pw, 0.80, 0.7, 0, true, { kind: 'parapet', vaultable: true });
+    const canalBridgeCount = 4;
+    for (let i = 0; i < canalBridgeCount; i++) {
+      const bx = GEORGETOWN_CANAL.x0 + cLen * ((i + 0.5) / canalBridgeCount);
+      addBox(M.brickNeo, bx, 0.28, GEORGETOWN_CANAL.z, 7.5, 0.32, GEORGETOWN_CANAL.halfW * 2 + 3.2);
+      addSurfaceBox(bx, 0.28, GEORGETOWN_CANAL.z, 7.5, 0.32, GEORGETOWN_CANAL.halfW * 2 + 3.2, 0, { kind: 'bridge' });
+      registerBridgeFootprint(bx, GEORGETOWN_CANAL.z, 4.0, GEORGETOWN_CANAL.halfW + 1.8, 0);
+      addBox(M.neonPink, bx - 3.5, 0.72, GEORGETOWN_CANAL.z, 0.3, 0.65, GEORGETOWN_CANAL.halfW * 2 + 3.2, 0, true, { kind: 'railing', vaultable: true });
+      addBox(M.neonPink, bx + 3.5, 0.72, GEORGETOWN_CANAL.z, 0.3, 0.65, GEORGETOWN_CANAL.halfW * 2 + 3.2, 0, true, { kind: 'railing', vaultable: true });
     }
   }
 
-  // Curved Potomac River (28 chained rotated segments along POTOMAC_CURVE + segmented vaultable seawalls)
-  const bridgeXs = [-178, -118, 22, 72, 124, 196];
-  const bridgeHalfWidths = [8, 9, 9, 8, 9, 8];
+  // Curved Potomac River (64 chained rotated segments along POTOMAC_CURVE + segmented vaultable seawalls)
+  const bridgeRoads = ROADS.filter(r => r.bridgeZ);
   const nearBridgeX = (x) => {
-    for (let i = 0; i < bridgeXs.length; i++) {
-      if (Math.abs(x - bridgeXs[i]) <= bridgeHalfWidths[i] + 1.5) return true;
+    for (let i = 0; i < bridgeRoads.length; i++) {
+      const br = bridgeRoads[i];
+      const bx = (br.x1 + br.x2) * 0.5;
+      if (Math.abs(x - bx) <= (br.width * 0.5 + 8)) return true;
     }
     return false;
   };
   {
-    const segCount = 28;
-    const xStart = -240;
-    const xEnd = 240;
+    const segCount = 64;
+    const xStart = -960;
+    const xEnd = 960;
     const step = (xEnd - xStart) / segCount;
     for (let i = 0; i < segCount; i++) {
       const x0 = xStart + i * step;
@@ -380,7 +534,7 @@ export function buildFuturisticDC(scene) {
       const hw = getPotomacHalfWidth(xm);
       const dx = x1 - x0;
       const dz = z1 - z0;
-      const len = Math.hypot(dx, dz) + 2.2;
+      const len = Math.hypot(dx, dz) + 4.0;
       const rotY = Math.atan2(dx, dz) - Math.PI * 0.5;
 
       // Water slab aligned along curve tangent
@@ -391,10 +545,10 @@ export function buildFuturisticDC(scene) {
         const nx = -dz / Math.hypot(dx, dz);
         const nz = dx / Math.hypot(dx, dz);
         for (const side of [-1, 1]) {
-          const sx = xm + nx * side * (hw + 0.8);
-          const sz = zm + nz * side * (hw + 0.8);
-          addBox(M.concrete, sx, 0.375, sz, len * 0.94, 0.75, 1.3, rotY, true, { kind: 'seawall', vaultable: true });
-          addBox(M.neonCyan, sx, 0.78, sz, len * 0.94, 0.1, 0.24, rotY, false);
+          const sx = xm + nx * side * (hw + 1.0);
+          const sz = zm + nz * side * (hw + 1.0);
+          addBox(M.concrete, sx, 0.375, sz, len * 0.94, 0.75, 1.5, rotY, true, { kind: 'seawall', vaultable: true });
+          addBox(M.neonCyan, sx, 0.78, sz, len * 0.94, 0.12, 0.3, rotY, false);
         }
       }
     }
@@ -582,35 +736,37 @@ export function buildFuturisticDC(scene) {
     }
   }
 
-  // ---- 3. ICONIC 2847 WASHINGTON, D.C. LANDMARKS ----
+  // ---- 3. ICONIC 2847 WASHINGTON, D.C. LANDMARKS (4x MASSIVE DC) ----
 
   // (A) THE WASHINGTON SPIRE (Center of National Mall, X=0, Z=0)
   {
-    addCyl(M.marbleDark, 0, 0.45, 0, 34, 0.9);
-    addSurfaceBox(0, 0.45, 0, 26, 0.9, 26, 0, { kind: 'plaza' });
-    addCyl(M.marble, 0, 0.72, 0, 24, 0.45);
-    addSurfaceBox(0, 0.72, 0, 18, 0.45, 18, 0, { kind: 'plaza' });
-    addBox(M.marble, 0, 38, 0, 7.6, 74, 7.6, 0, true, { kind: 'landmark', vaultable: false });
-    addBox(M.neonCyan, 0, 39, 3.88, 0.55, 70, 0.15);
-    addBox(M.neonCyan, 0, 39, -3.88, 0.55, 70, 0.15);
-    addBox(M.neonCyan, 3.88, 39, 0, 0.15, 70, 0.55);
-    addBox(M.neonCyan, -3.88, 39, 0, 0.15, 70, 0.55);
-    addBox(M.marble, 0, 77, 0, 6.2, 4.5, 6.2);
-    addBox(M.marble, 0, 81, 0, 4.2, 4.5, 4.2);
-    addBox(M.neonCyan, 0, 85, 0, 2.2, 4.0, 2.2);
-    addBox(M.neonGold, 0, 88.5, 0, 0.8, 3.5, 0.8);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      addCyl(M.steel, Math.cos(a) * 15, 4.2, Math.sin(a) * 15, 0.2, 7.2);
-      addBox(M.neonCyan, Math.cos(a) * 15 + 0.6, 7.2, Math.sin(a) * 15, 1.3, 0.7, 0.08);
+    addCyl(M.marbleDark, 0, 0.45, 0, 56, 0.9);
+    addSurfaceBox(0, 0.45, 0, 44, 0.9, 44, 0, { kind: 'plaza' });
+    addCyl(M.marble, 0, 0.72, 0, 38, 0.45);
+    addSurfaceBox(0, 0.72, 0, 30, 0.45, 30, 0, { kind: 'plaza' });
+    // Tall 115m Obelisk Shaft
+    addBox(M.marble, 0, 58, 0, 11, 114, 11, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.neonCyan, 0, 58, 5.6, 0.7, 108, 0.2);
+    addBox(M.neonCyan, 0, 58, -5.6, 0.7, 108, 0.2);
+    addBox(M.neonCyan, 5.6, 58, 0, 0.2, 108, 0.7);
+    addBox(M.neonCyan, -5.6, 58, 0, 0.2, 108, 0.7);
+    // Pyramidion Apex
+    addBox(M.marble, 0, 117.5, 0, 8.8, 5.5, 8.8);
+    addBox(M.marble, 0, 122.5, 0, 6.0, 5.0, 6.0);
+    addBox(M.neonCyan, 0, 127, 0, 3.2, 4.5, 3.2);
+    addBox(M.neonGold, 0, 131, 0, 1.1, 4.0, 1.1);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      addCyl(M.steel, Math.cos(a) * 24, 5.0, Math.sin(a) * 24, 0.25, 9.0);
+      addBox(M.neonCyan, Math.cos(a) * 24 + 0.8, 8.8, Math.sin(a) * 24, 1.8, 0.9, 0.1);
     }
-    const ring1 = BABYLON.MeshBuilder.CreateTorus('spire-ring-1', { diameter: 14, thickness: 0.45, tessellation: 28 }, scene);
+    const ring1 = BABYLON.MeshBuilder.CreateTorus('spire-ring-1', { diameter: 20, thickness: 0.55, tessellation: 28 }, scene);
     ring1.material = M.neonCyan;
-    ring1.position.set(0, 52, 0);
+    ring1.position.set(0, 78, 0);
     ring1.isPickable = false;
-    const ring2 = BABYLON.MeshBuilder.CreateTorus('spire-ring-2', { diameter: 18, thickness: 0.35, tessellation: 28 }, scene);
+    const ring2 = BABYLON.MeshBuilder.CreateTorus('spire-ring-2', { diameter: 26, thickness: 0.45, tessellation: 28 }, scene);
     ring2.material = M.neonGold;
-    ring2.position.set(0, 64, 0);
+    ring2.position.set(0, 96, 0);
     ring2.isPickable = false;
     animated.push((t) => {
       ring1.rotation.x = Math.sin(t * 0.7) * 0.35;
@@ -620,170 +776,169 @@ export function buildFuturisticDC(scene) {
     });
   }
 
-  // (B) THE NEO-CAPITOL DOME (East End of Mall, X=158, Z=0 — trimmed to Z: -32..32, clear of Constitution/Independence)
+  // (B) THE US CAPITOL DOME + SENATE/HOUSE WINGS (East End of Mall, X=632, Z=0)
   {
-    const cx = 158, cz = 0;
-    addBox(M.marbleDark, cx, 0.85, cz, 40, 1.7, 64, 0, true, { kind: 'plaza', vaultable: true });
-    addSurfaceBox(cx, 0.85, cz, 40, 1.7, 64, 0, { kind: 'plaza' });
-    addBox(M.marble, cx, 8.2, cz, 24, 13, 56, 0, true, { kind: 'landmark', vaultable: false });
-    for (let z = -25; z <= 25; z += 5.0) {
-      addCyl(M.marble, cx - 13.5, 8.2, cz + z, 1.1, 12.5);
+    const cx = 632, cz = 0;
+    addBox(M.marbleDark, cx, 0.85, cz, 76, 1.7, 148, 0, true, { kind: 'plaza', vaultable: true });
+    addSurfaceBox(cx, 0.85, cz, 76, 1.7, 148, 0, { kind: 'plaza' });
+    // Central Building + North (Senate) & South (House) Wings
+    addBox(M.marble, cx, 10.5, cz, 42, 18, 60, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, cx + 4, 9.0, cz - 50, 34, 15, 36, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, cx + 4, 9.0, cz + 50, 34, 15, 36, 0, true, { kind: 'landmark', vaultable: false });
+    // West Facade Colonnade
+    for (let z = -62; z <= 62; z += 7.5) {
+      addCyl(M.marble, cx - 22.5, 10.0, cz + z, 1.5, 17.5);
     }
-    addBox(M.neonGold, cx - 12.4, 15.0, cz, 0.5, 0.45, 56);
-    addBox(M.neonCyan, cx, 15.0, cz, 25, 0.35, 56.8);
-    addCyl(M.marble, cx, 21, cz, 22, 12);
+    addBox(M.neonGold, cx - 21.2, 19.5, cz, 0.7, 0.6, 136);
+    addBox(M.neonCyan, cx, 19.5, cz, 44, 0.45, 62);
+    // Drum + Peristyle Columns + Dome
+    addCyl(M.marble, cx, 29, cz, 34, 18);
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      addCyl(M.marble, cx + Math.cos(a) * 16.5, 29, cz + Math.sin(a) * 16.5, 1.1, 17);
+      addBox(M.neonCyan, cx + Math.cos(a) * 17.0, 29, cz + Math.sin(a) * 17.0, 0.3, 15, 0.3);
+    }
+    addCyl(M.marble, cx, 41, cz, 28.0, 8.0);
+    addSphere(M.marble, cx, 45, cz, 29.0, 26, 29.0);
+    const domeRing = BABYLON.MeshBuilder.CreateTorus('capitol-halo', { diameter: 33, thickness: 0.55, tessellation: 32 }, scene);
+    domeRing.material = M.neonCyan;
+    domeRing.position.set(cx, 44, cz);
+    domeRing.isPickable = false;
+    addCyl(M.marble, cx, 60, cz, 8.0, 8.0);
+    addCyl(M.neonGold, cx, 60, cz, 6.2, 6.2);
+    addCyl(M.steel, cx, 71, cz, 0.9, 16);
+    addSphere(M.neonCyan, cx, 80, cz, 2.4, 2.4, 2.4);
+    // Grand West Steps
+    for (let s = 0; s < 6; s++) {
+      const stepY = 0.2 + (5 - s) * 0.30;
+      const sx = cx - 39 - s * 1.8;
+      addBox(M.marble, sx, stepY * 0.5, cz, 2.0, stepY, 36);
+      addSurfaceBox(sx, stepY * 0.5, cz, 2.0, stepY, 36, 0, { kind: 'steps' });
+    }
+  }
+
+  // (C) LINCOLN MEMORIAL (Inside Lincoln Circle, X=-584, Z=0)
+  {
+    const lx = -584, lz = 0;
+    addBox(M.marbleDark, lx, 1.0, lz, 38, 2.0, 54, 0, true, { kind: 'plaza', vaultable: true });
+    addSurfaceBox(lx, 1.0, lz, 38, 2.0, 54, 0, { kind: 'plaza' });
+    for (let s = 0; s < 6; s++) {
+      const stepY = 0.22 + (5 - s) * 0.34;
+      const sx = lx + 20.5 + s * 1.8;
+      addBox(M.marble, sx, stepY * 0.5, lz, 2.0, stepY, 28);
+      addSurfaceBox(sx, stepY * 0.5, lz, 2.0, stepY, 28, 0, { kind: 'steps' });
+    }
+    addBox(M.marble, lx - 3, 11.0, lz, 20, 17, 36, 0, true, { kind: 'landmark', vaultable: false });
+    for (let z = -22; z <= 22; z += 5.5) {
+      addCyl(M.marble, lx + 14.5, 11.2, lz + z, 1.6, 17.5);
+      addCyl(M.marble, lx - 15.5, 11.2, lz + z, 1.6, 17.5);
+    }
+    addBox(M.marble, lx, 21.0, lz, 36, 3.4, 52);
+    addBox(M.neonGold, lx + 18.2, 20.8, lz, 0.4, 1.0, 48);
+    addBox(M.marble, lx, 24.0, lz, 28, 2.6, 42);
+    addBox(M.marbleDark, lx + 5.0, 4.6, lz, 5.5, 3.6, 6.2);
+    addBox(M.holoBlue, lx + 5.0, 10.2, lz, 4.2, 8.0, 4.5);
+    addSphere(M.neonCyan, lx + 5.0, 15.2, lz, 2.2, 2.4, 2.2);
+  }
+
+  // (D) THE WHITE HOUSE / EXECUTIVE CITADEL (X=-68, Z=312)
+  {
+    const wx = -68, wz = 312;
+    addBox(M.marble, wx, 8.5, wz, 54, 17, 30, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, wx - 36, 5.5, wz, 22, 11, 18, 0, true, { kind: 'landmark', vaultable: false });
+    addBox(M.marble, wx + 36, 5.5, wz, 22, 11, 18, 0, true, { kind: 'landmark', vaultable: false });
+    // South Semicircular Portico
+    addCyl(M.marble, wx, 8.4, wz - 16, 18, 16.4);
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI + (i / 7) * Math.PI;
+      addCyl(M.marble, wx + Math.cos(a) * 9.8, 8.4, wz - 16 + Math.sin(a) * 9.8, 1.1, 16.0);
+    }
+    // North Portico
+    for (let x = -11; x <= 11; x += 4.4) {
+      addCyl(M.marble, wx + x, 8.4, wz + 17.5, 1.1, 16.0);
+    }
+    addBox(M.marble, wx, 17.6, wz + 16, 24, 2.2, 7.5);
+    addBox(M.neonCyan, wx, 17.3, wz, 55, 0.45, 31);
+    addCyl(M.steel, wx, 22, wz, 0.35, 9);
+    addBox(M.neonGold, wx + 2.0, 25.5, wz, 4.0, 2.0, 0.16);
+    // South Lawn Fountain
+    addCyl(M.concrete, wx, 0.16, wz - 42, 18, 0.25);
+    addCyl(M.neonCyan, wx, 0.30, wz - 42, 16, 0.08);
+    // Perimeter bollards along South Gate
+    for (let x = wx - 48; x <= wx + 48; x += 8) {
+      addCyl(M.steel, x, 0.65, wz - 68, 0.45, 1.3, true, { kind: 'bollard', vaultable: true });
+      addBox(M.neonCyan, x, 1.35, wz - 68, 0.34, 0.22, 0.34);
+    }
+  }
+
+  // (E) JEFFERSON BIO-DOME ROTUNDA & CHERRY BLOSSOM TIDAL BASIN
+  {
+    const jx = TIDAL_BASIN.islandX, jz = TIDAL_BASIN.islandZ;
+    addCyl(M.marbleDark, jx, 0.75, jz, 32, 1.5, true, { kind: 'plaza', vaultable: true });
+    addSurfaceBox(jx, 0.75, jz, 26, 1.5, 26, 0, { kind: 'plaza' });
+    addCyl(M.marble, jx, 7.5, jz, 20, 12, true, { kind: 'landmark', vaultable: false });
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2;
-      addCyl(M.marble, cx + Math.cos(a) * 10.8, 21, cz + Math.sin(a) * 10.8, 0.85, 11.5);
-      addBox(M.neonCyan, cx + Math.cos(a) * 11.1, 21, cz + Math.sin(a) * 11.1, 0.25, 10, 0.25);
+      addCyl(M.marble, jx + Math.cos(a) * 12.8, 7.8, jz + Math.sin(a) * 12.8, 1.1, 12.6);
     }
-    addCyl(M.marble, cx, 29, cz, 18.0, 5.5);
-    addSphere(M.marble, cx, 32, cz, 19.0, 18, 19.0);
-    const domeRing = BABYLON.MeshBuilder.CreateTorus('capitol-halo', { diameter: 21.5, thickness: 0.4, tessellation: 32 }, scene);
-    domeRing.material = M.neonCyan;
-    domeRing.position.set(cx, 31.5, cz);
-    domeRing.isPickable = false;
-    addCyl(M.marble, cx, 42.5, cz, 5.5, 5.5);
-    addCyl(M.neonGold, cx, 42.5, cz, 4.2, 4.2);
-    addCyl(M.steel, cx, 50, cz, 0.6, 12);
-    addSphere(M.neonCyan, cx, 56.5, cz, 1.8, 1.8, 1.8);
-    // Grand West Steps (walkable surfaces <= 0.42m per step!)
-    for (let s = 0; s < 5; s++) {
-      const stepY = 0.2 + (4 - s) * 0.34;
-      const sx = cx - 20.8 - s * 1.4;
-      addBox(M.marble, sx, stepY * 0.5, cz, 1.6, stepY, 22);
-      addSurfaceBox(sx, stepY * 0.5, cz, 1.6, stepY, 22, 0, { kind: 'steps' });
-    }
-  }
+    addSphere(M.marble, jx, 14.5, jz, 23, 15, 23);
+    addBox(M.neonPink, jx, 14.2, jz, 24, 0.4, 24);
 
-  // (C) LINCOLN CYBER-MEMORIAL (Inside Lincoln Circle, X=-146, Z=0)
-  {
-    const lx = -146, lz = 0;
-    addBox(M.marbleDark, lx, 1.0, lz, 22, 2.0, 30, 0, true, { kind: 'plaza', vaultable: true });
-    addSurfaceBox(lx, 1.0, lz, 22, 2.0, 30, 0, { kind: 'plaza' });
-    for (let s = 0; s < 5; s++) {
-      const stepY = 0.22 + (4 - s) * 0.38;
-      const sx = lx + 11.8 + s * 1.3;
-      addBox(M.marble, sx, stepY * 0.5, lz, 1.5, stepY, 16);
-      addSurfaceBox(sx, stepY * 0.5, lz, 1.5, stepY, 16, 0, { kind: 'steps' });
-    }
-    addBox(M.marble, lx - 2, 8.6, lz, 12, 12.5, 20, 0, true, { kind: 'landmark', vaultable: false });
-    for (let z = -12; z <= 12; z += 4.8) {
-      addCyl(M.marble, lx + 8.5, 8.8, lz + z, 1.2, 13.0);
-      addCyl(M.marble, lx - 9.2, 8.8, lz + z, 1.2, 13.0);
-    }
-    addBox(M.marble, lx, 16.4, lz, 21, 2.6, 29);
-    addBox(M.neonGold, lx + 10.6, 16.2, lz, 0.3, 0.85, 27);
-    addBox(M.marble, lx, 18.8, lz, 16, 2.0, 23);
-    addBox(M.marbleDark, lx + 3.2, 3.8, lz, 4.0, 2.6, 4.6);
-    addBox(M.holoBlue, lx + 3.2, 8.2, lz, 3.2, 6.0, 3.4);
-    addSphere(M.neonCyan, lx + 3.2, 12.0, lz, 1.6, 1.8, 1.6);
-  }
-
-  // (D) THE WHITE HOUSE / EXECUTIVE CITADEL (X=-17, Z=78)
-  {
-    const wx = -17, wz = 78;
-    addBox(M.marble, wx, 6.5, wz, 34, 13, 20, 0, true, { kind: 'landmark', vaultable: false });
-    addBox(M.marble, wx - 23, 4.0, wz, 14, 8, 12, 0, true, { kind: 'landmark', vaultable: false });
-    addBox(M.marble, wx + 23, 4.0, wz, 14, 8, 12, 0, true, { kind: 'landmark', vaultable: false });
-    addCyl(M.marble, wx, 6.4, wz - 10.5, 12, 12.4);
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + (i / 6) * Math.PI;
-      addCyl(M.marble, wx + Math.cos(a) * 6.5, 6.4, wz - 10.5 + Math.sin(a) * 6.5, 0.85, 12.2);
-    }
-    for (let x = -7; x <= 7; x += 3.5) {
-      addCyl(M.marble, wx + x, 6.4, wz + 11.5, 0.85, 12.2);
-    }
-    addBox(M.marble, wx, 13.4, wz + 10.5, 16, 1.6, 5);
-    addBox(M.neonCyan, wx, 13.2, wz, 34.6, 0.35, 20.6);
-    addCyl(M.steel, wx, 17, wz, 0.25, 7);
-    addBox(M.neonGold, wx + 1.4, 19.6, wz, 2.8, 1.4, 0.12);
-    addCyl(M.concrete, wx, 0.16, wz - 25, 12, 0.22);
-    addCyl(M.neonCyan, wx, 0.28, wz - 25, 10.5, 0.06);
-    // Solid vaultable perimeter bollards & low security planters along South Gate (Z=47)
-    for (let x = -46; x <= 12; x += 6) {
-      addCyl(M.steel, x, 0.65, 47, 0.42, 1.3, true, { kind: 'bollard', vaultable: true });
-      addBox(M.neonCyan, x, 1.35, 47, 0.32, 0.2, 0.32);
-    }
-    addBox(M.marbleDark, -32, 0.55, 47, 8, 1.1, 1.2, 0, true, { kind: 'barrier', vaultable: true });
-    addBox(M.marbleDark, -2, 0.55, 47, 8, 1.1, 1.2, 0, true, { kind: 'barrier', vaultable: true });
-  }
-
-  // (E) JEFFERSON BIO-DOME ROTUNDA & CHERRY BLOSSOM TIDAL BASIN (X=-46, Z=-97)
-  {
-    const jx = -46, jz = -97;
-    addCyl(M.marbleDark, jx, 0.75, jz, 20, 1.5, true, { kind: 'plaza', vaultable: true });
-    addSurfaceBox(jx, 0.75, jz, 17, 1.5, 17, 0, { kind: 'plaza' });
-    addCyl(M.marble, jx, 5.5, jz, 12, 8.2, true, { kind: 'landmark', vaultable: false });
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      addCyl(M.marble, jx + Math.cos(a) * 8.2, 5.8, jz + Math.sin(a) * 8.2, 0.8, 8.8);
-    }
-    addSphere(M.marble, jx, 10.5, jz, 15, 10, 15);
-    addBox(M.neonPink, jx, 10.2, jz, 15.8, 0.3, 15.8);
-
-    // 2847 Tidal Basin Geodesic Bio-Dome Arch Ribs & Translucent Canopy over the Basin!
+    // 2847 Tidal Basin Geodesic Bio-Dome Arch Ribs & Translucent Canopy
+    const domeDiam = TIDAL_BASIN.radius * 2 + 18;
     for (let i = 0; i < 4; i++) {
       const rot = (i / 4) * Math.PI;
-      const arch = BABYLON.MeshBuilder.CreateTorus('biodome-arch-' + i, { diameter: 58, thickness: 0.45, tessellation: 32 }, scene);
+      const arch = BABYLON.MeshBuilder.CreateTorus('biodome-arch-' + i, { diameter: domeDiam, thickness: 0.75, tessellation: 32 }, scene);
       arch.material = M.neonPink;
-      arch.position.set(TIDAL_BASIN.x, 4, TIDAL_BASIN.z);
+      arch.position.set(TIDAL_BASIN.x, 6, TIDAL_BASIN.z);
       arch.rotation.y = rot;
       arch.rotation.x = Math.PI * 0.5;
-      arch.scaling.set(1, 0.65, 1);
+      arch.scaling.set(1, 0.55, 1);
       arch.isPickable = false;
       arch.freezeWorldMatrix();
     }
-    addSphere(M.holoPink, TIDAL_BASIN.x, 4, TIDAL_BASIN.z, 57, 36, 57);
 
-    // 20 Glowing Cherry Blossom Trees ringing the Tidal Basin + vaultable blossom planters
-    for (let i = 0; i < 20; i++) {
-      const a = (i / 20) * Math.PI * 2;
-      const r = 27.5 + (i % 2) * 3.5;
-      const tx = -46 + Math.cos(a) * r;
-      const tz = -78 + Math.sin(a) * r;
-      if (tz < -102 || tz > -46) continue;
-      addCyl(M.trunk, tx, 2.2, tz, 0.55, 4.4);
-      addSphere(M.blossom, tx, 5.2, tz, 4.6, 3.2, 4.6);
-      addSphere(M.neonPink, tx + 0.9, 5.8, tz - 0.6, 2.4, 2.0, 2.4);
-      if (i % 3 === 0) {
-        addBox(M.marbleDark, tx, 0.42, tz, 2.6, 0.84, 2.6, 0, true, { kind: 'planter', vaultable: true });
+    // 40 Glowing Cherry Blossom Trees ringing the Tidal Basin
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const r = TIDAL_BASIN.radius + 7 + (i % 3) * 5.0;
+      const tx = TIDAL_BASIN.x + Math.cos(a) * r;
+      const tz = TIDAL_BASIN.z + Math.sin(a) * r;
+      addCyl(M.trunk, tx, 2.4, tz, 0.6, 4.8);
+      addSphere(M.blossom, tx, 5.6, tz, 5.2, 3.6, 5.2);
+      addSphere(M.neonPink, tx + 1.0, 6.2, tz - 0.8, 2.8, 2.2, 2.8);
+      if (i % 4 === 0) {
+        addBox(M.marbleDark, tx, 0.42, tz, 2.8, 0.84, 2.8, 0, true, { kind: 'planter', vaultable: true });
       }
     }
   }
 
-  // (F) THE NEO-PENTAGON (True 5-sided Rotated OBBs at X=-76, Z=-168, clear of South Bank Pkwy Z=-140)
+  // (F) THE NEO-PENTAGON (True 5-sided Rotated OBBs at X=-304, Z=-672)
   {
-    const px = -76, pz = -168;
+    const px = -304, pz = -672;
     const sides = 5;
-    const outerR = 20;
-    const innerR = 11;
+    const outerR = 46;
+    const innerR = 26;
     for (let i = 0; i < sides; i++) {
       const a1 = (i / sides) * Math.PI * 2 - Math.PI / 2;
       const a2 = ((i + 1) / sides) * Math.PI * 2 - Math.PI / 2;
       const mx = px + (Math.cos(a1) + Math.cos(a2)) * 0.5 * outerR;
       const mz = pz + (Math.sin(a1) + Math.sin(a2)) * 0.5 * outerR;
       const rot = Math.atan2(Math.cos(a2) - Math.cos(a1), Math.sin(a2) - Math.sin(a1));
-      const edgeLen = 2 * outerR * Math.sin(Math.PI / sides) + 3.2;
-      // True rotated OBB walls!
-      addBox(M.pentagonWall, mx, 6.0, mz, 5.8, 12, edgeLen, rot, true, { kind: 'pentagon_wall', vaultable: false });
-      addBox(M.neonOrange, mx, 12.2, mz, 6.1, 0.35, edgeLen, rot);
+      const edgeLen = 2 * outerR * Math.sin(Math.PI / sides) + 6.0;
+      addBox(M.pentagonWall, mx, 8.0, mz, 9.0, 16, edgeLen, rot, true, { kind: 'pentagon_wall', vaultable: false });
+      addBox(M.neonOrange, mx, 16.2, mz, 9.4, 0.45, edgeLen, rot);
       const imx = px + (Math.cos(a1) + Math.cos(a2)) * 0.5 * innerR;
       const imz = pz + (Math.sin(a1) + Math.sin(a2)) * 0.5 * innerR;
-      const iLen = 2 * innerR * Math.sin(Math.PI / sides) + 1.8;
-      addBox(M.steel, imx, 4.5, imz, 3.4, 9, iLen, rot, true, { kind: 'pentagon_inner', vaultable: false });
+      const iLen = 2 * innerR * Math.sin(Math.PI / sides) + 3.0;
+      addBox(M.steel, imx, 6.0, imz, 5.2, 12, iLen, rot, true, { kind: 'pentagon_inner', vaultable: false });
     }
-    addCyl(M.steel, px, 9, pz, 6, 18, true, { kind: 'landmark', vaultable: false });
-    const radar = BABYLON.MeshBuilder.CreateBox('pentagon-radar', { width: 8.5, height: 1.5, depth: 0.55 }, scene);
+    addCyl(M.steel, px, 12, pz, 10, 24, true, { kind: 'landmark', vaultable: false });
+    const radar = BABYLON.MeshBuilder.CreateBox('pentagon-radar', { width: 14, height: 2.2, depth: 0.8 }, scene);
     radar.material = M.neonOrange;
-    radar.position.set(px, 19.2, pz);
+    radar.position.set(px, 25.5, pz);
     radar.isPickable = false;
     animated.push((t) => { radar.rotation.y = t * 1.4; });
-    // Vaultable defense jersey barriers flanking South Bank entrance
-    for (const bx of [-96, -84, -68, -56]) {
-      addBox(M.concrete, bx, 0.55, -148.5, 5.2, 1.1, 1.1, 0, true, { kind: 'jersey_barrier', vaultable: true });
-      addBox(M.neonOrange, bx, 1.12, -148.5, 5.2, 0.12, 0.25);
-    }
   }
 
   // (G) LUCKYSTARSHIP 420 MEMORIAL LAUNCHPAD & ORBITAL TETHER BASE (X=158, Z=-167)
@@ -998,18 +1153,19 @@ export function buildFuturisticDC(scene) {
     addSphere(site.color, site.x, 3.4, site.z, 1.1, 1.1, 1.1);
   }
 
-  // ---- 4. ELEVATED MAG-RAIL MONORAIL ALONG K STREET (Z = 118) ----
+  // ---- 4. ELEVATED MAG-RAIL MONORAIL ALONG K STREET (Z = 472) ----
   {
     const railY = 10.5;
-    addBox(M.steel, 0, railY, 118, 390, 1.1, 2.2);
-    addBox(M.neonCyan, 0, railY + 0.6, 118, 390, 0.16, 1.8);
-    for (let x = -180; x <= 180; x += 40) {
-      if (Math.abs(x - (-118)) < 16) continue; // Keep Washington Circle clear
-      addBox(M.concrete, x, railY * 0.5, 110.2, 1.6, railY, 1.6, 0, true, { kind: 'pillar', vaultable: false });
-      addBox(M.steel, x, railY - 0.5, 114, 1.4, 1.1, 9.2);
+    const kz = 472;
+    addBox(M.steel, 0, railY, kz, 1560, 1.1, 2.2);
+    addBox(M.neonCyan, 0, railY + 0.6, kz, 1560, 0.16, 1.8);
+    for (let x = -720; x <= 720; x += 60) {
+      if (Math.abs(x - (-472)) < 36) continue; // Keep Washington Circle clear
+      addBox(M.concrete, x, railY * 0.5, kz - 7.8, 1.6, railY, 1.6, 0, true, { kind: 'pillar', vaultable: false });
+      addBox(M.steel, x, railY - 0.5, kz - 4.0, 1.4, 1.1, 9.2);
     }
     const trainRoot = new BABYLON.TransformNode('magrail-train', scene);
-    trainRoot.position.set(0, railY + 1.8, 118);
+    trainRoot.position.set(0, railY + 1.8, kz);
     for (let c = -1; c <= 1; c++) {
       const car = BABYLON.MeshBuilder.CreateBox('mcar' + c, { width: 11, height: 2.6, depth: 2.5 }, scene);
       car.material = M.marble;
@@ -1023,11 +1179,12 @@ export function buildFuturisticDC(scene) {
       strip.parent = trainRoot;
     }
     animated.push((t) => {
-      trainRoot.position.x = Math.sin(t * 0.16) * 175;
+      trainRoot.position.x = Math.sin(t * 0.08) * 700;
     });
   }
 
   // ---- 5. PROCEDURAL 2847 BIOME-STYLED DC SKYLINE & NEIGHBORHOODS ----
+  chunkingActive = true;
   const neonPalette = [M.neonCyan, M.neonGold, M.neonPink, M.neonPurple, M.neonGreen];
   const winPalette = [M.winCyan, M.winGold, M.winPink];
   const slice6Towers = []; // Slice 6 registry (record-only: no RNG consumed here)
@@ -1273,26 +1430,26 @@ export function buildFuturisticDC(scene) {
   }
 
   // ---- 6. NATIONAL MALL TREES, SOLID VAULTABLE BENCHES & PLANTERS ----
-  for (let x = -100; x <= 105; x += 22) {
-    if (Math.abs(x) < 22) continue;
-    for (const z of [-24, 24]) {
-      if (x > 28 && x < 76) continue;
-      addCyl(M.trunk, x, 2.0, z, 0.5, 4.0, true, { kind: 'tree', vaultable: false });
-      addSphere(M.foliage, x, 5.2, z, 4.4, 3.8, 4.4);
-      // Solid vaultable Mall bench (0.75m height, collide=true)
-      addBox(M.steel, x + 4.5, 0.38, z + (z > 0 ? -2.2 : 2.2), 2.8, 0.76, 0.9, 0, true, { kind: 'bench', vaultable: true });
-      addBox(M.neonCyan, x + 4.5, 0.78, z + (z > 0 ? -2.2 : 2.2), 2.8, 0.08, 0.2);
+  for (let x = -440; x <= 480; x += 44) {
+    if (Math.abs(x) < 42) continue;
+    for (const z of [-96, 96]) {
+      addCyl(M.trunk, x, 2.0, z, 0.55, 4.2, true, { kind: 'tree', vaultable: false });
+      addSphere(M.foliage, x, 5.4, z, 4.8, 4.0, 4.8);
+      // Solid vaultable Mall bench (0.76m height, collide=true)
+      addBox(M.steel, x + 5.0, 0.38, z + (z > 0 ? -2.5 : 2.5), 3.0, 0.76, 0.9, 0, true, { kind: 'bench', vaultable: true });
+      addBox(M.neonCyan, x + 5.0, 0.78, z + (z > 0 ? -2.5 : 2.5), 3.0, 0.08, 0.2);
     }
   }
   // Vaultable Eco-Mall low stone planters flanking the Reflecting Pool promenade
-  for (const px of [-92, -64, -36]) {
-    for (const pz of [-13, 13]) {
+  for (let px = REFLECTING_POOL.x0 + 30; px <= REFLECTING_POOL.x1 - 30; px += 60) {
+    for (const pz of [REFLECTING_POOL.z0 - 12, REFLECTING_POOL.z1 + 12]) {
       addBox(M.marbleDark, px, 0.45, pz, 5.2, 0.90, 1.2, 0, true, { kind: 'planter', vaultable: true });
       addBox(M.foliage, px, 1.05, pz, 4.6, 0.45, 0.85);
     }
   }
 
   // ---- 7. PAY 'N' CLOAK GARAGES ----
+  chunkingActive = false;
   for (const g of GARAGES) {
     addBox(M.steel, g.x, 3.4, g.z, 12, 6.8, 12, g.rotY, false);
     addBox(M.neonGreen, g.x, 7.0, g.z, 12.6, 0.55, 12.6, g.rotY);
@@ -2162,6 +2319,42 @@ export function buildFuturisticDC(scene) {
     applyAtmosphere(phase, cachedHemi, cachedDirLight, biomeTint, typeof sunIntensity === 'number' ? sunIntensity : null);
   }
 
+  // Freeze static city meshes & materials for Babylon.js draw-call performance
+  const dynamicRoots = new Set();
+  for (const s of shardMeshes) {
+    if (s && s.mesh) dynamicRoots.add(s.mesh);
+  }
+  for (const m of scene.meshes) {
+    if (!m || m.isDisposed() || dynamicRoots.has(m)) continue;
+    const nm = m.name || '';
+    if (nm.includes('shard') || nm.includes('beacon') || nm.includes('orb') || nm.includes('water') || nm.includes('traffic')) continue;
+    if (typeof m.freezeWorldMatrix === 'function') m.freezeWorldMatrix();
+  }
+  for (const mat of scene.materials) {
+    if (!mat || typeof mat.freeze !== 'function') continue;
+    const mn = mat.name || '';
+    if (mn.includes('water') || mn.includes('road') || mn.includes('sky') || mn.includes('emissive')) continue;
+    mat.freeze();
+  }
+
+  function getLandmarkPlaque(x, z, radius = 18) {
+    let best = null;
+    let bestDist = radius;
+    for (const lm of LANDMARKS) {
+      const d = Math.hypot(x - lm.x, z - lm.z);
+      if (d < bestDist) {
+        bestDist = d;
+        best = lm;
+      }
+    }
+    return best ? { id: best.id, name: best.name, icon: best.icon, plaque: best.plaque || best.name, dist: bestDist } : null;
+  }
+
+  function getDistrictWeatherBias(x, z) {
+    const d = getDistrictAt(x, z);
+    return (d && d.weatherBias) ? d.weatherBias : 'clear';
+  }
+
   return {
     colliders,
     obbs,
@@ -2177,6 +2370,8 @@ export function buildFuturisticDC(scene) {
     getFootstepSurface,
     isWaterAt,
     getDistrictAt,
+    getDistrictWeatherBias,
+    getLandmarkPlaque,
     updateTimeOfDay,
     setRoadWetness,
     findCrosswalk(pos) {
@@ -2191,7 +2386,10 @@ export function buildFuturisticDC(scene) {
     hasTrafficSignal: (x, z) => signalPositions.has(x + ',' + z),
     setTimeOfDay,
     update(t, dt, view = null, detail = 0) {
-      if (view) updateStreetlightPools(view, detail);
+      if (view) {
+        updateChunks(view, detail);
+        updateStreetlightPools(view, detail);
+      }
       for (let i = 0; i < animated.length; i++) animated[i](t, dt);
     }
   };

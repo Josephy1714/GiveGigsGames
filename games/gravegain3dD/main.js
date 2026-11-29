@@ -22,7 +22,8 @@ const STAMINA_REGEN_PER_SECOND = 18;
 const GAME_VERSION = '1.0.0-phase1';
 const GAME_YEAR = 2847;
 
-const SAVE_KEY = 'gravegain3dd_dc_save_v2';
+const SAVE_KEY = 'gravegain3dd_dc_save_v3';
+const SAVE_KEY_V2 = 'gravegain3dd_dc_save_v2';
 const SAVE_KEY_V1 = 'gravegain3dd_dc_save_v1';
 
 const WEAPONS = [
@@ -607,6 +608,11 @@ function loadSave() {
   try {
     raw = JSON.parse(localStorage.getItem(SAVE_KEY));
   } catch { raw = null; }
+  if (!raw) {
+    try {
+      raw = JSON.parse(localStorage.getItem(SAVE_KEY_V2));
+    } catch { raw = null; }
+  }
   if (!raw) {
     // Slice 4: v1 migration — parse the old key, then fill new defaults below.
     try {
@@ -1787,7 +1793,6 @@ const keys = new Set();
 let mouseDown = false;
 let dragging = false;
 let lastMouseX = 0, lastMouseY = 0;
-let pointerLockClickConsumed = false;
 
 window.addEventListener('keydown', (e) => {
   if (!state.started || graphicsLost) return;
@@ -1875,23 +1880,16 @@ canvas.addEventListener('mousedown', (e) => {
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
     if (!locked) {
-      // First unlocked click only requests pointer lock (no ammo spend).
-      // If lock never engages (headless / denied), later clicks still fire.
-      if (!pointerLockClickConsumed) {
-        pointerLockClickConsumed = true;
-        mouseDown = false;
-        canvas.requestPointerLock?.();
-        return;
-      }
-      mouseDown = true;
-      if (!state.playerVehicle) fireWeapon();
-      return;
+      // Request pointer lock for continuous mouse look, but never consume the
+      // first shot while doing so. Right-drag remains available as fallback.
+      try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch (err) { /* cursor aim fallback remains active */ }
     }
-    pointerLockClickConsumed = false;
     mouseDown = true;
     if (!state.playerVehicle) fireWeapon();
   }
 }, { capture: true });
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('mouseup', () => { mouseDown = false; dragging = false; }, { capture: true });
 
@@ -1908,20 +1906,34 @@ window.addEventListener('mousemove', (e) => {
   if (!state.started || state.mapOpen) return;
   if (document.pointerLockElement === canvas) {
     applyLook(e.movementX * 0.0024, e.movementY * 0.0022);
-  } else if (dragging && !state.playerVehicle) {
+  } else if (dragging) {
     applyLook((e.clientX - lastMouseX) * 0.004, (e.clientY - lastMouseY) * 0.003);
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
   }
 }, { capture: true });
 
+let aimLookPointer = null;
 let vehicleLookPointer = null;
 canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 2 && !state.mapOpen && !aimLookPointer) {
+    // Dedicated right-drag aim/look works without pointer lock and does not fire.
+    e.preventDefault();
+    aimLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    return;
+  }
   if (e.button !== 0 || !state.playerVehicle || state.mapOpen || vehicleLookPointer) return;
   vehicleLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 }, { capture: true });
 canvas.addEventListener('pointermove', (e) => {
+  if (aimLookPointer?.id === e.pointerId && !state.mapOpen) {
+    applyLook((e.clientX - aimLookPointer.x) * 0.004, (e.clientY - aimLookPointer.y) * 0.003);
+    aimLookPointer.x = e.clientX;
+    aimLookPointer.y = e.clientY;
+    return;
+  }
   if (vehicleLookPointer?.id !== e.pointerId || !state.playerVehicle || state.mapOpen) return;
   if (document.pointerLockElement !== canvas) {
     const touch = e.pointerType === 'touch';
@@ -1933,7 +1945,11 @@ canvas.addEventListener('pointermove', (e) => {
   vehicleLookPointer.x = e.clientX;
   vehicleLookPointer.y = e.clientY;
 }, { capture: true });
+canvas.addEventListener('pointerup', (e) => {
+  if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
+}, { capture: true });
 canvas.addEventListener('lostpointercapture', (e) => {
+  if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
   if (vehicleLookPointer?.id === e.pointerId) vehicleLookPointer = null;
 });
 
@@ -1952,8 +1968,11 @@ function releaseGameplayInputs() {
   dragging = false;
   padId = null;
   Object.assign(touchState, { moveX: 0, moveY: 0, fire: false, boost: false, ascend: false, descend: false, jumpPressed: false });
+  const aimPointerId = aimLookPointer?.id;
+  aimLookPointer = null;
   const pointerId = vehicleLookPointer?.id;
   vehicleLookPointer = null;
+  if (aimPointerId != null && canvas.hasPointerCapture(aimPointerId)) canvas.releasePointerCapture(aimPointerId);
   if (pointerId != null && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
 }
 
@@ -1962,7 +1981,6 @@ document.addEventListener('pointerlockchange', () => {
   if (document.pointerLockElement !== canvas) {
     mouseDown = false;
     dragging = false;
-    pointerLockClickConsumed = false;
   }
 });
 document.addEventListener('visibilitychange', () => {
@@ -2658,9 +2676,7 @@ engine.runRenderLoop(() => {
         state.playerGrounded = false;
       }
 
-      // Clamp to DC bounds & avoid deep river
-      state.playerPos.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, state.playerPos.x));
-      state.playerPos.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, state.playerPos.z));
+      // Infinite procedural DC: no WORLD_BOUNDS clamp on state.playerPos
       city.resolveCircleCollision(state.playerPos, 0.65, 1.9);
 
       const distanceMoved = Math.min(
@@ -3650,3 +3666,204 @@ window.addEventListener('resize', () => {
   engine.resize();
   resetRenderTiming();
 });
+
+// === HUD & UX Upgrade Wiring (Weapon Wheel, Photo Mode, Fast-Travel, Gamepad, Thumbstick, Gauges) ===
+(function initHudUxUpgrades() {
+  const startBtnEl = document.getElementById('start-btn');
+  if (startBtnEl) startBtnEl.disabled = false;
+  const wheelEl = document.getElementById('weapon-wheel');
+  const wheelSlotsEl = document.getElementById('weapon-wheel-slots');
+  const wheelNameEl = document.getElementById('wheel-selected-name');
+  const wheelDescEl = document.getElementById('wheel-selected-desc');
+  if (wheelEl && wheelSlotsEl && typeof WEAPONS !== 'undefined') {
+    const count = WEAPONS.length;
+    const radius = 128;
+    WEAPONS.forEach((w, idx) => {
+      const angle = (idx / count) * Math.PI * 2 - Math.PI / 2;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wheel-slot';
+      btn.textContent = w.name;
+      btn.style.left = `${170 + Math.cos(angle) * radius}px`;
+      btn.style.top = `${170 + Math.sin(angle) * radius}px`;
+      btn.addEventListener('mouseenter', () => {
+        if (wheelNameEl) wheelNameEl.textContent = w.name;
+        if (wheelDescEl) wheelDescEl.textContent = w.melee ? 'Melee' : `DMG ${w.damage} · RNG ${w.range}m`;
+      });
+      btn.addEventListener('click', () => {
+        if (typeof selectWeapon === 'function') selectWeapon(idx);
+        wheelEl.classList.add('hidden');
+      });
+      wheelSlotsEl.appendChild(btn);
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && state && state.started && !state.paused) {
+        e.preventDefault();
+        wheelEl.classList.remove('hidden');
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'Tab') wheelEl.classList.add('hidden');
+    });
+  }
+
+  // Post-Gig Summary Card
+  const postGigCard = document.getElementById('post-gig-card');
+  const postGigDismiss = document.getElementById('post-gig-dismiss');
+  if (postGigDismiss && postGigCard) {
+    postGigDismiss.addEventListener('click', () => postGigCard.classList.add('hidden'));
+  }
+  window.showPostGigCard = function showPostGigCard(title, payout, rep, bonus = 'CLEAN RUN') {
+    if (!postGigCard) return;
+    const tEl = document.getElementById('post-gig-title');
+    const pEl = document.getElementById('post-gig-payout');
+    const rEl = document.getElementById('post-gig-rep');
+    const bEl = document.getElementById('post-gig-bonus');
+    if (tEl) tEl.textContent = title || 'FIXER GIG COMPLETE';
+    if (pEl) pEl.textContent = `+₡${payout || 0}`;
+    if (rEl) rEl.textContent = `+${rep || 0}`;
+    if (bEl) bEl.textContent = bonus;
+    postGigCard.classList.remove('hidden');
+  };
+
+  // Photo Mode
+  const photoHud = document.getElementById('photo-mode-hud');
+  const btnPhoto = document.getElementById('btn-photo');
+  const photoFov = document.getElementById('photo-fov');
+  const photoFilterBtn = document.getElementById('photo-filter-btn');
+  const photoHideBtn = document.getElementById('photo-hide-btn');
+  const photoSnapBtn = document.getElementById('photo-snap-btn');
+  const photoExitBtn = document.getElementById('photo-exit-btn');
+  const PHOTO_FILTERS = [
+    { name: 'NONE', css: 'none' },
+    { name: 'NEON', css: 'contrast(1.22) saturate(1.45)' },
+    { name: 'NOIR', css: 'grayscale(1) contrast(1.2)' },
+    { name: 'CYBER', css: 'sepia(0.45) hue-rotate(175deg) saturate(1.3)' }
+  ];
+  let photoFilterIdx = 0;
+  let photoActive = false;
+  function togglePhotoMode(force) {
+    photoActive = typeof force === 'boolean' ? force : !photoActive;
+    if (photoHud) photoHud.classList.toggle('hidden', !photoActive);
+    if (!photoActive) {
+      document.body.classList.remove('photo-hide-ui');
+      if (canvas) canvas.style.filter = 'none';
+      if (camera) camera.fov = 0.85;
+    }
+  }
+  if (btnPhoto) btnPhoto.addEventListener('click', () => togglePhotoMode());
+  if (photoExitBtn) photoExitBtn.addEventListener('click', () => togglePhotoMode(false));
+  if (photoHideBtn) photoHideBtn.addEventListener('click', () => document.body.classList.toggle('photo-hide-ui'));
+  if (photoFov) {
+    photoFov.addEventListener('input', () => {
+      if (camera) camera.fov = (Number(photoFov.value) * Math.PI) / 180;
+    });
+  }
+  if (photoFilterBtn) {
+    photoFilterBtn.addEventListener('click', () => {
+      photoFilterIdx = (photoFilterIdx + 1) % PHOTO_FILTERS.length;
+      const f = PHOTO_FILTERS[photoFilterIdx];
+      photoFilterBtn.textContent = `FILTER: ${f.name}`;
+      if (canvas) canvas.style.filter = f.css;
+    });
+  }
+  if (photoSnapBtn && canvas) {
+    photoSnapBtn.addEventListener('click', () => {
+      try {
+        const a = document.createElement('a');
+        a.download = `gravegain3dd-photo-${Date.now()}.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+      } catch { /* ignore tainted canvas */ }
+    });
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.key.toLowerCase() === 'p' && state && state.started && !state.mapOpen) togglePhotoMode();
+    if (e.key === 'Escape' && photoActive) togglePhotoMode(false);
+    if (e.key.toLowerCase() === 'h' && photoActive) document.body.classList.toggle('photo-hide-ui');
+  });
+
+  // Fast-Travel on M Map (Shift+Click or Double-Click)
+  const fullMapCanvas = document.getElementById('fullmap-canvas');
+  if (fullMapCanvas && typeof minimap !== 'undefined' && minimap.findFastTravelTarget) {
+    const tryFastTravel = (e) => {
+      if (state && state.wanted > 0) {
+        if (typeof pushToast === 'function') pushToast('Cannot fast-travel while wanted!', '#ef4444');
+        return;
+      }
+      const target = minimap.findFastTravelTarget(e.clientX, e.clientY);
+      if (!target) return;
+      if (state && state.playerPos) {
+        state.playerPos.x = target.x;
+        state.playerPos.z = target.z;
+        if (state.playerVehicle && state.playerVehicle.mesh) {
+          state.playerVehicle.mesh.position.x = target.x;
+          state.playerVehicle.mesh.position.z = target.z;
+        } else if (charMgr && charMgr.playerMesh) {
+          charMgr.playerMesh.position.x = target.x;
+          charMgr.playerMesh.position.z = target.z;
+        }
+        if (typeof pushToast === 'function') pushToast(`Fast-traveled to ${target.name}`, '#38bdf8');
+      }
+    };
+    fullMapCanvas.addEventListener('dblclick', tryFastTravel);
+    fullMapCanvas.addEventListener('click', (e) => { if (e.shiftKey) tryFastTravel(e); });
+  }
+
+  // Mobile Dynamic Thumbstick Visual
+  const touchMove = document.getElementById('touch-move');
+  const touchThumb = document.getElementById('touch-thumb');
+  if (touchMove && touchThumb) {
+    const resetThumb = () => { touchThumb.style.transform = 'translate(-50%, -50%)'; };
+    const moveThumb = (clientX, clientY) => {
+      const r = touchMove.getBoundingClientRect();
+      const dx = Math.max(-28, Math.min(28, clientX - (r.left + r.width / 2)));
+      const dy = Math.max(-28, Math.min(28, clientY - (r.top + r.height / 2)));
+      touchThumb.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    };
+    touchMove.addEventListener('pointermove', (e) => { if (e.buttons > 0 || e.pointerType === 'touch') moveThumb(e.clientX, e.clientY); });
+    touchMove.addEventListener('pointerup', resetThumb);
+    touchMove.addEventListener('pointercancel', resetThumb);
+  }
+
+  // Speedometer/Altimeter Arc, Wanted Cooldown Ring & Gamepad Polling
+  const speedArc = document.getElementById('veh-speed-arc');
+  const altArc = document.getElementById('veh-alt-arc');
+  const wantedRing = document.getElementById('wanted-ring');
+  const wantedRingFill = document.getElementById('wanted-ring-fill');
+  setInterval(() => {
+    if (!state || !state.started) return;
+    if (speedArc && state.playerVehicle) {
+      const spd = Math.min(180, Math.abs(state.playerVehicle.speed || 0) * 2.237);
+      speedArc.style.strokeDashoffset = String(144.5 * (1 - spd / 180));
+    }
+    if (altArc && state.playerVehicle) {
+      const isFly = Boolean(state.playerVehicle.spec && state.playerVehicle.spec.canFly);
+      altArc.classList.toggle('hidden', !isFly);
+      if (isFly) {
+        const alt = Math.max(0, Math.min(120, (state.playerPos?.y || 0)));
+        altArc.style.strokeDashoffset = String(113.1 * (1 - alt / 120));
+      }
+    }
+    if (wantedRing && wantedRingFill) {
+      const timer = state.searchTimer || 0;
+      wantedRing.classList.toggle('hidden', timer <= 0);
+      if (timer > 0) {
+        const frac = Math.max(0, Math.min(1, timer / 25));
+        wantedRingFill.style.strokeDashoffset = String(94.25 * (1 - frac));
+      }
+    }
+    if (navigator.getGamepads) {
+      const gp = navigator.getGamepads()[0];
+      if (gp && typeof keys !== 'undefined') {
+        const lx = Math.abs(gp.axes[0] || 0) > 0.2 ? gp.axes[0] : 0;
+        const ly = Math.abs(gp.axes[1] || 0) > 0.2 ? gp.axes[1] : 0;
+        keys.KeyA = lx < -0.25;
+        keys.KeyD = lx > 0.25;
+        keys.KeyW = ly < -0.25 || (gp.buttons[7]?.pressed ?? false);
+        keys.KeyS = ly > 0.25 || (gp.buttons[6]?.pressed ?? false);
+        keys.Space = gp.buttons[0]?.pressed ?? false;
+      }
+    }
+  }, 60);
+})();
