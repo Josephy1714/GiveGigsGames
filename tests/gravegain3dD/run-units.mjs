@@ -15,6 +15,10 @@ const units = [
   'missions.unit.mjs',
   'quiet-audio.unit.mjs',
   'save-schema.unit.mjs',
+  'civilian-talk.unit.mjs',
+  'inventory.unit.mjs',
+  'canvass-gig.unit.mjs',
+  'taxi-gifts.unit.mjs',
 ];
 
 let failed = 0;

@@ -130,6 +130,11 @@ html, body {
   box-shadow: 0 0 4px #fff;
 }
 
+#crosshair.ads {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 #hitmarker {
   position: fixed;
   top: 50%;
@@ -1979,4 +1984,133 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   #touch-move { width: 86px; height: 86px; }
   #tutorial-toast { bottom: calc(176px + env(safe-area-inset-bottom)); }
   #objective-toast { bottom: calc(138px + env(safe-area-inset-bottom)); }
+}
+
+/* Street conversation: civilian Yes/No dialogue */
+#npc-dialogue {
+  position: fixed;
+  bottom: 128px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 520px);
+  background: rgba(8, 17, 32, 0.96);
+  border: 1px solid var(--cyan);
+  border-radius: 10px;
+  padding: 10px 14px 12px;
+  box-shadow: var(--shadow-panel);
+  z-index: 40;
+}
+#npc-dialogue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+#npc-dialogue-name { color: var(--gold); font-size: 13px; letter-spacing: 0.04em; }
+#npc-dialogue-persona { color: var(--cyan); font-size: 11px; opacity: 0.9; }
+#npc-dialogue-text { color: #e2e8f0; font-size: 13px; line-height: 1.45; margin: 0 0 10px; white-space: pre-line; }
+#npc-dialogue-choices { display: flex; gap: 8px; }
+#npc-dialogue-choices button {
+  flex: 1;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  border-radius: 8px;
+  cursor: pointer;
+  border: 1px solid var(--cyan);
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--cyan);
+}
+#npc-dialogue-choices #npc-no { border-color: var(--pink); background: rgba(244, 114, 182, 0.10); color: var(--pink); }
+#npc-dialogue-choices #npc-leave { border-color: var(--gold); background: rgba(250, 204, 21, 0.10); color: var(--gold); }
+@media (max-width: 760px) {
+  #npc-dialogue { bottom: calc(176px + env(safe-area-inset-bottom)); width: min(94vw, 420px); }
+  #npc-dialogue-text { font-size: 12px; }
+}
+
+/* Hypercube Eye Inventory — extradimensional snack vault beamed into the retina */
+#hypercube-panel {
+  position: absolute;
+  top: 72px;
+  right: 18px;
+  width: min(420px, 92vw);
+  max-height: min(70vh, 560px);
+  overflow: auto;
+  background: linear-gradient(160deg, rgba(8, 22, 40, 0.97), rgba(4, 10, 22, 0.98));
+  border: 1px solid rgba(103, 232, 249, 0.55);
+  border-radius: 12px;
+  padding: 12px 14px 14px;
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.22), inset 0 0 24px rgba(34, 211, 238, 0.06);
+  z-index: 45;
+}
+.hypercube-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.hypercube-head strong {
+  color: #67e8f9;
+  letter-spacing: 0.06em;
+  font-size: 13px;
+}
+.hypercube-head span {
+  flex: 1 1 180px;
+  color: #94a3b8;
+  font-size: 11px;
+  line-height: 1.35;
+}
+#hypercube-close {
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  background: rgba(250, 204, 21, 0.1);
+  color: #facc15;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.hypercube-buffs {
+  color: #a5f3fc;
+  font-size: 11px;
+  margin-bottom: 10px;
+  min-height: 1.2em;
+}
+.hypercube-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 8px;
+}
+.hypercube-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 40, 65, 0.85);
+  color: #e2e8f0;
+  cursor: pointer;
+  text-align: center;
+}
+.hypercube-slot:hover {
+  border-color: #fbbf24;
+  background: rgba(30, 58, 90, 0.95);
+}
+.hypercube-slot .hc-emoji { font-size: 28px; line-height: 1.1; }
+.hypercube-slot .hc-qty { font-size: 11px; color: #67e8f9; font-weight: 800; }
+.hypercube-slot .hc-name { font-size: 10px; color: #cbd5e1; line-height: 1.25; }
+.hypercube-empty, .hypercube-note {
+  color: #94a3b8;
+  font-size: 11px;
+  margin: 8px 0 0;
+  line-height: 1.4;
+}
+#btn-hypercube { letter-spacing: 0.02em; }
+@media (max-width: 760px) {
+  #hypercube-panel { top: auto; bottom: calc(190px + env(safe-area-inset-bottom)); right: 8px; left: 8px; width: auto; max-height: 42vh; }
 }

@@ -44,6 +44,7 @@
         <button id="btn-time" title="Shift Time of Day (L)">☀/🌙 [L]</button>
         <button id="btn-rain" title="Toggle Neon Rain (K)">🌧 [K]</button>
         <button id="btn-photo" title="Photo Mode">📷</button>
+        <button id="btn-hypercube" title="Hypercube Eye Inventory (I)">⬡ INV <span id="hypercube-count">0</span> [I]</button>
         <button id="btn-mute" title="Toggle Audio">🔊</button>
       </div>
     </div>
@@ -81,6 +82,25 @@
     <div id="toast-stack" aria-live="polite"></div>
     <div id="hud-compass" aria-hidden="true">▲</div>
     <div id="interact-prompt" class="hidden"></div>
+    <div id="npc-dialogue" class="hidden" role="dialog" aria-label="Street conversation">
+      <div id="npc-dialogue-head"><strong id="npc-dialogue-name">—</strong><span id="npc-dialogue-persona">—</span></div>
+      <p id="npc-dialogue-text"></p>
+      <div id="npc-dialogue-choices">
+        <button id="npc-yes" type="button">YES [Y]</button>
+        <button id="npc-no" type="button">NO [N]</button>
+        <button id="npc-leave" type="button" class="hidden">LEAVE [E]</button>
+      </div>
+    </div>
+    <div id="hypercube-panel" class="hidden" role="dialog" aria-label="Hypercube Eye Inventory">
+      <div class="hypercube-head">
+        <strong>⬡ HYPERCUBE EYE</strong>
+        <span>Beams loot into your retina · survives arrest &amp; flatline · click to eat</span>
+        <button id="hypercube-close" type="button">CLOSE [I]</button>
+      </div>
+      <div id="hypercube-buffs" class="hypercube-buffs">No active food buffs.</div>
+      <div id="hypercube-grid" class="hypercube-grid"></div>
+      <p class="hypercube-note">69 food emojis (phase 1) · more food emojis planned as consumables · E near street drops to store</p>
+    </div>
     <progress id="hotwire-bar" class="hidden" value="0" max="100" aria-label="Hotwire progress"></progress>
     <div id="dmg-direction" class="hidden" aria-hidden="true"></div>
     <span id="combo" class="hidden" title="Style combo">x1</span>
@@ -224,8 +244,9 @@
         <div><strong>Space / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
         <div><strong>V / C</strong> 3rd / 1st Person Camera</div>
         <div><strong>R</strong> Reload Weapon (on foot)</div>
-        <div><strong>M / U / T / R / L</strong> Map · Phone · Cab · Reload / Radio · Time</div>
+        <div><strong>M / U / I / T / R / L</strong> Map · Phone · Hypercube Inv · Cab · Reload / Radio · Time</div>
         <div><strong>Tab</strong> Hold for weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>H</strong> Help · <strong>Esc / P</strong> Pause</div>
+        <div><strong>Y / N</strong> Agree / Disagree with civilians · <strong>E</strong> Pick up dropped food into Hypercube</div>
       </div>
     </div>
   </div>

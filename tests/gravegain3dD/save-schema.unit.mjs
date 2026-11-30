@@ -4,6 +4,7 @@
 import { strict as assert } from 'node:assert';
 import { MISSIONS } from '../../games/gravegain3dD/city-data.js';
 import { sanitizeLoad } from '../../games/gravegain3dD/gun-attachments.js';
+import { assignSide } from '../../games/gravegain3dD/canvass.js';
 import { GUN_ITEMS } from '../../games/gravegain3dD/guns.js';
 
 export const SAVE_KEYS = {
@@ -18,6 +19,7 @@ const SAVE_PAYLOAD_KEYS = [
   'v',
   'fleetVersion',
   'cash',
+  'hypercube',
   'heat',
   'wanted',
   'ownedVehicles',
@@ -53,6 +55,8 @@ const SAVE_PAYLOAD_KEYS = [
   'unlockedSafehouses',
   'fleetFavoriteUids',
   'rangeBest',
+  'canvassVotes',
+  'canvassSide',
 ];
 
 const KNOWN_MISSION_IDS = new Set(MISSIONS.map((m) => m.id));
@@ -92,6 +96,16 @@ function validateSaveShape(raw, { strictVersion = true } = {}) {
     }
   }
   if (raw.phoneTab != null && !PHONE_TABS.has(raw.phoneTab)) issues.push('phoneTab invalid');
+  if (raw.canvassVotes != null) {
+    for (const k of ['orange', 'green']) {
+      if (!Number.isFinite(raw.canvassVotes[k]) || raw.canvassVotes[k] < 0) {
+        issues.push(`canvassVotes.${k} must be a number >= 0`);
+      }
+    }
+  }
+  if (raw.canvassSide != null && !['orange', 'green'].includes(raw.canvassSide)) {
+    issues.push('canvassSide must be orange|green');
+  }
   if (raw.ownedAttachments != null || raw.gunMods != null) {
     try {
       sanitizeLoad(raw.ownedAttachments || [], raw.gunMods || {});
@@ -106,6 +120,7 @@ const golden = {
   v: FLEET_SAVE_VERSION,
   fleetVersion: 1,
   cash: 350,
+  hypercube: { slots: { ramen: 2, coffee: 1 } },
   heat: 0,
   wanted: 0,
   ownedVehicles: [],
@@ -141,9 +156,12 @@ const golden = {
   unlockedSafehouses: [],
   fleetFavoriteUids: [],
   rangeBest: 0,
+  canvassVotes: { orange: 0, green: 0 },
+  canvassSide: 'green',
 };
 
 assert.deepEqual(validateSaveShape(golden), [], 'golden v3 save must pass shape checks');
+assert.equal(golden.canvassSide, assignSide(golden.canvassVotes), 'golden canvassSide matches trailing-side rule');
 
 const roundTrip = JSON.parse(JSON.stringify(golden));
 assert.deepEqual(validateSaveShape(roundTrip), [], 'JSON round-trip must stay valid');

@@ -3,7 +3,7 @@
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, DISTRICTS, LANDMARKS, GARAGES, KIOSKS, MISSIONS, LORE_SHARDS, getDistrictAt,
-  WANTED_TUNING, ECONOMY, GIG_BOARD, CAREERS, CAREER_XP_RANKS, CUSTOM_PAINTS,
+  WANTED_TUNING, ECONOMY, GIG_BOARD, CANVASS, CAREERS, CAREER_XP_RANKS, CUSTOM_PAINTS,
   BOARD_FINISHES, BOARD_RAILS, BOARD_STICKERS, CAR_VISUAL_PARTS, PERF_MODS
 } from './city-data.js';
 import { buildFuturisticDC } from './city-builder.js';
@@ -18,6 +18,8 @@ import { playMissionCue, speakVoice, VOICE_ROLES } from './voices.js';
 import { playPlayerVoiceLine } from './player-voice-lines.js';
 import { playNpcVoiceClip } from './npc-voice-clips.js';
 import { NPC_LINES } from './npc-lines.js';
+import { assignSide, pickVoter, pickVoterFrom, resolveVoter, canvassPrompt, tallyText, encounterText } from './canvass.js';
+let canvassVoters5k = null; // lazy 5000-line voter bank (preloaded on g10 start)
 import { createMinimap } from './minimap.js';
 import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
@@ -37,6 +39,11 @@ import {
 import { CAMPAIGN } from './campaign/campaign.js';
 import { applyRealisticHumanGraphics } from './human-realism.js';
 import { ensureAnim, startDeath } from './realistic-animation.js';
+import {
+  FOOD_BY_ID, addFood, consumeFood, createEmptyInventory, deserializeInventory,
+  describeFoodEffects, inventoryItemCount, listInventoryRows, randomFoodId, serializeInventory, tickBuffs,
+} from './inventory.js';
+import { decideGift } from './civic-gifts.js';
 
 const CAMPAIGN_BY_ID = Object.fromEntries((CAMPAIGN?.missions || []).map((row) => [row.id, row]));
 
@@ -174,6 +181,11 @@ const ui = {
   stars: document.getElementById('wanted-stars'),
   heatPill: document.getElementById('heat-state'),
   cash: document.getElementById('cash-val'),
+  hypercubePanel: document.getElementById('hypercube-panel'),
+  hypercubeGrid: document.getElementById('hypercube-grid'),
+  hypercubeBuffs: document.getElementById('hypercube-buffs'),
+  hypercubeCount: document.getElementById('hypercube-count'),
+  btnHypercube: document.getElementById('btn-hypercube'),
   shards: document.getElementById('shards-val'),
   hpVal: document.getElementById('hp-val'),
   hpBar: document.getElementById('hp-bar'),
@@ -197,6 +209,13 @@ const ui = {
   missionText: document.getElementById('mission-text'),
   interactPrompt: document.getElementById('interact-prompt'),
   banner: document.getElementById('event-banner'),
+  npcDialogue: document.getElementById('npc-dialogue'),
+  npcDialogueName: document.getElementById('npc-dialogue-name'),
+  npcDialoguePersona: document.getElementById('npc-dialogue-persona'),
+  npcDialogueText: document.getElementById('npc-dialogue-text'),
+  npcYes: document.getElementById('npc-yes'),
+  npcNo: document.getElementById('npc-no'),
+  npcLeave: document.getElementById('npc-leave'),
   crosshair: document.getElementById('crosshair'),
   aim: document.getElementById('btn-aim'),
   hitmarker: document.getElementById('hitmarker'),
@@ -223,6 +242,7 @@ const ui = {
   mobileMissionTitle: document.getElementById('mobile-mission-title'),
   mobileObjective: document.getElementById('mobile-objective'),
   btnWeapon: document.getElementById('btn-weapon'),
+  weaponWheel: document.getElementById('weapon-wheel'),
   phoneClock: document.getElementById('phone-clock'),
   phoneContext: document.getElementById('phone-context'),
   phoneFleetList: document.getElementById('phone-fleet-list'),
@@ -742,7 +762,10 @@ function updateTaxiBay(job) {
   if (shownTaxiSpot !== job.spot) {
     shownTaxiSpot = job.spot;
     const { x, z } = job.spot;
-    taxiBay.position.set(x, city.getSurfaceHeight(x, z, 2.8, 0.55) + 0.2, z);
+    const bayY = job?.vehicle?.spec.canFly && !job.vehicle.grounded
+      ? job.vehicle.pos.y
+      : city.getSurfaceHeight(x, z, 2.8, 0.55) + 0.2;
+    taxiBay.position.set(x, bayY, z);
     taxiBay.setEnabled(true);
   }
   if (job.pickup) taxiBayMat.emissiveColor.set(1, 0.70, 0.14);
@@ -842,6 +865,11 @@ const state = {
   activeRagdolls: 0,
   dialogueOpen: false,
   activeNpcName: '',
+  // Hypercube Eye Inventory — survives flatline + arrest; beams a HUD into the envoy eye.
+  hypercube: createEmptyInventory(),
+  hypercubeOpen: false,
+  foodDrops: [], // world pickups { id, foodId, x, y, z, mesh?, ttl }
+  activeBuffs: null, // last tickBuffs() snapshot (movement/combat read this)
   playerPos: new BABYLON.Vector3(-12, 0.12, 22), // Start on the National Mall facing the Washington Spire & parked cars!
   playerVel: new BABYLON.Vector3(0, 0, 0),
   playerYaw: Math.PI * 0.15,
@@ -896,6 +924,10 @@ const state = {
   lastExitTimer: 0, // 8s re-enter window
   missionTimeLeft: null, // per-mission timeLimit countdown (m6)
   missionStepKills: 0, // kills toward active `clear` mission step
+  canvassVotes: { orange: 0, green: 0 }, // persistent precinct tally (survives fail/abandon, persisted)
+  canvassSide: null, // assigned g10 side: 'orange' | 'green' | null (set in startMission via assignSide)
+  gigCanvassConvinced: 0, // convinced count toward the CURRENT canvass step only
+  gigCanvassStepStart: 0, // missionStep value gigCanvassConvinced was counted from (stale-guard)
   missionPhotoReady: false, // paparazzi `photo` step captured this objective
   missionChannel: 0, // seconds held in-zone for `channel` steps (extinguish/stabilize/cover)
   fleetFavoriteUids: [], // starred fleet uids (phone FLEET ★)
@@ -939,6 +971,7 @@ function loadSave() {
     if (!raw) return;
     if (Number.isFinite(raw.raceBest) && raw.raceBest > 0) state.raceBest = raw.raceBest;
     if (typeof raw.cash === 'number') state.cash = Number.isFinite(raw.cash) ? Math.max(0, raw.cash) : state.cash;
+    if (raw.hypercube) state.hypercube = deserializeInventory(raw.hypercube);
     if (Array.isArray(raw.completedMissions)) state.completedMissions = raw.completedMissions;
     if (Array.isArray(raw.collectedShards)) {
       state.collectedShards = raw.collectedShards;
@@ -1097,6 +1130,13 @@ function loadSave() {
       state.careerXP = clean;
     }
     if (Array.isArray(raw.gigOffers)) state.gigOffers = raw.gigOffers;
+    if (raw.canvassVotes && typeof raw.canvassVotes === 'object') {
+      const o = Math.max(0, Math.floor(Number(raw.canvassVotes.orange) || 0));
+      const g = Math.max(0, Math.floor(Number(raw.canvassVotes.green) || 0));
+      state.canvassVotes = { orange: o, green: g };
+    }
+    if (raw.canvassSide === 'orange' || raw.canvassSide === 'green') state.canvassSide = raw.canvassSide;
+    else state.canvassSide = state.activeMissionIdx >= 0 && MISSIONS[state.activeMissionIdx]?.id === 'g10' ? assignSide(state.canvassVotes) : null;
     const gigCd = raw.gigCooldowns || raw.activeGigTimers;
     if (gigCd && typeof gigCd === 'object') state.activeGigTimers = gigCd;
     if (Number.isFinite(raw.repairCostsPaid) && raw.repairCostsPaid >= 0) state.repairCostsPaid = raw.repairCostsPaid;
@@ -1165,6 +1205,7 @@ function saveProgress() {
     v: FLEET_SAVE_VERSION,
     fleetVersion: 1,
     cash: state.cash,
+    hypercube: serializeInventory(state.hypercube),
     heat: state.heat,
     heatState: state.heatState,
     searchTimer: state.searchTimer,
@@ -1191,6 +1232,8 @@ function saveProgress() {
     missionStep: state.missionStep,
     raceElapsed: state.raceElapsed,
     raceBest: state.raceBest,
+    canvassVotes: { orange: Math.max(0, Math.floor(Number(state.canvassVotes?.orange) || 0)), green: Math.max(0, Math.floor(Number(state.canvassVotes?.green) || 0)) },
+    canvassSide: state.canvassSide === 'orange' || state.canvassSide === 'green' ? state.canvassSide : null,
     missionWanted: MISSIONS[state.activeMissionIdx]?.steps[state.missionStep]?.type === 'lose_wanted' ? state.wanted : 0,
     tutorialDone: state.tutorialDone,
     tutorialStep: state.tutorialStep,
@@ -1293,9 +1336,180 @@ function addCash(amount) {
   }
 }
 
+function effectiveMaxHp() {
+  const bonus = state.activeBuffs?.maxHp || 0;
+  return MAX_PLAYER_HP + bonus;
+}
+
+function getFoodBuffs() {
+  return state.activeBuffs || tickBuffs(state.hypercube, state.time);
+}
+
+/** Civilians drop whatever snack they were carrying into the street. */
+function dropCivilianFood(civ, atX, atY, atZ) {
+  const foodId = civ?.carriedFood || randomFoodId(Math.random());
+  if (civ) civ.carriedFood = null;
+  const food = FOOD_BY_ID[foodId];
+  if (!food) return;
+  const drop = {
+    id: `fd-${Date.now().toString(36)}-${Math.floor(Math.random() * 9999)}`,
+    foodId,
+    x: atX + (Math.random() - 0.5) * 0.8,
+    y: (atY || 0.12) + 0.35,
+    z: atZ + (Math.random() - 0.5) * 0.8,
+    ttl: 90,
+    mesh: null,
+  };
+  try {
+    const m = BABYLON.MeshBuilder.CreateSphere(`food-drop-${drop.id}`, { diameter: 0.42, segments: 8 }, scene);
+    m.position.set(drop.x, drop.y, drop.z);
+    m.isPickable = false;
+    const mat = new BABYLON.StandardMaterial(`food-drop-mat-${drop.id}`, scene);
+    mat.emissiveColor = new BABYLON.Color3(0.95, 0.75, 0.2);
+    mat.diffuseColor = new BABYLON.Color3(0.4, 0.25, 0.05);
+    mat.disableLighting = true;
+    m.material = mat;
+    drop.mesh = m;
+  } catch { /* mesh optional; HUD prompt still works */ }
+  state.foodDrops.push(drop);
+  showBanner(`${food.emoji} DROPPED · ${food.name}`, '#fbbf24', 1.6);
+}
+
+function tryPickupFoodDrops(maxDist = 2.4) {
+  let best = null;
+  let bestD = maxDist;
+  for (const d of state.foodDrops) {
+    const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
+    const magnet = getFoodBuffs().pickupMagnet || 0;
+    if (dist < bestD + magnet * 0.15 && dist < maxDist + magnet) {
+      bestD = dist;
+      best = d;
+    }
+  }
+  if (!best) return false;
+  if (!addFood(state.hypercube, best.foodId, 1)) return false;
+  const food = FOOD_BY_ID[best.foodId];
+  try { best.mesh?.dispose(); } catch { /* ignore */ }
+  state.foodDrops = state.foodDrops.filter((d) => d !== best);
+  showBanner(`${food?.emoji || '🍲'} STORED IN HYPERCUBE · ${food?.name || best.foodId}`, '#67e8f9', 2.2);
+  refreshHypercubePanel();
+  saveProgress();
+  return true;
+}
+
+function updateFoodDrops(dt) {
+  const magnet = getFoodBuffs().pickupMagnet || 0;
+  for (let i = state.foodDrops.length - 1; i >= 0; i -= 1) {
+    const d = state.foodDrops[i];
+    d.ttl -= dt;
+    if (d.mesh) {
+      d.mesh.position.y = d.y + Math.sin(state.time * 3 + i) * 0.08;
+      d.mesh.rotation.y += dt * 2.2;
+    }
+    const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
+    if (magnet > 0 && dist < 1.2 + magnet * 0.35) {
+      addFood(state.hypercube, d.foodId, 1);
+      try { d.mesh?.dispose(); } catch { /* ignore */ }
+      state.foodDrops.splice(i, 1);
+      const food = FOOD_BY_ID[d.foodId];
+      showBanner(`${food?.emoji || '🍲'} MAGNET PULL · HYPERCUBE`, '#a78bfa', 1.4);
+      refreshHypercubePanel();
+      continue;
+    }
+    if (d.ttl <= 0) {
+      try { d.mesh?.dispose(); } catch { /* ignore */ }
+      state.foodDrops.splice(i, 1);
+    }
+  }
+}
+
+function applyFoodInstant(key, value) {
+  if (key === 'heal') {
+    state.hp = Math.min(effectiveMaxHp(), state.hp + value);
+  } else if (key === 'stamina') {
+    state.stamina = Math.min(MAX_STAMINA, state.stamina + value);
+  } else if (key === 'armor') {
+    const cap = typeof maxArmorFor === 'function' ? maxArmorFor(state.cyberwareOwned) : 100;
+    state.armor = Math.min(cap, state.armor + value);
+  } else if (key === 'heatCool') {
+    state.heat = Math.max(0, state.heat - value);
+    if (state.heat <= 0) {
+      state.wanted = 0;
+      state.heatState = 'clean';
+      state.searchTimer = 0;
+      state.wantedCooldown = 0;
+    } else {
+      state.wanted = deriveWantedTier();
+    }
+  }
+}
+
+function eatHypercubeFood(foodId) {
+  const res = consumeFood(state.hypercube, foodId, state.time, applyFoodInstant);
+  if (!res.ok) {
+    showBanner(res.message || 'CANNOT CONSUME', '#f97316', 1.8);
+    return false;
+  }
+  state.activeBuffs = tickBuffs(state.hypercube, state.time);
+  // Clamp HP if maxHp buff just applied / previous bonus faded later.
+  state.hp = Math.min(effectiveMaxHp(), state.hp);
+  const fx = describeFoodEffects(res.food);
+  showBanner(`${res.message}${fx ? ` · ${fx}` : ''}`, '#fbbf24', 3.2);
+  refreshHypercubePanel();
+  saveProgress();
+  return true;
+}
+
+function refreshHypercubePanel() {
+  if (ui.hypercubeCount) ui.hypercubeCount.textContent = String(inventoryItemCount(state.hypercube));
+  if (!ui.hypercubeGrid) return;
+  const rows = listInventoryRows(state.hypercube);
+  ui.hypercubeGrid.innerHTML = '';
+  if (!rows.length) {
+    ui.hypercubeGrid.innerHTML = '<p class="hypercube-empty">Hypercube empty — civilians drop snacks when they fall.</p>';
+  } else {
+    for (const row of rows) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hypercube-slot';
+      btn.title = `${row.food.name}\n${row.food.flavor}\n${describeFoodEffects(row.food)}`;
+      btn.innerHTML = `<span class="hc-emoji">${row.food.emoji}</span><span class="hc-qty">×${row.qty}</span><span class="hc-name">${row.food.name}</span>`;
+      btn.addEventListener('click', () => eatHypercubeFood(row.food.id));
+      ui.hypercubeGrid.appendChild(btn);
+    }
+  }
+  if (ui.hypercubeBuffs) {
+    const buffs = state.hypercube.buffs || [];
+    if (!buffs.length) ui.hypercubeBuffs.textContent = 'No active food buffs.';
+    else {
+      ui.hypercubeBuffs.textContent = buffs
+        .map((b) => {
+          const left = Math.max(0, b.until - state.time).toFixed(0);
+          const food = FOOD_BY_ID[b.source];
+          return `${food?.emoji || '•'} ${b.key} (${left}s)`;
+        })
+        .join(' · ');
+    }
+  }
+}
+
+function toggleHypercube(force) {
+  const next = typeof force === 'boolean' ? force : !state.hypercubeOpen;
+  state.hypercubeOpen = next;
+  if (ui.hypercubePanel) ui.hypercubePanel.classList.toggle('hidden', !next);
+  if (next) {
+    closeNpcDialogue();
+    refreshHypercubePanel();
+    showBanner('HYPERCUBE EYE · inventory beamed into retina', '#67e8f9', 2.0);
+  }
+}
+
 function selectWeapon(idx, silent = false) {
+  if (!Number.isInteger(idx)) return;
+  idx = ((idx % WEAPONS.length) + WEAPONS.length) % WEAPONS.length;
+  if (idx === state.weaponIdx && !silent) return;
   cancelReload(WEAPONS[state.weaponIdx]); // switching cancels a reload in progress
-  state.weaponIdx = (idx + WEAPONS.length) % WEAPONS.length;
+  state.weaponIdx = idx;
   const w = WEAPONS[state.weaponIdx];
   if (ui.weaponName) ui.weaponName.textContent = w.name;
   if (ui.weaponAmmo) ui.weaponAmmo.textContent = ammoLabel(w);
@@ -1583,6 +1797,11 @@ window.GraveGainGame.setAim = (yaw, pitch) => {
     state.playerPitch = Math.max(-0.55, Math.min(0.75, pitch));
   }
 };
+window.GraveGainGame.getAimRay = () => {
+  const { origin, direction } = camera.getForwardRay();
+  return { origin: { x: origin.x, y: origin.y, z: origin.z },
+    direction: { x: direction.x, y: direction.y, z: direction.z } };
+};
 window.GraveGainGame.getCombatTargets = () => {
   const origin = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.45, state.playerPos.z);
   const nearby = [
@@ -1845,7 +2064,8 @@ function bustPlayer() {
   state.wantedCooldown = 0;
   state.bustedCooldown = 10; // immunity window
   feel.trauma = 0;
-  showBanner('DIPLOMATIC IMMUNITY · RELEASED WITHOUT CHARGES', '#67e8f9', 4.0);
+  // Hypercube Eye inventory is extradimensional — Metro-Sec cannot seize it.
+  showBanner('DIPLOMATIC IMMUNITY · RELEASED · HYPERCUBE INTACT', '#67e8f9', 4.0);
   saveProgress();
 }
 
@@ -1886,7 +2106,8 @@ function wastedFlow() {
   if (state.spawnWithStarter) placeStarterNearPlayer();
   addTrauma(0.35);
   flashVignette('hit-hp', 0.35);
-  showBanner('ENVOY HEALTH PLAN · FULL MED-DRONE CARE COVERED ₡0', '#67e8f9', 4.0);
+  // Hypercube Eye inventory survives flatline — it never lived in your pockets.
+  showBanner('ENVOY HEALTH PLAN · HYPERCUBE STILL BEAMING ₡0', '#67e8f9', 4.0);
   saveProgress();
 }
 
@@ -1960,6 +2181,7 @@ function getActiveObjective() {
 
 function startMission(idx) {
   if (idx < 0 || idx >= MISSIONS.length) return;
+  if (state.dialogueOpen) closeNpcDialogue(); // map/phone replay starts clean
   const m = MISSIONS[idx];
   // Slice 5: taxi fare blocks gig pickup except the m7 race — prompt cancel-first.
   if (state.taxiJob && m.id !== 'm7') {
@@ -1985,13 +2207,30 @@ function startMission(idx) {
   state.raceCountdownTick = -1;
   state.missionTimeLeft = Number.isFinite(m.timeLimit) ? m.timeLimit : null;
   state.gigOffers = state.gigOffers.filter(id => id !== m.id);
+  if (m.id === 'g10') {
+    state.canvassSide = assignSide(state.canvassVotes); // trailing side; tie -> 'green'
+    state.gigCanvassConvinced = 0;
+    state.gigCanvassStepStart = 0; // startMission always resets missionStep to 0 above
+    // Preload the 5000-line voter bank while the player walks to precinct 1;
+    // encounters fall back to the hand-written bank until it lands.
+    import('./canvass-voters-5k.js').then(
+      (mod) => { canvassVoters5k = mod.CANVASS_VOTERS_5K; },
+      () => { /* fallback bank covers offline play */ },
+    );
+  } else {
+    state.canvassSide = null;
+    state.gigCanvassConvinced = 0;
+    state.gigCanvassStepStart = state.missionStep;
+  }
   saveProgress();
   advanceTutorial(4); // Slice 13: coach graduates on the first gig start.
   const action = state.completedMissions.includes(m.id) ? 'GIG REPLAY' : 'GIG STARTED';
   const first = m.steps[0];
   const startPrompt = first?.type === 'clear'
     ? `${action}: ${m.title} — ${rewriteClearPrompt(first, 0)}`
-    : `${action}: ${m.title}`;
+    : m.id === 'g10' && state.canvassSide
+      ? `${action}: ${m.title} — CANVASS FOR ${CANVASS.sides[state.canvassSide].name} ${CANVASS.sides[state.canvassSide].candidate} · ${tallyText(state.canvassVotes)} · YES touts, NO smears`
+      : `${action}: ${m.title}`;
   showBanner(startPrompt, '#38bdf8', 3.4);
   try {
     const line = playMissionCue(audio, m.id, 0);
@@ -2492,6 +2731,7 @@ function tryEnterVehicle(v) {
 
 function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
   state.hotwire = null;
+  if (state.dialogueOpen) closeNpcDialogue(); // entering a ride ends street talk
   vehicleLook.yaw = 0;
   vehicleLook.pitch = 0;
   vehicleLook.idle = 0;
@@ -2563,7 +2803,7 @@ function updateMobileAim() {
   if (mobileAutoAim && (!state.playerVehicle || state.playerVehicle.spec.allowDriveby)) {
     const origin = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + drivebyMuzzleHeight(state.playerVehicle), state.playerPos.z);
     const weapon = WEAPONS[state.weaponIdx];
-    const range = weapon.melee ? 24 : Math.min(weapon.range, 48);
+    const range = Math.min(weapon.range, 48);
     function nearestVisible(characters, isPolice) {
       let nearest = null;
       let bestDistance = range;
@@ -2591,7 +2831,7 @@ function updateMobileAim() {
         }
       }
     }
-    if (mobileAimLock) {
+    if (mobileAimLock && !state.playerVehicle) {
       const direction = mobileAimLock.point.subtract(origin);
       state.playerYaw = Math.atan2(direction.x, direction.z);
       state.playerPitch = Math.atan2(-direction.y, Math.hypot(direction.x, direction.z));
@@ -2608,19 +2848,63 @@ function updateMobileAim() {
 }
 
 // ---- Weapons & Combat ----
+function canUseWeapons() {
+  return acceptsCanvasInput() && !document.hidden && !state.showcaseOpen &&
+    state.flatlineTimer <= 0 && state.bustFreeze <= 0 &&
+    (!ui.weaponWheel || ui.weaponWheel.classList.contains('hidden')) &&
+    (!state.playerVehicle || state.playerVehicle.spec.allowDriveby);
+}
+
+function getCrosshairPoint(view, muzzle, weapon) {
+  const { origin, direction } = view;
+  let distance = weapon.range + BABYLON.Vector3.Distance(origin, muzzle);
+  if (direction.y < 0 && origin.y > 0) distance = Math.min(distance, origin.y / -direction.y);
+  const end = origin.add(direction.scale(distance));
+  const wall = city.sweepProjectile(origin, end, 0);
+  if (wall) distance *= wall.t;
+
+  // Use the same hit volumes as projectile collision to select a depth on the sight line.
+  let aimDistance = distance;
+  let nearest = distance;
+  function check(pos, height, radius) {
+    const x = pos.x - origin.x, y = pos.y + height - origin.y, z = pos.z - origin.z;
+    const along = x * direction.x + y * direction.y + z * direction.z;
+    if (along <= 0 || along > distance) return;
+    const offSq = (x - along * direction.x) ** 2 + (y - along * direction.y) ** 2 + (z - along * direction.z) ** 2;
+    if (offSq >= radius * radius) return;
+    const entry = along - Math.sqrt(radius * radius - offSq);
+    if (entry >= nearest) return;
+    nearest = entry;
+    aimDistance = along;
+  }
+  const copRadius = 0.95 + ((weapon.size || 1) - 1) * 0.32;
+  for (const cop of charMgr.cops) if (cop.active) check(cop.pos, 1.1, copRadius);
+  for (const civilian of charMgr.civilians) if (civilian.state !== 'down') check(civilian.pos, 1.1, 1.55);
+  for (const vehicle of vehicleMgr.vehicles) if (vehicle !== state.playerVehicle) check(vehicle.pos, 0.9, 2.4);
+  for (const drone of charMgr.drones || []) if (drone.active) check(drone.pos, 0, 1.35);
+  for (const drone of worldSys.drones) if (drone.active) check(drone.pos, 0, 2.2);
+  for (const target of holoRange.targets) {
+    if (target.state === 'active' || target.state === 'spawning') check(target.pos, 1.15, 1.12);
+  }
+  for (const target of firingRangeSys.targets) if (target.alive) check(target.pos, 1.1, 1.6);
+  return origin.add(direction.scale(aimDistance));
+}
+
 // BUILD-11: manual reload (R on foot). Returns true when a reload starts.
 function tryReload(silent = false) {
   const w = WEAPONS[state.weaponIdx];
-  if (w.melee || (state.playerVehicle && !state.playerVehicle.spec.allowDriveby)) return false;
+  if (!canUseWeapons() || w.melee) return false;
   if (!startReload(w)) return false;
+  const reloadMult = Math.max(0.55, getFoodBuffs().reload || 1);
+  w.reloadT = (w.reloadT || w.reloadTime) / reloadMult;
   audio.playReload?.();
   playPlayerVoiceLine(audio, state.genderId, 'reload');
-  if (!silent) showBanner(`RELOADING ${w.name}…`, '#38bdf8', Math.min(2.2, w.reloadTime + 0.3));
+  if (!silent) showBanner(`RELOADING ${w.name}…`, '#38bdf8', Math.min(2.2, w.reloadT + 0.3));
   return true;
 }
 
 function fireWeapon() {
-  if (state.fireCd > 0 || (state.playerVehicle && !state.playerVehicle.spec.allowDriveby)) return;
+  if (!canUseWeapons() || state.fireCd > 0) return;
   const ride = (state.playerVehicle && state.playerVehicle.spec.allowDriveby) ? state.playerVehicle : null;
   const rideTune = microDriveby(ride);
   const w0 = WEAPONS[state.weaponIdx];
@@ -2644,7 +2928,8 @@ function fireWeapon() {
     return;
   }
   const spdN = ride ? drivebySpeedN(ride) : 0;
-  state.fireCd = w.cooldown * (rideTune ? rideTune.cd * (1 + spdN * 0.30) : 1); // +30% cycle time at top speed on rides
+  const atkSpd = Math.max(0.55, getFoodBuffs().attackSpeed || 1);
+  state.fireCd = (w.cooldown * (rideTune ? rideTune.cd * (1 + spdN * 0.30) : 1)) / atkSpd; // +30% cycle time at top speed on rides
   consumeShot(w);
   // Firing cancels sprint (open-world-style interrupt)
   state.isSprinting = false;
@@ -2654,11 +2939,15 @@ function fireWeapon() {
   emitNoiseEvent(state.playerPos.x, state.playerPos.z, (w.melee ? 10 : 32) * (w.noiseMult ?? 1), 1, 'gunfire');
 
   // Tactile recoil, crosshair bloom, camera shake & avatar attack animation
-  const rMult = rideTune ? rideTune.recoil : 1;
+  const foodFx = getFoodBuffs();
+  const rMult = (rideTune ? rideTune.recoil : 1) * (foodFx.recoil || 1);
+  const bloomFood = foodFx.bloom || 1;
   feel.recoilPitch = Math.min(0.14, feel.recoilPitch + (w.recoil || 0.02) * rMult);
-  feel.chBloom = Math.min(1.2, feel.chBloom + (w.bloom || 0.35) * (ride ? (0.8 + spdN * 0.6) * rMult : 1));
+  feel.chBloom = Math.min(1.2, feel.chBloom + (w.bloom || 0.35) * bloomFood * (ride ? (0.8 + spdN * 0.6) * rMult : 1));
   addTrauma(w.shake || 0.12);
   charMgr.triggerPlayerAttackAnim(!!w.melee, (w.recoil || 0.02) * 8);
+  const dmgMult = foodFx.damage || 1;
+  const shotDmg = w.damage * dmgMult;
 
   // Drive-by aim: ride heading + free-look offset (in-vehicle tick keeps playerYaw/pitch in sync; this recompute is the fallback).
   const aimYaw = ride ? ride.rotY + vehicleLook.yaw : state.playerYaw;
@@ -2676,14 +2965,14 @@ function fireWeapon() {
       if (distance < w.range) {
         if (character && character.isHolo) {
           // BUILD-13: locked hologram target — no wanted heat, sparks + hitmarker only.
-          const res = holoRange.damageTarget(character.holoRef, w.damage, forward.x, forward.z);
+          const res = holoRange.damageTarget(character.holoRef, shotDmg, forward.x, forward.z);
           if (res && !res.killed) {
             worldSys.spawnSparks(new BABYLON.Vector3(res.target.pos.x, res.target.pos.y + 1.1, res.target.pos.z), 'cyan', 5);
             triggerHitmarker(false);
           }
         }
-        else if (isPolice) damageCop(character, w.damage, forward.x, forward.z);
-        else damageCivilian(character, w.damage, forward.x, forward.z);
+        else if (isPolice) damageCop(character, shotDmg, forward.x, forward.z);
+        else damageCivilian(character, shotDmg, forward.x, forward.z);
       }
       return;
     }
@@ -2696,7 +2985,7 @@ function fireWeapon() {
       if (dist < w.range) {
         const nx = dist > 0.01 ? dx / dist : forward.x;
         const nz = dist > 0.01 ? dz / dist : forward.z;
-        damageCivilian(c, w.damage, nx, nz);
+        damageCivilian(c, shotDmg, nx, nz);
       }
     }
     for (const cop of charMgr.cops) {
@@ -2707,11 +2996,11 @@ function fireWeapon() {
       if (dist < w.range) {
         const nx = dist > 0.01 ? dx / dist : forward.x;
         const nz = dist > 0.01 ? dz / dist : forward.z;
-        damageCop(cop, w.damage, nx, nz);
+        damageCop(cop, shotDmg, nx, nz);
       }
     }
     // BUILD-13: hologram targets take melee too (no wanted heat — training sim).
-    for (const res of holoRange.damageMelee(state.playerPos, w.range, w.damage, forward.x, forward.z)) {
+    for (const res of holoRange.damageMelee(state.playerPos, w.range, shotDmg, forward.x, forward.z)) {
       if (!res.killed) {
         worldSys.spawnSparks(new BABYLON.Vector3(res.target.pos.x, res.target.pos.y + 1.1, res.target.pos.z), 'cyan', 5);
         triggerHitmarker(false);
@@ -2720,21 +3009,23 @@ function fireWeapon() {
     return;
   }
 
-  // BUILD-11: first-person muzzle sits low-right of the view axis so the flash
-  // reads in the FP view; third-person fires from chest height ahead.
   const muzzleH = ride ? drivebyMuzzleHeight(ride) : 1.45;
-  const muzzlePos = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + muzzleH, state.playerPos.z).add(forward.scale(0.95));
-  if (state.firstPerson) {
-    const right = BABYLON.Vector3.Cross(forward, BABYLON.Vector3.Up()).normalize();
-    muzzlePos.addInPlace(right.scale(0.28));
-    muzzlePos.y -= 0.18;
-  }
-  worldSys.spawnMuzzleFlash(muzzlePos, forward, state.weaponIdx === 3 ? 'fire' : 'cyan');
+  const chest = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + muzzleH, state.playerPos.z);
+  const muzzleOffset = new BABYLON.Vector3(Math.cos(aimYaw) * 0.28, -0.18, -Math.sin(aimYaw) * 0.28);
+  const muzzleEnd = chest.add(muzzleOffset).add(forward.scale(0.55));
+  const muzzlePos = city.raycastOcclusion(chest, muzzleEnd, 0.01, false);
+  const view = camera.getForwardRay();
+  const toSight = getCrosshairPoint(view, muzzlePos, w).subtract(muzzlePos);
+  const shotDirection = BABYLON.Vector3.Dot(toSight, view.direction) > 0.01
+    ? toSight.normalize() : forward;
+  worldSys.spawnMuzzleFlash(muzzlePos, shotDirection, state.weaponIdx === 3 ? 'fire' : 'cyan');
 
   const moveSpread = ride ? spdN * 0.035 : 0; // riding fast widens the cone slightly
-  const adsSpread = adsSpreadMultiplier(state.aiming, !!state.playerVehicle); // ADS tightens the cone
+  const adsSpread = adsSpreadMultiplier(state.aiming, !!state.playerVehicle) * (foodFx.bloom || 1); // ADS + food accuracy
+  firingRangeSys.addShotsFired(1);
+  const rangeShot = { scored: false };
   for (let p = 0; p < w.pellets; p++) {
-    const dir = forward.clone();
+    const dir = shotDirection.clone();
     dir.x += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.y += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.z += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
@@ -2751,17 +3042,17 @@ function fireWeapon() {
     spawnProjectile(
       muzzlePos.clone(),
       velocity,
-      w.damage,
+      shotDmg,
       color,
       'player',
       w.range / w.speed,
-      w
+      w,
+      rangeShot
     );
   }
-  scoreRangeShot();
 }
 
-function spawnProjectile(pos, vel, damage, color, owner, life, effect = null) {
+function spawnProjectile(pos, vel, damage, color, owner, life, effect = null, rangeShot = null) {
   const m = getProjSrc(color).createInstance('p');
   m.position.copyFrom(pos);
   m.isPickable = false;
@@ -2769,7 +3060,7 @@ function spawnProjectile(pos, vel, damage, color, owner, life, effect = null) {
   // BUILD-11: elongated tracer bolt along local +Z (oriented to velocity per-frame).
   m.scaling.set(size * 0.55, size * 0.55, size * 2.6);
   projectiles.push({
-    mesh: m, pos: pos.clone(), vel, damage, owner, life, effect, size, age: 0,
+    mesh: m, pos: pos.clone(), vel, damage, owner, life, effect, size, age: 0, rangeShot,
     bounces: effect?.bounces || 0, waveX: -vel.z / (effect?.speed || 1), waveZ: vel.x / (effect?.speed || 1)
   });
 }
@@ -2875,6 +3166,7 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
     const drop = 35 + Math.floor(Math.random() * 55);
     addCash(drop);
     audio.playCash();
+    dropCivilianFood(c, c.pos.x, c.pos.y, c.pos.z);
     addTrauma(0.28);
     triggerHitStop(0.032);
     // Murder only counts if a cop sees it or a witness phones it in.
@@ -2952,18 +3244,218 @@ function closeNpcDialogue() {
   state.activeNpcName = '';
   activeDialogueTarget = null;
   activeDialogueIdx = 0;
+  civTalkSession = null;
+  try { ui.npcDialogue?.classList.add('hidden'); } catch { /* panel not ready */ }
+}
+
+// ---- Civilian street talk: 10k-line Yes/No engine (lazy-loaded on first talk) ----
+let civTalkEngine = null;
+let civTalkBank = null;
+let civTalkDataById = null;
+let civTalkLoading = false;
+let civTalkWired = false;
+let civTalkSession = null; // { kind: 'chat'|'canvass', session, entry, persona, name, done, voter, side, civKey }
+const canvassedCivs = new Set(); // civilian keys already pitched (no farming)
+
+// ---- Canvass talk-hook helpers (bridge between the step engine and panel) ----
+function civCanvassKey(hit) {
+  return 'canvass:' + (hit && Number.isFinite(hit.idx) ? hit.idx : -1);
+}
+function hasCivilianCanvassed(key) {
+  return canvassedCivs.has(key);
+}
+function markCivilianCanvassed(key) {
+  canvassedCivs.add(key);
+  if (canvassedCivs.size > 400) {
+    const oldest = canvassedCivs.values().next().value;
+    canvassedCivs.delete(oldest);
+  }
+}
+function getActiveCanvassStep() {
+  if (state.activeMissionIdx < 0) return null;
+  const m = MISSIONS[state.activeMissionIdx];
+  if (!m || m.id !== 'g10') return null;
+  const step = m.steps[state.missionStep];
+  if (!step || step.type !== 'canvass') return null;
+  const need = Math.max(1, step.need || 2);
+  const have = Math.max(0, state.gigCanvassConvinced);
+  return { step, need, have, side: state.canvassSide };
+}
+function isCanvassQuotaMet(step) {
+  return !step || step.have >= step.need;
+}
+function recordCanvassResult({ convinced, side }) {
+  if (convinced && (side === 'orange' || side === 'green')) {
+    state.canvassVotes[side] = Math.max(0, (state.canvassVotes[side] | 0) + 1);
+    state.gigCanvassConvinced = Math.max(0, state.gigCanvassConvinced + 1);
+  }
+}
+let civTalkSeen = [];
+
+async function ensureCivTalk() {
+  if (civTalkEngine && civTalkBank && civTalkDataById) return true;
+  if (civTalkLoading) return false;
+  civTalkLoading = true;
+  try {
+    const [engine, bank, data] = await Promise.all([
+      import('./civilian-talk.js'),
+      import('./civilian-talk-bank.js'),
+      import('./civilian-talk-10k.js'),
+    ]);
+    civTalkEngine = engine;
+    civTalkBank = bank;
+    civTalkDataById = new Map(data.CIVILIAN_TALK_10K.map((e) => [e.id, e]));
+    if (!civTalkWired && ui.npcYes && ui.npcNo && ui.npcLeave) {
+      ui.npcYes.addEventListener('click', () => answerCivTalk(true));
+      ui.npcNo.addEventListener('click', () => answerCivTalk(false));
+      ui.npcLeave.addEventListener('click', () => closeNpcDialogue());
+      civTalkWired = true;
+    }
+    return true;
+  } catch { return false; }
+  finally { civTalkLoading = false; }
+}
+
+function renderCivTalk(name, personaLabel, text, mode) {
+  if (!ui.npcDialogue) return;
+  ui.npcDialogueName.textContent = String(name || '—').toUpperCase();
+  ui.npcDialoguePersona.textContent = String(personaLabel || '');
+  ui.npcDialogueText.textContent = String(text || '');
+  const choose = mode === 'choose';
+  ui.npcYes.classList.toggle('hidden', !choose);
+  ui.npcNo.classList.toggle('hidden', !choose);
+  ui.npcLeave.classList.toggle('hidden', choose);
+  ui.npcDialogue.classList.remove('hidden');
+}
+
+function openCivTalk(hit, name) {
+  renderCivTalk(name, '…', 'Tuning their Grid implant…', 'leave');
+  ensureCivTalk().then((ok) => {
+    if (!state.dialogueOpen || activeDialogueTarget !== hit) return;
+    if (!ok || !civTalkEngine || !civTalkBank) {
+      // Offline fallback: legacy one-liner, no choices.
+      const line = PED_LINES_2847[hit.idx % PED_LINES_2847.length];
+      renderCivTalk(name, 'LOCAL', `"${line}"`, 'leave');
+      return;
+    }
+    if (civTalkSeen.length > 4000) civTalkSeen = [];
+    const persona = civTalkBank.PERSONAS[hit.idx % civTalkBank.PERSONAS.length];
+    const entry = civTalkEngine.pickOpener(civTalkSeen, persona.id, null);
+    civTalkSeen.push(entry.id);
+    civTalkSession = {
+      kind: 'chat',
+      session: civTalkEngine.createTalkSession(entry.id),
+      entry, persona, name, done: false,
+      yesCount: 0, noCount: 0, lastAgreed: false, giftGiven: false,
+    };
+    renderCivTalk(name, persona.label, entry.text, 'choose');
+  });
+}
+
+function answerCivTalk(agreed) {
+  if (!civTalkSession || civTalkSession.done) return;
+  if (civTalkSession.kind === 'canvass') { answerCanvass(agreed); return; }
+  if (!civTalkEngine) return;
+  const res = civTalkEngine.replyTo(civTalkSession.session, civTalkSeen, agreed);
+  civTalkSession.session = res.session;
+  if (agreed) civTalkSession.yesCount += 1; else civTalkSession.noCount += 1;
+  civTalkSession.lastAgreed = agreed;
+  if (res.replyId) civTalkSeen.push(res.replyId);
+  const mood = res.emotion ? res.emotion.replace(/-/g, ' ').toUpperCase() : null;
+  const stance = agreed ? 'YES' : 'NO';
+  let text = mood
+    ? `[${stance} · ${mood}]\n${res.replyText}`
+    : res.replyText;
+  const personaLabel = mood
+    ? `${civTalkSession.persona.label} · ${mood}`
+    : civTalkSession.persona.label;
+  if (!res.done && res.nextEntryId) {
+    const next = civTalkDataById.get(res.nextEntryId);
+    civTalkSeen.push(res.nextEntryId);
+    if (next) {
+      civTalkSession.entry = next;
+      text += `\n\n${civTalkSession.name.toUpperCase()} ADDS: "${next.text}"`;
+      renderCivTalk(civTalkSession.name, personaLabel, text, 'choose');
+      return;
+    }
+  }
+  civTalkSession.done = true;
+  renderCivTalk(civTalkSession.name, personaLabel, text, 'leave');
+  awardCivicGift(civTalkSession);
+}
+
+function awardCivicGift(talk) {
+  if (!talk || talk.giftGiven) return;
+  talk.giftGiven = true;
+  let gift = null;
+  try {
+    gift = decideGift({
+      yesCount: talk.yesCount | 0,
+      noCount: talk.noCount | 0,
+      endedAgreed: talk.lastAgreed === true,
+      personaId: talk.persona?.id || null,
+    });
+  } catch { return; }
+  if (!gift) return;
+  if (gift.kind === 'food') {
+    if (!addFood(state.hypercube, gift.foodId, 1)) return;
+    const food = FOOD_BY_ID[gift.foodId];
+    showBanner(`${food?.emoji || '🍲'} CIVIC GIFT · ${food?.name || gift.foodId} — ${gift.line}`, '#4ade80', 3.2);
+    refreshHypercubePanel();
+  } else if (gift.kind === 'cash') {
+    addCash(gift.amount);
+    try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+    showBanner(`+₡${gift.amount} CIVIC GIFT — ${gift.line}`, '#4ade80', 3.2);
+  } else {
+    return;
+  }
+  saveProgress();
+}
+
+// Canvass talk-hook: active canvass step + quota unmet + civilian not yet
+// canvassed -> canvass encounter. Anything else -> normal chat (return false).
+function tryOpenCanvassEncounter(hit, name) {
+  const step = (typeof getActiveCanvassStep === 'function') ? getActiveCanvassStep() : null;
+  if (!step || isCanvassQuotaMet(step)) return false; // quota met -> normal chat
+  const key = civCanvassKey(hit);
+  if (hasCivilianCanvassed(key)) return false; // already pitched -> normal chat
+  openCanvassEncounter(hit, name, step);
+  return true;
+}
+
+function openCanvassEncounter(hit, name, step) {
+  const side = step.side === 'orange' || step.side === 'green' ? step.side : assignSide(state.canvassVotes);
+  const { voter } = Array.isArray(canvassVoters5k) && canvassVoters5k.length
+    ? pickVoterFrom(canvassVoters5k, hit.idx)
+    : pickVoter(hit.idx);
+  civTalkSession = {
+    kind: 'canvass', session: null, entry: null,
+    persona: { label: 'CANVASS · ' + CANVASS.sides[side].party.toUpperCase() },
+    name, done: false, voter, side, civKey: civCanvassKey(hit),
+  };
+  // encounterText = belief paragraph + `Tout the X plan? [YES] · Smear Y? [NO]`
+  renderCivTalk(name, civTalkSession.persona.label, encounterText(voter, side), 'choose');
+}
+
+function answerCanvass(agreed) {
+  const s = civTalkSession;
+  if (!s || s.kind !== 'canvass' || s.done) return;
+  const { convinced, pay, reply } = resolveVoter(s.voter, s.side, agreed);
+  addCash(pay);
+  try { audio.playCash?.(); } catch { /* cue is best-effort */ }
+  markCivilianCanvassed(s.civKey); // no farming: each civilian pitched once
+  recordCanvassResult({ convinced, side: s.side });
+  s.done = true;
+  const tag = convinced ? 'VOTE FLIPPED' : 'NOT MOVED';
+  renderCivTalk(s.name, s.persona.label, `${reply}\n\n[${tag} · +₡${pay} · ${tallyText(state.canvassVotes)}]`, 'leave');
+  saveProgress();
 }
 
 function tryTalkPedestrian() {
   if (state.playerVehicle) return false;
   if (state.dialogueOpen) {
-    activeDialogueIdx++;
-    if (activeDialogueIdx >= 2 || !activeDialogueTarget) {
-      closeNpcDialogue();
-      return true;
-    }
-    const line = PED_LINES_2847[(activeDialogueTarget.idx + activeDialogueIdx) % PED_LINES_2847.length];
-    showBanner(`${state.activeNpcName.toUpperCase()}: "${line}" [E / ESC]`, '#38bdf8', 4.0);
+    // E while talking = leave the conversation.
+    closeNpcDialogue();
     return true;
   }
   const hit = findTalkableCivilian(4.5);
@@ -2974,8 +3466,8 @@ function tryTalkPedestrian() {
   state.dialogueOpen = true;
   state.activeNpcName = name;
   state.isSprinting = false;
-  const line = PED_LINES_2847[hit.idx % PED_LINES_2847.length];
-  showBanner(`${name.toUpperCase()}: "${line}" [E NEXT · ESC CLOSE]`, '#38bdf8', 4.5);
+  if (tryOpenCanvassEncounter(hit, name)) return true;
+  openCivTalk(hit, name);
   return true;
 }
 
@@ -3724,44 +4216,35 @@ function tryGunShopOrClinic() {
   return false;
 }
 
-function scoreRangeShot() {
-  if (!firingRangeSys) return;
-  firingRangeSys.addShotsFired(1);
-  const yaw = state.playerYaw;
-  const pitch = state.playerPitch;
-  const fx = Math.sin(yaw) * Math.cos(pitch);
-  const fy = -Math.sin(pitch);
-  const fz = Math.cos(yaw) * Math.cos(pitch);
-  let best = null;
-  let bestT = 42;
-  for (const t of firingRangeSys.targets) {
-    if (!t.alive) continue;
-    const dx = t.pos.x - state.playerPos.x;
-    const dy = 1.1 - (state.playerPos.y + 1.45);
-    const dz = t.pos.z - state.playerPos.z;
-    const along = dx * fx + dy * fy + dz * fz;
-    if (along < 2 || along > 42) continue;
-    const px = state.playerPos.x + fx * along;
-    const pz = state.playerPos.z + fz * along;
-    const off = Math.hypot(px - t.pos.x, pz - t.pos.z);
-    if (off < 1.6 && along < bestT) { bestT = along; best = t; }
+function scoreRangeImpact(projectile, start) {
+  const delta = projectile.pos.subtract(start);
+  const lengthSq = delta.lengthSquared();
+  if (lengthSq <= 1e-8) return false;
+  let point = null;
+  let nearest = Infinity;
+  for (const target of firingRangeSys.targets) {
+    if (!target.alive) continue;
+    const center = new BABYLON.Vector3(target.pos.x, target.pos.y + 1.1, target.pos.z);
+    const fraction = Math.max(0, Math.min(1, BABYLON.Vector3.Dot(center.subtract(start), delta) / lengthSq));
+    if (fraction >= nearest) continue;
+    const impact = start.add(delta.scale(fraction));
+    if (BABYLON.Vector3.DistanceSquared(impact, center) >= 1.6 ** 2) continue;
+    point = impact;
+    nearest = fraction;
   }
-  if (best) {
-    const py = (state.playerPos.y + 1.45) + fy * bestT;
-    const zone = Math.abs(py - 1.68) < 0.3 ? 'head' : Math.abs(py - 1.18) < 0.45 ? 'torso' : 'arm';
-    const res = firingRangeSys.tryHit(new BABYLON.Vector3(best.pos.x, py, best.pos.z));
-    if (res) {
-      triggerHitmarker(true);
-      const stats = firingRangeSys.getStats();
-      if (stats.score > state.rangeBest) { state.rangeBest = stats.score; saveProgress(); }
-      showBanner(`HOLO-HIT ${res.zone.toUpperCase()} +${res.pts} · RANGE SCORE ${stats.score} (BEST ${state.rangeBest})`, '#22d3ee', 2.0);
-    }
-  }
+  const result = point && firingRangeSys.tryHit(point);
+  if (!result) return false;
+  projectile.rangeShot.scored = true;
+  triggerHitmarker(true);
+  if (result.score > state.rangeBest) { state.rangeBest = result.score; saveProgress(); }
+  showBanner(`HOLO-HIT ${result.zone.toUpperCase()} +${result.pts} · RANGE SCORE ${result.score} (BEST ${state.rangeBest})`, '#22d3ee', 2.0);
+  return true;
 }
 
 // ---- Input Handling (Keyboard, Mouse Pointer-Lock, Drag Fallback & Touch) ----
 const keys = new Set();
 let mouseDown = false;
+let firePressed = false;
 let dragging = false;
 let pointerLockPending = false;
 let pointerLockUnavailable = false;
@@ -3781,6 +4264,11 @@ window.addEventListener('keydown', (e) => {
   if (state.dialogueOpen && code === 'Escape') {
     closeNpcDialogue();
     return;
+  }
+  // Civilian street talk: Y/1 = agree, N/2 = disagree. Only two options.
+  if (state.dialogueOpen && civTalkSession && !civTalkSession.done) {
+    if (code === 'KeyY' || code === 'Digit1') { answerCivTalk(true); return; }
+    if (code === 'KeyN' || code === 'Digit2') { answerCivTalk(false); return; }
   }
   if (code === 'KeyH' && !e.repeat && !state.mapOpen && !state.phoneOpen && !state.showcaseOpen) {
     toggleHelp();
@@ -3837,6 +4325,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   // Smartphone on U (phone stays live-world; Esc/U closes, never pauses through).
+  if (code === 'KeyI' && !e.repeat) {
+    toggleHypercube();
+    return;
+  }
+  if (state.hypercubeOpen) {
+    if (code === 'Escape' || code === 'KeyI') toggleHypercube(false);
+    return;
+  }
   if (code === 'KeyU') {
     if (!e.repeat && !state.mapOpen && !state.paused && !state.helpOpen) togglePhone();
     return;
@@ -3874,7 +4370,7 @@ window.addEventListener('keydown', (e) => {
 
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
-    if (!tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
+    if (!tryPickupFoodDrops() && !tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
   } else if (code === 'KeyV' || code === 'KeyC') {
     state.firstPerson = !state.firstPerson;
     camTransition = 0.25;
@@ -3906,12 +4402,12 @@ window.addEventListener('keydown', (e) => {
     showBanner(raining ? 'WEATHER: NEON RAIN' : 'WEATHER: CLEAR SKY', '#38bdf8', 1.8);
   } else if (code === 'KeyN') {
     startMission((state.activeMissionIdx + 1) % MISSIONS.length);
-  }   else if (/^Digit[0-9]$/.test(code)) {
+  } else if (canUseWeapons() && /^Digit[0-9]$/.test(code)) {
     // Digit1→0 … Digit9→8, Digit0→9 (first 10 weapons); [ ] cycle the rest
     selectWeapon((Number(code.slice(-1)) + 9) % 10);
   }
-  else if (code === 'BracketLeft') selectWeapon(state.weaponIdx - 1);
-  else if (code === 'BracketRight') selectWeapon(state.weaponIdx + 1);
+  else if (canUseWeapons() && code === 'BracketLeft') selectWeapon(state.weaponIdx - 1);
+  else if (canUseWeapons() && code === 'BracketRight') selectWeapon(state.weaponIdx + 1);
 });
 
 window.addEventListener('keyup', (e) => {
@@ -3944,11 +4440,12 @@ function onPointerLockError() {
 }
 
 function beginMouseFire(e) {
+  if (!state.showcaseOpen && !canUseWeapons()) return;
   dragging = document.pointerLockElement !== canvas;
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
-  mouseDown = true;
-  if (!state.playerVehicle || state.playerVehicle.spec.allowDriveby) fireWeapon();
+  if (!state.showcaseOpen) mouseDown = firePressed = true;
+  if (dragging) canvas.setPointerCapture(e.pointerId);
 }
 
 function applyLook(yaw, pitch) {
@@ -3987,7 +4484,7 @@ window.addEventListener('pointermove', (e) => {
 }, { capture: true });
 
 let aimLookPointer = null;
-let vehicleLookPointer = null;
+let canvasLookPointer = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (!acceptsCanvasInput()) return;
   if (e.pointerType === 'mouse' && e.button === 2 && !aimLookPointer) {
@@ -4019,8 +4516,8 @@ canvas.addEventListener('pointerdown', (e) => {
     beginMouseFire(e);
     return;
   }
-  if ((!state.playerVehicle && !state.showcaseOpen) || vehicleLookPointer) return;
-  vehicleLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  if (canvasLookPointer) return;
+  canvasLookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
 }, { capture: true });
 canvas.addEventListener('pointermove', (e) => {
@@ -4033,20 +4530,12 @@ canvas.addEventListener('pointermove', (e) => {
     aimLookPointer.y = e.clientY;
     return;
   }
-  if (vehicleLookPointer?.id !== e.pointerId || (!state.playerVehicle && !state.showcaseOpen) || state.mapOpen) return;
+  if (canvasLookPointer?.id !== e.pointerId) return;
   if (document.pointerLockElement !== canvas) {
-    const touch = e.pointerType === 'touch';
-    if (state.showcaseOpen && showcaseCar) turnShowcaseCamera(
-      (e.clientX - vehicleLookPointer.x) * (touch ? 0.009 : 0.004),
-      (e.clientY - vehicleLookPointer.y) * (touch ? 0.007 : 0.003)
-    );
-    else turnVehicleCamera(
-      (e.clientX - vehicleLookPointer.x) * (touch ? 0.009 : 0.004),
-      (e.clientY - vehicleLookPointer.y) * (touch ? 0.007 : 0.003)
-    );
+    applyLook((e.clientX - canvasLookPointer.x) * 0.009, (e.clientY - canvasLookPointer.y) * 0.007);
   }
-  vehicleLookPointer.x = e.clientX;
-  vehicleLookPointer.y = e.clientY;
+  canvasLookPointer.x = e.clientX;
+  canvasLookPointer.y = e.clientY;
 }, { capture: true });
 canvas.addEventListener('pointerup', (e) => {
   if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
@@ -4054,16 +4543,17 @@ canvas.addEventListener('pointerup', (e) => {
 }, { capture: true });
 canvas.addEventListener('lostpointercapture', (e) => {
   if (aimLookPointer?.id === e.pointerId) { aimLookPointer = null; state.aiming = false; }
-  if (vehicleLookPointer?.id === e.pointerId) vehicleLookPointer = null;
+  if (canvasLookPointer?.id === e.pointerId) canvasLookPointer = null;
+  if (e.pointerType === 'mouse') finishMouseInput(e);
 });
 
 window.addEventListener('wheel', (e) => {
-  if (!state.started || state.mapOpen || state.phoneOpen || (state.playerVehicle && !state.playerVehicle.spec.allowDriveby)) return;
+  if (!acceptsCanvasInput() || !e.deltaY) return;
   if (state.showcaseOpen && showcaseCar) {
     showcaseCam.dist = Math.max(6, Math.min(22, showcaseCam.dist + (e.deltaY > 0 ? 1.2 : -1.2)));
     return;
   }
-  selectWeapon(state.weaponIdx + (e.deltaY > 0 ? 1 : -1));
+  if (canUseWeapons()) selectWeapon(state.weaponIdx + Math.sign(e.deltaY));
 });
 
 // Touch Controls
@@ -4073,14 +4563,15 @@ let padId = null;
 function releaseGameplayInputs() {
   keys.clear();
   mouseDown = false;
+  firePressed = false;
   dragging = false;
   state.aiming = false;
   padId = null;
   Object.assign(touchState, { moveX: 0, moveY: 0, fire: false, boost: false, ascend: false, descend: false, jumpPressed: false });
   const aimPointerId = aimLookPointer?.id;
   aimLookPointer = null;
-  const pointerId = vehicleLookPointer?.id;
-  vehicleLookPointer = null;
+  const pointerId = canvasLookPointer?.id;
+  canvasLookPointer = null;
   if (aimPointerId != null && canvas.hasPointerCapture(aimPointerId)) canvas.releasePointerCapture(aimPointerId);
   if (pointerId != null && canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
 }
@@ -4126,11 +4617,19 @@ if (touchPad) {
   touchPad.addEventListener('touchcancel', endPad, { passive: true });
 }
 document.getElementById('btn-car')?.addEventListener('click', () => toggleVehicle());
-document.getElementById('btn-fire')?.addEventListener('touchstart', () => { touchState.fire = true; }, { passive: true });
-document.getElementById('btn-fire')?.addEventListener('touchend', () => { touchState.fire = false; }, { passive: true });
-document.getElementById('btn-fire')?.addEventListener('touchcancel', () => { touchState.fire = false; }, { passive: true });
+const fireButton = document.getElementById('btn-fire');
+fireButton?.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || !canUseWeapons() || touchState.fire) return;
+  fireButton.setPointerCapture(e.pointerId);
+  touchState.fire = true;
+  firePressed = true;
+});
+fireButton?.addEventListener('lostpointercapture', () => { touchState.fire = false; });
+fireButton?.addEventListener('click', (e) => {
+  if (e.detail === 0 && canUseWeapons()) firePressed = true;
+});
 ui.aim?.addEventListener('click', () => {
-  if (!state.started || state.mapOpen || state.phoneOpen || state.playerVehicle) return;
+  if (!canUseWeapons()) return;
   mobileAutoAim = !mobileAutoAim;
   ui.aim.setAttribute('aria-pressed', String(mobileAutoAim));
   updateMobileAim();
@@ -4728,6 +5227,8 @@ document.getElementById('btn-radio').addEventListener('click', () => {
   showBanner(`RADIO: ${st.name}`, '#a78bfa', 2.0);
 });
 // Smartphone wiring (U key + touch button; live world, guarded cues).
+document.getElementById('btn-hypercube')?.addEventListener('click', () => toggleHypercube());
+document.getElementById('hypercube-close')?.addEventListener('click', () => toggleHypercube(false));
 document.getElementById('btn-phone')?.addEventListener('click', () => {
   if (!state.started) return;
   togglePhone();
@@ -4850,7 +5351,7 @@ fullMapCanvas?.addEventListener('click', (e) => {
 
 });
 function cycleWeaponFromUi() {
-  if (state.started && !state.mapOpen && !state.playerVehicle) selectWeapon(state.weaponIdx + 1);
+  if (canUseWeapons()) selectWeapon(state.weaponIdx + 1);
 }
 document.getElementById('weapon-name').addEventListener('click', cycleWeaponFromUi);
 ui.btnWeapon?.addEventListener('click', (e) => {
@@ -4858,10 +5359,6 @@ ui.btnWeapon?.addEventListener('click', (e) => {
   e.stopPropagation();
   cycleWeaponFromUi();
 });
-ui.btnWeapon?.addEventListener('touchend', (e) => {
-  e.preventDefault();
-  cycleWeaponFromUi();
-}, { passive: false });
 document.getElementById('btn-mute').addEventListener('click', (e) => {
   const muted = audio.toggleMute();
   e.target.textContent = muted ? '🔇' : '🔊';
@@ -5014,6 +5511,11 @@ engine.runRenderLoop(() => {
 
   const dt = rawDt;
   state.time += dt;
+  // Hypercube food buffs tick every frame; inventory itself is never cleared on death/arrest.
+  state.activeBuffs = tickBuffs(state.hypercube, state.time);
+  if (state.hp > effectiveMaxHp()) state.hp = effectiveMaxHp();
+  updateFoodDrops(dt);
+  if (state.hypercubeOpen && (state.time * 2 | 0) !== ((state.time - dt) * 2 | 0)) refreshHypercubePanel();
 
   // Dynamic Day/Sunset/Night Cycle (1 full cycle ~ 4.5 minutes)
   if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) {
@@ -5129,9 +5631,16 @@ engine.runRenderLoop(() => {
     feel.onFootVx = 0;
     feel.onFootVz = 0;
     state.isSprinting = false;
-    state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * dt);
+    {
+      const buffs = getFoodBuffs();
+      state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * (buffs.staminaRegen || 1) * dt);
+      if (buffs.armorRegen > 0) {
+        const cap = typeof maxArmorFor === 'function' ? maxArmorFor(state.cyberwareOwned) : 100;
+        state.armor = Math.min(cap, state.armor + buffs.armorRegen * dt);
+      }
+    }
     feel.landDip = Math.max(0, feel.landDip - dt * 1.8);
-    if (mobileAimLock) updateMobileAim();
+    if (mobileAutoAim) updateMobileAim();
     // Drive-by: micro rides keep the fire cooldown ticking and fire on input; reload ticks too.
     state.fireCd = Math.max(0, state.fireCd - dt);
     if (v.spec.allowDriveby) {
@@ -5140,7 +5649,6 @@ engine.runRenderLoop(() => {
         audio.playWeaponSwitch?.();
         if (ui.weaponAmmo) ui.weaponAmmo.textContent = ammoLabel(rw);
       }
-      if (mouseDown || touchState.fire) fireWeapon();
       // Micro-rider mount: stand the avatar on the board deck while riding.
       if (v.spec.isMicro && v.micro && v.micro.rider && charMgr.playerAvatar && charMgr.playerAvatar.root.isEnabled()) {
         const wp = v.micro.rider.getAbsolutePosition();
@@ -5149,7 +5657,10 @@ engine.runRenderLoop(() => {
         const rs = v.riderState || { spdN: Math.min(1, Math.abs(v.speed || 0) / Math.max(1, v.spec.maxSpeed)), steer: v.steerVis || 0, braking: !!v.isDrifting, mountT: (v.micro && v.micro.mountT) || 0, sprint: Math.abs(v.speed || 0) > v.spec.maxSpeed * 0.72 };
         // Input-layer pose flags (vehicles.js owns physics state; main owns aim/fire input).
         rs.firing = !!(mouseDown || touchState.fire) && !WEAPONS[state.weaponIdx].melee;
-        rs.aimYaw = vehicleLook.yaw;
+        rs.aimYaw = mobileAimLock
+          ? Math.atan2(mobileAimLock.point.x - v.pos.x, mobileAimLock.point.z - v.pos.z) - v.rotY
+          : vehicleLook.yaw;
+        rs.aimYaw = Math.atan2(Math.sin(rs.aimYaw), Math.cos(rs.aimYaw));
         rs.recoil = Math.max(0, Math.min(1, feel.recoilPitch / 0.14));
         poseMicroRider(charMgr.playerAvatar, v.spec.id, rs, state.time);
       }
@@ -5159,15 +5670,21 @@ engine.runRenderLoop(() => {
     const moveZ = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
     const moveX = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
     const moving = moveZ !== 0 || moveX !== 0;
+    const foodBuffs = getFoodBuffs();
     const canSprint = wantsSprintInput && moving && state.stamina > 1 && state.fireCd <= 0;
     state.isSprinting = canSprint;
     controls.sprint = canSprint;
     if (canSprint) {
-      const drain = STAMINA_DRAIN_PER_SECOND / Math.max(0.5, cyberwareMods(state.cyberwareOwned).sprintMult);
+      const drain = (STAMINA_DRAIN_PER_SECOND * (foodBuffs.staminaDrain || 1))
+        / Math.max(0.5, cyberwareMods(state.cyberwareOwned).sprintMult);
       state.stamina = Math.max(0, state.stamina - drain * dt);
     }
-    else state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * dt);
-    const spd = controls.sprint ? 14.8 : 8.8;
+    else state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * (foodBuffs.staminaRegen || 1) * dt);
+    if (foodBuffs.armorRegen > 0) {
+      const cap = typeof maxArmorFor === 'function' ? maxArmorFor(state.cyberwareOwned) : 100;
+      state.armor = Math.min(cap, state.armor + foodBuffs.armorRegen * dt);
+    }
+    const spd = (controls.sprint ? 14.8 * (foodBuffs.sprintSpeed || 1) : 8.8 * (foodBuffs.moveSpeed || 1));
 
     let targetVx = 0, targetVz = 0;
     if (moveZ !== 0 || moveX !== 0) {
@@ -5208,7 +5725,7 @@ engine.runRenderLoop(() => {
       feel.wasJumpHeld = controls.jump;
 
       if (feel.jumpBufferTimer > 0 && feel.coyoteTimer > 0) {
-        state.playerVel.y = 10.8;
+        state.playerVel.y = 10.8 * (foodBuffs.jump || 1);
         state.playerGrounded = false;
         feel.coyoteTimer = 0;
         feel.jumpBufferTimer = 0;
@@ -5231,7 +5748,7 @@ engine.runRenderLoop(() => {
       }
       if (state.playerPos.y <= floorY) {
         if (!state.playerGrounded && prevVy < -5) {
-          const impact = Math.min(1.6, Math.abs(prevVy) / 11);
+          const impact = Math.min(1.6, Math.abs(prevVy) / 11) * (foodBuffs.fallResist || 1);
           feel.landDip = Math.min(0.32, impact * 0.18);
           audio.playLand(impact, city.getFootstepSurface({ x: state.playerPos.x, y: floorY, z: state.playerPos.z }));
           worldSys.spawnDustBurst(state.playerPos, 6, 2.6);
@@ -5328,7 +5845,6 @@ engine.runRenderLoop(() => {
       audio.playWeaponSwitch?.();
       if (ui.weaponAmmo) ui.weaponAmmo.textContent = ammoLabel(rw);
     }
-    if (mouseDown || touchState.fire) fireWeapon();
   }
 
   // ---- Update Vehicles & AI Traffic ----
@@ -5517,6 +6033,7 @@ engine.runRenderLoop(() => {
         audio.playFleshHit?.(true);
         // Vehicular manslaughter only counts if witnessed or phoned in.
         charMgr.witnessCrime(victim.pos.x, victim.pos.z, 'vehicular');
+        dropCivilianFood(victim, victim.pos.x, victim.pos.y, victim.pos.z);
         state.playerStats.kills++;
         noteMissionKill(victim.pos.x, victim.pos.z);
       }
@@ -5540,17 +6057,18 @@ engine.runRenderLoop(() => {
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
     const previousPosition = p.pos.clone();
-    p.life -= dt;
+    const step = Math.min(dt, p.life);
+    p.life -= step;
     const lastAge = p.age;
-    p.age += dt;
+    p.age += step;
     if (p.effect?.curve) {
-      const angle = p.effect.curve * dt;
+      const angle = p.effect.curve * step;
       const x = p.vel.x * Math.cos(angle) - p.vel.z * Math.sin(angle);
       p.vel.z = p.vel.x * Math.sin(angle) + p.vel.z * Math.cos(angle);
       p.vel.x = x;
     }
-    if (p.effect?.lob) p.vel.y -= 18 * dt;
-    p.pos.addInPlace(p.vel.scale(dt));
+    if (p.effect?.lob) p.vel.y -= 18 * step;
+    p.pos.addInPlace(p.vel.scale(step));
     if (p.effect?.wave) {
       const shift = (Math.sin(p.age * 16) - Math.sin(lastAge * 16)) * 1.25;
       p.pos.x += p.waveX * shift;
@@ -5583,7 +6101,7 @@ engine.runRenderLoop(() => {
     if (wallHit) {
       worldSys.spawnSparks(p.pos, p.owner === 'player' ? 'cyan' : 'fire', 3);
     }
-    let hit = p.life <= 0 || wallHit;
+    let hit = wallHit;
     if (!hit && p.owner === 'player') {
       const pSpd = Math.hypot(p.vel.x, p.vel.z) || 1;
       const pDirX = p.vel.x / pSpd;
@@ -5669,6 +6187,7 @@ engine.runRenderLoop(() => {
           }
         }
       }
+      if (!hit && p.rangeShot && !p.rangeShot.scored) hit = scoreRangeImpact(p, previousPosition);
     } else if (!hit && p.owner === 'cop') {
       const hitRad = state.playerVehicle ? 2.4 : 0.9;
       const hitY = state.playerVehicle ? 2.4 : 1.8;
@@ -5678,7 +6197,7 @@ engine.runRenderLoop(() => {
       }
     }
 
-    if (hit) {
+    if (hit || p.life <= 0) {
       if (p.effect?.confetti && p.age > 0.05) worldSys.spawnSparks(p.pos, 'cyan', 2);
       if (p.effect?.splash) {
         worldSys.spawnExplosion(p.pos, 0.65);
@@ -5883,6 +6402,14 @@ engine.runRenderLoop(() => {
     const d = Math.hypot(objective.x - state.playerPos.x, objective.z - state.playerPos.z);
     const nearSurface = d < (objective.step?.radius || 13) &&
       state.playerPos.y - city.getSurfaceHeight(objective.x, objective.z, state.playerPos.y, 0.55) < 5;
+    // VTOL taxi: a flying cab hovering over the bay counts as at the stop.
+    // Ground-cab path (nearSurface) is untouched.
+    const HOVER_TAXI_R = 13;
+    const HOVER_TAXI_CEIL = 14;
+    const surfY = city.getSurfaceHeight(objective.x, objective.z, state.playerPos.y, 0.55);
+    const hoverAgL = state.playerPos.y - surfY;
+    const hoverInRadius = state.playerVehicle?.spec.canFly &&
+      d < HOVER_TAXI_R && hoverAgL >= 0 && hoverAgL <= HOVER_TAXI_CEIL;
     if (state.taxiJob) {
       const job = state.taxiJob;
       job.timer += dt;
@@ -5893,14 +6420,18 @@ engine.runRenderLoop(() => {
         showBanner('CYBER-CAB FARE LOST · CAB ABANDONED', '#94a3b8', 2.5);
       } else {
       if (job.phase === 'dropoff') job.lowestHull = Math.min(job.lowestHull, job.vehicle.hp);
-      job.atStop = cab === job.vehicle && nearSurface;
+      job.atStop = cab === job.vehicle && (nearSurface || hoverInRadius);
+      const hoverHold = cab.spec.canFly && !cab.grounded && hoverInRadius &&
+        Math.hypot(cab.vel.x, cab.vel.z) < 1.6 && Math.abs(cab.vy) < 1.4;
+      job.hoverHold = cab === job.vehicle && !!hoverHold;
       const stopped = job.atStop &&
         Math.hypot(cab.vel.x, cab.vel.z) < 1.6 && Math.abs(cab.vy) < 1.4 &&
-        (!cab.spec.canFly || cab.grounded);
+        ((!cab.spec.canFly || cab.grounded) || hoverHold);
       const passengerAtDoor = charMgr.updateTaxiPassenger(dt, state.time, job, stopped);
       job.stopTime = stopped ? job.stopTime + dt : 0;
       // Slice 5: 25s idle pickup cancels the fare + rating hit.
-      if (job.phase === 'pickup' && !job.atStop) {
+      // Hovering over the bay holds the fare — the walk-out only fires when truly absent.
+      if (job.phase === 'pickup' && !job.atStop && !job.hoverHold) {
         job.idleTimer += dt;
         if (job.idleTimer > 25) {
           state.taxiJob = null;
@@ -5917,6 +6448,11 @@ engine.runRenderLoop(() => {
       job.meter = Math.round(ECONOMY.fareBase + ECONOMY.farePerUnit * (job.distance || 0)) + Math.max(0, Math.round(job.tip));
       const ready = job.phase === 'dropoff' || passengerAtDoor || job.stopTime >= 3.2;
       job.passengerApproaching = stopped && !ready;
+      if (job.hoverHold && !ready && !job.holdCued) {
+        job.holdCued = true;
+        showBanner('HOLD POSITION OVER THE BAY', '#38bdf8', 2.0);
+      }
+      if (!job.hoverHold) job.holdCued = false;
       if (ready && job.stopTime >= 0.85) {
         if (job.phase === 'pickup') {
           const destinations = TAXI_SPOTS.filter(spot => spot !== job.spot);
@@ -5927,12 +6463,15 @@ engine.runRenderLoop(() => {
           job.phase = 'dropoff';
           job.stopTime = 0;
           job.atStop = false;
+          job.hoverHold = false;
+          job.holdCued = false;
           job.passengerApproaching = false;
           job.idleTimer = 0;
           job.dropoffTime = 0;
           job.startHull = cab.hp;
           job.lowestHull = cab.hp;
           audio.playCarDoor();
+          if (job.hoverHold) showBanner('HOLD POSITION — PASSENGER BOARDING BY LIFT', '#38bdf8', 2.0);
           showBanner('PASSENGER ABOARD · DRIVE TO ' + next.name.toUpperCase(), '#facc15', 3.4);
         } else {
           charMgr.releaseTaxiPassenger(cab);
@@ -6022,7 +6561,9 @@ engine.runRenderLoop(() => {
       const clearDone = type !== 'clear' || state.missionStepKills >= clearNeed;
       const photoDone = type !== 'photo' || state.missionPhotoReady;
       const channelDone = type !== 'channel' || state.missionChannel >= Math.max(1.5, objective.step.channelTime || 5);
-      const canFinish = (type !== 'lose_wanted' || state.wanted === 0) && reqOk && clearDone && photoDone && channelDone;
+      const canvassNeed = type === 'canvass' ? Math.max(1, objective.step.need || 2) : 0;
+      const canvassDone = type !== 'canvass' || state.gigCanvassConvinced >= canvassNeed;
+      const canFinish = (type !== 'lose_wanted' || state.wanted === 0) && reqOk && clearDone && photoDone && channelDone && canvassDone;
       const reached = nearSurface && canFinish && (!isRaceGate || isAtRaceGate(objective, gateHeading, state.playerPos));
       if (reached && type === 'race_start') {
         // Slice 5: m3 3-2-1 countdown. False start (leaving the gate) resets to the gate.
@@ -6032,6 +6573,8 @@ engine.runRenderLoop(() => {
         const m = MISSIONS[state.activeMissionIdx];
         state.missionStep++;
         state.missionStepKills = 0;
+        state.gigCanvassConvinced = 0;
+        state.gigCanvassStepStart = state.missionStep;
         state.missionPhotoReady = false;
         state.missionChannel = 0;
         if (state.missionStep < m.steps.length && Number.isFinite(m.steps[state.missionStep].timeLimit)) {
@@ -6115,7 +6658,7 @@ engine.runRenderLoop(() => {
     const absSpd = Math.abs(v.speed);
     const isFlyer = !!v.spec.canFly;
     vehicleLook.idle += dt;
-    if (vehicleLook.idle > 1.35 && absSpd > 4 && !vehicleLookPointer) {
+    if (vehicleLook.idle > 1.35 && absSpd > 4 && !canvasLookPointer && !state.aiming && !mouseDown && !touchState.fire) {
       const recenter = Math.exp(-dt * 2.5);
       vehicleLook.yaw *= recenter;
       vehicleLook.pitch *= recenter;
@@ -6150,11 +6693,20 @@ engine.runRenderLoop(() => {
       const anchor = new BABYLON.Vector3(v.pos.x, v.pos.y + Math.max(1.65, v.spec.h * 0.85), v.pos.z);
       updateChaseCamera(v, anchor, desired, dt, 8.5);
       const lookAhead = Math.min(16, 5.5 + absSpd * 0.14) * Math.max(0, Math.cos(vehicleLook.yaw));
-      camera.setTarget(new BABYLON.Vector3(
-        v.pos.x + viewX * lookAhead,
-        v.pos.y + 1.65 + (isFlyer ? v.vy * 0.12 : 0),
-        v.pos.z + viewZ * lookAhead
-      ));
+      if (v.spec.allowDriveby) {
+        const sightDistance = dist + lookAhead;
+        camera.setTarget(new BABYLON.Vector3(
+          v.pos.x + viewX * lookAhead,
+          v.pos.y + 1.65 - Math.tan(viewPitch) * sightDistance,
+          v.pos.z + viewZ * lookAhead
+        ));
+      } else {
+        camera.setTarget(new BABYLON.Vector3(
+          v.pos.x + viewX * lookAhead,
+          v.pos.y + 1.65 + (isFlyer ? v.vy * 0.12 : 0),
+          v.pos.z + viewZ * lookAhead
+        ));
+      }
     }
   } else {
     // ADS zooms the eye; strafe leans the horizon a touch.
@@ -6220,19 +6772,22 @@ engine.runRenderLoop(() => {
       const anchor = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.72, state.playerPos.z);
       updateChaseCamera(state.playerPos, anchor, desired, dt, 12);
       camera.setTarget(new BABYLON.Vector3(
-        state.playerPos.x + Math.sin(state.playerYaw) * 4 + shoulderX,
-        state.playerPos.y + 1.6 - effPitch * 2.5,
-        state.playerPos.z + Math.cos(state.playerYaw) * 4 + shoulderZ
+        anchor.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 16,
+        anchor.y - Math.sin(effPitch) * 16,
+        anchor.z + Math.cos(state.playerYaw) * Math.cos(effPitch) * 16
       ));
     }
   }
 
-  if (!state.playerVehicle && mobileAimLock) camera.setTarget(mobileAimLock.point);
+  if (mobileAimLock && !state.showcaseOpen) camera.setTarget(mobileAimLock.point);
 
   feel.camFov += (targetFov - feel.camFov) * Math.min(1, dt * 7.5);
   feel.camRoll += (targetCamRoll - feel.camRoll) * Math.min(1, dt * 8.0);
   camera.fov = feel.camFov;
   camera.rotation.z = feel.camRoll + shakeRoll;
+
+  if (firePressed || mouseDown || touchState.fire) fireWeapon();
+  firePressed = false;
 
   // Slice 13: coach step 2 clears after ~80m of driving.
   if (state.tutorialActive && !state.tutorialDone && state.tutorialStep === 2 && state.playerVehicle) {
@@ -6302,7 +6857,8 @@ engine.runRenderLoop(() => {
   const curW = WEAPONS[state.weaponIdx];
   ui.weaponName.textContent = curW.name;
   ui.weaponAmmo.textContent = ammoLabel(curW);
-  ui.crosshair.classList.toggle('hidden', !!(state.playerVehicle && !state.playerVehicle.spec.allowDriveby) || (fpAimBlend > 0.5 && !state.playerVehicle));
+  ui.crosshair.classList.toggle('hidden', !canUseWeapons());
+  ui.crosshair.classList.toggle('ads', state.firstPerson && fpAimBlend > 0.5 && !state.playerVehicle);
   if (ui.aim) ui.aim.disabled = !!(state.playerVehicle && !state.playerVehicle.spec.allowDriveby);
 
   if (state.playerVehicle) {
@@ -6397,6 +6953,14 @@ engine.runRenderLoop(() => {
         prompt = `[F] ${action} ${nearCar.spec.name}${tag}`;
       }
     } else {
+      // Mid-chat revalidation: the target may despawn, flee, or be left behind.
+      if (state.dialogueOpen && activeDialogueTarget?.civ) {
+        const t = activeDialogueTarget.civ;
+        const gone = !charMgr?.civilians?.includes(t)
+          || t.state === 'down' || t.state === 'flee' || t.state === 'cower' || t.state === 'calling'
+          || Math.hypot(t.pos.x - state.playerPos.x, t.pos.z - state.playerPos.z) > 7;
+        if (gone) closeNpcDialogue();
+      }
       const talkCiv = findTalkableCivilian(4.5);
       if (talkCiv) {
         prompt = `[E] TALK TO ${PED_NAMES_2847[talkCiv.idx % PED_NAMES_2847.length].toUpperCase()}`;
@@ -6456,7 +7020,9 @@ engine.runRenderLoop(() => {
           ? rewriteChannelPrompt(current.step, state.missionChannel)
           : current.step.type === 'photo' && state.missionPhotoReady
             ? 'SCOOP CAPTURED — leave the carpet to sell it'
-            : current.step.prompt;
+            : current.step.type === 'canvass'
+              ? canvassPrompt(current.step, state.gigCanvassConvinced)
+              : current.step.prompt;
       missionBodyText = clearHud + cd + limit + clock + best + ` · ${Math.round(objectiveDistanceM)}m`;
     } else {
       missionTitleText = 'FIXER GIGS';
@@ -6520,7 +7086,7 @@ window.addEventListener('resize', () => {
 (function initHudUxUpgrades() {
   const startBtnEl = document.getElementById('start-btn');
   if (startBtnEl) startBtnEl.disabled = false;
-  const wheelEl = document.getElementById('weapon-wheel');
+  const wheelEl = ui.weaponWheel;
   const wheelSlotsEl = document.getElementById('weapon-wheel-slots');
   const wheelNameEl = document.getElementById('wheel-selected-name');
   const wheelDescEl = document.getElementById('wheel-selected-desc');
@@ -6537,7 +7103,7 @@ window.addEventListener('resize', () => {
       btn.style.top = `${170 + Math.sin(angle) * radius}px`;
       btn.addEventListener('mouseenter', () => {
         if (wheelNameEl) wheelNameEl.textContent = w.name;
-        if (wheelDescEl) wheelDescEl.textContent = w.melee || !Number.isFinite(w.magSize) ? 'Melee · ∞' : `DMG ${w.damage} · RNG ${w.range}m · MAG ${w.magSize}`;
+        if (wheelDescEl) wheelDescEl.textContent = w.melee ? 'Melee · ∞' : `DMG ${w.damage} · RNG ${w.range}m · MAG ${Number.isFinite(w.magSize) ? w.magSize : '∞'}`;
       });
       btn.addEventListener('click', () => {
         if (typeof selectWeapon === 'function') selectWeapon(idx);
@@ -6546,8 +7112,10 @@ window.addEventListener('resize', () => {
       wheelSlotsEl.appendChild(btn);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' && state && state.started && !state.paused && !state.phoneOpen && !state.showcaseOpen) {
+      if (e.key === 'Tab' && canUseWeapons()) {
         e.preventDefault();
+        releaseGameplayInputs();
+        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         wheelEl.classList.remove('hidden');
       }
     });

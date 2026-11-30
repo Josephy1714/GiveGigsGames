@@ -650,6 +650,19 @@ export const GIG_BOARD = {
   cooldownSec: 55
 };
 
+// Election-season canvassing (g10). Orange = Ember Party (order/markets/security,
+// future-Republican); Green = Bloom Party (commons/care/blossoms, future-Democrat).
+// convincePay lands per flipped voter on top of the gig reward; pityPay is the
+// walk-away stipend when the pitch misses. Votes persist in the save tally.
+export const CANVASS = {
+  sides: {
+    orange: { name: 'ORANGE', party: 'Ember Party', candidate: 'Bex Calloway', color: '#fb923c', pitch: 'order, markets and a strong Grid' },
+    green: { name: 'GREEN', party: 'Bloom Party', candidate: 'Sable Okafor', color: '#4ade80', pitch: 'commons, care and blooming streets' },
+  },
+  convincePay: 90,
+  pityPay: 20,
+};
+
 export const getRampHeight = () => 0;
 
 // Ramp-Truck Mobile Jump Routes
@@ -907,6 +920,17 @@ export const MISSIONS = [
       { type: 'channel', x: -46, z: -42, radius: 22, channelTime: 4, prompt: 'Deliver to Tidal Basin clinic — keep them breathing', requireVehicle: 'any', wantedOnComplete: 1, timeLimit: 150 },
       { type: 'lose_wanted', x: -120, z: 120, radius: 22, prompt: 'Slip the traffic citations and file the report', requireVehicle: 'none' },
     ],
+  },
+  {
+    id: 'g10', title: 'Ground Game: Canvasser', type: 'gig', giver: 'Civic Action PAC (anonymous)',
+    brief: 'Election season: ORANGE vs GREEN, and the trailing side pays cash for doors. Talk voters down in three precincts — YES touts your side\'s plan, NO smears the rival. Hopeful voters want promises, angry voters want a target. Flipped votes pay a bonus on top of the gig.',
+    objectiveText: 'Canvass 3 precincts: convince 2 voters in each.',
+    reward: 550, wantedDelta: 6,
+    steps: [
+      { type: 'canvass', x: 0, z: 120, radius: 26, need: 2, prompt: 'Precinct 1: National Mall — convince 2 voters (0/2)', requireVehicle: 'none' },
+      { type: 'canvass', x: 184, z: 472, radius: 24, need: 2, prompt: 'Precinct 2: K Street — convince 2 voters (0/2)', requireVehicle: 'none' },
+      { type: 'canvass', x: -46, z: -42, radius: 24, need: 2, prompt: 'Precinct 3: Tidal Basin — convince 2 voters (0/2)', requireVehicle: 'none' },
+    ],
   }
 ];
 
@@ -927,7 +951,7 @@ for (const mission of MISSIONS) {
   }];
 }
 
-// Career ladder: every gig (g1-g9) is a profession with 4 XP ranks.
+// Career ladder: every gig (g1-g10) is a profession with 4 XP ranks.
 // Replaying gigs earns XP (60 + 20 per step); higher ranks multiply gig pay.
 // Per-gig XP on complete: 60 + 20 * steps.length (main.js). Four ranks per CAREERS entry.
 export const CAREER_XP_RANKS = [
@@ -946,6 +970,7 @@ export const CAREERS = [
   { id: 'g7', profession: 'AUXILIARY COP', ranks: ['CADET', 'BEAT WALKER', 'PRECINCT PILLAR', 'BADGE OF LEGENDS'] },
   { id: 'g8', profession: 'FIREFIGHTER', ranks: ['BUCKET HAND', 'HOSE JOCKEY', 'BLAZE TAMER', 'PHOENIX OF STATION 47'] },
   { id: 'g9', profession: 'COMBAT MEDIC', ranks: ['INTERN', 'FIELD STITCHER', 'TRAUMA ANGEL', 'LIFEBRINGER'] },
+  { id: 'g10', profession: 'CANVASSER', ranks: ['CLIPBOARD ROOKIE', 'DOOR KNOCKER', 'WARD HEELER', 'KINGMAKER'] },
 ];
 
 // Verified non-overlapping city blocks tagged with 2847 biomes (4x Scale)

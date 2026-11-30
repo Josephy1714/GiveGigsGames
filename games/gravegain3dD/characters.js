@@ -869,6 +869,16 @@ export function createCharacterManager(scene, city, camera = null) {
     const protestSign = isProtester ? attachProtestSign(rig, i) : null;
     const witnessEye = boxInst(witnessEyeMat, rig.root, 0, 2.35, 0, 0.24, 0.14, 0.14);
     witnessEye.setEnabled(false);
+    // Everyone carries a street snack — dropped into the Hypercube loot stream on death.
+    const FOOD_CARRY = [
+      'apple', 'pear', 'orange', 'lemon', 'banana', 'watermelon', 'grapes', 'strawberry', 'blueberry', 'melon',
+      'cherry', 'peach', 'mango', 'pineapple', 'coconut', 'kiwi', 'tomato', 'eggplant', 'avocado', 'broccoli',
+      'coffee', 'cucumber', 'pepper', 'honey', 'corn', 'carrot', 'olive', 'garlic', 'soda', 'potato',
+      'candy', 'croissant', 'bagel', 'bread', 'baguette', 'pretzel', 'cheese', 'egg', 'friedegg', 'butter',
+      'pancake', 'waffle', 'bacon', 'steak', 'poultry', 'meat', 'hotdog', 'burger', 'fries', 'pizza',
+      'sandwich', 'taco', 'burrito', 'tamale', 'falafel', 'salad', 'popcorn', 'bento', 'riceball', 'cake',
+      'curry', 'ramen', 'spaghetti', 'sushi', 'friedshrimp', 'dumpling', 'icecream', 'doughnut', 'cookie',
+    ];
     civilians.push({
       rig,
       witnessEye,
@@ -893,7 +903,8 @@ export function createCharacterManager(scene, city, camera = null) {
       timer: 2 + Math.random() * 5,
       hp: 45,
       respawnTimer: 0,
-      phase: Math.random() * 6
+      phase: Math.random() * 6,
+      carriedFood: FOOD_CARRY[i % FOOD_CARRY.length],
     });
   }
 
@@ -1594,6 +1605,12 @@ export function createCharacterManager(scene, city, camera = null) {
         if (c.respawnTimer <= 0) {
           c.state = 'walk';
           c.hp = 45;
+          // Fresh street snack for the next life.
+          const carryPool = [
+            'apple', 'burger', 'ramen', 'coffee', 'soda', 'sushi', 'pizza', 'doughnut', 'steak', 'candy',
+            'taco', 'honey', 'cake', 'fries', 'cookie', 'avocado', 'banana', 'hotdog', 'salad', 'bento',
+          ];
+          c.carriedFood = carryPool[Math.floor(Math.random() * carryPool.length)];
           resetAnim(c.rig, c.rig.anim);
           c.rig.root.rotation.x = 0;
           c.rig.root.setEnabled(true);

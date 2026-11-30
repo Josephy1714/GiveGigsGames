@@ -1,0 +1,148 @@
+// GraveGain 3dD — civilian-talk engine (talk flow for tryTalkPedestrian).
+//
+// Interface:
+//   Entry: { id, persona, topic, gtype, hook, text }
+//     - `persona` / `topic` are bank ids into PERSONAS / TOPICS.
+//   pickOpener(seenIds, personaId, topicIdOrNull) -> Entry
+//     First unseen entry matching persona (+ topic when given). Falls back to
+//     any unseen same-persona entry, then to entries[personaIdx % len] (repeat).
+//   createTalkSession(entryId) -> { entryId, depth, path }
+//     Fresh session: { entryId, depth: 0, path: [entryId] }.
+//   replyTo(session, seenIds, agreed) -> { replyText, nextEntryId|null, done, session }
+//     Builds the agree/disagree reply for session.entryId from YES_FRAMES /
+//     NO_FRAMES, picks the follow-up opener (agreed: same persona+topic;
+//     disagreed: same persona, contrasting topic at (topicIndex+12)%len),
+//     advances depth, extends path. done when depth>=2 or no candidate left.
+//   `seenIds` accepts an Array, a Set, or null/undefined.
+//
+// Pure logic: DOM-free, no side effects on import.
+import { PERSONAS, TOPICS, YES_FRAMES, NO_FRAMES } from './civilian-talk-bank.js';
+import * as BANK from './civilian-talk-bank.js';
+import { CIVILIAN_TALK_10K } from './civilian-talk-10k.js';
+
+// Reply-frame connective tissue lives in the bank beside the frames
+// (d-replies lexicon); resolved here so replyTo keeps its 3-arg shape.
+const CONNECTORS = BANK.CONNECTORS || (BANK.LEXICON && BANK.LEXICON.connectors) || [];
+const INTENSIFIERS = BANK.INTENSIFIERS || (BANK.LEXICON && BANK.LEXICON.intensifiers) || [];
+
+const ENTRIES = CIVILIAN_TALK_10K;
+
+function isSeen(seenIds, id) {
+  if (!seenIds) return false;
+  if (typeof seenIds.has === 'function') return seenIds.has(id);
+  if (Array.isArray(seenIds)) return seenIds.includes(id);
+  return false;
+}
+
+function personaIndex(personaId) {
+  const i = PERSONAS.findIndex((p) => p.id === personaId);
+  return i < 0 ? 0 : i;
+}
+
+function topicIndex(topicId) {
+  const i = TOPICS.findIndex((t) => t.id === topicId);
+  return i < 0 ? 0 : i;
+}
+
+function findPersona(id) {
+  const p = PERSONAS.find((p) => p.id === id);
+  return p || PERSONAS[0];
+}
+
+function findTopic(id) {
+  const t = TOPICS.find((t) => t.id === id);
+  return t || TOPICS[0];
+}
+
+function findEntry(id) {
+  const e = ENTRIES.find((e) => e.id === id);
+  return e || ENTRIES[0];
+}
+
+// Fill reply-frame tokens: LEAD (persona yesLead/noLead), H (entry hook),
+// TOPIC (topic label), CN (connector), IN (intensifier), SL (persona slang),
+// OP (persona opener), B1/B2 (topic beats), AS (persona aside), CL (closer).
+// Selection is deterministic in entry.id so replies are stable per entry.
+function fillFrame(frame, entry, persona, topic, agreed, connectors = CONNECTORS, intensifiers = INTENSIFIERS) {
+  const beats = topic.beats && topic.beats.length ? topic.beats : [''];
+  const asides = persona.asides && persona.asides.length ? persona.asides : [''];
+  const closers = persona.closers && persona.closers.length ? persona.closers : [''];
+  const openers = persona.openers && persona.openers.length ? persona.openers : [''];
+  const id = entry.id >>> 0;
+  const pick = (arr) => arr[id % arr.length];
+  return frame
+    .replaceAll('{LEAD}', agreed ? persona.yesLead : persona.noLead)
+    .replaceAll('{H}', entry.hook)
+    .replaceAll('{TOPIC}', topic.label)
+    .replaceAll('{CN}', connectors.length ? connectors[id % connectors.length] : '')
+    .replaceAll('{IN}', intensifiers.length ? intensifiers[id % intensifiers.length] : '')
+    .replaceAll('{SL}', persona.slang || '')
+    .replaceAll('{OP}', pick(openers))
+    .replaceAll('{B1}', beats[id % beats.length])
+    .replaceAll('{B2}', beats[(id + 1) % beats.length])
+    .replaceAll('{AS}', pick(asides))
+    .replaceAll('{CL}', pick(closers));
+}
+
+export function pickOpener(seenIds, personaId, topicIdOrNull) {
+  const pool = ENTRIES.filter((e) => e.persona === personaId);
+  if (topicIdOrNull) {
+    const exact = pool.filter((e) => e.topic === topicIdOrNull && !isSeen(seenIds, e.id));
+    if (exact.length) return exact[0];
+  } else {
+    const fresh = pool.filter((e) => !isSeen(seenIds, e.id));
+    if (fresh.length) return fresh[0];
+  }
+  const relaxed = pool.filter((e) => !isSeen(seenIds, e.id));
+  if (relaxed.length) return relaxed[0];
+  return ENTRIES[personaIndex(personaId) % ENTRIES.length];
+}
+
+export function createTalkSession(entryId) {
+  return { entryId, depth: 0, path: [entryId] };
+}
+
+export function replyTo(session, seenIds, agreed) {
+  const entry = findEntry(session.entryId);
+  const persona = findPersona(entry.persona);
+  const topic = findTopic(entry.topic);
+  const frames = agreed ? YES_FRAMES : NO_FRAMES;
+  const frame = frames[entry.id % frames.length];
+  const replyText = fillFrame(frame, entry, persona, topic, agreed);
+
+  if (session.depth >= 2) {
+    return { replyText, nextEntryId: null, done: true, session };
+  }
+
+  let next = null;
+  if (agreed) {
+    next = ENTRIES.find(
+      (e) =>
+        e.persona === entry.persona &&
+        e.topic === entry.topic &&
+        !isSeen(seenIds, e.id) &&
+        !session.path.includes(e.id)
+    ) || null;
+  } else {
+    const contrast = TOPICS[(topicIndex(entry.topic) + 12) % TOPICS.length];
+    next = ENTRIES.find(
+      (e) =>
+        e.persona === entry.persona &&
+        e.topic === contrast.id &&
+        !isSeen(seenIds, e.id) &&
+        !session.path.includes(e.id)
+    ) || null;
+  }
+
+  if (!next) {
+    const advanced = { entryId: session.entryId, depth: session.depth + 1, path: session.path.slice() };
+    return { replyText, nextEntryId: null, done: true, session: advanced };
+  }
+
+  const advanced = {
+    entryId: next.id,
+    depth: session.depth + 1,
+    path: session.path.concat([next.id]),
+  };
+  return { replyText, nextEntryId: next.id, done: false, session: advanced };
+}
