@@ -278,9 +278,3 @@ for (const [index, [id, name]] of citySections.entries()) {
 }
 
 export { models as graveGain3dDModels };
-
-export function buildGraveGain3dDModel(THREE, id) {
-  const model = models.find(entry => entry.id === id);
-  if (!model) throw new Error('Unknown GraveGain 3dD model: ' + id);
-  return model.load(THREE);
-}

@@ -1,4 +1,5 @@
 import { graveGain3dDModels } from './gravegain3dd.js';
+import { formatModelCode } from './export-code.js';
 
 (function () {
   'use strict';
@@ -78,7 +79,9 @@ import { graveGain3dDModels } from './gravegain3dd.js';
 
   function normalizeModel(rawGroup) {
     const wrapper = new THREE.Group();
-    wrapper.add(rawGroup);
+    const framing = new THREE.Group();
+    framing.add(rawGroup);
+    wrapper.add(framing);
     const box = new THREE.Box3().setFromObject(rawGroup);
     const size = new THREE.Vector3();
     const center = new THREE.Vector3();
@@ -86,8 +89,8 @@ import { graveGain3dDModels } from './gravegain3dd.js';
     box.getCenter(center);
     const maxDim = Math.max(size.x, size.y, size.z, 0.001);
     const scale = 1.9 / maxDim;
-    rawGroup.scale.multiplyScalar(scale);
-    rawGroup.position.sub(center.multiplyScalar(scale));
+    framing.scale.setScalar(scale);
+    framing.position.copy(center.multiplyScalar(-scale));
     return wrapper;
   }
 
@@ -104,54 +107,59 @@ import { graveGain3dDModels } from './gravegain3dd.js';
     ctx.drawImage(thumbRenderer.domElement, 0, 0, entry.canvas.width, entry.canvas.height);
   }
 
-  function formatStandaloneCode(model) {
-    if (model.load) {
-      const moduleUrl = new URL('./gravegain3dd.js', import.meta.url).href;
-      return [
-        `// ${model.name} (${model.game})`,
-        `const { buildGraveGain3dDModel } = await import(${JSON.stringify(moduleUrl)});`,
-        `scene.add(await buildGraveGain3dDModel(THREE, ${JSON.stringify(model.id)}));`
-      ].join('\n');
+  async function copyCode(getCode, btn) {
+    const label = btn.querySelector('.btn-label') || btn;
+    const original = label.textContent;
+    btn.disabled = true;
+    label.textContent = 'Preparing code...';
+    // Start the clipboard write within the click gesture, including for lazy models.
+    const code = Promise.resolve().then(getCode);
+    try {
+      if (navigator.clipboard?.write && typeof ClipboardItem === 'function') {
+        await navigator.clipboard.write([new ClipboardItem({
+          'text/plain': code.then(text => new Blob([text], { type: 'text/plain' }))
+        })]);
+      } else {
+        await navigator.clipboard.writeText(await code);
+      }
+      label.textContent = 'Copied';
+    } catch {
+      try {
+        const field = document.createElement('textarea');
+        field.value = await code;
+        document.body.append(field);
+        try {
+          field.select();
+          if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+        } finally {
+          field.remove();
+        }
+        label.textContent = 'Copied';
+      } catch (error) {
+        label.textContent = 'Copy failed';
+        console.error(error);
+      }
+    } finally {
+      btn.classList.toggle('copied', label.textContent === 'Copied');
+      setTimeout(() => {
+        label.textContent = original;
+        btn.classList.remove('copied');
+        btn.disabled = false;
+      }, 1500);
     }
-    if (model.fighterId) {
-      return [
-        `// ${model.name} (${model.game})`,
-        '// Load /games/_shared/gravegain-kit.js and /games/_shared/gravegain-races.js first.',
-        `const mesh = window.GGG_GRAVEGAIN_FIGHTERS[${JSON.stringify(model.fighterId)}].build(THREE);`,
-        'scene.add(mesh);',
-        "// In your animation loop: mesh.userData.animate(timeSeconds, 'idle');"
-      ].join('\n');
-    }
-    const fnStr = model.build.toString();
-    const usesKit = fnStr.includes('K.');
-    const deps = usesKit ? '// Requires: /games/_shared/gravegain-kit.js (window.GGG_GRAVEGAIN_KIT)\n' : '';
-    const sample = cardEntries.has(model.id) ? cardEntries.get(model.id).rawGroup : null;
-    const anims = sample && sample.userData && sample.userData.animations;
-    const animHint = Array.isArray(anims) && anims.length
-      ? `// Animations (${anims.length}): ${anims.join(', ')}\n// Animate in loop: mesh.userData.animate(timeSeconds, '${anims[0]}');\n`
-      : '';
-    return `// ${model.name} (${model.game})\n${deps}${animHint}// Usage: const mesh = ${model.build.name || 'createModel'}(THREE); scene.add(mesh);\n${fnStr}`;
   }
 
-  async function copyCode(text, btn) {
-    const label = btn.querySelector('.btn-label') || btn;
-    const orig = label.textContent;
+  async function exportCardModel(model) {
+    const cached = cardEntries.get(model.id)?.rawGroup;
+    if (cached && typeof cached.userData.animate !== 'function') {
+      return formatModelCode(THREE, model, cached);
+    }
+    // Build a fresh rig when the thumbnail is animated to export its default pose.
+    const group = model.load ? await model.load(THREE) : model.build(THREE);
     try {
-      await navigator.clipboard.writeText(text);
-      label.textContent = 'Copied';
-      btn.classList.add('copied');
-      setTimeout(() => {
-        label.textContent = orig;
-        btn.classList.remove('copied');
-      }, 1500);
-    } catch {
-      // Fallback
-      const ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
+      return formatModelCode(THREE, model, group);
+    } finally {
+      if (model.load) disposePreview(group);
     }
   }
 
@@ -274,7 +282,7 @@ import { graveGain3dDModels } from './gravegain3dd.js';
       copyBtn.type = 'button';
       copyBtn.className = 'btn btn-primary';
       copyBtn.innerHTML = '<svg class="icon icon-sm" aria-hidden="true"><use href="#i-code"></use></svg><span class="btn-label">Copy code</span>';
-      copyBtn.addEventListener('click', () => copyCode(formatStandaloneCode(model), copyBtn));
+      copyBtn.addEventListener('click', () => copyCode(() => exportCardModel(model), copyBtn));
 
       actions.append(inspectBtn, copyBtn);
       body.appendChild(actions);
@@ -385,9 +393,9 @@ import { graveGain3dDModels } from './gravegain3dd.js';
     clearInspectorModel();
     modalTitleEl.textContent = model.name;
     modalMetaEl.textContent = `${model.game}, ${model.category}`;
-    const codeStr = formatStandaloneCode(model);
-    modalCodeEl.textContent = codeStr;
-    modalCopyBtn.onclick = () => copyCode(codeStr, modalCopyBtn);
+    modalCodeEl.textContent = 'Preparing model code...';
+    modalCopyBtn.disabled = true;
+    modalCopyBtn.onclick = null;
 
     modalEl.classList.add('open');
 
@@ -449,10 +457,26 @@ import { graveGain3dDModels } from './gravegain3dd.js';
       modalRawGroup = group;
       modalPreviewIsOwned = Boolean(model.load);
     } catch (error) {
-      if (request === inspectorRequest) modalMetaEl.textContent = 'Preview unavailable';
+      if (request === inspectorRequest) {
+        modalMetaEl.textContent = 'Preview unavailable';
+        modalCodeEl.textContent = 'Model code unavailable.';
+      }
       console.error(model.id, error);
       return;
     }
+    try {
+      const code = formatModelCode(THREE, model, modalRawGroup);
+      const previewLimit = 16000;
+      modalCodeEl.textContent = code.length > previewLimit
+        ? code.slice(0, previewLimit) + '\n\n// Copy code to get the full model.'
+        : code;
+      modalCopyBtn.disabled = false;
+      modalCopyBtn.onclick = () => copyCode(() => code, modalCopyBtn);
+    } catch (error) {
+      modalCodeEl.textContent = 'Model code unavailable.';
+      console.error(model.id, error);
+    }
+
     modalModelGroup = normalizeModel(modalRawGroup);
     setWireframe(modalModelGroup, wireframe);
     modalScene.add(modalModelGroup);
@@ -531,6 +555,8 @@ import { graveGain3dDModels } from './gravegain3dd.js';
     inspectorRequest++;
     clearInspectorModel();
     modalEl.classList.remove('open');
+    modalCopyBtn.onclick = null;
+    modalCodeEl.textContent = '';
     if (modalAnimId) {
       cancelAnimationFrame(modalAnimId);
       modalAnimId = null;
