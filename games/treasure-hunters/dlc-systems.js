@@ -328,7 +328,7 @@
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Aim</b> — the claw swings on its own. Press Space (or tap) to drop it.',
+    '<b>1 · Aim</b> — move Left / Right to line up, then Winch (Space) to drop.',
     '<b>2 · Choose</b> — diamonds pay most but are light; rocks pay little and are heavy; mines cost 4s.',
     '<b>3 · Charm</b> — every 5th consecutive grab without a mine DOUBLES that haul.',
     '<b>4 · Sonar</b> — 1 ping per stage (+1 per clear) flashes the richest haul.',
@@ -381,7 +381,7 @@
         background: 'rgba(2,6,23,0.92)', border: '1px solid #c084fc', borderRadius: '10px',
         color: '#faf5ff', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New miner? The claw swings by itself — press Space to drop it on treasure. Diamonds pay most, mines cost 4 seconds.';
+      bar.textContent = '👋 New miner? Move Left/Right to line up, then Winch (Space) to drop. Diamonds pay most, roaming mines cost 4 seconds.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #c084fc;background:#5b21b6;color:#faf5ff;cursor:pointer;font:600 12px system-ui';

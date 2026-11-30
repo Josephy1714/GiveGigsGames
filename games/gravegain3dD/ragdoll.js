@@ -1,11 +1,18 @@
 // GraveGain 3dD — lightweight Verlet ragdoll for humanoid box-rigs.
 // Particles: hips, chest, head, handL/R, footL/R. Distance constraints + ground.
 // Used after kill so corpses tumble, settle, and react to further shots.
+// Agent-3: soft bone sync + energy-linked limp so settle reads less snappy
+// without changing hijack throw impulse / API.
 
 const G = 28;
-const DAMP = 0.988;
-const GROUND_FRICT = 0.82;
+const DAMP = 0.986;
+const GROUND_FRICT = 0.78;
+const GROUND_REST = 0.18;
 const ITERS = 4;
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
 
 function hypot3(x, y, z) {
   return Math.hypot(x, y, z) || 1e-6;
@@ -150,9 +157,11 @@ function integrate(p, dt) {
 function collideGround(p, floorY) {
   const minY = floorY + (p.name?.startsWith('foot') ? 0.05 : p.name === 'head' ? 0.12 : 0.08);
   if (p.y < minY) {
-    p.y = minY;
     const vy = p.y - p.py;
-    if (vy < 0) p.py = p.y - vy * 0.2;
+    p.y = minY;
+    // Soft restitution so limbs don't stick instantly; feet bounce less than hands.
+    const rest = p.name?.startsWith('foot') ? GROUND_REST * 0.45 : GROUND_REST;
+    if (vy < 0) p.py = p.y + vy * rest;
     p.px = p.x - (p.x - p.px) * GROUND_FRICT;
     p.pz = p.z - (p.z - p.pz) * GROUND_FRICT;
   }
@@ -238,6 +247,9 @@ export function updateRagdoll(entity, dt, getFloor) {
 
   const cosYaw = Math.cos(yaw);
   const sinYaw = Math.sin(yaw);
+  // Soft sync weight rises as kinetic energy drops (less twitch near settle).
+  const ePrev = rag.energy ?? 1;
+  const syncK = Math.min(0.85, 0.28 + (1 / (1 + ePrev * 40)) * 0.55);
   const aimBone = (bone, from, to, sideSign = 0) => {
     if (!bone || !from || !to) return;
     const bx = to.x - from.x;
@@ -245,10 +257,11 @@ export function updateRagdoll(entity, dt, getFloor) {
     const bz = to.z - from.z;
     const localX = cosYaw * bx + sinYaw * bz;
     const localZ = -sinYaw * bx + cosYaw * bz;
-    // Convert world delta into approximate limb pitch/roll relative to upright bind.
-    bone.rotation.x = Math.atan2(localZ, -by) - Math.PI / 2;
-    bone.rotation.z = sideSign * Math.atan2(localX, Math.hypot(localZ, by));
-    bone.rotation.y = 0;
+    const tx = Math.atan2(localZ, -by) - Math.PI / 2;
+    const tz = sideSign * Math.atan2(localX, Math.hypot(localZ, by));
+    bone.rotation.x = lerp(bone.rotation.x, tx, syncK);
+    bone.rotation.z = lerp(bone.rotation.z, tz, syncK);
+    bone.rotation.y = lerp(bone.rotation.y, 0, syncK);
   };
 
   if (rig?.torso && chest) {
@@ -256,38 +269,57 @@ export function updateRagdoll(entity, dt, getFloor) {
     const by = chest.y - hips.y;
     const bz = chest.z - hips.z;
     const localZ = -sinYaw * bx + cosYaw * bz;
-    rig.torso.rotation.x = Math.atan2(localZ, by) * 0.35;
-    rig.torso.rotation.z = Math.atan2(cosYaw * bx + sinYaw * bz, by) * 0.45;
+    rig.torso.rotation.x = lerp(rig.torso.rotation.x, Math.atan2(localZ, by) * 0.35, syncK);
+    rig.torso.rotation.z = lerp(rig.torso.rotation.z, Math.atan2(cosYaw * bx + sinYaw * bz, by) * 0.45, syncK);
   }
   aimBone(rig?.armL, chest, handL, -1);
   aimBone(rig?.armR, chest, handR, 1);
   aimBone(rig?.legL, hips, footL, -0.4);
   aimBone(rig?.legR, hips, footR, 0.4);
-  if (rig?.elbowL) rig.elbowL.rotation.x = -0.85;
-  if (rig?.elbowR) rig.elbowR.rotation.x = -0.85;
-  if (rig?.kneeL) rig.kneeL.rotation.x = -0.95;
-  if (rig?.kneeR) rig.kneeR.rotation.x = -0.95;
+
+  // Energy-linked limp: high energy → slightly straighter mid-air; settle → folded.
+  const limp = Math.min(1, 1 / (1 + ePrev * 25));
+  const elbowLimp = lerp(-0.55, -1.05, limp);
+  const kneeLimp = lerp(-0.65, -1.2, limp);
+  if (rig?.elbowL) rig.elbowL.rotation.x = lerp(rig.elbowL.rotation.x, elbowLimp, syncK * 0.8);
+  if (rig?.elbowR) rig.elbowR.rotation.x = lerp(rig.elbowR.rotation.x, elbowLimp, syncK * 0.8);
+  if (rig?.kneeL) rig.kneeL.rotation.x = lerp(rig.kneeL.rotation.x, kneeLimp, syncK * 0.8);
+  if (rig?.kneeR) rig.kneeR.rotation.x = lerp(rig.kneeR.rotation.x, kneeLimp, syncK * 0.8);
+  if (rig?.footL) {
+    try { softFoot(rig.footL, limp, syncK); } catch { /* no feet */ }
+  }
+  if (rig?.footR) {
+    try { softFoot(rig.footR, limp, syncK); } catch { /* no feet */ }
+  }
 
   // Optional head nod from chest→head.
-  if (head && rig?.face?.layer) {
+  if (head && (rig?.face?.layer || rig?.head)) {
     try {
       const hx = head.x - chest.x;
       const hy = head.y - chest.y;
       const hz = head.z - chest.z;
-      rig.face.layer.rotation.x = Math.atan2(-Math.hypot(hx, hz), hy) * 0.5;
+      const nod = Math.atan2(-Math.hypot(hx, hz), hy) * 0.5;
+      const hNode = rig.head || rig.face.layer;
+      hNode.rotation.x = lerp(hNode.rotation.x || 0, nod, syncK * 0.7);
     } catch { /* no face */ }
   }
 
   const e = kinetic(rag);
   rag.energy = e;
-  if (e < 0.00035) {
+  // Slightly longer settle window so micro-jitter drains before freeze.
+  if (e < 0.00028) {
     rag.settleTimer += step;
-    if (rag.settleTimer > 0.55) rag.settled = true;
+    if (rag.settleTimer > 0.65) rag.settled = true;
   } else {
     rag.settleTimer = 0;
     rag.settled = false;
   }
   return rag.settled;
+}
+
+function softFoot(foot, limp, k) {
+  if (!foot?.rotation) return;
+  foot.rotation.x = lerp(foot.rotation.x, 0.2 * limp, k * 0.6);
 }
 
 export function clearRagdoll(entity) {
@@ -302,4 +334,65 @@ export function clearRagdoll(entity) {
 export function startEntityRagdoll(entity, dirX, dirZ, force = 14) {
   entity.ragdoll = createRagdoll(entity, dirX, dirZ, force);
   return entity.ragdoll;
+}
+
+/**
+ * Hijack throw: after charMgr.ejectDriver places the victim at the door,
+ * start a ragdoll with an outward impulse. Sets state='down' so characters.js
+ * will step the Verlet body via stepRagdollPhysics (no characters.js edit).
+ * Call finishHijackRagdoll once settled / cinematic moves on.
+ */
+export function applyHijackThrowRagdoll(entity, vehicle, force = 16) {
+  if (!entity?.pos || !entity.rig) return null;
+  let dirX = 1;
+  let dirZ = 0;
+  if (vehicle?.pos) {
+    // Outward from cabin through the driver door (vehicle left = -right).
+    const cos = Math.cos(vehicle.rotY || 0);
+    const sin = Math.sin(vehicle.rotY || 0);
+    dirX = -cos;
+    dirZ = sin;
+    // Bias slightly rearward so they clear the A-pillar.
+    dirX += -sin * 0.35;
+    dirZ += -cos * 0.35;
+    const len = Math.hypot(dirX, dirZ) || 1;
+    dirX /= len;
+    dirZ /= len;
+  }
+  entity.state = 'down';
+  entity.respawnTimer = Math.max(entity.respawnTimer || 0, 18);
+  entity.corpseTimer = Math.max(entity.corpseTimer || 0, 10);
+  entity.knockX = dirX * force * 0.4;
+  entity.knockZ = dirZ * force * 0.4;
+  entity.flinchTimer = 0.2;
+  try { entity.rig.root.setEnabled(true); } catch { /* headless */ }
+  const rag = startEntityRagdoll(entity, dirX, dirZ, force);
+  if (rag && vehicle) rag.impactVehicle = vehicle;
+  entity._hijackRagdoll = true;
+  return rag;
+}
+
+/** Clear hijack ragdoll and restore a cowering / fleeing civilian. */
+export function finishHijackRagdoll(entity, nextState = 'cower', timer = 6) {
+  if (!entity) return;
+  clearRagdoll(entity);
+  entity._hijackRagdoll = false;
+  entity.respawnTimer = 0;
+  entity.corpseTimer = 0;
+  entity.flinchTimer = 0;
+  entity.knockX = 0;
+  entity.knockZ = 0;
+  if (entity.rig?.root) {
+    entity.rig.root.rotation.x = 0;
+    entity.rig.root.rotation.z = 0;
+    try { entity.rig.root.setEnabled(true); } catch { /* ok */ }
+  }
+  if (entity.rig?.anim) {
+    entity.rig.anim.deathT = -1;
+    entity.rig.anim.dead = false;
+    entity.rig.anim.mood = nextState === 'flee' ? 'fear' : 'fear';
+  }
+  entity.state = nextState || 'cower';
+  entity.timer = timer;
+  entity.hp = Math.max(entity.hp || 0, 20);
 }

@@ -99,13 +99,13 @@
     ];
 
     const PREY_TYPES = [
-        { name: 'Blue Fish', color: 0x38bdf8, size: 1.0, biomass: 1, speed: 7, score: 10 },
-        { name: 'Tang Fish', color: 0xfacc15, size: 1.15, biomass: 2, speed: 8.5, score: 15 },
-        { name: 'Puffer Fish', color: 0xfb923c, size: 1.35, biomass: 3, speed: 5, score: 20, spiky: true },
-        { name: 'Shrimp', color: 0xf472b6, size: 0.85, biomass: 1, speed: 6.5, score: 8 },
-        { name: 'Crab', color: 0xef4444, size: 1.2, biomass: 2, speed: 4, score: 15, bottomWalker: true },
-        { name: 'Octopus', color: 0xa855f7, size: 1.7, biomass: 5, speed: 6, score: 40 },
-        { name: 'Squid', color: 0x2dd4bf, size: 1.5, biomass: 4, speed: 11, score: 35 }
+        { name: 'Blue Fish', color: 0x38bdf8, size: 1.0, biomass: 1, speed: 6, score: 10 },
+        { name: 'Tang Fish', color: 0xfacc15, size: 1.15, biomass: 2, speed: 7, score: 15 },
+        { name: 'Puffer Fish', color: 0xfb923c, size: 1.35, biomass: 3, speed: 4.5, score: 20, spiky: true },
+        { name: 'Shrimp', color: 0xf472b6, size: 0.85, biomass: 1, speed: 5.5, score: 8 },
+        { name: 'Crab', color: 0xef4444, size: 1.2, biomass: 2, speed: 3.5, score: 15, bottomWalker: true },
+        { name: 'Octopus', color: 0xa855f7, size: 1.7, biomass: 5, speed: 5.5, score: 40 },
+        { name: 'Squid', color: 0x2dd4bf, size: 1.5, biomass: 4, speed: 9, score: 35 }
     ];
 
     const ENEMY_TYPES = [
@@ -1185,11 +1185,39 @@
     }
 
     // ==================== INPUT ====================
+    // Pointer-lock mouse look + WASD thrust/strafe (Subnautica-style).
+    // Keyboard-only fallback: A/D turn, Q/E pitch when lock is unavailable.
     const keys = {};
     const touchState = { x: 0, y: 0, up: false, down: false };
-    const mouseSteer = { x: 0, y: 0, active: false };
     let mouseDownLeft = false;
     let pointerLocked = false;
+    const LOOK_SENS_X = 0.0024;
+    const LOOK_SENS_Y = 0.0020;
+
+    function requestGamePointerLock() {
+        if (!state.running || state.paused) return;
+        if (document.pointerLockElement === canvas) return;
+        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) return;
+        try { canvas.requestPointerLock(); } catch (_) { /* ignore */ }
+    }
+
+    function exitGamePointerLock() {
+        if (document.pointerLockElement === canvas) {
+            try { document.exitPointerLock(); } catch (_) { /* ignore */ }
+        }
+    }
+
+    document.addEventListener('pointerlockchange', () => {
+        pointerLocked = document.pointerLockElement === canvas;
+        const hint = document.getElementById('controlsHint');
+        if (hint) {
+            hint.classList.toggle('locked', pointerLocked);
+        }
+        const lockBanner = document.getElementById('pointerLockBanner');
+        if (lockBanner) {
+            lockBanner.classList.toggle('hidden', pointerLocked || !state.running || state.paused);
+        }
+    });
 
     window.addEventListener('keydown', (e) => {
         keys[e.code] = true;
@@ -1228,6 +1256,9 @@
             } else if (!document.getElementById('labModal').classList.contains('hidden')) {
                 toggleLab(false);
             } else if (state.running) {
+                if (pointerLocked) {
+                    exitGamePointerLock();
+                }
                 togglePause();
             }
         } else if (e.code === 'Space' && state.running && !state.paused) {
@@ -1240,6 +1271,7 @@
         } else if (e.code === 'KeyP' && state.running) {
             state.photoMode = !state.photoMode;
             state.paused = state.photoMode;
+            if (state.photoMode) exitGamePointerLock();
             spawnFloatingText(player.pos, state.photoMode ? 'PHOTO MODE ON' : 'PHOTO MODE OFF', '#38bdf8');
         } else if (e.code === 'KeyT' && state.running && state.mode === 'human') {
             state.thermalVision = !state.thermalVision;
@@ -1261,6 +1293,9 @@
     canvas.addEventListener('mousedown', (e) => {
         if (!state.running || state.paused) return;
         if (e.button === 0) {
+            if (!pointerLocked) {
+                requestGamePointerLock();
+            }
             mouseDownLeft = true;
             fireLasers();
         } else if (e.button === 2 && state.mode === 'shark') {
@@ -1274,28 +1309,16 @@
 
     window.addEventListener('mousemove', (e) => {
         if (!state.running || state.paused) return;
-        if (document.pointerLockElement === canvas || e.buttons === 2) {
-            mouseSteer.active = false;
-            player.yaw -= e.movementX * 0.0032;
-            player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch - e.movementY * 0.0028));
-            return;
+        // Pointer-lock or right-drag = direct mouse look (no broken screen-position steer)
+        if (pointerLocked || document.pointerLockElement === canvas || e.buttons === 2) {
+            player.yaw -= e.movementX * LOOK_SENS_X;
+            player.pitch = Math.max(-1.15, Math.min(1.15, player.pitch - e.movementY * LOOK_SENS_Y));
         }
-        if (e.target !== canvas) {
-            mouseSteer.active = false;
-            return;
-        }
-        mouseSteer.x = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-        mouseSteer.y = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-        mouseSteer.active = true;
-    });
-
-    document.addEventListener('mouseleave', () => {
-        mouseSteer.active = false;
     });
 
     window.addEventListener('blur', () => {
-        mouseSteer.active = false;
         mouseDownLeft = false;
+        exitGamePointerLock();
     });
 
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -1500,44 +1523,45 @@
         state.difficultyTimer += dt;
         state.difficulty = 1 + state.difficultyTimer / 45;
 
-        const applyDeadzone = (v, dz = 0.08) => {
-            const abs = Math.abs(v);
-            if (abs <= dz) return 0;
-            return Math.sign(v) * ((abs - dz) / (1 - dz));
-        };
-
-        // Player Movement
+        // Player Movement — pointer-lock: mouse looks, WASD thrust/strafe
+        // Keyboard-only / touch: A/D turn, Q/E pitch, W/S thrust
+        const usingMouseLook = pointerLocked || document.pointerLockElement === canvas;
         let turnInput = 0;
-        if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
-        if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
-        turnInput -= touchState.x;
-        if (mouseSteer.active && document.pointerLockElement !== canvas) {
-            turnInput -= applyDeadzone(mouseSteer.x) * 1.15;
+        let strafeInput = 0;
+
+        if (usingMouseLook) {
+            if (keys['KeyA'] || keys['ArrowLeft']) strafeInput -= 1;
+            if (keys['KeyD'] || keys['ArrowRight']) strafeInput += 1;
+        } else {
+            if (keys['KeyA'] || keys['ArrowLeft']) turnInput += 1;
+            if (keys['KeyD'] || keys['ArrowRight']) turnInput -= 1;
+            turnInput -= touchState.x;
+            turnInput = Math.max(-1.25, Math.min(1.25, turnInput));
+            player.yaw += turnInput * 2.6 * dt;
         }
-        turnInput = Math.max(-1.25, Math.min(1.25, turnInput));
-        player.yaw += turnInput * 2.3 * dt;
 
         let pitchInput = 0;
         if (keys['KeyQ']) pitchInput -= 1;
         if (keys['KeyE']) pitchInput += 1;
         if (touchState.up) pitchInput += 1;
         if (touchState.down) pitchInput -= 1;
-        if (mouseSteer.active && document.pointerLockElement !== canvas) {
-            pitchInput -= applyDeadzone(mouseSteer.y) * 0.95;
+        // Touch joystick vertical also nudges pitch when not mouse-looking
+        if (!usingMouseLook && Math.abs(touchState.y) > 0.35) {
+            pitchInput -= touchState.y * 0.55;
         }
         pitchInput = Math.max(-1.1, Math.min(1.1, pitchInput));
-        player.pitch = Math.max(-0.85, Math.min(0.85, player.pitch + pitchInput * 1.8 * dt));
+        player.pitch = Math.max(-1.15, Math.min(1.15, player.pitch + pitchInput * 2.1 * dt));
 
         let moveInput = 0;
         if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
-        if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 0.5;
-        moveInput -= touchState.y;
+        if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 0.65;
+        if (!usingMouseLook) moveInput -= touchState.y * 0.85;
         if (state.mode === 'shark') {
             if (player.isDashing) {
                 moveInput = Math.max(moveInput, 1);
-            } else if (Math.abs(moveInput) < 0.05) {
+            } else if (Math.abs(moveInput) < 0.05 && Math.abs(strafeInput) < 0.05) {
                 // Constant gentle forward swim like a real shark
-                moveInput = 0.45;
+                moveInput = 0.42;
             }
         }
 
@@ -1545,10 +1569,16 @@
         const maxSpd = (player.isDashing ? player.baseMaxSpeed * 2.2 : player.baseMaxSpeed) * frenzyMult;
         const targetSpeed = moveInput * maxSpd;
         const prevSpeed = player.speed;
-        player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 6);
+        player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7.5);
 
-        const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ'));
+        const euler = new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ');
+        const forward = new THREE.Vector3(0, 0, -1).applyEuler(euler);
+        const right = new THREE.Vector3(1, 0, 0).applyEuler(euler);
         player.pos.addScaledVector(forward, player.speed * dt);
+        if (Math.abs(strafeInput) > 0.01) {
+            const strafeSpd = maxSpd * 0.72 * strafeInput;
+            player.pos.addScaledVector(right, strafeSpd * dt);
+        }
 
         // #2 Breaching / Water Surface Leap
         if (!player.isAirborne && player.pos.y >= SURFACE_Y - 1.5 && player.speed > 14 && player.pitch > 0.2) {
@@ -1587,13 +1617,14 @@
 
         // Update Shark Mesh & Animations
         sharkGroup.position.copy(player.pos);
+        const bankInput = usingMouseLook ? -strafeInput : turnInput;
         const breachTilt = player.isAirborne ? Math.sin(performance.now() * 0.008) * 0.12 : 0;
-        sharkGroup.rotation.set(player.pitch, player.yaw, -turnInput * 0.28 + breachTilt, 'YXZ');
+        sharkGroup.rotation.set(player.pitch, player.yaw, -bankInput * 0.32 + breachTilt, 'YXZ');
         sharkLight.position.copy(player.pos).add(new THREE.Vector3(0, 4, 0));
 
         // #1 Smooth Lateral Tail-Beat Physics
-        const accelFactor = Math.min(1.8, Math.abs(player.speed - prevSpeed) / Math.max(0.001, dt) * 0.02 + Math.abs(turnInput) * 0.5);
-        const swimFreq = 5 + Math.abs(player.speed) * 0.45 + Math.abs(turnInput) * 3.5;
+        const accelFactor = Math.min(1.8, Math.abs(player.speed - prevSpeed) / Math.max(0.001, dt) * 0.02 + Math.abs(bankInput) * 0.5);
+        const swimFreq = 5 + Math.abs(player.speed) * 0.45 + Math.abs(bankInput) * 3.5;
         const tailAmp = 0.28 + Math.min(0.35, Math.abs(player.speed) * 0.012 + accelFactor * 0.16);
         player.tailPhase += dt * swimFreq;
         sharkTail.rotation.y = Math.sin(player.tailPhase) * tailAmp;
@@ -1838,37 +1869,48 @@
             }
         }
 
-        // Update Preys
-        const eatRadius = 2.6 * player.scale;
+        // Update Preys — wildlife always slower than the shark (baseMaxSpeed ~24)
+        const eatRadius = 3.1 * player.scale;
         for (let i = preys.length - 1; i >= 0; i--) {
             const p = preys[i];
+            const distToShark = p.pos.distanceTo(player.pos);
             p.turnTimer -= dt;
             if (p.turnTimer <= 0) {
                 p.turnTimer = 1.5 + Math.random() * 2;
                 p.yaw += (Math.random() - 0.5) * 2.2;
             }
-            p.pos.x += Math.sin(p.yaw) * p.type.speed * dt;
-            p.pos.z += Math.cos(p.yaw) * p.type.speed * dt;
+            // Panic flee when the shark closes in — still capped well below player speed
+            let swimSpd = Math.min(p.type.speed, player.baseMaxSpeed * 0.42);
+            if (distToShark < 22) {
+                const away = Math.atan2(p.pos.x - player.pos.x, p.pos.z - player.pos.z);
+                p.yaw += (away - p.yaw) * Math.min(1, dt * 3.5);
+                swimSpd = Math.min(swimSpd * 1.35, player.baseMaxSpeed * 0.48);
+            }
+            p.pos.x += Math.sin(p.yaw) * swimSpd * dt;
+            p.pos.z += Math.cos(p.yaw) * swimSpd * dt;
+            // Bob gently in the water column
+            p.pos.y += Math.sin(performance.now() * 0.002 + i) * 0.35 * dt;
             if (voxelWorld && voxelWorld.resolveSphereCollision(p.pos, p.type.size * 0.7)) {
                 p.yaw += Math.PI * 0.75;
             }
             p.mesh.rotation.y = p.yaw + Math.PI;
 
-            if (p.pos.distanceTo(player.pos) < eatRadius + p.type.size * 0.5) {
+            if (distToShark < eatRadius + p.type.size * 0.5) {
                 state.combo = Math.min(5, state.combo + 1);
                 state.comboTimer = 4.5;
                 const coinGain = p.type.biomass * 2 * state.combo;
                 const scoreGain = p.type.score * state.combo;
+                const healAmt = 10 + p.type.biomass * 4;
                 state.biomass += p.type.biomass;
                 state.coins += coinGain;
                 localStorage.setItem('battlesharks_coins', String(state.coins));
                 state.score += scoreGain;
-                player.health = Math.min(player.maxHealth, player.health + 6 + p.type.biomass * 2);
+                player.health = Math.min(player.maxHealth, player.health + healAmt);
                 player.jawTimer = 0.25;
                 gainXp(p.type.score * 1.4);
                 sfx.chomp();
                 spawnParticles(p.pos, p.type.color, 8, 8);
-                spawnFloatingText(p.pos, `+${coinGain}c${state.combo > 1 ? ` (${state.combo}x)` : ''}`, '#fbbf24');
+                spawnFloatingText(p.pos, `+${healAmt} HP  ·  +${coinGain}c${state.combo > 1 ? ` (${state.combo}x)` : ''}`, '#4ade80');
 
                 // #3 Blood-in-the-Water Frenzy
                 const nowMs = performance.now();
@@ -2442,6 +2484,14 @@
     function togglePause() {
         state.paused = !state.paused;
         document.getElementById('pauseModal').classList.toggle('hidden', !state.paused);
+        if (state.paused) {
+            exitGamePointerLock();
+            mouseDownLeft = false;
+        }
+        const lockBanner = document.getElementById('pointerLockBanner');
+        if (lockBanner) {
+            lockBanner.classList.toggle('hidden', state.paused || !state.running || pointerLocked);
+        }
     }
 
     // ==================== LIFECYCLE ====================
@@ -2478,7 +2528,8 @@
             dashCooldown: 0, dashTimer: 0, isDashing: false, laserCooldown: 0, jawTimer: 0, invulnTimer: 2.0
         });
         player.pos.set(0, 6, 12);
-        mouseSteer.active = false;
+        mouseDownLeft = false;
+        exitGamePointerLock();
         if (voxelWorld && voxelWorld.resetTerrain) voxelWorld.resetTerrain();
         tutorial.active = localStorage.getItem('battlesharks_tut_done') !== 'true';
         tutorial.step = 0;
@@ -2539,13 +2590,21 @@
         document.getElementById('crosshair').classList.remove('hidden');
         document.getElementById('cockpitOverlay').classList.toggle('hidden', mode !== 'human');
 
-        if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+        const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        if (isTouch) {
             document.getElementById('touchControls').classList.remove('hidden');
         }
+        const lockBanner = document.getElementById('pointerLockBanner');
+        if (lockBanner) {
+            lockBanner.classList.toggle('hidden', isTouch);
+        }
+        // Grab mouse look on the next canvas click (already wired in mousedown)
     }
 
     function gameOver() {
         state.running = false;
+        exitGamePointerLock();
+        mouseDownLeft = false;
         sfx.stopMusic();
         const modeKey = state.mode === 'human' ? 'battlesharks_highscore_human' : 'battlesharks_highscore_shark';
         const prevBest = parseInt(localStorage.getItem(modeKey) || localStorage.getItem('battlesharks_highscore') || '0', 10);
@@ -2559,6 +2618,8 @@
         const mutCount = Object.values(state.upgrades).filter(Boolean).length;
         document.getElementById('finalMutations').textContent = `${mutCount} / 7`;
         document.getElementById('gameOverModal').classList.remove('hidden');
+        const lockBanner = document.getElementById('pointerLockBanner');
+        if (lockBanner) lockBanner.classList.add('hidden');
     }
 
     function animate(now) {

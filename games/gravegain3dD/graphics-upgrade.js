@@ -3,7 +3,8 @@
 // Spaceport Tether Climber, Ionospheric Aurora, Horizon Mega-Citadel, Curved Water Shimmers & ACES Post-Processing
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { getPotomacCenterZ, TIDAL_BASIN, REFLECTING_POOL } from './city-data.js';
-import { ACES_EXPOSURE, ACES_CONTRAST } from './lighting-curves.js';
+import { ACES_EXPOSURE, ACES_CONTRAST, computeDaylight, computeSunsetFactor } from './lighting-curves.js';
+import { upgradeEnvironmentMaterials, updateEnvironmentMaterials } from './env-materials.js';
 
 export function createAtmosphericSky(scene, options = {}) {
   const mkEmissive = (name, rgb, alpha = 1) => {
@@ -16,8 +17,11 @@ export function createAtmosphericSky(scene, options = {}) {
     return m;
   };
 
-  // Glowing Horizon Haze Ring wrapping the 2847 Neo-DC skyline
-  const horizonMat = mkEmissive('sky-horizon-mat', [0.18, 0.55, 0.85], 0.32);
+  // City materials already exist (main awaits detailReady before calling us).
+  const envMats = upgradeEnvironmentMaterials(scene, { qualityTier: options.qualityTier || 0 });
+
+  // Horizon haze — photoreal civic dusk slate-teal (no purple glow)
+  const horizonMat = mkEmissive('sky-horizon-mat', [0.18, 0.36, 0.52], 0.26);
   horizonMat.backFaceCulling = false;
   const horizonRing = BABYLON.MeshBuilder.CreateCylinder('sky-horizon', {
     diameterTop: 2260,
@@ -53,34 +57,34 @@ export function createAtmosphericSky(scene, options = {}) {
     c.freezeWorldMatrix();
   }
 
-  // Glowing Celestial Sun / Moon Orb + Outer Corona Halo
-  const sunMat = mkEmissive('celestial-orb', [1.0, 0.86, 0.52]);
-  const sunOrb = BABYLON.MeshBuilder.CreateSphere('sun-orb', { diameter: 24, segments: 14 }, scene);
+  // Celestial Sun / Moon — warmer civic dusk disk, cooler lunar fill (less billboard glow)
+  const sunMat = mkEmissive('celestial-orb', [1.0, 0.88, 0.58]);
+  const sunOrb = BABYLON.MeshBuilder.CreateSphere('sun-orb', { diameter: 22, segments: 14 }, scene);
   sunOrb.material = sunMat;
   sunOrb.isPickable = false;
 
-  const haloMat = mkEmissive('celestial-halo', [1.0, 0.62, 0.28], 0.28);
-  const sunHalo = BABYLON.MeshBuilder.CreateSphere('sun-halo', { diameter: 44, segments: 12 }, scene);
+  const haloMat = mkEmissive('celestial-halo', [1.0, 0.68, 0.32], 0.20);
+  const sunHalo = BABYLON.MeshBuilder.CreateSphere('sun-halo', { diameter: 40, segments: 12 }, scene);
   sunHalo.material = haloMat;
   sunHalo.isPickable = false;
   sunOrb.applyFog = false;
   sunHalo.applyFog = false;
 
-  // Pale 2847 Moon + halo, opposite the sun — rules the sky once the sun dips.
-  const moonMat = mkEmissive('lunar-orb', [0.82, 0.89, 1.0]);
-  moonMat.diffuseColor = new BABYLON.Color3(0.82, 0.89, 1.0);
-  const moonOrb = BABYLON.MeshBuilder.CreateSphere('moon-orb', { diameter: 17, segments: 14 }, scene);
+  // Pale civic moon + soft halo opposite the sun.
+  const moonMat = mkEmissive('lunar-orb', [0.78, 0.84, 0.94]);
+  moonMat.diffuseColor = new BABYLON.Color3(0.78, 0.84, 0.94);
+  const moonOrb = BABYLON.MeshBuilder.CreateSphere('moon-orb', { diameter: 16, segments: 14 }, scene);
   moonOrb.material = moonMat;
   moonOrb.isPickable = false;
   moonOrb.applyFog = false;
-  const moonHaloMat = mkEmissive('lunar-halo', [0.5, 0.66, 1.0], 0.20);
-  const moonHalo = BABYLON.MeshBuilder.CreateSphere('moon-halo', { diameter: 30, segments: 12 }, scene);
+  const moonHaloMat = mkEmissive('lunar-halo', [0.42, 0.56, 0.78], 0.14);
+  const moonHalo = BABYLON.MeshBuilder.CreateSphere('moon-halo', { diameter: 28, segments: 12 }, scene);
   moonHalo.material = moonHaloMat;
   moonHalo.isPickable = false;
   moonHalo.applyFog = false;
 
-  // Drifting 2847 cloud deck (instanced soft slabs that follow the player and wrap around)
-  const cloudMat = mkEmissive('cloud-mat', [0.75, 0.82, 0.95], 0.42);
+  // Drifting cloud deck — soft slate-white, lower alpha so sky reads through
+  const cloudMat = mkEmissive('cloud-mat', [0.72, 0.78, 0.88], 0.34);
   const cloudSrc = BABYLON.MeshBuilder.CreateBox('cloud-src', { size: 1 }, scene);
   cloudSrc.material = cloudMat;
   cloudSrc.isVisible = false;
@@ -101,8 +105,8 @@ export function createAtmosphericSky(scene, options = {}) {
     clouds.push({ mesh: m, speed: 1.5 + r2 * 2.5 });
   }
 
-  // Dual Counter-Rotating 2847 Orbital Mega-Rings arching high across Earth 2847!
-  const orbRingMat1 = mkEmissive('orbital-ring-mat-1', [0.22, 0.84, 1.0], 0.28);
+  // Dual orbital mega-rings — muted teal / amber steel (quieter emissive)
+  const orbRingMat1 = mkEmissive('orbital-ring-mat-1', [0.22, 0.58, 0.68], 0.14);
   const orbRing1 = BABYLON.MeshBuilder.CreateTorus('earth-orbital-ring-1', {
     diameter: 640,
     thickness: 2.8,
@@ -114,7 +118,8 @@ export function createAtmosphericSky(scene, options = {}) {
   orbRing1.rotation.z = 0.22;
   orbRing1.isPickable = false;
 
-  const orbRingMat2 = mkEmissive('orbital-ring-mat-2', [0.62, 0.42, 1.0], 0.20);
+  // Second ring: warm amber steel — satire civic infrastructure, not violet glow
+  const orbRingMat2 = mkEmissive('orbital-ring-mat-2', [0.62, 0.50, 0.30], 0.11);
   const orbRing2 = BABYLON.MeshBuilder.CreateTorus('earth-orbital-ring-2', {
     diameter: 580,
     thickness: 1.9,
@@ -135,6 +140,7 @@ export function createAtmosphericSky(scene, options = {}) {
   podSrc.doNotSyncBoundingInfo = true;
   podSrc.freezeWorldMatrix();
   podSrc.isPickable = false;
+  const orbPods = [];
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
     const pod = podSrc.createInstance('orb-pod-' + i);
@@ -142,10 +148,11 @@ export function createAtmosphericSky(scene, options = {}) {
     pod.rotation.y = -a;
     pod.isPickable = false;
     pod.parent = orbRing1;
+    orbPods.push(pod);
   }
 
-  // Subtle High-Altitude Ionospheric Aurora Glow Ring
-  const auroraMat = mkEmissive('aurora-mat', [0.16, 0.88, 0.72], 0.10);
+  // Thin ionospheric band — muted teal, very low alpha (atmosphere, not neon sign)
+  const auroraMat = mkEmissive('aurora-mat', [0.14, 0.48, 0.46], 0.05);
   auroraMat.backFaceCulling = false;
   const auroraRing = BABYLON.MeshBuilder.CreateCylinder('ionosphere-aurora', {
     diameterTop: 610,
@@ -198,14 +205,14 @@ export function createAtmosphericSky(scene, options = {}) {
     stars.push({ mesh: st, base: baseScale, phase: i * 0.71 });
   }
 
-  // Volumetric Sky-Beams over DC's signature 2847 landmarks
+  // Landmark shafts — civic teal / amber / bone, quieter so they don't flatten the night
   const beams = [
-    { x: 0, z: 0, h: 170, d: 3.2, rgb: [0.18, 0.88, 1.0] },
-    { x: 158, z: 0, h: 145, d: 3.6, rgb: [1.0, 0.78, 0.28] },
-    { x: -146, z: 0, h: 115, d: 2.8, rgb: [0.32, 0.85, 1.0] },
-    { x: -46, z: -97, h: 95, d: 2.4, rgb: [1.0, 0.42, 0.76] }
+    { x: 0, z: 0, h: 170, d: 3.2, rgb: [0.28, 0.58, 0.64] },
+    { x: 158, z: 0, h: 145, d: 3.6, rgb: [0.82, 0.64, 0.34] },
+    { x: -146, z: 0, h: 115, d: 2.8, rgb: [0.36, 0.56, 0.70] },
+    { x: -46, z: -97, h: 95, d: 2.4, rgb: [0.68, 0.54, 0.38] }
   ].map((b, idx) => {
-    const bm = mkEmissive('skybeam-' + idx, b.rgb, 0.14);
+    const bm = mkEmissive('skybeam-' + idx, b.rgb, 0.07);
     const mesh = BABYLON.MeshBuilder.CreateCylinder('beam-' + idx, {
       diameterTop: b.d * 2.1,
       diameterBottom: b.d,
@@ -215,11 +222,11 @@ export function createAtmosphericSky(scene, options = {}) {
     mesh.material = bm;
     mesh.position.set(b.x, b.h * 0.5 + 14, b.z);
     mesh.isPickable = false;
-    return { mesh, mat: bm, baseAlpha: 0.14 };
+    return { mesh, mat: bm, baseAlpha: 0.07 };
   });
 
-  // Animated Water Shimmer Glints aligned with Reflecting Pool, Tidal Basin & Curved Potomac!
-  const shimmerMat = mkEmissive('water-shimmer', [0.55, 0.9, 1.0], 0.36);
+  // Soft specular water glints (pool / basin / Potomac) — less neon, more sun-catch
+  const shimmerMat = mkEmissive('water-shimmer', [0.62, 0.78, 0.88], 0.22);
   const shimmerSrc = BABYLON.MeshBuilder.CreateBox('shimmer-src', { width: 1, height: 0.04, depth: 0.35 }, scene);
   shimmerSrc.material = shimmerMat;
   shimmerSrc.isVisible = false;
@@ -295,11 +302,11 @@ export function createAtmosphericSky(scene, options = {}) {
   // Drone-towed advertising barges: flying billboards for 2847 goods.
   // Each barge = dark tug + glowing canvas-text banner, circling the skyline.
   const AD_COPY = [
-    { brand: 'NECTAR-COLA ZERO-G', sub: 'Sip in every direction', bg: '#a3136b', fg: '#ffffff' },
+    { brand: 'NECTAR-COLA ZERO-G', sub: 'Sip in every direction', bg: '#0f5c6b', fg: '#e8fbff' },
     { brand: 'LUNAR TIMESHARES', sub: 'Own a crater. From Cr99/mo', bg: '#0e7490', fg: '#e8fbff' },
     { brand: 'CHROME-DOC 24HR', sub: 'Walk in broken. Leave upgraded.', bg: '#15803d', fg: '#f2fff5' },
-    { brand: 'GRIDBUSTER CELLS', sub: 'Blackouts fear us', bg: '#c2410c', fg: '#fff7ed' },
-    { brand: "PAY'N'CLOAK", sub: 'Disappear. Legally*', bg: '#6d28d9', fg: '#f5efff' }
+    { brand: 'GRIDBUSTER CELLS', sub: 'Blackouts fear us', bg: '#b45309', fg: '#fff7ed' },
+    { brand: "PAY'N'CLOAK", sub: 'Disappear. Legally*', bg: '#1e3a4c', fg: '#e8fbff' }
   ];
   const barges = [];
   for (let i = 0; i < AD_COPY.length; i++) {
@@ -430,11 +437,11 @@ export function createAtmosphericSky(scene, options = {}) {
     fwNextRocket = Math.min(fwNextRocket, lastSkyT);
   }
 
-  // Giant advertising blimps: slow envelopes with fins, gondolas and beacons.
+  // Giant advertising blimps: civic teal / slate / amber envelopes (no magenta spam).
   const BLIMP_DEFS = [
-    { tint: [0.85, 0.12, 0.45], fin: [1.0, 1.0, 1.0], x: -500, z: -300, dir: 0.6, spd: 9, y: 105 },
-    { tint: [0.10, 0.45, 0.85], fin: [1.0, 0.85, 0.2], x: 200, z: 300, dir: 2.4, spd: 7, y: 120 },
-    { tint: [0.95, 0.55, 0.10], fin: [0.1, 0.1, 0.15], x: 600, z: -100, dir: 4.1, spd: 11, y: 95 }
+    { tint: [0.12, 0.42, 0.52], fin: [0.92, 0.90, 0.84], x: -500, z: -300, dir: 0.6, spd: 9, y: 105 },
+    { tint: [0.18, 0.28, 0.40], fin: [0.85, 0.68, 0.28], x: 200, z: 300, dir: 2.4, spd: 7, y: 120 },
+    { tint: [0.78, 0.52, 0.22], fin: [0.12, 0.14, 0.18], x: 600, z: -100, dir: 4.1, spd: 11, y: 95 }
   ];
   const blimps = [];
   for (let i = 0; i < BLIMP_DEFS.length; i++) {
@@ -572,13 +579,15 @@ export function createAtmosphericSky(scene, options = {}) {
     if (biomeInfo !== undefined) setBiomeTint(biomeInfo);
     if (qualityTier !== undefined) setSkyQualityTier(qualityTier);
     updateNightWindows(dayPhase, stormCover);
-    setWetShimmer(Math.max(0, Math.min(1, stormCover * 0.92)));
+    const wetAmt = Math.max(0, Math.min(1, stormCover * 0.92));
+    setWetShimmer(wetAmt);
+    updateEnvironmentMaterials(envMats, dayPhase, stormCover, wetAmt, skyQualityTier);
 
     const sunAngle = dayPhase * Math.PI * 2;
     const sunY = Math.sin(sunAngle);
-    const daylight = Math.max(0, Math.min(1, (sunY + 0.25) / 1.1));
+    const daylight = computeDaylight(dayPhase);
     const darkness = 1 - daylight;
-    const sunset = Math.max(0, 1 - Math.abs(sunY) * 4.2);
+    const sunset = computeSunsetFactor(dayPhase);
 
     const sx = Math.cos(sunAngle) * 310;
     const sy = Math.max(36, Math.abs(sunY) * 230 + 30);
@@ -587,13 +596,14 @@ export function createAtmosphericSky(scene, options = {}) {
     sunHalo.position.copyFrom(sunOrb.position);
 
     if (sunY >= -0.08) {
-      sunMat.emissiveColor.set(1.0, 0.72 + daylight * 0.24, 0.36 + daylight * 0.44);
-      haloMat.emissiveColor.set(1.0, 0.52 + daylight * 0.32, 0.22 + daylight * 0.38);
-      haloMat.alpha = 0.24 + sunset * 0.22;
+      // Photoreal civic sun: noon white-gold → dusk amber peach
+      sunMat.emissiveColor.set(1.0, 0.78 + daylight * 0.16 - sunset * 0.12, 0.42 + daylight * 0.38 - sunset * 0.18);
+      haloMat.emissiveColor.set(1.0, 0.58 + daylight * 0.22 + sunset * 0.12, 0.28 + daylight * 0.28 - sunset * 0.06);
+      haloMat.alpha = 0.16 + sunset * 0.28 + daylight * 0.06;
     } else {
-      sunMat.emissiveColor.set(0.76, 0.90, 1.0);
-      haloMat.emissiveColor.set(0.28, 0.62, 1.0);
-      haloMat.alpha = 0.22;
+      sunMat.emissiveColor.set(0.72, 0.84, 0.96);
+      haloMat.emissiveColor.set(0.32, 0.52, 0.78);
+      haloMat.alpha = 0.14;
     }
 
     sunOrb.visibility = daylight * (1 - stormCover * 0.85);
@@ -612,7 +622,12 @@ export function createAtmosphericSky(scene, options = {}) {
     moonHaloMat.alpha = 0.20 * moonUp * (1 - stormCover * 0.9);
 
     // Cloud deck drifts east and wraps around the player.
-    cloudMat.alpha = (0.10 + daylight * 0.34) * (1 - stormCover * 0.45);
+    cloudMat.alpha = (0.08 + daylight * 0.26 + sunset * 0.06) * (1 - stormCover * 0.45);
+    cloudMat.emissiveColor.set(
+      0.62 + daylight * 0.16 + sunset * 0.18,
+      0.68 + daylight * 0.12 + sunset * 0.06,
+      0.78 + daylight * 0.08 - sunset * 0.12
+    );
     const showClouds = cloudMat.alpha > 0.04;
     const cloudsFlipped = showClouds !== lastShowClouds;
     lastShowClouds = showClouds;
@@ -647,29 +662,30 @@ export function createAtmosphericSky(scene, options = {}) {
     lightningFlash = Math.max(0, lightningFlash - 0.08);
 
     horizonRing.position.set(playerPos.x, 42, playerPos.z);
+    // Photoreal civic dusk: amber peach → slate teal night (no purple crush)
     horizonMat.emissiveColor.set(
-      0.08 + daylight * 0.24 + sunset * 0.68 + curTintR * 0.8 + lightningFlash * 0.45,
-      0.24 + daylight * 0.40 + sunset * 0.18 + curTintG * 0.8 + lightningFlash * 0.62,
-      0.48 + daylight * 0.42 + sunset * 0.20 + curTintB * 0.8 + lightningFlash * 0.85
+      0.08 + daylight * 0.22 + sunset * 0.62 + curTintR * 0.55 + lightningFlash * 0.28,
+      0.18 + daylight * 0.34 + sunset * 0.28 + curTintG * 0.55 + lightningFlash * 0.40,
+      0.32 + daylight * 0.38 + sunset * 0.08 + curTintB * 0.55 + lightningFlash * 0.58
     );
-    horizonMat.alpha = 0.22 + sunset * 0.24 + (1 - daylight) * 0.12 + lightningFlash * 0.28;
+    horizonMat.alpha = 0.16 + sunset * 0.26 + (1 - daylight) * 0.12 + lightningFlash * 0.20;
 
-    // Dual counter-rotating orbital mega-rings + station pods
+    // Dual counter-rotating orbital mega-rings + station pods (muted)
     orbRing1.rotation.y = time * 0.018;
     orbRing2.rotation.y = -time * 0.012;
-    orbRingMat1.alpha = 0.16 + (1 - daylight) * 0.28;
-    orbRingMat2.alpha = 0.12 + (1 - daylight) * 0.24;
+    orbRingMat1.alpha = 0.10 + (1 - daylight) * 0.18;
+    orbRingMat2.alpha = 0.08 + (1 - daylight) * 0.14;
 
     // Ionospheric aurora & space tether climber beacon
     auroraRing.rotation.y = time * 0.008;
-    auroraMat.alpha = 0.04 + (1 - daylight) * 0.14;
+    auroraMat.alpha = 0.025 + (1 - daylight) * 0.09;
     auroraMat.emissiveColor.set(
-      0.14 + Math.sin(time * 0.3) * 0.06 + curTintR * 0.4,
-      0.85,
-      0.72 + Math.cos(time * 0.25) * 0.14 + curTintB * 0.4
+      0.12 + Math.sin(time * 0.3) * 0.03 + curTintR * 0.18,
+      0.46 + Math.sin(time * 0.22) * 0.05,
+      0.44 + Math.cos(time * 0.25) * 0.08 + curTintB * 0.22
     );
 
-    tetherMat.alpha = 0.14 + (1 - daylight) * 0.26;
+    tetherMat.alpha = 0.10 + (1 - daylight) * 0.18;
     climber.position.y = 45 + ((time * 18) % 280);
 
     // Stars fade in smoothly at dusk/night
@@ -698,10 +714,38 @@ export function createAtmosphericSky(scene, options = {}) {
     }
 
     if (glowLayer) {
-      glowLayer.intensity = 0.5 + (1 - daylight) * 0.35 + lightningFlash * 0.45;
+      // Keep bloom restrained so neon doesn't flatten civic stone / water.
+      glowLayer.intensity = 0.38 + (1 - daylight) * 0.22 + sunset * 0.08 + lightningFlash * 0.32;
     }
 
+    // Atmospheric fog polish (runs after city.updateTimeOfDay each frame).
+    try {
+      if (scene.fogColor) {
+        const fr = 0.04 + daylight * 0.18 + sunset * 0.38 + curTintR * 0.22 + stormCover * 0.04;
+        const fg = 0.07 + daylight * 0.36 + sunset * 0.16 + curTintG * 0.22 + stormCover * 0.05;
+        const fb = 0.12 + daylight * 0.52 + sunset * 0.06 + curTintB * 0.22 + stormCover * 0.06;
+        scene.fogColor.set(
+          scene.fogColor.r * 0.55 + fr * 0.45,
+          scene.fogColor.g * 0.55 + fg * 0.45,
+          scene.fogColor.b * 0.55 + fb * 0.45
+        );
+      }
+      if (typeof scene.fogStart === 'number') {
+        const wantStart = 95 - stormCover * 55 - sunset * 12;
+        scene.fogStart = scene.fogStart * 0.7 + wantStart * 0.3;
+      }
+      if (typeof scene.fogEnd === 'number') {
+        const wantEnd = 1120 - (1 - daylight) * 110 - stormCover * 220 - sunset * 40;
+        scene.fogEnd = scene.fogEnd * 0.7 + wantEnd * 0.3;
+      }
+    } catch { /* fog optional */ }
+
     // Water shimmer glints glide smoothly along curved Potomac, Tidal Basin & Reflecting Pool
+    shimmerMat.emissiveColor.set(
+      0.55 + sunset * 0.35 + daylight * 0.1,
+      0.68 + daylight * 0.12 + sunset * 0.08,
+      0.78 + (1 - daylight) * 0.12
+    );
     const shimmerStride = skyQualityTier >= 3 ? 2 : 1;
     for (let i = 0; i < shimmers.length; i++) {
       if (shimmerStride > 1 && (i + ((time * 30) | 0)) % shimmerStride !== 0) continue;
@@ -925,13 +969,45 @@ export function createAtmosphericSky(scene, options = {}) {
   }
 
   // Wet-road shimmer response: rain-slick reflections glow harder. Additive only.
+  function debugSky() {
+    const matInfo = (m) => {
+      if (!m) return null;
+      const c3 = (c) => (c ? [+c.r.toFixed(3), +c.g.toFixed(3), +c.b.toFixed(3)] : null);
+      return { emissive: c3(m.emissiveColor), diffuse: c3(m.diffuseColor), alpha: (m.alpha == null ? null : +m.alpha.toFixed(3)), disableLighting: !!m.disableLighting, hasEmissiveTex: !!(m.emissiveTexture || m.diffuseTexture) };
+    };
+    const pos3 = (v) => [Math.round(v.x), Math.round(v.y), Math.round(v.z)];
+    return {
+      clouds: clouds.map((c) => ({ p: pos3(c.mesh.position), on: c.mesh.isEnabled(), vis: +c.mesh.visibility.toFixed(2) })),
+      cloudMat: matInfo(typeof cloudMat !== 'undefined' ? cloudMat : null),
+      sun: { p: pos3(sunOrb.position), vis: +sunOrb.visibility.toFixed(2) },
+      moon: { p: pos3(moonOrb.position), vis: +moonOrb.visibility.toFixed(2) },
+      cirrus: (typeof cirrus !== 'undefined' ? cirrus : []).map((c) => ({ p: pos3(c.mesh.position), on: c.mesh.isEnabled() })),
+      barges: (typeof barges !== 'undefined' ? barges : []).map((b) => ({ p: pos3(b.banner.position), on: b.banner.isEnabled() })),
+      blimps: (typeof blimps !== 'undefined' ? blimps : []).map((b) => ({ p: pos3(b.root.position), on: b.root.isEnabled() })),
+      pods: (typeof orbPods !== 'undefined' ? orbPods : []).map((m) => { try { const p = m.getAbsolutePosition(); return { p: [Math.round(p.x), Math.round(p.y), Math.round(p.z)], on: m.isEnabled() }; } catch (e) { return { p: [0, 0, 0], on: false }; } })
+    };
+  }
+  function setSkyGroupVisible(group, on) {
+    const sets = {
+      clouds: typeof clouds !== 'undefined' ? clouds.map((c) => c.mesh) : [],
+      cirrus: typeof cirrus !== 'undefined' ? cirrus.map((c) => c.mesh) : [],
+      barges: typeof barges !== 'undefined' ? barges.flatMap((b) => [b.banner, b.tug]) : [],
+      blimps: typeof blimps !== 'undefined' ? blimps.map((b) => b.root) : [],
+      pods: typeof orbPods !== 'undefined' ? orbPods : []
+    };
+    const list = sets[group] || [];
+    for (const m of list) { try { m.setEnabled(!!on); } catch (e) { /* noop */ } }
+    return list.length;
+  }
   function setWetShimmer(wetness = 0) {
     const w = Math.max(0, Math.min(1, wetness));
-    shimmerMat.alpha = 0.36 + w * 0.22;
+    shimmerMat.alpha = 0.18 + w * 0.22;
     return shimmerMat.alpha;
   }
 
   return {
+    debugSky,
+    setSkyGroupVisible,
     updateSky,
     setBiomeTint,
     updateNightWindows,
@@ -946,7 +1022,9 @@ export function createAtmosphericSky(scene, options = {}) {
     getSkyQualityTier: () => skyQualityTier,
     triggerLightning,
     setOnLightning,
-    getLightningFlash: () => lightningFlash
+    getLightningFlash: () => lightningFlash,
+    envMaterials: envMats,
+    getEnvMaterialMode: () => envMats?.mode || 'none'
   };
 }
 
@@ -969,10 +1047,27 @@ export function configurePostProcessing(scene) {
   ip.exposure = ACES_EXPOSURE;
   ip.contrast = ACES_CONTRAST;
   try {
-    if (typeof ip.saturation === 'number') ip.saturation = 1.06;
+    // Slight desat keeps teal/slate civic dusk photoreal (avoids neon candy).
+    if (typeof ip.saturation === 'number') ip.saturation = 0.96;
   } catch { /* older bundle */ }
   ip.vignetteEnabled = true;
-  ip.vignetteWeight = 1.22;
-  ip.vignetteStretch = 0.5;
-  ip.vignetteColor = new BABYLON.Color4(0.01, 0.03, 0.08, 1);
+  ip.vignetteWeight = 1.55;
+  ip.vignetteStretch = 0.48;
+  // Deep slate-teal vignette — civic dusk, not purple crush
+  ip.vignetteColor = new BABYLON.Color4(0.015, 0.035, 0.055, 1);
+  try {
+    if (typeof ip.vignetteCameraFov === 'number') ip.vignetteCameraFov = 0.55;
+  } catch { /* older bundle */ }
+  try {
+    if (typeof ip.colorCurvesEnabled === 'boolean') {
+      ip.colorCurvesEnabled = false;
+    }
+  } catch { /* older bundle */ }
+  try {
+    // Prefer multiply vignette so highlights keep ACES headroom.
+    if (typeof ip.vignetteBlendMode === 'number') ip.vignetteBlendMode = 0;
+  } catch { /* older bundle */ }
 }
+
+/** Re-export for callers that want a one-shot env upgrade without sky. */
+export { upgradeEnvironmentMaterials, updateEnvironmentMaterials } from './env-materials.js';

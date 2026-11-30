@@ -1,0 +1,31 @@
+{
+  "title": "GraveGain 3dE: Moonrock MMORPG",
+  "slug": "gravegain3dE",
+  "version": "0.6.0",
+  "description": "MoonRock before the first humans. Play an Orc, Dwarf, or Elf across four shrines, five warded towns, and eight wild landmarks in six regions. Bank your pack, forge Sparkite, trade 500 arms, tonics, and trophies, hire a mount, and keep a chronicle of errands under Giantess.",
+  "genre": "Action RPG",
+  "tags": ["HTML5", "Action RPG", "Fantasy", "Babylon.js", "WebGL", "3D", "Open World"],
+  "controls": {
+    "keyboard": {
+      "WASD / Arrows": "Move",
+      "Drag": "Look",
+      "Shift": "Dodge a windup",
+      "Space": "Attack",
+      "Q": "Racial special",
+      "E": "Talk, loot, or start a shrine",
+      "B / R": "Deposit or withdraw the whole pack inside a town",
+      "C": "Forge a Sparkite blade inside a town",
+      "G": "Town services: rest, meal, mount, Nix’s mark",
+      "M": "Waystones",
+      "J / I / N / H": "Journal, hero, codex, help",
+      "L / K": "Hour under Giantess / spore-rain",
+      "Esc": "Menu, save, or leave"
+    },
+    "touch": true,
+    "mouse": true
+  },
+  "save": {
+    "key": "gravegain3de-moonrock-v1",
+    "notes": "Race, shrine progress, pack, bank, equipped gear, ground piles, and the single-player chronicle."
+  }
+}

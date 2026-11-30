@@ -161,6 +161,7 @@
         else if (/SHIELD RECHARGED/i.test(text)) { run.recharges++; stats.recharges++; unlock('recharge-1'); }
         else if (/HYPER RING/i.test(text)) { run.hyperRings++; stats.hyperRings++; }
         else if (/RAMP LAUNCH/i.test(text)) { run.ramps++; stats.ramps++; }
+        else if (/GATE THREAD/i.test(text)) { run.ramps++; stats.ramps++; }
         checkTotals();
         saveStats();
         refreshPanel();

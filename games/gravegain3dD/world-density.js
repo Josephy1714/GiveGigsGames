@@ -6,7 +6,8 @@ export function applyHyperDensity(api) {
   const {
     scene, BABYLON, M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
     ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
-    getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
+    getPotomacCenterZ, getPotomacHalfWidth, getAnacostiaCenterX, getAnacostiaHalfWidth,
+    isInRockCreek, getDistrictAt, overlapsDrivableRoad, ROAD_PROP_MARGIN = 2,
     rand, isWaterAt, isPointInAnyCircle, registerChunkMesh,
     towers = [], animated = []
   } = api;
@@ -27,6 +28,9 @@ export function applyHyperDensity(api) {
   }
 
   function onRoad(px, pz, margin) {
+    if (typeof overlapsDrivableRoad === 'function') {
+      return overlapsDrivableRoad(px, pz, 0.8, 0.8, 0, margin);
+    }
     for (const r of ROADS) {
       const dx = r.x2 - r.x1;
       const dz = r.z2 - r.z1;
@@ -41,11 +45,16 @@ export function applyHyperDensity(api) {
 
   function clearSpot(x, z, pad = 2.5) {
     if (isPointInAnyCircle(x, z, pad + 2)) return false;
+    if (onRoad(x, z, Math.max(pad, ROAD_PROP_MARGIN))) return false;
     const water = isWaterAt(x, z);
     if (water && water.inWater) return false;
     const potZ = getPotomacCenterZ(x);
     const potHW = getPotomacHalfWidth(x);
     if (Math.abs(z - potZ) < potHW + 4) return false;
+    if (typeof getAnacostiaCenterX === 'function' && typeof getAnacostiaHalfWidth === 'function') {
+      if (Math.abs(x - getAnacostiaCenterX(z)) < getAnacostiaHalfWidth(z) + 4) return false;
+    }
+    if (typeof isInRockCreek === 'function' && isInRockCreek(x, z, 4)) return false;
     return true;
   }
 
@@ -537,6 +546,25 @@ export function applyHyperDensity(api) {
       const bz = cz + (det01(x, cz, 17) - 0.5) * hw * 0.6;
       inst(buoy, x, 0.55, bz, 0.9, 0.9, 0.9);
       stats.waterfront++;
+    }
+  }
+
+  // Anacostia west-bank reeds (Navy Yard waterfront read)
+  if (typeof getAnacostiaCenterX === 'function') {
+    for (let z = -420; z <= 760; z += 52) {
+      const ax = getAnacostiaCenterX(z);
+      const ahw = getAnacostiaHalfWidth(z);
+      const wx = ax - ahw - 3.5;
+      if (onRoad(wx, z, 4) || isPointInAnyCircle(wx, z, 6)) continue;
+      if (det01(wx, z, 19) < 0.5) {
+        inst(reed, wx, 0.65, z, 0.32, 1.3, 0.32);
+        inst(reed, wx - 1.1, 0.5, z + 0.7, 0.28, 1.0, 0.28);
+        stats.waterfront++;
+      }
+      if (det01(wx, z, 23) < 0.22) {
+        inst(buoy, ax + (det01(wx, z, 24) - 0.5) * ahw * 0.5, 0.5, z, 0.8, 0.8, 0.8);
+        stats.waterfront++;
+      }
     }
   }
 

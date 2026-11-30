@@ -473,10 +473,14 @@
     if (!track) return;
     const picks = games.filter((game, index) => index % 4 === 0).slice(0, 14);
     if (!picks.length) return;
-    const item = (game) => `<span class="ticker-item">${escapeHTML(game.title)}<span class="ticker-genre">${escapeHTML(game.genre || "")}</span></span>`;
-    const markup = picks.map(item).join("");
-    // Two identical passes make the -50% loop seamless.
-    track.innerHTML = markup + markup;
+    const label = (game) =>
+      `${escapeHTML(game.title)}<span class="ticker-genre">${escapeHTML(game.genre || "")}</span>`;
+    const link = (game) =>
+      `<a class="ticker-item" href="${playHref(game)}">${label(game)}</a>`;
+    // Duplicate pass is visual-only so the -50% loop stays seamless without a second tab stop.
+    const ghost = (game) =>
+      `<span class="ticker-item" aria-hidden="true">${label(game)}</span>`;
+    track.innerHTML = picks.map(link).join("") + picks.map(ghost).join("");
   }
 
   /* ------------------------------------------------------------------ *

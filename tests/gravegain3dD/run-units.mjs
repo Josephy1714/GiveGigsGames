@@ -23,6 +23,10 @@ const units = [
   'funny-lines.unit.mjs',
   'canvass-gig.unit.mjs',
   'taxi-gifts.unit.mjs',
+  'cockpit.unit.mjs',
+  'vehicle-stunts.unit.mjs',
+  'arrest.unit.mjs',
+  'detail.unit.mjs',
 ];
 
 let failed = 0;

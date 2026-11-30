@@ -4245,6 +4245,17 @@ h4,
   text-transform: uppercase;
   color: #e7eaf1;
   white-space: nowrap;
+  text-decoration: none;
+}
+
+a.ticker-item:hover,
+a.ticker-item:focus-visible {
+  color: #fff;
+}
+
+a.ticker-item:focus-visible {
+  outline: 2px solid var(--brand, #7d88ff);
+  outline-offset: -2px;
 }
 
 .ticker-item::before {
@@ -4791,6 +4802,11 @@ h4,
   letter-spacing: 0;
   text-transform: none;
   color: var(--muted);
+}
+
+a.ticker-item:hover,
+a.ticker-item:focus-visible {
+  color: var(--text);
 }
 
 .ticker-item::before {

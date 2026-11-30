@@ -4,7 +4,9 @@ import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS, SAFEHOUSES,
   LANDMARKS, POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,
-  getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt, getTrafficSignalPhase,
+  ANACOSTIA_CURVE, ROCK_CREEK, ROAD_PROP_MARGIN,
+  getPotomacCenterZ, getPotomacHalfWidth, getAnacostiaCenterX, getAnacostiaHalfWidth,
+  isInRockCreek, getDistrictAt, getTrafficSignalPhase,
   terrainHeight, overlapsDrivableRoad
 } from './city-data.js';
 import { applyHyperDensity } from './world-density.js';
@@ -395,11 +397,15 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     if (chunks.has(k)) return true;
     const midX = (cx + 0.5) * CHUNK_SIZE;
     const midZ = (cz + 0.5) * CHUNK_SIZE;
-    // Protect National Mall corridor + Reflecting Pool
-    if (Math.abs(midZ) < 170 && midX > -720 && midX < 540) return true;
+    // Protect National Mall corridor + Reflecting Pool (mall now extends toward Capitol ~600)
+    if (Math.abs(midZ) < 170 && midX > -720 && midX < 640) return true;
     // Protect Potomac water band
     const potZ = getPotomacCenterZ(midX);
     if (Math.abs(midZ - potZ) < getPotomacHalfWidth(midX) + 48) return true;
+    // Protect Anacostia water band
+    if (Math.abs(midX - getAnacostiaCenterX(midZ)) < getAnacostiaHalfWidth(midZ) + 40) return true;
+    // Protect Rock Creek corridor
+    if (isInRockCreek(midX, midZ, 28)) return true;
     // Protect Tidal Basin
     if (Math.hypot(midX - TIDAL_BASIN.x, midZ - TIDAL_BASIN.z) < TIDAL_BASIN.radius + 60) return true;
     // Protect landmark plazas
@@ -521,7 +527,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         for (const rx of [-15, 15]) {
           for (const rz of [-14, 14]) {
             const h = 10 + crand() * 10;
-            if (overlapsDrivableRoad(qx + rx, qz + rz, 22, 22, 0, 1)) continue;
+            if (overlapsDrivableRoad(qx + rx, qz + rz, 22, 22, 0, ROAD_PROP_MARGIN)) continue;
             solidBox(M.brickNeo, qx + rx, h * 0.5, qz + rz, 20, h, 20, 'building');
             solidBox(M.marbleDark, qx + rx, h + 0.6, qz + rz, 21, 1.2, 21, 'roof');
             box(M.glassDark, qx + rx, 1.6, qz + rz + 10.2, 3.2, 2.8, 0.3);
@@ -537,7 +543,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         const w = 36 + crand() * 14;
         const d = 36 + crand() * 14;
         const matBody = crand() < 0.6 ? M.marble : M.concrete;
-        if (overlapsDrivableRoad(qx, qz, w + 2, d + 2, 0, 1)) continue;
+        if (overlapsDrivableRoad(qx, qz, w + 2, d + 2, 0, ROAD_PROP_MARGIN)) continue;
         solidBox(matBody, qx, h * 0.5, qz, w, h, d, 'building');
         solidBox(M.marbleDark, qx, h + 1.0, qz, w + 1.5, 2.0, d + 1.5, 'roof');
         box(M.neonCyan, qx, h + 2.2, qz, w * 0.7, 0.4, d * 0.7);
@@ -725,16 +731,23 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   baseGround.isPickable = false;
   baseGround.freezeWorldMatrix();
 
-  // Distinct ground plates for each 2847 biome (scaled to 4x DC, clear of curved Potomac & Reflecting Pool)
-  // (1) Eco-Mall & Executive Quarter Lawns
-  addBox(M.grass, -60, 0.015, 0, 1080, 0.07, 272);
+  // Distinct ground plates for each 2847 biome (condensed Neo-DC, clear of rivers & Reflecting Pool)
+  // (1) Eco-Mall & Executive Quarter Lawns — mall soft-extends toward Capitol (~600)
+  addBox(M.grass, -50, 0.015, 0, 1300, 0.07, 272);
   addBox(M.grass, -68, 0.015, 312, 264, 0.07, 272);
-  // (2) Capitol Marble Plaza
-  addBox(M.capitolPlaza, 672, 0.015, 0, 384, 0.07, 368);
-  // (3) K Street Neon Arcology Wet Cyber-Grid
-  addBox(M.arcologyFloor, 224, 0.014, 664, 1344, 0.07, 384);
+  // (2) Capitol Marble Plaza (seam softens where mall maxX meets capitol minX ≈ 600)
+  addBox(M.capitolPlaza, 760, 0.015, 0, 320, 0.07, 368);
+  // (3) K Street / Logan / U Street Neon Arcology (no longer swallows all of NE)
+  addBox(M.arcologyFloor, 244, 0.014, 556, 312, 0.07, 168);
+  addBox(M.arcologyFloor, 244, 0.014, 700, 312, 0.07, 120);
+  addBox(M.arcologyFloor, 244, 0.014, 810, 312, 0.07, 100);
+  // (3b) NoMa + Northeast plates
+  addBox(M.concrete, 550, 0.014, 586, 300, 0.07, 228);
+  addBox(M.concrete, 660, 0.014, 780, 520, 0.07, 160);
   // (4) Georgetown Canal Quarter Cobblestone
   addBox(M.cobble, -684, 0.014, 504, 472, 0.07, 704);
+  // (4b) Rock Creek Park lawn strip
+  addBox(M.grass, ROCK_CREEK.x, 0.012, (ROCK_CREEK.z0 + ROCK_CREEK.z1) * 0.5, ROCK_CREEK.halfW * 2 + 18, 0.06, ROCK_CREEK.z1 - ROCK_CREEK.z0);
   // (5) Tidal Basin Blossom Bio-Dome Promenade (north of curved Potomac)
   addBox(M.blossomGround, TIDAL_BASIN.x, 0.015, TIDAL_BASIN.z + 16, 480, 0.07, 240);
   // (6) Neo-Pentagon Fortified Defense Deck (south of South Bank Pkwy)
@@ -830,6 +843,47 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         }
       }
     }
+  }
+
+  // Anacostia River (N→S then SW into Potomac at Navy Yard) — second water curve for SE waterfront read.
+  {
+    const segCount = 40;
+    const zStart = ANACOSTIA_CURVE[0].z;
+    const zEnd = ANACOSTIA_CURVE[ANACOSTIA_CURVE.length - 1].z;
+    const step = (zEnd - zStart) / segCount;
+    for (let i = 0; i < segCount; i++) {
+      const z0 = zStart + i * step;
+      const z1 = z0 + step;
+      const x0 = getAnacostiaCenterX(z0);
+      const x1 = getAnacostiaCenterX(z1);
+      const xm = (x0 + x1) * 0.5;
+      const zm = (z0 + z1) * 0.5;
+      const hw = getAnacostiaHalfWidth(zm);
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz) + 3.0;
+      const rotY = Math.atan2(dx, dz) - Math.PI * 0.5;
+      addBox(M.water, xm, -0.01, zm, len, 0.16, hw * 2, rotY, false);
+      if (!nearBridgeX(xm)) {
+        const nx = -dz / Math.max(1e-6, Math.hypot(dx, dz));
+        const nz = dx / Math.max(1e-6, Math.hypot(dx, dz));
+        for (const side of [-1, 1]) {
+          const sx = xm + nx * side * (hw + 0.9);
+          const sz = zm + nz * side * (hw + 0.9);
+          addBox(M.concrete, sx, 0.32, sz, len * 0.92, 0.64, 1.3, rotY, true, { kind: 'seawall', vaultable: true });
+          addBox(M.neonCyan, sx, 0.68, sz, len * 0.92, 0.1, 0.26, rotY, false);
+        }
+      }
+    }
+  }
+
+  // Rock Creek corridor — narrow N–S park water strip
+  {
+    const rcLen = ROCK_CREEK.z1 - ROCK_CREEK.z0;
+    const rcCz = (ROCK_CREEK.z0 + ROCK_CREEK.z1) * 0.5;
+    addBox(M.water, ROCK_CREEK.x, 0.02, rcCz, ROCK_CREEK.halfW * 2, 0.12, rcLen);
+    addBox(M.foliage, ROCK_CREEK.x - ROCK_CREEK.halfW - 6, 0.08, rcCz, 10, 0.1, rcLen * 0.98);
+    addBox(M.foliage, ROCK_CREEK.x + ROCK_CREEK.halfW + 6, 0.08, rcCz, 10, 0.1, rcLen * 0.98);
   }
 
   const streetlightPositions = [];
@@ -1202,9 +1256,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
-  // (F) THE NEO-PENTAGON (True 5-sided Rotated OBBs at X=-304, Z=-672)
+  // (F) THE NEO-PENTAGON — single fortress anchor (−488, −700) matching megadetail + armorDeck
   {
-    const px = -304, pz = -672;
+    const px = -488, pz = -700;
     const sides = 5;
     const outerR = 46;
     const innerR = 26;
@@ -1348,9 +1402,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     addBox(M.marble, x, 0.35, z - 14, 18, 0.7, 3, 0, true, { kind: 'steps', vaultable: true });
   }
 
-  // Supreme Court: a classical temple front facing the Capitol district.
+  // Supreme Court: a classical temple front facing the Capitol district (west of Anacostia).
   {
-    const x = 872, z = 16;
+    const x = 696, z = 40;
     addBox(M.marbleDark, x, 0.30, z, 30, 0.6, 22, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 5.0, z + 3, 23, 9, 14, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 10.1, z - 5.3, 28, 1.2, 8);
@@ -1365,9 +1419,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     addBox(M.neonGold, x, 13.2, z - 8.8, 16, 0.18, 0.18);
   }
 
-  // Library of Congress: a copper-lit reading-room dome and broad marble wings.
+  // Library of Congress: a copper-lit reading-room dome and broad marble wings (west of Anacostia).
   {
-    const x = 872, z = -124;
+    const x = 696, z = -112;
     addBox(M.marbleDark, x, 0.28, z, 31, 0.56, 22, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 4.5, z, 24, 8.2, 17, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x - 13, 3.2, z, 7, 5.8, 14, 0, true, { kind: 'landmark', vaultable: false });
@@ -1415,9 +1469,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     addBox(M.marble, x, 0.4, z - 21, 16, 0.8, 4, 0, true, { kind: 'steps', vaultable: true });
   }
 
-  // Kennedy Center: a bright river-facing performing arts pavilion.
+  // Kennedy Center: Potomac north-bank performing arts pavilion (west of Tidal Basin).
   {
-    const x = -344, z = 376;
+    const x = -420, z = -392;
     addBox(M.marbleDark, x, 0.25, z, 34, 0.5, 27, 0, true, { kind: 'plaza', vaultable: true });
     addBox(M.marble, x, 5.2, z, 27, 9.4, 18, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, x, 10.2, z, 30, 1.0, 21);
@@ -1521,7 +1575,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         const winMat = winPalette[Math.floor(rand() * winPalette.length)];
         const rotY = (zone.id === 'K-C1-S' || zone.id === 'K-E1') ? 0.18 : 0;
         // Include facade and storefront overhangs in the lot footprint.
-        if (overlapsDrivableRoad(bx, bz, bw + 2, bd + 2, rotY, 1)) continue;
+        if (overlapsDrivableRoad(bx, bz, bw + 2, bd + 2, rotY, ROAD_PROP_MARGIN)) continue;
         slice6Towers.push({ bx, bz, bw, bd, bh, rotY, style: zone.style, winMat, accent });
 
         // Main building tower (OBB if rotated, AABB otherwise)
@@ -1601,17 +1655,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         default: return M.concrete;
       }
     };
-    const quadOnRoad = (cx, cz, pad) => {
-      for (const r of ROADS) {
-        const dx = r.x2 - r.x1;
-        const dz = r.z2 - r.z1;
-        const len2 = dx * dx + dz * dz;
-        const t = len2 > 0 ? Math.max(0, Math.min(1, ((cx - r.x1) * dx + (cz - r.z1) * dz) / len2)) : 0;
-        const dist = Math.hypot(cx - (r.x1 + dx * t), cz - (r.z1 + dz * t));
-        if (dist <= r.width * 0.5 + pad) return true;
-      }
-      return false;
-    };
+    const quadOnRoad = (cx, cz, pad) =>
+      overlapsDrivableRoad(cx, cz, Math.max(2, pad), Math.max(2, pad), 0, ROAD_PROP_MARGIN);
 
     // (a) Courtyard / parking filler quads in gaps around BUILDING_ZONES (flat => walkable).
     let fillerCount = 0;
@@ -2172,8 +2217,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     return pushMegaThin('sph', material, x, y, z, sx, sy, sz, 0);
   };
   // Preserve thin pavement markings and overhead structures with vehicle clearance.
+  // ROAD_PROP_MARGIN keeps megadetail/density clutter off drivable asphalt; road paint
+  // (laneDash/crosswalk/asphalt) is authored via addBox directly, not detailAddBox.
   const blocksRoad = (x, y, z, w, h, d, yaw = 0) =>
-    y - h * 0.5 < 4.5 && y + h * 0.5 > 0.28 && overlapsDrivableRoad(x, z, w, d, yaw);
+    y - h * 0.5 < 4.5 && y + h * 0.5 > 0.28 && overlapsDrivableRoad(x, z, w, d, yaw, ROAD_PROP_MARGIN);
   const detailAddBox = (material, x, y, z, w, h, d, yaw = 0, collide = false, meta = {}) =>
     blocksRoad(x, y, z, w, h, d, yaw)
       ? makeThinProxy(x, y, z, w, h, d, yaw)
@@ -2213,7 +2260,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       pushThin: pushMegaThin,
       addSurfaceBox, addAABBCollider: detailAddAABB,
       ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
-      getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
+      getPotomacCenterZ, getPotomacHalfWidth, getAnacostiaCenterX, getAnacostiaHalfWidth,
+      isInRockCreek, getDistrictAt, overlapsDrivableRoad, ROAD_PROP_MARGIN,
       rand, isWaterAt, isPointInAnyCircle,
       registerChunkMesh, towers: slice6Towers, animated
     });
@@ -2238,7 +2286,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       addBox: detailAddBox, addCyl: detailAddCyl, addSphere: detailAddSphere,
       addDynBox, addDynCyl, addSurfaceBox, addAABBCollider: detailAddAABB,
       ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
-      getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
+      getPotomacCenterZ, getPotomacHalfWidth, getAnacostiaCenterX, getAnacostiaHalfWidth,
+      isInRockCreek, getDistrictAt, overlapsDrivableRoad, ROAD_PROP_MARGIN,
       rand, isWaterAt, isPointInAnyCircle,
       registerChunkMesh, towers: slice6Towers, animated,
       detail: MEGA_DETAIL
@@ -2658,6 +2707,25 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       return { inWater: true, bankPos: new BABYLON.Vector3(x, 0.18, bankZ) };
     }
 
+    // Anacostia River (Navy Yard / SE waterfront) — clamped to authored curve span
+    {
+      const a0 = ANACOSTIA_CURVE[0].z, a1 = ANACOSTIA_CURVE[ANACOSTIA_CURVE.length - 1].z;
+      if (z <= a0 && z >= a1) {
+        const anaX = getAnacostiaCenterX(z);
+        const anaHW = getAnacostiaHalfWidth(z);
+        if (Math.abs(x - anaX) < anaHW) {
+          const bankX = x >= anaX ? anaX + anaHW + 2.6 : anaX - anaHW - 2.6;
+          return { inWater: true, bankPos: new BABYLON.Vector3(bankX, 0.18, z) };
+        }
+      }
+    }
+
+    // Rock Creek corridor
+    if (isInRockCreek(x, z)) {
+      const bankX = x >= ROCK_CREEK.x ? ROCK_CREEK.x + ROCK_CREEK.halfW + 2.0 : ROCK_CREEK.x - ROCK_CREEK.halfW - 2.0;
+      return { inWater: true, bankPos: new BABYLON.Vector3(bankX, 0.18, z) };
+    }
+
     // Georgetown Canal
     if (x >= GEORGETOWN_CANAL.x0 && x <= GEORGETOWN_CANAL.x1 && Math.abs(z - GEORGETOWN_CANAL.z) < GEORGETOWN_CANAL.halfW) {
       const bankZ = z >= GEORGETOWN_CANAL.z ? GEORGETOWN_CANAL.z + GEORGETOWN_CANAL.halfW + 1.8 : GEORGETOWN_CANAL.z - GEORGETOWN_CANAL.halfW - 1.8;
@@ -2880,7 +2948,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   let cachedHemi = null;
   let cachedDirLight = null;
 
-  function applyAtmosphere(dayPhase, hemi, dirLight, biomeTint, sunIntensityOverride = null, districtHaze = 0, stormCover = 0) {
+  function applyAtmosphere(dayPhase, hemi, dirLight, biomeTint, sunIntensityOverride = null, districtHaze = 0, stormCover = 0, camY = 0, indoors = false) {
     if (hemi) cachedHemi = hemi;
     if (dirLight) cachedDirLight = dirLight;
     const hLight = hemi || cachedHemi;
@@ -2909,8 +2977,14 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     skyB += (0.19 + daylight * 0.08 - skyB) * stormCover * 0.65;
     scene.clearColor.set(skyR, skyG, skyB, 1);
     scene.fogColor.set(skyR * 0.9, skyG * 0.9, skyB * 0.95);
-    scene.fogStart = 115 - stormCover * 65;
-    scene.fogEnd = 1175 - (1 - daylight) * 95 - districtHaze * 100000 - stormCover * 250;
+    // Fog with altitude falloff (thin air reads clear from a spinner), tight
+    // interiors, and clearer night air so distant windows punch through.
+    const airK = Math.max(0, Math.min(1, ((camY || 0) - 8) / 120));
+    let fogStart = 115 + airK * 205;
+    let fogEnd = 1175 + airK * 425 + (1 - daylight) * 120;
+    if (indoors) { fogStart = 8; fogEnd = 95; }
+    scene.fogStart = fogStart - stormCover * 65;
+    scene.fogEnd = fogEnd - districtHaze * 100000 - stormCover * 250;
 
     if (hLight) hLight.intensity = 0.42 + daylight * 0.58;
     if (dLight) {
@@ -2936,8 +3010,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     M.asphalt.specularPower = dryAsphaltPower + wetness * 48;
   }
 
-  function updateTimeOfDay(dayPhase, hemi, dirLight, biomeTint = null, districtHaze = 0, stormCover = 0) {
-    applyAtmosphere(dayPhase, hemi, dirLight, biomeTint, null, districtHaze, stormCover);
+  function updateTimeOfDay(dayPhase, hemi, dirLight, biomeTint = null, districtHaze = 0, stormCover = 0, camY = 0, indoors = false) {
+    applyAtmosphere(dayPhase, hemi, dirLight, biomeTint, null, districtHaze, stormCover, camY, indoors);
   }
 
   function setTimeOfDay(phase, sunIntensity, biomeTint = null) {

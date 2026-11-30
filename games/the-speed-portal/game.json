@@ -1,7 +1,7 @@
 {
   "title": "The Speed Portal",
   "slug": "the-speed-portal",
-  "description": "Race endlessly through 4 3D tunnel distance zones (Warmup, Overclock, Hyperdrive, Singularity), dodging barriers and laser spokes while threading speed rings.",
+  "description": "Race endlessly through 4 spectacle-driven 3D tunnel zones (Warmup, Overclock, Hyperdrive, Singularity). Dodge arcs, lasers, and dive gates, chain near-miss streaks, and thread emerald rings to boost and recharge.",
   "genre": "Tunnel Racer",
   "tags": [
     "HTML5",
@@ -29,12 +29,13 @@
     "keyboard": {
       "A / D or Arrow Keys": "Steer Left / Right (Rotate inside tunnel)",
       "Space": "Tap to hop or hold to dive toward the center",
+      "Shift / Q / E": "Phase-snap dash (short i-frames, 1.15s cooldown)",
       "P / Esc": "Pause"
     },
     "touch": true,
     "mouse": true
   },
-  "instructions": "Steer with A/D or Left/Right. Tap Space to hop over low barriers, hold it to dive toward the center, or ride cyan ramps to launch. Gravity returns you to the wall you steer toward. Dodge air mines and laser spokes, and thread emerald speed rings to boost and recharge your shield.",
+  "instructions": "Steer with A/D or Left/Right. Tap Space to hop over low barriers, hold it to dive toward the center (required for gold dive gates), or ride cyan ramps to launch. Gravity returns you to the wall you steer toward. Graze hazards to build a near-miss streak for bigger warp bonuses. Dodge air mines and laser spokes, and thread emerald speed rings to boost and recharge your shield.",
   "technical": {
     "canvasSize": {
       "width": 800,
@@ -53,11 +54,13 @@
     ],
     "local": [
       "game.js",
-      "game.css"
+      "game.css",
+      "dlc-systems.js",
+      "dlc-music.js"
     ]
   },
   "meta": {
-    "version": "1.0.0",
+    "version": "2.0.0",
     "created": "2026-06-16",
     "license": "Private"
   }

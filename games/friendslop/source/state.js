@@ -39,6 +39,8 @@ class FriendSlop {
             this.highScore = parseInt(localStorage.getItem('friendslop-high-score'), 10) || 0;
         } catch (e) { /* storage unavailable (private mode / sandbox) - keep 0 */ }
         this.dailySeed = this.getDailySeed();
+        this.runSalt = 0;
+        this.resetDailyRng();
         document.getElementById('friendslop-4weird-high-score').textContent = Math.floor(this.highScore);
         
         this.isCoop = false;
@@ -48,11 +50,20 @@ class FriendSlop {
         this.hazards = [];
         this.particles = [];
         this.projectiles = [];
+        this.floatTexts = [];
         // Slop-stick + YEET + tap-to-feed mobile state (unique scheme)
         this.stickX = 0;
         this.yeetCooldownUntil = 0;
         this.lastTapAt = 0;
         this.tapStreak = 0;
+        this.chillTimer = 0;
+        this.scoreBoostTimer = 0;
+        this.comboBanner = '';
+        this.comboBannerTimer = 0;
+        this.stormTimer = 0;
+        this.shakeAmount = 0;
+        this.speedMultiplier = 1;
+        this.bestAtRunStart = Math.floor(this.highScore);
         
         this.spawnFriends();
         this.setupEventListeners();

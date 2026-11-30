@@ -10,6 +10,8 @@
             this.angle = 0;
             this.type = typeData.type || 'skeleton';
             this.isBoss = !!typeData.isBoss;
+            this.kindId = typeData.kindId || '';
+            this.modelId = typeData.modelId || '';
 
             this.maxHp = typeData.hp * difficultyScale * (typeData.hpMultiplier || 1);
             this.hp = this.maxHp;
@@ -72,31 +74,14 @@
         buildModel(typeData) {
             const catalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
             if (catalog.length) {
-                const nameLower = String(this.name || '').toLowerCase();
-                let modelId = 'gg-enemy-goblin-skeleton';
-                if (this.isBoss) {
-                    if (nameLower.includes('lucifer') || nameLower.includes('hades')) modelId = 'gg-enemy-lucifer-hades';
-                    else if (nameLower.includes('titan')) modelId = 'gg-enemy-necro-titan';
-                    else modelId = 'gg-enemy-bone-goliath';
-                } else if (this.type === 'skull' || nameLower.includes('skull')) {
-                    modelId = 'gg-enemy-flaming-skull';
-                } else if (this.type === 'mage' || nameLower.includes('necro') || nameLower.includes('elven')) {
-                    modelId = 'gg-enemy-elven-necromancer';
-                } else if (nameLower.includes('dwarf') || nameLower.includes('thane') || nameLower.includes('armored')) {
-                    modelId = 'gg-enemy-dwarven-thane';
-                } else if (nameLower.includes('orc') || nameLower.includes('berserk')) {
-                    modelId = 'gg-enemy-orc-berserker';
-                } else if (nameLower.includes('golem') || nameLower.includes('chem')) {
-                    modelId = 'gg-enemy-chem-golem';
-                } else if (nameLower.includes('spider')) {
-                    modelId = 'gg-enemy-tomb-spider';
-                }
+                const modelId = EnemyEntity.resolveModelId(typeData, this);
                 const entry = catalog.find(m => m && m.id === modelId && typeof m.build === 'function');
                 if (entry) {
                     try {
                         const sharedMesh = entry.build(THREE);
                         if (sharedMesh) {
                             this.sharedModel = sharedMesh;
+                            this.modelId = modelId;
                             sharedMesh.scale.setScalar(14);
                             this.group3d.add(sharedMesh);
                             return;
@@ -777,11 +762,101 @@
         skull:      { eye: 0xff7722, aura: 0xff7722, blood: 0xff7722 }
     };
 
+    // GraveGain 3dE enemyKinds → shared catalog model ids (iconic + MoonRock).
+    EnemyEntity.KIND_MODELS = {
+        'goblin-skeleton': 'gg-enemy-goblin-skeleton',
+        'flaming-skull': 'gg-enemy-flaming-skull',
+        'elven-necromancer': 'gg-enemy-elven-necromancer',
+        'dwarven-thane': 'gg-enemy-dwarven-thane',
+        'orc-berserker': 'gg-enemy-orc-berserker',
+        'mire-beast': 'gg-enemy-chem-golem',
+        'tomb-spider': 'gg-enemy-tomb-spider',
+        'bone-goliath': 'gg-enemy-bone-goliath',
+        'necro-titan': 'gg-enemy-necro-titan',
+        'void-overlord': 'gg-enemy-lucifer-hades',
+        'ash-boar': 'gg-enemy-ash-boar',
+        'grave-wolf': 'gg-enemy-grave-wolf',
+        'moon-stag': 'gg-enemy-moon-stag',
+        'highland-ram': 'gg-enemy-highland-ram',
+        'waste-hyena': 'gg-enemy-waste-hyena',
+        'spore-bat': 'gg-enemy-spore-bat',
+        'crystal-moth': 'gg-enemy-crystal-moth',
+        'ash-raven': 'gg-enemy-ash-raven',
+        'briar-sprite': 'gg-enemy-briar-sprite',
+        'mire-toad': 'gg-enemy-mire-toad',
+        'iron-beetle': 'gg-enemy-iron-beetle',
+        'grotto-crab': 'gg-enemy-grotto-crab',
+        'foxglove-serpent': 'gg-enemy-foxglove-serpent',
+        'root-wurm': 'gg-enemy-root-wurm',
+        'ember-drake': 'gg-enemy-ember-drake',
+        'scrap-scavenger': 'gg-enemy-scrap-scavenger',
+        'orc-skirmisher': 'gg-enemy-orc-skirmisher',
+        'orc-raider': 'gg-enemy-orc-skirmisher',
+        'elf-scout': 'gg-enemy-elf-ranger',
+        'elf-ranger': 'gg-enemy-elf-ranger',
+        'dwarf-outcast': 'gg-enemy-dwarf-prospector',
+        'dwarf-prospector': 'gg-enemy-dwarf-prospector',
+        'void-shade': 'gg-enemy-void-shade'
+    };
+
+    // Ordered name → model fallbacks when kindId/modelId are absent.
+    EnemyEntity.MODEL_MATCH = [
+        [/lucifer|hades|void overlord/, 'gg-enemy-lucifer-hades'],
+        [/necro[\s-]*array titan|necro-titan|\btitan\b/, 'gg-enemy-necro-titan'],
+        [/bone goliath|goliath|warlord/, 'gg-enemy-bone-goliath'],
+        [/tomb spider|spider/, 'gg-enemy-tomb-spider'],
+        [/chem|golem|mire beast/, 'gg-enemy-chem-golem'],
+        [/elven necromancer|necromancer/, 'gg-enemy-elven-necromancer'],
+        [/dwarven (high )?thane|\bthane\b/, 'gg-enemy-dwarven-thane'],
+        [/orc berserker|berserker/, 'gg-enemy-orc-berserker'],
+        [/orc (skirmisher|raider)/, 'gg-enemy-orc-skirmisher'],
+        [/elf (scout|ranger)/, 'gg-enemy-elf-ranger'],
+        [/dwarf (outcast|prospector)/, 'gg-enemy-dwarf-prospector'],
+        [/scrap scavenger/, 'gg-enemy-scrap-scavenger'],
+        [/ash boar/, 'gg-enemy-ash-boar'],
+        [/grave wolf/, 'gg-enemy-grave-wolf'],
+        [/moon stag/, 'gg-enemy-moon-stag'],
+        [/highland ram/, 'gg-enemy-highland-ram'],
+        [/waste hyena/, 'gg-enemy-waste-hyena'],
+        [/spore bat/, 'gg-enemy-spore-bat'],
+        [/crystal moth/, 'gg-enemy-crystal-moth'],
+        [/ash raven/, 'gg-enemy-ash-raven'],
+        [/briar sprite/, 'gg-enemy-briar-sprite'],
+        [/mire toad/, 'gg-enemy-mire-toad'],
+        [/iron beetle/, 'gg-enemy-iron-beetle'],
+        [/grotto crab/, 'gg-enemy-grotto-crab'],
+        [/foxglove serpent/, 'gg-enemy-foxglove-serpent'],
+        [/root wurm/, 'gg-enemy-root-wurm'],
+        [/ember drake/, 'gg-enemy-ember-drake'],
+        [/void shade/, 'gg-enemy-void-shade'],
+        [/flaming skull|skull|wisp/, 'gg-enemy-flaming-skull'],
+        [/goblin/, 'gg-enemy-goblin-skeleton']
+    ];
+
+    EnemyEntity.resolveModelId = function (typeData, entity) {
+        var explicit = (typeData && typeData.modelId) || (entity && entity.modelId) || '';
+        if (explicit) return explicit;
+        var kindId = (typeData && typeData.kindId) || (entity && entity.kindId) || '';
+        if (kindId && EnemyEntity.KIND_MODELS[kindId]) return EnemyEntity.KIND_MODELS[kindId];
+        var nameLower = String((typeData && typeData.name) || (entity && entity.name) || '').toLowerCase();
+        if (entity && entity.isBoss) {
+            if (/lucifer|hades|void overlord/.test(nameLower)) return 'gg-enemy-lucifer-hades';
+            if (/titan/.test(nameLower)) return 'gg-enemy-necro-titan';
+            return 'gg-enemy-bone-goliath';
+        }
+        for (var i = 0; i < EnemyEntity.MODEL_MATCH.length; i++) {
+            if (EnemyEntity.MODEL_MATCH[i][0].test(nameLower)) return EnemyEntity.MODEL_MATCH[i][1];
+        }
+        if (entity && entity.type === 'mage') return 'gg-enemy-elven-necromancer';
+        if (entity && entity.type === 'skull') return 'gg-enemy-flaming-skull';
+        return 'gg-enemy-goblin-skeleton';
+    };
+
     // Ordered: first regex hit wins (Lucifer before generic mage, etc.)
     EnemyEntity.VARIANT_MATCH = [
-        [/lucifer|hades|consciousness overlord/, 'lucifer'],
+        [/lucifer|hades|consciousness overlord|void overlord/, 'lucifer'],
         [/necro[\s-]*array titan|necro-titan|\btitan\b/, 'titan'],
-        [/chem|golem/, 'golem'],
+        [/chem|golem|mire beast/, 'golem'],
         [/drone/, 'drone'],
         [/berserker/, 'berserker'],
         [/thane/, 'thane'],
@@ -843,49 +918,109 @@
 
     // Per-theme trash-mob pools. Names route through matchVariant so mobs
     // reuse the boss visual language; elite:true adds x1.35 scale + gold eyes.
+    // Includes the full GraveGain 3dE roster (iconic + MoonRock living foes).
     EnemyEntity.THEME_MOBS = {
         metallic_ship: [
             { name: 'Rusted Hull Husk', hp: 30, dmg: 10, speed: 110, scale: 0.9, type: 'skeleton' },
-            { name: 'Sparking Wire Skull', hp: 18, dmg: 26, speed: 160, scale: 0.9, type: 'skull' },
-            { name: 'Shipboard Occultist', hp: 48, dmg: 20, speed: 70, scale: 1.0, type: 'mage' }
+            { name: 'Sparking Wire Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 26, speed: 160, scale: 0.9, type: 'skull' },
+            { name: 'Shipboard Occultist', hp: 48, dmg: 20, speed: 70, scale: 1.0, type: 'mage' },
+            { name: 'Scrap Scavenger', kindId: 'scrap-scavenger', modelId: 'gg-enemy-scrap-scavenger', hp: 42, dmg: 14, speed: 118, scale: 1.0, type: 'skeleton' },
+            { name: 'Iron Beetle', kindId: 'iron-beetle', modelId: 'gg-enemy-iron-beetle', hp: 58, dmg: 13, speed: 95, scale: 0.95, type: 'skeleton', armored: true },
+            { name: 'Grotto Crab', kindId: 'grotto-crab', modelId: 'gg-enemy-grotto-crab', hp: 50, dmg: 12, speed: 100, scale: 0.95, type: 'skeleton', armored: true },
+            { name: 'Spore Bat', kindId: 'spore-bat', modelId: 'gg-enemy-spore-bat', hp: 22, dmg: 16, speed: 150, scale: 0.85, type: 'skeleton' },
+            { name: 'Ash Raven', kindId: 'ash-raven', modelId: 'gg-enemy-ash-raven', hp: 20, dmg: 18, speed: 158, scale: 0.85, type: 'skeleton' }
         ],
         elven_grove: [
             { name: 'Elven Husk', hp: 28, dmg: 10, speed: 135, scale: 0.9, type: 'skeleton' },
-            { name: 'Grove Wisp Skull', hp: 18, dmg: 24, speed: 165, scale: 0.9, type: 'skull' },
-            { name: 'Elven Necromancer', hp: 60, dmg: 22, speed: 70, scale: 1.1, type: 'mage', elite: true }
+            { name: 'Grove Wisp Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 24, speed: 165, scale: 0.9, type: 'skull' },
+            { name: 'Elven Necromancer', kindId: 'elven-necromancer', modelId: 'gg-enemy-elven-necromancer', hp: 60, dmg: 22, speed: 70, scale: 1.1, type: 'mage', elite: true },
+            { name: 'Moon Stag', kindId: 'moon-stag', modelId: 'gg-enemy-moon-stag', hp: 48, dmg: 12, speed: 128, scale: 1.05, type: 'skeleton' },
+            { name: 'Foxglove Serpent', kindId: 'foxglove-serpent', modelId: 'gg-enemy-foxglove-serpent', hp: 44, dmg: 14, speed: 112, scale: 1.0, type: 'skeleton' },
+            { name: 'Briar Sprite', kindId: 'briar-sprite', modelId: 'gg-enemy-briar-sprite', hp: 26, dmg: 15, speed: 145, scale: 0.8, type: 'skeleton' },
+            { name: 'Elf Scout', kindId: 'elf-scout', modelId: 'gg-enemy-elf-ranger', hp: 40, dmg: 13, speed: 132, scale: 0.95, type: 'skeleton' },
+            { name: 'Elf Ranger', kindId: 'elf-ranger', modelId: 'gg-enemy-elf-ranger', hp: 55, dmg: 16, speed: 125, scale: 1.05, type: 'skeleton' },
+            { name: 'Crystal Moth', kindId: 'crystal-moth', modelId: 'gg-enemy-crystal-moth', hp: 18, dmg: 14, speed: 160, scale: 0.8, type: 'skeleton' },
+            { name: 'Tomb Spider', kindId: 'tomb-spider', modelId: 'gg-enemy-tomb-spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'skeleton' }
         ],
         dwarven_vault: [
             { name: 'Dwarven Husk', hp: 70, dmg: 14, speed: 85, scale: 1.1, type: 'skeleton', armored: true },
-            { name: 'Forge Skull', hp: 20, dmg: 26, speed: 155, scale: 1.0, type: 'skull' },
-            { name: 'Dwarven High Thane', hp: 120, dmg: 24, speed: 70, scale: 1.3, type: 'skeleton', armored: true, elite: true }
+            { name: 'Forge Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 20, dmg: 26, speed: 155, scale: 1.0, type: 'skull' },
+            { name: 'Dwarven High Thane', kindId: 'dwarven-thane', modelId: 'gg-enemy-dwarven-thane', hp: 120, dmg: 24, speed: 70, scale: 1.3, type: 'skeleton', armored: true, elite: true },
+            { name: 'Highland Ram', kindId: 'highland-ram', modelId: 'gg-enemy-highland-ram', hp: 62, dmg: 15, speed: 108, scale: 1.1, type: 'skeleton' },
+            { name: 'Dwarf Outcast', kindId: 'dwarf-outcast', modelId: 'gg-enemy-dwarf-prospector', hp: 68, dmg: 15, speed: 90, scale: 1.05, type: 'skeleton', armored: true },
+            { name: 'Dwarf Prospector', kindId: 'dwarf-prospector', modelId: 'gg-enemy-dwarf-prospector', hp: 78, dmg: 17, speed: 88, scale: 1.1, type: 'skeleton', armored: true },
+            { name: 'Iron Beetle', kindId: 'iron-beetle', modelId: 'gg-enemy-iron-beetle', hp: 58, dmg: 13, speed: 95, scale: 0.95, type: 'skeleton', armored: true },
+            { name: 'Root Wurm', kindId: 'root-wurm', modelId: 'gg-enemy-root-wurm', hp: 72, dmg: 16, speed: 85, scale: 1.1, type: 'skeleton' }
         ],
         orc_wastes: [
-            { name: 'Goblin Skeleton', hp: 25, dmg: 9, speed: 140, scale: 0.8, type: 'skeleton' },
-            { name: 'Crimson Skull', hp: 18, dmg: 28, speed: 160, scale: 1.0, type: 'skull' },
-            { name: 'Orc Berserker', hp: 110, dmg: 24, speed: 115, scale: 1.4, type: 'skeleton', elite: true }
+            { name: 'Goblin Skeleton', kindId: 'goblin-skeleton', modelId: 'gg-enemy-goblin-skeleton', hp: 25, dmg: 9, speed: 140, scale: 0.8, type: 'skeleton' },
+            { name: 'Crimson Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 28, speed: 160, scale: 1.0, type: 'skull' },
+            { name: 'Orc Berserker', kindId: 'orc-berserker', modelId: 'gg-enemy-orc-berserker', hp: 110, dmg: 24, speed: 115, scale: 1.4, type: 'skeleton', elite: true },
+            { name: 'Ash Boar', kindId: 'ash-boar', modelId: 'gg-enemy-ash-boar', hp: 55, dmg: 13, speed: 112, scale: 1.05, type: 'skeleton' },
+            { name: 'Waste Hyena', kindId: 'waste-hyena', modelId: 'gg-enemy-waste-hyena', hp: 42, dmg: 14, speed: 138, scale: 0.95, type: 'skeleton' },
+            { name: 'Grave Wolf', kindId: 'grave-wolf', modelId: 'gg-enemy-grave-wolf', hp: 48, dmg: 14, speed: 142, scale: 1.0, type: 'skeleton' },
+            { name: 'Orc Skirmisher', kindId: 'orc-skirmisher', modelId: 'gg-enemy-orc-skirmisher', hp: 52, dmg: 15, speed: 125, scale: 1.05, type: 'skeleton' },
+            { name: 'Orc Raider', kindId: 'orc-raider', modelId: 'gg-enemy-orc-skirmisher', hp: 64, dmg: 17, speed: 120, scale: 1.1, type: 'skeleton' },
+            { name: 'Ember Drake Whelp', kindId: 'ember-drake', modelId: 'gg-enemy-ember-drake', hp: 80, dmg: 20, speed: 105, scale: 1.15, type: 'skeleton', elite: true }
         ],
         toxic_catacombs: [
             { name: 'Chem Husk', hp: 40, dmg: 12, speed: 100, scale: 1.0, type: 'skeleton' },
-            { name: 'Toxic Skull', hp: 18, dmg: 26, speed: 155, scale: 0.9, type: 'skull' },
-            { name: 'Chem-Golem', hp: 140, dmg: 26, speed: 60, scale: 1.6, type: 'skeleton', elite: true }
+            { name: 'Toxic Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 26, speed: 155, scale: 0.9, type: 'skull' },
+            { name: 'Chem-Golem', kindId: 'mire-beast', modelId: 'gg-enemy-chem-golem', hp: 140, dmg: 26, speed: 60, scale: 1.6, type: 'skeleton', elite: true },
+            { name: 'Mire Toad', kindId: 'mire-toad', modelId: 'gg-enemy-mire-toad', hp: 50, dmg: 13, speed: 95, scale: 1.0, type: 'skeleton' },
+            { name: 'Mire Beast', kindId: 'mire-beast', modelId: 'gg-enemy-chem-golem', hp: 95, dmg: 20, speed: 70, scale: 1.35, type: 'skeleton', elite: true },
+            { name: 'Root Wurm', kindId: 'root-wurm', modelId: 'gg-enemy-root-wurm', hp: 72, dmg: 16, speed: 85, scale: 1.1, type: 'skeleton' },
+            { name: 'Tomb Spider', kindId: 'tomb-spider', modelId: 'gg-enemy-tomb-spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'skeleton' },
+            { name: 'Briar Sprite', kindId: 'briar-sprite', modelId: 'gg-enemy-briar-sprite', hp: 26, dmg: 15, speed: 145, scale: 0.8, type: 'skeleton' }
         ],
         stone_crypt: [
-            { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' },
-            { name: 'Flying Fire Skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' },
+            { name: 'Goblin Skeleton', kindId: 'goblin-skeleton', modelId: 'gg-enemy-goblin-skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' },
+            { name: 'Flying Fire Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' },
             { name: 'Armored Skeleton', hp: 65, dmg: 14, speed: 85, scale: 1.1, type: 'skeleton', armored: true },
-            { name: 'Skeleton Necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' },
-            { name: 'Reanimated Patriarch Clint', hp: 130, dmg: 24, speed: 90, scale: 1.2, type: 'skeleton', elite: true }
+            { name: 'Skeleton Necromancer', kindId: 'elven-necromancer', modelId: 'gg-enemy-elven-necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' },
+            { name: 'Reanimated Patriarch Clint', hp: 130, dmg: 24, speed: 90, scale: 1.2, type: 'skeleton', elite: true },
+            { name: 'Tomb Spider', kindId: 'tomb-spider', modelId: 'gg-enemy-tomb-spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'skeleton' },
+            { name: 'Void Shade', kindId: 'void-shade', modelId: 'gg-enemy-void-shade', hp: 40, dmg: 18, speed: 120, scale: 0.95, type: 'mage' },
+            { name: 'Bone Goliath', kindId: 'bone-goliath', modelId: 'gg-enemy-bone-goliath', hp: 160, dmg: 28, speed: 75, scale: 1.7, type: 'skeleton', elite: true }
         ],
         citadel_darkness: [
             { name: 'Citadel Husk', hp: 60, dmg: 16, speed: 110, scale: 1.1, type: 'skeleton', armored: true },
-            { name: 'Void Skull', hp: 24, dmg: 30, speed: 165, scale: 1.0, type: 'skull' },
-            { name: 'Necro-Array Titan', hp: 180, dmg: 30, speed: 70, scale: 1.6, type: 'mage', elite: true }
+            { name: 'Void Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 24, dmg: 30, speed: 165, scale: 1.0, type: 'skull' },
+            { name: 'Necro-Array Titan', kindId: 'necro-titan', modelId: 'gg-enemy-necro-titan', hp: 180, dmg: 30, speed: 70, scale: 1.6, type: 'mage', elite: true },
+            { name: 'Void Shade', kindId: 'void-shade', modelId: 'gg-enemy-void-shade', hp: 40, dmg: 18, speed: 120, scale: 0.95, type: 'mage' },
+            { name: 'Void Overlord', kindId: 'void-overlord', modelId: 'gg-enemy-lucifer-hades', hp: 200, dmg: 32, speed: 85, scale: 1.8, type: 'mage', elite: true },
+            { name: 'Crystal Moth', kindId: 'crystal-moth', modelId: 'gg-enemy-crystal-moth', hp: 18, dmg: 14, speed: 160, scale: 0.8, type: 'skeleton' },
+            { name: 'Spore Bat', kindId: 'spore-bat', modelId: 'gg-enemy-spore-bat', hp: 22, dmg: 16, speed: 150, scale: 0.85, type: 'skeleton' }
         ]
     };
 
     EnemyEntity.mobsForTheme = function (theme) {
         return EnemyEntity.THEME_MOBS[theme] || EnemyEntity.THEME_MOBS.stone_crypt;
     };
+
+    // Full 3dE roster as 3dB spawn specs (unique kindId).
+    EnemyEntity.GG3DE_ROSTER = (function () {
+        var seen = {};
+        var list = [];
+        Object.keys(EnemyEntity.THEME_MOBS).forEach(function (theme) {
+            EnemyEntity.THEME_MOBS[theme].forEach(function (mob) {
+                if (!mob || !mob.kindId || seen[mob.kindId]) return;
+                seen[mob.kindId] = true;
+                list.push(mob);
+            });
+        });
+        Object.keys(EnemyEntity.KIND_MODELS).forEach(function (kindId) {
+            if (seen[kindId]) return;
+            seen[kindId] = true;
+            list.push({
+                name: kindId.replace(/-/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); }),
+                kindId: kindId,
+                modelId: EnemyEntity.KIND_MODELS[kindId],
+                hp: 40, dmg: 12, speed: 110, scale: 1.0, type: 'skeleton'
+            });
+        });
+        return list;
+    })();
 
     window.GraveGainEnemyEntity = EnemyEntity;
     window.GraveGainLootItem = LootItem;

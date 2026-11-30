@@ -127,11 +127,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "2D HTML5 emoji-arcade strategy game with cursor-follow steering and touch Decree Bar."
   },
   fridgesimulator: {
-    objective: "Keep unlocking household countries fed for 30 days by sourcing food across 5 suppliers and balancing Protein, Carbs, and Vitamins.",
-    modes: "Solo 30-day global household survival management simulation.",
-    systems: "5 unlocking countries (USA Day 1, Japan Day 3, India Day 5, Mexico Day 7, Italy Day 9), 5 shops, ~133 food items, 12-slot fridges, Auto-Stock, Tomorrow's Plan forecast, and preferred-food streak bonuses.",
-    saves: "Browser localStorage: fridge-sim-save (plus optional cloud slot bridge).",
-    platform: "HTML5 management simulation with mobile bottom tabs and swipeable fridge cards."
+    objective: "Keep unlocking household countries fed for 30 days (then Endless) by sourcing food across 5 suppliers, managing freshness, and balancing Protein, Carbs, and Vitamins.",
+    modes: "Solo 30-day campaign plus optional Endless Survival with rising inflation.",
+    systems: "5 unlocking countries, 5 shops (Charity/Dumpster free), ~133 foods with freshness lots, cooling upgrades, daily market events, Quick-Stock, Feed Favorites, nutrient-aware Auto-Stock, shop filters, Tomorrow's Plan, sickness from spoiled food, and streak bonuses.",
+    saves: "Browser localStorage: fridge-sim-save (streaks, cooling, endless, freshness; plus optional cloud slot bridge).",
+    platform: "HTML5 management simulation with mobile bottom tabs, need chips, and keyboard 1–5 shop/country hotkeys."
   },
   discoveramerica: {
     objective: "Sail from the English Channel to the American Coast by sorting 8 historical and navigation data fragments into 3 bins at each of 5 ports.",
@@ -219,7 +219,7 @@ window.GIVEGIGSGAMES_DETAILS = {
   },
   neonracer: {
     objective: "Race down a 3D 1986 Miami synthwave causeway at sunset, weaving around coupes, vans, and lane-swapping rivals while chaining near-miss combos.",
-    modes: "Solo endless 3D 3-lane Miami arcade racer with 4 escalating highway strips (Ocean Dr, Biscayne Bay, Vice Overdrive, Midnight 86) and 3 camera views.",
+    modes: "Solo endless 3D 5-lane Miami arcade racer with 4 escalating highway strips (Ocean Dr, Biscayne Bay, Vice Overdrive, Midnight 86) and 3 camera views.",
     systems: "True timed Neon Shield (crash absorption + EMP blast), Coin Magnet, Turbo Overdrive, and Chill Wave Slow-Mo; x2–x5 near-miss combos; Speed Pads & Oil Slicks; persistent Miami Coin Garage with 5 unlockable 80s supercars and permanent upgrades.",
     saves: "Browser localStorage: neonRacerHighScore and neonRacerGarageV1.",
     platform: "Three.js 3D synthwave racer with procedural 80s Web Audio soundtrack, responsive full-frame stage, HUD Pause/Mute/Camera controls, and calibrated Gyro Tilt."
@@ -274,18 +274,18 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Three.js 3D hub and arcade defense game."
   },
   "the-pipeline-mountain": {
-    objective: "Climb as high as possible across 4 altitude biomes by steering onto platforms, riding springs and jetpacks, and stomping Bug Drones.",
-    modes: "Solo endless vertical 3D platform climber (Basecamp, Cloud Deck, Stratosphere, Orbit Peak).",
-    systems: "Automatic landing bounce, 4 platform types (System, Spring 1.75x, Moving, Fragile), Gold Medals (streak double), Jetpacks (2.2s thrust), and top-stompable Bug Drones.",
+    objective: "Climb as high as possible across 6 altitude biomes by steering onto platforms, riding springs and jetpacks, chaining combos, and stomping Bug Drones.",
+    modes: "Solo endless vertical 3D platform climber (Basecamp → Cloud Deck → Stratosphere → Aurora Ridge → Orbit Peak → Void Apex).",
+    systems: "Automatic landing bounce, 6 platform types (System, Spring, Moving, Ice, Fragile, Checkpoint), combo medals, Gold Medals (streak double), Jetpacks (2.2s thrust), wind shear, phase shield, and top-stompable Bug Drones.",
     saves: "Browser localStorage: the-pipeline-mountain:best.",
-    platform: "Three.js 3D vertical jumper with horizontal screen wrap and touch controls."
+    platform: "Three.js 3D vertical jumper with pipeline atmosphere, horizontal screen wrap, and touch controls."
   },
   "the-revenue-dragon": {
-    objective: "Command twin Blue & Green cats to defeat escalating tiers of the Revenue Dragon while dodging fireball spreads and Flame Breath beams.",
-    modes: "Solo endless Boss Rush cycling Dragon of Delay, Hydra of Silos, and Emperor of Legacy.",
-    systems: "3 boss HP phases (>65%, <=65%, <=32%), 3 hearts, and 3 Power Orbs every 8.5s (Triple spread, Shield +1 heart, Mega -20 boss HP).",
+    objective: "Pilot twin cat-ships through a volcano corridor — open crater & ash ridge into enclosed magma tubes & Heart Chamber — while defeating escalating Revenue Dragon tiers.",
+    modes: "Solo endless Boss Rush cycling Dragon of Delay, Hydra of Silos, and Emperor of Legacy across 4 volcano zones.",
+    systems: "Zone progression, lava pools/seams/surges, Tight/Wide formation, 3 boss HP phases, 3 hearts, Power Orbs (Triple/Shield/Mega), best score + best tier saves.",
     saves: "Browser localStorage: the-revenue-dragon:best.",
-    platform: "Three.js 3D arena boss shooter with keyboard and touch controls."
+    platform: "Three.js 3D volcano-corridor boss shooter with keyboard and touch controls."
   },
   "the-revenue-jungle": {
     objective: "Sprint through 4 progressive jungle zones with twin explorer cats, jumping vines and quicksand and sliding under fog drones.",
@@ -295,9 +295,9 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Three.js 3D endless runner with touch jump/slide controls."
   },
   "the-speed-portal": {
-    objective: "Rotate around the inside of a 3D warp tunnel to dodge Red Barriers and Laser Spokes while threading Emerald Speed Rings.",
-    modes: "Solo endless 3D tunnel survival across 4 distance zones (Warmup, Overclock, Hyperdrive, Singularity).",
-    systems: "360° wall rotation, <0.82 rad near-miss graze (+25m), Emerald Speed Rings (+35m & 1.6s boost), and Energy Shield recharge every 3 rings.",
+    objective: "Bank around a neon hyperspace tunnel through 4 zone spectacles, dodge arcs/lasers/dive gates, chain near-miss streaks, and thread Emerald Rings.",
+    modes: "Solo endless 3D tunnel survival across Warmup, Overclock, Hyperdrive, and Singularity with zone palette shifts.",
+    systems: "360° wall ride, hop/dive, phase-snap dash, cyan ramps, gold dive gates, escalating near-miss streaks, Emerald Rings (+35m & boost), shield recharge every 3 rings, zone spectacle + hit-stop juice.",
     saves: "Browser localStorage: the-speed-portal:best.",
     platform: "Three.js 3D tunnel racer with keyboard and touch rotation."
   },

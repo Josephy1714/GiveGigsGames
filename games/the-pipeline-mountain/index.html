@@ -64,20 +64,22 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <div class="hud-item">Zone: <span id="game-zone">Basecamp</span></div>
                 <div class="hud-item">Alt: <span id="game-alt">0m</span></div>
                 <div class="hud-item">Medals: <span id="game-medals">0</span></div>
+                <div class="hud-item">Combo: <span id="game-combo">—</span></div>
                 <div class="hud-item">Best: <span id="game-best">0m</span></div>
             </div>
+            <div class="alt-progress" aria-hidden="true"><div id="alt-progress-fill"></div></div>
 
-            <div class="mountain-feed" id="mountain-feed">Green Pads = Super Jump · Red Spreadsheets crumble · Stomp Bug Drones from above!</div>
+            <div class="mountain-feed" id="mountain-feed">Green Springs · Cyan Rails · Red Spreadsheets · Blue Ice · Gold Checkpoints — stomp drones from above!</div>
 
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>The Pipeline Mountain</h2>
-                    <p>Ascend through 4 dynamic sky biomes! Bounce off <strong>Green Spring Pads</strong>, glide across moving Cyan decks, beware crumbling <strong>Red Spreadsheets</strong>, grab <strong>Rocket Jetpacks</strong>, and stomp hovering Bug Drones from above!</p>
+                    <p>Climb six altitude biomes along a living pipeline. Bounce <strong>Spring Pads</strong>, ride <strong>Cyan Rails</strong>, skate <strong>Ice Decks</strong>, bank <strong>Gold Checkpoints</strong>, dodge crumbling spreadsheets, blast with <strong>Jetpacks</strong>, and stomp Bug Drones from above.</p>
                     <button class="btn btn-primary" id="TEMPLATE-4weird-start-btn">
-                        <span class="btn-emoji">🎮</span> Climb Summit
+                        <span class="btn-emoji">⛰️</span> Climb Summit
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> <strong>A / D</strong> or <strong>Arrows</strong> to steer &amp; wrap edges · Auto-bounces on platforms.</p>
+                        <p><strong>Controls:</strong> <strong>A / D</strong> or <strong>Arrows</strong> to steer &amp; wrap · Auto-bounce on landing · <strong>P</strong> pause · <strong>H</strong> guide</p>
                     </div>
                 </div>
             </div>
@@ -96,7 +98,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>Peak Over</h2>
                     <p id="end-desc">Fell back to Basecamp.</p>
-                    <p class="TEMPLATE-4weird-final-score">Altitude: <span id="final-alt-val">0m</span> · Medals: <span id="final-medals-val">0</span></p>
+                    <p class="TEMPLATE-4weird-final-score">Altitude: <span id="final-alt-val">0m</span> · Medals: <span id="final-medals-val">0</span> · Combo: <span id="final-combo-val">0</span></p>
                     <button class="btn btn-primary" id="TEMPLATE-4weird-play-again-btn">Play Again</button>
                 </div>
             </div>
@@ -112,6 +114,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     </main>
 
     <script src="../madi-touch-rig.js"></script>
+    <script src="graphics-upgrade.js"></script>
     <script src="game.js"></script>
     <script src="dlc-systems.js"></script>
     <script src="dlc-music.js"></script>

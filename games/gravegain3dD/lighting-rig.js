@@ -48,6 +48,7 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
   const rig = {
     rim: null,
     fill: null,
+    bounce: null,
     ssao: null,
     blobMat: null,
     blobTex: null,
@@ -62,24 +63,35 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
     _exposureSmooth: ACES_EXPOSURE,
   };
 
-  // Cool rim/back light from the opposite side of the key sun.
+  // Cool teal rim — Neo-DC silhouette edge, opposite the key sun.
   try {
     const rim = new BABYLON.DirectionalLight('build17-rim',
-      new BABYLON.Vector3(0.55, -0.35, 0.62), scene);
-    rim.diffuse = new BABYLON.Color3(0.45, 0.62, 1.0);
-    rim.specular = new BABYLON.Color3(0.25, 0.35, 0.6);
-    rim.intensity = 0.6;
+      new BABYLON.Vector3(0.58, -0.32, 0.58), scene);
+    rim.diffuse = new BABYLON.Color3(0.34, 0.56, 0.82);
+    rim.specular = new BABYLON.Color3(0.18, 0.30, 0.46);
+    rim.intensity = 0.72;
     rig.rim = rim;
   } catch { /* minimal build without lights */ }
 
-  // Soft neutral fill from the camera side so faces never go flat black.
+  // Soft warm fill so faces/stone never crush to black under civic haze.
   try {
     const fill = new BABYLON.DirectionalLight('build17-fill',
-      new BABYLON.Vector3(-0.25, -0.55, 1.0), scene);
-    fill.diffuse = new BABYLON.Color3(1.0, 0.92, 0.82);
-    fill.specular = new BABYLON.Color3(0.2, 0.2, 0.2);
-    fill.intensity = 0.35;
+      new BABYLON.Vector3(-0.22, -0.58, 0.95), scene);
+    fill.diffuse = new BABYLON.Color3(1.0, 0.93, 0.84);
+    fill.specular = new BABYLON.Color3(0.16, 0.16, 0.14);
+    fill.intensity = 0.44;
     rig.fill = fill;
+  } catch { /* minimal build without lights */ }
+
+  // Soft ground bounce — upward slate wash so asphalt/grass get ambient lift
+  // without another full key light. Disabled on software GL / lean tiers later.
+  try {
+    const bounce = new BABYLON.HemisphericLight('build17-bounce',
+      new BABYLON.Vector3(0, -1, 0), scene);
+    bounce.diffuse = new BABYLON.Color3(0.22, 0.26, 0.30);
+    bounce.groundColor = new BABYLON.Color3(0.42, 0.40, 0.36);
+    bounce.intensity = 0.18;
+    rig.bounce = bounce;
   } catch { /* minimal build without lights */ }
 
   // Shadow-map quality: tighten depth bounds + bias/darkness (guarded).
@@ -112,14 +124,17 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
 
   // Screen-space AO when the vendor bundle ships it; blob contact AO below
   // is the guaranteed path, so SSAO stays a guarded bonus (skipped on software GL).
+  // Note: babylon-arena currently omits SSAO2 — keep the try for future vendor bumps.
   try {
     const Ctor = BABYLON.SSAO2RenderingPipeline;
     const renderer = String(scene.getEngine?.()?.getGlInfo?.()?.renderer || '');
     const isSoftware = /SwiftShader|llvmpipe|Software/i.test(renderer);
     if (typeof Ctor === 'function' && camera && !isSoftware) {
-      const ssao = new Ctor('build17-ssao', scene, 0.75, [camera]);
-      if (typeof ssao.totalStrength === 'number') ssao.totalStrength = 0.6;
-      if (typeof ssao.radius === 'number') ssao.radius = 2.5;
+      const ssao = new Ctor('build17-ssao', scene, 0.7, [camera]);
+      if (typeof ssao.totalStrength === 'number') ssao.totalStrength = 0.78;
+      if (typeof ssao.radius === 'number') ssao.radius = 3.1;
+      if (typeof ssao.base === 'number') ssao.base = 0.06;
+      if (typeof ssao.expensiveBlur === 'boolean') ssao.expensiveBlur = false;
       rig.ssao = ssao;
     }
   } catch {
@@ -191,17 +206,23 @@ export function refreshCharacterAO(scene, rig, charMgr) {
 
 export function setRigQualityTier(rig, tierIndex) {
   if (!rig) return;
+  const tier = tierIndex | 0;
   try {
-    const enableAuxLights = (tierIndex | 0) < 3;
+    const enableAuxLights = tier < 3;
     if (rig.rim && typeof rig.rim.setEnabled === 'function' && rig.rim.isEnabled?.() !== enableAuxLights) {
       rig.rim.setEnabled(enableAuxLights);
     }
     if (rig.fill && typeof rig.fill.setEnabled === 'function' && rig.fill.isEnabled?.() !== enableAuxLights) {
       rig.fill.setEnabled(enableAuxLights);
     }
+    // Bounce only on Ultra/High — soft-GL and lean tiers stay on hemi alone.
+    if (rig.bounce && typeof rig.bounce.setEnabled === 'function') {
+      const bounceOn = tier < 2;
+      if (rig.bounce.isEnabled?.() !== bounceOn) rig.bounce.setEnabled(bounceOn);
+    }
   } catch { /* keep host lights */ }
   try {
-    if (rig.ssao && typeof rig.ssao.dispose === 'function' && tierIndex >= 2) {
+    if (rig.ssao && typeof rig.ssao.dispose === 'function' && tier >= 2) {
       // Lowest tiers drop full-screen SSAO; blob AO keeps grounding humans.
       rig.ssao.dispose();
       rig.ssao = null;
@@ -273,5 +294,15 @@ export function updateLightingRig(rig, dayPhase, { stormCover = 0, exposureEase 
       rig.blobMat.alpha = 0.35 + computeBlobAlpha(daylight, s) * 0.65;
     }
   } catch { /* headless material */ }
+  try {
+    if (rig.bounce && (typeof rig.bounce.isEnabled !== 'function' || rig.bounce.isEnabled())) {
+      // Bounce tracks daylight lightly so night doesn't lift shadows too much.
+      rig.bounce.intensity = 0.10 + daylight * 0.14 * (1 - s * 0.4);
+      const warmth = Number.isFinite(phase) ? Math.max(0, 1 - Math.abs(Math.sin(phase * Math.PI * 2)) * 4.5) : 0;
+      rig.bounce.groundColor.r = lerpChannel(rig.bounce.groundColor.r, 0.38 + warmth * 0.18, 0.1);
+      rig.bounce.groundColor.g = lerpChannel(rig.bounce.groundColor.g, 0.36 + warmth * 0.08, 0.1);
+      rig.bounce.groundColor.b = lerpChannel(rig.bounce.groundColor.b, 0.32 - warmth * 0.06 + (1 - daylight) * 0.06, 0.1);
+    }
+  } catch { /* frozen bounce */ }
   return { daylight, rim: rig.rim?.intensity ?? 0, fill: rig.fill?.intensity ?? 0 };
 }

@@ -12,16 +12,37 @@
 // Canon: Neo-DC 2847 satire, civilian-safe. Generator: scripts/gen-street-nav.mjs
 // (SEED 28470704); water/bridge spans pre-cleared at generation time via the
 // Potomac curve + tidal basin + reflecting-pool test (see generator isWater).
+// Runtime terrain drape: generated Y values assume grade≈0; wrap addBox/addCyl/
+// addSurfaceBox/addAABBCollider with terrainHeight(x,z) so paint/ramps/totems
+// sit on Agent 1 hills without regenerating the entire SN coordinate table.
+import { terrainHeight } from '../city-data.js';
+
 export function buildStreetNav(api) {
-  const { M, addBox, addCyl, addSphere, addSurfaceBox, addAABBCollider,
+  const {
+    M,
+    addBox: _addBox,
+    addCyl: _addCyl,
+    addSphere,
+    addSurfaceBox: _addSurfaceBox,
+    addAABBCollider: _addAABBCollider,
     ROADS, CIRCLES, DISTRICTS, getDistrictAt, rand, isWaterAt, isPointInAnyCircle,
-    registerChunkMesh, towers, animated } = api;
+    registerChunkMesh, towers, animated
+  } = api;
+  const liftY = (x, z, y) => (Number.isFinite(y) ? y : 0) + (terrainHeight(x, z) || 0);
+  const addBox = (mat, x, y, z, w, h, d, rotY = 0, collide = false, meta = {}) =>
+    _addBox(mat, x, liftY(x, z, y), z, w, h, d, rotY, collide, meta);
+  const addCyl = (mat, x, y, z, dia, h, collide = false, meta = {}) =>
+    _addCyl(mat, x, liftY(x, z, y), z, dia, h, collide, meta);
+  const addSurfaceBox = (x, y, z, w, h, d, rotY = 0, meta = {}) =>
+    _addSurfaceBox(x, liftY(x, z, y), z, w, h, d, rotY, meta);
+  const addAABBCollider = (x, y, z, w, h, d, meta) =>
+    _addAABBCollider(x, liftY(x, z, y), z, w, h, d, meta);
   const BD = (api && typeof api.detail === 'number') ? api.detail : 3;
   const heavyDetail = [];
   const H = (m) => { heavyDetail.push(m); return m; };
   const R = () => rand();
   void CIRCLES; void DISTRICTS; void getDistrictAt; void isWaterAt; void isPointInAnyCircle;
-  void registerChunkMesh; void towers; void BD;
+  void registerChunkMesh; void towers; void BD; void addSphere;
   const roadCount = ROADS.length;
   const stats = { dashes: 0, edges: 0, arrows: 0, zebras: 0, stopbars: 0, ramps: 0,
     totems: 0, gates: 0, gantries: 0, studs: 0, colliders: 0 };

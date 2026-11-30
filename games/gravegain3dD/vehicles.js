@@ -2,6 +2,21 @@
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS, NEON_OPTIONS } from './city-data.js';
 import { createVolumetricHeadlights } from './volumetric-headlights.js';
+import {
+  cockpitLayoutFor,
+  buildCockpit,
+  disposeCockpit,
+  updateCockpitDash,
+  setCockpitWheel,
+  cockpitStreamDecision,
+  setCockpitShellVisible,
+  findRouteOnGraph,
+  followRouteStep,
+} from './vehicle-cockpit.js';
+import { addExteriorDetailKit } from './vehicle-detail.js';
+import {
+  trackClimb, crestLaunchVy, stepStrikePop, rollTripFromLateral, stepRollover, wrapAngle, rolloverDamage, ROOF_ANGLE,
+} from './vehicle-stunts.js';
 
 // ---- Garage customization integration (main.js hooks; do not remove exports) ----
 // Save: prefer vehiclePersistKey(v) over numeric v.id; store serializeGarageBlob(v) per uid
@@ -459,6 +474,8 @@ function probeGrindRail(colliders, v) {
 }
 
 const TRAFFIC_LANE_OFFSET = 2.15;
+/** Extra lateral push toward the curb for AI micros (same lane side as cars). */
+const MICRO_CURB_EXTRA = 1.45;
 // Slice 2 traffic tuning (additive constants).
 const STOP_LINE_QUEUE_GAP = 3.2;
 const HONK_INTERVAL = 9;
@@ -468,17 +485,18 @@ const OVERTAKE_DURATION = 2.5;
 const PANIC_RADIUS = 12.0;
 const PANIC_DURATION = 6.0;
 
-function getTrafficLane(from, to) {
+function getTrafficLane(from, to, curbExtra = 0) {
   const dx = to.x - from.x;
   const dz = to.z - from.z;
   const length = Math.hypot(dx, dz) || 1;
   const forwardX = dx / length;
   const forwardZ = dz / length;
+  const off = TRAFFIC_LANE_OFFSET + (curbExtra || 0);
   return {
     forwardX,
     forwardZ,
-    offsetX: forwardZ * TRAFFIC_LANE_OFFSET,
-    offsetZ: -forwardX * TRAFFIC_LANE_OFFSET
+    offsetX: forwardZ * off,
+    offsetZ: -forwardX * off
   };
 }
 
@@ -537,7 +555,8 @@ function getVehicleContact(a, b, aForward, bForward) {
 }
 
 export function createVehicleManager(scene, city) {
-  const { nodes } = buildRoadGraph();
+  const roadGraph = buildRoadGraph();
+  const { nodes } = roadGraph;
   const vehicles = [];
   const volumetricHeadlights = createVolumetricHeadlights(scene);
   let vehFrame = 0;
@@ -744,7 +763,54 @@ export function createVehicleManager(scene, city) {
       m.doNotSyncBoundingInfo = true;
     }
 
-    return { root, bodyMat, trimMat, paint, sirenL, sirenR, taxiSign, tailLights, boostFlames, hoverPods, rotorDiscs: hoverPods, wheels, frontBar, rearBar, underglow, damageGlow };
+    // Driver + passenger door hinges (TransformNode swing) + thin door panels.
+    // Used by cinematic hijack / enter / exit; micros skip this path entirely.
+    const doors = attachCarDoors(scene, root, spec, bodyMat, glassMat, cabLen, cabZ);
+    const seatMount = new BABYLON.TransformNode('seat-mount', scene);
+    seatMount.parent = root;
+    seatMount.position.set(-spec.w * 0.18, spec.h * 0.55, cabZ + cabLen * 0.08);
+    seatMount.isPickable = false;
+
+    return {
+      root, bodyMat, trimMat, paint, sirenL, sirenR, taxiSign, tailLights, boostFlames,
+      hoverPods, rotorDiscs: hoverPods, wheels, frontBar, rearBar, underglow, damageGlow,
+      doors, seatMount,
+    };
+  }
+
+  function attachCarDoors(scn, root, spec, bodyMat, glassMat, cabLen, cabZ) {
+    const doors = { L: null, R: null, openL: 0, openR: 0, targetL: 0, targetR: 0 };
+    for (const side of [-1, 1]) {
+      const key = side < 0 ? 'L' : 'R';
+      const hinge = new BABYLON.TransformNode('door-hinge-' + key, scn);
+      hinge.parent = root;
+      hinge.position.set(side * (spec.w * 0.5 - 0.02), spec.h * 0.62, cabZ + cabLen * 0.12);
+      hinge.isPickable = false;
+      const panel = BABYLON.MeshBuilder.CreateBox('door-' + key, {
+        width: 0.08,
+        height: spec.h * 0.52,
+        depth: Math.min(1.35, cabLen * 0.55),
+      }, scn);
+      panel.parent = hinge;
+      panel.material = bodyMat;
+      panel.position.set(side * 0.04, 0, 0.02);
+      panel.isPickable = false;
+      panel.freezeNormals();
+      panel.doNotSyncBoundingInfo = true;
+      const glass = BABYLON.MeshBuilder.CreateBox('door-glass-' + key, {
+        width: 0.04,
+        height: spec.h * 0.28,
+        depth: Math.min(1.05, cabLen * 0.42),
+      }, scn);
+      glass.parent = hinge;
+      glass.material = glassMat;
+      glass.position.set(side * 0.06, spec.h * 0.18, 0.02);
+      glass.isPickable = false;
+      glass.freezeNormals();
+      glass.doNotSyncBoundingInfo = true;
+      doors[key] = { hinge, panel, glass, side };
+    }
+    return doors;
   }
 
   // Micro-ride mesh kit: one parametrized builder for all 9 micro specs
@@ -1292,13 +1358,19 @@ export function createVehicleManager(scene, city) {
       if (!node || !node.neighbors.length) continue;
       const next = nodes[node.neighbors[Math.floor(Math.random() * node.neighbors.length)]];
       if (!next) continue;
-      const lane = fly ? null : getTrafficLane(node, next);
+      const curb = (!fly && v.spec?.isMicro) ? MICRO_CURB_EXTRA : 0;
+      const lane = fly ? null : getTrafficLane(node, next, curb);
       const t = 0.15 + Math.random() * 0.6;
-      v.pos.set(
-        node.x + (next.x - node.x) * t + (lane ? lane.offsetX : 0),
-        fly ? (v.cruiseY || v.spec.cruiseY || 24) : 0.2,
-        node.z + (next.z - node.z) * t + (lane ? lane.offsetZ : 0)
-      );
+      const rx = node.x + (next.x - node.x) * t + (lane ? lane.offsetX : 0);
+      const rz = node.z + (next.z - node.z) * t + (lane ? lane.offsetZ : 0);
+      let ry = fly ? (v.cruiseY || v.spec.cruiseY || 24) : 0.2;
+      if (!fly) {
+        try {
+          const clear = v.spec?.isMicro ? 0.18 : 0.2;
+          ry = city.getSurfaceHeight(rx, rz, v.pos.y || 0.2, 1.8) + clear;
+        } catch { /* keep ry */ }
+      }
+      v.pos.set(rx, ry, rz);
       v.prevNode = node.id;
       v.targetNode = next;
       v.rotY = Math.atan2(next.x - node.x, next.z - node.z);
@@ -1318,6 +1390,19 @@ export function createVehicleManager(scene, city) {
     }
   }
   let vCustomSweepT = 0;
+  let cockpitSweepT = 0;
+
+  // Build (or reuse) the streamed cockpit interior for a vehicle.
+  function ensureCockpit(v) {
+    if (!v || v.cockpit || !cockpitLayoutFor(v.spec)) return v ? v.cockpit : null;
+    try {
+      const iv = buildCockpit(scene, BABYLON, v.spec);
+      if (!iv) return null;
+      iv.root.parent = v.root;
+      v.cockpit = iv;
+      return iv;
+    } catch (e) { return null; }
+  }
 
   // Slice 2: shared police/taxi/alarm strobe callback (additive; preserves prior siren gating).
   function animateEmergencyLights(v, t, wantedLevel) {
@@ -1340,11 +1425,25 @@ export function createVehicleManager(scene, city) {
   function spawnVehicle(typeId, x, z, rotY = 0, ai = true, startY = null, opts = {}) {
     const spec = VEHICLE_TYPES.find(v => v.id === typeId) || VEHICLE_TYPES[0];
     const visual = buildVehicleMesh(spec, opts.paintColor, !!opts.rampTruck);
-    const initialY = startY !== null
+    // Exterior detail kit: grille, bumpers, mirrors, handles, exhausts,
+    // spoilers/rails/flaps by shell (shared mats, frozen statics).
+    try {
+      addExteriorDetailKit(BABYLON, scene, visual.root, spec, {
+        body: visual.bodyMat, trim: visual.trimMat, dark: wheelMat, glass: glassMat,
+      });
+    } catch (e) { /* cosmetic only */ }
+    const groundClear = spec.isMicro ? 0.18 : 0.2;
+    let initialY = startY !== null
       ? startY
       : spec.canFly
         ? (ai ? (spec.cruiseY || 24) + (vehicles.length % 3) * 4.5 : 0.85)
-        : 0.2;
+        : groundClear;
+    // Drape ground spawns onto terrainHeight (pads/roads are no longer ≈0).
+    if (startY === null && !spec.canFly) {
+      try {
+        initialY = city.getSurfaceHeight(x, z, 2.8, 1.8) + groundClear;
+      } catch { /* keep groundClear */ }
+    }
     const v = {
       id: vehicles.length, // runtime row index only — never persisted; use uid
       uid: opts.uid || ('wild:' + spec.id + ':' + (wildSeq++)),
@@ -1372,6 +1471,8 @@ export function createVehicleManager(scene, city) {
       rearBar: visual.rearBar,
       underglow: visual.underglow,
       damageGlow: visual.damageGlow,
+      doors: visual.doors || null,
+      seatMount: visual.seatMount || null,
       neonId: opts.neonId || null,
       favorite: !!opts.favorite,
       micro: visual.micro || null,
@@ -1427,6 +1528,13 @@ export function createVehicleManager(scene, city) {
       bumpCd: 0,
       ramCd: 0, // PIT-hit cooldown vs on-foot player
       dismountCd: 0, // driver-exit cooldown after a dismount
+      rollA: 0, // rollover angle, unbounded (wrap for display/logic)
+      rollV: 0, // rollover angular velocity (rad/s)
+      rollLatched: false, // tipped past the point of no return
+      rollTurtleT: 0, // time spent roof-down and nearly still
+      rolled: false, // currently tipped (controls damped, auto-recovers)
+      climbVy: 0, // smoothed vertical climb rate while grounded (launch source)
+      prevFloorY: null, // last frame's ground height (edge/step detection)
       cruiseY: (spec.cruiseY || 24) + (vehicles.length % 3) * 4.5,
       hoverPhase: vehicles.length * 1.37,
       // Micro-only smoothed state (unused by cars; additive numeric fields).
@@ -1486,8 +1594,10 @@ export function createVehicleManager(scene, city) {
   };
   for (const s of FLEET_STARTER) parkStarter(s.typeId, s.x, s.z, s.rotY, s.uid);
 
-  // 42 Regular AI Traffic Vehicles cruising the full L'Enfant grid
+  // 42 Regular AI Traffic Vehicles cruising the full L'Enfant grid.
+  // ~Every 5th spawn is a curb-riding micro (bike/scoot/board) with extra lane offset.
   const trafficPool = ['sedan', 'taxi', 'coupe', 'suv', 'van', 'sports', 'police', 'pickup', 'muscle'];
+  const microTrafficPool = ['bike', 'ebike', 'escooter', 'scooter', 'esk8', 'eskate'];
   for (let i = 0; i < 42; i++) {
     const n = nodes[(i * 3) % nodes.length];
     if (!n.neighbors || !n.neighbors.length) continue;
@@ -1496,9 +1606,13 @@ export function createVehicleManager(scene, city) {
     const t = 0.18 + (i % 5) * 0.15;
     const x = n.x + (next.x - n.x) * t;
     const z = n.z + (next.z - n.z) * t;
-    const lane = getTrafficLane(n, next);
+    const useMicro = i % 5 === 4;
+    const curb = useMicro ? MICRO_CURB_EXTRA : 0;
+    const lane = getTrafficLane(n, next, curb);
     const rot = Math.atan2(lane.forwardX, lane.forwardZ);
-    const type = i % 7 === 0 ? 'police' : trafficPool[i % trafficPool.length];
+    const type = useMicro
+      ? microTrafficPool[i % microTrafficPool.length]
+      : (i % 7 === 0 ? 'police' : trafficPool[i % trafficPool.length]);
     const v = spawnVehicle(type, x + lane.offsetX, z + lane.offsetZ, rot, true);
     v.prevNode = n.id;
     v.targetNode = next;
@@ -1714,11 +1828,45 @@ export function createVehicleManager(scene, city) {
     return v.autopilot;
   }
 
+  // Waypoint self-driving: ground cars route over the road graph, flyers
+  // fly direct. Returns the route object, or null when unroutable.
+  function setAutopilotDestination(v, x, z, label = '') {
+    if (!v || !v.spec || v.spec.isMicro) return null;
+    cancelAutopilot(v, true);
+    if (v.spec.canFly) {
+      const cruise = v.cruiseY || v.spec.cruiseY || 24;
+      let surface = 0;
+      try { surface = city.getSurfaceHeight(x, z, cruise, 1.8, 0.02); } catch (e) { surface = 0; }
+      v.clickFlightTarget = { x, y: Math.max(surface + 8, cruise), z };
+      v.autopilotRoute = { flyer: true, label, destX: x, destZ: z };
+      v.autopilot = true;
+      return v.autopilotRoute;
+    }
+    const route = findRouteOnGraph(roadGraph, v.pos.x, v.pos.z, x, z);
+    if (!route) return null;
+    v.autopilotRoute = {
+      nodes: route.nodes, direct: !!route.direct, idx: 0, label,
+      destX: x, destZ: z, stuckT: 0, reroutes: 0,
+    };
+    v.autopilot = true;
+    return v.autopilotRoute;
+  }
+
+  function cancelAutopilot(v, silent = false) {
+    if (!v) return false;
+    const had = !!(v.autopilotRoute || v.autopilot);
+    v.autopilotRoute = null;
+    v.autopilot = false;
+    if (v.spec && v.spec.canFly && !silent) v.clickFlightTarget = null;
+    return had;
+  }
+
   function bailOut(v) {
     if (!v) return null;
     v.driver = null;
     v.occupied = false;
     v.engineOn = false;
+    v.autopilotRoute = null;
     v.autopilot = false;
     _bailOutResult.speed = v.speed;
     _bailOutResult.vx = v.vel.x;
@@ -1756,6 +1904,22 @@ export function createVehicleManager(scene, city) {
     if (vCustomSweepT >= CUSTOM_TRAFFIC.sweepEvery) {
       vCustomSweepT = 0;
       recycleFarTraffic(playerPos, playerVehicle, wantedLevel);
+    }
+    // Cockpit interior streaming: build near the player, drop far ones.
+    cockpitSweepT += dt;
+    if (cockpitSweepT >= 0.6) {
+      cockpitSweepT = 0;
+      try {
+        const plan = cockpitStreamDecision(vehicles, playerPos, playerVehicle);
+        for (const target of plan.drop) {
+          disposeCockpit(target.cockpit);
+          target.cockpit = null;
+          target._shellHidden = false;
+        }
+        for (const target of plan.build) {
+          if (!ensureCockpit(target)) break;
+        }
+      } catch (e) { /* streaming never breaks the frame */ }
     }
     // Pulse shared dark-orange hood damage material
     const dmgPulse = 0.5 + 0.5 * Math.sin(t * 8.5);
@@ -1812,8 +1976,14 @@ export function createVehicleManager(scene, city) {
         let throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
         let steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
         let climb = (controls.ascend ? 1 : 0) - (controls.descend ? 1 : 0);
-        if (controls.forward || controls.back || controls.left || controls.right ||
-            controls.ascend || controls.descend || v.autopilot) v.clickFlightTarget = null;
+        const manualFly = controls.forward || controls.back || controls.left || controls.right ||
+            controls.ascend || controls.descend;
+        const routeTarget = v.autopilotRoute && v.autopilotRoute.flyer && !manualFly;
+        if ((manualFly || v.autopilot) && !routeTarget) v.clickFlightTarget = null;
+        if (manualFly && v.autopilotRoute) {
+          cancelAutopilot(v);
+          hooks.onAutopilotCancel && hooks.onAutopilotCancel(v);
+        }
         const target = v.clickFlightTarget;
         let targetSpeed = 0;
         if (target) {
@@ -1832,7 +2002,8 @@ export function createVehicleManager(scene, city) {
             climb = Math.max(-1, Math.min(1, (altitudeError - v.vy * 0.18) * 0.2));
           }
         }
-        if (v.autopilot) {
+        // Cruise control only when no waypoint route owns the target block.
+        if (v.autopilot && !(v.autopilotRoute && v.autopilotRoute.flyer)) {
           if (throttle === 0 && steer === 0 && climb === 0) {
             throttle = 0.65;
             const altDiff = v.cruiseY - v.pos.y;
@@ -1940,15 +2111,64 @@ export function createVehicleManager(scene, city) {
         v.root.rotation.y = v.rotY;
         v.root.rotation.z = v.visualRoll;
         v.root.rotation.x = v.visualPitch;
+        v._cockpitSteer = steer;
       } else if (v === playerVehicle) {
         // ---- PLAYER ARCADE OPEN-WORLD DRIVING PHYSICS (REGULAR GROUND CARS) ----
         if (controls.toggleSiren) toggleSiren(v);
         if (controls.toggleHeadlights) toggleHeadlights(v);
         if (v.nearMissCd > 0) v.nearMissCd = Math.max(0, v.nearMissCd - dt);
 
-        const throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
-        const steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
-        const drifting = controls.handbrake;
+        let throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
+        let steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+        // Rolled over: no power, dulled steering until it settles back.
+        if (v.rolled) { throttle = 0; steer *= 0.25; }
+        // Waypoint self-driving: manual drive input disengages, otherwise
+        // pure-pursuit follows the road-graph route (arrival via hook).
+        if (v.autopilotRoute && !v.autopilotRoute.flyer) {
+          const manual = controls.forward || controls.back || controls.left || controls.right || controls.handbrake;
+          if (manual) {
+            cancelAutopilot(v);
+            hooks.onAutopilotCancel && hooks.onAutopilotCancel(v);
+          } else {
+            const EFFMS = effectiveVehicleStats(v);
+            const step = followRouteStep(v.pos, v.rotY, v.speed, v.autopilotRoute, {
+              maxSpeed: EFFMS.maxSpeed,
+              cruiseSpeed: EFFMS.maxSpeed * 0.55,
+              arriveRadius: 9,
+            });
+            if (step.arrived) {
+              throttle = 0; steer = 0;
+              const label = v.autopilotRoute.label;
+              cancelAutopilot(v, true);
+              hooks.onAutopilotArrive && hooks.onAutopilotArrive(v, label);
+            } else if (v.autopilotRoute.unstickT > 0) {
+              // Unstick maneuver: reverse out with lock, then resume.
+              v.autopilotRoute.unstickT -= dt;
+              throttle = -0.7;
+              steer = 0.8;
+            } else {
+              throttle = step.throttle;
+              steer = step.steer;
+              const ap = v.autopilotRoute;
+              if (Math.abs(v.speed) < 1.2) ap.stuckT = (ap.stuckT || 0) + dt;
+              else { ap.stuckT = 0; ap.unstickN = 0; }
+              if (ap.stuckT > 4) {
+                ap.stuckT = 0;
+                ap.unstickN = (ap.unstickN || 0) + 1;
+                if (ap.unstickN <= 3) {
+                  ap.unstickT = 1.2;
+                } else if ((ap.reroutes || 0) < 2) {
+                  const fresh = findRouteOnGraph(roadGraph, v.pos.x, v.pos.z, ap.destX, ap.destZ);
+                  if (fresh) { ap.nodes = fresh.nodes; ap.idx = 0; ap.direct = fresh.direct; ap.reroutes++; ap.unstickN = 0; }
+                } else {
+                  cancelAutopilot(v);
+                  hooks.onAutopilotCancel && hooks.onAutopilotCancel(v);
+                }
+              }
+            }
+          }
+        }
+        const drifting = controls.handbrake && !v.autopilotRoute;
         const boosting = controls.boost && boostAvailable && throttle > 0;
         const activeDrift = drifting && v.grounded && Math.abs(v.speed) > 9;
         const surf = getSurfaceGrip(v.pos.x, v.pos.z, roadWetness);
@@ -2119,6 +2339,7 @@ export function createVehicleManager(scene, city) {
           : v.spec.turn * (drifting ? 1.48 : 1.0);
         v.rotY += effSteer * turnRate * speedFactor * dirSign * dt;
         v.steerVis = effSteer * 0.45;
+        v._cockpitSteer = effSteer;
         if (MT) v.carveSm += ((Math.abs(effSteer) > 0.15 && !drifting ? 1 : 0) - v.carveSm) * Math.min(1, dt * 4);
 
         const fx = Math.sin(v.rotY);
@@ -2179,6 +2400,37 @@ export function createVehicleManager(scene, city) {
           v.vy = Math.max(v.vy, Math.min(18.5, v.speed * 0.35));
           v.grounded = false;
         }
+        // Crest + step launch: track climb rate while grounded; rolling off a
+        // ledge / stair-top / terrain crest carries it into real air, and
+        // slamming a tall step face pops the nose instead of dead-stopping.
+        // (Boards and bikes get the pop too; rollover below covers cars best.)
+        const prevFloor = (typeof v.prevFloorY === 'number' && Number.isFinite(v.prevFloorY)) ? v.prevFloorY : groundY;
+        v.prevFloorY = groundY;
+        if (v.grounded && dt > 0) {
+          v.climbVy = trackClimb(v.climbVy, groundY, prevFloor, dt);
+          const rise = groundY - prevFloor;
+          if (rise > 0.28 && Math.abs(v.speed) > 10) {
+            const pop = stepStrikePop({ rise, speed: v.speed });
+            if (pop > 0) {
+              v.vy = Math.max(v.vy, pop);
+              v.suspensionVel -= 1.4;
+              v.grounded = false;
+              if (worldSysHook && typeof worldSysHook.spawnSparks === 'function' && Math.abs(v.speed) > 18) {
+                worldSysHook.spawnSparks(v.pos, 'cyan', 4);
+              }
+            }
+          }
+          const drop = prevFloor - groundY;
+          if (drop > 0.3 && Math.abs(v.speed) > 8) {
+            const launch = crestLaunchVy({ climbVy: v.climbVy || 0, drop, speed: v.speed });
+            if (launch > 0) {
+              v.vy = Math.max(v.vy, launch);
+              v.grounded = false;
+            }
+          }
+        } else if (!v.grounded) {
+          v.climbVy = 0;
+        }
         v.vy -= (MT ? 26 : 30) * dt;
         v.pos.y += v.vy * dt;
         if (v.pos.y <= groundY) {
@@ -2199,6 +2451,20 @@ export function createVehicleManager(scene, city) {
           }
           if (!v.grounded) {
             const impactVy = Math.abs(v.vy);
+            // Sideways touchdown trips into a roll; landing roof-down wrecks the hull.
+            {
+              const fxl = Math.sin(v.rotY), fzl = Math.cos(v.rotY);
+              const vxl = (v.vel && Number.isFinite(v.vel.x)) ? v.vel.x : fxl * v.speed;
+              const vzl = (v.vel && Number.isFinite(v.vel.z)) ? v.vel.z : fzl * v.speed;
+              const tripL = rollTripFromLateral(fzl * vxl - fxl * vzl, v.speed);
+              if (tripL !== 0) v.rollV = (v.rollV || 0) + tripL * (v.spec.isMicro ? 0.5 : 1);
+              const roofDmg = v.spec.isMicro ? 0 : rolloverDamage({ impactVy, rollVel: v.rollV || 0, angle: v.rollA || 0 });
+              if (roofDmg > 0) {
+                damageVehicle(v, roofDmg, 'rollover');
+                if (audioHook && audioHook.playCrash) audioHook.playCrash(Math.min(1, impactVy / 22));
+                if (worldSysHook && typeof worldSysHook.spawnSparks === 'function') worldSysHook.spawnSparks(v.pos, 'fire', 8);
+              }
+            }
             if (impactVy > 5) {
               v.suspensionVel -= Math.min(5.5, impactVy * 0.32);
               onLand && onLand(v.stuntTimer, impactVy, v.pos);
@@ -2229,7 +2495,18 @@ export function createVehicleManager(scene, city) {
         const worldCollisionRadius = v.spec.isMicro
           ? Math.max(0.55, v.spec.w * 0.65)
           : Math.max(1.25, Math.min(1.7, v.spec.w * 0.62));
-        if (city.resolveCircleMotion(v.pos, fromX, fromZ, worldCollisionRadius, 2.2, worldCollision)) {
+        // Wall contact: edge-triggered rollover trip (into the slide) so a
+        // sustained grind doesn't machine-gun the roll state.
+        const walledNow = city.resolveCircleMotion(v.pos, fromX, fromZ, worldCollisionRadius, 2.2, worldCollision);
+        if (walledNow && !v._wasWalled) {
+          const fxw = Math.sin(v.rotY), fzw = Math.cos(v.rotY);
+          const vxw = (v.vel && Number.isFinite(v.vel.x)) ? v.vel.x : fxw * v.speed;
+          const vzw = (v.vel && Number.isFinite(v.vel.z)) ? v.vel.z : fzw * v.speed;
+          const tripW = rollTripFromLateral(fzw * vxw - fxw * vzw, v.speed);
+          if (tripW !== 0) v.rollV = (v.rollV || 0) + tripW * (v.spec.isMicro ? 0.5 : 1);
+        }
+        v._wasWalled = walledNow;
+        if (walledNow) {
           const hitSpd = Math.abs(v.speed);
           if (hitSpd > 10) {
             v.suspensionVel -= Math.min(3.0, hitSpd * 0.08);
@@ -2260,9 +2537,25 @@ export function createVehicleManager(scene, city) {
         v.visualRoll += (targetRoll - v.visualRoll) * attBlend;
         v.visualPitch += (targetPitch - v.visualPitch) * attBlend;
 
-        v.root.position.set(v.pos.x, v.pos.y + v.suspensionDip, v.pos.z);
+        // Rollover integrator: trips banked by wall/landing code above. Body
+        // can tip past 90 deg, holds turtle briefly with sparks, then
+        // barrel-rolls back onto its wheels. Roof-down rides lifted so the
+        // shell doesn't clip through the street.
+        const rollState = stepRollover(
+          { a: v.rollA || 0, v: v.rollV || 0, latched: !!v.rollLatched, turtleT: v.rollTurtleT || 0 }, dt, 0);
+        v.rollA = rollState.a; v.rollV = rollState.v;
+        v.rollLatched = rollState.latched; v.rollTurtleT = rollState.turtleT;
+        const wasRolled = !!v.rolled;
+        v.rolled = rollState.rolled;
+        if (v.rolled && !wasRolled && audioHook && audioHook.playCrash) audioHook.playCrash(0.5);
+        if (rollState.turtled && v.grounded && Math.random() < dt * 22 && worldSysHook && typeof worldSysHook.spawnSparks === 'function') {
+          worldSysHook.spawnSparks(v.pos, 'fire', 2);
+        }
+        const roofDownNow = Math.abs(wrapAngle(v.rollA || 0)) > ROOF_ANGLE;
+
+        v.root.position.set(v.pos.x, v.pos.y + v.suspensionDip + (roofDownNow ? v.spec.h * 0.45 : 0), v.pos.z);
         v.root.rotation.y = v.rotY;
-        v.root.rotation.z = v.visualRoll;
+        v.root.rotation.z = v.visualRoll + (v.rollA || 0);
         v.root.rotation.x = v.visualPitch;
       } else if (v.isRampTruck) {
         const route = v.rampRoute;
@@ -2311,10 +2604,11 @@ export function createVehicleManager(scene, city) {
         } else {
           if (!v.targetNode) pickNearestNode(v);
           const node = v.targetNode;
-          const lane = v.spec.canFly ? null : getTrafficLane(nodes[v.prevNode], node);
+          const curb = v.spec.isMicro ? MICRO_CURB_EXTRA : 0;
+          const lane = v.spec.canFly ? null : getTrafficLane(nodes[v.prevNode], node, curb);
           tx = node.x + (lane?.offsetX ?? 0);
           tz = node.z + (lane?.offsetZ ?? 0);
-          desiredSpeed = v.spec.canFly ? 25 : 16;
+          desiredSpeed = v.spec.canFly ? 25 : (v.spec.isMicro ? 12 : 16);
           if (v.panicTimer > 0) v.panicTimer = Math.max(0, v.panicTimer - stepDt);
           const panicking = v.panicTimer > 0;
           if (panicking) desiredSpeed *= 1.5;
@@ -2333,7 +2627,7 @@ export function createVehicleManager(scene, city) {
             const nextId = choices.length ? choices[Math.floor(Math.random() * choices.length)] : node.neighbors[0];
             v.prevNode = node.id;
             v.targetNode = nodes[nextId];
-            const nextLane = lane ? getTrafficLane(node, v.targetNode) : null;
+            const nextLane = lane ? getTrafficLane(node, v.targetNode, curb) : null;
             tx = v.targetNode.x + (nextLane?.offsetX ?? 0);
             tz = v.targetNode.z + (nextLane?.offsetZ ?? 0);
           }
@@ -2540,6 +2834,26 @@ export function createVehicleManager(scene, city) {
         }
       }
 
+      // ---- Cockpit interiors: steering wheel + live dash cluster ----
+      if (v.cockpit && (v === playerVehicle || distanceSq <= 3600)) {
+        setCockpitWheel(v.cockpit, v._cockpitSteer || 0);
+        let wpAngle = 0;
+        let wpDist = null;
+        const wp = controls ? controls.autopilotWp : null;
+        if (wp && Number.isFinite(wp.x) && Number.isFinite(wp.z) && v.pos) {
+          wpDist = Math.hypot(wp.x - v.pos.x, wp.z - v.pos.z);
+          wpAngle = Math.atan2(Math.sin(Math.atan2(wp.x - v.pos.x, wp.z - v.pos.z) - v.rotY), Math.cos(Math.atan2(wp.x - v.pos.x, wp.z - v.pos.z) - v.rotY));
+        }
+        updateCockpitDash(v.cockpit, {
+          speed: v.speed || 0,
+          boost: v.boost == null ? 1 : v.boost,
+          wpAngle,
+          wpDist,
+          autopilot: !!(v.autopilotRoute || v.autopilot),
+          t,
+        });
+      }
+
       // ---- Slice 2: VTOL rotor-disc spin-up tied to grounded ----
       if (v.rotorDiscs && v.rotorDiscs.length) {
         const spinUp = v.grounded ? 0.25 : 1.0;
@@ -2549,6 +2863,9 @@ export function createVehicleManager(scene, city) {
           disc.scaling.set(rs, 1, rs);
         }
       }
+
+      // Enclosed-car door swing (cinematic hijack / enter / exit targets).
+      if (v.doors && !v.spec.isMicro) updateDoorSwing(v, dt);
 
       // ---- Micro rides: deck-tilt lean + pedal crank + mast-glow + hover shimmer ----
       // Additive only: deckTilt/crank/mastGlow are micro-local; the root bob is a
@@ -2562,8 +2879,9 @@ export function createVehicleManager(scene, city) {
         const accel = dt > 0 ? ((v.speed || 0) - (m.prevSpeed || 0)) / dt : 0;
         m.prevSpeed = v.speed || 0;
         const riding = (v === playerVehicle) && v.driver === 'player';
-        if (riding && m.mountT < 1) m.mountT = Math.min(1, m.mountT + dt * 2.2);
-        if (!riding) m.mountT = 0;
+        // Softer step-on settle (was dt*2.2) so micro mounts aren't teleporty.
+        if (riding && m.mountT < 1) m.mountT = Math.min(1, m.mountT + dt * 1.55);
+        if (!riding) m.mountT = Math.max(0, m.mountT - dt * 2.8);
         const k = Math.min(1, dt * 7);
         if (m.deckTilt) {
           const styleGain = v.spec.microStyle === 'board' ? 1.35 : v.spec.microStyle === 'hover' ? 1.5 : v.spec.microStyle === 'cycle' ? 0.8 : 1.0;
@@ -2842,6 +3160,66 @@ export function createVehicleManager(scene, city) {
     );
   }
 
+  function updateDoorSwing(v, dt) {
+    const d = v.doors;
+    if (!d) return;
+    const k = Math.min(1, (dt > 0 ? dt : 0.016) * 5.5);
+    d.openL += ((d.targetL || 0) - (d.openL || 0)) * k;
+    d.openR += ((d.targetR || 0) - (d.openR || 0)) * k;
+    const maxAng = 1.15;
+    if (d.L?.hinge) d.L.hinge.rotation.y = -(d.openL || 0) * maxAng;
+    if (d.R?.hinge) d.R.hinge.rotation.y = (d.openR || 0) * maxAng;
+  }
+
+  /** 0..1 open amount for driver (L) or passenger (R) door. */
+  function setDoorOpen(v, side, amount) {
+    if (!v?.doors || v.spec?.isMicro) return;
+    const a = Math.max(0, Math.min(1, amount));
+    if (side < 0) v.doors.targetL = a;
+    else v.doors.targetR = a;
+  }
+
+  function surfaceFootY(x, z, hintY = 0.2) {
+    try {
+      if (typeof city.getSurfaceHeight === 'function') {
+        return city.getSurfaceHeight(x, z, hintY, 0.55) + 0.12;
+      }
+    } catch { /* fall through */ }
+    return (Number.isFinite(hintY) ? hintY : 0.2) + 0.12;
+  }
+
+  /** Foot plant beside the driver/passenger door — drapes to terrainHeight. */
+  function getDoorWorld(v, side = -1) {
+    if (!v) return null;
+    const cos = Math.cos(v.rotY || 0);
+    const sin = Math.sin(v.rotY || 0);
+    const lat = (side < 0 ? -1 : 1) * Math.max(2.05, (v.spec?.w || 2.3) * 0.5 + 0.7);
+    const along = (v.spec?.id === 'van' ? -0.1 : -0.15);
+    const x = v.pos.x + cos * lat + sin * along;
+    const z = v.pos.z - sin * lat + cos * along;
+    const hint = Number.isFinite(v.pos?.y) ? v.pos.y : 0.2;
+    return { x, y: surfaceFootY(x, z, hint), z };
+  }
+
+  /** Driver hip/seat point. Prefers seatMount; Y follows vehicle (already terrain-draped). */
+  function getSeatWorld(v) {
+    if (!v) return null;
+    if (v.seatMount?.getAbsolutePosition) {
+      try {
+        const p = v.seatMount.getAbsolutePosition();
+        return { x: p.x, y: p.y, z: p.z };
+      } catch { /* fall through */ }
+    }
+    const cos = Math.cos(v.rotY || 0);
+    const sin = Math.sin(v.rotY || 0);
+    const lat = -(v.spec?.w || 2.3) * 0.18;
+    const along = v.spec?.id === 'van' ? -0.05 : -0.12;
+    const x = v.pos.x + cos * lat + sin * along;
+    const z = v.pos.z - sin * lat + cos * along;
+    const y = (Number.isFinite(v.pos?.y) ? v.pos.y : surfaceFootY(x, z, 0.2)) + (v.spec?.h || 1.2) * 0.55;
+    return { x, y, z };
+  }
+
   function findNearestVehicle(pos, maxDist = 7.5) {
     let best = null, bestD = maxDist;
     let bestEnterable = null, bestEnterableD = maxDist;
@@ -2894,10 +3272,18 @@ export function createVehicleManager(scene, city) {
     toggleSiren,
     toggleHeadlights,
     toggleAutopilot,
+    setAutopilotDestination,
+    cancelAutopilot,
+    ensureCockpit,
+    setCockpitView: (v, on) => setCockpitShellVisible(v, on),
     bailOut,
     update,
     updateHeadlights,
     getVolumetricHeadlightStats: () => volumetricHeadlights.getStats(),
-    findNearestVehicle
+    findNearestVehicle,
+    setDoorOpen,
+    getDoorWorld,
+    getSeatWorld,
+    updateDoorSwing,
   };
 }

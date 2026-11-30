@@ -4,6 +4,14 @@ import { WORLD_BOUNDS, ROADS } from './city-data.js';
 
 const FULL_TURN = Math.PI * 2;
 
+/** Shared ground sample for ambient movers (birds/wrecks/drones already fold this in). */
+export function sampleNavSurface(city, x, z, fromY = 6, radius = 0.55) {
+  if (city && typeof city.getSurfaceHeight === 'function') {
+    try { return city.getSurfaceHeight(x, z, fromY, radius); } catch { /* fall through */ }
+  }
+  return 0;
+}
+
 function buildDroneAltitudeProfile(route, city) {
   const samples = Math.ceil(FULL_TURN * Math.max(route.rx, route.rz) / 2.5);
   const heights = Array.from({ length: samples }, (_, i) => {
@@ -61,11 +69,12 @@ export function createWorldSystems(scene, city = null) {
   const droneBody = mkMat('ws-drone', [0.1, 0.12, 0.18], [0.04, 0.05, 0.09]);
   const droneEye = mkMat('ws-deye', [1.0, 0.18, 0.15], [1.0, 0.18, 0.15]);
   const coneMat = mkMat('ws-cone', [1.0, 0.25, 0.25], [0.95, 0.18, 0.22], 0.22);
-  const rainMat = mkMat('ws-rain', [0.55, 0.85, 1.0], [0.45, 0.78, 1.0], 0.45);
-  const petalMat = mkMat('ws-petal', [1.0, 0.62, 0.78], [0.55, 0.22, 0.38], 0.72);
-  const ashMat = mkMat('ws-ash', [0.55, 0.42, 0.28], [0.28, 0.16, 0.08], 0.55);
-  const ionMat = mkMat('ws-ion', [0.35, 0.95, 1.0], [0.25, 0.9, 1.0], 0.7);
-  const pollenMat = mkMat('ws-pollen', [0.95, 0.92, 0.55], [0.55, 0.5, 0.18], 0.5);
+  // Slate-teal rain (photoreal civic storm) — less neon cyan streak spam
+  const rainMat = mkMat('ws-rain', [0.48, 0.62, 0.74], [0.28, 0.42, 0.55], 0.38);
+  const petalMat = mkMat('ws-petal', [0.92, 0.58, 0.68], [0.42, 0.18, 0.28], 0.68);
+  const ashMat = mkMat('ws-ash', [0.52, 0.42, 0.30], [0.24, 0.15, 0.08], 0.52);
+  const ionMat = mkMat('ws-ion', [0.32, 0.78, 0.82], [0.18, 0.55, 0.62], 0.55);
+  const pollenMat = mkMat('ws-pollen', [0.90, 0.86, 0.52], [0.42, 0.38, 0.14], 0.45);
   const birdMat = mkMat('ws-bird', [0.12, 0.14, 0.18], [0.04, 0.05, 0.08]);
   const vfxFire = mkMat('ws-fire', [1.0, 0.48, 0.1], [1.0, 0.42, 0.08]);
   const vfxCyan = mkMat('ws-vcyan', [0.2, 0.95, 1.0], [0.2, 0.95, 1.0]);
@@ -140,6 +149,13 @@ export function createWorldSystems(scene, city = null) {
     mesh.isVisible = false;
     mesh.isPickable = false;
   }
+  // Aviation strobe: shared-source blinkers so distant couriers read as
+  // aircraft (double-flash white), not sky smudges. Scaled per-instance.
+  const strobeMat = mkMat('ws-strobe', [1, 1, 1], [2.2, 2.2, 2.4]);
+  const courierStrobe = BABYLON.MeshBuilder.CreateSphere('ambient-drone-strobe', { diameter: 0.55, segments: 6 }, scene);
+  courierStrobe.material = strobeMat;
+  courierStrobe.isVisible = false;
+  courierStrobe.isPickable = false;
   for (const route of droneRoutes) {
     const altitude = city ? buildDroneAltitudeProfile(route, city) : [route.y];
     for (let i = 0; i < route.count; i++) {
@@ -151,8 +167,13 @@ export function createWorldSystems(scene, city = null) {
         part.isVisible = true;
         part.isPickable = false;
       }
+      const strobe = courierStrobe.createInstance('ambient-drone-strobe-' + id);
+      strobe.parent = root;
+      strobe.position.set(0, 1.05, 0);
+      strobe.isVisible = true;
+      strobe.isPickable = false;
       root.setEnabled(false);
-      ambientDrones.push({ root, route, altitude, phase: i / route.count * FULL_TURN, height: (i % 3) * 3.6 });
+      ambientDrones.push({ root, route, altitude, phase: i / route.count * FULL_TURN, height: (i % 3) * 3.6, strobe });
     }
   }
 
@@ -384,7 +405,7 @@ export function createWorldSystems(scene, city = null) {
   // ---- Slice 8: pooled neon-rain splash quads (near-camera only, <= 40m) ----
   // Flat ground quads that flicker where streaks land. Positions are always
   // recycled within 30m of the camera, so nothing ever renders past 40m.
-  const splashMat = mkMat('ws-splash', [0.6, 0.9, 1.0], [0.5, 0.85, 1.0], 0.5);
+  const splashMat = mkMat('ws-splash', [0.52, 0.66, 0.76], [0.32, 0.48, 0.58], 0.42);
   const splashSrc = BABYLON.MeshBuilder.CreateGround('rd-splash-src', { width: 0.6, height: 0.6 }, scene);
   splashSrc.material = splashMat;
   splashSrc.isVisible = false;
@@ -1022,7 +1043,7 @@ export function createWorldSystems(scene, city = null) {
     }
 
     for (const drone of ambientDrones) {
-      const { root, route, altitude, phase, height } = drone;
+      const { root, route, altitude, phase, height, strobe } = drone;
       const angle = t * route.speed + phase;
       const sin = Math.sin(angle);
       const cos = Math.cos(angle);
@@ -1039,6 +1060,12 @@ export function createWorldSystems(scene, city = null) {
       root.position.set(x, baseY + height + Math.sin(angle * 2 + phase) * 2.1, z);
       root.rotation.y = Math.atan2(-sin * route.rx * route.speed, cos * route.rz * route.speed);
       root.rotation.z = Math.sign(route.speed) * (0.10 + 0.06 * Math.sin(angle));
+      // Double-flash aviation strobe (offset per drone so the skyline sparkles).
+      if (strobe) {
+        const cyc = (t * 1.1 + phase * 2.39) % 1;
+        const flash = cyc < 0.05 ? 1 : (cyc > 0.11 && cyc < 0.17 ? 0.85 : 0.1);
+        strobe.scaling.setAll(flash);
+      }
     }
 
     // Dispatch air support only after sustained high heat. Reinforcements

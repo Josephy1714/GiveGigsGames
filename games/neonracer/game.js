@@ -202,15 +202,16 @@ function getEquippedSkin() {
 }
 
 // ===== Core Game State (top-level globals kept intact) =====
-const laneCount = 3;
+const laneCount = 5;
 const laneWidth = 3.2;
-const ROAD_WIDTH = laneCount * laneWidth; // 9.6
+const ROAD_WIDTH = laneCount * laneWidth; // 16
+const CENTER_LANE = Math.floor((laneCount - 1) / 2);
 const PLAYER_Z = 4.0;
 const SPAWN_Z = -148;
 const DESPAWN_Z = 22;
 
 function laneToWorldX(lane) {
-    return (lane - 1) * laneWidth;
+    return (lane - CENTER_LANE) * laneWidth;
 }
 
 let gameState = 'start';
@@ -247,7 +248,7 @@ const CAMERA_MODES = ['Chase', 'Hood', 'Arcade'];
 let cameraMode = 0;
 
 const player = {
-    lane: 1,
+    lane: CENTER_LANE,
     x: 0,
     targetX: 0,
     y: 0,
@@ -597,18 +598,17 @@ function buildRoadTexture() {
         g.fillRect(20, 0, 14, h);
         g.fillRect(w - 34, 0, 14, h);
 
-        // Hot-pink + white dashed lane dividers (2 dividers for 3 lanes)
-        const d1 = w / 3;
-        const d2 = (w * 2) / 3;
+        // Hot-pink + white dashed lane dividers (4 dividers for 5 lanes)
         for (let y = 16; y < h; y += 128) {
-            // Outer neon pink halo
-            g.fillStyle = 'rgba(255, 42, 133, 0.55)';
-            g.fillRect(d1 - 7, y - 4, 14, 72);
-            g.fillRect(d2 - 7, y - 4, 14, 72);
-            // Crisp white-pink core
-            g.fillStyle = '#ffe5f4';
-            g.fillRect(d1 - 3, y, 6, 64);
-            g.fillRect(d2 - 3, y, 6, 64);
+            for (let i = 1; i < laneCount; i++) {
+                const dx = (w * i) / laneCount;
+                // Outer neon pink halo
+                g.fillStyle = 'rgba(255, 42, 133, 0.55)';
+                g.fillRect(dx - 7, y - 4, 14, 72);
+                // Crisp white-pink core
+                g.fillStyle = '#ffe5f4';
+                g.fillRect(dx - 3, y, 6, 64);
+            }
         }
     });
     tex.wrapS = THREE.RepeatWrapping;
@@ -842,14 +842,16 @@ function createHighwayArchMesh(index) {
     const accentMat = isCyan ? sharedMat.neonPink : sharedMat.neonGold;
     const darkMat = sharedMat.archSteel;
 
+    const archX = ROAD_WIDTH / 2 + 0.9;
+
     // Left & right angled Art Deco pillars
     const leftPost = new THREE.Mesh(sharedGeo.archPost, darkMat);
-    leftPost.position.set(-5.7, 3.6, 0);
+    leftPost.position.set(-archX, 3.6, 0);
     leftPost.rotation.z = -0.12;
     group.add(leftPost);
 
     const rightPost = new THREE.Mesh(sharedGeo.archPost, darkMat);
-    rightPost.position.set(5.7, 3.6, 0);
+    rightPost.position.set(archX, 3.6, 0);
     rightPost.rotation.z = 0.12;
     group.add(rightPost);
 
@@ -860,12 +862,12 @@ function createHighwayArchMesh(index) {
 
     // Glowing neon strips along pillars & top beam
     const leftStrip = new THREE.Mesh(sharedGeo.archPostStrip, neonMat);
-    leftStrip.position.set(-5.45, 3.6, 0.24);
+    leftStrip.position.set(-archX + 0.25, 3.6, 0.24);
     leftStrip.rotation.z = -0.12;
     group.add(leftStrip);
 
     const rightStrip = new THREE.Mesh(sharedGeo.archPostStrip, neonMat);
-    rightStrip.position.set(5.45, 3.6, 0.24);
+    rightStrip.position.set(archX - 0.25, 3.6, 0.24);
     rightStrip.rotation.z = 0.12;
     group.add(rightStrip);
 
@@ -1330,10 +1332,11 @@ function init3D() {
     sharedGeo.palmLeaf1 = new THREE.BoxGeometry(1.75, 0.08, 0.68);
     sharedGeo.palmLeaf2 = new THREE.BoxGeometry(1.65, 0.06, 0.54);
     sharedGeo.palmLeaf3 = new THREE.BoxGeometry(1.35, 0.04, 0.34);
+    const archSpan = ROAD_WIDTH + 1.8;
     sharedGeo.archPost = new THREE.BoxGeometry(0.45, 7.6, 0.45);
-    sharedGeo.archBeam = new THREE.BoxGeometry(11.6, 0.55, 0.52);
+    sharedGeo.archBeam = new THREE.BoxGeometry(archSpan, 0.55, 0.52);
     sharedGeo.archPostStrip = new THREE.BoxGeometry(0.14, 7.2, 0.12);
-    sharedGeo.archBeamStrip = new THREE.BoxGeometry(10.8, 0.16, 0.14);
+    sharedGeo.archBeamStrip = new THREE.BoxGeometry(archSpan - 0.8, 0.16, 0.14);
     sharedGeo.pylon = new THREE.BoxGeometry(0.16, 1.15, 0.16);
     sharedGeo.enemyBody = new THREE.BoxGeometry(1.78, 0.52, 3.6);
     sharedGeo.enemyCabin = new THREE.BoxGeometry(1.42, 0.46, 1.7);
@@ -1460,7 +1463,7 @@ function init3D() {
     rightGridOverlay.position.set(95.5, -0.31, -90);
     scene.add(rightGridOverlay);
 
-    // 5. 3-Lane Reflective Wet Asphalt Causeway + Neon Guardrails
+    // 5. 5-Lane Reflective Wet Asphalt Causeway + Neon Guardrails
     roadTex = buildRoadTexture();
     const roadMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(ROAD_WIDTH, 240),
@@ -1503,7 +1506,7 @@ function init3D() {
             const palm = createPalmTreeMesh();
             const scale = 0.88 + ((i * 7 + (side > 0 ? 3 : 0)) % 5) * 0.08;
             palm.scale.set(side * scale, scale, scale);
-            palm.position.set(side * (7.1 + (i % 2) * 1.1), -0.15, z - (side > 0 ? 5.5 : 0));
+            palm.position.set(side * (ROAD_WIDTH / 2 + 2.3 + (i % 2) * 1.1), -0.15, z - (side > 0 ? 5.5 : 0));
             palm.rotation.y = (i * 0.9) % (Math.PI * 2);
             scene.add(palm);
             palmPool.push(palm);
@@ -2088,8 +2091,8 @@ function startGame() {
     oilWobbleTimer = 0;
     shakeIntensity = 0;
 
-    player.lane = 1;
-    player.x = laneToWorldX(1);
+    player.lane = CENTER_LANE;
+    player.x = laneToWorldX(CENTER_LANE);
     player.targetX = player.x;
     player.roll = 0;
     player.pitch = 0;
@@ -2456,10 +2459,13 @@ function update() {
             if (e.lane < laneCount - 1) candidates.push(e.lane + 1);
             const safeTargets = candidates.filter(tl => {
                 if (isLaneBlockedNearZ(tl, e.z, 18)) return false;
-                // Ensure the 3rd remaining lane isn't also blocked nearby (never create a wall!)
-                const thirdLane = [0, 1, 2].find(l => l !== e.lane && l !== tl);
-                if (thirdLane !== undefined && isLaneBlockedNearZ(thirdLane, e.z, 20)) return false;
-                return true;
+                // Keep at least one alternate escape lane open (never create a full wall)
+                let otherOpen = 0;
+                for (let l = 0; l < laneCount; l++) {
+                    if (l === e.lane || l === tl) continue;
+                    if (!isLaneBlockedNearZ(l, e.z, 20)) otherOpen++;
+                }
+                return otherOpen >= 1;
             });
             if (safeTargets.length > 0) {
                 e.targetLane = safeTargets[Math.floor(Math.random() * safeTargets.length)];
@@ -2778,24 +2784,24 @@ function renderScene(dtSec) {
         sunHalo.scale.set(haloPulse, haloPulse, 1);
     }
 
-    // Dynamic Camera & FOV Warp (portrait-adaptive so phone screens show all 3 lanes above touch pedals)
+    // Dynamic Camera & FOV Warp (portrait-adaptive so phone screens show all 5 lanes above touch pedals)
     const isPortrait = camera.aspect < 1;
-    const portraitPull = isPortrait ? Math.min(5.2, (1 - camera.aspect) * 9.5) : 0;
+    const portraitPull = isPortrait ? Math.min(6.6, (1 - camera.aspect) * 11.5) : 0;
     const shakeX = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity * 0.85 : 0;
     const shakeY = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity * 0.55 : 0;
-    let camTargetX = player.x * (isPortrait ? 0.42 : 0.62);
-    let camTargetY = 3.25 + portraitPull * 0.34;
-    let camTargetZ = PLAYER_Z + 6.4 + portraitPull * 0.95;
+    let camTargetX = player.x * (isPortrait ? 0.38 : 0.55);
+    let camTargetY = 3.55 + portraitPull * 0.38;
+    let camTargetZ = PLAYER_Z + 7.1 + portraitPull * 1.05;
     let lookZ = PLAYER_Z - 26;
     let lookY = 1.45 - portraitPull * 0.14;
-    let targetFov = (isPortrait ? 72 : 62) + Math.min(18, (effSpeed - 3.0) * 2.5) + (turboTimer > 0 ? 10 : 0);
+    let targetFov = (isPortrait ? 78 : 66) + Math.min(18, (effSpeed - 3.0) * 2.5) + (turboTimer > 0 ? 10 : 0);
 
     if (gameState === 'start') {
         camTargetX = Math.sin(worldTime * 0.4) * 2.2;
         camTargetY = 3.6 + portraitPull * 0.25;
         camTargetZ = PLAYER_Z + 7.2 + portraitPull * 0.7;
         lookY = 3.0;
-        targetFov = isPortrait ? 72 : 64;
+        targetFov = isPortrait ? 78 : 66;
     } else if (cameraMode === 1) {
         // Hood / Bumper Cam
         camTargetX = player.x;
@@ -2806,9 +2812,9 @@ function renderScene(dtSec) {
         targetFov += 8;
     } else if (cameraMode === 2) {
         // High Arcade Cam
-        camTargetX = player.x * 0.48;
-        camTargetY = 6.2 + portraitPull * 0.4;
-        camTargetZ = PLAYER_Z + 9.2 + portraitPull * 0.9;
+        camTargetX = player.x * 0.42;
+        camTargetY = 6.8 + portraitPull * 0.45;
+        camTargetZ = PLAYER_Z + 10.0 + portraitPull * 1.0;
         lookZ = PLAYER_Z - 20;
         lookY = 0.8;
     }
@@ -2854,9 +2860,9 @@ function renderFallback2D() {
     g.fillStyle = '#14062b';
     g.fillRect(0, horizon, w, h - horizon);
 
-    // Perspective trapezoid road
-    const topW = w * 0.14;
-    const botW = w * 0.72;
+    // Perspective trapezoid road (5-lane wide)
+    const topW = w * 0.18;
+    const botW = w * 0.88;
     g.fillStyle = '#18102e';
     g.beginPath();
     g.moveTo(w / 2 - topW / 2, horizon);

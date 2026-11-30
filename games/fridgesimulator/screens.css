@@ -21,7 +21,7 @@
 .fridge-page-controls { display:flex; justify-content:space-between; align-items:center; gap:8px; flex:0 0 28px; font:12px system-ui }
 .fridge-page-controls button { background:#24233e; border:1px solid #7066ac; border-radius:5px; color:white; padding:4px 8px; cursor:pointer }
 .fridge-page-controls button:disabled { opacity:.4; cursor:default }
-.bounded-fridge .shop-items,.bounded-fridge .inventory-list { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:minmax(0,1fr); gap:6px; overflow:hidden; padding:0 }
+.bounded-fridge .shop-items,.bounded-fridge .inventory-list { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); grid-template-rows:repeat(2,minmax(0,1fr)); gap:6px; overflow:hidden; padding:0 }
 .bounded-fridge .shop-item,.bounded-fridge .inventory-item { min-width:0; padding:6px; display:flex; flex-direction:column; align-items:center; justify-content:center; box-sizing:border-box }
 .bounded-fridge .shop-item-emoji,.bounded-fridge .inventory-item-emoji { font-size:30px }
 .bounded-fridge .countries-container,.bounded-fridge .families-list { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:0; gap:0; touch-action:auto }
@@ -35,8 +35,28 @@
 .bounded-fridge .mtab.active { background:#51418b; border-color:#c4b5fd; color:white }
 .bounded-fridge .mtab span { font-size:12px }
 .fridge-flow-hint { flex:0 0 auto; margin:0; font:11px/1.3 system-ui; color:#cad0ef; text-align:center }
-.bounded-fridge .action-buttons { position:static; flex:0 0 32px; display:flex; flex-wrap:nowrap; gap:5px; padding:0; margin:0 }
-.bounded-fridge .action-buttons .btn { flex:1; min-width:0; min-height:0; padding:5px; font-size:12px }
+.bounded-fridge .action-buttons { position:static; flex:0 0 auto; display:flex; flex-wrap:wrap; gap:5px; padding:0; margin:0 }
+.bounded-fridge .action-buttons .btn { flex:1 1 30%; min-width:72px; min-height:28px; padding:5px; font-size:11px }
+.event-banner { flex:0 0 auto; display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; padding:4px 8px; margin:0; border-radius:6px; background:#1a1430; border:1px solid #6d28d9; color:#e9d5ff; font:11px/1.35 system-ui }
+.event-banner .event-meta { color:#a5b4fc; }
+.need-strip { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:4px; margin:0 }
+.need-chip { border:1px solid #475569; background:#111827; color:#e2e8f0; border-radius:999px; padding:2px 8px; font:11px system-ui; cursor:pointer }
+.need-chip.needy { border-color:#f59e0b; background:#422006; color:#fde68a }
+.need-chip.ok { border-color:#059669; background:#064e3b; color:#a7f3d0 }
+.shop-filter-bar { display:flex; flex-wrap:wrap; gap:4px; flex:0 0 auto }
+.shop-filter { border:1px solid #4338ca; background:#1e1b4b; color:#c7d2fe; border-radius:4px; padding:3px 7px; font:11px system-ui; cursor:pointer }
+.shop-filter.active { background:#4f46e5; color:#fff; border-color:#a5b4fc }
+.shop-item.is-favorite { box-shadow:inset 0 0 0 1px #fbbf24 }
+.fresh-pip,.fresh-label { font-size:9px; font-weight:700 }
+.fresh-good,.fridge-slot.fresh-good .fresh-label { color:#34d399 }
+.fresh-ok,.fridge-slot.fresh-ok .fresh-label { color:#fbbf24 }
+.fresh-bad,.fridge-slot.fresh-bad .fresh-label { color:#f87171 }
+.fridge-slot { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center }
+.fridge-slot .fresh-label { position:absolute; bottom:2px; right:3px; line-height:1 }
+.country-need { font-size:11px; margin-top:2px }
+.country-need.warn { color:#fbbf24 }
+.country-need.ok { color:#6ee7b7 }
+.mini-nuts { font-size:10px; color:#94a3b8; margin-top:2px }
 .bounded-fridge #btnNextDay { flex:1; min-width:0; min-height:0; font-size:12px; order:0 }
 .bounded-fridge .screen-overlay { box-sizing:border-box }
 .bounded-fridge .shop-item:focus-visible,.bounded-fridge .inventory-item:focus-visible { outline:3px solid #22d3ee; outline-offset:-3px }

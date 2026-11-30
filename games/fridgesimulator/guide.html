@@ -25,43 +25,56 @@
   <h1>🥶 Fridge Simulator — Walkthrough</h1>
   <section>
     <h2>Objective &amp; Controls</h2>
-    <p>Survive <strong>30 days</strong> as a global food coordinator starting with <strong>$1,000</strong>. Keep unlocking household countries fed by buying from 5 suppliers, stocking 12-slot fridges, and balancing <strong>Protein (Pro)</strong>, <strong>Carbohydrates (Carb)</strong>, and <strong>Vitamins (Vit)</strong>.</p>
+    <p>Survive <strong>30 days</strong> as a global food coordinator starting with <strong>$1,000</strong>, then optionally continue into <strong>Endless Survival</strong> with rising inflation. Keep unlocking countries fed by buying from 5 suppliers, stocking 12-slot fridges, managing <strong>freshness</strong>, and balancing <strong>Pro / Carb / Vit</strong>.</p>
     <ul>
-      <li><strong>Mouse &amp; Touch:</strong> Browse supplier tabs, buy food into your central pantry/inventory, click an item then click an empty <code>+</code> fridge slot (or use <strong>Auto-Stock</strong>), and switch mobile tabs (<em>Shop</em>, <em>Fridges</em>, <em>Ledger</em>, <em>Plan</em>).</li>
-      <li><strong>Keyboard:</strong> <code>Space</code> or <code>N</code> advance to Next Day; <code>P</code> or <code>Esc</code> pause/resume; <code>M</code> mute; <code>F</code> fullscreen.</li>
+      <li><strong>Quick-Stock (default ON):</strong> Buying food places it straight into the neediest fridge with space. Press <code>B</code> or the Quick button to send buys to inventory instead.</li>
+      <li><strong>Feed Favorites (<code>E</code>):</strong> One-tap fill of each country’s meal shortfall using preferred foods first.</li>
+      <li><strong>Auto-Stock (<code>Q</code>):</strong> Smart fill — favorites + lowest nutrient gaps.</li>
+      <li><strong>Keyboard:</strong> <code>Space</code>/<code>N</code> Next Day · <code>1–5</code> shop tabs (on Shop) or country fridges · <code>U</code> cooling upgrade · <code>P</code>/<code>Esc</code> pause · <code>M</code> mute · <code>F</code> fullscreen.</li>
     </ul>
   </section>
   <section>
     <h2>The 5 Unlocking Countries</h2>
     <div class="grid">
       <div class="card"><strong>🇺🇸 USA (Day 1)</strong>4 family members · $300 max tax budget. Prefers burgers, pizza, hotdogs, fries, donuts.</div>
-      <div class="card"><strong>🇯🇵 Japan (Day 3)</strong>3 family members · $250 max tax budget. Prefers sushi, ramen, rice, dango.</div>
-      <div class="card"><strong>🇮🇳 India (Day 5)</strong>5 family members · $200 max tax budget. Prefers curry, flatbreads, dumplings, tea.</div>
-      <div class="card"><strong>🇲🇽 Mexico (Day 7)</strong>4 family members · $280 max tax budget. Prefers tacos, burritos, beans, avocado, corn.</div>
-      <div class="card"><strong>🇮🇹 Italy (Day 9)</strong>3 family members · $320 max tax budget. Prefers pasta, pizza, cheese, olive, bread.</div>
+      <div class="card"><strong>🇯🇵 Japan (Day 3)</strong>3 family members · $250 max tax budget. Prefers sushi, ramen, rice, dango, bento.</div>
+      <div class="card"><strong>🇮🇳 India (Day 5)</strong>5 family members · $200 max tax budget. Prefers curry, flatbreads, dumplings, beans, tea.</div>
+      <div class="card"><strong>🇲🇽 Mexico (Day 7)</strong>4 family members · $280 max tax budget. Prefers tacos, burritos, tamales, chili, avocado.</div>
+      <div class="card"><strong>🇮🇹 Italy (Day 9)</strong>3 family members · $320 max tax budget. Prefers pasta, pizza, cheese, wine, olives.</div>
     </div>
   </section>
   <section>
-    <h2>5 Food Suppliers &amp; Catalog</h2>
+    <h2>Suppliers, Freshness &amp; Cooling</h2>
     <ul>
-      <li><strong>Grocery Store (1.0×):</strong> Full reliable catalog (~133 foods across Produce, Dairy &amp; Fats, Bakery, Meals &amp; Staples, Seafood, Desserts, and Drinks).</li>
-      <li><strong>Wholesale (0.7×):</strong> Bulk discounts on high-volume staples—great once India and Mexico unlock.</li>
-      <li><strong>Food Pantry (0.5×):</strong> Half-price staples when budgets tighten.</li>
-      <li><strong>Charity &amp; Dumpster:</strong> Intended as low/zero-cost emergency sources (in the current build, both apply a 0.5× multiplier in <code>economy.js</code>, so compare prices against Wholesale and Pantry).</li>
+      <li><strong>Grocery (1.0×):</strong> Full catalog, 100% fresh, most reliable.</li>
+      <li><strong>Wholesale (0.7×):</strong> Bulk deals — pay once, receive two items.</li>
+      <li><strong>Pantry (0.5×):</strong> Discount staples, slightly lower starting freshness.</li>
+      <li><strong>Charity (FREE):</strong> Zero-cost boxes, middling freshness, uneven stock.</li>
+      <li><strong>Dumpster (FREE):</strong> Zero-cost finds starting ~45–65% fresh — risky meals can cause 🤒 sickness.</li>
+      <li><strong>Cooling upgrades:</strong> Cooler → Deep Freezer → Industrial Cold Chain slow overnight spoilage. Buy with <code>U</code>.</li>
     </ul>
   </section>
   <section>
-    <h2>Nutrition, Streaks &amp; Survival Math</h2>
+    <h2>Daily Events, Inflation &amp; Endless</h2>
     <ul>
-      <li><strong>Daily Drain:</strong> Each day, families lose <code>-15</code> from each of the 3 nutrient bars (<code>Pro</code>, <code>Carb</code>, <code>Vit</code>). When a fridge has matching preferred food, eating it restores hunger and builds your <code>feedStreak</code> (2+ preferred feeds award <code>+$2 × preferredFeeds</code> bonus).</li>
-      <li><strong>Starvation Penalty:</strong> If no food is stocked, family members lose <code>20 + 5 × depletedNutrients</code> hunger and die (💀) at 0. Surviving members generate daily tax income proportional to alive headcount.</li>
-      <li><strong>Win &amp; Scoring:</strong> Reach Day 30 with at least 1 survivor. Score = <code>(day − 1)×100 + alive×10 − deaths×25 + feedStreak×15 + maxCombo×10</code>.</li>
+      <li>Most days roll a market event: heatwaves, festivals, embargoes, donations, blackouts, bumper crops, flu waves, charity surpluses, inspections, or grants.</li>
+      <li>Prices slowly inflate after Day 15; Endless mode after Day 30 ramps inflation harder for score chasing.</li>
+      <li>Check the event banner, need chips, and <strong>Tomorrow’s Plan</strong> before advancing.</li>
     </ul>
-    <div class="tip"><strong>💡 Tip:</strong> Check the <strong>Tomorrow's Plan</strong> panel before advancing each day, and prioritize high-Protein + high-Carb staples alongside Vitamin-rich produce so none of the 3 nutrient bars hit zero.</div>
+    <div class="tip"><strong>💡 Tip:</strong> Keep Quick-Stock on, filter the shop to <em>Favorites</em> when streaking, and upgrade cooling before leaning on Dumpster food.</div>
+  </section>
+  <section>
+    <h2>Nutrition, Streaks &amp; Scoring</h2>
+    <ul>
+      <li><strong>Daily Drain:</strong> −15 to each Pro/Carb/Vit bar. Freshness scales how much a meal restores. Spoiled food (&lt;30% fresh) can sicken eaters.</li>
+      <li><strong>Starvation:</strong> No meal → lose <code>20 + 5 × depletedNutrients</code> hunger (+ extra if sick). Death at 0 hunger.</li>
+      <li><strong>Streaks:</strong> Preferred feeds build streak cash (<code>+$2 × feeds</code>, doubled on Festival days).</li>
+      <li><strong>Score:</strong> <code>(day−1)×100 + alive×10 − deaths×25 + streak×15 + maxCombo×10 + cooling×40 + endlessBonus</code>.</li>
+    </ul>
   </section>
   <section>
     <h2>Saves</h2>
-    <p>Progress is stored locally in <code>localStorage</code> under <code>fridge-sim-save</code> (and optional GiveGigs cloud slots when connected).</p>
+    <p>Progress (including streaks, cooling, endless flag, and freshness lots) stores in <code>localStorage</code> under <code>fridge-sim-save</code>, plus optional cloud slots when connected.</p>
   </section>
 </main>
 </body>

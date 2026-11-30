@@ -105,34 +105,35 @@ function writeConeMatrix(buf, coneIdx, wx, wy, wz, yaw, wScale, len) {
 }
 
 export function createVolumetricHeadlights(scene) {
-  const civOuterMat = makeFogBeamMaterial('vol-headlight-civ-outer-mat', scene, [1.0, 0.91, 0.72]);
-  const civCoreMat = makeFogBeamMaterial('vol-headlight-civ-core-mat', scene, [1.0, 0.96, 0.86]);
-  const polOuterMat = makeFogBeamMaterial('vol-headlight-pol-outer-mat', scene, [0.62, 0.88, 1.0]);
+  // Warm tungsten civ beams + cool slate-teal police wash (photoreal civic night)
+  const civOuterMat = makeFogBeamMaterial('vol-headlight-civ-outer-mat', scene, [1.0, 0.86, 0.62]);
+  const civCoreMat = makeFogBeamMaterial('vol-headlight-civ-core-mat', scene, [1.0, 0.93, 0.80]);
+  const polOuterMat = makeFogBeamMaterial('vol-headlight-pol-outer-mat', scene, [0.48, 0.72, 0.88]);
 
   const civOuterMesh = buildVolumetricConeMesh('vol-headlight-civ-outer', scene, {
-    nearDiam: 0.34,
-    farDiam: 2.9,
-    tessellation: 12,
-    subdivisions: 6,
-    coreBoost: 1.0,
+    nearDiam: 0.32,
+    farDiam: 3.15,
+    tessellation: 14,
+    subdivisions: 7,
+    coreBoost: 1.05,
   });
   civOuterMesh.material = civOuterMat;
 
   const civCoreMesh = buildVolumetricConeMesh('vol-headlight-civ-core', scene, {
-    nearDiam: 0.18,
-    farDiam: 1.25,
-    tessellation: 10,
-    subdivisions: 4,
-    coreBoost: 1.18,
+    nearDiam: 0.16,
+    farDiam: 1.35,
+    tessellation: 12,
+    subdivisions: 5,
+    coreBoost: 1.22,
   });
   civCoreMesh.material = civCoreMat;
 
   const polOuterMesh = buildVolumetricConeMesh('vol-headlight-pol-outer', scene, {
-    nearDiam: 0.36,
-    farDiam: 3.1,
-    tessellation: 12,
-    subdivisions: 6,
-    coreBoost: 1.05,
+    nearDiam: 0.34,
+    farDiam: 3.35,
+    tessellation: 14,
+    subdivisions: 7,
+    coreBoost: 1.08,
   });
   polOuterMesh.material = polOuterMat;
 
@@ -185,12 +186,13 @@ export function createVolumetricHeadlights(scene) {
     const nightF = Math.pow(1 - daylight, 1.35);
     const storm = clamp01(Number(stormCover) || 0);
     const haze = Math.min(0.35, Math.max(0, Number(districtHaze) || 0) * 420);
-    const fogFactor = Math.min(1, 0.36 + nightF * 0.64 + storm * 0.45 + haze);
+    const fogFactor = Math.min(1, 0.32 + nightF * 0.62 + storm * 0.48 + haze);
     lastFogFactor = fogFactor;
 
-    civOuterMat.alpha = 0.34 * fogFactor;
-    civCoreMat.alpha = 0.28 * fogFactor;
-    polOuterMat.alpha = 0.38 * fogFactor;
+    // Softer scatter so beams read as mist, not neon walls.
+    civOuterMat.alpha = 0.30 * fogFactor;
+    civCoreMat.alpha = 0.26 * fogFactor;
+    polOuterMat.alpha = 0.34 * fogFactor;
 
     const budget = Math.max(0, Math.min(MAX_CARS, quality?.volumetricCarBudget ?? 32));
     const maxRange = Math.max(30, quality?.volumetricRange ?? 160);

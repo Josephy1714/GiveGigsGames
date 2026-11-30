@@ -45,12 +45,28 @@ import {
   purchaseCyberware, cyberwareMods, maxArmorFor, CYBERWARE_UPGRADES, SAFEHOUSES
 } from './safehouse-cyber.js';
 import { CAMPAIGN } from './campaign/campaign.js';
-import { applyRealisticHumanGraphics } from './human-realism.js';
+import { applyRealisticHumanGraphics, tickHumanPresence } from './human-realism.js';
 import {
   FOOD_BY_ID, addFood, consumeFood, createEmptyInventory, deserializeInventory,
   describeFoodEffects, inventoryItemCount, listInventoryRows, randomFoodId, serializeInventory, tickBuffs,
 } from './inventory.js';
 import { decideGift } from './civic-gifts.js';
+import {
+  applyHijackThrowRagdoll, finishHijackRagdoll, clearRagdoll,
+} from './ragdoll.js';
+import {
+  poseEnterVehicle, poseExitVehicle, poseFirearmReady,
+} from './realistic-animation.js';
+import {
+  ARREST_TUNING, stepArrestMeters, resetArrestMeters,
+} from './arrest-struggle.js';
+import {
+  CIN_PHASE, createHijackCinematic, createEnterCinematic, createExitCinematic,
+  stepVehicleCinematic, cinematicProgress, smooth01,
+} from './vehicle-cinematic.js';
+import {
+  SWIM, sampleWaterSurfaceY, swimBuoyantY, integrateSwimVertical, softExitTowardBank,
+} from './swimming.js';
 
 const CAMPAIGN_BY_ID = Object.fromEntries((CAMPAIGN?.missions || []).map((row) => [row.id, row]));
 
@@ -545,10 +561,12 @@ const city = buildFuturisticDC(scene, undefined, { megaDetail: resolveMegaDetail
 await city.detailReady;
 const vehicleMgr = createVehicleManager(scene, city);
 const charMgr = createCharacterManager(scene, city, camera);
+charMgr.bindVehicleManager(vehicleMgr); // NPC micro riders (seed + per-frame sync)
 const fpRig = charMgr.firstPersonRig;
 // First-person feel state: aim blend, look-velocity sway, sprint/reload poses.
 let fpPrevYaw = 0, fpPrevPitch = 0, fpSwayX = 0, fpSwayY = 0;
 let fpAimBlend = 0, fpLower = 0, fpDip = 0;
+let fpUiShift = 0; // eased lateral shift: implant panels dock right, so the viewmodel slides left to stay visible
 const gunShopSys = buildGunShops(scene, city);
 const firingRangeSys = buildFiringRanges(scene, city);
 const genderClinicSys = buildGenderClinics(scene, city);
@@ -921,6 +939,10 @@ const state = {
   bustFreeze: 0,
   arrestOfficer: null,
   arrestTime: 0,
+  arrestEscape: 0, // struggle meter 0..100 — mash to break free
+  arrestKeysPrev: 0, // movement-key bitmask last frame (mash = changing keys)
+  arrestFirePrev: false, // punch edge for fight-back escape
+  cuffTimer: 0, // >0 while the cuffed-kneel plays before booking
   flatlineTimer: 0, // >0 while FLATLINED (hp held at 0 until med-drone evac)
   recentShotTimes: [],
   noiseEvent: { x: 0, z: 0, radius: 0, level: 0, t: -999 },
@@ -938,6 +960,11 @@ const state = {
   phoneOpen: false, // smartphone overlay (live world, audio stays up like the radio)
   phoneTab: 'fleet', // persisted last phone tab
   phonePrevFP: false, // first-person value to restore on phone close
+  hypercubePrevFP: false, // first-person value to restore on inventory close
+  phoneTap: 0, // FP hand tap impulse (decays)
+  phoneSwipe: 0, // FP hand swipe impulse, signed (decays)
+  phoneGlitch: 0, // retinal-projector tear amount (decays)
+  phoneLastGesture: -99, // throttle for mouse-move gestures (state.time)
   photoOpen: false, // photo mode stills toolkit (live world, canvas input released)
   photoFovDeg: 58, // photo-mode field of view in degrees (drives camera while open)
   photoExposure: 1, // photo-mode brightness multiplier (baked into snapshots)
@@ -953,6 +980,7 @@ const state = {
   smokeTimer: 0,
   // Slice 5: hijack/hotwire session state, exit engine binding, gig flow, race countdown.
   hotwire: null, // { vid, t, dur } — 1.2s progress, cancelled by damage
+  vehicleCinematic: null, // timed enter / exit / hijack state machine (see vehicle-cinematic.js)
   lastExitVehicle: null, // vehicle id whose engine stays bound after exit
   lastExitTimer: 0, // 8s re-enter window
   currentCarId: null, // last owned ride you drove (T on foot summons this)
@@ -1329,7 +1357,17 @@ const feel = {
   vignetteTimer: 0,
   vignetteType: '',
   driftFxTimer: 0,
-  wasBoosting: false
+  wasBoosting: false,
+  // Swimming (Agent 2): water enter/exit blend + surge/dive
+  swimWasInWater: false,
+  swimEnterT: 0,
+  swimExitT: 0,
+  swimSurgeCd: 0,
+  swimSurgeBlend: 0,
+  swimDiveBlend: 0,
+    swimExitBank: null,
+  swimExitPullT: 0,
+  swimLastBank: null,
 };
 
 function addTrauma(amount) {
@@ -1524,11 +1562,25 @@ function toggleHypercube(force) {
   if (next) {
     closeNpcDialogue();
     window.GraveGainGame?.togglePhotoMode?.(false); // one fullscreen flow at a time
+    // Retinal inventory: eyes-up first-person like the phone.
+    state.hypercubePrevFP = state.firstPerson;
+    state.firstPerson = true;
+    camTransition = 0.25;
+    try { charMgr.playerAvatar.root.setEnabled(false); } catch { /* avatar not ready */ }
     // Free the mouse so inventory slots are clickable (no auto-relock on close).
     if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
     releaseGameplayInputs();
     refreshHypercubePanel();
+    nudgePhoneHand({ swipe: 1 });
     showBanner('HYPERCUBE EYE · inventory beamed into retina', '#67e8f9', 2.0);
+  } else {
+    state.firstPerson = !!state.hypercubePrevFP;
+    camTransition = 0.25;
+    try {
+      const isMicroRide = !!state.playerVehicle?.spec?.isMicro;
+      if (!state.playerVehicle || isMicroRide) charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+      charMgr.setFirstPersonVisible?.(state.firstPerson);
+    } catch { /* avatar not ready */ }
   }
 }
 
@@ -1971,10 +2023,93 @@ window.GraveGainGame.damagePlayer = (dmg) => {
 };
 window.GraveGainGame.tryInterior = () => tryInteriorPortal();
 window.GraveGainGame.teleport = (x, y, z) => {
-  if (state.playerVehicle) state.playerVehicle = null;
+  if (state.playerVehicle) {
+    try { vehicleMgr.cancelAutopilot(state.playerVehicle, true); } catch (e) { /* noop */ }
+    try { vehicleMgr.setCockpitView(state.playerVehicle, true); } catch (e) { /* noop */ }
+    state.playerVehicle = null;
+  }
   state.playerPos.set(Number(x) || 0, Number.isFinite(y) ? y : 0.2, Number(z) || 0);
   state.playerVel.set(0, 0, 0);
   return getTelemetrySnapshot();
+};
+window.GraveGainGame.autopilotState = () => {
+  const v = state.playerVehicle;
+  if (!v) return { inVehicle: false };
+  return {
+    inVehicle: true, type: v.spec.id, speed: +Math.abs(v.speed || 0).toFixed(1),
+    autopilot: !!v.autopilot, route: !!v.autopilotRoute,
+    routeLabel: v.autopilotRoute?.label || null,
+    routeNodes: v.autopilotRoute?.nodes?.length || 0,
+    routeIdx: v.autopilotRoute?.idx || 0,
+    routeHead: (v.autopilotRoute?.nodes || []).slice(0, 6).map((n) => [Math.round(n.x), Math.round(n.z)]),
+    cockpit: !!v.cockpit, shellHidden: !!v._shellHidden,
+    firstPerson: !!state.firstPerson,
+  };
+};
+window.GraveGainGame.setWaypoint = (x, z, name = 'DEBUG WPT') => {
+  selectMapWaypoint({ x: Number(x) || 0, z: Number(z) || 0, name });
+  return getActiveWaypoint();
+};
+window.GraveGainGame.toggleAutopilot = () => { toggleWaypointAutopilot(); return window.GraveGainGame.autopilotState(); };
+window.GraveGainGame.arrestState = () => ({
+  wanted: state.wanted, heatState: state.heatState,
+  grabbed: !!(state.arrestOfficer && !state.playerVehicle),
+  cuffT: +((state.cuffTimer || 0).toFixed(2)),
+  escape: Math.round(state.arrestEscape || 0),
+  contact: +((state.arrestTime || 0).toFixed(2)),
+  hp: state.hp, bustedCd: +((state.bustedCooldown || 0).toFixed(1)),
+  offD: (() => {
+    try {
+      const o = state.arrestOfficer;
+      if (!o || !o.pos) return -1;
+      return +Math.hypot(o.pos.x - state.playerPos.x, o.pos.z - state.playerPos.z).toFixed(2);
+    } catch (e) { return -2; }
+  })(),
+  copsNear: (() => {
+    try { return (charMgr.cops || []).filter((c) => c.active && Math.hypot(c.pos.x - state.playerPos.x, c.pos.z - state.playerPos.z) < 12).length; } catch (e) { return -1; }
+  })(),
+});
+window.GraveGainGame.debugGrab = () => {
+  try {
+    addWanted(Math.max(3, state.wanted));
+    const cop = charMgr.spawnCopAt?.(state.playerPos.x + 1.5, state.playerPos.z, 70, (c) => handleNpcVoice(c, 'cop'));
+    return { spawned: !!cop, ...window.GraveGainGame.arrestState() };
+  } catch (e) { return { spawned: false, err: String(e && e.message || e).slice(0, 120) }; }
+};
+window.GraveGainGame.nearVehicles = (radius = 40) => {
+  try {
+    const out = [];
+    for (const v of vehicleMgr.vehicles) {
+      const d = Math.hypot(v.pos.x - state.playerPos.x, v.pos.z - state.playerPos.z);
+      if (d <= radius) out.push({ type: v.spec.id, x: Math.round(v.pos.x * 10) / 10, z: Math.round(v.pos.z * 10) / 10, d: Math.round(d * 10) / 10, driver: v.driver || null });
+    }
+    out.sort((a, b) => a.d - b.d);
+    return out.slice(0, 12);
+  } catch (e) { return []; }
+};
+window.GraveGainGame.skyProbe = () => (typeof skySys !== 'undefined' && skySys.debugSky ? skySys.debugSky() : null);
+window.GraveGainGame.setSkyGroup = (group, on) => (typeof skySys !== 'undefined' && skySys.setSkyGroupVisible ? skySys.setSkyGroupVisible(group, !!on) : -1);
+window.GraveGainGame.skyDbgTick = () => (typeof window !== 'undefined' ? window.__skyDbg || null : null);
+window.GraveGainGame.highMeshes = (minY = 40, cap = 400) => {
+  try {
+    const out = [];
+    for (const m of scene.meshes) {
+      if (!m || !m.position) continue;
+      let wx = 0, wy = -1e9, wz = 0;
+      try {
+        const ap = m.getAbsolutePosition ? m.getAbsolutePosition() : m.position;
+        wx = ap.x; wy = ap.y; wz = ap.z;
+      } catch (e) { continue; }
+      if (!(wy >= minY)) continue;
+      let name = '';
+      try { name = m.name || ''; } catch (e) { name = '?'; }
+      let on = false;
+      try { on = m.isEnabled(); } catch (e) { on = false; }
+      out.push({ n: name, on, p: [Math.round(wx), Math.round(wy), Math.round(wz)] });
+      if (out.length >= cap) break;
+    }
+    return out;
+  } catch (e) { return []; }
 };
 window.GraveGainGame.droneCensus = () => ({
   charActive: (charMgr.drones || []).filter((d) => d.active).length,
@@ -2105,6 +2240,23 @@ function handlePhoneStopped() {
   showBanner('WITNESS SILENCED', '#94a3b8', 2.2);
 }
 
+let arrestMeter = null;
+let arrestMeterFill = null;
+let arrestMeterEscape = null;
+function ensureArrestMeter() {
+  if (!arrestMeter) {
+    arrestMeter = document.createElement('div');
+    arrestMeter.id = 'arrest-meter';
+    arrestMeter.style.cssText = 'position:fixed;left:50%;bottom:17%;transform:translateX(-50%);width:min(420px,72vw);padding:8px 12px 10px;background:rgba(2,6,23,0.82);border:1px solid #f97316;border-radius:10px;z-index:60;pointer-events:none;font:600 11px/1.2 sans-serif;color:#fdba74;letter-spacing:0.08em;display:none;';
+    arrestMeter.innerHTML = '<div id="arrest-meter-label">GRABBED — MASH MOVE / PUNCH TO BREAK FREE</div>'
+      + '<div style="height:8px;background:#1e293b;border-radius:4px;margin-top:6px;overflow:hidden;"><div id="arrest-meter-cuff" style="height:100%;width:0%;background:#ef4444;"></div></div>'
+      + '<div style="height:8px;background:#1e293b;border-radius:4px;margin-top:4px;overflow:hidden;"><div id="arrest-meter-escape" style="height:100%;width:0%;background:#22d3ee;"></div></div>';
+    document.body.appendChild(arrestMeter);
+    arrestMeterFill = arrestMeter.querySelector('#arrest-meter-cuff');
+    arrestMeterEscape = arrestMeter.querySelector('#arrest-meter-escape');
+  }
+  return arrestMeter;
+}
 let bustOverlay = null;
 function ensureBustOverlay() {
   if (!bustOverlay) {
@@ -2515,6 +2667,7 @@ function advanceTraversal(dt) {
 }
 
 function toggleVehicle() {
+  if (state.vehicleCinematic) return; // locked during cinematic enter/exit/hijack
   if (state.playerVehicle) {
     const v = state.playerVehicle;
     if (state.taxiJob?.vehicle === v) {
@@ -2522,41 +2675,12 @@ function toggleVehicle() {
       state.taxiJob = null;
       showBanner('CYBER-CAB FARE CANCELLED · VEHICLE LEFT', '#94a3b8', 2.5);
     }
-    v.driver = null;
-    v.occupied = false;
-    v.clickFlightTarget = null;
-    state.playerVehicle = null;
-    // Slice 5: exit stores the 2.2m side transform; the engine stays bound for 8s.
-    state.lastExitVehicle = v.id;
-    state.lastExitTimer = 8;
-    noteCurrentCar(v);
-    const exitX = v.pos.x - Math.cos(v.rotY) * 2.2;
-    const exitZ = v.pos.z + Math.sin(v.rotY) * 2.2;
-    const surfaceY = city.getSurfaceHeight ? city.getSurfaceHeight(exitX, exitZ, v.pos.y, 0.7) : 0;
-    const exitY = Math.max(surfaceY + 0.12, v.pos.y - 0.35);
-    state.playerPos.set(exitX, exitY, exitZ);
-    state.playerVel.set(0, 0, 0);
-    state.playerGrounded = exitY <= surfaceY + 0.25;
-    city.resolveCircleCollision(state.playerPos, 0.7, 1.8);
-    feel.coyoteTimer = 0;
-    feel.jumpBufferTimer = 0;
-    feel.wasJumpHeld = keys.has('Space') || touchState.ascend;
-    camTransition = 0.25;
-    charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
-    charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
-    try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
-    // Reset any micro-rider pose (board/scoot/hover lean) back to neutral.
-    {
-      const r = charMgr.playerAvatar;
-      r.root.rotation.z = 0;
-      r.root.rotation.x = 0; // crash tumble writes pitch; dismount must level it
-      r.torso.rotation.set(0, 0, 0);
-      r.armL.rotation.set(0, 0, 0);
-      r.armR.rotation.set(0, 0, 0);
-      r.legL.rotation.set(0, 0, 0);
-      r.legR.rotation.set(0, 0, 0);
+    // Micros: instant step-off (mountT already handles stance). Enclosed cars: door cinematic.
+    if (v.spec.isMicro) {
+      completeVehicleExit(v, true);
+      return;
     }
-    audio.playCarDoor();
+    beginExitCinematic(v);
     return;
   }
   const v = vehicleMgr.findNearestVehicle(state.playerPos, 7.2);
@@ -2564,6 +2688,79 @@ function toggleVehicle() {
   if (state.hotwire && state.hotwire.vid === v.id) return; // hotwire already running — let it finish
   cancelReload(WEAPONS[state.weaponIdx]); // no reloading behind the wheel
   tryEnterVehicle(v);
+}
+
+function resetAvatarNeutralPose() {
+  const r = charMgr.playerAvatar;
+  if (!r) return;
+  r.root.rotation.z = 0;
+  r.root.rotation.x = 0;
+  try {
+    r.torso.rotation.set(0, 0, 0);
+    r.armL.rotation.set(0, 0, 0);
+    r.armR.rotation.set(0, 0, 0);
+    r.legL.rotation.set(0, 0, 0);
+    r.legR.rotation.set(0, 0, 0);
+  } catch { /* rig partial */ }
+}
+
+function completeVehicleExit(v, playDoor = true) {
+  v.driver = null;
+  v.occupied = false;
+  v.clickFlightTarget = null;
+  try { vehicleMgr.cancelAutopilot(v, true); } catch (e) { /* noop */ }
+  try { vehicleMgr.setCockpitView(v, true); } catch (e) { /* noop */ }
+  try { vehicleMgr.setDoorOpen?.(v, -1, 0); vehicleMgr.setDoorOpen?.(v, 1, 0); } catch { /* ok */ }
+  state.playerVehicle = null;
+  state.lastExitVehicle = v.id;
+  state.lastExitTimer = 8;
+  noteCurrentCar(v);
+  const door = resolveCinematicDoor(v, -1);
+  const exitX = door.x;
+  const exitZ = door.z;
+  const exitY = door.y;
+  const surfaceY = exitY - PLAYER_FOOT_CLEARANCE;
+  state.playerPos.set(exitX, exitY, exitZ);
+  state.playerVel.set(0, 0, 0);
+  state.playerGrounded = exitY <= surfaceY + 0.25;
+  city.resolveCircleCollision(state.playerPos, 0.7, 1.8);
+  feel.coyoteTimer = 0;
+  feel.jumpBufferTimer = 0;
+  feel.wasJumpHeld = keys.has('Space') || touchState.ascend;
+  camTransition = 0.25;
+  charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
+  charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+  try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
+  resetAvatarNeutralPose();
+  if (playDoor) audio.playCarDoor();
+}
+
+function beginExitCinematic(v) {
+  const seat = resolveCinematicSeat(v);
+  const door = resolveCinematicDoor(v, -1);
+  // Release drive control immediately; cinematic owns the avatar until feet plant.
+  v.driver = null;
+  v.occupied = false;
+  v.clickFlightTarget = null;
+  try { vehicleMgr.cancelAutopilot(v, true); } catch (e) { /* noop */ }
+  try { vehicleMgr.setCockpitView(v, true); } catch (e) { /* noop */ }
+  state.playerVehicle = null;
+  state.lastExitVehicle = v.id;
+  state.lastExitTimer = 8;
+  noteCurrentCar(v);
+  state.playerVel.set(0, 0, 0);
+  feel.onFootVx = 0;
+  feel.onFootVz = 0;
+  charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
+  try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* ok */ }
+  audio.playCarDoor();
+  try { vehicleMgr.setDoorOpen?.(v, -1, 1); } catch { /* ok */ }
+  state.vehicleCinematic = createExitCinematic(v, {
+    x: door.x, y: door.y, z: door.z,
+    seatX: seat.x, seatY: seat.y, seatZ: seat.z,
+  });
+  state.playerPos.set(seat.x, seat.y, seat.z);
+  charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
 }
 
 // Slice 5: occupied + speed<6 + 3m on-foot hijack path; owned-memory skips hotwire,
@@ -2819,11 +3016,15 @@ function tryBuyCustomAtGarage(v, offerId, paintRGB) {
 }
 
 function tryEnterVehicle(v) {
+  if (state.vehicleCinematic) return;
   const dist = Math.hypot(v.pos.x - state.playerPos.x, v.pos.z - state.playerPos.z);
   const occupied = v.driver === 'ai' || v.driver === 'police' || (v.occupied && v.driver);
   const speed = Math.abs(v.speed || 0);
+  const wasPolice = !!v.spec.isPolice;
+  const isMicro = !!v.spec.isMicro;
+
   if (occupied) {
-    // On-foot hijack path: close, slow, outside the car.
+    // On-foot hijack path: close, slow, outside the car — then cinematic.
     if (dist > 3) {
       showBanner('TOO FAR — GET WITHIN 3M TO HIJACK', '#f97316', 2.0);
       return;
@@ -2832,48 +3033,145 @@ function tryEnterVehicle(v) {
       showBanner('TOO FAST — WAIT FOR THE VEHICLE TO SLOW BELOW 6', '#f97316', 2.0);
       return;
     }
-    charMgr.alertCivilians(state.playerPos, 26, 'hijack');
-    if (v.driverEntity) charMgr.ejectDriver(v.driverEntity, v);
-    if (v.hasPassenger) {
-      v.hasPassenger = false;
-      charMgr.ejectPassenger(v, state.playerPos, state.time);
+    if (isMicro) {
+      // Step-on rides: keep instant jack (no door), still pay + heat.
+      applyHijackRewards(v);
+      if (v.driverEntity) {
+        try { charMgr.ejectDriver(v.driverEntity, v); } catch { /* ok */ }
+      }
+      v.driver = null;
+      v.occupied = false;
+      v.driverEntity = null;
+      finishEnterVehicle(v, wasPolice, true);
+      return;
     }
-    v.driver = null;
-    v.occupied = false;
-    v.driverEntity = null;
-    state.playerStats.hijacks++;
-    const jackPay = economyPayout(ECONOMY.jackPayout, 48);
-    addCash(jackPay);
-    audio.playCash();
-    saveProgress();
-    showBanner(`HIJACK! +₡${jackPay} · WITNESSES MAY TALK`, '#ef4444', 2.8);
+    beginHijackCinematic(v, wasPolice);
+    return;
   }
-  const wasPolice = v.spec.isPolice;
+
   const owned = isOwnedVehicle(v);
   if (!owned && !wasPolice) {
-    // New vehicle: spec hotwireTime (1.2s default); step-on rides skip it.
+    // Empty unowned: hotwire progress (micros with hwDur<=0 skip straight in).
     const hwDur = v.spec.hotwireTime ?? 1.2;
     if (hwDur <= 0) {
-      finishEnterVehicle(v, wasPolice, occupied);
+      beginEnterCinematicOrFinish(v, wasPolice, false);
       return;
     }
     state.hotwire = { vid: v.id, t: 0, dur: hwDur };
     showBanner('HOTWIRING… HOLD STILL — DAMAGE CANCELS', '#facc15', 1.6);
     return;
   }
-  finishEnterVehicle(v, wasPolice, occupied);
+  beginEnterCinematicOrFinish(v, wasPolice, false);
 }
 
+function applyHijackRewards(v) {
+  charMgr.alertCivilians(state.playerPos, 26, 'hijack');
+  if (v.hasPassenger) {
+    v.hasPassenger = false;
+    try { charMgr.ejectPassenger(v, state.playerPos, state.time); } catch { /* ok */ }
+  }
+  state.playerStats.hijacks++;
+  const jackPay = economyPayout(ECONOMY.jackPayout, 48);
+  addCash(jackPay);
+  audio.playCash();
+  saveProgress();
+  showBanner(`HIJACK! +₡${jackPay} · WITNESSES MAY TALK`, '#ef4444', 2.8);
+}
+
+function ensureHijackDriverEntity(v) {
+  let ent = v.driverEntity;
+  if (ent && ent.rig && ent.pos) return ent;
+  try {
+    ent = charMgr.spawnDriver(v);
+    v.driverEntity = ent;
+    return ent;
+  } catch {
+    return ent && ent.pos ? ent : null;
+  }
+}
+
+function beginHijackCinematic(v, wasPolice) {
+  cancelHotwireSilent();
+  // Freeze the ride so the door/yank sequence isn't chasing traffic.
+  v.ai = false;
+  v.speed = 0;
+  try { v.vel?.set?.(0, 0, 0); } catch { /* ok */ }
+  feel.onFootVx = 0;
+  feel.onFootVz = 0;
+  state.playerVel.set(0, 0, 0);
+  try { vehicleMgr.setDoorOpen?.(v, -1, 0); } catch { /* ok */ }
+  audio.playCarDoor();
+  const cin = createHijackCinematic(v, { wasPolice });
+  cin.startX = state.playerPos.x;
+  cin.startY = state.playerPos.y;
+  cin.startZ = state.playerPos.z;
+  state.vehicleCinematic = cin;
+  showBanner('HIJACKING…', '#ef4444', 1.4);
+}
+
+function beginEnterCinematicOrFinish(v, wasPolice, wasOccupied) {
+  if (v.spec.isMicro) {
+    finishEnterVehicle(v, wasPolice, wasOccupied);
+    return;
+  }
+  cancelHotwireSilent();
+  feel.onFootVx = 0;
+  feel.onFootVz = 0;
+  state.playerVel.set(0, 0, 0);
+  try { vehicleMgr.setDoorOpen?.(v, -1, 0); } catch { /* ok */ }
+  audio.playCarDoor();
+  const cin = createEnterCinematic(v, { wasPolice, wasOccupied });
+  cin.startX = state.playerPos.x;
+  cin.startY = state.playerPos.y;
+  cin.startZ = state.playerPos.z;
+  state.vehicleCinematic = cin;
+}
+
+function cancelHotwireSilent() {
+  state.hotwire = null;
+}
+
+// Self-driving: ground cars route the road graph, flyers fly direct.
+// Any manual drive input disengages (handled in the vehicle update).
+function toggleWaypointAutopilot() {
+  if (!state.started || state.mapOpen || state.paused || state.helpOpen || state.photoOpen) return;
+  const v = state.playerVehicle;
+  if (!v || v.spec.isMicro) {
+    showBanner(v ? 'OPEN RIDES HAVE NO AUTOPILOT — TAKE A CAR OR SPINNER' : 'NO VEHICLE LINKED · PRESS F NEAR A CAR', '#94a3b8', 2.2);
+    return;
+  }
+  if (v.autopilotRoute || (v.spec.canFly && v.autopilot)) {
+    vehicleMgr.cancelAutopilot(v);
+    showBanner('AUTOPILOT OFF — MANUAL CONTROL', '#94a3b8', 1.8);
+    return;
+  }
+  const wp = getActiveWaypoint();
+  if (!wp) {
+    showBanner('NO WAYPOINT — SET ONE ON THE MAP (M)', '#f97316', 2.6);
+    return;
+  }
+  const label = wp.label || 'WAYPOINT';
+  const route = vehicleMgr.setAutopilotDestination(v, wp.x, wp.z, label);
+  if (route) {
+    showBanner(v.spec.canFly ? `AUTOPILOT ENGAGED → FLYING TO ${label}` : `AUTOPILOT ENGAGED → DRIVING TO ${label} · ANY INPUT DISENGAGES`, '#22d3ee', 3.2);
+    audio.playUiClick?.();
+  } else {
+    showBanner('AUTOPILOT FAILED — NO ROAD ROUTE TO TARGET', '#ef4444', 2.6);
+  }
+}
 function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
   state.hotwire = null;
+  state.vehicleCinematic = null;
   if (state.dialogueOpen) closeNpcDialogue(); // entering a ride ends street talk
   vehicleLook.yaw = 0;
   vehicleLook.pitch = 0;
   vehicleLook.idle = 0;
   feel.traversal = null;
+  try { vehicleMgr.setDoorOpen?.(v, -1, 0); vehicleMgr.setDoorOpen?.(v, 1, 0); } catch { /* ok */ }
   v.driver = 'player';
   v.ai = false;
   v.occupied = true;
+  v.driverEntity = null;
   state.playerVehicle = v;
   if (v.spec.canFly && !v.spec.allowDriveby && document.pointerLockElement === canvas) {
     document.exitPointerLock();
@@ -2911,6 +3209,9 @@ function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
       } catch { /* cosmetic only */ }
     }
   }
+  // Enclosed rides stream their cockpit interior on entry (close-range
+  // streaming keeps it resident; micros are open rides and skip it).
+  try { vehicleMgr.ensureCockpit(v); } catch (e) { /* cosmetic only */ }
   // Micro rides keep the avatar visible (standing on the rider mount); cars hide it.
   const isMicroRide = !!v.spec.isMicro;
   charMgr.playerAvatar.root.setEnabled(isMicroRide ? (!state.firstPerson) : false);
@@ -2927,11 +3228,179 @@ function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
   if (wasPolice || wasOccupied) charMgr.witnessCrime(state.playerPos.x, state.playerPos.z, wasPolice ? 'grandtheft' : 'hijack');
 }
 
-// Slice 5: damage cancels an in-progress hotwire.
+// Slice 5: damage cancels an in-progress hotwire (cinematic hijack is not cancelled by damage).
 function cancelHotwire() {
   if (!state.hotwire) return;
   state.hotwire = null;
   showBanner('HOTWIRE INTERRUPTED — TAKE COVER AND RETRY', '#ef4444', 2.2);
+}
+
+function lerp3(ax, ay, az, bx, by, bz, t, out) {
+  const k = smooth01(t);
+  out.x = ax + (bx - ax) * k;
+  out.y = ay + (by - ay) * k;
+  out.z = az + (bz - az) * k;
+  return out;
+}
+
+/** Foot plant beside a vehicle door — always drapes to city surface (pads/roads are not y≈0). */
+function resolveCinematicDoor(v, side = -1) {
+  const fromMgr = vehicleMgr.getDoorWorld?.(v, side);
+  if (fromMgr) return fromMgr;
+  const x = v.pos.x - Math.cos(v.rotY) * 2.2 * (side < 0 ? 1 : -1);
+  const z = v.pos.z + Math.sin(v.rotY) * 2.2 * (side < 0 ? 1 : -1);
+  const hint = Number.isFinite(v.pos?.y) ? v.pos.y : state.playerPos.y;
+  const y = (city.getSurfaceHeight ? city.getSurfaceHeight(x, z, hint, 0.55) : hint) + PLAYER_FOOT_CLEARANCE;
+  return { x, y, z };
+}
+
+/** Driver seat / hip mount — follows vehicle (terrain-draped); never hardcodes y≈0.15. */
+function resolveCinematicSeat(v) {
+  const fromMgr = vehicleMgr.getSeatWorld?.(v);
+  if (fromMgr) return fromMgr;
+  const hint = Number.isFinite(v.pos?.y) ? v.pos.y : state.playerPos.y;
+  return {
+    x: v.pos.x,
+    y: hint + (v.spec?.h || 1.2) * 0.55,
+    z: v.pos.z,
+  };
+}
+
+/** Per-frame cinematic hijack / enter / exit. Returns true while active (locks foot control). */
+function updateVehicleCinematic(dt) {
+  const cin = state.vehicleCinematic;
+  if (!cin) return false;
+  const v = vehicleMgr.vehicles.find((car) => car.id === cin.vid);
+  if (!v) {
+    // Vehicle despawned mid-cin — drop lock cleanly.
+    if (cin.ejected?._hijackRagdoll) {
+      try { finishHijackRagdoll(cin.ejected, 'flee', 7); } catch { clearRagdoll(cin.ejected); }
+    }
+    state.vehicleCinematic = null;
+    return false;
+  }
+
+  // Keep the target parked for the whole cin (AI already cleared on hijack start).
+  if (cin.mode !== 'exit') {
+    v.speed = 0;
+    try { v.vel?.set?.(0, 0, 0); } catch { /* ok */ }
+  }
+  const step = stepVehicleCinematic(cin, dt);
+  const door = resolveCinematicDoor(v, cin.doorSide);
+  const seat = resolveCinematicSeat(v);
+  const avatar = charMgr.playerAvatar;
+  const showAvatar = !state.firstPerson;
+  if (avatar?.root) avatar.root.setEnabled(showAvatar);
+
+  if (cin.mode === 'exit') {
+    try { vehicleMgr.setDoorOpen?.(v, -1, 1); } catch { /* ok */ }
+    const fromX = cin.seatX ?? seat.x;
+    const fromY = cin.seatY ?? seat.y;
+    const fromZ = cin.seatZ ?? seat.z;
+    if (cin.phase === CIN_PHASE.EXIT_DOOR) {
+      state.playerPos.set(fromX, fromY, fromZ);
+      poseExitVehicle(avatar, step.phaseT * 0.35, { doorSide: -1, rise: 0.4 });
+    } else if (cin.phase === CIN_PHASE.EXIT_STEP || cin.phase === CIN_PHASE.DONE) {
+      lerp3(fromX, fromY, fromZ, cin.exitX, cin.exitY, cin.exitZ, step.phaseT, state.playerPos);
+      poseExitVehicle(avatar, 0.35 + step.phaseT * 0.65, { doorSide: -1, rise: 1 });
+    }
+    if (avatar?.root) {
+      avatar.root.position.copyFrom(state.playerPos);
+      avatar.root.rotation.y = v.rotY + Math.PI * 0.5;
+    }
+    if (step.done) {
+      try { vehicleMgr.setDoorOpen?.(v, -1, 0); } catch { /* ok */ }
+      state.playerPos.set(cin.exitX, cin.exitY, cin.exitZ);
+      city.resolveCircleCollision(state.playerPos, 0.7, 1.8);
+      state.playerGrounded = true;
+      camTransition = 0.25;
+      resetAvatarNeutralPose();
+      if (avatar?.root) {
+        avatar.root.position.copyFrom(state.playerPos);
+        avatar.root.setEnabled(!state.firstPerson);
+      }
+      try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* ok */ }
+      state.vehicleCinematic = null;
+    }
+    return true;
+  }
+
+  // Enter / hijack shared door + seat path.
+  if (cin.phase === CIN_PHASE.DOOR_OPEN) {
+    try { vehicleMgr.setDoorOpen?.(v, -1, step.phaseT); } catch { /* ok */ }
+    const approach = vehicleMgr.getDoorWorld?.(v, -1) || door;
+    const sx = cin.startX ?? state.playerPos.x;
+    const sy = cin.startY ?? state.playerPos.y;
+    const sz = cin.startZ ?? state.playerPos.z;
+    lerp3(sx, sy, sz, approach.x, Math.max(approach.y, door.y), approach.z, step.phaseT, state.playerPos);
+    poseEnterVehicle(avatar, step.phaseT * 0.4, { doorSide: -1, seatBias: 0.2 });
+  }
+
+  if (cin.mode === 'hijack') {
+    if (cin.phase === CIN_PHASE.YANK || (step.phaseChanged && cin.phase === CIN_PHASE.YANK)) {
+      try { vehicleMgr.setDoorOpen?.(v, -1, 1); } catch { /* ok */ }
+      if (!cin.rewardsApplied) {
+        applyHijackRewards(v);
+        cin.rewardsApplied = true;
+      }
+      if (!cin.yankDone) {
+        const ent = ensureHijackDriverEntity(v);
+        if (ent) {
+          try { charMgr.ejectDriver(ent, v); } catch { /* ok */ }
+          cin.ejected = ent;
+          // Place at draped door foot before ragdoll impulse (never assume y≈0).
+          ent.pos.set(door.x, door.y, door.z);
+          try { ent.rig?.root?.position?.copyFrom?.(ent.pos); } catch { /* ok */ }
+        }
+        v.driver = null;
+        v.occupied = false;
+        v.driverEntity = null;
+        cin.yankDone = true;
+      }
+      poseEnterVehicle(avatar, 0.35 + step.phaseT * 0.15, { doorSide: -1, seatBias: 0.25 });
+    }
+    if (cin.phase === CIN_PHASE.RAGDOLL) {
+      try { vehicleMgr.setDoorOpen?.(v, -1, 1); } catch { /* ok */ }
+      if (!cin.ragdollStarted && cin.ejected) {
+        // Re-snap ejectee to current draped door before Verlet launch.
+        const foot = resolveCinematicDoor(v, -1);
+        cin.ejected.pos.set(foot.x, foot.y, foot.z);
+        try { cin.ejected.rig?.root?.position?.copyFrom?.(cin.ejected.pos); } catch { /* ok */ }
+        // state='down' so characters.js stepRagdollPhysics advances the Verlet body.
+        applyHijackThrowRagdoll(cin.ejected, v, 17);
+        cin.ragdollStarted = true;
+      }
+      poseEnterVehicle(avatar, 0.45, { doorSide: -1, seatBias: 0.3 });
+      state.playerPos.set(door.x, door.y, door.z);
+    }
+  }
+
+  if (cin.phase === CIN_PHASE.ENTER) {
+    try { vehicleMgr.setDoorOpen?.(v, -1, 1 - step.phaseT * 0.35); } catch { /* ok */ }
+    lerp3(door.x, door.y, door.z, seat.x, seat.y, seat.z, step.phaseT, state.playerPos);
+    poseEnterVehicle(avatar, 0.45 + step.phaseT * 0.4, { doorSide: -1, seatBias: 0.85 });
+  }
+  if (cin.phase === CIN_PHASE.SIT) {
+    try { vehicleMgr.setDoorOpen?.(v, -1, Math.max(0, 0.65 - step.phaseT)); } catch { /* ok */ }
+    state.playerPos.set(seat.x, seat.y, seat.z);
+    poseEnterVehicle(avatar, 0.85 + step.phaseT * 0.15, { doorSide: -1, seatBias: 1 });
+  }
+
+  if (avatar?.root) {
+    avatar.root.position.copyFrom(state.playerPos);
+    avatar.root.rotation.y = v.rotY;
+  }
+
+  if (step.done) {
+    if (cin.ejected?._hijackRagdoll || cin.ejected?.ragdoll?.active) {
+      try { finishHijackRagdoll(cin.ejected, 'cower', 6); } catch { /* ok */ }
+    }
+    const wasOcc = !!cin.wasOccupied;
+    const wasPol = !!cin.wasPolice;
+    state.vehicleCinematic = null;
+    finishEnterVehicle(v, wasPol, wasOcc);
+  }
+  return true;
 }
 
 let mobileAutoAim = false;
@@ -4611,6 +5080,8 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
     if (!tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
+  } else if (code === 'KeyX' && !e.repeat) {
+    toggleWaypointAutopilot();
   } else if (code === 'KeyV' || code === 'KeyC') {
     state.firstPerson = !state.firstPerson;
     camTransition = 0.25;
@@ -4974,6 +5445,7 @@ function setPhoneTab(tab) {
   const next = valid.includes(tab) ? tab : 'fleet';
   if (state.phoneTab === next) { applyPhoneTab(); return; }
   state.phoneTab = next;
+  nudgePhoneHand({ swipe: 'auto', glitch: 0.5 });
   applyPhoneTab();
   try { audio.playUiHover?.(); } catch { /* cue is best-effort */ }
   saveProgress();
@@ -5515,6 +5987,44 @@ document.getElementById('btn-radio').addEventListener('click', () => {
   const dj = funnyReady() ? pickFunnyRadio() : '';
   showBanner(dj || `RADIO: ${st.name}`, '#a78bfa', dj ? 3.4 : 2.0);
 });
+// Retinal-implant hand gestures: the FP hands swipe/tap the eye-projector
+// whenever the player works the phone or inventory UI.
+let phoneSwipeDir = 1;
+function nudgePhoneHand({ tap = 0, swipe = 0, glitch = 0, cssPulse = true } = {}) {
+  if (!state.started) return;
+  if (!(state.phoneOpen || state.hypercubeOpen)) return;
+  if (tap) state.phoneTap = Math.max(state.phoneTap || 0, Math.min(1, tap));
+  if (swipe) {
+    phoneSwipeDir = swipe < 0 ? -1 : 1;
+    // Alternate swipe direction so back-and-forth browsing reads as gestures.
+    if (swipe === 'auto') phoneSwipeDir = (phoneSwipeDir || 1) > 0 ? -1 : 1;
+    state.phoneSwipe = swipe === 'auto' ? phoneSwipeDir : Math.max(-1, Math.min(1, swipe));
+  }
+  if (glitch) state.phoneGlitch = Math.max(state.phoneGlitch || 0, Math.min(1, glitch));
+  if (cssPulse) {
+    for (const sel of ['#phone-modal .phone-shell', '#hypercube-panel']) {
+      const el = document.querySelector(sel);
+      if (!el || el.classList.contains('hidden')) continue;
+      el.classList.remove('glitching');
+      void el.offsetWidth;
+      el.classList.add('glitching');
+      setTimeout(() => el.classList.remove('glitching'), 450);
+    }
+  }
+}
+// Mouse travel over either implant UI reads as a hand swipe (throttled).
+document.addEventListener('mousemove', (e) => {
+  if (!state.started || state.paused) return;
+  if (!state.phoneOpen && !state.hypercubeOpen) return;
+  if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+  if (state.time - (state.phoneLastGesture || -99) < 0.18) return;
+  state.phoneLastGesture = state.time;
+  nudgePhoneHand({ swipe: 'auto', glitch: 0.3, cssPulse: false });
+}, { passive: true });
+// Taps / selections punch harder.
+phoneModal?.addEventListener('click', () => nudgePhoneHand({ tap: 1, glitch: 0.6 }));
+ui.hypercubePanel?.addEventListener('click', () => nudgePhoneHand({ tap: 1, glitch: 0.6 }));
+
 // Smartphone wiring (U key + touch button; live world, guarded cues).
 document.getElementById('btn-hypercube')?.addEventListener('click', () => toggleHypercube());
 document.getElementById('hypercube-close')?.addEventListener('click', () => toggleHypercube(false));
@@ -5902,7 +6412,7 @@ engine.runRenderLoop(() => {
     : district.weatherBias === 'solar_haze' || district.weatherBias === 'ash_amber' ? 0.00038 : 0;
   districtHaze += (hazeTarget - districtHaze) * atmosphereBlend;
   stormCover += ((worldSys.isRaining() ? 1 : 0) - stormCover) * atmosphereBlend;
-  city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover);
+  city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover, camera.position.y, isIndoors());
   city.update(state.time, dt, camera.position, isSoftwareGL ? 0 : Math.max(0, 3 - renderScaleIndex));
   try { gunShopSys.update(state.time); } catch { /* ignore */ }
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
@@ -5977,13 +6487,30 @@ engine.runRenderLoop(() => {
   touchState.jumpPressed = false;
 
   // Slice 4: BUSTED / FLATLINED freeze — ignore all controls while the fade / death cam holds.
-  if (state.bustFreeze > 0 || state.flatlineTimer > 0) {
+  // Cuffed-kneel also locks input until booking.
+  if (state.bustFreeze > 0 || state.flatlineTimer > 0 || state.cuffTimer > 0) {
     for (const k of Object.keys(controls)) controls[k] = false;
   }
+  // Cockpit dash compass: live waypoint for the current ride (null on foot).
+  try {
+    controls.autopilotWp = (state.playerVehicle && state.playerVehicle.cockpit) ? (getActiveWaypoint() || null) : null;
+  } catch (e) { controls.autopilotWp = null; }
 
   // ---- Update Player (On-Foot OR Driving) ----
   let onFootSpeed = 0;
-  if (state.playerVehicle) {
+  const cinActive = updateVehicleCinematic(dt);
+  if (cinActive) {
+    feel.onFootVx = 0;
+    feel.onFootVz = 0;
+    state.isSprinting = false;
+    state.fireCd = Math.max(0, state.fireCd - dt);
+    // Lock swim off during enter/exit/hijack so mid-cinematic never "drowns".
+    try { charMgr.updateSwimState?.(false); } catch { /* ok */ }
+    feel.swimWasInWater = false;
+    feel.swimDiveBlend = 0;
+    feel.swimSurgeBlend = 0;
+    try { tickHumanPresence(charMgr.playerAvatar, state.time, dt, 0.7); } catch { /* ok */ }
+  } else if (state.playerVehicle) {
     const v = state.playerVehicle;
     state.playerPos.copyFrom(v.pos);
     if (v.spec.allowDriveby) { // drive-by aim: base = ride heading, rider aims with look offset
@@ -5995,6 +6522,8 @@ engine.runRenderLoop(() => {
     feel.onFootVx = 0;
     feel.onFootVz = 0;
     state.isSprinting = false;
+    try { charMgr.updateSwimState?.(false); } catch { /* ok */ }
+    feel.swimWasInWater = false;
     {
       const buffs = getFoodBuffs();
       state.stamina = Math.min(MAX_STAMINA, state.stamina + STAMINA_REGEN_PER_SECOND * (buffs.staminaRegen || 1) * dt);
@@ -6030,16 +6559,49 @@ engine.runRenderLoop(() => {
       }
     }
   } else {
-    // On-Foot Movement with snappy acceleration & deceleration
+    // On-Foot Movement with snappy acceleration & deceleration (+ swimming)
     const moveZ = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
     const moveX = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
     const moving = moveZ !== 0 || moveX !== 0;
     const foodBuffs = getFoodBuffs();
+
+    // Water probe every foot-control frame (Potomac / canal / basin / reflecting pool).
+    const waterInfo = (typeof city.isWaterAt === 'function')
+      ? city.isWaterAt(state.playerPos.x, state.playerPos.z)
+      : { inWater: false, bankPos: null };
+    const inWater = !!waterInfo.inWater;
+    if (inWater && waterInfo.bankPos) {
+      if (!feel.swimLastBank) feel.swimLastBank = waterInfo.bankPos.clone();
+      else feel.swimLastBank.copyFrom(waterInfo.bankPos);
+    }
+    if (inWater && !feel.swimWasInWater) {
+      feel.swimEnterT = SWIM.ENTER_SEC;
+      // Dampen hard falls into the Potomac so entry feels buoyant, not a slam.
+      if (state.playerVel.y < -4) state.playerVel.y *= 0.35;
+      if (feel.traversal) feel.traversal = null;
+    }
+    if (!inWater && feel.swimWasInWater) {
+      feel.swimExitT = SWIM.EXIT_SEC;
+      feel.swimExitBank = feel.swimLastBank ? feel.swimLastBank.clone() : null;
+      feel.swimExitPullT = SWIM.EXIT_PULL_SEC;
+    }
+    feel.swimWasInWater = inWater;
+    feel.swimEnterT = Math.max(0, feel.swimEnterT - dt);
+    feel.swimExitT = Math.max(0, feel.swimExitT - dt);
+    feel.swimSurgeCd = Math.max(0, feel.swimSurgeCd - dt);
+    feel.swimSurgeBlend = Math.max(0, feel.swimSurgeBlend - dt * 2.4);
+    if (inWater && controls.descend) {
+      feel.swimDiveBlend = Math.min(1, feel.swimDiveBlend + dt * 3.2);
+    } else {
+      feel.swimDiveBlend = Math.max(0, feel.swimDiveBlend - dt * 2.6);
+    }
+
+    const swimming = inWater;
     const canSprint = wantsSprintInput && moving && state.stamina > 1 && state.fireCd <= 0;
     state.isSprinting = canSprint;
     controls.sprint = canSprint;
     if (canSprint) {
-      const drain = (STAMINA_DRAIN_PER_SECOND * (foodBuffs.staminaDrain || 1))
+      const drain = (STAMINA_DRAIN_PER_SECOND * (foodBuffs.staminaDrain || 1) * (swimming ? 0.72 : 1))
         / Math.max(0.5, cyberwareMods(state.cyberwareOwned).sprintMult);
       state.stamina = Math.max(0, state.stamina - drain * dt);
     }
@@ -6048,7 +6610,11 @@ engine.runRenderLoop(() => {
       const cap = typeof maxArmorFor === 'function' ? maxArmorFor(state.cyberwareOwned) : 100;
       state.armor = Math.min(cap, state.armor + foodBuffs.armorRegen * dt);
     }
-    const spd = (controls.sprint ? 14.8 * (foodBuffs.sprintSpeed || 1) : 8.8 * (foodBuffs.moveSpeed || 1));
+    const landSpd = (controls.sprint ? 14.8 * (foodBuffs.sprintSpeed || 1) : 8.8 * (foodBuffs.moveSpeed || 1));
+    const swimSpd = (controls.sprint ? SWIM.SPRINT_SPEED : SWIM.SPEED) * (foodBuffs.moveSpeed || 1);
+    // Grabbed by Metro-Sec: cuffed shuffle, heavy but not rooted (sprint can still break the 2.4m grip).
+    const grabSlow = (state.arrestOfficer && !state.playerVehicle && state.cuffTimer <= 0) ? 0.35 : 1;
+    const spd = (swimming ? swimSpd : landSpd) * grabSlow;
 
     let targetVx = 0, targetVz = 0;
     if (moveZ !== 0 || moveX !== 0) {
@@ -6059,11 +6625,72 @@ engine.runRenderLoop(() => {
       targetVz = (cos * nz - sin * nx) * spd;
     }
 
-    const wantsTraversal = controls.jump && !feel.wasJumpHeld && state.playerGrounded;
+    // No vault / mantle while swimming (avatar gate also blocks tryVaultOrMantle).
+    const wantsTraversal = !swimming && controls.jump && !feel.wasJumpHeld && state.playerGrounded;
     if (!feel.traversal && wantsTraversal) beginTraversal(targetVx, targetVz);
     if (feel.traversal) {
       feel.wasJumpHeld = controls.jump;
       onFootSpeed = advanceTraversal(dt);
+      try { charMgr.updateSwimState?.(false); } catch { /* ok */ }
+    } else if (swimming) {
+      const moveAccel = moving ? SWIM.ACCEL : SWIM.DRAG * 10;
+      const moveBlend = 1 - Math.exp(-moveAccel * dt);
+      feel.onFootVx += (targetVx - feel.onFootVx) * moveBlend;
+      feel.onFootVz += (targetVz - feel.onFootVz) * moveBlend;
+      if (!moving) {
+        const drag = Math.exp(-SWIM.DRAG * 4 * dt);
+        feel.onFootVx *= drag;
+        feel.onFootVz *= drag;
+      }
+      const startX = state.playerPos.x;
+      const startZ = state.playerPos.z;
+      state.playerPos.x += feel.onFootVx * dt;
+      state.playerPos.z += feel.onFootVz * dt;
+
+      // Space = brief surge; Q/descend = dive (held).
+      let surgeImpulse = 0;
+      if (controls.jump && !feel.wasJumpHeld && feel.swimSurgeCd <= 0) {
+        surgeImpulse = SWIM.SURGE_IMPULSE * (foodBuffs.jump || 1);
+        feel.swimSurgeCd = SWIM.SURGE_CD;
+        feel.swimSurgeBlend = 1;
+        audio.playJump();
+      }
+      feel.wasJumpHeld = controls.jump;
+
+      const surfaceY = sampleWaterSurfaceY(waterInfo);
+      const buoyY = swimBuoyantY(surfaceY);
+      const vert = integrateSwimVertical(
+        state.playerPos.y, state.playerVel.y, buoyY, dt,
+        {
+          diveHold: controls.descend || feel.swimDiveBlend > 0.4,
+          diveDepth: Math.max(feel.swimDiveBlend, controls.descend ? 1 : 0),
+          surgeImpulse,
+        }
+      );
+      state.playerPos.y = vert.y;
+      state.playerVel.y = vert.vy;
+      // Treat swimming as "grounded" for coyote-free UI, but not for land jumps.
+      state.playerGrounded = false;
+      feel.coyoteTimer = 0;
+      feel.jumpBufferTimer = 0;
+
+      city.resolveCircleCollision(state.playerPos, 0.65, 1.2);
+
+      const distanceMoved = Math.min(
+        Math.hypot(state.playerPos.x - startX, state.playerPos.z - startZ),
+        Math.hypot(feel.onFootVx, feel.onFootVz) * dt
+      );
+      onFootSpeed = dt > 0 ? distanceMoved / dt : 0;
+      feel.landDip = Math.max(0, feel.landDip - dt * 1.4);
+
+      try {
+        charMgr.updateSwimState?.(true, {
+          speed: onFootSpeed,
+          style: 'auto',
+          dive: feel.swimDiveBlend,
+          surge: feel.swimSurgeBlend,
+        });
+      } catch { /* ok */ }
     } else {
       const moveAccel = (moveZ !== 0 || moveX !== 0) ? 16 : 14;
       const moveBlend = 1 - Math.exp(-moveAccel * dt);
@@ -6074,6 +6701,15 @@ engine.runRenderLoop(() => {
 
       state.playerPos.x += feel.onFootVx * dt;
       state.playerPos.z += feel.onFootVz * dt;
+
+      // Soft bank assist right after leaving water.
+      if (feel.swimExitPullT > 0 && feel.swimExitBank) {
+        softExitTowardBank(state.playerPos, feel.swimExitBank, dt);
+        feel.swimExitPullT = Math.max(0, feel.swimExitPullT - dt);
+      } else {
+        feel.swimExitPullT = 0;
+        feel.swimExitBank = null;
+      }
 
       // Responsive Jump with Coyote Time (110ms) & Jump Buffering (120ms)
       if (state.playerGrounded) {
@@ -6115,7 +6751,7 @@ engine.runRenderLoop(() => {
       if (state.playerPos.y <= floorY) {
         if (!state.playerGrounded && prevVy < -5) {
           const impact = Math.min(1.6, Math.abs(prevVy) / 11) * (foodBuffs.fallResist || 1);
-          feel.landDip = Math.min(0.32, impact * 0.18);
+          feel.landDip = Math.min(0.40, impact * 0.22);
           audio.playLand(impact, city.getFootstepSurface({ x: state.playerPos.x, y: floorY, z: state.playerPos.z }));
           worldSys.spawnDustBurst(state.playerPos, 6, 2.6);
           addTrauma(impact * 0.08);
@@ -6136,6 +6772,25 @@ engine.runRenderLoop(() => {
       );
       onFootSpeed = dt > 0 ? distanceMoved / dt : 0;
       feel.landDip = Math.max(0, feel.landDip - dt * 1.4);
+      // Wall-slam stumble: sprinting into a collider scrubs speed, shakes the
+      // camera and dips the body instead of dead-stopping (GTA-style fail).
+      feel.stumbleCd = Math.max(0, (feel.stumbleCd || 0) - dt);
+      {
+        const want = Math.hypot(feel.onFootVx, feel.onFootVz) * dt;
+        const wantSpeed = dt > 0 ? want / dt : 0;
+        if (state.playerGrounded && !state.playerVehicle && want > 0.05 && feel.stumbleCd <= 0) {
+          const blocked = want - distanceMoved;
+          if (blocked > want * 0.55 && wantSpeed > 5) {
+            feel.stumbleCd = 0.9;
+            feel.onFootVx *= 0.35;
+            feel.onFootVz *= 0.35;
+            feel.landDip = Math.min(0.42, feel.landDip + 0.22);
+            addTrauma(0.14);
+            state.stamina = Math.max(0, state.stamina - 6);
+            audio.playLand(0.5, city.getFootstepSurface(state.playerPos));
+          }
+        }
+      }
       if (state.playerGrounded && onFootSpeed > 1.5) {
         const stride = controls.sprint ? 4.0 : 3.5;
         const cycle = Math.PI * 2;
@@ -6146,6 +6801,7 @@ engine.runRenderLoop(() => {
         }
       }
 
+      try { charMgr.updateSwimState?.(false); } catch { /* ok */ }
     }
 
     if (mobileAutoAim) updateMobileAim();
@@ -6153,11 +6809,68 @@ engine.runRenderLoop(() => {
     // Update 3D Player Avatar & Equipped Weapon Mesh
     // (micro rides own the avatar through the rider-mount block above —
     // the on-foot walk cycle would stomp the ride stance, so it is skipped there).
+    // Cinematic enter/exit/hijack owns the pose via updateVehicleCinematic.
     const ridingMicroForAvatar = !!(state.playerVehicle && state.playerVehicle.spec.isMicro);
-    if (!ridingMicroForAvatar) {
+    if (!ridingMicroForAvatar && !cinActive) {
       charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
       charMgr.playerAvatar.root.rotation.y = state.playerYaw;
       charMgr.updatePlayerAvatarAnim(onFootSpeed, state.time, dt, mouseDown || touchState.fire);
+      // Soft firearm low-ready when armed & not ADS — less snappy than binary aim.
+      // Skip while swimming (arms own the stroke).
+      const wpn = WEAPONS[state.weaponIdx];
+      const avatarSwimming = !!charMgr.playerAvatar.isSwimming;
+      if (!avatarSwimming && wpn && !wpn.melee && !(mouseDown || touchState.fire) && !state.aiming) {
+        try {
+          poseFirearmReady(charMgr.playerAvatar, 0.55, {
+            aimYaw: 0,
+            aimPitch: state.playerPitch * 0.25,
+          });
+        } catch { /* ok */ }
+      }
+      try {
+        tickHumanPresence(
+          charMgr.playerAvatar, state.time, dt,
+          avatarSwimming ? (onFootSpeed < 0.5 ? 0.85 : 0.25) : (onFootSpeed < 0.4 ? 1 : 0.35)
+        );
+      } catch { /* ok */ }
+      // Arrest acting: grabbed struggle (hands up, trembling) and cuffed
+      // kneel (slumped, knees down). Runs last so it wins the pose stack.
+      try {
+        const pav = charMgr.playerAvatar;
+        // Walk-cycle base orientation: lean adds onto it (never += onto a
+        // stale value, or the pose integrates into a faceplant).
+        const baseRX = pav.root.rotation.x;
+        const baseRZ = pav.root.rotation.z;
+        const isGrabbed = !!(state.arrestOfficer && !state.playerVehicle && state.cuffTimer <= 0);
+        if (state.cuffTimer > 0) {
+          pav.root.position.y -= 0.55;
+          pav.root.rotation.x = 0.14;
+          if (pav.torso) pav.torso.rotation.x = 0.22;
+          if (pav.armL) pav.armL.rotation.set(-0.5, 0, 0.25);
+          if (pav.armR) pav.armR.rotation.set(-0.5, 0, -0.25);
+          if (pav.legL) pav.legL.rotation.set(1.05, 0, 0.08);
+          if (pav.legR) pav.legR.rotation.set(0.95, 0, -0.08);
+        } else if (isGrabbed) {
+          const sh = Math.sin(state.time * 31) * 0.07;
+          const sh2 = Math.sin(state.time * 47 + 1.3) * 0.05;
+          if (pav.armL) pav.armL.rotation.set(-2.45 + sh, 0, 0.5 + sh2);
+          if (pav.armR) pav.armR.rotation.set(-2.45 - sh, 0, -0.5 - sh2);
+          if (pav.torso) pav.torso.rotation.x = -0.16;
+          pav.root.rotation.x = -0.08 + sh * 0.3;
+        } else if (!state.playerVehicle) {
+          // Physics posture: hunch into a sprint, roll into strafes, sink
+          // with hard landings and stumbles. Subtle — the walk cycle owns it.
+          const hSpd = Math.hypot(feel.onFootVx, feel.onFootVz);
+          const sy2 = Math.sin(state.playerYaw);
+          const cy2 = Math.cos(state.playerYaw);
+          const rVel = feel.onFootVx * cy2 - feel.onFootVz * sy2;
+          const kLean = 1 - Math.exp(-8 * dt);
+          feel.leanR = (feel.leanR || 0) + (Math.max(-0.07, Math.min(0.07, -rVel * 0.012)) - (feel.leanR || 0)) * kLean;
+          pav.root.rotation.x = baseRX + Math.min(0.10, hSpd * 0.007);
+          pav.root.rotation.z = baseRZ + feel.leanR;
+          if (feel.landDip > 0.02) pav.root.position.y -= Math.min(0.25, feel.landDip * 0.85);
+        }
+      } catch { /* cosmetic only */ }
     }
     // First-person viewmodel: hip pose, ADS center, look sway, sprint
     // carry, reload dip, draw rise, fire kick. Flash auto-hides.
@@ -6184,8 +6897,10 @@ engine.runRenderLoop(() => {
       const b = fpAimBlend;
       const swayDamp = 1 - b * 0.7;
       const fk = fpRig.kick;
+      const uiShiftTarget = (state.phoneOpen || state.hypercubeOpen) ? -0.15 : 0;
+      fpUiShift += (uiShiftTarget - fpUiShift) * Math.min(1, dt * 8);
       fpRig.root.position.set(
-        0.25 + (0.0 - 0.25) * b + fpSwayX * 0.05 * swayDamp,
+        0.25 + fpUiShift + (0.0 - 0.25) * b + fpSwayX * 0.05 * swayDamp,
         -0.24 + (-0.185 + 0.24) * b + fpSwayY * 0.04 * swayDamp - fpDip * 0.12 - fpRig.draw * 0.18 - fpLower * 0.1 + fk * 0.18,
         0.55 + (0.42 - 0.55) * b - fk * 0.55 + fpLower * 0.08
       );
@@ -6296,6 +7011,16 @@ engine.runRenderLoop(() => {
         }
       },
       vehicleVisualRange: activeProfile.vehicleVisualRange,
+      onAutopilotArrive: (veh, label) => {
+        if (veh !== state.playerVehicle) return;
+        showBanner(`AUTOPILOT ARRIVED${label ? ' · ' + label : ''}`, '#22d3ee', 3.4);
+        audio.playUiClick?.();
+        saveProgress();
+      },
+      onAutopilotCancel: (veh) => {
+        if (veh !== state.playerVehicle) return;
+        showBanner('AUTOPILOT OFF — MANUAL CONTROL', '#94a3b8', 1.6);
+      },
       onNearMiss: (pts) => {
         const micro = !!(state.playerVehicle && state.playerVehicle.spec.isMicro);
         if (!micro) {
@@ -6332,6 +7057,14 @@ engine.runRenderLoop(() => {
 
   // Boost exhaust, ignition punch, drift smoke & low-hull vehicle smoke VFX
   if (state.playerVehicle) state.playerStats.distanceDriven += Math.abs(state.playerVehicle.speed || 0) * dt;
+  // Flyer waypoint arrival: the click target clears on approach.
+  if (state.playerVehicle && state.playerVehicle.autopilotRoute && state.playerVehicle.autopilotRoute.flyer &&
+      !state.playerVehicle.clickFlightTarget) {
+    const apLabel = state.playerVehicle.autopilotRoute.label;
+    try { vehicleMgr.cancelAutopilot(state.playerVehicle, true); } catch (e) { /* noop */ }
+    showBanner(`AUTOPILOT ARRIVED${apLabel ? ' · ' + apLabel : ''}`, '#22d3ee', 3.4);
+    saveProgress();
+  }
   state.smokeTimer += dt;
   feel.driftFxTimer += dt;
   if (state.playerVehicle) {
@@ -6458,7 +7191,8 @@ engine.runRenderLoop(() => {
       heatCtx.suppressDrones = true, // worldSys owns Metro-Sec aerial pursuit
       heatCtx.onCrimeWitnessed = handleCrimeWitnessed, heatCtx.onNpcVoice = handleNpcVoice,
       heatCtx.onPhoneStarted = handlePhoneStarted, heatCtx.onPhoneReported = handlePhoneReported,
-      heatCtx.onPhoneStopped = handlePhoneStopped, heatCtx)
+      heatCtx.onPhoneStopped = handlePhoneStopped,
+      heatCtx.vehicleMgr = vehicleMgr, heatCtx)
   );
 
   // BUILD-13: hologram firing-range targets (scanline/flicker shader look,
@@ -6689,15 +7423,69 @@ engine.runRenderLoop(() => {
   }
   if (arrestOfficer !== state.arrestOfficer) {
     state.arrestOfficer = arrestOfficer;
-    state.arrestTime = 0;
-    if (arrestOfficer) showBanner('ARREST ATTEMPT · BREAK AWAY OR FIGHT BACK', '#f97316', 3.5);
+    resetArrestMeters(state);
+    if (arrestOfficer && !state.playerVehicle) showBanner('GRABBED · MASH MOVE / PUNCH TO BREAK FREE', '#f97316', 3.5);
+    else if (arrestOfficer) showBanner('ARREST ATTEMPT · BREAK AWAY OR FIGHT BACK', '#f97316', 3.5);
   }
-  if (arrestOfficer) {
-    state.arrestTime += dt;
-    if (state.arrestTime >= ARREST_CONTACT_SECONDS) {
+  // On-foot grab: visible struggle you can fight out of (pure meter math in
+  // arrest-struggle.js; effects stay here).
+  const grabbed = !!(arrestOfficer && !state.playerVehicle && state.cuffTimer <= 0);
+  if (state.cuffTimer > 0) {
+    // Cuffed-kneel beat: locked, then booking.
+    const evt = stepArrestMeters(state, false, 0, false, dt, ARREST_CONTACT_SECONDS);
+    ensureArrestMeter().style.display = 'block';
+    if (arrestMeterFill) arrestMeterFill.style.width = '100%';
+    if (arrestMeterEscape) arrestMeterEscape.style.width = Math.round(state.arrestEscape) + '%';
+    if (evt === 'booked') {
       state.arrestOfficer = null;
-      state.arrestTime = 0;
+      resetArrestMeters(state);
+      ensureArrestMeter().style.display = 'none';
       bustPlayer();
+    }
+  } else if (grabbed) {
+    const mashMask = (controls.forward ? 1 : 0) | (controls.back ? 2 : 0) | (controls.left ? 4 : 0) | (controls.right ? 8 : 0) | (controls.jump ? 16 : 0);
+    const firing = !!(mouseDown || touchState.fire);
+    const evt = stepArrestMeters(state, true, mashMask, firing, dt, ARREST_CONTACT_SECONDS);
+    ensureArrestMeter().style.display = 'block';
+    if (arrestMeterFill) arrestMeterFill.style.width = Math.min(100, state.arrestTime / ARREST_CONTACT_SECONDS * 100) + '%';
+    if (arrestMeterEscape) arrestMeterEscape.style.width = Math.round(state.arrestEscape) + '%';
+    if (evt === 'breakfree') {
+      // BREAK FREE: shove the officer down, heat up, brief window to run.
+      const off = state.arrestOfficer;
+      state.arrestOfficer = null;
+      resetArrestMeters(state);
+      ensureArrestMeter().style.display = 'none';
+      if (off) {
+        off.flinchTimer = 2.2;
+        const dx = state.playerPos.x - off.pos.x;
+        const dz = state.playerPos.z - off.pos.z;
+        const dl = Math.hypot(dx, dz) || 1;
+        off.knockX = (off.knockX || 0) + dx / dl * 9;
+        off.knockZ = (off.knockZ || 0) + dz / dl * 9;
+      }
+      addWanted(Math.min(5, state.wanted + 1));
+      state.bustedCooldown = Math.max(state.bustedCooldown, 3);
+      addTrauma(0.15);
+      state.stamina = Math.min(MAX_STAMINA, state.stamina + 30);
+      showBanner('BROKE FREE · RUN!', '#22d3ee', 2.6);
+      audio.playUiClick?.();
+    } else if (evt === 'cuffed') {
+      // CUFFED: drop to knees, then booking.
+      state.cuffTimer = ARREST_TUNING.CUFF_SECONDS;
+      state.arrestEscape = 0;
+      showBanner('CUFFED', '#ef4444', 1.6);
+    }
+  } else {
+    if (arrestMeter) arrestMeter.style.display = 'none';
+    stepArrestMeters(state, false, 0, false, dt, ARREST_CONTACT_SECONDS);
+    if (arrestOfficer) {
+      // In-vehicle contact keeps the legacy book path.
+      state.arrestTime += dt;
+      if (state.arrestTime >= ARREST_CONTACT_SECONDS) {
+        state.arrestOfficer = null;
+        state.arrestTime = 0;
+        bustPlayer();
+      }
     }
   }
 
@@ -6813,7 +7601,8 @@ engine.runRenderLoop(() => {
   }
   ensureGigOffers();
   // Hotwire 1.2s progress — needs the player on foot, close, and undamaged.
-  if (state.hotwire && !state.playerVehicle) {
+  // On success: cinematic enter (enclosed) or instant finish (micro).
+  if (state.hotwire && !state.playerVehicle && !state.vehicleCinematic) {
     const hw = vehicleMgr.vehicles.find(v => v.id === state.hotwire.vid);
     const hwDist = hw ? Math.hypot(hw.pos.x - state.playerPos.x, hw.pos.z - state.playerPos.z) : Infinity;
     if (!hw || hwDist > 7.2 || hw.driver === 'player') {
@@ -6822,14 +7611,16 @@ engine.runRenderLoop(() => {
       state.hotwire.t += hotwireDt;
       if (state.hotwire.t >= state.hotwire.dur) {
         const wasOcc = hw.driver === 'ai' || hw.driver === 'police';
-        finishEnterVehicle(hw, hw.spec.isPolice, wasOcc);
+        const wasPol = !!hw.spec.isPolice;
+        state.hotwire = null;
+        beginEnterCinematicOrFinish(hw, wasPol, wasOcc);
         if (funnyReady()) {
           const line = pickFunnyVehicle(wasOcc ? 2 : 1);
           if (line) pushToast(line, '#f97316');
         }
       }
     }
-  } else if (state.hotwire && state.playerVehicle) {
+  } else if (state.hotwire && (state.playerVehicle || state.vehicleCinematic)) {
     state.hotwire = null;
   }
   // Per-step / per-mission time limits fail the gig on expiry.
@@ -7122,19 +7913,34 @@ engine.runRenderLoop(() => {
     targetCamRoll = -steerInput * Math.min(1, isFlyer ? 0.85 : absSpd / 25) * (isFlyer ? 0.045 : v.isDrifting ? 0.055 : 0.022);
 
     if (state.firstPerson) {
-      const eyeHeight = v.spec.allowDriveby ? drivebyMuzzleHeight(v) + 0.27 : v.spec.h * 0.92;
-      slice7FpPos.set(v.pos.x + shakeX * 0.35, v.pos.y + eyeHeight + v.suspensionDip * 0.5 + shakeY * 0.35, v.pos.z + shakeZ * 0.35);
+      // Cockpit view: driver head inside the streamed interior, shell hidden.
+      const cockpit = v.cockpit && v.cockpit.layout ? v.cockpit : null;
+      try { vehicleMgr.setCockpitView(v, !cockpit); } catch (e) { /* cosmetic only */ }
+      if (cockpit) {
+        const le = cockpit.layout.eye;
+        const sy = Math.sin(v.rotY);
+        const cy = Math.cos(v.rotY);
+        slice7FpPos.set(
+          v.pos.x + le.x * cy + le.z * sy + shakeX * 0.35,
+          v.pos.y + le.y + v.suspensionDip * 0.5 + shakeY * 0.35,
+          v.pos.z - le.x * sy + le.z * cy + shakeZ * 0.35
+        );
+      } else {
+        const eyeHeight = v.spec.allowDriveby ? drivebyMuzzleHeight(v) + 0.27 : v.spec.h * 0.92;
+        slice7FpPos.set(v.pos.x + shakeX * 0.35, v.pos.y + eyeHeight + v.suspensionDip * 0.5 + shakeY * 0.35, v.pos.z + shakeZ * 0.35);
+      }
       if (camTransition > 0) {
         BABYLON.Vector3.LerpToRef(camera.position, slice7FpPos, 1 - Math.exp(-dt * 14), camera.position);
       } else {
         camera.position.copyFrom(slice7FpPos);
       }
       camera.setTarget(camTargetScratch.set(
-        v.pos.x + viewX * Math.cos(viewPitch) * 20,
-        v.pos.y + (v.spec.allowDriveby ? eyeHeight : v.spec.h * 0.85) - Math.sin(viewPitch) * 20 + (isFlyer ? v.vy * 0.25 : 0),
-        v.pos.z + viewZ * Math.cos(viewPitch) * 20
+        slice7FpPos.x + viewX * Math.cos(viewPitch) * 20,
+        slice7FpPos.y - 0.12 - Math.sin(viewPitch) * 20 + (isFlyer ? v.vy * 0.25 : 0),
+        slice7FpPos.z + viewZ * Math.cos(viewPitch) * 20
       ));
     } else {
+      try { vehicleMgr.setCockpitView(v, true); } catch (e) { /* cosmetic only */ }
       const dist = (isFlyer ? 11.4 : 10.0) + Math.min(4.8, absSpd * 0.085) + (v.isBoosting ? 1.1 : 0);
       camDesiredScratch.set(
         v.pos.x - viewX * dist + shakeX,
@@ -7162,18 +7968,23 @@ engine.runRenderLoop(() => {
   } else {
     // ADS zooms the eye; strafe leans the horizon a touch.
     const adsZoom = state.aiming && !WEAPONS[state.weaponIdx].melee;
-    targetFov = adsZoom ? 0.78 : 1.02 + (controls.sprint && onFootSpeed > 5 ? 0.07 : 0);
+    const swimmingCam = !!charMgr.playerAvatar?.isSwimming;
+    targetFov = adsZoom ? 0.78 : 1.02 + (controls.sprint && onFootSpeed > 5 && !swimmingCam ? 0.07 : 0)
+      + (swimmingCam ? 0.04 : 0);
     const strafeIn = ((controls.right ? 1 : 0) - (controls.left ? 1 : 0)) + (touchState.moveX || 0);
     targetCamRoll = Math.max(-1, Math.min(1, strafeIn)) * -0.012;
     const effPitch = Math.max(-1.45, Math.min(0.75, state.playerPitch - feel.recoilPitch));
     const bobY = (state.playerGrounded && onFootSpeed > 1.5)
       ? -Math.cos(feel.bobPhase) * (state.firstPerson ? 0.065 : 0.03)
-      : 0;
+      : (swimmingCam ? Math.sin(state.time * SWIM.FLOAT_FREQ) * 0.028 : 0);
+    // FP avatar root is already hidden; eye sits near waterline while swimming.
+    const eyeH = swimmingCam ? SWIM.FP_EYE : 1.72;
+    const lookH = swimmingCam ? SWIM.TP_LOOK_Y : 1.72;
 
     if (state.firstPerson) {
       slice7FpPos.set(
         state.playerPos.x + shakeX * 0.25,
-        state.playerPos.y + 1.72 + bobY - feel.landDip + shakeY * 0.25,
+        state.playerPos.y + eyeH + bobY - feel.landDip + shakeY * 0.25,
         state.playerPos.z + shakeZ * 0.25
       );
       if (camTransition > 0) {
@@ -7183,7 +7994,7 @@ engine.runRenderLoop(() => {
       }
       camera.setTarget(camTargetScratch.set(
         state.playerPos.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 20,
-        state.playerPos.y + 1.72 + bobY - feel.landDip - Math.sin(effPitch) * 20,
+        state.playerPos.y + eyeH + bobY - feel.landDip - Math.sin(effPitch) * 20,
         state.playerPos.z + Math.cos(state.playerYaw) * Math.cos(effPitch) * 20
       ));
       // FP phone hand + eye-projector: on-foot first-person only, hidden in vehicles.
@@ -7195,33 +8006,40 @@ engine.runRenderLoop(() => {
             visible: wantPhone,
             bobY: (typeof bobY !== 'undefined' ? bobY : 0),
             moving: Math.min(1, spd / 7),
-            tap: state.phoneTap || 0
+            tap: state.phoneTap || 0,
+            swipe: state.phoneSwipe || 0
           });
           if (typeof state.phoneTap === 'number' && state.phoneTap > 0) state.phoneTap = Math.max(0, state.phoneTap - dt * 4);
+          if (typeof state.phoneSwipe === 'number' && state.phoneSwipe !== 0) {
+            const s = Math.sign(state.phoneSwipe) * Math.max(0, Math.abs(state.phoneSwipe) - dt * 3.2);
+            state.phoneSwipe = Math.abs(s) < 0.02 ? 0 : s;
+          }
+          if (typeof state.phoneGlitch === 'number' && state.phoneGlitch > 0) state.phoneGlitch = Math.max(0, state.phoneGlitch - dt * 2.4);
         }
         if (eyePhone && charMgr.updateEyePhone) {
-          const target = (state.phoneOpen && wantPhone) ? 1 : 0;
+          // Retinal projector serves the phone AND the Hypercube inventory.
+          const target = ((state.phoneOpen || state.hypercubeOpen) && wantPhone) ? 1 : 0;
           eyePhoneT += (target - eyePhoneT) * Math.min(1, dt * 6);
           if (Math.abs(target - eyePhoneT) < 0.005) eyePhoneT = target;
-          camEyeScratch.set(state.playerPos.x, state.playerPos.y + 1.72 + bobY, state.playerPos.z);
+          camEyeScratch.set(state.playerPos.x, state.playerPos.y + eyeH + bobY, state.playerPos.z);
           const fx = Math.sin(state.playerYaw) * Math.cos(effPitch);
           const fz = Math.cos(state.playerYaw) * Math.cos(effPitch);
           camDevScratch.set(camEyeScratch.x + fx * 0.45 - fz * 0.20, camEyeScratch.y - Math.sin(effPitch) * 0.45 - 0.08, camEyeScratch.z + fz * 0.45 + fx * 0.20);
-          charMgr.updateEyePhone(eyePhone, camDevScratch, camEyeScratch, eyePhoneT, state.time);
+          charMgr.updateEyePhone(eyePhone, camDevScratch, camEyeScratch, eyePhoneT, state.time, state.phoneGlitch || 0, fpUiShift);
         }
       } catch { /* cosmetic rigs only */ }
     } else {
-      const camDist = 6.2;
+      const camDist = swimmingCam ? 7.4 : 6.2;
       // Slice 7: 0.9m right shoulder offset on foot (0 in vehicle).
       const shoulderX = Math.cos(state.playerYaw) * 0.9;
       const shoulderZ = -Math.sin(state.playerYaw) * 0.9;
       camDesiredScratch.set(
         state.playerPos.x - Math.sin(state.playerYaw) * camDist + shoulderX + shakeX,
-        state.playerPos.y + Math.max(0.6, 3.2 + effPitch * 3.0) - feel.landDip * 0.6 + shakeY,
+        state.playerPos.y + Math.max(0.6, (swimmingCam ? 2.4 : 3.2) + effPitch * 3.0) - feel.landDip * 0.6 + shakeY,
         state.playerPos.z - Math.cos(state.playerYaw) * camDist + shoulderZ + shakeZ
       );
-      camAnchorScratch.set(state.playerPos.x, state.playerPos.y + 1.72, state.playerPos.z);
-      updateChaseCamera(state.playerPos, camAnchorScratch, camDesiredScratch, dt, 12);
+      camAnchorScratch.set(state.playerPos.x, state.playerPos.y + lookH, state.playerPos.z);
+      updateChaseCamera(state.playerPos, camAnchorScratch, camDesiredScratch, dt, swimmingCam ? 9 : 12);
       camera.setTarget(camTargetScratch.set(
         camAnchorScratch.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 16,
         camAnchorScratch.y - Math.sin(effPitch) * 16,
@@ -7410,6 +8228,12 @@ engine.runRenderLoop(() => {
       prompt = open
         ? `[E] ${nearSafehouse.name} — REST · CYBERWARE (${state.cyberwareOwned.length}/${CYBERWARE_UPGRADES.length})`
         : `[E] ${nearSafehouse.name} — UNLOCK SAFEHOUSE (₡${nearSafehouse.cost || 0})`;
+    } else if (state.vehicleCinematic) {
+      const cv = vehicleMgr.vehicles.find(v => v.id === state.vehicleCinematic.vid);
+      const pct = Math.floor(cinematicProgress(state.vehicleCinematic) * 100);
+      const mode = state.vehicleCinematic.mode;
+      const label = mode === 'hijack' ? 'HIJACKING' : mode === 'exit' ? 'EXITING' : 'ENTERING';
+      prompt = cv ? `[F] ${label} ${cv.spec.name}… ${Math.min(99, pct)}%` : `${label}…`;
     } else if (state.hotwire) {
       const hw = vehicleMgr.vehicles.find(v => v.id === state.hotwire.vid);
       const pct = Math.floor(state.hotwire.t / state.hotwire.dur * 100);

@@ -205,7 +205,7 @@ function unlock(id) {
       DLC.run.unlocked = DLC.run.unlocked || [];
       DLC.run.unlocked.push(id);
     } catch (e) {}
-    try { toast('ðŸ† ' + achName(id) + ' unlocked!'); } catch (e) {}
+    try { toast('🏆 ' + achName(id) + ' unlocked!'); } catch (e) {}
     return true;
   } catch (e) { return false; }
 }
@@ -253,7 +253,7 @@ function applyDaily(g) {
       try { g.vibeMeter = 80; } catch (e) {}
     }
     try { DLC.stats.dailyRuns = num(DLC.stats.dailyRuns, 0) + 1; saveStats(); } catch (e) {}
-    try { toast('ðŸ“… Daily: ' + m.label); } catch (e) {}
+    try { toast('📅 Daily: ' + m.label); } catch (e) {}
   } catch (e) {}
 }
 /* run lifecycle */
@@ -347,7 +347,7 @@ function installHooks() {
             } catch (e) {}
             try { hideOverlay('friendslop-4weird-game-over-screen'); } catch (e) {}
             try { unlock('second-serving'); } catch (e) {}
-            try { toast('ðŸ’– Second Serving! Vibe 50 (once/run).', 3200); } catch (e) {}
+            try { toast('💖 Second Serving! Vibe 50 (once/run).', 3200); } catch (e) {}
             return;
           }
           var r;
@@ -375,12 +375,12 @@ function installHooks() {
       hookMethod(p, 'createParticles', function (orig) {
         return function (x, y, emoji) {
           try {
-            if (emoji === 'âœ¨') {
+            if (emoji === '✨') {
               DLC.run.catches = num(DLC.run.catches, 0) + 1;
               DLC.stats.catches = num(DLC.stats.catches, 0) + 1;
               saveStats();
               try { unlock('first-scoop'); } catch (e) {}
-            } else if (emoji === 'ðŸŽ‰') {
+            } else if (emoji === '🎉') {
               DLC.run.feeds = num(DLC.run.feeds, 0) + 1;
               DLC.stats.feeds = num(DLC.stats.feeds, 0) + 1;
               saveStats();
@@ -553,7 +553,7 @@ function maybeTutorial() {
         'border-radius:10px;padding:8px 12px;font:500 12px system-ui;max-width:92%;text-align:center;';
     } catch (e) {}
     try {
-      bar.textContent = 'ðŸ Catch slop, feed friends, dodge cringe. Move â†/â†’ Â· Space throw Â· H guide Â· G settings. ';
+      bar.textContent = '🍝 Catch food, match craving bubbles, YEET combos. ←/→ move · Space throw · E YEET · H guide · G settings. ';
     } catch (e) {}
     var btn = null;
     try {
@@ -592,16 +592,16 @@ function toggleGuide(force) {
           'padding:16px 18px;max-width:440px;width:92%;color:#e2e8f0;font:500 13px/1.55 system-ui;' +
           'max-height:92%;overflow-y:auto;text-align:left;';
         var rows = [
-          ['ðŸ Slop', '+10 catch Â· +25 friend feed. Missed: -5 vibe, combo reset.'],
-          ['ðŸ˜‚ Friends', 'Top row. Throws +50, taps +25. Bounce = fed.'],
-          ['ðŸ˜¬ Cringe', 'Touch: -15 vibe, combo reset, shake. Dodge!'],
-          ['ðŸš€ YEET', '3-way spread, 800ms cooldown. Space/click = 1 slop.'],
-          ['ðŸ”¥ Rhythm', 'Fast taps: shake + bonus (streak 3+ = +1 combo).'],
-          ['Vibe', '100 start, -0.1/frame. 0 = game over (or Second Serving).'],
-          ['Waves', 'Wave = floor(time/300)+1. Rates scale with wave.'],
-          ['Keys', 'Arrows/WASD Â· Space Â· P/Esc Â· H guide Â· G settings.']
+          ['🍝 Slop', 'Catch to hold food. Miss soft-drops combo; later waves hurt vibe more.'],
+          ['😂 Friends', 'Craving bubbles! Matching throws = huge score. Hangry friends drain vibe.'],
+          ['😬 Cringe', 'Basic / linger / drift / wide hazards. Storms after wave 2.'],
+          ['🚀 YEET', 'E/Q/Y or button: 3-way spread, 800ms cooldown. Tap friend = aim lob.'],
+          ['✨ Food mods', '🍔 vibe burst · 🍕 combo+ · 🥗 chill · 🍱 2× score.'],
+          ['🔥 Combos', 'Tiers: NICE → ON FIRE → MAIN CHARACTER → SLOP GOD.'],
+          ['Vibe', 'Grace period, then drain. Chill slows it. 0 = game over (or Second Serving).'],
+          ['Keys', 'Arrows/WASD · Space · E YEET · P/Esc · H guide · G settings.']
         ];
-        var html = '<h3 style="margin:0 0 8px;color:#fff;">ðŸ FriendSlop Field Guide</h3><ul style="margin:0;padding-left:18px;">';
+        var html = '<h3 style="margin:0 0 8px;color:#fff;">🍝 FriendSlop Field Guide</h3><ul style="margin:0;padding-left:18px;">';
         for (var i = 0; i < rows.length; i++) {
           html += '<li><b>' + rows[i][0] + ':</b> ' + rows[i][1] + '</li>';
         }
@@ -674,8 +674,8 @@ function settingRow(key, label) {
         } catch (e) {}
         try { applyVisualSettings(); } catch (e) {}
         try {
-          if (key === 'daily') toast(DLC.settings.daily ? 'ðŸ“… Daily challenge ON.' : 'ðŸ“… Daily challenge OFF.');
-          if (key === 'revive') toast(DLC.settings.revive ? 'ðŸ’– Second Serving ON.' : 'ðŸ’– Second Serving OFF.');
+          if (key === 'daily') toast(DLC.settings.daily ? '📅 Daily challenge ON.' : '📅 Daily challenge OFF.');
+          if (key === 'revive') toast(DLC.settings.revive ? '💖 Second Serving ON.' : '💖 Second Serving OFF.');
         } catch (e) {}
       });
     } catch (e) {}
@@ -702,7 +702,7 @@ function toggleSettings(force) {
       } catch (e) {}
       var title = document.createElement('div');
       try {
-        title.textContent = 'âš™ DLC Settings';
+        title.textContent = '⚙ DLC Settings';
         title.style.cssText = 'font-weight:800;margin-bottom:4px;color:#fff;';
       } catch (e) {}
       try { p.appendChild(title); } catch (e) {}
@@ -739,7 +739,7 @@ function installSettingsButton() {
     var b = document.createElement('button');
     b.id = 'friendslop-dlc-gear';
     try {
-      b.textContent = 'âš™ DLC';
+      b.textContent = '⚙ DLC';
       b.setAttribute('aria-label', 'DLC settings');
       b.style.cssText = 'position:absolute;top:10px;right:10px;z-index:63;padding:5px 9px;' +
         'border:1px solid #64748b;border-radius:8px;color:#fff;background:rgba(16,24,39,.9);' +
@@ -775,23 +775,23 @@ function appendReport(g) {
     try { wave = Math.floor(num(g.wave, 1)); } catch (e) {}
     var lines = [];
     try {
-      lines.push('<b style="color:#fff;">ðŸ“Š DLC Run Report</b>');
-      lines.push('Score: <b>' + score + '</b> Â· Wave: <b>' + wave + '</b> Â· Max combo: <b>' +
+      lines.push('<b style="color:#fff;">📊 DLC Run Report</b>');
+      lines.push('Score: <b>' + score + '</b> · Wave: <b>' + wave + '</b> · Max combo: <b>' +
         Math.floor(num(DLC.run.maxCombo, 0)) + '</b>');
-      lines.push('Catches: ' + num(DLC.run.catches, 0) + ' Â· Feeds: ' + num(DLC.run.feeds, 0) +
-        ' Â· YEETs: ' + num(DLC.run.yeets, 0) + ' Â· Taps: ' + num(DLC.run.taps, 0));
-      lines.push('Revive used: ' + (DLC.run.revived ? 'yes ðŸ’–' : 'no') +
-        ' Â· Daily mode: ' + (DLC.run.dailyMode >= 0 ? dailyMode(new Date()).label : 'off'));
+      lines.push('Catches: ' + num(DLC.run.catches, 0) + ' · Feeds: ' + num(DLC.run.feeds, 0) +
+        ' · YEETs: ' + num(DLC.run.yeets, 0) + ' · Taps: ' + num(DLC.run.taps, 0));
+      lines.push('Revive used: ' + (DLC.run.revived ? 'yes 💖' : 'no') +
+        ' · Daily mode: ' + (DLC.run.dailyMode >= 0 ? dailyMode(new Date()).label : 'off'));
       var un = DLC.run.unlocked || [];
       var names = [];
       for (var i = 0; i < un.length; i++) {
         try { names.push(achName(un[i])); } catch (e) {}
       }
-      lines.push(names.length ? 'ðŸ† This run: ' + names.join(', ') : 'ðŸ† No new achievements this run.');
+      lines.push(names.length ? '🏆 This run: ' + names.join(', ') : '🏆 No new achievements this run.');
       var total = 0;
       try { for (var k in DLC.unlocked) { if (DLC.unlocked[k]) total++; } } catch (e) {}
-      lines.push('Career: ' + num(DLC.stats.runs, 0) + ' runs Â· best ' + num(DLC.stats.best, 0) +
-        ' Â· ' + total + '/' + ACH.length + ' achievements.');
+      lines.push('Career: ' + num(DLC.stats.runs, 0) + ' runs · best ' + num(DLC.stats.best, 0) +
+        ' · ' + total + '/' + ACH.length + ' achievements.');
     } catch (e) {}
     try { box.innerHTML = lines.join('<br>'); } catch (e) { return; }
     try { screen.appendChild(box); } catch (e) {

@@ -108,7 +108,7 @@
         "WebGL"
       ],
       "emoji": "🌎",
-      "featured": true,
+      "featured": false,
       "recommended": false,
       "externalUrl": "https://mattyjacks.com/games/ecosystemic-evolver",
       "runtimeType": "external",
@@ -631,7 +631,7 @@
       "slug": "fridgesimulator",
       "title": "Fridge Simulator",
       "capsule": "images/capsules/fridgesimulator.webp",
-      "description": "30-day global household food coordinator simulation. Buy from 5 supplier types, stock 12-slot fridges across 5 unlocking countries, balance Protein, Carbs, and Vitamins, and keep families alive.",
+      "description": "Deep 30-day + Endless food logistics sim. Quick-Stock buys into needy fridges, manage freshness & cooling upgrades, ride daily market events, and keep five countries fed.",
       "genre": "Simulation",
       "tags": [
         "Simulation",
@@ -647,7 +647,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Mouse or touch: browse 5 shops, stock fridge slots or use Auto-Stock, and advance days. Keyboard: Space/N Next Day; P/Esc pause; M mute; F fullscreen.",
+      "controls": "Mouse/touch: shop filters, Quick-Stock buys, Feed Favorites, Auto-Stock, cooling upgrades, Next Day. Keyboard: Space/N day; Q Auto-Stock; E Favorites; 1–5 shop/country; B Quick toggle; U upgrade; P/Esc pause; M mute; F fullscreen.",
       "modes": [
         "solo"
       ],
@@ -1292,7 +1292,7 @@
       "slug": "the-pipeline-mountain",
       "title": "The Pipeline Mountain",
       "capsule": "images/capsules/the-pipeline-mountain.webp",
-      "description": "Endless 3D vertical jumper across 4 altitude biomes (Basecamp to Orbit Peak). Bounce off System, Spring, Moving, and Fragile platforms, grab Jetpacks, and stomp Bug Drones from above.",
+      "description": "Endless 3D vertical climber across 6 altitude biomes along a living pipeline. Bounce springs, skate ice, ride cyan rails, bank checkpoints, grab jetpacks, and stomp Bug Drones from above.",
       "genre": "Adventure",
       "tags": [
         "Adventure",
@@ -1388,7 +1388,7 @@
       "slug": "the-speed-portal",
       "title": "The Speed Portal",
       "capsule": "images/capsules/the-speed-portal.webp",
-      "description": "Endless 3D tunnel survival across 4 distance zones (Warmup to Singularity). Rotate around the tunnel wall to dodge Red Barriers and Laser Spokes, graze obstacles, and thread 3 Emerald Rings to recharge your shield.",
+      "description": "Endless 3D tunnel survival across 4 zone spectacles (Warmup to Singularity). Bank the wall, phase-snap past hazards, chain near-miss streaks, clear dive gates, and thread Emerald Rings to boost and recharge.",
       "genre": "Racing",
       "tags": [
         "Racing",
@@ -1403,7 +1403,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "A/D or Left/Right rotate around tunnel interior; P/Esc pause; F fullscreen. Touch thumb-stick or left/right buttons supported.",
+      "controls": "A/D or Left/Right bank the tunnel; Space hop/dive; Shift/Q/E phase-snap; P/Esc pause; F fullscreen. Touch arrows + Jump supported.",
       "modes": [
         "solo"
       ],
@@ -1667,6 +1667,34 @@
         "solo"
       ],
       "guideEntrypoint": "gravegain3dD/guide.html"
+    },
+    {
+      "slug": "gravegain3dE",
+      "capsule": "images/capsules/gravegain3d-e.webp",
+      "title": "GraveGain 3dE: Moonrock MMORPG",
+      "description": "Cross MoonRock before the first humans. Four shrine fights, three warded towns, a Sparkite forge, mounts, waystones, and a chronicle of errands. Orcs, Dwarves, and Elves bank their packs inside town wards and drop them if they fall outside. Clear the Bone Crown, then hunt the shrines again.",
+      "genre": "Action RPG",
+      "tags": [
+        "GraveGain",
+        "Babylon.js",
+        "Fantasy",
+        "3D",
+        "Open World",
+        "RPG"
+      ],
+      "emoji": "🌒",
+      "status": "preview",
+      "entrypoint": "gravegain3dE/index.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "controls": "WASD or arrows move, drag to look, Shift dodges, Space attacks, Q is the racial special. E talks, loots, or starts a shrine. B deposits, R withdraws, and C forges inside a town. G opens town services, M opens waystones, J the journal, I the hero sheet, N the codex, H help, L the hour, K spore-rain, and Esc the menu. Touch controls included.",
+      "modes": [
+        "solo"
+      ],
+      "guideEntrypoint": "gravegain3dE/guide.html"
     },
     {
       "slug": "gravegain4d",

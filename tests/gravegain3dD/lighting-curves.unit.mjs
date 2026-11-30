@@ -71,13 +71,13 @@ assert.equal(computeDaylight(NaN), 0.5, 'non-finite dayPhase falls back neutral'
 {
   const sg = { bias: 0, darkness: 0 };
   const applied = tuneShadowGenerator(sg, 1);
-  assert.equal(sg.bias, 0.002);
+  assert.equal(sg.bias, 0.0016);
   assert.ok(sg.darkness > 0, 'darkness set from daylight curve');
   assert.ok(!('normalBias' in applied), 'absent normalBias untouched');
   assert.deepEqual(tuneShadowGenerator(null), {}, 'null generator is safe');
   const sg2 = { bias: 0, normalBias: 0, darkness: 0 };
   tuneShadowGenerator(sg2, 0.5);
-  assert.equal(sg2.normalBias, 0.02);
+  assert.equal(sg2.normalBias, 0.018);
 }
 
 console.log('lighting-curves.unit.mjs: all BUILD-17 lighting curve tests passed.');

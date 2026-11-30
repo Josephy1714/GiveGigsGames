@@ -283,11 +283,11 @@
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Move & shoot</b> — A/D or arrows to strafe, Space (hold) to fire. Beams damage the boss; orbs drop periodically.',
-    '<b>2 · Orbs</b> — grab cyan orbs: triple beam, shields, and mega surges (-20 boss HP). The radar reports positions.',
-    '<b>3 · Flame breath</b> — the yellow column telegraphs first. Keep moving; a full firing phase survived is a dodge.',
-    '<b>4 · Second wind</b> — once per fight (tier 2+), fatal damage revives you at 1 heart and clears enemy fire.',
-    '<b>5 · Tiers</b> — winning advances the tier and the boss pool. P pauses, H opens this guide.'
+    '<b>1 · Move & shoot</b> — A/D or arrows to strafe, Space (hold) to fire. Shift/Tab toggles Tight/Wide formation.',
+    '<b>2 · Zones</b> — the run moves from open Crater Exterior & Ash Ridge into enclosed Magma Tubes and the Heart Chamber.',
+    '<b>3 · Lava hazards</b> — pools, lane seams, and yellow-telegraphed rising surges burn on contact. Strafe clear.',
+    '<b>4 · Orbs & breath</b> — Triple/Shield/Mega orbs; yellow floor lanes telegraph Flame Breath.',
+    '<b>5 · Second wind</b> — once per fight (tier 2+), fatal damage revives you at 1 heart. P pauses, H opens this guide.'
   ];
   function toggleGuide(show) {
     try {

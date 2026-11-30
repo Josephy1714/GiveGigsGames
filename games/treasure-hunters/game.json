@@ -1,7 +1,7 @@
 {
     "title": "Treasure Hunters",
     "slug": "treasure-hunters",
-    "description": "Use a swinging claw to meet three timed treasure quotas.",
+    "description": "Drive a crane left and right, then winch down to hit timed treasure quotas.",
     "genre": "Timing / Claw Grabber",
     "tags": ["HTML5", "Action", "Three.js", "Arcade"],
     "maker": {
@@ -22,13 +22,15 @@
     ],
     "controls": {
         "keyboard": {
-            "Space": "Drop / Retrieve Claw",
+            "A / Left": "Move crane left",
+            "D / Right": "Move crane right",
+            "Space / S / Down": "Winch (drop claw)",
             "P / Esc": "Pause"
         },
         "touch": true,
         "mouse": true
     },
-    "instructions": "Press Space or tap the arena to extend the claw. Grab gold and gems to reach the quota, or blue rings for six extra seconds. Avoid rocks.",
+    "instructions": "Move left/right to line up, then winch to drop the claw. Grab gold and gems to reach the quota. Avoid roaming mines and rocks.",
     "technical": {
         "canvasSize": {"width": 800, "height": 600},
         "targetFPS": 60,
@@ -42,7 +44,7 @@
                 "description": "Three.js Library"
             }
         ],
-        "local": ["game.js", "game.css"]
+        "local": ["graphics-upgrade.js", "game.js", "game.css", "dlc-systems.js", "dlc-music.js"]
     },
     "meta": {
         "version": "1.0.0",

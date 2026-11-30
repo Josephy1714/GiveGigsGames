@@ -127,11 +127,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Keep guide.html synced with actual upgrades", text: "Maintain accurate documentation of all 5 real upgrades (Mana Mastery, Lich Lord, Void Bolt, Spectral Dash, Death Ward) as new perks are added." }
   ],
   fridgesimulator: [
-    { title: "Fix Charity & Dumpster 0.0x price multiplier bug", text: "Change `shop.multiplier || 0.5` to `shop.multiplier ?? 0.5` in source/economy.js:39 so Charity and Dumpster items are genuinely free ($0)." },
-    { title: "Implement item freshness & spoilage mechanics", text: "Add per-item freshness decay (e.g., Dumpster food starting at 50% freshness) and optional fridge cooling upgrades." },
-    { title: "Add Endless Survival mode past Day 30", text: "Let players keep managing all 5 countries beyond Day 30 with escalating inflation or supply-chain challenge days." },
-    { title: "Add one-tap 'Feed Preferred' smart stocking", text: "Enhance Auto-Stock so it prioritizes each country's favorite foods and plugs the lowest Pro/Carb/Vit bar first." },
-    { title: "Expand keyboard navigation across shop & fridges", text: "Allow number keys 1–5 to switch country fridges and shop tabs without mouse movement." }
+    { title: "Add cookable recipes from inventory staples", text: "Let players combine 2–3 ingredients into plated meals with bonus nutrition and festival-day score multipliers." },
+    { title: "Per-country regional shops & shipping delays", text: "Unlock local markets per country with 1-day transit so logistics choices matter alongside fridge stocking." },
+    { title: "Family roles, allergies, and morale", text: "Give members dietary restrictions and morale meters that modify tax income and sickness recovery." },
+    { title: "Achievement ladder & challenge seeds", text: "Track badges (zero deaths, Dumpster-only week, Industrial cooling by Day 12) with seeded hard runs." },
+    { title: "Desktop multi-panel layout toggle", text: "Optional side-by-side Shop + Fridges view for wide screens while keeping bounded mobile tabs." }
   ],
   discoveramerica: [
     { title: "Add an accuracy bonus & port Almanac modal", text: "Reward zero-mistake port sorts with bonus score (perfectSorts) and let players review unlocked port trivia in an in-game Almanac." },
@@ -281,11 +281,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add playable cat skins unlocked by altitude", text: "Unlock cosmic helmet or jetpack trail colors when reaching Orbit Peak." }
   ],
   "the-revenue-dragon": [
-    { title: "Give each Boss Tier unique attack patterns", text: "Differentiate Dragon of Delay, Hydra of Silos, and Emperor of Legacy with distinct multi-head spreads, sweeping lasers, or minion drops." },
-    { title: "Support hold-to-fire on mobile touch rig", text: "Update madi-touch-rig.js fire button handling so holding touch fires continuously just like holding Space." },
-    { title: "Add Twin-Cat formation toggle", text: "Let players press Shift/Tab to switch between tight twin-beam focus fire and wide spread coverage." },
-    { title: "Add shield-hit invulnerability frames & telegraph glow", text: "Flash a clearer floor lane warning 1 second before the Dragon's Flame Breath sweep activates." },
-    { title: "Track highest Boss Tier reached alongside score", text: "Display Best Tier on the Game Over and HUD summary." }
+    { title: "Add mid-run zone transition VFX", text: "Camera punch + ash/smoke burst when crossing from Ash Ridge into Magma Tubes and Heart Chamber." },
+    { title: "Lava hazard score bonus for near-misses", text: "Award a small score tick when a lava pool or seam passes within 0.4 units without a hit." },
+    { title: "Per-zone music motif swap", text: "Lean the adaptive DLC score brighter on open exterior zones and darker/heavier inside enclosed tubes." },
+    { title: "Optional 5th zone: Collapsing Caldera", text: "After Heart Chamber, cycle a falling-rock exterior finale before looping the zone set." },
+    { title: "Capture fresh corridor screenshots", text: "Replace catalog screenshots with open crater, magma tube, and lava-surge gameplay frames." }
   ],
   "the-revenue-jungle": [
     { title: "Prevent duplicate touch controls with #madi-rig", text: "Give .mobile-controls the #mobile-controls ID (or hide it when #madi-rig is active) so mobile players do not see duplicate Jump/Slide buttons." },
@@ -295,11 +295,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add Double-Jump & Slide tutorial prompt on first run", text: "Show a quick 1-line cue on first Vine and first Fog Drone so new players discover fast-fall sliding immediately." }
   ],
   "the-speed-portal": [
-    { title: "Sync game.json with the endless 4-zone build", text: "Update the speed portal's local game.json so it describes the 4 endless zones (Warmup to Singularity) instead of the older 810m finish." },
-    { title: "Reset ringCombo to 0 when the Energy Shield breaks", text: "Clear ringCombo on shield break so the HUD accurately displays 0/3 rings needed to recharge." },
-    { title: "Add a subtle barrel-roll dash on Space", text: "Give players a short cooldown phase-shift or snap-rotation burst to escape tight dual-barrier patterns." },
-    { title: "Add speed-ring streak audio pitch escalation", text: "Raise chime pitch across 1/3, 2/3, and 3/3 rings for clearer non-visual shield-recharge feedback." },
-    { title: "Add colorblind-friendly barrier patterns", text: "Add hazard stripes to Red Arc Barriers so they pop distinctly against glowing tunnel grids." }
+    { title: "Add ghost replay of best run silhouette", text: "Show a translucent ship path for the player's best distance so new runs can race a personal ghost through the tunnel." },
+    { title: "Author per-zone music stingers in dlc-music", text: "Trigger short fanfare chords when entering Overclock, Hyperdrive, and Singularity beyond the base zone SFX." },
+    { title: "Add optional assist: wider near-miss window", text: "Offer a casual toggle that widens graze angular tolerance and softens twin-spoke density without removing challenge modes." },
+    { title: "Ship customization skins", text: "Unlock 3-4 hull colorways from distance milestones and reflect them on the cone/wing materials." },
+    { title: "Export run summary share card", text: "Generate a canvas PNG of zone reached, distance, graze streak, and rings for clipboard/share." }
   ],
   "treasure-hunters": [
     { title: "Add 1/2/3 keyboard shortcuts for between-stage upgrades", text: "Allow pressing 1, 2, or 3 to buy Winch Turbo, Value Scanner, or Shift Extension without reaching for the mouse, plus an early Finish Shift button after hitting quota." },

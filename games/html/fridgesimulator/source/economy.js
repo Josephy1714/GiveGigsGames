@@ -1,28 +1,36 @@
 
-
 // Day-survived score: days bank 100/day, mouths fed bank 10 each,
-// deaths cost 25 each, streaks/combos add flavor points.
+// deaths cost 25 each, streaks/combos add flavor points. Endless days keep scoring.
 function getScore() {
     const alive = Object.values(countries).reduce((sum, c) => sum + c.family.filter(m => m !== '💀').length, 0);
-    return Math.max(0, (day - 1) * 100 + alive * 10 - deaths * 25 + feedStreak * 15 + maxCombo * 10);
+    const endlessBonus = endlessMode ? Math.max(0, day - 30) * 25 : 0;
+    return Math.max(0, (day - 1) * 100 + alive * 10 - deaths * 25 + feedStreak * 15 + maxCombo * 10 + coolingLevel * 40 + endlessBonus);
 }
 
 function generateShopStocks() {
     shopStocks = {};
     Object.entries(SHOPS).forEach(([key, shop]) => {
         const items = {};
+        const mult = shopPriceMultiplier(key);
+        if (key === 'dumpster' && activeModifiers.dumpsterBan) {
+            shopStocks[key] = items;
+            return;
+        }
         if (shop.stock === 'all') {
             Object.entries(FOOD_PRICES).forEach(([emoji, price]) => {
-                items[emoji] = Math.ceil(price * shop.multiplier);
+                // Reliability: low-reliability shops may omit items.
+                if (shop.reliability < 1 && Math.random() > shop.reliability) return;
+                items[emoji] = Math.max(0, Math.ceil(price * mult));
             });
         } else {
             const allFoods = Object.keys(FOOD_STATS);
-            // Select 12 unique random foods for the shop stock
+            const count = 12 + (key === 'charity' ? (activeModifiers.extraCharity || 0) : 0);
             const shuffled = [...allFoods].sort(() => 0.5 - Math.random());
-            const selected = shuffled.slice(0, 12);
+            const selected = shuffled.slice(0, count);
             selected.forEach(emoji => {
+                if (shop.reliability < 1 && Math.random() > Math.max(0.35, shop.reliability + 0.2)) return;
                 const basePrice = FOOD_PRICES[emoji] || 2;
-                items[emoji] = Math.ceil(basePrice * (shop.multiplier || 0.5));
+                items[emoji] = Math.max(0, Math.ceil(basePrice * mult));
             });
         }
         shopStocks[key] = items;
@@ -30,40 +38,41 @@ function generateShopStocks() {
 }
 
 function getShopItems() {
-    return shopStocks[currentShop] || {};
+    const items = shopStocks[currentShop] || {};
+    if (shopNutrientFilter === 'all') return items;
+    const filtered = {};
+    Object.entries(items).forEach(([emoji, price]) => {
+        const stats = FOOD_STATS[emoji];
+        if (!stats) return;
+        if (shopNutrientFilter === 'pro' && (stats.nutrition[0] || 0) >= 20) filtered[emoji] = price;
+        else if (shopNutrientFilter === 'carb' && (stats.nutrition[1] || 0) >= 20) filtered[emoji] = price;
+        else if (shopNutrientFilter === 'vit' && (stats.nutrition[2] || 0) >= 20) filtered[emoji] = price;
+        else if (shopNutrientFilter === 'prefer') {
+            const wanted = new Set();
+            Object.values(countries).forEach(c => c.preferences.forEach(p => wanted.add(p)));
+            if (wanted.has(emoji)) filtered[emoji] = price;
+        }
+    });
+    return filtered;
 }
 
 function buyFood(emoji) {
-    const shop = SHOPS[currentShop];
-    const price = FOOD_PRICES[emoji] || 2;
-    const finalPrice = Math.ceil(price * (shop.multiplier || 0.5));
-    
-    if (money >= finalPrice) {
-        money -= finalPrice;
-        inventory[emoji] = (inventory[emoji] || 0) + 1;
-        playSound('buy');
-        const fStats = FOOD_STATS[emoji];
-        showToast(`🛒 Bought ${emoji} ${fStats ? fStats.name : ''} (-$${finalPrice})`, '#39ff14');
-        render();
-        persistSave();
-    } else {
-        playSound('death');
-        showToast(`❌ Not enough funds for ${emoji} ($${finalPrice})!`, '#ef4444');
-    }
+    buyAndStock(emoji);
 }
 
 function addToFridge(countryKey, slot) {
     const country = countries[countryKey];
     if (!country || country.fridge[slot]) return;
+    ensureCountryExtras(country);
     // Tap-to-move: a picked-up fridge item takes priority over inventory selection
     if (selectedSlot) {
         const from = countries[selectedSlot.countryKey];
         const moving = from ? from.fridge[selectedSlot.slot] : null;
         if (moving) {
             delete from.fridge[selectedSlot.slot];
-            country.fridge[slot] = moving;
+            country.fridge[slot] = normalizeFridgeItem(moving);
             playSound('stock');
-            showToast(`📦 Moved ${moving} to ${country.name.split(' ')[0]} shelf`, '#06b6d4');
+            showToast(`📦 Moved ${fridgeEmoji(moving)} to ${country.name.split(' ')[0]} shelf`, '#06b6d4');
         }
         selectedSlot = null;
         render();
@@ -72,16 +81,18 @@ function addToFridge(countryKey, slot) {
     }
     if (!selectedFood) {
         showToast('👆 Pick food from 🎒 Inventory first, then tap an empty (+) slot', '#06b6d4');
-        // Nudge mobile users to the ledger/inventory view
         setMobileView('inventory');
         return;
     }
-    country.fridge[slot] = selectedFood;
-    inventory[selectedFood]--;
-    if (inventory[selectedFood] <= 0) {
-        delete inventory[selectedFood];
+    const fresh = takeInventoryLot(selectedFood);
+    if (fresh == null) {
         selectedFood = null;
+        showToast('That food is gone from inventory.', '#f59e0b');
+        render();
+        return;
     }
+    country.fridge[slot] = makeFridgeItem(selectedFood, fresh);
+    if (inventoryCount(selectedFood) <= 0) selectedFood = null;
     playSound('stock');
     render();
     persistSave();
@@ -90,25 +101,27 @@ function addToFridge(countryKey, slot) {
 function removeFromFridge(countryKey, slot) {
     const country = countries[countryKey];
     if (!country) return;
+    ensureCountryExtras(country);
     const food = country.fridge[slot];
     if (!food) return;
+    const emoji = fridgeEmoji(food);
+    const fresh = fridgeFresh(food);
     // Tap a filled slot with no inventory selection = pick up for tap-to-move.
     // Tap it again = put back to inventory. Tap another empty slot = move there.
     if (!selectedFood && (!selectedSlot || selectedSlot.countryKey !== countryKey || selectedSlot.slot !== slot)) {
         selectedSlot = { countryKey, slot };
         playSound('feed');
-        showToast(`✋ Picked up ${food} — tap an empty slot to move it, or tap it again to unpack`, '#06b6d4');
+        showToast(`✋ Picked up ${emoji} (${fresh}% fresh) — tap empty slot to move, or tap again to unpack`, '#06b6d4');
         render();
         return;
     }
     if (selectedSlot && selectedSlot.countryKey === countryKey && selectedSlot.slot === slot && !selectedFood) {
-        // Second tap on same filled slot unpacks to inventory
         selectedSlot = null;
     } else {
         selectedSlot = null;
     }
     delete country.fridge[slot];
-    inventory[food] = (inventory[food] || 0) + 1;
+    addInventoryLot(emoji, fresh);
     playSound('stock');
     render();
     persistSave();
@@ -116,39 +129,26 @@ function removeFromFridge(countryKey, slot) {
 
 function autoStockFridges() {
     if (!gameRunning || gamePaused) return;
-    let stockedCount = 0;
-    const invKeys = Object.keys(inventory).filter(k => inventory[k] > 0);
-    if (invKeys.length === 0) {
-        showToast('🎒 Inventory empty! Buy food from shops first.', '#f59e0b');
-        return;
-    }
-
-    Object.entries(countries).forEach(([key, country]) => {
-        for (let slot = 0; slot < 12; slot++) {
-            if (!country.fridge[slot]) {
-                // Prioritize preference
-                let chosenFood = invKeys.find(f => inventory[f] > 0 && country.preferences.includes(f));
-                if (!chosenFood) {
-                    chosenFood = invKeys.find(f => inventory[f] > 0);
-                }
-                if (chosenFood) {
-                    country.fridge[slot] = chosenFood;
-                    inventory[chosenFood]--;
-                    if (inventory[chosenFood] <= 0) {
-                        delete inventory[chosenFood];
-                    }
-                    stockedCount++;
-                }
-            }
-        }
-    });
-
+    const stockedCount = smartAutoStock();
     if (stockedCount > 0) {
         playSound('autofeed');
-        showToast(`⚡ Auto-stocked ${stockedCount} items into fridges!`, '#10b981');
+        showToast(`⚡ Smart-stocked ${stockedCount} meals (favorites + nutrient gaps)!`, '#10b981');
+        render();
+        persistSave();
+    } else if (totalInventoryCount() > 0) {
+        showToast('Fridges already cover tonight\'s meals.', '#f59e0b');
+    }
+}
+
+function runFeedPreferred() {
+    if (!gameRunning || gamePaused) return;
+    const stocked = feedPreferredStock();
+    if (stocked > 0) {
+        playSound('autofeed');
+        showToast(`🍽️ Fed favorites into ${stocked} empty meal slots!`, '#f59e0b');
         render();
         persistSave();
     } else {
-        showToast('Fridges are already full!', '#f59e0b');
+        showToast('No preferred foods available — buy favorites or use Auto-Stock.', '#f59e0b');
     }
 }

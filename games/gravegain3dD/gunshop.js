@@ -2,12 +2,15 @@
 // Self-contained: defines shop data, builds 3D shops, exposes shop logic for main.js
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { GUN_ITEMS, gunShopDesc, isInfiniteAmmo } from './guns.js';
+import { registerTerrainPad } from './city-data.js';
 
 export const GUN_SHOPS = [
   { id: 'gs-kstreet', name: 'K-STAR ARMORY', x: 210, z: 540, rotY: 0, district: 'kstreet' },
   { id: 'gs-georgetown', name: 'CANAL IRONWORKS', x: -612, z: 232, rotY: Math.PI / 2, district: 'georgetown' },
   { id: 'gs-spaceport', name: 'PAD 420 MUNITIONS', x: 474, z: -486, rotY: Math.PI, district: 'spaceport' },
 ];
+// Keep storefronts (and the firing ranges 22m behind them) on a flat pad.
+for (const s of GUN_SHOPS) registerTerrainPad(s.x, s.z, 24, 18);
 
 /** Per-district kiosk copy for the shop overlay (main.js). */
 export const GUN_SHOP_COPY = {

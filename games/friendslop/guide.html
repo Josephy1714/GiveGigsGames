@@ -18,9 +18,6 @@
     li + li { margin-top: 6px; }
     strong { color: #f8fafc; }
     code { background: #060e18; padding: 2px 6px; border-radius: 4px; color: #fde68a; font-size: 0.92em; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
-    .card { background: #122437; border: 1px solid #2b4258; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #cbd5e1; }
-    .card strong { display: block; margin-bottom: 4px; color: #f8fafc; }
   </style>
 </head>
 <body>
@@ -28,23 +25,36 @@
   <h1>🍔 FriendSlop — Walkthrough</h1>
   <section>
     <h2>Objective & Modes</h2>
-    <p>Keep the <strong>Vibe Meter</strong> (starts at 100, passively drains -0.1/tick) from hitting zero! Catch falling slop, throw food up to feed your 5 friends (<code>😂🤪🎉🔥💀</code>), and dodge falling cringe hazards.</p><ul>
-      <li><strong>Modes:</strong> Play solo in <strong>1 Player</strong> or share one keyboard in <strong>Co-op Mode</strong> (Player 1 🤖 + Player 2 🦊).</li>
+    <p>Keep the <strong>Vibe Meter</strong> from hitting zero. Catch falling food, throw it to feed your 5 friends (<code>😂🤪🎉🔥💀</code>), and dodge cringe hazards. Hangry friends drain vibe faster — match their craving bubble for huge rewards.</p>
+    <ul>
+      <li><strong>Modes:</strong> Solo <strong>1 Player</strong> or shared-keyboard <strong>Co-op</strong> (🤖 + 🦊 with per-player feed tally).</li>
+      <li><strong>Daily seed:</strong> Spawns use today's seed so runs of the day feel related (shown on HUD + share text).</li>
     </ul>
   </section>
   <section>
     <h2>Controls</h2>
     <ul>
-      <li><strong>1P Keyboard:</strong> <code>A</code>/<code>D</code> or <code>←</code>/<code>→</code> move; <code>Space</code>/<code>W</code> or Mouse Click throw slop.</li>
-      <li><strong>2P Co-op Keyboard:</strong> P1 uses <code>←</code>/<code>→</code> + <code>Space</code>; P2 uses <code>A</code>/<code>D</code> + <code>W</code>/<code>Shift</code>.</li>
-      <li><strong>Touch:</strong> Virtual <code>SLOP-STICK</code>, <code>🍝 SLOP</code> throw button, <code>🚀 YEET</code> 3-way spread (800ms cooldown), or tap directly on a Friend to feed them. <code>P</code>/<code>Esc</code> pauses; <code>F</code> toggles fullscreen.</li>
+      <li><strong>1P:</strong> <code>A</code>/<code>D</code> or arrows move; <code>Space</code>/<code>W</code>/click throw; <code>E</code>/<code>Q</code>/<code>Y</code> YEET (3-way, cooldown).</li>
+      <li><strong>2P:</strong> P1 arrows + Space; P2 A/D + W/Shift.</li>
+      <li><strong>Touch:</strong> Slop-stick, SLOP, YEET, or tap a friend to lob aim-assist food (not free points).</li>
+      <li><code>P</code>/<code>Esc</code> pause; <code>F</code> fullscreen.</li>
     </ul>
   </section>
   <section>
-    <h2>Scoring, Tips & Saves</h2>
+    <h2>Cravings, Food Effects & Hazards</h2>
     <ul>
-      <li><strong>Vibe & Combos:</strong> Catching slop adds +2 Vibe (+10×combo pts); feeding Friends with throws grants +8 Vibe, +3 combo, and +50×combo pts. Missing slop drains -5 Vibe, and hitting cringe hazards (<code>😬🤢💩🚫</code>) drains -15 Vibe and resets combo.</li>
-      <li><strong>Saves:</strong> Best score saves in <code>localStorage</code> under <code>friendslop-high-score</code>.</li>
+      <li><strong>Catch → hold:</strong> Caught food shows above your head and is what you throw next.</li>
+      <li><strong>Craving hit:</strong> Matching a friend's bubble = big score, vibe, and combo.</li>
+      <li><strong>Special food:</strong> 🍔 vibe burst · 🍕 combo+ · 🥗 chill (slower vibe drain) · 🍱 2× score window.</li>
+      <li><strong>Hazards:</strong> 😬 basic · 🤢 linger puddle · 💩 sideways drift · 🚫 wide hitbox. Wave 2+ brings <strong>Cringe Storms</strong>.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Scoring & Saves</h2>
+    <ul>
+      <li>Catch + throw feeds build combo tiers (NICE → ON FIRE → MAIN CHARACTER → SLOP GOD).</li>
+      <li>Miss soft-drops combo; hazards full-break it.</li>
+      <li>Best score saves under <code>friendslop-high-score</code>.</li>
     </ul>
   </section>
 </main>

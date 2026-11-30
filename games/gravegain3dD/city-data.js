@@ -4,11 +4,12 @@
 export const CITY_SEED = 0;
 export const WORLD_BOUNDS = { minX: -920, maxX: 920, minZ: -860, maxZ: 860 };
 
-// 3D terrain: rolling hills ring the monumental core (which stays flat, like
-// real DC). Each hill is a smooth dome: height H at the center falling to 0
-// at radius r with zero slope at both ends, so ground, roads and buildings
-// never clip. getSurfaceHeight() folds this in, so players, traffic, NPCs,
-// wildlife and the Battle Royale ring all ride the terrain for free.
+// 3D terrain: rolling hills ring the monumental core, and a gentle everywhere-
+// slope rolls the districts themselves — no truly flat ground on land. Road
+// corridors drape (retain most height); structure pads stay relatively flatter
+// but still gently sloping. Each hill is a smooth dome: height H at center
+// falling to 0 at radius r with zero slope at both ends. getSurfaceHeight()
+// folds this in; terrainSlope() exposes the finite-difference gradient.
 export const TERRAIN_HILLS = [
   { id: 'foundry-ridge', name: 'Foundry Ridge', x: -880, z: 0, r: 90, h: 14 },
   { id: 'glover-rise', name: 'Glover Rise', x: -880, z: -660, r: 90, h: 13 },
@@ -17,7 +18,13 @@ export const TERRAIN_HILLS = [
   { id: 'takoma-ridge', name: 'Takoma Ridge', x: 880, z: 820, r: 60, h: 9 },
   { id: 'blue-plains-rise', name: 'Blue Plains Rise', x: 880, z: -700, r: 60, h: 9 },
   { id: 'rfk-terrace', name: 'RFK Terrace', x: 880, z: 240, r: 60, h: 9 },
-  { id: 'fort-totten-rise', name: 'Fort Totten Rise', x: 880, z: 540, r: 55, h: 9 },
+  // Kept west of Anacostia corridor so the NE river carve does not flatten the peak.
+  { id: 'fort-totten-rise', name: 'Fort Totten Rise', x: 720, z: 560, r: 55, h: 9 },
+  { id: 'brookland-rise', name: 'Brookland Rise', x: 650, z: 500, r: 65, h: 8 },
+  // East of Rock Creek park strip (x≈−768); rim stays clear of creek carve to avoid cliffs.
+  { id: 'tenleytown-knoll', name: 'Tenleytown Knoll', x: -620, z: 240, r: 65, h: 10 },
+  { id: 'oxon-bluff', name: 'Oxon Bluff', x: 450, z: -620, r: 60, h: 8 },
+  { id: 'brightwood-rise', name: 'Brightwood Rise', x: -500, z: 750, r: 55, h: 7 },
 ];
 
 function terrainNoise2D(x, z, seed) {
@@ -56,11 +63,15 @@ export function terrainHeight(x, z) {
     if (h > best) best = h;
   }
   if (Math.abs(z - getPotomacCenterZ(x)) < getPotomacHalfWidth(x) + 60) return 0;
+  {
+    const a0 = ANACOSTIA_CURVE[0].z, a1 = ANACOSTIA_CURVE[ANACOSTIA_CURVE.length - 1].z;
+    if (z <= a0 && z >= a1 && Math.abs(x - getAnacostiaCenterX(z)) < getAnacostiaHalfWidth(z) + 48) return 0;
+  }
+  if (isInRockCreek(x, z, 18)) return 0;
   const basinClearance = TIDAL_BASIN.radius + 60;
   if ((x - TIDAL_BASIN.x) ** 2 + (z - TIDAL_BASIN.z) ** 2 < basinClearance ** 2) return 0;
 
-  // Generate rolling ground beyond the authored city districts. The 55m
-  // blend band keeps the terrain level under buildings and plaza plates.
+  // Generated rolling beyond authored districts (55m blend band).
   let districtDistance = Infinity;
   for (const district of DISTRICTS) {
     const minX = district.minX - 55, maxX = district.maxX + 55;
@@ -76,12 +87,26 @@ export function terrainHeight(x, z) {
     const broad = terrainNoise2D(x / 300, z / 300, 0x51f15e) * 0.5 + 0.5;
     const medium = terrainNoise2D(x / 125, z / 125, 0x2d7a9b) * 0.5 + 0.5;
     const fine = terrainNoise2D(x / 42, z / 42, 0x74c3a1) * 0.5 + 0.5;
-    const generatedRollingHeight = Math.max(0, broad * 22 + medium * 7 + fine * 1.8 - 10) * districtBlend;
+    const generatedRollingHeight = Math.max(0, broad * 26 + medium * 9 + fine * 2.4 - 11) * districtBlend;
     best = Math.max(best, generatedRollingHeight);
   }
-  if (best === 0) return 0;
 
-  // Existing roads are built at fixed elevations. Taper the hills into their shoulders.
+  // District-interior rolling: amplified gentle slopes everywhere on land.
+  const rolling = districtRolling(x, z);
+  let combined = Math.max(best, rolling);
+
+  // Pads: relatively flatter for doorways, but retain ~28% of variation +
+  // a gentle local tilt so pads are never a billiard table at constant y.
+  const pad = padFactor(x, z);
+  if (pad < 1) {
+    const padBase = 0.42 + Math.sin(x * 0.047) * 0.08 + Math.cos(z * 0.041) * 0.07;
+    const retain = 0.28 + 0.72 * pad;
+    combined = padBase + (combined - padBase) * retain;
+  }
+
+  // Road drape: corridors follow terrain instead of zeroing to a flat plane.
+  // Soften only high-frequency micro on-road for drivability; absolute height
+  // stays (roads ride the same field as the mesh).
   let clearance = 20;
   for (const road of roadFootprints) {
     const dx = x - road.x, dz = z - road.z;
@@ -89,24 +114,90 @@ export function terrainHeight(x, z) {
     const across = Math.abs(dz * road.ux - dx * road.uz) - road.halfWidth - 3;
     clearance = Math.min(clearance, Math.max(along, across));
   }
-  const blend = Math.max(0, clearance) / 20;
-  return best * (blend * blend * (3 - 2 * blend));
+  const edgeT = Math.max(0, clearance) / 20;
+  const edgeSmooth = edgeT * edgeT * (3 - 2 * edgeT);
+  // Micro-undulation: always present on land; quieter on road centers and
+  // scaled down on tall hill peaks so authored dome heights stay accurate.
+  const microAmp = 0.055 + 0.045 * edgeSmooth;
+  const micro = Math.sin(x * 0.097) * Math.sin(z * 0.113) * microAmp
+    + Math.sin(x * 0.031 + z * 0.027) * (0.025 + 0.02 * edgeSmooth);
+  const microScale = best > 1.5 ? Math.max(0.12, 1 - (best - 1.5) / 9) : 1;
+  return combined + micro * microScale;
 }
 
-// Unified 2847 Districts & Biomes (Authentic DC Layout at 4x Scale)
+// Gentle everywhere-slope for district interiors: broad 280m swells + medium
+// 110m undulation + fine 48m ripple, floored so structure bases stay buried.
+// Amplitude softens slightly in the monumental mall band for vehicle climb.
+// Roads drape (above); pads soften but do not erase slope.
+export function districtRolling(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+  const broad = terrainNoise2D(x / 280, z / 280, 0x9e3779) * 0.5 + 0.5;
+  const medium = terrainNoise2D(x / 110, z / 110, 0x3c6ef0) * 0.5 + 0.5;
+  const fine = terrainNoise2D(x / 48, z / 48, 0x51a3c7) * 0.5 + 0.5;
+  let h = broad * 3.9 + medium * 1.7 + fine * 0.5 - 1.55;
+  // Mall corridor (≈|z|<120, |x|<520): keep rolling but trim peaks ~35%.
+  const mallZ = Math.max(0, 1 - Math.abs(z) / 140);
+  const mallX = Math.max(0, 1 - Math.abs(x) / 560);
+  const mallSoft = mallZ * mallX;
+  if (mallSoft > 0) h = 0.55 + (h - 0.55) * (1 - 0.35 * mallSoft);
+  return Math.max(0.38, h);
+}
+
+// Soft pads under structures/entrances — relatively flatter, never billiard-flat.
+// Static pads come from in-file data; builders (gun shops, clinics, ranges)
+// register their own via registerTerrainPad (no import cycle: this module
+// never imports the builders).
+const TERRAIN_PADS = [];
+export function registerTerrainPad(x, z, r, blend = 18) {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !(r > 0)) return;
+  TERRAIN_PADS.push({ x, z, r, blend: Math.max(4, blend || 18) });
+}
+function padFactor(x, z) {
+  let f = 1;
+  const visit = (px, pz, r, blend) => {
+    const d = Math.hypot(x - px, z - pz);
+    if (d >= r + blend) return;
+    const t = Math.max(0, Math.min(1, (d - r) / blend));
+    const s = t * t * (3 - 2 * t);
+    if (s < f) f = s;
+  };
+  for (const lm of LANDMARKS) visit(lm.x, lm.z, 26, 20);
+  for (const s of SAFEHOUSES) visit(s.x, s.z, 22, 16);
+  for (const c of CIRCLES) visit(c.x, c.z, (c.outerR || 30) + 10, 16);
+  for (const g of GARAGES) visit(g.x, g.z, 20, 16);
+  for (const k of KIOSKS) visit(k.x, k.z, 14, 14);
+  for (const s of LORE_SHARDS) visit(s.x, s.z, 10, 12);
+  for (const p of TERRAIN_PADS) visit(p.x, p.z, p.r, p.blend);
+  return f;
+}
+
+// Finite-difference gradient of the full height field (pads + taper
+// included), for slope lean, vehicle attitude and climb costs.
+export function terrainSlope(x, z, eps = 2.0) {
+  const hL = terrainHeight(x - eps, z);
+  const hR = terrainHeight(x + eps, z);
+  const hD = terrainHeight(x, z - eps);
+  const hU = terrainHeight(x, z + eps);
+  const gx = (hR - hL) / (2 * eps);
+  const gz = (hU - hD) / (2 * eps);
+  return { gx, gz, grade: Math.hypot(gx, gz) };
+}
+
+// Unified 2847 Districts & Biomes — condensed Neo-DC topology (relative DC axes, not literal 4× geo).
+// First-match wins in getDistrictAt; keep monumental core before fill-in bands.
 export const DISTRICTS = [
   {
     id: 'mall', name: 'NATIONAL MALL', sub: '2847 Eco-Monument Corridor',
     biome: 'eco_mall',
-    x0: -700, x1: 496, z0: -150, z1: 150,
-    minX: -700, maxX: 496, minZ: -150, maxZ: 150,
+    x0: -700, x1: 600, z0: -150, z1: 150,
+    minX: -700, maxX: 600, minZ: -150, maxZ: 150,
     accentColor: '#38bdf8', groundColor: '#123826', fogTint: [0.06, 0.14, 0.18], weatherBias: 'clear_pollen'
   },
   {
     id: 'capitol', name: 'CAPITOL HILL', sub: 'Neo-Federal Spire & Senate',
     biome: 'capitol_marble',
-    x0: 496, x1: 920, z0: -224, z1: 224,
-    minX: 496, maxX: 920, minZ: -224, maxZ: 224,
+    x0: 600, x1: 920, z0: -224, z1: 224,
+    minX: 600, maxX: 920, minZ: -224, maxZ: 224,
     accentColor: '#fde68a', groundColor: '#1b2636', fogTint: [0.14, 0.14, 0.16], weatherBias: 'solar_haze'
   },
   {
@@ -140,16 +231,44 @@ export const DISTRICTS = [
   {
     id: 'dupont', name: 'DUPONT CIRCLE', sub: 'Embassy Row & Holo-Fountain',
     biome: 'neon_arcology',
-    x0: -472, x1: 88, z0: 472, z1: 860,
-    minX: -472, maxX: 88, minZ: 472, maxZ: 860,
+    x0: -472, x1: 88, z0: 472, z1: 760,
+    minX: -472, maxX: 88, minZ: 472, maxZ: 760,
     accentColor: '#c084fc', groundColor: '#111626', fogTint: [0.14, 0.08, 0.22], weatherBias: 'neon_rain'
   },
   {
     id: 'kstreet', name: 'K STREET ARCOLOGY', sub: 'Neon Corporate Megastructures',
     biome: 'neon_arcology',
-    x0: 88, x1: 920, z0: 472, z1: 860,
-    minX: 88, maxX: 920, minZ: 472, maxZ: 860,
+    x0: 88, x1: 400, z0: 472, z1: 640,
+    minX: 88, maxX: 400, minZ: 472, maxZ: 640,
     accentColor: '#e879f9', groundColor: '#0e1320', fogTint: [0.14, 0.08, 0.22], weatherBias: 'neon_rain'
+  },
+  {
+    id: 'logan', name: 'LOGAN CIRCLE', sub: 'Embassy Flats & Holo-Courts',
+    biome: 'neon_arcology',
+    x0: 88, x1: 400, z0: 640, z1: 760,
+    minX: 88, maxX: 400, minZ: 640, maxZ: 760,
+    accentColor: '#d8b4fe', groundColor: '#101422', fogTint: [0.13, 0.08, 0.20], weatherBias: 'neon_rain'
+  },
+  {
+    id: 'ustreet', name: 'U STREET CORRIDOR', sub: 'Go-Go Neon & Night Markets',
+    biome: 'neon_arcology',
+    x0: 88, x1: 400, z0: 760, z1: 860,
+    minX: 88, maxX: 400, minZ: 760, maxZ: 860,
+    accentColor: '#f0abfc', groundColor: '#0f1220', fogTint: [0.15, 0.07, 0.20], weatherBias: 'neon_rain'
+  },
+  {
+    id: 'noma', name: 'NOMA · NORTH OF MASS', sub: 'Mag-Rail Lofts & Parcel Towers',
+    biome: 'magrail_hub',
+    x0: 400, x1: 700, z0: 472, z1: 700,
+    minX: 400, maxX: 700, minZ: 472, maxZ: 700,
+    accentColor: '#a5b4fc', groundColor: '#141a28', fogTint: [0.10, 0.10, 0.18], weatherBias: 'clear'
+  },
+  {
+    id: 'northeast', name: 'NORTHEAST · BROOKLAND', sub: 'Residential Arcology Flank',
+    biome: 'magrail_hub',
+    x0: 400, x1: 920, z0: 700, z1: 860,
+    minX: 400, maxX: 920, minZ: 700, maxZ: 860,
+    accentColor: '#93c5fd', groundColor: '#121826', fogTint: [0.09, 0.11, 0.18], weatherBias: 'clear'
   },
   {
     id: 'georgetown', name: 'GEORGETOWN CANAL QUARTER', sub: 'Historic Brick & Holo-Canal',
@@ -227,7 +346,25 @@ export const POTOMAC_CURVE = [
 
 export const GEORGETOWN_CANAL = { x0: -904, x1: -504, z: 264, halfW: 9.6 };
 export const TIDAL_BASIN = { x: -184, z: -312, radius: 92, islandX: -184, islandZ: -388, islandR: 42 };
-export const REFLECTING_POOL = { x0: -432, x1: -112, z0: -22, z1: 22 };
+// Reflecting Pool: Lincoln (west) → Washington Spire; extended west toward Lincoln Cyber-Memorial.
+export const REFLECTING_POOL = { x0: -520, x1: -112, z0: -22, z1: 22 };
+
+// Anacostia River — N→S east of Capitol/Union, swinging SW to join Potomac at Navy Yard (condensed).
+export const ANACOSTIA_CURVE = [
+  { z: 780, x: 900, halfW: 24 },
+  { z: 500, x: 820, halfW: 28 },
+  { z: 250, x: 770, halfW: 30 },
+  { z: 50, x: 740, halfW: 32 },
+  { z: -150, x: 680, halfW: 34 },
+  { z: -320, x: 560, halfW: 36 },
+  { z: -440, x: 400, halfW: 40 }
+];
+
+// Rock Creek Park corridor — narrow N–S water/park strip west of Georgetown canal band.
+export const ROCK_CREEK = { x: -768, halfW: 14, z0: -180, z1: 820 };
+
+// Margin for props/buildings vs drivable asphalt (callers should pass this; road paint exempt).
+export const ROAD_PROP_MARGIN = 2.0;
 
 export function getPotomacCenterZ(x) {
   if (x <= POTOMAC_CURVE[0].x) return POTOMAC_CURVE[0].z;
@@ -257,6 +394,41 @@ export function getPotomacHalfWidth(x) {
     }
   }
   return 52;
+}
+
+export function getAnacostiaCenterX(z) {
+  if (z >= ANACOSTIA_CURVE[0].z) return ANACOSTIA_CURVE[0].x;
+  const last = ANACOSTIA_CURVE[ANACOSTIA_CURVE.length - 1];
+  if (z <= last.z) return last.x;
+  for (let i = 0; i < ANACOSTIA_CURVE.length - 1; i++) {
+    const a = ANACOSTIA_CURVE[i];
+    const b = ANACOSTIA_CURVE[i + 1];
+    if (z <= a.z && z >= b.z) {
+      const t = (a.z - z) / (a.z - b.z);
+      return a.x + (b.x - a.x) * t;
+    }
+  }
+  return last.x;
+}
+
+export function getAnacostiaHalfWidth(z) {
+  if (z >= ANACOSTIA_CURVE[0].z) return ANACOSTIA_CURVE[0].halfW;
+  const last = ANACOSTIA_CURVE[ANACOSTIA_CURVE.length - 1];
+  if (z <= last.z) return last.halfW;
+  for (let i = 0; i < ANACOSTIA_CURVE.length - 1; i++) {
+    const a = ANACOSTIA_CURVE[i];
+    const b = ANACOSTIA_CURVE[i + 1];
+    if (z <= a.z && z >= b.z) {
+      const t = (a.z - z) / (a.z - b.z);
+      return a.halfW + (b.halfW - a.halfW) * t;
+    }
+  }
+  return last.halfW;
+}
+
+export function isInRockCreek(x, z, margin = 0) {
+  if (z < ROCK_CREEK.z0 - margin || z > ROCK_CREEK.z1 + margin) return false;
+  return Math.abs(x - ROCK_CREEK.x) < ROCK_CREEK.halfW + margin;
 }
 
 // L'Enfant Traffic Circles (4x Scale)
@@ -305,18 +477,22 @@ export const ROADS = [
   mkRoad('wisconsin', 'Wisconsin Ave', 'bridge', -712, -776, -712, 816, 14, 2, [-428, -324]),
   mkRoad('arlington', 'Arlington Memorial Way', 'bridge', -472, -776, -472, 816, 16, 4, [-512, -400]),
   mkRoad('17th_st', '17th Street NW', 'street', -224, 152, -224, 816, 14, 2),
+  // 16th Street NW — White House meridian (x≈−68) from Constitution through Dupont latitudes
+  mkRoad('16th_st', '16th Street NW', 'street', -68, 152, -68, 816, 14, 2),
   mkRoad('14th_st', '14th Street Mag-Bridge', 'bridge', 88, -776, 88, 816, 16, 4, [-516, -412]),
   mkRoad('7th_st', '7th Street Causeway', 'bridge', 288, -776, 288, 816, 14, 2, [-496, -400]),
   mkRoad('capitol_st', 'Capitol Plaza Sky-Bridge', 'bridge', 496, -776, 496, 816, 16, 4, [-464, -368]),
   mkRoad('2nd_ne', '2nd Street NE Bridge', 'bridge', 784, -776, 784, 816, 14, 2, [-376, -280]),
 
-  // L'Enfant Diagonal Avenues
+  // L'Enfant Diagonal — ONE continuous Pennsylvania Ave White House → Capitol (no vertical stub / gap)
   mkRoad('pa_nw_1', 'Pennsylvania Ave NW', 'diagonal', -712, 704, -472, 472, 14, 4),
   mkRoad('pa_nw_2', 'Pennsylvania Ave NW', 'diagonal', -472, 472, -224, 312, 14, 4),
-  mkRoad('pa_nw_3', 'Pennsylvania Ave NW', 'diagonal', -224, 312, -224, 152, 14, 4),
-  mkRoad('pa_nw_4', 'Pennsylvania Ave NW', 'diagonal', 88, 224, 288, 152, 14, 4),
-  mkRoad('pa_nw_5', 'Pennsylvania Ave NW', 'diagonal', 288, 152, 496, 72, 14, 4),
-  mkRoad('pa_se_1', 'Pennsylvania Ave SE', 'diagonal', 496, -152, 784, -232, 14, 2),
+  mkRoad('pa_wh_1', 'Pennsylvania Ave NW', 'diagonal', -224, 312, -40, 224, 14, 4),
+  mkRoad('pa_wh_2', 'Pennsylvania Ave NW', 'diagonal', -40, 224, 120, 160, 14, 4),
+  mkRoad('pa_cap_1', 'Pennsylvania Ave NW', 'diagonal', 120, 160, 320, 96, 14, 4),
+  mkRoad('pa_cap_2', 'Pennsylvania Ave NW', 'diagonal', 320, 96, 496, 40, 14, 4),
+  mkRoad('pa_cap_3', 'Pennsylvania Ave NW', 'diagonal', 496, 40, 632, 0, 14, 4),
+  mkRoad('pa_se_1', 'Pennsylvania Ave SE', 'diagonal', 632, 0, 820, -160, 14, 2),
 
   mkRoad('mass_1', 'Massachusetts Ave', 'diagonal', -712, 816, -224, 704, 14, 4),
   mkRoad('mass_2', 'Massachusetts Ave', 'diagonal', -224, 704, 88, 576, 14, 4),
@@ -345,6 +521,9 @@ const roadFootprints = ROADS.map((road) => {
   };
 });
 
+// True if an oriented AABB overlaps any ROADS footprint or CIRCLES ring.
+// INTENTIONAL ROAD CONTENT (exempt via margin/caller): asphalt/sidewalk slabs, laneDash,
+// crosswalk paint, signal housing, bridge decks — never buildings/trees/furniture/clutter.
 export function overlapsDrivableRoad(x, z, width, depth, yaw = 0, margin = 0) {
   const hx = width * 0.5, hz = depth * 0.5;
   const c = Math.cos(yaw), s = Math.sin(yaw);
@@ -563,15 +742,19 @@ export const LANDMARKS = [
   { id: 'lincoln', name: 'Lincoln Cyber-Memorial', x: -584, z: 0, icon: '⛩', color: '#fde68a', plaque: 'Restored marble colonnade overlooking the Reflecting Pool fusion-mirror.' },
   { id: 'whitehouse', name: 'White House Citadel', x: -68, z: 312, icon: '★', color: '#ffffff', plaque: 'Fortified Executive Quarter hub with automated Metro-Sec drone perimeters.' },
   { id: 'jefferson', name: 'Jefferson Bio-Rotunda', x: -184, z: -388, icon: '◎', color: '#f472b6', plaque: 'Centerpiece of the Tidal Basin Bio-Dome, fed by perpetual cherry-blossom mist.' },
-  { id: 'pentagon', name: 'Neo-Pentagon', x: -304, z: -672, icon: '⬠', color: '#f97316', plaque: 'Restricted 2847 Defense Sector guarding South Bank deep-space lidar arrays.' },
+  // Pentagon anchor unified with megadetail/pentagon-fortress.js + armorDeck (−488, −700).
+  { id: 'pentagon', name: 'Neo-Pentagon', x: -488, z: -700, icon: '⬠', color: '#f97316', plaque: 'Restricted 2847 Defense Sector guarding South Bank deep-space lidar arrays.' },
   { id: 'launchpad', name: 'LuckyStarShip420 Pad', x: 632, z: -668, icon: '🚀', color: '#22d3ee', plaque: 'Memorial orbital tether & cryo-gantry honoring the first Exodus launch.' },
   { id: 'airspace', name: 'Smithsonian Holo-Hall', x: 208, z: -80, icon: '✦', color: '#a78bfa', plaque: 'Hard-light aerospace museum suspending 2847 star-cruiser projections.' },
-  { id: 'union_station', name: 'Union Station', x: 704, z: 404, icon: '🚉', color: '#fbbf24', plaque: 'Mag-Rail & Holo-Market terminus linking Capitol Hill to Pad 420.' },
-  { id: 'supreme_court', name: 'Supreme Court', x: 872, z: 16, icon: '⚖', color: '#e2e8f0', plaque: 'High Arbitration Court of 2847 — where the Envoy Loophole was reluctantly upheld.' },
-  { id: 'library_congress', name: 'Library of Congress', x: 872, z: -124, icon: '📚', color: '#fcd34d', plaque: 'Quantum-crystalline archive preserving pre-Exodus Earth history.' },
+  { id: 'union_station', name: 'Union Station', x: 704, z: 404, icon: '🚉', color: '#fbbf24', plaque: 'Mag-Rail & Holo-Market terminus NE of Capitol Hill.' },
+  // Distinct from Union Station: SW waterfront Mag-Rail depot (megadetail/union-depot.js @ 190,−460).
+  { id: 'union_depot', name: 'Union Depot · SW Mag-Rail', x: 190, z: -460, icon: '🚆', color: '#f59e0b', plaque: 'Anacostia-side freight & orbital-courier transfer decks south of the Mall.' },
+  { id: 'supreme_court', name: 'Supreme Court', x: 696, z: 40, icon: '⚖', color: '#e2e8f0', plaque: 'High Arbitration Court of 2847 — where the Envoy Loophole was reluctantly upheld.' },
+  { id: 'library_congress', name: 'Library of Congress', x: 696, z: -112, icon: '📚', color: '#fcd34d', plaque: 'Quantum-crystalline archive preserving pre-Exodus Earth history.' },
   { id: 'archives', name: 'National Archives', x: -56, z: 72, icon: '▤', color: '#cbd5e1', plaque: 'Vaulted charter hall housing the 2026 Diplomatic Envoy paperwork.' },
   { id: 'cathedral', name: 'National Cathedral', x: -816, z: 660, icon: '✝', color: '#c4b5fd', plaque: 'Gothic spire above Georgetown Heights, lit by stained-glass holo-rose windows.' },
-  { id: 'kennedy_center', name: 'Kennedy Center', x: -344, z: 376, icon: '♫', color: '#fda4af', plaque: 'Potomac-side cultural terrace hosting 2847 Neo-Jazz & Go-Go symphonies.' },
+  // Kennedy on Potomac north bank west of Tidal Basin (condensed Foggy Bottom waterfront).
+  { id: 'kennedy_center', name: 'Kennedy Center', x: -420, z: -392, icon: '♫', color: '#fda4af', plaque: 'Potomac-side cultural terrace hosting 2847 Neo-Jazz & Go-Go symphonies.' },
   { id: 'fdr_memorial', name: 'FDR Memorial', x: -336, z: -260, icon: '🪨', color: '#86efac', plaque: 'Granite waterfall promenade along the Tidal Basin.' },
   { id: 'mlk_memorial', name: 'MLK Memorial', x: -32, z: -252, icon: '✊', color: '#fde68a', plaque: 'Stone of Hope monument facing the Tidal Basin Bio-Dome.' },
   { id: 'dupont_fountain', name: 'Dupont Holo-Fountain', x: -224, z: 704, icon: '⛲', color: '#c084fc', plaque: 'Embassy Row ring where lobby convoys stage before Union runs.' },
@@ -823,7 +1006,7 @@ export const LORE_SHARDS = [
   { id: 'shard-02', title: 'Exodus Flight 420 Log', x: 632, z: -560, text: 'LuckyStarShip420 departed Pad 420 on 4/20/2420 with 4,200 colonists bound for Tau Ceti.' },
   { id: 'shard-03', title: 'Tidal Bio-Dome Blueprint', x: -184, z: -328, text: 'Eternal sakura mist is sustained by fusion-warmed Potomac water pumped beneath the Jefferson Bio-Rotunda.' },
   { id: 'shard-04', title: 'K-Street Arcology Memo', x: 240, z: 540, text: 'After the 2310 Sea-Level Compact, lobbyists moved vertically into 90-story neon arcologies.' },
-  { id: 'shard-05', title: 'Neo-Pentagon Blackbox', x: -304, z: -592, text: 'South Bank defense grids still ping orbital relays every 4.2 seconds, waiting for Earth-Fleet return.' },
+  { id: 'shard-05', title: 'Neo-Pentagon Blackbox', x: -488, z: -620, text: 'South Bank defense grids still ping orbital relays every 4.2 seconds, waiting for Earth-Fleet return.' },
   { id: 'shard-06', title: 'Georgetown Canal Ledger', x: -712, z: 240, text: 'Smugglers use the heated Georgetown Holo-Canal to float EMP-shielded crates past Metro-Sec scanners.' },
   { id: 'shard-07', title: 'Capitol Treaty Amendment', x: 560, z: 0, text: 'Article 847: Any Envoy operating within the District may requisition civilian or federal craft at will.' },
   { id: 'shard-08', title: 'Reflecting Pool Fusion', x: -272, z: 0, text: 'The Reflecting Pool acts as a low-albedo thermal sink for the National Mall eco-canopy.' }
@@ -871,7 +1054,7 @@ export const MISSIONS = [
     objectiveText: 'Storm the Pentagon courtyard and escape.',
     reward: 1100, wantedDelta: 35,
     steps: [
-      { type: 'reach', x: -304, z: -640, radius: 28, prompt: 'Breach the Neo-Pentagon gate', requireVehicle: 'none', wantedOnComplete: 3 },
+      { type: 'reach', x: -488, z: -660, radius: 28, prompt: 'Breach the Neo-Pentagon gate', requireVehicle: 'none', wantedOnComplete: 3 },
       { type: 'clear', x: -220, z: -560, radius: 28, killCount: 4, prompt: 'Clear the courtyard squad (0/4)', requireVehicle: 'none' },
       { type: 'drive', x: -80, z: -420, radius: 22, prompt: 'Escape in any vehicle', requireVehicle: 'any' },
       { type: 'lose_wanted', x: 40, z: -240, radius: 24, prompt: 'Drop the military heat', requireVehicle: 'none' },
@@ -1017,7 +1200,7 @@ export const MISSIONS = [
     objectiveText: 'Walk the beat: three checkpoints, then clock out.',
     reward: 1000, wantedDelta: 12,
     steps: [
-      { type: 'clear', x: -304, z: -640, radius: 28, killCount: 2, prompt: 'Beat 1: secure South Bank Neo-Pentagon (0/2)', requireVehicle: 'none' },
+      { type: 'clear', x: -488, z: -660, radius: 28, killCount: 2, prompt: 'Beat 1: secure South Bank Neo-Pentagon (0/2)', requireVehicle: 'none' },
       { type: 'clear', x: 336, z: 272, radius: 26, killCount: 2, prompt: 'Beat 2: lock down Precinct 9 (0/2)', requireVehicle: 'none' },
       { type: 'reach', x: 124, z: 16, radius: 22, prompt: 'Beat 3: salute the Neo-Capitol Plaza', requireVehicle: 'none' },
       { type: 'lose_wanted', x: 0, z: -120, radius: 24, prompt: 'Clock out — go home clean', requireVehicle: 'none' },
@@ -1105,7 +1288,7 @@ export const BUILDING_ZONES = [
   { id: 'K-C-N', biome: 'neon_arcology', x0: 384, x1: 456, z0: 744, z1: 784, style: 'skyscraper', count: 3, minH: 32, maxH: 64 },
   { id: 'K-E1', biome: 'neon_arcology', x0: 144, x1: 240, z0: 592, z1: 664, style: 'skyscraper', count: 4, minH: 38, maxH: 76 },
   { id: 'K-E2', biome: 'neon_arcology', x0: 336, x1: 448, z0: 512, z1: 664, style: 'skyscraper', count: 4, minH: 34, maxH: 68 },
-  { id: 'K-NE', biome: 'neon_arcology', x0: 544, x1: 736, z0: 512, z1: 664, style: 'tech', count: 5, minH: 28, maxH: 56 },
+  { id: 'K-NE', biome: 'magrail_hub', x0: 544, x1: 736, z0: 512, z1: 664, style: 'tech', count: 5, minH: 28, maxH: 56 },
 
   // North Rim (clear of U St 816, Mass/Conn/RI diagonals & circles)
   { id: 'NR-W1', biome: 'canal_quarter', x0: -856, x1: -752, z0: 744, z1: 824, style: 'georgetown', count: 4, minH: 18, maxH: 32 },

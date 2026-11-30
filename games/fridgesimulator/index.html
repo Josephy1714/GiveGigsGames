@@ -103,7 +103,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <div class="panel shopping-panel" id="panelShop" data-mobile-view="shop">
                     <div class="sheet-grabber" aria-hidden="true"><span></span></div>
                     <h2 class="panel-title">🛒 Shopping</h2>
-                    <div class="touch-hint">👆 Tap food to buy — tap inventory, then tap a shelf slot to stock</div>
+                    <div class="touch-hint">👆 Tap food to buy — Quick-Stock places into the neediest fridge automatically</div>
                     <h2 class="panel-title">🛒 Shopping</h2>
                     <div class="shop-tabs" id="shopTabs">
                         <button class="shop-tab active" data-source="grocery">🏪 Grocery</button>
@@ -150,7 +150,10 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <!-- Action Buttons -->
             <div class="action-buttons">
                 <button class="btn btn-primary" id="btnNextDay" title="Press SPACE or N">➡️ Next Day <small style="opacity:0.7;font-size:0.7em">(Space/N)</small></button>
-                <button class="btn btn-secondary" id="btnQuickStock" title="Auto-stock inventory food into empty fridge slots">⚡ Auto-Stock Fridges</button>
+                <button class="btn btn-secondary" id="btnFeedPreferred" title="Stock each shortfall with favorite foods (E)">🍽️ Feed Favorites</button>
+                <button class="btn btn-secondary" id="btnQuickStock" title="Smart Auto-Stock: favorites + nutrient gaps (Q)">⚡ Auto-Stock</button>
+                <button class="btn btn-secondary" id="btnCoolingUpgrade" title="Upgrade fridge cooling (U)">❄️ Cooler</button>
+                <button class="btn btn-secondary" id="btnQuickMode" title="Toggle buy-to-fridge Quick-Stock (B)">⚡ Quick: ON</button>
                 <button class="btn btn-secondary" id="btnPause">⏸️ Pause</button>
             </div>
         </div>
@@ -161,14 +164,14 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <div class="tagline">Feed the World or Watch Them Starve</div>
             <div class="story">
                 <p>You are a global food coordinator managing fridges across multiple countries.</p>
-                <p>Buy food from various sources, stock fridges, balance nutrition, and keep families alive.</p>
-                <p>Each day, families get hungrier. Fail to feed them, and they die. 💀</p>
+                <p>Buy food (Quick-Stock places it for you), fight spoilage with cooling upgrades, ride daily market events, and keep Pro/Carb/Vit balanced.</p>
+                <p>Survive 30 days, then push Endless Survival as inflation climbs. Fail to feed them, and they die. 💀</p>
             </div>
             <button class="btn btn-start" id="btnStart">🚀 START GAME</button>
             <a href="guide.html" class="btn btn-secondary" style="display: inline-block; margin-top: 15px; text-decoration: none;">📖 Game Guide</a>
             <div class="controls-hint">
-                <p>🛒 Buy food from shops • 🍳 Stock fridges • 👥 Feed families • 📊 Balance nutrition</p>
-                <p style="margin-top: 8px; color: var(--neon-cyan);">⌨️ Shortcuts: <strong>SPACE/N</strong> = Next Day | <strong>P/ESC</strong> = Pause | <strong>F</strong> = Fullscreen (Esc exits)</p>
+                <p>⚡ Quick-Stock · 🍽️ Feed Favorites · ❄️ Cooling upgrades · 🌡️ Freshness & events</p>
+                <p style="margin-top: 8px; color: var(--neon-cyan);">⌨️ <strong>SPACE/N</strong> Next Day · <strong>Q</strong> Auto-Stock · <strong>E</strong> Favorites · <strong>1–5</strong> Shop/Country · <strong>B</strong> Quick toggle · <strong>P</strong> Pause</p>
             </div>
         </div>
 
@@ -214,6 +217,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 </div>
             </div>
             <p id="victory-day-summary" class="day-summary"></p>
+            <button class="btn btn-start" id="btnEndless">♾️ Continue Endless Survival</button>
             <button class="btn btn-start" id="btnPlayAgain">🔄 Play Again</button>
             <button class="btn btn-secondary" onclick="window.location.href='../index.html'">🏠 More Games</button>
         </div>

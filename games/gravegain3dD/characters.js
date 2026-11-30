@@ -1,15 +1,29 @@
 // GraveGain3dD: Articulated 3D Player Avatar, Earth Civilians & Metro-Sec Enforcers
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
-import { WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase, CYBERWARE_UPGRADES } from './city-data.js';
+import {
+  WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase, CYBERWARE_UPGRADES, terrainSlope,
+  overlapsDrivableRoad
+} from './city-data.js';
 import {
   ensureAnim, poseLocomotion, updateFace, graftFullBodyIK, graftFace,
-  setMood, smoothAim, startDeath, updateDeath, poseGetUp, resetAnim
+  setMood, smoothAim, startDeath, updateDeath, poseGetUp, resetAnim,
+  poseSwim,
 } from './realistic-animation.js';
 import {
   startEntityRagdoll, updateRagdoll, impulseRagdoll, clearRagdoll, vehicleRagdollSurface
 } from './ragdoll.js';
 import { gunItemByIdx } from './guns.js';
 import { createGunKit, buildGun, buildAttachments, applyGunAttachments, disposeRig } from './gun-models.js';
+import {
+  MICRO_CIVILIAN_FRACTION, pickMicroType, syncNpcToMicroMount
+} from './npc-micro-riders.js';
+import {
+  SWIMMER_COUNT, SWIM_SUIT_COLORS, allocateSwimmerSlots, findShallowWaterNear,
+  stepSwimmer, waterRootY, nudgeOffStreet, isIllegalLandFooting
+} from './npc-swimmers.js';
+import {
+  RIG_CONTRACT, resolveProps, buildBodyShell, buildDetailLayers, buildHandDetail,
+} from './human-model.js';
 
 export function createCharacterManager(scene, city, camera = null) {
   const mkMat = (name, diff, emis = [0, 0, 0]) => {
@@ -67,13 +81,18 @@ export function createCharacterManager(scene, city, camera = null) {
     mkMat('civ-0', [0.78, 0.30, 0.36], [0.06, 0.02, 0.02]),
     mkMat('civ-1', [0.22, 0.68, 0.44], [0.02, 0.06, 0.03]),
     mkMat('civ-2', [0.85, 0.66, 0.24], [0.06, 0.04, 0.01]),
-    mkMat('civ-3', [0.56, 0.34, 0.82], [0.04, 0.02, 0.08]),
+    mkMat('civ-3', [0.22, 0.42, 0.48], [0.03, 0.06, 0.08]), // civic teal-slate (no purple)
     mkMat('civ-4', [0.72, 0.76, 0.82], [0.05, 0.05, 0.06])
   ];
   // District-specific civilian outfits (K Street suits, Georgetown preppy, Mall tourists)
   const kStreetSuitMat = mkMat('civ-kstreet', [0.14, 0.16, 0.22], [0.02, 0.02, 0.04]);
   const georgetownMat = mkMat('civ-gtown', [0.48, 0.18, 0.24], [0.04, 0.02, 0.03]);
   const touristMat = mkMat('civ-tourist', [0.18, 0.72, 0.78], [0.03, 0.08, 0.10]);
+  // Swimsuit top/bottom pairs for water civilians (male trunks / female one-piece accents).
+  const swimSuitTops = SWIM_SUIT_COLORS.map((c, i) =>
+    mkMat('civ-swim-top-' + i, c.top, c.emis));
+  const swimSuitBottoms = SWIM_SUIT_COLORS.map((c, i) =>
+    mkMat('civ-swim-bot-' + i, c.bottom, c.emis.map((v) => v * 0.6)));
   const witnessEyeMat = mkMat('ch-witness-eye', [1.0, 0.85, 0.15], [1.0, 0.85, 0.15]);
   witnessEyeMat.disableLighting = true;
   const visionConeMat = mkMat('ch-vcone', [1.0, 0.85, 0.2], [0.9, 0.7, 0.1]);
@@ -116,24 +135,19 @@ export function createCharacterManager(scene, city, camera = null) {
     return inst;
   }
 
-  function buildHumanoid(jacketMat, visorMat, headGear = null, detail = 'lite') {
+  function buildHumanoid(jacketMat, visorMat, headGear = null, detail = 'lite', pantsMat = null, opts = {}) {
     const root = new BABYLON.TransformNode('humanoid', scene);
+    const legMat = pantsMat || darkPants;
+    const swim = detail === 'swim';
+    const props = resolveProps(opts.gender);
+    const C = RIG_CONTRACT;
     // Ground Contact Shadow
-    const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 0.78, 0.03, 0.78);
-    // Torso + Glowing Cyber Collar Trim
-    const torso = boxInst(jacketMat, root, 0, 1.18, 0, 0.56, 0.66, 0.32);
-    if (visorMat) boxInst(visorMat, root, 0, 1.48, 0, 0.60, 0.07, 0.36);
-    // Head + Cyber-Visor
-    boxInst(skinMat, root, 0, 1.70, 0, 0.36, 0.36, 0.36);
-    if (visorMat) boxInst(visorMat, root, 0, 1.72, 0.18, 0.34, 0.11, 0.06);
-    // Slice 3 head variants: protest cap vs metro hood, built via the shared boxInst path
-    if (headGear === 'cap') {
-      boxInst(jacketMat, root, 0, 1.92, 0.02, 0.40, 0.09, 0.40);
-      boxInst(jacketMat, root, 0, 1.89, 0.30, 0.34, 0.05, 0.22);
-    } else if (headGear === 'hood') {
-      boxInst(jacketMat, root, 0, 1.78, -0.06, 0.46, 0.42, 0.44);
-    }
-    // Articulated Limbs (pivoted via sub-nodes for clean walking animations)
+    const shadow = boxInst(shadowMat, root, 0, 0.03, 0, 0.72, 0.03, 0.82);
+    // Adult body shell: egg head, neck, waist/pelvis layering, animatable torso.
+    const { torso, head, neck } = buildBodyShell({
+      boxInst, root, skinMat, jacketMat, visorMat, headGear, props, swim,
+    });
+    // Articulated Limbs — pivot Y/lengths locked to RIG_CONTRACT for IK/ragdoll.
     const mkLimb = (mat, x, y, w, h, d) => {
       const pivot = new BABYLON.TransformNode('limb', scene);
       pivot.parent = root;
@@ -141,42 +155,38 @@ export function createCharacterManager(scene, city, camera = null) {
       boxInst(mat, pivot, 0, -h * 0.5, 0, w, h, d);
       return pivot;
     };
-    const armL = mkLimb(jacketMat, -0.37, 1.44, 0.18, 0.60, 0.20);
-    const armR = mkLimb(jacketMat, 0.37, 1.44, 0.18, 0.60, 0.20);
-    const legL = mkLimb(darkPants, -0.15, 0.85, 0.21, 0.84, 0.24);
-    const legR = mkLimb(darkPants, 0.15, 0.85, 0.21, 0.84, 0.24);
-    return { root, torso, armL, armR, legL, legR, shadow };
+    // Swimsuits: bare arms (skin) + colored trunks/bottoms; street clothes use jacket sleeves.
+    const sleeveMat = swim ? skinMat : jacketMat;
+    const armL = mkLimb(sleeveMat, -props.shoulderX, C.shoulderY, props.armW, C.armLen, props.armD);
+    const armR = mkLimb(sleeveMat, props.shoulderX, C.shoulderY, props.armW, C.armLen, props.armD);
+    const legL = mkLimb(legMat, -props.hipX, C.hipY, props.legW, C.legLen, props.legD);
+    const legR = mkLimb(legMat, props.hipX, C.hipY, props.legW, C.legLen, props.legD);
+    // Rig contract for Agent 3: armL/armR/legL/legR/torso/head (+ neck optional).
+    return { root, torso, head, neck, armL, armR, legL, legR, shadow, props, gender: props.gender };
   }
 
   // Dresses a rig's arms for one outfit: recolors arm boxes via per-arm
-  // sleeve instances, adds a cuff band + glove hand at each wrist.
+  // sleeve instances, adds a cuff band + articulated hand at each wrist.
   // Idempotent: removes prior variant nodes before rebuilding.
   function applyArmHandVariant(rig, outfitId) {
     const outfit = PLAYER_OUTFITS.find((o) => o.id === outfitId) || PLAYER_OUTFITS[0];
     const sleeveMat = outfit.sleeve || playerJacket;
     const cuffMat = outfit.cuff || playerVisor;
     const gloveMat = outfit.glove || darkPants;
+    const props = rig.props || resolveProps(rig.genderId || rig.gender || 'm');
+    const C = RIG_CONTRACT;
     for (const key of ['armL', 'armR']) {
       const pivot = rig[key];
       if (!pivot) continue;
       for (const child of [...pivot.getChildren()]) {
         if (child.name === 'sleeve-var' || child.name === 'cuff-var' || child.name === 'glove-var') child.dispose();
       }
-      const armBox = boxInst(sleeveMat, pivot, 0, -0.30, 0, 0.18, 0.60, 0.20);
+      const armBox = boxInst(sleeveMat, pivot, 0, -C.armLen * 0.5, 0, props.armW, C.armLen, props.armD);
       armBox.name = 'sleeve-var';
-      const cuff = boxInst(cuffMat, pivot, 0, -0.52, 0, 0.20, 0.08, 0.22);
+      const cuff = boxInst(cuffMat, pivot, 0, -C.armLen + 0.08, 0, props.armW + 0.025, 0.07, props.armD + 0.03);
       cuff.name = 'cuff-var';
-      const glove = boxInst(gloveMat, pivot, 0, -0.64, 0.01, 0.17, 0.16, 0.20);
-      glove.name = 'glove-var';
-      // Articulated finger block + thumb, rebuilt with the glove (outfit-safe).
-      const fingers = boxInst(gloveMat, pivot, 0, -0.75, 0.03, 0.16, 0.07, 0.16);
-      fingers.name = 'glove-var';
-      for (const fx of [-0.055, 0, 0.055]) {
-        const seg = boxInst(gloveMat, pivot, fx, -0.75, 0.10, 0.045, 0.06, 0.06);
-        seg.name = 'glove-var';
-      }
-      const thumb = boxInst(gloveMat, pivot, 0.09, -0.68, 0.06, 0.04, 0.09, 0.05);
-      thumb.name = 'glove-var';
+      const sideSign = key === 'armL' ? -1 : 1;
+      buildHandDetail(boxInst, pivot, gloveMat, sideSign, props);
     }
     rig.armVariant = outfit.id;
     return outfit.id;
@@ -214,7 +224,7 @@ export function createCharacterManager(scene, city, camera = null) {
     const jacket = o.jacket || playerJacket;
     const pants = o.pants || darkPants;
     const accent = o.accent || playerVisor;
-    const style = o.hairStyle ?? 0;
+    const props = o.props || rig.props || resolveProps(o.gender || rig.gender || 'm');
     const detail = new BABYLON.TransformNode('human-detail', scene);
     detail.parent = rig.root;
     rig.detailRoot = detail;
@@ -225,78 +235,11 @@ export function createCharacterManager(scene, city, camera = null) {
       if (rz) m.rotation.z = rz;
       return m;
     };
-    // Neck + jaw + chin.
-    D(skin, 0, 1.52, 0, 0.13, 0.12, 0.13);
-    D(skin, 0, 1.585, 0.03, 0.22, 0.10, 0.20);
-    D(skin, 0, 1.545, 0.09, 0.12, 0.06, 0.08);
-    // Nose + ears.
-    D(skin, 0, 1.70, 0.20, 0.05, 0.09, 0.06);
-    D(skin, -0.19, 1.70, 0, 0.04, 0.09, 0.07);
-    D(skin, 0.19, 1.70, 0, 0.04, 0.09, 0.07);
-    // Eyes: whites + pupils (brows/lids/jaw animate via graftFace).
-    for (const s of [-1, 1]) {
-      D(eyeWhiteMat, s * 0.09, 1.745, 0.18, 0.075, 0.05, 0.02);
-      D(pupilMat, s * 0.09, 1.745, 0.192, 0.028, 0.028, 0.01);
-    }
-    // Hair: 0 crop, 1 long, 2 bun, 3 helmet/cover. Skipped under caps/hoods.
-    if (o.hat) {
-      D(hair, 0, 1.60, -0.19, 0.30, 0.40, 0.06); // nape drape below the brim
-    } else if (style === 3) {
-      D(helmetMat, 0, 1.90, 0, 0.40, 0.16, 0.40);
-      D(accent, 0, 1.86, 0.19, 0.30, 0.05, 0.03);
-      D(helmetMat, 0, 1.76, -0.19, 0.36, 0.24, 0.06);
-    } else {
-      D(hair, 0, 1.915, -0.01, 0.38, 0.10, 0.38);
-      D(hair, 0, 1.82, -0.185, 0.36, 0.26, 0.07);
-      if (style === 1) {
-        D(hair, -0.17, 1.62, -0.17, 0.08, 0.42, 0.07);
-        D(hair, 0.17, 1.62, -0.17, 0.08, 0.42, 0.07);
-        D(hair, 0, 1.60, -0.19, 0.34, 0.44, 0.06);
-      } else if (style === 2) {
-        D(hair, 0, 2.0, -0.05, 0.14, 0.12, 0.14);
-        D(accent, 0, 1.995, -0.05, 0.15, 0.03, 0.15);
-      }
-      D(hair, 0, 1.86, 0.175, 0.30, 0.05, 0.03); // fringe
-    }
-    // Collar + chest plate + emblem + belt.
-    D(jacket, 0, 1.50, 0, 0.34, 0.10, 0.30);
-    D(accent, 0, 1.545, 0.02, 0.36, 0.02, 0.32);
-    D(jacket, 0, 1.24, 0.165, 0.30, 0.34, 0.03);
-    D(accent, 0, 1.30, 0.182, 0.10, 0.10, 0.012);
-    D(kitDark(), 0, 0.98, 0, 0.50, 0.09, 0.30);
-    D(kitBrass(), 0, 0.98, 0.155, 0.09, 0.05, 0.02);
-    // Shoulder pads.
-    D(jacket, -0.40, 1.50, 0, 0.20, 0.10, 0.26);
-    D(jacket, 0.40, 1.50, 0, 0.20, 0.10, 0.26);
-    D(accent, -0.40, 1.555, 0, 0.21, 0.02, 0.27);
-    D(accent, 0.40, 1.555, 0, 0.21, 0.02, 0.27);
-    // Pack or tac-vest.
-    if (o.pack === 'backpack') {
-      D(jacket, 0, 1.22, -0.26, 0.34, 0.44, 0.18);
-      D(accent, -0.12, 1.22, -0.36, 0.05, 0.30, 0.02);
-      D(accent, 0.12, 1.22, -0.36, 0.05, 0.30, 0.02);
-      D(pants, 0, 1.44, -0.30, 0.30, 0.10, 0.14); // bedroll
-    } else if (o.pack === 'vest') {
-      for (const px of [-0.14, 0, 0.14]) {
-        D(kitDark(), px, 1.14, 0.175, 0.11, 0.14, 0.05);
-        D(kitBrass(), px, 1.19, 0.20, 0.05, 0.02, 0.02);
-      }
-      D(accent, -0.20, 1.32, 0.17, 0.06, 0.03, 0.02); // cam badge
-    }
-    // Elbow pads + gloves are on arm pivots (follow the swing); knees/boots on legs.
-    for (const key of ['armL', 'armR']) {
-      const pivot = rig[key];
-      if (!pivot) continue;
-      D(jacket, 0, -0.30, -0.015, 0.20, 0.14, 0.22, 0, 0, 0, pivot);
-    }
-    for (const key of ['legL', 'legR']) {
-      const pivot = rig[key];
-      if (!pivot) continue;
-      D(pants, 0, -0.45, 0.10, 0.23, 0.20, 0.06, 0, 0, 0, pivot); // knee pad
-      D(kitDark(), 0, -0.78, 0.02, 0.23, 0.12, 0.30, 0, 0, 0, pivot); // boot
-      D(kitDark(), 0, -0.82, 0.15, 0.22, 0.08, 0.12, 0, 0, 0, pivot); // toe cap
-      D(accent, 0, -0.72, -0.115, 0.20, 0.04, 0.02, 0, 0, 0, pivot); // heel light
-    }
+    buildDetailLayers(D, rig, { ...o, props }, {
+      skin, hair, jacket, pants, accent,
+      eyeWhite: eyeWhiteMat, pupil: pupilMat, helmet: helmetMat,
+      kitDark, kitBrass,
+    });
     return detail;
   }
   const _kitDarkMemo = { m: null };
@@ -344,7 +287,16 @@ export function createCharacterManager(scene, city, camera = null) {
           strafe: opts.strafe || 0,
           aimYaw: opts.aimYaw || 0,
           aimPitch: opts.aimPitch || 0,
-          recoil: opts.recoil || 0
+          recoil: opts.recoil || 0,
+          // Soft reaction layers (Agent-3) — preferred over hard arm snaps.
+          cower: opts.cower || 0,
+          react: opts.react || 0,
+          reactKind: opts.reactKind || 'startle',
+          reactAge: opts.reactAge,
+          reactHold: opts.reactHold,
+          cover: opts.cover || 0,
+          combatAim: opts.combatAim || 0,
+          firearmReady: opts.firearmReady || 0,
         });
         if (opts.mood) st.mood = opts.mood;
         else if (st.mood === 'fear') st.mood = 'neutral';
@@ -363,16 +315,20 @@ export function createCharacterManager(scene, city, camera = null) {
   weaponMesh.position.set(0, -0.52, 0.22);
   let tpGun = null; // { root, tip, nodes, att } — third-person viewmodel rig
 
-  // Slice 3 player trim: collar edging + visor stripe reusing playerVisor emissive, backpack + shoulder pads
-  boxInst(playerVisor, playerAvatar.root, 0, 1.55, 0.05, 0.62, 0.05, 0.34);
-  boxInst(playerVisor, playerAvatar.root, 0, 1.62, 0.185, 0.30, 0.05, 0.04);
-  boxInst(playerJacket, playerAvatar.root, 0, 1.22, -0.26, 0.42, 0.52, 0.20);
-  boxInst(playerJacket, playerAvatar.root, -0.38, 1.52, 0, 0.24, 0.12, 0.28);
-  boxInst(playerJacket, playerAvatar.root, 0.38, 1.52, 0, 0.24, 0.12, 0.28);
+  // Player trim: collar edging + visor stripe, backpack + shoulder pads (adult proportions).
+  {
+    const pp = playerAvatar.props || resolveProps('m');
+    const C = RIG_CONTRACT;
+    boxInst(playerVisor, playerAvatar.root, 0, C.collarY + 0.05, 0.04, 0.60, 0.045, 0.32);
+    boxInst(playerVisor, playerAvatar.root, 0, C.collarY + 0.12, 0.17, 0.28, 0.04, 0.04);
+    boxInst(playerJacket, playerAvatar.root, 0, C.torsoY + 0.02, -0.24, 0.38, 0.48, 0.18);
+    boxInst(playerJacket, playerAvatar.root, -pp.shoulderX, C.shoulderY + 0.06, 0, 0.22, 0.11, 0.26);
+    boxInst(playerJacket, playerAvatar.root, pp.shoulderX, C.shoulderY + 0.06, 0, 0.22, 0.11, 0.26);
+  }
   applyArmHandVariant(playerAvatar, 'street');
   addHumanDetail(playerAvatar, {
     skin: skinMat, hair: hairMats[1], jacket: playerJacket, pants: darkPants,
-    accent: playerVisor, hairStyle: 0, pack: null,
+    accent: playerVisor, hairStyle: 0, pack: null, gender: 'm', props: playerAvatar.props,
   });
   // First-person arm rig: camera-attached (attachFpRig), visible ONLY in first person.
   // Built from the same outfit mats so sleeves/cuffs/gloves always match.
@@ -460,46 +416,56 @@ export function createCharacterManager(scene, city, camera = null) {
     return { rig, device, screen, lens, beam, sway: Math.random() * 10 };
   }
   // Per-frame eye-projector motion: breathing sway + open/close pop. T 0..1.
-  function updateEyePhone(fp, devicePos, eyePos, T, t) {
+  function updateEyePhone(fp, devicePos, eyePos, T, t, glitch = 0, xShift = 0) {
     if (!fp?.rig) return;
     fp.rig.setEnabled(T > 0.02);
     if (T <= 0.02) return;
+    const g = Math.max(0, Math.min(1, glitch));
     fp.sway += 0.016;
     const swayAmp = 0.006;
-    fp.rig.position.y = -0.26 + Math.sin(t * 1.7 + fp.sway) * swayAmp;
-    fp.rig.position.x = 0.24 + Math.sin(t * 1.1 + fp.sway * 1.3) * swayAmp * 0.6;
-    fp.rig.rotation.z = 0.10 + Math.sin(t * 0.9) * 0.008;
+    // Retinal glitch: beam jitters + tears while the user works the implant.
+    const tear = g * (0.5 + 0.5 * Math.sin(t * 61.7));
+    fp.rig.position.y = -0.26 + Math.sin(t * 1.7 + fp.sway) * swayAmp + tear * 0.012 * Math.sin(t * 53);
+    fp.rig.position.x = 0.24 + xShift + Math.sin(t * 1.1 + fp.sway * 1.3) * swayAmp * 0.6 + tear * 0.014 * Math.sin(t * 47 + 1.3);
+    fp.rig.rotation.z = 0.10 + Math.sin(t * 0.9) * 0.008 + tear * 0.02 * Math.sin(t * 59);
     // Device pop-in + lens pulse; beam length flickers with T.
     const pop = 0.6 + 0.4 * T;
     fp.device.position.z = 0.175 * pop;
     fp.device.scaling.set(pop, pop, pop);
-    const pulse = 1 + Math.sin(t * 9) * 0.12;
+    const pulse = 1 + Math.sin(t * 9) * 0.12 + g * 0.25 * Math.sin(t * 83);
     fp.lens.scaling.set(pulse, pulse, pulse);
-    const flick = T * (0.9 + 0.1 * Math.sin(t * 47));
+    const flick = T * (0.9 + 0.1 * Math.sin(t * 47) - g * 0.45 * Math.max(0, Math.sin(t * 71 + 0.5)));
     const len = 0.9;
     fp.beam.scaling.set(Math.max(0.001, flick), Math.max(0.001, len * T), Math.max(0.001, flick));
+    fp.beam.position.x = tear * 0.05 * Math.sin(t * 67);
     void devicePos; void eyePos;
   }
-  // Per-frame FP arm motion: breathing sway + walk bob + optional thumb tap.
-  // opts: { visible, bobY (camera bob meters), moving (0..1), tap (0..1 impulse) }
+  // Per-frame FP arm motion: breathing sway + walk bob + thumb tap + swipe gesture.
+  // opts: { visible, bobY (camera bob meters), moving (0..1), tap (0..1 impulse), swipe (-1..1 signed impulse) }
   function updateFpPhoneArm(fp, t, opts = {}) {
     if (!fp?.root) return;
-    const { visible = true, bobY = 0, moving = 0, tap = 0 } = opts;
+    const { visible = true, bobY = 0, moving = 0, tap = 0, swipe = 0 } = opts;
     fp.root.setEnabled(visible);
     if (!visible) return;
     fp.swayT = (fp.swayT || 0) + 0.016;
     const swayAmp = 0.006 + moving * 0.012;
+    const sw = Math.max(-1, Math.min(1, swipe));
     // Root is camera-parented at origin; sway the arm pivots, not the root.
+    // Right hand leads the swipe, left hand trails at half amplitude.
     for (const pivot of [fp.armL, fp.armR]) {
       if (!pivot) continue;
       const side = pivot === fp.armL ? -1 : 1;
-      pivot.position.y = -0.30 + Math.sin(t * 1.7 + fp.swayT) * swayAmp + bobY * 0.35;
-      pivot.position.x = side * 0.28 + Math.sin(t * 1.1 + fp.swayT * 1.3) * swayAmp * 0.6;
+      const lead = pivot === fp.armR ? 1 : 0.5;
+      pivot.position.y = -0.30 + Math.sin(t * 1.7 + fp.swayT) * swayAmp + bobY * 0.35 + Math.abs(sw) * 0.03 * lead;
+      pivot.position.x = side * 0.28 + Math.sin(t * 1.1 + fp.swayT * 1.3) * swayAmp * 0.6 + sw * 0.09 * lead;
     }
     const k = Math.max(0, Math.min(1, tap));
     for (const pivot of [fp.armL, fp.armR]) {
       if (!pivot) continue;
+      const lead = pivot === fp.armR ? 1 : 0.5;
       pivot.rotation.x = -k * 0.18;
+      pivot.rotation.z = sw * 0.30 * lead * (pivot === fp.armL ? 1 : -1);
+      pivot.rotation.y = sw * 0.22 * lead;
     }
   }
   // Slice 3 muzzle-flash quad: toggled on fire, auto-hidden after 60ms
@@ -567,6 +533,10 @@ export function createCharacterManager(scene, city, camera = null) {
   playerAvatar.isInvulnerable = false;
   playerAvatar.vaultTimer = 0;
   playerAvatar.isSwimming = false;
+  playerAvatar.swimSpeed = 0;
+  playerAvatar.swimStyle = 'auto';
+  playerAvatar.swimDive = 0;
+  playerAvatar.swimSurge = 0;
   playerAvatar.currentWeaponIdx = 0;
   playerAvatar.isSilenced = false;
   playerAvatar.ownedCyberware = new Set();
@@ -800,8 +770,38 @@ export function createCharacterManager(scene, city, camera = null) {
     return true;
   }
 
-  function updateSwimState(inWater) {
+  /**
+   * Wire water presence into the player avatar. Cancels vault/slide/roll on enter.
+   * @param {boolean} inWater
+   * @param {object} [opts]
+   * @param {number} [opts.speed] horizontal swim speed for stroke selection
+   * @param {string} [opts.style] 'auto'|'freestyle'|'breaststroke'|'float'|'dive'
+   * @param {number} [opts.dive] 0..1 dive blend
+   * @param {number} [opts.surge] 0..1 surge blend
+   */
+  function updateSwimState(inWater, opts = {}) {
+    const was = playerAvatar.isSwimming;
     playerAvatar.isSwimming = !!inWater;
+    if (opts.speed != null) playerAvatar.swimSpeed = opts.speed;
+    if (opts.style) playerAvatar.swimStyle = opts.style;
+    if (opts.dive != null) playerAvatar.swimDive = opts.dive;
+    if (opts.surge != null) playerAvatar.swimSurge = opts.surge;
+    if (inWater && !was) {
+      playerAvatar.slideTimer = 0;
+      playerAvatar.rollTimer = 0;
+      playerAvatar.vaultTimer = 0;
+      playerAvatar.isInvulnerable = false;
+      playerAvatar.torso.rotation.set(0, 0, 0);
+      playerAvatar.armL.rotation.set(0, 0, 0);
+      playerAvatar.armR.rotation.set(0, 0, 0);
+      playerAvatar.legL.rotation.set(0, 0, 0);
+      playerAvatar.legR.rotation.set(0, 0, 0);
+    }
+    if (!inWater && was) {
+      playerAvatar.swimDive = 0;
+      playerAvatar.swimSurge = 0;
+      playerAvatar.swimStyle = 'auto';
+    }
   }
 
   function updatePlayerAvatarAnim(speed, t, dt, isAiming = false) {
@@ -874,19 +874,45 @@ export function createCharacterManager(scene, city, camera = null) {
       return;
     }
     if (playerAvatar.isSwimming) {
-      if (speed > 0.5) {
-        playerAvatar.torso.rotation.x = 1.35;
-        playerAvatar.armL.rotation.x = Math.sin(t * 7) * 1.4;
-        playerAvatar.armR.rotation.x = Math.sin(t * 7 + Math.PI) * 1.4;
-        playerAvatar.legL.rotation.x = Math.sin(t * 9) * 0.6;
-        playerAvatar.legR.rotation.x = -Math.sin(t * 9) * 0.6;
-      } else {
-        playerAvatar.torso.rotation.x = 0.15;
-        playerAvatar.armL.rotation.z = 0.45 + Math.sin(t * 3.5) * 0.25;
-        playerAvatar.armR.rotation.z = -0.45 - Math.sin(t * 3.5) * 0.25;
-        playerAvatar.legL.rotation.x = Math.sin(t * 4) * 0.3;
-        playerAvatar.legR.rotation.x = -Math.sin(t * 4) * 0.3;
+      const swimSpd = playerAvatar.swimSpeed != null ? playerAvatar.swimSpeed : speed;
+      try {
+        if (!playerAvatar.animGrafted) {
+          playerAvatar.animGrafted = true;
+          try { graftFullBodyIK(playerAvatar, BABYLON, scene); } catch { /* ok */ }
+          try { graftFace(playerAvatar, BABYLON, scene); } catch { /* ok */ }
+        }
+        ensureAnim(playerAvatar);
+        const style = poseSwim(playerAvatar, swimSpd, t, dt, {
+          style: playerAvatar.swimStyle || 'auto',
+          dive: playerAvatar.swimDive || 0,
+          surge: playerAvatar.swimSurge || 0,
+        });
+        playerAvatar.swimStyleResolved = style;
+        if (playerAvatar.anim) {
+          setMood(playerAvatar.anim, swimSpd > 5.5 ? 'alert' : 'neutral');
+          updateFace(playerAvatar, playerAvatar.anim, t, dt);
+        }
+      } catch {
+        // Fallback: simple freestyle / tread if poseSwim unavailable.
+        if (swimSpd > 0.5) {
+          playerAvatar.torso.rotation.x = 1.28;
+          playerAvatar.armL.rotation.x = Math.sin(t * 7) * 1.4;
+          playerAvatar.armR.rotation.x = Math.sin(t * 7 + Math.PI) * 1.4;
+          playerAvatar.legL.rotation.x = Math.sin(t * 9) * 0.6;
+          playerAvatar.legR.rotation.x = -Math.sin(t * 9) * 0.6;
+        } else {
+          playerAvatar.torso.rotation.x = 0.15;
+          playerAvatar.armL.rotation.z = 0.45 + Math.sin(t * 3.5) * 0.25;
+          playerAvatar.armR.rotation.z = -0.45 - Math.sin(t * 3.5) * 0.25;
+          playerAvatar.legL.rotation.x = Math.sin(t * 4) * 0.3;
+          playerAvatar.legR.rotation.x = -Math.sin(t * 4) * 0.3;
+        }
       }
+      if (playerAvatar.muzzleTimer > 0) {
+        playerAvatar.muzzleTimer -= dt;
+        if (playerAvatar.muzzleTimer <= 0) playerAvatar.muzzleFlash?.setEnabled(false);
+      }
+      if (playerAvatar.recoil > 0) playerAvatar.recoil = Math.max(0, playerAvatar.recoil - dt * 2.8);
       return;
     }
     playerAvatar.torso.rotation.x = 0;
@@ -993,13 +1019,23 @@ export function createCharacterManager(scene, city, camera = null) {
     return 'mall';
   }
 
+  /** Prefer sidewalks/plazas: nudge land NPC spawns off asphalt + out of water. */
+  function safeLandXZ(x, z, seed = 0) {
+    const p = nudgeOffStreet(x, z, city, { seed, maxR: 16, steps: 12 });
+    return p;
+  }
+
   for (let i = 0; i < 96; i++) {
     const isProtester = i < protesterSpots.length;
     const base = isProtester ? protesterSpots[i] : civSpots[i % civSpots.length];
     const spreadX = isProtester ? 10 : 36;
     const spreadZ = isProtester ? 10 : 28;
-    const x = base[0] + (Math.random() - 0.5) * spreadX;
-    const z = base[1] + (Math.random() - 0.5) * spreadZ;
+    let x = base[0] + (Math.random() - 0.5) * spreadX;
+    let z = base[1] + (Math.random() - 0.5) * spreadZ;
+    if (!isProtester) {
+      const safe = safeLandXZ(x, z, i * 0.37);
+      x = safe.x; z = safe.z;
+    }
     const district = getDistrict(x, z);
     // District-specific civilian outfits
     const outfit = isProtester ? exodusOrange
@@ -1008,21 +1044,27 @@ export function createCharacterManager(scene, city, camera = null) {
       : district === 'launchpad' ? (i % 2 === 0 ? exodusOrange : metroGrey)
       : (i % 4 === 3 ? touristMat : civOutfits[i % civOutfits.length]);
     const headGear = isProtester ? 'cap' : (district === 'georgetown' && i % 2 === 0 ? 'cap' : (i % 4 === 3 ? 'hood' : null));
-    const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear);
+    const gender = Math.random() < 0.5 ? 'f' : 'm';
+    const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear, 'lite', null, { gender });
     addHumanDetail(rig, {
       skin: skinTones[i % skinTones.length],
       hair: hairMats[(i * 2 + 1) % hairMats.length],
       jacket: outfit,
       pants: pantsMats[i % pantsMats.length],
       accent: i % 3 === 0 ? playerVisor : civOutfits[(i + 1) % civOutfits.length],
-      hairStyle: i % 3,
+      hairStyle: gender === 'f' ? (i % 2 === 0 ? 1 : 2) : (i % 3),
       pack: !isProtester && i % 5 === 0 ? 'backpack' : null,
       hat: headGear != null,
+      gender,
+      props: rig.props,
     });
     if (!isProtester && i % 6 === 2) {
       boxInst(cyberChromeMat, rig.root, 0.17, 1.71, 0.12, 0.06, 0.05, 0.04);
     }
-    rig.root.position.set(x, 0.12, z);
+    const spawnY = (city && typeof city.getSurfaceHeight === 'function')
+      ? city.getSurfaceHeight(x, z, 6, 0.55) + 0.12
+      : 0.12;
+    rig.root.position.set(x, spawnY, z);
     const protestSign = isProtester ? attachProtestSign(rig, i) : null;
     const witnessEye = boxInst(witnessEyeMat, rig.root, 0, 2.35, 0, 0.24, 0.14, 0.14);
     witnessEye.setEnabled(false);
@@ -1041,15 +1083,15 @@ export function createCharacterManager(scene, city, camera = null) {
       witnessEye,
       witnessTimer: 0,
       district,
-      pos: new BABYLON.Vector3(x, 0.12, z),
-      homePos: isProtester ? new BABYLON.Vector3(base[0], 0.12, base[1]) : null,
+      pos: new BABYLON.Vector3(x, spawnY, z),
+      homePos: isProtester ? new BABYLON.Vector3(base[0], spawnY, base[1]) : null,
       isProtester,
       protestSign,
       rotY: Math.random() * Math.PI * 2,
       speed: isProtester ? (1.4 + Math.random() * 0.8) : district === 'kstreet' ? (2.8 + Math.random() * 1.2) : (2.2 + Math.random() * 1.4),
       crossing: null,
       crossingCooldown: 3 + Math.random() * 14,
-      gender: Math.random() < 0.5 ? 'f' : 'm',
+      gender,
       voiceSeed: Math.floor(Math.random() * 1000000),
       voiceCd: 5 + Math.random() * 20,
       callTimer: 0,
@@ -1063,13 +1105,94 @@ export function createCharacterManager(scene, city, camera = null) {
       respawnTimer: 0,
       phase: Math.random() * 6,
       carriedFood: FOOD_CARRY[i % FOOD_CARRY.length],
+      rideVehicle: null, // micro mount (vehicleMgr vehicle) when riding
+      isSwimmer: false,
+      isSwimming: false, // gated each tick via city.isWaterAt (player-style flag)
     });
+  }
+
+  // ---- Water civilians (swimsuit + swim state) in Potomac / basin / pool / canal ----
+  {
+    const slots = allocateSwimmerSlots(SWIMMER_COUNT);
+    for (let si = 0; si < slots.length; si++) {
+      const slot = slots[si];
+      const found = findShallowWaterNear(city, slot, 14);
+      if (!found) continue;
+      const gender = si % 2 === 0 ? 'f' : 'm';
+      const palette = si % SWIM_SUIT_COLORS.length;
+      // Male: skin torso + trunks; female: swimsuit top + matching bottoms.
+      const topMat = gender === 'm' ? skinTones[si % skinTones.length] : swimSuitTops[palette];
+      const botMat = swimSuitBottoms[palette];
+      const accentMat = swimSuitTops[(palette + 2) % swimSuitTops.length];
+      const rig = buildHumanoid(topMat, null, null, 'swim', botMat, { gender });
+      addHumanDetail(rig, {
+        skin: skinTones[si % skinTones.length],
+        hair: hairMats[(si * 3 + 1) % hairMats.length],
+        jacket: gender === 'm' ? accentMat : topMat,
+        pants: botMat,
+        accent: accentMat,
+        hairStyle: gender === 'f' ? (si % 2 === 0 ? 1 : 2) : 0,
+        pack: null,
+        hat: false,
+        swimsuit: true,
+        gender,
+        barefoot: true,
+        props: rig.props,
+      });
+      // Soften ground shadow in water (still useful for LOD).
+      if (rig.shadow) {
+        try { rig.shadow.scaling.set(1.1, 1, 1.4); } catch { /* ok */ }
+      }
+      const sy = waterRootY();
+      rig.root.position.set(found.x, sy, found.z);
+      const witnessEye = boxInst(witnessEyeMat, rig.root, 0, 2.35, 0, 0.24, 0.14, 0.14);
+      witnessEye.setEnabled(false);
+      civilians.push({
+        rig,
+        witnessEye,
+        witnessTimer: 0,
+        district: 'waterfront',
+        pos: new BABYLON.Vector3(found.x, sy, found.z),
+        homePos: new BABYLON.Vector3(found.x, sy, found.z),
+        isProtester: false,
+        protestSign: null,
+        rotY: Math.random() * Math.PI * 2,
+        speed: 2.0 + Math.random() * 1.2,
+        crossing: null,
+        crossingCooldown: 999,
+        gender,
+        voiceSeed: Math.floor(Math.random() * 1000000),
+        voiceCd: 8 + Math.random() * 20,
+        callTimer: 0,
+        callKind: null,
+        callNotified: false,
+        lastState: 'swim',
+        state: 'swim',
+        talkHold: false,
+        timer: 3 + Math.random() * 5,
+        hp: 45,
+        respawnTimer: 0,
+        phase: Math.random() * 6,
+        carriedFood: null,
+        rideVehicle: null,
+        isSwimmer: true,
+        isSwimming: true,
+        swimMode: slot.mode,
+        swimLapKind: found.lapKind,
+        swimShore: found.shore || ((si % 2) * 2 - 1),
+        swimPhase: Math.random() * Math.PI * 2,
+        swimDir: si % 2 === 0 ? 1 : -1,
+        swimRadius: found.lapKind === 'basin' ? (0.68 + (si % 4) * 0.05) : null,
+        swimTarget: null,
+      });
+    }
   }
 
   // ---- Metro-Sec Enforcers (dynamically active based on Wanted Level 1-5★) ----
   const cops = [];
   for (let i = 0; i < 10; i++) {
-    const rig = buildHumanoid(copArmor, copVisor);
+    const copGender = Math.random() < 0.5 ? 'f' : 'm';
+    const rig = buildHumanoid(copArmor, copVisor, null, 'lite', null, { gender: copGender });
     addHumanDetail(rig, {
       skin: skinTones[i % skinTones.length],
       hair: hairMats[0],
@@ -1078,11 +1201,14 @@ export function createCharacterManager(scene, city, camera = null) {
       accent: copVisor,
       hairStyle: 3,
       pack: 'vest',
+      gender: copGender,
+      props: rig.props,
     });
     rig.root.setEnabled(false);
     // Slice 3: red/blue shoulder strobes reusing the vehicle siren hues, phase offset per cop
-    const strobeL = boxInst(copStrobeRed, rig.root, -0.38, 1.56, 0, 0.12, 0.08, 0.14);
-    const strobeR = boxInst(copStrobeBlue, rig.root, 0.38, 1.56, 0, 0.12, 0.08, 0.14);
+    const sx = (rig.props || resolveProps(copGender)).shoulderX;
+    const strobeL = boxInst(copStrobeRed, rig.root, -sx, RIG_CONTRACT.shoulderY + 0.10, 0, 0.11, 0.07, 0.12);
+    const strobeR = boxInst(copStrobeBlue, rig.root, sx, RIG_CONTRACT.shoulderY + 0.10, 0, 0.11, 0.07, 0.12);
     const visionCone = BABYLON.MeshBuilder.CreateCylinder('cop-vcone-' + i, {
       diameterTop: 0.4, diameterBottom: 7.5, height: 10, tessellation: 12
     }, scene);
@@ -1093,7 +1219,7 @@ export function createCharacterManager(scene, city, camera = null) {
     visionCone.isPickable = false;
     cops.push({
       rig,
-      gender: Math.random() < 0.5 ? 'f' : 'm',
+      gender: copGender,
       voiceSeed: Math.floor(Math.random() * 1000000),
       voiceCd: 0,
       strobeL,
@@ -1278,12 +1404,19 @@ export function createCharacterManager(scene, city, camera = null) {
 
   ROBOT_DEFS.forEach((def, i) => {
     const base = civSpots[(i * 5 + 2) % civSpots.length];
-    const x = base[0] + 3 + (Math.random() - 0.5) * 10;
-    const z = base[1] - 3 + (Math.random() - 0.5) * 10;
+    let x = base[0] + 3 + (Math.random() - 0.5) * 10;
+    let z = base[1] - 3 + (Math.random() - 0.5) * 10;
+    {
+      const safe = nudgeOffStreet(x, z, city, { seed: i * 1.1, maxR: 14, steps: 10 });
+      x = safe.x; z = safe.z;
+    }
+    const botY = (city && typeof city.getSurfaceHeight === 'function')
+      ? city.getSurfaceHeight(x, z, 6, 0.55) + 0.12
+      : 0.12;
     const bot = {
       kind: def.kind,
       speed: def.speed,
-      pos: new BABYLON.Vector3(x, 0.12, z),
+      pos: new BABYLON.Vector3(x, botY, z),
       target: null,
       rotY: Math.random() * Math.PI * 2,
       timer: 1 + Math.random() * 3,
@@ -1346,9 +1479,12 @@ export function createCharacterManager(scene, city, camera = null) {
       const rAccel = Math.max(-1, Math.min(1, (r.spd - (r._ps ?? 0)) / (Math.max(dt, 0.001) * 6)));
       r._ps = r.spd;
       if (!r.target || (tdx * tdx + tdz * tdz < 4) || r.timer <= 0) {
-        const nx = r.pos.x + (Math.random() - 0.5) * 110;
-        const nz = r.pos.z + (Math.random() - 0.5) * 110;
-        r.target = { x: Math.max(-900, Math.min(900, nx)), z: Math.max(-840, Math.min(840, nz)) };
+        let nx = r.pos.x + (Math.random() - 0.5) * 110;
+        let nz = r.pos.z + (Math.random() - 0.5) * 110;
+        nx = Math.max(-900, Math.min(900, nx));
+        nz = Math.max(-840, Math.min(840, nz));
+        const safe = nudgeOffStreet(nx, nz, city, { seed: r.phase || 0, maxR: 18, steps: 10 });
+        r.target = { x: safe.x, z: safe.z };
         r.timer = 6 + Math.random() * 8;
       } else if (r.spd > 0.15) {
         // Shortest-arc steering: curved paths, no snap spins.
@@ -1358,10 +1494,18 @@ export function createCharacterManager(scene, city, camera = null) {
         r.pos.z += Math.cos(r.rotY) * r.spd * dt;
         if (city.resolveCircleCollision(r.pos, 0.6, 1.8) ||
             Math.abs(r.pos.x) > WORLD_BOUNDS.maxX - 14 ||
-            Math.abs(r.pos.z) > WORLD_BOUNDS.maxZ - 14) {
+            Math.abs(r.pos.z) > WORLD_BOUNDS.maxZ - 14 ||
+            isIllegalLandFooting(r.pos.x, r.pos.z, city)) {
           r.rotY += Math.PI * 0.75;
           r.target = null;
+          if (isIllegalLandFooting(r.pos.x, r.pos.z, city)) {
+            const safe = nudgeOffStreet(r.pos.x, r.pos.z, city, { seed: r.phase || 0 });
+            r.pos.x = safe.x; r.pos.z = safe.z;
+          }
         }
+      }
+      if (r.kind !== 'hovercam') {
+        r.pos.y = floorAt(r.pos.x, r.pos.z, r.pos.y + 0.4) + 0.12;
       }
       const rTurn = Math.max(-3, Math.min(3, (r.rotY - (r._pr ?? r.rotY)) / Math.max(dt, 0.001)));
       r._pr = r.rotY;
@@ -1512,6 +1656,137 @@ export function createCharacterManager(scene, city, camera = null) {
     return 0.12;
   }
 
+  function entityInWater(ent) {
+    try {
+      return !!(city?.isWaterAt && city.isWaterAt(ent.pos.x, ent.pos.z).inWater);
+    } catch { return false; }
+  }
+
+  function waterInfoAt(ent) {
+    try {
+      return city?.isWaterAt?.(ent.pos.x, ent.pos.z) || null;
+    } catch { return null; }
+  }
+
+  /** Snap an on-foot entity to terrain and apply mild slope lean along facing.
+   *  Swimmers / anyone still in water stay on water-surface Y — never lakebed snap. */
+  function plantFeet(ent, footClear = 0.12, lean = true) {
+    if (!ent?.pos) return;
+    if (ent.isSwimming || (ent.isSwimmer && (ent.state === 'swim' || entityInWater(ent)))) {
+      ent.pos.y = waterRootY(waterInfoAt(ent));
+      return;
+    }
+    const fy = floorAt(ent.pos.x, ent.pos.z, (ent.pos.y || 2) + 0.5);
+    ent.pos.y = fy + footClear;
+    if (!lean || !ent.rig?.root) return;
+    try {
+      const slope = terrainSlope(ent.pos.x, ent.pos.z, 1.6);
+      const along = slope.gx * Math.sin(ent.rotY || 0) + slope.gz * Math.cos(ent.rotY || 0);
+      if (!(ent.flinchTimer > 0)) ent.rig.root.rotation.x = -along * 0.42;
+    } catch { /* analytic slope optional */ }
+  }
+
+  // ---- NPC microvehicle riders (bikes / scoots / boards / hover) ----
+  // Needs vehicleMgr.spawnVehicle; bind via bindVehicleManager or ctx.vehicleMgr.
+  let vehicleMgrRef = null;
+  let microRidersSeeded = false;
+
+  function bindVehicleManager(mgr) {
+    vehicleMgrRef = mgr || null;
+    if (vehicleMgrRef && !microRidersSeeded) seedCivilianMicroRiders();
+  }
+
+  function dismountMicro(civ, opts = {}) {
+    if (!civ) return;
+    const v = civ.rideVehicle;
+    if (v) {
+      if (v.driverEntity === civ) v.driverEntity = null;
+      if (v.driver && v.driver !== 'player') {
+        v.driver = null;
+        v.ai = false;
+        v.occupied = false;
+        v.engineOn = false;
+        v.speed = 0;
+        if (v.vel) v.vel.set(0, 0, 0);
+      }
+      // Park the orphaned micro curb-side so the player can still steal it.
+      if (v.pos && civ.pos) {
+        const side = Math.cos(v.rotY || 0);
+        const fwd = -Math.sin(v.rotY || 0);
+        v.pos.x = civ.pos.x + side * 1.4;
+        v.pos.z = civ.pos.z + fwd * 1.4;
+        try {
+          v.pos.y = floorAt(v.pos.x, v.pos.z, v.pos.y || 2) + 0.2;
+          v.root?.position?.copyFrom?.(v.pos);
+        } catch { /* disposed */ }
+      }
+    }
+    civ.rideVehicle = null;
+    if (opts.cower) cowerCivilian(civ, opts.cowerDur ?? 6);
+    else if (opts.flee) setCivState(civ, 'flee', opts.fleeDur ?? 7);
+    if (civ.pos) {
+      plantFeet(civ);
+      try {
+        civ.rig?.root?.setEnabled?.(true);
+        civ.rig?.root?.position?.copyFrom?.(civ.pos);
+      } catch { /* disposed */ }
+    }
+  }
+
+  function mountCivilianOnMicro(civ, typeId = null) {
+    if (!vehicleMgrRef?.spawnVehicle || !civ?.pos || civ.isProtester || civ.rideVehicle) return null;
+    const id = typeId || pickMicroType((civ.voiceSeed || 0) / 1e6);
+    const rotY = civ.rotY || 0;
+    let v = null;
+    try {
+      v = vehicleMgrRef.spawnVehicle(id, civ.pos.x, civ.pos.z, rotY, true, null, {
+        driverEntity: civ,
+        occupied: true,
+        engineOn: true
+      });
+    } catch { return null; }
+    if (!v || !v.spec?.isMicro) {
+      // Non-micro fallback should not keep a car with a ped driverEntity.
+      if (v) {
+        v.driverEntity = null;
+        v.ai = false;
+        v.occupied = false;
+      }
+      return null;
+    }
+    v.driver = 'ai';
+    v.ai = true;
+    v.occupied = true;
+    v.engineOn = true;
+    v.driverEntity = civ;
+    if (v.micro) v.micro.mountT = 0.35;
+    // Nudge onto a curb-ish offset so boards/scoots aren't dead-center traffic.
+    try {
+      const curb = 3.2 + (civ.voiceSeed % 5) * 0.35;
+      v.pos.x += Math.cos(rotY) * curb * 0.35;
+      v.pos.z += -Math.sin(rotY) * curb * 0.35;
+      v.pos.y = floorAt(v.pos.x, v.pos.z, 4) + 0.2;
+      v.root?.position?.copyFrom?.(v.pos);
+    } catch { /* ok */ }
+    civ.rideVehicle = v;
+    civ.crossing = null;
+    civ.state = 'walk';
+    return v;
+  }
+
+  function seedCivilianMicroRiders() {
+    if (microRidersSeeded || !vehicleMgrRef?.spawnVehicle) return;
+    microRidersSeeded = true;
+    const walkers = civilians.filter((c) => !c.isProtester && !c.isSwimmer && c.state === 'walk' && !c.rideVehicle);
+    const want = Math.max(1, Math.floor(walkers.length * MICRO_CIVILIAN_FRACTION));
+    // Spread picks across the list so districts stay mixed.
+    const step = Math.max(1, Math.floor(walkers.length / want));
+    let mounted = 0;
+    for (let i = 0; i < walkers.length && mounted < want; i += step) {
+      if (mountCivilianOnMicro(walkers[i])) mounted++;
+    }
+  }
+
   /** Kick off Verlet ragdoll on kill (replaces staged death as the live corpse). */
   function beginRagdoll(entity, dirX = 0, dirZ = -1, force = 14) {
     if (!entity?.pos || !entity.rig) return null;
@@ -1655,6 +1930,7 @@ export function createCharacterManager(scene, city, camera = null) {
       const adx = c.pos.x - origin.x;
       const adz = c.pos.z - origin.z;
       if (adx * adx + adz * adz < rSq) {
+        if (c.rideVehicle) dismountMicro(c);
         c.crossing = null;
         c.state = 'flee';
         c.timer = 6 + Math.random() * 4;
@@ -1729,13 +2005,18 @@ export function createCharacterManager(scene, city, camera = null) {
 
   // Slice 3 driver APIs: hijack victims cower 6s then flee via the cower state machine
   function ejectDriver(ent, vehicle = null) {
+    if (ent?.rideVehicle) {
+      dismountMicro(ent, { cower: true, cowerDur: 6 });
+      return ent;
+    }
     if (vehicle && vehicle.driverEntity === ent) vehicle.driverEntity = null;
     if (vehicle && vehicle.driver && vehicle.driver !== 'player') vehicle.driver = null;
     if (ent && ent.pos) {
       const door = vehicle && vehicle.pos
         ? { x: vehicle.pos.x + 2.1, z: vehicle.pos.z + 1.2 }
         : { x: ent.pos.x, z: ent.pos.z };
-      ent.pos.set(door.x, ent.pos.y || 0.12, door.z);
+      const y = floorAt(door.x, door.z, (vehicle?.pos?.y ?? ent.pos.y) + 0.5) + 0.12;
+      ent.pos.set(door.x, y, door.z);
       try { ent.rig?.root?.position?.copyFrom?.(ent.pos); } catch (e) { /* headless */ }
       try { ent.rig?.root?.setEnabled?.(true); } catch (e) { /* headless */ }
       cowerCivilian(ent, 6);
@@ -1744,20 +2025,22 @@ export function createCharacterManager(scene, city, camera = null) {
   }
 
   function spawnDriver(vehicle, outfit = null) {
-    const rig = buildHumanoid(outfit || metroGrey, null, 'hood');
+    const gender = Math.random() < 0.5 ? 'f' : 'm';
+    const rig = buildHumanoid(outfit || metroGrey, null, 'hood', 'lite', null, { gender });
     const sx = vehicle?.pos ? vehicle.pos.x + 2.1 : 0;
     const sz = vehicle?.pos ? vehicle.pos.z + 1.2 : 0;
-    rig.root.position.set(sx, 0.12, sz);
+    const sy = floorAt(sx, sz, (vehicle?.pos?.y ?? 2) + 0.5) + 0.12;
+    rig.root.position.set(sx, sy, sz);
     const civ = {
       rig,
-      gender: Math.random() < 0.5 ? 'f' : 'm',
+      gender,
       voiceSeed: Math.floor(Math.random() * 1000000),
       voiceCd: 8 + Math.random() * 15,
       callTimer: 0,
       callKind: null,
       callNotified: false,
       lastState: 'walk',
-      pos: new BABYLON.Vector3(sx, 0.12, sz),
+      pos: new BABYLON.Vector3(sx, sy, sz),
       homePos: null,
       isProtester: false,
       protestSign: null,
@@ -1770,7 +2053,8 @@ export function createCharacterManager(scene, city, camera = null) {
       timer: 3,
       hp: 45,
       respawnTimer: 0,
-      phase: Math.random() * 6
+      phase: Math.random() * 6,
+      rideVehicle: null
     };
     civilians.push(civ);
     return civ;
@@ -1798,7 +2082,8 @@ export function createCharacterManager(scene, city, camera = null) {
   function deployCop(cop, x, z, hp, shout) {
     if (!cop) return null;
     clearRagdoll(cop);
-    cop.pos.set(x, 0.12, z);
+    const safe = safeLandXZ(x, z, (cop.phase || 0) + hp * 0.01);
+    cop.pos.set(safe.x, floorAt(safe.x, safe.z, 6) + 0.12, safe.z);
     cop.hp = hp;
     cop.active = true;
     cop.corpseTimer = 0;
@@ -1823,6 +2108,9 @@ export function createCharacterManager(scene, city, camera = null) {
   }
 
   function update(dt, t, playerPos, playerVehicle, wantedLevel, onCopShot, onCivilianHit, ctx = {}) {
+    // Lazy-bind vehicle manager when main/Agent 3 passes it on heatCtx.
+    if (!vehicleMgrRef && ctx.vehicleMgr) bindVehicleManager(ctx.vehicleMgr);
+    else if (vehicleMgrRef && !microRidersSeeded) seedCivilianMicroRiders();
     // Slice 3 trailing context: heat search state, noise, last-known position, witness/evade hooks
     const heat = ctx.heat ?? wantedLevel / 5;
     const heatState = ctx.heatState || (wantedLevel >= 3 ? 'hot' : wantedLevel >= 1 ? 'warm' : 'cold');
@@ -1874,6 +2162,7 @@ export function createCharacterManager(scene, city, camera = null) {
       }
       if (c.state === 'down') {
         c.crossing = null;
+        if (c.rideVehicle) dismountMicro(c);
         if (!stepRagdollPhysics(c, dt)) {
           // Fallback staged death if ragdoll never started.
           if (c.flinchTimer > 0) {
@@ -1906,14 +2195,54 @@ export function createCharacterManager(scene, city, camera = null) {
           c.rig.root.rotation.x = 0;
           c.rig.root.rotation.z = 0;
           c.rig.root.setEnabled(true);
-          if (c.isProtester && c.homePos) {
-            c.pos.set(c.homePos.x + (Math.random() - 0.5) * 6, 0.12, c.homePos.z + (Math.random() - 0.5) * 6);
+          if (c.isSwimmer && c.homePos) {
+            c.state = 'swim';
+            c.pos.set(c.homePos.x, waterRootY(), c.homePos.z);
+            c.swimTarget = null;
+            c.crossing = null;
+          } else if (c.isProtester && c.homePos) {
+            const hx = c.homePos.x + (Math.random() - 0.5) * 6;
+            const hz = c.homePos.z + (Math.random() - 0.5) * 6;
+            c.pos.set(hx, floorAt(hx, hz, 6) + 0.12, hz);
           } else {
             const base = civSpots[Math.floor(Math.random() * civSpots.length)];
-            c.pos.set(base[0] + (Math.random() - 0.5) * 20, 0.12, base[1] + (Math.random() - 0.5) * 20);
+            let rx = base[0] + (Math.random() - 0.5) * 20;
+            let rz = base[1] + (Math.random() - 0.5) * 20;
+            const safe = safeLandXZ(rx, rz, c.phase || 0);
+            rx = safe.x; rz = safe.z;
+            c.pos.set(rx, floorAt(rx, rz, 6) + 0.12, rz);
           }
         }
         continue;
+      }
+
+      // Micro riders: stay glued to the vehicle mount; bail when fleeing / calling / down.
+      if (c.rideVehicle) {
+        const ride = c.rideVehicle;
+        const rideDead = !ride || ride.hp <= 0 || ride.driver === 'player' ||
+          (ride.driverEntity && ride.driverEntity !== c);
+        if (rideDead || c.state === 'flee' || c.state === 'calling' || c.state === 'down' ||
+            c.state === 'fight' || c.state === 'cower' || c.state === 'robbed') {
+          dismountMicro(c, { flee: c.state === 'flee' || c.state === 'calling' });
+        } else {
+          const lodDxR = c.pos.x - playerPos.x;
+          const lodDzR = c.pos.z - playerPos.z;
+          const lodR = lodDxR * lodDxR + lodDzR * lodDzR;
+          if (c.rig.shadow) c.rig.shadow.setEnabled(lodR < 1600);
+          if (lodR > 22500) { c.rig.root.setEnabled(false); continue; }
+          c.rig.root.setEnabled(true);
+          // Impact / player vehicle still hurts mounted peds via shared hit checks below
+          // only when close — sync first so distance tests use live mount coords.
+          syncNpcToMicroMount(c, ride, t);
+          // Soft panic if the player rams near the micro while it's occupied.
+          if (playerVehicle && Math.abs(playerVehicle.speed || 0) > 10 &&
+              (c.pos.x - playerVehicle.pos.x) ** 2 + (c.pos.z - playerVehicle.pos.z) ** 2 < 12) {
+            dismountMicro(c, { flee: true, fleeDur: 8 });
+            continue;
+          }
+          c.lastState = c.state;
+          continue;
+        }
       }
 
       // Slice 3 ped LOD: hide far peds entirely, keep ground shadows only within 40m
@@ -1924,7 +2253,9 @@ export function createCharacterManager(scene, city, camera = null) {
       if (c.rig.shadow) c.rig.shadow.setEnabled(lodDistSq < 1600);
       if (lodDistSq > 22500) { c.rig.root.setEnabled(false); continue; }
       c.rig.root.setEnabled(true);
-      if (lodDistSq > 3600 && c.state === 'walk' && ((aiFrame + ((c.phase * 7) | 0)) & 1) === 0) {
+      if (lodDistSq > 3600 && (c.state === 'walk' || c.state === 'swim') &&
+          ((aiFrame + ((c.phase * 7) | 0)) & 1) === 0) {
+        plantFeet(c, 0.12, false);
         c.rig.root.position.copyFrom(c.pos);
         c.rig.root.rotation.y = c.rotY;
         continue;
@@ -1937,6 +2268,63 @@ export function createCharacterManager(scene, city, camera = null) {
           c.rig.detailRoot.setEnabled(wantDetail);
           c.rig._detailOn = wantDetail;
         }
+      }
+
+      // Gate swim flag with city.isWaterAt — anyone in water must swim (not walk on water).
+      {
+        const wetNow = entityInWater(c);
+        const canSwim = c.state !== 'down' && !c.ragdoll?.active && !c.rideVehicle;
+        c.isSwimming = !!(wetNow && canSwim);
+        if (c.isSwimming && (c.state === 'walk' || c.state === 'calm' || c.state === 'alert')) {
+          c.state = 'swim';
+          c.crossing = null;
+          if (!c.isSwimmer) {
+            // Accidental dunk: stroke to the nearest bank, then leave water.
+            c.swimMode = 'shore';
+            try {
+              const info = city.isWaterAt(c.pos.x, c.pos.z);
+              if (info?.bankPos) {
+                c.swimTarget = { x: info.bankPos.x, z: info.bankPos.z };
+                c.timer = 3.5;
+              }
+            } catch { /* bank optional */ }
+          }
+        } else if (!wetNow && c.state === 'swim') {
+          if (c.isSwimmer && c.homePos) {
+            // Designated swimmer drifted ashore — pull back into home water.
+            c.pos.x += (c.homePos.x - c.pos.x) * 0.4;
+            c.pos.z += (c.homePos.z - c.pos.z) * 0.4;
+          } else {
+            c.state = 'walk';
+            c.swimTarget = null;
+            c.swimMode = null;
+          }
+        }
+      }
+
+      // Water civilians: shore/laps (swimsuit seeds) or bank egress; Agent-2 poseSwim.
+      if (c.isSwimming && c.state === 'swim') {
+        c.timer -= dt;
+        const talking = !!c.talkHold;
+        let spd = 0;
+        if (talking) {
+          c.rotY = Math.atan2(playerPos.x - c.pos.x, playerPos.z - c.pos.z);
+        } else {
+          spd = stepSwimmer(c, dt, city, t);
+        }
+        plantFeet(c);
+        c.rig.root.position.copyFrom(c.pos);
+        c.rig.root.rotation.y = c.rotY;
+        // Clear land lean so poseSwim owns torso pitch.
+        if (c.rig.root) { c.rig.root.rotation.x = 0; c.rig.root.rotation.z = 0; }
+        if (lodDist < 60) {
+          ensureAnim(c.rig);
+          poseSwim(c.rig, talking ? 0 : spd, t, dt, {
+            style: 'auto', dive: 0, surge: 0, weight: 1
+          });
+        }
+        c.lastState = c.state;
+        continue;
       }
 
       // Low-speed impacts can knock a pedestrian down. Use a short contact
@@ -2118,8 +2506,17 @@ export function createCharacterManager(scene, city, camera = null) {
       if (!talking && (city.resolveCircleCollision(c.pos, 0.6, 1.8) ||
           Math.abs(c.pos.x) > WORLD_BOUNDS.maxX - 14 ||
           Math.abs(c.pos.z) > WORLD_BOUNDS.maxZ - 14 ||
-          (c.pos.z < -98 && c.pos.z > -133))) {
+          (!c.isSwimmer && isIllegalLandFooting(c.pos.x, c.pos.z, city, 0.35)))) {
         c.rotY += Math.PI * 0.75;
+        if (!c.isSwimmer && overlapsDrivableRoad(c.pos.x, c.pos.z, 1.0, 1.0, 0, 0.2)) {
+          const safe = nudgeOffStreet(c.pos.x, c.pos.z, city, { seed: c.phase || 0 });
+          c.pos.x = safe.x; c.pos.z = safe.z;
+        }
+      }
+      // Keep walkers on the draped terrain (street-nav paint + hills).
+      // Swimmers already early-continued; land NPCs never plant onto water/asphalt here.
+      if (!(c.effects?.bubble > 0 || c.effects?.partyFloat > 0 || c.effects?.pogo > 0)) {
+        plantFeet(c);
       }
       updateEntityEffects(c, dt, t);
       if (c.witnessTimer > 0) {
@@ -2150,9 +2547,12 @@ export function createCharacterManager(scene, city, camera = null) {
       c.lastState = c.state;
       c.rig.root.position.copyFrom(c.pos);
       c.rig.root.rotation.y = c.rotY;
-      c.rig.root.rotation.x = c.flinchTimer > 0 ? -0.42 * Math.min(1, c.flinchTimer / 0.22) : 0;
+      if (c.flinchTimer > 0) {
+        c.rig.root.rotation.x = -0.42 * Math.min(1, c.flinchTimer / 0.22);
+      }
+      // else plantFeet already set mild slope lean on rotation.x
       // Slice 3 LOD: skip limb swing beyond 60m; cower/robbed hold a hands-up pose.
-      // Feed gait dynamics (accel lean, turn lean, fear faces) into the IK rig.
+      // Swim flag (set above via isWaterAt) gates poseSwim before land locomotion.
       if (lodDist < 60) {
         const cdt = Math.max(dt, 0.001);
         const cAccel = Math.max(-1, Math.min(1, (spd - (c._ps ?? 0)) / (cdt * 8)));
@@ -2160,16 +2560,27 @@ export function createCharacterManager(scene, city, camera = null) {
         cTurn = Math.max(-3, Math.min(3, cTurn));
         c._ps = spd;
         c._pr = c.rotY;
-        animateHumanoid(c.rig, spd, t, c.phase, {
-          accel: cAccel,
-          turn: cTurn,
-          mood: c.state === 'fight' ? 'angry' : c.state === 'flee' ? 'fear' : undefined
-        });
+        if (c.isSwimming) {
+          if (c.rig.root) { c.rig.root.rotation.x = 0; c.rig.root.rotation.z = 0; }
+          ensureAnim(c.rig);
+          poseSwim(c.rig, spd, t, dt, { style: 'auto', dive: 0, surge: 0, weight: 1 });
+        } else {
+          const isCower = c.state === 'cower' || c.state === 'robbed';
+          const isFlee = c.state === 'flee';
+          animateHumanoid(c.rig, spd, t, c.phase, {
+            accel: cAccel,
+            turn: cTurn,
+            mood: c.state === 'fight' ? 'angry' : (isFlee || isCower) ? 'fear' : undefined,
+            // Soft pose layers instead of hard arm snaps (Agent-3).
+            cower: isCower ? 0.92 : 0,
+            react: isFlee ? 0.7 : (c.flinchTimer > 0 ? Math.min(1, c.flinchTimer / 0.25) : 0),
+            reactKind: isFlee ? 'flee' : 'startle',
+            reactAge: isCower ? Math.max(0, 6 - (c.timer || 0)) : (c.flinchTimer > 0 ? 0.15 : 0.25),
+            reactHold: isFlee ? 0.8 : 0.45,
+          });
+        }
       }
-      if (c.state === 'cower' || c.state === 'robbed') {
-        c.rig.armL.rotation.x = -0.9;
-        c.rig.armR.rotation.x = -0.9;
-      }
+      // Cower/robbed: poseCower via animateHumanoid opts (no hard arm snap).
       if (c.state === 'fight' && c.fightCooldown > 0.94) {
         const punch = (1.35 - c.fightCooldown) / 0.41;
         c.rig.armR.rotation.x = punch < 0.4 ? 0.6 * (punch / 0.4) : -1.4 * Math.sin(Math.PI * (punch - 0.4) / 0.6);
@@ -2188,7 +2599,7 @@ export function createCharacterManager(scene, city, camera = null) {
       ambTimer = 0.5;
       let near = 0;
       for (const c of civilians) {
-        if (c.state !== 'walk' || c.isProtester || c.talkHold) continue;
+        if (c.state !== 'walk' || c.isProtester || c.isSwimmer || c.talkHold) continue;
         const dx = c.pos.x - playerPos.x;
         const dz = c.pos.z - playerPos.z;
         if (dx * dx + dz * dz < 8100) near++;
@@ -2197,17 +2608,19 @@ export function createCharacterManager(scene, city, camera = null) {
         let moved = 0;
         for (const c of civilians) {
           if (moved >= 2) break;
-          if (c.state !== 'walk' || c.isProtester || c.talkHold) continue;
+          if (c.state !== 'walk' || c.isProtester || c.isSwimmer || c.talkHold) continue;
           const dx = c.pos.x - playerPos.x;
           const dz = c.pos.z - playerPos.z;
           if (dx * dx + dz * dz <= 62500) continue;
-          // Try a few ring angles so the recycled ped doesn't land inside a wall.
+          // Try a few ring angles so the recycled ped doesn't land inside a wall / street / water.
           let placed = false;
-          for (let attempt = 0; attempt < 6 && !placed; attempt++) {
+          for (let attempt = 0; attempt < 8 && !placed; attempt++) {
             const a = Math.random() * Math.PI * 2;
             const r = 60 + Math.random() * 30;
-            const nx = playerPos.x + Math.cos(a) * r;
-            const nz = playerPos.z + Math.sin(a) * r;
+            let nx = playerPos.x + Math.cos(a) * r;
+            let nz = playerPos.z + Math.sin(a) * r;
+            const safe = safeLandXZ(nx, nz, (c.phase || 0) + attempt);
+            nx = safe.x; nz = safe.z;
             let ny = 0.12;
             try {
               if (city && typeof city.getSurfaceHeight === 'function') {
@@ -2221,11 +2634,12 @@ export function createCharacterManager(scene, city, camera = null) {
                 blocked = !!city.resolveCircleCollision(probe, 0.5, 1.8);
               }
             } catch { /* treat as walkable */ }
-            if (blocked) continue;
-            c.pos.set(nx, ny, nz);
+            if (blocked || isIllegalLandFooting(nx, nz, city)) continue;
+            c.pos.set(nx, ny + 0.12, nz);
             c.rotY = Math.random() * Math.PI * 2;
             c.timer = 2 + Math.random() * 4;
             c.crossing = null;
+            if (c.rideVehicle) dismountMicro(c);
             placed = true;
           }
           if (placed) moved++;
@@ -2399,9 +2813,14 @@ export function createCharacterManager(scene, city, camera = null) {
       if (moveSpd > 0 || cop.flinchTimer > 0) {
         city.resolveCircleCollision(cop.pos, 0.7, 1.9);
       }
+      plantFeet(cop, 0.12, !(cop.flinchTimer > 0) && !cop.inCover);
       cop.rig.root.position.copyFrom(cop.pos);
       cop.rig.root.rotation.y = cop.rotY;
-      cop.rig.root.rotation.x = cop.flinchTimer > 0 ? -0.38 * Math.min(1, cop.flinchTimer / 0.22) : (cop.inCover ? 0.35 : 0);
+      if (cop.flinchTimer > 0) {
+        cop.rig.root.rotation.x = -0.38 * Math.min(1, cop.flinchTimer / 0.22);
+      } else if (cop.inCover) {
+        cop.rig.root.rotation.x = 0.35;
+      }
       // Slice 3 LOD: limb swing only within 60m; ground shadows only within 40m.
       // Feed gait dynamics into the IK rig so interceptors lean into the chase.
       if (seenDistSq < 3600 && !fxDisabled) {
@@ -2414,6 +2833,11 @@ export function createCharacterManager(scene, city, camera = null) {
         animateHumanoid(cop.rig, moveSpd, t, cop.phase, { accel: kAccel, turn: kTurn });
         if (immune) cop.rig.armR.rotation.x = -2.2; // Diplomatic Immunity salute
         else if (distSq < 484 && !cop.inCover) cop.rig.armR.rotation.x = -1.25; // BUILD-16: aim at the player
+        if (ctx.arrestOfficer === cop) {
+          cop.rig.armR.rotation.x = -1.7; // reaching grab for the cuffs
+          cop.rig.armL.rotation.x = -0.55;
+          cop.rig.root.rotation.x = -0.18; // leaning into the struggle
+        }
       }
       // BUILD-16: bone-based expression follows cop intent (faces grafted lazily).
       setMood(ensureAnim(cop.rig), cop.inCover || distSq < 484 ? 'angry' : 'alert');
@@ -2577,6 +3001,10 @@ export function createCharacterManager(scene, city, camera = null) {
     spawnDriver,
     setCopTarget,
     spawnCopAt,
+    bindVehicleManager,
+    mountCivilianOnMicro,
+    dismountMicro,
+    seedCivilianMicroRiders,
     copSpawnDebug: () => ({ ...spawnDbg }),
     updateTaxiPassenger,
     releaseTaxiPassenger,

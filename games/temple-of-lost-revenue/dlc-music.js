@@ -73,6 +73,11 @@ var musicMaster = null;
 var musicBus = null;
 var musicSfx = null;
 var musicDrone = null;
+var musicMelodyBus = null;
+var musicPercBus = null;
+var musicScoreTimer = null;
+var musicScoreStep = 0;
+var musicScoreLastMs = 0;
 
 function musicMuted() {
   try { if (typeof isMuted !== 'undefined' && isMuted) { return true; } } catch (_) {}
@@ -108,12 +113,19 @@ function musicEnsureCtx() {
     musicMaster.gain.value = 0.9;
     try { musicMaster.connect(musicCtx.destination); } catch (_) {}
     musicBus = musicCtx.createGain();
-    musicBus.gain.value = 0.16;
+    musicBus.gain.value = 0.22;
     try { musicBus.connect(musicMaster); } catch (_) {}
     musicSfx = musicCtx.createGain();
-    musicSfx.gain.value = 0.5;
+    musicSfx.gain.value = 0.55;
     try { musicSfx.connect(musicMaster); } catch (_) {}
+    musicMelodyBus = musicCtx.createGain();
+    musicMelodyBus.gain.value = 0.0;
+    try { musicMelodyBus.connect(musicMaster); } catch (_) {}
+    musicPercBus = musicCtx.createGain();
+    musicPercBus.gain.value = 0.0;
+    try { musicPercBus.connect(musicMaster); } catch (_) {}
     musicBuildDrone();
+    musicArmScoreLoop();
     return musicCtx;
   } catch (_) { return null; }
 }
@@ -184,9 +196,126 @@ function musicBuildDrone() {
 function musicApplyDuck() {
   try {
     if (!musicCtx || !musicMaster) { return; }
-    var target = 0.9;
+    var target = 0.95;
     try { if (typeof document.hidden !== 'undefined' && document.hidden) { target = 0.12; musicState.ducked = true; } else { musicState.ducked = false; } } catch (_) {}
     try { musicMaster.gain.setTargetAtTime(target, musicCtx.currentTime, 0.4); } catch (_) {}
+  } catch (_) {}
+}
+
+// Temple score: looping pentatonic melody + soft ritual percussion over the drone.
+function musicScoreNote(bus, freq, at, dur, type, peak) {
+  try {
+    if (!musicCtx || !bus) { return; }
+    var now = musicCtx.currentTime + Math.max(0, at || 0);
+    var o = musicCtx.createOscillator();
+    var g = musicCtx.createGain();
+    var f = musicCtx.createBiquadFilter();
+    try { f.type = 'lowpass'; f.frequency.value = Math.max(600, freq * 4); } catch (_) {}
+    try { o.connect(f); f.connect(g); g.connect(bus); } catch (_) { return; }
+    try { o.type = type || 'triangle'; } catch (_) {}
+    try { o.frequency.setValueAtTime(Math.max(40, freq), now); } catch (_) {}
+    try {
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0012, peak || 0.06), now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.08, dur || 0.25));
+    } catch (_) {}
+    try { o.start(now); o.stop(now + Math.max(0.1, dur || 0.25) + 0.04); } catch (_) {}
+  } catch (_) {}
+}
+
+function musicKick(at) {
+  try {
+    if (!musicCtx || !musicPercBus) { return; }
+    var now = musicCtx.currentTime + Math.max(0, at || 0);
+    var o = musicCtx.createOscillator();
+    var g = musicCtx.createGain();
+    try { o.connect(g); g.connect(musicPercBus); } catch (_) { return; }
+    try { o.type = 'sine'; } catch (_) {}
+    try {
+      o.frequency.setValueAtTime(95, now);
+      o.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    } catch (_) {}
+    try {
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.22, now + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+    } catch (_) {}
+    try { o.start(now); o.stop(now + 0.28); } catch (_) {}
+  } catch (_) {}
+}
+
+function musicShaker(at, peak) {
+  try {
+    if (!musicCtx || !musicPercBus) { return; }
+    var now = musicCtx.currentTime + Math.max(0, at || 0);
+    var len = Math.floor(musicCtx.sampleRate * 0.05);
+    var buf = musicCtx.createBuffer(1, len, musicCtx.sampleRate);
+    var data = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) { data[i] = (Math.random() * 2 - 1) * (1 - i / len); }
+    var src = musicCtx.createBufferSource();
+    src.buffer = buf;
+    var f = musicCtx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = 3200;
+    f.Q.value = 0.8;
+    var g = musicCtx.createGain();
+    try { src.connect(f); f.connect(g); g.connect(musicPercBus); } catch (_) { return; }
+    try {
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.01, peak || 0.06), now + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.05);
+    } catch (_) {}
+    try { src.start(now); src.stop(now + 0.06); } catch (_) {}
+  } catch (_) {}
+}
+
+function musicArmScoreLoop() {
+  try {
+    if (musicScoreTimer) { return; }
+    musicScoreTimer = setInterval(function () {
+      try { musicAdvanceScore(); } catch (_) {}
+    }, 140);
+  } catch (_) {}
+}
+
+function musicAdvanceScore() {
+  try {
+    if (!musicCtx || !musicAudible()) { return; }
+    if (!musicMelodyBus || !musicPercBus) { return; }
+    var active = musicGetActive();
+    var floor = musicClamp(musicGetFloor(), 1, 12);
+    var hearts = musicGetHearts();
+    var nowMs = Date.now();
+    var stepMs = active ? Math.max(105, 168 - (floor - 1) * 5 - (hearts <= 1 ? 18 : 0)) : 210;
+    if (nowMs - musicScoreLastMs < stepMs) { return; }
+    musicScoreLastMs = nowMs;
+    musicScoreStep = (musicScoreStep + 1) % 32;
+
+    var roots = [196.0, 220.0, 233.08, 261.63, 293.66, 311.13];
+    var root = roots[Math.min(roots.length - 1, Math.floor((floor - 1) / 2))];
+    var scale = [1, 9 / 8, 6 / 5, 3 / 2, 8 / 5, 2];
+    var phraseA = [0, 2, 4, 2, 3, 4, 5, 4, 3, 2, 0, 2, 4, 3, 1, 0];
+    var phraseB = [4, 3, 2, 4, 5, 4, 2, 0, 1, 2, 3, 4, 2, 1, 0, 0];
+    var phrase = (Math.floor(musicScoreStep / 16) % 2 === 0) ? phraseA : phraseB;
+    var deg = phrase[musicScoreStep % 16];
+    var freq = root * scale[deg];
+
+    if (active) {
+      if (musicScoreStep % 2 === 0) {
+        musicScoreNote(musicMelodyBus, freq, 0, 0.28, 'triangle', 0.055);
+        musicScoreNote(musicMelodyBus, freq * 1.5, 0.04, 0.22, 'sine', 0.028);
+      } else if (musicScoreStep % 4 === 1) {
+        musicScoreNote(musicMelodyBus, freq * 0.5, 0, 0.35, 'sine', 0.03);
+      }
+      if (musicScoreStep % 8 === 0) { musicKick(0); }
+      if (musicScoreStep % 4 === 2) { musicShaker(0, 0.045); }
+      if (hearts <= 1 && musicScoreStep % 4 === 0) {
+        musicScoreNote(musicMelodyBus, root * 0.75, 0, 0.18, 'sawtooth', 0.022);
+      }
+    } else if (musicScoreStep % 4 === 0) {
+      musicScoreNote(musicMelodyBus, freq, 0, 0.55, 'sine', 0.04);
+      musicScoreNote(musicMelodyBus, freq * 2, 0.08, 0.4, 'sine', 0.018);
+    }
   } catch (_) {}
 }
 
@@ -201,31 +330,40 @@ function musicUpdateMix() {
     var t = musicCtx.currentTime;
     var on = musicAudible();
     var busTarget = 0.0;
+    var melTarget = 0.0;
+    var percTarget = 0.0;
     var cutoff = 640;
     var fb = 0.22;
     var danger = 0.0;
     if (on) {
       if (!active) {
-        // Menu: airy torch-lit shimmer, gentle echo.
-        busTarget = 0.10;
-        cutoff = 900;
+        busTarget = 0.12;
+        melTarget = 0.14;
+        percTarget = 0.0;
+        cutoff = 980;
         fb = 0.18;
         danger = 0.0;
       } else {
-        // Delve: weight grows with depth; filter closes as you descend.
-        busTarget = 0.16 + Math.min(0.10, (floor - 1) * 0.012);
+        busTarget = 0.20 + Math.min(0.12, (floor - 1) * 0.014);
+        melTarget = 0.18 + Math.min(0.08, (floor - 1) * 0.01);
+        percTarget = 0.12 + Math.min(0.08, (floor - 1) * 0.008);
         cutoff = Math.max(220, 640 - (floor - 1) * 46);
         fb = musicClamp(0.22 + (floor - 1) * 0.05, 0.22, 0.62);
-        if (hearts <= 1) { danger = 0.5; busTarget += 0.03; }
+        if (hearts <= 1) { danger = 0.5; busTarget += 0.04; melTarget += 0.04; percTarget += 0.05; }
         else if (hearts === 2) { danger = 0.16; }
       }
-      if (musicState.ducked) { busTarget *= 0.15; }
+      if (musicState.ducked) {
+        busTarget *= 0.15;
+        melTarget *= 0.12;
+        percTarget *= 0.12;
+      }
     }
     try { musicBus.gain.setTargetAtTime(busTarget, t, 0.6); } catch (_) {}
+    try { if (musicMelodyBus) { musicMelodyBus.gain.setTargetAtTime(melTarget, t, 0.5); } } catch (_) {}
+    try { if (musicPercBus) { musicPercBus.gain.setTargetAtTime(percTarget, t, 0.5); } } catch (_) {}
     try { if (musicDrone.filter) { musicDrone.filter.frequency.setTargetAtTime(cutoff, t, 0.8); } } catch (_) {}
     try { if (musicDrone.echoFb) { musicDrone.echoFb.gain.setTargetAtTime(fb, t, 0.8); } } catch (_) {}
     try { if (musicDrone.dangerGain) { musicDrone.dangerGain.gain.setTargetAtTime(danger, t, 0.5); } } catch (_) {}
-    // Retune drone roots a semitone darker every two floors (min E1).
     try {
       if (musicDrone.voices && musicDrone.voices.length) {
         var drop = Math.min(6, Math.floor((floor - 1) / 2));
@@ -915,8 +1053,15 @@ try {
   try { musicPaintPanel(); } catch (_) {}
   try {
     window.__templeRevenueMusic.ready = true;
+    window.__templeRevenueMusic.setMuted = function (m) {
+      try {
+        // Host mute button flips shared isMuted; also force mix refresh.
+        try { musicUpdateMix(); } catch (_) {}
+        return !!m;
+      } catch (_) { return false; }
+    };
     window.__templeRevenueMusic.describe = function () {
-      try { return 'adaptive score + farsight cartography (M music, C chart, Shift+R report)'; } catch (_) { return ''; }
+      try { return 'adaptive temple score (drone + melody + ritual percussion) + farsight cartography (M music, C chart, Shift+R report)'; } catch (_) { return ''; }
     };
   } catch (_) {}
 } catch (_) {}

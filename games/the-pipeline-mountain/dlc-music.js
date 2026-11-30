@@ -525,20 +525,14 @@
         } catch (_) {}
       } catch (_) {}
     }
+    // Soundtrack encore is audio/UI only — medal payouts live in dlc-systems milestones.
     function payOwnMilestone(crossedAlt) {
       try {
         var doubled = false;
         try { doubled = updraftActive(); } catch (_) { doubled = false; }
-        var bonus = MILE_BASE * (doubled ? 2 : 1);
         try {
-          medals += bonus;
-          if (typeof updateHUD === 'function') updateHUD();
-        } catch (_) { return; }
-        run.bonusPaid += bonus;
-        try { lifetime.bonusPaid += bonus; saveLifetime(); } catch (_) {}
-        try {
-          pmmToast(doubled ? '⛰ Encore +' + bonus + ' (UPDRAFT x2)' : '⛰ Encore +' + bonus,
-            crossedAlt + 'm — soundtrack bonus' + (doubled ? ', doubled!' : '.'), 3000);
+          pmmToast(doubled ? '♪ Encore (UPDRAFT x2)' : '♪ Altitude encore',
+            crossedAlt + 'm — soundtrack swell' + (doubled ? ', doubled energy!' : '.'), 2600);
         } catch (_) {}
         try { milestoneChime(doubled); } catch (_) {}
         try { refreshReport(); } catch (_) {}

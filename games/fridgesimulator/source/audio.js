@@ -117,6 +117,19 @@ function playSound(type) {
                 o.start(now); o.stop(now + 0.7);
                 break;
             }
+            case 'victory': {
+                [523.25, 659.25, 783.99, 1046.50, 1318.51].forEach((f, idx) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    o.connect(g); g.connect(ctx.destination);
+                    o.type = 'sine';
+                    o.frequency.setValueAtTime(f, now + idx * 0.09);
+                    g.gain.setValueAtTime(0.16, now + idx * 0.09);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.45);
+                    o.start(now + idx * 0.09); o.stop(now + idx * 0.09 + 0.45);
+                });
+                break;
+            }
         }
     } catch(e) {}
 }

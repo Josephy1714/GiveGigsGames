@@ -1,6 +1,7 @@
 // GraveGain3dD: Playable genders + Sex-Change Clinic (Envoy healthcare covers it — free, anytime)
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { getHairMaterial } from './human-realism.js';
+import { registerTerrainPad } from './city-data.js';
 
 /** World-space radius for [E] interact + findNearestGenderClinic (matches gun shops). */
 export const CLINIC_INTERACT_RADIUS = 9;
@@ -60,6 +61,9 @@ export const GENDER_CLINICS = [
     district: 'tidal',
   },
 ];
+
+// Keep clinic doorways on a flat pad.
+for (const c of GENDER_CLINICS) registerTerrainPad(c.x, c.z, 20, 16);
 
 /** Per-clinic overlay copy (main.js openClinicMenu — optional accent lines). */
 export const GENDER_CLINIC_COPY = {

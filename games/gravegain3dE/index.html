@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GraveGain 3dE: Moonrock MMORPG</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="game.css">
+  <script defer src="../gravegain2dA/vendor/three.min.js"></script>
+  <script defer src="../_shared/gravegain-kit.js"></script>
+  <script defer src="../_shared/gravegain-races.js"></script>
+  <script defer src="../_shared/gravegain-enemies.js"></script>
+  <script defer src="../_shared/gravegain-enemies-moonrock.js"></script>
+  <script type="module" src="main.js"></script>
+</head>
+<body>
+  <canvas id="world" aria-label="MoonRock game world"></canvas>
+  <div id="vignette" aria-hidden="true"></div>
+  <div id="flash" aria-hidden="true"></div>
+  <main id="select" class="panel">
+    <p class="eyebrow">MoonRock before the human arrival</p>
+    <h1>GraveGain 3dE:<br>Moonrock MMORPG</h1>
+    <p id="edition">Single-player edition</p>
+    <p>The beacon at Three Roads has gone dark. Iron Hearth and Grovewatch still keep their wards, and the halfway posts hold the roads between. Spiders, mire beasts, and rival clans are closing in.</p>
+    <p><a href="guide.html">Field guide</a></p>
+    <div id="races" class="races">
+      <button data-race="orc"><strong>Orc</strong><span>Wastes cleaver</span></button>
+      <button data-race="dwarf"><strong>Dwarf</strong><span>Highlands warhammer</span></button>
+      <button data-race="elf"><strong>Elf</strong><span>Grove spellblade</span></button>
+    </div>
+    <button id="continue" hidden>Continue journey</button>
+    <p id="loading" role="status">Preparing MoonRock…</p>
+  </main>
+  <div id="spores" hidden></div>
+  <section id="hud" hidden aria-label="Game status">
+    <div class="panel objective">
+      <p class="eyebrow" id="location">Three Roads</p>
+      <h2 id="quest"></h2>
+      <p id="hint"></p>
+      <progress id="hp-bar" max="100" value="100" aria-label="Health"></progress>
+      <div class="vitals"><span id="health"></span><span id="renown"></span><span id="ability"></span></div>
+      <p id="side"></p>
+      <p id="risk"></p><p id="bank"></p><p id="coins"></p><p id="loot-prompt"></p>
+      <p id="opponent"></p><p id="notice" role="status"></p>
+    </div>
+    <div id="topbar">
+      <button id="menu" type="button">Menu</button>
+      <button type="button" data-panel="journal">Journal</button>
+      <button type="button" data-panel="hero">Hero</button>
+      <button type="button" data-panel="services">Town</button>
+      <button type="button" data-panel="map">Waystones</button>
+      <button type="button" data-panel="codex">Codex</button>
+      <button type="button" data-panel="help">Help</button>
+      <button id="hour" type="button">Dusk</button>
+      <button id="weather" type="button">Clear</button>
+      <button id="mute" type="button">Sound</button>
+    </div>
+    <canvas id="atlas" width="160" height="160" aria-label="Map of protected towns and the current quest"></canvas>
+    <p id="coach" class="panel toast"></p>
+    <div id="talk" class="panel toast" hidden>
+      <p class="eyebrow" id="talk-name"></p>
+      <p id="talk-line"></p>
+    </div>
+    <p id="prompt" class="toast"></p>
+    <div id="floaters" aria-hidden="true"></div>
+    <div id="overlay" hidden>
+      <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+        <h2 id="overlay-title"></h2>
+        <div id="overlay-body"></div>
+        <div id="overlay-actions"></div>
+      </div>
+    </div>
+    <p id="controls" class="controls">WASD move · drag look · Shift dodge · Space attack · Q special · E talk or loot · G town · M waystones · J journal · H help · Esc menu</p>
+    <div class="touch" aria-label="Touch controls">
+      <div class="directions">
+        <button data-key="ArrowUp" aria-label="Move forward">↑</button>
+        <button data-key="ArrowLeft" aria-label="Move left">←</button>
+        <button data-key="ArrowDown" aria-label="Move back">↓</button>
+        <button data-key="ArrowRight" aria-label="Move right">→</button>
+      </div>
+      <div class="actions">
+        <button data-key="KeyE">Interact</button><button data-key="KeyB">Deposit</button><button data-key="KeyR">Withdraw</button><button data-key="KeyC">Forge</button>
+        <button data-key="KeyQ">Special</button>
+        <button data-key="ShiftLeft">Dodge</button><button data-key="Space">Attack</button><button data-key="KeyT" id="target-button" hidden>Target</button>
+        <button type="button" data-panel="journal">Journal</button><button type="button" data-panel="services">Town</button><button type="button" data-panel="help">Help</button>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
+
+
+
+
+

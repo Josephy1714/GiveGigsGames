@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GraveGain 3dE field guide</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; padding: 24px 16px 64px; font: 16px/1.6 system-ui, sans-serif; color: #d7ece4; background: #131323; }
+    main { max-width: 780px; margin: 0 auto; }
+    h1 { font: 700 2.2rem/1.1 Georgia, serif; margin: 0 0 8px; }
+    h2 { margin: 30px 0 8px; font: 700 1.2rem Georgia, serif; color: #f3c98a; }
+    h3 { margin: 20px 0 6px; font-size: 1rem; color: #9ee3fc; }
+    a { color: #9ee3fc; }
+    code, kbd { background: #223838; border-radius: 4px; padding: 0 4px; }
+    table { border-collapse: collapse; width: 100%; margin: 8px 0 12px; font-size: .92rem; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #2b4a44; vertical-align: top; }
+    th { color: #91e5cf; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; }
+    ul { padding-left: 1.2rem; }
+    li { margin-bottom: 4px; }
+    .toc { columns: 2; font-size: .92rem; }
+    @media (max-width: 640px) { .toc { columns: 1; } }
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="index.html">Back to MoonRock</a></p>
+  <h1>Field guide</h1>
+  <p>GraveGain 3dE is MoonRock before the first humans: Orcs, Dwarves, and Elves holding five warded towns and four shrines under Giantess, across six regions — the Vale, the Highlands, the Reaches, the Wastes, the Flats, and the Mire. This guide documents the whole world as it actually works: numbers included.</p>
+
+  <nav class="toc" aria-label="Guide contents">
+    <div><a href="#races">Races</a> · <a href="#controls">Controls</a> · <a href="#combat">Combat school</a></div>
+    <div><a href="#towns">Towns and safety</a> · <a href="#gear">Gear and the forge</a> · <a href="#services">Town services</a></div>
+    <div><a href="#shrines">The four shrines</a> · <a href="#bounty">Nix's bounties</a> · <a href="#quests">Chronicle quests</a></div>
+    <div><a href="#atlas">Atlas and waystones</a> · <a href="#regions">Regions and landmarks</a> · <a href="#npcs">Townsfolk</a></div>
+    <div><a href="#panels">Panels and HUD</a> · <a href="#sky">Hours and weather</a> · <a href="#tips">Veteran tips</a></div>
+  </nav>
+
+  <h2 id="races">Races</h2>
+  <p>Pick one at the title screen. Race sets your whole stat line, permanently for that character.</p>
+  <table>
+    <tr><th>Race</th><th>Health</th><th>Speed</th><th>Attack</th><th>Special (Q)</th><th>Reach</th></tr>
+    <tr><td>Orc · Wastes cleaver</td><td>120</td><td>6.9</td><td>36</td><td>64 · Cleaving swing</td><td>3.8</td></tr>
+    <tr><td>Dwarf · Highlands warhammer</td><td>145</td><td>6.4</td><td>31</td><td>55 · Sparkite shockwave</td><td>3.6</td></tr>
+    <tr><td>Elf · Grove spellblade</td><td>100</td><td>7.7</td><td>28</td><td>50 · Moonstone flare</td><td>6.2</td></tr>
+  </table>
+  <p>Health grows as you progress (see <a href="#gear">Gear</a>). Speed is in metres per second before mounts, meals, and jewelry.</p>
+
+  <h2 id="controls">Controls</h2>
+  <table>
+    <tr><th>Input</th><th>Does</th></tr>
+    <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / arrows</td><td>Move, camera-relative. A gold diamond in the world always marks your current objective — walk toward it.</td></tr>
+    <tr><td>Mouse drag</td><td>Look: orbits the camera around your hero.</td></tr>
+    <tr><td><kbd>Space</kbd></td><td>Attack: one swing at the nearest foe in reach. Swing takes 0.48&nbsp;s, during which you cannot dodge.</td></tr>
+    <tr><td><kbd>Q</kbd></td><td>Racial special, 5&nbsp;s cooldown. Hits <em>everything</em> in reach instead of one target.</td></tr>
+    <tr><td><kbd>Shift</kbd></td><td>Dodge roll with 0.24&nbsp;s of invulnerability, 1.5&nbsp;s cooldown. Rolls toward your movement, or your facing when standing still.</td></tr>
+    <tr><td><kbd>E</kbd></td><td>Interact: loot a bundle, talk to townsfolk, or start the shrine in front of you.</td></tr>
+    <tr><td><kbd>B</kbd> / <kbd>R</kbd></td><td>Inside a town: deposit / withdraw the whole pack. The Hero sheet moves single stacks.</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Inside a town: forge a Sparkite blade (10 moonstone + 1 tomb fang + 1 warden relic).</td></tr>
+    <tr><td><kbd>G</kbd> / <kbd>M</kbd></td><td>Town services / waystones (towns only, never mid-fight).</td></tr>
+    <tr><td><kbd>J</kbd> / <kbd>I</kbd> / <kbd>N</kbd> / <kbd>H</kbd></td><td>Journal / hero / codex / help.</td></tr>
+    <tr><td><kbd>L</kbd> / <kbd>K</kbd></td><td>Turn the hour under Giantess (Dusk, Night, Morning — mood only) / call spore-rain.</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Menu: save, return to title, or erase the character stored in this browser.</td></tr>
+  </table>
+  <p>Touch devices get on-screen sticks and buttons for move, interact, deposit, forge, special, dodge, and attack. In the multiplayer realm, <kbd>T</kbd> targets the nearest player in the wilderness.</p>
+
+  <h2 id="combat">Combat school</h2>
+  <p>Damage you deal is <code>attack (or special) + 5 per cleared shrine + weapon bonus</code>. Damage you take is the enemy's flat number per landed strike — armor adds health, it does not reduce hits.</p>
+  <ul>
+    <li><strong>Read the red ring.</strong> When an enemy winds up, a red ring spreads on the ground: that is the strike zone, landing when the ring closes. Ordinary foes need 0.48&nbsp;s; long-reach brutes (reach 3+) telegraph for 0.85&nbsp;s, then rest about 1.6&nbsp;s between strikes. Dodge <em>late</em>, as the ring closes — the roll's invulnerability is only 0.24&nbsp;s, and you cannot dodge mid-swing.</li>
+    <li><strong>Specials clear packs.</strong> A normal swing hits one foe; <kbd>Q</kbd> hits everything in reach. Against three spiders, one flare beats three swings.</li>
+    <li><strong>Fights stay outside.</strong> Nobody can strike inside a town ward — neither you nor beasts. Lure a losing fight back toward a ward and it ends at the border.</li>
+    <li><strong>Know the roster.</strong> Spiders are fast and leave tomb fangs. Boars and rams charge in straight lines — sidestep; wolves just run you down, so keep moving. Elven rangers fight at range — close fast or eat arrows (elf heroes outrange them back). The dwarven thane, the necromancer, and the Bone Goliath trade in slow heavies; their long windups are your whole opening.</li>
+  </ul>
+  <p>Falling has no damage — MoonRock's slopes are gentle. The danger is always teeth, never gravity.</p>
+
+  <h2 id="towns">Towns and safety</h2>
+  <p>Five wards keep the night out. Inside one your health knits at 18 per second, your pack cannot be taken, and the town services answer. Step outside and the full-loot rule applies: if you fall, <em>everything you carry</em> drops where you fell as a lootable bundle. Your bank and your <em>equipped</em> gear are always safe. You wake in Three Roads.</p>
+  <table>
+    <tr><th>Town</th><th>Where</th><th>Who is there</th></tr>
+    <tr><td>Three Roads</td><td>Center of the Vale, on the north road</td><td>Vessa, Bram, Yarrow, Nix, Grak, Fen, Old Hob</td></tr>
+    <tr><td>Iron Hearth</td><td>Dwarven ward, east past the Highlands</td><td>Dora Embernail, Korv Anvil</td></tr>
+    <tr><td>Grovewatch</td><td>Elven ward, west past the Reaches</td><td>Lira Moss, Sable Thorn</td></tr>
+    <tr><td>Ember Post</td><td>Halfway post between Three Roads and Iron Hearth</td><td>Sella Cinder, Odd Tam</td></tr>
+    <tr><td>Mire Hollow</td><td>Halfway post between Three Roads and Grovewatch</td><td>Pell Underbough, Mossok</td></tr>
+  </table>
+  <p>Banking: <kbd>B</kbd> deposits and <kbd>R</kbd> withdraws the whole pack at once; the Hero sheet (<kbd>I</kbd>) moves or equips single stacks. Bank before every shrine — the ground outside keeps what you carry.</p>
+
+  <h2 id="gear">Gear and the forge</h2>
+  <p>Three slots — weapon, armor, jewelry — managed on the Hero sheet. Buying or forging puts an item in your <em>pack</em>; it only works once <em>equipped</em>. Equipping swaps the old piece back into the pack, so nothing is ever destroyed. Max health is <code>race + 12 per cleared shrine + 8 per renown rank + armor vitality</code>.</p>
+  <table>
+    <tr><th>Item</th><th>Slot</th><th>Effect</th><th>Get it</th></tr>
+    <tr><td>Sparkite blade</td><td>Weapon</td><td>+8 damage</td><td>Forge with <kbd>C</kbd>: 10 moonstone + 1 tomb fang + 1 warden relic, then equip</td></tr>
+    <tr><td>Bone Crown</td><td>Weapon</td><td>+15 damage</td><td>Take it from the Bone Goliath, then equip (replaces the blade bonus)</td></tr>
+    <tr><td>Ash hide wrap</td><td>Armor</td><td>+20 health</td><td>Town shop · 12 moonstone</td></tr>
+    <tr><td>Ward plate</td><td>Armor</td><td>+40 health</td><td>Town shop · 28 moonstone</td></tr>
+    <tr><td>Sparkite mail</td><td>Armor</td><td>+65 health</td><td>Town shop · 48 moonstone</td></tr>
+    <tr><td>Moonstone ring</td><td>Jewelry</td><td>+8% speed</td><td>Town shop · 16 moonstone</td></tr>
+    <tr><td>Fang amulet</td><td>Jewelry</td><td>+16 health</td><td>Town shop · 22 moonstone</td></tr>
+    <tr><td>Grove charm</td><td>Jewelry</td><td>+5% speed, +8 health</td><td>Town shop · 20 moonstone</td></tr>
+  </table>
+  <p>An un-equipped blade or crown in the pack still counts as a fallback, but an equipped weapon always wins. Spend order that works: weapon first, armor second, jewelry last.</p>
+  <h3>Where the other five hundred come from</h3>
+  <p>The wards sell a curated shelf each — Iron Hearth favors heavy arms, Grovewatch favors bows and charms, Three Roads stocks a little of everything — about 150 pieces across the five towns. Everything else is taken, not bought: every beast on MoonRock drops its trophies (tusks, pelts, venom, masks), and champions drop signature arms — berserker cleavers, serpent stingers, the Goliath's bone shard. Sell trophies from the Hero sheet inside any town; prices run 1 moonstone for feathers and teeth to 12 for crowns and hearts. Tonics — berries, stews, teas — drop everywhere and are also sold cheap: eat them from the Hero sheet anywhere, even mid-fight, for instant healing up to your max.</p>
+
+  <h2 id="services">Town services</h2>
+  <p>Press <kbd>G</kbd> inside any ward. The cot is free and heals you whole. A hearth meal costs 4 moonstone: +28 health now, 16% faster feet for 40 seconds. A meal and a speed trinket do not stack — the quicker one wins; mounts multiply on top of either.</p>
+  <table>
+    <tr><th>Mount</th><th>Cost</th><th>Effect</th></tr>
+    <tr><td>Ash boar</td><td>18 moonstone</td><td rowspan="3">+38% travel speed while ridden. Dismiss sends the beast to the pen; hire again any time.</td></tr>
+    <tr><td>Grave wolf</td><td>26 moonstone</td></tr>
+    <tr><td>Moon stag</td><td>34 moonstone</td></tr>
+  </table>
+  <p>Nix's spider mark is also hired here — see <a href="#bounty">bounties</a>.</p>
+
+  <h2 id="shrines">The four shrines</h2>
+  <p>The campaign, in order. Each cleared shrine pays the listed moonstone, adds +12 max health, and unlocks the next. After the crown falls, interacting at any shrine starts a repeatable hunt for half pay instead.</p>
+  <table>
+    <tr><th>Shrine</th><th>Guardians (health · speed · damage)</th><th>Pays</th></tr>
+    <tr><td>The Beacon of Three Roads — north of the Vale road</td><td>Tomb spider (52 · 4.4 · 8), ash boar (70 · 3.8 · 11), mire toad (64 · 3.2 · 10)</td><td>25</td></tr>
+    <tr><td>The Roots That Listen — green grove shrine, west</td><td>Grave wolf (68 · 5.0 · 11), elf ranger (90 · 5.1 · 13), foxglove serpent (72 · 4.0 · 12), elven necromancer (100 · 3.4 · 16, long reach)</td><td>35</td></tr>
+    <tr><td>The Sparkite Oath — broken highland forge, east</td><td>Highland ram (78 · 4.0 · 12), orc skirmisher (95 · 4.1 · 14), iron beetle (70 · 3.5 · 11), dwarven thane (150 · 3.1 · 19)</td><td>45</td></tr>
+    <tr><td>The Bone Crown — violet standing stones, far south</td><td>Waste hyena (75 · 4.6 · 12), orc berserker (110 · 4.0 · 16), ember drake (95 · 3.8 · 15), Bone Goliath (285 · 3.2 · 28, very long reach)</td><td>75</td></tr>
+  </table>
+  <h3>What beasts drop</h3>
+  <ul>
+    <li><strong>Tomb fang + 3 moonstone:</strong> tomb spiders, mire beasts and toads, ash boars, grave wolves, waste hyenas, grotto crabs.</li>
+    <li><strong>Warden relic + 5 moonstone:</strong> elven necromancers, void shades. <strong>Relic + 3:</strong> everything armored or organized — skirmishers, rangers, thanes, beetles, drakes.</li>
+    <li><strong>Moonstone ×4, no trophy:</strong> crystal moths, moon stags, briar sprites.</li>
+    <li><strong>Bone Crown + 3 moonstone:</strong> the Bone Goliath at the standing stones.</li>
+  </ul>
+
+  <h2 id="bounty">Nix's bounties</h2>
+  <p>Nix names one tomb spider at a time, and every finished mark makes the next one meaner, richer, and farther afield: +20 health and +6 moonstone per completed bounty. The first pays the classic 18 for a 70-health spider north of the beacon; the trail then rotates to the grove road, the forge road, and above the southern wastes. Ask again from town services whenever the last spider is done. One mark at a time, and town ground will not swing for you — take the fight outside.</p>
+
+  <h2 id="quests">Chronicle quests</h2>
+  <p>Single-player errands tracked in the Journal (<kbd>J</kbd>). Fights pay 8 experience each; quest pay is listed. Every renown rank (40 experience) adds +8 max health.</p>
+  <table>
+    <tr><th>Errand</th><th>Do</th><th>Pays</th></tr>
+    <tr><td>Dora's fang</td><td>Give Dora Embernail one tomb fang at Iron Hearth</td><td>14 + 20 XP</td></tr>
+    <tr><td>Lira's walk</td><td>Light the beacon, walk the grove shrine, return to Lira at Grovewatch</td><td>16 + 20 XP</td></tr>
+    <tr><td>Three wards</td><td>Speak with Vessa, Dora, and Lira</td><td>10 + 16 XP</td></tr>
+    <tr><td>Halfway words</td><td>Speak with Sella Cinder and Pell Underbough</td><td>12 + 16 XP</td></tr>
+    <tr><td>Quarry kin</td><td>Speak with Korv Anvil and Sable Thorn</td><td>10 + 14 XP</td></tr>
+    <tr><td>Sky-fall reading</td><td>After the forge wakes, walk the Moonstone Flats south-east of Grovewatch</td><td>16 + 18 XP</td></tr>
+    <tr><td>Mire lights</td><td>Call spore-rain (<kbd>K</kbd>), then walk the Spore Mire south-west of Iron Hearth</td><td>16 + 18 XP</td></tr>
+    <tr><td>Bell and oak</td><td>Map the Drowned Bell (north-west) and the Hollow Oak (north-east)</td><td>14 + 16 XP</td></tr>
+    <tr><td>Shrine circuit</td><td>After the crown, visit all four shrines again</td><td>30 + 24 XP</td></tr>
+    <tr><td>Overlook circuit</td><td>After the crown, stand in the stone ring at the north edge</td><td>20 + 20 XP</td></tr>
+    <tr><td>Nix's mark</td><td>Repeatable bounty spider (see above)</td><td>18+, scaling</td></tr>
+  </table>
+  <p>Mapping any wild landmark pays 6 experience on the spot, and first visits to towns pay 12.</p>
+
+  <h2 id="atlas">Atlas and waystones</h2>
+  <p>The minimap (top right) shows cyan town wards, gold for the shrine ahead of you, green for cleared shrines, amber dots for wild landmarks, and a red dot for Nix's active mark. Press <kbd>M</kbd> inside a ward to ride a waystone to any visited town or cleared shrine — never mid-fight, never from the wilds.</p>
+
+  <h2 id="regions">Regions and landmarks</h2>
+  <table>
+    <tr><th>Region</th><th>Contains</th></tr>
+    <tr><td>Three Roads Vale (center)</td><td>Three Roads, the beacon, Warden's Cross, Giant's Overlook</td></tr>
+    <tr><td>Ember Highlands (east)</td><td>Iron Hearth, Ember Post, the Sparkite Forge, Ashen Quarry, Drowned Bell</td></tr>
+    <tr><td>Grove Reaches (west)</td><td>Grovewatch, Mire Hollow, the Roots shrine, Foxglove Terrace, Hollow Oak</td></tr>
+    <tr><td>Southern Wastes (south)</td><td>The Bone Crown stones</td></tr>
+    <tr><td>Moonstone Flats (south-east)</td><td>A crashed sky-field of raw moonstone</td></tr>
+    <tr><td>Spore Mire (south-west)</td><td>A glowcap swamp — walk it under spore-rain</td></tr>
+  </table>
+
+  <h2 id="npcs">Townsfolk</h2>
+  <ul>
+    <li><strong>Three Roads:</strong> Vessa Roadwarden (warden, quest), Bram Forkbeard (forge talk), Yarrow (meals and beds), Nix (bounties), Grak Ashhide (mounts), Fen Quickfoot (road gossip), Old Hob (remembers when there was one ward).</li>
+    <li><strong>Iron Hearth:</strong> Dora Embernail (warden, buys a fang), Korv Anvil (quarry kin).</li>
+    <li><strong>Grovewatch:</strong> Lira Moss (warden, grove errand), Sable Thorn (quarry kin).</li>
+    <li><strong>Ember Post:</strong> Sella Cinder and Odd Tam (halfway words).</li>
+    <li><strong>Mire Hollow:</strong> Pell Underbough and Mossok (halfway words, mire talk).</li>
+  </ul>
+
+  <h2 id="panels">Panels and HUD</h2>
+  <ul>
+    <li><strong>Journal (<kbd>J</kbd>):</strong> every errand with its live state — now, done, open, or later.</li>
+    <li><strong>Hero (<kbd>I</kbd>):</strong> race, health, renown, mount, weapon bonus, meal timer; move pack and bank stacks; equip and unequip gear; eat tonics anywhere; sell trophies while in town.</li>
+    <li><strong>Codex (<kbd>N</kbd>):</strong> towns, gear, shrines, and beasts. Entries stay sealed until you earn them — beasts by killing one, landmarks by mapping them.</li>
+    <li><strong>Map (<kbd>M</kbd>), Town (<kbd>G</kbd>), Help (<kbd>H</kbd>), Menu (<kbd>Esc</kbd>):</strong> waystones, services, help lines, and save / title / erase.</li>
+    <li>The objective panel tracks health, renown, pack, bank, loot prompts, and side errands. Floating gold numbers are your hits; red numbers are hits you took.</li>
+  </ul>
+
+  <h2 id="sky">Hours and weather</h2>
+  <p><kbd>L</kbd> turns the hour — Dusk, Night, Morning — and <kbd>K</kbd> calls spore-rain. Both are mood, not mechanics: nothing hits harder at night, and rain only matters because one errand (Mire lights) asks for it. Pick your sky.</p>
+
+  <h2 id="tips">Veteran tips</h2>
+  <ul>
+    <li>Bank before every shrine. The pack you carry is the pack you can lose.</li>
+    <li>Buy the weapon first, armor second, jewelry last. A forged blade out-damages a full purse.</li>
+    <li>Dodge into the ring's closing, not at its first flash. Brutes telegraph longest — use their windup to circle behind.</li>
+    <li>Elf range kites necromancers; dwarf health forgives mistakes; orc damage ends fights fast. All three clear everything.</li>
+    <li>Run the bounty loop between shrines: each mark funds the next tier of gear.</li>
+    <li>After the crown, shrine hunts pay half — the fastest moonstone on MoonRock is a cleared circuit plus a tiered mark.</li>
+  </ul>
+
+  <h2>Multiplayer</h2>
+  <p>When the MoonRock server is running, the realm shares positions, fights, loot piles, and banks. Mounts, meals, waystones, and the chronicle stay with the single-player edition.</p>
+</main>
+</body>
+</html>

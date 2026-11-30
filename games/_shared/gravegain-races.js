@@ -225,6 +225,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [gun] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'human',
@@ -378,6 +379,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [staff] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'elf',
@@ -528,6 +530,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [hammer, shield] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'dwarf',
@@ -669,6 +672,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [cleaver] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'orc',

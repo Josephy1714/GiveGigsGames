@@ -255,6 +255,14 @@ body.reduced-effects { --hud-blur: none; }
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  /* Keep HP / armor / weapon / ammo above banners & toasts. */
+  z-index: 60;
+  pointer-events: none;
+}
+#top-right .weapon-card,
+#top-right #weapon-name,
+#top-right button {
+  pointer-events: auto;
 }
 
 #wanted-stars {
@@ -365,10 +373,10 @@ body.reduced-effects { --hud-blur: none; }
 
 .bar-line.armor progress { accent-color: var(--cyan); }
 
-/* Center Banners */
+/* Center Banners — stay in the upper midline, clear of top-right vitals. */
 #event-banner {
   position: fixed;
-  top: max(185px, 26%);
+  top: max(72px, env(safe-area-inset-top, 0px) + 56px);
   left: 50%;
   transform: translateX(-50%);
   background: rgba(5, 11, 22, 0.9);
@@ -380,7 +388,11 @@ body.reduced-effects { --hud-blur: none; }
   letter-spacing: 0.06em;
   text-align: center;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
-  max-width: 90vw;
+  /* Leave room for the ~220px top-right HP/ammo/weapon column. */
+  max-width: min(560px, calc(100vw - 280px));
+  width: max-content;
+  z-index: 35;
+  pointer-events: none;
   animation: bannerIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -957,16 +969,18 @@ body.reduced-effects { --hud-blur: none; }
   text-align: left;
 }
 
+/* Alerts stack under the top-left toolbar — never over HP / ammo / weapons. */
 #toast-stack {
   position: fixed;
-  top: 96px;
-  right: 16px;
+  top: max(118px, env(safe-area-inset-top, 0px) + 108px);
+  left: 16px;
+  right: auto;
   display: flex;
   flex-direction: column;
   gap: 6px;
   pointer-events: none;
   z-index: 40;
-  max-width: min(320px, 70vw);
+  max-width: min(320px, 42vw);
 }
 
 .toast-item {
@@ -1996,10 +2010,20 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   #touch-actions button { width: 46px; height: 46px; min-height: 46px; font-size: 9px; }
   #vehicle-panel { right: 8px; bottom: calc(134px + env(safe-area-inset-bottom)); transform: scale(0.82); transform-origin: bottom right; }
   #interact-prompt { bottom: calc(122px + env(safe-area-inset-bottom)); max-width: calc(100vw - 124px); padding: 6px 9px; font-size: 11px; text-align: center; }
-  #event-banner { top: calc(158px + env(safe-area-inset-top)); max-width: calc(100vw - 20px); padding: 8px 12px; font-size: 12px; }
+  #event-banner {
+    top: calc(52px + env(safe-area-inset-top));
+    max-width: min(78vw, calc(100vw - 168px));
+    padding: 8px 12px;
+    font-size: 12px;
+  }
   #tutorial-toast { bottom: calc(190px + env(safe-area-inset-bottom)); max-width: min(88vw, 350px); font-size: 11px; }
   #objective-toast { bottom: calc(150px + env(safe-area-inset-bottom)); max-width: min(86vw, 340px); font-size: 11px; }
-  #toast-stack { top: calc(148px + env(safe-area-inset-top)); right: 8px; max-width: 68vw; }
+  #toast-stack {
+    top: calc(152px + env(safe-area-inset-top));
+    left: 8px;
+    right: auto;
+    max-width: min(54vw, 220px);
+  }
   #combo { bottom: calc(194px + env(safe-area-inset-bottom)); }
 }
 
@@ -2072,6 +2096,58 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   box-shadow: 0 0 28px rgba(34, 211, 238, 0.22), inset 0 0 24px rgba(34, 211, 238, 0.06);
   z-index: 45;
   pointer-events: auto;
+}
+
+/* Retinal-implant UI: semi-transparent beamed panels with a soft scanline
+   shimmer + a brief pip-boy tear whenever the player works them. The tear
+   animation is gentle (opacity/offset only, no strobing) and fully off under
+   .reduce-flash / prefers-reduced-motion. */
+#phone-modal .phone-shell::before,
+#hypercube-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.028) 0 1px, transparent 1px 4px);
+  opacity: 0.7;
+}
+#phone-modal .phone-shell {
+  position: relative;
+}
+/* #hypercube-panel is already positioned (absolute), so ::before anchors to it. */
+#phone-modal .phone-shell.glitching,
+#hypercube-panel.glitching {
+  animation: retina-tear 0.45s steps(3, end);
+}
+
+/* Retinal-implant mode: HUD bars get out of the way so the FP hands,
+   viewmodel and eye-projector beam read clearly beside the panel. */
+body.retina-open #mission-bar,
+body.retina-open #mobile-mission-pill,
+body.retina-open #interact-prompt {
+  opacity: 0.12;
+  transition: opacity 0.3s ease;
+}
+body.retina-open #toast-stack {
+  opacity: 0.55;
+}
+@keyframes retina-tear {
+  0% { transform: translate(0, 0); filter: none; }
+  25% { transform: translate(-2px, 1px); filter: saturate(1.6) hue-rotate(8deg); }
+  50% { transform: translate(2px, 0); filter: saturate(0.7) hue-rotate(-10deg); }
+  75% { transform: translate(-1px, -1px); filter: saturate(1.4); }
+  100% { transform: translate(0, 0); filter: none; }
+}
+.reduce-flash #phone-modal .phone-shell.glitching,
+.reduce-flash #hypercube-panel.glitching {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #phone-modal .phone-shell.glitching,
+  #hypercube-panel.glitching {
+    animation: none;
+  }
 }
 .hypercube-head {
   display: flex;

@@ -68,20 +68,20 @@
     try {
       const wrap = ensureToasts();
       const el = document.createElement('div');
-      Object.assign(el.style, {
-        background: 'rgba(2,6,23,0.92)', border: '1px solid #fb923c', borderRadius: '10px',
-        color: '#fff7ed', padding: '8px 12px', font: '600 12px/1.4 system-ui', pointerEvents: 'auto',
+        Object.assign(el.style, {
+        background: 'rgba(2,6,23,0.92)', border: '1px solid #38bdf8', borderRadius: '10px',
+        color: '#e0f2fe', padding: '8px 12px', font: '600 12px/1.4 system-ui', pointerEvents: 'auto',
         boxShadow: '0 6px 24px rgba(0,0,0,0.45)'
       });
       const strong = document.createElement('div');
       strong.textContent = title;
-      strong.style.color = '#fdba74';
+      strong.style.color = '#7dd3fc';
       el.appendChild(strong);
       if (body) {
         const sub = document.createElement('div');
         sub.textContent = body;
         sub.style.fontWeight = '400';
-        sub.style.color = '#ffedd5';
+        sub.style.color = '#bae6fd';
         el.appendChild(sub);
       }
       wrap.appendChild(el);
@@ -231,8 +231,8 @@
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = text; b.title = title;
         Object.assign(b.style, {
-          minHeight: '36px', padding: '6px 10px', border: '1px solid #fb923c',
-          borderRadius: '8px', color: '#fff7ed', background: 'rgba(2,6,23,0.85)',
+          minHeight: '36px', padding: '6px 10px', border: '1px solid #38bdf8',
+          borderRadius: '8px', color: '#e0f2fe', background: 'rgba(2,6,23,0.85)',
           font: '600 12px system-ui', cursor: 'pointer'
         });
         b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
@@ -259,10 +259,10 @@
       });
       helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay', function () { toggleGuide(true); });
       mileLabel = document.createElement('div');
-      mileLabel.style.cssText = 'color:#fdba74;font:600 11px system-ui;text-align:right';
+      mileLabel.style.cssText = 'color:#7dd3fc;font:600 11px system-ui;text-align:right';
       panel.appendChild(mileLabel);
       chalLabel = document.createElement('div');
-      chalLabel.style.cssText = 'color:#fdba74;font:600 11px system-ui;text-align:right';
+      chalLabel.style.cssText = 'color:#7dd3fc;font:600 11px system-ui;text-align:right';
       panel.appendChild(chalLabel);
       const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       host.appendChild(panel);
@@ -280,11 +280,11 @@
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Bounce</b> — you auto-jump on pads. Steer with arrows/A-D. Green pads launch you sky-high; red ones crumble.',
-    '<b>2 · Loot</b> — grab medals (streaks pay double from x3) and jetpacks for free altitude.',
-    '<b>3 · Drones</b> — stomp bug drones from above for +3 medals. Hit one any other way and the climb ends.',
+    '<b>1 · Bounce</b> — auto-jump on pads. Green springs launch; cyan rails drift; blue ice slides; red pads crumble; gold checkpoints bank medals.',
+    '<b>2 · Loot</b> — medals (streaks pay double from x3; combo ≥6 adds +1) and jetpacks for free altitude.',
+    '<b>3 · Drones</b> — stomp from above for medals + bounce. Side hits end the climb (unless shielded).',
     '<b>4 · Shield</b> — 1 phase shield per climb turns a fatal crash into a stomp.',
-    '<b>5 · Milestones</b> — every 100m of new max altitude banks bonus medals. P pauses, H opens this guide.'
+    '<b>5 · Milestones</b> — every 100m banks bonus medals. Combos, wind shear, and biomes escalate the climb. P pauses, H opens this guide.'
   ];
   function toggleGuide(show) {
     try {
@@ -298,12 +298,12 @@
         });
         const card = document.createElement('div');
         Object.assign(card.style, {
-          background: '#431407', border: '1px solid #fb923c', borderRadius: '12px',
-          color: '#fff7ed', padding: '18px 20px', maxWidth: 'min(440px, 88%)', font: '400 13px/1.65 system-ui'
+          background: '#0c1a2e', border: '1px solid #38bdf8', borderRadius: '12px',
+          color: '#e0f2fe', padding: '18px 20px', maxWidth: 'min(440px, 88%)', font: '400 13px/1.65 system-ui'
         });
         const h = document.createElement('div');
         h.textContent = '❓ Field Guide — Ascent Protocol';
-        h.style.cssText = 'font-weight:700;margin-bottom:8px;color:#fdba74';
+        h.style.cssText = 'font-weight:700;margin-bottom:8px;color:#7dd3fc';
         card.appendChild(h);
         GUIDE_HTML.forEach(function (line) {
           const p = document.createElement('div');
@@ -312,7 +312,7 @@
         });
         const close = document.createElement('button');
         close.type = 'button'; close.textContent = 'Close (H)';
-        close.style.cssText = 'margin-top:12px;min-height:38px;padding:6px 14px;border-radius:8px;border:1px solid #fb923c;background:#9a3412;color:#fff7ed;cursor:pointer;font:600 13px system-ui';
+        close.style.cssText = 'margin-top:12px;min-height:38px;padding:6px 14px;border-radius:8px;border:1px solid #38bdf8;background:#0e7490;color:#e0f2fe;cursor:pointer;font:600 13px system-ui';
         close.addEventListener('click', function (e) { e.stopPropagation(); toggleGuide(false); });
         card.appendChild(close);
         guideEl.appendChild(card);
@@ -330,13 +330,13 @@
       const bar = document.createElement('div');
       Object.assign(bar.style, {
         position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
-        background: 'rgba(2,6,23,0.92)', border: '1px solid #fb923c', borderRadius: '10px',
-        color: '#fff7ed', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
+        background: 'rgba(2,6,23,0.92)', border: '1px solid #38bdf8', borderRadius: '10px',
+        color: '#e0f2fe', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New climber? Steer with arrows or A/D — you bounce automatically. Stomp drones from above; everything else kills.';
+      bar.textContent = '👋 New climber? Steer with arrows or A/D — you bounce automatically. Stomp drones from above; ice slides, checkpoints bank medals.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
-      ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #fb923c;background:#9a3412;color:#fff7ed;cursor:pointer;font:600 12px system-ui';
+      ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #38bdf8;background:#0e7490;color:#e0f2fe;cursor:pointer;font:600 12px system-ui';
       ok.addEventListener('click', function (e) {
         e.stopPropagation();
         storeSet(TUT_KEY, { seen: Date.now() });
