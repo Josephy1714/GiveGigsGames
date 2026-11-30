@@ -622,7 +622,7 @@ export const WANTED_TUNING = {
   thresholds: [12, 32, 58, 82, 108],
   decayPerSeg: [7, 4.5, 2.8, 1.6, 0.75],
   searchTime: [0, 9, 15, 22, 30],
-  copBudget: [0, 2, 4, 6, 9]
+  copBudget: [0, 2, 3, 5, 7]
 };
 
 // Economy fields read in main.js: fareBase, farePerUnit, cloakBase, cloakPerStar, repairPerHull, bribeCost.

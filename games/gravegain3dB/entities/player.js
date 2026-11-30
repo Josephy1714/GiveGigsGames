@@ -185,10 +185,12 @@
                 const rageFloor = this.hasPermanentPerk('o_capstone_juggernaut') ? 25 : 0;
                 if (this.rage > rageFloor) this.rage = Math.max(rageFloor, this.rage - 3.0 * dt);
             }
-            if (this.maxShield > 0) {
+            if (this.maxShield > 0 || (window.GraveGainGame?.foodEffect?.('armorRegen', 0) || 0) > 0) {
                 this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
                 if (this.shieldCooldown <= 0) {
-                    this.shieldBubble = Math.min(this.maxShield, this.shieldBubble + this.shieldRegen * dt);
+                    const armorCap = Math.max(this.maxShield, this.shieldBubble);
+                    const armorRegen = this.shieldRegen + (window.GraveGainGame?.foodEffect?.('armorRegen', 0) || 0);
+                    this.shieldBubble = Math.min(armorCap, this.shieldBubble + armorRegen * dt);
                 }
             }
 
@@ -227,7 +229,7 @@
         advanceTurn(dt = 0.35) {
             if (this.isDead) return;
             this.advanceResources(dt);
-            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt);
+            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt * (window.GraveGainGame?.foodEffect?.('staminaRegen', 1) || 1));
         }
 
         findMantleTarget(physics, tilemap, obstacles, directionX, directionY, bodyHeight) {
@@ -293,7 +295,7 @@
             this.isSliding = this.slideTimer > 0;
             this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
             this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
-            let currentSpeed = this.speed * 1.25;
+            let currentSpeed = this.speed * 1.25 * (window.GraveGainGame?.foodEffect?.('moveSpeed', 1) || 1);
             if (this.hasPerk('swift')) currentSpeed *= 1.25;
             if (this.medMistTimer > 0) currentSpeed *= 1.15;
             if (this.bloodthirstTimer > 0 && this.bloodthirstStacks > 0) {
@@ -348,9 +350,9 @@
                 this.sprintBlend = Math.max(0, this.sprintBlend - dt * 6);
             }
             if (!this.crouching && !this.isBlocking && !aiming) {
-                currentSpeed *= 1 + 1.2 * (this.sprintMult || 1) * Math.pow(this.sprintBlend, 0.8);
+                currentSpeed *= 1 + 1.2 * (this.sprintMult || 1) * (window.GraveGainGame?.foodEffect?.('sprintSpeed', 1) || 1) * Math.pow(this.sprintBlend, 0.8);
             }
-            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt);
+            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt * (window.GraveGainGame?.foodEffect?.('staminaRegen', 1) || 1));
 
             if (this.crouching) currentSpeed *= 0.58;
             if (aiming) currentSpeed *= 0.78;
@@ -441,7 +443,7 @@
                 this.slideTimer = 0;
                 this.isSliding = false;
                 this.dodgeTimer = 0;
-                this.platVy = 425 * (this.jumpMult || 1);
+                this.platVy = 425 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
                 this.grounded = false;
                 this.vx = (pad.landingX - this.x) / 0.9;
                 this.vy = (pad.landingZ - this.y) / 0.9;
@@ -484,7 +486,7 @@
                 this.slideTimer = 0;
                 this.isSliding = false;
                 // A high, floaty jump supports the expanded multi-level rooms.
-                this.platVy = 520 * (this.jumpMult || 1);
+                this.platVy = 520 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
                 this.grounded = false;
                 this.doubleJumpsLeft = (this.race === Race.DWARF ? 1 : 0) + (this.extraDoubleJumps || 0);
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.4);
@@ -521,7 +523,7 @@
                         this.jumpBuffer = 0;
                         this.isWallRunning = false;
                         this.wallRunCooldown = 0.25;
-                        this.platVy = 500 * (this.jumpMult || 1);
+                        this.platVy = 500 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
                         this.vx -= rightX * wallSide * 260;
                         this.vy -= rightY * wallSide * 260;
                         window.GraveGainGame?.audio?.playSfx('swing', 1.45);
@@ -532,7 +534,7 @@
                 }
             } else if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
                 this.jumpBuffer = 0;
-                this.platVy = 420 * (this.jumpMult || 1);
+                this.platVy = 420 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
                 this.doubleJumpsLeft--;
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.7);
             } else if (input.keys['Space'] && !this.grounded && this.dropThroughTimer <= 0 && this.race === Race.HUMAN && this.stamina > 5) {

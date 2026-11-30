@@ -470,7 +470,9 @@ export function updateDeath(rig, st, dt) {
       rig.root.rotation.x = -0.55 * flinch + lerp(0, Math.PI / 2 + 0.18, fall) + crumple * 0.55 * (1 - fall);
       rig.root.rotation.z = (dir.x >= 0 ? 1 : -1) * (0.35 * crumple + 0.22 * fall) * (1 - slam * 0.6);
       if (rig.root.position) {
-        rig.root.position.y = baseY - 0.22 * crumple * (1 - fall) - 0.78 * fall + flinch * 0.18;
+        // Rest the prone body ON the ground: root ends at ~0.35 so the
+        // ~0.3-thick torso clears the dirt instead of sinking through it.
+        rig.root.position.y = baseY - 0.10 * crumple * (1 - fall) + 0.23 * fall + flinch * 0.18;
       }
     }
     if (rig?.legL) rig.legL.rotation.x = -0.55 * crumple - 0.25 * fall;

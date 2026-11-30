@@ -16,6 +16,7 @@ const units = [
   'quiet-audio.unit.mjs',
   'save-schema.unit.mjs',
   'civilian-talk.unit.mjs',
+  'death-ground.unit.mjs',
   'inventory.unit.mjs',
   'funny-lines.unit.mjs',
   'canvass-gig.unit.mjs',

@@ -637,26 +637,58 @@
     }
 
     class LootItem {
-        constructor(x, y, type = 'gold', value = 15, weaponData = null) {
+        constructor(x, y, type = 'gold', value = 15, weaponData = null, foodData = null) {
             const ProceduralTextures = window.GraveGainProceduralTextures;
             this.x = x;
             this.y = y;
             this.type = type;
             this.value = value;
             this.weaponData = weaponData ? { ...weaponData } : null;
+            this.foodData = foodData ? { ...foodData } : null;
             this.elevation = 0;
             this.pickupDelay = 0;
             this.radius = 12;
             this.pulse = Math.random() * Math.PI;
 
             this.group3d = new THREE.Group();
-            const emoji = type === 'gold' ? '🪙' : (type === 'potion' ? '🧪' : (type === 'ammo' ? '📦' : (type === 'grenade' ? '💣' : (type === 'weapon' ? '🔫' : '📜'))));
+            const emoji = type === 'food' && this.foodData?.emoji ? this.foodData.emoji :
+                type === 'gold' ? '🪙' : (type === 'potion' ? '🧪' : (type === 'ammo' ? '📦' : (type === 'grenade' ? '💣' : (type === 'weapon' ? '🔫' : '📜'))));
             this.sprite = ProceduralTextures.createEmojiSprite(emoji, 64);
+            if (type === 'weapon' && this.weaponData) this.sprite.visible = false;
             if (type === 'weapon' && this.weaponData?.rarityColor) {
                 this.sprite.material.color.setHex(this.weaponData.rarityColor);
             }
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
+            this.weaponModel = null;
+            if (type === 'weapon' && this.weaponData && window.GraveGainWeaponFactory) {
+                try {
+                    const model = window.GraveGainWeaponFactory.buildWeapon('warrior', this.weaponData.id, this.weaponData);
+                    if (model) {
+                        // The factory also builds first-person hands and muzzle FX; ground loot is just the gun.
+                        [model.supportHand, model.muzzleFlash, model.muzzleLight].forEach(part => {
+                            if (part?.parent) part.parent.remove(part);
+                        });
+                        model.scale.setScalar(0.72);
+                        model.rotation.y = Math.random() * Math.PI * 2;
+                        model.position.x = -2.25;
+                        model.updateMatrixWorld(true);
+                        const bounds = new THREE.Box3().setFromObject(model);
+                        model.position.x -= (bounds.min.x + bounds.max.x) * 0.5;
+                        model.position.y -= bounds.min.y;
+                        model.userData.baseY = model.position.y;
+                        model.traverse(part => {
+                            if (part.isMesh) {
+                                part.castShadow = true;
+                                part.receiveShadow = true;
+                            }
+                        });
+                        this.weaponModel = model;
+                        this.group3d.add(model);
+                    }
+                } catch (_) { /* Keep loot safe if an optional model cannot be built. */ }
+            }
+            if (type === 'weapon' && this.weaponData && !this.weaponModel) this.sprite.visible = true;
             this.rarityBeam = null;
             this.rarityRing = null;
             this.rarityLevel = 0;
@@ -689,7 +721,12 @@
 
         update(dt, player, range) {
             this.pulse += 5 * dt;
-            this.sprite.position.y = 8 + Math.sin(this.pulse) * 3;
+            if (this.weaponModel) {
+                this.weaponModel.position.y = this.weaponModel.userData.baseY + Math.sin(this.pulse) * 0.65;
+                this.weaponModel.rotation.y += dt * 0.18;
+            } else {
+                this.sprite.position.y = 8 + Math.sin(this.pulse) * 3;
+            }
             if (this.rarityBeam) {
                 const pulse = (Math.sin(this.pulse * (1.05 + this.rarityLevel * 0.2) + this.rarityLevel * 0.45) + 1) * 0.5;
                 this.rarityBeam.material.opacity = 0.05 + pulse * (0.12 + this.rarityLevel * 0.045);

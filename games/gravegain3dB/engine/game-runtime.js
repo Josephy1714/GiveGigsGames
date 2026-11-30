@@ -442,6 +442,7 @@
             this.enemies = [];
             this.props = [];
             this.loot = [];
+            this.foodBuffs = [];
             this.projectiles = [];
             this.weaponTracers = [];
             this.mapMeshes = [];
@@ -677,6 +678,8 @@
                 ? SkillTrees.computePermanentBuild(race, classType, this.armoryRanks, this.pistolUpgrades, this.skillTrees)
                 : null;
             this.player = new PlayerEntity(race, classType, this.permanentBuild || this.armoryRanks);
+            this.foodBuffs = [];
+            this.foodBaseMaxHp = this.player.maxHp;
             this.runCombatStats = { sprintSeconds: 0, elevatedKills: 0, weapons: new Map() };
             const contractId = document.getElementById('weaponContract').value;
             this.weaponContract = weaponContractOptions().find(contract => contract.id === contractId) || null;
@@ -1949,15 +1952,16 @@
         placeStarterCache() {
             const x = this.player.x;
             const z = this.player.y - 42;
-            const marker = new LootItem(x, z, 'weapon');
-            marker.sprite.scale.multiplyScalar(1.55);
+            const options = STARTER_CACHE_CHOICES.map(({ id, role }) => ({
+                weapon: rollWeapon(FPS_WEAPONS.find(weapon => weapon.id === id)),
+                role
+            }));
+            const marker = new LootItem(x, z, 'weapon', 1, options[0]?.weapon || null);
+            if (!marker.weaponModel) marker.sprite.scale.multiplyScalar(1.55);
             this.scene.add(marker.group3d);
             this.starterCache = {
                 marker,
-                options: STARTER_CACHE_CHOICES.map(({ id, role }) => ({
-                    weapon: rollWeapon(FPS_WEAPONS.find(weapon => weapon.id === id)),
-                    role
-                }))
+                options
             };
         }
 
@@ -2910,9 +2914,10 @@
 
         spawnEnemyLoot(enemy, goldValue) {
             const roll = Math.random();
-            const type = enemy.isBoss || roll < 0.16 ? 'ammo' : (roll < 0.38 ? 'potion' : 'gold');
+            const type = enemy.isBoss || roll < 0.16 ? 'ammo' : (roll < 0.38 ? 'potion' : (roll < 0.56 ? 'food' : 'gold'));
             const value = type === 'ammo' ? (enemy.isBoss ? 60 : 30) : (type === 'potion' ? 1 : goldValue);
-            const loot = new LootItem(enemy.x, enemy.y, type, value);
+            const loot = type === 'food' ? this.spawnFoodLoot(enemy.x, enemy.y, enemy.yElevation) : new LootItem(enemy.x, enemy.y, type, value);
+            if (type === 'food') return;
             loot.elevation = enemy.yElevation;
             loot.group3d.position.y = loot.elevation;
             this.scene.add(loot.group3d);
@@ -2989,8 +2994,70 @@
             this.loot.push(loot);
         }
 
+        spawnFoodLoot(x, y, elevation = 0) {
+            const catalog = window.GraveGainFoodCatalog || [];
+            if (!catalog.length) return null;
+            const food = catalog[Math.floor(Math.random() * catalog.length)];
+            const loot = new LootItem(x, y, 'food', 1, null, food);
+            loot.elevation = elevation;
+            loot.group3d.position.y = elevation;
+            loot.radius = 11;
+            this.scene.add(loot.group3d);
+            this.loot.push(loot);
+            return loot;
+        }
+
+        foodEffect(key, fallback = 1) {
+            const now = performance.now() / 1000;
+            this.foodBuffs = (this.foodBuffs || []).filter(buff => buff.until > now);
+            if (this.player && this.foodBaseMaxHp) {
+                const hpBonus = this.foodBuffs.filter(buff => buff.key === 'maxHp').reduce((best, buff) => Math.max(best, buff.value), 0);
+                this.player.maxHp = this.foodBaseMaxHp + hpBonus;
+                this.player.hp = Math.min(this.player.hp, this.player.maxHp);
+            }
+            const matching = this.foodBuffs.filter(buff => buff.key === key);
+            if (!matching.length) return fallback;
+            if (['staminaDrain', 'recoil', 'bloom', 'fallResist'].includes(key)) {
+                return Math.min(fallback, ...matching.map(buff => buff.value));
+            }
+            return Math.max(fallback, ...matching.map(buff => buff.value));
+        }
+
+        consumeFoodPickup(loot) {
+            const food = loot.foodData;
+            const effects = food?.effects || {};
+            const player = this.player;
+            if (!player) return;
+            if (effects.heal) player.hp = Math.min(player.maxHp, player.hp + effects.heal);
+            if (effects.maxHp) {
+                player.maxHp += effects.maxHp;
+                player.hp = Math.min(player.maxHp, player.hp + effects.maxHp);
+            }
+            if (effects.stamina) player.stamina = Math.min(player.maxStamina, player.stamina + effects.stamina);
+            if (effects.armor) {
+                player.maxShield += effects.armor;
+                player.shieldBubble = Math.min(player.maxShield, player.shieldBubble + effects.armor);
+            }
+            if (effects.heatCool) {
+                const weapon = this.weaponInventory[this.activeWeaponIndex];
+                if (weapon) weapon.heat = Math.max(0, (weapon.heat || 0) - effects.heatCool * 0.05);
+            }
+            const now = performance.now() / 1000;
+            Object.entries(effects).forEach(([key, value]) => {
+                if (['heal', 'stamina', 'armor', 'heatCool'].includes(key)) return;
+                this.foodBuffs = this.foodBuffs.filter(buff => buff.key !== key);
+                this.foodBuffs.push({ key, value, until: now + (food.duration || 16) });
+            });
+            this.audio.playSfx('loot', 1.1);
+            this.combatText.spawnText(player.x, 22, player.y,
+                `${food.emoji} ${food.name.toUpperCase()}`, `loot-${food.rarity || 'common'}`);
+            this.updateWeaponHUD();
+        }
+
         collectLoot(loot) {
-            if (loot.type === 'potion') {
+            if (loot.type === 'food') {
+                this.consumeFoodPickup(loot);
+            } else if (loot.type === 'potion') {
                 const maxPotions = this.player.maxPotions || 5;
                 this.player.potions = Math.min(maxPotions, this.player.potions + 1);
                 this.audio.playSfx('potion');
@@ -3221,6 +3288,7 @@
             if (!weapon) return 1;
             const base = weapon.continuousReload ? (weapon.shellReload || weapon.reload) : weapon.reload;
             let reloadSpeed = this.permanentBuild?.reloadSpeedMult || 1;
+            reloadSpeed *= this.foodEffect('reload', 1);
             if (this.player?.comboBuffTimer > 0) {
                 reloadSpeed *= 1 + 0.15 * (this.player.hasPermanentPerk('w_combo') || 1);
             }
@@ -3260,7 +3328,7 @@
             if (this.player?.grounded && this.player?.crouching && !this.player?.isSliding) baseSpread *= 0.72;
             const weapon = this.weaponInventory[this.activeWeaponIndex];
             if (moving && !this.ads && weapon?.trait === 'handling') baseSpread *= 0.62;
-            return (baseSpread + bloom * (this.ads ? 0.55 : 1)) * (weapon?.spreadScale || 1) *
+            return (baseSpread + bloom * (this.ads ? 0.55 : 1)) * this.foodEffect('bloom', 1) * this.foodEffect('recoil', 1) * (weapon?.spreadScale || 1) *
                 (this.permanentBuild?.spreadMult || 1) *
                 (this.activeAimProfile(weapon)?.spreadScale ?? 1);
         }
@@ -3416,7 +3484,7 @@
             const triggerChainArc = this.player.hasPermanentPerk('m_chain') && (this.player.shotCounter % 5 === 0);
             const triggerArtilleryBlast = this.player.hasPermanentPerk('t_capstone_artillery') && (this.player.shotCounter % 6 === 0);
 
-            let attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1);
+            let attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1) * this.foodEffect('attackSpeed', 1);
             if (this.player.bloodthirstTimer > 0 && this.player.bloodthirstStacks > 0) {
                 attackSpeedMultiplier *= 1 + this.player.bloodthirstStacks * 0.10 * (this.player.hasPermanentPerk('o_bloodthirst') || 1);
             }
@@ -3640,7 +3708,7 @@
             if ((!turnAction && this.swingTime > 0) || !this.player) return;
 
             const cData = ClassData[this.player.classType];
-            const attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1);
+            const attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1) * this.foodEffect('attackSpeed', 1);
             this.swingDuration = cData.attackSpeed / attackSpeedMultiplier;
             this.swingTime = this.swingDuration;
             this.swingCombo = (this.swingCombo + 1) % 3;
@@ -3836,7 +3904,7 @@
         applyHitToEnemy(enemy, baseDmg, dir, hitUnits = 1, headshotUnits = 0, sourceWeapon = null, impact, kind = sourceWeapon ? 'shot' : 'cut', trait, charged = false, normal = null, element, behavior, extra = {}) {
             if (!enemy || enemy.hp <= 0) return false;
             const perm = this.permanentBuild || {};
-            let dmg = baseDmg;
+            let dmg = baseDmg * this.foodEffect('damage', 1);
             if (behavior === 'execution' && enemy.hp / Math.max(1, enemy.maxHp) <= 0.35) dmg *= 1.25;
             if (behavior === 'skyfall' && this.player.yElevation - enemy.yElevation >= 24) dmg *= 1.18;
             const isMelee = kind === 'melee' || kind === 'cut';
@@ -4090,6 +4158,7 @@
                     this.scene.add(ammo.group3d);
                     this.loot.push(ammo);
                 }
+                if (Math.random() < 0.45) this.spawnFoodLoot(prop.x + 10, prop.z - 10);
                 if (Math.random() < 0.35) this.spawnGrenadeLoot(prop.x - 10, prop.z + 8);
             } else {
                 if (Math.random() < 0.5) {
@@ -4102,6 +4171,7 @@
                     this.scene.add(ammo.group3d);
                     this.loot.push(ammo);
                 }
+                if (Math.random() < 0.12) this.spawnFoodLoot(prop.x, prop.z);
                 if (Math.random() < 0.05) this.spawnGrenadeLoot(prop.x + 8, prop.z - 8);
             }
             // Campaign: cracked caches count toward collect_ore objectives
@@ -4420,7 +4490,7 @@
                     if (dist > this.player.radius + l.radius + 55) return;
                     l.waitForPlayerReturn = false;
                 }
-                if (l.pickupDelay <= 0 && dist < this.player.radius + l.radius + pickupRange) {
+                if (l.pickupDelay <= 0 && dist < this.player.radius + l.radius + (l.type === 'food' ? 0 : pickupRange)) {
                     this.collectLoot(l);
                 }
             });
@@ -4748,7 +4818,7 @@
 
                 // Update Loot Pickups
                 const pickupBaseRange = parseFloat(document.getElementById('settingsPickupRange').value) * 24 || 120;
-                const pickupRange = pickupBaseRange * (this.player.hasPerk('magnet') ? 2 : 1) * (this.permanentBuild?.pickupRangeMult || 1);
+                const pickupRange = pickupBaseRange * (this.player.hasPerk('magnet') ? 2 : 1) * (this.permanentBuild?.pickupRangeMult || 1) + this.foodEffect('pickupMagnet', 0) * 24;
                 this.loot.forEach(l => {
                     const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
                     const releaseRange = this.player.radius + l.radius + 55;
@@ -4763,7 +4833,7 @@
                         if (dist > releaseRange) return;
                         l.waitForPlayerReturn = false;
                     }
-                    l.update(effectiveDt, this.player, pickupRange);
+                    l.update(effectiveDt, this.player, l.type === 'food' ? 0 : pickupRange);
                     const updatedDist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
                     if (l.pickupDelay <= 0 && Math.abs(this.player.yElevation - l.elevation) <= 14 && updatedDist < this.player.radius + l.radius) {
                         this.collectLoot(l);

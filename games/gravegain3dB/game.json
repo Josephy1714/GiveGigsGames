@@ -120,6 +120,7 @@
       "engine/game-data.js",
       "engine/skill-trees.js",
       "entities/weapon-factory.js",
+      "food-catalog.js",
       "entities/player.js",
       "entities/enemy.js",
       "entities/companion.js",

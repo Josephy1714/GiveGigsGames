@@ -1961,6 +1961,25 @@ window.GraveGainGame.droneCensus = () => ({
 window.GraveGainGame.interiorSites = () => LANDMARK_INTERIOR_SITES.map((s) => ({
   id: s.id, name: s.name, outdoor: s.outdoor, indoor: s.indoor
 }));
+window.GraveGainGame.crowdCensus = (radius = 90) => {
+  const list = charMgr.civilians || [];
+  let near = 0, down = 0;
+  for (const c of list) {
+    if (c.state === 'down') { down++; continue; }
+    const dx = c.pos.x - state.playerPos.x;
+    const dz = c.pos.z - state.playerPos.z;
+    if (dx * dx + dz * dz < radius * radius) near++;
+  }
+  return { near, down, total: list.length, radius };
+};
+window.GraveGainGame.copCensus = () => {
+  const list = (charMgr.cops || []);
+  return {
+    active: list.filter((c) => c.active).length,
+    total: list.length,
+    wanted: state.wanted,
+  };
+};
 
 // Reuses the single state.noiseEvent object — no per-frame allocation.
 function emitNoiseEvent(x, z, radius, level, kind = null) {

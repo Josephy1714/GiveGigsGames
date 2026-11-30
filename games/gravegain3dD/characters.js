@@ -1408,6 +1408,9 @@ export function createCharacterManager(scene, city, camera = null) {
   // Diet: witness LOS scan runs every 3rd frame; far ambient peds tick every 2nd.
   let witnessStagger = 0;
   let aiFrame = 0;
+  let ambTimer = 0;
+  let copSpawnTimer = 0;
+  let heatElapsed = 0;
 
   function reportCrime(x, z, kind = 'gunfire') {
     recentCrimes.push({ x, z, kind, age: 0, reported: false });
@@ -1812,15 +1815,76 @@ export function createCharacterManager(scene, city, camera = null) {
       }
     }
 
+    // Ambient density: keep the streets populated wherever the player goes.
+    // Instead of spawning new rigs, drift far-off walkers into the 60-90m
+    // ring (max 2 per half-second so nobody pops in visibly).
+    ambTimer -= dt;
+    if (ambTimer <= 0) {
+      ambTimer = 0.5;
+      let near = 0;
+      for (const c of civilians) {
+        if (c.state !== 'walk' || c.isProtester) continue;
+        const dx = c.pos.x - playerPos.x;
+        const dz = c.pos.z - playerPos.z;
+        if (dx * dx + dz * dz < 8100) near++;
+      }
+      if (near < 12) {
+        let moved = 0;
+        for (const c of civilians) {
+          if (moved >= 2) break;
+          if (c.state !== 'walk' || c.isProtester) continue;
+          const dx = c.pos.x - playerPos.x;
+          const dz = c.pos.z - playerPos.z;
+          if (dx * dx + dz * dz <= 62500) continue;
+          // Try a few ring angles so the recycled ped doesn't land inside a wall.
+          let placed = false;
+          for (let attempt = 0; attempt < 6 && !placed; attempt++) {
+            const a = Math.random() * Math.PI * 2;
+            const r = 60 + Math.random() * 30;
+            const nx = playerPos.x + Math.cos(a) * r;
+            const nz = playerPos.z + Math.sin(a) * r;
+            let ny = 0.12;
+            try {
+              if (city && typeof city.getSurfaceHeight === 'function') {
+                ny = city.getSurfaceHeight(nx, nz, 6, 0.55);
+              }
+            } catch { /* keep sidewalk default */ }
+            let blocked = false;
+            try {
+              if (city && typeof city.resolveCircleCollision === 'function') {
+                const probe = { x: nx, y: ny, z: nz };
+                blocked = !!city.resolveCircleCollision(probe, 0.5, 1.8);
+              }
+            } catch { /* treat as walkable */ }
+            if (blocked) continue;
+            c.pos.set(nx, ny, nz);
+            c.rotY = Math.random() * Math.PI * 2;
+            c.timer = 2 + Math.random() * 4;
+            c.crossing = null;
+            placed = true;
+          }
+          if (placed) moved++;
+        }
+      }
+    }
+
     // Update City Automatons (biped patrol/porters, wheeled couriers/sweepers,
     // spider maintenance bots, hover traffic cam) on the civilian tick.
     updateRobots(dt, t, playerPos);
 
     // Update Metro-Sec Enforcers based on Wanted Level
-    // Slice 3: cop budget comes from WANTED_TUNING instead of wanted*2
+    // Slice 3: cop budget comes from WANTED_TUNING instead of wanted*2.
+    // Escalation: responders arrive over time, not instantly — a per-star
+    // response delay plus a paced spawn interval, so heat ramps up.
     const budget = WANTED_TUNING?.copBudget;
     const clampedWanted = Math.max(0, Math.min(wantedLevel, (budget ? budget.length : 6) - 1, 5));
     const desiredCops = wantedLevel === 0 ? 0 : Math.min(cops.length, budget ? (budget[clampedWanted] ?? wantedLevel * 2) : wantedLevel * 2);
+    if (wantedLevel > 0) heatElapsed += dt;
+    else { heatElapsed = 0; copSpawnTimer = 0; }
+    if (copSpawnTimer > 0) copSpawnTimer -= dt;
+    const firstDelay = Math.max(3, 11 - clampedWanted * 1.6);
+    const spawnInterval = Math.max(2.5, 9 - clampedWanted * 1.4);
+    const heatReady = wantedLevel > 0 && heatElapsed >= firstDelay;
     let activeCount = 0;
     for (const cop of cops) if (cop.active) activeCount++;
 
@@ -1841,9 +1905,9 @@ export function createCharacterManager(scene, city, camera = null) {
           continue;
         }
         if (cop.rig.anim?.deathT >= 0) cop.rig.root.setEnabled(false);
-        if (activeCount < desiredCops) {
+        if (activeCount < desiredCops && heatReady && copSpawnTimer <= 0) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 32 + Math.random() * 18;
+          const dist = 48 + Math.random() * 22;
           const sx = Math.max(WORLD_BOUNDS.minX + 20, Math.min(WORLD_BOUNDS.maxX - 20, playerPos.x + Math.cos(ang) * dist));
           const sz = Math.max(WORLD_BOUNDS.minZ + 20, Math.min(WORLD_BOUNDS.maxZ - 20, playerPos.z + Math.sin(ang) * dist));
           if (sz > -100 || sz < -134) {
@@ -1858,6 +1922,7 @@ export function createCharacterManager(scene, city, camera = null) {
               ctx.onNpcVoice?.(cop, 'cop');
             }
             activeCount++;
+            copSpawnTimer = spawnInterval;
           }
         }
         continue;
