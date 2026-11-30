@@ -1,7 +1,9 @@
+import { graveGain3dDModels } from './gravegain3dd.js';
+
 (function () {
   'use strict';
 
-  const catalog = window.GGG_MODEL_CATALOG || [];
+  const catalog = [...(window.GGG_MODEL_CATALOG || []), ...graveGain3dDModels];
   const gridEl = document.getElementById('model-grid');
   const countEl = document.getElementById('model-count');
   const searchEl = document.getElementById('model-search');
@@ -103,6 +105,14 @@
   }
 
   function formatStandaloneCode(model) {
+    if (model.load) {
+      const moduleUrl = new URL('./gravegain3dd.js', import.meta.url).href;
+      return [
+        `// ${model.name} (${model.game})`,
+        `const { buildGraveGain3dDModel } = await import(${JSON.stringify(moduleUrl)});`,
+        `scene.add(await buildGraveGain3dDModel(THREE, ${JSON.stringify(model.id)}));`
+      ].join('\n');
+    }
     if (model.fighterId) {
       return [
         `// ${model.name} (${model.game})`,
@@ -183,9 +193,35 @@
     });
   }
 
+  function disposePreview(group) {
+    const resources = new Set();
+    group.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      resources.add(mesh.geometry);
+      resources.add(mesh.material);
+      if (mesh.material.map) resources.add(mesh.material.map);
+      if (mesh.isInstancedMesh) mesh.dispose?.();
+    });
+    resources.forEach(resource => resource.dispose());
+  }
+
+  const pendingPreviews = new WeakMap();
+  const previewObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      previewObserver.unobserve(target);
+      pendingPreviews.get(target)?.();
+    }
+  });
+
   function renderGrid() {
     const items = getFilteredModels();
     countEl.textContent = `${items.length} of ${catalog.length} models`;
+    previewObserver.disconnect();
+    thumbHolder.clear();
+    for (const { model, rawGroup } of cardEntries.values()) {
+      if (model.load) disposePreview(rawGroup);
+    }
     gridEl.innerHTML = '';
     cardEntries.clear();
 
@@ -245,26 +281,53 @@
       card.append(previewBox, body);
       gridEl.appendChild(card);
 
-      const rawGroup = model.build(THREE);
-      const anims = rawGroup.userData && rawGroup.userData.animations;
-      if (Array.isArray(anims) && anims.length > 0) {
-        const animBadge = document.createElement('span');
-        animBadge.className = 'preview-anim-badge';
-        animBadge.textContent = `${anims.length} anims`;
-        previewBox.appendChild(animBadge);
+      function showThumbnail(rawGroup) {
+        const anims = rawGroup.userData && rawGroup.userData.animations;
+        if (Array.isArray(anims) && anims.length > 0) {
+          const animBadge = document.createElement('span');
+          animBadge.className = 'preview-anim-badge';
+          animBadge.textContent = `${anims.length} anims`;
+          previewBox.appendChild(animBadge);
+        }
+
+        const entry = {
+          model,
+          canvas,
+          rawGroup,
+          group: normalizeModel(rawGroup),
+          angle: 0.45,
+          animTime: 0,
+          defaultAnim: Array.isArray(anims) && anims.length ? anims[0] : null
+        };
+        cardEntries.set(model.id, entry);
+        renderCardThumbnail(entry, entry.angle);
       }
 
-      const entry = {
-        model,
-        canvas,
-        rawGroup,
-        group: normalizeModel(rawGroup),
-        angle: 0.45,
-        animTime: 0,
-        defaultAnim: Array.isArray(anims) && anims.length ? anims[0] : null
-      };
-      cardEntries.set(model.id, entry);
-      renderCardThumbnail(entry, entry.angle);
+      if (!model.load) {
+        showThumbnail(model.build(THREE));
+      } else {
+        const status = document.createElement('span');
+        status.className = 'preview-status';
+        status.textContent = model.inspectOnly ? 'Open 3D preview' : 'Loading preview…';
+        previewBox.append(status);
+        if (!model.inspectOnly) {
+          pendingPreviews.set(previewBox, async () => {
+            try {
+              const group = await model.load(THREE);
+              if (!card.isConnected) {
+                disposePreview(group);
+                return;
+              }
+              status.remove();
+              showThumbnail(group);
+            } catch (error) {
+              status.textContent = 'Preview unavailable';
+              console.error(model.id, error);
+            }
+          });
+          previewObserver.observe(previewBox);
+        }
+      }
     });
   }
 
@@ -314,7 +377,12 @@
     modalCamera.lookAt(0, 0, 0);
   }
 
-  function openInspector(model) {
+  let inspectorRequest = 0;
+  let modalPreviewIsOwned = false;
+
+  async function openInspector(model) {
+    const request = ++inspectorRequest;
+    clearInspectorModel();
     modalTitleEl.textContent = model.name;
     modalMetaEl.textContent = `${model.game}, ${model.category}`;
     const codeStr = formatStandaloneCode(model);
@@ -371,10 +439,20 @@
       }, { passive: false });
     }
 
-    if (modalModelGroup) {
-      modalScene.remove(modalModelGroup);
+    try {
+      if (model.load) modalMetaEl.textContent += ' • Loading preview…';
+      const group = model.load ? await model.load(THREE) : model.build(THREE);
+      if (request !== inspectorRequest) {
+        if (model.load) disposePreview(group);
+        return;
+      }
+      modalRawGroup = group;
+      modalPreviewIsOwned = Boolean(model.load);
+    } catch (error) {
+      if (request === inspectorRequest) modalMetaEl.textContent = 'Preview unavailable';
+      console.error(model.id, error);
+      return;
     }
-    modalRawGroup = model.build(THREE);
     modalModelGroup = normalizeModel(modalRawGroup);
     setWireframe(modalModelGroup, wireframe);
     modalScene.add(modalModelGroup);
@@ -441,7 +519,17 @@
     });
   }
 
+  function clearInspectorModel() {
+    if (modalModelGroup) modalScene.remove(modalModelGroup);
+    if (modalPreviewIsOwned) disposePreview(modalRawGroup);
+    modalModelGroup = null;
+    modalRawGroup = null;
+    modalPreviewIsOwned = false;
+  }
+
   function closeInspector() {
+    inspectorRequest++;
+    clearInspectorModel();
     modalEl.classList.remove('open');
     if (modalAnimId) {
       cancelAnimationFrame(modalAnimId);

@@ -46,7 +46,7 @@ function cameraFraction(city, from, to) {
   return Math.min(1, B.Vector3.Distance(from, clear) / total);
 }
 
-function buildWorld(scene) {
+export function buildBattleRoyaleModels(scene) {
   const material = (name, color, glow = null) => {
     const mat = new B.StandardMaterial(name, scene);
     mat.diffuseColor = B.Color3.FromHexString(color);
@@ -111,6 +111,37 @@ function buildWorld(scene) {
   return { box, actor, runner, rivalMats, canopyMat, playerTracer, botTracer, pickupMaterials, wall };
 }
 
+export function buildDropCanopy(scene, world, root) {
+  const canopy = B.MeshBuilder.CreateSphere('drop-canopy', {
+    diameterX: 4.2, diameterY: 1.65, diameterZ: 2.5, slice: .5, segments: 12,
+  }, scene);
+  canopy.parent = root;
+  canopy.position.y = 4.05;
+  canopy.material = world.canopyMat;
+  canopy.isPickable = false;
+  const straps = [-1, 1].map((side) => {
+    const strap = world.box('drop-strap', side * .91, 2.7, 0, .025, 3.43, .025, world.canopyMat);
+    strap.rotation.z = side * -.56;
+    strap.parent = root;
+    return strap;
+  });
+  return { canopy, straps };
+}
+
+export function buildLootPickup(scene, world, kind, x, ground, z) {
+  const mesh = B.MeshBuilder.CreateBox('loot-' + kind, { size: .72 }, scene);
+  mesh.position.set(x, ground + .7, z);
+  mesh.material = world.pickupMaterials[kind];
+  mesh.isPickable = false;
+  const beam = B.MeshBuilder.CreateCylinder('loot-beacon', {
+    diameterTop: .025, diameterBottom: .12, height: 2.2, tessellation: 6,
+  }, scene);
+  beam.position.set(x, ground + 1.15, z);
+  beam.material = mesh.material;
+  beam.isPickable = false;
+  return { mesh, beam };
+}
+
 export function startBattleRoyale() {
   const el = (id) => document.getElementById(id);
   const canvas = el('renderCanvas');
@@ -138,7 +169,7 @@ export function startBattleRoyale() {
   camera.minZ = .12;
   camera.maxZ = 2600;
   camera.setTarget(V(0, 0, 0));
-  const world = buildWorld(scene);
+  const world = buildBattleRoyaleModels(scene);
   const audio = createAudioEngine();
   const map = el('royale-map').getContext('2d');
   const crosshair = document.querySelector('.royale-crosshair');
@@ -157,19 +188,7 @@ export function startBattleRoyale() {
   const city = buildFuturisticDC(scene, undefined, { megaDetail });
 
   const player = world.actor('envoy', world.runner);
-  const canopy = B.MeshBuilder.CreateSphere('drop-canopy', {
-    diameterX: 4.2, diameterY: 1.65, diameterZ: 2.5, slice: .5, segments: 12,
-  }, scene);
-  canopy.parent = player.root;
-  canopy.position.y = 4.05;
-  canopy.material = world.canopyMat;
-  canopy.isPickable = false;
-  const straps = [-1, 1].map((side) => {
-    const strap = world.box('drop-strap', side * .91, 2.7, 0, .025, 3.43, .025, world.canopyMat);
-    strap.rotation.z = side * -.56;
-    strap.parent = player.root;
-    return strap;
-  });
+  const { canopy, straps } = buildDropCanopy(scene, world, player.root);
   const rivals = Array.from({ length: RIVALS }, (_, i) => world.actor('rival-' + i, world.rivalMats[i % 3]));
   const contestants = [player, ...rivals];
   const loot = [];
@@ -270,16 +289,7 @@ export function startBattleRoyale() {
   function addLoot(kind, x, z) {
     const ground = city.getSurfaceHeight(x, z, 60, 0.55);
     if (!openGround(x, z, ground)) return;
-    const mesh = B.MeshBuilder.CreateBox('loot-' + kind, { size: .72 }, scene);
-    mesh.position.set(x, ground + .7, z);
-    mesh.material = world.pickupMaterials[kind];
-    mesh.isPickable = false;
-    const beam = B.MeshBuilder.CreateCylinder('loot-beacon', {
-      diameterTop: .025, diameterBottom: .12, height: 2.2, tessellation: 6,
-    }, scene);
-    beam.position.set(x, ground + 1.15, z);
-    beam.material = mesh.material;
-    beam.isPickable = false;
+    const { mesh, beam } = buildLootPickup(scene, world, kind, x, ground, z);
     loot.push({ kind, mesh, beam, ground });
   }
 

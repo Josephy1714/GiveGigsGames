@@ -31,6 +31,17 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   const MEGA_DETAIL = Number.isFinite(options?.megaDetail)
     ? Math.max(0, Math.min(3, options.megaDetail | 0))
     : DEFAULT_MEGA_DETAIL;
+  const previewSection = options?.previewSection;
+  const previewMeshes = previewSection ? [] : null;
+  let sectionStart = previewSection ? scene.meshes.length : 0;
+  const recordSection = (id) => {
+    const matches = previewSection === id;
+    if (matches) {
+      for (let i = sectionStart; i < scene.meshes.length; i++) previewMeshes.push(scene.meshes[i]);
+    }
+    sectionStart = scene.meshes.length;
+    return matches;
+  };
   const rand = mulberry32(seed);
   const colliders = []; // All horizontal/vertical blocking colliders (AABB + rotated OBB)
   const obbs = [];      // Subset of rotated OBB colliders
@@ -823,6 +834,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   const streetlightPositions = [];
 
+  if (previewSection && recordSection('terrain')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 2. Road Network (Orthogonal + Diagonal Avenues), Bridges & Traffic Circles ----
   const isPointInAnyCircle = (px, pz, margin = 0) => {
     for (const c of CIRCLES) {
@@ -1012,6 +1024,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection && recordSection('roads')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 3. ICONIC 2847 WASHINGTON, D.C. LANDMARKS (4x MASSIVE DC) ----
 
   // (A) THE WASHINGTON SPIRE (Center of National Mall, X=0, Z=0)
@@ -1316,6 +1329,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     addBox(M.neonCyan, 208, 12.2, -71, 36, 0.4, 0.4);
   }
 
+  if (previewSection && recordSection('monuments')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 3B. MORE WASHINGTON, D.C. CIVIC LANDMARKS (aligned to LANDMARKS 4x coords) ----
   // Union Station: monumental Beaux-Arts concourse with a bright 2847 arrival canopy.
   {
@@ -1433,6 +1447,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     addSphere(site.color, site.x, 3.4, site.z, 1.1, 1.1, 1.1);
   }
 
+  if (previewSection && recordSection('civic-landmarks')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 4. ELEVATED MAG-RAIL MONORAIL ALONG K STREET (Z = 472) ----
   {
     const railY = 10.5;
@@ -1463,6 +1478,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection && recordSection('monorail')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 5. PROCEDURAL 2847 BIOME-STYLED DC SKYLINE & NEIGHBORHOODS ----
   chunkingActive = true;
   batchCityBuildings = true;
@@ -1559,6 +1575,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection) {
+    flushMegaThinInstances();
+    if (recordSection('neighborhoods')) return { previewMeshes, detailReady: Promise.resolve() };
+  }
   // ---- 5b. SLICE 6: block infill, window planes, rooftop props, neon trim (additive) ----
   // Runs strictly AFTER the zone loop, so the mulberry32(28470420) stream leaves every
   // existing tower byte-identical. Adds no colliders/OBBs (rooftop props sit above 3m),
@@ -1718,6 +1738,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection) {
+    flushMegaThinInstances();
+    if (recordSection('block-infill')) return { previewMeshes, detailReady: Promise.resolve() };
+  }
   // ---- 6. NATIONAL MALL TREES, SOLID VAULTABLE BENCHES & PLANTERS ----
   for (let x = -440; x <= 480; x += 44) {
     if (Math.abs(x) < 42) continue;
@@ -1737,9 +1761,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
-  // ---- 7. PAY 'N' CLOAK GARAGES ----
   batchCityBuildings = false;
   flushMegaThinInstances();
+  if (previewSection && recordSection('mall-furniture')) return { previewMeshes, detailReady: Promise.resolve() };
+  // ---- 7. PAY 'N' CLOAK GARAGES ----
   chunkingActive = false;
   for (const g of GARAGES) {
     addBox(M.asphalt, g.x, 0.11, g.z, 15, 0.12, 15, g.rotY);
@@ -1765,6 +1790,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   });
 
+  if (previewSection && recordSection('garages')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 8. BLACK-MARKET GEAR KIOSKS ----
   for (const k of KIOSKS) {
     addBox(M.sidewalk, k.x, 0.06, k.z, 7.2, 0.12, 5.6);
@@ -1775,6 +1801,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     addBox(M.holoPink, k.x, 3.55, k.z - 1.42, 2.4, 1.0, 0.12);
   }
 
+  if (previewSection && recordSection('kiosks')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 9. (Static STUNT_JUMPS removed — replaced by Moving Ramp Trucks in M2) ----
 
   // ---- 10. 8 COLLECTIBLE GRAVEGAIN 2847 LORE SHARDS ----
@@ -1794,6 +1821,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   });
 
+  if (previewSection && recordSection('lore-shards')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 11. ELEVATED PEDESTRIAN SKYBRIDGES (Y = 20..25) ----
   {
     const skybridges = [
@@ -1837,6 +1865,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection && recordSection('skybridges')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 12. FLYING SKY-TRAFFIC LANES (12 ANIMATED HOVER-CARS, Y = 27..41) ----
   {
     const skyCorridors = [
@@ -1896,6 +1925,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     });
   }
 
+  if (previewSection && recordSection('sky-traffic')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 13. CURVED POTOMAC HOVER-FERRIES & CARGO BARGE ----
   {
     const vessels = [
@@ -1942,6 +1972,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection && recordSection('ferries')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 14. STREET-LEVEL URBAN COVER (VAULTABLE BARRIERS, SHELTERS, BOLLARDS, PIERS & CAFES) ----
   {
     // The Mall's shelters and benches front pedestrian promenades inside the lawns.
@@ -2076,6 +2107,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  if (previewSection && recordSection('street-cover')) return { previewMeshes, detailReady: Promise.resolve() };
   // ---- 15. HYPER-DENSITY PASS (street furniture, canopy, facades, micro-POIs) ----
   chunkingActive = true;
   function makeThinProxy(x, y, z, sx, sy, sz, rotY = 0) {
@@ -2174,7 +2206,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   }
   // Soft-GL / lite boots (megaDetail 0) skip the 7k+ instance density pass —
   // it is the main SwiftShader hang / multi-minute first-frame source.
-  if (MEGA_DETAIL > 0) {
+  if (MEGA_DETAIL > 0 && (!previewSection || previewSection === 'density')) {
     applyHyperDensity({
       scene, BABYLON, M,
       addBox: detailAddBox, addCyl: detailAddCyl, addSphere: detailAddSphere,
@@ -2187,6 +2219,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     });
     flushMegaThinInstances();
   }
+  if (previewSection && recordSection('density')) return { previewMeshes, detailReady: Promise.resolve() };
   chunkingActive = false;
   for (const ch of chunks.values()) {
     if (ch.x * ch.x + ch.z * ch.z > 480 * 480) {
@@ -2219,7 +2252,16 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const runMega = (name, fn, api = megaApi) => {
       try {
         if (typeof fn !== 'function') return;
-        const res = fn(api);
+        if (previewSection && name !== previewSection) return;
+        const sectionApi = previewSection === 'union-depot-10mb'
+          ? { ...api, isWaterAt: () => ({ inWater: false }) }
+          : api;
+        const res = fn(sectionApi);
+        if (previewSection) {
+          res?.setDetail?.(MEGA_DETAIL);
+          flushMegaThinInstances();
+          recordSection(name);
+        }
         if (res && typeof res.setDetail === 'function') megaLOD.push(res.setDetail);
         if (name === 'interiors' && res && Array.isArray(res.landmarkInteriors)) {
           landmarkInteriors.push(...res.landmarkInteriors);
@@ -2231,8 +2273,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const loadMegaDetail = async () => {
       try {
         const specs = [
-          ['mall-monuments', import('./megadetail/mall-monuments.js'), (m) => [m.buildMallMonuments]],
-          ['capitol-complex', import('./megadetail/capitol-complex.js'), (m) => [
+          ['mall-monuments', () => import('./megadetail/mall-monuments.js'), (m) => [m.buildMallMonuments]],
+          ['capitol-complex', () => import('./megadetail/capitol-complex.js'), (m) => [
             ['capitol-complex', m.buildCapitolComplex],
             ['capitol-boulevard', m.buildCapitolBoulevard],
             ['capitol-annex1', m.buildCapitolAnnex1],
@@ -2240,36 +2282,40 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
             ['capitol-annex3', m.buildCapitolAnnex3],
             ['capitol-annex4', m.buildCapitolAnnex4],
           ]],
-          ['kstreet-canyon', import('./megadetail/kstreet-canyon.js'), (m) => [m.buildKStreetCanyon]],
-          ['georgetown-row', import('./megadetail/georgetown-row.js'), (m) => [(a) => m.buildGeorgetownRow(a, { detail: MEGA_DETAIL })]],
-          ['tidal-basin', import('./megadetail/tidal-basin.js'), (m) => [m.buildTidalBasin]],
-          ['pentagon-fortress', import('./megadetail/pentagon-fortress.js'), (m) => [m.buildPentagonFortress]],
-          ['union-station', import('./megadetail/union-station.js'), (m) => [m.buildUnionStation]],
-          ['waterways', import('./megadetail/waterways.js'), (m) => [(a) => m.buildWaterways(a, { detail: MEGA_DETAIL })]],
-          ['spaceport-pad', import('./megadetail/spaceport-pad.js'), (m) => [(a) => m.buildSpaceportPad(a, MEGA_DETAIL)]],
-          ['interiors', import('./megadetail/interiors.js'), (m) => [m.buildInteriors]],
+          ['kstreet-canyon', () => import('./megadetail/kstreet-canyon.js'), (m) => [m.buildKStreetCanyon]],
+          ['georgetown-row', () => import('./megadetail/georgetown-row.js'), (m) => [(a) => m.buildGeorgetownRow(a, { detail: MEGA_DETAIL })]],
+          ['tidal-basin', () => import('./megadetail/tidal-basin.js'), (m) => [m.buildTidalBasin]],
+          ['pentagon-fortress', () => import('./megadetail/pentagon-fortress.js'), (m) => [m.buildPentagonFortress]],
+          ['union-station', () => import('./megadetail/union-station.js'), (m) => [m.buildUnionStation]],
+          ['waterways', () => import('./megadetail/waterways.js'), (m) => [(a) => m.buildWaterways(a, { detail: MEGA_DETAIL })]],
+          ['spaceport-pad', () => import('./megadetail/spaceport-pad.js'), (m) => [(a) => m.buildSpaceportPad(a, MEGA_DETAIL)]],
+          ['interiors', () => import('./megadetail/interiors.js'), (m) => [m.buildInteriors]],
           ...(MEGA_DETAIL >= 2 ? [
-            ['streetlife', import('./megadetail/streetlife.js'), (m) => [m.buildStreetlife], degreeApi],
+            ['streetlife', () => import('./megadetail/streetlife.js'), (m) => [m.buildStreetlife], degreeApi],
           ] : []),
-          ['parks-plazas', import('./megadetail/parks-plazas.js'), (m) => [m.buildParksPlazas]],
+          ['parks-plazas', () => import('./megadetail/parks-plazas.js'), (m) => [m.buildParksPlazas]],
           ...(MEGA_DETAIL >= 2 ? [
-            ['nightdressing', import('./megadetail/nightdressing.js'), (m) => [m.buildNightDressing], degreeApi],
-            ['fleet-variety', import('./megadetail/fleet-variety.js'), (m) => [m.buildFleetVariety], degreeApi],
-            ['crowd-props', import('./megadetail/crowd-props.js'), (m) => [m.buildCrowdProps], degreeApi],
+            ['nightdressing', () => import('./megadetail/nightdressing.js'), (m) => [m.buildNightDressing], degreeApi],
+            ['fleet-variety', () => import('./megadetail/fleet-variety.js'), (m) => [m.buildFleetVariety], degreeApi],
+            ['crowd-props', () => import('./megadetail/crowd-props.js'), (m) => [m.buildCrowdProps], degreeApi],
           ] : []),
-          ['skyline', import('./megadetail/skyline.js'), (m) => [(a) => m.buildSkyline(a, MEGA_DETAIL)]],
-        ['georgetown-canal-10mb', import('./megadetail/georgetown-canal.js'), (m) => [m.buildGeorgetownCanal]],
-        ['capitol-grounds-10mb', import('./megadetail/capitol-grounds.js'), (m) => [m.buildCapitolGrounds]],
-        ['union-depot-10mb', import('./megadetail/union-depot.js'), (m) => [m.buildUnionDepot]],
-        ['navy-yard-10mb', import('./megadetail/navy-yard.js'), (m) => [m.buildNavyYard]],
-        ['street-nav-10mb', import('./megadetail/street-nav.js'), (m) => [m.buildStreetNav]],
-        ['parks-grove-10mb', import('./megadetail/parks-grove.js'), (m) => [m.buildParksGrove]],
+          ['skyline', () => import('./megadetail/skyline.js'), (m) => [(a) => m.buildSkyline(a, MEGA_DETAIL)]],
+        ['georgetown-canal-10mb', () => import('./megadetail/georgetown-canal.js'), (m) => [m.buildGeorgetownCanal]],
+        ['capitol-grounds-10mb', () => import('./megadetail/capitol-grounds.js'), (m) => [m.buildCapitolGrounds]],
+        ['union-depot-10mb', () => import('./megadetail/union-depot.js'), (m) => [m.buildUnionDepot]],
+        ['navy-yard-10mb', () => import('./megadetail/navy-yard.js'), (m) => [m.buildNavyYard]],
+        ['street-nav-10mb', () => import('./megadetail/street-nav.js'), (m) => [m.buildStreetNav]],
+        ['parks-grove-10mb', () => import('./megadetail/parks-grove.js'), (m) => [m.buildParksGrove]],
         ];
-        const settled = await Promise.allSettled(specs.map(([, p]) => p));
+        const selected = previewSection ? specs.filter(([name]) =>
+          name === previewSection || (name === 'capitol-complex' && previewSection.startsWith('capitol-') && previewSection !== 'capitol-grounds-10mb')
+        ) : specs;
+        const settled = await Promise.allSettled(selected.map(([, load]) => load()));
         chunkingActive = true;
+        if (previewSection) sectionStart = scene.meshes.length;
         let sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        for (let i = 0; i < specs.length; i++) {
-          const [name, , extract, apiOverride] = specs[i];
+        for (let i = 0; i < selected.length; i++) {
+          const [name, , extract, apiOverride] = selected[i];
           const st = settled[i];
           if (st.status !== 'fulfilled') {
             if (typeof console !== 'undefined' && console.warn) {
@@ -2283,7 +2329,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
             else runMega(name, item, apiOverride || megaApi);
           }
           const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-          if (nowMs - sliceStart >= 10 && i + 1 < specs.length) {
+          if (nowMs - sliceStart >= 10 && i + 1 < selected.length) {
             await new Promise((resolve) => setTimeout(resolve, 0));
             sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
           }
@@ -2932,6 +2978,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     shardMeshes,
     landmarkInteriors,
     detailReady,
+    previewMeshes,
     addOBB,
     removeOBB,
     resolveCircleCollision,

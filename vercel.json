@@ -3,6 +3,18 @@
   "buildCommand": "npm run catalog:build",
   "headers": [
     {
+      "source": "/models/(gravegain3dd|babylon-preview).js",
+      "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }]
+    },
+    {
+      "source": "/games/gravegain3dD/(.*).js",
+      "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }]
+    },
+    {
+      "source": "/games/gravegain3dC/vendor/babylon-arena.js",
+      "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

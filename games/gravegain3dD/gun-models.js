@@ -82,7 +82,7 @@ export function gunSpec(gunId) {
 }
 
 // Shared materials, one set per scene. Glow accent is cached per color key.
-const kitCache = new Map();
+const kitCache = new WeakMap();
 export function createGunKit(scene, mats) {
   if (kitCache.has(scene)) return kitCache.get(scene);
   const mk = (name, diff, emis = [0, 0, 0], alpha = 1) => {
@@ -143,7 +143,7 @@ function hideAll(node) {
 export function buildGun(kit, gunId, glowRgb) {
   const spec = gunSpec(gunId);
   const root = new BABYLON.TransformNode('gun-' + gunId, kit.scene);
-  const bodyMat = kit.mats.body;
+  const bodyMat = kit.mats?.body || kit.steel;
   const glowMat = kit.glowFor(glowRgb || spec.accent);
   const nodes = {};
   if (spec.skip) return { root, tip: { x: 0, y: 0, z: 0.3 }, nodes };
