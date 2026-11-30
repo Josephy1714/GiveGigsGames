@@ -20,15 +20,16 @@ export function createAtmosphericSky(scene, options = {}) {
   const horizonMat = mkEmissive('sky-horizon-mat', [0.18, 0.55, 0.85], 0.32);
   horizonMat.backFaceCulling = false;
   const horizonRing = BABYLON.MeshBuilder.CreateCylinder('sky-horizon', {
-    diameterTop: 720,
-    diameterBottom: 740,
-    height: 110,
+    diameterTop: 2260,
+    diameterBottom: 2320,
+    height: 280,
     tessellation: 32,
     sideOrientation: 2
   }, scene);
   horizonRing.material = horizonMat;
   horizonRing.position.set(0, 44, 0);
   horizonRing.isPickable = false;
+  horizonRing.applyFog = false;
 
   // Distant Horizon Mega-Citadel Silhouette Ring (outer ring arcologies on the 2847 horizon)
   const citadelMat = mkEmissive('horizon-citadel-mat', [0.06, 0.14, 0.24], 0.72);
@@ -62,6 +63,43 @@ export function createAtmosphericSky(scene, options = {}) {
   const sunHalo = BABYLON.MeshBuilder.CreateSphere('sun-halo', { diameter: 44, segments: 12 }, scene);
   sunHalo.material = haloMat;
   sunHalo.isPickable = false;
+  sunOrb.applyFog = false;
+  sunHalo.applyFog = false;
+
+  // Pale 2847 Moon + halo, opposite the sun — rules the sky once the sun dips.
+  const moonMat = mkEmissive('lunar-orb', [0.82, 0.89, 1.0]);
+  moonMat.diffuseColor = new BABYLON.Color3(0.82, 0.89, 1.0);
+  const moonOrb = BABYLON.MeshBuilder.CreateSphere('moon-orb', { diameter: 17, segments: 14 }, scene);
+  moonOrb.material = moonMat;
+  moonOrb.isPickable = false;
+  moonOrb.applyFog = false;
+  const moonHaloMat = mkEmissive('lunar-halo', [0.5, 0.66, 1.0], 0.20);
+  const moonHalo = BABYLON.MeshBuilder.CreateSphere('moon-halo', { diameter: 30, segments: 12 }, scene);
+  moonHalo.material = moonHaloMat;
+  moonHalo.isPickable = false;
+  moonHalo.applyFog = false;
+
+  // Drifting 2847 cloud deck (instanced soft slabs that follow the player and wrap around)
+  const cloudMat = mkEmissive('cloud-mat', [0.75, 0.82, 0.95], 0.42);
+  const cloudSrc = BABYLON.MeshBuilder.CreateBox('cloud-src', { size: 1 }, scene);
+  cloudSrc.material = cloudMat;
+  cloudSrc.isVisible = false;
+  cloudSrc.setEnabled(false);
+  cloudSrc.doNotSyncBoundingInfo = true;
+  cloudSrc.freezeWorldMatrix();
+  cloudSrc.isPickable = false;
+  const clouds = [];
+  for (let i = 0; i < 24; i++) {
+    const r1 = ((i * 2654435761) >>> 0) / 4294967296;
+    const r2 = ((i * 40503 + 7) % 1000) / 1000;
+    const r3 = ((i * 1283 + 31) % 1000) / 1000;
+    const m = cloudSrc.createInstance('cl-' + i);
+    m.isPickable = false;
+    const sx = 60 + r1 * 70;
+    m.scaling.set(sx, 3 + r2 * 4, 22 + r3 * 22);
+    m.position.set(-900 + r2 * 1800, 170 + (i % 5) * 18 + r3 * 10, -900 + r1 * 1800);
+    clouds.push({ mesh: m, speed: 1.5 + r2 * 2.5 });
+  }
 
   // Dual Counter-Rotating 2847 Orbital Mega-Rings arching high across Earth 2847!
   const orbRingMat1 = mkEmissive('orbital-ring-mat-1', [0.22, 0.84, 1.0], 0.28);
@@ -221,11 +259,234 @@ export function createAtmosphericSky(scene, options = {}) {
     }
   }
 
+  // Occasional meteors streaking across the night sky.
+  const meteorMat = mkEmissive('meteor-mat', [0.85, 0.95, 1.0], 0.9);
+  const meteors = [];
+  for (let i = 0; i < 3; i++) {
+    const m = BABYLON.MeshBuilder.CreateBox('meteor-' + i, { width: 0.5, height: 0.5, depth: 7 }, scene);
+    m.material = meteorMat;
+    m.isPickable = false;
+    m.setEnabled(false);
+    m.applyFog = false;
+    meteors.push({ mesh: m, life: 0, vx: 0, vy: 0, vz: 0 });
+  }
+  let nextMeteor = 8;
+
+  // High cirrus layer drifting against the low deck.
+  const cirrusMat = mkEmissive('cirrus-mat', [0.7, 0.78, 0.92], 0.16);
+  const cirrusSrc = BABYLON.MeshBuilder.CreateBox('cirrus-src', { size: 1 }, scene);
+  cirrusSrc.material = cirrusMat;
+  cirrusSrc.isVisible = false;
+  cirrusSrc.setEnabled(false);
+  cirrusSrc.doNotSyncBoundingInfo = true;
+  cirrusSrc.freezeWorldMatrix();
+  cirrusSrc.isPickable = false;
+  const cirrus = [];
+  for (let i = 0; i < 10; i++) {
+    const r1 = ((i * 2654435761 + 11) >>> 0) / 4294967296;
+    const r2 = ((i * 40503 + 101) % 1000) / 1000;
+    const m = cirrusSrc.createInstance('cir-' + i);
+    m.isPickable = false;
+    m.scaling.set(120 + r1 * 130, 2 + r2 * 2.5, 34 + r1 * 30);
+    m.position.set(-900 + r2 * 1800, 300 + (i % 4) * 22 + r1 * 14, -900 + r1 * 1800);
+    cirrus.push({ mesh: m, speed: -(1.1 + r2 * 1.4) });
+  }
+
+  // Drone-towed advertising barges: flying billboards for 2847 goods.
+  // Each barge = dark tug + glowing canvas-text banner, circling the skyline.
+  const AD_COPY = [
+    { brand: 'NECTAR-COLA ZERO-G', sub: 'Sip in every direction', bg: '#a3136b', fg: '#ffffff' },
+    { brand: 'LUNAR TIMESHARES', sub: 'Own a crater. From Cr99/mo', bg: '#0e7490', fg: '#e8fbff' },
+    { brand: 'CHROME-DOC 24HR', sub: 'Walk in broken. Leave upgraded.', bg: '#15803d', fg: '#f2fff5' },
+    { brand: 'GRIDBUSTER CELLS', sub: 'Blackouts fear us', bg: '#c2410c', fg: '#fff7ed' },
+    { brand: "PAY'N'CLOAK", sub: 'Disappear. Legally*', bg: '#6d28d9', fg: '#f5efff' }
+  ];
+  const barges = [];
+  for (let i = 0; i < AD_COPY.length; i++) {
+    const ad = AD_COPY[i];
+    const tex = new BABYLON.DynamicTexture('adtex-' + i, { width: 512, height: 128 }, scene, true);
+    const g2d = tex.getContext();
+    g2d.fillStyle = ad.bg;
+    g2d.fillRect(0, 0, 512, 128);
+    g2d.fillStyle = 'rgba(255,255,255,0.16)';
+    g2d.fillRect(0, 0, 512, 10);
+    g2d.fillRect(0, 118, 512, 10);
+    g2d.textAlign = 'center';
+    g2d.fillStyle = ad.fg;
+    g2d.font = 'bold 42px sans-serif';
+    g2d.fillText(ad.brand, 256, 58);
+    g2d.font = '26px sans-serif';
+    g2d.fillText(ad.sub, 256, 96);
+    tex.update();
+    tex.hasAlpha = false;
+    const bannerMat = new BABYLON.StandardMaterial('adbanner-mat-' + i, scene);
+    // NOTE: emissiveTexture renders blank-white in this engine build
+    // (verified headless); unlit diffuseTexture carries the ad copy.
+    
+    bannerMat.diffuseTexture = tex;
+    bannerMat.emissiveTexture = tex;
+    bannerMat.diffuseColor = new BABYLON.Color3(1, 1, 1);
+    bannerMat.useAlphaFromDiffuseTexture = false;
+    bannerMat.emissiveColor = new BABYLON.Color3(0, 0, 0);
+    bannerMat.specularColor = new BABYLON.Color3(0, 0, 0);
+    bannerMat.disableLighting = true;
+    bannerMat.backFaceCulling = false;
+    const banner = BABYLON.MeshBuilder.CreatePlane('adbanner-' + i, { width: 30, height: 7.5 }, scene);
+    banner.material = bannerMat;
+    banner.billboardMode = BABYLON.AbstractMesh?.BILLBOARDMODE_Y ?? BABYLON.Mesh?.BILLBOARDMODE_Y ?? 2;
+    banner.isPickable = false;
+    banner.applyFog = false;
+    const tugMat = mkEmissive('adtug-mat-' + i, [0.12, 0.14, 0.2]);
+    const tug = BABYLON.MeshBuilder.CreateBox('adtug-' + i, { width: 4, height: 1.2, depth: 1.6 }, scene);
+    tug.material = tugMat;
+    tug.isPickable = false;
+    tug.applyFog = false;
+    for (let s = -1; s <= 1; s += 2) {
+      const lampMat = mkEmissive('adtug-lamp-' + i + (s < 0 ? 'L' : 'R'), s < 0 ? [1.0, 0.15, 0.15] : [0.2, 1.0, 0.4]);
+      const lamp = BABYLON.MeshBuilder.CreateSphere('adtug-lamp-' + i + '_' + s, { diameter: 0.45, segments: 6 }, scene);
+      lamp.material = lampMat;
+      lamp.position.set(s * 2.1, 0.75, 0);
+      lamp.isPickable = false;
+      lamp.applyFog = false;
+      lamp.parent = tug;
+    }
+    barges.push({
+      banner, tug,
+      cx: [0, 220, -260, 120, -120][i],
+      cz: [60, 200, 120, -260, -180][i],
+      r: [300, 220, 260, 340, 200][i],
+      y: [62, 74, 55, 82, 66][i],
+      ang: i * 1.256,
+      spd: [0.030, -0.024, 0.036, -0.028, 0.033][i]
+    });
+  }
+
+  // Occasional night firework shows from two launch barges (tidal + mall edge).
+  // Pads sit on the water so no colliders are needed; rockets/sparks recycle.
+  const FW_SITES = [
+    { x: TIDAL_BASIN.x + TIDAL_BASIN.radius + 26, z: TIDAL_BASIN.z },
+    { x: -40, z: 30 }
+  ];
+  const padMat = mkEmissive('fw-pad-mat', [0.16, 0.18, 0.24]);
+  for (let i = 0; i < FW_SITES.length; i++) {
+    const pad = BABYLON.MeshBuilder.CreateBox('fw-pad-' + i, { width: 5, height: 0.35, depth: 4 }, scene);
+    pad.material = padMat;
+    pad.position.set(FW_SITES[i].x, 0.35, FW_SITES[i].z);
+    pad.isPickable = false;
+    for (let k = 0; k < 3; k++) {
+      const tube = BABYLON.MeshBuilder.CreateCylinder('fw-tube-' + i + '-' + k, {
+        diameterTop: 0.28, diameterBottom: 0.34, height: 1.4, tessellation: 6
+      }, scene);
+      tube.material = padMat;
+      tube.position.set(FW_SITES[i].x - 1.4 + k * 1.4, 1.0, FW_SITES[i].z);
+      tube.isPickable = false;
+    }
+  }
+  const flashMat = mkEmissive('fw-flash-mat', [1.0, 0.9, 0.6]);
+  const sparkMatA = mkEmissive('fw-spark-a', [1.0, 0.75, 0.3]);
+  const sparkMatB = mkEmissive('fw-spark-b', [0.45, 0.9, 1.0]);
+  const sparks = [];
+  function fwSpark(mat, prefix) {
+    const m = BABYLON.MeshBuilder.CreateBox(prefix, { size: 0.55 }, scene);
+    m.material = mat;
+    m.isPickable = false;
+    m.setEnabled(false);
+    m.applyFog = false;
+    return m;
+  }
+  for (let i = 0; i < 22; i++) sparks.push({ mesh: fwSpark(sparkMatA, 'fw-spa-' + i), vx: 0, vy: 0, vz: 0, life: 0 });
+  for (let i = 0; i < 22; i++) sparks.push({ mesh: fwSpark(sparkMatB, 'fw-spb-' + i), vx: 0, vy: 0, vz: 0, life: 0 });
+  const flashes = [];
+  for (let i = 0; i < 3; i++) {
+    const m = BABYLON.MeshBuilder.CreateSphere('fw-flash-' + i, { diameter: 2, segments: 8 }, scene);
+    m.material = flashMat;
+    m.isPickable = false;
+    m.setEnabled(false);
+    m.applyFog = false;
+    flashes.push({ mesh: m, life: 0 });
+  }
+  const rocketMat = mkEmissive('fw-rocket-mat', [1.0, 0.95, 0.75]);
+  const rocket = BABYLON.MeshBuilder.CreateSphere('fw-rocket', { diameter: 0.9, segments: 6 }, scene);
+  rocket.material = rocketMat;
+  rocket.isPickable = false;
+  rocket.setEnabled(false);
+  rocket.applyFog = false;
+  const FW_COLORS = [[1.0, 0.78, 0.3], [0.45, 0.9, 1.0], [1.0, 0.45, 0.75], [0.55, 1.0, 0.5]];
+  let nextFwShow = 50;
+  let fwUntil = -1;
+  let fwNextRocket = 0;
+  let fwRocket = null;
+  let fwBurstIdx = 0;
+  let fwForced = false;
+  let fwForceDebug = false;
+  try {
+    if (typeof location !== 'undefined' && /[?&]sky=fireworks/.test(location.search || '')) {
+      fwForceDebug = true;
+      nextFwShow = 2.5;
+    }
+  } catch { /* no query access */ }
+  function triggerFireworks() {
+    fwUntil = Math.max(fwUntil, lastSkyT + 14);
+    fwNextRocket = Math.min(fwNextRocket, lastSkyT);
+  }
+
+  // Giant advertising blimps: slow envelopes with fins, gondolas and beacons.
+  const BLIMP_DEFS = [
+    { tint: [0.85, 0.12, 0.45], fin: [1.0, 1.0, 1.0], x: -500, z: -300, dir: 0.6, spd: 9, y: 105 },
+    { tint: [0.10, 0.45, 0.85], fin: [1.0, 0.85, 0.2], x: 200, z: 300, dir: 2.4, spd: 7, y: 120 },
+    { tint: [0.95, 0.55, 0.10], fin: [0.1, 0.1, 0.15], x: 600, z: -100, dir: 4.1, spd: 11, y: 95 }
+  ];
+  const blimps = [];
+  for (let i = 0; i < BLIMP_DEFS.length; i++) {
+    const def = BLIMP_DEFS[i];
+    const root = new BABYLON.TransformNode('blimp-' + i, scene);
+    const envMat = mkEmissive('blimp-env-' + i, def.tint);
+    envMat.diffuseColor = new BABYLON.Color3(def.tint[0], def.tint[1], def.tint[2]);
+    const env = BABYLON.MeshBuilder.CreateSphere('blimp-envm-' + i, { diameter: 1, segments: 12 }, scene);
+    env.material = envMat;
+    env.scaling.set(38, 9.5, 9.5);
+    env.isPickable = false;
+    env.applyFog = false;
+    env.parent = root;
+    const finMat = mkEmissive('blimp-fin-' + i, def.fin);
+    finMat.diffuseColor = new BABYLON.Color3(def.fin[0], def.fin[1], def.fin[2]);
+    const finV = BABYLON.MeshBuilder.CreateBox('blimp-finv-' + i, { width: 0.6, height: 7, depth: 5 }, scene);
+    finV.material = finMat;
+    finV.position.set(-17, 2, 0);
+    finV.isPickable = false;
+    finV.applyFog = false;
+    finV.parent = root;
+    const finH = BABYLON.MeshBuilder.CreateBox('blimp-finh-' + i, { width: 5, height: 0.6, depth: 7 }, scene);
+    finH.material = finMat;
+    finH.position.set(-17, 0, 0);
+    finH.isPickable = false;
+    finH.applyFog = false;
+    finH.parent = root;
+    const gonMat = mkEmissive('blimp-gon-' + i, [0.08, 0.09, 0.13]);
+    const gon = BABYLON.MeshBuilder.CreateBox('blimp-gon-' + i, { width: 7, height: 2, depth: 2.6 }, scene);
+    gon.material = gonMat;
+    gon.position.set(0, -6.5, 0);
+    gon.isPickable = false;
+    gon.applyFog = false;
+    gon.parent = root;
+    const bcnMat = mkEmissive('blimp-bcn-' + i, [1.0, 0.2, 0.2]);
+    const bcn = BABYLON.MeshBuilder.CreateSphere('blimp-bcn-' + i, { diameter: 0.9, segments: 6 }, scene);
+    bcn.material = bcnMat;
+    bcn.position.set(0, -4.2, 0);
+    bcn.isPickable = false;
+    bcn.applyFog = false;
+    bcn.parent = root;
+    root.position.set(def.x, def.y, def.z);
+    blimps.push({ root, bcn, ...def });
+  }
+
   // Smooth biome tint state
   let activeBiomeTint = null;
   let curTintR = 0, curTintG = 0, curTintB = 0;
 
   // Dynamic thunder/lightning state during Neon Rain
+  let lastSkyT = -1;
+  let skyDt = 0;
   let lightningFlash = 0;
   let nextLightningTime = 4.5;
   let onLightningCb = null;
@@ -235,6 +496,11 @@ export function createAtmosphericSky(scene, options = {}) {
   // pass, so it is removed; addGlowMesh/updateSky keep their (guarded) API.
   let glowLayer = options.glowLayer || null;
   let skyQualityTier = 0;
+  let lastShowClouds = null;
+  let lastShowStars = null;
+  let lastShowAds = null;
+  let lastShowBlimps = null;
+  let skyFrame = 0;
 
   function addGlowMesh(mesh) {
     if (glowLayer && mesh && typeof glowLayer.addIncludedOnlyMesh === 'function') {
@@ -247,11 +513,17 @@ export function createAtmosphericSky(scene, options = {}) {
     if (!glowLayer) return;
     addGlowMesh(sunHalo);
     addGlowMesh(sunOrb);
+    addGlowMesh(moonOrb);
+    addGlowMesh(moonHalo);
+    for (let i = 0; i < flashes.length; i++) addGlowMesh(flashes[i].mesh);
+    addGlowMesh(rocket);
     for (let i = 0; i < beams.length; i++) addGlowMesh(beams[i].mesh);
   }
 
   function setSkyQualityTier(tier) {
-    skyQualityTier = Math.max(0, tier | 0);
+    const nextTier = Math.max(0, tier | 0);
+    if (nextTier === skyQualityTier) return;
+    skyQualityTier = nextTier;
     const heavyOff = skyQualityTier >= 2;
     const leanOff = skyQualityTier >= 3;
     try {
@@ -294,6 +566,9 @@ export function createAtmosphericSky(scene, options = {}) {
   }
 
   function updateSky(dayPhase, time, playerPos, biomeInfo = undefined, stormCover = 0, qualityTier = undefined) {
+    skyFrame++;
+    skyDt = lastSkyT < 0 ? 0 : Math.max(0, Math.min(0.25, time - lastSkyT));
+    lastSkyT = time;
     if (biomeInfo !== undefined) setBiomeTint(biomeInfo);
     if (qualityTier !== undefined) setSkyQualityTier(qualityTier);
     updateNightWindows(dayPhase, stormCover);
@@ -302,6 +577,7 @@ export function createAtmosphericSky(scene, options = {}) {
     const sunAngle = dayPhase * Math.PI * 2;
     const sunY = Math.sin(sunAngle);
     const daylight = Math.max(0, Math.min(1, (sunY + 0.25) / 1.1));
+    const darkness = 1 - daylight;
     const sunset = Math.max(0, 1 - Math.abs(sunY) * 4.2);
 
     const sx = Math.cos(sunAngle) * 310;
@@ -320,8 +596,41 @@ export function createAtmosphericSky(scene, options = {}) {
       haloMat.alpha = 0.22;
     }
 
-    sunOrb.visibility = 1 - stormCover * 0.85;
-    haloMat.alpha *= 1 - stormCover * 0.9;
+    sunOrb.visibility = daylight * (1 - stormCover * 0.85);
+    haloMat.alpha *= daylight * (1 - stormCover * 0.9);
+
+    // Pale moon rises opposite the sun and owns the night sky.
+    const moonUp = 1 - daylight;
+    const mAng = sunAngle + Math.PI;
+    moonOrb.position.set(
+      playerPos.x + Math.cos(mAng) * 310,
+      Math.max(36, Math.abs(Math.sin(mAng)) * 230 + 30),
+      playerPos.z + 195
+    );
+    moonHalo.position.copyFrom(moonOrb.position);
+    moonOrb.visibility = moonUp * (1 - stormCover * 0.85);
+    moonHaloMat.alpha = 0.20 * moonUp * (1 - stormCover * 0.9);
+
+    // Cloud deck drifts east and wraps around the player.
+    cloudMat.alpha = (0.10 + daylight * 0.34) * (1 - stormCover * 0.45);
+    const showClouds = cloudMat.alpha > 0.04;
+    const cloudsFlipped = showClouds !== lastShowClouds;
+    lastShowClouds = showClouds;
+    if (showClouds || cloudsFlipped) {
+      for (let i = 0; i < clouds.length; i++) {
+        const cl = clouds[i];
+        if (showClouds) {
+          cl.mesh.position.x += cl.speed * skyDt;
+          let dx = cl.mesh.position.x - playerPos.x;
+          if (dx > 950) cl.mesh.position.x -= 1900;
+          else if (dx < -950) cl.mesh.position.x += 1900;
+          let dz = cl.mesh.position.z - playerPos.z;
+          if (dz > 950) cl.mesh.position.z -= 1900;
+          else if (dz < -950) cl.mesh.position.z += 1900;
+        }
+        if (cloudsFlipped) cl.mesh.setEnabled(showClouds);
+      }
+    }
 
     const tgtR = activeBiomeTint ? activeBiomeTint[0] : 0;
     const tgtG = activeBiomeTint ? activeBiomeTint[1] : 0;
@@ -367,12 +676,17 @@ export function createAtmosphericSky(scene, options = {}) {
     const starAlpha = Math.max(0, (0.55 - daylight) * 1.85) * (1 - stormCover);
     starMat.alpha = starAlpha;
     const showStars = starAlpha > 0.04 && skyQualityTier < 2;
-    for (let i = 0; i < stars.length; i++) {
-      const entry = stars[i];
-      entry.mesh.setEnabled(showStars);
-      if (showStars) {
-        const tw = entry.base * (0.72 + Math.sin(time * (2.0 + (i % 5) * 0.28) + entry.phase) * 0.28);
-        entry.mesh.scaling.setAll(tw);
+    const starsFlipped = showStars !== lastShowStars;
+    lastShowStars = showStars;
+    if (showStars || starsFlipped) {
+      const parity = skyFrame & 1;
+      for (let i = 0; i < stars.length; i++) {
+        const entry = stars[i];
+        if (starsFlipped) entry.mesh.setEnabled(showStars);
+        if (showStars && (starsFlipped || (i & 1) === parity)) {
+          const tw = entry.base * (0.72 + Math.sin(time * (2.0 + (i % 5) * 0.28) + entry.phase) * 0.28);
+          entry.mesh.scaling.setAll(tw);
+        }
       }
     }
 
@@ -400,6 +714,205 @@ export function createAtmosphericSky(scene, options = {}) {
         sh.mesh.position.z = getPotomacCenterZ(nx) + sh.zOff;
       }
     }
+
+    // Drone ad barges: slow skyline circuits, towed banners face the player.
+    const showAds = true;
+    const adsFlipped = showAds !== lastShowAds;
+    lastShowAds = showAds;
+    for (let i = 0; i < barges.length; i++) {
+      const b = barges[i];
+      b.ang += b.spd * skyDt;
+      const tx = -Math.sin(b.ang) * Math.sign(b.spd);
+      const tz = Math.cos(b.ang) * Math.sign(b.spd);
+      const bx = b.cx + Math.cos(b.ang) * b.r;
+      const bz = b.cz + Math.sin(b.ang) * b.r;
+      const by = b.y + Math.sin(time * 0.4 + i * 2.1) * 1.6;
+      b.tug.position.set(bx, by, bz);
+      b.tug.rotation.y = Math.atan2(tx, tz);
+      b.banner.position.set(bx, by - 6.5, bz);
+      b.banner.rotation.y = Math.atan2(playerPos.x - bx, playerPos.z - bz);
+      if (adsFlipped) {
+        b.tug.setEnabled(showAds);
+        b.banner.setEnabled(showAds);
+      }
+    }
+
+    // Giant blimps: slow straight patrols with blinking beacons.
+    const showBlimps = stormCover < 0.95;
+    const blimpsFlipped = showBlimps !== lastShowBlimps;
+    lastShowBlimps = showBlimps;
+    if (showBlimps || blimpsFlipped) {
+      for (let i = 0; i < blimps.length; i++) {
+        const b = blimps[i];
+        if (showBlimps) {
+          b.x += Math.cos(b.dir) * b.spd * skyDt;
+          b.z += Math.sin(b.dir) * b.spd * skyDt;
+          if (b.x > 950) b.x = -950; else if (b.x < -950) b.x = 950;
+          if (b.z > 900) b.z = -900; else if (b.z < -900) b.z = 900;
+          b.root.position.set(b.x, b.y + Math.sin(time * 0.35 + i * 2.4) * 1.2, b.z);
+          b.root.rotation.y = Math.atan2(Math.cos(b.dir), Math.sin(b.dir));
+          b.bcn.scaling.setAll(Math.sin(time * 4 + i * 2.1) > 0.4 ? 1 : 0.12);
+        }
+        if (blimpsFlipped) b.root.setEnabled(showBlimps);
+      }
+    }
+
+    // Fireworks: occasional night shows from the launch barges.
+    if (fwForceDebug && !fwForced) {
+      nextFwShow = Math.min(nextFwShow, time + 2.5);
+      fwForced = true;
+    }
+    if (time >= nextFwShow && (daylight < 0.25 || fwForceDebug)) {
+      fwUntil = time + 14;
+      fwNextRocket = time;
+      nextFwShow = time + 45 + ((Math.abs(Math.sin(time * 12.9898)) * 65) | 0);
+    }
+    if (time >= fwUntil && fwRocket) {
+      fwRocket = null;
+      rocket.setEnabled(false);
+    }
+    if (fwUntil > time) {
+      if (!fwRocket && time >= fwNextRocket) {
+        const site = FW_SITES[fwBurstIdx % FW_SITES.length];
+        fwRocket = {
+          x: site.x, y: 2, z: site.z,
+          vy: 34 + (fwBurstIdx % 3) * 4,
+          apex: 62 + ((fwBurstIdx * 37) % 30),
+          drift: (fwBurstIdx % 2 ? 1 : -1) * 1.5
+        };
+        rocket.setEnabled(true);
+        rocket.position.set(fwRocket.x, fwRocket.y, fwRocket.z);
+        fwNextRocket = time + 2.4;
+        fwBurstIdx++;
+      }
+      if (fwRocket) {
+        fwRocket.y += fwRocket.vy * skyDt;
+        fwRocket.x += fwRocket.drift * skyDt;
+        fwRocket.vy -= 26 * skyDt;
+        rocket.position.set(fwRocket.x, fwRocket.y, fwRocket.z);
+        if (fwRocket.vy <= 6 || fwRocket.y >= fwRocket.apex) {
+          const col = FW_COLORS[fwBurstIdx % FW_COLORS.length];
+          flashMat.emissiveColor.set(col[0], col[1], col[2]);
+          const fl = flashes[fwBurstIdx % flashes.length];
+          fl.mesh.position.copyFrom(rocket.position);
+          fl.life = 0.4;
+          fl.mesh.setEnabled(true);
+          fl.mesh.scaling.setAll(1);
+          for (let s = 0, n = 0; s < sparks.length && n < 16; s++) {
+            const sp = sparks[(fwBurstIdx * 16 + s) % sparks.length];
+            if (sp.life > 0) continue;
+            const a = Math.random() * Math.PI * 2;
+            const e = Math.random() * Math.PI - Math.PI / 2;
+            const sp2 = 14 + Math.random() * 12;
+            sp.vx = Math.cos(a) * Math.cos(e) * sp2;
+            sp.vy = Math.sin(e) * sp2 + 4;
+            sp.vz = Math.sin(a) * Math.cos(e) * sp2;
+            sp.life = 0.9 + Math.random() * 0.5;
+            sp.mesh.position.copyFrom(rocket.position);
+            sp.mesh.setEnabled(true);
+            n++;
+          }
+          fwRocket = null;
+          rocket.setEnabled(false);
+        }
+      }
+    }
+    for (let i = 0; i < flashes.length; i++) {
+      const fl = flashes[i];
+      if (fl.life <= 0) continue;
+      fl.life -= skyDt;
+      if (fl.life <= 0) { fl.mesh.setEnabled(false); continue; }
+      fl.mesh.scaling.setAll(1 + (0.4 - fl.life) * 22);
+    }
+    for (let i = 0; i < sparks.length; i++) {
+      const sp = sparks[i];
+      if (sp.life <= 0) continue;
+      sp.life -= skyDt;
+      if (sp.life <= 0) { sp.mesh.setEnabled(false); continue; }
+      sp.vy -= 22 * skyDt;
+      sp.mesh.position.x += sp.vx * skyDt;
+      sp.mesh.position.y += sp.vy * skyDt;
+      sp.mesh.position.z += sp.vz * skyDt;
+      sp.mesh.scaling.setAll(0.4 + sp.life * 0.5);
+    }
+    // Meteors: rare fast streaks, night only.
+    if (darkness > 0.5 && time >= nextMeteor) {
+      const m = meteors.find((k) => k.life <= 0);
+      if (m) {
+        const a = Math.random() * Math.PI * 2;
+        const r = 380 + Math.random() * 220;
+        m.mesh.position.set(
+          playerPos.x + Math.cos(a) * r,
+          190 + Math.random() * 130,
+          playerPos.z + Math.sin(a) * r
+        );
+        const tx = playerPos.x - Math.cos(a) * r * 0.4;
+        const tz = playerPos.z - Math.sin(a) * r * 0.4;
+        const dx = tx - m.mesh.position.x;
+        const dz = tz - m.mesh.position.z;
+        const dist = Math.max(1, Math.hypot(dx, dz));
+        const spd = 260 + Math.random() * 120;
+        m.vx = dx / dist * spd;
+        m.vz = dz / dist * spd;
+        m.vy = -60 - Math.random() * 40;
+        m.life = 1.1;
+        m.mesh.setEnabled(true);
+        m.mesh.rotation.y = Math.atan2(m.vx, m.vz);
+        m.mesh.rotation.x = 0.35;
+      }
+      nextMeteor = time + 7 + Math.random() * 14;
+    }
+    for (let i = 0; i < meteors.length; i++) {
+      const m = meteors[i];
+      if (m.life <= 0) continue;
+      m.life -= skyDt;
+      if (m.life <= 0) { m.mesh.setEnabled(false); continue; }
+      m.mesh.position.x += m.vx * skyDt;
+      m.mesh.position.y += m.vy * skyDt;
+      m.mesh.position.z += m.vz * skyDt;
+      m.mesh.scaling.set(1, 1, Math.max(0.2, m.life));
+    }
+    // High cirrus drifts against the low deck.
+    cirrusMat.alpha = (0.08 + daylight * 0.10) * (1 - stormCover * 0.5);
+    for (let i = 0; i < cirrus.length; i++) {
+      const c = cirrus[i];
+      c.mesh.position.x += c.speed * skyDt;
+      if (c.mesh.position.x - playerPos.x > 1100) c.mesh.position.x -= 2200;
+      else if (c.mesh.position.x - playerPos.x < -1100) c.mesh.position.x += 2200;
+    }
+    // Fireworks grand finale: rapid volley as the show closes.
+    if (fwUntil > time && time > fwUntil - 3.5 && fwRocket === null && time >= fwNextRocket) {
+      fwNextRocket = time + 0.7;
+    }
+    try {
+      if (typeof window !== 'undefined' && (window.__skyDbgTick = ((window.__skyDbgTick || 0) + 1) % 30) === 0) {
+        window.__skyDbg = {
+          daylight: +daylight.toFixed(3),
+          sunVis: +sunOrb.visibility.toFixed(2),
+          moonVis: +moonOrb.visibility.toFixed(2),
+          cloudsOn: clouds.filter((c) => c.mesh.isEnabled()).length,
+          bannersOn: barges.filter((b) => b.banner.isEnabled()).length,
+          blimpsOn: blimps.filter((b) => b.root.isEnabled()).length,
+          fwUntil: +fwUntil.toFixed(1),
+          fwRocket: !!fwRocket,
+          liveSparks: sparks.filter((s) => s.life > 0).length,
+          nextShow: +nextFwShow.toFixed(1),
+          t: +time.toFixed(1),
+          barges: barges.map((b) => [Math.round(b.banner.position.x), Math.round(b.banner.position.y), Math.round(b.banner.position.z)]),
+          texProbe: (() => {
+            try {
+              const b0 = barges[0];
+              const tx = b0.banner.material.emissiveTexture;
+              const px = tx.getContext().getImageData(256, 64, 1, 1).data;
+              return { ready: !!tx.isReady(), w: tx.getSize().width, px: [px[0], px[1], px[2], px[3]] };
+            } catch (e) { return { err: String(e && e.message || e).slice(0, 120) }; }
+          })(),
+          blimps: blimps.map((b) => [Math.round(b.root.position.x), Math.round(b.root.position.y), Math.round(b.root.position.z)]),
+          moon: [Math.round(moonOrb.position.x), Math.round(moonOrb.position.y), Math.round(moonOrb.position.z)],
+          rocket: fwRocket ? [Math.round(fwRocket.x), Math.round(fwRocket.y), Math.round(fwRocket.z)] : null
+        };
+      }
+    } catch { /* headless without window */ }
   }
 
   // ---- Slice 8: night-window uniform scalar + wet shimmer hook (additive) ----
@@ -423,6 +936,8 @@ export function createAtmosphericSky(scene, options = {}) {
     setBiomeTint,
     updateNightWindows,
     setWetShimmer,
+    triggerFireworks,
+    getFireworksState: () => ({ until: fwUntil, pending: fwRocket !== null, liveSparks: sparks.filter((s) => s.life > 0).length }),
     nightWindowState,
     glowLayer,
     addGlowMesh,

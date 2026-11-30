@@ -55,6 +55,8 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
     toneMapping: null,
     shadowTune: {},
     shadowGen: shadowGen || null,
+    _lastShadowDaylight: -1,
+    _lastShadowStorm: -1,
     sceneIp: null,
     baseExposure: ACES_EXPOSURE,
     _exposureSmooth: ACES_EXPOSURE,
@@ -190,6 +192,15 @@ export function refreshCharacterAO(scene, rig, charMgr) {
 export function setRigQualityTier(rig, tierIndex) {
   if (!rig) return;
   try {
+    const enableAuxLights = (tierIndex | 0) < 3;
+    if (rig.rim && typeof rig.rim.setEnabled === 'function' && rig.rim.isEnabled?.() !== enableAuxLights) {
+      rig.rim.setEnabled(enableAuxLights);
+    }
+    if (rig.fill && typeof rig.fill.setEnabled === 'function' && rig.fill.isEnabled?.() !== enableAuxLights) {
+      rig.fill.setEnabled(enableAuxLights);
+    }
+  } catch { /* keep host lights */ }
+  try {
     if (rig.ssao && typeof rig.ssao.dispose === 'function' && tierIndex >= 2) {
       // Lowest tiers drop full-screen SSAO; blob AO keeps grounding humans.
       rig.ssao.dispose();
@@ -208,7 +219,7 @@ export function updateLightingRig(rig, dayPhase, { stormCover = 0, exposureEase 
   const s = Math.max(0, Math.min(1, Number(stormCover) || 0));
   const phase = Number(dayPhase);
   try {
-    if (rig.rim) {
+    if (rig.rim && (typeof rig.rim.isEnabled !== 'function' || rig.rim.isEnabled())) {
       rig.rim.intensity = computeRimIntensity(daylight, s, phase);
       const rd = computeRimDiffuse(phase, daylight, s);
       rig.rim.diffuse.r = lerpChannel(rig.rim.diffuse.r, rd.r, 0.14);
@@ -221,7 +232,7 @@ export function updateLightingRig(rig, dayPhase, { stormCover = 0, exposureEase 
     }
   } catch { /* frozen light */ }
   try {
-    if (rig.fill) {
+    if (rig.fill && (typeof rig.fill.isEnabled !== 'function' || rig.fill.isEnabled())) {
       rig.fill.intensity = computeFillIntensity(daylight, s, phase);
       const fd = computeFillDiffuse(phase, daylight, s);
       rig.fill.diffuse.r = lerpChannel(rig.fill.diffuse.r, fd.r, 0.12);
@@ -230,7 +241,12 @@ export function updateLightingRig(rig, dayPhase, { stormCover = 0, exposureEase 
     }
   } catch { /* frozen light */ }
   try {
-    if (rig.shadowGen) {
+    if (rig.shadowGen && (
+      Math.abs(daylight - rig._lastShadowDaylight) > 0.02 ||
+      Math.abs(s - rig._lastShadowStorm) > 0.03
+    )) {
+      rig._lastShadowDaylight = daylight;
+      rig._lastShadowStorm = s;
       rig.shadowTune = tuneShadowGenerator(rig.shadowGen, daylight, phase, s) || {};
     }
   } catch { /* host shadow frozen */ }

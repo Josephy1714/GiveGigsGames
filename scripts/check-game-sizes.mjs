@@ -8,7 +8,10 @@ const gamesRoot = path.join(repoRoot, "games");
 const limit = 10_000_000;
 // Exemptions: slugs with a documented reason to exceed the 10 MB package cap.
 // - gravegain3dD ships bundled voice-acted audio clips (audio/*-voice-lines).
-const limitOverrides = { gravegain3dD: 100_000_000 };
+// - gravegain3dD also ships ~10 MB of generated district detail megadetail
+//   modules (kstreet-canyon, georgetown-canal, capitol-grounds, union-depot,
+//   navy-yard, street-nav, parks-grove) plus 3D terrain hills.
+const limitOverrides = { gravegain3dD: 115_000_000 };
 const catalog = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(gamesRoot, "catalog.json"), "utf8"));
 const slugs = new Set();
 const folders = new Map();

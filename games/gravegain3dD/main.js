@@ -29,6 +29,9 @@ import { createMinimap } from './minimap.js';
 import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
 import { createLightingRig, attachCharacterAO, updateLightingRig, setRigQualityTier, isAoBlobMesh } from './lighting-rig.js';
+import {
+  TARGET_FRAME_MS, QUALITY_PROFILES, computePixelBudgetScales, createFramePacer, createQualityGovernor
+} from './perf-governor.js';
 import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS, shopCopyFor } from './gunshop.js';
 import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
 import {
@@ -43,7 +46,6 @@ import {
 } from './safehouse-cyber.js';
 import { CAMPAIGN } from './campaign/campaign.js';
 import { applyRealisticHumanGraphics } from './human-realism.js';
-import { ensureAnim, startDeath } from './realistic-animation.js';
 import {
   FOOD_BY_ID, addFood, consumeFood, createEmptyInventory, deserializeInventory,
   describeFoodEffects, inventoryItemCount, listInventoryRows, randomFoodId, serializeInventory, tickBuffs,
@@ -56,6 +58,7 @@ const MAX_PLAYER_HP = 100;
 const HEALTH_REGEN_DELAY = 5;
 const HEALTH_REGEN_PER_SECOND = 12;
 const FLATLINE_EVAC_DELAY = 2.5; // FLATLINED ragdoll window before med-drone evac
+const PLAYER_FOOT_CLEARANCE = 0.12;
 const MAX_STAMINA = 100;
 const STAMINA_DRAIN_PER_SECOND = 22;
 const STAMINA_REGEN_PER_SECOND = 18;
@@ -265,14 +268,19 @@ const engine = new BABYLON.Engine(canvas, true, {
   powerPreference: 'high-performance'
 });
 const isSoftwareGL = /SwiftShader|llvmpipe|Software/i.test(String(engine.getGlInfo?.()?.renderer || ''));
-const renderScales = [1, 1.18, 1.4, 1.67];
+let renderScales = computePixelBudgetScales(window.devicePixelRatio || 1, window.innerWidth || 1280, window.innerHeight || 720);
 let renderScaleIndex = isSoftwareGL ? 3 : 0;
 let minimumRenderScaleIndex = 0;
-if (isSoftwareGL) engine.setHardwareScalingLevel(renderScales[renderScaleIndex]);
-let renderWindowTime = 0;
-let renderWindowFrames = 0;
-let slowWindows = 0;
-let fastWindows = 0;
+const framePacer = createFramePacer({ targetFrameMs: TARGET_FRAME_MS });
+const qualityGov = createQualityGovernor({ targetFrameMs: TARGET_FRAME_MS, initialTier: renderScaleIndex });
+let activeProfile = qualityGov.getState().profile;
+let lastFrameGenMs = 0;
+let lastFrameIntervalMs = TARGET_FRAME_MS;
+if (isSoftwareGL) {
+  engine.setHardwareScalingLevel(Math.max(2.0, renderScales[renderScaleIndex]));
+} else if (renderScales[renderScaleIndex] !== 1) {
+  engine.setHardwareScalingLevel(renderScales[renderScaleIndex]);
+}
 
 // ---- Slice 7: quality-tier detail state (additive; base renderScales/timing untouched) ----
 let slice7Stars = null;
@@ -284,10 +292,19 @@ let slice7CullTimer = 0;
 let slice7QualityHidden = false;
 
 function applyRenderScaleDetail(idx) {
-  glow.isEnabled = !isSoftwareGL && idx < renderScales.length - 1;
-  if (idx <= 0) glow.intensity = 0.58;
-  else if (idx === 1) glow.intensity = 0.48;
-  else glow.intensity = 0.35;
+  const profile = QUALITY_PROFILES[idx] || QUALITY_PROFILES[0];
+  activeProfile = profile;
+  document.body.classList.toggle('reduced-effects', idx >= 2);
+  glow.isEnabled = !isSoftwareGL && profile.glowEnabled;
+  glow.intensity = profile.glowIntensity;
+  if (typeof camera !== 'undefined' && camera) {
+    camera.maxZ = profile.cameraMaxZ;
+  }
+  if (typeof shadowGen !== 'undefined' && shadowGen) {
+    const sm = shadowGen.getShadowMap?.();
+    if (sm && profile.shadowRefreshRate > 0) sm.refreshRate = profile.shadowRefreshRate;
+    dirLight.shadowEnabled = !isSoftwareGL && profile.shadowRefreshRate > 0;
+  }
   if (slice7Stars && slice7Citadel) {
     if (idx >= 2) {
       for (const m of slice7Stars) m.setEnabled(false);
@@ -302,46 +319,30 @@ function applyRenderScaleDetail(idx) {
 
 function setRenderScale(index) {
   renderScaleIndex = index;
-  engine.setHardwareScalingLevel(renderScales[index]);
+  qualityGov.setTier(index);
+  const scale = isSoftwareGL ? Math.max(2.0, renderScales[index]) : renderScales[index];
+  engine.setHardwareScalingLevel(scale);
   worldSys.setRainDetail(index);
   applyRenderScaleDetail(index);
   resetRenderTiming();
 }
 
 function resetRenderTiming() {
-  renderWindowTime = 0;
-  renderWindowFrames = 0;
-  slowWindows = 0;
-  fastWindows = 0;
-}
-
-function sampleRenderTiming(seconds) {
-  if (seconds <= 0) return;
-  renderWindowTime += Math.min(seconds, 0.15);
-  renderWindowFrames++;
-  if (renderWindowTime < 0.85 || renderWindowFrames < 8) return;
-
-  const mean = renderWindowTime / renderWindowFrames;
-  renderWindowTime = 0;
-  renderWindowFrames = 0;
-  slowWindows = mean > 0.028 ? slowWindows + 1 : 0;
-  fastWindows = mean < 0.019 ? fastWindows + 1 : 0;
-
-  let next = renderScaleIndex;
-  if (slowWindows >= 2) next = Math.min(renderScaleIndex + 1, renderScales.length - 1);
-  if (fastWindows >= 5) next = Math.max(renderScaleIndex - 1, minimumRenderScaleIndex);
-  if (next !== renderScaleIndex) setRenderScale(next);
+  qualityGov.resetWindow();
 }
 
 let graphicsLost = false;
 const scene = new BABYLON.Scene(engine);
 scene.skipPointerMovePicking = true;
-scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+scene.skipPointerDownPicking = true;
+scene.skipPointerUpPicking = true;
+try { scene.getBoundingBoxRenderer().enabled = false; } catch { /* optional */ }
+scene.fogMode = BABYLON.Scene.FOGMODE_LINEAR;
 configurePostProcessing(scene);
 
 const glow = isSoftwareGL
   ? { intensity: 0.58, isEnabled: false }
-  : new BABYLON.GlowLayer('dc-glow', scene, { mainTextureRatio: 0.4, blurKernelSize: 32 });
+  : new BABYLON.GlowLayer('dc-glow', scene, { mainTextureRatio: 0.3, blurKernelSize: 24 });
 glow.intensity = 0.58;
 
 const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
@@ -353,7 +354,7 @@ dirLight.specular = new BABYLON.Color3(0.95, 0.96, 1.0);
 
 const camera = new BABYLON.UniversalCamera('chaseCam', new BABYLON.Vector3(-25, 16, 48), scene);
 camera.minZ = 0.2;
-camera.maxZ = 950;
+camera.maxZ = 1250;
 camera.fov = 1.02;
 
 const chasePosition = new BABYLON.Vector3();
@@ -361,13 +362,17 @@ let chaseSubject = null;
 let chaseDistance = 0;
 let camTransition = 0; // Slice 7: V-key 1st/3rd toggle ease (0.25s, ~3 frames), no snap.
 const slice7FpPos = new BABYLON.Vector3();
-const slice7DirTarget = new BABYLON.Vector3();
+const camDesiredScratch = new BABYLON.Vector3();
+const camAnchorScratch = new BABYLON.Vector3();
+const camTargetScratch = new BABYLON.Vector3();
+const camEyeScratch = new BABYLON.Vector3();
+const camDevScratch = new BABYLON.Vector3();
 const vehicleLook = { yaw: 0, pitch: 0, idle: 0 };
 
 function turnVehicleCamera(yaw, pitch) {
   const angle = vehicleLook.yaw + yaw;
   vehicleLook.yaw = Math.atan2(Math.sin(angle), Math.cos(angle));
-  vehicleLook.pitch = Math.max(-0.45, Math.min(0.62, vehicleLook.pitch + pitch));
+  vehicleLook.pitch = Math.max(-1.1, Math.min(0.62, vehicleLook.pitch + pitch));
   vehicleLook.idle = 0;
 }
 
@@ -534,7 +539,7 @@ function resolveMegaDetail() {
     }
     if (params.get('lite') === '1' || params.get('lite') === 'true') return 1;
   } catch { /* non-browser */ }
-  return isSoftwareGL ? 1 : 3;
+  return isSoftwareGL ? 0 : 3;
 }
 const city = buildFuturisticDC(scene, undefined, { megaDetail: resolveMegaDetail() });
 await city.detailReady;
@@ -558,13 +563,14 @@ window.addEventListener('pointerdown', unlockAudio);
 window.addEventListener('keydown', unlockAudio);
 const minimap = createMinimap(miniCanvas, fullMapCanvas);
 const worldSys = createWorldSystems(scene, city);
+worldSys.setRainDetail(renderScaleIndex);
 // BUILD-13: Metro-Sec hologram firing range — human targets with holo shader
 // look, hit flash, ragdoll-lite fall/dissolve and respawn waves. Rewards and
 // banners route through the shared combat helpers so economy stays in main.js.
 const holoRange = createHologramRange(scene, city, {
   // The range spawns its first wave while module setup is still running. Defer
   // its banner until `state` and the HUD handlers below have initialized.
-  onBanner: (text, color, dur) => queueMicrotask(() => showBanner(text, color, dur)),
+  onBanner: (text, color, dur) => setTimeout(() => showBanner(text, color, dur), 0),
   onTargetDown: (info) => {
     worldSys.spawnSparks(new BABYLON.Vector3(info.x, info.y + 1.1, info.z), 'cyan', 10);
     triggerHitmarker(true);
@@ -676,24 +682,29 @@ function updateSlice7Quality(dt, daylight) {
     head.position.set(pv.pos.x + dx * 2.4, pv.pos.y + 1.15, pv.pos.z + dz * 2.4);
     head.direction.set(dx, -0.16, dz);
     head.intensity = 0.5 + nightF * 2.4;
+    if (!head.isEnabled?.()) head.setEnabled(true);
   } else {
     head.intensity = 0;
+    if (head.isEnabled?.()) head.setEnabled(false);
   }
   if (pv && pv.spec.canFly && !pv.grounded) {
     belly.position.set(pv.pos.x, pv.pos.y - 0.5, pv.pos.z);
     belly.direction.set(0, -1, 0);
     belly.intensity = 0.6 + nightF * 2.0;
+    if (!belly.isEnabled?.()) belly.setEnabled(true);
   } else {
     belly.intensity = 0;
+    if (belly.isEnabled?.()) belly.setEnabled(false);
   }
 
 }
 
 // ---- Slice 7: lighting/shadow/quality kit (additive; base hemi/dir/camera values kept) ----
-const shadowGen = isSoftwareGL ? null : new BABYLON.ShadowGenerator(2048, dirLight);
+const shadowGen = isSoftwareGL ? null : new BABYLON.ShadowGenerator(1024, dirLight);
 if (shadowGen) {
   shadowGen.useBlurExponentialShadowMap = true;
   shadowGen.blurKernel = 16;
+  shadowGen.getShadowMap().refreshRate = activeProfile.shadowRefreshRate || 2;
 } else {
   dirLight.shadowEnabled = false;
 }
@@ -718,11 +729,13 @@ for (let i = 0; i < 2; i++) {
   s.diffuse = new BABYLON.Color3(0.78, 0.87, 1.0);
   s.specular = new BABYLON.Color3(0.6, 0.7, 1.0);
   s.intensity = 0;
+  s.setEnabled(false);
   slice7Spots.push(s);
 }
 // BUILD-17 cinematic rig: rim/fill, tuned shadows, ACES verify, human AO.
 const lightRig = createLightingRig(scene, { dirLight, shadowGen, camera });
 attachCharacterAO(scene, lightRig, charMgr);
+applyRenderScaleDetail(renderScaleIndex);
 
 // 3D Waypoint Beacon Pillar (visible across the DC skyline!)
 const beaconMat = new BABYLON.StandardMaterial('beacon-mat', scene);
@@ -842,6 +855,12 @@ function getProjSrc(rgb) {
 const projectiles = [];
 
 // ---- Persistent Player State ----
+// The starting point is on the raised Washington Spire plaza.
+const mallSpawnX = -12;
+const mallSpawnZ = 22;
+const mallSpawnY = city.getSurfaceHeight(mallSpawnX, mallSpawnZ, 2.8, 0.55) + PLAYER_FOOT_CLEARANCE;
+const mallSpawnPosition = new BABYLON.Vector3(mallSpawnX, mallSpawnY, mallSpawnZ);
+
 const state = {
   started: false,
   mapOpen: false,
@@ -875,7 +894,7 @@ const state = {
   hypercubeOpen: false,
   foodDrops: [], // world pickups { id, foodId, x, y, z, mesh?, ttl }
   activeBuffs: null, // last tickBuffs() snapshot (movement/combat read this)
-  playerPos: new BABYLON.Vector3(-12, 0.12, 22), // Start on the National Mall facing the Washington Spire & parked cars!
+  playerPos: mallSpawnPosition.clone(),
   playerVel: new BABYLON.Vector3(0, 0, 0),
   playerYaw: Math.PI * 0.15,
   playerPitch: 0.18,
@@ -916,6 +935,12 @@ const state = {
   phoneOpen: false, // smartphone overlay (live world, audio stays up like the radio)
   phoneTab: 'fleet', // persisted last phone tab
   phonePrevFP: false, // first-person value to restore on phone close
+  photoOpen: false, // photo mode stills toolkit (live world, canvas input released)
+  photoFovDeg: 58, // photo-mode field of view in degrees (drives camera while open)
+  photoExposure: 1, // photo-mode brightness multiplier (baked into snapshots)
+  photoRoll: 0, // photo-mode horizon roll in degrees (drives camera while open)
+  photoTime: null, // photo-mode pinned time-of-day 0..1 (null = live cycle)
+  photoGrid: false, // photo-mode rule-of-thirds overlay
   outfitId: 'street',
   playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0, diplomaticReleases: 0 },
   careerXP: {}, // gigId -> xp; drives CAREERS ranks + rank pay in city-data.js
@@ -1284,6 +1309,10 @@ const feel = {
   trauma: 0,
   hitStop: 0,
   recoilPitch: 0,
+  recoilYaw: 0, // Bodycam-style lateral kick (visual, decays fast)
+  rollKick: 0, // horizon tilt impulse per shot
+  spray: 0, // sustained-fire climb 0..1 (rapid follow-ups stack)
+  lastShotT: -99,
   chBloom: 0,
   camFov: 1.02,
   camRoll: 0,
@@ -1507,6 +1536,10 @@ function toggleHypercube(force) {
   if (ui.hypercubePanel) ui.hypercubePanel.classList.toggle('hidden', !next);
   if (next) {
     closeNpcDialogue();
+    window.GraveGainGame?.togglePhotoMode?.(false); // one fullscreen flow at a time
+    // Free the mouse so inventory slots are clickable (no auto-relock on close).
+    if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
+    releaseGameplayInputs();
     refreshHypercubePanel();
     showBanner('HYPERCUBE EYE · inventory beamed into retina', '#67e8f9', 2.0);
   }
@@ -1521,7 +1554,7 @@ function selectWeapon(idx, silent = false) {
   const w = WEAPONS[state.weaponIdx];
   if (ui.weaponName) ui.weaponName.textContent = w.name;
   if (ui.weaponAmmo) ui.weaponAmmo.textContent = ammoLabel(w);
-  charMgr.setPlayerWeaponVisual(state.weaponIdx, w.color);
+  charMgr.setPlayerWeaponVisual(state.weaponIdx, w.color, state.gunMods[w.id] || {}, w.id);
   // Draw animation: freshly equipped FP gun rises into frame.
   if (typeof fpRig !== 'undefined' && fpRig) fpRig.draw = 1;
   if (ui.crosshair) {
@@ -1799,7 +1832,12 @@ function getTelemetrySnapshot() {
     weaponReserve: Number.isFinite(weapon?.ammo) ? weapon.ammo : null,
     cash: state.cash,
     completedMissions: [...state.completedMissions],
-    started: state.started
+    started: state.started,
+    frameTargetMs: TARGET_FRAME_MS,
+    frameGenMs: Math.round(lastFrameGenMs * 100) / 100,
+    frameIntervalMs: Math.round(lastFrameIntervalMs * 100) / 100,
+    qualityTier: renderScaleIndex,
+    volumetricCarBeams: vehicleMgr.getVolumetricHeadlightStats?.()?.activeCars ?? 0
   };
 }
 
@@ -1807,7 +1845,7 @@ window.GraveGainGame = getTelemetrySnapshot;
 window.GraveGainGame.setAim = (yaw, pitch) => {
   if (!state.playerVehicle && Number.isFinite(yaw) && Number.isFinite(pitch)) {
     state.playerYaw = yaw;
-    state.playerPitch = Math.max(-0.55, Math.min(0.75, pitch));
+    state.playerPitch = Math.max(-1.45, Math.min(0.75, pitch));
   }
 };
 window.GraveGainGame.getAimRay = () => {
@@ -1972,11 +2010,30 @@ window.GraveGainGame.crowdCensus = (radius = 90) => {
   }
   return { near, down, total: list.length, radius };
 };
+window.GraveGainGame.copSpawnDebug = () => {
+  try { return charMgr.copSpawnDebug?.() || null; } catch { return null; }
+};
 window.GraveGainGame.copCensus = () => {
   const list = (charMgr.cops || []);
+  const active = list.filter((c) => c.active);
   return {
-    active: list.filter((c) => c.active).length,
+    active: active.length,
     total: list.length,
+    wanted: state.wanted,
+    heat: state.heat,
+    heatState: state.heatState,
+    positions: active.map((c) => ({ x: Math.round(c.pos.x), z: Math.round(c.pos.z) })),
+  };
+};
+window.GraveGainGame.vehicleDebug = () => {
+  const v = state.playerVehicle;
+  if (!v) return { inVehicle: false };
+  return {
+    inVehicle: true,
+    spec: v.spec?.id || v.spec?.name || null,
+    hp: Math.round(v.hp ?? -1),
+    maxHp: v.maxHp ?? null,
+    speed: +((v.speed ?? 0).toFixed(2)),
     wanted: state.wanted,
   };
 };
@@ -2131,7 +2188,7 @@ function wastedFlow() {
   state.searchTimer = 0;
   state.wantedCooldown = 0;
   feel.traversal = null;
-  state.playerPos.set(-12, 0.12, 22);
+  state.playerPos.copyFrom(mallSpawnPosition);
   state.playerVel.set(0, 0, 0);
   state.playerGrounded = true;
   feel.onFootVx = 0;
@@ -2475,6 +2532,7 @@ function toggleVehicle() {
     }
     v.driver = null;
     v.occupied = false;
+    v.clickFlightTarget = null;
     state.playerVehicle = null;
     // Slice 5: exit stores the 2.2m side transform; the engine stays bound for 8s.
     state.lastExitVehicle = v.id;
@@ -2822,6 +2880,9 @@ function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
   v.ai = false;
   v.occupied = true;
   state.playerVehicle = v;
+  if (v.spec.canFly && !v.spec.allowDriveby && document.pointerLockElement === canvas) {
+    document.exitPointerLock();
+  }
   if (!isOwnedVehicle(v)) {
     grantVehicleOwnership(v);
     saveProgress();
@@ -3033,14 +3094,22 @@ function fireWeapon() {
   charMgr.witnessCrime(state.playerPos.x, state.playerPos.z, 'gunfire', w.melee ? 10 : 32);
   emitNoiseEvent(state.playerPos.x, state.playerPos.z, (w.melee ? 10 : 32) * (w.noiseMult ?? 1), 1, 'gunfire');
 
-  // Tactile recoil, crosshair bloom, camera shake & avatar attack animation
+  // Bodycam-style recoil: hard kick + lateral wander + sustained-fire climb,
+  // spring recovery, viewmodel punch, roll tilt. Aim itself stays put.
   const foodFx = getFoodBuffs();
   const rMult = (rideTune ? rideTune.recoil : 1) * (foodFx.recoil || 1);
   const bloomFood = foodFx.bloom || 1;
-  feel.recoilPitch = Math.min(0.14, feel.recoilPitch + (w.recoil || 0.02) * rMult);
+  const adsK = (state.aiming && !w.melee && !ride) ? 0.62 : 1;
+  const gap = state.time - feel.lastShotT;
+  feel.spray = gap < 0.34 ? Math.min(1, feel.spray + 0.16) : Math.max(0, feel.spray - 0.5);
+  feel.lastShotT = state.time;
+  const kick = (w.recoil || 0.02) * rMult * adsK * (1 + feel.spray * 0.9);
+  feel.recoilPitch = Math.min(0.30, feel.recoilPitch + kick);
+  feel.recoilYaw = Math.max(-0.09, Math.min(0.09, feel.recoilYaw + (Math.random() * 2 - 1) * kick * 0.45));
+  feel.rollKick += (Math.random() < 0.5 ? -1 : 1) * kick * 0.30;
   feel.chBloom = Math.min(1.2, feel.chBloom + (w.bloom || 0.35) * bloomFood * (ride ? (0.8 + spdN * 0.6) * rMult : 1));
-  addTrauma(w.shake || 0.12);
-  charMgr.triggerPlayerAttackAnim(!!w.melee, (w.recoil || 0.02) * 8);
+  addTrauma((w.shake || 0.12) * (1 + feel.spray * 0.8));
+  charMgr.triggerPlayerAttackAnim(!!w.melee, (w.recoil || 0.02) * 8 * (1 + feel.spray * 0.7));
   const dmgMult = foodFx.damage || 1;
   const shotDmg = w.damage * dmgMult;
 
@@ -3082,18 +3151,25 @@ function fireWeapon() {
         !city.sweepProjectile(chest, target, 0);
     }
     for (const c of charMgr.civilians) {
-      if (c.state === 'down' || !inSwing(c.pos)) continue;
+      if (!inSwing(c.pos)) continue;
       const dx = c.pos.x - state.playerPos.x;
       const dz = c.pos.z - state.playerPos.z;
       const dist = Math.hypot(dx, dz);
-      damageCivilian(c, shotDmg, dist > 0.01 ? dx / dist : headingX, dist > 0.01 ? dz / dist : headingZ);
+      const nx = dist > 0.01 ? dx / dist : headingX;
+      const nz = dist > 0.01 ? dz / dist : headingZ;
+      if (c.state === 'down') impulseDeadBody(c, nx, nz, 13);
+      else damageCivilian(c, shotDmg, nx, nz);
     }
     for (const cop of charMgr.cops) {
-      if (!cop.active || !inSwing(cop.pos)) continue;
+      const corpse = !cop.active && (cop.ragdoll?.active || (cop.hp || 0) <= 0);
+      if ((!cop.active && !corpse) || !inSwing(cop.pos)) continue;
       const dx = cop.pos.x - state.playerPos.x;
       const dz = cop.pos.z - state.playerPos.z;
       const dist = Math.hypot(dx, dz);
-      damageCop(cop, shotDmg, dist > 0.01 ? dx / dist : headingX, dist > 0.01 ? dz / dist : headingZ);
+      const nx = dist > 0.01 ? dx / dist : headingX;
+      const nz = dist > 0.01 ? dz / dist : headingZ;
+      if (corpse) impulseDeadBody(cop, nx, nz, 14);
+      else damageCop(cop, shotDmg, nx, nz);
     }
     // BUILD-13: hologram targets take melee too (no wanted heat — training sim).
     for (const res of holoRange.damageMelee(state.playerPos, w.range, shotDmg, headingX, headingZ, inSwing)) {
@@ -3242,7 +3318,24 @@ function routeVehicleDamage(v, dmg, cause = 'impact') {
   }
 }
 
+/** Shoot/melee a corpse — blood + hitmarker + ragdoll impulse, no cash/heat. */
+function impulseDeadBody(entity, dirX, dirZ, force = 11, hitPos = null) {
+  const hx = hitPos?.x ?? entity.pos.x;
+  const hy = hitPos?.y ?? (entity.pos.y + 0.45);
+  const hz = hitPos?.z ?? entity.pos.z;
+  charMgr.impulseCorpse(entity, dirX, dirZ, force, hy, hx, hz);
+  worldSys.spawnBloodBurst(new BABYLON.Vector3(hx, hy, hz), dirX, dirZ, 0.85);
+  worldSys.spawnSparks(new BABYLON.Vector3(hx, hy, hz), 'fire', 3);
+  state.bloodDecalCount += 1;
+  triggerHitmarker(false);
+  audio.playFleshHit?.(false);
+}
+
 function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
+  if (c.state === 'down') {
+    impulseDeadBody(c, dirX, dirZ, 10 + Math.min(8, dmg * 0.12));
+    return;
+  }
   c.hp -= dmg;
   c.state = 'flee';
   c.timer = 8;
@@ -3257,8 +3350,7 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
   if (killed) {
     c.state = 'down';
     c.respawnTimer = 15;
-    // BUILD-16: staged death (flinch -> crumple -> ground fall, progressed in characters.js).
-    startDeath(ensureAnim(c.rig), dirX, dirZ);
+    charMgr.beginRagdoll(c, dirX, dirZ, 16);
     state.activeRagdolls += 1;
     const drop = 35 + Math.floor(Math.random() * 55);
     addCash(drop);
@@ -3278,6 +3370,10 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
 }
 
 function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
+  if (!cop.active && (cop.ragdoll?.active || (cop.hp || 0) <= 0)) {
+    impulseDeadBody(cop, dirX, dirZ, 11 + Math.min(8, dmg * 0.12));
+    return;
+  }
   cop.hp -= dmg;
   const hitPos = new BABYLON.Vector3(cop.pos.x, cop.pos.y, cop.pos.z);
   const killed = cop.hp <= 0;
@@ -3289,8 +3385,7 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
   audio.playFleshHit?.(killed);
   if (killed) {
     cop.active = false;
-    // BUILD-16: staged death keeps the body visible while it falls (characters.js hides it when settled).
-    startDeath(ensureAnim(cop.rig), dirX, dirZ);
+    charMgr.beginRagdoll(cop, dirX, dirZ, 15);
     worldSys.spawnSparks(new BABYLON.Vector3(cop.pos.x, cop.pos.y + 1.1, cop.pos.z), 'fire', 11);
     worldSys.spawnBloodDecal(cop.pos.x, cop.pos.z, 1.35);
     state.playerStats.kills++;
@@ -3337,6 +3432,8 @@ function findTalkableCivilian(maxDist = 4.5) {
 }
 
 function closeNpcDialogue() {
+  // Release the street-talk freeze so the civilian resumes walking.
+  try { if (activeDialogueTarget?.civ) activeDialogueTarget.civ.talkHold = false; } catch { /* civ gone */ }
   state.dialogueOpen = false;
   state.activeNpcName = '';
   activeDialogueTarget = null;
@@ -3570,6 +3667,14 @@ function tryTalkPedestrian() {
   state.dialogueOpen = true;
   state.activeNpcName = name;
   state.isSprinting = false;
+  // Freeze the civilian mid-step: plant feet and face the player for the chat.
+  try {
+    hit.civ.talkHold = true;
+    hit.civ.rotY = Math.atan2(state.playerPos.x - hit.civ.pos.x, state.playerPos.z - hit.civ.pos.z);
+  } catch { /* civ rig not ready */ }
+  // Free the mouse so the player can click YES / NO / LEAVE.
+  if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
+  releaseGameplayInputs();
   if (tryOpenCanvassEncounter(hit, name)) return true;
   openCivTalk(hit, name);
   return true;
@@ -3651,6 +3756,7 @@ function openShowcase() {
   showcaseCar = v;
   showcaseCam.yaw = v.rotY + 0.6; showcaseCam.pitch = 0.32; showcaseCam.dist = Math.max(9, v.spec.l * 2.1);
   state.showcaseOpen = true;
+  window.GraveGainGame?.togglePhotoMode?.(false); // one fullscreen flow at a time
   if (typeof keys !== 'undefined' && keys.clear) keys.clear(); // freeze held drive inputs
   if (document.exitPointerLock) { try { document.exitPointerLock(); } catch { /* ignore */ } }
   renderShowcasePanel(g);
@@ -3928,6 +4034,9 @@ function openGunsmithMenu(gunId, returnShop) {
       if (!res.ok) { showBanner(res.reason.toUpperCase(), '#f97316', 2.2); return; }
       const wrow = WEAPONS.find((w) => w.id === gid);
       applyToRow(wrow, gid, state.gunMods[gid] || {});
+      if (wrow && WEAPONS[state.weaponIdx] === wrow) {
+        charMgr.setPlayerWeaponVisual(state.weaponIdx, wrow.color, state.gunMods[gid] || {}, gid);
+      }
       saveProgress();
       showBanner(`${a.name} FITTED · ${describeBuild(gid, state.gunMods[gid] || {}).text.toUpperCase()}`, '#22d3ee', 2.6);
       openGunsmithMenu(gid, returnShop);
@@ -3937,7 +4046,11 @@ function openGunsmithMenu(gunId, returnShop) {
     btn.addEventListener('click', () => {
       const gid = btn.dataset.gun;
       unequipSlot(state.gunMods, gid, btn.dataset.strip);
-      applyToRow(WEAPONS.find((w) => w.id === gid), gid, state.gunMods[gid] || {});
+      const srow = WEAPONS.find((w) => w.id === gid);
+      applyToRow(srow, gid, state.gunMods[gid] || {});
+      if (srow && WEAPONS[state.weaponIdx] === srow) {
+        charMgr.setPlayerWeaponVisual(state.weaponIdx, srow.color, state.gunMods[gid] || {}, gid);
+      }
       saveProgress();
       audio.playCash();
       openGunsmithMenu(gid, returnShop);
@@ -4349,6 +4462,7 @@ function scoreRangeImpact(projectile, start) {
 const keys = new Set();
 let mouseDown = false;
 let firePressed = false;
+let jumpKeyPressed = false;
 let dragging = false;
 let pointerLockPending = false;
 let pointerLockUnavailable = false;
@@ -4374,8 +4488,23 @@ window.addEventListener('keydown', (e) => {
     if (code === 'KeyY' || code === 'Digit1') { answerCivTalk(true); return; }
     if (code === 'KeyN' || code === 'Digit2') { answerCivTalk(false); return; }
   }
-  if (code === 'KeyH' && !e.repeat && !state.mapOpen && !state.phoneOpen && !state.showcaseOpen) {
+  // Photo mode owns Esc / P / H / O while open (never pauses or helps through it).
+  if (state.photoOpen) {
+    if (code === 'Escape' || code === 'KeyP' || code === 'KeyO') {
+      if (!e.repeat) window.GraveGainGame?.togglePhotoMode?.(false);
+      return;
+    }
+    if (code === 'KeyH' && !e.repeat) {
+      document.body.classList.toggle('photo-hide-ui');
+      return;
+    }
+  }
+  if (code === 'KeyH' && !e.repeat && !state.mapOpen && !state.phoneOpen && !state.showcaseOpen && !state.photoOpen) {
     toggleHelp();
+    return;
+  }
+  if (code === 'KeyO' && !e.repeat && !state.mapOpen && !state.phoneOpen && !state.showcaseOpen && !state.helpOpen && !state.paused && !state.hypercubeOpen && !state.dialogueOpen) {
+    window.GraveGainGame?.togglePhotoMode?.();
     return;
   }
   if (state.helpOpen) {
@@ -4471,6 +4600,7 @@ window.addEventListener('keydown', (e) => {
     advanceTutorial(0);
   }
   keys.add(code);
+  if (code === 'Space') jumpKeyPressed = true;
 
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
@@ -4539,7 +4669,29 @@ window.addEventListener('pointercancel', finishMouseInput, { capture: true });
 
 function acceptsCanvasInput() {
   return state.started && !graphicsLost && !state.mapOpen && !state.phoneOpen &&
+    !state.hypercubeOpen && !state.dialogueOpen && !state.photoOpen &&
     !state.paused && !state.helpOpen;
+}
+
+function clickToFly(e) {
+  const ride = state.playerVehicle;
+  if (!ride?.spec.canFly || state.showcaseOpen || state.bustFreeze > 0 || state.flatlineTimer > 0 ||
+      (ride.spec.allowDriveby && !WEAPONS[state.weaponIdx].melee)) return false;
+
+  const bounds = canvas.getBoundingClientRect();
+  const locked = document.pointerLockElement === canvas;
+  const x = locked ? bounds.width * 0.5 : e.clientX - bounds.left;
+  const y = locked ? bounds.height * 0.5 : e.clientY - bounds.top;
+  const ray = scene.createPickingRay(x, y, null, camera);
+  const depth = 48 + BABYLON.Vector3.Distance(ray.origin, ride.pos);
+  const target = ray.origin.add(ray.direction.scale(depth));
+  target.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, target.x));
+  target.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, target.z));
+  const floor = city.getSurfaceHeight(target.x, target.z, ride.pos.y, 1.8);
+  target.y = Math.min(88, Math.max(floor + 0.85, target.y));
+  ride.autopilot = false;
+  ride.clickFlightTarget = target;
+  return true;
 }
 
 function onPointerLockError() {
@@ -4568,7 +4720,7 @@ function applyLook(yaw, pitch) {
     // Aim-down-sights steadies the look.
     const sens = adsSensitivityMultiplier(state.aiming, !!state.playerVehicle);
     state.playerYaw += yaw * sens;
-    state.playerPitch = Math.max(-0.55, Math.min(0.75, state.playerPitch + pitch * sens));
+    state.playerPitch = Math.max(-1.45, Math.min(0.75, state.playerPitch + pitch * sens));
   }
 }
 
@@ -4579,7 +4731,7 @@ window.addEventListener('pointermove', (e) => {
   if (e.button !== -1) {
     finishMouseInput(e);
     if (e.target === canvas || document.pointerLockElement === canvas) {
-      if (e.button === 0 && (e.buttons & 1)) beginMouseFire(e);
+      if (e.button === 0 && (e.buttons & 1) && !clickToFly(e)) beginMouseFire(e);
       if (e.button === 2 && (e.buttons & 2)) state.aiming = true;
     }
   }
@@ -4610,6 +4762,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   if (e.pointerType === 'mouse') {
     audio.ensureCtx();
+    if (clickToFly(e)) return;
     if (pointerLockPending) return;
     if (document.pointerLockElement !== canvas && !pointerLockUnavailable && canvas.requestPointerLock) {
       // Babylon can suppress compatibility mouse events. Request capture from
@@ -4673,8 +4826,10 @@ let padId = null;
 
 function releaseGameplayInputs() {
   keys.clear();
+  if (state.playerVehicle) state.playerVehicle.clickFlightTarget = null;
   mouseDown = false;
   firePressed = false;
+  jumpKeyPressed = false;
   dragging = false;
   state.aiming = false;
   padId = null;
@@ -4707,6 +4862,7 @@ document.addEventListener('pointerlockerror', onPointerLockError);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseGameplayInputs();
   updateAudioPause();
+  framePacer.reset();
   resetRenderTiming();
   lastTime = performance.now();
 });
@@ -4797,6 +4953,7 @@ function toggleFullMap(force) {
   if (state.mapOpen) {
     releaseGameplayInputs();
     if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+    window.GraveGainGame?.togglePhotoMode?.(false); // one fullscreen flow at a time
     updateMapLists();
     drawCurrentFullMap();
     advanceTutorial(3); // Slice 13: coach step 3 clears on first map open.
@@ -4832,6 +4989,7 @@ function togglePhone(force) {
   if (next === state.phoneOpen) return;
   if (next) {
     if (state.mapOpen || state.paused || state.helpOpen) return;
+    window.GraveGainGame?.togglePhotoMode?.(false); // one fullscreen flow at a time
     try { audio.playUiClick?.(); } catch { /* cue is best-effort */ }
     state.phonePrevFP = state.firstPerson;
     state.phoneOpen = true;
@@ -5573,6 +5731,23 @@ function bindSettingsRow() {
 bindSettingsRow();
 
 // ---- Main Frame Loop ----
+function setHudText(el, value) {
+  if (el && el.textContent !== value) el.textContent = value;
+}
+
+const prevHudStyle = {
+  speedOpacity: '',
+  chScale: '',
+  hpVal: -1,
+  armorMax: -1,
+  armorVal: -1,
+  heatColor: '',
+  vehBoost: -1,
+  vehHp: -1,
+  compassTransform: '',
+  compassOpacity: ''
+};
+
 let lastTime = performance.now();
 let minimapTick = 0;
 const districtFog = [...DISTRICTS[0].fogTint];
@@ -5594,6 +5769,7 @@ engine.onContextLostObservable.add(() => {
 });
 engine.onContextRestoredObservable.add(() => {
   minimumRenderScaleIndex = renderScales.length - 1;
+  qualityGov.setMinTier(minimumRenderScaleIndex);
   setRenderScale(minimumRenderScaleIndex);
   graphicsLost = false;
   graphicsStatus.classList.add('hidden');
@@ -5601,6 +5777,7 @@ engine.onContextRestoredObservable.add(() => {
     (state.started && !state.mapOpen ? canvas : document.getElementById(state.mapOpen ? 'close-map-btn' : 'start-btn')).focus();
   }
   lastTime = performance.now();
+  framePacer.reset();
   updateAudioPause();
 });
 
@@ -5618,19 +5795,23 @@ for (const m of scene.meshes) {
 
 engine.runRenderLoop(() => {
   const now = performance.now();
-  // Leave time for the title controls to paint and respond on software WebGL.
-  if (!state.started && isSoftwareGL && now - lastTime < 100) return;
+  if (document.hidden || graphicsLost) return;
+  // Leave browser time for the DOM overlays while the 3D world is in the background.
+  if (((!state.started && isSoftwareGL) || state.mapOpen || state.paused || state.helpOpen) && now - lastTime < 90) return;
+  const pace = framePacer.shouldRender(now, false);
+  if (!pace.render) return;
+  const frameStart = performance.now();
   const frameSeconds = (now - lastTime) / 1000;
-  const rawDt = Math.min(0.05, frameSeconds);
+  const rawDt = Math.min(0.05, Math.max(0.001, frameSeconds));
   const hotwireDt = Math.min(0.25, Math.max(rawDt, frameSeconds));
   lastTime = now;
-  if (document.hidden || graphicsLost) return;
-  if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) sampleRenderTiming(frameSeconds);
 
   // Brief impact hit-stop micro-freeze for juicy explosions & takedowns
   if (feel.hitStop > 0) {
     feel.hitStop = Math.max(0, feel.hitStop - rawDt);
     scene.render();
+    lastFrameGenMs = performance.now() - frameStart;
+    lastFrameIntervalMs = frameSeconds * 1000;
     return;
   }
 
@@ -5652,7 +5833,9 @@ engine.runRenderLoop(() => {
   }
 
   // Dynamic Day/Sunset/Night Cycle (1 full cycle ~ 4.5 minutes)
-  if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) {
+  if (state.photoOpen && state.photoTime != null) {
+    state.dayPhase = state.photoTime; // photo mode pinned the sky
+  } else if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) {
     state.dayPhase = (state.dayPhase + dt / 270) % 1;
   }
   const skyPosition = state.started ? state.playerPos : camera.position;
@@ -5671,20 +5854,8 @@ engine.runRenderLoop(() => {
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
   try { genderClinicSys.update(state.time); } catch { /* ignore */ }
   try { safehouseSys.update(state.time); } catch { /* ignore */ }
-  skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover);
-  // Slice 7: ease hemi/dir intensity + dir direction off the same daylight value the sky uses.
+  skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover, renderScaleIndex);
   const slice7Daylight = Math.max(0, Math.min(1, (Math.sin(state.dayPhase * Math.PI * 2) + 0.25) / 1.1));
-  const slice7Ease = 1 - Math.exp(-dt * 2);
-  hemi.intensity += ((0.42 + slice7Daylight * 0.58) - hemi.intensity) * slice7Ease;
-  dirLight.intensity += (((0.28 + slice7Daylight * 0.85) * (1 - stormCover * 0.58)) - dirLight.intensity) * slice7Ease;
-  slice7DirTarget.set(
-    Math.cos(state.dayPhase * Math.PI * 2) * 0.6,
-    -Math.max(0.25, Math.abs(Math.sin(state.dayPhase * Math.PI * 2))),
-    -0.35
-  );
-  dirLight.direction.x += (slice7DirTarget.x - dirLight.direction.x) * slice7Ease;
-  dirLight.direction.y += (slice7DirTarget.y - dirLight.direction.y) * slice7Ease;
-  dirLight.direction.z += (slice7DirTarget.z - dirLight.direction.z) * slice7Ease;
   updateSlice7Quality(dt, slice7Daylight);
   // BUILD-17: ease rim/fill + human AO off the same daylight value.
   setRigQualityTier(lightRig, renderScaleIndex);
@@ -5695,14 +5866,18 @@ engine.runRenderLoop(() => {
     // Cinematic orbiting skyline preview over the National Mall!
     const a = state.time * 0.14;
     camera.position.set(Math.cos(a) * 115, 42 + Math.sin(a * 2) * 8, Math.sin(a) * 95);
-    camera.setTarget(new BABYLON.Vector3(10, 14, 0));
+    camera.setTarget(camTargetScratch.set(10, 14, 0));
     scene.render();
+    lastFrameGenMs = performance.now() - frameStart;
+    lastFrameIntervalMs = frameSeconds * 1000;
     return;
   }
 
   // Slice 13: map / pause / help all freeze the sim (render-only, audio suspended).
   if (state.mapOpen || state.paused || state.helpOpen) {
     scene.render();
+    lastFrameGenMs = performance.now() - frameStart;
+    lastFrameIntervalMs = frameSeconds * 1000;
     return;
   }
 
@@ -5736,7 +5911,7 @@ engine.runRenderLoop(() => {
     right: keys.has('KeyD') || keys.has('ArrowRight') || touchState.moveX > 0.25,
     sprint: false,
     boost: keys.has('ShiftLeft') || keys.has('ShiftRight') || touchState.boost,
-    jump: keys.has('Space') || touchState.ascend || touchState.jumpPressed,
+    jump: keys.has('Space') || jumpKeyPressed || touchState.ascend || touchState.jumpPressed,
     handbrake: keys.has('Space'),
     ascend: keys.has('Space') || touchState.ascend,
     descend: keys.has('KeyQ') || touchState.descend,
@@ -5744,6 +5919,7 @@ engine.runRenderLoop(() => {
     senseMult: cwMods.senseMult
   };
 
+  jumpKeyPressed = false;
   touchState.jumpPressed = false;
 
   // Slice 4: BUSTED / FLATLINED freeze — ignore all controls while the fade / death cam holds.
@@ -5795,7 +5971,7 @@ engine.runRenderLoop(() => {
           ? Math.atan2(mobileAimLock.point.x - v.pos.x, mobileAimLock.point.z - v.pos.z) - v.rotY
           : vehicleLook.yaw;
         rs.aimYaw = Math.atan2(Math.sin(rs.aimYaw), Math.cos(rs.aimYaw));
-        rs.recoil = Math.max(0, Math.min(1, feel.recoilPitch / 0.14));
+        rs.recoil = Math.max(0, Math.min(1, feel.recoilPitch / 0.30));
         poseMicroRider(charMgr.playerAvatar, v.spec.id, rs, state.time);
       }
     }
@@ -5872,7 +6048,7 @@ engine.runRenderLoop(() => {
       state.playerVel.y -= 28 * dt;
       state.playerPos.y += state.playerVel.y * dt;
       const stepHeight = state.playerGrounded ? 0.45 : 0.02;
-      const floorY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, fromY - 0.12, 0.55, stepHeight) + 0.12;
+      const floorY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, fromY - PLAYER_FOOT_CLEARANCE, 0.55, stepHeight) + PLAYER_FOOT_CLEARANCE;
       if (state.playerVel.y > 0) {
         const ceiling = city.getCeilingHeight(state.playerPos.x, state.playerPos.z, fromY + 1.9, 0.65);
         if (state.playerPos.y + 1.9 > ceiling) {
@@ -6032,7 +6208,38 @@ engine.runRenderLoop(() => {
     },
     worldSys.getRoadWetness(),
     charMgr.civilians,
-    { onVehicleDamaged: damageVehicle, audio,
+    { onVehicleDamaged: damageVehicle, audio, viewPosition: camera.position,
+      onPoliceRam: (veh, speed = 0) => {
+        // A chasing interceptor connected with the on-foot player: PIT damage +
+        // shove along the car's travel direction (cooldown lives on the car).
+        if (state.playerVehicle || state.flatlineTimer > 0) return;
+        const hit = Math.round(10 + Math.min(40, speed) * 1.1);
+        damagePlayer(hit);
+        const px = Math.sin(veh.rotY), pz = Math.cos(veh.rotY);
+        state.playerPos.x += px * 1.6;
+        state.playerPos.z += pz * 1.6;
+        city.resolveCircleCollision(state.playerPos, 0.6, 1.8);
+        audio.playCrash(Math.min(1, speed / 22));
+        worldSys.spawnSparks(state.playerPos, 'fire', 6);
+        addTrauma(Math.min(0.5, 0.2 + speed * 0.012));
+        showBanner(`PIT MANEUVER! METRO-SEC RAMMED YOU (-${hit} HP)`, '#f87171', 2.4);
+      },
+      onPoliceDismount: (veh) => {
+        // Interceptor pulled up short: the driver gets out to finish on foot.
+        // The empty cruiser stays behind (and stays stealable).
+        if (state.playerVehicle) { veh.driver = 'police'; veh.dismountCd = 6; return; }
+        const sx = veh.pos.x - Math.cos(veh.rotY) * 1.6;
+        const sz = veh.pos.z + Math.sin(veh.rotY) * 1.6;
+        const cop = charMgr.spawnCopAt?.(sx, sz, 70 + state.wanted * 18, (c) => handleNpcVoice(c, 'cop'));
+        if (cop) {
+          showBanner('METRO-SEC DISMOUNT — OFFICER OUT OF THE CAR', '#f87171', 2.2);
+        } else {
+          // Whole squad committed: keep hunting with the car.
+          veh.driver = 'police';
+          veh.dismountCd = 6;
+        }
+      },
+      vehicleVisualRange: activeProfile.vehicleVisualRange,
       onNearMiss: (pts) => {
         const micro = !!(state.playerVehicle && state.playerVehicle.spec.isMicro);
         if (!micro) {
@@ -6107,7 +6314,11 @@ engine.runRenderLoop(() => {
     weatherBias: district.weatherBias || 'clear'
   });
   city.setRoadWetness(worldSys.getRoadWetness());
-  vehicleMgr.updateHeadlights(state.playerVehicle, state.dayPhase, stormCover);
+  vehicleMgr.updateHeadlights(state.playerVehicle, state.dayPhase, stormCover, {
+    viewPos: camera.position,
+    districtHaze,
+    quality: activeProfile
+  });
 
   // ---- Potomac energy barricades (4–5★): hard-stop + hull chip ----
   if (state.playerVehicle && typeof worldSys.getActiveBridgeBarricades === 'function') {
@@ -6242,10 +6453,16 @@ engine.runRenderLoop(() => {
       const pDirZ = p.vel.z / pSpd;
 
       for (const cop of charMgr.cops) {
-        if (!cop.active) continue;
-        const hitRadius = 0.95 + (p.size - 1) * 0.32;
-        if (segmentPointDistanceSq(cop.pos.x, cop.pos.y + 1.1, cop.pos.z, previousPosition, p.pos) < hitRadius * hitRadius) {
-          damageCop(cop, p.damage, pDirX, pDirZ);
+        const corpse = !cop.active && (cop.ragdoll?.active || ((cop.hp || 0) <= 0 && cop.rig?.root?.isEnabled?.()));
+        if (!cop.active && !corpse) continue;
+        const hitY = corpse ? cop.pos.y + 0.4 : cop.pos.y + 1.1;
+        const hitRadius = (corpse ? 1.15 : 0.95) + (p.size - 1) * 0.32;
+        if (segmentPointDistanceSq(cop.pos.x, hitY, cop.pos.z, previousPosition, p.pos) < hitRadius * hitRadius) {
+          if (corpse) {
+            impulseDeadBody(cop, pDirX, pDirZ, 10 + Math.min(10, p.damage * 0.15), p.pos);
+          } else {
+            damageCop(cop, p.damage, pDirX, pDirZ);
+          }
           hit = true;
           break;
         }
@@ -6301,9 +6518,12 @@ engine.runRenderLoop(() => {
       }
       if (!hit) {
         for (const c of charMgr.civilians) {
-          if (c.state === 'down') continue;
-          if (segmentPointDistanceSq(c.pos.x, c.pos.y + 1.1, c.pos.z, previousPosition, p.pos) < 1.55 * 1.55) {
-            damageCivilian(c, p.damage, pDirX, pDirZ);
+          const down = c.state === 'down';
+          const hitY = down ? c.pos.y + 0.4 : c.pos.y + 1.1;
+          const rad = down ? 1.35 : 1.55;
+          if (segmentPointDistanceSq(c.pos.x, hitY, c.pos.z, previousPosition, p.pos) < rad * rad) {
+            if (down) impulseDeadBody(c, pDirX, pDirZ, 10 + Math.min(10, p.damage * 0.15), p.pos);
+            else damageCivilian(c, p.damage, pDirX, pDirZ);
             hit = true;
             break;
           }
@@ -6776,7 +6996,13 @@ engine.runRenderLoop(() => {
 
   // ---- Smooth Open-World Third-Person / First-Person Camera + Dynamic FOV, Shake & Banking ----
   feel.trauma = Math.max(0, feel.trauma - dt * 1.45);
-  feel.recoilPitch = Math.max(0, feel.recoilPitch - dt * 0.36);
+  // Bodycam spring return: violent out, firm settle back (yaw fastest).
+  feel.recoilPitch = Math.max(0, feel.recoilPitch - Math.max(dt * 0.9, feel.recoilPitch * dt * 7));
+  feel.recoilYaw -= feel.recoilYaw * Math.min(1, dt * 8);
+  if (Math.abs(feel.recoilYaw) < 1e-4) feel.recoilYaw = 0;
+  feel.rollKick -= feel.rollKick * Math.min(1, dt * 6);
+  if (Math.abs(feel.rollKick) < 1e-4) feel.rollKick = 0;
+  feel.spray = Math.max(0, feel.spray - dt * 2.2);
   feel.chBloom = Math.max(0, feel.chBloom - dt * 3.4);
   camTransition = Math.max(0, camTransition - dt);
   const shakeMag = feel.trauma * feel.trauma;
@@ -6821,30 +7047,30 @@ engine.runRenderLoop(() => {
       } else {
         camera.position.copyFrom(slice7FpPos);
       }
-      camera.setTarget(new BABYLON.Vector3(
+      camera.setTarget(camTargetScratch.set(
         v.pos.x + viewX * Math.cos(viewPitch) * 20,
         v.pos.y + (v.spec.allowDriveby ? eyeHeight : v.spec.h * 0.85) - Math.sin(viewPitch) * 20 + (isFlyer ? v.vy * 0.25 : 0),
         v.pos.z + viewZ * Math.cos(viewPitch) * 20
       ));
     } else {
       const dist = (isFlyer ? 11.4 : 10.0) + Math.min(4.8, absSpd * 0.085) + (v.isBoosting ? 1.1 : 0);
-      const desired = new BABYLON.Vector3(
+      camDesiredScratch.set(
         v.pos.x - viewX * dist + shakeX,
         v.pos.y + (isFlyer ? 5.0 : 4.5) + viewPitch * 5 + Math.min(1.4, absSpd * 0.02) - (isFlyer ? v.vy * 0.08 : 0) + shakeY - feel.landDip * 0.7,
         v.pos.z - viewZ * dist + shakeZ
       );
-      const anchor = new BABYLON.Vector3(v.pos.x, v.pos.y + Math.max(1.65, v.spec.h * 0.85), v.pos.z);
-      updateChaseCamera(v, anchor, desired, dt, 8.5);
+      camAnchorScratch.set(v.pos.x, v.pos.y + Math.max(1.65, v.spec.h * 0.85), v.pos.z);
+      updateChaseCamera(v, camAnchorScratch, camDesiredScratch, dt, 8.5);
       const lookAhead = Math.min(16, 5.5 + absSpd * 0.14) * Math.max(0, Math.cos(vehicleLook.yaw));
       if (v.spec.allowDriveby) {
         const sightDistance = dist + lookAhead;
-        camera.setTarget(new BABYLON.Vector3(
+        camera.setTarget(camTargetScratch.set(
           v.pos.x + viewX * lookAhead,
           v.pos.y + 1.65 - Math.tan(viewPitch) * sightDistance,
           v.pos.z + viewZ * lookAhead
         ));
       } else {
-        camera.setTarget(new BABYLON.Vector3(
+        camera.setTarget(camTargetScratch.set(
           v.pos.x + viewX * lookAhead,
           v.pos.y + 1.65 + (isFlyer ? v.vy * 0.12 : 0),
           v.pos.z + viewZ * lookAhead
@@ -6857,7 +7083,7 @@ engine.runRenderLoop(() => {
     targetFov = adsZoom ? 0.78 : 1.02 + (controls.sprint && onFootSpeed > 5 ? 0.07 : 0);
     const strafeIn = ((controls.right ? 1 : 0) - (controls.left ? 1 : 0)) + (touchState.moveX || 0);
     targetCamRoll = Math.max(-1, Math.min(1, strafeIn)) * -0.012;
-    const effPitch = Math.max(-0.62, Math.min(0.75, state.playerPitch - feel.recoilPitch));
+    const effPitch = Math.max(-1.45, Math.min(0.75, state.playerPitch - feel.recoilPitch));
     const bobY = (state.playerGrounded && onFootSpeed > 1.5)
       ? -Math.cos(feel.bobPhase) * (state.firstPerson ? 0.065 : 0.03)
       : 0;
@@ -6873,7 +7099,7 @@ engine.runRenderLoop(() => {
       } else {
         camera.position.copyFrom(slice7FpPos);
       }
-      camera.setTarget(new BABYLON.Vector3(
+      camera.setTarget(camTargetScratch.set(
         state.playerPos.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 20,
         state.playerPos.y + 1.72 + bobY - feel.landDip - Math.sin(effPitch) * 20,
         state.playerPos.z + Math.cos(state.playerYaw) * Math.cos(effPitch) * 20
@@ -6895,11 +7121,11 @@ engine.runRenderLoop(() => {
           const target = (state.phoneOpen && wantPhone) ? 1 : 0;
           eyePhoneT += (target - eyePhoneT) * Math.min(1, dt * 6);
           if (Math.abs(target - eyePhoneT) < 0.005) eyePhoneT = target;
-          const eye = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.72 + bobY, state.playerPos.z);
+          camEyeScratch.set(state.playerPos.x, state.playerPos.y + 1.72 + bobY, state.playerPos.z);
           const fx = Math.sin(state.playerYaw) * Math.cos(effPitch);
           const fz = Math.cos(state.playerYaw) * Math.cos(effPitch);
-          const dev = new BABYLON.Vector3(eye.x + fx * 0.45 - fz * 0.20, eye.y - Math.sin(effPitch) * 0.45 - 0.08, eye.z + fz * 0.45 + fx * 0.20);
-          charMgr.updateEyePhone(eyePhone, dev, eye, eyePhoneT, state.time);
+          camDevScratch.set(camEyeScratch.x + fx * 0.45 - fz * 0.20, camEyeScratch.y - Math.sin(effPitch) * 0.45 - 0.08, camEyeScratch.z + fz * 0.45 + fx * 0.20);
+          charMgr.updateEyePhone(eyePhone, camDevScratch, camEyeScratch, eyePhoneT, state.time);
         }
       } catch { /* cosmetic rigs only */ }
     } else {
@@ -6907,27 +7133,33 @@ engine.runRenderLoop(() => {
       // Slice 7: 0.9m right shoulder offset on foot (0 in vehicle).
       const shoulderX = Math.cos(state.playerYaw) * 0.9;
       const shoulderZ = -Math.sin(state.playerYaw) * 0.9;
-      const desired = new BABYLON.Vector3(
+      camDesiredScratch.set(
         state.playerPos.x - Math.sin(state.playerYaw) * camDist + shoulderX + shakeX,
-        state.playerPos.y + 3.2 + effPitch * 3.0 - feel.landDip * 0.6 + shakeY,
+        state.playerPos.y + Math.max(0.6, 3.2 + effPitch * 3.0) - feel.landDip * 0.6 + shakeY,
         state.playerPos.z - Math.cos(state.playerYaw) * camDist + shoulderZ + shakeZ
       );
-      const anchor = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.72, state.playerPos.z);
-      updateChaseCamera(state.playerPos, anchor, desired, dt, 12);
-      camera.setTarget(new BABYLON.Vector3(
-        anchor.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 16,
-        anchor.y - Math.sin(effPitch) * 16,
-        anchor.z + Math.cos(state.playerYaw) * Math.cos(effPitch) * 16
+      camAnchorScratch.set(state.playerPos.x, state.playerPos.y + 1.72, state.playerPos.z);
+      updateChaseCamera(state.playerPos, camAnchorScratch, camDesiredScratch, dt, 12);
+      camera.setTarget(camTargetScratch.set(
+        camAnchorScratch.x + Math.sin(state.playerYaw) * Math.cos(effPitch) * 16,
+        camAnchorScratch.y - Math.sin(effPitch) * 16,
+        camAnchorScratch.z + Math.cos(state.playerYaw) * Math.cos(effPitch) * 16
       ));
     }
   }
 
   if (mobileAimLock && !state.showcaseOpen) camera.setTarget(mobileAimLock.point);
 
+  // Photo mode drives the lens: FOV + horizon roll sliders win over gameplay feel.
+  if (state.photoOpen) {
+    targetFov = ((Number(state.photoFovDeg) || 58) * Math.PI) / 180;
+    targetCamRoll = ((Number(state.photoRoll) || 0) * Math.PI) / 180;
+  }
   feel.camFov += (targetFov - feel.camFov) * Math.min(1, dt * 7.5);
   feel.camRoll += (targetCamRoll - feel.camRoll) * Math.min(1, dt * 8.0);
   camera.fov = feel.camFov;
-  camera.rotation.z = feel.camRoll + shakeRoll;
+  camera.rotation.z = feel.camRoll + shakeRoll + feel.rollKick;
+  camera.rotation.y += feel.recoilYaw; // transient lateral kick (setTarget resets it)
 
   if (firePressed || mouseDown || touchState.fire) fireWeapon();
   firePressed = false;
@@ -6964,42 +7196,63 @@ engine.runRenderLoop(() => {
   }
   if (ui.speedLines) {
     const mph = vehSpeed * 2.4;
-    const speedOpacity = state.playerVehicle
+    const speedOpacity = (state.playerVehicle
       ? Math.min(0.85, (isBoosting ? 0.55 : 0) + Math.max(0, (mph - 95) / 110))
-      : (state.isSprinting && onFootSpeed > 5 ? 0.35 : 0);
-    ui.speedLines.style.opacity = speedOpacity.toFixed(2);
+      : (state.isSprinting && onFootSpeed > 5 ? 0.35 : 0)).toFixed(2);
+    if (prevHudStyle.speedOpacity !== speedOpacity) {
+      prevHudStyle.speedOpacity = speedOpacity;
+      ui.speedLines.style.opacity = speedOpacity;
+    }
   }
   if (ui.crosshair && (!state.playerVehicle || state.playerVehicle.spec.allowDriveby)) {
     const rideSpd = state.playerVehicle ? Math.abs(state.playerVehicle.speed || 0) * 1.6 : 0;
     const moveBloom = Math.min(0.28, (state.playerVehicle ? rideSpd : onFootSpeed) / 48);
-    ui.crosshair.style.setProperty('--ch-scale', (1 + feel.chBloom + moveBloom).toFixed(2));
+    const chScale = (1 + feel.chBloom + moveBloom).toFixed(2);
+    if (prevHudStyle.chScale !== chScale) {
+      prevHudStyle.chScale = chScale;
+      ui.crosshair.style.setProperty('--ch-scale', chScale);
+    }
   }
 
   // ---- HUD Updates ----
   const hours = Math.floor((state.dayPhase * 24 + 6) % 24);
   const mins = Math.floor(((state.dayPhase * 24 + 6) % 1) * 60);
-  ui.clock.textContent = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+  setHudText(ui.clock, `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`);
   // Slice 4: heat-pip augmentation of the wanted stars + heat-state pill.
   const heatShown = Math.max(0, Math.round(state.heat));
-  ui.stars.textContent = '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) + (state.heat > 0 ? ` ·${heatShown}` : '');
+  setHudText(ui.stars, '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) + (state.heat > 0 ? ` ·${heatShown}` : ''));
   ui.stars.classList.toggle('hot', state.wanted > 0);
   const pillLabel = state.heatState.toUpperCase() + (state.wanted > 0 ? ` ·${state.wanted}` : '');
   if (ui.heatPill.textContent !== pillLabel) ui.heatPill.textContent = pillLabel;
   ui.heatPill.classList.toggle('hidden', state.heatState === 'clean');
-  ui.heatPill.style.color = state.wanted > 0 ? '#f87171' : '#38bdf8';
-  ui.heatPill.style.borderColor = state.wanted > 0 ? '#f87171' : '#38bdf8';
-  ui.cash.textContent = `₡${state.cash.toLocaleString()}`;
-  ui.shards.textContent = `${state.collectedShards.length}/${LORE_SHARDS.length}`;
-  ui.hpVal.textContent = Math.round(state.hp);
-  ui.hpBar.value = state.hp;
-  ui.armorVal.textContent = Math.round(state.armor);
+  const nextHeatColor = state.wanted > 0 ? '#f87171' : '#38bdf8';
+  if (prevHudStyle.heatColor !== nextHeatColor) {
+    prevHudStyle.heatColor = nextHeatColor;
+    ui.heatPill.style.color = nextHeatColor;
+    ui.heatPill.style.borderColor = nextHeatColor;
+  }
+  setHudText(ui.cash, `₡${state.cash.toLocaleString()}`);
+  setHudText(ui.shards, `${state.collectedShards.length}/${LORE_SHARDS.length}`);
+  setHudText(ui.hpVal, String(Math.round(state.hp)));
+  if (prevHudStyle.hpVal !== state.hp) {
+    prevHudStyle.hpVal = state.hp;
+    ui.hpBar.value = state.hp;
+  }
+  setHudText(ui.armorVal, String(Math.round(state.armor)));
   const armorCap = maxArmorFor(state.cyberwareOwned);
-  ui.armorBar.max = armorCap;
-  ui.armorBar.value = Math.min(armorCap, state.armor);
+  if (prevHudStyle.armorMax !== armorCap) {
+    prevHudStyle.armorMax = armorCap;
+    ui.armorBar.max = armorCap;
+  }
+  const nextArmor = Math.min(armorCap, state.armor);
+  if (prevHudStyle.armorVal !== nextArmor) {
+    prevHudStyle.armorVal = nextArmor;
+    ui.armorBar.value = nextArmor;
+  }
 
   const curW = WEAPONS[state.weaponIdx];
-  ui.weaponName.textContent = curW.name;
-  ui.weaponAmmo.textContent = ammoLabel(curW);
+  setHudText(ui.weaponName, curW.name);
+  setHudText(ui.weaponAmmo, ammoLabel(curW));
   ui.crosshair.classList.toggle('hidden', !canUseWeapons());
   ui.crosshair.classList.toggle('ads', state.firstPerson && fpAimBlend > 0.5 && !state.playerVehicle);
   if (ui.aim) ui.aim.disabled = !!(state.playerVehicle && !state.playerVehicle.spec.allowDriveby);
@@ -7009,30 +7262,38 @@ engine.runRenderLoop(() => {
     const isFlyer = !!pv.spec.canFly;
     ui.vehiclePanel.classList.remove('hidden');
     ui.vehiclePanel.classList.toggle('flying', isFlyer);
-    ui.vehName.textContent = isFlyer ? `✈ ${pv.spec.name}` : pv.spec.name;
-    ui.vehSpeed.textContent = `${Math.round(Math.abs(pv.speed) * 2.4)} MPH`;
+    setHudText(ui.vehName, isFlyer ? `✈ ${pv.spec.name}` : pv.spec.name);
+    setHudText(ui.vehSpeed, `${Math.round(Math.abs(pv.speed) * 2.4)} MPH`);
     ui.vehSpeed.classList.toggle('boosting', isBoosting);
     if (ui.vehAlt) {
       ui.vehAlt.classList.toggle('hidden', !isFlyer);
-      if (isFlyer) ui.vehAlt.textContent = `ALT ${Math.max(0, Math.round(pv.pos.y - 0.85))}m · VTOL FLIGHT`;
+      if (isFlyer) setHudText(ui.vehAlt, `ALT ${Math.max(0, Math.round(pv.pos.y - 0.85))}m · VTOL FLIGHT`);
     }
     if (ui.vehFlightHint) ui.vehFlightHint.classList.toggle('hidden', !isFlyer);
     if (ui.btnFlyUp) {
       ui.btnFlyUp.classList.toggle('hidden', !isFlyer);
-      if (isFlyer) ui.btnFlyUp.textContent = 'UP ↑';
+      if (isFlyer) setHudText(ui.btnFlyUp, 'UP ↑');
     }
     if (ui.btnFlyDown) ui.btnFlyDown.classList.toggle('hidden', !isFlyer);
     const isTrickRideHud = !!pv.spec.isMicro && (pv.spec.microStyle === 'board' || pv.spec.microStyle === 'scoot');
     if (ui.btnFlyUp && isTrickRideHud) { ui.btnFlyUp.classList.remove('hidden'); if (ui.btnFlyUp.textContent !== 'JUMP') ui.btnFlyUp.textContent = 'JUMP'; }
     if (ui.btnFlyDown && isTrickRideHud) ui.btnFlyDown.classList.add('hidden');
-    ui.vehBoost.value = pv.boost * 100;
+    const nextBoost = pv.boost * 100;
+    if (prevHudStyle.vehBoost !== nextBoost) {
+      prevHudStyle.vehBoost = nextBoost;
+      ui.vehBoost.value = nextBoost;
+    }
     const hullRatio = pv.hp / pv.maxHp;
-    if (ui.vehHp) ui.vehHp.value = hullRatio * 100;
+    const nextVehHp = hullRatio * 100;
+    if (ui.vehHp && prevHudStyle.vehHp !== nextVehHp) {
+      prevHudStyle.vehHp = nextVehHp;
+      ui.vehHp.value = nextVehHp;
+    }
     if (ui.vehBoostLabel) {
       const label = hullRatio <= MIN_BOOST_HULL ? 'BOOST OFFLINE' : 'BOOST';
       if (ui.vehBoostLabel.textContent !== label) ui.vehBoostLabel.textContent = label;
     }
-    ui.radioName.textContent = audio.getStation().name;
+    setHudText(ui.radioName, audio.getStation().name);
   } else {
     ui.vehiclePanel.classList.add('hidden');
     if (ui.btnFlyUp) {
@@ -7126,7 +7387,7 @@ engine.runRenderLoop(() => {
       }
     }
   }
-  ui.interactPrompt.textContent = prompt;
+  setHudText(ui.interactPrompt, prompt);
   ui.interactPrompt.classList.toggle('hidden', !prompt);
 
   // Mission objective bar (+ mobile compact pill + distance meter)
@@ -7172,14 +7433,10 @@ engine.runRenderLoop(() => {
       missionBodyText = 'Open the map to replay a completed gig.';
     }
   }
-  ui.missionTitle.textContent = missionTitleText;
-  ui.missionText.textContent = missionBodyText;
-  if (ui.mobileMissionTitle) ui.mobileMissionTitle.textContent = missionTitleText;
-  if (ui.mobileObjective) {
-    ui.mobileObjective.textContent = objectiveDistanceM != null
-      ? `${missionBodyText}`
-      : missionBodyText;
-  }
+  setHudText(ui.missionTitle, missionTitleText);
+  setHudText(ui.missionText, missionBodyText);
+  setHudText(ui.mobileMissionTitle, missionTitleText);
+  setHudText(ui.mobileObjective, missionBodyText);
   if (ui.mobileMissionPill) ui.mobileMissionPill.classList.toggle('hidden', !state.started || state.mapOpen);
   if (ui.compass && objectiveDistanceM != null) {
     const bearing = Math.atan2(
@@ -7187,13 +7444,21 @@ engine.runRenderLoop(() => {
       (state.taxiJob ? state.taxiJob.spot.z : getActiveObjective()?.z || 0) - state.playerPos.z
     );
     const relative = bearing - state.playerYaw;
-    ui.compass.style.transform = `translate(-50%, -120%) rotate(${relative}rad)`;
-    ui.compass.style.opacity = state.playerVehicle ? '0.35' : '0.85';
+    const compassTransform = `translate(-50%, -120%) rotate(${relative.toFixed(3)}rad)`;
+    if (prevHudStyle.compassTransform !== compassTransform) {
+      prevHudStyle.compassTransform = compassTransform;
+      ui.compass.style.transform = compassTransform;
+    }
+    const compassOpacity = state.playerVehicle ? '0.35' : '0.85';
+    if (prevHudStyle.compassOpacity !== compassOpacity) {
+      prevHudStyle.compassOpacity = compassOpacity;
+      ui.compass.style.opacity = compassOpacity;
+    }
   }
 
-  // Minimap refresh (~20fps for crisp radar with zero overhead)
+  // Redraw the radar at the quality tier's minimap cadence.
   minimapTick += dt;
-  if (minimapTick >= 0.05) {
+  if (minimapTick >= activeProfile.minimapInterval) {
     minimapTick = 0;
     const roadInstruction = minimap.drawMinimap({
       playerPos: state.playerPos,
@@ -7201,7 +7466,7 @@ engine.runRenderLoop(() => {
       playerVehicle: state.playerVehicle,
       vehicles: vehicleMgr.vehicles,
       cops: charMgr.cops,
-      drones: [...(worldSys.drones || [])],
+      drones: worldSys.drones,
       wantedLevel: state.wanted,
       waypoint: wp,
       gunShops: GUN_SHOPS,
@@ -7218,10 +7483,17 @@ engine.runRenderLoop(() => {
   }
 
   scene.render();
+  lastFrameGenMs = performance.now() - frameStart;
+  lastFrameIntervalMs = frameSeconds * 1000;
+  const gov = qualityGov.recordFrame(lastFrameGenMs, lastFrameIntervalMs);
+  if (gov.changed) setRenderScale(gov.tier);
 });
 
 window.addEventListener('resize', () => {
+  renderScales = computePixelBudgetScales(window.devicePixelRatio || 1, window.innerWidth || 1280, window.innerHeight || 720);
+  engine.setHardwareScalingLevel(isSoftwareGL ? Math.max(2.0, renderScales[renderScaleIndex]) : renderScales[renderScaleIndex]);
   engine.resize();
+  framePacer.reset();
   resetRenderTiming();
 });
 
@@ -7290,10 +7562,19 @@ window.addEventListener('resize', () => {
     postGigCard.classList.remove('hidden');
   };
 
-  // Photo Mode
+  // Photo Mode — stills toolkit (FOV / exposure / roll / time / filters / grid).
+  // Sim keeps running (live world like the phone); canvas input is released so
+  // sliders and buttons are clickable. Esc / P / O / H are owned by the main
+  // keydown handler while state.photoOpen — no local key listener (no doubles).
   const photoHud = document.getElementById('photo-mode-hud');
+  const photoGrid = document.getElementById('photo-grid');
   const btnPhoto = document.getElementById('btn-photo');
   const photoFov = document.getElementById('photo-fov');
+  const photoExposure = document.getElementById('photo-exposure');
+  const photoRoll = document.getElementById('photo-roll');
+  const photoTime = document.getElementById('photo-time');
+  const photoTimeLiveBtn = document.getElementById('photo-time-live-btn');
+  const photoGridBtn = document.getElementById('photo-grid-btn');
   const photoFilterBtn = document.getElementById('photo-filter-btn');
   const photoHideBtn = document.getElementById('photo-hide-btn');
   const photoSnapBtn = document.getElementById('photo-snap-btn');
@@ -7302,25 +7583,121 @@ window.addEventListener('resize', () => {
     { name: 'NONE', css: 'none' },
     { name: 'NEON', css: 'contrast(1.22) saturate(1.45)' },
     { name: 'NOIR', css: 'grayscale(1) contrast(1.2)' },
-    { name: 'CYBER', css: 'sepia(0.45) hue-rotate(175deg) saturate(1.3)' }
+    { name: 'NOIR+', css: 'grayscale(1) contrast(1.45) brightness(1.08)' },
+    { name: 'CYBER', css: 'sepia(0.45) hue-rotate(175deg) saturate(1.3)' },
+    { name: 'SUNSET', css: 'sepia(0.5) saturate(1.6) hue-rotate(-25deg) contrast(1.1)' },
+    { name: 'TOXIC', css: 'hue-rotate(90deg) saturate(1.7) contrast(1.12)' },
+    { name: 'VHS', css: 'saturate(1.5) contrast(1.15) sepia(0.25)' }
   ];
   let photoFilterIdx = 0;
-  let photoActive = false;
+  function applyPhotoPreview() {
+    if (!canvas) return;
+    const parts = [];
+    if (Number.isFinite(state.photoExposure) && state.photoExposure !== 1) {
+      parts.push(`brightness(${state.photoExposure})`);
+    }
+    const f = PHOTO_FILTERS[photoFilterIdx];
+    if (f && f.css && f.css !== 'none') parts.push(f.css);
+    canvas.style.filter = parts.length ? parts.join(' ') : 'none';
+  }
+  function syncPhotoControls() {
+    if (photoFov) photoFov.value = String(Math.round(state.photoFovDeg));
+    if (photoExposure) photoExposure.value = String(Math.round(state.photoExposure * 100));
+    if (photoRoll) photoRoll.value = String(state.photoRoll);
+    if (photoTime && state.photoTime != null) {
+      photoTime.value = String((((state.photoTime * 24 + 6) % 24)).toFixed(2));
+    }
+    if (photoTime) photoTime.disabled = state.photoTime == null;
+    if (photoTimeLiveBtn) photoTimeLiveBtn.textContent = state.photoTime == null ? 'TIME: LIVE' : 'TIME: PINNED';
+    if (photoGridBtn) photoGridBtn.textContent = state.photoGrid ? 'GRID: ON' : 'GRID: OFF';
+    if (photoGrid) photoGrid.classList.toggle('hidden', !state.photoGrid);
+  }
   function togglePhotoMode(force) {
-    photoActive = typeof force === 'boolean' ? force : !photoActive;
-    if (photoHud) photoHud.classList.toggle('hidden', !photoActive);
-    if (!photoActive) {
+    const next = typeof force === 'boolean' ? force : !state.photoOpen;
+    if (next === state.photoOpen) return next;
+    if (next) {
+      // No photo over another fullscreen flow; close-out always allowed.
+      if (state.mapOpen || state.paused || state.helpOpen || state.phoneOpen ||
+          state.hypercubeOpen || state.dialogueOpen || state.showcaseOpen) {
+        showBanner('CLOSE THE OPEN PANEL FIRST — THEN STRIKE A POSE [O]', '#f97316', 2.2);
+        return state.photoOpen;
+      }
+      state.photoOpen = true;
+      // Start from the live frame: current lens + current sky.
+      state.photoFovDeg = Math.round((feel.camFov * 180) / Math.PI);
+      state.photoExposure = 1;
+      state.photoRoll = 0;
+      state.photoTime = null;
+      photoFilterIdx = 0;
+      if (photoFilterBtn) photoFilterBtn.textContent = 'FILTER: NONE';
+      // Free the mouse for sliders/buttons; stop look + fire, keep the world live.
+      if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
+      releaseGameplayInputs();
+      applyPhotoPreview();
+      syncPhotoControls();
+      if (photoHud) photoHud.classList.remove('hidden');
+      showBanner('PHOTO MODE · FOV / EXPO / ROLL / TIME / FILTER / GRID · SNAP SAVES PNG', '#22d3ee', 3.0);
+    } else {
+      state.photoOpen = false;
+      state.photoTime = null;
+      if (photoHud) photoHud.classList.add('hidden');
+      if (photoGrid) photoGrid.classList.add('hidden');
       document.body.classList.remove('photo-hide-ui');
       if (canvas) canvas.style.filter = 'none';
-      if (camera) camera.fov = 0.85;
+      // Lens eases back to gameplay on its own via feel.camFov.
     }
+    return state.photoOpen;
   }
+  // Exposed for the main keydown handler (Esc / P / O own photo mode while open).
+  window.GraveGainGame = window.GraveGainGame || {};
+  window.GraveGainGame.togglePhotoMode = togglePhotoMode;
   if (btnPhoto) btnPhoto.addEventListener('click', () => togglePhotoMode());
   if (photoExitBtn) photoExitBtn.addEventListener('click', () => togglePhotoMode(false));
   if (photoHideBtn) photoHideBtn.addEventListener('click', () => document.body.classList.toggle('photo-hide-ui'));
   if (photoFov) {
     photoFov.addEventListener('input', () => {
-      if (camera) camera.fov = (Number(photoFov.value) * Math.PI) / 180;
+      state.photoFovDeg = Math.max(20, Math.min(120, Number(photoFov.value) || 58));
+    });
+  }
+  if (photoExposure) {
+    photoExposure.addEventListener('input', () => {
+      state.photoExposure = Math.max(0.3, Math.min(2, (Number(photoExposure.value) || 100) / 100));
+      applyPhotoPreview();
+    });
+  }
+  if (photoRoll) {
+    photoRoll.addEventListener('input', () => {
+      state.photoRoll = Math.max(-15, Math.min(15, Number(photoRoll.value) || 0));
+    });
+  }
+  if (photoTime) {
+    photoTime.addEventListener('input', () => {
+      const h = Number(photoTime.value);
+      if (Number.isFinite(h)) state.photoTime = ((((h - 6) % 24) + 24) % 24) / 24;
+      if (photoTimeLiveBtn) photoTimeLiveBtn.textContent = 'TIME: PINNED';
+    });
+  }
+  if (photoTimeLiveBtn) {
+    photoTimeLiveBtn.addEventListener('click', () => {
+      if (state.photoTime == null) {
+        state.photoTime = state.dayPhase; // pin the current sky
+        if (photoTime) {
+          photoTime.disabled = false;
+          photoTime.value = String((((state.photoTime * 24 + 6) % 24)).toFixed(2));
+        }
+        photoTimeLiveBtn.textContent = 'TIME: PINNED';
+      } else {
+        state.photoTime = null; // resume the live day cycle
+        if (photoTime) photoTime.disabled = true;
+        photoTimeLiveBtn.textContent = 'TIME: LIVE';
+      }
+    });
+  }
+  if (photoGridBtn) {
+    photoGridBtn.addEventListener('click', () => {
+      state.photoGrid = !state.photoGrid;
+      if (photoGrid) photoGrid.classList.toggle('hidden', !state.photoGrid);
+      photoGridBtn.textContent = state.photoGrid ? 'GRID: ON' : 'GRID: OFF';
     });
   }
   if (photoFilterBtn) {
@@ -7328,24 +7705,37 @@ window.addEventListener('resize', () => {
       photoFilterIdx = (photoFilterIdx + 1) % PHOTO_FILTERS.length;
       const f = PHOTO_FILTERS[photoFilterIdx];
       photoFilterBtn.textContent = `FILTER: ${f.name}`;
-      if (canvas) canvas.style.filter = f.css;
+      applyPhotoPreview();
     });
   }
   if (photoSnapBtn && canvas) {
     photoSnapBtn.addEventListener('click', () => {
       try {
+        // Fresh frame into the drawing buffer first: preserveDrawingBuffer is
+        // off, so capture synchronously in this task or the PNG goes blank.
+        scene.render();
+        const out = document.createElement('canvas');
+        out.width = canvas.width;
+        out.height = canvas.height;
+        const ctx2d = out.getContext('2d');
+        const f = PHOTO_FILTERS[photoFilterIdx];
+        const parts = [];
+        if (Number.isFinite(state.photoExposure) && state.photoExposure !== 1) {
+          parts.push(`brightness(${state.photoExposure})`);
+        }
+        if (f && f.css && f.css !== 'none') parts.push(f.css);
+        try { ctx2d.filter = parts.length ? parts.join(' ') : 'none'; } catch { /* 2d filter unsupported */ }
+        ctx2d.drawImage(canvas, 0, 0);
         const a = document.createElement('a');
         a.download = `gravegain3dd-photo-${Date.now()}.png`;
-        a.href = canvas.toDataURL('image/png');
+        a.href = out.toDataURL('image/png');
         a.click();
-      } catch { /* ignore tainted canvas */ }
+        showBanner('PHOTO SNAPPED · SAVED TO DOWNLOADS', '#22c55e', 2.2);
+      } catch {
+        showBanner('SNAP FAILED — TRY AGAIN', '#f87171', 2.2);
+      }
     });
   }
-  window.addEventListener('keydown', (e) => {
-    // P is pause-only (main keydown handler); photo mode is button-only via #btn-photo.
-    if (e.key === 'Escape' && photoActive) togglePhotoMode(false);
-    if (e.key.toLowerCase() === 'h' && photoActive) document.body.classList.toggle('photo-hide-ui');
-  });
 
   // Fast-Travel on M Map (Shift+Click or Double-Click)
   const fullMapCanvas = document.getElementById('fullmap-canvas');

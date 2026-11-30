@@ -192,6 +192,7 @@ export function createWorldSystems(scene, city = null) {
     spot.diffuse = new BABYLON.Color3(1.0, 0.22, 0.2);
     spot.specular = new BABYLON.Color3(0.9, 0.85, 0.85);
     spot.intensity = 0;
+    spot.setEnabled(false);
 
     root.setEnabled(false);
     drones.push({
@@ -1067,7 +1068,10 @@ export function createWorldSystems(scene, city = null) {
     for (let i = 0; i < drones.length; i++) {
       const d = drones[i];
       if (!d.active) {
-        if (d.spot) d.spot.intensity = 0;
+        if (d.spot) {
+          d.spot.intensity = 0;
+          if (d.spot.isEnabled?.()) d.spot.setEnabled(false);
+        }
         if (activeDrones < desiredDrones) {
           d.active = true;
           d.hp = 70 + wantedLevel * 12;
@@ -1088,7 +1092,10 @@ export function createWorldSystems(scene, city = null) {
       if (desiredDrones === 0) {
         d.active = false;
         d.root.setEnabled(false);
-        if (d.spot) d.spot.intensity = 0;
+        if (d.spot) {
+          d.spot.intensity = 0;
+          if (d.spot.isEnabled?.()) d.spot.setEnabled(false);
+        }
         continue;
       }
       const orbitR = heatState === 'pursuit' ? 16 + i * 1.5 : 22 + i * 2;
@@ -1121,16 +1128,23 @@ export function createWorldSystems(scene, city = null) {
       if (d.spot && useDroneSpots) {
         const night = heatState === 'pursuit' || heatState === 'search';
         const spotPow = night ? (0.35 + wantedLevel * 0.22) * (0.4 + Math.min(1, 55 / Math.max(10, distH))) : 0;
-        d.spot.intensity = spotPow * (0.85 + beamHeat * 0.25);
-        d.spot.position.set(d.pos.x, d.pos.y - 0.4, d.pos.z);
-        const tx = playerPos.x - d.pos.x;
-        const ty = (playerPos.y + 0.6) - d.pos.y;
-        const tz = playerPos.z - d.pos.z;
-        const len = Math.hypot(tx, ty, tz) || 1;
-        d.spot.direction.set(tx / len, ty / len, tz / len);
-        d.spot.angle = heatState === 'pursuit' ? Math.PI / 4.5 : Math.PI / 5.2;
+        const nextIntensity = spotPow * (0.85 + beamHeat * 0.25);
+        d.spot.intensity = nextIntensity;
+        if (nextIntensity > 0.005) {
+          if (!d.spot.isEnabled?.()) d.spot.setEnabled(true);
+          d.spot.position.set(d.pos.x, d.pos.y - 0.4, d.pos.z);
+          const tx = playerPos.x - d.pos.x;
+          const ty = (playerPos.y + 0.6) - d.pos.y;
+          const tz = playerPos.z - d.pos.z;
+          const len = Math.hypot(tx, ty, tz) || 1;
+          d.spot.direction.set(tx / len, ty / len, tz / len);
+          d.spot.angle = heatState === 'pursuit' ? Math.PI / 4.5 : Math.PI / 5.2;
+        } else if (d.spot.isEnabled?.()) {
+          d.spot.setEnabled(false);
+        }
       } else if (d.spot) {
         d.spot.intensity = 0;
+        if (d.spot.isEnabled?.()) d.spot.setEnabled(false);
       }
 
       d.fireCd -= dt;

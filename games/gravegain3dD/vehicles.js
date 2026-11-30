@@ -1,6 +1,7 @@
 // GraveGain3dD: Futuristic DC Vehicles, Arcade Open-World Driving Physics & AI Traffic
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS, NEON_OPTIONS } from './city-data.js';
+import { createVolumetricHeadlights } from './volumetric-headlights.js';
 
 // ---- Garage customization integration (main.js hooks; do not remove exports) ----
 // Save: prefer vehiclePersistKey(v) over numeric v.id; store serializeGarageBlob(v) per uid
@@ -503,9 +504,7 @@ function getVehicleContact(a, b, aForward, bForward) {
   if (a.pos.y >= b.pos.y + b.spec.h + 0.3 || b.pos.y >= a.pos.y + a.spec.h + 0.3) return null;
   const dx = b.pos.x - a.pos.x;
   const dz = b.pos.z - a.pos.z;
-  const aRadius = Math.hypot(a.spec.l, a.spec.w) * 0.5;
-  const bRadius = Math.hypot(b.spec.l, b.spec.w) * 0.5;
-  if (dx * dx + dz * dz >= (aRadius + bRadius) ** 2) return null;
+  if (dx * dx + dz * dz >= (aForward.radius + bForward.radius) ** 2) return null;
 
   _contactAxes[0].x = aForward.x;  _contactAxes[0].z = aForward.z;
   _contactAxes[1].x = aForward.z;  _contactAxes[1].z = -aForward.x;
@@ -540,6 +539,8 @@ function getVehicleContact(a, b, aForward, bForward) {
 export function createVehicleManager(scene, city) {
   const { nodes } = buildRoadGraph();
   const vehicles = [];
+  const volumetricHeadlights = createVolumetricHeadlights(scene);
+  let vehFrame = 0;
 
   const mkMat = (name, diff, emis = [0, 0, 0]) => {
     const m = new BABYLON.StandardMaterial(name, scene);
@@ -613,10 +614,6 @@ export function createVehicleManager(scene, city) {
     let wheelSrc = null;
     for (const sx of [-1, 1]) {
       part(BABYLON.MeshBuilder.CreateBox('hl', { width: 0.48, height: 0.18, depth: 0.1 }, scene), headMat, sx * (spec.w * 0.34), spec.h * 0.46, spec.l * 0.505);
-      // Ground headlight glow strip projecting in front of regular ground vehicles
-      if (!spec.canFly) {
-        part(BABYLON.MeshBuilder.CreateBox('hlg', { width: 0.82, height: 0.02, depth: 3.3 }, scene), headGlowMat, sx * (spec.w * 0.33), 0.05, spec.l * 0.5 + 1.75);
-      }
       const tl = part(BABYLON.MeshBuilder.CreateBox('tl', { width: 0.52, height: 0.18, depth: 0.1 }, scene), tailMat, sx * (spec.w * 0.34), spec.h * 0.48, -spec.l * 0.505);
       tailLights.push(tl);
 
@@ -1426,6 +1423,8 @@ export function createVehicleManager(scene, city) {
       airPitch: 0,
       airRoll: 0,
       bumpCd: 0,
+      ramCd: 0, // PIT-hit cooldown vs on-foot player
+      dismountCd: 0, // driver-exit cooldown after a dismount
       cruiseY: (spec.cruiseY || 24) + (vehicles.length % 3) * 4.5,
       hoverPhase: vehicles.length * 1.37,
       // Micro-only smoothed state (unused by cars; additive numeric fields).
@@ -1745,6 +1744,7 @@ export function createVehicleManager(scene, city) {
   }
 
   function update(dt, t, playerPos, playerVehicle, controls, wantedLevel, onStunt, onHitWall, onLand, onHitVehicle, roadWetness = 0, civilians = [], hooks = {}) {
+    vehFrame++;
     if (hooks) {
       if (typeof hooks.onVehicleDamaged === 'function') onVehicleDamagedCb = hooks.onVehicleDamaged;
       if (hooks.audio) audioHook = hooks.audio;
@@ -1760,9 +1760,22 @@ export function createVehicleManager(scene, city) {
     damageMat.emissiveColor.set(0.68 + dmgPulse * 0.42, 0.18 + dmgPulse * 0.18, 0.02 + dmgPulse * 0.03);
     damageMat.alpha = 0.48 + dmgPulse * 0.34;
 
+    const visualRange = hooks.vehicleVisualRange ?? 250;
+    const view = hooks.viewPosition ?? playerPos;
+    // Staggered dispatch: only a few interceptors join the chase at once, so
+    // the first crime pulls 1-2 units instead of the whole fleet. Slots free
+    // up when a chaser dismounts, is stolen, or heat drops.
+    const maxChasers = wantedLevel >= 5 ? 8 : wantedLevel >= 4 ? 6 : wantedLevel >= 3 ? 4 : wantedLevel === 2 ? 2 : 1;
+    let chaserCount = 0;
+    for (const v of vehicles) if (v.chaser && v.driver === 'police') chaserCount++;
     for (const v of vehicles) {
       const fromX = v.pos.x;
       const fromZ = v.pos.z;
+      const distanceSq = (fromX - view.x) ** 2 + (fromZ - view.z) ** 2;
+      const visible = v.root.isEnabled();
+      const renderRange = visualRange + (v.spec.canFly ? 75 : 0) + (visible ? 25 : 0);
+      const renderNear = v === playerVehicle || distanceSq <= renderRange ** 2;
+      if (renderNear !== visible) v.root.setEnabled(renderNear);
       let isBoosting = false;
       const hullRatio = v.hp / v.maxHp;
       const engineWear = Math.max(0, Math.min(1, (0.60 - hullRatio) / 0.60));
@@ -1775,7 +1788,17 @@ export function createVehicleManager(scene, city) {
       v.isBoosting = false;
 
       // Police / taxi / alarm strobes (Slice 2 shared callback).
-      animateEmergencyLights(v, t, wantedLevel);
+      if (renderNear) animateEmergencyLights(v, t, wantedLevel);
+
+      let stepDt = dt;
+      if (!renderNear && v !== playerVehicle && !v.chaser && !v.isRampTruck) {
+        v._simAccum = (v._simAccum || 0) + dt;
+        if (((vehFrame + (v.id | 0)) & 3) !== 0) continue;
+        stepDt = Math.min(0.16, v._simAccum);
+        v._simAccum = 0;
+      } else {
+        v._simAccum = 0;
+      }
 
       if (v === playerVehicle && v.spec.canFly) {
         // ---- PLAYER FLYING CAR (VTOL SPINNER) 3D ARCADE FLIGHT PHYSICS ----
@@ -1783,8 +1806,28 @@ export function createVehicleManager(scene, city) {
         if (controls.toggleSiren) toggleSiren(v);
         if (controls.toggleHeadlights) toggleHeadlights(v);
         let throttle = (controls.forward ? 1 : 0) - (controls.back ? 1 : 0);
-        const steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+        let steer = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
         let climb = (controls.ascend ? 1 : 0) - (controls.descend ? 1 : 0);
+        if (controls.forward || controls.back || controls.left || controls.right ||
+            controls.ascend || controls.descend || v.autopilot) v.clickFlightTarget = null;
+        const target = v.clickFlightTarget;
+        let targetSpeed = 0;
+        if (target) {
+          const dx = target.x - v.pos.x, dz = target.z - v.pos.z;
+          const distance = Math.hypot(dx, dz);
+          const altitudeError = target.y - v.pos.y;
+          if (distance < 2.5 && Math.abs(altitudeError) < 0.75 && Math.abs(v.speed) < 2 && Math.abs(v.vy) < 2) {
+            v.clickFlightTarget = null;
+          } else {
+            if (distance >= 2.5) {
+              const yawError = Math.atan2(dx, dz) - v.rotY;
+              const turn = Math.atan2(Math.sin(yawError), Math.cos(yawError));
+              steer = Math.max(-1, Math.min(1, turn * 2));
+              targetSpeed = Math.min(26, Math.max(0, distance - 1.8) * 2.2) * Math.max(0, Math.cos(turn * 1.5));
+            }
+            climb = Math.max(-1, Math.min(1, (altitudeError - v.vy * 0.18) * 0.2));
+          }
+        }
         if (v.autopilot) {
           if (throttle === 0 && steer === 0 && climb === 0) {
             throttle = 0.65;
@@ -1809,7 +1852,10 @@ export function createVehicleManager(scene, city) {
         const maxSpd = EFFFLY.maxSpeed * speedFactorFromHull * (boosting ? TURBO.flyBoostSpeed : 1.0);
         const acc = EFFFLY.accel * powerFactorFromHull * (boosting ? TURBO.flyBoostAccel : 1.0);
 
-        if (throttle > 0) {
+        if (target) {
+          const change = Math.max(-acc * dt, Math.min(acc * dt, Math.min(targetSpeed, maxSpd) - v.speed));
+          v.speed += change;
+        } else if (throttle > 0) {
           v.speed = Math.min(maxSpd, v.speed + acc * dt);
         } else if (throttle < 0) {
           v.speed = Math.max(-EFFFLY.maxSpeed * speedFactorFromHull * 0.42, v.speed - acc * 1.15 * dt);
@@ -1843,6 +1889,7 @@ export function createVehicleManager(scene, city) {
         v.pos.x = Math.max(WORLD_BOUNDS.minX + 6, Math.min(WORLD_BOUNDS.maxX - 6, v.pos.x));
         v.pos.z = Math.max(WORLD_BOUNDS.minZ + 6, Math.min(WORLD_BOUNDS.maxZ - 6, v.pos.z));
         if (city.resolveCircleMotion(v.pos, fromX, fromZ, 2.3, bodyHeight, worldCollision)) {
+          v.clickFlightTarget = null;
           const hitSpd = Math.abs(v.speed);
           if (hitSpd > 10 && onHitWall) onHitWall(hitSpd);
           v.speed *= -0.25;
@@ -1851,7 +1898,8 @@ export function createVehicleManager(scene, city) {
 
         // Vertical VTOL Thrusters + Automatic Altitude Hold
         const fromY = v.pos.y;
-        const targetVy = climb > 0 ? (boosting ? 28 : 20) * speedFactorFromHull : climb < 0 ? -19 : 0;
+        const targetVy = (climb > 0 ? (boosting ? 28 : 20) * speedFactorFromHull : climb < 0 ? -19 : 0) *
+          (target ? Math.abs(climb) : 1);
         v.vy += (targetVy - v.vy) * Math.min(1, dt * (climb !== 0 ? 6.5 : 5.5));
         v.pos.y += v.vy * dt;
 
@@ -2235,13 +2283,27 @@ export function createVehicleManager(scene, city) {
         v.root.rotation.y = v.rotY;
       } else if (v.driver === 'ai' || v.driver === 'police') {
         // ---- AI TRAFFIC & POLICE INTERCEPTORS (GROUND & FLYING) ----
-        const chasing = v.driver === 'police' && wantedLevel >= (v.spec.canFly ? 3 : 2);
+        const wantsChase = v.driver === 'police' && wantedLevel >= (v.spec.canFly ? 3 : 2);
+        if (wantsChase && !v.chaser && chaserCount < maxChasers) {
+          v.chaser = true;
+          v.chaseDelay = 2 + Math.random() * 3; // dispatch beat, not instant
+          chaserCount++;
+        }
+        if (!wantsChase && v.chaser) { v.chaser = false; v.chaseDelay = 0; }
+        if (v.chaser) v.chaseDelay = Math.max(0, (v.chaseDelay || 0) - dt);
+        const chasing = !!v.chaser && (v.chaseDelay || 0) <= 0 && wantsChase;
         let tx, tz, desiredSpeed;
         let signalBraking = false;
         if (chasing) {
           tx = playerPos.x;
           tz = playerPos.z;
           desiredSpeed = v.spec.canFly ? Math.min(54, 28 + wantedLevel * 5) : Math.min(44, 24 + wantedLevel * 5);
+          if (!v.spec.canFly && !playerVehicle && Math.abs(playerPos.y - v.pos.y) < 2.2) {
+            // Pull up short of an on-foot player: the ram below or the
+            // dismount resolves it instead of circling through them.
+            const pdist = Math.hypot(playerPos.x - v.pos.x, playerPos.z - v.pos.z);
+            if (pdist < 12) desiredSpeed = 0;
+          }
         } else {
           if (!v.targetNode) pickNearestNode(v);
           const node = v.targetNode;
@@ -2249,7 +2311,7 @@ export function createVehicleManager(scene, city) {
           tx = node.x + (lane?.offsetX ?? 0);
           tz = node.z + (lane?.offsetZ ?? 0);
           desiredSpeed = v.spec.canFly ? 25 : 16;
-          if (v.panicTimer > 0) v.panicTimer = Math.max(0, v.panicTimer - dt);
+          if (v.panicTimer > 0) v.panicTimer = Math.max(0, v.panicTimer - stepDt);
           const panicking = v.panicTimer > 0;
           if (panicking) desiredSpeed *= 1.5;
           if (lane && !panicking && city.hasTrafficSignal(node.x, node.z)) {
@@ -2282,7 +2344,7 @@ export function createVehicleManager(scene, city) {
           // Slice 2: overtake a stalled leader (<4 m/s for 5s+) via the adjacent
           // lane (mirrored getTrafficLane offset), when that lane reads clear.
           if (lane && v.overtakeT <= 0) {
-            if (v.leadSpeed < OVERTAKE_LEADER_SPEED && v.speed < OVERTAKE_LEADER_SPEED) v.overtakeWait += dt;
+            if (v.leadSpeed < OVERTAKE_LEADER_SPEED && v.speed < OVERTAKE_LEADER_SPEED) v.overtakeWait += stepDt;
             else v.overtakeWait = 0;
             if (v.overtakeWait > OVERTAKE_WAIT_TIME) {
               const ax = v.pos.x - lane.offsetX * 2;
@@ -2306,7 +2368,7 @@ export function createVehicleManager(scene, city) {
             }
           }
           if (lane && v.overtakeT > 0) {
-            v.overtakeT -= dt;
+            v.overtakeT -= stepDt;
             tx -= lane.offsetX * 2;
             tz -= lane.offsetZ * 2;
           }
@@ -2327,7 +2389,7 @@ export function createVehicleManager(scene, city) {
           // Queue honks are local to the player and share the ambience cooldown.
           const queued = desiredSpeed < 1.5 && v.speed < 1.5;
           if (queued) {
-            v.honkTimer -= dt;
+            v.honkTimer -= stepDt;
             if (v.honkTimer <= 0) {
               v.honkTimer = HONK_INTERVAL;
               const ah = audioHook || hooks.audio;
@@ -2338,49 +2400,71 @@ export function createVehicleManager(scene, city) {
           }
         }
         isBraking = desiredSpeed < v.speed - 2.5 || (signalBraking && desiredSpeed < 0.5);
-        const turnDelta = Math.max(-2.4 * dt, Math.min(2.4 * dt, diff * 3.5 * dt));
+        const turnDelta = Math.max(-2.4 * stepDt, Math.min(2.4 * stepDt, diff * 3.5 * stepDt));
         v.rotY += turnDelta;
         v.steerVis = Math.max(-0.5, Math.min(0.5, diff * 0.6));
 
         const speedResponse = signalBraking && desiredSpeed < v.speed ? 8 : 3;
-        v.speed += (desiredSpeed - v.speed) * Math.min(1, dt * speedResponse);
-        v.pos.x += Math.sin(v.rotY) * v.speed * dt;
-        v.pos.z += Math.cos(v.rotY) * v.speed * dt;
+        v.speed += (desiredSpeed - v.speed) * Math.min(1, stepDt * speedResponse);
+        v.pos.x += Math.sin(v.rotY) * v.speed * stepDt;
+        v.pos.z += Math.cos(v.rotY) * v.speed * stepDt;
 
         if (v.spec.canFly) {
           const targetY = chasing
             ? Math.max(10, playerPos.y + 4.5)
             : v.cruiseY + Math.sin(t * 1.15 + v.hoverPhase) * 1.4;
-          v.pos.y += (targetY - v.pos.y) * Math.min(1, dt * 2.2);
+          v.pos.y += (targetY - v.pos.y) * Math.min(1, stepDt * 2.2);
           if (city.resolveCircleMotion(v.pos, fromX, fromZ, 2.3, 2.0, worldCollision)) {
-            v.pos.y += 8 * dt;
-            v.rotY += 0.7 * dt;
+            v.pos.y += 8 * stepDt;
+            v.rotY += 0.7 * stepDt;
           }
           const bank = Math.max(-0.28, Math.min(0.28, -diff * 0.35));
           v.root.position.copyFrom(v.pos);
           v.root.rotation.set(0.03, v.rotY, bank);
         } else {
-          settleGroundVehicle(v, dt);
+          settleGroundVehicle(v, stepDt);
           if (city.resolveCircleMotion(v.pos, fromX, fromZ, 2.2, 2.2, worldCollision)) {
-            v.rotY += 0.8 * dt;
+            v.rotY += 0.8 * stepDt;
             v.speed *= 0.5;
           }
           v.root.position.copyFrom(v.pos);
           v.root.rotation.set(0, v.rotY, 0);
         }
+
+        // Metro-Sec PIT + dismount: a chasing ground interceptor connects with
+        // an on-foot player at speed, then stops and sends the driver out on
+        // foot instead of ghosting through them forever.
+        v.ramCd = Math.max(0, (v.ramCd || 0) - stepDt);
+        v.dismountCd = Math.max(0, (v.dismountCd || 0) - stepDt);
+        if (v.driver === 'police' && chasing && !v.spec.canFly && !playerVehicle &&
+            Math.abs(playerPos.y - v.pos.y) < 2.2) {
+          const pdx = playerPos.x - v.pos.x;
+          const pdz = playerPos.z - v.pos.z;
+          const pdist = Math.hypot(pdx, pdz);
+          if (pdist < 2.6 && v.ramCd <= 0 && Math.abs(v.speed) > 4) {
+            v.ramCd = 1.2;
+            hooks.onPoliceRam?.(v, Math.abs(v.speed));
+            v.speed *= 0.3;
+          } else if (pdist < 11 && Math.abs(v.speed) < 4 && v.dismountCd <= 0) {
+            v.dismountCd = 25;
+            v.driver = null;
+            v.speed = 0;
+            hooks.onPoliceDismount?.(v);
+          }
+        }
       } else {
         // Parked / empty vehicle coasts to a halt (flying cars gently auto-land & hover!)
-        v.speed *= Math.pow(0.15, dt);
+        v.speed *= Math.pow(0.15, stepDt);
         if (Math.abs(v.speed) > 0.15) {
-          v.pos.x += Math.sin(v.rotY) * v.speed * dt;
-          v.pos.z += Math.cos(v.rotY) * v.speed * dt;
+          v.pos.x += Math.sin(v.rotY) * v.speed * stepDt;
+          v.pos.z += Math.cos(v.rotY) * v.speed * stepDt;
           city.resolveCircleMotion(v.pos, fromX, fromZ, 2.2, 2.2, worldCollision);
         }
         if (v.spec.canFly) {
           const surfaceY = city.getSurfaceHeight(v.pos.x, v.pos.z, v.pos.y - hoverClearance, 1.8, 0.02);
           const restY = surfaceY + hoverClearance;
           if (v.pos.y > restY + 0.05) {
-            v.pos.y = Math.max(restY, v.pos.y - 7.5 * dt);
+            v.pos.y = Math.max(restY, v.pos.y - 7.5 * stepDt);
           } else {
             v.pos.y = restY;
           }
@@ -2388,13 +2472,15 @@ export function createVehicleManager(scene, city) {
           v.airborne = !v.grounded;
           const bob = Math.sin(t * 2.8 + v.hoverPhase) * 0.11;
           v.root.position.set(v.pos.x, v.pos.y + bob, v.pos.z);
-          v.root.rotation.x *= Math.pow(0.1, dt);
-          v.root.rotation.z *= Math.pow(0.1, dt);
+          v.root.rotation.x *= Math.pow(0.1, stepDt);
+          v.root.rotation.z *= Math.pow(0.1, stepDt);
         } else if (Math.abs(v.speed) > 0.15 || !v.grounded) {
-          settleGroundVehicle(v, dt);
+          settleGroundVehicle(v, stepDt);
           v.root.position.copyFrom(v.pos);
         }
       }
+
+      if (!renderNear) continue;
 
       // ---- VTOL Hover-Pod Repulsor Pulse (Flying Cars) ----
       if (v.hoverPods && v.hoverPods.length) {
@@ -2442,8 +2528,8 @@ export function createVehicleManager(scene, city) {
       }
 
       // ---- Slice 2: wheel spin + front steering yaw (instanced mag-pods) ----
-      if (v.wheels && v.wheels.length) {
-        const spin = (v.speed / 0.36) * dt;
+      if (v.wheels && v.wheels.length && (distanceSq <= 9025 || ((vehFrame + (v.id | 0)) & 1) === 0)) {
+        const spin = (v.speed / 0.36) * (distanceSq <= 9025 ? dt : dt * 2);
         for (const w of v.wheels) {
           w.mesh.rotate(BABYLON.Axis.Y, spin, BABYLON.Space.LOCAL);
           if (w.front) w.pivot.rotation.y = v.steerVis || 0;
@@ -2582,10 +2668,12 @@ export function createVehicleManager(scene, city) {
     }
 
     // Resolve vehicle contacts along the shallowest overlapping axis (zero-alloc).
-    while (_headings.length < vehicles.length) _headings.push({ x: 0, z: 0 });
+    while (_headings.length < vehicles.length) _headings.push({ x: 0, z: 0, radius: 0 });
     for (let i = 0; i < vehicles.length; i++) {
-      _headings[i].x = Math.sin(vehicles[i].rotY);
-      _headings[i].z = Math.cos(vehicles[i].rotY);
+      const { rotY, spec } = vehicles[i];
+      _headings[i].x = Math.sin(rotY);
+      _headings[i].z = Math.cos(rotY);
+      _headings[i].radius = Math.hypot(spec.l, spec.w) * 0.5;
     }
     for (let i = 0; i < vehicles.length; i++) {
       const a = vehicles[i];
@@ -2611,7 +2699,44 @@ export function createVehicleManager(scene, city) {
         b.root.position.x = b.pos.x;
         b.root.position.z = b.pos.z;
 
-        if (a !== playerVehicle && b !== playerVehicle) continue;
+        if (a !== playerVehicle && b !== playerVehicle) {
+          // AI-vs-AI crash physics: interceptors piling into each other (or
+          // traffic) bounce, spin, and take hull damage like everything else.
+          if (Math.abs(a.pos.y - b.pos.y) < 3) {
+            const avx = fa.x * a.speed, avz = fa.z * a.speed;
+            const bvx = fb.x * b.speed, bvz = fb.z * b.speed;
+            const closing = (avx - bvx) * nx + (avz - bvz) * nz;
+            if (closing > 0.5 && (a.bumpCd <= 0 || b.bumpCd <= 0)) {
+              const rest = 0.25;
+              const an = avx * nx + avz * nz;
+              const bn = bvx * nx + bvz * nz;
+              const an2 = (an * (massA - rest * massB) + bn * massB * (1 + rest)) / (massA + massB);
+              const bn2 = (bn * (massB - rest * massA) + an * massA * (1 + rest)) / (massA + massB);
+              a.speed += (fa.x * nx + fa.z * nz) * (an2 - an);
+              b.speed += (fb.x * nx + fb.z * nz) * (bn2 - bn);
+              // Spin-out kick from the tangential component (deterministic side).
+              const tang = (avx - bvx) * nz - (avz - bvz) * nx;
+              const kick = Math.min(1.1, closing * 0.04) * (tang >= 0 ? 1 : -1);
+              a.rotY -= kick * shareA;
+              b.rotY += kick * shareB;
+              a.bumpCd = b.bumpCd = 0.3;
+              if (closing > 12) {
+                const dmg = Math.round((closing - 10) * 0.9);
+                emitVehicleDamaged(a, dmg, 'ai-crash');
+                emitVehicleDamaged(b, dmg, 'ai-crash');
+              }
+              const mdx = contactX - playerPos.x, mdz = contactZ - playerPos.z;
+              if (mdx * mdx + mdz * mdz < 3600) {
+                const ah3 = audioHook || hooks.audio;
+                ah3?.playCrash?.(Math.min(1, closing / 24));
+                if (worldSysHook && typeof worldSysHook.spawnSparks === 'function' && closing > 8) {
+                  worldSysHook.spawnSparks({ x: contactX, y: Math.max(a.pos.y, b.pos.y) + 0.7, z: contactZ }, 'fire', 5);
+                }
+              }
+            }
+          }
+          continue;
+        }
         const avx = a === playerVehicle ? a.vel.x : fa.x * a.speed;
         const avz = a === playerVehicle ? a.vel.z : fa.z * a.speed;
         const bvx = b === playerVehicle ? b.vel.x : fb.x * b.speed;
@@ -2672,33 +2797,45 @@ export function createVehicleManager(scene, city) {
   const beamOrigin = new BABYLON.Vector3();
   const beamTarget = new BABYLON.Vector3();
 
-  function updateHeadlights(vehicle, dayPhase, stormCover) {
+  function updateHeadlights(vehicle, dayPhase, stormCover, opts = {}) {
     const daylight = Math.max(0, Math.min(1, (Math.sin(dayPhase * Math.PI * 2) + 0.25) / 1.1));
     const intensity = Math.min(1, (1 - daylight) ** 1.5 + stormCover * 0.38);
-    if (!vehicle || vehicle.spec.canFly || !vehicle.grounded || intensity < 0.025) {
-      headlightBeam.setEnabled(false);
-      return;
+    let playerBeamDist = null;
+    if (!vehicle || vehicle.spec.canFly || !vehicle.grounded || intensity < 0.025 || vehicle.headlightsOn === false) {
+      if (headlightBeam.isEnabled()) headlightBeam.setEnabled(false);
+    } else {
+      const dx = Math.sin(vehicle.rotY);
+      const dz = Math.cos(vehicle.rotY);
+      const length = 22 + Math.min(Math.abs(vehicle.speed) * 0.16, 7);
+      const startX = vehicle.pos.x + dx * vehicle.spec.l * 0.53;
+      const startZ = vehicle.pos.z + dz * vehicle.spec.l * 0.53;
+      beamOrigin.set(startX, vehicle.pos.y + 0.52, startZ);
+      beamTarget.set(startX + dx * length, beamOrigin.y, startZ + dz * length);
+      const clear = city.raycastOcclusion(beamOrigin, beamTarget, 0.25, false);
+      const distance = Math.hypot(clear.x - startX, clear.z - startZ);
+      playerBeamDist = distance;
+      if (distance < 0.5) {
+        if (headlightBeam.isEnabled()) headlightBeam.setEnabled(false);
+      } else {
+        const surface = city.getSurfaceHeight(startX, startZ, vehicle.pos.y + 0.25, 0.3);
+        const endSurface = city.getSurfaceHeight(clear.x, clear.z, vehicle.pos.y + 0.25, 0.3);
+        headlightBeam.position.set(startX, Math.max(0.20, surface + 0.035, vehicle.pos.y + 0.015), startZ);
+        headlightBeam.rotation.set(-Math.atan2(endSurface - surface, distance), vehicle.rotY, 0);
+        headlightBeam.scaling.set(Math.min(5.1, 1.9 + distance * 0.13), 1, distance);
+        beamMaterial.alpha = intensity * 0.5;
+        if (!headlightBeam.isEnabled()) headlightBeam.setEnabled(true);
+      }
     }
-    const dx = Math.sin(vehicle.rotY);
-    const dz = Math.cos(vehicle.rotY);
-    const length = 22 + Math.min(Math.abs(vehicle.speed) * 0.16, 7);
-    const startX = vehicle.pos.x + dx * vehicle.spec.l * 0.53;
-    const startZ = vehicle.pos.z + dz * vehicle.spec.l * 0.53;
-    beamOrigin.set(startX, vehicle.pos.y + 0.52, startZ);
-    beamTarget.set(startX + dx * length, beamOrigin.y, startZ + dz * length);
-    const clear = city.raycastOcclusion(beamOrigin, beamTarget, 0.25, false);
-    const distance = Math.hypot(clear.x - startX, clear.z - startZ);
-    if (distance < 0.5) {
-      headlightBeam.setEnabled(false);
-      return;
-    }
-    const surface = city.getSurfaceHeight(startX, startZ, vehicle.pos.y + 0.25, 0.3);
-    const endSurface = city.getSurfaceHeight(clear.x, clear.z, vehicle.pos.y + 0.25, 0.3);
-    headlightBeam.position.set(startX, Math.max(0.20, surface + 0.035, vehicle.pos.y + 0.015), startZ);
-    headlightBeam.rotation.set(-Math.atan2(endSurface - surface, distance), vehicle.rotY, 0);
-    headlightBeam.scaling.set(Math.min(5.1, 1.9 + distance * 0.13), 1, distance);
-    beamMaterial.alpha = intensity * 0.5;
-    headlightBeam.setEnabled(true);
+    volumetricHeadlights.update(
+      vehicles,
+      vehicle,
+      opts?.viewPos || vehicle?.pos || null,
+      dayPhase,
+      stormCover,
+      opts?.districtHaze || 0,
+      opts?.quality || {},
+      playerBeamDist
+    );
   }
 
   function findNearestVehicle(pos, maxDist = 7.5) {
@@ -2756,6 +2893,7 @@ export function createVehicleManager(scene, city) {
     bailOut,
     update,
     updateHeadlights,
+    getVolumetricHeadlightStats: () => volumetricHeadlights.getStats(),
     findNearestVehicle
   };
 }

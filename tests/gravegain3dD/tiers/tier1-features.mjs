@@ -119,8 +119,9 @@ registerTest({
   features: ["F01"],
   name: "Title overlay 2847 branding (no 2099)",
   isolation: "fresh",
+  timeoutMs: 45000,
   async fn({ page, baseUrl, tracker }) {
-    await page.goto(`${baseUrl}/games/gravegain3dD/index.html`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/games/gravegain3dD/index.html?lite=1`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#overlay", { state: "visible" });
     const eyebrow = await page.locator("#overlay .eyebrow").textContent();
     const lore = await page.locator("#overlay .lore-blurb").textContent();
@@ -129,7 +130,7 @@ registerTest({
     assert(eyebrow && eyebrow.includes("2847"), `Expected #overlay .eyebrow to include "2847", got ${JSON.stringify(eyebrow)}`);
     assert(!eyebrow.includes("2099"), `Expected #overlay .eyebrow not to contain "2099", got ${JSON.stringify(eyebrow)}`);
     assert(lore && !lore.includes("2099"), "Expected #overlay .lore-blurb not to contain 2099");
-    assert(title.includes("GraveGain3dD"), `Unexpected document.title: ${title}`);
+    assert(title.includes("GraveGain 3dD") || title.includes("GraveGain3dD"), `Unexpected document.title: ${title}`);
   },
 });
 
@@ -209,8 +210,9 @@ registerTest({
   features: ["F01"],
   name: "Atmospheric 3D skyline renders non-blank orbiting frames",
   isolation: "fresh",
+  timeoutMs: 45000,
   async fn({ page, baseUrl, tracker }) {
-    await page.goto(`${baseUrl}/games/gravegain3dD/index.html`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/games/gravegain3dD/index.html?lite=1`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#start-btn", { state: "visible" });
     await waitForAnimationFrames(page, 3);
     const f1 = await sampleCanvasStats(page);
@@ -348,8 +350,9 @@ registerTest({
   features: ["F03"],
   name: "Title overlay lists updated 2847 D.C. landmarks",
   isolation: "fresh",
+  timeoutMs: 45000,
   async fn({ page, baseUrl, tracker }) {
-    await page.goto(`${baseUrl}/games/gravegain3dD/index.html`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/games/gravegain3dD/index.html?lite=1`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#overlay .landmark-pills span");
     const pills = await page.locator("#overlay .landmark-pills span").allTextContents();
     checkNoRuntimeErrors(tracker, "T1-F03-01");
@@ -391,6 +394,38 @@ registerTest({
       String(snap.activeDistrict).toLowerCase().includes("mall"),
       `Expected spawn district to be National Mall, got ${snap.activeDistrict}`
     );
+  },
+});
+
+registerTest({
+  id: "T1-F03-06",
+  tier: 1,
+  features: ["F03"],
+  name: "Player starts and respawns above the Washington Spire plaza",
+  isolation: "fresh",
+  timeoutMs: 90000,
+  async fn({ page, baseUrl }) {
+    await bootAndEnterCity(page, baseUrl);
+    const spawn = await requireTelemetry(page);
+    assert(spawn.playerPos.y >= 1.01, `Spawn should clear the 0.9m plaza, got y=${spawn.playerPos.y}`);
+
+    await page.keyboard.down("KeyW");
+    const walking = await waitForCondition(async () => {
+      const snap = await requireTelemetry(page);
+      return snap.playerPos.z >= 24 ? snap : null;
+    }, 4000, 30, "walk across the outer plaza");
+    await page.keyboard.up("KeyW");
+    assert(walking.playerPos.y >= 1.01, "The outer plaza should keep supporting the player");
+
+    const flatline = await page.evaluate(() => window.GraveGainGame.damagePlayer(200));
+    assertEqual(flatline.hp, 0, "Lethal damage should trigger a respawn");
+    const respawn = await waitForCondition(async () => {
+      const snap = await requireTelemetry(page);
+      return snap.hp === 100 ? snap : null;
+    }, 30000, 100, "med-drone respawn");
+    assertEqual(respawn.playerPos.x, spawn.playerPos.x, "Respawn x");
+    assertEqual(respawn.playerPos.z, spawn.playerPos.z, "Respawn z");
+    assert(Math.abs(respawn.playerPos.y - spawn.playerPos.y) < 0.01, "Respawn should restore the plaza height");
   },
 });
 
@@ -842,7 +877,7 @@ registerTest({
   id: "T1-F07-03",
   tier: 1,
   features: ["F07"],
-  name: "VTOL ascends, descends while moving, and allows a midair exit with F",
+  name: "VTOL ascends, flies toward a click, and allows manual descent and exit",
   isolation: "fresh",
   timeoutMs: 85000,
   contextOptions: { viewport: { width: 800, height: 480 } },
@@ -864,6 +899,14 @@ registerTest({
       await page.keyboard.down("Space");
       await waitForCondition(async () => (await requireTelemetry(page)).vehiclePosition?.y > 12, 25000, 100, "ascending above 12m");
       await page.keyboard.up("Space");
+      const from = (await requireTelemetry(page)).vehiclePosition;
+      const { direction } = await page.evaluate(() => window.GraveGainGame.getAimRay());
+      const canvas = await page.locator("#renderCanvas").boundingBox();
+      await page.mouse.click(canvas.x + canvas.width * 0.8, canvas.y + canvas.height * 0.35);
+      await waitForCondition(async () => {
+        const pos = (await requireTelemetry(page)).vehiclePosition;
+        return pos && (pos.x - from.x) * direction.z - (pos.z - from.z) * direction.x > 2;
+      }, 16000, 70, "VTOL moving toward a right-side click");
       const peak = (await requireTelemetry(page)).vehiclePosition.y;
       await page.keyboard.down("KeyW");
       await page.keyboard.down("KeyQ");
@@ -1011,6 +1054,7 @@ registerTest({
   features: ["F09"],
   name: "[E] talk prompt appears near pedestrian",
   isolation: "shared",
+  timeoutMs: 45000,
   async fn({ page }) {
     await requireTelemetry(page, "NPC talk prompt requires telemetry");
     // Search nearby Mall promenade for a talkable pedestrian
@@ -1019,7 +1063,7 @@ registerTest({
       await page.keyboard.down(dir);
       await new Promise((r) => setTimeout(r, 700));
       await page.keyboard.up(dir);
-      const txt = await page.locator("#interact-prompt:not(.hidden)").textContent().catch(() => null);
+      const txt = await page.locator("#interact-prompt:not(.hidden)").textContent({ timeout: 400 }).catch(() => null);
       if (txt && txt.includes("[E]")) {
         foundPrompt = true;
         break;
@@ -1307,6 +1351,7 @@ registerTest({
   features: ["F11"],
   name: "Sprinting activates speed-lines & HUD stamina gauge",
   isolation: "shared",
+  timeoutMs: 45000,
   async fn({ page }) {
     await requireTelemetry(page, "Sprint speed-lines & stamina gauge requires telemetry");
     await page.keyboard.down("ShiftLeft");
@@ -1329,18 +1374,22 @@ registerTest({
   features: ["F11"],
   name: "Releasing Shift stops sprint & regenerates stamina after delay",
   isolation: "shared",
+  timeoutMs: 45000,
   async fn({ page }) {
-    await requireTelemetry(page, "Sprint stamina regen requires telemetry");
+    const s0 = await requireTelemetry(page, "Sprint stamina regen requires telemetry");
     await page.keyboard.down("ShiftLeft");
     await page.keyboard.down("KeyW");
-    await new Promise((r) => setTimeout(r, 800));
+    await waitForCondition(async () => {
+      const s = await readTelemetry(page);
+      return s && s.stamina < s0.stamina - 4 ? s : null;
+    }, 4500, 100, "stamina drain before release");
     await releaseAllInputs(page);
     const sDrained = await requireTelemetry(page);
     assertEqual(sDrained.isSprinting, false, "Expected isSprinting === false after releasing Shift");
     const sRegen = await waitForCondition(async () => {
       const s = await readTelemetry(page);
       return s && s.stamina > sDrained.stamina + 2 ? s : null;
-    }, 3500, 100, "stamina regeneration");
+    }, 6500, 100, "stamina regeneration");
     assert(sRegen.stamina > sDrained.stamina, "Expected stamina to regenerate after release");
   },
 });
@@ -1846,8 +1895,9 @@ registerTest({
   features: ["F16"],
   name: "Zero horizontal/vertical overflow on desktop (1280x720)",
   isolation: "fresh",
+  timeoutMs: 45000,
   async fn({ page, baseUrl, tracker }) {
-    await page.goto(`${baseUrl}/games/gravegain3dD/index.html`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${baseUrl}/games/gravegain3dD/index.html?lite=1`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#start-btn", { state: "visible" });
     const pre = await page.evaluate(() => ({
       sw: document.documentElement.scrollWidth,

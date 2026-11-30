@@ -5,6 +5,11 @@ import {
   ensureAnim, poseLocomotion, updateFace, graftFullBodyIK, graftFace,
   setMood, smoothAim, startDeath, updateDeath, resetAnim
 } from './realistic-animation.js';
+import {
+  startEntityRagdoll, updateRagdoll, impulseRagdoll, clearRagdoll
+} from './ragdoll.js';
+import { gunItemByIdx } from './guns.js';
+import { createGunKit, buildGun, buildAttachments, applyGunAttachments, disposeRig } from './gun-models.js';
 
 export function createCharacterManager(scene, city, camera = null) {
   const mkMat = (name, diff, emis = [0, 0, 0]) => {
@@ -25,6 +30,8 @@ export function createCharacterManager(scene, city, camera = null) {
   shadowMat.alpha = 0.48;
   const weaponBodyMat = mkMat('ch-wbody', [0.14, 0.18, 0.25], [0.03, 0.05, 0.09]);
   const weaponGlowMat = mkMat('ch-wglow', [0.15, 0.92, 1.0], [0.18, 0.92, 1.0]);
+  // Detailed procedural gun kit: per-gun rigs + visible attachment fits.
+  const gunKit = createGunKit(scene, { body: weaponBodyMat, glow: weaponGlowMat });
   const poleMat = mkMat('ch-pole', [0.45, 0.50, 0.58], [0.05, 0.06, 0.08]);
 
   const droneBodyMat = mkMat('ch-dbody', [0.09, 0.13, 0.22], [0.03, 0.06, 0.14]);
@@ -161,9 +168,146 @@ export function createCharacterManager(scene, city, camera = null) {
       cuff.name = 'cuff-var';
       const glove = boxInst(gloveMat, pivot, 0, -0.64, 0.01, 0.17, 0.16, 0.20);
       glove.name = 'glove-var';
+      // Articulated finger block + thumb, rebuilt with the glove (outfit-safe).
+      const fingers = boxInst(gloveMat, pivot, 0, -0.75, 0.03, 0.16, 0.07, 0.16);
+      fingers.name = 'glove-var';
+      for (const fx of [-0.055, 0, 0.055]) {
+        const seg = boxInst(gloveMat, pivot, fx, -0.75, 0.10, 0.045, 0.06, 0.06);
+        seg.name = 'glove-var';
+      }
+      const thumb = boxInst(gloveMat, pivot, 0.09, -0.68, 0.06, 0.04, 0.09, 0.05);
+      thumb.name = 'glove-var';
     }
     rig.armVariant = outfit.id;
     return outfit.id;
+  }
+
+  // High-detail human layer: shared skin/hair/pants palette + per-rig anatomy.
+  // Heads get skull, jaw, nose, ears, eyes + pupils, hair; torsos get collar,
+  // chest plate, belt, shoulder pads, pack/vest; limbs get elbows, knees,
+  // boots. All parts live under rig.detailRoot so crowds LOD them by distance.
+  const skinTones = [
+    skinMat,
+    mkMat('ch-skin-tan', [0.72, 0.52, 0.38], [0.04, 0.02, 0.01]),
+    mkMat('ch-skin-deep', [0.45, 0.30, 0.22], [0.03, 0.02, 0.01]),
+    mkMat('ch-skin-pale', [0.90, 0.76, 0.64], [0.06, 0.04, 0.03]),
+  ];
+  const hairMats = [
+    mkMat('ch-hair-blk', [0.07, 0.06, 0.07], [0.01, 0.01, 0.01]),
+    mkMat('ch-hair-brn', [0.28, 0.16, 0.08], [0.05, 0.02, 0.01]),
+    mkMat('ch-hair-red', [0.55, 0.20, 0.08], [0.12, 0.03, 0.01]),
+    mkMat('ch-hair-gry', [0.62, 0.62, 0.65], [0.10, 0.10, 0.11]),
+    mkMat('ch-hair-cyan', [0.10, 0.75, 0.85], [0.05, 0.35, 0.40]),
+  ];
+  const pantsMats = [
+    darkPants,
+    mkMat('ch-pants-denim', [0.16, 0.22, 0.38], [0.02, 0.03, 0.06]),
+    mkMat('ch-pants-khaki', [0.45, 0.38, 0.26], [0.06, 0.05, 0.03]),
+  ];
+  const eyeWhiteMat = mkMat('ch-eye', [0.92, 0.93, 0.95], [0.10, 0.10, 0.10]);
+  const pupilMat = mkMat('ch-pupil', [0.03, 0.03, 0.04], [0.0, 0.0, 0.0]);
+  const helmetMat = mkMat('ch-helmet', [0.12, 0.15, 0.20], [0.04, 0.06, 0.10]);
+
+  function addHumanDetail(rig, o = {}) {
+    const skin = o.skin || skinMat;
+    const hair = o.hair || hairMats[0];
+    const jacket = o.jacket || playerJacket;
+    const pants = o.pants || darkPants;
+    const accent = o.accent || playerVisor;
+    const style = o.hairStyle ?? 0;
+    const detail = new BABYLON.TransformNode('human-detail', scene);
+    detail.parent = rig.root;
+    rig.detailRoot = detail;
+    const D = (mat, x, y, z, w, h, d, rx = 0, ry = 0, rz = 0, parent = detail) => {
+      const m = boxInst(mat, parent, x, y, z, w, h, d);
+      if (rx) m.rotation.x = rx;
+      if (ry) m.rotation.y = ry;
+      if (rz) m.rotation.z = rz;
+      return m;
+    };
+    // Neck + jaw + chin.
+    D(skin, 0, 1.52, 0, 0.13, 0.12, 0.13);
+    D(skin, 0, 1.585, 0.03, 0.22, 0.10, 0.20);
+    D(skin, 0, 1.545, 0.09, 0.12, 0.06, 0.08);
+    // Nose + ears.
+    D(skin, 0, 1.70, 0.20, 0.05, 0.09, 0.06);
+    D(skin, -0.19, 1.70, 0, 0.04, 0.09, 0.07);
+    D(skin, 0.19, 1.70, 0, 0.04, 0.09, 0.07);
+    // Eyes: whites + pupils (brows/lids/jaw animate via graftFace).
+    for (const s of [-1, 1]) {
+      D(eyeWhiteMat, s * 0.09, 1.745, 0.18, 0.075, 0.05, 0.02);
+      D(pupilMat, s * 0.09, 1.745, 0.192, 0.028, 0.028, 0.01);
+    }
+    // Hair: 0 crop, 1 long, 2 bun, 3 helmet/cover. Skipped under caps/hoods.
+    if (o.hat) {
+      D(hair, 0, 1.60, -0.19, 0.30, 0.40, 0.06); // nape drape below the brim
+    } else if (style === 3) {
+      D(helmetMat, 0, 1.90, 0, 0.40, 0.16, 0.40);
+      D(accent, 0, 1.86, 0.19, 0.30, 0.05, 0.03);
+      D(helmetMat, 0, 1.76, -0.19, 0.36, 0.24, 0.06);
+    } else {
+      D(hair, 0, 1.915, -0.01, 0.38, 0.10, 0.38);
+      D(hair, 0, 1.82, -0.185, 0.36, 0.26, 0.07);
+      if (style === 1) {
+        D(hair, -0.17, 1.62, -0.17, 0.08, 0.42, 0.07);
+        D(hair, 0.17, 1.62, -0.17, 0.08, 0.42, 0.07);
+        D(hair, 0, 1.60, -0.19, 0.34, 0.44, 0.06);
+      } else if (style === 2) {
+        D(hair, 0, 2.0, -0.05, 0.14, 0.12, 0.14);
+        D(accent, 0, 1.995, -0.05, 0.15, 0.03, 0.15);
+      }
+      D(hair, 0, 1.86, 0.175, 0.30, 0.05, 0.03); // fringe
+    }
+    // Collar + chest plate + emblem + belt.
+    D(jacket, 0, 1.50, 0, 0.34, 0.10, 0.30);
+    D(accent, 0, 1.545, 0.02, 0.36, 0.02, 0.32);
+    D(jacket, 0, 1.24, 0.165, 0.30, 0.34, 0.03);
+    D(accent, 0, 1.30, 0.182, 0.10, 0.10, 0.012);
+    D(kitDark(), 0, 0.98, 0, 0.50, 0.09, 0.30);
+    D(kitBrass(), 0, 0.98, 0.155, 0.09, 0.05, 0.02);
+    // Shoulder pads.
+    D(jacket, -0.40, 1.50, 0, 0.20, 0.10, 0.26);
+    D(jacket, 0.40, 1.50, 0, 0.20, 0.10, 0.26);
+    D(accent, -0.40, 1.555, 0, 0.21, 0.02, 0.27);
+    D(accent, 0.40, 1.555, 0, 0.21, 0.02, 0.27);
+    // Pack or tac-vest.
+    if (o.pack === 'backpack') {
+      D(jacket, 0, 1.22, -0.26, 0.34, 0.44, 0.18);
+      D(accent, -0.12, 1.22, -0.36, 0.05, 0.30, 0.02);
+      D(accent, 0.12, 1.22, -0.36, 0.05, 0.30, 0.02);
+      D(pants, 0, 1.44, -0.30, 0.30, 0.10, 0.14); // bedroll
+    } else if (o.pack === 'vest') {
+      for (const px of [-0.14, 0, 0.14]) {
+        D(kitDark(), px, 1.14, 0.175, 0.11, 0.14, 0.05);
+        D(kitBrass(), px, 1.19, 0.20, 0.05, 0.02, 0.02);
+      }
+      D(accent, -0.20, 1.32, 0.17, 0.06, 0.03, 0.02); // cam badge
+    }
+    // Elbow pads + gloves are on arm pivots (follow the swing); knees/boots on legs.
+    for (const key of ['armL', 'armR']) {
+      const pivot = rig[key];
+      if (!pivot) continue;
+      D(jacket, 0, -0.30, -0.015, 0.20, 0.14, 0.22, 0, 0, 0, pivot);
+    }
+    for (const key of ['legL', 'legR']) {
+      const pivot = rig[key];
+      if (!pivot) continue;
+      D(pants, 0, -0.45, 0.10, 0.23, 0.20, 0.06, 0, 0, 0, pivot); // knee pad
+      D(kitDark(), 0, -0.78, 0.02, 0.23, 0.12, 0.30, 0, 0, 0, pivot); // boot
+      D(kitDark(), 0, -0.82, 0.15, 0.22, 0.08, 0.12, 0, 0, 0, pivot); // toe cap
+      D(accent, 0, -0.72, -0.115, 0.20, 0.04, 0.02, 0, 0, 0, pivot); // heel light
+    }
+    return detail;
+  }
+  const _kitDarkMemo = { m: null };
+  function kitDark() {
+    if (!_kitDarkMemo.m) _kitDarkMemo.m = mkMat('ch-gear-dark', [0.09, 0.10, 0.13], [0.02, 0.02, 0.03]);
+    return _kitDarkMemo.m;
+  }
+  const _kitBrassMemo = { m: null };
+  function kitBrass() {
+    if (!_kitBrassMemo.m) _kitBrassMemo.m = mkMat('ch-gear-brass', [0.55, 0.40, 0.16], [0.18, 0.10, 0.02]);
+    return _kitBrassMemo.m;
   }
 
   // Shortest-arc yaw helper for smooth turn lean (no snap spins).
@@ -209,33 +353,15 @@ export function createCharacterManager(scene, city, camera = null) {
     } catch { /* legacy pose stands */ }
   }
 
-  // Player Third-Person Avatar + Visible Futuristic Weapon Mesh
+  // Player Third-Person Avatar + Detailed Procedural Weapon Mount
+  // The mount holds a per-gun rig (receiver, barrel, sights, mag, grip, stock,
+  // signature hardware) plus the fitted attachment meshes; rebuilt on weapon
+  // switch or gunsmith equip/strip, never per frame.
   const playerAvatar = buildHumanoid(playerJacket, playerVisor);
-  const weaponMesh = BABYLON.MeshBuilder.CreateBox('player-weapon-body', { width: 0.11, height: 0.15, depth: 0.56 }, scene);
-  weaponMesh.material = weaponBodyMat;
+  const weaponMesh = new BABYLON.TransformNode('player-weapon-mount', scene);
   weaponMesh.parent = playerAvatar.armR;
   weaponMesh.position.set(0, -0.52, 0.22);
-  weaponMesh.isPickable = false;
-
-  const weaponRail = BABYLON.MeshBuilder.CreateBox('player-weapon-rail', { width: 0.05, height: 0.045, depth: 0.48 }, scene);
-  weaponRail.material = weaponGlowMat;
-  weaponRail.parent = weaponMesh;
-  weaponRail.position.set(0, 0.07, 0.04);
-  weaponRail.isPickable = false;
-
-  const weaponMuzzle = BABYLON.MeshBuilder.CreateCylinder('player-weapon-muzzle', { diameter: 0.075, height: 0.14, tessellation: 8 }, scene);
-  weaponMuzzle.material = weaponGlowMat;
-  weaponMuzzle.parent = weaponMesh;
-  weaponMuzzle.rotation.x = Math.PI / 2;
-  weaponMuzzle.position.set(0, 0.01, 0.31);
-  weaponMuzzle.isPickable = false;
-
-  const weaponGrip = BABYLON.MeshBuilder.CreateBox('player-weapon-grip', { width: 0.08, height: 0.14, depth: 0.11 }, scene);
-  weaponGrip.material = weaponBodyMat;
-  weaponGrip.parent = weaponMesh;
-  weaponGrip.position.set(0, -0.11, -0.14);
-  weaponGrip.rotation.x = 0.22;
-  weaponGrip.isPickable = false;
+  let tpGun = null; // { root, tip, nodes, att } — third-person viewmodel rig
 
   // Slice 3 player trim: collar edging + visor stripe reusing playerVisor emissive, backpack + shoulder pads
   boxInst(playerVisor, playerAvatar.root, 0, 1.55, 0.05, 0.62, 0.05, 0.34);
@@ -244,6 +370,10 @@ export function createCharacterManager(scene, city, camera = null) {
   boxInst(playerJacket, playerAvatar.root, -0.38, 1.52, 0, 0.24, 0.12, 0.28);
   boxInst(playerJacket, playerAvatar.root, 0.38, 1.52, 0, 0.24, 0.12, 0.28);
   applyArmHandVariant(playerAvatar, 'street');
+  addHumanDetail(playerAvatar, {
+    skin: skinMat, hair: hairMats[1], jacket: playerJacket, pants: darkPants,
+    accent: playerVisor, hairStyle: 0, pack: null,
+  });
   // First-person arm rig: camera-attached (attachFpRig), visible ONLY in first person.
   // Built from the same outfit mats so sleeves/cuffs/gloves always match.
   const fpRigRoot = new BABYLON.TransformNode('fp-arms', scene);
@@ -401,15 +531,9 @@ export function createCharacterManager(scene, city, camera = null) {
     m.parent = parent;
     return m;
   };
-  fpAdd(weaponBodyMat, fpGun, 0, 0, 0.1, 0.09, 0.13, 0.5);
-  fpAdd(weaponGlowMat, fpGun, 0, 0.075, 0.12, 0.045, 0.05, 0.42);
-  fpAdd(weaponBodyMat, fpGun, 0, -0.1, -0.08, 0.07, 0.12, 0.1, 0.22);
-  const fpMuzzle = BABYLON.MeshBuilder.CreateCylinder('fp-muzzle', { diameter: 0.07, height: 0.12, tessellation: 8 }, scene);
-  fpMuzzle.material = weaponGlowMat;
-  fpMuzzle.rotation.x = Math.PI / 2;
-  fpMuzzle.position.set(0, 0.01, 0.38);
-  fpMuzzle.isPickable = false;
-  fpMuzzle.parent = fpGun;
+  const fpGunModel = new BABYLON.TransformNode('fp-gun-model', scene);
+  fpGunModel.parent = fpGun;
+  let fpGunRig = null; // { root, tip, nodes, att } — first-person viewmodel rig
   // Hands: right on the grip, left forward on the guard. Skin + jacket mats
   // are shared with the third-person avatar (same hands, same tone).
   fpAdd(skinMat, fpRoot, 0.02, -0.13, 0.02, 0.09, 0.1, 0.12);
@@ -577,10 +701,33 @@ export function createCharacterManager(scene, city, camera = null) {
     return 24;
   }
 
-  function setPlayerWeaponVisual(weaponIdx, rgb) {
+  function refreshGunRig(mount, oldRig, gunId, rgb, slotMap) {
+    disposeRig(oldRig);
+    if (!gunId) return null;
+    const built = buildGun(gunKit, gunId, rgb);
+    built.root.parent = mount;
+    const att = buildAttachments(gunKit, gunId, rgb);
+    att.root.parent = built.root;
+    const rig = { ...built, att, kit: gunKit };
+    applyGunAttachments(rig, gunId, slotMap, rgb);
+    return rig;
+  }
+  function seatFlashAtTip(flash, rig, slotMap) {
+    if (!flash || !rig?.tip) return;
+    flash.parent = rig.root;
+    const z = (rig.tip.long || slotMap?.muzzle === 'extended-barrel') ? rig.tip.longZ : rig.tip.z;
+    flash.position.set(rig.tip.x, rig.tip.y, z + 0.06);
+  }
+  function setPlayerWeaponVisual(weaponIdx, rgb, slotMap = {}, gunId = null) {
     playerAvatar.currentWeaponIdx = weaponIdx;
     playerAvatar.isSilenced = SILENCED_WEAPON_INDICES.has(weaponIdx);
     const isMelee = weaponIdx === 0;
+    const item = gunItemByIdx(weaponIdx);
+    const gid = gunId || (item && item.id) || 'pulse';
+    tpGun = refreshGunRig(weaponMesh, tpGun, isMelee ? null : gid, rgb, slotMap);
+    fpGunRig = refreshGunRig(fpGunModel, fpGunRig, isMelee ? null : gid, rgb, slotMap);
+    if (tpGun) seatFlashAtTip(muzzleFlash, tpGun, slotMap);
+    if (fpGunRig) seatFlashAtTip(fpFlash, fpGunRig, slotMap);
     weaponMesh.setEnabled(!isMelee);
     if (typeof firstPersonRig !== 'undefined' && firstPersonRig.gun) firstPersonRig.gun.setEnabled(!isMelee);
     if (rgb) {
@@ -862,6 +1009,16 @@ export function createCharacterManager(scene, city, camera = null) {
       : (i % 4 === 3 ? touristMat : civOutfits[i % civOutfits.length]);
     const headGear = isProtester ? 'cap' : (district === 'georgetown' && i % 2 === 0 ? 'cap' : (i % 4 === 3 ? 'hood' : null));
     const rig = buildHumanoid(outfit, i % 3 === 0 ? playerVisor : null, headGear);
+    addHumanDetail(rig, {
+      skin: skinTones[i % skinTones.length],
+      hair: hairMats[(i * 2 + 1) % hairMats.length],
+      jacket: outfit,
+      pants: pantsMats[i % pantsMats.length],
+      accent: i % 3 === 0 ? playerVisor : civOutfits[(i + 1) % civOutfits.length],
+      hairStyle: i % 3,
+      pack: !isProtester && i % 5 === 0 ? 'backpack' : null,
+      hat: headGear != null,
+    });
     if (!isProtester && i % 6 === 2) {
       boxInst(cyberChromeMat, rig.root, 0.17, 1.71, 0.12, 0.06, 0.05, 0.04);
     }
@@ -900,6 +1057,7 @@ export function createCharacterManager(scene, city, camera = null) {
       callNotified: false,
       lastState: 'walk',
       state: 'walk', // 'walk' | 'calm' | 'alert' | 'flee' | 'cower' | 'robbed' | 'calling' | 'down'
+      talkHold: false, // street-talk freeze: set while the player talks to this civilian
       timer: 2 + Math.random() * 5,
       hp: 45,
       respawnTimer: 0,
@@ -912,6 +1070,15 @@ export function createCharacterManager(scene, city, camera = null) {
   const cops = [];
   for (let i = 0; i < 10; i++) {
     const rig = buildHumanoid(copArmor, copVisor);
+    addHumanDetail(rig, {
+      skin: skinTones[i % skinTones.length],
+      hair: hairMats[0],
+      jacket: copArmor,
+      pants: darkPants,
+      accent: copVisor,
+      hairStyle: 3,
+      pack: 'vest',
+    });
     rig.root.setEnabled(false);
     // Slice 3: red/blue shoulder strobes reusing the vehicle siren hues, phase offset per cop
     const strobeL = boxInst(copStrobeRed, rig.root, -0.38, 1.56, 0, 0.12, 0.08, 0.14);
@@ -1330,6 +1497,52 @@ export function createCharacterManager(scene, city, camera = null) {
     }
   }
 
+  function floorAt(x, z, y = 2) {
+    if (city && typeof city.getSurfaceHeight === 'function') {
+      return city.getSurfaceHeight(x, z, y, 0.35);
+    }
+    return 0.12;
+  }
+
+  /** Kick off Verlet ragdoll on kill (replaces staged death as the live corpse). */
+  function beginRagdoll(entity, dirX = 0, dirZ = -1, force = 14) {
+    if (!entity?.pos || !entity.rig) return null;
+    entity.knockX = dirX * force * 0.35;
+    entity.knockZ = dirZ * force * 0.35;
+    entity.flinchTimer = 0.18;
+    entity.corpseTimer = Math.max(entity.corpseTimer || 0, 14);
+    entity.rig.root.setEnabled(true);
+    // Seed a short staged pose so limbs aren't T-pose on the first physics frame.
+    try { startDeath(ensureAnim(entity.rig), dirX, dirZ); } catch { /* ok */ }
+    return startEntityRagdoll(entity, dirX, dirZ, force);
+  }
+
+  /** Apply shot/melee impulse to an already-dead body (creates ragdoll if needed). */
+  function impulseCorpse(entity, dirX = 0, dirZ = -1, force = 11, hitY = null, hitX = null, hitZ = null) {
+    if (!entity?.pos) return;
+    entity.corpseTimer = Math.max(entity.corpseTimer || 0, 8);
+    if (!entity.ragdoll?.active) {
+      beginRagdoll(entity, dirX, dirZ, Math.max(force, 9));
+      return;
+    }
+    impulseRagdoll(
+      entity.ragdoll,
+      hitY ?? (entity.pos.y + 0.55),
+      dirX,
+      dirZ,
+      force,
+      hitX ?? entity.pos.x,
+      hitZ ?? entity.pos.z
+    );
+    entity.rig?.root?.setEnabled(true);
+  }
+
+  function stepCorpsePhysics(entity, dt) {
+    if (!entity?.ragdoll?.active) return false;
+    updateRagdoll(entity, dt, (x, z, y) => floorAt(x, z, y));
+    return true;
+  }
+
   let diplomaticImmunity = false;
   function setDiplomaticImmunity(active) {
     diplomaticImmunity = !!active;
@@ -1411,6 +1624,8 @@ export function createCharacterManager(scene, city, camera = null) {
   let ambTimer = 0;
   let copSpawnTimer = 0;
   let heatElapsed = 0;
+  // Live spawn-gate readout for the debug census (tuning aid, no gameplay use).
+  const spawnDbg = { heatElapsed: 0, desired: 0, firstDelay: 0, ready: false, active: 0, timer: 0, wanted: 0 };
 
   function reportCrime(x, z, kind = 'gunfire') {
     recentCrimes.push({ x, z, kind, age: 0, reported: false });
@@ -1444,8 +1659,9 @@ export function createCharacterManager(scene, city, camera = null) {
   }
 
   // Phone-call witness system: up to 2 nearest civilians with line-of-sight to
-  // the crime stop to phone it in (state 'calling', ~6.5s). Kill them — or make
-  // sure nobody sees — and the cops never learn. Everyone else panics and flees.
+  // the crime stop to phone it in (state 'calling', 15s to silence them).
+  // Kill them — or make sure nobody sees — and the cops never learn.
+  // Everyone else panics and flees.
   function witnessCrime(x, z, kind = 'crime', radius = 38) {
     reportCrime(x, z, kind);
     const cw = getCyberwareModifiers();
@@ -1470,7 +1686,7 @@ export function createCharacterManager(scene, city, camera = null) {
         c.crossing = null;
         c.state = 'calling';
         c.timer = 999;
-        c.callTimer = 6.5;
+        c.callTimer = 15; // 15s to silence the witness before the call goes out
         c.callKind = kind;
         c.callNotified = false;
         c.phoneChatter = 1.5;
@@ -1534,6 +1750,7 @@ export function createCharacterManager(scene, city, camera = null) {
       crossing: null,
       crossingCooldown: 5,
       state: 'walk',
+      talkHold: false, // street-talk freeze: set while the player talks to this civilian
       timer: 3,
       hp: 45,
       respawnTimer: 0,
@@ -1546,6 +1763,35 @@ export function createCharacterManager(scene, city, camera = null) {
   function setCopTarget(cop, target) {
     if (!cop) return;
     cop.targetPos = target ? { x: target.x, z: target.z } : null;
+  }
+
+  // Shared Metro-Sec deployment: wake an inactive cop at (x, z). Returns the
+  // cop or null when the whole squad is already committed (incl. corpses).
+  function deployCop(cop, x, z, hp, shout) {
+    if (!cop) return null;
+    clearRagdoll(cop);
+    cop.pos.set(x, 0.12, z);
+    cop.hp = hp;
+    cop.active = true;
+    cop.corpseTimer = 0;
+    cop.fireCd = Math.max(cop.fireCd || 0, 0.9); // beat before the first shot
+    resetAnim(cop.rig, cop.rig.anim);
+    cop.rig.root.rotation.x = 0;
+    cop.rig.root.rotation.z = 0;
+    cop.rig.root.setEnabled(true);
+    cop.rig.root.position.copyFrom(cop.pos);
+    if ((cop.voiceCd || 0) <= 0 && typeof shout === 'function') {
+      cop.voiceCd = 30;
+      shout(cop);
+    }
+    return cop;
+  }
+
+  // Dismount target: an interceptor driver getting out next to their car.
+  // Prefers a fully recycled unit so fresh kills still read as corpses.
+  function spawnCopAt(x, z, hp = 90, shout) {
+    const cop = cops.find((c) => !c.active && (c.corpseTimer ?? 0) <= 0 && !c.ragdoll?.active);
+    return deployCop(cop || null, x, z, hp, shout);
   }
 
   function update(dt, t, playerPos, playerVehicle, wantedLevel, onCopShot, onCivilianHit, ctx = {}) {
@@ -1592,22 +1838,28 @@ export function createCharacterManager(scene, city, camera = null) {
       }
       if (c.state === 'down') {
         c.crossing = null;
-        // Slide the corpse along leftover knock while the staged death plays.
-        if (c.flinchTimer > 0) {
-          c.flinchTimer = Math.max(0, c.flinchTimer - dt);
-          c.pos.x += (c.knockX || 0) * dt;
-          c.pos.z += (c.knockZ || 0) * dt;
-          c.knockX = (c.knockX || 0) * Math.pow(0.04, dt);
-          c.knockZ = (c.knockZ || 0) * Math.pow(0.04, dt);
-          c.rig.root.position.x = c.pos.x;
-          c.rig.root.position.z = c.pos.z;
+        if (!stepCorpsePhysics(c, dt)) {
+          // Fallback staged death if ragdoll never started.
+          if (c.flinchTimer > 0) {
+            c.flinchTimer = Math.max(0, c.flinchTimer - dt);
+            c.pos.x += (c.knockX || 0) * dt;
+            c.pos.z += (c.knockZ || 0) * dt;
+            c.knockX = (c.knockX || 0) * Math.pow(0.04, dt);
+            c.knockZ = (c.knockZ || 0) * Math.pow(0.04, dt);
+            c.rig.root.position.x = c.pos.x;
+            c.rig.root.position.z = c.pos.z;
+          }
+          if (c.rig.anim) updateDeath(c.rig, c.rig.anim, dt);
+          if (c.rig.anim?.dead && !c.ragdoll) {
+            beginRagdoll(c, c.knockX || 0, c.knockZ || -1, 5);
+          }
         }
-        // BUILD-16 staged death: progress flinch -> crumple -> ground fall.
-        if (c.rig.anim) updateDeath(c.rig, c.rig.anim, dt);
         c.respawnTimer -= dt;
         if (c.respawnTimer <= 0) {
           c.state = 'walk';
           c.hp = 45;
+          c.talkHold = false;
+          clearRagdoll(c);
           // Fresh street snack for the next life.
           const carryPool = [
             'apple', 'burger', 'ramen', 'coffee', 'soda', 'sushi', 'pizza', 'doughnut', 'steak', 'candy',
@@ -1616,6 +1868,7 @@ export function createCharacterManager(scene, city, camera = null) {
           c.carriedFood = carryPool[Math.floor(Math.random() * carryPool.length)];
           resetAnim(c.rig, c.rig.anim);
           c.rig.root.rotation.x = 0;
+          c.rig.root.rotation.z = 0;
           c.rig.root.setEnabled(true);
           if (c.isProtester && c.homePos) {
             c.pos.set(c.homePos.x + (Math.random() - 0.5) * 6, 0.12, c.homePos.z + (Math.random() - 0.5) * 6);
@@ -1641,6 +1894,14 @@ export function createCharacterManager(scene, city, camera = null) {
         continue;
       }
       const lodDist = Math.sqrt(lodDistSq);
+      // Crowd detail LOD: full anatomy only inside 45m.
+      if (c.rig.detailRoot) {
+        const wantDetail = lodDist < 45;
+        if ((c.rig._detailOn ?? true) !== wantDetail) {
+          c.rig.detailRoot.setEnabled(wantDetail);
+          c.rig._detailOn = wantDetail;
+        }
+      }
 
       // Check if player vehicle hits civilian — lower speed threshold, wider bumper.
       if (playerVehicle && Math.abs(playerVehicle.speed) > 7 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
@@ -1652,10 +1913,12 @@ export function createCharacterManager(scene, city, camera = null) {
           const dz = c.pos.z - (playerVehicle?.pos.z ?? c.pos.z);
           // Launch the body along the vehicle travel vector.
           const launch = Math.min(18, Math.abs(playerVehicle.speed) * 0.55);
-          c.knockX = Math.sin(playerVehicle.rotY) * launch + dx * 0.4;
-          c.knockZ = Math.cos(playerVehicle.rotY) * launch + dz * 0.4;
-          c.flinchTimer = 0.35;
-          startDeath(ensureAnim(c.rig), dx, dz);
+          beginRagdoll(
+            c,
+            Math.sin(playerVehicle.rotY) + dx * 0.05,
+            Math.cos(playerVehicle.rotY) + dz * 0.05,
+            launch
+          );
           onCivilianHit?.(c); // main routes witnessCrime('vehicular') + panic here
           continue;
         }
@@ -1664,12 +1927,21 @@ export function createCharacterManager(scene, city, camera = null) {
       c.timer -= dt;
       c.crossingCooldown -= dt;
       let spd = c.speed;
-      if (!c.isProtester && c.state === 'walk' && !c.crossing && c.crossingCooldown <= 0) {
+      const talking = !!c.talkHold && c.state !== 'down';
+      if (talking) {
+        // Street-talk freeze: plant feet, face the player, hold the chat pose.
+        spd = 0;
+        c.rotY = Math.atan2(playerPos.x - c.pos.x, playerPos.z - c.pos.z);
+        c.crossing = null;
+      }
+      if (!talking && !c.isProtester && c.state === 'walk' && !c.crossing && c.crossingCooldown <= 0) {
         const entry = city.findCrosswalk(c.pos);
         if (entry) c.crossing = { entry, entered: false, timeRemaining: 24 };
         c.crossingCooldown = 7 + Math.random() * 13;
       }
-      if (c.state === 'cower' || c.state === 'robbed') {
+      if (talking) {
+        // Frozen mid-chat: hold still below (spd already 0, rotY faces player).
+      } else if (c.state === 'cower' || c.state === 'robbed') {
         // Hijack victims cower 6s (robbed holds longer), then flee
         spd = 0;
         c.rig.armL.rotation.x = -0.9;
@@ -1754,10 +2026,10 @@ export function createCharacterManager(scene, city, camera = null) {
         c.knockX = (c.knockX || 0) * Math.pow(0.02, dt);
         c.knockZ = (c.knockZ || 0) * Math.pow(0.02, dt);
       }
-      if (city.resolveCircleCollision(c.pos, 0.6, 1.8) ||
+      if (!talking && (city.resolveCircleCollision(c.pos, 0.6, 1.8) ||
           Math.abs(c.pos.x) > WORLD_BOUNDS.maxX - 14 ||
           Math.abs(c.pos.z) > WORLD_BOUNDS.maxZ - 14 ||
-          (c.pos.z < -98 && c.pos.z > -133)) {
+          (c.pos.z < -98 && c.pos.z > -133))) {
         c.rotY += Math.PI * 0.75;
       }
       updateEntityEffects(c, dt, t);
@@ -1773,7 +2045,7 @@ export function createCharacterManager(scene, city, camera = null) {
       }
       // Street-voice triggers: greetings up close, anger when victimized, panic on the run.
       c.voiceCd = Math.max(0, (c.voiceCd || 0) - dt);
-      if (c.state === 'walk' && lodDist < 7 && c.voiceCd <= 0 && Math.random() < dt * 0.6) {
+      if (!talking && c.state === 'walk' && lodDist < 7 && c.voiceCd <= 0 && Math.random() < dt * 0.6) {
         c.voiceCd = 22 + Math.random() * 25;
         ctx.onNpcVoice?.(c, 'greet');
       }
@@ -1823,7 +2095,7 @@ export function createCharacterManager(scene, city, camera = null) {
       ambTimer = 0.5;
       let near = 0;
       for (const c of civilians) {
-        if (c.state !== 'walk' || c.isProtester) continue;
+        if (c.state !== 'walk' || c.isProtester || c.talkHold) continue;
         const dx = c.pos.x - playerPos.x;
         const dz = c.pos.z - playerPos.z;
         if (dx * dx + dz * dz < 8100) near++;
@@ -1832,7 +2104,7 @@ export function createCharacterManager(scene, city, camera = null) {
         let moved = 0;
         for (const c of civilians) {
           if (moved >= 2) break;
-          if (c.state !== 'walk' || c.isProtester) continue;
+          if (c.state !== 'walk' || c.isProtester || c.talkHold) continue;
           const dx = c.pos.x - playerPos.x;
           const dz = c.pos.z - playerPos.z;
           if (dx * dx + dz * dz <= 62500) continue;
@@ -1882,16 +2154,28 @@ export function createCharacterManager(scene, city, camera = null) {
     if (wantedLevel > 0) heatElapsed += dt;
     else { heatElapsed = 0; copSpawnTimer = 0; }
     if (copSpawnTimer > 0) copSpawnTimer -= dt;
-    const firstDelay = Math.max(3, 11 - clampedWanted * 1.6);
-    const spawnInterval = Math.max(2.5, 9 - clampedWanted * 1.4);
+    const firstDelay = Math.max(6, 14 - clampedWanted * 1.6);
+    const spawnInterval = Math.max(4, 11 - clampedWanted * 1.4);
     const heatReady = wantedLevel > 0 && heatElapsed >= firstDelay;
     let activeCount = 0;
     for (const cop of cops) if (cop.active) activeCount++;
+    spawnDbg.heatElapsed = heatElapsed;
+    spawnDbg.desired = desiredCops;
+    spawnDbg.firstDelay = firstDelay;
+    spawnDbg.ready = heatReady;
+    spawnDbg.active = activeCount;
+    spawnDbg.timer = copSpawnTimer;
+    spawnDbg.wanted = wantedLevel;
 
     for (const cop of cops) {
       if (!cop.active) {
-        // BUILD-16: finish a staged death before the body is hidden/reused.
-        if (cop.rig.anim?.deathT >= 0 && !cop.rig.anim.dead) {
+        // Keep dead Metro-Sec as shootable ragdolls until corpse timer expires.
+        if (stepCorpsePhysics(cop, dt)) {
+          cop.corpseTimer = (cop.corpseTimer ?? 12) - dt;
+          if (cop.corpseTimer > 0) continue;
+          clearRagdoll(cop);
+          cop.rig.root.setEnabled(false);
+        } else if (cop.rig.anim?.deathT >= 0 && !cop.rig.anim.dead) {
           if (cop.flinchTimer > 0) {
             cop.flinchTimer = Math.max(0, cop.flinchTimer - dt);
             cop.pos.x += (cop.knockX || 0) * dt;
@@ -1902,25 +2186,18 @@ export function createCharacterManager(scene, city, camera = null) {
             cop.rig.root.position.z = cop.pos.z;
           }
           updateDeath(cop.rig, cop.rig.anim, dt);
+          if (cop.rig.anim.dead) beginRagdoll(cop, cop.knockX || 0, cop.knockZ || -1, 5);
           continue;
+        } else if (cop.rig.anim?.deathT >= 0 && !cop.ragdoll) {
+          cop.rig.root.setEnabled(false);
         }
-        if (cop.rig.anim?.deathT >= 0) cop.rig.root.setEnabled(false);
         if (activeCount < desiredCops && heatReady && copSpawnTimer <= 0) {
           const ang = Math.random() * Math.PI * 2;
-          const dist = 48 + Math.random() * 22;
+          const dist = 60 + Math.random() * 30;
           const sx = Math.max(WORLD_BOUNDS.minX + 20, Math.min(WORLD_BOUNDS.maxX - 20, playerPos.x + Math.cos(ang) * dist));
           const sz = Math.max(WORLD_BOUNDS.minZ + 20, Math.min(WORLD_BOUNDS.maxZ - 20, playerPos.z + Math.sin(ang) * dist));
           if (sz > -100 || sz < -134) {
-            cop.pos.set(sx, 0.12, sz);
-            cop.hp = 70 + wantedLevel * 18;
-            cop.active = true;
-            resetAnim(cop.rig, cop.rig.anim);
-            cop.rig.root.setEnabled(true);
-            cop.rig.root.position.copyFrom(cop.pos);
-            if ((cop.voiceCd || 0) <= 0) {
-              cop.voiceCd = 30;
-              ctx.onNpcVoice?.(cop, 'cop');
-            }
+            deployCop(cop, sx, sz, 70 + wantedLevel * 18, (c) => ctx.onNpcVoice?.(c, 'cop'));
             activeCount++;
             copSpawnTimer = spawnInterval;
           }
@@ -1942,6 +2219,14 @@ export function createCharacterManager(scene, city, camera = null) {
       const sDz = playerPos.z - cop.pos.z;
       const seenDistSq = sDx * sDx + sDz * sDz;
       const seenDist = Math.sqrt(seenDistSq);
+      // Enforcer detail LOD: full anatomy only inside 50m.
+      if (cop.rig.detailRoot) {
+        const wantCopDetail = seenDist < 50;
+        if ((cop.rig._detailOn ?? true) !== wantCopDetail) {
+          cop.rig.detailRoot.setEnabled(wantCopDetail);
+          cop.rig._detailOn = wantCopDetail;
+        }
+      }
       const playerUnseen = !cop.targetPos && seenDistSq > 2025;
       let dx = pursuit.x - cop.pos.x;
       let dz = pursuit.z - cop.pos.z;
@@ -1966,11 +2251,12 @@ export function createCharacterManager(scene, city, camera = null) {
         cop.active = false;
         const dx = cop.pos.x - playerVehicle.pos.x;
         const dz = cop.pos.z - playerVehicle.pos.z;
-        const launch = Math.min(16, Math.abs(playerVehicle.speed) * 0.5);
-        cop.knockX = Math.sin(playerVehicle.rotY) * launch;
-        cop.knockZ = Math.cos(playerVehicle.rotY) * launch;
-        cop.flinchTimer = 0.3;
-        startDeath(ensureAnim(cop.rig), dx, dz);
+        beginRagdoll(
+          cop,
+          Math.sin(playerVehicle.rotY) || dx,
+          Math.cos(playerVehicle.rotY) || dz,
+          Math.min(16, Math.abs(playerVehicle.speed) * 0.5)
+        );
         continue;
       }
 
@@ -2175,6 +2461,8 @@ export function createCharacterManager(scene, city, camera = null) {
     applyWeaponSynergy,
     setDiplomaticImmunity,
     applyHitFlinch,
+    beginRagdoll,
+    impulseCorpse,
     civilians,
     cops,
     drones,
@@ -2188,6 +2476,8 @@ export function createCharacterManager(scene, city, camera = null) {
     ejectDriver,
     spawnDriver,
     setCopTarget,
+    spawnCopAt,
+    copSpawnDebug: () => ({ ...spawnDbg }),
     updateTaxiPassenger,
     releaseTaxiPassenger,
     update

@@ -1391,7 +1391,7 @@ registerTest({
   id: "T2-F15-05",
   tier: 2,
   features: ["F15"],
-  name: "Directory size strictly < 100 MB (exempt package limit) with zero symlinks",
+  name: "Directory size strictly < 115 MB (exempt package limit) with zero symlinks",
   isolation: "none",
   async fn({ repoRoot }) {
     const dir = path.join(repoRoot, "games", "gravegain3dD");
@@ -1406,6 +1406,6 @@ registerTest({
       }
     };
     walk(dir);
-    assert(total > 0 && total < 100_000_000, `Package size out of bounds: ${total} bytes`);
+    assert(total > 0 && total < 115_000_000, `Package size out of bounds: ${total} bytes`);
   },
 });

@@ -4,6 +4,51 @@
 export const CITY_SEED = 0;
 export const WORLD_BOUNDS = { minX: -920, maxX: 920, minZ: -860, maxZ: 860 };
 
+// 3D terrain: rolling hills ring the monumental core (which stays flat, like
+// real DC). Each hill is a smooth dome: height H at the center falling to 0
+// at radius r with zero slope at both ends, so ground, roads and buildings
+// never clip. getSurfaceHeight() folds this in, so players, traffic, NPCs,
+// wildlife and the Battle Royale ring all ride the terrain for free.
+export const TERRAIN_HILLS = [
+  { id: 'foundry-ridge', name: 'Foundry Ridge', x: -880, z: 0, r: 90, h: 14 },
+  { id: 'glover-rise', name: 'Glover Rise', x: -880, z: -660, r: 90, h: 13 },
+  { id: 'hawthorne-knoll', name: 'Hawthorne Knoll', x: -560, z: -220, r: 55, h: 10 },
+  { id: 'buzzard-bluffs', name: 'Buzzard Bluffs', x: -20, z: -710, r: 55, h: 9 },
+  { id: 'takoma-ridge', name: 'Takoma Ridge', x: 880, z: 820, r: 60, h: 9 },
+  { id: 'blue-plains-rise', name: 'Blue Plains Rise', x: 880, z: -700, r: 60, h: 9 },
+  { id: 'rfk-terrace', name: 'RFK Terrace', x: 880, z: 240, r: 60, h: 9 },
+  { id: 'fort-totten-rise', name: 'Fort Totten Rise', x: 880, z: 540, r: 55, h: 9 },
+];
+
+// Analytic ground elevation from the hill field. Returns 0 on flat land and
+// inside water (rivers/lakes stay carved). Deterministic and cheap enough to
+// call per-frame per entity.
+export function terrainHeight(x, z) {
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+  // Water stays carved: no terrain inside the Potomac band or tidal basin.
+  try {
+    const potZ = getPotomacCenterZ(x);
+    const potHW = getPotomacHalfWidth(x);
+    if (Math.abs(z - potZ) < potHW + 60) return 0;
+    const tdx = x - TIDAL_BASIN.x;
+    const tdz = z - TIDAL_BASIN.z;
+    if (tdx * tdx + tdz * tdz < (TIDAL_BASIN.radius + 60) * (TIDAL_BASIN.radius + 60)) return 0;
+  } catch { /* fall through to hills */ }
+  let best = 0;
+  for (let i = 0; i < TERRAIN_HILLS.length; i++) {
+    const hill = TERRAIN_HILLS[i];
+    const dx = x - hill.x;
+    const dz = z - hill.z;
+    const dist = Math.sqrt(dx * dx + dz * dz);
+    if (dist >= hill.r) continue;
+    const t = 1 - dist / hill.r;
+    const smooth = t * t * (3 - 2 * t);
+    const h = hill.h * smooth;
+    if (h > best) best = h;
+  }
+  return best;
+}
+
 // Unified 2847 Districts & Biomes (Authentic DC Layout at 4x Scale)
 export const DISTRICTS = [
   {

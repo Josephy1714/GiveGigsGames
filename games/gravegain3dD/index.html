@@ -140,7 +140,7 @@
         <div id="veh-speed">0 MPH</div>
       </div>
       <div id="veh-alt" class="hidden">ALT 0m · VTOL FLIGHT</div>
-      <div id="veh-flight-hint" class="hidden">SPACE ↑ · Q ↓ · SHIFT BOOST</div>
+      <div id="veh-flight-hint" class="hidden">CLICK TO FLY · SPACE ↑ · Q ↓ · SHIFT BOOST</div>
       <div class="boost-row"><span id="veh-boost-label">BOOST</span><progress id="veh-boost" value="100" max="100"></progress></div>
       <div class="boost-row hull"><span>HULL</span><progress id="veh-hp" value="100" max="100"></progress></div>
       <div id="radio-name">DC-99 SYNTHWAVE</div>
@@ -184,14 +184,20 @@
     </div>
 
     <!-- Photo Mode Overlay -->
+    <div id="photo-grid" class="hidden" aria-hidden="true"></div>
     <div id="photo-mode-hud" class="hidden" role="dialog" aria-label="Photo Mode">
       <div class="photo-bar">
         <strong>📷 PHOTO MODE</strong>
-        <label>FOV <input id="photo-fov" type="range" min="30" max="110" value="65" /></label>
+        <label>FOV <input id="photo-fov" type="range" min="20" max="120" value="58" /></label>
+        <label>EXPO <input id="photo-exposure" type="range" min="30" max="200" value="100" /></label>
+        <label>ROLL <input id="photo-roll" type="range" min="-15" max="15" value="0" /></label>
+        <label>TIME <input id="photo-time" type="range" min="0" max="24" step="0.25" value="15" disabled /></label>
+        <button id="photo-time-live-btn" type="button">TIME: LIVE</button>
+        <button id="photo-grid-btn" type="button">GRID: OFF</button>
         <button id="photo-filter-btn" type="button">FILTER: NONE</button>
         <button id="photo-hide-btn" type="button">HIDE UI [H]</button>
         <button id="photo-snap-btn" type="button">SNAP</button>
-        <button id="photo-exit-btn" type="button">EXIT [P / ESC]</button>
+        <button id="photo-exit-btn" type="button">EXIT [O / ESC]</button>
       </div>
     </div>
   </div>
@@ -245,7 +251,7 @@
         <div><strong>V / C</strong> 3rd / 1st Person Camera</div>
         <div><strong>R</strong> Reload Weapon (on foot)</div>
         <div><strong>M / U / I / T / R / L</strong> Map · Phone · Hypercube Inv · Summon car / Cab fare · Reload / Radio · Time</div>
-        <div><strong>Tab</strong> Hold for weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>H</strong> Help · <strong>Esc / P</strong> Pause</div>
+        <div><strong>Tab</strong> Hold for weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>H</strong> Help · <strong>O</strong> Photo mode · <strong>Esc / P</strong> Pause</div>
         <div><strong>Y / N</strong> Agree / Disagree with civilians · <strong>E</strong> Pick up dropped food into Hypercube</div>
         <div><strong>Funny lines</strong> 25k bank — radio DJ, taxi chatter, food quips, wanted banners, world PA, NPC ambient</div>
       </div>
@@ -367,7 +373,7 @@
         <div><strong>V / C</strong> 3rd / 1st Person Camera</div>
         <div><strong>M / U / T / R / L</strong> Map · Phone · Cab · Reload / Radio · Time</div>
         <div><strong>Tab</strong> Hold weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>+ / −</strong> Minimap zoom</div>
-        <div><strong>K</strong> Neon rain · <strong>H</strong> This help · <strong>Esc / P</strong> Pause (Esc resumes)</div>
+        <div><strong>K</strong> Neon rain · <strong>H</strong> This help · <strong>O</strong> Photo mode · <strong>Esc / P</strong> Pause (Esc resumes)</div>
       </div>
       <button id="help-tutorial" type="button">RESTART TUTORIAL COACH</button>
       <button id="help-close" type="button" class="close-btn">CLOSE [ESC]</button>
