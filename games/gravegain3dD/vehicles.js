@@ -419,11 +419,14 @@ function trickBank(v, st, onStunt) {
   if (st.combo.length >= 3) total = Math.round(total * (1 + 0.1 * (st.combo.length - 2)));
   st.combo.length = 0; if (onStunt) onStunt(total); return total;
 }
-function trickBail(v, st, why, hooks, onStunt) {
+function trickBail(v, st, why, hooks, onStunt, damageVehicle) {
   trickResetCombo(v, true);
   st.mode = 'ride'; st.flick = null; st.grind = null; st.manualT = 0;
   const spd = Math.abs(v.speed);
-  damageVehicle(v, Math.round(6 + spd * 0.55 + (why === 'slam' ? 8 : 0)), 'trick-bail');
+  const damage = Math.round(6 + spd * 0.55 + (why === 'slam' ? 8 : 0));
+  const destroyed = damage >= v.hp;
+  damageVehicle(v, damage, 'trick-bail');
+  if (destroyed) return;
   v.speed *= 0.25; if (v.vel && v.vel.scaleInPlace) v.vel.scaleInPlace(0.25);
   v.crashT = 1.0; v.trickFx = null; v.trickFxT = 0;
   if (hooks && typeof hooks.onBail === 'function') hooks.onBail({ why, speed: spd, pos: v.pos.clone ? v.pos.clone() : { x: v.pos.x, y: v.pos.y, z: v.pos.z } });
@@ -457,7 +460,7 @@ function probeGrindRail(colliders, v) {
 const TRAFFIC_LANE_OFFSET = 2.15;
 // Slice 2 traffic tuning (additive constants).
 const STOP_LINE_QUEUE_GAP = 3.2;
-const HONK_INTERVAL = 4.0;
+const HONK_INTERVAL = 9;
 const OVERTAKE_LEADER_SPEED = 4.0;
 const OVERTAKE_WAIT_TIME = 5.0;
 const OVERTAKE_DURATION = 2.5;
@@ -482,7 +485,7 @@ function getSignalSpeedLimit(vehicle, lane, node, time) {
   const phase = getTrafficSignalPhase(time, Math.abs(lane.forwardX) > Math.abs(lane.forwardZ));
   if (phase === 'green') return Infinity;
   const ahead = (node.x - vehicle.pos.x) * lane.forwardX + (node.z - vehicle.pos.z) * lane.forwardZ;
-  const stopDistance = 8.4 + vehicle.spec.l * 0.5;
+  const stopDistance = 10.4 + vehicle.spec.l * 0.5;
   if (ahead < stopDistance - 0.75) return Infinity;
   if (phase === 'amber' && vehicle.speed > 4 && ahead - stopDistance < vehicle.speed * 0.65) return Infinity;
   return Math.max(0, (ahead - stopDistance) * 1.6);
@@ -2000,7 +2003,7 @@ export function createVehicleManager(scene, city) {
             v.grindFxT -= dt;
             if (g.tickT > 0.25) { g.tickT = 0; trickAdd(st, g.kind === 'railing' || g.kind === 'guardrail' ? 'grind50' : 'boardslide'); if (hooks.onRideTrick) hooks.onRideTrick({ trick: 'grindTick', pos: v.pos }); }
             if (hooks.onRideTrick && v.grindFxT <= 0) { v.grindFxT = 0.12; hooks.onRideTrick({ trick: 'grindTick', pos: v.pos }); }
-            if (Math.abs(st.bal) > 1.0) { v.grinding = false; trickBail(v, st, 'grind-slip', hooks, onStunt); }
+            if (Math.abs(st.bal) > 1.0) { v.grinding = false; trickBail(v, st, 'grind-slip', hooks, onStunt, damageVehicle); }
             else if (jumpDown && !st.prevJumpConsumed) { const gt = v.grindT; st.mode = 'air'; st.airT = 0; st.flick = null; v.vy = 5.5; v.grinding = false; if (hooks.onRideTrick) hooks.onRideTrick({ trick: 'grindEnd', grindTime: gt, pos: v.pos }); }
             st.prevJumpConsumed = jumpDown;
             if (st.mode !== 'grind' || Math.abs(v.speed) < 1.5 || v.pos.y < g.top - 0.5) { if (st.mode !== 'grind') { /* exited above */ } else { const gt = v.grindT; st.mode = v.grounded ? 'ride' : 'air'; v.grinding = false; if (hooks.onRideTrick) hooks.onRideTrick({ trick: 'grindEnd', grindTime: gt, pos: v.pos }); trickBank(v, st, onStunt); } }
@@ -2016,7 +2019,7 @@ export function createVehicleManager(scene, city) {
               mst.manualT += dt; mst.bal += Math.sin(performance.now() / 420) * 1.1 * dt;
               mst.bal -= (((controls.right ? 1 : 0) - (controls.left ? 1 : 0))) * 2.0 * dt;
               v.visualPitch += (-0.22 - v.visualPitch) * Math.min(1, dt * 5);
-              if (Math.abs(mst.bal) > 1.0) { v.grinding = false; trickBail(v, mst, 'manual-loop', hooks, onStunt); }
+              if (Math.abs(mst.bal) > 1.0) { v.grinding = false; trickBail(v, mst, 'manual-loop', hooks, onStunt, damageVehicle); }
               else if (mst.manualT > 0.5) { mst.manTick += dt; if (mst.manTick > 0.5) { mst.manTick = 0; trickAdd(mst, 'manual'); } }
             }
           }
@@ -2134,7 +2137,7 @@ export function createVehicleManager(scene, city) {
             const wet = city.isWaterAt ? city.isWaterAt(v.pos.x, v.pos.z).inWater : false;
             const badAir = st.mode === 'air' && (impactVy > TRICK_BAIL.impactVy || yawErr > TRICK_BAIL.yawMisalign || wet);
             const badGrind = st.mode === 'grind' && Math.abs(st.bal) > 1.0;
-            if (badAir || badGrind || wet) { v.grinding = false; trickBail(v, st, wet ? 'splash' : impactVy > TRICK_BAIL.impactVy ? 'slam' : 'slip', hooks, onStunt); }
+            if (badAir || badGrind || wet) { v.grinding = false; trickBail(v, st, wet ? 'splash' : impactVy > TRICK_BAIL.impactVy ? 'slam' : 'slip', hooks, onStunt, damageVehicle); }
             else {
               const banked = trickBank(v, st, onStunt);
               if (controls.back && Math.abs(v.speed) > 6 && impactVy < 8) { st.mode = 'manual'; st.manualT = 0; st.bal = 0; }
@@ -2321,14 +2324,14 @@ export function createVehicleManager(scene, city) {
         if (!chasing && !v.spec.canFly) {
           // Slice 2: panic-flee burst (x1.5 cruise floor; signals already ignored).
           if (v.panicTimer > 0) desiredSpeed = Math.max(desiredSpeed, 24);
-          // Slice 2: 4s honk timer while queued at a stop line / behind a leader.
+          // Queue honks are local to the player and share the ambience cooldown.
           const queued = desiredSpeed < 1.5 && v.speed < 1.5;
           if (queued) {
             v.honkTimer -= dt;
             if (v.honkTimer <= 0) {
               v.honkTimer = HONK_INTERVAL;
               const ah = audioHook || hooks.audio;
-              if (ah && typeof ah.playHonk === 'function') ah.playHonk();
+              if (BABYLON.Vector3.DistanceSquared(v.pos, playerPos) < 24 ** 2) ah?.playHonk?.();
             }
           } else {
             v.honkTimer = HONK_INTERVAL;
@@ -2561,9 +2564,9 @@ export function createVehicleManager(scene, city) {
       if (v.alarmOn) {
         v.alarmFxTimer -= dt;
         if (v.alarmFxTimer <= 0) {
-          v.alarmFxTimer = 0.9;
+          v.alarmFxTimer = 6;
           const ah2 = audioHook || hooks.audio;
-          if (ah2 && typeof ah2.playAlarm === 'function') ah2.playAlarm();
+          if (BABYLON.Vector3.DistanceSquared(v.pos, playerPos) < 20 ** 2) ah2?.playAlarm?.();
         }
       }
 

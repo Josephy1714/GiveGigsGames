@@ -1786,8 +1786,9 @@ function bumpWanted() {
 // or a phone caller finishes dialing. Kill the caller mid-call and nobody learns.
 const CRIME_STARS = { gunfire: 1, crime: 1, hijack: 1, grandtheft: 2, vehicular: 2, murder: 2, mayhem: 1, copkill: 3, disturbance: 0, ramming: 0 };
 function handleNpcVoice(npc, category) {
-  if (!npc || !NPC_LINES[category]?.length) return;
-  try { playNpcVoiceClip(audio, npc, category); } catch { /* recorded voice best-effort */ }
+  if (!npc?.pos || !NPC_LINES[category]?.length || isIndoors()) return;
+  if (BABYLON.Vector3.DistanceSquared(npc.pos, state.playerPos) > 14 ** 2 || !audio.allowAmbientCue()) return;
+  playNpcVoiceClip(audio, npc, category, 0.2);
 }
 function handleCrimeWitnessed(crime) {
   const sev = CRIME_STARS[crime?.kind] ?? 1;
@@ -1796,7 +1797,7 @@ function handleCrimeWitnessed(crime) {
   showBanner('SPOTTED BY METRO-SEC · CRIME WITNESSED', '#f97316', 3.0);
 }
 function handlePhoneStarted() {
-  audio.playWantedSting?.(1);
+  if (audio.allowAmbientCue()) audio.playWantedSting(1);
   showBanner('WITNESS CALLING METRO-SEC — STOP THEM!', '#facc15', 4.0);
 }
 function handlePhoneReported(report) {
@@ -2795,13 +2796,15 @@ function damageDrone(d, dmg) {
   }
 }
 
-function damageVehicle(v, dmg) {
+function damageVehicle(v, dmg, cause = 'impact') {
   if (!v) return;
-  routeVehicleDamage(v, dmg, 'impact');
+  routeVehicleDamage(v, dmg, cause);
+  if (dmg <= 0) return true;
   v.hp = Math.max(0, v.hp - dmg);
   if (v.hp <= 0) {
     const boomX = v.pos.x, boomZ = v.pos.z; // capture before the clean respawn below
     worldSys.spawnExplosion(v.pos, 1.6);
+    worldSys.spawnVehicleWreck(v);
     audio.playExplosion();
     const dist = BABYLON.Vector3.Distance(v.pos, state.playerPos);
     addTrauma(Math.max(0.25, Math.min(0.85, 1.1 - dist / 45)));
@@ -2817,7 +2820,7 @@ function damageVehicle(v, dmg) {
     const respawnY = v.spec.canFly ? (v.driver ? (v.cruiseY || 24) : 0.85) : 0.2;
     v.pos.set(124, respawnY, -38 + (Math.random() - 0.5) * 30);
     v.root.position.copyFrom(v.pos);
-    // Reset the wreck before damage can respawn the player and recall their ride.
+    // Reset the live vehicle before damage can respawn the player and recall their ride.
     if (ejected) {
       showBanner('VEHICLE DESTROYED! EJECTED FROM WRECK', '#ef4444', 3.2);
       damagePlayer(38);
@@ -2825,6 +2828,7 @@ function damageVehicle(v, dmg) {
     // Blowing up a ride only counts if witnessed or phoned in.
     charMgr.witnessCrime(boomX, boomZ, 'mayhem');
   }
+  return true;
 }
 
 // Slice 5: onVehicleDamaged callback — routes fare tip decay + mission fail m3/m5 + ramming cop +8 heat.
@@ -5378,7 +5382,7 @@ engine.runRenderLoop(() => {
     },
     worldSys.getRoadWetness(),
     charMgr.civilians,
-    { onVehicleDamaged: (v, dmg, cause) => routeVehicleDamage(v, dmg, cause), audio,
+    { onVehicleDamaged: damageVehicle, audio,
       onNearMiss: (pts) => {
         const micro = !!(state.playerVehicle && state.playerVehicle.spec.isMicro);
         if (!micro) {
@@ -6242,10 +6246,10 @@ engine.runRenderLoop(() => {
   const isBoosting = !!(state.playerVehicle && state.playerVehicle.isBoosting);
   audio.update(
     dt, !!state.playerVehicle, vehSpeed, state.wanted, isDrifting, isBoosting,
-    state.playerVehicle, controls.forward || controls.back || controls.ascend, worldSys.getRoadWetness(),
-    state.heatState
+    state.playerVehicle, controls.forward || controls.back || controls.ascend || controls.descend, worldSys.getRoadWetness(),
+    { pursuit: aerialHeatStateForWorld() === 'pursuit', hpFrac: state.hp / MAX_PLAYER_HP }
   );
-  audio.updateDroneAmbience(dt, worldSys.nearestAmbientDrone(camera.position), camera.position, camera.rotation.y);
+  if (!isIndoors()) audio.updateDroneAmbience(worldSys.nearestAmbientDrone(camera.position), camera.position);
 
   // ---- Screen Vignette, Speed Lines & Crosshair Bloom ----
   if (ui.fxVignette) {

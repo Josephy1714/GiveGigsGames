@@ -173,6 +173,14 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     return c;
   }
 
+  function removeOBB(collider) {
+    const index = obbs.indexOf(collider);
+    if (index === -1) return;
+    obbs.splice(index, 1);
+    colliders.splice(colliders.indexOf(collider), 1);
+    removeFromGrid(colliderGrid, collider);
+  }
+
   function addAABBCollider(x, y, z, w, h, d, meta = {}) {
     const c = {
       cid: nextColliderId++,
@@ -297,13 +305,17 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   const cylSources = new Map();
   const sphSources = new Map();
 
+  function createPrimitive(shape, name) {
+    if (shape === 'box') return BABYLON.MeshBuilder.CreateBox(name, { size: 1 }, scene);
+    if (shape === 'cyl') return BABYLON.MeshBuilder.CreateCylinder(name, { diameter: 1, height: 1, tessellation: 10 }, scene);
+    return BABYLON.MeshBuilder.CreateSphere(name, { diameter: 1, segments: 8 }, scene);
+  }
+
   function getSource(map, shape, material) {
     const key = material.name;
     let src = map.get(key);
     if (!src) {
-      if (shape === 'box') src = BABYLON.MeshBuilder.CreateBox('src_b_' + key, { size: 1 }, scene);
-      else if (shape === 'cyl') src = BABYLON.MeshBuilder.CreateCylinder('src_c_' + key, { diameter: 1, height: 1, tessellation: 10 }, scene);
-      else src = BABYLON.MeshBuilder.CreateSphere('src_s_' + key, { diameter: 1, segments: 8 }, scene);
+      src = createPrimitive(shape, `src_${shape[0]}_${key}`);
       src.material = material;
       src.isVisible = false;
       src.isPickable = false;
@@ -570,7 +582,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     if (material === M.grass || material === M.blossomGround) landscapedGround.push({ x, z, w, d });
     m.isPickable = false;
     m.freezeWorldMatrix();
-    registerChunkMesh(m, x, z);
+    // Keep the main tower silhouettes visible beyond the street-detail radius.
+    if (!meta.skyline) registerChunkMesh(m, x, z);
     if (collide) {
       if (Math.abs(rotY) >= 0.001) {
         addOBB(x, z, w * 0.5, d * 0.5, rotY, y - h * 0.5, y + h * 0.5, meta);
@@ -879,36 +892,45 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       }
     }
   });
-  const intersectionsX = [-178, -118, -56, 22, 72, 124, 196];
-  const intersectionsZ = [-140, -38, 38, 118, 176];
-  for (const ix of intersectionsX) {
-    for (const iz of intersectionsZ) {
-      if (ix === -56 && iz < 38) continue;
-      if (isPointInAnyCircle(ix, iz, 2)) continue;
-      for (let s = -4; s <= 4; s += 2) {
-        addBox(M.crosswalk, ix + s, 0.19, iz + 8.2, 0.8, 0.03, 2.2);
-        addBox(M.crosswalk, ix + s, 0.19, iz - 8.2, 0.8, 0.03, 2.2);
-        addBox(M.crosswalk, ix + 8.2, 0.19, iz + s, 2.2, 0.03, 0.8);
-        addBox(M.crosswalk, ix - 8.2, 0.19, iz + s, 2.2, 0.03, 0.8);
-      }
-      addCyl(M.steel, ix + 8.4, 3.3, iz + 8.4, 0.3, 6.6);
-      addBox(M.steel, ix + 5.2, 6.3, iz + 8.4, 6.4, 0.24, 0.24);
-      addBox(M.steel, ix + 8.4, 6.3, iz + 5.2, 0.24, 0.24, 6.4);
+  const eastWestRoads = ROADS.filter((r) => r.z1 === r.z2);
+  const northSouthRoads = ROADS.filter((r) => r.x1 === r.x2 && r.type !== 'diagonal');
+  for (const ns of northSouthRoads) {
+    const ix = ns.x1;
+    for (const ew of eastWestRoads) {
+      const iz = ew.z1;
+      const [west, east] = [Math.min(ew.x1, ew.x2), Math.max(ew.x1, ew.x2)];
+      const [south, north] = [Math.min(ns.z1, ns.z2), Math.max(ns.z1, ns.z2)];
+      if (ix < west || ix > east || iz < south || iz > north) continue;
+      if (isPointInAnyCircle(ix, iz, 2) || isWaterAt(ix, iz).inWater) continue;
+      const curbX = ns.width * 0.5 + 1.2;
+      const curbZ = ew.width * 0.5 + 1.2;
+      const poleX = ix + (east - ix >= curbX ? curbX : -curbX);
+      const poleZ = iz + (north - iz >= curbZ ? curbZ : -curbZ);
+      addCyl(M.steel, poleX, 3.3, poleZ, 0.3, 6.6);
+      addBox(M.steel, (ix + poleX) * 0.5, 6.3, poleZ, curbX, 0.24, 0.24);
+      addBox(M.steel, poleX, 6.3, (iz + poleZ) * 0.5, 0.24, 0.24, curbZ);
       signalPositions.add(ix + ',' + iz);
       for (const side of [-1, 1]) {
+        const x = ix + side * curbX;
+        const z = iz + side * curbZ;
+        const crossesNS = z - 1.1 >= south && z + 1.1 <= north;
+        const crossesEW = x - 1.1 >= west && x + 1.1 <= east;
+        for (let s = -4; s <= 4; s += 2) {
+          if (crossesNS) addBox(M.crosswalk, ix + s, 0.19, z, 0.8, 0.03, 2.2);
+          if (crossesEW) addBox(M.crosswalk, x, 0.19, iz + s, 2.2, 0.03, 0.8);
+        }
         for (const direction of [-1, 1]) {
-          crosswalkEntries.push({
-            x: ix + direction * 7.8, z: iz + side * 8.2,
-            exitX: ix - direction * 7.8, exitZ: iz + side * 8.2, eastWest: true
-          }, {
-            x: ix + side * 8.2, z: iz + direction * 7.8,
-            exitX: ix + side * 8.2, exitZ: iz - direction * 7.8, eastWest: false
+          if (crossesNS) crosswalkEntries.push({
+            x: ix + direction * curbX, z, exitX: ix - direction * curbX, exitZ: z, eastWest: true
+          });
+          if (crossesEW) crosswalkEntries.push({
+            x, z: iz + direction * curbZ, exitX: x, exitZ: iz - direction * curbZ, eastWest: false
           });
         }
       }
       for (let i = 0; i < signalMaterials.length; i++) {
-        const x = ix + (i ? 8.4 : 2.8);
-        const z = iz + (i ? 2.8 : 8.4);
+        const x = i ? poleX : ix;
+        const z = i ? iz : poleZ;
         addBox(M.signalHousing, x, 5.8, z, 0.65, 1.8, 0.65);
         let y = 6.34;
         for (const material of Object.values(signalMaterials[i])) {
@@ -1413,7 +1435,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         slice6Towers.push({ bx, bz, bw, bd, bh, rotY, style: zone.style, winMat, accent });
 
         // Main building tower (OBB if rotated, AABB otherwise)
-        addBox(bodyMat, bx, bh * 0.5, bz, bw, bh, bd, rotY, true, { kind: 'building', vaultable: false });
+        addBox(bodyMat, bx, bh * 0.5, bz, bw, bh, bd, rotY, true, { kind: 'building', vaultable: false, skyline: true });
 
         // Ground-floor storefront awning / base plinth
         addBox(M.concrete, bx, 1.8, bz, bw + 0.6, 3.6, bd + 0.6, rotY);
@@ -1692,7 +1714,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   });
 
-  // ---- 11. K STREET ELEVATED PEDESTRIAN SKYBRIDGES (Y = 20..25) ----
+  // ---- 11. ELEVATED PEDESTRIAN SKYBRIDGES (Y = 20..25) ----
   {
     const skybridges = [
       { x: -86, z: 118, y: 20, span: 28, axis: 'z', accent: M.neonCyan },
@@ -1705,7 +1727,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       const alongX = sb.axis === 'x';
       const w = alongX ? sb.span : 4.2;
       const d = alongX ? 4.2 : sb.span;
-      addBox(M.steel, sb.x, sb.y, sb.z, w, 0.55, d);
+      addBox(M.steel, sb.x, sb.y, sb.z, w, 0.55, d, 0, true, { kind: 'skybridge', vaultable: false });
       addBox(M.steel, sb.x, sb.y + 3.4, sb.z, w, 0.45, d);
       if (alongX) {
         addBox(M.holoBlue, sb.x, sb.y + 1.7, sb.z - 1.95, sb.span - 1.0, 2.8, 0.18);
@@ -1729,6 +1751,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       for (const end of [-1, 1]) {
         const ex = alongX ? sb.x + end * (sb.span * 0.5) : sb.x;
         const ez = alongX ? sb.z : sb.z + end * (sb.span * 0.5);
+        addBox(M.concrete, ex, sb.y * 0.5, ez, 2.8, sb.y, 2.8, 0, true, { kind: 'pillar', vaultable: false });
         addBox(M.concrete, ex, sb.y + 1.7, ez, alongX ? 1.4 : 5.2, 4.4, alongX ? 5.2 : 1.4);
       }
     }
@@ -1841,6 +1864,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   // ---- 14. STREET-LEVEL URBAN COVER (VAULTABLE BARRIERS, SHELTERS, BOLLARDS, PIERS & CAFES) ----
   {
+    // The Mall's shelters and benches front pedestrian promenades inside the lawns.
+    addBox(M.sidewalk, -14, 0.045, 38, 334, 0.06, 23);
+    addBox(M.sidewalk, 24, 0.045, 118, 310, 0.06, 23);
+    addBox(M.sidewalk, 22, 0.046, 95, 7, 0.06, 114);
     const shelters = [
       { x: -88, z: 47.8, face: -1, accent: M.neonCyan },
       { x: 46, z: 47.8, face: -1, accent: M.neonGold },
@@ -2036,12 +2063,11 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   const flushMegaThinInstances = () => {
     for (const batch of megaBatches.values()) {
       if (!batch.matrices.length) continue;
-      const sources = batch.shape === 'box' ? boxSources : batch.shape === 'cyl' ? cylSources : sphSources;
-      const source = getSource(sources, batch.shape, batch.material);
-      const m = source.clone(`mt_${batch.shape[0]}_${megaBatchIndex++}`);
-      m.doNotSyncBoundingInfo = false;
-      m.isVisible = true;
-      m.setEnabled(true);
+      // Babylon stores thin-instance transforms on the geometry's vertex buffers.
+      // Give each batch its own geometry so another batch cannot replace those transforms.
+      const m = createPrimitive(batch.shape, `mt_${batch.shape[0]}_${megaBatchIndex++}`);
+      m.material = batch.material;
+      m.isPickable = false;
       m.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16, true);
       m.freezeWorldMatrix();
       registerChunkMesh(m, (batch.cx + 0.5) * CHUNK_SIZE, (batch.cz + 0.5) * CHUNK_SIZE);
@@ -2749,7 +2775,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     skyB += (0.19 + daylight * 0.08 - skyB) * stormCover * 0.65;
     scene.clearColor.set(skyR, skyG, skyB, 1);
     scene.fogColor.set(skyR * 0.9, skyG * 0.9, skyB * 0.95);
-    scene.fogDensity = 0.0023 + (1 - daylight) * 0.0012 + districtHaze + stormCover * 0.0016;
+    scene.fogDensity = 0.0018 + (1 - daylight) * 0.00085 + districtHaze + stormCover * 0.0016;
 
     if (hLight) hLight.intensity = 0.42 + daylight * 0.58;
     if (dLight) {
@@ -2818,6 +2844,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     landmarkInteriors,
     detailReady,
     addOBB,
+    removeOBB,
     resolveCircleCollision,
     resolveCircleMotion,
     raycastOcclusion,

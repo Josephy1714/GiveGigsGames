@@ -57,9 +57,9 @@ export function getNpcClipsForVoice(voice, category) {
 let activeNpcClip = null;
 let lastNpcVoiceAt = 0;
 
-export function playNpcVoiceClip(audio, npc, category) {
+export function playNpcVoiceClip(audio, npc, category, gain = 1) {
   try {
-    if (!audio || !npc || audio.isMuted?.()) return false;
+    if (!audio || !npc || audio.isMuted?.() || audio.isPaused?.()) return false;
     const candidates = NPC_CLIPS[category];
     if (!candidates?.length) return false;
 
@@ -78,8 +78,9 @@ export function playNpcVoiceClip(audio, npc, category) {
     clip.src = url.href;
     clip.dataset.npcClipId = String(clipData.id);
     clip.dataset.npcCategory = category;
-    const volume = audio.getVolumes?.().masterVolume ?? 0.8;
-    clip.volume = Math.max(0, Math.min(1, Number(volume) || 0));
+    const { masterVolume = 0.8, voiceVolume = 1 } = audio.getVolumes?.() || {};
+    clip.volume = masterVolume * voiceVolume * gain;
+    audio.trackExternalVoice?.(clip, gain);
     clip.addEventListener('ended', () => {
       if (activeNpcClip === clip) activeNpcClip = null;
     }, { once: true });
@@ -87,6 +88,7 @@ export function playNpcVoiceClip(audio, npc, category) {
     lastNpcVoiceAt = now;
     const play = clip.play();
     if (play?.catch) play.catch(() => {
+      audio.untrackExternalVoice?.(clip);
       if (activeNpcClip === clip) activeNpcClip = null;
     });
     return true;

@@ -586,11 +586,43 @@ registerTest({
   id: "T2-F07-04",
   tier: 2,
   features: ["F07"],
-  name: "Vehicle explosion/destruction ejects player safely without crash",
-  isolation: "shared",
-  async fn({ page }) {
-    const snap = await requireTelemetry(page, "Vehicle destruction ejection requires telemetry");
-    assert(typeof snap.hp === "number" && snap.hp >= 0, "Valid player HP");
+  name: "An exploded VTOL leaves a burning wreck that lands, cools, and is recycled",
+  isolation: "fresh",
+  timeoutMs: 90000,
+  contextOptions: { viewport: { width: 800, height: 480 } },
+  async fn({ page, baseUrl, repoRoot, tracker }) {
+    const main = fs.readFileSync(path.join(repoRoot, "games/gravegain3dD/main.js"), "utf8");
+    await page.route("**/gravegain3dD/main.js", (route) => route.fulfill({
+      contentType: "text/javascript",
+      body: `${main}\nwindow.wreckFixture = { scene, city, vehicleMgr, worldSys, state, damageVehicle };`,
+    }));
+    await bootAndEnterCity(page, baseUrl);
+    const spawn = await page.evaluate(() => {
+      const { scene, vehicleMgr, damageVehicle } = window.wreckFixture;
+      const car = vehicleMgr.vehicles.find((vehicle) => vehicle.spec.id === "sky_coupe" && !vehicle.ai);
+      car.pos.set(31, 18, 69);
+      damageVehicle(car, car.hp);
+      const wreck = scene.getTransformNodeByName("vehicle-wreck-0");
+      return { position: wreck.position.asArray(), respawned: car.pos.x !== wreck.position.x, flames: wreck.getChildMeshes().filter(m => m.name === "wreck-flame" && m.isEnabled()).length };
+    });
+    assert(spawn.position[0] === 31 && spawn.position[1] === 18 && spawn.respawned && spawn.flames > 0, "The wreck starts at the explosion, with visible flames and separate from the replacement vehicle");
+    await page.waitForFunction(() => window.wreckFixture.city.obbs.some(collider => collider.kind === "vehicle_wreck"));
+    const lifecycle = await page.evaluate(() => {
+      const { scene, city, worldSys, state, vehicleMgr } = window.wreckFixture;
+      const wreck = scene.getTransformNodeByName("vehicle-wreck-0");
+      const fire = wreck.getChildren().find(node => node.name === "wreck-fire");
+      const landed = wreck.position.y < 1;
+      worldSys.update(33, state.time, state.playerPos, 0, null);
+      const cooled = wreck.isEnabled() && !fire.isEnabled();
+      worldSys.update(70, state.time, state.playerPos, 0, null);
+      const cleared = !wreck.isEnabled() && !city.obbs.some(collider => collider.kind === "vehicle_wreck");
+      const car = vehicleMgr.vehicles.find((vehicle) => vehicle.spec.id === "sky_coupe" && !vehicle.ai);
+      for (let i = 0; i < 15; i++) worldSys.spawnVehicleWreck(car);
+      return { landed, cooled, cleared, pooled: scene.transformNodes.filter(node => node.name.startsWith("vehicle-wreck-")).length };
+    });
+    assert(lifecycle.landed && lifecycle.cooled && lifecycle.cleared, "The wreck lands, cools in place, and clears its collider on expiry");
+    assertEqual(lifecycle.pooled, 12, "Repeated explosions respect the wreck pool cap");
+    checkNoRuntimeErrors(tracker, "burning wreck lifecycle");
   },
 });
 

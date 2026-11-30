@@ -541,23 +541,40 @@ registerTest({
   id: "T1-F04-06",
   tier: 1,
   features: ["F04"],
-  name: "City decorations render as thin instances with no bare batch meshes",
+  name: "City scenery renders, with road markings aligned and distant building shells enabled",
   isolation: "shared",
   async fn({ page }) {
     const cityBatches = await page.evaluate(async () => {
       const { Engine } = await import("../gravegain3dC/vendor/babylon-arena.js");
+      const { ROADS, BUILDING_ZONES } = await import("./city-data.js");
       const scene = Engine.LastCreatedScene;
       const active = scene.getActiveMeshes();
       const meshes = scene.meshes.filter((mesh) => mesh.name.startsWith("mt_"));
+      const instances = scene.meshes.filter((mesh) => mesh.getClassName() === "InstancedMesh");
+      const crosswalks = instances.filter((mesh) => mesh.material?.name === "dc-crosswalk");
+      const strayMarkings = crosswalks.filter(({ position: { x, z } }) => !ROADS.some((road) => {
+        if (road.x1 === road.x2) return Math.abs(x - road.x1) < road.width / 2 && z >= road.z1 && z <= road.z2;
+        return road.z1 === road.z2 && Math.abs(z - road.z1) < road.width / 2 && x >= road.x1 && x <= road.x2;
+      }));
+      const towers = instances.filter(({ position, scaling }) => scaling.y > 4 && position.y === scaling.y / 2 &&
+        BUILDING_ZONES.some((zone) => position.x >= zone.x0 && position.x <= zone.x1 && position.z >= zone.z0 && position.z <= zone.z1));
       return {
         props: meshes.reduce((count, mesh) => count + mesh.thinInstanceCount, 0),
         empty: meshes.filter((mesh) => !mesh.hasThinInstances).length,
+        sharedGeometries: meshes.length - new Set(meshes.map((mesh) => mesh.geometry)).size,
         visible: active.data.slice(0, active.length).some((mesh) => mesh.name.startsWith("mt_") && mesh.hasThinInstances),
+        crosswalks: crosswalks.length,
+        strayMarkings: strayMarkings.length,
+        farTowers: towers.filter((mesh) => mesh.isEnabled() && Math.hypot(mesh.position.x, mesh.position.z) > 480).length,
       };
     });
     assert(cityBatches.props > 1000, "The built city contains its instanced decorations");
     assertEqual(cityBatches.empty, 0, "No bare batch meshes are left in the scene");
+    assertEqual(cityBatches.sharedGeometries, 0, "Thin batches keep separate transform buffers");
     assert(cityBatches.visible, "A decoration batch is active in the city view");
+    assert(cityBatches.crosswalks > 0, "City intersections have painted crossings");
+    assertEqual(cityBatches.strayMarkings, 0, "Street crosswalks sit on the road network");
+    assert(cityBatches.farTowers > 20, "Distant districts retain building shells beyond the street-detail radius");
   },
 });
 

@@ -56,9 +56,10 @@ export function buildPlayerVoiceClipUrl(genderId, lineId) {
 
 export function playPlayerVoiceLine(audio, genderId = 'male', category = 'combat') {
   try {
-    if (!audio || audio.isMuted?.()) return false;
+    if (!audio || audio.isMuted?.() || audio.isPaused?.()) return false;
     const now = performance.now();
     if (now - lastBarkAt < 1800 || (activeClip && !activeClip.paused && !activeClip.ended)) return false;
+    if (audio.allowAmbientCue && !audio.allowAmbientCue()) return false;
 
     const [first, last] = PLAYER_BARK_RANGES[category] || PLAYER_BARK_RANGES.combat;
     const meta = PLAYER_BARK_CATEGORIES[category] || PLAYER_BARK_CATEGORIES.combat;
@@ -69,8 +70,10 @@ export function playPlayerVoiceLine(audio, genderId = 'male', category = 'combat
     clip.src = url.href;
     clip.dataset.playerBarkId = String(lineId);
     clip.dataset.playerBarkCategory = category;
-    const volume = audio.getVolumes?.().masterVolume ?? 0.8;
-    clip.volume = Math.max(0, Math.min(1, Number(volume) || 0));
+    const { masterVolume = 0.8, voiceVolume = 1 } = audio.getVolumes?.() || {};
+    const gain = 0.3;
+    clip.volume = masterVolume * voiceVolume * gain;
+    audio.trackExternalVoice?.(clip, gain);
     clip.addEventListener('ended', () => {
       if (activeClip === clip) activeClip = null;
     }, { once: true });
@@ -78,6 +81,7 @@ export function playPlayerVoiceLine(audio, genderId = 'male', category = 'combat
     lastBarkAt = now;
     const play = clip.play();
     if (play?.catch) play.catch(() => {
+      audio.untrackExternalVoice?.(clip);
       if (activeClip === clip) activeClip = null;
     });
     return true;

@@ -561,6 +561,136 @@ export function createWorldSystems(scene, city = null) {
     spawnParticle('smoke', pos.x + (Math.random() - 0.5) * 0.8, pos.y + 1.1, pos.z + (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 1.2, 3.2 + Math.random() * 1.8, (Math.random() - 0.5) * 1.2, 0.85, 1.15, 0.5);
   }
 
+  const wrecks = [];
+  const WRECK_CAP = 12;
+  const WRECK_LIFETIME = 100;
+  const WRECK_BURN_TIME = 32;
+  const WRECK_SMOKE_TIME = 55;
+  const scorchedMetal = mkMat('wreck-charred-metal', [0.075, 0.058, 0.052], [0.024, 0.016, 0.012]);
+  const exposedMetal = mkMat('wreck-exposed-metal', [0.23, 0.15, 0.11], [0.025, 0.015, 0.009]);
+  const flameCore = mkMat('wreck-flame-core', [1, 0.72, 0.18], [1, 0.72, 0.18]);
+
+  function makeVehicleWreck() {
+    const root = new BABYLON.TransformNode(`vehicle-wreck-${wrecks.length}`, scene);
+    const part = (name, material, x, y, z, width, height, depth) => {
+      const mesh = BABYLON.MeshBuilder.CreateBox('wreck-' + name, { width, height, depth }, scene);
+      mesh.parent = root;
+      mesh.material = material;
+      mesh.position.set(x, y, z);
+      mesh.isPickable = false;
+      return mesh;
+    };
+    part('chassis', scorchedMetal, 0, 0.3, -0.02, 0.92, 0.38, 0.96);
+    part('roof', scorchedMetal, 0, 0.86, -0.13, 0.61, 0.08, 0.48).rotation.z = -0.17;
+    part('engine', exposedMetal, 0, 0.53, 0.26, 0.55, 0.29, 0.3);
+    part('hood', scorchedMetal, 0, 0.68, 0.38, 0.79, 0.09, 0.27).rotation.x = -0.42;
+    const husks = [], pods = [];
+    for (const side of [-1, 1]) {
+      part('roof-pillar', exposedMetal, side * 0.28, 0.66, -0.3, 0.055, 0.41, 0.055).rotation.z = side * 0.16;
+      part('sill', exposedMetal, side * 0.47, 0.32, -0.04, 0.08, 0.17, 0.76);
+      for (const axle of [-0.3, 0.29]) {
+        const wheel = BABYLON.MeshBuilder.CreateCylinder('wreck-wheel', { diameter: 1, height: 1, tessellation: 8 }, scene);
+        wheel.material = scorchedMetal;
+        wheel.parent = root;
+        wheel.isPickable = false;
+        wheel.position.set(side * 0.42, 0.25, axle);
+        wheel.rotation.z = side * 1.4;
+        wheel.scaling.set(0.23, 0.14, 0.15);
+        husks.push(wheel);
+      }
+      pods.push(part('repulsor', scorchedMetal, side * 0.56, 0.23, 0, 0.22, 0.24, 0.65));
+    }
+    const fire = new BABYLON.TransformNode('wreck-fire', scene);
+    fire.parent = root;
+    const flames = [];
+    for (let i = 0; i < 6; i++) {
+      const mesh = BABYLON.MeshBuilder.CreateCylinder('wreck-flame', { diameterTop: 0, diameterBottom: 0.28, height: 1, tessellation: 4 }, scene);
+      mesh.parent = fire;
+      mesh.material = i % 2 === 0 ? vfxFire : flameCore;
+      mesh.isPickable = false;
+      mesh.position.x = (i % 3 - 1) * 0.24;
+      mesh.position.z = i < 3 ? 0.26 : -0.19;
+      flames.push(mesh);
+    }
+    return { root, husks, pods, fire, flames, collider: null, active: false };
+  }
+
+  function clearVehicleWreck(wreck) {
+    if (wreck.collider) city.removeOBB(wreck.collider);
+    wreck.collider = null;
+    wreck.active = false;
+    wreck.root.setEnabled(false);
+  }
+
+  function spawnVehicleWreck(vehicle) {
+    let wreck = wrecks.find((slot) => !slot.active);
+    if (!wreck && wrecks.length < WRECK_CAP) {
+      wreck = makeVehicleWreck();
+      wrecks.push(wreck);
+    }
+    if (!wreck) {
+      wreck = wrecks.reduce((oldest, slot) => slot.age > oldest.age ? slot : oldest);
+      clearVehicleWreck(wreck);
+    }
+    const { root } = wreck;
+    const { w, h, l, canFly } = vehicle.spec;
+    root.position.copyFrom(vehicle.pos);
+    root.rotation.set(0.05, vehicle.rotY, -0.09);
+    root.scaling.set(w, h, l);
+    for (const wheel of wreck.husks) wheel.setEnabled(!canFly);
+    for (const pod of wreck.pods) pod.setEnabled(!!canFly);
+    wreck.age = 0;
+    wreck.smokeTimer = 0;
+    wreck.vy = Math.min(0, vehicle.vy || 0);
+    wreck.settled = false;
+    wreck.active = true;
+    wreck.fire.setEnabled(true);
+    root.setEnabled(true);
+  }
+
+  function updateVehicleWrecks(dt, time, playerPos) {
+    for (const wreck of wrecks) {
+      if (!wreck.active) continue;
+      wreck.age += dt;
+      if (wreck.age >= WRECK_LIFETIME) {
+        clearVehicleWreck(wreck);
+        continue;
+      }
+      const { position, scaling, rotation } = wreck.root;
+      if (!wreck.settled) {
+        const ground = city?.getSurfaceHeight(position.x, position.z, position.y, 0.32, 0.04) ?? 0;
+        wreck.vy -= 24 * dt;
+        position.y = Math.max(ground, position.y + wreck.vy * dt);
+        if (position.y <= ground) {
+          wreck.settled = true;
+          if (city) wreck.collider = city.addOBB(position.x, position.z, scaling.x * 0.46, scaling.z * 0.47,
+            rotation.y, ground, ground + scaling.y * 0.65, { kind: 'vehicle_wreck', vaultable: false });
+        }
+      }
+      const burning = wreck.age < WRECK_BURN_TIME;
+      wreck.fire.setEnabled(burning);
+      if (BABYLON.Vector3.DistanceSquared(position, playerPos) > 105 ** 2) continue;
+      if (burning) {
+        const burn = Math.max(0.25, 1 - wreck.age / WRECK_BURN_TIME);
+        for (let i = 0; i < wreck.flames.length; i++) {
+          const flame = wreck.flames[i];
+          const flicker = 0.63 + 0.33 * Math.sin(time * (13 + i) + i * 2.7);
+          const height = (0.36 + burn * 1.02) * flicker;
+          flame.position.y = 0.54 + height * 0.5;
+          flame.scaling.set(0.6 + burn * 0.5, height, (0.6 + burn * 0.5) * scaling.x / scaling.z);
+          flame.rotation.z = 0.24 * Math.sin(time * 8 + i);
+        }
+      }
+      if (wreck.age >= WRECK_SMOKE_TIME) continue;
+      wreck.smokeTimer -= dt;
+      if (wreck.smokeTimer > 0) continue;
+      wreck.smokeTimer = burning ? 0.23 : 0.65;
+      spawnParticle('smoke', position.x + (Math.random() - 0.5) * scaling.x, position.y + scaling.y * 0.9,
+        position.z + (Math.random() - 0.5) * scaling.z * 0.4, 0.65, 1.7 + Math.random(), 0.35, 1.7, 1.4, 0.2);
+      if (burning) spawnParticle('fire', position.x, position.y + scaling.y, position.z, Math.random() - 0.5, 2.5, 0.4, 0.5, 0.37, -2);
+    }
+  }
+
   function spawnBoostTrail(pos, rotY) {
     const bx = pos.x - Math.sin(rotY) * 2.6;
     const bz = pos.z - Math.cos(rotY) * 2.6;
@@ -1078,6 +1208,7 @@ export function createWorldSystems(scene, city = null) {
     updateRoadblocks(playerPos, heatState, wantedLevel, t, dt);
 
     // 4. Update Pooled VFX Particles (free-list recycle) + lingering blood puddles
+    updateVehicleWrecks(dt, t, playerPos);
     updateBloodDecals(dt);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -1147,6 +1278,7 @@ export function createWorldSystems(scene, city = null) {
     isRaining: () => rainEnabled,
     getRoadWetness: () => roadWetness,
     spawnExplosion,
+    spawnVehicleWreck,
     spawnSparks,
     spawnSmokePuff,
     spawnBoostTrail,
