@@ -441,7 +441,7 @@ registerTest({
 });
 
 // =====================================================================
-// F04 — Distinct City Biomes (World & Props) (5 tests)
+// F04 — Distinct City Biomes (World & Props) (6 tests)
 // =====================================================================
 registerTest({
   id: "T1-F04-01",
@@ -534,6 +534,30 @@ registerTest({
     const m1 = await sample2DCanvasStats(page, "#minimap-canvas");
     assert(d1 && d1.length > 0, "#district-name must update");
     assert(m1 && m1.nonZeroSamples > 80, "Minimap canvas must stay rendered across biomes");
+  },
+});
+
+registerTest({
+  id: "T1-F04-06",
+  tier: 1,
+  features: ["F04"],
+  name: "City decorations render as thin instances with no bare batch meshes",
+  isolation: "shared",
+  async fn({ page }) {
+    const cityBatches = await page.evaluate(async () => {
+      const { Engine } = await import("../gravegain3dC/vendor/babylon-arena.js");
+      const scene = Engine.LastCreatedScene;
+      const active = scene.getActiveMeshes();
+      const meshes = scene.meshes.filter((mesh) => mesh.name.startsWith("mt_"));
+      return {
+        props: meshes.reduce((count, mesh) => count + mesh.thinInstanceCount, 0),
+        empty: meshes.filter((mesh) => !mesh.hasThinInstances).length,
+        visible: active.data.slice(0, active.length).some((mesh) => mesh.name.startsWith("mt_") && mesh.hasThinInstances),
+      };
+    });
+    assert(cityBatches.props > 1000, "The built city contains its instanced decorations");
+    assertEqual(cityBatches.empty, 0, "No bare batch meshes are left in the scene");
+    assert(cityBatches.visible, "A decoration batch is active in the city view");
   },
 });
 
@@ -807,19 +831,41 @@ registerTest({
   id: "T1-F07-03",
   tier: 1,
   features: ["F07"],
-  name: "Flying VTOL vehicle flight controls (Space ascend, Q descend)",
-  isolation: "shared",
-  async fn({ page }) {
-    await requireTelemetry(page, "VTOL telemetry check");
+  name: "VTOL ascends, descends while moving, and allows a midair exit with F",
+  isolation: "fresh",
+  timeoutMs: 85000,
+  contextOptions: { viewport: { width: 800, height: 480 } },
+  async fn({ page, baseUrl, tracker }) {
+    await bootAndEnterCity(page, baseUrl, {
+      beforeStart: (p) => p.locator('[data-starter-pick="sky_coupe"]').click(),
+    });
+    await page.evaluate(async () => {
+      const { Engine } = await import("../gravegain3dC/vendor/babylon-arena.js");
+      const starter = Engine.LastCreatedScene.transformNodes.find((node) => node.name === "veh-sky_coupe" && node.position.y < 5);
+      if (!starter) throw new Error("Parked starter VTOL is missing");
+      window.GraveGainGame.teleport(starter.position.x, starter.position.y, starter.position.z);
+    });
     await page.keyboard.press("KeyF");
-    await waitForAnimationFrames(page, 2);
-    await page.keyboard.down("Space");
-    await new Promise((r) => setTimeout(r, 600));
-    await page.keyboard.up("Space");
-    await page.keyboard.down("KeyQ");
-    await new Promise((r) => setTimeout(r, 400));
-    await page.keyboard.up("KeyQ");
+    await waitForCondition(async () => (await requireTelemetry(page)).vehicleName === "sky_coupe", 10000, 100, "entering the VTOL");
+    await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyF", ctrlKey: true })));
+    assertEqual((await requireTelemetry(page)).mode, "driving", "Ctrl+F leaves the player in the car");
+    try {
+      await page.keyboard.down("Space");
+      await waitForCondition(async () => (await requireTelemetry(page)).vehiclePosition?.y > 12, 25000, 100, "ascending above 12m");
+      await page.keyboard.up("Space");
+      const peak = (await requireTelemetry(page)).vehiclePosition.y;
+      await page.keyboard.down("KeyW");
+      await page.keyboard.down("KeyQ");
+      await waitForCondition(async () => (await requireTelemetry(page)).vehiclePosition?.y < peak - 1, 20000, 100, "descending with W and Q");
+    } finally {
+      await releaseAllInputs(page);
+    }
     await page.keyboard.press("KeyF");
+    const exit = await requireTelemetry(page);
+    assertEqual(exit.mode, "onfoot", "F exits a flying car");
+    assert(exit.playerPos.y > 5, "The player exits at the car's altitude");
+    await page.waitForFunction((y) => window.GraveGainGame().playerPos.y < y - 3, exit.playerPos.y);
+    checkNoRuntimeErrors(tracker, "airborne exit");
   },
 });
 

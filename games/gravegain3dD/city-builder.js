@@ -321,6 +321,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   let chunkingActive = false;
   let lastChunkViewX = Infinity;
   let lastChunkViewZ = Infinity;
+  let lastChunkRadius = 0;
 
   function registerChunkMesh(mesh, x, z) {
     if (!chunkingActive) return;
@@ -333,6 +334,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       chunks.set(k, ch);
     }
     ch.meshes.push(mesh);
+    if (!ch.active) mesh.setEnabled(false);
   }
 
   function chunkHash(s, cx, cz) {
@@ -501,13 +503,14 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   function updateChunks(view, detail = 0) {
     const vx = view.x || 0;
     const vz = view.z || 0;
+    const baseRadius = detail > 0 ? 480 : 320;
     const dxv = vx - lastChunkViewX;
     const dzv = vz - lastChunkViewZ;
-    if (dxv * dxv + dzv * dzv < 400) return; // Update when camera moves > 20m
+    if (baseRadius === lastChunkRadius && dxv * dxv + dzv * dzv < 400) return;
     lastChunkViewX = vx;
     lastChunkViewZ = vz;
+    lastChunkRadius = baseRadius;
 
-    const baseRadius = detail > 0 ? 480 : 320;
     const onSq = baseRadius * baseRadius;
     const offSq = (baseRadius + 50) * (baseRadius + 50);
     const unloadSq = (baseRadius + 240) * (baseRadius + 240);
@@ -1968,8 +1971,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   // ---- 15. HYPER-DENSITY PASS (street furniture, canopy, facades, micro-POIs) ----
   chunkingActive = true;
-  const MEGA_CELL = 320;
   const megaBatches = new Map();
+  let megaBatchIndex = 0;
   const _thinNoop = () => {};
   const makeThinProxy = (x, y, z, sx, sy, sz, rotY = 0) => ({
     _thin: true,
@@ -1982,8 +1985,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   });
   const pushMegaThin = (shape, material, x, y, z, sx, sy, sz, rotY = 0) => {
     if (!material) return makeThinProxy(x, y, z, sx, sy, sz, rotY);
-    const cx = Math.floor(x / MEGA_CELL);
-    const cz = Math.floor(z / MEGA_CELL);
+    const cx = Math.floor(x / CHUNK_SIZE);
+    const cz = Math.floor(z / CHUNK_SIZE);
     const key = `${cx},${cz}|${shape}|${material.name}`;
     let batch = megaBatches.get(key);
     if (!batch) {
@@ -2031,23 +2034,17 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     return pushMegaThin('sph', material, x, y, z, sx, sy, sz, 0);
   };
   const flushMegaThinInstances = () => {
-    let batchIdx = 0;
     for (const batch of megaBatches.values()) {
       if (!batch.matrices.length) continue;
-      let m;
-      if (batch.shape === 'box') {
-        m = BABYLON.MeshBuilder.CreateBox('mt_b_' + (batchIdx++), { size: 1 }, scene);
-      } else if (batch.shape === 'cyl') {
-        m = BABYLON.MeshBuilder.CreateCylinder('mt_c_' + (batchIdx++), { diameter: 1, height: 1, tessellation: 10 }, scene);
-      } else {
-        m = BABYLON.MeshBuilder.CreateSphere('mt_s_' + (batchIdx++), { diameter: 1, segments: 8 }, scene);
-      }
-      m.material = batch.material;
-      m.isPickable = false;
+      const sources = batch.shape === 'box' ? boxSources : batch.shape === 'cyl' ? cylSources : sphSources;
+      const source = getSource(sources, batch.shape, batch.material);
+      const m = source.clone(`mt_${batch.shape[0]}_${megaBatchIndex++}`);
+      m.doNotSyncBoundingInfo = false;
+      m.isVisible = true;
+      m.setEnabled(true);
       m.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16, true);
-      m.thinInstanceRefreshBoundingInfo(false);
       m.freezeWorldMatrix();
-      registerChunkMesh(m, (batch.cx + 0.5) * MEGA_CELL, (batch.cz + 0.5) * MEGA_CELL);
+      registerChunkMesh(m, (batch.cx + 0.5) * CHUNK_SIZE, (batch.cz + 0.5) * CHUNK_SIZE);
     }
     megaBatches.clear();
   };
@@ -2186,15 +2183,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         }
         flushMegaThinInstances();
         chunkingActive = false;
-        const vx = Number.isFinite(lastChunkViewX) ? lastChunkViewX : 0;
-        const vz = Number.isFinite(lastChunkViewZ) ? lastChunkViewZ : 0;
-        const offSq = 530 * 530;
-        for (const ch of chunks.values()) {
-          const dx = ch.x - vx, dz = ch.z - vz;
-          const show = dx * dx + dz * dz <= offSq;
-          ch.active = show;
-          for (let j = 0; j < ch.meshes.length; j++) ch.meshes[j].setEnabled(show);
-        }
+        lastChunkRadius = 0; // Apply the current camera and quality radius on the next update.
         lastMegaDetail = -1;
         if (scene.isActiveMeshesFrozen) {
           try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
@@ -2794,17 +2783,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     applyAtmosphere(phase, cachedHemi, cachedDirLight, biomeTint, typeof sunIntensity === 'number' ? sunIntensity : null);
   }
 
-  // Freeze static city meshes & materials for Babylon.js draw-call performance
-  const dynamicRoots = new Set();
-  for (const s of shardMeshes) {
-    if (s && s.mesh) dynamicRoots.add(s.mesh);
-  }
-  for (const m of scene.meshes) {
-    if (!m || m.isDisposed() || dynamicRoots.has(m)) continue;
-    const nm = m.name || '';
-    if (nm.includes('shard') || nm.includes('beacon') || nm.includes('orb') || nm.includes('water') || nm.includes('traffic')) continue;
-    if (typeof m.freezeWorldMatrix === 'function') m.freezeWorldMatrix();
-  }
+  // Static placement helpers freeze their own meshes. Moving city geometry uses live transforms.
   for (const mat of scene.materials) {
     if (!mat || typeof mat.freeze !== 'function') continue;
     const mn = mat.name || '';

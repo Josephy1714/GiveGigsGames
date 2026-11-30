@@ -242,6 +242,7 @@ const engine = new BABYLON.Engine(canvas, true, {
 const isSoftwareGL = /SwiftShader|llvmpipe|Software/i.test(String(engine.getGlInfo?.()?.renderer || ''));
 const renderScales = [1, 1.18, 1.4, 1.67];
 let renderScaleIndex = isSoftwareGL ? 3 : 0;
+let minimumRenderScaleIndex = 0;
 if (isSoftwareGL) engine.setHardwareScalingLevel(renderScales[renderScaleIndex]);
 let renderWindowTime = 0;
 let renderWindowFrames = 0;
@@ -258,6 +259,7 @@ let slice7CullTimer = 0;
 let slice7QualityHidden = false;
 
 function applyRenderScaleDetail(idx) {
+  glow.isEnabled = !isSoftwareGL && idx < renderScales.length - 1;
   if (idx <= 0) glow.intensity = 0.58;
   else if (idx === 1) glow.intensity = 0.48;
   else glow.intensity = 0.35;
@@ -271,6 +273,14 @@ function applyRenderScaleDetail(idx) {
       slice7QualityHidden = false;
     }
   }
+}
+
+function setRenderScale(index) {
+  renderScaleIndex = index;
+  engine.setHardwareScalingLevel(renderScales[index]);
+  worldSys.setRainDetail(index);
+  applyRenderScaleDetail(index);
+  resetRenderTiming();
 }
 
 function resetRenderTiming() {
@@ -294,13 +304,8 @@ function sampleRenderTiming(seconds) {
 
   let next = renderScaleIndex;
   if (slowWindows >= 2) next = Math.min(renderScaleIndex + 1, renderScales.length - 1);
-  if (fastWindows >= 5) next = Math.max(renderScaleIndex - 1, 0);
-  if (next === renderScaleIndex) return;
-  renderScaleIndex = next;
-  engine.setHardwareScalingLevel(renderScales[next]);
-  worldSys.setRainDetail(next);
-  applyRenderScaleDetail(next);
-  resetRenderTiming();
+  if (fastWindows >= 5) next = Math.max(renderScaleIndex - 1, minimumRenderScaleIndex);
+  if (next !== renderScaleIndex) setRenderScale(next);
 }
 
 let graphicsLost = false;
@@ -693,18 +698,6 @@ for (let i = 0; i < 2; i++) {
 // BUILD-17 cinematic rig: rim/fill, tuned shadows, ACES verify, human AO.
 const lightRig = createLightingRig(scene, { dirLight, shadowGen, camera });
 attachCharacterAO(scene, lightRig, charMgr);
-// Freeze verifiably-static city geometry (skip parented, instanced, and animated dressing).
-const slice7Animated = /spire-ring|pentagon-radar|holo-drive|sculp|shard-|gar-|skycar|boat|train|metro|water|river|pool|basin|aurora|tether|climber|sun-|halo|horizon|orbital|flyer-|sh-|beam-|st-|hc-|orb-pod-|drone|rain|vfx|vp|rd-/i;
-for (const m of slice7Receivers) {
-  if (!m || m.parent) continue;
-  if (typeof m.freezeWorldMatrix !== 'function') continue;
-  if (m.isWorldMatrixFrozen) continue;
-  if ((m.getClassName && m.getClassName() || '') === 'InstancedMesh') continue;
-  if (slice7Animated.test(m.name || '')) continue;
-  try { m.freezeWorldMatrix(); } catch (err) { /* leave dynamic */ }
-}
-// Static world matrices stay frozen. Active meshes must be evaluated as the
-// camera turns and city chunks are enabled, even if no mesh was created.
 
 // 3D Waypoint Beacon Pillar (visible across the DC skyline!)
 const beaconMat = new BABYLON.StandardMaterial('beacon-mat', scene);
@@ -2164,6 +2157,7 @@ function toggleVehicle() {
       showBanner('CYBER-CAB FARE CANCELLED · VEHICLE LEFT', '#94a3b8', 2.5);
     }
     v.driver = null;
+    v.occupied = false;
     state.playerVehicle = null;
     // Slice 5: exit stores the 2.2m side transform; the engine stays bound for 8s.
     state.lastExitVehicle = v.id;
@@ -2176,6 +2170,11 @@ function toggleVehicle() {
     state.playerVel.set(0, 0, 0);
     state.playerGrounded = exitY <= surfaceY + 0.25;
     city.resolveCircleCollision(state.playerPos, 0.7, 1.8);
+    feel.coyoteTimer = 0;
+    feel.jumpBufferTimer = 0;
+    feel.wasJumpHeld = keys.has('Space') || touchState.ascend;
+    camTransition = 0.25;
+    charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
     charMgr.playerAvatar.root.setEnabled(!state.firstPerson);
     try { charMgr.setFirstPersonVisible?.(state.firstPerson); } catch { /* rig not ready */ }
     // Reset any micro-rider pose (board/scoot/hover lean) back to neutral.
@@ -2540,7 +2539,7 @@ function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
   audio.playCarDoor();
   advanceTutorial(1); // Slice 13: coach step 1 clears on first vehicle entry.
   if (v.spec.canFly) {
-    showBanner(`${v.spec.name.toUpperCase()} · FLIGHT MODE [SPACE ↑ · CTRL/Q ↓]`, '#22d3ee', 3.2);
+    showBanner(`${v.spec.name.toUpperCase()} · FLIGHT MODE [SPACE ↑ · Q ↓]`, '#22d3ee', 3.2);
   } else {
     showBanner(`${v.spec.name.toUpperCase()} · ${audio.getStation().name}`, '#38bdf8', 2.4);
   }
@@ -3767,9 +3766,12 @@ let lastMouseX = 0, lastMouseY = 0;
 window.addEventListener('keydown', (e) => {
   if (!state.started || graphicsLost) return;
   const code = e.code;
-  if (code === 'Space' || code.startsWith('Arrow') || (e.ctrlKey && code === 'KeyW')) {
+  if ((e.ctrlKey || e.metaKey) && code === 'KeyW') {
     e.preventDefault();
+    return;
   }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
   // Slice 13: H opens help, Esc/P pauses (Esc resumes). Help closes first.
   // Phone closes first on Esc/U (never pauses through it).
   if (state.dialogueOpen && code === 'Escape') {
@@ -4965,13 +4967,14 @@ engine.onContextLostObservable.add(() => {
   graphicsRetry.focus();
 });
 engine.onContextRestoredObservable.add(() => {
+  minimumRenderScaleIndex = renderScales.length - 1;
+  setRenderScale(minimumRenderScaleIndex);
   graphicsLost = false;
   graphicsStatus.classList.add('hidden');
   if (document.activeElement === graphicsRetry) {
     (state.started && !state.mapOpen ? canvas : document.getElementById(state.mapOpen ? 'close-map-btn' : 'start-btn')).focus();
   }
   lastTime = performance.now();
-  resetRenderTiming();
   updateAudioPause();
 });
 
@@ -5096,7 +5099,7 @@ engine.runRenderLoop(() => {
     jump: keys.has('Space') || touchState.ascend || touchState.jumpPressed,
     handbrake: keys.has('Space'),
     ascend: keys.has('Space') || touchState.ascend,
-    descend: keys.has('ControlLeft') || keys.has('ControlRight') || keys.has('KeyQ') || keys.has('KeyX') || touchState.descend,
+    descend: keys.has('KeyQ') || touchState.descend,
     turboRechargeMult: cwMods.rechargeMult,
     senseMult: cwMods.senseMult
   };

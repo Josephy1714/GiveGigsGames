@@ -10,6 +10,7 @@ import "@babylonjs/core/Layers/effectLayerSceneComponent.js";
 import "@babylonjs/core/Engines/Extensions/engine.dynamicTexture.js";
 import "@babylonjs/core/Culling/ray.js";
 import "@babylonjs/core/Meshes/instancedMesh.js";
+import "@babylonjs/core/Meshes/thinInstanceMesh.js";
 
 export const MeshBuilder = { CreateBox, CreateCapsule, CreateCylinder, CreateGround, CreatePlane, CreateSphere, CreateTorus };
 export { Engine } from "@babylonjs/core/Engines/engine.js";
