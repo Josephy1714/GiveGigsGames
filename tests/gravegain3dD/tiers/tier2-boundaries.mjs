@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { registerTest } from "../lib/harness.mjs";
 import {
+  aimCrosshairAt,
   assert,
   assertEqual,
   bootAndEnterCity,
@@ -668,9 +669,7 @@ registerTest({
       )[0] || null;
     }, s0.playerPos);
     if (target) {
-      const yaw = Math.atan2(target.x - s0.playerPos.x, target.z - s0.playerPos.z);
-      const pitch = Math.atan2(s0.playerPos.y + 1.45 - (target.y + 1.1), Math.hypot(target.x - s0.playerPos.x, target.z - s0.playerPos.z));
-      await page.evaluate(({ y, p }) => window.GraveGainGame.setAim(y, p), { y: yaw, p: pitch });
+      await aimCrosshairAt(page, target);
       for (let i = 0; i < 4; i++) {
         await page.evaluate(() => window.GraveGainGame.fire({ force: true }));
         await waitForAnimationFrames(page, 2);

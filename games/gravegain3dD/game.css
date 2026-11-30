@@ -830,6 +830,8 @@ html, body {
   font-weight: 800;
 }
 
+#touch-actions #btn-fire { touch-action: none; }
+
 #touch-actions #btn-aim[aria-pressed="true"] {
   background: #0c4255;
   border-color: #67e8f9;

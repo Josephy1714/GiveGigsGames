@@ -406,10 +406,13 @@ async function runMobileWeaponSwitch(page, baseUrl, tracker) {
   await page.locator("#btn-fly-up").waitFor({ state: "visible", timeout: 5000 });
   const before = await requireTelemetry(page);
   const name0 = before.weaponName;
-  await page.locator("#btn-weapon").click();
+  await page.locator("#btn-weapon").tap();
   await waitForAnimationFrames(page, 2);
   const after = await requireTelemetry(page);
-  assert(after.weaponName !== name0, `GUN button must switch weapon (${name0} → ${after.weaponName})`);
+  assertEqual(after.weaponName, "STREET SMG", `One GUN tap should advance one slot from ${name0}`);
+  await page.locator("#btn-fire").tap();
+  await waitForAnimationFrames(page, 2);
+  assertEqual((await requireTelemetry(page)).weaponAmmo, after.weaponAmmo - 1, "One FIRE tap consumes one round");
   // Touch jump via JUMP control path (harness taps the same touchState flag)
   const y0 = after.playerPos.y;
   await page.locator("#btn-fly-up").click({ force: true }).catch(() => {});
@@ -420,6 +423,7 @@ async function runMobileWeaponSwitch(page, baseUrl, tracker) {
   }, 1500, 40, "touch jump");
   assert(jumped, "JUMP touch control must jump or vault");
   console.log(`  ✓ Mobile GUN switch ${name0} → ${after.weaponName}`);
+  console.log("  ✓ Mobile FIRE tap consumes one round");
   console.log("  ✓ Mobile JUMP responds");
   // Cycle all seven new weapons via GUN button
   const seen = new Set();
@@ -460,7 +464,7 @@ async function main() {
   let checkpointSave = null;
   let checkpointCash = null;
   try {
-    {
+    if (!mobile) {
       console.log("\n[Desktop exit criteria]");
       const ctx = await openGameContext(browser, {
         viewport: { width: 1280, height: 720 },

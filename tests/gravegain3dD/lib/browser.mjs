@@ -103,6 +103,29 @@ export function resetTracker(tracker) {
   tracker.externalRequests.length = 0;
 }
 
+export async function aimCrosshairAt(page, target) {
+  // The chase camera moves as the player turns, so correct against the rendered sight line.
+  for (let i = 0; i < 6; i++) {
+    const aligned = await page.evaluate((point) => {
+      const game = window.GraveGainGame;
+      const { playerYaw, playerPitch } = game();
+      const { origin, direction } = game.getAimRay();
+      const x = point.x - origin.x;
+      const y = point.y + 1.1 - origin.y;
+      const z = point.z - origin.z;
+      const yaw = Math.atan2(x, z) - Math.atan2(direction.x, direction.z);
+      const yawError = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+      const pitchError = Math.atan2(-y, Math.hypot(x, z)) - Math.atan2(-direction.y, Math.hypot(direction.x, direction.z));
+      if (Math.hypot(yawError, pitchError) < 0.02) return true;
+      game.setAim(playerYaw + yawError, playerPitch + pitchError);
+      return false;
+    }, target);
+    if (aligned) return true;
+    await waitForAnimationFrames(page, 2);
+  }
+  return false;
+}
+
 export function checkNoRuntimeErrors(tracker, label = "") {
   const issues = [];
   if (tracker.pageErrors.length) issues.push(`pageErrors: ${tracker.pageErrors.join(" | ")}`);

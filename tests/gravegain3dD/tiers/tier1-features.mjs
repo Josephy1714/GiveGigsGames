@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { registerTest } from "../lib/harness.mjs";
 import {
+  aimCrosshairAt,
   assert,
   assertEqual,
   bootAndEnterCity,
@@ -82,14 +83,7 @@ async function sweepAndFireAtTargets(page, weaponDigit = "Digit4", shots = 4) {
       - Math.hypot(b.x - snap.playerPos.x, b.z - snap.playerPos.z)
   )[0];
   if (target) {
-    const desiredYaw = Math.atan2(target.x - snap.playerPos.x, target.z - snap.playerPos.z);
-    const desiredPitch = Math.atan2(snap.playerPos.y + 1.45 - (target.y + 1.1), Math.hypot(target.x - snap.playerPos.x, target.z - snap.playerPos.z));
-    await page.evaluate(({ yaw, pitch }) => window.GraveGainGame.setAim(yaw, pitch), {
-      yaw: desiredYaw,
-      pitch: desiredPitch,
-    });
-  }
-  if (target) {
+    const aligned = await aimCrosshairAt(page, target);
     // Trigger the production fire function directly so timing/click delivery
     // does not make the ballistic and ragdoll check flaky in headless WebGL.
     for (let i = 0; i < shots; i++) {
@@ -97,7 +91,7 @@ async function sweepAndFireAtTargets(page, weaponDigit = "Digit4", shots = 4) {
       await waitForAnimationFrames(page, 1);
     }
     await waitForAnimationFrames(page, 12);
-    return;
+    return aligned;
   }
   await page.mouse.click(cx, cy); // initial click (acquires pointer lock without misfire in M4)
   const pointerLocked = await page.evaluate(() => document.pointerLockElement === document.getElementById("renderCanvas"));
@@ -1238,11 +1232,12 @@ registerTest({
   tier: 1,
   features: ["F10"],
   name: "Camera-ray aim convergence hits crosshair target",
-  isolation: "shared",
-  async fn({ page, markDirty }) {
+  isolation: "fresh",
+  timeoutMs: 90000,
+  async fn({ page, baseUrl }) {
+    await bootAndEnterCity(page, baseUrl);
     await requireTelemetry(page, "Camera-ray aim convergence requires telemetry");
-    markDirty();
-    await sweepAndFireAtTargets(page, "Digit5", 5);
+    assert(await sweepAndFireAtTargets(page, "Digit5", 5), "Expected a target under the center of the camera");
     const snap = await requireTelemetry(page);
     assert(snap.bloodDecalCount >= 1 || snap.activeRagdolls >= 1, "Expected camera-ray aimed shot to connect with target");
   },

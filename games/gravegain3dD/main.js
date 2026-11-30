@@ -18,6 +18,11 @@ import { playMissionCue, speakVoice, VOICE_ROLES } from './voices.js';
 import { playPlayerVoiceLine } from './player-voice-lines.js';
 import { playNpcVoiceClip } from './npc-voice-clips.js';
 import { NPC_LINES } from './npc-lines.js';
+import {
+  ensureFunnyLines, mergeFunnyNpcInto, pickFunnyArrest, pickFunnyFood, pickFunnyPlayerBark,
+  pickFunnyRadio, pickFunnyTaxi, pickFunnyTalkOpener, pickFunnyVehicle, pickFunnyWanted, pickFunnyWorld,
+  funnyReady,
+} from './funny-lines.js';
 import { assignSide, pickVoter, pickVoterFrom, resolveVoter, canvassPrompt, tallyText, encounterText } from './canvass.js';
 let canvassVoters5k = null; // lazy 5000-line voter bank (preloaded on g10 start)
 import { createMinimap } from './minimap.js';
@@ -922,6 +927,7 @@ const state = {
   hotwire: null, // { vid, t, dur } — 1.2s progress, cancelled by damage
   lastExitVehicle: null, // vehicle id whose engine stays bound after exit
   lastExitTimer: 0, // 8s re-enter window
+  currentCarId: null, // last owned ride you drove (T on foot summons this)
   missionTimeLeft: null, // per-mission timeLimit countdown (m6)
   missionStepKills: 0, // kills toward active `clear` mission step
   canvassVotes: { orange: 0, green: 0 }, // persistent precinct tally (survives fail/abandon, persisted)
@@ -1454,7 +1460,9 @@ function eatHypercubeFood(foodId) {
   // Clamp HP if maxHp buff just applied / previous bonus faded later.
   state.hp = Math.min(effectiveMaxHp(), state.hp);
   const fx = describeFoodEffects(res.food);
+  const quip = funnyReady() ? pickFunnyFood() : '';
   showBanner(`${res.message}${fx ? ` · ${fx}` : ''}`, '#fbbf24', 3.2);
+  if (quip) pushToast(quip, '#fbbf24');
   refreshHypercubePanel();
   saveProgress();
   return true;
@@ -1559,7 +1567,12 @@ function setWantedTier() {
   const tier = deriveWantedTier();
   if (tier > state.wanted) {
     state.wanted = tier;
-    showBanner(`METRO-SEC ALERT · ${WANTED_TIER_NAMES[tier]} ${'★'.repeat(tier)}`, '#f87171', 2.6);
+    const funny = funnyReady() ? pickFunnyWanted(tier) : '';
+    showBanner(
+      funny || `METRO-SEC ALERT · ${WANTED_TIER_NAMES[tier]} ${'★'.repeat(tier)}`,
+      '#f87171',
+      funny ? 3.2 : 2.6,
+    );
   } else {
     state.wanted = tier;
   }
@@ -2065,7 +2078,8 @@ function bustPlayer() {
   state.bustedCooldown = 10; // immunity window
   feel.trauma = 0;
   // Hypercube Eye inventory is extradimensional — Metro-Sec cannot seize it.
-  showBanner('DIPLOMATIC IMMUNITY · RELEASED · HYPERCUBE INTACT', '#67e8f9', 4.0);
+  const funnyBust = funnyReady() ? pickFunnyArrest(1) : '';
+  showBanner(funnyBust || 'DIPLOMATIC IMMUNITY · RELEASED · HYPERCUBE INTACT', '#67e8f9', 4.0);
   saveProgress();
 }
 
@@ -2107,7 +2121,8 @@ function wastedFlow() {
   addTrauma(0.35);
   flashVignette('hit-hp', 0.35);
   // Hypercube Eye inventory survives flatline — it never lived in your pockets.
-  showBanner('ENVOY HEALTH PLAN · HYPERCUBE STILL BEAMING ₡0', '#67e8f9', 4.0);
+  const funnyFlat = funnyReady() ? pickFunnyArrest(2) : '';
+  showBanner(funnyFlat || 'ENVOY HEALTH PLAN · HYPERCUBE STILL BEAMING ₡0', '#67e8f9', 4.0);
   saveProgress();
 }
 
@@ -2313,9 +2328,52 @@ function ensureGigOffers() {
   }
 }
 
+/** Prefer last-driven owned ride, then starter, then any owned fleet car. */
+function getCurrentCar() {
+  if (state.currentCarId != null) {
+    const cur = ownedVehicleById(state.currentCarId);
+    if (cur && isOwnedVehicle(cur)) return cur;
+  }
+  if (state.lastExitVehicle != null) {
+    const last = ownedVehicleById(state.lastExitVehicle);
+    if (last && isOwnedVehicle(last)) return last;
+  }
+  const starter = getStarterVehicle();
+  if (starter) return starter;
+  if (state.starterVehicleUid) {
+    try {
+      const byUid = vehicleMgr.vehicles.find((c) => c && ensureVehicleUid(c) === state.starterVehicleUid);
+      if (byUid && isOwnedVehicle(byUid)) return byUid;
+    } catch { /* ignore */ }
+  }
+  for (const id of state.ownedVehicles || []) {
+    const v = ownedVehicleById(id);
+    if (v) return v;
+  }
+  return null;
+}
+
+function noteCurrentCar(v) {
+  if (!v) return;
+  // After grantVehicleOwnership, fleet is owned; allow fingerprint even mid-enter.
+  if (!isOwnedVehicle(v) && !state.ownedVehicles.includes(vehicleFingerprint(v))) return;
+  state.currentCarId = vehicleFingerprint(v);
+}
+
 function toggleTaxiJob() {
+  // On foot: T / CAB summons your current car (last driven → starter → fleet).
   if (!state.playerVehicle) {
-    showBanner('GET IN A VEHICLE TO RUN CYBER-CAB FARES', '#facc15', 2.5);
+    const car = getCurrentCar();
+    if (!car) {
+      showBanner('NO CURRENT CAR — ENTER A RIDE FIRST, THEN T CALLS IT BACK', '#f97316', 2.8);
+      return;
+    }
+    const parked = placeVehicleNearPlayer(car, 6);
+    if (parked) {
+      showBanner(`${parked.spec.name.toUpperCase()} EN ROUTE · PARKED BESIDE YOU`, '#22c55e', 2.6);
+    } else {
+      showBanner('NO CLEAR CURB SPACE — MOVE AND TRY T AGAIN', '#f97316', 2.4);
+    }
     return;
   }
   if (state.taxiJob) {
@@ -2325,7 +2383,7 @@ function toggleTaxiJob() {
   }
   // Slice 5: fares need a cab (ground or sky taxi). Other cars get a prompt, not a fare.
   if (!state.playerVehicle.spec.isTaxi) {
-    showBanner('CYBER-CAB FARES NEED A TAXI — FIND A YELLOW CAB', '#facc15', 2.8);
+    showBanner('CYBER-CAB FARES NEED A TAXI — FIND A YELLOW CAB · T ON FOOT RECALLS YOUR CAR', '#facc15', 2.8);
     return;
   }
   const spot = TAXI_SPOTS[Math.floor(Math.random() * TAXI_SPOTS.length)];
@@ -2402,6 +2460,7 @@ function toggleVehicle() {
     // Slice 5: exit stores the 2.2m side transform; the engine stays bound for 8s.
     state.lastExitVehicle = v.id;
     state.lastExitTimer = 8;
+    noteCurrentCar(v);
     const exitX = v.pos.x - Math.cos(v.rotY) * 2.2;
     const exitZ = v.pos.z + Math.sin(v.rotY) * 2.2;
     const surfaceY = city.getSurfaceHeight ? city.getSurfaceHeight(exitX, exitZ, v.pos.y, 0.7) : 0;
@@ -2578,6 +2637,7 @@ function setStarterVehicle(v, silent = false) {
     return false;
   }
   state.starterVehicleId = vehicleFingerprint(v);
+  noteCurrentCar(v);
   saveProgress();
   if (!silent) showBanner(`${v.spec.name.toUpperCase()} SET AS STARTER · SPAWNS WITH YOU`, '#22c55e', 2.6);
   try { audio.playCash?.(); } catch { /* cue is best-effort */ }
@@ -2602,13 +2662,12 @@ function autoAdoptStarter() {
     saveProgress();
   }
 }
-function placeStarterNearPlayer(radius = 6) {
-  const s = getStarterVehicle();
-  if (!s) return null;
-  if (state.playerVehicle === s) return s;
+function placeVehicleNearPlayer(v, radius = 6) {
+  if (!v) return null;
+  if (state.playerVehicle === v) return v;
   const player = state.playerPos;
-  const footprint = Math.hypot(s.spec.w, s.spec.l) * 0.5;
-  const height = s.spec.h * 1.12 + 0.06;
+  const footprint = Math.hypot(v.spec.w, v.spec.l) * 0.5;
+  const height = v.spec.h * 1.12 + 0.06;
   const anchor = new BABYLON.Vector3(player.x, player.y + 1.05, player.z);
   const parking = new BABYLON.Vector3();
   let heading = null;
@@ -2621,9 +2680,9 @@ function placeStarterNearPlayer(radius = 6) {
       z < WORLD_BOUNDS.minZ + 6 || z > WORLD_BOUNDS.maxZ - 6 || city.isWaterAt(x, z).inWater) continue;
     const floor = city.getSurfaceHeight(x, z, player.y, 0.55);
     if (Math.abs(floor - player.y) > 1.8) continue;
-    parking.set(x, floor + (s.spec.canFly ? 0.85 : 0.2), z);
+    parking.set(x, floor + (v.spec.canFly ? 0.85 : 0.2), z);
     if (city.resolveCircleCollision(parking, footprint, height)) continue;
-    const occupied = vehicleMgr.vehicles.some((other) => other !== s &&
+    const occupied = vehicleMgr.vehicles.some((other) => other !== v &&
       Math.abs(other.pos.y - parking.y) < 2 &&
       Math.hypot(other.pos.x - x, other.pos.z - z) < footprint + Math.hypot(other.spec.w, other.spec.l) * 0.5);
     if (occupied) continue;
@@ -2633,14 +2692,18 @@ function placeStarterNearPlayer(radius = 6) {
     break;
   }
   if (heading === null) return null;
-  s.pos.copyFrom(parking);
-  s.rotY = heading;
-  s.root.position.copyFrom(parking);
-  s.root.rotation.set(0, heading, 0);
-  s.speed = 0; s.vel.set(0, 0, 0); s.vy = 0;
-  s.grounded = true; s.airborne = false; s.stuntTimer = 0;
-  s.ai = false; s.occupied = false; s.driver = null; s.driverEntity = null;
-  return s;
+  v.pos.copyFrom(parking);
+  v.rotY = heading;
+  v.root.position.copyFrom(parking);
+  v.root.rotation.set(0, heading, 0);
+  v.speed = 0; v.vel.set(0, 0, 0); v.vy = 0;
+  v.grounded = true; v.airborne = false; v.stuntTimer = 0;
+  v.ai = false; v.occupied = false; v.driver = null; v.driverEntity = null;
+  return v;
+}
+
+function placeStarterNearPlayer(radius = 6) {
+  return placeVehicleNearPlayer(getStarterVehicle(), radius);
 }
 function dedupeStrings(list) { return [...new Set((list || []).filter((x) => typeof x === 'string'))]; }
 // Persists a live vehicle's mod/paint state into vehicleCustom, then saves.
@@ -2744,6 +2807,7 @@ function finishEnterVehicle(v, wasPolice = false, wasOccupied = false) {
     grantVehicleOwnership(v);
     saveProgress();
   }
+  noteCurrentCar(v);
   autoAdoptStarter();
   if (state.starterCarId === null || state.starterCarId === undefined) {
     state.starterCarId = v.id;
@@ -2855,12 +2919,20 @@ function canUseWeapons() {
     (!state.playerVehicle || state.playerVehicle.spec.allowDriveby);
 }
 
+function sweepShot(start, end, radius = 0) {
+  const hit = city.sweepProjectile(start, end, radius);
+  if (start.y >= radius && end.y < radius) {
+    const t = (start.y - radius) / (start.y - end.y);
+    if (!hit || t < hit.t) return { t, normalX: 0, normalY: 1, normalZ: 0 };
+  }
+  return hit;
+}
+
 function getCrosshairPoint(view, muzzle, weapon) {
   const { origin, direction } = view;
   let distance = weapon.range + BABYLON.Vector3.Distance(origin, muzzle);
-  if (direction.y < 0 && origin.y > 0) distance = Math.min(distance, origin.y / -direction.y);
   const end = origin.add(direction.scale(distance));
-  const wall = city.sweepProjectile(origin, end, 0);
+  const wall = sweepShot(origin, end);
   if (wall) distance *= wall.t;
 
   // Use the same hit volumes as projectile collision to select a depth on the sight line.
@@ -2935,6 +3007,10 @@ function fireWeapon() {
   state.isSprinting = false;
   audio.playWeapon(state.weaponIdx);
   playPlayerVoiceLine(audio, state.genderId, 'firing');
+  if (funnyReady() && Math.random() < 0.12) {
+    const bark = pickFunnyPlayerBark(3);
+    if (bark) pushToast(bark, '#f87171');
+  }
   charMgr.witnessCrime(state.playerPos.x, state.playerPos.z, 'gunfire', w.melee ? 10 : 32);
   emitNoiseEvent(state.playerPos.x, state.playerPos.z, (w.melee ? 10 : 32) * (w.noiseMult ?? 1), 1, 'gunfire');
 
@@ -2976,31 +3052,32 @@ function fireWeapon() {
       }
       return;
     }
-    // Melee cone check with knockback & hitmarker
+    const chest = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + 1.45, state.playerPos.z);
+    const headingX = Math.sin(aimYaw);
+    const headingZ = Math.cos(aimYaw);
+    function inSwing(pos) {
+      const dx = pos.x - chest.x, dz = pos.z - chest.z;
+      const target = new BABYLON.Vector3(pos.x, pos.y + 1.1, pos.z);
+      const dist = BABYLON.Vector3.Distance(chest, target);
+      return dist < w.range && dx * headingX + dz * headingZ >= Math.hypot(dx, dz) * 0.5 &&
+        !city.sweepProjectile(chest, target, 0);
+    }
     for (const c of charMgr.civilians) {
-      if (c.state === 'down') continue;
+      if (c.state === 'down' || !inSwing(c.pos)) continue;
       const dx = c.pos.x - state.playerPos.x;
       const dz = c.pos.z - state.playerPos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < w.range) {
-        const nx = dist > 0.01 ? dx / dist : forward.x;
-        const nz = dist > 0.01 ? dz / dist : forward.z;
-        damageCivilian(c, shotDmg, nx, nz);
-      }
+      damageCivilian(c, shotDmg, dist > 0.01 ? dx / dist : headingX, dist > 0.01 ? dz / dist : headingZ);
     }
     for (const cop of charMgr.cops) {
-      if (!cop.active) continue;
+      if (!cop.active || !inSwing(cop.pos)) continue;
       const dx = cop.pos.x - state.playerPos.x;
       const dz = cop.pos.z - state.playerPos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < w.range) {
-        const nx = dist > 0.01 ? dx / dist : forward.x;
-        const nz = dist > 0.01 ? dz / dist : forward.z;
-        damageCop(cop, shotDmg, nx, nz);
-      }
+      damageCop(cop, shotDmg, dist > 0.01 ? dx / dist : headingX, dist > 0.01 ? dz / dist : headingZ);
     }
     // BUILD-13: hologram targets take melee too (no wanted heat — training sim).
-    for (const res of holoRange.damageMelee(state.playerPos, w.range, shotDmg, forward.x, forward.z)) {
+    for (const res of holoRange.damageMelee(state.playerPos, w.range, shotDmg, headingX, headingZ, inSwing)) {
       if (!res.killed) {
         worldSys.spawnSparks(new BABYLON.Vector3(res.target.pos.x, res.target.pos.y + 1.1, res.target.pos.z), 'cyan', 5);
         triggerHitmarker(false);
@@ -3010,7 +3087,8 @@ function fireWeapon() {
   }
 
   const muzzleH = ride ? drivebyMuzzleHeight(ride) : 1.45;
-  const chest = new BABYLON.Vector3(state.playerPos.x, state.playerPos.y + muzzleH, state.playerPos.z);
+  const pos = ride?.pos || state.playerPos;
+  const chest = new BABYLON.Vector3(pos.x, pos.y + muzzleH, pos.z);
   const muzzleOffset = new BABYLON.Vector3(Math.cos(aimYaw) * 0.28, -0.18, -Math.sin(aimYaw) * 0.28);
   const muzzleEnd = chest.add(muzzleOffset).add(forward.scale(0.55));
   const muzzlePos = city.raycastOcclusion(chest, muzzleEnd, 0.01, false);
@@ -3031,11 +3109,11 @@ function fireWeapon() {
     dir.z += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.normalize();
     const velocity = dir.scale(w.speed);
-    if (ride) { // inherit ~half the ride velocity so fast rides don't outrun slow ordnance
+    if (ride) { // Carry the ride's speed along the shot without pulling it sideways.
       const rvx = (ride.vel && Number.isFinite(ride.vel.x)) ? ride.vel.x : Math.sin(ride.rotY) * ride.speed;
       const rvz = (ride.vel && Number.isFinite(ride.vel.z)) ? ride.vel.z : Math.cos(ride.rotY) * ride.speed;
-      velocity.x += rvx * 0.5;
-      velocity.z += rvz * 0.5;
+      const boost = (rvx * dir.x + rvz * dir.z) * 0.5;
+      velocity.addInPlace(dir.scale(Math.max(-w.speed * 0.5, boost)));
     }
     if (w.lob) velocity.y += 11;
     const color = w.rainbow ? PARTY_COLORS[p % PARTY_COLORS.length] : w.color;
@@ -3330,6 +3408,7 @@ function renderCivTalk(name, personaLabel, text, mode) {
 
 function openCivTalk(hit, name) {
   renderCivTalk(name, '…', 'Tuning their Grid implant…', 'leave');
+  ensureFunnyLines().then((c) => { if (c?.npc) mergeFunnyNpcInto(NPC_LINES); }).catch(() => {});
   ensureCivTalk().then((ok) => {
     if (!state.dialogueOpen || activeDialogueTarget !== hit) return;
     if (!ok || !civTalkEngine || !civTalkBank) {
@@ -3348,7 +3427,13 @@ function openCivTalk(hit, name) {
       entry, persona, name, done: false,
       yesCount: 0, noCount: 0, lastAgreed: false, giftGiven: false,
     };
-    renderCivTalk(name, persona.label, entry.text, 'choose');
+    // ~40% of openers layer in a spicy line from the funny-talk bank.
+    let openerText = entry.text;
+    if (funnyReady() && Math.random() < 0.4) {
+      const alt = pickFunnyTalkOpener(hit.idx);
+      if (alt) openerText = `${alt}\n\n${entry.text}`;
+    }
+    renderCivTalk(name, persona.label, openerText, 'choose');
   });
 }
 
@@ -4380,9 +4465,14 @@ window.addEventListener('keydown', (e) => {
   } else if (code === 'KeyR') {
     if (state.playerVehicle) {
       const st = audio.cycleRadio();
-      showBanner(`RADIO: ${st.name}`, '#a78bfa', 2.0);
+      const dj = funnyReady() ? pickFunnyRadio() : '';
+      showBanner(dj || `RADIO: ${st.name}`, '#a78bfa', dj ? 3.4 : 2.0);
     } else if (!e.repeat) {
       tryReload();
+      if (funnyReady() && Math.random() < 0.35) {
+        const bark = pickFunnyPlayerBark(1);
+        if (bark) pushToast(bark, '#94a3b8');
+      }
     }
   } else if (code === 'KeyT') {
     toggleTaxiJob();
@@ -4558,6 +4648,8 @@ window.addEventListener('wheel', (e) => {
 
 // Touch Controls
 const touchState = { moveX: 0, moveY: 0, fire: false, boost: false, ascend: false, descend: false, jumpPressed: false };
+const fireButton = document.getElementById('btn-fire');
+let firePointerId = null;
 let padId = null;
 
 function releaseGameplayInputs() {
@@ -4568,6 +4660,9 @@ function releaseGameplayInputs() {
   state.aiming = false;
   padId = null;
   Object.assign(touchState, { moveX: 0, moveY: 0, fire: false, boost: false, ascend: false, descend: false, jumpPressed: false });
+  const fireId = firePointerId;
+  firePointerId = null;
+  if (fireId != null && fireButton?.hasPointerCapture(fireId)) fireButton.releasePointerCapture(fireId);
   const aimPointerId = aimLookPointer?.id;
   aimLookPointer = null;
   const pointerId = canvasLookPointer?.id;
@@ -4617,14 +4712,18 @@ if (touchPad) {
   touchPad.addEventListener('touchcancel', endPad, { passive: true });
 }
 document.getElementById('btn-car')?.addEventListener('click', () => toggleVehicle());
-const fireButton = document.getElementById('btn-fire');
 fireButton?.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || !canUseWeapons() || touchState.fire) return;
+  if (e.button !== 0 || !canUseWeapons() || firePointerId != null) return;
   fireButton.setPointerCapture(e.pointerId);
+  firePointerId = e.pointerId;
   touchState.fire = true;
   firePressed = true;
 });
-fireButton?.addEventListener('lostpointercapture', () => { touchState.fire = false; });
+fireButton?.addEventListener('lostpointercapture', (e) => {
+  if (e.pointerId !== firePointerId) return;
+  firePointerId = null;
+  touchState.fire = false;
+});
 fireButton?.addEventListener('click', (e) => {
   if (e.detail === 0 && canUseWeapons()) firePressed = true;
 });
@@ -5210,6 +5309,12 @@ document.getElementById('start-btn').addEventListener('click', () => {
   state.started = true;
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
+  // Preload 25k funny-line banks; merge into NPC ambient once ready.
+  ensureFunnyLines().then(() => {
+    mergeFunnyNpcInto(NPC_LINES);
+    const world = pickFunnyWorld(0);
+    if (world) pushToast(world, '#67e8f9');
+  }).catch(() => { /* funny banks optional */ });
   autoAdoptStarter();
   if (state.spawnWithStarter) {
     const s = placeStarterNearPlayer(6);
@@ -5224,7 +5329,8 @@ document.getElementById('btn-map').addEventListener('click', () => toggleFullMap
 document.getElementById('close-map-btn').addEventListener('click', () => toggleFullMap(false));
 document.getElementById('btn-radio').addEventListener('click', () => {
   const st = audio.cycleRadio();
-  showBanner(`RADIO: ${st.name}`, '#a78bfa', 2.0);
+  const dj = funnyReady() ? pickFunnyRadio() : '';
+  showBanner(dj || `RADIO: ${st.name}`, '#a78bfa', dj ? 3.4 : 2.0);
 });
 // Smartphone wiring (U key + touch button; live world, guarded cues).
 document.getElementById('btn-hypercube')?.addEventListener('click', () => toggleHypercube());
@@ -5516,6 +5622,15 @@ engine.runRenderLoop(() => {
   if (state.hp > effectiveMaxHp()) state.hp = effectiveMaxHp();
   updateFoodDrops(dt);
   if (state.hypercubeOpen && (state.time * 2 | 0) !== ((state.time - dt) * 2 | 0)) refreshHypercubePanel();
+  // World ambient funny PA / pigeon / drone lines (~every 18–28s while playing).
+  if (state.started && !state.paused && !state.mapOpen && funnyReady()) {
+    if (!state._funnyWorldAt) state._funnyWorldAt = state.time + 12 + Math.random() * 8;
+    if (state.time >= state._funnyWorldAt) {
+      state._funnyWorldAt = state.time + 18 + Math.random() * 10;
+      const ambient = pickFunnyWorld(Math.floor(state.time));
+      if (ambient && !state.dialogueOpen && !state.hypercubeOpen) pushToast(ambient, '#94a3b8');
+    }
+  }
 
   // Dynamic Day/Sunset/Night Cycle (1 full cycle ~ 4.5 minutes)
   if (state.started && !state.mapOpen && !state.paused && !state.helpOpen) {
@@ -6074,7 +6189,7 @@ engine.runRenderLoop(() => {
       p.pos.x += p.waveX * shift;
       p.pos.z += p.waveZ * shift;
     }
-    const contact = city.sweepProjectile(previousPosition, p.pos, 0.275 * p.size);
+    const contact = sweepShot(previousPosition, p.pos, 0.275 * p.size);
     let wallHit = !!contact;
     if (contact) {
       const { t, normalX, normalY, normalZ } = contact;
@@ -6387,6 +6502,10 @@ engine.runRenderLoop(() => {
       if (state.hotwire.t >= state.hotwire.dur) {
         const wasOcc = hw.driver === 'ai' || hw.driver === 'police';
         finishEnterVehicle(hw, hw.spec.isPolice, wasOcc);
+        if (funnyReady()) {
+          const line = pickFunnyVehicle(wasOcc ? 2 : 1);
+          if (line) pushToast(line, '#f97316');
+        }
       }
     }
   } else if (state.hotwire && state.playerVehicle) {
@@ -6465,6 +6584,10 @@ engine.runRenderLoop(() => {
           job.atStop = false;
           job.hoverHold = false;
           job.holdCued = false;
+          if (funnyReady()) {
+            const chatter = pickFunnyTaxi();
+            if (chatter) showBanner(`PASSENGER: ${chatter}`, '#fbbf24', 3.6);
+          }
           job.passengerApproaching = false;
           job.idleTimer = 0;
           job.dropoffTime = 0;
@@ -6672,7 +6795,8 @@ engine.runRenderLoop(() => {
     targetCamRoll = -steerInput * Math.min(1, isFlyer ? 0.85 : absSpd / 25) * (isFlyer ? 0.045 : v.isDrifting ? 0.055 : 0.022);
 
     if (state.firstPerson) {
-      slice7FpPos.set(v.pos.x + shakeX * 0.35, v.pos.y + v.spec.h * 0.92 + v.suspensionDip * 0.5 + shakeY * 0.35, v.pos.z + shakeZ * 0.35);
+      const eyeHeight = v.spec.allowDriveby ? drivebyMuzzleHeight(v) + 0.27 : v.spec.h * 0.92;
+      slice7FpPos.set(v.pos.x + shakeX * 0.35, v.pos.y + eyeHeight + v.suspensionDip * 0.5 + shakeY * 0.35, v.pos.z + shakeZ * 0.35);
       if (camTransition > 0) {
         BABYLON.Vector3.LerpToRef(camera.position, slice7FpPos, 1 - Math.exp(-dt * 14), camera.position);
       } else {
@@ -6680,7 +6804,7 @@ engine.runRenderLoop(() => {
       }
       camera.setTarget(new BABYLON.Vector3(
         v.pos.x + viewX * Math.cos(viewPitch) * 20,
-        v.pos.y + v.spec.h * 0.85 - Math.sin(viewPitch) * 20 + (isFlyer ? v.vy * 0.25 : 0),
+        v.pos.y + (v.spec.allowDriveby ? eyeHeight : v.spec.h * 0.85) - Math.sin(viewPitch) * 20 + (isFlyer ? v.vy * 0.25 : 0),
         v.pos.z + viewZ * Math.cos(viewPitch) * 20
       ));
     } else {
@@ -7112,12 +7236,16 @@ window.addEventListener('resize', () => {
       wheelSlotsEl.appendChild(btn);
     });
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Tab' && canUseWeapons()) {
+      if (e.key !== 'Tab') return;
+      if (!wheelEl.classList.contains('hidden')) {
         e.preventDefault();
-        releaseGameplayInputs();
-        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
-        wheelEl.classList.remove('hidden');
+        return;
       }
+      if (!canUseWeapons() || e.repeat) return;
+      e.preventDefault();
+      releaseGameplayInputs();
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+      wheelEl.classList.remove('hidden');
     });
     window.addEventListener('keyup', (e) => {
       if (e.key === 'Tab') wheelEl.classList.add('hidden');

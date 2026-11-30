@@ -337,12 +337,13 @@ export function createHologramRange(scene, city = null, opts = {}) {
     return damageTarget(best, dmg, dirX / len, dirZ / len, zone);
   }
 
-  function damageMelee(center, range, dmg, dirX = 0, dirZ = 0) {
+  function damageMelee(center, range, dmg, dirX = 0, dirZ = 0, canHit = null) {
     if (!enabled) return [];
     const out = [];
     for (const t of targets) {
       if (t.state !== 'active' && t.state !== 'spawning') continue;
       if (Math.hypot(t.pos.x - center.x, t.pos.z - center.z) > range) continue;
+      if (canHit && !canHit(t.pos)) continue;
       const res = damageTarget(t, dmg, dirX, dirZ);
       if (res) out.push(res);
     }

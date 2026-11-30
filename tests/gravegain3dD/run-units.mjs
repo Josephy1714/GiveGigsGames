@@ -17,6 +17,7 @@ const units = [
   'save-schema.unit.mjs',
   'civilian-talk.unit.mjs',
   'inventory.unit.mjs',
+  'funny-lines.unit.mjs',
   'canvass-gig.unit.mjs',
   'taxi-gifts.unit.mjs',
 ];
