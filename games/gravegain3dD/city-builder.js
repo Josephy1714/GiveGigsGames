@@ -5,7 +5,7 @@ import {
   WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS, SAFEHOUSES,
   LANDMARKS, POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,
   getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt, getTrafficSignalPhase,
-  TERRAIN_HILLS, terrainHeight
+  terrainHeight, overlapsDrivableRoad
 } from './city-data.js';
 import { applyHyperDensity } from './world-density.js';
 import { buildTerrainHills } from './terrain-hills.js';
@@ -442,16 +442,24 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const ch = { cx, cz, x: midX, z: midZ, meshes, fadingMeshes: meshes, colliders: [], lawns: [], active: true, isOuter: true };
     const box = (material, x, y, z, w, h, d) => {
       if (material === M.grass) ch.lawns.push({ x, z, w, d });
-      pushMegaThin('box', material, x, y, z, w, h, d);
+      const roadSurface = material === M.ground || material === M.sidewalk || material === M.asphalt;
+      const groundY = roadSurface ? 0 : terrainHeight(x, z);
+      if (!blocksRoad(x, y, z, w, h, d)) pushMegaThin('box', material, x, y + groundY, z, w, h, d);
     };
-    const sphere = (material, x, y, z, w, h, d) => pushMegaThin('sph', material, x, y, z, w, h, d);
+    const sphere = (material, x, y, z, w, h, d) => {
+      if (!blocksRoad(x, y, z, w, h, d)) pushMegaThin('sph', material, x, y + terrainHeight(x, z), z, w, h, d);
+    };
     const solidBox = (material, x, y, z, w, h, d, kind, vaultable = false) => {
+      if (blocksRoad(x, y, z, w, h, d)) return;
+      const groundY = terrainHeight(x, z);
       box(material, x, y, z, w, h, d);
-      ch.colliders.push(addAABBCollider(x, y, z, w, h, d, { kind, vaultable }));
+      ch.colliders.push(addAABBCollider(x, y + groundY, z, w, h, d, { kind, vaultable }));
     };
     const solidCyl = (material, x, y, z, diam, h, kind, vaultable = false) => {
-      pushMegaThin('cyl', material, x, y, z, diam, h, diam);
-      ch.colliders.push(addAABBCollider(x, y, z, diam, h, diam, { kind, vaultable }));
+      if (blocksRoad(x, y, z, diam, h, diam)) return;
+      const groundY = terrainHeight(x, z);
+      pushMegaThin('cyl', material, x, y + groundY, z, diam, h, diam);
+      ch.colliders.push(addAABBCollider(x, y + groundY, z, diam, h, diam, { kind, vaultable }));
     };
 
     // Ground & cross avenues
@@ -502,6 +510,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         for (const rx of [-15, 15]) {
           for (const rz of [-14, 14]) {
             const h = 10 + crand() * 10;
+            if (overlapsDrivableRoad(qx + rx, qz + rz, 22, 22, 0, 1)) continue;
             solidBox(M.brickNeo, qx + rx, h * 0.5, qz + rz, 20, h, 20, 'building');
             solidBox(M.marbleDark, qx + rx, h + 0.6, qz + rz, 21, 1.2, 21, 'roof');
             box(M.glassDark, qx + rx, 1.6, qz + rz + 10.2, 3.2, 2.8, 0.3);
@@ -517,6 +526,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         const w = 36 + crand() * 14;
         const d = 36 + crand() * 14;
         const matBody = crand() < 0.6 ? M.marble : M.concrete;
+        if (overlapsDrivableRoad(qx, qz, w + 2, d + 2, 0, 1)) continue;
         solidBox(matBody, qx, h * 0.5, qz, w, h, d, 'building');
         solidBox(M.marbleDark, qx, h + 1.0, qz, w + 1.5, 2.0, d + 1.5, 'roof');
         box(M.neonCyan, qx, h + 2.2, qz, w * 0.7, 0.4, d * 0.7);
@@ -550,6 +560,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
+  let hasChunksToUnload = false;
   function updateChunks(view, detail, dt) {
     const vx = view.x || 0;
     const vz = view.z || 0;
@@ -561,7 +572,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const baseRadius = Math.round(chunkRadius / 8) * 8;
     const dxv = vx - lastChunkViewX;
     const dzv = vz - lastChunkViewZ;
-    if (baseRadius === lastChunkRadius && dxv * dxv + dzv * dzv < 64) {
+    if (!hasChunksToUnload && baseRadius === lastChunkRadius && dxv * dxv + dzv * dzv < 64) {
       const next = pendingOuterChunks.pop();
       if (next) generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
       return;
@@ -596,11 +607,15 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
     let changed = false;
     const removedColliders = new Set();
+    let unloadedChunk = false;
+    hasChunksToUnload = false;
     for (const [k, ch] of chunks.entries()) {
       const dx = ch.x - vx;
       const dz = ch.z - vz;
       const dSq = dx * dx + dz * dz;
-      if (ch.isOuter && dSq > unloadSq) {
+      if (ch.isOuter && dSq > unloadSq && unloadedChunk) hasChunksToUnload = true;
+      if (ch.isOuter && dSq > unloadSq && !unloadedChunk) {
+        unloadedChunk = true;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].dispose();
         for (const collider of ch.colliders) removedColliders.add(collider);
         chunks.delete(k);
@@ -718,7 +733,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   // (8) 3D terrain hills ringing the flat monumental core (analytic height
   // field + instanced dome meshes; ground queries ride them automatically).
-  buildTerrainHills({ M, addSphere, addCyl, addAABBCollider });
+  buildTerrainHills({ BABYLON, scene, M, addSphere, addCyl, addAABBCollider });
 
   // Reflecting Pool (driven by REFLECTING_POOL from city-data.js)
   {
@@ -1489,6 +1504,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
           neonPalette[Math.floor(rand() * neonPalette.length)];
         const winMat = winPalette[Math.floor(rand() * winPalette.length)];
         const rotY = (zone.id === 'K-C1-S' || zone.id === 'K-E1') ? 0.18 : 0;
+        // Include facade and storefront overhangs in the lot footprint.
+        if (overlapsDrivableRoad(bx, bz, bw + 2, bd + 2, rotY, 1)) continue;
         slice6Towers.push({ bx, bz, bw, bd, bh, rotY, style: zone.style, winMat, accent });
 
         // Main building tower (OBB if rotated, AABB otherwise)
@@ -2122,6 +2139,22 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   const megaAddSphere = (material, x, y, z, sx, sy, sz) => {
     return pushMegaThin('sph', material, x, y, z, sx, sy, sz, 0);
   };
+  // Preserve thin pavement markings and overhead structures with vehicle clearance.
+  const blocksRoad = (x, y, z, w, h, d, yaw = 0) =>
+    y - h * 0.5 < 4.5 && y + h * 0.5 > 0.28 && overlapsDrivableRoad(x, z, w, d, yaw);
+  const detailAddBox = (material, x, y, z, w, h, d, yaw = 0, collide = false, meta = {}) =>
+    blocksRoad(x, y, z, w, h, d, yaw)
+      ? makeThinProxy(x, y, z, w, h, d, yaw)
+      : megaAddBox(material, x, y, z, w, h, d, yaw, collide, meta);
+  const detailAddCyl = (material, x, y, z, diam, h, collide = false, meta = {}) =>
+    blocksRoad(x, y, z, diam, h, diam)
+      ? makeThinProxy(x, y, z, diam, h, diam)
+      : megaAddCyl(material, x, y, z, diam, h, collide, meta);
+  const detailAddSphere = (material, x, y, z, w, h, d) =>
+    blocksRoad(x, y, z, w, h, d) ? makeThinProxy(x, y, z, w, h, d) : megaAddSphere(material, x, y, z, w, h, d);
+  const detailAddAABB = (x, y, z, w, h, d, meta) =>
+    blocksRoad(x, y, z, w, h, d) ? null : addAABBCollider(x, y, z, w, h, d, meta);
+
   function flushMegaThinInstances(onBatch = null) {
     for (const batch of megaBatches.values()) {
       if (!batch.matrices.length) continue;
@@ -2144,9 +2177,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   if (MEGA_DETAIL > 0) {
     applyHyperDensity({
       scene, BABYLON, M,
-      addBox: megaAddBox, addCyl: megaAddCyl, addSphere: megaAddSphere,
+      addBox: detailAddBox, addCyl: detailAddCyl, addSphere: detailAddSphere,
       pushThin: pushMegaThin,
-      addSurfaceBox, addAABBCollider,
+      addSurfaceBox, addAABBCollider: detailAddAABB,
       ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
       getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
       rand, isWaterAt, isPointInAnyCircle,
@@ -2167,39 +2200,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   const landmarkInteriors = [];
   let detailReady = Promise.resolve();
   if (MEGA_DETAIL > 0) {
-    const isOnDrivableRoad = (x, y, z, w, h, d) => {
-      const minY = y - h * 0.5, maxY = y + h * 0.5;
-      if (minY >= 2.8 || maxY <= 1.45) return false;
-      const rx = w * 0.5, rz = d * 0.5;
-      for (let i = 0; i < ROADS.length; i++) {
-        const r = ROADS[i];
-        const vx = r.x2 - r.x1, vz = r.z2 - r.z1;
-        const lenSq = vx * vx + vz * vz;
-        if (!lenSq) continue;
-        const hw = (r.width || 14) * 0.5 - 1.0;
-        const hwSq = hw * hw;
-        for (const sx of [x - rx * 0.85, x, x + rx * 0.85]) {
-          for (const sz of [z - rz * 0.85, z, z + rz * 0.85]) {
-            const t = Math.max(0, Math.min(1, ((sx - r.x1) * vx + (sz - r.z1) * vz) / lenSq));
-            const dx = sx - (r.x1 + t * vx), dz = sz - (r.z1 + t * vz);
-            if (dx * dx + dz * dz < hwSq) return true;
-          }
-        }
-      }
-      return false;
-    };
-    const megaSafeAddBox = (material, x, y, z, w, h, d, rotY = 0, collide = false, meta = {}) =>
-      megaAddBox(material, x, y, z, w, h, d, rotY, collide && !isOnDrivableRoad(x, y, z, w, h, d), meta);
-    const megaSafeAddCyl = (material, x, y, z, diam, h, collide = false, meta = {}) =>
-      megaAddCyl(material, x, y, z, diam, h, collide && !isOnDrivableRoad(x, y, z, diam, h, diam), meta);
-    const megaSafeAddAABB = (x, y, z, w, h, d, meta) => {
-      if (!isOnDrivableRoad(x, y, z, w, h, d)) return addAABBCollider(x, y, z, w, h, d, meta);
-      return null;
-    };
     const megaApi = {
       scene, BABYLON, M,
-      addBox: megaSafeAddBox, addCyl: megaSafeAddCyl, addSphere: megaAddSphere,
-      addDynBox, addDynCyl, addSurfaceBox, addAABBCollider: megaSafeAddAABB,
+      addBox: detailAddBox, addCyl: detailAddCyl, addSphere: detailAddSphere,
+      addDynBox, addDynCyl, addSurfaceBox, addAABBCollider: detailAddAABB,
       ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, LANDMARKS,
       getPotomacCenterZ, getPotomacHalfWidth, getDistrictAt,
       rand, isWaterAt, isPointInAnyCircle,
@@ -2209,7 +2213,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const degreeApi = {
       ...megaApi,
       addBox(material, x, y, z, w, h, d, heading = 0, collide = false, meta) {
-        return megaSafeAddBox(material, x, y, z, w, h, d, heading * Math.PI / 180, collide, meta);
+        return detailAddBox(material, x, y, z, w, h, d, heading * Math.PI / 180, collide, meta);
       }
     };
     const runMega = (name, fn, api = megaApi) => {
@@ -2577,9 +2581,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const found = findSurfaceHeight(x, z, radius, currentY + stepHeight, false);
     // 3D terrain: analytic hill domes count as walkable ground when nothing
     // built sits above them (roads/terraces keep priority via the grid).
-    const t = terrainHeight(x, z);
-    if (t > found && t <= currentY + stepHeight) return t;
-    return found;
+    return Math.max(found, terrainHeight(x, z));
   }
 
   function getCeilingHeight(x, z, headY, radius) {

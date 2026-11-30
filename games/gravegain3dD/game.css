@@ -2071,6 +2071,7 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   padding: 12px 14px 14px;
   box-shadow: 0 0 28px rgba(34, 211, 238, 0.22), inset 0 0 24px rgba(34, 211, 238, 0.06);
   z-index: 45;
+  pointer-events: auto;
 }
 .hypercube-head {
   display: flex;

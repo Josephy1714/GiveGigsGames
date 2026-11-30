@@ -3,7 +3,9 @@
 // ~0.3-thick prone torso clears the dirt instead of sinking through it.
 // Run: node tests/gravegain3dD/death-ground.unit.mjs
 import { strict as assert } from 'node:assert';
-import { ensureAnim, startDeath, updateDeath, resetAnim } from '../../games/gravegain3dD/realistic-animation.js';
+import { ensureAnim, startDeath, updateDeath, poseGetUp, resetAnim } from '../../games/gravegain3dD/realistic-animation.js';
+
+import { startEntityRagdoll, updateRagdoll, vehicleRagdollSurface } from '../../games/gravegain3dD/ragdoll.js';
 
 function stubRig() {
   const node = () => ({ rotation: { x: 0, y: 0, z: 0 }, position: { x: 0, y: 0.12, z: 0 }, scaling: { x: 1, y: 1, z: 1 } });
@@ -43,5 +45,28 @@ resetAnim(rig, st);
 assert.equal(st.deathT, -1, 'reset clears deathT');
 assert.equal(st.dead, false, 'reset clears dead flag');
 assert.equal(rig.root.rotation.x, 0, 'reset levels the root');
+
+const survivor = stubRig();
+const hillside = 6.12;
+assert.equal(poseGetUp(survivor, 0.48, hillside), false);
+assert.ok(survivor.root.rotation.x < -1.4);
+assert.ok(survivor.root.position.y > hillside);
+assert.equal(poseGetUp(survivor, 1.03, hillside), false);
+assert.ok(survivor.kneeL.rotation.x < -1);
+assert.equal(poseGetUp(survivor, 1.5, hillside), true);
+assert.equal(survivor.root.position.y, hillside);
+assert.equal(survivor.root.rotation.x, 0);
+assert.equal(survivor.kneeL.rotation.x, 0);
+
+const car = { pos: { x: 0, y: 6, z: 0 }, rotY: Math.PI / 2, spec: { w: 2, h: 1.4, l: 4.8 } };
+const carSurface = vehicleRagdollSurface(car);
+assert.ok(carSurface(0, 0) > carSurface(2.3, 0), 'cabin supports the body above the hood');
+assert.equal(carSurface(0, 1.2), -Infinity, 'rotated car does not support points outside its width');
+const struck = { pos: { x: 0, y: 6.12, z: 0 }, rotY: 0, rig: stubRig() };
+const body = startEntityRagdoll(struck, 1, 0, 9);
+for (let i = 0; i < 5; i++) updateRagdoll(struck, 1 / 30, (x, z) => Math.max(6, carSurface(x, z)));
+assert.ok(body.particles.find((particle) => particle.name === 'hips').y >= carSurface(0, 0));
+assert.ok(struck.rig.root.position.y > 6, 'ragdoll renders at the elevated car and terrain');
+assert.ok(struck.pos.x > 0, 'impact carries momentum');
 
 console.log(`death-ground.unit.mjs: passed (min y=${minY.toFixed(2)}, rest y=${restY.toFixed(2)}).`);

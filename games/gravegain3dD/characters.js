@@ -3,10 +3,10 @@ import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase, CYBERWARE_UPGRADES } from './city-data.js';
 import {
   ensureAnim, poseLocomotion, updateFace, graftFullBodyIK, graftFace,
-  setMood, smoothAim, startDeath, updateDeath, resetAnim
+  setMood, smoothAim, startDeath, updateDeath, poseGetUp, resetAnim
 } from './realistic-animation.js';
 import {
-  startEntityRagdoll, updateRagdoll, impulseRagdoll, clearRagdoll
+  startEntityRagdoll, updateRagdoll, impulseRagdoll, clearRagdoll, vehicleRagdollSurface
 } from './ragdoll.js';
 import { gunItemByIdx } from './guns.js';
 import { createGunKit, buildGun, buildAttachments, applyGunAttachments, disposeRig } from './gun-models.js';
@@ -1422,7 +1422,8 @@ export function createCharacterManager(scene, city, camera = null) {
       x = -x;
       z = -z;
     }
-    return { x: vehicle.pos.x + x * 2.1, z: vehicle.pos.z + z * 2.1, sideX: x, sideZ: z };
+    const doorOffset = Math.max(2.1, vehicle.spec.w * 0.5 + 0.75);
+    return { x: vehicle.pos.x + x * doorOffset, z: vehicle.pos.z + z * doorOffset, sideX: x, sideZ: z };
   }
 
   function releaseTaxiPassenger(vehicle) {
@@ -1497,6 +1498,13 @@ export function createCharacterManager(scene, city, camera = null) {
     }
   }
 
+  function knockDownCivilian(civ, dirX, dirZ, time) {
+    if (civ.knockedDownAt != null) return;
+    civ.knockedDownAt = time;
+    civ.rotY = Math.atan2(-dirX, -dirZ);
+    setCivState(civ, 'flee', 8);
+  }
+
   function floorAt(x, z, y = 2) {
     if (city && typeof city.getSurfaceHeight === 'function') {
       return city.getSurfaceHeight(x, z, y, 0.35);
@@ -1507,6 +1515,7 @@ export function createCharacterManager(scene, city, camera = null) {
   /** Kick off Verlet ragdoll on kill (replaces staged death as the live corpse). */
   function beginRagdoll(entity, dirX = 0, dirZ = -1, force = 14) {
     if (!entity?.pos || !entity.rig) return null;
+    entity.knockedDownAt = null;
     entity.knockX = dirX * force * 0.35;
     entity.knockZ = dirZ * force * 0.35;
     entity.flinchTimer = 0.18;
@@ -1537,9 +1546,16 @@ export function createCharacterManager(scene, city, camera = null) {
     entity.rig?.root?.setEnabled(true);
   }
 
-  function stepCorpsePhysics(entity, dt) {
+  function stepRagdollPhysics(entity, dt) {
     if (!entity?.ragdoll?.active) return false;
-    updateRagdoll(entity, dt, (x, z, y) => floorAt(x, z, y));
+    const vehicle = entity.ragdoll.impactVehicle;
+    const vehicleSurface = vehicle ? vehicleRagdollSurface(vehicle) : null;
+    updateRagdoll(entity, dt, (x, z, y) => {
+      const ground = floorAt(x, z, y);
+      if (!vehicleSurface) return ground;
+      const body = vehicleSurface(x, z);
+      return body <= y + 1.35 ? Math.max(ground, body) : ground;
+    });
     return true;
   }
 
@@ -1760,6 +1776,18 @@ export function createCharacterManager(scene, city, camera = null) {
     return civ;
   }
 
+  function ejectPassenger(vehicle, playerPos, time) {
+    const door = passengerDoor(vehicle);
+    const passenger = spawnDriver(vehicle, civOutfits[2]);
+    passenger.pos.set(door.x, city.getSurfaceHeight(door.x, door.z, vehicle.pos.y, 0.45) + 0.12, door.z);
+    city.resolveCircleCollision(passenger.pos, 0.48, 1.8);
+    passenger.rig.root.position.copyFrom(passenger.pos);
+    passenger.rotY = Math.atan2(passenger.pos.x - playerPos.x, passenger.pos.z - playerPos.z);
+    passenger.rig.root.rotation.y = passenger.rotY;
+    passenger.exitExpiresAt = time + 20;
+    setCivState(passenger, 'flee', 8);
+  }
+
   function setCopTarget(cop, target) {
     if (!cop) return;
     cop.targetPos = target ? { x: target.x, z: target.z } : null;
@@ -1829,6 +1857,14 @@ export function createCharacterManager(scene, city, camera = null) {
       }
     }
     // Update Civilians
+    // Released riders use normal pedestrian movement, then retire out of view.
+    for (let i = civilians.length - 1; i >= 0; i--) {
+      const rider = civilians[i];
+      if (rider.exitExpiresAt > t || !rider.exitExpiresAt || rider.talkHold) continue;
+      if ((rider.pos.x - playerPos.x) ** 2 + (rider.pos.z - playerPos.z) ** 2 < 45 ** 2) continue;
+      rider.rig.root.dispose();
+      civilians.splice(i, 1);
+    }
     for (const c of civilians) {
       // Caller silenced mid-call: killed before the report went out.
       if (c.state === 'down' && c.lastState === 'calling' && (c.callTimer || 0) > 0) {
@@ -1838,7 +1874,7 @@ export function createCharacterManager(scene, city, camera = null) {
       }
       if (c.state === 'down') {
         c.crossing = null;
-        if (!stepCorpsePhysics(c, dt)) {
+        if (!stepRagdollPhysics(c, dt)) {
           // Fallback staged death if ragdoll never started.
           if (c.flinchTimer > 0) {
             c.flinchTimer = Math.max(0, c.flinchTimer - dt);
@@ -1903,25 +1939,64 @@ export function createCharacterManager(scene, city, camera = null) {
         }
       }
 
-      // Check if player vehicle hits civilian — lower speed threshold, wider bumper.
-      if (playerVehicle && Math.abs(playerVehicle.speed) > 7 && Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8) {
-        if ((c.pos.x - playerVehicle.pos.x) ** 2 + (c.pos.z - playerVehicle.pos.z) ** 2 < 8.41) {
-          c.hp = 0;
+      // Low-speed impacts can knock a pedestrian down. Use a short contact
+      // cooldown so a single pass does not apply damage on successive frames.
+      const impactSpeed = Math.abs(playerVehicle?.speed || 0);
+      if (impactSpeed > 7 && (c.nextVehicleHitAt ?? 0) <= t &&
+          Math.abs(c.pos.y - playerVehicle.pos.y) < 1.8 &&
+          (c.pos.x - playerVehicle.pos.x) ** 2 + (c.pos.z - playerVehicle.pos.z) ** 2 < 8.41) {
+        c.nextVehicleHitAt = t + 0.85;
+        const direction = Math.sign(playerVehicle.speed);
+        const dirX = Math.sin(playerVehicle.rotY) * direction;
+        const dirZ = Math.cos(playerVehicle.rotY) * direction;
+        const damage = impactSpeed >= 18 ? 45 : Math.round(9 + (impactSpeed - 7) * 2.8);
+        c.hp = Math.max(0, c.hp - damage);
+        const force = Math.min(18, 3 + impactSpeed * 0.5);
+        if (c.hp === 0) {
           c.state = 'down';
           c.respawnTimer = 14;
-          const dx = c.pos.x - (playerVehicle?.pos.x ?? c.pos.x);
-          const dz = c.pos.z - (playerVehicle?.pos.z ?? c.pos.z);
-          // Launch the body along the vehicle travel vector.
-          const launch = Math.min(18, Math.abs(playerVehicle.speed) * 0.55);
-          beginRagdoll(
-            c,
-            Math.sin(playerVehicle.rotY) + dx * 0.05,
-            Math.cos(playerVehicle.rotY) + dz * 0.05,
-            launch
-          );
-          onCivilianHit?.(c); // main routes witnessCrime('vehicular') + panic here
-          continue;
+          beginRagdoll(c, dirX, dirZ, force);
+        } else {
+          knockDownCivilian(c, dirX, dirZ, t);
+          c.knockedDownAt = t;
+          if (c.ragdoll?.active) impulseRagdoll(c.ragdoll, playerVehicle.pos.y + 0.8, dirX, dirZ, force);
+          else startEntityRagdoll(c, dirX, dirZ, force);
         }
+        c.ragdoll.impactVehicle = playerVehicle;
+        onCivilianHit?.(c, c.hp === 0);
+        continue;
+      }
+
+      if (c.knockedDownAt != null) {
+        if (stepRagdollPhysics(c, dt)) {
+          const body = c.ragdoll;
+          const onVehicle = body.impactVehicle && Number.isFinite(vehicleRagdollSurface(body.impactVehicle)(c.pos.x, c.pos.z));
+          const elapsed = t - c.knockedDownAt;
+          if (elapsed < 0.65 || (elapsed < 2.4 && (!body.settled || onVehicle))) continue;
+          clearRagdoll(c);
+          c.rotY += Math.PI;
+          c.knockedDownAt = t - 0.55;
+          c.flinchTimer = 0;
+          c.knockX = c.knockZ = 0;
+        }
+        const elapsed = t - c.knockedDownAt;
+        if (elapsed < 0.22) {
+          const slide = (1 - elapsed / 0.22) * dt;
+          c.pos.x += (c.knockX || 0) * slide;
+          c.pos.z += (c.knockZ || 0) * slide;
+          city.resolveCircleCollision(c.pos, 0.6, 1.8);
+        }
+        c.pos.y = floorAt(c.pos.x, c.pos.z, c.pos.y) + 0.12;
+        c.rig.root.position.copyFrom(c.pos);
+        c.rig.root.rotation.y = c.rotY;
+        if (poseGetUp(c.rig, elapsed, c.pos.y)) {
+          c.knockedDownAt = null;
+          c.flinchTimer = 0;
+          c.knockX = c.knockZ = 0;
+          setCivState(c, c.voiceSeed % 2 === 0 ? 'fight' : 'flee', 8);
+          c.fightCooldown = 0.45;
+        }
+        continue;
       }
 
       c.timer -= dt;
@@ -1968,6 +2043,20 @@ export function createCharacterManager(scene, city, camera = null) {
           c.state = 'flee';
           c.timer = 6 + Math.random() * 4;
           ctx.onPhoneReported?.({ x: c.pos.x, z: c.pos.z, kind: c.callKind || 'crime', caller: c });
+        }
+      } else if (c.state === 'fight') {
+        c.rotY = Math.atan2(playerPos.x - c.pos.x, playerPos.z - c.pos.z);
+        spd = lodDist > 1.6 ? 4.6 : 0;
+        const previousCooldown = c.fightCooldown;
+        c.fightCooldown = Math.max(0, previousCooldown - dt);
+        if (c.timer <= 0 || lodDist > 16 || playerVehicle) {
+          setCivState(c, 'flee', 6);
+        } else if (lodDist <= 1.8 && Math.abs(c.pos.y - playerPos.y) < 1.2 && !c.fightCooldown) {
+          c.fightCooldown = 1.35;
+        } else if (previousCooldown > 1.14 && c.fightCooldown <= 1.14 &&
+            lodDist <= 2 && Math.abs(c.pos.y - playerPos.y) < 1.2 &&
+            !city.sweepProjectile(c.pos, playerPos, 0)) {
+          ctx.onCivilianPunch?.(8);
         }
       } else if (c.state === 'flee') {
         spd = 7.4;
@@ -2074,12 +2163,16 @@ export function createCharacterManager(scene, city, camera = null) {
         animateHumanoid(c.rig, spd, t, c.phase, {
           accel: cAccel,
           turn: cTurn,
-          mood: c.state === 'flee' ? 'fear' : undefined
+          mood: c.state === 'fight' ? 'angry' : c.state === 'flee' ? 'fear' : undefined
         });
       }
       if (c.state === 'cower' || c.state === 'robbed') {
         c.rig.armL.rotation.x = -0.9;
         c.rig.armR.rotation.x = -0.9;
+      }
+      if (c.state === 'fight' && c.fightCooldown > 0.94) {
+        const punch = (1.35 - c.fightCooldown) / 0.41;
+        c.rig.armR.rotation.x = punch < 0.4 ? 0.6 * (punch / 0.4) : -1.4 * Math.sin(Math.PI * (punch - 0.4) / 0.6);
       }
       if (c.isProtester) {
         // Hold & gently pump the glowing holographic protest sign above shoulder
@@ -2166,11 +2259,12 @@ export function createCharacterManager(scene, city, camera = null) {
     spawnDbg.active = activeCount;
     spawnDbg.timer = copSpawnTimer;
     spawnDbg.wanted = wantedLevel;
+    let arrestApproachAssigned = false;
 
     for (const cop of cops) {
       if (!cop.active) {
         // Keep dead Metro-Sec as shootable ragdolls until corpse timer expires.
-        if (stepCorpsePhysics(cop, dt)) {
+        if (stepRagdollPhysics(cop, dt)) {
           cop.corpseTimer = (cop.corpseTimer ?? 12) - dt;
           if (cop.corpseTimer > 0) continue;
           clearRagdoll(cop);
@@ -2275,11 +2369,15 @@ export function createCharacterManager(scene, city, camera = null) {
 
       // Slice 3 roles: interceptors (cops 1-2) ram/pit via vehicle contact, flankers strafe, others suppress
       const isInterceptor = cop.role === 'interceptor' && playerVehicle && wantedLevel >= 1;
-      const moveSpd = (fxDisabled || immune || cop.inCover) ? 0
+      const approachForArrest = !fxDisabled && !cop.inCover && !arrestApproachAssigned &&
+        ctx.canAttemptArrest && !playerVehicle && distSq < 100 && Math.abs(cop.pos.y - playerPos.y) < 2;
+      if (approachForArrest) arrestApproachAssigned = true;
+      const moveSpd = approachForArrest ? (distSq > 1.5 ** 2 ? 3 : 0)
+        : (fxDisabled || immune || cop.inCover) ? 0
         : isInterceptor ? 9.6
         : (distSq > 256 ? 7.8 + wantedLevel * 0.5 : (distSq < 100 ? 0 : 4.2));
       if (moveSpd > 0) {
-        const flankAngle = (cop.role === 'flank' && distSq < 484) ? (cop.phase > 3 ? 0.55 : -0.55) : 0;
+        const flankAngle = (!approachForArrest && cop.role === 'flank' && distSq < 484) ? (cop.phase > 3 ? 0.55 : -0.55) : 0;
         cop.pos.x += Math.sin(cop.rotY + flankAngle) * moveSpd * dt;
         cop.pos.z += Math.cos(cop.rotY + flankAngle) * moveSpd * dt;
       }
@@ -2335,7 +2433,7 @@ export function createCharacterManager(scene, city, camera = null) {
       // Fire pulse bolts when within 36 units (suppressed if Diplomatic Immunity or party-disabled)
       cop.fireCd -= dt;
       cop.voiceCd = Math.max(0, (cop.voiceCd || 0) - dt);
-      if (!fxDisabled && !immune && !cop.inCover && distSq < 1296 && cop.fireCd <= 0) {
+      if (!approachForArrest && cop !== ctx.arrestOfficer && !fxDisabled && !immune && !cop.inCover && distSq < 1296 && cop.fireCd <= 0) {
         cop.fireCd = Math.max(0.55, 1.45 - wantedLevel * 0.16);
         // Slice 3 accuracy falloff beyond 40m: gate long-range shots instead of firing blind
         if (seenDist <= 40 || Math.random() < 40 / seenDist) onCopShot?.(cop);
@@ -2461,6 +2559,7 @@ export function createCharacterManager(scene, city, camera = null) {
     applyWeaponSynergy,
     setDiplomaticImmunity,
     applyHitFlinch,
+    knockDownCivilian,
     beginRagdoll,
     impulseCorpse,
     civilians,
@@ -2474,6 +2573,7 @@ export function createCharacterManager(scene, city, camera = null) {
     cowerCivilian,
     robCivilian,
     ejectDriver,
+    ejectPassenger,
     spawnDriver,
     setCopTarget,
     spawnCopAt,

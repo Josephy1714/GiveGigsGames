@@ -1386,6 +1386,8 @@ export function createVehicleManager(scene, city) {
       ai,
       occupied: opts.occupied ?? ai,
       driverEntity: opts.driverEntity ?? null,
+      hasPassenger: opts.hasPassenger ?? (ai && !spec.isPolice && !spec.canFly && !spec.isMicro
+        && (spec.isTaxi || vehicles.length % 3 === 0)),
       engineOn: opts.engineOn ?? ai,
       alarmOn: opts.alarmOn ?? false,
       heatLink: opts.heatLink ?? false,
@@ -1774,7 +1776,9 @@ export function createVehicleManager(scene, city) {
       const distanceSq = (fromX - view.x) ** 2 + (fromZ - view.z) ** 2;
       const visible = v.root.isEnabled();
       const renderRange = visualRange + (v.spec.canFly ? 75 : 0) + (visible ? 25 : 0);
-      const renderNear = v === playerVehicle || distanceSq <= renderRange ** 2;
+      // The active ride is gameplay-critical: never distance-cull it (the
+      // rider and deck mount share this root, especially on microvehicles).
+      const renderNear = v === playerVehicle || v.driver === 'player' || distanceSq <= renderRange ** 2;
       if (renderNear !== visible) v.root.setEnabled(renderNear);
       let isBoosting = false;
       const hullRatio = v.hp / v.maxHp;

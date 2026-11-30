@@ -499,6 +499,34 @@ export function updateDeath(rig, st, dt) {
   return false;
 }
 
+// Time, body pitch, ground offset, and the angles of a fall, brace and rise.
+const GET_UP_POSES = [
+  [0, 0, 0, 0, 0, 0, 0],
+  [0.24, -1.48, 0.23, -0.3, -0.35, -0.4, 0.4],
+  [0.55, -1.48, 0.23, -0.3, -0.35, -0.4, 0.4],
+  [0.88, -0.6, 0.08, -1.3, -1.5, -1.1, -0.55],
+  [1.15, 0.24, -0.19, -0.7, -1.1, -0.65, -0.3],
+  [1.48, 0, 0, 0, 0, 0, 0],
+];
+
+export function poseGetUp(rig, elapsed, groundY) {
+  let i = 1;
+  while (i < GET_UP_POSES.length - 1 && elapsed > GET_UP_POSES[i][0]) i++;
+  const from = GET_UP_POSES[i - 1], to = GET_UP_POSES[i];
+  const weight = smoothstep(from[0], to[0], elapsed);
+  const angle = (index) => lerp(from[index], to[index], weight);
+  rig.root.rotation.x = angle(1);
+  rig.root.rotation.z = 0;
+  rig.root.position.y = groundY + angle(2);
+  rig.legL.rotation.x = angle(3);
+  rig.legR.rotation.x = angle(3) * 0.65;
+  if (rig.kneeL) rig.kneeL.rotation.x = angle(4);
+  if (rig.kneeR) rig.kneeR.rotation.x = angle(4) * 0.8;
+  rig.armL.rotation.x = angle(5);
+  rig.armR.rotation.x = angle(6);
+  return elapsed >= GET_UP_POSES[GET_UP_POSES.length - 1][0];
+}
+
 export function resetAnim(rig, st) {
   st = st || rig?.anim;
   if (!st) return;

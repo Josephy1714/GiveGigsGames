@@ -157,7 +157,14 @@ export function createWorldSystems(scene, city = null) {
   }
 
   // ---- 2. Metro-Sec Aerial Pursuit Drones (activate at Wanted 3★-5★) ----
-  const DRONE_COUNT = 4;
+  const DRONE_COUNT = 2;
+  const DRONE_DISPATCH_DELAY = 8;
+  const DRONE_REINFORCEMENT_DELAY = 14;
+  const DRONE_LAUNCH_DISTANCE = 160;
+  const DRONE_CRUISE_SPEED = 9;
+  const DRONE_HOVER_DISTANCE = 33;
+  const DRONE_FIRE_DISTANCE = 43;
+  let droneDispatchTimer = DRONE_DISPATCH_DELAY;
   const drones = [];
   for (let i = 0; i < DRONE_COUNT; i++) {
     const root = new BABYLON.TransformNode('drone-' + i, scene);
@@ -205,8 +212,8 @@ export function createWorldSystems(scene, city = null) {
       pos: new BABYLON.Vector3(0, 16, 0),
       active: false,
       hp: 85,
-      orbitAngle: i * (Math.PI / 2),
-      fireCd: 1.5 + i * 0.4,
+      hovering: false,
+      fireCd: 1.2,
       phase: i * 1.57,
       ringSpin: 0
     });
@@ -237,10 +244,10 @@ export function createWorldSystems(scene, city = null) {
   rainSrc.freezeWorldMatrix();
   const raindrops = [];
   let rainSeq = 0;
-  // Lazy rain pool: no disabled instances sit in the scene while the rain is
-  // off. Instances are created on demand and disposed when rain stops or the
-  // detail tier shrinks, so the inspector never fills with parked 'rd-*'.
-  function ensureRainPool(n) {
+  // Limit mesh allocation and disposal when rain or quality changes.
+  const WEATHER_MESH_BATCH = 12;
+  function resizeRainPool(n) {
+    n = Math.max(raindrops.length - WEATHER_MESH_BATCH, Math.min(n, raindrops.length + WEATHER_MESH_BATCH));
     while (raindrops.length < n) {
       const m = rainSrc.createInstance('rd-' + (rainSeq++ % 1024));
       m.isPickable = false;
@@ -261,20 +268,15 @@ export function createWorldSystems(scene, city = null) {
   }
 
   function setRain(on) {
-    rainEnabled = !!on;
+    const next = !!on;
+    if (rainEnabled === next) return next;
+    rainEnabled = next;
     rainCenter = null;
-    if (rainEnabled) {
-      ensureRainPool(activeRainCount);
-      for (let i = 0; i < raindrops.length; i++) raindrops[i].mesh.setEnabled(true);
-      ensureSplashPool(SPLASH_CAP);
-      for (const s of splashes) s.mesh.setEnabled(true);
-    } else {
-      for (const r of raindrops) { try { r.mesh.setEnabled(false); } catch { /* ignore */ } }
-      ensureRainPool(0);
-      for (const s of splashes) { try { s.mesh.setEnabled(false); } catch { /* ignore */ } }
-      ensureSplashPool(0);
+    if (!next) {
+      for (const r of raindrops) r.mesh.setEnabled(false);
+      for (const splash of splashes) splash.mesh.setEnabled(false);
     }
-    return rainEnabled;
+    return next;
   }
 
   // ---- Ambient flock birds (near-camera flock loops) ----
@@ -377,7 +379,6 @@ export function createWorldSystems(scene, city = null) {
     applyAmbientCaps();
     if (count === activeRainCount) return;
     activeRainCount = count;
-    if (rainEnabled) ensureRainPool(activeRainCount);
   }
 
   // ---- Slice 8: pooled neon-rain splash quads (near-camera only, <= 40m) ----
@@ -394,8 +395,8 @@ export function createWorldSystems(scene, city = null) {
   const SPLASH_CAP = 24;
   const splashes = [];
   let splashSeq = 0;
-  // Splash quads only exist while it rains — zero parked meshes otherwise.
-  function ensureSplashPool(n) {
+  function resizeSplashPool(n) {
+    n = Math.max(splashes.length - WEATHER_MESH_BATCH, Math.min(n, splashes.length + WEATHER_MESH_BATCH));
     while (splashes.length < n) {
       const m = splashSrc.createInstance('rd-splash-' + (splashSeq++ % 1024));
       m.isPickable = false;
@@ -418,8 +419,8 @@ export function createWorldSystems(scene, city = null) {
     const cx = camPos ? camPos.x : playerPos.x;
     const cz = camPos ? camPos.z : playerPos.z;
     for (const s of splashes) {
-      if (!rainEnabled) { s.mesh.setEnabled(false); continue; }
-      s.mesh.setEnabled(true);
+      if (!rainEnabled) continue;
+      if (!s.mesh.isEnabled()) s.mesh.setEnabled(true);
       s.life -= dt;
       if (s.life <= 0) {
         s.life = s.maxLife = 0.22 + Math.random() * 0.22;
@@ -1040,79 +1041,73 @@ export function createWorldSystems(scene, city = null) {
       root.rotation.z = Math.sign(route.speed) * (0.10 + 0.06 * Math.sin(angle));
     }
 
-    // 2. Update Metro-Sec Aerial Pursuit Drones (3★ -> 1, 4★ -> 2, 5★ -> 4,
-    // Slice 8: heatState drives count + altitude, not just the wanted int)
-    let desiredDrones = wantedLevel >= 5 ? 4 : wantedLevel === 4 ? 2 : wantedLevel === 3 ? 1 : 0;
-    let altBoost = 0;
-    if (heatState) {
-      if (heatState === 'clean' || heatState === 'evaded') {
-        desiredDrones = 0; // stood down: no searchlights while cold/evaded
-      } else if (heatState === 'witnessed') {
-        desiredDrones = Math.max(desiredDrones, 1); // one high scout
-        altBoost = 7;
-      } else if (heatState === 'search') {
-        desiredDrones = Math.max(1, Math.ceil(desiredDrones / 2)); // half stick, high
-        altBoost = 4;
-      } else if (heatState === 'pursuit') {
-        desiredDrones = Math.max(desiredDrones, 2); // full press, low
-        altBoost = 0;
-      }
-    }
-    // Searchlight cones tighten at high heat, idle otherwise (single scalar).
-    const beamHeat = heatState === 'pursuit' ? 1.0 : heatState === 'search' ? 0.72 : 0.55;
-    coneMat.alpha = heatState === 'pursuit' ? 0.34 : heatState === 'search' ? 0.26 : 0.18;
+    // Dispatch air support only after sustained high heat. Reinforcements
+    // fly in one at a time and hold their position to aim and fire.
+    const airSupport = !heatState || heatState === 'pursuit' || heatState === 'search';
+    const desiredDrones = !airSupport || wantedLevel < 3 ? 0 : wantedLevel >= 5 ? 2 : 1;
+    const mayFire = !heatState || heatState === 'pursuit';
+    const beamHeat = mayFire ? 1 : 0.72;
+    coneMat.alpha = mayFire ? 0.34 : 0.26;
     const useDroneSpots = qualityTier < 2;
     let activeDrones = 0;
-    for (const d of drones) if (d.active) activeDrones++;
+    for (const drone of drones) if (drone.active) activeDrones++;
+    if (!desiredDrones) droneDispatchTimer = DRONE_DISPATCH_DELAY;
+    else droneDispatchTimer = Math.max(0, droneDispatchTimer - dt);
 
-    for (let i = 0; i < drones.length; i++) {
-      const d = drones[i];
+    for (let i = drones.length - 1; i >= 0 && activeDrones > desiredDrones; i--) {
+      const drone = drones[i];
+      if (!drone.active) continue;
+      drone.active = false;
+      drone.root.setEnabled(false);
+      activeDrones--;
+    }
+    if (activeDrones < desiredDrones && droneDispatchTimer <= 0) {
+      const drone = drones.find((slot) => !slot.active);
+      const heading = Math.atan2(-playerPos.x, -playerPos.z) + (Math.random() - 0.5) * 1.8;
+      const x = playerPos.x + Math.sin(heading) * DRONE_LAUNCH_DISTANCE;
+      const z = playerPos.z + Math.cos(heading) * DRONE_LAUNCH_DISTANCE;
+      const ground = city?.getSurfaceHeight(x, z, Infinity, 2) ?? 0;
+      drone.pos.set(x, Math.max(ground + 10, playerPos.y + 16, 22), z);
+      drone.root.position.copyFrom(drone.pos);
+      drone.root.setEnabled(true);
+      drone.active = true;
+      drone.hp = 70 + wantedLevel * 12;
+      drone.hovering = false;
+      drone.fireCd = 1.2;
+      droneDispatchTimer = DRONE_REINFORCEMENT_DELAY;
+    }
+
+    for (const d of drones) {
       if (!d.active) {
-        if (d.spot) {
-          d.spot.intensity = 0;
-          if (d.spot.isEnabled?.()) d.spot.setEnabled(false);
-        }
-        if (activeDrones < desiredDrones) {
-          d.active = true;
-          d.hp = 70 + wantedLevel * 12;
-          d.orbitAngle = t + i * 1.57;
-          const spawnR = heatState === 'pursuit' ? 32 : 48;
-          d.pos.set(
-            playerPos.x + Math.cos(d.orbitAngle) * spawnR,
-            15 + altBoost,
-            playerPos.z + Math.sin(d.orbitAngle) * spawnR
-          );
-          d.root.position.copyFrom(d.pos);
-          d.root.setEnabled(true);
-          spawnSparks(d.pos, 'cyan', 5);
-          activeDrones++;
-        }
+        d.spot.intensity = 0;
+        if (d.spot.isEnabled()) d.spot.setEnabled(false);
         continue;
       }
-      if (desiredDrones === 0) {
-        d.active = false;
-        d.root.setEnabled(false);
-        if (d.spot) {
-          d.spot.intensity = 0;
-          if (d.spot.isEnabled?.()) d.spot.setEnabled(false);
-        }
-        continue;
-      }
-      const orbitR = heatState === 'pursuit' ? 16 + i * 1.5 : 22 + i * 2;
-      const chaseRate = heatState === 'pursuit' ? 3.1 : 2.2;
-      d.orbitAngle += dt * (0.75 + i * 0.12 + (heatState === 'pursuit' ? 0.35 : 0));
-      const targetX = playerPos.x + Math.cos(d.orbitAngle) * orbitR;
-      const targetZ = playerPos.z + Math.sin(d.orbitAngle) * orbitR;
-      const targetY = 13.5 + altBoost + Math.sin(t * 2.2 + d.phase) * 1.8;
-      d.pos.x += (targetX - d.pos.x) * Math.min(1, dt * chaseRate);
-      d.pos.y += (targetY - d.pos.y) * Math.min(1, dt * chaseRate);
-      d.pos.z += (targetZ - d.pos.z) * Math.min(1, dt * chaseRate);
-      d.root.position.copyFrom(d.pos);
-      const aimYaw = Math.atan2(playerPos.x - d.pos.x, playerPos.z - d.pos.z);
-      d.root.rotation.y = aimYaw;
-      d.root.rotation.x = heatState === 'pursuit' ? 0.18 : 0.08;
 
-      const distH = Math.hypot(playerPos.x - d.pos.x, playerPos.z - d.pos.z);
+      const dx = playerPos.x - d.pos.x;
+      const dz = playerPos.z - d.pos.z;
+      const distH = Math.hypot(dx, dz);
+      if (distH > DRONE_FIRE_DISTANCE || Math.abs(d.pos.y - playerPos.y) > 28) d.hovering = false;
+      const travel = Math.min(DRONE_CRUISE_SPEED * dt, Math.max(0, distH - DRONE_HOVER_DISTANCE));
+      if (!d.hovering) {
+        const nx = distH > 0 ? dx / distH : 0;
+        const nz = distH > 0 ? dz / distH : 0;
+        const x = d.pos.x + nx * travel;
+        const z = d.pos.z + nz * travel;
+        const roof = city?.getSurfaceHeight(x + nx * 6, z + nz * 6, Infinity, 2) ?? 0;
+        const altitude = Math.max(roof + 6, playerPos.y + (mayFire ? 12 : 17), 12);
+        d.pos.x = x;
+        d.pos.z = z;
+        d.pos.y += Math.max(-5 * dt, Math.min(5 * dt, altitude - d.pos.y));
+        if (distH <= DRONE_HOVER_DISTANCE + 0.25 && Math.abs(d.pos.y - playerPos.y) <= 28) {
+          d.hovering = true;
+          d.fireCd = 1.2;
+        }
+      }
+      d.root.position.copyFrom(d.pos);
+      d.root.rotation.y = Math.atan2(dx, dz);
+      d.root.rotation.x = d.hovering ? 0 : 0.08;
+
       const beamScale = beamHeat * (0.72 + Math.min(1, 42 / Math.max(8, distH)) * 0.45);
       if (d.cone) d.cone.scaling.set(beamScale, 1, beamScale);
       if (d.ring) {
@@ -1147,9 +1142,9 @@ export function createWorldSystems(scene, city = null) {
         if (d.spot.isEnabled?.()) d.spot.setEnabled(false);
       }
 
-      d.fireCd -= dt;
-      if (d.fireCd <= 0 && distH < 44) {
-        d.fireCd = Math.max(0.75, 1.95 - wantedLevel * 0.24);
+      if (mayFire && d.hovering) d.fireCd -= dt;
+      if (mayFire && d.hovering && d.fireCd <= 0) {
+        d.fireCd = 2.4;
         spawnMuzzleFlash(d.pos, new BABYLON.Vector3(
           playerPos.x - d.pos.x, playerPos.y - d.pos.y, playerPos.z - d.pos.z
         ).normalize(), 'fire');
@@ -1162,6 +1157,8 @@ export function createWorldSystems(scene, city = null) {
     roadWetness += (targetWetness - roadWetness) * (1 - Math.exp(-dt / (rainEnabled ? 4 : 13)));
     if (Math.abs(targetWetness - roadWetness) < 0.001) roadWetness = targetWetness;
 
+    resizeRainPool(rainEnabled ? activeRainCount : 0);
+    resizeSplashPool(rainEnabled ? SPLASH_CAP : 0);
     if (rainEnabled) {
       const dx = rainCenter ? playerPos.x - rainCenter.x : 0;
       const dy = rainCenter ? playerPos.y - rainCenter.y : 0;
@@ -1169,8 +1166,8 @@ export function createWorldSystems(scene, city = null) {
       if (!rainCenter) rainCenter = new BABYLON.Vector3();
       rainCenter.copyFrom(playerPos);
       const lowest = Math.max(0.3 - playerPos.y, -8);
-      for (let i = 0; i < activeRainCount; i++) {
-        const r = raindrops[i];
+      for (const r of raindrops) {
+        if (!r.mesh.isEnabled()) r.mesh.setEnabled(true);
         r.ox = wrapRainOffset(r.ox + r.spd * 0.14 * dt - dx);
         r.oz = wrapRainOffset(r.oz - dz);
         r.oy -= r.spd * dt + dy;

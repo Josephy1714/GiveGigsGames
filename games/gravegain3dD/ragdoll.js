@@ -169,6 +169,27 @@ function kinetic(ragdoll) {
   return e;
 }
 
+/** Approximate the hood, cabin and trunk as a moving support surface. */
+export function vehicleRagdollSurface(vehicle) {
+  const { spec, pos, rotY } = vehicle;
+  if (spec.isMicro) return () => -Infinity;
+  const cos = Math.cos(rotY), sin = Math.sin(rotY);
+  const halfLength = spec.l * 0.5;
+  const halfWidth = spec.w * 0.5;
+  const cabinHalfLength = spec.l * (spec.id === 'van' ? 0.41 : 0.26);
+  const cabinCenter = spec.id === 'van' ? -0.15 : -0.22;
+  return (x, z) => {
+    const dx = x - pos.x, dz = z - pos.z;
+    const side = Math.abs(dx * cos - dz * sin);
+    const front = Math.abs(dx * sin + dz * cos);
+    if (side > halfWidth || front > halfLength) return -Infinity;
+    const cabinDistance = Math.abs(dx * sin + dz * cos - cabinCenter);
+    const roof = Math.max(0, 1 - Math.max(0, cabinDistance - cabinHalfLength) / 0.7);
+    const cabinWidth = Math.max(0, 1 - Math.max(0, side - halfWidth * 0.8) / (halfWidth * 0.2));
+    return pos.y + spec.h * (0.68 + 0.5 * roof * cabinWidth);
+  };
+}
+
 /** Step physics; syncs entity.pos + bone rotations. getFloor(x,z,y) -> surface y. */
 export function updateRagdoll(entity, dt, getFloor) {
   const rag = entity.ragdoll;
@@ -207,12 +228,11 @@ export function updateRagdoll(entity, dt, getFloor) {
   if (rig?.root) {
     rig.root.position.x = hips.x;
     rig.root.position.z = hips.z;
-    // Rest hips slightly above ground so limbs clear the floor.
-    rig.root.position.y = Math.max(0.08, Math.min(hips.y - 0.75, 1.4));
     rig.root.rotation.y = yaw;
-    // Map spine pitch into root so the body lies along impact.
-    const flat = Math.atan2(-(chest.y - hips.y), Math.hypot(chest.x - hips.x, chest.z - hips.z));
-    rig.root.rotation.x = flat + Math.PI / 2;
+    // As the spine tips over, the root and hips approach the same height.
+    const pitch = Math.atan2(Math.hypot(dx, dz), chest.y - hips.y);
+    rig.root.rotation.x = pitch;
+    rig.root.position.y = hips.y - 0.75 * Math.max(0, Math.cos(pitch));
     rig.root.rotation.z *= 0.85;
   }
 

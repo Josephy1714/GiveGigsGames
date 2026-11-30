@@ -892,7 +892,7 @@ const state = {
   // Hypercube Eye Inventory — survives flatline + arrest; beams a HUD into the envoy eye.
   hypercube: createEmptyInventory(),
   hypercubeOpen: false,
-  foodDrops: [], // world pickups { id, foodId, x, y, z, mesh?, ttl }
+  foodDrops: [], // world pickups { foodId, x, y, z, mesh, ttl }
   activeBuffs: null, // last tickBuffs() snapshot (movement/combat read this)
   playerPos: mallSpawnPosition.clone(),
   playerVel: new BABYLON.Vector3(0, 0, 0),
@@ -919,7 +919,10 @@ const state = {
   evadeTimer: 0,
   bustedCooldown: 0,
   bustFreeze: 0,
+  arrestOfficer: null,
+  arrestTime: 0,
   flatlineTimer: 0, // >0 while FLATLINED (hp held at 0 until med-drone evac)
+  recentShotTimes: [],
   noiseEvent: { x: 0, z: 0, radius: 0, level: 0, t: -999 },
   lastKnownPos: null,
   ownedVehicles: [], // v2 legacy: numeric vehicle ids (kept for rollback; ownership now checks ownedFleet first)
@@ -1307,7 +1310,6 @@ window.addEventListener('pagehide', () => { saveProgress(); });
 // ---- Gamefeel State & Helpers ----
 const feel = {
   trauma: 0,
-  hitStop: 0,
   recoilPitch: 0,
   recoilYaw: 0, // Bodycam-style lateral kick (visual, decays fast)
   rollKick: 0, // horizon tilt impulse per shot
@@ -1332,10 +1334,6 @@ const feel = {
 
 function addTrauma(amount) {
   feel.trauma = Math.min(1, feel.trauma + amount);
-}
-
-function triggerHitStop(sec) {
-  feel.hitStop = Math.max(feel.hitStop, sec);
 }
 
 function triggerHitmarker(isKill = false) {
@@ -1380,81 +1378,70 @@ function getFoodBuffs() {
   return state.activeBuffs || tickBuffs(state.hypercube, state.time);
 }
 
+const foodDropMaterials = new Map();
+
+function foodDropMaterial(food) {
+  let material = foodDropMaterials.get(food.id);
+  if (material) return material;
+  const texture = new BABYLON.DynamicTexture(`food-emoji-${food.id}`, 128, scene, false);
+  const ctx = texture.getContext();
+  ctx.font = '92px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(food.emoji, 64, 66);
+  texture.hasAlpha = true;
+  texture.update();
+
+  material = new BABYLON.StandardMaterial(`food-drop-mat-${food.id}`, scene);
+  material.diffuseTexture = texture;
+  material.emissiveTexture = texture;
+  material.useAlphaFromDiffuseTexture = true;
+  material.disableLighting = true;
+  material.specularColor.set(0, 0, 0);
+  material.backFaceCulling = false;
+  foodDropMaterials.set(food.id, material);
+  return material;
+}
+
 /** Civilians drop whatever snack they were carrying into the street. */
 function dropCivilianFood(civ, atX, atY, atZ) {
   const foodId = civ?.carriedFood || randomFoodId(Math.random());
   if (civ) civ.carriedFood = null;
   const food = FOOD_BY_ID[foodId];
   if (!food) return;
-  const drop = {
-    id: `fd-${Date.now().toString(36)}-${Math.floor(Math.random() * 9999)}`,
-    foodId,
-    x: atX + (Math.random() - 0.5) * 0.8,
-    y: (atY || 0.12) + 0.35,
-    z: atZ + (Math.random() - 0.5) * 0.8,
-    ttl: 90,
-    mesh: null,
-  };
-  try {
-    const m = BABYLON.MeshBuilder.CreateSphere(`food-drop-${drop.id}`, { diameter: 0.42, segments: 8 }, scene);
-    m.position.set(drop.x, drop.y, drop.z);
-    m.isPickable = false;
-    const mat = new BABYLON.StandardMaterial(`food-drop-mat-${drop.id}`, scene);
-    mat.emissiveColor = new BABYLON.Color3(0.95, 0.75, 0.2);
-    mat.diffuseColor = new BABYLON.Color3(0.4, 0.25, 0.05);
-    mat.disableLighting = true;
-    m.material = mat;
-    drop.mesh = m;
-  } catch { /* mesh optional; HUD prompt still works */ }
-  state.foodDrops.push(drop);
+  const x = atX + (Math.random() - 0.5) * 0.8;
+  const z = atZ + (Math.random() - 0.5) * 0.8;
+  const y = city.getSurfaceHeight(x, z, atY ?? 0.12, 0.2) + 0.6;
+  const mesh = BABYLON.MeshBuilder.CreatePlane(`food-drop-${foodId}`, { size: 0.9 }, scene);
+  mesh.position.set(x, y, z);
+  mesh.isPickable = false;
+  mesh.billboardMode = 7;
+  mesh.material = foodDropMaterial(food);
+  state.foodDrops.push({ foodId, x, y, z, ttl: 90, mesh });
   showBanner(`${food.emoji} DROPPED · ${food.name}`, '#fbbf24', 1.6);
 }
 
-function tryPickupFoodDrops(maxDist = 2.4) {
-  let best = null;
-  let bestD = maxDist;
-  for (const d of state.foodDrops) {
-    const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
-    const magnet = getFoodBuffs().pickupMagnet || 0;
-    if (dist < bestD + magnet * 0.15 && dist < maxDist + magnet) {
-      bestD = dist;
-      best = d;
-    }
-  }
-  if (!best) return false;
-  if (!addFood(state.hypercube, best.foodId, 1)) return false;
-  const food = FOOD_BY_ID[best.foodId];
-  try { best.mesh?.dispose(); } catch { /* ignore */ }
-  state.foodDrops = state.foodDrops.filter((d) => d !== best);
-  showBanner(`${food?.emoji || '🍲'} STORED IN HYPERCUBE · ${food?.name || best.foodId}`, '#67e8f9', 2.2);
-  refreshHypercubePanel();
-  saveProgress();
-  return true;
-}
-
 function updateFoodDrops(dt) {
-  const magnet = getFoodBuffs().pickupMagnet || 0;
-  for (let i = state.foodDrops.length - 1; i >= 0; i -= 1) {
-    const d = state.foodDrops[i];
-    d.ttl -= dt;
-    if (d.mesh) {
-      d.mesh.position.y = d.y + Math.sin(state.time * 3 + i) * 0.08;
-      d.mesh.rotation.y += dt * 2.2;
+  if (!state.started || state.mapOpen || state.paused || state.helpOpen || !state.foodDrops.length) return;
+  const radius = 2.4 + (getFoodBuffs().pickupMagnet || 0) * 0.35;
+  let pickedUp = null;
+  for (let i = state.foodDrops.length - 1; i >= 0; i--) {
+    const drop = state.foodDrops[i];
+    drop.ttl -= dt;
+    drop.mesh.position.y = drop.y + Math.sin(state.time * 3 + i) * 0.08;
+    if (drop.ttl > 0) {
+      const near = state.flatlineTimer <= 0 && Math.abs(drop.y - state.playerPos.y) < 1.7 &&
+        (drop.x - state.playerPos.x) ** 2 + (drop.z - state.playerPos.z) ** 2 < radius ** 2;
+      if (!near || !addFood(state.hypercube, drop.foodId, 1)) continue;
+      pickedUp = FOOD_BY_ID[drop.foodId];
     }
-    const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
-    if (magnet > 0 && dist < 1.2 + magnet * 0.35) {
-      addFood(state.hypercube, d.foodId, 1);
-      try { d.mesh?.dispose(); } catch { /* ignore */ }
-      state.foodDrops.splice(i, 1);
-      const food = FOOD_BY_ID[d.foodId];
-      showBanner(`${food?.emoji || '🍲'} MAGNET PULL · HYPERCUBE`, '#a78bfa', 1.4);
-      refreshHypercubePanel();
-      continue;
-    }
-    if (d.ttl <= 0) {
-      try { d.mesh?.dispose(); } catch { /* ignore */ }
-      state.foodDrops.splice(i, 1);
-    }
+    drop.mesh.dispose();
+    state.foodDrops.splice(i, 1);
+  }
+  if (pickedUp) {
+    showBanner(`${pickedUp.emoji} STORED IN HYPERCUBE · ${pickedUp.name}`, '#67e8f9', 2.2);
+    refreshHypercubePanel();
+    saveProgress();
   }
 }
 
@@ -2130,6 +2117,8 @@ function ensureBustOverlay() {
 }
 
 // Diplomatic immunity: Metro-Sec detains the player briefly, then releases them without charges or penalties.
+const ARREST_CONTACT_SECONDS = 8;
+
 function bustPlayer() {
   if (state.playerVehicle) toggleVehicle();
   state.bustFreeze = 1.6;
@@ -2180,6 +2169,7 @@ function beginFlatline() {
 // Envoy health plan: full treatment is covered by the player's self-created diplomatic post.
 function wastedFlow() {
   state.flatlineTimer = 0;
+  state.recentShotTimes.length = 0;
   state.hp = MAX_PLAYER_HP;
   state.armor = 50;
   state.wanted = 0;
@@ -2453,6 +2443,7 @@ function toggleTaxiJob() {
     return;
   }
   if (state.taxiJob) {
+    if (state.taxiJob.phase === 'dropoff') charMgr.releaseTaxiPassenger(state.taxiJob.vehicle);
     state.taxiJob = null;
     showBanner('CYBER-CAB FARE CANCELLED', '#94a3b8', 2.0);
     return;
@@ -2527,6 +2518,7 @@ function toggleVehicle() {
   if (state.playerVehicle) {
     const v = state.playerVehicle;
     if (state.taxiJob?.vehicle === v) {
+      if (state.taxiJob.phase === 'dropoff') charMgr.releaseTaxiPassenger(v);
       state.taxiJob = null;
       showBanner('CYBER-CAB FARE CANCELLED · VEHICLE LEFT', '#94a3b8', 2.5);
     }
@@ -2842,7 +2834,10 @@ function tryEnterVehicle(v) {
     }
     charMgr.alertCivilians(state.playerPos, 26, 'hijack');
     if (v.driverEntity) charMgr.ejectDriver(v.driverEntity, v);
-    else if (typeof charMgr.spawnDriver === 'function') { /* victim already fled */ }
+    if (v.hasPassenger) {
+      v.hasPassenger = false;
+      charMgr.ejectPassenger(v, state.playerPos, state.time);
+    }
     v.driver = null;
     v.occupied = false;
     v.driverEntity = null;
@@ -3091,8 +3086,19 @@ function fireWeapon() {
     const bark = pickFunnyPlayerBark(3);
     if (bark) pushToast(bark, '#f87171');
   }
-  charMgr.witnessCrime(state.playerPos.x, state.playerPos.z, 'gunfire', w.melee ? 10 : 32);
-  emitNoiseEvent(state.playerPos.x, state.playerPos.z, (w.melee ? 10 : 32) * (w.noiseMult ?? 1), 1, 'gunfire');
+  let graceShot = false;
+  if (!w.melee) {
+    // Keep the last ten triggers. Each slot recovers 60 seconds after use.
+    const shotTime = performance.now();
+    const shots = state.recentShotTimes;
+    graceShot = shots.length < 10 || shotTime - shots[0] >= 60_000;
+    if (shots.length === 10) shots.shift();
+    shots.push(shotTime);
+  }
+  if (!graceShot) {
+    charMgr.witnessCrime(state.playerPos.x, state.playerPos.z, 'gunfire', w.melee ? 10 : 32);
+    emitNoiseEvent(state.playerPos.x, state.playerPos.z, (w.melee ? 10 : 32) * (w.noiseMult ?? 1), 1, 'gunfire');
+  }
 
   // Bodycam-style recoil: hard kick + lateral wander + sustained-fire climb,
   // spring recovery, viewmodel punch, roll tilt. Aim itself stays put.
@@ -3136,7 +3142,7 @@ function fireWeapon() {
           }
         }
         else if (isPolice) damageCop(character, shotDmg, forward.x, forward.z);
-        else damageCivilian(character, shotDmg, forward.x, forward.z);
+        else damageCivilian(character, shotDmg, forward.x, forward.z, true);
       }
       return;
     }
@@ -3158,7 +3164,7 @@ function fireWeapon() {
       const nx = dist > 0.01 ? dx / dist : headingX;
       const nz = dist > 0.01 ? dz / dist : headingZ;
       if (c.state === 'down') impulseDeadBody(c, nx, nz, 13);
-      else damageCivilian(c, shotDmg, nx, nz);
+      else damageCivilian(c, shotDmg, nx, nz, true);
     }
     for (const cop of charMgr.cops) {
       const corpse = !cop.active && (cop.ragdoll?.active || (cop.hp || 0) <= 0);
@@ -3196,7 +3202,7 @@ function fireWeapon() {
   const moveSpread = ride ? spdN * 0.035 : 0; // riding fast widens the cone slightly
   const adsSpread = adsSpreadMultiplier(state.aiming, !!state.playerVehicle) * (foodFx.bloom || 1); // ADS + food accuracy
   firingRangeSys.addShotsFired(1);
-  const rangeShot = { scored: false };
+  const rangeShot = { scored: false, graceShot };
   for (let p = 0; p < w.pellets; p++) {
     const dir = shotDirection.clone();
     dir.x += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
@@ -3249,7 +3255,6 @@ function damageDrone(d, dmg) {
     worldSys.spawnExplosion(d.pos, 1.35);
     audio.playExplosion();
     addTrauma(0.65);
-    triggerHitStop(0.035);
     state.playerStats.kills++;
     noteMissionKill(d.pos.x, d.pos.z);
     if (state.playerStats.kills % 2 === 0) playPlayerVoiceLine(audio, state.genderId, 'kill');
@@ -3272,7 +3277,6 @@ function damageVehicle(v, dmg, cause = 'impact') {
     audio.playExplosion();
     const dist = BABYLON.Vector3.Distance(v.pos, state.playerPos);
     addTrauma(Math.max(0.25, Math.min(0.85, 1.1 - dist / 45)));
-    triggerHitStop(0.042);
     const ejected = v === state.playerVehicle;
     if (ejected) toggleVehicle();
     // Reset destroyed car cleanly onto an avenue / sky lane with full hull so traffic stays rich
@@ -3331,12 +3335,15 @@ function impulseDeadBody(entity, dirX, dirZ, force = 11, hitPos = null) {
   audio.playFleshHit?.(false);
 }
 
-function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
+function damageCivilian(c, dmg, dirX = 0, dirZ = 0, melee = false) {
   if (c.state === 'down') {
     impulseDeadBody(c, dirX, dirZ, 10 + Math.min(8, dmg * 0.12));
     return;
   }
-  c.hp -= dmg;
+  // Civilian health is 45. Use a stable per-person punch count and preserve
+  // the existing health and damage for firearms and other forms of impact.
+  const hitsToKill = 2 + (c.voiceSeed % 3);
+  c.hp -= melee ? Math.ceil(45 / hitsToKill) : dmg;
   c.state = 'flee';
   c.timer = 8;
   const hitPos = new BABYLON.Vector3(c.pos.x, c.pos.y, c.pos.z);
@@ -3357,7 +3364,6 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
     audio.playCash();
     dropCivilianFood(c, c.pos.x, c.pos.y, c.pos.z);
     addTrauma(0.28);
-    triggerHitStop(0.032);
     // Murder only counts if a cop sees it or a witness phones it in.
     charMgr.witnessCrime(c.pos.x, c.pos.z, 'murder');
     state.playerStats.kills++;
@@ -3365,6 +3371,7 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0) {
     if (state.playerStats.kills % 2 === 0) playPlayerVoiceLine(audio, state.genderId, 'kill');
     saveProgress();
   } else {
+    if (melee) charMgr.knockDownCivilian(c, dirX, dirZ, state.time);
     addTrauma(0.1);
   }
 }
@@ -3395,7 +3402,6 @@ function damageCop(cop, dmg, dirX = 0, dirZ = 0) {
     addCash(120);
     audio.playCash();
     addTrauma(0.38);
-    triggerHitStop(0.045);
     // Cop-killing only counts if another cop sees it or a witness phones it in.
     charMgr.witnessCrime(cop.pos.x, cop.pos.z, 'copkill');
     saveProgress();
@@ -3424,7 +3430,7 @@ function findTalkableCivilian(maxDist = 4.5) {
   let bestD = maxDist;
   for (let i = 0; i < charMgr.civilians.length; i++) {
     const c = charMgr.civilians[i];
-    if (!c || c.state === 'down' || c.state === 'flee' || c.state === 'cower' || c.state === 'calling') continue;
+    if (!c || c.state === 'down' || c.state === 'flee' || c.state === 'fight' || c.state === 'cower' || c.state === 'calling') continue;
     const d = Math.hypot(c.pos.x - state.playerPos.x, c.pos.z - state.playerPos.z);
     if (d < bestD) { bestD = d; best = { civ: c, idx: i, dist: d }; }
   }
@@ -4604,7 +4610,7 @@ window.addEventListener('keydown', (e) => {
 
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
-    if (!tryPickupFoodDrops() && !tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
+    if (!tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
   } else if (code === 'KeyV' || code === 'KeyC') {
     state.firstPerson = !state.firstPerson;
     camTransition = 0.25;
@@ -5793,6 +5799,63 @@ for (const m of scene.meshes) {
   }
 }
 
+// Resolve walking against nearby vehicle hulls. Low roofs become platforms,
+// while the oriented body footprint blocks the player from passing through cars.
+function resolveOnFootVehicleCollision(position, previousY) {
+  let roofFloor = -Infinity;
+  const playerRadius = 0.65;
+  for (const vehicle of vehicleMgr?.vehicles || []) {
+    const spec = vehicle?.spec;
+    if (!spec || !vehicle.pos || vehicle.driver === 'player') continue;
+    const dx = position.x - vehicle.pos.x;
+    const dz = position.z - vehicle.pos.z;
+    if (dx * dx + dz * dz > 9 ** 2) continue;
+
+    const sin = Math.sin(vehicle.rotY || 0);
+    const cos = Math.cos(vehicle.rotY || 0);
+    let localX = dx * cos - dz * sin;
+    let localZ = dx * sin + dz * cos;
+    const bodyHalfW = Math.max(0.45, spec.w * 0.5);
+    const bodyHalfL = Math.max(0.65, spec.l * 0.5);
+    const roofY = vehicle.pos.y + spec.h * 1.18;
+    const cabLen = spec.id === 'van' ? spec.l * 0.82 : spec.l * 0.52;
+    const roofHalfW = spec.w * 0.4;
+    const roofHalfL = cabLen * 0.425;
+    const roofOffsetZ = spec.id === 'van' ? -0.15 : -0.22;
+    const onRoofFootprint = Math.abs(localX) <= roofHalfW + 0.22
+      && Math.abs(localZ - roofOffsetZ) <= roofHalfL + 0.22;
+    const canLandOnRoof = !spec.isMicro && !spec.canFly && onRoofFootprint
+      && previousY >= roofY - 0.3 && position.y <= roofY + 0.08;
+    if (canLandOnRoof) roofFloor = Math.max(roofFloor, roofY);
+
+    const playerFeet = position.y;
+    const playerHead = position.y + 1.9;
+    const vehicleTop = vehicle.pos.y + spec.h * 1.18;
+    if (canLandOnRoof || playerFeet >= vehicleTop - 0.2 || playerHead <= vehicle.pos.y + 0.12) continue;
+
+    const nearestX = Math.max(-bodyHalfW, Math.min(bodyHalfW, localX));
+    const nearestZ = Math.max(-bodyHalfL, Math.min(bodyHalfL, localZ));
+    const outX = localX - nearestX;
+    const outZ = localZ - nearestZ;
+    const distSq = outX * outX + outZ * outZ;
+    if (distSq >= playerRadius * playerRadius) continue;
+    if (distSq > 1e-6) {
+      const distance = Math.sqrt(distSq);
+      const scale = (playerRadius - distance) / distance;
+      localX += outX * scale;
+      localZ += outZ * scale;
+    } else {
+      const pushX = bodyHalfW + playerRadius - Math.abs(localX);
+      const pushZ = bodyHalfL + playerRadius - Math.abs(localZ);
+      if (pushX < pushZ) localX = (localX < 0 ? -1 : 1) * (bodyHalfW + playerRadius);
+      else localZ = (localZ < 0 ? -1 : 1) * (bodyHalfL + playerRadius);
+    }
+    position.x = vehicle.pos.x + localX * cos + localZ * sin;
+    position.z = vehicle.pos.z - localX * sin + localZ * cos;
+  }
+  return roofFloor;
+}
+
 engine.runRenderLoop(() => {
   const now = performance.now();
   if (document.hidden || graphicsLost) return;
@@ -5805,15 +5868,6 @@ engine.runRenderLoop(() => {
   const rawDt = Math.min(0.05, Math.max(0.001, frameSeconds));
   const hotwireDt = Math.min(0.25, Math.max(rawDt, frameSeconds));
   lastTime = now;
-
-  // Brief impact hit-stop micro-freeze for juicy explosions & takedowns
-  if (feel.hitStop > 0) {
-    feel.hitStop = Math.max(0, feel.hitStop - rawDt);
-    scene.render();
-    lastFrameGenMs = performance.now() - frameStart;
-    lastFrameIntervalMs = frameSeconds * 1000;
-    return;
-  }
 
   const dt = rawDt;
   state.time += dt;
@@ -6048,7 +6102,9 @@ engine.runRenderLoop(() => {
       state.playerVel.y -= 28 * dt;
       state.playerPos.y += state.playerVel.y * dt;
       const stepHeight = state.playerGrounded ? 0.45 : 0.02;
-      const floorY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, fromY - PLAYER_FOOT_CLEARANCE, 0.55, stepHeight) + PLAYER_FOOT_CLEARANCE;
+      const terrainFloorY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, fromY - PLAYER_FOOT_CLEARANCE, 0.55, stepHeight) + PLAYER_FOOT_CLEARANCE;
+      const vehicleFloorY = resolveOnFootVehicleCollision(state.playerPos, fromY);
+      const floorY = Math.max(terrainFloorY, vehicleFloorY);
       if (state.playerVel.y > 0) {
         const ceiling = city.getCeilingHeight(state.playerPos.x, state.playerPos.z, fromY + 1.9, 0.65);
         if (state.playerPos.y + 1.9 > ceiling) {
@@ -6350,6 +6406,10 @@ engine.runRenderLoop(() => {
     }
   }
 
+  const canAttemptArrest = !isIndoors() && state.wanted > 0 &&
+    (state.heatState === 'pursuit' || state.heatState === 'search') &&
+    state.bustedCooldown <= 0 && state.bustFreeze <= 0 && state.flatlineTimer <= 0;
+
   // ---- Update Civilians, Metro-Sec Enforcers (aerials owned by worldSys) ----
   charMgr.update(
     dt, state.time, state.playerPos, state.playerVehicle, outdoorWantedLevel(),
@@ -6362,12 +6422,16 @@ engine.runRenderLoop(() => {
       dir.z += (Math.random() - 0.5) * 0.08;
       spawnProjectile(start, dir.scale(52), 7 + state.wanted * 2, [1, 0.22, 0.18], 'cop', 1.5);
     },
-    (victim) => {
+    (victim, killed) => {
+      if (!killed) {
+        audio.playFleshHit?.(false);
+        charMgr.witnessCrime(victim.pos.x, victim.pos.z, 'vehicular');
+        return;
+      }
       const killPay = economyPayout(ECONOMY.killPayout, 40);
       addCash(killPay);
       audio.playCash();
       addTrauma(0.32);
-      triggerHitStop(0.028);
       if (victim?.pos) {
         const vx = state.playerVehicle ? Math.sin(state.playerVehicle.rotY) : 0;
         const vz = state.playerVehicle ? Math.cos(state.playerVehicle.rotY) : 0;
@@ -6388,6 +6452,9 @@ engine.runRenderLoop(() => {
       heatCtx.noiseEvent = isIndoors() ? null : state.noiseEvent,
       heatCtx.lastKnownPos = isIndoors() ? null : state.lastKnownPos,
       heatCtx.searchTimer = state.searchTimer,
+      heatCtx.canAttemptArrest = canAttemptArrest,
+      heatCtx.arrestOfficer = state.arrestOfficer,
+      heatCtx.onCivilianPunch = damagePlayer,
       heatCtx.suppressDrones = true, // worldSys owns Metro-Sec aerial pursuit
       heatCtx.onCrimeWitnessed = handleCrimeWitnessed, heatCtx.onNpcVoice = handleNpcVoice,
       heatCtx.onPhoneStarted = handlePhoneStarted, heatCtx.onPhoneReported = handlePhoneReported,
@@ -6481,7 +6548,6 @@ engine.runRenderLoop(() => {
               worldSys.spawnExplosion(drone.pos, 1.15);
               audio.playExplosion();
               addTrauma(0.5);
-              triggerHitStop(0.03);
               state.playerStats.kills++;
               if (state.playerStats.kills % 2 === 0) playPlayerVoiceLine(audio, state.genderId, 'kill');
               addCash(180);
@@ -6528,6 +6594,10 @@ engine.runRenderLoop(() => {
             break;
           }
         }
+      }
+      if (hit && p.rangeShot?.graceShot) {
+        p.rangeShot.graceShot = false;
+        addWanted(1);
       }
       // BUILD-13: player rounds strike hologram range targets (kill rewards via
       // onTargetDown; non-killing hits flash + spark + hitmarker here).
@@ -6608,14 +6678,26 @@ engine.runRenderLoop(() => {
     }
   }
 
-  // ---- Slice 4: BUSTED on cop contact during pursuit (close range, no immunity) ----
-  if (!isIndoors() && state.heatState === 'pursuit' && state.bustedCooldown <= 0 && state.bustFreeze <= 0 && state.flatlineTimer <= 0) {
-    for (const cop of charMgr.cops) {
-      if (!cop.active || cop.isDrone) continue;
-      if (Math.hypot(cop.pos.x - state.playerPos.x, cop.pos.z - state.playerPos.z) < 2.4) {
-        bustPlayer();
-        break;
-      }
+  // An officer needs sustained close contact. Combat and movement stay active.
+  const canReachPlayer = (cop) => cop && cop.active && cop.hp > 0 && !cop.isDrone && !(cop.flinchTimer > 0) &&
+    Math.abs(cop.pos.y - state.playerPos.y) < 2 &&
+    (cop.pos.x - state.playerPos.x) ** 2 + (cop.pos.z - state.playerPos.z) ** 2 < 2.4 ** 2;
+  let arrestOfficer = null;
+  if (canAttemptArrest && state.wanted > 0 && state.flatlineTimer <= 0) {
+    arrestOfficer = canReachPlayer(state.arrestOfficer) ? state.arrestOfficer
+      : charMgr.cops.find(canReachPlayer) ?? null;
+  }
+  if (arrestOfficer !== state.arrestOfficer) {
+    state.arrestOfficer = arrestOfficer;
+    state.arrestTime = 0;
+    if (arrestOfficer) showBanner('ARREST ATTEMPT · BREAK AWAY OR FIGHT BACK', '#f97316', 3.5);
+  }
+  if (arrestOfficer) {
+    state.arrestTime += dt;
+    if (state.arrestTime >= ARREST_CONTACT_SECONDS) {
+      state.arrestOfficer = null;
+      state.arrestTime = 0;
+      bustPlayer();
     }
   }
 
@@ -7222,7 +7304,9 @@ engine.runRenderLoop(() => {
   const heatShown = Math.max(0, Math.round(state.heat));
   setHudText(ui.stars, '★'.repeat(state.wanted) + '☆'.repeat(5 - state.wanted) + (state.heat > 0 ? ` ·${heatShown}` : ''));
   ui.stars.classList.toggle('hot', state.wanted > 0);
-  const pillLabel = state.heatState.toUpperCase() + (state.wanted > 0 ? ` ·${state.wanted}` : '');
+  const pillLabel = state.arrestOfficer
+    ? `ARREST · ${Math.ceil(ARREST_CONTACT_SECONDS - state.arrestTime)}S`
+    : state.heatState.toUpperCase() + (state.wanted > 0 ? ` ·${state.wanted}` : '');
   if (ui.heatPill.textContent !== pillLabel) ui.heatPill.textContent = pillLabel;
   ui.heatPill.classList.toggle('hidden', state.heatState === 'clean');
   const nextHeatColor = state.wanted > 0 ? '#f87171' : '#38bdf8';
@@ -7361,7 +7445,7 @@ engine.runRenderLoop(() => {
       if (state.dialogueOpen && activeDialogueTarget?.civ) {
         const t = activeDialogueTarget.civ;
         const gone = !charMgr?.civilians?.includes(t)
-          || t.state === 'down' || t.state === 'flee' || t.state === 'cower' || t.state === 'calling'
+          || t.state === 'down' || t.state === 'flee' || t.state === 'fight' || t.state === 'cower' || t.state === 'calling'
           || Math.hypot(t.pos.x - state.playerPos.x, t.pos.z - state.playerPos.z) > 7;
         if (gone) closeNpcDialogue();
       }

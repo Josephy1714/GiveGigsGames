@@ -4,7 +4,7 @@
 // Run: node tests/gravegain3dD/terrain.unit.mjs
 import { strict as assert } from 'node:assert';
 import {
-  TERRAIN_HILLS, terrainHeight, getPotomacCenterZ, getPotomacHalfWidth, TIDAL_BASIN,
+  CIRCLES, ROADS, overlapsDrivableRoad, TERRAIN_HILLS, terrainHeight, getPotomacCenterZ, getPotomacHalfWidth, TIDAL_BASIN,
 } from '../../games/gravegain3dD/city-data.js';
 
 assert.ok(TERRAIN_HILLS.length >= 8, `terrain ships 8+ hills (got ${TERRAIN_HILLS.length})`);
@@ -44,5 +44,21 @@ for (const h of TERRAIN_HILLS) {
 assert.equal(terrainHeight(NaN, 0), 0, 'NaN x -> 0');
 assert.equal(terrainHeight(0, Infinity), 0, 'infinite z -> 0');
 assert.ok(TERRAIN_HILLS.every((h) => terrainHeight(h.x, h.z) <= 20), 'peaks sane');
+
+// A building can cross a lane even when its center misses the roadway.
+assert.ok(overlapsDrivableRoad(-100, 162, 16, 6, Math.PI / 4));
+assert.ok(!overlapsDrivableRoad(-100, 166, 10, 6));
+const diagonal = ROADS.find((road) => road.id === 'pa_se_1');
+assert.ok(overlapsDrivableRoad((diagonal.x1 + diagonal.x2) / 2, (diagonal.z1 + diagonal.z2) / 2, 8, 10));
+const circle = CIRCLES[0];
+assert.ok(overlapsDrivableRoad(circle.x + (circle.innerR + circle.outerR) / 2, circle.z, 4, 4));
+assert.ok(!overlapsDrivableRoad(circle.x, circle.z, 4, 4));
+for (const road of ROADS) {
+  for (let i = 0; i <= 100; i++) {
+    const x = road.x1 + (road.x2 - road.x1) * i / 100;
+    const z = road.z1 + (road.z2 - road.z1) * i / 100;
+    assert.equal(terrainHeight(x, z), 0, `clear terrain on ${road.id}`);
+  }
+}
 
 console.log(`terrain.unit.mjs: passed (${TERRAIN_HILLS.length} hills, core flat, water carved, slopes gentle).`);

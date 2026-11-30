@@ -20,33 +20,77 @@ export const TERRAIN_HILLS = [
   { id: 'fort-totten-rise', name: 'Fort Totten Rise', x: 880, z: 540, r: 55, h: 9 },
 ];
 
-// Analytic ground elevation from the hill field. Returns 0 on flat land and
-// inside water (rivers/lakes stay carved). Deterministic and cheap enough to
-// call per-frame per entity.
+function terrainNoise2D(x, z, seed) {
+  const ix = Math.floor(x), iz = Math.floor(z);
+  const fx0 = x - ix, fz0 = z - iz;
+  const fade = (v) => v * v * (3 - 2 * v);
+  const fx = fade(fx0), fz = fade(fz0);
+  const hash = (px, pz) => {
+    let h = Math.imul(px | 0, 374761393) + Math.imul(pz | 0, 668265263) + seed;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967295 * 2 - 1;
+  };
+  const a = hash(ix, iz), b = hash(ix + 1, iz);
+  const c = hash(ix, iz + 1), d = hash(ix + 1, iz + 1);
+  const north = a + (b - a) * fx;
+  const south = c + (d - c) * fx;
+  return north + (south - north) * fz;
+}
+
+// Smooth deterministic height field sampled by the voxel terrain mesher and
+// shared by movement, traffic, NPCs, wildlife, and battle royale boundaries.
 export function terrainHeight(x, z) {
   if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
-  // Water stays carved: no terrain inside the Potomac band or tidal basin.
-  try {
-    const potZ = getPotomacCenterZ(x);
-    const potHW = getPotomacHalfWidth(x);
-    if (Math.abs(z - potZ) < potHW + 60) return 0;
-    const tdx = x - TIDAL_BASIN.x;
-    const tdz = z - TIDAL_BASIN.z;
-    if (tdx * tdx + tdz * tdz < (TIDAL_BASIN.radius + 60) * (TIDAL_BASIN.radius + 60)) return 0;
-  } catch { /* fall through to hills */ }
   let best = 0;
   for (let i = 0; i < TERRAIN_HILLS.length; i++) {
     const hill = TERRAIN_HILLS[i];
     const dx = x - hill.x;
     const dz = z - hill.z;
-    const dist = Math.sqrt(dx * dx + dz * dz);
-    if (dist >= hill.r) continue;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= hill.r * hill.r) continue;
+    const dist = Math.sqrt(distSq);
     const t = 1 - dist / hill.r;
     const smooth = t * t * (3 - 2 * t);
     const h = hill.h * smooth;
     if (h > best) best = h;
   }
-  return best;
+  if (Math.abs(z - getPotomacCenterZ(x)) < getPotomacHalfWidth(x) + 60) return 0;
+  const basinClearance = TIDAL_BASIN.radius + 60;
+  if ((x - TIDAL_BASIN.x) ** 2 + (z - TIDAL_BASIN.z) ** 2 < basinClearance ** 2) return 0;
+
+  // Generate rolling ground beyond the authored city districts. The 55m
+  // blend band keeps the terrain level under buildings and plaza plates.
+  let districtDistance = Infinity;
+  for (const district of DISTRICTS) {
+    const minX = district.minX - 55, maxX = district.maxX + 55;
+    const minZ = district.minZ - 55, maxZ = district.maxZ + 55;
+    const dx = Math.max(minX - x, 0, x - maxX);
+    const dz = Math.max(minZ - z, 0, z - maxZ);
+    if (dx === 0 && dz === 0) { districtDistance = 0; break; }
+    districtDistance = Math.min(districtDistance, Math.hypot(dx, dz));
+  }
+  const districtBlendT = Math.max(0, Math.min(1, (districtDistance - 20) / 150));
+  const districtBlend = districtBlendT * districtBlendT * (3 - 2 * districtBlendT);
+  if (districtBlend > 0) {
+    const broad = terrainNoise2D(x / 300, z / 300, 0x51f15e) * 0.5 + 0.5;
+    const medium = terrainNoise2D(x / 125, z / 125, 0x2d7a9b) * 0.5 + 0.5;
+    const fine = terrainNoise2D(x / 42, z / 42, 0x74c3a1) * 0.5 + 0.5;
+    const generatedRollingHeight = Math.max(0, broad * 22 + medium * 7 + fine * 1.8 - 10) * districtBlend;
+    best = Math.max(best, generatedRollingHeight);
+  }
+  if (best === 0) return 0;
+
+  // Existing roads are built at fixed elevations. Taper the hills into their shoulders.
+  let clearance = 20;
+  for (const road of roadFootprints) {
+    const dx = x - road.x, dz = z - road.z;
+    const along = Math.abs(dx * road.ux + dz * road.uz) - road.halfLength;
+    const across = Math.abs(dz * road.ux - dx * road.uz) - road.halfWidth - 3;
+    clearance = Math.min(clearance, Math.max(along, across));
+  }
+  const blend = Math.max(0, clearance) / 20;
+  return best * (blend * blend * (3 - 2 * blend));
 }
 
 // Unified 2847 Districts & Biomes (Authentic DC Layout at 4x Scale)
@@ -290,6 +334,41 @@ export const ROADS = [
   mkRoad('md_sw_2', 'Maryland Ave SW', 'diagonal', 288, -152, 496, -72, 14, 2),
   mkRoad('md_ne_1', 'Maryland Ave NE', 'diagonal', 496, 152, 784, 336, 14, 2)
 ];
+
+const roadFootprints = ROADS.map((road) => {
+  const dx = road.x2 - road.x1, dz = road.z2 - road.z1;
+  const length = Math.hypot(dx, dz);
+  return {
+    x: (road.x1 + road.x2) * 0.5, z: (road.z1 + road.z2) * 0.5,
+    ux: dx / length, uz: dz / length,
+    halfLength: length * 0.5, halfWidth: road.width * 0.5,
+  };
+});
+
+export function overlapsDrivableRoad(x, z, width, depth, yaw = 0, margin = 0) {
+  const hx = width * 0.5, hz = depth * 0.5;
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  for (const road of roadFootprints) {
+    const dx = x - road.x, dz = z - road.z;
+    const along = Math.abs(road.ux * c - road.uz * s);
+    const across = Math.abs(road.ux * s + road.uz * c);
+    const length = road.halfLength + margin, halfWidth = road.halfWidth + margin;
+    // Test both axes of each oriented rectangle, including diagonal avenues.
+    if (Math.abs(dx * road.ux + dz * road.uz) >= length + along * hx + across * hz) continue;
+    if (Math.abs(dz * road.ux - dx * road.uz) >= halfWidth + across * hx + along * hz) continue;
+    if (Math.abs(dx * c - dz * s) >= hx + along * length + across * halfWidth) continue;
+    if (Math.abs(dx * s + dz * c) >= hz + across * length + along * halfWidth) continue;
+    return true;
+  }
+  for (const circle of CIRCLES) {
+    const dx = x - circle.x, dz = z - circle.z;
+    const lx = Math.abs(dx * c - dz * s), lz = Math.abs(dx * s + dz * c);
+    const nearSq = Math.max(0, lx - hx) ** 2 + Math.max(0, lz - hz) ** 2;
+    const farSq = (lx + hx) ** 2 + (lz + hz) ** 2;
+    if (nearSq < (circle.outerR + margin) ** 2 && farSq > (circle.innerR - margin) ** 2) return true;
+  }
+  return false;
+}
 
 // Build connected road graph splitting at all intersections + 8-node circle loops
 export function buildRoadGraph() {
