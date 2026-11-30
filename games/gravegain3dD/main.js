@@ -811,6 +811,9 @@ function getProjSrc(rgb) {
     src.material = m;
     src.isVisible = false;
     src.isPickable = false;
+    src.setEnabled(false);
+    src.doNotSyncBoundingInfo = true;
+    src.freezeWorldMatrix();
     projSrcCache.set(k, src);
   }
   return projSrcCache.get(k);

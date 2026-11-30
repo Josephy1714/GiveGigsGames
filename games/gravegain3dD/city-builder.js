@@ -307,6 +307,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       src.material = material;
       src.isVisible = false;
       src.isPickable = false;
+      src.setEnabled(false);
+      src.doNotSyncBoundingInfo = true;
+      src.freezeWorldMatrix();
       map.set(key, src);
     }
     return src;
@@ -1523,6 +1526,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         src.material = material;
         src.isVisible = false;
         src.isPickable = false;
+        src.setEnabled(false);
+        src.doNotSyncBoundingInfo = true;
         src.freezeWorldMatrix();
         winPlaneSources.set(material.name, src);
       }
@@ -1555,7 +1560,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     antSrc.material = M.steel;
     const bbSrc = BABYLON.MeshBuilder.CreatePlane('slice6-bb', { width: 1, height: 1 }, scene);
     bbSrc.material = M.holoBlue;
-    for (const s of [acSrc, antSrc, bbSrc]) { s.isVisible = false; s.isPickable = false; s.freezeWorldMatrix(); }
+    for (const s of [acSrc, antSrc, bbSrc]) { s.isVisible = false; s.isPickable = false; s.setEnabled(false); s.doNotSyncBoundingInfo = true; s.freezeWorldMatrix(); }
     let acCount = 0;
     let antCount = 0;
     let bbCount = 0;
@@ -2677,6 +2682,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   poolSource.material = streetlightPoolMat;
   poolSource.isVisible = false;
   poolSource.isPickable = false;
+  poolSource.setEnabled(false);
+  poolSource.doNotSyncBoundingInfo = true;
+  poolSource.freezeWorldMatrix();
   const streetlightPools = [];
   for (const [i, light] of streetlightPositions.entries()) {
     const pool = poolSource.createInstance('streetlight-pool-' + i);

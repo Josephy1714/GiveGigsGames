@@ -59,6 +59,8 @@ export function applyHyperDensity(api) {
     m.material = mat;
     m.isVisible = false;
     m.isPickable = false;
+    m.setEnabled(false);
+    m.doNotSyncBoundingInfo = true;
     m.freezeWorldMatrix();
     m._thinShape = 'box';
     src[name] = m;
@@ -72,6 +74,8 @@ export function applyHyperDensity(api) {
     m.material = mat;
     m.isVisible = false;
     m.isPickable = false;
+    m.setEnabled(false);
+    m.doNotSyncBoundingInfo = true;
     m.freezeWorldMatrix();
     m._thinShape = 'cyl';
     src[name] = m;
@@ -83,6 +87,8 @@ export function applyHyperDensity(api) {
     m.material = mat;
     m.isVisible = false;
     m.isPickable = false;
+    m.setEnabled(false);
+    m.doNotSyncBoundingInfo = true;
     m.freezeWorldMatrix();
     m._thinShape = 'sph';
     src[name] = m;

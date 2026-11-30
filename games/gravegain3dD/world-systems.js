@@ -231,25 +231,48 @@ export function createWorldSystems(scene, city = null) {
   rainSrc.material = rainMat;
   rainSrc.isVisible = false;
   rainSrc.isPickable = false;
+  rainSrc.setEnabled(false);
+  rainSrc.doNotSyncBoundingInfo = true;
+  rainSrc.freezeWorldMatrix();
   const raindrops = [];
-  for (let i = 0; i < 150; i++) {
-    const m = rainSrc.createInstance('rd-' + i);
-    m.isPickable = false;
-    m.setEnabled(false);
-    m.rotation.z = 0.14;
-    raindrops.push({
-      mesh: m,
-      ox: (Math.random() - 0.5) * 52,
-      oy: Math.random() * 28,
-      oz: (Math.random() - 0.5) * 52,
-      spd: 24 + Math.random() * 12
-    });
+  let rainSeq = 0;
+  // Lazy rain pool: no disabled instances sit in the scene while the rain is
+  // off. Instances are created on demand and disposed when rain stops or the
+  // detail tier shrinks, so the inspector never fills with parked 'rd-*'.
+  function ensureRainPool(n) {
+    while (raindrops.length < n) {
+      const m = rainSrc.createInstance('rd-' + (rainSeq++ % 1024));
+      m.isPickable = false;
+      m.rotation.z = 0.14;
+      m.setEnabled(true);
+      raindrops.push({
+        mesh: m,
+        ox: (Math.random() - 0.5) * 52,
+        oy: Math.random() * 28,
+        oz: (Math.random() - 0.5) * 52,
+        spd: 24 + Math.random() * 12
+      });
+    }
+    while (raindrops.length > n) {
+      const slot = raindrops.pop();
+      try { slot.mesh.dispose(); } catch { /* already gone */ }
+    }
   }
 
   function setRain(on) {
     rainEnabled = !!on;
     rainCenter = null;
-    for (let i = 0; i < raindrops.length; i++) raindrops[i].mesh.setEnabled(rainEnabled && i < activeRainCount);
+    if (rainEnabled) {
+      ensureRainPool(activeRainCount);
+      for (let i = 0; i < raindrops.length; i++) raindrops[i].mesh.setEnabled(true);
+      ensureSplashPool(SPLASH_CAP);
+      for (const s of splashes) s.mesh.setEnabled(true);
+    } else {
+      for (const r of raindrops) { try { r.mesh.setEnabled(false); } catch { /* ignore */ } }
+      ensureRainPool(0);
+      for (const s of splashes) { try { s.mesh.setEnabled(false); } catch { /* ignore */ } }
+      ensureSplashPool(0);
+    }
     return rainEnabled;
   }
 
@@ -259,20 +282,33 @@ export function createWorldSystems(scene, city = null) {
   birdSrc.material = birdMat;
   birdSrc.isVisible = false;
   birdSrc.isPickable = false;
-  for (let i = 0; i < 28; i++) {
-    const m = birdSrc.createInstance('ws-bird-' + i);
-    m.isPickable = false;
-    m.setEnabled(false);
-    birds.push({
-      mesh: m,
-      phase: Math.random() * FULL_TURN,
-      radius: 18 + Math.random() * 40,
-      height: 10 + Math.random() * 22,
-      speed: 0.55 + Math.random() * 0.55,
-      ox: (Math.random() - 0.5) * 80,
-      oz: (Math.random() - 0.5) * 80
-    });
+  birdSrc.setEnabled(false);
+  birdSrc.doNotSyncBoundingInfo = true;
+  birdSrc.freezeWorldMatrix();
+  let birdSeq = 0;
+  // Birds are sized to the quality-tier cap: shrinking the tier disposes the
+  // surplus instead of parking disabled 'ws-bird-*' meshes in the scene.
+  function ensureBirdPool(n) {
+    while (birds.length < n) {
+      const m = birdSrc.createInstance('ws-bird-' + (birdSeq++ % 1024));
+      m.isPickable = false;
+      m.setEnabled(true);
+      birds.push({
+        mesh: m,
+        phase: Math.random() * FULL_TURN,
+        radius: 18 + Math.random() * 40,
+        height: 10 + Math.random() * 22,
+        speed: 0.55 + Math.random() * 0.55,
+        ox: (Math.random() - 0.5) * 80,
+        oz: (Math.random() - 0.5) * 80
+      });
+    }
+    while (birds.length > n) {
+      const slot = birds.pop();
+      try { slot.mesh.dispose(); } catch { /* already gone */ }
+    }
   }
+  ensureBirdPool(birdCap());
 
   // ---- District weather wisps (petals / ash / ion / pollen) ----
   const biasMat = {
@@ -285,19 +321,30 @@ export function createWorldSystems(scene, city = null) {
   wispSrc.material = petalMat;
   wispSrc.isVisible = false;
   wispSrc.isPickable = false;
+  wispSrc.setEnabled(false);
+  wispSrc.doNotSyncBoundingInfo = true;
+  wispSrc.freezeWorldMatrix();
   const wisps = [];
-  for (let i = 0; i < 48; i++) {
-    const m = wispSrc.createInstance('ws-wisp-' + i);
-    m.isPickable = false;
-    m.setEnabled(false);
-    wisps.push({
-      mesh: m,
-      ox: (Math.random() - 0.5) * 56,
-      oy: Math.random() * 18,
-      oz: (Math.random() - 0.5) * 56,
-      spd: 1.2 + Math.random() * 2.4,
-      phase: Math.random() * FULL_TURN
-    });
+  let wispSeq = 0;
+  // Wisps only exist while a weather bias is active, sized to the tier cap.
+  function ensureWispPool(n) {
+    while (wisps.length < n) {
+      const m = wispSrc.createInstance('ws-wisp-' + (wispSeq++ % 1024));
+      m.isPickable = false;
+      m.setEnabled(true);
+      wisps.push({
+        mesh: m,
+        ox: (Math.random() - 0.5) * 56,
+        oy: Math.random() * 18,
+        oz: (Math.random() - 0.5) * 56,
+        spd: 1.2 + Math.random() * 2.4,
+        phase: Math.random() * FULL_TURN
+      });
+    }
+    while (wisps.length > n) {
+      const slot = wisps.pop();
+      try { slot.mesh.dispose(); } catch { /* already gone */ }
+    }
   }
   let activeBias = 'clear';
 
@@ -305,15 +352,22 @@ export function createWorldSystems(scene, city = null) {
     activeBias = bias || 'clear';
     const mat = biasMat[activeBias] || null;
     const on = !!mat;
-    if (on) wispSrc.material = mat;
-    for (let i = 0; i < wisps.length; i++) wisps[i].mesh.setEnabled(on && i < wispCap());
+    if (on) {
+      wispSrc.material = mat;
+      ensureWispPool(wispCap());
+      for (const w of wisps) w.mesh.setEnabled(true);
+    } else {
+      for (const w of wisps) { try { w.mesh.setEnabled(false); } catch { /* ignore */ } }
+      ensureWispPool(0);
+    }
   }
 
-  // Diet: park ambient instances above the tier cap so the per-frame loops
-  // never re-enable them; called whenever the tier or weather bias changes.
+  // Diet: trim ambient pools to the tier cap so the per-frame loops never
+  // re-enable parked meshes — surplus instances are disposed, not disabled.
   function applyAmbientCaps() {
-    for (let i = 0; i < birds.length; i++) if (i >= birdCap()) birds[i].mesh.setEnabled(false);
-    for (let i = 0; i < wisps.length; i++) if (i >= wispCap()) wisps[i].mesh.setEnabled(false);
+    ensureBirdPool(birdCap());
+    if (biasMat[activeBias]) ensureWispPool(wispCap());
+    else ensureWispPool(0);
   }
 
   function setRainDetail(detail) {
@@ -322,9 +376,7 @@ export function createWorldSystems(scene, city = null) {
     applyAmbientCaps();
     if (count === activeRainCount) return;
     activeRainCount = count;
-    if (rainEnabled) {
-      for (let i = 0; i < raindrops.length; i++) raindrops[i].mesh.setEnabled(i < activeRainCount);
-    }
+    if (rainEnabled) ensureRainPool(activeRainCount);
   }
 
   // ---- Slice 8: pooled neon-rain splash quads (near-camera only, <= 40m) ----
@@ -335,18 +387,30 @@ export function createWorldSystems(scene, city = null) {
   splashSrc.material = splashMat;
   splashSrc.isVisible = false;
   splashSrc.isPickable = false;
+  splashSrc.setEnabled(false);
+  splashSrc.doNotSyncBoundingInfo = true;
+  splashSrc.freezeWorldMatrix();
+  const SPLASH_CAP = 24;
   const splashes = [];
-  for (let i = 0; i < 24; i++) {
-    const m = splashSrc.createInstance('rd-splash-' + i);
-    m.isPickable = false;
-    m.setEnabled(false);
-    splashes.push({
-      mesh: m,
-      ox: (Math.random() - 0.5) * 60,
-      oz: (Math.random() - 0.5) * 60,
-      life: Math.random() * 0.35,
-      maxLife: 0.35
-    });
+  let splashSeq = 0;
+  // Splash quads only exist while it rains — zero parked meshes otherwise.
+  function ensureSplashPool(n) {
+    while (splashes.length < n) {
+      const m = splashSrc.createInstance('rd-splash-' + (splashSeq++ % 1024));
+      m.isPickable = false;
+      m.setEnabled(true);
+      splashes.push({
+        mesh: m,
+        ox: (Math.random() - 0.5) * 60,
+        oz: (Math.random() - 0.5) * 60,
+        life: Math.random() * 0.35,
+        maxLife: 0.35
+      });
+    }
+    while (splashes.length > n) {
+      const slot = splashes.pop();
+      try { slot.mesh.dispose(); } catch { /* already gone */ }
+    }
   }
 
   function updateSplashes(dt, playerPos, camPos) {
@@ -374,18 +438,25 @@ export function createWorldSystems(scene, city = null) {
   // ---- 4. Pooled 3D VFX Burst Particles (Explosions, Sparks, Boost Exhaust, Smoke, Blood) ----
   const vfxSrcFire = BABYLON.MeshBuilder.CreateBox('vfx-f', { size: 0.55 }, scene);
   vfxSrcFire.material = vfxFire; vfxSrcFire.isVisible = false; vfxSrcFire.isPickable = false;
+  vfxSrcFire.setEnabled(false); vfxSrcFire.doNotSyncBoundingInfo = true; vfxSrcFire.freezeWorldMatrix();
   const vfxSrcCyan = BABYLON.MeshBuilder.CreateBox('vfx-c', { size: 0.42 }, scene);
   vfxSrcCyan.material = vfxCyan; vfxSrcCyan.isVisible = false; vfxSrcCyan.isPickable = false;
+  vfxSrcCyan.setEnabled(false); vfxSrcCyan.doNotSyncBoundingInfo = true; vfxSrcCyan.freezeWorldMatrix();
   const vfxSrcSmoke = BABYLON.MeshBuilder.CreateBox('vfx-s', { size: 0.72 }, scene);
   vfxSrcSmoke.material = vfxSmoke; vfxSrcSmoke.isVisible = false; vfxSrcSmoke.isPickable = false;
+  vfxSrcSmoke.setEnabled(false); vfxSrcSmoke.doNotSyncBoundingInfo = true; vfxSrcSmoke.freezeWorldMatrix();
   const vfxSrcBlood = BABYLON.MeshBuilder.CreateBox('vfx-b', { size: 0.28 }, scene);
   vfxSrcBlood.material = vfxBlood; vfxSrcBlood.isVisible = false; vfxSrcBlood.isPickable = false;
+  vfxSrcBlood.setEnabled(false); vfxSrcBlood.doNotSyncBoundingInfo = true; vfxSrcBlood.freezeWorldMatrix();
 
   // Ground blood splatters — recycled pool, linger longer than burst particles.
   const bloodDecalSrc = BABYLON.MeshBuilder.CreateGround('vfx-blood-decal-src', { width: 1, height: 1 }, scene);
   bloodDecalSrc.material = bloodDecalMat;
   bloodDecalSrc.isVisible = false;
   bloodDecalSrc.isPickable = false;
+  bloodDecalSrc.setEnabled(false);
+  bloodDecalSrc.doNotSyncBoundingInfo = true;
+  bloodDecalSrc.freezeWorldMatrix();
   const BLOOD_DECAL_CAP = 36;
   const bloodDecals = [];
   let bloodDecalSeq = 0;
@@ -454,8 +525,15 @@ export function createWorldSystems(scene, city = null) {
     vfxLive.push(slot);
   }
 
+  // Idle VFX meshes used to pile up as disabled 'vp-*' objects in the
+  // inspector. Keep a small hot free-list; dispose the rest outright.
+  const VFX_IDLE_CAP = 16;
   function vfxRelease(i) {
     const slot = vfxLive.splice(i, 1)[0];
+    if (vfxFree.length >= VFX_IDLE_CAP) {
+      try { slot.mesh.dispose(); } catch { /* already gone */ }
+      return;
+    }
     slot.mesh.setEnabled(false);
     vfxFree.push(slot);
   }

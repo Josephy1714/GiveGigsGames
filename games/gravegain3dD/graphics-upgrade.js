@@ -35,6 +35,9 @@ export function createAtmosphericSky(scene, options = {}) {
   const citadelSrc = BABYLON.MeshBuilder.CreateBox('citadel-src', { size: 1 }, scene);
   citadelSrc.material = citadelMat;
   citadelSrc.isVisible = false;
+  citadelSrc.setEnabled(false);
+  citadelSrc.doNotSyncBoundingInfo = true;
+  citadelSrc.freezeWorldMatrix();
   citadelSrc.isPickable = false;
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2;
@@ -90,6 +93,9 @@ export function createAtmosphericSky(scene, options = {}) {
   const podSrc = BABYLON.MeshBuilder.CreateBox('orb-pod-src', { width: 7.5, height: 3.2, depth: 12 }, scene);
   podSrc.material = podMat;
   podSrc.isVisible = false;
+  podSrc.setEnabled(false);
+  podSrc.doNotSyncBoundingInfo = true;
+  podSrc.freezeWorldMatrix();
   podSrc.isPickable = false;
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
@@ -137,6 +143,9 @@ export function createAtmosphericSky(scene, options = {}) {
   const starSrc = BABYLON.MeshBuilder.CreateBox('star-src', { size: 1.4 }, scene);
   starSrc.material = starMat;
   starSrc.isVisible = false;
+  starSrc.setEnabled(false);
+  starSrc.doNotSyncBoundingInfo = true;
+  starSrc.freezeWorldMatrix();
   starSrc.isPickable = false;
   const stars = [];
   for (let i = 0; i < 80; i++) {
@@ -176,6 +185,9 @@ export function createAtmosphericSky(scene, options = {}) {
   const shimmerSrc = BABYLON.MeshBuilder.CreateBox('shimmer-src', { width: 1, height: 0.04, depth: 0.35 }, scene);
   shimmerSrc.material = shimmerMat;
   shimmerSrc.isVisible = false;
+  shimmerSrc.setEnabled(false);
+  shimmerSrc.doNotSyncBoundingInfo = true;
+  shimmerSrc.freezeWorldMatrix();
   shimmerSrc.isPickable = false;
   const shimmers = [];
   for (let i = 0; i < 32; i++) {
