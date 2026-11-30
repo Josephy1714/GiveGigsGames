@@ -8,14 +8,7 @@ import { getTrafficSpawnLayout } from "../difficulty/difficulty-progression.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), laneX=[-4.68,0,4.68];
 const mat=(c,r=.82,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 function box(p,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
-function metalizeVehicle(group){
- group.traverse(node=>{
-  if(!node.isMesh||!node.material)return;
-  const metalize=material=>{const metal=material.clone();metal.metalness=1;metal.roughness=.28;metal.needsUpdate=true;return metal;};
-  node.material=Array.isArray(node.material)?node.material.map(metalize):metalize(node.material);
- });
- return group;
-}
+
 function asphaltTexture(renderer){
  const canvas=document.createElement("canvas");canvas.width=512;canvas.height=512;const ctx=canvas.getContext("2d");
  ctx.fillStyle="#454d4d";ctx.fillRect(0,0,512,512);
@@ -149,7 +142,7 @@ function car(scene,x,z,color,m,kind="car"){
    const strip=new THREE.Mesh(new THREE.PlaneGeometry(length*.7,.16),signTexture("UNIVERSITY SERVICE"));strip.rotation.y=side*Math.PI/2;strip.position.set(side*(width*.507),baseY+.18,0);g.add(strip);
   }
  }
- return metalizeVehicle(g);
+ return g;
 }
 function createRampVehicle(scene,m){
  const group=new THREE.Group();scene.add(group);
@@ -183,7 +176,7 @@ function createRampVehicle(scene,m){
   const hub=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.235,12),m.gold);hub.rotation.z=Math.PI/2;wheel.add(hub);wheels.push(wheel);
  }
  group.userData.wheels=wheels;group.userData.obstacle=null;group.visible=false;
- return metalizeVehicle(group);
+ return group;
 }
 function createCarryVehicle(scene,m){
  const group=new THREE.Group();scene.add(group);
@@ -226,7 +219,7 @@ function createCarryVehicle(scene,m){
   const hub=new THREE.Mesh(new THREE.CylinderGeometry(.2,.2,.235,12),m.gold);hub.rotation.z=Math.PI/2;wheel.add(hub);wheels.push(wheel);
  }
  group.userData.wheels=wheels;group.visible=false;
- return metalizeVehicle(group);
+ return group;
 }
 export async function createRunnerRenderer({mount,quality="High"}={}){
  if(!mount)throw new TypeError("Three.js mount missing");
