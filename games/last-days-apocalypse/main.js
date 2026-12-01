@@ -986,9 +986,9 @@ function canPlaceSafe(container, item, x, y) {
 }
 
 // Title / menu
-const meta = loadMeta();
-if (meta?.discoveries != null) {
-  document.getElementById('continue-meta').textContent = `Last save: Day ${meta.day || '?'} · ${meta.discoveries} discoveries`;
+const saveMeta = loadMeta();
+if (saveMeta?.discoveries != null) {
+  document.getElementById('continue-meta').textContent = `Last save: Day ${saveMeta.day || '?'} · ${saveMeta.discoveries} discoveries`;
 }
 
 document.getElementById('btn-start').addEventListener('click', async () => {
