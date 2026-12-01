@@ -69,6 +69,28 @@ export const REGION_AIR = {
   mire: { tint: [0.35, 0.55, 0.45], hemi: 0.75 }
 };
 
+// Per-region music: one collectible tune per region, unlocked on first
+// entry. Tune ids are recorded in the chronicle; main.js drains the
+// 'tune' event through audio.play like every other chronicle cue.
+export const REGION_TUNES = {
+  vale: { id: 'lantern-road', title: 'Lanterns of the Vale' },
+  highlands: { id: 'ember-choir', title: 'Ember Choir' },
+  reaches: { id: 'foxglove-whispers', title: 'Foxglove Whispers' },
+  wastes: { id: 'bone-dirge', title: 'Bone Dirge' },
+  flats: { id: 'skyfall-serenade', title: 'Skyfall Serenade' },
+  mire: { id: 'sporelight-lullaby', title: 'Sporelight Lullaby' }
+};
+
+// Road travelers: walkers pacing the main roads back and forth, giving the
+// wilderness a lived-in feel. Waypoints sit on the ROADS segments in world-roads.js.
+export const TRAVEL_ROUTES = [
+  { id: 'pilgrim', race: 'elf', speed: 2.0, path: [[0, 20], [0, 170]] },
+  { id: 'trader', race: 'orc', speed: 2.2, path: [[60, -8], [190, -19]] },
+  { id: 'hauler', race: 'dwarf', speed: 1.8, path: [[-60, -8], [-190, -19]] },
+  { id: 'wanderer', race: 'orc', speed: 2.1, path: [[0, -60], [0, -200]] },
+  { id: 'grovewalker', race: 'elf', speed: 2.0, path: [[210, -31], [320, -149]] },
+];
+
 export function regionOf(x, z) {
   let nearest = REGIONS[0];
   let best = Infinity;

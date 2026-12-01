@@ -17,6 +17,7 @@ export const GUN_ITEMS = [
   { id: 'confetti', weaponIdx: 9, name: 'CONFETTI CANNON', price: 700, magSize: 8, reserveStart: 32, reloadTime: 1.7, ammoRefill: 55, category: 'party', desc: '13-pellet party blast. 8-round drum.' },
   { id: 'moonball', weaponIdx: 10, name: 'MOONBALL LAUNCHER', price: 1100, magSize: 4, reserveStart: 26, reloadTime: 1.9, ammoRefill: 42, category: 'heavy', desc: 'Lobbed splash ordnance. 4-moon cylinder.' },
   { id: 'glitter', weaponIdx: 11, name: 'GLITCH GLITTER', price: 600, magSize: 15, reserveStart: 90, reloadTime: 1.3, ammoRefill: 145, category: 'cqc', desc: 'Waving glitch stream. 15-round mag.' },
+  { id: 'napalm', weaponIdx: 12, name: 'NAPALM THROWER', price: 1600, magSize: 100, reserveStart: 300, reloadTime: 2.6, ammoRefill: 400, category: 'heavy', desc: 'Gelled-fuel cone. Ignites everything it touches. 100-unit tank.' },
 ];
 
 export function gunItemByIdx(weaponIdx) {

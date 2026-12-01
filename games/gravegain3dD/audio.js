@@ -378,6 +378,9 @@ export function createAudioEngine() {
     } else if (idx === 4) {
       tone(920, 0.24, 'triangle', 0.095, 190); // Rail Carbine crack
       tone(180, 0.18, 'sawtooth', 0.085, 55);
+    } else if (idx === 12) {
+      tone(70, 0.22, 'sawtooth', 0.10, 40); // napalm projector roar
+      tone(160 + Math.random() * 60, 0.12, 'square', 0.04, 90); // ignition crackle
     } else {
       const sounds = [
         [280, 0.17, 'sine', 610], [440, 0.19, 'triangle', 880],
@@ -385,7 +388,7 @@ export function createAudioEngine() {
         [950, 0.11, 'triangle', 225], [165, 0.25, 'sine', 65],
         [1020, 0.085, 'square', 350]
       ];
-      const [frequency, duration, wave, ending] = sounds[idx - 5];
+      const [frequency, duration, wave, ending] = sounds[idx - 5] || sounds[0];
       tone(frequency, duration, wave, 0.055, ending);
     }
   }

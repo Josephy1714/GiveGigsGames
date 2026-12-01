@@ -428,6 +428,20 @@
             this.weaponAimBlend = 0;
             this.weaponFlashTimer = 0;
             this.weaponFlashDuration = 0.075;
+            // 3dB lighting-atmosphere state (all guarded at use; safe when WebGL is minimal).
+            this._torchTime = 0;              // multi-octave flicker clock
+            this._muzzlePool = null;           // one pooled muzzle-flash PointLight for all shots
+            this._muzzlePoolTimer = 0;
+            this._muzzlePoolDuration = 0.09;
+            this._killFlash = 0;               // kill pulse 0..1, decayed in tick
+            this._ambientBaseIntensity = 0.65; // matches the ambient light built above
+            this._pulseMats = [];             // emissive materials animated in tick
+            this._glowConeGeo = null;         // shared torch glow-cone resources
+            this._glowConeMat = null;
+            this._accentLights = [];          // per-area accent PointLights (visual only)
+            this._lightPools = [];            // additive floor glow decals (visual only)
+            this._lightPoolGeo = null;        // shared light-pool disc geometry
+            this._lightPoolMats = {};         // glowColor-hex -> shared pool material
             this.weaponBoltTimer = 0;
             this.weaponBoltSoundPending = false;
             this.weaponAnimTime = 0;
@@ -562,6 +576,7 @@
                     this.torches.forEach((t, i) => {
                         const lit = i < preset.lightCount;
                         if (t.light) t.light.visible = lit;
+                        if (t.cone) t.cone.visible = lit && preset.name !== 'potato' && preset.name !== 'low';
                     });
                 }
                 // PostFX toggle: worker overlay + film grain overlay.
@@ -880,8 +895,16 @@
             this.torches.forEach(t => {
                 if (t.light) this.scene.remove(t.light);
                 if (t.sprite) this.scene.remove(t.sprite);
+                if (t.cone) this.scene.remove(t.cone);
             });
             this.torches = [];
+            // Accent lights are scene-owned here (pool decals ride in
+            // mapMeshes and are disposed with the tile layer above).
+            if (Array.isArray(this._accentLights)) {
+                this._accentLights.forEach(l => { try { this.scene.remove(l); } catch (_) {} });
+                this._accentLights = [];
+            }
+            if (Array.isArray(this._lightPools)) this._lightPools = [];
 
             this.enemies.forEach(e => e.destroy());
             window.GraveGainEnemyVoxels.clear(this.scene);
@@ -959,6 +982,11 @@
             const portcullisTransforms = [];
             const stepTransforms = [];
             const obeliskTransforms = [];
+            // Visual-only garnish: iron wall sconce plates flanking the torch
+            // wall, thin glowing floor rings, hanging ceiling stalactites.
+            const sconceTransforms = [];
+            const glowRingTransforms = [];
+            const stalactiteTransforms = [];
 
             this.levelInteractables = {
                 chargePlants: [],
@@ -968,6 +996,7 @@
                 barricades: []
             };
 
+            const decorStepH = (this.dungeon && this.dungeon.stepH) || 24;
             for (let rIdx = 0; rIdx < rooms.length; rIdx++) {
                 const room = rooms[rIdx];
                 const x0 = room.x * ts;
@@ -976,6 +1005,10 @@
                 const z1 = (room.y + room.h) * ts;
                 const rcx = (x0 + x1) * 0.5;
                 const rcz = (z0 + z1) * 0.5;
+                // Terraced-floor decor lift (mirrors 3dA): every decor piece in
+                // this room rises by the room's height level. Falls back to 0
+                // when the generator provides no room levels yet.
+                const roomH = (room.level || 0) * decorStepH;
 
                 // Cornerstone carved temple pillars with glowing rune bands in larger rooms
                 if (room.w >= 7 && room.h >= 7) {
@@ -987,59 +1020,59 @@
                         [x1 - inset, z1 - inset]
                     ];
                     for (const [px, pz] of corners) {
-                        pillarTransforms.push({ x: px, y: wallHeight * 0.5, z: pz, sx: 1, sy: 1, sz: 1 });
-                        capTransforms.push({ x: px, y: 5, z: pz });
-                        capTransforms.push({ x: px, y: wallHeight - 5, z: pz });
-                        runeBandTransforms.push({ x: px, y: 14, z: pz });
-                        runeBandTransforms.push({ x: px, y: wallHeight - 14, z: pz });
+                        pillarTransforms.push({ x: px, y: wallHeight * 0.5 + roomH, z: pz, sx: 1, sy: 1, sz: 1 });
+                        capTransforms.push({ x: px, y: 5 + roomH, z: pz });
+                        capTransforms.push({ x: px, y: wallHeight - 5 + roomH, z: pz });
+                        runeBandTransforms.push({ x: px, y: 14 + roomH, z: pz });
+                        runeBandTransforms.push({ x: px, y: wallHeight - 14 + roomH, z: pz });
                     }
 
                     // Central tiered temple fountain / glowing basin in large rooms
-                    basinTransforms.push({ x: rcx, y: 1.5, z: rcz });
-                    fountainTransforms.push({ x: rcx, y: 18, z: rcz, s: 1 });
-                    fountainTransforms.push({ x: rcx, y: 36, z: rcz, s: 0.68 });
+                    basinTransforms.push({ x: rcx, y: 1.5 + roomH, z: rcz });
+                    fountainTransforms.push({ x: rcx, y: 18 + roomH, z: rcz, s: 1 });
+                    fountainTransforms.push({ x: rcx, y: 36 + roomH, z: rcz, s: 0.68 });
                 } else if (rIdx % 2 === 0) {
                     // Glowing carved floor sigil in smaller/medium rooms
-                    sigilTransforms.push({ x: rcx, y: 0.35, z: rcz });
+                    sigilTransforms.push({ x: rcx, y: 0.35 + roomH, z: rcz });
                 }
 
                 // Overhead castle timber/stone ceiling beams + hanging moss vines
                 if (room.w >= 6) {
                     for (let bz = z0 + ts * 1.5; bz < z1 - ts; bz += ts * 2) {
-                        beamTransforms.push({ x: rcx, y: wallHeight - 7, z: bz, w: room.w * ts * 0.96 });
-                        vineTransforms.push({ x: rcx - ts * 0.9, y: wallHeight - 22, z: bz });
-                        vineTransforms.push({ x: rcx + ts * 0.9, y: wallHeight - 25, z: bz });
+                        beamTransforms.push({ x: rcx, y: wallHeight - 7 + roomH, z: bz, w: room.w * ts * 0.96 });
+                        vineTransforms.push({ x: rcx - ts * 0.9, y: wallHeight - 22 + roomH, z: bz });
+                        vineTransforms.push({ x: rcx + ts * 0.9, y: wallHeight - 25 + roomH, z: bz });
                     }
                 }
 
                 // Bioluminescent "Charge Plants" & carved stone urns near corners
                 const plantX = x0 + ts * 0.65;
                 const plantZ = z0 + ts * 0.65;
-                plantTransforms.push({ x: plantX, y: 6, z: plantZ, s: 1 });
-                plantTransforms.push({ x: plantX + 6, y: 4.5, z: plantZ + 4, s: 0.72 });
-                plantLeafTransforms.push({ x: plantX, y: 2, z: plantZ });
+                plantTransforms.push({ x: plantX, y: 6 + roomH, z: plantZ, s: 1 });
+                plantTransforms.push({ x: plantX + 6, y: 4.5 + roomH, z: plantZ + 4, s: 0.72 });
+                plantLeafTransforms.push({ x: plantX, y: 2 + roomH, z: plantZ });
 
                 const urnX = x1 - ts * 0.65;
                 const urnZ = z1 - ts * 0.65;
-                urnTransforms.push({ x: urnX, y: 7, z: urnZ, s: 1 });
-                urnTransforms.push({ x: urnX - 9, y: 5.5, z: urnZ - 4, s: 0.78 });
+                urnTransforms.push({ x: urnX, y: 7 + roomH, z: urnZ, s: 1 });
+                urnTransforms.push({ x: urnX - 9, y: 5.5 + roomH, z: urnZ - 4, s: 0.78 });
 
                 // Hanging royal banners on north walls
-                const bannerY = Math.min(wallHeight - 36, 92);
+                const bannerY = Math.min(wallHeight - 36, 92) + roomH;
                 bannerTransforms.push({ x: rcx - 32, y: bannerY, z: z0 + 2 });
                 bannerTransforms.push({ x: rcx + 32, y: bannerY, z: z0 + 2 });
 
                 // Vermintide-inspired: wooden palisade barricades, fire braziers, low parapets & light shafts
-                barricadeTransforms.push({ x: x0 + ts * 0.85, y: 9, z: z1 - ts * 0.45, ry: 0.18 });
-                brazierTransforms.push({ x: x1 - ts * 0.55, y: 6, z: z0 + ts * 0.55 });
-                flameTransforms.push({ x: x1 - ts * 0.55, y: 13.5, z: z0 + ts * 0.55 });
+                barricadeTransforms.push({ x: x0 + ts * 0.85, y: 9 + roomH, z: z1 - ts * 0.45, ry: 0.18 });
+                brazierTransforms.push({ x: x1 - ts * 0.55, y: 6 + roomH, z: z0 + ts * 0.55 });
+                flameTransforms.push({ x: x1 - ts * 0.55, y: 13.5 + roomH, z: z0 + ts * 0.55 });
 
                 if (room.w >= 6 && room.h >= 6) {
-                    parapetTransforms.push({ x: rcx - ts * 1.4, y: 6, z: rcz, ry: 0 });
-                    parapetTransforms.push({ x: rcx + ts * 1.4, y: 6, z: rcz, ry: 0 });
+                    parapetTransforms.push({ x: rcx - ts * 1.4, y: 6 + roomH, z: rcz, ry: 0 });
+                    parapetTransforms.push({ x: rcx + ts * 1.4, y: 6 + roomH, z: rcz, ry: 0 });
                 }
                 if (rIdx % 2 === 1) {
-                    godRayTransforms.push({ x: rcx, y: wallHeight * 0.5, z: rcz });
+                    godRayTransforms.push({ x: rcx, y: wallHeight * 0.5 + roomH, z: rcz });
                 }
 
                 // Register interactive nodes for the 5 gameplay features
@@ -1052,47 +1085,55 @@
                 this.levelInteractables.barricades.push({ x: x0 + ts * 0.85, z: z1 - ts * 0.45, hp: 3 });
 
                 // Populate 32+ architectural & prop details per room
-                buttressTransforms.push({ x: x0 + 4, y: wallHeight * 0.45, z: rcz });
-                buttressTransforms.push({ x: x1 - 4, y: wallHeight * 0.45, z: rcz });
-                corniceTransforms.push({ x: rcx, y: wallHeight - 3, z: z0 + 3, w: room.w * ts * 0.9 });
-                floorTrimTransforms.push({ x: rcx, y: 0.6, z: z0 + 6, w: room.w * ts * 0.85 });
-                archLintelTransforms.push({ x: rcx, y: 42, z: z0 + 3 });
-                archJambTransforms.push({ x: rcx - 18, y: 21, z: z0 + 3 });
-                archJambTransforms.push({ x: rcx + 18, y: 21, z: z0 + 3 });
-                portcullisTransforms.push({ x: rcx - 10, y: 34, z: z0 + 3 });
-                portcullisTransforms.push({ x: rcx, y: 34, z: z0 + 3 });
-                portcullisTransforms.push({ x: rcx + 10, y: 34, z: z0 + 3 });
-                ruinedPillarTransforms.push({ x: x0 + ts * 0.4, y: 11, z: z1 - ts * 0.4 });
-                rubbleTransforms.push({ x: x0 + ts * 0.55, y: 2.5, z: z1 - ts * 0.35, ry: 0.5 });
-                rubbleTransforms.push({ x: x0 + ts * 0.3, y: 2, z: z1 - ts * 0.55, ry: 1.2 });
-                chainTransforms.push({ x: rcx - 28, y: wallHeight - 24, z: rcz });
-                lanternCageTransforms.push({ x: rcx - 28, y: wallHeight - 44, z: rcz });
-                lanternCoreTransforms.push({ x: rcx - 28, y: wallHeight - 44, z: rcz });
-                scaffoldPlankTransforms.push({ x: x0 + 18, y: 24, z: rcz + 24 });
-                scaffoldPostTransforms.push({ x: x0 + 10, y: 12, z: rcz + 12 });
-                scaffoldPostTransforms.push({ x: x0 + 26, y: 12, z: rcz + 36 });
-                stakeTransforms.push({ x: x0 + ts * 0.72, y: 8, z: z1 - ts * 0.45 });
-                stakeTransforms.push({ x: x0 + ts * 0.98, y: 8, z: z1 - ts * 0.45 });
-                barrelPropTransforms.push({ x: x1 - ts * 0.4, y: 6.5, z: z0 + ts * 0.85 });
-                barrelHoopTransforms.push({ x: x1 - ts * 0.4, y: 9.5, z: z0 + ts * 0.85 });
-                cratePropTransforms.push({ x: x1 - ts * 0.6, y: 6, z: z0 + ts * 0.9 });
-                awningTransforms.push({ x: x1 - ts * 0.5, y: 28, z: z0 + ts * 0.6 });
+                buttressTransforms.push({ x: x0 + 4, y: wallHeight * 0.45 + roomH, z: rcz });
+                buttressTransforms.push({ x: x1 - 4, y: wallHeight * 0.45 + roomH, z: rcz });
+                corniceTransforms.push({ x: rcx, y: wallHeight - 3 + roomH, z: z0 + 3, w: room.w * ts * 0.9 });
+                floorTrimTransforms.push({ x: rcx, y: 0.6 + roomH, z: z0 + 6, w: room.w * ts * 0.85 });
+                archLintelTransforms.push({ x: rcx, y: 42 + roomH, z: z0 + 3 });
+                archJambTransforms.push({ x: rcx - 18, y: 21 + roomH, z: z0 + 3 });
+                archJambTransforms.push({ x: rcx + 18, y: 21 + roomH, z: z0 + 3 });
+                portcullisTransforms.push({ x: rcx - 10, y: 34 + roomH, z: z0 + 3 });
+                portcullisTransforms.push({ x: rcx, y: 34 + roomH, z: z0 + 3 });
+                portcullisTransforms.push({ x: rcx + 10, y: 34 + roomH, z: z0 + 3 });
+                ruinedPillarTransforms.push({ x: x0 + ts * 0.4, y: 11 + roomH, z: z1 - ts * 0.4 });
+                rubbleTransforms.push({ x: x0 + ts * 0.55, y: 2.5 + roomH, z: z1 - ts * 0.35, ry: 0.5 });
+                rubbleTransforms.push({ x: x0 + ts * 0.3, y: 2 + roomH, z: z1 - ts * 0.55, ry: 1.2 });
+                chainTransforms.push({ x: rcx - 28, y: wallHeight - 24 + roomH, z: rcz });
+                lanternCageTransforms.push({ x: rcx - 28, y: wallHeight - 44 + roomH, z: rcz });
+                lanternCoreTransforms.push({ x: rcx - 28, y: wallHeight - 44 + roomH, z: rcz });
+                scaffoldPlankTransforms.push({ x: x0 + 18, y: 24 + roomH, z: rcz + 24 });
+                scaffoldPostTransforms.push({ x: x0 + 10, y: 12 + roomH, z: rcz + 12 });
+                scaffoldPostTransforms.push({ x: x0 + 26, y: 12 + roomH, z: rcz + 36 });
+                stakeTransforms.push({ x: x0 + ts * 0.72, y: 8 + roomH, z: z1 - ts * 0.45 });
+                stakeTransforms.push({ x: x0 + ts * 0.98, y: 8 + roomH, z: z1 - ts * 0.45 });
+                barrelPropTransforms.push({ x: x1 - ts * 0.4, y: 6.5 + roomH, z: z0 + ts * 0.85 });
+                barrelHoopTransforms.push({ x: x1 - ts * 0.4, y: 9.5 + roomH, z: z0 + ts * 0.85 });
+                cratePropTransforms.push({ x: x1 - ts * 0.6, y: 6 + roomH, z: z0 + ts * 0.9 });
+                awningTransforms.push({ x: x1 - ts * 0.5, y: 28 + roomH, z: z0 + ts * 0.6 });
                 if (room.w >= 6) {
-                    statuePlinthTransforms.push({ x: rcx + 42, y: 6, z: rcz - 36 });
-                    statueTorsoTransforms.push({ x: rcx + 42, y: 19, z: rcz - 36 });
-                    statueHeadTransforms.push({ x: rcx + 42, y: 29, z: rcz - 36 });
+                    statuePlinthTransforms.push({ x: rcx + 42, y: 6 + roomH, z: rcz - 36 });
+                    statueTorsoTransforms.push({ x: rcx + 42, y: 19 + roomH, z: rcz - 36 });
+                    statueHeadTransforms.push({ x: rcx + 42, y: 29 + roomH, z: rcz - 36 });
                 }
-                gargoyleTransforms.push({ x: rcx - 22, y: 46, z: z0 + 6 });
-                gargoyleEyeTransforms.push({ x: rcx - 22, y: 47, z: z0 + 9 });
-                alcoveTransforms.push({ x: x1 - 2, y: 20, z: rcz });
-                skullPileTransforms.push({ x: x0 + ts * 0.35, y: 2.2, z: z0 + ts * 0.35 });
-                crystalShardTransforms.push({ x: plantX + 10, y: 5, z: plantZ - 6, ry: 0.4 });
-                grateTransforms.push({ x: rcx, y: 0.25, z: rcz + 26 });
-                mossPatchTransforms.push({ x: x0 + ts * 0.5, y: 0.2, z: z0 + ts * 0.5 });
-                fungusTransforms.push({ x: x0 + ts * 0.45, y: 1.8, z: z0 + ts * 0.6 });
-                rackTransforms.push({ x: x0 + 3, y: 16, z: rcz - 22 });
-                stepTransforms.push({ x: rcx, y: 1.5, z: z0 + 10 });
-                obeliskTransforms.push({ x: x1 - ts * 0.35, y: 16, z: z1 - ts * 0.35 });
+                gargoyleTransforms.push({ x: rcx - 22, y: 46 + roomH, z: z0 + 6 });
+                gargoyleEyeTransforms.push({ x: rcx - 22, y: 47 + roomH, z: z0 + 9 });
+                alcoveTransforms.push({ x: x1 - 2, y: 20 + roomH, z: rcz });
+                skullPileTransforms.push({ x: x0 + ts * 0.35, y: 2.2 + roomH, z: z0 + ts * 0.35 });
+                crystalShardTransforms.push({ x: plantX + 10, y: 5 + roomH, z: plantZ - 6, ry: 0.4 });
+                grateTransforms.push({ x: rcx, y: 0.25 + roomH, z: rcz + 26 });
+                mossPatchTransforms.push({ x: x0 + ts * 0.5, y: 0.2 + roomH, z: z0 + ts * 0.5 });
+                fungusTransforms.push({ x: x0 + ts * 0.45, y: 1.8 + roomH, z: z0 + ts * 0.6 });
+                rackTransforms.push({ x: x0 + 3, y: 16 + roomH, z: rcz - 22 });
+                stepTransforms.push({ x: rcx, y: 1.5 + roomH, z: z0 + 10 });
+                obeliskTransforms.push({ x: x1 - ts * 0.35, y: 16 + roomH, z: z1 - ts * 0.35 });
+                // Static garnish placement (no interactables, no gameplay).
+                sconceTransforms.push({ x: rcx - ts * 1.2, y: 30 + roomH, z: z0 + 4 });
+                sconceTransforms.push({ x: rcx + ts * 1.2, y: 30 + roomH, z: z0 + 4 });
+                glowRingTransforms.push({ x: rcx, y: 0.5 + roomH, z: rcz });
+                if (rIdx % 2 === 0) {
+                    stalactiteTransforms.push({ x: rcx - ts * 0.5, y: wallHeight - 10 + roomH, z: rcz - ts * 0.5, s: 1 });
+                    stalactiteTransforms.push({ x: rcx + ts * 0.7, y: wallHeight - 14 + roomH, z: rcz + ts * 0.4, s: 0.7 });
+                }
             }
 
             const addInstanced = (geo, mat, items, setupFn) => {
@@ -1227,6 +1268,16 @@
             // 32+ additional architectural & prop instanced meshes
             const boneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
             const crystalMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.4, roughness: 0.2 });
+            // Emissive pulse registry: the tick animates these (gated off potato).
+            try {
+                this._pulseMats = [
+                    { m: runeGlowMat, base: 1.35, amp: 0.35, speed: 2.1, phase: 0.0 },
+                    { m: basinMat, base: 1.1, amp: 0.25, speed: 1.6, phase: 1.3 },
+                    { m: plantPodMat, base: 1.2, amp: 0.30, speed: 2.6, phase: 2.1 },
+                    { m: emberMat, base: 1.8, amp: 0.55, speed: 5.2, phase: 0.7 },
+                    { m: crystalMat, base: 1.4, amp: 0.35, speed: 1.9, phase: 3.4 }
+                ];
+            } catch (_) { this._pulseMats = []; }
             const clothMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.92, side: THREE.DoubleSide });
             const setPos = (d, item, rx = 0, ry = 0, rz = 0) => {
                 d.position.set(item.x, item.y, item.z);
@@ -1265,6 +1316,31 @@
             addInstanced(new THREE.BoxGeometry(4, 18, 14), ironMat, rackTransforms, (d, i) => setPos(d, i));
             addInstanced(new THREE.BoxGeometry(36, 3, 10), stoneMat, stepTransforms, (d, i) => setPos(d, i));
             addInstanced(new THREE.CylinderGeometry(2.5, 5, 32, 4), stoneMat, obeliskTransforms, (d, i) => setPos(d, i));
+            // Visual-only garnish renders: sconce plates in iron, floor glow
+            // rings tinted by the area accent, stalactites in wall stone.
+            addInstanced(new THREE.BoxGeometry(6, 12, 2), ironMat, sconceTransforms, (d, i) => setPos(d, i));
+            let glowRingMat = null;
+            try {
+                const atmG = this.dungeon && this.dungeon.atmosphere;
+                const glowHex = (atmG && atmG.glowColor !== undefined) ? atmG.glowColor : 0x67e8f9;
+                glowRingMat = new THREE.MeshStandardMaterial({
+                    color: glowHex, emissive: glowHex, emissiveIntensity: 0.8,
+                    roughness: 0.4, transparent: true, opacity: 0.85
+                });
+            } catch (_) {
+                glowRingMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x67e8f9, emissiveIntensity: 0.8, roughness: 0.4 });
+            }
+            addInstanced(new THREE.TorusGeometry(26, 1.2, 6, 28), glowRingMat, glowRingTransforms, (d, i) => setPos(d, i, -Math.PI / 2));
+            try {
+                if (Array.isArray(this._pulseMats) && glowRingMat) {
+                    this._pulseMats.push({ m: glowRingMat, base: 0.8, amp: 0.25, speed: 1.4, phase: 0.9 });
+                }
+            } catch (_) { /* ring pulse is garnish */ }
+            addInstanced(new THREE.ConeGeometry(5, 22, 6), stoneMat, stalactiteTransforms, (d, i) => {
+                d.position.set(i.x, i.y, i.z);
+                d.rotation.set(Math.PI, 0, 0);
+                d.scale.set(i.s || 1, i.s || 1, i.s || 1);
+            });
 
             // Place shared 3D models from /models/ (window.GGG_MODEL_CATALOG) in rooms
             const catalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
@@ -1275,7 +1351,7 @@
                     try {
                         const mesh = entry.build(THREE);
                         if (mesh) {
-                            mesh.position.set(room.x * ts + 28, 0, room.y * ts + 28);
+                            mesh.position.set(room.x * ts + 28, (room.level || 0) * decorStepH, room.y * ts + 28);
                             mesh.scale.setScalar(12);
                             this.scene.add(mesh);
                             this.mapMeshes.push(mesh);
@@ -1386,8 +1462,17 @@
                     if (this.scene.fog) { this.scene.fog.color.setHex(atm.fogColor); this.scene.fog.density = atm.fogDensity; }
                     this.scene.background = new THREE.Color(atm.fogColor);
                     if (this.ambientLight) this.ambientLight.color.setHex(atm.ambientColor);
+                    // Per-area accent wash: rim light leans halfway toward
+                    // the theme accent so silhouettes pick up area color.
+                    try {
+                        if (this.rimLight && atm.accentColor !== undefined) {
+                            this.rimLight.color.setHex(0x88bbee).lerp(new THREE.Color(atm.accentColor), 0.45);
+                        }
+                    } catch (_) { /* rim tint is garnish */ }
                 }
             } catch (_) {}
+            // Depth grade: deeper layers run denser, blood-violet fog over the theme base.
+            try { this.applyDepthFogGrade(); } catch (_) { /* theme fog stands */ }
 
             // Spawn player in spawn room
             this.player.x = this.dungeon.spawnRoom.cx * 48 + 24;
@@ -1397,20 +1482,29 @@
             this.player.yElevation = 0;
             this.player.platVy = 0;
             this.player.grounded = true;
+            // Terraced-floor spawn height: mirrors 3dA (groundHeightAt when the
+            // generator provides heights/stepH, else 0). Guarded: 3dB physics
+            // exposes ceilingAt/arena helpers but may not define groundHeightAt.
+            try {
+                const PC = window.GraveGainPhysicsController;
+                const gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0;
+                this.player.gy = gy || 0;
+                this.player.yElevation = this.player.gy;
+            } catch (_) { this.player.gy = 0; }
             this.companion?.place(this);
 
             const wallHeight = this.dungeon.arena?.ceiling || this.dungeon.ceiling;
             const wallGeo = new THREE.BoxGeometry(48, wallHeight, 48);
-            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.72, metalness: 0.14 });
+            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.64, metalness: 0.22 });
 
             const floorGeo = new THREE.PlaneGeometry(48, 48);
-            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.74, metalness: 0.12 });
+            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.58, metalness: 0.28 });
 
             const ceilGeo = new THREE.PlaneGeometry(48, 48);
             const ceilMat = new THREE.MeshStandardMaterial({ map: this.textures.ceiling, roughness: 0.85, metalness: 0.08 });
 
-            const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.75, roughness: 0.1 });
-            const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.7, roughness: 0.2 });
+            const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.55, transparent: true, opacity: 0.75, roughness: 0.12, metalness: 0.35 });
+            const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, emissive: 0x16a34a, emissiveIntensity: 0.5, transparent: true, opacity: 0.7, roughness: 0.22, metalness: 0.2 });
 
             // Per-theme floor/wall tint (multiplied over the base stone maps).
             try {
@@ -1452,9 +1546,9 @@
                 const code = parseInt(codeStr, 10);
                 const entry = hazardLegend[code] || { color: 0xffffff };
                 const hMat = new THREE.MeshStandardMaterial({
-                    color: entry.color, roughness: 0.4,
+                    color: entry.color, roughness: 0.32, metalness: 0.3,
                     emissive: entry.emissive ? entry.color : 0x000000,
-                    emissiveIntensity: entry.emissive ? 0.7 : 0,
+                    emissiveIntensity: entry.emissive ? 0.9 : 0,
                     transparent: true, opacity: 0.85
                 });
                 const inst = new THREE.InstancedMesh(floorGeo, hMat, hazardCodes[code]);
@@ -1466,45 +1560,72 @@
             });
 
             const dummy = new THREE.Object3D();
+            // Terraced-floor heights (mirrors 3dA buildDungeonLayer): floors,
+            // ceilings and hazard overlays sit at the tile height; walls span
+            // from the lowest adjacent open floor to highest-plus-wall-height.
+            // Falls back to 0 when the generator provides no heights/stepH.
+            const stepH = this.dungeon.stepH || 24;
+            const tileH = (x, y) => {
+                if (x < 0 || y < 0 || x >= this.dungeon.gridSize || y >= this.dungeon.gridSize) return 0;
+                return (this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0) * stepH;
+            };
+            const wallBaseAt = (x, y) => {
+                let lo = Infinity, hi = -Infinity;
+                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                for (const [dx, dy] of nb) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                    if (this.dungeon.grid[nx][ny] === 1) continue;
+                    const h = tileH(nx, ny);
+                    if (h < lo) lo = h;
+                    if (h > hi) hi = h;
+                }
+                if (lo === Infinity) { lo = 0; hi = 0; }
+                return { base: lo, top: hi + wallHeight };
+            };
             let wi = 0, oi = 0, wai = 0, poi = 0;
             for (let x = 0; x < this.dungeon.gridSize; x++) {
                 for (let y = 0; y < this.dungeon.gridSize; y++) {
                     const tile = this.dungeon.grid[x][y];
                     const tx = x * 48 + 24;
                     const ty = y * 48 + 24;
+                    const gh = tileH(x, y);
 
                     if (tile === 1) {
-                        dummy.position.set(tx, wallHeight / 2, ty);
+                        const span = wallBaseAt(x, y);
+                        dummy.position.set(tx, span.base + (span.top - span.base) / 2, ty);
                         dummy.rotation.set(0, 0, 0);
+                        dummy.scale.set(1, (span.top - span.base) / wallHeight, 1);
                         dummy.updateMatrix();
+                        dummy.scale.set(1, 1, 1);
                         wallInst.setMatrixAt(wi++, dummy.matrix);
                     } else {
                         // Floor
-                        dummy.position.set(tx, 0, ty);
+                        dummy.position.set(tx, gh, ty);
                         dummy.rotation.set(-Math.PI / 2, 0, 0);
                         dummy.updateMatrix();
                         floorInst.setMatrixAt(oi, dummy.matrix);
 
                         // Ceiling
-                        dummy.position.set(tx, this.physics.ceilingAt(this.dungeon, tx, ty), ty);
+                        dummy.position.set(tx, gh + this.physics.ceilingAt(this.dungeon, tx, ty), ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
                         dummy.updateMatrix();
                         ceilInst.setMatrixAt(oi++, dummy.matrix);
 
                         if (tile === 2) {
-                            dummy.position.set(tx, 0.4, ty);
+                            dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
                             dummy.updateMatrix();
                             waterInst.setMatrixAt(wai++, dummy.matrix);
                         } else if (tile === 3) {
-                            dummy.position.set(tx, 0.4, ty);
+                            dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
                             dummy.updateMatrix();
                             poisonInst.setMatrixAt(poi++, dummy.matrix);
                         } else if (tile >= 4) {
                             for (let hi = 0; hi < hazardInsts.length; hi++) {
                                 if (hazardInsts[hi].code === tile) {
-                                    dummy.position.set(tx, 0.4, ty);
+                                    dummy.position.set(tx, gh + 0.4, ty);
                                     dummy.rotation.set(-Math.PI / 2, 0, 0);
                                     dummy.updateMatrix();
                                     hazardInsts[hi].inst.setMatrixAt(hazardInsts[hi].i++, dummy.matrix);
@@ -1600,26 +1721,111 @@
             const diffScale = (1.0 + (Math.min(this.floorIndex, 30) * 0.18)) * this.getMissionScaleMult();
             const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
             this.buildCastleDecorations(wallHeight);
+            // Emissive pulse: theme hazard overlays (lava/crystal/sparkite)
+            // breathe with the rune/basin/ember registry. Appended AFTER
+            // buildCastleDecorations, which rebuilds the base registry.
+            try {
+                hazardInsts.forEach((h, hi) => {
+                    const mat = h && h.inst && h.inst.material;
+                    if (mat && mat.emissive && mat.emissiveIntensity > 0) {
+                        this._pulseMats.push({ m: mat, base: mat.emissiveIntensity || 0.9, amp: 0.28, speed: 2.4 + hi * 0.5, phase: hi * 1.7 });
+                    }
+                });
+            } catch (_) { /* hazard pulse is garnish */ }
 
+            const spawnStepH = this.dungeon.stepH || 24;
             this.dungeon.rooms.forEach((room, roomIdx) => {
                 // Spawn torch on room wall. PointLights are capped by the
                 // graphics preset (lightCount); every room still gets its
                 // flame sprite so potato keeps the look without the cost.
                 const torchX = room.cx * 48 + 24;
                 const torchZ = room.y * 48 + 4;
+                // Torches ride the room's height level (mirrors 3dA).
+                const torchY = 36 + (room.level || 0) * spawnStepH;
                 const lightBudget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
                 let torchLight = null;
+                // Per-torch hue variance: each flame picks its own ember tone.
+                const huePalette = [0xff9922, 0xffaa33, 0xff8822, 0xffb347, 0xff7b1a];
+                const torchHue = huePalette[(Math.random() * huePalette.length) | 0];
                 if (roomIdx < lightBudget) {
-                    torchLight = new THREE.PointLight(0xff9922, 1.8, 120, 1.6);
-                    torchLight.position.set(torchX, 36, torchZ + 12);
+                    torchLight = new THREE.PointLight(torchHue, 1.8, 120, 1.6);
+                    torchLight.position.set(torchX, torchY, torchZ + 12);
                     this.scene.add(torchLight);
                 }
 
                 const torchSprite = ProceduralTextures.createTorchFlameSprite();
-                torchSprite.position.set(torchX, 36, torchZ + 12);
+                torchSprite.position.set(torchX, torchY, torchZ + 12);
+                try { torchSprite.material.color.setHex(torchHue); } catch (_) {}
                 this.scene.add(torchSprite);
 
-                this.torches.push({ light: torchLight, sprite: torchSprite, baseIntensity: 1.8, seed: Math.random() * 10 });
+                // Additive translucent glow cone under the flame: mesh-only,
+                // no extra lights. Shared geometry/material; gated off
+                // potato/low where every draw call counts.
+                let glowCone = null;
+                try {
+                    const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                    if (torchLight && presetName !== 'potato' && presetName !== 'low') {
+                        if (!this._glowConeGeo) {
+                            this._glowConeGeo = new THREE.ConeGeometry(26, 64, 10, 1, true);
+                        }
+                        if (!this._glowConeMat) {
+                            this._glowConeMat = new THREE.MeshBasicMaterial({
+                                color: 0xff9a3c, transparent: true, opacity: 0.07,
+                                depthWrite: false, blending: THREE.AdditiveBlending,
+                                side: THREE.DoubleSide
+                            });
+                        }
+                        glowCone = new THREE.Mesh(this._glowConeGeo, this._glowConeMat);
+                        glowCone.position.set(torchX, torchY - 34, torchZ + 12);
+                        this.scene.add(glowCone);
+                        this.mapMeshes.push(glowCone);
+                    }
+                } catch (_) { glowCone = null; }
+
+                this.torches.push({ light: torchLight, sprite: torchSprite, cone: glowCone, baseIntensity: 1.8, seed: Math.random() * 10, hue: torchHue, _flick: 0 });
+
+                // Per-area accent light: one cool theme-tinted fill per large
+                // room so areas read differently at a glance. Mesh-only
+                // sprites/cones carry potato/low; real lights stay budgeted.
+                try {
+                    const presetName2 = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                    const atm2 = this.dungeon && this.dungeon.atmosphere;
+                    if (presetName2 !== 'potato' && presetName2 !== 'low' && atm2 && room.w >= 8 && room.h >= 8) {
+                        const budget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
+                        if (this._accentLights.length < Math.max(2, Math.floor(budget / 2))) {
+                            const accent = new THREE.PointLight(atm2.accentColor !== undefined ? atm2.accentColor : 0x88bbee, 1.1, 190, 1.7);
+                            accent.position.set(rcx0(room), 52 + (room.level || 0) * spawnStepH, rcz0(room));
+                            this.scene.add(accent);
+                            this._accentLights.push(accent);
+                        }
+                    }
+                } catch (_) { /* accent light is garnish */ }
+                function rcx0(rm) { return (rm.x + rm.w / 2) * 48 + 24; }
+                function rcz0(rm) { return (rm.y + rm.h / 2) * 48 + 24; }
+
+                // Light pool: additive floor decal under the torch flame.
+                // Mesh-only, shared geometry, one cached material per theme
+                // glow color. Gated off potato/low where decals cost.
+                try {
+                    const presetName3 = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                    const atm3 = this.dungeon && this.dungeon.atmosphere;
+                    if (presetName3 !== 'potato' && presetName3 !== 'low' && atm3) {
+                        if (!this._lightPoolGeo) this._lightPoolGeo = new THREE.CircleGeometry(30, 20);
+                        const glowHex = atm3.glowColor !== undefined ? atm3.glowColor : 0xff9a3c;
+                        if (!this._lightPoolMats[glowHex]) {
+                            this._lightPoolMats[glowHex] = new THREE.MeshBasicMaterial({
+                                color: glowHex, transparent: true, opacity: 0.10,
+                                depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+                            });
+                        }
+                        const pool = new THREE.Mesh(this._lightPoolGeo, this._lightPoolMats[glowHex]);
+                        pool.rotation.x = -Math.PI / 2;
+                        pool.position.set(torchX, torchY - 34 + 0.5, torchZ + 12);
+                        this.scene.add(pool);
+                        this.mapMeshes.push(pool);
+                        this._lightPools.push({ mesh: pool, base: 0.10, seed: Math.random() * 10 });
+                    }
+                } catch (_) { /* pool decal is garnish */ }
 
                 if (room.type === 'spawn' || room.type === 'safespace') return;
 
@@ -1672,6 +1878,14 @@
                             damageMultiplier: difficulty.damageMultiplier
                         }, room.cx * 48 + 24, room.cy * 48 + 24, diffScale);
                     }
+                    // Boss spawns on the room's floor height (mirrors 3dA gy init).
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        const bgy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, boss.x, boss.y) : ((room.level || 0) * spawnStepH);
+                        boss.gy = bgy || 0;
+                        if (!boss.elevation) boss.yElevation = boss.gy;
+                        if (boss.group3d) boss.group3d.position.y = boss.yElevation || boss.gy || 0;
+                    } catch (_) { /* spawn height is best-effort */ }
                     this.scene.add(boss.group3d);
                     this.enemies.push(boss);
                     this.activeBoss = boss;
@@ -1714,11 +1928,14 @@
                     return;
                 }
 
-                // Spawn props
+                // Spawn props: dressing sits on the room's floor height
+                // (mirrors 3dA prop.group3d.position.y = level * stepH).
+                const propBaseY = (room.level || 0) * spawnStepH;
                 if (Math.random() < 0.6) {
                     const px = (room.x + 1) * 48 + 24;
                     const pz = (room.y + 1) * 48 + 24;
                     const prop = new DungeonProp(px, pz, 'crate');
+                    prop.group3d.position.y = propBaseY;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
                 }
@@ -1727,6 +1944,7 @@
                     const cx = room.cx * 48 + 24;
                     const cz = room.cy * 48 + 24;
                     const chest = new DungeonProp(cx, cz, 'chest');
+                    chest.group3d.position.y = propBaseY;
                     this.scene.add(chest.group3d);
                     this.props.push(chest);
                 }
@@ -1759,6 +1977,15 @@
                     eData.damageMultiplier = difficulty.damageMultiplier;
 
                     const enemy = new EnemyEntity(eData, ex, ey, diffScale);
+                    // Enemies spawn on the room's floor height (mirrors 3dA
+                    // groundHeightAt gy init; falls back to room level).
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        const egy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, ex, ey) : ((room.level || 0) * spawnStepH);
+                        enemy.gy = egy || 0;
+                        if (!enemy.elevation) enemy.yElevation = enemy.gy;
+                        if (enemy.group3d) enemy.group3d.position.y = enemy.yElevation || enemy.gy || 0;
+                    } catch (_) { /* spawn height is best-effort */ }
                     this.scene.add(enemy.group3d);
                     this.enemies.push(enemy);
                 }
@@ -1809,14 +2036,16 @@
             if (safespace) {
                 const sx = safespace.cx * 48 + 24;
                 const sy = safespace.cy * 48 + 24;
+                // Exit portal floats above the room's floor height (mirrors 3dA).
+                const exitH = (safespace.level || 0) * spawnStepH;
                 const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                portal.position.set(sx, 20, sy);
+                portal.position.set(sx, 20 + exitH, sy);
                 this.scene.add(portal);
                 this.mapMeshes.push(portal);
                 if (safespace.type === 'safespace') {
                     const refuge = ProceduralTextures.createEmojiSprite('✚', 64);
                     refuge.material.color.setHex(0x81f0ae);
-                    refuge.position.set(sx, 44, sy);
+                    refuge.position.set(sx, 44 + exitH, sy);
                     this.scene.add(refuge);
                     this.mapMeshes.push(refuge);
                 }
@@ -2288,6 +2517,7 @@
                 this.weaponGroup.muzzleFlash.material.color.setHex(0xff6b1a);
                 this.weaponGroup.muzzleFlash.scale.set(1.5, 1.5, 2.3);
                 this.weaponGroup.muzzleLight?.color.setHex(0xff6b1a);
+                try { this.flashPooledMuzzle(0xff6b1a); } catch (_) {}
             }
             this.cameraController.applyPunch(0.028, 0);
             this.audio.playSfx('gunshot', 0.62);
@@ -2725,6 +2955,53 @@
             }
         }
 
+        // Fog color grading by floor depth: lerp the theme fog toward a deep
+        // blood-violet and thicken it slightly as floorIndex rises. Purely
+        // relative to the theme base, so atmosphere packs keep their identity.
+        applyDepthFogGrade() {
+            try {
+                const fog = this.scene && this.scene.fog;
+                if (!fog || !fog.isFogExp2) return;
+                const depth = Math.min(Math.max(this.floorIndex || 1, 1), 30);
+                const k = (depth - 1) / 29; // 0 on layer 1, 1 at layer 30+
+                if (k <= 0) return;
+                fog.density = fog.density * (1 + k * 0.55);
+                // Theme-aware depth grade: blood-violet base deepens with
+                // depth, leaned toward the area accent so each theme keeps
+                // its identity instead of grading to one flat color.
+                const target = new THREE.Color(0x140a26);
+                try {
+                    const accent = this.dungeon && this.dungeon.atmosphere && this.dungeon.atmosphere.accentColor;
+                    if (accent !== undefined) target.lerp(new THREE.Color(accent), 0.28);
+                } catch (_) { /* fixed violet stands */ }
+                fog.color.lerp(target, Math.min(0.65, k * 0.65));
+                if (this.scene.background && this.scene.background.isColor) {
+                    this.scene.background.copy(fog.color);
+                }
+            } catch (_) { /* fog stays at theme base */ }
+        }
+
+        // Pooled muzzle-flash light: ONE scene PointLight reused for every
+        // shot (viewmodel flash meshes are untouched). Fast decay in tick.
+        // Skipped on potato where every light counts; the sprite still flashes.
+        flashPooledMuzzle(colorHex) {
+            try {
+                const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                if (presetName === 'potato') return;
+                if (!this.scene || !this.camera3d) return;
+                if (!this._muzzlePool) {
+                    this._muzzlePool = new THREE.PointLight(0xffc37a, 0, 95, 1.8);
+                    this.scene.add(this._muzzlePool);
+                }
+                const fwd = new THREE.Vector3();
+                try { this.camera3d.getWorldDirection(fwd); } catch (_) { fwd.set(0, 0, -1); }
+                this._muzzlePool.position.copy(this.camera3d.position).addScaledVector(fwd, 26);
+                try { this._muzzlePool.color.setHex(colorHex || 0xffc37a); } catch (_) {}
+                this._muzzlePool.intensity = 3.2;
+                this._muzzlePoolTimer = this._muzzlePoolDuration;
+            } catch (_) { /* pooled flash is garnish */ }
+        }
+
         enableOrbitingGlaive() {
             this.removeOrbitingGlaive();
             const group = new THREE.Group();
@@ -2821,6 +3098,8 @@
         }
 
         onEnemyKilled(enemy) {
+            // Kill flash: brief ambient intensity pulse, decayed in tick.
+            try { this._killFlash = 1.0; } catch (_) {}
             if (this.player.hasPerk('overclock')) {
                 this.player.overclockTimer = 4;
                 this.combatText.spawnText(this.player.x, 27, this.player.y, '⚡ OVERCLOCK', 'crit');
@@ -3518,6 +3797,7 @@
                 this.weaponGroup.muzzleFlash.scale.z = 1.4 + Math.random() * 1.0;
             }
             if (this.weaponGroup?.muzzleLight) this.weaponGroup.muzzleLight.intensity = 2.2;
+            try { this.flashPooledMuzzle(0xffc37a); } catch (_) {}
             const cData = ClassData[this.player.classType];
             const classScale = (cData ? cData.baseDmg / 20 : 1) * (charged ? 1.35 : 1) * (momentumShot ? 1.1 : 1);
             const moving = Math.hypot(this.player.vx, this.player.vy) > this.player.speed * 0.45;
@@ -4857,6 +5137,15 @@
                     this.weaponGroup.muzzleFlash.material.opacity = flashStrength * 0.95;
                     if (this.weaponGroup.muzzleLight) this.weaponGroup.muzzleLight.intensity = flashStrength * 2.2;
                 }
+                // Pooled muzzle light: fast exponential decay, then park at 0.
+                try {
+                    if (this._muzzlePool && this._muzzlePoolTimer > 0) {
+                        this._muzzlePoolTimer = Math.max(0, this._muzzlePoolTimer - animDt);
+                        const k = this._muzzlePoolDuration > 0 ? this._muzzlePoolTimer / this._muzzlePoolDuration : 0;
+                        this._muzzlePool.intensity = 3.2 * k * k;
+                        if (this._muzzlePoolTimer <= 0) this._muzzlePool.intensity = 0;
+                    }
+                } catch (_) {}
                 const swapProgress = 1 - this.weaponSwapTimer / this.weaponSwapDuration;
                 const swapDip = this.weaponSwapTimer > 0 ? Math.sin(swapProgress * Math.PI) : 0;
                 this.weaponAimBlend = THREE.MathUtils.lerp(this.weaponAimBlend, this.ads ? 1 : 0, Math.min(1, animDt * 12));
@@ -4967,24 +5256,86 @@
                 }
             }
 
-            // Torches gentle flicker (only lit torches; unlit rooms keep sprites).
-            // Occasional ember particles on non-potato presets.
-            const dynamicLights = document.getElementById('settingsDynamicLights').checked;
+            // Multi-octave torch flicker: two sines + deterministic noise, with
+            // sprite scale pulse and per-torch hue baked at creation. Ember
+            // spawn is tied to flicker peaks. Sprites pulse even in unlit
+            // rooms; lights/cones follow the preset budget.
+            let dynamicLights = true;
+            try { dynamicLights = document.getElementById('settingsDynamicLights').checked; } catch (_) {}
             const gfxName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
-            this.torchPhase = ((this.torchPhase || 0) + dt * 8) % (Math.PI * 2);
-            this.torches.forEach(t => {
-                if (!t.light) return;
-                const f = Math.sin(this.torchPhase + t.seed);
-                t.light.intensity = dynamicLights ? t.baseIntensity + f * 0.4 : t.baseIntensity;
-            });
             try {
-                if (gfxName !== 'potato' && this.vfx && typeof this.vfx.spawnTorchEmber === 'function' && this.torches.length) {
-                    const t = this.torches[(Math.random() * this.torches.length) | 0];
-                    if (t && t.sprite) {
-                        this.vfx.spawnTorchEmber(t.sprite.position.x, t.sprite.position.y, t.sprite.position.z, 1);
+                this._torchTime = (this._torchTime || 0) + dt;
+                const tt = this._torchTime;
+                let peakTorch = null;
+                let peakValue = 0.55; // embers only on real peaks
+                this.torches.forEach(t => {
+                    const seed = t.seed || 0;
+                    const f = Math.sin(tt * 7.3 + seed * 2.1) * 0.55
+                        + Math.sin(tt * 13.7 + seed * 4.3) * 0.30
+                        + Math.sin(tt * 23.0 + seed * 9.1) * Math.sin(tt * 5.1 + seed * 1.3) * 0.25;
+                    t._flick = f;
+                    if (t.light && t.light.visible !== false) {
+                        t.light.intensity = dynamicLights
+                            ? Math.max(0.4, t.baseIntensity + f * 0.55)
+                            : t.baseIntensity;
+                    }
+                    if (t.sprite) {
+                        if (!t.baseSpriteScale) t.baseSpriteScale = t.sprite.scale.x || 16;
+                        const sp = 1 + f * 0.10;
+                        t.sprite.scale.set(t.baseSpriteScale * sp, t.baseSpriteScale * sp * 1.08, 1);
+                    }
+                    if (t.cone && t.cone.visible !== false) {
+                        const cs = 1 + f * 0.06;
+                        t.cone.scale.set(cs, 1, cs);
+                    }
+                    if (f > peakValue && t.sprite) { peakValue = f; peakTorch = t; }
+                });
+                if (gfxName !== 'potato' && peakTorch && this.vfx && typeof this.vfx.spawnTorchEmber === 'function') {
+                    this.vfx.spawnTorchEmber(peakTorch.sprite.position.x, peakTorch.sprite.position.y, peakTorch.sprite.position.z, peakValue > 0.85 ? 2 : 1);
+                }
+            } catch (_) { /* flicker is garnish */ }
+            // Kill flash: brief ambient pulse, decayed with raw dt so it
+            // reads even in chrono freeze / pause-adjacent frames.
+            try {
+                if (this._killFlash > 0 && this.ambientLight) {
+                    this._killFlash = Math.max(0, this._killFlash - dt * 2.4);
+                    this.ambientLight.intensity = this._ambientBaseIntensity + this._killFlash * 0.9;
+                    if (this._killFlash <= 0) this.ambientLight.intensity = this._ambientBaseIntensity;
+                }
+            } catch (_) {}
+            // Emissive pulse on rune/basin/plant/ember/crystal materials.
+            try {
+                if (gfxName !== 'potato' && Array.isArray(this._pulseMats) && this._pulseMats.length) {
+                    const tt = this._torchTime || 0;
+                    for (const p of this._pulseMats) {
+                        if (p && p.m) p.m.emissiveIntensity = p.base + Math.sin(tt * p.speed + p.phase) * p.amp;
                     }
                 }
-            } catch (_) { /* embers are garnish */ }
+            } catch (_) { /* pulse is garnish */ }
+            // Accent-light sway + light-pool shimmer: slow breathing so
+            // per-area fills feel alive. Mesh pools shimmer even when the
+            // settings toggle freezes real light flicker.
+            try {
+                if (gfxName !== 'potato' && gfxName !== 'low') {
+                    const tt = this._torchTime || 0;
+                    if (Array.isArray(this._accentLights)) {
+                        for (let ai = 0; ai < this._accentLights.length; ai++) {
+                            const a = this._accentLights[ai];
+                            if (a && a.visible !== false) a.intensity = 1.1 + Math.sin(tt * 0.9 + ai * 2.2) * 0.22;
+                        }
+                    }
+                    // Pool materials are shared per theme glow color, so
+                    // shimmer each unique material once (not per decal).
+                    if (this._lightPoolMats) {
+                        let mi = 0;
+                        for (const key in this._lightPoolMats) {
+                            const pm = this._lightPoolMats[key];
+                            if (pm) pm.opacity = 0.10 + Math.sin(tt * 1.7 + mi * 1.3) * 0.02;
+                            mi++;
+                        }
+                    }
+                }
+            } catch (_) { /* sway is garnish */ }
 
             // Camera orientation & follow
             const cameraAnimDt = this.controlMode === 'turnbased' ? dt : effectiveDt;
@@ -5014,7 +5365,7 @@
             const sprinting = this.player.sprinting && Math.hypot(this.player.vx, this.player.vy) > 8;
             const aimedWeapon = this.weaponInventory[this.activeWeaponIndex];
             const sprintFovStrength = (Number(document.getElementById('settingsSprintFov')?.value) || 0) / 100;
-            const baseFov = this.player.isSliding ? 78 : (this.player.crouching ? 62 : 68);
+            const baseFov = this.player.isWallRunning ? 80 : this.player.isSliding ? 78 : (this.player.crouching ? 62 : 68);
             const sprintFov = !this.player.crouching && !this.player.isSliding
                 ? 8 * (this.player.sprintBlend || 0) * sprintFovStrength : 0;
             const targetFov = this.ads ? (aimedWeapon?.adsFov || 58) : baseFov + sprintFov;

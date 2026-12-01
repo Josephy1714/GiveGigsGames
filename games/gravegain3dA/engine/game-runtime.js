@@ -439,7 +439,7 @@
             this.activeWeaponSlot = 0;
             this.inventory?.reset();
             this.weaponGroup = WeaponFactory.buildWeapon(classType);
-            this.camera3d.add(this.weaponGroup);
+            this.attachViewmodel(this.weaponGroup);
             this.updateWeaponSlotsHUD();
 
             this.audio.startAmbientMusic();
@@ -629,6 +629,11 @@
             this.player.y = this.dungeon.spawnRoom.cy * 48 + 24;
             this.player.vx = 0;
             this.player.vy = 0;
+            try {
+                const PC = window.GraveGainPhysicsController;
+                this.player.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0;
+                this.player.yElevation = this.player.gy || 0;
+            } catch (_) { this.player.gy = 0; }
 
             const wallGeo = new THREE.BoxGeometry(48, 72, 48);
             const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.85 });
@@ -641,6 +646,10 @@
 
             const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.75, roughness: 0.1 });
             const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.7, roughness: 0.2 });
+            this.animWaterMats = [
+                { mat: waterMat, base: 0.75, amp: 0.08, speed: 2.2, phase: 0 },
+                { mat: poisonMat, base: 0.7, amp: 0.12, speed: 1.1, phase: 2.1 }
+            ];
 
             // Per-theme floor/wall tint (multiplied over the base stone maps).
             try {
@@ -672,12 +681,32 @@
             const wallInst = wallCount > 0 ? new THREE.InstancedMesh(wallGeo, wallMat, wallCount) : null;
             const floorInst = openCount > 0 ? new THREE.InstancedMesh(floorGeo, floorMat, openCount) : null;
             const ceilInst = openCount > 0 ? new THREE.InstancedMesh(ceilGeo, ceilMat, openCount) : null;
+            const riserGeo = new THREE.BoxGeometry(48, stepH, 2.5);
+            const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
+            const riserInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, openCount * 4) : null;
+            if (riserInst) {
+                riserInst.frustumCulled = false;
+                riserInst.count = 0;
+                this.scene.add(riserInst);
+                this.mapMeshes.push(riserInst);
+            }
+            // Wall baseboards: brass-dark skirting where walls meet floors.
+            const baseGeo = new THREE.BoxGeometry(48, 7, 2);
+            const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a332c, metalness: 0.35, roughness: 0.6 });
+            const baseInst = wallCount > 0 ? new THREE.InstancedMesh(baseGeo, baseMat, wallCount * 4) : null;
+            if (baseInst) {
+                baseInst.frustumCulled = false;
+                baseInst.count = 0;
+                this.scene.add(baseInst);
+                this.mapMeshes.push(baseInst);
+            }
             const waterInst = waterCount > 0 ? new THREE.InstancedMesh(floorGeo, waterMat, waterCount) : null;
             const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(floorGeo, poisonMat, poisonCount) : null;
             // Extended theme hazard overlays (tiles 4-9), colored from the
             // generator's hazardLegend export; emissive for lava/crystal/sparkite.
             const hazardLegend = this.dungeon.hazardLegend || {};
             const hazardInsts = [];
+            this.animOverlayMats = [];
             Object.keys(hazardCodes).forEach((codeStr) => {
                 const code = parseInt(codeStr, 10);
                 const entry = hazardLegend[code] || { color: 0xffffff };
@@ -687,6 +716,9 @@
                     emissiveIntensity: entry.emissive ? 0.7 : 0,
                     transparent: true, opacity: 0.85
                 });
+                if (entry.emissive) {
+                    this.animOverlayMats.push({ mat: hMat, base: 0.7, amp: 0.3, speed: 1.4 + Math.random() * 0.9, phase: Math.random() * 6.28 });
+                }
                 const inst = new THREE.InstancedMesh(floorGeo, hMat, hazardCodes[code]);
                 inst.frustumCulled = false;
                 hazardInsts.push({ code, inst, i: 0 });
@@ -696,45 +728,107 @@
             });
 
             const dummy = new THREE.Object3D();
-            let wi = 0, oi = 0, wai = 0, poi = 0;
+            const stepH = this.dungeon.stepH || 24;
+            const tileH = (x, y) => {
+                if (x < 0 || y < 0 || x >= this.dungeon.gridSize || y >= this.dungeon.gridSize) return 0;
+                return (this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0) * stepH;
+            };
+            const wallBaseAt = (x, y) => {
+                // Walls span from the lowest adjacent open floor to the
+                // highest adjacent open floor + full wall height.
+                let lo = Infinity, hi = -Infinity;
+                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                for (const [dx, dy] of nb) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                    const t = this.dungeon.grid[nx][ny];
+                    if (t === 1) continue;
+                    const h = tileH(nx, ny);
+                    if (h < lo) lo = h;
+                    if (h > hi) hi = h;
+                }
+                if (lo === Infinity) { lo = 0; hi = 0; }
+                return { base: lo, top: hi + 72 };
+            };
+            let wi = 0, oi = 0, wai = 0, poi = 0, rii = 0, bii = 0;
+            // Stair risers: dark step faces where the floor rises exactly one level.
+            // Box is wide in X / thin in Z, so E/W faces rotate 90 degrees.
+            const riserDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
             for (let x = 0; x < this.dungeon.gridSize; x++) {
                 for (let y = 0; y < this.dungeon.gridSize; y++) {
                     const tile = this.dungeon.grid[x][y];
                     const tx = x * 48 + 24;
                     const ty = y * 48 + 24;
+                    const gh = tileH(x, y);
 
                     if (tile === 1) {
-                        dummy.position.set(tx, 36, ty);
+                        const span = wallBaseAt(x, y);
+                        dummy.position.set(tx, span.base + (span.top - span.base) / 2, ty);
+                        dummy.scale.set(1, (span.top - span.base) / 72, 1);
                         dummy.rotation.set(0, 0, 0);
                         dummy.updateMatrix();
+                        dummy.scale.set(1, 1, 1);
                         wallInst.setMatrixAt(wi++, dummy.matrix);
+                        // Baseboards on every face touching an open floor.
+                        if (baseInst) {
+                            const bDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
+                            for (let bd = 0; bd < 4 && bii < wallCount * 4; bd++) {
+                                const nx = x + bDirs[bd][0];
+                                const ny = y + bDirs[bd][1];
+                                if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                                if (this.dungeon.grid[nx][ny] === 1) continue;
+                                dummy.position.set(tx + bDirs[bd][0] * 23, tileH(nx, ny) + 3.5, ty + bDirs[bd][1] * 23);
+                                dummy.rotation.set(0, bDirs[bd][2], 0);
+                                dummy.scale.set(1, 1, 1);
+                                dummy.updateMatrix();
+                                baseInst.setMatrixAt(bii++, dummy.matrix);
+                            }
+                        }
                     } else {
                         // Floor
-                        dummy.position.set(tx, 0, ty);
+                        dummy.position.set(tx, gh, ty);
                         dummy.rotation.set(-Math.PI / 2, 0, 0);
                         dummy.updateMatrix();
                         floorInst.setMatrixAt(oi, dummy.matrix);
 
                         // Ceiling
-                        dummy.position.set(tx, 72, ty);
+                        dummy.position.set(tx, gh + 72, ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
                         dummy.updateMatrix();
                         ceilInst.setMatrixAt(oi++, dummy.matrix);
 
+                        // Stair risers on edges climbing exactly one level
+                        if (riserInst) {
+                            for (let rd = 0; rd < 4; rd++) {
+                                const nx = x + riserDirs[rd][0];
+                                const ny = y + riserDirs[rd][1];
+                                if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                                const nt = this.dungeon.grid[nx][ny];
+                                if (nt === 1) continue;
+                                if (tileH(nx, ny) === gh + stepH && rii < openCount * 4) {
+                                    dummy.position.set(tx + riserDirs[rd][0] * 22.75, gh + stepH / 2, ty + riserDirs[rd][1] * 22.75);
+                                    dummy.rotation.set(0, riserDirs[rd][2], 0);
+                                    dummy.scale.set(1, 1, 1);
+                                    dummy.updateMatrix();
+                                    riserInst.setMatrixAt(rii++, dummy.matrix);
+                                }
+                            }
+                        }
+
                         if (tile === 2) {
-                            dummy.position.set(tx, 0.4, ty);
+                            dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
                             dummy.updateMatrix();
                             waterInst.setMatrixAt(wai++, dummy.matrix);
                         } else if (tile === 3) {
-                            dummy.position.set(tx, 0.4, ty);
+                            dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
                             dummy.updateMatrix();
                             poisonInst.setMatrixAt(poi++, dummy.matrix);
                         } else if (tile >= 4) {
                             for (let hi = 0; hi < hazardInsts.length; hi++) {
                                 if (hazardInsts[hi].code === tile) {
-                                    dummy.position.set(tx, 0.4, ty);
+                                    dummy.position.set(tx, gh + 0.4, ty);
                                     dummy.rotation.set(-Math.PI / 2, 0, 0);
                                     dummy.updateMatrix();
                                     hazardInsts[hi].inst.setMatrixAt(hazardInsts[hi].i++, dummy.matrix);
@@ -744,6 +838,18 @@
                         }
                     }
                 }
+            }
+            if (riserInst) {
+                riserInst.count = rii;
+                riserInst.instanceMatrix.needsUpdate = true;
+                this.scene.add(riserInst);
+                this.mapMeshes.push(riserInst);
+            }
+            if (baseInst) {
+                baseInst.count = bii;
+                baseInst.instanceMatrix.needsUpdate = true;
+                this.scene.add(baseInst);
+                this.mapMeshes.push(baseInst);
             }
             [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
                 if (!inst) return;
@@ -787,6 +893,27 @@
                         lightBudget: Math.max(2, Math.floor(((this.gfxPreset && this.gfxPreset.lightCount) || 8) * 0.5))
                     });
                 }
+                // Lift decor onto terraced floors (post-pass: shift every decor
+                // mesh added above by its tile height so rooms, stairs and
+                // corridor arches all sit on the ground, not in it).
+                {
+                    const gridSize = this.dungeon.gridSize;
+                    const step = this.dungeon.stepH || 24;
+                    const heights = this.dungeon.heights;
+                    for (const m of this.mapMeshes) {
+                        try {
+                            if (!m || !m.position || m.userData.lifted) continue;
+                            // Tile layers already bake height into every instance.
+                            if (m.isInstancedMesh || m.isGridHelper || m.isLineSegments) continue;
+                            const tx = Math.floor(m.position.x / 48), ty = Math.floor(m.position.z / 48);
+                            let h = 0;
+                            if (heights && tx >= 0 && ty >= 0 && tx < gridSize && ty < gridSize) {
+                                h = (heights[ty * gridSize + tx] || 0) * step;
+                            }
+                            if (h) { m.position.y += h; m.userData.lifted = true; }
+                        } catch (_) {}
+                    }
+                }
             } catch (_) { /* decor is optional */ }
 
             // Spawn 3 AI squadmates (Sir Gareth, Lyra, Watcher Vance)
@@ -817,17 +944,41 @@
                 // flame sprite so potato keeps the look without the cost.
                 const torchX = room.cx * 48 + 24;
                 const torchZ = room.y * 48 + 4;
+                const torchY = 36 + (room.level || 0) * stepH;
+                // Per-theme torchlight: each dungeon family gets its own fire.
+                const torchPalette = {
+                    metallic_ship: 0xbcd7ff, elven_grove: 0xd9f99d, dwarven_vault: 0xffb84d,
+                    orc_wastes: 0xff5a2b, toxic_catacombs: 0x9dff57, stone_crypt: 0xc4b5fd,
+                    citadel_darkness: 0x8b5cf6
+                };
+                const torchColor = torchPalette[this.dungeon.theme] || 0xff9922;
                 const lightBudget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
                 let torchLight = null;
                 if (roomIdx < lightBudget) {
-                    torchLight = new THREE.PointLight(0xff9922, 1.8, 120, 1.6);
-                    torchLight.position.set(torchX, 36, torchZ + 12);
+                    torchLight = new THREE.PointLight(torchColor, 1.8, 120, 1.6);
+                    torchLight.position.set(torchX, torchY, torchZ + 12);
                     this.scene.add(torchLight);
                 }
 
                 const torchSprite = ProceduralTextures.createTorchFlameSprite();
-                torchSprite.position.set(torchX, 36, torchZ + 12);
+                torchSprite.position.set(torchX, torchY, torchZ + 12);
                 this.scene.add(torchSprite);
+
+                // Warm pool of light on the floor beneath each torch.
+                try {
+                    const poolGeo = new THREE.CircleGeometry(26, 20);
+                    const poolMat = new THREE.MeshBasicMaterial({
+                        color: torchColor, transparent: true, opacity: 0.16,
+                        blending: THREE.AdditiveBlending, depthWrite: false
+                    });
+                    const pool = new THREE.Mesh(poolGeo, poolMat);
+                    pool.rotation.x = -Math.PI / 2;
+                    const gy = (typeof window.GraveGainPhysicsController !== 'undefined' && window.GraveGainPhysicsController.groundHeightAt)
+                        ? window.GraveGainPhysicsController.groundHeightAt(this.dungeon, torchX, torchZ + 12) : ((room.level || 0) * stepH);
+                    pool.position.set(torchX, gy + 0.5, torchZ + 12);
+                    this.scene.add(pool);
+                    this.mapMeshes.push(pool);
+                } catch (_) { /* pools are garnish */ }
 
                 this.torches.push({ light: torchLight, sprite: torchSprite, baseIntensity: 1.8, seed: Math.random() * 10 });
 
@@ -882,6 +1033,10 @@
                             damageMultiplier: difficulty.damageMultiplier
                         }, room.cx * 48 + 24, room.cy * 48 + 24, diffScale);
                     }
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        boss.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, boss.x, boss.y) : 0;
+                    } catch (_) { boss.gy = 0; }
                     this.scene.add(boss.group3d);
                     this.enemies.push(boss);
                     this.activeBoss = boss;
@@ -932,6 +1087,7 @@
                     const px = Math.max(24, Math.min(room.x * 48 + 24 + ox, (room.x + room.w) * 48 - 24));
                     const pz = Math.max(24, Math.min(room.y * 48 + 24 + oz, (room.y + room.h) * 48 - 24));
                     const prop = new DungeonProp(px, pz, type);
+                    prop.group3d.position.y = (room.level || 0) * stepH;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
                 };
@@ -959,6 +1115,7 @@
                     const cx = room.cx * 48 + 24;
                     const cz = room.cy * 48 + 24;
                     const chest = new DungeonProp(cx, cz, 'chest');
+                    chest.group3d.position.y = (room.level || 0) * stepH;
                     this.scene.add(chest.group3d);
                     this.props.push(chest);
                 }
@@ -991,6 +1148,10 @@
                     eData.damageMultiplier = difficulty.damageMultiplier;
 
                     const enemy = new EnemyEntity(eData, ex, ey, diffScale);
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        enemy.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, ex, ey) : 0;
+                    } catch (_) { enemy.gy = 0; }
                     this.scene.add(enemy.group3d);
                     this.enemies.push(enemy);
                     this.vfx.spawnSparks(ex, ey, 0xa855f7, 10);
@@ -1003,7 +1164,7 @@
                 const sx = safespace.cx * 48 + 24;
                 const sy = safespace.cy * 48 + 24;
                 const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                portal.position.set(sx, 20, sy);
+                portal.position.set(sx, 20 + (safespace.level || 0) * stepH, sy);
                 this.scene.add(portal);
                 this.mapMeshes.push(portal);
                 this.exitPortal = portal;
@@ -1021,26 +1182,29 @@
             this.projectiles.push(p);
         }
 
-        triggerMeleeAttack() {
+        triggerMeleeAttack(opts) {
             if (this.swingTime > 0 || !this.player) return;
+            const heavy = !!(opts && opts.heavy);
             // Swing momentum: lunging and turning into the swing hits harder.
             let yawDelta = Math.abs(this.player.yaw - (this.lastSwingYaw ?? this.player.yaw));
             if (yawDelta > Math.PI) yawDelta = Math.PI * 2 - yawDelta;
             this.lastSwingYaw = this.player.yaw;
             const swingSpeed = Math.hypot(this.player.vx || 0, this.player.vy || 0);
             this.swingMomentum = Math.max(0.85, Math.min(1.35, 0.85 + swingSpeed * 0.0009 + yawDelta * 0.3));
+            this.heavySwing = heavy;
+            if (heavy) this.player.stamina = Math.max(0, this.player.stamina - 12);
 
             const cData = ClassData[this.player.classType];
-            this.swingDuration = cData.attackSpeed;
+            this.swingDuration = heavy ? cData.attackSpeed * 1.25 : cData.attackSpeed;
             this.swingTime = this.swingDuration;
             this.activeComboStep = this.comboStep || 0;
             this.comboStep = (this.activeComboStep + 1) % 3;
             this.comboResetTimer = 1.15;
             this.swingCombo = (this.swingCombo + 1) % 3;
 
-            this.cameraController.applyPunch(0.04, -0.02);
+            this.cameraController.applyPunch(heavy ? 0.09 : 0.04, heavy ? -0.05 : -0.02);
             if (window.FPCombatFeel && typeof window.FPCombatFeel.triggerSwing === 'function') {
-                window.FPCombatFeel.triggerSwing(false, this.player.stamina < 25);
+                window.FPCombatFeel.triggerSwing(heavy, this.player.stamina < 25, heavy ? 'overhead' : null);
             }
 
             const forward = new THREE.Vector3();
@@ -1051,6 +1215,8 @@
                 const prof = window.GraveGainWeaponLoot.getAttackProfile(activeWpn.archetype);
                 this.audio.playSfx(prof.sfx || 'swing');
                 if (prof.kind === 'ranged') {
+                    // Charged shot: slower, heavier bolt.
+                    const hw = this.heavySwing ? 2.0 : 1;
                     const count = prof.projCount || 1;
                     const baseAngle = Math.atan2(forward.z, forward.x);
                     for (let i = 0; i < count; i++) {
@@ -1065,17 +1231,19 @@
                             vx,
                             forward.y * prof.projSpeed,
                             vz,
-                            cData.baseDmg,
+                            cData.baseDmg * hw,
                             true,
                             prof.projColor || 0xa855f7,
                             'magic'
                         );
                     }
+                    this.heavySwing = false;
                     return;
                 } else {
+                    const hw = this.heavySwing ? 2.1 : 1;
                     if (prof.lunge) {
-                        this.player.x += forward.x * prof.lunge;
-                        this.player.y += forward.z * prof.lunge;
+                        this.player.x += forward.x * prof.lunge * (this.heavySwing ? 1.6 : 1);
+                        this.player.y += forward.z * prof.lunge * (this.heavySwing ? 1.6 : 1);
                     }
                     const reach = prof.reach || 60;
                     const arcCos = prof.arcCos ?? 0.35;
@@ -1089,17 +1257,20 @@
                             const dot = (dx * forward.x + dz * forward.z) / Math.max(1, dist);
                             if (dot >= arcCos) {
                                 for (let h = 0; h < hits; h++) {
-                                    this.applyHitToEnemy(e, (cData.baseDmg / hits) * (this.swingMomentum || 1), forward);
+                                    this.applyHitToEnemy(e, (cData.baseDmg / hits) * (this.swingMomentum || 1) * hw, forward);
                                 }
                             }
                         }
                     });
+                    this.heavySwing = false;
                     return;
                 }
             }
 
             if (this.player.classType === ClassType.MAGE) {
-                // Cast projectile
+                // Cast projectile (charged cast hits twice as hard)
+                const hw = this.heavySwing ? 2.0 : 1;
+                this.heavySwing = false;
                 this.audio.playSfx('spell');
                 const speed = 400;
                 this.spawnProjectile(
@@ -1109,13 +1280,15 @@
                     forward.x * speed,
                     forward.y * speed,
                     forward.z * speed,
-                    cData.baseDmg,
+                    cData.baseDmg * hw,
                     true,
                     0xa855f7,
                     'magic'
                 );
             } else if (this.player.classType === ClassType.SUPPORT) {
-                // Rapid bio-needle
+                // Rapid bio-needle (charged needle hits twice as hard)
+                const hw = this.heavySwing ? 2.0 : 1;
+                this.heavySwing = false;
                 this.audio.playSfx('spell', 1.6);
                 const speed = 480;
                 this.spawnProjectile(
@@ -1125,7 +1298,7 @@
                     forward.x * speed,
                     forward.y * speed,
                     forward.z * speed,
-                    cData.baseDmg,
+                    cData.baseDmg * hw,
                     true,
                     0x22c55e,
                     'chem'
@@ -1134,6 +1307,11 @@
                 // Melee slash or hammer slam
                 this.audio.playSfx('swing');
                 const sweepRange = cData.range;
+                const hw = this.heavySwing ? 2.1 : 1;
+                if (this.heavySwing) {
+                    this.player.x += forward.x * 14;
+                    this.player.y += forward.z * 14;
+                }
 
                 // Check enemies
                 this.enemies.forEach(e => {
@@ -1146,10 +1324,11 @@
                         const dot = forward.x * toEnemy.x + forward.z * toEnemy.z;
 
                         if (dot > 0.45) { // 70-degree cone
-                            this.applyHitToEnemy(e, cData.baseDmg * (this.swingMomentum || 1), forward);
+                            this.applyHitToEnemy(e, cData.baseDmg * (this.swingMomentum || 1) * hw, forward);
                         }
                     }
                 });
+                this.heavySwing = false;
 
                 // Check breakable props
                 this.props.forEach(prop => {
@@ -1284,10 +1463,28 @@
             } else {
                 this.weaponGroup = WeaponFactory.buildLootWeapon(wpn);
             }
-            if (this.camera3d && this.weaponGroup) {
-                this.camera3d.add(this.weaponGroup);
-            }
+            this.attachViewmodel(this.weaponGroup);
             this.updateWeaponSlotsHUD();
+        }
+
+        // Single-viewmodel rule: exactly one weapon rig lives on the camera.
+        // The factory rig is scaled to view space and handed to FPCombatFeel,
+        // which animates (never builds) it — no more doubled weapons.
+        attachViewmodel(group) {
+            if (this.weaponGroup && this.camera3d) {
+                try { this.camera3d.remove(this.weaponGroup); } catch (_) {}
+            }
+            this.weaponGroup = group || null;
+            if (this.camera3d && this.weaponGroup) {
+                this.weaponGroup.userData = this.weaponGroup.userData || {};
+                this.weaponGroup.userData.isViewmodel = true;
+                this.weaponGroup.scale.setScalar(0.45);
+                this.weaponGroup.position.set(0.5, -0.35, -0.3);
+                this.camera3d.add(this.weaponGroup);
+                if (window.FPCombatFeel && typeof window.FPCombatFeel.adoptViewmodel === 'function') {
+                    window.FPCombatFeel.adoptViewmodel(this.camera3d);
+                }
+            }
         }
 
         updateWeaponSlotsHUD() {
@@ -1328,7 +1525,9 @@
                 }
             } catch (_) { prof = null; }
             // Heavier weapons shove harder: knockback scales with weapon mass.
-            const mass = (prof && prof.mass) || 1.0;
+            // Charged heavies nearly double it.
+            let mass = (prof && prof.mass) || 1.0;
+            if (this.heavySwing) mass *= 1.8;
             let dmg = baseDmg * (activeWpn.dmgMult || 1.0);
             const dmgBonus = this.armoryRanks.damage ? (1.0 + this.armoryRanks.damage * 0.15) : 1.0;
             dmg *= dmgBonus;
@@ -1361,10 +1560,11 @@
             enemy.kx = dir.x * 160 * mass;
             enemy.ky = dir.z * 160 * mass;
 
-            // Trigger hitstop & audio
-            this.hitstop = isCrit ? 0.07 : 0.04;
+            // Trigger hitstop & audio (heavies land like crits).
+            const bigHit = isCrit || !!this.heavySwing;
+            this.hitstop = bigHit ? 0.09 : 0.04;
             if (window.FPCombatFeel && typeof window.FPCombatFeel.triggerHitStop === 'function') {
-                window.FPCombatFeel.triggerHitStop(isCrit ? 0.07 : 0.04);
+                window.FPCombatFeel.triggerHitStop(bigHit ? 0.09 : 0.04);
             }
             if (window.FPCombatFeel && typeof window.FPCombatFeel.triggerRecoil === 'function') {
                 window.FPCombatFeel.triggerRecoil();
@@ -1941,7 +2141,7 @@
                                         this.input.keys['Space']);
                 const isJoyMoving = this.input.joystick.active && Math.hypot(this.input.joystick.x, this.input.joystick.y) > 0.08;
                 const isLooking = (this.input.lastLookDelta || 0) > 0.8;
-                const isAttacking = this.swingTime > 0 || this.input.mouse.click || this.input.mouse.isBlocking;
+                const isAttacking = this.swingTime > 0 || this.input.mouse.click || this.input.mouse.isBlocking || this.input.mouse.down;
                 const isAbilOrPot = !!(this.input.keys['KeyF'] || this.input.keys['KeyQ']);
 
                 const hasActivity = isMovingKeys || isJoyMoving || isLooking || isAttacking || isAbilOrPot;
@@ -2019,11 +2219,40 @@
                     window.FPCombatFeel.setBlocking(this.player.isBlocking);
                 }
 
-                // Handle primary attack
-                if (this.input.mouse.click) {
-                    this.triggerMeleeAttack();
-                    this.input.mouse.click = false;
+                // Hold-to-charge heavies: tap = light attack on release,
+                // hold 0.22s+ = charged wind-up, release = heavy overhead.
+                const mDown = !!this.input.mouse.down;
+                const wasDown = !!this._atkWasDown;
+                this._atkWasDown = mDown;
+                if (mDown && !wasDown && !this.player.isBlocking) {
+                    this._attackPressT = performance.now() / 1000;
+                    this._charging = false;
                 }
+                if (!mDown && wasDown) {
+                    if (this._charging) this.triggerMeleeAttack({ heavy: true });
+                    else if (!this.player.isBlocking) this.triggerMeleeAttack();
+                    this._charging = false;
+                    this.player.isCharging = false;
+                    if (window.FPCombatFeel && typeof window.FPCombatFeel.setCharging === 'function') window.FPCombatFeel.setCharging(false);
+                } else if (mDown && wasDown && !this._charging && !this.player.isBlocking && this.swingTime <= 0 && this.player.stamina > 0) {
+                    if (performance.now() / 1000 - (this._attackPressT || 0) >= 0.22) {
+                        this._charging = true;
+                        this.player.isCharging = true;
+                    }
+                }
+                if (this._charging) {
+                    if (this.player.isBlocking || this.player.stamina <= 0 || this.player.isDead) {
+                        // Blocking or an empty tank cancels the charge quietly.
+                        this._charging = false;
+                        this._atkWasDown = false;
+                        this.player.isCharging = false;
+                        if (window.FPCombatFeel && typeof window.FPCombatFeel.setCharging === 'function') window.FPCombatFeel.setCharging(false);
+                    } else {
+                        const held = Math.max(0, performance.now() / 1000 - (this._attackPressT || 0) - 0.22);
+                        if (window.FPCombatFeel && typeof window.FPCombatFeel.setCharging === 'function') window.FPCombatFeel.setCharging(Math.min(1, held / 0.8));
+                    }
+                }
+                this.input.mouse.click = false;
 
                 // Handle ability
                 if (this.input.keys['KeyF']) {
@@ -2313,6 +2542,23 @@
             this.flashlightTarget.position.copy(this.camera3d.position).add(forward.multiplyScalar(100));
 
             this.vfx.update(effectiveDt > 0 ? effectiveDt : dt * 0.1);
+            if (window.LevelDecor && typeof window.LevelDecor.tick === 'function') {
+                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1); } catch (_) {}
+            }
+            // Hazard overlays breathe: lava/crystal/sparkite glow pulses.
+            const tNow = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+            if (this.animOverlayMats && this.animOverlayMats.length) {
+                for (let ai = 0; ai < this.animOverlayMats.length; ai++) {
+                    const a = this.animOverlayMats[ai];
+                    try { a.mat.emissiveIntensity = Math.max(0.05, a.base + Math.sin(tNow * a.speed + a.phase) * a.amp); } catch (_) {}
+                }
+            }
+            if (this.animWaterMats && this.animWaterMats.length) {
+                for (let ai = 0; ai < this.animWaterMats.length; ai++) {
+                    const a = this.animWaterMats[ai];
+                    try { a.mat.opacity = Math.max(0.4, a.base + Math.sin(tNow * a.speed + a.phase) * a.amp); } catch (_) {}
+                }
+            }
             if (this.weaponLoot) this.weaponLoot.update(dt, this.player, this.scene);
             if (this.aiSpectator) this.updateAiSpectator(effectiveDt);
             this.updateHUD();
@@ -2450,7 +2696,12 @@
                 const step = (this.navPath && this.navPath.length > 1) ? this.navPath[1] : null;
                 if (step && this.navTarget) {
                     beacon.visible = true;
-                    beacon.position.set(step.x * 48 + 24, 30 + Math.sin(performance.now() / 280) * 4, step.y * 48 + 24);
+                    let bgY = 30;
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        if (PC && PC.groundHeightAt) bgY += PC.groundHeightAt(this.dungeon, step.x * 48 + 24, step.y * 48 + 24);
+                    } catch (_) {}
+                    beacon.position.set(step.x * 48 + 24, bgY + Math.sin(performance.now() / 280) * 4, step.y * 48 + 24);
                     beacon.rotation.y += dt * 2.4;
                 } else {
                     beacon.visible = false;
@@ -2494,11 +2745,15 @@
             ctx.save();
             ctx.translate(cx, cy);
 
-            // Draw rooms & corridors
-            ctx.fillStyle = '#1e293b';
+            // Draw rooms & corridors (fog-of-war: unvisited stays dark;
+            // brighter quads sit on higher terraces).
+            const seen = this.dungeon.visited;
             for (let x = 0; x < this.dungeon.gridSize; x++) {
                 for (let y = 0; y < this.dungeon.gridSize; y++) {
                     if (this.dungeon.grid[x][y] !== 1) {
+                        if (!seen || !seen[y * this.dungeon.gridSize + x]) continue;
+                        const lv = this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0;
+                        ctx.fillStyle = lv >= 2 ? '#5b7fa6' : (lv === 1 ? '#3b5878' : '#1e293b');
                         const mx = (x * 48 + 24 - this.player.x) * scale;
                         const my = (y * 48 + 24 - this.player.y) * scale;
                         ctx.fillRect(mx - 4, my - 4, 8, 8);
@@ -2558,6 +2813,19 @@
             ctx.fill();
 
             ctx.restore();
+        }
+
+        flashDamage(critical) {
+            try {
+                const el = document.getElementById('damageFlash');
+                if (!el) return;
+                el.classList.toggle('critical', !!critical);
+                el.classList.remove('hit');
+                void el.offsetWidth;
+                el.classList.add('hit');
+                clearTimeout(this._flashT);
+                this._flashT = setTimeout(() => el.classList.remove('hit'), 110);
+            } catch (_) {}
         }
 
         updateHUD() {

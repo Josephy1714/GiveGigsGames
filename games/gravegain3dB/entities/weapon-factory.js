@@ -458,6 +458,22 @@
                 const blade = new THREE.Mesh(new THREE.BoxGeometry(1.0, 14.0, 0.3), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 }));
                 blade.position.set(0, 7.0, 0);
                 swordGroup.add(blade);
+                // Visual-only dressing: fuller ridge, tip, pommel + grip wraps.
+                const fuller = new THREE.Mesh(new THREE.BoxGeometry(0.28, 11.5, 0.34), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.25 }));
+                fuller.position.set(0, 7.2, 0);
+                swordGroup.add(fuller);
+                const tip = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 4), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 }));
+                tip.position.set(0, 14.8, 0);
+                swordGroup.add(tip);
+                const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 }));
+                pommel.position.set(0, -4.2, 0);
+                swordGroup.add(pommel);
+                [-3.1, -2.3, -1.5].forEach(py => {
+                    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.12, 6, 10), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.7, roughness: 0.3 }));
+                    wrap.rotation.x = Math.PI / 2;
+                    wrap.position.set(0, py, 0);
+                    swordGroup.add(wrap);
+                });
 
                 swordGroup.position.set(2.8, -2.8, -6.5);
                 swordGroup.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
@@ -471,6 +487,18 @@
                 shieldRim.position.z = -0.1;
                 shieldGroup.add(shieldPlate);
                 shieldGroup.add(shieldRim);
+                // Visual-only dressing: boss, cross strap + rivets.
+                const boss = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 }));
+                boss.position.set(0, 0, 0.6);
+                shieldGroup.add(boss);
+                const strap = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.1, 0.15), new THREE.MeshStandardMaterial({ color: 0x3d271d, roughness: 0.8 }));
+                strap.position.set(0, 0, 0.38);
+                shieldGroup.add(strap);
+                [-1.7, 1.7].forEach(px => [-2.9, 2.9].forEach(py => {
+                    const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 6), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 }));
+                    rivet.position.set(px, py, 0.42);
+                    shieldGroup.add(rivet);
+                }));
 
                 shieldGroup.position.set(-3.2, -3.2, -6.0);
                 shieldGroup.rotation.set(0, Math.PI / 6, 0);
@@ -486,6 +514,22 @@
                 const tip = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.8, roughness: 0.1 }));
                 tip.position.set(0, 9.5, 0);
                 staffGroup.add(tip);
+                // Visual-only dressing: claw prongs, binding rings + halo.
+                [-1, 1].forEach(s => {
+                    const prong = new THREE.Mesh(new THREE.ConeGeometry(0.35, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.25 }));
+                    prong.position.set(s * 1.5, 8.2, 0);
+                    staffGroup.add(prong);
+                });
+                [5.6, 3.4, -6.5].forEach(py => {
+                    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.12, 6, 12), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 }));
+                    ring.rotation.x = Math.PI / 2;
+                    ring.position.set(0, py, 0);
+                    staffGroup.add(ring);
+                });
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.14, 6, 20),
+                    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+                halo.position.set(0, 9.5, 0);
+                staffGroup.add(halo);
 
                 staffGroup.position.set(2.6, -3.0, -7.0);
                 staffGroup.rotation.set(-Math.PI / 5, 0, -Math.PI / 9);
@@ -503,6 +547,20 @@
                 const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(4.0, 4.0, 6.0), new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.85, roughness: 0.3 }));
                 hammerHead.position.set(0, 4.0, 0);
                 hammerGroup.add(hammerHead);
+                // Visual-only dressing: face caps, band + head studs.
+                [-3.1, 3.1].forEach(pz => {
+                    const cap = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.2, 0.7), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.9, roughness: 0.25 }));
+                    cap.position.set(0, 4.0, pz);
+                    hammerGroup.add(cap);
+                });
+                const bandM = new THREE.Mesh(new THREE.BoxGeometry(4.3, 1.1, 6.3), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 }));
+                bandM.position.set(0, 4.0, 0);
+                hammerGroup.add(bandM);
+                [-1.2, 1.2].forEach(px => {
+                    const stud = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.4, 6), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.9, roughness: 0.25 }));
+                    stud.position.set(px, 6.6, 0);
+                    hammerGroup.add(stud);
+                });
 
                 hammerGroup.position.set(2.9, -2.9, -6.8);
                 hammerGroup.rotation.set(-Math.PI / 4.2, 0, -Math.PI / 6);
@@ -528,6 +586,16 @@
                 const flask = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4.0, 8), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.7, transparent: true, opacity: 0.8 }));
                 flask.position.set(0, 1.2, -1.0);
                 gunGroup.add(flask);
+                // Visual-only dressing: feed tubes, collar + sight nub.
+                [-0.9, 0.9].forEach(px => {
+                    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 4.6, 6), new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.85, roughness: 0.3 }));
+                    tube.rotation.x = Math.PI / 2;
+                    tube.position.set(px, 0.2, -2.6);
+                    gunGroup.add(tube);
+                });
+                const collar = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.22, 6, 12), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.3 }));
+                collar.position.set(0, 1.2, -3.1);
+                gunGroup.add(collar);
 
                 gunGroup.position.set(2.4, -2.5, -6.5);
                 group.add(gunGroup);

@@ -218,14 +218,32 @@
         },
 
         ensurePanel() {
-            if (this.panelEl) return;
+            if (this.panelEl) {
+                // Re-home the panel if the touch layout changed since boot.
+                const wantSlot = !document.body.classList.contains('touch-enabled');
+                const inSlot = this.panelEl.parentElement && this.panelEl.parentElement.id === 'ggSquadSlot';
+                if (wantSlot !== inSlot) {
+                    this.panelEl.remove();
+                    this.panelEl = null;
+                } else {
+                    return;
+                }
+            }
             const el = document.createElement('div');
             el.id = 'gg-squad-panel';
-            el.style.cssText = [
-                'position:fixed', 'left:14px', 'top:88px', 'display:flex',
-                'flex-direction:column', 'gap:6px', 'z-index:15'
-            ].join(';');
-            document.body.appendChild(el);
+            const slot = document.getElementById('ggSquadSlot');
+            if (slot && !document.body.classList.contains('touch-enabled')) {
+                // Docked in the HUD bar: flows with the layout, never overlaps.
+                el.style.cssText = 'display:flex;flex-direction:column;gap:6px;min-width:0;';
+                slot.appendChild(el);
+            } else {
+                // Touch layout (HUD bar hidden): float clear of the minimap.
+                el.style.cssText = [
+                    'position:fixed', 'left:10px', 'top:150px', 'display:flex',
+                    'flex-direction:column', 'gap:6px', 'z-index:15', 'max-width:190px'
+                ].join(';');
+                document.body.appendChild(el);
+            }
             this.panelEl = el;
         },
 
@@ -270,6 +288,15 @@
             if (a.healCd > 0) a.healCd -= dt;
             const ax = a.mesh.position.x;
             const az = a.mesh.position.z;
+            a.x = ax;
+            a.y = az;
+            let agy = 0;
+            try {
+                const tilemap = window.GraveGainGame && window.GraveGainGame.dungeon;
+                const PC = window.GraveGainPhysicsController;
+                if (tilemap && PC && PC.groundHeightAt) agy = PC.groundHeightAt(tilemap, ax, az) || 0;
+            } catch (_) { agy = 0; }
+            a.gy = agy;
 
             // Support synergy: grant +8 Temp HP every 5s when nearby
             if (a.classId === 'support' && a.healCd <= 0 && Math.hypot(player.x - ax, player.y - az) < 160) {
@@ -304,7 +331,7 @@
             // Idle battle-bob + strike lunge toward the victim.
             a.bobT = (a.bobT || 0) + dt * (dist > 40 ? 9 : 4);
             if (a.mesh) {
-                a.mesh.position.y = Math.abs(Math.sin(a.bobT)) * (dist > 40 ? 2.2 : 1.0);
+                a.mesh.position.y = (a.gy || 0) + Math.abs(Math.sin(a.bobT)) * (dist > 40 ? 2.2 : 1.0);
                 if (a.strikeT > 0) {
                     a.strikeT -= dt;
                     const k = Math.max(0, a.strikeT) / 0.22;

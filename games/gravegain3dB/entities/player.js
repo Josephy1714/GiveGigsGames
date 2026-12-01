@@ -17,6 +17,7 @@
             this.x = 0;
             this.y = 0; // mapped to 3D z
             this.yElevation = 0;
+            this.gy = 0; // Terrace ground offset (3dA pattern; refreshed on move).
             this.vx = 0;
             this.vy = 0;
             this.radius = 16;
@@ -391,7 +392,9 @@
             // Tactical peek lean inspired by DebateFPS.
             let targetLean = input.keys['KeyZ'] ? -1 : (input.keys['KeyX'] ? 1 : 0);
             if (this.isSliding || !this.grounded) targetLean = 0;
-            if (this.isWallRunning) targetLean = this.wallRunSide * 0.2;
+            // Lean AWAY from the wall: the body tilts out over the drop while
+            // the camera rolls with it (rendered from player.lean).
+            if (this.isWallRunning) targetLean = -this.wallRunSide * 1.1;
             const leanDistance = 9;
             const leanX = this.x + Math.cos(this.yaw) * targetLean * leanDistance;
             const leanY = this.y - Math.sin(this.yaw) * targetLean * leanDistance;
@@ -492,7 +495,15 @@
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.4);
             }
 
-            // Titanfall 2-style Wall Running
+            // Titanfall 2-style Wall Running: momentum in, momentum out.
+            // Attach keeps your jump/fall velocity (reduced gravity does the
+            // rest, so a low jump runs UP the wall first, then flattens, then
+            // tips over the top). Velocity is projected onto the wall tangent
+            // every frame so the run hugs the surface; steering away detaches.
+            // NOTE: the air-steer block below rebuilds velocity from the
+            // stale priorVx/priorVy, so it must skip wallrun/kick frames or
+            // it wipes the tangent projection set here the same frame.
+            let wallKickedThisFrame = false;
             this.wallRunCooldown = Math.max(0, this.wallRunCooldown - dt);
             if (this.grounded || this.isSliding || this.mantleMotion) {
                 this.isWallRunning = false;
@@ -506,31 +517,73 @@
                 const hitRight = !!(physics && tilemap && physics.isColliding(this.x + rightX * probeDist, this.y + rightY * probeDist, this.radius * 0.55, tilemap));
                 const hitLeft = !!(physics && tilemap && physics.isColliding(this.x - rightX * probeDist, this.y - rightY * probeDist, this.radius * 0.55, tilemap));
                 const wallSide = hitRight ? 1 : (hitLeft ? -1 : 0);
-                if (wallSide !== 0 && horizSpeed > 45 && this.wallRunTimer < 1.8) {
+                // Wall normal points from the wall into the player.
+                const nX = -rightX * wallSide;
+                const nY = -rightY * wallSide;
+                // Wall tangent, oriented with travel.
+                let tX = -nY;
+                let tY = nX;
+                if (tX * this.vx + tY * this.vy < 0) { tX = -tX; tY = -tY; }
+                // Steering away from the wall line breaks the run.
+                const wishAlong = moveLen > 0.05 ? (directionX * tX + directionY * tY) : 1;
+                const steeringAway = moveLen > 0.05 && wishAlong < 0.15;
+                if (wallSide !== 0 && horizSpeed > 45 && this.wallRunTimer < 1.8 && !steeringAway) {
                     if (!this.isWallRunning) {
                         this.isWallRunning = true;
                         this.wallRunSide = wallSide;
-                        this.platVy = Math.max(this.platVy, 40);
-                        window.GraveGainGame?.audio?.playSfx('footstep', 1.15);
+                        // Keep the jump's momentum; only soften a hard fall.
+                        this.platVy = Math.max(this.platVy, -60);
+                        this.wallRunStepT = 0;
+                        this.wallRunDustT = 0;
+                        const game = window.GraveGainGame;
+                        game?.audio?.playSfx('footstep', 1.15);
+                        game?.cameraController?.applyPunch(0.02, 0.01 * wallSide);
+                        game?.combatText?.spawnText(this.x, this.yElevation + 30, this.y, 'WALLRUN', 'block');
                     }
                     this.wallRunTimer += dt;
-                    this.platVy = Math.max(this.platVy, -18);
-                    const boostSpeed = Math.max(horizSpeed, this.speed * 1.45);
-                    const dirLen = Math.hypot(this.vx, this.vy) || 1;
-                    this.vx = (this.vx / dirLen) * boostSpeed;
-                    this.vy = (this.vy / dirLen) * boostSpeed;
+                    // Run along the tangent at entry pace or better, with a
+                    // whisper of into-wall pressure so contact never breaks.
+                    const along = this.vx * tX + this.vy * tY;
+                    const boostSpeed = Math.max(along, this.speed * 1.45);
+                    this.vx = tX * boostSpeed - nX * 20;
+                    this.vy = tY * boostSpeed - nY * 20;
+                    // Alternating wallrun footfalls + scraping sparks.
+                    this.wallRunStepT -= dt;
+                    if (this.wallRunStepT <= 0) {
+                        this.wallRunStepT = 0.26;
+                        this.footstepSide = 1 - (this.footstepSide || 0);
+                        window.GraveGainGame?.audio?.playSfx('footstep', this.footstepSide ? 1.18 : 1.06);
+                    }
+                    this.wallRunDustT -= dt;
+                    if (this.wallRunDustT <= 0) {
+                        this.wallRunDustT = 0.09;
+                        window.GraveGainGame?.vfx?.spawnSparks(this.x - nX * 14, this.y - nY * 14, 0xffcc88, 2, this.yElevation + 6);
+                    }
                     if (jumpPressed) {
                         this.jumpBuffer = 0;
                         this.isWallRunning = false;
+                        this.wallRunSide = 0;
+                        this.wallRunTimer = 0;
                         this.wallRunCooldown = 0.25;
                         this.platVy = 500 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
-                        this.vx -= rightX * wallSide * 260;
-                        this.vy -= rightY * wallSide * 260;
-                        window.GraveGainGame?.audio?.playSfx('swing', 1.45);
+                        // Wallkick: keep tangential speed, punch off the wall
+                        // along +n (the wall->player normal). Flag the frame
+                        // so air-steer below preserves the kick velocity.
+                        wallKickedThisFrame = true;
+                        this.vx = tX * boostSpeed + nX * (260 + horizSpeed * 0.15);
+                        this.vy = tY * boostSpeed + nY * (260 + horizSpeed * 0.15);
+                        const game = window.GraveGainGame;
+                        game?.audio?.playSfx('swing', 1.45);
+                        game?.cameraController?.applyPunch(-0.015, -0.02 * wallSide);
                     }
                 } else {
+                    if (this.isWallRunning && this.wallRunTimer >= 1.8) this.wallRunCooldown = 0.3;
                     this.isWallRunning = false;
                     this.wallRunSide = 0;
+                    // Fresh timer so a mid-air re-attach (steer back to the
+                    // wall, wall-to-wall transfer) starts a new 1.8s run;
+                    // the expiry cooldown above still gates instant regrabs.
+                    this.wallRunTimer = 0;
                 }
             } else if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
                 this.jumpBuffer = 0;
@@ -546,7 +599,16 @@
             }
 
             const surfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
-            const floorHeight = surfaces.reduce((floor, s) => s.top <= this.yElevation ? Math.max(floor, s.top) : floor, 0);
+            // Terrace landing level (3dA gy pattern): outside the authored
+            // arena set-piece (absolute surface heights over floor 0) the
+            // dungeon floor itself is the landing level. Statics live on the
+            // controller class, so reach them via the constructor.
+            const groundY = (typeof this.gy === 'number') ? this.gy : 0;
+            const PC = physics?.constructor || window.GraveGainPhysicsController;
+            const inArena = PC?.inArenaComplex
+                ? PC.inArenaComplex(tilemap, this.x, this.y)
+                : surfaces.length > 0;
+            const floorHeight = surfaces.reduce((floor, s) => s.top <= this.yElevation ? Math.max(floor, s.top) : floor, inArena ? 0 : groundY);
             if (this.mantleMotion) {
                 const mantle = this.mantleMotion;
                 mantle.elapsed = Math.min(mantle.duration, mantle.elapsed + dt);
@@ -566,6 +628,11 @@
             } else if (!this.grounded || this.yElevation > floorHeight) {
                 if (wasGrounded) {
                     this.airSpeed = Math.hypot(this.vx, this.vy);
+                } else if (this.isWallRunning || wallKickedThisFrame) {
+                    // Wallrun/kick velocity was just projected above; blending
+                    // from stale priorVx/priorVy here would wipe it. Keep it
+                    // and reseed airSpeed so a later detach keeps the pace.
+                    this.airSpeed = Math.max(this.airSpeed, Math.hypot(this.vx, this.vy));
                 } else {
                     const steer = moveLen > 0.05 ? Math.min(0.35, dt * 3) : 0;
                     const speedLimit = Math.max(this.airSpeed, this.speed * 0.95);
@@ -576,7 +643,9 @@
                 const glideScale = (input.keys['Space'] && this.platVy < 0 && this.hasPermanentPerk('e_feather'))
                     ? (this.perm?.airGravityMult || 0.72)
                     : 1;
-                this.platVy -= 750 * glideScale * dt;
+                // Wallrunning cuts gravity to a fifth: entry momentum arcs
+                // up, over, and down the wall instead of dropping away.
+                this.platVy -= 750 * glideScale * (this.isWallRunning ? 0.2 : 1) * dt;
                 this.yElevation += this.platVy * dt;
                 const roomCeiling = physics.ceilingAt(tilemap, this.x, this.y);
                 const ceilingHeight = surfaces.reduce((ceiling, s) => s.bottom >= floorHeight + bodyHeight ? Math.min(ceiling, s.bottom) : ceiling, roomCeiling);
@@ -604,6 +673,14 @@
                         }
                     }
                 }
+            }
+
+            if (this.grounded && !this.mantleMotion && this.yElevation < floorHeight) {
+                // Terrace climb: the entity walked up a height step, so ease
+                // up to the new floor instead of hovering under it (mirrors
+                // 3dA's grounded gy easing). Never pulls down; falling does.
+                this.yElevation += (floorHeight - this.yElevation) * Math.min(1, dt * 14);
+                if (Math.abs(floorHeight - this.yElevation) < 0.5) this.yElevation = floorHeight;
             }
 
             const previousX = this.x;

@@ -69,7 +69,8 @@ export function createAudio() {
     quest: () => tone(640, .14, 'square', .04, 80),
     travel: () => tone(300, .18, 'sine', .05, 140),
     town: () => tone(480, .16, 'triangle', .04),
-    level: () => { tone(560, .14, 'triangle', .05); setTimeout(() => tone(740, .2, 'triangle', .04), 90); }
+    level: () => { tone(560, .14, 'triangle', .05); setTimeout(() => tone(740, .2, 'triangle', .04), 90); },
+    tune: () => { tone(660, .12, 'triangle', .05); setTimeout(() => tone(830, .12, 'triangle', .05), 90); setTimeout(() => tone(990, .22, 'triangle', .05), 180); }
   };
 
   return {

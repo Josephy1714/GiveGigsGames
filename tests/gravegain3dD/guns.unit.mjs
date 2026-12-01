@@ -15,13 +15,13 @@ import {
   ammoLabel,
 } from '../../games/gravegain3dD/guns.js';
 
-// 12 gun items, one per WEAPONS row, index-aligned.
-assert.equal(GUN_ITEMS.length, 12, 'expected 12 gun items');
+// 13 gun items, one per WEAPONS row, index-aligned.
+assert.equal(GUN_ITEMS.length, 13, 'expected 13 gun items');
 GUN_ITEMS.forEach((item, i) => {
   assert.equal(item.weaponIdx, i, `item ${item.id} must align with WEAPONS[${i}]`);
 });
 assert.deepEqual(GUN_ITEMS.map((g) => g.id),
-  ['fist', 'pulse', 'smg', 'shotgun', 'rail', 'bubble', 'disco', 'boomer', 'pogo', 'confetti', 'moonball', 'glitter']);
+  ['fist', 'pulse', 'smg', 'shotgun', 'rail', 'bubble', 'disco', 'boomer', 'pogo', 'confetti', 'moonball', 'glitter', 'napalm']);
 
 // Legacy single-pool ammo totals are preserved as mag + reserve.
 const legacyTotals = { smg: 180, shotgun: 42, rail: 24, bubble: 90, disco: 65, boomer: 45, pogo: 70, confetti: 40, moonball: 30, glitter: 105 };

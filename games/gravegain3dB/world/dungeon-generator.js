@@ -13,6 +13,8 @@
     //   scene.fog.color/density <- fogColor/fogDensity,
     //   scene.background        <- fogColor,
     //   ambientLight.color      <- ambientColor.
+    //   accentColor/glowColor are VISUAL ONLY (rim-light tint, accent
+    //   lights, light-pool decals); they never affect layout or rules.
     var THEMES = {
         metallic_ship: {
             roomBonus: 2,
@@ -20,7 +22,7 @@
             hazards: [8, 8, 2],
             graveHazards: [8],
             corridorWidth: [1, 2],
-            atmosphere: { fogColor: 0x0a1628, fogDensity: 0.0028, ambientColor: 0x4a6fa5 }
+            atmosphere: { fogColor: 0x0a1628, fogDensity: 0.0028, ambientColor: 0x4a6fa5, accentColor: 0x7dd3fc, glowColor: 0x38bdf8 }
         },
         elven_grove: {
             roomBonus: 3,
@@ -28,7 +30,7 @@
             hazards: [2, 5, 2],
             graveHazards: [2, 5],
             corridorWidth: [1, 2],
-            atmosphere: { fogColor: 0x06231c, fogDensity: 0.0032, ambientColor: 0x2dd4bf }
+            atmosphere: { fogColor: 0x06231c, fogDensity: 0.0032, ambientColor: 0x2dd4bf, accentColor: 0x6ee7b7, glowColor: 0x34d399 }
         },
         dwarven_vault: {
             roomBonus: 1,
@@ -36,7 +38,7 @@
             hazards: [4, 9, 4],
             graveHazards: [4],
             corridorWidth: [2, 2],
-            atmosphere: { fogColor: 0x2a1206, fogDensity: 0.0030, ambientColor: 0xf59e0b }
+            atmosphere: { fogColor: 0x2a1206, fogDensity: 0.0030, ambientColor: 0xf59e0b, accentColor: 0xfcd34d, glowColor: 0xfbbf24 }
         },
         orc_wastes: {
             roomBonus: 2,
@@ -44,7 +46,7 @@
             hazards: [6, 9, 6],
             graveHazards: [6, 9],
             corridorWidth: [1, 2],
-            atmosphere: { fogColor: 0x2b0d0d, fogDensity: 0.0034, ambientColor: 0xef4444 }
+            atmosphere: { fogColor: 0x2b0d0d, fogDensity: 0.0034, ambientColor: 0xef4444, accentColor: 0xfca5a5, glowColor: 0xf87171 }
         },
         toxic_catacombs: {
             roomBonus: 2,
@@ -52,7 +54,7 @@
             hazards: [3, 3, 2],
             graveHazards: [3],
             corridorWidth: [1, 1],
-            atmosphere: { fogColor: 0x0b2b12, fogDensity: 0.0042, ambientColor: 0x22c55e }
+            atmosphere: { fogColor: 0x0b2b12, fogDensity: 0.0042, ambientColor: 0x22c55e, accentColor: 0x86efac, glowColor: 0x4ade80 }
         },
         stone_crypt: {
             roomBonus: 0,
@@ -60,7 +62,7 @@
             hazards: [7, 2],
             graveHazards: [7, 7, 2],
             corridorWidth: [1, 2],
-            atmosphere: { fogColor: 0x0d1519, fogDensity: 0.0036, ambientColor: 0x5c7a89 }
+            atmosphere: { fogColor: 0x0d1519, fogDensity: 0.0036, ambientColor: 0x5c7a89, accentColor: 0x9fd8e8, glowColor: 0x67e8f9 }
         },
         citadel_darkness: {
             roomBonus: 3,
@@ -68,7 +70,7 @@
             hazards: [7, 4, 9],
             graveHazards: [7, 4],
             corridorWidth: [2, 3],
-            atmosphere: { fogColor: 0x150826, fogDensity: 0.0038, ambientColor: 0x8b5cf6 }
+            atmosphere: { fogColor: 0x150826, fogDensity: 0.0038, ambientColor: 0x8b5cf6, accentColor: 0xc4b5fd, glowColor: 0xa78bfa }
         }
     };
 
@@ -109,13 +111,18 @@ class DungeonGenerator {
     constructor() {
         this.gridSize = 48;
         this.tileSize = 48;
+        // World units per height level (half a tile, same ratio as 3dA).
+        this.stepH = 24;
     }
 
     generate(floorNum, theme) {
         theme = resolveTheme(theme);
         var cfg = THEMES[theme];
         var grid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(1));
+        // Per-tile height levels (0 = ground). Indexed [y * gridSize + x].
+        var heights = new Int8Array(this.gridSize * this.gridSize);
         const rooms = [];
+        const roomTiles = new Uint8Array(this.gridSize * this.gridSize);
         const roomCount = 10 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
 
         for (let i = 0; i < roomCount; i++) {
@@ -138,11 +145,13 @@ class DungeonGenerator {
                 else if (i === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
                 else rType = pickWeighted(cfg.roomWeights);
 
-                rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType });
+                rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType, level: 0 });
 
                 for (let rx = x; rx < x + w; rx++) {
                     for (let ry = y; ry < y + h; ry++) {
                         grid[rx][ry] = 0;
+                        heights[ry * this.gridSize + rx] = 0;
+                        roomTiles[ry * this.gridSize + rx] = 1;
                     }
                 }
             }
@@ -153,10 +162,27 @@ class DungeonGenerator {
             rooms[rooms.length - 1].type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
         }
 
+        // Terraced layout: rooms rise in thirds along the connection chain
+        // away from spawn so stair corridors climb between levels. The final
+        // room sits high for a dramatic boss / exit approach.
+        const tierSize = Math.max(1, (rooms.length - 1) / 2);
+        for (let i = 0; i < rooms.length; i++) {
+            let level = Math.min(2, Math.floor(i / tierSize));
+            if (i === rooms.length - 1 && rooms.length >= 6) level = 2;
+            if (i === 0) level = 0;
+            rooms[i].level = level;
+            const rm = rooms[i];
+            for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
+                for (let ry = rm.y; ry < rm.y + rm.h; ry++) {
+                    heights[ry * this.gridSize + rx] = level;
+                }
+            }
+        }
+
         var widthRange = cfg.corridorWidth || [1, 1];
         for (let i = 0; i < rooms.length - 1; i++) {
             var cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
-            this.digCorridor(grid, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw);
+            this.digCorridor(grid, heights, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw, rooms[i].level || 0, rooms[i + 1].level || 0, roomTiles);
         }
 
         // Room hazards: lab rooms take the theme hazard set, graveyards take
@@ -184,10 +210,12 @@ class DungeonGenerator {
         if (rooms.length === 0) {
             const fx = Math.floor(this.gridSize / 2) - 5;
             const fy = Math.floor(this.gridSize / 2) - 5;
-            rooms.push({ x: fx, y: fy, w: 10, h: 10, cx: fx + 5, cy: fy + 5, type: 'spawn' });
+            rooms.push({ x: fx, y: fy, w: 10, h: 10, cx: fx + 5, cy: fy + 5, type: 'spawn', level: 0 });
             for (let rx = fx; rx < fx + 10; rx++) {
                 for (let ry = fy; ry < fy + 10; ry++) {
                     grid[rx][ry] = 0;
+                    heights[ry * this.gridSize + rx] = 0;
+                    roomTiles[ry * this.gridSize + rx] = 1;
                 }
             }
         }
@@ -195,13 +223,17 @@ class DungeonGenerator {
         if (rooms.length === 1) {
             const x = spawnRoom.cx < this.gridSize / 2 ? this.gridSize - 10 : 3;
             const y = spawnRoom.cy < this.gridSize / 2 ? this.gridSize - 10 : 3;
-            const exit = { x, y, w: 7, h: 7, cx: x + 3, cy: y + 3, type: floorNum % 3 === 0 ? 'boss' : 'safespace' };
+            const exit = { x, y, w: 7, h: 7, cx: x + 3, cy: y + 3, type: floorNum % 3 === 0 ? 'boss' : 'safespace', level: 1 };
             rooms.push(exit);
             for (let rx = x; rx < x + exit.w; rx++) {
-                for (let ry = y; ry < y + exit.h; ry++) grid[rx][ry] = TILE.FLOOR;
+                for (let ry = y; ry < y + exit.h; ry++) {
+                    grid[rx][ry] = TILE.FLOOR;
+                    heights[ry * this.gridSize + rx] = 1;
+                    roomTiles[ry * this.gridSize + rx] = 1;
+                }
             }
         }
-        this.ensureRoomRoutes(grid, spawnRoom, rooms);
+        this.ensureRoomRoutes(grid, heights, spawnRoom, rooms, roomTiles);
         // Add a small number of short cross-links after the safe route is
         // guaranteed. These create readable loops and alternate approaches
         // for flanking or retreating without turning the whole floor into a
@@ -226,10 +258,44 @@ class DungeonGenerator {
             if (linkedRooms.has(link.from) || linkedRooms.has(link.to)) continue;
             const source = rooms[link.from];
             const target = rooms[link.to];
-            this.digCorridor(grid, source.cx, source.cy, target.cx, target.cy, 1);
+            this.digCorridor(grid, heights, source.cx, source.cy, target.cx, target.cy, 1, source.level || 0, target.level || 0, roomTiles);
             routeLinks.push(link);
             linkedRooms.add(link.from);
             linkedRooms.add(link.to);
+        }
+        // Relaxation: no walkable step may exceed one level. Room floors
+        // stay fixed; corridor tiles ease down toward their lowest open
+        // neighbor so stairs never form unclimbable cliffs.
+        for (let pass = 0; pass < 24; pass++) {
+            let changed = false;
+            for (let y = 0; y < this.gridSize; y++) {
+                for (let x = 0; x < this.gridSize; x++) {
+                    if (grid[x][y] !== 0 || roomTiles[y * this.gridSize + x]) continue;
+                    let lo = 9, hi = -9;
+                    if (x > 0 && grid[x - 1][y] === 0) {
+                        lo = Math.min(lo, heights[y * this.gridSize + x - 1]);
+                        hi = Math.max(hi, heights[y * this.gridSize + x - 1]);
+                    }
+                    if (x < this.gridSize - 1 && grid[x + 1][y] === 0) {
+                        lo = Math.min(lo, heights[y * this.gridSize + x + 1]);
+                        hi = Math.max(hi, heights[y * this.gridSize + x + 1]);
+                    }
+                    if (y > 0 && grid[x][y - 1] === 0) {
+                        lo = Math.min(lo, heights[(y - 1) * this.gridSize + x]);
+                        hi = Math.max(hi, heights[(y - 1) * this.gridSize + x]);
+                    }
+                    if (y < this.gridSize - 1 && grid[x][y + 1] === 0) {
+                        lo = Math.min(lo, heights[(y + 1) * this.gridSize + x]);
+                        hi = Math.max(hi, heights[(y + 1) * this.gridSize + x]);
+                    }
+                    if (lo < 9) {
+                        const idx = y * this.gridSize + x;
+                        const settled = Math.max(hi - 1, Math.min(heights[idx], lo + 1));
+                        if (settled !== heights[idx]) { heights[idx] = settled; changed = true; }
+                    }
+                }
+            }
+            if (!changed) break;
         }
         const combatRooms = rooms.filter(room => room.type !== 'spawn' && room.type !== 'safespace')
             .sort((a, b) => b.w * b.h - a.w * a.h);
@@ -282,23 +348,33 @@ class DungeonGenerator {
                     addOverlook(-72, -24, 20, 62, 108, 3);
                 }
             }
-            this.connectAdjacentRooms(grid, rooms, surfaces);
+            this.connectAdjacentRooms(grid, rooms, surfaces, heights);
             arena = { room: arenaRoom, ceiling: 224, overlookRooms, surfaces, pursuitRoute, launchPad };
         }
         return {
             grid, rooms, spawnRoom, arena, routeLinks, ceiling: 216, gridSize: this.gridSize,
+            heights, stepH: this.stepH,
             theme: theme,
             atmosphere: {
                 fogColor: cfg.atmosphere.fogColor,
                 fogDensity: cfg.atmosphere.fogDensity,
-                ambientColor: cfg.atmosphere.ambientColor
+                ambientColor: cfg.atmosphere.ambientColor,
+                accentColor: cfg.atmosphere.accentColor,
+                glowColor: cfg.atmosphere.glowColor
             },
             hazardLegend: HAZARD_LEGEND
         };
     }
 
-    connectAdjacentRooms(grid, rooms, surfaces) {
+    connectAdjacentRooms(grid, rooms, surfaces, heights) {
         const ts = this.tileSize || 48;
+        // Terraced gaps: carved wall tiles lerp between the two rooms'
+        // levels so the shortcut never forms a 2-level cliff.
+        const setGapHeight = (gx, gy, h) => {
+            if (!heights) return;
+            if (gx < 0 || gy < 0 || gx >= this.gridSize || gy >= this.gridSize) return;
+            heights[gy * this.gridSize + gx] = Math.max(0, Math.min(2, Math.round(h)));
+        };
         const addWindowSill = (gx, gy) => {
             const cx = (gx + 0.5) * ts;
             const cz = (gy + 0.5) * ts;
@@ -324,15 +400,22 @@ class DungeonGenerator {
                 if (gapX >= 1 && gapX <= 2 && overlapYEnd - overlapYStart >= 2) {
                     const wallStart = a.x + a.w <= b.x ? a.x + a.w : b.x + b.w;
                     const midY = Math.floor((overlapYStart + overlapYEnd) / 2);
+                    const ha = a.level || 0;
+                    const hb = b.level || 0;
                     for (let wx = wallStart; wx < wallStart + gapX; wx++) {
                         grid[wx][midY] = TILE.FLOOR;
-                        if (midY + 1 < this.gridSize - 1) grid[wx][midY + 1] = TILE.FLOOR;
+                        setGapHeight(wx, midY, ha + (hb - ha) * (wx - wallStart + 1) / (gapX + 1));
+                        if (midY + 1 < this.gridSize - 1) {
+                            grid[wx][midY + 1] = TILE.FLOOR;
+                            setGapHeight(wx, midY + 1, ha + (hb - ha) * (wx - wallStart + 1) / (gapX + 1));
+                        }
                     }
                     // Add a window on the other side of the shared wall if wide enough
                     if (overlapYEnd - overlapYStart >= 4) {
                         const winY = overlapYStart;
                         for (let wx = wallStart; wx < wallStart + gapX; wx++) {
                             grid[wx][winY] = TILE.FLOOR;
+                            setGapHeight(wx, winY, (ha + hb) / 2);
                             addWindowSill(wx, winY);
                         }
                     }
@@ -346,14 +429,21 @@ class DungeonGenerator {
                 if (gapY >= 1 && gapY <= 2 && overlapXEnd - overlapXStart >= 2) {
                     const wallStart = a.y + a.h <= b.y ? a.y + a.h : b.y + b.h;
                     const midX = Math.floor((overlapXStart + overlapXEnd) / 2);
+                    const ha = a.level || 0;
+                    const hb = b.level || 0;
                     for (let wy = wallStart; wy < wallStart + gapY; wy++) {
                         grid[midX][wy] = TILE.FLOOR;
-                        if (midX + 1 < this.gridSize - 1) grid[midX + 1][wy] = TILE.FLOOR;
+                        setGapHeight(midX, wy, ha + (hb - ha) * (wy - wallStart + 1) / (gapY + 1));
+                        if (midX + 1 < this.gridSize - 1) {
+                            grid[midX + 1][wy] = TILE.FLOOR;
+                            setGapHeight(midX + 1, wy, ha + (hb - ha) * (wy - wallStart + 1) / (gapY + 1));
+                        }
                     }
                     if (overlapXEnd - overlapXStart >= 4) {
                         const winX = overlapXStart;
                         for (let wy = wallStart; wy < wallStart + gapY; wy++) {
                             grid[winX][wy] = TILE.FLOOR;
+                            setGapHeight(winX, wy, (ha + hb) / 2);
                             addWindowSill(winX, wy);
                         }
                     }
@@ -362,11 +452,11 @@ class DungeonGenerator {
         }
     }
 
-    ensureRoomRoutes(grid, spawnRoom, rooms) {
+    ensureRoomRoutes(grid, heights, spawnRoom, rooms, roomTiles) {
         let reached = this.safeTilesFrom(grid, spawnRoom.cx, spawnRoom.cy);
         for (const room of rooms) {
             if (reached[room.cx * this.gridSize + room.cy]) continue;
-            this.digCorridor(grid, spawnRoom.cx, spawnRoom.cy, room.cx, room.cy, 1);
+            this.digCorridor(grid, heights, spawnRoom.cx, spawnRoom.cy, room.cx, room.cy, 1, spawnRoom.level || 0, room.level || 0, roomTiles);
             reached = this.safeTilesFrom(grid, spawnRoom.cx, spawnRoom.cy);
         }
     }
@@ -396,27 +486,51 @@ class DungeonGenerator {
         return reached;
     }
 
-    digCorridor(grid, x1, y1, x2, y2, width) {
+    digCorridor(grid, heights, x1, y1, x2, y2, width, h1, h2, roomTiles) {
+        if (typeof heights === 'number') {
+            // Legacy call shape digCorridor(grid, x1, y1, x2, y2, width).
+            roomTiles = h1; h2 = undefined; h1 = undefined;
+            width = y2; y2 = x2; x2 = y1; y1 = x1; x1 = heights; heights = null;
+        }
         width = Math.max(1, width || 1);
+        h1 = h1 || 0;
+        h2 = (h2 === undefined || h2 === null) ? h1 : h2;
+        // Stair corridors: heights lerp step-by-step between the rooms so
+        // every adjacent tile differs by at most one level.
+        const total = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+        let done = 0;
         let curX = x1;
         let curY = y1;
+        const setHeight = (cx, cy, h) => {
+            if (!heights) return;
+            if (cx >= 0 && cy >= 0 && cx < this.gridSize && cy < this.gridSize) {
+                heights[cy * this.gridSize + cx] = Math.max(0, Math.min(2, Math.round(h)));
+            }
+        };
         const carve = (cx, cy) => {
+            const t = total === 0 ? 1 : done / total;
+            const h = h1 + (h2 - h1) * t;
             for (let ox = 0; ox < width; ox++) {
                 for (let oy = 0; oy < width; oy++) {
                     const gx = cx + ox;
                     const gy = cy + oy;
                     if (gx >= 0 && gx < this.gridSize && gy >= 0 && gy < this.gridSize) {
                         grid[gx][gy] = 0;
+                        // Never rewrite a room floor: rooms keep their level
+                        // so corridors that cross them cannot carve cliffs.
+                        if (!roomTiles || !roomTiles[gy * this.gridSize + gx]) setHeight(gx, gy, h);
                     }
                 }
             }
         };
         while (curX !== x2) {
             carve(curX, curY);
+            done++;
             curX += (x2 > curX) ? 1 : -1;
         }
         while (curY !== y2) {
             carve(curX, curY);
+            done++;
             curY += (y2 > curY) ? 1 : -1;
         }
         carve(curX, curY);

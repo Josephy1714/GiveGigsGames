@@ -1,5 +1,6 @@
 // GraveGain3DC — Xonotic-inspired Arena FPS (Player, Auto-Battler Roguelite, RTS Squad, 3 Maps)
 import { MAPS, MAP_LIST } from './maps.js';
+import { CAMPAIGN_MAPS, OP_MISSIONS } from './maps-campaign.js';
 import { createWeaponView } from './weapon-view.js';
 import { createPlayerStats } from './player-stats.js';
 import { createBotComms } from './bot-comms.js';
@@ -113,6 +114,40 @@ function createScene() {
 
     const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
     const dirLight = new BABYLON.DirectionalLight('dir', new BABYLON.Vector3(-0.4, -1, -0.3), scene);
+    // Visuals-only accent rig: rim fill + two arena spot uplights (no gameplay effect).
+    const rimLight = new BABYLON.DirectionalLight('rim', new BABYLON.Vector3(0.5, -0.35, 0.6), scene);
+    rimLight.intensity = 0.35;
+    const spotA = new BABYLON.SpotLight('accentA', new BABYLON.Vector3(-30, 20, -30), new BABYLON.Vector3(0.35, -1, 0.35), 0.65, 2, scene);
+    spotA.intensity = 0.7;
+    spotA.range = 110;
+    const spotB = new BABYLON.SpotLight('accentB', new BABYLON.Vector3(30, 20, 30), new BABYLON.Vector3(-0.35, -1, -0.35), 0.65, 2, scene);
+    spotB.intensity = 0.55;
+    spotB.range = 110;
+    spotB.diffuse = new BABYLON.Color3(1, 0.25, 0.8);
+    const hexToColor3 = (hex) => new BABYLON.Color3(
+        parseInt(hex.slice(1, 3), 16) / 255,
+        parseInt(hex.slice(3, 5), 16) / 255,
+        parseInt(hex.slice(5, 7), 16) / 255
+    );
+    // Visuals-only decor animation state (rebuilt per map, never gameplay).
+    const decorSpinners = [];
+    let decorTime = 0;
+    let decorPulseMat = null;
+    let decorPulseBase = null;
+    scene.onBeforeRenderObservable.add(() => {
+        if (!decorSpinners.length) return;
+        const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
+        if (dt <= 0) return;
+        decorTime += dt;
+        for (const d of decorSpinners) {
+            if (d.spin) d.mesh.rotation.y += d.spin * dt;
+            if (d.bobAmp) d.mesh.position.y = d.baseY + Math.sin(decorTime * d.bobSpeed + d.phase) * d.bobAmp;
+        }
+        if (decorPulseMat && decorPulseBase) {
+            const k = 0.75 + 0.25 * Math.sin(decorTime * 2.1);
+            decorPulseMat.emissiveColor = decorPulseBase.scale(k);
+        }
+    });
 
     const camera = new BABYLON.UniversalCamera('playerCam', new BABYLON.Vector3(0, 24, -44), scene);
     camera.minZ = 0.1;
@@ -133,21 +168,21 @@ function createScene() {
             pieces.push(mesh);
             return mesh;
         };
-        const body = add(BABYLON.MeshBuilder.CreateSphere('wireframe fauna body', { diameter: 1, segments: 5 }, scene));
+        const body = add(BABYLON.MeshBuilder.CreateSphere('wireframe fauna body', { diameter: 1, segments: 8 }, scene));
         body.position.set(0, 0.05, 0);
         body.scaling.set(0.63, 0.39, 0.98);
         const head = add(BABYLON.MeshBuilder.CreatePolyhedron('wireframe fauna head', { type: 2, size: 0.47 }, scene));
         head.position.set(0, 0.18, 0.86);
         for (const side of [-1, 1]) {
-            const eye = add(BABYLON.MeshBuilder.CreateSphere('wireframe fauna eye', { diameter: 0.12, segments: 4 }, scene));
+            const eye = add(BABYLON.MeshBuilder.CreateSphere('wireframe fauna eye', { diameter: 0.12, segments: 6 }, scene));
             eye.position.set(side * 0.22, 0.28, 1.04);
             for (const fore of [-1, 1]) {
-                const leg = add(BABYLON.MeshBuilder.CreateCylinder('wireframe fauna leg', { diameterTop: 0.08, diameterBottom: 0.13, height: 0.63, tessellation: 5 }, scene));
+                const leg = add(BABYLON.MeshBuilder.CreateCylinder('wireframe fauna leg', { diameterTop: 0.08, diameterBottom: 0.13, height: 0.63, tessellation: 7 }, scene));
                 leg.position.set(side * 0.38, -0.34, fore * 0.51);
                 leg.rotation.z = side * -0.25;
             }
         }
-        const tail = add(BABYLON.MeshBuilder.CreateCylinder('wireframe fauna tail', { diameterTop: 0.035, diameterBottom: 0.18, height: 0.8, tessellation: 5 }, scene));
+        const tail = add(BABYLON.MeshBuilder.CreateCylinder('wireframe fauna tail', { diameterTop: 0.035, diameterBottom: 0.18, height: 0.8, tessellation: 7 }, scene));
         tail.position.set(0, 0.1, -0.82);
         tail.rotation.x = Math.PI / 2;
         return pieces;
@@ -182,6 +217,82 @@ function createScene() {
     rallyMarker.isPickable = false;
     rallyMarker.isVisible = false;
 
+    // Objective waypoint marker (points at the current fight during pushes).
+    const objectiveMarker = BABYLON.MeshBuilder.CreateTorus('objectiveMarker', { diameter: 3, thickness: 0.28, tessellation: 24 }, scene);
+    const objectiveMat = new BABYLON.StandardMaterial('objectiveMat', scene);
+    objectiveMat.diffuseColor = new BABYLON.Color3(0.2, 0.9, 1);
+    objectiveMat.emissiveColor = new BABYLON.Color3(0.1, 0.7, 1);
+    objectiveMarker.material = objectiveMat;
+    objectiveMarker.isPickable = false;
+    objectiveMarker.isVisible = false;
+
+    // Mission title cards (own overlay div, no dependency on other modules).
+    let missionCardEl = null;
+    let missionCardTimer = null;
+    function showMissionCard(title, sub) {
+        try {
+            if (!missionCardEl) {
+                missionCardEl = document.createElement('div');
+                missionCardEl.id = 'op-mission-card';
+                missionCardEl.style.cssText = 'position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:60;text-align:center;pointer-events:none;font-family:Verdana,sans-serif;';
+                document.body.appendChild(missionCardEl);
+            }
+            missionCardEl.innerHTML = '';
+            const t = document.createElement('div');
+            t.textContent = title;
+            t.style.cssText = 'font-size:30px;font-weight:800;letter-spacing:.12em;color:#ffd257;text-shadow:0 2px 18px rgba(0,0,0,.9);';
+            const s = document.createElement('div');
+            s.textContent = sub || '';
+            s.style.cssText = 'margin-top:6px;font-size:14px;color:#e8ecf4;text-shadow:0 1px 10px rgba(0,0,0,.9);max-width:560px;';
+            missionCardEl.appendChild(t);
+            missionCardEl.appendChild(s);
+            missionCardEl.style.display = 'block';
+            missionCardEl.style.opacity = '1';
+            missionCardEl.style.transition = 'opacity .6s';
+            if (missionCardTimer) window.clearTimeout(missionCardTimer);
+            missionCardTimer = window.setTimeout(() => { try { missionCardEl.style.opacity = '0'; } catch (_) {} }, 3600);
+        } catch (_) { /* card is garnish */ }
+    }
+    function hideMissionCard() {
+        try {
+            if (missionCardTimer) window.clearTimeout(missionCardTimer);
+            if (missionCardEl) missionCardEl.style.display = 'none';
+        } catch (_) {}
+    }
+
+    // Persistent op completion (localStorage set of mission titles).
+    const OPS_DONE_KEY = 'gg3dc_ops_done_v1';
+    function loadOpsDone() {
+        try {
+            const raw = localStorage.getItem(OPS_DONE_KEY);
+            const arr = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(arr) ? arr : []);
+        } catch (_) { return new Set(); }
+    }
+    let opsDone = loadOpsDone();
+    function markOpDone(title) {
+        try {
+            opsDone.add(title);
+            localStorage.setItem(OPS_DONE_KEY, JSON.stringify(Array.from(opsDone)));
+        } catch (_) {}
+    }
+
+    // Linear-ops extraction beacon (gold ring + rising beam).
+    const extractMarker = BABYLON.MeshBuilder.CreateTorus('extractMarker', { diameter: 4.5, thickness: 0.35, tessellation: 32 }, scene);
+    const extractMat = new BABYLON.StandardMaterial('extractMat', scene);
+    extractMat.diffuseColor = new BABYLON.Color3(1.0, 0.75, 0.2);
+    extractMat.emissiveColor = new BABYLON.Color3(1.0, 0.6, 0.1);
+    extractMarker.material = extractMat;
+    extractMarker.isPickable = false;
+    extractMarker.isVisible = false;
+    const extractBeam = BABYLON.MeshBuilder.CreateCylinder('extractBeam', { height: 30, diameterTop: 1.2, diameterBottom: 3.2, tessellation: 12 }, scene);
+    const extractBeamMat = new BABYLON.StandardMaterial('extractBeamMat', scene);
+    extractBeamMat.emissiveColor = new BABYLON.Color3(1.0, 0.7, 0.15);
+    extractBeamMat.alpha = 0.35;
+    extractBeam.material = extractBeamMat;
+    extractBeam.isPickable = false;
+    extractBeam.isVisible = false;
+
     let currentMap = MAPS[selectedMapId];
     const mapMeshes = [];
     const mapMaterials = [];
@@ -191,6 +302,8 @@ function createScene() {
         const mat = new BABYLON.StandardMaterial(name, scene);
         mat.diffuseColor = toColor3(diffuseArr);
         mat.emissiveColor = toColor3(emissiveArr);
+        mat.specularColor = new BABYLON.Color3(0.25, 0.28, 0.35);
+        mat.specularPower = 64;
         mapMaterials.push(mat);
         return mat;
     }
@@ -203,7 +316,7 @@ function createScene() {
     }
 
     function loadMap(mapId, extraBlocks = []) {
-        const nextMap = MAPS[mapId] || MAP_LIST[0];
+        const nextMap = MAPS[mapId] || CAMPAIGN_MAPS[mapId] || MAP_LIST[0];
         selectedMapId = nextMap.id;
         currentMap = extraBlocks.length ? { ...nextMap, blocks: [...nextMap.blocks, ...extraBlocks] } : nextMap;
         try { localStorage.setItem(MAP_KEY, selectedMapId); } catch { /* ignore */ }
@@ -219,8 +332,17 @@ function createScene() {
 
         hemi.diffuse = toColor3(currentMap.hemiColor);
         hemi.intensity = currentMap.hemiIntensity;
+        hemi.groundColor = toColor3(currentMap.fogColor);
         dirLight.diffuse = toColor3(currentMap.dirColor);
         dirLight.intensity = currentMap.dirIntensity;
+        dirLight.specular = new BABYLON.Color3(0.6, 0.65, 0.75);
+        // Retint the accent rig from the map accent (visuals only).
+        const accent = hexToColor3(currentMap.accent || '#00f0ff');
+        rimLight.diffuse = accent;
+        spotA.diffuse = accent;
+        const hbSpot = currentMap.halfBound || 62;
+        spotA.position.set(-hbSpot * 0.6, 20, -hbSpot * 0.6);
+        spotB.position.set(hbSpot * 0.6, 20, hbSpot * 0.6);
 
         if (currentMap.hasFloor) {
             const floor = BABYLON.MeshBuilder.CreateGround('floor', { width: currentMap.floorSize, height: currentMap.floorSize }, scene);
@@ -263,6 +385,38 @@ function createScene() {
             mapMeshes.push(cyl);
         });
 
+        // --- Visuals-only decor: non-pickable, non-colliding, disposed with the map ---
+        decorSpinners.length = 0;
+        decorPulseMat = null;
+        decorPulseBase = null;
+        const decorMat = makeMaterial('matDecor', [0.05, 0.06, 0.1], currentMap.palette.trimEmissive);
+        decorPulseBase = hexToColor3(currentMap.accent || '#00f0ff').scale(0.9);
+        decorMat.emissiveColor = decorPulseBase.clone();
+        decorPulseMat = decorMat;
+        const hbDecor = currentMap.halfBound || 62;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+            const beacon = BABYLON.MeshBuilder.CreateSphere(`decor_beacon_${sx}_${sz}`, { diameter: 0.9, segments: 8 }, scene);
+            beacon.position.set(sx * hbDecor * 0.88, 7, sz * hbDecor * 0.88);
+            beacon.material = decorMat;
+            beacon.isPickable = false;
+            mapMeshes.push(beacon);
+            decorSpinners.push({ mesh: beacon, baseY: 7, bobAmp: 0.6, bobSpeed: 1.2, phase: (sx + sz) * 1.3 });
+        }
+        const halo = BABYLON.MeshBuilder.CreateTorus('decor_halo', { diameter: 11, thickness: 0.28, tessellation: 48 }, scene);
+        halo.position.set(0, 13.5, 0);
+        halo.rotation.x = Math.PI / 2;
+        halo.material = decorMat;
+        halo.isPickable = false;
+        mapMeshes.push(halo);
+        decorSpinners.push({ mesh: halo, spin: 0.25, baseY: 13.5, bobAmp: 0.4, bobSpeed: 0.7, phase: 0 });
+        currentMap.jumpPads.forEach((pad, pi) => {
+            const beam = BABYLON.MeshBuilder.CreateCylinder(`decor_beam_${pi}`, { diameterTop: 0.45, diameterBottom: 0.9, height: 7, tessellation: 8 }, scene);
+            beam.position.set(pad.x, pad.y + 3.8, pad.z);
+            beam.material = mats.pad;
+            beam.isPickable = false;
+            mapMeshes.push(beam);
+        });
+
         updateMapSelectionUI();
     }
 
@@ -288,6 +442,8 @@ function createScene() {
     let campaignWave = 0;
     let campaignKillsLeft = 0;
     let campaignAdvanceTimer = null;
+    let awaitingExtraction = false;
+    let extractionZone = null;
     const campaignMissions = [
         {
             title: '01 · DROP ZONE', map: 'cyber_courtyard',
@@ -347,6 +503,7 @@ function createScene() {
             ]
         },
         {
+            track: 'SIM', num: 5,
             title: '05 · COLONY SHIELD', map: 'cyber_courtyard',
             briefing: 'Final readiness test: a coordinated mixed force is attacking the colony shield corridor. Rally your two companions, control the center, and keep the approach lane open.',
             objective: 'Clear the shield vanguard, then stop the converging final push.',
@@ -362,6 +519,8 @@ function createScene() {
             ]
         }
     ];
+    campaignMissions.forEach((m, i) => { if (!m.track) m.track = 'SIM'; if (!m.num) m.num = i + 1; });
+    for (const op of OP_MISSIONS) campaignMissions.push(op);
     let menuAngle = 0;
     const rallyPoint = new BABYLON.Vector3(0, 0, 0);
     const autoUpgrade = (team, key) => (mode === 'autobattler' && team === 'friendly') ? upgrades[key] : 0;
@@ -385,6 +544,39 @@ function createScene() {
     const enemies = [];
     const projectiles = [];
     const voxelDebris = [];
+    // Visual-only transient effects (hit sparks, death bursts, projectile trails).
+    // Meshes are cosmetic: they never affect damage, AI, or game rules.
+    const effects = [];
+    const effectMats = new Map();
+    function spawnFlash(position, color, size = 1, life = 0.28) {
+        const key = color.r.toFixed(2) + ',' + color.g.toFixed(2) + ',' + color.b.toFixed(2);
+        if (!effectMats.has(key)) {
+            const mat = new BABYLON.StandardMaterial('effect-flash-' + key, scene);
+            mat.emissiveColor = color;
+            mat.disableLighting = true;
+            effectMats.set(key, mat);
+        }
+        const mesh = BABYLON.MeshBuilder.CreateSphere('effect flash', { diameter: 0.5, segments: 6 }, scene);
+        mesh.position.copyFrom(position);
+        mesh.material = effectMats.get(key);
+        mesh.isPickable = false;
+        effects.push({ mesh, size, life, maxLife: life });
+        if (effects.length > 96) effects.shift().mesh.dispose();
+    }
+    function updateEffects(dt) {
+        for (let i = effects.length - 1; i >= 0; i--) {
+            const fx = effects[i];
+            fx.life -= dt;
+            if (fx.life <= 0) {
+                fx.mesh.dispose();
+                effects.splice(i, 1);
+                continue;
+            }
+            const t = 1 - fx.life / fx.maxLife;
+            const s = fx.size * (0.6 + t * 2.2);
+            fx.mesh.scaling.set(s, s, s);
+        }
+    }
     const salvage = [];
     const salvageMat = new BABYLON.StandardMaterial('salvage', scene);
     salvageMat.emissiveColor = new BABYLON.Color3(1, .72, .12);
@@ -453,6 +645,14 @@ function createScene() {
         }
         bot.voxels = bot.voxels.filter(cell => !removed.has(cell));
         while (voxelDebris.length > 128) voxelDebris.shift().cell.dispose();
+        if (bot.hp <= 0) {
+            const burstColor = bot.alien
+                ? new BABYLON.Color3(0.1, 0.9, 1)
+                : bot.team === 'friendly'
+                    ? new BABYLON.Color3(0.38, 1, 0.47)
+                    : new BABYLON.Color3(1, 0.57, 0.14);
+            spawnFlash(impact, burstColor, 2.6, 0.4);
+        }
     }
 
     function updateVoxelDebris(dt) {
@@ -568,6 +768,8 @@ function createScene() {
         projectiles.forEach(p => p.mesh.dispose());
         voxelDebris.forEach(chunk => chunk.cell.dispose());
         voxelDebris.length = 0;
+        effects.forEach(fx => fx.mesh.dispose());
+        effects.length = 0;
         salvage.forEach(item => item.mesh.dispose());
         salvage.length = 0;
         friendlies.length = 0;
@@ -729,6 +931,10 @@ function createScene() {
             campaignObjectiveEl.textContent = `Exercise ${campaignStartMission + 1} through ${campaignMissions.length} complete. You are cleared for the unknown planetfall.`;
             return;
         }
+        awaitingExtraction = false;
+        extractionZone = null;
+        extractMarker.isVisible = false;
+        extractBeam.isVisible = false;
         const mission = campaignMissions[index];
         loadMap(mission.map, mission.blocks);
         clearEntities();
@@ -736,19 +942,80 @@ function createScene() {
         friendlies.push(createBot('friendly', pickSpawn(currentMap.friendlySpawns, 1)));
         friendlies.push(createBot('friendly', pickSpawn(currentMap.friendlySpawns, 2)));
         campaignWave = 0;
-        document.getElementById('campaign-title').textContent = `LUCKYSTARSHIP 420 · SIM ${index + 1}/${campaignMissions.length} · ${mission.title}`;
+        objectiveMarker.isVisible = false;
+        try {
+            const mapDef = (typeof CAMPAIGN_MAPS !== 'undefined' && CAMPAIGN_MAPS[mission.map]) || null;
+            showMissionCard(mission.title, (mapDef && mapDef.tagline) || mission.briefing);
+        } catch (_) {}
+        const trackLabel = mission.track || 'SIM';
+        const missionNo = mission.num || (index + 1);
+        document.getElementById('campaign-title').textContent = `LUCKYSTARSHIP 420 · ${trackLabel} ${missionNo}/${trackLabel === 'OP' ? OP_MISSIONS.length : campaignMissions.length} · ${mission.title}`;
         campaignBriefingEl.textContent = mission.briefing;
         campaignObjectiveEl.textContent = mission.objective;
-        document.getElementById('mode-label').textContent = `MODE: CAMPAIGN ${index + 1}/${campaignMissions.length}`;
+        document.getElementById('mode-label').textContent = `MODE: CAMPAIGN ${trackLabel} ${missionNo}`;
         player.score = 0;
         window.setTimeout(() => {
             if (campaignActive && mode === 'player' && campaignMission === index) beginCampaignWave(0);
         }, 900);
     }
 
+    function updateObjectiveWaypoint(dt) {
+        if (!campaignActive || mode !== 'player' || awaitingExtraction) {
+            objectiveMarker.isVisible = false;
+            return;
+        }
+        let sx = 0, sz = 0, sy = 0, n = 0;
+        for (const e of enemies) {
+            if (!e || e.dead || !e.mesh) continue;
+            sx += e.mesh.position.x; sy += e.mesh.position.y; sz += e.mesh.position.z; n++;
+        }
+        if (!n) { objectiveMarker.isVisible = false; return; }
+        objectiveMarker.position.set(sx / n, sy / n + 3, sz / n);
+        objectiveMarker.rotation.y += (dt || 0.016) * 1.2;
+        objectiveMarker.isVisible = true;
+    }
+
+    function checkExtraction(dt) {
+        if (!awaitingExtraction || !extractionZone || mode !== 'player') return;
+        extractMarker.rotation.y += (dt || 0.016) * 1.6;
+        const dx = player.pos.x - extractionZone.x;
+        const dz = player.pos.z - extractionZone.z;
+        const r = extractionZone.r || 6;
+        if (dx * dx + dz * dz <= r * r) {
+            const label = (extractionZone && extractionZone.label) || 'Extraction';
+            const finished = campaignMissions[campaignMission];
+            awaitingExtraction = false;
+            extractionZone = null;
+            extractMarker.isVisible = false;
+            extractBeam.isVisible = false;
+            objectiveMarker.isVisible = false;
+            campaignObjectiveEl.textContent = `${label} reached — exfiltrating…`;
+            playSfx(660, 0.3, 'sine', 0.2);
+            playSfx(880, 0.25, 'sine', 0.15);
+            if (finished && finished.track === 'OP') {
+                markOpDone(finished.title);
+                refreshOpsMenu();
+                try { showMissionCard('OP ' + finished.num + ' COMPLETE', label + ' secured. Outstanding work, soldier.'); } catch (_) {}
+            }
+            campaignAdvanceTimer = window.setTimeout(() => {
+                if (campaignActive && mode === 'player') beginCampaignMission(campaignMission + 1);
+            }, 2200);
+        }
+    }
+
     function beginCampaignWave(index) {
         const mission = campaignMissions[campaignMission];
         if (!mission || index >= mission.waves.length) {
+            if (mission && mission.extraction) {
+                awaitingExtraction = true;
+                extractionZone = mission.extraction;
+                extractMarker.position.set(extractionZone.x, (extractionZone.y || 0) + 1, extractionZone.z);
+                extractBeam.position.set(extractionZone.x, (extractionZone.y || 0) + 15, extractionZone.z);
+                extractMarker.isVisible = true;
+                extractBeam.isVisible = true;
+                campaignObjectiveEl.textContent = `Route clear — reach EXTRACTION (${extractionZone.label || 'exit'})!`;
+                return;
+            }
             campaignObjectiveEl.textContent = 'Exercise clear · preparing the next simulator scenario…';
             campaignAdvanceTimer = window.setTimeout(() => {
                 if (campaignActive && mode === 'player') beginCampaignMission(campaignMission + 1);
@@ -841,18 +1108,36 @@ function createScene() {
     });
 
     const campaignMissionSelector = document.getElementById('campaign-mission-selector');
+    const campaignOpsSelector = document.getElementById('campaign-ops-selector');
     campaignMissions.forEach((mission, index) => {
+        if (mission.track === 'OP') return;
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'campaign-mission-btn';
         const hostiles = mission.waves.reduce((total, wave) => total + wave.soldiers + wave.wildlife, 0);
-        button.innerHTML = `<span class="campaign-mission-name">SIM ${index + 1} · ${mission.title.slice(5)}</span><span class="campaign-mission-brief">${mission.objective}</span><span class="campaign-mission-count">${mission.waves.length} pushes · ${hostiles} contacts</span>`;
+        button.innerHTML = `<span class="campaign-mission-name">SIM ${mission.num} · ${mission.title.slice(5)}</span><span class="campaign-mission-brief">${mission.objective}</span><span class="campaign-mission-count">${mission.waves.length} pushes · ${hostiles} contacts</span>`;
         button.addEventListener('click', () => startMode('campaign', index));
         campaignMissionSelector.appendChild(button);
     });
+    if (campaignOpsSelector) {
+        campaignMissions.forEach((mission, index) => {
+            if (mission.track !== 'OP') return;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'campaign-mission-btn op-mission-btn';
+            const hostiles = mission.waves.reduce((total, wave) => total + wave.soldiers + wave.wildlife, 0);
+            button.innerHTML = `<span class="campaign-mission-name">OP ${mission.num} · ${mission.title.replace(/^OP \d+ · /, '')}</span><span class="campaign-mission-brief">${mission.objective} Reach the extraction.</span><span class="campaign-mission-count">${mission.waves.length} pushes · ${hostiles} contacts · linear</span>`;
+            button.addEventListener('click', () => startMode('campaign', index));
+            campaignOpsSelector.appendChild(button);
+        });
+    }
 
     document.getElementById('menu-btn').addEventListener('click', () => {
         campaignActive = false;
+        awaitingExtraction = false;
+        extractionZone = null;
+        extractMarker.isVisible = false;
+        extractBeam.isVisible = false;
         if (campaignAdvanceTimer) window.clearTimeout(campaignAdvanceTimer);
         campaignAdvanceTimer = null;
         clearHeldInput();
@@ -1073,7 +1358,7 @@ function createScene() {
         proj.scaling.z = weapon.speed > 100 ? 5 : 2;
         proj.lookAt(origin.add(dir));
         const dmgMult = 1 + autoUpgrade(ownerTeam, 'damage') * 0.15;
-        projectiles.push({ mesh: proj, vel: dir.scale(weapon.speed), weapon, damage: weapon.damage * dmgMult * power, ownerTeam, fromPlayer, life: 2.4 });
+        projectiles.push({ mesh: proj, vel: dir.scale(weapon.speed), weapon, damage: weapon.damage * dmgMult * power, ownerTeam, fromPlayer, life: 2.4, trail: 0 });
     }
 
     const shotgunPellet = { ...WEAPONS[2], damage: WEAPONS[2].damage / 3 };
@@ -1634,6 +1919,7 @@ function createScene() {
         if (statsDialog.open) return;
         const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
         updateVoxelDebris(dt);
+        updateEffects(dt);
         if (mode === 'menu') {
             menuAngle += dt * 0.22;
             camera.position.set(Math.cos(menuAngle) * 44, 24, Math.sin(menuAngle) * 44);
@@ -1722,6 +2008,8 @@ function createScene() {
             if (phys.jumpedPad) playSfx(520, 0.16, 'sine', 0.07);
             if (phys.fellInVoid) losePlayer();
             else if (phys.hazardDmg > 0) damagePlayer(phys.hazardDmg);
+            checkExtraction(dt);
+            updateObjectiveWaypoint(dt);
 
             camera.position.set(player.pos.x, player.pos.y + PLAYER_HEIGHT, player.pos.z);
             comms.update();
@@ -1791,6 +2079,11 @@ function createScene() {
             p.vel.scaleToRef(dt, _stepVec);
             p.mesh.position.addInPlace(_stepVec);
             const prevPos = _prevPos;
+            p.trail -= dt;
+            if (p.trail <= 0) {
+                p.trail = 0.035;
+                spawnFlash(p.mesh.position, p.weapon.color, 0.45, 0.18);
+            }
 
             let hit = p.life <= 0 ||
                 (currentMap.hasFloor && p.mesh.position.y <= 0.1) ||
@@ -1848,6 +2141,7 @@ function createScene() {
                             directHitFriendly = f;
                             hit = true;
                             if (damageFriendly(f, 14, p.mesh.position)) {
+                                spawnFlash(p.mesh.position, p.weapon.color, 1.4, 0.3);
                                 p.mesh.dispose();
                                 projectiles.splice(i, 1);
                                 return;
@@ -1890,6 +2184,7 @@ function createScene() {
                             if (dist < p.weapon.splash) {
                                 const splashDmg = 14 * 0.65 * (1 - dist / p.weapon.splash);
                                 if (damageFriendly(f, splashDmg, p.mesh.position)) {
+                                    spawnFlash(p.mesh.position, p.weapon.color, 1.8, 0.32);
                                     p.mesh.dispose();
                                     projectiles.splice(i, 1);
                                     return;
@@ -1898,6 +2193,7 @@ function createScene() {
                         }
                     }
                 }
+                spawnFlash(p.mesh.position, p.weapon.color, p.weapon.splash > 0 ? 2.4 : 1.2, p.weapon.splash > 0 ? 0.36 : 0.25);
                 p.mesh.dispose();
                 projectiles.splice(i, 1);
             }

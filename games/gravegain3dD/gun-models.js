@@ -75,6 +75,11 @@ const GUN_SPECS = {
     mag: { type: 'stick', w: 0.048, h: 0.15, z: 0.02 }, grip: { tilt: 0.28, len: 0.11 },
     stock: null, sight: 'reflex', railLen: 0.22, accent: [0.99, 0.22, 0.65], tipY: 0.015, fins: 3,
   },
+  napalm: {
+    body: [0.095, 0.115, 0.34], barrel: [0.075, 0.20], shroud: null, tank: { r: 0.10, z: -0.12 },
+    mag: { type: 'hopper', w: 0.08, h: 0.09, z: 0.08 }, grip: { tilt: 0.34, len: 0.12 },
+    stock: null, sight: 'dot', railLen: 0.18, accent: [1.0, 0.42, 0.08], tipY: 0.02,
+  },
 };
 
 export function gunSpec(gunId) {

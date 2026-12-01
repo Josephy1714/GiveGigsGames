@@ -202,6 +202,54 @@
     box-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
 }
 
+/* Companion panel docks into the HUD bar flow instead of floating over the minimap */
+.hud-companion-slot {
+    min-width: 0;
+    max-width: 240px;
+    justify-content: center;
+}
+
+#ggSquadSlot #gg-squad-panel > div {
+    width: auto !important;
+    max-width: 230px;
+}
+
+/* Weapon slots ride above the bottom action row instead of overlapping it */
+#hudWeaponSlots {
+    bottom: 74px !important;
+}
+
+body.touch-enabled #hudWeaponSlots {
+    bottom: 14px !important;
+}
+
+#cineVignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(2, 2, 10, 0.38) 82%, rgba(0, 0, 0, 0.72) 100%);
+}
+
+#damageFlash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(220, 20, 30, 0.08) 40%, rgba(190, 10, 20, 0.5) 100%);
+    transition: opacity 0.09s ease-out;
+}
+
+#damageFlash.hit {
+    opacity: 1;
+    transition: none;
+}
+
+#damageFlash.critical {
+    background: radial-gradient(ellipse at center, rgba(255, 60, 60, 0.22) 30%, rgba(160, 0, 10, 0.68) 100%);
+}
+
 .desktop-bottom-row {
     display: flex;
     justify-content: space-between;

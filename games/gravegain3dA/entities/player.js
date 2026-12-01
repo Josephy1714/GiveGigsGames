@@ -56,6 +56,7 @@
             this.xpNext = 60;
             this.isDead = false;
             this.isBlocking = false;
+            this.isCharging = false;
             this.parryWindow = 0;
             this.downed = false;
             this.downTimer = 0;
@@ -144,6 +145,7 @@
             }
 
             let currentSpeed = this.speed;
+            if (this.isCharging) currentSpeed *= 0.65;
             if (this.hasPerk('swift')) currentSpeed *= 1.25;
             if (this.adrenalineTimer > 0) currentSpeed *= 1.35;
 
@@ -189,21 +191,40 @@
                 }
             }
 
-            // Jump & Vertical physics
+            // Jump & Vertical physics (humans ride a jetpack: hard launch,
+            // then hold Space to burn stamina as fuel with flame + roar).
             if (input.keys['Space'] && this.grounded) {
-                this.platVy = 280;
+                const isJet = this.race === Race.HUMAN;
+                this.platVy = isJet ? 340 : 280;
                 this.grounded = false;
+                this.jetBurning = isJet;
+                this.jetFxT = 0;
                 this.doubleJumpsLeft = this.race === Race.DWARF ? 1 : 0;
                 input.keys['Space'] = false;
-                if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.4);
+                if (window.GraveGainGame) {
+                    window.GraveGainGame.audio.playSfx('swing', isJet ? 0.7 : 1.4);
+                    if (isJet && window.GraveGainGame.cameraController) {
+                        window.GraveGainGame.cameraController.applyPunch(0.06, 0);
+                    }
+                }
             } else if (input.keys['Space'] && !this.grounded && this.race === Race.DWARF && this.doubleJumpsLeft > 0) {
                 this.platVy = 230;
                 this.doubleJumpsLeft--;
                 input.keys['Space'] = false;
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.7);
-            } else if (input.keys['Space'] && !this.grounded && this.race === Race.HUMAN && this.stamina > 5) {
-                this.platVy = Math.min(180, this.platVy + 400 * dt);
-                this.stamina = Math.max(0, this.stamina - 30 * dt);
+            } else if (input.keys['Space'] && !this.grounded && this.race === Race.HUMAN && this.stamina > 1) {
+                // Jetpack burn: strong thrust, drains fuel, spits flame.
+                this.jetBurning = true;
+                this.platVy = Math.min(200, this.platVy + 520 * dt);
+                this.stamina = Math.max(0, this.stamina - 38 * dt);
+                this.jetFxT = (this.jetFxT || 0) - dt;
+                if (this.jetFxT <= 0 && window.GraveGainGame) {
+                    this.jetFxT = 0.06;
+                    window.GraveGainGame.vfx.spawnSparks(this.x, this.y, 0xff7b00, 3);
+                    if (Math.random() < 0.4) window.GraveGainGame.vfx.spawnSparks(this.x, this.y, 0x9ca3af, 2);
+                    if (Math.random() < 0.25) window.GraveGainGame.audio.playSfx('hit', 1.6);
+                }
+                if (this.stamina <= 0) this.jetBurning = false;
             } else if (input.keys['Space'] && !this.grounded && this.race === Race.ELF && this.platVy < 0) {
                 // Elf Hover-Glide
                 this.platVy = Math.max(this.platVy, -65);
@@ -212,14 +233,22 @@
                 this.platVy = Math.min(this.platVy, -420);
             }
 
+            const groundY = (typeof this.gy === 'number') ? this.gy : 0;
+            if (!input.keys['Space']) this.jetBurning = false;
             if (!this.grounded) {
-                this.peakY = Math.max(this.peakY || 0, this.yElevation);
+                this.peakY = Math.max(this.peakY || 0, this.yElevation - groundY);
                 this.platVy -= 750 * dt;
                 this.yElevation += this.platVy * dt;
-                if (this.yElevation <= 0) {
-                    this.yElevation = 0;
+                if (this.yElevation <= groundY) {
+                    this.yElevation = groundY;
                     this.platVy = 0;
                     this.grounded = true;
+                    if (this.jetBurning && window.GraveGainGame) {
+                        this.jetBurning = false;
+                        window.GraveGainGame.vfx.spawnSparks(this.x, this.y, 0xff7b00, 8);
+                        window.GraveGainGame.audio.playSfx('hit', 0.7);
+                        window.GraveGainGame.combatText.spawnText(this.x, 22, this.y, 'TOUCHDOWN', 'block');
+                    }
                     if (this.race === Race.ORC && this.peakY > 35 && window.GraveGainGame) {
                         window.GraveGainGame.dealAoEDamage(this.x, this.y, 130, 28, 'stomp');
                         window.GraveGainGame.combatText.spawnText(this.x, 22, this.y, 'ORC STOMP!', 'crit');
@@ -229,6 +258,11 @@
             }
 
             physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap);
+            if (this.grounded && typeof this.gy === 'number') {
+                // Ride stair terrain smoothly instead of popping between levels.
+                this.yElevation += (this.gy - this.yElevation) * Math.min(1, dt * 14);
+                if (Math.abs(this.yElevation - this.gy) < 0.5) this.yElevation = this.gy;
+            }
         }
 
         addTempHp(amt) {
@@ -313,6 +347,9 @@
                 window.GraveGainGame.cameraController.applyShake(Math.min(14, 4 + dmg * 0.15));
                 window.GraveGainGame.audio.playSfx('hit', 0.8);
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `-${Math.round(dmg)}`, 'player-dmg');
+                if (typeof window.GraveGainGame.flashDamage === 'function') {
+                    window.GraveGainGame.flashDamage(this.hp < this.maxHp * 0.3);
+                }
             }
 
             if (this.hp <= 0 && !this.wounded && !this.isDead) {

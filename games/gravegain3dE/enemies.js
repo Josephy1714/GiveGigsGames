@@ -69,3 +69,35 @@ export function bossOf(enemies) {
 export function enemyLabel(id) {
   return enemyKinds[id]?.label || id.replaceAll('-', ' ');
 }
+
+// Follower pets: rare companions from wild kills, bosses, and skilling.
+// Pure data plus the unlock helper; wilderness.js owns movement and saving.
+export const PETS = [
+  { id: 'tomb-spider', name: 'Skitter', source: 'wild', rate: 1 / 100 },
+  { id: 'grave-wolf', name: 'Fang', source: 'wild', rate: 1 / 150 },
+  { id: 'spore-bat', name: 'Squeaks', source: 'skilling', rate: 1 / 300 },
+  { id: 'dwarven-thane', name: 'Mini Thane', source: 'boss', rate: 1 / 25 },
+  { id: 'mire-beast', name: 'Boglet', source: 'boss', rate: 1 / 25 },
+  { id: 'void-overlord', name: 'Imp', source: 'boss', rate: 1 / 25 },
+  { id: 'necro-titan', name: 'Tiny Titan', source: 'boss', rate: 1 / 25 }
+];
+
+export function petById(id) {
+  return PETS.find(pet => pet.id === id) || null;
+}
+
+export function unlockPet(world, petId) {
+  const spec = petById(petId);
+  const wd = world?.wilderness;
+  if (!spec || !wd) return null;
+  wd.petsUnlocked = Array.isArray(wd.petsUnlocked) ? wd.petsUnlocked : [];
+  if (wd.petsUnlocked.includes(petId)) return null;
+  wd.petsUnlocked.push(petId);
+  if (!wd.pet) wd.pet = { id: petId };
+  if (world.chronicle) world.chronicle.revision++;
+  return spec;
+}
+
+export function petJoinText(spec) {
+  return `${spec.name} the ${enemyLabel(spec.id).toLowerCase()} has taken a liking to you!`;
+}

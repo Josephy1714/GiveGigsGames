@@ -24,6 +24,7 @@
             this.speed = typeData.speed;
             this.elite = !!typeData.elite;
             this.yElevation = typeData.elevation || 0;
+            this.gy = 0; // Terrace ground offset (3dA pattern; refreshed on move).
             this.isLookout = !!typeData.isLookout;
             this.grounded = true;
             this.arenaPursuer = !!typeData.arenaPursuer;
@@ -116,6 +117,13 @@
                 const jaw = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 6), boneMat);
                 jaw.position.set(0, -5, 1);
                 this.skull.add(jaw);
+                // Visual-only dressing: fangs + brow spikes on the skull rig.
+                [-1.8, 1.8].forEach(px => {
+                    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.2, 5), boneMat);
+                    fang.position.set(px, -2.4, 3.2);
+                    fang.rotation.x = Math.PI;
+                    this.skull.add(fang);
+                });
 
                 const le = new THREE.Mesh(new THREE.SphereGeometry(1.0, 6, 6), eyeMat);
                 le.position.set(-2, 1, 4.2);
@@ -179,6 +187,24 @@
                 const re = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 6), eyeMat);
                 re.position.set(1.8, 1, 3.1);
                 this.skull.add(re);
+                // Visual-only dressing: brow ridge, teeth + eye-glow sprite.
+                const brow = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.1, 1.2), boneMat);
+                brow.position.set(0, 2.2, 2.8);
+                this.skull.add(brow);
+                [-1.2, 0, 1.2].forEach(px => {
+                    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.4, 0.6), boneMat);
+                    tooth.position.set(px, -3.2, 2.9);
+                    this.skull.add(tooth);
+                });
+                try {
+                    if (ProceduralTextures && ProceduralTextures.createGlowSprite) {
+                        const css = '#' + Number(eyeColor).toString(16).padStart(6, '0');
+                        const eyeGlow = ProceduralTextures.createGlowSprite(css);
+                        eyeGlow.position.set(0, 1, 4.6);
+                        eyeGlow.scale.set(7, 7, 1);
+                        this.skull.add(eyeGlow);
+                    }
+                } catch (_) {}
 
                 // Place the pivots at the hips and shoulders.
                 const limb = (parent, x, y, width, length) => {
@@ -195,6 +221,22 @@
                 this.leftArm = limb(this.torso, -6, 8.5, 2, 11);
                 this.rightArm = limb(this.torso, 6, 8.5, 2, 11);
 
+                // Visual-only dressing: rib slats, belt + claw tips (no hitbox change).
+                [-3.4, -1.1, 1.1, 3.4].forEach(py => {
+                    const rib = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.9, 5.4), boneMat);
+                    rib.position.set(0, py - 2, 0);
+                    this.torso.add(rib);
+                });
+                const belt = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.6, 5.6), trimMat);
+                belt.position.set(0, -6.4, 0);
+                this.torso.add(belt);
+                [this.leftArm, this.rightArm].forEach(arm => {
+                    if (!arm) return;
+                    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 5), trimMat);
+                    claw.position.set(0, -12.2, 0);
+                    claw.rotation.x = Math.PI;
+                    arm.add(claw);
+                });
                 // Variant headgear / accessories (THREE r128 primitives only)
                 this.applyVariantHeadgear(typeData, style, trimMat, eyeMat);
                 if (this.armorMax > 0) {
@@ -600,7 +642,9 @@
                 }
             }
 
-            this.group3d.position.set(this.x, this.yElevation, this.y);
+            // Render at the higher of the arena platform height and the
+            // terrace ground offset so enemies stand on raised room floors.
+            this.group3d.position.set(this.x, Math.max(this.yElevation, this.gy || 0), this.y);
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
         }
 
@@ -631,6 +675,7 @@
             this.weaponData = weaponData ? { ...weaponData } : null;
             this.foodData = foodData ? { ...foodData } : null;
             this.elevation = 0;
+            this.gy = 0; // Terrace ground offset (3dA pattern; refreshed below).
             this.pickupDelay = 0;
             this.radius = 12;
             this.pulse = Math.random() * Math.PI;
@@ -705,6 +750,13 @@
         }
 
         update(dt, player, range) {
+            // Terrace ground offset (3dA loot pattern): loot never moves via
+            // physics, so refresh the offset directly from the dungeon floor.
+            try {
+                const tilemap = window.GraveGainGame && window.GraveGainGame.dungeon;
+                const PC = window.GraveGainPhysicsController;
+                if (tilemap && PC && PC.groundHeightAt) this.gy = PC.groundHeightAt(tilemap, this.x, this.y);
+            } catch (_) { /* flat fallback */ }
             this.pulse += 5 * dt;
             if (this.weaponModel) {
                 this.weaponModel.position.y = this.weaponModel.userData.baseY + Math.sin(this.pulse) * 0.65;
@@ -719,7 +771,10 @@
             }
             if (this.rarityRing) this.rarityRing.rotation.y = this.pulse * (0.2 + this.rarityLevel * 0.08);
             this.pickupDelay = Math.max(0, this.pickupDelay - dt);
-            if (this.pickupDelay > 0 || this.elevation > 0 || Math.abs(player.yElevation - this.elevation) > 14) return;
+            // Ground loot rests on the terrace floor; arena drops keep their
+            // drop height. Either way the loot rides the higher of the two.
+            const baseY = Math.max(this.elevation || 0, this.gy || 0);
+            if (this.pickupDelay > 0 || this.elevation > 0 || Math.abs(player.yElevation - baseY) > 14) return;
 
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
             if (dist < range) {
@@ -727,7 +782,7 @@
                 const pullSpeed = 340 * dt;
                 this.x += Math.cos(angle) * pullSpeed;
                 this.y += Math.sin(angle) * pullSpeed;
-                this.group3d.position.set(this.x, 0, this.y);
+                this.group3d.position.set(this.x, this.gy || 0, this.y);
             }
         }
 

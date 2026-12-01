@@ -2,13 +2,13 @@ import { Color3, Color4, DirectionalLight, Engine, HemisphericLight, MeshBuilder
 import { buildLandscape } from './landscape.js';
 import { createModelLibrary } from './models.js';
 import { createWorld, distance, encounterIndex, heightAt, maxHealth, races, stepWorld } from './simulation.js';
-import { chapters } from './campaign.js';
+import { chapters, questPoints } from './campaign.js';
 import { PLACES, REGION_AIR, regionOf } from './world.js';
 import { canFight, equipItem, gearDamage, isSafe, items, itemWeight, itemWorth, sellItem, slots, townAt, transferBank, unequipItem } from './loot.js';
 import { createRealmClient } from './realm-client.js';
 import { atlasPlaces, createAtlas, createAtlasPanel, waypointBearing } from './atlas.js';
 import { createAudio } from './audio.js';
-import { enemyAction, enemyGear, enemyKinds, enemyModelId, bossOf, enemyLabel } from './enemies.js';
+import { PETS, enemyAction, enemyGear, enemyKinds, enemyModelId, bossOf, enemyLabel } from './enemies.js';
 import { BAR, SKILLS, SPIRIT_MAX } from './skills.js';
 import {
   MATERIALS, RECIPES, attachProfessions, canCraft, craftRecipe, gatherNode,
@@ -19,13 +19,13 @@ import {
   spendTalent, talentMods, talentsSave
 } from './talents.js';
 import {
-  WORLD_BOSSES, assignSlayerTask, attachWilderness, nearestEngagedFoe,
+  WORLD_BOSSES, assignSlayerTask, attachWilderness, nearestEngagedFoe, setActivePet, skipSlayerTask,
   stepWilderness, triggerWorldEvent, wildernessSave
 } from './wilderness.js';
 import {
   ACHIEVEMENTS, CONTRACTS, DUNGEONS, TITLES, achievementPoints, activitiesSave,
-  atClueSpot, attachActivities, checkAchievements, claimClue, completeContract,
-  currentClueTarget, digClue, setTitle, startDungeon, stepDungeon, unlockedTitles
+  atClueSpot, attachActivities, checkAchievements, claimClue, claimDaily, completeContract,
+  currentClueTarget, dailyChallenge, dailyProgress, dailyText, digClue, setTitle, startDungeon, stepDungeon, unlockedTitles
 } from './activities.js';
 import {
   attachChronicle, chronicleAfter, chronicleBefore, chronicleInput, chronicleSave, coachLine, codexEntries,
@@ -382,6 +382,8 @@ function boot() {
   const foeHp = new Map();
   const wildModels = new Map();
   const dungeonModels = new Map();
+  const petModels = new Map();
+  const travelerModels = new Map();
   const skillbar = byId('skillbar');
   const skillSlots = BAR.map(entry => {
     const skill = SKILLS.find(s => s.id === entry.id);
@@ -661,10 +663,16 @@ function boot() {
       respecTalents(world);
     } else if (act === 'slayer') {
       assignSlayerTask(world);
+    } else if (act === 'slayer-skip') {
+      skipSlayerTask(world);
+    } else if (act === 'pet-dismiss') {
+      setActivePet(world, null);
+    } else if (act.startsWith('pet-call:')) {
+      setActivePet(world, act.slice(9));
     } else if (act.startsWith('dungeon:')) {
       if (startDungeon(world, act.slice(8), true)) panel = '';
-    } else if (act === 'clue-claim') {
-      claimClue(world);
+    } else if (act === 'clue-claim' || act.startsWith('clue-claim:')) {
+      claimClue(world, act.includes(':') ? act.slice('clue-claim:'.length) : 'easy');
     } else if (act === 'clue-dig') {
       digClue(world);
       checkAchievements(world);
@@ -675,6 +683,8 @@ function boot() {
       setTitle(world, act.slice(6));
     } else if (act === 'world-event') {
       triggerWorldEvent(world);
+    } else if (act === 'daily-claim') {
+      claimDaily(world);
     } else if (act.startsWith('open:')) {
       panel = act.slice(5);
       panelStamp = '';
@@ -1136,14 +1146,30 @@ function boot() {
       if (!world.activities || !world.wilderness) para('Activities belong to the single-player chronicle.');
       else {
         const ev = world.wilderness.event;
+        heading('Daily Challenge');
+        const daily = dailyChallenge(world);
+        para(`Today: ${dailyText(daily)} — ${dailyProgress(world)}/${daily.need}${daily.done ? ' (claimed)' : ''}.`);
+        if (!daily.done && dailyProgress(world) >= daily.need) act('daily-claim', 'Claim Daily Reward');
+
         heading('Active World Event');
         para(ev ? `${ev.name}: ${ev.desc}${ev.goalKills ? ` (${ev.progress}/${ev.goalKills})` : ''} — ${Math.ceil(ev.remaining)}s remaining` : 'No event active.');
         act('world-event', 'Rotate World Event');
 
         heading('Slayer Task');
         const sl = world.wilderness.slayer;
+        para(`Streak ${world.wilderness.slayerStreak || 0} · ${world.wilderness.slayerPoints || 0} points (every 10th task pays 150).`);
         para(sl ? `Slay ${sl.label}: ${sl.done}/${sl.count} (+${sl.reward} moonstone, +${sl.xp} Slayer XP)` : `No active task (${world.wilderness.slayerCompleted} completed).`);
         act('slayer', sl ? 'Check Slayer Task' : 'Take Slayer Task');
+        if (sl && (world.wilderness.slayerPoints || 0) >= 30) act('slayer-skip', 'Skip Task (30 pts)');
+
+        heading('Pets');
+        const pets = world.wilderness?.petsUnlocked || [];
+        const activePet = world.wilderness?.pet;
+        para(activePet ? `${PETS.find(p => p.id === activePet.id)?.name || 'Pet'} follows you.` : pets.length ? 'Your pets are waiting.' : 'No pets yet — rare followers join from wild kills, bosses, and skilling.');
+        for (const id of pets) {
+          if (id !== activePet?.id) act('pet-call:' + id, 'Call ' + (PETS.find(p => p.id === id)?.name || id));
+        }
+        if (activePet) act('pet-dismiss', 'Dismiss');
 
         heading('Wave Dungeons (3 Waves + Boss)');
         for (const dg of DUNGEONS) {
@@ -1154,11 +1180,15 @@ function boot() {
         heading('RuneScape Clue Scroll (Treasure Trail)');
         const clue = currentClueTarget(world);
         if (clue) {
-          para(`Step ${clue.step + 1}/2: ${clue.riddle} (${Math.ceil(distance(world.player, clue))}m away)`);
+          const total = world.activities.clue?.steps?.length ?? 2;
+          para(`Step ${clue.step + 1}/${total}: ${clue.riddle} (${Math.ceil(distance(world.player, clue))}m away)`);
           if (atClueSpot(world)) act('clue-dig', 'Dig Treasure Spot!');
         } else {
-          para(`Clues solved: ${world.activities.cluesSolved}. Claim a 2-step Treasure Trail for rare gear & moonstone.`);
-          act('clue-claim', 'Claim Clue Scroll');
+          const qp = questPoints(world);
+          para(`Clues solved: ${world.activities.cluesSolved}. Easy pays 45+ moonstone; Hard needs 3 QP and pays 100+; Master needs 8 QP and pays 175+.`);
+          act('clue-claim:easy', 'Claim Easy Clue Scroll');
+          if (qp >= 3) act('clue-claim:hard', 'Claim Hard Clue Scroll');
+          if (qp >= 8) act('clue-claim:master', 'Claim Master Clue Scroll');
         }
 
         heading('Town Supply Contracts');
@@ -1199,6 +1229,20 @@ function boot() {
       const mood = index % 4 === 0 ? 'crouch' : index % 4 === 1 ? 'walk' : index % 4 === 2 ? 'idle' : 'block';
       model.animate(time * (.85 + index * .03) + index, mood);
     }
+    for (const traveler of world?.travelers || []) {
+      let model = travelerModels.get(traveler.id);
+      if (!model) {
+        model = buildModel('gg-race-' + traveler.race);
+        model.root.position.set(traveler.x, heightAt(traveler.x, traveler.z), traveler.z);
+        ensureShadow(model, 1);
+        castShadow(model);
+        travelerModels.set(traveler.id, model);
+      }
+      model.root.setEnabled(playing);
+      model.root.position.set(traveler.x, heightAt(traveler.x, traveler.z), traveler.z);
+      model.root.rotation.y = traveler.yaw || 0;
+      model.animate(time * .9, 'walk');
+    }
     victoryT = Math.max(0, victoryT - dt);
     if (playing && !panel) {
       accumulator += dt;
@@ -1222,6 +1266,7 @@ function boot() {
     for (const ring of extraWarnings) ring.setEnabled(false);
     for (const model of wildModels.values()) model.root.setEnabled(false);
     for (const model of dungeonModels.values()) model.root.setEnabled(false);
+    for (const model of petModels.values()) model.root.setEnabled(false);
     updateSites(time, world?.chapter ?? 0, skyPhase, world);
     const skyMix = 1 - Math.exp(-dt * 2.5);
     const skyTarget = phases[skyPhase];
@@ -1411,6 +1456,12 @@ function boot() {
       }
       if (world.dungeon?.active && world.dungeon.enemies?.length) {
         renderExtra(dungeonModels, 'd:' + world.dungeon.id + ':' + world.dungeon.wave + ':', world.dungeon.enemies, 'dungeon');
+      }
+      const pet = world.wilderness?.pet;
+      if (playing && pet && pet.x !== undefined) {
+        const model = pooledModel(petModels, 'pet:' + pet.id, { id: pet.id, scale: .55 });
+        model.root.setEnabled(true);
+        pose(model, { id: pet.id, x: pet.x, z: pet.z, yaw: pet.yaw || 0, hurt: 0 }, pet.moving ? 'move' : 'idle', time, dt, { scale: .55, shadow: .8 });
       }
       camBob += ((player.moving ? .12 : 0) - camBob) * Math.min(1, dt * 6);
       shakeT = Math.max(0, shakeT - dt * 2.4);

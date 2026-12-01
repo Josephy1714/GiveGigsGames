@@ -433,6 +433,60 @@ class ProceduralTextures {
         return sprite;
     }
 
+    // Cross-flare muzzle flash sprite: hot white core, colored mid-glow,
+    // and four short streaks so gunfire reads as a star pop, not a blob.
+    // Returns a THREE.Sprite (additive); .material.map holds the CanvasTexture.
+    static createMuzzleFlashSprite(color = '#ffc15a', size = 128) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const c = size / 2;
+        const grad = ctx.createRadialGradient(c, c, 1, c, c, c);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.22, '#ffffff');
+        grad.addColorStop(0.4, color);
+        grad.addColorStop(0.7, 'rgba(0,0,0,0.35)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        // Four flare streaks (additive light bars).
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.55;
+        const arm = size * 0.06;
+        ctx.fillRect(c - arm / 2, size * 0.06, arm, size * 0.88);
+        ctx.fillRect(size * 0.06, c - arm / 2, size * 0.88, arm);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        const tex = new THREE.CanvasTexture(canvas);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(30, 30, 1);
+        return sprite;
+    }
+
+    // Small diamond hit-flash sprite for melee / impact frames.
+    // Returns a THREE.Sprite (additive).
+    static createHitFlashSprite(color = '#fff6e0', size = 96) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const c = size / 2;
+        const grad = ctx.createRadialGradient(c, c, 1, c, c, c);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.35, color);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(canvas);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(22, 22, 1);
+        return sprite;
+    }
+
     // Glowing rune circle, intended as emissiveMap / overlay decal.
     static createEmissiveRuneTexture(size = 256) {
         const canvas = document.createElement('canvas');

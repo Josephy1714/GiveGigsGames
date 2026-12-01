@@ -1,9 +1,10 @@
 import { chapters, questPointTotal, questPoints } from './campaign.js';
-import { levelForXp } from './professions.js';
+import { SKILLS_RS, levelForXp } from './professions.js';
+import { WORLD_BOSSES } from './wilderness.js';
 import { distance } from './geometry.js';
 import { gearDamage, gearHaste, isSafe, items, sellItem, townAt, towns } from './loot.js';
 import { STOCK } from './items.js';
-import { PLACES, REGIONS, placeById, regionOf } from './world.js';
+import { PLACES, REGIONS, REGION_TUNES, TRAVEL_ROUTES, placeById, regionOf } from './world.js';
 import { FIREWOOD_ORDER, RAW_FISH, SKILL_IDS, SKILL_NAMES, SMITH_ORDER, SPOTS, addXp, nearestFire, nearestSpot, skillLevel, tryCook, tryGather } from './skilling.js';
 import { advanceEnemies, applyDamage, maxHealth, races, respawn } from './simulation.js';
 
@@ -72,6 +73,9 @@ export function attachChronicle(world, saved = {}) {
       : ['Three Roads'],
     seenRegions: Array.isArray(saved?.seenRegions)
       ? saved.seenRegions.filter(id => REGIONS.some(region => region.id === id)).slice(0, 8)
+      : [],
+    tunes: Array.isArray(saved?.tunes)
+      ? saved.tunes.filter(id => Object.values(REGION_TUNES).some(tune => tune.id === id)).slice(0, 8)
       : [],
     skills: Object.fromEntries(SKILL_IDS.map(id => [id, Math.max(0, saved?.skills?.[id] | 0)])),
     shrines: [0, 1, 2, 3].map(index => saved?.shrines?.[index] ? 1 : 0),
@@ -198,6 +202,14 @@ export function chronicleAfter(world, before, dt, input = {}) {
     chronicle.events.push('travel');
     chronicle.revision++;
     if (!noted) say('You enter the ' + region.name + '. ' + region.blurb);
+    const tune = REGION_TUNES[region.id];
+    if (tune && !chronicle.tunes.includes(tune.id)) {
+      chronicle.tunes.push(tune.id);
+      chronicle.events.push('tune');
+      chronicle.revision++;
+      const fanfare = ' Music unlocked: ' + tune.title + ' (' + chronicle.tunes.length + '/' + REGIONS.length + ').';
+      say(world.notice + fanfare);
+    }
   }
 
   const at = id => {
@@ -237,6 +249,7 @@ export function chronicleAfter(world, before, dt, input = {}) {
   else if (chronicle.coach === 1 && (input.attack || input.dodge || input.special)) chronicle.coach = 2;
   else if (chronicle.coach === 2 && world.player.attack > before.attack) chronicle.coach = 3;
   else if (chronicle.coach === 3 && (input.bank || input.craft || chronicle.seenTowns.length > 1)) chronicle.coach = 4;
+  stepTravelers(world, dt);
 
   if (chronicle.speaker) {
     const speaker = npcs.find(npc => npc.id === chronicle.speaker);
@@ -419,6 +432,26 @@ export function journalEntries(world) {
     { title: 'Bell and oak', detail: chronicle.quests.bells === 'done' ? 'The Drowned Bell and the Hollow Oak are both mapped.' : 'Map the Drowned Bell north-west and the Hollow Oak north-east.', state: chronicle.quests.bells },
     { title: 'Quarry kin', detail: chronicle.quests.kin === 'done' ? 'Korv and Sable compared stone and seed.' : 'Speak with Korv Anvil at Iron Hearth and Sable Thorn at Grovewatch.', state: chronicle.quests.kin }
   );
+  const slain = world.wilderness?.bossSlain || {};
+  const bossBits = WORLD_BOSSES.map(b => `${b.name} ${slain[b.id] ? '✓' : '·'}`);
+  bossBits.push(world.complete ? 'Bone Goliath ✓' : 'Bone Goliath ·');
+  const bossesDone = WORLD_BOSSES.filter(b => slain[b.id]).length + (world.complete ? 1 : 0);
+  const capes = SKILLS_RS.filter(s => (world.professions?.bag?.['cape_' + s.id] || 0) > 0).map(s => s.name);
+  const tunes = chronicle.tunes || [];
+  const clues = world.activities?.cluesSolved || 0;
+  const dungeons = world.activities?.dungeonClears || 0;
+  const slayerDone = world.wilderness?.slayerCompleted || 0;
+  const slayerStreak = world.wilderness?.slayerStreak || 0;
+  const complete = bossesDone === 4 && capes.length === 8 && tunes.length === 6;
+  rows.push(
+    { title: 'Collection log', detail: `${bossesDone}/4 bosses · ${capes.length}/8 capes · ${tunes.length}/6 tunes`, state: complete ? 'done' : 'open' },
+    { title: 'Bosses', detail: bossBits.join(' · '), state: bossesDone === 4 ? 'done' : 'open' },
+    { title: 'Master capes', detail: capes.length ? capes.join(', ') : 'No 99s yet — the capes wait.', state: capes.length ? 'done' : 'open' },
+    { title: 'Melodies', detail: tunes.length ? `${tunes.length}/6 unlocked` : 'Walk each land to learn its song.', state: tunes.length === 6 ? 'done' : 'open' },
+    { title: 'Treasure trails', detail: `${clues} casket${clues === 1 ? '' : 's'} unearthed.`, state: clues > 0 ? 'done' : 'open' },
+    { title: 'Slayer record', detail: `${slayerDone} tasks done · streak ${slayerStreak}.`, state: slayerDone > 0 ? 'done' : 'open' },
+    { title: 'Dungeons', detail: `${dungeons} wave dungeon${dungeons === 1 ? '' : 's'} cleared.`, state: dungeons > 0 ? 'done' : 'open' }
+  );
   return rows;
 }
 
@@ -577,6 +610,41 @@ export function sideGoal(world) {
   }
   if (world.complete && chronicle.quests.pilgrimage !== 'done') return 'Walk all four shrines once more';
   return chronicle.mount ? 'Mounted · ' + mounts[chronicle.mount].name : '';
+}
+
+// Road travelers: walkers pacing TRAVEL_ROUTES back and forth. Runtime state
+// lives on the world (never saved); main.js renders each entry every frame.
+export function stepTravelers(world, dt) {
+  if (!world.travelers) {
+    world.travelers = TRAVEL_ROUTES.map(route => ({
+      id: route.id, race: route.race, speed: route.speed,
+      x: route.path[0][0], z: route.path[0][1], leg: 0, dir: 1, yaw: 0
+    }));
+  }
+  for (const t of world.travelers) {
+    const route = TRAVEL_ROUTES.find(r => r.id === t.id);
+    if (!route || route.path.length < 2) continue;
+    let target = t.leg + t.dir;
+    if (target < 0 || target >= route.path.length) {
+      t.dir *= -1;
+      target = t.leg + t.dir;
+      if (target < 0 || target >= route.path.length) continue;
+    }
+    const dx = route.path[target][0] - t.x;
+    const dz = route.path[target][1] - t.z;
+    const d = Math.hypot(dx, dz);
+    const step = t.speed * Math.max(0, dt);
+    if (d <= step) {
+      t.x = route.path[target][0];
+      t.z = route.path[target][1];
+      t.leg = target;
+    } else {
+      t.x += dx / d * step;
+      t.z += dz / d * step;
+      t.yaw = Math.atan2(dx, dz);
+    }
+  }
+  return world.travelers;
 }
 
 export function coachLine(world) {

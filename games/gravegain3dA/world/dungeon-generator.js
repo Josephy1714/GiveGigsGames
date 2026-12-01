@@ -13,6 +13,12 @@
     //   scene.fog.color/density <- fogColor/fogDensity,
     //   scene.background        <- fogColor,
     //   ambientLight.color      <- ambientColor.
+    // Per-theme height variance: maxLevel caps how high rooms may terrace
+    // (flat ship decks / sewers vs two-level crypts), tierDivisor stretches
+    // how many rooms share each terrace along the connection chain (higher
+    // = gentler slopes, 1 = steep vault climb). Caps stay <= 2 so the
+    // relaxation pass below always converges (a corridor tile's open
+    // neighbors then span at most 2 and one level always bridges them).
     var THEMES = {
         metallic_ship: {
             roomBonus: 2,
@@ -20,6 +26,7 @@
             hazards: [8, 8, 2],
             graveHazards: [8],
             corridorWidth: [1, 2],
+            terrain: { maxLevel: 1, tierDivisor: 2 },
             atmosphere: { fogColor: 0x0a1628, fogDensity: 0.0028, ambientColor: 0x4a6fa5 }
         },
         elven_grove: {
@@ -28,6 +35,7 @@
             hazards: [2, 5, 2],
             graveHazards: [2, 5],
             corridorWidth: [1, 2],
+            terrain: { maxLevel: 2, tierDivisor: 3 },
             atmosphere: { fogColor: 0x06231c, fogDensity: 0.0032, ambientColor: 0x2dd4bf }
         },
         dwarven_vault: {
@@ -36,6 +44,7 @@
             hazards: [4, 9, 4],
             graveHazards: [4],
             corridorWidth: [2, 2],
+            terrain: { maxLevel: 2, tierDivisor: 1 },
             atmosphere: { fogColor: 0x2a1206, fogDensity: 0.0030, ambientColor: 0xf59e0b }
         },
         orc_wastes: {
@@ -44,6 +53,7 @@
             hazards: [6, 9, 6],
             graveHazards: [6, 9],
             corridorWidth: [1, 2],
+            terrain: { maxLevel: 2, tierDivisor: 2 },
             atmosphere: { fogColor: 0x2b0d0d, fogDensity: 0.0034, ambientColor: 0xef4444 }
         },
         toxic_catacombs: {
@@ -52,6 +62,7 @@
             hazards: [3, 3, 2],
             graveHazards: [3],
             corridorWidth: [1, 1],
+            terrain: { maxLevel: 1, tierDivisor: 2 },
             atmosphere: { fogColor: 0x0b2b12, fogDensity: 0.0042, ambientColor: 0x22c55e }
         },
         stone_crypt: {
@@ -60,6 +71,7 @@
             hazards: [7, 2],
             graveHazards: [7, 7, 2],
             corridorWidth: [1, 2],
+            terrain: { maxLevel: 2, tierDivisor: 2 },
             atmosphere: { fogColor: 0x0f1a24, fogDensity: 0.0033, ambientColor: 0x6b8299 }
         },
         citadel_darkness: {
@@ -68,6 +80,7 @@
             hazards: [7, 4, 9],
             graveHazards: [7, 4],
             corridorWidth: [2, 3],
+            terrain: { maxLevel: 2, tierDivisor: 2 },
             atmosphere: { fogColor: 0x150826, fogDensity: 0.0038, ambientColor: 0x8b5cf6 }
         }
     };
@@ -109,13 +122,17 @@ class DungeonGenerator {
     constructor() {
         this.gridSize = 70;
         this.tileSize = 48;
+        this.stepH = 24;
     }
 
     generate(floorNum, theme) {
         theme = resolveTheme(theme);
         var cfg = THEMES[theme];
         var grid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(1));
+        // Per-tile height levels (0 = ground). Int8Array indexed [y * gridSize + x].
+        var heights = new Int8Array(this.gridSize * this.gridSize);
         const rooms = [];
+        const roomTiles = new Uint8Array(this.gridSize * this.gridSize);
         const roomCount = 10 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
 
         for (let i = 0; i < roomCount; i++) {
@@ -138,11 +155,13 @@ class DungeonGenerator {
                 else if (i === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
                 else rType = pickWeighted(cfg.roomWeights);
 
-                rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType });
+                rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType, level: 0 });
 
                 for (let rx = x; rx < x + w; rx++) {
                     for (let ry = y; ry < y + h; ry++) {
                         grid[rx][ry] = 0;
+                        heights[ry * this.gridSize + rx] = 0;
+                        roomTiles[ry * this.gridSize + rx] = 1;
                     }
                 }
             }
@@ -153,10 +172,74 @@ class DungeonGenerator {
             rooms[rooms.length - 1].type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
         }
 
+        // Terraced layout: rooms rise along the connection chain away from
+        // spawn so stair corridors climb between levels. The final room sits
+        // high for a dramatic boss / exit approach. Per-theme terrain sets
+        // the cap (maxLevel) and how many rooms share each terrace
+        // (tierDivisor; higher = gentler slopes).
+        const terrain = cfg.terrain || { maxLevel: 2, tierDivisor: 2 };
+        const maxLevel = Math.max(1, terrain.maxLevel || 2);
+        const tierDivisor = Math.max(1, terrain.tierDivisor || 2);
+        const tierSize = Math.max(1, ((rooms.length - 1) / maxLevel) * (tierDivisor / 2));
+        for (let i = 0; i < rooms.length; i++) {
+            let level = Math.min(maxLevel, Math.floor(i / tierSize));
+            if (i === rooms.length - 1 && rooms.length >= 6) level = maxLevel;
+            if (i === 0) level = 0;
+            rooms[i].level = level;
+            const rm = rooms[i];
+            for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
+                for (let ry = rm.y; ry < rm.y + rm.h; ry++) {
+                    heights[ry * this.gridSize + rx] = level;
+                }
+            }
+        }
+
         var widthRange = cfg.corridorWidth || [1, 1];
         for (let i = 0; i < rooms.length - 1; i++) {
             var cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
-            this.digCorridor(grid, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw);
+            this.digCorridor(grid, heights, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw, rooms[i].level || 0, rooms[i + 1].level || 0, roomTiles, maxLevel);
+        }
+
+        // Relaxation: no walkable step may exceed one level. Room floors
+        // stay fixed; corridor tiles ease down toward their lowest open
+        // neighbor so stairs never form unclimbable cliffs.
+        const isRoomTile = (x, y) => {
+            for (let r = 0; r < rooms.length; r++) {
+                const rm = rooms[r];
+                if (x >= rm.x && x < rm.x + rm.w && y >= rm.y && y < rm.y + rm.h) return true;
+            }
+            return false;
+        };
+        for (let pass = 0; pass < 24; pass++) {
+            let changed = false;
+            for (let y = 0; y < this.gridSize; y++) {
+                for (let x = 0; x < this.gridSize; x++) {
+                    if (grid[x][y] !== 0 || isRoomTile(x, y)) continue;
+                    let lo = 9, hi = -9;
+                    if (x > 0 && grid[x - 1][y] === 0) {
+                        lo = Math.min(lo, heights[y * this.gridSize + x - 1]);
+                        hi = Math.max(hi, heights[y * this.gridSize + x - 1]);
+                    }
+                    if (x < this.gridSize - 1 && grid[x + 1][y] === 0) {
+                        lo = Math.min(lo, heights[y * this.gridSize + x + 1]);
+                        hi = Math.max(hi, heights[y * this.gridSize + x + 1]);
+                    }
+                    if (y > 0 && grid[x][y - 1] === 0) {
+                        lo = Math.min(lo, heights[(y - 1) * this.gridSize + x]);
+                        hi = Math.max(hi, heights[(y - 1) * this.gridSize + x]);
+                    }
+                    if (y < this.gridSize - 1 && grid[x][y + 1] === 0) {
+                        lo = Math.min(lo, heights[(y + 1) * this.gridSize + x]);
+                        hi = Math.max(hi, heights[(y + 1) * this.gridSize + x]);
+                    }
+                    if (lo < 9) {
+                        const idx = y * this.gridSize + x;
+                        const settled = Math.max(hi - 1, Math.min(heights[idx], lo + 1));
+                        if (settled !== heights[idx]) { heights[idx] = settled; changed = true; }
+                    }
+                }
+            }
+            if (!changed) break;
         }
 
         // Room hazards: lab rooms take the theme hazard set, graveyards take
@@ -194,7 +277,9 @@ class DungeonGenerator {
         const spawnRoom = rooms.find(r => r.type === 'spawn') || rooms[0];
         return {
             grid, rooms, spawnRoom, gridSize: this.gridSize,
+            heights, stepH: this.stepH,
             theme: theme,
+            maxLevel: maxLevel,
             atmosphere: {
                 fogColor: cfg.atmosphere.fogColor,
                 fogDensity: cfg.atmosphere.fogDensity,
@@ -204,27 +289,46 @@ class DungeonGenerator {
         };
     }
 
-    digCorridor(grid, x1, y1, x2, y2, width) {
+    digCorridor(grid, heights, x1, y1, x2, y2, width, h1, h2, roomTiles, maxLevel) {
         width = Math.max(1, width || 1);
+        h1 = h1 || 0;
+        h2 = (h2 === undefined || h2 === null) ? h1 : h2;
+        maxLevel = Math.max(1, maxLevel || 2);
+        // Stair corridors: heights lerp step-by-step between the rooms so
+        // every adjacent tile differs by at most one level.
+        const total = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+        let done = 0;
         let curX = x1;
         let curY = y1;
+        const setHeight = (cx, cy, h) => {
+            if (cx >= 0 && cy >= 0 && cx < this.gridSize && cy < this.gridSize) {
+                heights[cy * this.gridSize + cx] = Math.max(0, Math.min(maxLevel, Math.round(h)));
+            }
+        };
         const carve = (cx, cy) => {
+            const t = total === 0 ? 1 : done / total;
+            const h = h1 + (h2 - h1) * t;
             for (let ox = 0; ox < width; ox++) {
                 for (let oy = 0; oy < width; oy++) {
                     const gx = cx + ox;
                     const gy = cy + oy;
                     if (gx >= 0 && gx < this.gridSize && gy >= 0 && gy < this.gridSize) {
                         grid[gx][gy] = 0;
+                        // Never rewrite a room floor: rooms keep their level
+                        // so corridors that cross them cannot carve cliffs.
+                        if (!roomTiles || !roomTiles[gy * this.gridSize + gx]) setHeight(gx, gy, h);
                     }
                 }
             }
         };
         while (curX !== x2) {
             carve(curX, curY);
+            done++;
             curX += (x2 > curX) ? 1 : -1;
         }
         while (curY !== y2) {
             carve(curX, curY);
+            done++;
             curY += (y2 > curY) ? 1 : -1;
         }
         carve(curX, curY);

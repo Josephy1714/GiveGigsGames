@@ -67,6 +67,18 @@
                 const muzzle = add(new THREE.TorusGeometry(2.4, 0.48, 6, 12), light, 0, 1, -19.5);
                 muzzle.rotation.x = Math.PI / 2;
             }
+            // Visual-only dressing: spine plates, side glow strips + antenna nub.
+            const trim = new THREE.MeshStandardMaterial({ color: 0x1c1c22, metalness: 0.7, roughness: 0.35 });
+            for (let i = 0; i < 3; i++) {
+                const plate = add(new THREE.BoxGeometry(this.cat ? 6 : 8, 1, 2.4), trim, 0, 5.5, 2 - i * 5);
+                plate.rotation.x = -0.12 * i;
+            }
+            for (const side of [-1, 1]) {
+                add(new THREE.BoxGeometry(0.7, 1, 12), light, side * (this.cat ? 6.8 : 8.8), 2, 3);
+            }
+            const antenna = add(new THREE.CylinderGeometry(0.35, 0.35, 6, 6), trim, 4, 9, -7);
+            add(new THREE.SphereGeometry(0.9, 6, 6), light, 4, 12.2, -7);
+            antenna.rotation.z = -0.15;
             const flashMaterial = new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.9,
                 blending: THREE.AdditiveBlending, depthWrite: false });
             this.attackFlash = add(new THREE.SphereGeometry(this.cat ? 2 : 3.2, 8, 6), flashMaterial,

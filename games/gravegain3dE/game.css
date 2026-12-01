@@ -112,7 +112,7 @@ button:disabled { opacity: .6; cursor: wait; }
 #target-warning { margin: 3px 0 0; color: #ffd2a2; font-size: .7rem; font-weight: 700; }
 #world:focus { outline: none; }
 .toast { position: absolute; left: 50%; transform: translateX(-50%); width: min(360px, calc(100% - 24px)); padding: 6px 10px; text-align: center; }
-#coach { display: none !important; }
+#coach { bottom: 96px; font-size: .8rem; }
 #talk { bottom: 56px; font-size: .78rem; text-align: left; }
 #prompt { bottom: 52px; width: auto; max-width: min(320px, calc(100% - 24px)); padding: 3px 10px; font-size: .75rem; background: #0b121ae0; border: 1px solid #68b7a744; border-radius: 8px; white-space: nowrap; }
 #overlay { position: absolute; inset: 0; display: grid; place-items: center; background: #070b1094; pointer-events: auto; padding: 12px; animation: sheet-in .18s ease-out; }

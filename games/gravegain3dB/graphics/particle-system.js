@@ -97,6 +97,125 @@
                     life: maxLife, maxLife, additive: true
                 });
             }
+            // White-hot impact core: a few faster, shorter-lived white chunks
+            // over the colored spray so hits read as a flash, not confetti.
+            const core = this._budget(Math.max(1, Math.round(count * 0.25)));
+            if (core) {
+                const coreMat = this._additiveMat(0xfff6e0);
+                for (let i = 0; i < core; i++) {
+                    const mesh = this._takeChunkMesh(this._boxGeo || new THREE.BoxGeometry(1.8, 1.8, 1.8), coreMat);
+                    mesh.position.set(x, y, z);
+                    mesh.scale.set(0.7, 0.7, 0.7);
+                    this.scene.add(mesh);
+                    const maxLife = 0.18 + Math.random() * 0.14;
+                    this.chunks.push({
+                        mesh,
+                        mat: coreMat,
+                        vx: (Math.random() * 2 - 1) * 220,
+                        vy: 120 + Math.random() * 160,
+                        vz: (Math.random() * 2 - 1) * 220,
+                        life: maxLife, maxLife, additive: true
+                    });
+                }
+            }
+        }
+
+        // Directional hit flourish: colored cone biased along `direction`
+        // plus a hot core flash and two drifting embers. All additive.
+        spawnHitSparks(x, z, hexColor = 0xffcc4c, count = 14, y = 14, direction = null) {
+            const n = this._budget(count);
+            if (n) {
+                const mat = this._additiveMat(hexColor);
+                const dx = direction?.x || 0;
+                const dz = direction?.z || 0;
+                for (let i = 0; i < n; i++) {
+                    const mesh = this._takeChunkMesh(this._boxGeo || new THREE.BoxGeometry(1.8, 1.8, 1.8), mat);
+                    mesh.position.set(x, y, z);
+                    this.scene.add(mesh);
+                    const maxLife = 0.3 + Math.random() * 0.3;
+                    this.chunks.push({
+                        mesh,
+                        mat,
+                        vx: dx * 160 + (Math.random() * 2 - 1) * 130,
+                        vy: 90 + Math.random() * 130,
+                        vz: dz * 160 + (Math.random() * 2 - 1) * 130,
+                        life: maxLife, maxLife, additive: true
+                    });
+                }
+            }
+            // Hot core flash (short glow sprite pop).
+            const flash = this._budget(1);
+            if (flash) {
+                const PT = window.GraveGainProceduralTextures;
+                try {
+                    const sprite = PT && PT.createGlowSprite
+                        ? PT.createGlowSprite('#fff6e0')
+                        : PT.createTorchFlameSprite();
+                    sprite.position.set(x, y, z);
+                    const s = 26 + Math.random() * 10;
+                    sprite.scale.set(s, s, 1);
+                    this.scene.add(sprite);
+                    this.glows.push({ sprite, life: 0.16, maxLife: 0.16, vx: 0, vy: 6, vz: 0 });
+                } catch (_) {}
+            }
+            this.spawnTorchEmber(x, y, z, 2, hexColor);
+        }
+
+        // Muzzle flash: one bright short-lived glow sprite plus a few fast
+        // sparks. y is the world height of the muzzle; scale sizes the pop.
+        spawnMuzzleFlash(x, z, hexColor = 0xffc15a, y = 16, scale = 1) {
+            const n = this._budget(1);
+            if (n) {
+                const PT = window.GraveGainProceduralTextures;
+                try {
+                    const css = '#' + Number(hexColor).toString(16).padStart(6, '0');
+                    const sprite = PT && PT.createMuzzleFlashSprite
+                        ? PT.createMuzzleFlashSprite(css)
+                        : (PT.createGlowSprite ? PT.createGlowSprite(css) : PT.createTorchFlameSprite());
+                    sprite.position.set(x, y, z);
+                    const s = (30 + Math.random() * 12) * scale;
+                    sprite.scale.set(s, s, 1);
+                    try { sprite.material.rotation = Math.random() * Math.PI; } catch (_) {}
+                    this.scene.add(sprite);
+                    this.glows.push({ sprite, life: 0.12, maxLife: 0.12, vx: 0, vy: 0, vz: 0 });
+                } catch (_) {}
+            }
+            const sparks = this._budget(4);
+            if (sparks) {
+                const mat = this._additiveMat(hexColor);
+                for (let i = 0; i < sparks; i++) {
+                    const mesh = this._takeChunkMesh(this._boxGeo || new THREE.BoxGeometry(1.8, 1.8, 1.8), mat);
+                    mesh.position.set(x, y, z);
+                    this.scene.add(mesh);
+                    const maxLife = 0.14 + Math.random() * 0.12;
+                    this.chunks.push({
+                        mesh,
+                        mat,
+                        vx: (Math.random() * 2 - 1) * 260,
+                        vy: (Math.random() * 2 - 1) * 60,
+                        vz: (Math.random() * 2 - 1) * 260,
+                        life: maxLife, maxLife, additive: true
+                    });
+                }
+            }
+        }
+
+        // Projectile trail puff: one small short-lived glow sprite left
+        // behind a flying bolt. Callers throttle this per-frame; cost is 1.
+        spawnProjectileTrail(x, y, z, hexColor = 0xa855f7, size = 1) {
+            const n = this._budget(1);
+            if (!n) return;
+            const PT = window.GraveGainProceduralTextures;
+            try {
+                const css = '#' + Number(hexColor).toString(16).padStart(6, '0');
+                const sprite = PT && PT.createGlowSprite ? PT.createGlowSprite(css) : PT.createTorchFlameSprite();
+                sprite.position.set(x + (Math.random() * 4 - 2), y + (Math.random() * 4 - 2), z + (Math.random() * 4 - 2));
+                const s = (10 + Math.random() * 8) * size;
+                sprite.scale.set(s, s, 1);
+                this.scene.add(sprite);
+                const maxLife = 0.28 + Math.random() * 0.14;
+                this.glows.push({ sprite, life: maxLife, maxLife, vx: 0, vy: 4, vz: 0 });
+            } catch (_) {}
         }
 
         spawnMaterialImpact(point, normal, material, count) {
@@ -237,11 +356,19 @@
 
         spawnDeathBurst(x, z, nameOrType, count) {
             const color = ParticleSystem.deathBurstColorFor(nameOrType);
-            this.spawnSparks(x, z, color, count || 22);
+            const total = count || 22;
+            this.spawnSparks(x, z, color, total);
             this.spawnBlood(x, z, color, 10);
             // Extra soul-wisp flourish on high particle budgets (free on low:
             // _budget returns 0 when the pool is exhausted).
             this.spawnSoulWisp(x, z, color, 3);
+            // Shockwave ring + rising embers so kills pop even at a glance.
+            // Big kills (boss bursts) get a wider ring.
+            try {
+                if (total >= 24) this.spawnBossAuraRing(x, z, color, 130);
+                else this.spawnBossAuraRing(x, z, color, 70);
+            } catch (_) {}
+            this.spawnTorchEmber(x, 10, z, 4, color);
         }
 
         _killChunk(c) {

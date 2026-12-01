@@ -17,7 +17,7 @@ assert.equal(DUNGEONS.length, 3);
 assert.equal(CLUE_POOL.length, 12);
 assert.equal(CONTRACTS.length, 6);
 assert.equal(TITLES.length, 9);
-assert.equal(ACHIEVEMENTS.length, 24);
+assert.equal(ACHIEVEMENTS.length, 25);
 
 for (const dg of DUNGEONS) {
   assert(Math.abs(dg.x) <= WORLD_HALF && Math.abs(dg.z) <= WORLD_HALF, 'dungeon out of bounds: ' + dg.id);
@@ -115,4 +115,4 @@ assert.equal(act2.contractsDone, 1);
 assert.deepEqual(act2.achievements, act.achievements);
 assert.equal(act2.clue.steps.length, 2);
 
-console.log('Activities verified: 3 wave dungeons, 12 clue trails, 6 contracts, 9 titles, 24 achievements & save.');
+console.log('Activities verified: 3 wave dungeons, 12 clue trails, 6 contracts, 9 titles, 25 achievements & save.');

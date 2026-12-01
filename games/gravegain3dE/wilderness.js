@@ -1,6 +1,7 @@
 import { distance } from './geometry.js';
 import { dropLoot, enemyLoot, inventory, isSafe } from './loot.js';
 import { advanceEnemies, respawn } from './simulation.js';
+import { PETS, petJoinText, unlockPet } from './enemies.js';
 import { grantSkillXp } from './professions.js';
 import { talentMods } from './talents.js';
 
@@ -85,7 +86,12 @@ export function attachWilderness(world, saved = {}) {
     wildKills: Number.isInteger(saved?.wildKills) && saved.wildKills > 0 ? saved.wildKills : 0,
     bossKills: Number.isInteger(saved?.bossKills) && saved.bossKills > 0 ? saved.bossKills : 0,
     slayerCompleted: Number.isInteger(saved?.slayerCompleted) && saved.slayerCompleted > 0 ? saved.slayerCompleted : 0,
+    bossSlain: saved?.bossSlain && typeof saved.bossSlain === 'object' ? { ...saved.bossSlain } : {},
+    slayerStreak: Number.isInteger(saved?.slayerStreak) && saved.slayerStreak > 0 ? saved.slayerStreak : 0,
+    slayerPoints: Number.isInteger(saved?.slayerPoints) && saved.slayerPoints > 0 ? saved.slayerPoints : 0,
     slayer: saved?.slayer && saved.slayer.enemyId ? { ...saved.slayer } : null,
+    petsUnlocked: Array.isArray(saved?.petsUnlocked) ? saved.petsUnlocked.filter(id => PETS.some(pet => pet.id === id)) : [],
+    pet: saved?.pet && PETS.some(pet => pet.id === saved.pet.id) ? { id: saved.pet.id } : null,
     eventIndex: evIndex,
     event: { ...evDef, progress: 0, remaining: evDef.duration },
     time: 0
@@ -101,6 +107,11 @@ export function wildernessSave(world) {
     wildKills: wd.wildKills,
     bossKills: wd.bossKills,
     slayerCompleted: wd.slayerCompleted,
+    bossSlain: wd.bossSlain,
+    slayerStreak: wd.slayerStreak,
+    slayerPoints: wd.slayerPoints,
+    petsUnlocked: wd.petsUnlocked,
+    pet: wd.pet ? { id: wd.pet.id } : null,
     slayer: wd.slayer,
     eventIndex: wd.eventIndex
   };
@@ -120,6 +131,23 @@ export function assignSlayerTask(world) {
   return wd.slayer;
 }
 
+export function skipSlayerTask(world) {
+  const wd = world.wilderness;
+  if (!wd?.slayer) {
+    world.notice = 'No active Slayer task to skip.';
+    return false;
+  }
+  if ((wd.slayerPoints || 0) < 30) {
+    world.notice = `Skipping costs 30 Slayer points (you have ${wd.slayerPoints || 0}).`;
+    return false;
+  }
+  wd.slayerPoints -= 30;
+  wd.slayer = null;
+  world.notice = 'Slayer task skipped (30 points). Your streak stands.';
+  if (world.chronicle) world.chronicle.revision++;
+  return true;
+}
+
 export function triggerWorldEvent(world, index = null) {
   if (!world.wilderness) attachWilderness(world);
   const wd = world.wilderness;
@@ -132,9 +160,15 @@ export function triggerWorldEvent(world, index = null) {
   return wd.event;
 }
 
-export function recordKill(world, enemyId, isWildBoss = false) {
+export function recordKill(world, enemyId, isWildBoss = false, rand = Math.random) {
   const wd = world.wilderness;
   if (!wd) return;
+  if (isWildBoss) wd.bossSlain = { ...(wd.bossSlain || {}), [enemyId]: true };
+  const pet = PETS.find(entry => entry.id === enemyId && (entry.source === 'boss' ? isWildBoss : entry.source === 'wild'));
+  if (pet && rand() < pet.rate && unlockPet(world, pet.id)) {
+    world.notice = petJoinText(pet);
+    if (world.chronicle?.events) world.chronicle.events.push('quest');
+  }
   const mult = talentMods(world).lootMult;
   if (world.chronicle) {
     world.chronicle.xp = Math.min(2000, (world.chronicle.xp || 0) + (isWildBoss ? 45 : 10));
@@ -149,8 +183,12 @@ export function recordKill(world, enemyId, isWildBoss = false) {
       const payout = Math.round(wd.slayer.reward * mult);
       world.carried.moonstone = (world.carried.moonstone || 0) + payout;
       wd.slayerCompleted++;
+      wd.slayerStreak = (wd.slayerStreak || 0) + 1;
+      const milestone = wd.slayerStreak % 10 === 0;
+      const pts = milestone ? 150 : 15;
+      wd.slayerPoints = (wd.slayerPoints || 0) + pts;
       grantSkillXp(world, 'slayer', wd.slayer.xp);
-      world.notice = `Slayer task complete! +${payout} moonstone & +${wd.slayer.xp} Slayer XP.`;
+      world.notice = `Slayer task complete! +${payout} moonstone, +${wd.slayer.xp} Slayer XP & +${pts} points${milestone ? ' — 10-task streak!' : ''}.`;
       if (world.chronicle?.events) world.chronicle.events.push('quest');
       wd.slayer = null;
     } else {
@@ -169,10 +207,53 @@ export function recordKill(world, enemyId, isWildBoss = false) {
   }
 }
 
+export function stepPet(world, dt) {
+  const pet = world.wilderness?.pet;
+  const player = world.player;
+  if (!pet || !player || player.hp <= 0) return;
+  if (pet.x === undefined || pet.z === undefined) {
+    pet.x = player.x;
+    pet.z = player.z;
+    pet.yaw = player.yaw || 0;
+    pet.moving = false;
+  }
+  const yaw = player.yaw || 0;
+  const tx = player.x - Math.sin(yaw) * 2.4;
+  const tz = player.z - Math.cos(yaw) * 2.4;
+  const d = Math.hypot(tx - pet.x, tz - pet.z);
+  if (d > 30) {
+    pet.x = tx;
+    pet.z = tz;
+    pet.moving = false;
+  } else if (d > 0.9) {
+    const s = Math.min(d, 7.4 * dt) / (d || 1);
+    pet.x += (tx - pet.x) * s;
+    pet.z += (tz - pet.z) * s;
+    pet.yaw = Math.atan2(tx - pet.x, tz - pet.z);
+    pet.moving = true;
+  } else {
+    pet.moving = false;
+  }
+}
+
+export function setActivePet(world, petId) {
+  const wd = world.wilderness;
+  if (!wd) return false;
+  if (petId === null || petId === undefined) {
+    wd.pet = null;
+    return true;
+  }
+  if (!(wd.petsUnlocked || []).includes(petId)) return false;
+  wd.pet = { id: petId };
+  if (world.chronicle) world.chronicle.revision++;
+  return true;
+}
+
 export function stepWilderness(world, dt) {
   const wd = world.wilderness;
   if (!wd) return;
   wd.time += dt;
+  stepPet(world, dt);
   const { player } = world;
   const safe = isSafe(player);
 

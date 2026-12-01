@@ -28,6 +28,7 @@ const units = [
   'arrest.unit.mjs',
   'detail.unit.mjs',
   'quests.unit.mjs',
+  'br-systems.unit.mjs',
 ];
 
 let failed = 0;

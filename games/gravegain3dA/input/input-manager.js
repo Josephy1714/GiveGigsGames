@@ -14,7 +14,7 @@
 class InputManager {
     constructor() {
         this.keys = {};
-        this.mouse = { click: false, rightClick: false, isBlocking: false };
+        this.mouse = { click: false, rightClick: false, isBlocking: false, down: false };
         this.lookSensitivity = 0.0022;
         this.invertY = false;
         this.lastLookDelta = 0;
@@ -47,6 +47,7 @@ class InputManager {
         window.addEventListener('blur', () => {
             for (const key of Object.keys(this.keys)) this.keys[key] = false;
             this.mouse.click = this.mouse.rightClick = this.mouse.isBlocking = false;
+            this.mouse.down = false;
         });
 
         const container = document.getElementById('canvasContainer');
@@ -63,6 +64,7 @@ class InputManager {
             }
             if (e.button === 0) {
                 this.mouse.click = true;
+                this.mouse.down = true;
             } else if (e.button === 2) {
                 this.mouse.isBlocking = true;
                 this.mouse.rightClick = true;
@@ -99,6 +101,9 @@ class InputManager {
         };
 
         window.addEventListener('mouseup', (e) => {
+            if (e.button === 0) {
+                this.mouse.down = false;
+            }
             if (e.button === 2) {
                 this.mouse.isBlocking = false;
             }
@@ -244,7 +249,12 @@ class InputManager {
             attackBtn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
                 this.mouse.click = true;
+                this.mouse.down = true;
             });
+            const endAttackHold = () => { this.mouse.down = false; };
+            attackBtn.addEventListener('pointerup', endAttackHold);
+            attackBtn.addEventListener('pointercancel', endAttackHold);
+            attackBtn.addEventListener('pointerleave', endAttackHold);
             attackBtn.addEventListener('click', (e) => {
                 if (e.detail === 0) this.mouse.click = true;
             });

@@ -100,6 +100,7 @@ const WEAPONS = [
   { name: "CONFETTI CANNON", damage: 6, cooldown: 0.64, range: 24, speed: 62, pellets: 13, spread: 0.33, color: [1,0.73,0.2], ammo: 40, resupply: 55, recoil: 0.024, shake: 0.15, bloom: 0.55, rainbow: true, confetti: true },
   { name: "MOONBALL LAUNCHER", damage: 24, cooldown: 0.75, range: 56, speed: 37, pellets: 1, spread: 0.02, color: [0.68,0.61,1], ammo: 30, resupply: 42, recoil: 0.024, shake: 0.15, bloom: 0.55, lob: true, splash: true },
   { name: "GLITCH GLITTER", damage: 15, cooldown: 0.13, range: 46, speed: 71, pellets: 1, spread: 0.01, color: [0.99,0.22,0.65], ammo: 105, resupply: 145, recoil: 0.024, shake: 0.15, bloom: 0.55, wave: true },
+  { name: "NAPALM THROWER", damage: 9, cooldown: 0.05, range: 22, speed: 36, pellets: 7, spread: 0.15, color: [1,0.42,0.08], ammo: 300, recoil: 0.02, shake: 0.2, bloom: 0.9, napalm: true },
 ];
 
 // BUILD-11: merge canonical gun-item defs (id/price/magSize/reloadTime) onto each
@@ -1971,6 +1972,7 @@ window.GraveGainGame.buyKiosk = () => buyAtKiosk();
 window.GraveGainGame.toggleVehicle = () => toggleVehicle();
 window.GraveGainGame.cancelHotwire = () => cancelHotwire();
 window.GraveGainGame.tryTalkPedestrian = () => tryTalkPedestrian();
+window.GraveGainGame.firePatchCount = () => firePatches.length;
 window.GraveGainGame.questState = () => ({
   cycles: { ...state.questCycles },
   posts: questPosts.map((p) => ({ giver: p.giver.id, x: p.x, z: p.z })),
@@ -3771,9 +3773,19 @@ function fireWeapon() {
   const atkSpd = Math.max(0.55, getFoodBuffs().attackSpeed || 1);
   state.fireCd = (w.cooldown * (rideTune ? rideTune.cd * (1 + spdN * 0.30) : 1)) / atkSpd; // +30% cycle time at top speed on rides
   consumeShot(w);
+  // Vietnam behavior: a near-dry tank coughs (weak sputter globs), and the
+  // first trigger pull after a pause lights off with a fat ignition puff.
+  let sputter = false;
+  let ignition = false;
+  if (w.napalm) {
+    if (w.mag / w.magSize < 0.12 && Math.random() < 0.45) sputter = true;
+    if (state.time - (w._napalmLastT ?? -99) > 1) ignition = true;
+    w._napalmLastT = state.time;
+  }
   // Firing cancels sprint (open-world-style interrupt)
   state.isSprinting = false;
   audio.playWeapon(state.weaponIdx);
+  if (sputter) audio.playEmptyClick?.();
   playPlayerVoiceLine(audio, state.genderId, 'firing');
   if (funnyReady() && Math.random() < 0.12) {
     const bark = pickFunnyPlayerBark(3);
@@ -3890,19 +3902,21 @@ function fireWeapon() {
   const toSight = getCrosshairPoint(view, muzzlePos, w).subtract(muzzlePos);
   const shotDirection = BABYLON.Vector3.Dot(toSight, view.direction) > 0.01
     ? toSight.normalize() : forward;
-  worldSys.spawnMuzzleFlash(muzzlePos, shotDirection, state.weaponIdx === 3 ? 'fire' : 'cyan');
+  worldSys.spawnMuzzleFlash(muzzlePos, shotDirection, (w.napalm || state.weaponIdx === 3) ? 'fire' : 'cyan');
 
   const moveSpread = ride ? spdN * 0.035 : 0; // riding fast widens the cone slightly
   const adsSpread = adsSpreadMultiplier(state.aiming, !!state.playerVehicle) * (foodFx.bloom || 1); // ADS + food accuracy
   firingRangeSys.addShotsFired(1);
   const rangeShot = { scored: false, graceShot };
-  for (let p = 0; p < w.pellets; p++) {
+  const globSize = w.napalm ? (ignition ? 2.3 : sputter ? 0.7 : 1.4) : null;
+  for (let p = 0; p < (sputter ? 2 : w.pellets); p++) {
     const dir = shotDirection.clone();
     dir.x += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.y += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.z += (Math.random() - 0.5) * (w.spread + moveSpread) * adsSpread;
     dir.normalize();
     const velocity = dir.scale(w.speed);
+    if (sputter) velocity.scaleInPlace(0.4);
     if (ride) { // Carry the ride's speed along the shot without pulling it sideways.
       const rvx = (ride.vel && Number.isFinite(ride.vel.x)) ? ride.vel.x : Math.sin(ride.rotY) * ride.speed;
       const rvz = (ride.vel && Number.isFinite(ride.vel.z)) ? ride.vel.z : Math.cos(ride.rotY) * ride.speed;
@@ -3919,16 +3933,152 @@ function fireWeapon() {
       'player',
       w.range / w.speed,
       w,
-      rangeShot
+      rangeShot,
+      globSize
     );
   }
 }
 
-function spawnProjectile(pos, vel, damage, color, owner, life, effect = null, rangeShot = null) {
+// Napalm aftermath: layered gel fire (white core, yellow mid, orange outer),
+// a rising smoke column, and a scorch disc that outlives the flames. Patches
+// tick damage in 0.5s chunks so flinch/blood/decals fire at a sane rate.
+const firePatches = [];
+const scorchMarks = [];
+let napalmMats = null;
+function napalmMaterials() {
+  if (napalmMats) return napalmMats;
+  const mk = (name, diff, emis, alpha = 1) => {
+    const m = new BABYLON.StandardMaterial(name, scene);
+    m.diffuseColor = new BABYLON.Color3(...diff);
+    m.emissiveColor = new BABYLON.Color3(...emis);
+    m.disableLighting = true;
+    if (alpha < 1) m.alpha = alpha;
+    return m;
+  };
+  napalmMats = {
+    outer: mk('napalm-outer', [0.25, 0.05, 0.01], [1.0, 0.30, 0.03]),
+    mid: mk('napalm-mid', [0.35, 0.12, 0.01], [1.0, 0.62, 0.08]),
+    core: mk('napalm-core', [0.5, 0.25, 0.05], [1.0, 0.92, 0.55]),
+    smoke: mk('napalm-smoke', [0.05, 0.05, 0.06], [0.02, 0.02, 0.02], 0.5),
+    scorch: mk('napalm-scorch', [0.02, 0.02, 0.02], [0, 0, 0], 0.85),
+  };
+  return napalmMats;
+}
+function buildFireVisual(mats, x, y, z, scale) {
+  // Three nested cones read as one turbulent flame from any angle.
+  const mk = (name, dia, h, mat, yOff) => {
+    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, { diameterTop: dia * 0.25, diameterBottom: dia, height: h, tessellation: 9 }, scene);
+    mesh.position.set(x, y + yOff, z);
+    mesh.material = mat;
+    mesh.isPickable = false;
+    return mesh;
+  };
+  const layers = [
+    mk('napalm-outer', 5.4 * scale, 3.2 * scale, mats.outer, 1.6 * scale),
+    mk('napalm-mid', 3.4 * scale, 2.4 * scale, mats.mid, 1.2 * scale),
+    mk('napalm-core', 1.7 * scale, 1.6 * scale, mats.core, 0.8 * scale),
+  ];
+  const smoke = BABYLON.MeshBuilder.CreateCylinder('napalm-smoke', { diameterTop: 3.6 * scale, diameterBottom: 1.6 * scale, height: 7 * scale, tessellation: 8 }, scene);
+  smoke.position.set(x, y + (3.5 + 3.5) * scale, z);
+  smoke.material = mats.smoke;
+  smoke.isPickable = false;
+  const scorch = BABYLON.MeshBuilder.CreateCylinder('napalm-scorch', { diameterTop: 7 * scale, diameterBottom: 7 * scale, height: 0.06, tessellation: 12 }, scene);
+  scorch.position.set(x, y + 0.05, z);
+  scorch.material = mats.scorch;
+  scorch.isPickable = false;
+  return { layers, smoke, scorch };
+}
+function igniteAt(pos, directDmg) {
+  const mats = napalmMaterials();
+  worldSys.spawnSparks(pos, 'fire', 8);
+  const groundY = city.getSurfaceHeight(pos.x, pos.z, pos.y, 0.55) + 0.15;
+  const gy = Math.min(pos.y, groundY);
+  if (firePatches.length >= 12) {
+    const old = firePatches.shift();
+    try { for (const m of [...old.layers, old.smoke]) m.dispose(); } catch { /* already gone */ }
+  }
+  const vis = buildFireVisual(mats, pos.x, gy, pos.z, 0.9 + Math.random() * 0.3);
+  firePatches.push({ ...vis, x: pos.x, z: pos.z, ground: gy, ttl: 7, acc: 0, seed: Math.random() * 6.28 });
+}
+function burnPatchVictims(f, dmg) {
+  const r2 = 3.4 * 3.4;
+  for (const c of charMgr.civilians) {
+    if (c.state === 'down') continue;
+    const dx = c.pos.x - f.x;
+    const dz = c.pos.z - f.z;
+    if (dx * dx + dz * dz > r2 || Math.abs(c.pos.y - f.ground) > 3) continue;
+    const len = Math.hypot(dx, dz) || 1;
+    damageCivilian(c, dmg, dx / len, dz / len);
+  }
+  for (const cop of charMgr.cops) {
+    if (!cop.active) continue;
+    const dx = cop.pos.x - f.x;
+    const dz = cop.pos.z - f.z;
+    if (dx * dx + dz * dz > r2 || Math.abs(cop.pos.y - f.ground) > 3) continue;
+    const len = Math.hypot(dx, dz) || 1;
+    damageCop(cop, dmg, dx / len, dz / len);
+  }
+  for (const v of vehicleMgr.vehicles) {
+    const dx = v.pos.x - f.x;
+    const dz = v.pos.z - f.z;
+    if (dx * dx + dz * dz > r2 + 2 || Math.abs(v.pos.y - f.ground) > 3.5) continue;
+    damageVehicle(v, dmg, 'fire');
+  }
+  const pdx = state.playerPos.x - f.x;
+  const pdz = state.playerPos.z - f.z;
+  if (pdx * pdx + pdz * pdz < r2 && Math.abs(state.playerPos.y - f.ground) < 3) {
+    damagePlayer(dmg * 1.2);
+  }
+}
+function tickFirePatches(dt) {
+  const t = state.time;
+  for (let i = firePatches.length - 1; i >= 0; i--) {
+    const f = firePatches[i];
+    f.ttl -= dt;
+    // Turbulent flicker: each layer breathes out of phase, smoke climbs.
+    for (let li = 0; li < f.layers.length; li++) {
+      const layer = f.layers[li];
+      const ph = f.seed + li * 2.1;
+      layer.scaling.y = 0.75 + Math.abs(Math.sin(t * (9 + li * 2.3) + ph)) * 0.7;
+      layer.scaling.x = layer.scaling.z = 0.9 + Math.sin(t * 5.1 + ph) * 0.12;
+      layer.rotation.y += dt * (0.6 + li * 0.5);
+    }
+    f.smoke.position.y += dt * 2.2;
+    f.smoke.rotation.y -= dt * 0.4;
+    const smokeFade = Math.min(1, f.ttl / 2);
+    f.smoke.scaling.x = f.smoke.scaling.z = 1 + (1 - smokeFade) * 0.6;
+    f.acc += dt;
+    if (f.acc >= 0.5) {
+      const dmg = 9 * f.acc;
+      f.acc = 0;
+      burnPatchVictims(f, dmg);
+    }
+    if (f.ttl <= 0) {
+      try { for (const m of [...f.layers, f.smoke]) m.dispose(); } catch { /* already gone */ }
+      // The scorch disc stays behind as a fading reminder.
+      scorchMarks.push({ mesh: f.scorch, ttl: 25 });
+      firePatches.splice(i, 1);
+    }
+  }
+  for (let i = scorchMarks.length - 1; i >= 0; i--) {
+    const s = scorchMarks[i];
+    s.ttl -= dt;
+    if (s.ttl < 5) {
+      const k = Math.max(0.01, s.ttl / 5);
+      s.mesh.scaling.set(k, 1, k);
+    }
+    if (s.ttl <= 0) {
+      try { s.mesh.dispose(); } catch { /* already gone */ }
+      scorchMarks.splice(i, 1);
+    }
+  }
+}
+
+function spawnProjectile(pos, vel, damage, color, owner, life, effect = null, rangeShot = null, sizeOverride = null) {
   const m = getProjSrc(color).createInstance('p');
   m.position.copyFrom(pos);
   m.isPickable = false;
-  const size = effect?.size || 1;
+  const size = sizeOverride ?? effect?.size ?? 1;
   // BUILD-11: elongated tracer bolt along local +Z (oriented to velocity per-frame).
   m.scaling.set(size * 0.55, size * 0.55, size * 2.6);
   projectiles.push({
@@ -7582,6 +7732,7 @@ engine.runRenderLoop(() => {
       p.vel.x = x;
     }
     if (p.effect?.lob) p.vel.y -= 18 * step;
+    if (p.effect?.napalm) p.vel.y -= 30 * step; // gelled fuel arcs hard and falls fast
     p.pos.addInPlace(projVelScratch.copyFrom(p.vel).scaleInPlace(step));
     if (p.effect?.wave) {
       const shift = (Math.sin(p.age * 16) - Math.sin(lastAge * 16)) * 1.25;
@@ -7725,6 +7876,7 @@ engine.runRenderLoop(() => {
 
     if (hit || p.life <= 0) {
       if (p.effect?.confetti && p.age > 0.05) worldSys.spawnSparks(p.pos, 'cyan', 2);
+      if (p.effect?.napalm && p.age > 0.03) igniteAt(p.pos, p.damage);
       if (p.effect?.splash) {
         worldSys.spawnExplosion(p.pos, 0.65);
         for (let fragment = 0; fragment < 6; fragment++) {
@@ -7738,6 +7890,8 @@ engine.runRenderLoop(() => {
       projectiles.splice(i, 1);
     }
   }
+
+  tickFirePatches(dt);
 
   // ---- Wanted Level Cooldown & Restricted Neo-Pentagon Check ----
   const distObj = getDistrictAt(state.playerPos.x, state.playerPos.z);

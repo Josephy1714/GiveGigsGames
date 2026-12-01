@@ -11,6 +11,7 @@ export function createWeaponView(scene, camera, weapons) {
         mat.diffuseColor = color;
         mat.emissiveColor = emissive;
         mat.specularColor = new Color3(shine, shine, shine);
+        mat.specularPower = 48;
         mat.fogEnabled = false;
         return mat;
     }
@@ -80,9 +81,11 @@ export function createWeaponView(scene, camera, weapons) {
             muzzle = tip + .155;
         }
 
-        const flash = part(MeshBuilder.CreateSphere('muzzle flash', { diameter: .32, segments: 6 }, scene), accent, 0, .04, muzzle);
+        const flash = part(MeshBuilder.CreateSphere('muzzle flash', { diameter: .32, segments: 8 }, scene), accent, 0, .04, muzzle);
         flash.setEnabled(false);
-        return { root, flash };
+        const halo = part(MeshBuilder.CreateSphere('muzzle halo', { diameter: .55, segments: 8 }, scene), accent, 0, .04, muzzle + .06);
+        halo.setEnabled(false);
+        return { root, flash, halo };
     });
 
     const kick = [.19, .14, .24, .075];
@@ -110,9 +113,11 @@ export function createWeaponView(scene, camera, weapons) {
                 rigs[index].root.setEnabled(true);
                 draw = .21;
             }
-            const { flash } = rigs[index];
+            const { flash, halo } = rigs[index];
             flash.setEnabled(flashTime > 0);
             flash.scaling.set(.78, .68, 1.3 + flashTime * 11);
+            halo.setEnabled(flashTime > 0);
+            halo.scaling.set(1 + flashTime * 6, 1 + flashTime * 6, 1 + flashTime * 4);
             flashTime = Math.max(0, flashTime - dt);
             const aspect = scene.getEngine().getAspectRatio(camera);
             const narrow = Math.min(1, aspect / 1.25);

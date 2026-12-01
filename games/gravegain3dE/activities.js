@@ -2,9 +2,10 @@ import { distance } from './geometry.js';
 import { isSafe, items } from './loot.js';
 import { advanceEnemies, respawn } from './simulation.js';
 import { placeById } from './world.js';
-import { MATERIALS, grantSkillXp, levelForXp, totalLevel } from './professions.js';
+import { MATERIALS, SKILLS_RS, grantSkillXp, levelForXp, totalLevel } from './professions.js';
 import { talentMods } from './talents.js';
 import { recordKill } from './wilderness.js';
+import { questPoints } from './campaign.js';
 
 const foe = (id, dx, dz, hp, speed, damage, reach = 1.9, boss = false) => ({
   id, dx, dz, hp, maxHp: hp, speed, damage, reach, boss,
@@ -114,8 +115,22 @@ export const ACHIEVEMENTS = [
 
   { id: 'skill-30', name: 'Paragon of Craft', tier: 'Grandmaster', pts: 40, reward: 60, desc: 'Reach Total Skill Level 30.', test: w => totalLevel(w.professions) >= 30 },
   { id: 'dungeon-three', name: 'Conqueror of Depths', tier: 'Grandmaster', pts: 40, reward: 60, desc: 'Clear 3 Wave Dungeons.', test: w => (w.activities?.dungeonClears || 0) >= 3 },
-  { id: 'moonrock-champ', name: 'Champion of MoonRock', tier: 'Grandmaster', pts: 50, reward: 100, title: 'champion', desc: 'Defeat the Bone Goliath and finish the 4-shrine campaign.', test: w => Boolean(w.complete) }
+  { id: 'moonrock-champ', name: 'Champion of MoonRock', tier: 'Grandmaster', pts: 50, reward: 100, title: 'champion', desc: 'Defeat the Bone Goliath and finish the 4-shrine campaign.', test: w => Boolean(w.complete) },
+  { id: 'cape-99', name: '99 & Done', tier: 'Master', pts: 35, reward: 120, desc: 'Reach level 99 in any artisan skill and claim its master cape.', test: w => SKILLS_RS.some(s => (w.professions?.bag?.['cape_' + s.id] || 0) > 0) }
 ];
+
+function validDaily(saved) {
+  if (!saved || typeof saved !== 'object') return null;
+  const kinds = ['gather', 'slay', 'clue', 'dungeon'];
+  if (typeof saved.date !== 'string' || !kinds.includes(saved.kind)) return null;
+  return {
+    date: saved.date,
+    kind: saved.kind,
+    need: Number.isInteger(saved.need) && saved.need > 0 ? saved.need : 1,
+    from: Number.isInteger(saved.from) && saved.from > 0 ? saved.from : 0,
+    done: saved.done === true
+  };
+}
 
 export function attachActivities(world, saved = {}) {
   const unlocked = Array.isArray(saved?.achievements) ? saved.achievements.filter(id => ACHIEVEMENTS.some(a => a.id === id)) : [];
@@ -126,6 +141,7 @@ export function attachActivities(world, saved = {}) {
     dungeonClears: Number.isInteger(saved?.dungeonClears) && saved.dungeonClears > 0 ? saved.dungeonClears : 0,
     cluesSolved: Number.isInteger(saved?.cluesSolved) && saved.cluesSolved > 0 ? saved.cluesSolved : 0,
     contractsDone: Number.isInteger(saved?.contractsDone) && saved.contractsDone > 0 ? saved.contractsDone : 0,
+    daily: validDaily(saved?.daily),
     clue
   };
   world.dungeon = { active: false, id: null, wave: 0, enemies: [] };
@@ -141,6 +157,7 @@ export function activitiesSave(world) {
     dungeonClears: act.dungeonClears,
     cluesSolved: act.cluesSolved,
     contractsDone: act.contractsDone,
+    daily: act.daily,
     clue: act.clue
   };
 }
@@ -232,18 +249,31 @@ export function stepDungeon(world, dt) {
   }
 }
 
-export function claimClue(world) {
+export const CLUE_TIERS = {
+  easy: { name: 'Easy', steps: 2, qp: 0, coin: 45, xp: 30 },
+  hard: { name: 'Hard', steps: 3, qp: 3, coin: 100, xp: 50 },
+  master: { name: 'Master', steps: 4, qp: 8, coin: 175, xp: 80 }
+};
+const CLUE_OFFSETS = [0, 5, 2, 8];
+
+export function claimClue(world, tier = 'easy') {
   if (!world.activities) attachActivities(world);
   const act = world.activities;
+  const spec = CLUE_TIERS[tier] || CLUE_TIERS.easy;
   if (act.clue) {
     const cur = act.clue.steps[act.clue.step];
-    world.notice = `Clue (${act.clue.step + 1}/2): ${cur.riddle}`;
+    world.notice = `Clue (${act.clue.step + 1}/${act.clue.steps.length}): ${cur.riddle}`;
     return act.clue;
   }
+  if (questPoints(world) < spec.qp) {
+    world.notice = `${spec.name} trails need ${spec.qp} quest points (you have ${questPoints(world)}).`;
+    return null;
+  }
   const idxA = (act.cluesSolved * 3 + (world.chapter || 0)) % CLUE_POOL.length;
-  const idxB = (idxA + 5) % CLUE_POOL.length;
-  act.clue = { step: 0, steps: [CLUE_POOL[idxA], CLUE_POOL[idxB]] };
-  world.notice = `New Clue Scroll: ${act.clue.steps[0].riddle}`;
+  const steps = [];
+  for (let i = 0; i < spec.steps; i++) steps.push(CLUE_POOL[(idxA + CLUE_OFFSETS[i]) % CLUE_POOL.length]);
+  act.clue = { step: 0, steps, tier };
+  world.notice = `New ${spec.name} Clue Scroll (${spec.steps} steps): ${act.clue.steps[0].riddle}`;
   if (world.chronicle) world.chronicle.revision++;
   return act.clue;
 }
@@ -272,10 +302,11 @@ export function digClue(world) {
     world.notice = t ? `Walk closer to the riddle location: ${t.riddle}` : 'No active clue.';
     return false;
   }
-  if (act.clue.step === 0) {
-    act.clue.step = 1;
-    const next = act.clue.steps[1];
-    world.notice = `Clue 1 solved at ${target.name}! Next riddle: ${next.riddle}`;
+  const spec = CLUE_TIERS[act.clue.tier] || CLUE_TIERS.easy;
+  if (act.clue.step < act.clue.steps.length - 1) {
+    act.clue.step++;
+    const next = act.clue.steps[act.clue.step];
+    world.notice = `Clue ${act.clue.step} solved at ${target.name}! Next riddle (${act.clue.step + 1}/${act.clue.steps.length}): ${next.riddle}`;
     if (world.chronicle) {
       world.chronicle.xp = Math.min(2000, (world.chronicle.xp || 0) + 12);
       world.chronicle.events?.push('travel');
@@ -284,17 +315,82 @@ export function digClue(world) {
     return true;
   }
   const lootId = CASKET_LOOT[act.cluesSolved % CASKET_LOOT.length];
-  const coin = Math.round((45 + (act.cluesSolved % 4) * 5) * talentMods(world).lootMult);
+  const coin = Math.round((spec.coin + (act.cluesSolved % 4) * 5) * talentMods(world).lootMult);
   world.carried.moonstone = (world.carried.moonstone || 0) + coin;
   if (Object.hasOwn(items, lootId)) world.carried[lootId] = (world.carried[lootId] || 0) + 1;
   act.cluesSolved++;
   act.clue = null;
-  world.notice = `Unearthed a Treasure Casket at ${target.name}! +${coin} moonstone & ${items[lootId]?.name || 'relic'}!`;
+  world.notice = `Unearthed a ${spec.name} Treasure Casket at ${target.name}! +${coin} moonstone & ${items[lootId]?.name || 'relic'}!`;
   if (world.chronicle) {
-    world.chronicle.xp = Math.min(2000, (world.chronicle.xp || 0) + 30);
+    world.chronicle.xp = Math.min(2000, (world.chronicle.xp || 0) + spec.xp);
     world.chronicle.events?.push('quest');
     world.chronicle.revision++;
   }
+  return true;
+}
+
+// Daily challenges: one rotating bonus objective per UTC calendar day.
+// Progress is measured against the lifetime counters, snapshotted when the
+// day rolls, so nothing extra needs persisting per action.
+export const DAILY_KINDS = [
+  { kind: 'gather', need: 12, reward: 60 },
+  { kind: 'slay', need: 15, reward: 60 },
+  { kind: 'clue', need: 1, reward: 80 },
+  { kind: 'dungeon', need: 1, reward: 100 }
+];
+
+export function dailyText(daily) {
+  if (!daily) return 'No challenge today.';
+  if (daily.kind === 'gather') return `Gather ${daily.need} resources`;
+  if (daily.kind === 'slay') return `Slay ${daily.need} wild creatures`;
+  if (daily.kind === 'clue') return 'Solve a treasure trail';
+  return 'Clear a wave dungeon';
+}
+
+function dailyCounter(world, kind) {
+  if (kind === 'gather') return world.professions?.gathered || 0;
+  if (kind === 'slay') return world.wilderness?.wildKills || 0;
+  if (kind === 'clue') return world.activities?.cluesSolved || 0;
+  return world.activities?.dungeonClears || 0;
+}
+
+export function dailyChallenge(world, now = Date.now()) {
+  if (!world.activities) attachActivities(world);
+  const act = world.activities;
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (!act.daily || act.daily.date !== today) {
+    const def = DAILY_KINDS[Math.floor(now / 86400000) % DAILY_KINDS.length];
+    act.daily = { date: today, kind: def.kind, need: def.need, from: dailyCounter(world, def.kind), done: false };
+    if (world.chronicle) world.chronicle.revision++;
+  }
+  return act.daily;
+}
+
+export function dailyProgress(world) {
+  const d = world.activities?.daily;
+  if (!d) return 0;
+  return Math.max(0, dailyCounter(world, d.kind) - (d.from || 0));
+}
+
+export function claimDaily(world, now = Date.now()) {
+  const d = dailyChallenge(world, now);
+  if (d.done) {
+    world.notice = "Today's challenge is already claimed.";
+    return false;
+  }
+  if (dailyProgress(world) < d.need) {
+    world.notice = `Daily: ${dailyText(d)} (${dailyProgress(world)}/${d.need}).`;
+    return false;
+  }
+  d.done = true;
+  const coin = (DAILY_KINDS.find(k => k.kind === d.kind) || DAILY_KINDS[0]).reward;
+  world.carried.moonstone = (world.carried.moonstone || 0) + coin;
+  if (world.chronicle) {
+    world.chronicle.xp = Math.min(2000, (world.chronicle.xp || 0) + 40);
+    world.chronicle.events?.push('quest');
+    world.chronicle.revision++;
+  }
+  world.notice = `Daily challenge complete! +${coin} moonstone & bonus XP.`;
   return true;
 }
 

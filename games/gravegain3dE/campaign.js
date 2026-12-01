@@ -1,4 +1,4 @@
-const creature = (id, x, z, hp, speed, damage, reach = 1.7) => ({ id, x, z, hp, speed, damage, reach });
+const creature = (id, x, z, hp, speed, damage, reach = 1.7, boss = false) => ({ id, x, z, hp, speed, damage, reach, boss });
 
 export const chapters = [
   {
@@ -50,7 +50,7 @@ export const chapters = [
       creature('waste-hyena', -6, -294, 75, 4.6, 12),
       creature('orc-berserker', 5, -295, 110, 4.0, 16, 2.1),
       creature('ember-drake', -2, -297, 95, 3.8, 15, 2.4),
-      creature('bone-goliath', 0, -298, 285, 3.2, 28, 3.5)
+      creature('bone-goliath', 0, -298, 285, 3.2, 28, 3.5, true)
     ]
   }
 ];

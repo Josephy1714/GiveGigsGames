@@ -59,11 +59,15 @@
             const style = EnemyEntity.STYLES[this.variantKey] || {};
             const bodyColor = (style.body !== undefined) ? style.body : this.bloodColor;
             const boneMat = new THREE.MeshStandardMaterial({
-                color: bodyColor, roughness: 0.8, metalness: style.metalness || 0
+                color: bodyColor, roughness: 0.72, metalness: style.metalness || 0.05,
+                emissive: (style.aura !== undefined) ? style.aura : bodyColor,
+                emissiveIntensity: (style.aura !== undefined) ? 0.12 : 0.04
             });
             const trimMat = new THREE.MeshStandardMaterial({
                 color: (style.trim !== undefined) ? style.trim : 0x475569,
-                roughness: 0.6, metalness: 0.4
+                roughness: 0.5, metalness: 0.55,
+                emissive: (style.aura !== undefined) ? style.aura : 0x000000,
+                emissiveIntensity: (style.aura !== undefined) ? 0.3 : 0.0
             });
             let eyeColor;
             if (style.eye !== undefined) eyeColor = style.eye;
@@ -100,6 +104,25 @@
                 const jaw = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 6), boneMat);
                 jaw.position.set(0, -5, 1);
                 this.skull.add(jaw);
+                this.jaw = jaw;
+                // Fangs + cheek spikes + halo ring + under-glow gem (decorative).
+                [-1, 1].forEach(s => {
+                    const fang = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.2, 0.9), trimMat);
+                    fang.position.set(s * 2.2, -1.5, 3.2);
+                    jaw.add(fang);
+                    const cheek = new THREE.Mesh(new THREE.ConeGeometry(0.9, 3, 5), trimMat);
+                    cheek.position.set(s * 4.6, 0.5, 0);
+                    cheek.rotation.z = s * -Math.PI / 2.2;
+                    this.skull.add(cheek);
+                });
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(6.5, 0.7, 6, 20), trimMat);
+                halo.position.y = 6.5;
+                halo.rotation.x = Math.PI / 2;
+                this.skull.add(halo);
+                this.skullHalo = halo;
+                const underGlow = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), eyeMat);
+                underGlow.position.y = -8.5;
+                this.skull.add(underGlow);
 
                 const le = new THREE.Mesh(new THREE.SphereGeometry(1.0, 6, 6), eyeMat);
                 le.position.set(-2, 1, 4.2);
@@ -131,6 +154,7 @@
                     const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.1, 6, 6), eyeMat);
                     beacon.position.y = 6;
                     mast.add(beacon);
+                    if (this.skullHalo) this.skullHalo.position.y = 9.5;
                     // Side gun pods
                     [-1, 1].forEach(s => {
                         const pod = new THREE.Mesh(new THREE.BoxGeometry(3, 2.5, 5), trimMat);
@@ -191,7 +215,30 @@
                     tail.position.set(0, bodyH, -bodyLen / 2 - 4);
                     tail.rotation.x = -Math.PI / 2;
                     this.group3d.add(tail);
+                    const barb = new THREE.Mesh(new THREE.ConeGeometry(1.2, 4, 5), trimMat);
+                    barb.position.set(0, bodyH + 1, -bodyLen / 2 - 9);
+                    barb.rotation.x = -Math.PI / 2.4;
+                    this.group3d.add(barb);
                 }
+                // Dorsal ridge spikes + glowing spine stripe + head fangs (decorative).
+                for (let di = 0; di < 4; di++) {
+                    const spike = new THREE.Mesh(new THREE.ConeGeometry(1.1, 3.4, 5), trimMat);
+                    spike.position.set(0, bodyH + 4.6, bodyLen / 2 - 3 - di * (bodyLen / 4.5));
+                    this.group3d.add(spike);
+                }
+                const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, bodyLen * 0.7), eyeMat);
+                stripe.position.set(0, bodyH + 4.4, 0);
+                this.group3d.add(stripe);
+                this.beastStripe = stripe;
+                [-1, 1].forEach(s => {
+                    const fang = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.4, 0.9), trimMat);
+                    fang.position.set(s * 2.2, -3.4, 3.2);
+                    this.skull.add(fang);
+                    const brow = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 1.4), trimMat);
+                    brow.position.set(s * 2.4, 3.6, 2.4);
+                    brow.rotation.z = s * -0.35;
+                    this.skull.add(brow);
+                });
             } else if (this.type === 'beast') {
                 // Quadruped / multi-leg MoonRock wildlife rig (shared GraveGain
                 // primitive language). legs = leg pairs, long = serpent body,
@@ -272,6 +319,25 @@
                 this.rightLeg = limb(this.group3d, 3, 12, 2.2, 12);
                 this.leftArm = limb(this.torso, -6, 8.5, 2, 11);
                 this.rightArm = limb(this.torso, 6, 8.5, 2, 11);
+                // Rib-cage ridges + glowing chest core + shoulder guards (decorative).
+                this.torso.userData.baseScale = this.torso.scale.clone();
+                for (let ri = 0; ri < 3; ri++) {
+                    const rib = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.1, 5.4), trimMat);
+                    rib.position.set(0, -3 + ri * 2.6, 0);
+                    this.torso.add(rib);
+                }
+                const core = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 6), eyeMat);
+                core.position.set(0, 2.5, 2.9);
+                this.torso.add(core);
+                this.chestCore = core;
+                [-1, 1].forEach(s => {
+                    const guard = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2, 4), trimMat);
+                    guard.position.set(s * 6.5, 7.5, 0);
+                    this.torso.add(guard);
+                    const rim = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.8, 4.4), boneMat);
+                    rim.position.set(s * 6.5, 8.6, 0);
+                    this.torso.add(rim);
+                });
 
                 // Variant headgear / accessories (THREE r128 primitives only)
                 this.applyVariantHeadgear(typeData, style, trimMat, eyeMat);
@@ -421,7 +487,7 @@
                 this.dying -= dt;
                 const p = Math.min(1, 1 - this.dying / 0.45);
                 this.group3d.rotation.x = -(p * p) * (Math.PI / 2) * 0.92;
-                this.group3d.position.set(this.x, Math.max(0, this.altY), this.y);
+                this.group3d.position.set(this.x, (this.gy || 0) + Math.max(0, this.altY), this.y);
                 if (this.dying <= 0) {
                     this.gone = true;
                     this.destroy();
@@ -483,7 +549,7 @@
 
             if (this.statuses && (this.statuses.staggered > 0 || this.statuses.stunned > 0)) {
                 if (this.statuses.stunned > 0) this.angle += dt * 4.5;
-                this.group3d.position.set(this.x, Math.max(0, this.altY), this.y);
+                this.group3d.position.set(this.x, (this.gy || 0) + Math.max(0, this.altY), this.y);
                 this.group3d.rotation.y = -this.angle + Math.PI / 2;
                 this.group3d.scale.set(this.scale, this.scale, this.scale);
                 return;
@@ -573,7 +639,21 @@
             } else if (this.skull) {
                 this.hoverPhase = ((this.hoverPhase || 0) + dt * 5) % (Math.PI * 2);
                 this.skull.position.y = 18 + Math.sin(this.hoverPhase) * 1.6;
-                if (this.rotor) this.rotor.rotation.y += dt * 14;
+                this.skull.position.x = Math.sin(this.hoverPhase * 0.5) * 1.1;
+                this.skull.rotation.z = Math.sin(this.hoverPhase * 0.75) * 0.12;
+                if (this.jaw) this.jaw.rotation.x = Math.max(0, Math.sin(this.hoverPhase * 2)) * 0.28;
+                if (this.skullHalo) this.skullHalo.rotation.z += dt * 1.6;
+                if (this.rotor) {
+                    this.rotor.rotation.y += dt * 18;
+                    this.rotor.rotation.x = Math.sin(this.hoverPhase * 0.75) * 0.1;
+                }
+            }
+            // Decorative breathing shimmer on the humanoid torso (visual only;
+            // group scale above still owns hit-pop / strike / squash).
+            if (this.torso && this.torso.userData.baseScale && !this.catalogMesh) {
+                const b = this.torso.userData.baseScale;
+                const br = 1 + Math.sin(((this.walkPhase || 0) * 0.5) + (this.hoverPhase || 0)) * 0.025;
+                this.torso.scale.set(b.x, b.y * br, b.z);
             }
 
             // Strike lunge + wind-up crouch + hit-pop squash & stretch.
@@ -612,7 +692,7 @@
                 sx *= 1 + 0.18 * q;
             }
             this.group3d.scale.set(sx, sy, sx);
-            this.group3d.position.set(this.x + lungeX, hoverY + bobY + Math.max(0, this.altY), this.y + lungeZ);
+            this.group3d.position.set(this.x + lungeX, (this.gy || 0) + hoverY + bobY + Math.max(0, this.altY), this.y + lungeZ);
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
             this.group3d.rotation.x = this.leanX;
             this.group3d.rotation.z = this.leanZ;
@@ -691,11 +771,17 @@
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
             this.group3d.position.set(x, 0, y);
+            this.gy = 0;
             this.born = 0;
             this.group3d.scale.set(0.01, 0.01, 0.01);
         }
 
         update(dt, player, range) {
+            try {
+                const tilemap = window.GraveGainGame && window.GraveGainGame.dungeon;
+                const PC = window.GraveGainPhysicsController;
+                if (tilemap && PC && PC.groundHeightAt) this.gy = PC.groundHeightAt(tilemap, this.x, this.y);
+            } catch (_) { /* flat fallback */ }
             this.pulse += 5 * dt;
             // Spawn pop with overshoot, then settle.
             if (this.born < 1) {
@@ -711,7 +797,7 @@
                 const pullSpeed = 340 * dt;
                 this.x += Math.cos(angle) * pullSpeed;
                 this.y += Math.sin(angle) * pullSpeed;
-                this.group3d.position.set(this.x, 0, this.y);
+                this.group3d.position.set(this.x, this.gy || 0, this.y);
             }
         }
 

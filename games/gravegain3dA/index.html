@@ -155,6 +155,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="hud-label">🏢 Floor</span>
                         <span class="hud-value highlight-cyan" id="hudFloorText">Layer 1</span>
                     </div>
+                    <div class="hud-stat hud-companion-slot" id="ggSquadSlot"></div>
                 </div>
             </div>
 
@@ -196,6 +197,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <button class="TEMPLATE-4weird-fullscreen-btn desktop-only" id="gravegain-fullscreen-btn" title="Toggle Fullscreen">📺 Fullscreen</button>
                 <canvas id="gameCanvas" width="1000" height="600"></canvas>
                 <canvas id="effectsCanvas" aria-hidden="true"></canvas>
+                <div id="cineVignette" aria-hidden="true"></div>
+                <div id="damageFlash" aria-hidden="true"></div>
                 <div id="hudCrosshair" class="hud-crosshair"></div>
 
                 <!-- Boss Health Bar -->
@@ -600,14 +603,74 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             </div>
         </div>
 
-        <!-- 5. PAUSE SCREEN -->
+        <!-- 5. PAUSE SCREEN (tabbed: menu / map / bag / graphics / audio / store) -->
         <div class="screen-overlay hidden" id="pauseScreen">
-            <div class="menu-content glass-panel">
-                <h2 class="menu-title" style="font-size: 2.5rem; color: var(--grave-purple-glow);">PAUSED</h2>
-                <p class="menu-subtitle">Grid Simulation Frozen</p>
-                <div class="btn-group">
-                    <button class="btn-game btn-primary" id="btnResume">Resume Run</button>
-                    <button class="btn-game" id="btnAbandon">Abandon Run</button>
+            <div class="menu-content glass-panel" style="max-width: 640px; text-align: left;">
+                <h2 class="menu-title" style="font-size: 2rem; text-align: center; color: var(--grave-purple-glow);">PAUSED</h2>
+                <p class="menu-subtitle" style="text-align: center;">Grid Simulation Frozen</p>
+                <div class="pause-tabs" id="pauseTabs" role="tablist">
+                    <button type="button" class="tac-tab active" data-ptab="main" role="tab">▶️ Menu</button>
+                    <button type="button" class="tac-tab" data-ptab="map" role="tab">🗺️ Map</button>
+                    <button type="button" class="tac-tab" data-ptab="inventory" role="tab">🎒 Bag</button>
+                    <button type="button" class="tac-tab" data-ptab="graphics" role="tab">🎨 Graphics</button>
+                    <button type="button" class="tac-tab" data-ptab="audio" role="tab">🔊 Audio</button>
+                    <button type="button" class="tac-tab" data-ptab="store" role="tab">💀 Kill Credits</button>
+                </div>
+                <div class="pause-panel" id="pausePanelMain">
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                        <button class="btn-game btn-primary" id="btnResume">▶️ Resume Run</button>
+                        <button class="btn-game" id="btnPauseMap">🗺️ Open Map [M]</button>
+                        <button class="btn-game" id="btnPauseStore">💀 Kill Credits Store</button>
+                        <button class="btn-game" id="btnAbandon">🏳️ Abandon Run</button>
+                    </div>
+                </div>
+                <div class="pause-panel hidden" id="pausePanelMap">
+                    <p style="font-size: 0.85rem; color: var(--grave-text-muted);">Explored halls stay lit, brighter quads sit on higher terraces, the exit portal glows cyan and your route pulses gold.</p>
+                    <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px;">
+                        <button class="btn-game btn-primary" id="btnPauseMapOpen">🗺️ Open Full Map [M]</button>
+                    </div>
+                </div>
+                <div class="pause-panel hidden" id="pausePanelInventory">
+                    <div id="pauseInventoryBody"><p style="font-size: 0.85rem; color: var(--grave-text-muted);">Loading pack…</p></div>
+                    <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 10px;">
+                        <button class="btn-game" id="btnPauseInventoryOpen">🎒 Open Inventory</button>
+                    </div>
+                </div>
+                <div class="pause-panel hidden" id="pausePanelGraphics">
+                    <label style="display:block; font-size:0.85rem; margin-bottom:5px;">Graphics Preset</label>
+                    <select id="pauseGraphicsPreset" style="width:100%; padding:8px; background:rgba(0,0,0,0.5); border:1px solid var(--grave-border); color:white; border-radius:5px; margin-bottom: 12px;">
+                        <option value="auto">Auto (benchmark picks)</option>
+                        <option value="ultra">Ultra</option>
+                        <option value="high">High</option>
+                        <option value="balanced">Balanced</option>
+                        <option value="potato">Potato</option>
+                    </select>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem;"><input type="checkbox" id="pauseCameraShake" checked> Camera Shake</label>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; margin-top:8px;"><input type="checkbox" id="pauseDynamicLights" checked> Dynamic Lights</label>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem; margin-top:8px;"><input type="checkbox" id="pauseWeaponTrails" checked> Weapon Trails</label>
+                </div>
+                <div class="pause-panel hidden" id="pausePanelAudio">
+                    <label style="display:block; font-size:0.85rem; margin-bottom:5px;">Master Volume (<span id="pauseVolVal">80</span>%)</label>
+                    <input type="range" id="pauseMasterVol" min="0" max="100" value="80" style="width:100%; margin-bottom: 12px;">
+                    <label style="display:block; font-size:0.85rem; margin-bottom:5px;">Music Volume (<span id="pauseMusicVal">50</span>%)</label>
+                    <input type="range" id="pauseMusicVol" min="0" max="100" value="50" style="width:100%; margin-bottom: 12px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.85rem;"><input type="checkbox" id="pauseMute"> Mute All Audio</label>
+                </div>
+                <div class="pause-panel hidden" id="pausePanelStore">
+                    <div id="pauseStoreBody"><p style="font-size: 0.85rem; color: var(--grave-text-muted);">Loading vendor…</p></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Fullscreen dynamic dungeon map (M key, pause menu, NAV button) -->
+        <div class="screen-overlay hidden" id="dungeonMapOverlay">
+            <div class="menu-content glass-panel" style="max-width: min(92vw, 760px);">
+                <h2 class="menu-title" style="font-size: 1.6rem;">Dungeon Map <span id="dungeonMapFloor" style="font-size:1rem; color: var(--grave-gold);"></span></h2>
+                <p class="menu-subtitle" id="dungeonMapLegend">🟩 you · 🔴 hostiles · 🟡 gold · 🟢 ally · 🔷 exit · ◆ route &nbsp;·&nbsp; [M]/[Esc] close</p>
+                <canvas id="dungeonMapCanvas" width="640" height="640" style="width: min(80vw, 60vh); max-width: 100%; aspect-ratio: 1; border-radius: 12px; border: 1px solid var(--grave-border); background: rgba(0,0,0,0.6);"></canvas>
+                <div style="display: flex; gap: 10px; margin-top: 12px; justify-content: center;">
+                    <button class="btn-game" id="btnMapNavToggle">🧭 NAV: OFF</button>
+                    <button class="btn-game btn-primary" id="btnMapClose">Close [M]</button>
                 </div>
             </div>
         </div>

@@ -1,5 +1,6 @@
 import { distance } from './geometry.js';
 import { isSafe, items } from './loot.js';
+import { enemyLabel, petJoinText, unlockPet } from './enemies.js';
 
 // RuneScape-inspired skilling, gathering nodes, crafting, cooking & alchemy.
 export const SKILLS_RS = [
@@ -29,7 +30,15 @@ export const MATERIALS = {
   elixir_spirit: { name: 'Spirit draught', kind: 'elixir', desc: '+60 Spirit and +6/s Spirit regen for 30s.' },
   elixir_ironbark: { name: 'Ironbark tonic', kind: 'elixir', desc: '+80 ward shield and +20 HP for 20s.' },
   elixir_fury: { name: 'Fury elixir', kind: 'elixir', desc: '+35% damage and +12% crit chance for 25s.' },
-  feast_carp: { name: 'Starfall feast', kind: 'elixir', desc: 'Restores 90 HP and grants 20% haste for 35s.' }
+  feast_carp: { name: 'Starfall feast', kind: 'elixir', desc: 'Restores 90 HP and grants 20% haste for 35s.' },
+  cape_mining: { name: 'Mining master cape', kind: 'cape', desc: 'Worn with pride by level 99 miners. There is no higher honour.' },
+  cape_woodcutting: { name: 'Woodcutting master cape', kind: 'cape', desc: 'Worn with pride by level 99 woodcutters. There is no higher honour.' },
+  cape_fishing: { name: 'Fishing master cape', kind: 'cape', desc: 'Worn with pride by level 99 fishers. There is no higher honour.' },
+  cape_herbalism: { name: 'Herbalism master cape', kind: 'cape', desc: 'Worn with pride by level 99 herbalists. There is no higher honour.' },
+  cape_smithing: { name: 'Smithing master cape', kind: 'cape', desc: 'Worn with pride by level 99 smiths. There is no higher honour.' },
+  cape_cooking: { name: 'Cooking master cape', kind: 'cape', desc: 'Worn with pride by level 99 cooks. There is no higher honour.' },
+  cape_alchemy: { name: 'Alchemy master cape', kind: 'cape', desc: 'Worn with pride by level 99 alchemists. There is no higher honour.' },
+  cape_slayer: { name: 'Slayer master cape', kind: 'cape', desc: 'Worn with pride by level 99 slayers. There is no higher honour.' }
 };
 
 export function xpForLevel(level) {
@@ -109,7 +118,22 @@ export const RESOURCE_NODES = [
   n('herb-mire-2', 'herbalism', 'Mire Spore Cluster', -255, -305, 'glowcap_herb', 2, 28),
   n('herb-wastes-1', 'herbalism', 'Bleached Moss', -82, -172, 'glowcap_herb', 1, 20),
   n('herb-high-1', 'herbalism', 'Cairn Herb', -46, 128, 'foxglove_leaf', 2, 28),
-  n('herb-flats-1', 'herbalism', 'Moonlit Clover', 218, -278, 'foxglove_leaf', 3, 38)
+  n('herb-flats-1', 'herbalism', 'Moonlit Clover', 218, -278, 'foxglove_leaf', 3, 38),
+
+  // Elite endgame (post-99 chase for the artisan professions): high-tier yields
+  // in the remote map corners, far from every town ward and road.
+  // Mining (moonstone, deep corners)
+  n('elite-mine-1', 'mining', 'Waste-Edge Deep Moonstone', -430, -425, 'moon_ore', 6, 72, 60),
+  n('elite-mine-2', 'mining', 'Starfall Crown Megaseam', 430, -425, 'moon_ore', 8, 88, 60),
+  // Woodcutting (elder heartwood, northern cliffs)
+  n('elite-wood-1', 'woodcutting', 'Giantess-Edge Elder', -430, 430, 'heartwood_log', 6, 64, 60),
+  n('elite-wood-2', 'woodcutting', 'Starwatch Elder Heartwood', 430, 430, 'heartwood_log', 7, 76, 60),
+  // Fishing (starfall carp, far waters)
+  n('elite-fish-1', 'fishing', 'Mire Abyssal Eddy', -395, -445, 'star_carp', 6, 68, 60),
+  n('elite-fish-2', 'fishing', 'Sky Mirror Deep Cut', 445, 395, 'star_carp', 8, 84, 60),
+  // Herbalism (moon foxglove, crater and overlook)
+  n('elite-herb-1', 'herbalism', 'Crater Moon Foxglove', 395, -445, 'foxglove_leaf', 6, 56, 60),
+  n('elite-herb-2', 'herbalism', 'Overlook Frost Foxglove', -400, 445, 'foxglove_leaf', 7, 68, 60)
 ];
 
 export const RECIPES = [
@@ -131,7 +155,13 @@ export const RECIPES = [
   { id: 'brew_spirit', skill: 'alchemy', reqLevel: 1, xp: 26, townOnly: false, inputs: { glowcap_herb: 1, moon_dust: 1 }, outMat: { elixir_spirit: 1 }, name: 'Brew Spirit draught' },
   { id: 'brew_ironbark', skill: 'alchemy', reqLevel: 2, xp: 36, townOnly: false, inputs: { heartwood_log: 1, slate_ore: 1, foxglove_leaf: 1 }, outMat: { elixir_ironbark: 1 }, name: 'Brew Ironbark tonic' },
   { id: 'brew_fury', skill: 'alchemy', reqLevel: 3, xp: 52, townOnly: false, inputs: { foxglove_leaf: 1, sparkite_ore: 1, moon_dust: 1 }, outMat: { elixir_fury: 1 }, name: 'Brew Fury elixir' },
-  { id: 'transmute_moon', skill: 'alchemy', reqLevel: 2, xp: 30, townOnly: false, inputs: { moon_dust: 2, slate_ore: 1 }, outItem: { moonstone: 6 }, name: 'Transmute Moonstone (+6)' }
+  { id: 'transmute_moon', skill: 'alchemy', reqLevel: 2, xp: 30, townOnly: false, inputs: { moon_dust: 2, slate_ore: 1 }, outItem: { moonstone: 6 }, name: 'Transmute Moonstone (+6)' },
+
+  // Elite endgame recipes: high-tier material costs, commensurate XP.
+  { id: 'smith_thane', skill: 'smithing', reqLevel: 7, xp: 130, townOnly: true, inputs: { sparkite_bar: 5, moon_ore: 2 }, outItem: { blade_thane: 1 }, name: "Forge Thane's answer (+16 dmg)" },
+  { id: 'smith_crownplate', skill: 'smithing', reqLevel: 8, xp: 150, townOnly: true, inputs: { sparkite_bar: 6, moon_dust: 3, moon_ore: 1 }, outItem: { a_crownplate: 1 }, name: 'Smith Crownsguard plate (+85 HP)' },
+  { id: 'cook_grandfeast', skill: 'cooking', reqLevel: 8, xp: 95, townOnly: false, inputs: { star_carp: 2, foxglove_leaf: 2, moon_dust: 1 }, outMat: { feast_carp: 2 }, name: 'Roast Grand Starfall feast (+90 HP & Haste ×2)' },
+  { id: 'brew_grandfury', skill: 'alchemy', reqLevel: 7, xp: 80, townOnly: false, inputs: { foxglove_leaf: 3, moon_dust: 2, sparkite_ore: 1 }, outMat: { elixir_fury: 2 }, name: 'Brew Grand Fury elixir ×2' }
 ];
 
 export function attachProfessions(world, saved = {}) {
@@ -173,7 +203,14 @@ export function grantSkillXp(world, skillId, amount) {
   const after = levelForXp(world.professions.xp[skillId]);
   if (after > before) {
     const name = SKILLS_RS.find(s => s.id === skillId)?.name || skillId;
-    world.notice = `${name} reached level ${after}!`;
+    if (after >= 99 && before < 99) {
+      const capeId = 'cape_' + skillId;
+      world.professions.bag[capeId] = (world.professions.bag[capeId] || 0) + 1;
+      world.notice = `👑 MASTER! ${name} level 99! The ${MATERIALS[capeId]?.name || 'master cape'} is yours.`;
+      if (world.chronicle?.events) world.chronicle.events.push('quest');
+    } else {
+      world.notice = `${name} reached level ${after}!`;
+    }
     if (world.chronicle?.events) world.chronicle.events.push('level');
   }
   return after > before;
@@ -206,7 +243,50 @@ export function nearestNode(x, z, maxDist = 5.5) {
   return best;
 }
 
-export function gatherNode(world, nodeId) {
+// Skilling surprises: rich finds double a haul, and the wild sometimes answers
+// back with an ambush scaled to the campaign chapter. Pure data in/out on
+// world; the wilderness loop owns the spawned foe from here.
+const AMBUSH_KIND = {
+  mining: 'iron-beetle', woodcutting: 'grave-wolf', fishing: 'grotto-crab',
+  herbalism: 'briar-sprite', smithing: 'iron-beetle', cooking: 'spore-bat',
+  alchemy: 'briar-sprite', slayer: 'waste-hyena'
+};
+
+export function maybeSkillingEvent(world, skillId, rand = Math.random) {
+  const prof = world.professions;
+  if (!prof || !world.wilderness || isSafe(world.player)) return null;
+  const roll = rand();
+  if (roll < 0.06) return 'rich';
+  if (roll < 0.062) {
+    const spec = unlockPet(world, 'spore-bat');
+    if (!spec) return null;
+    world.notice = petJoinText(spec);
+    if (world.chronicle?.events) world.chronicle.events.push('quest');
+    return 'pet!';
+  }
+  if (roll > 0.94) {
+    const live = (world.wilderness.foes || []).filter(foe => foe._ambush && foe.hp > 0).length;
+    if (live >= 2) return null;
+    const id = AMBUSH_KIND[skillId] || 'waste-hyena';
+    const ch = world.chapter || 0;
+    const hx = world.player.x + 3;
+    const hz = world.player.z + 3;
+    const foe = {
+      uid: 'ambush-' + prof.gathered + '-' + prof.crafted, id,
+      x: hx, z: hz, homeX: hx, homeZ: hz,
+      hp: 40 + 15 * ch, maxHp: 40 + 15 * ch, speed: 4.2, damage: 6 + 2 * ch, reach: 1.9,
+      yaw: 0, cooldown: 0, windup: 0, hurt: 0, slow: 0, deadFor: 0, moving: false,
+      respawn: 0, _wild: true, _aggro: false, _rewarded: false, _ambush: true
+    };
+    if (!Array.isArray(world.wilderness.foes)) world.wilderness.foes = [];
+    world.wilderness.foes.push(foe);
+    if (world.chronicle) world.chronicle.revision++;
+    return 'ambush:' + id;
+  }
+  return null;
+}
+
+export function gatherNode(world, nodeId, rand = Math.random) {
   const prof = world.professions;
   if (!prof) return false;
   const node = RESOURCE_NODES.find(entry => entry.id === nodeId);
@@ -225,15 +305,18 @@ export function gatherNode(world, nodeId) {
     world.notice = `Requires ${sk} level ${node.reqLevel} for ${node.name}.`;
     return false;
   }
+  const event = maybeSkillingEvent(world, node.skill, rand);
   const bonus = world.wilderness?.event?.id === 'meteor' && node.skill === 'mining' ? 2 :
     world.wilderness?.event?.id === 'spore-bloom' && node.skill === 'herbalism' ? 2 : 1;
-  prof.bag[node.yieldId] = (prof.bag[node.yieldId] || 0) + bonus;
-  if (node.yieldId === 'moon_ore') world.carried.moonstone = (world.carried.moonstone || 0) + 1;
+  const rich = event === 'rich' ? 2 : 1;
+  prof.bag[node.yieldId] = (prof.bag[node.yieldId] || 0) + bonus * rich;
+  if (node.yieldId === 'moon_ore') world.carried.moonstone = (world.carried.moonstone || 0) + rich;
   prof.cooldowns[node.id] = node.respawn;
   prof.gathered++;
-  const leveled = grantSkillXp(world, node.skill, node.xp * bonus);
-  if (!leveled) {
-    world.notice = `Gathered ${MATERIALS[node.yieldId].name} ×${bonus} (+${node.xp * bonus} ${node.skill} XP).`;
+  const leveled = grantSkillXp(world, node.skill, node.xp * bonus * rich);
+  if (!leveled && event !== 'pet!') {
+    const prefix = event === 'rich' ? 'Rich find! ' : event && event.startsWith('ambush') ? `An ambush! A wild ${enemyLabel(event.slice(7))} bursts from cover! ` : '';
+    world.notice = `${prefix}Gathered ${MATERIALS[node.yieldId].name} ×${bonus * rich} (+${node.xp * bonus * rich} ${node.skill} XP).`;
   }
   if (world.chronicle) {
     world.chronicle.xp = (world.chronicle.xp || 0) + 4;
@@ -254,7 +337,7 @@ export function canCraft(world, recipe) {
   return true;
 }
 
-export function craftRecipe(world, recipeId) {
+export function craftRecipe(world, recipeId, rand = Math.random) {
   const prof = world.professions;
   const recipe = RECIPES.find(r => r.id === recipeId);
   if (!prof || !recipe) return false;
@@ -283,8 +366,12 @@ export function craftRecipe(world, recipeId) {
     }
   }
   prof.crafted++;
+  const event = maybeSkillingEvent(world, recipe.skill, rand);
   const leveled = grantSkillXp(world, recipe.skill, recipe.xp);
-  if (!leveled) world.notice = `Crafted ${recipe.name} (+${recipe.xp} ${recipe.skill} XP).`;
+  if (!leveled && event !== 'pet!') {
+    const prefix = event && event.startsWith('ambush') ? `An ambush! A wild ${enemyLabel(event.slice(7))} bursts from cover! ` : '';
+    world.notice = `${prefix}Crafted ${recipe.name} (+${recipe.xp} ${recipe.skill} XP).`;
+  }
   if (world.chronicle) {
     world.chronicle.xp = (world.chronicle.xp || 0) + 6;
     world.chronicle.events?.push('quest');

@@ -2,6 +2,7 @@ import { chapters } from './campaign.js';
 import { distance } from './geometry.js';
 import { canFight, city, craftBlade, dropLoot, emptyGear, enemyLoot, gearDamage, gearHaste, gearVitality, inventory, isSafe, items, takeLoot, townAt, transferBank } from './loot.js';
 import { SPIRIT_MAX, SPIRIT_REGEN, canCast } from './skills.js';
+import { enemyLabel } from './enemies.js';
 import { SKILLS_RS, levelForXp } from './professions.js';
 import { talentMods } from './talents.js';
 import { WORLD_HALF } from './world.js';
@@ -284,19 +285,25 @@ export function stepWorld(world, input, dt, sharedEncounter = false, invulnerabl
   if (!world.active || sharedEncounter) return;
 
   const hpBefore = player.hp;
-  advanceEnemies(enemies, [player], dt, invulnerable, world.onDamage);
+  advanceEnemies(enemies, [player], dt, invulnerable, world.onDamage, enemy => {
+    world.notice = `${enemyLabel(enemy.id)} flies into a rage! Heavier strikes incoming — dodge the wind-ups.`;
+  });
   if (player.hp < hpBefore) player.combo = 0;
   if (!player.hp) respawn(world);
   else if (enemies.every(enemy => !enemy.hp)) finishEncounter(world);
 }
 
-export function advanceEnemies(enemies, players, dt, invulnerable = false, onDamage) {
+export function advanceEnemies(enemies, players, dt, invulnerable = false, onDamage, onEnrage) {
   const targets = players.filter(player => player.hp > 0 && !isSafe(player));
   for (const enemy of enemies) {
     enemy.moving = false;
     if (!enemy.hp) {
       enemy.deadFor += dt;
       continue;
+    }
+    if (enemy.boss && !enemy.enraged && enemy.maxHp > 0 && enemy.hp <= enemy.maxHp / 2) {
+      enemy.enraged = true;
+      onEnrage?.(enemy);
     }
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     enemy.hurt = Math.max(0, enemy.hurt - dt);
@@ -321,7 +328,7 @@ export function advanceEnemies(enemies, players, dt, invulnerable = false, onDam
           if (target._thorns > 0) {
             applyDamage(enemy, Math.max(1, Math.round(enemy.damage * target._thorns)), onDamage);
           }
-          let remaining = enemy.damage;
+          let remaining = Math.round(enemy.damage * (enemy.enraged ? 1.5 : 1));
           const ward = target.ward;
           if (ward && ward.hp > 0) {
             ward.hp -= remaining;
@@ -342,7 +349,7 @@ export function advanceEnemies(enemies, players, dt, invulnerable = false, onDam
     }
     enemy.yaw = Math.atan2(player.x - enemy.x, player.z - enemy.z);
     if (!enemy.hurt && range > enemy.reach) {
-      const pace = enemy.speed * (enemy.slow > 0 ? .5 : 1);
+      const pace = enemy.speed * (enemy.slow > 0 ? .5 : 1) * (enemy.enraged ? 1.3 : 1);
       const next = {
         x: enemy.x + Math.sin(enemy.yaw) * pace * dt,
         z: enemy.z + Math.cos(enemy.yaw) * pace * dt
@@ -353,7 +360,7 @@ export function advanceEnemies(enemies, players, dt, invulnerable = false, onDam
       }
     } else if (!enemy.hurt && !enemy.cooldown) {
       enemy.windup = enemy.reach >= 3 ? .85 : .48;
-      enemy.cooldown = 1.6;
+      enemy.cooldown = enemy.enraged ? 1.1 : 1.6;
     }
   }
 
