@@ -94,10 +94,12 @@ export function inventory(source = {}) {
 }
 
 export function transferAll(source, destination) {
+  if (!source || !destination) return 0;
   let count = 0;
   for (const id of Object.keys(items)) {
     const amount = source[id];
-    destination[id] += amount;
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    destination[id] = (destination[id] || 0) + amount;
     source[id] = 0;
     count += amount;
   }
@@ -106,9 +108,10 @@ export function transferAll(source, destination) {
 
 export function transferBank(source, destination, item) {
   if (item === undefined) return transferAll(source, destination);
-  if (!Object.hasOwn(items, item)) return 0;
+  if (!Object.hasOwn(items, item) || !source || !destination) return 0;
   const amount = source[item];
-  destination[item] += amount;
+  if (!Number.isFinite(amount) || amount <= 0) return 0;
+  destination[item] = (destination[item] || 0) + amount;
   source[item] = 0;
   return amount;
 }

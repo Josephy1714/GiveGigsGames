@@ -2,7 +2,7 @@ import { distance } from './geometry.js';
 import { dropLoot, enemyLoot, inventory, isSafe } from './loot.js';
 import { advanceEnemies, respawn } from './simulation.js';
 import { PETS, petJoinText, unlockPet } from './enemies.js';
-import { grantSkillXp } from './professions.js';
+import { grantSkillXp, levelForXp } from './professions.js';
 import { talentMods } from './talents.js';
 
 const w = (uid, id, x, z, hp, speed, damage, reach = 1.8) => ({
@@ -117,16 +117,44 @@ export function wildernessSave(world) {
   };
 }
 
-export function assignSlayerTask(world) {
+export const SLAYER_MASTERS = {
+  pell: {
+    name: 'Pell’s Garden Watch', points: 8, req: null,
+    pool: [
+      { enemyId: 'mire-toad', label: 'Mire toads', count: 5, reward: 18, xp: 55 },
+      { enemyId: 'spore-bat', label: 'Spore bats', count: 5, reward: 18, xp: 55 },
+      { enemyId: 'crystal-moth', label: 'Crystal moths', count: 4, reward: 20, xp: 60 },
+      { enemyId: 'moon-stag', label: 'Moon stags', count: 4, reward: 22, xp: 65 }
+    ]
+  },
+  nix: { name: 'Nix’s Wild Hunts', points: 15, req: null, pool: SLAYER_POOL },
+  dora: {
+    name: 'Dora’s Elite Marks', points: 25, req: { skill: 'slayer', level: 5 },
+    pool: [
+      { enemyId: 'iron-beetle', label: 'Iron beetles', count: 4, reward: 40, xp: 120 },
+      { enemyId: 'ember-drake', label: 'Ember drakes', count: 3, reward: 48, xp: 150 },
+      { enemyId: 'orc-raider', label: 'Orc raiders', count: 4, reward: 45, xp: 140 },
+      { enemyId: 'void-shade', label: 'Void shades', count: 3, reward: 55, xp: 170 }
+    ]
+  }
+};
+
+export function assignSlayerTask(world, master = 'nix') {
   if (!world.wilderness) attachWilderness(world);
   const wd = world.wilderness;
   if (wd.slayer && wd.slayer.done < wd.slayer.count) {
     world.notice = `Current Slayer task: ${wd.slayer.done}/${wd.slayer.count} ${wd.slayer.label}.`;
     return wd.slayer;
   }
-  const pick = SLAYER_POOL[(wd.slayerCompleted + (world.chapter || 0)) % SLAYER_POOL.length];
-  wd.slayer = { ...pick, done: 0 };
-  world.notice = `Slayer assignment: slay ${pick.count} ${pick.label} (+${pick.reward} moonstone, +${pick.xp} Slayer XP).`;
+  const key = SLAYER_MASTERS[master] ? master : 'nix';
+  const spec = SLAYER_MASTERS[key];
+  if (spec.req && levelForXp(world.professions?.xp?.[spec.req.skill] || 0) < spec.req.level) {
+    world.notice = `${spec.name} needs Slayer ${spec.req.level} (you are ${levelForXp(world.professions?.xp?.slayer || 0)}).`;
+    return null;
+  }
+  const pick = spec.pool[(wd.slayerCompleted + (world.chapter || 0)) % spec.pool.length];
+  wd.slayer = { ...pick, done: 0, points: spec.points, master: key };
+  world.notice = `Slayer assignment (${spec.name}): slay ${pick.count} ${pick.label} (+${pick.reward} moonstone, +${pick.xp} Slayer XP, +${spec.points} points).`;
   if (world.chronicle) world.chronicle.revision++;
   return wd.slayer;
 }
@@ -185,7 +213,7 @@ export function recordKill(world, enemyId, isWildBoss = false, rand = Math.rando
       wd.slayerCompleted++;
       wd.slayerStreak = (wd.slayerStreak || 0) + 1;
       const milestone = wd.slayerStreak % 10 === 0;
-      const pts = milestone ? 150 : 15;
+      const pts = milestone ? 150 : (wd.slayer.points ?? 15);
       wd.slayerPoints = (wd.slayerPoints || 0) + pts;
       grantSkillXp(world, 'slayer', wd.slayer.xp);
       world.notice = `Slayer task complete! +${payout} moonstone, +${wd.slayer.xp} Slayer XP & +${pts} points${milestone ? ' — 10-task streak!' : ''}.`;

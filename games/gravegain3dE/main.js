@@ -29,7 +29,7 @@ import {
 } from './activities.js';
 import {
   attachChronicle, chronicleAfter, chronicleBefore, chronicleInput, chronicleSave, coachLine, codexEntries,
-  destinations, facing, helpLines, heroLines, journalEntries, mounts, npcs, promptFor, serviceList, sideGoal,
+  describeTarget, destinations, facing, helpLines, heroLines, journalEntries, mounts, npcs, promptFor, serviceList, sideGoal,
   takeEvents, travelTo, useItem, useService
 } from './chronicle.js';
 
@@ -313,6 +313,29 @@ function boot() {
     clickDisc.setEnabled(true);
     clickFade = 1;
   }
+  function handleExamine(sx, sy) {
+    if (!playing || panel) return;
+    const rect = canvas.getBoundingClientRect();
+    const found = resolveClickTarget(sx - rect.left, sy - rect.top, false);
+    if (!found || found.kind === 'move') return;
+    let text = '';
+    if (found.kind === 'enemy') {
+      const t = found;
+      const enemy = t.source === 'shrine' ? (encounterIndex(world) === t.encounter && world.enemies[t.index])
+        : t.source === 'mark' ? world.chronicle?.mark
+        : t.source === 'dungeon' ? world.dungeon?.enemies?.[t.index]
+        : t.enemy;
+      if (!enemy) return;
+      text = describeTarget('enemy', enemy);
+    } else if (found.kind === 'npc') {
+      const npc = npcs.find(n => n.id === found.id);
+      if (!npc) return;
+      text = describeTarget('npc', npc);
+    } else if (found.kind === 'loot') {
+      text = describeTarget('loot', found.pile);
+    }
+    if (text) world.notice = text;
+  }
   waypoint.isPickable = false;
   waypoint.setEnabled(false);
   const floaterLayer = byId('floaters');
@@ -471,6 +494,7 @@ function boot() {
   let accumulator = 0;
   let drag;
   let clickStart = null;
+  let rclickStart = null;
   let clickTarget = null;
   const tick = 1 / 60;
   const keys = new Set();
@@ -668,6 +692,8 @@ function boot() {
       respecTalents(world);
     } else if (act === 'slayer') {
       assignSlayerTask(world);
+    } else if (act.startsWith('slayer:')) {
+      assignSlayerTask(world, act.slice(7));
     } else if (act === 'slayer-skip') {
       skipSlayerTask(world);
     } else if (act === 'pet-dismiss') {
@@ -768,7 +794,11 @@ function boot() {
     if (event.button === 0 && event.isPrimary) {
       clickStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
     }
+    if (event.pointerType === 'mouse' && event.button === 2 && event.isPrimary) {
+      rclickStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    }
   });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
     if (clickStart?.id === event.pointerId) {
@@ -791,8 +821,13 @@ function boot() {
       if (moved < (touch ? 14 : 9)) handleClick(event.clientX, event.clientY, touch);
     }
     clickStart = null;
+    if (rclickStart && event.pointerId === rclickStart.id && event.button === 2) {
+      const moved = Math.hypot(event.clientX - rclickStart.x, event.clientY - rclickStart.y);
+      if (moved < 9) handleExamine(event.clientX, event.clientY);
+    }
+    rclickStart = null;
   });
-  canvas.addEventListener('pointercancel', () => { clickStart = null; });
+  canvas.addEventListener('pointercancel', () => { clickStart = null; rclickStart = null; });
   canvas.addEventListener('lostpointercapture', () => { drag = null; });
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
@@ -1164,7 +1199,14 @@ function boot() {
         const sl = world.wilderness.slayer;
         para(`Streak ${world.wilderness.slayerStreak || 0} · ${world.wilderness.slayerPoints || 0} points (every 10th task pays 150).`);
         para(sl ? `Slay ${sl.label}: ${sl.done}/${sl.count} (+${sl.reward} moonstone, +${sl.xp} Slayer XP)` : `No active task (${world.wilderness.slayerCompleted} completed).`);
-        act('slayer', sl ? 'Check Slayer Task' : 'Take Slayer Task');
+        if (sl) {
+          act('slayer', 'Check Slayer Task');
+        } else {
+          para('Pell pays 8 pts per task, Nix 15, Dora 25 (needs Slayer 5).');
+          act('slayer:pell', 'Pell: Garden Watch');
+          act('slayer:nix', 'Nix: Wild Hunts');
+          act('slayer:dora', 'Dora: Elite Marks');
+        }
         if (sl && (world.wilderness.slayerPoints || 0) >= 30) act('slayer-skip', 'Skip Task (30 pts)');
 
         heading('Pets');

@@ -174,7 +174,7 @@ for (const recipe of eliteRecipes) {
 // full tables, so the old suite's substance is proven intact. That suite's
 // two exact-count lines (48 nodes / 16 recipes) now read 56 / 20.
 assert.equal(SKILLS_RS.length, 8);
-assert.equal(Object.keys(MATERIALS).length, 24);
+assert.equal(Object.keys(MATERIALS).length, 25);
 assert(RESOURCE_NODES.length >= 48 && RECIPES.length >= 16);
 for (const node of RESOURCE_NODES) {
   assert(Math.abs(node.x) <= WORLD_HALF && Math.abs(node.z) <= WORLD_HALF, 'out of bounds: ' + node.id);

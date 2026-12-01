@@ -1114,7 +1114,20 @@
                         lanternCoreTransforms.push({ x: cxp, y: wallHeight - 34 + roomH, z: czp });
                     }
                     sigilTransforms.push({ x: rcx, y: 0.45 + roomH, z: rcz });
-                    floorTrimTransforms.push({ x: rcx, y: 0.7 + roomH, z: rcz, w: Math.min(room.w, room.h) * ts * 0.9 });
+                    // Runner carpet: a chain of trim slabs down the aisle.
+                    {
+                        const aisleLen = (alongX ? x1 - x0 : z1 - z0) - ts * 2.4;
+                        const segs = Math.max(1, Math.floor(aisleLen / 7));
+                        for (let sgi = 0; sgi < segs; sgi++) {
+                            const off = -aisleLen / 2 + (sgi + 0.5) * (aisleLen / segs);
+                            floorTrimTransforms.push({
+                                x: alongX ? rcx + off : rcx,
+                                y: 0.7 + roomH,
+                                z: alongX ? rcz : rcz + off,
+                                w: alongX ? aisleLen / segs + 1 : 26,
+                            });
+                        }
+                    }
                     for (const s of [-1, 1]) {
                         const bx = alongX ? rcx + s * halfFree * 0.7 : rcx + s * colOff;
                         const bz = alongX ? rcz + s * colOff : rcz + s * halfFree * 0.7;

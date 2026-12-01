@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { createWorld } from '../../games/gravegain3dE/simulation.js';
 import { attachTalents } from '../../games/gravegain3dE/talents.js';
+import { attachProfessions } from '../../games/gravegain3dE/professions.js';
 import {
-  assignSlayerTask, attachWilderness, recordKill, skipSlayerTask, wildernessSave
+  SLAYER_MASTERS, WILD_SPAWNS, assignSlayerTask, attachWilderness, recordKill, skipSlayerTask, wildernessSave
 } from '../../games/gravegain3dE/wilderness.js';
 
 function slayerWorld() {
@@ -61,5 +62,39 @@ const w2 = createWorld('orc');
 const wd2 = attachWilderness(w2, saved);
 assert.equal(wd2.slayerStreak, 10);
 assert.equal(wd2.slayerPoints, 150);
+
+// Masters: three hunters, three difficulties, three point rates.
+const spawnIds = WILD_SPAWNS.map(s => s.id);
+for (const [key, master] of Object.entries(SLAYER_MASTERS)) {
+  assert(master.name && master.pool.length >= 4, 'master shape: ' + key);
+  for (const task of master.pool) {
+    assert(spawnIds.includes(task.enemyId), 'task species roams: ' + task.enemyId);
+  }
+}
+assert.deepEqual(Object.keys(SLAYER_MASTERS), ['pell', 'nix', 'dora']);
+
+function masterTask(master, slayerXp = 0) {
+  const world = createWorld('orc');
+  attachTalents(world);
+  attachWilderness(world);
+  attachProfessions(world);
+  world.professions.xp.slayer = slayerXp;
+  return { world, task: assignSlayerTask(world, master) };
+}
+const easy = masterTask('pell');
+assert.equal(easy.task.points, 8);
+assert(SLAYER_MASTERS.pell.pool.some(t => t.enemyId === easy.task.enemyId));
+const bogus = masterTask('nex');
+assert.equal(bogus.task.points, 15, 'unknown masters fall back to Nix');
+const gated = masterTask('dora', 0);
+assert.equal(gated.task, null, 'Dora needs Slayer 5');
+assert.match(gated.world.notice, /needs Slayer 5/);
+const elite = masterTask('dora', 500);
+assert.equal(elite.task.points, 25);
+for (let i = 0; i < elite.task.count; i++) recordKill(elite.world, elite.task.enemyId, false, () => 0.999);
+assert.equal(elite.world.wilderness.slayerPoints, 25, 'elite tasks pay elite points');
+const easyDone = masterTask('pell');
+for (let i = 0; i < easyDone.task.count; i++) recordKill(easyDone.world, easyDone.task.enemyId, false, () => 0.999);
+assert.equal(easyDone.world.wilderness.slayerPoints, 8, 'garden tasks pay garden points');
 
 console.log('All MoonRock slayer streak and point checks passed.');

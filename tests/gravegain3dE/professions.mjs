@@ -11,7 +11,7 @@ import { WORLD_HALF } from '../../games/gravegain3dE/world.js';
 import { isSafe } from '../../games/gravegain3dE/loot.js';
 
 assert.equal(SKILLS_RS.length, 8);
-assert.equal(Object.keys(MATERIALS).length, 24);
+assert.equal(Object.keys(MATERIALS).length, 25);
 assert.equal(RESOURCE_NODES.length, 56);
 assert.equal(RECIPES.length, 20);
 
@@ -118,4 +118,4 @@ assert.equal(prof2.xp.mining, prof.xp.mining);
 assert.equal(prof2.bag.sparkite_bar, 1);
 assert.equal(prof2.crafted, prof.crafted);
 
-console.log('Professions verified: 8 skills, 24 materials, 56 nodes, 20 recipes, elixirs, and save round-trip.');
+console.log('Professions verified: 8 skills, 25 materials, 56 nodes, 20 recipes, elixirs, and save round-trip.');

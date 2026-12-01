@@ -2,7 +2,8 @@ import { chapters, questPointTotal, questPoints } from './campaign.js';
 import { SKILLS_RS, levelForXp } from './professions.js';
 import { WORLD_BOSSES } from './wilderness.js';
 import { distance } from './geometry.js';
-import { gearDamage, gearHaste, isSafe, items, sellItem, townAt, towns } from './loot.js';
+import { enemyLabel } from './enemies.js';
+import { gearDamage, gearHaste, isSafe, items, pileValue, sellItem, townAt, towns } from './loot.js';
 import { STOCK } from './items.js';
 import { PLACES, REGIONS, REGION_TUNES, TRAVEL_ROUTES, placeById, regionOf } from './world.js';
 import { FIREWOOD_ORDER, RAW_FISH, SKILL_IDS, SKILL_NAMES, SMITH_ORDER, SPOTS, addXp, nearestFire, nearestSpot, skillLevel, tryCook, tryGather } from './skilling.js';
@@ -62,7 +63,9 @@ export function attachChronicle(world, saved = {}) {
       mire: quests.mire === 'done' ? 'done' : 'open',
       overlook: quests.overlook === 'done' ? 'done' : 'open',
       bells: quests.bells === 'done' ? 'done' : 'open',
-      kin: quests.kin === 'done' ? 'done' : 'open'
+      kin: quests.kin === 'done' ? 'done' : 'open',
+      stores: quests.stores === 'done' ? 'done' : 'open',
+      catch: quests.catch === 'done' ? 'done' : 'open'
     },
     sights: Array.isArray(saved?.sights)
       ? saved.sights.filter(id => PLACES.some(place => place.id === id)).slice(0, 32)
@@ -430,7 +433,9 @@ export function journalEntries(world) {
     { title: 'Mire lights', detail: chronicle.quests.mire === 'done' ? 'The Spore Mire was walked in spore-rain.' : 'Call spore-rain with K, then walk the Spore Mire south-west of Iron Hearth.', state: chronicle.quests.mire },
     { title: 'Overlook circuit', detail: chronicle.quests.overlook === 'done' ? 'Giantess saw you at the overlook.' : 'After the Bone Crown, stand in the stone ring at the north edge.', state: world.complete ? chronicle.quests.overlook : 'later' },
     { title: 'Bell and oak', detail: chronicle.quests.bells === 'done' ? 'The Drowned Bell and the Hollow Oak are both mapped.' : 'Map the Drowned Bell north-west and the Hollow Oak north-east.', state: chronicle.quests.bells },
-    { title: 'Quarry kin', detail: chronicle.quests.kin === 'done' ? 'Korv and Sable compared stone and seed.' : 'Speak with Korv Anvil at Iron Hearth and Sable Thorn at Grovewatch.', state: chronicle.quests.kin }
+    { title: 'Quarry kin', detail: chronicle.quests.kin === 'done' ? 'Korv and Sable compared stone and seed.' : 'Speak with Korv Anvil at Iron Hearth and Sable Thorn at Grovewatch.', state: chronicle.quests.kin },
+    { title: 'Vessa’s stores', detail: chronicle.quests.stores === 'done' ? 'The palisade stands stocked.' : 'Bring Vessa Roadwarden three grove oak logs.', state: chronicle.quests.stores },
+    { title: 'Pell’s catch', detail: chronicle.quests.catch === 'done' ? 'The smokehouse smells of trout.' : 'Bring Pell Underbough two mire trout.', state: chronicle.quests.catch }
   );
   const slain = world.wilderness?.bossSlain || {};
   const bossBits = WORLD_BOSSES.map(b => `${b.name} ${slain[b.id] ? '✓' : '·'}`);
@@ -597,6 +602,8 @@ export function sideGoal(world) {
   if (chronicle.quests.fang !== 'done') return 'Dora at Iron Hearth wants a tomb fang';
   if (chronicle.quests.grove !== 'done' && world.chapter >= 1) return chronicle.groveSeen ? 'Return to Lira at Grovewatch' : 'Walk the grove shrine for Lira';
   if (chronicle.quests.oath !== 'done') return 'Speak with Vessa, Dora, and Lira';
+  if (chronicle.quests.stores !== 'done') return 'Vessa at Three Roads wants three oak logs';
+  if (chronicle.quests.catch !== 'done') return 'Pell at Mire Hollow wants two mire trout';
   if (chronicle.quests.ember !== 'done') {
     if (chronicle.talked.includes('sella')) return 'Carry Sella’s words to Pell at Mire Hollow';
     if (chronicle.talked.includes('pell')) return 'Carry Pell’s words to Sella at Ember Post';
@@ -645,6 +652,23 @@ export function stepTravelers(world, dt) {
     }
   }
   return world.travelers;
+}
+
+// Right-click examine: one line about whatever is under the cursor.
+export function describeTarget(kind, ref) {
+  if (!ref) return '';
+  if (kind === 'enemy') {
+    const hp = Number.isFinite(ref.hp) ? (Number.isFinite(ref.maxHp) ? ` — ${Math.ceil(ref.hp)}/${ref.maxHp} HP` : ` — ${Math.ceil(ref.hp)} HP`) : '';
+    const dmg = Number.isFinite(ref.damage) ? `, strikes for ${ref.damage}` : '';
+    return `${ref.boss ? 'Boss — ' : ''}${enemyLabel(ref.id)}${hp}${dmg}.`;
+  }
+  if (kind === 'npc') {
+    return `${ref.name} — ${ref.race} of ${ref.town}.`;
+  }
+  if (kind === 'loot') {
+    return `${ref.label || 'Loot pile'} — worth ${pileValue(ref)} moonstone.`;
+  }
+  return '';
 }
 
 export function coachLine(world) {
@@ -731,6 +755,26 @@ function talk(world, npc) {
     world.notice = chronicle.line;
     chronicle.events.push('quest');
   }
+  if (npc.id === 'vessa' && chronicle.quests.stores !== 'done' && (world.carried.log_oak || 0) >= 3) {
+    world.carried.log_oak -= 3;
+    world.carried.moonstone += 18;
+    chronicle.quests.stores = 'done';
+    const up = addXp(chronicle, 'woodcut', 30);
+    chronicle.xp += 12;
+    chronicle.line = 'Vessa stacks the oak for the palisade. +18 moonstone.' + up;
+    world.notice = chronicle.line;
+    chronicle.events.push('quest');
+  }
+  if (npc.id === 'pell' && chronicle.quests.catch !== 'done' && (world.carried.raw_trout || 0) >= 2) {
+    world.carried.raw_trout -= 2;
+    world.carried.moonstone += 20;
+    chronicle.quests.catch = 'done';
+    const up = addXp(chronicle, 'fish', 25);
+    chronicle.xp += 12;
+    chronicle.line = 'Pell guts the trout for the smokehouse. +20 moonstone.' + up;
+    world.notice = chronicle.line;
+    chronicle.events.push('quest');
+  }
   if (npc.id === 'dora' && chronicle.quests.fang !== 'done' && world.carried.fang > 0) {
     world.carried.fang--;
     world.carried.moonstone += 14;
@@ -800,6 +844,16 @@ function lineFor(world, npc) {
   }
   if (npc.id === 'sable' && chronicle.quests.kin !== 'done' && !chronicle.talked.includes('korv')) {
     return 'Take my seed-note to Korv Anvil at Iron Hearth. He owes me a stone measure.';
+  }
+  if (npc.id === 'vessa' && chronicle.quests.stores !== 'done') {
+    return (world.carried.log_oak || 0) > 0
+      ? 'Oak for the palisade — three logs, if you are cutting.'
+      : 'The palisade eats timber. Bring me three grove oak logs.';
+  }
+  if (npc.id === 'pell' && chronicle.quests.catch !== 'done') {
+    return (world.carried.raw_trout || 0) > 0
+      ? 'Trout for the smokehouse — two, still flopping.'
+      : 'The smokehouse stands empty. Two mire trout, if you are fishing.';
   }
   if (npc.id === 'nix') {
     if (chronicle.mark?.hp > 0) return 'The mark waits ' + (chronicle.mark.where || 'north of the beacon') + '. Go on.';

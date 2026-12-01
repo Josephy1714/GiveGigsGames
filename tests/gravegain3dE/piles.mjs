@@ -62,4 +62,20 @@ assert.equal(pileBeam({ contents: { moonstone: PILE_BEAM_VALUE - 1 } }), false);
 assert.equal(pileBeam({ contents: { moonstone: PILE_BEAM_VALUE } }), true);
 assert.equal(pileBeam({ contents: { bogus_item_xyz: 99 } }), false, 'unknown items are worthless');
 
+// Transfers never poison containers, no matter how sparse the inputs.
+import { transferAll as _ta, transferBank as _tb } from '../../games/gravegain3dE/loot.js';
+const sparse = { moonstone: 5 };
+const empty = {};
+assert.equal(_ta(sparse, empty), 5);
+assert.equal(empty.moonstone, 5);
+assert.equal(sparse.moonstone, 0);
+assert(!Object.hasOwn(sparse, 'fang'), 'no zero-fill side effects');
+assert(!Object.values(empty).some(v => typeof v === 'number' && Number.isNaN(v)), 'no NaN anywhere');
+assert.equal(_ta(null, {}), 0);
+assert.equal(_ta({}, null), 0);
+assert.equal(_ta({}, {}), 0);
+assert.equal(_tb({}, {}, 'moonstone'), 0);
+assert.equal(_tb({ moonstone: -3 }, {}, 'moonstone'), 0, 'negatives stay put');
+assert.equal(_tb({ moonstone: 7 }, {}, 'moonstone'), 7);
+
 console.log('All MoonRock loot decay checks passed.');
