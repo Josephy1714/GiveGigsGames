@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { chapters, questPointTotal, questPoints } from '../../games/gravegain3dE/campaign.js';
 import { createWorld, stepWorld } from '../../games/gravegain3dE/simulation.js';
 import { journalEntries } from '../../games/gravegain3dE/chronicle.js';
-import { attachActivities, claimClue, currentClueTarget, digClue } from '../../games/gravegain3dE/activities.js';
+import { attachActivities, checkAchievements, claimClue, currentClueTarget, digClue, unlockedTitles } from '../../games/gravegain3dE/activities.js';
 import { attachTalents } from '../../games/gravegain3dE/talents.js';
 import { attachWilderness, recordKill, wildernessSave } from '../../games/gravegain3dE/wilderness.js';
 
@@ -161,5 +161,28 @@ const capeRow = logRows.find(r => r.title === 'Master capes');
 assert.match(capeRow.detail, /Mining.*Slayer/);
 const freshRows = journalEntries({ chapter: 0, hunt: null, professions: { xp: {} }, chronicle: { quests: {}, tunes: [] }, wilderness: {}, activities: {} });
 assert.match(freshRows.find(r => r.title === 'Collection log').detail, /0\/4 bosses · 0\/8 capes · 0\/6 tunes/);
+
+// Completionist: every pillar at once earns the title and the cape.
+const comp = {
+  chapter: 4, complete: true, carried: { moonstone: 0 },
+  chronicle: { xp: 0, events: [], tunes: ['a', 'b', 'c', 'd', 'e', 'f'], quests: {} },
+  professions: { xp: { mining: 113680 }, bag: {} },
+  wilderness: { bossSlain: { 'dwarven-thane': true, 'mire-beast': true, 'void-overlord': true } }
+};
+attachActivities(comp);
+const unlocked = checkAchievements(comp);
+assert(unlocked.some(a => a.id === 'completionist'), 'full house unlocks completionist');
+assert.equal(comp.professions.bag.cape_completionist, 1, 'completionist cape awarded');
+assert(unlockedTitles(comp).some(t => t.id === 'completionist'), 'title wearable');
+const lacking = [
+  { ...comp, chapter: 3, complete: false },
+  { ...comp, chronicle: { ...comp.chronicle, tunes: ['a'] } },
+  { ...comp, wilderness: { bossSlain: {} } },
+  { ...comp, professions: { xp: {}, bag: {} } }
+];
+for (const variant of lacking) {
+  attachActivities(variant);
+  assert(!checkAchievements(variant).some(a => a.id === 'completionist'), 'each pillar is required');
+}
 
 console.log('All MoonRock quest requirement and quest-point checks passed.');

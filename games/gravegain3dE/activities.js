@@ -4,7 +4,7 @@ import { advanceEnemies, respawn } from './simulation.js';
 import { placeById } from './world.js';
 import { MATERIALS, SKILLS_RS, grantSkillXp, levelForXp, totalLevel } from './professions.js';
 import { talentMods } from './talents.js';
-import { recordKill } from './wilderness.js';
+import { WORLD_BOSSES, recordKill } from './wilderness.js';
 import { questPoints } from './campaign.js';
 
 const foe = (id, dx, dz, hp, speed, damage, reach = 1.9, boss = false) => ({
@@ -76,6 +76,11 @@ export const CONTRACTS = [
   { id: 'c_carp', name: 'Royal Starfall Catch', reqMat: 'star_carp', qty: 2, reward: 48, skill: 'fishing', xp: 80 }
 ];
 
+export function bossSlainCount(world) {
+  const slain = world?.wilderness?.bossSlain || {};
+  return WORLD_BOSSES.filter(b => slain[b.id]).length + (world?.complete ? 1 : 0);
+}
+
 export const TITLES = [
   { id: 'none', name: 'No Title' },
   { id: 'explorer', name: 'the Explorer' },
@@ -85,7 +90,8 @@ export const TITLES = [
   { id: 'delver', name: 'Dungeon Delver' },
   { id: 'seeker', name: 'Treasure Seeker' },
   { id: 'titan', name: 'Boss Slayer' },
-  { id: 'champion', name: 'Champion of MoonRock' }
+  { id: 'champion', name: 'Champion of MoonRock' },
+  { id: 'completionist', name: 'the Completionist' }
 ];
 
 export const ACHIEVEMENTS = [
@@ -116,7 +122,8 @@ export const ACHIEVEMENTS = [
   { id: 'skill-30', name: 'Paragon of Craft', tier: 'Grandmaster', pts: 40, reward: 60, desc: 'Reach Total Skill Level 30.', test: w => totalLevel(w.professions) >= 30 },
   { id: 'dungeon-three', name: 'Conqueror of Depths', tier: 'Grandmaster', pts: 40, reward: 60, desc: 'Clear 3 Wave Dungeons.', test: w => (w.activities?.dungeonClears || 0) >= 3 },
   { id: 'moonrock-champ', name: 'Champion of MoonRock', tier: 'Grandmaster', pts: 50, reward: 100, title: 'champion', desc: 'Defeat the Bone Goliath and finish the 4-shrine campaign.', test: w => Boolean(w.complete) },
-  { id: 'cape-99', name: '99 & Done', tier: 'Master', pts: 35, reward: 120, desc: 'Reach level 99 in any artisan skill and claim its master cape.', test: w => SKILLS_RS.some(s => (w.professions?.bag?.['cape_' + s.id] || 0) > 0) }
+  { id: 'cape-99', name: '99 & Done', tier: 'Master', pts: 35, reward: 120, desc: 'Reach level 99 in any artisan skill and claim its master cape.', test: w => SKILLS_RS.some(s => (w.professions?.bag?.['cape_' + s.id] || 0) > 0) },
+  { id: 'completionist', name: 'Completionist', tier: 'Grandmaster', pts: 80, reward: 200, title: 'completionist', desc: 'Finish all shrines, learn all six melodies, fell all four bosses, and master any skill to 99.', test: w => questPoints(w) >= 8 && (w.chronicle?.tunes?.length || 0) >= 6 && bossSlainCount(w) >= 4 && SKILLS_RS.some(s => levelForXp(w.professions?.xp?.[s.id] || 0) >= 99) }
 ];
 
 function validDaily(saved) {
@@ -463,6 +470,9 @@ export function checkAchievements(world) {
       }
       if (a.tier === 'Grandmaster' && world.talents) {
         world.talents.bonus = Math.min(20, (world.talents.bonus || 0) + 1);
+      }
+      if (a.id === 'completionist' && world.professions) {
+        world.professions.bag.cape_completionist = (world.professions.bag.cape_completionist || 0) + 1;
       }
       world.notice = `Achievement Unlocked: ${a.name} (+${a.reward} moonstone)!`;
     }

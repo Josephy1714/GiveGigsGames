@@ -126,8 +126,11 @@ class DungeonGenerator {
         const roomCount = 10 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
 
         for (let i = 0; i < roomCount; i++) {
-            const w = Math.floor(Math.random() * 7) + 6;
-            const h = Math.floor(Math.random() * 7) + 6;
+            // Occasional grand chambers: much larger rooms that later become
+            // grand halls with colonnades and chandeliers.
+            const grand = Math.random() < 0.22 && i > 1;
+            const w = grand ? 12 + Math.floor(Math.random() * 5) : Math.floor(Math.random() * 7) + 6;
+            const h = grand ? 10 + Math.floor(Math.random() * 5) : Math.floor(Math.random() * 7) + 6;
             const x = Math.floor(Math.random() * (this.gridSize - w - 4)) + 2;
             const y = Math.floor(Math.random() * (this.gridSize - h - 4)) + 2;
 
@@ -168,7 +171,11 @@ class DungeonGenerator {
         const tierSize = Math.max(1, (rooms.length - 1) / 2);
         for (let i = 0; i < rooms.length; i++) {
             let level = Math.min(2, Math.floor(i / tierSize));
-            if (i === rooms.length - 1 && rooms.length >= 6) level = 2;
+            // Pinnacle finale: the last room sits one level above the rest
+            // for a dramatic boss/exit approach (level 3 summit on big
+            // rosters, high terrace otherwise). Corridor easing clamps at
+            // 2, so the last step up is always exactly one level.
+            if (i === rooms.length - 1 && rooms.length >= 6) level = rooms.length >= 8 ? 3 : 2;
             if (i === 0) level = 0;
             rooms[i].level = level;
             const rm = rooms[i];
@@ -179,6 +186,20 @@ class DungeonGenerator {
             }
         }
 
+        // Grand hall: the biggest non-special room becomes a colonnaded
+        // showpiece (runtime adds the center aisle, chandeliers, medallion).
+        let grandhall = null;
+        for (const room of rooms) {
+            if (room.type !== 'normal' && room.type !== 'lab') continue;
+            if (room.w < 10 || room.h < 8) continue;
+            if (!grandhall || room.w * room.h > grandhall.w * grandhall.h) grandhall = room;
+        }
+        if (grandhall) grandhall.epic = 'grandhall';
+        // Lava-moat room pick (carved after all corridors, so nothing
+        // overwrites the trench; see below).
+        const moatRooms = rooms.filter(r => r !== grandhall && (r.type === 'normal' || r.type === 'lab')
+            && r.w >= 7 && r.h >= 7 && r.type !== 'spawn' && r.type !== 'safespace' && r.type !== 'boss');
+        const moatPick = moatRooms.length ? moatRooms[Math.floor(Math.random() * moatRooms.length)] : null;
         var widthRange = cfg.corridorWidth || [1, 1];
         for (let i = 0; i < rooms.length - 1; i++) {
             var cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
@@ -262,6 +283,33 @@ class DungeonGenerator {
             routeLinks.push(link);
             linkedRooms.add(link.from);
             linkedRooms.add(link.to);
+        }
+        // Lava moat carve (runs last so corridors and room hazards can't
+        // overwrite the trench): a burning 2-wide strip across the room
+        // with a spanning bridge. Hazard tiles stay walkable-but-painful,
+        // so the bridge is the safe line and wallrunners can skim it all.
+        if (moatPick) {
+            const moat = moatPick;
+            const horizontal = moat.w >= moat.h;
+            const bridgeAt = (horizontal ? moat.x : moat.y) + 2 + Math.floor(Math.random() * Math.max(1, (horizontal ? moat.w : moat.h) - 5));
+            if (horizontal) {
+                const zy = moat.y + Math.floor(moat.h / 2);
+                for (let zx = moat.x + 1; zx < moat.x + moat.w - 1; zx++) {
+                    if (Math.abs(zx - bridgeAt) <= 1) continue;
+                    for (let dz = -1; dz <= 0; dz++) {
+                        if (grid[zx] && grid[zx][zy + dz] !== 1) grid[zx][zy + dz] = TILE.LAVA;
+                    }
+                }
+            } else {
+                const zx = moat.x + Math.floor(moat.w / 2);
+                for (let zy = moat.y + 1; zy < moat.y + moat.h - 1; zy++) {
+                    if (Math.abs(zy - bridgeAt) <= 1) continue;
+                    for (let dx = -1; dx <= 0; dx++) {
+                        if (grid[zx + dx] && grid[zx + dx][zy] !== 1) grid[zx + dx][zy] = TILE.LAVA;
+                    }
+                }
+            }
+            moat.epic = 'moat';
         }
         // Relaxation: no walkable step may exceed one level. Room floors
         // stay fixed; corridor tiles ease down toward their lowest open

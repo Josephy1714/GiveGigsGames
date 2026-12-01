@@ -279,7 +279,7 @@ export function stepWilderness(world, dt) {
       }
       foe.deadFor += dt;
       foe.respawn -= dt;
-      if (foe.respawn <= 0) {
+      if (foe.respawn <= 0 && !foe._summoned) {
         foe.hp = foe.maxHp;
         foe.x = foe.homeX;
         foe.z = foe.homeZ;

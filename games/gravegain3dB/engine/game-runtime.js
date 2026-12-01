@@ -1095,6 +1095,33 @@
                 portcullisTransforms.push({ x: rcx - 10, y: 34 + roomH, z: z0 + 3 });
                 portcullisTransforms.push({ x: rcx, y: 34 + roomH, z: z0 + 3 });
                 portcullisTransforms.push({ x: rcx + 10, y: 34 + roomH, z: z0 + 3 });
+                // Grand hall showpiece: twin colonnade down the long axis,
+                // hanging lantern chandeliers, braziers flanking the aisle,
+                // and a glowing floor medallion at the crossing.
+                if (room.epic === 'grandhall') {
+                    const alongX = room.w >= room.h;
+                    const halfFree = (alongX ? (x1 - x0) : (z1 - z0)) / 2 - ts * 1.2;
+                    const colOff = 52;
+                    for (let step = -halfFree; step <= halfFree + 1; step += 96) {
+                        const cxp = alongX ? rcx + step : rcx;
+                        const czp = alongX ? rcz : rcz + step;
+                        if (alongX && (cxp < x0 + ts || cxp > x1 - ts)) continue;
+                        if (!alongX && (czp < z0 + ts || czp > z1 - ts)) continue;
+                        // Columns are solid DungeonProp pillars spawned with the
+                        // room props (they collide); only hanging dressing here.
+                        chainTransforms.push({ x: cxp, y: wallHeight - 14 + roomH, z: czp });
+                        lanternCageTransforms.push({ x: cxp, y: wallHeight - 34 + roomH, z: czp });
+                        lanternCoreTransforms.push({ x: cxp, y: wallHeight - 34 + roomH, z: czp });
+                    }
+                    sigilTransforms.push({ x: rcx, y: 0.45 + roomH, z: rcz });
+                    floorTrimTransforms.push({ x: rcx, y: 0.7 + roomH, z: rcz, w: Math.min(room.w, room.h) * ts * 0.9 });
+                    for (const s of [-1, 1]) {
+                        const bx = alongX ? rcx + s * halfFree * 0.7 : rcx + s * colOff;
+                        const bz = alongX ? rcz + s * colOff : rcz + s * halfFree * 0.7;
+                        brazierTransforms.push({ x: bx, y: 6 + roomH, z: bz });
+                        flameTransforms.push({ x: bx, y: 13.5 + roomH, z: bz });
+                    }
+                }
                 ruinedPillarTransforms.push({ x: x0 + ts * 0.4, y: 11 + roomH, z: z1 - ts * 0.4 });
                 rubbleTransforms.push({ x: x0 + ts * 0.55, y: 2.5 + roomH, z: z1 - ts * 0.35, ry: 0.5 });
                 rubbleTransforms.push({ x: x0 + ts * 0.3, y: 2 + roomH, z: z1 - ts * 0.55, ry: 1.2 });
@@ -1938,6 +1965,34 @@
                     prop.group3d.position.y = propBaseY;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
+                }
+
+                // Grand-hall colonnade: solid pillar props down both sides
+                // of the long axis (they collide, so runs route around the
+                // columns instead of clipping through them).
+                if (room.epic === 'grandhall') {
+                    const gx0 = room.x * 48;
+                    const gx1 = (room.x + room.w) * 48;
+                    const gz0 = room.y * 48;
+                    const gz1 = (room.y + room.h) * 48;
+                    const alongX = room.w >= room.h;
+                    const span = (alongX ? gx1 - gx0 : gz1 - gz0) / 2 - 48 * 1.2;
+                    const midx = (gx0 + gx1) / 2;
+                    const midz = (gz0 + gz1) / 2;
+                    for (let step = -span; step <= span + 1; step += 96) {
+                        const cxp = alongX ? midx + step : midx;
+                        const czp = alongX ? midz : midz + step;
+                        if (alongX && (cxp < gx0 + 48 || cxp > gx1 - 48)) continue;
+                        if (!alongX && (czp < gz0 + 48 || czp > gz1 - 48)) continue;
+                        for (const s of [-1, 1]) {
+                            const px = cxp + (alongX ? 0 : 52 * s);
+                            const pz = czp + (alongX ? 52 * s : 0);
+                            const pillar = new DungeonProp(px, pz, 'pillar');
+                            pillar.group3d.position.y = propBaseY;
+                            this.scene.add(pillar.group3d);
+                            this.props.push(pillar);
+                        }
+                    }
                 }
 
                 if (room.type === 'treasury') {

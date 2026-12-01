@@ -682,6 +682,32 @@
                 this.yElevation += (floorHeight - this.yElevation) * Math.min(1, dt * 14);
                 if (Math.abs(floorHeight - this.yElevation) < 0.5) this.yElevation = floorHeight;
             }
+            // Void failsafe: no legitimate fall in these dungeons exceeds a
+            // few hundred units, so anything far below the floor means a clip
+            // slipped through — snap back onto the floor instead of falling
+            // forever through the world.
+            if (!this.mantleMotion && Number.isFinite(this.yElevation) && Number.isFinite(floorHeight)
+                && this.yElevation < floorHeight - 320) {
+                this.yElevation = floorHeight;
+                this.platVy = 0;
+                this.grounded = true;
+            }
+            // NaN guard: poisoned coordinates freeze the sim (nothing moves,
+            // nothing lands). Fall back to the last grounded spot and keep
+            // playing; it re-seeds from there.
+            if (this.grounded && Number.isFinite(this.x + this.y)) {
+                this.safeX = this.x;
+                this.safeY = this.y;
+                this.safeElev = this.yElevation;
+            } else if (!Number.isFinite(this.x + this.y + this.yElevation) && Number.isFinite(this.safeX)) {
+                this.x = this.safeX;
+                this.y = this.safeY;
+                this.yElevation = this.safeElev || 0;
+                this.vx = 0;
+                this.vy = 0;
+                this.platVy = 0;
+                this.grounded = true;
+            }
 
             const previousX = this.x;
             const previousY = this.y;

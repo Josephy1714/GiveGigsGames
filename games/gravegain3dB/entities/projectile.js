@@ -207,11 +207,29 @@ class DungeonProp {
         this.z = z;
         this.type = type;
         this.hp = type === 'chest' ? 1 : 15;
-        this.radius = 16;
+        this.radius = type === 'pillar' ? 14 : 16;
         this.broken = false;
         this.group3d = new THREE.Group();
 
-        if (type === 'crate') {
+        if (type === 'pillar') {
+            // Grand-hall colonnade column: stone shaft + base + capital.
+            // Solid (radius set above) so runs route around, not through.
+            const stone = new THREE.MeshStandardMaterial({ color: 0x8a8fa0, metalness: 0.1, roughness: 0.8 });
+            const trim = new THREE.MeshStandardMaterial({ color: 0x5b5f6e, metalness: 0.25, roughness: 0.7 });
+            const shaft = new THREE.Mesh(new THREE.CylinderGeometry(9, 11, 96, 10), stone);
+            shaft.position.y = 48 + 6;
+            this.group3d.add(shaft);
+            const base = new THREE.Mesh(new THREE.BoxGeometry(26, 12, 26), trim);
+            base.position.y = 6;
+            this.group3d.add(base);
+            const cap = new THREE.Mesh(new THREE.BoxGeometry(24, 10, 24), trim);
+            cap.position.y = 96 + 11;
+            this.group3d.add(cap);
+            const band = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 3, 10),
+                new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x67e8f9, emissiveIntensity: 0.7 }));
+            band.position.y = 70;
+            this.group3d.add(band);
+        } else if (type === 'crate') {
             const geo = new THREE.BoxGeometry(20, 20, 20);
             const mat = new THREE.MeshStandardMaterial({
                 map: ProceduralTextures.createWoodCrateTexture(),

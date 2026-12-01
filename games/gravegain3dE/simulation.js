@@ -1,6 +1,6 @@
 import { chapters } from './campaign.js';
 import { distance } from './geometry.js';
-import { canFight, city, craftBlade, dropLoot, emptyGear, enemyLoot, gearDamage, gearHaste, gearVitality, inventory, isSafe, items, takeLoot, townAt, transferBank } from './loot.js';
+import { canFight, city, craftBlade, dropLoot, emptyGear, enemyLoot, gearDamage, gearHaste, gearVitality, inventory, isSafe, items, stepPiles, takeLoot, townAt, transferBank } from './loot.js';
 import { SPIRIT_MAX, SPIRIT_REGEN, canCast } from './skills.js';
 import { enemyLabel } from './enemies.js';
 import { SKILLS_RS, levelForXp } from './professions.js';
@@ -51,7 +51,8 @@ export function createWorld(race, progress = {}) {
     spirit: SPIRIT_MAX, skillCd: {},
     piles: Array.isArray(progress.piles) ? progress.piles.filter(pile => pile && Number.isFinite(pile.x) &&
       Number.isFinite(pile.z) && typeof pile.label === 'string').map(pile => ({
-        x: pile.x, z: pile.z, label: pile.label, contents: inventory(pile.contents)
+        x: pile.x, z: pile.z, label: pile.label, contents: inventory(pile.contents),
+        age: Number.isFinite(pile.age) && pile.age > 0 ? pile.age : 0
       })) : [],
     player: {
       x: checkpoint.x, z: checkpoint.z, yaw: 0, hp: 0, attack: 0, special: 0,
@@ -202,6 +203,7 @@ export function stepWorld(world, input, dt, sharedEncounter = false, invulnerabl
   if (input.interact && !sharedEncounter) prepareHunt(world);
   const site = chapters[encounterIndex(world)];
   const enemies = world.enemies;
+  stepPiles(world, dt);
 
   if (isSafe(player)) {
     player.hp = Math.min(maxHealth(world), player.hp + dt * 18);
@@ -285,13 +287,24 @@ export function stepWorld(world, input, dt, sharedEncounter = false, invulnerabl
   if (!world.active || sharedEncounter) return;
 
   const hpBefore = player.hp;
-  advanceEnemies(enemies, [player], dt, invulnerable, world.onDamage, enemy => {
-    world.notice = `${enemyLabel(enemy.id)} flies into a rage! Heavier strikes incoming — dodge the wind-ups.`;
+  advanceEnemies(enemies, [player], dt, invulnerable, world.onDamage, (enemy, added = []) => {
+    world.notice = added.length
+      ? `${enemyLabel(enemy.id)} flies into a rage and calls its brood! Watch every wind-up.`
+      : `${enemyLabel(enemy.id)} flies into a rage! Heavier strikes incoming — dodge the wind-ups.`;
   });
   if (player.hp < hpBefore) player.combo = 0;
   if (!player.hp) respawn(world);
   else if (enemies.every(enemy => !enemy.hp)) finishEncounter(world);
 }
+
+const BOSS_ADDS = {
+  'bone-goliath': ['goblin-skeleton', 'goblin-skeleton'],
+  'dwarven-thane': ['dwarf-outcast', 'dwarf-outcast'],
+  'mire-beast': ['mire-toad', 'mire-toad'],
+  'void-overlord': ['void-shade', 'void-shade'],
+  'necro-titan': ['flaming-skull', 'flaming-skull'],
+  'elven-necromancer': ['briar-sprite', 'briar-sprite']
+};
 
 export function advanceEnemies(enemies, players, dt, invulnerable = false, onDamage, onEnrage) {
   const targets = players.filter(player => player.hp > 0 && !isSafe(player));
@@ -303,7 +316,22 @@ export function advanceEnemies(enemies, players, dt, invulnerable = false, onDam
     }
     if (enemy.boss && !enemy.enraged && enemy.maxHp > 0 && enemy.hp <= enemy.maxHp / 2) {
       enemy.enraged = true;
-      onEnrage?.(enemy);
+      const brood = BOSS_ADDS[enemy.id] || [];
+      const added = [];
+      if (!enemy.summoned) {
+        enemy.summoned = true;
+        for (const [i, id] of brood.entries()) {
+          const add = {
+            id, x: enemy.x + 2 - i * 4, z: enemy.z + 2, homeX: enemy.x + 2 - i * 4, homeZ: enemy.z + 2,
+            hp: 55, maxHp: 55, speed: 4.2, damage: 9, reach: 1.8,
+            yaw: 0, cooldown: 1.5, windup: 0, hurt: 0, slow: 0, deadFor: 0, moving: false,
+            uid: 'add-' + enemy.id + '-' + i, _summoned: true, _rewarded: false, respawn: 0, _aggro: true
+          };
+          enemies.push(add);
+          added.push(add);
+        }
+      }
+      onEnrage?.(enemy, added);
     }
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     enemy.hurt = Math.max(0, enemy.hurt - dt);
@@ -370,7 +398,7 @@ export function respawn(world) {
   dropLoot(world.piles, world.player, world.carried, 'fallen adventurer’s pack');
   Object.assign(world, createWorld(world.race, world), {
     piles: world.piles,
-    notice: 'You recovered in Three Roads. Everything you carried is on the ground where you fell.'
+    notice: 'You recovered in Three Roads. Everything you carried is on the ground where you fell — it crumbles in 5 minutes.'
   });
 }
 

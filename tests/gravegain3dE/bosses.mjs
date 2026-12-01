@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { chapters } from '../../games/gravegain3dE/campaign.js';
 import { advanceEnemies, chapterEnemies, createWorld, stepWorld } from '../../games/gravegain3dE/simulation.js';
+import { attachTalents } from '../../games/gravegain3dE/talents.js';
+import { attachWilderness, stepWilderness } from '../../games/gravegain3dE/wilderness.js';
 
 const step = (world, input) => stepWorld(world, { x: 0, z: 0, ...input }, 1 / 60);
 
@@ -82,5 +84,48 @@ for (let i = 0; i < 900 && world.active; i++) {
 assert(sawRage, 'enrage notice fires during the Bone Crown fight');
 const boss = world.enemies.find(e => e.id === 'bone-goliath');
 assert(boss?.enraged, 'Goliath flagged enraged');
+assert.equal(world.enemies.filter(e => e.id === 'goblin-skeleton').length, 2, 'brood joins the Crown fight');
+
+// Enrage summons a thematic brood once; unknown bosses rage alone.
+const broodBoss = foe({ hp: 100 });
+const broods = [];
+advanceEnemies([broodBoss], [hero()], 0.016, false, null, (e, added) => broods.push(...added));
+assert(broodBoss.enraged, 'table boss enrages');
+assert.deepEqual(broods.map(b => b.id), ['goblin-skeleton', 'goblin-skeleton']);
+assert.equal(broodBoss.summoned, true);
+const before = broods.length;
+advanceEnemies([broodBoss], [hero()], 5);
+assert.equal(broods.length, before, 'no second brood');
+const lone = foe({ id: 'mystery-beast', hp: 10, maxHp: 20, boss: true });
+const loneAdds = [];
+advanceEnemies([lone], [hero()], 0.016, false, null, (e, added) => loneAdds.push(...added));
+assert(lone.enraged, 'unknown bosses still enrage');
+assert.deepEqual(loneAdds, [], 'no table, no brood');
+
+// The brood fights: minions wind up and land hits on their own.
+const adds = [];
+advanceEnemies([foe({ hp: 100 })], [hero()], 0.016, false, null, (e, a) => adds.push(...a));
+const pup = adds[0];
+const victim = hero();
+Object.assign(victim, { x: pup.x, z: pup.z });
+const dealt = [];
+for (let i = 0; i < 40 && !dealt.length; i++) advanceEnemies([pup], [victim], 0.2, false, (t, amount) => dealt.push(amount));
+assert(dealt.length > 0, 'summoned adds land hits');
+assert(dealt.every(n => n === 9), 'adds hit at minion strength, not boss strength');
+
+// Summoned wild foes stay dead instead of respawning at their ambush site.
+const wild = createWorld('orc');
+attachTalents(wild);
+attachWilderness(wild);
+Object.assign(wild.player, { x: 0, z: -290, hp: 500 });
+wild.wilderness.foes.push(
+  { id: 'goblin-skeleton', x: 0, z: -290, homeX: 0, homeZ: -290, hp: 0, maxHp: 55, _summoned: true, _rewarded: true, deadFor: 3, respawn: 0, windup: 0, hurt: 0, slow: 0, cooldown: 0, moving: false },
+  { id: 'ash-boar', x: 0, z: -290, homeX: 0, homeZ: -290, hp: 0, maxHp: 68, _rewarded: true, deadFor: 3, respawn: 0, windup: 0, hurt: 0, slow: 0, cooldown: 0, moving: false }
+);
+stepWilderness(wild, 1);
+const summoned = wild.wilderness.foes.find(f => f._summoned);
+const natural = wild.wilderness.foes.find(f => f.id === 'ash-boar' && !f._summoned);
+assert.equal(summoned.hp, 0, 'summons stay dead');
+assert(natural.hp > 0, 'natural foes still respawn');
 
 console.log('All MoonRock boss enrage checks passed.');

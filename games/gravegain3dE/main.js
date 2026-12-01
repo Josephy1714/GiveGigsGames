@@ -4,7 +4,7 @@ import { createModelLibrary } from './models.js';
 import { createWorld, distance, encounterIndex, heightAt, maxHealth, races, stepWorld } from './simulation.js';
 import { chapters, questPoints } from './campaign.js';
 import { PLACES, REGION_AIR, regionOf } from './world.js';
-import { canFight, equipItem, gearDamage, isSafe, items, itemWeight, itemWorth, sellItem, slots, townAt, transferBank, unequipItem } from './loot.js';
+import { canFight, equipItem, gearDamage, isSafe, items, itemWeight, itemWorth, pileBeam, sellItem, slots, townAt, transferBank, unequipItem } from './loot.js';
 import { createRealmClient } from './realm-client.js';
 import { atlasPlaces, createAtlas, createAtlasPanel, waypointBearing } from './atlas.js';
 import { createAudio } from './audio.js';
@@ -183,6 +183,10 @@ function boot() {
   warningPaint.emissiveColor = new Color3(1, .2, .08);
   const lootPaint = new StandardMaterial('Ground loot', scene);
   lootPaint.emissiveColor = new Color3(1, .66, .18);
+  const beamPaint = new StandardMaterial('Loot beam', scene);
+  beamPaint.emissiveColor = new Color3(1, .8, .3);
+  beamPaint.alpha = .35;
+  beamPaint.disableLighting = true;
   const trailPaint = new StandardMaterial('Swing trail', scene);
   trailPaint.emissiveColor = new Color3(1, .72, .28);
   trailPaint.alpha = .55;
@@ -402,6 +406,7 @@ function boot() {
     return { entry, skill, el: button, cool: button.querySelector('.cool') };
   });
   const markers = new Map();
+  const beams = new Map();
   const warnings = Array.from({ length: Math.max(...chapters.map(site => site.enemies.length)) }, () => {
     const ring = MeshBuilder.CreateTorus('Attack warning', { diameter: 2, thickness: .05, tessellation: 32 }, scene);
     ring.material = warningPaint;
@@ -1343,6 +1348,24 @@ function boot() {
       const bundle = markers.get(key);
       bundle.rotation.y = time * 1.4;
       bundle.position.y = heightAt(pile.x, pile.z) + .38 + Math.sin(time * 3 + pile.x) * .07;
+      if (pileBeam(pile)) {
+        if (!beams.has(key)) {
+          const column = MeshBuilder.CreateCylinder('Loot beam', { diameterTop: .5, diameterBottom: .9, height: 26, tessellation: 8 }, scene);
+          column.material = beamPaint;
+          beams.set(key, column);
+        }
+        const column = beams.get(key);
+        column.position.set(pile.x, heightAt(pile.x, pile.z) + 13, pile.z);
+        column.rotation.y = time * .8;
+      } else if (beams.has(key)) {
+        beams.get(key).dispose();
+        beams.delete(key);
+      }
+    }
+    for (const [pile, beam] of beams) {
+      if (piles.has(pile)) continue;
+      beam.dispose();
+      beams.delete(pile);
     }
 
     enemyHitAreas.length = 0;

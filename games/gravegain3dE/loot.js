@@ -113,9 +113,38 @@ export function transferBank(source, destination, item) {
   return amount;
 }
 
+export const PILE_LIFETIME = 300;
+export const PILE_BEAM_VALUE = 350;
+export function pileValue(pile) {
+  if (!pile?.contents) return 0;
+  let sum = 0;
+  for (const [id, qty] of Object.entries(pile.contents)) {
+    if (!Number.isFinite(qty) || qty <= 0) continue;
+    sum += itemWorth(id) * qty;
+  }
+  return sum;
+}
+export function pileBeam(pile) {
+  return pileValue(pile) >= PILE_BEAM_VALUE;
+}
 export function dropLoot(piles, position, source, label) {
   const contents = inventory();
-  if (transferAll(source, contents)) piles.push({ x: position.x, z: position.z, label, contents });
+  if (transferAll(source, contents)) piles.push({ x: position.x, z: position.z, label, contents, age: 0 });
+}
+export function stepPiles(world, dt) {
+  if (!Array.isArray(world.piles) || !(dt > 0)) return 0;
+  let crumbled = 0;
+  for (let i = world.piles.length - 1; i >= 0; i--) {
+    const pile = world.piles[i];
+    pile.age = (pile.age || 0) + dt;
+    if (pile.age < PILE_LIFETIME) continue;
+    world.piles.splice(i, 1);
+    if (typeof pile.label === 'string' && pile.label.includes('adventurer')) {
+      crumbled++;
+      world.notice = 'Your fallen pack crumbled to dust. Bank loot in town.';
+    }
+  }
+  return crumbled;
 }
 
 export function takeLoot(piles, position, carried) {

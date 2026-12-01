@@ -635,6 +635,7 @@
                 this.player.yElevation = this.player.gy || 0;
             } catch (_) { this.player.gy = 0; }
 
+            const stepH = (this.dungeon && this.dungeon.stepH) || 24;
             const wallGeo = new THREE.BoxGeometry(48, 72, 48);
             const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.85 });
 
@@ -728,7 +729,6 @@
             });
 
             const dummy = new THREE.Object3D();
-            const stepH = this.dungeon.stepH || 24;
             const tileH = (x, y) => {
                 if (x < 0 || y < 0 || x >= this.dungeon.gridSize || y >= this.dungeon.gridSize) return 0;
                 return (this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0) * stepH;
@@ -1478,8 +1478,10 @@
             if (this.camera3d && this.weaponGroup) {
                 this.weaponGroup.userData = this.weaponGroup.userData || {};
                 this.weaponGroup.userData.isViewmodel = true;
-                this.weaponGroup.scale.setScalar(0.45);
-                this.weaponGroup.position.set(0.5, -0.35, -0.3);
+                // FPS framing: factory rigs are built at world scale, so
+                // shrink to a hand-held read and park bottom-right of view.
+                this.weaponGroup.scale.setScalar(0.2);
+                this.weaponGroup.position.set(0.75, -0.85, -1.8);
                 this.camera3d.add(this.weaponGroup);
                 if (window.FPCombatFeel && typeof window.FPCombatFeel.adoptViewmodel === 'function') {
                     window.FPCombatFeel.adoptViewmodel(this.camera3d);

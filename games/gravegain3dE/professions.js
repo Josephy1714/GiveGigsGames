@@ -38,7 +38,8 @@ export const MATERIALS = {
   cape_smithing: { name: 'Smithing master cape', kind: 'cape', desc: 'Worn with pride by level 99 smiths. There is no higher honour.' },
   cape_cooking: { name: 'Cooking master cape', kind: 'cape', desc: 'Worn with pride by level 99 cooks. There is no higher honour.' },
   cape_alchemy: { name: 'Alchemy master cape', kind: 'cape', desc: 'Worn with pride by level 99 alchemists. There is no higher honour.' },
-  cape_slayer: { name: 'Slayer master cape', kind: 'cape', desc: 'Worn with pride by level 99 slayers. There is no higher honour.' }
+  cape_slayer: { name: 'Slayer master cape', kind: 'cape', desc: 'Worn with pride by level 99 slayers. There is no higher honour.' },
+  cape_completionist: { name: 'Completionist cape', kind: 'cape', desc: 'For doing absolutely everything. There is nothing higher.' }
 };
 
 export function xpForLevel(level) {

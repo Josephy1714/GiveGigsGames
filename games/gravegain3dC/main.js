@@ -1119,17 +1119,42 @@ function createScene() {
         button.addEventListener('click', () => startMode('campaign', index));
         campaignMissionSelector.appendChild(button);
     });
+    function opButtonLabel(mission) {
+        const hostiles = mission.waves.reduce((total, wave) => total + wave.soldiers + wave.wildlife, 0);
+        const done = opsDone.has(mission.title);
+        const name = `${done ? '✓ ' : ''}OP ${mission.num} · ${mission.title.replace(/^OP \d+ · /, '')}`;
+        return `<span class="campaign-mission-name">${name}</span><span class="campaign-mission-brief">${mission.objective} Reach the extraction.</span><span class="campaign-mission-count">${mission.waves.length} pushes · ${hostiles} contacts · linear${done ? ' · COMPLETE' : ''}</span>`;
+    }
+    function refreshOpsMenu() {
+        if (!campaignOpsSelector) return;
+        const btns = campaignOpsSelector.querySelectorAll('button.op-mission-btn');
+        let bi = 0;
+        campaignMissions.forEach((mission) => {
+            if (mission.track !== 'OP') return;
+            const btn = btns[bi++];
+            if (!btn) return;
+            btn.innerHTML = opButtonLabel(mission);
+            btn.classList.toggle('op-complete', opsDone.has(mission.title));
+        });
+        const head = document.getElementById('campaign-ops-heading');
+        if (head) {
+            const ops = campaignMissions.filter(m => m.track === 'OP');
+            const done = ops.filter(m => opsDone.has(m.title)).length;
+            head.textContent = `LINEAR OPERATIONS · HALO-INSPIRED · ${done}/${ops.length} COMPLETE`;
+        }
+    }
     if (campaignOpsSelector) {
         campaignMissions.forEach((mission, index) => {
             if (mission.track !== 'OP') return;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'campaign-mission-btn op-mission-btn';
-            const hostiles = mission.waves.reduce((total, wave) => total + wave.soldiers + wave.wildlife, 0);
-            button.innerHTML = `<span class="campaign-mission-name">OP ${mission.num} · ${mission.title.replace(/^OP \d+ · /, '')}</span><span class="campaign-mission-brief">${mission.objective} Reach the extraction.</span><span class="campaign-mission-count">${mission.waves.length} pushes · ${hostiles} contacts · linear</span>`;
+            button.innerHTML = opButtonLabel(mission);
+            if (opsDone.has(mission.title)) button.classList.add('op-complete');
             button.addEventListener('click', () => startMode('campaign', index));
             campaignOpsSelector.appendChild(button);
         });
+        refreshOpsMenu();
     }
 
     document.getElementById('menu-btn').addEventListener('click', () => {
@@ -1138,6 +1163,9 @@ function createScene() {
         extractionZone = null;
         extractMarker.isVisible = false;
         extractBeam.isVisible = false;
+        objectiveMarker.isVisible = false;
+        hideMissionCard();
+        refreshOpsMenu();
         if (campaignAdvanceTimer) window.clearTimeout(campaignAdvanceTimer);
         campaignAdvanceTimer = null;
         clearHeldInput();
