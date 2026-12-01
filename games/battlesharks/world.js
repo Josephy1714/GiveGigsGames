@@ -141,21 +141,62 @@ window.BSWorld = (() => {
     }
 
     function createCrackOverlayTexture(stage) {
-        const size = 16;
+        // Minecraft-style fracture web (not a radial X)
+        const size = 64;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, size, size);
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-        ctx.lineWidth = 1.5;
-        const lines = Math.min(8, stage * 2);
-        for (let i = 0; i < lines; i++) {
+        const seed = stage * 17.13;
+        const rnd = (n) => {
+            const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
+            return x - Math.floor(x);
+        };
+        const drawBranch = (x, y, ang, len, depth) => {
+            if (depth <= 0 || len < 2) return;
+            const x2 = x + Math.cos(ang) * len;
+            const y2 = y + Math.sin(ang) * len;
             ctx.beginPath();
-            const ang = (i / lines) * Math.PI * 2 + 0.3;
-            ctx.moveTo(8, 8);
-            ctx.lineTo(8 + Math.cos(ang) * (3 + stage * 1.6), 8 + Math.sin(ang) * (3 + stage * 1.6));
+            ctx.moveTo(x, y);
+            ctx.lineTo(x2, y2);
             ctx.stroke();
+            // Inner highlight gap
+            ctx.strokeStyle = `rgba(255,255,255,${0.04 + stage * 0.03})`;
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(0,0,0,${0.55 + stage * 0.12})`;
+            ctx.lineWidth = 1.2 + stage * 0.35;
+            const forks = 1 + (rnd(depth + len) > 0.45 ? 1 : 0);
+            for (let f = 0; f < forks; f++) {
+                drawBranch(
+                    x2, y2,
+                    ang + (rnd(f + depth * 3) - 0.5) * (0.9 + stage * 0.25),
+                    len * (0.45 + rnd(f + 9) * 0.35),
+                    depth - 1
+                );
+            }
+        };
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = `rgba(0,0,0,${0.55 + stage * 0.12})`;
+        ctx.lineWidth = 1.4 + stage * 0.4;
+        const roots = 2 + stage;
+        for (let i = 0; i < roots; i++) {
+            const sx = 8 + rnd(i) * 48;
+            const sy = 8 + rnd(i + 4) * 48;
+            drawBranch(sx, sy, rnd(i + 2) * Math.PI * 2, 10 + stage * 4 + rnd(i + 5) * 8, 2 + stage);
+        }
+        // Edge chips for late stages
+        if (stage >= 2) {
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            for (let i = 0; i < 6 + stage * 3; i++) {
+                const cx = rnd(i + 20) * size;
+                const cy = rnd(i + 30) * size;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 0.8 + rnd(i) * (0.6 + stage * 0.4), 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
         const tex = new THREE.CanvasTexture(canvas);
         tex.magFilter = THREE.NearestFilter;
@@ -760,6 +801,40 @@ window.BSWorld = (() => {
             return isSolidGrid(ix, iy, iz);
         };
 
+        const getMatAt = (x, y, z) => {
+            const ix = Math.floor((x - MIN_X) / VOXEL_SIZE);
+            const iy = Math.floor((y - MIN_Y) / VOXEL_SIZE);
+            const iz = Math.floor((z - MIN_Z) / VOXEL_SIZE);
+            if (!inBounds(ix, iy, iz)) return MAT.WATER;
+            return voxels[idx(ix, iy, iz)];
+        };
+
+        // True if magma (or scalding heat shell) is within radius of a world point
+        const isLavaNear = (x, y, z, radius = 3.5) => {
+            const r = Math.max(VOXEL_SIZE, radius);
+            const minIx = Math.max(0, Math.floor((x - r - MIN_X) / VOXEL_SIZE));
+            const maxIx = Math.min(NX - 1, Math.floor((x + r - MIN_X) / VOXEL_SIZE));
+            const minIy = Math.max(0, Math.floor((y - r - MIN_Y) / VOXEL_SIZE));
+            const maxIy = Math.min(NY - 1, Math.floor((y + r - MIN_Y) / VOXEL_SIZE));
+            const minIz = Math.max(0, Math.floor((z - r - MIN_Z) / VOXEL_SIZE));
+            const maxIz = Math.min(NZ - 1, Math.floor((z + r - MIN_Z) / VOXEL_SIZE));
+            const r2 = r * r;
+            for (let iy = minIy; iy <= maxIy; iy++) {
+                const cy = MIN_Y + (iy + 0.5) * VOXEL_SIZE;
+                for (let iz = minIz; iz <= maxIz; iz++) {
+                    const cz = MIN_Z + (iz + 0.5) * VOXEL_SIZE;
+                    for (let ix = minIx; ix <= maxIx; ix++) {
+                        const mat = voxels[idx(ix, iy, iz)];
+                        if (mat !== MAT.LAVA_MAGMA) continue;
+                        const cx = MIN_X + (ix + 0.5) * VOXEL_SIZE;
+                        const dx = cx - x, dy = cy - y, dz = cz - z;
+                        if (dx * dx + dy * dy + dz * dz <= r2) return true;
+                    }
+                }
+            }
+            return false;
+        };
+
         // Exact 3D DDA Voxel Raycast (for lasers & camera wall prevention)
         const raycastVoxel = (origin, dir, maxDist = 90) => {
             let x = origin.x, y = origin.y, z = origin.z;
@@ -1082,6 +1157,8 @@ window.BSWorld = (() => {
             VOXEL_SIZE,
             MAT,
             isSolidAt,
+            getMatAt,
+            isLavaNear,
             raycastVoxel,
             damageVoxelAt,
             resetTerrain,

@@ -15,14 +15,15 @@
   <script type="module" src="main.js"></script>
 </head>
 <body>
-  <canvas id="world" aria-label="MoonRock game world"></canvas>
+  <canvas id="world" aria-label="MoonRock game world" tabindex="-1"></canvas>
   <div id="vignette" aria-hidden="true"></div>
   <div id="flash" aria-hidden="true"></div>
+  <div id="zone" aria-hidden="true"><strong></strong><small></small></div>
   <main id="select" class="panel">
     <p class="eyebrow">MoonRock before the human arrival</p>
     <h1>GraveGain 3dE:<br>Moonrock MMORPG</h1>
     <p id="edition">Single-player edition</p>
-    <p>The beacon at Three Roads has gone dark. Iron Hearth and Grovewatch still keep their wards, and the halfway posts hold the roads between. Spiders, mire beasts, and rival clans are closing in.</p>
+    <p>The beacon at Three Roads has gone dark. Seven warded towns hold the roads across a full square kilometre, while world bosses, wave dungeons, treasure clues, and eight artisan skills await beyond the gates.</p>
     <p><a href="guide.html">Field guide</a></p>
     <div id="races" class="races">
       <button data-race="orc"><strong>Orc</strong><span>Wastes cleaver</span></button>
@@ -35,29 +36,35 @@
   <div id="spores" hidden></div>
   <section id="hud" hidden aria-label="Game status">
     <div class="panel objective">
-      <p class="eyebrow" id="location">Three Roads</p>
-      <h2 id="quest"></h2>
-      <p id="hint"></p>
+      <div class="hud-head"><span class="eyebrow" id="location">Three Roads</span><span id="risk"></span></div>
       <progress id="hp-bar" max="100" value="100" aria-label="Health"></progress>
       <progress id="spirit-bar" max="100" value="100" aria-label="Spirit"></progress>
-      <div class="vitals"><span id="health"></span><span id="renown"></span><span id="ability"></span><span id="spirit"></span></div>
-      <p id="side"></p>
-      <p id="risk"></p><p id="bank"></p><p id="coins"></p><p id="loot-prompt"></p>
-      <p id="opponent"></p><p id="notice" role="status"></p>
+      <div class="vitals"><span id="health"></span><span id="spirit"></span><span id="renown"></span><span id="ability" hidden></span></div>
+      <p id="quest"></p><p id="hint"></p><p id="side"></p>
+      <div id="buffs" aria-label="Active buffs"></div>
+      <p id="coins" title="Show the pack contents"></p><p id="bank" title="Show the vault contents"></p><p id="loot-prompt"></p><p id="opponent"></p><p id="notice" role="status"></p>
+    </div>
+    <div id="target-frame" class="panel" hidden aria-label="Target frame">
+      <div class="target-head"><span id="target-name"></span><span id="target-tag"></span></div>
+      <progress id="target-hp" max="100" value="100" aria-label="Target health"></progress>
+      <progress id="target-cast" max="1" value="0" hidden aria-label="Enemy attack windup"></progress>
+      <p id="target-warning" hidden></p>
     </div>
     <div id="topbar">
-      <button id="menu" type="button">Menu</button>
-      <button type="button" data-panel="journal">Journal</button>
       <button type="button" data-panel="hero">Hero</button>
-      <button type="button" data-panel="services">Town</button>
-      <button type="button" data-panel="map">Waystones</button>
-      <button type="button" data-panel="codex">Codex</button>
-      <button type="button" data-panel="help">Help</button>
-      <button id="hour" type="button">Dusk</button>
-      <button id="weather" type="button">Clear</button>
-      <button id="mute" type="button">Sound</button>
+      <button type="button" data-panel="skills">Skills</button>
+      <button type="button" data-panel="talents">Talents</button>
+      <button type="button" data-panel="activities">World</button>
+      <button id="menu" type="button">Menu</button>
     </div>
-    <canvas id="atlas" width="160" height="160" aria-label="Map of protected towns and the current quest"></canvas>
+    <button id="atlas-toggle" type="button" data-panel="map" aria-label="Open world atlas" aria-keyshortcuts="M">
+      <canvas id="atlas" width="160" height="160" aria-hidden="true"></canvas>
+      <span>Atlas <kbd>M</kbd></span>
+    </button>
+    <button id="navigation" class="panel" type="button" data-panel="map" hidden>
+      <span id="navigation-arrow" aria-hidden="true">↑</span>
+      <span><strong id="navigation-name"></strong><small id="navigation-distance"></small></span>
+    </button>
     <p id="coach" class="panel toast"></p>
     <div id="talk" class="panel toast" hidden>
       <p class="eyebrow" id="talk-name"></p>
@@ -73,7 +80,7 @@
         <div id="overlay-actions"></div>
       </div>
     </div>
-    <p id="controls" class="controls">WASD move · drag look · Shift dodge · Space attack · Q special · 1-8 skills · E talk or loot · G town · M waystones · J journal · H help · Esc menu</p>
+    <p id="controls" class="controls">WASD · Space · 1-8 · E · Esc</p>
     <div class="touch" aria-label="Touch controls">
       <div class="directions">
         <button data-key="ArrowUp" aria-label="Move forward">↑</button>
@@ -85,14 +92,9 @@
         <button data-key="KeyE">Interact</button><button data-key="KeyB">Deposit</button><button data-key="KeyR">Withdraw</button><button data-key="KeyC">Forge</button>
         <button data-key="KeyQ">Special</button>
         <button data-key="ShiftLeft">Dodge</button><button data-key="Space">Attack</button><button data-key="KeyT" id="target-button" hidden>Target</button>
-        <button type="button" data-panel="journal">Journal</button><button type="button" data-panel="services">Town</button><button type="button" data-panel="help">Help</button>
+        <button type="button" data-panel="skills">Skills</button><button type="button" data-panel="talents">Talents</button><button type="button" data-panel="activities">Activities</button><button type="button" data-panel="services">Town</button>
       </div>
     </div>
   </section>
 </body>
 </html>
-
-
-
-
-

@@ -32,6 +32,22 @@
             this.tagged = false;
             this.statuses = { flaming: 0, bleeding: 0, staggered: 0, stunned: 0, confused: 0, scared: 0 };
 
+            // Procedural animation state: hit-pop, strike lunge, wind-up crouch.
+            this.hitPop = 0;
+            this.strikeT = 0;
+            this.spawnT = 0;
+            // Real-physics procedural motion: vertical impulse, lean, bank, squash.
+            this.vy = 0;
+            this.altY = 0;
+            this.squashT = 0;
+            this.leanX = 0;
+            this.leanZ = 0;
+            this.prevAngle = 0;
+            this.px = x;
+            this.pz = y;
+            // Death topple (voxel ragdoll prelude): counts down, then gone.
+            this.dying = 0;
+            this.gone = false;
             this.group3d = new THREE.Group();
             this.group3d.scale.set(this.scale, this.scale, this.scale);
 
@@ -55,7 +71,27 @@
             if (typeData.elite && !this.isBoss) eyeColor = 0xffd700;
             const eyeMat = new THREE.MeshBasicMaterial({ color: eyeColor });
 
-            if (this.type === 'skull' || this.variantKey === 'drone') {
+            // Shared-library model path: every fantasy model from the
+            // GiveGigsGames 3D library (world/ggg-models.js) can drive an
+            // enemy directly. Catalog meshes animate with a simple ground bob.
+            var catalogEntry = style.model3d && window.GGG_MODEL_CATALOG
+                ? window.GGG_MODEL_CATALOG.find(function (m) { return m.id === style.model3d; })
+                : null;
+            if (catalogEntry && !this.catalogMesh) {
+                try {
+                    var catMesh = catalogEntry.build(THREE);
+                    var catScale = style.modelScale || 14;
+                    catMesh.scale.set(catScale, catScale, catScale);
+                    this.group3d.add(catMesh);
+                    this.catalogMesh = catMesh;
+                    this.torso = catMesh;
+                    this.skull = null;
+                } catch (_) { this.catalogMesh = null; }
+            }
+
+            if (this.catalogMesh) {
+                // Catalog-driven rig: mesh attached above, nothing else to build.
+            } else if (this.type === 'skull' || this.type === 'flyer' || this.variantKey === 'drone') {
                 // Flying flaming skull (Drone Array rides the same rig + rotor)
                 this.skull = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 8), boneMat);
                 this.skull.position.y = 18;
@@ -109,6 +145,100 @@
                         this.skull.add(spike);
                     });
                 }
+            } else if (this.type === 'beast') {
+                // Quadruped / multi-leg MoonRock wildlife rig (shared GraveGain
+                // primitive language). legs = leg pairs, long = serpent body,
+                // wings = drake whelp membranes.
+                const cfg = style.beast || {};
+                const pairs = cfg.legs === 0 ? 0 : (cfg.legs || 2);
+                const bodyLen = cfg.long ? 26 : 15;
+                const bodyH = cfg.legs === 0 ? 5 : 9;
+                this.torso = new THREE.Mesh(new THREE.BoxGeometry(9, 8, bodyLen), boneMat);
+                this.torso.position.y = bodyH;
+                this.group3d.add(this.torso);
+                this.skull = new THREE.Mesh(new THREE.BoxGeometry(6.5, 6, 7), boneMat);
+                this.skull.position.set(0, bodyH + 3.5, bodyLen / 2 + 2);
+                this.group3d.add(this.skull);
+                const eL = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 6), eyeMat);
+                eL.position.set(-1.8, 1, 3.4);
+                this.skull.add(eL);
+                const eR = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 6), eyeMat);
+                eR.position.set(1.8, 1, 3.4);
+                this.skull.add(eR);
+                this.beastLegs = [];
+                for (let p = 0; p < pairs; p++) {
+                    const z = pairs === 1 ? 0 : (bodyLen / 2 - 2) - p * ((bodyLen - 4) / Math.max(1, pairs - 1));
+                    [-1, 1].forEach(s => {
+                        const pivot = new THREE.Group();
+                        const leg = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8, 2.4), boneMat);
+                        leg.position.y = -4;
+                        pivot.position.set(s * 5, 8, z);
+                        pivot.add(leg);
+                        this.group3d.add(pivot);
+                        this.beastLegs.push(pivot);
+                    });
+                }
+                if (cfg.wings) {
+                    [-1, 1].forEach(s => {
+                        const wing = new THREE.Mesh(new THREE.BoxGeometry(1, 10, 6), trimMat);
+                        wing.position.set(s * 7, 14, -2);
+                        wing.rotation.z = s * 0.6;
+                        this.group3d.add(wing);
+                    });
+                }
+                if (cfg.long) {
+                    const tail = new THREE.Mesh(new THREE.ConeGeometry(2.2, 10, 6), boneMat);
+                    tail.position.set(0, bodyH, -bodyLen / 2 - 4);
+                    tail.rotation.x = -Math.PI / 2;
+                    this.group3d.add(tail);
+                }
+            } else if (this.type === 'beast') {
+                // Quadruped / multi-leg MoonRock wildlife rig (shared GraveGain
+                // primitive language). legs = leg pairs, long = serpent body,
+                // wings = drake whelp membranes.
+                var beastCfg = style.beast || {};
+                var pairs = beastCfg.legs === 0 ? 0 : (beastCfg.legs || 2);
+                var bodyLen = beastCfg.long ? 26 : 15;
+                var bodyH = beastCfg.legs === 0 ? 5 : 9;
+                this.torso = new THREE.Mesh(new THREE.BoxGeometry(9, 8, bodyLen), boneMat);
+                this.torso.position.y = bodyH;
+                this.group3d.add(this.torso);
+                this.skull = new THREE.Mesh(new THREE.BoxGeometry(6.5, 6, 7), boneMat);
+                this.skull.position.set(0, bodyH + 3.5, bodyLen / 2 + 2);
+                this.group3d.add(this.skull);
+                var bLe = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 6), eyeMat);
+                bLe.position.set(-1.8, 1, 3.4);
+                this.skull.add(bLe);
+                var bRe = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 6), eyeMat);
+                bRe.position.set(1.8, 1, 3.4);
+                this.skull.add(bRe);
+                this.beastLegs = [];
+                for (var bp = 0; bp < pairs; bp++) {
+                    var bz = pairs === 1 ? 0 : (bodyLen / 2 - 2) - bp * ((bodyLen - 4) / Math.max(1, pairs - 1));
+                    [-1, 1].forEach(function (bs) {
+                        var pivot = new THREE.Group();
+                        var legMesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 8, 2.4), boneMat);
+                        legMesh.position.y = -4;
+                        pivot.position.set(bs * 5, 8, bz);
+                        pivot.add(legMesh);
+                        this.group3d.add(pivot);
+                        this.beastLegs.push(pivot);
+                    }, this);
+                }
+                if (beastCfg.wings) {
+                    [-1, 1].forEach(function (ws) {
+                        var wingMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 10, 6), trimMat);
+                        wingMesh.position.set(ws * 7, 14, -2);
+                        wingMesh.rotation.z = ws * 0.6;
+                        this.group3d.add(wingMesh);
+                    }, this);
+                }
+                if (beastCfg.long) {
+                    var tailMesh = new THREE.Mesh(new THREE.ConeGeometry(2.2, 10, 6), boneMat);
+                    tailMesh.position.set(0, bodyH, -bodyLen / 2 - 4);
+                    tailMesh.rotation.x = -Math.PI / 2;
+                    this.group3d.add(tailMesh);
+                }
             } else {
                 // Standard humanoid skeleton structure
                 this.torso = new THREE.Mesh(new THREE.BoxGeometry(8, 14, 5), boneMat);
@@ -147,11 +277,11 @@
                 this.applyVariantHeadgear(typeData, style, trimMat, eyeMat);
 
                 // Extra accessories
-                if (this.isBoss && !style.crown) {
+                if (this.isBoss && !style.crown && this.skull) {
                     const crown = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.8, 3, 8), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.9 }));
                     crown.position.set(0, 4, 0);
                     this.skull.add(crown);
-                } else if (typeData.armored && !style.crown) {
+                } else if (typeData.armored && !style.crown && this.skull) {
                     const helm = new THREE.Mesh(new THREE.BoxGeometry(7, 4, 7), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8 }));
                     helm.position.set(0, 2, 0);
                     this.skull.add(helm);
@@ -285,6 +415,19 @@
         }
 
         update(dt, player, physics, tilemap, game) {
+            // Dying topple: keel over with accelerating fall, then hand off
+            // to destroy() for the full voxel burst.
+            if (this.dying > 0) {
+                this.dying -= dt;
+                const p = Math.min(1, 1 - this.dying / 0.45);
+                this.group3d.rotation.x = -(p * p) * (Math.PI / 2) * 0.92;
+                this.group3d.position.set(this.x, Math.max(0, this.altY), this.y);
+                if (this.dying <= 0) {
+                    this.gone = true;
+                    this.destroy();
+                }
+                return;
+            }
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
 
             // Tick status conditions (Dev Doc 2)
@@ -302,13 +445,47 @@
             this.kx -= this.kx * 8 * dt;
             this.ky -= this.ky * 8 * dt;
 
+            // Vertical impulse physics: heavy hits launch enemies skyward;
+            // gravity pulls back, landing with a squash.
+            if (this.altY > 0 || this.vy !== 0) {
+                this.vy -= 900 * dt;
+                this.altY += this.vy * dt;
+                if (this.altY <= 0) {
+                    this.altY = 0;
+                    if (this.vy < -170) this.squashT = 0.2;
+                    this.vy = 0;
+                }
+            }
+            if (this.squashT > 0) this.squashT = Math.max(0, this.squashT - dt);
+
+            // Velocity lean + turn banking, spring-damped for physicality.
+            {
+                const vx = dt > 0 ? (this.x - this.px) / dt : 0;
+                const vz = dt > 0 ? (this.y - this.pz) / dt : 0;
+                this.px = this.x;
+                this.pz = this.y;
+                let turn = this.angle - (this.prevAngle || this.angle);
+                if (turn > Math.PI) turn -= Math.PI * 2;
+                if (turn < -Math.PI) turn += Math.PI * 2;
+                this.prevAngle = this.angle;
+                const speed = Math.hypot(vx, vz);
+                const k = Math.min(1, dt * 8);
+                const targetLean = Math.min(0.22, speed * 0.0009) + (this.altY > 0 ? 0.12 : 0);
+                const targetBank = Math.max(-0.3, Math.min(0.3, dt > 0 ? -turn / Math.max(dt, 0.001) * 0.045 : 0));
+                this.leanX += (targetLean - this.leanX) * k;
+                this.leanZ += (targetBank - this.leanZ) * k;
+            }
+
             // Attack cooldown
             if (this.attackTimer > 0) this.attackTimer -= dt;
+            if (this.hitPop > 0) this.hitPop = Math.max(0, this.hitPop - dt * 6);
+            if (this.strikeT > 0) this.strikeT -= dt;
 
             if (this.statuses && (this.statuses.staggered > 0 || this.statuses.stunned > 0)) {
                 if (this.statuses.stunned > 0) this.angle += dt * 4.5;
-                this.group3d.position.set(this.x, 0, this.y);
+                this.group3d.position.set(this.x, Math.max(0, this.altY), this.y);
                 this.group3d.rotation.y = -this.angle + Math.PI / 2;
+                this.group3d.scale.set(this.scale, this.scale, this.scale);
                 return;
             }
 
@@ -351,6 +528,7 @@
                     if (dist < this.radius + player.radius + 12) {
                         if (this.attackTimer <= 0) {
                             this.attackTimer = this.attackInterval;
+                            this.strikeT = 0.25;
                             player.takeDamage(this.dmg);
 
                             if (this.type === 'skull') {
@@ -372,19 +550,117 @@
                 this.rightLeg.rotation.x += (-stride * 0.65 - this.rightLeg.rotation.x) * blend;
                 this.leftArm.rotation.x += (-stride * 0.45 - this.leftArm.rotation.x) * blend;
                 this.rightArm.rotation.x += (stride * 0.45 - this.rightArm.rotation.x) * blend;
-            } else {
+            } else if (this.beastLegs && this.beastLegs.length) {
+                this.walkPhase = ((this.walkPhase || 0) + walkDistance / 10) % (Math.PI * 2);
+                const stride = Math.sin(this.walkPhase) * Math.min(1, dt > 0 ? walkDistance / (80 * dt) : 0);
+                const blend = 1 - Math.exp(-18 * dt);
+                this.beastLegs.forEach((leg, li) => {
+                    const dir = (li % 4 < 2 ? 1 : -1) * (li % 2 === 0 ? 1 : -1);
+                    leg.rotation.x += ((stride * 0.8 * dir) - leg.rotation.x) * blend;
+                });
+            } else if (this.type === 'beast') {
+                // Legless wurm/serpent slither
+                this.walkPhase = ((this.walkPhase || 0) + dt * 6) % (Math.PI * 2);
+                bobY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
+            } else if (this.catalogMesh) {
+                // Shared-library rigs shamble with a ground bob.
+                this.walkPhase = ((this.walkPhase || 0) + dt * 5) % (Math.PI * 2);
+                this.catalogMesh.position.y = Math.abs(Math.sin(this.walkPhase)) * 1.5;
+            } else if (this.type === 'beast') {
+                // Legless wurm/serpent slither (consumed by the pose block below)
+                this.walkPhase = ((this.walkPhase || 0) + dt * 6) % (Math.PI * 2);
+                this.slitherY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
+            } else if (this.skull) {
                 this.hoverPhase = ((this.hoverPhase || 0) + dt * 5) % (Math.PI * 2);
                 this.skull.position.y = 18 + Math.sin(this.hoverPhase) * 1.6;
                 if (this.rotor) this.rotor.rotation.y += dt * 14;
             }
 
-            this.group3d.position.set(this.x, 0, this.y);
+            // Strike lunge + wind-up crouch + hit-pop squash & stretch.
+            const s = this.scale;
+            let sx = s, sy = s, lungeX = 0, lungeZ = 0, hoverY = 0;
+            const bobY = this.slitherY || 0;
+            this.slitherY = 0;
+            if (this.type === 'mage' && this.attackTimer > 2.0) {
+                hoverY = 7;
+                sy = s * 1.08;
+            }
+            if (this.strikeT > 0) {
+                const k = Math.max(0, this.strikeT) / 0.25;
+                lungeX = Math.cos(this.angle) * 15 * k;
+                lungeZ = Math.sin(this.angle) * 15 * k;
+                sy = s * (1 + 0.12 * k);
+                sx = s * (1 - 0.06 * k);
+            } else if (dist < this.radius + player.radius + 70 && this.attackTimer <= 0.2 && this.state === 'chase') {
+                sy = s * 0.86;
+                sx = s * 1.1;
+            }
+            if (this.hitPop > 0) {
+                const p = this.hitPop;
+                sx = s * (1 + 0.22 * p);
+                sy = s * (1 - 0.12 * p);
+            }
+            if (this.spawnT < 1) {
+                this.spawnT = Math.min(1, this.spawnT + dt * 3.5);
+                const e2 = 0.2 + 0.8 * this.spawnT + Math.sin(this.spawnT * Math.PI) * 0.3;
+                sx *= e2;
+                sy *= e2;
+            }
+            if (this.squashT > 0) {
+                const q = this.squashT / 0.2;
+                sy *= 1 - 0.3 * q;
+                sx *= 1 + 0.18 * q;
+            }
+            this.group3d.scale.set(sx, sy, sx);
+            this.group3d.position.set(this.x + lungeX, hoverY + bobY + Math.max(0, this.altY), this.y + lungeZ);
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
+            this.group3d.rotation.x = this.leanX;
+            this.group3d.rotation.z = this.leanZ;
         }
 
         destroy() {
             if (window.GraveGainGame) {
                 const scene = window.GraveGainGame.scene;
+                const game = window.GraveGainGame;
+                // Kill juice: shockwave ring, camera thump, persistent blood
+                // splat. Scaled by victim so elites and bosses land harder.
+                if (this.hp <= 0) {
+                    try {
+                        const big = this.isBoss ? 3 : (this.elite ? 1.6 : 1);
+                        if (game.vfx && typeof game.vfx.spawnBossAuraRing === 'function') {
+                            game.vfx.spawnBossAuraRing(this.x, this.y, this.bloodColor || 0xef4444, Math.round(70 * big));
+                        }
+                        if (game.cameraController && typeof game.cameraController.applyShake === 'function') {
+                            game.cameraController.applyShake(this.isBoss ? 14 : (this.elite ? 8 : 2.5));
+                        }
+                        if (this.isBoss) {
+                            game.hitstop = Math.max(game.hitstop || 0, 0.2);
+                            if (window.FPCombatFeel && typeof window.FPCombatFeel.triggerHitStop === 'function') {
+                                window.FPCombatFeel.triggerHitStop(0.2);
+                            }
+                        }
+                        if (game.scene && game.mapMeshes) {
+                            game.bloodDecals = game.bloodDecals || [];
+                            const splat = new THREE.Mesh(
+                                new THREE.CircleGeometry(5 + Math.random() * 5 * big, 10),
+                                new THREE.MeshBasicMaterial({ color: this.bloodColor || 0x7f1d1d, transparent: true, opacity: 0.55, depthWrite: false })
+                            );
+                            splat.rotation.x = -Math.PI / 2;
+                            splat.rotation.z = Math.random() * Math.PI * 2;
+                            splat.position.set(this.x + (Math.random() - 0.5) * 8, 0.6, this.y + (Math.random() - 0.5) * 8);
+                            game.scene.add(splat);
+                            game.mapMeshes.push(splat);
+                            game.bloodDecals.push(splat);
+                            while (game.bloodDecals.length > 48) {
+                                const old = game.bloodDecals.shift();
+                                try { game.scene.remove(old); } catch (_) {}
+                                const mi = game.mapMeshes.indexOf(old);
+                                if (mi !== -1) game.mapMeshes.splice(mi, 1);
+                                try { old.geometry.dispose(); old.material.dispose(); } catch (_) {}
+                            }
+                        }
+                    } catch (_) { /* kill juice is best-effort */ }
+                }
                 if (this.hp <= 0) window.GraveGainEnemyVoxels.fracture(this, scene, this.maxHp);
                 scene.remove(this.group3d);
             }
@@ -415,10 +691,18 @@
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
             this.group3d.position.set(x, 0, y);
+            this.born = 0;
+            this.group3d.scale.set(0.01, 0.01, 0.01);
         }
 
         update(dt, player, range) {
             this.pulse += 5 * dt;
+            // Spawn pop with overshoot, then settle.
+            if (this.born < 1) {
+                this.born = Math.min(1, this.born + dt * 4);
+                const o = 1 + Math.sin(this.born * Math.PI) * 0.35;
+                this.group3d.scale.set(o, o, o);
+            }
             this.sprite.position.y = 8 + Math.sin(this.pulse) * 3;
 
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
@@ -448,12 +732,67 @@
         goliath:    { body: 0xd6d3d1, trim: 0x991b1b, eye: 0xff2222, scale: 2.5, aura: 0xef4444, blood: 0xef4444, crown: 'warlord' },
         titan:      { body: 0x4c1d95, trim: 0xa855f7, eye: 0xe9d5ff, scale: 2.8, aura: 0x8b5cf6, blood: 0x8b5cf6, crown: 'pylons' },
         lucifer:    { body: 0xede9fe, trim: 0x4c1d95, eye: 0xffffff, scale: 3.0, aura: 0xc4b5fd, blood: 0xc4b5fd, crown: 'darkwings' },
-        skull:      { eye: 0xff7722, aura: 0xff7722, blood: 0xff7722 }
+        skull:      { eye: 0xff7722, aura: 0xff7722, blood: 0xff7722 },
+        // ---- GraveGain 3dE MoonRock + iconic roster (Three.js r128 builds) ----
+        tombSpider: { body: 0x1c1917, trim: 0x7c2d12, eye: 0xef4444, scale: 1.2, aura: 0xef4444, blood: 0x7c2d12, beast: { legs: 4 } },
+        flamingSkull:{ eye: 0xff7b00, aura: 0xff7b00, blood: 0xff7b00 },
+        elfScout:   { body: 0x4d7c0f, trim: 0x5eead4, eye: 0x4ade80, scale: 1.0, aura: 0x4ade80, blood: 0x84cc16, crown: 'hood' },
+        elfRanger:  { body: 0x365314, trim: 0x5eead4, eye: 0x4ade80, scale: 1.15, aura: 0x4ade80, blood: 0x84cc16, crown: 'hood' },
+        dwarfOutcast:{ body: 0x78716c, trim: 0x44403c, eye: 0xfbbf24, scale: 1.0, aura: 0xfbbf24, blood: 0x92400e, crown: 'horned' },
+        dwarfProspector:{ body: 0xb45309, trim: 0xfde68a, eye: 0xfde68a, scale: 1.0, aura: 0xfde68a, blood: 0x92400e, crown: 'horned' },
+        orcSkirmisher:{ body: 0x7f1d1d, trim: 0x450a0a, eye: 0xff2222, scale: 1.1, aura: 0xef4444, blood: 0xef4444, crown: 'mohawk' },
+        voidShade:  { body: 0x1e1b4b, trim: 0x4c1d95, eye: 0xc4b5fd, scale: 1.2, aura: 0x8b5cf6, blood: 0x4c1d95, crown: 'hood' },
+        scrapScavenger:{ body: 0x57534e, trim: 0x22d3ee, eye: 0x22d3ee, scale: 1.0, aura: 0x22d3ee, blood: 0x84cc16, crown: 'scrap' },
+        ashBoar:    { body: 0x57534e, trim: 0x44403c, eye: 0xf97316, scale: 1.0, aura: 0xfb923c, blood: 0x991b1b, beast: { legs: 2 } },
+        graveWolf:  { body: 0x44403c, trim: 0x1c1917, eye: 0xef4444, scale: 1.1, aura: 0xef4444, blood: 0x7f1d1d, beast: { legs: 2 } },
+        moonStag:   { body: 0xd6d3d1, trim: 0xa8a29e, eye: 0x67e8f9, scale: 1.2, aura: 0x67e8f9, blood: 0xdc2626, beast: { legs: 2 } },
+        highlandRam:{ body: 0x78716c, trim: 0xd6d3d1, eye: 0xfbbf24, scale: 1.1, aura: 0xfbbf24, blood: 0x92400e, beast: { legs: 2 } },
+        wasteHyena: { body: 0x854d0e, trim: 0x451a03, eye: 0xfde68a, scale: 1.0, aura: 0xf59e0b, blood: 0x991b1b, beast: { legs: 2 } },
+        mireToad:   { body: 0x365314, trim: 0x84cc16, eye: 0xfacc15, scale: 1.1, aura: 0xa3e635, blood: 0x3f6212, beast: { legs: 2 } },
+        ironBeetle: { body: 0x374151, trim: 0x9ca3af, eye: 0xef4444, scale: 1.0, aura: 0x9ca3af, blood: 0x4b5563, beast: { legs: 3 } },
+        grottoCrab: { body: 0x7c2d12, trim: 0xfdba74, eye: 0x1c1917, scale: 1.0, aura: 0xfb923c, blood: 0x9a3412, beast: { legs: 3 } },
+        foxgloveSerpent:{ body: 0x6d28d9, trim: 0xc4b5fd, eye: 0xf0abfc, scale: 1.3, aura: 0xa855f7, blood: 0x7e22ce, beast: { legs: 0, long: true } },
+        rootWurm:   { body: 0x3f6212, trim: 0x365314, eye: 0xa3e635, scale: 1.4, aura: 0x84cc16, blood: 0x4d7c0f, beast: { legs: 0, long: true } },
+        emberDrake: { body: 0x991b1b, trim: 0xf59e0b, eye: 0xfde68a, scale: 1.1, aura: 0xf97316, blood: 0xef4444, beast: { legs: 2, wings: true } },
+        sporeBat:   { eye: 0x4ade80, aura: 0x22c55e, blood: 0x22c55e },
+        crystalMoth:{ eye: 0x22d3ee, aura: 0x67e8f9, blood: 0x93c5fd },
+        ashRaven:   { eye: 0xf97316, aura: 0xfb923c, blood: 0x44403c },
+        briarSprite:{ eye: 0x4ade80, aura: 0x4ade80, blood: 0x4d7c0f },
+        // ---- GiveGigsGames 3D library models (world/ggg-models.js) ----
+        zombieWalker:{ model3d: 'lwz-zombie-walker', modelScale: 14, aura: 0x84cc16, blood: 0x3e6648 },
+        zombieBrute:{ model3d: 'lwz-zombie-brute', modelScale: 15, aura: 0xbb00ff, blood: 0x2f4d36 },
+        cyberMole:  { model3d: 'awm-cyber-mole', modelScale: 13, aura: 0x22d3ee, blood: 0x475569 },
+        infernoSkull:{ model3d: 'gg3d-flaming-skull', modelScale: 9, aura: 0xff7b00, blood: 0xff7b00 },
+        hoardDragon:{ model3d: 'madi-revenue-dragon', modelScale: 30, aura: 0xf59e0b, blood: 0xef4444 }
     };
 
     // Ordered: first regex hit wins (Lucifer before generic mage, etc.)
     EnemyEntity.VARIANT_MATCH = [
         [/lucifer|hades|consciousness overlord/, 'lucifer'],
+        [/flaming skull/, 'flamingSkull'],
+        [/tomb spider/, 'tombSpider'],
+        [/elf ranger/, 'elfRanger'],
+        [/elf scout/, 'elfScout'],
+        [/dwarf prospector/, 'dwarfProspector'],
+        [/dwarf outcast/, 'dwarfOutcast'],
+        [/orc (skirmisher|raider)/, 'orcSkirmisher'],
+        [/void shade/, 'voidShade'],
+        [/scrap scavenger/, 'scrapScavenger'],
+        [/ash boar/, 'ashBoar'],
+        [/grave wolf/, 'graveWolf'],
+        [/moon stag/, 'moonStag'],
+        [/highland ram/, 'highlandRam'],
+        [/waste hyena/, 'wasteHyena'],
+        [/mire toad/, 'mireToad'],
+        [/iron beetle/, 'ironBeetle'],
+        [/grotto crab/, 'grottoCrab'],
+        [/foxglove serpent/, 'foxgloveSerpent'],
+        [/root wurm/, 'rootWurm'],
+        [/ember drake/, 'emberDrake'],
+        [/spore bat/, 'sporeBat'],
+        [/crystal moth/, 'crystalMoth'],
+        [/ash raven/, 'ashRaven'],
+        [/briar sprite/, 'briarSprite'],
         [/necro[\s-]*array titan|necro-titan|\btitan\b/, 'titan'],
         [/chem|golem/, 'golem'],
         [/drone/, 'drone'],

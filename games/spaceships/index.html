@@ -4,14 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Starship Simulator - 4weird Games</title>
-    <meta name="description" content="Experience our fullscreen 3D Spaceship steering and flocking simulation. Powered by Three.js with real-time autopilot, collision avoidance, and boids physics.">
+    <meta name="description" content="Command a 3D starfighter across 6 worlds and 3 stations: dogfights, mining, contracts, ship upgrades, rover landings and pilot career. Powered by Three.js with full offline support.">
     <link rel="canonical" href="https://mattyjacks.com/games/starship-simulator">
     
     <meta name="theme-color" content="#8b5cf6">
 
     <!-- Open Graph -->
     <meta property="og:title" content="Starship Simulator - 4weird Games">
-    <meta property="og:description" content="Fullscreen interactive 3D spaceship steering and flocking simulation.">
+    <meta property="og:description" content="Command a 3D starfighter across 6 worlds: dogfights, mining, contracts, ship upgrades and pilot career.">
     <meta property="og:type" content="website">
     <meta property="og:url" content="https://mattyjacks.com/games/starship-simulator">
     <meta property="og:image" content="https://www.4weird.com/games/images/thumb_serversavershield.png">
@@ -25,7 +25,7 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link data-optional-fonts="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <link data-optional-fonts="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800&family=Rajdhani:wght@500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
 
     <!-- Structured Data -->
     <script type="application/ld+json">
@@ -49,7 +49,7 @@
     {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
-      "name": "Spaceship Steering and Flocking Simulation",
+      "name": "Starship Simulator - 3D Space Sim and Pilot Career",
       "operatingSystem": "All",
       "applicationCategory": "GameApplication",
       "browserRequirements": "Requires HTML5, WebGL, and Javascript support.",
@@ -65,11 +65,12 @@
             --bg-primary: #05030a;
             --text-primary: #f5f5f5;
             --text-secondary: #9ca3af;
-            --neon-purple: #8b5cf6;
-            --neon-cyan: #06b6d4;
-            --neon-green: #10b981;
+            --neon-purple: #38bdf8;
+            --neon-cyan: #67e8f9;
+            --neon-green: #34d399;
+            --neon-amber: #fbbf24;
             --font-display: 'Orbitron', sans-serif;
-            --font-body: 'Inter', sans-serif;
+            --font-body: 'Rajdhani', 'Inter', sans-serif;
         }
 
         * {
@@ -104,23 +105,37 @@
             transition: opacity .35s ease, visibility .35s ease;
         }
         #launch-screen {
-            background: linear-gradient(115deg, rgba(3,8,22,.9), rgba(3,8,22,.55) 62%, rgba(3,8,22,.35)), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+            align-items: center;
+            justify-items: start;
+            padding: clamp(24px, 6vw, 96px);
+            background:
+                linear-gradient(90deg, rgba(2, 7, 17, .62), rgba(2, 7, 17, .28) 33%, transparent 59%),
+                linear-gradient(0deg, rgba(2, 7, 17, .4), transparent 42%),
+                url("assets/cockpit-launch.webp") center 53% / cover no-repeat;
         }
         .launch-screen.is-dismissed { opacity: 0; visibility: hidden; pointer-events: none; }
-        .launch-card { width: min(100%, 520px); margin-right: auto; padding: clamp(22px, 4vw, 38px); border: 1px solid rgba(103,232,249,.28); border-radius: 22px; background: rgba(5,12,28,.88); box-shadow: 0 28px 90px rgba(0,0,0,.55); backdrop-filter: blur(18px); }
-        .launch-eyebrow { color: #67e8f9; font: 700 .72rem var(--font-display); letter-spacing: .2em; text-transform: uppercase; }
-        .launch-card h1 { margin-top: 12px; font: 800 clamp(2rem, 5vw, 3.2rem)/1.02 var(--font-display); letter-spacing: -.04em; }
-        .launch-card p { margin-top: 12px; color: #b8c4d8; line-height: 1.65; }
-        .launch-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 22px 0; }
-        .launch-step { padding: 12px; border: 1px solid rgba(255,255,255,.1); border-radius: 12px; background: rgba(255,255,255,.04); color: #dbeafe; font-size: .76rem; line-height: 1.45; }
-        .launch-step strong { display:block; margin-bottom: 5px; color:#67e8f9; font-size:.68rem; letter-spacing:.1em; text-transform:uppercase; }
-        .launch-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
-        .launch-button { border:0; border-radius:10px; padding:13px 20px; background:#67e8f9; color:#06202b; font-weight:900; cursor:pointer; box-shadow:0 0 30px rgba(103,232,249,.2); }
-        .launch-button:hover { background:#a5f3fc; transform:translateY(-1px); }
-        .launch-button:disabled { opacity:.6; cursor:wait; transform:none; }
-        .launch-note { margin:0!important; font-size:.76rem; }
-        @media(max-width:560px) { .launch-screen { align-items:safe end; justify-items:center; padding:14px; } .launch-card { margin:0; padding:20px; } .launch-steps { gap:5px; } .launch-step { padding:9px 7px; font-size:.68rem; } }
-        @media(max-height:520px) { .launch-screen { align-items:start; } }
+        .launch-card { width: min(100%, 460px); }
+        .launch-eyebrow { color: #8de5f5; font: 700 .78rem var(--font-display); letter-spacing: .14em; text-transform: uppercase; }
+        .launch-card h1 { margin: 10px 0 0; color: #f5faff; font: 800 clamp(2.2rem, 5vw, 4.5rem)/1 var(--font-display); letter-spacing: -.045em; text-wrap: balance; text-shadow: 0 4px 30px #020711; }
+        .launch-intro { margin: 16px 0 0; max-width: 31ch; color: #d9e6f1; line-height: 1.55; font-size: 1.08rem; }
+        .launch-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+        .launch-button { min-height: 46px; border: 1px solid transparent; border-radius: 8px; padding: 12px 17px; background: linear-gradient(135deg, #ffe29f, #f8b544); color: #241706; font: 800 .83rem var(--font-display); cursor: pointer; box-shadow: 0 0 28px rgba(248,181,68,.25); }
+        .launch-button:hover:not(:disabled) { filter: brightness(1.12); }
+        .launch-button:focus-visible { outline: 2px solid #baf3ff; outline-offset: 4px; }
+        .launch-button:disabled { opacity: .65; cursor: wait; }
+        .launch-button.secondary { background: rgba(4, 15, 28, .82); color: #d8f7ff; border-color: rgba(141,229,245,.55); box-shadow: none; }
+        #launch-status:not(:empty) { margin-top: 12px; color: #d9e6f1; }
+        @media (max-width: 760px) {
+            #launch-screen {
+                align-items: safe end;
+                padding: 24px;
+                background:
+                    linear-gradient(0deg, #020711 9%, rgba(2, 7, 17, .93) 26%, rgba(2, 7, 17, .16) 63%),
+                    #020711 url("assets/cockpit-launch.webp") 72% top / auto 83% no-repeat;
+            }
+        }
+        @media (max-height: 480px) { #launch-screen { align-items: safe end; padding: 18px; } }
+        @media (prefers-reduced-motion: reduce) { .launch-screen { transition: none; } }
 
         /* Fullscreen Overlay HUD Wrapper */
         .hud-overlay {
@@ -156,6 +171,7 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 12px;
             width: 100%;
         }
 
@@ -234,8 +250,11 @@
             display: flex;
             flex-direction: column;
             gap: 12px;
-            width: 280px;
+            width: min(280px, 44vw);
         }
+
+        .controls-panel summary { cursor: pointer; }
+        .controls-panel[open] summary { margin-bottom: 10px; }
 
         .panel-title {
             font-family: var(--font-display);
@@ -317,44 +336,24 @@
             width: 100%;
         }
 
-        /* Credits Balance HUD */
-        .credits-panel {
+        .hud-identity {
             display: flex;
-            flex-direction: column;
             align-items: center;
-            justify-content: center;
-            min-width: 160px;
-            transition: all 0.3s ease;
-        }
-
-        /* In Cockpit view, elevate credits panel out of the way of the tactical screens */
-        body.is-cockpit-view .credits-panel {
-            position: absolute;
-            top: 24px;
-            left: 50%;
-            transform: translateX(-50%);
-            padding: 8px 16px;
-            background: rgba(10, 5, 25, 0.65);
-        }
-
-        body.is-cockpit-view .credits-value {
-            font-size: 1.15rem;
-        }
-
-        .credits-label {
-            font-size: 0.65rem;
-            color: var(--text-secondary);
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
-            margin-bottom: 4px;
+            gap: 12px;
         }
 
         .credits-value {
-            font-family: var(--font-display);
-            font-size: 1.5rem;
-            font-weight: 800;
-            color: var(--neon-green);
-            text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+            padding: 5px 9px;
+            border: 1px solid rgba(52, 211, 153, .32);
+            border-radius: 6px;
+            background: rgba(4, 20, 25, .85);
+            color: #a7f3d0;
+            font: 800 .8rem var(--font-display);
+            white-space: nowrap;
+        }
+
+        @media (max-width: 560px) {
+            .hud-identity .logo { font-size: .8rem; }
         }
 
         /* Help Legend */
@@ -518,18 +517,12 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
 
     <section class="launch-screen" id="launch-screen" aria-labelledby="launch-title">
         <div class="launch-card">
-            <div class="launch-eyebrow">Flight deck · space sim &amp; career sandbox</div>
-            <h1 id="launch-title">Your ship is ready.</h1>
-            <p>Pilot across 6 worlds, dock at 3 orbital stations for ship upgrades and contracts, mine ore asteroids, and explore planet surfaces by rover.</p>
-            <div class="launch-steps" aria-label="Quick start guide">
-                <div class="launch-step"><strong>01 · Fly</strong>WASD/Arrows pitch &amp; yaw, Q/E roll, Shift boost, V mouse-steer.</div>
-                <div class="launch-step"><strong>02 · Dock &amp; Warp</strong>N for Star Map &amp; Warp, L to Land or Dock at stations.</div>
-                <div class="launch-step"><strong>03 · Fight</strong>Space/Click fire, F weapons, M missiles, G flares, Tab lock.</div>
-            </div>
+            <div class="launch-eyebrow">Outpost Alpha</div>
+            <h1 id="launch-title">Starship Simulator</h1>
+            <p class="launch-intro">Pick a mission at the station, then undock and fly your ship.</p>
             <div class="launch-actions">
-                <button class="launch-button" id="btn-launch-flight" type="button" disabled>Launch flight <span aria-hidden="true">→</span></button>
-                <button class="launch-button launch-academy-btn" id="btn-launch-academy" type="button" disabled style="background: linear-gradient(135deg, #0284c7, #0d9488); margin-top: 10px;">🎓 Flight Academy (10 Tutorials) <span aria-hidden="true">→</span></button>
-                <p class="launch-note">Press P anytime to toggle Autopilot, or C for 3D Cockpit.</p>
+                <button class="launch-button" id="btn-launch-flight" type="button" disabled>Begin Flight</button>
+                <button class="launch-button secondary launch-academy-btn" id="btn-launch-academy" type="button" disabled>Practice Flying</button>
             </div>
             <p id="launch-status" role="status"></p>
         </div>
@@ -539,13 +532,14 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <div class="hud-overlay">
         <!-- Top Row -->
         <div class="hud-header">
-            <div class="logo">
-                <span>🚀</span> Starship Simulator
+            <div class="hud-identity">
+                <div class="logo"><span aria-hidden="true">🚀</span> Starship Simulator</div>
+                <span class="credits-value" id="hud-credits" title="Credits">0 CR</span>
             </div>
-            
+
             <div class="hud-actions">
                 <button class="btn" id="btn-open-starmap" title="Open Solar System Star Map &amp; Warp (N)" style="background: rgba(8, 145, 178, 0.35); border: 1px solid #38bdf8; color: #e0f2fe; padding: 6px 12px; border-radius: 8px; cursor: pointer;">🗺️ Star Map (N)</button>
-                <button class="btn btn-academy" id="btn-open-tutorials" title="Starfleet Flight Academy (10 Interactive Tutorials)" style="background: linear-gradient(135deg, rgba(2, 132, 199, 0.45), rgba(13, 148, 136, 0.45)); border: 1px solid #38bdf8; font-weight: 700; color: #e0f2fe; padding: 6px 12px; border-radius: 8px; cursor: pointer;">🎓 Tutorials (10)</button>
+                <button class="btn btn-academy" id="btn-open-tutorials" title="Starfleet Flight Academy (10 Interactive Tutorials)" style="background: linear-gradient(135deg, rgba(2, 132, 199, 0.45), rgba(13, 148, 136, 0.45)); border: 1px solid #38bdf8; font-weight: 700; color: #e0f2fe; padding: 6px 12px; border-radius: 8px; cursor: pointer;">🎓 Flight Training</button>
                 <button class="btn btn-audio" id="btn-sound-toggle" title="Toggle Simulation Audio">🔇</button>
                 <button class="btn btn-restart" id="btn-restart-sim" title="Reset the current flight">New Flight</button>
                 <button class="btn btn-exit" id="btn-exit-fullscreen">Exit Fullscreen</button>
@@ -555,7 +549,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         <!-- Bottom Row -->
         <div class="hud-footer">
             <!-- Left Corner: Steering & Camera controls -->
-            <div class="hud-panel controls-panel">
+            <details class="hud-panel controls-panel">
+                <summary class="panel-title">Camera &amp; Speed</summary>
                 <div class="panel-title">Simulation Speed</div>
                 <div class="slider-group">
                     <div class="slider-labels">
@@ -573,13 +568,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                     <button class="btn-cam" data-mode="wingman_cam">Wingman</button>
                     <button class="btn-cam" data-mode="auto">Auto Sequence</button>
                 </div>
-            </div>
-
-            <!-- Center: Credits Balance display -->
-            <div class="hud-panel credits-panel">
-                <div class="credits-label">Pilot Credits · Saved on this device</div>
-                <div class="credits-value" id="hud-credits">0 CR</div>
-            </div>
+            </details>
 
             <!-- Right Corner: Collapsible Keyboard Controls Help Legend -->
             <details class="hud-panel legend-panel">
@@ -609,7 +598,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <script src="../html/vendor/three-r128.min.js"></script><script>if(!window.THREE){document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>')}</script>
     
     <!-- Load Game core modules -->
-    <script type="module" src="./main.js?v=28"></script>
+    <script type="module" src="./main.js?v=30"></script>
 
     <!-- Page Specific Script binds -->
     <script>
@@ -633,10 +622,9 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             if (launchAcademyBtn) {
                 launchAcademyBtn.addEventListener('click', () => {
                     launchScreen.classList.add('is-dismissed');
-                    window.spaceGameCore?.onLaunchFlight?.();
-                    if (window.spaceGameCore && window.spaceGameCore.tutorialSystem) {
-                        window.spaceGameCore.tutorialSystem.openAcademyModal();
-                    }
+                    window.spaceGameCore?.onLaunchFlight({ startDocked: false });
+                    window.spaceGameCore?.tutorialSystem?.startTutorial(1);
+                    document.getElementById('starfield').focus({ preventScroll: true });
                 });
             }
             document.getElementById('btn-launch-flight').addEventListener('click', () => {

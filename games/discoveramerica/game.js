@@ -692,6 +692,11 @@ function resetPuzzle() {
 
 function submitPuzzle() {
     const frags = Game.activeStage.fragments;
+    if (window.gameDebug?.godMode) {
+        Game.placements = Object.fromEntries(frags.map((fragment, index) => [index, fragment.bin]));
+        renderPlacedFragments();
+        renderFragments();
+    }
     const placedCount = Object.keys(Game.placements).length;
 
     if (placedCount < frags.length) {

@@ -24,6 +24,7 @@ import {
   funnyReady,
 } from './funny-lines.js';
 import { assignSide, pickVoter, pickVoterFrom, resolveVoter, canvassPrompt, tallyText, encounterText } from './canvass.js';
+import { QUEST_GIVERS, GIVER_BY_ID, generateQuest, questId, validateQuest, ACCEPT_LINES, DECLINE_LINES } from './quests.js';
 let canvassVoters5k = null; // lazy 5000-line voter bank (preloaded on g10 start)
 import { createMinimap } from './minimap.js';
 import { createWorldSystems } from './world-systems.js';
@@ -560,9 +561,19 @@ function resolveMegaDetail() {
   } catch { /* non-browser */ }
   return isSoftwareGL ? 0 : 3;
 }
+// Determinate boot reporting: each heavy builder finishes, paints, then the
+// next starts — the loading bar only moves on completed work.
+const bootStage = async (key, label, pct) => {
+  try { window.__ggBootStage?.(key, label, pct); } catch { /* loading UI is best-effort */ }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+};
+await bootStage('city', 'Raising the city grid + landmarks…', 12);
 const city = buildFuturisticDC(scene, undefined, { megaDetail: resolveMegaDetail() });
 await city.detailReady;
+await bootStage('traffic', 'Spawning traffic + vehicles…', 55);
 const vehicleMgr = createVehicleManager(scene, city);
+await bootStage('people', 'Waking civilians + Metro-Sec…', 65);
 const charMgr = createCharacterManager(scene, city, camera);
 charMgr.bindVehicleManager(vehicleMgr); // NPC micro riders (seed + per-frame sync)
 const fpRig = charMgr.firstPersonRig;
@@ -570,11 +581,13 @@ const fpRig = charMgr.firstPersonRig;
 let fpPrevYaw = 0, fpPrevPitch = 0, fpSwayX = 0, fpSwayY = 0;
 let fpAimBlend = 0, fpLower = 0, fpDip = 0;
 let fpUiShift = 0; // eased lateral shift: implant panels dock right, so the viewmodel slides left to stay visible
+await bootStage('services', 'Stocking shops, clinics, ranges…', 76);
 const gunShopSys = buildGunShops(scene, city);
 const firingRangeSys = buildFiringRanges(scene, city);
 const genderClinicSys = buildGenderClinics(scene, city);
 const safehouseSys = buildSafehouses(scene, city, () => state.unlockedSafehouses);
 applyRealisticHumanGraphics(scene, charMgr);
+await bootStage('sky', 'Lighting the sky, weather, audio…', 86);
 const audio = createAudioEngine();
 // Voice unlock: browsers gate AudioContext behind a user gesture, and one-shot
 // voice lines (briefings, rank-ups) must not die if the first attempt lands
@@ -979,6 +992,7 @@ const state = {
   careerXP: {}, // gigId -> xp; drives CAREERS ranks + rank pay in city-data.js
   gigOffers: [],
   activeGigTimers: {},
+  questCycles: {}, // giverId -> next quest cycle index (dynamic sidequests; persisted)
   repairCostsPaid: 0,
   smokeTimer: 0,
   // Slice 5: hijack/hotwire session state, exit engine binding, gig flow, race countdown.
@@ -1195,6 +1209,14 @@ function loadSave() {
       state.careerXP = clean;
     }
     if (Array.isArray(raw.gigOffers)) state.gigOffers = raw.gigOffers;
+    if (raw.questCycles && typeof raw.questCycles === 'object') {
+      const clean = {};
+      for (const g of QUEST_GIVERS) {
+        const v = Math.floor(Number(raw.questCycles[g.id]));
+        if (Number.isFinite(v) && v >= 0 && v <= 50) clean[g.id] = v;
+      }
+      state.questCycles = clean;
+    }
     if (raw.canvassVotes && typeof raw.canvassVotes === 'object') {
       const o = Math.max(0, Math.floor(Number(raw.canvassVotes.orange) || 0));
       const g = Math.max(0, Math.floor(Number(raw.canvassVotes.green) || 0));
@@ -1311,6 +1333,7 @@ function buildSavePayload() {
     careerXP: state.careerXP,
     gigOffers: state.gigOffers,
     gigCooldowns: state.activeGigTimers,
+    questCycles: { ...state.questCycles },
     repairCostsPaid: state.repairCostsPaid,
     completedMissions: state.completedMissions,
     collectedShards: state.collectedShards,
@@ -1335,7 +1358,9 @@ function buildSavePayload() {
   };
 }
 let queueSaveAfterLoad = false;
+ensureDynamicQuestMissions(); // cycle-0 contracts exist before save validation
 loadSave();
+ensureDynamicQuestMissions(); // replay completed cycles so indices stay stable
 if (queueSaveAfterLoad) { queueSaveAfterLoad = false; saveProgress(); }
 // Re-fit saved attachments onto the live WEAPONS rows.
 function reapplyGunMods() {
@@ -1946,6 +1971,13 @@ window.GraveGainGame.buyKiosk = () => buyAtKiosk();
 window.GraveGainGame.toggleVehicle = () => toggleVehicle();
 window.GraveGainGame.cancelHotwire = () => cancelHotwire();
 window.GraveGainGame.tryTalkPedestrian = () => tryTalkPedestrian();
+window.GraveGainGame.questState = () => ({
+  cycles: { ...state.questCycles },
+  posts: questPosts.map((p) => ({ giver: p.giver.id, x: p.x, z: p.z })),
+  quests: MISSIONS.filter((m) => m.questGiver).map((m) => m.id),
+  activeId: state.activeMissionIdx >= 0 ? MISSIONS[state.activeMissionIdx]?.id || null : null,
+  offers: [...state.gigOffers],
+});
 window.GraveGainGame.findTalkableCivilian = (maxDist = 24) => {
   const hit = findTalkableCivilian(maxDist);
   if (!hit) return null;
@@ -2075,6 +2107,8 @@ window.GraveGainGame.setWaypoint = (x, z, name = 'DEBUG WPT') => {
   return getActiveWaypoint();
 };
 window.GraveGainGame.toggleAutopilot = () => { toggleWaypointAutopilot(); return window.GraveGainGame.autopilotState(); };
+window.GraveGainGame.setRain = (on) => { try { return !!(worldSys.setRain ? worldSys.setRain(!!on) : false); } catch (e) { return false; } };
+window.GraveGainGame.poolInfo = () => { try { const p = window.GraveGainGame().playerPos; return city.debugPools(p.x, p.z); } catch (e) { return { err: String(e && e.message || e).slice(0, 120) }; } };
 window.GraveGainGame.arrestState = () => ({
   wanted: state.wanted, heatState: state.heatState,
   grabbed: !!(state.arrestOfficer && !state.playerVehicle),
@@ -2522,6 +2556,165 @@ function failMission(reason) {
   showBanner(`GIG FAILED: ${m.title} · ${label} — RE-OFFER IN ${GIG_BOARD.cooldownSec}S (FIXER BOARD)`, '#ef4444', 4.2);
   saveProgress();
   updateMapLists();
+}
+
+// ---- Dynamic side quests: giver posts + endless generated contracts ----
+// Giver posts are holo-job terminals tied to the standing gig families. Each
+// hands out an endless cycle of delivery / race / assassination quests built
+// by quests.js; completions advance the giver's cycle and post the next one.
+let questAnimT = 0;
+function questCycleOf(giverId) {
+  return Math.max(0, Math.floor(Number(state.questCycles[giverId])) || 0);
+}
+// Idempotent: appends every generated mission up to each giver's cycle.
+// Deterministic order (givers outer, cycles inner) keeps saved mission indices
+// stable across loads. Safe to call before and after loadSave().
+function ensureDynamicQuestMissions() {
+  for (const giver of QUEST_GIVERS) {
+    const cycle = questCycleOf(giver.id);
+    for (let c = 0; c <= cycle; c++) {
+      const id = questId(giver.id, c);
+      if (MISSIONS.some((m) => m.id === id)) continue;
+      const q = generateQuest(giver.id, c);
+      const errs = validateQuest(q);
+      if (!q || errs.length) {
+        try { console.warn('Skipping invalid generated quest', id, errs); } catch { /* headless */ }
+        continue;
+      }
+      MISSIONS.push(q);
+      if (!state.completedMissions.includes(id) && !(state.activeGigTimers[id] > 0) && !state.gigOffers.includes(id)) {
+        state.gigOffers.push(id);
+      }
+    }
+  }
+}
+function currentGiverQuest(giverId) {
+  const id = questId(giverId, questCycleOf(giverId));
+  let m = MISSIONS.find((x) => x.id === id);
+  if (!m) {
+    ensureDynamicQuestMissions();
+    m = MISSIONS.find((x) => x.id === id);
+  }
+  return m || null;
+}
+const questPosts = [];
+let questPostsBuilt = false;
+function ensureQuestPosts() {
+  if (questPostsBuilt) return;
+  questPostsBuilt = true;
+  buildQuestPosts();
+}
+function buildQuestPosts() {
+  for (const giver of QUEST_GIVERS) {
+    const node = new BABYLON.TransformNode('quest-post-' + giver.id, scene);
+    const y = city.getSurfaceHeight(giver.post.x, giver.post.z, 2.8, 0.55);
+    node.position.set(giver.post.x, y, giver.post.z);
+    const mat = new BABYLON.StandardMaterial('quest-post-mat-' + giver.id, scene);
+    const col = BABYLON.Color3.FromHexString(giver.color);
+    mat.disableLighting = true;
+    mat.emissiveColor = col;
+    const pole = BABYLON.MeshBuilder.CreateCylinder('quest-post-pole-' + giver.id, { diameter: 0.5, height: 3.4, tessellation: 8 }, scene);
+    pole.parent = node;
+    pole.position.set(0, 1.7, 0);
+    pole.material = mat;
+    pole.isPickable = false;
+    const diamond = BABYLON.MeshBuilder.CreateBox('quest-post-mark-' + giver.id, { width: 0.9, height: 0.9, depth: 0.9 }, scene);
+    diamond.parent = node;
+    diamond.position.set(0, 4.6, 0);
+    diamond.rotation.y = Math.PI / 4;
+    diamond.material = mat;
+    diamond.isPickable = false;
+    const beamMat = new BABYLON.StandardMaterial('quest-post-beam-' + giver.id, scene);
+    beamMat.disableLighting = true;
+    beamMat.emissiveColor = col;
+    beamMat.alpha = 0.22;
+    const beam = BABYLON.MeshBuilder.CreateCylinder('quest-post-beam-' + giver.id, { diameter: 1.6, height: 42, tessellation: 10 }, scene);
+    beam.parent = node;
+    beam.position.set(0, 21, 0);
+    beam.material = beamMat;
+    beam.isPickable = false;
+    questPosts.push({ giver, node, diamond, x: giver.post.x, z: giver.post.z, phase: Math.random() * 6.28 });
+  }
+}
+function tickQuestPosts(dt) {
+  ensureQuestPosts();
+  questAnimT += dt;
+  for (const p of questPosts) {
+    p.diamond.rotation.y += dt * 1.4;
+    p.diamond.position.y = 4.6 + Math.sin(questAnimT * 2 + p.phase) * 0.35;
+  }
+}
+function nearestQuestPost(maxD) {
+  ensureQuestPosts();
+  let best = null;
+  let bestD = maxD;
+  for (const p of questPosts) {
+    const d = Math.hypot(p.x - state.playerPos.x, p.z - state.playerPos.z);
+    if (d < bestD) { bestD = d; best = p; }
+  }
+  return best;
+}
+function openQuestOffer(post) {
+  const giver = post.giver;
+  const q = currentGiverQuest(giver.id);
+  state.activeNpcName = giver.name;
+  activeDialogueTarget = { post };
+  activeDialogueIdx = 0;
+  state.dialogueOpen = true;
+  state.isSprinting = false;
+  if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
+  releaseGameplayInputs();
+  if (!q) {
+    renderCivTalk(giver.name, giver.title, 'Board is glitching — no contracts right now. Check back soon.', 'leave');
+    civTalkSession = { kind: 'quest', giverId: giver.id, questId: null, name: giver.name, done: true };
+    return;
+  }
+  const active = state.activeMissionIdx >= 0 ? MISSIONS[state.activeMissionIdx] : null;
+  if (active && active.id === q.id) {
+    renderCivTalk(giver.name, giver.title, `That contract is already on your board: ${q.title}. Get moving.`, 'leave');
+    civTalkSession = { kind: 'quest', giverId: giver.id, questId: q.id, name: giver.name, done: true };
+    return;
+  }
+  if ((state.activeGigTimers[q.id] || 0) > 0) {
+    renderCivTalk(giver.name, giver.title, `That contract is cooling down (${Math.ceil(state.activeGigTimers[q.id])}s). Come back hungry.`, 'leave');
+    civTalkSession = { kind: 'quest', giverId: giver.id, questId: q.id, name: giver.name, done: true };
+    return;
+  }
+  const mins = Math.max(1, Math.round((q.timeLimit || 60) / 60));
+  renderCivTalk(giver.name, giver.title,
+    `${q.offer}\n\n${q.title}\n${q.brief}\n\nPAYOUT ₡${q.reward} · CLOCK ~${mins} MIN`, 'choose');
+  civTalkSession = { kind: 'quest', giverId: giver.id, questId: q.id, name: giver.name, done: false };
+}
+function answerQuestOffer(agreed) {
+  const s = civTalkSession;
+  if (!s || s.kind !== 'quest' || s.done) return;
+  const giver = GIVER_BY_ID[s.giverId];
+  const giverTitle = giver ? giver.title : 'FIXER';
+  if (!agreed) {
+    s.done = true;
+    const line = DECLINE_LINES[Math.floor(Math.random() * DECLINE_LINES.length)];
+    renderCivTalk(s.name, giverTitle, `"${line}"`, 'leave');
+    return;
+  }
+  const idx = MISSIONS.findIndex((m) => m.id === s.questId);
+  s.done = true;
+  if (idx < 0) {
+    renderCivTalk(s.name, giverTitle, 'Contract just got claimed by another driver. Talk to me for the next one.', 'leave');
+    return;
+  }
+  const line = ACCEPT_LINES[Math.floor(Math.random() * ACCEPT_LINES.length)];
+  if (!state.gigOffers.includes(s.questId)) state.gigOffers.push(s.questId);
+  startMission(idx);
+  updateMapLists();
+  try { pushToast(`${s.name}: ${line}`, '#e2e8f0'); } catch { /* toast best-effort */ }
+}
+function advanceQuestCycle(giverId) {
+  state.questCycles[giverId] = questCycleOf(giverId) + 1;
+  ensureDynamicQuestMissions();
+  saveProgress();
+  updateMapLists();
+  const next = currentGiverQuest(giverId);
+  if (next) showBanner(`NEW CONTRACT POSTED: ${next.title} · ${next.giver} (+₡${next.reward})`, '#4ade80', 4.0);
 }
 
 // Slice 5: m3 3-2-1 countdown shared by the gig path and the on-fare m3 exception.
@@ -4016,8 +4209,17 @@ async function ensureCivTalk() {
   finally { civTalkLoading = false; }
 }
 
+function ensureDialogueWired() {
+  // Giver posts must answer on a fresh boot, before the lazy chat engine loads.
+  if (civTalkWired || !ui.npcYes || !ui.npcNo || !ui.npcLeave) return;
+  ui.npcYes.addEventListener('click', () => answerCivTalk(true));
+  ui.npcNo.addEventListener('click', () => answerCivTalk(false));
+  ui.npcLeave.addEventListener('click', () => closeNpcDialogue());
+  civTalkWired = true;
+}
 function renderCivTalk(name, personaLabel, text, mode) {
   if (!ui.npcDialogue) return;
+  ensureDialogueWired();
   ui.npcDialogueName.textContent = String(name || '—').toUpperCase();
   ui.npcDialoguePersona.textContent = String(personaLabel || '');
   ui.npcDialogueText.textContent = String(text || '');
@@ -4062,6 +4264,7 @@ function openCivTalk(hit, name) {
 function answerCivTalk(agreed) {
   if (!civTalkSession || civTalkSession.done) return;
   if (civTalkSession.kind === 'canvass') { answerCanvass(agreed); return; }
+  if (civTalkSession.kind === 'quest') { answerQuestOffer(agreed); return; }
   if (!civTalkEngine) return;
   const res = civTalkEngine.replyTo(civTalkSession.session, civTalkSeen, agreed);
   civTalkSession.session = res.session;
@@ -4165,6 +4368,12 @@ function tryTalkPedestrian() {
     closeNpcDialogue();
     return true;
   }
+  // Dynamic side-quest giver posts take priority over street chat.
+  const post = nearestQuestPost(4.5);
+  if (post) {
+    openQuestOffer(post);
+    return true;
+  }
   const hit = findTalkableCivilian(4.5);
   if (!hit) return false;
   const name = PED_NAMES_2847[hit.idx % PED_NAMES_2847.length];
@@ -4187,6 +4396,7 @@ function tryTalkPedestrian() {
 }
 
 function damagePlayer(dmg) {
+  if ((window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) return;
   if (state.flatlineTimer > 0 || !Number.isFinite(dmg) || dmg <= 0) return;
   closeNpcDialogue();
   cancelHotwire(); // Slice 5: damage cancels an in-progress hotwire.
@@ -5920,10 +6130,14 @@ function updateCareerDossier() {
       row.appendChild(b);
     }
     wrap.appendChild(row);
-    // start-btn lives inside .mode-choices — insert before that row, not the button itself
-    const modeChoices = host.querySelector('.mode-choices');
-    if (modeChoices) host.insertBefore(wrap, modeChoices);
-    else host.appendChild(wrap);
+    // Envoy-loadout column in the spread menu; fall back to the old flow.
+    const col = document.getElementById('tcol-pickers');
+    if (col) col.appendChild(wrap);
+    else {
+      const modeChoices = host.querySelector('.mode-choices');
+      if (modeChoices && modeChoices.parentNode === host) host.insertBefore(wrap, modeChoices);
+      else host.appendChild(wrap);
+    }
   } catch (err) {
     console.warn('initGenderPicker skipped', err);
   }
@@ -5983,13 +6197,105 @@ function updateCareerDossier() {
     opt.appendChild(box);
     opt.appendChild(document.createTextNode('Spawn with starter beside me (Start + respawn)'));
     wrap.appendChild(opt);
-    const modeChoices = host.querySelector('.mode-choices');
-    if (modeChoices) host.insertBefore(wrap, modeChoices);
-    else host.appendChild(wrap);
+    const col2 = document.getElementById('tcol-pickers');
+    if (col2) col2.appendChild(wrap);
+    else {
+      const modeChoices = host.querySelector('.mode-choices');
+      if (modeChoices && modeChoices.parentNode === host) host.insertBefore(wrap, modeChoices);
+      else host.appendChild(wrap);
+    }
   } catch (err) {
     console.warn('initStarterPicker skipped', err);
   }
 })();
+
+// ---- Character creation (first screen): envoy + look + ride, then enter ----
+function markPicked(row, btn, accent) {
+  for (const x of row.querySelectorAll('button')) {
+    x.style.outline = '';
+    x.setAttribute('aria-pressed', 'false');
+  }
+  btn.style.outline = `2px solid ${accent}`;
+  btn.setAttribute('aria-pressed', 'true');
+}
+function initCreationScreen() {
+  const screen = document.getElementById('creation');
+  if (!screen) return;
+  try {
+    const gRow = document.getElementById('creation-genders');
+    gRow.innerHTML = '';
+    for (const g of GENDER_OPTIONS) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = `${g.label} · ${g.pronouns}`;
+      b.title = g.desc;
+      b.setAttribute('aria-pressed', String(g.id === state.genderId));
+      if (g.id === state.genderId) b.style.outline = '2px solid #f472b6';
+      b.addEventListener('click', () => {
+        state.genderId = applyGenderToAvatar(charMgr, g.id);
+        saveProgress();
+        markPicked(gRow, b, '#f472b6');
+      });
+      gRow.appendChild(b);
+    }
+    const oRow = document.getElementById('creation-outfits');
+    oRow.innerHTML = '';
+    for (const o of charMgr.PLAYER_OUTFITS || []) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = o.label || o.id;
+      b.title = o.label || o.id;
+      b.setAttribute('aria-pressed', String(o.id === state.outfitId));
+      if (o.id === state.outfitId) b.style.outline = '2px solid #38bdf8';
+      b.addEventListener('click', () => {
+        if (typeof charMgr.setPlayerOutfit === 'function') state.outfitId = charMgr.setPlayerOutfit(o.id);
+        saveProgress();
+        markPicked(oRow, b, '#38bdf8');
+      });
+      oRow.appendChild(b);
+    }
+    const sRow = document.getElementById('creation-starters');
+    sRow.innerHTML = '';
+    autoAdoptStarter();
+    const selectedStarter = getStarterVehicle();
+    for (const def of STARTER_FLEET_DEF) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = def.label;
+      b.title = def.label;
+      b.setAttribute('aria-pressed', String(selectedStarter?.spec.id === def.typeId));
+      if (selectedStarter?.spec.id === def.typeId) b.style.outline = '2px solid #facc15';
+      b.addEventListener('click', () => {
+        const cand = findStarterCandidate(vehicleMgr.vehicles, def.typeId);
+        if (cand && !state.ownedVehicles.includes(vehicleFingerprint(cand))) {
+          state.ownedVehicles.push(vehicleFingerprint(cand));
+          grantVehicleOwnership(cand);
+        }
+        const target = cand || getStarterVehicle();
+        if (target) setStarterVehicle(target, true);
+        saveProgress();
+        markPicked(sRow, b, '#facc15');
+      });
+      sRow.appendChild(b);
+    }
+    const spawnBox = document.getElementById('creation-spawn-check');
+    if (spawnBox) {
+      spawnBox.checked = !!state.spawnWithStarter;
+      spawnBox.addEventListener('change', () => { state.spawnWithStarter = spawnBox.checked; saveProgress(); });
+    }
+    document.getElementById('creation-enter')?.addEventListener('click', () => {
+      screen.classList.add('hidden');
+      overlay.classList.remove('hidden');
+      document.getElementById('start-btn')?.focus();
+    });
+    // Creation is the entry point: title menu waits behind it.
+    overlay.classList.add('hidden');
+    screen.classList.remove('hidden');
+  } catch (err) {
+    console.warn('initCreationScreen skipped', err);
+  }
+}
+initCreationScreen();
 
 // ---- HUD & Title Buttons ----
 document.getElementById('start-btn').addEventListener('click', () => {
@@ -7164,7 +7470,7 @@ engine.runRenderLoop(() => {
     heatState: aerialHeatStateForWorld(),
     weatherBias: district.weatherBias || 'clear'
   });
-  city.setRoadWetness(worldSys.getRoadWetness());
+  city.setRoadWetness(worldSys.getRoadWetness(), 1 - slice7Daylight);
   vehicleMgr.updateHeadlights(state.playerVehicle, state.dayPhase, stormCover, {
     viewPos: camera.position,
     districtHaze,
@@ -7642,6 +7948,7 @@ engine.runRenderLoop(() => {
   } else {
     beaconMesh.setEnabled(false);
   }
+  tickQuestPosts(dt);
 
   // ---- Slice 5: gig timers, hotwire progress, exit binding, prompt throttle ----
   state.promptCooldown = Math.max(0, state.promptCooldown - dt);
@@ -7899,6 +8206,7 @@ engine.runRenderLoop(() => {
             setTimeout(() => playPlayerVoiceLine(audio, state.genderId, 'combat'), 6500);
           }
           if (gigInfo) grantCareerXP(m.id, 60 + 20 * m.steps.length);
+          if (m.questGiver) advanceQuestCycle(m.questGiver);
           const nextUnfinished = MISSIONS.findIndex((_, offset) => {
             const next = MISSIONS[(state.activeMissionIdx + 1 + offset) % MISSIONS.length];
             return !state.completedMissions.includes(next.id);
@@ -8804,3 +9112,16 @@ window.addEventListener('resize', () => {
     }
   }, 60);
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    heal: ["Restore health", () => {
+      state.hp = effectiveMaxHp();
+    }],
+    cash: ["Add $10,000", () => {
+      state.cash += 10000;
+    }],
+  }, () => {
+    state.hp = effectiveMaxHp();
+  });
+}

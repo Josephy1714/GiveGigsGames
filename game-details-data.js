@@ -18,8 +18,8 @@ window.GIVEGIGSGAMES_DETAILS = {
     objective: "Inhabit animal or human roles across five living 3D biomes, balancing food webs, survival pressures, and resource economies.",
     modes: "Solo 3D ecological simulation with 10 interactive tutorials covering biomes, food webs, and economies.",
     systems: "Five interconnected biomes, trophic interactions, and guided tutorial progression.",
-    saves: "Hosted externally at mattyjacks.com; progress and availability depend on the external host.",
-    platform: "External WebGL build — requires an active internet connection."
+    saves: "Progress is saved in this browser. Sign in to GiveGigs to save or load progress across devices.",
+    platform: "3D WebGL simulation with a 2D fallback and keyboard and touch controls."
   },
   "platform-wars": {
     objective: "Out-score your opponent to 7 KOs (or lead when the 90s clock expires) by building Damage % with dash strikes and aerial stomps.",

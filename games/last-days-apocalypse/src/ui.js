@@ -1,8 +1,8 @@
-/** DOM HUD: vitals, grid inventory, Infinite Creation bench, medical, journal */
+/** DOM HUD: vitals, freely movable grid inventory, Infinite Creation bench, medical */
 
 import { defOf } from './materials.js';
-import { itemFootprint, canPlace, rotateItem } from './inventory.js';
-import { evaluateCreation, creationSparks, listLearnedRecipes, attemptCreation } from './creation.js';
+import { itemFootprint } from './inventory.js';
+import { evaluateCreation, creationSparks, listLearnedRecipes } from './creation.js';
 import { BODY_ZONES } from './schemas.js';
 import { fatigueTier, bloodClass } from './physiology.js';
 
@@ -29,23 +29,39 @@ export function bindUi(root) {
     gridBackpack: root.querySelector('#grid-backpack'),
     gridBench: root.querySelector('#grid-bench'),
     gridLoot: root.querySelector('#grid-loot'),
+    gridPantsL: root.querySelector('#grid-pants-l'),
+    gridPantsR: root.querySelector('#grid-pants-r'),
+    gridChest: root.querySelector('#grid-chest'),
     sparks: root.querySelector('#creation-sparks'),
     learned: root.querySelector('#learned-list'),
     craftBtn: root.querySelector('#btn-craft'),
+    craftCol: root.querySelector('#craft-col'),
     medBody: root.querySelector('#med-body'),
     medZone: root.querySelector('#med-zone'),
     medAsh: root.querySelector('#med-ash'),
     recipeCount: root.querySelector('#recipe-count'),
+    invHint: root.querySelector('#inv-hint'),
   };
   return els;
 }
 
-function renderGrid(el, container, { onClickCell, selectedId } = {}) {
+/**
+ * Free-move grid: drag items onto any cell, or click item then click empty cell.
+ * onMove(item, fromKey, toKey, gridX, gridY)
+ * onSelect(item|null, fromKey)
+ */
+function renderGrid(el, container, {
+  containerKey,
+  onMove,
+  onSelect,
+  selectedId,
+} = {}) {
   if (!el || !container) return;
   el.style.setProperty('--cols', container.cols);
   el.style.setProperty('--rows', container.rows);
   el.innerHTML = '';
   el.classList.add('item-grid');
+  el.dataset.containerKey = containerKey || '';
 
   const occupied = new Map();
   for (const item of container.items) {
@@ -57,6 +73,36 @@ function renderGrid(el, container, { onClickCell, selectedId } = {}) {
     }
   }
 
+  const dropAt = (e, x, y) => {
+    e.preventDefault();
+    el.classList.remove('drag-over');
+    const raw = e.dataTransfer?.getData('application/lda-item') || e.dataTransfer?.getData('text/plain');
+    if (!raw) return;
+    let payload;
+    try { payload = JSON.parse(raw); } catch { return; }
+    onMove?.(payload.instanceId, payload.fromKey, containerKey, x, y);
+  };
+
+  // Property handlers (not addEventListener) so refreshInv does not stack listeners
+  el.ondragover = (e) => {
+    e.preventDefault();
+    el.classList.add('drag-over');
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+  };
+  el.ondragleave = () => el.classList.remove('drag-over');
+  el.ondrop = (e) => {
+    // Dropped on the grid chrome — map to nearest cell from pointer
+    const rect = el.getBoundingClientRect();
+    const gap = 2;
+    const cell = 28;
+    const pad = 6;
+    const lx = e.clientX - rect.left - pad;
+    const ly = e.clientY - rect.top - pad;
+    const x = Math.max(0, Math.min(container.cols - 1, Math.floor(lx / (cell + gap))));
+    const y = Math.max(0, Math.min(container.rows - 1, Math.floor(ly / (cell + gap))));
+    dropAt(e, x, y);
+  };
+
   for (let y = 0; y < container.rows; y++) {
     for (let x = 0; x < container.cols; x++) {
       const cell = document.createElement('button');
@@ -64,6 +110,9 @@ function renderGrid(el, container, { onClickCell, selectedId } = {}) {
       cell.className = 'grid-cell';
       cell.style.gridColumn = x + 1;
       cell.style.gridRow = y + 1;
+      cell.dataset.gx = String(x);
+      cell.dataset.gy = String(y);
+
       const item = occupied.get(`${x},${y}`);
       if (item && item.gridX === x && item.gridY === y) {
         const { w, h } = itemFootprint(item);
@@ -72,13 +121,45 @@ function renderGrid(el, container, { onClickCell, selectedId } = {}) {
         cell.classList.add('filled');
         if (item.instanceId === selectedId) cell.classList.add('selected');
         const def = defOf(item.defId);
-        cell.textContent = (def?.name || item.defId).split(' ').map((w) => w[0]).join('').slice(0, 3);
-        cell.title = def?.name || item.defId;
+        cell.textContent = (def?.name || item.defId).split(' ').map((p) => p[0]).join('').slice(0, 3);
+        cell.title = `${def?.name || item.defId} — drag freely, or click then click an empty cell. R rotates.`;
         cell.dataset.instanceId = item.instanceId;
+        cell.draggable = true;
+
+        cell.addEventListener('dragstart', (e) => {
+          cell.classList.add('dragging');
+          const payload = JSON.stringify({
+            instanceId: item.instanceId,
+            fromKey: containerKey,
+            defId: item.defId,
+          });
+          e.dataTransfer.setData('application/lda-item', payload);
+          e.dataTransfer.setData('text/plain', payload);
+          e.dataTransfer.effectAllowed = 'move';
+          onSelect?.(item, containerKey);
+        });
+        cell.addEventListener('dragend', () => cell.classList.remove('dragging'));
+
+        cell.addEventListener('click', (e) => {
+          e.stopPropagation();
+          onSelect?.(item, containerKey);
+        });
       } else if (item) {
         continue; // covered by origin cell
+      } else {
+        cell.addEventListener('click', () => onSelect?.(null, containerKey, x, y));
+        cell.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          cell.classList.add('drop-target');
+        });
+        cell.addEventListener('dragleave', () => cell.classList.remove('drop-target'));
+        cell.addEventListener('drop', (e) => {
+          e.stopPropagation();
+          cell.classList.remove('drop-target');
+          dropAt(e, x, y);
+        });
       }
-      cell.addEventListener('click', () => onClickCell?.(x, y, item));
       el.appendChild(cell);
     }
   }
@@ -86,7 +167,7 @@ function renderGrid(el, container, { onClickCell, selectedId } = {}) {
 
 export function refreshHud(els, ctx) {
   const {
-    phys, character, enc, zombiesNear, notice, zoneName, weather, utilities, metaSummary,
+    phys, character, enc, zombiesNear, notice, zoneName, elevM, weather, utilities, metaSummary,
   } = ctx;
   const minutes = character.minutes % (24 * 60);
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
@@ -99,15 +180,22 @@ export function refreshHud(els, ctx) {
   els.fatigue.style.width = `${phys.sleepPressureS}%`;
   els.temp.textContent = `${phys.coreTempC.toFixed(1)}°C`;
   els.enc.textContent = `${enc.tier} · ${enc.pct.toFixed(0)}%`;
-  if (els.zone) els.zone.textContent = zoneName || 'New Haven Valley';
+  if (els.zone) {
+    const elevTag = elevM != null && elevM > 0.4 ? ` · ↑${elevM.toFixed(0)}m` : '';
+    els.zone.textContent = `${zoneName || 'New Haven Valley'}${elevTag}`;
+  }
   if (els.weather && weather) els.weather.textContent = `${weather.season} · ${weather.condition}`;
   if (els.power && utilities) {
     els.power.textContent = utilities.municipalPower
       ? 'Grid: ON'
       : `Off-grid · ${Math.round(utilities.batteryWh)}Wh`;
   }
-  if (els.meta && metaSummary) {
-    els.meta.textContent = `Horde ${metaSummary.total} virtual · ${metaSummary.cells} cells`;
+  if (els.meta) {
+    const horde = metaSummary
+      ? `Horde ${metaSummary.total} virtual · ${metaSummary.cells} cells`
+      : '';
+    const boot = ctx.bootLine ? ` · ${ctx.bootLine}` : '';
+    els.meta.textContent = horde ? `${horde}${boot}` : (ctx.bootLine || '');
   }
   if (notice) {
     els.notice.textContent = notice;
@@ -128,42 +216,59 @@ export function refreshHud(els, ctx) {
 
 export function refreshInventory(els, ctx) {
   const {
-    loadout, openLoot, selected, onSelect, creationMemory, nearbyTools, onCraft,
+    loadout, openLoot, selected, onSelect, onMove, creationMemory, nearbyTools, onCraft,
+    atCraftStation = false,
   } = ctx;
 
-  renderGrid(els.gridBackpack, loadout.backpack, {
+  const gridOpts = (key) => ({
+    containerKey: key,
     selectedId: selected?.instanceId,
-    onClickCell: (_x, _y, item) => onSelect?.(item, 'backpack'),
+    onMove,
+    onSelect,
   });
-  renderGrid(els.gridBench, loadout.craftBench, {
-    selectedId: selected?.instanceId,
-    onClickCell: (_x, _y, item) => onSelect?.(item, 'bench'),
-  });
+
+  renderGrid(els.gridBackpack, loadout.backpack, gridOpts('backpack'));
+  if (els.gridPantsL) renderGrid(els.gridPantsL, loadout.pantsL, gridOpts('pantsL'));
+  if (els.gridPantsR) renderGrid(els.gridPantsR, loadout.pantsR, gridOpts('pantsR'));
+  if (els.gridChest) renderGrid(els.gridChest, loadout.chestRig, gridOpts('chestRig'));
+
+  if (els.craftCol) els.craftCol.hidden = !atCraftStation;
+  if (atCraftStation) {
+    renderGrid(els.gridBench, loadout.craftBench, gridOpts('bench'));
+  }
+
   if (openLoot) {
     els.gridLoot.hidden = false;
-    renderGrid(els.gridLoot, openLoot, {
-      selectedId: selected?.instanceId,
-      onClickCell: (_x, _y, item) => onSelect?.(item, 'loot'),
-    });
+    renderGrid(els.gridLoot, openLoot, gridOpts('loot'));
   } else {
     els.gridLoot.hidden = true;
     els.gridLoot.innerHTML = '';
   }
 
-  const sparks = creationSparks(loadout.craftBench.items, creationMemory);
-  const preview = evaluateCreation(loadout.craftBench.items, { nearbyTools, memory: creationMemory });
-  els.sparks.innerHTML = sparks.map((s) => `<li>${s}</li>`).join('');
-  if (preview) {
-    els.sparks.innerHTML += `<li class="preview">${preview.known ? 'Known' : 'Possible'}: <strong>${preview.label}</strong></li>`;
+  if (els.invHint) {
+    els.invHint.textContent = atCraftStation
+      ? 'Drag items freely between pockets and the bench. Click item → click empty cell to place. R rotates · Esc closes.'
+      : 'Drag items freely between pockets. Find a Creation Bench in the world (E) to experiment. R rotates · Esc closes.';
   }
-  els.craftBtn.disabled = loadout.craftBench.items.length === 0;
+
+  const sparks = atCraftStation
+    ? creationSparks(loadout.craftBench.items, creationMemory)
+    : ['Seek a Creation Bench in Oakridge (or a workshop) to invent.'];
+  els.sparks.innerHTML = sparks.map((s) => `<li>${s}</li>`).join('');
+  if (atCraftStation) {
+    const preview = evaluateCreation(loadout.craftBench.items, { nearbyTools, memory: creationMemory });
+    if (preview) {
+      els.sparks.innerHTML += `<li class="preview">${preview.known ? 'Known' : 'Possible'}: <strong>${preview.label}</strong></li>`;
+    }
+  }
+  els.craftBtn.disabled = !atCraftStation || loadout.craftBench.items.length === 0;
   els.craftBtn.onclick = () => onCraft?.();
 
   const learned = listLearnedRecipes(creationMemory);
   els.recipeCount.textContent = String(learned.length);
   els.learned.innerHTML = learned.length
     ? learned.map((r) => `<li><strong>${r.label}</strong> ×${r.timesCrafted}</li>`).join('')
-    : '<li class="muted">No discoveries yet — combine scrap on the bench.</li>';
+    : '<li class="muted">No discoveries yet — use a Creation Bench.</li>';
 }
 
 export function refreshMedical(els, phys) {

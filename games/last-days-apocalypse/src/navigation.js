@@ -1,8 +1,12 @@
 /**
  * Lightweight crowd steering toward RecastJS goals (GDD §9.2).
  * Dynamic obstacle boxes from barricades / vehicles; simple avoidance + seek.
- * Full RecastJS WASM navmesh remains a Phase-4 follow-up under the 10MB package cap.
+ * Full Recast solo navmesh bake per chunk is deferred: baking displaced ground into
+ * Recast would need per-chunk heightfield export + WASM tile stitching (risky under 10MB
+ * and chunk streaming). Height is applied on agents via sampleElevation in the game loop.
  */
+
+import { feetYAt, sampleElevation } from './env-terrain.js';
 
 export function steerToward(agent, tx, tz, speed, dt, obstacles = []) {
   let dx = tx - agent.x;
@@ -28,16 +32,29 @@ export function steerToward(agent, tx, tz, speed, dt, obstacles = []) {
   agent.x += (vx / mag) * speed * dt;
   agent.z += (vz / mag) * speed * dt;
   agent.yaw = Math.atan2(vx, vz);
+  if (agent.y != null) agent.y = feetYAt(agent.x, agent.z);
   return dist;
 }
 
 export function obstaclesFromWorld(placedBuilds, vehicles = []) {
   const list = [];
   for (const b of placedBuilds) {
-    if (b.hp > 0) list.push({ x: b.x, z: b.z, radius: 1.1 });
+    if (b.hp > 0) {
+      list.push({
+        x: b.x,
+        z: b.z,
+        y: sampleElevation(b.x, b.z),
+        radius: 1.1,
+      });
+    }
   }
   for (const v of vehicles) {
-    list.push({ x: v.x, z: v.z, radius: 2.2 });
+    list.push({
+      x: v.x,
+      z: v.z,
+      y: sampleElevation(v.x, v.z),
+      radius: 2.2,
+    });
   }
   return list;
 }

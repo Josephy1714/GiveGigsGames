@@ -285,7 +285,7 @@
 
     function hurtPlayer(s, dmg) {
         var p = s.player;
-        if (p.iframes > 0 || s.over) return;
+        if (p.iframes > 0 || s.over || (window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) return;
         var soak = Math.min(p.armor, Math.ceil(dmg * 0.5));
         p.armor -= soak;
         var lost = dmg - soak; p.hp -= lost; p.damageTaken += dmg;
@@ -1614,4 +1614,23 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
         else boot();
     } catch (_) {}
+
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        heal: ["Restore health and armor", () => {
+          if (!(G?.run && !G.run.over)) throw new Error("Start a run first.");
+          const p = G.run.player;
+          p.hp = p.maxHp;
+          p.armor = p.maxArmor;
+          updateHud();
+        }],
+      }, () => {
+        const p = G?.run?.player;
+        if (p && !G.run.over) {
+          p.hp = p.maxHp;
+          p.armor = p.maxArmor;
+        }
+      });
+    }
+
 })();

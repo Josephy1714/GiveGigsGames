@@ -160,8 +160,8 @@ export function itemWeight(id) {
 
 // Merchant value in moonstone: trophies at face, shop gear at half price,
 // dropped gear at half its implied shop price, moonstone at face.
-// Quest goods (fang, relic) and keepsakes (crown, blade) are worth 0:
-// no merchant will take them.
+// Quest goods (fang, relic) are worth 0: no merchant will take them.
+// Everything else, crown included, has a price — spare boss loot sells well.
 function shopPrice(item) {
   if (item.cost != null) return item.cost;
   if (item.slot === 'weapon' && item.damage) return item.damage * item.damage;

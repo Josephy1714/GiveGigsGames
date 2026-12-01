@@ -364,3 +364,25 @@ function render() {
 }
 
 render();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    energy: ["Refill farm energy", () => {
+      state.energy = 12;
+      render();
+    }],
+    supplies: ["Add 20 of each farm supply", () => {
+      for (const key of cropKeys) state.seeds[key] += 20;
+      render();
+    }],
+    coins: ["Add 100 farm coins", () => {
+      state.coins += 100;
+      render();
+    }],
+  }, () => {
+    if (state.energy < 12) {
+      state.energy = 12;
+      render();
+    }
+  });
+}

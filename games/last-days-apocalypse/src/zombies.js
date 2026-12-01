@@ -1,6 +1,7 @@
 /** Tri-modal zombie ecology — GDD §5 (active zone + archetype matrix) */
 
 import { steerToward } from './navigation.js';
+import { feetYAt } from './env-terrain.js';
 
 export const ARCHETYPES = {
   shambler: {
@@ -56,16 +57,21 @@ export function createZombie(archetypeId, x, z, opts = {}) {
     maxHp: a.hp,
     x,
     z,
-    y: 0,
+    y: feetYAt(x, z),
     yaw: Math.random() * Math.PI * 2,
     state: a.lurk ? 'lurk' : 'idle',
     alertX: null,
     alertZ: null,
     screamCd: 0,
     grabTimer: 0,
+    attackWindup: 0,
     mesh: null,
   };
 }
+
+const GRAB_RANGE = 1.12;
+const WINDUP_RANGE = 2.35;
+const WINDUP_TIME = 0.38;
 
 export function hearingRangeMeters(db, wallAttenuationDb = 0) {
   const effective = db - wallAttenuationDb;
@@ -208,6 +214,16 @@ export function updateZombies(zombies, player, dt, ctx = {}) {
           z.yaw = Math.atan2(dx, dz);
         } else {
           nearest.hp -= 40 * 4 * dt; // 4× structural damage
+          nearest._hitFxCd = (nearest._hitFxCd || 0) - dt;
+          if (nearest._hitFxCd <= 0) {
+            nearest._hitFxCd = 0.16;
+            events.push({
+              type: 'barricadeHit',
+              x: nearest.x,
+              z: nearest.z,
+              y: nearest.mesh?.position?.y,
+            });
+          }
           if (nearest.hp <= 0) {
             events.push({ type: 'barricadeDown', barricade: nearest });
           }
@@ -241,9 +257,19 @@ export function updateZombies(zombies, player, dt, ctx = {}) {
       tx = player.x;
       tz = player.z;
     }
+    const distP = Math.hypot(player.x - z.x, player.z - z.z);
+    if (z.state === 'chase' && distP < WINDUP_RANGE) {
+      z.attackWindup = Math.min(WINDUP_TIME, (z.attackWindup || 0) + dt);
+    } else if (z.state !== 'chase') {
+      z.attackWindup = 0;
+    }
+
     if (tx != null && (z.state === 'chase' || z.state === 'investigate')) {
       let sp = a.speed * (z.archetypeId === 'alpha' ? 1.2 : 1);
       if (buffed.has(z.id)) sp *= 1.2;
+      if (z.state === 'chase' && distP < WINDUP_RANGE && (z.attackWindup || 0) < WINDUP_TIME) {
+        sp *= 0.35 + (z.attackWindup / WINDUP_TIME) * 0.45;
+      }
       const steer = ctx.steer || steerToward;
       const dist = steer(z, tx, tz, sp, dt, ctx.obstacles || []);
       if (dist <= 0.4 && z.state === 'investigate') {
@@ -253,8 +279,9 @@ export function updateZombies(zombies, player, dt, ctx = {}) {
       }
     }
 
-    const distP = Math.hypot(player.x - z.x, player.z - z.z);
-    if (distP < 1.15 && z.state === 'chase') grabs.push(z);
+    if (distP < GRAB_RANGE && z.state === 'chase' && (z.attackWindup || 0) >= WINDUP_TIME * 0.92) {
+      grabs.push(z);
+    }
   }
 
   const shamblers = grabs.filter((z) => z.archetypeId === 'shambler');

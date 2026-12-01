@@ -1,1 +1,13 @@
-{"assets":[{"file":"title-keyart.jpg","use":"Launch-screen backdrop"}],"notes":"Starship Simulator title keyart: starship in the hangar before launch."}
+{
+  "assets": [
+    {
+      "file": "title-keyart.jpg",
+      "use": "Original hangar key art"
+    },
+    {
+      "file": "cockpit-launch.webp",
+      "use": "Capsule-inspired launch backdrop"
+    }
+  ],
+  "notes": "Starship Simulator title keyart: starship in the hangar before launch."
+}

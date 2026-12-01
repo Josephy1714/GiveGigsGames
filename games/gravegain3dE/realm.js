@@ -44,7 +44,9 @@ export function createRealm(savedPiles = []) {
         attack: input?.attack === true, special: input?.special === true,
         interact: input?.interact === true, bank: input?.bank === true,
         withdraw: input?.withdraw === true, bankItem: input?.bankItem,
-        craft: input?.craft === true, dodge: input?.dodge === true, pvp
+        craft: input?.craft === true, dodge: input?.dodge === true, pvp,
+        aimedEnemy: Number.isInteger(input?.enemyIndex) && input?.enemyEncounter === encounterIndex(world)
+          ? world.enemies[input.enemyIndex] : undefined
       }, fixedStep, true);
       if (pvp && previousPlayer === world.player && previousAttack <= fixedStep && world.player.attack === .48) {
         strikes.push({ world, target });

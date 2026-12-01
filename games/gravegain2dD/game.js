@@ -972,7 +972,7 @@
   }
 
   function crash() {
-    if (!running || player.invuln > 0) return;
+    if (!running || player.invuln > 0 || (window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) return;
     if (build.armor > 0) {
       build.armor--;
       player.invuln = 0.65;
@@ -1639,4 +1639,24 @@
   }
 
   renderIntro();
+
+  if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+    window.parent.GGGTestCheats?.register(window, {
+      heal: ["Refill hearts", () => {
+        if (!(running)) throw new Error("Start a run first.");
+        hearts = 3 + (build.health || 0);
+        renderHearts();
+      }],
+      shield: ["10 seconds of protection", () => {
+        if (!(running)) throw new Error("Start a run first.");
+        player.invuln = 10;
+      }],
+    }, () => {
+      if (running && hearts < 3 + (build.health || 0)) {
+        hearts = 3 + (build.health || 0);
+        renderHearts();
+      }
+    });
+  }
+
 })();

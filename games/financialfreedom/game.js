@@ -61,6 +61,44 @@ const PROFILES = {
         hasKids: false,
         careerLevel: 2,
         debtInterest: { student: 0, cc: 0.18, auto: 0 }
+    },
+    nurse: {
+        id: "nurse",
+        name: "Sam, The Night-Shift Nurse",
+        description: "Single parent working night shifts with two kids. Stable union income, thin cash buffer, and a mission to fund college savings.",
+        avatar: "🩺",
+        filingStatus: "Head of Household",
+        cash: 2600,
+        creditScore: 640,
+        happiness: 58,
+        career: "Registered Nurse",
+        monthlySalary: 6200,
+        studentLoan: 28000,
+        creditCardDebt: 4200,
+        autoLoan: 14000,
+        rent: 1750,
+        hasKids: true,
+        careerLevel: 2,
+        debtInterest: { student: 0.055, cc: 0.21, auto: 0.065 }
+    },
+    newcomer: {
+        id: "newcomer",
+        name: "The Okafor Family, New Arrivals",
+        description: "Dual-income household rebuilding credit after immigration. Low starting score but strong savings discipline and upside.",
+        avatar: "🌍",
+        filingStatus: "Married",
+        cash: 9000,
+        creditScore: 580,
+        happiness: 66,
+        career: "Warehouse Lead + Home Care Aide",
+        monthlySalary: 7800,
+        studentLoan: 8000,
+        creditCardDebt: 6500,
+        autoLoan: 18000,
+        rent: 1900,
+        hasKids: true,
+        careerLevel: 1,
+        debtInterest: { student: 0.06, cc: 0.25, auto: 0.09 }
     }
 };
 
@@ -129,7 +167,11 @@ let gameState = {
     economicCycle: "Normal", // "Normal", "Bull Market", "Bear Market", "High Inflation"
 
     // Strategy selection
-    debtStrategy: "avalanche" // avalanche vs snowball
+    debtStrategy: "avalanche", // avalanche vs snowball
+
+    // Long-run counters for new achievements
+    hustleMonths: 0,
+    monthsCashPositive: 0
 };
 
 const ACHIEVEMENTS = [
@@ -138,8 +180,39 @@ const ACHIEVEMENTS = [
     { id: "free_match", name: "Match Master", desc: "Contribute enough to your 401(k) to grab the full employer match.", emoji: "🎁" },
     { id: "homeowner", name: "Land Lord", desc: "Purchase your first primary residence or investment property.", emoji: "🏡" },
     { id: "six_figure_club", name: "100k Club", desc: "Cross a total Net Worth of $100,000.", emoji: "📈" },
-    { id: "freedom", name: "Financial Freedom!", desc: "Reach your Financial Independence target.", emoji: "🏝️" }
+    { id: "freedom", name: "Financial Freedom!", desc: "Reach your Financial Independence target.", emoji: "🏝️" },
+    { id: "hustler", name: "Side Hustler", desc: "Run a side hustle for 6 cumulative months.", emoji: "💪" },
+    { id: "investor", name: "Compounder", desc: "Grow combined investments (stocks + 401k + Roth + HSA) past $50,000.", emoji: "🌱" },
+    { id: "scholar_saver", name: "Future Funded", desc: "Build a $5,000+ 529 college fund for the kids.", emoji: "🎓" },
+    { id: "steady_saver", name: "Steady Saver", desc: "Keep cash positive for 12 straight months without bankruptcy.", emoji: "🐢" }
 ];
+
+const SAVE_KEY = "financialfreedom-save-v1";
+
+function saveGame() {
+    try {
+        if (!gameState.profile) return;
+        const snapshot = { ...gameState, profileId: gameState.profile.id, savedAt: Date.now() };
+        delete snapshot.profile;
+        localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
+    } catch (e) { /* storage unavailable: game still runs */ }
+}
+
+function loadGame() {
+    try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        const profile = PROFILES[data.profileId];
+        if (!profile || typeof data.month !== "number") return false;
+        gameState = { ...gameState, ...data, profile };
+        return true;
+    } catch (e) { return false; }
+}
+
+function clearSave() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+}
 
 // Document loaded event
 document.addEventListener("DOMContentLoaded", () => {
@@ -147,6 +220,14 @@ document.addEventListener("DOMContentLoaded", () => {
     renderProfiles();
     renderGlossary();
     setupTabControls();
+    // Restore saved run if one exists
+    try {
+        if (loadGame() && gameState.profile) {
+            document.getElementById("profile-overlay").style.display = "none";
+            updateUI();
+            logEvent("System", "Welcome back! Your saved journey was restored.", "info");
+        }
+    } catch (e) { /* fresh start on restore failure */ }
 
     // Setup event listeners for budget inputs
     document.getElementById("slider-fun").addEventListener("input", updateBudgetSliders);
@@ -227,7 +308,14 @@ function selectProfile(profile) {
     gameState.investmentsProperties = [];
 
     gameState.unlockedAchievements = [];
+    gameState.hustleMonths = 0;
+    gameState.monthsCashPositive = 0;
+    gameState.kids529 = 0;
+    gameState.hustleActive = null;
+    gameState.trainingMonthsRemaining = 0;
+    gameState.economicCycle = "Normal";
     gameState.monthlyLogs = [`Started your financial freedom journey as: ${profile.name}. Goal: Reach Net Worth of 25x annual expenses.`];
+    saveGame();
 
     // Hide overlay
     document.getElementById("profile-overlay").style.display = "none";
@@ -423,8 +511,8 @@ function updateBudgetSummary() {
 
 // Realistic IRS federal tax calculations
 function calculateTaxes(annualIncome, status) {
-    // Deductions
-    const stdDeduction = status === "Married" ? 29200 : 14600;
+    // Deductions (2026 simplified: Single 14600, HoH 22000, Married 29200)
+    const stdDeduction = status === "Married" ? 29200 : (status === "Head of Household" ? 22000 : 14600);
     const taxable = Math.max(0, annualIncome - stdDeduction);
 
     // Simplified 2026 tax brackets
@@ -436,6 +524,16 @@ function calculateTaxes(annualIncome, status) {
             { limit: 100525, rate: 0.22 },
             { limit: 191950, rate: 0.24 },
             { limit: 243725, rate: 0.32 },
+            { limit: 609350, rate: 0.35 },
+            { limit: Infinity, rate: 0.37 }
+        ];
+    } else if (status === "Head of Household") {
+        brackets = [
+            { limit: 16550, rate: 0.10 },
+            { limit: 63100, rate: 0.12 },
+            { limit: 100500, rate: 0.22 },
+            { limit: 191950, rate: 0.24 },
+            { limit: 243700, rate: 0.32 },
             { limit: 609350, rate: 0.35 },
             { limit: Infinity, rate: 0.37 }
         ];
@@ -585,6 +683,16 @@ function updateUI() {
     // Redraw SVG Chart
     drawNetWorthChart();
 
+    // Economic cycle label (was never updated: always showed Normal)
+    const cycleEl = document.getElementById("cycle-lbl");
+    if (cycleEl) cycleEl.textContent = gameState.economicCycle || "Normal";
+    const deckCycle = document.getElementById("ff-deck-cycle");
+    if (deckCycle) deckCycle.textContent = gameState.economicCycle || "Normal";
+
+    // 529 display (optional element added in index.html)
+    const el529 = document.getElementById("val-529");
+    if (el529) el529.textContent = `$${Math.round(gameState.kids529 || 0).toLocaleString()}`;
+
     // Check win/lose
     checkGameConditions(fiNumber);
 }
@@ -627,6 +735,23 @@ function checkAchievements() {
 
     if (gameState.netWorth >= 100000 && !gameState.unlockedAchievements.includes("six_figure_club")) {
         unlockAchievement("six_figure_club");
+    }
+
+    if ((gameState.hustleMonths || 0) >= 6 && !gameState.unlockedAchievements.includes("hustler")) {
+        unlockAchievement("hustler");
+    }
+
+    const invested = (gameState.stocks || 0) + (gameState.retirement401k || 0) + (gameState.retirementRothIRA || 0) + (gameState.hsa || 0);
+    if (invested >= 50000 && !gameState.unlockedAchievements.includes("investor")) {
+        unlockAchievement("investor");
+    }
+
+    if ((gameState.kids529 || 0) >= 5000 && !gameState.unlockedAchievements.includes("scholar_saver")) {
+        unlockAchievement("scholar_saver");
+    }
+
+    if ((gameState.monthsCashPositive || 0) >= 12 && !gameState.unlockedAchievements.includes("steady_saver")) {
+        unlockAchievement("steady_saver");
     }
 }
 
@@ -766,13 +891,36 @@ function setupCustomButtons() {
         }
     });
 
+    // 529 college fund contribution (optional button added in index.html)
+    const btn529 = document.getElementById("fund-529-btn");
+    if (btn529) {
+        btn529.addEventListener("click", () => {
+            const amtEl = document.getElementById("fund-529-amount");
+            const amt = amtEl ? (Math.max(0, parseInt(amtEl.value) || 0)) : 250;
+            if (amt <= 0) return;
+            if (gameState.cash < amt) {
+                logEvent("College Fund", "Insufficient cash for that 529 contribution.", "warning");
+                return;
+            }
+            gameState.cash -= amt;
+            gameState.kids529 = (gameState.kids529 || 0) + amt;
+            gameState.happiness = Math.min(100, gameState.happiness + 1);
+            logEvent("College Fund", `Contributed $${amt.toLocaleString()} to the 529 college fund (now $${Math.round(gameState.kids529).toLocaleString()}).`, "info");
+            checkAchievements();
+            updateUI();
+            saveGame();
+        });
+    }
+
     // Reset Game button
     document.getElementById("restart-game-btn").addEventListener("click", () => {
+        clearSave();
         document.getElementById("profile-overlay").style.display = "flex";
         document.getElementById("win-screen").style.display = "none";
         document.getElementById("lose-screen").style.display = "none";
     });
     document.getElementById("restart-game-btn2").addEventListener("click", () => {
+        clearSave();
         document.getElementById("profile-overlay").style.display = "flex";
         document.getElementById("win-screen").style.display = "none";
         document.getElementById("lose-screen").style.display = "none";
@@ -855,6 +1003,13 @@ function advanceMonth() {
     if (gameState.hustleActive === "rideshare") {
         hustleCash = 400;
         gameState.energy -= 20;
+        gameState.hustleMonths = (gameState.hustleMonths || 0) + 1;
+    } else if (gameState.hustleActive) {
+        gameState.hustleMonths = (gameState.hustleMonths || 0) + 1;
+    }
+    // 529 college fund grows modestly while invested
+    if ((gameState.kids529 || 0) > 0) {
+        gameState.kids529 += gameState.kids529 * (0.05 / 12);
     }
 
     // 4. Inflow / Outflow calculation (re-evaluating current parameters)
@@ -986,6 +1141,12 @@ function advanceMonth() {
     }
     gameState.creditScore = Math.max(300, Math.min(850, gameState.creditScore + creditChange));
 
+    if (gameState.cash > 0) {
+        gameState.monthsCashPositive = (gameState.monthsCashPositive || 0) + 1;
+    } else {
+        gameState.monthsCashPositive = 0;
+    }
+
     // 8. Life Random Events
     triggerRandomEvent();
 
@@ -995,11 +1156,12 @@ function advanceMonth() {
     // Save Net Worth History
     gameState.netWorth = calculateNetWorth();
     gameState.netWorthHistory.push(gameState.netWorth);
-    if (gameState.netWorthHistory.length > 24) {
-        // limit history elements visual index
+    if (gameState.netWorthHistory.length > 120) {
+        gameState.netWorthHistory.shift();
     }
 
     updateUI();
+    saveGame();
 }
 
 // Random life events generator
@@ -1111,6 +1273,9 @@ function checkGameConditions(fiNumber) {
     }
 
     // Bankruptcy Lose Condition
+    if (gameState.cash < 0 && window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window)) {
+        gameState.cash = 10000;
+    }
     if (gameState.cash < 0) {
         document.getElementById("lose-screen").style.display = "flex";
         gameState.cash = 1000;
@@ -1334,3 +1499,23 @@ window.game = window.gameState;
     });
 })();
 
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    cash: ["Add $10,000 in cash", () => {
+      gameState.cash += 10000;
+      updateUI();
+    }],
+    debt: ["Clear consumer debt", () => {
+      gameState.studentLoan = 0;
+      gameState.creditCardDebt = 0;
+      gameState.autoLoan = 0;
+      updateUI();
+    }],
+  }, () => {
+    if (gameState.cash < 10000) {
+      gameState.cash = 10000;
+      updateUI();
+    }
+  });
+}

@@ -64,8 +64,6 @@ function injectTouchCSS() {
   @media (pointer: coarse) {
     .legend-panel, .controls-panel { display: none !important; }
     .hud-overlay { padding: 12px !important; }
-    .credits-panel { min-width: 0 !important; padding: 8px 14px !important; }
-    .credits-value { font-size: 1.05rem !important; }
   }`;
   document.head.appendChild(style);
 }

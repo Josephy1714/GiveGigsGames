@@ -1,0 +1,273 @@
+import { distance } from './geometry.js';
+import { dropLoot, enemyLoot, inventory, isSafe } from './loot.js';
+import { advanceEnemies, respawn } from './simulation.js';
+import { grantSkillXp } from './professions.js';
+import { talentMods } from './talents.js';
+
+const w = (uid, id, x, z, hp, speed, damage, reach = 1.8) => ({
+  uid, id, x, z, homeX: x, homeZ: z, hp, maxHp: hp, speed, damage, reach,
+  yaw: 0, cooldown: 0, windup: 0, hurt: 0, slow: 0, deadFor: 0, moving: false,
+  respawn: 0, _wild: true, _aggro: false, _rewarded: false
+});
+
+// 24 roaming creatures across all 6 regions (all outside town wards, inside +/-460).
+export const WILD_SPAWNS = [
+  w('vale-boar', 'ash-boar', -24, 64, 68, 4.0, 10, 1.9),
+  w('vale-spider', 'tomb-spider', 24, 72, 54, 4.5, 8, 1.7),
+  w('vale-toad', 'mire-toad', 45, 130, 66, 3.4, 10, 2.0),
+  w('vale-stag', 'moon-stag', -48, 155, 80, 4.8, 11, 1.9),
+  w('vale-bat', 'spore-bat', 55, 240, 58, 4.7, 9, 1.8),
+
+  w('high-ram', 'highland-ram', -235, 35, 82, 4.1, 12, 1.9),
+  w('high-beetle', 'iron-beetle', -315, 15, 78, 3.6, 11, 1.8),
+  w('high-skirm', 'orc-skirmisher', -175, 85, 98, 4.2, 14, 2.0),
+  w('high-outcast', 'dwarf-outcast', -295, -90, 108, 3.7, 15, 2.1),
+  w('high-prosp', 'dwarf-prospector', -240, 210, 94, 3.8, 13, 2.0),
+
+  w('grove-wolf', 'grave-wolf', 235, 40, 74, 5.0, 11, 1.7),
+  w('grove-serpent', 'foxglove-serpent', 325, 35, 76, 4.1, 12, 2.0),
+  w('grove-scout', 'elf-scout', 170, 95, 84, 4.9, 12, 2.3),
+  w('grove-sprite', 'briar-sprite', 255, 165, 72, 4.4, 11, 1.9),
+  w('grove-wurm', 'root-wurm', 200, 275, 115, 3.3, 16, 2.2),
+
+  w('waste-hyena', 'waste-hyena', -45, -165, 82, 4.7, 12, 1.8),
+  w('waste-raider', 'orc-raider', 45, -210, 112, 4.1, 16, 2.1),
+  w('waste-drake', 'ember-drake', -85, -260, 105, 3.9, 15, 2.4),
+  w('waste-goblin', 'goblin-skeleton', 15, -145, 64, 4.4, 9, 1.7),
+
+  w('mire-beast', 'mire-beast', -210, -280, 128, 3.4, 16, 2.1),
+  w('mire-crab', 'grotto-crab', -285, -265, 88, 3.6, 13, 1.9),
+
+  w('flats-moth', 'crystal-moth', 215, -275, 76, 4.6, 11, 2.0),
+  w('flats-shade', 'void-shade', 285, -225, 118, 4.3, 17, 2.3),
+  w('flats-scav', 'scrap-scavenger', 160, -215, 92, 4.0, 14, 1.9)
+];
+
+export const WORLD_BOSSES = [
+  {
+    ...w('wb-magma', 'dwarven-thane', -340, 75, 520, 3.4, 24, 3.1),
+    boss: true, name: 'Highland Colossus', scale: 1.45, moonstone: 50, trophy: 'w_forgemaster'
+  },
+  {
+    ...w('wb-leviathan', 'mire-beast', 165, 255, 480, 3.6, 22, 3.2),
+    boss: true, name: 'Root Leviathan', scale: 1.45, moonstone: 45, trophy: 'w_grovewarden'
+  },
+  {
+    ...w('wb-overlord', 'void-overlord', 265, -285, 680, 3.5, 27, 3.4),
+    boss: true, name: 'Void Overlord', scale: 1.45, moonstone: 65, trophy: 'w_voidreaver'
+  }
+];
+
+export const WORLD_EVENTS = [
+  { id: 'meteor', name: 'Moonstone Meteor Shower', desc: 'Mining nodes yield 2x ore & XP across MoonRock.', region: 'flats', goalKills: 0, reward: 25, duration: 150 },
+  { id: 'stampede', name: 'North Road Boar Stampede', desc: 'Slay 3 wild creatures anywhere to calm the road (+40 moonstone).', region: 'vale', goalKills: 3, reward: 40, duration: 180 },
+  { id: 'spore-bloom', name: 'Mire Spore Bloom', desc: 'Herbalism nodes yield 2x herbs & XP across MoonRock.', region: 'mire', goalKills: 0, reward: 25, duration: 150 },
+  { id: 'raider-surge', name: 'Highland Raider Surge', desc: 'Defeat 3 wild creatures in the Highlands or Wastes (+45 moonstone).', region: 'highlands', goalKills: 3, reward: 45, duration: 180 }
+];
+
+export const SLAYER_POOL = [
+  { enemyId: 'tomb-spider', label: 'Tomb spiders', count: 4, reward: 22, xp: 65 },
+  { enemyId: 'ash-boar', label: 'Ash boars', count: 4, reward: 24, xp: 70 },
+  { enemyId: 'grave-wolf', label: 'Grave wolves', count: 5, reward: 28, xp: 85 },
+  { enemyId: 'orc-skirmisher', label: 'Orc skirmishers', count: 4, reward: 32, xp: 95 },
+  { enemyId: 'waste-hyena', label: 'Waste hyenas', count: 5, reward: 30, xp: 90 },
+  { enemyId: 'mire-toad', label: 'Mire toads', count: 4, reward: 24, xp: 70 },
+  { enemyId: 'iron-beetle', label: 'Iron beetles', count: 4, reward: 28, xp: 85 },
+  { enemyId: 'orc-raider', label: 'Orc raiders', count: 4, reward: 36, xp: 110 }
+];
+
+export function attachWilderness(world, saved = {}) {
+  const foes = [...WILD_SPAWNS, ...WORLD_BOSSES].map(entry => ({ ...entry }));
+  const evIndex = Number.isInteger(saved?.eventIndex) ? Math.abs(saved.eventIndex) % WORLD_EVENTS.length : 0;
+  const evDef = WORLD_EVENTS[evIndex];
+  world.wilderness = {
+    foes,
+    wildKills: Number.isInteger(saved?.wildKills) && saved.wildKills > 0 ? saved.wildKills : 0,
+    bossKills: Number.isInteger(saved?.bossKills) && saved.bossKills > 0 ? saved.bossKills : 0,
+    slayerCompleted: Number.isInteger(saved?.slayerCompleted) && saved.slayerCompleted > 0 ? saved.slayerCompleted : 0,
+    slayer: saved?.slayer && saved.slayer.enemyId ? { ...saved.slayer } : null,
+    eventIndex: evIndex,
+    event: { ...evDef, progress: 0, remaining: evDef.duration },
+    time: 0
+  };
+  world.wildFoes = foes;
+  return world.wilderness;
+}
+
+export function wildernessSave(world) {
+  const wd = world.wilderness;
+  if (!wd) return undefined;
+  return {
+    wildKills: wd.wildKills,
+    bossKills: wd.bossKills,
+    slayerCompleted: wd.slayerCompleted,
+    slayer: wd.slayer,
+    eventIndex: wd.eventIndex
+  };
+}
+
+export function assignSlayerTask(world) {
+  if (!world.wilderness) attachWilderness(world);
+  const wd = world.wilderness;
+  if (wd.slayer && wd.slayer.done < wd.slayer.count) {
+    world.notice = `Current Slayer task: ${wd.slayer.done}/${wd.slayer.count} ${wd.slayer.label}.`;
+    return wd.slayer;
+  }
+  const pick = SLAYER_POOL[(wd.slayerCompleted + (world.chapter || 0)) % SLAYER_POOL.length];
+  wd.slayer = { ...pick, done: 0 };
+  world.notice = `Slayer assignment: slay ${pick.count} ${pick.label} (+${pick.reward} moonstone, +${pick.xp} Slayer XP).`;
+  if (world.chronicle) world.chronicle.revision++;
+  return wd.slayer;
+}
+
+export function triggerWorldEvent(world, index = null) {
+  if (!world.wilderness) attachWilderness(world);
+  const wd = world.wilderness;
+  const nextIdx = Number.isInteger(index) ? ((index % WORLD_EVENTS.length) + WORLD_EVENTS.length) % WORLD_EVENTS.length : (wd.eventIndex + 1) % WORLD_EVENTS.length;
+  wd.eventIndex = nextIdx;
+  const ev = WORLD_EVENTS[nextIdx];
+  wd.event = { ...ev, progress: 0, remaining: ev.duration };
+  world.notice = `World Event: ${ev.name} — ${ev.desc}`;
+  if (world.chronicle) world.chronicle.revision++;
+  return wd.event;
+}
+
+export function recordKill(world, enemyId, isWildBoss = false) {
+  const wd = world.wilderness;
+  if (!wd) return;
+  const mult = talentMods(world).lootMult;
+  if (world.chronicle) {
+    world.chronicle.xp = Math.min(2000, (world.chronicle.xp || 0) + (isWildBoss ? 45 : 10));
+    if (!world.chronicle.kills.includes(enemyId)) {
+      if (world.chronicle.kills.length < 40) world.chronicle.kills.push(enemyId);
+    }
+    world.chronicle.revision++;
+  }
+  if (wd.slayer && wd.slayer.enemyId === enemyId && wd.slayer.done < wd.slayer.count) {
+    wd.slayer.done++;
+    if (wd.slayer.done >= wd.slayer.count) {
+      const payout = Math.round(wd.slayer.reward * mult);
+      world.carried.moonstone = (world.carried.moonstone || 0) + payout;
+      wd.slayerCompleted++;
+      grantSkillXp(world, 'slayer', wd.slayer.xp);
+      world.notice = `Slayer task complete! +${payout} moonstone & +${wd.slayer.xp} Slayer XP.`;
+      if (world.chronicle?.events) world.chronicle.events.push('quest');
+      wd.slayer = null;
+    } else {
+      grantSkillXp(world, 'slayer', 12);
+    }
+  }
+  if (wd.event?.goalKills > 0) {
+    wd.event.progress++;
+    if (wd.event.progress >= wd.event.goalKills) {
+      const reward = Math.round(wd.event.reward * mult);
+      world.carried.moonstone = (world.carried.moonstone || 0) + reward;
+      world.notice = `${wd.event.name} cleared! +${reward} moonstone.`;
+      if (world.chronicle?.events) world.chronicle.events.push('quest');
+      triggerWorldEvent(world);
+    }
+  }
+}
+
+export function stepWilderness(world, dt) {
+  const wd = world.wilderness;
+  if (!wd) return;
+  wd.time += dt;
+  const { player } = world;
+  const safe = isSafe(player);
+
+  if (wd.event) {
+    wd.event.remaining -= dt;
+    if (wd.event.remaining <= 0) triggerWorldEvent(world);
+  }
+
+  for (const foe of wd.foes) {
+    if (foe.hp <= 0) {
+      if (!foe._rewarded) {
+        foe._rewarded = true;
+        foe.respawn = foe.boss ? 90 : 30;
+        wd.wildKills++;
+        if (foe.boss) wd.bossKills++;
+        const loot = enemyLoot(foe.id);
+        if (foe.boss) {
+          loot.moonstone = Math.round((foe.moonstone || 45) * talentMods(world).lootMult);
+          if (foe.trophy) loot[foe.trophy] = 1;
+        }
+        dropLoot(world.piles, foe, inventory(loot), foe.name || foe.id.replaceAll('-', ' '));
+        recordKill(world, foe.id, Boolean(foe.boss));
+      }
+      foe.deadFor += dt;
+      foe.respawn -= dt;
+      if (foe.respawn <= 0) {
+        foe.hp = foe.maxHp;
+        foe.x = foe.homeX;
+        foe.z = foe.homeZ;
+        foe.deadFor = 0;
+        foe.windup = 0;
+        foe.hurt = 0;
+        foe.slow = 0;
+        foe._aggro = false;
+        foe._rewarded = false;
+      }
+      continue;
+    }
+
+    const dPlayer = distance(foe, player);
+    const dHome = Math.hypot(foe.x - foe.homeX, foe.z - foe.homeZ);
+    if (safe || dHome > 55) {
+      foe._aggro = false;
+      foe.windup = 0;
+    } else if (dPlayer <= (foe.boss ? 19 : 15)) {
+      foe._aggro = true;
+    }
+
+    if (foe._aggro && !safe) {
+      const hpBefore = player.hp;
+      advanceEnemies([foe], [player], dt, false, world.onDamage);
+      if (player.hp < hpBefore) player.combo = 0;
+      if (!player.hp) respawn(world);
+    } else {
+      foe.hurt = Math.max(0, foe.hurt - dt);
+      foe.cooldown = Math.max(0, foe.cooldown - dt);
+      foe.slow = Math.max(0, foe.slow - dt);
+      if (dHome > 4) {
+        foe.yaw = Math.atan2(foe.homeX - foe.x, foe.homeZ - foe.z);
+        foe.x += Math.sin(foe.yaw) * foe.speed * 0.7 * dt;
+        foe.z += Math.cos(foe.yaw) * foe.speed * 0.7 * dt;
+        foe.moving = true;
+        if (dHome < 5) foe.hp = foe.maxHp;
+      } else {
+        const angle = wd.time * 0.45 + foe.homeX * 0.1;
+        const tx = foe.homeX + Math.sin(angle) * 3.5;
+        const tz = foe.homeZ + Math.cos(angle) * 3.5;
+        foe.yaw = Math.atan2(tx - foe.x, tz - foe.z);
+        foe.x += (tx - foe.x) * Math.min(1, dt * 1.5);
+        foe.z += (tz - foe.z) * Math.min(1, dt * 1.5);
+        foe.moving = true;
+      }
+    }
+  }
+  world.wildFoes = wd.foes;
+}
+
+export function nearestEngagedFoe(world) {
+  const candidates = [];
+  if (world.active && Array.isArray(world.enemies)) candidates.push(...world.enemies);
+  if (world.dungeon?.active && Array.isArray(world.dungeon.enemies)) candidates.push(...world.dungeon.enemies);
+  if (Array.isArray(world.wildFoes)) {
+    for (const f of world.wildFoes) {
+      if (f.hp > 0 && (f._aggro || f.hurt > 0 || distance(world.player, f) <= 18)) candidates.push(f);
+    }
+  }
+  let best = null;
+  let bestD = Infinity;
+  for (const c of candidates) {
+    if (!c || c.hp <= 0) continue;
+    const d = distance(world.player, c);
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
+}

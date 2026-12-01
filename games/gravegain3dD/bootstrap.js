@@ -11,6 +11,32 @@ if (battleRoyale) {
 
 const nextPaint = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 
+// Determinate boot progress: main.js reports real build stages through this
+// hook; the bar only moves on completed work, never wall-clock estimates.
+const bootFill = document.getElementById('loading-fill');
+const bootPct = document.getElementById('loading-pct');
+const bootStages = [...document.querySelectorAll('#loading-stages li')];
+let bootStageKey = '';
+window.__ggBootLog = [];
+window.__ggBootStage = (key, label, pct) => {
+  try {
+    window.__ggBootLog.push({ key, label, pct, t: Date.now() });
+    bootStageKey = key;
+    if (loadingMessage && label) loadingMessage.textContent = label;
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (bootFill) bootFill.style.width = clamped + '%';
+    if (bootPct) bootPct.textContent = clamped + '%';
+    for (const li of bootStages) {
+      const k = li.dataset.stage;
+      li.classList.toggle('done', !!bootStageKey && stageOrder(k) < stageOrder(bootStageKey));
+      li.classList.toggle('active', k === bootStageKey);
+    }
+  } catch { /* loading UI is best-effort */ }
+};
+function stageOrder(k) {
+  return ['code', 'city', 'traffic', 'people', 'services', 'sky', 'ready'].indexOf(k);
+}
+
 document.getElementById('graphics-retry').addEventListener('click', () => location.reload());
 
 try {
@@ -22,9 +48,10 @@ try {
     const { startBattleRoyale } = await import('./battle-royale.js');
     startBattleRoyale();
   } else {
-    loadingMessage.textContent = 'Building the city, landmarks, and traffic…';
+    window.__ggBootStage('code', 'Fetching game code…', 4);
     await nextPaint();
     await import('./main.js');
+    window.__ggBootStage('ready', 'Neo-Washington D.C. is ready', 100);
     start.disabled = false;
     loading.classList.add('hidden');
   }

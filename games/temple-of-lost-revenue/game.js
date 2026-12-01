@@ -949,7 +949,7 @@ function stepGuardians(dt) {
         }
 
         if (invulnTimer <= 0 && g.r === playerGridPos.r && g.c === playerGridPos.c) {
-            hearts--;
+            if (!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) hearts--;
             invulnTimer = 1.6;
             shakeTime = 0.28;
             spawnBurst(player.position, 0xef4444, 16);
@@ -1352,3 +1352,21 @@ window.pauseGame = pauseGame;
 window.resumeGame = resumeGame;
 window.playSfx = playSfx;
 window.onWindowResize = onWindowResize;
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    time: ["Add 60 seconds", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      timeLeft += 60;
+    }],
+    heal: ["Restore hearts", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      hearts = 3;
+    }],
+  }, () => {
+    if (gameActive) {
+      timeLeft = Math.max(timeLeft, 30);
+      hearts = 3;
+    }
+  });
+}

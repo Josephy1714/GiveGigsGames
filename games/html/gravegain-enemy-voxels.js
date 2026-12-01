@@ -116,7 +116,8 @@
             velocity.y = (blast ? 95 : 45) + Math.random() * 65;
             velocity.z += zDir * 38;
             chunks.push({ position: world, rotation: rotation.clone(), size: part.size.clone().multiply(scale),
-                color: part.mesh.material.color, velocity, life: 0.7 + Math.random() * 0.4 });
+                color: part.mesh.material.color, velocity, life: (fatal ? 1.1 : 0.7) + Math.random() * 0.4,
+                spin: (Math.random() - 0.3) * (blast || fatal ? 9 : 5) });
         }
         if (chunks.length > capacity) chunks.splice(0, chunks.length - capacity);
         for (const part of changed) {
@@ -125,19 +126,35 @@
         }
     }
 
+    var _spinAxis = null;
+    var _spinQuat = null;
     function update(scene, dt) {
         const effect = effects.get(scene);
         if (!effect || (!effect.chunks.length && !effect.mesh.count)) return;
+        if (typeof THREE !== 'undefined' && THREE.Quaternion && !_spinQuat) {
+            _spinAxis = new THREE.Vector3(0.6, 1, 0.3).normalize();
+            _spinQuat = new THREE.Quaternion();
+        }
         const { mesh, chunks } = effect;
         let alive = 0;
         for (const chunk of chunks) {
             chunk.life -= dt;
             if (chunk.life <= 0) continue;
             chunk.velocity.y -= 340 * dt;
+            // Air drag + strong ground friction so chunks tumble out realistically.
+            chunk.velocity.x *= (1 - 0.6 * dt);
+            chunk.velocity.z *= (1 - 0.6 * dt);
             chunk.position.addScaledVector(chunk.velocity, dt);
             if (chunk.position.y < 1) {
                 chunk.position.y = 1;
                 chunk.velocity.y = Math.abs(chunk.velocity.y) * 0.3;
+                chunk.velocity.x *= (1 - 3.2 * dt);
+                chunk.velocity.z *= (1 - 3.2 * dt);
+                chunk.spin = (chunk.spin || 0) * (1 - 4.5 * dt);
+            }
+            if (_spinQuat && chunk.spin) {
+                _spinQuat.setFromAxisAngle(_spinAxis, chunk.spin * dt);
+                chunk.rotation.multiply(_spinQuat);
             }
             scale.copy(chunk.size).multiplyScalar(Math.min(1, chunk.life * 5));
             mesh.setMatrixAt(alive, matrix.compose(chunk.position, chunk.rotation, scale));

@@ -123,6 +123,41 @@ export function removeItem(container, instanceId) {
   return container.items.splice(idx, 1)[0];
 }
 
+/**
+ * Freely move an item to an exact grid cell (same bag or another).
+ * Returns the placed item, or null if the cell is invalid (item restored to origin).
+ */
+export function moveItemTo(fromContainer, item, toContainer, gridX, gridY, rotated = item.rotated) {
+  if (!fromContainer || !toContainer || !item) return null;
+  const held = removeItem(fromContainer, item.instanceId);
+  if (!held) return null;
+  const dims = itemDims(held.defId, rotated);
+  held.rotated = !!rotated;
+  held.width = dims.w;
+  held.height = dims.h;
+  if (!canPlace(toContainer, held, gridX, gridY, held.rotated)) {
+    // Restore original pose
+    fromContainer.items.push(item);
+    return null;
+  }
+  held.gridX = gridX;
+  held.gridY = gridY;
+  toContainer.items.push(held);
+  return held;
+}
+
+/** First free cell that fits, or null. */
+export function findFirstCell(container, item, rotated = item.rotated) {
+  const dims = itemDims(item.defId, rotated);
+  const trial = { ...item, width: dims.w, height: dims.h, rotated };
+  for (let y = 0; y < container.rows; y++) {
+    for (let x = 0; x < container.cols; x++) {
+      if (canPlace(container, trial, x, y, rotated)) return { x, y };
+    }
+  }
+  return null;
+}
+
 export function rotateItem(item) {
   item.rotated = !item.rotated;
   const dims = itemDims(item.defId, item.rotated);

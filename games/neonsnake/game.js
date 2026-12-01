@@ -345,6 +345,11 @@ function update() {
     // Move snake
     const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
     
+    if (window.gameDebug?.godMode) {
+        head.x = (head.x + tileCount) % tileCount;
+        head.y = (head.y + tileCount) % tileCount;
+    }
+
     // Wall collision
     if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
         playSound(100, 0.3, 'sawtooth', 0.15);
@@ -356,10 +361,14 @@ function update() {
     const eating = head.x === food.x && head.y === food.y;
     // The tail vacates its tile on this turn unless the snake is growing.
     const body = eating ? snake : snake.slice(0, -1);
-    if (body.some(segment => segment.x === head.x && segment.y === head.y)) {
-        playSound(100, 0.3, 'sawtooth', 0.15);
-        gameOver();
-        return;
+    const collision = body.findIndex(segment => segment.x === head.x && segment.y === head.y);
+    if (collision !== -1) {
+        if (window.gameDebug?.godMode) snake.length = collision;
+        else {
+            playSound(100, 0.3, 'sawtooth', 0.15);
+            gameOver();
+            return;
+        }
     }
     
     // Add new head

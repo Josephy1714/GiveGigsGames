@@ -1,8 +1,8 @@
 {
   "title": "Last Days: Apocalypse",
   "slug": "last-days-apocalypse",
-  "version": "0.1.0",
-  "description": "Hardcore 3D isometric zombie survival on Games.GiveGigs.com. Scavenge New Haven Valley, pack a spatial grid inventory, treat 12-zone wounds, and invent tools by combining found materials — wood and nails become what you learn to make.",
+  "version": "0.2.0",
+  "description": "Hardcore 3D isometric zombie survival on Games.GiveGigs.com. Scavenge New Haven Valley with a 220-model Simple Apocalypse pack (vehicles, buildings, props, wrecks), pack a spatial grid inventory, treat 12-zone wounds, and invent tools by combining found materials.",
   "genre": "Simulation",
   "tags": [
     "HTML5",
@@ -42,6 +42,6 @@
   },
   "meta": {
     "engine": "Babylon.js 9.37 local bundle — WebGPU primary / WebGL2 fallback",
-    "map": "New Haven Valley — 6 districts with streamed landmarks"
+    "map": "New Haven Valley — 6 districts with streamed landmarks + Simple Apocalypse showcase yard (90, -40)"
   }
 }

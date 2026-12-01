@@ -2095,7 +2095,7 @@ class GameApp {
 
       if (z.worldZ >= 4.8) { // BREACH_LINE: past the camera plane = player hit
         const dmg = z.damage || 20;
-        this.state.health = Math.max(0, this.state.health - dmg);
+        if (!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) this.state.health = Math.max(0, this.state.health - dmg);
         this.updateHealthBar();
         this.damageFlash = 1.0;
         this.killStreak = 0;
@@ -2608,3 +2608,25 @@ window.addEventListener('load', () => {
     }
   }
 });
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    coins: ["Add 500 store coins", () => {
+      const state = window.game?.state;
+      if (!state) throw new Error("Game is loading.");
+      state.addCoins(500);
+    }],
+    powerups: ["Restock all power-ups", () => {
+      if (!(window.game?.state?.currentState === GameState.PLAYING)) throw new Error("Start a run first.");
+      const state = window.game.state;
+      for (const key of Object.keys(state.powerups)) state.powerups[key] = 3;
+      state.updatePowerupHUD();
+    }],
+  }, () => {
+    const app = window.game;
+    if (app?.state?.currentState === GameState.PLAYING && app.state.health < 100) {
+      app.state.health = 100;
+      app.updateHealthBar();
+    }
+  });
+}

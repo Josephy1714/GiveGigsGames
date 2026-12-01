@@ -149,7 +149,7 @@
             var blocked = 0;
             if (s.ward > 0) { blocked = Math.min(2, amount); amount -= blocked; }
             amount = Math.max(1, amount - (s.def || 0));
-            s.hp -= amount;
+            if (!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) s.hp -= amount;
             ev.push({ t: 'hit', foe: false, dmg: amount, blocked: blocked, hp: Math.max(0, s.hp) });
             if (s.hp <= 0) {
                 s.hp = 0;
@@ -966,4 +966,22 @@
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
         else boot();
     } catch (_) {}
+
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        heal: ["Restore HP", () => {
+          if (!(G?.run && !G.run.over)) throw new Error("Start a run first.");
+          G.run.hp = G.run.maxHp;
+          render();
+        }],
+        gold: ["Add 1,000 gold", () => {
+          if (!(G?.run && !G.run.over)) throw new Error("Start a run first.");
+          G.run.gold += 1000;
+          render();
+        }],
+      }, () => {
+        if (G?.run && !G.run.over) G.run.hp = G.run.maxHp;
+      });
+    }
+
 })();

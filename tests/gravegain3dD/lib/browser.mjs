@@ -300,7 +300,7 @@ export async function bootAndEnterCity(page, baseUrl, options = {}) {
   const bootTimeoutMs = options.bootTimeoutMs ?? 60000;
   const hudTimeoutMs = options.hudTimeoutMs ?? 30000;
   await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-  await page.waitForSelector("#start-btn", { state: "visible", timeout: 20000 });
+  await page.waitForSelector("#start-btn", { state: "attached", timeout: 20000 });
   // Playwright: pageFunction, arg, options — options must be the 3rd argument.
   await page.waitForFunction(
     () => {
@@ -321,6 +321,14 @@ export async function bootAndEnterCity(page, baseUrl, options = {}) {
   }
   if (typeof options.beforeStart === "function") {
     await options.beforeStart(page);
+  }
+  // Character creation gates the title menu: accept defaults and enter.
+  const creationVisible = await page.evaluate(() => {
+    const el = document.getElementById("creation");
+    return !!el && !el.classList.contains("hidden");
+  });
+  if (creationVisible) {
+    await page.click("#creation-enter");
   }
   await page.click("#start-btn");
   await page.waitForSelector("#hud:not(.hidden)", { timeout: hudTimeoutMs });

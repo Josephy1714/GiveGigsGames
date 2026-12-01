@@ -5,6 +5,7 @@
  */
 
 import { Color3, MeshBuilder, StandardMaterial, Vector3, TransformNode } from '../vendor/babylon-lda.js';
+import { groundMeshY } from './env-terrain.js';
 
 export const VEHICLE_PARTS = [
   'engine', 'battery', 'alternator', 'fuelTank', 'radiator',
@@ -31,7 +32,7 @@ export function createVehicle(scene, {
   label = 'Abandoned Sedan',
 } = {}) {
   const root = new TransformNode(`veh_${id}`, scene);
-  root.position = new Vector3(x, 0, z);
+  root.position = new Vector3(x, groundMeshY(x, z), z);
   root.rotation.y = yaw;
 
   const bodyMat = new StandardMaterial(`vehBody_${id}`, scene);
@@ -52,6 +53,26 @@ export function createVehicle(scene, {
   cabin.parent = root;
   cabin.position.set(0, 1.15, -0.2);
   cabin.material = glassMat;
+
+  const hood = MeshBuilder.CreateBox(`vehHood_${id}`, { width: 1.85, height: 0.18, depth: 1.3 }, scene);
+  hood.parent = root;
+  hood.position.set(0, 0.95, 1.35);
+  hood.material = bodyMat;
+
+  const bumper = MeshBuilder.CreateBox(`vehBump_${id}`, { width: 2.05, height: 0.22, depth: 0.25 }, scene);
+  bumper.parent = root;
+  bumper.position.set(0, 0.4, 2.25);
+  bumper.material = wheelMat;
+
+  const lightMat = new StandardMaterial(`vehLight_${id}`, scene);
+  lightMat.diffuseColor = new Color3(0.95, 0.9, 0.7);
+  lightMat.emissiveColor = new Color3(0.35, 0.32, 0.15);
+  for (const lx of [-0.65, 0.65]) {
+    const lamp = MeshBuilder.CreateBox(`vehLamp_${id}_${lx}`, { width: 0.28, height: 0.16, depth: 0.12 }, scene);
+    lamp.parent = root;
+    lamp.position.set(lx, 0.55, 2.15);
+    lamp.material = lightMat;
+  }
 
   const wheels = [];
   for (const [wx, wz] of [[-0.85, 1.3], [0.85, 1.3], [-0.85, -1.3], [0.85, -1.3]]) {
@@ -112,6 +133,7 @@ export function maxVehicleSpeed(vehicle) {
  * Returns noise dB if moving.
  */
 export function updateVehicle(vehicle, dt, input, { offRoad = false } = {}) {
+  vehicle.root.position.y = groundMeshY(vehicle.x, vehicle.z);
   if (!vehicle.occupied) {
     vehicle.speed *= 0.9;
     return { noiseDb: 0 };
@@ -139,6 +161,7 @@ export function updateVehicle(vehicle, dt, input, { offRoad = false } = {}) {
   vehicle.z += Math.cos(vehicle.yaw) * vehicle.speed * dt;
   vehicle.root.position.x = vehicle.x;
   vehicle.root.position.z = vehicle.z;
+  vehicle.root.position.y = groundMeshY(vehicle.x, vehicle.z);
   vehicle.root.rotation.y = vehicle.yaw;
 
   // Fuel burn & wear
@@ -195,5 +218,6 @@ export function applyVehicleSave(vehicle, data) {
   vehicle.trunkIntact = data.trunkIntact;
   vehicle.root.position.x = vehicle.x;
   vehicle.root.position.z = vehicle.z;
+  vehicle.root.position.y = groundMeshY(vehicle.x, vehicle.z);
   vehicle.root.rotation.y = vehicle.yaw;
 }

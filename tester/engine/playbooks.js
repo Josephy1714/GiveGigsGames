@@ -552,8 +552,8 @@
       slug: "ecosystemic-evolver",
       controls: "WASD / Mouse interact across 5 biomes · Click tutorials and economy panels",
       goal: "Play as animals or human roles in five living biomes with 10 interactive tutorials.",
-      boot: ["Launch the external game or open via Screen Capture / same-origin host."],
-      autoplay: ["Use screen capture or external link launcher when hosted cross-origin."],
+      boot: ["Launch the embedded game, choose a biome, and start a tutorial or select Quick play."],
+      autoplay: ["After selecting a playable character, use WASD to move and the mouse to interact."],
       tips: ["Start with the interactive tutorials to understand food webs."],
       preferredKeys: ["w", "a", "s", "d", " "]
     },

@@ -198,28 +198,17 @@
             </details>
             <p id="player-description" class="player-description"></p>
 
-            <section id="dev-console" class="dev-console" hidden aria-label="GraveGain2DA tester console">
-              <div class="dev-console-heading">
-                <div>
-                  <h2>GraveGain2DA control console</h2>
-                  <p>Same game files as the public build, with local test cheats. Changes may affect this browser's saved progress.</p>
-                </div>
-              </div>
-              <div class="cheat-buttons">
-                <button type="button" data-command="help">Help</button>
-                <button type="button" data-command="god on">God mode</button>
-                <button type="button" data-command="heal">Restore HP</button>
-                <button type="button" data-command="gold 1000">+1,000 gold</button>
-                <button type="button" data-command="win">Win run</button>
-                <button type="button" data-command="lose">End run</button>
-              </div>
+            <section id="dev-console" class="dev-console" hidden aria-label="Test cheats">
+              <h2>Test cheats</h2>
+              <p>Start or resume the game before using run-specific cheats. Some cheats may affect this browser's saved progress.</p>
+              <div id="cheat-buttons" class="cheat-buttons"></div>
               <form id="console-form" class="console-form">
-                <label class="sr-only" for="console-input">Enter a GraveGain test command</label>
+                <label class="sr-only" for="console-input">Enter a test command</label>
                 <span aria-hidden="true">&gt;</span>
-                <input id="console-input" autocomplete="off" spellcheck="false" placeholder="help, god on, heal, gold 1000, win, lose">
+                <input id="console-input" autocomplete="off" spellcheck="false" placeholder="Type help for commands">
                 <button type="submit" class="btn btn-secondary btn-sm">Run</button>
               </form>
-              <output id="console-output" class="console-output" aria-live="polite">Console ready. Pick a command or type help.</output>
+              <output id="console-output" class="console-output" aria-live="polite"></output>
             </section>
 
             <div class="viewport-controls">
@@ -578,6 +567,7 @@
     <script src="/tester/engine/brain.js" defer></script>
     <script src="/tester/engine/controllers.js" defer></script>
     <script src="/tester/engine/runtime.js" defer></script>
+    <script src="/tester/cheats.js" defer></script>
     <script src="/tester/tester.js" defer></script>
   </body>
 </html>

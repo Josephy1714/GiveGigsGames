@@ -70,7 +70,7 @@ export function createWorldSystems(scene, city = null) {
   const droneEye = mkMat('ws-deye', [1.0, 0.18, 0.15], [1.0, 0.18, 0.15]);
   const coneMat = mkMat('ws-cone', [1.0, 0.25, 0.25], [0.95, 0.18, 0.22], 0.22);
   // Slate-teal rain (photoreal civic storm) — less neon cyan streak spam
-  const rainMat = mkMat('ws-rain', [0.48, 0.62, 0.74], [0.28, 0.42, 0.55], 0.38);
+  const rainMat = mkMat('ws-rain', [0.42, 0.55, 0.68], [0.22, 0.34, 0.46], 0.32);
   const petalMat = mkMat('ws-petal', [0.92, 0.58, 0.68], [0.42, 0.18, 0.28], 0.68);
   const ashMat = mkMat('ws-ash', [0.52, 0.42, 0.30], [0.24, 0.15, 0.08], 0.52);
   const ionMat = mkMat('ws-ion', [0.32, 0.78, 0.82], [0.18, 0.55, 0.62], 0.55);
@@ -256,7 +256,7 @@ export function createWorldSystems(scene, city = null) {
   const rainHalfSpan = rainSpan * 0.5;
   const wrapRainOffset = offset =>
     offset - rainSpan * Math.floor((offset + rainHalfSpan) / rainSpan);
-  const rainSrc = BABYLON.MeshBuilder.CreateBox('rain-src', { width: 0.05, height: 1.55, depth: 0.05 }, scene);
+  const rainSrc = BABYLON.MeshBuilder.CreateBox('rain-src', { width: 0.08, height: 1.55, depth: 0.08 }, scene);
   rainSrc.material = rainMat;
   rainSrc.isVisible = false;
   rainSrc.isPickable = false;

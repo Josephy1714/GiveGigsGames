@@ -887,6 +887,9 @@
 
   function gameForStorageKey(key) {
     const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (key.startsWith("mattyjacks-biome-ecology-roguelite-v1")) {
+      return games.find((game) => game.slug === "ecosystemic-evolver") || null;
+    }
     return games
       .filter((game) => normalizedKey.includes(game.slug.toLowerCase().replace(/[^a-z0-9]/g, "")))
       .sort((a, b) => b.slug.length - a.slug.length)[0] || null;

@@ -584,7 +584,7 @@ function animate() {
                     playSfx('crystal');
                     statusEl.textContent = 'Crystal absorbed! +28% Overdrive & Shield boost!';
                 } else {
-                    shield--;
+                    if (!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) shield--;
                     combo = 1;
                     waveCleared++;
                     shakeTime = 0.25;
@@ -702,3 +702,18 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    shield: ["Restore shield", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      shield = 3;
+    }],
+    overdrive: ["Charge overdrive", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      overdriveCharge = 100;
+    }],
+  }, () => {
+    if (gameActive) shield = 3;
+  });
+}

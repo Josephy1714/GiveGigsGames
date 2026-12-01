@@ -1,24 +1,69 @@
 import { graveGain3dDModels } from './gravegain3dd.js';
+import { lastDaysApocalypseModels } from './last-days-apocalypse.js';
 import { formatModelCode } from './export-code.js';
 
 (function () {
   'use strict';
 
-  const catalog = [...(window.GGG_MODEL_CATALOG || []), ...graveGain3dDModels];
+  const PAGE_SIZE = 50;
+  const RECENT_KEY = 'ggg-models-recent';
+  const RECENT_LIMIT = 8;
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function shuffleInPlace(items) {
+    for (let i = items.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = items[i];
+      items[i] = items[j];
+      items[j] = tmp;
+    }
+    return items;
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  const catalog = shuffleInPlace([
+    ...(window.GGG_MODEL_CATALOG || []),
+    ...graveGain3dDModels,
+    ...lastDaysApocalypseModels,
+  ]);
+  const catalogById = new Map(catalog.map(model => [model.id, model]));
+
   const gridEl = document.getElementById('model-grid');
   const countEl = document.getElementById('model-count');
+  const libraryStatsEl = document.getElementById('model-library-stats');
   const searchEl = document.getElementById('model-search');
   const gameFilterEl = document.getElementById('game-filter');
+  const sortFilterEl = document.getElementById('sort-filter');
+  const shuffleBtn = document.getElementById('shuffle-btn');
+  const clearFiltersBtn = document.getElementById('clear-filters-btn');
   const pillsEl = document.getElementById('category-pills');
+  const moreEl = document.getElementById('model-more');
+  const moreStatusEl = document.getElementById('model-more-status');
+  const showMoreBtn = document.getElementById('show-more-btn');
+  const showAllBtn = document.getElementById('show-all-btn');
+  const recentSectionEl = document.getElementById('recent-models');
+  const recentListEl = document.getElementById('recent-models-list');
+  const clearRecentBtn = document.getElementById('clear-recent-btn');
 
   // Modal elements
   const modalEl = document.getElementById('inspector-modal');
   const modalTitleEl = document.getElementById('modal-title');
   const modalMetaEl = document.getElementById('modal-meta');
+  const modalTagsEl = document.getElementById('modal-tags');
   const modalViewportEl = document.getElementById('modal-viewport');
   const modalCodeEl = document.getElementById('modal-code');
   const modalCopyBtn = document.getElementById('modal-copy-btn');
   const modalCloseBtn = document.getElementById('modal-close');
+  const modalPrevBtn = document.getElementById('modal-prev');
+  const modalNextBtn = document.getElementById('modal-next');
+  const modalLinkBtn = document.getElementById('modal-link-btn');
   const toggleRotateBtn = document.getElementById('toggle-rotate');
   const toggleWireframeBtn = document.getElementById('toggle-wireframe');
   const resetCameraBtn = document.getElementById('reset-camera');
@@ -35,7 +80,12 @@ import { formatModelCode } from './export-code.js';
   let activeCategory = 'All';
   let activeGame = 'all';
   let searchQuery = '';
+  let sortMode = 'random';
   let hoveredCardId = null;
+  let visibleLimit = PAGE_SIZE;
+  let renderedCount = 0;
+  let activeModel = null;
+  let randomSeedOrder = catalog.map(model => model.id);
 
   // Shared offscreen WebGLRenderer for card thumbnails
   const thumbWidth = 360;
@@ -149,6 +199,27 @@ import { formatModelCode } from './export-code.js';
     }
   }
 
+  async function copyText(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        const field = document.createElement('textarea');
+        field.value = text;
+        document.body.append(field);
+        try {
+          field.select();
+          return document.execCommand('copy');
+        } finally {
+          field.remove();
+        }
+      } catch {
+        return false;
+      }
+    }
+  }
+
   async function exportCardModel(model) {
     const cached = cardEntries.get(model.id)?.rawGroup;
     if (cached && typeof cached.userData.animate !== 'function') {
@@ -163,7 +234,72 @@ import { formatModelCode } from './export-code.js';
     }
   }
 
-  // Populate filters
+  function readRecentIds() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter(id => catalogById.has(id)).slice(0, RECENT_LIMIT) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeRecentIds(ids) {
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify(ids.slice(0, RECENT_LIMIT)));
+    } catch {
+      /* ignore quota / private mode */
+    }
+  }
+
+  function rememberModel(model) {
+    const next = [model.id, ...readRecentIds().filter(id => id !== model.id)].slice(0, RECENT_LIMIT);
+    writeRecentIds(next);
+    renderRecent();
+  }
+
+  function renderRecent() {
+    const ids = readRecentIds();
+    if (!ids.length) {
+      recentSectionEl.hidden = true;
+      recentListEl.innerHTML = '';
+      return;
+    }
+    recentSectionEl.hidden = false;
+    recentListEl.innerHTML = '';
+    ids.forEach(id => {
+      const model = catalogById.get(id);
+      if (!model) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'recent-chip';
+      btn.innerHTML = `<span class="recent-chip-name">${escapeHtml(model.name)}</span><span class="recent-chip-meta">${escapeHtml(model.game)}</span>`;
+      btn.addEventListener('click', () => openInspector(model));
+      recentListEl.appendChild(btn);
+    });
+  }
+
+  function syncUrl(options = {}) {
+    const params = new URLSearchParams();
+    if (activeGame !== 'all') params.set('game', activeGame);
+    if (activeCategory !== 'All') params.set('category', activeCategory);
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (sortMode !== 'random') params.set('sort', sortMode);
+    if (options.modelId) params.set('model', options.modelId);
+    const query = params.toString();
+    const next = query ? `${window.location.pathname}?${query}` : window.location.pathname;
+    window.history.replaceState({}, '', next);
+  }
+
+  function hasActiveFilters() {
+    return activeGame !== 'all' || activeCategory !== 'All' || Boolean(searchQuery.trim());
+  }
+
+  function updateClearFiltersVisibility() {
+    clearFiltersBtn.hidden = !hasActiveFilters();
+  }
+
+  // Populate filters (+ optional deep links)
+  const urlParams = new URLSearchParams(window.location.search);
   const games = Array.from(new Set(catalog.map(m => m.game))).sort();
   games.forEach(g => {
     const opt = document.createElement('option');
@@ -171,34 +307,86 @@ import { formatModelCode } from './export-code.js';
     opt.textContent = g;
     gameFilterEl.appendChild(opt);
   });
+  const prefGame = urlParams.get('game');
+  if (prefGame && games.includes(prefGame)) {
+    activeGame = prefGame;
+    gameFilterEl.value = prefGame;
+  }
+  const prefQ = urlParams.get('q');
+  if (prefQ) {
+    searchQuery = prefQ;
+    searchEl.value = prefQ;
+  }
+  const prefSort = urlParams.get('sort');
+  if (prefSort && ['random', 'name', 'game', 'category'].includes(prefSort)) {
+    sortMode = prefSort;
+    sortFilterEl.value = prefSort;
+  }
+  const prefCategory = urlParams.get('category');
+  const prefModelId = urlParams.get('model');
 
-  const categories = ['All', ...Array.from(new Set(catalog.map(m => m.category)))];
+  const categories = ['All', ...Array.from(new Set(catalog.map(m => m.category))).sort()];
+  const categoryCounts = catalog.reduce((map, model) => {
+    map.set(model.category, (map.get(model.category) || 0) + 1);
+    return map;
+  }, new Map());
+
+  if (libraryStatsEl) {
+    libraryStatsEl.textContent = `${games.length} games · ${categories.length - 1} categories`;
+  }
+
   categories.forEach(cat => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'pill' + (cat === 'All' ? ' active' : '');
-    btn.textContent = cat;
+    btn.dataset.category = cat;
+    const count = cat === 'All' ? catalog.length : (categoryCounts.get(cat) || 0);
+    btn.innerHTML = `${escapeHtml(cat)} <span class="pill-count">${count}</span>`;
     btn.addEventListener('click', () => {
       activeCategory = cat;
       pillsEl.querySelectorAll('.pill').forEach(p => p.classList.toggle('active', p === btn));
-      renderGrid();
+      resetAndRenderGrid();
+      syncUrl(activeModel ? { modelId: activeModel.id } : {});
     });
     pillsEl.appendChild(btn);
   });
 
+  if (prefCategory && categories.includes(prefCategory)) {
+    activeCategory = prefCategory;
+    pillsEl.querySelectorAll('.pill').forEach(p => {
+      p.classList.toggle('active', p.dataset.category === prefCategory);
+    });
+  }
+
+  function compareModels(a, b) {
+    if (sortMode === 'name') return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    if (sortMode === 'game') {
+      return a.game.localeCompare(b.game) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    }
+    if (sortMode === 'category') {
+      return a.category.localeCompare(b.category) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    }
+    const ai = randomSeedOrder.indexOf(a.id);
+    const bi = randomSeedOrder.indexOf(b.id);
+    return ai - bi;
+  }
+
   function getFilteredModels() {
     const q = searchQuery.trim().toLowerCase();
-    return catalog.filter(m => {
+    const filtered = catalog.filter(m => {
       if (activeCategory !== 'All' && m.category !== activeCategory) return false;
       if (activeGame !== 'all' && m.game !== activeGame) return false;
       if (!q) return true;
       return (
         m.name.toLowerCase().includes(q) ||
         m.game.toLowerCase().includes(q) ||
+        m.category.toLowerCase().includes(q) ||
+        m.id.toLowerCase().includes(q) ||
         m.description.toLowerCase().includes(q) ||
         (m.tags && m.tags.some(t => t.toLowerCase().includes(q)))
       );
     });
+    return filtered.sort(compareModels);
   }
 
   function disposePreview(group) {
@@ -220,11 +408,34 @@ import { formatModelCode } from './export-code.js';
       previewObserver.unobserve(target);
       pendingPreviews.get(target)?.();
     }
-  });
+  }, { rootMargin: '120px 0px' });
 
-  function renderGrid() {
-    const items = getFilteredModels();
-    countEl.textContent = `${items.length} of ${catalog.length} models`;
+  function updateMoreControls(shown, totalMatching) {
+    const remaining = Math.max(0, totalMatching - shown);
+    if (remaining === 0) {
+      moreEl.hidden = true;
+      return;
+    }
+    moreEl.hidden = false;
+    moreStatusEl.textContent = `${remaining} more model${remaining === 1 ? '' : 's'} available`;
+    const nextBatch = Math.min(PAGE_SIZE, remaining);
+    showMoreBtn.textContent = `Show ${nextBatch} more`;
+    showAllBtn.textContent = `Show all (${totalMatching})`;
+  }
+
+  function updateCount(shown, totalMatching) {
+    if (totalMatching === 0) {
+      countEl.textContent = `0 of ${catalog.length} models`;
+      return;
+    }
+    if (shown < totalMatching) {
+      countEl.textContent = `Showing ${shown} of ${totalMatching} models`;
+      return;
+    }
+    countEl.textContent = `${totalMatching} of ${catalog.length} models`;
+  }
+
+  function clearGrid() {
     previewObserver.disconnect();
     thumbHolder.clear();
     for (const { model, rawGroup } of cardEntries.values()) {
@@ -232,15 +443,22 @@ import { formatModelCode } from './export-code.js';
     }
     gridEl.innerHTML = '';
     cardEntries.clear();
+    renderedCount = 0;
+  }
 
-    if (items.length === 0) {
-      gridEl.innerHTML = '<div class="empty-state">No 3D models match your filter.</div>';
-      return;
-    }
+  function applyTagSearch(tag) {
+    searchQuery = tag;
+    searchEl.value = tag;
+    resetAndRenderGrid();
+    syncUrl(activeModel ? { modelId: activeModel.id } : {});
+    searchEl.focus();
+  }
 
-    items.forEach(model => {
+  function appendModelCards(models) {
+    models.forEach(model => {
       const card = document.createElement('article');
       card.className = 'model-card';
+      card.dataset.modelId = model.id;
 
       const previewBox = document.createElement('button');
       previewBox.type = 'button';
@@ -259,15 +477,28 @@ import { formatModelCode } from './export-code.js';
       card.addEventListener('mouseenter', () => { hoveredCardId = model.id; });
       card.addEventListener('mouseleave', () => { if (hoveredCardId === model.id) hoveredCardId = null; });
 
+      const tags = Array.isArray(model.tags) ? model.tags.slice(0, 3) : [];
+      const tagsHtml = tags.length
+        ? `<div class="card-tags">${tags.map(tag => `<button type="button" class="card-tag" data-tag="${escapeHtml(tag)}">${escapeHtml(tag)}</button>`).join('')}</div>`
+        : '';
+
       const body = document.createElement('div');
       body.className = 'card-body';
       body.innerHTML = `
         <div class="card-title-row">
-          <h2 class="card-title">${model.name}</h2>
-          <span class="card-game">${model.game}</span>
+          <h2 class="card-title">${escapeHtml(model.name)}</h2>
+          <span class="card-game">${escapeHtml(model.game)}</span>
         </div>
-        <p class="card-desc">${model.description}</p>
+        <p class="card-desc">${escapeHtml(model.description)}</p>
+        ${tagsHtml}
       `;
+
+      body.querySelectorAll('.card-tag').forEach(tagBtn => {
+        tagBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          applyTagSearch(tagBtn.dataset.tag);
+        });
+      });
 
       const actions = document.createElement('div');
       actions.className = 'card-actions';
@@ -315,8 +546,10 @@ import { formatModelCode } from './export-code.js';
         showThumbnail(model.build(THREE));
       } else {
         const status = document.createElement('span');
-        status.className = 'preview-status';
-        status.textContent = model.inspectOnly ? 'Open 3D preview' : 'Loading preview…';
+        status.className = 'preview-status preview-status--loading';
+        status.innerHTML = model.inspectOnly
+          ? 'Open 3D preview'
+          : '<span class="preview-shimmer" aria-hidden="true"></span><span>Loading preview…</span>';
         previewBox.append(status);
         if (!model.inspectOnly) {
           pendingPreviews.set(previewBox, async () => {
@@ -329,6 +562,7 @@ import { formatModelCode } from './export-code.js';
               status.remove();
               showThumbnail(group);
             } catch (error) {
+              status.classList.remove('preview-status--loading');
               status.textContent = 'Preview unavailable';
               console.error(model.id, error);
             }
@@ -339,9 +573,79 @@ import { formatModelCode } from './export-code.js';
     });
   }
 
+  function renderGrid() {
+    const items = getFilteredModels();
+    const shown = Math.min(visibleLimit, items.length);
+    updateCount(shown, items.length);
+    updateClearFiltersVisibility();
+
+    clearGrid();
+
+    if (items.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.innerHTML = hasActiveFilters()
+        ? '<p>No 3D models match your filter.</p><button type="button" class="btn btn-primary empty-clear-btn">Clear filters</button>'
+        : '<p>No 3D models available.</p>';
+      const clearBtn = empty.querySelector('.empty-clear-btn');
+      if (clearBtn) clearBtn.addEventListener('click', clearFilters);
+      gridEl.appendChild(empty);
+      moreEl.hidden = true;
+      return;
+    }
+
+    appendModelCards(items.slice(0, shown));
+    renderedCount = shown;
+    updateMoreControls(shown, items.length);
+  }
+
+  function resetAndRenderGrid() {
+    visibleLimit = PAGE_SIZE;
+    renderGrid();
+  }
+
+  function showMoreModels(amount) {
+    const items = getFilteredModels();
+    if (renderedCount >= items.length) {
+      updateMoreControls(renderedCount, items.length);
+      return;
+    }
+    const nextLimit = amount == null
+      ? items.length
+      : Math.min(items.length, renderedCount + amount);
+    const batch = items.slice(renderedCount, nextLimit);
+    appendModelCards(batch);
+    renderedCount = nextLimit;
+    visibleLimit = nextLimit;
+    updateCount(renderedCount, items.length);
+    updateMoreControls(renderedCount, items.length);
+  }
+
+  function clearFilters() {
+    activeCategory = 'All';
+    activeGame = 'all';
+    searchQuery = '';
+    searchEl.value = '';
+    gameFilterEl.value = 'all';
+    pillsEl.querySelectorAll('.pill').forEach(p => {
+      p.classList.toggle('active', p.dataset.category === 'All');
+    });
+    resetAndRenderGrid();
+    syncUrl(activeModel ? { modelId: activeModel.id } : {});
+  }
+
+  function reshuffle() {
+    randomSeedOrder = shuffleInPlace(catalog.map(model => model.id));
+    sortMode = 'random';
+    sortFilterEl.value = 'random';
+    resetAndRenderGrid();
+    syncUrl(activeModel ? { modelId: activeModel.id } : {});
+  }
+
   // Animate hovered card
   function animateCards() {
     requestAnimationFrame(animateCards);
+    if (prefersReducedMotion) return;
     if (hoveredCardId && cardEntries.has(hoveredCardId)) {
       const entry = cardEntries.get(hoveredCardId);
       entry.angle += 0.025;
@@ -356,12 +660,27 @@ import { formatModelCode } from './export-code.js';
 
   searchEl.addEventListener('input', e => {
     searchQuery = e.target.value;
-    renderGrid();
+    resetAndRenderGrid();
+    syncUrl(activeModel ? { modelId: activeModel.id } : {});
   });
   gameFilterEl.addEventListener('change', e => {
     activeGame = e.target.value;
-    renderGrid();
+    resetAndRenderGrid();
+    syncUrl(activeModel ? { modelId: activeModel.id } : {});
   });
+  sortFilterEl.addEventListener('change', e => {
+    sortMode = e.target.value;
+    resetAndRenderGrid();
+    syncUrl(activeModel ? { modelId: activeModel.id } : {});
+  });
+  shuffleBtn.addEventListener('click', reshuffle);
+  clearFiltersBtn.addEventListener('click', clearFilters);
+  clearRecentBtn.addEventListener('click', () => {
+    writeRecentIds([]);
+    renderRecent();
+  });
+  showMoreBtn.addEventListener('click', () => showMoreModels(PAGE_SIZE));
+  showAllBtn.addEventListener('click', () => showMoreModels(null));
 
   // ========================
   // INSPECTOR MODAL
@@ -371,11 +690,16 @@ import { formatModelCode } from './export-code.js';
   let modalCamera = null;
   let modalModelGroup = null;
   let modalAnimId = null;
-  let autoRotate = true;
+  let autoRotate = !prefersReducedMotion;
   let wireframe = false;
   let isDragging = false;
   let prevMouse = { x: 0, y: 0 };
   let orbit = { theta: 0.6, phi: 1.15, radius: 3.4 };
+
+  if (prefersReducedMotion) {
+    toggleRotateBtn.classList.remove('active');
+    toggleRotateBtn.setAttribute('aria-pressed', 'false');
+  }
 
   function updateModalCamera() {
     if (!modalCamera) return;
@@ -388,11 +712,47 @@ import { formatModelCode } from './export-code.js';
   let inspectorRequest = 0;
   let modalPreviewIsOwned = false;
 
+  function renderModalTags(model) {
+    modalTagsEl.innerHTML = '';
+    const tags = Array.isArray(model.tags) ? model.tags : [];
+    tags.forEach(tag => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'card-tag';
+      btn.textContent = tag;
+      btn.addEventListener('click', () => {
+        closeInspector();
+        applyTagSearch(tag);
+      });
+      modalTagsEl.appendChild(btn);
+    });
+  }
+
+  function updateInspectorNav() {
+    const items = getFilteredModels();
+    const index = activeModel ? items.findIndex(m => m.id === activeModel.id) : -1;
+    modalPrevBtn.disabled = index <= 0;
+    modalNextBtn.disabled = index < 0 || index >= items.length - 1;
+  }
+
+  function stepInspector(delta) {
+    if (!activeModel) return;
+    const items = getFilteredModels();
+    const index = items.findIndex(m => m.id === activeModel.id);
+    const next = items[index + delta];
+    if (next) openInspector(next);
+  }
+
   async function openInspector(model) {
     const request = ++inspectorRequest;
+    activeModel = model;
+    rememberModel(model);
+    syncUrl({ modelId: model.id });
+    updateInspectorNav();
     clearInspectorModel();
     modalTitleEl.textContent = model.name;
     modalMetaEl.textContent = `${model.game}, ${model.category}`;
+    renderModalTags(model);
     modalCodeEl.textContent = 'Preparing model code...';
     modalCopyBtn.disabled = true;
     modalCopyBtn.onclick = null;
@@ -553,10 +913,13 @@ import { formatModelCode } from './export-code.js';
 
   function closeInspector() {
     inspectorRequest++;
+    activeModel = null;
     clearInspectorModel();
     modalEl.classList.remove('open');
     modalCopyBtn.onclick = null;
     modalCodeEl.textContent = '';
+    modalTagsEl.innerHTML = '';
+    syncUrl();
     if (modalAnimId) {
       cancelAnimationFrame(modalAnimId);
       modalAnimId = null;
@@ -564,11 +927,47 @@ import { formatModelCode } from './export-code.js';
   }
 
   modalCloseBtn.addEventListener('click', closeInspector);
+  modalPrevBtn.addEventListener('click', () => stepInspector(-1));
+  modalNextBtn.addEventListener('click', () => stepInspector(1));
+  modalLinkBtn.addEventListener('click', async () => {
+    if (!activeModel) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('model', activeModel.id);
+    const ok = await copyText(url.toString());
+    modalLinkBtn.classList.toggle('copied-link', ok);
+    modalLinkBtn.setAttribute('data-tip', ok ? 'Link copied' : 'Copy failed');
+    setTimeout(() => {
+      modalLinkBtn.classList.remove('copied-link');
+      modalLinkBtn.setAttribute('data-tip', 'Copy link');
+    }, 1400);
+  });
   modalEl.addEventListener('click', e => {
     if (e.target === modalEl) closeInspector();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && modalEl.classList.contains('open')) closeInspector();
+    const tag = (e.target && e.target.tagName) || '';
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable;
+
+    if (e.key === '/' && !typing && !modalEl.classList.contains('open')) {
+      e.preventDefault();
+      searchEl.focus();
+      searchEl.select();
+      return;
+    }
+
+    if (!modalEl.classList.contains('open')) return;
+    if (e.key === 'Escape') {
+      closeInspector();
+      return;
+    }
+    if (typing) return;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      stepInspector(-1);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      stepInspector(1);
+    }
   });
 
   toggleRotateBtn.addEventListener('click', () => {
@@ -607,5 +1006,11 @@ import { formatModelCode } from './export-code.js';
     });
   }
 
+  renderRecent();
   renderGrid();
+  syncUrl(prefModelId && catalogById.has(prefModelId) ? { modelId: prefModelId } : {});
+
+  if (prefModelId && catalogById.has(prefModelId)) {
+    openInspector(catalogById.get(prefModelId));
+  }
 })();

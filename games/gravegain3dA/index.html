@@ -42,6 +42,7 @@
     <script src="engine/game-data.js"></script>
     <script src="entities/weapon-factory.js"></script>
     <script src="entities/weapon-loot.js"></script>
+    <script src="world/ggg-models.js"></script>
     <script src="entities/inventory-food.js"></script>
     <script src="entities/player.js"></script>
     <script src="../html/gravegain-enemy-voxels.js"></script>
@@ -160,7 +161,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <!-- Control Mode & Speed Controller Bar -->
             <div class="control-modes-bar glass-panel" id="controlModesBar">
                 <div class="mode-selector-group">
-                    <span class="mode-label">🕹️ MODE:</span>
+                    <span class="mode-label">MODE</span>
                     <button class="btn-mode active" data-mode="realtime" id="btnModeRealtime" title="Realtime Action RPG with variable speed scaling">⚡ Realtime</button>
                     <button class="btn-mode" data-mode="chrono" id="btnModeChrono" title="Superhot Style: Time moves ONLY when you move or attack">⏳ Chrono-Lock</button>
                     <button class="btn-mode" data-mode="turnbased" id="btnModeTurnbased" title="Classic Turn-Based: Discrete actions and enemy turns">🎲 Turn-Based</button>
@@ -168,7 +169,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
 
                 <!-- Variable Speed Selector (Realtime mode) -->
                 <div class="speed-selector-group" id="speedSelectorGroup">
-                    <span class="speed-label">⏩ SPEED:</span>
+                    <span class="speed-label">SPEED</span>
                     <button class="btn-speed" data-speed="0.25">0.25x</button>
                     <button class="btn-speed" data-speed="0.5">0.5x</button>
                     <button class="btn-speed active" data-speed="1.0">1.0x</button>
@@ -212,8 +213,9 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
 
                 <!-- Holographic Minimap Radar -->
                 <div class="hud-minimap-container" id="minimapContainer">
-                    <canvas id="hudMinimap" width="130" height="130"></canvas>
+                    <canvas id="hudMinimap" width="150" height="150"></canvas>
                     <div class="minimap-label" id="hudMinimapLabel" role="status">RADAR SCAN</div>
+                    <button type="button" class="minimap-nav-btn" id="minimapNavBtn" title="Toggle auto-walk to the current objective">🧭 NAV: OFF</button>
                 </div>
 
                 <!-- Floating Combat Text Overlay -->
@@ -290,12 +292,12 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             </div>
 
             <!-- Bottom action row (desktop only) -->
-            <div class="desktop-bottom-row" style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 10px; max-width: 100%; padding-right: 175px; box-sizing: border-box;">
-                <div style="display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; max-width: 100%;">
+            <div class="desktop-bottom-row">
+                <div class="bottom-actions">
                     <button class="btn-game" id="btnPause">⏸️ Pause</button>
-                    <span id="controlsHint" class="controls-hint desktop-only">Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block | F Ability | Space Jump | Q Potion | H Quick-eat | Z Cycle weapons</span>
+                    <span id="controlsHint" class="controls-hint desktop-only">WASD move · Mouse look · Click attack · Right-click block · F ability · Space jump · Q potion · Z weapons</span>
                 </div>
-                <button class="btn-game btn-primary" id="btnReturnToHub" style="margin-right: 175px;">🚀 Return to Starship</button>
+                <button class="btn-game btn-primary" id="btnReturnToHub">🚀 Return to Starship</button>
             </div>
         </div>
 

@@ -1097,7 +1097,7 @@ function animate() {
                         hit = diff < 0.44 && jumpHeight < 0.57;
                         nearMiss = diff < 0.82 && jumpHeight < 0.95;
                 }
-                if (hit && invulnTimer <= 0) {
+                if (hit && invulnTimer <= 0 && !(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) {
                     nearMissStreak = 0;
                     if (hasShield) {
                         hasShield = false;
@@ -1277,3 +1277,18 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    shield: ["Restore shield", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      hasShield = true;
+    }],
+    boost: ["Boost for 5 seconds", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      boostTimer = 5;
+    }],
+  }, () => {
+    if (gameActive) hasShield = true;
+  });
+}

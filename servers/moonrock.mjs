@@ -86,7 +86,8 @@ export function createMoonrockServer({ saved = {}, saveFile } = {}) {
         const data = await body(request);
         if (!data || typeof data !== 'object') return json(400, { error: 'Invalid input.' });
         session.seen = Date.now();
-        session.held = { x: data.x, z: data.z, attack: data.attack, target: data.target };
+        session.held = { x: data.x, z: data.z, attack: data.attack, target: data.target,
+          enemyIndex: data.enemyIndex, enemyEncounter: data.enemyEncounter };
         for (const action of ['special', 'interact', 'bank', 'withdraw', 'craft', 'dodge']) {
           if (data[action] === true) session.pressed[action] = true;
         }

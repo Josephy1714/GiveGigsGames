@@ -138,8 +138,8 @@
       "emoji": "🌎",
       "featured": false,
       "recommended": false,
-      "externalUrl": "https://mattyjacks.com/games/ecosystemic-evolver",
-      "runtimeType": "external",
+      "entrypoint": "ecosystemic-evolver/index.html",
+      "runtimeType": "static",
       "inputs": [
         "touch",
         "keyboard"
@@ -959,7 +959,7 @@
       "slug": "starship-simulator",
       "title": "Starship Simulator",
       "capsule": "images/capsules/starship-simulator.webp",
-      "description": "Three.js 3D spaceflight sandbox across 6 planets, 3 orbital stations, and asteroid fields. Complete 10 Flight Academy tutorials, customize 6 ship classes, take Station Contracts, and land to explore by Surface Rover.",
+      "description": "Clear career path from Outpost Alpha to empire: dock, take contracts, fly missions, get rich, unlock squadron/luxury/planetary meta systems. Graphically rich Three.js sandbox across 6 worlds and 3 stations.",
       "genre": "Simulation",
       "tags": [
         "Simulation",

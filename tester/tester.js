@@ -288,19 +288,37 @@
   }
 
   function setTargetModeUI(mode) {
+    if (mode !== "iframe") stopGodMode();
     state.targetMode = mode;
+    devConsole.hidden = mode !== "iframe" || !selected || !testGamePath(selected);
     byId("studio-target-mode").value = mode;
     byId("custom-url-controls").hidden = mode !== "custom-url";
     byId("bridge-controls").hidden = mode !== "bridge";
 
     const showCaptureStage = mode === "display" || mode === "bridge";
     captureStage.hidden = !showCaptureStage;
-    frame.hidden = showCaptureStage || (selected && selected.runtimeType === "external" && mode === "iframe");
-    frameWrap.hidden = !showCaptureStage && Boolean(selected && selected.runtimeType === "external" && mode === "iframe");
+    frame.hidden = showCaptureStage || (selected && !testGamePath(selected) && mode === "iframe");
+    frameWrap.hidden = !showCaptureStage && Boolean(selected && !testGamePath(selected) && mode === "iframe");
     if (showCaptureStage) {
       externalPanel.hidden = true;
       frameWrap.hidden = false;
     }
+  }
+
+  function testGamePath(game) {
+    return game.runtimeType === "external" ? "" : safePath(game);
+  }
+
+  function loadTestGame(game) {
+    stopGodMode();
+    const url = new URL(testGamePath(game), location.origin);
+    url.searchParams.set("ggTester", "1");
+    frame.src = url.href;
+    registeredCheats = {};
+    registeredProtection = null;
+    registeredDocument = null;
+    byId("cheat-buttons").replaceChildren();
+    byId("console-output").textContent = "Loading test cheats…";
   }
 
   function openGame(game) {
@@ -324,7 +342,7 @@
     byId("view-play").hidden = false;
 
     frame.title = `${game.title} game`;
-    const external = game.runtimeType === "external";
+    const external = !testGamePath(game);
     setTargetModeUI(external ? "display" : "iframe");
     if (external) {
       frameWrap.hidden = true;
@@ -334,10 +352,9 @@
     } else {
       frameWrap.hidden = false;
       externalPanel.hidden = true;
-      frame.src = `${source}${source.includes("?") ? "&" : "?"}ggTester=1`;
+      loadTestGame(game);
     }
 
-    devConsole.hidden = game.slug.toLowerCase() !== "gravegain2da";
     applyResolvedRules(game.slug, game);
     library.hidden = true;
     player.hidden = false;
@@ -408,6 +425,7 @@
   }
 
   function closeGame() {
+    stopGodMode();
     stopAutoTest();
     captureMgr.stopDisplayCapture();
     frame.src = "about:blank";
@@ -435,6 +453,7 @@
     });
     appendLog(`Iframe loaded (${hookStatus}).`);
     if (selected) applyResolvedRules(selected.slug, selected);
+    renderGameCommands(false);
   });
 
   // -------------------------------------------------------------------------
@@ -1424,7 +1443,7 @@
     });
   }
 
-  // Library filtering & GraveGain2DA legacy console
+  // Library filtering and test cheats
   search.addEventListener("input", render);
   genre.addEventListener("change", render);
   sort.addEventListener("change", render);
@@ -1450,59 +1469,141 @@
   );
   byId("back-button").addEventListener("click", closeGame);
   byId("reload-game").addEventListener("click", () => {
-    if (selected) frame.src = `${safePath(selected)}?ggTester=1`;
+    if (selected && testGamePath(selected)) loadTestGame(selected);
     else if (state.customUrl) frame.src = state.customUrl;
   });
 
-  function runGameCommand(raw) {
-    const output = byId("console-output");
-    const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!tokens.length) return;
-    if (tokens[0] === "help") {
-      output.textContent = "Commands: god on/off, heal, gold [amount], win, lose, status. Cheats use GraveGain's existing gameDebug hooks.";
+  let registeredCheats = {};
+  let registeredProtection = null;
+  let registeredDocument = null;
+  let godDocument = null;
+  let godDebug = null;
+  let previousGodFlag = false;
+  let godFrame = 0;
+
+  function isTestFrame(guest) {
+    if (!selected || state.targetMode !== "iframe" || guest !== frame.contentWindow) return false;
+    try {
+      return guest.location.origin === location.origin &&
+        guest.location.pathname === testGamePath(selected) &&
+        new URLSearchParams(guest.location.search).get("ggTester") === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  window.GGGTestCheats = {
+    register(guest, commands, protect) {
+      if (!isTestFrame(guest)) return;
+      if (registeredDocument !== guest.document) {
+        registeredDocument = guest.document;
+        registeredCheats = {};
+        registeredProtection = null;
+      }
+      Object.assign(registeredCheats, commands);
+      if (protect) registeredProtection = protect;
+      renderGameCommands(false);
+    },
+    isGodMode(guest) {
+      return Boolean(godDocument && isTestFrame(guest) && guest.document === godDocument);
+    }
+  };
+
+  function stopGodMode() {
+    cancelAnimationFrame(godFrame);
+    godFrame = 0;
+    godDocument = null;
+    if (godDebug) godDebug.godMode = previousGodFlag;
+    godDebug = null;
+  }
+
+  function maintainGodMode() {
+    const guest = frame.contentWindow;
+    if (!window.GGGTestCheats.isGodMode(guest)) {
+      stopGodMode();
       return;
     }
     try {
-      const debug = frame.contentWindow.gameDebug;
-      if (!debug) throw new Error("Game is still loading. Try again in a moment.");
-      const game = frame.contentWindow.GraveGainGame;
-      switch (tokens[0]) {
-        case "god":
-          if (tokens[1] !== "on" && tokens[1] !== "off") throw new Error("Use: god on or god off");
-          debug.godMode = tokens[1] === "on";
-          output.textContent = `God mode ${debug.godMode ? "ON" : "OFF"}.`;
-          break;
-        case "heal":
-          if (!game?.player) throw new Error("Start a run before healing.");
-          debug.setHealth(game.player.maxHp);
-          game.updateHUD?.();
-          output.textContent = `HP restored to ${game.player.maxHp}.`;
-          break;
-        case "gold": {
-          if (!game) throw new Error("Game is still loading.");
-          const amount = Math.max(0, Math.min(1000000, Math.floor(Number(tokens[1] || 1000))));
-          if (!Number.isFinite(amount)) throw new Error("Use: gold [amount], from 0 to 1000000.");
-          debug.setScore(amount);
-          game.updateHUD?.();
-          output.textContent = `Gold set to ${amount}.`;
-          break;
-        }
-        case "win":
-          debug.win();
-          output.textContent = "Win state triggered.";
-          break;
-        case "lose":
-          debug.lose();
-          output.textContent = "Lose state triggered.";
-          break;
-        case "status":
-          output.textContent = game
-            ? `Gold ${debug.getScore()}, HP ${debug.getHealth()}, God mode ${debug.godMode ? "ON" : "OFF"}`
-            : "Game is still loading.";
-          break;
-        default:
-          throw new Error(`Unknown command: ${tokens[0]}. Type help for commands.`);
-      }
+      if (registeredDocument === guest.document) registeredProtection?.();
+      window.GGGTesterLegacyCheats.maintainGodMode(selected.slug.toLowerCase(), guest);
+      godFrame = requestAnimationFrame(maintainGodMode);
+    } catch (error) {
+      stopGodMode();
+      renderGameCommands();
+      byId("console-output").textContent = `God Mode stopped. ${error.message}`;
+    }
+  }
+
+  function setGodMode(enabled) {
+    stopGodMode();
+    if (enabled) {
+      const guest = frame.contentWindow;
+      godDocument = guest.document;
+      godDebug = guest.gameDebug;
+      previousGodFlag = godDebug?.godMode;
+      if (godDebug) godDebug.godMode = true;
+      godFrame = requestAnimationFrame(maintainGodMode);
+    }
+    renderGameCommands();
+    return `God Mode ${enabled ? "on" : "off"}.`;
+  }
+
+  function gameCommands() {
+    const guest = frame.contentWindow;
+    if (!isTestFrame(guest)) return {};
+    const commands = {
+      ...window.GGGTesterLegacyCheats(selected.slug.toLowerCase(), guest),
+      ...(registeredDocument === guest.document && registeredCheats)
+    };
+    if (!Object.keys(commands).length) return commands;
+    const on = window.GGGTestCheats.isGodMode(guest);
+    return {
+      god: [on ? "Turn God Mode off" : "Turn God Mode on", () => setGodMode(!on)],
+      "god on": ["Enable God Mode", () => setGodMode(true)],
+      "god off": ["Disable God Mode", () => setGodMode(false)],
+      ...commands
+    };
+  }
+
+  function renderGameCommands(resetOutput = true) {
+    if (devConsole.hidden || !isTestFrame(frame.contentWindow)) return;
+    const commands = gameCommands();
+    const buttons = Object.entries(commands).filter(([id]) => id !== "god on" && id !== "god off").map(([id, [label]]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => runGameCommand(id));
+      return button;
+    });
+    byId("cheat-buttons").replaceChildren(...buttons);
+    const output = byId("console-output");
+    if (resetOutput || output.textContent === "Loading test cheats…" ||
+        output.textContent === "Waiting for the game to register its test cheats.") {
+      output.textContent = buttons.length
+        ? "Pick a cheat or type help for commands."
+        : "Waiting for the game to register its test cheats.";
+    }
+  }
+
+  function runGameCommand(raw) {
+    const output = byId("console-output");
+    const id = raw.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!id || devConsole.hidden) return;
+    const commands = gameCommands();
+    if (id === "help") {
+      output.textContent = Object.entries(commands).map(([key, [label]]) => `${key} (${label})`).join(", ") ||
+        "Waiting for the game to register its test cheats.";
+      return;
+    }
+    const goldAmount = commands.status && /^gold (\d{1,7})$/.exec(id);
+    const command = goldAmount ? "gold" : id;
+    if (!Object.hasOwn(commands, command)) {
+      output.textContent = "Unknown command. Type help for the available commands.";
+      return;
+    }
+    const [label, run] = commands[command];
+    try {
+      output.textContent = run(goldAmount ? Math.min(1000000, Number(goldAmount[1])) : undefined) || `Applied: ${label}.`;
     } catch (error) {
       output.textContent = error.message || "Command could not run.";
     }
@@ -1513,9 +1614,6 @@
     const input = byId("console-input");
     runGameCommand(input.value);
     input.select();
-  });
-  document.querySelectorAll("[data-command]").forEach((button) => {
-    button.addEventListener("click", () => runGameCommand(button.dataset.command));
   });
   byId("fullscreen-game").addEventListener("click", async () => {
     try {

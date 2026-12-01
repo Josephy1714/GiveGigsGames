@@ -666,7 +666,7 @@ function animate() {
             const dir = new THREE.Vector3().subVectors(dest, e.mesh.position);
             const dist = dir.length();
             if (dist < 0.72) {
-                integrity -= e.elite ? 20 : 12;
+                if (!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) integrity -= e.elite ? 20 : 12;
                 combo = 1;
                 shakeTime = 0.25;
                 spawnBurst(e.mesh.position, 0xef4444, 10);
@@ -804,3 +804,18 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    heal: ["Restore core integrity", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      integrity = 100;
+    }],
+    emp: ["Reset EMP cooldown", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      empCooldown = 0;
+    }],
+  }, () => {
+    if (gameActive) integrity = 100;
+  });
+}

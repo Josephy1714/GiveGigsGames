@@ -22,6 +22,7 @@
 
         init(camera) {
             if (!camera || this.viewmodel) return;
+            this.baseFov = camera.fov || 68;
             const group = new THREE.Group();
 
             const hilt = new THREE.Mesh(
@@ -142,6 +143,16 @@
 
             this.viewmodel.position.set(px, py, pz);
             this.viewmodel.rotation.set(rx, ry, rz);
+
+            // Impact FOV kick: every connected swing punches the lens out and
+            // lets it settle back, so hits feel like they land.
+            if (camera && camera.fov !== undefined) {
+                const target = (this.recoilTimer > 0 ? this.baseFov + 2.5 * (this.recoilTimer / 0.14) : this.baseFov) || this.baseFov;
+                if (Math.abs(camera.fov - target) > 0.01) {
+                    camera.fov += (target - camera.fov) * Math.min(1, dt * 18);
+                    if (typeof camera.updateProjectionMatrix === 'function') camera.updateProjectionMatrix();
+                }
+            }
         }
     };
 

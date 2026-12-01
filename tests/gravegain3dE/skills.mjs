@@ -21,6 +21,20 @@ const FOE = { yaw: 0, cooldown: 0, windup: 0, hurt: 0, slow: 0, deadFor: 0, movi
 const PLAYER = { yaw: 0, dodge: 0 };
 const step = (world, input = {}) => stepWorld(world, { x: 0, z: 0, ...input }, 1 / 60);
 
+// A selected enemy takes the strike even when another foe is closer, and the
+// lethal hit still reports the health removed before encounter state changes.
+const aimedHero = createWorld('orc');
+Object.assign(aimedHero.player, LIVING);
+const closer = { ...FOE, id: 'ash-boar', x: 0, z: 201, hp: 68, reach: 1.8 };
+const selected = { ...FOE, id: 'tomb-spider', x: 0, z: 203, hp: 12, reach: 1.7 };
+aimedHero.wildFoes = [closer, selected];
+const damage = [];
+aimedHero.onDamage = (actor, amount, crit, hurt) => damage.push([actor.id, amount, crit, hurt]);
+step(aimedHero, { attack: true, aimedEnemy: selected });
+assert.equal(closer.hp, 68);
+assert.equal(selected.hp, 0);
+assert.deepEqual(damage, [['tomb-spider', 12, false, false]]);
+
 // Casting gates: spirit, cooldowns, and dodging.
 const hero = createWorld('orc');
 assert.equal(hero.spirit, 100);

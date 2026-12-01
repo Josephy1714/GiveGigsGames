@@ -2363,6 +2363,7 @@ window.gameDebug = {
     getScore: () => state.score,
     setScore: (s) => { state.score = s; updateStatsHUD(); },
     getHealth: () => player.health,
+    getMaxHealth: () => player.maxHealth,
     setHealth: (h) => { player.health = h; updateStatsHUD(); },
     win: () => {
         state.score += 5000;

@@ -553,6 +553,7 @@ function createScene() {
     }
 
     function damagePlayer(amount) {
+        if ((window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) return;
         player.hp -= amount;
         if (player.hp <= 0) losePlayer();
         else if (player.hp <= 30 && !lowHealthWarned) {
@@ -1353,6 +1354,8 @@ function createScene() {
     }
 
     function damageFriendly(bot, amount, impact) {
+        if (mode === 'autobattler' && bot === friendlies[0] &&
+            window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window)) return false;
         if (bot.hurtTimer <= 0) {
             squadCallout('hurt', bot);
         }
@@ -1601,6 +1604,25 @@ function createScene() {
     const _stepVec = new BABYLON.Vector3();
     const _spectateOffset = new BABYLON.Vector3(0, 7, -13);
     const _targetCam = new BABYLON.Vector3();
+
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        heal: ["Restore squad health", () => {
+          if (!(mode !== "menu")) throw new Error("Start a run first.");
+          player.hp = player.maxHp || 100;
+          for (const ally of friendlies) {
+            if (ally.hp > 0) ally.hp = ally.maxHp;
+          }
+        }],
+      }, () => {
+        if (mode !== "menu") {
+          player.hp = player.maxHp || 100;
+          const hero = mode === "autobattler" && friendlies[0];
+          if (hero?.hp > 0) hero.hp = hero.maxHp;
+        }
+      });
+    }
+
     const _playerCenter = new BABYLON.Vector3();
     const _pushDir = new BABYLON.Vector3();
     let lastSpeedText = '';

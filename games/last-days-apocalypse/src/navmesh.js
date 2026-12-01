@@ -27,8 +27,8 @@ export async function initRecast() {
 
 /**
  * Lightweight crowd: each agent seeks target with obstacle avoidance.
- * When Recast loads, we still use steering for now (full tiled mesh bake is heavy);
- * WASM presence unlocks future generateSoloNavMesh integration and marks backend ready.
+ * When Recast loads, we still use steering: per-chunk displaced heightfield bakes are
+ * deferred (tile stitching + streaming risk). Obstacle/agent Y use sampleElevation.
  */
 export function createCrowdController() {
   return {
@@ -36,6 +36,12 @@ export function createCrowdController() {
     get backend() { return ready ? 'recast-wasm' : 'steer-fallback'; },
     stepAgent(agent, tx, tz, speed, dt, obstacles) {
       return steerToward(agent, tx, tz, speed, dt, obstacles);
+    },
+    resyncHeights(agents, feetYAtFn) {
+      if (!Array.isArray(agents)) return;
+      for (const a of agents) {
+        if (a && feetYAtFn) a.y = feetYAtFn(a.x, a.z);
+      }
     },
     raw: () => recastModule,
   };

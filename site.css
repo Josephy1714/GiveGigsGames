@@ -1859,6 +1859,13 @@ body.is-searching .catalog {
    3D model library (/models/)
    ========================================================================== */
 
+.page-models .model-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
 .page-models .stats-pill {
   display: inline-flex;
   align-items: center;
@@ -1873,12 +1880,24 @@ body.is-searching .catalog {
   white-space: nowrap;
 }
 
+.page-models .stats-pill--subtle {
+  color: var(--subtle);
+}
+
 .model-controls {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
+  align-items: flex-end;
   margin-bottom: 12px;
+}
+
+.page-models .select-wrap {
+  display: grid;
+  gap: 4px;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .model-select {
@@ -1892,6 +1911,93 @@ body.is-searching .catalog {
   font-weight: 600;
 }
 
+.model-tool-btn {
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 12px;
+}
+
+.model-tool-btn[hidden] {
+  display: none;
+}
+
+.recent-models {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.recent-models[hidden] {
+  display: none;
+}
+
+.recent-models-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.recent-models-head h2 {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.page-models .text-btn {
+  border: 0;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  min-height: 32px;
+  padding: 0 6px;
+}
+
+.page-models .text-btn:hover {
+  color: var(--text);
+}
+
+.recent-models-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recent-chip {
+  display: grid;
+  gap: 2px;
+  min-height: var(--tap);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-chip:hover {
+  background: var(--hover);
+  border-color: var(--line-strong);
+}
+
+.recent-chip-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.recent-chip-meta {
+  font-size: 11px;
+  color: var(--subtle);
+}
+
 .category-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1900,6 +2006,9 @@ body.is-searching .catalog {
 }
 
 .category-pills .pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   min-height: var(--tap);
   min-width: var(--tap);
   padding: 0 14px;
@@ -1920,6 +2029,21 @@ body.is-searching .catalog {
 .category-pills .pill.active {
   background: var(--accent-soft);
   border-color: var(--accent);
+  color: #d5d9ff;
+}
+
+.category-pills .pill-count {
+  min-width: 1.5em;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.category-pills .pill.active .pill-count {
+  background: rgba(88, 101, 242, 0.28);
   color: #d5d9ff;
 }
 
@@ -1975,8 +2099,34 @@ body.is-searching .catalog {
   inset: 0;
   display: grid;
   place-items: center;
+  gap: 8px;
   color: #dfe2e6;
   pointer-events: none;
+}
+
+.preview-status--loading {
+  background: linear-gradient(180deg, rgba(36, 38, 46, 0.2), rgba(20, 21, 26, 0.55));
+}
+
+.preview-shimmer {
+  width: 42%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+  background-size: 200% 100%;
+  animation: model-shimmer 1.2s linear infinite;
+}
+
+@keyframes model-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-shimmer {
+    animation: none;
+    opacity: 0.45;
+  }
 }
 
 .preview-badge {
@@ -2042,6 +2192,33 @@ body.is-searching .catalog {
   flex: 1;
 }
 
+.page-models .card-tags,
+.modal-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.page-models .card-tag,
+.modal-tags .card-tag {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--sunken);
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.page-models .card-tag:hover,
+.modal-tags .card-tag:hover {
+  color: var(--text);
+  border-color: var(--line-strong);
+  background: var(--hover);
+}
+
 .page-models .card-actions {
   display: flex;
   gap: 8px;
@@ -2065,11 +2242,50 @@ body.is-searching .catalog {
 
 .empty-state {
   grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
   text-align: center;
   padding: 36px 16px;
   color: var(--muted);
   border: 1px dashed var(--line-strong);
   border-radius: var(--radius-lg);
+}
+
+.model-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  text-align: center;
+}
+
+.model-more[hidden] {
+  display: none;
+}
+
+.model-more-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.model-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.model-more-actions .btn {
+  min-height: var(--tap);
+  padding: 0 16px;
 }
 
 /* Inspector modal */
@@ -2103,11 +2319,34 @@ body.is-searching .catalog {
 
 .modal-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
+}
+
+.modal-heading {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.modal-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+.modal-header-actions .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.modal-header-actions .copied-link {
+  color: #8fe0ac;
+  border-color: rgba(35, 165, 90, 0.5);
 }
 
 .modal-title {
@@ -2119,6 +2358,10 @@ body.is-searching .catalog {
   color: var(--subtle);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.modal-tags {
+  margin-top: 2px;
 }
 
 .modal-body {

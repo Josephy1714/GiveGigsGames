@@ -375,7 +375,7 @@ function update() {
         if (ball.y - ball.radius > canvas.height) {
             balls.splice(i, 1);
             if (balls.length === 0) {
-                lives--;
+                if (!window.gameDebug?.godMode) lives--;
                 if (lives <= 0) {
                     gameOver();
                     return;

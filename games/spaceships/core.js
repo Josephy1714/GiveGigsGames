@@ -12,6 +12,7 @@ import { PlanetSurface } from './planet-surface.js';
 import { TutorialSystem } from './tutorial-system.js';
 import { ContractsSystem } from './contracts-system.js';
 import { TacticalHUD } from './tactical-hud.js';
+import { CareerDirector } from './career-director.js';
 import {
   SHIP_CLASSES,
   SHIP_LIVERIES,
@@ -111,6 +112,11 @@ export class SpaceGameCore {
       : ['starfleet-cyan'];
     this.weaponId = WEAPON_TYPES[profile?.weaponId] ? profile.weaponId : 'plasma';
     this.oreCargo = Math.max(0, Math.floor(Number(profile?.oreCargo || 0)));
+    // Hired wingman roster: persistent companions with combat + hauling duty.
+    this.hiredWingmen = Array.isArray(profile?.wingmen)
+      ? profile.wingmen.filter(w => w && typeof w.id === 'string' && typeof w.name === 'string').slice(0, 3)
+      : [];
+    this.downWingmen = [];
 
     this.planetSurface = null;
     this.surfaceKeys = {};
@@ -118,6 +124,8 @@ export class SpaceGameCore {
     this.tutorialSystem = null;
     this.contracts = null;
     this.tacticalHud = null;
+    this.careerDirector = null;
+    this._pendingStationStart = false;
 
     this.config = {
       minShips: 7,
@@ -290,16 +298,20 @@ export class SpaceGameCore {
       this.flightDynamics = new FlightDynamics(this.environment);
       this.contracts = new ContractsSystem(this);
       this.tacticalHud = new TacticalHUD(this);
+      this.careerDirector = new CareerDirector(this, readPilotProfile()?.career);
 
       const stats = this.getActiveShipStats();
       this.missileAmmo = stats.missileMax;
       this.oreCargo = Math.min(this.oreCargo, stats.cargoCap);
 
       this.initEntities();
+      this.placeAtHomeStation();
       this.cameraDirector.update(
         1, 0, this.ships[0], this.ships, this.aliens,
         this.environment.planets, this.flightDynamics.getFlightObstacles(this.ships[0]), false
       );
+      this.careerDirector?.evaluateUnlocks();
+      this.careerDirector?.refreshObjective(true);
 
       window.addEventListener('resize', this.handleResize);
       window.addEventListener('keydown', this.handleKeyDown);
@@ -339,9 +351,10 @@ export class SpaceGameCore {
     }
   }
 
-  onLaunchFlight({ unmute = true } = {}) {
+  onLaunchFlight({ unmute = true, startDocked = true } = {}) {
     if (this.isEmbedMode()) return;
     this.hasLaunched = true;
+    document.body.classList.add('has-launched');
     if (this.flightDynamics) {
       this.flightDynamics.manualFlight = true;
     }
@@ -353,6 +366,60 @@ export class SpaceGameCore {
     if (unmute) this.soundSystem?.unmute?.();
     const soundBtn = document.getElementById('btn-sound-toggle');
     if (soundBtn) soundBtn.textContent = this.soundSystem?.muted ? '🔇' : '🔊';
+
+    // Clear career path: begin docked at Outpost Alpha until the pilot has undocked once.
+    const station = this.placeAtHomeStation();
+    this.cameraDirector?.setMode('cockpit', true);
+    if (startDocked && station && this.careerDirector?.shouldStartDocked()) {
+      this.enterDockedStation(station, 'contracts');
+    }
+    this.careerDirector?.refreshObjective(true);
+  }
+
+  getHomeStation() {
+    return this.environment?.stations?.find(s => s.id === 'station-alpha')
+      || this.environment?.stations?.[0]
+      || null;
+  }
+
+  placeAtHomeStation() {
+    const station = this.getHomeStation();
+    const lead = this.ships?.[0];
+    if (!station?.mesh || !lead) return null;
+    this.environment.updateStationPosition?.(station);
+    const away = new THREE.Vector3(1, 0.12, 0.35).normalize();
+    const standOff = (station.collisionRadius || 42) + 48;
+    lead.pos.copy(station.mesh.position).addScaledVector(away, standOff);
+    lead.mesh.position.copy(lead.pos);
+    lead.vel.set(0, 0, 0);
+    const lookAt = lead.pos.clone().add(away);
+    const lookMat = new THREE.Matrix4().lookAt(lead.pos, lookAt, new THREE.Vector3(0, 1, 0));
+    lead.mesh.quaternion.setFromRotationMatrix(lookMat);
+
+    // Keep wingmen in a neat dockside formation
+    for (let i = 1; i < this.ships.length; i++) {
+      const wing = this.ships[i];
+      const side = (i % 2 === 0 ? 1 : -1) * (22 + Math.floor(i / 2) * 16);
+      const rear = -14 - Math.floor(i / 2) * 16;
+      const offset = new THREE.Vector3(side, (i % 3 - 1) * 6, rear);
+      wing.pos.copy(lead.pos).add(offset);
+      wing.mesh.position.copy(wing.pos);
+      wing.vel.set(0, 0, 0);
+      wing.mesh.quaternion.copy(lead.mesh.quaternion);
+    }
+
+    // Push hostiles away from the home bay so the first undock feels readable, not chaotic
+    if (this.aliens?.length) {
+      for (const alien of this.aliens) {
+        const awayFromBay = alien.pos.clone().sub(station.mesh.position);
+        if (awayFromBay.lengthSq() < 1) awayFromBay.set(Math.random() - 0.5, 0.2, Math.random() - 0.5);
+        awayFromBay.normalize();
+        alien.pos.copy(station.mesh.position).addScaledVector(awayFromBay, 520 + Math.random() * 380);
+        alien.mesh.position.copy(alien.pos);
+        alien.vel.multiplyScalar(0.2);
+      }
+    }
+    return station;
   }
 
   preventContextMenu = (e) => {
@@ -484,13 +551,18 @@ export class SpaceGameCore {
 
     if (this.planetSurface?.active) {
       if (keyLower === 'l' && !e.repeat) {
-        this.takeoffFromPlanet();
+        this.handleLandOrDockAction();
       } else if (keyLower === 'n' && !e.repeat) {
         this.tacticalHud?.openStarMap();
       } else if (keyLower === 't' && !e.repeat) {
         this.tutorialSystem?.openAcademyModal();
       } else if (keyLower === 'c' && !e.repeat) {
         this.planetSurface.wideView = !this.planetSurface.wideView;
+      } else if (keyLower === 'f' && !e.repeat) {
+        this.togglePlanetShipBoarding();
+      } else if (keyLower === 'r' && !e.repeat) {
+        const m = this.planetSurface.mode;
+        if (m === 'rover' || m === 'walk') this.planetSurface.setGroundMode(m === 'rover' ? 'walk' : 'rover');
       } else if (keyLower === 'e') {
         e.preventDefault();
         this.interactPlanetSite();
@@ -682,6 +754,12 @@ export class SpaceGameCore {
       #planet-surface-panel.open{display:block} #planet-surface-panel h2{font:700 19px/1.2 Orbitron,system-ui,sans-serif;color:#75eaff;margin:0 0 5px}
       #planet-surface-panel p{margin:5px 0 12px;color:#c4d1e0} #planet-surface-panel .surface-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
       #planet-surface-panel button,#planet-land-button{border:1px solid #4ecfe6;border-radius:10px;background:rgba(8,145,178,.2);color:#effaff;padding:10px 12px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
+      #planet-surface-panel [hidden]{display:none!important}
+      #surface-flight-data{color:#9ce8fe;margin:0 0 10px;font-size:12px}
+      #surface-survey{margin-top:10px}
+      #surface-survey summary{cursor:pointer;color:#b5ddf4}
+      #surface-base-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+      #surface-base-select{background:#101b31;color:#fff;border:1px solid #4ecfe6;border-radius:6px;padding:6px}
       #planet-surface-panel button:hover,#planet-land-button:hover{background:rgba(8,145,178,.42)} #planet-surface-panel button:disabled{opacity:.45;cursor:not-allowed}
       #planet-surface-status{color:#b5f3ff;min-height:24px;margin:10px 0 0} #planet-land-button{position:fixed;z-index:12;top:74px;left:50%;transform:translateX(-50%);box-shadow:0 6px 28px #0007;white-space:nowrap}
       #surface-descent-overlay{position:fixed;inset:-20%;z-index:25;display:none;pointer-events:none;background:radial-gradient(ellipse at 50% 58%,transparent 12%,rgba(80,193,255,.2) 35%,rgba(231,157,93,.75) 65%,rgba(17,18,39,.96) 100%);align-items:center;justify-content:center;color:white;text-align:center;font:900 clamp(20px,4vw,42px) Orbitron,system-ui,sans-serif;text-shadow:0 4px 28px #071526}
@@ -689,7 +767,7 @@ export class SpaceGameCore {
       #surface-descent-overlay.descent,#surface-descent-overlay.takeoff{display:flex;animation:planet-descent 1.65s ease-in-out both}@keyframes planet-descent{0%{opacity:0;transform:scale(1.4)}18%{opacity:1}76%{opacity:.92;transform:scale(.82)}100%{opacity:0;transform:scale(.74)}}@keyframes planet-approach{from{opacity:.76;transform:scale(1.02)}to{opacity:1;transform:scale(.98)}}
       .is-embedded-sim #planet-land-button,.is-embedded-sim #planet-surface-panel,.is-embedded-sim #starship-life-panel{display:none!important}
       body.is-planet-surface .hud-footer,body.is-planet-surface .hud-header,body.is-planet-surface #planet-land-button{display:none!important}
-      #starship-life-panel{position:fixed;z-index:11;right:14px;top:74px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 90px);overflow:auto;border:1px solid rgba(105,232,255,.35);border-radius:14px;background:rgba(5,15,31,.92);color:#eefaff;font:12px/1.45 Inter,system-ui,sans-serif;box-shadow:0 8px 30px #0006;backdrop-filter:blur(12px)}#starship-life-panel summary{cursor:pointer;padding:10px 12px;color:#8cecff;font-weight:800}#starship-life-panel .life-card{padding:0 12px 12px}#pilot-life-profile{color:#c8d5e5;margin:0 0 9px}#starship-life-panel .life-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}#starship-life-panel button{border:1px solid #4ecfe6;border-radius:8px;background:rgba(8,145,178,.2);color:#effaff;padding:8px 6px;font:700 11px Inter,system-ui,sans-serif;cursor:pointer}#starship-life-panel button:disabled{opacity:.5;cursor:default}#starship-luxury-assets{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12)}#starship-luxury-assets h3{margin:0;color:#f6d58a;font-size:12px}#starship-luxury-assets>p{margin:4px 0 8px;color:#c8d5e5;font-size:10px}#starship-luxury-catalog{display:grid;grid-template-columns:1fr 1fr;gap:7px}#starship-luxury-catalog article{padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(255,255,255,.04)}#starship-luxury-catalog b{display:block;color:#f4f8fc;font-size:10px}#starship-luxury-catalog span{display:block;margin:4px 0;color:#c8d5e5;font-size:9px}#starship-luxury-catalog button{width:100%;font-size:10px}
+      #starship-life-panel{position:fixed;z-index:11;right:14px;top:74px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 90px);overflow:auto;border:1px solid rgba(105,232,255,.35);border-radius:14px;background:rgba(5,15,31,.92);color:#eefaff;font:12px/1.45 Inter,system-ui,sans-serif;box-shadow:0 8px 30px #0006;backdrop-filter:blur(12px)}#starship-life-panel:not([open]){width:max-content}#starship-life-panel[open]{z-index:13}#starship-life-panel summary{cursor:pointer;padding:10px 12px;color:#8cecff;font-weight:800}#starship-life-panel .life-card{padding:0 12px 12px}#pilot-life-profile{color:#c8d5e5;margin:0 0 9px}#starship-life-panel .life-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}#starship-life-panel button{border:1px solid #4ecfe6;border-radius:8px;background:rgba(8,145,178,.2);color:#effaff;padding:8px 6px;font:700 11px Inter,system-ui,sans-serif;cursor:pointer}#starship-life-panel button:disabled{opacity:.5;cursor:default}#starship-luxury-assets{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12)}#starship-luxury-assets h3{margin:0;color:#f6d58a;font-size:12px}#starship-luxury-assets>p{margin:4px 0 8px;color:#c8d5e5;font-size:10px}#starship-luxury-catalog{display:grid;grid-template-columns:1fr 1fr;gap:7px}#starship-luxury-catalog article{padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(255,255,255,.04)}#starship-luxury-catalog b{display:block;color:#f4f8fc;font-size:10px}#starship-luxury-catalog span{display:block;margin:4px 0;color:#c8d5e5;font-size:9px}#starship-luxury-catalog button{width:100%;font-size:10px}
       @media(max-width:640px){#planet-surface-panel{inset:auto 8px 8px;padding:14px;max-height:70vh;overflow:auto}#planet-surface-panel .surface-grid{grid-template-columns:1fr}#planet-land-button{top:58px;font-size:12px}}
     `;
     document.head.appendChild(style);
@@ -697,15 +775,51 @@ export class SpaceGameCore {
     const land = document.createElement('button');
     land.id = 'planet-land-button';
     land.type = 'button';
-    land.textContent = '🪐 Autopilot travel & land on nearest planet';
-    land.setAttribute('aria-label', 'Travel to and land on the nearest planet or dock at nearest station');
+    land.textContent = '🪐 Enter atmosphere or dock · L';
+    land.setAttribute('aria-label', 'Enter the nearest atmosphere or dock at a station');
     land.addEventListener('click', () => this.handleLandOrDockAction());
     document.body.appendChild(land);
 
     const panel = document.createElement('section');
     panel.id = 'planet-surface-panel';
     panel.setAttribute('aria-label', 'Planet surface exploration');
-    panel.innerHTML = `<h2 id="surface-title">Planetary Expedition</h2><p id="surface-objectives">Drive the rover with W A S D or arrow keys. Press Space for jump jets.</p><div class="surface-grid"><button type="button" id="surface-interact">🛰️ Interact with nearby site · E</button><button type="button" id="surface-scan">📡 Scan this landing zone</button><button type="button" id="surface-outpost">🏗️ Deploy research outpost · 1,200 CR</button><button type="button" id="surface-charter">🏙️ Charter a planetary city · 250,000 CR</button><button type="button" id="surface-own-planet">🌐 Acquire planetary sovereignty · 85,000,000 CR</button><button type="button" id="surface-takeoff">🚀 Return to orbit</button></div><p id="planet-surface-status" role="status" aria-live="polite">Find the glowing sites to gather samples and retrieve the lost probe.</p>`;
+    panel.innerHTML = `
+      <h2 id="surface-title">Planetary Expedition</h2>
+      <p id="surface-flight-data"></p>
+      <div class="surface-grid">
+        <button type="button" id="surface-land">Land here</button>
+        <button type="button" id="surface-board">Exit ship</button>
+        <button type="button" id="surface-rover">Enter rover</button>
+        <button type="button" id="surface-launch">Lift off</button>
+        <button type="button" id="surface-takeoff">Return to orbit</button>
+        <button type="button" id="surface-outpost">Place base · 1,200 CR</button>
+      </div>
+      <div id="surface-base-nav" hidden>
+        <label for="surface-base-select">Saved bases</label>
+        <select id="surface-base-select"></select>
+        <button type="button" id="surface-base-fly">Fly to base</button>
+      </div>
+      <details id="surface-survey">
+        <summary>Survey &amp; colony</summary>
+        <p id="surface-objectives"></p>
+        <div class="surface-grid">
+          <button type="button" id="surface-interact">Interact with site · E</button>
+          <button type="button" id="surface-scan">Scan landing zone</button>
+          <button type="button" id="surface-charter">Charter city · 250,000 CR</button>
+          <button type="button" id="surface-own-planet">Acquire sovereignty · 85,000,000 CR</button>
+        </div>
+      </details>
+      <p id="planet-surface-status" role="status"></p>
+    `;
+    panel.querySelector('#surface-land').addEventListener('click', () => this.planetSurface.requestLanding());
+    panel.querySelector('#surface-board').addEventListener('click', () => this.togglePlanetShipBoarding());
+    panel.querySelector('#surface-rover').addEventListener('click', () => {
+      this.planetSurface.setGroundMode(this.planetSurface.mode === 'rover' ? 'walk' : 'rover');
+    });
+    panel.querySelector('#surface-launch').addEventListener('click', () => this.planetSurface.liftOff());
+    panel.querySelector('#surface-base-fly').addEventListener('click', () => {
+      this.planetSurface.navigateToBase(Number(panel.querySelector('#surface-base-select').value));
+    });
     panel.querySelector('#surface-interact').addEventListener('click', () => this.interactPlanetSite());
     panel.querySelector('#surface-scan').addEventListener('click', () => this.scanPlanetSurface());
     panel.querySelector('#surface-outpost').addEventListener('click', () => this.deployPlanetOutpost());
@@ -742,7 +856,8 @@ export class SpaceGameCore {
 
   handleLandOrDockAction() {
     if (this.planetSurface?.active) {
-      this.takeoffFromPlanet();
+      if (this.planetSurface.mode === 'flight') this.planetSurface.requestLanding();
+      if (this.planetSurface.mode === 'parked') this.planetSurface.liftOff();
       return;
     }
     if (this.planetaryLanding || this.stationApproach || this.dockedStation) return;
@@ -757,7 +872,7 @@ export class SpaceGameCore {
   getLandingDestination(position) {
     const nearestStation = this.environment.stations?.reduce((near, st) =>
       !near || st.mesh.position.distanceToSquared(position) < near.mesh.position.distanceToSquared(position) ? st : near, null);
-    const nearestPlanet = this.environment.planets?.map(planet => planet.landingBody || planet).reduce((near, pl) =>
+    const nearestPlanet = this.environment.getLandableWorlds().reduce((near, pl) =>
       !near || (pl.mesh.position.distanceTo(position) - pl.radius) < (near.mesh.position.distanceTo(position) - near.radius) ? pl : near, null);
 
     const stDist = nearestStation ? nearestStation.mesh.position.distanceTo(position) : Infinity;
@@ -846,18 +961,22 @@ export class SpaceGameCore {
     }
   }
 
-  enterDockedStation(station) {
+  enterDockedStation(station, tab = 'services') {
     this.dockedStation = station;
     this.keys = {};
     this.pointerFireHeld = false;
+    document.body.classList.add('is-docked');
+    this.restoreDownedWingmen(true);
     this.soundSystem?.playDockChime?.();
     this.soundSystem?.updateEngineHum?.(0, false, false);
-    this.tacticalHud?.openStationModal(station);
+    this.tacticalHud?.openStationModal(station, tab);
+    this.careerDirector?.refreshObjective(true);
   }
 
   undockFromStation() {
     const station = this.dockedStation;
     this.dockedStation = null;
+    document.body.classList.remove('is-docked');
     this.tacticalHud?.closeStationModal();
     const lead = this.ships[0];
     if (lead && station) {
@@ -866,21 +985,28 @@ export class SpaceGameCore {
       away.normalize();
       lead.pos.copy(station.mesh.position).addScaledVector(away, (station.collisionRadius || 42) + 52);
       lead.mesh.position.copy(lead.pos);
-      lead.vel.copy(away.multiplyScalar(lead.maxSpeed * 0.55));
+      lead.vel.copy(away).multiplyScalar(lead.maxSpeed * 0.55);
+      this.fx?.spawnWarpStreaks?.(lead.pos, away);
     }
     const landButton = document.getElementById('planet-land-button');
     if (landButton) {
       landButton.disabled = false;
       landButton.textContent = '🪐 Autopilot travel & land on nearest planet';
     }
-    this.tacticalHud?.showToast('Undocked from Space Station');
+    this.careerDirector?.mark('undock');
+    const touchFlight = window.matchMedia('(pointer: coarse)').matches;
+    this.tacticalHud?.showToast(touchFlight
+      ? 'Use the left stick to steer and the right buttons to boost or fire.'
+      : 'WASD or arrows to steer. Shift to boost. Space to fire. C changes view.', 7);
+    document.getElementById('starfield')?.focus({ preventScroll: true });
+    this.careerDirector?.refreshObjective(true);
   }
 
-  beginPlanetaryDescent(targetPlanet = null) {
+  beginPlanetaryDescent(targetPlanet = null, direct = false) {
     if (!this.planetSurface || this.planetSurface.active || this.planetaryLanding || this.stationApproach || this.dockedStation) return;
     const ship = this.ships[0];
     if (!ship || !this.environment?.planets?.length) return;
-    const planet = targetPlanet?.landingBody || targetPlanet || this.environment.planets.map(world => world.landingBody || world).reduce((near, candidate) =>
+    const planet = targetPlanet || this.environment.getLandableWorlds().reduce((near, candidate) =>
       !near || candidate.mesh.position.distanceToSquared(ship.pos) < near.mesh.position.distanceToSquared(ship.pos) ? candidate : near, null);
     if (!planet) return;
 
@@ -888,6 +1014,10 @@ export class SpaceGameCore {
     if (approachDirection.lengthSq() < 0.001) approachDirection.set(1, 0, 0);
     approachDirection.normalize();
     const landingPosition = planet.mesh.position.clone().addScaledVector(approachDirection, planet.radius + 28);
+    if (direct) {
+      this.enterPlanetAtmosphere(planet, approachDirection);
+      return;
+    }
     const distance = ship.pos.distanceTo(landingPosition);
     this.planetaryLanding = {
       planet,
@@ -932,24 +1062,46 @@ export class SpaceGameCore {
     if (progress < 1) return;
 
     this.planetaryLanding = null;
-    const existingProgress = this.planetProgress[landing.planet.name];
+    this.enterPlanetAtmosphere(landing.planet, landing.approachDirection);
+  }
+
+  tryManualPlanetEntry(ship) {
+    if (!this.hasLaunched || !this.flightDynamics.manualFlight || this.isEmbedMode()) return false;
+    for (const world of this.environment.getLandableWorlds()) {
+      const direction = ship.pos.clone().sub(world.mesh.position);
+      if (direction.lengthSq() > (world.radius + 40) ** 2 || ship.vel.dot(direction) >= 0) continue;
+      this.beginPlanetaryDescent(world, true);
+      return this.planetSurface.active;
+    }
+    return false;
+  }
+
+  enterPlanetAtmosphere(planet, direction) {
+    const existingProgress = this.planetProgress[planet.name];
     if (existingProgress?.city && !existingProgress.cityOwner) {
       existingProgress.cityOwner = existingProgress.planetOwner || this.pilotLife.name;
     }
-    landing.ship.mesh.visible = false;
-    this.planetSurface.land(landing.planet, this.planetProgress[landing.planet.name], {
+    this.planetSurface.enter(planet, direction, existingProgress, {
       shipClass: this.shipClass,
       livery: getLivery(this.liveryId)
     });
     if (this.cockpitView) this.cockpitView.group.visible = false;
     document.body.classList.remove('is-cockpit-view');
     document.body.classList.add('is-planet-surface');
-    this.soundSystem?.updateEngineHum?.(0, false, false);
-    this.updatePilotLifeControls();
     document.getElementById('surface-descent-overlay')?.classList.remove('approach');
-    this.playDescentTransition('descent', `Atmospheric entry · ${landing.planet.landingLabel || landing.planet.name}`);
-    this.keys = {};
-    this.updatePlanetSurfacePanel('landed', { planet: landing.planet.name });
+    this.playDescentTransition('descent', `Atmospheric entry · ${planet.landingLabel || planet.name}`);
+    this.clearFlightKeys();
+    this.updatePilotLifeControls();
+    this.updatePlanetSurfacePanel('entry');
+  }
+
+  togglePlanetShipBoarding() {
+    const surface = this.planetSurface;
+    if (!surface?.active) return;
+    if (surface.mode === 'parked') surface.setGroundMode('walk');
+    else if (surface.mode === 'walk' && !surface.setGroundMode('parked')) {
+      this.updatePlanetSurfacePanel('message', { error: 'Walk back to the ship to board.' });
+    }
   }
 
   startPilotLife(mode = 'random') {
@@ -1147,6 +1299,8 @@ export class SpaceGameCore {
     this.ownedLiveries = ['starfleet-cyan'];
     this.weaponId = 'plasma';
     this.oreCargo = 0;
+    this.hiredWingmen = [];
+    this.downWingmen = [];
     this.contracts?.activeContracts && (this.contracts.activeContracts = []);
     this.pilotLife = {
       mode: 'poor',
@@ -1223,6 +1377,7 @@ export class SpaceGameCore {
     this.applyShipStatsToLead(true);
     this.soundSystem?.playCashCoin?.();
     this.updateCreditsHud();
+    this.careerDirector?.mark('buy-upgrade');
     this.savePilotRecord();
     const track = UPGRADE_TRACKS.find(t => t.id === trackId);
     this.tacticalHud?.showToast(`${track?.name || trackId} Upgraded to Lv ${lv + 1}!`);
@@ -1237,6 +1392,7 @@ export class SpaceGameCore {
       if (this.credits < cost) return false;
       this.credits -= cost;
       this.ownedShips.push(classId);
+      this.careerDirector?.mark('buy-ship');
     }
     this.shipClass = classId;
     this.rebuildPlayerShipMesh();
@@ -1328,6 +1484,7 @@ export class SpaceGameCore {
     this.applyShipStatsToLead(false);
     this.renderPilotLife();
     this.updateCreditsHud();
+    this.careerDirector?.mark('complete-contract');
     this.savePilotRecord();
     this.soundSystem?.playSuccess?.();
     this.tacticalHud?.showToast(`Contract Complete: +${contract.reward.toLocaleString()} CR${bonusNote}`, 3.5);
@@ -1339,9 +1496,11 @@ export class SpaceGameCore {
       this.updateCreditsHud();
       this.planetProgress = this.planetSurface?.progress || {};
       this.contracts?.recordEvent('survey', 1, { planet: this.planetSurface?.planet?.name });
+      if (type === 'scan') this.careerDirector?.mark('survey');
       this.savePilotRecord();
     } else if (type === 'outpost' || type === 'charter' || type === 'sovereignty') {
       this.planetProgress = this.planetSurface?.progress || {};
+      this.careerDirector?.mark('survey');
       this.savePilotRecord();
     }
     this.updatePlanetSurfacePanel(type, data);
@@ -1362,26 +1521,63 @@ export class SpaceGameCore {
     if (!this.planetSurface.active) return;
 
     const state = this.planetSurface.getStatus();
-    title.textContent = `🪐 ${state.landingLabel || state.planet} Surface Expedition`;
-    objectives.textContent = `Survey zone ${state.scanned ? '✅' : '⬜'} · Samples ${state.samples}/3 · Recover probe ${state.probe ? '✅' : '⬜'} · Outpost ${state.outpost ? '✅' : '⬜'} · City ${state.city ? `owned by ${state.cityOwner || 'the pilot'}` : 'not chartered'} · Sovereignty ${state.planetOwned ? `owned by ${state.planetOwner}` : 'available'}`;
+    const { mode } = state;
+    const airborne = ['entry', 'flight', 'landing'].includes(mode);
+    const walking = mode === 'walk';
+    const surveying = walking || mode === 'rover';
+    document.body.classList.toggle('is-flying-atmosphere', airborne);
+    title.textContent = state.landingLabel || state.planet;
+    const flightData = `${state.coordinates} · ${airborne ? `${state.altitude.toLocaleString()} m above ground` : ({ parked: 'Ship parked', walk: 'On foot', rover: 'Driving rover' })[mode]}`;
+    panel.querySelector('#surface-flight-data').textContent = flightData;
+    panel.querySelector('#surface-land').hidden = mode !== 'flight';
+    const board = panel.querySelector('#surface-board');
+    board.hidden = mode !== 'parked' && !walking;
+    board.disabled = walking && !state.nearShip;
+    board.textContent = mode === 'parked' ? 'Exit ship · F' : 'Board ship · F';
+    const rover = panel.querySelector('#surface-rover');
+    rover.hidden = mode !== 'rover' && !walking;
+    rover.disabled = walking && !state.nearRover;
+    rover.textContent = mode === 'rover' ? 'Exit rover' : 'Enter rover';
+    panel.querySelector('#surface-launch').hidden = mode !== 'parked';
+    panel.querySelector('#surface-takeoff').hidden = mode !== 'flight' && mode !== 'parked';
+    const bases = panel.querySelector('#surface-base-nav');
+    const baseSelect = panel.querySelector('#surface-base-select');
+    bases.hidden = mode !== 'flight' || !state.baseCount;
+    if (!bases.hidden && (bases.dataset.world !== state.planet || baseSelect.options.length !== state.baseCount)) {
+      bases.dataset.world = state.planet;
+      baseSelect.replaceChildren(...this.planetSurface.getBases().map((base, index) => {
+        const direction = new THREE.Vector3().fromArray(base.direction);
+        return new Option(`Base ${index + 1} · ${this.planetSurface.coordinates(direction)}`, index);
+      }));
+    }
+    panel.querySelector('#surface-survey').hidden = !surveying;
+    objectives.textContent = `Survey ${state.scanned ? '✓' : 'pending'} · Samples ${state.samples}/3 · Probe ${state.probe ? 'recovered' : 'missing'} · Bases ${state.baseCount}`;
     const outpostButton = panel.querySelector('#surface-outpost');
-    const charterButton = panel.querySelector('#surface-charter');
-    const sovereigntyButton = panel.querySelector('#surface-own-planet');
-    outpostButton.disabled = state.outpost || this.credits < 1200;
-    outpostButton.textContent = state.outpost ? '🏗️ Research outpost operational' : `🏗️ Deploy research outpost · 1,200 CR (balance ${Math.floor(this.credits).toLocaleString()})`;
-    charterButton.disabled = state.city || this.credits < 250_000;
-    charterButton.textContent = state.city ? `🏙️ City owned by ${state.cityOwner || 'the pilot'}` : `🏙️ Charter planetary city · 250,000 CR (balance ${Math.floor(this.credits).toLocaleString()})`;
-    sovereigntyButton.disabled = state.planetOwned || this.credits < 85_000_000;
-    sovereigntyButton.textContent = state.planetOwned ? `🌐 Planet owned by ${state.planetOwner}` : `🌐 Acquire planetary sovereignty · 85,000,000 CR (balance ${Math.floor(this.credits).toLocaleString()})`;
+    outpostButton.hidden = !walking;
+    outpostButton.disabled = this.credits < 1200;
+    panel.querySelector('#surface-charter').disabled = state.city || this.credits < 250_000;
+    panel.querySelector('#surface-own-planet').disabled = state.planetOwned || this.credits < 85_000_000;
 
-    if (type === 'landed') status.textContent = `Safe landing confirmed at ${state.landingLabel || state.planet}. Use W A S D or arrows to drive; Space for jump jets; press E near a site to interact.`;
+    const touch = this.touch?.active;
+    if (type === 'entry') status.textContent = `Entering atmosphere… ${state.blurb || ''}`.trim();
+    else if (type === 'entered' || (type === 'mode' && airborne)) {
+      status.textContent = touch ? 'Use the stick to steer and change altitude. Hold Boost to travel faster.'
+        : 'A/D steer. W descends, S climbs, Shift boosts. Press L to land.';
+    } else if (type === 'landing') status.textContent = 'Landing at your current location…';
+    else if (type === 'landed') status.textContent = `Touchdown on ${state.planet} at ${state.coordinates}. Exit the ship (F) to explore and place a base where you build it — bases persist in your pilot record.`;
+    else if (type === 'mode') status.textContent = ({
+      walk: touch ? 'Use the stick to walk. Place a base where you want to settle.' : 'WASD walk · R rover (near it) · F board ship · E interact. Place a base where you want to settle.',
+      rover: 'Drive with the same controls. Use jump jets to clear obstacles.',
+      parked: 'Lift off to explore more of this world.'
+    })[mode] || '';
+    else if (type === 'message') status.textContent = data.error;
     else if (type === 'interaction') status.textContent = data.error || `Recovered ${data.label} (+${data.reward} CR).${data.complete ? ' Expedition objectives complete!' : ''}`;
     else if (type === 'scan') status.textContent = data.error || `Planet survey complete (+${data.reward} CR).${data.complete ? ' Expedition objectives complete!' : ' Find three samples and the missing probe.'}`;
-    else if (type === 'outpost') status.textContent = data.error || 'Research outpost deployed. It adds 5 CR per in-simulation second while you travel in space.';
+    else if (type === 'outpost') status.textContent = data.error || 'Base saved at this location.';
     else if (type === 'charter') status.textContent = data.error || `Planetary city charter approved for ${state.cityOwner || this.pilotLife.name}. Contributes 35 CR per in-simulation second.`;
     else if (type === 'sovereignty') status.textContent = data.error || `${state.planet} is now your sovereign world! Contributes 500 CR per in-simulation second.`;
     else if (type === 'takeoff') status.textContent = 'Ascending to orbit. Expedition records and rewards saved.';
-    else if (state.nearby) status.textContent = `Nearby site: ${state.nearby}. Drive closer, then press E or Interact.`;
+
   }
 
   interactPlanetSite() {
@@ -1396,21 +1592,18 @@ export class SpaceGameCore {
   }
 
   deployPlanetOutpost() {
-    if (!this.planetSurface?.active) return;
-    const state = this.planetSurface.getStatus();
-    if (state.outpost) return this.updatePlanetSurfacePanel('outpost', { error: 'An outpost is already operating here.' });
-    if (this.credits < 1200) return this.updatePlanetSurfacePanel('outpost', { error: 'You need 1,200 CR to deploy a research outpost.' });
-    this.credits -= 1200;
+    if (this.planetSurface?.mode !== 'walk') return;
+    if (this.credits < 1200) return this.updatePlanetSurfacePanel('outpost', { error: 'You need 1,200 CR to place a base.' });
     const result = this.planetSurface.buildOutpost();
-    if (result?.built) {
-      this.planetProgress = this.planetSurface.progress;
-      this.updateCreditsHud();
-      this.savePilotRecord();
-    }
+    if (result.error) return this.updatePlanetSurfacePanel('outpost', result);
+    this.credits -= 1200;
+    this.planetProgress = this.planetSurface.progress;
+    this.updateCreditsHud();
+    this.savePilotRecord();
   }
 
   charterPlanetaryCity() {
-    if (!this.planetSurface?.active) return;
+    if (!this.planetSurface?.groundPlayer) return;
     const state = this.planetSurface.getStatus();
     if (state.city) return this.updatePlanetSurfacePanel('charter', { error: 'Your planetary city charter is already active here.' });
     if (this.credits < 250_000) return this.updatePlanetSurfacePanel('charter', { error: 'A planetary city charter costs 250,000 CR.' });
@@ -1424,7 +1617,7 @@ export class SpaceGameCore {
   }
 
   acquirePlanetarySovereignty() {
-    if (!this.planetSurface?.active) return;
+    if (!this.planetSurface?.groundPlayer) return;
     const state = this.planetSurface.getStatus();
     if (state.planetOwned) return this.updatePlanetSurfacePanel('sovereignty', { error: `${state.planet} is already owned by ${state.planetOwner}.` });
     if (this.credits < 85_000_000) return this.updatePlanetSurfacePanel('sovereignty', { error: 'A planetary sovereignty deed costs 85,000,000 CR.' });
@@ -1439,10 +1632,11 @@ export class SpaceGameCore {
   }
 
   takeoffFromPlanet() {
-    if (!this.planetSurface?.active) return;
-    const planet = this.planetSurface.planet;
+    if (!['flight', 'parked'].includes(this.planetSurface?.mode)) return;
+    const { planet, direction } = this.planetSurface;
     this.planetSurface.takeoff();
-    document.body.classList.remove('is-planet-surface');
+    document.body.classList.remove('is-planet-surface', 'is-flying-atmosphere');
+    this.updatePlanetSurfacePanel();
     const landingButton = document.getElementById('planet-land-button');
     if (landingButton) {
       landingButton.disabled = false;
@@ -1455,13 +1649,16 @@ export class SpaceGameCore {
       if (this.cockpitView) this.cockpitView.group.visible = isCockpit;
       document.body.classList.toggle('is-cockpit-view', isCockpit);
       if (planet) {
-        const outward = this.ships[0].pos.clone().sub(planet.mesh.position).normalize();
-        this.ships[0].pos.copy(planet.mesh.position).addScaledVector(outward, planet.radius + 95);
+        const outward = direction.clone();
+        this.ships[0].pos.copy(planet.mesh.position).addScaledVector(outward, planet.radius + 180);
         this.ships[0].vel.copy(outward.multiplyScalar(85));
         this.ships[0].mesh.position.copy(this.ships[0].pos);
+        this.ships[0].mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), direction);
+        this.camera.up.set(0, 1, 0);
+        this.camera.position.copy(this.ships[0].pos).addScaledVector(direction, -12);
       }
     }
-    this.keys = {};
+    this.clearFlightKeys();
     this.updatePilotLifeControls();
     this.savePilotRecord();
   }
@@ -1556,6 +1753,10 @@ export class SpaceGameCore {
 
     for (let i = 0; i < 11; i++) {
       this.spawnAlienShip(true);
+    }
+
+    for (const record of this.hiredWingmen) {
+      this.spawnHiredShip(record);
     }
   }
 
@@ -1731,8 +1932,8 @@ export class SpaceGameCore {
         speed: isHero && wpn ? wpn.speed : (isHuman ? 900 : 780),
         life: 2.3,
         faction: isHuman ? 'human' : 'alien',
-        isPlayerShot: isLeadShip,
-        damage: baseDmg,
+        isPlayerShot: isLeadShip || !!ship.isHired,
+        damage: ship.isHired ? baseDmg * 1.25 : baseDmg,
         shieldMult: wpn ? wpn.shieldMult : 1.0,
         asteroidMult: wpn ? wpn.asteroidMult : 1.0,
         ionStun: isLeadShip && wpn ? wpn.ionStun : 0
@@ -1932,6 +2133,108 @@ export class SpaceGameCore {
     this.ships.push(newShip);
   }
 
+  // ---- Hired wingmen: follow you, fight with you, haul for you ----
+  static get WINGMAN_CALLSIGNS() {
+    return ['Vex', 'Juno', 'Kestrel', 'Rook', 'Sable', 'Talon', 'Ibis', 'Corvo', 'Nyx', 'Pip'];
+  }
+
+  getWingmanHireCost() {
+    const n = this.hiredWingmen.length;
+    if (n >= 3) return null;
+    const discount = getPilotBonuses(this.pilotLife)?.discountMult ?? 1;
+    return Math.round(8000 * (n + 1) * discount);
+  }
+
+  getCargoCap() {
+    return (this.getActiveShipStats()?.cargoCap || 20) + this.hiredWingmen.length * 12;
+  }
+
+  hireWingman() {
+    const cost = this.getWingmanHireCost();
+    if (cost === null) return { error: 'Your wing is full (3 hired pilots max).' };
+    if (this.credits < cost) return { error: `You need ${cost.toLocaleString()} CR to hire a wingman.` };
+    const used = new Set(this.hiredWingmen.map(w => w.name));
+    const name = SpaceGameCore.WINGMAN_CALLSIGNS.find(c => !used.has(c)) || `Ace-${this.hiredWingmen.length + 1}`;
+    this.credits -= cost;
+    const record = { id: `wing_${Date.now().toString(36)}`, name };
+    this.hiredWingmen.push(record);
+    this.spawnHiredShip(record);
+    this.updateCreditsHud();
+    this.savePilotRecord();
+    this.tacticalHud?.showToast(`🤝 ${name} signed on! +12t cargo, guns hot.`);
+    this.soundSystem?.playSuccess?.();
+    return { hired: record };
+  }
+
+  dismissWingman(id) {
+    const idx = this.hiredWingmen.findIndex(w => w.id === id);
+    if (idx === -1) return { error: 'Pilot not found.' };
+    const [record] = this.hiredWingmen.splice(idx, 1);
+    this.downWingmen = this.downWingmen.filter(d => d.record.id !== id);
+    const shipIdx = this.ships.findIndex(s => s.wingmanId === id);
+    if (shipIdx > 0) {
+      const [ship] = this.ships.splice(shipIdx, 1);
+      this.fx?.spawnFloatingText?.(ship.pos, `${record.name} STANDING DOWN`, '#94a3b8', 22);
+      this.scene.remove(ship.mesh);
+    }
+    this.oreCargo = Math.min(this.oreCargo, this.getCargoCap());
+    this.updateCreditsHud();
+    this.savePilotRecord();
+    return { dismissed: record };
+  }
+
+  spawnHiredShip(record) {
+    const lead = this.ships[0];
+    if (!lead || !this.scene) return null;
+    const shipMesh = ShipBuilder.buildShip('human', Math.random());
+    shipMesh.scale.setScalar(1.85);
+    this.scene.add(shipMesh);
+    const profile = { colorHex: 0xfbbf24, color: '#fbbf24', size: 9, maxSpeed: 245 };
+    const ship = {
+      id: `ship_hired_${record.id}`,
+      mesh: shipMesh,
+      pos: shipMesh.position,
+      vel: new THREE.Vector3(),
+      color: profile.color,
+      colorHex: profile.colorHex,
+      size: profile.size,
+      maxSpeed: profile.maxSpeed,
+      hull: 220,
+      maxHull: 220,
+      shield: 160,
+      maxShield: 160,
+      shieldHitFlash: 0,
+      boostTimer: 0,
+      boostActive: false,
+      shootCooldown: 0.8,
+      bankSeed: Math.random() * 10,
+      isHired: true,
+      wingmanId: record.id,
+      wingmanName: record.name
+    };
+    this.stageEncounterShip(ship, lead);
+    this.ships.push(ship);
+    return ship;
+  }
+
+  spawnAllHiredWingmen() {
+    for (const record of this.hiredWingmen) {
+      if (!this.ships.some(s => s.wingmanId === record.id)) this.spawnHiredShip(record);
+    }
+  }
+
+  restoreDownedWingmen(silent = false) {
+    if (!this.downWingmen.length) return;
+    for (const downed of this.downWingmen) {
+      if (!this.ships.some(s => s.wingmanId === downed.record.id)) this.spawnHiredShip(downed.record);
+    }
+    this.downWingmen = [];
+    if (!silent) {
+      this.tacticalHud?.showToast('🔧 Wing refit complete — all hired pilots back on your wing.');
+      this.soundSystem?.playDockChime?.();
+    }
+  }
+
   stageEncounters(force = false) {
     const lead = this.ships[0];
     if (!lead || !this.camera) return;
@@ -2021,6 +2324,8 @@ export class SpaceGameCore {
     this.contracts = null;
     this.tacticalHud?.destroy();
     this.tacticalHud = null;
+    this.careerDirector?.destroy?.();
+    this.careerDirector = null;
 
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
@@ -2040,7 +2345,7 @@ export class SpaceGameCore {
     document.getElementById('starship-life-panel')?.remove();
     document.getElementById('surface-descent-overlay')?.remove();
     document.getElementById('planet-surface-style')?.remove();
-    document.body.classList.remove('is-planet-surface', 'is-cockpit-view');
+    document.body.classList.remove('is-planet-surface', 'is-flying-atmosphere', 'is-cockpit-view', 'has-launched', 'is-docked', 'career-hide-squadron', 'career-hide-luxury');
 
     this.cockpitView?.destroy();
     this.cockpitView = null;
@@ -2114,6 +2419,8 @@ export class SpaceGameCore {
         ownedLiveries: this.ownedLiveries,
         weaponId: this.weaponId,
         oreCargo: this.oreCargo,
+        wingmen: this.hiredWingmen,
+        career: this.careerDirector?.toJSON?.() || null,
         updatedAt: Date.now()
       }));
     } catch {}
@@ -2143,13 +2450,14 @@ export class SpaceGameCore {
 
     this.creditsTimer += dt;
     this.profileSaveTimer += dt;
+    this.careerDirector?.update?.(dt);
     if (this.profileSaveTimer >= 10) {
       this.profileSaveTimer = 0;
       this.savePilotRecord();
     }
     if (this.creditsTimer >= 1.0 && !this.dockedStation) {
       const planetIncome = Object.values(this.planetSurface?.progress || this.planetProgress || {}).reduce((income, entry) =>
-        income + (entry?.outpost ? 5 : 0) + (entry?.city ? 35 : 0) + (entry?.planetOwner ? 500 : 0), 0);
+        income + (entry?.bases?.length ? entry.bases.length * 5 : entry?.outpost ? 5 : 0) + (entry?.city ? 35 : 0) + (entry?.planetOwner ? 500 : 0), 0);
       const luxuryIncome = STARSHIP_LUXURY_ASSETS.reduce((income, asset) =>
         income + (this.pilotLife?.assets?.includes(asset.title) ? asset.income : 0), 0);
       const shipIncome = this.getActiveShipStats().passiveIncome || 0;
@@ -2161,12 +2469,16 @@ export class SpaceGameCore {
 
     if (this.planetSurface?.active) {
       this.planetSurface.update(Math.min(rawDt, 0.1), this.keys, this.touch);
+      const flying = ['entry', 'flight', 'landing'].includes(this.planetSurface.mode);
+      this.soundSystem?.updateEngineHum?.(flying ? 0.55 : 0, flying && Boolean(this.keys.shift || this.touch.boost), flying);
       if (this.performance.frameCount % 6 === 0) this.updatePlanetSurfacePanel();
     } else if (this.planetaryLanding) {
       this.advancePlanetaryDescent(dt);
     } else if (this.stationApproach) {
       this.advanceStationDocking(dt);
-    } else if (!this.dockedStation) {
+    } else if (this.dockedStation) {
+      this.updateDockedSpectacle(dt);
+    } else {
       this.updateSimulation(dt);
     }
 
@@ -2185,7 +2497,27 @@ export class SpaceGameCore {
     this.animationFrameId = requestAnimationFrame(this.animate);
   };
 
+  updateDockedSpectacle(dt) {
+    // Keep the solar system alive and orbit the camera around the station bay.
+    this.environment?.update?.(dt);
+    const station = this.dockedStation;
+    const lead = this.ships[0];
+    if (!station?.mesh || !this.camera || !lead) return;
+
+    const center = station.mesh.position;
+    const angle = this.elapsed * 0.18;
+    const radius = (station.collisionRadius || 42) + 110;
+    const camPos = new THREE.Vector3(
+      center.x + Math.cos(angle) * radius,
+      center.y + 38 + Math.sin(this.elapsed * 0.35) * 10,
+      center.z + Math.sin(angle) * radius
+    );
+    this.camera.position.lerp(camPos, Math.min(1, dt * 1.6));
+    this.camera.lookAt(center);
+  }
+
   updateSimulation(dt) {
+    if (this.ships[0] && this.tryManualPlanetEntry(this.ships[0])) return;
     this.environment.update(dt);
 
     const leadShip = this.ships[0];
@@ -2229,7 +2561,7 @@ export class SpaceGameCore {
         const target = this.getLandingDestination(leadShip.pos);
         if (target) landBtn.textContent = this.environment.stations.includes(target)
           ? `🛰️ Dock at ${target.name} · L`
-          : `🪐 Approach & land on ${target.landingLabel || target.name} · L`;
+          : `🪐 Enter ${target.landingLabel || target.name} · L`;
       }
     }
 
@@ -2326,7 +2658,7 @@ export class SpaceGameCore {
           !nearest || ship.pos.distanceToSquared(alien.pos) < ship.pos.distanceToSquared(nearest.pos) ? alien : nearest, null);
         if (targetAlien && ship.pos.distanceToSquared(targetAlien.pos) < 360000) {
           this.fireLaser(ship, targetAlien);
-          ship.shootCooldown = idx === 0 ? getWeaponDef(this.weaponId).cooldown * 1.4 : (0.9 + Math.random() * 0.6);
+          ship.shootCooldown = idx === 0 ? getWeaponDef(this.weaponId).cooldown * 1.4 : (ship.isHired ? 0.55 + Math.random() * 0.4 : (0.9 + Math.random() * 0.6));
         }
       }
     });
@@ -2420,11 +2752,22 @@ export class SpaceGameCore {
                 this.fx.spawnShipDeath(al.pos, al.colorHex, al.size, true);
                 this.soundSystem.playExplosion();
                 const bounty = al.bounty || 250;
-                this.credits += bounty;
+                const streak = this.contracts?.registerKillStreak?.() || { streak: 0, mult: 1, tierUp: false };
+                const streakBonus = Math.round(bounty * ((streak.mult || 1) - 1));
+                this.credits += bounty + streakBonus;
                 this.updateCreditsHud();
-                this.fx.spawnFloatingText(al.pos, `+${bounty} CR`, '#fbbf24', 30);
+                this.fx.spawnFloatingText(al.pos, streakBonus > 0 ? `+${bounty}+${streakBonus} CR x${streak.mult}` : `+${bounty} CR`, '#fbbf24', 30);
                 this.cockpitView?.recordShipDeath(al.pos, true);
+                const threatBefore = this.contracts?.threatLevel || 1;
                 this.contracts?.recordEnemyKill(al);
+                if (streak.tierUp) {
+                  this.tacticalHud?.showToast(`🔥 Kill streak x${streak.streak} — bounty x${streak.mult}!`, 2.5);
+                  this.soundSystem?.playRadioChirp?.();
+                }
+                if ((this.contracts?.threatLevel || 1) > threatBefore) {
+                  this.tacticalHud?.showToast(`⚠ Enemy threat rising — Level ${this.contracts.threatLevel}. Expect heavier raiders.`, 3);
+                  this.soundSystem?.playSuccess?.();
+                }
 
                 // Drop salvage or repair pod
                 if (this.contracts && (al.isBoss || Math.random() < 0.45)) {
@@ -2480,7 +2823,7 @@ export class SpaceGameCore {
             const sh = this.ships[i];
             if (this.beamHitsSphere(previous, p.mesh.position, sh.pos, sh.size * 1.15)) {
               destroyed = true;
-              if (i === 0 && !this.hasLaunched) break;
+              if (i === 0 && (!this.hasLaunched || (window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window)))) break;
               if (i === 0 && this.flareActiveTimer > 0 && Math.random() < 0.75) {
                 this.fx.spawnFloatingText(sh.pos, 'SPOOFED!', '#fde047', 22);
                 break;
@@ -2499,16 +2842,43 @@ export class SpaceGameCore {
               if (i === 0) {
                 this.soundSystem?.playShieldDeflect?.();
                 this.cameraDirector?.addShake?.(overflow > 0 ? 0.85 : 0.35);
+                if (overflow > 0) this.contracts?.resetStreak?.();
+                const hullFrac = sh.maxHull ? sh.hull / sh.maxHull : 1;
+                if (hullFrac <= 0.15 && !this._hullWarn15) {
+                  this._hullWarn15 = true;
+                  this._hullWarn30 = true;
+                  this.tacticalHud?.showToast('🚨 HULL CRITICAL — break off or burn a repair pod!', 3);
+                  this.soundSystem?.playObjectiveDing?.();
+                } else if (hullFrac <= 0.3 && !this._hullWarn30) {
+                  this._hullWarn30 = true;
+                  this.tacticalHud?.showToast('⚠ Hull at 30% — shields down, fly evasive!', 2.5);
+                  this.soundSystem?.playBeep?.(330, 0.15);
+                } else if (hullFrac > 0.4) {
+                  this._hullWarn30 = false;
+                  this._hullWarn15 = false;
+                }
                 if (sh.hull <= 0) {
                   this.handlePlayerDestroyed();
                   break;
                 }
               } else if (sh.shield === 0 && sh.hull <= 0) {
-                this.fx.spawnShipDeath(sh.pos, sh.colorHex, sh.size, false);
-                this.soundSystem.playExplosion();
-                this.cockpitView?.recordShipDeath(sh.pos, false);
-                sh.shield = sh.maxShield || 75;
-                sh.hull = sh.maxHull || 120;
+                if (sh.isHired) {
+                  this.fx.spawnShipDeath(sh.pos, sh.colorHex, sh.size, false);
+                  this.soundSystem.playExplosion();
+                  this.cockpitView?.recordShipDeath(sh.pos, false);
+                  const record = this.hiredWingmen.find(w => w.id === sh.wingmanId);
+                  this.ships.splice(this.ships.indexOf(sh), 1);
+                  this.scene.remove(sh.mesh);
+                  this.downWingmen.push({ record: record || { id: sh.wingmanId, name: sh.wingmanName || 'Wingman' }, timer: 45 });
+                  this.tacticalHud?.showToast(`🆘 ${sh.wingmanName || 'Hired pilot'} ejected! Refit in 45s or dock for instant refit.`, 3.5);
+                  this.savePilotRecord();
+                } else {
+                  this.fx.spawnShipDeath(sh.pos, sh.colorHex, sh.size, false);
+                  this.soundSystem.playExplosion();
+                  this.cockpitView?.recordShipDeath(sh.pos, false);
+                  sh.shield = sh.maxShield || 75;
+                  sh.hull = sh.maxHull || 120;
+                }
               }
               break;
             }
@@ -2612,6 +2982,17 @@ export class SpaceGameCore {
     }
 
     // 7. Staging encounters, Bosses & Minimum Fleet Sizes
+    if (this.downWingmen.length) {
+      for (const downed of this.downWingmen) downed.timer -= dt;
+      const ready = this.downWingmen.filter(d => d.timer <= 0);
+      this.downWingmen = this.downWingmen.filter(d => d.timer > 0);
+      for (const downed of ready) {
+        if (this.hiredWingmen.some(w => w.id === downed.record.id) && !this.ships.some(s => s.wingmanId === downed.record.id)) {
+          this.spawnHiredShip(downed.record);
+          this.tacticalHud?.showToast(`✅ ${downed.record.name} is back on your wing.`);
+        }
+      }
+    }
     while (this.ships.length < (this.config.minShips || 7)) {
       this.spawnFriendlyShip();
     }

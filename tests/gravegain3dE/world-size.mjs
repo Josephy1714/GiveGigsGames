@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { WORLD_HALF, PLACES, placeById } from '../../games/gravegain3dE/world.js';
+import { WORLD_HALF, PLACES, REGIONS, placeById } from '../../games/gravegain3dE/world.js';
 import { towns } from '../../games/gravegain3dE/loot.js';
 import { chapters } from '../../games/gravegain3dE/campaign.js';
-import { BOUNTY_MARKS, npcs } from '../../games/gravegain3dE/chronicle.js';
+import { BOUNTY_MARKS, attachChronicle, chronicleAfter, chronicleBefore, npcs } from '../../games/gravegain3dE/chronicle.js';
+import { createWorld } from '../../games/gravegain3dE/simulation.js';
 
 // MoonRock is a full square kilometre: the playable clamp reaches nearly
 // edge to edge, and the world bible actually uses the space.
@@ -54,5 +55,39 @@ for (const spot of BOUNTY_MARKS) {
 for (const site of chapters) {
   assert(placeById(shrines.find(p => p.x === site.x && p.z === site.z).id), 'bible lookup failed');
 }
+
+// Every landmark carries a blurb, sits wild, and gets mapped with XP.
+const landmarks = PLACES.filter(p => p.kind === 'landmark');
+assert(landmarks.length >= 24, 'thin landmark layer: ' + landmarks.length);
+for (const place of landmarks) {
+  assert(place.blurb && place.blurb.length > 12, 'blurb-less landmark: ' + place.id);
+  for (const town of towns) {
+    assert(Math.hypot(place.x - town.x, place.z - town.z) > town.radius + 3, `${place.id} inside ${town.name}`);
+  }
+}
+const surveyor = createWorld('elf');
+attachChronicle(surveyor);
+surveyor.player.x = 90;
+surveyor.player.z = 200;
+chronicleAfter(surveyor, chronicleBefore(surveyor), 1 / 60, {});
+assert(surveyor.chronicle.sights.includes('foxfire-grove'), 'foxfire grove maps on approach');
+assert(surveyor.chronicle.seenRegions.includes('vale'), 'vale discovery toasts');
+
+// Six regions with blurbs; entering a new one toasts once and pays XP.
+assert.equal(REGIONS.length, 6);
+for (const region of REGIONS) {
+  assert(region.blurb && region.blurb.length > 12, 'blurb-less region: ' + region.id);
+}
+const pioneer = createWorld('orc');
+attachChronicle(pioneer);
+assert.deepEqual(pioneer.chronicle.seenRegions, []);
+pioneer.player.x = -280;
+pioneer.player.z = 0;
+const xpBefore = pioneer.chronicle.xp;
+chronicleAfter(pioneer, chronicleBefore(pioneer), 1 / 60, {});
+assert(pioneer.chronicle.seenRegions.includes('highlands'), 'highlands discovery toasts');
+assert(pioneer.chronicle.xp > xpBefore, 'discovery pays XP');
+chronicleAfter(pioneer, chronicleBefore(pioneer), 1 / 60, {});
+assert.equal(pioneer.chronicle.seenRegions.filter(id => id === 'highlands').length, 1, 'discovery toasts once');
 
 console.log('Kilometre verified: 7 towns, 4 shrines, ' + PLACES.length + ' places, ' + npcs.length + ' townsfolk, all in bounds.');

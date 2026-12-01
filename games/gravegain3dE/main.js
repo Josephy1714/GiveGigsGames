@@ -3,16 +3,33 @@ import { buildLandscape } from './landscape.js';
 import { createModelLibrary } from './models.js';
 import { createWorld, distance, encounterIndex, heightAt, maxHealth, races, stepWorld } from './simulation.js';
 import { chapters } from './campaign.js';
-import { PLACES, regionOf } from './world.js';
-import { canFight, equipItem, gearDamage, isSafe, items, sellItem, slots, townAt, transferBank, unequipItem } from './loot.js';
+import { PLACES, REGION_AIR, regionOf } from './world.js';
+import { canFight, equipItem, gearDamage, isSafe, items, itemWeight, itemWorth, sellItem, slots, townAt, transferBank, unequipItem } from './loot.js';
 import { createRealmClient } from './realm-client.js';
-import { createAtlas } from './atlas.js';
+import { atlasPlaces, createAtlas, createAtlasPanel, waypointBearing } from './atlas.js';
 import { createAudio } from './audio.js';
-import { enemyAction, enemyGear, enemyKinds, enemyModelId } from './enemies.js';
+import { enemyAction, enemyGear, enemyKinds, enemyModelId, bossOf, enemyLabel } from './enemies.js';
 import { BAR, SKILLS, SPIRIT_MAX } from './skills.js';
 import {
+  MATERIALS, RECIPES, attachProfessions, canCraft, craftRecipe, gatherNode,
+  nearestNode, professionsSave, skillSummary, stepProfessions, totalLevel, useElixir
+} from './professions.js';
+import {
+  TALENT_TREES, attachTalents, availableTalentPoints, respecTalents,
+  spendTalent, talentMods, talentsSave
+} from './talents.js';
+import {
+  WORLD_BOSSES, assignSlayerTask, attachWilderness, nearestEngagedFoe,
+  stepWilderness, triggerWorldEvent, wildernessSave
+} from './wilderness.js';
+import {
+  ACHIEVEMENTS, CONTRACTS, DUNGEONS, TITLES, achievementPoints, activitiesSave,
+  atClueSpot, attachActivities, checkAchievements, claimClue, completeContract,
+  currentClueTarget, digClue, setTitle, startDungeon, stepDungeon, unlockedTitles
+} from './activities.js';
+import {
   attachChronicle, chronicleAfter, chronicleBefore, chronicleInput, chronicleSave, coachLine, codexEntries,
-  destinations, facing, helpLines, heroLines, journalEntries, npcs, promptFor, serviceList, sideGoal,
+  destinations, facing, helpLines, heroLines, journalEntries, mounts, npcs, promptFor, serviceList, sideGoal,
   takeEvents, travelTo, useItem, useService
 } from './chronicle.js';
 
@@ -67,6 +84,12 @@ function boot() {
   const updateSites = buildLandscape(scene);
   const buildModel = createModelLibrary(scene);
   const drawAtlas = createAtlas(byId('atlas'));
+  const navigation = byId('navigation');
+  const navigationArrow = byId('navigation-arrow');
+  const navigationName = byId('navigation-name');
+  const navigationDistance = byId('navigation-distance');
+  let trackedPlace = null;
+  let selectedPlace = null;
   const audio = createAudio();
   const shadowPaint = new StandardMaterial('Blob shadow', scene);
   shadowPaint.diffuseColor = new Color3(0, 0, 0);
@@ -82,15 +105,24 @@ function boot() {
     disc.parent = model.root;
     disc.position.set(0, .07, 0);
   }
+  function castShadow(model) {
+    try {
+      const fx = updateSites.fx;
+      if (!fx || !model?.root?.getChildMeshes) return;
+      for (const mesh of model.root.getChildMeshes()) fx.addCaster(mesh);
+    } catch {}
+  }
   const townsfolk = npcs.map(npc => {
     const model = buildModel('gg-race-' + npc.race);
     model.root.position.set(npc.x, heightAt(npc.x, npc.z), npc.z);
     model.root.rotation.y = facing(npc);
     ensureShadow(model, 1);
+    castShadow(model);
     return model;
   });
   const markModel = buildModel('gg-enemy-tomb-spider');
   markModel.root.setEnabled(false);
+  castShadow(markModel);
   const phases = [
     { name: 'Dusk', clear: new Color4(.24, .17, .32, 1), fog: new Color3(.24, .17, .32), hemi: .95, sun: .72 },
     { name: 'Night', clear: new Color4(.07, .06, .14, 1), fog: new Color3(.07, .06, .14), hemi: .4, sun: .16 },
@@ -108,18 +140,30 @@ function boot() {
   const flashEl = byId('flash');
   let flashT = 0;
   let shakeT = 0;
+  const zoneEl = byId('zone');
+  const zoneNameEl = zoneEl?.querySelector('strong');
+  const zoneBlurbEl = zoneEl?.querySelector('small');
+  let zoneRegion = '';
+  let zoneT = 0;
+  let highFx = true;
+  let packOpen = false;
+  let bankOpen = false;
+  byId('coins').addEventListener('click', () => { packOpen = !packOpen; });
+  byId('bank').addEventListener('click', () => { bankOpen = !bankOpen; });
   function applySky() {
     const phase = phases[skyPhase];
     scene.clearColor = phase.clear;
     scene.fogColor = phase.fog;
     sky.intensity = phase.hemi;
     sun.intensity = phase.sun;
-    byId('hour').textContent = phase.name;
+    const hourBtn = byId('hour');
+    if (hourBtn) hourBtn.textContent = phase.name;
     if (world?.chronicle) world.chronicle.phase = skyPhase;
   }
   function toggleRain() {
     spores.hidden = !spores.hidden;
-    byId('weather').textContent = spores.hidden ? 'Clear' : 'Spores';
+    const weatherBtn = byId('weather');
+    if (weatherBtn) weatherBtn.textContent = spores.hidden ? 'Clear' : 'Spores';
     if (world?.chronicle) world.chronicle.rain = !spores.hidden;
   }
   function realmError(error) {
@@ -129,6 +173,8 @@ function boot() {
     loading.textContent = error.message;
   }
   const heroes = new Map();
+  let mountModel = null;
+  let mountKind = null;
   const bodies = new Map();
   const peers = new Map();
   const renderedPositions = new WeakMap();
@@ -156,34 +202,146 @@ function boot() {
   });
   let dustClock = 0;
   const guidePaint = new StandardMaterial('Objective guide', scene);
-  guidePaint.emissiveColor = new Color3(1, .84, .35);
+  const objectiveColor = new Color3(1, .84, .35);
+  const waypointColor = new Color3(.62, 1, .89);
+  guidePaint.emissiveColor = objectiveColor;
   guidePaint.disableLighting = true;
   const waypoint = MeshBuilder.CreateCylinder('Objective waypoint', { diameterTop: 0, diameterBottom: .55, height: .9, tessellation: 4 }, scene);
   waypoint.material = guidePaint;
+  const clickPaint = new StandardMaterial('Click marker', scene);
+  clickPaint.emissiveColor = new Color3(1, .95, .6);
+  clickPaint.disableLighting = true;
+  const clickDisc = MeshBuilder.CreateTorus('Click marker', { diameter: 1, thickness: .09, tessellation: 20 }, scene);
+  clickDisc.material = clickPaint;
+  clickDisc.isPickable = false;
+  clickDisc.setEnabled(false);
+  let clickFade = 0;
+
+  const enemyHitAreas = [];
+  const clickRange = 80;
+
+  function addEnemyHitArea(enemy, view, scale, source, index, encounter) {
+    if (enemy.hp <= 0 || distance(world.player, enemy) > clickRange || isSafe(enemy)) return;
+    enemyHitAreas.push({ view, scale, target: { kind: 'enemy', source, index, encounter, enemy } });
+  }
+
+  function resolveClickTarget(sx, sy, touch) {
+    const player = world.player;
+    let hostile = null;
+    let bestScore = Infinity;
+    for (const { view, scale, target } of enemyHitAreas) {
+      const ground = heightAt(view.x, view.z);
+      const feet = projectToScreen(view.x, ground, view.z);
+      const head = projectToScreen(view.x, ground + 2.2 * scale, view.z);
+      if (!feet || !head) continue;
+      const height = Math.abs(feet.y - head.y);
+      const centerX = (feet.x + head.x) / 2;
+      const centerY = (feet.y + head.y) / 2;
+      const score = Math.hypot((sx - centerX) / Math.max(touch ? 35 : 26, height * .4),
+        (sy - centerY) / (height / 2 + (touch ? 24 : 16)));
+      if (score <= 1 && score < bestScore) {
+        hostile = target;
+        bestScore = score;
+      }
+    }
+    if (hostile) return hostile;
+    let best = null;
+    let bestPx = 46;
+    const consider = (point, make) => {
+      if (!point) return;
+      const d = Math.hypot(point.x - sx, point.y - sy);
+      if (d < bestPx) {
+        bestPx = d;
+        best = make();
+      }
+    };
+    for (const npc of npcs) {
+      if (distance(npc, player) > 80) continue;
+      consider(projectToScreen(npc.x, heightAt(npc.x, npc.z) + 1.4, npc.z), () => ({ kind: 'npc', id: npc.id }));
+    }
+    for (const pile of world.piles) {
+      if (distance(pile, player) > 80) continue;
+      consider(projectToScreen(pile.x, heightAt(pile.x, pile.z) + .5, pile.z), () => ({ kind: 'loot', pile }));
+    }
+    if (best) return best;
+    const pick = scene.pick(sx, sy, mesh => mesh.name === 'MoonRock heath');
+    if (pick?.hit && pick.pickedPoint) {
+      const x = Math.max(-478, Math.min(478, pick.pickedPoint.x));
+      const z = Math.max(-478, Math.min(478, pick.pickedPoint.z));
+      return { kind: 'move', x, z };
+    }
+    return null;
+  }
+
+  function liveClickTarget() {
+    const t = clickTarget;
+    if (!t) return null;
+    if (t.kind === 'enemy') {
+      const enemy = t.source === 'shrine' ? (encounterIndex(world) === t.encounter && world.enemies[t.index])
+        : t.source === 'mark' ? world.chronicle?.mark
+        : t.source === 'dungeon' ? world.dungeon?.enemies?.[t.index]
+        : t.enemy;
+      if (!enemy?.hp || (!online && enemy !== t.enemy) || isSafe(enemy)) return null;
+      return { kind: 'enemy', source: t.source, x: enemy.x, z: enemy.z, enemy };
+    }
+    if (t.kind === 'npc') {
+      const npc = npcs.find(n => n.id === t.id);
+      if (!npc) return null;
+      return { kind: 'npc', x: npc.x, z: npc.z };
+    }
+    if (t.kind === 'loot') {
+      if (!world.piles.includes(t.pile)) return null;
+      return { kind: 'loot', x: t.pile.x, z: t.pile.z };
+    }
+    return t;
+  }
+
+  function handleClick(sx, sy, touch) {
+    if (!playing || panel) return;
+    const rect = canvas.getBoundingClientRect();
+    const found = resolveClickTarget(sx - rect.left, sy - rect.top, touch);
+    if (!found) return;
+    clickTarget = found;
+    if (found.kind === 'enemy') target = undefined;
+    const live = liveClickTarget();
+    if (!live) return;
+    clickDisc.position.set(live.x, heightAt(live.x, live.z) + .25, live.z);
+    clickDisc.setEnabled(true);
+    clickFade = 1;
+  }
   waypoint.isPickable = false;
   waypoint.setEnabled(false);
   const floaterLayer = byId('floaters');
-  const floaters = floaterLayer ? Array.from({ length: 14 }, () => {
+  const floaterLife = 1.1;
+  let floaterIndex = 0;
+  const floaters = floaterLayer ? Array.from({ length: 24 }, () => {
     const el = document.createElement('div');
     el.className = 'floater';
     el.style.display = 'none';
     floaterLayer.append(el);
-    return { el, life: 0, x: 0, y: 0, z: 0 };
+    return { el, life: 0, x: 0, y: 0, z: 0, drift: 0 };
   }) : [];
-  function spawnFloater(x, y, z, text, hurt) {
-    const slot = floaters.find(entry => entry.life <= 0) || floaters[0];
+  function spawnFloater(x, y, z, text, hurt, crit = false) {
+    const slot = floaters.find(entry => entry.life <= 0) || floaters.reduce((oldest, entry) => entry.life < oldest.life ? entry : oldest);
     if (!slot) return;
-    slot.life = .9;
+    slot.life = floaterLife;
+    slot.drift = [0, -20, 20, -10, 10][floaterIndex++ % 5];
     slot.x = x;
     slot.y = y;
     slot.z = z;
     slot.el.textContent = text;
     slot.el.classList.toggle('hurt', Boolean(hurt));
+    slot.el.classList.toggle('crit', Boolean(crit));
+  }
+  function showDamage(actor, amount, crit, hurt) {
+    const scale = actor.scale || enemyKinds[actor.id]?.scale || 1;
+    const text = (hurt ? '−' : crit ? 'CRIT ' : '') + Math.ceil(amount);
+    spawnFloater(actor.x, heightAt(actor.x, actor.z) + (hurt ? 2.1 : 2 * scale), actor.z, text, hurt, crit);
   }
   function projectToScreen(x, y, z) {
     const m = scene.getTransformMatrix().m;
-    const w = engine.getRenderWidth();
-    const h = engine.getRenderHeight();
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
     const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
     if (cw <= 0) return null;
     const cx = m[0] * x + m[4] * y + m[8] * z + m[12];
@@ -210,7 +368,20 @@ function boot() {
     }
     return null;
   }
+  function atlasMarkers(world) {
+    const markers = [];
+    const mark = world.chronicle?.mark;
+    if (mark?.hp > 0) markers.push({ x: mark.x, z: mark.z, color: '#ff6b4a', boss: true });
+    for (const foe of world.wilderness?.foes ?? []) {
+      if (foe.boss && foe.hp > 0) markers.push({ x: foe.x, z: foe.z, color: '#ff5277', boss: true });
+    }
+    const clue = currentClueTarget(world);
+    if (clue) markers.push({ x: clue.x, z: clue.z, color: '#52ffd8' });
+    return markers;
+  }
   const foeHp = new Map();
+  const wildModels = new Map();
+  const dungeonModels = new Map();
   const skillbar = byId('skillbar');
   const skillSlots = BAR.map(entry => {
     const skill = SKILLS.find(s => s.id === entry.id);
@@ -235,6 +406,24 @@ function boot() {
     ring.setEnabled(false);
     return ring;
   });
+  const extraWarnings = Array.from({ length: 8 }, () => {
+    const ring = MeshBuilder.CreateTorus('Wild warning', { diameter: 2, thickness: .05, tessellation: 24 }, scene);
+    ring.material = warningPaint;
+    ring.setEnabled(false);
+    return ring;
+  });
+
+  function pooledModel(pool, key, spawn) {
+    if (!pool.has(key)) {
+      const model = buildModel(enemyModelId(spawn.id));
+      const scale = spawn.scale || enemyKinds[spawn.id]?.scale || 1;
+      model.root.scaling.setAll(scale);
+      model.root.setEnabled(false);
+      if (model.setGear) model.setGear(enemyGear(spawn));
+      pool.set(key, model);
+    }
+    return pool.get(key);
+  }
 
   function enemyModel(chapter, index) {
     const key = chapter + ':' + index;
@@ -246,8 +435,22 @@ function boot() {
       model.root.setEnabled(false);
       if (model.setGear) model.setGear(enemyGear(spawn));
       bodies.set(key, model);
+      castShadow(model);
     }
     return bodies.get(key);
+  }
+
+
+  if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+    window.parent.GGGTestCheats?.register(window, {
+      heal: ["Restore HP", () => {
+        if (!(world && playing)) throw new Error("Start a run first.");
+        if (client) throw new Error("Start a solo run first.");
+        world.player.hp = maxHealth(world);
+      }],
+    }, () => {
+      if (!client && world && playing) world.player.hp = maxHealth(world);
+    });
   }
 
   let world;
@@ -255,9 +458,13 @@ function boot() {
   let storageAvailable = true;
   let yaw = 0;
   let followHeight = 3.7;
+  let camDist = 6.7;
+  let camDistCur = 6.7;
   let time = 0;
   let accumulator = 0;
   let drag;
+  let clickStart = null;
+  let clickTarget = null;
   const tick = 1 / 60;
   const keys = new Set();
   const pressed = new Set();
@@ -276,7 +483,11 @@ function boot() {
     try {
       localStorage.setItem(saveKey, JSON.stringify({
         race: world.race, chapter: world.chapter, carried: world.carried, bank: world.bank, gear: world.gear,
-        piles: world.piles, chronicle: chronicleSave(world)
+        piles: world.piles, chronicle: chronicleSave(world),
+        professions: professionsSave(world),
+        talents: talentsSave(world),
+        wilderness: wildernessSave(world),
+        activities: activitiesSave(world), waypoint: trackedPlace?.id
       }));
     } catch {
       storageAvailable = false;
@@ -299,16 +510,30 @@ function boot() {
     try {
       const nextWorld = online ? await client.join(race) : createWorld(race, progress);
       race = nextWorld.race;
-      if (!heroes.has(race)) heroes.set(race, buildModel('gg-race-' + race));
+      if (!heroes.has(race)) {
+        heroes.set(race, buildModel('gg-race-' + race));
+        castShadow(heroes.get(race));
+      }
       for (const index of nextWorld.enemies.keys()) {
         enemyModel(encounterIndex(nextWorld), index);
       }
       world = nextWorld;
-      if (!online) attachChronicle(world, progress?.chronicle);
+      if (!online) world.onDamage = showDamage;
+      foeHp.clear();
+      trackedPlace = online ? null : atlasPlaces.find(place => place.id === progress?.waypoint) ?? null;
+      selectedPlace = trackedPlace;
+      if (!online) {
+        attachChronicle(world, progress?.chronicle);
+        attachProfessions(world, progress?.professions);
+        attachTalents(world, progress?.talents);
+        attachWilderness(world, progress?.wilderness);
+        attachActivities(world, progress?.activities);
+      }
       if (world.chronicle) {
         skyPhase = world.chronicle.phase || 0;
         spores.hidden = !world.chronicle.rain;
-        byId('weather').textContent = spores.hidden ? 'Clear' : 'Spores';
+        const weatherBtn = byId('weather');
+        if (weatherBtn) weatherBtn.textContent = spores.hidden ? 'Clear' : 'Spores';
         applySky();
       }
       panel = '';
@@ -318,6 +543,8 @@ function boot() {
       playing = true;
       yaw = 0;
       followHeight = 3.7;
+      camDist = 6.7;
+      camDistCur = 6.7;
       title.hidden = true;
       hud.hidden = false;
       saveProgress();
@@ -337,6 +564,11 @@ function boot() {
     playing = false;
     panel = '';
     panelStamp = '';
+    clickTarget = null;
+    clickFade = 0;
+    trackedPlace = null;
+    selectedPlace = null;
+    clickDisc.setEnabled(false);
     byId('overlay').hidden = true;
     keys.clear();
     pressed.clear();
@@ -359,7 +591,10 @@ function boot() {
     const save = getSave();
     if (save) start(save.race, save, true);
   });
-  const panelKeys = { KeyJ: 'journal', KeyH: 'help', KeyI: 'hero', KeyN: 'codex', KeyG: 'services', KeyP: 'pause', KeyM: 'map' };
+  const panelKeys = {
+    KeyJ: 'journal', KeyH: 'help', KeyI: 'hero', KeyN: 'codex', KeyG: 'services',
+    KeyP: 'pause', KeyM: 'map', KeyX: 'skills', KeyY: 'talents', KeyU: 'activities'
+  };
   byId('menu').addEventListener('click', () => {
     panel = panel === 'pause' ? '' : 'pause';
     panelStamp = '';
@@ -370,12 +605,12 @@ function boot() {
       panelStamp = '';
     });
   }
-  byId('hour').addEventListener('click', () => {
+  byId('hour')?.addEventListener('click', () => {
     skyPhase = (skyPhase + 1) % phases.length;
     applySky();
   });
-  byId('weather').addEventListener('click', toggleRain);
-  byId('mute').addEventListener('click', () => {
+  byId('weather')?.addEventListener('click', toggleRain);
+  byId('mute')?.addEventListener('click', () => {
     byId('mute').textContent = audio.toggle() ? 'Sound off' : 'Sound';
   });
   byId('overlay-actions').addEventListener('click', event => {
@@ -397,7 +632,9 @@ function boot() {
     else if (act === 'save') {
       saveProgress();
       world.notice = storageAvailable ? 'Chronicle saved in this browser.' : 'This browser could not store the chronicle.';
-    } else if (act.startsWith('travel:')) travelTo(world, act.slice(7));
+    } else if (act.startsWith('travel:')) {
+      if (travelTo(world, act.slice(7))) panel = '';
+    } else if (act === 'clear-waypoint') trackedPlace = null;
     else if (act.startsWith('deposit:')) {
       const id = act.slice(8);
       const count = transferBank(world.carried, world.bank, id);
@@ -413,18 +650,66 @@ function boot() {
       const id = act.slice(5);
       const price = sellItem(world.carried, id);
       world.notice = price ? 'Sold ' + items[id].name + ' for +' + price + ' moonstone.' : 'Nothing to sell.';
+    } else if (act.startsWith('craft:')) {
+      craftRecipe(world, act.slice(6));
+      checkAchievements(world);
+    } else if (act.startsWith('elixir:')) {
+      useElixir(world, act.slice(7), maxHealth);
+    } else if (act.startsWith('talent:')) {
+      spendTalent(world, act.slice(7));
+    } else if (act === 'respec') {
+      respecTalents(world);
+    } else if (act === 'slayer') {
+      assignSlayerTask(world);
+    } else if (act.startsWith('dungeon:')) {
+      if (startDungeon(world, act.slice(8), true)) panel = '';
+    } else if (act === 'clue-claim') {
+      claimClue(world);
+    } else if (act === 'clue-dig') {
+      digClue(world);
+      checkAchievements(world);
+    } else if (act.startsWith('contract:')) {
+      completeContract(world, act.slice(9));
+      checkAchievements(world);
+    } else if (act.startsWith('title:')) {
+      setTitle(world, act.slice(6));
+    } else if (act === 'world-event') {
+      triggerWorldEvent(world);
+    } else if (act.startsWith('open:')) {
+      panel = act.slice(5);
+      panelStamp = '';
+      return;
+    } else if (act === 'toggle-sky') {
+      skyPhase = (skyPhase + 1) % phases.length;
+      applySky();
+    } else if (act === 'toggle-weather') {
+      toggleRain();
+    } else if (act === 'toggle-sound') {
+      const muted = audio.toggle();
+      const muteBtn = byId('mute');
+      if (muteBtn) muteBtn.textContent = muted ? 'Sound off' : 'Sound';
     }
     else if (!online) useService(world, act);
     if (!online) saveProgress();
     panelStamp = '';
   });
   window.addEventListener('keydown', event => {
-    if (!playing) return;
+    if (!playing || (event.target instanceof HTMLSelectElement && event.code !== 'Escape')) return;
     if (event.code === 'Escape' || panelKeys[event.code]) {
       event.preventDefault();
+      if (event.repeat) return;
       const next = event.code === 'Escape' ? (panel ? '' : 'pause') : panelKeys[event.code];
       panel = panel === next ? '' : next;
       panelStamp = '';
+      return;
+    }
+    if (event.code === 'KeyV' && !event.repeat) {
+      event.preventDefault();
+      highFx = !highFx;
+      try {
+        updateSites.fx?.setHigh(highFx);
+      } catch {}
+      if (typeof world !== 'undefined' && world) world.notice = highFx ? 'Cinematic light on.' : 'Performance light on.';
       return;
     }
     if (event.code === 'KeyL' || event.code === 'KeyK') {
@@ -465,15 +750,40 @@ function boot() {
     if (!playing || drag) return;
     canvas.setPointerCapture(event.pointerId);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (event.button === 0 && event.isPrimary) {
+      clickStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    }
   });
   canvas.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return;
+    if (clickStart?.id === event.pointerId) {
+      const threshold = event.pointerType === 'mouse' ? 9 : 14;
+      if (Math.hypot(event.clientX - clickStart.x, event.clientY - clickStart.y) < threshold) return;
+      clickStart = null;
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      return;
+    }
     yaw -= (event.clientX - drag.x) * .009;
     followHeight = Math.max(2.4, Math.min(8, followHeight + (event.clientY - drag.y) * .025));
     drag.x = event.clientX;
     drag.y = event.clientY;
   });
+  canvas.addEventListener('pointerup', event => {
+    if (clickStart && event.pointerId === clickStart.id && event.button === 0) {
+      const moved = Math.hypot(event.clientX - clickStart.x, event.clientY - clickStart.y);
+      const touch = event.pointerType !== 'mouse';
+      if (moved < (touch ? 14 : 9)) handleClick(event.clientX, event.clientY, touch);
+    }
+    clickStart = null;
+  });
+  canvas.addEventListener('pointercancel', () => { clickStart = null; });
   canvas.addEventListener('lostpointercapture', () => { drag = null; });
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    if (!playing) return;
+    camDist = Math.max(0, Math.min(13, camDist + event.deltaY * .01));
+  }, { passive: false });
   window.addEventListener('resize', () => engine.resize());
 
   function tickWorld() {
@@ -493,23 +803,83 @@ function boot() {
       else if (entry.id === 'special') rawSpecial = true;
       else if (!skillCast) skillCast = entry.id;
     }
+    if (horizontal || vertical) clickTarget = null;
+    let clickAttack = false;
+    let aimedEnemy;
+    let clickInteract = false;
+    let moveX = -horizontal * Math.cos(yaw) + vertical * Math.sin(yaw);
+    let moveZ = horizontal * Math.sin(yaw) + vertical * Math.cos(yaw);
+    if (clickTarget && !horizontal && !vertical && !world.player.dodge) {
+      const live = liveClickTarget();
+      if (!live) clickTarget = null;
+      else {
+        const site = live.source === 'shrine' && !world.active ? chapters[encounterIndex(world)] : null;
+        const destination = site || live;
+        const dx = destination.x - world.player.x;
+        const dz = destination.z - world.player.z;
+        const dist = Math.hypot(dx, dz);
+        if (distance(world.player, live) > clickRange) clickTarget = null;
+        else if (live.kind === 'enemy') {
+          const stopAt = site ? 3.5 : races[world.race].range - .2;
+          if (site && dist <= stopAt) {
+            clickInteract = true;
+          } else if (!site && dist <= stopAt && !isSafe(world.player)) {
+            clickAttack = true;
+            aimedEnemy = live.enemy;
+          } else if (dist > .05) {
+            moveX = dx / dist;
+            moveZ = dz / dist;
+          }
+        } else if (dist <= (live.kind === 'move' ? .8 : 2.1)) {
+          if (live.kind === 'move') clickTarget = null;
+          else {
+            clickInteract = true;
+            clickTarget = null;
+          }
+        } else {
+          moveX = dx / dist;
+          moveZ = dz / dist;
+        }
+      }
+    }
     const raw = {
-      x: -horizontal * Math.cos(yaw) + vertical * Math.sin(yaw),
-      z: horizontal * Math.sin(yaw) + vertical * Math.cos(yaw),
-      attack: keys.has('Space') || pressed.has('Space') || rawStrike,
+      x: moveX,
+      z: moveZ,
+      attack: keys.has('Space') || pressed.has('Space') || rawStrike || clickAttack,
       special: pressed.has('KeyQ') || rawSpecial,
       skill: skillCast,
-      interact: pressed.has('KeyE'), bank: pressed.has('KeyB'), withdraw: pressed.has('KeyR'), craft: pressed.has('KeyC'), dodge: pressed.has('ShiftLeft') || pressed.has('ShiftRight')
+      interact: pressed.has('KeyE') || clickInteract, bank: pressed.has('KeyB'), withdraw: pressed.has('KeyR'), craft: pressed.has('KeyC'), dodge: pressed.has('ShiftLeft') || pressed.has('ShiftRight')
     };
     const before = world.chronicle ? chronicleBefore(world) : null;
-    const input = before ? chronicleInput(world, raw) : raw;
+    let adjustedRaw = raw;
+    if (!online && raw.interact) {
+      const hasPile = world.piles.some(pile => distance(pile, world.player) <= 3);
+      const site = chapters[world.chapter] ?? (world.complete ? chapters.find(shrine => distance(world.player, shrine) <= 4) : null);
+      const atShrine = Boolean(site && !isSafe(world.player) && distance(world.player, site) <= 4);
+      if (!hasPile && !atShrine) {
+        const portal = !world.active && !world.dungeon?.active && DUNGEONS.find(d => distance(world.player, d) <= 8);
+        if (portal && startDungeon(world, portal.id, false)) {
+          adjustedRaw = { ...raw, interact: false };
+        } else if (atClueSpot(world) && digClue(world)) {
+          adjustedRaw = { ...raw, interact: false };
+        } else {
+          const node = nearestNode(world.player.x, world.player.z, 5.5);
+          if (node) {
+            gatherNode(world, node.id);
+            adjustedRaw = { ...raw, interact: false };
+          }
+        }
+      }
+    }
+    const input = before ? chronicleInput(world, adjustedRaw) : adjustedRaw;
     if (online) {
       if (pressed.has('KeyT')) {
         target = target ? undefined : world.peers
           .filter(peer => canFight(world.player, peer) && distance(world.player, peer) <= 18)
           .sort((a, b) => distance(world.player, a) - distance(world.player, b))[0]?.id;
       }
-      client.tick({ ...input, target }, next => {
+      client.tick({ ...input, target, enemyIndex: aimedEnemy ? clickTarget?.index : undefined,
+        enemyEncounter: aimedEnemy ? clickTarget?.encounter : undefined }, next => {
         if (!playing) return;
         world = next;
         if (target && !world.peers.some(peer => peer.id === target && canFight(world.player, peer))) target = undefined;
@@ -522,10 +892,16 @@ function boot() {
       pressed.clear();
       return;
     }
-    stepWorld(world, input, tick);
+    input.aimedEnemy = aimedEnemy;
+    stepProfessions(world, tick);
+    stepWorld(world, input, tick, false, Boolean((window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))));
+    stepWilderness(world, tick);
+    stepDungeon(world, tick);
+    checkAchievements(world);
     if (before) chronicleAfter(world, before, tick, input);
+    if (previousPlayer !== world.player) clickTarget = null;
     if (chapter !== world.chapter || hunt !== world.hunt || previousPlayer !== world.player || previousPileCount !== world.piles.length ||
-        input.bank || input.withdraw || input.craft || world.chronicle && world.chronicle.revision !== revision) saveProgress();
+        input.bank || input.withdraw || input.craft || raw.interact || world.chronicle && world.chronicle.revision !== revision) saveProgress();
     pressed.clear();
   }
 
@@ -544,7 +920,7 @@ function boot() {
     ensureShadow(model, extras.shadow || 1);
     const baseScale = extras.scale || 1;
     const hurtPulse = actor.hurt > 0 ? 1 + Math.min(.1, actor.hurt * .3) : 1;
-    model.root.position.set(x, heightAt(x, z) + (extras.bob || 0), z);
+    model.root.position.set(x, heightAt(x, z) + (extras.bob || 0) + (extras.lift || 0), z);
     model.root.rotation.y = actor.yaw;
     model.root.scaling.setAll(baseScale * hurtPulse);
     let state = animState.get(model);
@@ -584,14 +960,23 @@ function boot() {
       world.carried.moonstone, world.carried.fang, world.carried.blade, world.carried.crown, world.carried.relic,
       world.carried.hide, world.carried.plate, world.carried.mail, world.carried.ring, world.carried.amulet, world.carried.charm,
       world.bank.moonstone, world.bank.fang, world.bank.blade, world.bank.crown, world.bank.relic,
-      world.gear?.weapon, world.gear?.armor, world.gear?.jewelry].join('|');
+      world.gear?.weapon, world.gear?.armor, world.gear?.jewelry,
+      world.professions?.gathered, world.professions?.crafted,
+      world.talents ? JSON.stringify(world.talents.ranks) : '',
+      world.wilderness?.slayer?.done, world.wilderness?.slayerCompleted, world.wilderness?.event?.id,
+      world.activities?.achievements?.length, world.activities?.title, world.activities?.cluesSolved, world.activities?.clue?.step, world.activities?.dungeonClears].join('|');
     if (stamp === panelStamp) {
       overlay.hidden = false;
       return;
     }
     panelStamp = stamp;
     overlay.hidden = false;
-    const titles = { pause: 'Menu', map: 'Waystones', journal: 'Journal', hero: 'Hero', codex: 'Codex', help: 'Help', services: 'Town services' };
+    overlay.dataset.panel = panel;
+    const titles = {
+      pause: 'Menu', map: 'MoonRock Atlas', journal: 'Journal', hero: 'Hero',
+      codex: 'Codex', help: 'Help', services: 'Town services',
+      skills: 'Skills & Crafting', talents: 'Talent Trees', activities: 'World Activities'
+    };
     byId('overlay-title').textContent = titles[panel] || 'MoonRock';
     const body = byId('overlay-body');
     const actions = byId('overlay-actions');
@@ -599,6 +984,11 @@ function boot() {
     actions.replaceChildren();
     const para = text => {
       const node = document.createElement('p');
+      node.textContent = text;
+      body.append(node);
+    };
+    const heading = text => {
+      const node = document.createElement('h3');
       node.textContent = text;
       body.append(node);
     };
@@ -611,7 +1001,15 @@ function boot() {
     };
     act('close', 'Close');
     if (panel === 'pause') {
-      para(online ? 'Leave the realm from inside a town. Outside a ward, the road keeps whatever you carried.' : 'The chronicle is stored in this browser.');
+      para(online ? 'Leave the realm from inside a town. Outside a ward, the road keeps whatever you carried.' : 'The chronicle is stored in this browser. Panels: Journal (J), Town (G), Waystones (M), Codex (N), Help (H), Sky (L), Weather (K).');
+      act('open:journal', 'Journal');
+      act('open:services', 'Town');
+      act('open:map', 'Atlas');
+      act('open:codex', 'Codex');
+      act('open:help', 'Help');
+      act('toggle-sky', 'Sky: ' + phases[skyPhase].name);
+      act('toggle-weather', 'Weather: ' + (spores.hidden ? 'Clear' : 'Spores'));
+      act('toggle-sound', 'Sound: ' + (audio.muted ? 'Off' : 'On'));
       if (!online) act('save', 'Save now');
       act('title', online ? 'Leave realm' : 'Title menu');
       if (!online) act('wipe', 'Erase character');
@@ -626,6 +1024,8 @@ function boot() {
     } else if (panel === 'journal') {
       for (const row of journalEntries(world)) para(row.title + ' — ' + row.detail);
     } else if (panel === 'hero') {
+      const titleEntry = TITLES.find(t => t.id === world.activities?.title && t.id !== 'none');
+      if (titleEntry) para('Title: ' + titleEntry.name + ' · Talent points available: ' + availableTalentPoints(world));
       for (const line of heroLines(world)) para(line);
       para('Equip gear from the pack. Equipped pieces show on your body and stay through death.');
       for (const slot of slots) {
@@ -645,24 +1045,146 @@ function boot() {
         for (const id of Object.keys(items)) {
           if (world.carried[id]) act('deposit:' + id, 'Deposit ' + items[id].name);
           if (world.bank[id]) act('withdraw:' + id, 'Withdraw ' + items[id].name);
-          if (world.carried[id] && items[id].value) act('sell:' + id, 'Sell ' + items[id].name + ' +' + items[id].value);
+          if (world.carried[id] && id !== 'moonstone' && itemWorth(id) > 0) act('sell:' + id, 'Sell ' + items[id].name + ' +' + itemWorth(id));
         }
       }
     } else if (panel === 'codex') {
       for (const entry of codexEntries(world)) para((entry.unlocked ? '' : 'Sealed · ') + entry.title + ' — ' + entry.detail);
     } else if (panel === 'map') {
-      para('Cyan rings are town wards. Gold is the shrine in front of you. Amber dots are wild landmarks. A red dot is Nix’s mark.');
-      if (!chronicle) para('Waystone travel belongs to the single-player chronicle.');
-      else if (!townAt(world.player)) para('Step into a town. The waystones answer there.');
-      else {
-        const places = destinations(world);
-        if (!places.length) para('Visit another town, or clear a shrine, and the stones will know the way.');
-        for (const place of places) act('travel:' + place.id, place.label);
+      const objective = guideTarget(world);
+      body.append(createAtlasPanel({
+        player: world.player, chapter: encounterIndex(world), markers: atlasMarkers(world), waypoint: trackedPlace,
+        selected: selectedPlace ?? trackedPlace ?? atlasPlaces.find(place => place.x === objective?.x && place.z === objective?.z),
+        onSelect: place => { selectedPlace = place; },
+        onTrack: place => {
+          trackedPlace = place;
+          saveProgress();
+          panel = '';
+          overlay.hidden = true;
+          canvas.focus();
+        }
+      }));
+      if (trackedPlace) act('clear-waypoint', 'Clear waypoint');
+      if (chronicle) {
+        heading('Waystone travel');
+        if (world.active || world.dungeon?.active) para('Finish the fight before you take a waystone.');
+        else if (!townAt(world.player)) para('Use waystones from inside a warded town.');
+        else {
+          const places = destinations(world);
+          if (!places.length) para('Visit another town, or clear a shrine, and the stones will know the way.');
+          for (const place of places) act('travel:' + place.id, place.label);
+        }
       }
     } else if (panel === 'services') {
       if (!chronicle) para('Mounts, meals, and Nix’s mark live in the single-player chronicle. The realm shares the fights, the loot, and the bank.');
       else if (!townAt(world.player)) para('Step into a warded town. The services answer there.');
       else for (const service of serviceList(world)) act(service.id, service.label);
+    } else if (panel === 'skills') {
+      if (!world.professions) para('Artisan skills belong to the single-player chronicle.');
+      else {
+        para(`Total Skill Level: ${totalLevel(world.professions)} · Gathered: ${world.professions.gathered} · Crafted: ${world.professions.crafted}`);
+        heading('8 MoonRock Skills');
+        const grid = document.createElement('div');
+        grid.className = 'sheet-grid';
+        for (const s of skillSummary(world)) {
+          const card = document.createElement('div');
+          card.className = 'sheet-card';
+          card.innerHTML = `<strong>${s.icon} ${s.name} · Lv ${s.level}/99</strong><small>${s.xp} XP${s.level < 99 ? ` (next at ${s.next})` : ' (MAX)'}</small>`;
+          grid.append(card);
+        }
+        body.append(grid);
+        heading('Materials Bag');
+        const matLines = Object.entries(world.professions.bag)
+          .filter(([, count]) => count > 0)
+          .map(([id, count]) => `${MATERIALS[id]?.name || id} ×${count}`);
+        para(matLines.length ? matLines.join(', ') : 'Empty — gather ore veins, harvest trees, fish ponds, or pick herbs across MoonRock with E.');
+        for (const [id, count] of Object.entries(world.professions.bag)) {
+          if (count > 0 && MATERIALS[id]?.kind === 'elixir') {
+            act('elixir:' + id, 'Use ' + MATERIALS[id].name + ' (' + count + ')');
+          }
+        }
+        heading('Crafting, Smithing, Cooking & Alchemy');
+        for (const recipe of RECIPES) {
+          const reqs = Object.entries(recipe.inputs).map(([m, q]) => `${q}× ${MATERIALS[m]?.name || m}`).join(' + ');
+          const ready = canCraft(world, recipe);
+          para(`${ready ? '✓ ' : ''}${recipe.name} (${recipe.skill} Lv ${recipe.reqLevel}${recipe.townOnly ? ', town' : ''}) — Needs: ${reqs}`);
+          act('craft:' + recipe.id, (ready ? 'Craft: ' : 'Need: ') + recipe.name);
+        }
+      }
+    } else if (panel === 'talents') {
+      if (!world.talents) para('Talent trees belong to the single-player chronicle.');
+      else {
+        const pts = availableTalentPoints(world);
+        para(`Available Talent Points: ${pts} (earn more from Renown, Shrines, and Grandmaster Achievements).`);
+        for (const tree of TALENT_TREES) {
+          heading(`${tree.name} — ${tree.blurb}`);
+          const grid = document.createElement('div');
+          grid.className = 'sheet-grid';
+          for (const t of tree.talents) {
+            const rank = world.talents.ranks[t.id] || 0;
+            const card = document.createElement('div');
+            card.className = 'sheet-card' + (rank > 0 ? ' done' : '');
+            card.innerHTML = `<strong>${t.name} (${rank}/${t.maxRank})</strong><small>${t.desc}</small>`;
+            grid.append(card);
+            if (rank < t.maxRank) act('talent:' + t.id, `${t.name} +1 (${rank}/${t.maxRank})`);
+          }
+          body.append(grid);
+        }
+        if (townAt(world.player)) act('respec', 'Reset all talents (free in town)');
+      }
+    } else if (panel === 'activities') {
+      if (!world.activities || !world.wilderness) para('Activities belong to the single-player chronicle.');
+      else {
+        const ev = world.wilderness.event;
+        heading('Active World Event');
+        para(ev ? `${ev.name}: ${ev.desc}${ev.goalKills ? ` (${ev.progress}/${ev.goalKills})` : ''} — ${Math.ceil(ev.remaining)}s remaining` : 'No event active.');
+        act('world-event', 'Rotate World Event');
+
+        heading('Slayer Task');
+        const sl = world.wilderness.slayer;
+        para(sl ? `Slay ${sl.label}: ${sl.done}/${sl.count} (+${sl.reward} moonstone, +${sl.xp} Slayer XP)` : `No active task (${world.wilderness.slayerCompleted} completed).`);
+        act('slayer', sl ? 'Check Slayer Task' : 'Take Slayer Task');
+
+        heading('Wave Dungeons (3 Waves + Boss)');
+        for (const dg of DUNGEONS) {
+          para(`${dg.name} (${dg.x}, ${dg.z}): ${dg.desc} Reward: +${dg.rewardMoonstone} moonstone & ${items[dg.rewardItem]?.name || 'gear'}.`);
+          act('dungeon:' + dg.id, 'Enter ' + dg.name);
+        }
+
+        heading('RuneScape Clue Scroll (Treasure Trail)');
+        const clue = currentClueTarget(world);
+        if (clue) {
+          para(`Step ${clue.step + 1}/2: ${clue.riddle} (${Math.ceil(distance(world.player, clue))}m away)`);
+          if (atClueSpot(world)) act('clue-dig', 'Dig Treasure Spot!');
+        } else {
+          para(`Clues solved: ${world.activities.cluesSolved}. Claim a 2-step Treasure Trail for rare gear & moonstone.`);
+          act('clue-claim', 'Claim Clue Scroll');
+        }
+
+        heading('Town Supply Contracts');
+        for (const c of CONTRACTS) {
+          const have = world.professions?.bag?.[c.reqMat] || 0;
+          para(`${c.name}: Deliver ${c.qty}× ${MATERIALS[c.reqMat]?.name} (have ${have}) -> +${c.reward} moonstone & +${c.xp} ${c.skill} XP`);
+          if (townAt(world.player)) act('contract:' + c.id, 'Deliver: ' + c.name);
+        }
+
+        heading(`Achievement Diary (${world.activities.achievements.length}/${ACHIEVEMENTS.length} · ${achievementPoints(world)} pts)`);
+        const aGrid = document.createElement('div');
+        aGrid.className = 'sheet-grid';
+        for (const a of ACHIEVEMENTS) {
+          const done = world.activities.achievements.includes(a.id);
+          const card = document.createElement('div');
+          card.className = 'sheet-card' + (done ? ' done' : '');
+          card.innerHTML = `<strong>${done ? '✓ ' : ''}${a.name} (${a.tier})</strong><small>${a.desc} · ${a.pts} pts</small>`;
+          aGrid.append(card);
+        }
+        body.append(aGrid);
+
+        heading('Earned Character Titles');
+        for (const t of unlockedTitles(world)) {
+          act('title:' + t.id, (world.activities.title === t.id ? '★ ' : '') + t.name);
+        }
+      }
     }
   }
 
@@ -690,28 +1212,46 @@ function boot() {
     } else {
       accumulator = 0;
     }
-    for (const [race, model] of heroes) model.root.setEnabled(playing && race === world.race);
+    for (const [race, model] of heroes) model.root.setEnabled(playing && race === world.race && camDistCur > .6);
     for (const [key, model] of bodies) {
       const [chapter, index] = key.split(':').map(Number);
       const enemy = playing && chapter === encounterIndex(world) && world.enemies[index];
       model.root.setEnabled(Boolean(enemy && (enemy.hp > 0 || enemy.deadFor < 2)));
     }
     for (const ring of warnings) ring.setEnabled(false);
-    updateSites(time, world?.chapter ?? 0, skyPhase);
+    for (const ring of extraWarnings) ring.setEnabled(false);
+    for (const model of wildModels.values()) model.root.setEnabled(false);
+    for (const model of dungeonModels.values()) model.root.setEnabled(false);
+    updateSites(time, world?.chapter ?? 0, skyPhase, world);
     const skyMix = 1 - Math.exp(-dt * 2.5);
     const skyTarget = phases[skyPhase];
+    const regionAir = (playing && world?.player ? REGION_AIR[regionOf(world.player.x, world.player.z).id] : null) || REGION_AIR.vale;
+    const airTint = regionAir.tint;
+    const airK = airTint ? .45 : 0;
+    const fogT = {
+      r: skyTarget.fog.r + ((airTint ? airTint[0] : 0) - skyTarget.fog.r) * airK,
+      g: skyTarget.fog.g + ((airTint ? airTint[1] : 0) - skyTarget.fog.g) * airK,
+      b: skyTarget.fog.b + ((airTint ? airTint[2] : 0) - skyTarget.fog.b) * airK
+    };
+    const hemiT = skyTarget.hemi * regionAir.hemi;
+    if (scene.fogColor === skyTarget.fog) scene.fogColor = skyTarget.fog.clone();
     scene.clearColor.r += (skyTarget.clear.r - scene.clearColor.r) * skyMix;
     scene.clearColor.g += (skyTarget.clear.g - scene.clearColor.g) * skyMix;
     scene.clearColor.b += (skyTarget.clear.b - scene.clearColor.b) * skyMix;
     scene.clearColor.a += (skyTarget.clear.a - scene.clearColor.a) * skyMix;
-    scene.fogColor.r += (skyTarget.fog.r - scene.fogColor.r) * skyMix;
-    scene.fogColor.g += (skyTarget.fog.g - scene.fogColor.g) * skyMix;
-    scene.fogColor.b += (skyTarget.fog.b - scene.fogColor.b) * skyMix;
-    sky.intensity += (skyTarget.hemi - sky.intensity) * skyMix;
+    scene.fogColor.r += (fogT.r - scene.fogColor.r) * skyMix;
+    scene.fogColor.g += (fogT.g - scene.fogColor.g) * skyMix;
+    scene.fogColor.b += (fogT.b - scene.fogColor.b) * skyMix;
+    sky.intensity += (hemiT - sky.intensity) * skyMix;
     sun.intensity += (skyTarget.sun - sun.intensity) * skyMix;
     if (flashT > 0) {
       flashT = Math.max(0, flashT - dt * 1.8);
       flashEl.style.opacity = flashT.toFixed(3);
+      if (!flashT && flashEl.style.background) flashEl.style.background = '';
+    }
+    if (zoneEl) {
+      if (zoneT > 0) zoneT = Math.max(0, zoneT - dt);
+      zoneEl.style.opacity = zoneT > 0 ? Math.min(1, zoneT).toFixed(3) : 0;
     }
     for (const slot of floaters) {
       if (slot.life <= 0 || !playing) {
@@ -720,15 +1260,16 @@ function boot() {
         continue;
       }
       slot.life -= dt;
-      const point = projectToScreen(slot.x, slot.y + (.9 - slot.life) * 1.4, slot.z);
+      const age = 1 - slot.life / floaterLife;
+      const point = projectToScreen(slot.x, slot.y + age * 1.45, slot.z);
       if (!point) {
         slot.el.style.display = 'none';
         continue;
       }
       slot.el.style.display = 'block';
-      slot.el.style.left = point.x + 'px';
+      slot.el.style.left = point.x + slot.drift * age + 'px';
       slot.el.style.top = point.y + 'px';
-      slot.el.style.opacity = Math.max(0, slot.life / .9).toFixed(2);
+      slot.el.style.opacity = Math.min(1, Math.max(0, slot.life / .4)).toFixed(2);
     }
     const currentPeers = new Map(playing ? world.peers?.map(peer => [peer.id, peer]) : []);
     for (const [id, model] of peers) {
@@ -759,15 +1300,16 @@ function boot() {
       bundle.position.y = heightAt(pile.x, pile.z) + .38 + Math.sin(time * 3 + pile.x) * .07;
     }
 
+    enemyHitAreas.length = 0;
     if (playing) {
       const { player } = world;
-      const marks = world.chronicle?.mark?.hp > 0 ? [{ x: world.chronicle.mark.x, z: world.chronicle.mark.z, color: '#ff6b4a', boss: true }] : [];
-      drawAtlas(player, encounterIndex(world), marks);
+      drawAtlas(player, encounterIndex(world), atlasMarkers(world), trackedPlace);
       const marked = world.chronicle?.mark;
       markModel.root.setEnabled(Boolean(marked?.hp > 0));
       if (marked?.hp > 0) {
         const markAction = marked.hurt ? 'hurt' : marked.moving ? 'move' : marked.windup > 0 ? 'attack' : 'idle';
-        pose(markModel, marked, markAction, marked.windup > 0 ? .85 - marked.windup : time, dt, { shadow: 1.2 });
+        const view = pose(markModel, marked, markAction, marked.windup > 0 ? .85 - marked.windup : time, dt, { shadow: 1.2 });
+        if (!world.active) addEnemyHitArea(marked, view, 1, 'mark');
       }
       const kit = races[world.race];
       const specialAnimation = world.race === 'elf' ? 'cast_spell' : world.race === 'dwarf' ? 'attack_heavy' : 'attack_up';
@@ -781,8 +1323,26 @@ function boot() {
       const attackPhase = player.attack > 0 ? 1 - player.attack / .48 : player.dodge > 0 ? 1 - player.dodge / .24 : undefined;
       const view = pose(hero, player, action, player.dodge ? .24 - player.dodge : player.attack ? .48 - player.attack : time, dt, {
         bob: mountBob,
+        lift: world.mount ? 1 : 0,
         anim: { cls: heroCls, race: world.race, phase: attackPhase }
       });
+      const mountId = world.chronicle?.mount;
+      const mountDef = mountId ? mounts[mountId] : null;
+      if ((mountDef?.model || null) !== mountKind) {
+        if (mountModel) mountModel.root.dispose();
+        mountModel = mountDef ? buildModel(mountDef.model) : null;
+        if (mountModel) {
+          ensureShadow(mountModel, 1.6);
+          castShadow(mountModel);
+        }
+        mountKind = mountDef?.model || null;
+      }
+      if (mountModel) {
+        mountModel.root.setEnabled(camDistCur > .6);
+        mountModel.root.position.set(view.x, heightAt(view.x, view.z), view.z);
+        mountModel.root.rotation.y = player.yaw;
+        mountModel.animate(time, player.moving ? 'move' : player.dodge ? 'dodge' : player.hurt ? 'hurt' : 'idle');
+      }
       for (const [index, enemy] of world.enemies.entries()) {
         if (!enemy.hp && enemy.deadFor >= 2) continue;
         const action = enemyAction(enemy.id, enemy);
@@ -792,6 +1352,7 @@ function boot() {
         if (model.setGear) model.setGear(enemyGear(enemy));
         const kindScale = enemyKinds[enemy.id]?.scale || 1;
         const enemyView = pose(model, enemy, action, phase, dt, { scale: kindScale, shadow: kindScale });
+        addEnemyHitArea(enemy, enemyView, kindScale, 'shrine', index, encounterIndex(world));
         if (!enemy.hp && enemy.deadFor > .45) {
           const sink = Math.min(1.1, (enemy.deadFor - .45) * 1.15);
           model.root.position.y -= sink;
@@ -804,12 +1365,52 @@ function boot() {
           ring.scaling.set((enemy.reach + .25) * pulse, 1, (enemy.reach + .25) * pulse);
           ring.setEnabled(true);
         }
-        const foeKey = encounterIndex(world) + ':' + index;
-        const was = foeHp.get(foeKey);
-        if (was !== undefined && enemy.hp < was && enemy.hp > 0) {
-          spawnFloater(enemyView.x, heightAt(enemyView.x, enemyView.z) + 1.7, enemyView.z, '' + Math.max(1, Math.ceil(was - enemy.hp)), false);
+        if (online) {
+          const foeKey = encounterIndex(world) + ':' + index;
+          const was = foeHp.get(foeKey);
+          if (was !== undefined && enemy.hp < was) showDamage(enemy, was - enemy.hp, false, false);
+          foeHp.set(foeKey, enemy.hp);
         }
-        foeHp.set(foeKey, enemy.hp);
+      }
+
+      // Render nearby roaming wild creatures, World Bosses, and active Dungeon enemies
+      let warnIdx = 0;
+      const renderExtra = (pool, keyPrefix, list, source) => {
+        for (let i = 0; i < list.length; i++) {
+          const enemy = list[i];
+          if (!enemy.hp && enemy.deadFor >= 2) continue;
+          const action = enemyAction(enemy.id, enemy);
+          const phase = !enemy.hp ? enemy.deadFor : enemy.windup > 0 ? .85 - enemy.windup : time + i;
+          const key = keyPrefix + (enemy.uid || i);
+          const model = pooledModel(pool, key, enemy);
+          model.root.setEnabled(true);
+          if (model.setGear) model.setGear(enemyGear(enemy));
+          const kindScale = enemy.scale || enemyKinds[enemy.id]?.scale || 1;
+          const enemyView = pose(model, enemy, action, phase, dt, { scale: kindScale, shadow: kindScale });
+          addEnemyHitArea(enemy, enemyView, kindScale, source, i);
+          if (!enemy.hp && enemy.deadFor > .45) {
+            const sink = Math.min(1.1, (enemy.deadFor - .45) * 1.15);
+            model.root.position.y -= sink;
+            model.root.scaling.setAll(Math.max(.28, kindScale * (1 - sink * .45)));
+          }
+          if (enemy.hp > 0 && enemy.windup > 0 && warnIdx < extraWarnings.length) {
+            const ring = extraWarnings[warnIdx++];
+            ring.position.set(enemyView.x, heightAt(enemyView.x, enemyView.z) + .15, enemyView.z);
+            const pulse = 1 + Math.sin(time * 18) * .08;
+            ring.scaling.set((enemy.reach + .25) * pulse, 1, (enemy.reach + .25) * pulse);
+            ring.setEnabled(true);
+          }
+        }
+      };
+      if (world.wilderness?.foes) {
+        const nearWild = world.wilderness.foes
+          .filter(f => (f.hp > 0 || f.deadFor < 2) && distance(player, f) <= 95)
+          .sort((a, b) => distance(player, a) - distance(player, b))
+          .slice(0, 12);
+        renderExtra(wildModels, 'w:', nearWild, 'wild');
+      }
+      if (world.dungeon?.active && world.dungeon.enemies?.length) {
+        renderExtra(dungeonModels, 'd:' + world.dungeon.id + ':' + world.dungeon.wave + ':', world.dungeon.enemies, 'dungeon');
       }
       camBob += ((player.moving ? .12 : 0) - camBob) * Math.min(1, dt * 6);
       shakeT = Math.max(0, shakeT - dt * 2.4);
@@ -818,8 +1419,15 @@ function boot() {
       const shakeY = shake > 0 ? (Math.random() - .5) * shake : 0;
       const altitude = heightAt(view.x, view.z);
       const camHeight = followHeight + camBob * Math.sin(time * 9) + mountBob;
-      camera.position.set(view.x - Math.sin(yaw) * 6.7 + shakeX, altitude + camHeight + shakeY, view.z - Math.cos(yaw) * 6.7);
-      camera.setTarget(new Vector3(view.x + Math.sin(yaw) * 2.8, altitude + 1.1 + mountBob * .5, view.z + Math.cos(yaw) * 2.8));
+      camDistCur += (camDist - camDistCur) * Math.min(1, dt * 10);
+      if (camDistCur <= .6) {
+        const eyeLift = mountBob + (world.mount ? 1 : 0);
+        camera.position.set(view.x + Math.sin(yaw) * .4, altitude + 1.62 + eyeLift + shakeY, view.z + Math.cos(yaw) * .4);
+        camera.setTarget(new Vector3(view.x + Math.sin(yaw) * 8, altitude + 1.5 + mountBob * .5, view.z + Math.cos(yaw) * 8));
+      } else {
+        camera.position.set(view.x - Math.sin(yaw) * camDistCur + shakeX, altitude + camHeight + shakeY, view.z - Math.cos(yaw) * camDistCur);
+        camera.setTarget(new Vector3(view.x + Math.sin(yaw) * 2.8, altitude + 1.1 + mountBob * .5, view.z + Math.cos(yaw) * 2.8));
+      }
       if (player.attack > 0) {
         const swing = 1 - player.attack / .48;
         const reach = 1.1 + swing * 1.4;
@@ -856,14 +1464,42 @@ function boot() {
       const site = chapters[encounterIndex(world)];
       const region = regionOf(player.x, player.z);
       label(byId('location'), region.name + ' · ' + (site ? (world.complete ? 'Hunt' : (world.chapter + 1) + '/' + chapters.length) : '4/4'));
+      if (playing && region.id !== zoneRegion) {
+        zoneRegion = region.id;
+        if (zoneNameEl) zoneNameEl.textContent = region.name;
+        if (zoneBlurbEl) zoneBlurbEl.textContent = region.blurb;
+        zoneT = 4;
+      }
       label(quest, site?.name ?? 'Guardian of MoonRock');
       label(hint, !site ? 'Campaign complete. Interact at any shrine to start another hunt.' :
         world.active ? 'Defeat the attackers · ' + remaining + ' remaining' :
         distance(player, site) <= 4 ? site.interaction : site.hint + ' (' + Math.ceil(distance(player, site)) + ' m)');
-      const guide = guideTarget(world);
-      const guideDist = guide ? Math.hypot(guide.x - player.x, guide.z - player.z) : Infinity;
+      const guide = trackedPlace ?? guideTarget(world);
+      const bearing = guide ? waypointBearing(player, guide) : null;
+      const guideDist = bearing?.distance ?? Infinity;
+      navigation.hidden = !bearing || (guideDist <= 5 && !trackedPlace);
+      if (bearing) {
+        label(navigationName, guide.name ?? enemyLabel(guide.id));
+        label(navigationDistance, guideDist <= 5 ? 'Arrived' : `${Math.ceil(guideDist)} m ${bearing.cardinal}`);
+        navigationArrow.style.transform = `rotate(${yaw - bearing.angle}rad)`;
+      }
+      const clickLive = liveClickTarget();
+      const clickFoe = clickLive?.enemy;
+      if (clickFoe) {
+        clickDisc.position.set(clickFoe.x, heightAt(clickFoe.x, clickFoe.z) + .2, clickFoe.z);
+        clickDisc.scaling.set(1.45, 1, 1.45);
+        clickDisc.setEnabled(true);
+        clickFade = .01;
+      } else if (clickFade > 0) {
+        clickFade = Math.max(0, clickFade - dt * 1.4);
+        const s = .6 + (1 - clickFade) * 1.6;
+        clickDisc.scaling.set(s, 1, s);
+        clickDisc.rotation.y = time * 3;
+        clickDisc.setEnabled(clickFade > 0);
+      }
       waypoint.setEnabled(Boolean(guide) && !panel && guideDist > 3.5);
       if (guide) {
+        guidePaint.emissiveColor = trackedPlace ? waypointColor : objectiveColor;
         waypoint.position.set(guide.x, heightAt(guide.x, guide.z) + 2.6 + Math.sin(time * 3) * .25, guide.z);
         waypoint.rotation.y = time * 2;
       }
@@ -872,25 +1508,78 @@ function boot() {
       bar.max = maximum;
       bar.value = Math.max(0, Math.ceil(player.hp));
       bar.classList.toggle('low', player.hp > 0 && player.hp / maximum < .35);
-      label(health, 'Health ' + Math.ceil(player.hp) + ' / ' + maximum);
+      label(health, 'HP ' + Math.ceil(player.hp) + '/' + maximum);
+      const spiritMax = SPIRIT_MAX + talentMods(world).spiritMaxBonus;
       const spiritBar = byId('spirit-bar');
-      spiritBar.max = SPIRIT_MAX;
-      spiritBar.value = Math.max(0, Math.floor(world.spirit ?? SPIRIT_MAX));
-      label(byId('spirit'), 'Spirit ' + Math.max(0, Math.ceil(world.spirit ?? SPIRIT_MAX)) + ' / ' + SPIRIT_MAX);
+      spiritBar.max = spiritMax;
+      spiritBar.value = Math.max(0, Math.floor(world.spirit ?? spiritMax));
+      label(byId('spirit'), 'SP ' + Math.max(0, Math.ceil(world.spirit ?? spiritMax)) + '/' + spiritMax);
       for (const slot of skillSlots) {
         let cd = 0;
         if (slot.entry.id === 'special') cd = player.special;
         else if (slot.skill) cd = world.skillCd?.[slot.entry.id] ?? 0;
-        const afford = !slot.skill || (world.spirit ?? SPIRIT_MAX) >= slot.skill.cost;
+        const afford = !slot.skill || (world.spirit ?? spiritMax) >= slot.skill.cost;
         slot.el.classList.toggle('off', cd > 0 || !afford);
         if (cd > 0) {
           slot.cool.hidden = false;
           slot.cool.textContent = Math.ceil(cd);
         } else slot.cool.hidden = true;
       }
-      label(byId('renown'), world.chronicle ? 'Renown ' + world.chronicle.level : (online ? 'Shared realm' : ''));
-      label(byId('side'), sideGoal(world));
-      label(byId('prompt'), promptFor(world));
+      const buffsEl = byId('buffs');
+      if (buffsEl) {
+        const list = [];
+        if (player.ward?.hp > 0) list.push('🛡️ Ward ' + Math.ceil(player.ward.hp) + ' (' + Math.ceil(player.ward.t) + 's)');
+        if (player.rally > 0) list.push('📯 Rally ' + Math.ceil(player.rally) + 's');
+        if (player.riposte > 0) list.push('⚔️ Riposte ' + Math.ceil(player.riposte) + 's');
+        if (world.chronicle?.meal > 0) list.push('🍲 Meal ' + Math.ceil(world.chronicle.meal) + 's');
+        if (world.professions?.buffs?.spirit > 0) list.push('💧 Spirit ' + Math.ceil(world.professions.buffs.spirit) + 's');
+        if (world.professions?.buffs?.fury > 0) list.push('🔥 Fury ' + Math.ceil(world.professions.buffs.fury) + 's');
+        if (world.professions?.buffs?.feast > 0) list.push('🐟 Feast ' + Math.ceil(world.professions.buffs.feast) + 's');
+        buffsEl.replaceChildren(...list.map(text => {
+          const span = document.createElement('span');
+          span.className = 'buff';
+          span.textContent = text;
+          return span;
+        }));
+      }
+      const focusFoe = clickFoe ||
+        (world.active && bossOf(world.enemies)) ||
+        (world.dungeon?.active && bossOf(world.dungeon.enemies)) ||
+        nearestEngagedFoe(world) ||
+        (world.active ? world.enemies : world.dungeon?.active ? world.dungeon.enemies : [])
+          .reduce((nearest, foe) => foe.hp > 0 && (!nearest || distance(player, foe) < distance(player, nearest)) ? foe : nearest, null);
+      const tf = byId('target-frame');
+      if (tf) {
+        tf.hidden = !focusFoe;
+        if (focusFoe) {
+          label(byId('target-name'), focusFoe.name || enemyLabel(focusFoe.id));
+          label(byId('target-tag'), clickFoe ? 'Auto-attack' : focusFoe.boss ? 'Boss' : focusFoe._dungeon ? 'Dungeon' : world.active ? 'Shrine' : 'Wild');
+          const thp = byId('target-hp');
+          thp.max = focusFoe.maxHp || focusFoe.hp || 100;
+          thp.value = Math.max(0, Math.ceil(focusFoe.hp));
+          const tcast = byId('target-cast');
+          tcast.hidden = !(focusFoe.windup > 0);
+          const warning = byId('target-warning');
+          warning.hidden = tcast.hidden;
+          if (focusFoe.windup > 0) {
+            tcast.max = focusFoe.reach >= 3 ? .85 : .48;
+            tcast.value = Math.max(0, tcast.max - focusFoe.windup);
+            label(warning, distance(player, focusFoe) <= focusFoe.reach + .25 ? 'Incoming strike · Dodge' : 'Attack winding up');
+          }
+        }
+      }
+      const titleTag = TITLES.find(t => t.id === world.activities?.title && t.id !== 'none');
+      label(byId('renown'), world.chronicle ? 'R' + world.chronicle.level + (titleTag ? ' · ' + titleTag.name : '') : (online ? 'Realm' : ''));
+      const activeDg = world.dungeon?.active ? world.dungeon.name + ' Wave ' + (world.dungeon.wave + 1) + '/3' : '';
+      label(byId('side'), activeDg || sideGoal(world));
+      const nearPortal = !world.active && !world.dungeon?.active && DUNGEONS.find(d => distance(player, d) <= 8);
+      const clueSpot = atClueSpot(world);
+      const nearRes = nearestNode(player.x, player.z, 5.5);
+      const basePrompt = promptFor(world);
+      const extraPrompt = nearPortal ? 'E  Enter ' + nearPortal.name :
+        clueSpot ? 'E  Dig Treasure Clue' :
+        nearRes && !(world.professions?.cooldowns?.[nearRes.id] > 0) ? 'E  Gather ' + nearRes.name : '';
+      label(byId('prompt'), basePrompt && !basePrompt.startsWith('G ') ? basePrompt : (extraPrompt || basePrompt));
       label(byId('coach'), coachLine(world));
       const talking = world.chronicle?.speaker;
       byId('talk').hidden = !talking;
@@ -903,7 +1592,7 @@ function boot() {
         audio.play('hurt');
         flashT = .6;
         shakeT = .45;
-        spawnFloater(view.x, altitude + 2.1, view.z, '-' + Math.max(1, Math.ceil(lastHp - player.hp)), true);
+        if (online) showDamage(player, lastHp - player.hp, false, true);
       }
       if (world.chapter > lastChapter) {
         audio.play('clear');
@@ -912,16 +1601,43 @@ function boot() {
       lastAttack = player.attack;
       lastHp = player.hp;
       lastChapter = world.chapter;
-      for (const cue of takeEvents(world)) audio.play(cue);
+      for (const cue of takeEvents(world)) {
+        audio.play(cue);
+        if (cue === 'level' || cue === 'quest') {
+          flashT = Math.max(flashT, 1.1);
+          flashEl.style.background = 'radial-gradient(ellipse at center, #ffd76a2e 0%, #ffb02ab8 100%)';
+        }
+      }
       label(byId('ability'), kit.ability + (player.special ? ' · ' + Math.ceil(player.special) + 's' : ' · ready'));
       const town = townAt(player);
-      const describe = container => Object.keys(items).filter(id => container[id]).map(id => items[id].name + ' ×' + container[id]).join(', ') || 'empty';
       const bonus = gearDamage(world.carried, world.gear);
-      const worn = slots.map(slot => world.gear?.[slot] && items[world.gear[slot]].name).filter(Boolean).join(' · ');
-      label(coins, 'Pack: ' + describe(world.carried) + (bonus ? ' · +' + bonus + ' dmg' : '') + (worn ? ' · ' + worn : ''));
-      label(byId('risk'), town ? 'Protected · ' + town.name : 'Wilderness · full loot');
+      const summarize = container => {
+        let n = 0;
+        let wt = 0;
+        let gold = 0;
+        let coin = 0;
+        for (const id of Object.keys(items)) {
+          const count = container[id] || 0;
+          if (!count) continue;
+          if (id === 'moonstone') {
+            coin += count;
+            continue;
+          }
+          n += count;
+          wt += count * itemWeight(id);
+          gold += count * itemWorth(id);
+        }
+        const detail = Object.keys(items).filter(id => container[id]).map(id => items[id].name + ' ×' + container[id]).join(', ');
+        return { n, line: n + ' goods · ' + wt.toFixed(1) + ' kg · worth ' + gold + ' gold', coin, detail: detail || 'empty' };
+      };
+      const pack = summarize(world.carried);
+      label(coins, pack.coin + ' ms' + (pack.n ? ' · ' + pack.n + ' items' : '') + (bonus ? ' · +' + bonus + ' dmg' : '') + (packOpen ? ' — ' + pack.detail : ''));
+      label(byId('risk'), town ? town.name : 'Wilderness');
       byId('risk').dataset.danger = String(!town);
-      label(byId('bank'), town ? 'Bank: ' + describe(world.bank) : '');
+      if (town) {
+        const vault = summarize(world.bank);
+        label(byId('bank'), 'Bank: ' + vault.coin + ' ms' + (vault.n ? ' · ' + vault.n + ' items' : '') + (bankOpen ? ' — ' + vault.detail : ''));
+      } else label(byId('bank'), '');
       const nearLoot = world.piles.find(pile => distance(pile, player) <= 3);
       label(byId('loot-prompt'), nearLoot ? 'Interact to loot ' + nearLoot.label : '');
       if (online) {
@@ -932,6 +1648,8 @@ function boot() {
       label(notice, storageAvailable ? world.notice : [world.notice, 'Browser storage is unavailable.'].filter(Boolean).join(' '));
     } else {
       markModel.root.setEnabled(false);
+      if (mountModel) mountModel.root.setEnabled(false);
+      if (byId('target-frame')) byId('target-frame').hidden = true;
       swingTrail.setEnabled(false);
       waypoint.setEnabled(false);
       for (const puff of dustPuffs) puff.mesh.setEnabled(false);
@@ -949,9 +1667,3 @@ try {
   console.error(error);
   loading.textContent = 'MoonRock could not start. This game needs a browser with WebGL enabled.';
 }
-
-
-
-
-
-

@@ -436,7 +436,8 @@ function update() {
         
         // Check if enemy reached bottom
         if (enemy.y + enemy.height >= canvas.height - 20) {
-            gameOver("Invaders reached the bottom.");
+            if (window.gameDebug?.godMode) enemy.y = 0;
+            else gameOver("Invaders reached the bottom.");
             return;
         }
     });
@@ -478,7 +479,7 @@ function update() {
                 playExplosionSound();
                 createExplosion(bullet.x, bullet.y, '#00ff00');
             } else {
-                lives--;
+                if (!window.gameDebug?.godMode) lives--;
                 shakeTime = 14;
                 playExplosionSound();
                 createExplosion(player.x + player.width / 2, player.y + player.height / 2, '#ff0066');
@@ -498,7 +499,7 @@ function update() {
             if (player.hasShield) {
                 player.hasShield = false;
             } else {
-                lives--;
+                if (!window.gameDebug?.godMode) lives--;
                 shakeTime = 14;
             }
             playExplosionSound();

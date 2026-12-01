@@ -30,7 +30,10 @@ const milestoneDefs=[
   ["jetsetter","Jetsetter","Visit 3 different fashion cities"],
   ["networker","Inner Circle","Reach 12 industry contacts"],
   ["working_model","Working Model","Reach 45 reputation"],
-  ["headliner","Headliner","Reach 230 reputation"]
+  ["headliner","Headliner","Reach 230 reputation"],
+  ["couture_collector","Couture Collector","Own 12 or more garments"],
+  ["portfolio_8","Exhibition Ready","Save 8 or more portfolio photos"],
+  ["globe_headliner","Global Headliner","Visit 5 different fashion cities"]
 ];
 const $=(id)=>document.getElementById(id);
 const panel=$("panel");
@@ -431,6 +434,9 @@ function checkMilestones(){
   if(state.contacts>=12) unlock("networker");
   if(state.fame>=45) unlock("working_model");
   if(state.fame>=230) unlock("headliner");
+  if(state.owned.length>=12) unlock("couture_collector");
+  if(state.photos.length>=8) unlock("portfolio_8");
+  if((state.visited||[]).length>=5) unlock("globe_headliner");
   return newly;
 }
 function finishJob(totalSteps=3){
@@ -801,3 +807,21 @@ canvas.addEventListener("pointermove",e=>{
 });
 canvas.addEventListener("lostpointercapture",()=>{drag=undefined;});
 render();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    cash: ["Add $5,000", () => {
+      state.cash += 5000;
+      render();
+    }],
+    energy: ["Refill energy", () => {
+      state.energy = 100;
+      render();
+    }],
+  }, () => {
+    if (state.energy < 100) {
+      state.energy = 100;
+      renderChrome();
+    }
+  });
+}

@@ -2911,9 +2911,99 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     pool.scaling.set(5.1, 1, 6.8);
     pool.isVisible = true;
     pool.isPickable = false;
-    pool.freezeWorldMatrix();
-    pool.setEnabled(false);
+    // NOTE: no per-instance freeze, and instances start ENABLED — this fork
+    // never renders instances that were disabled at build; the culler below
+    // owns visibility from the first frame.
     streetlightPools.push(pool);
+  }
+
+  // Neon spill decals: colored light-bleed quads under lamps (cyan/pink/amber
+  // round-robin). Plain material alpha — no vertex colors — riding 5cm above
+  // the surface so they survive grazing angles. Culled with the lamp pools.
+  const spillTintDefs = [
+    { name: 'spill-cyan', emis: [0.10, 0.55, 0.75], alpha: 0.9 },
+    { name: 'spill-pink', emis: [0.65, 0.15, 0.45], alpha: 0.9 },
+    { name: 'spill-amber', emis: [0.70, 0.45, 0.12], alpha: 0.9 },
+  ];
+  // Neon spills: crossed vertical glow cards that hop between the nearest
+  // lamp/road positions. Ground quads never rasterize in this fork, but
+  // vertical planes do (ad banners prove it) — a crossed pair reads as a
+  // neon halo from every angle.
+  const SPILL_FOLLOW_N = 12;
+  const spillDecals = [];
+  for (let i = 0; i < SPILL_FOLLOW_N; i++) {
+    const def = spillTintDefs[i % spillTintDefs.length];
+    const mat = new BABYLON.StandardMaterial(def.name + '-mat', scene);
+    mat.disableLighting = true;
+    mat.emissiveColor = new BABYLON.Color3(...def.emis);
+    mat.diffuseColor = new BABYLON.Color3(...def.emis);
+    mat.alpha = def.alpha;
+    for (let arm = 0; arm < 2; arm++) {
+      const m = BABYLON.MeshBuilder.CreatePlane('neon-spill-' + i + '-' + arm, { width: 5, height: 6 }, scene);
+      m.material = mat;
+      m.rotation.y = arm * Math.PI / 2;
+      m.isVisible = false;
+      m.isPickable = false;
+      spillDecals.push(m);
+    }
+  }
+  let spillAssigned = false;
+  function refreshSpills(view, radius) {
+    // Fill the ring with lamp positions near the view (road-ordered scan).
+    // Each spot takes a crossed pair (two arms), so step the mesh list by 2.
+    let n = 0;
+    const r2 = radius * radius;
+    const placeSpill = (idx, x, z) => {
+      const surface = getSurfaceHeight(x, z, 1, 0.2);
+      // Halo base sits on the road deck; lamp samples can catch rails above
+      // the street, so clamp absurd heights back to street level.
+      const deck = Math.max(0.24, surface + 0.05);
+      const y = (deck > 1.5 ? 0.24 : deck) + 2.6;
+      for (let arm = 0; arm < 2; arm++) {
+        const m = spillDecals[idx * 2 + arm];
+        if (!m) continue;
+        m.position.set(x, y, z);
+        m.isVisible = true;
+      }
+    };
+    const spots = [];
+    for (let i = 0; i < streetlightPositions.length && spots.length < SPILL_FOLLOW_N; i++) {
+      const lamp = streetlightPositions[i];
+      const dx = lamp.x - view.x;
+      const dz = lamp.z - view.z;
+      if (dx * dx + dz * dz > r2) continue;
+      spots.push([lamp.x, lamp.z]);
+    }
+    // Top up from road centerlines so parks/plazas without lamps still glow.
+    if (spots.length < SPILL_FOLLOW_N && typeof ROADS !== 'undefined') {
+      const rr2 = Math.min(r2, 60 * 60);
+      for (let i = 0; i < ROADS.length && spots.length < SPILL_FOLLOW_N; i++) {
+        const r = ROADS[i];
+        const dx = r.x2 - r.x1;
+        const dz = r.z2 - r.z1;
+        const len2 = dx * dx + dz * dz;
+        if (len2 < 1) continue;
+        let t = ((view.x - r.x1) * dx + (view.z - r.z1) * dz) / len2;
+        t = Math.max(0.02, Math.min(0.98, t));
+        // Spread along the road so halos don't stack on one point.
+        for (let k = -1; k <= 1 && spots.length < SPILL_FOLLOW_N; k++) {
+          const tk = Math.max(0.02, Math.min(0.98, t + k * 0.08));
+          const px = r.x1 + dx * tk;
+          const pz = r.z1 + dz * tk;
+          const ddx = px - view.x;
+          const ddz = pz - view.z;
+          if (ddx * ddx + ddz * ddz > rr2) continue;
+          if (ddx * ddx + ddz * ddz < 49) continue;
+          spots.push([px, pz]);
+        }
+      }
+    }
+    for (let i = 0; i < SPILL_FOLLOW_N; i++) {
+      if (i < spots.length) placeSpill(i, spots[i][0], spots[i][1]);
+      else for (let arm = 0; arm < 2; arm++) spillDecals[i * 2 + arm].isVisible = false;
+    }
+    spillAssigned = spots.length > 0;
+    return spillAssigned;
   }
 
   let poolsAtNight = false;
@@ -2926,6 +3016,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     if (!night) {
       if (poolsAtNight) {
         for (const pool of streetlightPools) pool.setEnabled(false);
+        for (const spill of spillDecals) spill.setEnabled(false);
+        spillAssigned = false;
       }
       poolsAtNight = false;
       return;
@@ -2933,12 +3025,14 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     if (poolsAtNight && poolLevel === detail &&
         (view.x - poolViewX) ** 2 + (view.z - poolViewZ) ** 2 < 8 ** 2) return;
     const radius = [105, 135, 165, 195][detail] ?? 105;
-    for (const pool of streetlightPools) {
+    for (let pi = 0; pi < streetlightPools.length; pi++) {
+      const pool = streetlightPools[pi];
       const threshold = radius + (poolLevel === detail && pool.isEnabled() ? 14 : 0);
       const distance = (pool.position.x - view.x) ** 2 + (pool.position.z - view.z) ** 2;
       const visible = distance < threshold ** 2;
       if (pool.isEnabled() !== visible) pool.setEnabled(visible);
     }
+    refreshSpills(view, radius);
     poolsAtNight = true;
     poolLevel = detail;
     poolViewX = view.x;
@@ -3001,13 +3095,17 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   }
 
   const dryAsphaltPower = M.asphalt.specularPower;
-  let lastRoadWetness = 0;
-  function setRoadWetness(wetness) {
-    if (wetness === lastRoadWetness) return;
+  let lastRoadWetness = -1;
+  let lastRoadNight = -1;
+  function setRoadWetness(wetness, nightF = 0) {
+    if (wetness === lastRoadWetness && nightF === lastRoadNight) return;
     lastRoadWetness = wetness;
-    M.asphalt.diffuseColor.set(0.09 - wetness * 0.035, 0.10 - wetness * 0.035, 0.13 - wetness * 0.026);
-    M.asphalt.specularColor.set(0.22 + wetness * 0.28, 0.24 + wetness * 0.32, 0.28 + wetness * 0.37);
-    M.asphalt.specularPower = dryAsphaltPower + wetness * 48;
+    lastRoadNight = nightF;
+    // Night gloss: streets read damp and reflective under neon even when dry.
+    const gloss = Math.min(1, wetness + nightF * 0.45);
+    M.asphalt.diffuseColor.set(0.09 - gloss * 0.035, 0.10 - gloss * 0.035, 0.13 - gloss * 0.026);
+    M.asphalt.specularColor.set(0.22 + gloss * 0.38, 0.24 + gloss * 0.42, 0.28 + gloss * 0.48);
+    M.asphalt.specularPower = dryAsphaltPower + gloss * 64;
   }
 
   function updateTimeOfDay(dayPhase, hemi, dirLight, biomeTint = null, districtHaze = 0, stormCover = 0, camY = 0, indoors = false) {
@@ -3071,6 +3169,29 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     getLandmarkPlaque,
     updateTimeOfDay,
     setRoadWetness,
+    debugPools: (x, z) => {
+      let on = 0;
+      let best = Infinity;
+      let bx = 0, bz = 0;
+      for (const pool of streetlightPools) {
+        try {
+          if (pool.isEnabled()) on++;
+          const d = Math.hypot(pool.position.x - x, pool.position.z - z);
+          if (d < best) { best = d; bx = pool.position.x; bz = pool.position.z; }
+        } catch { /* ignore */ }
+      }
+      let sOn = 0;
+      let sbest = Infinity;
+      let sx = 0, sz = 0, sy = 0;
+      for (const m of spillDecals) {
+        try {
+          if (m.isVisible) sOn++;
+          const d = Math.hypot(m.position.x - x, m.position.z - z);
+          if (d < sbest) { sbest = d; sx = m.position.x; sy = m.position.y; sz = m.position.z; }
+        } catch { /* ignore */ }
+      }
+      return { total: streetlightPools.length, on, nearest: +best.toFixed(1), nx: +bx.toFixed(1), nz: +bz.toFixed(1), alpha: +streetlightPoolMat.alpha.toFixed(3), spills: spillDecals.length, spillsOn: sOn, sNear: +sbest.toFixed(1), sx: +sx.toFixed(1), sy: +sy.toFixed(2), sz: +sz.toFixed(1) };
+    },
     findCrosswalk(pos) {
       let nearest = null;
       let distance = 11;

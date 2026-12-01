@@ -1593,4 +1593,20 @@
     } else {
         init();
     }
+
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        shield: ["Give two shields", () => {
+          if (!(isPlaying)) throw new Error("Start a run first.");
+          shields = 2;
+        }],
+        revenue: ["Add 500 revenue", () => {
+          if (!(isPlaying)) throw new Error("Start a run first.");
+          revenue += 500;
+        }],
+      }, () => {
+        if (isPlaying) shields = 2;
+      });
+    }
+
 })();

@@ -1,9 +1,11 @@
-import { chapters } from './campaign.js';
+import { chapters, questPointTotal, questPoints } from './campaign.js';
+import { levelForXp } from './professions.js';
 import { distance } from './geometry.js';
 import { gearDamage, gearHaste, isSafe, items, sellItem, townAt, towns } from './loot.js';
 import { STOCK } from './items.js';
-import { PLACES, placeById, regionOf } from './world.js';
-import { advanceEnemies, maxHealth, races, respawn } from './simulation.js';
+import { PLACES, REGIONS, placeById, regionOf } from './world.js';
+import { FIREWOOD_ORDER, RAW_FISH, SKILL_IDS, SKILL_NAMES, SMITH_ORDER, SPOTS, addXp, nearestFire, nearestSpot, skillLevel, tryCook, tryGather } from './skilling.js';
+import { advanceEnemies, applyDamage, maxHealth, races, respawn } from './simulation.js';
 
 // Single-player life around the shrine campaign. The realm never runs this,
 // and world.hunt stays reserved for repeatable shrine encounters.
@@ -68,6 +70,10 @@ export function attachChronicle(world, saved = {}) {
     seenTowns: Array.isArray(saved?.seenTowns) && saved.seenTowns.length
       ? saved.seenTowns.filter(name => towns.some(town => town.name === name))
       : ['Three Roads'],
+    seenRegions: Array.isArray(saved?.seenRegions)
+      ? saved.seenRegions.filter(id => REGIONS.some(region => region.id === id)).slice(0, 8)
+      : [],
+    skills: Object.fromEntries(SKILL_IDS.map(id => [id, Math.max(0, saved?.skills?.[id] | 0)])),
     shrines: [0, 1, 2, 3].map(index => saved?.shrines?.[index] ? 1 : 0),
     groveSeen: Boolean(saved?.groveSeen),
     kills: Array.isArray(saved?.kills) ? saved.kills.filter(id => typeof id === 'string').slice(0, 16) : [],
@@ -107,9 +113,12 @@ export function chronicleInput(world, input) {
   const site = chapters[world.chapter] ?? (world.complete ? chapters.find(shrine => distance(player, shrine) <= 4) : null);
   if (site && !isSafe(player) && distance(player, site) <= 4) return input;
   const npc = npcs.find(candidate => distance(candidate, player) <= 2.5 && isSafe(player));
-  if (!npc) return input;
-  talk(world, npc);
-  return { ...input, interact: false };
+  if (npc) {
+    talk(world, npc);
+    return { ...input, interact: false };
+  }
+  if (tryGather(world) || tryCook(world)) return { ...input, interact: false };
+  return input;
 }
 
 export function chronicleAfter(world, before, dt, input = {}) {
@@ -142,9 +151,10 @@ export function chronicleAfter(world, before, dt, input = {}) {
     const swung = world.player.attack > before.attack;
     const kit = races[world.race];
     const range = kit.range + (world.player.casting ? 2 : 0);
-    if (swung && !isSafe(world.player) && distance(world.player, mark) <= range) {
+    if (swung && (!input.aimedEnemy || input.aimedEnemy === mark || world.player.casting) && !isSafe(world.player) && distance(world.player, mark) <= range) {
       const damage = (world.player.casting ? kit.special : kit.attack) + 5 * world.chapter + gearDamage(world.carried, world.gear);
-      mark.hp = Math.max(0, mark.hp - damage);
+      if (input.aimedEnemy === mark) world.player.yaw = Math.atan2(mark.x - world.player.x, mark.z - world.player.z);
+      applyDamage(mark, damage, world.onDamage);
       mark.hurt = .2;
     }
     if (mark.hp <= 0) {
@@ -156,7 +166,7 @@ export function chronicleAfter(world, before, dt, input = {}) {
       chronicle.events.push('quest');
       say('The marked spider falls. +' + payout + ' moonstone.');
     } else {
-      advanceEnemies([mark], [world.player], dt);
+      advanceEnemies([mark], [world.player], dt, false, world.onDamage);
       if (!world.player.hp) respawn(world);
     }
   }
@@ -179,6 +189,15 @@ export function chronicleAfter(world, before, dt, input = {}) {
     chronicle.events.push('travel');
     chronicle.revision++;
     if (!noted) say(place.name + ' mapped. ' + place.blurb);
+  }
+
+  const region = regionOf(world.player.x, world.player.z);
+  if (region && !chronicle.seenRegions.includes(region.id)) {
+    chronicle.seenRegions.push(region.id);
+    chronicle.xp += 10;
+    chronicle.events.push('travel');
+    chronicle.revision++;
+    if (!noted) say('You enter the ' + region.name + '. ' + region.blurb);
   }
 
   const at = id => {
@@ -364,11 +383,27 @@ export function travelTo(world, id) {
 }
 
 export function journalEntries(world) {
-  const rows = chapters.map((site, index) => ({
-    title: site.name,
-    detail: world.hunt === index ? 'A repeatable hunt is awake here.' : index < world.chapter ? site.clear : index === world.chapter ? site.hint : 'Still ahead on the road.',
-    state: world.hunt === index || index === world.chapter ? 'now' : index < world.chapter ? 'done' : 'later'
-  }));
+  const qp = questPoints(world);
+  const rows = [{
+    title: 'Quest points',
+    detail: `${qp} of ${questPointTotal()} — shrines award points when their stories fall.`,
+    state: qp > 0 ? 'done' : 'open'
+  }];
+  const reqText = site => (site.req || []).map(r => {
+    const lvl = levelForXp(world.professions?.xp?.[r.skill] || 0);
+    const name = r.skill[0].toUpperCase() + r.skill.slice(1);
+    return `${name} ${lvl}/${r.level}`;
+  }).join(' & ');
+  for (const [index, site] of chapters.entries()) {
+    const reqs = reqText(site);
+    const qpText = `+${site.qp || 0} QP`;
+    const base = world.hunt === index ? 'A repeatable hunt is awake here.' : index < world.chapter ? site.clear : index === world.chapter ? site.hint : 'Still ahead on the road.';
+    rows.push({
+      title: site.name,
+      detail: index < world.chapter ? `${base} (${qpText} earned)` : reqs ? `${base} Requires ${reqs}. (${qpText})` : `${base} (${qpText})`,
+      state: world.hunt === index || index === world.chapter ? 'now' : index < world.chapter ? 'done' : 'later'
+    });
+  }
   const chronicle = world.chronicle;
   if (!chronicle) return rows;
   rows.push(
@@ -514,6 +549,9 @@ export function promptFor(world) {
   if (world.chronicle) {
     const npc = npcs.find(candidate => distance(candidate, player) <= 2.5 && isSafe(player));
     if (npc) return 'E  Talk to ' + npc.name;
+    const spot = nearestSpot(world);
+    if (spot) return 'E  ' + spot.verb + ' ' + spot.label;
+    if (nearestFire(world) && RAW_FISH.some(entry => (world.carried[entry.raw] || 0) > 0)) return 'E  Cook fish';
   }
   if (isSafe(player)) return 'G  Town services · B deposit · C forge';
   return '';
@@ -578,6 +616,7 @@ function reviveMark(data) {
     x: Number.isFinite(data.x) ? data.x : 140,
     z: Number.isFinite(data.z) ? data.z : 300,
     hp: Math.min(310, data.hp),
+    maxHp: Math.max(Math.min(310, data.hp), 70 + 20 * Math.min(12, Math.max(0, data.tier | 0))),
     tier: Math.max(0, data.tier | 0),
     where: typeof data.where === 'string' ? data.where : 'north of the beacon',
     speed: 4.2, damage: 8, reach: 1.7,
@@ -606,6 +645,24 @@ function talk(world, npc) {
   chronicle.speaker = npc.id;
   if (!chronicle.talked.includes(npc.id)) chronicle.talked.push(npc.id);
   chronicle.line = lineFor(world, npc);
+  if (npc.id === 'korv' && (world.carried[SMITH_ORDER.need] || 0) >= SMITH_ORDER.count) {
+    world.carried[SMITH_ORDER.need] -= SMITH_ORDER.count;
+    world.carried.moonstone += SMITH_ORDER.moonstone;
+    const up = addXp(chronicle, 'smith', SMITH_ORDER.xp);
+    chronicle.xp += 10;
+    chronicle.line = 'Korv hefts the sparkite ore. Smithing stock for the forge. +' + SMITH_ORDER.moonstone + ' moonstone.' + up;
+    world.notice = chronicle.line;
+    chronicle.events.push('quest');
+  }
+  if (npc.id === 'yarrow' && (world.carried[FIREWOOD_ORDER.need] || 0) >= FIREWOOD_ORDER.count) {
+    world.carried[FIREWOOD_ORDER.need] -= FIREWOOD_ORDER.count;
+    world.carried.moonstone += FIREWOOD_ORDER.moonstone;
+    const up = addXp(chronicle, 'cook', FIREWOOD_ORDER.xp);
+    chronicle.xp += 10;
+    chronicle.line = 'Yarrow stacks the oak by the kitchen. +' + FIREWOOD_ORDER.moonstone + ' moonstone.' + up;
+    world.notice = chronicle.line;
+    chronicle.events.push('quest');
+  }
   if (npc.id === 'dora' && chronicle.quests.fang !== 'done' && world.carried.fang > 0) {
     world.carried.fang--;
     world.carried.moonstone += 14;
@@ -695,7 +752,7 @@ function lineFor(world, npc) {
       'I do not sell what a ward already gives you: time, a cot, and a locked chest.'
     ],
     grak: [
-      'Boar, wolf, or stag. Open town services with G. They make the road shorter, not the fight kinder.',
+      'Boar, wolf, stag, steed, bear, or tiger. Open town services with G. They make the road shorter, not the fight kinder.',
       'Send the beast back to the pen whenever you like. It will be there.',
       'Iron Hearth sits east. Grovewatch sits west. Both will stable what I hire you.',
       'Ember Post and Mire Hollow hold the halfway roads. Five wards, one chronicle.'
@@ -747,7 +804,7 @@ function lineFor(world, npc) {
     ],
     tam: [
       'Odd by name, even by temper. The post suits me.',
-      'Boar, wolf, or stag: Grak hires them, I only admire them.',
+      'Six beasts in the pen now: boar, wolf, stag, steed, bear, tiger. Grak hires them, I only admire them.',
       'Ashen Quarry is west. Mind the loose slate.'
     ],
     pell: [

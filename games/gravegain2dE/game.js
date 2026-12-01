@@ -647,9 +647,10 @@
 
     Render.drawStageBackground(ctx, m.stage, W, H, m.time, m.cam);
 
-    // Camera transform + shake
-    const sx = m.shake > 0 ? (Math.random() - 0.5) * m.shake : 0;
-    const sy = m.shake > 0 ? (Math.random() - 0.5) * m.shake : 0;
+    // Camera transform + shake + cinematic punch
+    const punch = m.camPunch || 0;
+    const sx = (m.shake > 0 ? (Math.random() - 0.5) * m.shake : 0) + Math.sin(m.time * 55) * punch * 10;
+    const sy = (m.shake > 0 ? (Math.random() - 0.5) * m.shake : 0) + Math.cos(m.time * 48) * punch * 7;
     ctx.save();
     ctx.translate(W * 0.5 + sx, H * 0.5 + sy);
     ctx.scale(m.cam.scale, m.cam.scale);
@@ -657,67 +658,200 @@
 
     Render.drawStageGeometry(ctx, m.stage, m.platforms, m.time);
 
+    for (const pud of (m.puddles || [])) Render.drawPuddle?.(ctx, pud, m.time);
     for (const it of m.items) Render.drawItem(ctx, it, m.time);
     for (const tr of m.turrets) Render.drawTurret(ctx, tr);
+    for (const tr of (m.traps || [])) Render.drawTrap?.(ctx, tr, m.time);
+    for (const wall of (m.walls || [])) Render.drawWall?.(ctx, wall);
+    for (const c of (m.companions || [])) Render.drawCompanion?.(ctx, c, m.time);
     if (m.leyCore) Render.drawLeyCore(ctx, m.leyCore, m.time);
 
     for (const f of m.fighters) {
-      if (!f.eliminated && f.respawnTimer <= 0) Render.drawFighter(ctx, f, m.time);
+      if (!f.eliminated && f.respawnTimer <= 0) {
+        Render.drawFighter(ctx, f, m.time);
+        if (f.heldItem) {
+          ctx.save();
+          ctx.font = 'bold 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = f.heldItem.color || '#fde047';
+          ctx.fillText((f.heldItem.icon || '⚔️') + ' ' + Math.ceil(f.heldTimer) + 's', f.x, f.y + 18);
+          ctx.restore();
+        }
+      }
     }
 
+    for (const o of (m.orbits || [])) Render.drawOrbit?.(ctx, o);
     for (const p of m.projectiles) Render.drawProjectile(ctx, p, m.time);
 
     if (m.mode === 'training' && trainingOverlay) Render.drawTrainingOverlay(ctx, m);
 
     // Particles
     for (const pt of m.particles) {
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-      ctx.fill();
+      if (Render.drawParticle) Render.drawParticle(ctx, pt);
+      else {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = 1;
 
-    // KO Beams
+    // KO Beams (amplified for star / finisher)
     for (const b of m.koBeams) {
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.ang);
-      ctx.globalAlpha = Math.max(0, b.life / 0.6);
-      ctx.fillStyle = b.color;
-      ctx.fillRect(0, -48 * (b.life / 0.6), 460, 96 * (b.life / 0.6));
+      const maxL = b.maxLife || 0.6;
+      const life = Math.max(0, b.life / maxL);
+      const power = b.power || 1;
+      const len = 420 + 160 * power;
+      const thick = 56 * life * power;
+      ctx.globalAlpha = Math.min(1, life * 1.1);
+      const beam = ctx.createLinearGradient(0, 0, len, 0);
+      beam.addColorStop(0, '#ffffff');
+      beam.addColorStop(0.12, b.color);
+      beam.addColorStop(0.55, b.star ? '#fde047' : b.color);
+      beam.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = beam;
+      ctx.fillRect(0, -thick, len, thick * 2);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(0, -18 * (b.life / 0.6), 460, 36 * (b.life / 0.6));
+      ctx.globalAlpha = life * 0.95;
+      ctx.fillRect(0, -thick * 0.28, len, thick * 0.56);
+      if (b.star) {
+        ctx.globalAlpha = life * 0.45;
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(0, -thick * 1.35, len * 0.7, thick * 2.7);
+      }
       ctx.restore();
     }
 
     // Floating Popups
-    ctx.font = '900 14px system-ui, sans-serif';
     ctx.textAlign = 'center';
     for (const pop of m.popups) {
-      ctx.globalAlpha = Math.min(1, pop.life * 1.4);
+      const a = Math.min(1, pop.life * 1.5);
+      const scale = 1 + (1 - Math.min(1, pop.life)) * 0.35;
+      ctx.save();
+      ctx.translate(pop.x, pop.y);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = a;
+      ctx.font = '900 15px system-ui, sans-serif';
       ctx.fillStyle = '#000';
-      ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+      ctx.fillText(pop.text, 1, 1);
       ctx.fillStyle = pop.color;
-      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.fillText(pop.text, 0, 0);
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
     ctx.restore();
 
+    // Cinematic vignette
+    if ((m.vignette || 0) > 0.02) {
+      const v = Math.min(1, m.vignette);
+      ctx.save();
+      const g = ctx.createRadialGradient(W * 0.5, H * 0.5, H * 0.15, W * 0.5, H * 0.5, H * 0.78);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.55, `rgba(0,0,0,${0.08 * v})`);
+      g.addColorStop(1, `rgba(8,0,12,${0.55 * v})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
+    // Hit flash overlay
+    if (m.flash > 0) {
+      ctx.save();
+      const style = m.bannerStyle || '';
+      const tint = style === 'finisher' || style === 'starko' ? '#fde68a'
+        : style === 'ultimate' ? '#e9d5ff'
+        : '#ffffff';
+      ctx.globalAlpha = Math.min(0.42, m.flash * 2.4);
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+
     // Offscreen indicators
     Render.drawOffscreenIndicators(ctx, m.fighters, m.cam, W, H, m.cam.scale);
 
-    // Center Banner (Countdown / MASH! / VICTORY)
-    if (m.bannerTimer > 0 && m.bannerText) {
+    // Drama callout lines
+    if (m.dramaLines && m.dramaLines.length) {
       ctx.save();
-      ctx.font = '900 48px system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(0,0,0,0.6)';
-      ctx.fillText(m.bannerText, W * 0.5 + 3, H * 0.42 + 3);
-      ctx.fillStyle = '#fde047';
-      ctx.fillText(m.bannerText, W * 0.5, H * 0.42);
+      for (const d of m.dramaLines) {
+        const a = Math.min(1, d.life / Math.max(0.01, d.maxLife || 1));
+        const sc = 1.05 + (1 - a) * 0.35;
+        ctx.save();
+        ctx.translate(W * 0.5 + (d.x || 0), H * 0.28 + (d.y || 0));
+        ctx.scale(sc, sc);
+        ctx.globalAlpha = a;
+        ctx.font = '900 22px "Segoe UI", system-ui, sans-serif';
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillText(d.text, 2, 2);
+        ctx.fillStyle = d.color || '#fde047';
+        ctx.shadowColor = d.color || '#f59e0b';
+        ctx.shadowBlur = 14;
+        ctx.fillText(d.text, 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // Center Banner (Countdown / MASH! / STAR KO / ULTIMATE / VICTORY)
+    if (m.bannerTimer > 0 && m.bannerText) {
+      const style = m.bannerStyle || 'normal';
+      const tNorm = Math.min(1, m.bannerTimer);
+      const enter = Math.min(1, (1.4 - Math.min(1.4, m.bannerTimer)) * 2.2);
+      const pulse = 1 + 0.05 * Math.sin(m.time * 12);
+      let fill = '#fde047';
+      let glow = '#f59e0b';
+      let size = 48;
+      if (style === 'finisher') { fill = '#fb7185'; glow = '#e11d48'; size = 56; }
+      else if (style === 'starko') { fill = '#fde047'; glow = '#fbbf24'; size = 58; }
+      else if (style === 'ultimate') { fill = '#e9d5ff'; glow = '#a855f7'; size = 44; }
+      else if (style === 'victory') { fill = '#86efac'; glow = '#22c55e'; size = 54; }
+      else if (style === 'warning') { fill = '#fda4af'; glow = '#f43f5e'; size = 40; }
+      else if (style === 'elim') { fill = '#fca5a5'; glow = '#ef4444'; size = 42; }
+      else if (style === 'mash') { fill = '#fef08a'; glow = '#eab308'; size = 64; }
+      else if (style === 'countdown') { fill = '#f8fafc'; glow = '#94a3b8'; size = 72; }
+
+      ctx.save();
+      // Backdrop bar for epic styles
+      if (style === 'finisher' || style === 'starko' || style === 'ultimate' || style === 'victory' || style === 'mash') {
+        ctx.globalAlpha = 0.35 * Math.min(1, tNorm * 2);
+        const bar = ctx.createLinearGradient(0, H * 0.35, W, H * 0.35);
+        bar.addColorStop(0, 'rgba(0,0,0,0)');
+        bar.addColorStop(0.25, glow);
+        bar.addColorStop(0.5, fill);
+        bar.addColorStop(0.75, glow);
+        bar.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = bar;
+        ctx.fillRect(0, H * 0.36, W, 42);
+        ctx.globalAlpha = 1;
+      }
+      ctx.translate(W * 0.5, H * 0.42);
+      const popScale = (0.7 + 0.3 * Math.min(1, enter)) * pulse;
+      ctx.scale(popScale, popScale);
+      ctx.font = `900 ${size}px "Segoe UI", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.fillText(m.bannerText, 3, 3);
+      ctx.fillStyle = fill;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = style === 'finisher' || style === 'starko' ? 28 : 18;
+      ctx.fillText(m.bannerText, 0, 0);
+      ctx.restore();
+    }
+
+    // Slow-mo frame edge tick
+    if ((m.slowMo || 0) > 0.05) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(253,224,71,${Math.min(0.55, m.slowMo)})`;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(6, 6, W - 12, H - 12);
       ctx.restore();
     }
 
@@ -917,4 +1051,22 @@
   syncTouchChrome();
   fitCanvas();
   requestAnimationFrame(renderPreviewLoop);
+
+  if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+    window.parent.GGGTestCheats?.register(window, {
+      heal: ["Clear player damage", () => {
+        if (!(running && match)) throw new Error("Start a run first.");
+        match.fighters[0].pct = 0;
+      }],
+      damage: ["Give opponents 150% damage", () => {
+        if (!(running && match)) throw new Error("Start a run first.");
+        for (const fighter of match.fighters.slice(1)) {
+          if (fighter.team !== match.fighters[0].team || !teamBattle) fighter.pct = 150;
+        }
+      }],
+    }, () => {
+      if (running && match) match.fighters[0].pct = 0;
+    });
+  }
+
 })();

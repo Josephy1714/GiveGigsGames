@@ -57,6 +57,9 @@
             this.isDead = false;
             this.isBlocking = false;
             this.parryWindow = 0;
+            this.downed = false;
+            this.downTimer = 0;
+            this.reviving = false;
 
             this.potions = 1 + (permanentStats.potions || 0);
             this.perks = [];
@@ -70,6 +73,19 @@
 
         update(dt, input, physics, tilemap) {
             if (this.isDead) return;
+
+            // Downed: bleed out unless the companion revives you.
+            if (this.downed) {
+                this.downTimer -= dt;
+                this.vx = 0;
+                this.vy = 0;
+                if (this.downTimer <= 0) {
+                    this.downed = false;
+                    this.isDead = true;
+                    if (window.GraveGainGame) window.GraveGainGame.gameOver(false);
+                }
+                return;
+            }
 
             const GameData = window.GraveGainGameData || {};
             const Race = GameData.Race || { HUMAN: 'human', ELF: 'elf', DWARF: 'dwarf', ORC: 'orc' };
@@ -227,11 +243,31 @@
         takeDamage(dmg, type = 'normal') {
             if (window.gameDebug?.godMode || this.stoneForm || this.isDead) return;
 
+            // Downed players take bleed-out hits instead of HP damage.
+            if (this.downed) {
+                this.downTimer = Math.max(0, this.downTimer - 2);
+                if (window.GraveGainGame) {
+                    window.GraveGainGame.combatText.spawnText(this.x, 22, this.y, 'HOLD ON!', 'player-dmg');
+                }
+                return;
+            }
+
+            // Reviving forces a block: hits chew stamina instead of HP.
+            // If stamina breaks, the revive is interrupted.
+            if (this.reviving && !this.isBlocking) this.isBlocking = true;
+
             const GameData = window.GraveGainGameData || {};
             const ClassType = GameData.ClassType || { TANK: 'tank' };
             const Race = GameData.Race || { ORC: 'orc' };
 
-            // Blocking logic
+            // Blocking logic (reviving forces a block that chews stamina)
+            if (this.reviving) {
+                this.stamina = Math.max(0, this.stamina - 14);
+                if (this.stamina <= 0 && window.GraveGainGame) {
+                    this.reviving = false;
+                    window.GraveGainGame.combatText.spawnText(this.x, 22, this.y, 'REVIVE INTERRUPTED!', 'damage');
+                }
+            }
             if (this.isBlocking) {
                 if (this.parryWindow > 0) {
                     // Perfect Parry!
@@ -274,7 +310,7 @@
             this.hp = Math.max(0, this.hp - dmg);
 
             if (window.GraveGainGame) {
-                window.GraveGainGame.cameraController.applyShake(6);
+                window.GraveGainGame.cameraController.applyShake(Math.min(14, 4 + dmg * 0.15));
                 window.GraveGainGame.audio.playSfx('hit', 0.8);
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `-${Math.round(dmg)}`, 'player-dmg');
             }
@@ -292,6 +328,21 @@
             }
 
             if (this.hp <= 0 && this.wounded && !this.isDead) {
+                const allyUp = !!(window.SquadAllies && window.SquadAllies.allies[0] &&
+                    window.SquadAllies.allies[0].hp > 0 && !window.SquadAllies.allies[0].downed);
+                if (allyUp) {
+                    // A standing companion means a second chance: go down,
+                    // do not die. They will come for you.
+                    this.downed = true;
+                    this.downTimer = 30;
+                    this.hp = 1;
+                    this.reviving = false;
+                    if (window.GraveGainGame) {
+                        window.GraveGainGame.audio.playSfx('hit', 0.7);
+                        window.GraveGainGame.combatText.showBanner('⚠️ YOU ARE DOWN! YOUR COMPANION IS COMING ⚠️');
+                    }
+                    return;
+                }
                 this.isDead = true;
                 if (window.GraveGainGame) window.GraveGainGame.gameOver(false);
             }

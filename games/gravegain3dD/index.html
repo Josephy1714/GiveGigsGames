@@ -15,8 +15,18 @@
     <div class="loading-card">
       <span class="loading-kicker">GRAVEGAIN UNIVERSE · EARTH 2847</span>
       <strong id="loading-title">Preparing Neo-Washington D.C.</strong>
-      <span id="loading-message">Loading the 3D world and game systems…</span>
-      <div class="loading-track" aria-hidden="true"><span></span></div>
+      <span id="loading-message">Fetching game code…</span>
+      <div class="loading-track" aria-hidden="true"><span id="loading-fill"></span></div>
+      <div id="loading-pct" aria-live="polite">0%</div>
+      <ol id="loading-stages">
+        <li data-stage="code">Game code</li>
+        <li data-stage="city">City grid + landmarks</li>
+        <li data-stage="traffic">Traffic + vehicles</li>
+        <li data-stage="people">Civilians + Metro-Sec</li>
+        <li data-stage="services">Shops, clinics, ranges</li>
+        <li data-stage="sky">Sky, weather, audio</li>
+        <li data-stage="ready">Ready</li>
+      </ol>
       <span class="loading-note">This city is large. The game will be ready shortly.</span>
       <a class="royale-loading-link" href="?mode=battle-royale">Play Battle Royale</a>
     </div>
@@ -25,6 +35,7 @@
   <!-- Open-World HUD -->
   <div id="hud" class="hidden">
     <div id="fx-vignette" aria-hidden="true"></div>
+    <div id="grade-vignette" aria-hidden="true"></div>
     <div id="speed-lines" aria-hidden="true"></div>
     <div id="crosshair"><span class="ch-dot"></span></div>
     <div id="hitmarker" aria-hidden="true"></div>
@@ -202,46 +213,88 @@
     </div>
   </div>
 
+  <!-- Character Creation: first screen — envoy, outfit, starter, then enter -->
+  <section id="creation" class="hidden" aria-label="Create your envoy">
+    <div class="creation-shell">
+      <div class="creation-kicker">GRAVEGAIN UNIVERSE · EARTH 2847</div>
+      <h1 class="creation-title">CREATE YOUR ENVOY</h1>
+      <p class="creation-sub">Who rolls into Neo-Washington D.C.? Pick everything — change gender anytime at a clinic, free.</p>
+      <div class="creation-steps">
+        <section class="creation-card" aria-label="Choose your envoy">
+          <div class="creation-step"><span>01</span><h2>ENVOY</h2></div>
+          <div id="creation-genders" class="creation-grid" role="group" aria-label="Choose your envoy"></div>
+        </section>
+        <section class="creation-card" aria-label="Customize your look">
+          <div class="creation-step"><span>02</span><h2>LOOK</h2></div>
+          <div id="creation-outfits" class="creation-grid" role="group" aria-label="Customize your look"></div>
+        </section>
+        <section class="creation-card" aria-label="Choose your starter ride">
+          <div class="creation-step"><span>03</span><h2>RIDE</h2></div>
+          <div id="creation-starters" class="creation-grid" role="group" aria-label="Choose your starter ride"></div>
+          <label class="creation-spawn"><input id="creation-spawn-check" type="checkbox" checked /> Spawn with starter beside me</label>
+        </section>
+      </div>
+      <button id="creation-enter" class="primary-btn creation-enter" type="button">ENTER NEO-D.C. →</button>
+    </div>
+  </section>
+
   <!-- Title Screen Overlay (Cinematic Live Skyline Background) -->
   <div id="overlay">
-    <div class="title-card">
-      <img class="title-keyart" src="assets/title-keyart.jpg" alt="Neon-noir Neo-Washington D.C. skyline keyart" />
-      <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
-      <h1>GRAVEGAIN 3DD</h1>
-      <h2>EARTH CRIMINAL SIMULATOR · NEO-WASHINGTON D.C.</h2>
-      <p class="lore-blurb">
-        Eight centuries after the colony ark <strong>LuckyStarShip420</strong> broke orbit, Earth 2847 still rebuilds.
-        Futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
-        cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
-        run underground Fixer gigs, collect 8 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
-      </p>
-      <p class="lore-blurb-note alternate-history">
-        <strong>Satirical alternate history:</strong> Donald Trump accidentally creates a sovereign-citizen paperwork loophole in November 2026. You use it to appoint yourself Earth’s Special Diplomatic Envoy to the GraveGain universe: Metro-Sec must release you after every arrest, and your self-created envoy post covers all healthcare. <em>Fictional worldbuilding, not real law.</em>
-      </p>
-      <div class="landmark-pills">
-        <span>Washington Spire</span>
-        <span>Neo-Capitol Dome</span>
-        <span>Lincoln Cyber-Memorial</span>
-        <span>White House Citadel</span>
-        <span>Cherry Blossom Basin</span>
-        <span>Neo-Pentagon</span>
-        <span>Pad 420 Spaceport</span>
-        <span>Smithsonian Arcology</span>
+    <div class="title-card title-spread">
+      <div class="tsec t-hero">
+        <img class="title-keyart" src="assets/title-keyart.jpg" alt="Neon-noir Neo-Washington D.C. skyline keyart" />
+        <div class="t-hero-text">
+          <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
+          <h1>GRAVEGAIN 3DD</h1>
+          <h2>EARTH CRIMINAL SIMULATOR · NEO-WASHINGTON D.C.</h2>
+          <p class="lore-blurb">
+            Eight centuries after the colony ark <strong>LuckyStarShip420</strong> broke orbit, Earth 2847 still rebuilds.
+            Futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
+            cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
+            run underground Fixer gigs, collect 8 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
+          </p>
+          <p class="lore-blurb-note alternate-history">
+            <strong>Satirical alternate history:</strong> Donald Trump accidentally creates a sovereign-citizen paperwork loophole in November 2026. You use it to appoint yourself Earth’s Special Diplomatic Envoy to the GraveGain universe: Metro-Sec must release you after every arrest, and your self-created envoy post covers all healthcare. <em>Fictional worldbuilding, not real law.</em>
+          </p>
+          <div class="landmark-pills">
+            <span>Washington Spire</span>
+            <span>Neo-Capitol Dome</span>
+            <span>Lincoln Cyber-Memorial</span>
+            <span>White House Citadel</span>
+            <span>Cherry Blossom Basin</span>
+            <span>Neo-Pentagon</span>
+            <span>Pad 420 Spaceport</span>
+            <span>Smithsonian Arcology</span>
+          </div>
+        </div>
       </div>
-      <div class="mode-choices" role="group" aria-label="Game modes">
-        <button id="start-btn" class="primary-btn" disabled>▶ Open World</button>
-        <a class="primary-btn royale-link" href="?mode=battle-royale">Battle Royale</a>
+      <div class="tsec t-menu">
+        <div class="tcol" id="tcol-modes">
+          <div class="tcol-title">DEPLOY</div>
+          <div class="mode-choices" role="group" aria-label="Game modes">
+            <button id="start-btn" class="primary-btn" disabled>▶ Open World</button>
+            <a class="primary-btn royale-link" href="?mode=battle-royale">Battle Royale</a>
+          </div>
+        </div>
+        <div class="tcol" id="tcol-pickers">
+          <div class="tcol-title">ENVOY LOADOUT</div>
+        </div>
+        <div class="tcol" id="tcol-system">
+          <div class="tcol-title">SYSTEMS</div>
+          <div id="overlay-settings" role="group" aria-label="Audio and display settings">
+            <label>MASTER <input id="setting-volume-master" type="range" min="0" max="100" value="80" /></label>
+            <label>RADIO <input id="setting-volume-radio" type="range" min="0" max="100" value="80" /></label>
+            <label>ENGINE <input id="setting-volume-engine" type="range" min="0" max="100" value="80" /></label>
+            <label>MUTE <input id="setting-audio-mute" type="checkbox" /></label>
+            <label>REDUCE FLASH <input id="setting-reduce-flash" type="checkbox" /></label>
+            <label>MINIMAP ZOOM <input id="setting-minimap-zoom" type="range" min="1" max="4" step="0.5" value="1" /></label>
+          </div>
+          <button id="overlay-help-btn" type="button">CONTROLS / HELP [H]</button>
+        </div>
       </div>
-      <div id="overlay-settings" role="group" aria-label="Audio and display settings">
-        <label>MASTER <input id="setting-volume-master" type="range" min="0" max="100" value="80" /></label>
-        <label>RADIO <input id="setting-volume-radio" type="range" min="0" max="100" value="80" /></label>
-        <label>ENGINE <input id="setting-volume-engine" type="range" min="0" max="100" value="80" /></label>
-        <label>MUTE <input id="setting-audio-mute" type="checkbox" /></label>
-        <label>REDUCE FLASH <input id="setting-reduce-flash" type="checkbox" /></label>
-        <label>MINIMAP ZOOM <input id="setting-minimap-zoom" type="range" min="1" max="4" step="0.5" value="1" /></label>
-      </div>
-      <button id="overlay-help-btn" type="button">CONTROLS / HELP [H]</button>
-      <div class="controls-grid">
+      <div class="tsec t-controls">
+        <div class="tcol-title">FIELD MANUAL</div>
+        <div class="controls-grid">
         <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
         <div><strong>Mouse</strong> Look / Shoot on Foot · Hold RMB to aim · 1–0, [ / ], or GUN to switch all 12 weapons</div>
         <div><strong>Drag</strong> Look Around While Driving</div>
@@ -254,6 +307,7 @@
         <div><strong>Tab</strong> Hold for weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>H</strong> Help · <strong>O</strong> Photo mode · <strong>Esc / P</strong> Pause</div>
         <div><strong>Y / N</strong> Agree / Disagree with civilians · <strong>E</strong> Pick up dropped food into Hypercube</div>
         <div><strong>Funny lines</strong> 25k bank — radio DJ, taxi chatter, food quips, wanted banners, world PA, NPC ambient</div>
+      </div>
       </div>
     </div>
   </div>

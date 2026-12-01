@@ -48,3 +48,12 @@ assert.equal(shared.snapshot('orc').carried.moonstone, 25);
 assert.equal(shared.snapshot('elf').carried.moonstone, 25);
 assert.equal(shared.groundLoot().length, 3);
 console.log('Two players share enemy health, encounter completion, and one set of creature drops.');
+
+const aimedRealm = createRealm();
+assert(aimedRealm.join('elf', 'elf', { position: { x: 0, z: 193 } }));
+aimedRealm.step(new Map([['elf', { interact: true }]]));
+const beforeAim = aimedRealm.snapshot('elf').enemies.map(enemy => enemy.hp);
+aimedRealm.step(new Map([['elf', { attack: true, enemyIndex: 0, enemyEncounter: 0 }]]));
+const afterAim = aimedRealm.snapshot('elf').enemies.map(enemy => enemy.hp);
+assert(afterAim[0] < beforeAim[0]);
+assert.deepEqual(afterAim.slice(1), beforeAim.slice(1));

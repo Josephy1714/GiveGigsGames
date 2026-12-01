@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1a1510">
   <title>Last Days: Apocalypse</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
@@ -78,18 +78,26 @@
     <section id="inv-panel" class="panel sheet" hidden aria-label="Inventory and Infinite Creation">
       <header class="sheet-head">
         <h2>Pack &amp; Infinite Creation</h2>
-        <p>Click an item twice to move it. Bench + <strong>Combine</strong> experiments. Learned recipes appear below.</p>
+        <p id="inv-hint">Drag items freely between pockets. Click an item, then an empty cell to place. R rotates.</p>
       </header>
       <div class="inv-layout">
         <div>
           <h3>Backpack</h3>
           <div id="grid-backpack" class="item-grid"></div>
-          <div class="row-actions">
-            <button type="button" id="btn-to-bench">Move → Bench</button>
-            <button type="button" id="btn-to-pack">Move → Pack</button>
+          <div class="pocket-row">
+            <div>
+              <h3>Left pocket</h3>
+              <div id="grid-pants-l" class="item-grid"></div>
+            </div>
+            <div>
+              <h3>Right pocket</h3>
+              <div id="grid-pants-r" class="item-grid"></div>
+            </div>
           </div>
+          <h3>Chest rig</h3>
+          <div id="grid-chest" class="item-grid"></div>
         </div>
-        <div>
+        <div id="craft-col">
           <h3>Creation Bench</h3>
           <div id="grid-bench" class="item-grid"></div>
           <button type="button" id="btn-craft" class="primary">Combine / Experiment</button>
@@ -102,7 +110,7 @@
           <ul id="learned-list" class="learned"></ul>
         </div>
       </div>
-      <p class="hint">I / Tab close · R rotate · E loot piles · scrap wood + nails (+ hammer) is a classic first discovery</p>
+      <p class="hint">Drag freely · click item then empty cell · R rotate · Esc close · E at a workbench to invent</p>
     </section>
 
     <section id="med-panel" class="panel sheet" hidden aria-label="Medical">
@@ -131,11 +139,15 @@
 
     <div class="touch" aria-label="Touch controls">
       <div class="pad">
-        <button type="button" data-touch="KeyW">↑</button>
+        <button type="button" data-touch="KeyW" aria-label="Forward">↑</button>
         <div class="mid">
-          <button type="button" data-touch="KeyA">←</button>
-          <button type="button" data-touch="KeyS">↓</button>
-          <button type="button" data-touch="KeyD">→</button>
+          <button type="button" data-touch="KeyA" aria-label="Left">←</button>
+          <button type="button" data-touch="KeyS" aria-label="Back">↓</button>
+          <button type="button" data-touch="KeyD" aria-label="Right">→</button>
+        </div>
+        <div class="look">
+          <button type="button" id="touch-rot-l" aria-label="Rotate camera left">⟲</button>
+          <button type="button" id="touch-rot-r" aria-label="Rotate camera right">⟳</button>
         </div>
       </div>
       <div class="actions">

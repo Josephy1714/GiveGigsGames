@@ -13,6 +13,34 @@ export class ContractsSystem {
     this.activeContracts = [];
     this.stationBoards = new Map();
     this.beamTicker = 0;
+    // Kill-streak arcade layer: chained kills within the window pay bonus bounties.
+    this.streakKills = 0;
+    this.streakTier = 0;
+    this.lastKillAt = 0;
+    this.streakWindowMs = 8000;
+  }
+
+  // Track a kill for the streak. Returns { streak, mult, tierUp }.
+  // Taking hull damage resets the chain via resetStreak().
+  registerKillStreak() {
+    const now = Date.now();
+    if (now - this.lastKillAt > this.streakWindowMs) {
+      this.streakKills = 0;
+      this.streakTier = 0;
+    }
+    this.lastKillAt = now;
+    this.streakKills += 1;
+    const tier = this.streakKills >= 6 ? 3 : this.streakKills >= 4 ? 2 : this.streakKills >= 2 ? 1 : 0;
+    const mult = [1, 1.25, 1.5, 2][tier];
+    const tierUp = tier > this.streakTier;
+    this.streakTier = tier;
+    return { streak: this.streakKills, mult, tierUp };
+  }
+
+  resetStreak() {
+    this.streakKills = 0;
+    this.streakTier = 0;
+    this.lastKillAt = 0;
   }
 
   getEnemySpec(archetypeOverride = null) {
@@ -155,6 +183,9 @@ export class ContractsSystem {
     this.beamTicker += dt;
     const tractorRange = stats?.tractorRange || 55;
     const rangeSq = tractorRange * tractorRange;
+    // Hired wingmen run their own tractor beams: pods near a hired ship get
+    // hauled in and delivered to your hold.
+    const haulers = (this.core.ships || []).filter(s => s.isHired);
     const nextPods = [];
 
     for (const pod of this.lootPods) {
@@ -180,8 +211,26 @@ export class ContractsSystem {
         }
       }
 
+      const hauler = haulers.find(h => pod.mesh.position.distanceToSquared(h.pos) < 70 * 70);
+      if (hauler) {
+        const pullDir = hauler.pos.clone().sub(pod.mesh.position).normalize();
+        pod.mesh.position.addScaledVector(pullDir, 150 * dt);
+        if (this.beamTicker > 0.06) {
+          this.core.fx?.spawnTractorBeam?.(pod.mesh.position.clone(), hauler.pos.clone());
+        }
+      }
+
       if (pod.mesh.position.distanceToSquared(leadShip.pos) < 14 * 14) {
         this.collectPod(pod, leadShip, stats);
+        this.core.scene.remove(pod.mesh);
+        pod.mesh.geometry?.dispose();
+        pod.mesh.material?.dispose();
+        continue;
+      }
+
+      const delivering = haulers.find(h => pod.mesh.position.distanceToSquared(h.pos) < 14 * 14);
+      if (delivering) {
+        this.collectPod(pod, delivering, stats);
         this.core.scene.remove(pod.mesh);
         pod.mesh.geometry?.dispose();
         pod.mesh.material?.dispose();
@@ -197,7 +246,8 @@ export class ContractsSystem {
   collectPod(pod, leadShip, stats) {
     if (pod.kind === 'ore') {
       const gained = Math.max(1, Math.round(pod.amount * (stats?.miningMult || 1)));
-      const space = Math.max(0, (stats?.cargoCap || 20) - (this.core.oreCargo || 0));
+      const cap = this.core.getCargoCap?.() || stats?.cargoCap || 20;
+      const space = Math.max(0, cap - (this.core.oreCargo || 0));
       const stored = Math.min(space, gained);
       if (stored > 0) {
         this.core.oreCargo = (this.core.oreCargo || 0) + stored;

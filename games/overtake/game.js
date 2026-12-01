@@ -6876,4 +6876,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
             window.parent.postMessage({ type: "givegigsgames:game-ready" }, window.location.origin);
         }
     });
+
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        nitro: ["Refill nitro", () => {
+          player.nitro = NITRO_MAX;
+          updateHud();
+        }],
+      }, () => {
+        player.nitro = NITRO_MAX;
+      });
+    }
+
 })();

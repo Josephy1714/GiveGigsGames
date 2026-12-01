@@ -476,6 +476,10 @@
 
     // Ring-out KO check
     if (f.x < -70 || f.x + f.w > W + 70 || f.y > H + 75 || f.y < -150) {
+      if (f === player && window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window)) {
+        respawnFighter(f);
+        return;
+      }
       scores[opp.team] += 1;
       playSfx('ko');
       shakeTime = 0.28;
@@ -771,6 +775,21 @@
     }
     rafId = requestAnimationFrame(loop);
   }
+  if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+    window.parent.GGGTestCheats?.register(window, {
+      hyper: ["Give Player 1 hyper mode", () => {
+        if (!(run)) throw new Error("Start a run first.");
+        player.hyperTimer = 10;
+      }],
+      shield: ["Protect Player 1 for 10 seconds", () => {
+        if (!(run)) throw new Error("Start a run first.");
+        player.invuln = 600;
+      }],
+    }, () => {
+      if (run) player.invuln = Math.max(player.invuln, 2);
+    });
+  }
+
 })();
 
 (function fwFullscreen() {
@@ -802,4 +821,5 @@
     toggleFS();
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   });
+
 })();

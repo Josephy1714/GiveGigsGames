@@ -87,7 +87,7 @@ function jay(){/* Jay is rendered by the skinned Three.js GLB. */}function spawn
   if(o.collided){o.hitHold-=dt;return o.hitHold>0}
   const inImpactWindow=o.z>(o.vehicle?.865:.875)&&o.z<(o.vehicle?.97:.96);
   const carried=!!(g.carryState&&["boarding","riding","slowing_down","stopped","dismounting"].includes(g.carryState.phase));
-  if(inImpactWindow&&o.lane===g.lane&&g.inv<=0&&!carried){
+  if(inImpactWindow&&o.lane===g.lane&&g.inv<=0&&!carried&&!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))){
    const failedMove=o.vehicle||o.action==="lane"||(o.action==="jump"&&!g.jump)||(o.action==="slide"&&!g.slide);
    if(failedMove){
     if(g.shield&&!o.vehicle){g.shield=false;g.inv=1;g.lastCollision={label:o.label,action:o.action,distance:g.d,shielded:true,vehicle:false};return false;}
@@ -594,5 +594,25 @@ document.addEventListener("visibilitychange",()=>{
 document.addEventListener("click",event=>{
  if(event.target.closest("button"))audioManager.play("ui",{priority:0});
 },{capture:true});
+
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    energy: ["Refill energy", () => {
+      if (!(g?.on)) throw new Error("Start a run first.");
+      g.energy = 100;
+    }],
+    coins: ["Add 100 run coins", () => {
+      if (!(g?.on)) throw new Error("Start a run first.");
+      g.coins += 100;
+    }],
+    shield: ["Equip a shield", () => {
+      if (!(g?.on)) throw new Error("Start a run first.");
+      g.shield = true;
+    }],
+  }, () => {
+    if (g?.on) g.energy = 100;
+  });
+}
 
 })();</script></body></html>

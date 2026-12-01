@@ -959,3 +959,18 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    time: ["Add 30 seconds", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      timeLeft += 30;
+    }],
+    turbo: ["Activate turbo for 10 seconds", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      turboTimer = 10;
+    }],
+  }, () => {
+    if (gameActive) timeLeft = Math.max(timeLeft, 30);
+  });
+}

@@ -52,13 +52,14 @@
     <tr><th>Input</th><th>Does</th></tr>
     <tr><td><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> / arrows</td><td>Move, camera-relative. A gold diamond in the world always marks your current objective — walk toward it.</td></tr>
     <tr><td>Mouse drag</td><td>Look: orbits the camera around your hero.</td></tr>
+    <tr><td>Click or tap</td><td>Click an enemy to move into range and automatically attack it. The ring follows your selected enemy. Movement or a new destination cancels targeting. Click the ground to walk, townsfolk to talk, or loot to pick it up. Damage numbers appear above whoever took the hit, with critical hits marked CRIT.</td></tr>
     <tr><td><kbd>Space</kbd></td><td>Attack: one swing at the nearest foe in reach. Swing takes 0.48&nbsp;s, during which you cannot dodge.</td></tr>
     <tr><td><kbd>Q</kbd></td><td>Racial special, 5&nbsp;s cooldown. Hits <em>everything</em> in reach instead of one target.</td></tr>
     <tr><td><kbd>Shift</kbd></td><td>Dodge roll with 0.24&nbsp;s of invulnerability, 1.5&nbsp;s cooldown. Rolls toward your movement, or your facing when standing still.</td></tr>
     <tr><td><kbd>E</kbd></td><td>Interact: loot a bundle, talk to townsfolk, or start the shrine in front of you.</td></tr>
     <tr><td><kbd>B</kbd> / <kbd>R</kbd></td><td>Inside a town: deposit / withdraw the whole pack. The Hero sheet moves single stacks.</td></tr>
     <tr><td><kbd>C</kbd></td><td>Inside a town: forge a Sparkite blade (10 moonstone + 1 tomb fang + 1 warden relic).</td></tr>
-    <tr><td><kbd>G</kbd> / <kbd>M</kbd></td><td>Town services / waystones (towns only, never mid-fight).</td></tr>
+    <tr><td><kbd>G</kbd> / <kbd>M</kbd></td><td>Town services / MoonRock Atlas.</td></tr>
     <tr><td><kbd>J</kbd> / <kbd>I</kbd> / <kbd>N</kbd> / <kbd>H</kbd></td><td>Journal / hero / codex / help.</td></tr>
     <tr><td><kbd>L</kbd> / <kbd>K</kbd></td><td>Turn the hour under Giantess (Dusk, Night, Morning — mood only) / call spore-rain.</td></tr>
     <tr><td><kbd>Esc</kbd></td><td>Menu: save, return to title, or erase the character stored in this browser.</td></tr>
@@ -128,10 +129,14 @@
   <p>Press <kbd>G</kbd> inside any ward. The cot is free and heals you whole. A hearth meal costs 4 moonstone: +28 health now, 16% faster feet for 40 seconds. A meal and a speed trinket multiply together, and mounts multiply on top of both — run all three and fly.</p>
   <table>
     <tr><th>Mount</th><th>Cost</th><th>Effect</th></tr>
-    <tr><td>Ash boar</td><td>18 moonstone</td><td rowspan="3">+38% travel speed while ridden. Dismiss sends the beast to the pen; hire again any time.</td></tr>
-    <tr><td>Grave wolf</td><td>26 moonstone</td></tr>
-    <tr><td>Moon stag</td><td>34 moonstone</td></tr>
+    <tr><td>Ash boar</td><td>18 moonstone</td><td>+38% travel speed. The honest starter beast.</td></tr>
+    <tr><td>Grave wolf</td><td>26 moonstone</td><td>+42% travel speed. Longer legs, same hunger.</td></tr>
+    <tr><td>Moon stag</td><td>34 moonstone</td><td>+45% travel speed. The classic road-eater.</td></tr>
+    <tr><td>Moonsteed</td><td>40 moonstone</td><td>+45% travel speed and +8 max health. The balanced choice.</td></tr>
+    <tr><td>Ember bear</td><td>44 moonstone</td><td>+30% travel speed and +25 max health. Slow, and built like a ward.</td></tr>
+    <tr><td>Grave tiger</td><td>55 moonstone</td><td>+55% travel speed. Nothing on four legs outruns it.</td></tr>
   </table>
+  <p>Dismiss sends the beast to the pen; hire again any time. You ride visibly now — the hero climbs into the saddle, and a tiger at full stretch is hard to miss.</p>
   <p>Nix's spider mark is also hired here — see <a href="#bounty">bounties</a>.</p>
 
   <h2 id="shrines">The four shrines</h2>
@@ -173,18 +178,20 @@
   <p>Mapping any wild landmark pays 6 experience on the spot, and first visits to towns pay 12.</p>
 
   <h2 id="atlas">Atlas and waystones</h2>
-  <p>The minimap (top right) shows cyan town wards, gold for the shrine ahead of you, green for cleared shrines, amber dots for wild landmarks, and a red dot for Nix's active mark. The heath is a full kilometre across and shrines sit hundreds of metres apart, so walk the lantern roads with a mount (all three run 38% faster than boots), bank light, and unlock waystones early: every new town and every cleared shrine shortens all future travel. The gold diamond in the world always points at the current objective — follow it instead of the horizon. Press <kbd>M</kbd> inside a ward to ride a waystone to any visited town or cleared shrine — never mid-fight, never from the wilds.</p>
+  <p>Press <kbd>M</kbd> or tap the minimap to open the MoonRock Atlas. Select a town, shrine, dungeon, or landmark to read about it and see its distance and direction. Track a destination to follow the HUD arrow, the world marker, and the dashed line on your minimap. Clear the waypoint to resume automatic guidance to your current objective.</p>
+  <p>The minimap shows cyan town wards, gold for the current shrine, green for cleared shrines, amber landmarks, purple dungeons, and red marks or world bosses. Use the road network to plan your approach. From inside a ward, the atlas also offers waystone travel to visited towns and cleared shrines in single-player.</p>
 
   <h2 id="regions">Regions and landmarks</h2>
   <table>
     <tr><th>Region</th><th>Contains</th></tr>
-    <tr><td>Three Roads Vale (center)</td><td>Three Roads, Northgate, the beacon, Warden's Cross, the Northroad Arch, Giant's Overlook</td></tr>
-    <tr><td>Ember Highlands (east)</td><td>Iron Hearth, Ember Post, the Sparkite Forge, Ashen Quarry, Drowned Bell, the Sunken Chapel, Foxhollow</td></tr>
-    <tr><td>Grove Reaches (west)</td><td>Grovewatch, Mire Hollow, the Roots shrine, Foxglove Terrace, Hollow Oak, the Murmuring Stones, Thorngate, the Cinder Field</td></tr>
-    <tr><td>Southern Wastes (south)</td><td>Southridge, the Bone Crown stones, the Bleached Ribs, the Mirror Pool</td></tr>
-    <tr><td>Moonstone Flats (south-east)</td><td>A crashed sky-field of raw moonstone</td></tr>
-    <tr><td>Spore Mire (south-west)</td><td>A glowcap swamp — walk it under spore-rain</td></tr>
+    <tr><td>Three Roads Vale (center)</td><td>Three Roads, Northgate, the beacon, Warden's Cross, the Northroad Arch, Giant's Overlook, Foxfire Grove, Lovers' Oak, Travelers' Rest</td></tr>
+    <tr><td>Ember Highlands (east)</td><td>Iron Hearth, Ember Post, the Sparkite Forge, Ashen Quarry, Drowned Bell, the Sunken Chapel, Foxhollow, Pebble Shrine, Broken Cart, Hermit Hut, Moonwell</td></tr>
+    <tr><td>Grove Reaches (west)</td><td>Grovewatch, Mire Hollow, the Roots shrine, Foxglove Terrace, Hollow Oak, the Murmuring Stones, Thorngate, the Cinder Field, Star Observatory, Toppled Tower</td></tr>
+    <tr><td>Southern Wastes (south)</td><td>Southridge, the Bone Crown stones, the Bleached Ribs, the Mirror Pool, the Old Battlefield</td></tr>
+    <tr><td>Moonstone Flats (south-east)</td><td>A crashed sky-field of raw moonstone, the Crystal Spring</td></tr>
+    <tr><td>Spore Mire (south-west)</td><td>A glowcap swamp — walk it under spore-rain. The Mushroom Ring glows there too.</td></tr>
   </table>
+  <p>First entry into each region announces itself and pays 10 experience. Every landmark — great or small, from the Bone Crown to a broken cart — maps for 6 experience when you walk up to it, and the codex writes it down. Watch for grass tufts, wildflowers, split-rail fences, campfire rings, and circling ash-ravens: the small things mark the roads that matter.</p>
 
   <h2 id="npcs">Townsfolk</h2>
   <ul>
@@ -195,17 +202,21 @@
     <li><strong>Mire Hollow:</strong> Pell Underbough and Mossok (halfway words, mire talk).</li>
     <li><strong>Northgate:</strong> Seth Granite (frontier talk, overlook directions).</li>
     <li><strong>Southridge:</strong> Wren Hollow (wastes counsel).</li>
-    <li><strong>Northgate:</strong> Seth Granite (northern granite watchpost).</li>
-    <li><strong>Southridge:</strong> Wren Hollow (wastes ridge outpost).</li>
   </ul>
 
   <h2 id="panels">Panels and HUD</h2>
   <ul>
+    <li><strong>Skills &amp; Crafting (<kbd>X</kbd>):</strong> 8 RuneScape-style skills (Mining, Woodcutting, Fishing, Herbalism, Smithing, Cooking, Alchemy, Slayer) leveling 1–99 across 48 world resource nodes and 16 Smithing, Cooking, and Alchemy recipes + Elixirs.</li>
+    <li><strong>Talent Trees (<kbd>Y</kbd>):</strong> 3 WoW-style specializations (Vanguard, Fury, Astral) with 12 rankable talents, critical strikes, thorns, bloodlust, and free town respec.</li>
+    <li><strong>World Activities (<kbd>U</kbd>):</strong> rotating public World Events, Slayer Tasks, 3 repeatable Wave Dungeons (Ashen Depths, Sunken Crypt, Crown Colosseum), 2-step Clue Scrolls, Town Supply Contracts, and a 24-entry Achievement Diary with equippable Titles.</li>
     <li><strong>Journal (<kbd>J</kbd>):</strong> every errand with its live state — now, done, open, or later.</li>
-    <li><strong>Hero (<kbd>I</kbd>):</strong> race, health, renown, mount, weapon bonus, meal timer; move pack and bank stacks; equip and unequip gear; eat tonics anywhere; sell trophies while in town.</li>
+    <li><strong>Hero (<kbd>I</kbd>):</strong> race, health, renown, mount, weapon bonus, meal timer; move pack and bank stacks; equip and unequip gear; eat tonics anywhere; sell trophies and spare gear while in town.</li>
     <li><strong>Codex (<kbd>N</kbd>):</strong> towns, gear, shrines, and beasts. Entries stay sealed until you earn them — beasts by killing one, landmarks by mapping them.</li>
-    <li><strong>Map (<kbd>M</kbd>), Town (<kbd>G</kbd>), Help (<kbd>H</kbd>), Menu (<kbd>Esc</kbd>):</strong> waystones, services, help lines, and save / title / erase.</li>
-    <li>The objective panel tracks health, renown, pack, bank, loot prompts, and side errands. Floating gold numbers are your hits; red numbers are hits you took.</li>
+    <li><strong>Map (<kbd>M</kbd>), Town (<kbd>G</kbd>), Help (<kbd>H</kbd>), Menu (<kbd>Esc</kbd> / <kbd>P</kbd>):</strong> waystones, services, help lines, and save / title / erase.</li>
+    <li><strong>Light (<kbd>V</kbd>):</strong> toggles cinematic light (real-time shadows and bloom) against a faster performance mode. MoonRock runs full FX by default: sun shadows that follow you, glowing lanterns and moonstone, a gradient sky with a visible sun, rising embers, night fireflies, and true 3D spore-rain.</li>
+    <li><strong>Camera (mouse wheel, drag):</strong> scroll to zoom from far overhead all the way into your hero's own eyes — fully zoomed in is true first-person. Drag to look around.</li>
+    <li><strong>Six lands, six skies:</strong> the Vale, Highlands, Reaches, Wastes, Flats, and Mire each breathe different air — watch the fog and light shift as you cross a zone line, announced by a title card naming the land you entered.</li>
+    <li>The objective panel tracks health, renown, pack, bank, loot prompts, and side errands. Pack and bank read as item counts, weight, and merchant value — click either line to expand the full contents. Floating gold numbers are your hits; red numbers are hits you took.</li>
   </ul>
 
   <h2 id="sky">Hours and weather</h2>

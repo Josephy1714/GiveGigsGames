@@ -129,5 +129,123 @@ export function createAudio() {
     ui() {
       tone({ freq: 520, dur: 0.05, type: 'sine', gain: 0.03 });
     },
+    /** Crate latch + rustle when opening ground loot. */
+    lootOpen(player) {
+      tone({
+        freq: 420,
+        dur: 0.07,
+        type: 'triangle',
+        gain: 0.038,
+        slide: 110,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      });
+      setTimeout(() => tone({
+        freq: 640,
+        dur: 0.11,
+        type: 'sine',
+        gain: 0.032,
+        slide: -180,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      }), 35);
+      setTimeout(() => tone({
+        freq: 160,
+        dur: 0.08,
+        type: 'square',
+        gain: 0.022,
+        slide: -40,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      }), 90);
+    },
+    /** Low double-thump — urgency 0..1 speeds and loudens. */
+    heartbeat(player, urgency = 0.5) {
+      const g = 0.028 + urgency * 0.038;
+      tone({
+        freq: 58,
+        dur: 0.09,
+        type: 'sine',
+        gain: g,
+        slide: -8,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      });
+      setTimeout(() => tone({
+        freq: 44,
+        dur: 0.07,
+        type: 'triangle',
+        gain: g * 0.85,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      }), 95 - urgency * 25);
+    },
+    /** Gasp when stamina is spent. */
+    pant(player) {
+      tone({
+        freq: 280,
+        dur: 0.18,
+        type: 'triangle',
+        gain: 0.035,
+        slide: -120,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      });
+      setTimeout(() => tone({
+        freq: 420,
+        dur: 0.12,
+        type: 'sine',
+        gain: 0.02,
+        slide: 80,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      }), 60);
+    },
+    /** Spatial growl — intensity 0..1 from proximity. */
+    zombieDrone(x, z, player, intensity = 0.5) {
+      const g = 0.012 + intensity * 0.05;
+      tone({
+        freq: 88 + intensity * 55,
+        dur: 0.14 + intensity * 0.18,
+        type: 'sawtooth',
+        gain: g,
+        slide: -20 - intensity * 30,
+        x,
+        z,
+        listener: listenerOf(player),
+      });
+    },
+    grabWarn(player) {
+      tone({
+        freq: 155,
+        dur: 0.16,
+        type: 'sawtooth',
+        gain: 0.048,
+        slide: -70,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      });
+    },
+    /** Extra whoosh layer on melee wind-up. */
+    swingWhoosh(player) {
+      tone({
+        freq: 340,
+        dur: 0.07,
+        type: 'sine',
+        gain: 0.028,
+        slide: -200,
+        x: player.x,
+        z: player.z,
+        listener: listenerOf(player),
+      });
+    },
   };
 }

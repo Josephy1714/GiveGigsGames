@@ -1883,4 +1883,23 @@ function installStudioScreens() {
 }
 installStudioScreens();
 
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    slow: ["Set tempo to 60 BPM", () => {
+      setBpm(60);
+    }],
+    fast: ["Set tempo to 180 BPM", () => {
+      setBpm(180);
+    }],
+  }, () => {
+    const track = state.grids[state.activeTrack];
+    if (track.some(row => row.some(Boolean))) return;
+    for (let row = 0; row < track.length; row++) {
+        track[row][(row * 2) % track[row].length] = true;
+    }
+    buildSequencerUI();
+  });
+}
+
 })();

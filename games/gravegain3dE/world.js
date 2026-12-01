@@ -41,10 +41,33 @@ export const PLACES = [
   { id: 'cinder-field', name: 'Cinder Field', kind: 'landmark', x: 150, z: -150, region: 'reaches', blurb: 'Warm ember vents crackling through cold soil.' },
   { id: 'mirror-pool', name: 'Mirror Pool', kind: 'landmark', x: -60, z: -240, region: 'wastes', blurb: 'Still black water that shows Giantess by day.' },
   { id: 'foxhollow', name: 'Foxhollow', kind: 'landmark', x: -300, z: 60, region: 'highlands', blurb: 'Den hollows under the western ridges.' },
-  { id: 'thorngate', name: 'Thorngate', kind: 'landmark', x: 300, z: 60, region: 'reaches', blurb: 'A thorn-choked gate on the eastern trail.' }
+  { id: 'thorngate', name: 'Thorngate', kind: 'landmark', x: 300, z: 60, region: 'reaches', blurb: 'A thorn-choked gate on the eastern trail.' },
+  { id: 'pebble-shrine', name: 'Pebble Shrine', kind: 'landmark', x: -40, z: 120, region: 'highlands', blurb: 'A traveler-stacked cairn. Add a stone for luck.' },
+  { id: 'foxfire-grove', name: 'Foxfire Grove', kind: 'landmark', x: 90, z: 200, region: 'vale', blurb: 'A ring of glowcaps that never goes dark.' },
+  { id: 'broken-cart', name: 'Broken Cart', kind: 'landmark', x: -120, z: -40, region: 'highlands', blurb: 'A merchant cart that lost an argument with the road.' },
+  { id: 'old-battlefield', name: 'Old Battlefield', kind: 'landmark', x: 60, z: -120, region: 'wastes', blurb: 'Rust-bitten blades standing where their owners fell.' },
+  { id: 'hermit-hut', name: 'Hermit Hut', kind: 'landmark', x: -260, z: 240, region: 'highlands', blurb: 'Somebody lives out here. Nobody knows who.' },
+  { id: 'star-observatory', name: 'Star Observatory', kind: 'landmark', x: 200, z: 320, region: 'reaches', blurb: 'Standing stones and a bronze tube aimed at Giantess.' },
+  { id: 'mushroom-ring', name: 'Mushroom Ring', kind: 'landmark', x: -150, z: -260, region: 'mire', blurb: 'Red-capped fairy ring. Do not eat the fairies.' },
+  { id: 'crystal-spring', name: 'Crystal Spring', kind: 'landmark', x: 300, z: -240, region: 'flats', blurb: 'A pond that grows its own moonstone.' },
+  { id: 'toppled-tower', name: 'Toppled Tower', kind: 'landmark', x: 140, z: 40, region: 'reaches', blurb: 'A watchtower, now a very round ruin.' },
+  { id: 'lovers-oak', name: "Lovers' Oak", kind: 'landmark', x: -60, z: 60, region: 'vale', blurb: 'Two trunks grown into one. Carve nothing.' },
+  { id: 'travelers-rest', name: "Travelers' Rest", kind: 'landmark', x: 40, z: 160, region: 'vale', blurb: 'A lean-to, a cold firepit, and a dry log to sit on.' },
+  { id: 'moonwell', name: 'Moonwell', kind: 'landmark', x: -200, z: -80, region: 'highlands', blurb: 'A still pool that glows when Giantess rises.' }
 ];
 
 export const placeById = id => PLACES.find(place => place.id === id);
+
+// Per-region air: fog tint [r, g, b] blended over the hour fog, and a hemi
+// light multiplier. Null tint means the region breathes the plain hour air.
+export const REGION_AIR = {
+  vale: { tint: null, hemi: 1 },
+  highlands: { tint: [0.45, 0.55, 0.75], hemi: 1.1 },
+  reaches: { tint: [0.45, 0.6, 0.4], hemi: 1.05 },
+  wastes: { tint: [0.45, 0.3, 0.55], hemi: 0.8 },
+  flats: { tint: [0.6, 0.65, 0.8], hemi: 1.15 },
+  mire: { tint: [0.35, 0.55, 0.45], hemi: 0.75 }
+};
 
 export function regionOf(x, z) {
   let nearest = REGIONS[0];

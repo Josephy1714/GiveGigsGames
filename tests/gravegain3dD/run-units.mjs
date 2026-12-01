@@ -27,6 +27,7 @@ const units = [
   'vehicle-stunts.unit.mjs',
   'arrest.unit.mjs',
   'detail.unit.mjs',
+  'quests.unit.mjs',
 ];
 
 let failed = 0;

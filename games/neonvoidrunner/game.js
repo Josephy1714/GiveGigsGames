@@ -461,7 +461,7 @@ function update() {
     // Check obstacle collisions
     for (const obs of obstacles) {
         if (checkCollision(player, obs)) {
-            if (player.shield) {
+            if (player.shield || window.gameDebug?.godMode) {
                 player.shield = false;
                 createParticles(obs.x + obs.width / 2, obs.y + obs.height / 2, '#00ff66', 15);
                 const idx = obstacles.indexOf(obs);

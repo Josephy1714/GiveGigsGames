@@ -55,3 +55,17 @@ export function enemyGear(enemy) {
 }
 
 export const rosterIds = Object.keys(enemyKinds);
+
+// The fight's boss: the toughest enemy still standing, for boss bars.
+export function bossOf(enemies) {
+  let boss = null;
+  for (const enemy of enemies || []) {
+    if (!enemy?.hp) continue;
+    if (!boss || enemy.hp > boss.hp) boss = enemy;
+  }
+  return boss;
+}
+
+export function enemyLabel(id) {
+  return enemyKinds[id]?.label || id.replaceAll('-', ' ');
+}

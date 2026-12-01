@@ -1305,7 +1305,7 @@ function onWindowResize() {
 window.onWindowResize = onWindowResize;
 
 function damagePlayer(msg) {
-    if (invulnTimer > 0) return;
+    if (invulnTimer > 0 || (window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) return;
     hearts--;
     invulnTimer = 1.55;
     shakeTime = 0.28;
@@ -1768,3 +1768,14 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    heal: ["Restore hearts", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      hearts = 3;
+    }],
+  }, () => {
+    if (gameActive) hearts = 3;
+  });
+}

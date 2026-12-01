@@ -2,10 +2,10 @@
     'use strict';
 
     const RACES = [
-        { id: 'human', name: 'Human', skin: 0xd6bfa9, scale: 1.0, hpBonus: 10 },
-        { id: 'elf',   name: 'Elf',   skin: 0xe6d5c3, scale: 0.96, hpBonus: 0 },
-        { id: 'dwarf', name: 'Dwarf', skin: 0xc9a88d, scale: 0.85, hpBonus: 30 },
-        { id: 'orc',   name: 'Orc',   skin: 0x5c7a4e, scale: 1.12, hpBonus: 40 }
+        { id: 'human', name: 'Human', skin: 0xd6bfa9, scale: 1.0,  hpBonus: 10, speedMult: 1.0,  dmgBonus: 0, stride: 'standard' },
+        { id: 'elf',   name: 'Elf',   skin: 0xe6d5c3, scale: 0.96, hpBonus: 0,  speedMult: 1.15, dmgBonus: 2, stride: 'swift' },
+        { id: 'dwarf', name: 'Dwarf', skin: 0xc9a88d, scale: 0.85, hpBonus: 30, speedMult: 0.9,  dmgBonus: 4, stride: 'stout' },
+        { id: 'orc',   name: 'Orc',   skin: 0x5c7a4e, scale: 1.12, hpBonus: 40, speedMult: 1.0,  dmgBonus: 6, stride: 'brutal' }
     ];
 
     const CLASSES = [
@@ -21,6 +21,118 @@
         dwarf: { dps: 'Slayer',    tank: 'Paladin',  support: 'Brewer', mage: 'Tinkerer' },
         orc:   { dps: 'Berserker', tank: 'Brute',    support: 'Shaman', mage: 'Warlock' }
     };
+
+    /**
+     * Race-distinct humanoid rigs built from THREE primitives — the same
+     * box/cylinder/sphere language as the shared GraveGain model builders
+     * (games/html/gravegain3d-models.js: limbs(), themed palettes). Each race
+     * reads at a glance: elf (tall, pointed ears), dwarf (short, bearded,
+     * helmed), orc (bulky, tusked), human (standard, hooded).
+     */
+    function buildRaceRig(race, cls) {
+        const s = race.scale;
+        const group = new THREE.Group();
+        const skin = new THREE.MeshStandardMaterial({ color: race.skin, roughness: 0.8 });
+        const cloth = new THREE.MeshStandardMaterial({ color: cls.color, roughness: 0.7 });
+        const dark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+        const trim = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.7, roughness: 0.35 });
+        const box = (w, h, d, mat, x, y, z) => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+            m.position.set(x, y, z);
+            group.add(m);
+            return m;
+        };
+        const isDwarf = race.id === 'dwarf';
+        const isOrc = race.id === 'orc';
+        const isElf = race.id === 'elf';
+        const bulk = isOrc ? 1.35 : (isDwarf ? 1.25 : 1.0);   // torso/shoulder width
+        const limbW = (isOrc ? 4.2 : (isDwarf ? 4.0 : 3.0)) * s;
+        const legH = (isDwarf ? 8 : 11) * s;
+        const torsoH = (isDwarf ? 20 : 26) * s;
+        const torsoW = 9 * bulk * s;
+
+        // Legs + boots
+        [-1, 1].forEach(side => {
+            box(3.5 * s, legH, 3.5 * s, dark, side * 3 * s, legH / 2, 0);
+            box(3.8 * s, 2.5 * s, 5 * s, dark, side * 3 * s, 1.2 * s, 0.8 * s);
+        });
+        // Torso + class sash
+        const torsoBase = legH;
+        box(torsoW, torsoH, 6 * s, cloth, 0, torsoBase + torsoH / 2, 0);
+        box(torsoW + 1, 3 * s, 6.4 * s, trim, 0, torsoBase + torsoH - 2 * s, 0);
+        // Pauldrons in class color
+        [-1, 1].forEach(side => {
+            const pad = new THREE.Mesh(
+                new THREE.SphereGeometry(2.6 * bulk * s, 8, 6),
+                cloth
+            );
+            pad.position.set(side * (torsoW / 2 + 1.5 * s), torsoBase + torsoH - 1 * s, 0);
+            group.add(pad);
+        });
+        // Arms
+        const shoulderY = torsoBase + torsoH - 3 * s;
+        [-1, 1].forEach(side => {
+            box(limbW, 12 * s, limbW, skin, side * (torsoW / 2 + limbW / 2 + 0.5 * s), shoulderY - 6 * s, 0);
+            const fist = new THREE.Mesh(
+                new THREE.SphereGeometry(2.1 * s, 8, 6), skin
+            );
+            fist.position.set(side * (torsoW / 2 + limbW / 2 + 0.5 * s), shoulderY - 12.5 * s, 0);
+            group.add(fist);
+        });
+        // Head block
+        const headY = torsoBase + torsoH + 5 * s;
+        const skull = new THREE.Mesh(
+            new THREE.SphereGeometry(5.2 * s, 10, 8), skin
+        );
+        skull.position.y = headY;
+        group.add(skull);
+
+        if (isElf) {
+            // Long pointed ears + topknot
+            [-1, 1].forEach(side => {
+                const ear = new THREE.Mesh(new THREE.ConeGeometry(1.4 * s, 7 * s, 6), skin);
+                ear.position.set(side * 6.5 * s, headY + 1.5 * s, 0);
+                ear.rotation.z = side * -1.25;
+                group.add(ear);
+            });
+            box(2.5 * s, 6 * s, 2.5 * s, dark, 0, headY + 6 * s, -1 * s);
+        } else if (isDwarf) {
+            // Braided beard + war helm
+            box(5 * s, 7 * s, 2.5 * s, dark, 0, headY - 5 * s, 3.5 * s);
+            box(3 * s, 3 * s, 1 * s, trim, 0, headY - 6 * s, 4.8 * s);
+            const helm = new THREE.Mesh(
+                new THREE.SphereGeometry(5.8 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), trim
+            );
+            helm.position.y = headY + 1 * s;
+            group.add(helm);
+            [-1, 1].forEach(side => {
+                const horn = new THREE.Mesh(new THREE.ConeGeometry(1 * s, 4 * s, 6), trim);
+                horn.position.set(side * 5 * s, headY + 5 * s, 0);
+                horn.rotation.z = side * -0.7;
+                group.add(horn);
+            });
+        } else if (isOrc) {
+            // Heavy brow + tusks
+            box(8 * s, 2.5 * s, 2 * s, skin, 0, headY + 2.5 * s, 3.8 * s);
+            [-1, 1].forEach(side => {
+                const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.9 * s, 3.2 * s, 6), trim);
+                tusk.position.set(side * 2.2 * s, headY - 3.5 * s, 4.2 * s);
+                group.add(tusk);
+                const ear = new THREE.Mesh(new THREE.ConeGeometry(1.2 * s, 3.5 * s, 6), skin);
+                ear.position.set(side * 6 * s, headY + 1 * s, 0);
+                ear.rotation.z = side * -1.1;
+                group.add(ear);
+            });
+        } else {
+            // Human ranger hood
+            const hood = new THREE.Mesh(
+                new THREE.SphereGeometry(6 * s, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.6), cloth
+            );
+            hood.position.y = headY + 0.5 * s;
+            group.add(hood);
+        }
+        return group;
+    }
 
     /**
      * SquadAllies: 1 choosable AI companion from 4 Races x 4 Classes (16 subclasses)
@@ -52,37 +164,55 @@
             const subName = (SUBCLASS_TITLES[race.id] && SUBCLASS_TITLES[race.id][cls.id]) || cls.name;
             const maxHp = cls.hp + race.hpBonus;
 
-            const group = new THREE.Group();
-            const torso = new THREE.Mesh(
-                new THREE.CylinderGeometry(8 * race.scale, 10 * race.scale, 26 * race.scale, 8),
-                new THREE.MeshStandardMaterial({ color: cls.color, roughness: 0.7 })
-            );
-            torso.position.y = 16 * race.scale;
-            group.add(torso);
-
-            const head = new THREE.Mesh(
-                new THREE.SphereGeometry(5.5 * race.scale, 8, 6),
-                new THREE.MeshStandardMaterial({ color: race.skin, roughness: 0.8 })
-            );
-            head.position.y = 33 * race.scale;
-            group.add(head);
+            const group = buildRaceRig(race, cls);
+            if (!group) return;
 
             group.position.set(this.player.x - 48, 0, this.player.y + 32);
             this.scene.add(group);
             if (this.mapMeshes) this.mapMeshes.push(group);
 
-            this.allies.push({
+            const ally = {
                 name: `${race.name} ${subName}`,
+                raceId: race.id,
                 classId: cls.id,
                 hp: maxHp,
                 maxHp,
-                dmg: cls.dmg,
+                dmg: cls.dmg + (race.dmgBonus || 0),
                 atkCd: cls.cd,
-                range: cls.range,
+                range: cls.range + (race.id === 'elf' ? 12 : 0),
+                speedMult: race.speedMult || 1,
+                radius: 16,
+                x: group.position.x,
+                y: group.position.z,
+                downed: false,
+                reviveT: 0,
                 cd: 0,
                 healCd: 0,
-                mesh: group
-            });
+                mesh: group,
+                takeDamage: function (dmg) {
+                    if (this.downed || this.hp <= 0) return;
+                    this.hp = Math.max(0, this.hp - dmg);
+                    const game = window.GraveGainGame;
+                    if (game) {
+                        game.combatText.spawnText(this.x, 20, this.y, `-${Math.round(dmg)}`, 'damage');
+                        game.vfx.spawnSparks(this.x, this.y, 0xff4444, 8);
+                    }
+                    if (this.hp <= 0) {
+                        this.downed = true;
+                        this.reviveT = 0;
+                        this.mesh.rotation.x = -1.25;
+                        if (game) {
+                            game.combatText.showBanner(`⚠️ ${this.name} IS DOWN! HOLD [E] NEARBY TO REVIVE ⚠️`);
+                            game.audio.playSfx('hit', 0.9);
+                        }
+                        const player = game && game.player;
+                        if (player && (player.downed || player.isDead)) {
+                            game.gameOver(false);
+                        }
+                    }
+                }
+            };
+            this.allies.push(ally);
 
             this.renderPanel();
         },
@@ -109,7 +239,8 @@
                 <div style="width:205px;background:linear-gradient(90deg,rgba(14,12,18,0.9),rgba(14,12,18,0.55));
                     border:1px solid #4a3f31;border-left:3px solid #d97706;padding:6px 8px;
                     font-family:Georgia,serif;color:#e5dfd3;box-shadow:0 3px 10px rgba(0,0,0,0.6);">
-                    <div style="font-size:11px;margin-bottom:4px;font-weight:bold;">${a.name}</div>
+                    <div style="font-size:11px;margin-bottom:2px;font-weight:bold;">${a.name}</div>
+                    <div style="font-size:10px;color:#c9b896;margin-bottom:4px;">${a.raceId === 'elf' ? 'Swift · +12 range' : a.raceId === 'dwarf' ? 'Stout · +4 dmg' : a.raceId === 'orc' ? 'Brutal · +6 dmg' : 'Steady · +10 HP'} · DMG ${a.dmg}</div>
                     <div style="width:100%;height:6px;background:#1a161b;border:1px solid #3a3028;margin-bottom:6px;">
                         <div id="gg-ally-hp-0" style="height:100%;width:100%;background:linear-gradient(90deg,#7f1d1d,#dc2626);"></div>
                     </div>
@@ -164,15 +295,29 @@
             const dist = Math.hypot(dx, dz);
 
             if (dist > Math.max(34, a.range * 0.7)) {
-                const spd = 128 * dt;
+                const spd = 128 * (a.speedMult || 1) * dt;
                 a.mesh.position.x += (dx / dist) * spd;
                 a.mesh.position.z += (dz / dist) * spd;
                 a.mesh.rotation.y = Math.atan2(dx, dz);
             }
 
+            // Idle battle-bob + strike lunge toward the victim.
+            a.bobT = (a.bobT || 0) + dt * (dist > 40 ? 9 : 4);
+            if (a.mesh) {
+                a.mesh.position.y = Math.abs(Math.sin(a.bobT)) * (dist > 40 ? 2.2 : 1.0);
+                if (a.strikeT > 0) {
+                    a.strikeT -= dt;
+                    const k = Math.max(0, a.strikeT) / 0.22;
+                    a.mesh.position.x += Math.sin(a.mesh.rotation.y) * 14 * k * dt;
+                    a.mesh.position.z += Math.cos(a.mesh.rotation.y) * 14 * k * dt;
+                }
+            }
+
             if (target && bestD <= a.range && a.cd <= 0) {
                 a.cd = a.atkCd;
+                a.strikeT = 0.22;
                 target.hp -= a.dmg;
+                if (typeof target.hitPop !== 'undefined') target.hitPop = 1;
                 if (typeof target.applyStatus === 'function') {
                     if (a.classId === 'dps') target.applyStatus('bleeding', 3.0);
                     else if (a.classId === 'tank') target.applyStatus('staggered', 0.8);
@@ -187,6 +332,13 @@
         clear(scene) {
             this.allies.forEach((a) => {
                 if (a.mesh && scene) scene.remove(a.mesh);
+                if (a.mesh) a.mesh.traverse((child) => {
+                    if (child.isMesh) {
+                        child.geometry?.dispose?.();
+                        const mats = Array.isArray(child.material) ? child.material : [child.material];
+                        mats.forEach((m) => m?.dispose?.());
+                    }
+                });
             });
             this.allies = [];
         }

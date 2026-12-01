@@ -522,16 +522,40 @@ export const EXTRA_ITEMS = {
   m_shadecrown: { name: 'Shade crown', value: 8 },
   m_shadevoid: { name: 'Void whisper', value: 9 },
   m_shadeheart: { name: 'Shade heart', value: 11 },
+  // ---- Skilling tools: carried in the pack, never equipped ----
+  tool_axe_bronze: { name: 'Bronze axe', cost: 15, tool: 'axe', tier: 0 },
+  tool_axe_iron: { name: 'Iron axe', cost: 60, tool: 'axe', tier: 1 },
+  tool_axe_spark: { name: 'Sparkite axe', cost: 150, tool: 'axe', tier: 2 },
+  tool_pick_bronze: { name: 'Bronze pickaxe', cost: 15, tool: 'pick', tier: 0 },
+  tool_pick_iron: { name: 'Iron pickaxe', cost: 60, tool: 'pick', tier: 1 },
+  tool_pick_spark: { name: 'Sparkite pickaxe', cost: 150, tool: 'pick', tier: 2 },
+  tool_rod_drift: { name: 'Driftwood rod', cost: 20, tool: 'rod', tier: 0 },
+  tool_rod_grove: { name: 'Grove rod', cost: 80, tool: 'rod', tier: 1 },
+  // ---- Skilling harvests: logs, ores, gems, and fish ----
+  log_drift: { name: 'Driftwood logs', value: 1 },
+  log_oak: { name: 'Grove oak logs', value: 2 },
+  log_ember: { name: 'Ember pine logs', value: 4 },
+  ore_copper: { name: 'Copper ore', value: 2 },
+  ore_iron: { name: 'Iron ore', value: 4 },
+  ore_spark: { name: 'Sparkite ore', value: 8 },
+  gem_sapphire: { name: 'Unpolished sapphire', value: 25 },
+  gem_ruby: { name: 'Unpolished ruby', value: 40 },
+  raw_krill: { name: 'Raw moonkrill', value: 1 },
+  raw_trout: { name: 'Raw mire trout', value: 3 },
+  raw_eel: { name: 'Raw ember eel', value: 6 },
+  cook_krill: { name: 'Cooked moonkrill', heal: 30, value: 3 },
+  cook_trout: { name: 'Cooked mire trout', heal: 55, value: 6 },
+  cook_eel: { name: 'Cooked ember eel', heal: 90, value: 12 },
 };
 
 // Per-town shop stock: every priced item is sold in at least one ward.
 // Three Roads is the general store; the others specialize by region.
 export const STOCK = {
-  'Three Roads': ['knife_worn', 'knife_lane', 'dirk_ash', 'blade_soldier', 'blade_road', 'mace_road', 'axe_chop', 'bow_twig', 'a_apron', 'a_pads', 'a_cloak', 'a_hidevest', 'a_boarhide', 'a_scoutleathers', 'j_pebblering', 'j_copperband', 'j_toothamulet', 'j_luckycharm', 't_berries', 't_apple', 't_bread', 't_jerky', 't_soup', 't_trailmix', 't_oats', 'blade_grove', 'a_staghide', 'j_windring', 't_pear', 't_beetsoup', 'blade_crown', 'mace_crown', 'a_wardenaegis', 'a_moonplate', 'a_starfall', 'j_crownamulet', 'j_giantamulet', 'j_crowncharm', 'j_giantcharm', 't_giantfeast', 't_wardbanquet'],
-  'Iron Hearth': ['blade_highland', 'blade_ward', 'blade_thane', 'axe_quarry', 'axe_beard', 'axe_slate', 'axe_ember', 'axe_oath', 'axe_iron', 'mace_slate', 'mace_forge', 'mace_anvil', 'mace_thane', 'mace_iron', 'a_chain', 'a_halfplate', 'a_fullplate', 'a_deepplate', 'a_quarrygear', 'a_forgeapron', 'a_slateskin', 'a_ironshirt', 'j_ironring', 'j_ironamulet', 'j_bonering', 'j_bloodamulet', 'j_wardamulet', 't_cheese', 't_roast', 't_stew', 't_holdstew', 't_ironration', 'axe_goliath', 'axe_crown', 'mace_goliath', 'a_drakescale', 'a_sparkplate', 'a_boneplate', 'a_crownplate', 'a_giantplate', 'j_titanamulet', 't_goliathsteak'],
-  'Grovewatch': ['blade_grove', 'blade_oath', 'bow_fox', 'bow_grove', 'bow_moon', 'bow_serpent', 'bow_ranger', 'a_barkskin', 'a_wolfpelt', 'a_rangercloak', 'a_staghide', 'a_serpentmail', 'a_grovemail', 'a_featherfall', 'j_windring', 'j_silverring', 'j_mooncharm', 'j_serpentcharm', 'j_glowcharm', 'j_fecharm', 'j_scaleamulet', 'j_wardamulet', 't_pear', 't_eggmeal', 't_elixir', 't_moontea', 't_waybread', 't_rangertrail', 't_apple', 't_feast', 'bow_spell', 'bow_flare', 'a_grotto', 'a_wastemail', 'a_necroshroud', 'a_voidweave', 'j_goldring', 'j_stormring', 'j_titancharm', 't_crownroast', 't_starsoup', 't_overloaf'],
+  'Three Roads': ['knife_worn', 'knife_lane', 'dirk_ash', 'blade_soldier', 'blade_road', 'mace_road', 'axe_chop', 'bow_twig', 'a_apron', 'a_pads', 'a_cloak', 'a_hidevest', 'a_boarhide', 'a_scoutleathers', 'j_pebblering', 'j_copperband', 'j_toothamulet', 'j_luckycharm', 't_berries', 't_apple', 't_bread', 't_jerky', 't_soup', 't_trailmix', 't_oats', 'blade_grove', 'a_staghide', 'j_windring', 't_pear', 't_beetsoup', 'blade_crown', 'mace_crown', 'a_wardenaegis', 'a_moonplate', 'a_starfall', 'j_crownamulet', 'j_giantamulet', 'j_crowncharm', 'j_giantcharm', 't_giantfeast', 't_wardbanquet', 'tool_axe_bronze', 'tool_pick_bronze'],
+  'Iron Hearth': ['blade_highland', 'blade_ward', 'blade_thane', 'axe_quarry', 'axe_beard', 'axe_slate', 'axe_ember', 'axe_oath', 'axe_iron', 'mace_slate', 'mace_forge', 'mace_anvil', 'mace_thane', 'mace_iron', 'a_chain', 'a_halfplate', 'a_fullplate', 'a_deepplate', 'a_quarrygear', 'a_forgeapron', 'a_slateskin', 'a_ironshirt', 'j_ironring', 'j_ironamulet', 'j_bonering', 'j_bloodamulet', 'j_wardamulet', 't_cheese', 't_roast', 't_stew', 't_holdstew', 't_ironration', 'axe_goliath', 'axe_crown', 'mace_goliath', 'a_drakescale', 'a_sparkplate', 'a_boneplate', 'a_crownplate', 'a_giantplate', 'j_titanamulet', 't_goliathsteak', 'tool_axe_iron', 'tool_axe_spark', 'tool_pick_iron', 'tool_pick_spark'],
+  'Grovewatch': ['blade_grove', 'blade_oath', 'bow_fox', 'bow_grove', 'bow_moon', 'bow_serpent', 'bow_ranger', 'a_barkskin', 'a_wolfpelt', 'a_rangercloak', 'a_staghide', 'a_serpentmail', 'a_grovemail', 'a_featherfall', 'j_windring', 'j_silverring', 'j_mooncharm', 'j_serpentcharm', 'j_glowcharm', 'j_fecharm', 'j_scaleamulet', 'j_wardamulet', 't_pear', 't_eggmeal', 't_elixir', 't_moontea', 't_waybread', 't_rangertrail', 't_apple', 't_feast', 'bow_spell', 'bow_flare', 'a_grotto', 'a_wastemail', 'a_necroshroud', 'a_voidweave', 'j_goldring', 'j_stormring', 'j_titancharm', 't_crownroast', 't_starsoup', 't_overloaf', 'tool_rod_grove'],
   'Ember Post': ['blade_ember', 'blade_cinder', 'axe_ember', 'axe_beard', 'axe_gore', 'mace_forge', 'a_embercoat', 'a_mirror', 'a_sparkmesh', 'a_thornmail', 'a_ramfleece', 'a_featherfall', 'j_ashring', 'j_embercharm', 'j_eyering', 'j_copperband', 't_embertea', 't_fishstew', 't_mushroom', 't_titanstew', 't_cheese', 't_beetsoup', 'blade_giant', 'a_titanweave', 'a_trailcoat', 'a_scaled', 'a_wardweave', 'a_brigrand', 'a_carapace', 't_tonic', 't_broth', 't_giantmeal'],
-  'Mire Hollow': ['bow_twig', 'bow_fox', 'blade_road', 'a_mireboots', 'a_barkskin', 'a_cloak', 'a_hidevest', 'j_mosscharm', 'j_luckycharm', 'j_trailcharm', 'j_glowcharm', 'j_toothamulet', 't_mushroom', 't_pie', 't_fishstew', 't_berries', 't_soup', 't_jerky', 't_trailmix', 't_oats', 'j_clawamulet', 'j_hornamulet', 'j_boneamulet', 'j_stormcharm', 'a_hyenahide'],
+  'Mire Hollow': ['bow_twig', 'bow_fox', 'blade_road', 'a_mireboots', 'a_barkskin', 'a_cloak', 'a_hidevest', 'j_mosscharm', 'j_luckycharm', 'j_trailcharm', 'j_glowcharm', 'j_toothamulet', 't_mushroom', 't_pie', 't_fishstew', 't_berries', 't_soup', 't_jerky', 't_trailmix', 't_oats', 'j_clawamulet', 'j_hornamulet', 'j_boneamulet', 'j_stormcharm', 'a_hyenahide', 'tool_rod_drift'],
   'Northgate': ['blade_road', 'blade_ward', 'blade_giant', 'mace_road', 'bow_ranger', 'a_fullplate', 'a_wardweave', 'a_starfall', 'a_moonplate', 'a_wardenaegis', 'j_windring', 'j_silverring', 'j_wardamulet', 'j_giantcharm', 't_bread', 't_oats', 't_overloaf', 't_starsoup', 't_giantmeal', 't_giantfeast'],
   'Southridge': ['blade_cinder', 'blade_crown', 'axe_gore', 'axe_goliath', 'mace_goliath', 'a_boneplate', 'a_wastemail', 'a_necroshroud', 'a_voidweave', 'a_hyenahide', 'j_bonering', 'j_boneamulet', 'j_crownamulet', 'j_stormcharm', 't_jerky', 't_broth', 't_crownroast', 't_goliathsteak', 't_titanstew']
 };

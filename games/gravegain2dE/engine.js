@@ -50,6 +50,7 @@
         airDodgeUsed: false,
         onLedge: null,
         ledgeCooldown: 0,
+        ledgeHangTime: 0,
         invuln: 1.0,
         respawnTimer: 0,
         shielding: false,
@@ -84,7 +85,21 @@
         prevSmash: false,
         prevShield: false,
         aiTimer: 0,
-        aiInput: { x: 0, y: 0, jump: false, attack: false, special: false, shield: false, smash: false }
+        aiInput: { x: 0, y: 0, jump: false, attack: false, special: false, shield: false, smash: false },
+        buffArmor: 0,
+        buffPower: 0,
+        buffTimer: 0,
+        buffReflect: false,
+        landArmorTimer: 0,
+        poisonTimer: 0,
+        poisonDmg: 0,
+        fearTimer: 0,
+        hoverTimer: 0,
+        shieldReflectTimer: 0,
+        slamPending: null,
+        heldItem: null,
+        heldTimer: 0,
+        heldCd: 0
       };
     });
 
@@ -104,6 +119,11 @@
       platforms: window.GG2DE_STAGES.getPlatformsAt(stage, 0),
       projectiles: [],
       turrets: [],
+      traps: [],
+      walls: [],
+      orbits: [],
+      puddles: [],
+      companions: [],
       items: [],
       leyCore: null,
       leyCoreTimer: 16,
@@ -113,25 +133,52 @@
       koBeams: [],
       hitStop: 0,
       shake: 0,
+      flash: 0,
+      slowMo: 0,
+      camPunch: 0,
+      camZoomBoost: 0,
+      vignette: 0,
+      bannerStyle: 'normal',
       bannerText: mode === 'training' ? 'TRAINING ARENA' : 'READY...',
       bannerTimer: mode === 'training' ? 1.4 : 2.1,
+      dramaLines: [],
       cam: { x: 0, y: 10, scale: 1.0 }
     };
   }
 
-  function spawnParticles(m, x, y, color, count, speed, life) {
+  function spawnParticles(m, x, y, color, count, speed, life, opts) {
+    const o = opts || {};
     for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
+      const a = o.angle != null
+        ? o.angle + (Math.random() - 0.5) * (o.spread || 0.8)
+        : Math.random() * Math.PI * 2;
       const sp = (0.3 + Math.random() * 0.7) * (speed || 180);
+      const kindRoll = Math.random();
+      const kind = o.kind || (kindRoll < 0.25 ? 'spark' : kindRoll < 0.45 ? 'streak' : kindRoll < 0.55 ? 'ring' : 'dot');
       m.particles.push({
-        x, y,
+        x: x + (Math.random() - 0.5) * (o.jitter || 6),
+        y: y + (Math.random() - 0.5) * (o.jitter || 6),
         vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp - 30,
-        r: 2 + Math.random() * 3.5,
+        vy: Math.sin(a) * sp - (o.lift != null ? o.lift : 40),
+        r: (o.r || 2) + Math.random() * (o.rVar || 3.5),
         color,
-        life: (life || 0.35) * (0.6 + Math.random() * 0.6),
+        kind,
+        rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 12,
+        drag: o.drag || 0.15,
+        gravity: o.gravity != null ? o.gravity : 180,
+        life: (life || 0.35) * (0.55 + Math.random() * 0.7),
         maxLife: life || 0.35
       });
+    }
+  }
+
+  function spawnHitBurst(m, x, y, color, heavy) {
+    spawnParticles(m, x, y, heavy ? '#fde047' : '#ffffff', heavy ? 10 : 5, heavy ? 340 : 200, 0.28, { kind: 'spark', spread: 2.2 });
+    spawnParticles(m, x, y, color, heavy ? 12 : 6, heavy ? 260 : 160, 0.4, { kind: 'dot' });
+    if (heavy) {
+      spawnParticles(m, x, y, color, 2, 40, 0.35, { kind: 'ring', r: 8, rVar: 4, drag: 0.8, gravity: 0 });
+      spawnParticles(m, x, y, '#fff7ed', 6, 380, 0.22, { kind: 'streak', angle: -Math.PI / 2, spread: 1.4, lift: 120 });
     }
   }
 
@@ -141,7 +188,7 @@
 
   function applyHit(m, attacker, target, hit, hitX, hitY) {
     if (target.eliminated || target.respawnTimer > 0) return false;
-    if (target.invuln > 0) return false;
+    if (target.invuln > 0 || (target.playerNum === 1 && typeof window !== "undefined" && (window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window)))) return false;
 
     // Counter check!
     if (target.counterTimer > 0 && target.counterMove) {
@@ -168,10 +215,19 @@
 
     // Shield block check
     if (target.shielding) {
-      target.shieldHp = Math.max(0, target.shieldHp - hit.dmg * 2.1);
+      const soak = target.def.cls === 'tank' ? (1 - (target.def.classPassive?.shieldDmgReduce || 0.45)) : 1;
+      target.shieldHp = Math.max(0, target.shieldHp - hit.dmg * 2.1 * soak);
       window.GG2DE_AUDIO?.play('shield');
       spawnParticles(m, hitX, hitY, target.color, 8, 150, 0.25);
       target.vx += Math.sign(target.x - (attacker ? attacker.x : hitX)) * 120;
+      // Human Shield-Wall: brief reflect window when raising / holding shield
+      if (target.shieldReflectTimer > 0 && attacker && !hit.reflected) {
+        applyHit(m, target, attacker, {
+          dmg: Math.max(6, hit.dmg * 0.7), kb: hit.kb * 0.85, kbg: hit.kbg || 1,
+          angle: 40, dir: Math.sign(attacker.x - target.x) || target.face, smash: false, reflected: true
+        }, hitX, hitY);
+        addPopup(m, 'SHIELD-WALL!', target.x, target.y - 68, '#38bdf8');
+      }
       if (target.shieldHp <= 0) {
         target.shielding = false;
         target.dizzyTimer = 2.6;
@@ -182,13 +238,48 @@
       return true;
     }
 
-    // Orc Berserkonin Rage bonus: up to +25% dmg/kb at 120%+
-    let rageMult = 1;
-    if (attacker && attacker.def.race === 'orc') {
-      rageMult = 1 + Math.min(0.25, attacker.pct / 480);
+    // Buff reflect aura (Paladin Aegis / Witch Gravity Hex)
+    if ((target.buffReflect || target.reflectTimer > 0) && attacker && !hit.reflected) {
+      applyHit(m, target, attacker, {
+        dmg: Math.max(5, Math.round(hit.dmg * 0.85)), kb: hit.kb * 0.9, kbg: hit.kbg || 1,
+        angle: hit.angle || 40, dir: Math.sign(attacker.x - target.x) || target.face,
+        smash: !!hit.smash, reflected: true
+      }, hitX, hitY);
+      addPopup(m, 'REFLECT!', target.x, target.y - 64, '#fde047');
+      return true;
     }
 
-    const dmg = Math.round(hit.dmg * rageMult * 10) / 10;
+    // Race / class offensive passives
+    let rageMult = 1;
+    if (attacker && attacker.def.race === 'orc') {
+      const rp = attacker.def.racePassive || {};
+      rageMult = 1 + Math.min(rp.rageCap || 0.4, attacker.pct / (rp.rageDiv || 300));
+    }
+    if (attacker && attacker.def.cls === 'warrior' && hit.fromDash) {
+      rageMult *= attacker.def.classPassive?.dashPower || 1.18;
+    }
+    if (attacker && attacker.def.cls === 'tank' && hit.smash) {
+      rageMult *= attacker.def.classPassive?.smashKb || 1.15;
+    }
+    if (attacker && attacker.buffPower) rageMult *= attacker.buffPower;
+
+    // Defensive passives on target
+    let dmgTakenMult = 1;
+    let kbTakenMult = 1;
+    if (target.buffArmor) dmgTakenMult *= (1 - target.buffArmor);
+    if (target.def.race === 'dwarf') {
+      const dp = target.def.racePassive || {};
+      if (target.pct < (dp.poiseUnder || 70)) kbTakenMult *= (dp.poiseKb || 0.72);
+    }
+    if (target.superArmor || target.landArmorTimer > 0) {
+      dmgTakenMult *= 0.55;
+      kbTakenMult *= 0.35;
+    }
+    if (target.shielding && target.def.cls === 'tank') {
+      // Extra tank shield soak handled in shield branch above; keep here for non-shield hits
+    }
+
+    const dmg = Math.round(hit.dmg * rageMult * dmgTakenMult * 10) / 10;
     target.pct = Math.min(999, target.pct + dmg);
     target.damageDealt = target.damageDealt || 0;
     if (attacker) {
@@ -202,12 +293,30 @@
       attacker.pct = Math.max(0, attacker.pct - hit.healOnHit);
       addPopup(m, `-${hit.healOnHit}%`, attacker.x, attacker.y - 60, '#4ade80');
     }
+    // Orc smash lifesteal at high %
+    if (attacker && hit.smash && attacker.def.race === 'orc') {
+      const rp = attacker.def.racePassive || {};
+      if (attacker.pct >= (rp.smashLifestealAt || 80)) {
+        const steal = rp.smashLifesteal || 4;
+        attacker.pct = Math.max(0, attacker.pct - steal);
+        addPopup(m, `-${steal}% RAGE`, attacker.x, attacker.y - 70, '#f87171');
+      }
+    }
+
+    // Poison / fear status from specials
+    if (hit.poison) {
+      target.poisonTimer = Math.max(target.poisonTimer || 0, hit.poisonTicks || 3);
+      target.poisonDmg = hit.poison;
+    }
+    if (hit.fear) {
+      target.fearTimer = Math.max(target.fearTimer || 0, hit.fear);
+    }
 
     // Knockback calculation
     const weightFactor = 100 / target.def.stats.weight;
-    const rawKb = (hit.kb + target.pct * 3.15 * (hit.kbg || 1.0)) * weightFactor * rageMult;
+    const rawKb = (hit.kb + target.pct * 3.15 * (hit.kbg || 1.0)) * weightFactor * rageMult * kbTakenMult;
 
-    if (!target.superArmor) {
+    if (!target.superArmor && target.landArmorTimer <= 0) {
       let deg = hit.angle !== undefined ? hit.angle : 36;
       const dir = hit.dir !== undefined ? hit.dir : (attacker ? Math.sign(target.x - attacker.x) || attacker.face : 1);
       const rad = (deg * Math.PI) / 180;
@@ -225,16 +334,176 @@
     }
 
     const heavy = rawKb > 390 || hit.smash;
-    m.hitStop = Math.max(m.hitStop, heavy ? 0.085 : 0.032);
-    m.shake = Math.max(m.shake, heavy ? 11 : 4);
+    m.hitStop = Math.max(m.hitStop, heavy ? (target.pct >= 120 ? 0.16 : 0.11) : 0.038);
+    m.shake = Math.max(m.shake, heavy ? 14 : 5);
+    m.flash = Math.max(m.flash || 0, heavy ? 0.12 : 0.05);
+    // Cinematic punch on huge launches / smashes at high %
+    if (heavy && target.pct >= 100) {
+      triggerDrama(m, {
+        punch: 0.22, zoom: 0.28, vignette: 0.25, flash: 0.14, shake: 18,
+        slowMo: target.pct >= 140 ? 0.35 : 0.18
+      });
+      if (target.pct >= 160) {
+        addDramaLine(m, 'LAUNCHED!', target.color || '#fb923c', 1.0);
+        window.GG2DE_AUDIO?.play('announce');
+      }
+    } else if (heavy) {
+      triggerDrama(m, { punch: 0.1, zoom: 0.08, flash: 0.06 });
+    }
     window.GG2DE_AUDIO?.play(heavy ? 'smash' : 'hit', clamp(rawKb / 400, 0.8, 1.5));
-    spawnParticles(m, hitX, hitY, heavy ? '#fde047' : '#ffffff', heavy ? 16 : 8, heavy ? 300 : 180, 0.35);
+    spawnHitBurst(m, hitX, hitY, attacker?.def?.palette?.glow || (heavy ? '#fde047' : '#ffffff'), heavy);
     addPopup(m, `${Math.round(dmg)}%`, target.x, target.y - 52, heavy ? '#fb923c' : '#f8fafc');
     return true;
   }
 
+  function triggerDrama(m, opts) {
+    const o = opts || {};
+    m.slowMo = Math.max(m.slowMo || 0, o.slowMo || 0);
+    m.camPunch = Math.max(m.camPunch || 0, o.punch || 0);
+    m.camZoomBoost = Math.max(m.camZoomBoost || 0, o.zoom || 0);
+    m.vignette = Math.max(m.vignette || 0, o.vignette || 0);
+    m.flash = Math.max(m.flash || 0, o.flash || 0);
+    m.shake = Math.max(m.shake || 0, o.shake || 0);
+    if (o.banner) {
+      m.bannerText = o.banner;
+      m.bannerTimer = o.bannerTime || 1.35;
+      m.bannerStyle = o.style || 'epic';
+    }
+  }
+
+  function addDramaLine(m, text, color, life) {
+    m.dramaLines = m.dramaLines || [];
+    m.dramaLines.push({
+      text, color: color || '#fde047',
+      life: life || 1.2, maxLife: life || 1.2,
+      x: (Math.random() - 0.5) * 80, y: -40 - Math.random() * 60
+    });
+  }
+
+  function useHeldWeapon(m, f, inp) {
+    const h = f.heldItem;
+    if (!h || f.heldCd > 0 || f.attackTimer > 0) return false;
+    f.heldCd = h.cd || 0.35;
+    f.attackDur = 0.22;
+    f.attackTimer = 0.22;
+    f.specialPose = h.type === 'melee' ? 'attack_heavy' : 'attack_ranged';
+    if (h.type === 'melee') {
+      const slow = h.slow || 1;
+      f.vx *= slow;
+      f.hitTargets.clear();
+      f.activeHitbox = {
+        ox: f.face * (h.reach || 44), oy: -24, r: h.reach || 44,
+        dmg: h.dmg, kb: h.kb, kbg: h.kbg, angle: isFinite(inp.y) && inp.y < -0.4 ? 80 : 38,
+        smash: !!h.smash
+      };
+      window.GG2DE_AUDIO?.play(h.smash ? 'smash' : 'swing');
+    } else if (h.type === 'shotgun') {
+      const n = h.pellets || 4;
+      for (let i = 0; i < n; i++) {
+        const ang = ((i - (n - 1) / 2) * (h.spread || 10)) * Math.PI / 180;
+        pushProj(m, f, {
+          kind: h.proj || 'pulse',
+          x: f.x + f.face * 22, y: f.y - 26,
+          vx: f.face * Math.cos(ang) * (h.speed || 700),
+          vy: Math.sin(ang) * (h.speed || 700) * 0.4,
+          r: 7, dmg: h.dmg, kb: h.kb, kbg: h.kbg, life: 0.55
+        });
+      }
+      window.GG2DE_AUDIO?.play('proj');
+    } else {
+      pushProj(m, f, {
+        kind: h.proj || 'pulse',
+        x: f.x + f.face * 24, y: f.y - 26,
+        vx: f.face * (h.speed || 700), vy: h.type === 'rocket' ? -40 : 0,
+        r: h.type === 'rocket' ? 14 : 8,
+        dmg: h.dmg, kb: h.kb, kbg: h.kbg,
+        pierce: h.pierce || 0, homing: !!h.homing, explode: !!h.explode,
+        poison: h.poison || 0, poisonTicks: h.poisonTicks || 0,
+        life: h.type === 'rocket' ? 2.2 : 1.3
+      });
+      window.GG2DE_AUDIO?.play('proj');
+      if (h.ammo != null) {
+        h.ammo -= 1;
+        if (h.ammo <= 0) { f.heldItem = null; f.heldTimer = 0; addPopup(m, 'EMPTY!', f.x, f.y - 50, '#f87171'); }
+      }
+    }
+    return true;
+  }
+
+  function applyItemPickup(m, f, itemId) {
+    const def = window.GG2DE_ITEMS?.get(itemId);
+    if (!def) return;
+    const fx = def.onPickup || {};
+    if (fx.heal) {
+      f.pct = Math.max(0, f.pct - fx.heal);
+    }
+    if (fx.ultimate) f.hasUltimate = true;
+    if (fx.invuln) f.invuln = Math.max(f.invuln, fx.invuln);
+    if (fx.buffPower) {
+      f.buffPower = fx.buffPower;
+      f.buffTimer = Math.max(f.buffTimer, fx.buffTime || 5);
+    }
+    if (fx.puddleHeal) {
+      m.puddles.push({
+        x: f.x, y: f.y, team: f.team, owner: f.index,
+        life: fx.puddleLife || 5, r: 58, heal: fx.puddleHeal, color: def.color
+      });
+    }
+    if (fx.explode) {
+      applyHit(m, null, f, { ...fx.explode, dir: 1, smash: true }, f.x, f.y);
+      spawnParticles(m, f.x, f.y - 20, def.color, 20, 300, 0.4);
+    }
+    if (fx.throwProj) {
+      const tp = fx.throwProj;
+      if (tp.toss) {
+        pushProj(m, f, {
+          kind: tp.kind, x: f.x + f.face * 20, y: f.y - 32,
+          vx: f.face * 420, vy: -340, gravity: 1050, r: 11,
+          dmg: tp.dmg, kb: tp.kb, kbg: tp.kbg, explode: true,
+          poison: tp.poison, poisonTicks: tp.poisonTicks, life: 1.6, color: def.color
+        });
+      } else {
+        pushProj(m, f, {
+          kind: tp.kind, x: f.x + f.face * 24, y: f.y - 26,
+          vx: f.face * (tp.speed || 600), vy: -40, r: 12,
+          dmg: tp.dmg, kb: tp.kb, kbg: tp.kbg, homing: !!tp.homing,
+          explode: !!tp.explode, life: tp.life || 2, color: def.color
+        });
+      }
+    }
+    if (fx.plantTrap) {
+      const t = fx.plantTrap;
+      m.traps.push({
+        owner: f.index, team: f.team, x: f.x + f.face * 36, y: f.y,
+        life: t.dur || 5, r: t.range || 70, cd: 0.5,
+        dmg: t.dmg, kb: t.kb, kbg: t.kbg, color: t.color || def.color
+      });
+    }
+    if (fx.held) {
+      f.heldItem = { ...fx.held, name: def.name, icon: def.icon, color: def.color };
+      f.heldTimer = fx.held.dur || 8;
+      f.heldCd = 0.15;
+    }
+    if (fx.companion) {
+      const c = fx.companion;
+      m.companions = m.companions.filter((x) => x.owner !== f.index);
+      m.companions.push({
+        ...c, owner: f.index, team: f.team,
+        x: f.x - f.face * 40, y: f.y - (c.fly ? 40 : 0),
+        vx: 0, vy: 0, cd: 0.3, attackCd: c.cd || 0.7,
+        color: def.color, name: def.name, icon: def.icon
+      });
+      addPopup(m, def.name.toUpperCase() + '!', f.x, f.y - 70, def.color);
+    }
+    if (fx.popup && !fx.explode) addPopup(m, fx.popup, f.x, f.y - 60, def.color);
+    if (fx.sound) window.GG2DE_AUDIO?.play(fx.sound);
+    else window.GG2DE_AUDIO?.play('select');
+  }
+
   function startAttack(m, f, inp, isSmashBtn) {
     if (f.attackTimer > 0 || f.dizzyTimer > 0 || f.hitstun > 0 || f.dodgeTimer > 0) return;
+
+    if (f.heldItem && useHeldWeapon(m, f, inp)) return;
 
     // Ledge-getup attack
     if (f.onLedge) {
@@ -341,64 +610,118 @@
 
   function triggerUltimate(m, f) {
     f.hasUltimate = false;
-    f.ultTimer = 0.6;
-    f.invuln = 0.85;
-    m.hitStop = 0.16;
-    m.shake = 16;
+    f.ultTimer = 0.85;
+    f.invuln = 1.05;
+    m.hitStop = 0.28;
+    triggerDrama(m, {
+      slowMo: 0.55, punch: 0.4, zoom: 0.55, vignette: 0.65, flash: 0.28, shake: 26,
+      banner: f.def.ultimateName.toUpperCase() + '!',
+      bannerTime: 1.45,
+      style: 'ultimate'
+    });
     window.GG2DE_AUDIO?.play('ultimate');
+    window.GG2DE_AUDIO?.play('announce');
     addPopup(m, f.def.ultimateName.toUpperCase() + '!', f.x, f.y - 82, '#fde047');
+    addDramaLine(m, 'ULTIMATE!', f.def.palette?.glow || '#fde047', 1.4);
+    spawnParticles(m, f.x, f.y - 30, '#ffffff', 8, 80, 0.55, { kind: 'ring', r: 18, rVar: 10, drag: 0.5, gravity: 0 });
+    spawnParticles(m, f.x, f.y - 30, f.def.palette?.glow || '#fde047', 28, 420, 0.55);
 
     const race = f.def.race;
     if (race === 'human') {
       // Orbital SafeSpace Strike: huge forward + vertical plasma beam projectiles
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 7; i++) {
         m.projectiles.push({
           owner: f.index, team: f.team, kind: 'lance',
-          x: f.x + f.face * (40 + i * 48), y: f.y - 26,
-          vx: f.face * 860, vy: 0, r: 22,
-          dmg: 22, kb: 520, kbg: 1.35, angle: 34, smash: true,
-          life: 0.9, color: '#38bdf8'
+          x: f.x + f.face * (36 + i * 44), y: f.y - 26 - (i % 2) * 18,
+          vx: f.face * 920, vy: (i % 2 === 0 ? -40 : 40), r: 24,
+          dmg: 24, kb: 560, kbg: 1.42, angle: 34, smash: true,
+          life: 1.05, color: '#38bdf8'
         });
       }
-      spawnParticles(m, f.x + f.face * 40, f.y - 26, '#38bdf8', 32, 380, 0.5);
+      // Vertical orbital pillars
+      for (let i = 0; i < 3; i++) {
+        m.projectiles.push({
+          owner: f.index, team: f.team, kind: 'lance',
+          x: f.x + f.face * (80 + i * 70), y: f.y - 180,
+          vx: 0, vy: 780, r: 28,
+          dmg: 18, kb: 480, kbg: 1.3, angle: 80, smash: true,
+          life: 0.7, color: '#7dd3fc'
+        });
+      }
+      spawnParticles(m, f.x + f.face * 40, f.y - 26, '#38bdf8', 48, 420, 0.6);
     } else if (race === 'elf') {
-      // Mother Tree Tempest: 6 homing Light Spirits + AoE burst
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
+      // Mother Tree Tempest: homing Light Spirits + AoE burst
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2;
         m.projectiles.push({
           owner: f.index, team: f.team, kind: 'homing',
-          x: f.x + Math.cos(a) * 32, y: f.y - 28 + Math.sin(a) * 32,
-          vx: Math.cos(a) * 440, vy: Math.sin(a) * 440, r: 14,
-          dmg: 14, kb: 440, kbg: 1.28, angle: 58, smash: true,
-          life: 2.0, color: '#34d399', homing: true
+          x: f.x + Math.cos(a) * 36, y: f.y - 28 + Math.sin(a) * 36,
+          vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 16,
+          dmg: 16, kb: 480, kbg: 1.34, angle: 58, smash: true,
+          life: 2.4, color: '#34d399', homing: true
         });
       }
-      spawnParticles(m, f.x, f.y - 26, '#34d399', 36, 360, 0.55);
+      f.attackDur = 0.28;
+      f.attackTimer = 0.28;
+      f.hitTargets.clear();
+      f.activeHitbox = { ox: 0, oy: -24, r: 120, dmg: 18, kb: 420, kbg: 1.2, angle: 70, smash: true };
+      spawnParticles(m, f.x, f.y - 26, '#34d399', 52, 400, 0.65);
     } else if (race === 'dwarf') {
-      // Sparkite Magma Eruption: massive AoE + 4 erupting magma boulders
-      for (let i = -2; i <= 2; i++) {
+      // Sparkite Magma Eruption: massive AoE + erupting magma boulders
+      for (let i = -3; i <= 3; i++) {
         if (i === 0) continue;
         m.projectiles.push({
           owner: f.index, team: f.team, kind: 'fireball',
-          x: f.x + i * 32, y: f.y - 24,
-          vx: i * 160, vy: -520, r: 20, gravity: 950,
-          dmg: 24, kb: 510, kbg: 1.32, angle: 65, smash: true,
-          life: 1.4, color: '#fbbf24'
+          x: f.x + i * 28, y: f.y - 24,
+          vx: i * 150, vy: -560 - Math.abs(i) * 40, r: 22, gravity: 980,
+          dmg: 26, kb: 540, kbg: 1.38, angle: 65, smash: true,
+          life: 1.55, color: '#fbbf24'
         });
       }
-      f.attackDur = 0.35;
-      f.attackTimer = 0.35;
+      f.attackDur = 0.42;
+      f.attackTimer = 0.42;
       f.hitTargets.clear();
-      f.activeHitbox = { ox: 0, oy: -24, r: 145, dmg: 26, kb: 540, kbg: 1.35, angle: 68, smash: true };
-      spawnParticles(m, f.x, f.y - 16, '#f97316', 40, 420, 0.6);
+      f.activeHitbox = { ox: 0, oy: -24, r: 165, dmg: 30, kb: 580, kbg: 1.42, angle: 68, smash: true };
+      spawnParticles(m, f.x, f.y - 16, '#f97316', 56, 480, 0.7);
     } else {
-      // First Orc Cataclysm: colossal crimson shockwave
-      f.attackDur = 0.4;
-      f.attackTimer = 0.4;
+      // First Orc Cataclysm: colossal crimson shockwave + follow-up rings
+      f.attackDur = 0.48;
+      f.attackTimer = 0.48;
       f.hitTargets.clear();
-      f.activeHitbox = { ox: 0, oy: -28, r: 165, dmg: 30, kb: 580, kbg: 1.4, angle: 44, smash: true };
-      spawnParticles(m, f.x, f.y - 26, '#ef4444', 44, 460, 0.6);
+      f.activeHitbox = { ox: 0, oy: -28, r: 190, dmg: 34, kb: 640, kbg: 1.48, angle: 44, smash: true };
+      for (let i = 0; i < 4; i++) {
+        m.projectiles.push({
+          owner: f.index, team: f.team, kind: 'pulse',
+          x: f.x, y: f.y - 28,
+          vx: Math.cos(i * Math.PI / 2) * 420, vy: Math.sin(i * Math.PI / 2) * 420 - 80, r: 26,
+          dmg: 16, kb: 440, kbg: 1.25, angle: 40, smash: true,
+          life: 0.85, color: '#ef4444'
+        });
+      }
+      spawnParticles(m, f.x, f.y - 26, '#ef4444', 60, 520, 0.7);
     }
+  }
+
+  function pushProj(m, f, opts) {
+    const cp = f.def.classPassive || {};
+    const speedMult = cp.projSpeed || 1;
+    m.projectiles.push({
+      owner: f.index, team: f.team,
+      kind: opts.kind || 'pulse',
+      x: opts.x, y: opts.y,
+      vx: (opts.vx || 0) * speedMult, vy: opts.vy || 0,
+      gravity: opts.gravity || 0,
+      r: opts.r || 9,
+      dmg: opts.dmg, kb: opts.kb, kbg: opts.kbg, angle: opts.angle || 40,
+      life: opts.life || 1.5, color: opts.color || f.def.palette.glow,
+      homing: !!opts.homing,
+      explode: !!opts.explode,
+      pierce: opts.pierce || 0,
+      bounce: opts.bounce || 0,
+      poison: opts.poison || 0,
+      poisonTicks: opts.poisonTicks || 0,
+      smash: !!opts.smash
+    });
   }
 
   function startSpecial(m, f, inp) {
@@ -421,81 +744,187 @@
     const mv = moves[dirKey];
     if (!mv) return;
 
-    if (dirKey === 'up' && f.upBUsed) return;
-    if ((mv.kind === 'proj' || mv.kind === 'toss') && f.specialCd > 0) return;
-    if ((mv.kind === 'heal' || mv.kind === 'turret') && f.healCd > 0) return;
+    if (dirKey === 'up' && f.upBUsed && mv.kind !== 'teleport') return;
+    const cdKinds = ['proj', 'toss', 'multishot', 'orbit', 'rain', 'trap', 'wall', 'buff', 'pull', 'tether', 'teleport'];
+    if (cdKinds.includes(mv.kind) && f.specialCd > 0 && mv.kind !== 'teleport') return;
+    if ((mv.kind === 'heal' || mv.kind === 'turret' || mv.kind === 'buff' || mv.kind === 'trap' || mv.kind === 'wall' || mv.kind === 'orbit' || mv.kind === 'rain') && f.healCd > 0) return;
+    if (mv.groundOnly && !f.onGround) return;
 
     const poses = {
-      recover: 'special_rise', dash: 'special_dash', proj: 'attack_ranged',
+      recover: 'special_rise', dash: 'special_dash', proj: 'attack_ranged', multishot: 'attack_ranged',
       toss: 'attack_up', burst: 'attack_heavy', counter: 'block', reflect: 'block',
-      heal: 'cast_spell', turret: 'cast_spell'
+      heal: 'cast_spell', turret: 'cast_spell', teleport: 'special_dash', slam: 'special_rise',
+      trap: 'cast_spell', wall: 'block', buff: 'cast_spell', pull: 'cast_spell',
+      orbit: 'cast_spell', rain: 'cast_spell', tether: 'attack_ranged'
     };
-    f.specialPose = poses[mv.kind];
-    if (mv.kind === 'proj' && f.def.cls === 'mage') f.specialPose = 'cast_spell';
+    f.specialPose = poses[mv.kind] || 'cast_spell';
+    if ((mv.kind === 'proj' || mv.kind === 'multishot' || mv.kind === 'orbit') && f.def.cls === 'mage') f.specialPose = 'cast_spell';
     f.onLedge = null;
     const pwr = f.def.stats.power;
+    const cp = f.def.classPassive || {};
+    const rp = f.def.racePassive || {};
+    const magePierce = cp.projPierce || 0;
 
     if (mv.kind === 'recover') {
       f.upBUsed = true;
       f.onGround = false;
       f.vy = mv.vy || -750;
       f.vx = f.face * (mv.vxBoost || 220) + inp.x * 130;
+      if (mv.hover) f.hoverTimer = mv.hover;
       f.attackDur = 0.34;
       f.attackTimer = 0.34;
       f.hitTargets.clear();
       f.activeHitbox = { ox: 0, oy: -28, r: 42, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 72 };
       window.GG2DE_AUDIO?.play('doublejump');
       spawnParticles(m, f.x, f.y - 12, f.def.palette.glow, 14, 210, 0.35);
+    } else if (mv.kind === 'slam') {
+      f.upBUsed = true;
+      f.onGround = false;
+      f.vy = mv.vy || -640;
+      f.vx = f.face * 120 + inp.x * 100;
+      f.slamPending = { dmg: (mv.slamDmg || mv.dmg) * pwr, kb: mv.slamKb || mv.kb, kbg: mv.kbg, r: 95 };
+      f.attackDur = 0.4;
+      f.attackTimer = 0.4;
+      f.hitTargets.clear();
+      f.activeHitbox = { ox: 0, oy: -28, r: 40, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 70 };
+      window.GG2DE_AUDIO?.play('doublejump');
     } else if (mv.kind === 'dash') {
+      const dashSpd = (mv.dashVx || 620) * (f.def.cls === 'warrior' ? (cp.dashSpeed || 1.12) : 1);
       f.dashAttackTimer = mv.dur || 0.24;
       f.dashAttackMove = mv;
-      f.superArmor = !!mv.armor;
+      f.superArmor = !!(mv.armor || (f.def.cls === 'tank' && cp.armorOnDash));
       f.vy = Math.min(f.vy, -40);
-      f.vx = f.face * (mv.dashVx || 620);
+      f.vx = f.face * dashSpd;
       f.attackDur = mv.dur || 0.24;
       f.attackTimer = mv.dur || 0.24;
       f.hitTargets.clear();
       f.activeHitbox = {
         ox: f.face * 22, oy: -24, r: 36,
         dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 38,
-        healOnHit: mv.healOnHit || 0, smash: true
+        healOnHit: mv.healOnHit || 0, smash: true, fromDash: true
       };
+      if (mv.trail) {
+        m.puddles.push({
+          x: f.x, y: f.y, team: f.team, owner: f.index, life: 2.2, r: 36,
+          dmg: 4, kb: 120, kbg: 0.5, hurt: true, color: '#f97316'
+        });
+      }
       window.GG2DE_AUDIO?.play('dash');
       spawnParticles(m, f.x, f.y - 20, f.def.palette.glow, 10, 180, 0.3);
+    } else if (mv.kind === 'teleport') {
+      f.specialCd = mv.cd || 0.55;
+      if (mv.up) {
+        f.upBUsed = true;
+        f.onGround = false;
+        f.y += mv.vy || -200;
+        f.vy = -520;
+        f.x += inp.x * 40;
+      } else {
+        const dist = mv.dist || 200;
+        spawnParticles(m, f.x, f.y - 24, f.def.palette.glow, 18, 260, 0.35);
+        f.x += f.face * dist;
+        f.vx = f.face * 200;
+        f.vy = Math.min(f.vy, -80);
+        f.onGround = false;
+      }
+      f.invuln = Math.max(f.invuln, 0.18);
+      f.attackDur = mv.dur || 0.2;
+      f.attackTimer = mv.dur || 0.2;
+      f.hitTargets.clear();
+      f.activeHitbox = {
+        ox: f.face * 18, oy: -24, r: 42,
+        dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 42, smash: true, fromDash: true
+      };
+      window.GG2DE_AUDIO?.play('dash');
+      spawnParticles(m, f.x, f.y - 24, f.def.palette.accent, 16, 240, 0.35);
     } else if (mv.kind === 'proj') {
       f.specialCd = mv.cd || 0.38;
       f.attackDur = 0.2;
       f.attackTimer = 0.2;
-      m.projectiles.push({
-        owner: f.index, team: f.team, kind: mv.projType || 'pulse',
+      pushProj(m, f, {
+        kind: mv.projType || 'pulse',
         x: f.x + f.face * 24, y: f.y - 26,
-        vx: f.face * (mv.speed || 700), vy: mv.projType === 'hatchet' ? -130 : 0,
+        vx: f.face * (mv.speed || 700),
+        vy: mv.projType === 'hatchet' ? -130 : 0,
         gravity: mv.projType === 'hatchet' ? 540 : 0,
         r: mv.projType === 'fireball' || mv.projType === 'wave' ? 14 : 9,
-        dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 40,
-        life: 1.5, color: f.def.palette.glow, homing: mv.projType === 'homing'
+        dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg,
+        homing: mv.homing || mv.projType === 'homing' || mv.projType === 'hawk',
+        explode: !!mv.explode,
+        pierce: (mv.pierce || 0) + magePierce,
+        bounce: mv.bounce || 0,
+        poison: mv.poison || 0,
+        poisonTicks: mv.poisonTicks || 0
       });
+      window.GG2DE_AUDIO?.play('proj');
+    } else if (mv.kind === 'multishot') {
+      f.specialCd = mv.cd || 0.4;
+      f.attackDur = 0.22;
+      f.attackTimer = 0.22;
+      const n = mv.count || 3;
+      const spread = mv.spread || 12;
+      for (let i = 0; i < n; i++) {
+        const ang = ((i - (n - 1) / 2) * spread) * Math.PI / 180;
+        const spd = mv.speed || 800;
+        pushProj(m, f, {
+          kind: mv.projType || 'pulse',
+          x: f.x + f.face * 22, y: f.y - 26,
+          vx: f.face * Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd * 0.35,
+          r: 7, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg,
+          pierce: magePierce, life: 1.2,
+          poison: mv.poison || 0, poisonTicks: mv.poisonTicks || 0
+        });
+      }
       window.GG2DE_AUDIO?.play('proj');
     } else if (mv.kind === 'toss') {
       f.specialCd = mv.cd || 0.5;
       f.attackDur = 0.22;
       f.attackTimer = 0.22;
-      m.projectiles.push({
-        owner: f.index, team: f.team, kind: mv.projType || 'grenade',
+      pushProj(m, f, {
+        kind: mv.projType || 'grenade',
         x: f.x + f.face * 20, y: f.y - 32,
         vx: f.face * 420, vy: -340, gravity: 1050,
         r: mv.projType === 'boulder' ? 16 : 11,
         dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 45,
-        life: 1.6, color: f.def.palette.glow, explode: true
+        life: 1.6, explode: true,
+        poison: mv.poison || 0, poisonTicks: mv.poisonTicks || 0
       });
       window.GG2DE_AUDIO?.play('proj');
     } else if (mv.kind === 'burst') {
       f.attackDur = 0.32;
       f.attackTimer = 0.32;
       f.hitTargets.clear();
-      f.activeHitbox = { ox: 0, oy: -22, r: mv.range || 88, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 50, smash: true };
+      f.activeHitbox = {
+        ox: 0, oy: -22, r: (mv.range || 88) * (cp.specialReach || 1),
+        dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 50, smash: true,
+        fear: mv.fear || 0
+      };
       window.GG2DE_AUDIO?.play('smash');
       spawnParticles(m, f.x, f.y - 20, f.def.palette.glow, 20, 280, 0.38);
+    } else if (mv.kind === 'pull' || mv.kind === 'tether') {
+      f.specialCd = mv.cd || 0.7;
+      f.healCd = Math.max(f.healCd, 0.4);
+      f.attackDur = mv.dur || 0.5;
+      f.attackTimer = mv.dur || 0.5;
+      if (mv.reflect) f.reflectTimer = mv.dur || 0.48;
+      const range = (mv.range || 140) * (cp.specialReach || 1);
+      for (const t of m.fighters) {
+        if (t.team === f.team || t.eliminated || t.respawnTimer > 0) continue;
+        const d = Math.hypot(t.x - f.x, (t.y - 24) - (f.y - 24));
+        if (d < range && d > 8) {
+          const pull = mv.pull || 400;
+          t.vx += Math.sign(f.x - t.x) * pull * (1 - d / range);
+          t.vy += Math.sign((f.y - 24) - (t.y - 24)) * pull * 0.35 * (1 - d / range);
+          t.onGround = false;
+          applyHit(m, f, t, {
+            dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 55,
+            healOnHit: mv.healOnHit || 0, smash: true
+          }, t.x, t.y - 24);
+        }
+      }
+      window.GG2DE_AUDIO?.play('smash');
+      spawnParticles(m, f.x, f.y - 24, f.def.palette.glow, 22, 300, 0.4);
     } else if (mv.kind === 'counter') {
       f.counterTimer = mv.dur || 0.45;
       f.counterMove = mv;
@@ -509,29 +938,141 @@
       f.hitTargets.clear();
       f.activeHitbox = { ox: 0, oy: -24, r: 58, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 45 };
       window.GG2DE_AUDIO?.play('shield');
+    } else if (mv.kind === 'buff') {
+      f.healCd = (mv.cd || 4.0) * (f.def.cls === 'support' ? (cp.healCdMult || 1) : 1);
+      f.buffTimer = mv.dur || 2.5;
+      f.buffArmor = mv.armor || 0;
+      f.buffPower = mv.power || 0;
+      f.buffReflect = !!mv.reflect;
+      if (mv.poise) f.landArmorTimer = mv.dur || 2.2;
+      f.attackDur = 0.28;
+      f.attackTimer = 0.28;
+      f.hitTargets.clear();
+      f.activeHitbox = { ox: 0, oy: -22, r: 60, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 48, smash: true };
+      window.GG2DE_AUDIO?.play('orb');
+      addPopup(m, (mv.buff || 'BUFF').toUpperCase() + '!', f.x, f.y - 64, f.def.palette.glow);
+      spawnParticles(m, f.x, f.y - 24, f.def.palette.glow, 18, 220, 0.4);
     } else if (mv.kind === 'heal') {
-      f.healCd = mv.cd || 3.6;
-      f.pct = Math.max(0, f.pct - (mv.heal || 12));
+      const healAmt = Math.round((mv.heal || 12) * (f.def.cls === 'support' ? (cp.healMult || 1.35) : 1));
+      f.healCd = (mv.cd || 3.6) * (f.def.cls === 'support' ? (cp.healCdMult || 0.82) : 1);
+      f.pct = Math.max(0, f.pct - healAmt);
+      if (mv.team || cp.teamHealPulse) {
+        const pulse = cp.teamHealPulse || 6;
+        for (const ally of m.fighters) {
+          if (ally.index === f.index || ally.eliminated) continue;
+          if (ally.team === f.team && Math.hypot(ally.x - f.x, ally.y - f.y) < 220) {
+            ally.pct = Math.max(0, ally.pct - pulse);
+            addPopup(m, `-${pulse}%`, ally.x, ally.y - 58, '#86efac');
+          }
+        }
+      }
+      if (mv.puddle) {
+        m.puddles.push({
+          x: f.x, y: f.y, team: f.team, owner: f.index, life: 4.5, r: 55,
+          heal: mv.puddleHeal || 8, color: '#4ade80'
+        });
+      }
       f.attackDur = 0.28;
       f.attackTimer = 0.28;
       f.hitTargets.clear();
       f.activeHitbox = { ox: 0, oy: -22, r: 64, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg, angle: 48 };
       window.GG2DE_AUDIO?.play('heal');
-      addPopup(m, `-${mv.heal || 12}%`, f.x, f.y - 62, '#4ade80');
+      addPopup(m, `-${healAmt}%`, f.x, f.y - 62, '#4ade80');
       spawnParticles(m, f.x, f.y - 24, '#4ade80', 16, 200, 0.4);
     } else if (mv.kind === 'turret') {
       f.healCd = mv.cd || 4.0;
       f.attackDur = 0.25;
       f.attackTimer = 0.25;
-      // Keep max 1 active turret per engineer
       m.turrets = m.turrets.filter((tr) => tr.owner !== f.index);
       m.turrets.push({
         owner: f.index, team: f.team, x: f.x + f.face * 24, y: f.y,
-        face: f.face, cd: 0.5, life: 9.0, color: f.def.palette.glow
+        face: f.face, cd: 0.5, life: mv.life || 9.0, color: f.def.palette.glow
       });
       window.GG2DE_AUDIO?.play('select');
       addPopup(m, 'TURRET DEPLOYED', f.x, f.y - 56, '#fde047');
+    } else if (mv.kind === 'trap') {
+      f.healCd = mv.cd || 3.8;
+      f.attackDur = 0.24;
+      f.attackTimer = 0.24;
+      m.traps.push({
+        owner: f.index, team: f.team, x: f.x + f.face * 30, y: f.y,
+        life: mv.dur || 5, r: mv.range || 70, cd: 0.55,
+        dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg,
+        healAura: mv.healAura || 0, poison: mv.poison || 0,
+        color: f.def.palette.glow
+      });
+      window.GG2DE_AUDIO?.play('select');
+      addPopup(m, 'TOTEM!', f.x, f.y - 56, f.def.palette.glow);
+    } else if (mv.kind === 'wall') {
+      f.healCd = mv.cd || 4.2;
+      f.attackDur = 0.25;
+      f.attackTimer = 0.25;
+      m.walls.push({
+        owner: f.index, team: f.team,
+        x: f.x + f.face * 55, y: f.y - 40,
+        w: 18, h: 80, life: mv.dur || 3.2, hp: mv.hp || 28,
+        face: f.face, color: f.def.palette.glow,
+        dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg
+      });
+      window.GG2DE_AUDIO?.play('shield');
+      addPopup(m, 'HEX WALL!', f.x, f.y - 56, '#67e8f9');
+    } else if (mv.kind === 'orbit') {
+      f.healCd = mv.cd || 3.6;
+      f.attackDur = 0.25;
+      f.attackTimer = 0.25;
+      m.orbits = m.orbits.filter((o) => o.owner !== f.index);
+      const n = mv.count || 3;
+      for (let i = 0; i < n; i++) {
+        m.orbits.push({
+          owner: f.index, team: f.team, angle: (i / n) * Math.PI * 2,
+          radius: 58, life: mv.dur || 4.5, r: 10,
+          dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg,
+          color: f.def.palette.glow, hitCd: {}
+        });
+      }
+      window.GG2DE_AUDIO?.play('orb');
+      addPopup(m, 'LIGHT SPIRITS!', f.x, f.y - 56, '#67e8f9');
+    } else if (mv.kind === 'rain') {
+      f.healCd = mv.cd || 3.6;
+      f.attackDur = 0.28;
+      f.attackTimer = 0.28;
+      const n = mv.count || 5;
+      for (let i = 0; i < n; i++) {
+        const ox = f.x + (i - (n - 1) / 2) * 48 + f.face * 40;
+        pushProj(m, f, {
+          kind: 'fireball', x: ox, y: f.y - 220,
+          vx: f.face * 30, vy: 220, gravity: 600,
+          r: 10, dmg: mv.dmg * pwr, kb: mv.kb, kbg: mv.kbg,
+          life: 2.2, explode: true, color: '#f43f5e'
+        });
+      }
+      window.GG2DE_AUDIO?.play('smash');
+      addPopup(m, 'CURSED RAIN!', f.x, f.y - 60, '#f43f5e');
     }
+    void rp;
+  }
+
+  function isOffstageOf(m, fighter, mainPlat) {
+    if (!mainPlat) return fighter.y > 160;
+    const margin = 28;
+    return fighter.x < mainPlat.x - margin ||
+      fighter.x > mainPlat.x + mainPlat.w + margin ||
+      fighter.y > mainPlat.y + 48;
+  }
+
+  function nearestLedgeEdgeX(m, f) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const p of m.platforms) {
+      if (!p.ledges && !p.solid) continue;
+      const left = p.x;
+      const right = p.x + p.w;
+      const dl = Math.abs(f.x - left);
+      const dr = Math.abs(f.x - right);
+      if (dl < bestDist) { bestDist = dl; best = left; }
+      if (dr < bestDist) { bestDist = dr; best = right; }
+    }
+    return { x: best, dist: bestDist };
   }
 
   function updateAI(m, f, dt) {
@@ -546,13 +1087,31 @@
     const stageCenterX = mainPlat ? mainPlat.x + mainPlat.w * 0.5 : 0;
     const stageTopY = mainPlat ? mainPlat.y : 120;
 
+    // 0. Never camp a ledge for invuln — climb / jump / getup-attack immediately
+    if (f.onLedge) {
+      const hang = f.ledgeHangTime || 0;
+      // Rare getup attack only if a foe is already in face range; otherwise leave the ledge ASAP
+      let foeNear = false;
+      for (const o of m.fighters) {
+        if (o.index === f.index || o.team === f.team || o.eliminated || o.respawnTimer > 0) continue;
+        if (Math.hypot(o.x - f.x, o.y - f.y) < 70) { foeNear = true; break; }
+      }
+      if (foeNear && hang > 0.08 && hang < 0.22 && Math.random() < 0.35) {
+        inp.attack = true;
+      } else if (hang > 0.55 || Math.random() < 0.55) {
+        inp.jump = true;
+      } else {
+        inp.x = f.face; // climb onto stage
+      }
+      f.aiInput = inp;
+      return inp;
+    }
+
     // 1. Recovery logic if offstage or near lava/void
     const overVoid = !m.platforms.some((p) => f.x >= p.x - 10 && f.x <= p.x + p.w + 10 && f.y <= p.y + 40);
     if (overVoid || f.y > stageTopY + 36) {
       inp.x = f.x < stageCenterX ? 1 : -1;
-      if (f.onLedge) {
-        inp.jump = true;
-      } else if (f.vy > 30 && f.jumpsLeft > 0) {
+      if (f.vy > 30 && f.jumpsLeft > 0) {
         inp.jump = true;
       } else if (f.vy > 60 && !f.upBUsed && f.y > stageTopY - 20) {
         inp.y = -1;
@@ -580,6 +1139,33 @@
 
     const dx = target.x - f.x;
     const dy = target.y - f.y;
+    const targetOffstage = !target.isOrb && isOffstageOf(m, target, mainPlat);
+    const edge = nearestLedgeEdgeX(m, f);
+    const nearOwnEdge = edge.x != null && edge.dist < 78 && f.onGround;
+
+    // 2b. Anti edge-guard hang: when foe is recovering, hold stage center instead of camping the lip
+    if (targetOffstage && nearOwnEdge) {
+      const retreatBias = diff === 'rookie' ? 0.92 : diff === 'veteran' ? 0.78 : 0.62;
+      if (Math.random() < retreatBias) {
+        inp.x = Math.sign(stageCenterX - f.x) || (f.x < stageCenterX ? 1 : -1);
+        // Occasional grounded projectile from safe stage depth instead of ledge camp
+        if (Math.abs(dx) < 320 && Math.random() < 0.22) {
+          inp.x = 0;
+          inp.y = 0;
+          if (Math.sign(dx)) f.face = Math.sign(dx);
+          inp.special = true;
+        }
+        f.aiInput = inp;
+        return inp;
+      }
+    }
+
+    // Stay off the very lip while healthy so we don't accidental-ledge for invuln frames
+    if (nearOwnEdge && !targetOffstage && f.pct < 90 && edge.dist < 36 && Math.random() < 0.7) {
+      inp.x = Math.sign(stageCenterX - f.x) || 1;
+      f.aiInput = inp;
+      return inp;
+    }
 
     // Use Ultimate immediately when facing an enemy!
     if (f.hasUltimate && Math.abs(dx) < 280 && Math.abs(dy) < 120) {
@@ -595,8 +1181,16 @@
       return inp;
     }
 
-    // Move toward target
+    // Move toward target — but clip pursuit so we don't walk off to re-grab the ledge
     if (Math.abs(dx) > 42) inp.x = Math.sign(dx);
+    if (f.onGround && mainPlat && inp.x) {
+      const nextX = f.x + inp.x * 28;
+      const lipPad = 42;
+      if (nextX < mainPlat.x + lipPad || nextX > mainPlat.x + mainPlat.w - lipPad) {
+        // Only chase past the lip if the foe is still on-stage nearby
+        if (targetOffstage || Math.abs(dy) > 40) inp.x = Math.sign(stageCenterX - f.x);
+      }
+    }
     if (dy < -70 && f.onGround) inp.jump = true;
     if (dy < -110 && !f.onGround && f.vy > 0 && f.jumpsLeft > 0) inp.jump = true;
 
@@ -636,10 +1230,48 @@
 
     if (!koDir) return;
 
-    m.koBeams.push({ x: koDir.x, y: koDir.y, ang: koDir.ang, color: f.color, life: 0.6 });
-    m.shake = 18;
-    window.GG2DE_AUDIO?.play('ko');
-    spawnParticles(m, koDir.x, koDir.y, f.color, 34, 420, 0.55);
+    const speed = Math.hypot(f.vx, f.vy);
+    const wasLastStock = m.mode === 'stock' && f.stocks === 1;
+    const starKo = f.pct >= 120 || speed > 880 || wasLastStock;
+    const beamLife = starKo ? 1.15 : 0.65;
+    const beamPower = starKo ? (wasLastStock ? 2.4 : 1.85) : 1;
+
+    m.koBeams.push({
+      x: koDir.x, y: koDir.y, ang: koDir.ang, color: f.color,
+      life: beamLife, maxLife: beamLife, power: beamPower, star: starKo
+    });
+    // Secondary cross-flash for star / finisher KOs
+    if (starKo) {
+      m.koBeams.push({
+        x: koDir.x, y: koDir.y, ang: koDir.ang + Math.PI * 0.5,
+        color: '#ffffff', life: beamLife * 0.7, maxLife: beamLife * 0.7,
+        power: beamPower * 0.7, star: true
+      });
+      spawnParticles(m, koDir.x, koDir.y, '#ffffff', 6, 60, 0.7, { kind: 'ring', r: 22, rVar: 14, drag: 0.4, gravity: 0 });
+      spawnParticles(m, koDir.x, koDir.y, '#fde047', 48, 560, 0.7);
+    }
+    spawnParticles(m, koDir.x, koDir.y, f.color, starKo ? 52 : 34, starKo ? 520 : 420, starKo ? 0.7 : 0.55);
+
+    if (wasLastStock) {
+      triggerDrama(m, {
+        slowMo: 0.85, punch: 0.5, zoom: 0.7, vignette: 0.8, flash: 0.35, shake: 36,
+        banner: 'FINISHING BLOW!', bannerTime: 1.6, style: 'finisher'
+      });
+      addDramaLine(m, 'ELIMINATION!', f.color, 1.5);
+      window.GG2DE_AUDIO?.play('finisher');
+    } else if (starKo) {
+      triggerDrama(m, {
+        slowMo: 0.6, punch: 0.38, zoom: 0.5, vignette: 0.55, flash: 0.24, shake: 28,
+        banner: 'STAR KO!', bannerTime: 1.25, style: 'starko'
+      });
+      addDramaLine(m, 'STAR KO!', '#fde047', 1.2);
+      window.GG2DE_AUDIO?.play('starKo');
+    } else {
+      triggerDrama(m, {
+        slowMo: 0.28, punch: 0.2, zoom: 0.22, vignette: 0.32, flash: 0.14, shake: 20
+      });
+      window.GG2DE_AUDIO?.play('ko');
+    }
 
     f.falls += 1;
     if (f.lastHitBy >= 0 && m.time - f.lastHitAt < 6.0 && m.fighters[f.lastHitBy]) {
@@ -647,12 +1279,28 @@
     }
 
     if (m.mode === 'stock') {
-      f.stocks = Math.max(0, f.stocks - 1);
+      if (!(f === m.fighters[0] && typeof window !== "undefined" && (window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window)))) {
+        f.stocks = Math.max(0, f.stocks - 1);
+      }
       if (f.stocks <= 0) {
         f.eliminated = true;
         addPopup(m, `${f.tag} ELIMINATED!`, 0, -40, f.color);
+        if (!wasLastStock) {
+          triggerDrama(m, {
+            slowMo: 0.45, punch: 0.3, zoom: 0.4, vignette: 0.5, flash: 0.2, shake: 24,
+            banner: `${f.tag} ELIMINATED!`, bannerTime: 1.4, style: 'elim'
+          });
+        }
         checkMatchEnd(m);
         return;
+      }
+      if (f.stocks === 1) {
+        triggerDrama(m, {
+          punch: 0.15, vignette: 0.35, flash: 0.1,
+          banner: `${f.tag} — LAST STOCK!`, bannerTime: 1.3, style: 'warning'
+        });
+        addDramaLine(m, 'LAST STOCK!', '#fb7185', 1.3);
+        window.GG2DE_AUDIO?.play('lastStock');
       }
     }
 
@@ -665,7 +1313,7 @@
     f.hasUltimate = false;
     f.onLedge = null;
     f.lastHitBy = -1;
-    f.respawnTimer = 0.85;
+    f.respawnTimer = starKo ? 1.15 : 0.85;
     const sp = m.stage.spawns[f.index % m.stage.spawns.length];
     f.x = sp[0];
     f.y = sp[1] - 110;
@@ -682,6 +1330,10 @@
         m.winner = alive[0] || m.fighters[0];
         m.bannerText = m.teamBattle ? `TEAM ${m.winner.team + 1} WINS!` : `${m.winner.tag} WINS!`;
         m.bannerTimer = 4.0;
+        m.bannerStyle = 'victory';
+        triggerDrama(m, {
+          slowMo: 0.4, punch: 0.25, zoom: 0.35, vignette: 0.45, flash: 0.2, shake: 18
+        });
         window.GG2DE_AUDIO?.play('win');
       }
     }
@@ -779,49 +1431,84 @@
     // Ledge Hang State
     if (f.onLedge) {
       const plat = f.onLedge.plat;
+      f.ledgeHangTime = (f.ledgeHangTime || 0) + dt;
       f.x = f.onLedge.side < 0 ? plat.x - 10 : plat.x + plat.w + 10;
       f.y = plat.y + 26;
       f.vx = 0; f.vy = 0;
       f.face = f.onLedge.side < 0 ? 1 : -1;
-      if (jumpPressed) {
-        f.onLedge = null;
-        f.vy = -f.def.stats.jump;
-        f.vx = f.face * 170;
-        f.ledgeCooldown = 0.35;
-        window.GG2DE_AUDIO?.play('jump');
-      } else if (attackPressed) {
-        startAttack(m, f, inp, false);
-      } else if (inp.y > 0.5) {
-        f.onLedge = null;
-        f.ledgeCooldown = 0.4;
-      } else if (inp.x * f.face > 0.5) {
+      // CPUs cannot camp invuln frames on the lip — force a get-up
+      if (f.isCpu && f.ledgeHangTime > 0.7 && !jumpPressed && !attackPressed) {
         f.x = f.onLedge.side < 0 ? plat.x + 22 : plat.x + plat.w - 22;
         f.y = plat.y;
         f.onLedge = null;
         f.onGround = true;
+        f.ledgeHangTime = 0;
+        f.ledgeCooldown = 0.85;
+        return;
+      }
+      if (jumpPressed) {
+        f.onLedge = null;
+        f.ledgeHangTime = 0;
+        f.vy = -f.def.stats.jump;
+        f.vx = f.face * 170;
+        f.ledgeCooldown = f.isCpu ? 0.75 : 0.35;
+        window.GG2DE_AUDIO?.play('jump');
+      } else if (attackPressed) {
+        f.ledgeHangTime = 0;
+        startAttack(m, f, inp, false);
+      } else if (inp.y > 0.5) {
+        f.onLedge = null;
+        f.ledgeHangTime = 0;
+        f.ledgeCooldown = f.isCpu ? 0.7 : 0.4;
+      } else if (inp.x * f.face > 0.5) {
+        f.x = f.onLedge.side < 0 ? plat.x + 22 : plat.x + plat.w - 22;
+        f.y = plat.y;
+        f.onLedge = null;
+        f.ledgeHangTime = 0;
+        f.onGround = true;
+        if (f.isCpu) f.ledgeCooldown = 0.65;
       }
       return;
     }
 
+    // Status / buff tick
+    const rp = f.def.racePassive || {};
+    const cp = f.def.classPassive || {};
+    f.buffTimer = Math.max(0, f.buffTimer - dt);
+    if (f.buffTimer <= 0) { f.buffArmor = 0; f.buffPower = 0; f.buffReflect = false; }
+    f.landArmorTimer = Math.max(0, f.landArmorTimer - dt);
+    f.fearTimer = Math.max(0, f.fearTimer - dt);
+    f.hoverTimer = Math.max(0, f.hoverTimer - dt);
+    f.shieldReflectTimer = Math.max(0, f.shieldReflectTimer - dt);
+    if (f.poisonTimer > 0) {
+      f.poisonTimer = Math.max(0, f.poisonTimer - dt);
+      if (Math.floor(f.poisonTimer * 2) !== Math.floor((f.poisonTimer + dt) * 2)) {
+        f.pct = Math.min(999, f.pct + (f.poisonDmg || 2));
+        spawnParticles(m, f.x, f.y - 28, '#86efac', 3, 60, 0.2);
+      }
+    }
+
     // Shielding / Dodge
     if (f.onGround && inp.shield && f.attackTimer <= 0) {
+      if (shieldPressed && rp.shieldReflect) {
+        f.shieldReflectTimer = rp.shieldReflect;
+      }
       f.shielding = true;
       f.shieldHp = Math.max(0, f.shieldHp - 18 * dt);
       f.vx *= 0.8;
+      const dodgeInv = 0.22 * (rp.dodgeInvuln || 1);
       if (Math.abs(inp.x) > 0.55) {
-        // Roll Dodge
         f.shielding = false;
         f.dodgeTimer = 0.22;
-        f.invuln = 0.22;
+        f.invuln = dodgeInv;
         f.vx = Math.sign(inp.x) * 520;
         f.face = -Math.sign(inp.x);
         window.GG2DE_AUDIO?.play('dash');
         return;
       } else if (inp.y > 0.55) {
-        // Spot Dodge
         f.shielding = false;
         f.dodgeTimer = 0.2;
-        f.invuln = 0.2;
+        f.invuln = dodgeInv;
         return;
       }
       if (f.shieldHp <= 0) {
@@ -833,14 +1520,15 @@
       return;
     } else {
       f.shielding = false;
-      f.shieldHp = Math.min(100, f.shieldHp + 16 * dt);
+      const regen = 16 * (rp.shieldRegen || 1);
+      f.shieldHp = Math.min(100, f.shieldHp + regen * dt);
     }
 
     // Air Dodge
     if (!f.onGround && shieldPressed && !f.airDodgeUsed && f.attackTimer <= 0) {
       f.airDodgeUsed = true;
       f.dodgeTimer = 0.24;
-      f.invuln = 0.22;
+      f.invuln = 0.22 * (rp.dodgeInvuln || 1);
       f.vx = inp.x * 360;
       f.vy = inp.y * 280 - 60;
       window.GG2DE_AUDIO?.play('dash');
@@ -855,11 +1543,13 @@
       startAttack(m, f, inp, smashPressed);
     }
 
-    // Horizontal Movement
+    // Horizontal Movement (race air accel + fear slow)
     const st = f.def.stats;
     if (f.dashAttackTimer <= 0) {
-      const targetVx = inp.x * (f.onGround ? st.speed : st.airSpeed);
-      const accel = f.onGround ? 2400 : 1450;
+      const fearSlow = f.fearTimer > 0 ? 0.55 : 1;
+      const airMult = rp.airAccel || 1;
+      const targetVx = inp.x * (f.onGround ? st.speed : st.airSpeed * airMult) * fearSlow;
+      const accel = (f.onGround ? 2400 : 1450 * airMult) * fearSlow;
       const diff = targetVx - f.vx;
       const step = clamp(diff, -accel * dt, accel * dt);
       if (f.onGround && f.attackTimer > 0) {
@@ -881,7 +1571,7 @@
       f.y += 4;
     }
 
-    // Jumping & Double Jump
+    // Jumping & Double Jump (+ Human thruster boost)
     if (jumpPressed) {
       if (f.onGround) {
         f.vy = -st.jump;
@@ -890,8 +1580,10 @@
         window.GG2DE_AUDIO?.play('jump');
         spawnParticles(m, f.x, f.y, '#cbd5e1', 5, 90, 0.22);
       } else if (f.jumpsLeft > 0) {
-        f.vy = -st.jump * 0.94;
+        f.vy = -st.jump * 0.94 - (rp.doubleJumpBoost || 0);
+        f.vx += inp.x * (rp.doubleJumpBoost ? 80 : 0);
         f.jumpsLeft -= 1;
+        if (rp.spiritHover) f.hoverTimer = Math.max(f.hoverTimer, 0.35);
         window.GG2DE_AUDIO?.play('doublejump');
         spawnParticles(m, f.x, f.y, f.def.palette.glow, 8, 120, 0.25);
       }
@@ -902,9 +1594,12 @@
       f.vy += GRAVITY * 1.4 * dt;
     }
 
-    // Gravity + Fast-Fall
+    // Gravity + Fast-Fall (+ Elf spirit hover / Witch hover)
     const fastFall = !f.onGround && inp.y > 0.6 && f.vy > 0;
-    const grav = GRAVITY * (fastFall ? FAST_FALL_MULT : 1);
+    let grav = GRAVITY * (fastFall ? FAST_FALL_MULT : 1);
+    if (f.hoverTimer > 0 && f.vy > 0 && !fastFall) {
+      grav *= rp.hoverFall != null ? rp.hoverFall : 0.35;
+    }
     f.vy = Math.min(MAX_FALL * (fastFall ? 1.2 : 1), f.vy + grav * dt);
 
     const prevY = f.y;
@@ -932,6 +1627,21 @@
 
       if (withinX && f.vy >= 0 && pyBefore <= p.y + 8 && f.y >= p.y) {
         if (f.vy > 245) f.landTimer = 0.15;
+        // Slam special impact
+        if (f.slamPending) {
+          const sl = f.slamPending;
+          f.slamPending = null;
+          f.attackDur = 0.28;
+          f.attackTimer = 0.28;
+          f.hitTargets.clear();
+          f.activeHitbox = { ox: 0, oy: -12, r: sl.r || 95, dmg: sl.dmg, kb: sl.kb, kbg: sl.kbg || 1.1, angle: 70, smash: true };
+          window.GG2DE_AUDIO?.play('smash');
+          spawnParticles(m, f.x, f.y, f.def.palette.glow, 24, 320, 0.4);
+          m.shake = Math.max(m.shake, 10);
+        }
+        if (f.def.race === 'dwarf' && f.def.racePassive?.landArmor) {
+          f.landArmorTimer = Math.max(f.landArmorTimer, f.def.racePassive.landArmor);
+        }
         f.y = p.y;
         f.vy = 0;
         f.onGround = true;
@@ -944,21 +1654,25 @@
 
       // Ledge grab detection
       if (p.ledges && f.ledgeCooldown <= 0 && !holdingDown && !f.onGround && f.vy > -60 && f.hitstun <= 0) {
-        if (Math.abs(f.x - p.x) < 22 && Math.abs(f.y - (p.y + 18)) < 26) {
+        // CPUs only grab when truly recovering from below the deck — not for edge-guard invuln
+        const cpuNeedsLedge = !f.isCpu || f.y > p.y + 8 || Math.abs(f.vx) > 180;
+        if (cpuNeedsLedge && Math.abs(f.x - p.x) < 22 && Math.abs(f.y - (p.y + 18)) < 26) {
           f.onLedge = { plat: p, side: -1 };
+          f.ledgeHangTime = 0;
           f.jumpsLeft = 1;
           f.upBUsed = false;
           f.airDodgeUsed = false;
-          f.invuln = Math.max(f.invuln, 0.85);
+          f.invuln = Math.max(f.invuln, f.isCpu ? 0.35 : 0.85);
           window.GG2DE_AUDIO?.play('ledge');
           return;
         }
-        if (Math.abs(f.x - (p.x + p.w)) < 22 && Math.abs(f.y - (p.y + 18)) < 26) {
+        if (cpuNeedsLedge && Math.abs(f.x - (p.x + p.w)) < 22 && Math.abs(f.y - (p.y + 18)) < 26) {
           f.onLedge = { plat: p, side: 1 };
+          f.ledgeHangTime = 0;
           f.jumpsLeft = 1;
           f.upBUsed = false;
           f.airDodgeUsed = false;
-          f.invuln = Math.max(f.invuln, 0.85);
+          f.invuln = Math.max(f.invuln, f.isCpu ? 0.35 : 0.85);
           window.GG2DE_AUDIO?.play('ledge');
           return;
         }
@@ -969,16 +1683,32 @@
   function stepMatch(m, inputsByPlayer, dt) {
     if (m.over) {
       m.bannerTimer = Math.max(0, m.bannerTimer - dt);
+      m.vignette = Math.max(0, (m.vignette || 0) - dt * 0.4);
+      m.camPunch = Math.max(0, (m.camPunch || 0) - dt);
+      m.camZoomBoost = Math.max(0, (m.camZoomBoost || 0) - dt * 0.7);
+      decayDramaLines(m, dt);
       return;
     }
 
     if (m.hitStop > 0) {
       m.hitStop = Math.max(0, m.hitStop - dt);
       m.shake = Math.max(0, m.shake - dt * 40);
+      m.camPunch = Math.max(0, (m.camPunch || 0) - dt);
       return;
     }
 
-    m.time += dt;
+    // Real-time presentation clocks; simDt slows gameplay during drama
+    let simDt = dt;
+    if (m.slowMo > 0) {
+      m.slowMo = Math.max(0, m.slowMo - dt);
+      simDt = dt * 0.26;
+    }
+    m.camPunch = Math.max(0, (m.camPunch || 0) - dt);
+    m.camZoomBoost = Math.max(0, (m.camZoomBoost || 0) - dt * 0.85);
+    m.vignette = Math.max(0, (m.vignette || 0) - dt * 0.55);
+    decayDramaLines(m, dt);
+
+    m.time += simDt;
     m.shake = Math.max(0, m.shake - dt * 32);
     m.platforms = window.GG2DE_STAGES.getPlatformsAt(m.stage, m.time);
 
@@ -988,18 +1718,26 @@
       if (n !== m.lastCountNum && n >= 1 && n <= 3) {
         m.lastCountNum = n;
         m.bannerText = String(n);
+        m.bannerStyle = 'countdown';
+        m.bannerTimer = 0.95;
+        triggerDrama(m, { punch: 0.08, flash: 0.06, shake: 6 });
         window.GG2DE_AUDIO?.play('tick');
       }
       if (m.countdown <= 0) {
         m.bannerText = 'MASH!';
-        m.bannerTimer = 0.85;
+        m.bannerTimer = 1.05;
+        m.bannerStyle = 'mash';
+        triggerDrama(m, { punch: 0.22, zoom: 0.2, flash: 0.14, shake: 14, vignette: 0.2 });
         window.GG2DE_AUDIO?.play('go');
       }
       updateCamera(m, dt);
       return;
     }
 
-    if (m.bannerTimer > 0) m.bannerTimer = Math.max(0, m.bannerTimer - dt);
+    if (m.bannerTimer > 0) {
+      m.bannerTimer = Math.max(0, m.bannerTimer - dt);
+      if (m.bannerTimer <= 0) m.bannerStyle = 'normal';
+    }
 
     // Timed mode clock & Sudden Death
     if (m.mode === 'timed' && !m.suddenDeath) {
@@ -1015,8 +1753,13 @@
         if (tied.length > 1) {
           m.suddenDeath = true;
           m.bannerText = 'SUDDEN DEATH! 300%';
-          m.bannerTimer = 2.0;
+          m.bannerTimer = 2.4;
+          m.bannerStyle = 'finisher';
+          triggerDrama(m, {
+            slowMo: 0.5, punch: 0.35, zoom: 0.4, vignette: 0.7, flash: 0.25, shake: 22
+          });
           window.GG2DE_AUDIO?.play('ultimate');
+          window.GG2DE_AUDIO?.play('announce');
           for (const f of m.fighters) {
             if (tied.includes(f.team)) {
               f.pct = 300;
@@ -1033,10 +1776,15 @@
           m.winner = m.fighters.find(fighter => fighter.team === ranked[0][0]);
           m.bannerText = m.teamBattle ? `TEAM ${m.winner.team + 1} WINS!` : `${m.winner.tag} WINS!`;
           m.bannerTimer = 4.0;
+          m.bannerStyle = 'victory';
+          triggerDrama(m, { punch: 0.25, zoom: 0.3, vignette: 0.4, flash: 0.18, shake: 16 });
           window.GG2DE_AUDIO?.play('win');
         }
       }
     }
+
+    // From here, simulation runs on slow-mo time while presentation used real dt above
+    dt = simDt;
 
     // Step Fighters
     for (const f of m.fighters) {
@@ -1094,7 +1842,7 @@
       for (const t of m.fighters) {
         if (t.team === p.team || t.eliminated || t.respawnTimer > 0) continue;
         if (Math.hypot(t.x - p.x, (t.y - FIGHTER_HURT_OFFSET) - p.y) <= p.r + FIGHTER_HURT_RADIUS) {
-          if (t.reflectTimer > 0) {
+          if (t.reflectTimer > 0 || t.buffReflect) {
             p.team = t.team;
             p.owner = t.index;
             p.vx = -p.vx * 1.3;
@@ -1104,10 +1852,46 @@
             addPopup(m, 'REFLECT!', t.x, t.y - 60, '#38bdf8');
           } else {
             const owner = m.fighters[p.owner] || null;
-            applyHit(m, owner, t, { dmg: p.dmg, kb: p.kb, kbg: p.kbg, angle: p.angle, dir: Math.sign(p.vx) || 1, smash: p.smash }, p.x, p.y);
-            hit = true;
+            applyHit(m, owner, t, {
+              dmg: p.dmg, kb: p.kb, kbg: p.kbg, angle: p.angle,
+              dir: Math.sign(p.vx) || 1, smash: p.smash,
+              poison: p.poison, poisonTicks: p.poisonTicks
+            }, p.x, p.y);
+            if (p.pierce > 0) {
+              p.pierce -= 1;
+              p.dmg *= 0.85;
+            } else {
+              hit = true;
+            }
           }
           break;
+        }
+      }
+
+      // Bounce off solid stage decks
+      if (!hit && p.bounce > 0) {
+        for (const plat of m.platforms) {
+          if (!plat.solid) continue;
+          if (p.x >= plat.x && p.x <= plat.x + plat.w && p.y >= plat.y - 8 && p.y <= plat.y + plat.h + 8) {
+            p.vy = -Math.abs(p.vy || 220);
+            p.vx *= -1;
+            p.bounce -= 1;
+            break;
+          }
+        }
+      }
+
+      // Hex walls block / reflect projectiles
+      for (let wi = m.walls.length - 1; wi >= 0; wi--) {
+        const w = m.walls[wi];
+        if (p.x > w.x - w.w && p.x < w.x + w.w && p.y > w.y - w.h * 0.5 && p.y < w.y + w.h * 0.5) {
+          if (p.team !== w.team) {
+            p.team = w.team;
+            p.owner = w.owner;
+            p.vx = -p.vx * 1.25;
+            p.vy = -p.vy * 1.1;
+            w.hp -= p.dmg;
+          }
         }
       }
 
@@ -1144,6 +1928,89 @@
       if (tr.life <= 0) m.turrets.splice(i, 1);
     }
 
+    // Step traps (totems / spore blooms)
+    for (let i = m.traps.length - 1; i >= 0; i--) {
+      const tr = m.traps[i];
+      tr.life -= dt;
+      tr.cd -= dt;
+      if (tr.cd <= 0) {
+        tr.cd = 0.55;
+        for (const t of m.fighters) {
+          if (t.eliminated || t.respawnTimer > 0) continue;
+          if (Math.hypot(t.x - tr.x, t.y - tr.y) > tr.r) continue;
+          if (t.team !== tr.team) {
+            const owner = m.fighters[tr.owner];
+            applyHit(m, owner, t, {
+              dmg: tr.dmg, kb: tr.kb, kbg: tr.kbg, angle: 55,
+              poison: tr.poison, poisonTicks: tr.poison ? 3 : 0
+            }, tr.x, tr.y - 20);
+          } else if (tr.healAura) {
+            t.pct = Math.max(0, t.pct - tr.healAura);
+          }
+        }
+      }
+      if (tr.life <= 0) m.traps.splice(i, 1);
+    }
+
+    // Step hex walls
+    for (let i = m.walls.length - 1; i >= 0; i--) {
+      const w = m.walls[i];
+      w.life -= dt;
+      for (const t of m.fighters) {
+        if (t.team === w.team || t.eliminated || t.respawnTimer > 0) continue;
+        if (Math.abs(t.x - w.x) < w.w + 14 && Math.abs((t.y - 24) - w.y) < w.h * 0.5) {
+          const owner = m.fighters[w.owner];
+          applyHit(m, owner, t, { dmg: w.dmg, kb: w.kb, kbg: w.kbg, angle: 40, dir: w.face, smash: true }, w.x, w.y);
+          w.hp -= 8;
+          t.x += w.face * 18;
+        }
+      }
+      if (w.life <= 0 || w.hp <= 0) {
+        spawnParticles(m, w.x, w.y, w.color, 12, 180, 0.3);
+        m.walls.splice(i, 1);
+      }
+    }
+
+    // Step orbiting spirits
+    for (let i = m.orbits.length - 1; i >= 0; i--) {
+      const o = m.orbits[i];
+      const owner = m.fighters[o.owner];
+      o.life -= dt;
+      if (!owner || owner.eliminated) { m.orbits.splice(i, 1); continue; }
+      o.angle += 3.4 * dt;
+      o.x = owner.x + Math.cos(o.angle) * o.radius;
+      o.y = owner.y - 24 + Math.sin(o.angle) * o.radius * 0.65;
+      for (const t of m.fighters) {
+        if (t.team === o.team || t.eliminated || t.respawnTimer > 0) continue;
+        const key = String(t.index);
+        if ((o.hitCd[key] || 0) > 0) { o.hitCd[key] -= dt; continue; }
+        if (Math.hypot(t.x - o.x, (t.y - 24) - o.y) < o.r + FIGHTER_HURT_RADIUS) {
+          o.hitCd[key] = 0.45;
+          applyHit(m, owner, t, { dmg: o.dmg, kb: o.kb, kbg: o.kbg, angle: 50, smash: false }, o.x, o.y);
+        }
+      }
+      if (o.life <= 0) m.orbits.splice(i, 1);
+    }
+
+    // Step puddles (heal / fire trail)
+    for (let i = m.puddles.length - 1; i >= 0; i--) {
+      const pud = m.puddles[i];
+      pud.life -= dt;
+      pud.tick = (pud.tick || 0) - dt;
+      for (const t of m.fighters) {
+        if (t.eliminated || t.respawnTimer > 0) continue;
+        if (Math.hypot(t.x - pud.x, t.y - pud.y) > pud.r) continue;
+        if (pud.heal && t.team === pud.team) {
+          t.pct = Math.max(0, t.pct - pud.heal * dt * 0.35);
+        }
+        if (pud.hurt && t.team !== pud.team && pud.tick <= 0) {
+          pud.tick = 0.35;
+          applyHit(m, m.fighters[pud.owner], t, { dmg: pud.dmg, kb: pud.kb, kbg: pud.kbg, angle: 60 }, pud.x, pud.y);
+        }
+      }
+      if (pud.life <= 0) m.puddles.splice(i, 1);
+    }
+
     // Items & Ley Core spawning
     if (m.itemsEnabled && m.mode !== 'training') {
       m.leyCoreTimer -= dt;
@@ -1154,11 +2021,12 @@
       }
 
       m.itemTimer -= dt;
-      if (m.itemTimer <= 0 && m.items.length < 3) {
-        m.itemTimer = 11;
-        const kinds = ['crate', 'ale', 'bomb'];
-        const kind = kinds[Math.floor(Math.random() * kinds.length)];
-        m.items.push({ kind, x: (Math.random() - 0.5) * 320, y: -180, vy: 0 });
+      if (m.itemTimer <= 0 && m.items.length < 4) {
+        m.itemTimer = 8 + Math.random() * 5;
+        const kind = Math.random() < 0.28
+          ? 'crate'
+          : (window.GG2DE_ITEMS?.pick() || 'forge_ale');
+        m.items.push({ kind, x: (Math.random() - 0.5) * 360, y: -180, vy: 0 });
       }
     }
 
@@ -1187,17 +2055,9 @@
         for (const f of m.fighters) {
           if (f.eliminated || f.respawnTimer > 0) continue;
           if (Math.hypot(f.x - it.x, (f.y - 20) - it.y) < 30) {
-            if (it.kind === 'ale') {
-              f.pct = Math.max(0, f.pct - 25);
-              window.GG2DE_AUDIO?.play('heal');
-              addPopup(m, 'FORGE ALE -25%', f.x, f.y - 60, '#4ade80');
-            } else if (it.kind === 'bomb') {
-              applyHit(m, null, f, { dmg: 18, kb: 430, kbg: 1.15, angle: 65, dir: 1, smash: true }, it.x, it.y);
-            } else {
-              f.hasUltimate = true;
-              window.GG2DE_AUDIO?.play('orb');
-              addPopup(m, 'SURGE CHARGED!', f.x, f.y - 60, '#fde047');
-            }
+            // Legacy aliases
+            const id = it.kind === 'ale' ? 'forge_ale' : it.kind === 'bomb' ? 'sparkite_bomb' : it.kind === 'surge' ? 'ley_surge' : it.kind;
+            applyItemPickup(m, f, id);
             m.items.splice(i, 1);
             break;
           }
@@ -1206,25 +2066,130 @@
       if (it && it.y > m.stage.bounds.bottom) m.items.splice(i, 1);
     }
 
+    // Held item timers
+    for (const f of m.fighters) {
+      if (f.heldTimer > 0) {
+        f.heldTimer -= dt;
+        f.heldCd = Math.max(0, f.heldCd - dt);
+        if (f.heldTimer <= 0) {
+          f.heldItem = null;
+          addPopup(m, 'ITEM GONE', f.x, f.y - 50, '#94a3b8');
+        }
+      }
+    }
+
+    // Step companions (Assist-style)
+    for (let i = m.companions.length - 1; i >= 0; i--) {
+      const c = m.companions[i];
+      c.life -= dt;
+      c.cd = Math.max(0, c.cd - dt);
+      const owner = m.fighters[c.owner];
+      if (!owner || owner.eliminated || c.life <= 0) {
+        spawnParticles(m, c.x, c.y - 20, c.color, 12, 180, 0.3);
+        m.companions.splice(i, 1);
+        continue;
+      }
+      let target = null;
+      let best = Infinity;
+      for (const t of m.fighters) {
+        if (t.team === c.team || t.eliminated || t.respawnTimer > 0) continue;
+        const d = Math.hypot(t.x - c.x, t.y - c.y);
+        if (d < best) { best = d; target = t; }
+      }
+      if (target) {
+        const dx = target.x - c.x;
+        const dy = (target.y - (c.fly ? 40 : 0)) - c.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        c.vx = (dx / dist) * c.speed;
+        c.vy = (dy / dist) * c.speed * (c.fly ? 1 : 0.35);
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        if (!c.fly) {
+          // Simple ground stick
+          for (const p of m.platforms) {
+            if (c.x >= p.x && c.x <= p.x + p.w && c.y >= p.y - 6 && c.y <= p.y + 12 && c.vy >= 0) {
+              c.y = p.y; c.vy = 0; break;
+            }
+          }
+        }
+        if (c.cd <= 0 && dist < (c.range || 40) + 10) {
+          c.cd = c.attackCd || 0.7;
+          if (c.breath) {
+            pushProj(m, owner, {
+              kind: 'fireball', x: c.x, y: c.y - 10,
+              vx: Math.sign(dx) * 420, vy: -20, r: 12,
+              dmg: c.dmg, kb: c.kb, kbg: c.kbg, explode: true, life: 1.1, color: c.color
+            });
+          } else {
+            applyHit(m, owner, target, {
+              dmg: c.dmg, kb: c.kb, kbg: c.kbg, angle: 40,
+              healOnHit: c.healOnHit || 0, fear: c.fear || 0, smash: false
+            }, c.x, c.y - 10);
+          }
+          window.GG2DE_AUDIO?.play('hit');
+        }
+      } else {
+        // Orbit near owner
+        c.x += ((owner.x - owner.face * 50) - c.x) * Math.min(1, 4 * dt);
+        c.y += ((owner.y - (c.fly ? 50 : 0)) - c.y) * Math.min(1, 4 * dt);
+      }
+    }
+
     // Step Particles / Popups / KO Beams
     for (let i = m.particles.length - 1; i >= 0; i--) {
       const p = m.particles[i];
       p.life -= dt;
+      const drag = Math.exp(-(p.drag || 0.15) * dt * 60);
+      p.vx *= drag;
+      p.vy *= drag;
+      p.vy += (p.gravity != null ? p.gravity : 180) * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      p.rot = (p.rot || 0) + (p.spin || 0) * dt;
+      if (p.kind === 'ring') p.r += 28 * dt;
       if (p.life <= 0) m.particles.splice(i, 1);
     }
     for (let i = m.popups.length - 1; i >= 0; i--) {
       m.popups[i].life -= dt;
-      m.popups[i].y -= 28 * dt;
+      m.popups[i].y -= 36 * dt;
       if (m.popups[i].life <= 0) m.popups.splice(i, 1);
     }
     for (let i = m.koBeams.length - 1; i >= 0; i--) {
       m.koBeams[i].life -= dt;
       if (m.koBeams[i].life <= 0) m.koBeams.splice(i, 1);
     }
+    m.flash = Math.max(0, (m.flash || 0) - dt);
+
+    // Footstep / dash dust
+    for (const f of m.fighters) {
+      if (f.eliminated || f.respawnTimer > 0) continue;
+      if (f.onGround && Math.abs(f.vx) > 160 && m.time % 0.09 < dt) {
+        spawnParticles(m, f.x - f.face * 8, f.y - 2, 'rgba(226,232,240,0.55)', 2, 60, 0.25, {
+          kind: 'dot', angle: Math.PI / 2, spread: 0.8, lift: -20, gravity: 40
+        });
+      }
+      if (f.landTimer > 0.12 && m.time % 0.05 < dt) {
+        spawnParticles(m, f.x, f.y, 'rgba(148,163,184,0.7)', 4, 120, 0.3, {
+          kind: 'dot', angle: -Math.PI / 2, spread: 1.6, lift: 30
+        });
+      }
+      if (f.dashAttackTimer > 0 && m.time % 0.04 < dt) {
+        spawnParticles(m, f.x - f.face * 12, f.y - 22, f.def.palette.glow, 2, 40, 0.2, {
+          kind: 'streak', angle: Math.atan2(0, -f.face), spread: 0.3, gravity: 0, drag: 0.4
+        });
+      }
+    }
 
     updateCamera(m, dt);
+  }
+
+  function decayDramaLines(m, dt) {
+    if (!m.dramaLines || !m.dramaLines.length) return;
+    for (let i = m.dramaLines.length - 1; i >= 0; i--) {
+      m.dramaLines[i].life -= dt;
+      m.dramaLines[i].y -= 28 * dt;
+      if (m.dramaLines[i].life <= 0) m.dramaLines.splice(i, 1);
+    }
   }
 
   function damageLeyCore(m, attacker, dmg) {
@@ -1232,11 +2197,19 @@
     m.leyCore.hitCd = 0.12;
     m.leyCore.hp -= dmg;
     spawnParticles(m, m.leyCore.x, m.leyCore.y, '#fde047', 10, 220, 0.3);
+    m.flash = Math.max(m.flash || 0, 0.06);
     if (m.leyCore.hp <= 0 && attacker) {
       attacker.hasUltimate = true;
+      triggerDrama(m, {
+        slowMo: 0.4, punch: 0.32, zoom: 0.45, vignette: 0.5, flash: 0.22, shake: 20,
+        banner: 'LEY CORE CLAIMED!', bannerTime: 1.35, style: 'ultimate'
+      });
+      addDramaLine(m, 'ULTIMATE READY!', '#a855f7', 1.4);
       window.GG2DE_AUDIO?.play('orb');
+      window.GG2DE_AUDIO?.play('announce');
       addPopup(m, 'ULTIMATE READY! (PRESS SPECIAL)', attacker.x, attacker.y - 74, '#fde047');
-      spawnParticles(m, m.leyCore.x, m.leyCore.y, '#a855f7', 28, 340, 0.5);
+      spawnParticles(m, m.leyCore.x, m.leyCore.y, '#a855f7', 40, 420, 0.65);
+      spawnParticles(m, m.leyCore.x, m.leyCore.y, '#ffffff', 5, 50, 0.6, { kind: 'ring', r: 16, rVar: 12, drag: 0.5, gravity: 0 });
       m.leyCore = null;
     }
   }
@@ -1246,7 +2219,7 @@
     m.items.splice(idx, 1);
     window.GG2DE_AUDIO?.play('hit');
     spawnParticles(m, c.x, c.y - 16, '#d97706', 14, 220, 0.35);
-    const drop = Math.random() < 0.55 ? 'ale' : (Math.random() < 0.7 ? 'bomb' : 'surge');
+    const drop = window.GG2DE_ITEMS?.pick() || 'forge_ale';
     m.items.push({ kind: drop, x: c.x, y: c.y - 16, vy: -180 });
   }
 
@@ -1263,9 +2236,21 @@
     const tx = clamp((minX + maxX) * 0.5, -240, 240);
     const ty = clamp((minY + maxY) * 0.5 - 10, -140, 80);
     const span = Math.max(maxX - minX + 260, (maxY - minY + 200) * 1.78, 520);
-    const ts = clamp(960 / span, 0.74, 1.32);
+    let ts = clamp(960 / span, 0.74, 1.32);
 
-    const k = 1 - Math.exp(-6 * dt);
+    // Camera punch / zoom boost for cinematic moments
+    const punch = m.camPunch || 0;
+    const zoomBoost = m.camZoomBoost || 0;
+    if (punch > 0) {
+      const kick = Math.sin(punch * Math.PI * 6) * punch * 14;
+      m.cam.x += kick * 0.35;
+      m.cam.y += kick * 0.2;
+    }
+    if (zoomBoost > 0) {
+      ts = clamp(ts + zoomBoost * 0.55, 0.74, 1.85);
+    }
+
+    const k = 1 - Math.exp(-(punch > 0 ? 12 : 6) * dt);
     m.cam.x += (tx - m.cam.x) * k;
     m.cam.y += (ty - m.cam.y) * k;
     m.cam.scale += (ts - m.cam.scale) * k;

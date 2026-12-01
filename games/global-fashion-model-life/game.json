@@ -1,9 +1,15 @@
 {
   "title": "Global Fashion Model Life",
   "slug": "global-fashion-model-life",
-  "description": "Create a 3D model, style makeup and garments, and launch a fashion career from New York or Metro Manila before booking work around the world.",
+  "description": "Create a 3D model, style makeup and garments, and launch a fashion career from New York or Metro Manila. Now with 63 garments, 8 makeup presets, 6 style challenges, 11 milestones and 8 fashion capitals.",
   "genre": "Simulation",
-  "tags": ["Fashion", "Character Creator", "3D", "Life Simulation", "Offline-friendly"],
+  "tags": [
+    "Fashion",
+    "Character Creator",
+    "3D",
+    "Life Simulation",
+    "Offline-friendly"
+  ],
   "emoji": "?",
   "entrypoint": "index.html",
   "license": "Same as the GiveGigsGames repository",

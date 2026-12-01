@@ -170,7 +170,7 @@
         player.y = Math.max(margin, Math.min(600 - margin, player.y));
         
         // Score for staying alive
-        if (state.frames % 60 === 0) {
+        if (state.frames % (window.gameDebug?.godMode ? 1 : 60) === 0) {
             state.score += 1;
         }
     }
