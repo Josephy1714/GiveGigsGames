@@ -8,9 +8,12 @@ import { advanceEnemies, maxHealth, races, respawn } from './simulation.js';
 // Single-player life around the shrine campaign. The realm never runs this,
 // and world.hunt stays reserved for repeatable shrine encounters.
 export const mounts = {
-  boar: { name: 'Ash boar', cost: 18 },
-  wolf: { name: 'Grave wolf', cost: 26 },
-  stag: { name: 'Moon stag', cost: 34 }
+  boar: { name: 'Ash boar', cost: 18, speed: 1.38, vitality: 0, model: 'gg-enemy-ash-boar' },
+  wolf: { name: 'Grave wolf', cost: 26, speed: 1.42, vitality: 0, model: 'gg-enemy-grave-wolf' },
+  stag: { name: 'Moon stag', cost: 34, speed: 1.45, vitality: 0, model: 'gg-enemy-moon-stag' },
+  horse: { name: 'Moonsteed', cost: 40, speed: 1.45, vitality: 8, model: 'gg-mount-horse' },
+  bear: { name: 'Ember bear', cost: 44, speed: 1.3, vitality: 25, model: 'gg-mount-bear' },
+  tiger: { name: 'Grave tiger', cost: 55, speed: 1.55, vitality: 0, model: 'gg-mount-tiger' }
 };
 
 export const npcs = [
@@ -394,12 +397,14 @@ export function serviceList(world = null) {
     id: 'buy-' + id,
     label: 'Buy ' + items[id].name + ' · ' + items[id].cost
   }));
+  const stable = Object.entries(mounts).map(([id, offer]) => ({
+    id: 'mount-' + id,
+    label: 'Hire ' + offer.name.toLowerCase() + ' · ' + offer.cost + ' (×' + offer.speed + ')'
+  }));
   return [
     { id: 'rest', label: 'Rest on the cot' },
     { id: 'meal', label: 'Hearth meal · 4 moonstone' },
-    { id: 'mount-boar', label: 'Hire an ash boar · 18' },
-    { id: 'mount-wolf', label: 'Hire a grave wolf · 26' },
-    { id: 'mount-stag', label: 'Hire a moon stag · 34' },
+    ...stable,
     { id: 'dismiss', label: 'Send the mount to the pen' },
     { id: 'bounty', label: 'Take Nix’s spider mark' },
     ...shop
@@ -590,6 +595,9 @@ function sync(world) {
   chronicle.level = levelFor(chronicle.xp);
   world.vitality = (chronicle.level - 1) * 8;
   world.mount = chronicle.mount || null;
+  const stable = chronicle.mount ? mounts[chronicle.mount] : null;
+  world.mountSpeed = stable?.speed ?? 1;
+  world.mountVitality = stable?.vitality ?? 0;
   world.haste = Math.max(chronicle.meal > 0 ? 1.16 : 1, gearHaste(world.gear));
 }
 

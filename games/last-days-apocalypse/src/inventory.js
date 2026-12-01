@@ -85,8 +85,8 @@ export function maxCarryKg(strengthLevel = 0) {
   return 12 + strengthLevel * 2.5;
 }
 
-export function encumbranceTier(loadout, strengthLevel = 0) {
-  const max = maxCarryKg(strengthLevel);
+export function encumbranceTier(loadout, strengthLevel = 0, packWeightMult = 1) {
+  const max = maxCarryKg(strengthLevel) * (packWeightMult || 1);
   const pct = (totalCarryKg(loadout) / max) * 100;
   if (pct > 95) return { tier: 'overburdened', pct, walkMult: 0.45, sprintDb: 12, canSprint: false, canClimb: false, staminaMult: 2.2 };
   if (pct > 65) return { tier: 'heavy', pct, walkMult: 0.7, noiseDb: 8, canSprint: false, canClimb: true, staminaMult: 1.6 };

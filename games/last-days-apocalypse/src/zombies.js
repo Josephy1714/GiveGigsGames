@@ -79,12 +79,14 @@ export function canSeePlayer(zombie, player, {
   fog = false,
   playerCrouched = false,
   lightSource = false,
+  enemyVisionBonus = 0,
+  nightVision = 0,
 } = {}) {
   const a = ARCHETYPES[zombie.archetypeId];
-  let range = daylight ? 22 : 6;
-  if (fog) range = Math.min(range, 6);
+  let range = daylight ? 22 : (nightVision ? 10 : 6);
+  if (fog) range = Math.min(range, nightVision ? 8 : 6);
   if (lightSource) range = Math.max(range, 45);
-  range *= a.vision;
+  range *= a.vision * (1 + (enemyVisionBonus || 0));
   if (playerCrouched) range *= 0.55;
 
   const dx = player.x - zombie.x;

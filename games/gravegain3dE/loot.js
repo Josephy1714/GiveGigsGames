@@ -138,9 +138,45 @@ export function enemyLoot(id) {
 
 // Sell one trophy from the pack for moonstone. Gear and quest goods stay put.
 export function sellItem(carried, id) {
-  const item = items[id];
-  if (!item?.value || !carried[id]) return 0;
+  const price = itemWorth(id);
+  if (price <= 0 || id === 'moonstone' || !carried[id]) return 0;
   carried[id]--;
-  carried.moonstone += item.value;
-  return item.value;
+  carried.moonstone += price;
+  return price;
+}
+
+// Weight in kilograms, derived from what an item is: arms are heavy,
+// armor heavier, jewelry and trinkets light. Used for pack/bank summaries.
+export function itemWeight(id) {
+  const item = items[id];
+  if (!item) return 0;
+  if (item.slot === 'weapon') return +((2 + (item.damage || 0) * 0.15).toFixed(1));
+  if (item.slot === 'armor') return +((1 + (item.vitality || 0) * 0.12).toFixed(1));
+  if (item.slot === 'jewelry') return 0.1;
+  if (item.heal) return +((0.1 + item.heal * 0.02).toFixed(1));
+  if (item.value) return +((0.1 + item.value * 0.05).toFixed(1));
+  return 0.1;
+}
+
+// Merchant value in moonstone: trophies at face, shop gear at half price,
+// dropped gear at half its implied shop price, moonstone at face.
+// Quest goods (fang, relic) and keepsakes (crown, blade) are worth 0:
+// no merchant will take them.
+function shopPrice(item) {
+  if (item.cost != null) return item.cost;
+  if (item.slot === 'weapon' && item.damage) return item.damage * item.damage;
+  if (item.slot === 'armor' && item.vitality) return Math.round(item.vitality * 0.7);
+  if (item.slot === 'jewelry') {
+    return Math.round((item.haste > 1 ? (item.haste - 1) * 200 : 0) + (item.vitality || 0) * 0.7);
+  }
+  return 0;
+}
+
+export function itemWorth(id) {
+  if (id === 'moonstone') return 1;
+  const item = items[id];
+  if (!item) return 0;
+  if (item.value) return item.value;
+  const price = shopPrice(item);
+  return price > 0 ? Math.max(1, Math.floor(price / 2)) : 0;
 }

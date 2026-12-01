@@ -15,7 +15,17 @@ import { createPlayerLoadout, encumbranceTier, placeItem, removeItem, findFirstF
 import { tickPhysiology, applyWound } from './src/physiology.js';
 import { updateZombies, propagateSound, SOUND_REF, ARCHETYPES, onZombieKilled } from './src/zombies.js';
 import { attemptCreation, createCreationMemory } from './src/creation.js';
-import { createCharacter, gainSkillXp, hasTrait } from './src/character.js';
+import {
+  createCharacter,
+  gainSkillXp,
+  hasTrait,
+  traitMods,
+  traitPointsRemaining,
+  TRAITS,
+  OCCUPATIONS,
+  formatOccupationSkills,
+  traitCostLabel,
+} from './src/character.js';
 import { defOf, itemDims } from './src/materials.js';
 import { saveWorldState, loadWorldState, loadMeta, downloadSave, importSaveFile } from './src/persist.js';
 import { bindUi, refreshHud, refreshInventory, refreshMedical, setPanel, hideTitle } from './src/ui.js';
@@ -197,12 +207,94 @@ function snapshot() {
   });
 }
 
+function selectedTraitIds() {
+  return [...document.querySelectorAll('input[name="trait"]:checked')].map((el) => el.value);
+}
+
 function readCharacterCreate() {
   const occupationId = document.getElementById('sel-occupation')?.value || 'unemployed';
-  const traitIds = [...document.querySelectorAll('input[name="trait"]:checked')].map((el) => el.value);
+  const traitIds = selectedTraitIds();
   if (!traitIds.length) traitIds.push('curiousHands');
   return createCharacter(occupationId, traitIds);
 }
+
+function refreshCharCreate() {
+  const occupationId = document.getElementById('sel-occupation')?.value || 'unemployed';
+  const occ = OCCUPATIONS[occupationId];
+  const traitIds = selectedTraitIds();
+  const remaining = traitPointsRemaining(occupationId, traitIds);
+  const ptsEl = document.getElementById('trait-points');
+  const hint = document.getElementById('points-hint');
+  const startBtn = document.getElementById('btn-start');
+  const occDetail = document.getElementById('occ-detail');
+  const summary = document.getElementById('build-summary');
+  if (ptsEl) {
+    ptsEl.textContent = String(remaining);
+    ptsEl.classList.toggle('over', remaining < 0);
+  }
+  if (hint) {
+    hint.textContent = remaining < 0
+      ? 'Over budget — drop a beneficial trait or take a disadvantage.'
+      : remaining === 0
+        ? 'Budget spent. Ready to enter Oakridge.'
+        : `${remaining} unspent — take more benefits or save the slack.`;
+  }
+  if (startBtn) startBtn.disabled = remaining < 0;
+  if (occDetail && occ) {
+    occDetail.innerHTML = `<div>${occ.blurb}</div><div class="skills">${formatOccupationSkills(occupationId)} · ${occ.points} trait pts</div>`;
+  }
+  if (summary) {
+    const names = traitIds.map((id) => TRAITS[id]?.name || id);
+    summary.textContent = names.length
+      ? `Build: ${occ?.name || occupationId} with ${names.join(', ')}.`
+      : `Build: ${occ?.name || occupationId} with no traits selected.`;
+  }
+}
+
+function buildCharCreateUi() {
+  const sel = document.getElementById('sel-occupation');
+  const pos = document.getElementById('traits-positive');
+  const neg = document.getElementById('traits-negative');
+  if (!sel || !pos || !neg) return;
+
+  sel.innerHTML = '';
+  for (const [id, occ] of Object.entries(OCCUPATIONS)) {
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = `${occ.name} (${occ.points} pts)`;
+    if (id === 'unemployed') opt.selected = true;
+    sel.appendChild(opt);
+  }
+
+  const makeRow = (id, t) => {
+    const label = document.createElement('label');
+    label.className = 'trait-row';
+    label.innerHTML = `
+      <input type="checkbox" name="trait" value="${id}" ${id === 'curiousHands' ? 'checked' : ''}>
+      <span><span class="t-name">${t.name}</span><span class="t-desc">${t.desc}</span></span>
+      <span class="t-cost">${traitCostLabel(t.cost)}</span>`;
+    return label;
+  };
+
+  const entries = Object.entries(TRAITS).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  for (const [id, t] of entries) {
+    (t.cost < 0 ? pos : neg).appendChild(makeRow(id, t));
+  }
+
+  sel.addEventListener('change', refreshCharCreate);
+  for (const input of document.querySelectorAll('input[name="trait"]')) {
+    input.addEventListener('change', () => {
+      const remaining = traitPointsRemaining(sel.value, selectedTraitIds());
+      if (remaining < 0 && input.checked && TRAITS[input.value]?.cost < 0) {
+        // allow overage but disable start — refresh shows hint
+      }
+      refreshCharCreate();
+    });
+  }
+  refreshCharCreate();
+}
+
+buildCharCreateUi();
 
 async function tryLoad() {
   const saved = await loadWorldState('slot1');
@@ -266,8 +358,12 @@ function doCraft() {
     nearbyTools: nearbyToolDefs(),
     day: state.character.daySurvived,
   });
-  propagateSound(world.zombies, state.player, result.noiseDb);
-  meta.addNoise(state.player.x, state.player.z, result.noiseDb);
+  {
+    const craftMods = traitMods(state.character);
+    const noise = Math.max(5, (result.noiseDb || 8) + (craftMods.craftNoiseDb || 0));
+    propagateSound(world.zombies, state.player, noise);
+    meta.addNoise(state.player.x, state.player.z, noise);
+  }
   if (!result.ok) {
     toast(result.message);
     refreshInv();
@@ -293,7 +389,8 @@ function doCraft() {
     bench.items.push(product);
   }
   let xp = result.xpAmount;
-  if (result.newlyLearned && hasTrait(state.character, 'curiousHands')) xp += 20;
+  const mods = traitMods(state.character);
+  if (result.newlyLearned) xp += mods.discoveryXpBonus || (hasTrait(state.character, 'curiousHands') ? 20 : 0);
   if (result.xpSkill) gainSkillXp(state.character, result.xpSkill, xp);
   audio.craft(state.player);
   telemetry.track('craft', {
@@ -385,6 +482,7 @@ function interact() {
           activity: 'sleep',
           surfaceMod: it.surfaceMod || 1,
           ambientC: state.ambientC,
+          trait: traitMods(state.character),
         });
         state.character.minutes += 60;
         audio.ui();
@@ -487,11 +585,19 @@ function interact() {
   if (best) {
     state.openLoot = makeContainer('groundLoot', 'loot');
     placeItem(state.openLoot, best.defId);
+    const lootMods = traitMods(state.character);
+    if (lootMods.extraLootChance > 0 && Math.random() < lootMods.extraLootChance) {
+      const extras = ['nails', 'scrap_wood', 'rag', 'scrap_metal', 'wire', 'stick'];
+      const extra = extras[Math.floor(Math.random() * extras.length)];
+      placeItem(state.openLoot, extra);
+      toast(`Scavenger find: ${defOf(best.defId)?.name || best.defId} + ${defOf(extra)?.name || extra}.`);
+    } else {
+      toast(`Found ${defOf(best.defId)?.name || best.defId}. Click twice to take → backpack.`);
+    }
     state.openLootPile = best;
     state.panel = 'inv';
     setPanel(els, 'inv');
     refreshInv();
-    toast(`Found ${defOf(best.defId)?.name || best.defId}. Click twice to take → backpack.`);
     return;
   }
 
@@ -507,6 +613,7 @@ function interact() {
         activity: 'sleep',
         surfaceMod: 1.15,
         ambientC: state.ambientC,
+        trait: traitMods(state.character),
       });
       state.character.minutes += 60;
       return;
@@ -591,10 +698,11 @@ function meleeAttack() {
   if (state.meleeCd > 0 || state.phys.staminaPct < 8) return;
   const { def } = heldWeapon();
   const traits = def.traits || {};
+  const mods = traitMods(state.character);
   state.meleeCd = 0.55;
-  state.phys.staminaPct -= 8;
+  state.phys.staminaPct -= 8 * (mods.staminaDrainMult || 1);
   const reach = traits.reach || 1.6;
-  const dmg = traits.damage || 22;
+  const dmg = (traits.damage || 22) * (mods.meleeDamageMult || 1);
   propagateSound(world.zombies, state.player, traits.noiseDb || SOUND_REF.meleeSwing);
   meta.addNoise(state.player.x, state.player.z, traits.noiseDb || SOUND_REF.meleeSwing);
   audio.swing(state.player);
@@ -622,7 +730,9 @@ function meleeAttack() {
 }
 
 function updatePlayer(dt) {
-  const enc = encumbranceTier(state.loadout, state.character.skills.strength.level);
+  const mods = traitMods(state.character);
+  const strength = (state.character.skills.strength.level || 0) + (mods.strengthBonus || 0);
+  const enc = encumbranceTier(state.loadout, strength, mods.packWeightMult || 1);
 
   // Driving mode
   if (activeVehicle) {
@@ -670,8 +780,14 @@ function updatePlayer(dt) {
     const rz = -mx * Math.sin(yaw) + mz * Math.cos(yaw);
     sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
     if (sprinting && (!enc.canSprint || state.phys.staminaPct < 5)) sprinting = false;
-    const speed = (sprinting ? 5.2 * (enc.sprintMult || 1) : state.player.crouched ? 1.4 : 2.8) * enc.walkMult;
-    if (sprinting) state.phys.staminaPct = Math.max(0, state.phys.staminaPct - dt * 18 * enc.staminaMult);
+    const sprintMul = (enc.sprintMult || 1) * (mods.sprintSpeedMult || 1);
+    const speed = (sprinting ? 5.2 * sprintMul : state.player.crouched ? 1.4 : 2.8) * enc.walkMult;
+    if (sprinting) {
+      state.phys.staminaPct = Math.max(
+        0,
+        state.phys.staminaPct - dt * 18 * enc.staminaMult * (mods.staminaDrainMult || 1),
+      );
+    }
     state.player.x += rx * speed * dt;
     state.player.z += rz * speed * dt;
     state.player.yaw = Math.atan2(rx, rz);
@@ -696,7 +812,7 @@ function updatePlayer(dt) {
     );
     const footDb = sprinting ? SOUND_REF.sprint : state.player.crouched ? SOUND_REF.crouchCarpet : SOUND_REF.walkAsphalt;
     if (Math.random() < dt * 1.2) {
-      propagateSound(world.zombies, state.player, footDb + enc.noiseDb);
+      propagateSound(world.zombies, state.player, footDb + enc.noiseDb + (mods.footNoiseDb || 0));
       audio.footstep(state.player, sprinting);
     }
   }
@@ -788,6 +904,7 @@ function frame(now) {
     }
 
     const bleeding = Object.values(state.phys.zones).some((z) => z.bleedRateMlPerMin > 5);
+    const senseMods = traitMods(state.character);
     const result = updateZombies(world.zombies, state.player, dt, {
       daylight: sun.intensity > 0.4,
       fog: state.weather?.condition === 'fog' || scene.fogEnd < 70,
@@ -797,6 +914,8 @@ function frame(now) {
       barricades: world.placedBuilds.filter((b) => b.hp > 0),
       obstacles: obstaclesFromWorld(world.placedBuilds, vehicles),
       steer: (agent, tx, tz, speed, dti, obs) => crowd.stepAgent(agent, tx, tz, speed, dti, obs),
+      enemyVisionBonus: senseMods.enemyVisionBonus,
+      nightVision: senseMods.nightVision,
     });
     world.syncZombieMeshes();
 
@@ -833,11 +952,16 @@ function frame(now) {
         const zone = zones[Math.floor(Math.random() * zones.length)];
         const kind = z.archetypeId === 'stalker' ? 'laceration' : 'scratch';
         const ash = kind === 'laceration' ? 0.25 : 0.05;
-        applyWound(state.phys, zone, { kind, ashRisk: z.archetypeId === 'stalker' ? 0.15 : ash });
+        const woundMods = traitMods(state.character);
+        applyWound(state.phys, zone, {
+          kind,
+          ashRisk: z.archetypeId === 'stalker' ? 0.15 : ash,
+          trait: woundMods,
+        });
         audio.hurt(state.player);
         telemetry.track('wound', { zone, kind, archetype: z.archetypeId });
         toast(`${ARCHETYPES[z.archetypeId].name} wounds your ${zone}!`);
-        state.phys.panicPct = Math.min(100, state.phys.panicPct + 20);
+        state.phys.panicPct = Math.min(100, state.phys.panicPct + 20 * (woundMods.woundPanicMult || 1));
       }
       if (result.shamblerSurround) {
         state.phys.staminaPct = Math.max(0, state.phys.staminaPct - dt * 25);
@@ -850,12 +974,27 @@ function frame(now) {
     if (state.simAcc >= 1) {
       state.simAcc -= 1;
       const activity = sprinting ? 'sprint' : moving ? 'walk' : 'sit';
+      const physMods = traitMods(state.character);
       tickPhysiology(state.phys, {
         minutes: 1,
         activity,
         ambientC: state.ambientC,
         encumbranceMult: enc.staminaMult,
+        trait: physMods,
       });
+      if (physMods.indoorStress && state.player.y > 0.5 && landmarks.buildings.some((b) => {
+        const { minX, maxX, minZ, maxZ } = b.bounds || {};
+        return state.player.x >= minX && state.player.x <= maxX && state.player.z >= minZ && state.player.z <= maxZ;
+      })) {
+        state.phys.stressPct = Math.min(100, state.phys.stressPct + 0.35);
+      }
+      if (physMods.outdoorStress) {
+        const indoors = landmarks.buildings.some((b) => {
+          const { minX, maxX, minZ, maxZ } = b.bounds || {};
+          return state.player.x >= minX && state.player.x <= maxX && state.player.z >= minZ && state.player.z <= maxZ;
+        }) || Math.hypot(state.player.x, state.player.z + 2) < 5.2;
+        if (!indoors) state.phys.stressPct = Math.min(100, state.phys.stressPct + 0.35);
+      }
       simMinute();
     }
 
@@ -992,6 +1131,11 @@ if (saveMeta?.discoveries != null) {
 }
 
 document.getElementById('btn-start').addEventListener('click', async () => {
+  const occupationId = document.getElementById('sel-occupation')?.value || 'unemployed';
+  if (traitPointsRemaining(occupationId, selectedTraitIds()) < 0) {
+    toast('Trait points over budget.');
+    return;
+  }
   state.character = readCharacterCreate();
   hideTitle(els);
   state.running = true;

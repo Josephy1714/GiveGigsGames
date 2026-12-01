@@ -21,28 +21,31 @@
         Every discovery sticks with you.
       </p>
       <div class="char-create" id="char-create">
-        <label>Occupation
-          <select id="sel-occupation">
-            <option value="unemployed">Unemployed (+2 trait pts)</option>
-            <option value="paramedic">Paramedic</option>
-            <option value="engineer">Structural Engineer</option>
-            <option value="ranger">Park Ranger</option>
-            <option value="burglar">Burglar</option>
-            <option value="veteran">Veteran</option>
-          </select>
-        </label>
-        <fieldset>
-          <legend>Traits (Curious Hands recommended)</legend>
-          <label><input type="checkbox" name="trait" value="curiousHands" checked> Curious Hands</label>
-          <label><input type="checkbox" name="trait" value="organizedPacker"> Organized Packer</label>
-          <label><input type="checkbox" name="trait" value="ironStomach"> Iron Stomach</label>
-          <label><input type="checkbox" name="trait" value="catsEyes"> Cat's Eyes</label>
-          <label><input type="checkbox" name="trait" value="hemophiliac"> Hemophiliac (+pts)</label>
-          <label><input type="checkbox" name="trait" value="insomniac"> Insomniac (+pts)</label>
-        </fieldset>
+        <div class="char-create-top">
+          <label class="occ-label">Occupation
+            <select id="sel-occupation"></select>
+          </label>
+          <div id="occ-detail" class="occ-detail" aria-live="polite"></div>
+          <div class="points-row">
+            <span>Trait points</span>
+            <strong id="trait-points">0</strong>
+            <span id="points-hint" class="points-hint"></span>
+          </div>
+        </div>
+        <div class="trait-columns">
+          <fieldset class="trait-col positive">
+            <legend>Beneficial</legend>
+            <div id="traits-positive" class="trait-list"></div>
+          </fieldset>
+          <fieldset class="trait-col negative">
+            <legend>Disadvantages <span class="muted">(+ points)</span></legend>
+            <div id="traits-negative" class="trait-list"></div>
+          </fieldset>
+        </div>
+        <div id="build-summary" class="build-summary" aria-live="polite"></div>
       </div>
       <div class="title-actions">
-        <button type="button" id="btn-start" class="primary">Enter Oakridge</button>
+        <button type="button" id="btn-start" class="primary" disabled>Enter Oakridge</button>
         <button type="button" id="btn-continue" class="ghost">Continue</button>
       </div>
       <p id="continue-meta" class="meta"></p>

@@ -52,13 +52,21 @@ export function tickPhysiology(phys, {
   surfaceMod = 1,
   noiseMod = 1,
   sleeping = false,
+  trait = {},
 } = {}) {
   const dayFrac = minutes / MINUTES_PER_DAY;
   const actMult = ACTIVITY[activity] ?? 1.0;
   const thermalMult = phys.coreTempC < 35.5 ? 1.4 : phys.coreTempC > 38.5 ? 1.25 : 1;
+  const clo = clothingClo + (trait.clothingCloBonus || 0);
+  const calorieBurnMult = trait.calorieBurnMult || 1;
+  const thirstMult = trait.thirstMult || 1;
+  const sleepRecoveryMult = trait.sleepRecoveryMult || 1;
+  const nightSleepMult = trait.nightSleepPressureMult || 1;
+  const bacterialMult = trait.bacterialMult || 1;
+  const staminaDrainMult = trait.staminaDrainMult || 1;
 
   // Calories
-  const burn = BMR_PER_DAY * actMult * thermalMult * encumbranceMult * dayFrac;
+  const burn = BMR_PER_DAY * actMult * thermalMult * encumbranceMult * calorieBurnMult * dayFrac;
   phys.caloriesBalanceKcal -= burn;
   phys.gastricFullnessPct = Math.max(0, phys.gastricFullnessPct - minutes * 0.35);
 
@@ -74,7 +82,7 @@ export function tickPhysiology(phys, {
   let waterMlPerHour = 85;
   if (activity === 'sprint' || activity === 'combat' || activity === 'labor') waterMlPerHour = 280;
   if (phys.coreTempC > 38.5) waterMlPerHour = Math.max(waterMlPerHour, 350);
-  const waterLossPct = (waterMlPerHour * (minutes / 60)) / 35; // ~3500ml full scale rough
+  const waterLossPct = ((waterMlPerHour * (minutes / 60)) / 35) * thirstMult;
   phys.hydrationPct = Math.max(0, phys.hydrationPct - waterLossPct);
   if (activity === 'sprint' || phys.coreTempC > 38) {
     phys.electrolytesPct = Math.max(0, phys.electrolytesPct - minutes * 0.08);
@@ -88,24 +96,28 @@ export function tickPhysiology(phys, {
     const regen = (activity === 'sit' ? 12 : activity === 'sleep' ? 4 : 3) * carbPenalty * fatigueCap * hydraCap;
     phys.staminaPct = Math.min(100 * fatigueCap * hydraCap * (phys.coreTempC > 38.5 ? 0.4 : 1), phys.staminaPct + regen * (minutes / 1));
   } else if (activity === 'sprint' || activity === 'combat') {
-    phys.staminaPct = Math.max(0, phys.staminaPct - minutes * 8);
+    phys.staminaPct = Math.max(0, phys.staminaPct - minutes * 8 * staminaDrainMult);
   }
 
   // Sleep pressure & circadian
   phys.circadianPhaseRad = (phys.circadianPhaseRad + (minutes / MINUTES_PER_DAY) * Math.PI * 2) % (Math.PI * 2);
   if (sleeping) {
     const aligned = circadianAlertness(phys.circadianPhaseRad).alert > 0.7 ? 0.7 : 1;
-    const recovery = 6.5 * surfaceMod * noiseMod * aligned * (phys.stressPct > 70 ? 0.7 : 1);
+    const noiseFactor = trait.sleepNoiseIgnore ? Math.max(noiseMod, 0.85) : noiseMod;
+    const recovery = 6.5 * surfaceMod * noiseFactor * aligned * (phys.stressPct > 70 ? 0.7 : 1) * sleepRecoveryMult;
     phys.sleepPressureS = Math.max(0, phys.sleepPressureS - recovery * minutes);
     phys.staminaPct = Math.min(100, phys.staminaPct + 2 * minutes);
   } else {
-    const rate = (activity === 'combat' ? 7.5 : 4.2) / 60;
+    const hour = circadianAlertness(phys.circadianPhaseRad).hour;
+    const night = hour >= 20 || hour < 6;
+    let rate = (activity === 'combat' ? 7.5 : 4.2) / 60;
+    if (night) rate *= nightSleepMult;
     phys.sleepPressureS = Math.min(100, phys.sleepPressureS + rate * minutes);
   }
 
   // Thermoregulation (simplified)
-  const comfort = 22 + clothingClo * 8;
-  const delta = (ambientC + clothingClo * 4 - phys.coreTempC) * 0.02 * minutes;
+  const comfort = 22 + clo * 8;
+  const delta = (ambientC + clo * 4 - phys.coreTempC) * 0.02 * minutes;
   phys.coreTempC = Math.max(30, Math.min(42, phys.coreTempC + delta * 0.15 + (ambientC - comfort) * 0.005 * minutes));
 
   // Bleeding / tourniquet ischemia
@@ -129,7 +141,7 @@ export function tickPhysiology(phys, {
         zone.bleedRateMlPerMin *= 0.98;
       }
       if (zone.bacterialLoad < 100 && zone.bandageQuality < 40) {
-        zone.bacterialLoad = Math.min(100, zone.bacterialLoad + minutes * 0.15);
+        zone.bacterialLoad = Math.min(100, zone.bacterialLoad + minutes * 0.15 * bacterialMult);
       }
     }
     if (zone.bacterialLoad > 65) {
@@ -167,6 +179,7 @@ function optsTick() {
 export function applyWound(phys, zoneId, {
   kind = 'scratch',
   ashRisk = 0,
+  trait = {},
 } = {}) {
   const zone = phys.zones[zoneId];
   if (!zone) return;
@@ -179,12 +192,16 @@ export function applyWound(phys, zoneId, {
     burn: { bleed: 5, skin: 30, pain: 50, bact: 25 },
   };
   const t = table[kind] || table.scratch;
-  zone.bleedRateMlPerMin = Math.max(zone.bleedRateMlPerMin, t.bleed);
+  const bleedMult = trait.bleedMult || 1;
+  const bacterialMult = trait.bacterialMult || 1;
+  const woundPanicMult = trait.woundPanicMult ?? 1;
+  const gorePanicMult = trait.gorePanicMult ?? 1;
+  zone.bleedRateMlPerMin = Math.max(zone.bleedRateMlPerMin, t.bleed * bleedMult);
   zone.skinIntegrity = Math.max(0, zone.skinIntegrity - t.skin);
   if (t.bone) zone.boneIntegrity = Math.max(0, zone.boneIntegrity - t.bone);
-  zone.bacterialLoad = Math.min(100, zone.bacterialLoad + t.bact);
+  zone.bacterialLoad = Math.min(100, zone.bacterialLoad + t.bact * bacterialMult);
   phys.painScore = Math.min(100, phys.painScore + t.pain);
-  phys.panicPct = Math.min(100, phys.panicPct + 12);
+  phys.panicPct = Math.min(100, phys.panicPct + 12 * woundPanicMult * gorePanicMult);
   phys.stressPct = Math.min(100, phys.stressPct + 6);
 
   if (ashRisk > 0 && Math.random() < ashRisk) {
@@ -193,8 +210,8 @@ export function applyWound(phys, zoneId, {
   }
 }
 
-export function ingest(phys, traits) {
-  const kcal = traits.kcal || 0;
+export function ingest(phys, traits, foodCalorieMult = 1) {
+  const kcal = (traits.kcal || 0) * foodCalorieMult;
   phys.caloriesBalanceKcal += kcal;
   phys.gastricFullnessPct = Math.min(100, phys.gastricFullnessPct + Math.min(40, kcal / 20));
   if (traits.protein) phys.proteinPct = Math.min(100, phys.proteinPct + traits.protein * 0.4);

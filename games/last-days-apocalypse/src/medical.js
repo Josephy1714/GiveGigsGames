@@ -4,18 +4,20 @@
 
 import { ingest, drink } from './physiology.js';
 import { defOf } from './materials.js';
-import { gainSkillXp } from './character.js';
+import { gainSkillXp, traitMods } from './character.js';
 
-export function applyBandage(phys, zoneId, { sterile = false, quality = 60 } = {}) {
+export function applyBandage(phys, zoneId, { sterile = false, quality = 60, bandageMult = 1 } = {}) {
   const zone = phys.zones[zoneId];
   if (!zone) return { ok: false, message: 'Invalid zone.' };
   if (zone.bleedRateMlPerMin <= 0 && zone.skinIntegrity > 90) {
     return { ok: false, message: 'Nothing to bandage there.' };
   }
-  zone.bandageQuality = Math.max(zone.bandageQuality, sterile ? quality : quality * 0.6);
-  zone.bleedRateMlPerMin = Math.max(0, zone.bleedRateMlPerMin * (sterile ? 0.25 : 0.45));
+  const q = quality * bandageMult;
+  zone.bandageQuality = Math.max(zone.bandageQuality, sterile ? q : q * 0.6);
+  const residual = Math.min(0.9, (sterile ? 0.25 : 0.45) / Math.max(0.55, bandageMult));
+  zone.bleedRateMlPerMin = Math.max(0, zone.bleedRateMlPerMin * residual);
   if (!sterile) zone.bacterialLoad = Math.min(100, zone.bacterialLoad + 8);
-  else zone.bacterialLoad = Math.max(0, zone.bacterialLoad - 10);
+  else zone.bacterialLoad = Math.max(0, zone.bacterialLoad - 10 * bandageMult);
   phys.painScore = Math.max(0, phys.painScore - 5);
   return { ok: true, message: `Bandaged ${zoneId}${sterile ? ' (sterile)' : ' (improvised — infection risk)'}.` };
 }
@@ -70,28 +72,41 @@ export function useMedicalItem(phys, character, item, zoneId = 'lForearm') {
   const def = defOf(item.defId);
   if (!def) return { ok: false, message: 'Unknown item.' };
   const tags = def.tags || [];
+  const mods = traitMods(character);
   let result;
 
   if (tags.includes('bandage') || item.defId === 'rag_bandage' || item.defId === 'bandage_sterile' || item.defId === 'clean_cloth' || item.defId === 'rag') {
     const sterile = def.traits?.sterile || item.defId === 'bandage_sterile' || tags.includes('antiseptic');
-    result = applyBandage(phys, zoneId, { sterile, quality: sterile ? 85 : 45 });
+    result = applyBandage(phys, zoneId, {
+      sterile,
+      quality: sterile ? 85 : 45,
+      bandageMult: mods.bandageMult,
+    });
   } else if (tags.includes('antiseptic') || item.defId === 'alcohol') {
     result = applyAntiseptic(phys, zoneId);
   } else if (tags.includes('analgesic') || item.defId === 'painkillers') {
     result = takePainkillers(phys);
   } else if (tags.includes('food')) {
-    ingest(phys, def.traits || {});
+    ingest(phys, def.traits || {}, mods.foodCalorieMult);
     result = { ok: true, message: `Ate ${def.name}.`, consume: true };
+    const forage = tags.includes('forage');
+    const risk = (forage ? 0.12 + mods.forageIllnessBonus : 0) * mods.illnessRiskMult;
+    if (risk > 0 && Math.random() < risk) {
+      phys.stressPct = Math.min(100, phys.stressPct + 12);
+      phys.hydrationPct = Math.max(0, phys.hydrationPct - 8);
+      result.message += ' Upset stomach.';
+    }
   } else if (tags.includes('water') || item.defId === 'water_bottle_dirty') {
     const clean = def.traits?.clean !== false && !tags.includes('dirty');
     const illness = drink(phys, { clean, ml: def.traits?.volumeMl || 250 });
+    const risk = (illness.illnessRisk || 0) * mods.illnessRiskMult;
     result = {
       ok: true,
       message: clean ? 'Drank clean water.' : 'Drank questionable water…',
       consume: true,
-      illnessRisk: illness.illnessRisk,
+      illnessRisk: risk,
     };
-    if (!clean && Math.random() < (illness.illnessRisk || 0)) {
+    if (!clean && Math.random() < risk) {
       phys.hydrationPct = Math.max(0, phys.hydrationPct - 15);
       phys.electrolytesPct = Math.max(0, phys.electrolytesPct - 20);
       phys.stressPct = Math.min(100, phys.stressPct + 10);
