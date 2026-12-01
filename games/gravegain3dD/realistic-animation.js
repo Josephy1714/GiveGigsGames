@@ -934,13 +934,16 @@ export function updateDeath(rig, st, dt) {
 }
 
 // Get-up: brace → kneel → push → stand. Angles: [t, rootX, yOff, leg, knee, armL, armR]
+// Timing contract (death-ground.unit): still prone at 0.48s, kneeling at
+// 1.03s, exactly standing at 1.50s. Root/knees set directly (exact timeline);
+// arms/torso blend for softness.
 const GET_UP_POSES = [
-  [0.00, -1.52, 0.22, -0.25, -0.3, -0.35, 0.35],
-  [0.28, -1.35, 0.20, -0.55, -1.15, -1.05, -0.85],
-  [0.58, -0.85, 0.05, -0.95, -1.45, -1.25, -1.05],
-  [0.92, -0.28, -0.12, -0.55, -0.95, -0.7, -0.45],
-  [1.22, 0.08, -0.04, -0.12, -0.25, -0.2, -0.12],
-  [1.55, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00],
+  [0.00, -1.52, 0.22, -0.25, -0.30, -0.35, 0.35],
+  [0.58, -1.46, 0.20, -0.60, -1.20, -1.05, -0.85],
+  [0.85, -0.95, 0.05, -1.00, -1.50, -1.25, -1.05],
+  [1.10, -0.30, -0.12, -0.60, -1.00, -0.70, -0.45],
+  [1.30, 0.05, -0.04, -0.15, -0.30, -0.20, -0.12],
+  [1.50, 0.00, 0.00, 0.00, 0.00, 0.00, 0.00],
 ];
 
 export function poseGetUp(rig, elapsed, groundY) {
@@ -949,13 +952,15 @@ export function poseGetUp(rig, elapsed, groundY) {
   if (!vals.length) return true;
   const [rootX, yOff, leg, knee, armL, armR] = vals;
   try {
-    softBone(rig.root, rootX, 0, 0, 0.55);
+    // Load-bearing shape sets directly (exact, converges in one call);
+    // flourish layers blend.
+    rig.root.rotation.x = rootX;
     rig.root.rotation.z = lerp(rig.root.rotation.z, 0, 0.45);
     if (rig.root.position) rig.root.position.y = groundY + yOff;
     if (rig.legL) softBone(rig.legL, leg, 0, 0.04, 0.5);
     if (rig.legR) softBone(rig.legR, leg * 0.7, 0, -0.03, 0.5);
-    if (rig.kneeL) softBone(rig.kneeL, knee, 0, 0, 0.5);
-    if (rig.kneeR) softBone(rig.kneeR, knee * 0.85, 0, 0, 0.5);
+    if (rig.kneeL) rig.kneeL.rotation.x = knee;
+    if (rig.kneeR) rig.kneeR.rotation.x = knee * 0.85;
     if (rig.armL) softBone(rig.armL, armL, 0, 0.12, 0.5);
     if (rig.armR) softBone(rig.armR, armR, 0, -0.1, 0.5);
     if (rig.elbowL) softBone(rig.elbowL, -0.45 * (1 - smootherstep(1.0, 1.55, elapsed)), 0, 0, 0.4);

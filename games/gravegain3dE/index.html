@@ -38,7 +38,8 @@
       <h2 id="quest"></h2>
       <p id="hint"></p>
       <progress id="hp-bar" max="100" value="100" aria-label="Health"></progress>
-      <div class="vitals"><span id="health"></span><span id="renown"></span><span id="ability"></span></div>
+      <progress id="spirit-bar" max="100" value="100" aria-label="Spirit"></progress>
+      <div class="vitals"><span id="health"></span><span id="renown"></span><span id="ability"></span><span id="spirit"></span></div>
       <p id="side"></p>
       <p id="risk"></p><p id="bank"></p><p id="coins"></p><p id="loot-prompt"></p>
       <p id="opponent"></p><p id="notice" role="status"></p>
@@ -63,6 +64,7 @@
     </div>
     <p id="prompt" class="toast"></p>
     <div id="floaters" aria-hidden="true"></div>
+    <div id="skillbar" aria-label="Skill bar"></div>
     <div id="overlay" hidden>
       <div class="panel sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
         <h2 id="overlay-title"></h2>
@@ -70,7 +72,7 @@
         <div id="overlay-actions"></div>
       </div>
     </div>
-    <p id="controls" class="controls">WASD move · drag look · Shift dodge · Space attack · Q special · E talk or loot · G town · M waystones · J journal · H help · Esc menu</p>
+    <p id="controls" class="controls">WASD move · drag look · Shift dodge · Space attack · Q special · 1-8 skills · E talk or loot · G town · M waystones · J journal · H help · Esc menu</p>
     <div class="touch" aria-label="Touch controls">
       <div class="directions">
         <button data-key="ArrowUp" aria-label="Move forward">↑</button>

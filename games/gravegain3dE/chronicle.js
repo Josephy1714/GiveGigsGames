@@ -14,21 +14,23 @@ export const mounts = {
 };
 
 export const npcs = [
-  { id: 'vessa', name: 'Vessa Roadwarden', race: 'elf', town: 'Three Roads', x: 0, z: 8.2 },
-  { id: 'bram', name: 'Bram Forkbeard', race: 'dwarf', town: 'Three Roads', x: 3.2, z: 5.4 },
-  { id: 'yarrow', name: 'Yarrow', race: 'elf', town: 'Three Roads', x: -4.4, z: 4.6 },
-  { id: 'nix', name: 'Nix', race: 'orc', town: 'Three Roads', x: 2.8, z: -6.4 },
-  { id: 'grak', name: 'Grak Ashhide', race: 'orc', town: 'Three Roads', x: -2.4, z: -7.6 },
-  { id: 'fen', name: 'Fen Quickfoot', race: 'elf', town: 'Three Roads', x: -5.5, z: -1.5 },
-  { id: 'hob', name: 'Old Hob', race: 'dwarf', town: 'Three Roads', x: 5.5, z: -1.5 },
-  { id: 'dora', name: 'Dora Embernail', race: 'dwarf', town: 'Iron Hearth', x: -33, z: -12.6 },
-  { id: 'korv', name: 'Korv Anvil', race: 'dwarf', town: 'Iron Hearth', x: -31.2, z: -14.2 },
-  { id: 'lira', name: 'Lira Moss', race: 'elf', town: 'Grovewatch', x: 33, z: -12.6 },
-  { id: 'sable', name: 'Sable Thorn', race: 'elf', town: 'Grovewatch', x: 31.2, z: -14.2 },
-  { id: 'sella', name: 'Sella Cinder', race: 'dwarf', town: 'Ember Post', x: -19, z: -3.4 },
-  { id: 'tam', name: 'Odd Tam', race: 'orc', town: 'Ember Post', x: -21, z: -0.4 },
-  { id: 'pell', name: 'Pell Underbough', race: 'elf', town: 'Mire Hollow', x: 19, z: -3.4 },
-  { id: 'mossok', name: 'Mossok', race: 'orc', town: 'Mire Hollow', x: 21, z: -0.4 }
+  { id: 'vessa', name: 'Vessa Roadwarden', race: 'elf', town: 'Three Roads', x: 0, z: 20 },
+  { id: 'bram', name: 'Bram Forkbeard', race: 'dwarf', town: 'Three Roads', x: 14, z: 12 },
+  { id: 'yarrow', name: 'Yarrow', race: 'elf', town: 'Three Roads', x: -18, z: 10 },
+  { id: 'nix', name: 'Nix', race: 'orc', town: 'Three Roads', x: 12, z: -22 },
+  { id: 'grak', name: 'Grak Ashhide', race: 'orc', town: 'Three Roads', x: -10, z: -24 },
+  { id: 'fen', name: 'Fen Quickfoot', race: 'elf', town: 'Three Roads', x: -24, z: -6 },
+  { id: 'hob', name: 'Old Hob', race: 'dwarf', town: 'Three Roads', x: 24, z: -6 },
+  { id: 'dora', name: 'Dora Embernail', race: 'dwarf', town: 'Iron Hearth', x: -330, z: -152 },
+  { id: 'korv', name: 'Korv Anvil', race: 'dwarf', town: 'Iron Hearth', x: -322, z: -158 },
+  { id: 'lira', name: 'Lira Moss', race: 'elf', town: 'Grovewatch', x: 330, z: -152 },
+  { id: 'sable', name: 'Sable Thorn', race: 'elf', town: 'Grovewatch', x: 338, z: -158 },
+  { id: 'sella', name: 'Sella Cinder', race: 'dwarf', town: 'Ember Post', x: -202, z: -24 },
+  { id: 'tam', name: 'Odd Tam', race: 'orc', town: 'Ember Post', x: -198, z: -16 },
+  { id: 'pell', name: 'Pell Underbough', race: 'elf', town: 'Mire Hollow', x: 202, z: -24 },
+  { id: 'mossok', name: 'Mossok', race: 'orc', town: 'Mire Hollow', x: 198, z: -16 },
+  { id: 'seth', name: 'Seth Granite', race: 'dwarf', town: 'Northgate', x: -72, z: 326 },
+  { id: 'wren', name: 'Wren Hollow', race: 'elf', town: 'Southridge', x: 82, z: -336 }
 ];
 
 const wardens = ['vessa', 'dora', 'lira'];
@@ -168,7 +170,7 @@ export function chronicleAfter(world, before, dt, input = {}) {
   for (const place of PLACES) {
     if (place.kind !== 'landmark') continue;
     if (chronicle.sights.includes(place.id)) continue;
-    if (distance(world.player, place) > 5) continue;
+    if (distance(world.player, place) > 10) continue;
     chronicle.sights.push(place.id);
     chronicle.xp += 6;
     chronicle.events.push('travel');
@@ -178,7 +180,7 @@ export function chronicleAfter(world, before, dt, input = {}) {
 
   const at = id => {
     const place = placeById(id);
-    return place && distance(world.player, place) <= 5;
+    return place && distance(world.player, place) <= 10;
   };
   const grant = (quest, moonstone, xp, text) => {
     if (chronicle.quests[quest] === 'done') return;
@@ -425,12 +427,15 @@ export function codexEntries(world) {
   const killed = world.chronicle?.kills ?? [];
   const known = id => killed.includes(id) || (chapter >= 1 && id === 'tomb-spider');
   const seenSight = id => (world.chronicle?.sights ?? []).includes(id);
+  const seenTown = name => (world.chronicle?.seenTowns ?? []).includes(name);
   const entries = [
     ['Three Roads', 'The first ward on the north road. Deposit with B, withdraw with R, forge with C. Hero equips armor, weapons, and jewelry.', true],
     ['Iron Hearth', 'A dwarven ward east of the highlands. Dora Embernail works the door.', true],
     ['Grovewatch', 'An elven ward west of the groves. Lira Moss keeps the watch.', true],
     ['Ember Post', 'A cinder halfway post between Three Roads and Iron Hearth. Sella Cinder and Odd Tam keep it.', true],
     ['Mire Hollow', 'A stilt halfway post between Three Roads and Grovewatch. Pell Underbough and Mossok keep it.', true],
+    ['Northgate', 'A granite halfway post on the last north mile. Seth Granite keeps it.', seenTown('Northgate')],
+    ['Southridge', 'A bone-pale halfway post above the southern wastes. Wren Hollow keeps it.', seenTown('Southridge')],
     ['Halfway words', 'Sella Cinder and Pell Underbough trade news across the vale. Hear both.', world.chronicle?.quests?.ember === 'done'],
     ['Quarry kin', 'Korv Anvil measures stone at Iron Hearth. Sable Thorn keeps seed at Grovewatch.', world.chronicle?.quests?.kin === 'done'],
     ['Moonstone Flats', 'A crashed sky-field south-east of Grovewatch. Walk it after the forge wakes.', seenSight('moonstone-flats')],
@@ -440,6 +445,15 @@ export function codexEntries(world) {
     ['Giant’s Overlook', 'A stone ring at the north edge. Stand in it after the Bone Crown falls.', seenSight('overlook')],
     ['Ashen Quarry', 'A played-out slate quarry west of the forge road.', seenSight('ashen-quarry')],
     ['Foxglove Terrace', 'Terraced planting beds east of the grove road.', seenSight('foxglove-terrace')],
+    ['Warden’s Cross', 'A roadside cross north of Three Roads where wardens trade news.', seenSight('wardens-cross')],
+    ['Northroad Arch', 'A monumental granite way-arch spanning the last north mile.', seenSight('north-arch')],
+    ['Sunken Chapel', 'A drowned stone chapel slowly sinking into the highland turf.', seenSight('sunken-chapel')],
+    ['Murmuring Stones', 'A humming spiral of floating moonstone pillars in the eastern reaches.', seenSight('murmuring-stones')],
+    ['Bleached Ribs', 'Colossal leviathan ribs arching above the southern wastes trail.', seenSight('bleached-ribs')],
+    ['Cinder Field', 'Warm basalt vents cracking open through cold eastern soil.', seenSight('cinder-field')],
+    ['Mirror Pool', 'Still black water in the wastes that mirrors Giantess by day.', seenSight('mirror-pool')],
+    ['Foxhollow', 'Timber-framed den hollows carved into the western highland ridges.', seenSight('foxhollow')],
+    ['Thorngate', 'A thorn-choked timber gate standing over the eastern grove trail.', seenSight('thorngate')],
     ['Waystones', 'M opens waystones to towns you have entered and shrines you have cleared: ' + destinations(world).map(place => place.label).join(', ') + '.', true],
     ['Full loot', 'Inside a ward your pack is safe and your health knits. Outside, a fall leaves everything you carried on the ground. Equipped gear stays on your body.', true],
     ['Sparkite blade', 'Ten moonstone, one tomb fang, and one warden relic. Equip it for +8 damage. A Bone Crown is +15 when equipped.', chapter >= 2 || world.carried.blade > 0 || world.bank.blade > 0 || world.gear?.weapon],
@@ -467,6 +481,11 @@ export function codexEntries(world) {
     ['Elven necromancer', 'Rare occultists. Most grove dangers are living scouts and spiders; necromancy is the exception.', known('elven-necromancer') || chapter >= 2],
     ['Bone goliath', 'The crown at the standing stones. Clear the spider, then take the giant.', world.complete]
   ];
+  const norm = s => s.replaceAll('’', "'");
+  for (const place of PLACES) {
+    if (place.kind !== 'landmark' || entries.some(entry => norm(entry[0]) === norm(place.name))) continue;
+    entries.push([place.name, place.blurb + ' Map it on foot for 6 experience.', seenSight(place.id)]);
+  }
   return entries.map(([title, detail, unlocked]) => ({ title, detail: unlocked ? detail : 'Still unwritten.', unlocked }));
 }
 
@@ -536,10 +555,10 @@ export function facing(npc) {
 // toughness and payout, and moves its hunting ground around the wilds.
 // Tier 0 matches the original single mark exactly (70 hp, +18 moonstone).
 export const BOUNTY_MARKS = [
-  { x: 14, z: 30, where: 'north of the beacon' },
-  { x: 20, z: 24, where: 'on the grove road' },
-  { x: -20, z: 18, where: 'on the forge road' },
-  { x: 8, z: -22, where: 'above the southern wastes' }
+  { x: 140, z: 300, where: 'north of the beacon' },
+  { x: 200, z: 240, where: 'on the grove road' },
+  { x: -200, z: 180, where: 'on the forge road' },
+  { x: 80, z: -220, where: 'above the southern wastes' }
 ];
 
 export const bountyLevel = chronicle => Math.min(12, Math.max(0, chronicle?.bounties | 0));
@@ -551,8 +570,8 @@ function reviveMark(data) {
   if (!data || !(data.hp > 0)) return null;
   return {
     id: 'tomb-spider',
-    x: Number.isFinite(data.x) ? data.x : 14,
-    z: Number.isFinite(data.z) ? data.z : 30,
+    x: Number.isFinite(data.x) ? data.x : 140,
+    z: Number.isFinite(data.z) ? data.z : 300,
     hp: Math.min(310, data.hp),
     tier: Math.max(0, data.tier | 0),
     where: typeof data.where === 'string' ? data.where : 'north of the beacon',
@@ -732,6 +751,16 @@ function lineFor(world, npc) {
       'The mire glows when the rain comes. I do not question it.',
       'Bell north-west, oak north-east. Map them both and brag.',
       'Hearth meals quicken feet. Yarrow’s recipe, Grak’s appetite.'
+    ],
+    seth: [
+      'Northgate holds the last mile. The overlook ring stands north-east, under Giantess.',
+      'Five wards became seven while nobody was looking. The road keeps growing.',
+      'Bank before you walk. The north mile is long and the ground keeps what it catches.'
+    ],
+    wren: [
+      'Southridge watches the wastes. The stones are north of here — you will hear them first.',
+      'Walk the Mire lights and the Flats reading before you come south. The wastes respect preparation.',
+      'Waystones know every town you have entered. Earn them and the kilometre shrinks.'
     ]
   };
   const set = lines[npc.id];

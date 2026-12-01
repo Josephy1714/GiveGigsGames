@@ -1001,21 +1001,26 @@ export function createWorldSystems(scene, city = null) {
     return true;
   }
 
+  // Pooled scratch: the single caller consumes rows synchronously each frame,
+  // so no per-frame array/object garbage. Never retain the return value.
+  const barricadeScratch = [];
   function getActiveBridgeBarricades() {
-    const out = [];
+    let n = 0;
     for (const b of potomacBarricades) {
       if (!b.deployed) continue;
-      out.push({
-        x: b.anchor.x,
-        z: b.anchor.z,
-        y: b.root.position.y,
-        halfW: 5.4,
-        halfD: 0.85,
-        rotY: Math.PI / 2,
-        roadId: b.anchor.roadId
-      });
+      let row = barricadeScratch[n];
+      if (!row) row = barricadeScratch[n] = {};
+      row.x = b.anchor.x;
+      row.z = b.anchor.z;
+      row.y = b.root.position.y;
+      row.halfW = 5.4;
+      row.halfD = 0.85;
+      row.rotY = Math.PI / 2;
+      row.roadId = b.anchor.roadId;
+      n++;
     }
-    return out;
+    barricadeScratch.length = n;
+    return barricadeScratch;
   }
 
   // ---- Frame Update ----

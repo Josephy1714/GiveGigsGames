@@ -16,7 +16,7 @@ export const MISSION_SCRIPT = {
   district: 'southbank',
   steps: [
     {
-      index: 0, type: 'reach', x: -304, z: -640, requireVehicle: 'none',
+      index: 0, type: 'reach', x: -488, z: -660, requireVehicle: 'none',
       prompt: 'Breach the Neo-Pentagon gate',
       flavor: 'Razor wire and mag-turrets; blackout conceals sniper lasers.',
       tips: 'Wanted +3 — heaviest opener so far.',

@@ -46,8 +46,8 @@ assert.equal(hero.chronicle.mark.tier, 0);
 assert.equal(hero.chronicle.mark.where, 'north of the beacon');
 
 // Kill it and check the classic payout. The mark waits in the wilds.
-hero.player.x = 14;
-hero.player.z = 30;
+hero.player.x = BOUNTY_MARKS[0].x;
+hero.player.z = BOUNTY_MARKS[0].z;
 assert.equal(isSafe(hero.player), false, 'mark ground must be wild');
 let guard = 0;
 while (hero.chronicle.mark && guard++ < 2000) step(hero, { attack: true, special: true });

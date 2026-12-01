@@ -382,6 +382,9 @@ const camDesiredScratch = new BABYLON.Vector3();
 const camAnchorScratch = new BABYLON.Vector3();
 const camTargetScratch = new BABYLON.Vector3();
 const camEyeScratch = new BABYLON.Vector3();
+// Projectile integration scratch (per-frame, per-tracer — never retained).
+const projPrevScratch = new BABYLON.Vector3();
+const projVelScratch = new BABYLON.Vector3();
 const camDevScratch = new BABYLON.Vector3();
 const vehicleLook = { yaw: 0, pitch: 0, idle: 0 };
 
@@ -1261,9 +1264,30 @@ function persistSave(data) {
   }
 }
 
+// saveProgress() only queues: the frame loop flushes at most one write per
+// SAVE_DEBOUNCE_SEC so event bursts (multi-kill payouts, pickups) never hitch
+// the frame on synchronous localStorage writes. flushSave() forces the write
+// (pause, tab-hide, page-hide paths call it so nothing is lost).
+let pendingSavePayload = null;
+let saveTimer = 0;
+let saveQueued = false;
+const SAVE_DEBOUNCE_SEC = 2.0;
 function saveProgress() {
   syncOwnedFleet();
-  persistSave({
+  pendingSavePayload = buildSavePayload();
+  saveQueued = true;
+  saveTimer = SAVE_DEBOUNCE_SEC;
+}
+function flushSave() {
+  if (!saveQueued) return;
+  saveQueued = false;
+  saveTimer = 0;
+  if (pendingSavePayload) persistSave(pendingSavePayload);
+  pendingSavePayload = null;
+}
+function buildSavePayload() {
+  syncOwnedFleet();
+  return {
     v: FLEET_SAVE_VERSION,
     fleetVersion: 1,
     cash: state.cash,
@@ -1308,7 +1332,7 @@ function saveProgress() {
     unlockedSafehouses: state.unlockedSafehouses,
     fleetFavoriteUids: state.fleetFavoriteUids,
     rangeBest: state.rangeBest
-  });
+  };
 }
 let queueSaveAfterLoad = false;
 loadSave();
@@ -2090,6 +2114,13 @@ window.GraveGainGame.nearVehicles = (radius = 40) => {
 window.GraveGainGame.skyProbe = () => (typeof skySys !== 'undefined' && skySys.debugSky ? skySys.debugSky() : null);
 window.GraveGainGame.setSkyGroup = (group, on) => (typeof skySys !== 'undefined' && skySys.setSkyGroupVisible ? skySys.setSkyGroupVisible(group, !!on) : -1);
 window.GraveGainGame.skyDbgTick = () => (typeof window !== 'undefined' ? window.__skyDbg || null : null);
+window.GraveGainGame.groundInfo = () => {
+  try {
+    const x = state.playerPos.x, y = state.playerPos.y, z = state.playerPos.z;
+    const surf = city.getSurfaceHeight ? city.getSurfaceHeight(x, z, y + 1.0, 0.55) : NaN;
+    return { x: +x.toFixed(2), y: +y.toFixed(2), z: +z.toFixed(2), surf: Number.isFinite(surf) ? +surf.toFixed(2) : null, grounded: !!state.playerGrounded, vy: +(state.playerVel.y || 0).toFixed(2) };
+  } catch (e) { return { err: String(e && e.message || e).slice(0, 120) }; }
+};
 window.GraveGainGame.highMeshes = (minY = 40, cap = 400) => {
   try {
     const out = [];
@@ -5338,11 +5369,13 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('pointerlockerror', onPointerLockError);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseGameplayInputs();
+  if (document.hidden) flushSave();
   updateAudioPause();
   framePacer.reset();
   resetRenderTiming();
   lastTime = performance.now();
 });
+window.addEventListener('pagehide', () => flushSave());
 const touchPad = document.getElementById('touch-move');
 if (touchPad) {
   let ox = 0, oy = 0;
@@ -5726,6 +5759,7 @@ function togglePause(force) {
     document.getElementById('pause-resume')?.focus();
     try { audio.playPause?.(); } catch { /* optional cue */ }
     saveProgress();
+    flushSave();
   }
   updateAudioPause();
 }
@@ -6762,6 +6796,28 @@ engine.runRenderLoop(() => {
       } else if (state.playerPos.y > floorY + 0.35) {
         state.playerGrounded = false;
       }
+      // Stair/curb assist: walking into a riser lifts the feet (up to 0.65m,
+      // below vault height) instead of burying the body; walking off a low
+      // tread sticks the landing instead of going airborne every step.
+      if (state.playerGrounded && !state.playerVehicle && state.playerVel.y <= 0.01) {
+        const hSpd = Math.hypot(feel.onFootVx, feel.onFootVz);
+        if (hSpd > 0.6) {
+          const inv = 1 / hSpd;
+          const ax = state.playerPos.x + feel.onFootVx * inv * 0.9;
+          const az = state.playerPos.z + feel.onFootVz * inv * 0.9;
+          const aheadFloor = city.getSurfaceHeight(ax, az, state.playerPos.y, 0.55, 1.1) + PLAYER_FOOT_CLEARANCE;
+          const rise = aheadFloor - state.playerPos.y;
+          // Up-steps need standing room (never pop onto a low deck you walked under).
+          const headroom = rise > 0.001
+            ? city.getCeilingHeight(ax, az, state.playerPos.y + 1.9, 0.65) - aheadFloor
+            : 99;
+          if (((rise > 0.001 && rise <= 0.65 && headroom > 1.7)) || (rise < -0.35 && rise >= -1.0)) {
+            state.playerPos.y = aheadFloor;
+            state.playerVel.y = 0;
+            state.playerGrounded = true;
+          }
+        }
+      }
 
       // Infinite procedural DC: no WORLD_BOUNDS clamp on state.playerPos
       city.resolveCircleCollision(state.playerPos, 0.65, 1.9);
@@ -6926,6 +6982,12 @@ engine.runRenderLoop(() => {
       audio.playWeaponSwitch?.();
       if (ui.weaponAmmo) ui.weaponAmmo.textContent = ammoLabel(rw);
     }
+  }
+
+  // Debounced save flush: at most one localStorage write per window.
+  if (saveQueued) {
+    saveTimer -= dt;
+    if (saveTimer <= 0) flushSave();
   }
 
   // ---- Update Vehicles & AI Traffic ----
@@ -7202,7 +7264,7 @@ engine.runRenderLoop(() => {
   // ---- Update Projectiles ----
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const p = projectiles[i];
-    const previousPosition = p.pos.clone();
+    const previousPosition = projPrevScratch.copyFrom(p.pos);
     const step = Math.min(dt, p.life);
     p.life -= step;
     const lastAge = p.age;
@@ -7214,7 +7276,7 @@ engine.runRenderLoop(() => {
       p.vel.x = x;
     }
     if (p.effect?.lob) p.vel.y -= 18 * step;
-    p.pos.addInPlace(p.vel.scale(step));
+    p.pos.addInPlace(projVelScratch.copyFrom(p.vel).scaleInPlace(step));
     if (p.effect?.wave) {
       const shift = (Math.sin(p.age * 16) - Math.sin(lastAge * 16)) * 1.25;
       p.pos.x += p.waveX * shift;

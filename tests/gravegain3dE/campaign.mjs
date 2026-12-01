@@ -61,7 +61,7 @@ assert.equal(resumed.bank.relic, 3);
 console.log('All MoonRock campaign, safe-zone, save, and full-loot checks passed.');
 
 const crafter = createWorld('dwarf', { carried: { moonstone: 11, fang: 1, relic: 1 } });
-Object.assign(crafter.player, { x: 33, z: -16 });
+Object.assign(crafter.player, { x: 330, z: -160 });
 step(crafter, { craft: true });
 assert.equal(crafter.carried.blade, 1);
 assert.equal(crafter.carried.moonstone, 1);

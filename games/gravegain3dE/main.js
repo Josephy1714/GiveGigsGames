@@ -3,12 +3,13 @@ import { buildLandscape } from './landscape.js';
 import { createModelLibrary } from './models.js';
 import { createWorld, distance, encounterIndex, heightAt, maxHealth, races, stepWorld } from './simulation.js';
 import { chapters } from './campaign.js';
-import { PLACES } from './world.js';
+import { PLACES, regionOf } from './world.js';
 import { canFight, equipItem, gearDamage, isSafe, items, sellItem, slots, townAt, transferBank, unequipItem } from './loot.js';
 import { createRealmClient } from './realm-client.js';
 import { createAtlas } from './atlas.js';
 import { createAudio } from './audio.js';
 import { enemyAction, enemyGear, enemyKinds, enemyModelId } from './enemies.js';
+import { BAR, SKILLS, SPIRIT_MAX } from './skills.js';
 import {
   attachChronicle, chronicleAfter, chronicleBefore, chronicleInput, chronicleSave, coachLine, codexEntries,
   destinations, facing, helpLines, heroLines, journalEntries, npcs, promptFor, serviceList, sideGoal,
@@ -50,8 +51,8 @@ function boot() {
   scene.clearColor = new Color4(.24, .17, .32, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = new Color3(.24, .17, .32);
-  scene.fogStart = 24;
-  scene.fogEnd = 75;
+  scene.fogStart = 110;
+  scene.fogEnd = 440;
   const sky = new HemisphericLight('MoonRock sky', new Vector3(0, 1, 0), scene);
   sky.intensity = .95;
   sky.diffuse = new Color3(.78, .86, 1);
@@ -61,7 +62,7 @@ function boot() {
   sun.intensity = .72;
   const camera = new UniversalCamera('Third-person view', new Vector3(0, 4, -8), scene);
   camera.minZ = .1;
-  camera.maxZ = 180;
+  camera.maxZ = 1600;
   camera.fov = .91;
   const updateSites = buildLandscape(scene);
   const buildModel = createModelLibrary(scene);
@@ -210,6 +211,23 @@ function boot() {
     return null;
   }
   const foeHp = new Map();
+  const skillbar = byId('skillbar');
+  const skillSlots = BAR.map(entry => {
+    const skill = SKILLS.find(s => s.id === entry.id);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'slot';
+    button.title = entry.name + (skill ? ' — ' + skill.desc + ' (' + skill.cost + ' spirit, ' + skill.cooldown + 's cooldown)' : ' — ' + entry.desc);
+    button.setAttribute('aria-label', entry.name + ' (key ' + entry.key + ')');
+    button.innerHTML = '<span class="icon">' + entry.icon + '</span><span class="key">' + entry.key + '</span>' +
+      (skill ? '<span class="cost">' + skill.cost + '</span>' : '') + '<span class="cool" hidden></span>';
+    button.addEventListener('pointerdown', event => {
+      event.preventDefault();
+      pressed.add('Digit' + entry.key);
+    });
+    skillbar.append(button);
+    return { entry, skill, el: button, cool: button.querySelector('.cool') };
+  });
   const markers = new Map();
   const warnings = Array.from({ length: Math.max(...chapters.map(site => site.enemies.length)) }, () => {
     const ring = MeshBuilder.CreateTorus('Attack warning', { diameter: 2, thickness: .05, tessellation: 32 }, scene);
@@ -244,7 +262,8 @@ function boot() {
   const keys = new Set();
   const pressed = new Set();
   const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-  const actionKeys = new Set(['Space', 'KeyQ', 'KeyE', 'KeyB', 'KeyR', 'KeyT', 'KeyC', 'ShiftLeft', 'ShiftRight']);
+  const actionKeys = new Set(['Space', 'KeyQ', 'KeyE', 'KeyB', 'KeyR', 'KeyT', 'KeyC', 'ShiftLeft', 'ShiftRight',
+    'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8']);
   const controls = new Set([...movementKeys, ...actionKeys]);
   const quest = byId('quest');
   const hint = byId('hint');
@@ -465,11 +484,21 @@ function boot() {
     const previousPlayer = world.player;
     const previousPileCount = world.piles.length;
     const revision = world.chronicle?.revision;
+    let rawStrike = false;
+    let rawSpecial = false;
+    let skillCast = null;
+    for (const entry of BAR) {
+      if (!pressed.has('Digit' + entry.key)) continue;
+      if (entry.id === 'strike') rawStrike = true;
+      else if (entry.id === 'special') rawSpecial = true;
+      else if (!skillCast) skillCast = entry.id;
+    }
     const raw = {
       x: -horizontal * Math.cos(yaw) + vertical * Math.sin(yaw),
       z: horizontal * Math.sin(yaw) + vertical * Math.cos(yaw),
-      attack: keys.has('Space') || pressed.has('Space'),
-      special: pressed.has('KeyQ'),
+      attack: keys.has('Space') || pressed.has('Space') || rawStrike,
+      special: pressed.has('KeyQ') || rawSpecial,
+      skill: skillCast,
       interact: pressed.has('KeyE'), bank: pressed.has('KeyB'), withdraw: pressed.has('KeyR'), craft: pressed.has('KeyC'), dodge: pressed.has('ShiftLeft') || pressed.has('ShiftRight')
     };
     const before = world.chronicle ? chronicleBefore(world) : null;
@@ -825,7 +854,8 @@ function boot() {
       }
       const remaining = world.enemies.filter(enemy => enemy.hp > 0).length;
       const site = chapters[encounterIndex(world)];
-      label(byId('location'), site ? site.location + (world.complete ? ' · Hunt' : ' · ' + (world.chapter + 1) + '/' + chapters.length) : 'MoonRock · 4/4');
+      const region = regionOf(player.x, player.z);
+      label(byId('location'), region.name + ' · ' + (site ? (world.complete ? 'Hunt' : (world.chapter + 1) + '/' + chapters.length) : '4/4'));
       label(quest, site?.name ?? 'Guardian of MoonRock');
       label(hint, !site ? 'Campaign complete. Interact at any shrine to start another hunt.' :
         world.active ? 'Defeat the attackers · ' + remaining + ' remaining' :
@@ -843,6 +873,21 @@ function boot() {
       bar.value = Math.max(0, Math.ceil(player.hp));
       bar.classList.toggle('low', player.hp > 0 && player.hp / maximum < .35);
       label(health, 'Health ' + Math.ceil(player.hp) + ' / ' + maximum);
+      const spiritBar = byId('spirit-bar');
+      spiritBar.max = SPIRIT_MAX;
+      spiritBar.value = Math.max(0, Math.floor(world.spirit ?? SPIRIT_MAX));
+      label(byId('spirit'), 'Spirit ' + Math.max(0, Math.ceil(world.spirit ?? SPIRIT_MAX)) + ' / ' + SPIRIT_MAX);
+      for (const slot of skillSlots) {
+        let cd = 0;
+        if (slot.entry.id === 'special') cd = player.special;
+        else if (slot.skill) cd = world.skillCd?.[slot.entry.id] ?? 0;
+        const afford = !slot.skill || (world.spirit ?? SPIRIT_MAX) >= slot.skill.cost;
+        slot.el.classList.toggle('off', cd > 0 || !afford);
+        if (cd > 0) {
+          slot.cool.hidden = false;
+          slot.cool.textContent = Math.ceil(cd);
+        } else slot.cool.hidden = true;
+      }
       label(byId('renown'), world.chronicle ? 'Renown ' + world.chronicle.level : (online ? 'Shared realm' : ''));
       label(byId('side'), sideGoal(world));
       label(byId('prompt'), promptFor(world));
@@ -890,8 +935,8 @@ function boot() {
       swingTrail.setEnabled(false);
       waypoint.setEnabled(false);
       for (const puff of dustPuffs) puff.mesh.setEnabled(false);
-      camera.position.set(-9 + Math.sin(time * .13) * 1.5, 6.5, -8);
-      camera.setTarget(new Vector3(2, 3.6, 24));
+      camera.position.set(-14 + Math.sin(time * .13) * 2.5, 11, -18);
+      camera.setTarget(new Vector3(4, 6, 48));
     }
     renderPanel();
     scene.render();

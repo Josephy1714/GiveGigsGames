@@ -2,6 +2,34 @@
   "version": 1,
   "games": [
     {
+      "slug": "last-days-apocalypse",
+      "title": "Last Days: Apocalypse",
+      "capsule": "images/capsules/last-days-apocalypse.webp",
+      "description": "Hardcore 3D isometric zombie survival in New Haven Valley. Spatial grid looting, 12-zone wounds, tri-modal infected senses, and Infinite Creation — combine found scrap to invent tools and learn recipes by doing.",
+      "genre": "Simulation",
+      "tags": [
+        "3D",
+        "Survival",
+        "Zombies",
+        "Crafting",
+        "Babylon.js",
+        "Offline-friendly"
+      ],
+      "emoji": "🧟",
+      "status": "preview",
+      "entrypoint": "last-days-apocalypse/index.html",
+      "guideEntrypoint": "last-days-apocalypse/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD move; Shift sprint; C crouch; E loot; F melee; I/Tab inventory & Infinite Creation bench; M medical; Alt/RMB-drag orbit; scroll zoom; Esc pause/save."
+    },
+    {
       "title": "GraveGain 2dF: Fight of Farms",
       "slug": "gravegain2dF",
       "capsule": "images/capsules/gravegain2dF.webp",

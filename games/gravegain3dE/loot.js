@@ -1,13 +1,15 @@
 import { distance } from './geometry.js';
 import { EXTRA_ITEMS, TROPHY_DROPS } from './items.js';
 
-export const city = { name: 'Three Roads', x: 0, z: -2, radius: 13 };
+export const city = { name: 'Three Roads', x: 0, z: -2, radius: 40 };
 export const towns = [
   city,
-  { name: 'Iron Hearth', x: -33, z: -16, radius: 6 },
-  { name: 'Grovewatch', x: 33, z: -16, radius: 6 },
-  { name: 'Ember Post', x: -20, z: -2, radius: 5 },
-  { name: 'Mire Hollow', x: 20, z: -2, radius: 5 }
+  { name: 'Iron Hearth', x: -330, z: -160, radius: 25 },
+  { name: 'Grovewatch', x: 330, z: -160, radius: 25 },
+  { name: 'Ember Post', x: -200, z: -20, radius: 20 },
+  { name: 'Mire Hollow', x: 200, z: -20, radius: 20 },
+  { name: 'Northgate', x: -70, z: 330, radius: 22 },
+  { name: 'Southridge', x: 80, z: -340, radius: 22 }
 ];
 
 export const slots = ['weapon', 'armor', 'jewelry'];

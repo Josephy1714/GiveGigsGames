@@ -1,6 +1,8 @@
 import { chapters } from './campaign.js';
 import { distance } from './geometry.js';
 import { canFight, city, craftBlade, dropLoot, emptyGear, enemyLoot, gearDamage, gearHaste, gearVitality, inventory, isSafe, items, takeLoot, townAt, transferBank } from './loot.js';
+import { SPIRIT_MAX, SPIRIT_REGEN, canCast } from './skills.js';
+import { WORLD_HALF } from './world.js';
 export { distance, heightAt } from './geometry.js';
 
 export const races = {
@@ -13,7 +15,7 @@ const clamp = (value, limit) => Math.max(-limit, Math.min(limit, value));
 
 export function chapterEnemies(chapter) {
   return (chapters[chapter]?.enemies ?? []).map(spawn => ({
-    ...spawn, yaw: 0, cooldown: 0, windup: 0, hurt: 0, deadFor: 0, moving: false
+    ...spawn, yaw: 0, cooldown: 0, windup: 0, hurt: 0, slow: 0, deadFor: 0, moving: false
   }));
 }
 
@@ -38,18 +40,74 @@ export function createWorld(race, progress = {}) {
     notice: '', carried: inventory(progress.carried ?? { moonstone: progress.complete ? 25 : 0 }),
     bank: inventory(progress.bank),
     gear: emptyGear(progress.gear),
+    spirit: SPIRIT_MAX, skillCd: {},
     piles: Array.isArray(progress.piles) ? progress.piles.filter(pile => pile && Number.isFinite(pile.x) &&
       Number.isFinite(pile.z) && typeof pile.label === 'string').map(pile => ({
         x: pile.x, z: pile.z, label: pile.label, contents: inventory(pile.contents)
       })) : [],
     player: {
       x: checkpoint.x, z: checkpoint.z, yaw: 0, hp: 0, attack: 0, special: 0,
-      casting: false, hurt: 0, moving: false, dodge: 0, dodgeCooldown: 0, dodgeYaw: 0
+      casting: false, hurt: 0, moving: false, dodge: 0, dodgeCooldown: 0, dodgeYaw: 0,
+      combo: 0, comboT: 0, rally: 0, riposte: 0, ward: null
     },
     enemies: chapterEnemies(chapter)
   };
   world.player.hp = maxHealth(world);
   return world;
+}
+
+const COMBO_MULT = [1, 1.15, 1.5];
+
+function castSkill(world, input, move, id) {
+  const { player } = world;
+  const check = canCast(world, id);
+  if (!check.ok) {
+    world.notice = check.reason;
+    return;
+  }
+  const skill = check.skill;
+  if (id === 'starfall' && !world.active) {
+    world.notice = 'Start the fight first (E).';
+    return;
+  }
+  if (id === 'second-wind' && player.hp >= maxHealth(world)) {
+    world.notice = 'Already whole. Save it for the road.';
+    return;
+  }
+  world.spirit -= skill.cost;
+  world.skillCd[id] = skill.cooldown;
+  player.attack = Math.max(player.attack, .3);
+  const rallyMult = player.rally > 0 ? 1.5 : 1;
+  if (id === 'second-wind') {
+    player.hp = Math.min(maxHealth(world), player.hp + Math.floor(maxHealth(world) * .35));
+    world.notice = 'Second Wind closes your wounds.';
+  } else if (id === 'ghost-step') {
+    const yaw = move ? Math.atan2(input.x, input.z) : player.yaw;
+    player.yaw = yaw;
+    player.x = clamp(player.x + Math.sin(yaw) * 8, WORLD_HALF);
+    player.z = clamp(player.z + Math.cos(yaw) * 8, WORLD_HALF);
+    world.notice = 'Ghost Step carries you through the fray.';
+  } else if (id === 'bulwark') {
+    player.ward = { hp: 40 + 15 * world.chapter, t: 6 };
+    world.notice = 'Bulwark raised. The next blows break on stone.';
+  } else if (id === 'starfall') {
+    const foes = world.enemies.filter(enemy => enemy.hp > 0 && canFight(player, enemy) && distance(player, enemy) <= 8);
+    if (foes.length) player.yaw = Math.atan2(foes[0].x - player.x, foes[0].z - player.z);
+    for (const enemy of foes) {
+      enemy.hp = Math.max(0, enemy.hp - Math.ceil((45 + 8 * world.chapter + gearDamage(world.carried, world.gear)) * rallyMult));
+      enemy.hurt = .2;
+      if (!enemy.hp) dropLoot(world.piles, enemy, inventory(enemyLoot(enemy.id)), enemy.id.replaceAll('-', ' '));
+    }
+    world.notice = 'Starfall answers.';
+  } else if (id === 'snare') {
+    for (const enemy of world.enemies) {
+      if (enemy.hp > 0 && distance(player, enemy) <= 6) enemy.slow = 6;
+    }
+    world.notice = 'Snares take their legs.';
+  } else if (id === 'rally') {
+    player.rally = 8;
+    world.notice = 'Rallying Cry! Strike hard, strike now.';
+  }
 }
 
 export function stepWorld(world, input, dt, sharedEncounter = false) {
@@ -62,6 +120,16 @@ export function stepWorld(world, input, dt, sharedEncounter = false) {
   player.hurt = Math.max(0, player.hurt - dt);
   player.dodge = Math.max(0, player.dodge - dt);
   player.dodgeCooldown = Math.max(0, player.dodgeCooldown - dt);
+  player.comboT = Math.max(0, (player.comboT || 0) - dt);
+  if (player.comboT <= 0) player.combo = 0;
+  player.rally = Math.max(0, (player.rally || 0) - dt);
+  player.riposte = Math.max(0, (player.riposte || 0) - dt);
+  if (player.ward) {
+    player.ward.t -= dt;
+    if (player.ward.t <= 0 || player.ward.hp <= 0) player.ward = null;
+  }
+  world.spirit = Math.min(SPIRIT_MAX, (Number.isFinite(world.spirit) ? world.spirit : SPIRIT_MAX) + SPIRIT_REGEN * dt);
+  if (world.skillCd) for (const id of Object.keys(world.skillCd)) world.skillCd[id] = Math.max(0, world.skillCd[id] - dt);
   if (input.dodge && !player.dodgeCooldown && !player.attack) {
     player.dodge = .24;
     player.dodgeCooldown = 1.5;
@@ -70,13 +138,15 @@ export function stepWorld(world, input, dt, sharedEncounter = false) {
   player.moving = move > 0 || player.dodge > 0;
   if (player.dodge) {
     player.yaw = player.dodgeYaw;
-    player.x = clamp(player.x + Math.sin(player.yaw) * 16 * dt, 43);
-    player.z = clamp(player.z + Math.cos(player.yaw) * 16 * dt, 43);
+    player.x = clamp(player.x + Math.sin(player.yaw) * 16 * dt, WORLD_HALF);
+    player.z = clamp(player.z + Math.cos(player.yaw) * 16 * dt, WORLD_HALF);
   } else if (move) {
-    player.x = clamp(player.x + input.x / Math.max(1, move) * pace * dt, 43);
-    player.z = clamp(player.z + input.z / Math.max(1, move) * pace * dt, 43);
+    player.x = clamp(player.x + input.x / Math.max(1, move) * pace * dt, WORLD_HALF);
+    player.z = clamp(player.z + input.z / Math.max(1, move) * pace * dt, WORLD_HALF);
     player.yaw = Math.atan2(input.x, input.z);
   }
+
+  if (typeof input.skill === 'string' && input.skill && !player.dodge) castSkill(world, input, move, input.skill);
 
   if (input.interact && !sharedEncounter) prepareHunt(world);
   const site = chapters[encounterIndex(world)];
@@ -127,19 +197,30 @@ export function stepWorld(world, input, dt, sharedEncounter = false) {
       const targets = enemies.filter(enemy => enemy.hp > 0 && canFight(player, enemy) && distance(player, enemy) <= kit.range + (special ? 2 : 0))
         .sort((a, b) => distance(player, a) - distance(player, b));
       if (targets.length) player.yaw = Math.atan2(targets[0].x - player.x, targets[0].z - player.z);
-      for (const enemy of special ? targets : targets.slice(0, 1)) {
-        const damage = (special ? kit.special : kit.attack) + 5 * world.chapter + gearDamage(world.carried, world.gear);
-        enemy.hp = Math.max(0, enemy.hp - damage);
-        enemy.hurt = .2;
-        if (!enemy.hp) {
-          dropLoot(world.piles, enemy, inventory(enemyLoot(enemy.id)), enemy.id.replaceAll('-', ' '));
+      const landed = special ? targets : targets.slice(0, 1);
+      player.combo = player.comboT > 0 ? Math.min(3, player.combo + 1) : 1;
+      player.comboT = .9;
+      let mult = COMBO_MULT[player.combo - 1] * (player.rally > 0 ? 1.5 : 1);
+      const hadRiposte = player.riposte > 0;
+      if (hadRiposte) mult *= 1.5;
+      if (landed.length) {
+        if (hadRiposte) player.riposte = 0;
+        for (const enemy of landed) {
+          const damage = Math.round((special ? kit.special : kit.attack) * mult) + 5 * world.chapter + gearDamage(world.carried, world.gear);
+          enemy.hp = Math.max(0, enemy.hp - damage);
+          enemy.hurt = .2;
+          if (!enemy.hp) {
+            dropLoot(world.piles, enemy, inventory(enemyLoot(enemy.id)), enemy.id.replaceAll('-', ' '));
+          }
         }
       }
     }
   }
   if (!world.active || sharedEncounter) return;
 
+  const hpBefore = player.hp;
   advanceEnemies(enemies, [player], dt);
+  if (player.hp < hpBefore) player.combo = 0;
   if (!player.hp) respawn(world);
   else if (enemies.every(enemy => !enemy.hp)) finishEncounter(world);
 }
@@ -154,6 +235,7 @@ export function advanceEnemies(enemies, players, dt) {
     }
     enemy.cooldown = Math.max(0, enemy.cooldown - dt);
     enemy.hurt = Math.max(0, enemy.hurt - dt);
+    enemy.slow = Math.max(0, (enemy.slow || 0) - dt);
     const player = targets.reduce((nearest, candidate) =>
       !nearest || distance(enemy, candidate) < distance(enemy, nearest) ? candidate : nearest, null);
     if (!player) {
@@ -165,8 +247,26 @@ export function advanceEnemies(enemies, players, dt) {
       enemy.windup = Math.max(0, enemy.windup - dt);
       if (!enemy.windup) {
         for (const target of targets) {
-          if (target.dodge || !canFight(enemy, target) || distance(enemy, target) > enemy.reach + .25) continue;
-          target.hp = Math.max(0, target.hp - enemy.damage);
+          const inReach = canFight(enemy, target) && distance(enemy, target) <= enemy.reach + .25;
+          if (target.dodge) {
+            if (inReach) target.riposte = 3;
+            continue;
+          }
+          if (!inReach) continue;
+          let remaining = enemy.damage;
+          const ward = target.ward;
+          if (ward && ward.hp > 0) {
+            ward.hp -= remaining;
+            if (ward.hp < 0) {
+              remaining = -ward.hp;
+              ward.hp = 0;
+            } else remaining = 0;
+          }
+          if (remaining <= 0) {
+            target.hurt = Math.max(target.hurt, .1);
+            continue;
+          }
+          target.hp = Math.max(0, target.hp - remaining);
           target.hurt = .28;
         }
       }
@@ -174,9 +274,10 @@ export function advanceEnemies(enemies, players, dt) {
     }
     enemy.yaw = Math.atan2(player.x - enemy.x, player.z - enemy.z);
     if (!enemy.hurt && range > enemy.reach) {
+      const pace = enemy.speed * (enemy.slow > 0 ? .5 : 1);
       const next = {
-        x: enemy.x + Math.sin(enemy.yaw) * enemy.speed * dt,
-        z: enemy.z + Math.cos(enemy.yaw) * enemy.speed * dt
+        x: enemy.x + Math.sin(enemy.yaw) * pace * dt,
+        z: enemy.z + Math.cos(enemy.yaw) * pace * dt
       };
       if (!isSafe(next)) {
         enemy.moving = true;

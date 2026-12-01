@@ -60,6 +60,21 @@ button:disabled { opacity: .6; cursor: wait; }
 #hp-bar::-webkit-progress-bar { background: #3a2428; }
 #hp-bar::-webkit-progress-value { background: #e07060; }
 #hp-bar::-moz-progress-bar { background: #e07060; }
+#spirit-bar { width: 100%; height: 6px; border: 0; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+#spirit-bar::-webkit-progress-bar { background: #1d2a3a; }
+#spirit-bar::-webkit-progress-value { background: #6fd3e7; }
+#spirit-bar::-moz-progress-bar { background: #6fd3e7; }
+#spirit { color: #9ee3fc; }
+#skillbar { position: absolute; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; pointer-events: none; }
+#skillbar .slot { position: relative; width: 52px; height: 52px; border: 1px solid #68b7a766; border-radius: 8px; background: #101821f2; color: inherit; font-size: 1.4rem; line-height: 1; padding: 0; display: grid; place-items: center; }
+#skillbar .slot .key { position: absolute; top: 1px; left: 4px; font-size: .62rem; color: #91e5cf; }
+#skillbar .slot .cost { position: absolute; bottom: 1px; right: 4px; font-size: .62rem; color: #7fb6d9; }
+#skillbar .slot .cool { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 8px; background: #060a10c8; color: #ffd785; font-size: 1.05rem; font-weight: 700; }
+#skillbar .slot.off { opacity: .55; }
+#skillbar .slot.off .icon { filter: grayscale(.8); }
+@media (max-width: 1100px) {
+  #skillbar { bottom: 196px; }
+}
 #topbar { position: absolute; top: 12px; right: 12px; display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; width: min(430px, 62vw); }
 #topbar button { padding: 6px 8px; font-size: .82rem; }
 #atlas { position: absolute; top: 118px; right: 12px; width: min(128px, 26vw); height: auto; border: 1px solid #68b7a766; border-radius: 8px; background: #101821; }

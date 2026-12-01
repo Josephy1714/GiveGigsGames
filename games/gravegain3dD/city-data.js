@@ -45,6 +45,30 @@ function terrainNoise2D(x, z, seed) {
   return north + (south - north) * fz;
 }
 
+// Domain-warped fBm + ridged noise for the outskirts: broad plateaus, winding
+// ridge lines and river-cut valleys instead of uniform lumps. Bounded ~[0, 34].
+function fbm2D(x, z, seed, octaves) {
+  let amp = 0.5, freq = 1, sum = 0, norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    const rx = x * freq * 0.8 + z * freq * 0.6 + o * 17.3;
+    const rz = -x * freq * 0.6 + z * freq * 0.8 - o * 9.1;
+    sum += (terrainNoise2D(rx, rz, seed + o * 101) * 0.5 + 0.5) * amp;
+    norm += amp; amp *= 0.5; freq *= 2.03;
+  }
+  return sum / norm;
+}
+export function generatedOutskirtsHeight(x, z) {
+  const wx = x + (terrainNoise2D(x / 210, z / 210, 0x11a7) * 60);
+  const wz = z + (terrainNoise2D(x / 210 + 40, z / 210, 0x22b9) * 60);
+  const base = fbm2D(wx / 320, wz / 320, 0x51f15e, 5);
+  const ridge = 1 - Math.abs(terrainNoise2D(wx / 240, wz / 240, 0x2d7a9b));
+  const ridged = ridge * ridge;
+  const mask = Math.max(0, Math.min(1, (base - 0.38) / 0.3));
+  const mountains = ridged * mask * mask * (3 - 2 * mask) * 22;
+  const rolling = Math.max(0, base - 0.3) * 30;
+  const detail = fbm2D(x / 38, z / 38, 0x74c3a1, 3) * 2.2;
+  return Math.max(0, rolling + mountains + detail - 3);
+}
 // Smooth deterministic height field sampled by the voxel terrain mesher and
 // shared by movement, traffic, NPCs, wildlife, and battle royale boundaries.
 export function terrainHeight(x, z) {
@@ -84,10 +108,7 @@ export function terrainHeight(x, z) {
   const districtBlendT = Math.max(0, Math.min(1, (districtDistance - 20) / 150));
   const districtBlend = districtBlendT * districtBlendT * (3 - 2 * districtBlendT);
   if (districtBlend > 0) {
-    const broad = terrainNoise2D(x / 300, z / 300, 0x51f15e) * 0.5 + 0.5;
-    const medium = terrainNoise2D(x / 125, z / 125, 0x2d7a9b) * 0.5 + 0.5;
-    const fine = terrainNoise2D(x / 42, z / 42, 0x74c3a1) * 0.5 + 0.5;
-    const generatedRollingHeight = Math.max(0, broad * 26 + medium * 9 + fine * 2.4 - 11) * districtBlend;
+    const generatedRollingHeight = generatedOutskirtsHeight(x, z) * districtBlend;
     best = Math.max(best, generatedRollingHeight);
   }
 

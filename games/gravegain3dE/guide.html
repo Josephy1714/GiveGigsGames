@@ -27,13 +27,13 @@
 <main>
   <p><a href="index.html">Back to MoonRock</a></p>
   <h1>Field guide</h1>
-  <p>GraveGain 3dE is MoonRock before the first humans: Orcs, Dwarves, and Elves holding five warded towns and four shrines under Giantess, across six regions — the Vale, the Highlands, the Reaches, the Wastes, the Flats, and the Mire. This guide documents the whole world as it actually works: numbers included.</p>
+  <p>GraveGain 3dE is MoonRock before the first humans: Orcs, Dwarves, and Elves holding seven warded towns and four shrines under Giantess, across six regions and a full square kilometre — the Vale, the Highlands, the Reaches, the Wastes, the Flats, and the Mire. This guide documents the whole world as it actually works: numbers included.</p>
 
   <nav class="toc" aria-label="Guide contents">
     <div><a href="#races">Races</a> · <a href="#controls">Controls</a> · <a href="#combat">Combat school</a></div>
     <div><a href="#towns">Towns and safety</a> · <a href="#gear">Gear and the forge</a> · <a href="#services">Town services</a></div>
     <div><a href="#shrines">The four shrines</a> · <a href="#bounty">Nix's bounties</a> · <a href="#quests">Chronicle quests</a></div>
-    <div><a href="#atlas">Atlas and waystones</a> · <a href="#regions">Regions and landmarks</a> · <a href="#npcs">Townsfolk</a></div>
+    <div><a href="#atlas">Atlas and waystones</a> · <a href="#regions">Regions and landmarks</a> · <a href="#npcs">Townsfolk</a> · <a href="#skills">Skill bar</a></div>
     <div><a href="#panels">Panels and HUD</a> · <a href="#sky">Hours and weather</a> · <a href="#tips">Veteran tips</a></div>
   </nav>
 
@@ -75,8 +75,26 @@
   </ul>
   <p>Falling has no damage — MoonRock's slopes are gentle. The danger is always teeth, never gravity.</p>
 
+  <h2 id="skills">Skill bar</h2>
+  <p>Below the world sits your skill bar: eight slots on keys <kbd>1</kbd>–<kbd>8</kbd>, clickable and hoverable for tooltips. <kbd>1</kbd> swings your weapon and <kbd>2</kbd> fires your racial special, exactly like <kbd>Space</kbd> and <kbd>Q</kbd>. Slots 3–8 spend <strong>spirit</strong> — 100 points, regenerating 8 per second — each with its own cooldown:</p>
+  <table>
+    <tr><th>Key</th><th>Skill</th><th>Cost · Cooldown</th><th>Does</th></tr>
+    <tr><td>3</td><td>Second Wind</td><td>40 · 25s</td><td>Restore 35% of max health instantly. Wasted at full health, so it refuses to fire.</td></tr>
+    <tr><td>4</td><td>Ghost Step</td><td>25 · 12s</td><td>Blink 8 metres in your movement direction (or facing). Crosses gaps, escapes corners.</td></tr>
+    <tr><td>5</td><td>Bulwark</td><td>30 · 20s</td><td>A ward absorbing 40 + 15 per cleared shrine for 6 seconds. Overflow leaks through.</td></tr>
+    <tr><td>6</td><td>Starfall</td><td>50 · 30s</td><td>Heavy damage to every foe within 8 metres. Needs an active fight.</td></tr>
+    <tr><td>7</td><td>Snare</td><td>20 · 30s</td><td>Halve the speed of every foe within 6 metres for 6 seconds. Kite forever.</td></tr>
+    <tr><td>8</td><td>Rallying Cry</td><td>30 · 30s</td><td>+50% attack and special damage for 8 seconds. Stacks with combo and riposte multipliers.</td></tr>
+  </table>
+  <h3>Combos and ripostes</h3>
+  <ul>
+    <li>Consecutive landed hits build a combo — ×1, ×1.15, ×1.5 damage — that expires after 0.9 seconds without a hit and breaks entirely when you take damage.</li>
+    <li>Dodging <em>through</em> a strike (invulnerable inside its red ring) opens a riposte: your next landed hit deals +50%.</li>
+    <li>Chain them: rally, dodge through the windup, then land the third combo hit for devastating numbers.</li>
+  </ul>
+
   <h2 id="towns">Towns and safety</h2>
-  <p>Five wards keep the night out. Inside one your health knits at 18 per second, your pack cannot be taken, and the town services answer. Step outside and the full-loot rule applies: if you fall, <em>everything you carry</em> drops where you fell as a lootable bundle. Your bank and your <em>equipped</em> gear are always safe. You wake in Three Roads.</p>
+  <p>Seven wards keep the night out across MoonRock's square kilometre. Inside one your health knits at 18 per second, your pack cannot be taken, and the town services answer. Step outside and the full-loot rule applies: if you fall, <em>everything you carry</em> drops where you fell as a lootable bundle. Your bank and your <em>equipped</em> gear are always safe. You wake in Three Roads.</p>
   <table>
     <tr><th>Town</th><th>Where</th><th>Who is there</th></tr>
     <tr><td>Three Roads</td><td>Center of the Vale, on the north road</td><td>Vessa, Bram, Yarrow, Nix, Grak, Fen, Old Hob</td></tr>
@@ -84,6 +102,8 @@
     <tr><td>Grovewatch</td><td>Elven ward, west past the Reaches</td><td>Lira Moss, Sable Thorn</td></tr>
     <tr><td>Ember Post</td><td>Halfway post between Three Roads and Iron Hearth</td><td>Sella Cinder, Odd Tam</td></tr>
     <tr><td>Mire Hollow</td><td>Halfway post between Three Roads and Grovewatch</td><td>Pell Underbough, Mossok</td></tr>
+    <tr><td>Northgate</td><td>Granite halfway post on the last north mile</td><td>Seth Granite</td></tr>
+    <tr><td>Southridge</td><td>Bone-pale halfway post above the southern wastes</td><td>Wren Hollow</td></tr>
   </table>
   <p>Banking: <kbd>B</kbd> deposits and <kbd>R</kbd> withdraws the whole pack at once; the Hero sheet (<kbd>I</kbd>) moves or equips single stacks. Bank before every shrine — the ground outside keeps what you carry.</p>
 
@@ -105,7 +125,7 @@
   <p>The wards sell a curated shelf each — Iron Hearth favors heavy arms, Grovewatch favors bows and charms, Three Roads stocks a little of everything — about 150 pieces across the five towns. Everything else is taken, not bought: every beast on MoonRock drops its trophies (tusks, pelts, venom, masks), and champions drop signature arms — berserker cleavers, serpent stingers, the Goliath's bone shard. Sell trophies from the Hero sheet inside any town; prices run 1 moonstone for feathers and teeth to 12 for crowns and hearts. Tonics — berries, stews, teas — drop everywhere and are also sold cheap: eat them from the Hero sheet anywhere, even mid-fight, for instant healing up to your max.</p>
 
   <h2 id="services">Town services</h2>
-  <p>Press <kbd>G</kbd> inside any ward. The cot is free and heals you whole. A hearth meal costs 4 moonstone: +28 health now, 16% faster feet for 40 seconds. A meal and a speed trinket do not stack — the quicker one wins; mounts multiply on top of either.</p>
+  <p>Press <kbd>G</kbd> inside any ward. The cot is free and heals you whole. A hearth meal costs 4 moonstone: +28 health now, 16% faster feet for 40 seconds. A meal and a speed trinket multiply together, and mounts multiply on top of both — run all three and fly.</p>
   <table>
     <tr><th>Mount</th><th>Cost</th><th>Effect</th></tr>
     <tr><td>Ash boar</td><td>18 moonstone</td><td rowspan="3">+38% travel speed while ridden. Dismiss sends the beast to the pen; hire again any time.</td></tr>
@@ -153,15 +173,15 @@
   <p>Mapping any wild landmark pays 6 experience on the spot, and first visits to towns pay 12.</p>
 
   <h2 id="atlas">Atlas and waystones</h2>
-  <p>The minimap (top right) shows cyan town wards, gold for the shrine ahead of you, green for cleared shrines, amber dots for wild landmarks, and a red dot for Nix's active mark. Press <kbd>M</kbd> inside a ward to ride a waystone to any visited town or cleared shrine — never mid-fight, never from the wilds.</p>
+  <p>The minimap (top right) shows cyan town wards, gold for the shrine ahead of you, green for cleared shrines, amber dots for wild landmarks, and a red dot for Nix's active mark. The heath is a full kilometre across and shrines sit hundreds of metres apart, so walk the lantern roads with a mount (all three run 38% faster than boots), bank light, and unlock waystones early: every new town and every cleared shrine shortens all future travel. The gold diamond in the world always points at the current objective — follow it instead of the horizon. Press <kbd>M</kbd> inside a ward to ride a waystone to any visited town or cleared shrine — never mid-fight, never from the wilds.</p>
 
   <h2 id="regions">Regions and landmarks</h2>
   <table>
     <tr><th>Region</th><th>Contains</th></tr>
-    <tr><td>Three Roads Vale (center)</td><td>Three Roads, the beacon, Warden's Cross, Giant's Overlook</td></tr>
-    <tr><td>Ember Highlands (east)</td><td>Iron Hearth, Ember Post, the Sparkite Forge, Ashen Quarry, Drowned Bell</td></tr>
-    <tr><td>Grove Reaches (west)</td><td>Grovewatch, Mire Hollow, the Roots shrine, Foxglove Terrace, Hollow Oak</td></tr>
-    <tr><td>Southern Wastes (south)</td><td>The Bone Crown stones</td></tr>
+    <tr><td>Three Roads Vale (center)</td><td>Three Roads, Northgate, the beacon, Warden's Cross, the Northroad Arch, Giant's Overlook</td></tr>
+    <tr><td>Ember Highlands (east)</td><td>Iron Hearth, Ember Post, the Sparkite Forge, Ashen Quarry, Drowned Bell, the Sunken Chapel, Foxhollow</td></tr>
+    <tr><td>Grove Reaches (west)</td><td>Grovewatch, Mire Hollow, the Roots shrine, Foxglove Terrace, Hollow Oak, the Murmuring Stones, Thorngate, the Cinder Field</td></tr>
+    <tr><td>Southern Wastes (south)</td><td>Southridge, the Bone Crown stones, the Bleached Ribs, the Mirror Pool</td></tr>
     <tr><td>Moonstone Flats (south-east)</td><td>A crashed sky-field of raw moonstone</td></tr>
     <tr><td>Spore Mire (south-west)</td><td>A glowcap swamp — walk it under spore-rain</td></tr>
   </table>
@@ -173,6 +193,10 @@
     <li><strong>Grovewatch:</strong> Lira Moss (warden, grove errand), Sable Thorn (quarry kin).</li>
     <li><strong>Ember Post:</strong> Sella Cinder and Odd Tam (halfway words).</li>
     <li><strong>Mire Hollow:</strong> Pell Underbough and Mossok (halfway words, mire talk).</li>
+    <li><strong>Northgate:</strong> Seth Granite (frontier talk, overlook directions).</li>
+    <li><strong>Southridge:</strong> Wren Hollow (wastes counsel).</li>
+    <li><strong>Northgate:</strong> Seth Granite (northern granite watchpost).</li>
+    <li><strong>Southridge:</strong> Wren Hollow (wastes ridge outpost).</li>
   </ul>
 
   <h2 id="panels">Panels and HUD</h2>

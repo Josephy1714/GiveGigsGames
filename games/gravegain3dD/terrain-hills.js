@@ -1,4 +1,4 @@
-import { TERRAIN_HILLS, terrainHeight, overlapsDrivableRoad } from './city-data.js';
+import { TERRAIN_HILLS, terrainHeight, terrainSlope, overlapsDrivableRoad, getDistrictAt } from './city-data.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -79,6 +79,25 @@ export function buildTerrainHills(api) {
   }
   terrain.setVerticesData('position', positions);
   terrain.setVerticesData('normal', normals);
+  // Biome vertex colors: lush lowlands, dry upland, bare rock on steep slopes, pale summits.
+  try {
+    const colors = new Float32Array((positions.length / 3) * 4);
+    for (let i = 0, c = 0; i < positions.length; i += 3, c += 4) {
+      const x = positions[i], z = positions[i + 2], y = positions[i + 1];
+      const g = terrainSlope(x, z, 3).grade;
+      const n = Math.sin(x * 0.043) * Math.cos(z * 0.051) * 0.5 + 0.5;
+      let r = 0.62 + n * 0.12, gr = 0.9 - n * 0.1, b = 0.58;       // lush
+      const dry = Math.max(0, Math.min(1, (y - 5) / 8));
+      r += (0.18) * dry; gr -= 0.12 * dry; b -= 0.1 * dry;          // dry upland
+      const rock = Math.max(0, Math.min(1, (g - 0.16) / 0.2));
+      r += (0.62 - r) * rock; gr += (0.6 - gr) * rock; b += (0.6 - b) * rock;
+      const peak = Math.max(0, Math.min(1, (y - 11) / 5)) * (1 - rock * 0.5);
+      r += (0.95 - r) * peak; gr += (0.95 - gr) * peak; b += (0.97 - b) * peak;
+      colors[c] = r; colors[c + 1] = gr; colors[c + 2] = b; colors[c + 3] = 1;
+    }
+    terrain.setVerticesData(BABYLON.VertexBuffer.ColorKind, colors);
+    terrain.hasVertexAlpha = false;
+  } catch { /* headless */ }
   terrain.material = makeTerrainMaterial(BABYLON, scene, M.grass) || M.grass;
   terrain.isPickable = false;
   terrain.receiveShadows = true;
@@ -118,6 +137,28 @@ export function buildTerrainHills(api) {
       addSphere(M.marbleDark, bx, by + s * 0.2, bz, s * 2, s * 1.2, s * 1.7);
       addAABBCollider(bx, by + 0.6, bz, s * 1.4, 1.4, s * 1.4, { kind: 'boulder', vaultable: true });
       rocks++;
+    }
+  }
+
+  // Procedural woodland: noise-clustered forests on open, gently sloped land
+  // away from roads, districts' built cores, and water.
+  {
+    const frand = mulberry32(0x666f7265);
+    let placed = 0;
+    for (let attempt = 0; attempt < 6000 && placed < 420; attempt++) {
+      const x = -900 + frand() * 1800, z = -840 + frand() * 1680;
+      const density = Math.sin(x * 0.011 + 1.3) * Math.cos(z * 0.013) + Math.sin((x + z) * 0.007);
+      if (density < 0.35 || frand() > density) continue;
+      const y = terrainHeight(x, z);
+      if (y < 0.3 || y > 13 || terrainSlope(x, z, 3).grade > 0.22) continue;
+      let dist = null; try { dist = getDistrictAt(x, z); } catch {}
+      if (dist && dist.id && dist.id !== 'park' && !/park|wood|forest|rock/i.test(dist.id + (dist.name || ''))) { if (frand() < 0.85) continue; }
+      const s = 3 + frand() * 2.4;
+      if (overlapsDrivableRoad(x, z, s * 2, s * 2, 0, 4)) continue;
+      addCyl(M.trunk, x, y + s * 0.45, z, 0.4, s * 0.9);
+      addAABBCollider(x, y + s * 0.45, z, 0.4, s * 0.9, 0.4, { kind: 'tree', vaultable: false });
+      addSphere(frand() < 0.12 ? M.blossom : M.foliage, x, y + s * 1.25, z, s, s * 0.9, s);
+      trees++; placed++;
     }
   }
 

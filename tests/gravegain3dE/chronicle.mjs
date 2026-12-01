@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { npcs } from '../../games/gravegain3dE/chronicle.js';
 import {
-  attachChronicle, chronicleAfter, chronicleBefore, chronicleInput, travelTo, useService
+  attachChronicle, BOUNTY_MARKS, chronicleAfter, chronicleBefore, chronicleInput, travelTo, useService
 } from '../../games/gravegain3dE/chronicle.js';
 import { chapters } from '../../games/gravegain3dE/campaign.js';
 import { createWorld, maxHealth, respawn, stepWorld } from '../../games/gravegain3dE/simulation.js';
@@ -32,15 +32,15 @@ assert.equal(hero.mount, 'boar');
 assert.equal(useService(hero, 'meal'), true);
 assert.equal(hero.haste, 1.16);
 assert.equal(hero.carried.moonstone, 18);
-hero.player.x = 20;
-hero.player.z = 20;
+hero.player.x = 200;
+hero.player.z = 200;
 assert.equal(useService(hero, 'rest'), false);
 hero.player.x = 0;
 hero.player.z = -2;
 assert.equal(useService(hero, 'bounty'), true);
 
-hero.player.x = 14;
-hero.player.z = 30;
+hero.player.x = BOUNTY_MARKS[0].x;
+hero.player.z = BOUNTY_MARKS[0].z;
 let guard = 0;
 while (hero.chronicle.mark && guard++ < 500) step(hero, { attack: true, special: true });
 assert.equal(hero.chronicle.mark, null);
@@ -79,15 +79,15 @@ assert.equal(speaker.carried.moonstone, 10);
 
 const traveler = createWorld('elf');
 attachChronicle(traveler);
-traveler.player.x = -33;
-traveler.player.z = -16;
+traveler.player.x = -330;
+traveler.player.z = -160;
 step(traveler);
 assert(traveler.chronicle.seenTowns.includes('Iron Hearth'));
 traveler.player.x = 0;
 traveler.player.z = -2;
 assert.equal(travelTo(traveler, 'town:Iron Hearth'), true);
-assert.equal(traveler.player.x, -33);
-assert.equal(traveler.player.z, -16);
+assert.equal(traveler.player.x, -330);
+assert.equal(traveler.player.z, -160);
 
 const fighter = createWorld('orc');
 attachChronicle(fighter);

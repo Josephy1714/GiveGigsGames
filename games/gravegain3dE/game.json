@@ -2,7 +2,7 @@
   "title": "GraveGain 3dE: Moonrock MMORPG",
   "slug": "gravegain3dE",
   "version": "0.6.0",
-  "description": "MoonRock before the first humans. Play an Orc, Dwarf, or Elf across four shrines, five warded towns, and eight wild landmarks in six regions. Bank your pack, forge Sparkite, trade 500 arms, tonics, and trophies, hire a mount, and keep a chronicle of errands under Giantess.",
+  "description": "MoonRock before the first humans. Play an Orc, Dwarf, or Elf across a full square kilometre with four shrines, seven warded towns, and sixteen wild landmarks in six regions. Bank your pack, forge Sparkite, trade 500 arms, tonics, and trophies, hire a mount, and keep a chronicle of errands under Giantess.",
   "genre": "Action RPG",
   "tags": ["HTML5", "Action RPG", "Fantasy", "Babylon.js", "WebGL", "3D", "Open World"],
   "controls": {
