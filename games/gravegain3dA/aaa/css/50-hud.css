@@ -92,3 +92,9 @@
     .aaa-objective { max-width: 180px; font-size: 0.68rem; top: auto; bottom: 220px; right: 10px; }
     .aaa-toast { bottom: 250px; max-width: 92vw; white-space: normal; text-align: center; }
 }
+
+/* Touch: keep the objective card clear of the AI-pilot corner badge. */
+body.touch-enabled .aaa-objective { top: 170px; bottom: auto; right: 10px; }
+
+/* Touch: keep the turn indicator clear of the action buttons. */
+body.touch-enabled .mobile-status-bar { bottom: 300px; }

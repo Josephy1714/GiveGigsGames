@@ -1,15 +1,18 @@
-// The MADI AI Universe - DLC Music Module (v2, adaptive audio + elite bounty)
+// The MADI AI Universe - DLC Music Module (v3, sector-aware adaptive audio + elite bounty)
 // Loads AFTER games/the-madi-ai-universe/dlc-systems.js. Wraps globals only,
 // adds zero assets: all music/SFX are synthesized with WebAudio. Silent bail
 // on any failure so the base game and DLC v1 keep working untouched.
 // Guard namespace: window.__madiUniverseMusic (DLC v1 uses __madiUniverseDLC).
 // Storage keys: madiu-music-* (DLC v1 uses madiu-dlc-*).
-// DOM ids: madiu-music-* (DLC v1 builds id-less panel/buttons).
+// DOM ids: madiu-music-*, hud-* extras, game-over-explore-btn (game.js owns
+// the TEMPLATE-4weird-*, game-*, map-tooltip, end-*, explore-hub-btn ids and
+// the damageGlitch/collectPacket/fireEmpPulse/resetRun/endGame globals this
+// module hooks — those names and signatures are never changed here).
 (function () {
   'use strict';
   try {
     if (window.__madiUniverseMusic) return;
-    window.__madiUniverseMusic = { version: 2, engine: 'webaudio', assets: 'none' };
+    window.__madiUniverseMusic = { version: 3, engine: 'webaudio', assets: 'none' };
   } catch (_) { return; }
   var MUSIC_ON_KEY = 'madiu-music-enabled-v1';
   var MUSIC_BOUNTY_KEY = 'madiu-music-bounty-v1';
@@ -33,10 +36,12 @@
         target: (typeof waveTarget !== 'undefined') ? waveTarget : 8,
         active: (typeof gameActive !== 'undefined') ? gameActive : false,
         explore: (typeof exploreMode !== 'undefined') ? exploreMode : false,
-        muted: (typeof isMuted !== 'undefined') ? !!isMuted : false
+        muted: (typeof isMuted !== 'undefined') ? !!isMuted : false,
+        emp: (typeof empCooldown !== 'undefined') ? Number(empCooldown) || 0 : 0,
+        overdrive: (typeof overdriveTimer !== 'undefined') ? Number(overdriveTimer) || 0 : 0
       };
     } catch (_) {
-      return { wave: 1, score: 0, combo: 1, integrity: 100, progress: 0, target: 8, active: false, explore: false, muted: false };
+      return { wave: 1, score: 0, combo: 1, integrity: 100, progress: 0, target: 8, active: false, explore: false, muted: false, emp: 0, overdrive: 0 };
     }
   }
   function storeGet(key, fallback) {
@@ -70,6 +75,37 @@
   function savePrefs() { try { storeSet(MUSIC_PREF_KEY, prefs); storeBoolSet(MUSIC_ON_KEY, musicOn); } catch (_) {} }
   function saveBounty() { try { storeSet(MUSIC_BOUNTY_KEY, bounty); } catch (_) {} }
 
+  // ---- sector-aware track table (mirrors the 6 home sectors in game.js) ----
+  // Each sector re-colors the generative score: root offset (semitones from A),
+  // mode (scale recipe in semitones), pulse (battle tick ms), and brightness
+  // (pad filter target Hz). Indexed by wave so long runs keep evolving.
+  var SECTORS = [
+    { slug: 'the-revenue-jungle', name: 'Revenue Jungle', root: 0, mode: [0, 2, 4, 7, 9], pulse: 480, bright: 1500 },
+    { slug: 'temple-of-lost-revenue', name: 'Temple of Lost Revenue', root: 3, mode: [0, 2, 3, 7, 8], pulse: 520, bright: 1100 },
+    { slug: 'the-pipeline-mountain', name: 'Pipeline Mountain', root: 5, mode: [0, 2, 4, 7, 9], pulse: 460, bright: 1700 },
+    { slug: 'the-speed-portal', name: 'Speed Portal', root: 7, mode: [0, 2, 4, 6, 9], pulse: 400, bright: 1900 },
+    { slug: 'the-revenue-dragon', name: 'Revenue Dragon', root: 10, mode: [0, 3, 5, 7, 10], pulse: 440, bright: 1300 },
+    { slug: 'treasure-hunters', name: 'Treasure Hunters', root: 12, mode: [0, 2, 4, 7, 11], pulse: 500, bright: 1600 }
+  ];
+  function sectorForWave(w) {
+    try {
+      var idx = ((Math.max(1, Number(w) || 1) - 1) % SECTORS.length + SECTORS.length) % SECTORS.length;
+      return SECTORS[idx];
+    } catch (_) { return SECTORS[0]; }
+  }
+  function sectorFreq(semi, octave) {
+    try { return 110 * Math.pow(2, semi / 12) * (octave || 1); }
+    catch (_) { return 220; }
+  }
+  function sectorScaleFreqs(sector, degree, octave) {
+    try {
+      var scale = sector.mode;
+      var oct = Math.floor(degree / scale.length);
+      var note = scale[((degree % scale.length) + scale.length) % scale.length];
+      return sectorFreq(sector.root + note, (octave || 2) * Math.pow(2, oct));
+    } catch (_) { return 440; }
+  }
+
   // ---- toast stack (own ids, own corner) ----
   var toastWrap = null;
   function ensureMusicToasts() {
@@ -81,7 +117,7 @@
       toastWrap.id = 'madiu-music-toast-wrap';
       toastWrap.setAttribute('aria-live', 'polite');
       Object.assign(toastWrap.style, {
-        position: 'absolute', left: '12px', bottom: '56px', zIndex: '32',
+        position: 'absolute', left: '12px', bottom: '122px', zIndex: '32',
         display: 'flex', flexDirection: 'column', gap: '8px',
         maxWidth: 'min(330px, 72%)', pointerEvents: 'none'
       });
@@ -121,9 +157,9 @@
 
   // ---- adaptive WebAudio engine (zero assets) ----
   var eng = {
-    ctx: null, master: null, musicBus: null, padFilter: null, padNodes: [],
-    battleTimer: null, arpStep: 0, lastPulseAt: 0, started: false,
-    ducked: false, padMode: 'menu', beatCount: 0
+    ctx: null, master: null, musicBus: null, echoBus: null, padFilter: null, padNodes: [],
+    battleTimer: null, exploreTimer: null, arpStep: 0, lastPulseAt: 0, started: false,
+    ducked: false, padMode: 'menu', beatCount: 0, chordStep: 0, noiseBuf: null, lastSector: ''
   };
   function baseMuted() { try { return (typeof isMuted !== 'undefined') && !!isMuted; } catch (_) { return false; } }
   function effGain() {
@@ -162,6 +198,22 @@
       eng.musicBus = eng.ctx.createGain();
       eng.musicBus.gain.setValueAtTime(1, eng.ctx.currentTime);
       eng.musicBus.connect(eng.master);
+      // Space-echo send: one feedback delay so lead plucks trail off like
+      // radar pings. Built once; blip() routes lead voices through it.
+      try {
+        var delay = eng.ctx.createDelay(1.0);
+        delay.delayTime.setValueAtTime(0.31, eng.ctx.currentTime);
+        var fb = eng.ctx.createGain();
+        fb.gain.setValueAtTime(0.34, eng.ctx.currentTime);
+        var wet = eng.ctx.createGain();
+        wet.gain.setValueAtTime(0.22, eng.ctx.currentTime);
+        eng.echoBus = eng.ctx.createGain();
+        eng.echoBus.gain.setValueAtTime(1, eng.ctx.currentTime);
+        eng.echoBus.connect(eng.musicBus);
+        eng.echoBus.connect(delay);
+        delay.connect(fb); fb.connect(delay);
+        delay.connect(wet); wet.connect(eng.musicBus);
+      } catch (_) { eng.echoBus = eng.musicBus; }
       return eng.ctx;
     } catch (_) { return null; }
   }
@@ -213,11 +265,12 @@
       if (eng.padFilter) { try { eng.padFilter.disconnect(); } catch (_) {} eng.padFilter = null; }
     } catch (_) {}
   }
-  function setBattlePad() {
+  function setBattlePad(sector) {
     try {
       if (!eng.ctx || !eng.padFilter) return;
       eng.padMode = 'battle';
-      eng.padFilter.frequency.setTargetAtTime(1400, eng.ctx.currentTime, 0.6);
+      var bright = (sector && sector.bright) || 1400;
+      eng.padFilter.frequency.setTargetAtTime(bright, eng.ctx.currentTime, 0.6);
     } catch (_) {}
   }
   function setMenuPad() {
@@ -227,7 +280,7 @@
       eng.padFilter.frequency.setTargetAtTime(720, eng.ctx.currentTime, 0.8);
     } catch (_) {}
   }
-  function blip(freq, at, dur, type, vol) {
+  function blip(freq, at, dur, type, vol, echo) {
     try {
       if (!eng.ctx || !eng.musicBus) return;
       var osc = eng.ctx.createOscillator();
@@ -237,11 +290,72 @@
       g.gain.setValueAtTime(0.0001, at);
       g.gain.exponentialRampToValueAtTime(Math.max(0.001, vol || 0.06), at + 0.015);
       g.gain.exponentialRampToValueAtTime(0.001, at + (dur || 0.22));
-      osc.connect(g); g.connect(eng.musicBus);
+      osc.connect(g);
+      var dest = (echo && eng.echoBus) ? eng.echoBus : eng.musicBus;
+      g.connect(dest);
       osc.start(at); osc.stop(at + (dur || 0.22) + 0.05);
     } catch (_) {}
   }
-  // Battle layer tick: heartbeat bass follows integrity, arp follows combo.
+  function noiseBuf() {
+    try {
+      if (eng.noiseBuf) return eng.noiseBuf;
+      var len = Math.floor(eng.ctx.sampleRate * 0.5);
+      var buf = eng.ctx.createBuffer(1, len, eng.ctx.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      eng.noiseBuf = buf;
+      return buf;
+    } catch (_) { return null; }
+  }
+  // Tiny filtered noise tick: hats and snare snaps without samples.
+  function hat(at, vol, hpFreq) {
+    try {
+      if (!eng.ctx || !eng.musicBus) return;
+      var buf = noiseBuf();
+      if (!buf) return;
+      var src = eng.ctx.createBufferSource();
+      src.buffer = buf;
+      var f = eng.ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.setValueAtTime(hpFreq || 7000, at);
+      var g = eng.ctx.createGain();
+      g.gain.setValueAtTime(Math.max(0.001, vol || 0.02), at);
+      g.gain.exponentialRampToValueAtTime(0.001, at + 0.06);
+      src.connect(f); f.connect(g); g.connect(eng.musicBus);
+      src.start(at, Math.random() * 0.3); src.stop(at + 0.09);
+    } catch (_) {}
+  }
+  // Slow two-note pad swell spelling the sector root: i–VI–III–VII walk.
+  function padChord(sector, hurt) {
+    try {
+      if (!eng.ctx || !eng.musicBus) return;
+      var t = eng.ctx.currentTime + 0.02;
+      var prog = [0, -4, 3, -2];
+      var step = prog[eng.chordStep % prog.length];
+      var base = sectorFreq(sector.root + step, 1);
+      var v = 0.02 + hurt * 0.022;
+      blip(base, t, 1.6, 'sine', v);
+      blip(base * 1.5, t + 0.12, 1.6, 'triangle', v * 0.8);
+      blip(base * 2, t + 0.24, 1.4, 'sine', v * 0.55, true);
+      eng.chordStep++;
+    } catch (_) {}
+  }
+  // Explore-hub generative pluck: sparse pentatonic pings over the menu pad.
+  function explorePluck() {
+    try {
+      if (!musicOn || !eng.ctx || !eng.musicBus) return;
+      var s = read();
+      if (s.active || !s.explore) { return; }
+      var sector = sectorForWave(s.wave);
+      var t = eng.ctx.currentTime + 0.02;
+      var deg = Math.floor(Math.random() * 8);
+      var note = sectorScaleFreqs(sector, deg, 2);
+      blip(note, t, 0.9, 'sine', 0.045, true);
+      if (Math.random() < 0.4) blip(sectorScaleFreqs(sector, deg + 2, 2), t + 0.22, 0.8, 'triangle', 0.03, true);
+    } catch (_) {}
+  }
+  // Battle layer tick: sector-colored groove. Heartbeat bass follows
+  // integrity, the arp climbs the current sector's mode with combo.
   function battleTick() {
     try {
       if (!musicOn) return;
@@ -249,48 +363,79 @@
       var s = read();
       applyGain();
       if (!s.active) { setMenuPad(); return; }
-      setBattlePad();
+      var sector = sectorForWave(s.wave);
+      setBattlePad(sector);
+      if (eng.lastSector !== sector.slug) {
+        eng.lastSector = sector.slug;
+        try {
+          var rl = $('madiu-music-report-line');
+          if (rl) rl.setAttribute('data-sector', sector.slug);
+        } catch (_) {}
+      }
       var t = eng.ctx.currentTime + 0.02;
       var integrity = Math.max(0, Math.min(100, Number(s.integrity) || 0));
-      var combo = Math.max(1, Math.min(5, Number(s.combo) || 1));
+      var combo = Math.max(1, Math.min(8, Number(s.combo) || 1));
       var lowAlert = integrity < 35;
+      var od = s.overdrive > 0;
       eng.beatCount++;
-      // Heartbeat bass: slow when healthy, urgent double-thump when critical.
+      // Heartbeat bass on the sector root: slow when healthy, urgent
+      // double-thump when critical. Overdrive pushes it up an octave.
       var bassVol = 0.09 * Number(prefs.battleGain || 0.9);
+      var rootHz = sectorFreq(sector.root, od ? 1 : 0.5);
       if (lowAlert) {
         // Red-alert pulse: minor-second siren + double kick.
-        blip(660, t, 0.16, 'square', 0.045);
-        blip(622, t + 0.18, 0.16, 'square', 0.045);
+        blip(sectorFreq(sector.root + 6, 4), t, 0.16, 'square', 0.045);
+        blip(sectorFreq(sector.root + 5, 4), t + 0.18, 0.16, 'square', 0.045);
         blip(55, t, 0.22, 'sine', bassVol + 0.03);
         blip(55, t + 0.24, 0.2, 'sine', bassVol);
-        if (eng.beatCount % 2 === 0) blip(440, t + 0.1, 0.3, 'sawtooth', 0.03);
+        if (eng.beatCount % 2 === 0) blip(sectorFreq(sector.root, 2), t + 0.1, 0.3, 'sawtooth', 0.03);
       } else if (integrity < 65) {
-        blip(82.4, t, 0.24, 'sine', bassVol);
-        blip(110, t + 0.24, 0.2, 'sine', bassVol * 0.8);
+        blip(rootHz, t, 0.24, 'sine', bassVol);
+        blip(rootHz * 1.5, t + 0.24, 0.2, 'sine', bassVol * 0.8);
+        hat(t + 0.12, 0.014);
       } else {
-        blip(65.4, t, 0.4, 'sine', bassVol * 0.9);
-        if (eng.beatCount % 4 === 0) blip(98, t + 0.2, 0.35, 'triangle', 0.05);
+        blip(rootHz, t, 0.4, 'sine', bassVol * 0.9);
+        if (eng.beatCount % 4 === 0) blip(rootHz * 1.5, t + 0.2, 0.35, 'triangle', 0.05);
+        hat(t + 0.12, 0.011);
+        if (eng.beatCount % 2 === 0) hat(t + 0.36, 0.008);
       }
-      // Combo arp: silent below x3, pentatonic climb at x3+, octave up at x5.
+      // Combo arp in the sector mode: silent below x3, climbs with combo,
+      // octave up at x5+, echoed like radar pings.
       if (combo >= 3) {
-        var scale = combo >= 5
-          ? [523.25, 587.33, 659.25, 783.99, 880, 1046.5]
-          : [392, 440, 523.25, 587.33, 659.25, 783.99];
-        var idx = eng.arpStep % scale.length;
-        var note = scale[idx];
-        if (lowAlert) note = scale[(idx + 2) % scale.length];
-        blip(note, t + 0.05, 0.18, 'triangle', combo >= 5 ? 0.075 : 0.055);
-        if (combo >= 4) blip(scale[(idx + 2) % scale.length], t + 0.16, 0.14, 'sine', 0.04);
+        var deg = eng.arpStep % 8;
+        var note = sectorScaleFreqs(sector, lowAlert ? deg + 2 : deg, combo >= 5 ? 4 : 2);
+        blip(note, t + 0.05, 0.18, 'triangle', combo >= 5 ? 0.075 : 0.055, true);
+        if (combo >= 4) blip(sectorScaleFreqs(sector, deg + 2, 2), t + 0.16, 0.14, 'sine', 0.04, true);
         eng.arpStep++;
       }
-      // Wave shimmer: gentle high ping on even beats keeps momentum.
-      if (eng.beatCount % 8 === 0 && !lowAlert) blip(1568, t + 0.1, 0.5, 'sine', 0.02);
+      // Sector pad swell every 8 beats keeps the harmony moving.
+      if (eng.beatCount % 8 === 0) {
+        if (lowAlert) blip(sectorFreq(sector.root + 6, 4), t + 0.1, 0.5, 'sine', 0.02);
+        else padChord(sector, 1 - integrity / 100);
+      }
     } catch (_) {}
   }
   function startBattleLoop() {
     try {
       if (eng.battleTimer) return;
-      eng.battleTimer = setInterval(function () { try { battleTick(); } catch (_) {} }, 480);
+      // Self-re-arming timeout so each sector's pulse (tempo) applies.
+      var arm = function () {
+        try {
+          var ms = 480;
+          try { ms = sectorForWave(read().wave).pulse || 480; } catch (_) {}
+          eng.battleTimer = setTimeout(function () {
+            try { battleTick(); } catch (_) {}
+            try { eng.battleTimer = null; startBattleLoop(); } catch (_) {}
+          }, ms);
+        } catch (_) {}
+      };
+      arm();
+    } catch (_) {}
+  }
+  function startExploreLoop() {
+    try {
+      if (eng.exploreTimer) return;
+      eng.exploreTimer = setInterval(function () { try { explorePluck(); } catch (_) {} }, 1400);
     } catch (_) {}
   }
   // One-shots: EMP boom, packet chime, wave-clear fanfare, bounty sting.
@@ -430,14 +575,78 @@
         bountyLine.textContent = '🎯 Bounty W' + (bountyRun.wave || s.wave) + ': ' + need + ' · lifetime + ' + (bounty.totalPaid || 0);
       }
       if (reportLine) {
+        var sectorName = sectorForWave(s.wave).name;
         reportLine.textContent = '🎵 ' + (musicOn ? 'Music ON' : 'Music OFF') +
-          ' · pad: ' + (s.active ? (s.integrity < 35 ? 'RED ALERT' : 'battle') : 'ambient') +
-          ' · combo x' + s.combo + ' · bounty + ' + (bounty.totalPaid || 0) + ' · W' + s.wave;
+          ' · ' + sectorName + ' W' + s.wave +
+          ' · pad: ' + (s.active ? (s.integrity < 35 ? 'RED ALERT' : 'battle') : (s.explore ? 'explore' : 'ambient')) +
+          ' · combo x' + s.combo + ' · bounty + ' + (bounty.totalPaid || 0);
       }
+      try { driveShellHud(s); } catch (_) {}
+      try { wireGameOverExplore(); } catch (_) {}
       if (musicBtn) {
         musicBtn.textContent = musicOn ? '🎵 Music: ON' : '🎵 Music: OFF';
         musicBtn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
       }
+    } catch (_) {}
+  }
+  // ---- shell-owned HUD extras (game.js never touches these ids) ----
+  // game.js writes the raw Wave/Score/Integrity/Best spans; this driver adds
+  // the live bar, combo pill, wave-progress readout, and EMP state around them.
+  function driveShellHud(s) {
+    try {
+      var integ = Math.max(0, Math.min(100, Number(s.integrity) || 0));
+      var fill = $('hud-integrity-fill');
+      if (fill) {
+        fill.style.width = integ + '%';
+        var pill = fill.closest ? fill.closest('.hud-item') : null;
+        if (pill) {
+          pill.classList.toggle('is-warn', integ < 65 && integ >= 35);
+          pill.classList.toggle('is-crit', integ < 35);
+        }
+      }
+      var comboPill = $('hud-combo');
+      if (comboPill) {
+        var c = Math.max(1, Math.min(8, Number(s.combo) || 1));
+        if (s.active && c >= 2) {
+          comboPill.textContent = 'x' + c;
+          comboPill.classList.remove('is-hidden');
+        } else {
+          comboPill.classList.add('is-hidden');
+        }
+      }
+      var wp = $('hud-wave-progress');
+      if (wp) {
+        var prog = Number(s.progress) || 0;
+        var tgt = Number(s.target) || 0;
+        wp.textContent = (s.active && tgt > 0) ? ('· ' + prog + '/' + tgt) : '';
+      }
+      var emp = $('hud-emp');
+      var empState = $('hud-emp-state');
+      if (emp && empState) {
+        if (s.active) {
+          emp.classList.remove('is-hidden');
+          var cd = Number(s.emp) || 0;
+          empState.textContent = s.overdrive > 0 ? 'OVERDRIVE' : (cd > 0 ? cd.toFixed(1) + 's' : 'READY');
+          emp.classList.toggle('is-ready', cd <= 0);
+        } else {
+          emp.classList.add('is-hidden');
+        }
+      }
+    } catch (_) {}
+  }
+  // The game-over "Explore & Warp" shell button reuses game.js's own explore
+  // flow by pressing its explore-hub button — no game.js changes needed.
+  var exploreWired = false;
+  function wireGameOverExplore() {
+    try {
+      if (exploreWired) return;
+      var btn = $('game-over-explore-btn');
+      var hub = $('explore-hub-btn');
+      if (!btn || !hub) return;
+      exploreWired = true;
+      btn.addEventListener('click', function () {
+        try { hub.click(); } catch (_) {}
+      });
     } catch (_) {}
   }
   function setMusicOn(v) {
@@ -481,6 +690,36 @@
       }
       bountyPanel = document.createElement('div');
       bountyPanel.id = 'madiu-music-bounty-board';
+      // Small-screen collapse toggle (shell-owned): keeps the panel from
+      // covering the scene on phones. Defaults collapsed on narrow screens.
+      try {
+        var collapseBtn = document.createElement('button');
+        collapseBtn.type = 'button';
+        collapseBtn.id = 'madiu-music-collapse-btn';
+        collapseBtn.title = 'Show/hide music details';
+        collapseBtn.setAttribute('aria-expanded', 'true');
+        Object.assign(collapseBtn.style, {
+          minHeight: '30px', padding: '4px 10px', border: '1px solid #7c6bb0',
+          borderRadius: '8px', color: '#c4b5fd', background: 'rgba(12,4,32,0.85)',
+          font: '600 11px system-ui', cursor: 'pointer', textAlign: 'left'
+        });
+        var setCollapsed = function (collapsed) {
+          try {
+            bountyPanel.classList.toggle('is-collapsed', !!collapsed);
+            collapseBtn.textContent = collapsed ? '🎵 Details ▸' : '🎵 Details ▾';
+            collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+          } catch (_) {}
+        };
+        collapseBtn.addEventListener('click', function (e) {
+          try { e.stopPropagation(); } catch (_) {}
+          setCollapsed(!bountyPanel.classList.contains('is-collapsed'));
+        });
+        bountyPanel.appendChild(collapseBtn);
+        try {
+          if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) setCollapsed(true);
+          else setCollapsed(false);
+        } catch (_) { setCollapsed(false); }
+      } catch (_) {}
       Object.assign(bountyPanel.style, {
         position: 'absolute', left: '12px', top: '64px', zIndex: '29',
         display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch',
@@ -634,6 +873,7 @@
       if (!ensureCtx()) return;
       if (!eng.padFilter) startMenuPad();
       startBattleLoop();
+      startExploreLoop();
       applyGain();
     } catch (_) {}
   }
@@ -665,6 +905,18 @@
     window.addEventListener('focus', function () { try { eng.ducked = !!document.hidden; applyGain(); } catch (_) {} });
     buildMusicUI();
     startBattleLoop();
+    startExploreLoop();
+    // Additive public API on the existing namespace (game.js calls none of
+    // these; they are for the shell, debuggers, and future callers).
+    try {
+      var api = window.__madiUniverseMusic;
+      api.toggle = function () { try { setMusicOn(!musicOn); return musicOn; } catch (_) { return musicOn; } };
+      api.setVolume = function (v) { try { prefs.volume = Math.max(0, Math.min(1, Number(v))); savePrefs(); applyGain(); return prefs.volume; } catch (_) {} };
+      api.bumpVolume = bumpVolume;
+      api.sector = function () { try { return sectorForWave(read().wave); } catch (_) { return null; } };
+      api.state = function () { try { return { on: musicOn, volume: prefs.volume, sector: sectorForWave(read().wave), bounty: bounty }; } catch (_) { return null; } };
+      api.version = 3;
+    } catch (_) {}
     setInterval(function () { try { pollBounty(); } catch (_) {} }, 500);
     setInterval(function () { try { refreshMusicUI(); } catch (_) {} }, 1500);
     setInterval(function () { try { applyGain(); } catch (_) {} }, 2000);

@@ -1,5 +1,10 @@
-// Named links make every destination discoverable without hovering, and let
-// keyboard and touch players use the same world selection flow.
+// The MADI AI Universe - source/navigation.js (module doc)
+// Role: accessible warp navigation for the hub prototype.
+// installRegionLinks() builds a <nav aria-label="Choose a MADI world"> grid
+// of links (one per region, target _top, focus announces via #map-tooltip)
+// so keyboard/touch players get the same world-selection flow as mouse
+// hover. The shipped game.js builds a similar bottom dock plus an ability
+// bar; this module documents the original pattern it follows.
 function installRegionLinks() {
     const nav = document.createElement('nav');
     nav.setAttribute('aria-label', 'Choose a MADI world');

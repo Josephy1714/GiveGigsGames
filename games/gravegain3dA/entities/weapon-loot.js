@@ -181,7 +181,7 @@
         maybeDropFromEnemy(scene, enemy, floor) {
             if (!scene || !enemy) return null;
             const isBoss = !!enemy.isBoss;
-            const isElite = !!enemy.isElite || (enemy.maxHp && enemy.maxHp >= 140);
+            const isElite = !!enemy.isElite || !!enemy.elite || (enemy.maxHp && enemy.maxHp >= 140);
             const dropChance = isBoss ? 1.0 : (isElite ? 0.55 : 0.28);
             if (Math.random() > dropChance) return null;
 
@@ -254,8 +254,12 @@
             }
             const critPct = Math.round((w.critBonus || 0) * 100);
             const lsText = w.lifesteal ? ` · +${Math.round(w.lifesteal * 100)}% Lifesteal` : '';
-            el.style.borderColor = w.rarityColor;
-            el.innerHTML = `<span style="color:${w.rarityColor};font-weight:800;">[E] ${w.rarityName.toUpperCase()} ${w.name}</span><div style="font-size:0.7rem;opacity:0.85;margin-top:2px;">DMG x${w.dmgMult} · SPD x${w.speedMult} · +${critPct}% Crit${lsText}</div>`;
+            const rColor = w.rarityColor || '#94a3b8';
+            const rName = (w.rarityName || 'common').toUpperCase();
+            el.style.borderColor = rColor;
+            let keyHint = '[E]';
+            try { if (document.body.classList.contains('touch-enabled')) keyHint = '👆 TAP'; } catch (_) {}
+            el.innerHTML = `<span style="color:${rColor};font-weight:800;">${keyHint} ${rName} ${w.name}</span><div style="font-size:0.7rem;opacity:0.85;margin-top:2px;">DMG x${w.dmgMult} · SPD x${w.speedMult} · +${critPct}% Crit${lsText}</div>`;
             el.classList.remove('hidden');
             el.style.display = 'block';
         }

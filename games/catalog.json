@@ -2,6 +2,31 @@
   "version": 1,
   "games": [
     {
+      "slug": "gravegainvrA",
+      "title": "GraveGain vrA: Deep Dungeon Destroyer",
+      "capsule": "images/capsules/gravegainvrA.webp",
+      "description": "Rhythm-driven dungeon combat for Meta Quest, mobile, and desktop. Dual-wield any arsenal — pistol, revolver, buckler, kite shield — return enemy bolts, customize runs with score modifiers, and challenge the Warden.",
+      "genre": "Action",
+      "tags": [
+        "VR",
+        "WebXR",
+        "Rhythm",
+        "Babylon.js"
+      ],
+      "entrypoint": "gravegainvrA/index.html",
+      "status": "preview",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "runtimeType": "static",
+      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Tap to fire or drag to aim and press Fire. Hold Shield and aim toward the attacker. Desktop: Click fires every gun, right click or Space guards every shield."
+    },
+    {
       "slug": "last-days-apocalypse",
       "title": "Last Days: Apocalypse",
       "capsule": "images/capsules/last-days-apocalypse.webp",
@@ -998,7 +1023,7 @@
       "slug": "neonbreaker",
       "title": "Neon Breaker",
       "capsule": "images/capsules/neonbreaker.webp",
-      "description": "Classic 5×10 neon brick-breaker arcade game with multi-hit top rows, up to 5x combo multipliers, escalating ball speeds per level, and 5 power-ups (Multi-ball, Wide Paddle, Laser bonus, Extra Life, Slow).",
+      "description": "3D neon brick-breaker arcade game with armored and weaving rows, up to 8x combo multipliers, escalating ball speeds per sector, a boss every 4th sector, and 7 power-ups (Multi-ball, Wide Paddle, Lasers, Slow-mo, Shield, Fireball, Extra Life).",
       "genre": "Arcade",
       "tags": [
         "Arcade",
@@ -1013,7 +1038,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Left/Right or A/D (or mouse/touch drag) move paddle; Space or tap launch ball / start / restart; P/Esc pause; M mute; F fullscreen.",
+      "controls": "Left/Right or A/D (or mouse/touch drag) move paddle; Space or tap launch ball / fire lasers / start / restart; P/Esc pause; M mute; F fullscreen.",
       "modes": [
         "solo"
       ],
@@ -1030,7 +1055,7 @@
       "slug": "neoninvaders",
       "title": "Neon Invaders",
       "capsule": "images/capsules/neoninvaders.webp",
-      "description": "Neon space shooter against 4×8 waves of Basic, Zigzag, and Tank invaders. Dodge return fire across the lower arena and collect Triple Shot, Shield, Rapid Fire, and Extra Life power-ups.",
+      "description": "3D neon space shooter against escalating waves of Basics, Weavers, Divers, shielded Tanks and minis, plus a mothership boss every 5th wave and a bonus UFO. Chain kills up to 8x combo and collect Spread, Shield, Rapid Fire, Bomb, and Extra Life power-ups.",
       "genre": "Shooter",
       "tags": [
         "Arcade",
@@ -1045,7 +1070,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD or Arrow keys move ship; Space shoot; P/Esc pause; M mute; F fullscreen. Touch: drag to steer with FIRE button and AUTO toggle.",
+      "controls": "WASD/Arrows or mouse glide move ship; Space or click shoot; B bomb; P/Esc pause; M mute; F fullscreen. Touch: drag to steer with FIRE button and AUTO toggle.",
       "modes": [
         "solo"
       ],
@@ -1288,7 +1313,7 @@
       "slug": "the-madi-ai-universe",
       "title": "The MADI AI Universe",
       "capsule": "images/capsules/the-madi-ai-universe.webp",
-      "description": "Interactive 3D orbital hub and wave-defense mini-game. Defend 6 MADI AI worlds from Glitch Drones with your orbiting probe and EMP Pulse, or switch to Explore mode to warp into 6 linked games.",
+      "description": "Interactive 3D orbital recon defense across 10 waves (bosses on 5 and 10) plus a sector warp hub. Zap glitch swarms with clicks/taps, ram them with your probe, chain combos to x8, and spend EMP, Overdrive, decoys and mines — or warp from 6 home-sector islands into linked games.",
       "genre": "Adventure",
       "tags": [
         "Adventure",
@@ -1303,7 +1328,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Mouse/touch: click Glitch Drones to zap, tap Packets, or click glowing Sector Islands in Explore mode to launch games. Keyboard: WASD/Arrows steer probe orbit, Space EMP Pulse, P/Esc pause.",
+      "controls": "Mouse/touch: click foes to zap, tap Data Packets to collect, click Sector Islands to inspect/set home, double-click to warp. Keyboard: WASD/Arrows steer probe, Space/E EMP, Q Overdrive, F decoy, C/R mine, 1-6 home sector, Enter start, M music, P/Esc pause.",
       "modes": [
         "solo"
       ],
@@ -1314,7 +1339,7 @@
         "games/images/screenshots/the-madi-ai-universe-3.jpg"
       ],
       "mobilePriority": 68,
-      "packageBytes": 63707
+      "packageBytes": 1395679
     },
     {
       "slug": "the-pipeline-mountain",

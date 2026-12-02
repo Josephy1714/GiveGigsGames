@@ -793,6 +793,35 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
             </div>
         </div>
 
+        <!-- 6B. DESCENT CHARACTER SHEET + QUEUED BOON DRAFTS -->
+        <div class="screen-overlay hidden" id="descentScreen">
+            <div class="menu-content glass-panel level-up-panel" style="max-width: 860px;">
+                <div class="level-up-header">
+                    <span class="level-up-sparkle">📜</span>
+                    <h2 class="menu-title level-up-title" style="font-size: 2.2rem; margin: 0;">CHARACTER SHEET</h2>
+                    <span class="level-up-sparkle">📜</span>
+                </div>
+                <p class="menu-subtitle" style="margin-bottom: 12px;">The stairwell waits — review the hunter, then claim queued boons</p>
+                <div class="sheet-grid" id="descentSheetGrid">
+                    <div class="sheet-row"><span>Operative</span><strong><span id="dscRace">—</span> · <span id="dscClass">—</span></strong></div>
+                    <div class="sheet-row"><span>Level</span><strong id="dscLevel">LV 1</strong></div>
+                    <div class="sheet-row"><span>Health</span><strong id="dscHp">—</strong></div>
+                    <div class="sheet-row"><span>Experience</span><strong id="dscXp">—</strong></div>
+                    <div class="sheet-row"><span>Gold</span><strong id="dscGold">—</strong></div>
+                    <div class="sheet-row"><span>Depth</span><strong id="dscFloor">—</strong></div>
+                    <div class="sheet-row"><span>Weapon</span><strong id="dscWeapon">—</strong></div>
+                    <div class="sheet-row"><span>Kills</span><strong id="dscKills">0</strong></div>
+                    <div class="sheet-row sheet-row-wide"><span>Boons held</span><strong id="dscPerks">—</strong></div>
+                    <div class="sheet-row sheet-row-wide"><span>Awaiting choice</span><strong id="dscPending">0</strong></div>
+                </div>
+                <div id="descentDrafts"></div>
+                <div style="display:flex; gap:12px; justify-content:center; margin-top:18px;">
+                    <button class="btn-game btn-primary" id="btnDescendGo">DESCEND ▼</button>
+                    <button class="btn-game" id="btnDescendStay">Stay</button>
+                </div>
+            </div>
+        </div>
+
         <!-- 7. LEVEL UP PERK SELECTION SCREEN (ROGUELIKE UPGRADES) -->
         <div class="screen-overlay hidden" id="levelUpScreen">
             <div class="menu-content glass-panel level-up-panel" style="max-width: 820px;">

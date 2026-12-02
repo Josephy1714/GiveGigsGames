@@ -13,6 +13,8 @@ import { TutorialSystem } from './tutorial-system.js';
 import { ContractsSystem } from './contracts-system.js';
 import { TacticalHUD } from './tactical-hud.js';
 import { CareerDirector } from './career-director.js';
+import { TrafficDirector } from './traffic-director.js';
+import { HangarView } from './hangar-view.js';
 import {
   SHIP_CLASSES,
   SHIP_LIVERIES,
@@ -156,6 +158,7 @@ export class SpaceGameCore {
     this.ships = [];
     this.aliens = [];
     this.projectiles = [];
+    this.trafficDirector = null;
 
     this.cosmicBackdrop = null;
     this.elapsed = 0;
@@ -971,10 +974,25 @@ export class SpaceGameCore {
     this.soundSystem?.updateEngineHum?.(0, false, false);
     this.tacticalHud?.openStationModal(station, tab);
     this.careerDirector?.refreshObjective(true);
+    // Park the squadron in the station's 3D hangar bay (themed per station).
+    if (!this.hangarView) this.hangarView = new HangarView(this.scene);
+    this._preHangarCamMode = this.cameraDirector?.mode || null;
+    this.cameraDirector?.setMode?.('chase', true);
+    // Bay sits clear of the parent planet (or system center) so the
+    // interior never ends up inside a planetary body.
+    const away = station.mesh.position.clone();
+    const parent = station.parentPlanetName
+      && this.environment?.planets?.find(p => p.name === station.parentPlanetName);
+    if (parent?.mesh) away.sub(parent.mesh.position);
+    if (away.lengthSq() < 1) away.set(0, -1, 0);
+    this.hangarView.show(station, this.ships, away.normalize().multiplyScalar(175));
   }
 
   undockFromStation() {
     const station = this.dockedStation;
+    this.hangarView?.hide();
+    if (this._preHangarCamMode) this.cameraDirector?.setMode?.(this._preHangarCamMode, true);
+    this._preHangarCamMode = null;
     this.dockedStation = null;
     document.body.classList.remove('is-docked');
     this.tacticalHud?.closeStationModal();
@@ -1104,15 +1122,17 @@ export class SpaceGameCore {
     }
   }
 
-  startPilotLife(mode = 'random') {
-    if (this.pilotLife.wealthOriginLocked) return;
-    if (this.planetaryLanding || this.stationApproach || this.dockedStation) {
+  startPilotLife(mode = 'random', opts = {}) {
+    if (this.pilotLife.wealthOriginLocked && !opts.freshCampaign) return;
+    // A fresh campaign reset just wiped progress, so location guards that
+    // protect mid-flight changes do not apply to it.
+    if (!opts.freshCampaign && (this.planetaryLanding || this.stationApproach || this.dockedStation)) {
       const feedback = document.getElementById('starship-luxury-feedback');
       if (feedback) feedback.textContent = 'Finish landing or undock before choosing a birth background.';
       this.updatePilotLifeControls();
       return;
     }
-    if (this.planetSurface?.active) {
+    if (!opts.freshCampaign && this.planetSurface?.active) {
       const feedback = document.getElementById('starship-luxury-feedback');
       if (feedback) feedback.textContent = 'Return to orbit before choosing a birth background.';
       this.updatePilotLifeControls();
@@ -1751,13 +1771,55 @@ export class SpaceGameCore {
       });
     }
 
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 5; i++) {
       this.spawnAlienShip(true);
     }
+    // Peaceful start: hold scheduled encounters for the first minute so new
+    // pilots can orient, and let the opening contacts keep their distance.
+    this.encounterTimer = -60;
 
     for (const record of this.hiredWingmen) {
       this.spawnHiredShip(record);
     }
+
+    // Ambient civilian traffic: freighters fly station-to-station lanes.
+    this.trafficDirector?.dispose();
+    this.trafficDirector = new TrafficDirector(this.scene);
+    this.trafficDirector.start(this.environment?.stations, this.fx);
+    this.flightDynamics?.setTrafficProvider(() => this.trafficDirector?.collisionBodies() ?? []);
+    this.trafficDirector.onRequestRaid = (entry) => {
+      if (!entry || this.aliens.some(a => a.prey === entry)) return;
+      if (this.aliens.length > 40 || !this.ships[0]) return;
+      this.spawnAlienShip(false, 'raider');
+      const raider = this.aliens[this.aliens.length - 1];
+      if (!raider) return;
+      const theta = Math.random() * Math.PI * 2;
+      raider.pos.copy(entry.pos).add(new THREE.Vector3(Math.cos(theta) * 200, (Math.random() - 0.5) * 60, Math.sin(theta) * 200));
+      raider.mesh.position.copy(raider.pos);
+      raider.vel.set(0, 0, 0);
+      raider.prey = entry;
+      entry.raider = raider;
+      entry.lastRaider = null;
+      entry.distressed = false;
+    };
+    this.trafficDirector.onHail = (msg) => {
+      this.tacticalHud?.showToast(msg, 4);
+      try { this.soundSystem?.playRadioChirp?.(); } catch {}
+    };
+    this.trafficDirector.onRescueReward = (entry) => {
+      const tip = 400;
+      this.credits += tip;
+      this.updateCreditsHud();
+      this.fx?.spawnFloatingText(entry.pos, `+${tip} CR rescue tip`, '#fbbf24', 30);
+    };
+    this.trafficDirector.onEscortArrived = (entry) => {
+      const escort = this.contracts?.activeContracts?.find(c => c.kind === 'escort' && c.freighterId === entry.id);
+      if (!escort || !this.ships[0]) return;
+      // Missed rendezvous: the freighter keeps its schedule and the contract
+      // stays open for the next docking — no penalty, no spam.
+      if (entry.pos.distanceToSquared(this.ships[0].pos) > 700 * 700) return;
+      this.contracts.recordEvent('escort', 1, { freighter: entry.name });
+    };
   }
 
   ensureBossSpawned() {
@@ -1815,8 +1877,8 @@ export class SpaceGameCore {
 
     if (initialSkirmish) {
       const idx = this.aliens.length;
-      const theta = (idx / 11) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-      const combatDist = 90 + Math.random() * 115;
+      const theta = (idx / 5) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const combatDist = 200 + Math.random() * 120;
       const spawnPos = lead.pos.clone().add(new THREE.Vector3(combatDist * Math.cos(theta), (Math.random() - 0.5) * 45, combatDist * Math.sin(theta)));
       newAlien.pos.copy(spawnPos);
       const toPlayer = lead.pos.clone().sub(spawnPos).normalize();
@@ -2370,6 +2432,10 @@ export class SpaceGameCore {
     this.ships.forEach(s => this.scene?.remove(s.mesh));
     this.aliens.forEach(al => this.scene?.remove(al.mesh));
     this.projectiles.forEach(p => this.scene?.remove(p.mesh));
+    this.trafficDirector?.dispose();
+    this.trafficDirector = null;
+    this.hangarView?.hide();
+    this.hangarView = null;
 
     this._laserGeomHero?.dispose?.();
     this._laserGeomHero = null;
@@ -2498,8 +2564,10 @@ export class SpaceGameCore {
   };
 
   updateDockedSpectacle(dt) {
-    // Keep the solar system alive and orbit the camera around the station bay.
+    // Keep the solar system alive while docked.
     this.environment?.update?.(dt);
+    // The 3D hangar bay owns the docked camera when it is showing.
+    if (this.hangarView?.update(dt, this.camera, this.elapsed)) return;
     const station = this.dockedStation;
     const lead = this.ships[0];
     if (!station?.mesh || !this.camera || !lead) return;
@@ -2664,8 +2732,11 @@ export class SpaceGameCore {
     });
 
     // 3. Update Alien Fleet AI
+    this.trafficDirector?.update(dt, leadShip, this.aliens);
+
     let activeShootersToPlayer = 0;
     this.aliens.forEach((al, aIdx) => {
+      if (al.prey && al.health > 0) return; // pirate raid run: steered by TrafficDirector
       this.flightDynamics.updateAlienShip(al, aIdx, leadShip, dt, this.elapsed, cameraFwd);
 
       if (Math.random() < Math.min(1, dt * 22)) {
@@ -2749,6 +2820,7 @@ export class SpaceGameCore {
               }
 
               if (al.health <= 0) {
+                this.trafficDirector?.notifyRaiderKilled(al);
                 this.fx.spawnShipDeath(al.pos, al.colorHex, al.size, true);
                 this.soundSystem.playExplosion();
                 const bounty = al.bounty || 250;
@@ -2939,7 +3011,7 @@ export class SpaceGameCore {
         dt,
         this.elapsed,
         leadShip,
-        this.ships,
+        this.ships.concat(this.trafficDirector ? this.trafficDirector.ships : []),
         this.aliens,
         this.keys,
         this.touch,
@@ -2996,7 +3068,9 @@ export class SpaceGameCore {
     while (this.ships.length < (this.config.minShips || 7)) {
       this.spawnFriendlyShip();
     }
-    while (this.aliens.length < (this.config.minAliens || 11)) {
+    // Peaceful start: hold the ambient alien floor low for the opening minutes.
+    const minAliens = this.elapsed < 150 ? 5 : (this.config.minAliens || 11);
+    while (this.aliens.length < minAliens) {
       this.spawnAlienShip(false);
     }
     if (this.contracts?.shouldSpawnBoss(this.aliens)) {

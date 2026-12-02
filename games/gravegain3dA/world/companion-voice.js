@@ -123,9 +123,15 @@
         lastCombatAt: -9999,
         lastLevel: 1,
         happyUntil: 0,
+        angryUntil: 0,
         farSince: -1,
         time: 0,
         lastLine: ''
+    };
+
+    var MOOD_EMOJI = {
+        combat: '⚔️', damaged: '🩸', happy: '😊', angry: '😠',
+        sad: '😢', bored: '🥱', following: '🧭', idle: '💤'
     };
 
     function subtitleEl() {
@@ -139,12 +145,19 @@
         return el;
     }
 
-    function showLine(name, text) {
+    function showLine(name, text, mood) {
         var el = subtitleEl();
-        el.innerHTML = '<strong style="color:#fbbf24;">' + name + ':</strong> ' + text;
+        var face = mood && MOOD_EMOJI[mood] ? MOOD_EMOJI[mood] + ' ' : '';
+        el.innerHTML = '<strong style="color:#fbbf24;">' + name + ':</strong> ' + face + text;
         el.style.display = 'block';
         voice.subtitleUntil = voice.time + 6;
         voice.lastLine = text;
+    }
+
+    function poseFace(ally, mood) {
+        try {
+            if (ally && typeof ally.setFace === 'function') ally.setFace(mood);
+        } catch (_) {}
     }
 
     function detectMood(ally, player, enemies) {
@@ -168,6 +181,7 @@
         if (allyFrac < 0.35) return 'damaged';
         if (enemyNear || sinceCombat < 4) return 'combat';
         if (playerFrac < 0.3) return 'sad';
+        if (now < voice.angryUntil) return 'angry';
         if (dist > 350) {
             if (voice.farSince < 0) voice.farSince = now;
             if (now - voice.farSince > 8) return 'angry';
@@ -185,8 +199,32 @@
     }
 
     function bark(ally, raceId, classId, mood) {
-        showLine(ally.name, randomLine(raceId, classId, mood));
+        showLine(ally.name, randomLine(raceId, classId, mood), mood);
+        poseFace(ally, mood);
         voice.barkTimer = 14 + Math.random() * 8;
+    }
+
+    // Yes/no answers: warmth pleases the companion, coldness sours the
+    // mood for a while (angry barks + narrowed glowing eyes).
+    function answer(yes) {
+        try {
+            var SA = window.SquadAllies;
+            if (!SA || !SA.allies.length) return false;
+            if (voice.answerCooldown > voice.time) return false;
+            voice.answerCooldown = voice.time + 1;
+            var ally = SA.allies[0];
+            var player = (window.GraveGainGame && window.GraveGainGame.player) || null;
+            if (!player) return false;
+            voice.talkCooldown = voice.time + 3;
+            if (yes) {
+                voice.happyUntil = Math.max(voice.happyUntil, voice.time + 30);
+                bark(ally, SA.selectedRace, SA.selectedClass, 'happy');
+            } else {
+                voice.angryUntil = Math.max(voice.angryUntil, voice.time + 30);
+                bark(ally, SA.selectedRace, SA.selectedClass, 'angry');
+            }
+            return true;
+        } catch (_) { return false; }
     }
 
     function talk() {
@@ -204,7 +242,9 @@
             }
             voice.talkCooldown = voice.time + 3;
             voice.happyUntil = Math.max(voice.happyUntil, voice.time + 20);
-            showLine(ally.name, randomLine(SA.selectedRace, SA.selectedClass, detectMood(ally, player, null)));
+            var mood = detectMood(ally, player, null);
+            showLine(ally.name, randomLine(SA.selectedRace, SA.selectedClass, mood), mood);
+            poseFace(ally, mood);
             return true;
         } catch (_) { return false; }
     }
@@ -257,10 +297,12 @@
 
     document.addEventListener('keydown', function (e) {
         try {
-            if (e.repeat || e.code !== 'KeyT') return;
+            if (e.repeat) return;
+            if (e.code !== 'KeyT' && e.code !== 'KeyY' && e.code !== 'KeyN') return;
             var t = e.target;
             if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
-            talk();
+            if (e.code === 'KeyT') talk();
+            else answer(e.code === 'KeyY');
         } catch (_) {}
     });
 
@@ -271,6 +313,7 @@
         lineAt: lineAt,
         comboIndex: comboIndex,
         talk: talk,
+        answer: answer,
         tick: tick
     };
 })();

@@ -1,12 +1,13 @@
-// The MADI AI Universe - DLC Systems Module (v1)
+// The MADI AI Universe - DLC Systems Module (v2)
 // Additive systems: EMP overcharge meter, packet-streak bonus, warp log,
 // threat forecast panel, achievements, run stats, daily challenge, tutorial,
-// field guide, settings, run report and a hidden-tab render pause.
+// field guide, settings, run report, sector warp hub (inspect/launch/bonuses)
+// and a hidden-tab render pause.
 // Loads AFTER game.js; wraps globals only.
 (function () {
   'use strict';
   if (window.__madiUniverseDLC) return;
-  window.__madiUniverseDLC = { version: 1 };
+  window.__madiUniverseDLC = { version: 2 };
   try {
     if (typeof window.damageGlitch !== 'function' || typeof window.resetRun !== 'function') return;
   } catch (_) { return; }
@@ -54,9 +55,11 @@
   function saveSettings() { storeSet(SET_KEY, settings); }
 
   var run = { kills: 0, elites: 0, packets: 0, packetChain: 0, emps: 0, warps: [],
-    overcharge: 0, empWindowUntil: 0, empWindowKills: 0 };
+    overcharge: 0, empWindowUntil: 0, empWindowKills: 0,
+    overdrives: 0, decoys: 0, mines: 0, bosses: 0, quotas: 0 };
   var challenge = { active: false, label: '', mult: 1, fastEmp: false };
   var OVERCHARGE_NEED = 6;
+  var pollBossAnnounced = false;
 
   var toastWrap = null;
   function ensureToasts() {
@@ -112,6 +115,14 @@
     { id: 'wave-5', name: 'Galaxy', desc: 'Reach wave 5.' },
     { id: 'wave-8', name: 'Universe', desc: 'Reach wave 8.' },
     { id: 'warp-1', name: 'Tourist', desc: 'Warp to another game from explore mode.' },
+    { id: 'boss-1', name: 'Boss Breaker', desc: 'Destroy a sector boss (waves 5 & 10).' },
+    { id: 'win-1', name: 'Universe Secured', desc: 'Clear all 10 waves and win the defense.' },
+    { id: 'overdrive-1', name: 'Overclocked', desc: 'Trigger overdrive (Q).' },
+    { id: 'decoy-1', name: 'Misdirection', desc: 'Deploy a decoy probe (F).' },
+    { id: 'mine-1', name: 'Mine Layer', desc: 'Layer a proximity mine (C).' },
+    { id: 'quota-1', name: 'Quota Filled', desc: 'Meet a wave packet quota.' },
+    { id: 'home-1', name: 'Home Sector', desc: 'Set a home-sector bonus from the warp hub.' },
+    { id: 'wave-10', name: 'Decade', desc: 'Reach wave 10.' },
     { id: 'score-10k', name: 'Uplink Baron', desc: 'Score 10,000 in one run.' },
     { id: 'runs-5', name: 'Operator', desc: 'Start 5 defenses.' },
     { id: 'runs-25', name: 'Admiral', desc: 'Start 25 defenses.' },
@@ -167,15 +178,16 @@
   }
 
   hook('damageGlitch', function (orig, idx, originPos) {
-    let victimElite = false; let victimHp = 0;
-    try { const e = enemies[idx]; victimElite = !!(e && e.elite); victimHp = e ? e.hp : 0; } catch (_) {}
+    let victimElite = false; let victimHp = 0; let victimKind = '';
+    try { const e = enemies[idx]; victimElite = !!(e && e.elite); victimHp = e ? e.hp : 0; victimKind = (e && e.kind) || ''; } catch (_) {}
     const before = read().score;
     const result = orig(idx, originPos);
     try {
-      if (victimHp <= 1) { // destroyed (each hit deals 1)
+      if (victimHp <= 1) { // destroyed (bosses take many hits; only the last one counts)
         run.kills++; stats.kills++;
         unlock('kill-1');
         if (victimElite) { run.elites++; stats.elites++; unlock('elite-1'); }
+        if (victimKind === 'boss') { run.bosses++; stats.bosses = (stats.bosses || 0) + 1; unlock('boss-1'); }
         if (Date.now() < run.empWindowUntil) {
           run.empWindowKills++;
           run.overcharge++;
@@ -221,6 +233,10 @@
       run.packets++; stats.packets++;
       run.packetChain++;
       unlock('packet-1');
+      try {
+        if (typeof packetsThisWave !== 'undefined' && typeof quotaNeed !== 'undefined' &&
+            packetsThisWave >= quotaNeed) { run.quotas++; unlock('quota-1'); }
+      } catch (_) {}
       if (run.packetChain >= 3) {
         unlock('packet-chain-3');
         try {
@@ -264,6 +280,40 @@
     return result;
   });
 
+  hook('fireOverdrive', function (orig) {
+    const result = orig();
+    try { run.overdrives++; stats.overdrives = (stats.overdrives || 0) + 1; unlock('overdrive-1'); saveStats(); refreshPanel(); } catch (_) {}
+    return result;
+  });
+
+  hook('deployDecoy', function (orig) {
+    const result = orig();
+    try { run.decoys++; stats.decoys = (stats.decoys || 0) + 1; unlock('decoy-1'); saveStats(); refreshPanel(); } catch (_) {}
+    return result;
+  });
+
+  hook('dropMine', function (orig) {
+    const result = orig();
+    try { run.mines++; stats.mines = (stats.mines || 0) + 1; unlock('mine-1'); saveStats(); refreshPanel(); } catch (_) {}
+    return result;
+  });
+
+  hook('winGame', function (orig) {
+    const result = orig();
+    try {
+      const s = read();
+      if (s.score > stats.bestScore) stats.bestScore = s.score;
+      if (s.wave > stats.bestWave) stats.bestWave = s.wave;
+      stats.wins = (stats.wins || 0) + 1;
+      saveStats();
+      unlock('win-1');
+      checkTotals(s.score);
+      showSummary();
+      toast('🏆 Universe Secured!', 'All 10 waves cleared. Score: ' + s.score);
+    } catch (_) {}
+    return result;
+  });
+
   hook('openWarpTarget', function (orig, slug) {
     try {
       run.warps.push(String(slug));
@@ -283,6 +333,14 @@
       if (s.wave >= 3) unlock('wave-3');
       if (s.wave >= 5) unlock('wave-5');
       if (s.wave >= 8) unlock('wave-8');
+      if (s.wave >= 10) unlock('wave-10');
+      try {
+        if (typeof bossOnField !== 'undefined' && bossOnField && !pollBossAnnounced) {
+          pollBossAnnounced = true;
+          toast('⚠ Sector Boss', 'A boss guards this wave — burn it down for +500 and +10% integrity!');
+        }
+        if (typeof bossOnField !== 'undefined' && !bossOnField) pollBossAnnounced = false;
+      } catch (_) {}
       if (s.wave > stats.bestWave) { stats.bestWave = s.wave; saveStats(); }
       if (s.score > stats.bestScore) { stats.bestScore = s.score; saveStats(); }
       checkTotals(s.score);
@@ -302,7 +360,7 @@
     return { day: day, mode: modes[day % modes.length] };
   }
 
-  var panel = null; var empBtn = null; var chalBtn = null; var chalLabel = null; var odLabel = null; var waveLabel = null; var helpBtn = null;
+  var panel = null; var empBtn = null; var chalBtn = null; var chalLabel = null; var odLabel = null; var waveLabel = null; var helpBtn = null; var hubBtn = null; var hubLabel = null;
   function buildPanel() {
     if (panel) return;
     try {
@@ -341,6 +399,7 @@
         refreshPanel();
       });
       helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay', function () { toggleGuide(true); });
+      hubBtn = mkBtn('🌀 Sector Warp Hub', 'Inspect sectors, set a home bonus, or warp out', function () { toggleHub(true); });
       waveLabel = document.createElement('div');
       waveLabel.style.cssText = 'color:#67e8f9;font:600 11px system-ui;text-align:right';
       panel.appendChild(waveLabel);
@@ -350,6 +409,9 @@
       chalLabel = document.createElement('div');
       chalLabel.style.cssText = 'color:#67e8f9;font:600 11px system-ui;text-align:right';
       panel.appendChild(chalLabel);
+      hubLabel = document.createElement('div');
+      hubLabel.style.cssText = 'color:#fcd34d;font:600 11px system-ui;text-align:right';
+      panel.appendChild(hubLabel);
       const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       host.appendChild(panel);
       refreshPanel();
@@ -368,16 +430,150 @@
       if (empBtn) empBtn.textContent = s.empCd > 0 ? ('⚡ EMP (' + s.empCd.toFixed(1) + 's)') : '⚡ EMP ready';
       if (chalBtn) chalBtn.textContent = challenge.active ? '🎯 Daily: ON' : ('🎯 Daily: ' + dailyInfo().mode.key);
       if (chalLabel) chalLabel.textContent = challenge.active ? challenge.label : dailyInfo().mode.label;
+      if (hubLabel) hubLabel.textContent = '🌀 Home: ' + hubHomeName();
+    } catch (_) {}
+  }
+
+  // ---- Sector Warp Hub: inspect/launch every named sector + home bonus ----
+  var hubEl = null;
+  function hubSectors() {
+    try {
+      if (typeof window !== 'undefined' && window.__madiSectors && window.__madiSectors.length) {
+        const mods = (typeof SECTOR_MODS !== 'undefined') ? SECTOR_MODS : (window.SELECTOR_MODS || window.SECTOR_MODS || {});
+        return window.__madiSectors.map(function (s) {
+          const mod = (mods && mods[s.slug]) || s.mod || '';
+          return { slug: s.slug, name: hubSectorName(s.slug), bonus: (mod && mod.label) || String(mod || '') };
+        });
+      }
+    } catch (_) {}
+    return [
+      { slug: 'the-revenue-jungle', name: 'Revenue Jungle', bonus: 'Packets score +50%' },
+      { slug: 'temple-of-lost-revenue', name: 'Temple of Automation', bonus: 'Combo window +1.5s' },
+      { slug: 'the-pipeline-mountain', name: 'Pipeline Peaks', bonus: 'EMP radius +0.9' },
+      { slug: 'the-speed-portal', name: 'Speed Portal', bonus: 'Probe speed +35%' },
+      { slug: 'the-revenue-dragon', name: 'Revenue Dragon', bonus: 'Kills +25%, foes +10% speed' },
+      { slug: 'treasure-hunters', name: 'Treasure Hunters', bonus: 'Packets repair +5 integrity' }
+    ];
+  }
+  function hubSectorName(slug) {
+    try {
+      if (typeof regions !== 'undefined' && regions) {
+        const r = regions.find(function (x) { return x.slug === slug; });
+        if (r) return r.name;
+      }
+    } catch (_) {}
+    return slug;
+  }
+  function hubHomeSlug() {
+    try {
+      if (typeof window !== 'undefined' && window.__madiHomeSector) return window.__madiHomeSector;
+      const raw = localStorage.getItem('madiu-home-sector-v1');
+      if (raw) return raw;
+    } catch (_) {}
+    return null;
+  }
+  function hubHomeName() {
+    const slug = hubHomeSlug();
+    return slug ? hubSectorName(slug) : 'none (pick one!)';
+  }
+  function setHubHome(slug) {
+    try {
+      if (typeof window !== 'undefined') window.__madiHomeSector = slug;
+      localStorage.setItem('madiu-home-sector-v1', slug);
+      if (typeof setHomeSector === 'function') { try { setHomeSector(slug); } catch (_) {} }
+    } catch (_) {}
+    unlock('home-1');
+    toast('🌀 Home sector set', hubSectorName(slug) + ' bonus applies to your next run.');
+    try { refreshPanel(); } catch (_) {}
+    try { renderHubList(); } catch (_) {}
+  }
+  function renderHubList() {
+    try {
+      const list = hubEl && hubEl.querySelector('[data-hub-list]');
+      if (!list) return;
+      while (list.firstChild) list.removeChild(list.firstChild);
+      const home = hubHomeSlug();
+      hubSectors().forEach(function (sec) {
+        const row = document.createElement('div');
+        Object.assign(row.style, {
+          display: 'flex', gap: '6px', alignItems: 'center', justifyContent: 'space-between',
+          background: 'rgba(2,6,23,0.7)', border: '1px solid #164e63', borderRadius: '8px',
+          padding: '6px 8px', marginBottom: '6px'
+        });
+        const info = document.createElement('div');
+        info.style.cssText = 'color:#ecfeff;font:600 12px system-ui;text-align:left';
+        info.textContent = (sec.slug === home ? '★ ' : '') + sec.name + ' — ' + sec.bonus;
+        const btns = document.createElement('div');
+        btns.style.cssText = 'display:flex;gap:6px';
+        function hubBtn2(label, title, fn) {
+          const b = document.createElement('button');
+          b.type = 'button'; b.textContent = label; b.title = title;
+          b.style.cssText = 'min-height:30px;padding:3px 9px;border-radius:7px;border:1px solid #22d3ee;background:#0e7490;color:#ecfeff;cursor:pointer;font:600 11px system-ui';
+          b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
+          btns.appendChild(b);
+        }
+        hubBtn2('Inspect', 'Preview this sector bonus', function () {
+          toast('🔍 ' + sec.name, sec.bonus + '. Home bonus applies to defense runs; warp leaves this page.');
+        });
+        if (sec.slug !== home) hubBtn2('Set Home', 'Apply this sector bonus to runs', function () { setHubHome(sec.slug); });
+        hubBtn2('Warp ➤', 'Travel to ' + sec.name, function () {
+          try { if (typeof openWarpTarget === 'function') openWarpTarget(sec.slug); } catch (_) {}
+        });
+        row.appendChild(info);
+        row.appendChild(btns);
+        list.appendChild(row);
+      });
+    } catch (_) {}
+  }
+  function toggleHub(show) {
+    try {
+      if (!hubEl) {
+        hubEl = document.createElement('div');
+        hubEl.setAttribute('role', 'dialog');
+        hubEl.setAttribute('aria-label', 'Sector warp hub');
+        Object.assign(hubEl.style, {
+          position: 'absolute', inset: '0', zIndex: '40', display: 'none',
+          alignItems: 'center', justifyContent: 'center', background: 'rgba(2,6,23,0.82)'
+        });
+        const card = document.createElement('div');
+        Object.assign(card.style, {
+          background: '#082f49', border: '1px solid #22d3ee', borderRadius: '12px',
+          color: '#ecfeff', padding: '16px 18px', width: 'min(460px, 92%)',
+          maxHeight: '86%', overflowY: 'auto', font: '400 13px/1.5 system-ui'
+        });
+        const h = document.createElement('div');
+        h.textContent = '🌀 Sector Warp Hub — inspect, set home, or launch';
+        h.style.cssText = 'font-weight:700;margin-bottom:4px;color:#67e8f9';
+        card.appendChild(h);
+        const sub = document.createElement('div');
+        sub.textContent = 'Home bonus applies to your next defense run. Warp leaves this page.';
+        sub.style.cssText = 'color:#a5f3fc;font-size:12px;margin-bottom:10px';
+        card.appendChild(sub);
+        const list = document.createElement('div');
+        list.setAttribute('data-hub-list', '1');
+        card.appendChild(list);
+        const close = document.createElement('button');
+        close.type = 'button'; close.textContent = 'Close';
+        close.style.cssText = 'margin-top:6px;min-height:36px;padding:6px 14px;border-radius:8px;border:1px solid #22d3ee;background:#0e7490;color:#ecfeff;cursor:pointer;font:600 13px system-ui';
+        close.addEventListener('click', function (e) { e.stopPropagation(); toggleHub(false); });
+        card.appendChild(close);
+        hubEl.appendChild(card);
+        hubEl.addEventListener('click', function (e) { if (e.target === hubEl) toggleHub(false); });
+        const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+        host.appendChild(hubEl);
+      }
+      renderHubList();
+      hubEl.style.display = show ? 'flex' : 'none';
     } catch (_) {}
   }
 
   var guideEl = null;
   var GUIDE_HTML = [
-    '<b>1 · Shoot</b> — click glitch drones (or steer the probe with WASD and press Space). Gold elites take more hits but pay more.',
-    '<b>2 · EMP</b> — E (or the panel button) zaps everything near the probe. 6 EMP kills fill OVERCHARGE: +15% integrity, +500.',
-    '<b>3 · Packets</b> — fly through gold packets: +score, +integrity, +combo. 3 in a row pays +250.',
-    '<b>4 · Waves</b> — clear the quota to advance; each wave restores +15% integrity. Combo decays — keep killing.',
-    '<b>5 · Explore</b> — explore mode warps to sister games. P pauses, H opens this guide.'
+    '<b>1 · Shoot</b> — click drones (or steer the probe with WASD and press Space). Weavers serpentine, divers hunt the probe, shielded elites need 3 hits, splitters burst into mites.',
+    '<b>2 · EMP</b> — Space/E zaps everything near the probe. Q = OVERDRIVE (double score), F = decoy probe, C = proximity mine.',
+    '<b>3 · Packets</b> — gold data (+score/+repair), cyan surge (cooldown cuts), green repair (big heal). 2 per wave pays a +300 quota bonus.',
+    '<b>4 · Waves</b> — clear each wave to advance; bosses guard waves 5 & 10. Win by clearing wave 10. Combo decays — keep killing.',
+    '<b>5 · Sectors</b> — open the Sector Warp Hub to inspect each world, set a home-sector bonus, or warp out. P pauses, H opens this guide.'
   ];
   function toggleGuide(show) {
     try {
@@ -422,11 +618,11 @@
       if (storeGet(TUT_KEY, null)) return;
       const bar = document.createElement('div');
       Object.assign(bar.style, {
-        position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
+        position: 'absolute', left: '50%', top: '76px', transform: 'translateX(-50%)', zIndex: '31',
         background: 'rgba(2,6,23,0.92)', border: '1px solid #22d3ee', borderRadius: '10px',
         color: '#ecfeff', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New operator? Click drones to zap them, grab gold packets, and pulse EMP when surrounded. Elites pay 220 x combo.';
+      bar.textContent = '👋 New operator? Click drones to zap them, grab packets, and pulse EMP when surrounded. Shielded elites pay 300 x combo; bosses guard waves 5 & 10.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #22d3ee;background:#0e7490;color:#ecfeff;cursor:pointer;font:600 12px system-ui';
@@ -451,7 +647,7 @@
   function buildSettings() {
     try {
       const bar = document.createElement('div');
-      Object.assign(bar.style, { position: 'absolute', left: '12px', bottom: '12px', zIndex: '30', display: 'flex', gap: '6px' });
+      Object.assign(bar.style, { position: 'absolute', right: '12px', bottom: '64px', zIndex: '30', display: 'flex', gap: '6px' });
       function tgl(label, get, set) {
         const b = document.createElement('button');
         b.type = 'button';
@@ -485,17 +681,21 @@
         over.appendChild(summaryEl);
       }
       const gains = ACHIEVEMENTS.filter(function (a) { return unlocked[a.id]; }).length;
-      summaryEl.textContent = 'Defense report — kills: ' + run.kills + ' (elites ' + run.elites + ')' +
-        ' · packets: ' + run.packets + ' · EMPs: ' + run.emps + ' · warps: ' + run.warps.length +
+      summaryEl.textContent = 'Defense report — kills: ' + run.kills + ' (elites ' + run.elites + ', bosses ' + run.bosses + ')' +
+        ' · packets: ' + run.packets + ' (quotas ' + run.quotas + ') · EMPs: ' + run.emps +
+        ' · overdrives: ' + run.overdrives + ' · decoys: ' + run.decoys + ' · mines: ' + run.mines +
+        ' · warps: ' + run.warps.length +
         ' · achievements: ' + gains + '/' + ACHIEVEMENTS.length +
-        ' · lifetime best: ' + stats.bestScore + ' (wave ' + stats.bestWave + ')';
+        ' · lifetime best: ' + stats.bestScore + ' (wave ' + stats.bestWave + ')' +
+        ' · universe wins: ' + (stats.wins || 0);
     } catch (_) {}
   }
 
   hook('resetRun', function (orig) {
     const result = orig();
     run = { kills: 0, elites: 0, packets: 0, packetChain: 0, emps: 0, warps: [],
-      overcharge: 0, empWindowUntil: 0, empWindowKills: 0 };
+      overcharge: 0, empWindowUntil: 0, empWindowKills: 0,
+      overdrives: 0, decoys: 0, mines: 0, bosses: 0, quotas: 0 };
     stats.runs++;
     saveStats();
     checkTotals(read().score);

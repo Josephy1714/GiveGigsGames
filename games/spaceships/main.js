@@ -42,7 +42,7 @@ class SpaceGameMain {
         // Expose for debugging
         window.spaceGameCore = this.core;
         window.spaceGameMain = this;
-        document.querySelectorAll('#btn-launch-flight, #btn-launch-academy').forEach(button => { button.disabled = false; });
+        document.querySelectorAll('#btn-launch-flight, #btn-launch-academy, #btn-launch-campaign').forEach(button => { button.disabled = false; });
         
         console.log('Space Game initialized successfully');
         return true;

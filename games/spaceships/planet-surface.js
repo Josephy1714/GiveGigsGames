@@ -344,7 +344,7 @@ export class PlanetSurface {
     this.site.add(this.rover);
 
     // Collectible Samples & Lost Probe (grounded cleanly on terrain)
-    const progress = this.getPlanetProgress(planet.name);
+    const progress = this.getPlanetProgress(this.planet.name);
 
     const addNode = (id, label, kind, x, z, color, geometry) => {
       if (progress[id]) return;

@@ -484,6 +484,7 @@
             // Dying topple: keel over with accelerating fall, then hand off
             // to destroy() for the full voxel burst.
             if (this.dying > 0) {
+                if (dt <= 0) return; // turn-based: game loop eases the topple with real dt.
                 this.dying -= dt;
                 const p = Math.min(1, 1 - this.dying / 0.45);
                 this.group3d.rotation.x = -(p * p) * (Math.PI / 2) * 0.92;
@@ -549,7 +550,7 @@
 
             if (this.statuses && (this.statuses.staggered > 0 || this.statuses.stunned > 0)) {
                 if (this.statuses.stunned > 0) this.angle += dt * 4.5;
-                this.group3d.position.set(this.x, (this.gy || 0) + Math.max(0, this.altY), this.y);
+                if (dt > 0) this.group3d.position.set(this.x, (this.gy || 0) + Math.max(0, this.altY), this.y);
                 this.group3d.rotation.y = -this.angle + Math.PI / 2;
                 this.group3d.scale.set(this.scale, this.scale, this.scale);
                 return;
@@ -560,6 +561,39 @@
             // AI states
             if (dist < 450 && this.state === 'idle') {
                 this.state = 'chase';
+                // Pack alert: nearby idle packmates join the hunt.
+                if (game && game.enemies) {
+                    for (const o of game.enemies) {
+                        if (o !== this && o.hp > 0 && o.state === 'idle' &&
+                            Math.hypot(o.x - this.x, o.y - this.y) < 220) {
+                            o.state = 'chase';
+                        }
+                    }
+                }
+            }
+            // Morale: a wounded loner breaks and shrieks, pulling the pack in.
+            if (!this.broke && !this.isBoss && this.hp > 0 && this.maxHp > 0 && this.hp < this.maxHp * 0.3) {
+                this.broke = true;
+                let pack = 0;
+                if (game && game.enemies) {
+                    for (const o of game.enemies) {
+                        if (o !== this && o.hp > 0 && Math.hypot(o.x - this.x, o.y - this.y) < 170) pack++;
+                    }
+                }
+                if (pack === 0 && typeof this.applyStatus === 'function') {
+                    this.applyStatus('scared', 2.5);
+                    if (game && game.enemies) {
+                        for (const o of game.enemies) {
+                            if (o !== this && o.hp > 0 && o.state === 'idle' &&
+                                Math.hypot(o.x - this.x, o.y - this.y) < 420) {
+                                o.state = 'chase';
+                                if (game.combatText && Math.random() < 0.4) {
+                                    game.combatText.spawnText(o.x, 24, o.y, '!', 'damage');
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (this.state === 'chase') {
@@ -582,9 +616,17 @@
                         game.audio.playSfx('spell', 0.8);
                     }
                 } else {
-                    // Melee pursuit
-                    const vx = Math.cos(this.angle) * this.speed * dt;
-                    const vy = Math.sin(this.angle) * this.speed * dt;
+                    // Melee pursuit with flanking: mid-range enemies circle
+                    // to the sides instead of queueing up single-file.
+                    if (this.flankDir === undefined) this.flankDir = Math.random() < 0.5 ? -1 : 1;
+                    let mdx = Math.cos(this.angle);
+                    let mdy = Math.sin(this.angle);
+                    if (dist > 90 && dist < 260) {
+                        mdx = Math.cos(this.angle) * 0.45 + -Math.sin(this.angle) * this.flankDir * 0.9;
+                        mdy = Math.sin(this.angle) * 0.45 + Math.cos(this.angle) * this.flankDir * 0.9;
+                    }
+                    const vx = mdx * this.speed * dt;
+                    const vy = mdy * this.speed * dt;
                     const startX = this.x;
                     const startY = this.y;
                     physics.moveEntityWithCollision(this, vx, vy, tilemap);
@@ -692,7 +734,7 @@
                 sx *= 1 + 0.18 * q;
             }
             this.group3d.scale.set(sx, sy, sx);
-            this.group3d.position.set(this.x + lungeX, (this.gy || 0) + hoverY + bobY + Math.max(0, this.altY), this.y + lungeZ);
+            if (dt > 0) this.group3d.position.set(this.x + lungeX, (this.gy || 0) + hoverY + bobY + Math.max(0, this.altY), this.y + lungeZ);
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
             this.group3d.rotation.x = this.leanX;
             this.group3d.rotation.z = this.leanZ;
@@ -741,7 +783,7 @@
                         }
                     } catch (_) { /* kill juice is best-effort */ }
                 }
-                if (this.hp <= 0) window.GraveGainEnemyVoxels.fracture(this, scene, this.maxHp);
+                if (this.hp <= 0 && window.GraveGainEnemyVoxels && typeof window.GraveGainEnemyVoxels.fracture === 'function') window.GraveGainEnemyVoxels.fracture(this, scene, this.maxHp);
                 scene.remove(this.group3d);
             }
             this.group3d.traverse((child) => {

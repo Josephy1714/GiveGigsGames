@@ -195,7 +195,7 @@
             // then hold Space to burn stamina as fuel with flame + roar).
             if (input.keys['Space'] && this.grounded) {
                 const isJet = this.race === Race.HUMAN;
-                this.platVy = isJet ? 340 : 280;
+                this.platVy = isJet ? 340 : 320;
                 this.grounded = false;
                 this.jetBurning = isJet;
                 this.jetFxT = 0;
@@ -237,7 +237,7 @@
             if (!input.keys['Space']) this.jetBurning = false;
             if (!this.grounded) {
                 this.peakY = Math.max(this.peakY || 0, this.yElevation - groundY);
-                this.platVy -= 750 * dt;
+                this.platVy -= 700 * dt;
                 this.yElevation += this.platVy * dt;
                 if (this.yElevation <= groundY) {
                     this.yElevation = groundY;
@@ -345,6 +345,7 @@
 
             if (window.GraveGainGame) {
                 window.GraveGainGame.cameraController.applyShake(Math.min(14, 4 + dmg * 0.15));
+                if (typeof window.GraveGainGame.buzz === 'function') window.GraveGainGame.buzz([60]);
                 window.GraveGainGame.audio.playSfx('hit', 0.8);
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `-${Math.round(dmg)}`, 'player-dmg');
                 if (typeof window.GraveGainGame.flashDamage === 'function') {

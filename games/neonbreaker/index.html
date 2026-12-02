@@ -72,7 +72,16 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         <div class="TEMPLATE-4weird-game-frame">
             <button class="TEMPLATE-4weird-fullscreen-btn" id="TEMPLATE-4weird-fullscreen-btn">📺 Fullscreen</button>
             <canvas id="TEMPLATE-4weird-gameCanvas"></canvas>
-            
+            <div id="nb-hud" aria-hidden="true">
+                <div class="nb-hud-left"><span class="nb-hud-label">Score</span><span id="nb-score">0</span><span id="nb-hi">HI 0</span></div>
+                <div class="nb-hud-mid"><span id="nb-level">LV 1</span><span id="nb-combo" class="hidden">COMBO ×2</span></div>
+                <div class="nb-hud-right"><span id="nb-lives">●●●</span><span id="nb-muted" class="hidden">MUTED</span></div>
+            </div>
+            <div id="nb-bossbar" class="hidden"><span id="nb-bossname">VOID WARDEN</span><div class="nb-bosstrack"><div id="nb-bossfill"></div></div></div>
+            <div id="nb-timerbar" aria-hidden="true"></div>
+            <div id="nb-floaters" aria-hidden="true"></div>
+            <div id="nb-toast" class="hidden"></div>
+
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>Neon Breaker</h2>
@@ -81,7 +90,14 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="btn-emoji">🎮</span> Start Game
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> ← → / A D to move, Space to launch ball, P to pause — drag on touch</p>
+                        <p><strong>Controls:</strong> ← → / A D to move, Space to launch ball / fire lasers, P to pause, M mute, F fullscreen — mouse &amp; touch drag supported</p>
+                        <p>7 power-ups: <strong>3B</strong> multiball · <strong>W</strong> wide · <strong>L</strong> lasers · <strong>S</strong> slow-mo · <strong>A</strong> shield · <strong>F</strong> fireball · <strong>+</strong> life &nbsp;— boss every 4th sector!</p>
+                    </div>
+                    <div class="nb-settings">
+                        <label class="nb-set">Volume <input type="range" id="nb-volume" min="0" max="100" value="70"></label>
+                        <button class="btn btn-secondary nb-set-btn" id="nb-mute-btn" type="button">🔊 Sound</button>
+                        <label class="nb-set nb-check"><input type="checkbox" id="nb-motion"> Reduce motion</label>
+                        <label class="nb-set nb-check"><input type="checkbox" id="nb-shake" checked> Screen shake</label>
                     </div>
                 </div>
             </div>
@@ -94,6 +110,16 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 </div>
             </div>
             
+            <div class="TEMPLATE-4weird-game-overlay hidden" id="TEMPLATE-4weird-win-screen">
+                <div class="TEMPLATE-4weird-overlay-content">
+                    <h2>SECTOR CLEARED!</h2>
+                    <p>You smashed the Void Warden and cleared 8 sectors, pilot.</p>
+                    <p class="TEMPLATE-4weird-final-score">Score: <span id="TEMPLATE-4weird-win-score">0</span></p>
+                    <button class="btn btn-primary" id="TEMPLATE-4weird-continue-btn">▶ Endless Mode</button>
+                    <button class="btn btn-secondary" id="TEMPLATE-4weird-win-restart-btn">↻ Play Again</button>
+                </div>
+            </div>
+
             <div class="TEMPLATE-4weird-game-overlay hidden" id="TEMPLATE-4weird-game-over-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>Game Over</h2>
@@ -286,6 +312,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         }
     </style>
 
+    <script src="vendor/three.min.js"></script>
     <script src="game.js"></script>
 <script src="../html/runtime-bridge.js" data-slug="neonbreaker"></script><script src="../html/fourweird-workers.js" data-slug="neonbreaker"></script><script src="../html/fourweird-music.js" data-slug="neonbreaker"></script><script src="../_shared/game-select.js" defer></script></body>
 </html>

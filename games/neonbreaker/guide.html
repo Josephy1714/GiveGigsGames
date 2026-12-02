@@ -28,8 +28,9 @@
   <h1>🧱 Neon Breaker — Walkthrough</h1>
   <section>
     <h2>Objective & Rules</h2>
-    <p>Smash all <strong>5×10</strong> glowing neon bricks without letting the ball drop past your paddle. Top 2 rows require 2 hits; bottom 3 rows break in 1 hit (scoring 50/40/30/20/10 pts per row).</p><ul>
-      <li><strong>Lives & Escalation:</strong> Start with 3 lives (max 5). Clearing a board advances the level and increases ball launch speed (<code>3 + level × 0.3</code>).</li>
+    <p>Smash all glowing neon bricks without letting the ball drop past your paddle. Now rendered in <strong>three.js WebGL</strong>: scrolling grid, particle bursts, shockwaves, ball trails and screen shake. Top rows are armored (2–3 hits); later sectors add gaps and weaving rows. Clear 8 sectors to win — then continue in Endless mode.</p><ul>
+      <li><strong>Lives & Escalation:</strong> Start with 3 lives (max 5). Clearing a board advances the level and increases ball speed.</li>
+      <li><strong>Boss:</strong> Every 4th sector spawns the <strong>👾 Void Warden</strong> with an HP bar. It strafes, tanks hits, and sows <code>X</code> virus hazards (dodge them!) alongside loot. Killing it detonates the whole escort wall.</li>
     </ul>
   </section>
   <section>
@@ -42,8 +43,9 @@
   <section>
     <h2>Power-Ups & Strategy</h2>
     <ul>
-      <li><strong>5 Drops (20% chance):</strong> <code>3B</code> Multi-ball, <code>W</code> Wide Paddle (+30px up to 180px), <code>L</code> Laser (+100 bonus pts), <code>+</code> Extra Life, and <code>S</code> Slow (0.7× ball speed).</li>
-      <li><strong>Combos & Saves:</strong> Consecutive brick hits build up to a <code>5×</code> multiplier. High score saves to <code>localStorage</code> (<code>neonBreakerHighScore</code>).</li>
+      <li><strong>7 Drops (~24% chance):</strong> <code>3B</code> Multi-ball (up to 6 balls), <code>W</code> Wide Paddle, <code>L</code> auto-firing Laser cannons (12s), <code>S</code> Slow-mo, <code>A</code> Aegis floor shield (20s), <code>F</code> piercing Fireball (10s), <code>+</code> Extra Life. Red <code>X</code> virus hazards shrink your paddle — let them fall.</li>
+      <li><strong>Combos & Saves:</strong> Consecutive brick destroys build up to an <code>8×</code> multiplier (a paddle save resets the rally). High score persists in <code>localStorage</code> (<code>neonBreakerHighScore</code>); volume/mute/reduced-motion/shake persist in <code>neonBreakerSettings</code>.</li>
+      <li><strong>Audio:</strong> All synthesized Web Audio — SFX plus a 116&nbsp;BPM synthwave loop. <code>M</code> or the Sound button mutes; the slider sets volume. Honors <code>prefers-reduced-motion</code>.</li>
     </ul>
   </section>
 </main>

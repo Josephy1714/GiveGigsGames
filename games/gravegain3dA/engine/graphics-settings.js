@@ -298,6 +298,32 @@
         return 'potato';
     }
 
+    // Phones benchmark the light menu scene, then melt in the dungeon when
+    // auto lands on ultra (shadows on). Cap AUTOMATIC picks at 'high' on
+    // small touch screens; an explicit manual preset still applies verbatim.
+    var MOBILE_AUTO_CAP = 'high';
+    function capAutoPreset(p) {
+        try {
+            if (clampPresetName(p) !== p || PRESET_ORDER.indexOf(p) >= PRESET_ORDER.indexOf(MOBILE_AUTO_CAP)) return p;
+            var coarse = false;
+            try { coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (_) { /* ignore */ }
+            var touch = ('ontouchstart' in window) || ((typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0));
+            if (!coarse && !touch) return p;
+            // Viewport (not screen): follows orientation, splitscreen, and
+            // desktop device emulation; cutoff covers phones + tablets.
+            var w = window.innerWidth || 9999;
+            var h = window.innerHeight || 9999;
+            try {
+                if (window.visualViewport) {
+                    w = Math.min(w, window.visualViewport.width || w);
+                    h = Math.min(h, window.visualViewport.height || h);
+                }
+            } catch (_) { /* ignore */ }
+            if (Math.min(w, h) <= 820) return MOBILE_AUTO_CAP;
+        } catch (_) { /* never break auto-detect */ }
+        return p;
+    }
+
     function localBenchmark(done) {
         // ~60-frame rAF sample, non-blocking. Falls back to 'balanced' when
         // rAF is unavailable or yields no frames.
@@ -387,7 +413,7 @@
                 if (out && typeof out.then === 'function') {
                     return out.then(function (r) {
                         var p = clampPresetName(r && (r.preset || r)) ? (r.preset || r) : 'balanced';
-                        var applied = applyPreset(p, reason || 'auto');
+                        var applied = applyPreset(capAutoPreset(p), reason || 'auto');
                         state.lastBenchmark = { preset: applied, avgFps: (r && r.avgFps) || 0, at: Date.now() };
                         return applied;
                     }, function () {
@@ -399,20 +425,21 @@
                     });
                 }
                 var p = clampPresetName(out && (out.preset || out)) ? (out.preset || out) : 'balanced';
-                return Promise.resolve(applyPreset(p, reason || 'auto'));
+                return Promise.resolve(applyPreset(capAutoPreset(p), reason || 'auto'));
             } catch (_) { /* fall through */ }
         }
         var detect = sharedFn('detectPreset');
         if (detect) {
             try {
                 var d = detect();
-                if (clampPresetName(d)) return Promise.resolve(applyPreset(d, reason || 'auto'));
+                if (clampPresetName(d)) return Promise.resolve(applyPreset(capAutoPreset(d), reason || 'auto'));
             } catch (_) { /* fall through */ }
         }
         return new Promise(function (resolve) {
             localBenchmark(function (r) {
-                state.lastBenchmark = { preset: r.preset, avgFps: r.avgFps, at: Date.now() };
-                resolve(applyPreset(r.preset, reason || 'auto'));
+                var capped = capAutoPreset(r.preset);
+                state.lastBenchmark = { preset: capped, avgFps: r.avgFps, at: Date.now() };
+                resolve(applyPreset(capped, reason || 'auto'));
             });
         });
     }

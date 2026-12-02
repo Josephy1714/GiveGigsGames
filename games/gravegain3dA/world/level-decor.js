@@ -751,6 +751,216 @@
                 } catch (_) { /* arches are garnish */ }
             }
 
+            // ---- Varied wall dressing: buttresses, trim, sconces, base wear ----
+            // Additive garnish hugging exposed wall faces so the flat instanced
+            // walls read as built architecture. Never touches collision, tiles,
+            // or gameplay. Follows the isLow pattern (reduced counts, no new
+            // lights, no frames on low; potato already returned early).
+            try {
+                const wgrid = dungeon.grid;
+                const wsize = dungeon.gridSize;
+                if (wgrid && wsize) {
+                    const wIsOpen = (x, y) => x >= 0 && y >= 0 && x < wsize && y < wsize && wgrid[x][y] !== 1;
+                    const wIsWall = (x, y) => x >= 0 && y >= 0 && x < wsize && y < wsize && wgrid[x][y] === 1;
+                    const wInRoom = (x, y) => {
+                        for (const r of dungeon.rooms) {
+                            if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return true;
+                        }
+                        return false;
+                    };
+                    // Themed accent for trim studs + pilaster collars.
+                    const accentMat = theme === 'dwarven_vault' ? goldMat
+                        : theme === 'citadel_darkness' ? violetRuneMat
+                        : theme === 'toxic_catacombs' ? glowcapMat
+                        : theme === 'elven_grove' ? plantBulbMat
+                        : theme === 'metallic_ship' ? pipeMat
+                        : theme === 'orc_wastes' ? bloodMat
+                        : bronzeMat;
+                    const sconceGlowMat = theme === 'citadel_darkness' ? violetRuneMat
+                        : theme === 'toxic_catacombs' ? glowcapMat
+                        : theme === 'elven_grove' ? plantBulbMat
+                        : emberMat;
+                    const sconceLightColor = theme === 'citadel_darkness' ? 0x8b5cf6
+                        : theme === 'toxic_catacombs' ? 0x9dff57
+                        : theme === 'elven_grove' ? 0xd9f99d
+                        : theme === 'metallic_ship' ? 0xbcd7ff
+                        : theme === 'orc_wastes' ? 0xff5a2b
+                        : theme === 'dwarven_vault' ? 0xffb84d : 0xff9922;
+
+                    const pilasterGeo = new THREE.BoxGeometry(7, 62, 5);
+                    const pilasterCapGeo = new THREE.BoxGeometry(10, 4, 7);
+                    const trimGeo = new THREE.BoxGeometry(44, 3, 1.6);
+                    const trimStudGeo = new THREE.BoxGeometry(3, 5, 2.2);
+                    const wallCrackGeo = new THREE.PlaneGeometry(10, 7);
+                    const wallCrackMat = new THREE.MeshBasicMaterial({ color: 0x0a0a0f, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
+                    const sconceArmGeo = new THREE.CylinderGeometry(0.9, 0.9, 7, 6);
+                    const sconceCupGeo = new THREE.CylinderGeometry(2.6, 1.4, 2.4, 8);
+                    const sconcePlateGeo = new THREE.BoxGeometry(6, 9, 1.2);
+                    const sconceDiscGeo = new THREE.CircleGeometry(2.0, 10);
+                    const jambGeo = new THREE.BoxGeometry(5, 56, 5);
+                    const frameLintelGeo = new THREE.BoxGeometry(46, 5, 6);
+                    const hasFlame = window.GraveGainProceduralTextures && window.GraveGainProceduralTextures.createTorchFlameSprite;
+
+                    // Exposed faces: wall tile + open-neighbour direction.
+                    const faces = [];
+                    const junctions = [];
+                    for (let wy = 1; wy < wsize - 1; wy++) {
+                        for (let wx = 1; wx < wsize - 1; wx++) {
+                            if (!wIsWall(wx, wy)) continue;
+                            const open = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => wIsOpen(wx + dx, wy + dy));
+                            if (!open.length) continue;
+                            open.forEach(([dx, dy]) => faces.push({ wx, wy, dx, dy }));
+                            if (open.length >= 2) junctions.push({ wx, wy, open });
+                        }
+                    }
+
+                    // Reservoir-style spread: acceptance odds track remaining
+                    // budget over remaining candidates so garnish spreads evenly.
+                    let trimBudget = isLow ? 14 : 32;
+                    let sconceBudget = isLow ? 6 : 16;
+                    let rubbleBudget = isLow ? 10 : 24;
+                    let remaining = faces.length;
+                    faces.forEach((f) => {
+                        const r = Math.random() * remaining;
+                        remaining--;
+                        const wcx = f.wx * TILE_SIZE + 24;
+                        const wcz = f.wy * TILE_SIZE + 24;
+                        const alongX = f.dy !== 0; // face spans X when opening is N/S
+                        const rotY = alongX ? 0 : Math.PI / 2;
+                        if (r < trimBudget) {
+                            // Horizontal trim band + themed stud.
+                            trimBudget--;
+                            const trim = new THREE.Mesh(trimGeo, darkStoneMat);
+                            trim.rotation.y = rotY;
+                            trim.position.set(wcx + f.dx * 24.8, 44, wcz + f.dy * 24.8);
+                            addMesh(trim);
+                            if (!isLow) {
+                                const stud = new THREE.Mesh(trimStudGeo, accentMat);
+                                stud.rotation.y = rotY;
+                                stud.position.set(wcx + f.dx * 25.2, 44, wcz + f.dy * 25.2);
+                                addMesh(stud);
+                            }
+                        } else if (r < trimBudget + sconceBudget) {
+                            // Wall sconce, 3 variants by hash.
+                            sconceBudget--;
+                            const sx = wcx + f.dx * 27.5;
+                            const sz = wcz + f.dy * 27.5;
+                            const variant = Math.abs(f.wx * 5 + f.wy * 11 + f.dx + f.dy * 2) % 3;
+                            if (variant === 1) {
+                                // Rune-etched glow plate: flat, no flame.
+                                const plate = new THREE.Mesh(sconcePlateGeo, sconceGlowMat);
+                                plate.rotation.y = rotY;
+                                plate.position.set(wcx + f.dx * 24.9, 40, wcz + f.dy * 24.9);
+                                addMesh(plate);
+                            } else if (variant === 2) {
+                                // Brazier cup with ember glow disc (cheap, no sprite).
+                                const cup = new THREE.Mesh(sconceCupGeo, accentMat);
+                                cup.position.set(sx, 38, sz);
+                                addMesh(cup);
+                                const disc = new THREE.Mesh(sconceDiscGeo, sconceGlowMat);
+                                disc.rotation.x = -Math.PI / 2;
+                                disc.position.set(sx, 39.4, sz);
+                                addMesh(disc);
+                            } else {
+                                // Iron bracket + cup + flame (light only off-low).
+                                const arm = new THREE.Mesh(sconceArmGeo, darkStoneMat);
+                                if (alongX) arm.rotation.x = Math.PI / 2;
+                                else arm.rotation.z = Math.PI / 2;
+                                arm.position.set(wcx + f.dx * 26.5, 38, wcz + f.dy * 26.5);
+                                addMesh(arm);
+                                const cup = new THREE.Mesh(sconceCupGeo, bronzeMat);
+                                cup.position.set(sx, 38, sz);
+                                addMesh(cup);
+                                if (hasFlame) {
+                                    const flame = window.GraveGainProceduralTextures.createTorchFlameSprite();
+                                    flame.position.set(sx, 42.5, sz);
+                                    flame.scale.set(5, 5, 1);
+                                    addMesh(flame);
+                                    animFlicker(flame, 5, false);
+                                }
+                                addPointLight(sconceLightColor, 1.2, 110, sx, 40, sz);
+                            }
+                        } else if (r < trimBudget + sconceBudget + rubbleBudget) {
+                            // Crack plane on the face + rubble chunk at the base.
+                            rubbleBudget--;
+                            const crack = new THREE.Mesh(wallCrackGeo, wallCrackMat);
+                            crack.rotation.y = alongX ? (f.dy > 0 ? 0 : Math.PI) : (f.dx > 0 ? Math.PI / 2 : -Math.PI / 2);
+                            crack.position.set(wcx + f.dx * 24.7, 13 + Math.random() * 15, wcz + f.dy * 24.7);
+                            addMesh(crack);
+                            if (!isLow || Math.random() < 0.5) {
+                                const chunk = new THREE.Mesh(rubbleGeo, Math.random() < 0.5 ? mossMat : darkStoneMat);
+                                chunk.position.set(wcx + f.dx * (30 + Math.random() * 6), 2.2, wcz + f.dy * (30 + Math.random() * 6));
+                                chunk.scale.set(0.9 + Math.random() * 0.5, 0.55, 0.8);
+                                chunk.rotation.y = Math.random() * 3;
+                                addMesh(chunk);
+                            }
+                        }
+                    });
+
+                    // Buttress pilasters at wall junctions (corner heft).
+                    let buttressBudget = isLow ? 8 : 20;
+                    let jrem = junctions.length;
+                    junctions.forEach((j) => {
+                        const r = Math.random() * jrem;
+                        jrem--;
+                        if (r >= buttressBudget) return;
+                        buttressBudget--;
+                        const jdx = j.open[0][0];
+                        const jdy = j.open[0][1];
+                        const wcx = j.wx * TILE_SIZE + 24;
+                        const wcz = j.wy * TILE_SIZE + 24;
+                        const pil = new THREE.Mesh(pilasterGeo, stoneMat);
+                        pil.rotation.y = jdy !== 0 ? 0 : Math.PI / 2;
+                        pil.position.set(wcx + jdx * 25.5, 31, wcz + jdy * 25.5);
+                        addMesh(pil);
+                        const cap = new THREE.Mesh(pilasterCapGeo, darkStoneMat);
+                        cap.rotation.y = pil.rotation.y;
+                        cap.position.set(wcx + jdx * 25.5, 63, wcz + jdy * 25.5);
+                        addMesh(cap);
+                        if (!isLow) {
+                            const collar = new THREE.Mesh(pilasterCapGeo, accentMat);
+                            collar.rotation.y = pil.rotation.y;
+                            collar.scale.set(0.85, 0.5, 0.85);
+                            collar.position.set(wcx + jdx * 25.5, 59.5, wcz + jdy * 25.5);
+                            addMesh(collar);
+                        }
+                    });
+
+                    // Light architrave frames over straight corridor runs
+                    // (distinct from the grand spawnArch pieces; skipped on low).
+                    if (!isLow) {
+                        let frameBudget = 6;
+                        for (let y = 2; y < wsize - 2 && frameBudget > 0; y++) {
+                            for (let x = 2; x < wsize - 2 && frameBudget > 0; x++) {
+                                if (!wIsOpen(x, y) || wInRoom(x, y)) continue;
+                                if ((x * 3 + y * 7) % 9 !== 0) continue;
+                                const runNS = wIsOpen(x, y - 1) && wIsOpen(x, y + 1) && !wIsOpen(x - 1, y) && !wIsOpen(x + 1, y);
+                                const runEW = wIsOpen(x - 1, y) && wIsOpen(x + 1, y) && !wIsOpen(x, y - 1) && !wIsOpen(x, y + 1);
+                                if (!runNS && !runEW) continue;
+                                frameBudget--;
+                                const cx = x * TILE_SIZE + 24;
+                                const cz = y * TILE_SIZE + 24;
+                                const j1 = new THREE.Mesh(jambGeo, stoneMat);
+                                const j2 = new THREE.Mesh(jambGeo, stoneMat);
+                                const lintel = new THREE.Mesh(frameLintelGeo, darkStoneMat);
+                                if (runNS) {
+                                    j1.position.set(cx - 20, 28, cz);
+                                    j2.position.set(cx + 20, 28, cz);
+                                } else {
+                                    j1.position.set(cx, 28, cz - 20);
+                                    j2.position.set(cx, 28, cz + 20);
+                                    lintel.rotation.y = Math.PI / 2;
+                                }
+                                lintel.position.set(cx, 58, cz);
+                                addMesh(j1);
+                                addMesh(j2);
+                                addMesh(lintel);
+                            }
+                        }
+                    }
+                }
+            } catch (_) { /* wall dressing is garnish */ }
+
             // Theme weather: a second particle layer that falls, rises, or
             // drifts depending on the dungeon family.
             if (!isLow && window.THREE) {

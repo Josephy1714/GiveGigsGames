@@ -164,6 +164,19 @@
             this.physics = new PhysicsController();
             this.vfx = new ParticleSystem(this.scene);
             this.combatText = new CombatTextManager(document.getElementById('combatTextContainer'), this.camera3d);
+            // Havok rigid bodies (debris/ragdolls). Async; inert until ready.
+            this.havok = window.GraveGainHavok || null;
+            try { if (this.havok && typeof this.havok.init === 'function') this.havok.init(); } catch (_) {}
+            // Mobile haptics: touch-only rumble, never throws.
+            try {
+                this.buzz = (pattern) => {
+                    try {
+                        if (navigator.vibrate && document.body.classList.contains('touch-enabled')) {
+                            navigator.vibrate(pattern);
+                        }
+                    } catch (_) {}
+                };
+            } catch (_) { this.buzz = () => {}; }
             this.hubController = window.GraveGainHubQuartersController ? new window.GraveGainHubQuartersController(this) : null;
 
             // Textures cache
@@ -175,6 +188,7 @@
 
             // Persistent State
             this.gold = 0;
+            this.killCredits = 0;
             this.uusd = 250;
             this.quartersLevel = 1;
             this.floorIndex = 1;
@@ -198,7 +212,7 @@
             this.activeWeaponSlot = 0;
 
             window.addEventListener('keydown', (e) => {
-                if (!this.player || this.gameState !== 'playing') return;
+                if (!this.player || this.player.isDead) return;
                 if (e.key === '1') this.switchWeaponSlot(0);
                 else if (e.key === '2') this.switchWeaponSlot(1);
                 else if (e.key === '3') this.switchWeaponSlot(2);
@@ -210,13 +224,40 @@
                         break;
                     }
                 } else if ((e.key === 'e' || e.key === 'E') && this.weaponLoot && this.weaponLoot.nearbyDrop) {
-                    this.weaponLoot.pickupNearby(this);
+                    // Tap-E picks up weapons; holding E by a downed ally
+                    // channels a revive instead, so don't eat the press.
+                    let allyDownNearby = false;
+                    try {
+                        const al = window.SquadAllies && window.SquadAllies.allies[0];
+                        allyDownNearby = !!(al && (al.downed || al.hp <= 0) &&
+                            Math.hypot(al.x - this.player.x, al.y - this.player.y) < 75);
+                    } catch (_) {}
+                    if (!allyDownNearby) this.weaponLoot.pickupNearby(this);
                 } else if (e.key === 'i' || e.key === 'I') {
                     this.inventory?.toggle();
                 } else if (e.code === 'KeyH' && !e.repeat) {
                     this.inventory?.quickEatBest(this);
                 } else if (e.key === 'v' || e.key === 'V') {
                     this.toggleAiSpectator();
+                } else if (e.code === 'KeyM' && !e.repeat) {
+                    if (window.GraveGainGame && typeof window.GraveGainGame.toggleDungeonMap === 'function') {
+                        window.GraveGainGame.toggleDungeonMap();
+                    }
+                } else if ((e.code === 'ArrowUp' || e.code === 'ArrowDown') && !e.repeat) {
+                    const gg = window.GraveGainGame;
+                    if (gg && gg._storeNavActive && typeof gg._storeNavActive === 'function' && gg._storeNavActive()) {
+                        const items = gg.killStoreItems();
+                        gg._storeSel = ((typeof gg._storeSel === 'number' ? gg._storeSel : 0) + (e.code === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+                        gg.renderKillStore();
+                        e.preventDefault();
+                    }
+                } else if ((e.code === 'Enter' || e.code === 'Space') && !e.repeat) {
+                    const gg = window.GraveGainGame;
+                    if (gg && gg._storeNavActive && typeof gg._storeNavActive === 'function' && gg._storeNavActive()) {
+                        gg.buyKillItem(typeof gg._storeSel === 'number' ? gg._storeSel : 0);
+                        if (this.input && this.input.keys) this.input.keys['Space'] = false;
+                        e.preventDefault();
+                    }
                 }
             });
             this.aiSpectator = false;
@@ -355,19 +396,21 @@
             return preset;
         }
 
+        fitRendererToContainer() {
+            try {
+                const w = (this.container && this.container.clientWidth) || 1000;
+                const h = (this.container && this.container.clientHeight) || 600;
+                if (this.camera3d) {
+                    this.camera3d.aspect = w / h;
+                    if (typeof this.camera3d.updateProjectionMatrix === 'function') this.camera3d.updateProjectionMatrix();
+                }
+                if (this.renderer && typeof this.renderer.setSize === 'function') this.renderer.setSize(w, h);
+                if (this.graphics && typeof this.graphics.resize === 'function') this.graphics.resize();
+            } catch (_) { /* pre-init resize must not throw */ }
+        }
+
         setupWindowResize() {
-            const onResize = () => {
-                try {
-                    const w = (this.container && this.container.clientWidth) || 1000;
-                    const h = (this.container && this.container.clientHeight) || 600;
-                    if (this.camera3d) {
-                        this.camera3d.aspect = w / h;
-                        if (typeof this.camera3d.updateProjectionMatrix === 'function') this.camera3d.updateProjectionMatrix();
-                    }
-                    if (this.renderer && typeof this.renderer.setSize === 'function') this.renderer.setSize(w, h);
-                    if (this.graphics && typeof this.graphics.resize === 'function') this.graphics.resize();
-                } catch (_) { /* pre-init resize must not throw */ }
-            };
+            const onResize = () => this.fitRendererToContainer();
             window.addEventListener('resize', onResize);
             document.addEventListener('fullscreenchange', onResize);
             document.addEventListener('visibilitychange', () => {
@@ -404,7 +447,7 @@
 
                 if (!this.isPaused) {
                     this.update(dt);
-                    window.GraveGainEnemyVoxels.update(this.scene, dt);
+                    if (window.GraveGainEnemyVoxels && typeof window.GraveGainEnemyVoxels.update === 'function') window.GraveGainEnemyVoxels.update(this.scene, dt);
                     this.render();
                 }
 
@@ -416,7 +459,6 @@
         initRun(race, classType) {
             this.gigglesHelpUsed = false;
             this.player = new PlayerEntity(race, classType, this.armoryRanks);
-            try { if (window.GigglesHelpDraft) setTimeout(() => window.GigglesHelpDraft.present('gravegain3dA', this, () => this.updateHUD(), true), 0); } catch (_) {}
             if (!this._gigglesHelpKeyBound) {
                 this._gigglesHelpKeyBound = true;
             }
@@ -430,6 +472,21 @@
             this._missionStartTime = 0;
             this._missionDeaths = 0;
             this.setControlMode(this.controlMode || 'realtime');
+
+        // Size the renderer to the now-visible container (construction
+        // measured a hidden menu, leaving a stale 1000x600 default).
+        try { this.fitRendererToContainer(); } catch (_) {}
+
+        // Mobile boots into AI spectator mode with the corner badge
+        // (tap it to take control). Desktop starts manual as before.
+        try {
+            if (document.body.classList.contains('touch-enabled')) {
+                this.aiSpectator = false;
+                this.toggleAiSpectator(true);
+            } else {
+                this._syncAiBadge();
+            }
+        } catch (_) {}
 
             // Attach 3D First-Person Weapon
             if (this.weaponGroup) {
@@ -552,7 +609,7 @@
             if (window.SquadAllies && typeof window.SquadAllies.clear === 'function') {
                 window.SquadAllies.clear(this.scene);
             }
-            window.GraveGainEnemyVoxels.clear(this.scene);
+            if (window.GraveGainEnemyVoxels && typeof window.GraveGainEnemyVoxels.clear === 'function') window.GraveGainEnemyVoxels.clear(this.scene);
             this.enemies = [];
 
             this.props.forEach(p => p.destroy());
@@ -579,6 +636,17 @@
 
         buildDungeonLayer() {
             this.clearDungeon();
+            // Stale weapon drops must not carry across floors/runs.
+            try { if (this.weaponLoot) this.weaponLoot.clear(this.scene); } catch (_) {}
+            // Fresh Havok world per floor: clear bodies, lay terrace slabs.
+            try {
+                if (window.GraveGainHavok && typeof window.GraveGainHavok.clear === 'function') {
+                    window.GraveGainHavok.clear();
+                }
+            } catch (_) {}
+            // Turn-based camera eases toward the player; snap it on floor
+            // rebuilds so it never flies across the whole new map.
+            this._snapCamera = true;
             // Theme hook: resolve the active story mission's dungeonTheme
             // (shared missions carry it; currentMission is set after the
             // first build, so read the selected id first). generate() falls
@@ -597,6 +665,12 @@
             } catch (_) { /* offline/file:// without shared missions: classic crypt */ }
             this.dungeon = this.generator.generate(this.floorIndex, missionTheme);
             this.dungeonTheme = this.dungeon.theme;
+            // Havok terrace slabs for this floor's heights.
+            try {
+                if (window.GraveGainHavok && typeof window.GraveGainHavok.buildLevel === 'function') {
+                    window.GraveGainHavok.buildLevel(this.dungeon);
+                }
+            } catch (_) {}
             // Objective navigator: fog-of-war + BFS route to nearest enemy/exit.
             this.dungeon.visited = new Uint8Array(this.dungeon.gridSize * this.dungeon.gridSize);
             this.navPath = [];
@@ -624,7 +698,8 @@
                 }
             } catch (_) {}
 
-            // Spawn player in spawn room
+            // Spawn player in spawn room, facing the exit (or the most
+            // open direction) so the first frame never stares at a wall.
             this.player.x = this.dungeon.spawnRoom.cx * 48 + 24;
             this.player.y = this.dungeon.spawnRoom.cy * 48 + 24;
             this.player.vx = 0;
@@ -633,10 +708,44 @@
                 const PC = window.GraveGainPhysicsController;
                 this.player.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0;
                 this.player.yElevation = this.player.gy || 0;
-            } catch (_) { this.player.gy = 0; }
+                let fx = 0, fz = -1;
+                if (PC && PC.stepReachable) {
+                    let best = -1, ba = 0;
+                    for (let k = 0; k < 8; k++) {
+                        const a = k * Math.PI / 4;
+                        let n = 0;
+                        for (let s = 1; s <= 4; s++) {
+                            if (PC.stepReachable(this.dungeon, this.player.x, this.player.y, this.player.x + Math.cos(a) * 48 * s, this.player.y + Math.sin(a) * 48 * s)) n = s;
+                            else break;
+                        }
+                        if (n > best) { best = n; ba = a; }
+                    }
+                    fx = Math.cos(ba); fz = Math.sin(ba);
+                }
+                // Prefer facing the exit when the way there is walkable.
+                try {
+                    const exitRoom = (this.dungeon.rooms || []).find(r => r.type === 'safespace' || r.type === 'boss');
+                    if (exitRoom && this.physics && this.player.radius) {
+                        const dx = exitRoom.cx * 48 + 24 - this.player.x;
+                        const dy = exitRoom.cy * 48 + 24 - this.player.y;
+                        const dl = Math.hypot(dx, dy);
+                        if (dl > 1) {
+                            let clear = true;
+                            for (let s = 1; s <= 3 && clear; s++) {
+                                const cx = this.player.x + dx / dl * 48 * s;
+                                const cy = this.player.y + dy / dl * 48 * s;
+                                if (this.physics.isColliding(cx, cy, this.player.radius, this.dungeon)) clear = false;
+                            }
+                            if (clear) { fx = dx / dl; fz = dy / dl; }
+                        }
+                    }
+                } catch (_) {}
+                const fl = Math.hypot(fx, fz) || 1;
+                this.player.yaw = Math.atan2(-fx / fl, -fz / fl);
+            } catch (_) {}
 
             const stepH = (this.dungeon && this.dungeon.stepH) || 24;
-            const wallGeo = new THREE.BoxGeometry(48, 72, 48);
+            const wallGeo = new THREE.BoxGeometry(48, 96, 48);
             const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.85 });
 
             const floorGeo = new THREE.PlaneGeometry(48, 48);
@@ -748,7 +857,7 @@
                     if (h > hi) hi = h;
                 }
                 if (lo === Infinity) { lo = 0; hi = 0; }
-                return { base: lo, top: hi + 72 };
+                return { base: lo, top: hi + 96 };
             };
             let wi = 0, oi = 0, wai = 0, poi = 0, rii = 0, bii = 0;
             // Stair risers: dark step faces where the floor rises exactly one level.
@@ -764,7 +873,7 @@
                     if (tile === 1) {
                         const span = wallBaseAt(x, y);
                         dummy.position.set(tx, span.base + (span.top - span.base) / 2, ty);
-                        dummy.scale.set(1, (span.top - span.base) / 72, 1);
+                        dummy.scale.set(1, (span.top - span.base) / 96, 1);
                         dummy.rotation.set(0, 0, 0);
                         dummy.updateMatrix();
                         dummy.scale.set(1, 1, 1);
@@ -792,7 +901,7 @@
                         floorInst.setMatrixAt(oi, dummy.matrix);
 
                         // Ceiling
-                        dummy.position.set(tx, gh + 72, ty);
+                        dummy.position.set(tx, gh + 96, ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
                         dummy.updateMatrix();
                         ceilInst.setMatrixAt(oi++, dummy.matrix);
@@ -1090,6 +1199,16 @@
                     prop.group3d.position.y = (room.level || 0) * stepH;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
+                    // Barrels roll on real rigid bodies (pushable, explosive).
+                    // Adopted lazily in the per-frame push loop below too,
+                    // in case WASM is still loading at floor build.
+                    if (type === 'barrel') {
+                        try {
+                            if (window.GraveGainHavok && typeof window.GraveGainHavok.adoptProp === 'function') {
+                                window.GraveGainHavok.adoptProp(this.scene, prop, 'cylinder', { r: 14, y0: 0, y1: 30 });
+                            }
+                        } catch (_) {}
+                    }
                 };
                 const roomArea = room.w * room.h;
                 if (Math.random() < 0.6 || room.type === 'armory' || room.type === 'forge') {
@@ -1123,38 +1242,10 @@
                 // Spawn enemies: per-theme mob pool (names route through the
                 // enemy variant visuals); legacy random table as fallback.
                 const mobCount = room.type === 'graveyard' ? 4 : 2;
-                const mobPool = (EnemyEntity.mobsForTheme && this.dungeon.theme)
-                    ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
                 for (let i = 0; i < mobCount; i++) {
                     const ex = (room.x + Math.floor(Math.random() * room.w)) * 48 + 24;
                     const ey = (room.y + Math.floor(Math.random() * room.h)) * 48 + 24;
-
-                    let eData;
-                    if (mobPool && mobPool.length) {
-                        eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
-                    } else {
-                        const rand = Math.random();
-                        eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
-                        if (rand < 0.3) {
-                            eData = { name: 'Flying Fire Skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' };
-                        } else if (rand < 0.6) {
-                            eData = { name: 'Armored Skeleton', hp: 65, dmg: 14, speed: 85, scale: 1.1, armored: true, type: 'skeleton' };
-                        } else if (rand < 0.85) {
-                            eData = { name: 'Skeleton Necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' };
-                        }
-                    }
-
-                    eData.hpMultiplier = difficulty.hpMultiplier;
-                    eData.damageMultiplier = difficulty.damageMultiplier;
-
-                    const enemy = new EnemyEntity(eData, ex, ey, diffScale);
-                    try {
-                        const PC = window.GraveGainPhysicsController;
-                        enemy.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, ex, ey) : 0;
-                    } catch (_) { enemy.gy = 0; }
-                    this.scene.add(enemy.group3d);
-                    this.enemies.push(enemy);
-                    this.vfx.spawnSparks(ex, ey, 0xa855f7, 10);
+                    this.spawnMobAt(ex, ey, diffScale, difficulty);
                 }
             });
 
@@ -1171,6 +1262,91 @@
             }
 
             this.updateHUD();
+        }
+
+        spawnMobAt(ex, ey, diffScale, difficulty) {
+            // Single-mob factory shared by room population and the horde
+            // director: per-theme pool, difficulty mults, ground snap, spawn
+            // sparks. Returns the enemy or null.
+            let eData;
+            try {
+                const mobPool = (typeof EnemyEntity !== 'undefined' && EnemyEntity.mobsForTheme && this.dungeon.theme)
+                    ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
+                if (mobPool && mobPool.length) {
+                    eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
+                }
+            } catch (_) { eData = null; }
+            if (!eData) {
+                const rand = Math.random();
+                eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
+                if (rand < 0.3) {
+                    eData = { name: 'Flying Fire Skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' };
+                } else if (rand < 0.6) {
+                    eData = { name: 'Armored Skeleton', hp: 65, dmg: 14, speed: 85, scale: 1.1, armored: true, type: 'skeleton' };
+                } else if (rand < 0.85) {
+                    eData = { name: 'Skeleton Necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' };
+                }
+            }
+            try {
+                eData.hpMultiplier = difficulty.hpMultiplier;
+                eData.damageMultiplier = difficulty.damageMultiplier;
+                const enemy = new EnemyEntity(eData, ex, ey, diffScale);
+                const PC = window.GraveGainPhysicsController;
+                enemy.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, ex, ey) : 0;
+                this.scene.add(enemy.group3d);
+                this.enemies.push(enemy);
+                this.vfx.spawnSparks(ex, ey, 0xa855f7, 10);
+                return enemy;
+            } catch (_) { return null; }
+        }
+
+        findRingSpot(minR, maxR) {
+            // Open, reachable ring position around the player (or null).
+            if (!this.player || this.player.isDead || !this.dungeon) return null;
+            const PC = window.GraveGainPhysicsController;
+            for (let t = 0; t < 12; t++) {
+                const a = Math.random() * Math.PI * 2;
+                const r = minR + Math.random() * (maxR - minR);
+                const cx = this.player.x + Math.cos(a) * r;
+                const cy = this.player.y + Math.sin(a) * r;
+                try {
+                    if (PC && PC.groundHeightAt && PC.stepReachable &&
+                        PC.groundHeightAt(this.dungeon, cx, cy) !== null &&
+                        PC.stepReachable(this.dungeon, this.player.x, this.player.y, cx, cy)) {
+                        return { x: cx, y: cy };
+                    }
+                } catch (_) {}
+            }
+            return null;
+        }
+
+        directHorde(count) {
+            // Horde director wave: drop `count` mobs in a ring around the
+            // player on reachable ground, with banner + war-drum rumble.
+            // Skipped when the field is already crowded.
+            if (!this.player || this.player.isDead || !this.dungeon) return 0;
+            let alive = 0;
+            this.enemies.forEach(e => { if (e.hp > 0) alive++; });
+            if (alive >= 12) return 0;
+            let spawned = 0;
+            for (let i = 0; i < count; i++) {
+                const spot = this.findRingSpot(300, 450);
+                if (!spot) continue;
+                const sx = spot.x, sy = spot.y;
+                const ds = 1.0 + Math.min(this.floorIndex, 30) * 0.18;
+                const diff = { hpMultiplier: 1, damageMultiplier: 1 };
+                try {
+                    const DifficultyData = window.GraveGainGameData && window.GraveGainGameData.DifficultyData;
+                    const d = (DifficultyData && DifficultyData[this.difficulty]) || null;
+                    if (d) { diff.hpMultiplier = d.hpMultiplier; diff.damageMultiplier = d.damageMultiplier; }
+                } catch (_) {}
+                if (this.spawnMobAt(sx, sy, ds, diff)) spawned++;
+            }
+            if (spawned > 0) {
+                this.combatText.showBanner('⚔️ THE HORDE COMES ⚔️');
+                this.audio.playSfx('explode', 0.6);
+            }
+            return spawned;
         }
 
         spawnProjectile(x, y, z, vx, vy, vz, dmg, isPlayer, color, type) {
@@ -1226,7 +1402,7 @@
                         const vz = Math.sin(ang) * prof.projSpeed;
                         this.spawnProjectile(
                             this.player.x,
-                            this.player.yElevation + 18,
+                            this.player.yElevation + 26,
                             this.player.y,
                             vx,
                             forward.y * prof.projSpeed,
@@ -1275,7 +1451,7 @@
                 const speed = 400;
                 this.spawnProjectile(
                     this.player.x,
-                    this.player.yElevation + 18,
+                    this.player.yElevation + 26,
                     this.player.y,
                     forward.x * speed,
                     forward.y * speed,
@@ -1293,7 +1469,7 @@
                 const speed = 480;
                 this.spawnProjectile(
                     this.player.x,
-                    this.player.yElevation + 18,
+                    this.player.yElevation + 26,
                     this.player.y,
                     forward.x * speed,
                     forward.y * speed,
@@ -1360,69 +1536,228 @@
                 btn.style.borderColor = this.aiSpectator ? '#22c55e' : 'rgba(56,189,248,0.45)';
                 btn.style.background = this.aiSpectator ? 'rgba(20,83,45,0.92)' : 'rgba(12,10,24,0.88)';
             }
+            this._syncAiBadge();
             if (this.combatText && this.player) {
                 this.combatText.spawnText(this.player.x, 24, this.player.y, this.aiSpectator ? 'AI SPECTATOR ON' : 'MANUAL CONTROL', 'heal');
             }
         }
 
-        updateAiSpectator(dt) {
-            if (!this.aiSpectator || !this.player || this.gameState !== 'playing') return;
+        _syncAiBadge() {
+            // Mobile corner indicator: always visible over the touch HUD
+            // during a run; tap toggles the AI pilot. Hidden on desktop
+            // (V key + bottom button cover it) and when no run is live.
+            try {
+                let badge = document.getElementById('aiPilotBadge');
+                if (!badge) {
+                    badge = document.createElement('button');
+                    badge.id = 'aiPilotBadge';
+                    badge.type = 'button';
+                    badge.style.cssText = 'position:fixed;top:calc(108px + env(safe-area-inset-top, 0px));right:10px;z-index:9998;display:none;max-width:46vw;padding:8px 12px;border-radius:10px;border:2px solid #22c55e;background:rgba(20,83,45,0.95);color:#f0fdf4;font-family:Orbitron,sans-serif;font-size:0.62rem;font-weight:800;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,0.6);pointer-events:auto;white-space:normal;line-height:1.3;';
+                    badge.addEventListener('click', () => { if (window.GraveGainGame) window.GraveGainGame.toggleAiSpectator(); });
+                    document.body.appendChild(badge);
+                }
+                const touch = document.body.classList.contains('touch-enabled');
+                const main = document.getElementById('gameMain');
+                const ps = document.getElementById('pauseScreen');
+                const mapOv = document.getElementById('dungeonMapOverlay');
+                const over = document.getElementById('gameOverScreen');
+                const clear = (!ps || ps.classList.contains('hidden')) &&
+                    (!mapOv || mapOv.classList.contains('hidden')) &&
+                    (!over || over.classList.contains('hidden'));
+                const live = !!(touch && clear && this.player && !this.player.isDead && main && !main.classList.contains('hidden'));
+                badge.style.display = live ? 'block' : 'none';
+                if (live) {
+                    badge.textContent = this.aiSpectator ? '🤖 AI ON · TAP TO TAKE OVER' : '🤖 AI OFF · TAP FOR AUTO';
+                    badge.style.borderColor = this.aiSpectator ? '#22c55e' : 'rgba(56,189,248,0.6)';
+                    badge.style.background = this.aiSpectator ? 'rgba(20,83,45,0.95)' : 'rgba(12,10,24,0.9)';
+                }
+            } catch (_) {}
+        }
 
-            // Auto-eat food when HP < 45%
-            if (this.player.hp < this.player.maxHp * 0.45) {
-                this.inventory?.quickEatBest(this);
+        updateAiSpectator(dt) {
+            if (!this.aiSpectator || !this.player || this.player.isDead || this.player.downed) {
+                if (this.input && this.input.keys) {
+                    this.input.keys['ShiftLeft'] = false;
+                    this.input.keys['Space'] = false;
+                }
+                return;
             }
+            const p = this.player;
+            const ai = (this._aiTactics = this._aiTactics || { retargetT: 0, strafeDir: 1, strafeT: 0, dodgeT: 0, heavyN: 0, stuckX: p.x, stuckY: p.y, stuckT: 0 });
+
+            // Sustain: potion when hurt, food when peckish.
+            if (p.hp < p.maxHp * 0.35 && (p.potions || 0) > 0) this.usePotion();
+            else if (p.hp < p.maxHp * 0.55) this.inventory?.quickEatBest(this);
 
             // Pick up nearby weapon if a slot is free
             if (this.weaponLoot?.nearbyDrop && (!this.weaponSlots[1] || !this.weaponSlots[2])) {
                 this.weaponLoot.pickupNearby(this);
             }
 
-            // Find nearest alive enemy
-            let target = null;
-            let bestDist = Infinity;
+            // Threat scan (reaction-ticked, not every frame: human pace).
+            ai.retargetT -= dt;
+            if (ai.retargetT <= 0 || !ai.target || ai.target.hp <= 0) {
+                ai.retargetT = 0.4;
+                let best = null, bestScore = Infinity;
+                for (const e of (this.enemies || [])) {
+                    if (!e || e.hp <= 0) continue;
+                    const d = Math.hypot(e.x - p.x, e.y - p.y);
+                    // Mages out-threaten their distance: dive them first.
+                    const score = d - (e.type === 'mage' ? 120 : 0) - (e.isBoss ? 200 : 0);
+                    if (score < bestScore) { bestScore = score; best = e; }
+                }
+                ai.target = best;
+            }
+            const target = (ai.target && ai.target.hp > 0) ? ai.target : null;
+            const foesNear = [];
             for (const e of (this.enemies || [])) {
-                if (!e || e.hp <= 0) continue;
-                const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-                if (d < bestDist) {
-                    bestDist = d;
-                    target = e;
+                if (e && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 130) foesNear.push(e);
+            }
+
+            // Dodge trigger: an enemy mid-swing nearby.
+            ai.dodgeT -= dt;
+            if (ai.dodgeT <= -0.6) {
+                for (const e of foesNear) {
+                    if (e.strikeT > 0.12) { ai.dodgeT = 0.32; ai.strafeDir *= -1; break; }
+                }
+            }
+            const dodging = ai.dodgeT > 0;
+
+            // Kite when flesh is weak: back off, potion, re-engage.
+            const hpFrac = p.hp / Math.max(1, p.maxHp);
+            const kiting = hpFrac < 0.35 && foesNear.length > 0;
+            if (kiting && (p.potions || 0) > 0 && p.hp < p.maxHp * 0.3) this.usePotion();
+
+            // Destination: kite away, strafe mid-range, close in otherwise.
+            let mvx = 0, mvz = 0, wantYaw = p.yaw;
+            if (kiting && target) {
+                const d = Math.max(1, Math.hypot(target.x - p.x, target.y - p.y));
+                mvx = -(target.x - p.x) / d;
+                mvz = -(target.y - p.y) / d;
+                wantYaw = Math.atan2(-(target.x - p.x), -(target.y - p.y));
+            } else if (target) {
+                const dx = target.x - p.x, dy = target.y - p.y;
+                const d = Math.max(1, Math.hypot(dx, dy));
+                wantYaw = Math.atan2(-dx, -dy);
+                ai.strafeT -= dt;
+                if (ai.strafeT <= 0) { ai.strafeT = 2 + Math.random() * 2; if (Math.random() < 0.4) ai.strafeDir *= -1; }
+                if (dodging || (d > 70 && d < 240)) {
+                    // Circle-strafe: mostly lateral, still drifting in.
+                    const px = -dy / d * ai.strafeDir, pz = dx / d * ai.strafeDir;
+                    const fwd = dodging ? 0 : 0.45;
+                    mvx = dx / d * fwd + px * 0.9;
+                    mvz = dy / d * fwd + pz * 0.9;
+                } else if (d > 40) {
+                    mvx = dx / d; mvz = dy / d;
+                }
+            } else {
+                // No hostiles: loot-seek, then head for the exit.
+                let goal = null, gd = 260;
+                for (const l of (this.loot || [])) {
+                    if (l.picked) continue;
+                    const d = Math.hypot(l.x - p.x, l.y - p.y);
+                    if (d < gd) { gd = d; goal = l; }
+                }
+                if (!goal && this.dungeon?.rooms) {
+                    const ss = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                    if (ss) goal = { x: ss.cx * 48 + 24, y: ss.cy * 48 + 24 };
+                }
+                if (goal) {
+                    const dx = goal.x - p.x, dy = goal.y - p.y;
+                    const d = Math.max(1, Math.hypot(dx, dy));
+                    if (d > 20) { mvx = dx / d; mvz = dy / d; wantYaw = Math.atan2(-dx, -dy); }
                 }
             }
 
-            let tx = this.player.x;
-            let ty = this.player.y;
+            // Wall-follow: when nose-blocked, steer to the open side and
+            // look where we're going instead of staring into the wall.
+            try {
+                const mll = Math.hypot(mvx, mvz);
+                if (mll > 0.1 && this.physics && this.dungeon) {
+                    const ux = mvx / Math.max(1, mll), uz = mvz / Math.max(1, mll);
+                    const rad = p.radius || 14;
+                    if (this.physics.isColliding(p.x + ux * 44, p.y + uz * 44, rad, this.dungeon)) {
+                        const lOpen = !this.physics.isColliding(p.x + -uz * 44, p.y + ux * 44, rad, this.dungeon);
+                        const rOpen = !this.physics.isColliding(p.x + uz * 44, p.y + -ux * 44, rad, this.dungeon);
+                        const s = lOpen && !rOpen ? 1 : (!lOpen && rOpen ? -1 : ai.strafeDir);
+                        const ca = Math.cos(1.05 * s), sa = Math.sin(1.05 * s);
+                        const nx = ux * ca - uz * sa, nz = ux * sa + uz * ca;
+                        mvx = nx * mll; mvz = nz * mll;
+                        wantYaw = Math.atan2(-nx, -nz);
+                    }
+                }
+            } catch (_) {}
+
+            // Human-like turning: ease toward facing, don't snap.
+            let dyaw = wantYaw - p.yaw;
+            while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+            while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+            p.yaw += dyaw * Math.min(1, dt * 10);
+            if (this.camera3d) this.camera3d.rotation.y = p.yaw;
+
+            // Sprint like a player: hold Shift on long runs and retreats
+            // (player.update burns the stamina itself, so it stays honest).
+            const ml = Math.hypot(mvx, mvz);
+            const farFoe = target ? Math.hypot(target.x - p.x, target.y - p.y) > 220 : false;
+            const sprinting = (p.stamina || 0) > 25 && (kiting || farFoe || (!target && ml > 0.1));
+            if (this.input && this.input.keys) this.input.keys['ShiftLeft'] = sprinting;
+            const sprintMult = sprinting ? 1.4 : 1;
+
+            // Jump hazards and stuck spots like a player would (dwarves
+            // spend their double jump; everyone else hops once).
+            let wantJump = false;
+            if (ml > 0.1) {
+                ai.stuckT += dt;
+                if (ai.stuckT > 0.5) {
+                    ai.stuckT = 0;
+                    const moved = Math.hypot(p.x - ai.stuckX, p.y - ai.stuckY);
+                    ai.stuckX = p.x;
+                    ai.stuckY = p.y;
+                    if (moved < 8) wantJump = true;
+                }
+                const ahead = 40;
+                const mx = mvx / Math.max(1, ml), mz = mvz / Math.max(1, ml);
+                try {
+                    const t = this.dungeon, gs = t.gridSize;
+                    const tx = Math.floor((p.x + mx * ahead) / 48), ty = Math.floor((p.y + mz * ahead) / 48);
+                    const cell = (t.grid && t.grid[tx]) ? t.grid[tx][ty] : 0;
+                    if (cell === 4 || (cell === 3 && String(p.race || '').toLowerCase() !== 'dwarf')) wantJump = true;
+                } catch (_) {}
+            } else {
+                ai.stuckT = 0;
+                ai.stuckX = p.x;
+                ai.stuckY = p.y;
+            }
+            if (wantJump && this.input && this.input.keys) {
+                const dwarfHop = String(p.race || '').toLowerCase() === 'dwarf' && (p.doubleJumpsLeft || 0) > 0;
+                if (p.grounded || dwarfHop) this.input.keys['Space'] = true;
+            }
+
+            // Collision-respecting movement (no more wall-phasing).
+            if (ml > 0.01 && this.physics && this.dungeon) {
+                const spd = (p.speed || 150) * sprintMult * dt;
+                this.physics.moveEntityWithCollision(p, (mvx / Math.max(1, ml)) * spd, (mvz / Math.max(1, ml)) * spd, this.dungeon);
+            }
+
+            // Attack: lights, heavies on big targets, ranged sweet spot.
+            const activeWpn = this.getActiveWeapon();
             if (target) {
-                tx = target.x;
-                ty = target.y;
-            } else if (this.dungeon?.rooms) {
-                const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-                if (safespace) {
-                    tx = safespace.cx * 48 + 24;
-                    ty = safespace.cy * 48 + 24;
+                const d = Math.hypot(target.x - p.x, target.y - p.y);
+                if (d <= 58 && this.swingTime <= 0) {
+                    const bigGame = (target.hp > 120 || target.isBoss || target.elite) && (p.stamina || 0) > 30;
+                    ai.heavyN++;
+                    if (bigGame && ai.heavyN % 4 === 0) this.triggerMeleeAttack({ heavy: true });
+                    else this.triggerMeleeAttack();
+                } else if (d > 58 && activeWpn && activeWpn.kind === 'ranged') {
+                    if (d < 120) {
+                        // Back up to the sweet spot while shooting.
+                        if (this.physics && this.dungeon) {
+                            const dx = p.x - target.x, dy = p.y - target.y, dd = Math.max(1, Math.hypot(dx, dy));
+                            this.physics.moveEntityWithCollision(p, dx / dd * (p.speed || 150) * dt * 0.7, dy / dd * (p.speed || 150) * dt * 0.7, this.dungeon);
+                        }
+                    }
+                    if (d < 240 && typeof this.triggerProjectileAttack === 'function') this.triggerProjectileAttack();
                 }
-            }
-
-            const dx = tx - this.player.x;
-            const dy = ty - this.player.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist > 4) {
-                const desiredYaw = Math.atan2(-dx, -dy);
-                this.player.yaw = desiredYaw;
-                if (this.camera3d) this.camera3d.rotation.y = desiredYaw;
-
-                const stopDist = target ? 34 : 18;
-                if (dist > stopDist) {
-                    const speed = (this.player.speed || 150) * dt;
-                    this.player.x += (dx / dist) * speed;
-                    this.player.y += (dy / dist) * speed;
-                }
-            }
-
-            if (target && bestDist <= 58 && this.swingTime <= 0) {
-                this.triggerMeleeAttack();
-            } else if (target && bestDist > 58 && bestDist < 220 && this.getActiveWeapon()?.kind === 'ranged') {
-                this.triggerProjectileAttack?.();
             }
         }
 
@@ -1503,7 +1838,7 @@
                 const border = active ? (w?.rarityColor || '#fbbf24') : 'rgba(255,255,255,0.2)';
                 const bg = active ? 'rgba(20,16,38,0.95)' : 'rgba(10,8,20,0.78)';
                 const label = w ? w.name : 'Empty Slot';
-                const sub = i === 0 ? 'DEFAULT' : (w ? `${w.rarityName.toUpperCase()} · x${w.dmgMult}` : 'LOOT DROP');
+                const sub = i === 0 ? 'DEFAULT' : (w ? `${(w.rarityName || 'common').toUpperCase()} · x${w.dmgMult}` : 'LOOT DROP');
                 return `<button type="button" data-slot="${i}" style="min-width:118px;padding:6px 10px;border-radius:8px;border:2px solid ${border};background:${bg};color:#f8fafc;font-family:Orbitron,sans-serif;font-size:0.68rem;text-align:left;cursor:pointer;opacity:${w ? 1 : 0.55};">
                     <div style="display:flex;justify-content:space-between;align-items:center;"><span style="color:${w?.rarityColor || '#94a3b8'};font-weight:800;">[${i + 1}] ${label}</span></div>
                     <div style="font-size:0.58rem;opacity:0.75;margin-top:2px;">${sub}</div>
@@ -1555,12 +1890,19 @@
 
             enemy.hp -= dmg;
             enemy.hitPop = 1;
-            if ((isCrit || dmg * mass > 34) && enemy.type !== 'skull' && enemy.type !== 'flyer') {
-                enemy.vy = Math.max(enemy.vy || 0, Math.min(150, dmg * 1.6 * mass));
+            // Knockback scales with attack strength: final damage x weapon
+            // mass. Bosses and elites shrug most of it off. Direction uses
+            // the XZ plane so look-pitch never weakens the shove.
+            const power = dmg * mass;
+            const kbResist = enemy.isBoss ? 0.12 : (enemy.elite ? 0.45 : 1);
+            if ((isCrit || power > 30) && enemy.type !== 'skull' && enemy.type !== 'flyer') {
+                enemy.vy = Math.max(enemy.vy || 0, Math.min(220, dmg * 2.0 * mass));
             }
-            window.GraveGainEnemyVoxels.fracture(enemy, this.scene, dmg, dir, impact ? 'shot' : 'cut', impact);
-            enemy.kx = dir.x * 160 * mass;
-            enemy.ky = dir.z * 160 * mass;
+            if (window.GraveGainEnemyVoxels && typeof window.GraveGainEnemyVoxels.fracture === 'function') window.GraveGainEnemyVoxels.fracture(enemy, this.scene, dmg, dir, impact ? 'shot' : 'cut', impact);
+            const kLen = Math.hypot(dir.x, dir.z) || 1;
+            const kbSpeed = Math.min(700, Math.max(80, (120 + dmg * 7) * mass)) * kbResist;
+            enemy.kx = (dir.x / kLen) * kbSpeed;
+            enemy.ky = (dir.z / kLen) * kbSpeed;
 
             // Trigger hitstop & audio (heavies land like crits).
             const bigHit = isCrit || !!this.heavySwing;
@@ -1572,7 +1914,21 @@
                 window.FPCombatFeel.triggerRecoil();
             }
             if (typeof enemy.applyStatus === 'function') {
-                if (!impact) enemy.applyStatus('staggered', 0.35);
+                if (!impact) {
+                    // Strength-scaled crowd control: light taps interrupt,
+                    // heavy blows stun. Bosses can only ever be staggered.
+                    const ccDur = Math.min(1.4, Math.max(0.25, 0.22 + dmg * 0.011 * mass));
+                    const stunAt = enemy.isBoss ? Infinity : (enemy.elite ? 110 : 60);
+                    if (power >= stunAt) {
+                        enemy.applyStatus('stunned', 0.9);
+                        this.combatText.spawnText(enemy.x, 26, enemy.y, 'STUNNED!', 'crit');
+                    } else {
+                        enemy.applyStatus('staggered', enemy.isBoss ? Math.min(ccDur, 0.5) : ccDur);
+                    }
+                } else if (power >= 40 && !enemy.isBoss) {
+                    // Heavy projectiles interrupt, but never stun.
+                    enemy.applyStatus('staggered', 0.4);
+                }
                 if (this.player.hasPerk('pyromancy') || activeWpn.tag === 'Fire') enemy.applyStatus('flaming', 3.5);
                 if (isCrit) enemy.applyStatus('bleeding', 4.0);
             }
@@ -1617,7 +1973,7 @@
                         target.hp -= dmg;
                         target.hitPop = 1;
                         if (target.type !== 'skull' && target.type !== 'flyer') target.vy = Math.max(target.vy || 0, 60);
-                        window.GraveGainEnemyVoxels.fracture(target, this.scene, dmg);
+                        if (window.GraveGainEnemyVoxels && typeof window.GraveGainEnemyVoxels.fracture === 'function') window.GraveGainEnemyVoxels.fracture(target, this.scene, dmg);
                         this.vfx.spawnSparks(target.x, target.y, 0x38bdf8, 15);
                         this.combatText.spawnText(target.x, 20, target.y, `⚡${dmg}`, 'block');
                         hits++;
@@ -1630,7 +1986,20 @@
         breakProp(prop, chainDepth = 0) {
             if (prop.broken) return;
             prop.broken = true;
+            const propGy = (prop.group3d && prop.group3d.position.y) || 0;
+            // Detach any Havok body first (rolling barrels keep their mesh).
+            try {
+                if (window.GraveGainHavok && typeof window.GraveGainHavok.releaseMesh === 'function') {
+                    window.GraveGainHavok.releaseMesh(prop.group3d);
+                }
+            } catch (_) {}
             this.scene.remove(prop.group3d);
+            // Havok debris matches the prop palette and bounces for real.
+            try {
+                if (window.GraveGainHavok && typeof window.GraveGainHavok.burstProp === 'function') {
+                    window.GraveGainHavok.burstProp(this.scene, prop.type, prop.x, propGy, prop.z, null);
+                }
+            } catch (_) {}
 
             if (prop.type === 'barrel') {
                 // Volatile powder keg: hurts everything nearby, chains to
@@ -1737,6 +2106,14 @@
                     window.GraveGainEnemyVoxels.fracture(e, this.scene, Math.max(1, e.maxHp * 0.3), null, 'cut');
                 }
             } catch (_) {}
+            // Havok corpse chunks: torso, head and limbs as free rigid
+            // bodies with a matched burst. Plays under the voxel burst.
+            try {
+                if (window.GraveGainHavok && typeof window.GraveGainHavok.spawnRagdoll === 'function') {
+                    window.GraveGainHavok.spawnRagdoll(this.scene, e.x, (typeof e.gy === 'number' ? e.gy : 0), e.y, null, 0x6b5d4f);
+                }
+            } catch (_) {}
+            if (typeof this.buzz === 'function') this.buzz(25);
             e.dying = 0.45;
         }
 
@@ -1747,9 +2124,12 @@
                     e.hp -= dmg;
                     e.hitPop = 1;
                     if (e.type !== 'skull' && e.type !== 'flyer') e.vy = Math.max(e.vy || 0, 130);
-                    window.GraveGainEnemyVoxels.fracture(e, this.scene, dmg, null, 'blast', { x, y: 12, z: y });
+                    if (window.GraveGainEnemyVoxels && typeof window.GraveGainEnemyVoxels.fracture === 'function') window.GraveGainEnemyVoxels.fracture(e, this.scene, dmg, null, 'blast', { x, y: 12, z: y });
                     e.kx = (e.x - x) * 1.5;
                     e.ky = (e.y - y) * 1.5;
+                    if (typeof e.applyStatus === 'function') {
+                        e.applyStatus('staggered', e.isBoss ? 0.3 : 0.5);
+                    }
                     this.combatText.spawnText(e.x, 20, e.y, `${Math.round(dmg)}`, 'crit');
                     this.vfx.spawnSparks(e.x, e.y, type === 'nature' ? 0x4cff7f : 0xff4c4c, 15);
                 }
@@ -1852,7 +2232,7 @@
                 if (mmpSpeeds) mmpSpeeds.style.display = 'flex';
                 if (mmhModeBadge) mmhModeBadge.textContent = '⚡ RT';
                 if (mobileStatusBar) mobileStatusBar.classList.add('hidden');
-                if (controlsHint) controlsHint.textContent = 'Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block | F Ability | Space Jump | Q Potion';
+                if (controlsHint) controlsHint.textContent = 'Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block | F Ability | Space Jump | Q Potion | T Talk · Y/N Answer';
             } else if (mode === 'chrono') {
                 if (speedGroup) speedGroup.classList.add('hidden');
                 if (turnGroup) turnGroup.classList.add('hidden');
@@ -1876,7 +2256,8 @@
                     mobileStatusBar.classList.remove('hidden');
                     if (mobileStatusText) mobileStatusText.textContent = 'YOUR TURN';
                 }
-                if (controlsHint) controlsHint.textContent = 'Turn-Based: WASD Step (1 tile) | Left-Click Attack | ⏳ Wait Turn (Space / Button) | Q Potion';
+                if (controlsHint) controlsHint.textContent = 'Turn-Based: WASD Step (1 tile) | Left-Click Attack | ⏳ Wait Turn (Space / Button) | Q Potion | J Jump | T Talk · Y/N Answer';
+                this._snapCamera = true;
                 this.turnCount = 1;
                 const turnCounter = document.getElementById('hudTurnCounter');
                 if (turnCounter) turnCounter.textContent = `Turn ${this.turnCount}`;
@@ -1933,6 +2314,42 @@
                 }
                 this.combatText.spawnText(this.player.x, 20, this.player.y, 'DEFENDING / WAITING', 'block');
                 this.audio.playSfx('block', 0.9);
+            } else if (action === 'jump') {
+                // Turn-based jump/leap: hop one tile forward with a visible
+                // arc (humans burn the jetpack for two tiles). Mid-air for
+                // the turn, so floor hazards are skipped on landing checks.
+                const cosYaw = Math.cos(this.player.yaw);
+                const sinYaw = Math.sin(this.player.yaw);
+                const jdx = -sinYaw * 48;
+                const jdy = -cosYaw * 48;
+                // Racial leaps: human jets 2 tiles, elf glides 3, dwarf and
+                // orc hop 1 tile with a heavy landing (quake vs stomp).
+                const strides = this.player.race === Race.HUMAN ? 2 : (this.player.race === Race.ELF ? 3 : 1);
+                for (let s = 0; s < strides; s++) {
+                    this.physics.moveEntityWithCollision(this.player, jdx, jdy, this.dungeon);
+                }
+                let peak = 44, dur = 0.5, label = 'LEAP!', sfx = 'swing', pitch = 1.4;
+                if (this.player.race === Race.HUMAN) { peak = 56; dur = 0.55; label = 'JETPACK LEAP!'; sfx = 'spell'; pitch = 0.9; }
+                else if (this.player.race === Race.DWARF) { peak = 60; dur = 0.55; label = 'BOULDER LEAP!'; sfx = 'hit'; pitch = 1.1; }
+                else if (this.player.race === Race.ELF) { peak = 40; dur = 0.65; label = 'GLIDE!'; pitch = 1.7; }
+                else if (this.player.race === Race.ORC) { label = 'ORC STOMP!'; sfx = 'hit'; pitch = 0.7; }
+                this.player.turnJump = { t: 0, dur, peak };
+                this.combatText.spawnText(this.player.x, 20, this.player.y, label, 'crit');
+                this.audio.playSfx(sfx, pitch);
+                if (this.player.race === Race.HUMAN && this.vfx && typeof this.vfx.spawnSparks === 'function') {
+                    this.vfx.spawnSparks(this.player.x, this.player.y, 0xffaa33, 18);
+                }
+                if (this.player.race === Race.ORC) {
+                    this.dealAoEDamage(this.player.x, this.player.y, 130, 28, 'stomp');
+                    if (this.cameraController && typeof this.cameraController.applyShake === 'function') {
+                        this.cameraController.applyShake(6);
+                    }
+                } else if (this.player.race === Race.DWARF) {
+                    this.dealAoEDamage(this.player.x, this.player.y, 90, 12, 'stomp');
+                    if (this.cameraController && typeof this.cameraController.applyShake === 'function') {
+                        this.cameraController.applyShake(4);
+                    }
+                }
             } else if (action === 'potion') {
                 this.usePotion();
             }
@@ -1957,10 +2374,10 @@
             });
             this.loot = this.loot.filter(l => !l.picked);
 
-            // Hazard checks on current tile
+            // Hazard checks on current tile (skipped mid-jump: airborne).
             const tx = Math.floor(this.player.x / 48);
             const ty = Math.floor(this.player.y / 48);
-            if (this.dungeon && this.dungeon.grid && this.dungeon.grid[tx]) {
+            if (!this.player.turnJump && this.dungeon && this.dungeon.grid && this.dungeon.grid[tx]) {
                 const cell = this.dungeon.grid[tx][ty];
                 if (cell === 3 && this.player.race !== Race.DWARF) {
                     this.player.takeDamage(12, 'poison');
@@ -2002,6 +2419,12 @@
                 // flight, stepped through the same update() the realtime
                 // loop uses so gravity, wall collision, and lifetime expiry
                 // behave identically in both modes.
+                // Turn-phase Havok: one 0.35s world step, same as projectiles.
+                try {
+                    if (window.GraveGainHavok && typeof window.GraveGainHavok.step === 'function') {
+                        window.GraveGainHavok.step(0.35);
+                    }
+                } catch (_) {}
                 this.projectiles.forEach(p => {
                     p.update(0.35, this.dungeon);
                     if (p.isPlayer) {
@@ -2030,6 +2453,13 @@
 
                     if (dist < 450 && e.state === 'idle') {
                         e.state = 'chase';
+                        // Pack alert: nearby idle packmates join the hunt.
+                        this.enemies.forEach(o => {
+                            if (o !== e && o.hp > 0 && o.state === 'idle' &&
+                                Math.hypot(o.x - e.x, o.y - e.y) < 220) {
+                                o.state = 'chase';
+                            }
+                        });
                     }
 
                     if (e.state === 'chase') {
@@ -2060,10 +2490,69 @@
                                 this.physics.moveEntityWithCollision(e, evx, evy, this.dungeon);
                             }
                         }
-                        e.group3d.position.set(e.x, 0, e.y);
+                        // One turn of status decay (physics is paused, so the
+                        // per-frame tick in enemy.update never runs here).
+                        if (e.statuses) {
+                            for (const sk in e.statuses) {
+                                if (e.statuses[sk] > 0) e.statuses[sk] = Math.max(0, e.statuses[sk] - 1);
+                            }
+                            if (e.statuses.flaming > 0) e.hp -= 8;
+                            if (e.statuses.bleeding > 0) e.hp -= 6;
+                        }
+                        // Residual knockback slides over the next turns
+                        // (kx/ky decay is also frozen while paused).
+                        if (Math.abs(e.kx) > 1 || Math.abs(e.ky) > 1) {
+                            this.physics.moveEntityWithCollision(e, e.kx * 0.35, e.ky * 0.35, this.dungeon);
+                            e.kx *= 0.4;
+                            e.ky *= 0.4;
+                        }
+                        // Mesh position eases toward logic in the per-frame
+                        // turn-based glide pass (never snap: it kills the glide
+                        // and drops terrace enemies to y=0). Face instantly.
                         e.group3d.rotation.y = -e.angle + Math.PI / 2;
                     }
                 });
+
+                // Downed bleed-out advances one turn at a time (realtime
+                // ticks it per second; physics is paused here).
+                if (this.player && this.player.downed && !this.player.isDead) {
+                    this.player.downTimer = Math.max(0, (this.player.downTimer || 30) - 5);
+                    this.combatText.spawnText(this.player.x, 26, this.player.y, 'HOLD ON!', 'player-dmg');
+                    if (this.player.downTimer <= 0) {
+                        this.player.downed = false;
+                        this.player.isDead = true;
+                        this.gameOver(false);
+                        this.isTurnProcessing = false;
+                        return;
+                    }
+                }
+
+                // Companion turn: the ally moves/attacks now so its kills
+                // resolve in the cleanup below, same phase.
+                try {
+                    if (window.SquadAllies && typeof window.SquadAllies.takeTurn === 'function') {
+                        window.SquadAllies.takeTurn(this);
+                    }
+                } catch (_) {}
+
+                // Late-turn reinforcements: a thin field draws scouts every
+                // third turn past turn 6. (Realtime gets full horde waves;
+                // turn mode trickles so tactics stay readable.)
+                if (this.turnCount >= 6 && this.turnCount % 3 === 0 && this.player && !this.player.isDead) {
+                    let aliveN = 0;
+                    this.enemies.forEach(e => { if (e.hp > 0) aliveN++; });
+                    if (aliveN < 3) {
+                        const ds = 1.0 + Math.min(this.floorIndex, 30) * 0.18;
+                        let added = 0;
+                        for (let ri = 0; ri < 2; ri++) {
+                            const spot = this.findRingSpot(280, 420);
+                            if (spot && this.spawnMobAt(spot.x, spot.y, ds, { hpMultiplier: 1, damageMultiplier: 1 })) added++;
+                        }
+                        if (added > 0) {
+                            this.combatText.spawnText(this.player.x, 26, this.player.y, 'ENEMY REINFORCEMENTS', 'damage');
+                        }
+                    }
+                }
 
                 // Clean dead enemies & drop loot
                 this.enemies.forEach(e => {
@@ -2074,6 +2563,7 @@
                         const xpGain = Math.round((e.isBoss ? 120 : 25) * difficulty.xpMultiplier * this.getMissionScaleMult());
 
                         this.gold += goldGain;
+                        this.killCredits = (this.killCredits || 0) + (e.isBoss ? 25 : (e.elite ? 5 : 2));
                         this.kills++;
                         this.player.addXp(xpGain);
                         if (window.DevDocMechanics && typeof window.DevDocMechanics.onEnemyKilled === 'function') {
@@ -2118,7 +2608,7 @@
                 this.isTurnProcessing = false;
                 this.updateHUD();
                 this.drawMinimap();
-            }, 130);
+            }, 400);
         }
 
         update(dt) {
@@ -2198,6 +2688,9 @@
                     } else if (this.input.keys['KeyF']) {
                         this.input.keys['KeyF'] = false;
                         this.executeTurnAction('ability');
+                    } else if (this.input.keys['KeyJ']) {
+                        this.input.keys['KeyJ'] = false;
+                        this.executeTurnAction('jump');
                     } else if (this.input.joystick.active && Math.hypot(this.input.joystick.x, this.input.joystick.y) > 0.6) {
                         if (!this.joyTurnDebounce) {
                             this.joyTurnDebounce = true;
@@ -2264,6 +2757,55 @@
 
                 this.player.update(effectiveDt, this.input, this.physics, this.dungeon);
 
+                // Revive channel: hold E by a downed ally (3s). Costs
+                // stamina via the blocking it forces; hits can interrupt.
+                try {
+                    const ral = window.SquadAllies && window.SquadAllies.allies[0];
+                    const allyDown = ral && (ral.downed || ral.hp <= 0);
+                    const p = this.player;
+                    if (ral && allyDown && p && !p.downed && !p.isDead) {
+                        const ad = Math.hypot(ral.x - p.x, ral.y - p.y);
+                        if (ad < 75 && this.input.keys['KeyE'] && p.stamina > 0) {
+                            p.reviving = true;
+                            ral.reviveChan = (ral.reviveChan || 0) + effectiveDt;
+                            if (Math.floor(ral.reviveChan * 2) !== ral._lastRevMsg) {
+                                ral._lastRevMsg = Math.floor(ral.reviveChan * 2);
+                                this.combatText.spawnText(ral.x, 22, ral.y, `REVIVING ${Math.min(99, Math.round(ral.reviveChan / 3 * 100))}%`, 'heal');
+                            }
+                            if (ral.reviveChan >= 3) {
+                                ral.downed = false;
+                                ral.hp = Math.round(ral.maxHp * 0.5);
+                                ral.reviveChan = 0;
+                                p.reviving = false;
+                                if (ral.mesh) ral.mesh.rotation.x = 0;
+                                this.combatText.showBanner(`✅ ${ral.name} IS BACK UP!`);
+                                this.audio.playSfx('levelup', 0.8);
+                            }
+                        } else {
+                            p.reviving = false;
+                            if (ral.reviveChan > 0) ral.reviveChan = Math.max(0, ral.reviveChan - effectiveDt);
+                            // Standing discoverability hint while in range.
+                            this._reviveHintCd = Math.max(0, (this._reviveHintCd || 0) - effectiveDt);
+                            if (ad < 75 && this._reviveHintCd <= 0) {
+                                this._reviveHintCd = 2.5;
+                                this.combatText.spawnText(ral.x, 22, ral.y, 'HOLD [E] TO REVIVE', 'heal');
+                            }
+                        }
+                    } else if (p && p.reviving) {
+                        p.reviving = false;
+                    }
+                } catch (_) { /* revive is optional garnish */ }
+
+                // Horde director: escalating waves while the field is thin.
+                // Realtime only — turn mode keeps its deliberate pacing.
+                if (!this.player.isDead && (this.gameState || 'playing') === 'playing') {
+                    this.hordeTimer -= effectiveDt;
+                    if (this.hordeTimer <= 0) {
+                        this.hordeTimer = 75 + Math.random() * 35;
+                        this.directHorde(Math.min(4 + (this.floorIndex || 0), 9));
+                    }
+                }
+
                 if (window.SquadAllies && typeof window.SquadAllies.update === 'function') {
                     window.SquadAllies.update(effectiveDt, this.player, this.enemies);
                 }
@@ -2299,6 +2841,7 @@
 
                         this.gold += goldGain;
                         this.kills++;
+                        this.killCredits = (this.killCredits || 0) + (e.isBoss ? 25 : (e.elite ? 5 : 2));
                         this.player.addXp(xpGain);
                         if (window.DevDocMechanics && typeof window.DevDocMechanics.onEnemyKilled === 'function') {
                             window.DevDocMechanics.onEnemyKilled(e, this);
@@ -2393,6 +2936,90 @@
                         this.audio.playSfx('spell', 1.3);
                     }
                 }
+            }
+
+            // Turn-based per-frame follow: the realtime block above is
+            // skipped in turn mode, so drive its time-based follow-ups here
+            // with real dt (runs in every mode, gates inside).
+            if (this.controlMode === 'turnbased' && this.player) {
+                // Camera height follows stairs instead of sticking.
+                if (typeof this.player.gy === 'number') {
+                    const fk = Math.min(1, dt * 8);
+                    this.player.yElevation += (this.player.gy - this.player.yElevation) * fk;
+                    if (Math.abs(this.player.yElevation - this.player.gy) < 0.5) this.player.yElevation = this.player.gy;
+                }
+                // Jump arc clock.
+                const tj = this.player.turnJump;
+                if (tj) {
+                    tj.t += dt;
+                    if (tj.t >= tj.dur) this.player.turnJump = null;
+                }
+                this._turnJumpArc = tj ? Math.sin(Math.PI * Math.min(1, tj.t / tj.dur)) * tj.peak : 0;
+                // Enemy mesh easing: logic moves in discrete steps, so glide
+                // each mesh toward its logic position (heights included, so
+                // terrace enemies stop dropping to y=0).
+                const ek = Math.min(1, dt * 7);
+                this.enemies.forEach(e => {
+                    if (!e.group3d || e.gone) return;
+                    if (e.dying > 0) {
+                        e.dying -= dt;
+                        const dp = Math.min(1, 1 - Math.max(0, e.dying) / 0.45);
+                        e.group3d.rotation.x = -(dp * dp) * (Math.PI / 2) * 0.92;
+                        if (e.dying <= 0) {
+                            e.gone = true;
+                            try { e.destroy(); } catch (_) {}
+                        }
+                        return;
+                    }
+                    if (e.hp <= 0) return;
+                    const g = e.group3d.position;
+                    const mx = e.x - g.x;
+                    const mz = e.y - g.z;
+                    const moved = Math.hypot(mx, mz);
+                    g.x += mx * ek;
+                    g.z += mz * ek;
+                    const egy = (typeof e.gy === 'number' ? e.gy : 0) + Math.max(0, e.altY || 0);
+                    g.y += (egy - g.y) * ek;
+                    if (e.spawnT < 1) e.spawnT = Math.min(1, e.spawnT + dt * 3.5);
+                    if (e.hitPop > 0) e.hitPop = Math.max(0, e.hitPop - dt * 6);
+                    if (e.strikeT > 0) e.strikeT = Math.max(0, e.strikeT - dt);
+                    if (e.squashT > 0) e.squashT = Math.max(0, e.squashT - dt);
+                    if (moved > 0.5) {
+                        e.walkPhase = ((e.walkPhase || 0) + moved / 9) % (Math.PI * 2);
+                        const sw = Math.sin(e.walkPhase) * 0.55;
+                        if (e.leftLeg && e.rightLeg) {
+                            e.leftLeg.rotation.x = sw * 0.65;
+                            e.rightLeg.rotation.x = -sw * 0.65;
+                        }
+                    }
+                });
+                // Companion mesh easing: takeTurn moves ally logic discretely.
+                if (window.SquadAllies && window.SquadAllies.allies) {
+                    window.SquadAllies.allies.forEach(al => {
+                        if (!al.mesh || al.gone) return;
+                        if (al.strikeT > 0) al.strikeT = Math.max(0, al.strikeT - dt);
+                        const am = al.mesh.position;
+                        am.x += (al.x - am.x) * ek;
+                        am.z += (al.y - am.z) * ek;
+                        const aagy = (typeof al.gy === 'number' ? al.gy : 0) + Math.abs(Math.sin(al.bobT || 0)) * 1.0;
+                        am.y += (aagy - am.y) * ek;
+                    });
+                }
+                // Turn-mode Havok mesh sync every frame (bodies only move
+                // on the once-per-turn step in the enemy phase below).
+                try {
+                    if (window.GraveGainHavok && typeof window.GraveGainHavok.sync === 'function') {
+                        window.GraveGainHavok.sync();
+                    }
+                } catch (_) {}
+                // Swing / recoil / trail animation runs on real time so turn
+                // attacks read the same as realtime ones.
+                if (window.FPCombatFeel && typeof window.FPCombatFeel.update === 'function' && this.camera3d) {
+                    const lowStamina = this.player && this.player.stamina < 25;
+                    window.FPCombatFeel.update(dt, this.camera3d, false, lowStamina);
+                }
+            } else {
+                this._turnJumpArc = 0;
             }
 
             // Update weapon viewmodel animation (Vermintide 2 style 3-hit combo + smooth guard)
@@ -2533,7 +3160,20 @@
                 shakeOffset.set((Math.random() * 2 - 1) * s, (Math.random() * 2 - 1) * s, (Math.random() * 2 - 1) * s);
             }
 
-            this.camera3d.position.set(this.player.x, this.player.yElevation + 20, this.player.y).add(shakeOffset);
+            // Turn-based camera: ease toward the player (steps/jumps read as
+            // motion, not cuts). Snap on floor rebuilds / mode switches.
+            const jumpArc = this._turnJumpArc || 0;
+            if (this.controlMode === 'turnbased' && !this._snapCamera) {
+                const ck = Math.min(1, dt * 10);
+                const cp = this.camera3d.position;
+                cp.x += (this.player.x - cp.x) * ck;
+                cp.z += (this.player.y - cp.z) * ck;
+                cp.y += ((this.player.yElevation + 28 + jumpArc) - cp.y) * ck;
+                cp.add(shakeOffset);
+            } else {
+                this.camera3d.position.set(this.player.x, this.player.yElevation + 28 + jumpArc, this.player.y).add(shakeOffset);
+                this._snapCamera = false;
+            }
 
             // Synchronize player lantern and flashlight
             this.playerLantern.position.copy(this.camera3d.position);
@@ -2544,6 +3184,29 @@
             this.flashlightTarget.position.copy(this.camera3d.position).add(forward.multiplyScalar(100));
 
             this.vfx.update(effectiveDt > 0 ? effectiveDt : dt * 0.1);
+            // Havok rigid bodies step + sync (skips itself while paused).
+            try {
+                if (window.GraveGainHavok && typeof window.GraveGainHavok.step === 'function') {
+                    // The player shoulders rolling barrels out of the way.
+                    // Adoption is lazy here too (WASM can still be loading
+                    // at floor build); adoptProp dedupes by mesh.
+                    if (effectiveDt > 0 && this.controlMode !== 'turnbased' && this.player && !this.player.isDead) {
+                        for (const prop of (this.props || [])) {
+                            if (!prop || prop.broken || prop.type !== 'barrel') continue;
+                            try {
+                                window.GraveGainHavok.adoptProp(this.scene, prop, 'cylinder', { r: 14, y0: 0, y1: 30 });
+                            } catch (_) {}
+                            const dx = prop.x - this.player.x, dz = prop.z - this.player.y;
+                            const d = Math.hypot(dx, dz);
+                            if (d > 0.01 && d < 34) {
+                                window.GraveGainHavok.shoveMesh(prop.group3d, dx / d * 170, dz / d * 170, 150, 14);
+                            }
+                        }
+                    }
+                    window.GraveGainHavok.step(effectiveDt);
+                    window.GraveGainHavok.sync();
+                }
+            } catch (_) {}
             if (window.LevelDecor && typeof window.LevelDecor.tick === 'function') {
                 try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1); } catch (_) {}
             }
@@ -2919,6 +3582,7 @@
                 document.getElementById('pauseScreen').classList.add('hidden');
                 this.container.classList.remove('paused');
                 this.isPaused = false;
+                try { this._syncAiBadge(); } catch (_) {}
                 // Only request pointer lock on desktop (not touch devices)
                 if (!document.body.classList.contains('touch-enabled')) {
                     requestPointerLockSafely(this.container);
@@ -2928,7 +3592,407 @@
                 this.container.classList.add('paused');
                 document.getElementById('pauseScreen').classList.remove('hidden');
                 exitPointerLockSafely();
+                try { this._syncAiBadge(); } catch (_) {}
             }
+        }
+
+        switchPauseTab(name) {
+            try {
+                document.querySelectorAll('#pauseTabs .tac-tab').forEach(b => {
+                    b.classList.toggle('active', b.dataset.ptab === name);
+                });
+                ['main', 'map', 'inventory', 'graphics', 'audio', 'store'].forEach(t => {
+                    const p = document.getElementById('pausePanel' + t[0].toUpperCase() + t.slice(1));
+                    if (p) p.classList.toggle('hidden', t !== name);
+                });
+                if (name === 'inventory') this.renderPauseBag();
+                if (name === 'store') this.renderKillStore();
+                if (name === 'graphics' || name === 'audio') this._syncPauseControls();
+            } catch (_) {}
+        }
+
+        toggleDungeonMap(force) {
+            try {
+                const ov = document.getElementById('dungeonMapOverlay');
+                if (!ov) return;
+                const open = typeof force === 'boolean' ? force : ov.classList.contains('hidden');
+                if (open) this.openDungeonMap();
+                else this.closeDungeonMap();
+            } catch (_) {}
+        }
+
+        openDungeonMap() {
+            try {
+                const ov = document.getElementById('dungeonMapOverlay');
+                if (!ov || !this.dungeon || !this.player) return;
+                this._mapFromPause = !document.getElementById('pauseScreen').classList.contains('hidden');
+                document.getElementById('pauseScreen').classList.add('hidden');
+                this._mapWasPaused = this.isPaused;
+                this.isPaused = true;
+                exitPointerLockSafely();
+                this.drawDungeonMap();
+                ov.classList.remove('hidden');
+                try { this._syncAiBadge(); } catch (_) {}
+            } catch (_) {}
+        }
+
+        closeDungeonMap() {
+            try {
+                const ov = document.getElementById('dungeonMapOverlay');
+                if (ov) ov.classList.add('hidden');
+                if (this._mapFromPause) {
+                    document.getElementById('pauseScreen').classList.remove('hidden');
+                    this.isPaused = true;
+                } else if (!this._mapWasPaused) {
+                    this.isPaused = false;
+                    if (!document.body.classList.contains('touch-enabled')) {
+                        requestPointerLockSafely(this.container);
+                    }
+                }
+                this._mapFromPause = false;
+                try { this._syncAiBadge(); } catch (_) {}
+            } catch (_) {}
+        }
+
+        drawDungeonMap() {
+            try {
+                const cv = document.getElementById('dungeonMapCanvas');
+                if (!cv || !this.dungeon || !this.player) return;
+                const ctx = cv.getContext('2d');
+                const gs = this.dungeon.gridSize;
+                const s = 640 / (gs * 48);
+                ctx.clearRect(0, 0, 640, 640);
+                ctx.fillStyle = 'rgba(0,0,0,0.6)';
+                ctx.fillRect(0, 0, 640, 640);
+                const seen = this.dungeon.visited;
+                for (let x = 0; x < gs; x++) {
+                    for (let y = 0; y < gs; y++) {
+                        if (this.dungeon.grid[x][y] === 1) continue;
+                        const idx = y * gs + x;
+                        const lv = this.dungeon.heights ? (this.dungeon.heights[idx] || 0) : 0;
+                        const lit = seen && seen[idx];
+                        ctx.fillStyle = !lit ? '#0b0f16'
+                            : lv >= 2 ? '#5b7fa6' : (lv === 1 ? '#3b5878' : '#26406b');
+                        const px = x * 48 * s, py = y * 48 * s, w = 48 * s;
+                        ctx.fillRect(px + 0.5, py + 0.5, Math.max(1, w - 1), Math.max(1, w - 1));
+                    }
+                }
+                const dot = (wx, wy, r, color, glow) => {
+                    if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 12; }
+                    ctx.fillStyle = color;
+                    ctx.beginPath();
+                    ctx.arc(wx * s, wy * s, r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                };
+                // Route first (under markers)
+                if (this.navPath && this.navPath.length > 1) {
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 3;
+                    ctx.setLineDash([8, 5]);
+                    ctx.beginPath();
+                    this.navPath.forEach((n, i) => {
+                        const mx = (n.x * 48 + 24) * s, my = (n.y * 48 + 24) * s;
+                        if (i === 0) ctx.moveTo(mx, my); else ctx.lineTo(mx, my);
+                    });
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                // Exit portal
+                const exitRoom = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                if (exitRoom) {
+                    const ex = (exitRoom.cx * 48 + 24) * s, ey = (exitRoom.cy * 48 + 24) * s;
+                    ctx.fillStyle = '#22d3ee';
+                    ctx.shadowColor = '#22d3ee';
+                    ctx.shadowBlur = 16;
+                    const d = 7;
+                    ctx.beginPath();
+                    ctx.moveTo(ex, ey - d);
+                    ctx.lineTo(ex + d, ey);
+                    ctx.lineTo(ex, ey + d);
+                    ctx.lineTo(ex - d, ey);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+                // Loot
+                this.loot.forEach(l => {
+                    if (l.picked) return;
+                    dot(l.x, l.y, 3.5, l.type === 'potion' ? '#38bdf8' : '#fbbf24');
+                });
+                // Enemies
+                this.enemies.forEach(e => {
+                    if (e.hp <= 0) return;
+                    dot(e.x, e.y, e.isBoss ? 7 : 4, e.isBoss ? '#fb923c' : '#ef4444');
+                });
+                // Ally
+                try {
+                    const al = window.SquadAllies && window.SquadAllies.allies[0];
+                    if (al && al.mesh) dot(al.x, al.y, 4, '#4ade80');
+                } catch (_) {}
+                // Player arrow
+                const px = this.player.x * s, py = this.player.y * s;
+                ctx.save();
+                ctx.translate(px, py);
+                ctx.rotate(-this.player.yaw + Math.PI / 2);
+                ctx.fillStyle = '#4ade80';
+                ctx.shadowColor = '#4ade80';
+                ctx.shadowBlur = 10;
+                ctx.beginPath();
+                ctx.moveTo(0, -9);
+                ctx.lineTo(6, 6);
+                ctx.lineTo(0, 2.5);
+                ctx.lineTo(-6, 6);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+                ctx.shadowBlur = 0;
+                const fl = document.getElementById('dungeonMapFloor');
+                if (fl) fl.textContent = '· Layer ' + this.floorIndex;
+            } catch (_) {}
+        }
+
+        _storeNavActive() {
+            // Keyboard store nav only while the pause store tab is up.
+            try {
+                if (!this.player || this.player.isDead) return false;
+                const ps = document.getElementById('pauseScreen');
+                const store = document.getElementById('pausePanelStore');
+                const mapOv = document.getElementById('dungeonMapOverlay');
+                return !!(ps && !ps.classList.contains('hidden') &&
+                    store && !store.classList.contains('hidden') &&
+                    (!mapOv || mapOv.classList.contains('hidden')));
+            } catch (_) { return false; }
+        }
+
+        toggleAutoNav() {
+            try {
+                this.autoNav = !this.autoNav;
+                const label = this.autoNav ? '🧭 NAV: ON' : '🧭 NAV: OFF';
+                const b1 = document.getElementById('btnMapNavToggle');
+                if (b1) b1.textContent = label;
+                const b2 = document.getElementById('minimapNavBtn');
+                if (b2) {
+                    b2.textContent = this.autoNav ? 'NAV ON' : 'NAV';
+                    b2.classList.toggle('active', !!this.autoNav);
+                }
+                if (!this.autoNav) { this.navPath = []; this.navTarget = null; }
+            } catch (_) {}
+        }
+
+        renderPauseBag() {
+            try {
+                const body = document.getElementById('pauseInventoryBody');
+                if (!body) return;
+                const inv = this.inventory;
+                const foods = inv && inv.foods ? Object.entries(inv.foods) : [];
+                const weapons = inv && inv.weapons ? inv.weapons : [];
+                const digest = inv && inv.digesting ? inv.digesting : [];
+                let html = '<div style="font-size:0.85rem;line-height:1.8;">';
+                html += `<div>🧪 Potions: <strong>${this.player ? this.player.potions : 0}</strong></div>`;
+                html += `<div>🍖 Food: ${foods.length ? foods.map(([id, n]) => `${id}×${n}`).join(', ') : 'none'}</div>`;
+                html += `<div>🎒 Spare weapons: <strong>${weapons.length}</strong></div>`;
+                html += `<div>⏳ Digesting: ${digest.length ? digest.map(d => d.name).join(', ') : '—'}</div>`;
+                html += '</div>';
+                body.innerHTML = html;
+            } catch (_) {}
+        }
+
+        _syncPauseControls() {
+            try {
+                const get = (id) => document.getElementById(id);
+                const set = (id, v) => {
+                    const el = get(id);
+                    if (!el) return;
+                    if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
+                };
+                set('pauseGraphicsPreset', (this.gfxPreset && this.gfxPreset.name) || 'balanced');
+                const cs = get('settingsCameraShake');
+                if (cs) set('pauseCameraShake', cs.checked);
+                const dl = get('settingsDynamicLights');
+                if (dl) set('pauseDynamicLights', dl.checked);
+                set('pauseWeaponTrails', this._trailsOn !== false);
+                const mv = get('settingsMasterVol');
+                set('pauseMasterVol', mv ? mv.value : 80);
+                const pvv = get('pauseVolVal');
+                if (pvv) pvv.textContent = get('pauseMasterVol') ? get('pauseMasterVol').value : 80;
+                set('pauseMusicVol', Math.round((this.audio && this.audio.musicVolume !== undefined ? this.audio.musicVolume : 0.5) * 100));
+                const pmv = get('pauseMusicVal');
+                if (pmv) pmv.textContent = get('pauseMusicVol') ? get('pauseMusicVol').value : 50;
+                set('pauseMute', !!(this.audio && this.audio.muted));
+            } catch (_) {}
+        }
+
+        killStoreItems() {
+            return [
+                { id: 'potion', short: 'Field Potion', name: '🧪 Field Potion (+1)', cost: 30, desc: '+1 potion (max 5)' },
+                { id: 'rations', short: 'Iron Rations', name: '🍖 Iron Rations (+40 temp HP)', cost: 60, desc: '+40 temporary HP now' },
+                { id: 'heal', short: 'Full Heal', name: '💚 Full Heal', cost: 80, desc: 'restore HP to full' },
+                { id: 'vitality', short: 'Vitality Tonic', name: '❤️ Vitality Tonic (+10 max HP)', cost: 150, desc: '+10 max HP, heal 10' }
+            ];
+        }
+
+        openKillStore() {
+            // Humans-only mid-run vendor. Pause already released the mouse.
+            if (!this.player || this.player.isDead) return false;
+            if (String(this.player.race || '').toLowerCase() !== 'human') {
+                this.combatText.showBanner('💀 KILL CREDITS: HUMANS ONLY');
+                this.audio.playSfx('block', 0.7);
+                return false;
+            }
+            this._storeSel = 0;
+            this.switchPauseTab('store');
+            return true;
+        }
+
+        renderKillStore() {
+            try {
+                const body = document.getElementById('pauseStoreBody');
+                if (!body) return;
+                const credits = this.killCredits || 0;
+                const items = this.killStoreItems();
+                if (typeof this._storeSel !== 'number') this._storeSel = 0;
+                this._storeSel = Math.max(0, Math.min(items.length - 1, this._storeSel));
+                let html = `<div style="font-size:0.85rem;margin-bottom:8px;">💀 Kill Credits: <strong style="color:#fbbf24;">${credits}</strong> <span style="color:#9aa3b2;">(+2/kill · +5 elite · +25 boss)</span></div>`;
+                html += '<div style="display:flex;flex-direction:column;gap:6px;">';
+                items.forEach((it, i) => {
+                    const sel = i === this._storeSel;
+                    html += `<button type="button" data-store-idx="${i}" style="text-align:left;padding:8px 10px;border-radius:8px;border:1px solid ${sel ? '#fbbf24' : '#4a3f31'};background:${sel ? 'rgba(251,191,36,0.12)' : 'rgba(0,0,0,0.4)'};color:#e5dfd3;font-family:Georgia,serif;cursor:pointer;">${sel ? '▶ ' : ''}${it.name} — <strong style="color:#fbbf24;">${it.cost}cr</strong><br><span style="font-size:0.75rem;color:#9aa3b2;">${it.desc}</span></button>`;
+                });
+                html += '</div><p style="font-size:0.75rem;color:#9aa3b2;margin-top:8px;">Click to buy · ↑/↓ + Enter to buy · humans only</p>';
+                body.innerHTML = html;
+                body.querySelectorAll('[data-store-idx]').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this._storeSel = parseInt(btn.dataset.storeIdx, 10) || 0;
+                        this.buyKillItem(this._storeSel);
+                    });
+                });
+            } catch (_) {}
+        }
+
+        buyKillItem(i) {
+            try {
+                const items = this.killStoreItems();
+                const it = items[i];
+                if (!it || !this.player || this.player.isDead) return false;
+                if (String(this.player.race || '').toLowerCase() !== 'human') return false;
+                const credits = this.killCredits || 0;
+                if (credits < it.cost) {
+                    this.combatText.spawnText(this.player.x, 22, this.player.y, 'NOT ENOUGH CREDITS', 'damage');
+                    this.audio.playSfx('block', 0.7);
+                    return false;
+                }
+                let ok = false;
+                if (it.id === 'potion') {
+                    if ((this.player.potions || 0) >= 5) {
+                        this.combatText.spawnText(this.player.x, 22, this.player.y, 'POTIONS FULL', 'damage');
+                        return false;
+                    }
+                    this.player.potions = (this.player.potions || 0) + 1;
+                    ok = true;
+                } else if (it.id === 'rations') {
+                    if (typeof this.player.addTempHp === 'function') this.player.addTempHp(40);
+                    ok = true;
+                } else if (it.id === 'heal') {
+                    this.player.hp = this.player.maxHp;
+                    ok = true;
+                } else if (it.id === 'vitality') {
+                    this.player.maxHp = (this.player.maxHp || 100) + 10;
+                    this.player.hp = Math.min(this.player.maxHp, (this.player.hp || 0) + 10);
+                    ok = true;
+                }
+                if (ok) {
+                    this.killCredits = credits - it.cost;
+                    if (typeof this.buzz === 'function') this.buzz(20);
+                    this.audio.playSfx('loot', 1.2);
+                    this.combatText.spawnText(this.player.x, 22, this.player.y, `BOUGHT ${it.short}`, 'heal');
+                    this.updateHUD();
+                    this.renderKillStore();
+                }
+                return ok;
+            } catch (_) { return false; }
+        }
+
+        _wirePauseMenu() {
+            try {
+                document.querySelectorAll('#pauseTabs .tac-tab').forEach(btn => {
+                    btn.addEventListener('click', () => this.switchPauseTab(btn.dataset.ptab));
+                });
+                const on = (id, fn) => {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('click', fn);
+                };
+                on('btnPauseMap', () => this.openDungeonMap());
+                on('btnPauseMapOpen', () => this.openDungeonMap());
+                on('btnMapClose', () => this.closeDungeonMap());
+                on('btnMapNavToggle', () => this.toggleAutoNav());
+                on('minimapNavBtn', () => this.toggleAutoNav());
+                // Radar tap = fullscreen map (mobile M key).
+                try {
+                    const mm = document.getElementById('minimapContainer');
+                    if (mm && !mm.dataset.mapTap) {
+                        mm.dataset.mapTap = '1';
+                        mm.style.cursor = 'pointer';
+                        // The HUD parent disables pointer events so the 3D
+                        // canvas keeps receiving touches; opt back in.
+                        mm.style.pointerEvents = 'auto';
+                        mm.addEventListener('pointerdown', (e) => {
+                            try {
+                                if (e && e.target && e.target.closest && e.target.closest('#minimapNavBtn')) return;
+                            } catch (_) {}
+                            if (window.GraveGainGame && typeof window.GraveGainGame.toggleDungeonMap === 'function') {
+                                window.GraveGainGame.toggleDungeonMap();
+                            }
+                        });
+                    }
+                } catch (_) {}
+                on('btnPauseStore', () => this.openKillStore());
+                on('btnPauseInventoryOpen', () => {
+                    try {
+                        document.getElementById('pauseScreen').classList.add('hidden');
+                        this.isPaused = false;
+                        if (this.inventory && typeof this.inventory.toggle === 'function') {
+                            this.inventory.toggle(true);
+                        }
+                    } catch (_) {}
+                });
+                const chg = (id, fn) => {
+                    const el = document.getElementById(id);
+                    if (el) el.addEventListener('change', () => fn(el));
+                };
+                chg('pauseGraphicsPreset', (el) => {
+                    const main = document.getElementById('settingsGraphicsPreset');
+                    if (main) main.value = el.value;
+                    try { this.applyGraphicsPreset(el.value); } catch (_) {}
+                    try { if (typeof this.saveSave === 'function') this.saveSave(); } catch (_) {}
+                });
+                chg('pauseCameraShake', (el) => {
+                    const main = document.getElementById('settingsCameraShake');
+                    if (main) main.checked = el.checked;
+                });
+                chg('pauseDynamicLights', (el) => {
+                    const main = document.getElementById('settingsDynamicLights');
+                    if (main) main.checked = el.checked;
+                });
+                chg('pauseWeaponTrails', (el) => { this._trailsOn = el.checked; });
+                chg('pauseMasterVol', (el) => {
+                    const main = document.getElementById('settingsMasterVol');
+                    if (main) main.value = el.value;
+                    if (this.audio) this.audio.masterVolume = (parseFloat(el.value) || 80) / 100;
+                    const lbl = document.getElementById('pauseVolVal');
+                    if (lbl) lbl.textContent = el.value;
+                    try { if (typeof this.saveSave === 'function') this.saveSave(); } catch (_) {}
+                });
+                chg('pauseMusicVol', (el) => {
+                    if (this.audio) this.audio.musicVolume = (parseFloat(el.value) || 50) / 100;
+                    const lbl = document.getElementById('pauseMusicVal');
+                    if (lbl) lbl.textContent = el.value;
+                });
+                chg('pauseMute', (el) => {
+                    if (this.audio && typeof this.audio.setMuted === 'function') this.audio.setMuted(el.checked);
+                    else if (this.audio) this.audio.muted = !!el.checked;
+                });
+            } catch (_) {}
         }
 
         gameOver(victory = false) {
@@ -2942,6 +4006,17 @@
             this.isPaused = true;
             document.getElementById('gameMain').classList.add('hidden');
             document.getElementById('gameOverScreen').classList.remove('hidden');
+            // Stand the AI pilot down and hide its badge with the run.
+            try {
+                this.aiSpectator = false;
+                const btn = document.getElementById('btnAiSpectator');
+                if (btn) {
+                    btn.textContent = '🤖 AI Spectator [V]';
+                    btn.style.borderColor = 'rgba(56,189,248,0.45)';
+                    btn.style.background = 'rgba(12,10,24,0.88)';
+                }
+                this._syncAiBadge();
+            } catch (_) {}
 
             document.getElementById('gameOverTitle').textContent = victory ? 'RUN COMPLETED' : 'RUN TERMINATED';
             document.getElementById('gameOverSub').textContent = victory ? 'Extraction beacon established' : 'Vitals flatlined';
@@ -3251,6 +4326,9 @@
             // Pause & Return Buttons
             document.getElementById('btnPause').addEventListener('click', () => this.togglePause());
             document.getElementById('btnResume').addEventListener('click', () => this.togglePause());
+
+            // Pause-menu tabs, fullscreen map, store/inventory panels, mirrors.
+            this._wirePauseMenu();
             document.getElementById('btnAbandon').addEventListener('click', () => {
                 this.isPaused = false;
                 this.clearDungeon();

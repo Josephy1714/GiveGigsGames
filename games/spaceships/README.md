@@ -80,6 +80,6 @@ A 3D arcade-sim starfighter, exploration, and pilot career sandbox built with **
 - `fx-manager.js` — Particle explosions, thruster plumes, shield impacts, tractor beams, flare bursts, fireworks, and floating world text.
 - `sound-system.js` — Procedural Web Audio synthesizer (lasers, explosions, missiles, ion blasts, flares, docking chimes, engine hum, rover jump jets).
 - `celestial-effects.js` & `cosmic-backdrop.js` — Nebulae, starfield backdrop, and celestial visual shaders.
-- `mobile-controls.js` — Responsive virtual joystick and context-sensitive space/surface action buttons.
+- `mobile-controls.js` — Touch pad (stick + turret drag + ordnance), move-the-phone tilt steering, and a flight cluster (throttle, brake, camera, pause).
 - `tutorial-system.js` — Starfleet Academy 10-mission interactive training system with voice synthesis and step validation.
 - `parts/` — Modular Three.js geometry builders (`hulls.js`, `wings.js`, `cockpits.js`, `thrusters.js`, `weapons.js`, `details.js`, and 20 `parts/stations/*.js` modules).

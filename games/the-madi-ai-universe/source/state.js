@@ -1,4 +1,11 @@
-// The MADI AI Universe - Three.js Interactive Hub
+// The MADI AI Universe - source/state.js (module doc)
+// Role: shared mutable state for the original hub prototype — the THREE
+// scene/camera/renderer handles, the wireframe core globe, the region list,
+// and the tooltip element. Bootstraps via init() and publishes the standard
+// window.gameState / window.game handles for the harness.
+// NOTE: design reference only. The shipped runtime state lives in game.js
+// (orbital defense: integrity/score/combo/waves) and dlc-systems.js; this
+// file's 4-region hub shape predates the 6-sector SECTOR_MODS table there.
 
 let scene, camera, renderer;
 

@@ -1,0 +1,29 @@
+{
+  "name": "GraveGain 3DA — Dark Fantasy Action RPG",
+  "short_name": "GraveGain 3DA",
+  "description": "Dark fantasy action RPG in 3D: realtime, turn-based and chrono combat, companion, hordes, bosses.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0612",
+  "theme_color": "#0a0612",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

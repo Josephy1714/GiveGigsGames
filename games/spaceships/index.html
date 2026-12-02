@@ -124,6 +124,18 @@
         .launch-button:focus-visible { outline: 2px solid #baf3ff; outline-offset: 4px; }
         .launch-button:disabled { opacity: .65; cursor: wait; }
         .launch-button.secondary { background: rgba(4, 15, 28, .82); color: #d8f7ff; border-color: rgba(141,229,245,.55); box-shadow: none; }
+        #campaign-creation { margin-top: 18px; }
+        #campaign-creation h2 { color: #f5faff; font: 800 1.4rem var(--font-display); margin: 0 0 4px; }
+        .launch-card.campaign-open #launch-default { display: none; }
+        .origin-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+        .origin-card { text-align: left; background: rgba(4, 15, 28, .82); color: #d8f7ff; border: 1px solid rgba(141,229,245,.35); border-radius: 10px; padding: 12px; cursor: pointer; font: inherit; }
+        .origin-card:hover { border-color: rgba(141,229,245,.8); }
+        .origin-card.selected { border-color: #f8b544; box-shadow: 0 0 16px rgba(248,181,68,.35); }
+        .origin-card b { display: block; font-size: .95rem; }
+        .origin-badge { display: inline-block; font-size: .65rem; letter-spacing: .1em; padding: 2px 8px; border-radius: 999px; margin: 6px 0; background: rgba(141,229,245,.15); }
+        .origin-card small { display: block; color: #9db4c6; line-height: 1.45; margin-top: 6px; }
+        #campaign-preview:not(:empty) { color: #ffe29f; margin: 0 0 4px; }
+        @media (max-width: 760px) { .origin-cards { grid-template-columns: 1fr; } }
         #launch-status:not(:empty) { margin-top: 12px; color: #d9e6f1; }
         @media (max-width: 760px) {
             #launch-screen {
@@ -517,12 +529,42 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
 
     <section class="launch-screen" id="launch-screen" aria-labelledby="launch-title">
         <div class="launch-card">
-            <div class="launch-eyebrow">Outpost Alpha</div>
-            <h1 id="launch-title">Starship Simulator</h1>
-            <p class="launch-intro">Pick a mission at the station, then undock and fly your ship.</p>
-            <div class="launch-actions">
-                <button class="launch-button" id="btn-launch-flight" type="button" disabled>Begin Flight</button>
-                <button class="launch-button secondary launch-academy-btn" id="btn-launch-academy" type="button" disabled>Practice Flying</button>
+            <div id="launch-default">
+                <div class="launch-eyebrow">Outpost Alpha</div>
+                <h1 id="launch-title">Starship Simulator</h1>
+                <p class="launch-intro">Pick a mission at the station, then undock and fly your ship.</p>
+                <div class="launch-actions">
+                    <button class="launch-button" id="btn-launch-campaign" type="button" disabled>🚀 Start Campaign</button>
+                    <button class="launch-button secondary" id="btn-launch-flight" type="button" disabled>Begin Flight</button>
+                    <button class="launch-button secondary launch-academy-btn" id="btn-launch-academy" type="button" disabled>Practice Flying</button>
+                </div>
+            </div>
+            <div id="campaign-creation" hidden>
+                <div class="launch-eyebrow">New Pilot</div>
+                <h2>Choose Your Origin</h2>
+                <p class="launch-intro">Character creation, step one. Your origin sets starting credits, contacts, and holdings.</p>
+                <div class="origin-cards">
+                    <button class="origin-card" data-origin="poor" type="button">
+                        <b>Weak Start</b>
+                        <span class="origin-badge">HARD</span>
+                        <small>~500–3,000 CR · no holdings. Dockside mechanic. Every credit earned the hard way.</small>
+                    </button>
+                    <button class="origin-card" data-origin="middle" type="button">
+                        <b>Standard Start</b>
+                        <span class="origin-badge">INTENDED</span>
+                        <small>~28,000–118,000 CR · shuttle share. Trade-school navigator with a family skiff.</small>
+                    </button>
+                    <button class="origin-card" data-origin="rich" type="button">
+                        <b>Born Rich</b>
+                        <span class="origin-badge">RELAXED</span>
+                        <small>45M–125M CR · yacht, estate, crew. Interplanetary dynasty. Start at the top.</small>
+                    </button>
+                </div>
+                <p id="campaign-preview" role="status"></p>
+                <div class="launch-actions">
+                    <button class="launch-button" id="btn-campaign-launch" type="button" disabled>Launch Campaign</button>
+                    <button class="launch-button secondary" id="btn-campaign-back" type="button">Back</button>
+                </div>
             </div>
             <p id="launch-status" role="status"></p>
         </div>
@@ -628,6 +670,43 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 });
             }
             document.getElementById('btn-launch-flight').addEventListener('click', () => {
+                launchScreen.classList.add('is-dismissed');
+                window.spaceGameCore?.onLaunchFlight?.();
+                document.getElementById('starfield').focus({ preventScroll: true });
+            });
+            // Campaign creation: pick an origin, then launch with it.
+            const launchCard = launchScreen.querySelector('.launch-card');
+            const creation = document.getElementById('campaign-creation');
+            const preview = document.getElementById('campaign-preview');
+            const campaignLaunch = document.getElementById('btn-campaign-launch');
+            let campaignOrigin = null;
+            document.getElementById('btn-launch-campaign')?.addEventListener('click', () => {
+                const core = window.spaceGameCore;
+                if (core?.hasPlanetaryProgress?.()) {
+                    if (!window.confirm('Start a new campaign? This resets credits, ships, holdings, and planetary records.')) return;
+                }
+                launchCard?.classList.add('campaign-open');
+                if (creation) creation.hidden = false;
+            });
+            document.getElementById('btn-campaign-back')?.addEventListener('click', () => {
+                launchCard?.classList.remove('campaign-open');
+                if (creation) creation.hidden = true;
+            });
+            creation?.querySelectorAll('.origin-card').forEach(card => {
+                card.addEventListener('click', () => {
+                    creation.querySelectorAll('.origin-card').forEach(c => c.classList.remove('selected'));
+                    card.classList.add('selected');
+                    campaignOrigin = card.dataset.origin;
+                    const core = window.spaceGameCore;
+                    if (!core) return;
+                    core.beginNewPilotLife(true);
+                    core.startPilotLife(campaignOrigin, { freshCampaign: true });
+                    if (preview) preview.textContent = `${core.pilotLife.name} · ${core.pilotLife.background} · Starting credits: ${Math.floor(core.credits).toLocaleString()} CR`;
+                    if (campaignLaunch) campaignLaunch.disabled = false;
+                });
+            });
+            campaignLaunch?.addEventListener('click', () => {
+                if (!campaignOrigin) return;
                 launchScreen.classList.add('is-dismissed');
                 window.spaceGameCore?.onLaunchFlight?.();
                 document.getElementById('starfield').focus({ preventScroll: true });

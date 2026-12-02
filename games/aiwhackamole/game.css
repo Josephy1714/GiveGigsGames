@@ -456,3 +456,5 @@
 }
 /* Title keyart backdrop under a dark gradient so the card stays readable. */
 #TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
+/* The 3D mallet is the pointer now: hide the old cleaver cursor over the canvas. */
+#TEMPLATE-4weird-gameCanvas,#TEMPLATE-4weird-gameCanvas:active{cursor:none}

@@ -131,6 +131,17 @@
             hood.position.y = headY + 0.5 * s;
             group.add(hood);
         }
+        // Eyes: the dynamic face. Mood poses scale/tint them (see setFace).
+        const eyeMat = new THREE.MeshStandardMaterial({ color: 0x14100c, roughness: 0.35 });
+        const eyeGeo = new THREE.SphereGeometry(0.85 * s, 8, 6);
+        const eyeL = new THREE.Mesh(eyeGeo, eyeMat.clone());
+        eyeL.position.set(-2.1 * s, headY + 0.6 * s, 4.3 * s);
+        const eyeR = new THREE.Mesh(eyeGeo, eyeMat.clone());
+        eyeR.position.set(2.1 * s, headY + 0.6 * s, 4.3 * s);
+        group.add(eyeL);
+        group.add(eyeR);
+        group.userData.eyes = [eyeL, eyeR];
+        group.userData.eyeBaseY = headY + 0.6 * s;
         return group;
     }
 
@@ -189,6 +200,37 @@
                 cd: 0,
                 healCd: 0,
                 mesh: group,
+                faceMood: 'idle',
+                setFace: function (mood) {
+                    // Dynamic facial expression: mood poses the eyes
+                    // (scale + glow tint + lid droop). Cheap, readable.
+                    try {
+                        this.faceMood = mood;
+                        const eyes = this.mesh && this.mesh.userData && this.mesh.userData.eyes;
+                        if (!eyes) return;
+                        const baseY = (this.mesh.userData.eyeBaseY !== undefined)
+                            ? this.mesh.userData.eyeBaseY : eyes[0].position.y;
+                        const poses = {
+                            happy:    { sx: 1.1, sy: 1.3,  glow: 0x664d00, dy: 0 },
+                            angry:    { sx: 1.2, sy: 0.45, glow: 0x7f1d1d, dy: 0.5 },
+                            sad:      { sx: 1.0, sy: 0.8,  glow: 0x1e3a5f, dy: -0.9 },
+                            damaged:  { sx: 1.0, sy: 0.35, glow: 0x7f1d1d, dy: -0.3 },
+                            combat:   { sx: 1.15, sy: 0.9, glow: 0x7c2d12, dy: 0.2 },
+                            bored:    { sx: 1.0, sy: 0.5,  glow: 0x000000, dy: -0.2 },
+                            following:{ sx: 1.0, sy: 1.0,  glow: 0x000000, dy: 0 },
+                            idle:     { sx: 1.0, sy: 1.0,  glow: 0x000000, dy: 0 }
+                        };
+                        const pose = poses[mood] || poses.idle;
+                        for (const eye of eyes) {
+                            eye.scale.set(pose.sx, pose.sy, 1);
+                            eye.position.y = baseY + pose.dy;
+                            if (eye.material && eye.material.emissive) {
+                                eye.material.emissive.setHex(pose.glow);
+                                eye.material.emissiveIntensity = pose.glow ? 1.2 : 0;
+                            }
+                        }
+                    } catch (_) {}
+                },
                 takeDamage: function (dmg) {
                     if (this.downed || this.hp <= 0) return;
                     this.hp = Math.max(0, this.hp - dmg);
@@ -304,6 +346,34 @@
                 if (typeof player.addTempHp === 'function') player.addTempHp(8);
             }
 
+            // Priority one: a downed player gets rescued. Channel 3s at
+            // their side (interrupted by distance); fighting can wait.
+            const needRescue = !!(player.downed && !player.isDead && !a.downed && a.hp > 0);
+            if (needRescue) {
+                const pd = Math.hypot(player.x - ax, player.y - az);
+                if (pd <= 55) {
+                    a.revivePlayerChan = (a.revivePlayerChan || 0) + dt;
+                    if (Math.floor(a.revivePlayerChan * 2) !== a._lastRescueMsg) {
+                        a._lastRescueMsg = Math.floor(a.revivePlayerChan * 2);
+                        const game = window.GraveGainGame;
+                        if (game && game.combatText) game.combatText.spawnText(ax, 22, az, 'REVIVING YOU...', 'heal');
+                    }
+                    if (a.revivePlayerChan >= 3) {
+                        a.revivePlayerChan = 0;
+                        player.downed = false;
+                        player.downTimer = 0;
+                        player.hp = Math.max(player.hp, Math.round(player.maxHp * 0.3));
+                        const game2 = window.GraveGainGame;
+                        if (game2) {
+                            if (game2.combatText) game2.combatText.showBanner('✅ YOUR COMPANION GOT YOU UP!');
+                            if (game2.audio) game2.audio.playSfx('levelup', 0.8);
+                        }
+                    }
+                    return;
+                }
+                a.revivePlayerChan = Math.max(0, (a.revivePlayerChan || 0) - dt);
+            }
+
             let target = null;
             let bestD = 280;
             if (enemies && enemies.length) {
@@ -315,8 +385,8 @@
                 }
             }
 
-            const destX = target ? target.x : (player.x - 48);
-            const destZ = target ? target.y : (player.y + 32);
+            const destX = needRescue ? player.x : (target ? target.x : (player.x - 48));
+            const destZ = needRescue ? player.y : (target ? target.y : (player.y + 32));
             const dx = destX - ax;
             const dz = destZ - az;
             const dist = Math.hypot(dx, dz);
@@ -354,6 +424,128 @@
 
             const bar = document.getElementById('gg-ally-hp-0');
             if (bar) bar.style.width = `${Math.max(0, (a.hp / a.maxHp) * 100)}%`;
+        },
+
+        takeTurn(game) {
+            // Turn-based ally turn: runs inside the enemy phase so the mode
+            // keeps its 2-person feel. Moves logic discretely; the game
+            // loop eases the mesh toward it like any other turnbased mover.
+            if (!this.allies.length || !game || !game.player) return;
+            const a = this.allies[0];
+            const player = game.player;
+            if (player.isDead) return;
+            // Revive: stand next to the downed ally for 2 turns.
+            if (a.downed || a.hp <= 0) {
+                const pd = Math.hypot(player.x - a.x, player.y - a.y);
+                if (pd < 70) {
+                    a.reviveT = (a.reviveT || 0) + 1;
+                    if (game.combatText) game.combatText.spawnText(a.x, 22, a.y, `REVIVING ${a.reviveT}/2`, 'heal');
+                    if (a.reviveT >= 2) {
+                        a.downed = false;
+                        a.hp = Math.round(a.maxHp * 0.5);
+                        a.reviveT = 0;
+                        if (a.mesh) a.mesh.rotation.x = 0;
+                        if (game.combatText) game.combatText.showBanner(`✅ ${a.name} IS BACK UP!`);
+                    }
+                } else {
+                    a.reviveT = 0;
+                }
+                return;
+            }
+            // Downed player rescue: come to their side, 2 adjacent turns
+            // to get them up (bleed-out ticks 5/turn below, so hurry).
+            if (player.downed && !player.isDead && !a.downed && a.hp > 0) {
+                const pdx = player.x - a.x;
+                const pdz = player.y - a.y;
+                const pdist = Math.hypot(pdx, pdz);
+                if (pdist > 60 && pdist > 0.001) {
+                    const step = Math.min(110, pdist);
+                    const mvx = (pdx / pdist) * step;
+                    const mvz = (pdz / pdist) * step;
+                    if (game.physics && game.dungeon) {
+                        game.physics.moveEntityWithCollision(a, mvx, mvz, game.dungeon);
+                    } else {
+                        a.x += mvx;
+                        a.y += mvz;
+                    }
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        if (game.dungeon && PC && PC.groundHeightAt) a.gy = PC.groundHeightAt(game.dungeon, a.x, a.y) || 0;
+                    } catch (_) {}
+                    a.bobT = (a.bobT || 0) + 2.2;
+                    if (a.mesh) a.mesh.rotation.y = Math.atan2(pdx, pdz);
+                    return;
+                }
+                a.revivePlayerT = (a.revivePlayerT || 0) + 1;
+                if (game.combatText) game.combatText.spawnText(a.x, 22, a.y, `REVIVING YOU ${a.revivePlayerT}/2`, 'heal');
+                if (a.revivePlayerT >= 2) {
+                    a.revivePlayerT = 0;
+                    player.downed = false;
+                    player.downTimer = 0;
+                    player.hp = Math.max(player.hp, Math.round(player.maxHp * 0.3));
+                    if (game.combatText) game.combatText.showBanner('✅ YOUR COMPANION GOT YOU UP!');
+                    if (game.audio) game.audio.playSfx('levelup', 0.8);
+                }
+                return;
+            }
+            // Support synergy every turn when nearby.
+            if (a.classId === 'support' && Math.hypot(player.x - a.x, player.y - a.y) < 160) {
+                if (typeof player.addTempHp === 'function') player.addTempHp(8);
+            }
+            let target = null;
+            let bestD = 280;
+            const enemies = game.enemies || [];
+            for (let i = 0; i < enemies.length; i++) {
+                const en = enemies[i];
+                if (!en || en.hp <= 0) continue;
+                const d = Math.hypot(en.x - a.x, en.y - a.y);
+                if (d < bestD) { bestD = d; target = en; }
+            }
+            const destX = target ? target.x : (player.x - 48);
+            const destZ = target ? target.y : (player.y + 32);
+            const dx = destX - a.x;
+            const dz = destZ - a.y;
+            const dist = Math.hypot(dx, dz);
+            const stride = 110;
+            let stepped = 0;
+            if (dist > Math.max(34, a.range * 0.7) && dist > 0.001) {
+                const step = Math.min(stride, dist);
+                const mvx = (dx / dist) * step;
+                const mvz = (dz / dist) * step;
+                if (game.physics && game.dungeon) {
+                    game.physics.moveEntityWithCollision(a, mvx, mvz, game.dungeon);
+                } else {
+                    a.x += mvx;
+                    a.y += mvz;
+                }
+                stepped = step;
+            }
+            a.bobT = (a.bobT || 0) + (stepped > 1 ? 2.2 : 0.9);
+            if (a.mesh) a.mesh.rotation.y = Math.atan2(dx, dz);
+            try {
+                const PC = window.GraveGainPhysicsController;
+                if (game.dungeon && PC && PC.groundHeightAt) a.gy = PC.groundHeightAt(game.dungeon, a.x, a.y) || 0;
+            } catch (_) {}
+            if (target && target.hp > 0 && Math.hypot(target.x - a.x, target.y - a.y) <= a.range) {
+                a.strikeT = 0.22;
+                target.hp -= a.dmg;
+                if (typeof target.hitPop !== 'undefined') target.hitPop = 1;
+                if (typeof target.applyStatus === 'function') {
+                    if (a.classId === 'dps') target.applyStatus('bleeding', 3.0);
+                    else if (a.classId === 'tank') target.applyStatus('staggered', 0.8);
+                    else if (a.classId === 'mage') target.applyStatus(Math.random() < 0.5 ? 'flaming' : 'confused', 3.0);
+                }
+                if (game.combatText) game.combatText.spawnText(a.x, 22, a.y, `${a.name} HITS ${Math.round(a.dmg)}`, 'damage');
+            }
+            a.cd = 0;
+            // Voice tick in turn mode (realtime drives it via the patched
+            // update; physics is paused here). Three "seconds" a turn keeps
+            // barks and moods alive without chattering every turn.
+            try {
+                if (window.CompanionVoice && typeof window.CompanionVoice.tick === 'function') {
+                    window.CompanionVoice.tick(3, game.player, game.enemies);
+                }
+            } catch (_) {}
         },
 
         clear(scene) {

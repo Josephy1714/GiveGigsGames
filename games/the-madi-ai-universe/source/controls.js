@@ -1,5 +1,12 @@
 
 
+// The MADI AI Universe - source/controls.js (module doc)
+// Role: hub-prototype pointer input. onMouseMove() raycasts via
+// getIntersectedRegion(), highlights the hovered island (white + 1.2x scale)
+// and narrates it in #map-tooltip; onClick() warps to the island URL via
+// window.top.location.assign. onWindowResize() refits camera aspect +
+// renderer size to the canvas box (also called by the fullscreen patch in
+// state.js and the F-key/fullscreen handler in index.html).
 function onMouseMove(event) {
     const intersected = getIntersectedRegion(event);
 

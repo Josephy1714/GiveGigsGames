@@ -1,5 +1,11 @@
 
 
+// The MADI AI Universe - source/rendering.js (module doc)
+// Role: hub-prototype frame loop. animate() re-queues via
+// requestAnimationFrame, spins the core globe, bobs/rotates the sector
+// islands on a sine hover, and renders. No allocation per frame; the shipped
+// game.js loop adds delta-time movement, particles, pools, and reduced-motion
+// handling (prefersReducedMotion skips screen shake) on top of this shape.
 function animate() {
     requestAnimationFrame(animate);
 

@@ -54,29 +54,31 @@
             if (this.impactFlash && this.impactFlash.parent) {
                 try { this.impactFlash.parent.remove(this.impactFlash); } catch (_) {}
             }
-            // Layered swing trail: wide soft sheet + narrow hot core streak.
+            // Layered swing trail: narrow steel-blue sheet + thin hot core
+            // streak. Kept small and dim so additive blending reads as a
+            // glint, not a white flag.
             const trail = new THREE.Mesh(
-                new THREE.PlaneGeometry(3.2, 10.5),
+                new THREE.PlaneGeometry(0.55, 2.6),
                 new THREE.MeshBasicMaterial({
-                    color: 0x38bdf8, transparent: true, opacity: 0,
+                    color: 0x2563eb, transparent: true, opacity: 0,
                     side: THREE.DoubleSide, depthWrite: false,
                     blending: THREE.AdditiveBlending
                 })
             );
-            trail.position.set(1.2, -0.6, -7.5);
-            trail.rotation.set(0.15, -0.25, 0.35);
+            trail.position.set(1.6, -0.9, -8.5);
+            trail.rotation.set(0.15, -0.25, 0.9);
             adopted.add(trail);
             this.trailMesh = trail;
             const core = new THREE.Mesh(
-                new THREE.PlaneGeometry(1.1, 9.0),
+                new THREE.PlaneGeometry(0.32, 2.0),
                 new THREE.MeshBasicMaterial({
-                    color: 0xf0f9ff, transparent: true, opacity: 0,
+                    color: 0xbae6fd, transparent: true, opacity: 0,
                     side: THREE.DoubleSide, depthWrite: false,
                     blending: THREE.AdditiveBlending
                 })
             );
-            core.position.set(1.35, -0.55, -7.7);
-            core.rotation.set(0.15, -0.25, 0.35);
+            core.position.set(1.7, -0.85, -8.6);
+            core.rotation.set(0.15, -0.25, 0.9);
             adopted.add(core);
             this.trailCore = core;
             // Impact flash: hot radial pop shown on hit-stop / recoil.
@@ -113,6 +115,7 @@
             this.handKey = null;
             this.hands = null;
             this.handCurl = 0.35;
+            this._prevRot = null;
             this.buildHands();
         },
 
@@ -177,6 +180,7 @@
                 const group = new THREE.Group();
                 group.position.set(gx, -4.6, -5.6);
                 group.rotation.set(0.25, side * -0.3, side * 0.12);
+                group.scale.setScalar(1.3);
                 group.userData.isHand = true;
                 const gloveMat = info.tier === 0 ? skinMat : (info.tier === 1 && !isMitt ? leatherMat : (info.tier === 1 ? clothMat : steelMat));
                 // Palm / mitt body
@@ -241,9 +245,28 @@
                 group.add(thumbBase);
                 digits.push({ base: thumbBase, tip: t2, thumb: true });
                 this.viewmodel.add(group);
-                return { group, digits };
+                return { group, digits, baseRot: group.rotation.clone() };
             };
             this.hands = [mkHand(-1), mkHand(1)];
+        },
+
+        swingPhase(t) {
+            // Real swing anatomy: slow coil (wind-up), accelerating strike
+            // through contact, springy follow-through home. Returns the stage
+            // (0 wind, 1 strike, 2 settle) and an eased 0..1 blend; the settle
+            // blend overshoots past 1 so the blade follows through.
+            const clamp01 = (v) => Math.max(0, Math.min(1, v));
+            if (t < 0.30) {
+                const u = clamp01(t / 0.30);
+                return { stage: 0, k: u * u * (3 - 2 * u) };
+            }
+            if (t < 0.62) {
+                const u = clamp01((t - 0.30) / 0.32);
+                return { stage: 1, k: u * u };
+            }
+            const u = clamp01((t - 0.62) / 0.38);
+            const c1 = 1.2, c3 = c1 + 1;
+            return { stage: 2, k: 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2) };
         },
 
         triggerSwing(isPower, lowStamina, forceType) {
@@ -251,6 +274,7 @@
                 ? ['overhead', 'powerLateral']
                 : ['slashR', 'slashL', 'diagonal', 'thrust'];
             this.swingType = forceType || (isPower ? types[this.comboStep % 2] : types[this.comboStep % 4]);
+            this.swingPower = isPower ? 1.35 : 1.0;
             this.comboStep++;
             this.swingDuration = lowStamina ? 0.44 : (isPower ? 0.38 : 0.25);
             this.swingTimer = this.swingDuration;
@@ -302,32 +326,53 @@
             let px = home.x || 0, py = home.y || 0, pz = home.z || 0;
 
             if (this.recoilTimer > 0) {
-                // Impact kick: shove up-back with a snap, then recover.
+                // Impact bite: the blade bites and drags THROUGH along the
+                // swing's own direction, then springs back. Heavies bite harder.
                 const k = this.recoilTimer / 0.14;
                 this.recoilTimer -= dt;
-                rx += 0.3 * k;
-                py += 0.9 * k;
-                pz += 1.6 * k;
-                if (this.trailMesh) this.trailMesh.material.opacity = Math.min(1, 0.55 * k);
-                if (this.trailCore) this.trailCore.material.opacity = Math.min(1, 0.8 * k);
+                const pw = this.swingPower || 1.0;
+                let drx = 0.3 * pw, dry = 0, drz = 0, dpy = 0.35 * pw, dpz = 0.6 * pw;
+                if (this.swingType === 'overhead' || this.swingType === 'powerLateral') {
+                    drx = -0.30 * pw; dry = 0; drz = 0; dpy = -0.15 * pw; dpz = 0.25 * pw;
+                } else if (this.swingType === 'slashR') {
+                    drx = 0.10 * pw; dry = 0.55 * pw; drz = 0.25 * pw; dpy = 0.15 * pw; dpz = 0.30 * pw;
+                } else if (this.swingType === 'slashL') {
+                    drx = 0.10 * pw; dry = -0.55 * pw; drz = -0.25 * pw; dpy = 0.15 * pw; dpz = 0.30 * pw;
+                } else if (this.swingType === 'diagonal') {
+                    drx = -0.20 * pw; dry = 0; drz = 0.35 * pw; dpy = 0; dpz = 0.30 * pw;
+                } else {
+                    drx = 0; dry = 0; drz = 0; dpy = 0; dpz = -0.60 * pw;
+                }
+                rx += drx * k;
+                ry += dry * k;
+                rz += drz * k;
+                py += dpy * k;
+                pz += dpz * k;
+                if (this.trailMesh) this.trailMesh.material.opacity = Math.min(1, 0.32 * k);
+                if (this.trailCore) this.trailCore.material.opacity = Math.min(1, 0.45 * k);
                 if (this.impactFlash) {
                     this.impactFlash.material.opacity = Math.min(1, 0.9 * k);
                     const fs = 1 + (1 - k) * 0.6;
                     this.impactFlash.scale.set(fs, fs, 1);
                 }
             } else if (this.charging !== false && this.charging !== undefined && this.charging !== null) {
-                // Charged wind-up: weapon drawn back, coiling. Trembles full.
+                // Charged wind-up: weapon drawn back, coiling harder the
+                // longer the hold (smoothstep), wrists shaking near full.
                 const c = this.charging;
-                rx = rx + 0.55 * c;
-                ry = ry - 0.35 * c;
-                rz = rz - 0.25 * c;
-                px = px - 0.8 * c;
-                py = py + 1.1 * c;
-                pz = pz + 1.4 * c;
-                if (c > 0.85) {
-                    const j = (c - 0.85) * 6.7;
-                    px += (Math.random() - 0.5) * 0.5 * j;
-                    py += (Math.random() - 0.5) * 0.5 * j;
+                const coil = c * c * (3 - 2 * c);
+                rx = rx + 0.55 * coil;
+                ry = ry - 0.35 * coil;
+                rz = rz - 0.25 * coil;
+                px = px - 0.35 * coil;
+                py = py + 0.5 * coil;
+                pz = pz + 0.6 * coil;
+                if (c > 0.7) {
+                    const j = (c - 0.7) * 3.3;
+                    const wob = Math.sin(this.time * 47) * 0.035 * j * j;
+                    rz += wob;
+                    rx += Math.sin(this.time * 39 + 1.3) * 0.028 * j * j;
+                    px += (Math.random() - 0.5) * 0.22 * j;
+                    py += (Math.random() - 0.5) * 0.22 * j;
                 }
                 if (this.trailMesh) this.trailMesh.material.opacity = 0.22 * c;
                 if (this.trailCore) this.trailCore.material.opacity = 0.3 * c * c;
@@ -335,59 +380,97 @@
             } else if (this.swingTimer > 0) {
                 this.swingTimer -= dt;
                 const t = 1 - (this.swingTimer / this.swingDuration);
-                // Snappier juice curve: fast attack, hot mid-swing, quick settle.
-                const arc = Math.pow(Math.max(0, Math.sin(t * Math.PI)), 0.75);
-                // Wind-up then slash: ease BACK first, whip THROUGH.
-                const wind = Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (1 - t);
+                // Keyframed swing anatomy: coil back, whip through contact,
+                // spring home with follow-through. 0 = rest pose.
+                const KEYS = {
+                    overhead:     { w: [0.55, 0, 0, 0, 0.30, 0.50], h: [-0.90, 0, 0, 0, -0.50, -1.20] },
+                    powerLateral: { w: [0, -0.70, -0.40, -0.60, 0, 0], h: [0, 0.90, 0.60, 0.70, 0, 0] },
+                    slashR:       { w: [0, -0.50, -0.35, -0.35, 0, 0], h: [0, 0.75, 0.50, 0.45, 0, 0] },
+                    slashL:       { w: [0, 0.50, 0.35, 0.35, 0, 0], h: [0, -0.75, -0.50, -0.45, 0, 0] },
+                    diagonal:     { w: [0.40, -0.40, -0.30, 0, 0, 0], h: [-0.65, 0, 0.55, 0, -0.30, 0] },
+                    thrust:       { w: [0.12, 0, 0, 0, -0.10, 0.70], h: [-0.12, 0, 0, 0, 0, -2.20] }
+                };
+                const kk = KEYS[this.swingType] || KEYS.thrust;
+                const ph = this.swingPhase(t);
+                const L = (a, b) => a + (b - a) * ph.k;
+                let qx, qy, qz, qpx, qpy, qpz;
+                if (ph.stage === 0) {
+                    qx = L(0, kk.w[0]); qy = L(0, kk.w[1]); qz = L(0, kk.w[2]);
+                    qpx = L(0, kk.w[3]); qpy = L(0, kk.w[4]); qpz = L(0, kk.w[5]);
+                } else if (ph.stage === 1) {
+                    qx = L(kk.w[0], kk.h[0]); qy = L(kk.w[1], kk.h[1]); qz = L(kk.w[2], kk.h[2]);
+                    qpx = L(kk.w[3], kk.h[3]); qpy = L(kk.w[4], kk.h[4]); qpz = L(kk.w[5], kk.h[5]);
+                } else {
+                    qx = L(kk.h[0], 0); qy = L(kk.h[1], 0); qz = L(kk.h[2], 0);
+                    qpx = L(kk.h[3], 0); qpy = L(kk.h[4], 0); qpz = L(kk.h[5], 0);
+                }
+                const pw = this.swingPower || 1.0;
+                rx += qx * pw; ry += qy * pw; rz += qz * pw;
+                px += qpx * pw; py += qpy * pw; pz += qpz * pw;
+                // Trail only lives around the strike, not the coil or settle.
+                const gate = Math.max(0, Math.min(1, (t - 0.26) / 0.12)) * (1 - Math.max(0, Math.min(1, (t - 0.60) / 0.25)));
+                const arc = gate * gate;
                 if (this.trailMesh) {
-                    this.trailMesh.material.opacity = Math.min(1, arc * 0.85);
+                    this.trailMesh.material.opacity = Math.min(1, arc * 0.5);
                     const ss = 0.7 + arc * 0.5;
                     this.trailMesh.scale.set(ss, 0.7 + arc * 0.6, 1);
                 }
                 if (this.trailCore) {
-                    this.trailCore.material.opacity = Math.min(1, arc * arc * 0.95);
+                    this.trailCore.material.opacity = Math.min(1, arc * 0.6);
                     const cs = 0.6 + arc * 0.7;
                     this.trailCore.scale.set(cs, 0.65 + arc * 0.7, 1);
                 }
                 if (this.impactFlash) this.impactFlash.material.opacity = 0;
-
-                if (this.swingType === 'overhead' || this.swingType === 'powerLateral') {
-                    rx = rx - arc * 1.1 + wind * 0.35;
-                    pz = pz - arc * 2.6;
-                    py = py - arc * 0.8;
-                } else if (this.swingType === 'slashR') {
-                    ry = ry + arc * 1.0 - wind * 0.4;
-                    rz = rz + arc * 0.65;
-                    px = px + arc * 1.2;
-                } else if (this.swingType === 'slashL') {
-                    ry = ry - arc * 1.0 + wind * 0.4;
-                    rz = rz - arc * 0.65;
-                    px = px - arc * 1.2;
-                } else if (this.swingType === 'diagonal') {
-                    rx = rx - arc * 0.85 + wind * 0.3;
-                    rz = rz + arc * 0.7;
-                    py = py - arc * 0.5;
-                } else {
-                    pz = pz - arc * 4.2;
-                    rx = rx - 0.35;
-                }
             } else {
                 if (this.trailMesh) this.trailMesh.material.opacity = 0;
                 if (this.trailCore) this.trailCore.material.opacity = 0;
                 if (this.impactFlash && this.hitStopTimer <= 0) this.impactFlash.material.opacity = 0;
-                if (this.blocking) {
-                    px = px - 2.2; py = py + 1.6; pz = pz + 1.2;
-                    ry = ry + 0.55; rz = rz + 0.85;
-                } else {
+                // Guard raises smoothly instead of popping: blend toward the
+                // blocking pose fast, ease back down on release.
+                const bTarget = this.blocking ? 1 : 0;
+                this.blockBlend = (this.blockBlend === undefined ? bTarget : this.blockBlend) + (bTarget - (this.blockBlend === undefined ? bTarget : this.blockBlend)) * Math.min(1, dt * 12);
+                const bb = this.blockBlend * this.blockBlend * (3 - 2 * this.blockBlend);
+                px += -0.9 * bb; py += 0.65 * bb; pz += 0.5 * bb;
+                ry += 0.55 * bb; rz += 0.85 * bb;
+                if (bb < 0.5) {
                     // Idle: breathe + sway, weight shifts side to side.
-                    py += Math.sin(this.time * 2.2) * 0.22;
-                    px += Math.sin(this.time * 1.1) * 0.12;
-                    rz += Math.sin(this.time * 1.7) * 0.03;
+                    const idleK = 1 - bb * 2;
+                    py += Math.sin(this.time * 2.2) * 0.22 * idleK;
+                    px += Math.sin(this.time * 1.1) * 0.12 * idleK;
+                    rz += Math.sin(this.time * 1.7) * 0.03 * idleK;
                 }
             }
 
+            // Weapon lags the body a touch: dip against the head-bob so the
+            // arms feel weighted instead of welded to the camera.
+            py -= bobY * 0.08;
+
+            // Off-hand lag: the guide hand trails fast swings a fraction of
+            // a frame behind the weapon, like a real two-handed grip.
+            const pv = this._prevRot;
+            if (pv && dt > 0 && this.hands && this.hands.length > 1) {
+                const vx = (rx - pv.x) / dt, vy = (ry - pv.y) / dt, vz = (rz - pv.z) / dt;
+                const off = this.hands[0];
+                if (off && off.group && off.baseRot) {
+                    off.group.rotation.x = off.baseRot.x - Math.max(-1, Math.min(1, vx * 0.012));
+                    off.group.rotation.y = off.baseRot.y - Math.max(-1, Math.min(1, vy * 0.012));
+                    off.group.rotation.z = off.baseRot.z - Math.max(-1, Math.min(1, vz * 0.012));
+                }
+            }
+            this._prevRot = { x: rx, y: ry, z: rz };
+
             this.viewmodel.position.set(px, py, pz);
             this.viewmodel.rotation.set(rx, ry, rz);
+
+            // Weapon-trail master switch (pause menu > graphics).
+            try {
+                const t = document.getElementById('pauseWeaponTrails');
+                if (t && !t.checked) {
+                    if (this.trailMesh) this.trailMesh.material.opacity = 0;
+                    if (this.trailCore) this.trailCore.material.opacity = 0;
+                    if (this.impactFlash) this.impactFlash.material.opacity = 0;
+                }
+            } catch (_) {}
 
             // Hands: rebuild on race/class/armor change, then pose the grip.
             // Grip tightens through swings, recoils and charged holds.

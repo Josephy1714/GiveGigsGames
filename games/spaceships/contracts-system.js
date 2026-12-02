@@ -355,7 +355,19 @@ export class ContractsSystem {
       });
     }
 
-    // Add universal secondary contracts so every station has 4 contracts
+    // Escort run: guard a live lane freighter until it docks (assigned at accept).
+    pool.push({
+      id: uid(),
+      stationId: station.id,
+      kind: 'escort',
+      title: 'Freighter Escort Run',
+      desc: 'Guard a lane freighter until it docks at its destination. Be within 700m when it arrives.',
+      targetCount: 1,
+      progress: 0,
+      reward: Math.round(2400 * mult)
+    });
+
+    // Add universal secondary contracts so every station has a full board
     pool.push({
       id: uid(),
       stationId: station.id,
@@ -389,6 +401,24 @@ export class ContractsSystem {
     const idx = board.findIndex(c => c.id === contractId);
     if (idx === -1) return { error: 'Contract unavailable.' };
     const [contract] = board.splice(idx, 1);
+    if (contract.kind === 'escort') {
+      if (this.activeContracts.some(c => c.kind === 'escort')) {
+        board.splice(idx, 0, contract);
+        return { error: 'Already running an escort. Finish it first.' };
+      }
+      const candidates = (this.core.trafficDirector?.ships || [])
+        .filter(s => !s.disabled && s.hull > 0 &&
+          !this.activeContracts.some(c => c.kind === 'escort' && c.freighterId === s.id));
+      if (!candidates.length) {
+        board.splice(idx, 0, contract);
+        return { error: 'No freighters on the lanes right now.' };
+      }
+      const ship = candidates[Math.floor(Math.random() * candidates.length)];
+      contract.freighterId = ship.id;
+      contract.freighterName = ship.name;
+      contract.destStation = ship.route[ship.endIdx] || station.name;
+      contract.title = `Escort ${ship.name} to ${contract.destStation}`;
+    }
     this.activeContracts.push(contract);
     if (contract.kind === 'boss') {
       this.core.ensureBossSpawned?.();

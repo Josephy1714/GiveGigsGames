@@ -1178,6 +1178,38 @@ body.touch-enabled .mobile-action-buttons {
 .perk-rarity-epic { background: rgba(192, 132, 252, 0.2); color: #c084fc; border: 1px solid #9333ea; }
 .perk-rarity-legendary { background: rgba(251, 191, 36, 0.2); color: #fbbf24; border: 1px solid #d97706; }
 
+/* ===== DESCENT CHARACTER SHEET ===== */
+.sheet-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 18px;
+    margin: 6px auto 4px;
+    max-width: 640px;
+    text-align: left;
+}
+.sheet-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 8px;
+}
+.sheet-row > span { opacity: 0.65; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.sheet-row > strong { font-size: 0.95rem; }
+.sheet-row-wide { grid-column: 1 / -1; }
+#descentDrafts .descent-draft { margin-top: 14px; }
+#descentDrafts .descent-draft + .descent-draft { border-top: 1px dashed rgba(255, 255, 255, 0.15); padding-top: 14px; }
+.perk-card.picked { border-color: var(--grave-gold); box-shadow: 0 0 22px rgba(255, 204, 76, 0.45); }
+.perk-card.picked:not(:hover) { opacity: 0.55; }
+.descent-draft .perk-card.picked { cursor: default; }
+
+@media (max-width: 768px) {
+    .sheet-grid { grid-template-columns: 1fr; }
+}
+
 .perk-icon {
     font-size: 2.8rem;
     line-height: 1;

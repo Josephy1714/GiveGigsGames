@@ -5,12 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>The MADI AI Universe - 4weird Games</title>
     <meta name="description" content="Defend the MADI AI Universe in 3D Orbital Recon Defense or warp directly to sector mini-games.">
+    <meta name="theme-color" content="#06050b">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌐</text></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link data-optional-fonts="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="game.css">
-    <script src="../html/vendor/three-r128.min.js"></script><script>if(!window.THREE){document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>')}</script>
+    <script src="vendor/three.min.js"></script>
     <script src="game.json" type="application/json" id="game-metadata"></script>
 <style id="fourweird-game-only">
 html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important;background:#000!important}
@@ -60,19 +61,26 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <button class="TEMPLATE-4weird-fullscreen-btn" id="TEMPLATE-4weird-fullscreen-btn" style="position:absolute; top:15px; right:15px; z-index:11; background:rgba(20,20,30,0.7); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px 12px; border-radius:6px; cursor:pointer;" title="Toggle Fullscreen">⛶ Fullscreen</button>
             <canvas id="TEMPLATE-4weird-gameCanvas"></canvas>
 
-            <div class="universe-hud">
-                <div class="hud-item">Wave: <span id="game-wave">1</span></div>
-                <div class="hud-item">Score: <span id="game-score">0</span></div>
-                <div class="hud-item">Integrity: <span id="game-integrity">100%</span></div>
-                <div class="hud-item">Best: <span id="game-best">0</span></div>
+            <div class="universe-hud" role="status" aria-label="Run status">
+                <div class="hud-item hud-wave">Wave <span id="game-wave">1</span><span class="hud-sub" id="hud-wave-progress"></span></div>
+                <div class="hud-item hud-score">Score <span id="game-score">0</span><span class="hud-sub hud-combo is-hidden" id="hud-combo"></span></div>
+                <div class="hud-item hud-integrity"><span class="hud-label">Integrity</span> <span id="game-integrity">100%</span><span class="hud-bar" aria-hidden="true"><span class="hud-bar-fill" id="hud-integrity-fill" style="width:100%"></span></span></div>
+                <div class="hud-item hud-best">Best <span id="game-best">0</span></div>
+                <div class="hud-item hud-ability is-hidden" id="hud-emp">EMP <span id="hud-emp-state">READY</span></div>
             </div>
 
-            <div class="map-tooltip" id="map-tooltip">Click red glitch drones to zap them or steer the probe with WASD + Space</div>
+            <div class="map-tooltip" id="map-tooltip" role="status" aria-live="polite">Click red glitch drones to zap them or steer the probe with WASD + Space</div>
 
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
-                <div class="TEMPLATE-4weird-overlay-content">
+                <div class="TEMPLATE-4weird-overlay-content start-card">
+                    <p class="eyebrow">3D orbital recon defense · sector warp hub</p>
                     <h2>The MADI AI Universe</h2>
-                    <p>Defend the 6 MADI orbital worlds from glitch swarms! Zap red drones directly with clicks/taps, fly your cyan defense probe with WASD + Space, and scoop up golden Data Packets for combo multipliers.</p>
+                    <p class="tagline">Hold the line across <strong>10 waves</strong> of glitch swarms — clear them all to win. Zap drones with clicks/taps, ram them with your probe, and chain kills for combo multipliers up to x8.</p>
+                    <ul class="feature-list">
+                        <li><span aria-hidden="true">⚡</span> EMP pulse, Overdrive, decoys &amp; mines — abilities with cooldowns</li>
+                        <li><span aria-hidden="true">🌐</span> Pick a home sector (click an island or press 1–6) for a run bonus</li>
+                        <li><span aria-hidden="true">🎵</span> Sector-aware adaptive synth soundtrack — <strong>M</strong> toggles music</li>
+                    </ul>
                     <div class="overlay-actions">
                         <button class="btn btn-primary" id="TEMPLATE-4weird-start-btn">
                             <span class="btn-emoji">🛡️</span> Start Orbital Defense
@@ -82,27 +90,39 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         </button>
                     </div>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Defense:</strong> Click/Tap glitches · <strong>WASD/Arrows</strong> steer probe · <strong>Space</strong> EMP pulse · Click any sector beacon or dock link to warp.</p>
+                        <p><strong>Click/Tap</strong> zap glitches &amp; grab packets · <strong>WASD/Arrows</strong> steer probe · <strong>Space</strong> EMP · <strong>Q</strong> Overdrive · <strong>F</strong> decoy · <strong>C/R</strong> mine · <strong>1–6</strong> home sector · <strong>P/Esc</strong> pause · <strong>M</strong> music · <strong>Enter</strong> start</p>
                     </div>
                 </div>
             </div>
 
             <div class="TEMPLATE-4weird-game-overlay hidden" id="TEMPLATE-4weird-pause-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
+                    <p class="eyebrow">defense on hold</p>
                     <h2>Paused</h2>
+                    <p class="tagline">The swarm waits for no one — but it will wait for you. Catch your breath, then jump back in.</p>
                     <div class="overlay-actions">
                         <button class="btn btn-primary" id="TEMPLATE-4weird-resume-btn">Resume</button>
                         <button class="btn btn-secondary" id="TEMPLATE-4weird-restart-btn">Restart</button>
+                    </div>
+                    <div class="TEMPLATE-4weird-controls-hint">
+                        <p><strong>P/Esc</strong> resume · chain kills within the combo window to climb toward <strong>x8</strong> · repair caches restore integrity</p>
                     </div>
                 </div>
             </div>
 
             <div class="TEMPLATE-4weird-game-overlay hidden" id="TEMPLATE-4weird-game-over-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
+                    <p class="eyebrow">run complete</p>
                     <h2 id="end-title">Universe Compromised</h2>
                     <p id="end-desc">Glitch swarms breached the MADI sectors.</p>
                     <p class="TEMPLATE-4weird-final-score">Final Score: <span id="final-score-val">0</span> · Wave: <span id="final-wave-val">1</span></p>
-                    <button class="btn btn-primary" id="TEMPLATE-4weird-play-again-btn">Defend Again</button>
+                    <div class="overlay-actions">
+                        <button class="btn btn-primary" id="TEMPLATE-4weird-play-again-btn">Defend Again</button>
+                        <button class="btn btn-secondary" id="game-over-explore-btn" type="button">🌐 Explore &amp; Warp</button>
+                    </div>
+                    <div class="TEMPLATE-4weird-controls-hint">
+                        <p>Clear all <strong>10 waves</strong> to secure the universe · bosses strike on waves <strong>5</strong> and <strong>10</strong></p>
+                    </div>
                 </div>
             </div>
         </div>

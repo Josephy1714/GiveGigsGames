@@ -1,5 +1,13 @@
 
 
+// The MADI AI Universe - source/engine.js (module doc)
+// Role: one-time scene bootstrap for the hub prototype. Creates the THREE
+// scene (deep-space background), perspective camera, antialiased renderer on
+// #TEMPLATE-4weird-gameCanvas, ambient + violet directional lights, and the
+// wireframe core globe; then setupRegions() + installRegionLinks(), pointer
+// handlers (mouse + touch-as-click), resize handling, and the animate() loop.
+// Load order per source/manifest.json: state -> engine -> world -> controls
+// -> rendering -> navigation (all functions are globals by design).
 function init() {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x06050b);

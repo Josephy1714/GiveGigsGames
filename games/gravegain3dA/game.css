@@ -1554,6 +1554,23 @@ body.touch-enabled .mobile-action-buttons {
     .hub-tabs {
         flex-wrap: wrap;
     }
+
+    /* Lore codex side-by-side row is inline-styled; stack it on narrow
+       screens so the reader pane is not crushed to a letter-wide column. */
+    #tab-lore > div {
+        flex-direction: column !important;
+        height: auto !important;
+        max-height: 56vh;
+    }
+
+    #tab-lore #loreList {
+        width: 100% !important;
+        max-height: 150px;
+    }
+
+    #tab-lore #loreReader {
+        min-height: 190px;
+    }
 }
 
 /* ===== FULLSCREEN MOBILE LAYOUT (body.touch-enabled) ===== */
@@ -1630,6 +1647,14 @@ body.touch-enabled .hud-minimap-container {
     left: 10px;
     width: 90px;
     height: 90px;
+}
+
+/* Minimap label must fit inside the small radar disc. */
+body.touch-enabled .minimap-label {
+    font-size: 0.42rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
 }
 
 /* Screen overlays are fixed on mobile */
@@ -1981,6 +2006,71 @@ body.touch-enabled .mobile-action-buttons {
 
 .mobile-pause-btn:active {
     background: rgba(220, 30, 80, 0.5);
+}
+
+/* ===== MOBILE TALK + YES/NO (companion conversation) ===== */
+.mobile-talk-btn {
+    display: none;
+    position: absolute;
+    top: calc(64px + env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    width: 44px;
+    height: 44px;
+    background: rgba(8, 5, 18, 0.82);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    border-radius: 50%;
+    color: #f8fafc;
+    font-size: 1.2rem;
+    cursor: pointer;
+    z-index: 60;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.mobile-talk-btn:active {
+    background: rgba(217, 119, 6, 0.5);
+}
+
+body.touch-enabled .mobile-talk-btn {
+    display: flex !important;
+}
+
+/* The injected Bag button (bottom-left) lands inside the virtual
+   joystick zone on touch layouts, stealing drag starts. Lift it above
+   the stick; desktop keeps the injected position. */
+body.touch-enabled #btnInventoryToggle {
+    bottom: 170px !important;
+    left: 26px !important;
+}
+
+.mobile-answer-popup {
+    position: absolute;
+    top: calc(114px + env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 60;
+}
+
+body.touch-enabled .mobile-answer-popup:not(.hidden) {
+    display: flex !important;
+}
+
+.mobile-answer-btn {
+    width: 44px;
+    height: 44px;
+    background: rgba(8, 5, 18, 0.9);
+    border: 1px solid rgba(255,255,255,0.35);
+    border-radius: 50%;
+    font-size: 1.2rem;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
 }
 
 /* ===== MOBILE STATUS BAR (turn/chrono indicator) ===== */

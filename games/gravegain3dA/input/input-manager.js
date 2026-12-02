@@ -33,7 +33,18 @@ class InputManager {
         window.addEventListener('keydown', (e) => {
             this.keys[e.code] = true;
             if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) {
-                if (window.GraveGainGame) window.GraveGainGame.togglePause();
+                const gg = window.GraveGainGame;
+                if (gg) {
+                    const mapOv = document.getElementById('dungeonMapOverlay');
+                    if (mapOv && !mapOv.classList.contains('hidden') && typeof gg.closeDungeonMap === 'function') gg.closeDungeonMap();
+                    else if (typeof gg.togglePause === 'function') gg.togglePause();
+                }
+            }
+            if (e.code === 'KeyM' && !e.repeat) {
+                const t = e.target;
+                if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA')) return;
+                const gg = window.GraveGainGame;
+                if (gg && typeof gg.toggleDungeonMap === 'function') gg.toggleDungeonMap();
             }
             if (e.code === 'KeyQ' && !e.repeat) {
                 if (window.GraveGainGame) window.GraveGainGame.usePotion();
@@ -298,8 +309,19 @@ class InputManager {
         }
 
         if (jumpBtn) {
+            // In turn-based mode the jump button spends the turn on a jump/
+            // leap instead of acting as Wait (Space).
+            const turnJump = () => {
+                const g = window.GraveGainGame;
+                if (g && g.controlMode === 'turnbased' && !g.isTurnProcessing && typeof g.executeTurnAction === 'function') {
+                    g.executeTurnAction('jump');
+                    return true;
+                }
+                return false;
+            };
             jumpBtn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
+                if (turnJump()) return;
                 this.keys['Space'] = true;
             });
             const clearJump = () => { this.keys['Space'] = false; };
@@ -308,6 +330,7 @@ class InputManager {
             jumpBtn.addEventListener('lostpointercapture', clearJump);
             jumpBtn.addEventListener('click', (e) => {
                 if (e.detail === 0) {
+                    if (turnJump()) return;
                     this.keys['Space'] = true;
                     requestAnimationFrame(clearJump);
                 }
@@ -333,6 +356,69 @@ class InputManager {
                 e.preventDefault();
                 if (e.detail === 0 && window.GraveGainGame) window.GraveGainGame.executeTurnAction('wait');
             });
+        }
+
+        // Mobile Talk + Yes/No (companion conversation; desktop uses T/Y/N keys).
+        const talkBtn = document.getElementById('mobileTalkBtn');
+        const answerPopup = document.getElementById('mobileAnswerPopup');
+        const answerYesBtn = document.getElementById('mobileAnswerYesBtn');
+        const answerNoBtn = document.getElementById('mobileAnswerNoBtn');
+        let answerHideTimer = 0;
+        const hideAnswers = () => {
+            try {
+                if (answerHideTimer) clearTimeout(answerHideTimer);
+                answerHideTimer = 0;
+                if (answerPopup) answerPopup.classList.add('hidden');
+            } catch (_) {}
+        };
+        const showAnswers = () => {
+            try {
+                if (!answerPopup) return;
+                answerPopup.classList.remove('hidden');
+                if (answerHideTimer) clearTimeout(answerHideTimer);
+                answerHideTimer = setTimeout(hideAnswers, 8000);
+            } catch (_) {}
+        };
+        const buzz = (pattern) => {
+            try {
+                const g = window.GraveGainGame;
+                if (g && typeof g.buzz === 'function') { g.buzz(pattern); return; }
+                if (navigator.vibrate && document.body.classList.contains('touch-enabled')) navigator.vibrate(pattern);
+            } catch (_) {}
+        };
+        if (talkBtn) {
+            talkBtn.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                try {
+                    if (window.CompanionVoice && typeof window.CompanionVoice.talk === 'function') {
+                        if (window.CompanionVoice.talk()) { buzz(10); showAnswers(); }
+                    }
+                } catch (_) {}
+            });
+            talkBtn.addEventListener('click', (e) => {
+                if (e.detail !== 0) return;
+                try {
+                    if (window.CompanionVoice && typeof window.CompanionVoice.talk === 'function') {
+                        if (window.CompanionVoice.talk()) { buzz(10); showAnswers(); }
+                    }
+                } catch (_) {}
+            });
+        }
+        const answer = (yes) => {
+            try {
+                if (window.CompanionVoice && typeof window.CompanionVoice.answer === 'function') {
+                    if (window.CompanionVoice.answer(yes)) buzz(yes ? [10, 40, 10] : 30);
+                }
+            } catch (_) {}
+            hideAnswers();
+        };
+        if (answerYesBtn) {
+            answerYesBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); answer(true); });
+            answerYesBtn.addEventListener('click', (e) => { if (e.detail === 0) answer(true); });
+        }
+        if (answerNoBtn) {
+            answerNoBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); answer(false); });
+            answerNoBtn.addEventListener('click', (e) => { if (e.detail === 0) answer(false); });
         }
     }
 }

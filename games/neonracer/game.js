@@ -273,11 +273,11 @@ let powerUpCooldown = 180;
 // Update high score shim immediately
 if (highScoreShim) highScoreShim.textContent = highScore + 'm';
 
-// ===== 80s Miami Synthwave Web Audio Engine =====
+// ===== Miami Web Audio Engine =====
 let audioCtx = null;
 let muted = false;
 let musicTimer = null;
-let musicStep = 0;
+let musicOutput = null;
 
 function setMuted(m) {
     muted = !!m;
@@ -302,7 +302,7 @@ function initAudio() {
     } catch (_) {}
 }
 
-function playTone(freq, duration, type = 'sawtooth', volume = 0.06, endFreq = null, delay = 0) {
+function playTone(freq, duration, type = 'sawtooth', volume = 0.06, endFreq = null, delay = 0, output, attack = 0.015) {
     if (!audioCtx || muted) return;
     try {
         const now = audioCtx.currentTime + delay;
@@ -314,16 +314,16 @@ function playTone(freq, duration, type = 'sawtooth', volume = 0.06, endFreq = nu
             osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + duration);
         }
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.015, duration * 0.25));
+        gain.gain.linearRampToValueAtTime(volume, now + Math.min(attack, duration * 0.4));
         gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(output || audioCtx.destination);
         osc.start(now);
         osc.stop(now + duration + 0.02);
     } catch (_) {}
 }
 
-function playNoise(duration, volume = 0.05, highpass = 1200, delay = 0) {
+function playNoise(duration, volume = 0.05, highpass = 1200, delay = 0, output) {
     if (!audioCtx || muted) return;
     try {
         const len = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
@@ -341,7 +341,7 @@ function playNoise(duration, volume = 0.05, highpass = 1200, delay = 0) {
         gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
         src.connect(filter);
         filter.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(output || audioCtx.destination);
         src.start(now);
     } catch (_) {}
 }
@@ -383,9 +383,18 @@ function playSfx(kind, extra = 1) {
             playNoise(0.22, 0.08, 700);
             break;
         case 'crash':
-            playTone(170, 0.36, 'sawtooth', 0.11, 38);
-            playTone(110, 0.42, 'square', 0.07, 32, 0.03);
-            playNoise(0.38, 0.11, 320);
+            playTone(135 + extra * 65, 0.38, 'sawtooth', 0.07 + extra * 0.05, 38);
+            playTone(740 + extra * 360, 0.3, 'triangle', 0.05, 210, 0.04);
+            playNoise(0.42, 0.08 + extra * 0.09, 320);
+            break;
+        case 'wreckBounce':
+            playTone(290 + extra * 90, 0.16, 'triangle', 0.025 + extra * 0.055, 70);
+            playTone(1160 + extra * 430, 0.09, 'square', 0.014, 530);
+            playNoise(0.14, 0.035 + extra * 0.05, 780);
+            break;
+        case 'wreckScrape':
+            playNoise(0.24, extra * 0.075, 1800);
+            playTone(830, 0.21, 'triangle', extra * 0.027, 330);
             break;
         case 'buy':
             playTone(523, 0.08, 'triangle', 0.06, 659);
@@ -394,62 +403,98 @@ function playSfx(kind, extra = 1) {
     }
 }
 
-// 118 BPM 80s OutRun Synthwave Bassline + Beat (D minor / F / C / G progression)
-const SYNTH_BASS_NOTES = [
-    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 130.81, 146.83, // Dm
-    87.31, 87.31, 174.61, 87.31, 87.31, 87.31, 146.83, 174.61, // F
-    65.41, 65.41, 130.81, 65.41, 65.41, 65.41, 116.54, 130.81, // C
-    98.00, 98.00, 196.00, 98.00, 110.00, 110.00, 146.83, 164.81 // G -> A
+// Eight bars at 84 BPM. MIDI voicings leave space for the bass and melody.
+const VAPORWAVE = [
+    { root: 41, chord: [57, 60, 64, 67], lead: [76, 2, 79, 5, 81, 6] }, // Fmaj9
+    { root: 40, chord: [55, 59, 62, 66], lead: [78, 1, 74, 4, 71, 7] }, // Em9
+    { root: 38, chord: [53, 57, 60, 64], lead: [69, 2, 72, 5, 76, 7] }, // Dm9
+    { root: 43, chord: [53, 57, 60, 64], lead: [77, 0, 76, 3, 72, 6] }, // G13sus
+    { root: 36, chord: [52, 55, 59, 62], lead: [74, 1, 79, 4, 83, 6] }, // Cmaj9
+    { root: 33, chord: [55, 59, 60, 64], lead: [81, 2, 76, 5, 71, 7] }, // Am9
+    { root: 38, chord: [53, 57, 60, 64], lead: [72, 0, 76, 3, 81, 6] }, // Dm9
+    { root: 43, chord: [53, 57, 59, 64], lead: [77, 2, 74, 5, 71, 7] }  // G13
 ];
-const SYNTH_ARP_NOTES = [
-    293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 329.63, 440.00,
-    349.23, 440.00, 523.25, 659.25, 523.25, 440.00, 392.00, 523.25,
-    261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00,
-    392.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 523.25
-];
+const VAPORWAVE_EIGHTH = 60 / 84 / 2;
+
+function playVaporwaveStep(step, delay, output) {
+    const beat = step % 8;
+    const { root, chord, lead } = VAPORWAVE[Math.floor(step / 8)];
+    const hz = note => 440 * 2 ** ((note - 69) / 12);
+    const tone = (freq, length, wave, volume, end = null, offset = 0, attack) =>
+        playTone(freq, length, wave, volume, end, delay + offset, output, attack);
+
+    if (beat === 0) {
+        chord.forEach((note, i) => {
+            const freq = hz(note);
+            const stagger = i * 0.032;
+            tone(freq * 0.995, 2.85, 'triangle', 0.029, freq * 1.004, stagger, 0.27);
+            tone(freq * 1.009, 2.75, 'sine', 0.023, freq * 0.994, stagger, 0.36);
+        });
+    }
+
+    if (beat === 0 || beat === 3 || beat === 4 || beat === 7) {
+        const freq = hz(root + (beat === 3 ? 12 : beat === 7 ? 7 : 0));
+        tone(freq, beat === 0 ? 0.72 : 0.32, 'sine', 0.10, freq * 0.995);
+        tone(freq * 2, 0.22, 'triangle', 0.031);
+    }
+
+    for (let i = 0; i < lead.length; i += 2) {
+        if (lead[i + 1] !== beat) continue;
+        const freq = hz(lead[i]);
+        tone(freq * 1.014, 0.64, 'triangle', 0.060, freq * 0.997, 0, 0.045);
+        tone(freq * 2, 0.26, 'sine', 0.021, freq * 1.99);
+        tone(freq, 0.48, 'triangle', 0.023, null, VAPORWAVE_EIGHTH * 0.75);
+        tone(freq * 0.996, 0.40, 'sine', 0.013, null, VAPORWAVE_EIGHTH * 1.5);
+    }
+
+    if (beat === 0 || beat === 4 || (step % 16 === 11)) {
+        tone(105, 0.20, 'sine', 0.16, 38);
+    }
+    if (beat === 2 || beat === 6) {
+        playNoise(0.22, 0.11, 1050, delay, output);
+        tone(190, 0.13, 'triangle', 0.05, 112);
+        playNoise(0.14, 0.035, 1500, delay + 0.10, output);
+    }
+    if (beat % 2 === 1) {
+        playNoise(beat === 7 ? 0.13 : 0.05, 0.041, 5800, delay, output);
+    }
+}
 
 function startSynthMusic() {
-    if (muted || musicTimer || gameState !== 'playing') return;
+    if (muted || musicTimer !== null || gameState !== 'playing') return;
     initAudio();
     if (!audioCtx) return;
-    musicStep = 0;
-    const stepMs = 127; // ~118 BPM 16th-8th groove
-    musicTimer = window.setInterval(() => {
-        if (muted || gameState !== 'playing' || !audioCtx || document.hidden) return;
-        const i = musicStep % 32;
-        const bassHz = SYNTH_BASS_NOTES[i];
-        const arpHz = SYNTH_ARP_NOTES[i];
 
-        // Analog synth bass pulse
-        playTone(bassHz, 0.11, 'sawtooth', 0.032, bassHz * 0.99);
+    const output = audioCtx.createGain();
+    output.gain.value = 0.62;
+    output.connect(audioCtx.destination);
+    musicOutput = output;
+    let step = 0;
+    let nextTime = audioCtx.currentTime + 0.025;
 
-        // Sparkling 80s arpeggio lead (subtle)
-        if (i % 2 === 0 || turboTimer > 0) {
-            playTone(arpHz, 0.09, 'triangle', turboTimer > 0 ? 0.026 : 0.017);
+    function schedule() {
+        if (document.hidden || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime;
+        // Recover from a throttled timer without playing a backlog of late notes.
+        nextTime = Math.max(nextTime, now);
+        while (nextTime < now + 0.12) {
+            playVaporwaveStep(step, nextTime - now, output);
+            nextTime += VAPORWAVE_EIGHTH * (step % 2 === 0 ? 1.10 : 0.90);
+            step = (step + 1) % (VAPORWAVE.length * 8);
         }
-
-        // 80s gated kick on 0, 4, 8...
-        if (i % 4 === 0) {
-            playTone(125, 0.11, 'sine', 0.065, 42);
-        }
-        // Gated snare on backbeats 2, 6, 10...
-        if (i % 4 === 2) {
-            playNoise(0.11, 0.032, 900);
-            playTone(190, 0.06, 'triangle', 0.025, 105);
-        }
-        // Crisp 80s hi-hat
-        if (i % 2 === 1) {
-            playNoise(0.03, 0.012, 5200);
-        }
-        musicStep++;
-    }, stepMs);
+    }
+    schedule();
+    musicTimer = window.setInterval(schedule, 35);
 }
 
 function stopSynthMusic() {
-    if (musicTimer) {
-        clearInterval(musicTimer);
-        musicTimer = null;
-    }
+    if (musicTimer === null) return;
+    clearInterval(musicTimer);
+    musicTimer = null;
+    const output = musicOutput;
+    musicOutput = null;
+    output.gain.setTargetAtTime(0, audioCtx.currentTime, 0.018);
+    window.setTimeout(() => output.disconnect(), 100);
 }
 
 // ===== Miami Zones =====
@@ -2067,7 +2112,11 @@ function clearWorldEntities() {
 }
 
 // ===== Game Session Lifecycle =====
+const CRASH_DURATION = 5;
+let wreck = null;
+
 function startGame() {
+    wreck = null;
     neonClock.reset();
     initAudio();
     clearWorldEntities();
@@ -2138,12 +2187,115 @@ function resumeGame() {
     ensureLoopRunning();
 }
 
-function gameOver() {
-    if (gameState === 'gameOver') return;
-    gameState = 'gameOver';
+function gameOver(rival = null) {
+    if (gameState !== 'playing' && gameState !== 'paused') return;
+    const force = Math.min(1, Math.max(0, (getEffectiveSpeed() - 2) / 9));
+    const direction = rival && Math.abs(player.x - rival.x) > 0.15
+        ? Math.sign(player.x - rival.x)
+        : (player.x > 0 ? -1 : 1);
+    wreck = {
+        elapsed: 0,
+        scrapeCooldown: 0,
+        car: createWreckBody(player.x, PLAYER_Z, direction, force),
+        rival,
+        rivalBody: rival ? createWreckBody(rival.x, rival.z, -direction, force * 0.72) : null
+    };
+    gameState = 'crashing';
+    pauseScreenEl.classList.add('hidden');
     stopSynthMusic();
     triggerFlash('crash');
-    shakeIntensity = 0.85;
+    shakeIntensity = 0.45 + force;
+    playSfx('crash', force);
+    spawnBurst(player.x, 0.9, PLAYER_Z, 0xff2a85, 20 + Math.round(force * 16), 0.48);
+    spawnBurst(player.x, 0.9, PLAYER_Z, 0xffd166, 16, 0.35);
+    ensureLoopRunning();
+}
+
+function createWreckBody(x, z, direction, force) {
+    return {
+        x, y: 0, z,
+        vx: direction * (3 + 9 * force), vy: 3 + 9 * force, vz: -(2 + 8 * force),
+        pitch: 0, yaw: 0, roll: 0,
+        pitchRate: 1.5 + 7 * force, yawRate: direction * (2 + 6 * force),
+        rollRate: -direction * (2.5 + 9 * force)
+    };
+}
+
+function updateWreckBody(body, dt) {
+    const airborne = body.y > 0 || body.vy > 0;
+    const drag = Math.exp(-(airborne ? 0.45 : 1.8) * dt);
+    body.vx *= drag;
+    body.vz *= drag;
+    body.x += body.vx * dt;
+    body.z += body.vz * dt;
+    body.pitch += body.pitchRate * dt;
+    body.yaw += body.yawRate * dt;
+    body.roll += body.rollRate * dt;
+    body.pitchRate *= drag;
+    body.yawRate *= drag;
+    body.rollRate *= drag;
+
+    const rail = ROAD_WIDTH / 2 - 0.7;
+    let impact = 0;
+    if (Math.abs(body.x) > rail) {
+        impact = Math.abs(body.vx);
+        body.x = Math.sign(body.x) * rail;
+        body.vx *= -0.65;
+        body.vy = Math.max(body.vy, impact * 0.35);
+        body.rollRate *= -0.8;
+    }
+    if (airborne || body.vy > 0) {
+        body.vy -= 19 * dt;
+        body.y += body.vy * dt;
+        if (body.y <= 0 && body.vy < 0) {
+            body.y = 0;
+            impact = Math.max(impact, -body.vy);
+            body.vy = body.vy < -2.5 ? -body.vy * 0.48 : 0;
+            body.vx *= 0.78;
+            body.vz *= 0.82;
+        }
+    }
+    if (body.y === 0 && body.vy === 0) {
+        body.pitch *= Math.exp(-5 * dt);
+        body.roll += (Math.round(body.roll / Math.PI) * Math.PI - body.roll) * (1 - Math.exp(-5 * dt));
+    }
+    if (impact > 2.5) {
+        const strength = Math.min(1, impact / 12);
+        playSfx('wreckBounce', strength);
+        shakeIntensity = Math.max(shakeIntensity, strength * 0.65);
+        spawnBurst(body.x, body.y + 0.2, body.z, 0xffd166, 5 + Math.round(strength * 9), 0.23);
+    }
+}
+
+function updateCrash(dt, elapsed) {
+    wreck.elapsed += elapsed;
+    shakeIntensity *= Math.exp(-6 * dt);
+    updateWreckBody(wreck.car, dt);
+    if (wreck.rivalBody) {
+        const body = wreck.rivalBody;
+        updateWreckBody(body, dt);
+        wreck.rival.x = body.x;
+        wreck.rival.z = body.z;
+        if (wreck.rival.mesh) {
+            wreck.rival.mesh.position.set(body.x, body.y, body.z);
+            wreck.rival.mesh.rotation.set(body.pitch, body.yaw, body.roll);
+        }
+    }
+    wreck.scrapeCooldown -= dt;
+    const car = wreck.car;
+    const slide = Math.hypot(car.vx, car.vz);
+    if (wreck.scrapeCooldown <= 0 && car.y === 0 && car.vy === 0 && slide > 0.65) {
+        wreck.scrapeCooldown = 0.17;
+        playSfx('wreckScrape', Math.min(1, slide / 5));
+        spawnBurst(car.x, 0.13, car.z, 0xff9e00, 4, 0.16);
+    }
+    updateBurstParticles(0, dt * 60);
+    if (wreck.elapsed >= CRASH_DURATION) finishCrash();
+}
+
+function finishCrash() {
+    gameState = 'gameOver';
+    shakeIntensity = 0;
 
     const finalDist = Math.floor(distance);
     const isNewRecord = finalDist > highScore;
@@ -2535,10 +2687,7 @@ function update() {
                 spawnBurst(e.x, 1.0, e.z, 0x00f5d4, 22, 0.42);
                 showCallout('🛡️ SHIELD SAVED +100m!', '#00f5d4');
             } else {
-                playSfx('crash');
-                spawnBurst(player.x, 0.9, PLAYER_Z, 0xff2a85, 28, 0.48);
-                spawnBurst(player.x, 0.9, PLAYER_Z, 0xffd166, 16, 0.35);
-                gameOver();
+                gameOver(e);
                 return;
             }
         } else if (!e.nearMissed && e.z > PLAYER_Z + 0.6 && e.z < PLAYER_Z + 5.2 && dx >= hitX && dx < laneWidth * 1.18) {
@@ -2652,14 +2801,19 @@ function update() {
         }
     }
 
-    // Update Burst Particles
+    updateBurstParticles(worldAdvance);
+    scrollScenery(worldAdvance, effSpeed);
+    updateHudDOM();
+}
+
+function updateBurstParticles(worldAdvance, steps = 1) {
     for (let i = burstParticles.length - 1; i >= 0; i--) {
         const p = burstParticles[i];
-        p.life--;
-        p.mesh.position.x += p.vx;
-        p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy);
-        p.mesh.position.z += p.vz + worldAdvance * 0.2;
-        p.vy -= 0.015;
+        p.life -= steps;
+        p.mesh.position.x += p.vx * steps;
+        p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * steps);
+        p.mesh.position.z += p.vz * steps + worldAdvance * 0.2;
+        p.vy -= 0.015 * steps;
         const s = Math.max(0.05, p.life / p.maxLife);
         p.mesh.scale.set(s, s, s);
         if (p.life <= 0) {
@@ -2667,10 +2821,6 @@ function update() {
             burstParticles.splice(i, 1);
         }
     }
-
-    // Scroll 3D Environment
-    scrollScenery(worldAdvance, effSpeed);
-    updateHudDOM();
 }
 
 function scrollScenery(worldAdvance, effSpeed) {
@@ -2716,7 +2866,7 @@ function renderScene(dtSec) {
     const effSpeed = gameState === 'playing' ? getEffectiveSpeed() : 2.8;
 
     // Attract-mode gentle highway cruise when on start/gameover/garage
-    if (gameState !== 'playing' && gameState !== 'paused') {
+    if (!wreck && gameState !== 'playing' && gameState !== 'paused') {
         worldTime += dtSec;
         scrollScenery(0.55, 2.8);
         player.x = Math.sin(worldTime * 0.65) * 1.4;
@@ -2730,17 +2880,23 @@ function renderScene(dtSec) {
         playerCarGroup.rotation.z = player.roll;
         playerCarGroup.rotation.x = player.pitch;
         playerCarGroup.rotation.y = -player.roll * 0.25;
+        if (wreck) {
+            const car = wreck.car;
+            playerCarGroup.position.set(car.x, car.y, car.z);
+            playerCarGroup.rotation.set(car.pitch, car.yaw, car.roll);
+        }
 
         // Blink car subtly during post-shield invulnerability
-        playerCarGroup.visible = invulnTimer <= 0 || Math.floor(worldTime * 20) % 2 === 0;
+        playerCarGroup.visible = Boolean(wreck) || invulnTimer <= 0 || Math.floor(worldTime * 20) % 2 === 0;
 
         // Spin wheels
-        const wheelSpin = effSpeed * 0.095;
+        const wheelSpin = wreck ? -wreck.car.vz * dtSec : effSpeed * 0.095;
         for (const w of playerWheels) w.rotation.x -= wheelSpin;
 
         // Animate twin afterburner flames
         const flameBoost = turboTimer > 0 ? 1.85 : (effSpeed / 4.2);
         for (const f of playerFlames) {
+            f.visible = !wreck;
             const jitter = 0.78 + Math.random() * 0.45;
             f.scale.set(1, flameBoost * jitter, 1);
         }
@@ -2748,8 +2904,8 @@ function renderScene(dtSec) {
         // Light-trails flare on Turbo or hard lane carving
         const trailAlpha = Math.min(0.85, 0.22 + Math.abs(player.roll) * 1.8 + (turboTimer > 0 ? 0.35 : 0));
         if (playerTrailLeft) {
-            playerTrailLeft.material.opacity = trailAlpha;
-            playerTrailRight.material.opacity = trailAlpha;
+            playerTrailLeft.material.opacity = wreck ? 0 : trailAlpha;
+            playerTrailRight.material.opacity = wreck ? 0 : trailAlpha;
             const trailScaleZ = turboTimer > 0 ? 1.9 : 1.0;
             playerTrailLeft.scale.y = trailScaleZ;
             playerTrailRight.scale.y = trailScaleZ;
@@ -2757,7 +2913,7 @@ function renderScene(dtSec) {
 
         // Shield & Magnet meshes
         if (playerShieldMesh) {
-            playerShieldMesh.visible = shieldActive;
+            playerShieldMesh.visible = !wreck && shieldActive;
             if (shieldActive) {
                 shieldPulse += dtSec * 3.5;
                 playerShieldMesh.rotation.y += dtSec * 1.1;
@@ -2766,7 +2922,7 @@ function renderScene(dtSec) {
             }
         }
         if (playerMagnetRing) {
-            playerMagnetRing.visible = magnetTimer > 0;
+            playerMagnetRing.visible = !wreck && magnetTimer > 0;
             if (magnetTimer > 0) {
                 const ms = 0.9 + (Math.sin(worldTime * 9) * 0.5 + 0.5) * 0.42;
                 playerMagnetRing.scale.set(ms, ms, 1);
@@ -2796,7 +2952,14 @@ function renderScene(dtSec) {
     let lookY = 1.45 - portraitPull * 0.14;
     let targetFov = (isPortrait ? 78 : 66) + Math.min(18, (effSpeed - 3.0) * 2.5) + (turboTimer > 0 ? 10 : 0);
 
-    if (gameState === 'start') {
+    if (wreck) {
+        camTargetX = wreck.car.x * 0.68;
+        camTargetY = 5.1 + wreck.car.y * 0.4 + portraitPull * 0.45;
+        camTargetZ = wreck.car.z + 10 + portraitPull;
+        lookY = 0.6 + wreck.car.y * 0.75;
+        lookZ = wreck.car.z - 1.8;
+        targetFov = isPortrait ? 78 : 66;
+    } else if (gameState === 'start') {
         camTargetX = Math.sin(worldTime * 0.4) * 2.2;
         camTargetY = 3.6 + portraitPull * 0.25;
         camTargetZ = PLAYER_Z + 7.2 + portraitPull * 0.7;
@@ -2824,8 +2987,8 @@ function renderScene(dtSec) {
     camera.position.z += (camTargetZ - camera.position.z) * 0.14;
     camera.position.x += shakeX;
     camera.position.y += shakeY;
-    camera.lookAt(player.x * 0.35, lookY, lookZ);
-    camera.rotation.z += player.roll * 0.22;
+    camera.lookAt(wreck ? wreck.car.x : player.x * 0.35, lookY, lookZ);
+    if (!wreck) camera.rotation.z += player.roll * 0.22;
 
     if (Math.abs(camera.fov - targetFov) > 0.15) {
         camera.fov += (targetFov - camera.fov) * 0.1;
@@ -2891,23 +3054,37 @@ function renderFallback2D() {
         const pt = proj(e.x, e.z);
         g.fillStyle = '#' + e.colorHex.toString(16).padStart(6, '0');
         const cw = 54 * pt.scale, ch = 36 * pt.scale;
-        g.fillRect(pt.x - cw / 2, pt.y - ch, cw, ch);
+        const body = wreck && e === wreck.rival ? wreck.rivalBody : null;
+        g.save();
+        g.translate(pt.x, pt.y - ch / 2 - (body ? body.y * h * 0.055 : 0));
+        if (body) g.rotate(body.roll + body.yaw * 0.25);
+        g.fillRect(-cw / 2, -ch / 2, cw, ch);
+        g.restore();
     });
-    const pp = proj(player.x, PLAYER_Z);
+    const car = wreck && wreck.car;
+    const pp = car ? proj(car.x, car.z) : proj(player.x, PLAYER_Z);
+    g.save();
+    g.translate(pp.x, pp.y - 10 - (car ? car.y * h * 0.055 : 0));
+    if (car) g.rotate(car.roll + car.yaw * 0.25);
     g.fillStyle = '#00f5d4';
-    g.fillRect(pp.x - 32, pp.y - 24, 64, 28);
+    g.fillRect(-32, -14, 64, 28);
+    g.restore();
 }
 
 // ===== Main Animation Loop =====
 function frameLoop(timestamp) {
     if (document.hidden) {
         animationId = null;
+        lastFrameMs = 0;
         return;
     }
-    const dtSec = lastFrameMs ? Math.min(0.05, Math.max(0.001, (timestamp - lastFrameMs) / 1000)) : 1 / 60;
+    const elapsed = lastFrameMs ? Math.max(0, (timestamp - lastFrameMs) / 1000) : 0;
+    const dtSec = Math.min(0.05, elapsed || 1 / 60);
     lastFrameMs = timestamp;
 
-    if (gameState === 'playing') {
+    if (gameState === 'crashing') {
+        updateCrash(dtSec, elapsed);
+    } else if (gameState === 'playing') {
         neonClock.advance(timestamp, update, () => gameState === 'playing');
     }
     renderScene(dtSec);

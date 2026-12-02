@@ -95,7 +95,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="btn-emoji">🎮</span> Start Game
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> Arrow Keys / WASD to move, Space to shoot, P / Esc to pause — drag + FIRE on touch</p>
+                        <p><strong>Controls:</strong> Arrows / WASD or mouse to move, Space / click to shoot, B for bomb, M mute, P / Esc pause — drag + FIRE on touch</p>
                     </div>
                 </div>
             </div>
@@ -309,7 +309,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         }
     </style>
 
-    <!-- Scripts -->
+    <!-- Scripts (three.js vendored locally — fully offline-safe, no CDN) -->
+    <script src="vendor/three.min.js"></script>
     <script src="game.js"></script>
     <script src="../html/game-meta.js"></script>
     <script>

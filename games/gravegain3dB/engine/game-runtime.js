@@ -484,6 +484,16 @@
             this.hordeEncounter = null;
             this.hordeEventsThisFloor = 0;
 
+            // Game-feel state: hitstop freezes, kill-streak window, pickup
+            // pitch ladder, low-HP heartbeat. All decayed in update().
+            this.hitstopTimer = 0;
+            this.killStreakCount = 0;
+            this.killStreakTimer = 0;
+            this.pickupCombo = 0;
+            this.pickupComboT = 0;
+            this.heartbeatT = 0;
+            this.lowHpToastShown = false;
+
             // Control Modes & Game Speed
             this.controlMode = 'realtime'; // 'realtime' | 'chrono' | 'turnbased'
             this.gameSpeed = 1.0;
@@ -2508,12 +2518,21 @@
                 this.audio.playSfx('loot', 0.85);
             }
             if (Math.hypot(player.x - (room.cx * 48 + 24), player.y - (room.cy * 48 + 24)) >= 45) return false;
+            // Queued level-up boons are picked from the character sheet
+            // first; the actual drop waits for the sheet to close.
+            if ((this.player.pendingLevelUps || 0) > 0) {
+                this.openDescentSheet(() => this.doDescend());
+                return true;
+            }
+            this.doDescend();
+            return true;
+        }
+        doDescend() {
             this.floorIndex++;
             if (this.player) this.player.immortalUsedFloor = false;
             this.buildDungeonLayer();
             this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
             this.audio.playSfx('spell', 1.3);
-            return true;
         }
 
         spawnProjectile(x, y, z, vx, vy, vz, dmg, isPlayer, color, type) {
@@ -3401,6 +3420,14 @@
             this.updateWeaponHUD();
         }
 
+        // Pickup pitch ladder: rapid grabs climb in pitch, then fall back.
+        lootPickupSfx(basePitch) {
+            const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+            if (now - (this.pickupComboT || 0) < 1200) this.pickupCombo = (this.pickupCombo || 0) + 1;
+            else this.pickupCombo = 0;
+            this.pickupComboT = now;
+            try { this.audio.playSfx('loot', basePitch + Math.min(0.5, this.pickupCombo * 0.07)); } catch (_) {}
+        }
         collectLoot(loot) {
             if (loot.type === 'food') {
                 this.consumeFoodPickup(loot);
@@ -3414,7 +3441,7 @@
                 const gained = Math.min(loot.value, maxNades - this.grenades);
                 if (gained > 0) {
                     this.grenades += gained;
-                    this.audio.playSfx('loot', 1.2);
+                    this.lootPickupSfx(1.2);
                     this.combatText.spawnText(this.player.x, 20, this.player.y, `+${gained} GRENADE`, 'block');
                     this.updateWeaponHUD();
                 } else {
@@ -3436,7 +3463,7 @@
                     }
                 });
                 if (gained > 0 || launcherGained > 0) {
-                    this.audio.playSfx('loot', 1.25);
+                    this.lootPickupSfx(1.25);
                     const label = `${gained > 0 ? `+${gained} AMMO` : ''}${gained > 0 && launcherGained > 0 ? ' · ' : ''}${launcherGained > 0 ? `+${launcherGained} GL` : ''}`;
                     this.combatText.spawnText(this.player.x, 20, this.player.y, label, 'block');
                     this.updateWeaponHUD();
@@ -3485,7 +3512,7 @@
                 this.updateWeaponHUD();
             } else {
                 this.gold += loot.value;
-                this.audio.playSfx('loot');
+                this.lootPickupSfx(1.0);
                 this.combatText.spawnText(this.player.x, 20, this.player.y, `+${loot.value} Gold`, 'crit');
             }
             loot.picked = true;
@@ -4544,6 +4571,21 @@
             } catch (_) { /* never break prop loot */ }
         }
 
+        // Kill feel: streak announcements with bonus XP plus a hitstop
+        // freeze (bosses hit hardest). Called from every kill path.
+        registerKill(e) {
+            this.killStreakCount = (this.killStreakTimer > 0 ? this.killStreakCount : 0) + 1;
+            this.killStreakTimer = 4;
+            const streakTiers = { 2: ['DOUBLE KILL', 25], 3: ['TRIPLE KILL', 50], 4: ['RAMPAGE', 100] };
+            const tier = streakTiers[this.killStreakCount] || (this.killStreakCount >= 5 ? ['ULTRA KILL', 200] : null);
+            if (tier) {
+                try { this.combatText.showBanner(`${tier[0]} · +${tier[1]} XP`); } catch (_) {}
+                try { this.audio.playSfx('crit'); } catch (_) {}
+                try { this.player.addXp(tier[1]); } catch (_) {}
+            }
+            const freeze = e && e.isBoss ? 0.22 : (e && e.hitReactHeadshot ? 0.09 : 0.05);
+            this.hitstopTimer = Math.max(this.hitstopTimer || 0, freeze);
+        }
         dealAoEDamage(x, y, radius, dmg, type) {
             let totalDealt = 0;
             this.enemies.forEach(e => {
@@ -4595,25 +4637,27 @@
             }
         }
 
-        triggerLevelUp() {
-            this.isPaused = true;
-            this.audio.playSfx('levelup');
-
-            const screen = document.getElementById('levelUpScreen');
-            const grid = document.getElementById('perkCardsGrid');
-            if (!screen || !grid) return;
-
-            // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
-            const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
-            if (pool.length === 0) {
-                screen.classList.add('hidden');
-                this.isPaused = false;
-                return;
+        applyPerkChoice(perk) {
+            if (!perk || !this.player) return;
+            this.player.perks.push(perk);
+            if (perk.id === 'titan') {
+                this.player.maxHp += 50;
+                this.player.hp = this.player.maxHp;
             }
+            if (perk.id === 'orb_havoc') this.enableOrbitingGlaive();
+            try { this.updateHUD(); } catch (_) {}
+        }
+        // Renders one 3-card boon draft into a container. onPick fires after
+        // a choice is applied. Exhausted pools resolve with no cards (the
+        // caller treats it as auto-consumed so nothing softlocks).
+        draftPerkRow(container, onPick) {
+            const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
+            if (pool.length === 0) { if (onPick) onPick(null); return; }
             const shuffled = [...pool].sort(() => 0.5 - Math.random());
             const selected = shuffled.slice(0, 3);
-
-            grid.innerHTML = selected.map(perk => `
+            const row = document.createElement('div');
+            row.className = 'perk-cards-grid descent-draft';
+            row.innerHTML = selected.map(perk => `
                 <div class="perk-card" data-perk="${perk.id}">
                     <span class="perk-rarity perk-rarity-${perk.rarity}">${perk.rarity}</span>
                     <span class="perk-icon">${perk.icon}</span>
@@ -4622,27 +4666,87 @@
                     <button class="btn-game btn-primary" style="font-size:0.8rem; padding:8px 16px; margin-top:auto;">Select Boon</button>
                 </div>
             `).join('');
-
-            const cards = grid.querySelectorAll('.perk-card');
-            cards.forEach(card => {
+            container.appendChild(row);
+            row.querySelectorAll('.perk-card').forEach(card => {
                 card.addEventListener('click', () => {
                     const perkId = card.dataset.perk;
                     const chosen = RoguelikePerks.find(p => p.id === perkId);
                     if (chosen) {
-                        this.player.perks.push(chosen);
-                        if (chosen.id === 'titan') {
-                            this.player.maxHp += 50;
-                            this.player.hp = this.player.maxHp;
-                        }
-                        if (chosen.id === 'orb_havoc') this.enableOrbitingGlaive();
+                        this.applyPerkChoice(chosen);
                         this.combatText.showBanner(`BOON ACQUIRED: ${chosen.name}`);
+                        this.audio.playSfx('levelup');
                     }
+                    row.querySelectorAll('.perk-card').forEach(c => c.classList.add('picked'));
+                    if (onPick) onPick(chosen || null);
+                }, { once: true });
+            });
+        }
+        fillDescentSheet() {
+            const p = this.player;
+            if (!p) return 0;
+            const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+            const raceName = (window.GraveGainRaceData && window.GraveGainRaceData[p.race]?.name) || String(p.race || '—').toUpperCase();
+            const className = (window.GraveGainClassData && window.GraveGainClassData[p.classType]?.name) || String(p.classType || '—').toUpperCase();
+            set('dscRace', raceName);
+            set('dscClass', className);
+            set('dscLevel', `LV ${p.level}`);
+            set('dscHp', `${Math.round(p.hp)} / ${p.maxHp}`);
+            set('dscXp', `${p.xp} / ${p.xpNext}`);
+            set('dscGold', `${this.gold || 0}`);
+            set('dscFloor', `LAYER ${this.floorIndex}`);
+            const w = this.weaponInventory && this.weaponInventory[this.activeWeaponIndex];
+            set('dscWeapon', w ? `${w.name} · ${w.damage || '?'} DMG` : '—');
+            set('dscKills', `${p.kills || 0}`);
+            const perkNames = (p.perks || []).map(x => x.name || x.id).filter(Boolean);
+            set('dscPerks', perkNames.length ? perkNames.join(' · ') : 'No boons yet');
+            set('dscPending', `${p.pendingLevelUps || 0}`);
+            return p.pendingLevelUps || 0;
+        }
+        // Descent upgrade screen: character sheet + one 3-card draft per
+        // queued level-up. Unpicked drafts roll forward to the next descent;
+        // the descend button always works.
+        openDescentSheet(onDescend) {
+            const screen = document.getElementById('descentScreen');
+            const drafts = document.getElementById('descentDrafts');
+            const goBtn = document.getElementById('btnDescendGo');
+            const stayBtn = document.getElementById('btnDescendStay');
+            if (!screen || !drafts) { if (onDescend) onDescend(); return; }
+            this.isPaused = true;
+            this.audio.playSfx('levelup');
+            const pending = this.fillDescentSheet();
+            drafts.innerHTML = '';
+            let remaining = pending;
+            const refreshGo = () => {
+                if (goBtn) goBtn.textContent = remaining > 0 ? `DESCEND ▼ (${remaining} BOON${remaining === 1 ? '' : 'S'} UNCLAIMED)` : 'DESCEND ▼';
+            };
+            const renderNext = () => {
+                if (remaining <= 0) { refreshGo(); return; }
+                this.draftPerkRow(drafts, () => {
+                    remaining--;
+                    this.player.pendingLevelUps = Math.max(0, (this.player.pendingLevelUps || 1) - 1);
+                    try { this.updateHUD(); } catch (_) {}
+                    try { this.fillDescentSheet(); } catch (_) {}
+                    refreshGo();
+                });
+                refreshGo();
+            };
+            // Render every queued draft upfront so all picks are visible.
+            for (let i = 0; i < pending; i++) renderNext();
+            if (goBtn) {
+                goBtn.onclick = () => {
                     screen.classList.add('hidden');
                     this.isPaused = false;
                     requestPointerLockSafely(this.container);
-                });
-            });
-
+                    if (onDescend) onDescend();
+                };
+            }
+            if (stayBtn) {
+                stayBtn.onclick = () => {
+                    screen.classList.add('hidden');
+                    this.isPaused = false;
+                    requestPointerLockSafely(this.container);
+                };
+            }
             screen.classList.remove('hidden');
             exitPointerLockSafely();
         }
@@ -4915,6 +5019,7 @@
 
                         this.gold += goldGain;
                         this.kills++;
+                        this.registerKill(e);
                         this.onEnemyKilled(e);
                         this.player.addXp(xpGain);
                         this.vfx.spawnBlood(e.x, e.y, e.bloodColor);
@@ -5049,6 +5154,35 @@
                 }
             }
 
+            // Game feel: hitstop freezes the world for a beat on kills
+            // (realtime only — turnbased/chrono own their pacing), the kill
+            // streak window decays on raw time, and low HP throbs the
+            // damage vignette like a heartbeat.
+            if (this.hitstopTimer > 0 && this.controlMode === 'realtime' && !this.isPaused && !this.player.isDead) {
+                this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+                effectiveDt *= 0.06;
+            }
+            if (this.killStreakTimer > 0) {
+                this.killStreakTimer = Math.max(0, this.killStreakTimer - dt);
+                if (this.killStreakTimer === 0) this.killStreakCount = 0;
+            }
+            if (this.player && !this.player.isDead && this.controlMode !== 'turnbased') {
+                const hpFrac = this.player.hp / Math.max(1, this.player.maxHp);
+                if (hpFrac < 0.3) {
+                    this.heartbeatT -= dt;
+                    if (this.heartbeatT <= 0) {
+                        this.heartbeatT = 0.55 + hpFrac;
+                        try { this.showDamageFeedback(0.35); } catch (_) {}
+                    }
+                    if (!this.lowHpToastShown) {
+                        this.lowHpToastShown = true;
+                        try { this.combatText.showBanner('CRITICAL · FIND COVER', 2200); } catch (_) {}
+                    }
+                } else {
+                    this.heartbeatT = 0;
+                    if (hpFrac > 0.5) this.lowHpToastShown = false;
+                }
+            }
             this.weaponCooldown = Math.max(0, this.weaponCooldown - effectiveDt);
             this.weaponMeleeCooldown = Math.max(0, this.weaponMeleeCooldown - effectiveDt);
             if (this.weaponSwapTimer > 0) {
@@ -5121,6 +5255,7 @@
 
                         this.gold += goldGain;
                         this.kills++;
+                        this.registerKill(e);
                         this.onEnemyKilled(e);
                         this.player.addXp(xpGain);
                         this.vfx.spawnBlood(e.x, e.y, e.bloodColor);
@@ -5433,7 +5568,7 @@
             const sprinting = this.player.sprinting && Math.hypot(this.player.vx, this.player.vy) > 8;
             const aimedWeapon = this.weaponInventory[this.activeWeaponIndex];
             const sprintFovStrength = (Number(document.getElementById('settingsSprintFov')?.value) || 0) / 100;
-            const baseFov = this.player.isWallRunning ? 80 : this.player.isSliding ? 78 : (this.player.crouching ? 62 : 68);
+            const baseFov = this.player.isWallRunning ? 80 : this.player.jetting ? 74 : this.player.isSliding ? 78 : (this.player.crouching ? 62 : 68);
             const sprintFov = !this.player.crouching && !this.player.isSliding
                 ? 8 * (this.player.sprintBlend || 0) * sprintFovStrength : 0;
             const targetFov = this.ads ? (aimedWeapon?.adsFov || 58) : baseFov + sprintFov;
@@ -5605,7 +5740,8 @@
 
             document.getElementById('hudXpBar').style.width = `${Math.min(100, (this.player.xp / this.player.xpNext) * 100)}%`;
             document.getElementById('hudXpText').textContent = `${this.player.xp}/${this.player.xpNext}`;
-            document.getElementById('hudLevelBadge').textContent = `LV ${this.player.level}`;
+            const pendingBoons = this.player.pendingLevelUps || 0;
+            document.getElementById('hudLevelBadge').textContent = `LV ${this.player.level}${pendingBoons > 0 ? ` +${pendingBoons}⬆` : ''}`;
 
             document.getElementById('hudPotionCount').textContent = this.player.potions;
             const mobPot = document.getElementById('mobilePotionCount');

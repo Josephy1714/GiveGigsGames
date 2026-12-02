@@ -687,6 +687,7 @@ export class TacticalHUD {
         ctx.stroke();
       });
 
+      const placedLabels = [];
       items.forEach(item => {
         const sx = cx + item.pos.x * scale;
         const sy = cy + item.pos.z * scale;
@@ -706,10 +707,26 @@ export class TacticalHUD {
           ctx.arc(sx, sy, 13, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
         ctx.font = 'bold 10px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(item.name, sx, sy - 12);
+        const half = ctx.measureText(item.name).width / 2 + 4;
+        let ly = sy - 12;
+        for (let pass = 0; pass < 20; pass++) {
+          const clash = placedLabels.find(p => Math.abs(sx - p.x) < half + p.half && Math.abs(ly - p.y) < 13);
+          if (!clash) break;
+          ly = clash.y + 15;
+        }
+        placedLabels.push({ x: sx, y: ly, half });
+        if (Math.abs(ly - (sy - 12)) > 2) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 4);
+          ctx.lineTo(sx, ly + 3);
+          ctx.stroke();
+        }
+        ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
+        ctx.fillText(item.name, sx, ly);
       });
 
       // Player ship
@@ -1396,7 +1413,7 @@ export class TacticalHUD {
     this.core.environment?.asteroids.forEach(a => {
       if (a.active && a.isMineable) plot(a.mesh.position, '#fbbf24', 1.8);
     });
-    this.core.ships.slice(1).forEach(s => plot(s.pos, '#22c55e', 2.4));
+    this.core.ships.slice(1).concat(this.core.trafficDirector ? this.core.trafficDirector.ships : []).forEach(s => plot(s.pos, '#22c55e', 2.4));
     this.core.aliens.forEach(a => plot(a.pos, a.isBoss ? '#ff2a4f' : '#ef4444', a.isBoss ? 4.5 : 2.6));
 
     ctx.fillStyle = '#54f5ee';

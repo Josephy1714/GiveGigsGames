@@ -24,6 +24,13 @@ export class FlightDynamics {
 
     // Smooth angular velocities for arcade-sim feel
     this.angularVel = { pitch: 0, yaw: 0, roll: 0 };
+
+    // Optional extra collision bodies (ambient traffic). Set by core.
+    this.trafficProvider = null;
+  }
+
+  setTrafficProvider(fn) {
+    this.trafficProvider = typeof fn === 'function' ? fn : null;
   }
 
   getFlightObstacles(ship) {
@@ -42,6 +49,13 @@ export class FlightDynamics {
           radius: (station.collisionRadius || 42) + clearance
         });
       });
+    }
+    if (this.trafficProvider) {
+      try {
+        for (const body of this.trafficProvider()) {
+          if (body?.center) bodies.push(body);
+        }
+      } catch { /* traffic bodies are best-effort */ }
     }
     return bodies;
   }
@@ -172,7 +186,7 @@ export class FlightDynamics {
     }
 
     // Throttle & airbrake adjustments
-    const braking = Boolean(keys['x'] || keys['control']);
+    const braking = Boolean(keys['x'] || keys['control'] || touch?.brake);
     const boostPressed = Boolean(keys['shift'] || touch?.boost);
     if (keys['='] || keys['+']) this.throttle = Math.min(1.0, this.throttle + dt * 0.55);
     if (keys['-'] || keys['_']) this.throttle = Math.max(0.05, this.throttle - dt * 0.55);

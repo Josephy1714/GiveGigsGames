@@ -48,8 +48,8 @@
             const toH = PhysicsController.groundHeightAt(tilemap, toX, toY);
             const step = tilemap.stepH || 24;
             const fromH = (fromGroundY === undefined) ? PhysicsController.groundHeightAt(tilemap, fromX, fromY) : fromGroundY;
-            // Climb at most one level per step; dropping any distance is fine.
-            return (toH - fromH) <= step * 0.5;
+            // Climb at most one full terrace level per step; dropping any distance is fine.
+            return (toH - fromH) <= step + 0.001;
         } catch (_) { return true; }
     };
 

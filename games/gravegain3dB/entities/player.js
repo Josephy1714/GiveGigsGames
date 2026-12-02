@@ -108,6 +108,7 @@
             this.maxPotions = 5 + (perm.maxPotionsBonus || 0);
             this.potions = 1 + (perm.startingPotionsBonus || 0);
             this.perks = [];
+            this.pendingLevelUps = 0; // unpicked level-up boons; chosen on descent
             this.bloodthirstStacks = 0;
             this.bloodthirstTimer = 0;
             this.riposteBuffTimer = 0;
@@ -437,6 +438,8 @@
                 this.jumpPressConsumed = true;
                 this.jumpBuffer = 0.11;
             }
+            // Jetpack flag is recomputed every frame; the jet branch sets it.
+            this.jetting = false;
             // Down + jump drops through a raised combat deck. Move just below
             // its top before gravity runs so floor selection picks the next
             // lower deck instead of immediately grounding us again.
@@ -505,11 +508,11 @@
             // it wipes the tangent projection set here the same frame.
             let wallKickedThisFrame = false;
             this.wallRunCooldown = Math.max(0, this.wallRunCooldown - dt);
-            if (this.grounded || this.isSliding || this.mantleMotion) {
-                this.isWallRunning = false;
-                this.wallRunSide = 0;
-                this.wallRunTimer = 0;
-            } else if (this.wallRunCooldown <= 0 && !this.crouching) {
+            // Wallrun sensing is independent from the action chain below:
+            // a missing wall must fall through to double-jump and the
+            // jetpack instead of swallowing those branches.
+            let wallSense = null;
+            if (!this.grounded && !this.isSliding && !this.mantleMotion && this.wallRunCooldown <= 0 && !this.crouching) {
                 const horizSpeed = Math.hypot(this.vx, this.vy);
                 const probeDist = this.radius + 10;
                 const rightX = -directionY;
@@ -528,6 +531,16 @@
                 const wishAlong = moveLen > 0.05 ? (directionX * tX + directionY * tY) : 1;
                 const steeringAway = moveLen > 0.05 && wishAlong < 0.15;
                 if (wallSide !== 0 && horizSpeed > 45 && this.wallRunTimer < 1.8 && !steeringAway) {
+                    wallSense = { wallSide, nX, nY, tX, tY, horizSpeed };
+                }
+            }
+            if (this.grounded || this.isSliding || this.mantleMotion) {
+                this.isWallRunning = false;
+                this.wallRunSide = 0;
+                this.wallRunTimer = 0;
+            } else if (wallSense) {
+                const { wallSide, nX, nY, tX, tY, horizSpeed } = wallSense;
+                {
                     if (!this.isWallRunning) {
                         this.isWallRunning = true;
                         this.wallRunSide = wallSide;
@@ -576,26 +589,54 @@
                         game?.audio?.playSfx('swing', 1.45);
                         game?.cameraController?.applyPunch(-0.015, -0.02 * wallSide);
                     }
-                } else {
-                    if (this.isWallRunning && this.wallRunTimer >= 1.8) this.wallRunCooldown = 0.3;
-                    this.isWallRunning = false;
-                    this.wallRunSide = 0;
-                    // Fresh timer so a mid-air re-attach (steer back to the
-                    // wall, wall-to-wall transfer) starts a new 1.8s run;
-                    // the expiry cooldown above still gates instant regrabs.
-                    this.wallRunTimer = 0;
                 }
-            } else if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
+            } else {
+                // Airborne with no wall to run: clear run state, then the
+                // double-jump and jetpack branches below stay reachable.
+                if (this.isWallRunning && this.wallRunTimer >= 1.8) this.wallRunCooldown = 0.3;
+                this.isWallRunning = false;
+                this.wallRunSide = 0;
+                this.wallRunTimer = 0;
+                if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
                 this.jumpBuffer = 0;
                 this.platVy = 420 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
                 this.doubleJumpsLeft--;
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.7);
             } else if (input.keys['Space'] && !this.grounded && this.dropThroughTimer <= 0 && this.race === Race.HUMAN && this.stamina > 5) {
-                const thrust = 400 * (this.perm?.jetpackThrustMult || 1);
-                const maxHover = 180 * Math.min(1.5, this.perm?.jetpackThrustMult || 1);
+                const thrustMult = (this.perm?.jetpackThrustMult || 1);
                 const drain = 30 * (this.perm?.jetpackDrainMult || 1);
-                this.platVy = Math.min(maxHover, this.platVy + thrust * dt);
+                // Exponential approach: punchy ignition that eases into a
+                // hover ceiling instead of slamming into a hard cap. The
+                // target is offset by gravity/rate so the equilibrium
+                // between thrust and gravity lands exactly on hover speed.
+                const hoverTarget = (230 + 750 / 5.5) * Math.min(1.4, thrustMult);
+                this.platVy += (hoverTarget - this.platVy) * Math.min(1, 5.5 * dt);
+                // Nearly dry tanks sputter instead of dying flat.
+                if (this.stamina < 15 && Math.random() < 0.45) this.platVy -= 140 * dt;
+                // Jet wash steers you: wish-direction push up to sprint pace.
+                const hSpeed = Math.hypot(this.vx, this.vy);
+                const maxJet = this.speed * 1.35;
+                if (moveLen > 0.05 && hSpeed < maxJet) {
+                    const push = Math.min(maxJet - hSpeed, 520 * dt);
+                    this.vx += directionX * push;
+                    this.vy += directionY * push;
+                }
                 this.stamina = Math.max(0, this.stamina - drain * dt);
+                this.jetting = true;
+                // Exhaust sparks + roar loop + a whisper of shake.
+                this.jetFxT = (this.jetFxT || 0) - dt;
+                if (this.jetFxT <= 0) {
+                    this.jetFxT = 0.07;
+                    window.GraveGainGame?.vfx?.spawnSparks(this.x, this.y, 0xffb45e, 2, this.yElevation - 6);
+                }
+                this.jetSfxT = (this.jetSfxT || 0) - dt;
+                if (this.jetSfxT <= 0) {
+                    this.jetSfxT = 0.24;
+                    const game = window.GraveGainGame;
+                    game?.audio?.playSfx('swing', 0.7);
+                    game?.cameraController?.applyPunch(0.004, 0);
+                }
+            }
             }
 
             const surfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
@@ -660,6 +701,9 @@
                     this.platVy = 0;
                     this.grounded = true;
                     const game = window.GraveGainGame;
+                    if (impact > 0.45) {
+                        game.vfx?.spawnSparks(this.x, this.y, 0x9aa3ad, Math.round(4 + impact * 10));
+                    }
                     if (impact > 0 && game) {
                         game.cameraController?.applyPunch(0.012 + impact * 0.02, 0);
                         game.cameraController?.applyShake(impact * 1.2);
@@ -694,12 +738,15 @@
             }
             // NaN guard: poisoned coordinates freeze the sim (nothing moves,
             // nothing lands). Fall back to the last grounded spot and keep
-            // playing; it re-seeds from there.
-            if (this.grounded && Number.isFinite(this.x + this.y)) {
-                this.safeX = this.x;
-                this.safeY = this.y;
-                this.safeElev = this.yElevation;
-            } else if (!Number.isFinite(this.x + this.y + this.yElevation) && Number.isFinite(this.safeX)) {
+            // playing; it re-seeds from there. The save branch requires ALL
+            // coords finite so a NaN can never overwrite the good snapshot.
+            if (Number.isFinite(this.x + this.y + this.yElevation)) {
+                if (this.grounded) {
+                    this.safeX = this.x;
+                    this.safeY = this.y;
+                    this.safeElev = this.yElevation;
+                }
+            } else if (Number.isFinite(this.safeX)) {
                 this.x = this.safeX;
                 this.y = this.safeY;
                 this.yElevation = this.safeElev || 0;
@@ -861,7 +908,14 @@
                 this.xp -= this.xpNext;
                 this.level++;
                 this.xpNext = Math.floor(this.xpNext * 2.1);
-                if (window.GraveGainGame) window.GraveGainGame.triggerLevelUp();
+                // Level-up boons are no longer auto-offered mid-fight: they
+                // queue up and are picked from the character sheet on
+                // descent to the next layer.
+                this.pendingLevelUps = (this.pendingLevelUps || 0) + 1;
+                if (window.GraveGainGame) {
+                    try { window.GraveGainGame.combatText.showBanner(`LEVEL UP · ${this.pendingLevelUps} BOON${this.pendingLevelUps === 1 ? '' : 'S'} AWAIT ON DESCENT`); } catch (_) {}
+                    try { window.GraveGainGame.updateHUD(); } catch (_) {}
+                }
             }
         }
 

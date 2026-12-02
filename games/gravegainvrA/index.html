@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090b12">
+<title>GraveGain vrA: Deep Dungeon Destroyer</title>
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<canvas id="view" aria-label="Dungeon combat arena"></canvas>
+<main id="menu">
+  <div class="panel">
+    <p class="series">GRAVEGAIN <span>vrA</span></p>
+    <h1>Deep Dungeon<br>Destroyer</h1>
+    <p class="brief" id="brief">Descend from the LuckyStarShip. Break the crypt guard with your shield and send their fire back at them.</p>
+    <dl class="debrief" id="run-debrief" hidden aria-label="Run breakdown">
+      <div><dt>Pistol accuracy</dt><dd id="run-accuracy"></dd></div>
+      <div><dt>On-beat hits</dt><dd id="run-rhythm"></dd></div>
+      <div><dt>Shield returns</dt><dd id="run-shield"></dd></div>
+      <div><dt>Score by weapon</dt><dd id="run-points"></dd></div>
+      <div><dt>Longest streak</dt><dd id="run-streak"></dd></div>
+      <div><dt>Modifier multiplier</dt><dd id="run-multiplier"></dd></div>
+    </dl>
+    <details id="chamber-breakdown" hidden>
+      <summary>Chamber splits</summary>
+      <table><thead><tr><th scope="col">Chamber</th><th scope="col">Score</th><th scope="col">Damage</th><th scope="col">Returns</th></tr></thead><tbody id="chamber-split-rows"></tbody></table>
+    </details>
+    <div class="actions">
+      <button id="vr" disabled>Enter VR</button>
+      <button id="desktop">Play on screen</button>
+    </div>
+    <label class="small comfort"><input type="checkbox" id="stationary" checked> Stationary comfort mode (recommended: freezes forward drift)</label>
+    <label class="small comfort"><input type="checkbox" id="practice-mode"> Shield practice</label>
+    <label class="small chamber-select">Route <select id="chamber-select"><option value="">Full descent</option></select></label>
+    <label class="small comfort" id="checkpoint-setting" hidden><input type="checkbox" id="resume-checkpoint"> <span id="checkpoint-label"></span></label>
+    <label class="small comfort music-setting"><input type="checkbox" id="music-enabled" checked> Music</label>
+    <details id="timing-settings">
+      <summary>Timing adjustment <output id="timing-value" for="timing-offset">0 ms</output></summary>
+      <label class="small" for="timing-offset">Audio delay</label>
+      <input id="timing-offset" type="range" min="-180" max="180" step="5" value="0" aria-describedby="timing-help">
+      <p class="small" id="timing-help">Increase this if shots fired to the beat show Late. Decrease it if they show Early.</p>
+      <div class="calibration-actions">
+        <button id="start-calibration" type="button">Start tap test</button>
+        <button id="tap-calibration" type="button" disabled>Tap on beat</button>
+      </div>
+      <p class="small" id="calibration-status" role="status"></p>
+    </details>
+    <div class="loadout" role="group" aria-label="Weapon loadout: any weapon in either hand">
+      <label>Right hand <select id="hand-right"></select></label>
+      <label>Left hand <select id="hand-left"></select></label>
+    </div>
+    <p class="small" id="loadout-hint"></p>
+    <details id="modifiers">
+      <summary>Run modifiers <span id="modifier-multiplier">×1 score</span></summary>
+      <div id="modifier-options"></div>
+    </details>
+    <p class="small" id="loadout-best"></p>
+    <details id="run-history" hidden>
+      <summary>Recent descents</summary>
+      <ol id="run-history-list"></ol>
+    </details>
+    <p class="small" id="xr-status" role="status">Checking immersive VR support…</p>
+    <p class="small" id="control-guide">Quest: Each trigger fires that hand's gun. Each grip guards that hand's shield — squeeze just before impact to reflect.<br>Desktop: Click fires every gun, hold right click or Space to guard every shield.</p>
+  </div>
+</main>
+<section id="hud" hidden aria-label="Run status">
+  <div class="chapter-heading"><span id="chapter"></span><span id="room-progress" aria-label="Chamber progress"></span></div>
+  <div class="meters"><span id="health"></span><span id="charge"></span><span id="ammo"></span><span id="score"></span></div>
+  <div id="boss-status" hidden><span id="boss-phase"></span><progress id="boss-health" aria-label="Warden health"></progress></div>
+  <button id="leave-practice" type="button" hidden>Leave practice</button>
+  <div id="callout" aria-live="polite"></div>
+</section>
+<button id="pause-run" type="button" hidden>Pause</button>
+<div id="pause-screen" hidden role="dialog" aria-labelledby="pause-title">
+  <div>
+    <h2 id="pause-title">Run paused</h2>
+    <p id="pause-message">Resume when you’re ready.</p>
+    <button id="resume-run" type="button">Resume</button>
+  </div>
+</div>
+<div id="touch-controls" hidden aria-label="Touch combat controls">
+  <button id="touch-shield" type="button" aria-pressed="false">Shield</button>
+  <button id="touch-fire" type="button">Fire</button>
+</div>
+<div id="reticle" hidden></div>
+<div id="damage" aria-hidden="true"></div>
+<div id="vignette" hidden aria-hidden="true"></div>
+<div id="perf" hidden aria-hidden="true"></div>
+<script type="module" src="game.mjs"></script>
+</body>
+</html>
