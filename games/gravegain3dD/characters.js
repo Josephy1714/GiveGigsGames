@@ -853,11 +853,11 @@ export function createCharacterManager(scene, city, camera = null) {
     if (playerAvatar.rollTimer > 0) {
       playerAvatar.rollTimer = Math.max(0, playerAvatar.rollTimer - dt);
       const rollDur = playerAvatar.rollDuration || 0.48;
-      const prog = 1 - playerAvatar.rollTimer / rollDur;
+      const prog = Math.max(0, Math.min(1, 1 - playerAvatar.rollTimer / rollDur));
       playerAvatar.torso.rotation.x = prog * Math.PI * 2;
       playerAvatar.legL.rotation.x = 1.1;
       playerAvatar.legR.rotation.x = 1.1;
-      if (playerAvatar.rollTimer === 0) {
+      if (playerAvatar.rollTimer <= 0) {
         playerAvatar.isInvulnerable = false;
         playerAvatar.torso.rotation.x = 0;
       }
