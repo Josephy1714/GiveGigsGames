@@ -27,6 +27,7 @@ let score = 0;
 let highScore = neonReadRecord('neonSnakeHighScore');
 let animationId = null;
 let gameSpeed = 120; // ms per move
+let baseGameSpeed = 120;
 let lastMoveTime = 0;
 
 // Update high score display
@@ -39,8 +40,14 @@ let muted = false;
 function setMuted(m) { muted = !!m; return muted; }
 function toggleMute() { return setMuted(!muted); }
 function initAudio() {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    try {
+        if (!audioCtx) audioCtx = new Audio();
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    } catch {
+        // Gameplay continues if the browser cannot start audio.
+    }
 }
 function playSound(freq, duration, type = 'square', volume = 0.08) {
     if (!audioCtx || muted) return;
@@ -72,11 +79,14 @@ let foodPulse = 0;
 
 // Special foods
 const foodTypes = [
-    { type: 'normal', color: '#ff0066', points: 10, chance: 0.6 },
-    { type: 'bonus', color: '#ffff00', points: 25, chance: 0.2 },
-    { type: 'speed', color: '#00ffff', points: 15, chance: 0.1 },
-    { type: 'slow', color: '#00ff66', points: 10, chance: 0.1 }
+    { type: 'normal', color: '#ff0066', points: 10, chance: 0.5, symbol: '' },
+    { type: 'bonus', color: '#ffff00', points: 25, chance: 0.15, symbol: '+' },
+    { type: 'double', color: '#ff9f1c', points: 10, chance: 0.15, symbol: 'x2' },
+    { type: 'speed', color: '#00ffff', points: 15, chance: 0.1, symbol: '»' },
+    { type: 'slow', color: '#00ff66', points: 10, chance: 0.1, symbol: '−' }
 ];
+const effectDurationSteps = 50;
+const activeEffects = { slow: 0, fast: 0, double: 0 };
 
 // Particles
 let particles = [];

@@ -1225,9 +1225,10 @@ function layoutAlignmentMessages() {
         const card = hole.bubbleEl;
         const rectangle = rects[index];
         Object.assign(card.style, {
-            left: rectangle.left + 'px', top: '68px', width: rectangle.width + 'px',
+            left: rectangle.left + 'px', top: (width <= 600 ? '150px' : '68px'), width: rectangle.width + 'px',
             maxWidth: 'none', boxSizing: 'border-box', transform: 'none', animation: 'none',
-            font: '12px/1.4 system-ui', padding: '9px', textAlign: 'left',
+            font: container.clientWidth <= 600 ? '13px/1.45 system-ui' : '12px/1.4 system-ui',
+            padding: container.clientWidth <= 600 ? '10px' : '9px', textAlign: 'left',
             pointerEvents: 'auto', cursor: 'pointer', visibility: '',
             background: '#10101ff5'
         });

@@ -55,6 +55,15 @@ function draw() {
     ctx.beginPath();
     ctx.arc(foodX - 2, foodY - 2, foodSize / 5, 0, Math.PI * 2);
     ctx.fill();
+
+    if (ft.symbol) {
+        ctx.fillStyle = '#101020';
+        ctx.font = `bold ${ft.symbol.length > 1 ? 9 : 14}px Orbitron, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(ft.symbol, foodX, foodY + 1);
+        ctx.textBaseline = 'alphabetic';
+    }
     
     // Snake body
     for (let i = snake.length - 1; i >= 0; i--) {
@@ -125,6 +134,19 @@ function draw() {
     ctx.font = 'bold 16px Orbitron, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(`LENGTH: ${snake.length}`, canvas.width - 15, 35);
+
+    const effectLabels = [];
+    if (activeEffects.slow > 0) effectLabels.push(`SLOW ${Math.ceil(activeEffects.slow * gameSpeed / 1000)}s`);
+    if (activeEffects.double > 0) effectLabels.push(`DOUBLE POINTS ${Math.ceil(activeEffects.double * gameSpeed / 1000)}s`);
+    if (activeEffects.fast > 0) effectLabels.push(`SPEED ${Math.ceil(activeEffects.fast * gameSpeed / 1000)}s`);
+    if (effectLabels.length) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px Orbitron, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = '#00ffff';
+        ctx.shadowBlur = 8;
+        ctx.fillText(effectLabels.join('  ·  '), canvas.width / 2, 58);
+    }
     
     ctx.shadowBlur = 0;
 }

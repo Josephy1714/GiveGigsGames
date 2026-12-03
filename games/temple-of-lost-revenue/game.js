@@ -215,7 +215,8 @@ function init() {
 
     const canvas = document.getElementById('TEMPLATE-4weird-gameCanvas');
     renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const isMobile = window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints || 0) > 0;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     if (renderer.outputEncoding !== undefined) renderer.outputEncoding = THREE.sRGBEncoding;
@@ -842,6 +843,8 @@ function setGolemStunLook(g, stunned) {
 
 function movePlayer(dr, dc) {
     if (!gameActive) return;
+    // Ignore repeated stick/key steps until the current tile movement has landed.
+    if (Math.hypot(playerTargetPos.x - player.position.x, playerTargetPos.z - player.position.z) > 0.12) return;
     const nr = playerGridPos.r + dr;
     const nc = playerGridPos.c + dc;
     if (nr < 0 || nr >= gridRows || nc < 0 || nc >= gridCols) return;
@@ -1106,8 +1109,13 @@ function drawTempleMap() {
 }
 
 function animatePlayer(dt, t) {
-    player.position.x += (playerTargetPos.x - player.position.x) * Math.min(1, dt * 16);
-    player.position.z += (playerTargetPos.z - player.position.z) * Math.min(1, dt * 16);
+    const moveEase = 1 - Math.exp(-dt * 18);
+    player.position.x += (playerTargetPos.x - player.position.x) * moveEase;
+    player.position.z += (playerTargetPos.z - player.position.z) * moveEase;
+    if (Math.hypot(playerTargetPos.x - player.position.x, playerTargetPos.z - player.position.z) < 0.025) {
+        player.position.x = playerTargetPos.x;
+        player.position.z = playerTargetPos.z;
+    }
 
     const body = player.getObjectByName('body');
     const head = player.getObjectByName('head');
@@ -1213,9 +1221,10 @@ function animate() {
         const targetCamX = player.position.x;
         const targetCamY = 16;
         const targetCamZ = player.position.z + 9.5;
-        camera.position.x += (targetCamX - camera.position.x) * 0.1;
-        camera.position.y += (targetCamY - camera.position.y) * 0.1;
-        camera.position.z += (targetCamZ - camera.position.z) * 0.1;
+        const cameraEase = 1 - Math.exp(-dt * 8);
+        camera.position.x += (targetCamX - camera.position.x) * cameraEase;
+        camera.position.y += (targetCamY - camera.position.y) * cameraEase;
+        camera.position.z += (targetCamZ - camera.position.z) * cameraEase;
         if (shakeTime > 0) {
             shakeTime = Math.max(0, shakeTime - dt);
             camera.position.x += (Math.random() - 0.5) * 0.4;

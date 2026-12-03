@@ -175,7 +175,9 @@ export class MobileControls {
     camBtn.textContent = 'CAM';
     const pauseBtn = mk('button', 'sj-btn-pause', 'sj-mini-btn', flight);
     pauseBtn.textContent = '⏸';
-    this.elements = { stickZone, base, knob, ord, boost, msl, fire, util, mapBtn, landBtn, motionBtn, recenterBtn, toast, veil, motionHint, flight, thrDown, thrRead, thrUp, brkBtn, camBtn, pauseBtn };
+    const hudBtn = mk('button', 'sj-btn-hud', 'sj-mini-btn', flight);
+    hudBtn.textContent = '👁';
+    this.elements = { stickZone, base, knob, ord, boost, msl, fire, util, mapBtn, landBtn, motionBtn, recenterBtn, toast, veil, motionHint, flight, thrDown, thrRead, thrUp, brkBtn, camBtn, pauseBtn, hudBtn };
   }
 
   setKnob(dx, dy) {
@@ -347,7 +349,7 @@ export class MobileControls {
   }
 
   bindFlight() {
-    const { thrDown, thrUp, thrRead, brkBtn, camBtn, pauseBtn } = this.elements;
+    const { thrDown, thrUp, thrRead, brkBtn, camBtn, pauseBtn, hudBtn } = this.elements;
     const core = this.core;
     const showThr = () => {
       if (thrRead) thrRead.textContent = `${Math.round((core.flightDynamics?.throttle ?? 0.65) * 100)}%`;
@@ -390,6 +392,7 @@ export class MobileControls {
         try { core.onAutoPause?.(false); } catch {}
       }
     });
+    hudBtn?.addEventListener('click', () => core.toggleHudMinimal?.());
   }
 
   bindMotionToggle() {

@@ -152,6 +152,7 @@ function initInput() {
 
         if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
             if (gameRunning && !gamePaused) pauseGame();
+            else if (gamePaused && typeof managementZoneActive !== 'undefined' && managementZoneActive) deactivateManagementZone();
             else if (gamePaused) resumeGame();
         }
 

@@ -22,9 +22,9 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "3D WebGL simulation with a 2D fallback and keyboard and touch controls."
   },
   "platform-wars": {
-    objective: "Out-score your opponent to 7 KOs (or lead when the 90s clock expires) by building Damage % with dash strikes and aerial stomps.",
-    modes: "Quick Match vs AI (Rookie, Pro, Apex), Practice Arena, and 2P Local Versus across 3 arenas (Sky Decks, Neon Pit, Twin Towers).",
-    systems: "Double-jumping, platform drop-through, dash strikes, aerial stomps, and 3 arena pickups (Hyper, Shield, Surge).",
+    objective: "Land dash strikes and aerial stomps to build your rival's Damage % and knock them past the arena edge. First to 7 KOs wins, or lead when the 90-second clock ends.",
+    modes: "Quick Match vs AI (Rookie, Pro, or Apex), Practice Arena, and 2P Local Versus across Sky Decks, Neon Pit, and Twin Towers.",
+    systems: "Double-jump, dash strike, aerial stomp, block with shields, and collect Hyper, Shield, and Surge pickups.",
     saves: "Browser localStorage: 4 career slots (platform-wars:slot0 through slot3).",
     platform: "Lightweight 2D arena platformer with twin-thumb touch pad and shared-keyboard 2P support."
   },

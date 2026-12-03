@@ -13,6 +13,15 @@
     border: 2px solid rgba(245, 158, 11, 0.38);
 }
 
+/* The iframe already owns the available player area; use all of it on phones. */
+@media (max-width: 640px), (pointer: coarse) {
+    .TEMPLATE-4weird-game-page .TEMPLATE-4weird-game-frame {
+        height: 100% !important;
+        min-height: 0 !important;
+        border-radius: 0;
+    }
+}
+
 #TEMPLATE-4weird-gameCanvas {
     width: 100%;
     height: 100%;

@@ -553,7 +553,11 @@ function maybeTutorial() {
         'border-radius:10px;padding:8px 12px;font:500 12px system-ui;max-width:92%;text-align:center;';
     } catch (e) {}
     try {
-      bar.textContent = '🍝 Catch food, match craving bubbles, YEET combos. ←/→ move · Space throw · E YEET · H guide · G settings. ';
+      var touchMode = false;
+      try { touchMode = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) {}
+      bar.textContent = touchMode
+        ? '🤖 Drag to catch falling food · 🍝 THROW to feed friends · dodge 💩 to save your Vibe. '
+        : 'Catch food · match a friend’s bubble · dodge cringe. ←/→ move · Space throw · E YEET. ';
     } catch (e) {}
     var btn = null;
     try {

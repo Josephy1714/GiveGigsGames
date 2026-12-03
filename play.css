@@ -129,6 +129,32 @@ dialog::backdrop { background: #060d18bf; }
 .player-toast { position: fixed; inset: auto 0 max(12px, env(safe-area-inset-bottom)); margin: 0 auto; }
 #fullscreen-game { padding: 0; }
 
+body.game-immersive { display: block; }
+body.game-immersive .player-bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  justify-content: flex-end;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px;
+  border: 0;
+  background: linear-gradient(#07111dcc, transparent);
+  pointer-events: none;
+}
+body.game-immersive .player-bar > :not(.player-actions) { display: none; }
+body.game-immersive .player-actions { pointer-events: auto; }
+body.game-immersive .player-actions #open-game-info { display: none; }
+body.game-immersive .player-content {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  overflow: hidden;
+}
+body.game-immersive #game-frame { width: 100%; height: 100%; }
+body:fullscreen.game-immersive { width: 100%; height: 100%; background: #000; }
+body:fullscreen.game-immersive .player-content { width: 100%; height: 100%; }
+
 @media (max-width: 520px) {
   .player-bar { grid-template-columns: auto minmax(0, 1fr) auto; }
   .player-identity { justify-content: flex-start; }

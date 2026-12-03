@@ -28,6 +28,7 @@
   "controls": {
     "keyboard": {
       "A / D or Arrow Keys": "Steer Left / Right (Rotate inside tunnel)",
+      "Touch arrows / Tilt button": "Steer on mobile; enable tilt from the on-screen Tilt button",
       "Space": "Tap to hop or hold to dive toward the center",
       "Shift / Q / E": "Phase-snap dash (short i-frames, 1.15s cooldown)",
       "P / Esc": "Pause"

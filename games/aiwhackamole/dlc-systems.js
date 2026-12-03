@@ -76,7 +76,9 @@ var cssText = [
   '.aiw-dlc-guide table{width:100%;border-collapse:collapse;font-size:12px}',
   '.aiw-dlc-guide td{border-top:1px solid rgba(148,163,184,.25);padding:5px 6px;vertical-align:top}',
   '.aiw-dlc-panel{position:absolute;top:10px;right:10px;z-index:1150;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:60%}',
+  '.aiw-dlc-panel button.aiw-dlc-toggle{display:none}',
   '.aiw-dlc-panel button{font:700 11px system-ui;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(148,163,184,.5);border-radius:8px;padding:5px 9px;cursor:pointer}',
+  '@media(max-width:600px){.aiw-dlc-panel{top:8px;right:8px;max-width:calc(100% - 16px);gap:5px}.aiw-dlc-panel button.aiw-dlc-toggle{display:block}.aiw-dlc-panel:not(.expanded) button:not(.aiw-dlc-toggle){display:none}.aiw-dlc-panel.expanded{max-width:78%;padding:5px;border:1px solid rgba(148,163,184,.35);border-radius:10px;background:rgba(6,10,20,.96)}.aiw-dlc-panel.expanded button{min-height:36px}}',
   '.aiw-dlc-panel button[aria-pressed="true"]{border-color:#22d3ee;color:#a5f3fc}',
   '.aiw-dlc-report{margin:10px auto 0;max-width:420px;text-align:left;font:400 12px/1.6 system-ui,sans-serif;color:#cbd5e1;background:rgba(15,23,42,.85);border:1px solid rgba(148,163,184,.35);border-radius:10px;padding:10px 14px}',
   '.aiw-dlc-report b{color:#fff}',
@@ -434,6 +436,17 @@ function buildPanel() {
     var p = document.createElement('div');
     p.className = 'aiw-dlc-panel';
     p.id = 'aiw-dlc-panel';
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'aiw-dlc-toggle';
+    toggle.textContent = '⚙ Options';
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Game options');
+    toggle.addEventListener('click', function () {
+      var expanded = p.classList.toggle('expanded');
+      toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    });
+    p.appendChild(toggle);
     function mkBtn(label, pressed, fn) {
       var b = document.createElement('button');
       b.type = 'button';

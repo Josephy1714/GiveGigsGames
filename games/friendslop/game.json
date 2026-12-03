@@ -30,7 +30,7 @@
         "touch": true,
         "mouse": true
     },
-    "instructions": "Catch food, match each friend's craving bubble, and YEET combos while dodging cringe. Special foods grant vibe bursts, chill, combo boosts, and 2× score. Hangry friends drain vibe — keep them fed!",
+    "instructions": "Move the robot under falling food to catch it, throw food to your friends, and dodge cringe to keep your Vibe above zero. On mobile, drag anywhere in the play area to move; tap THROW to toss food. Match the bubble above a friend for bonus points.",
 
     "technical": {
         "canvasSize": {"width": 800, "height": 600},

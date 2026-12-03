@@ -234,6 +234,7 @@
     if (panel) return;
     try {
       panel = document.createElement('div');
+      panel.className = 'scanner-dlc-panel';
       Object.assign(panel.style, {
         position: 'absolute', right: '12px', top: '12px', zIndex: '30',
         display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
@@ -270,6 +271,7 @@
       helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay');
       helpBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleGuide(true); });
       chalLabel = document.createElement('div');
+      chalLabel.className = 'scanner-daily-label';
       Object.assign(chalLabel.style, { color: '#6ee7b7', font: '600 11px system-ui', textAlign: 'right' });
       panel.appendChild(chalLabel);
       const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
@@ -341,6 +343,7 @@
     try {
       if (storeGet(TUT_KEY, null)) return;
       const bar = document.createElement('div');
+      bar.className = 'scanner-tutorial';
       Object.assign(bar.style, {
         position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
         background: 'rgba(2,6,23,0.92)', border: '1px solid #34d399', borderRadius: '10px',
@@ -375,6 +378,7 @@
   function buildSettings() {
     try {
       const bar = document.createElement('div');
+      bar.className = 'scanner-settings';
       Object.assign(bar.style, {
         position: 'absolute', left: '12px', bottom: '12px', zIndex: '30',
         display: 'flex', gap: '6px'

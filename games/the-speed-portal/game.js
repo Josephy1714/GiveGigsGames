@@ -46,6 +46,9 @@ let runTime = 0;
 
 let rotateDir = 0;
 window.rotateDir = 0;
+let tiltEnabled = false;
+let tiltGammaCenter = null;
+let tiltSteer = 0;
 const rotationSpeed = 4.8;
 let dashCooldown = 0;
 let dashTimer = 0;
@@ -364,6 +367,7 @@ function init() {
     const btnRight = document.getElementById('btn-right');
     const btnJump = document.getElementById('btn-jump');
     const btnDash = document.getElementById('btn-dash');
+    const btnTilt = document.getElementById('btn-tilt');
     btnJump.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         btnJump.setPointerCapture(e.pointerId);
@@ -378,23 +382,58 @@ function init() {
             tryDash(rotateDir || window.rotateDir || dashDir || 1);
         });
     }
-    const setLeft = function (e) { e.preventDefault(); rotateDir = -1; };
-    const setRight = function (e) { e.preventDefault(); rotateDir = 1; };
-    const clearMove = function (e) { e.preventDefault(); rotateDir = 0; };
-
-    btnLeft.addEventListener('mousedown', setLeft);
-    btnLeft.addEventListener('touchstart', setLeft, { passive: false });
-    btnLeft.addEventListener('mouseup', clearMove);
-    btnLeft.addEventListener('touchend', clearMove);
-    btnLeft.addEventListener('touchcancel', clearMove);
-    btnLeft.addEventListener('mouseleave', clearMove);
-
-    btnRight.addEventListener('mousedown', setRight);
-    btnRight.addEventListener('touchstart', setRight, { passive: false });
-    btnRight.addEventListener('mouseup', clearMove);
-    btnRight.addEventListener('touchend', clearMove);
-    btnRight.addEventListener('touchcancel', clearMove);
-    btnRight.addEventListener('mouseleave', clearMove);
+    const wireSteerButton = function (button, direction) {
+        const release = function (e) {
+            if (e) e.preventDefault();
+            rotateDir = 0;
+            window.rotateDir = 0;
+        };
+        button.style.touchAction = 'none';
+        button.addEventListener('pointerdown', function (e) {
+            e.preventDefault();
+            rotateDir = direction;
+            window.rotateDir = direction;
+            try { button.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+        button.addEventListener('pointerup', release);
+        button.addEventListener('pointercancel', release);
+        button.addEventListener('lostpointercapture', release);
+    };
+    wireSteerButton(btnLeft, -1);
+    wireSteerButton(btnRight, 1);
+    if (btnTilt) {
+        btnTilt.addEventListener('click', async function () {
+            let allowed = !!window.DeviceOrientationEvent;
+            if (!tiltEnabled) {
+                try {
+                    const DOE = window.DeviceOrientationEvent;
+                    if (DOE && typeof DOE.requestPermission === 'function') {
+                        allowed = await DOE.requestPermission() === 'granted';
+                    }
+                } catch (_) { allowed = false; }
+                if (allowed) {
+                    tiltEnabled = true;
+                }
+            } else {
+                tiltEnabled = false;
+            }
+            tiltGammaCenter = null;
+            tiltSteer = 0;
+            btnTilt.setAttribute('aria-pressed', tiltEnabled ? 'true' : 'false');
+            btnTilt.textContent = tiltEnabled ? 'Tilt: On' : 'Tilt: Off';
+            btnTilt.title = tiltEnabled ? 'Tilt steering enabled; keep phone level to center' : (allowed ? 'Enable tilt steering' : (!window.DeviceOrientationEvent ? 'Tilt steering is unavailable on this device' : 'Motion access was not granted'));
+        });
+    }
+    window.addEventListener('deviceorientation', function (e) {
+        if (!tiltEnabled || e.gamma == null || !Number.isFinite(e.gamma)) return;
+        if (tiltGammaCenter == null) tiltGammaCenter = e.gamma;
+        const delta = e.gamma - tiltGammaCenter;
+        const deadZone = 4;
+        const fullTurn = 26;
+        const activeDelta = Math.sign(delta) * Math.max(0, Math.abs(delta) - deadZone);
+        tiltSteer = Math.max(-1, Math.min(1, activeDelta / (fullTurn - deadZone)));
+        if (Math.abs(tiltSteer) < 0.08) tiltSteer = 0;
+    }, { passive: true });
 
     window.addEventListener('resize', onWindowResize);
     onWindowResize();
@@ -961,7 +1000,7 @@ function animate() {
         }
 
         if (dashCooldown > 0) dashCooldown = Math.max(0, dashCooldown - dt);
-        let effDir = rotateDir || window.rotateDir || 0;
+        let effDir = rotateDir || window.rotateDir || tiltSteer;
         if (dashTimer > 0) {
             dashTimer = Math.max(0, dashTimer - dt);
             playerAngle += dashDir * 14 * dt;

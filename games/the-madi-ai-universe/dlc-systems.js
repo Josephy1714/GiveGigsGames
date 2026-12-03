@@ -365,6 +365,7 @@
     if (panel) return;
     try {
       panel = document.createElement('div');
+      panel.id = 'madiu-control-panel';
       Object.assign(panel.style, {
         position: 'absolute', right: '12px', top: '12px', zIndex: '30',
         display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
@@ -381,9 +382,6 @@
         panel.appendChild(b);
         return b;
       }
-      empBtn = mkBtn('⚡ EMP', 'Discharge EMP pulse (2.6s cooldown)', function () {
-        try { if (typeof fireEmpPulse === 'function') fireEmpPulse(); } catch (_) {}
-      });
       chalBtn = mkBtn('🎯 Daily: off', 'Toggle the seeded daily challenge modifier', function () {
         challenge.active = !challenge.active;
         if (challenge.active) {
@@ -400,18 +398,7 @@
       });
       helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay', function () { toggleGuide(true); });
       hubBtn = mkBtn('🌀 Sector Warp Hub', 'Inspect sectors, set a home bonus, or warp out', function () { toggleHub(true); });
-      waveLabel = document.createElement('div');
-      waveLabel.style.cssText = 'color:#67e8f9;font:600 11px system-ui;text-align:right';
-      panel.appendChild(waveLabel);
-      odLabel = document.createElement('div');
-      odLabel.style.cssText = 'color:#67e8f9;font:600 11px system-ui;text-align:right';
-      panel.appendChild(odLabel);
-      chalLabel = document.createElement('div');
-      chalLabel.style.cssText = 'color:#67e8f9;font:600 11px system-ui;text-align:right';
-      panel.appendChild(chalLabel);
-      hubLabel = document.createElement('div');
-      hubLabel.style.cssText = 'color:#fcd34d;font:600 11px system-ui;text-align:right';
-      panel.appendChild(hubLabel);
+      if (hubBtn) hubBtn.id = 'madiu-sector-hub-btn';
       const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       host.appendChild(panel);
       refreshPanel();
@@ -428,7 +415,12 @@
       if (waveLabel) waveLabel.textContent = '🌊 Wave ' + s.wave + ' ' + s.progress + '/' + s.target + ' · 👾 elites: ' + elites + ' · 🛡 ' + Math.round(s.integrity) + '%';
       if (odLabel) odLabel.textContent = '⚡ Overcharge ' + Math.min(run.overcharge, OVERCHARGE_NEED) + '/' + OVERCHARGE_NEED + ' · 📦 chain x' + Math.max(1, run.packetChain);
       if (empBtn) empBtn.textContent = s.empCd > 0 ? ('⚡ EMP (' + s.empCd.toFixed(1) + 's)') : '⚡ EMP ready';
-      if (chalBtn) chalBtn.textContent = challenge.active ? '🎯 Daily: ON' : ('🎯 Daily: ' + dailyInfo().mode.key);
+      const compact = window.innerWidth <= 640;
+      if (chalBtn) chalBtn.textContent = compact
+        ? (challenge.active ? '🎯 Daily ✓' : '🎯 Daily')
+        : (challenge.active ? '🎯 Daily: ON' : ('🎯 Daily: ' + dailyInfo().mode.key));
+      if (helpBtn && compact) helpBtn.textContent = '❓ Guide';
+      if (hubBtn && compact) hubBtn.textContent = '🌀 Hub';
       if (chalLabel) chalLabel.textContent = challenge.active ? challenge.label : dailyInfo().mode.label;
       if (hubLabel) hubLabel.textContent = '🌀 Home: ' + hubHomeName();
     } catch (_) {}
@@ -622,7 +614,10 @@
         background: 'rgba(2,6,23,0.92)', border: '1px solid #22d3ee', borderRadius: '10px',
         color: '#ecfeff', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New operator? Click drones to zap them, grab packets, and pulse EMP when surrounded. Shielded elites pay 300 x combo; bosses guard waves 5 & 10.';
+      const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      bar.textContent = touch
+        ? '👋 Tap drones to zap them, collect data, and pulse EMP when surrounded. Shielded elites pay 300 x combo; bosses guard waves 5 & 10.'
+        : '👋 Click drones to zap them, grab packets, and pulse EMP when surrounded. Shielded elites pay 300 x combo; bosses guard waves 5 & 10.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #22d3ee;background:#0e7490;color:#ecfeff;cursor:pointer;font:600 12px system-ui';
@@ -647,6 +642,7 @@
   function buildSettings() {
     try {
       const bar = document.createElement('div');
+      bar.id = 'madiu-settings-bar';
       Object.assign(bar.style, { position: 'absolute', right: '12px', bottom: '64px', zIndex: '30', display: 'flex', gap: '6px' });
       function tgl(label, get, set) {
         const b = document.createElement('button');
@@ -667,6 +663,22 @@
       const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       host.appendChild(bar);
       applySettings();
+    } catch (_) {}
+  }
+
+  function tuneUniverseTouchControls() {
+    try {
+      if (window.innerWidth > 640) return;
+      const jump = $('madi-btn-jump');
+      const act = $('madi-btn-act');
+      const rig = $('madi-rig');
+      if (jump) {
+        jump.textContent = 'EMP';
+        jump.setAttribute('aria-label', 'Pulse EMP');
+        jump.title = 'Pulse EMP';
+      }
+      if (act && act.parentNode) act.parentNode.removeChild(act);
+      if (rig) rig.setAttribute('aria-label', 'Touch controls: drag the left stick to steer and tap EMP to pulse');
     } catch (_) {}
   }
 
@@ -744,6 +756,10 @@
     });
     buildPanel();
     buildSettings();
+    tuneUniverseTouchControls();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tuneUniverseTouchControls);
+    setTimeout(tuneUniverseTouchControls, 0);
+    window.addEventListener('resize', tuneUniverseTouchControls);
     maybeTutorial();
     installRenderPause();
     setInterval(poll, 500);
