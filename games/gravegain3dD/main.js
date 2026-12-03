@@ -31,7 +31,7 @@ import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
 import { createLightingRig, attachCharacterAO, updateLightingRig, setRigQualityTier, isAoBlobMesh } from './lighting-rig.js';
 import {
-  TARGET_FRAME_MS, QUALITY_PROFILES, computePixelBudgetScales, createFramePacer, createQualityGovernor
+  TARGET_FRAME_MS, HARDWARE_FRAME_MS, QUALITY_PROFILES, computePixelBudgetScales, createFramePacer, createQualityGovernor
 } from './perf-governor.js';
 import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS, shopCopyFor } from './gunshop.js';
 import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
@@ -280,20 +280,22 @@ const ui = {
 };
 
 // ---- Babylon.js Engine & Scene (Exact GraveGain 3dC Setup) ----
-const engine = new BABYLON.Engine(canvas, true, {
+const useAntialias = (window.devicePixelRatio || 1) <= 1.25;
+const engine = new BABYLON.Engine(canvas, useAntialias, {
   preserveDrawingBuffer: false,
   stencil: false,
   powerPreference: 'high-performance'
 });
 const isSoftwareGL = /SwiftShader|llvmpipe|Software/i.test(String(engine.getGlInfo?.()?.renderer || ''));
+const activeTargetFrameMs = isSoftwareGL ? TARGET_FRAME_MS : HARDWARE_FRAME_MS;
 let renderScales = computePixelBudgetScales(window.devicePixelRatio || 1, window.innerWidth || 1280, window.innerHeight || 720);
-let renderScaleIndex = isSoftwareGL ? 3 : 0;
+let renderScaleIndex = isSoftwareGL ? 3 : 2;
 let minimumRenderScaleIndex = 0;
-const framePacer = createFramePacer({ targetFrameMs: TARGET_FRAME_MS });
-const qualityGov = createQualityGovernor({ targetFrameMs: TARGET_FRAME_MS, initialTier: renderScaleIndex });
+const framePacer = createFramePacer({ targetFrameMs: activeTargetFrameMs });
+const qualityGov = createQualityGovernor({ targetFrameMs: activeTargetFrameMs, initialTier: renderScaleIndex });
 let activeProfile = qualityGov.getState().profile;
 let lastFrameGenMs = 0;
-let lastFrameIntervalMs = TARGET_FRAME_MS;
+let lastFrameIntervalMs = activeTargetFrameMs;
 if (isSoftwareGL) {
   engine.setHardwareScalingLevel(Math.max(2.0, renderScales[renderScaleIndex]));
 } else if (renderScales[renderScaleIndex] !== 1) {
@@ -6856,6 +6858,19 @@ function resolveOnFootVehicleCollision(position, previousY) {
   return roofFloor;
 }
 
+function optimizeStaticScene() {
+  try { scene.cleanCachedTextureBuffer(); } catch { /* ignore */ }
+  for (const m of scene.meshes) {
+    if (!m || m.isDisposed?.()) continue;
+    if (m.isPickable === false && !m.skeleton && (!m.animations || m.animations.length === 0)) {
+      m.doNotSyncBoundingInfo = true;
+    }
+  }
+}
+
+optimizeStaticScene();
+let envUpdateAcc = 0.1;
+
 engine.runRenderLoop(() => {
   const now = performance.now();
   if (document.hidden || graphicsLost) return;
@@ -6902,18 +6917,21 @@ engine.runRenderLoop(() => {
     : district.weatherBias === 'solar_haze' || district.weatherBias === 'ash_amber' ? 0.00038 : 0;
   districtHaze += (hazeTarget - districtHaze) * atmosphereBlend;
   stormCover += ((worldSys.isRaining() ? 1 : 0) - stormCover) * atmosphereBlend;
-  city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover, camera.position.y, isIndoors());
+  envUpdateAcc += dt;
+  const shouldUpdateEnv = state.photoOpen || envUpdateAcc >= 0.1;
+  if (shouldUpdateEnv) envUpdateAcc = 0;
+  if (shouldUpdateEnv) city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover, camera.position.y, isIndoors());
   city.update(state.time, dt, camera.position, isSoftwareGL ? 0 : Math.max(0, 3 - renderScaleIndex));
   try { gunShopSys.update(state.time); } catch { /* ignore */ }
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
   try { genderClinicSys.update(state.time); } catch { /* ignore */ }
   try { safehouseSys.update(state.time); } catch { /* ignore */ }
-  skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover, renderScaleIndex);
+  if (shouldUpdateEnv) skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover, renderScaleIndex);
   const slice7Daylight = Math.max(0, Math.min(1, (Math.sin(state.dayPhase * Math.PI * 2) + 0.25) / 1.1));
   updateSlice7Quality(dt, slice7Daylight);
   // BUILD-17: ease rim/fill + human AO off the same daylight value.
   setRigQualityTier(lightRig, renderScaleIndex);
-  updateLightingRig(lightRig, state.dayPhase, { stormCover });
+  if (shouldUpdateEnv) updateLightingRig(lightRig, state.dayPhase, { stormCover });
 
   if (!state.started) {
     worldSys.update(dt, state.time, state.playerPos, 0, null, 'clean');

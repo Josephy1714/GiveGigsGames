@@ -236,7 +236,8 @@ export function buildLootPickup(scene, world, kind, x, ground, z, rarityId = nul
 export function startBattleRoyale() {
   const el = (id) => document.getElementById(id);
   const canvas = el('renderCanvas');
-  const engine = new B.Engine(canvas, true, { stencil: true });
+  const useAntialias = (window.devicePixelRatio || 1) <= 1.25;
+  const engine = new B.Engine(canvas, useAntialias, { stencil: true, powerPreference: 'high-performance' });
   const resize = () => {
     engine.setHardwareScalingLevel(Math.max(1, window.devicePixelRatio / 1.4));
     engine.resize();
@@ -244,6 +245,8 @@ export function startBattleRoyale() {
   resize();
   window.addEventListener('resize', resize);
   const scene = new B.Scene(engine);
+  scene.skipPointerMovePicking = true;
+  scene.skipPointerDownPicking = true;
   const hud = el('royale-hud');
   scene.clearColor = new B.Color4(.05, .07, .14, 1);
   scene.fogMode = B.Scene.FOGMODE_LINEAR;
@@ -2776,6 +2779,7 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
       console.warn('Battle Royale city detail failed to settle', err);
     }
     cityReady = true;
+    try { scene.cleanCachedTextureBuffer(); } catch { /* ignore */ }
     deployBtn.disabled = false;
     deployBtn.textContent = 'Deploy';
     el('royale-title').textContent = 'Battle Royale';
