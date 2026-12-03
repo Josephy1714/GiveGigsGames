@@ -2389,7 +2389,7 @@ function beginFlatline() {
 function wastedFlow() {
   state.flatlineTimer = 0;
   state.recentShotTimes.length = 0;
-  state.hp = MAX_PLAYER_HP;
+  state.hp = effectiveMaxHp();
   state.armor = 50;
   state.wanted = 0;
   state.heat = 0;
@@ -4780,7 +4780,7 @@ function buyAtKiosk() {
     return true;
   }
   addCash(-100);
-  state.hp = MAX_PLAYER_HP;
+  state.hp = effectiveMaxHp();
   state.armor = maxArmorFor(state.cyberwareOwned);
   // BUILD-11: `ammo` is the reserve pool — kiosk tops up reserves, mags keep their rounds.
   WEAPONS[2].ammo = Math.max(WEAPONS[2].ammo, 240);
@@ -5212,7 +5212,7 @@ function openSafehouseMenu(sh) {
     openSafehouseMenu(sh);
   });
   card.querySelector('#sh-rest')?.addEventListener('click', () => {
-    state.hp = MAX_PLAYER_HP;
+    state.hp = effectiveMaxHp();
     state.armor = maxArmorFor(state.cyberwareOwned);
     state.stamina = MAX_STAMINA;
     // Safehouse loft is hard cover — cool Metro-Sec heat like landmark interiors.
@@ -6946,7 +6946,7 @@ engine.runRenderLoop(() => {
   if (state.flatlineTimer <= 0) {
     const regenTime = Math.max(0, dt - state.healthRegenDelay);
     state.healthRegenDelay = Math.max(0, state.healthRegenDelay - dt);
-    state.hp = Math.min(MAX_PLAYER_HP, state.hp + regenTime * HEALTH_REGEN_PER_SECOND);
+    state.hp = Math.min(effectiveMaxHp(), state.hp + regenTime * HEALTH_REGEN_PER_SECOND);
   }
 
   // Banner countdown
@@ -8598,10 +8598,11 @@ engine.runRenderLoop(() => {
   const vehSpeed = state.playerVehicle ? Math.abs(state.playerVehicle.speed) : 0;
   const isDrifting = !!(state.playerVehicle && state.playerVehicle.isDrifting);
   const isBoosting = !!(state.playerVehicle && state.playerVehicle.isBoosting);
+  const maxHp = effectiveMaxHp();
   audio.update(
     dt, !!state.playerVehicle, vehSpeed, state.wanted, isDrifting, isBoosting,
     state.playerVehicle, controls.forward || controls.back || controls.ascend || controls.descend, worldSys.getRoadWetness(),
-    { pursuit: aerialHeatStateForWorld() === 'pursuit', hpFrac: state.hp / MAX_PLAYER_HP }
+    { pursuit: aerialHeatStateForWorld() === 'pursuit', hpFrac: state.hp / maxHp }
   );
   if (!isIndoors()) audio.updateDroneAmbience(worldSys.nearestAmbientDrone(camera.position), camera.position);
 
@@ -8610,10 +8611,10 @@ engine.runRenderLoop(() => {
     if (feel.vignetteTimer > 0) {
       feel.vignetteTimer = Math.max(0, feel.vignetteTimer - dt);
       if (feel.vignetteTimer <= 0) {
-        ui.fxVignette.className = state.hp <= MAX_PLAYER_HP * 0.28 ? 'low-hp' : '';
+        ui.fxVignette.className = state.hp <= maxHp * 0.28 ? 'low-hp' : '';
       }
     } else {
-      const wantLow = state.hp <= MAX_PLAYER_HP * 0.28;
+      const wantLow = state.hp <= maxHp * 0.28;
       if (wantLow && !ui.fxVignette.classList.contains('low-hp')) ui.fxVignette.className = 'low-hp';
       else if (!wantLow && ui.fxVignette.classList.contains('low-hp')) ui.fxVignette.className = '';
     }

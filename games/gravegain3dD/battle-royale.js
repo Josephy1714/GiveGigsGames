@@ -1557,6 +1557,10 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
     if (target === player) {
       if (playerBuggy) exitBuggy();
       playerPlacement = 1 + rivals.filter((rival) => rival.hp > 0).length;
+    } else if (target.buggy) {
+      target.buggy.driver = null;
+      target.buggy.speed = 0;
+      target.buggy = null;
     }
     target.root.setEnabled(false);
     if (target.isLlama) llama = null;
@@ -1634,6 +1638,13 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
     } else if (contestant !== player) {
       if (!WEAPONS[kind] || contestant.gun === kind) return false;
       contestant.gun = kind;
+    } else if (loadout[1]?.id === kind && (BR_RARITIES[item.rarity]?.mult || 1) > (BR_RARITIES[loadout[1].rarity]?.mult || 1)) {
+      const prevReserve = loadout[1].reserve || 0;
+      cancelReload(loadout[slot]);
+      loadout[1] = weapon(kind, item.rarity);
+      loadout[1].reserve = Math.max(loadout[1].reserve, prevReserve);
+      slot = 1;
+      setNotice(`Upgraded to ${loadout[1].name}`);
     } else if (kind === 'ammo' || loadout[1]?.id === kind) {
       const special = loadout[1];
       if (!special || special.reserve >= special.reserveStart * 2) return false;
@@ -2189,7 +2200,14 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
       b.driver = null;
       b.speed = 0;
       const side = b.rotY + Math.PI / 2;
-      player.pos.set(b.pos.x + Math.sin(side) * 2.2, b.pos.y, b.pos.z + Math.cos(side) * 2.2);
+      const altSide = b.rotY - Math.PI / 2;
+      const rx = b.pos.x + Math.sin(side) * 2.2;
+      const rz = b.pos.z + Math.cos(side) * 2.2;
+      const lx = b.pos.x + Math.sin(altSide) * 2.2;
+      const lz = b.pos.z + Math.cos(altSide) * 2.2;
+      if (openGround(rx, rz, b.pos.y)) player.pos.set(rx, b.pos.y, rz);
+      else if (openGround(lx, lz, b.pos.y)) player.pos.set(lx, b.pos.y, lz);
+      else player.pos.set(b.pos.x, b.pos.y, b.pos.z);
       player.pos.y = surfaceAt(player.pos);
     }
     player.root.setEnabled(player.hp > 0);
