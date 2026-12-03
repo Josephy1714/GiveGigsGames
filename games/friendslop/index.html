@@ -82,17 +82,17 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <button class="friendslop-4weird-fullscreen-btn" id="friendslop-4weird-fullscreen-btn" title="Fullscreen (F) — Esc to exit">⛶ Fullscreen</button>
             <canvas id="friendslop-4weird-gameCanvas"></canvas>
 
-            <!-- FriendSlop mobile: Slop-stick + YEET button + tap-to-feed -->
+            <!-- FriendSlop mobile: drag-to-move playfield + action buttons -->
             <div class="friendslop-touch-ui" id="friendslop-touch-ui">
                 <div class="friendslop-stick-zone" id="friendslop-stick-zone">
                     <div class="friendslop-stick-base" id="friendslop-stick-base">
                         <div class="friendslop-stick-knob" id="friendslop-stick-knob">🍝</div>
                     </div>
-                    <div class="friendslop-stick-label">SLOP-STICK<br>drag = move</div>
+                    <div class="friendslop-stick-label">DRAG TO<br>MOVE ROBOT</div>
                 </div>
                 <div class="friendslop-touch-buttons">
-                    <button class="friendslop-touch-btn friendslop-slop-btn" id="friendslop-slop-btn" aria-label="Throw slop">🍝<span>SLOP</span></button>
-                    <button class="friendslop-touch-btn friendslop-yeet-btn" id="friendslop-yeet-btn" aria-label="Yeet slop">🚀<span>YEET</span></button>
+                    <button class="friendslop-touch-btn friendslop-slop-btn" id="friendslop-slop-btn" aria-label="Throw held food to friends">🍝<span>THROW</span></button>
+                    <button class="friendslop-touch-btn friendslop-yeet-btn" id="friendslop-yeet-btn" aria-label="Throw food in three directions">🚀<span>YEET</span></button>
                 </div>
             </div>
             
@@ -100,20 +100,23 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <div class="friendslop-4weird-game-overlay" id="friendslop-4weird-start-screen">
                 <div class="friendslop-4weird-overlay-content">
                     <h2>🍝 FriendSlop</h2>
-                    <p>Catch food, match friend cravings, dodge cringe — keep the vibe alive!</p>
-                    <div style="display: flex; gap: 12px; justify-content: center; margin-bottom: 15px;">
+                    <p class="friendslop-how-to-play">Move the 🤖 under falling 🍝 to catch it. Throw food to your friends, dodge the 💩 and other cringe, and keep your Vibe from hitting zero.</p>
+                    <ol class="friendslop-how-to-steps">
+                        <li><strong>MOVE:</strong> drag left or right to catch falling food.</li>
+                        <li><strong>THROW:</strong> tap 🍝 THROW (or tap a friend to aim). Match their bubble for bonus points.</li>
+                        <li><strong>DODGE:</strong> avoid 💩 and other bad stuff.</li>
+                    </ol>
+                    <div class="friendslop-mode-buttons">
                         <button class="btn btn-primary" id="friendslop-4weird-start-btn">
-                            <span class="btn-emoji">👤</span> 1 Player
+                            <span class="btn-emoji">🤖</span> Play Solo
                         </button>
                         <button class="btn btn-secondary" id="friendslop-4weird-coop-btn" style="border: 2px solid #ff00ff; color: #ff00ff; background: transparent;">
                             <span class="btn-emoji">👥</span> Co-op Mode
                         </button>
                     </div>
                     <div class="friendslop-4weird-controls-hint">
-                        <p style="margin-bottom: 5px;"><strong>P1 (🤖):</strong> Arrows / WASD move · Space throw · <strong>E</strong> YEET</p>
-                        <p><strong>P2 (🦊):</strong> WASD move · Shift/W throw</p>
-                        <p><strong>Cravings:</strong> Match the food bubble over each friend for huge combo!</p>
-                        <p><strong>📱:</strong> Slop-stick · SLOP · YEET · tap friend = aim lob</p>
+                        <p><strong>Keyboard:</strong> ← / → move · Space throw · E YEET · P pause</p>
+                        <p><strong>📱 Touch:</strong> drag anywhere to move · tap THROW · avoid the falling hazards</p>
                     </div>
                 </div>
             </div>

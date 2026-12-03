@@ -71,6 +71,7 @@
   const $score = $('#score'), $gems = $('#gems'), $hearts = $('#hearts'), $overlay = $('#overlay'), $stick = $('#stick');
   const $combo = $('#combo'), bestNode = $('#best'), objectiveHud = $('#objective');
   const draftPanel = $('#draft-panel'), pausePanel = $('#pause-panel'), shop = $('#permanent-upgrades');
+  const upgradeButton = $('#upgrade-btn');
   const muteBtn = $('#mute-btn'), pauseBtn = $('#pause-btn');
 
   function applyTransform() {
@@ -98,6 +99,13 @@
   let build = {};
   let nextDraft = 0;
   let drafts = 0;
+  let pendingDrafts = 0;
+
+  function updateUpgradeButton() {
+    upgradeButton.hidden = !running || pendingDrafts <= 0;
+    upgradeButton.textContent = pendingDrafts > 1 ? `⬆ Upgrade ×${pendingDrafts}` : '⬆ Upgrade';
+    upgradeButton.setAttribute('aria-label', `Open ${pendingDrafts} run upgrade${pendingDrafts === 1 ? '' : 's'}`);
+  }
 
   function renderHearts() {
     const maxHearts = 3 + (build.health || 0);
@@ -159,8 +167,7 @@
   }
 
   function showDraft() {
-    if (!running || !draftPanel.hidden) return;
-    drafts++;
+    if (!running || pendingDrafts <= 0 || !draftPanel.hidden) return;
     draftPanel.hidden = false;
     GraveGainAudio?.sfx.draft();
     const choices = $('#draft-choices');
@@ -194,15 +201,28 @@
       button.addEventListener('click', () => {
         if (draftPanel.hidden || !running) return;
         card.apply();
+        pendingDrafts = Math.max(0, pendingDrafts - 1);
         renderHearts();
         updateObjectiveHud();
         draftPanel.hidden = true;
+        updateUpgradeButton();
         last = performance.now();
       });
       choices.append(button);
     });
     choices.firstElementChild?.focus();
   }
+
+  upgradeButton.addEventListener('click', () => {
+    upgradeButton.blur();
+    showDraft();
+  });
+  $('#draft-close').addEventListener('click', () => {
+    draftPanel.hidden = true;
+    updateUpgradeButton();
+    last = performance.now();
+    upgradeButton.focus();
+  });
 
   function record(event) {
     const complete = run.record(event);
@@ -217,10 +237,12 @@
         addCallout('CONTRACT COMPLETE!', player.x + 20, player.y - 80, '#ffe7a1');
       }
     }
-    if (gems >= nextDraft) {
+    while (gems >= nextDraft) {
       nextDraft += 30 + 5 * Math.min(drafts, 6) - (build.experience || 0);
-      showDraft();
+      drafts++;
+      pendingDrafts++;
     }
+    updateUpgradeButton();
     updateObjectiveHud();
   }
 
@@ -245,6 +267,7 @@
     GraveGainAudio?.unlock();
     build = GraveGainProgression.createBuild();
     drafts = 0;
+    pendingDrafts = 0;
     nextDraft = 24 - (build.experience || 0);
     draftPanel.hidden = true;
     pausePanel.hidden = true;
@@ -293,10 +316,15 @@
     $gems.textContent = '0';
     renderHearts();
     updateObjectiveHud();
+    updateUpgradeButton();
     $('#title').innerHTML = 'MOONLIT<br>RUN';
     $('#start').textContent = 'BEGIN RUN';
     $overlay.classList.add('hidden');
-    if (build.draft) showDraft();
+    if (build.draft) {
+      pendingDrafts++;
+      drafts++;
+      updateUpgradeButton();
+    }
     frame = requestAnimationFrame(loop);
   }
   $('#start').addEventListener('click', start);
@@ -379,6 +407,14 @@
   addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (!draftPanel.hidden) {
+      if ((event.code === 'Escape' || event.code === 'KeyP') && !event.repeat) {
+        event.preventDefault();
+        draftPanel.hidden = true;
+        updateUpgradeButton();
+        last = performance.now();
+        upgradeButton.focus();
+        return;
+      }
       const index = ['Digit1', 'Digit2', 'Digit3'].indexOf(event.code);
       if (index >= 0) {
         event.preventDefault();
@@ -804,6 +840,15 @@
     });
   }
 
+  function chooseWardenBoltY() {
+    const bodyTop = player.y - (sliding ? 38 : 64);
+    const bodyBottom = player.y - (sliding ? 0 : 8);
+    const playerLane = (bodyTop + bodyBottom) / 2 + (Math.random() - 0.5) * 130;
+    const roamingLane = ground - (24 + Math.random() * 276);
+    const target = Math.random() < 0.62 ? playerLane : roamingLane;
+    return Math.max(ground - 300, Math.min(ground - 22, target));
+  }
+
   function drawFireballs() {
     ctx.save();
     for (const { x, y } of fireballs) {
@@ -1001,6 +1046,7 @@
   function end() {
     running = false;
     paused = false;
+    updateUpgradeButton();
     draftPanel.hidden = true;
     pausePanel.hidden = true;
     objectiveHud.textContent = '';
@@ -1117,7 +1163,8 @@
       ctx.setLineDash([]);
       ctx.fillStyle = '#ffb8d2';
       ctx.font = 'bold 11px system-ui';
-      ctx.fillText(lanternY < ground - 30 ? 'SLIDE ↓' : 'JUMP ↑', lanternX - 58, lanternY - 10);
+      const advice = lanternY < player.y - 78 ? 'DROP ↓' : lanternY > player.y - 22 ? 'JUMP ↑' : 'DODGE ↔';
+      ctx.fillText(advice, lanternX - 58, lanternY - 10);
       ctx.restore();
     }
 
@@ -1189,8 +1236,8 @@
     if (distance >= nextWardenAt && wardenTimer <= 0) {
       nextWardenAt += 1000;
       wardenTimer = 20;
-      wardenWaveTimer = 1.6;
-      nextWardenBoltY = Math.random() < 0.5 ? ground - 43 : ground - 22;
+      wardenWaveTimer = 1.1;
+      nextWardenBoltY = chooseWardenBoltY();
       lastWardenSec = 20;
       GraveGainAudio?.sfx.warden();
       addCallout('CRYPT WARDEN PURSUIT!', W / 2 - 90, 120, '#ff9fb8');
@@ -1206,9 +1253,11 @@
       }
       wardenWaveTimer -= dt;
       if (wardenWaveTimer <= 0) {
-        wardenWaveTimer = 2.4;
+        const elapsed = 20 - wardenTimer;
+        const rampStep = Math.floor(elapsed / 5);
+        wardenWaveTimer = Math.max(0.55, 1.45 - rampStep * 0.3);
         fireballs.push({ x: W - 92, y: nextWardenBoltY, nearMissed: false });
-        nextWardenBoltY = Math.random() < 0.5 ? ground - 43 : ground - 22;
+        nextWardenBoltY = chooseWardenBoltY();
       }
       if (wardenTimer <= 0) {
         wardenTimer = 0;

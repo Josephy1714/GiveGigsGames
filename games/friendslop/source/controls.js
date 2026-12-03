@@ -35,6 +35,8 @@ Object.defineProperty(FriendSlop.prototype, "handleKeyUp", { configurable: true,
         }
     } });
 Object.defineProperty(FriendSlop.prototype, "handleClick", { configurable: true, writable: true, value: function handleClick() {
+        // Mobile browsers synthesize a click after touchend; the touch already acted.
+        if (this.lastTouchAt && performance.now() - this.lastTouchAt < 700) return;
         if (this.state === GAME_STATE.PLAYING) {
             const p1 = this.players[0];
             if (p1) p1.throw();
@@ -50,16 +52,38 @@ Object.defineProperty(FriendSlop.prototype, "handleTouch", { configurable: true,
             t.target.closest('.friendslop-touch-ui, .friendslop-touch-btn, .friendslop-stick-zone')) {
             return;
         }
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        this.canvasTouchId = touch.identifier;
+        this.canvasTouchStartX = touch.clientX;
+        this.canvasTouchStartY = touch.clientY;
+        this.canvasTouchMoved = false;
+    } });
+Object.defineProperty(FriendSlop.prototype, "handleTouchMove", { configurable: true, writable: true, value: function handleTouchMove(e) {
+        e.preventDefault();
+        if (this.state !== GAME_STATE.PLAYING || this.canvasTouchId == null) return;
         for (const touch of e.changedTouches) {
-            // Tap friend = aim-assist lob; empty tap = SLOP throw (with rhythm shake)
-            if (!this.tapFeedAt(touch.clientX, touch.clientY)) {
-                this.registerTapRhythm();
-                const p1 = this.players[0];
-                if (p1) p1.throw(this.stickX * 3);
+            if (touch.identifier !== this.canvasTouchId) continue;
+            if (Math.abs(touch.clientX - this.canvasTouchStartX) > 12 || Math.abs(touch.clientY - this.canvasTouchStartY) > 18) {
+                this.canvasTouchMoved = true;
+            }
+            if (this.canvasTouchMoved) {
+                const point = this.canvasPoint(touch.clientX, touch.clientY);
+                const player = this.players[0];
+                if (player) player.x = Math.max(0, Math.min(canvas.width - player.width, point.x - player.width / 2));
+                this.stickX = 0;
             }
         }
     } });
 Object.defineProperty(FriendSlop.prototype, "handleTouchEnd", { configurable: true, writable: true, value: function handleTouchEnd(e) {
-        // Movement keys are owned by keyboard + Slop-stick; canvas lift = no-op.
-        // (Stick release is handled in setupMobileControls.)
+        for (const touch of e.changedTouches) {
+            if (touch.identifier !== this.canvasTouchId) continue;
+            this.lastTouchAt = performance.now();
+            if (e.type !== 'touchcancel' && !this.canvasTouchMoved && this.state === GAME_STATE.PLAYING) {
+                // Tap a friend for an aim-assisted lob; tap the playfield to throw.
+                if (!this.tapFeedAt(touch.clientX, touch.clientY)) this.pressSlop();
+            }
+            this.canvasTouchId = null;
+            this.canvasTouchMoved = false;
+        }
     } });

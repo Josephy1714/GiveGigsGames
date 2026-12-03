@@ -1021,6 +1021,7 @@ function buildPlayerCar(skin) {
     nose.position.set(0, 0.64, -1.02);
     nose.rotation.x = 0.17;
     root.add(nose);
+    root.userData.crumplePanels = [lower, nose];
 
     // Cabin / cockpit
     if (skin.style === 'spyder') {
@@ -2116,6 +2117,7 @@ const CRASH_DURATION = 5;
 let wreck = null;
 
 function startGame() {
+    clearWreckEffects();
     wreck = null;
     neonClock.reset();
     initAudio();
@@ -2196,6 +2198,9 @@ function gameOver(rival = null) {
     wreck = {
         elapsed: 0,
         scrapeCooldown: 0,
+        smokeCooldown: 0,
+        direction,
+        effects: [],
         car: createWreckBody(player.x, PLAYER_Z, direction, force),
         rival,
         rivalBody: rival ? createWreckBody(rival.x, rival.z, -direction, force * 0.72) : null
@@ -2206,19 +2211,141 @@ function gameOver(rival = null) {
     triggerFlash('crash');
     shakeIntensity = 0.45 + force;
     playSfx('crash', force);
-    spawnBurst(player.x, 0.9, PLAYER_Z, 0xff2a85, 20 + Math.round(force * 16), 0.48);
-    spawnBurst(player.x, 0.9, PLAYER_Z, 0xffd166, 16, 0.35);
+    if (useWebGL) {
+        const [chassis, hood] = playerCarGroup.userData.crumplePanels;
+        chassis.scale.z = 1 - force * 0.12;
+        hood.scale.z = 1 - force * 0.35;
+        hood.rotation.x += 0.16 + force * 0.58;
+        hood.rotation.z = direction * force * 0.24;
+        hood.position.z += force * 0.31;
+        hood.position.y += force * 0.15;
+    }
+    spawnWreckImpact(player.x, 0.65, PLAYER_Z - 1.4, direction, force);
     ensureLoopRunning();
 }
 
 function createWreckBody(x, z, direction, force) {
     return {
         x, y: 0, z,
-        vx: direction * (3 + 9 * force), vy: 3 + 9 * force, vz: -(2 + 8 * force),
+        vx: direction * (2.8 + 8 * force), vy: 2.8 + 7 * force, vz: -(3 + 12 * force),
         pitch: 0, yaw: 0, roll: 0,
         pitchRate: 1.5 + 7 * force, yawRate: direction * (2 + 6 * force),
         rollRate: -direction * (2.5 + 9 * force)
     };
+}
+
+let wreckSmokeTexture;
+
+function spawnWreckSmoke(x, y, z, opacity) {
+    if (!useWebGL) return;
+    if (!wreckSmokeTexture) {
+        wreckSmokeTexture = makeCanvasTexture(64, 64, (ctx) => {
+            const cloud = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+            cloud.addColorStop(0, 'rgba(255,255,255,0.85)');
+            cloud.addColorStop(0.5, 'rgba(255,255,255,0.44)');
+            cloud.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = cloud;
+            ctx.fillRect(0, 0, 64, 64);
+        });
+    }
+    const mesh = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: wreckSmokeTexture, color: 0x82758b, opacity, transparent: true, depthWrite: false
+    }));
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(0.55);
+    scene.add(mesh);
+    wreck.effects.push({
+        mesh, kind: 'smoke', opacity, age: 0, life: 1.15 + Math.random() * 0.65,
+        vx: (Math.random() - 0.5) * 0.9, vy: 0.8 + Math.random() * 0.6, vz: 0.5
+    });
+}
+
+function spawnWreckImpact(x, y, z, direction, strength) {
+    if (!useWebGL) return;
+    const count = Math.round(7 + strength * 30);
+    for (let i = 0; i < count; i++) {
+        const debris = strength > 0.36 && i % 5 === 0;
+        const color = i % 3 === 0 ? 0xff9455 : 0xffe7ac;
+        const material = debris
+            ? new THREE.MeshPhongMaterial({ color: i % 2 ? 0x383744 : 0x87818b, shininess: 75 })
+            : new THREE.MeshBasicMaterial({ color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+        const mesh = new THREE.Mesh(sharedGeo.spark, material);
+        mesh.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.8);
+        mesh.scale.set(debris ? 0.75 : 0.11, debris ? 0.25 : 0.11, debris ? 0.6 : 1);
+        scene.add(mesh);
+        wreck.effects.push({
+            mesh, kind: debris ? 'debris' : 'spark', age: 0,
+            life: debris ? 4.8 : 0.16 + Math.random() * 0.47,
+            vx: direction * (2 + Math.random() * (3 + strength * 7)),
+            vy: 0.9 + Math.random() * (2 + strength * 5),
+            vz: (Math.random() - 0.62) * (8 + strength * 12)
+        });
+    }
+    if (strength > 0.3) {
+        spawnWreckSmoke(x, y, z, 0.42);
+        spawnWreckSmoke(x, y + 0.25, z + 0.45, 0.34);
+    }
+}
+
+function updateWreckEffects(dt) {
+    for (let i = wreck.effects.length - 1; i >= 0; i--) {
+        const effect = wreck.effects[i];
+        const { mesh, kind } = effect;
+        effect.age += dt;
+        if (effect.age >= effect.life) {
+            scene.remove(mesh);
+            mesh.material.dispose();
+            wreck.effects.splice(i, 1);
+            continue;
+        }
+        const remaining = 1 - effect.age / effect.life;
+        mesh.position.x += effect.vx * dt;
+        mesh.position.y += effect.vy * dt;
+        mesh.position.z += effect.vz * dt;
+        if (kind === 'smoke') {
+            mesh.scale.setScalar(0.55 + effect.age * 2.1);
+            mesh.material.opacity = effect.opacity * remaining;
+            continue;
+        }
+        effect.vy -= 17 * dt;
+        if (mesh.position.y < 0.06) {
+            mesh.position.y = 0.06;
+            effect.vy = effect.vy < -1 ? -effect.vy * 0.32 : 0;
+            effect.vx *= 0.75;
+            effect.vz *= 0.75;
+        }
+        if (kind === 'spark') {
+            mesh.lookAt(mesh.position.x + effect.vx, mesh.position.y + effect.vy, mesh.position.z + effect.vz + 0.001);
+            mesh.scale.z = Math.max(0.25, Math.hypot(effect.vx, effect.vy, effect.vz) * remaining * 0.34);
+            mesh.material.opacity = remaining;
+        } else if (Math.abs(effect.vx) + Math.abs(effect.vy) + Math.abs(effect.vz) > 0.4) {
+            mesh.rotation.x += dt * 11;
+            mesh.rotation.z += dt * 7;
+        }
+    }
+}
+
+function clearWreckEffects() {
+    if (!wreck) return;
+    for (const { mesh } of wreck.effects) {
+        scene.remove(mesh);
+        mesh.material.dispose();
+    }
+}
+
+function wreckPose(mesh, body) {
+    mesh.rotation.set(body.pitch, body.yaw, body.roll);
+    const height = 0.55;
+    // Shift the model around its center and keep its rotated bounds above the asphalt.
+    const [a, b] = [Math.cos(body.pitch), Math.sin(body.pitch)];
+    const [c, d] = [Math.cos(body.yaw), Math.sin(body.yaw)];
+    const [e, f] = [Math.cos(body.roll), Math.sin(body.roll)];
+    const lift = Math.abs(a * f + b * e * d) * 0.88
+        + Math.abs(a * e - b * f * d) * height + Math.abs(b * c) * 1.72;
+    mesh.position.set(0, -height, 0).applyEuler(mesh.rotation);
+    mesh.position.x += body.x;
+    mesh.position.y += body.y + lift;
+    mesh.position.z += body.z;
 }
 
 function updateWreckBody(body, dt) {
@@ -2237,12 +2364,14 @@ function updateWreckBody(body, dt) {
 
     const rail = ROAD_WIDTH / 2 - 0.7;
     let impact = 0;
+    let contactX = 0;
     if (Math.abs(body.x) > rail) {
         impact = Math.abs(body.vx);
         body.x = Math.sign(body.x) * rail;
         body.vx *= -0.65;
         body.vy = Math.max(body.vy, impact * 0.35);
         body.rollRate *= -0.8;
+        contactX = Math.sign(body.x) * ROAD_WIDTH / 2;
     }
     if (airborne || body.vy > 0) {
         body.vy -= 19 * dt;
@@ -2253,6 +2382,8 @@ function updateWreckBody(body, dt) {
             body.vy = body.vy < -2.5 ? -body.vy * 0.48 : 0;
             body.vx *= 0.78;
             body.vz *= 0.82;
+            body.pitchRate *= 0.65;
+            body.rollRate *= 0.76;
         }
     }
     if (body.y === 0 && body.vy === 0) {
@@ -2263,23 +2394,26 @@ function updateWreckBody(body, dt) {
         const strength = Math.min(1, impact / 12);
         playSfx('wreckBounce', strength);
         shakeIntensity = Math.max(shakeIntensity, strength * 0.65);
-        spawnBurst(body.x, body.y + 0.2, body.z, 0xffd166, 5 + Math.round(strength * 9), 0.23);
+        spawnWreckImpact(contactX || body.x, contactX ? body.y + 0.35 : 0.08, body.z,
+            Math.sign(body.vx) || 1, strength);
     }
 }
 
 function updateCrash(dt, elapsed) {
     wreck.elapsed += elapsed;
     shakeIntensity *= Math.exp(-6 * dt);
-    updateWreckBody(wreck.car, dt);
+    // Slow the first impact, then ease back to full-speed motion.
+    const motion = Math.min(1, 0.46 + wreck.elapsed * 0.34);
+    const physicsDt = dt * motion / 3;
+    for (let step = 0; step < 3; step++) {
+        updateWreckBody(wreck.car, physicsDt);
+        if (wreck.rivalBody) updateWreckBody(wreck.rivalBody, physicsDt);
+    }
     if (wreck.rivalBody) {
         const body = wreck.rivalBody;
-        updateWreckBody(body, dt);
         wreck.rival.x = body.x;
         wreck.rival.z = body.z;
-        if (wreck.rival.mesh) {
-            wreck.rival.mesh.position.set(body.x, body.y, body.z);
-            wreck.rival.mesh.rotation.set(body.pitch, body.yaw, body.roll);
-        }
+        if (wreck.rival.mesh) wreckPose(wreck.rival.mesh, body);
     }
     wreck.scrapeCooldown -= dt;
     const car = wreck.car;
@@ -2287,8 +2421,14 @@ function updateCrash(dt, elapsed) {
     if (wreck.scrapeCooldown <= 0 && car.y === 0 && car.vy === 0 && slide > 0.65) {
         wreck.scrapeCooldown = 0.17;
         playSfx('wreckScrape', Math.min(1, slide / 5));
-        spawnBurst(car.x, 0.13, car.z, 0xff9e00, 4, 0.16);
+        spawnWreckImpact(car.x, 0.09, car.z, Math.sign(car.vx) || 1, 0.12);
     }
+    wreck.smokeCooldown -= dt;
+    if (wreck.smokeCooldown <= 0 && wreck.elapsed < 4.4) {
+        wreck.smokeCooldown = 0.13;
+        spawnWreckSmoke(car.x, car.y + 0.65, car.z - 0.9, 0.22);
+    }
+    updateWreckEffects(dt * motion);
     updateBurstParticles(0, dt * 60);
     if (wreck.elapsed >= CRASH_DURATION) finishCrash();
 }
@@ -2881,9 +3021,7 @@ function renderScene(dtSec) {
         playerCarGroup.rotation.x = player.pitch;
         playerCarGroup.rotation.y = -player.roll * 0.25;
         if (wreck) {
-            const car = wreck.car;
-            playerCarGroup.position.set(car.x, car.y, car.z);
-            playerCarGroup.rotation.set(car.pitch, car.yaw, car.roll);
+            wreckPose(playerCarGroup, wreck.car);
         }
 
         // Blink car subtly during post-shield invulnerability
@@ -2953,12 +3091,14 @@ function renderScene(dtSec) {
     let targetFov = (isPortrait ? 78 : 66) + Math.min(18, (effSpeed - 3.0) * 2.5) + (turboTimer > 0 ? 10 : 0);
 
     if (wreck) {
-        camTargetX = wreck.car.x * 0.68;
-        camTargetY = 5.1 + wreck.car.y * 0.4 + portraitPull * 0.45;
-        camTargetZ = wreck.car.z + 10 + portraitPull;
-        lookY = 0.6 + wreck.car.y * 0.75;
-        lookZ = wreck.car.z - 1.8;
-        targetFov = isPortrait ? 78 : 66;
+        const angle = -wreck.direction * (0.32 + Math.min(wreck.elapsed, 4.5) * 0.28);
+        const radius = 7.2 + portraitPull + Math.min(wreck.elapsed, 5) * 0.42;
+        camTargetX = wreck.car.x + Math.sin(angle) * radius;
+        camTargetY = 2.6 + wreck.car.y * 0.75 + portraitPull * 0.32 + wreck.elapsed * 0.3;
+        camTargetZ = wreck.car.z + Math.cos(angle) * radius;
+        lookY = 0.75 + wreck.car.y * 0.92;
+        lookZ = wreck.car.z;
+        targetFov = isPortrait ? 72 : 56;
     } else if (gameState === 'start') {
         camTargetX = Math.sin(worldTime * 0.4) * 2.2;
         camTargetY = 3.6 + portraitPull * 0.25;
@@ -3086,6 +3226,8 @@ function frameLoop(timestamp) {
         updateCrash(dtSec, elapsed);
     } else if (gameState === 'playing') {
         neonClock.advance(timestamp, update, () => gameState === 'playing');
+    } else if (wreck && wreck.effects.length) {
+        updateWreckEffects(dtSec);
     }
     renderScene(dtSec);
 

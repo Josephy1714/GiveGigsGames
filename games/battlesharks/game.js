@@ -250,8 +250,11 @@
 
     // ==================== THREE.JS SETUP ====================
     const canvas = document.getElementById('gameCanvas');
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
+    const mobileFrameInterval = isTouchDevice ? 1000 / 30 : 0;
+    let lastRenderedAt = 0;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouchDevice, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1 : 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = false;
 
@@ -335,7 +338,8 @@
 
         // Dynamic wavy water surface (dense grid, vertex-animated each frame)
         // Low opacity + DoubleSide so looking up near surface reveals sky through the waves
-        waterSurfaceGeo = new THREE.PlaneGeometry(ARENA_RADIUS * 3.8, ARENA_RADIUS * 3.8, 128, 128);
+        const waterSegments = isTouchDevice ? 48 : 128;
+        waterSurfaceGeo = new THREE.PlaneGeometry(ARENA_RADIUS * 3.8, ARENA_RADIUS * 3.8, waterSegments, waterSegments);
         waterSurfaceGeo.rotateX(-Math.PI / 2);
         const surfPos = waterSurfaceGeo.attributes.position;
         waterSurfaceGeo.userData.baseY = new Float32Array(surfPos.count);
@@ -359,7 +363,8 @@
         scene.add(waterSurface);
 
         // Bright shimmer sheet just under the surface — readable chop from below
-        const shimmerGeo = new THREE.PlaneGeometry(ARENA_RADIUS * 3.6, ARENA_RADIUS * 3.6, 64, 64);
+        const shimmerSegments = isTouchDevice ? 24 : 64;
+        const shimmerGeo = new THREE.PlaneGeometry(ARENA_RADIUS * 3.6, ARENA_RADIUS * 3.6, shimmerSegments, shimmerSegments);
         shimmerGeo.rotateX(-Math.PI / 2);
         const shimmerMat = new THREE.MeshBasicMaterial({
             color: 0xa5f3fc,
@@ -3102,7 +3107,8 @@
         // Dynamic vertex waves — big rolling swells + choppy whitecap noise
         if (waterSurfaceGeo) {
             const posAttr = waterSurfaceGeo.attributes.position;
-            const doNormals = (Math.floor(t * 24) % 2) === 0;
+            const normalUpdateRate = isTouchDevice ? 8 : 24;
+            const doNormals = (Math.floor(t * normalUpdateRate) % 2) === 0;
             for (let i = 0; i < posAttr.count; i++) {
                 const x = posAttr.getX(i);
                 const z = posAttr.getZ(i);
@@ -3872,8 +3878,10 @@
 
     function animate(now) {
         requestAnimationFrame(animate);
+        if (mobileFrameInterval && now - lastRenderedAt < mobileFrameInterval) return;
         const dt = Math.min(0.05, (now - state.lastTime) / 1000 || 0.016);
         state.lastTime = now;
+        lastRenderedAt = now;
         update(dt);
         renderer.render(scene, camera);
     }

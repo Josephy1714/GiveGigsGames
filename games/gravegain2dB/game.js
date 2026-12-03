@@ -1432,6 +1432,9 @@
         var tb = el('gg2dbTouch');
         if (tb) tb.addEventListener('click', function (ev) {
                 try {
+                    // Preserve keyboard/assistive activation. Pointer activation is
+                    // handled on pointerdown below so touch actions can overlap.
+                    if (ev.detail !== 0) return;
                     var b2 = ev.target.closest ? ev.target.closest('[data-act]') : null;
                     if (!b2 || !G.run) return;
                     var a = b2.getAttribute('data-act');
@@ -1450,21 +1453,32 @@
             var heldPointers = new Map();
             if (tb) {
                 tb.addEventListener('pointerdown', function (ev) {
-                    var button = ev.target.closest && ev.target.closest('[data-held]');
-                    if (!button || ev.button !== 0) return;
-                    var key = button.dataset.held;
-                    heldPointers.set(ev.pointerId, key);
-                    button.setPointerCapture(ev.pointerId);
+                    var button = ev.target.closest && ev.target.closest('[data-held], [data-act]');
+                    if (!button || ev.button !== 0 || !G.run) return;
+                    var key = button.dataset.held || null;
+                    var action = button.dataset.act || null;
+                    if (!key && !action) return;
+                    heldPointers.set(ev.pointerId, { key: key, button: button });
+                    try { button.setPointerCapture(ev.pointerId); } catch (_) {}
                     G.keys.aimingMouse = false;
-                    G.keys[key] = true;
+                    if (key) G.keys[key] = true;
+                    if (action === 'jump') G.keys.jump = true;
+                    else if (action === 'dash') G.keys.dash = true;
+                    else if (action === 'interact') G.keys.interact = true;
+                    else if (action === 'melee') G.keys.melee = true;
+                    else if (action === 'ability') G.keys.ability = true;
+                    else if (action === 'alt') G.keys.alt = true;
                     ev.preventDefault();
                 });
-                tb.addEventListener('lostpointercapture', function (ev) {
-                    var key = heldPointers.get(ev.pointerId);
-                    if (!key) return;
+                function releaseTouchPointer(ev) {
+                    var held = heldPointers.get(ev.pointerId);
+                    if (!held) return;
                     heldPointers.delete(ev.pointerId);
-                    G.keys[key] = Array.from(heldPointers.values()).includes(key);
-                });
+                    if (held.key) G.keys[held.key] = Array.from(heldPointers.values()).some(function (item) { return item.key === held.key; });
+                }
+                tb.addEventListener('pointerup', releaseTouchPointer);
+                tb.addEventListener('pointercancel', releaseTouchPointer);
+                tb.addEventListener('lostpointercapture', releaseTouchPointer);
             }
             window.addEventListener('blur', function () {
                 heldPointers.clear();

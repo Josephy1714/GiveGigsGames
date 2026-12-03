@@ -991,6 +991,26 @@
     // ---------------- Render ----------------
     var VIEW_TILES = 40;
 
+    function drawFallbackAtmosphere(ctx, width, height, horizon, color) {
+        ctx.save();
+        var sky = ctx.createLinearGradient(0, 0, 0, height);
+        sky.addColorStop(0, '#080715');
+        sky.addColorStop(0.58, '#171126');
+        sky.addColorStop(1, '#080611');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = color || '#a855f7';
+        ctx.beginPath();
+        ctx.arc(width * 0.74, horizon * 0.44, height * 0.07, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.45;
+        ctx.fillStyle = '#eee5ff';
+        for (var i = 0; i < 32; i++) ctx.fillRect((i * 83) % width, (i * 109) % Math.max(1, Math.floor(horizon * 0.8)), 2, 2);
+        ctx.globalAlpha = 1;
+        ctx.restore();
+    }
+
     function render() {
         try {
             if (!G || !G.ctx) { renderMenuBackdrop(); return; }
@@ -1006,7 +1026,13 @@
             var scale = W / VIEW_TILES;
             function sx(x) { return (x - cam) * scale; }
             var trackY = H * 0.66;
-            GraveGainWorldArt.atmosphere(ctx, W, H, trackY, sec.theme, cam * scale);
+            // The shared art layer is optional in embedded/offline/mobile builds.
+            // Never let a missing script abort the whole frame after the menu closes.
+            var worldArt = window.GraveGainWorldArt;
+            if (worldArt && typeof worldArt.atmosphere === 'function') {
+                try { worldArt.atmosphere(ctx, W, H, trackY, sec.theme, cam * scale); }
+                catch (artError) { drawFallbackAtmosphere(ctx, W, H, trackY, sec.theme); }
+            } else drawFallbackAtmosphere(ctx, W, H, trackY, sec.theme);
             // Ley-line + range bands.
             ctx.fillStyle = 'rgba(168,85,247,0.10)';
             ctx.fillRect(sx(s.x - s.range), trackY - 46, s.range * 2 * scale, 92);

@@ -1057,6 +1057,8 @@ function updatePlayer(dt) {
   let mx = 0, my = 0;
   if (keys.ArrowLeft || keys.KeyA) mx -= 1;
   if (keys.ArrowRight || keys.KeyD) mx += 1;
+  if (touchMoveLeft) mx -= 1;
+  if (touchMoveRight) mx += 1;
   if (keys.ArrowUp || keys.KeyW) my += 1;
   if (keys.ArrowDown || keys.KeyS) my -= 1;
   // Attract-mode autopilot.
@@ -1634,6 +1636,8 @@ function ensureBestLine() {
 /* ================= 18. Input: keyboard + mouse + touch ================= */
 let isTouching = false;
 let autoFire = true;
+let touchMoveLeft = false;
+let touchMoveRight = false;
 document.addEventListener('keydown', (e) => {
   if (e.target && e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
   if (e.repeat && ['Space', 'KeyP', 'Escape', 'KeyM', 'KeyB'].includes(e.code)) return;
@@ -1710,6 +1714,40 @@ function setupTouchControls() {
   canvas.addEventListener('touchcancel', endDrag);
   window.addEventListener('blur', clearDrag);
   if (frame) frame.addEventListener('touchmove', (e) => { if (gameState === 'playing') e.preventDefault(); }, { passive: false });
+  if (frame && !document.getElementById('neon-invaders-move-controls')) {
+    const moveControls = document.createElement('div');
+    moveControls.id = 'neon-invaders-move-controls';
+    moveControls.setAttribute('role', 'group');
+    moveControls.setAttribute('aria-label', 'Ship movement');
+    const makeMoveButton = (direction, label, symbol) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'neon-invaders-move-button';
+      button.textContent = symbol;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      const setHeld = (held) => {
+        if (direction === 'left') touchMoveLeft = held;
+        else touchMoveRight = held;
+        button.classList.toggle('moving', held);
+      };
+      button.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (gameState !== 'playing') return;
+        initAudio();
+        setHeld(true);
+        try { button.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      const release = (e) => { e.preventDefault(); setHeld(false); };
+      button.addEventListener('pointerup', release);
+      button.addEventListener('pointercancel', release);
+      button.addEventListener('lostpointercapture', () => setHeld(false));
+      moveControls.appendChild(button);
+    };
+    makeMoveButton('left', 'Move ship left', '◀');
+    makeMoveButton('right', 'Move ship right', '▶');
+    frame.appendChild(moveControls);
+  }
   if (frame && !document.getElementById('neon-invaders-fire')) {
     const fireBtn = document.createElement('button');
     fireBtn.id = 'neon-invaders-fire';
@@ -1769,7 +1807,7 @@ window.addEventListener('message', (event) => {
 (function installSessionLifecycle() {
   function releaseControls() {
     Object.keys(keys).forEach(k => { keys[k] = false; });
-    fireHeld = false; mouseFire = false;
+    fireHeld = false; mouseFire = false; touchMoveLeft = false; touchMoveRight = false;
   }
   function suspend() {
     releaseControls();

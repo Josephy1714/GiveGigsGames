@@ -458,3 +458,51 @@
 #TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
 /* The 3D mallet is the pointer now: hide the old cleaver cursor over the canvas. */
 #TEMPLATE-4weird-gameCanvas,#TEMPLATE-4weird-gameCanvas:active{cursor:none}
+
+/* Keep touch options, the round HUD, and robot dialogue in separate rows. */
+@media (max-width: 600px) {
+    #game-hud {
+        top: 54px;
+        left: 10px;
+        right: 10px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 6px;
+    }
+    #game-hud .hud-item {
+        min-width: 0;
+        min-height: 38px;
+        padding: 6px 9px;
+        gap: 6px;
+        justify-content: center;
+    }
+    #game-hud .health-container {
+        grid-column: 1 / -1;
+        max-width: none;
+        margin: 0;
+    }
+    #game-hud .hud-label { font-size: 9px; letter-spacing: 1px; }
+    #game-hud .hud-value { font-size: 16px; }
+    .mole-bubble {
+        max-width: 44vw;
+        font-size: 13px;
+        line-height: 1.45;
+        padding: 10px 11px;
+    }
+    .aiw-dlc-panel {
+        top: 8px;
+        right: 8px;
+        max-width: calc(100% - 16px);
+        gap: 5px;
+    }
+    .aiw-dlc-panel button.aiw-dlc-toggle { display: block; }
+    .aiw-dlc-panel:not(.expanded) button:not(.aiw-dlc-toggle) { display: none; }
+    .aiw-dlc-panel.expanded {
+        max-width: 78%;
+        padding: 5px;
+        border: 1px solid rgba(148,163,184,.35);
+        border-radius: 10px;
+        background: rgba(6,10,20,.96);
+    }
+    .aiw-dlc-panel.expanded button { min-height: 36px; }
+}

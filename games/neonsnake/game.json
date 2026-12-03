@@ -1,7 +1,7 @@
 {
     "title": "Neon Snake",
     "slug": "neon-snake",
-    "description": "Classic snake game reimagined with neon cyberpunk visuals. Collect glowing food orbs to grow longer while avoiding walls and your own body. Simple, addictive, and visually stunning.",
+    "description": "Neon cyberpunk snake with special fruit: slow, speed, and double-points effects. Collect glowing orbs, grow longer, and avoid walls and your own body.",
     "genre": "Arcade",
     "tags": [
         "HTML5",
@@ -44,7 +44,7 @@
         "touch": true,
         "mouse": false
     },
-    "instructions": "Control the neon snake to collect glowing food orbs. Each food makes you longer and increases your score. Avoid hitting the walls and your own body. Use arrow keys or WASD to change direction. Press Space to start/restart and P to pause. How long can you grow?",
+    "instructions": "Collect glowing fruit to grow and score. Pink fruit is normal, yellow is bonus, orange doubles points temporarily, cyan speeds you up temporarily, and green slows you down temporarily. Avoid walls and your own body. Swipe to steer on touch, or use arrow keys/WASD. Space starts/restarts; P pauses.",
     "technical": {
         "canvasSize": {
             "width": 400,

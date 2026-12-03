@@ -989,6 +989,65 @@ body.mode-human #crosshair .crosshair-ring {
     }
 }
 
+@media (max-width: 640px) {
+    #hud { padding: max(8px, env(safe-area-inset-top)) 8px 8px; }
+    .hud-top-left {
+        top: 8px;
+        left: 8px;
+        width: calc(50% - 14px);
+    }
+    .stat-panel { padding: 7px; border-radius: 10px; }
+    .level-row { margin-bottom: 4px; }
+    .level-badge { padding: 2px 7px; font-size: .68rem; letter-spacing: .04em; }
+    .shark-rank { display: none; }
+    .bar-wrap { height: 14px; margin-bottom: 4px; }
+    .xp-wrap { height: 11px; }
+    .bar-label { font-size: .6rem; }
+    .status-pills { gap: 3px; margin-top: 4px; }
+    .pill { padding: 2px 5px; font-size: .58rem; }
+
+    .hud-top-right {
+        top: 8px;
+        right: 8px;
+        width: calc(50% - 14px);
+        gap: 4px;
+    }
+    .resource-panel {
+        width: 100%;
+        justify-content: space-around;
+        gap: 2px;
+        padding: 5px 6px;
+        border-radius: 9px;
+        font-size: .58rem;
+        white-space: nowrap;
+    }
+    .hud-actions {
+        width: 100%;
+        max-width: none;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 4px;
+    }
+    .hud-btn { min-height: 30px; padding: 4px 3px; border-radius: 8px; font-size: .62rem; }
+
+    .hud-top-center { top: 132px; }
+    .score-panel { padding: 4px 10px; border-radius: 9px; }
+    .score-main { font-size: .88rem; letter-spacing: .04em; }
+    .score-best { font-size: .62rem; }
+    #bossHud { width: min(88vw, 340px); margin-top: 5px; padding: 5px 8px; }
+    .boss-name { font-size: .65rem; }
+
+    .tutorial-banner {
+        bottom: max(150px, calc(env(safe-area-inset-bottom) + 150px));
+        width: min(88vw, 460px);
+        min-width: 0;
+        padding: 8px 10px;
+        border-radius: 10px;
+    }
+    .tut-text { font-size: .8rem; }
+    .tut-skip { min-height: 32px; padding: 4px 8px; }
+}
+
 /* ==================== PHASE 1: FLOATING TEXT & OCEAN HUNTER COCKPIT ==================== */
 .bs-float-text {
     position: fixed;

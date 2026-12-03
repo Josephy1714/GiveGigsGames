@@ -429,9 +429,14 @@ function init() {
 function refreshStartTip() {
     if (gameActive || !tooltip) return;
     const mod = homeMod();
-    tooltip.textContent = mod
-        ? 'Home sector: ' + sectorName(homeSectorSlug) + ' (' + mod.label + '). Click a sector to inspect, double-click to warp, or press Start!'
-        : 'Click a sector to inspect it (click again to warp). Keys 1-6 set a home-sector bonus. Press Start!';
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    tooltip.textContent = touch
+        ? (mod
+            ? '★ Home: ' + sectorName(homeSectorSlug) + ' · Tap a sector to preview or warp. Tap Home to change your bonus.'
+            : 'Tap a sector to preview or warp. Choose ★ Home to set your run bonus, then tap Start.')
+        : (mod
+            ? 'Home sector: ' + sectorName(homeSectorSlug) + ' (' + mod.label + '). Click a sector to inspect, double-click to warp, or press Start!'
+            : 'Click a sector to inspect it (click again to warp). Keys 1-6 set a home-sector bonus. Press Start!');
 }
 
 function sectorName(slug) {
@@ -618,9 +623,12 @@ function resetRun() {
     gameActive = true;
     clock.getDelta();
     updateHUD();
-    tooltip.textContent = mod
-        ? 'Wave 1 — Home bonus: ' + mod.label + '. Click drones, steer (WASD), Space = EMP, Q/F/C = abilities!'
-        : 'Wave 1: Click drones or steer probe (WASD + Space EMP, Q/F/C abilities)!';
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    tooltip.textContent = touch
+        ? 'Tap drones and data · drag the left stick to steer · tap EMP to pulse.'
+        : (mod
+            ? 'Wave 1 — Home bonus: ' + mod.label + '. Click drones, steer (WASD), Space = EMP, Q/F/C = abilities!'
+            : 'Wave 1: Click drones or steer probe (WASD + Space EMP, Q/F/C abilities)!');
 }
 
 // ---- Wave structure & difficulty ramp ----
@@ -1480,14 +1488,27 @@ function fmtCd(v) { return v > 0 ? ' ' + v.toFixed(0) + 's' : ' READY'; }
 
 function installAbilityBar() {
     const bar = document.createElement('div');
-    bar.setAttribute('aria-label', 'Ability cooldowns');
+    bar.id = 'madiu-home-prompt';
+    bar.setAttribute('role', 'button');
+    bar.setAttribute('tabindex', '0');
+    bar.setAttribute('aria-label', 'Choose a home sector bonus for your next run');
+    bar.addEventListener('click', function () {
+        const hub = document.getElementById('madiu-sector-hub-btn');
+        if (hub) hub.click();
+    });
+    bar.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            bar.click();
+        }
+    });
     Object.assign(bar.style, {
         position: 'absolute', left: '12px', bottom: '84px', zIndex: '20',
         display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap',
         maxWidth: '70%', pointerEvents: 'none'
     });
     abilityBar = document.createElement('div');
-    abilityBar.style.cssText = 'color:#a5f3fc;font:600 11px system-ui;background:rgba(2,6,23,0.7);border:1px solid #164e63;border-radius:8px;padding:6px 10px';
+    abilityBar.style.cssText = 'color:#fff7bf;font:700 12px system-ui;background:rgba(120,53,15,.92);border:1px solid rgba(250,204,21,.95);border-radius:8px;padding:6px 10px;pointer-events:auto;cursor:pointer';
     bar.appendChild(abilityBar);
     renderer.domElement.parentElement.appendChild(bar);
     updateAbilityBar();
@@ -1495,16 +1516,11 @@ function installAbilityBar() {
 
 function updateAbilityBar() {
     if (!abilityBar) return;
-    if (!gameActive && wave === 1 && score === 0) {
-        const mod = homeMod();
-        abilityBar.textContent = mod ? ('★ ' + sectorName(homeSectorSlug) + ': ' + mod.label) : 'Pick a home sector (click island or press 1-6)';
-        return;
-    }
-    abilityBar.textContent =
-        'EMP' + (empCooldown > 0 ? fmtCd(empCooldown) : ' READY') +
-        ' · OD' + (overdriveTimer > 0 ? ' ' + overdriveTimer.toFixed(0) + 's!' : fmtCd(overdriveCooldown)) +
-        ' · Decoy' + fmtCd(decoyCooldown) +
-        ' · Mines ' + mineAmmo + (mineCooldown > 0 ? ' (' + mineCooldown.toFixed(0) + 's)' : '');
+    const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    const mod = homeMod();
+    abilityBar.textContent = mod
+        ? ('★ HOME · ' + sectorName(homeSectorSlug) + ' · ' + mod.label + ' · ' + (touch ? 'Tap to change' : 'Click to change'))
+        : ('★ HOME · Choose a sector bonus · ' + (touch ? 'Tap to choose' : 'Click to choose'));
 }
 
 function installSessionControls() {

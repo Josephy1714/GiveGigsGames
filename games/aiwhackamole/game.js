@@ -1430,7 +1430,7 @@ function layoutAlignmentMessages() {
     for (const { hole, x, y } of placed) {
         const card = hole.bubbleEl;
         const cx = Math.max(80, Math.min(width - 80, x));
-        const cy = Math.max(84, y);
+        const cy = Math.max(width <= 600 ? 150 : 84, y);
         if (!card.dataset.placed) card.dataset.placed = '1';
         else card.style.animation = 'none';
         Object.assign(card.style, {

@@ -297,6 +297,12 @@
 
 .TEMPLATE-4weird-controls-hint p { margin: 0; color: #9aa3bd; line-height: 1.6; }
 .TEMPLATE-4weird-controls-hint strong { color: #e6ebf7; }
+.touch-control-cue { display: none; }
+
+@media (pointer: coarse) {
+    .desktop-control-cue { display: none; }
+    .touch-control-cue { display: block; }
+}
 
 .TEMPLATE-4weird-final-score {
     font-family: var(--madi-font-display);
@@ -372,16 +378,80 @@
 /* ---------- Responsive ---------- */
 @media (max-width: 640px) {
     .TEMPLATE-4weird-game-frame { max-width: none; height: 100vh; height: 100dvh; min-height: 0; border-radius: 0; border: none; }
-    .universe-hud { top: 8px; left: 8px; right: auto; width: min(58%, 220px); gap: 6px; }
-    .hud-item { padding: 6px 10px; }
-    .hud-bar { width: 56px; }
-    .map-tooltip { bottom: 96px; max-width: 94%; }
-    .universe-dock { left: 8px; right: 8px; }
+    .TEMPLATE-4weird-game-page .TEMPLATE-4weird-game-frame { height: 100dvh !important; }
+    .universe-hud { top: 8px; left: 8px; right: auto; width: min(53%, 280px); gap: 5px; }
+    .hud-item { padding: 6px 8px; gap: 5px; font-size: clamp(.62rem, 2.5vw, .78rem); }
+    .hud-bar { width: clamp(30px, 8vw, 48px); }
+    .hud-integrity { gap: 4px; }
+    .map-tooltip { bottom: 198px; max-width: calc(100% - 24px); padding: 7px 10px; }
+    .universe-dock { display: none; }
     .TEMPLATE-4weird-overlay-content { padding: 20px 16px 18px; }
     .btn { width: 100%; }
     .overlay-actions { flex-direction: column; align-items: stretch; }
-    #madiu-music-bounty-board { top: auto !important; bottom: 132px !important; max-width: min(260px, 60%) !important; }
+    #madiu-music-bounty-board { top: auto !important; bottom: 190px !important; max-width: min(220px, 42%) !important; }
     #madiu-music-toast-wrap { bottom: auto !important; top: 108px !important; }
+}
+
+@media (max-width: 640px) {
+    /* Keep the four run values in a compact block opposite the action panel. */
+    .universe-hud { max-width: 53%; }
+    #madiu-control-panel {
+        top: 8px !important;
+        right: 8px !important;
+        left: auto !important;
+        width: min(42%, 220px) !important;
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 5px !important;
+    }
+    #madiu-control-panel > button {
+        min-width: 0;
+        min-height: 42px !important;
+        padding: 5px 6px !important;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: clamp(9px, 2.4vw, 11px) !important;
+    }
+    #madiu-control-panel > [data-hud-detail] { display: none !important; }
+
+    /* One bright, tappable Home callout replaces the repeated side-panel readouts. */
+    #madiu-home-prompt {
+        position: absolute !important;
+        left: 12px !important;
+        right: 12px !important;
+        bottom: 250px !important;
+        z-index: 22 !important;
+        max-width: none !important;
+        text-align: center;
+        color: #fff7bf !important;
+        background: linear-gradient(110deg, rgba(120, 53, 15, .94), rgba(113, 63, 18, .9)) !important;
+        border: 1px solid rgba(250, 204, 21, .95);
+        border-radius: 12px;
+        box-shadow: 0 0 22px rgba(250, 204, 21, .28);
+        padding: 9px 12px !important;
+        font-size: 12px;
+        line-height: 1.35;
+        pointer-events: auto;
+        cursor: pointer;
+    }
+    #madiu-home-prompt:focus-visible { outline: 3px solid #67e8f9; outline-offset: 3px; }
+    #madi-rig {
+        padding: 0 14px calc(78px + env(safe-area-inset-bottom)) !important;
+    }
+    #madi-stick { width: 92px !important; height: 92px !important; }
+    #madi-knob { width: 42px !important; height: 42px !important; }
+    #madi-btn-jump { width: 66px !important; height: 66px !important; font-size: .72rem !important; }
+    #madi-btn-act { display: none !important; }
+    #madiu-settings-bar { left: 50% !important; right: auto !important; bottom: 12px !important; transform: translateX(-50%); }
+    #madiu-settings-bar button { min-height: 36px !important; padding: 4px 8px !important; font-size: 10px !important; }
+}
+
+@media (max-width: 640px) and (max-height: 760px) {
+    #madiu-home-prompt { bottom: 218px !important; }
+    .map-tooltip { bottom: 164px; }
+    #madi-rig { padding-bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+    #madiu-settings-bar { bottom: 6px !important; }
 }
 
 @media (max-height: 520px) and (min-width: 641px) {

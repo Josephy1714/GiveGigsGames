@@ -166,3 +166,71 @@
 .TEMPLATE-4weird-game-frame.is-fullscreen .hud-item { font-size:1.05rem !important; }
 /* Title keyart backdrop under a dark gradient so the card stays readable. */
 #TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}
+
+/* Compact touch layout: the game is tap-to-scan and has no movement controls. */
+@media (max-width: 640px) {
+    .scanner-hud {
+        top: max(8px, env(safe-area-inset-top));
+        left: 8px;
+        right: 8px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 5px;
+        font-size: 10px;
+    }
+
+    .hud-item {
+        padding: 6px 4px;
+        border-radius: 7px;
+        text-align: center;
+    }
+
+    .scanner-dlc-panel {
+        top: 76px !important;
+        left: 8px !important;
+        right: 8px !important;
+        flex-direction: row !important;
+        gap: 5px !important;
+    }
+
+    .scanner-dlc-panel button {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 6px 4px !important;
+        font-size: 10px !important;
+        white-space: nowrap;
+    }
+
+    .scanner-dlc-panel .scanner-daily-label {
+        display: none;
+    }
+
+    .scanner-feed {
+        bottom: max(48px, calc(env(safe-area-inset-bottom) + 42px));
+        left: 8px;
+        right: 8px;
+        padding: 6px 8px;
+        font-size: 10px;
+    }
+
+    .scanner-tutorial {
+        bottom: max(92px, calc(env(safe-area-inset-bottom) + 86px)) !important;
+        width: calc(100% - 32px);
+        box-sizing: border-box;
+        transform: translateX(-50%);
+        padding: 8px !important;
+        font-size: 11px !important;
+    }
+
+    .scanner-settings {
+        left: 8px !important;
+        right: 8px;
+        bottom: max(6px, env(safe-area-inset-bottom)) !important;
+        justify-content: center;
+    }
+
+    .scanner-settings button {
+        padding: 4px 7px !important;
+        font-size: 10px !important;
+    }
+}

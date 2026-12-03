@@ -163,6 +163,7 @@ export class SpaceGameCore {
     this.cosmicBackdrop = null;
     this.elapsed = 0;
     this.manuallyPaused = false;
+    this.hudMinimal = false;
 
     // Flight & combat controls state
     this.keys = {};
@@ -356,6 +357,7 @@ export class SpaceGameCore {
 
   onLaunchFlight({ unmute = true, startDocked = true } = {}) {
     if (this.isEmbedMode()) return;
+    this.setHudMinimal(this.readHudMinimal(), true);
     this.hasLaunched = true;
     document.body.classList.add('has-launched');
     if (this.flightDynamics) {
@@ -598,6 +600,8 @@ export class SpaceGameCore {
       this.toggleAutopilot();
     } else if (keyLower === 'h') {
       this.toggleAutoFire();
+    } else if (keyLower === 'u') {
+      this.toggleHudMinimal();
     } else if (keyLower === 'v') {
       this.toggleMouseSteer();
     } else if (keyLower === 'n') {
@@ -636,6 +640,21 @@ export class SpaceGameCore {
   toggleAutoFire(forceState = null) {
     this.autoFire = forceState !== null ? Boolean(forceState) : !this.autoFire;
     this.tacticalHud?.showToast(this.autoFire ? 'Auto-Fire & Turret: ON' : 'Auto-Fire: OFF (Manual Weapons)');
+  }
+
+  readHudMinimal() {
+    try { return window.localStorage.getItem('starship-hud-minimal') === '1'; } catch { return false; }
+  }
+
+  setHudMinimal(on, silent = false) {
+    this.hudMinimal = Boolean(on);
+    document.body.classList.toggle('hud-minimal', this.hudMinimal);
+    try { window.localStorage.setItem('starship-hud-minimal', this.hudMinimal ? '1' : '0'); } catch {}
+    if (!silent) this.tacticalHud?.showToast(this.hudMinimal ? 'Minimal HUD — press U to restore' : 'Full HUD restored', 2);
+  }
+
+  toggleHudMinimal() {
+    this.setHudMinimal(!this.hudMinimal);
   }
 
   toggleMouseSteer(forceState = null) {
@@ -755,6 +774,7 @@ export class SpaceGameCore {
     style.textContent = `
       #planet-surface-panel{position:fixed;z-index:30;inset:auto 18px 18px 18px;max-width:680px;margin:auto;padding:18px;border:1px solid rgba(105,232,255,.48);border-radius:18px;background:linear-gradient(145deg,rgba(5,15,31,.95),rgba(19,22,45,.92));box-shadow:0 16px 60px #0009;color:#f3f8ff;font:14px/1.45 Inter,system-ui,sans-serif;display:none;backdrop-filter:blur(16px)}
       #planet-surface-panel.open{display:block} #planet-surface-panel h2{font:700 19px/1.2 Orbitron,system-ui,sans-serif;color:#75eaff;margin:0 0 5px}
+      #surface-panel-toggle{display:none}
       #planet-surface-panel p{margin:5px 0 12px;color:#c4d1e0} #planet-surface-panel .surface-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
       #planet-surface-panel button,#planet-land-button{border:1px solid #4ecfe6;border-radius:10px;background:rgba(8,145,178,.2);color:#effaff;padding:10px 12px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}
       #planet-surface-panel [hidden]{display:none!important}
@@ -772,6 +792,12 @@ export class SpaceGameCore {
       body.is-planet-surface .hud-footer,body.is-planet-surface .hud-header,body.is-planet-surface #planet-land-button{display:none!important}
       #starship-life-panel{position:fixed;z-index:11;right:14px;top:74px;width:min(520px,calc(100vw - 28px));max-height:calc(100vh - 90px);overflow:auto;border:1px solid rgba(105,232,255,.35);border-radius:14px;background:rgba(5,15,31,.92);color:#eefaff;font:12px/1.45 Inter,system-ui,sans-serif;box-shadow:0 8px 30px #0006;backdrop-filter:blur(12px)}#starship-life-panel:not([open]){width:max-content}#starship-life-panel[open]{z-index:13}#starship-life-panel summary{cursor:pointer;padding:10px 12px;color:#8cecff;font-weight:800}#starship-life-panel .life-card{padding:0 12px 12px}#pilot-life-profile{color:#c8d5e5;margin:0 0 9px}#starship-life-panel .life-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}#starship-life-panel button{border:1px solid #4ecfe6;border-radius:8px;background:rgba(8,145,178,.2);color:#effaff;padding:8px 6px;font:700 11px Inter,system-ui,sans-serif;cursor:pointer}#starship-life-panel button:disabled{opacity:.5;cursor:default}#starship-luxury-assets{margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12)}#starship-luxury-assets h3{margin:0;color:#f6d58a;font-size:12px}#starship-luxury-assets>p{margin:4px 0 8px;color:#c8d5e5;font-size:10px}#starship-luxury-catalog{display:grid;grid-template-columns:1fr 1fr;gap:7px}#starship-luxury-catalog article{padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:9px;background:rgba(255,255,255,.04)}#starship-luxury-catalog b{display:block;color:#f4f8fc;font-size:10px}#starship-luxury-catalog span{display:block;margin:4px 0;color:#c8d5e5;font-size:9px}#starship-luxury-catalog button{width:100%;font-size:10px}
       @media(max-width:640px){#planet-surface-panel{inset:auto 8px 8px;padding:14px;max-height:70vh;overflow:auto}#planet-surface-panel .surface-grid{grid-template-columns:1fr}#planet-land-button{top:58px;font-size:12px}}
+      @media (pointer:coarse), (max-width:640px){
+        #surface-panel-toggle{display:block;width:100%;min-height:40px;margin:0 0 10px;font-weight:800}
+        #planet-surface-panel.surface-collapsed{inset:max(8px,env(safe-area-inset-top)) 12px auto;width:max-content;max-width:calc(100vw - 24px);padding:0;border-color:transparent;background:transparent;box-shadow:none;overflow:visible}
+        #planet-surface-panel.surface-collapsed #surface-panel-toggle{width:auto;margin:0;padding:9px 14px;border-radius:999px;background:rgba(5,15,31,.94);box-shadow:0 4px 18px #0008}
+        #planet-surface-panel.surface-collapsed>:not(#surface-panel-toggle){display:none!important}
+      }
     `;
     document.head.appendChild(style);
 
@@ -787,6 +813,7 @@ export class SpaceGameCore {
     panel.id = 'planet-surface-panel';
     panel.setAttribute('aria-label', 'Planet surface exploration');
     panel.innerHTML = `
+      <button type="button" id="surface-panel-toggle" aria-expanded="true" aria-controls="planet-surface-panel">⌄ Hide rover info</button>
       <h2 id="surface-title">Planetary Expedition</h2>
       <p id="surface-flight-data"></p>
       <div class="surface-grid">
@@ -814,6 +841,12 @@ export class SpaceGameCore {
       </details>
       <p id="planet-surface-status" role="status"></p>
     `;
+    panel.querySelector('#surface-panel-toggle').addEventListener('click', () => {
+      const collapsed = panel.classList.toggle('surface-collapsed');
+      const toggle = panel.querySelector('#surface-panel-toggle');
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.textContent = collapsed ? '⌃ Rover info' : '⌄ Hide rover info';
+    });
     panel.querySelector('#surface-land').addEventListener('click', () => this.planetSurface.requestLanding());
     panel.querySelector('#surface-board').addEventListener('click', () => this.togglePlanetShipBoarding());
     panel.querySelector('#surface-rover').addEventListener('click', () => {
@@ -1542,6 +1575,19 @@ export class SpaceGameCore {
 
     const state = this.planetSurface.getStatus();
     const { mode } = state;
+    const wasRover = panel.dataset.surfaceMode === 'rover';
+    if (mode === 'rover' && !wasRover && (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 640)) {
+      panel.classList.add('surface-collapsed');
+      const toggle = panel.querySelector('#surface-panel-toggle');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.textContent = '⌃ Rover info';
+    } else if (mode !== 'rover') {
+      panel.classList.remove('surface-collapsed');
+      const toggle = panel.querySelector('#surface-panel-toggle');
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.textContent = '⌄ Hide rover info';
+    }
+    panel.dataset.surfaceMode = mode;
     const airborne = ['entry', 'flight', 'landing'].includes(mode);
     const walking = mode === 'walk';
     const surveying = walking || mode === 'rover';

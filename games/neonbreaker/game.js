@@ -61,7 +61,7 @@ const FLOOR_Y = 8, PADDLE_Y = 34, TOP_Y = H - 14;
 const MAX_BALLS = 6, WIN_LEVEL = 8;
 
 let demoMode = false; // query-param autopilot (?demo=1): AI paddle + godMode, for tests/demos.
-let gameState = 'start'; // start | playing | paused | gameOver | win
+let gameState = 'start'; // start | playing | levelClear | paused | gameOver | win
 let score = 0, lives = 3, level = 1, combo = 0;
 let highScore = neonReadRecord('neonBreakerHighScore');
 let won = false;            // victory shown this run
@@ -71,6 +71,8 @@ let shakeTime = 0, shakeMag = 0;
 let elapsed = 0;            // seconds of active play
 let boss = null;            // boss entity or null
 let toastTimer = 0;
+let levelTransitionToken = 0;
+let paddleMotion = 0;
 
 // Power-up timers (seconds remaining, 0 = inactive)
 const fx = { laser: 0, slow: 0, shield: 0, fire: 0, laserCd: 0 };
@@ -400,7 +402,7 @@ function updateBackground(dt) {
 }
 
 // ---------- Paddle ----------
-const paddle = { x: W / 2, w: 104, h: 14, baseW: 104, speed: 9 };
+const paddle = { x: W / 2, w: 104, h: 14, baseW: 104, speed: 12 };
 let paddleMesh = null, paddleGlow = null, cannonL = null, cannonR = null, shieldMesh = null;
 function buildPaddle() {
   const g = new THREE.Group();
@@ -697,15 +699,16 @@ function brickMaterial(color) {
   }
   return brickMatCache[color];
 }
-function addBrick(x, y, w, h, color, hp, points, weaver) {
+function addBrick(x, y, w, h, color, hp, points, weaver, angle) {
   const m = new THREE.Mesh(brickGeo, brickMaterial(color));
   m.position.set(x, y, 0);
   m.scale.set(w, h, 1);
+  m.rotation.z = angle || 0;
   scene.add(m);
   const b = {
     mesh: m, x: x, y: y, w: w, h: h, color: color,
     hp: hp, maxHp: hp, points: points, alive: true,
-    flash: 0, fireCd: 0, weaver: weaver || 0, baseX: x
+    flash: 0, fireCd: 0, weaver: weaver || 0, baseX: x, angle: angle || 0
   };
   bricks.push(b);
   return b;
@@ -715,6 +718,16 @@ function clearBricks() {
   bricks.length = 0;
 }
 function isBossLevel(lv) { return lv % 4 === 0; }
+const LEVEL_PATTERNS = [
+  ['...##....', '..####..', '.######.', '########', '##....##'],
+  ['#.......#', '##.....##', '###...###', '####.####', '#########'],
+  ['#..#..#..#', '.#..#..#..', '..#..#..#.', '...#..#..#', '..#..#..#.', '.#..#..#..'],
+  ['##......##', '.##....##.', '..##..##..', '...####...', '..##..##..', '.##....##.'],
+  ['#.#.#.#.#.', '.#.#.#.#.#', '#.#.#.#.#.', '.#.#.#.#.#', '#.#.#.#.#.', '.#.#.#.#.#'],
+  ['##......##', '###....###', '####..####', '##########', '##.####.##', '##......##'],
+  ['#.........', '###.......', '#####.....', '#######...', '#########.', '##########'],
+  ['##########', '##......##', '##.####.##', '##.####.##', '##......##', '##########']
+];
 function buildLevel(lv) {
   clearBricks();
   if (boss) { scene.remove(boss.grp); boss = null; }
@@ -725,34 +738,33 @@ function buildLevel(lv) {
   const yTop = H - 100;
   if (isBossLevel(lv)) {
     buildBoss(lv);
-    const rows = 2;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const color = ROW_COLORS[(r + 2) % ROW_COLORS.length];
-        addBrick(x0 + c * (bw + gap) + bw / 2, yTop - 120 - r * (bh + gap),
-          bw, bh, color, 1, 20, 0);
-      }
-    }
+    buildPatternBricks(lv, x0, yTop - 120, bw, bh, gap, 1, 0, 2);
     toast('⚠ VOID WARDEN — SECTOR ' + lv + ' ⚠', 2.2);
   } else {
-    const rows = Math.min(7, 5 + Math.floor((lv - 1) / 2));
     const armored = lv <= 1 ? 2 : lv < 4 ? 2 : 3;
-    const weaver = lv >= 5 && !settings.reduceMotion;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        if (lv >= 3 && (r * 7 + c * 3 + lv) % 11 === 0) continue; // gaps
-        const color = ROW_COLORS[r % ROW_COLORS.length];
-        let hp = 1;
-        if (r < armored) hp = lv >= 6 ? 3 : 2;
-        else if (lv >= 7 && r === rows - 1 && c % 3 === 0) hp = 2;
-        addBrick(x0 + c * (bw + gap) + bw / 2, yTop - r * (bh + gap),
-          bw, bh, color, hp, ROW_POINTS[r % ROW_POINTS.length] + lv * 5,
-          weaver && r % 2 === 0 ? 18 + lv * 2 : 0);
-      }
-    }
+    buildPatternBricks(lv, x0, yTop, bw, bh, gap, armored, lv >= 5 && !settings.reduceMotion ? 18 + lv * 2 : 0);
     if (lv > 1) toast('SECTOR ' + lv, 1.4);
   }
   updateHUD(true);
+}
+function buildPatternBricks(lv, x0, yTop, bw, bh, gap, armored, weaver, rowOffset) {
+  const pattern = LEVEL_PATTERNS[(lv - 1) % LEVEL_PATTERNS.length];
+  const rows = pattern.length;
+  for (let r = 0; r < rows; r++) {
+    const row = pattern[r];
+    const rowInset = ((10 - row.length) * (bw + gap)) / 2;
+    for (let c = 0; c < row.length; c++) {
+      if (row[c] !== '#') continue;
+      const x = x0 + rowInset + c * (bw + gap) + bw / 2;
+      const y = yTop - (rowOffset || 0) - r * (bh + gap);
+      const color = ROW_COLORS[(r + Math.floor((lv - 1) / 2)) % ROW_COLORS.length];
+      const hp = r < armored ? (lv >= 6 ? 3 : 2) : (lv >= 7 && (c + r) % 4 === 0 ? 2 : 1);
+      // Alternating slanted rows make the silhouette change from sector to sector.
+      const slant = (r + lv) % 3 === 1 ? ((lv % 2 ? 1 : -1) * (0.12 + (lv % 3) * 0.035)) : 0;
+      addBrick(x, y, bw, bh, color, hp, ROW_POINTS[r % ROW_POINTS.length] + lv * 5,
+        weaver && r % 2 === 0 ? weaver : 0, slant);
+    }
+  }
 }
 
 // ---------- Boss: the Void Warden ----------
@@ -1032,6 +1044,7 @@ function hideAllOverlays() {
   [elStart, elPause, elOver, elWin].forEach((el) => el && el.classList.add('hidden'));
 }
 function startGame() {
+  levelTransitionToken++;
   neonClock.reset();
   AudioSys.ensure();
   Music.start();
@@ -1099,18 +1112,38 @@ function resetEntities() {
   spawnBall(true);
 }
 function levelComplete() {
+  if (gameState !== 'playing') return;
+  gameState = 'levelClear';
+  const clearedLevel = level;
+  const bonus = 250 + clearedLevel * 50;
   sfxClear();
-  addScore(250 + level * 50, W / 2, H / 2, '#4ade80');
-  floater(W / 2, H / 2 + 30, 'SECTOR CLEAR!', '#4ade80');
-  level++;
-  if (level > WIN_LEVEL && !won && !endless) { victory(); return; }
-  if (level === WIN_LEVEL + 1 && won && !endless) { endless = true; }
+  addScore(bonus, W / 2, H / 2, '#4ade80');
+  floater(W / 2, H / 2 + 30, 'SECTOR CLEAR! +' + bonus, '#4ade80');
+  const banner = $('nb-clear-banner');
+  if (banner) {
+    banner.innerHTML = '<strong>SECTOR ' + clearedLevel + ' CLEARED!</strong><span>+' + bonus + ' BONUS · NICE WORK, PILOT</span>';
+    banner.classList.remove('hidden');
+  }
+  const token = ++levelTransitionToken;
+  window.setTimeout(() => {
+    if (token !== levelTransitionToken || gameState !== 'levelClear') return;
+    if (banner) banner.classList.add('hidden');
+    if (clearedLevel >= WIN_LEVEL && !won && !endless) { level = clearedLevel + 1; victory(); return; }
+    level = clearedLevel + 1;
+    if (level === WIN_LEVEL + 1 && won && !endless) endless = true;
+    beginNextLevel();
+  }, 2600);
+}
+function beginNextLevel() {
   fx.laser = fx.slow = fx.shield = fx.fire = 0;
   balls.slice().forEach((_, i) => removeBall(0));
   clearDrops();
   paddle.w = paddle.baseW;
   spawnBall(true);
   buildLevel(level);
+  gameState = 'playing';
+  neonClock.reset();
+  toast('SECTOR ' + level, 1.5);
 }
 function setMuted(m) {
   settings.muted = !!m;
@@ -1185,6 +1218,7 @@ function update() {
   elapsed += dt;
 
   // Paddle movement (demo autopilot tracks the lowest live ball).
+  const priorPaddleX = paddle.x;
   if (demoMode && gameState === 'playing') {
     let target = null;
     balls.forEach((b) => { if (!b.stuck && (target === null || b.y < target.y)) target = b; });
@@ -1197,8 +1231,9 @@ function update() {
   }
   if (keys.ArrowLeft || keys.KeyA) { paddle.x -= paddle.speed * timeScale * speedMul; usePointer = false; }
   if (keys.ArrowRight || keys.KeyD) { paddle.x += paddle.speed * timeScale * speedMul; usePointer = false; }
-  if (usePointer) paddle.x += (pointerX - paddle.x) * Math.min(1, 0.5 * timeScale * speedMul + 0.2);
+  if (usePointer) paddle.x += (pointerX - paddle.x) * Math.min(1, 0.72 * timeScale * speedMul + 0.28);
   paddle.x = Math.max(paddle.w / 2 + 6, Math.min(W - paddle.w / 2 - 6, paddle.x));
+  paddleMotion = Math.max(-12, Math.min(12, paddle.x - priorPaddleX));
 
   // Effect timers.
   ['laser', 'slow', 'shield', 'fire'].forEach((k) => { if (fx[k] > 0) fx[k] = Math.max(0, fx[k] - rawDt); });
@@ -1242,9 +1277,9 @@ function updateBalls(dt) {
     if (b.dy < 0 && b.y - b.r <= pTop && b.y > pBot - 14 &&
         b.x >= paddle.x - paddle.w / 2 - b.r && b.x <= paddle.x + paddle.w / 2 + b.r) {
       const hit = Math.max(-1, Math.min(1, (b.x - paddle.x) / (paddle.w / 2)));
-      const sp = Math.min(9.5, Math.hypot(b.dx, b.dy) * 1.005);
-      b.dy = Math.abs(b.dy);
-      b.dx = hit * sp * 0.9;
+      const sp = Math.min(8.6, Math.hypot(b.dx, b.dy) * 1.002);
+      b.dx = Math.max(-sp * 0.78, Math.min(sp * 0.78, hit * sp * 0.72 + paddleMotion * 0.32));
+      b.dy = Math.sqrt(Math.max(0, sp * sp - b.dx * b.dx));
       ballSpeedSet(b, sp);
       b.y = pTop + b.r;
       if (combo > 0) floater(b.x, b.y + 20, 'combo reset', '#64748b');
@@ -1303,22 +1338,34 @@ function collideBricks(b) {
     const br = bricks[k];
     if (!br.alive) continue;
     if (br.fireCd > 0) continue;
-    if (b.x + b.r < br.x - br.w / 2 || b.x - b.r > br.x + br.w / 2 ||
-        b.y + b.r < br.y - br.h / 2 || b.y - b.r > br.y + br.h / 2) continue;
+    const ca = Math.cos(br.angle), sa = Math.sin(br.angle);
+    const rx = b.x - br.x, ry = b.y - br.y;
+    const lx = rx * ca + ry * sa, ly = -rx * sa + ry * ca;
+    const qx = Math.max(-br.w / 2, Math.min(br.w / 2, lx));
+    const qy = Math.max(-br.h / 2, Math.min(br.h / 2, ly));
+    let nx = lx - qx, ny = ly - qy;
+    const distance = Math.hypot(nx, ny);
+    if (distance > b.r) continue;
     if (b.fire) {
       br.fireCd = 0.12;
       damageBrick(br, b.x, b.y, true);
       continue; // fireball pierces through
     }
-    const overlapX = (br.w / 2 + b.r) - Math.abs(b.x - br.x);
-    const overlapY = (br.h / 2 + b.r) - Math.abs(b.y - br.y);
-    if (overlapX < overlapY) {
-      b.dx = (b.x < br.x ? -1 : 1) * Math.abs(b.dx);
-      b.x = br.x + (b.x < br.x ? -1 : 1) * (br.w / 2 + b.r);
-    } else {
-      b.dy = (b.y < br.y ? -1 : 1) * Math.abs(b.dy);
-      b.y = br.y + (b.y < br.y ? -1 : 1) * (br.h / 2 + b.r);
-    }
+    if (distance < 0.001) {
+      const px = br.w / 2 - Math.abs(lx), py = br.h / 2 - Math.abs(ly);
+      if (px < py) nx = lx < 0 ? -1 : 1;
+      else ny = ly < 0 ? -1 : 1;
+    } else { nx /= distance; ny /= distance; }
+    const localDx = b.dx * ca + b.dy * sa;
+    const localDy = -b.dx * sa + b.dy * ca;
+    const dot = localDx * nx + localDy * ny;
+    const outX = localDx - 2 * dot * nx;
+    const outY = localDy - 2 * dot * ny;
+    b.dx = outX * ca - outY * sa;
+    b.dy = outX * sa + outY * ca;
+    const push = b.r - distance + 0.2;
+    b.x += (nx * ca - ny * sa) * push;
+    b.y += (nx * sa + ny * ca) * push;
     damageBrick(br, b.x, b.y, false);
     return; // one brick per step
   }
@@ -1461,7 +1508,7 @@ function render(dt) {
 function frame(timestamp) {
   if (gameState !== 'playing') {
     // Idle menu animation behind overlays.
-    if (['start', 'gameOver', 'win'].includes(gameState)) {
+    if (['start', 'gameOver', 'win', 'levelClear'].includes(gameState)) {
       elapsed += 1 / 60;
       render(1 / 60);
     }

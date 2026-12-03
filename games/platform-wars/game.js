@@ -379,11 +379,13 @@
     if (b.x > W - 150) { act.left = true; if (b.y > 410 && b.jumpsLeft > 0) act.jump = true; return act; }
     if (b.y > 440 && !b.ground && b.jumpsLeft > 0) { act.jump = true; }
 
-    let targetX = opp.x, targetY = opp.y;
+    let targetX = opp.x, targetY = opp.y, targetingPickup = false;
     if (diff !== 'rookie' && pickups.length) {
       const pk = pickups[0];
-      if (Math.hypot(pk.x - b.x, pk.y - b.y) < 260) { targetX = pk.x; targetY = pk.y; }
+      if (Math.hypot(pk.x - b.x, pk.y - b.y) < 260) { targetX = pk.x; targetY = pk.y; targetingPickup = true; }
     }
+    // Keep a visible gap while repositioning; close in only for an attack.
+    if (!targetingPickup) targetX += opp.x >= b.x ? -78 : 78;
     const dx = targetX - b.x;
     if (dx < -18) act.left = true;
     else if (dx > 18) act.right = true;
@@ -395,8 +397,8 @@
       act.jump = true;
     }
 
-    const dashDist = diff === 'apex' ? 175 : diff === 'pro' ? 140 : 100;
-    const dashChance = diff === 'apex' ? 0.16 : diff === 'pro' ? 0.08 : 0.03;
+    const dashDist = diff === 'apex' ? 155 : diff === 'pro' ? 125 : 100;
+    const dashChance = diff === 'apex' ? 0.035 : diff === 'pro' ? 0.018 : 0.006;
     if (Math.abs(opp.x - b.x) < dashDist && Math.abs(opp.y - b.y) < 50 && b.dashCd <= 0 && Math.random() < dashChance) {
       b.face = opp.x >= b.x ? 1 : -1;
       act.dash = true;

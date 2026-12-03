@@ -896,7 +896,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "1P: A/D or Left/Right move, Space/W/Click throw slop. 2P Co-op: P1 Arrows + Space, P2 A/D + W/Shift. Touch: Slop-Stick, Slop throw, 3-way Yeet, or tap Friends directly. P/Esc pause.",
+      "controls": "Solo: A/D or Left/Right move, Space/W throw, E/Q/Y YEET. Mobile: drag anywhere in the play area to move and catch food; tap THROW to feed friends; dodge hazards. Tap a friend to aim a throw. P/Esc pause.",
       "modes": [
         "solo",
         "multiplayer"
@@ -1070,7 +1070,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows or mouse glide move ship; Space or click shoot; B bomb; P/Esc pause; M mute; F fullscreen. Touch: drag to steer with FIRE button and AUTO toggle.",
+      "controls": "WASD/Arrows or mouse glide move ship; Space or click shoot; B bomb; P/Esc pause; M mute; F fullscreen. Touch: hold the left/right arrow buttons to steer without covering your ship, or drag; FIRE and AUTO controls are also available.",
       "modes": [
         "solo"
       ],

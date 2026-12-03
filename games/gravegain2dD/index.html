@@ -50,6 +50,8 @@
 .hud-controls{display:flex;align-items:center;gap:8px;pointer-events:auto}
 .hud-btn{min-width:40px;min-height:40px;padding:6px 10px;border-radius:10px;background:#162b33e8;color:#f4f7ec;border:1px solid #6e9991;box-shadow:0 2px 8px #0006;font-size:15px;font-weight:700;display:grid;place-items:center;line-height:1}
 .hud-btn:hover{background:#22414d;border-color:#9ef7d7}
+#upgrade-btn{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:5;min-height:46px;padding:10px 18px;border-radius:14px;background:linear-gradient(180deg,#f3dc8c,#d9b85c);color:#102018;border:1px solid #fff2b6;box-shadow:0 4px 0 #7b6327,0 0 18px #f1d88b55;font-size:14px}
+#upgrade-btn[hidden]{display:none}
 .brand{margin-left:128px}
 #combo{color:#ffe7a1;font-weight:900;letter-spacing:.06em}
 @media(max-width:520px),(max-height:420px){.brand{margin-left:44px;font-size:11px;letter-spacing:.08em}.stats{gap:6px;font-size:11px}.hud-controls{gap:5px}#objective{max-width:calc(100% - 28px)}}
@@ -80,10 +82,12 @@ html,body{touch-action:auto;overscroll-behavior:none}
   </div>
 </header>
 <p id="objective" aria-live="polite"></p>
+<button id="upgrade-btn" type="button" aria-label="Open run upgrade choices" hidden>⬆ Upgrade</button>
 <div id="overlay" class="overlay"><h1 id="title">MOONLIT<br>RUN</h1><p id="copy">Guide Lira through the forgotten grave road — leap mint-green launch ledges, vault stumps, and slide under turret fire.<span class="control-chips"><span><b>A / ←</b> Brake</span><span><b>D / →</b> Sprint</span><span><b>W / ↑ / Space</b> Jump · Vault · Wall Jump</span><span><b>S / ↓</b> Slide · Drop</span><span class="touch-hint"><b>Stick / Right Tap</b> Move &amp; Leap</span></span></p><button id="start">BEGIN RUN</button><details id="upgrade-shop"><summary>Permanent upgrades</summary><div id="permanent-upgrades"></div></details></div>
 <div id="draft-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="draft-title" hidden>
   <h2 id="draft-title">Choose a run upgrade</h2>
   <div id="draft-choices"></div>
+  <button id="draft-close" type="button">BACK TO RUN</button>
 </div>
 <div id="pause-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
   <div class="panel-card">
