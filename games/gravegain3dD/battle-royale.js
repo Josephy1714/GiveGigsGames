@@ -2599,8 +2599,16 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
   document.addEventListener('pointermove', (event) => {
     if (!active()) return;
     if (document.pointerLockElement === canvas) {
-      look(event.movementX, event.movementY, .00275);
+      const mx = Number.isFinite(event.movementX) ? Math.max(-120, Math.min(120, event.movementX)) : 0;
+      const my = Number.isFinite(event.movementY) ? Math.max(-120, Math.min(120, event.movementY)) : 0;
+      look(mx, my, .00275);
     } else if (aimPointer?.id === event.pointerId) {
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        aimPointer = null;
+        firing = false;
+        aiming = false;
+        return;
+      }
       look(event.clientX - aimPointer.x, event.clientY - aimPointer.y, event.pointerType === 'mouse' ? .004 : .006);
       aimPointer.x = event.clientX;
       aimPointer.y = event.clientY;

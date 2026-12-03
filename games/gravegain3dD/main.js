@@ -5606,8 +5606,15 @@ window.addEventListener('pointermove', (e) => {
     }
   }
   if (document.pointerLockElement === canvas) {
-    applyLook(e.movementX * 0.0024, e.movementY * 0.0022);
+    const mx = Number.isFinite(e.movementX) ? Math.max(-120, Math.min(120, e.movementX)) : 0;
+    const my = Number.isFinite(e.movementY) ? Math.max(-120, Math.min(120, e.movementY)) : 0;
+    applyLook(mx * 0.0024, my * 0.0022);
   } else if (dragging && !aimLookPointer) {
+    if (!(e.buttons & 1)) {
+      dragging = false;
+      mouseDown = false;
+      return;
+    }
     applyLook((e.clientX - lastMouseX) * 0.004, (e.clientY - lastMouseY) * 0.003);
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
@@ -5655,6 +5662,11 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (!acceptsCanvasInput()) return;
   if (aimLookPointer?.id === e.pointerId && document.pointerLockElement !== canvas) {
+    if (e.pointerType === 'mouse' && !(e.buttons & 2)) {
+      aimLookPointer = null;
+      state.aiming = false;
+      return;
+    }
     const dx = e.clientX - aimLookPointer.x;
     const dy = e.clientY - aimLookPointer.y;
     applyLook(dx * 0.004, dy * 0.003);
@@ -5663,6 +5675,10 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (canvasLookPointer?.id !== e.pointerId) return;
+  if (e.pointerType === 'mouse' && e.buttons === 0) {
+    canvasLookPointer = null;
+    return;
+  }
   if (document.pointerLockElement !== canvas) {
     applyLook((e.clientX - canvasLookPointer.x) * 0.009, (e.clientY - canvasLookPointer.y) * 0.007);
   }
@@ -5671,6 +5687,7 @@ canvas.addEventListener('pointermove', (e) => {
 }, { capture: true });
 canvas.addEventListener('pointerup', (e) => {
   if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
+  if (canvasLookPointer?.id === e.pointerId) canvasLookPointer = null;
   if (e.button === 2) state.aiming = false;
 }, { capture: true });
 canvas.addEventListener('lostpointercapture', (e) => {
