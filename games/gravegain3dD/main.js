@@ -31,7 +31,7 @@ import { createWorldSystems } from './world-systems.js';
 import { createAtmosphericSky, configurePostProcessing } from './graphics-upgrade.js';
 import { createLightingRig, attachCharacterAO, updateLightingRig, setRigQualityTier, isAoBlobMesh } from './lighting-rig.js';
 import {
-  TARGET_FRAME_MS, QUALITY_PROFILES, computePixelBudgetScales, createFramePacer, createQualityGovernor
+  TARGET_FRAME_MS, HARDWARE_FRAME_MS, QUALITY_PROFILES, computePixelBudgetScales, createFramePacer, createQualityGovernor
 } from './perf-governor.js';
 import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS, shopCopyFor } from './gunshop.js';
 import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
@@ -280,20 +280,22 @@ const ui = {
 };
 
 // ---- Babylon.js Engine & Scene (Exact GraveGain 3dC Setup) ----
-const engine = new BABYLON.Engine(canvas, true, {
+const useAntialias = (window.devicePixelRatio || 1) <= 1.25;
+const engine = new BABYLON.Engine(canvas, useAntialias, {
   preserveDrawingBuffer: false,
   stencil: false,
   powerPreference: 'high-performance'
 });
 const isSoftwareGL = /SwiftShader|llvmpipe|Software/i.test(String(engine.getGlInfo?.()?.renderer || ''));
+const activeTargetFrameMs = isSoftwareGL ? TARGET_FRAME_MS : HARDWARE_FRAME_MS;
 let renderScales = computePixelBudgetScales(window.devicePixelRatio || 1, window.innerWidth || 1280, window.innerHeight || 720);
-let renderScaleIndex = isSoftwareGL ? 3 : 0;
+let renderScaleIndex = isSoftwareGL ? 3 : 2;
 let minimumRenderScaleIndex = 0;
-const framePacer = createFramePacer({ targetFrameMs: TARGET_FRAME_MS });
-const qualityGov = createQualityGovernor({ targetFrameMs: TARGET_FRAME_MS, initialTier: renderScaleIndex });
+const framePacer = createFramePacer({ targetFrameMs: activeTargetFrameMs });
+const qualityGov = createQualityGovernor({ targetFrameMs: activeTargetFrameMs, initialTier: renderScaleIndex });
 let activeProfile = qualityGov.getState().profile;
 let lastFrameGenMs = 0;
-let lastFrameIntervalMs = TARGET_FRAME_MS;
+let lastFrameIntervalMs = activeTargetFrameMs;
 if (isSoftwareGL) {
   engine.setHardwareScalingLevel(Math.max(2.0, renderScales[renderScaleIndex]));
 } else if (renderScales[renderScaleIndex] !== 1) {
@@ -2389,7 +2391,7 @@ function beginFlatline() {
 function wastedFlow() {
   state.flatlineTimer = 0;
   state.recentShotTimes.length = 0;
-  state.hp = MAX_PLAYER_HP;
+  state.hp = effectiveMaxHp();
   state.armor = 50;
   state.wanted = 0;
   state.heat = 0;
@@ -4780,7 +4782,7 @@ function buyAtKiosk() {
     return true;
   }
   addCash(-100);
-  state.hp = MAX_PLAYER_HP;
+  state.hp = effectiveMaxHp();
   state.armor = maxArmorFor(state.cyberwareOwned);
   // BUILD-11: `ammo` is the reserve pool — kiosk tops up reserves, mags keep their rounds.
   WEAPONS[2].ammo = Math.max(WEAPONS[2].ammo, 240);
@@ -5212,7 +5214,7 @@ function openSafehouseMenu(sh) {
     openSafehouseMenu(sh);
   });
   card.querySelector('#sh-rest')?.addEventListener('click', () => {
-    state.hp = MAX_PLAYER_HP;
+    state.hp = effectiveMaxHp();
     state.armor = maxArmorFor(state.cyberwareOwned);
     state.stamina = MAX_STAMINA;
     // Safehouse loft is hard cover — cool Metro-Sec heat like landmark interiors.
@@ -5604,8 +5606,15 @@ window.addEventListener('pointermove', (e) => {
     }
   }
   if (document.pointerLockElement === canvas) {
-    applyLook(e.movementX * 0.0024, e.movementY * 0.0022);
+    const mx = Number.isFinite(e.movementX) ? Math.max(-120, Math.min(120, e.movementX)) : 0;
+    const my = Number.isFinite(e.movementY) ? Math.max(-120, Math.min(120, e.movementY)) : 0;
+    applyLook(mx * 0.0024, my * 0.0022);
   } else if (dragging && !aimLookPointer) {
+    if (!(e.buttons & 1)) {
+      dragging = false;
+      mouseDown = false;
+      return;
+    }
     applyLook((e.clientX - lastMouseX) * 0.004, (e.clientY - lastMouseY) * 0.003);
     lastMouseX = e.clientX;
     lastMouseY = e.clientY;
@@ -5653,6 +5662,11 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => {
   if (!acceptsCanvasInput()) return;
   if (aimLookPointer?.id === e.pointerId && document.pointerLockElement !== canvas) {
+    if (e.pointerType === 'mouse' && !(e.buttons & 2)) {
+      aimLookPointer = null;
+      state.aiming = false;
+      return;
+    }
     const dx = e.clientX - aimLookPointer.x;
     const dy = e.clientY - aimLookPointer.y;
     applyLook(dx * 0.004, dy * 0.003);
@@ -5661,6 +5675,10 @@ canvas.addEventListener('pointermove', (e) => {
     return;
   }
   if (canvasLookPointer?.id !== e.pointerId) return;
+  if (e.pointerType === 'mouse' && e.buttons === 0) {
+    canvasLookPointer = null;
+    return;
+  }
   if (document.pointerLockElement !== canvas) {
     applyLook((e.clientX - canvasLookPointer.x) * 0.009, (e.clientY - canvasLookPointer.y) * 0.007);
   }
@@ -5669,6 +5687,7 @@ canvas.addEventListener('pointermove', (e) => {
 }, { capture: true });
 canvas.addEventListener('pointerup', (e) => {
   if (aimLookPointer?.id === e.pointerId) aimLookPointer = null;
+  if (canvasLookPointer?.id === e.pointerId) canvasLookPointer = null;
   if (e.button === 2) state.aiming = false;
 }, { capture: true });
 canvas.addEventListener('lostpointercapture', (e) => {
@@ -6856,6 +6875,19 @@ function resolveOnFootVehicleCollision(position, previousY) {
   return roofFloor;
 }
 
+function optimizeStaticScene() {
+  try { scene.cleanCachedTextureBuffer(); } catch { /* ignore */ }
+  for (const m of scene.meshes) {
+    if (!m || m.isDisposed?.()) continue;
+    if (m.isPickable === false && !m.skeleton && (!m.animations || m.animations.length === 0)) {
+      m.doNotSyncBoundingInfo = true;
+    }
+  }
+}
+
+optimizeStaticScene();
+let envUpdateAcc = 0.1;
+
 engine.runRenderLoop(() => {
   const now = performance.now();
   if (document.hidden || graphicsLost) return;
@@ -6902,18 +6934,21 @@ engine.runRenderLoop(() => {
     : district.weatherBias === 'solar_haze' || district.weatherBias === 'ash_amber' ? 0.00038 : 0;
   districtHaze += (hazeTarget - districtHaze) * atmosphereBlend;
   stormCover += ((worldSys.isRaining() ? 1 : 0) - stormCover) * atmosphereBlend;
-  city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover, camera.position.y, isIndoors());
+  envUpdateAcc += dt;
+  const shouldUpdateEnv = state.photoOpen || envUpdateAcc >= 0.1;
+  if (shouldUpdateEnv) envUpdateAcc = 0;
+  if (shouldUpdateEnv) city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover, camera.position.y, isIndoors());
   city.update(state.time, dt, camera.position, isSoftwareGL ? 0 : Math.max(0, 3 - renderScaleIndex));
   try { gunShopSys.update(state.time); } catch { /* ignore */ }
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
   try { genderClinicSys.update(state.time); } catch { /* ignore */ }
   try { safehouseSys.update(state.time); } catch { /* ignore */ }
-  skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover, renderScaleIndex);
+  if (shouldUpdateEnv) skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover, renderScaleIndex);
   const slice7Daylight = Math.max(0, Math.min(1, (Math.sin(state.dayPhase * Math.PI * 2) + 0.25) / 1.1));
   updateSlice7Quality(dt, slice7Daylight);
   // BUILD-17: ease rim/fill + human AO off the same daylight value.
   setRigQualityTier(lightRig, renderScaleIndex);
-  updateLightingRig(lightRig, state.dayPhase, { stormCover });
+  if (shouldUpdateEnv) updateLightingRig(lightRig, state.dayPhase, { stormCover });
 
   if (!state.started) {
     worldSys.update(dt, state.time, state.playerPos, 0, null, 'clean');
@@ -6946,7 +6981,7 @@ engine.runRenderLoop(() => {
   if (state.flatlineTimer <= 0) {
     const regenTime = Math.max(0, dt - state.healthRegenDelay);
     state.healthRegenDelay = Math.max(0, state.healthRegenDelay - dt);
-    state.hp = Math.min(MAX_PLAYER_HP, state.hp + regenTime * HEALTH_REGEN_PER_SECOND);
+    state.hp = Math.min(effectiveMaxHp(), state.hp + regenTime * HEALTH_REGEN_PER_SECOND);
   }
 
   // Banner countdown
@@ -8598,10 +8633,11 @@ engine.runRenderLoop(() => {
   const vehSpeed = state.playerVehicle ? Math.abs(state.playerVehicle.speed) : 0;
   const isDrifting = !!(state.playerVehicle && state.playerVehicle.isDrifting);
   const isBoosting = !!(state.playerVehicle && state.playerVehicle.isBoosting);
+  const maxHp = effectiveMaxHp();
   audio.update(
     dt, !!state.playerVehicle, vehSpeed, state.wanted, isDrifting, isBoosting,
     state.playerVehicle, controls.forward || controls.back || controls.ascend || controls.descend, worldSys.getRoadWetness(),
-    { pursuit: aerialHeatStateForWorld() === 'pursuit', hpFrac: state.hp / MAX_PLAYER_HP }
+    { pursuit: aerialHeatStateForWorld() === 'pursuit', hpFrac: state.hp / maxHp }
   );
   if (!isIndoors()) audio.updateDroneAmbience(worldSys.nearestAmbientDrone(camera.position), camera.position);
 
@@ -8610,10 +8646,10 @@ engine.runRenderLoop(() => {
     if (feel.vignetteTimer > 0) {
       feel.vignetteTimer = Math.max(0, feel.vignetteTimer - dt);
       if (feel.vignetteTimer <= 0) {
-        ui.fxVignette.className = state.hp <= MAX_PLAYER_HP * 0.28 ? 'low-hp' : '';
+        ui.fxVignette.className = state.hp <= maxHp * 0.28 ? 'low-hp' : '';
       }
     } else {
-      const wantLow = state.hp <= MAX_PLAYER_HP * 0.28;
+      const wantLow = state.hp <= maxHp * 0.28;
       if (wantLow && !ui.fxVignette.classList.contains('low-hp')) ui.fxVignette.className = 'low-hp';
       else if (!wantLow && ui.fxVignette.classList.contains('low-hp')) ui.fxVignette.className = '';
     }

@@ -2,6 +2,7 @@
 // Pure ES module (DOM/Babylon-free) so Node unit tests can exercise it directly.
 
 export const TARGET_FRAME_MS = 40;
+export const HARDWARE_FRAME_MS = 16.67;
 
 const BASE_SCALES = [1.0, 1.18, 1.45, 1.8];
 const PIXEL_BUDGETS = [2_300_000, 1_650_000, 1_150_000, 720_000];

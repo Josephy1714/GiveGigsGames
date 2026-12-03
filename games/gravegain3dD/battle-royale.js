@@ -236,7 +236,8 @@ export function buildLootPickup(scene, world, kind, x, ground, z, rarityId = nul
 export function startBattleRoyale() {
   const el = (id) => document.getElementById(id);
   const canvas = el('renderCanvas');
-  const engine = new B.Engine(canvas, true, { stencil: true });
+  const useAntialias = (window.devicePixelRatio || 1) <= 1.25;
+  const engine = new B.Engine(canvas, useAntialias, { stencil: true, powerPreference: 'high-performance' });
   const resize = () => {
     engine.setHardwareScalingLevel(Math.max(1, window.devicePixelRatio / 1.4));
     engine.resize();
@@ -244,6 +245,8 @@ export function startBattleRoyale() {
   resize();
   window.addEventListener('resize', resize);
   const scene = new B.Scene(engine);
+  scene.skipPointerMovePicking = true;
+  scene.skipPointerDownPicking = true;
   const hud = el('royale-hud');
   scene.clearColor = new B.Color4(.05, .07, .14, 1);
   scene.fogMode = B.Scene.FOGMODE_LINEAR;
@@ -1557,6 +1560,10 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
     if (target === player) {
       if (playerBuggy) exitBuggy();
       playerPlacement = 1 + rivals.filter((rival) => rival.hp > 0).length;
+    } else if (target.buggy) {
+      target.buggy.driver = null;
+      target.buggy.speed = 0;
+      target.buggy = null;
     }
     target.root.setEnabled(false);
     if (target.isLlama) llama = null;
@@ -1634,6 +1641,13 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
     } else if (contestant !== player) {
       if (!WEAPONS[kind] || contestant.gun === kind) return false;
       contestant.gun = kind;
+    } else if (loadout[1]?.id === kind && (BR_RARITIES[item.rarity]?.mult || 1) > (BR_RARITIES[loadout[1].rarity]?.mult || 1)) {
+      const prevReserve = loadout[1].reserve || 0;
+      cancelReload(loadout[slot]);
+      loadout[1] = weapon(kind, item.rarity);
+      loadout[1].reserve = Math.max(loadout[1].reserve, prevReserve);
+      slot = 1;
+      setNotice(`Upgraded to ${loadout[1].name}`);
     } else if (kind === 'ammo' || loadout[1]?.id === kind) {
       const special = loadout[1];
       if (!special || special.reserve >= special.reserveStart * 2) return false;
@@ -2189,7 +2203,14 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
       b.driver = null;
       b.speed = 0;
       const side = b.rotY + Math.PI / 2;
-      player.pos.set(b.pos.x + Math.sin(side) * 2.2, b.pos.y, b.pos.z + Math.cos(side) * 2.2);
+      const altSide = b.rotY - Math.PI / 2;
+      const rx = b.pos.x + Math.sin(side) * 2.2;
+      const rz = b.pos.z + Math.cos(side) * 2.2;
+      const lx = b.pos.x + Math.sin(altSide) * 2.2;
+      const lz = b.pos.z + Math.cos(altSide) * 2.2;
+      if (openGround(rx, rz, b.pos.y)) player.pos.set(rx, b.pos.y, rz);
+      else if (openGround(lx, lz, b.pos.y)) player.pos.set(lx, b.pos.y, lz);
+      else player.pos.set(b.pos.x, b.pos.y, b.pos.z);
       player.pos.y = surfaceAt(player.pos);
     }
     player.root.setEnabled(player.hp > 0);
@@ -2578,8 +2599,16 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
   document.addEventListener('pointermove', (event) => {
     if (!active()) return;
     if (document.pointerLockElement === canvas) {
-      look(event.movementX, event.movementY, .00275);
+      const mx = Number.isFinite(event.movementX) ? Math.max(-120, Math.min(120, event.movementX)) : 0;
+      const my = Number.isFinite(event.movementY) ? Math.max(-120, Math.min(120, event.movementY)) : 0;
+      look(mx, my, .00275);
     } else if (aimPointer?.id === event.pointerId) {
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        aimPointer = null;
+        firing = false;
+        aiming = false;
+        return;
+      }
       look(event.clientX - aimPointer.x, event.clientY - aimPointer.y, event.pointerType === 'mouse' ? .004 : .006);
       aimPointer.x = event.clientX;
       aimPointer.y = event.clientY;
@@ -2758,6 +2787,7 @@ const rivals = Array.from({ length: RIVALS }, (_, i) => {
       console.warn('Battle Royale city detail failed to settle', err);
     }
     cityReady = true;
+    try { scene.cleanCachedTextureBuffer(); } catch { /* ignore */ }
     deployBtn.disabled = false;
     deployBtn.textContent = 'Deploy';
     el('royale-title').textContent = 'Battle Royale';
