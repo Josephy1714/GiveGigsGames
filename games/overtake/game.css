@@ -1758,6 +1758,7 @@
 .overtake-shell .buff-pill.overdrive { border-color: rgba(196, 128, 255, 0.8); color: #e2b8ff; }
 .overtake-shell .buff-pill.slipstream { border-color: rgba(120, 255, 170, 0.72); color: #78ffaa; }
 .overtake-shell .buff-pill.drift { border-color: rgba(255, 145, 77, 0.8); color: #ffb37a; }
+.overtake-shell .buff-pill.debuff { border-color: rgba(255, 95, 90, 0.85); color: #ff8e8a; }
 
 .overtake-shell .combo-hud {
   position: absolute;
