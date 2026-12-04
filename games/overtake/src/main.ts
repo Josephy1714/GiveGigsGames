@@ -369,6 +369,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     cooldownUntil: number;
   };
 
+  type JumpPad = {
+    position: number;
+    offset: number;
+    cooldownUntil: number;
+  };
+
   type RoadHazard = {
     kind: HazardKind;
     position: number;
@@ -500,7 +506,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const ACCEL = 5800;
   const BRAKE = 7800;
   const DECEL = 3200;
-  const OFFROAD_DECEL = 3600;
+  const OFFROAD_DECEL = 6400;
   const ROAD_CURVATURE = 4 / SEGMENT_LENGTH ** 2;
   const STEERING = 1.8;
   const REAR_DRAW_SEGMENTS = 13;
@@ -538,10 +544,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const THIRD_LEVEL_OPPONENT_MAX_SPEED_RATIO = 0.95;
   const THIRD_LEVEL_AHEAD_OPPONENT_SPEED_RATIO = 0.9;
   const NITRO_MAX = 100;
-  const NITRO_TOP_SPEED = 1.24;
+  const NITRO_TOP_SPEED = 1.16;
   const NITRO_ACCEL = 1.82;
-  const NITRO_DRAIN = 34;
-  const NITRO_REGEN = 8;
+  const NITRO_DRAIN = 42;
+  const NITRO_REGEN = 5;
   const NITRO_START_THRESHOLD = 25;
   const SHIELD_DURATION = 6;
   const MAGNET_DURATION = 8;
@@ -563,8 +569,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     magnet: true,
     overdrive: true,
   };
-  const POWERUP_SLOT_SPACING = 34;
-  const POWERUP_SLOT_CHANCE = 0.5;
+  const POWERUP_SLOT_SPACING = 40;
+  const POWERUP_SLOT_CHANCE = 0.4;
   const POWERUP_KIND_POOL: readonly PowerupKind[] = [
     "nitro", "shield", "magnet", "emp", "airstrike",
   ];
@@ -1340,6 +1346,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   let shells: ShellProjectile[] = [];
   let powerups: Powerup[] = [];
   let boostPads: BoostPad[] = [];
+  let jumpPads: JumpPad[] = [];
+  let nextDebrisStrikeAt = 0;
   let hazards: RoadHazard[] = [];
   let roadCoins: RoadCoin[] = [];
   let airstrikes: AirstrikeEffect[] = [];
@@ -1430,6 +1438,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     itemBoxMeshes: ItemBoxRig[];
     coinMeshes: BABYLON.Mesh[];
     boostMeshes: BABYLON.Mesh[];
+    jumpMeshes: BABYLON.Mesh[];
     hazardMeshes: HazardRig[];
     projectileMeshes: ProjectileRig[];
     propPool: Record<string, BABYLON.TransformNode[]>;
@@ -1671,11 +1680,28 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         return m;
       });
 
+      // Jump Ramps 3D Pool (must-hit jumps that clear hazard clusters)
+      const jumpMat = new BABYLON.StandardMaterial("jumpPadMat", scene);
+      jumpMat.disableLighting = true;
+      jumpMat.emissiveColor = BABYLON.Color3.FromHexString("#fb923c");
+      const jumpMeshes = Array.from({ length: 12 }, (_, idx) => {
+        const m = BABYLON.MeshBuilder.CreateCylinder(
+          `jump_${idx}`,
+          { diameterTop: 0, diameterBottom: 340, height: 300, tessellation: 3 },
+          scene,
+        );
+        m.material = jumpMat;
+        m.rotation.x = -Math.PI / 2;
+        m.scaling.set(1.2, 1, 0.2);
+        m.isVisible = false;
+        return m;
+      });
+
       // Hazards 3D Pool
       const coneMatShared = new BABYLON.StandardMaterial("hazardConeMat", scene);
       coneMatShared.diffuseColor = BABYLON.Color3.FromHexString("#facc15");
       coneMatShared.emissiveColor = BABYLON.Color3.FromHexString("#854d0e");
-      const hazardMeshes: HazardRig[] = Array.from({ length: 28 }, (_, idx) => {
+      const hazardMeshes: HazardRig[] = Array.from({ length: 48 }, (_, idx) => {
         const root = new BABYLON.TransformNode(`hazard_${idx}`, scene);
         const slick = BABYLON.MeshBuilder.CreateCylinder(`slick_${idx}`, { diameter: 400, height: 10, tessellation: 16 }, scene);
         const slickMat = new BABYLON.StandardMaterial(`slickMat_${idx}`, scene);
@@ -1873,6 +1899,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         itemBoxMeshes,
         coinMeshes,
         boostMeshes,
+        jumpMeshes,
         hazardMeshes,
         projectileMeshes,
         propPool,
@@ -2443,6 +2470,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     for (let i = 0; i < st.itemBoxMeshes.length; i += 1) st.itemBoxMeshes[i].root.setEnabled(false);
     for (let i = 0; i < st.coinMeshes.length; i += 1) st.coinMeshes[i].isVisible = false;
     for (let i = 0; i < st.boostMeshes.length; i += 1) st.boostMeshes[i].isVisible = false;
+    for (let i = 0; i < st.jumpMeshes.length; i += 1) st.jumpMeshes[i].isVisible = false;
     for (let i = 0; i < st.hazardMeshes.length; i += 1) st.hazardMeshes[i].root.setEnabled(false);
     for (let i = 0; i < st.projectileMeshes.length; i += 1) st.projectileMeshes[i].root.setEnabled(false);
     for (let i = 0; i < st.tunnelArches.length; i += 1) st.tunnelArches[i].setEnabled(false);
@@ -2749,6 +2777,18 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const m = st.boostMeshes[bIdx++];
       m.isVisible = true;
       m.position.set(p3.x, p3.y + 18, p3.z);
+      m.rotation.set(-Math.PI / 2 + p3.pitch, p3.yaw, 0);
+    }
+
+    // Position 3D Jump Ramps
+    let jIdx = 0;
+    for (const pad of jumpPads) {
+      if (jIdx >= st.jumpMeshes.length) continue;
+      const p3 = trackTo3D(pad.position, pad.offset);
+      if (!p3) continue;
+      const m = st.jumpMeshes[jIdx++];
+      m.isVisible = true;
+      m.position.set(p3.x, p3.y + 22, p3.z);
       m.rotation.set(-Math.PI / 2 + p3.pitch, p3.yaw, 0);
     }
 
@@ -4055,8 +4095,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     powerups = createPowerups(map);
     boostPads = createBoostPads(map);
     hazards = createRoadHazards(map);
+    jumpPads = createJumpPads(map, hazards);
     roadCoins = createRoadCoins(map);
     airstrikes = [];
+    nextDebrisStrikeAt = 10 + Math.random() * 8;
     impactEffects = [];
     skidMarks.length = 0;
     for (const p of particles) p.active = false;
@@ -4241,7 +4283,30 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   function createBoostPads(map: MapConfig): BoostPad[] {
     const random = createRandom(map.seed * 53 + 7);
     const pads: BoostPad[] = [];
-    for (let index = 26; index < segments.length - 18; index += 48) {
+    for (let index = 26; index < segments.length - 18; index += 64) {
+      const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.85;
+      pads.push({
+        position: index * SEGMENT_LENGTH,
+        offset: lane,
+        cooldownUntil: 0,
+      });
+    }
+    return pads;
+  }
+
+  function createJumpPads(map: MapConfig, hazardList: readonly RoadHazard[]): JumpPad[] {
+    const random = createRandom(map.seed * 53 + 7);
+    const pads: JumpPad[] = [];
+    hazardList.forEach((hz, hazardIndex) => {
+      if (hazardIndex % 3 !== 1) return;
+      pads.push({
+        position: positiveModulo(hz.position - 8 * SEGMENT_LENGTH, Math.max(1, trackLength)),
+        offset: hz.offset,
+        cooldownUntil: 0,
+      });
+    });
+    for (let index = 60; index < segments.length - 20; index += 96) {
+      if (random() > 0.5) continue;
       const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.85;
       pads.push({
         position: index * SEGMENT_LENGTH,
@@ -4255,18 +4320,33 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   function createRoadHazards(map: MapConfig): RoadHazard[] {
     const random = createRandom(map.seed * 71 + 19);
     const list: RoadHazard[] = [];
-    const kind: HazardKind = map.id === "desert" ? "sand" : map.weather === "rain" || map.weather === "snow" ? "water" : "oil";
-    const step = save.difficulty === "ace" ? 54 : 74;
+    const homeKind: HazardKind = map.id === "desert" ? "sand" : map.weather === "rain" || map.weather === "snow" ? "water" : "oil";
+    const kinds: HazardKind[] = ["oil", "water", "sand"];
+    const step = save.difficulty === "ace" ? 40 : 52;
     for (let index = 45; index < segments.length - 24; index += step) {
-      if (random() > 0.65) continue;
+      if (random() > 0.82) continue;
+      const roll = random();
+      const kind = roll < 0.7 ? homeKind : kinds[Math.floor(random() * kinds.length) % kinds.length];
       const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.88;
+      const position = (index + 0.5) * SEGMENT_LENGTH;
       list.push({
         kind,
-        position: (index + 0.5) * SEGMENT_LENGTH,
+        position,
         offset: lane,
-        width: 0.34,
+        width: 0.3 + random() * 0.2,
         cooldownUntil: 0,
       });
+      if (random() < 0.35) {
+        const otherLanes = LANE_OFFSETS.filter((candidate) => Math.abs(candidate * 0.88 - lane) > 0.01);
+        const secondLane = otherLanes[Math.floor(random() * otherLanes.length) % otherLanes.length] * 0.88;
+        list.push({
+          kind,
+          position,
+          offset: secondLane,
+          width: 0.3 + random() * 0.2,
+          cooldownUntil: 0,
+        });
+      }
     }
     return list;
   }
@@ -5033,7 +5113,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const throttleHeld = keys.has("arrowup") || keys.has("w") || gamepadThrottle;
     if (throttleHeld) {
       player.miniTurboTime = 0.9;
-      player.nitro = Math.min(NITRO_MAX, player.nitro + 18);
+      player.nitro = Math.min(NITRO_MAX, player.nitro + 10);
       pushCallout("ROCKET START! 🚀", "cyan");
       playNitroIgnition();
     }
@@ -6239,9 +6319,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     updateItemBoxesAndShells(dt);
     updatePowerups();
     updateBoostPads();
+    updateJumpPads();
     updateHazards();
     updateRoadCoins(dt);
     updateAirstrikes();
+    updateFallingDebris();
     if (finishCelebrationSlowMo <= 0) {
       resolveCollisions(previousPlayerDistance, previousPlayerOffset, previousOpponentDistances, previousOpponentOffsets);
       checkOvertakesAndNearMisses(previousPlayerDistance);
@@ -6494,8 +6576,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     if (gravel) {
       const shieldAssist = POWERUP_FLAGS.shield && player.shieldTime > 0 ? 0.35 : 1;
-      const gravelLoad = clamp((Math.abs(player.x) - 1) / 0.24, 0, 1);
+      const gravelLoad = clamp((Math.abs(player.x) - 1) / 0.16, 0, 1);
       player.speed -= OFFROAD_DECEL * gravelLoad * shieldAssist * (0.15 + 0.85 * motionRatio) * dt;
+      if (Math.abs(player.x) > 1.15) {
+        player.speed = Math.min(player.speed, currentMaxSpeed * 0.6);
+      }
       if (player.speed > 900 && Math.random() < 0.7) {
         const pRect = getPlayerCarRect(raceTime);
         spawnParticle(pRect.x + Math.random() * pRect.width, pRect.y + pRect.height * 0.9, (Math.random() - 0.5) * 90, -45, 5, 0.35, map.palette.grass1, "dust");
@@ -6895,8 +6980,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     playPickupSfx(item.kind);
 
     if (item.kind === "nitro") {
-      player.nitro = Math.min(NITRO_MAX, player.nitro + 48);
-      pushCallout("+48% NITRO", "gold");
+      player.nitro = Math.min(NITRO_MAX, player.nitro + 30);
+      pushCallout("+30% NITRO", "gold");
       impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.45, shielded: true });
       return;
     }
@@ -6948,14 +7033,44 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (raceTime < pad.cooldownUntil) continue;
       if (shortestTrackDistance(pad.position, player.position) <= 110 && Math.abs(pad.offset - player.x) <= PLAYER_ROAD_WIDTH) {
         pad.cooldownUntil = raceTime + 1.5;
-        player.speed = Math.max(player.speed, getPlayerMaxSpeed() * 1.08);
+        player.speed = Math.max(player.speed, getPlayerMaxSpeed() * 1.04);
         player.mushroomTime = Math.max(player.mushroomTime, 0.7);
-        player.nitro = Math.min(NITRO_MAX, player.nitro + 18);
+        player.nitro = Math.min(NITRO_MAX, player.nitro + 10);
         cameraShake = Math.max(cameraShake, 3.5);
         playNitroIgnition();
-        pushCallout("BOOST ZIPPER! +18% NITRO", "cyan");
+        pushCallout("BOOST ZIPPER! +10% NITRO", "cyan");
       }
     }
+  }
+
+  function updateJumpPads(): void {
+    for (const pad of jumpPads) {
+      if (raceTime < pad.cooldownUntil) continue;
+      if (player.airY <= 0 && shortestTrackDistance(pad.position, player.position) <= 115 && Math.abs(pad.offset - player.x) <= PLAYER_ROAD_WIDTH + 0.1) {
+        pad.cooldownUntil = raceTime + 2;
+        player.airVy = Math.max(player.airVy, 430 + player.speed * 0.12);
+        player.nitro = Math.min(NITRO_MAX, player.nitro + 8);
+        cameraShake = Math.max(cameraShake, 3);
+        playNitroIgnition();
+        pushCallout("JUMP! CLEAR THE WRECKAGE!", "cyan");
+      }
+    }
+  }
+
+  function updateFallingDebris(): void {
+    if (mode !== "race" || playerKnockedOut) return;
+    if (raceTime < nextDebrisStrikeAt) return;
+    const levelIndex = Math.max(0, LEVEL_ORDER.indexOf(selectedMapId));
+    const baseInterval = Math.max(6, 15 - levelIndex * 1.8);
+    const difficultyScale = save.difficulty === "ace" ? 0.8 : save.difficulty === "rookie" ? 1.35 : 1;
+    nextDebrisStrikeAt = raceTime + baseInterval * difficultyScale * (0.75 + Math.random() * 0.5);
+    const liveOpponents = opponents.filter((car) => !car.eliminated);
+    const attacker: RaceTargetId = liveOpponents.length > 0
+      ? liveOpponents[Math.floor(Math.random() * liveOpponents.length) % liveOpponents.length].id
+      : "player";
+    const target = pickRandomAttackTarget(attacker);
+    if (!target) return;
+    queueTargetedStrike("airstrike", attacker, target.id, AIRSTRIKE_WINDUP);
   }
 
   function updateHazards(): void {
