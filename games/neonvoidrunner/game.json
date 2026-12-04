@@ -1,14 +1,15 @@
 {
     "title": "Neon Void Runner",
     "slug": "neon-void-runner",
-    "description": "A first-person 3D cyberpunk parkour runner inspired by Mirror's Edge, powered by Babylon.js. Sprint across gleaming white rooftops above a neon void, follow Runner's Vision red cues to vault rails, slide under ducts, wall-run billboards, and chain Flow.",
-    "genre": "Endless Runner",
+    "description": "A first-person 3D parkour runner with rooftop shootouts. Vault rails, slide under ducts, and wall-run across gaps while your pulse pistol automatically fires at enemy drones. Grab weapon pickups and chain moves to build Flow.",
+    "genre": "Parkour Runner",
     "tags": [
         "HTML5",
         "Babylon.js",
         "3D",
         "First-Person",
         "Parkour",
+        "Shooter",
         "Neon",
         "Runner",
         "Arcade",
@@ -52,7 +53,7 @@
         "touch": true,
         "mouse": true
     },
-    "instructions": "Sprint across cyberpunk rooftops in first person! Follow Signal-Red Runner's Vision cues: press Space/W/Up to Speed Vault over red rails and leap across gaps, S/Down/C to Slide under overhead ducts or Parkour Roll on tall drops, and run onto red wall billboards to Wall-Run and Wall-Kick across chasms. Hold Shift for Focus Slow-Mo and collect Data Shards, Kinetic Shields, and Focus Cores!",
+    "instructions": "Sprint across neon rooftops and follow the red Runner's Vision cues to vault rails, slide under ducts, and wall-run across gaps. Your weapon fires automatically at nearby drones and glass panes. Click or tap a drone to prioritize it, and grab weapon pickups as you run. Steer left or right at glowing route gates to branch constantly between 20 biomes — rooftops, alleys, the VR void, garages, malls, markets, residences, harbors, gardens, canyons, icefields, forges, temples, subways, arenas, the trench abyss, tempest skyway, sunken ruins, orbital ring, and mirage flats — each with 3 rotating visual sets. Burst through glass: shot-out panes shatter freely, intact ones only slow you down. Clips, grazes, and late ducks cost speed, not lives. Hold Shift for Focus Slow-Mo and collect Data Shards, Kinetic Shields, and Focus Cores. Rare pickups permanently raise Acceleration, Top Speed, and Jump Height maxes — dial the active level down from max anytime on the menu.",
     "technical": {
         "canvasSize": {
             "width": 1280,
@@ -65,6 +66,27 @@
         "external": [],
         "local": [
             "vendor/babylon-nvr.js",
+            "gfx/gfx-core.js",
+            "gfx/biome-abyss.js",
+            "gfx/biome-alley.js",
+            "gfx/biome-canyon.js",
+            "gfx/biome-garage.js",
+            "gfx/biome-garden.js",
+            "gfx/biome-harbor.js",
+            "gfx/biome-ice.js",
+            "gfx/biome-magma.js",
+            "gfx/biome-mall.js",
+            "gfx/biome-market.js",
+            "gfx/biome-mirage.js",
+            "gfx/biome-orbital.js",
+            "gfx/biome-residential.js",
+            "gfx/biome-roof.js",
+            "gfx/biome-ruins.js",
+            "gfx/biome-stadium.js",
+            "gfx/biome-storm.js",
+            "gfx/biome-subway.js",
+            "gfx/biome-temple.js",
+            "gfx/biome-vr.js",
             "game.js",
             "game.css"
         ]

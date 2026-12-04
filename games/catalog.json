@@ -1195,12 +1195,15 @@
       "slug": "neonvoidrunner",
       "title": "Neon Void Runner",
       "capsule": "images/capsules/neonvoidrunner.webp",
-      "description": "First-person 3D Mirror's Edge-inspired cyberpunk parkour runner in Babylon.js. Vault red barriers, slide under ducts, wall-run billboards, and chain Flow above the neon void.",
-      "genre": "Endless Runner",
+      "description": "A first-person 3D parkour runner with rooftop shootouts. Vault rails, slide under ducts, and wall-run across gaps while your pulse pistol automatically fires at enemy drones. Grab weapon pickups and chain moves to build Flow.",
+      "genre": "Parkour Runner",
       "tags": [
         "Arcade",
         "Runner",
-        "3D"
+        "3D",
+        "First-Person",
+        "Parkour",
+        "Shooter"
       ],
       "emoji": "🏃",
       "featured": false,
@@ -1211,7 +1214,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "A/D or Left/Right strafe; Space/W/Up jump, vault & wall-kick; S/Down/C slide & roll; Shift Focus slow-mo; mouse look; P/Esc pause; M mute; F fullscreen. Touch: tap/swipe or on-screen buttons.",
+      "controls": "A/D or Left/Right strafe; Space/W/Up jump, vault & wall-kick; S/Down/C slide & roll; Shift Focus slow-mo; mouse look; click or tap a drone to prioritize it (auto-fire); P/Esc pause; M mute; F fullscreen. Touch: tap/swipe or on-screen buttons.",
       "modes": [
         "solo"
       ],

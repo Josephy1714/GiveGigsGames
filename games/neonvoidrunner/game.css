@@ -199,4 +199,16 @@ body{overscroll-behavior-y:none}
 .neon-runner-btns button.nvr-btn-jump{border-color:#ff1744;background:rgba(255,23,68,.24);font-size:13px;height:56px;min-width:86px}
 .neon-runner-btns button.nvr-btn-slide{border-color:#00f5ff;background:rgba(0,245,255,.18);font-size:13px;height:50px;min-width:86px}
 .neon-runner-btns button:active{transform:scale(.95);background:rgba(0,245,255,.35)}
+
+/* Permanent upgrade panel (start + run-end screens) */
+.nvr-stat-panel{margin-top:14px;padding:12px 14px;border:1px solid rgba(0,245,255,.25);border-radius:12px;background:rgba(4,10,24,.55);max-width:420px}
+.nvr-stat-panel-title{font-family:'Orbitron',system-ui,sans-serif;font-size:.68rem;font-weight:800;letter-spacing:.18em;color:#f8fafc;margin-bottom:2px}
+.nvr-stat-panel-hint{font-size:.72rem;color:#94a3b8;margin-bottom:8px}
+.nvr-stat-row{display:flex;align-items:center;gap:8px;margin:6px 0}
+.nvr-stat-name{flex:1;text-align:left;font-family:'Orbitron',system-ui,sans-serif;font-size:.7rem;font-weight:700;letter-spacing:.08em}
+.nvr-stat-btn{width:32px;height:32px;border-radius:8px;border:1px solid rgba(0,245,255,.5);background:rgba(0,245,255,.1);color:#fff;font-size:18px;font-weight:800;line-height:1;cursor:pointer;touch-action:manipulation}
+.nvr-stat-btn:disabled{opacity:.3;cursor:default}
+.nvr-stat-btn:not(:disabled):active{transform:scale(.93);background:rgba(0,245,255,.3)}
+.nvr-stat-lvl{min-width:20px;text-align:center;font-family:'Orbitron',system-ui,sans-serif;font-weight:800;color:#fff}
+.nvr-stat-max{font-size:.68rem;color:#94a3b8;min-width:64px;text-align:right}
 @media (pointer:coarse){.neon-runner-btns{display:flex}}

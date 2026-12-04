@@ -49,6 +49,47 @@ function createNeonClock() {
 }
 const neonClock = createNeonClock();
 
+// Adaptive mobile perf governor: drop render scale / glow before dropping frames
+let perfEMA = 16.7;
+let perfLastT = 0;
+let moteTimer = 0;
+let perfTier = 0; // 0 full, 1 reduced, 2 minimal
+let perfGoodFrames = 0;
+function perfBaseScale() {
+    const coarse = (() => { try { return window.matchMedia && window.matchMedia('(pointer: coarse)').matches; } catch (_) { return false; } })();
+    return 1 / Math.min(window.devicePixelRatio || 1, coarse ? 1.5 : 2);
+}
+function applyPerfTier() {
+    if (!engine) return;
+    try {
+        engine.setHardwareScalingLevel(perfBaseScale() * (perfTier === 0 ? 1 : perfTier === 1 ? 1.45 : 2.0));
+        if (typeof glowLayer !== 'undefined' && glowLayer) {
+            glowLayer.intensity = perfTier === 0 ? 0.85 : perfTier === 1 ? 0.55 : 0.0;
+            glowLayer.enabled = perfTier < 2;
+        }
+    } catch (_) {}
+}
+function perfObserve(timestamp) {
+    if (perfLastT) {
+        const d = Math.min(120, Math.max(0, timestamp - perfLastT));
+        perfEMA += (d - perfEMA) * 0.05;
+        if (perfEMA > 25 && perfTier < 2) {
+            perfTier++;
+            perfGoodFrames = 0;
+            applyPerfTier();
+        } else if (perfEMA < 14.5 && perfTier > 0) {
+            if (++perfGoodFrames > 900) {
+                perfTier--;
+                perfGoodFrames = 0;
+                applyPerfTier();
+            }
+        } else {
+            perfGoodFrames = 0;
+        }
+    }
+    perfLastT = timestamp;
+}
+
 // DOM & Canvas References
 const canvas = document.getElementById('TEMPLATE-4weird-gameCanvas');
 const hudCanvas = document.getElementById('nvr-hud-canvas');
@@ -71,11 +112,32 @@ const laneWidth = 3.2;
 const totalTrackWidth = laneCount * laneWidth; // 9.6m
 const ROOF_HALF_W = totalTrackWidth * 0.5;     // 4.8m
 const DT = 1 / 60;
+const LADDER_TIME = 0.55;
+const BARREL_BLAST = 4.4;
 
 let gameState = 'start';
 let distance = 0;
 let bonusScore = 0;
 let highScore = neonReadRecord('neonVoidRunnerHighScore');
+let maxLives = Math.max(1, Math.min(5, neonReadRecord('neonVoidRunnerMaxLives') || 1));
+let gunLevel = Math.max(1, Math.min(5, neonReadRecord('neonVoidRunnerGunLevel') || 1));
+
+// Permanent run-stat upgrades: max unlocked persists, active level can be dialed
+// down from max on the menu screens.
+const STAT_DEFS = [
+    { key: 'accel', name: 'ACCELERATION', color: '#00f5ff' },
+    { key: 'speed', name: 'TOP SPEED', color: '#fbbf24' },
+    { key: 'jump', name: 'JUMP HEIGHT', color: '#34d399' }
+];
+const statUp = {};
+for (const def of STAT_DEFS) {
+    const max = Math.max(0, Math.min(5, neonReadRecord('neonVoidRunner' + def.key + 'Max') || 0));
+    const lvl = Math.max(0, Math.min(max, neonReadRecord('neonVoidRunner' + def.key + 'Lvl') || 0));
+    statUp[def.key] = { max, lvl };
+}
+function statMax(key) { return (statUp[key] && statUp[key].max) || 0; }
+function statLvl(key) { return (statUp[key] && statUp[key].lvl) || 0; }
+function jumpMult() { return 1 + statLvl('jump') * 0.05; }
 let speed = 4; // legacy multiplier metric displayed/tracked alongside m/s
 let animationId = null;
 let reducedMotion = false;
@@ -101,7 +163,7 @@ const player = {
     eyeHeight: 1.72,
     forwardSpeed: 17.5,
     baseSpeed: 17.5,
-    moveState: 'run', // 'run' | 'air' | 'vault' | 'slide' | 'wallrun' | 'roll'
+    moveState: 'run', // 'run' | 'air' | 'vault' | 'slide' | 'wallrun' | 'roll' | 'ladder'
     grounded: true,
     wasGrounded: true,
     currentPlatform: null,
@@ -111,6 +173,12 @@ const player = {
     slideTimer: 0,
     rollTimer: 0,
     vaultTimer: 0,
+    vaultDuration: 0.28,
+    ladder: null,
+    coil: false,
+    wallKickPose: 0,
+    combatBrace: 0,
+    hitConfirm: 0,
     vaultStartY: 0,
     vaultEndY: 0,
     wallSide: 0,      // -1 left wall, +1 right wall
@@ -137,8 +205,201 @@ const player = {
     speedBurst: 0,
     shakeTimer: 0,
     shakeAmp: 0,
+    lives: 1,
+    maxLives: 1,
+    iFrames: 0,
+    damageSlow: 0,
+    airJumpsLeft: 0,
+    lowGravTimer: 0,
+    doubleJumpTimer: 0,
+    gunCooldown: 0,
+    gunRecoil: 0,
+    muzzleFlash: 0,
+    weaponId: 'pistol',
+    weaponAmmo: Infinity,
+    weaponSpin: 0,
+    animLandKick: 0,
+    animJumpStretch: 0,
+    animVaultPunch: 0,
+    animSlideKick: 0,
+    animWallPump: 0,
+    animAimYaw: 0,
+    animAimPitch: 0,
+    animStrafeLean: 0,
+    animFovPunch: 0,
+    animHitFlash: 0,
+    droneKick: 0,
     color: '#00f5ff'
 };
+
+// Combat pools (player shots, enemy shots, live drones)
+let playerBullets = [];
+let enemyBullets = [];
+let priorityEnemy = null;
+let manualTarget = null;
+let blastWarning = 0;
+let blastLight = null;
+let blastLightTime = 0;
+const blastRings = [];
+let touchStrafeHeld = 0; // -1 / 0 / +1 from mobile hold buttons
+let gunVisualParts = [];
+
+// Mid-run arsenal — pickups swap your held gun until ammo runs dry
+const WEAPON_DEFS = {
+    pistol: {
+        id: 'pistol', name: 'PULSE PISTOL', color: '#00f5ff',
+        fireRate: 0.30, damage: 1, pellets: 1, spread: 0.05, speed: 46, life: 0.85,
+        recoil: 0.16, flash: 0.08, ammo: Infinity, style: 'pistol', projectile: 'bolt',
+        pitch: 920, explosive: 0, homing: 0
+    },
+    prismPistol: {
+        id: 'prismPistol', name: 'PRISM PISTOL', color: '#a78bfa',
+        fireRate: 0.21, damage: 1.55, pellets: 1, spread: 0.027, speed: 60, life: 0.85,
+        recoil: 0.14, flash: 0.07, ammo: 32, style: 'pistol', projectile: 'bolt',
+        pitch: 1040, explosive: 0, homing: 0
+    },
+    revolver: {
+        id: 'revolver', name: 'VOID REVOLVER', color: '#fbbf24',
+        fireRate: 0.42, damage: 2.6, pellets: 1, spread: 0.02, speed: 52, life: 1.0,
+        recoil: 0.34, flash: 0.12, ammo: 18, style: 'revolver', projectile: 'slug',
+        pitch: 420, explosive: 0, homing: 0
+    },
+    ironRevolver: {
+        id: 'ironRevolver', name: 'IRON SUN REVOLVER', color: '#ff9365',
+        fireRate: 0.64, damage: 4.3, pellets: 1, spread: 0.016, speed: 59, life: 1.15,
+        recoil: 0.47, flash: 0.13, ammo: 13, style: 'revolver', projectile: 'slug',
+        pitch: 315, explosive: 0, homing: 0
+    },
+    smg: {
+        id: 'smg', name: 'NEON SMG', color: '#34d399',
+        fireRate: 0.09, damage: 0.7, pellets: 1, spread: 0.12, speed: 48, life: 0.7,
+        recoil: 0.1, flash: 0.05, ammo: 70, style: 'smg', projectile: 'bolt',
+        pitch: 1100, explosive: 0, homing: 0
+    },
+    waspSmg: {
+        id: 'waspSmg', name: 'WASP SMG', color: '#e9ff53',
+        fireRate: 0.065, damage: 0.53, pellets: 1, spread: 0.17, speed: 53, life: 0.66,
+        recoil: 0.075, flash: 0.04, ammo: 92, style: 'smg', projectile: 'bolt',
+        pitch: 1260, explosive: 0, homing: 0
+    },
+    assault: {
+        id: 'assault', name: 'ASSAULT RIFLE', color: '#60a5fa',
+        fireRate: 0.14, damage: 1.15, pellets: 1, spread: 0.045, speed: 56, life: 0.9,
+        recoil: 0.14, flash: 0.07, ammo: 55, style: 'rifle', projectile: 'bolt',
+        pitch: 780, explosive: 0, homing: 0
+    },
+    specterRifle: {
+        id: 'specterRifle', name: 'SPECTER ASSAULT RIFLE', color: '#c084fc',
+        fireRate: 0.25, damage: 2.25, pellets: 1, spread: 0.022, speed: 66, life: 0.98,
+        recoil: 0.22, flash: 0.08, ammo: 39, style: 'rifle', projectile: 'bolt',
+        pitch: 650, explosive: 0, homing: 0
+    },
+    shotgun: {
+        id: 'shotgun', name: 'PLASMA SHOTGUN', color: '#fb7185',
+        fireRate: 0.55, damage: 0.85, pellets: 7, spread: 0.22, speed: 38, life: 0.55,
+        recoil: 0.42, flash: 0.14, ammo: 14, style: 'shotgun', projectile: 'pellet',
+        pitch: 280, explosive: 0, homing: 0
+    },
+    sawnoff: {
+        id: 'sawnoff', name: 'SAWN-OFF', color: '#f97316',
+        fireRate: 0.72, damage: 1.05, pellets: 10, spread: 0.34, speed: 34, life: 0.42,
+        recoil: 0.55, flash: 0.16, ammo: 10, style: 'sawnoff', projectile: 'pellet',
+        pitch: 220, explosive: 0, homing: 0
+    },
+    lmg: {
+        id: 'lmg', name: 'HEAVY LMG', color: '#a3e635',
+        fireRate: 0.11, damage: 1.35, pellets: 1, spread: 0.08, speed: 50, life: 0.95,
+        recoil: 0.2, flash: 0.09, ammo: 90, style: 'lmg', projectile: 'bolt',
+        pitch: 560, explosive: 0, homing: 0
+    },
+    forgeLmg: {
+        id: 'forgeLmg', name: 'FORGE LMG', color: '#fb9e44',
+        fireRate: 0.16, damage: 2, pellets: 1, spread: 0.051, speed: 57, life: 1.03,
+        recoil: 0.26, flash: 0.09, ammo: 72, style: 'lmg', projectile: 'bolt',
+        pitch: 420, explosive: 0, homing: 0
+    },
+    minigun: {
+        id: 'minigun', name: 'MINIGUN', color: '#f472b6',
+        fireRate: 0.045, damage: 0.55, pellets: 1, spread: 0.16, speed: 54, life: 0.65,
+        recoil: 0.08, flash: 0.04, ammo: 160, style: 'minigun', projectile: 'bolt',
+        pitch: 1400, explosive: 0, homing: 0, spinUp: true
+    },
+    cycloneMinigun: {
+        id: 'cycloneMinigun', name: 'CYCLONE MINIGUN', color: '#2af5ff',
+        fireRate: 0.075, damage: 1.05, pellets: 1, spread: 0.084, speed: 61, life: 0.77,
+        recoil: 0.13, flash: 0.045, ammo: 116, style: 'minigun', projectile: 'bolt',
+        pitch: 855, explosive: 0, homing: 0, spinUp: true
+    },
+    rocket: {
+        id: 'rocket', name: 'LANCE ROCKET LAUNCHER', color: '#ef4444',
+        fireRate: 0.85, damage: 6.5, pellets: 1, spread: 0.03, speed: 28, life: 1.6,
+        recoil: 0.5, flash: 0.18, ammo: 8, style: 'rocket', launcher: 'lance', projectile: 'rocket',
+        pitch: 160, explosive: 2.6, homing: 0.35
+    },
+    lightRocket: {
+        id: 'lightRocket', name: 'DART ROCKET LAUNCHER', color: '#34d399',
+        fireRate: 0.52, damage: 4, pellets: 1, spread: 0.014, speed: 53, life: 1,
+        recoil: 0.3, flash: 0.11, ammo: 12, style: 'rocket', launcher: 'dart', projectile: 'rocket',
+        pitch: 300, explosive: 1.8, homing: 0
+    },
+    heavyRocket: {
+        id: 'heavyRocket', name: 'ATLAS ROCKET LAUNCHER', color: '#fb923c',
+        fireRate: 1.12, damage: 9, pellets: 1, spread: 0.012, speed: 33, life: 1.55,
+        recoil: 0.65, flash: 0.18, ammo: 6, style: 'rocket', launcher: 'atlas', projectile: 'rocket',
+        pitch: 120, explosive: 5, homing: 0
+    },
+    grenade: {
+        id: 'grenade', name: 'ARC GRENADE LAUNCHER', color: '#fbbf24',
+        fireRate: 0.7, damage: 5.2, pellets: 1, spread: 0.01, speed: 36, life: 1.3,
+        recoil: 0.41, flash: 0.13, ammo: 10, style: 'rocket', launcher: 'arc', projectile: 'grenade',
+        pitch: 340, explosive: 4.6, homing: 0, gravity: 17
+    },
+    drumGrenade: {
+        id: 'drumGrenade', name: 'CAROUSEL GRENADE LAUNCHER', color: '#f472b6',
+        fireRate: 0.36, damage: 3.5, pellets: 1, spread: 0.018, speed: 41, life: 1.15,
+        recoil: 0.26, flash: 0.1, ammo: 16, style: 'rocket', launcher: 'carousel', projectile: 'grenade',
+        pitch: 460, explosive: 2.7, homing: 0, gravity: 14
+    },
+    heavyGrenade: {
+        id: 'heavyGrenade', name: 'MORTAR GRENADE LAUNCHER', color: '#60a5fa',
+        fireRate: 1.02, damage: 7.4, pellets: 1, spread: 0.012, speed: 31, life: 1.65,
+        recoil: 0.56, flash: 0.17, ammo: 7, style: 'rocket', launcher: 'mortar', projectile: 'grenade',
+        pitch: 205, explosive: 5.8, homing: 0, gravity: 23
+    },
+    missile: {
+        id: 'missile', name: 'MISSILE LAUNCHER', color: '#a78bfa',
+        fireRate: 0.72, damage: 6, pellets: 1, spread: 0.01, speed: 38, life: 1.35,
+        recoil: 0.44, flash: 0.15, ammo: 9, style: 'rocket', projectile: 'missile',
+        pitch: 460, explosive: 4, homing: 4.5
+    },
+    multirocket: {
+        id: 'multirocket', name: 'MULTI-MISSILE', color: '#e879f9',
+        fireRate: 0.95, damage: 2.4, pellets: 5, spread: 0.18, speed: 26, life: 1.5,
+        recoil: 0.38, flash: 0.16, ammo: 7, style: 'multi', projectile: 'missile',
+        pitch: 190, explosive: 1.7, homing: 1.8
+    },
+    megaMissile: {
+        id: 'megaMissile', name: 'MEGA-MISSILE LAUNCHER', color: '#ff6464',
+        fireRate: 1.55, damage: 14, pellets: 1, spread: 0.012, speed: 41, life: 1.35,
+        recoil: 0.72, flash: 0.2, ammo: 4, style: 'rocket', launcher: 'mega', projectile: 'missile',
+        pitch: 102, explosive: 7, homing: 3.4
+    },
+    manyMissile: {
+        id: 'manyMissile', name: 'MANY-MISSILE LAUNCHER', color: '#c084fc',
+        fireRate: 1.08, damage: 0.85, pellets: 16, spread: 0.27, speed: 43, life: 1.1,
+        recoil: 0.32, flash: 0.14, ammo: 6, style: 'multi', launcher: 'swarm', projectile: 'microMissile',
+        pitch: 670, explosive: 1.25, homing: 6.8
+    }
+};
+const WEAPON_PICKUP_IDS = Object.keys(WEAPON_DEFS).filter(id => id !== 'pistol');
+
+function getWeaponDef(id) {
+    return WEAPON_DEFS[id] || WEAPON_DEFS.pistol;
+}
+
+function activeWeapon() {
+    return getWeaponDef(player.weaponId || 'pistol');
+}
 
 // Audio System (Procedural Web Audio One-Shots — Zero External Files)
 let audioCtx = null;
@@ -255,6 +516,329 @@ function sfxCrash() {
     playNoiseBurst(0.35, 320, 0.8, 0.15, 'lowpass');
     playSound(125, 0.42, 'sawtooth', 0.12, 42);
 }
+function sfxHit() {
+    playNoiseBurst(0.16, 480, 1.1, 0.1, 'lowpass');
+    playSound(180, 0.18, 'sawtooth', 0.08, 70);
+}
+function sfxGun(weapon) {
+    const w = weapon || activeWeapon();
+    const heavy = w.explosive > 0 || w.style === 'shotgun' || w.style === 'sawnoff';
+    playNoiseBurst(heavy ? 0.09 : 0.035, heavy ? 900 : 2200, heavy ? 1.2 : 2.4, heavy ? 0.09 : 0.045);
+    playSound(w.pitch + gunLevel * 28, heavy ? 0.12 : 0.05, heavy ? 'sawtooth' : 'square', heavy ? 0.07 : 0.038, Math.max(80, w.pitch * 0.4));
+}
+
+function clearGunVisualParts() {
+    for (const m of gunVisualParts) {
+        try { m.dispose(false, false); } catch (_) {}
+    }
+    gunVisualParts = [];
+    gunRotor?.dispose(false, false);
+    gunRotor = null;
+    gunAction = null;
+    gunRotorAngle = 0;
+    muzzleFlashMesh = null;
+}
+
+function addGunPart(mesh) {
+    mesh.parent = gunMesh;
+    mesh.renderingGroupId = 1;
+    mesh.isPickable = false;
+    gunVisualParts.push(mesh);
+    return mesh;
+}
+
+function buildLauncherVisual(profile, body) {
+    const tube = (name, diameter, length, x, y, z, material) => {
+        const mesh = addGunPart(B.MeshBuilder.CreateCylinder(name, {
+            diameter, height: length, tessellation: 12
+        }, scene));
+        mesh.rotation.x = Math.PI * 0.5;
+        mesh.position.set(x, y, z);
+        mesh.material = material;
+        return mesh;
+    };
+    const frame = (name, width, height, depth, x, y, z, material) => {
+        const mesh = addGunPart(B.MeshBuilder.CreateBox(name, { width, height, depth }, scene));
+        mesh.position.set(x, y, z);
+        mesh.material = material;
+        return mesh;
+    };
+
+    if (profile === 'mega') {
+        frame('megaCradle', 0.32, 0.27, 0.43, 0, 0.04, 0.25, body);
+        tube('megaLaunchTube', 0.25, 0.61, 0, 0.075, 0.37, mats.gunAccent);
+        for (const z of [0.21, 0.44, 0.66]) tube('megaReinforcement', 0.29, 0.04, 0, 0.075, z, mats.redGlow);
+        frame('megaScreen', 0.13, 0.052, 0.14, 0, 0.204, 0.19, mats.cyanGlow);
+        return 0.74;
+    }
+
+    if (profile === 'multi') {
+        frame('triplePodReceiver', 0.25, 0.19, 0.36, 0, 0.046, 0.21, body);
+        for (let column = -1; column <= 1; column++) {
+            tube('triplePodTube', 0.075, 0.24, column * 0.081, 0.06, 0.358, mats.lowgrav);
+        }
+        return 0.51;
+    }
+
+    if (profile === 'swarm') {
+        frame('swarmHousing', 0.32, 0.24, 0.34, 0, 0.035, 0.23, body);
+        for (let row = 0; row < 4; row++) {
+            for (let column = 0; column < 4; column++) {
+                tube('swarmCell', 0.041, 0.067, (column - 1.5) * 0.065,
+                    0.035 + (row - 1.5) * 0.051, 0.42, mats.lowgrav);
+            }
+        }
+        return 0.5;
+    }
+
+    const shapes = {
+        lance: { diameter: 0.15, length: 0.49, trim: mats.redGlow },
+        dart: { diameter: 0.12, length: 0.41, trim: mats.shield },
+        atlas: { diameter: 0.23, length: 0.61, trim: mats.barrelBand },
+        arc: { diameter: 0.13, length: 0.26, trim: mats.barrelBand },
+        carousel: { diameter: 0.14, length: 0.26, trim: mats.lowgrav },
+        mortar: { diameter: 0.23, length: 0.34, trim: mats.cyanGlow }
+    };
+    const { diameter, length, trim } = shapes[profile];
+    const front = 0.12 + length;
+    tube('launcherTube', diameter, length, 0, 0.05, 0.12 + length * 0.5, body);
+    tube('launcherMuzzleCollar', diameter * 1.19, 0.043, 0, 0.05, front, trim);
+    frame('launcherGrip', 0.08, 0.16, 0.09, 0, -0.055, 0.17, body);
+    switch (profile) {
+        case 'lance':
+            tube('lanceRearBell', 0.22, 0.12, 0, 0.05, 0.07, body);
+            frame('lanceSight', 0.055, 0.065, 0.11, -0.045, 0.145, 0.26, trim);
+            break;
+        case 'dart':
+            for (const z of [0.16, 0.31, 0.45]) tube('dartBand', 0.14, 0.022, 0, 0.05, z, trim);
+            break;
+        case 'atlas':
+            frame('atlasShield', 0.28, 0.24, 0.39, 0, 0.045, 0.34, body);
+            frame('atlasSight', 0.082, 0.07, 0.18, 0, 0.19, 0.34, trim);
+            break;
+        case 'arc':
+            frame('arcStock', 0.09, 0.12, 0.23, 0, 0.007, 0.025, body);
+            frame('arcHinge', 0.16, 0.08, 0.08, 0, 0.013, 0.24, trim);
+            break;
+        case 'carousel':
+            tube('carouselDrum', 0.26, 0.135, 0, 0.006, 0.195, trim);
+            for (let i = 0; i < 6; i++) {
+                const angle = i * Math.PI / 3;
+                tube('carouselChamber', 0.058, 0.145, Math.cos(angle) * 0.088,
+                    0.006 + Math.sin(angle) * 0.088, 0.195, body);
+            }
+            break;
+        case 'mortar':
+            tube('mortarBreech', 0.28, 0.11, 0, 0.05, 0.17, body);
+            frame('mortarCarryHandle', 0.075, 0.05, 0.18, 0, 0.203, 0.29, trim);
+            break;
+    }
+    return front + 0.05;
+}
+
+function buildFirearmVisual(weapon) {
+    const body = mats.gunBody;
+    const steel = mats.gunAccent;
+    const dark = mats.gloveDark;
+    const enamel = mats.gunEnamel;
+    let glow = mats[weapon.id + 'Trim'];
+    if (!glow) {
+        glow = new B.StandardMaterial(weapon.id + 'Trim', scene);
+        const color = B.Color3.FromHexString(weapon.color);
+        glow.diffuseColor.copyFrom(color.scale(0.28));
+        glow.emissiveColor.copyFrom(color.scale(0.68));
+        mats[weapon.id + 'Trim'] = glow;
+    }
+    const box = (name, width, height, depth, x, y, z, material) => {
+        const part = addGunPart(B.MeshBuilder.CreateBox(name, { width, height, depth }, scene));
+        part.position.set(x, y, z);
+        part.material = material;
+        return part;
+    };
+    const tube = (name, diameter, length, x, y, z, material) => {
+        const part = addGunPart(B.MeshBuilder.CreateCylinder(name, {
+            diameter, height: length, tessellation: 12
+        }, scene));
+        part.position.set(x, y, z);
+        part.rotation.x = Math.PI * 0.5;
+        part.material = material;
+        return part;
+    };
+    const sideInlays = (width, y, z, length) => {
+        for (const sign of [-1, 1]) {
+            box('receiverInlay', 0.006, 0.012, length, sign * width * 0.5, y, z, glow);
+            for (let i = 0; i < 3; i++) {
+                box('receiverVent', 0.008, 0.023, 0.012, sign * (width * 0.5 + 0.001),
+                    y - 0.017, z + (i - 1) * 0.026, dark);
+            }
+        }
+    };
+    const grip = box('texturedGrip', 0.078, 0.135, 0.089, 0, -0.074, 0.015, dark);
+    grip.rotation.x = 0.28;
+
+    switch (weapon.id) {
+        case 'pistol':
+            box('pulseFrame', 0.09, 0.076, 0.23, 0, 0.021, 0.083, body);
+            gunAction = box('pulseSlide', 0.101, 0.056, 0.258, 0, 0.071, 0.09, steel);
+            sideInlays(0.101, 0.072, 0.107, 0.19);
+            box('pulseSight', 0.036, 0.025, 0.045, 0, 0.108, 0.187, glow);
+            tube('pulseMuzzle', 0.055, 0.066, 0, 0.068, 0.219, dark);
+            return 0.26;
+        case 'prismPistol':
+            box('prismFrame', 0.09, 0.075, 0.26, 0, 0.02, 0.09, enamel);
+            gunAction = box('prismFloatingSlide', 0.088, 0.048, 0.24, 0, 0.095, 0.111, steel);
+            tube('prismEnergyCore', 0.054, 0.19, 0, 0.063, 0.14, glow);
+            for (const x of [-0.048, 0.048]) box('prismShroud', 0.026, 0.077, 0.16, x, 0.063, 0.199, enamel);
+            tube('prismMuzzle', 0.079, 0.03, 0, 0.064, 0.281, dark);
+            return 0.31;
+        case 'revolver':
+        case 'ironRevolver': {
+            const iron = weapon.id === 'ironRevolver';
+            box('revolverReceiver', 0.099, 0.14, 0.15, 0, 0.031, 0.068, iron ? steel : body);
+            const cylinder = tube('rotatingCylinder', iron ? 0.145 : 0.116, 0.107, 0, 0.055, 0.101, glow);
+            gunRotor = new B.TransformNode('weaponRotor', scene);
+            gunRotor.parent = gunMesh;
+            gunRotor.position.set(0, 0.055, 0.101);
+            cylinder.parent = gunRotor;
+            cylinder.position.set(0, 0, 0);
+            for (let chamber = 0; chamber < 6; chamber++) {
+                const angle = chamber * Math.PI / 3;
+                const notch = tube('cylinderFlute', 0.022, 0.114, 0, 0, 0, dark);
+                notch.parent = gunRotor;
+                notch.position.set(Math.cos(angle) * (iron ? 0.064 : 0.049),
+                    Math.sin(angle) * (iron ? 0.064 : 0.049), 0);
+            }
+            const front = iron ? 0.46 : 0.33;
+            tube('revolverBarrel', iron ? 0.081 : 0.061, front - 0.11, 0, 0.072, (front + 0.11) / 2, steel);
+            box('revolverTopstrap', 0.045, 0.026, front - 0.06, 0, 0.122, (front + 0.06) / 2, iron ? glow : steel);
+            tube('crownedMuzzle', iron ? 0.086 : 0.068, 0.033, 0, 0.072, front, dark);
+            return front + 0.027;
+        }
+        case 'smg':
+            box('neonReceiver', 0.107, 0.101, 0.31, 0, 0.046, 0.14, body);
+            box('neonMagazine', 0.063, 0.196, 0.068, 0, -0.079, 0.147, steel).rotation.x = -0.14;
+            box('neonForegrip', 0.102, 0.047, 0.13, 0, -0.003, 0.255, dark);
+            sideInlays(0.107, 0.068, 0.174, 0.217);
+            tube('neonCompensator', 0.061, 0.123, 0, 0.056, 0.332, steel);
+            return 0.405;
+        case 'waspSmg':
+            box('waspCompactShell', 0.113, 0.111, 0.25, 0, 0.046, 0.09, enamel);
+            box('waspTopMagazine', 0.09, 0.038, 0.23, 0, 0.119, 0.119, dark);
+            sideInlays(0.113, 0.07, 0.093, 0.17);
+            for (const x of [-0.046, 0.046]) box('waspNoseFin', 0.026, 0.086, 0.14, x, 0.047, 0.212, glow);
+            tube('waspMuzzle', 0.058, 0.09, 0, 0.063, 0.28, steel);
+            return 0.34;
+        case 'assault':
+            box('assaultReceiver', 0.11, 0.11, 0.35, 0, 0.047, 0.1, body);
+            box('assaultStock', 0.078, 0.079, 0.14, 0, 0.029, -0.12, steel);
+            box('assaultMagazine', 0.074, 0.162, 0.091, 0, -0.074, 0.155, dark).rotation.x = -0.2;
+            sideInlays(0.11, 0.072, 0.16, 0.218);
+            box('assaultRail', 0.068, 0.024, 0.28, 0, 0.112, 0.166, steel);
+            tube('assaultBarrel', 0.059, 0.32, 0, 0.059, 0.361, steel);
+            tube('assaultBrake', 0.087, 0.065, 0, 0.059, 0.521, dark);
+            return 0.56;
+        case 'specterRifle':
+            box('specterBullpupShell', 0.135, 0.1, 0.398, 0, 0.057, 0.112, enamel);
+            box('specterRearMagazine', 0.08, 0.142, 0.08, 0, -0.053, -0.045, dark);
+            box('specterOptic', 0.068, 0.065, 0.118, 0, 0.13, 0.166, dark);
+            box('specterOpticGlass', 0.048, 0.039, 0.007, 0, 0.133, 0.103, glow);
+            sideInlays(0.135, 0.071, 0.17, 0.235);
+            tube('specterSuppressor', 0.092, 0.215, 0, 0.061, 0.376, body);
+            tube('specterMuzzleBand', 0.098, 0.022, 0, 0.061, 0.483, glow);
+            return 0.51;
+        case 'shotgun':
+            box('plasmaReceiver', 0.129, 0.107, 0.28, 0, 0.043, 0.105, body);
+            tube('plasmaBarrel', 0.083, 0.377, 0, 0.069, 0.315, steel);
+            tube('plasmaEnergyTube', 0.051, 0.325, 0, -0.014, 0.307, glow);
+            gunAction = box('plasmaPump', 0.117, 0.075, 0.148, 0, -0.007, 0.299, dark);
+            sideInlays(0.129, 0.06, 0.118, 0.19);
+            tube('plasmaChoke', 0.1, 0.047, 0, 0.069, 0.511, glow);
+            return 0.55;
+        case 'sawnoff':
+            box('sawnoffBreech', 0.161, 0.112, 0.175, 0, 0.037, 0.089, enamel);
+            for (const x of [-0.046, 0.046]) {
+                tube('sawnoffTwinBarrel', 0.079, 0.241, x, 0.052, 0.215, steel);
+                tube('sawnoffMuzzle', 0.085, 0.036, x, 0.052, 0.335, dark);
+            }
+            box('sawnoffHeatShield', 0.159, 0.028, 0.155, 0, 0.103, 0.191, glow);
+            return 0.37;
+        case 'lmg':
+        case 'forgeLmg': {
+            const forge = weapon.id === 'forgeLmg';
+            box('lmgReceiver', 0.143, 0.128, 0.38, 0, 0.047, 0.112, forge ? enamel : body);
+            box('lmgBoxMagazine', forge ? 0.178 : 0.106, 0.132, 0.172, forge ? 0.047 : 0, -0.083, 0.164, dark);
+            box('lmgTopCarryRail', 0.062, 0.03, 0.23, 0, 0.13, 0.171, steel);
+            sideInlays(0.143, 0.077, 0.181, 0.22);
+            if (forge) {
+                for (let i = 0; i < 6; i++) {
+                    tube('forgeVisibleBelt', 0.023, 0.084, 0.084 + i * 0.012, -0.028 + i * 0.011, 0.066, glow);
+                }
+            } else {
+                const pack = tube('lmgSideDrum', 0.143, 0.072, 0.079, -0.069, 0.167, steel);
+                pack.rotation.set(0, 0, Math.PI * 0.5);
+            }
+            const front = forge ? 0.65 : 0.57;
+            tube('lmgBarrel', forge ? 0.089 : 0.071, front - 0.23, 0, 0.057, (front + 0.23) / 2, steel);
+            tube('lmgBrake', 0.109, 0.075, 0, 0.057, front, glow);
+            return front + 0.05;
+        }
+        case 'minigun':
+        case 'cycloneMinigun': {
+            const cyclone = weapon.id === 'cycloneMinigun';
+            const barrelCount = cyclone ? 4 : 6;
+            const length = cyclone ? 0.48 : 0.39;
+            box('rotaryReceiver', 0.192, 0.153, 0.282, 0, 0.049, 0.102, cyclone ? enamel : body);
+            box('rotaryPowerPack', 0.197, 0.112, 0.16, 0, -0.071, 0.145, dark);
+            sideInlays(0.192, 0.086, 0.12, 0.16);
+            tube('rotaryBearing', 0.202, 0.082, 0, 0.056, 0.239, glow);
+            gunRotor = new B.TransformNode('weaponRotor', scene);
+            gunRotor.parent = gunMesh;
+            gunRotor.position.set(0, 0.056, 0.26);
+            for (let i = 0; i < barrelCount; i++) {
+                const angle = i * 2 * Math.PI / barrelCount;
+                const x = Math.cos(angle) * 0.063;
+                const y = Math.sin(angle) * 0.063;
+                const barrel = tube('rotaryBarrel', cyclone ? 0.051 : 0.039, length, x, y, length / 2, steel);
+                barrel.parent = gunRotor;
+                const tip = tube('rotaryTip', cyclone ? 0.055 : 0.044, 0.037, x, y, length, glow);
+                tip.parent = gunRotor;
+            }
+            return 0.3 + length;
+        }
+    }
+    return 0.34;
+}
+
+function rebuildGunVisual(weaponId) {
+    if (!gunMesh || !scene) return;
+    clearGunVisualParts();
+    const weapon = getWeaponDef(weaponId);
+    let muzzleZ;
+    if (weapon.launcher) {
+        muzzleZ = buildLauncherVisual(weapon.launcher, mats.gunBody);
+    } else if (weapon.explosive) {
+        muzzleZ = buildLauncherVisual(weapon.style === 'multi' ? 'multi' : 'lance', mats.gunBody);
+    } else {
+        muzzleZ = buildFirearmVisual(weapon);
+    }
+    gunActionRestZ = gunAction?.position.z || 0;
+    muzzleFlashMesh = addGunPart(B.MeshBuilder.CreateSphere('muzzleFlash', {
+        diameter: weapon.explosive ? 0.2 : 0.12, segments: 8
+    }, scene));
+    muzzleFlashMesh.position.set(0, 0.059, muzzleZ);
+    muzzleFlashMesh.material = mats.muzzle;
+    muzzleFlashMesh.isVisible = false;
+}
+function sfxEnemyShot() {
+    playSound(260, 0.09, 'sawtooth', 0.045, 140);
+}
+function sfxEnemyKill() {
+    playNoiseBurst(0.12, 900, 1.6, 0.08);
+    playSound(520, 0.14, 'triangle', 0.07, 980);
+}
+function sfxPowerup() {
+    playSound(640, 0.16, 'sine', 0.08, 1100);
+}
 
 // =========================================================================
 // BABYLON.JS 3D SCENE, PROCEDURAL TEXTURES, GLOW & FIRST-PERSON RUNNER RIG
@@ -271,9 +855,16 @@ let rightArm = null;
 let leftLeg = null;
 let rightLeg = null;
 let shieldAuraMesh = null;
+let gunMesh = null;
+let gunRotor = null;
+let gunRotorAngle = 0;
+let gunAction = null;
+let gunActionRestZ = 0;
+let muzzleFlashMesh = null;
 let voidGridPlane = null;
 let voidGridTex = null;
 let skyDome = null;
+let skyMat = null;
 let skylineTowers = [];
 let skyArches = [];
 
@@ -402,6 +993,18 @@ function buildSharedMaterials() {
         c.fillStyle = '#d946ef';
         c.fillRect(0, h - 18, w, 12);
     });
+    mats.blastRing = new B.StandardMaterial('matBlastRing', scene);
+    mats.blastRing.emissiveColor = new B.Color3(1, 0.48, 0.13);
+    mats.blastRing.disableLighting = true;
+    mats.blastRing.alpha = 0.78;
+
+    mats.barrel = new B.StandardMaterial('matBlastBarrel', scene);
+    mats.barrel.diffuseColor = new B.Color3(0.24, 0.07, 0.028);
+    mats.barrel.specularColor = new B.Color3(0.85, 0.46, 0.24);
+    mats.barrelBand = new B.StandardMaterial('matBlastBand', scene);
+    mats.barrelBand.diffuseColor = new B.Color3(1, 0.52, 0.06);
+    mats.barrelBand.emissiveColor = new B.Color3(1, 0.27, 0.018);
+
     mats.obstacle = new B.StandardMaterial('matObstacle', scene);
     mats.obstacle.diffuseTexture = obsTex;
     mats.obstacle.emissiveColor = new B.Color3(0.09, 0.04, 0.16);
@@ -499,6 +1102,296 @@ function buildSharedMaterials() {
     mats.spark.diffuseColor = new B.Color3(1, 0.85, 0.5);
     mats.spark.emissiveColor = new B.Color3(1, 0.45, 0.2);
     mats.spark.disableLighting = true;
+
+    // Combat / powerup materials
+    mats.gunEnamel = new B.StandardMaterial('matGunEnamel', scene);
+    mats.gunEnamel.diffuseColor = new B.Color3(0.56, 0.61, 0.68);
+    mats.gunEnamel.specularColor = new B.Color3(0.44, 0.5, 0.66);
+
+    mats.gunBody = new B.StandardMaterial('matGunBody', scene);
+    mats.gunBody.diffuseColor = new B.Color3(0.12, 0.14, 0.2);
+    mats.gunBody.emissiveColor = new B.Color3(0.05, 0.07, 0.12);
+    mats.gunBody.specularColor = new B.Color3(0.55, 0.6, 0.7);
+
+    mats.gunAccent = new B.StandardMaterial('matGunAccent', scene);
+    mats.gunAccent.diffuseColor = new B.Color3(0.0, 0.95, 1.0);
+    mats.gunAccent.emissiveColor = new B.Color3(0.0, 0.85, 1.0);
+
+    mats.muzzle = new B.StandardMaterial('matMuzzle', scene);
+    mats.muzzle.diffuseColor = new B.Color3(1, 0.92, 0.55);
+    mats.muzzle.emissiveColor = new B.Color3(1, 0.85, 0.35);
+    mats.muzzle.disableLighting = true;
+    mats.muzzle.alpha = 0.95;
+
+    mats.bullet = new B.StandardMaterial('matBullet', scene);
+    mats.bullet.diffuseColor = new B.Color3(0.35, 1.0, 1.0);
+    mats.bullet.emissiveColor = new B.Color3(0.2, 0.95, 1.0);
+    mats.bullet.disableLighting = true;
+
+    // Biome trims: deep-trench violet + storm electric white (shared, zero load cost)
+    mats.abyss = new B.StandardMaterial('matAbyss', scene);
+    mats.abyss.diffuseColor = new B.Color3(0.45, 0.2, 1.0);
+    mats.abyss.emissiveColor = new B.Color3(0.35, 0.12, 0.95);
+    mats.abyss.disableLighting = true;
+
+    mats.stormArc = new B.StandardMaterial('matStormArc', scene);
+    mats.stormArc.diffuseColor = new B.Color3(0.85, 0.95, 1.0);
+    mats.stormArc.emissiveColor = new B.Color3(0.7, 0.85, 1.0);
+    mats.stormArc.disableLighting = true;
+
+    mats.enemyBullet = new B.StandardMaterial('matEnemyBullet', scene);
+    mats.enemyBullet.diffuseColor = new B.Color3(1.0, 0.25, 0.55);
+    mats.enemyBullet.emissiveColor = new B.Color3(1.0, 0.12, 0.42);
+    mats.enemyBullet.disableLighting = true;
+
+    mats.enemy = new B.StandardMaterial('matEnemy', scene);
+    mats.enemy.diffuseColor = new B.Color3(0.72, 0.08, 0.42);
+    mats.enemy.emissiveColor = new B.Color3(0.85, 0.05, 0.38);
+
+    mats.enemyCore = new B.StandardMaterial('matEnemyCore', scene);
+    mats.enemyCore.diffuseColor = new B.Color3(1.0, 0.55, 0.15);
+    mats.enemyCore.emissiveColor = new B.Color3(1.0, 0.42, 0.08);
+
+    mats.lowgrav = new B.StandardMaterial('matLowGrav', scene);
+    mats.lowgrav.diffuseColor = new B.Color3(0.55, 0.35, 1.0);
+    mats.lowgrav.emissiveColor = new B.Color3(0.42, 0.22, 0.95);
+
+    mats.doublejump = new B.StandardMaterial('matDoubleJump', scene);
+    mats.doublejump.diffuseColor = new B.Color3(0.2, 0.95, 0.55);
+    mats.doublejump.emissiveColor = new B.Color3(0.1, 0.85, 0.45);
+
+    mats.lifeup = new B.StandardMaterial('matLifeUp', scene);
+    mats.lifeup.diffuseColor = new B.Color3(1.0, 0.35, 0.45);
+    mats.lifeup.emissiveColor = new B.Color3(0.95, 0.18, 0.32);
+
+    mats.gunup = new B.StandardMaterial('matGunUp', scene);
+    mats.gunup.diffuseColor = new B.Color3(1.0, 0.78, 0.2);
+    mats.gunup.emissiveColor = new B.Color3(0.95, 0.62, 0.08);
+    gfxBuildPackLayers();
+}
+
+// ---- Streamed graphics packs (gfx/biome-<key>.js, ~150KB each) ----
+// Tiny static core ships with the page; biome packs stream in at route gates,
+// preloaded chunks before the player arrives. Everything degrades gracefully
+// to flat materials when a pack hasn't arrived yet — never a stall, never a pop.
+function nvrGfxStore() {
+    try { return globalThis.NVR_GFXDATA || null; } catch (_) { return null; }
+}
+function gfxCore() {
+    const s = nvrGfxStore();
+    return (s && s.core) || null;
+}
+function gfxBiome(key) {
+    const s = nvrGfxStore();
+    return (s && s.biomes && s.biomes[key]) || null;
+}
+function gfxFonts() {
+    const c = gfxCore();
+    return (c && c.FONTS) || ['700 30px sans-serif'];
+}
+function gfxPalettes() {
+    const c = gfxCore();
+    return (c && c.PALETTES) || [['#00f5ff', '#060a18']];
+}
+const gfxLoadedBiomes = {};  // key -> true once its pack executed
+const gfxFailedBiomes = {};  // key -> true after a failed fetch (don't hammer 404s)
+const gfxLoadingBiomes = {}; // key -> queued onload callbacks (+started flag)
+function gfxEnsureBiome(key, cb) {
+    if (!key || !/^[a-z]+$/.test(key)) { if (cb) { try { cb(false); } catch (_) {} } return; }
+    if (gfxLoadedBiomes[key]) { if (cb) { try { cb(true); } catch (_) {} } return; }
+    if (gfxFailedBiomes[key]) { if (cb) { try { cb(false); } catch (_) {} } return; }
+    const queue = gfxLoadingBiomes[key] || [];
+    if (cb) queue.push(cb);
+    gfxLoadingBiomes[key] = queue;
+    if (queue.started) return;
+    queue.started = true;
+    try {
+        const el = document.createElement('script');
+        el.src = 'gfx/biome-' + key + '.js';
+        el.async = true;
+        el.onload = () => gfxOnBiomeLoaded(key, true);
+        el.onerror = () => gfxOnBiomeLoaded(key, false);
+        document.head.appendChild(el);
+    } catch (_) { gfxOnBiomeLoaded(key, false); }
+}
+function gfxOnBiomeLoaded(key, ok) {
+    if (ok && gfxBiome(key)) gfxLoadedBiomes[key] = true;
+    else { ok = false; gfxFailedBiomes[key] = true; }
+    const q = gfxLoadingBiomes[key] || [];
+    gfxLoadingBiomes[key] = [];
+    if (ok) {
+        try { gfxBuildTowerMatFor(key); } catch (_) {}
+        try { gfxUpgradePendingGates(key); } catch (_) {}
+    }
+    for (const cb of q) { try { cb(ok); } catch (_) {} }
+}
+const gateMatCache = {};
+const pendingGateMeshes = []; // beams awaiting their biome pack ({mesh, biome, sub})
+let towerMatsByBiome = null;
+const signPool = []; // rotating billboard materials fed from the pack library
+let signPoolTimer = 8;
+let signPoolIdx = 0;
+
+function gfxDrawSign(c, w, h, title, sub, fontIdx, palIdx) {
+    const pals = gfxPalettes();
+    const fonts = gfxFonts();
+    const pal = pals[((palIdx || 0) % pals.length + pals.length) % pals.length];
+    c.fillStyle = pal[1];
+    c.fillRect(0, 0, w, h);
+    c.strokeStyle = pal[0];
+    c.lineWidth = 5;
+    c.strokeRect(4, 4, w - 8, h - 8);
+    c.fillStyle = pal[0];
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    let fs = 30;
+    c.font = fonts[((fontIdx || 0) % fonts.length + fonts.length) % fonts.length].replace(/\d+px/, fs + 'px');
+    const label = String(title || '').slice(0, 40);
+    try {
+        while (fs > 12 && c.measureText(label).width > w - 26) {
+            fs -= 2;
+            c.font = c.font.replace(/\d+px/, fs + 'px');
+        }
+    } catch (_) {}
+    c.fillText(label, w / 2, sub ? h / 2 - 9 : h / 2 + 1);
+    if (sub) {
+        c.font = '600 17px Inter, sans-serif';
+        c.globalAlpha = 0.9;
+        c.fillText(String(sub).slice(0, 40), w / 2, h - 14);
+        c.globalAlpha = 1;
+    }
+}
+
+// Gate beam texture per biome + sub-set. Textured only once its biome pack is
+// loaded; until then the flat trim shows and the beam queues for upgrade.
+function gfxGateMat(biome, subName) {
+    const key = biome + '|' + (subName || '');
+    if (gateMatCache[key]) return gateMatCache[key];
+    const trimFallback = (mats[((BIOME_INFO[biome] || {}).trim)] || mats.cyanGlow);
+    try {
+        const data = gfxBiome(biome);
+        if (!data || !scene) {
+            gfxEnsureBiome(biome); // fire-and-forget; upgrade lands via pending queue
+            return trimFallback;
+        }
+        {
+            const list = data.PLAYLIST || [];
+            const entry = list.length ? data.SIGNS[list[(String(subName || '').length + biome.length) % list.length]] : null;
+            const title = '\u25C0 ' + (((BIOME_INFO[biome] || {}).name) || biome) + ' \u25B6';
+            const tex = createCanvasTex('gateTex' + key.replace(/[^a-z0-9]/gi, ''), 256, 64,
+                (c, w, h) => gfxDrawSign(c, w, h, title, (entry && entry.t) || subName || '', entry ? entry.f : 0, entry ? entry.p : 0));
+            const mat = new B.StandardMaterial('gateMat' + key.replace(/[^a-z0-9]/gi, ''), scene);
+            mat.diffuseTexture = tex;
+            mat.emissiveTexture = tex;
+            mat.emissiveColor = new B.Color3(1, 1, 1);
+            mat.disableLighting = true;
+            gateMatCache[key] = mat;
+            return mat;
+        }
+    } catch (_) { return trimFallback; }
+}
+function gfxUpgradePendingGates(key) {
+    for (let i = pendingGateMeshes.length - 1; i >= 0; i--) {
+        const p = pendingGateMeshes[i];
+        if (p.biome !== key) continue;
+        pendingGateMeshes.splice(i, 1);
+        try {
+            if (p.mesh && p.mesh.isDisposed && !p.mesh.isDisposed()) {
+                p.mesh.material = gfxGateMat(p.biome, p.sub);
+            }
+        } catch (_) {}
+    }
+}
+
+// Per-biome skyline window-light maps, built lazily as packs stream in.
+function gfxBuildTowerMatFor(key) {
+    if (!scene) return;
+    towerMatsByBiome = towerMatsByBiome || {};
+    if (towerMatsByBiome[key]) return;
+    try {
+        const data = gfxBiome(key);
+        if (!data || !data.TOWER) return;
+        {
+            const map = data.TOWER;
+            const tex = createCanvasTex('towerMap' + key, 128, 256, (c, w, h) => {
+                c.fillStyle = '#0a1228';
+                c.fillRect(0, 0, w, h);
+                const cols = 16, rows = 24;
+                for (let y = 0; y < rows; y++) {
+                    const word = parseInt(map.substr(y * 4, 4), 16) || 0;
+                    for (let x = 0; x < cols; x++) {
+                        if (word & (1 << (15 - x))) {
+                            const r = (x * 7 + y * 13) % 10;
+                            c.fillStyle = r < 6 ? '#6ae8ff' : r < 8 ? '#e6f4ff' : '#ff4dd2';
+                            c.fillRect(x * (w / cols) + 1, y * (h / rows) + 1, w / cols - 2, h / rows - 2);
+                        }
+                    }
+                }
+            });
+            const m = new B.StandardMaterial('towerMat' + key, scene);
+            m.diffuseTexture = tex;
+            m.emissiveTexture = tex;
+            m.emissiveColor = new B.Color3(0.65, 0.72, 0.85);
+            m.disableLighting = true;
+            towerMatsByBiome[key] = m;
+        }
+    } catch (_) {}
+}
+function gfxApplyTowerBiome(biome) {
+    if (!skylineTowers) return;
+    try {
+        gfxEnsureBiome(biome, (ok) => {
+            if (ok && routeBiome === biome) gfxApplyTowerBiome(biome);
+        });
+        const m = (towerMatsByBiome && towerMatsByBiome[biome]) || mats.tower;
+        for (const t of skylineTowers) { if (t && t.mesh) t.mesh.material = m; }
+    } catch (_) {}
+}
+
+// Rotating billboard pool: 6 shared text materials cycling the sign library.
+function gfxBuildSignPool() {
+    signPool.length = 0;
+    try {
+        for (let i = 0; i < 6; i++) {
+            const tex = createCanvasTex('signPool' + i, 256, 64,
+                (c, w, h) => gfxDrawSign(c, w, h, 'NEON VOID', 'RUN', 0, i));
+            const m = new B.StandardMaterial('signPoolMat' + i, scene);
+            m.diffuseTexture = tex;
+            m.emissiveTexture = tex;
+            m.emissiveColor = new B.Color3(1, 1, 1);
+            m.disableLighting = true;
+            signPool.push({ mat: m, tex });
+        }
+    } catch (_) {}
+}
+function gfxSignMat(i) {
+    if (!signPool.length) return mats.cyanGlow;
+    return signPool[((i % signPool.length) + signPool.length) % signPool.length].mat;
+}
+function gfxRotateSigns(dt) {
+    if (!signPool.length) return;
+    signPoolTimer -= dt;
+    if (signPoolTimer > 0) return;
+    signPoolTimer = 12;
+    try {
+        const data = gfxBiome(routeBiome);
+        const list = (data && data.PLAYLIST) || [];
+        if (!list.length || !data) { gfxEnsureBiome(routeBiome); return; }
+        signPoolIdx = (signPoolIdx + 1) % 100000;
+        signPool.forEach((s, k) => {
+            const entry = data.SIGNS[list[(signPoolIdx * 6 + k) % list.length]];
+            if (!entry) return;
+            const c = s.tex.getContext();
+            gfxDrawSign(c, 256, 64, entry.t, entry.s || '', entry.f, entry.p);
+            s.tex.update();
+        });
+    } catch (_) {}
+}
+function gfxBuildPackLayers() {
+    towerMatsByBiome = towerMatsByBiome || {};
+    gfxBuildSignPool();
+    try { gfxApplyTowerBiome('roof'); } catch (_) {}
+    try { gfxEnsureBiome('roof'); } catch (_) {}
 }
 
 function buildFirstPersonLimbs() {
@@ -579,6 +1472,13 @@ function buildFirstPersonLimbs() {
     leftLeg = createLeg(-1);
     rightLeg = createLeg(1);
 
+    // Held firearm rig — mesh kit swaps when you grab mid-run weapons
+    gunMesh = new B.TransformNode('nvr-gun', scene);
+    gunMesh.parent = rightArm;
+    gunMesh.position.set(0.02, -0.02, 0.34);
+    gunMesh.rotation.set(-0.08, 0.05, 0.12);
+    rebuildGunVisual('pistol');
+
     // Translucent emerald shield ring in front of peripheral vision when Shield is active
     shieldAuraMesh = B.MeshBuilder.CreateTorus('shieldAura', { diameter: 0.92, thickness: 0.015, tessellation: 28 }, scene);
     shieldAuraMesh.parent = limbRig;
@@ -591,29 +1491,72 @@ function buildFirstPersonLimbs() {
 
 function buildSkyAndCity() {
     // Twilight Mirror's Edge sky dome
-    const skyTex = createCanvasTex('skyTex', 32, 512, (c, w, h) => {
+    const skyTex = createCanvasTex('skyTex', 128, 512, (c, w, h) => {
         const g = c.createLinearGradient(0, 0, 0, h);
         g.addColorStop(0.0, '#070c1f');
-        g.addColorStop(0.32, '#142754');
-        g.addColorStop(0.54, '#2a4d8f');
-        g.addColorStop(0.68, '#4684b8');
-        g.addColorStop(0.78, '#72c2e8');
+        g.addColorStop(0.31, '#171d4d');
+        g.addColorStop(0.47, '#333877');
+        g.addColorStop(0.56, '#784583');
+        g.addColorStop(0.65, '#c274a0');
+        g.addColorStop(0.71, '#eea58d');
+        g.addColorStop(0.78, '#6097bc');
         g.addColorStop(0.87, '#22214b');
         g.addColorStop(1.0, '#050714');
         c.fillStyle = g;
         c.fillRect(0, 0, w, h);
+        const haze = c.createLinearGradient(0, h * 0.31, 0, h * 0.76);
+        haze.addColorStop(0, 'rgba(71, 144, 220, 0)');
+        haze.addColorStop(0.47, 'rgba(255, 155, 205, 0.38)');
+        haze.addColorStop(1, 'rgba(247, 109, 144, 0)');
+        c.fillStyle = haze;
+        c.fillRect(0, h * 0.31, w, h * 0.45);
+        // Baked star field in the upper sky band (zero runtime cost)
+        for (let i = 0; i < 130; i++) {
+            const sx = Math.random() * w;
+            const sy = Math.random() * h * 0.42;
+            const r = Math.random() * 1.1 + 0.3;
+            c.globalAlpha = 0.35 + Math.random() * 0.6;
+            c.fillStyle = Math.random() < 0.2 ? '#ffd7f2' : '#dff4ff';
+            c.beginPath();
+            c.arc(sx, sy, r, 0, Math.PI * 2);
+            c.fill();
+        }
+        c.globalAlpha = 1;
     });
-    const skyMat = new B.StandardMaterial('matSky', scene);
-    skyMat.diffuseTexture = skyTex;
+    skyMat = new B.StandardMaterial('matSky', scene);
+    skyMat.diffuseColor = new B.Color3(0, 0, 0);
+    skyMat.specularColor = new B.Color3(0, 0, 0);
     skyMat.emissiveTexture = skyTex;
-    skyMat.emissiveColor = new B.Color3(1, 1, 1);
     skyMat.disableLighting = true;
     skyMat.backFaceCulling = false;
 
     skyDome = B.MeshBuilder.CreateSphere('skyDome', { diameter: 640, segments: 18, sideOrientation: B.Mesh.BACKSIDE }, scene);
     skyDome.material = skyMat;
     skyDome.infiniteDistance = true;
+    skyDome.applyFog = false;
     skyDome.isPickable = false;
+    glowLayer.addExcludedMesh(skyDome);
+
+    // Low neon sun burning on the horizon (follows the camera for free)
+    const sunCore = B.MeshBuilder.CreateSphere('neonSun', { diameter: 46, segments: 12 }, scene);
+    sunCore.position.set(-38, 20, 290);
+    sunCore.material = mats.muzzle;
+    sunCore.infiniteDistance = true;
+    sunCore.applyFog = false;
+    sunCore.isPickable = false;
+    if (!mats.sunHalo) {
+        mats.sunHalo = new B.StandardMaterial('matSunHalo', scene);
+        mats.sunHalo.diffuseColor = new B.Color3(1.0, 0.35, 0.6);
+        mats.sunHalo.emissiveColor = new B.Color3(0.9, 0.2, 0.45);
+        mats.sunHalo.alpha = 0.28;
+        mats.sunHalo.disableLighting = true;
+    }
+    const sunHalo = B.MeshBuilder.CreateSphere('neonSunHalo', { diameter: 78, segments: 12 }, scene);
+    sunHalo.position.set(-38, 20, 290);
+    sunHalo.material = mats.sunHalo;
+    sunHalo.infiniteDistance = true;
+    sunHalo.applyFog = false;
+    sunHalo.isPickable = false;
 
     // Infinite neon void grid below rooftops
     voidGridPlane = B.MeshBuilder.CreateGround('voidGrid', { width: 260, height: 340, subdivisions: 2 }, scene);
@@ -700,17 +1643,23 @@ function initBabylon() {
         const hemi = new B.HemisphericLight('hemi', new B.Vector3(0.15, 1, 0.2), scene);
         hemi.diffuse = new B.Color3(0.86, 0.91, 0.97);
         hemi.groundColor = new B.Color3(0.18, 0.1, 0.32);
-        hemi.intensity = 0.78;
+        hemi.intensity = 0.68;
 
         const dir = new B.DirectionalLight('sun', new B.Vector3(-0.35, -0.82, -0.45), scene);
         dir.diffuse = new B.Color3(0.95, 0.95, 0.94);
         dir.specular = new B.Color3(0.65, 0.72, 0.85);
-        dir.intensity = 0.72;
+        dir.intensity = 0.55;
 
         runnerLight = new B.PointLight('runnerLight', new B.Vector3(0, 2, 0), scene);
         runnerLight.diffuse = new B.Color3(0.0, 0.95, 1.0);
         runnerLight.range = 18;
         runnerLight.intensity = 0.42;
+
+        blastLight = new B.PointLight('blastLight', new B.Vector3(0, 0, 0), scene);
+        blastLight.diffuse = new B.Color3(1, 0.42, 0.12);
+        blastLight.range = 16;
+        blastLight.intensity = 0;
+        blastLight.setEnabled(false);
 
         buildSharedMaterials();
         buildFirstPersonLimbs();
@@ -768,20 +1717,30 @@ function addTrickCallout(label, bonus, color = '#00f5ff') {
     if (callouts.length > 4) callouts.shift();
 }
 
-function spawnSparkBurst(x, y, z, colorType, count = 10) {
+function spawnSparkBurst(x, y, z, colorType, count = 10, opts = null) {
     if (!scene) return;
-    const mat = colorType === 'red' ? mats.redGlow : colorType === 'cyan' ? mats.cyanGlow : colorType === 'emerald' ? mats.shield : mats.spark;
+    const mat = opts?.material || (colorType === 'red' ? mats.redGlow : colorType === 'cyan' ? mats.cyanGlow : colorType === 'emerald' ? mats.shield : colorType === 'white' ? mats.bullet : mats.spark);
+    const lifeScale = (opts && opts.life) || 1;
+    const spd = (opts && opts.speed) || 1;
+    const up = (opts && opts.up !== undefined) ? opts.up : 1.2;
+    const size = (opts && opts.size) || 0.09;
     for (let i = 0; i < count; i++) {
-        const m = B.MeshBuilder.CreateBox('sp', { size: 0.09 }, scene);
+        const m = B.MeshBuilder.CreateBox('sp', { size: size * (0.7 + Math.random() * 0.7) }, scene);
         m.material = mat;
         m.isPickable = false;
-        m.position.set(x, y, z);
+        m.position.set(x + (Math.random() - 0.5) * ((opts && opts.spread) || 0), y + (Math.random() - 0.5) * ((opts && opts.spread) || 0), z);
+        m.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
         activeSparks.push({
             mesh: m,
-            vx: (Math.random() - 0.5) * 6,
-            vy: Math.random() * 4.5 + 1.2,
-            vz: (Math.random() - 0.5) * 5 + player.forwardSpeed * 0.35,
-            life: 0.38 + Math.random() * 0.25
+            vx: (Math.random() - 0.5) * 6 * spd,
+            vy: (Math.random() * 4.5 + up) * spd,
+            vz: (Math.random() - 0.5) * 5 * spd + player.forwardSpeed * 0.35,
+            life: (0.38 + Math.random() * 0.25) * lifeScale,
+            maxLife: (0.38 + Math.random() * 0.25) * lifeScale,
+            sx: (Math.random() - 0.5) * 9,
+            sz: (Math.random() - 0.5) * 9,
+            grav: (opts && opts.grav !== undefined) ? opts.grav : 14,
+            bounceY: opts?.bounceY,
         });
     }
 }
@@ -933,6 +1892,14 @@ function makeMonolithBlock(chunk, laneIdx, zCenter, yBase, height = 2.4, depth =
     box.isPickable = false;
     chunk.meshes.push(box);
 
+    const climbable = height <= 2.6;
+    if (climbable) {
+        const grip = B.MeshBuilder.CreateBox('stepUpGrip', { width: width * 0.82, height: 0.12, depth: 0.09 }, scene);
+        grip.position.set(xCenter, yBase + height - 0.12, zCenter - depth * 0.5);
+        grip.material = mats.redGlow;
+        grip.isPickable = false;
+        chunk.meshes.push(grip);
+    }
     chunk.obstacles.push({
         xMin: xCenter - width * 0.5,
         xMax: xCenter + width * 0.5,
@@ -941,9 +1908,151 @@ function makeMonolithBlock(chunk, laneIdx, zCenter, yBase, height = 2.4, depth =
         yBottom: yBase,
         yTop: yBase + height,
         kind: 'block',
+        climbable,
+        breakable: { x: xCenter, y: yBase + height * 0.5, z: zCenter, floor: yBase,
+            radius: Math.min(1.65, Math.max(width, depth) * 0.65), kind: 'scenery', alive: true,
+            parts: climbable ? [box, chunk.meshes[chunk.meshes.length - 1]] : [box] },
         cleared: false,
         nearMissed: false
     });
+}
+
+// Breakable glass panes: the held gun auto-fires on panes in your path and you
+// burst through with cracking glass. Barging an intact pane slows you (no life lost).
+function makeBlastBarrel(chunk, lane, z, floor) {
+    const x = (lane - 1) * laneWidth;
+    const y = floor + 0.57;
+    const parts = [];
+    const cylinder = (name, diameter, height, offset, material) => {
+        const mesh = B.MeshBuilder.CreateCylinder(name, { diameter, height, tessellation: 12 }, scene);
+        mesh.position.set(x, y + offset, z);
+        mesh.material = material;
+        parts.push(mesh);
+        chunk.meshes.push(mesh);
+    };
+    cylinder('blastBarrel', 0.87, 1.14, 0, mats.barrel);
+    cylinder('blastBandTop', 0.92, 0.1, 0.4, mats.barrelBand);
+    cylinder('blastBandBottom', 0.92, 0.1, -0.4, mats.barrelBand);
+    const badge = B.MeshBuilder.CreateBox('blastBarrelMark', { width: 0.31, height: 0.31, depth: 0.05 }, scene);
+    badge.position.set(x, y, z - 0.44);
+    badge.rotation.z = Math.PI * 0.25;
+    badge.material = mats.barrelBand;
+    parts.push(badge);
+    chunk.meshes.push(badge);
+    chunk.blastProps.push({ x, y, z, floor, parts, kind: 'barrel', radius: 0.7, alive: true });
+}
+
+function makeLadder(chunk, lane, zCenter, yBase) {
+    makeMonolithBlock(chunk, lane, zCenter, yBase, 2.8, 2.4);
+    const obs = chunk.obstacles[chunk.obstacles.length - 1];
+    obs.kind = 'ladder';
+    obs.breakable = null;
+    const x = (obs.xMin + obs.xMax) * 0.5;
+    const z = obs.zMin - 0.13;
+    const addRungPart = (name, width, height, px, py, material) => {
+        const part = B.MeshBuilder.CreateBox(name, { width, height, depth: 0.13 }, scene);
+        part.position.set(px, py, z);
+        part.material = material;
+        part.isPickable = false;
+        chunk.meshes.push(part);
+    };
+    for (const side of [-1, 1]) {
+        addRungPart('ladderRail', 0.1, 2.95, x + side * 0.48, yBase + 1.47, mats.cyanGlow);
+    }
+    for (let rung = 0; rung < 7; rung++) {
+        addRungPart('ladderRung', 0.96, 0.08, x, yBase + 0.36 + rung * 0.39, mats.cyanBoost);
+    }
+}
+
+function makeWindowPane(chunk, laneIdx, zCenter, yBase) {
+    const xCenter = (laneIdx - 1) * laneWidth;
+    const width = 2.4;
+    const height = 1.75;
+    const pane = B.MeshBuilder.CreateBox('winPane', { width, height, depth: 0.12 }, scene);
+    pane.position.set(xCenter, yBase + 1.02, zCenter);
+    pane.material = mats.glass;
+    pane.isPickable = false;
+    chunk.meshes.push(pane);
+
+    // Runner's Vision red frame: two posts + header so the pane reads instantly
+    for (const fx of [-1, 1]) {
+        const post = B.MeshBuilder.CreateBox('winPost', { width: 0.22, height: height + 0.3, depth: 0.22 }, scene);
+        post.position.set(xCenter + fx * (width * 0.5 + 0.08), yBase + 1.02, zCenter);
+        post.material = mats.redVision;
+        post.isPickable = false;
+        chunk.meshes.push(post);
+    }
+    const header = B.MeshBuilder.CreateBox('winHeader', { width: width + 0.4, height: 0.26, depth: 0.24 }, scene);
+    header.position.set(xCenter, yBase + height + 0.22, zCenter);
+    header.material = mats.redVision;
+    header.isPickable = false;
+    chunk.meshes.push(header);
+
+    const win = {
+        mesh: pane,
+        x: xCenter,
+        y: yBase + 1.02,
+        z: zCenter,
+        hp: 2 + gunLevel * 0.5 + distance / 400,
+        maxHp: 2 + gunLevel * 0.5 + distance / 400,
+        shattered: false,
+        alive: true,
+        isWindow: true
+    };
+    chunk.windows.push(win);
+    const obs = {
+        xMin: xCenter - width * 0.5,
+        xMax: xCenter + width * 0.5,
+        zMin: zCenter - 0.1,
+        zMax: zCenter + 0.1,
+        yBottom: yBase + 0.14,
+        yTop: yBase + height + 0.14,
+        kind: 'window',
+        cleared: false,
+        nearMissed: false,
+        win
+    };
+    win.obs = obs;
+    chunk.obstacles.push(obs);
+    return win;
+}
+
+function listLiveWindows() {
+    const list = [];
+    for (const chunk of chunks) {
+        if (!chunk.windows) continue;
+        for (const w of chunk.windows) {
+            if (!w.shattered) list.push(w);
+        }
+    }
+    return list;
+}
+
+function sfxGlass() {
+    playNoiseBurst(0.22, 3400, 1.6, 0.12, 'highpass');
+    playSound(1900, 0.28, 'triangle', 0.07, 320);
+    playNoiseBurst(0.3, 900, 0.9, 0.08, 'lowpass');
+}
+
+function shatterWindow(win, shotOut) {
+    if (!win || win.shattered) return;
+    win.shattered = true;
+    win.alive = false;
+    if (win.obs) {
+        win.obs.cleared = true;
+        win.obs.yTop = -999;
+        win.obs.yBottom = -1000;
+    }
+    if (win.mesh) win.mesh.setEnabled(false);
+    sfxGlass();
+    spawnSparkBurst(win.x, win.y, win.z, 'cyan', shotOut ? 22 : 16);
+    spawnSparkBurst(win.x, win.y - 0.3, win.z, 'red', 6);
+    if (shotOut) {
+        player.tricks++;
+        addFlow(10);
+        bonusScore += 30 * player.flowMult;
+        addTrickCallout('GLASS SHATTERED', `+${30 * player.flowMult}m`, '#7df9ff');
+    }
 }
 
 function makeWallBillboard(chunk, side, zStart, zEnd, yBase) {
@@ -977,15 +2086,54 @@ function makeWallBillboard(chunk, side, zStart, zEnd, yBase) {
     });
 }
 
-function makeCollectible(chunk, laneOrX, yCenter, zCenter, type, isWorldX = false) {
+function makeCollectible(chunk, laneOrX, yCenter, zCenter, type, isWorldX = false, weaponId = null) {
     const x = isWorldX ? laneOrX : (laneOrX - 1) * laneWidth;
     let mesh;
-    if (type === 'coin') {
+    let resolvedWeapon = weaponId;
+    if (typeof type === 'string' && type.startsWith('wpn_')) {
+        resolvedWeapon = type.slice(4);
+        type = 'weapon';
+    }
+
+    if (type === 'weapon') {
+        const w = getWeaponDef(resolvedWeapon || WEAPON_PICKUP_IDS[Math.floor(Math.random() * WEAPON_PICKUP_IDS.length)]);
+        resolvedWeapon = w.id;
+        mesh = B.MeshBuilder.CreateBox('weaponCrate', { width: 0.7, height: 0.38, depth: 1.05 }, scene);
+        mesh.material = mats.gunup;
+        const tip = B.MeshBuilder.CreateBox('weaponTip', { width: 0.22, height: 0.18, depth: 0.55 }, scene);
+        tip.position.set(x, yCenter + 0.12, zCenter + 0.15);
+        tip.material = mats.gunAccent;
+        tip.isPickable = false;
+        chunk.meshes.push(tip);
+        // Keep tip synced via collectible secondary mesh
+        mesh.metadata = { tip };
+    } else if (type === 'coin') {
         mesh = B.MeshBuilder.CreatePolyhedron('shard', { type: 1, size: 0.38 }, scene);
         mesh.material = mats.coin;
     } else if (type === 'shield') {
         mesh = B.MeshBuilder.CreateTorus('shieldCore', { diameter: 0.72, thickness: 0.16, tessellation: 16 }, scene);
         mesh.material = mats.shield;
+    } else if (type === 'lowgrav') {
+        mesh = B.MeshBuilder.CreatePolyhedron('lowgrav', { type: 2, size: 0.4 }, scene);
+        mesh.material = mats.lowgrav;
+    } else if (type === 'doublejump') {
+        mesh = B.MeshBuilder.CreatePolyhedron('doublejump', { type: 1, size: 0.4 }, scene);
+        mesh.material = mats.doublejump;
+    } else if (type === 'lifeup') {
+        mesh = B.MeshBuilder.CreateSphere('lifeup', { diameter: 0.55, segments: 10 }, scene);
+        mesh.material = mats.lifeup;
+    } else if (type === 'gunup') {
+        mesh = B.MeshBuilder.CreateBox('gunup', { width: 0.5, height: 0.32, depth: 0.7 }, scene);
+        mesh.material = mats.gunup;
+    } else if (type === 'accup') {
+        mesh = B.MeshBuilder.CreateBox('accup', { width: 0.44, height: 0.44, depth: 0.44 }, scene);
+        mesh.material = mats.cyanBoost;
+    } else if (type === 'spdup') {
+        mesh = B.MeshBuilder.CreatePolyhedron('spdup', { type: 0, size: 0.4 }, scene);
+        mesh.material = mats.muzzle;
+    } else if (type === 'jmpup') {
+        mesh = B.MeshBuilder.CreatePolyhedron('jmpup', { type: 2, size: 0.42 }, scene);
+        mesh.material = mats.spark;
     } else {
         mesh = B.MeshBuilder.CreatePolyhedron('focusCore', { type: 0, size: 0.36 }, scene);
         mesh.material = mats.focus;
@@ -996,14 +2144,657 @@ function makeCollectible(chunk, laneOrX, yCenter, zCenter, type, isWorldX = fals
 
     chunk.collectibles.push({
         mesh,
+        tip: mesh.metadata?.tip || null,
         x,
         y: yCenter,
         z: zCenter,
         baseY: yCenter,
         type,
+        weaponId: resolvedWeapon,
         collected: false,
-        phase: Math.random() * Math.PI * 2
+        phase: Math.random() * Math.PI * 2,
+        spinSpeed: type === 'weapon' ? 1.2 + Math.random() : 2.0 + Math.random() * 1.6
     });
+}
+
+function spawnWeaponPickup(chunk, lane, y, z) {
+    // Weight toward fun mid-tier guns early; unlock heavies as distance climbs
+    let pool = ['prismPistol', 'revolver', 'ironRevolver', 'smg', 'waspSmg', 'assault', 'specterRifle', 'shotgun', 'sawnoff'];
+    if (distance > 180) pool = pool.concat(['lmg', 'forgeLmg', 'shotgun', 'smg', 'lightRocket', 'grenade']);
+    if (distance > 320) pool = pool.concat(['minigun', 'cycloneMinigun', 'rocket', 'drumGrenade', 'missile', 'lmg']);
+    if (distance > 500) pool = pool.concat(['multirocket', 'manyMissile', 'megaMissile', 'heavyRocket', 'heavyGrenade']);
+    const id = pool[Math.floor(Math.random() * pool.length)];
+    makeCollectible(chunk, lane, y, z, 'weapon', false, id);
+}
+
+function makeEnemyDrone(chunk, laneIdx, yBase, zCenter) {
+    const x = (laneIdx - 1) * laneWidth;
+    const y = yBase + 1.55 + Math.random() * 0.55;
+    const root = new B.TransformNode('enemyRoot', scene);
+    root.position.set(x, y, zCenter);
+
+    const hull = B.MeshBuilder.CreateBox('enemyHull', { width: 0.85, height: 0.55, depth: 0.85 }, scene);
+    hull.parent = root;
+    hull.material = mats.enemy;
+    hull.isPickable = true;
+
+    const core = B.MeshBuilder.CreateSphere('enemyCore', { diameter: 0.38, segments: 10 }, scene);
+    core.parent = root;
+    core.position.y = 0.05;
+    core.material = mats.enemyCore;
+    core.isPickable = true;
+
+    const ring = B.MeshBuilder.CreateTorus('enemyRing', { diameter: 1.05, thickness: 0.06, tessellation: 18 }, scene);
+    ring.parent = root;
+    ring.rotation.x = Math.PI * 0.5;
+    ring.material = mats.redGlow;
+    ring.isPickable = false;
+
+    for (const m of [hull, core, ring]) chunk.meshes.push(m);
+    chunk.meshes.push(root);
+
+    const hp = 2 + Math.floor(gunLevel * 0.6) + Math.floor(distance / 350);
+    chunk.enemies.push({
+        root,
+        hull,
+        core,
+        ring,
+        x,
+        y,
+        z: zCenter,
+        baseY: y,
+        hp,
+        maxHp: hp,
+        fireCooldown: (0.6 + Math.random() * 0.9) * (1 - difficultyTier() * 0.35),
+        phase: Math.random() * Math.PI * 2,
+        alive: true,
+        hitFlash: 0,
+        priority: false
+    });
+}
+
+function spawnTempPowerup(chunk, lane, y, z) {
+    const roll = Math.random();
+    if (roll < 0.38) {
+        spawnWeaponPickup(chunk, lane, y, z);
+        return;
+    }
+    let type = 'shield';
+    if (roll < 0.5) type = 'lowgrav';
+    else if (roll < 0.62) type = 'doublejump';
+    else if (roll < 0.74) type = 'shield';
+    else if (roll < 0.81) type = 'focus';
+    else if (roll < 0.855) type = maxLives < 5 ? 'lifeup' : 'coin';
+    else if (roll < 0.89) type = gunLevel < 5 ? 'gunup' : 'coin';
+    else if (roll < 0.925) type = statMax('accel') < 5 ? 'accup' : 'coin';
+    else if (roll < 0.96) type = statMax('speed') < 5 ? 'spdup' : 'coin';
+    else type = statMax('jump') < 5 ? 'jmpup' : 'coin';
+    makeCollectible(chunk, lane, y, z, type);
+}
+
+// BRANCHING ROUTES: the run flows through biomes chosen at seamless left/right
+// splits. routeBiome is the live biome; splits offer two exits and the player's
+// lateral position at the decide line picks the next biome without a scene cut.
+let routeBiome = 'roof';
+let splitActive = null; // { decideZ, leftBiome, rightBiome }
+let chunksSinceSplit = 0;
+
+const BIOME_INFO = {
+    roof: { name: 'SKYLINE ROOFTOPS', fog: [0.09, 0.16, 0.31], clear: [0.05, 0.09, 0.22], trim: 'cyanGlow', subs: ['DAWN GLASS', 'NEON RUSH', 'HIGH VOID'] },
+    alley: { name: 'NEON ALLEY', fog: [0.17, 0.08, 0.23], clear: [0.08, 0.04, 0.14], trim: 'redGlow', subs: ['SIGN JUNGLE', 'BACKSTREET', 'RED LIGHT'] },
+    vr: { name: 'VR VOID', fog: [0.03, 0.10, 0.30], clear: [0.01, 0.05, 0.19], trim: 'lowgrav', subs: ['GRID DIVE', 'PRISM FIELD', 'NULL SECTOR'] },
+    garage: { name: 'PARKING GARAGE', fog: [0.13, 0.12, 0.10], clear: [0.05, 0.05, 0.04], trim: 'gunup', subs: ['LOW CEILING', 'P2 LEVEL', 'EXIT RAMP'] },
+    mall: { name: 'SHOPPING MALL', fog: [0.12, 0.14, 0.26], clear: [0.06, 0.07, 0.15], trim: 'focus', subs: ['FOOD COURT', 'ATRIUM', 'NIGHT SALE'] },
+    market: { name: 'NIGHT MARKET', fog: [0.18, 0.10, 0.12], clear: [0.09, 0.05, 0.06], trim: 'doublejump', subs: ['STALL ROW', 'LANTERN LANE', 'SPICE ALLEY'] },
+    residential: { name: 'RESIDENTIAL BLOCK', fog: [0.14, 0.12, 0.16], clear: [0.07, 0.06, 0.08], trim: 'coin', subs: ['BALCONY ROW', 'COURTYARD', 'ROOF GARDEN'] },
+    harbor: { name: 'NEON HARBOR', fog: [0.05, 0.16, 0.24], clear: [0.02, 0.08, 0.14], trim: 'bullet', subs: ['CONTAINER YARD', 'PIER LIGHTS', 'BUOY FIELD'] },
+    garden: { name: 'SAKURA GARDEN', fog: [0.22, 0.10, 0.22], clear: [0.10, 0.04, 0.10], trim: 'lifeup', subs: ['PETAL FALL', 'STONE PATH', 'TORII WALK'] },
+    canyon: { name: 'SUNSET CANYON', fog: [0.28, 0.13, 0.08], clear: [0.12, 0.05, 0.03], trim: 'spark', subs: ['MESA PASS', 'CACTUS FLATS', 'EMBER HOUR'] },
+    ice: { name: 'AURORA ICEFIELD', fog: [0.30, 0.45, 0.60], clear: [0.10, 0.16, 0.24], trim: 'cyanBoost', subs: ['CRYSTAL SPIRES', 'RIBBON SKY', 'WHITEOUT'] },
+    magma: { name: 'MAGMA FORGE', fog: [0.25, 0.06, 0.04], clear: [0.10, 0.02, 0.02], trim: 'muzzle', subs: ['LAVA CHANNEL', 'EMBER NEST', 'BASALT TEETH'] },
+    temple: { name: 'SKY TEMPLE', fog: [0.20, 0.16, 0.10], clear: [0.08, 0.06, 0.04], trim: 'shield', subs: ['PAGODA STEPS', 'LANTERN COURT', 'GOLD HOUR'] },
+    subway: { name: 'NEON SUBWAY', fog: [0.05, 0.08, 0.12], clear: [0.01, 0.02, 0.04], trim: 'focus', subs: ['PLATFORM 9', 'TUNNEL RUN', 'LAST TRAIN'] },
+    stadium: { name: 'FLOODLIGHT ARENA', fog: [0.06, 0.10, 0.22], clear: [0.02, 0.04, 0.10], trim: 'cyanGlow', subs: ['HOME STRAIGHT', 'FLOODLIGHTS', 'ROAR ZONE'] },
+    abyss: { name: 'TRENCH ABYSS', fog: [0.01, 0.05, 0.12], clear: [0.00, 0.02, 0.07], trim: 'abyss', subs: ['GLOW KELP', 'ANGEL FALLS', 'CRUSH DEPTH'] },
+    storm: { name: 'TEMPEST SKYWAY', fog: [0.10, 0.08, 0.20], clear: [0.04, 0.03, 0.09], trim: 'stormArc', subs: ['ROD FIELD', 'STATIC RAIN', 'EYE WALL'] },
+    ruins: { name: 'SUNKEN RUINS', fog: [0.04, 0.12, 0.10], clear: [0.02, 0.05, 0.04], trim: 'shield', subs: ['FALLEN ARCH', 'VINE VAULT', 'OLD PLAZA'] },
+    orbital: { name: 'ORBITAL RING', fog: [0.01, 0.02, 0.08], clear: [0.00, 0.01, 0.04], trim: 'bullet', subs: ['DOCKING ARM', 'SOLAR WING', 'ZERO-G BAY'] },
+    mirage: { name: 'MIRAGE FLATS', fog: [0.24, 0.12, 0.16], clear: [0.10, 0.05, 0.07], trim: 'lowgrav', subs: ['GLASS DUNES', 'HOLO SPIRES', 'SHIMMER LINE'] }
+};
+
+function districtForChunk(idx) {
+    return routeBiome || 'roof';
+}
+
+function pickBiomePair() {
+    const early = ['roof', 'alley', 'market', 'garden', 'harbor', 'ruins'];
+    const mid = ['mall', 'residential', 'garage', 'canyon', 'temple', 'subway', 'orbital', 'mirage'];
+    const late = ['vr', 'magma', 'ice', 'stadium', 'abyss', 'storm'];
+    const pool = early.concat(distance > 200 ? mid : []).concat(distance > 450 ? late : []);
+    const avail = pool.filter((b) => b !== routeBiome);
+    const a = avail[Math.floor(Math.random() * avail.length)] || 'alley';
+    let b = avail[Math.floor(Math.random() * avail.length)] || 'market';
+    if (b === a) b = avail[(avail.indexOf(a) + 1) % avail.length] || 'roof';
+    return [a, b];
+}
+
+function difficultyTier() {
+    return Math.max(0, Math.min(1, distance / 650));
+}
+
+function makeSideDressing(chunk, district, zStart, zEnd, yBase) {
+    const length = zEnd - zStart;
+    if (!(length > 0)) return;
+    const zMid = (zStart + zEnd) * 0.5;
+    const out = ROOF_HALF_W + 3.4;
+    const darkSet = district === 'alley' || district === 'garage' || district === 'subway' || district === 'magma' || district === 'abyss' || district === 'storm' || district === 'orbital';
+    const crystalSet = district === 'vr' || district === 'ice' || district === 'mirage';
+    const matA = darkSet ? mats.obstacle : crystalSet ? mats.lowgrav : mats.tower;
+    const info = BIOME_INFO[district] || BIOME_INFO.roof;
+    const matB = mats[info.trim] || mats.cyanGlow;
+    for (const side of [-1, 1]) {
+        // Flanking mass: canyon walls in alleys, towers on rooftops, prisms in VR
+        const mass = B.MeshBuilder.CreateBox('sideMass', { width: 6, height: district === 'vr' ? 9 : 16, depth: Math.min(length, 26) }, scene);
+        mass.position.set(side * (out + 4.5), yBase + (district === 'vr' ? 1.5 : 3.5), zMid);
+        mass.material = matA;
+        mass.isPickable = false;
+        chunk.meshes.push(mass);
+        // Neon trim strip facing the run line
+        const trim = B.MeshBuilder.CreateBox('sideTrim', { width: 0.3, height: 0.3, depth: Math.min(length, 26) }, scene);
+        trim.position.set(side * (out + 1.4), yBase + 2.6, zMid);
+        trim.material = matB;
+        trim.isPickable = false;
+        chunk.meshes.push(trim);
+        if (district === 'garage') {
+            // Underground parking: ceiling slab, pillars, parked cars, amber strips
+            if (side < 0) {
+                const ceil = B.MeshBuilder.CreateBox('garageCeil', { width: totalTrackWidth + 16, height: 0.6, depth: Math.min(length, 26) }, scene);
+                ceil.position.set(0, yBase + 7.2, zMid);
+                ceil.material = mats.obstacle;
+                ceil.isPickable = false;
+                chunk.meshes.push(ceil);
+            }
+            for (let z = zStart + 4; z < zEnd - 2; z += 8) {
+                for (const px of [-1, 1]) {
+                    const pillar = B.MeshBuilder.CreateBox('garagePillar', { width: 0.7, height: 7.2, depth: 0.7 }, scene);
+                    pillar.position.set(px * (ROOF_HALF_W + 1.2), yBase + 3.6, z);
+                    pillar.material = mats.ductBody;
+                    pillar.isPickable = false;
+                    chunk.meshes.push(pillar);
+                    const car = B.MeshBuilder.CreateBox('garageCar', { width: 1.9, height: 1.15, depth: 4.2 }, scene);
+                    car.position.set(px * (ROOF_HALF_W + 4.2), yBase + 0.58, z + 3);
+                    car.material = (Math.floor(z + (px > 0 ? 5 : 0)) % 16 < 8) ? mats.tower : mats.sleeve;
+                    car.isPickable = false;
+                    chunk.meshes.push(car);
+                }
+            }
+        } else if (district === 'mall') {
+            // Shopping mall: bright storefronts, hanging promo boards, skylight strips
+            for (let z = zStart + 4; z < zEnd - 2; z += 10) {
+                for (const px of [-1, 1]) {
+                    const shop = B.MeshBuilder.CreateBox('mallShop', { width: 5, height: 5.5, depth: 8 }, scene);
+                    shop.position.set(px * (ROOF_HALF_W + 5), yBase + 2.75, z);
+                    shop.material = mats.tower;
+                    shop.isPickable = false;
+                    chunk.meshes.push(shop);
+                    const sign = B.MeshBuilder.CreateBox('mallSign', { width: 0.4, height: 1.0, depth: 3.2 }, scene);
+                    sign.position.set(px * (ROOF_HALF_W + 1.6), yBase + 4.4, z);
+                    try { sign.material = gfxSignMat(Math.floor(z) + (px > 0 ? 3 : 0)); } catch (_) { sign.material = mats.gunup; }
+                    sign.isPickable = false;
+                    chunk.meshes.push(sign);
+                }
+            }
+        } else if (district === 'market') {
+            // Night market: low stalls with striped awnings + hanging lanterns
+            for (let z = zStart + 3; z < zEnd - 2; z += 7) {
+                for (const px of [-1, 1]) {
+                    const stall = B.MeshBuilder.CreateBox('marketStall', { width: 2.2, height: 1.5, depth: 2.2 }, scene);
+                    stall.position.set(px * (ROOF_HALF_W + 2.0), yBase + 0.75, z);
+                    stall.material = mats.ductBody;
+                    stall.isPickable = false;
+                    chunk.meshes.push(stall);
+                    const awn = B.MeshBuilder.CreateBox('marketAwn', { width: 2.6, height: 0.16, depth: 2.6 }, scene);
+                    awn.position.set(px * (ROOF_HALF_W + 2.0), yBase + 1.85, z);
+                    awn.rotation.z = px * 0.18;
+                    awn.material = (Math.floor(z) % 14 < 7) ? mats.redGlow : mats.doublejump;
+                    awn.isPickable = false;
+                    chunk.meshes.push(awn);
+                    const lamp = B.MeshBuilder.CreateSphere('marketLamp', { diameter: 0.4, segments: 6 }, scene);
+                    lamp.position.set(px * (ROOF_HALF_W + 2.0), yBase + 2.5, z);
+                    lamp.material = mats.coin;
+                    lamp.isPickable = false;
+                    chunk.meshes.push(lamp);
+                }
+            }
+        } else if (district === 'residential') {
+            // Residential block: balcony slabs, railings, warm windows, AC units
+            for (let z = zStart + 5; z < zEnd - 2; z += 9) {
+                for (const px of [-1, 1]) {
+                    const block = B.MeshBuilder.CreateBox('resBlock', { width: 6, height: 14, depth: 8 }, scene);
+                    block.position.set(px * (ROOF_HALF_W + 5.5), yBase + 4, z);
+                    block.material = mats.obstacle;
+                    block.isPickable = false;
+                    chunk.meshes.push(block);
+                    const balcony = B.MeshBuilder.CreateBox('resBalcony', { width: 1.6, height: 0.25, depth: 3 }, scene);
+                    balcony.position.set(px * (ROOF_HALF_W + 1.9), yBase + 3.2 + (z % 3), z);
+                    balcony.material = mats.ductBody;
+                    balcony.isPickable = false;
+                    chunk.meshes.push(balcony);
+                    const win = B.MeshBuilder.CreateBox('resWin', { width: 0.3, height: 0.9, depth: 1.4 }, scene);
+                    win.position.set(px * (ROOF_HALF_W + 2.4), yBase + 4.6, z + 1);
+                    win.material = mats.coin;
+                    win.isPickable = false;
+                    chunk.meshes.push(win);
+                }
+            }
+        } else if (district === 'harbor') {
+            // Neon harbor: container stacks, dock lamps, glowing buoys on black water
+            for (let z = zStart + 4; z < zEnd - 2; z += 10) {
+                for (const px of [-1, 1]) {
+                    const stackH = 2 + (Math.floor(z + (px > 0 ? 4 : 0)) % 2);
+                    for (let s = 0; s < stackH; s++) {
+                        const cont = B.MeshBuilder.CreateBox('harborCont', { width: 5, height: 1.6, depth: 2.6 }, scene);
+                        cont.position.set(px * (ROOF_HALF_W + 5), yBase + 0.8 + s * 1.7, z + (s % 2) * 1.2);
+                        cont.material = (Math.floor(z + s * 3) % 3 === 0) ? mats.ductBody : mats.tower;
+                        cont.isPickable = false;
+                        chunk.meshes.push(cont);
+                    }
+                    const lamp = B.MeshBuilder.CreateBox('harborLamp', { width: 0.3, height: 4.5, depth: 0.3 }, scene);
+                    lamp.position.set(px * (ROOF_HALF_W + 1.5), yBase + 2.25, z + 5);
+                    lamp.material = mats.ductBody;
+                    lamp.isPickable = false;
+                    chunk.meshes.push(lamp);
+                    const lampHead = B.MeshBuilder.CreateSphere('harborHead', { diameter: 0.55, segments: 6 }, scene);
+                    lampHead.position.set(px * (ROOF_HALF_W + 1.5), yBase + 4.6, z + 5);
+                    lampHead.material = mats.bullet;
+                    lampHead.isPickable = false;
+                    chunk.meshes.push(lampHead);
+                    const buoy = B.MeshBuilder.CreateSphere('harborBuoy', { diameter: 0.6, segments: 6 }, scene);
+                    buoy.position.set(px * (ROOF_HALF_W + 3.2), yBase - 2.2, z + 2);
+                    buoy.material = mats.lifeup;
+                    buoy.isPickable = false;
+                    chunk.meshes.push(buoy);
+                }
+            }
+        } else if (district === 'garden') {
+            // Sakura garden: dark trunks, pink blossom crowns, torii frames, stone lanterns
+            for (let z = zStart + 5; z < zEnd - 2; z += 11) {
+                for (const px of [-1, 1]) {
+                    const trunk = B.MeshBuilder.CreateCylinder('sakuraTrunk', { diameter: 0.55, height: 3.4, tessellation: 6 }, scene);
+                    trunk.position.set(px * (ROOF_HALF_W + 2.6), yBase + 1.7, z);
+                    trunk.material = mats.ductBody;
+                    trunk.isPickable = false;
+                    chunk.meshes.push(trunk);
+                    const crown = B.MeshBuilder.CreatePolyhedron('sakuraCrown', { type: 2, size: 1.5 }, scene);
+                    crown.position.set(px * (ROOF_HALF_W + 2.6), yBase + 4.1, z);
+                    crown.material = mats.lifeup;
+                    crown.isPickable = false;
+                    chunk.meshes.push(crown);
+                    const crown2 = B.MeshBuilder.CreatePolyhedron('sakuraCrown2', { type: 0, size: 1.0 }, scene);
+                    crown2.position.set(px * (ROOF_HALF_W + 1.7), yBase + 3.3, z + 2);
+                    crown2.material = mats.lifeup;
+                    crown2.isPickable = false;
+                    chunk.meshes.push(crown2);
+                    if (Math.floor(z) % 22 < 11) {
+                        const stone = B.MeshBuilder.CreateBox('stoneLantern', { width: 0.6, height: 1.1, depth: 0.6 }, scene);
+                        stone.position.set(px * (ROOF_HALF_W + 1.2), yBase + 0.55, z + 5);
+                        stone.material = mats.sleeve;
+                        stone.isPickable = false;
+                        chunk.meshes.push(stone);
+                        const glow = B.MeshBuilder.CreateSphere('stoneGlow', { diameter: 0.4, segments: 6 }, scene);
+                        glow.position.set(px * (ROOF_HALF_W + 1.2), yBase + 1.35, z + 5);
+                        glow.material = mats.muzzle;
+                        glow.isPickable = false;
+                        chunk.meshes.push(glow);
+                    }
+                }
+            }
+        } else if (district === 'canyon') {
+            // Sunset canyon: layered mesas, cactus columns, amber rock trim
+            for (let z = zStart + 6; z < zEnd - 2; z += 12) {
+                for (const px of [-1, 1]) {
+                    const mesa = B.MeshBuilder.CreateBox('mesa', { width: 9, height: 10 + (z % 5), depth: 10 }, scene);
+                    mesa.position.set(px * (ROOF_HALF_W + 8), yBase + 1, z);
+                    mesa.material = mats.spark;
+                    mesa.isPickable = false;
+                    chunk.meshes.push(mesa);
+                    const cap = B.MeshBuilder.CreateBox('mesaCap', { width: 9.4, height: 0.8, depth: 10.4 }, scene);
+                    cap.position.set(px * (ROOF_HALF_W + 8), yBase + 6.4 + (z % 5), z);
+                    cap.material = mats.obstacle;
+                    cap.isPickable = false;
+                    chunk.meshes.push(cap);
+                    const cactus = B.MeshBuilder.CreateCylinder('cactus', { diameter: 0.7, height: 2.6 + (z % 2), tessellation: 6 }, scene);
+                    cactus.position.set(px * (ROOF_HALF_W + 1.8), yBase + 1.3, z + 4);
+                    cactus.material = mats.doublejump;
+                    cactus.isPickable = false;
+                    chunk.meshes.push(cactus);
+                }
+            }
+        } else if (district === 'ice') {
+            // Aurora icefield: crystal spires, ice shards, shimmering aurora ribbons
+            for (let z = zStart + 5; z < zEnd - 2; z += 9) {
+                for (const px of [-1, 1]) {
+                    const spire = B.MeshBuilder.CreatePolyhedron('iceSpire', { type: 0, size: 1.1 + (z % 2) * 0.5 }, scene);
+                    spire.position.set(px * (ROOF_HALF_W + 2.4), yBase + 1.4, z);
+                    spire.material = mats.bullet;
+                    spire.isPickable = false;
+                    chunk.meshes.push(spire);
+                    const shard = B.MeshBuilder.CreatePolyhedron('iceShard', { type: 1, size: 0.55 }, scene);
+                    shard.position.set(px * (ROOF_HALF_W + 1.4), yBase + 0.5, z + 4);
+                    shard.material = mats.glass;
+                    shard.isPickable = false;
+                    chunk.meshes.push(shard);
+                    if (Math.floor(z) % 18 < 9) {
+                        const ribbon = B.MeshBuilder.CreateBox('aurora', { width: 0.5, height: 5.5, depth: 7 }, scene);
+                        ribbon.position.set(px * (ROOF_HALF_W + 4.5), yBase + 7.5, z);
+                        ribbon.rotation.z = px * 0.35;
+                        ribbon.material = mats.lowgrav;
+                        ribbon.isPickable = false;
+                        chunk.meshes.push(ribbon);
+                    }
+                }
+            }
+        } else if (district === 'magma') {
+            // Magma forge: basalt teeth, lava channels, rising ember clusters
+            for (let z = zStart + 4; z < zEnd - 2; z += 8) {
+                for (const px of [-1, 1]) {
+                    const tooth = B.MeshBuilder.CreatePolyhedron('basalt', { type: 1, size: 1.3 }, scene);
+                    tooth.position.set(px * (ROOF_HALF_W + 2.6), yBase + 1.0, z);
+                    tooth.material = mats.obstacle;
+                    tooth.isPickable = false;
+                    chunk.meshes.push(tooth);
+                    const lava = B.MeshBuilder.CreateBox('lavaFlow', { width: 1.4, height: 0.14, depth: 8 }, scene);
+                    lava.position.set(px * (ROOF_HALF_W + 1.2), yBase - 1.6, z + 4);
+                    lava.material = mats.redGlow;
+                    lava.isPickable = false;
+                    chunk.meshes.push(lava);
+                    const ember = B.MeshBuilder.CreateSphere('ember', { diameter: 0.45, segments: 6 }, scene);
+                    ember.position.set(px * (ROOF_HALF_W + 2.0), yBase + 2.6 + (z % 3), z + 2);
+                    ember.material = mats.spark;
+                    ember.isPickable = false;
+                    chunk.meshes.push(ember);
+                }
+            }
+        } else if (district === 'temple') {
+            // Sky temple: gold pagoda roofs, stone pillars, floating lanterns
+            for (let z = zStart + 6; z < zEnd - 2; z += 12) {
+                for (const px of [-1, 1]) {
+                    const pillar = B.MeshBuilder.CreateCylinder('templePillar', { diameter: 0.9, height: 6.5, tessellation: 8 }, scene);
+                    pillar.position.set(px * (ROOF_HALF_W + 2.8), yBase + 3.25, z);
+                    pillar.material = mats.sleeve;
+                    pillar.isPickable = false;
+                    chunk.meshes.push(pillar);
+                    for (let t = 0; t < 2; t++) {
+                        const roofT = B.MeshBuilder.CreateBox('pagodaRoof', { width: 4.2 - t * 1.2, height: 0.5, depth: 4.2 - t * 1.2 }, scene);
+                        roofT.position.set(px * (ROOF_HALF_W + 2.8), yBase + 6.6 + t * 1.1, z);
+                        roofT.material = mats.muzzle;
+                        roofT.isPickable = false;
+                        chunk.meshes.push(roofT);
+                    }
+                    const lantern = B.MeshBuilder.CreateSphere('templeLantern', { diameter: 0.5, segments: 6 }, scene);
+                    lantern.position.set(px * (ROOF_HALF_W + 1.6), yBase + 3.4 + (z % 2), z + 5);
+                    lantern.material = mats.shield;
+                    lantern.isPickable = false;
+                    chunk.meshes.push(lantern);
+                }
+            }
+        } else if (district === 'subway') {
+            // Neon subway: tunnel ribs, parked trains, hanging line signs
+            for (let z = zStart + 6; z < zEnd - 2; z += 12) {
+                if (side < 0) {
+                    const rib = B.MeshBuilder.CreateBox('tunnelRib', { width: totalTrackWidth + 10, height: 0.7, depth: 0.9 }, scene);
+                    rib.position.set(0, yBase + 6.4, z);
+                    rib.material = mats.ductBody;
+                    rib.isPickable = false;
+                    chunk.meshes.push(rib);
+                }
+                for (const px of [-1, 1]) {
+                    const train = B.MeshBuilder.CreateBox('subwayTrain', { width: 2.6, height: 2.6, depth: 9 }, scene);
+                    train.position.set(px * (ROOF_HALF_W + 3.4), yBase + 1.3, z);
+                    train.material = mats.tower;
+                    train.isPickable = false;
+                    chunk.meshes.push(train);
+                    const winStrip = B.MeshBuilder.CreateBox('trainWins', { width: 0.2, height: 0.7, depth: 8.2 }, scene);
+                    winStrip.position.set(px * (ROOF_HALF_W + 2.05), yBase + 1.8, z);
+                    winStrip.material = mats.focus;
+                    winStrip.isPickable = false;
+                    chunk.meshes.push(winStrip);
+                }
+                if (side < 0) {
+                    const sign = B.MeshBuilder.CreateBox('lineSign', { width: 2.4, height: 0.8, depth: 0.3 }, scene);
+                    sign.position.set(0, yBase + 5.2, z + 6);
+                    sign.material = (Math.floor(z) % 24 < 12) ? mats.redGlow : mats.cyanGlow;
+                    sign.isPickable = false;
+                    chunk.meshes.push(sign);
+                }
+            }
+        } else if (district === 'stadium') {
+            // Floodlight arena: light towers, crowd glow bands, banner beams
+            for (let z = zStart + 8; z < zEnd - 2; z += 14) {
+                for (const px of [-1, 1]) {
+                    const pole = B.MeshBuilder.CreateBox('floodPole', { width: 0.5, height: 11, depth: 0.5 }, scene);
+                    pole.position.set(px * (ROOF_HALF_W + 4), yBase + 5.5, z);
+                    pole.material = mats.ductBody;
+                    pole.isPickable = false;
+                    chunk.meshes.push(pole);
+                    const head = B.MeshBuilder.CreateBox('floodHead', { width: 2.2, height: 1.0, depth: 0.6 }, scene);
+                    head.position.set(px * (ROOF_HALF_W + 3.2), yBase + 10.6, z);
+                    head.rotation.z = px * -0.3;
+                    head.material = mats.muzzle;
+                    head.isPickable = false;
+                    chunk.meshes.push(head);
+                    const crowd = B.MeshBuilder.CreateBox('crowdBand', { width: 6, height: 2.2, depth: 12 }, scene);
+                    crowd.position.set(px * (ROOF_HALF_W + 7), yBase + 1.1, z);
+                    crowd.material = (Math.floor(z) % 28 < 14) ? mats.tower : mats.obstacle;
+                    crowd.isPickable = false;
+                    chunk.meshes.push(crowd);
+                }
+                if (side < 0) {
+                    const banner = B.MeshBuilder.CreateBox('arenaBanner', { width: totalTrackWidth + 6, height: 0.9, depth: 0.4 }, scene);
+                    banner.position.set(0, yBase + 8.6, z + 7);
+                    try { banner.material = gfxSignMat(Math.floor(z) + 1); } catch (_) { banner.material = mats.cyanGlow; }
+                    banner.isPickable = false;
+                    chunk.meshes.push(banner);
+                }
+            }
+        } else if (district === 'alley') {
+            // Hanging sign + awning rhythm down the canyon
+            for (let z = zStart + 4; z < zEnd - 2; z += 9) {
+                const sign = B.MeshBuilder.CreateBox('alleySign', { width: 0.5, height: 1.1, depth: 1.6 }, scene);
+                sign.position.set(side * (ROOF_HALF_W + 1.1), yBase + 3.4, z);
+                sign.material = (Math.floor(z) % 18 < 9) ? mats.redGlow : mats.cyanGlow;
+                sign.isPickable = false;
+                chunk.meshes.push(sign);
+            }
+        } else if (district === 'vr') {
+            // Floating prisms over the void grid
+            for (let z = zStart + 5; z < zEnd - 2; z += 11) {
+                const prism = B.MeshBuilder.CreatePolyhedron('vrPrism', { type: 0, size: 0.9 }, scene);
+                prism.position.set(side * (ROOF_HALF_W + 2.2), yBase + 4.2 + (z % 3), z);
+                prism.material = matA;
+                prism.isPickable = false;
+                chunk.meshes.push(prism);
+            }
+        } else if (district === 'abyss') {
+            // Trench abyss: glow-kelp ribbons, angler orbs, rising bubble clusters
+            for (let z = zStart + 4; z < zEnd - 2; z += 8) {
+                const kelp = B.MeshBuilder.CreateBox('kelp', { width: 0.35, height: 4.5 + (z % 3), depth: 0.35 }, scene);
+                kelp.position.set(side * (ROOF_HALF_W + 1.6), yBase + 2.0, z);
+                kelp.rotation.z = side * 0.12;
+                kelp.material = mats.doublejump;
+                kelp.isPickable = false;
+                chunk.meshes.push(kelp);
+                const orb = B.MeshBuilder.CreateSphere('anglerOrb', { diameter: 0.55, segments: 6 }, scene);
+                orb.position.set(side * (ROOF_HALF_W + 2.8), yBase + 3.4 + (z % 2), z + 3);
+                orb.material = (Math.floor(z) % 16 < 8) ? mats.abyss : mats.bullet;
+                orb.isPickable = false;
+                chunk.meshes.push(orb);
+                if (Math.floor(z) % 16 < 8) {
+                    const bubble = B.MeshBuilder.CreateSphere('abyssBubble', { diameter: 0.4, segments: 6 }, scene);
+                    bubble.position.set(side * (ROOF_HALF_W - 0.6), yBase + 4.6, z + 5);
+                    bubble.material = mats.glass;
+                    bubble.isPickable = false;
+                    chunk.meshes.push(bubble);
+                }
+            }
+        } else if (district === 'storm') {
+            // Tempest skyway: lightning rods, storm cloud slabs, flickering billboards
+            for (let z = zStart + 6; z < zEnd - 2; z += 12) {
+                const rod = B.MeshBuilder.CreateCylinder('lightningRod', { diameter: 0.3, height: 9, tessellation: 6 }, scene);
+                rod.position.set(side * (ROOF_HALF_W + 2.2), yBase + 4.5, z);
+                rod.material = mats.ductBody;
+                rod.isPickable = false;
+                chunk.meshes.push(rod);
+                const tip = B.MeshBuilder.CreateSphere('rodTip', { diameter: 0.6, segments: 6 }, scene);
+                tip.position.set(side * (ROOF_HALF_W + 2.2), yBase + 9.1, z);
+                tip.material = mats.stormArc;
+                tip.isPickable = false;
+                chunk.meshes.push(tip);
+                const cloud = B.MeshBuilder.CreateBox('stormCloud', { width: 14, height: 2.2, depth: 9 }, scene);
+                cloud.position.set(side * 4, yBase + 11.5, z + 5);
+                cloud.material = mats.obstacle;
+                cloud.isPickable = false;
+                chunk.meshes.push(cloud);
+                if (Math.floor(z) % 24 < 12) {
+                    const board = B.MeshBuilder.CreateBox('stormBoard', { width: 0.4, height: 1.6, depth: 3.4 }, scene);
+                    board.position.set(side * (ROOF_HALF_W + 1.4), yBase + 4.2, z + 6);
+                    board.material = (Math.floor(z) % 2) ? mats.stormArc : mats.redGlow;
+                    board.isPickable = false;
+                    chunk.meshes.push(board);
+                }
+            }
+        } else if (district === 'ruins') {
+            // Sunken ruins: tilted pillars, fallen beams, glowing vine strips
+            for (let z = zStart + 5; z < zEnd - 2; z += 10) {
+                const pillar = B.MeshBuilder.CreateCylinder('ruinPillar', { diameter: 0.9, height: 5.5, tessellation: 7 }, scene);
+                pillar.position.set(side * (ROOF_HALF_W + 2.4), yBase + 2.4, z);
+                pillar.rotation.z = side * 0.22;
+                pillar.material = mats.sleeve;
+                pillar.isPickable = false;
+                chunk.meshes.push(pillar);
+                const beam = B.MeshBuilder.CreateBox('fallenBeam', { width: 0.7, height: 0.7, depth: 6.5 }, scene);
+                beam.position.set(side * (ROOF_HALF_W + 1.8), yBase + 1.1, z + 4);
+                beam.rotation.y = side * 0.3;
+                beam.material = mats.ductBody;
+                beam.isPickable = false;
+                chunk.meshes.push(beam);
+                const vine = B.MeshBuilder.CreateBox('vineGlow', { width: 0.22, height: 0.22, depth: 7 }, scene);
+                vine.position.set(side * (ROOF_HALF_W + 2.35), yBase + 3.1 + (z % 2), z + 1);
+                vine.material = mats.shield;
+                vine.isPickable = false;
+                chunk.meshes.push(vine);
+                if (side < 0 && Math.floor(z) % 20 < 10) {
+                    const arch = B.MeshBuilder.CreateBox('ruinArch', { width: totalTrackWidth + 7, height: 0.8, depth: 1.0 }, scene);
+                    arch.position.set(0, yBase + 6.8, z + 5);
+                    arch.material = mats.sleeve;
+                    arch.isPickable = false;
+                    chunk.meshes.push(arch);
+                }
+            }
+        } else if (district === 'orbital') {
+            // Orbital ring: station ribs overhead, porthole rows, solar wings, drifting crates
+            for (let z = zStart + 6; z < zEnd - 2; z += 12) {
+                if (side < 0) {
+                    const rib = B.MeshBuilder.CreateBox('stationRib', { width: totalTrackWidth + 12, height: 0.7, depth: 1.1 }, scene);
+                    rib.position.set(0, yBase + 7.4, z);
+                    rib.material = mats.ductBody;
+                    rib.isPickable = false;
+                    chunk.meshes.push(rib);
+                }
+                for (let p = 0; p < 3; p++) {
+                    const port = B.MeshBuilder.CreateSphere('porthole', { diameter: 0.42, segments: 6 }, scene);
+                    port.position.set(side * (ROOF_HALF_W + 2.6), yBase + 2.2, z + p * 3.4);
+                    port.material = mats.bullet;
+                    port.isPickable = false;
+                    chunk.meshes.push(port);
+                }
+                const wing = B.MeshBuilder.CreateBox('solarWing', { width: 0.3, height: 5.5, depth: 7 }, scene);
+                wing.position.set(side * (ROOF_HALF_W + 6.5), yBase + 5.5, z + 2);
+                wing.rotation.x = 0.25;
+                wing.material = mats.tower;
+                wing.isPickable = false;
+                chunk.meshes.push(wing);
+                const crate = B.MeshBuilder.CreateBox('driftCrate', { width: 0.9, height: 0.9, depth: 0.9 }, scene);
+                crate.position.set(side * (ROOF_HALF_W - 0.2), yBase + 3.2 + (z % 2), z + 6);
+                crate.rotation.y = z;
+                crate.material = mats.sleeve;
+                crate.isPickable = false;
+                chunk.meshes.push(crate);
+            }
+        } else if (district === 'mirage') {
+            // Mirage flats: glass dune ridges, holo obelisks, floating shimmer rings
+            for (let z = zStart + 5; z < zEnd - 2; z += 10) {
+                const dune = B.MeshBuilder.CreateBox('glassDune', { width: 5, height: 1.1, depth: 8 }, scene);
+                dune.position.set(side * (ROOF_HALF_W + 4), yBase + 0.4, z);
+                dune.rotation.z = side * -0.16;
+                dune.material = mats.glass;
+                dune.isPickable = false;
+                chunk.meshes.push(dune);
+                const obelisk = B.MeshBuilder.CreatePolyhedron('holoObelisk', { type: 0, size: 1.1 }, scene);
+                obelisk.position.set(side * (ROOF_HALF_W + 2.0), yBase + 2.6, z + 4);
+                obelisk.material = mats.lowgrav;
+                obelisk.isPickable = false;
+                chunk.meshes.push(obelisk);
+                const shimmer = B.MeshBuilder.CreateBox('shimmerPost', { width: 0.35, height: 3.2, depth: 0.35 }, scene);
+                shimmer.position.set(side * (ROOF_HALF_W + 1.2), yBase + 1.6, z + 1);
+                shimmer.material = (Math.floor(z) % 20 < 10) ? mats.lowgrav : mats.bullet;
+                shimmer.isPickable = false;
+                chunk.meshes.push(shimmer);
+                if (Math.floor(z) % 20 < 10) {
+                    const ring = B.MeshBuilder.CreateTorus('mirageRing', { diameter: 1.7, thickness: 0.12, tessellation: 14 }, scene);
+                    ring.position.set(side * (ROOF_HALF_W + 1.6), yBase + 4.4, z + 7);
+                    ring.material = mats.lowgrav;
+                    ring.isPickable = false;
+                    chunk.meshes.push(ring);
+                }
+            }
+        } else {
+            // Rooftop props: AC boxes + antenna masts on the parapet line
+            for (let z = zStart + 6; z < zEnd - 2; z += 12) {
+                const ac = B.MeshBuilder.CreateBox('roofAC', { width: 1.2, height: 0.9, depth: 1.2 }, scene);
+                ac.position.set(side * (ROOF_HALF_W + 1.6), yBase + 0.45, z);
+                ac.material = mats.ductBody;
+                ac.isPickable = false;
+                chunk.meshes.push(ac);
+            }
+        }
+    }
+
+    // Sub-biome variant dressing: same biome, three rotating looks.
+    // v0 classic trim, v1 warm accent + overhead banner beams, v2 cool accent + track pylons.
+    const variant = ((chunkIndex % 3) + 3) % 3;
+    const accentMat = variant === 1
+        ? (info.trim === 'muzzle' ? mats.bullet : mats.muzzle)
+        : variant === 2
+            ? (info.trim === 'bullet' ? mats.cyanGlow : mats.bullet)
+            : matB;
+    // Neon rim under the platform edge — sells speed on every biome
+    for (const side of [-1, 1]) {
+        const rim = B.MeshBuilder.CreateBox('edgeRim', { width: 0.22, height: 0.22, depth: Math.min(length, 26) }, scene);
+        rim.position.set(side * (ROOF_HALF_W + 0.3), yBase - 0.55, zMid);
+        rim.material = accentMat;
+        rim.isPickable = false;
+        chunk.meshes.push(rim);
+    }
+    if (variant === 1) {
+        for (let z = zStart + 6; z < zEnd - 2; z += 13) {
+            const beam = B.MeshBuilder.CreateBox('variantBeam', { width: totalTrackWidth + 5, height: 0.4, depth: 0.5 }, scene);
+            beam.position.set(0, yBase + 6.6, z);
+            beam.material = accentMat;
+            beam.isPickable = false;
+            chunk.meshes.push(beam);
+        }
+    } else if (variant === 2) {
+        for (let z = zStart + 4; z < zEnd - 2; z += 8) {
+            for (const side of [-1, 1]) {
+                const pylon = B.MeshBuilder.CreateBox('variantPylon', { width: 0.35, height: 1.3, depth: 0.35 }, scene);
+                pylon.position.set(side * (ROOF_HALF_W + 1.0), yBase + 0.65, z);
+                pylon.material = accentMat;
+                pylon.isPickable = false;
+                chunk.meshes.push(pylon);
+            }
+        }
+    }
 }
 
 function spawnNextChunk(forStartFlythrough = false) {
@@ -1014,13 +2805,17 @@ function spawnNextChunk(forStartFlythrough = false) {
         platforms: [],
         obstacles: [],
         wallPanels: [],
-        collectibles: []
+        collectibles: [],
+        enemies: [],
+        windows: [],
+        blastProps: []
     };
 
     const refSpeed = forStartFlythrough ? 18 : player.forwardSpeed;
     const maxSafeJumpGap = Math.min(13.5, Math.max(7.2, refSpeed * 0.5));
     const springGap = Math.min(20.5, Math.max(12.5, refSpeed * 0.78));
 
+    const district = districtForChunk(chunkIndex);
     if (chunkIndex === 0) {
         // Intro Runway — first 22m completely clear of hazards for fair start & smoke tests
         const len = 46;
@@ -1031,15 +2826,71 @@ function spawnNextChunk(forStartFlythrough = false) {
         makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 28, currentRoofY);
         makeCollectible(chunk, 1, currentRoofY + 1.45, nextChunkZ + 28, 'coin');
         makeCollectible(chunk, 1, currentRoofY + 1.0, nextChunkZ + 36, 'coin');
+        makeLadder(chunk, 2, nextChunkZ + 37, currentRoofY);
+        makeBlastBarrel(chunk, 0, nextChunkZ + 19, currentRoofY);
+        if (!forStartFlythrough) makeCollectible(chunk, 2, currentRoofY + 1.02, nextChunkZ + 17, 'weapon', false, 'grenade');
         nextChunkZ += len + 7.5;
     } else {
-        // Choose chunk archetype based on progression
+        // Choose chunk archetype based on progression; harder weaves unlock with distance
+        const diff = difficultyTier();
         const pool = distance < 140
             ? ['vaultTerrace', 'slideDeck', 'wallSingle', 'dropSpring']
-            : ['vaultTerrace', 'slideDeck', 'wallSingle', 'wallChain', 'dropSpring', 'skyBeam', 'flowGauntlet'];
-        const pick = pool[Math.floor(Math.random() * pool.length)];
+            : ['vaultTerrace', 'slideDeck', 'wallSingle', 'wallChain', 'dropSpring', 'skyBeam', 'flowGauntlet', 'weaveBlocks', district === 'vr' ? 'vrSlalom' : 'weaveBlocks'];
+        if (diff > 0.45) pool.push('weaveBlocks', 'vrSlalom');
+        pool.push('glassRow');
+        if (routeBiome === 'mall' || routeBiome === 'market' || routeBiome === 'residential' || routeBiome === 'garage' || routeBiome === 'subway' || routeBiome === 'orbital') pool.push('glassRow');
+        // Constant biome-hopping: a route fork after almost every chunk, so the
+        // run flows biome to biome with barely a breath between gates.
+        const wantSplit = chunksSinceSplit >= 1 && distance > 80 && !forStartFlythrough && !splitActive && Math.random() < 0.9;
+        const pick = wantSplit ? 'routeSplit' : pool[Math.floor(Math.random() * pool.length)];
 
-        if (pick === 'vaultTerrace') {
+        if (pick === 'routeSplit') {
+            // Seamless fork: left gate vs right gate biomes. Your lateral
+            // position at the decide line picks the next biome. Two divider
+            // flavors alternate: concrete blocks or a shoot-out glass wall.
+            const [leftBiome, rightBiome] = pickBiomePair();
+            try { gfxEnsureBiome(leftBiome); gfxEnsureBiome(rightBiome); } catch (_) {}
+            const len = 44;
+            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
+            if (Math.random() < 0.45) {
+                for (let z = nextChunkZ + 8; z < nextChunkZ + 34; z += 8.5) {
+                    makeWindowPane(chunk, 1, z, currentRoofY);
+                }
+            } else {
+                for (let z = nextChunkZ + 8; z < nextChunkZ + 34; z += 8.5) {
+                    makeMonolithBlock(chunk, 1, z, currentRoofY, 2.6, 2.0);
+                }
+            }
+            const gateZ = nextChunkZ + 10;
+            for (const [side, biome] of [[-1, leftBiome], [1, rightBiome]]) {
+                const gx = side * laneWidth;
+                const trimMat = mats[(BIOME_INFO[biome] || BIOME_INFO.roof).trim] || mats.cyanGlow;
+                for (const px of [-1, 1]) {
+                    const post = B.MeshBuilder.CreateBox('gatePost', { width: 0.3, height: 3.4, depth: 0.3 }, scene);
+                    post.position.set(gx + px * 1.5, currentRoofY + 1.7, gateZ);
+                    post.material = trimMat;
+                    post.isPickable = false;
+                    chunk.meshes.push(post);
+                }
+                const beam = B.MeshBuilder.CreateBox('gateBeam', { width: 3.2, height: 0.35, depth: 0.35 }, scene);
+                beam.position.set(gx, currentRoofY + 3.5, gateZ);
+                try {
+                    const gsub = (((BIOME_INFO[biome] || {}).subs) || [])[((chunkIndex % 3) + 3) % 3] || '';
+                    beam.material = gfxGateMat(biome, gsub);
+                    if (!gfxLoadedBiomes[biome]) {
+                        if (pendingGateMeshes.length > 80) pendingGateMeshes.shift();
+                        pendingGateMeshes.push({ mesh: beam, biome, sub: gsub });
+                    }
+                } catch (_) { beam.material = trimMat; }
+                beam.isPickable = false;
+                chunk.meshes.push(beam);
+                makeCollectible(chunk, side < 0 ? 0 : 2, currentRoofY + 1.0, gateZ + 4, 'coin');
+                makeCollectible(chunk, side < 0 ? 0 : 2, currentRoofY + 1.0, gateZ + 8, 'coin');
+            }
+            splitActive = { decideZ: nextChunkZ + 38, leftBiome, rightBiome };
+            chunksSinceSplit = 0;
+            nextChunkZ += len + (maxSafeJumpGap * 0.72);
+        } else if (pick === 'vaultTerrace') {
             const len = 36 + Math.random() * 8;
             makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
             makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 10, currentRoofY);
@@ -1048,7 +2899,14 @@ function spawnNextChunk(forStartFlythrough = false) {
             const openLane = (blockLane + 1 + Math.floor(Math.random() * 2)) % 3;
             makeCollectible(chunk, openLane, currentRoofY + 1.0, nextChunkZ + 21, 'coin');
             makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 30, currentRoofY);
-            if (Math.random() < 0.25) makeCollectible(chunk, 1, currentRoofY + 1.5, nextChunkZ + 30, 'shield');
+            makeBlastBarrel(chunk, openLane, nextChunkZ + 19, currentRoofY);
+            if (Math.random() < 0.28) spawnTempPowerup(chunk, 1, currentRoofY + 1.5, nextChunkZ + 30);
+            if (!forStartFlythrough && Math.random() < 0.55) {
+                makeEnemyDrone(chunk, (blockLane + 2) % 3, currentRoofY, nextChunkZ + 16);
+            }
+            if (!forStartFlythrough && Math.random() < 0.4) {
+                spawnWeaponPickup(chunk, openLane, currentRoofY + 1.25, nextChunkZ + 25);
+            }
             nextChunkZ += len + (maxSafeJumpGap * (0.72 + Math.random() * 0.22));
         } else if (pick === 'slideDeck') {
             const len = 34 + Math.random() * 8;
@@ -1057,9 +2915,13 @@ function spawnNextChunk(forStartFlythrough = false) {
             makeCollectible(chunk, 1, currentRoofY + 0.65, nextChunkZ + 11, 'coin');
             makeCollectible(chunk, 1, currentRoofY + 0.65, nextChunkZ + 15, 'coin');
             const laneA = Math.floor(Math.random() * 3);
-            makeMonolithBlock(chunk, laneA, nextChunkZ + 23, currentRoofY, 2.6, 2.0);
+            makeLadder(chunk, laneA, nextChunkZ + 22, currentRoofY);
+            makeBlastBarrel(chunk, (laneA + 1) % 3, nextChunkZ + 22, currentRoofY);
             makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 30, currentRoofY);
-            if (Math.random() < 0.28) makeCollectible(chunk, (laneA + 1) % 3, currentRoofY + 0.9, nextChunkZ + 23, 'focus');
+            if (Math.random() < 0.32) spawnTempPowerup(chunk, (laneA + 1) % 3, currentRoofY + 0.9, nextChunkZ + 23);
+            if (!forStartFlythrough && Math.random() < 0.5) {
+                makeEnemyDrone(chunk, (laneA + 2) % 3, currentRoofY, nextChunkZ + 17);
+            }
             nextChunkZ += len + (maxSafeJumpGap * (0.75 + Math.random() * 0.2));
         } else if (pick === 'wallSingle') {
             const side = Math.random() < 0.5 ? -1 : 1;
@@ -1108,7 +2970,11 @@ function spawnNextChunk(forStartFlythrough = false) {
             const lowerLen = 26;
             makeRoofBuilding(chunk, 0, totalTrackWidth, lowerStart, lowerStart + lowerLen, nextY, { redEdge: true });
             makeCollectible(chunk, 1, currentRoofY + 2.8, nextChunkZ + upperLen + springGap * 0.35, 'coin');
-            makeCollectible(chunk, 1, nextY + 1.0, lowerStart + 10, Math.random() < 0.4 ? 'shield' : 'coin');
+            if (Math.random() < 0.55) spawnTempPowerup(chunk, 1, nextY + 1.0, lowerStart + 10);
+            else makeCollectible(chunk, 1, nextY + 1.0, lowerStart + 10, 'coin');
+            if (!forStartFlythrough && Math.random() < 0.45) {
+                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), nextY, lowerStart + 16);
+            }
             currentRoofY = nextY;
             nextChunkZ = lowerStart + lowerLen + (maxSafeJumpGap * 0.75);
         } else if (pick === 'skyBeam') {
@@ -1126,6 +2992,54 @@ function spawnNextChunk(forStartFlythrough = false) {
             const exitZ = beamStart + beamLen + 4.5;
             makeRoofBuilding(chunk, 0, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true });
             nextChunkZ = exitZ + exitLen + (maxSafeJumpGap * 0.72);
+        } else if (pick === 'weaveBlocks') {
+            // Alley Weave: staggered monoliths force jump-left / jump-right routing
+            const len = 40 + Math.random() * 6;
+            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
+            const order = Math.random() < 0.5 ? [0, 2, 1, 0] : [2, 0, 1, 2];
+            order.forEach((lane, i) => {
+                makeMonolithBlock(chunk, lane, nextChunkZ + 9 + i * 8, currentRoofY, 2.3 + diff * 0.7, 2.0);
+                const openLane = (lane + 1 + (i % 2)) % 3;
+                makeCollectible(chunk, openLane, currentRoofY + 1.0, nextChunkZ + 9 + i * 8, 'coin');
+            });
+            if (!forStartFlythrough && Math.random() < 0.5 + diff * 0.3) {
+                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), currentRoofY, nextChunkZ + 20);
+            }
+            if (Math.random() < 0.4) spawnTempPowerup(chunk, 1, currentRoofY + 1.4, nextChunkZ + len - 6);
+            nextChunkZ += len + (maxSafeJumpGap * (0.7 + Math.random() * 0.2));
+        } else if (pick === 'vrSlalom') {
+            // VR Slalom: glass beams offset left/right — leap sideways between them
+            const entryLen = 12;
+            const exitLen = 14;
+            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true });
+            const lanes = Math.random() < 0.5 ? [0, 2, 1] : [2, 0, 1];
+            let z = nextChunkZ + entryLen + 4;
+            for (const lane of lanes) {
+                const beamX = (lane - 1) * laneWidth;
+                makeRoofBuilding(chunk, beamX, 2.5, z, z + 13, currentRoofY + 0.15, { isBeam: true });
+                makeCollectible(chunk, lane, currentRoofY + 1.1, z + 6.5, 'coin');
+                z += 13 + 4.5;
+            }
+            makeRoofBuilding(chunk, 0, totalTrackWidth, z, z + exitLen, currentRoofY, { redEdge: true });
+            if (!forStartFlythrough && Math.random() < 0.55 + diff * 0.25) {
+                makeEnemyDrone(chunk, lanes[1], currentRoofY, nextChunkZ + entryLen + 12);
+            }
+            nextChunkZ = z + exitLen + (maxSafeJumpGap * 0.7);
+        } else if (pick === 'glassRow') {
+            // Glass Corridor: full-width window walls — gun cracks your lane, or barge through slowed
+            const len = 34 + Math.random() * 6;
+            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
+            const rows = 2 + (diff > 0.5 ? 1 : 0);
+            for (let r = 0; r < rows; r++) {
+                const wz = nextChunkZ + 11 + r * 10;
+                for (let l = 0; l < 3; l++) makeWindowPane(chunk, l, wz, currentRoofY);
+                makeCollectible(chunk, 1, currentRoofY + 2.6, wz, 'coin');
+            }
+            if (!forStartFlythrough && Math.random() < 0.5 + diff * 0.3) {
+                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), currentRoofY, nextChunkZ + 16);
+            }
+            if (Math.random() < 0.45) spawnWeaponPickup(chunk, 1, currentRoofY + 1.3, nextChunkZ + len - 5);
+            nextChunkZ += len + (maxSafeJumpGap * 0.72);
         } else {
             // Flow Gauntlet: Vault -> Slide -> Dual Monolith -> Springboard Boost
             const len = 46;
@@ -1138,26 +3052,56 @@ function spawnNextChunk(forStartFlythrough = false) {
                 else makeCollectible(chunk, l, currentRoofY + 1.0, nextChunkZ + 31, 'coin');
             }
             makeSpringboard(chunk, 0, 4.0, nextChunkZ + len - 2.0, currentRoofY);
+            if (!forStartFlythrough && Math.random() < 0.7) {
+                makeEnemyDrone(chunk, openLane, currentRoofY, nextChunkZ + 26);
+            }
+            if (!forStartFlythrough && Math.random() < 0.55) {
+                spawnWeaponPickup(chunk, openLane, currentRoofY + 1.35, nextChunkZ + 35);
+            } else if (Math.random() < 0.35) {
+                spawnTempPowerup(chunk, openLane, currentRoofY + 1.3, nextChunkZ + 38);
+            }
             // Slight upward climb back toward 0 when low
             if (currentRoofY < 0) currentRoofY = Math.min(4, currentRoofY + 1.8);
             nextChunkZ += len + springGap * 0.74;
         }
     }
 
+    // District side dressing across the whole chunk span (cheap shared materials)
+    try {
+        makeSideDressing(chunk, district, chunk.zStart, nextChunkZ, currentRoofY);
+    } catch (_) { /* dressing is cosmetic; never break the run line */ }
+
     chunk.zEnd = nextChunkZ;
     chunks.push(chunk);
     chunkIndex++;
+    if (chunkIndex > 1) chunksSinceSplit++;
+}
+
+function clearProjectilePool(pool) {
+    for (const b of pool) {
+        if (b.mesh) b.mesh.dispose(false, false);
+    }
+    pool.length = 0;
 }
 
 function clearAllChunks() {
     for (const chunk of chunks) {
         for (const m of chunk.meshes) {
-            m.dispose(false, false);
+            if (m && !m.isDisposed?.()) m.dispose(false, false);
         }
     }
     chunks = [];
     for (const sp of activeSparks) sp.mesh.dispose(false, false);
     activeSparks = [];
+    clearProjectilePool(playerBullets);
+    clearProjectilePool(enemyBullets);
+    priorityEnemy = null;
+    manualTarget = null;
+    blastWarning = 0;
+    blastLightTime = 0;
+    blastLight?.setEnabled(false);
+    for (const ring of blastRings) ring.mesh.dispose(false, false);
+    blastRings.length = 0;
 }
 
 function maintainWorldChunks(refZ, forStartFlythrough = false) {
@@ -1178,6 +3122,8 @@ function maintainWorldChunks(refZ, forStartFlythrough = false) {
 const keys = {};
 let touchSX = 0;
 let touchSY = 0;
+let touchClientX = 0;
+let touchClientY = 0;
 let steeringTouch = null;
 let steeringDragged = false;
 
@@ -1185,27 +3131,807 @@ function moveLane(dir) {
     const minX = laneWidth * 0.5 - player.width * 0.5;
     const maxX = (laneCount - 0.5) * laneWidth - player.width * 0.5;
     if (dir < 0) {
-        player.x = Math.max(minX, player.x - laneWidth);
+        player.x = Math.max(minX, player.x - laneWidth * 0.92);
     } else {
-        player.x = Math.min(maxX, player.x + laneWidth);
+        player.x = Math.min(maxX, player.x + laneWidth * 0.92);
     }
+    player.animStrafeLean = dir * 0.22;
+    player.vxBoost += dir * 1.8;
     playSound(440, 0.045, 'sine', 0.045);
 }
 
 function triggerJumpInput() {
-    player.jumpBuffer = 0.16;
+    player.jumpBuffer = 0.2;
 }
 
 function triggerSlideInput() {
-    player.slideBuffer = 0.18;
-    if (player.grounded && player.moveState === 'run') {
+    if (player.ladder || player.moveState === 'vault' || player.moveState === 'roll') return;
+    player.slideBuffer = 0.22;
+    if (player.moveState === 'air' && player.vy > 0 && !player.coil) {
+        player.coil = true;
+        player.slideBuffer = 0;
+        sfxJump();
+        return;
+    }
+    if (player.grounded && (player.moveState === 'run' || player.moveState === 'slide')) {
         startSlide();
     } else if (!player.grounded && player.moveState === 'wallrun') {
-        // Release from wall-run cleanly
         player.moveState = 'air';
-        player.wallCooldown = 0.35;
+        player.wallCooldown = 0.28;
         player.wallSide = 0;
+        player.animSlideKick = 0.35;
+    } else if (!player.grounded) {
+        // Swipe down mid-air: fast-fall slam to stick landings and dive under ducts
+        player.vy = Math.min(player.vy, -19);
+        player.slideBuffer = 0.3;
+        player.animSlideKick = Math.max(player.animSlideKick, 0.5);
+        player.animFovPunch = Math.max(player.animFovPunch, 0.06);
     }
+}
+
+function applyDamage(reason) {
+    if (window.gameDebug?.godMode) return false;
+    if (player.iFrames > 0) return false;
+    if (player.shield) {
+        player.shield = false;
+        player.shieldTimer = 0;
+        player.iFrames = 0.55;
+        player.shakeTimer = 0.2;
+        player.shakeAmp = 0.07;
+        player.animHitFlash = 0.35;
+        addTrickCallout('SHIELD BREAK', 'KEPT RUNNING', '#10ff88');
+        sfxShield();
+        spawnSparkBurst(player.renderX, player.y + 1.0, player.z + 0.4, 'emerald', 14);
+        return false;
+    }
+
+    player.lives = Math.max(0, player.lives - 1);
+    player.damageSlow = Math.max(player.damageSlow, 1.35);
+    player.iFrames = 1.05;
+    player.forwardSpeed *= 0.62;
+    player.speedBurst = 0;
+    player.flow = Math.max(0, player.flow - 18);
+    player.shakeTimer = 0.32;
+    player.shakeAmp = 0.11;
+    player.animHitFlash = 0.55;
+    player.animFovPunch = -0.12;
+    sfxHit();
+    spawnSparkBurst(player.renderX, player.y + 1.0, player.z + 0.5, 'red', 12);
+    addTrickCallout('HIT', `${player.lives} LIFE${player.lives === 1 ? '' : 'S'} LEFT`, '#ff3d63');
+
+    if (player.lives <= 0) {
+        deathReason = reason || 'WIPEOUT';
+        sfxCrash();
+        gameOver();
+        return true;
+    }
+    return false;
+}
+
+// Slowdown without life loss: clips, grazes, late ducks and glass barges cost
+// speed and Flow instead of lives. Only full slams, enemy fire and void falls wound.
+function applySlowdown(x, strength, label, sub) {
+    player.damageSlow = Math.max(player.damageSlow, strength);
+    player.forwardSpeed *= strength >= 1 ? 0.82 : 0.9;
+    player.speedBurst = 0;
+    player.flow = Math.max(0, player.flow - 8);
+    player.shakeTimer = Math.max(player.shakeTimer, 0.16);
+    player.shakeAmp = Math.max(player.shakeAmp, 0.05);
+    player.animFovPunch = Math.max(player.animFovPunch, -0.06);
+    player.animHitFlash = Math.max(player.animHitFlash, 0.2);
+    sfxHit();
+    spawnSparkBurst(x, player.y + 1.0, player.z + 0.5, 'cyan', 8);
+    if (label) addTrickCallout(label, sub || 'SLOWED DOWN', '#ffd166');
+}
+
+function upgradeMaxLives() {
+    if (maxLives >= 5) {
+        player.lives = Math.min(player.maxLives, player.lives + 1);
+        addTrickCallout('LIFE BOOST', '+1 LIFE', '#ff5a7a');
+        return;
+    }
+    maxLives = Math.min(5, maxLives + 1);
+    neonWriteRecord('neonVoidRunnerMaxLives', maxLives);
+    player.maxLives = maxLives;
+    player.lives = Math.min(maxLives, player.lives + 1);
+    addTrickCallout('LIFE UPGRADE', `MAX ${maxLives}/5`, '#ff5a7a');
+}
+
+function upgradeGun() {
+    if (gunLevel >= 5) {
+        bonusScore += 80 * player.flowMult;
+        addTrickCallout('OVERCHARGE', `+${80 * player.flowMult}m`, '#fbbf24');
+        return;
+    }
+    gunLevel = Math.min(5, gunLevel + 1);
+    neonWriteRecord('neonVoidRunnerGunLevel', gunLevel);
+    player.gunRecoil = 0.2;
+    player.animFovPunch = 0.06;
+    addTrickCallout('GUN UPGRADE', `LV ${gunLevel}/5`, '#fbbf24');
+}
+
+function equipWeapon(weaponId, fromPickup = true) {
+    const w = getWeaponDef(weaponId);
+    player.weaponId = w.id;
+    player.weaponAmmo = w.ammo;
+    player.weaponSpin = 0;
+    player.gunCooldown = 0.08;
+    player.gunRecoil = 0.28;
+    player.animFovPunch = 0.07;
+    player.weaponSwap = 1;
+    rebuildGunVisual(w.id);
+    if (fromPickup) {
+        const ammoLabel = Number.isFinite(w.ammo) ? `${w.ammo} RDS` : 'INF';
+        addTrickCallout(w.name, ammoLabel, w.color);
+        sfxPowerup();
+        playSound(w.pitch, 0.12, 'triangle', 0.07, w.pitch * 1.4);
+    }
+}
+
+function revertToPistol() {
+    equipWeapon('pistol', false);
+    addTrickCallout('PULSE PISTOL', 'REARMED', '#00f5ff');
+}
+
+function collectPowerup(type, weaponId = null) {
+    if (type === 'weapon' || (typeof type === 'string' && type.startsWith('wpn_'))) {
+        const id = weaponId || (type.startsWith('wpn_') ? type.slice(4) : 'smg');
+        equipWeapon(id, true);
+        return;
+    }
+    sfxPowerup();
+    if (type === 'coin') {
+        bonusScore += 50 * player.flowMult;
+        addFlow(8);
+        addTrickCallout('DATA SHARD', `+${50 * player.flowMult}m`, '#fde047');
+        sfxShard(player.flowMult);
+    } else if (type === 'shield') {
+        player.shield = true;
+        player.shieldTimer = 420;
+        addTrickCallout('SHIELD BUBBLE', 'ABSORBS 1 HIT', '#10ff88');
+        sfxShield();
+    } else if (type === 'focus') {
+        player.focus = 100;
+        player.slowMoTimer = 1.55;
+        addTrickCallout('FOCUS CORE', 'SLOW-MO RECHARGED', '#00f5ff');
+        sfxFocus(true);
+    } else if (type === 'lowgrav') {
+        player.lowGravTimer = 8.5;
+        addTrickCallout('LOW GRAVITY', '8.5s FLOAT', '#a78bfa');
+    } else if (type === 'doublejump') {
+        player.doubleJumpTimer = 10;
+        player.airJumpsLeft = player.grounded ? 1 : Math.max(player.airJumpsLeft, 1);
+        addTrickCallout('DOUBLE JUMP', '10s AIR KICK', '#34d399');
+    } else if (type === 'lifeup') {
+        upgradeMaxLives();
+    } else if (type === 'gunup') {
+        upgradeGun();
+    } else if (type === 'accup') {
+        upgradeStatMax('accel');
+    } else if (type === 'spdup') {
+        upgradeStatMax('speed');
+    } else if (type === 'jmpup') {
+        upgradeStatMax('jump');
+    }
+}
+
+// Permanent stat upgrade: raises the persisted max; if the active level was
+// already maxed it follows up, otherwise the player's chosen level is kept.
+function upgradeStatMax(key) {
+    const st = statUp[key];
+    if (!st) return;
+    const def = STAT_DEFS.find((d) => d.key === key);
+    const label = def ? def.name : key.toUpperCase();
+    const color = def ? def.color : '#ffffff';
+    if (st.max >= 5) {
+        bonusScore += 80 * player.flowMult;
+        addTrickCallout(label + ' MAXED', `+${80 * player.flowMult}m`, color);
+        return;
+    }
+    const wasMaxed = st.lvl >= st.max;
+    st.max = Math.min(5, st.max + 1);
+    neonWriteRecord('neonVoidRunner' + key + 'Max', st.max);
+    if (wasMaxed) {
+        st.lvl = st.max;
+        neonWriteRecord('neonVoidRunner' + key + 'Lvl', st.lvl);
+    }
+    addTrickCallout(label + ' UP', `MAX ${st.max}/5 · ON ${st.lvl}/5`, color);
+    sfxPowerup();
+    refreshStatPanels();
+}
+
+function gunStats() {
+    const w = activeWeapon();
+    const lvl = Math.max(0, gunLevel - 1);
+    let fireRate = Math.max(0.035, w.fireRate * (1 - lvl * 0.06));
+    if (w.spinUp) {
+        // Minigun ramps from sluggish to shredding while held on target
+        fireRate = Math.max(0.035, fireRate * (1.55 - Math.min(1, player.weaponSpin) * 0.85));
+    }
+    return {
+        fireRate,
+        damage: w.damage * (1 + lvl * 0.18),
+        pellets: w.pellets,
+        spread: Math.max(0.01, w.spread * (1 - lvl * 0.05)),
+        speed: w.speed + lvl * 3,
+        life: w.life,
+        recoil: w.recoil,
+        flash: w.flash,
+        projectile: w.projectile,
+        gravity: w.gravity || 0,
+        explosive: w.explosive,
+        homing: w.homing,
+        weapon: w
+    };
+}
+
+function listLiveEnemies() {
+    const list = [];
+    for (const chunk of chunks) {
+        if (!chunk.enemies) continue;
+        for (const en of chunk.enemies) {
+            if (en.alive) list.push(en);
+        }
+    }
+    return list;
+}
+
+function listBlastProps() {
+    const props = [];
+    for (const chunk of chunks) {
+        for (const barrel of chunk.blastProps) {
+            if (barrel.alive) props.push(barrel);
+        }
+        for (const obstacle of chunk.obstacles) {
+            if (obstacle.breakable?.alive) {
+                obstacle.breakable.obstacle = obstacle;
+                props.push(obstacle.breakable);
+            }
+        }
+    }
+    return props;
+}
+
+function blastWouldReachRunner(center, radius, travel = 0) {
+    const margin = radius + 1.15;
+    const futureZ = player.z + player.forwardSpeed * travel;
+    const x = center.x - player.renderX;
+    const y = center.y - (player.y + 0.9);
+    const z = center.z - Math.max(player.z, Math.min(futureZ, center.z));
+    return x * x + y * y + z * z <= margin * margin;
+}
+
+function pickAutoTarget() {
+    if (priorityEnemy && priorityEnemy.alive) {
+        const dz = priorityEnemy.z - player.z;
+        if (dz > 1.5 && dz < 42) return priorityEnemy;
+    }
+    let best = null;
+    let bestScore = Infinity;
+    for (const en of listLiveEnemies()) {
+        const dz = en.z - player.z;
+        if (dz < 1.5 || dz > 38) continue;
+        const dx = Math.abs(en.x - player.renderX);
+        const score = dz + dx * 0.55;
+        if (score < bestScore) {
+            bestScore = score;
+            best = en;
+        }
+    }
+    // Auto-fire also cracks glass panes sitting in the run path ahead
+    for (const w of listLiveWindows()) {
+        const dz = w.z - player.z;
+        if (dz < 4 || dz > 34) continue;
+        const dx = Math.abs(w.x - player.renderX);
+        if (dx > 2.2) continue;
+        const score = dz * 0.8 + dx * 0.55;
+        if (score < bestScore) {
+            bestScore = score;
+            best = w;
+        }
+    }
+    return best;
+}
+
+function setPriorityEnemy(en) {
+    if (priorityEnemy && priorityEnemy !== en) priorityEnemy.priority = false;
+    priorityEnemy = en;
+    if (en) {
+        en.priority = true;
+        addTrickCallout('TARGET LOCK', 'PRIORITY FIRE', '#ff1744');
+        playSound(760, 0.08, 'sine', 0.05);
+    }
+}
+
+function tryPrioritizeAtScreen(clientX, clientY) {
+    if (!scene || !camera || gameState !== 'playing') return false;
+    const targets = [...listLiveEnemies(), ...listBlastProps().filter(prop =>
+        prop.kind === 'barrel' || activeWeapon().explosive > 0)];
+    let best = null;
+    let bestScore = 1;
+    const rect = canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const transform = scene.getTransformMatrix();
+    for (const target of targets) {
+        const dz = target.z - player.z;
+        if (dz <= 0.9 || dz >= 42) continue;
+        const projected = B.Vector3.TransformCoordinates(new B.Vector3(target.x, target.y, target.z), transform);
+        if (projected.z < 0 || projected.z > 1) continue;
+        const dx = (projected.x + 1) * rect.width * 0.5 - sx;
+        const dy = (1 - projected.y) * rect.height * 0.5 - sy;
+        const hitSize = Math.min(68, Math.max(20, rect.height * (target.radius || 0.52) / dz));
+        const score = Math.hypot(dx, dy) / hitSize;
+        if (score < bestScore) {
+            bestScore = score;
+            best = target;
+        }
+    }
+    if (best?.kind === 'barrel' || best?.kind === 'scenery') {
+        manualTarget = best;
+        return true;
+    }
+    if (best) {
+        manualTarget = null;
+        setPriorityEnemy(best);
+        return true;
+    }
+    return false;
+}
+
+function createPlayerProjectile(origin, dir, stats, homingTarget, explicitBarrel) {
+    const micro = stats.projectile === 'microMissile';
+    const mega = stats.weapon.id === 'megaMissile';
+    const isRocket = micro || stats.projectile === 'rocket' || stats.projectile === 'missile';
+    const isPellet = stats.projectile === 'pellet';
+    let mesh;
+    if (stats.projectile === 'grenade') {
+        mesh = B.MeshBuilder.CreateSphere('pGrenade', { diameter: 0.28, segments: 8 }, scene);
+        mesh.material = mats.barrelBand;
+    } else if (isRocket) {
+        mesh = B.MeshBuilder.CreateCylinder('pRocket', { diameter: micro ? 0.085 : mega ? 0.32 : 0.22, height: micro ? 0.29 : mega ? 0.86 : 0.55, tessellation: micro ? 5 : 8 }, scene);
+        mesh.rotation.x = Math.PI * 0.5;
+        mesh.material = mega ? mats.barrelBand : stats.projectile === 'rocket' ? mats.redGlow : mats.lowgrav;
+    } else if (isPellet) {
+        mesh = B.MeshBuilder.CreateSphere('pPellet', { diameter: 0.12, segments: 5 }, scene);
+        mesh.material = mats.enemyCore;
+    } else if (stats.projectile === 'slug') {
+        mesh = B.MeshBuilder.CreateBox('pSlug', { width: 0.1, height: 0.1, depth: 0.5 }, scene);
+        mesh.material = mats.gunup;
+    } else {
+        mesh = B.MeshBuilder.CreateBox('pBullet', { width: 0.08, height: 0.08, depth: 0.75 }, scene);
+        mesh.material = mats.bullet;
+    }
+    mesh.position.copyFrom(origin);
+    mesh.isPickable = false;
+    playerBullets.push({
+        mesh,
+        vx: dir.x * stats.speed,
+        vy: dir.y * stats.speed,
+        vz: dir.z * stats.speed + player.forwardSpeed * 0.28,
+        life: stats.life,
+        damage: stats.damage,
+        explosive: stats.explosive || 0,
+        homing: stats.homing || 0,
+        homingTarget: homingTarget || null,
+        trailTimer: 0,
+        explicitBarrel,
+        traversalShot: player.moveState === 'vault' || player.moveState === 'wallrun' || player.moveState === 'slide',
+        gravity: stats.gravity,
+        micro,
+        radius: isRocket ? 0.55 : (isPellet ? 0.28 : 0.4)
+    });
+}
+
+function spawnPlayerBullet(target) {
+    if (!scene || !target) return;
+    const stats = gunStats();
+    if (Number.isFinite(player.weaponAmmo) && player.weaponAmmo <= 0) {
+        revertToPistol();
+        return;
+    }
+
+    const origin = new B.Vector3(
+        player.renderX + 0.18 + player.animAimYaw * 0.4,
+        player.y + player.eyeHeight - 0.12,
+        player.z + 0.65
+    );
+    const travel = Math.max(0, (target.z - origin.z) / stats.speed);
+    const blastRadius = Math.max(stats.explosive, target.kind === 'barrel' ? BARREL_BLAST : 0);
+    const blocked = blastRadius > 0 && blastWouldReachRunner(target, blastRadius, travel + 0.06);
+    const unsafeProp = stats.explosive > 0 && listBlastProps().some(prop => {
+        const dz = prop.z - origin.z;
+        if (prop.kind !== 'scenery' || dz <= 0 || prop.z > target.z) return false;
+        const fraction = dz / Math.max(0.01, target.z - origin.z);
+        const x = origin.x + (target.x - origin.x) * fraction;
+        const y = origin.y + (target.y - origin.y) * fraction;
+        return Math.hypot(prop.x - x, prop.y - y) <= prop.radius + 0.55 &&
+            blastWouldReachRunner(prop, stats.explosive + prop.radius, dz / stats.speed + 0.06);
+    });
+    if (blocked || unsafeProp) {
+        if (blastWarning <= 0) playSound(180, 0.09, 'triangle', 0.045, 105);
+        blastWarning = 0.34;
+        return false;
+    }
+
+    const loft = 0.5 * stats.gravity * travel * travel;
+    const dest = new B.Vector3(target.x, target.y + loft, target.z);
+    const baseDir = dest.subtract(origin).normalize();
+    const fanTargets = stats.homing > 0 && stats.pellets > 1 && !target.kind
+        ? listLiveEnemies().filter(enemy => {
+            const dz = enemy.z - origin.z;
+            return dz > 0 && dz < stats.speed * stats.life &&
+                !blastWouldReachRunner(enemy, stats.explosive, dz / stats.speed + 0.06);
+        }) : [];
+
+    for (let p = 0; p < stats.pellets; p++) {
+        const dir = baseDir.clone();
+        dir.x += (Math.random() - 0.5) * stats.spread;
+        dir.y += (Math.random() - 0.5) * stats.spread * 0.65;
+        dir.z += (Math.random() - 0.5) * stats.spread * 0.25;
+        if (stats.projectile === 'microMissile') {
+            const angle = p * Math.PI * 2 / stats.pellets;
+            dir.x += Math.cos(angle) * 0.19;
+            dir.y += Math.sin(angle) * 0.14;
+        }
+        dir.normalize();
+        let home = target;
+        if (fanTargets.length) home = fanTargets[p % fanTargets.length];
+        createPlayerProjectile(origin, dir, stats, home, target.kind === 'barrel' ? target : null);
+    }
+
+    if (Number.isFinite(player.weaponAmmo)) {
+        player.weaponAmmo = Math.max(0, player.weaponAmmo - 1);
+        if (player.weaponAmmo <= 0) {
+            // Finish this volley, then drop back to pistol next shot
+            player.gunCooldown = Math.max(player.gunCooldown, 0.2);
+        }
+    }
+
+    player.gunRecoil = Math.min(stats.recoil * 1.55, player.gunRecoil * 0.5 + stats.recoil);
+    player.muzzleFlash = Math.min(0.05, stats.flash);
+    player.animFovPunch = Math.max(player.animFovPunch, stats.recoil * 0.12);
+    if (stats.weapon.style === 'revolver') gunRotorAngle += Math.PI / 3;
+    if (stats.weapon.spinUp) player.weaponSpin = Math.min(1.2, player.weaponSpin + 0.12);
+    sfxGun(stats.weapon);
+    return true;
+}
+
+function destroyBlastProp(prop) {
+    prop.alive = false;
+    for (const part of prop.parts) part.setEnabled(false);
+    if (prop.obstacle) {
+        prop.obstacle.cleared = true;
+        prop.obstacle.yTop = prop.floor;
+    }
+    spawnSparkBurst(prop.x, prop.y, prop.z, 'spark', perfTier >= 2 ? 8 : 17,
+        { size: 0.27, spread: 0.85, speed: 2.2, life: 2.5, grav: 24,
+            bounceY: prop.floor + 0.12, material: prop.kind === 'barrel' ? mats.barrel : mats.obstacle });
+}
+
+function detonateBlast(center, radius, damage, barrel = null, micro = false) {
+    // Recheck in-flight changes such as a speed pickup or an unexpected impact.
+    if (blastWouldReachRunner(center, radius)) {
+        blastWarning = 0.34;
+        spawnSparkBurst(center.x, center.y, center.z, 'white', 4, { size: 0.07 });
+        return false;
+    }
+    if (barrel) destroyBlastProp(barrel);
+    if (!micro && !reducedMotion && blastLight) {
+        blastLight.position.set(center.x, center.y, center.z);
+        blastLightTime = 0.22;
+        const ring = B.MeshBuilder.CreateTorus('blastShockwave',
+            { diameter: 1, thickness: 0.027, tessellation: 32 }, scene);
+        ring.position.set(center.x, center.y - 0.12, center.z);
+        ring.material = mats.blastRing;
+        ring.isPickable = false;
+        blastRings.push({ mesh: ring, radius, age: 0 });
+    }
+    const blastScale = Math.max(1, radius / 5);
+    if (micro) {
+        spawnSparkBurst(center.x, center.y, center.z, 'spark', 4,
+            { size: 0.1, speed: 0.9, life: 0.48, grav: 7 });
+    } else {
+        spawnSparkBurst(center.x, center.y, center.z, 'spark', perfTier >= 2 ? 12 : 25,
+            { size: 0.22 * blastScale, speed: 2.5 * blastScale, life: 1, grav: 8 });
+        spawnSparkBurst(center.x, center.y, center.z, 'white', 8,
+            { size: 0.18, speed: 1.5, life: 0.52, grav: 2 });
+        spawnSparkBurst(center.x, center.y, center.z, 'red', 10,
+            { size: 0.28, speed: 1.25, life: 1.2, grav: 3 });
+        playNoiseBurst(0.23, 340, 0.8, 0.14, 'lowpass');
+        playSound(93, 0.3, 'triangle', 0.09, 34);
+        player.animFovPunch = Math.max(player.animFovPunch, 0.075 * blastScale);
+    }
+    const distanceTo = (target) => Math.hypot(target.x - center.x, target.y - center.y, target.z - center.z);
+    for (const enemy of listLiveEnemies()) {
+        const distance = distanceTo(enemy);
+        if (distance >= radius) continue;
+        enemy.hp -= damage * (1.55 - distance / radius);
+        enemy.hitFlash = 0.22;
+        if (enemy.hp <= 0) killEnemy(enemy);
+    }
+    for (const window of listLiveWindows()) {
+        if (distanceTo(window) >= radius + 0.6) continue;
+        window.hp -= damage;
+        if (window.hp <= 0) shatterWindow(window, true);
+    }
+    for (const prop of listBlastProps()) {
+        if (distanceTo(prop) >= radius + prop.radius * 0.4) continue;
+        if (prop.kind === 'scenery') destroyBlastProp(prop);
+    }
+    return true;
+}
+
+function spawnEnemyBullet(en) {
+    if (!scene) return;
+    const origin = new B.Vector3(en.x, en.y, en.z);
+    const dest = new B.Vector3(player.renderX, player.y + 1.1, player.z + 0.2);
+    const dir = dest.subtract(origin).normalize();
+    const speed = 16 + Math.min(10, distance * 0.004);
+    const mesh = B.MeshBuilder.CreateSphere('eBullet', { diameter: 0.28, segments: 6 }, scene);
+    mesh.position.copyFrom(origin);
+    mesh.material = mats.enemyBullet;
+    mesh.isPickable = false;
+    enemyBullets.push({
+        mesh,
+        vx: dir.x * speed,
+        vy: dir.y * speed * 0.85,
+        vz: dir.z * speed,
+        life: 2.4
+    });
+    sfxEnemyShot();
+}
+
+function killEnemy(en, traversalShot = false) {
+    if (!en.alive) return;
+    en.alive = false;
+    en.priority = false;
+    if (priorityEnemy === en) priorityEnemy = null;
+    if (en.root && !en.ragdoll) en.root.setEnabled(false);
+    player.tricks++;
+    addFlow(traversalShot ? 18 : 12);
+    const score = (traversalShot ? 50 : 35) * player.flowMult;
+    bonusScore += score;
+    if (traversalShot) player.speedBurst = Math.max(player.speedBurst, 2.6);
+    addTrickCallout(en.ragdoll ? 'DRONE KICK' : traversalShot ? 'TRICK SHOT' : 'DRONE DOWN', `+${score}m`, '#ff7ab8');
+    sfxEnemyKill();
+    spawnSparkBurst(en.x, en.y, en.z, 'red', 16);
+    player.animFovPunch = Math.max(player.animFovPunch, 0.04);
+}
+
+function kickDrone(enemy, lateralOffset) {
+    const side = lateralOffset < 0 ? -1 : 1;
+    enemy.ragdoll = {
+        life: 2.4, vx: side * (3 + Math.abs(lateralOffset) * 5), vy: 5.8,
+        vz: player.forwardSpeed * 0.8 + 4, spinX: 10, spinY: side * 5, spinZ: side * -7
+    };
+    player.droneKick = 0.34;
+    killEnemy(enemy, true);
+    sfxWallKick();
+}
+
+function updateDroneRagdolls(dt) {
+    for (const chunk of chunks) {
+        for (const enemy of chunk.enemies) {
+            const body = enemy.ragdoll;
+            if (!body) continue;
+            body.life -= dt;
+            if (body.life <= 0 || !enemy.root) {
+                enemy.root?.setEnabled(false);
+                enemy.ragdoll = null;
+                continue;
+            }
+            const root = enemy.root;
+            const oldY = root.position.y;
+            body.vy -= 23 * dt;
+            root.position.x += body.vx * dt;
+            root.position.y += body.vy * dt;
+            root.position.z += body.vz * dt;
+            root.rotation.x += body.spinX * dt;
+            root.rotation.y += body.spinY * dt;
+            root.rotation.z += body.spinZ * dt;
+            if (enemy.ring) enemy.ring.rotation.z += body.spinX * 1.8 * dt;
+            if (body.vy >= 0) continue;
+            const roof = findSupportingPlatform(root.position.x, root.position.z,
+                root.position.y - 0.43, oldY - 0.43);
+            if (roof && oldY >= roof.yTop + 0.43 && root.position.y <= roof.yTop + 0.43) {
+                root.position.y = roof.yTop + 0.43;
+                if (body.vy < -2.8) {
+                    spawnSparkBurst(root.position.x, roof.yTop + 0.1, root.position.z, 'spark', 5);
+                }
+                body.vy *= -0.32;
+                body.vx *= 0.64;
+                body.vz *= 0.62;
+                body.spinX *= 0.56;
+                body.spinY *= 0.56;
+                body.spinZ *= 0.56;
+            }
+        }
+    }
+}
+
+function updateCombat(dt) {
+    updateDroneRagdolls(dt);
+    // Animate / fire drones
+    for (const en of listLiveEnemies()) {
+        en.phase += dt * 3.2;
+        en.y = en.baseY + Math.sin(en.phase) * 0.28;
+        const dz = en.z - player.z;
+        if (en.root) {
+            en.root.position.y = en.y;
+            en.root.rotation.y += dt * (en.priority ? 4.5 : 2.2);
+            if (en.ring) en.ring.rotation.z += dt * 5.5;
+            // Attack telegraph: core swells and ring spins up right before firing
+            const winding = en.fireCooldown < 0.45 && dz > 2 && dz < 28;
+            if (winding && en.ring) en.ring.rotation.z += dt * 9;
+            const swell = (winding ? 0.34 + Math.sin(en.phase * 4) * 0.1 : 0) + en.hitFlash * 0.35;
+            if (en.core) en.core.scaling.setAll(1 + Math.max(0, swell));
+            if (en.hitFlash > 0) {
+                en.hitFlash = Math.max(0, en.hitFlash - dt);
+                if (en.hull) en.hull.scaling.setAll(1 + en.hitFlash * 0.35);
+            } else if (en.hull) {
+                en.hull.scaling.setAll(1);
+            }
+        }
+        const offset = en.x - toWorldX(player.x);
+        const rearReach = Math.max(0.75, player.forwardSpeed * dt);
+        if (!player.ladder && dz >= -rearReach && dz <= 0.85 && Math.abs(offset) < 0.86 &&
+            Math.abs(en.y - (player.y + 1.08)) < 1.06) {
+            kickDrone(en, offset);
+            continue;
+        }
+        if (dz > 2 && dz < 28) {
+            en.fireCooldown -= dt;
+            if (en.fireCooldown <= 0) {
+                spawnEnemyBullet(en);
+                en.fireCooldown = Math.max(0.75, 1.55 - distance * 0.0008 + Math.random() * 0.35);
+            }
+        }
+    }
+
+    // Auto-fire (ammo-limited pickups revert to pulse pistol when dry)
+    if (player.gunCooldown > 0) player.gunCooldown = Math.max(0, player.gunCooldown - dt);
+    if (Number.isFinite(player.weaponAmmo) && player.weaponAmmo <= 0 && player.weaponId !== 'pistol') {
+        revertToPistol();
+    }
+    if (manualTarget && (!manualTarget.alive || manualTarget.z <= player.z + 0.9 ||
+        (manualTarget.kind === 'scenery' && !activeWeapon().explosive))) manualTarget = null;
+    blastWarning = Math.max(0, blastWarning - dt);
+    const target = manualTarget || pickAutoTarget();
+    player.combatBrace += ((target ? 1 : 0) - player.combatBrace) * (1 - Math.exp(-18 * dt));
+    player.hitConfirm = Math.max(0, player.hitConfirm - dt);
+    if (target) {
+        const toX = target.x - player.renderX;
+        const toY = (target.y - (player.y + player.eyeHeight));
+        const toZ = Math.max(1, target.z - player.z);
+        player.animAimYaw += (Math.atan2(toX, toZ) - player.animAimYaw) * Math.min(1, 10 * dt);
+        player.animAimPitch += (Math.atan2(toY, toZ) - player.animAimPitch) * Math.min(1, 10 * dt);
+        if (player.gunCooldown <= 0 && player.moveState !== 'roll' && !player.ladder) {
+            if (spawnPlayerBullet(target)) {
+                player.gunCooldown = gunStats().fireRate * (player.focusActive ? 0.72 : 1);
+                if (manualTarget) manualTarget = null;
+            } else if (manualTarget) {
+                manualTarget = null;
+            }
+        }
+    } else {
+        player.animAimYaw *= Math.pow(0.08, dt);
+        player.animAimPitch *= Math.pow(0.08, dt);
+        player.weaponSpin = Math.max(0, player.weaponSpin - dt * 1.4);
+    }
+
+    // Player bullets / rockets / pellets
+    const shotTargets = [...listLiveEnemies(), ...listLiveWindows()];
+    const scenery = playerBullets.some(b => b.explosive > 0)
+        ? listBlastProps().filter(prop => prop.kind === 'scenery') : [];
+    for (let i = playerBullets.length - 1; i >= 0; i--) {
+        const b = playerBullets[i];
+        b.life -= dt;
+
+        if (b.homing > 0) {
+            let home = b.homingTarget && b.homingTarget.alive ? b.homingTarget : pickAutoTarget();
+            if (home && home.alive) {
+                const toX = home.x - b.mesh.position.x;
+                const toY = home.y - b.mesh.position.y;
+                const toZ = home.z - b.mesh.position.z;
+                const len = Math.max(0.001, Math.sqrt(toX * toX + toY * toY + toZ * toZ));
+                const steer = Math.min(1, b.homing * dt);
+                const spd = Math.sqrt(b.vx * b.vx + b.vy * b.vy + b.vz * b.vz) || 28;
+                b.vx = b.vx * (1 - steer) + (toX / len) * spd * steer;
+                b.vy = b.vy * (1 - steer) + (toY / len) * spd * steer;
+                b.vz = b.vz * (1 - steer) + (toZ / len) * spd * steer;
+            }
+        }
+
+        const position = b.mesh.position;
+        const dx = b.vx * dt;
+        const dy = (b.vy - b.gravity * dt * 0.5) * dt;
+        const dz = b.vz * dt;
+        b.vy -= b.gravity * dt;
+        const lengthSq = dx * dx + dy * dy + dz * dz;
+        const radiusSq = b.radius * b.radius;
+        let impact = null;
+        let impactTime = 1;
+        const candidates = b.explosive > 0 ? [...shotTargets, ...scenery] : shotTargets;
+        const explicit = b.explicitBarrel;
+        for (let i = 0; i < candidates.length + (explicit ? 1 : 0); i++) {
+            const target = i < candidates.length ? candidates[i] : explicit;
+            if (!target.alive) continue;
+            const x = target.x - position.x;
+            const y = target.y - position.y;
+            const z = target.z - position.z;
+            const t = Math.max(0, Math.min(1, (x * dx + y * dy + z * dz) / lengthSq));
+            const distanceSq = (x - dx * t) ** 2 + (y - dy * t) ** 2 + (z - dz * t) ** 2;
+            if (t <= impactTime && distanceSq < radiusSq + (target.radius ? target.radius ** 2 : target.obs ? 0.35 : 0)) {
+                impact = target;
+                impactTime = t;
+            }
+        }
+        position.x += dx * impactTime;
+        position.y += dy * impactTime;
+        position.z += dz * impactTime;
+        b.mesh.rotation.y = Math.atan2(b.vx, b.vz);
+        if (b.explosive > 0) {
+            b.mesh.rotation.z += dt * 6;
+            b.trailTimer -= dt;
+            if (b.trailTimer <= 0 && !reducedMotion) {
+                b.trailTimer = b.micro ? 0.15 : perfTier >= 2 ? 0.11 : 0.055;
+                spawnSparkBurst(position.x, position.y, position.z, b.gravity ? 'spark' : 'white', 1,
+                    { size: b.micro ? 0.064 : 0.12, speed: 0.14, life: b.micro ? 0.38 : 0.52, grav: -0.4 });
+            }
+        }
+        if (impact) {
+            player.hitConfirm = 0.14;
+            if (impact.kind === 'barrel') {
+                detonateBlast(impact, BARREL_BLAST, Math.max(7, b.damage), impact);
+            } else if (b.explosive > 0) {
+                detonateBlast(position, b.explosive, b.damage, null, b.micro);
+            } else {
+                impact.hp -= b.damage;
+                spawnSparkBurst(position.x, position.y, position.z, 'cyan', 4);
+                if (impact.obs) {
+                    if (impact.hp <= 0) shatterWindow(impact, true);
+                } else {
+                    impact.hitFlash = 0.18;
+                    if (impact.hp <= 0) killEnemy(impact, b.traversalShot);
+                }
+            }
+        }
+        if (!impact && b.life <= 0 && b.explosive > 0) detonateBlast(position, b.explosive, b.damage, null, b.micro);
+        if (impact || b.life <= 0) {
+            b.mesh.dispose(false, false);
+            playerBullets.splice(i, 1);
+        }
+    }
+
+    // Enemy bullets (dodgeable)
+    const lowProfile = player.moveState === 'slide' || player.moveState === 'roll';
+    const hitR = lowProfile ? 0.42 : 0.58;
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+        const b = enemyBullets[i];
+        b.life -= dt;
+        b.mesh.position.x += b.vx * dt;
+        b.mesh.position.y += b.vy * dt;
+        b.mesh.position.z += b.vz * dt;
+        b.mesh.rotation.x += dt * 8;
+        const dx = b.mesh.position.x - player.renderX;
+        const dy = b.mesh.position.y - (player.y + (lowProfile ? 0.45 : 1.05));
+        const dz = b.mesh.position.z - player.z;
+        const hitPlayer = dx * dx + dy * dy + dz * dz < hitR * hitR;
+        if (hitPlayer) {
+            b.mesh.dispose(false, false);
+            enemyBullets.splice(i, 1);
+            if (applyDamage('TOOK ENEMY FIRE')) return;
+            continue;
+        }
+        if (b.life <= 0 || b.mesh.position.z < player.z - 4) {
+            b.mesh.dispose(false, false);
+            enemyBullets.splice(i, 1);
+        }
+    }
+
+    player.gunRecoil *= Math.exp(-14 * dt);
+    if (player.muzzleFlash > 0) player.muzzleFlash = Math.max(0, player.muzzleFlash - dt);
 }
 
 document.addEventListener('keydown', (e) => {
@@ -1269,7 +3995,7 @@ canvas.addEventListener('mouseleave', () => {
     targetLookPitch = 0;
 });
 
-// Touch Controls — preserves exact single-lane swipe + tap halves + jump/slide vertical swipes
+// Touch Controls — swipe parkour, tap to prioritize drones, hold buttons to strafe
 canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
     if (steeringTouch !== null) return;
@@ -1280,6 +4006,8 @@ canvas.addEventListener('touchstart', (e) => {
     const rect = canvas.getBoundingClientRect();
     touchSX = touch.clientX - rect.left;
     touchSY = touch.clientY - rect.top;
+    touchClientX = touch.clientX;
+    touchClientY = touch.clientY;
 
     if (gameState === 'start') startGame();
     else if (gameState === 'gameOver') restartGame();
@@ -1296,9 +4024,9 @@ canvas.addEventListener('touchmove', (e) => {
     const dx = x - touchSX;
     const dy = y - touchSY;
 
-    if (Math.abs(dx) > 24 || Math.abs(dy) > 24) {
+    if (Math.abs(dx) > 16 || Math.abs(dy) > 16) {
         steeringDragged = true;
-        if (Math.abs(dx) > Math.abs(dy)) {
+        if (Math.abs(dx) > Math.abs(dy) * 0.85) {
             moveLane(dx > 0 ? 1 : -1);
         } else if (dy < 0) {
             triggerJumpInput();
@@ -1316,12 +4044,12 @@ canvas.addEventListener('touchend', (e) => {
     if (!touch) return;
     steeringTouch = null;
     if (gameState !== 'playing' || steeringDragged) return;
+    if (tryPrioritizeAtScreen(touch.clientX, touch.clientY)) return;
     const rect = canvas.getBoundingClientRect();
     const x = touch.clientX - rect.left;
-    const y = touch.clientY - rect.top;
-    if (Math.abs(x - touchSX) < 24 && Math.abs(y - touchSY) < 24) {
-        moveLane(x < rect.width * 0.5 ? -1 : 1);
-    }
+    // Center taps jump; edge taps still shift lanes for one-thumb play
+    if (x > rect.width * 0.33 && x < rect.width * 0.67) triggerJumpInput();
+    else moveLane(x < rect.width * 0.5 ? -1 : 1);
 }, { passive: false });
 
 canvas.addEventListener('touchcancel', (e) => {
@@ -1329,11 +4057,16 @@ canvas.addEventListener('touchcancel', (e) => {
         steeringTouch = null;
     }
 });
+canvas.addEventListener('click', (e) => {
+    if (gameState !== 'playing') return;
+    tryPrioritizeAtScreen(e.clientX, e.clientY);
+});
 window.addEventListener('blur', () => {
     steeringTouch = null;
+    touchStrafeHeld = 0;
 });
 
-// Coarse-pointer on-screen parkour buttons
+// Coarse-pointer on-screen parkour buttons (hold-to-strafe)
 (function installTouchButtons() {
     if (!frameEl || document.querySelector('.neon-runner-btns')) return;
     frameEl.addEventListener('touchmove', (ev) => {
@@ -1363,7 +4096,7 @@ window.addEventListener('blur', () => {
     slideBtn.textContent = 'SLIDE';
     slideBtn.setAttribute('aria-label', 'Slide or Roll');
 
-    const bind = (btn, fn) => {
+    const bindTap = (btn, fn) => {
         btn.addEventListener('touchstart', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -1378,10 +4111,33 @@ window.addEventListener('blur', () => {
         });
     };
 
-    bind(leftBtn, () => moveLane(-1));
-    bind(rightBtn, () => moveLane(1));
-    bind(jumpBtn, triggerJumpInput);
-    bind(slideBtn, triggerSlideInput);
+    const bindHoldStrafe = (btn, dir) => {
+        const press = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            initAudio();
+            if (gameState === 'start') { startGame(); return; }
+            if (gameState === 'gameOver') { restartGame(); return; }
+            if (gameState !== 'playing') return;
+            touchStrafeHeld = dir;
+            moveLane(dir);
+        };
+        const release = (ev) => {
+            if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+            if (touchStrafeHeld === dir) touchStrafeHeld = 0;
+        };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+    };
+
+    bindHoldStrafe(leftBtn, -1);
+    bindHoldStrafe(rightBtn, 1);
+    bindTap(jumpBtn, triggerJumpInput);
+    bindTap(slideBtn, triggerSlideInput);
 
     leftCluster.appendChild(leftBtn);
     leftCluster.appendChild(rightBtn);
@@ -1397,6 +4153,83 @@ document.getElementById('TEMPLATE-4weird-start-btn').addEventListener('click', s
 document.getElementById('TEMPLATE-4weird-resume-btn').addEventListener('click', resumeGame);
 document.getElementById('TEMPLATE-4weird-restart-btn').addEventListener('click', restartGame);
 document.getElementById('TEMPLATE-4weird-play-again-btn').addEventListener('click', restartGame);
+
+// Permanent stat panels: active level dials down from the unlocked max.
+// One panel lives on the start screen, one on the run-end screen.
+const statPanelRows = [];
+function adjustStat(key, delta) {
+    const st = statUp[key];
+    if (!st) return;
+    const next = Math.max(0, Math.min(st.max, st.lvl + delta));
+    if (next === st.lvl) return;
+    st.lvl = next;
+    neonWriteRecord('neonVoidRunner' + key + 'Lvl', st.lvl);
+    playSound(delta > 0 ? 660 : 440, 0.07, 'sine', 0.05);
+    refreshStatPanels();
+}
+function refreshStatPanels() {
+    for (const row of statPanelRows) {
+        const st = statUp[row.key];
+        if (!st) continue;
+        if (row.lvl) row.lvl.textContent = `${st.lvl}`;
+        if (row.max) row.max.textContent = `MAX ${st.max}/5`;
+        if (row.minus) row.minus.disabled = st.lvl <= 0;
+        if (row.plus) row.plus.disabled = st.lvl >= st.max;
+    }
+}
+function buildStatPanel() {
+    const wrap = document.createElement('div');
+    wrap.className = 'nvr-stat-panel';
+    const title = document.createElement('div');
+    title.className = 'nvr-stat-panel-title';
+    title.textContent = 'PERMANENT UPGRADES — TUNE TO TASTE';
+    wrap.appendChild(title);
+    const hint = document.createElement('div');
+    hint.className = 'nvr-stat-panel-hint';
+    hint.textContent = 'Run pickups raise MAX. − / + dials the active level down from max.';
+    wrap.appendChild(hint);
+    for (const def of STAT_DEFS) {
+        const row = document.createElement('div');
+        row.className = 'nvr-stat-row';
+        const name = document.createElement('span');
+        name.className = 'nvr-stat-name';
+        name.textContent = def.name;
+        name.style.color = def.color;
+        const minus = document.createElement('button');
+        minus.type = 'button';
+        minus.className = 'nvr-stat-btn';
+        minus.textContent = '−';
+        minus.setAttribute('aria-label', 'Lower ' + def.name);
+        const lvl = document.createElement('span');
+        lvl.className = 'nvr-stat-lvl';
+        const plus = document.createElement('button');
+        plus.type = 'button';
+        plus.className = 'nvr-stat-btn';
+        plus.textContent = '+';
+        plus.setAttribute('aria-label', 'Raise ' + def.name);
+        const max = document.createElement('span');
+        max.className = 'nvr-stat-max';
+        minus.addEventListener('click', (ev) => { ev.stopPropagation(); initAudio(); adjustStat(def.key, -1); });
+        plus.addEventListener('click', (ev) => { ev.stopPropagation(); initAudio(); adjustStat(def.key, 1); });
+        row.appendChild(name);
+        row.appendChild(minus);
+        row.appendChild(lvl);
+        row.appendChild(plus);
+        row.appendChild(max);
+        wrap.appendChild(row);
+        statPanelRows.push({ key: def.key, lvl, max, minus, plus });
+    }
+    return wrap;
+}
+(function installStatPanels() {
+    try {
+        const startCard = document.querySelector('#TEMPLATE-4weird-start-screen .nvr-overlay-card');
+        if (startCard) startCard.appendChild(buildStatPanel());
+        const overCard = document.querySelector('#TEMPLATE-4weird-game-over-screen .nvr-overlay-card');
+        if (overCard) overCard.appendChild(buildStatPanel());
+        refreshStatPanels();
+    } catch (_) { /* menus work without the panel */ }
+})();
 
 // Fullscreen Bindings
 document.getElementById('TEMPLATE-4weird-fullscreen-btn').addEventListener('click', () => {
@@ -1421,53 +4254,89 @@ function addFlow(amount) {
 
 function startSlide() {
     player.moveState = 'slide';
-    player.slideTimer = 0.56;
-    player.speedBurst = Math.max(player.speedBurst, 2.5);
+    player.slideTimer = 0.62;
+    player.speedBurst = Math.max(player.speedBurst, 3.4);
+    player.animSlideKick = 1;
+    player.animFovPunch = Math.max(player.animFovPunch, 0.05);
+    player.camPitchBias = 0.12;
     sfxSlide();
-    spawnSparkBurst(player.renderX, player.y + 0.15, player.z + 0.6, 'cyan', 6);
+    spawnSparkBurst(player.renderX, player.y + 0.15, player.z + 0.6, 'cyan', 10);
 }
 
 function startVault(obs) {
+    const climb = obs.kind === 'block';
     player.moveState = 'vault';
-    player.vaultTimer = 0.25;
+    player.vaultDuration = climb ? 0.34 : 0.28;
+    player.vaultTimer = player.vaultDuration;
+    player.coil = false;
     player.vaultStartY = player.y;
-    player.vaultEndY = obs.yTop + 0.12;
-    player.vy = 4.6;
+    player.vaultEndY = obs.yTop + 0.18;
+    player.vy = 5.4;
     player.grounded = false;
     player.jumpBuffer = 0;
-    player.speedBurst = Math.max(player.speedBurst, 3.8);
+    player.speedBurst = Math.max(player.speedBurst, 5.2);
+    player.animVaultPunch = 1;
+    player.animFovPunch = 0.09;
+    player.shakeTimer = 0.12;
+    player.shakeAmp = 0.04;
     obs.cleared = true;
     player.tricks++;
     addFlow(18);
     bonusScore += 25 * player.flowMult;
-    addTrickCallout('SPEED VAULT', `+${25 * player.flowMult}m`, '#ff3d63');
+    addTrickCallout(climb ? 'STEP-UP' : 'SPEED VAULT', `+${25 * player.flowMult}m`, '#ff3d63');
     sfxVault();
-    spawnSparkBurst(player.renderX, obs.yTop, obs.zMin, 'red', 10);
+    spawnSparkBurst(player.renderX, obs.yTop, obs.zMin, 'red', 14);
 }
 
 function executeJump() {
     player.jumpBuffer = 0;
+    player.coil = false;
     if (player.moveState === 'wallrun') {
-        // Wall-Kick off billboard
-        player.vy = 10.2;
-        player.vxBoost = -player.wallSide * 7.2;
+        player.vy = 11.4 * jumpMult();
+        // Carry across a gap even when the player lets go of strafe.
+        player.wallKickPose = player.wallSide;
+        player.vxBoost = -player.wallSide * 24;
         player.wallSide = 0;
-        player.wallCooldown = 0.26;
+        player.wallCooldown = 0.22;
         player.moveState = 'air';
-        player.speedBurst = Math.max(player.speedBurst, 4.5);
+        player.speedBurst = Math.max(player.speedBurst, 6.2);
+        player.animJumpStretch = 1;
+        player.animVaultPunch = 0.7;
+        player.animFovPunch = 0.11;
         player.tricks++;
         addFlow(24);
         bonusScore += 40 * player.flowMult;
         addTrickCallout('WALL-KICK', `+${40 * player.flowMult}m`, '#00f5ff');
         sfxWallKick();
-        spawnSparkBurst(player.renderX, player.y + 1.0, player.z + 0.3, 'red', 12);
+        spawnSparkBurst(player.renderX, player.y + 1.0, player.z + 0.3, 'red', 16);
+        if (player.doubleJumpTimer > 0) player.airJumpsLeft = 1;
         return;
     }
-    player.vy = 10.6;
+
+    // Air double-jump while powerup is active
+    if (!player.grounded && player.coyoteTimer <= 0 && player.airJumpsLeft > 0) {
+        player.airJumpsLeft -= 1;
+        player.vy = 10.8 * jumpMult();
+        player.moveState = 'air';
+        player.animJumpStretch = 1.15;
+        player.animFovPunch = 0.08;
+        player.speedBurst = Math.max(player.speedBurst, 3.2);
+        player.tricks++;
+        addFlow(10);
+        addTrickCallout('AIR KICK', 'DOUBLE JUMP', '#34d399');
+        sfxJump();
+        spawnSparkBurst(player.renderX, player.y + 0.4, player.z, 'emerald', 10);
+        return;
+    }
+
+    player.vy = 11.8 * jumpMult();
     player.grounded = false;
     player.coyoteTimer = 0;
     player.moveState = 'air';
     player.fallPeakY = player.y;
+    player.animJumpStretch = 1;
+    player.animFovPunch = 0.045;
+    player.airJumpsLeft = player.doubleJumpTimer > 0 ? 1 : 0;
     sfxJump();
 }
 
@@ -1505,24 +4374,28 @@ function updateParkourStep() {
     const speedMult = Number.isFinite(window.speedMultiplier) && window.speedMultiplier > 0 ? window.speedMultiplier : 1;
     const dt = DT * focusScale * speedMult;
 
-    // Progress speed with distance + Flow + bursts
-    player.baseSpeed = Math.min(32, 17.5 + distance * 0.0085);
-    player.speedBurst = Math.max(0, player.speedBurst - 4.2 * dt);
-    const targetForward = player.baseSpeed + player.flowMult * 0.85 + player.speedBurst;
-    player.forwardSpeed += (targetForward - player.forwardSpeed) * Math.min(1, 6 * dt);
+    // Progress speed with distance + Flow + bursts (damage slow soft-caps recovery)
+    player.baseSpeed = Math.min(34 + statLvl('speed') * 1.2, 18.2 + distance * 0.009 + statLvl('speed') * 1.15);
+    player.speedBurst = Math.max(0, player.speedBurst - 3.6 * dt);
+    if (player.damageSlow > 0) player.damageSlow = Math.max(0, player.damageSlow - dt);
+    const slowFactor = player.damageSlow > 0 ? 0.55 + 0.2 * (1 - player.damageSlow / 1.35) : 1;
+    const targetForward = (player.baseSpeed + player.flowMult * 1.05 + player.speedBurst) * slowFactor;
+    player.forwardSpeed += (targetForward - player.forwardSpeed) * Math.min(1, (player.damageSlow > 0 ? 3.2 : 7.5) * (1 + statLvl('accel') * 0.15) * dt);
     speed = Number((player.forwardSpeed / 4.2).toFixed(2));
 
-    // Smooth lateral keyboard strafe (works alongside discrete mobile/arrow nudges)
-    const strafeSpeed = 9.2;
-    if (keys['ArrowLeft'] || keys['KeyA']) {
-        player.x -= strafeSpeed * dt;
-    }
-    if (keys['ArrowRight'] || keys['KeyD']) {
-        player.x += strafeSpeed * dt;
+    // Smooth lateral keyboard / hold-strafe (mobile buttons feed touchStrafeHeld)
+    const strafeSpeed = 11.5 + statLvl('accel') * 0.5;
+    const strafeDir = ((keys['ArrowRight'] || keys['KeyD'] ? 1 : 0) - (keys['ArrowLeft'] || keys['KeyA'] ? 1 : 0))
+        || touchStrafeHeld;
+    if (strafeDir) {
+        player.x += strafeDir * strafeSpeed * dt;
+        player.animStrafeLean += (strafeDir * 0.16 - player.animStrafeLean) * Math.min(1, 12 * dt);
+    } else {
+        player.animStrafeLean *= Math.pow(0.02, dt);
     }
     if (Math.abs(player.vxBoost) > 0.05) {
         player.x += player.vxBoost * dt;
-        player.vxBoost *= Math.pow(0.08, dt);
+        player.vxBoost *= Math.pow(0.05, dt);
     } else {
         player.vxBoost = 0;
     }
@@ -1531,90 +4404,134 @@ function updateParkourStep() {
     player.x = Math.max(0.18, Math.min(totalTrackWidth - player.width - 0.18, player.x));
 
     // Advance forward along +Z
-    const dz = player.forwardSpeed * dt;
+    const dz = player.ladder ? 0 : player.forwardSpeed * dt;
     player.z += dz;
     distance = Math.max(distance, player.z + bonusScore);
 
     // Passive Flow decay when idle
-    player.flow = Math.max(0, player.flow - 2.6 * dt);
+    player.flow = Math.max(0, player.flow - 2.2 * dt);
     player.flowMult = 1 + Math.floor(player.flow / 25);
 
-    // Timers
+    // Timers & temporary upgrades
     if (player.coyoteTimer > 0) player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
     if (player.jumpBuffer > 0) player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
     if (player.slideBuffer > 0) player.slideBuffer = Math.max(0, player.slideBuffer - dt);
     if (player.wallCooldown > 0) player.wallCooldown = Math.max(0, player.wallCooldown - dt);
+    if (player.iFrames > 0) player.iFrames = Math.max(0, player.iFrames - dt);
+    if (player.lowGravTimer > 0) player.lowGravTimer = Math.max(0, player.lowGravTimer - dt);
+    if (player.doubleJumpTimer > 0) {
+        player.doubleJumpTimer = Math.max(0, player.doubleJumpTimer - dt);
+        if (player.doubleJumpTimer <= 0) player.airJumpsLeft = 0;
+    }
     if (player.shield) {
         player.shieldTimer--;
         if (player.shieldTimer <= 0) player.shield = false;
     }
     if (player.shakeTimer > 0) player.shakeTimer = Math.max(0, player.shakeTimer - dt);
+    player.wallKickPose *= Math.exp(-9 * dt);
+    if (player.animLandKick > 0) player.animLandKick = Math.max(0, player.animLandKick - dt * 2.8);
+    if (player.animJumpStretch > 0) player.animJumpStretch = Math.max(0, player.animJumpStretch - dt * 2.4);
+    if (player.animVaultPunch > 0) player.animVaultPunch = Math.max(0, player.animVaultPunch - dt * 2.6);
+    if (player.animSlideKick > 0) player.animSlideKick = Math.max(0, player.animSlideKick - dt * 1.7);
+    player.droneKick = Math.max(0, player.droneKick - dt);
+    if (player.animHitFlash > 0) player.animHitFlash = Math.max(0, player.animHitFlash - dt * 2.2);
+    if (player.weaponSwap > 0) player.weaponSwap = Math.max(0, player.weaponSwap - dt * 2.4);
+    if (player.animFovPunch !== 0) player.animFovPunch *= Math.pow(0.0015, dt);
 
-    const worldX = toWorldX(player.x);
+    let worldX = toWorldX(player.x);
     const prevY = player.y;
 
+    // Keep the body at the rungs until the hands clear the top.
+    if (player.ladder) {
+        const climb = player.ladder;
+        const previous = climb.progress;
+        climb.progress = Math.min(1, previous + dt / LADDER_TIME);
+        const t = climb.progress;
+        const rise = Math.sin(Math.min(1, t / 0.78) * Math.PI * 0.5);
+        const crest = Math.max(0, (t - 0.72) / 0.28);
+        const align = Math.min(1, t / 0.28);
+        player.x = climb.startX + (climb.x - climb.startX) * align * (2 - align);
+        worldX = toWorldX(player.x);
+        player.y = climb.y + (climb.top - climb.y) * rise;
+        player.z = climb.z + (climb.exitZ - climb.z) * crest * crest;
+        if (Math.floor(t * 5) > Math.floor(previous * 5)) sfxStep(true);
+        if (t === 1) {
+            player.ladder = null;
+            player.moveState = 'air';
+            player.vy = 1.8;
+            player.fallPeakY = player.y;
+            player.speedBurst = Math.max(player.speedBurst, 4.2);
+            player.animJumpStretch = 0.7;
+        }
     // State-specific vertical physics
-    if (player.moveState === 'vault') {
+    } else if (player.moveState === 'vault') {
         player.vaultTimer -= dt;
-        const t = 1 - Math.max(0, player.vaultTimer) / 0.25;
+        const t = 1 - Math.max(0, player.vaultTimer) / player.vaultDuration;
         player.y = player.vaultStartY + (player.vaultEndY - player.vaultStartY) * Math.sin(t * Math.PI * 0.5) + Math.sin(t * Math.PI) * 0.35;
         if (player.vaultTimer <= 0) {
             player.moveState = 'air';
             player.vy = 2.4;
+            player.fallPeakY = player.y;
         }
     } else if (player.moveState === 'wallrun') {
         player.wallTimer -= dt;
-        player.vy -= 3.6 * dt; // Low gravity while sprinting across wall
+        player.animWallPump += dt * 9;
+        player.vy -= 2.8 * dt;
         player.y += player.vy * dt;
+        player.speedBurst = Math.max(player.speedBurst, 1.8);
         const wp = player.wallPanel;
         const stillInZ = wp && player.z >= wp.zMin - 0.2 && player.z <= wp.zMax + 0.2;
         const stillNearX = wp && Math.abs(worldX - wp.xFace) < 1.8;
         if (!stillInZ || !stillNearX || player.wallTimer <= 0 || player.y < wp.yBottom) {
             player.moveState = 'air';
             player.wallSide = 0;
-            player.wallCooldown = 0.25;
-        } else if (Math.random() < 0.35) {
-            spawnSparkBurst(wp.xFace - player.wallSide * 0.1, player.y + 1.1, player.z + 0.4, 'red', 1);
+            player.wallCooldown = 0.22;
+        } else if (Math.random() < 0.45) {
+            spawnSparkBurst(wp.xFace - player.wallSide * 0.1, player.y + 1.1, player.z + 0.4, 'red', 2);
         }
     } else {
-        // Normal run / slide / roll / air gravity
+        // Normal run / slide / roll / air gravity (low-grav powerup softens fall)
         if (!player.grounded) {
-            player.vy -= 26.5 * dt;
+            const grav = (player.lowGravTimer > 0 ? 14.5 : 27.8) * (player.vy < 0 && player.animJumpStretch > 0.4 ? 0.88 : 1);
+            player.vy -= grav * dt;
             player.y += player.vy * dt;
             if (player.y > player.fallPeakY) player.fallPeakY = player.y;
         } else {
             player.vy = 0;
-            // Verify still standing on a platform
             const under = findSupportingPlatform(worldX, player.z, player.y - 0.05, player.y + 0.2);
             if (!under) {
                 player.grounded = false;
-                player.coyoteTimer = 0.13;
+                player.coyoteTimer = 0.16;
                 player.fallPeakY = player.y;
                 if (player.moveState === 'run') player.moveState = 'air';
             } else {
                 player.y = under.yTop;
                 if (under.kind === 'springboard') {
-                    player.vy = 14.8;
+                    player.vy = 16.2;
                     player.grounded = false;
                     player.moveState = 'air';
-                    player.speedBurst = Math.max(player.speedBurst, 5.2);
+                    player.speedBurst = Math.max(player.speedBurst, 6.8);
                     player.fallPeakY = player.y + 4;
+                    player.animJumpStretch = 1.2;
+                    player.animFovPunch = 0.12;
+                    player.airJumpsLeft = player.doubleJumpTimer > 0 ? 1 : 0;
                     player.tricks++;
                     addFlow(20);
                     bonusScore += 25 * player.flowMult;
                     addTrickCallout('BOOST LEAP', `+${25 * player.flowMult}m`, '#00f5ff');
                     sfxWallKick();
-                    spawnSparkBurst(worldX, player.y + 0.2, player.z + 0.4, 'cyan', 12);
+                    spawnSparkBurst(worldX, player.y + 0.2, player.z + 0.4, 'cyan', 16);
                 }
             }
         }
     }
 
     // Check landing from air
-    if (!player.grounded && player.vy <= 0 && player.moveState !== 'wallrun' && player.moveState !== 'vault') {
+    if (!player.grounded && player.vy <= 0 && player.moveState !== 'wallrun' && player.moveState !== 'vault' && !player.ladder) {
         const land = findSupportingPlatform(worldX, player.z, player.y, prevY);
         if (land) {
             const drop = player.fallPeakY - land.yTop;
+            player.coil = false;
             player.y = land.yTop;
             player.vy = 0;
             player.grounded = true;
@@ -1630,21 +4547,31 @@ function updateParkourStep() {
                 sfxRoll();
             } else {
                 if (drop > 1.8) {
-                    player.landDip = Math.min(0.42, drop * 0.11);
-                    player.shakeTimer = 0.16;
-                    player.shakeAmp = 0.05;
+                    player.landDip = Math.min(0.5, drop * 0.13);
+                    player.animLandKick = Math.min(1.2, 0.45 + drop * 0.12);
+                    player.shakeTimer = 0.18;
+                    player.shakeAmp = 0.06;
+                    player.animFovPunch = -0.04;
                     sfxStep(false);
+                    // Impact dust ring scaled by fall distance
+                    spawnSparkBurst(worldX, land.yTop + 0.15, player.z + 0.4, 'cyan', Math.min(22, 6 + Math.floor(drop * 2.4)), { life: 0.8, speed: 1.3, up: 1.6, size: 0.11, spread: 1.6, grav: 18 });
                 } else {
-                    player.landDip = 0.14;
+                    player.landDip = 0.18;
+                    player.animLandKick = 0.35;
+                    spawnSparkBurst(worldX, land.yTop + 0.1, player.z + 0.3, 'cyan', 4, { life: 0.6, speed: 0.8, up: 1.0, size: 0.08, spread: 0.8, grav: 16 });
                 }
+                if (player.doubleJumpTimer > 0) player.airJumpsLeft = 1;
                 if (player.moveState !== 'slide') player.moveState = 'run';
             }
         }
     }
 
-    // Slide & Roll durations
+    // Slide & Roll durations (+ sparking slide trail while grinding low)
     if (player.moveState === 'slide') {
         player.slideTimer -= dt;
+        if (!reducedMotion && Math.random() < dt * 26 && player.grounded) {
+            spawnSparkBurst(player.renderX + (Math.random() - 0.5) * 0.9, player.y + 0.12, player.z - 0.2, 'cyan', 2, { life: 0.5, speed: 0.7, up: 1.4, size: 0.07, spread: 0.5, grav: 15 });
+        }
         if (player.slideTimer <= 0) {
             player.moveState = player.grounded ? 'run' : 'air';
         }
@@ -1663,6 +4590,8 @@ function updateParkourStep() {
                 if (player.z >= wp.zMin && player.z <= wp.zMax && player.y >= wp.yBottom && player.y <= wp.yTop) {
                     if (Math.abs(worldX - wp.xFace) < 1.35) {
                         player.moveState = 'wallrun';
+                        player.coil = false;
+                        player.animWallPump = 0;
                         player.wallSide = wp.side;
                         player.wallPanel = wp;
                         player.wallTimer = 1.45;
@@ -1680,9 +4609,9 @@ function updateParkourStep() {
         }
     }
 
-    // Jump execution (ground, coyote, or wall-kick)
+    // Jump execution (ground, coyote, wall-kick, or double-jump)
     if (player.jumpBuffer > 0) {
-        if (player.grounded || player.coyoteTimer > 0 || player.moveState === 'wallrun') {
+        if (player.grounded || player.coyoteTimer > 0 || player.moveState === 'wallrun' || player.airJumpsLeft > 0) {
             executeJump();
         }
     }
@@ -1704,11 +4633,32 @@ function updateParkourStep() {
         }
     }
 
+    // Seamless route splits: lateral position at the decide line picks the biome
+    if (splitActive) {
+        if (player.z >= splitActive.decideZ) {
+            const goLeft = player.x < totalTrackWidth * 0.5;
+            routeBiome = goLeft ? splitActive.leftBiome : splitActive.rightBiome;
+            const info = BIOME_INFO[routeBiome] || BIOME_INFO.roof;
+            const sub = (info.subs && info.subs[((chunkIndex % 3) + 3) % 3]) || '';
+            addTrickCallout(info.name, sub || 'NEW ROUTE', '#00f5ff');
+            try { gfxApplyTowerBiome(routeBiome); } catch (_) {}
+            playSound(660, 0.14, 'sine', 0.06, 990);
+            splitActive = null;
+        } else if (splitActive.decideZ - player.z < 30) {
+            const L = BIOME_INFO[splitActive.leftBiome] || BIOME_INFO.roof;
+            const R = BIOME_INFO[splitActive.rightBiome] || BIOME_INFO.roof;
+            currentCue = `CHOOSE: ← ${L.name} | ${R.name} →`;
+            targetLock = true;
+        }
+    }
+
     // Obstacles, Runner's Vision target lock, Vault trigger & Near-Misses
-    targetLock = false;
-    currentCue = '';
+    if (!splitActive || splitActive.decideZ - player.z >= 30) {
+        targetLock = false;
+        currentCue = '';
+    }
     const headHeight = (player.moveState === 'slide' || player.moveState === 'roll') ? 0.66 : 1.66;
-    const playerBottom = player.y + 0.08;
+    const playerBottom = player.y + (player.coil ? 0.53 : 0.08);
     const playerTop = player.y + headHeight;
     const halfBody = 0.34;
 
@@ -1723,12 +4673,26 @@ function updateParkourStep() {
                     currentCue = obs.kind === 'vault' ? 'SPACE / ↑  TO SPEED VAULT' : 'S / ↓  TO SLIDE UNDER';
                 }
             }
+            if (obs.kind === 'window' && !obs.cleared && distZ > 0 && distZ < 16) {
+                targetLock = true;
+                if (distance < 200) {
+                    currentCue = obs.win && obs.win.hp > 0 && !obs.win.shattered ? 'AUTO-FIRE CRACKS THE GLASS — BURST THROUGH' : currentCue;
+                }
+            }
 
-            // Context-sensitive Speed Vault
-            if (obs.kind === 'vault' && !obs.cleared) {
+            if (obs.kind === 'ladder' && distZ > 0 && distZ < 12 &&
+                worldX >= obs.xMin - 0.6 && worldX <= obs.xMax + 0.6 && !obs.cleared) {
+                currentCue = 'RUN INTO THE LADDER';
+            }
+
+            // Climb a marked block with a rising jump; vault low rails with one hand.
+            if ((obs.kind === 'vault' || obs.kind === 'block') && !obs.cleared && player.moveState !== 'vault') {
                 const inX = worldX + halfBody > obs.xMin && worldX - halfBody < obs.xMax;
                 const nearVaultZ = player.z >= obs.zMin - 1.9 && player.z <= obs.zMax + 0.4;
-                if (inX && nearVaultZ && (player.jumpBuffer > 0 || player.y >= obs.yBottom + 0.28)) {
+                const canTraverse = obs.kind === 'block'
+                    ? obs.climbable && !player.coil && player.vy > 0 && player.y >= obs.yTop - 1.85 && player.y < obs.yTop
+                    : player.jumpBuffer > 0 || (player.y >= obs.yBottom + 0.28 && player.y < obs.yTop);
+                if (inX && nearVaultZ && canTraverse) {
                     startVault(obs);
                     continue;
                 }
@@ -1747,27 +4711,85 @@ function updateParkourStep() {
             }
 
             // Collision overlap check
+            if (obs.cleared && (obs.kind === 'vault' || obs.kind === 'block' || obs.kind === 'ladder')) continue;
             const overlapZ = player.z + 0.32 > obs.zMin && player.z - 0.32 < obs.zMax;
             const overlapX = worldX + halfBody > obs.xMin && worldX - halfBody < obs.xMax;
             const overlapY = playerTop > obs.yBottom && playerBottom < obs.yTop;
 
             if (overlapZ && overlapX && overlapY) {
-                if (player.shield || window.gameDebug?.godMode) {
-                    if (!window.gameDebug?.godMode) player.shield = false;
-                    obs.yTop = -999; // shatter obstacle out of collision
-                    obs.yBottom = -1000;
-                    player.shakeTimer = 0.22;
-                    player.shakeAmp = 0.08;
-                    addTrickCallout('SHIELD BREAK', 'KEPT RUNNING', '#10ff88');
-                    sfxShield();
-                    spawnSparkBurst(worldX, player.y + 1.0, obs.zMin, 'emerald', 16);
-                } else {
-                    sfxCrash();
-                    spawnSparkBurst(worldX, player.y + 1.0, obs.zMin, 'red', 18);
-                    deathReason = obs.kind === 'duct' ? 'HIT OVERHEAD DUCT' : obs.kind === 'vault' ? 'CLIPPED VAULT RAIL' : 'IMPACTED ROOFTOP BLOCK';
-                    gameOver();
-                    return;
+                if (obs.kind === 'ladder' && !player.ladder) {
+                    player.ladder = {
+                        startX: player.x,
+                        x: (obs.xMin + obs.xMax) * 0.5 + (totalTrackWidth - player.width) * 0.5,
+                        y: player.y,
+                        top: obs.yTop + 0.12,
+                        z: obs.zMin - 0.42,
+                        exitZ: obs.zMax + 0.5,
+                        progress: 0
+                    };
+                    player.moveState = 'ladder';
+                    player.grounded = false;
+                    player.vy = 0;
+                    player.vxBoost = 0;
+                    player.coyoteTimer = 0;
+                    player.jumpBuffer = 0;
+                    player.coil = false;
+                    obs.cleared = true;
+                    player.tricks++;
+                    addFlow(16);
+                    bonusScore += 25 * player.flowMult;
+                    addTrickCallout('LADDER CLIMB', `+${25 * player.flowMult}m`);
+                    sfxStep(true);
+                    continue;
                 }
+                if (obs.kind === 'window' && !obs.cleared) {
+                    // Unshot glass: burst through with a slowdown but NEVER a lost life
+                    shatterWindow(obs.win, false);
+                    player.damageSlow = Math.max(player.damageSlow, 1.0);
+                    player.forwardSpeed *= 0.84;
+                    player.iFrames = Math.max(player.iFrames, 0.4);
+                    player.animFovPunch = Math.max(player.animFovPunch, 0.07);
+                    player.animVaultPunch = Math.max(player.animVaultPunch, 0.5);
+                    if (player.grounded) player.vy = Math.max(player.vy, 3.6);
+                    player.tricks++;
+                    addFlow(6);
+                    addTrickCallout('THROUGH THE GLASS', 'SLOWED — KEPT ALL LIVES', '#7df9ff');
+                    continue;
+                }
+                if (obs.kind === 'duct') {
+                    // Late duck: slam under it slowed, no life lost (one-shot)
+                    obs.cleared = true;
+                    obs.yTop = -999;
+                    obs.yBottom = -1000;
+                    applySlowdown(worldX, 1.15, 'DUCKED LATE', 'KEPT ALL LIVES');
+                    continue;
+                }
+                if (obs.kind === 'vault') {
+                    // Clipped rail: stumble over it slowed, no life lost (one-shot)
+                    obs.cleared = true;
+                    obs.yTop = -999;
+                    obs.yBottom = -1000;
+                    applySlowdown(worldX, 0.8, 'CLIPPED RAIL', 'KEPT ALL LIVES');
+                    continue;
+                }
+                // Blocks: grazes and edge-swipes only slow you and deflect
+                // you clear; only a full head-on slam wounds.
+                const penX = Math.min(worldX + halfBody - obs.xMin, obs.xMax - (worldX - halfBody));
+                const penZ = Math.min(player.z + 0.32 - obs.zMin, obs.zMax - (player.z - 0.32));
+                if (Math.min(penX, penZ) < 0.45) {
+                    obs.nearMissed = true;
+                    const centerObs = (obs.xMin + obs.xMax) * 0.5;
+                    const pushed = worldX < centerObs ? obs.xMin - halfBody - 0.06 : obs.xMax + halfBody + 0.06;
+                    player.x = pushed - player.width * 0.5 + totalTrackWidth * 0.5;
+                    player.renderX = pushed;
+                    worldX = pushed;
+                    applySlowdown(worldX, 0.9, 'SIDESWIPED', 'KEPT ALL LIVES');
+                    continue;
+                }
+                obs.yTop = -999;
+                obs.yBottom = -1000;
+                spawnSparkBurst(worldX, player.y + 1.0, obs.zMin, 'red', 14);
+                if (applyDamage('IMPACTED ROOFTOP BLOCK')) return;
             } else if (!obs.nearMissed && obs.kind === 'block' && overlapZ && overlapY) {
                 const gapX = Math.min(Math.abs((worldX + halfBody) - obs.xMin), Math.abs(obs.xMax - (worldX - halfBody)));
                 if (gapX < 1.15) {
@@ -1792,58 +4814,71 @@ function updateParkourStep() {
             }
         }
 
-        // Collectibles pickup
+        // Collectibles / temporary upgrades
         for (const col of chunk.collectibles) {
             if (col.collected) continue;
             const dx = worldX - col.x;
             const dy = (player.y + headHeight * 0.55) - col.y;
             const dzCol = player.z - col.z;
-            if (dx * dx + dy * dy + dzCol * dzCol < 1.95) {
+            if (dx * dx + dy * dy + dzCol * dzCol < 2.15) {
                 col.collected = true;
                 col.mesh.isVisible = false;
-                if (col.type === 'coin') {
-                    bonusScore += 50 * player.flowMult;
-                    addFlow(8);
-                    addTrickCallout('DATA SHARD', `+${50 * player.flowMult}m`, '#fde047');
-                    sfxShard(player.flowMult);
-                    spawnSparkBurst(col.x, col.y, col.z, 'spark', 8);
-                } else if (col.type === 'shield') {
-                    player.shield = true;
-                    player.shieldTimer = 360; // 6s
-                    addTrickCallout('KINETIC SHIELD', '1 HIT / FALL SAVE', '#10ff88');
-                    sfxShield();
-                    spawnSparkBurst(col.x, col.y, col.z, 'emerald', 12);
-                } else {
-                    player.focus = 100;
-                    player.slowMoTimer = 1.4;
-                    addTrickCallout('FOCUS CORE', 'SLOW-MO RECHARGED', '#00f5ff');
-                    sfxFocus(true);
-                    spawnSparkBurst(col.x, col.y, col.z, 'cyan', 12);
-                }
+                collectPowerup(col.type, col.weaponId);
+                if (col.tip) col.tip.isVisible = false;
+                const sparkType = col.type === 'weapon' ? 'spark'
+                    : col.type === 'shield' || col.type === 'doublejump' ? 'emerald'
+                    : col.type === 'lowgrav' ? 'cyan'
+                    : col.type === 'lifeup' || col.type === 'accup' ? 'red'
+                    : col.type === 'spdup' || col.type === 'jmpup' ? 'white'
+                    : 'spark';
+                spawnSparkBurst(col.x, col.y, col.z, sparkType, col.type === 'weapon' ? 18 : 14);
+                player.animFovPunch = Math.max(player.animFovPunch, col.type === 'weapon' ? 0.09 : 0.05);
             }
         }
     }
 
-    // Void fall check (with Shield rescue!)
+    // Combat: auto-gun + dodgeable enemy fire
+    updateCombat(dt);
+    if (gameState !== 'playing') return;
+
+    // Void fall — costs a life and slows, rescues if lives remain
     if (player.y < -14) {
-        if (player.shield || window.gameDebug?.godMode) {
-            if (!window.gameDebug?.godMode) player.shield = false;
-            player.y = currentRoofY + 4.5;
-            player.vy = 13.5;
-            player.x = laneWidth * 1.5 - player.width * 0.5;
-            player.moveState = 'air';
-            player.fallPeakY = player.y;
-            addTrickCallout('VOID RESCUE', 'SHIELD BOOST', '#10ff88');
-            sfxShield();
-        } else {
-            sfxCrash();
-            deathReason = 'FELL INTO THE NEON VOID';
-            gameOver();
-            return;
+        player.y = currentRoofY + 4.8;
+        player.vy = 14.2;
+        player.x = laneWidth * 1.5 - player.width * 0.5;
+        player.moveState = 'air';
+        player.fallPeakY = player.y;
+        player.animJumpStretch = 1;
+        if (applyDamage('FELL INTO THE NEON VOID')) return;
+        addTrickCallout('VOID RECOVER', 'KEEP MOVING', '#00f5ff');
+    }
+
+    if (blastLight) {
+        blastLightTime = Math.max(0, blastLightTime - dt);
+        blastLight.setEnabled(blastLightTime > 0);
+        blastLight.intensity = 1.85 * (blastLightTime / 0.22) ** 2;
+    }
+    for (let i = blastRings.length - 1; i >= 0; i--) {
+        const ring = blastRings[i];
+        ring.age += dt;
+        const t = Math.min(1, ring.age / 0.29);
+        ring.mesh.scaling.setAll(0.6 + ring.radius * 2 * (1 - (1 - t) ** 2));
+        ring.mesh.visibility = (1 - t) ** 2;
+        if (t === 1) {
+            ring.mesh.dispose(false, false);
+            blastRings.splice(i, 1);
         }
     }
 
     // Update sparks, callouts, and smooth render coordinates
+    if (activeSparks.length > 420) {
+        // Perf cap: recycle oldest ambient particles first on weak hardware
+        for (let k = 0; k < 24; k++) {
+            const old = activeSparks.shift();
+            if (!old) break;
+            old.mesh.dispose(false, false);
+        }
+    }
     for (let i = activeSparks.length - 1; i >= 0; i--) {
         const sp = activeSparks[i];
         sp.life -= dt;
@@ -1851,12 +4886,58 @@ function updateParkourStep() {
             sp.mesh.dispose(false, false);
             activeSparks.splice(i, 1);
         } else {
-            sp.vy -= 14 * dt;
+            sp.vy -= (sp.grav !== undefined ? sp.grav : 14) * dt;
             sp.mesh.position.x += sp.vx * dt;
             sp.mesh.position.y += sp.vy * dt;
             sp.mesh.position.z += sp.vz * dt;
-            sp.mesh.scaling.setAll(Math.max(0.1, sp.life * 2.2));
+            if (sp.bounceY !== undefined && sp.vy < 0 && sp.mesh.position.y <= sp.bounceY) {
+                const supported = chunks.some(chunk => chunk.platforms.some(roof =>
+                    sp.mesh.position.x >= roof.xMin && sp.mesh.position.x <= roof.xMax &&
+                    sp.mesh.position.z >= roof.zMin && sp.mesh.position.z <= roof.zMax &&
+                    Math.abs(roof.yTop + 0.12 - sp.bounceY) < 0.2));
+                if (supported) {
+                    sp.mesh.position.y = sp.bounceY;
+                    sp.vy *= -0.36;
+                    sp.vx *= 0.69;
+                    sp.vz *= 0.69;
+                    sp.sx *= 0.74;
+                    sp.sz *= 0.74;
+                } else {
+                    sp.bounceY = undefined;
+                }
+            }
+            sp.mesh.rotation.x += (sp.sx || 0) * dt;
+            sp.mesh.rotation.z += (sp.sz || 0) * dt;
+            const fade = sp.maxLife ? Math.min(1, sp.life / (sp.maxLife * 0.45)) : Math.min(1, sp.life * 2.2);
+            sp.mesh.scaling.setAll(Math.max(0.08, fade));
         }
+    }
+    // Ambient biome motes: embers, snow, petals, rain, dust drifting past the run
+    moteTimer -= dt;
+    if (moteTimer <= 0) {
+        moteTimer = perfTier >= 2 ? 0.3 : 0.09;
+        const dNow = districtForChunk(Math.max(0, chunkIndex - 1));
+        const MOTE = {
+            magma: 'red', ice: 'white', garden: 'red', harbor: 'cyan', canyon: 'spark',
+            vr: 'cyan', temple: 'spark', abyss: 'white', storm: 'white', ruins: 'emerald',
+            orbital: 'white', mirage: 'cyan', market: 'spark', stadium: 'cyan'
+        };
+        const moteColor = MOTE[dNow] || 'cyan';
+        const packAmb = (gfxBiome(dNow) || {}).AMBIENT || null;
+        if (!packAmb) { try { gfxEnsureBiome(dNow); } catch (_) {} }
+        const ambRate = packAmb ? packAmb.rate : 0.09;
+        const ambSize = packAmb ? packAmb.size : 0.07;
+        const ambRise = packAmb ? packAmb.rise : 0.5;
+        const ambGrav = packAmb ? packAmb.grav : 1.2;
+        const rainy = ambGrav >= 20;
+        moteTimer = perfTier >= 2 ? 0.3 : ambRate;
+        spawnSparkBurst(
+            player.renderX + (Math.random() - 0.5) * 22,
+            player.y + 2 + Math.random() * 7,
+            player.z + 12 + Math.random() * 30,
+            moteColor, 2,
+            { life: rainy ? 1.6 : 3.2, speed: rainy ? 0.25 : 0.14, up: ambRise, size: ambSize, spread: 2, grav: ambGrav }
+        );
     }
     for (let i = callouts.length - 1; i >= 0; i--) {
         callouts[i].life -= DT;
@@ -1871,6 +4952,7 @@ function updateParkourStep() {
 
     const targetEye = (player.moveState === 'slide') ? 0.62
         : (player.moveState === 'roll') ? 0.52
+        : player.ladder ? 1.36
         : (player.moveState === 'vault') ? 1.54
         : 1.72;
     player.eyeHeight += (targetEye - player.eyeHeight) * Math.min(1, 14 * DT);
@@ -1886,14 +4968,10 @@ function updateParkourStep() {
         : (reducedMotion ? 0 : -strafeInput * 0.055 + (player.moveState === 'slide' ? -0.06 : 0));
     player.camRoll += (targetRoll - player.camRoll) * Math.min(1, 11 * DT);
 
-    const targetPitch = player.moveState === 'roll'
-        ? (1 - player.rollTimer / 0.42) * Math.PI * 2
-        : (player.moveState === 'vault' ? -0.14 : (player.moveState === 'slide' ? 0.07 : 0));
-    if (player.moveState === 'roll') {
-        player.camPitchBias = targetPitch;
-    } else {
-        player.camPitchBias += (targetPitch - player.camPitchBias) * Math.min(1, 12 * DT);
-    }
+    const rollArc = player.moveState === 'roll' ? Math.sin(Math.PI * player.rollTimer / 0.42) : 0;
+    const targetPitch = reducedMotion ? 0 : player.ladder ? -0.12 : rollArc * 0.48
+        + (player.moveState === 'vault' ? -0.14 : player.moveState === 'slide' ? 0.07 : 0);
+    player.camPitchBias += (targetPitch - player.camPitchBias) * Math.min(1, 12 * DT);
 
     lookYaw += (targetLookYaw - lookYaw) * Math.min(1, 10 * DT);
     lookPitch += (targetLookPitch - lookPitch) * Math.min(1, 10 * DT);
@@ -1915,6 +4993,20 @@ function updateEnvironmentAndCamera(dt) {
         voidGridTex.vOffset = -(refZ * 0.105) % 1;
     }
 
+    // Living neon: Runner's Vision chevrons + boost pads scroll, glow breathes
+    try {
+        if (mats.redVision && mats.redVision.diffuseTexture) mats.redVision.diffuseTexture.vOffset = (timeSec * 0.55) % 1;
+        if (mats.cyanBoost && mats.cyanBoost.diffuseTexture) mats.cyanBoost.diffuseTexture.vOffset = (-timeSec * 1.1) % 1;
+        if (typeof glowLayer !== 'undefined' && glowLayer && perfTier === 0 && !reducedMotion) {
+            glowLayer.intensity = 0.85 + Math.sin(timeSec * 2.1) * 0.1;
+        }
+        const pulse = reducedMotion ? 0 : Math.sin(timeSec * 3.2) * 0.06;
+        if (mats.cyanGlow) mats.cyanGlow.emissiveColor.set(0.0, 0.85 + pulse, 1.0);
+        if (mats.redGlow) mats.redGlow.emissiveColor.set(0.95 + pulse, 0.08, 0.24);
+        // Rotating billboard library: shop/stadium signs cycle pack copy
+        gfxRotateSigns(dt);
+    } catch (_) { /* cosmetic only */ }
+
     // Recycle skyscrapers & arches
     for (const t of skylineTowers) {
         if (t.mesh.position.z < refZ - 42) {
@@ -1927,12 +5019,23 @@ function updateEnvironmentAndCamera(dt) {
         }
     }
 
-    // Animate collectible crystals
+    // Animate collectible crystals / weapon crates (spin + bob + breathing pulse)
     for (const chunk of chunks) {
         for (const col of chunk.collectibles) {
             if (col.collected) continue;
-            col.mesh.rotation.y += 2.2 * dt;
-            col.mesh.position.y = col.baseY + Math.sin(timeSec * 3.4 + col.phase) * 0.16;
+            const spin = (col.spinSpeed || 2.2) * dt;
+            col.mesh.rotation.y += spin;
+            const bob = Math.sin(timeSec * 3.4 + col.phase) * (col.type === 'weapon' ? 0.22 : 0.16);
+            col.mesh.position.y = col.baseY + bob;
+            const pulse = reducedMotion ? 1 : 1 + Math.sin(timeSec * 5.1 + col.phase * 1.7) * 0.09;
+            col.mesh.scaling.setAll(pulse);
+            // Powerup halos swell harder than plain shards
+            if (col.type !== 'coin') col.mesh.rotation.x = Math.sin(timeSec * 2.2 + col.phase) * 0.22;
+            if (col.tip) {
+                col.tip.position.y = col.baseY + bob + 0.12;
+                col.tip.rotation.y += spin * 1.4;
+                col.tip.scaling.setAll(pulse);
+            }
         }
     }
 
@@ -1965,7 +5068,8 @@ function updateEnvironmentAndCamera(dt) {
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const baseFov = aspect < 0.9 ? 1.24 : 1.06;
     const speedFov = Math.max(0, (player.forwardSpeed - 17) * 0.014) + (player.focusActive ? -0.1 : 0);
-    const targetFov = Math.max(0.88, Math.min(1.42, baseFov + speedFov));
+    const punch = player.animFovPunch || 0;
+    const targetFov = Math.max(0.88, Math.min(1.48, baseFov + speedFov + punch));
     camera.fov += (targetFov - camera.fov) * Math.min(1, 9 * DT);
 
     // Runner dynamic light
@@ -1974,80 +5078,273 @@ function updateEnvironmentAndCamera(dt) {
         if (player.moveState === 'wallrun') runnerLight.diffuse.set(1.0, 0.12, 0.28);
         else if (player.shield) runnerLight.diffuse.set(0.1, 1.0, 0.52);
         else runnerLight.diffuse.set(0.0, 0.92, 1.0);
+        runnerLight.intensity = 0.42;
+        if (player.muzzleFlash > 0 && !reducedMotion) {
+            const flash = Math.min(1, player.muzzleFlash * 20);
+            runnerLight.diffuse.set(0.32 * flash, 0.92 - 0.25 * flash, 1 - 0.48 * flash);
+            runnerLight.intensity += flash * 0.52;
+        }
     }
 
+    // District atmosphere: fog/clear/sky lerp per biome, modulated per sub-variant
+    try {
+        const dNow = districtForChunk(Math.max(0, chunkIndex - 1));
+        const pal = BIOME_INFO[dNow] || BIOME_INFO.roof;
+        const vf = [1, 0.88, 1.12][((chunkIndex % 3) + 3) % 3] || 1;
+        const k = Math.min(1, 1.6 * dt);
+        scene.fogColor.r += (pal.fog[0] * vf - scene.fogColor.r) * k;
+        scene.fogColor.g += (pal.fog[1] * vf - scene.fogColor.g) * k;
+        scene.fogColor.b += (pal.fog[2] * vf - scene.fogColor.b) * k;
+        scene.clearColor.r += (pal.clear[0] * vf - scene.clearColor.r) * k;
+        scene.clearColor.g += (pal.clear[1] * vf - scene.clearColor.g) * k;
+        scene.clearColor.b += (pal.clear[2] * vf - scene.clearColor.b) * k;
+        if (typeof skyMat !== 'undefined' && skyMat && skyMat.emissiveColor) {
+            // Pack sky script (mid-gradient stop) tints the dome per biome; else fall back to fog palette
+            const skyData = gfxBiome(dNow);
+            const stop = (skyData && skyData.SKY && skyData.SKY[4]) || null;
+            if (!skyData) { try { gfxEnsureBiome(dNow); } catch (_) {} }
+            const tr = stop ? 0.3 + stop[1] / 255 * 1.5 : 0.55 + pal.clear[0] * 2.2;
+            const tg = stop ? 0.3 + stop[2] / 255 * 1.5 : 0.55 + pal.clear[1] * 2.2;
+            const tb = stop ? 0.3 + stop[3] / 255 * 1.5 : 0.55 + pal.clear[2] * 2.2;
+            skyMat.emissiveColor.r += (tr - skyMat.emissiveColor.r) * k;
+            skyMat.emissiveColor.g += (tg - skyMat.emissiveColor.g) * k;
+            skyMat.emissiveColor.b += (tb - skyMat.emissiveColor.b) * k;
+        }
+    } catch (_) { /* atmosphere never breaks the run */ }
+
     // Animate First-Person 3D Arms & Legs
-    animateRunnerLimbs(timeSec);
+    animateRunnerLimbs(timeSec, dt);
 }
 
-function animateRunnerLimbs(timeSec) {
+function lerpPose(node, tx, ty, tz, rx, ry, rz, blend) {
+    node.position.x += (tx - node.position.x) * blend;
+    node.position.y += (ty - node.position.y) * blend;
+    node.position.z += (tz - node.position.z) * blend;
+    node.rotation.x += (rx - node.rotation.x) * blend;
+    node.rotation.y += (ry - node.rotation.y) * blend;
+    node.rotation.z += (rz - node.rotation.z) * blend;
+}
+
+function animateRunnerLimbs(timeSec, dt) {
     if (!leftArm || !rightArm || !leftLeg || !rightLeg) return;
 
     const p = player.stridePhase;
     const swing = Math.sin(p);
     const liftL = Math.max(0, Math.cos(p));
     const liftR = Math.max(0, -Math.cos(p));
+    const blend = 1 - Math.exp(-24 * dt);
+    const recoil = player.gunRecoil || 0;
+    const aimY = player.animAimYaw || 0;
+    const aimP = player.animAimPitch || 0;
+    const jumpS = player.animJumpStretch || 0;
+    const plantKick = player.animVaultPunch;
+    const landK = player.animLandKick || 0;
+    const slideK = player.animSlideKick || 0;
+    const w = activeWeapon();
+    const heavy = w.style === 'lmg' || w.style === 'minigun' || w.style === 'rocket' || w.style === 'multi';
 
-    if (player.moveState === 'vault') {
-        // Both hands plant forward & push off the red vault rail
-        leftArm.position.set(-0.28, -0.22, 0.62);
-        leftArm.rotation.set(0.32, 0.12, 0.15);
-        rightArm.position.set(0.28, -0.22, 0.62);
-        rightArm.rotation.set(0.32, -0.12, -0.15);
-        leftLeg.position.set(-0.22, -0.52, 0.45);
-        leftLeg.rotation.set(-0.45, 0, 0);
-        rightLeg.position.set(0.22, -0.48, 0.35);
-        rightLeg.rotation.set(-0.35, 0, 0);
+    // The weapon hand stays available while the free hand plants or balances.
+    let lPos = [-0.34, -0.24, 0.48];
+    let lRot = [0.1, 0.18, 0.12];
+    let rPos = [0.28 + aimY * 0.15, -0.2 + aimP * 0.2, 0.52 - recoil * 0.35];
+    let rRot = [-0.05 - aimP * 0.5 - recoil * 0.4, -0.08 + aimY * 0.7, -0.12];
+    let llPos = [-0.2, -1.12 + landK * 0.08, 0.16];
+    let llRot = [landK * 0.15, 0, 0];
+    let rlPos = [0.2, -1.12 + landK * 0.08, 0.16];
+    let rlRot = [landK * 0.15, 0, 0];
+
+    if (player.ladder) {
+        const t = player.ladder.progress;
+        const reach = Math.sin(t * Math.PI * 5);
+        const crest = Math.max(0, (t - 0.74) / 0.26);
+        lPos = [-0.29, 0.02 + reach * 0.27 - crest * 0.28, 0.43 + crest * 0.16];
+        rPos = [0.29, 0.02 - reach * 0.27 - crest * 0.28, 0.43 + crest * 0.16];
+        lRot = [-0.86 + reach * 0.16 + crest, 0.15, 0.18];
+        rRot = [-0.86 - reach * 0.16 + crest, -0.15, -0.18];
+        llPos = [-0.23, -0.87 - reach * 0.2 + crest * 0.3, 0.28 + crest * 0.22];
+        rlPos = [0.23, -0.87 + reach * 0.2 + crest * 0.3, 0.28 + crest * 0.22];
+        llRot = [-0.54 - reach * 0.26, 0, 0.08];
+        rlRot = [-0.54 + reach * 0.26, 0, -0.08];
+    } else if (player.moveState === 'vault') {
+        const t = 1 - player.vaultTimer / player.vaultDuration;
+        const plant = Math.sin(Math.PI * Math.min(1, t / 0.7));
+        const tuck = Math.sin(Math.PI * t);
+        lPos = [-0.32 - tuck * 0.08, -0.17 - plant * 0.32, 0.43 + plant * 0.28 + plantKick * 0.05];
+        lRot = [0.14 + plant * 0.85, 0.02, 0.22 + tuck * 0.2];
+        rPos = [0.32, -0.25 + tuck * 0.06, 0.46];
+        rRot = [0.12, -0.1, -0.18];
+        llPos = [-0.24 - tuck * 0.21, -0.91 + tuck * 0.62, 0.26 + tuck * 0.42];
+        llRot = [-0.82 * tuck, -0.24 * tuck, 0.23 * tuck];
+        rlPos = [0.2 - tuck * 0.36, -0.94 + tuck * 0.55, 0.19 + tuck * 0.31];
+        rlRot = [-0.56 * tuck, -0.26 * tuck, 0.23 * tuck];
     } else if (player.moveState === 'wallrun') {
-        // Wall-side hand reaches out and braces against the billboard
-        const ws = player.wallSide;
-        if (ws < 0) {
-            leftArm.position.set(-0.42, -0.04, 0.54);
-            leftArm.rotation.set(-0.15, -0.55, 0.25);
-            rightArm.position.set(0.36, -0.26 + swing * 0.04, 0.5 + swing * 0.08);
-            rightArm.rotation.set(0.15, -0.1, -0.2);
-        } else {
-            rightArm.position.set(0.42, -0.04, 0.54);
-            rightArm.rotation.set(-0.15, 0.55, -0.25);
-            leftArm.position.set(-0.36, -0.26 - swing * 0.04, 0.5 - swing * 0.08);
-            leftArm.rotation.set(0.15, 0.1, 0.2);
-        }
-        leftLeg.position.set(-0.2, -1.1, 0.2);
-        rightLeg.position.set(0.2, -1.1, 0.2);
+        const side = player.wallSide;
+        const step = Math.sin(p + player.animWallPump * 0.12);
+        lPos = [side < 0 ? -0.55 : 0.04, 0.03 + step * 0.08, 0.48 + side * 0.1];
+        lRot = [-0.28, side * 0.68, -side * 0.37];
+        rPos = [0.35, -0.22 - step * 0.045, 0.49];
+        rRot = [0.09, -0.1, -0.14];
+        llPos = [-0.25 + side * 0.24, -0.98 + Math.max(0, step) * 0.19, 0.32 + step * 0.19];
+        rlPos = [0.25 + side * 0.24, -0.98 + Math.max(0, -step) * 0.19, 0.32 - step * 0.19];
+        llRot = [-step * 0.49, 0, side * 0.36];
+        rlRot = [step * 0.49, 0, side * 0.36];
+    } else if (player.moveState === 'roll') {
+        const t = 1 - player.rollTimer / 0.42;
+        const tuck = Math.sin(Math.PI * t);
+        lPos = [-0.36, -0.22 - tuck * 0.24, 0.45 + tuck * 0.23];
+        lRot = [0.72 * tuck, 0.14, 0.35];
+        rPos = [0.25, -0.38 - tuck * 0.3, 0.33];
+        rRot = [tuck * 0.72, -0.15, -0.4];
+        llPos = [-0.19, -0.58 + tuck * 0.34, 0.31 + tuck * 0.1];
+        rlPos = [0.22, -0.64 + tuck * 0.37, 0.23 + tuck * 0.09];
+        llRot = [tuck * 0.85, 0, 0.1];
+        rlRot = [tuck * 0.95, 0, -0.1];
     } else if (player.moveState === 'slide') {
-        // Iconic Mirror's Edge Slide: boots & legs shoot into the lower frame!
-        leftLeg.position.set(-0.18, -0.34, 0.55);
-        leftLeg.rotation.set(-0.16, 0.06, 0.05);
-        rightLeg.position.set(0.2, -0.39, 0.42);
-        rightLeg.rotation.set(-0.08, -0.05, -0.08);
-
-        leftArm.position.set(-0.38, -0.16, 0.46);
-        leftArm.rotation.set(-0.1, 0.28, 0.35);
-        rightArm.position.set(0.38, -0.22, 0.48);
-        rightArm.rotation.set(0.15, -0.25, -0.25);
+        llPos = [-0.18, -0.32, 0.58 + slideK * 0.15];
+        llRot = [-0.2, 0.08, 0.06];
+        rlPos = [0.22, -0.38, 0.46];
+        rlRot = [-0.1, -0.06, -0.08];
+        lPos = [-0.43, -0.32 - slideK * 0.07, 0.36];
+        lRot = [0.46, -0.2, 0.38];
+        rPos = [0.34, -0.16, 0.54];
+        rRot = [0.08, -0.1, -0.19];
     } else if (!player.grounded) {
-        // Airborne reach & balance
-        leftArm.position.set(-0.36, -0.18 + Math.sin(timeSec * 8) * 0.02, 0.54);
-        leftArm.rotation.set(-0.22, 0.18, 0.18);
-        rightArm.position.set(0.36, -0.2 - Math.sin(timeSec * 8) * 0.02, 0.52);
-        rightArm.rotation.set(-0.18, -0.18, -0.18);
-        leftLeg.position.set(-0.2, -0.95, 0.25);
-        rightLeg.position.set(0.2, -0.95, 0.25);
+        // Velocity-aware air pose: rising = stretched launch, falling = braced dive
+        const climb = Math.max(-1, Math.min(1, player.vy / 11));
+        const flutter = Math.sin(timeSec * 9) * 0.03;
+        const rise = Math.max(0, climb);
+        const fall = Math.max(0, -climb);
+        lPos = [-0.38 - rise * 0.06, -0.16 + flutter - rise * 0.1 + fall * 0.06, 0.56 + rise * 0.04];
+        lRot = [-0.28 - jumpS * 0.15 - rise * 0.3 + fall * 0.25, 0.2, 0.2 + fall * 0.15];
+        rPos = [0.32 + aimY * 0.12, -0.18 - flutter - aimP * 0.1 - rise * 0.08, 0.54 - recoil * 0.3];
+        rRot = [-0.22 - aimP * 0.4 - rise * 0.2 + fall * 0.3, -0.16 + aimY * 0.55, -0.16];
+        llPos = [-0.22, -0.92 - jumpS * 0.1 - rise * 0.12 + fall * 0.1, 0.3 + rise * 0.14 - fall * 0.06];
+        llRot = [-0.25 * jumpS - rise * 0.4 + fall * 0.3, 0, 0];
+        rlPos = [0.22, -0.9 + jumpS * 0.05 - rise * 0.08 + fall * 0.14, 0.26 + rise * 0.1 + fall * 0.08];
+        rlRot = [0.2 * jumpS + rise * 0.3 + fall * 0.45, 0, 0];
     } else {
-        // Rhythmic sprint pump
-        leftArm.position.set(-0.33, -0.26 + liftL * 0.075, 0.46 + swing * 0.15);
-        leftArm.rotation.set(0.12 - swing * 0.28, 0.16, 0.08);
-        rightArm.position.set(0.33, -0.26 + liftR * 0.075, 0.46 - swing * 0.15);
-        rightArm.rotation.set(0.12 + swing * 0.28, -0.16, -0.08);
+        // Sprint with gun braced — full stride cycle, arms counter-swing legs
+        const amp = 0.9 + Math.min(0.5, player.forwardSpeed * 0.015);
+        lPos = [-0.34, -0.24 + liftL * 0.1 * amp, 0.46 + swing * 0.17 * amp];
+        lRot = [0.1 - swing * 0.38 * amp, 0.18, 0.1 + swing * 0.06];
+        rPos = [0.3 + aimY * 0.12, -0.22 + liftR * 0.05 + aimP * 0.15, 0.5 - swing * 0.05 - recoil * 0.35];
+        rRot = [0.02 + swing * 0.1 - aimP * 0.45 - recoil * 0.5, -0.12 + aimY * 0.65, heavy ? -0.2 : -0.1];
+        llPos = [-0.2, -1.14 + liftL * 0.16 * amp, 0.14 + swing * 0.24 * amp];
+        llRot = [-swing * 0.55 * amp, 0, swing * 0.04];
+        rlPos = [0.2, -1.14 + liftR * 0.16 * amp, 0.14 - swing * 0.24 * amp];
+        rlRot = [swing * 0.55 * amp, 0, -swing * 0.04];
+    }
 
-        leftLeg.position.set(-0.2, -1.15, 0.15);
-        rightLeg.position.set(0.2, -1.15, 0.15);
+    if (player.coil) {
+        llPos = [-0.22, -0.4, 0.66];
+        rlPos = [0.22, -0.49, 0.59];
+        llRot = [-0.84, 0.08, 0.1];
+        rlRot = [-0.7, -0.08, -0.1];
+        lPos[2] += 0.15;
+    }
+
+    const wallKick = player.wallKickPose;
+    if (Math.abs(wallKick) > 0.01 && player.moveState === 'air') {
+        lPos[0] += wallKick * 0.23;
+        llRot[2] -= wallKick * 0.54;
+        rlRot[2] -= wallKick * 0.54;
+        llPos[2] += Math.max(0, -wallKick) * 0.36;
+        rlPos[2] += Math.max(0, wallKick) * 0.36;
+    }
+
+    if (!player.ladder && player.moveState !== 'roll') {
+        const brace = player.combatBrace;
+        const kick = recoil * (reducedMotion ? 0.45 : 1);
+        const stabilization = brace * (heavy ? 0.9 : 0.72);
+        rPos[0] += (0.23 + aimY * 0.22 - rPos[0]) * stabilization;
+        rPos[1] += (-0.2 + aimP * 0.22 - rPos[1]) * stabilization;
+        rPos[2] += (0.55 - rPos[2]) * stabilization - kick * 0.24;
+        rRot[0] += (-aimP - rRot[0]) * brace - kick * 0.82;
+        rRot[1] += (aimY - rRot[1]) * brace;
+        rRot[2] += kick * 0.36;
+        if (player.moveState === 'run' && w.style !== 'pistol' && w.style !== 'revolver') {
+            lPos[0] += (rPos[0] - 0.2 - lPos[0]) * brace;
+            lPos[1] += (rPos[1] - 0.09 - lPos[1]) * brace;
+            lPos[2] += (rPos[2] + 0.19 - lPos[2]) * brace;
+            lRot[1] += (0.52 + aimY - lRot[1]) * brace;
+        }
+    }
+
+    // Landing crouch: whole body compresses with the impact
+    if (landK > 0) {
+        const crouch = Math.min(1.2, landK);
+        llPos[1] -= crouch * 0.2;
+        rlPos[1] -= crouch * 0.2;
+        llRot[0] += crouch * 0.75;
+        rlRot[0] += crouch * 0.75;
+        llPos[2] += crouch * 0.08;
+        rlPos[2] += crouch * 0.08;
+        lPos[1] -= crouch * 0.07;
+        rPos[1] -= crouch * 0.07;
+        lRot[0] -= crouch * 0.2;
+    }
+
+    if (player.droneKick > 0) {
+        const t = 1 - player.droneKick / 0.34;
+        const extension = Math.sin(Math.PI * t ** 0.62);
+        rlPos[0] += extension * 0.09;
+        rlPos[1] += extension * 0.59;
+        rlPos[2] += extension * 0.79;
+        rlRot[0] -= extension * 0.51;
+        rPos[1] -= extension * 0.085;
+        lPos[0] -= extension * 0.12;
+    }
+
+    // Weapon swap: gun dips down and back up on pickup
+    const swap = player.weaponSwap || 0;
+    if (swap > 0) {
+        rPos[1] -= swap * 0.24;
+        rPos[2] -= swap * 0.1;
+        rRot[0] -= swap * 0.55;
+        lPos[1] -= swap * 0.1;
+    }
+
+    // Hit stagger twitch
+    if (player.animHitFlash > 0) {
+        rPos[0] += Math.sin(timeSec * 40) * 0.03;
+        lPos[1] += Math.cos(timeSec * 36) * 0.02;
+    }
+
+    lerpPose(leftArm, lPos[0], lPos[1], lPos[2], lRot[0], lRot[1], lRot[2], blend);
+    lerpPose(rightArm, rPos[0], rPos[1], rPos[2], rRot[0], rRot[1], rRot[2], blend);
+    lerpPose(leftLeg, llPos[0], llPos[1], llPos[2], llRot[0], llRot[1], llRot[2], blend);
+    lerpPose(rightLeg, rlPos[0], rlPos[1], rlPos[2], rlRot[0], rlRot[1], rlRot[2], blend);
+
+    if (gunMesh) {
+        gunMesh.setEnabled(!player.ladder);
+        gunMesh.rotation.z = 0.1 + (heavy ? 0.08 : 0) + recoil * 0.22;
+        gunMesh.rotation.x = -0.08 - recoil * 0.32;
+        gunMesh.position.z = 0.34 - recoil * 0.12;
+        if (gunRotor) {
+            if (w.spinUp) gunRotorAngle += player.weaponSpin * dt * (w.id === 'cycloneMinigun' ? 35 : 52);
+            gunRotor.rotation.z += (gunRotorAngle - gunRotor.rotation.z) * Math.min(1, dt * 32);
+        }
+        if (gunAction) {
+            const travel = Math.min(1, recoil / w.recoil);
+            gunAction.position.z = gunActionRestZ - travel * (w.style === 'shotgun' ? 0.082 : 0.045);
+        }
+    }
+
+    if (muzzleFlashMesh) {
+        const flash = player.muzzleFlash > 0;
+        muzzleFlashMesh.isVisible = flash;
+        if (flash) {
+            const s = 0.7 + player.muzzleFlash * 14 + (w.pellets > 1 ? 0.5 : 0);
+            muzzleFlashMesh.scaling.set(s * 0.65, s * 0.65, s * 2.5);
+        }
     }
 
     if (shieldAuraMesh) {
         shieldAuraMesh.isVisible = !!player.shield;
         if (player.shield) {
-            shieldAuraMesh.rotation.z = timeSec * 1.4;
+            shieldAuraMesh.rotation.z = timeSec * 1.8;
+            const pulse = 1 + Math.sin(timeSec * 6) * 0.06;
+            shieldAuraMesh.scaling.setAll(pulse);
         }
     }
 }
@@ -2087,6 +5384,16 @@ function drawHud() {
         hudCtx.fillRect(0, 0, vw, vh);
     }
 
+    // Damage / slowdown vignette: red pulse while hurt or recently slowed
+    const hurt = Math.max(player.animHitFlash || 0, (player.damageSlow || 0) * 0.35, (player.iFrames || 0) * 0.3);
+    if (hurt > 0.03 && !reducedMotion) {
+        const dg = hudCtx.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.3, cx, cy, Math.max(vw, vh) * 0.75);
+        dg.addColorStop(0, 'rgba(255, 23, 68, 0)');
+        dg.addColorStop(1, `rgba(255, 23, 68, ${Math.min(0.5, hurt * 0.55)})`);
+        hudCtx.fillStyle = dg;
+        hudCtx.fillRect(0, 0, vw, vh);
+    }
+
     // Dynamic radial speed-lines when Flow >= 2 or sprinting fast
     const flowIntensity = Math.max(0, (player.flow - 15) / 85);
     if (flowIntensity > 0.05 && !reducedMotion) {
@@ -2108,7 +5415,7 @@ function drawHud() {
     }
 
     // Iconic Mirror's Edge Center Reticle
-    const retColor = player.focusActive ? '#00f5ff' : (targetLock ? '#ff1744' : 'rgba(255, 255, 255, 0.85)');
+    const retColor = player.focusActive ? '#00f5ff' : (targetLock ? '#ff1744' : player.combatBrace > 0.5 ? '#75f9ff' : 'rgba(255, 255, 255, 0.85)');
     hudCtx.fillStyle = retColor;
     hudCtx.beginPath();
     hudCtx.arc(cx, cy, targetLock ? 4 : 2.6, 0, Math.PI * 2);
@@ -2121,6 +5428,29 @@ function drawHud() {
         hudCtx.rotate(Math.PI * 0.25);
         hudCtx.strokeRect(-9, -9, 18, 18);
         hudCtx.restore();
+    }
+
+    if (player.hitConfirm > 0) {
+        hudCtx.save();
+        hudCtx.globalAlpha = Math.min(1, player.hitConfirm * 11);
+        hudCtx.strokeStyle = '#d8ffff';
+        hudCtx.lineWidth = 2;
+        hudCtx.beginPath();
+        for (const x of [-1, 1]) {
+            for (const y of [-1, 1]) {
+                hudCtx.moveTo(cx + x * 7, cy + y * 7);
+                hudCtx.lineTo(cx + x * 12, cy + y * 12);
+            }
+        }
+        hudCtx.stroke();
+        hudCtx.restore();
+    }
+
+    if (blastWarning > 0) {
+        hudCtx.font = '700 12px Orbitron, system-ui, sans-serif';
+        hudCtx.textAlign = 'center';
+        hudCtx.fillStyle = '#ffd384';
+        hudCtx.fillText('BLAST TOO CLOSE', cx, cy + 30);
     }
 
     // Top-Left Telemetry: Distance + Flow Bar
@@ -2172,6 +5502,17 @@ function drawHud() {
         hudCtx.fillStyle = '#10ff88';
         hudCtx.fillText(`SHIELD ${(player.shieldTimer / 60).toFixed(1)}s`, vw - pad, pad + 70);
     }
+    hudCtx.shadowBlur = 0;
+
+    const weapon = activeWeapon();
+    const ammo = Number.isFinite(player.weaponAmmo) ? player.weaponAmmo : '∞';
+    hudCtx.textAlign = 'left';
+    hudCtx.font = '700 11px Orbitron, system-ui, sans-serif';
+    hudCtx.shadowBlur = 6;
+    hudCtx.fillStyle = weapon.color;
+    hudCtx.fillText(weapon.name, pad, pad + 79);
+    hudCtx.fillStyle = '#f8fafc';
+    hudCtx.fillText(`${ammo} RDS`, pad, pad + 94);
     hudCtx.shadowBlur = 0;
 
     // Floating Parkour Trick Callouts
@@ -2258,6 +5599,53 @@ function resetPlayerState() {
     player.shieldTimer = 0;
     player.speedBurst = 0;
     player.shakeTimer = 0;
+    player.shakeAmp = 0;
+    // Run starts with 1 life; lifeup pickups raise the cap toward 5
+    player.maxLives = Math.max(1, Math.min(5, maxLives || 1));
+    player.lives = 1;
+    player.iFrames = 0;
+    player.damageSlow = 0;
+    player.lowGravTimer = 0;
+    player.doubleJumpTimer = 0;
+    player.airJumpsLeft = 0;
+    player.shieldTimer = 0;
+    player.gunCooldown = 0;
+    player.gunRecoil = 0;
+    player.muzzleFlash = 0;
+    player.combatBrace = 0;
+    player.hitConfirm = 0;
+    player.coil = false;
+    player.ladder = null;
+    player.wallKickPose = 0;
+    player.weaponSpin = 0;
+    player.weaponSwap = 0;
+    player.animLandKick = 0;
+    player.animJumpStretch = 0;
+    player.animVaultPunch = 0;
+    player.animSlideKick = 0;
+    player.animWallPump = 0;
+    player.animAimYaw = 0;
+    player.animAimPitch = 0;
+    player.animStrafeLean = 0;
+    player.animFovPunch = 0;
+    player.animHitFlash = 0;
+    player.droneKick = 0;
+    player.vxBoost = 0;
+    // Persistent gun level carries across runs; each run starts on the pistol
+    player.weaponId = 'pistol';
+    player.weaponAmmo = Infinity;
+    // Every run starts on the skyline rooftops with no active fork
+    routeBiome = 'roof';
+    splitActive = null;
+    chunksSinceSplit = 0;
+    try { gfxApplyTowerBiome('roof'); } catch (_) {}
+    priorityEnemy = null;
+    touchStrafeHeld = 0;
+    lookYaw = 0;
+    lookPitch = 0;
+    targetLookYaw = 0;
+    targetLookPitch = 0;
+    if (typeof rebuildGunVisual === 'function') rebuildGunVisual('pistol');
 
     clearAllChunks();
     for (const t of skylineTowers) t.mesh.position.z = t.initialZ;
@@ -2317,6 +5705,7 @@ function gameOver() {
     if (finalTricksEl) finalTricksEl.textContent = String(player.tricks);
     if (deathReasonEl) deathReasonEl.textContent = deathReason;
     if (gameOverScreenEl) gameOverScreenEl.classList.remove('hidden');
+    if (typeof refreshStatPanels === 'function') refreshStatPanels();
 
     if (animationId) cancelAnimationFrame(animationId);
     drawHud();
