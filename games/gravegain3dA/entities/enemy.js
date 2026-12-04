@@ -670,15 +670,11 @@
             } else if (this.type === 'beast') {
                 // Legless wurm/serpent slither
                 this.walkPhase = ((this.walkPhase || 0) + dt * 6) % (Math.PI * 2);
-                bobY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
+                this.slitherY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
             } else if (this.catalogMesh) {
                 // Shared-library rigs shamble with a ground bob.
                 this.walkPhase = ((this.walkPhase || 0) + dt * 5) % (Math.PI * 2);
                 this.catalogMesh.position.y = Math.abs(Math.sin(this.walkPhase)) * 1.5;
-            } else if (this.type === 'beast') {
-                // Legless wurm/serpent slither (consumed by the pose block below)
-                this.walkPhase = ((this.walkPhase || 0) + dt * 6) % (Math.PI * 2);
-                this.slitherY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
             } else if (this.skull) {
                 this.hoverPhase = ((this.hoverPhase || 0) + dt * 5) % (Math.PI * 2);
                 this.skull.position.y = 18 + Math.sin(this.hoverPhase) * 1.6;

@@ -23,13 +23,9 @@
     <link rel="stylesheet" href="aaa/css/50-hud.css">
     <link rel="stylesheet" href="aaa/css/60-menu.css">
     <link rel="stylesheet" href="campaign/css/10-campaign.css">
-    <!-- Three.js Library (vendored for offline/PWA; CDN fallback) -->
+    <!-- Procedural scene data and Babylon renderer are both available offline. -->
     <script src="vendor/three/three-r128.min.js"></script>
-    <script>
-        if (!window.THREE) {
-            document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"><\/script>');
-        }
-    </script>
+    <script src="../_shared/gravegain-babylon.bundle.js"></script>
     <script src="../html/gravegain_shared_missions.js"></script>
     <script src="engine/config.js"></script>
     <script src="engine/persistence.js"></script>

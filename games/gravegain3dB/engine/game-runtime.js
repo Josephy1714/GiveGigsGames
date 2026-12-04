@@ -305,19 +305,9 @@
             this.canvas = document.getElementById('gameCanvas');
             this.container = document.getElementById('canvasContainer');
 
-            this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
             this.renderer.setSize(this.container.clientWidth || 1000, this.container.clientHeight || 600, false);
-            // ACES-ish tone mapping when the build supports it (r128 does).
-            // Guarded: unknown builds keep the legacy linear pipeline.
-            try {
-                if ('toneMapping' in this.renderer && THREE.ACESFilmicToneMapping !== undefined) {
-                    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                    this.renderer.toneMappingExposure = 1.24;
-                }
-                if (this.renderer.outputEncoding !== undefined && THREE.sRGBEncoding !== undefined) {
-                    this.renderer.outputEncoding = THREE.sRGBEncoding;
-                }
-            } catch (_) { /* legacy pipeline stays */ }
+            this.renderer.toneMappingExposure = 1.24;
             this.performance = new window.GraveGainPerformanceManager(this.renderer);
             // Graphics preset (shared FourWeirdGraphics lib wins when present).
             // Shadows stay OFF until a high/ultra preset explicitly enables them.
@@ -325,11 +315,6 @@
                 (window.FourWeirdGraphics && (window.FourWeirdGraphics.preset || (typeof window.FourWeirdGraphics.getPreset === 'function' ? window.FourWeirdGraphics.getPreset() : null))) || null
             );
             this.renderer.shadowMap.enabled = !!this.gfxPreset.shadows;
-            try {
-                if (this.renderer.shadowMap) {
-                    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap || this.renderer.shadowMap.type;
-                }
-            } catch (_) {}
             this.graphicsPoint = new THREE.Vector3();
             this.graphics = new window.GraveGainGraphicsBridge(
                 document.getElementById('effectsCanvas'), this.container
@@ -1683,6 +1668,7 @@
             }
             [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
                 if (!inst) return;
+                inst.userData.babylonStaticTiles = !inst.material.transparent;
                 inst.instanceMatrix.needsUpdate = true;
                 this.scene.add(inst);
                 this.mapMeshes.push(inst);
@@ -6808,10 +6794,10 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-        if (!window.THREE) {
+        if (!window.THREE || !window.GraveGainBabylon) {
             const msg = document.createElement('div');
             msg.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#04030a;color:#f5e6c8;font-family:sans-serif;font-size:1rem;text-align:center;padding:2rem;z-index:9999;';
-            msg.textContent = 'GraveGain3D could not load the Three.js 3D library (both CDN sources unreachable). Check your connection and reload.';
+            msg.textContent = 'GraveGain3D could not load its 3D libraries. Reload the game to try again.';
             document.body.appendChild(msg);
             return;
         }

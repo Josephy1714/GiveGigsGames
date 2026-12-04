@@ -3,9 +3,9 @@
  * after the v2 activate (no half-populated window where engine files 404).
  * Version the cache name when shipping breaking asset changes. */
 const CACHE_PREFIX = 'gravegain3da-v';
-const CACHE = CACHE_PREFIX + '47';
+const CACHE = CACHE_PREFIX + '48';
 // Every same-folder asset index.html pulls for menu + run boot (scripts,
-// styles, vendored three.js + Havok, icons). Per-file resilient: one 404
+// styles, vendored rendering libraries + Havok, icons). Per-file resilient: one 404
 // must never fail the whole precache.
 const PRECACHE = [
     'index.html',
@@ -20,6 +20,7 @@ const PRECACHE = [
     'aaa/css/60-menu.css',
     'campaign/css/10-campaign.css',
     'vendor/three/three-r128.min.js',
+    '../_shared/gravegain-babylon.bundle.js',
     'vendor/havok/HavokPhysics_umd.js',
     'vendor/havok/HavokPhysics.wasm',
     'engine/config.js',
