@@ -1,5 +1,12 @@
 /* Tailored per-game roadmap proposals for /ggg/roadmap/<slug> (roadmap.js). */
 window.GIVEGIGSGAMES_ROADMAPS = {
+  "nitro-strikers": [
+    { title: "Add local split-screen & WebRTC LAN multiplayer", text: "Support 2-player shared-screen or peer-to-peer WebRTC arena matches alongside the 1v1/2v2/3v3 AI modes." },
+    { title: "Add goal replay camera slow-motion playback", text: "Record a rolling 4-second transform buffer so goal celebrations replay the winning shot from the striker's point of view." },
+    { title: "Expand stadium themes & mutator presets", text: "Add low-gravity moon arena, oversized beachball, and infinite-boost boomer mutators." },
+    { title: "Add training shot-pack drills", text: "Create curated aerial redirect, backboard clear, and wall-to-air dribble drills inside Free Play." },
+    { title: "Capture 3 featured gameplay screenshots", text: "Save kickoff, aerial shot, and Battle Mode gadget action shots in games/images/screenshots/." }
+  ],
   gravegain2dD: [
     { title: "Finish mobile joystick & safe-area QA", text: "Complete the remaining browser verification checks in IMPLEMENTATION-PLAN.md across portrait phones, safe-area insets, and one-finger joystick release deadzones." },
     { title: "Add keyboard shortcuts for Shop, Mute, and Drafts", text: "Bind M to toggle audio mute and add arrow/enter keyboard navigation for the between-run Sigil Shop and Pause menu alongside the existing 1–3 draft hotkeys." },
@@ -384,7 +391,7 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Give all 10 purchasable characters unique perks", text: "Add distinct starter bonuses (e.g., +10% energy recovery, longer coffee boost, wider magnet) so unlocking characters changes strategy." },
     { title: "Add a Boss attack pattern indicator in the HUD", text: "Show clear lane telegraph icons before each Semester Boss (1,800m+) launches its 3 attacks." },
     { title: "Capture 3 featured gameplay screenshots", text: "Add portrait action, Semester Boss, and Graduation screen captures to games/images/screenshots/." }
-  ]
+  ],
   "semester-survival-3d-playable": [
     { title: "Complete the eight-semester campaign", text: "Build the full progression from first semester through graduation, with distinct academic and campus challenges that make each semester feel meaningfully different." },
     { title: "Add proper semester endings and a graduation finale", text: "Replace the current preview-style run progression with clear semester completion screens, milestone summaries, and a satisfying final graduation sequence." },

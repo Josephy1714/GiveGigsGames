@@ -1,0 +1,58 @@
+{
+  "title": "Nitro Strikers",
+  "slug": "nitro-strikers",
+  "version": "1.0.0",
+  "description": "Supersonic 3D arena car-soccer and Battle power-up mayhem powered by Babylon.js and Havok Physics. Nail aerials, directional dodge flips, wall-to-air shots, and 11 Battle Mode physics gadgets.",
+  "genre": "Arcade",
+  "tags": [
+    "HTML5",
+    "Babylon.js",
+    "Havok",
+    "WebGL",
+    "3D",
+    "Sports",
+    "Racing",
+    "Action",
+    "Offline-friendly"
+  ],
+  "emoji": "🚀",
+  "entrypoint": "index.html",
+  "guideEntrypoint": "guide.html",
+  "license": "MIT",
+  "controls": {
+    "keyboard": {
+      "W / S or Up / Down": "Throttle / Reverse (Pitch Down / Up in air)",
+      "A / D or Left / Right": "Steer (Yaw Left / Right in air)",
+      "Space / Left Click": "Jump · Hold for height · Tap again + direction to Dodge Flip / Double Jump",
+      "J / B / Right Click": "Nitro Boost (hold for supersonic speed & aerial flight)",
+      "Shift / K": "Powerslide on ground · Hold + Steer for Air Roll",
+      "Q / E": "Dedicated Air Roll Left / Right",
+      "F / Enter / Middle Click": "Activate Battle Mode Gadget",
+      "Tab / C": "Toggle Ball Cam / Car Cam",
+      "P / Esc": "Pause match",
+      "R": "Reset ball (Free Play)"
+    },
+    "touch": true,
+    "mouse": true,
+    "gamepad": true
+  },
+  "save": {
+    "keys": [
+      "nitro-strikers:profile",
+      "nitro-strikers:settings"
+    ],
+    "notes": "Saves chassis/trim/boost loadout and career match stats (wins, goals, saves, aerial hits, demolitions, top shot speed)."
+  },
+  "credits": [
+    {
+      "name": "Babylon.js",
+      "role": "3D Engine (Apache-2.0)",
+      "url": "https://www.babylonjs.com/"
+    },
+    {
+      "name": "Havok Physics for Web",
+      "role": "Rigid-Body Physics WASM (MIT)",
+      "url": "https://www.havok.com/"
+    }
+  ]
+}

@@ -2,6 +2,36 @@
   "version": 1,
   "games": [
     {
+      "slug": "nitro-strikers",
+      "title": "Nitro Strikers",
+      "capsule": "images/capsules/nitro-strikers.svg",
+      "description": "Supersonic 3D car-soccer and Battle power-up mayhem built with Babylon.js and Havok Physics. Master aerials, directional dodge flips, wall-to-air shots, flip resets, and 11 Battle Mode gadgets.",
+      "genre": "Arcade",
+      "tags": [
+        "3D",
+        "Sports",
+        "Racing",
+        "Action",
+        "Babylon.js",
+        "Havok",
+        "Offline-friendly"
+      ],
+      "emoji": "🚀",
+      "status": "stable",
+      "entrypoint": "nitro-strikers/index.html",
+      "guideEntrypoint": "nitro-strikers/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD/Arrows drive & air pitch/yaw; Space/LMB jump & directional dodge flip; J/B/RMB nitro boost; Shift/K powerslide & air roll; Q/E air roll L/R; F/Enter/MMB Battle gadget; Tab/C Ball Cam; P/Esc pause. Mobile: virtual thumbstick + Jump/Nitro/Drift/Item buttons."
+    },
+    {
       "slug": "gravegainvrA",
       "title": "GraveGain vrA: Deep Dungeon Destroyer",
       "capsule": "images/capsules/gravegainvrA.webp",

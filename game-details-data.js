@@ -1,5 +1,12 @@
 /* Detailed per-game metadata for /ggg/info/<slug> (game-details.js). */
 window.GIVEGIGSGAMES_DETAILS = {
+  "nitro-strikers": {
+    objective: "Outscore the rival squad inside the curved Hyperion Dome stadium using Rocket League–style supersonic cars, aerial flight, dodge flips, and wall plays—or unleash 11 physics gadgets in Battle Mode.",
+    modes: "Soccer Mode (1v1, 2v2, 3v3 vs Rookie/All-Star/Grand AI), Battle Mode (11 Rumble-style power-ups awarded every 10s), and Free Play unlimited-boost training.",
+    systems: "Babylon.js 3D stadium + Havok Physics WASM, variable hold-jump, directional dodge flips, wall/ceiling driving, mid-air flip resets, supersonic demolitions, Ball/Car Cam, 3 original chassis (Vanguard, Razorback, Titan), and 11 Battle gadgets (Haymaker, Grapple Line, Suction Plunger, Magno-Spikes, Power Ram, Cryo-Freeze, Vortex Tornado, Gravity Magnet, Repulsor Boot, Phase Swap, Turbo Overdrive).",
+    saves: "Browser localStorage: nitro-strikers:profile, nitro-strikers:settings.",
+    platform: "Babylon.js + Havok WASM 3D sports arena with keyboard/mouse, native gamepad polling, and multi-touch mobile controls."
+  },
   gravegain2dD: {
     objective: "Guide Lira eastward through an endless moonlit graveyard parkour course, chaining vaults, slides, wall jumps, and aerial stomps while surviving Crypt Warden chases every 1,000m.",
     modes: "Solo endless roguelite runner across 4 distance biomes (Moonlit Road, Emerald Mire, Violet Crypt, Blood Moon).",

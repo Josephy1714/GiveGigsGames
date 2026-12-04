@@ -18,6 +18,25 @@
     "Explore the game: find buttons, dismiss menus, play actively, maximize score/progress, and report visual or console bugs.";
 
   const BASE_PLAYBOOKS = {
+    "nitro-strikers": {
+      slug: "nitro-strikers",
+      controls:
+        "WASD/Arrows drive & air pitch/yaw · Space/LMB Jump & Dodge Flip · J/B/RMB Boost · Shift Powerslide/Air Roll · F/Enter Battle Gadget · Tab Ball Cam · P/Esc Pause",
+      goal: "Outscore the rival team in Soccer Mode or Battle Mode using aerials, flips, and physics gadgets.",
+      boot: [
+        "Pick Soccer Mode or Battle Mode in the lobby and click LAUNCH MATCH.",
+        "Wait for the 3-2-1-GO! kickoff countdown, then drive and boost into the ball."
+      ],
+      autoplay: [
+        "Hold W + J/B to boost downfield toward the ball, tap Space to jump/flip into shots.",
+        "In Battle Mode, press F when a gadget is ready."
+      ],
+      tips: [
+        "Toggle Ball Cam with Tab so you always track the ball.",
+        "Tap Jump a second time while holding a direction to dodge-flip for extra speed."
+      ],
+      preferredKeys: ["w", "a", "d", " ", "b", "f", "Tab"]
+    },
     "platform-wars": {
       slug: "platform-wars",
       controls:
