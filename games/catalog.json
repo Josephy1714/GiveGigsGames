@@ -321,13 +321,15 @@
       "slug": "financialfreedom",
       "title": "Financial Freedom",
       "capsule": "images/capsules/financialfreedom.webp",
-      "description": "Monthly turn-based USA family finances simulator. Choose from 3 starting profiles and manage budgets, 401(k)/Roth/HSA, careers, side hustles, debt, real estate, taxes, and market cycles to reach Financial Independence.",
+      "description": "Walk 3D Maple Crossing across 6 venues, build careers and credit, compare loans and 36-month car TCO, invest across 3 funds, and master household cashflow.",
       "genre": "Simulation",
       "tags": [
         "Simulation",
         "Strategy",
         "Finance",
-        "Educational"
+        "Educational",
+        "3D",
+        "Babylon.js"
       ],
       "emoji": "💵",
       "featured": false,
@@ -336,9 +338,10 @@
       "runtimeType": "static",
       "inputs": [
         "touch",
-        "keyboard"
+        "keyboard",
+        "gamepad"
       ],
-      "controls": "Mouse or touch: navigate 7 financial tabs, adjust budget and investment sliders, and click Next Month (or swipe left on mobile). Press F for fullscreen.",
+      "controls": "WASD/arrows or Left Stick to walk, 1-6 for venues, E or Gamepad A to interact, R to rest, M for map, C for calendar. Click or tap ground or destination buttons.",
       "modes": [
         "solo"
       ],
@@ -349,7 +352,7 @@
         "games/images/screenshots/financialfreedom-3.jpg"
       ],
       "mobilePriority": 74,
-      "packageBytes": 129668
+      "packageBytes": 1933228
     },
     {
       "slug": "serversavershield",

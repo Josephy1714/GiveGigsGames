@@ -3,31 +3,128 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Financial Freedom — Walkthrough</title>
+  <meta name="theme-color" content="#102c32">
+  <title>Financial Freedom | Player Guide</title>
   <style>
-    :root { color-scheme: dark; --accent: #34d399; }
+    :root { color-scheme: light; --ink: #17343c; --accent: #126657; --border: #dce7e7; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: #07111d; color: #e2e8f0; line-height: 1.65; padding: clamp(14px, 3vw, 24px); }
-    main { max-width: 820px; margin: 0 auto; }
-    h1 { font-size: clamp(24px, 4vw, 34px); margin: 0 0 14px; color: var(--accent); letter-spacing: -0.02em; }
-    h2 { font-size: 18px; margin: 0 0 10px; color: var(--accent); }
-    section { background: #0d1b29; border: 1px solid #24364a; border-radius: 14px; padding: 16px 20px; margin-bottom: 14px; }
-    p { margin: 0 0 10px; color: #cbd5e1; }
+    body { margin: 0; font: 1rem/1.6 "Segoe UI", system-ui, sans-serif; background: #edf5f2; color: var(--ink); }
+    .banner { background: #102c32; color: white; padding: clamp(24px, 5vw, 44px) max(18px, calc((100% - 900px) / 2)); }
+    .banner p { color: #c3d9d9; max-width: 62ch; }
+    main { max-width: 936px; margin: 24px auto 48px; padding: 0 18px; }
+    h1, h2, h3 { line-height: 1.2; letter-spacing: -.025em; }
+    h1 { font-size: clamp(2rem, 6vw, 3rem); margin: 0 0 10px; }
+    h2 { font-size: clamp(1.35rem, 4vw, 1.65rem); margin: 0 0 12px; }
+    h3 { font-size: 1.14rem; margin: 0 0 10px; }
+    section { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: clamp(16px, 3vw, 24px); margin-bottom: 16px; }
+    p { margin: 0 0 12px; }
     p:last-child { margin-bottom: 0; }
-    ul { padding-left: 20px; margin: 0; color: #cbd5e1; }
-    li + li { margin-top: 6px; }
-    strong { color: #f8fafc; }
-    code { background: #060e18; padding: 2px 6px; border-radius: 4px; color: #fde68a; font-size: 0.92em; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
-    .card { background: #122437; border: 1px solid #2b4258; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #cbd5e1; }
-    .card strong { display: block; margin-bottom: 4px; color: #f8fafc; }
+    ul, ol { padding-left: 22px; margin: 0; }
+    li + li { margin-top: 8px; }
+    a { color: var(--accent); text-underline-offset: .2em; }
+    :focus-visible { outline: 3px solid #287e70; outline-offset: 3px; }
+    .links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 16px; }
+    .links a { display: inline-flex; min-height: 44px; align-items: center; }
+    .banner a { color: #dbefed; }
+    .banner .primary { background: #bcebd3; color: #102c32; border-radius: 8px; font-weight: 700; padding: 0 14px; text-decoration: none; }
+    .banner :focus-visible { outline-color: #bcebd3; }
+    .eyebrow { font-size: .78rem; font-weight: 750; letter-spacing: .09em; text-transform: uppercase; }
+    .note { background: #edf5f2; padding: 10px 14px; border-radius: 8px; margin-top: 16px; }
+    kbd, code { background: #edf5f2; padding: 2px 6px; border-radius: 5px; font-size: .92em; overflow-wrap: anywhere; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px; margin-top: 12px; }
+    .card { background: #f7faf9; border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+    .card strong { display: block; margin-bottom: 4px; }
+    details.card summary { min-height: 44px; align-content: center; cursor: pointer; font-weight: 700; }
+    details.card[open] { border-color: var(--accent); }
+    .classic-heading { margin: 30px 0 12px; }
   </style>
 </head>
 <body>
+<header class="banner">
+  <p class="eyebrow">Financial Freedom</p>
+  <h1>Maple Crossing player guide</h1>
+  <p>Walk to work, manage your household bills, and visit the bank to see how everyday decisions affect your money, time, and energy.</p>
+  <nav class="links" aria-label="Guide links">
+    <a class="primary" href="index.html">Play the neighborhood</a>
+    <a href="#practice">Try a money decision</a>
+    <a href="#bank-demo">Bank demo</a>
+    <a href="#autos">Autos and travel</a>
+    <a href="#classic">Classic guide</a>
+    <a href="improvement-roadmap.md">100 improvement ideas</a>
+  </nav>
+</header>
 <main>
-  <h1>💵 Financial Freedom — Walkthrough</h1>
+  <section aria-labelledby="quickstart">
+    <h2 id="quickstart">Get around the neighborhood</h2>
+    <ul>
+      <li><strong>Keyboard.</strong> Walk with <kbd>W</kbd>, <kbd>A</kbd>, <kbd>S</kbd>, and <kbd>D</kbd> or the arrow keys. Press <kbd>E</kbd> near a destination to open its services.</li>
+      <li><strong>Touch or mouse.</strong> Tap or click the ground to walk. Select a venue or use a destination button below the map to travel to its services. When you walk close enough, select the <strong>Open</strong> button on the map.</li>
+      <li><strong>Without 3D.</strong> If the 3D view is unavailable, the destination buttons open the same services directly.</li>
+    </ul>
+    <div class="grid">
+      <div class="card"><strong>Work</strong>Choose among five careers (including Independent Freelancer), work full or half shifts with workplace tasks, earn 401(k) matches, and train toward promotions.</div>
+      <div class="card"><strong>Bank</strong>Compare Basic, High-Yield, and CD savings tiers; automate payday transfers; preview credit score &amp; loan amortization schedules; and explore rent-vs-buy readiness.</div>
+      <div class="card"><strong>ATM</strong>Withdraw checking funds into your cash wallet or deposit wallet cash back into checking with out-of-network fee comparisons.</div>
+      <div class="card"><strong>Home</strong>Manage bills, health coverage, subscriptions, 3-fund investments, interactive financial labs, scam spotter, duplicate dispute checks, business accounts, and What-If checkpoints.</div>
+      <div class="card"><strong>Autos</strong>Compare cash prices, credit-informed financing, leasing, and 36-month Total Cost of Ownership (TCO) breakdowns.</div>
+      <div class="card"><strong>Market</strong>Plan daily meals (cook vs takeout), take park recreation breaks, complete neighbor financial quests, and set custom sandbox milestones.</div>
+    </div>
+    <p class="note">Follow <strong>First payday</strong> to choose a career, work a shift, transfer savings, withdraw cash, and compare a loan. A fresh household starts with $1,200 in checking, $400 in savings, and $60 in wallet cash. Standard plans cost $1,140 per 30-day cycle. The first statement posts on day 31. Progress saves in this browser when storage is available.</p>
+  </section>
+  <section aria-labelledby="bank-demo">
+    <h2 id="bank-demo">Bank presentation in under three minutes</h2>
+    <p>Start on day 1. To clear an existing neighborhood run, choose <strong>Restart</strong> and confirm <strong>Start a new save</strong>. Use the destination buttons beneath the map for each stop.</p>
+    <ol>
+      <li><strong>Earn a paycheck (0:00–0:45).</strong> Choose <strong>Work</strong>, open <strong>Explore careers</strong>, and select <strong>Retail Operations</strong>. Choose <strong>Work a shift</strong> to deposit $110 in checking and earn 20 XP. Point out the next promotion at 50 XP.</li>
+      <li><strong>Move money and compare credit (0:45–2:00).</strong> At the <strong>Bank</strong>, transfer $50 from checking to savings and show that net worth stays the same. In <strong>Loans</strong>, enter $500 and choose <strong>Compare loan terms</strong>. Select 6 months and then 12 months. The scheduled payment drops from $85.53 to $44.19, while total repayment rises from $513.22 to $530.26.</li>
+      <li><strong>Compare bills and benefits (2:00–2:50).</strong> At <strong>Home</strong>, find <strong>Mobile phone</strong> in <strong>Budget</strong>. Apply <strong>Priority data</strong>, which adds $25 per full cycle. Open <strong>Phone</strong> to show that a task now uses 40 minutes and 9 energy instead of 55 minutes and 12 energy. Ask when that trade-off would fit the household budget.</li>
+    </ol>
+    <p class="note">The monthly figure is the regular loan payment. The last payment can differ by a few cents to settle the remaining balance. The game uses fictional balances, rates, and loan decisions for financial education.</p>
+    <h3>Five-Minute Bank Workshop Script, Discussion Prompts &amp; Recovery</h3>
+    <ul>
+      <li><strong>0:00–3:00 (Core Demo):</strong> Run the three steps above. Use <strong>Pilot → Projection Mode</strong> when presenting on a large screen.</li>
+      <li><strong>3:00–5:00 (Deepen):</strong> Visit <strong>Home → Investments &amp; Labs</strong> to show the <em>Fee Drag</em> or <em>Compounding Age</em> lab, then open <strong>Market → Neighbors</strong> to answer a community dilemma.</li>
+      <li><strong>Three Discussion Prompts:</strong> (1) Why didn't moving $50 to savings change Net Worth? (2) When is a lower monthly payment more expensive overall? (3) How much emergency cushion lets a household handle a $900 surprise without borrowing?</li>
+      <li><strong>Live-Demo Recovery Point:</strong> Open <strong>Pilot</strong> in the top bar and click <strong>Presenter Reset (Day 1 Demo)</strong> or <strong>Mid-Demo Recovery (Day 2)</strong> at any time to restore a clean presenter state.</li>
+    </ul>
+    <h3>Claim Review Sheet &amp; Bug Reproduction</h3>
+    <p>All educational claims map directly to simulation screens: Paycheck Withholding &amp; Employer Match (<code>Work → My career</code>), Loan Amortization &amp; APR Trade-Offs (<code>Bank → Loans &amp; Credit</code>), Fee Drag &amp; Compounding (<code>Home → Investments &amp; Labs</code>), and Vehicle 36-Month TCO (<code>Autos → Shop</code>). To reproduce any scenario or bug report, note the <strong>Scenario Seed</strong> shown in <strong>Restart / Pilot</strong> (e.g., <code>maple-crossing</code> or weekly seed) and the Day number.</p>
+  </section>
+  <section aria-labelledby="autos">
+    <h2 id="autos">Compare a car purchase, loan, or lease</h2>
+    <p>Open <strong>Autos</strong>, choose a model in <strong>Shop</strong>, and select <strong>Compare payment options</strong>. You can preview the offers before committing. Check what is due at signing, the scheduled payment, estimated running costs, and the number of months covered by the projected total.</p>
+    <ul>
+      <li><strong>Cash purchase.</strong> Pay the price and fees up front. The car has an estimated resale value that can fall over time.</li>
+      <li><strong>Auto loan.</strong> Compare the down payment, APR, total interest, and purchase cost. After signing, <strong>My vehicle</strong> shows the outstanding loan balance and the next scheduled payment.</li>
+      <li><strong>Lease.</strong> Compare the scheduled cost, included miles, and potential mileage fees. Driving with overdue service can add a separate wear charge. Use <strong>My vehicle</strong> to preview what it costs to return the car or buy it out.</li>
+      <li><strong>Travel.</strong> Once you have a vehicle, use <strong>Walk</strong> or <strong>Drive</strong> with the destination buttons. Compare time and energy on the trip receipt. Driving also uses fuel and adds mileage.</li>
+    </ul>
+    <p class="note">Try comparing both an auto loan and a lease for the same model. Check the projected monthly running costs and whether the agreement leaves you with a vehicle at the end of its term.</p>
+    <p>Read more from the Consumer Financial Protection Bureau. <a href="https://www.consumerfinance.gov/ask-cfpb/what-should-i-know-about-leasing-versus-buying-a-car-en-815/">Leasing versus buying a car</a> and <a href="https://www.consumerfinance.gov/ask-cfpb/how-do-i-compare-auto-loan-offers-what-should-i-look-at-besides-the-monthly-payment-en-753/">Comparing auto loan offers</a>.</p>
+  </section>
+  <section aria-labelledby="practice">
+    <h2 id="practice">Practice saving before a bill is due</h2>
+    <p>You have $1,200 in checking and a $1,140 bill due today. You want to put $100 into your emergency fund. Pick a transfer to see what you can cover.</p>
+    <div class="grid">
+      <details class="card">
+        <summary>Move $50 to savings</summary>
+        <p>You can pay the full bill and keep $10 in checking. You made progress toward your savings goal and kept a small cushion.</p>
+      </details>
+      <details class="card">
+        <summary>Move $60 to savings</summary>
+        <p>You have exactly enough to pay the bill. Another expense would require moving some money back from savings or getting more income.</p>
+      </details>
+      <details class="card">
+        <summary>Move $100 to savings</summary>
+        <p>You reached your savings target, and checking is now $40 short. Moving $40 back would let you cover the full bill today.</p>
+      </details>
+    </div>
+    <p class="links"><a href="index.html">Play and try a transfer at the Bank</a></p>
+  </section>
+  <h2 class="classic-heading" id="classic">Classic simulator walkthrough</h2>
+  <p><a href="classic.html">Open the classic monthly simulator</a></p>
   <section>
-    <h2>Objective & Starting Profiles</h2>
+    <h3>Objective & Starting Profiles</h3>
     <p>Advance month by month until your <strong>Net Worth</strong> reaches your Financial Independence target (<strong>FI Number</strong>), while keeping Cash above <code>$0</code> to avoid Chapter 7 Bankruptcy.</p><div class="grid">
       <div class="card"><strong>Alex, Graduate</strong>$3,800/mo income, $42k student loans, $2.5k credit card debt, $8k auto loan.</div>
       <div class="card"><strong>The Martinez Family</strong>$8,500/mo household income, married with $800/mo child expenses.</div>
@@ -35,20 +132,20 @@
     </div>
   </section>
   <section>
-    <h2>Controls</h2>
+    <h3>Controls</h3>
     <ul>
       <li><strong>Mouse & Touch:</strong> Switch across 7 tabs (<em>Dashboard</em>, <em>Budget Allocator</em>, <em>Career & Gigs</em>, <em>Investments</em>, <em>Debt & Housing</em>, <em>Taxes & Insurance</em>, <em>Terms & Achievements</em>), adjust sliders, and click <strong>Next Month</strong> (or swipe left on mobile's Life Deck / tap the quick-action bar).</li>
       <li><strong>Keyboard:</strong> Press <code>F</code> to toggle fullscreen.</li>
     </ul>
   </section>
   <section>
-    <h2>Core Systems & Strategy</h2>
+    <h3>Core Systems & Strategy</h3>
     <ul>
       <li><strong>Employer Match First:</strong> Contribute at least 4% to your 401(k) to capture the full employer match before putting extra cash into Roth IRA, S&P 500, or Crypto.</li>
       <li><strong>Debt & Housing:</strong> Use the <em>Avalanche</em> strategy to eliminate high-interest credit card debt early. You can buy a $250k home once you have $15k for the down payment.</li>
       <li><strong>Career & Hustles:</strong> Enroll in the $1,200 6-month training program (+25% salary) or toggle the Rideshare side hustle (+$400/mo, -20 energy).</li>
-      <li><strong>Macro Cycles & Life Events:</strong> Markets rotate annually (<em>Normal</em>, <em>Bull</em>, <em>Bear</em>, <em>High Inflation</em>) with a 15% monthly chance of random events and 2026 IRS tax brackets. Unlock all 6 achievements on your way to FI.</li>
-      <li><strong>Saves:</strong> Session-only simulation (no <code>localStorage</code> persistence).</li>
+      <li><strong>Macro Cycles & Life Events:</strong> Markets rotate annually (<em>Normal</em>, <em>Bull</em>, <em>Bear</em>, <em>High Inflation</em>) with a 15% monthly chance of random events and simulated 2026 tax brackets. The classic simulator has 10 achievements.</li>
+      <li><strong>Saves:</strong> Classic progress saves in this browser when storage is available.</li>
     </ul>
   </section>
 </main>

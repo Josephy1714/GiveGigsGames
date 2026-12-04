@@ -51,11 +51,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Responsive web simulator suite optimized for mouse and mobile touch."
   },
   financialfreedom: {
-    objective: "Grow net worth to your Financial Independence number (25× annual expenses) without letting cash drop below $0 into bankruptcy.",
-    modes: "Solo monthly turn-based simulator with 3 starting profiles (Alex the Graduate, The Martinez Family, Jordan the Freelancer).",
-    systems: "7 management tabs covering budgeting, 401(k) match, Roth IRA, HSA, S&P 500/Crypto, job training, Rideshare hustle, Avalanche/Snowball debt payoff, homeownership, 2026 IRS tax brackets, market cycles, and 6 achievements.",
-    saves: "Session-only simulation (no localStorage persistence).",
-    platform: "Mobile-friendly UI with swipe-to-advance life deck and quick-action bar."
+    objective: "Progress through 4 financial chapters from your first paycheck to long-term financial freedom across 6 neighborhood venues and 16 achievements.",
+    modes: "Solo 3D neighborhood (with 4 household profiles, weekly seeded challenges, EN/ES localization, and Bank Pilot tools) plus a separate Classic monthly household simulator.",
+    systems: "Five careers with 4 ranks, full/half shifts, paycheck stubs, and 401(k) matching; 3 savings tiers with auto-save and pending authorizations; 3 investment funds, interactive compounding/fee/inflation labs, and separate business accounts; simulated credit score (500-850), 3 loan types with full amortization, hardship desk, and rent-vs-buy; dealership 36-month TCO; branching life events, neighbor quests, scam spotter, and What-If checkpoints.",
+    saves: "The neighborhood and Classic simulator have separate browser saves, plus JSON export/import, guest classroom mode, and local erase controls.",
+    platform: "Babylon.js 3D neighborhood with time-of-day lighting, ambient traffic/NPCs, Web Audio synth, keyboard/mouse/touch/gamepad controls, and full button-driven WebGL fallback."
   },
   serversavershield: {
     objective: "Survive 10 escalating cyber-attack waves while keeping at least one server online and avoiding 10 seconds of negative balance bankruptcy.",
