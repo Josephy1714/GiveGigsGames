@@ -2675,6 +2675,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
             fullScreen: false,
             hideUiButtons: false,
             autoAccelerate: false,
+            autoSteer: false,
             sound: true,
             bgmVolume: DEFAULT_BGM_VOLUME,
             carSoundVolume: DEFAULT_CAR_SOUND_VOLUME,
@@ -2738,6 +2739,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
                 fullScreen: parsed.fullScreen === true,
                 hideUiButtons: parsed.hideUiButtons === true,
                 autoAccelerate: parsed.autoAccelerate === true,
+                autoSteer: parsed.autoSteer === true,
                 sound: parsed.sound !== false,
                 bgmVolume: typeof parsed.bgmVolume === "number" ? clamp(parsed.bgmVolume, 0, 1) : DEFAULT_BGM_VOLUME,
                 carSoundVolume: typeof parsed.carSoundVolume === "number" ? clamp(parsed.carSoundVolume, 0, 1) : DEFAULT_CAR_SOUND_VOLUME,
@@ -4956,6 +4958,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
                 save.autoAccelerate = !save.autoAccelerate;
                 saveProgress();
                 renderMenu();
+            }), createToggleRow("Steering Assist (Auto-Steer)", save.autoSteer, () => {
+                save.autoSteer = !save.autoSteer;
+                saveProgress();
+                renderMenu();
             }), createToggleRow("Hide Touch Controls", save.hideUiButtons, () => {
                 save.hideUiButtons = !save.hideUiButtons;
                 saveProgress();
@@ -5141,6 +5147,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     async function resetOptionsToDefaults() {
         save.hideUiButtons = false;
         save.autoAccelerate = false;
+        save.autoSteer = false;
         save.sound = true;
         save.bgmVolume = DEFAULT_BGM_VOLUME;
         save.carSoundVolume = DEFAULT_CAR_SOUND_VOLUME;
@@ -5456,10 +5463,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         const hazardYaw = player.hazardSpinTime > 0 ? Math.sin(raceTime * 24) * 3.5 : 0;
         const turn = (steeringYaw + hazardYaw + player.impactYawRate) * dt;
         player.impactYawRate *= Math.exp(-dt * (grounded ? 12 * traction : 3));
-        // Heading is measured relative to the road tangent. Subtract the
-        // tangent's change so neutral steering preserves the car's world heading.
+        // Heading is measured relative to the road tangent. When Steering Assist
+        // (auto-steer) is on, subtract the tangent's change so the car yaws with
+        // the road. When off (default), keep roadTurn at 0 so the player holds
+        // full manual control through corners.
         const advance = player.speed * Math.max(0, Math.cos(player.heading + turn * 0.5)) * dt;
-        const roadTurn = getRoadTurn(player.position, advance);
+        const roadTurn = save.autoSteer ? getRoadTurn(player.position, advance) : 0;
         const tireTarget = player.speed * Math.sin(player.heading + (turn - roadTurn) * 0.5) / ROAD_WIDTH;
         player.heading = positiveModulo(player.heading + turn - roadTurn + Math.PI, Math.PI * 2) - Math.PI;
         const tireGrip = grounded ? (player.drifting ? 5 : 24) * traction : 0;
