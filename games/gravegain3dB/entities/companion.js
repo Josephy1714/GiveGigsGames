@@ -33,24 +33,48 @@
             // Reuse the shared GraveGain 3D enemy library so the field pet is
             // an in-world GraveGain creature model, rather than only boxes.
             const modelCatalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
-            const companionModel = modelCatalog.find(entry => entry?.id === 'gg-enemy-flaming-skull' && typeof entry.build === 'function');
+            const modelId = this.cat ? 'gg-enemy-crystal-moth' : 'gg-enemy-flaming-skull';
+            const companionModel = modelCatalog.find(entry => entry?.id === modelId && typeof entry.build === 'function');
             if (companionModel) {
                 try {
                     const sharedModel = companionModel.build(THREE);
-                    sharedModel.scale.setScalar(8.5);
-                    sharedModel.position.y = 1;
-                    this.mesh.add(sharedModel);
+                    const bodyTint = new THREE.Color(paint);
+                    const glowTint = new THREE.Color(glow);
+                    const materials = new Set();
+                    sharedModel.traverse(part => {
+                        if (Array.isArray(part.material)) part.material.forEach(material => materials.add(material));
+                        else if (part.material) materials.add(part.material);
+                    });
+                    for (const material of materials) {
+                        if (material.emissive?.getHex() && material.emissiveIntensity > 0) {
+                            material.emissive.lerp(glowTint, 0.8);
+                            material.color?.lerp(glowTint, 0.4);
+                        } else {
+                            material.color?.lerp(bodyTint, 0.45);
+                        }
+                    }
+                    sharedModel.rotation.y = Math.PI;
+                    const bounds = new THREE.Box3().setFromObject(sharedModel);
+                    const size = bounds.getSize(new THREE.Vector3());
+                    const center = bounds.getCenter(new THREE.Vector3());
+                    const scale = (this.cat ? 27 : 25) / Math.max(size.x, size.y, size.z, 0.01);
+                    const mount = new THREE.Group();
+                    sharedModel.position.copy(center.multiplyScalar(-1));
+                    mount.scale.setScalar(scale);
+                    mount.add(sharedModel);
+                    this.mesh.add(mount);
                     this.sharedModel = sharedModel;
                 } catch (_) { this.sharedModel = null; }
             }
             const shell = new THREE.MeshStandardMaterial({ color: paint, metalness: 0.45, roughness: 0.42 });
             const light = this.lightMaterial;
-            const add = (geometry, material, x, y, z) => {
+            const add = (geometry, material, x, y, z, effect = false) => {
                 const mesh = new THREE.Mesh(geometry, material);
                 mesh.position.set(x, y, z);
                 // Keep the original hover/attack effects, while the actual
                 // body comes from the shared GraveGain creature model.
-                if (!(this.sharedModel && material === shell)) this.mesh.add(mesh);
+                if (!this.sharedModel || effect) this.mesh.add(mesh);
+                else geometry.dispose();
                 return mesh;
             };
             add(new THREE.BoxGeometry(this.cat ? 13 : 17, 9, 18), shell, 0, 0, 4);
@@ -66,13 +90,13 @@
             this.tail = add(new THREE.BoxGeometry(2, 2, this.cat ? 13 : 8), shell, 0, 1, 17);
             this.hoverRing = add(new THREE.TorusGeometry(this.cat ? 14 : 17, 0.65, 6, 28),
                 new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.34,
-                    blending: THREE.AdditiveBlending, depthWrite: false }), 0, -13, 3);
+                    blending: THREE.AdditiveBlending, depthWrite: false }), 0, -13, 3, true);
             this.hoverRing.rotation.x = Math.PI / 2;
             this.thrusters = [];
             for (const side of [-1, 1]) {
                 const engine = add(new THREE.CylinderGeometry(2.8, 2.2, 5, 8), shell, side * 7, -8, 5);
                 engine.rotation.z = side * 0.12;
-                const flame = add(new THREE.ConeGeometry(2.3, 7, 7), light, side * 7, -13, 5);
+                const flame = add(new THREE.ConeGeometry(2.3, 7, 7), light, side * 7, -13, 5, true);
                 flame.rotation.z = Math.PI;
                 this.thrusters.push(flame);
             }
@@ -97,7 +121,11 @@
             const flashMaterial = new THREE.MeshBasicMaterial({ color: glow, transparent: true, opacity: 0.9,
                 blending: THREE.AdditiveBlending, depthWrite: false });
             this.attackFlash = add(new THREE.SphereGeometry(this.cat ? 2 : 3.2, 8, 6), flashMaterial,
-                0, this.cat ? 4 : 1, this.cat ? -14 : -20);
+                0, this.cat ? 4 : 1, this.cat ? -14 : -20, true);
+            if (this.sharedModel) {
+                shell.dispose();
+                trim.dispose();
+            }
             this.attackFlash.visible = false;
             this.attackFlashTimer = 0;
             this.attackLight = new THREE.PointLight(glow, 0, 52, 2);
@@ -151,7 +179,12 @@
             const nextX = available ? x : p.x;
             const nextZ = available ? z : p.y;
             const ceiling = game.physics.ceilingAt(game.dungeon, nextX, nextZ);
-            const desiredY = Math.min(ceiling - 16, p.yElevation + (this.hp > 0 ? 38 : 14) + Math.sin(this.time * 5) * 3);
+            const physics = window.GraveGainPhysicsController;
+            const floor = physics.inArenaComplex(game.dungeon, nextX, nextZ)
+                ? 0 : physics.groundHeightAt(game.dungeon, nextX, nextZ);
+            const hoverHeight = this.hp > 0 ? 38 : 14;
+            const desiredY = Math.min(ceiling - 16,
+                Math.max(p.yElevation, floor) + hoverHeight + Math.sin(this.time * 5) * 3);
             const blend = 1 - Math.exp(-dt * (this.cat ? 12 : 8));
             const stepX = at.x + (nextX - at.x) * blend;
             const stepZ = at.z + (nextZ - at.z) * blend;
@@ -162,6 +195,7 @@
                 at.set(stepX, at.y + (desiredY - at.y) * blend, stepZ);
             }
             this.tail.rotation.y = Math.sin(this.time * (this.mood > this.time ? 14 : 4)) * 0.45;
+            this.sharedModel?.userData.animate?.(this.time, this.attackFlashTimer > 0 ? 'attack' : 'idle');
             this.hoverRing.rotation.y = this.time * (this.cat ? 1.6 : -0.9);
             this.hoverRing.material.opacity = 0.25 + (Math.sin(this.time * 7) + 1) * 0.08;
             const thrust = 0.78 + (Math.sin(this.time * 13) + 1) * 0.18;

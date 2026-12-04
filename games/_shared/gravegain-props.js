@@ -336,14 +336,18 @@
         const ring2 = K.add(THREE, rig, new THREE.TorusGeometry(0.46, 0.02, 6, 20), runeMat, [0, 1.25, 0]);
         const ring3 = K.add(THREE, rig, new THREE.TorusGeometry(0.28, 0.018, 6, 16), runeMat, [0, 1.25, 0]);
 
-        K.createPropAnimator(root, ['idle', 'active_surge', 'overcharge'], (t, anim) => {
+        const animatePortal = (t, anim) => {
+          const locked = anim === 'locked';
+          vDisc.visible = ring1.visible = ring2.visible = ring3.visible = !locked;
+          if (locked) return;
           const sp = anim === 'overcharge' ? 5.5 : anim === 'active_surge' ? 3.0 : 1.2;
           ring1.rotation.z = t * sp;
           ring2.rotation.z = -t * sp * 1.4;
           ring3.rotation.z = t * sp * 2.1;
           ring2.rotation.x = Math.sin(t * sp * 0.5) * 0.35;
           vDisc.scale.setScalar(0.95 + Math.sin(t * sp * 2) * 0.06);
-        });
+        };
+        K.createPropAnimator(root, ['idle', 'active_surge', 'overcharge'], animatePortal);
         return root;
       }
     },

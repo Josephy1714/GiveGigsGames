@@ -1,12 +1,14 @@
 {
   "title": "GraveGain3DC: LuckyStarShip420 Campaign",
   "slug": "gravegain3dC",
-  "description": "Train as a human soldier aboard the LuckyStarShip420, the colony ship headed into the unknown GraveGain universe. Choose any of five unlocked simulator exercises, each with two scripted pushes, custom cover/routes, hostile soldiers, and possible alien animals rendered as cyan wireframe models. Includes Arena FPS, Auto-Battler, and RTS Squad modes.",
-  "genre": "FPS",
+  "description": "Train as a human soldier aboard the LuckyStarShip420, or command a colony in a full RTS mode. Build command hubs, barracks, and turrets; harvest minerals with workers; produce marines, heavy gunners, and scouts; and command squads on desktop or touch. Also includes Arena FPS, Auto-Battler, and campaign missions.",
+  "genre": "Action / Strategy",
   "tags": [
     "HTML5",
     "Action",
     "FPS",
+    "RTS",
+    "Strategy",
     "Shooter",
     "Arena",
     "Babylon.js",
@@ -26,12 +28,16 @@
       "Space": "Jump / Bunny-hop",
       "Shift": "Dash / Sprint",
       "Left-Click": "Fire Weapon",
-      "Q": "Order both companions to hold here or follow",
+      "Q": "Order both companions to hold here or follow (Player mode)",
+      "WASD / Arrow Keys": "Pan the RTS camera",
+      "Mouse Wheel": "Zoom the RTS camera",
+      "Right-Click": "Move selected RTS units to a location",
+      "Shift-Click": "Add or remove a unit from the RTS selection",
       "E": "Upgrade the nearby companion you are aiming at",
       "1-4": "Switch Weapons (Rocket, Railgun, Shotgun, Plasma)",
       "Escape": "Release Pointer"
     },
-    "touch": true,
+    "touch": "Tap units to select and ground to move; drag the battlefield to pan; use the RTS command panel to build and train.",
     "mouse": true
   },
   "technical": {

@@ -3,19 +3,28 @@
 
     class PhysicsController {
         moveEntityWithCollision(entity, dx, dy, tilemap) {
+            if (!entity || ![entity.x, entity.y, dx, dy].every(Number.isFinite)) return;
             if (!tilemap) { entity.x += dx; entity.y += dy; return; }
-            if (entity.gy === undefined) {
-                entity.gy = GraveGainPhysicsController.groundHeightAt(tilemap, entity.x, entity.y);
+            const distance = Math.max(Math.abs(dx), Math.abs(dy));
+            const steps = Math.max(1, Math.ceil(distance / 12));
+            const incrementX = dx / steps;
+            const incrementY = dy / steps;
+            const radius = entity.radius || 0;
+            let ground = PhysicsController.groundHeightAt(tilemap, entity.x, entity.y);
+            const tryStep = (x, y) => {
+                if (this.isColliding(x, y, radius, tilemap) ||
+                    !PhysicsController.stepReachable(tilemap, entity.x, entity.y, x, y, ground)) return false;
+                entity.x = x;
+                entity.y = y;
+                ground = PhysicsController.groundHeightAt(tilemap, x, y);
+                return true;
+            };
+            for (let i = 0; i < steps; i++) {
+                const movedX = incrementX !== 0 && tryStep(entity.x + incrementX, entity.y);
+                const movedY = incrementY !== 0 && tryStep(entity.x, entity.y + incrementY);
+                if (!movedX && !movedY) break;
             }
-            const oldX = entity.x;
-            const oldY = entity.y;
-            entity.x += dx;
-            if (this.isColliding(entity.x, entity.y, entity.radius, tilemap) ||
-                !GraveGainPhysicsController.stepReachable(tilemap, oldX, oldY, entity.x, entity.y, entity.gy)) entity.x = oldX;
-            entity.y += dy;
-            if (this.isColliding(entity.x, entity.y, entity.radius, tilemap) ||
-                !GraveGainPhysicsController.stepReachable(tilemap, oldX, oldY, entity.x, entity.y, entity.gy)) entity.y = oldY;
-            entity.gy = GraveGainPhysicsController.groundHeightAt(tilemap, entity.x, entity.y);
+            entity.gy = ground;
         }
 
         isColliding(x, y, radius, tilemap) {

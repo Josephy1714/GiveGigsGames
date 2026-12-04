@@ -27,8 +27,10 @@
     <script src="../_shared/gravegain-props.js" defer></script>
     <script src="../_shared/gravegain-enemies.js" defer></script>
     <script src="../_shared/gravegain-enemies-moonrock.js" defer></script>
+    <script src="../_shared/gravegain-level-decor.js" defer></script>
     <script src="../_shared/gravegain-races.js" defer></script>
     <script src="../_shared/gravegain-weapons.js" defer></script>
+    <script src="../_shared/gravegain-mounts.js" defer></script>
     <script src="../html/gravegain_shared_missions.js" defer></script>
     <script src="engine/config.js" defer></script>
     <script src="engine/persistence.js" defer></script>
@@ -246,7 +248,7 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
 
                 <!-- Holographic Minimap Radar -->
                 <div class="hud-minimap-container" id="minimapContainer">
-                    <canvas id="hudMinimap" width="130" height="130"></canvas>
+                    <canvas id="hudMinimap" width="130" height="130" role="img" aria-label="Tactical minimap. Rust marks lava, olive marks poison, and lighter slate marks higher ground. The exit marker is red when locked and cyan when open. A mint line shows the AI route."></canvas>
                     <div class="minimap-label">RADAR SCAN</div>
                 </div>
 
@@ -500,13 +502,13 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
                         <div class="companion-preview-info">
                             <span class="companion-preview-kicker">FIELD COMPANION · READY</span>
                             <strong id="companionPreviewName">Pounce</strong>
-                            <span id="companionPreviewRole">Agile pulse cat · fast target swaps</span>
+                            <span id="companionPreviewRole">Crystal moth · fast pulse attacks</span>
                             <div class="companion-preview-stats" id="companionPreviewStats">72 integrity · 7 pulse damage · 1 revive</div>
                         </div>
                     </div>
                     <label>Chassis <select id="companionChassis">
-                        <option value="cat">Pounce · agile pulse cat</option>
-                        <option value="dog">Bulwark · heavy cannon dog</option>
+                        <option value="cat">Pounce · crystal moth</option>
+                        <option value="dog">Bulwark · flaming skull</option>
                         <option value="none">Deploy solo</option>
                     </select></label>
                     <label>Skin <select id="companionSkin">

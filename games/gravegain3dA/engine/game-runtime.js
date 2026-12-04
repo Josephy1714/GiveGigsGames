@@ -213,7 +213,8 @@
 
             window.addEventListener('keydown', (e) => {
                 if (!this.player || this.player.isDead) return;
-                if (e.key === '1') this.switchWeaponSlot(0);
+                if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.triggerLevelUp();
+                else if (e.key === '1') this.switchWeaponSlot(0);
                 else if (e.key === '2') this.switchWeaponSlot(1);
                 else if (e.key === '3') this.switchWeaponSlot(2);
                 else if (e.code === 'KeyZ' && !e.repeat) {
@@ -590,16 +591,12 @@
         }
 
         clearDungeon() {
-            this.mapMeshes.forEach(m => {
-                this.scene.remove(m);
-                if (m.geometry) m.geometry.dispose();
-                if (m.material) {
-                    if (Array.isArray(m.material)) m.material.forEach(mat => mat.dispose());
-                    else m.material.dispose();
-                }
-            });
+            window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
+            this.exitPortal = null;
+            this.lockedExitMarker = null;
 
+            this.animatedRoomProps = [];
             this.torches.forEach(t => {
                 if (t.light) this.scene.remove(t.light);
                 if (t.sprite) this.scene.remove(t.sprite);
@@ -952,8 +949,6 @@
             if (riserInst) {
                 riserInst.count = rii;
                 riserInst.instanceMatrix.needsUpdate = true;
-                this.scene.add(riserInst);
-                this.mapMeshes.push(riserInst);
             }
             if (baseInst) {
                 baseInst.count = bii;
@@ -1001,6 +996,34 @@
                         mapMeshes: this.mapMeshes,
                         gfxPreset: this.gfxPreset,
                         lightBudget: Math.max(2, Math.floor(((this.gfxPreset && this.gfxPreset.lightCount) || 8) * 0.5))
+                    });
+                }
+                // Use the shared GraveGain prop models in each generated floor.
+                // Keep them near room edges so the central routes remain clear.
+                const modelCatalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
+                const propModels = modelCatalog.filter((entry) => entry && typeof entry.build === 'function' &&
+                    entry.id !== 'gg-prop-safespace-portal' &&
+                    ['prop', 'props'].includes(String(entry.category || '').toLowerCase()));
+                const propRooms = (this.dungeon.rooms || []).filter((room) => room && room.type !== 'spawn' && room.type !== 'boss');
+                if (propModels.length && propRooms.length) {
+                    propRooms.forEach((room, index) => {
+                        const entry = window.LevelDecor?.roomProp(propModels, room, this.dungeon.theme, index)
+                            || propModels[index % propModels.length];
+                        try {
+                            const model = entry.build(THREE);
+                            if (!model) return;
+                            const tx = Math.min(this.dungeon.gridSize - 1, room.x + 2 + (index % 2));
+                            const ty = Math.min(this.dungeon.gridSize - 1, room.y + 2 + (Math.floor(index / 2) % 2));
+                            model.position.set(tx * 48 + 24, 0, ty * 48 + 24);
+                            model.scale.setScalar(10);
+                            this.scene.add(model);
+                            this.mapMeshes.push(model);
+                            if (typeof model.userData.animate === 'function') {
+                                const animations = model.userData.animations || [];
+                                const animation = animations.find(name => name === 'closed' || name === 'sealed') || animations[0];
+                                this.animatedRoomProps.push({ model, animation });
+                            }
+                        } catch (_) { /* individual catalog props are optional */ }
                     });
                 }
                 // Lift decor onto terraced floors (post-pass: shift every decor
@@ -1243,10 +1266,10 @@
                 // Spawn enemies: per-theme mob pool (names route through the
                 // enemy variant visuals); legacy random table as fallback.
                 const mobCount = room.type === 'graveyard' ? 4 : 2;
-                for (let i = 0; i < mobCount; i++) {
-                    const ex = (room.x + Math.floor(Math.random() * room.w)) * 48 + 24;
-                    const ey = (room.y + Math.floor(Math.random() * room.h)) * 48 + 24;
-                    this.spawnMobAt(ex, ey, diffScale, difficulty);
+                const spawnPoints = window.LevelDecor.enemySpawnPoints(this.dungeon, room, mobCount, this.props);
+                const roster = window.LevelDecor.roomEnemyRoster(EnemyEntity.mobsForTheme?.(this.dungeon.theme), spawnPoints.length);
+                for (const [index, { x: ex, y: ey }] of spawnPoints.entries()) {
+                    this.spawnMobAt(ex, ey, diffScale, difficulty, roster[index]);
                 }
             });
 
@@ -1255,8 +1278,20 @@
             if (safespace) {
                 const sx = safespace.cx * 48 + 24;
                 const sy = safespace.cy * 48 + 24;
+                const elevation = (safespace.level || 0) * stepH;
+                const arch = window.LevelDecor?.buildExitPortal(sx, elevation, sy, this.dungeon.rooms[0]);
+                if (arch) {
+                    this.scene.add(arch);
+                    this.mapMeshes.push(arch);
+                }
                 const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                portal.position.set(sx, 20 + (safespace.level || 0) * stepH, sy);
+                this.lockedExitMarker = ProceduralTextures.createEmojiSprite('🔒', 128);
+                portal.position.set(sx, elevation + (arch ? 62 : 20), sy);
+                this.lockedExitMarker.position.copy(portal.position);
+                this.lockedExitMarker.visible = Boolean(this.activeBoss?.hp > 0);
+                portal.visible = !this.lockedExitMarker.visible;
+                this.scene.add(this.lockedExitMarker);
+                this.mapMeshes.push(this.lockedExitMarker);
                 this.scene.add(portal);
                 this.mapMeshes.push(portal);
                 this.exitPortal = portal;
@@ -1265,18 +1300,18 @@
             this.updateHUD();
         }
 
-        spawnMobAt(ex, ey, diffScale, difficulty) {
+        spawnMobAt(ex, ey, diffScale, difficulty, template) {
             // Single-mob factory shared by room population and the horde
             // director: per-theme pool, difficulty mults, ground snap, spawn
             // sparks. Returns the enemy or null.
-            let eData;
+            let eData = template ? { ...template } : null;
             try {
                 const mobPool = (typeof EnemyEntity !== 'undefined' && EnemyEntity.mobsForTheme && this.dungeon.theme)
                     ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
-                if (mobPool && mobPool.length) {
+                if (!eData && mobPool && mobPool.length) {
                     eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
                 }
-            } catch (_) { eData = null; }
+            } catch (_) { /* use the supplied template or legacy fallback */ }
             if (!eData) {
                 const rand = Math.random();
                 eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
@@ -1610,6 +1645,17 @@
                 ai.target = best;
             }
             const target = (ai.target && ai.target.hp > 0) ? ai.target : null;
+            let targetVisible = Boolean(target);
+            if (target && this.physics && this.dungeon) {
+                const dx = target.x - p.x, dy = target.y - p.y;
+                const samples = Math.ceil(Math.hypot(dx, dy) / 8);
+                for (let i = 1; i <= samples; i++) {
+                    if (this.physics.isColliding(p.x + dx * i / samples, p.y + dy * i / samples, 2, this.dungeon)) {
+                        targetVisible = false;
+                        break;
+                    }
+                }
+            }
             const foesNear = [];
             for (const e of (this.enemies || [])) {
                 if (e && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 130) foesNear.push(e);
@@ -1674,23 +1720,29 @@
             // Direct pursuit cuts through walls and is the main reason the
             // spectator gets pinned against room corners.
             const routeStep = this.navPath && this.navPath.length > 1 ? this.navPath[1] : null;
-            if (routeStep && (!target || Math.hypot(target.x - p.x, target.y - p.y) > 155)) {
+            let waypointDistance = 0;
+            if (routeStep && !dodging && (!targetVisible || (!kiting && Math.hypot(target.x - p.x, target.y - p.y) > 155))) {
                 const wx = routeStep.x * 48 + 24;
                 const wz = routeStep.y * 48 + 24;
                 const dx = wx - p.x, dz = wz - p.y;
                 const d = Math.hypot(dx, dz);
                 if (d > 7) {
+                    waypointDistance = d;
                     mvx = dx / d;
                     mvz = dz / d;
                     wantYaw = Math.atan2(-mvx, -mvz);
                 }
             }
+            const spectatorButton = document.getElementById('btnAiSpectator');
+            const goal = waypointDistance ? this.navTarget?.name : targetVisible ? target.name : null;
+            const label = goal ? `🤖 AI → ${goal} · Take Over [V]` : '🤖 AI ON · Take Over [V]';
+            if (spectatorButton && spectatorButton.textContent !== label) spectatorButton.textContent = label;
 
             // Wall-follow: when nose-blocked, steer to the open side and
             // look where we're going instead of staring into the wall.
             try {
                 const mll = Math.hypot(mvx, mvz);
-                if (mll > 0.1 && this.physics && this.dungeon) {
+                if (!waypointDistance && mll > 0.1 && this.physics && this.dungeon) {
                     const ux = mvx / Math.max(1, mll), uz = mvz / Math.max(1, mll);
                     const rad = p.radius || 14;
                     if (this.physics.isColliding(p.x + ux * 44, p.y + uz * 44, rad, this.dungeon)) {
@@ -1752,13 +1804,14 @@
 
             // Collision-respecting movement (no more wall-phasing).
             if (ml > 0.01 && this.physics && this.dungeon) {
-                const spd = (p.speed || 150) * sprintMult * dt;
+                const speed = (p.speed || 150) * sprintMult * dt;
+                const spd = waypointDistance ? Math.min(speed, waypointDistance) : speed;
                 this.physics.moveEntityWithCollision(p, (mvx / Math.max(1, ml)) * spd, (mvz / Math.max(1, ml)) * spd, this.dungeon);
             }
 
             // Attack: lights, heavies on big targets, ranged sweet spot.
             const activeWpn = this.getActiveWeapon();
-            if (target) {
+            if (targetVisible && !waypointDistance) {
                 const d = Math.hypot(target.x - p.x, target.y - p.y);
                 if (d <= 58 && this.swingTime <= 0) {
                     const bigGame = (target.hp > 120 || target.isBoss || target.elite) && (p.stamina || 0) > 30;
@@ -2171,10 +2224,12 @@
             const btn = document.createElement('button');
             btn.id = 'btnRunUpgrade';
             btn.type = 'button';
+            btn.setAttribute('aria-keyshortcuts', 'K');
+            btn.title = 'Open upgrades (K)';
             btn.textContent = '⬆ Upgrade';
             btn.style.cssText = 'position:fixed;top:16px;right:16px;z-index:90;padding:9px 14px;border-radius:8px;border:1px solid #d4af37;background:rgba(12,10,24,.92);color:#fff1b8;font:700 .78rem Orbitron,sans-serif;cursor:pointer;display:none;';
             btn.addEventListener('click', () => this.triggerLevelUp());
-            document.body.appendChild(btn);
+            document.getElementById('gameMain').appendChild(btn);
             this.updateUpgradeButton();
         }
 
@@ -2185,29 +2240,36 @@
             btn.style.display = this.player && !this.player.isDead ? 'block' : 'none';
             btn.disabled = pending <= 0;
             btn.style.opacity = pending > 0 ? '1' : '.58';
-            btn.textContent = pending > 0 ? `⬆ Upgrade (${pending})` : '⬆ Upgrade';
+            btn.textContent = pending > 0 ? `⬆ Upgrade (${pending}) [K]` : '⬆ Upgrade';
         }
 
         triggerLevelUp() {
-            if (!this.player || (this.player.pendingLevelUps || 0) <= 0) return;
-            this.isPaused = true;
-            this.audio.playSfx('levelup');
-
+            if (!this.player || this.player.isDead || this.player.downed || this.isPaused ||
+                document.getElementById('gameMain').classList.contains('hidden') ||
+                (this.player.pendingLevelUps || 0) <= 0) return;
             const screen = document.getElementById('levelUpScreen');
             const grid = document.getElementById('perkCardsGrid');
             if (!screen || !grid) return;
+            this.isPaused = true;
+            this.audio.playSfx('levelup');
+            const resume = () => {
+                screen.classList.add('hidden');
+                this.isPaused = false;
+                this.updateUpgradeButton();
+                requestPointerLockSafely(this.container);
+            };
+            const dismiss = screen.querySelector('#btnDeferUpgrade');
+            dismiss.onclick = resume;
 
             // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
-            const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
-            if (pool.length === 0) {
+            const selected = window.LevelDecor.runUpgradeOffers(this.player, RoguelikePerks);
+            if (selected.length === 0) {
                 this.player.pendingLevelUps = 0;
                 screen.classList.add('hidden');
                 this.isPaused = false;
                 this.updateUpgradeButton();
                 return;
             }
-            const shuffled = [...pool].sort(() => 0.5 - Math.random());
-            const selected = shuffled.slice(0, 3);
 
             grid.innerHTML = selected.map(perk => `
                 <div class="perk-card" data-perk="${perk.id}">
@@ -2226,19 +2288,18 @@
                     const chosen = RoguelikePerks.find(p => p.id === perkId);
                     if (chosen) {
                         this.player.perks.push(chosen);
+                        this.player.runUpgradeOffers = [];
                         this.player.pendingLevelUps = Math.max(0, this.player.pendingLevelUps - 1);
                         this.combatText.showBanner(`BOON ACQUIRED: ${chosen.name}`);
                     }
-                    screen.classList.add('hidden');
-                    this.isPaused = false;
-                    this.updateUpgradeButton();
+                    resume();
                     if ((this.player.pendingLevelUps || 0) > 0) this.combatText.showBanner('ANOTHER UPGRADE IS READY');
-                    requestPointerLockSafely(this.container);
                 });
             });
 
             screen.classList.remove('hidden');
             exitPointerLockSafely();
+            window.LevelDecor.focusUpgradeDialog(screen, dismiss);
         }
 
         setControlMode(mode) {
@@ -2403,7 +2464,7 @@
             const pickupRange = 55;
             this.loot.forEach(l => {
                 const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
-                if (dist < this.player.radius + l.radius + pickupRange) {
+                if (dist < this.player.radius + l.radius + pickupRange && l.canReach(this.player, true)) {
                     if (l.type === 'potion') {
                         this.player.potions = Math.min(5, this.player.potions + 1);
                         this.audio.playSfx('potion');
@@ -2958,7 +3019,7 @@
                 this.loot.forEach(l => {
                     l.update(effectiveDt, this.player, pickupRange);
                     const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
-                    if (dist < this.player.radius + l.radius) {
+                    if (dist < this.player.radius + l.radius && l.canReach(this.player)) {
                         if (l.type === 'potion') {
                             this.player.potions = Math.min(5, this.player.potions + 1);
                             this.audio.playSfx('potion');
@@ -3258,7 +3319,10 @@
                 }
             } catch (_) {}
             if (window.LevelDecor && typeof window.LevelDecor.tick === 'function') {
-                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1); } catch (_) {}
+                const locked = this.activeBoss?.hp > 0;
+                if (this.exitPortal) this.exitPortal.visible = !locked;
+                if (this.lockedExitMarker) this.lockedExitMarker.visible = locked;
+                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
             }
             // Hazard overlays breathe: lava/crystal/sparkite glow pulses.
             const tNow = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
@@ -3291,7 +3355,7 @@
         // BFS from the player over walkable tiles. Stops at the first tile
         // matching isTarget (nearest by navigable distance). Returns
         // { path: [{x, y}...], found: {x, y} | null }.
-        bfsRoute(isTarget, maxIter) {
+        bfsRoute(isTarget, maxIter, avoidHazards = true) {
             const size = this.dungeon.gridSize;
             const sx = Math.floor(this.player.x / 48);
             const sy = Math.floor(this.player.y / 48);
@@ -3303,6 +3367,8 @@
             let head = 0;
             let found = -1;
             const budget = maxIter || 4900;
+            const physics = window.GraveGainPhysicsController;
+            const dwarf = String(this.player.race || '').toLowerCase() === 'dwarf';
             let iter = 0;
             while (head < queue.length && iter++ < budget) {
                 const cur = queue[head++];
@@ -3319,12 +3385,16 @@
                     if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
                     const ni = ny * size + nx;
                     if (seen[ni] || !this.navTileWalkable(nx, ny)) continue;
+                    const tile = this.dungeon.grid[nx][ny];
+                    if (avoidHazards && (tile === 4 || (tile === 3 && !dwarf))) continue;
+                    if (!physics.stepReachable(this.dungeon, cx * 48 + 24, cy * 48 + 24,
+                        nx * 48 + 24, ny * 48 + 24)) continue;
                     seen[ni] = 1;
                     parent[ni] = cur;
                     queue.push(ni);
                 }
             }
-            if (found < 0) return { path: [], found: null };
+            if (found < 0) return avoidHazards ? this.bfsRoute(isTarget, maxIter, false) : { path: [], found: null };
             const path = [];
             let cur = found;
             while (cur >= 0 && path.length < 400) {
@@ -3359,11 +3429,13 @@
                     let best = null;
                     let bestD = Infinity;
                     for (const e of enemies) {
+                        if (Math.floor(e.x / 48) !== r.found.x || Math.floor(e.y / 48) !== r.found.y) continue;
                         const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
                         if (d < bestD) { bestD = d; best = e; }
                     }
                     this.navPath = r.path;
-                    this.navTarget = { kind: 'enemy', name: (best && (best.name || best.type)) || 'HOSTILE', x: best.x, y: best.y, tile: r.found };
+                    this.navTarget = { kind: 'enemy', name: best?.name || best?.type || 'HOSTILE',
+                        x: best?.x ?? r.found.x * 48 + 24, y: best?.y ?? r.found.y * 48 + 24, tile: r.found };
                     return;
                 }
             }
@@ -3399,6 +3471,14 @@
             if (!this.dungeon || !this.player || this.player.isDead) {
                 if (this.navBeacon) this.navBeacon.visible = false;
                 return;
+            }
+            // Advance as soon as the player reaches a waypoint so the pilot,
+            // beacon, and auto-walk all use the next leg between searches.
+            while (this.navPath?.length > 1) {
+                const next = this.navPath[1];
+                const distance = Math.hypot(next.x * 48 + 24 - this.player.x, next.y * 48 + 24 - this.player.y);
+                if (distance > 7) break;
+                this.navPath.shift();
             }
             this.navTimer = (this.navTimer || 0) - dt;
             if (this.navTimer <= 0) {
@@ -3464,24 +3544,47 @@
             // Draw rooms & corridors (fog-of-war: unvisited stays dark;
             // brighter quads sit on higher terraces).
             const seen = this.dungeon.visited;
-            for (let x = 0; x < this.dungeon.gridSize; x++) {
-                for (let y = 0; y < this.dungeon.gridSize; y++) {
-                    if (this.dungeon.grid[x][y] !== 1) {
-                        if (!seen || !seen[y * this.dungeon.gridSize + x]) continue;
-                        const lv = this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0;
-                        ctx.fillStyle = lv >= 2 ? '#5b7fa6' : (lv === 1 ? '#3b5878' : '#1e293b');
-                        const mx = (x * 48 + 24 - this.player.x) * scale;
-                        const my = (y * 48 + 24 - this.player.y) * scale;
-                        ctx.fillRect(mx - 4, my - 4, 8, 8);
-                    }
+            const size = this.dungeon.gridSize;
+            const tilePixels = 48 * scale;
+            const minX = Math.max(0, Math.floor((this.player.x - cx / scale) / 48));
+            const minY = Math.max(0, Math.floor((this.player.y - cy / scale) / 48));
+            const maxX = Math.min(size - 1, Math.floor((this.player.x + cx / scale) / 48));
+            const maxY = Math.min(size - 1, Math.floor((this.player.y + cy / scale) / 48));
+            for (let x = minX; x <= maxX; x++) {
+                for (let y = minY; y <= maxY; y++) {
+                    const index = y * size + x;
+                    const tile = this.dungeon.grid[x][y];
+                    if (tile === 1 || !seen?.[index]) continue;
+                    ctx.fillStyle = window.LevelDecor.mapTileColor(tile, this.dungeon.heights?.[index] || 0);
+                    const mx = (x * 48 - this.player.x) * scale;
+                    const my = (y * 48 - this.player.y) * scale;
+                    ctx.fillRect(mx + 0.5, my + 0.5, tilePixels - 1, tilePixels - 1);
                 }
+            }
+
+            if ((this.autoNav || this.aiSpectator) && this.navPath?.length > 1) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (let i = 1; i < Math.min(this.navPath.length, 9); i++) {
+                    const tile = this.navPath[i];
+                    if (!seen?.[tile.y * size + tile.x]) break;
+                    ctx.lineTo((tile.x * 48 + 24 - this.player.x) * scale,
+                        (tile.y * 48 + 24 - this.player.y) * scale);
+                }
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.stroke();
+                ctx.setLineDash([]);
             }
 
             // Draw enemies
             ctx.fillStyle = '#ef4444';
             this.enemies.forEach(e => {
+                if (e.hp <= 0) return;
                 const ex = (e.x - this.player.x) * scale;
                 const ey = (e.y - this.player.y) * scale;
+                if (Math.abs(ex) > cx + 6 || Math.abs(ey) > cy + 6) return;
                 ctx.beginPath();
                 ctx.arc(ex, ey, e.isBoss ? 6 : 3, 0, Math.PI * 2);
                 ctx.fill();
@@ -3723,8 +3826,7 @@
                         const idx = y * gs + x;
                         const lv = this.dungeon.heights ? (this.dungeon.heights[idx] || 0) : 0;
                         const lit = seen && seen[idx];
-                        ctx.fillStyle = !lit ? '#0b0f16'
-                            : lv >= 2 ? '#5b7fa6' : (lv === 1 ? '#3b5878' : '#26406b');
+                        ctx.fillStyle = lit ? window.LevelDecor.mapTileColor(this.dungeon.grid[x][y], lv) : '#0b0f16';
                         const px = x * 48 * s, py = y * 48 * s, w = 48 * s;
                         ctx.fillRect(px + 0.5, py + 0.5, Math.max(1, w - 1), Math.max(1, w - 1));
                     }
@@ -3752,10 +3854,14 @@
                 }
                 // Exit portal
                 const exitRoom = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                const exitLocked = this.activeBoss?.hp > 0;
+                const exitKey = document.getElementById('dungeonMapExitKey');
+                if (exitKey) exitKey.textContent = exitLocked ? '🔒 Red diamond: exit locked' : '🔷 Exit open';
                 if (exitRoom) {
                     const ex = (exitRoom.cx * 48 + 24) * s, ey = (exitRoom.cy * 48 + 24) * s;
-                    ctx.fillStyle = '#22d3ee';
-                    ctx.shadowColor = '#22d3ee';
+                    const exitColor = exitLocked ? '#f97373' : '#22d3ee';
+                    ctx.fillStyle = exitColor;
+                    ctx.shadowColor = exitColor;
                     ctx.shadowBlur = 16;
                     const d = 7;
                     ctx.beginPath();

@@ -359,11 +359,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Three.js 3D looter-shooter with Spell Wheel, 16-button mobile touch layout, standard gamepad support, and controller-navigable menus."
   },
   gravegain3dC: {
-    objective: "Train as a human soldier aboard the LuckyStarShip420, the human colony ship crossing into the GraveGain universe. Select any unlocked exercise and prepare for an unknown planet surface.",
-    modes: "Five selectable Colony Campaign exercises, each with two scripted pushes and mission-only route/cover geometry; Player Control, Auto-Battler Roguelite (3 lives + persistent scrap upgrades), and RTS Squad.",
-    systems: "29 campaign contacts across 4 arenas: Drop Zone (4 soldiers), Cargo Breach (3 soldiers + 2 wireframe fauna), Unknown Ecology (4 fauna), Foundry Raid (4 soldiers + 3 fauna), Colony Shield (5 soldiers + 4 fauna). Fauna are cyan wireframe simulator models. Four weapons, bunny-hop/rocket mobility, mission briefings, and two squad companions.",
+    objective: "Train as a human soldier aboard the LuckyStarShip420 or command a colony in the GraveGain universe. Prepare your forces, build an outpost, and defeat the hostile arena force.",
+    modes: "Five selectable Colony Campaign exercises, Player Control, Auto-Battler Roguelite (3 lives + persistent scrap upgrades), and a real-time colony strategy skirmish.",
+    systems: "RTS command hubs, barracks, defensive turrets, mineral income, worker economy, squad selection and movement, production queues, Marines, Heavy Gunners, Scouts, and an enemy skirmish force. Also includes 29 campaign contacts across 4 arenas, four FPS weapons, bunny-hop/rocket mobility, mission briefings, and squad companions.",
     saves: "Browser localStorage: gravegain3dc_roguelite_v1 (Auto-Battler upgrades & scrap).",
-    platform: "Babylon.js 3D arena FPS with pointer-lock aim and Player-mode touch controls."
+    platform: "Babylon.js 3D arena FPS and top-down RTS with mouse, keyboard, and touch controls."
   },
   gravegain3dD: {
     objective: "Build a criminal reputation in 2847 futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. In satirical alternate history, a November 2026 paperwork loophole makes you a self-appointed envoy with arrest release and free healthcare. Roam the city, complete a 10-mission story saga plus 9 career gigs (19 missions total), run Cyber-Cab fares, and decrypt 8 Earth Exodus Lore Shards.",

@@ -690,6 +690,8 @@
             }
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
+            const pickupRing = window.LevelDecor?.pickupRing(this.type);
+            if (pickupRing) this.group3d.add(pickupRing);
             this.weaponModel = null;
             if (type === 'weapon' && this.weaponData && window.GraveGainWeaponFactory) {
                 try {
@@ -749,6 +751,11 @@
             this.group3d.position.set(x, 0, y);
         }
 
+        get pickupHeight() {
+            const floor = window.GraveGainPhysicsController?.groundHeightAt(window.GraveGainGame?.dungeon, this.x, this.y) ?? this.gy;
+            return Math.max(this.elevation || 0, floor || 0);
+        }
+
         update(dt, player, range) {
             // Terrace ground offset (3dA loot pattern): loot never moves via
             // physics, so refresh the offset directly from the dungeon floor.
@@ -773,16 +780,18 @@
             this.pickupDelay = Math.max(0, this.pickupDelay - dt);
             // Ground loot rests on the terrace floor; arena drops keep their
             // drop height. Either way the loot rides the higher of the two.
-            const baseY = Math.max(this.elevation || 0, this.gy || 0);
-            if (this.pickupDelay > 0 || this.elevation > 0 || Math.abs(player.yElevation - baseY) > 14) return;
+            const baseY = this.pickupHeight;
+            this.group3d.position.y = baseY;
+            if (this.pickupDelay > 0 || this.elevation > (this.gy || 0) + 1 || Math.abs(player.yElevation - baseY) > 14) return;
 
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
-            if (dist < range) {
+            if (dist < range && window.GraveGainGame?.hasBlastLineOfSight(
+                player.x, player.y, this.x, this.y, player.yElevation + 8, baseY + 8)) {
                 const angle = Math.atan2(player.y - this.y, player.x - this.x);
-                const pullSpeed = 340 * dt;
+                const pullSpeed = Math.min(dist, 340 * dt);
                 this.x += Math.cos(angle) * pullSpeed;
                 this.y += Math.sin(angle) * pullSpeed;
-                this.group3d.position.set(this.x, this.gy || 0, this.y);
+                this.group3d.position.set(this.x, this.pickupHeight, this.y);
             }
         }
 

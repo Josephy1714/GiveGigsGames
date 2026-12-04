@@ -135,7 +135,7 @@ class DungeonGenerator {
         const roomTiles = new Uint8Array(this.gridSize * this.gridSize);
         const roomCount = 10 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
 
-        for (let i = 0; i < roomCount; i++) {
+        for (let attempt = 0; attempt < roomCount * 6 && rooms.length < roomCount; attempt++) {
             const w = Math.floor(Math.random() * 7) + 6;
             const h = Math.floor(Math.random() * 7) + 6;
             const x = Math.floor(Math.random() * (this.gridSize - w - 4)) + 2;
@@ -152,7 +152,7 @@ class DungeonGenerator {
             if (!overlaps) {
                 let rType = 'normal';
                 if (rooms.length === 0) rType = 'spawn';
-                else if (i === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
+                else if (rooms.length === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
                 else rType = pickWeighted(cfg.roomWeights);
 
                 rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType, level: 0 });
@@ -172,19 +172,62 @@ class DungeonGenerator {
             rooms[rooms.length - 1].type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
         }
 
-        // Terraced layout: rooms rise along the connection chain away from
-        // spawn so stair corridors climb between levels. The final room sits
-        // high for a dramatic boss / exit approach. Per-theme terrain sets
-        // the cap (maxLevel) and how many rooms share each terrace
-        // (tierDivisor; higher = gentler slopes).
+        // Build a compact room graph before assigning elevations. A nearest-
+        // room spanning tree avoids the old random-placement corridor zigzag;
+        // the finale is held as a leaf so the exit reads as the destination.
         const terrain = cfg.terrain || { maxLevel: 2, tierDivisor: 2 };
         const maxLevel = Math.max(1, terrain.maxLevel || 2);
         const tierDivisor = Math.max(1, terrain.tierDivisor || 2);
-        const tierSize = Math.max(1, ((rooms.length - 1) / maxLevel) * (tierDivisor / 2));
+        const finaleIndex = rooms.findIndex((room, index) => index > 0 && (room.type === 'safespace' || room.type === 'boss'));
+        const routeOrder = rooms.map((_, index) => index).filter(index => index !== 0 && index !== finaleIndex);
+        const connectedRooms = new Set([0]);
+        const roomEdges = [];
+        while (connectedRooms.size < rooms.length - (finaleIndex >= 0 ? 1 : 0)) {
+            let best = null;
+            for (const from of connectedRooms) {
+                for (const to of routeOrder) {
+                    if (connectedRooms.has(to)) continue;
+                    const a = rooms[from], b = rooms[to];
+                    const distance = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+                    const score = distance + Math.random() * 0.2;
+                    if (!best || score < best.score) best = { from, to, score };
+                }
+            }
+            if (!best) break;
+            roomEdges.push(best);
+            connectedRooms.add(best.to);
+        }
+        if (finaleIndex >= 0 && !connectedRooms.has(finaleIndex)) {
+            let nearest = 0, nearestDistance = Infinity;
+            for (const index of connectedRooms) {
+                const a = rooms[index], b = rooms[finaleIndex];
+                const distance = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+                if (distance < nearestDistance) { nearest = index; nearestDistance = distance; }
+            }
+            roomEdges.push({ from: nearest, to: finaleIndex, score: nearestDistance });
+            connectedRooms.add(finaleIndex);
+        }
+        const adjacency = rooms.map(() => []);
+        roomEdges.forEach(({ from, to }) => { adjacency[from].push(to); adjacency[to].push(from); });
+        const depths = Array(rooms.length).fill(-1);
+        const depthQueue = rooms.length ? [0] : [];
+        if (depthQueue.length) depths[0] = 0;
+        for (let qi = 0; qi < depthQueue.length; qi++) {
+            const from = depthQueue[qi];
+            for (const to of adjacency[from]) {
+                if (depths[to] >= 0) continue;
+                depths[to] = depths[from] + 1;
+                depthQueue.push(to);
+            }
+        }
+        const deepest = Math.max(1, ...depths);
         for (let i = 0; i < rooms.length; i++) {
-            let level = Math.min(maxLevel, Math.floor(i / tierSize));
-            if (i === rooms.length - 1 && rooms.length >= 6) level = maxLevel;
+            const depth = Math.max(0, depths[i]);
+            const progress = Math.pow(depth / deepest, Math.max(1, tierDivisor / 2));
+            let level = Math.min(maxLevel, Math.round(progress * maxLevel));
             if (i === 0) level = 0;
+            if (i === finaleIndex && rooms.length >= 6) level = maxLevel;
+            rooms[i].routeDepth = depth;
             rooms[i].level = level;
             const rm = rooms[i];
             for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
@@ -195,9 +238,68 @@ class DungeonGenerator {
         }
 
         var widthRange = cfg.corridorWidth || [1, 1];
-        for (let i = 0; i < rooms.length - 1; i++) {
+        for (const edge of roomEdges) {
             var cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
-            this.digCorridor(grid, heights, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw, rooms[i].level || 0, rooms[i + 1].level || 0, roomTiles, maxLevel);
+            const from = rooms[edge.from], to = rooms[edge.to];
+            this.digCorridor(grid, heights, from.cx, from.cy, to.cx, to.cy, cw, from.level || 0, to.level || 0, roomTiles, maxLevel);
+        }
+
+        // Build a few optional loops between nearby combat rooms. This gives
+        // 3dA alternate approaches and flanking routes instead of one long
+        // hallway chain, while keeping the final boss/exit route legible.
+        const routeCandidates = [];
+        for (let from = 1; from < rooms.length - 1; from++) {
+            const source = rooms[from];
+            if (source.type === 'safespace' || source.type === 'boss') continue;
+            for (let to = from + 1; to < rooms.length - 1; to++) {
+                const target = rooms[to];
+                if (target.type === 'safespace' || target.type === 'boss') continue;
+                if (adjacency[from].includes(to)) continue;
+                const distance = Math.abs(source.cx - target.cx) + Math.abs(source.cy - target.cy);
+                if (distance >= 7 && distance <= 28) routeCandidates.push({ from, to, distance });
+            }
+        }
+        routeCandidates.sort((a, b) => a.distance - b.distance);
+        const linkedRooms = new Set();
+        const linkLimit = Math.min(3, Math.max(1, Math.floor(rooms.length / 7)));
+        for (const link of routeCandidates) {
+            if (linkedRooms.size / 2 >= linkLimit) break;
+            if (linkedRooms.has(link.from) || linkedRooms.has(link.to)) continue;
+            const source = rooms[link.from], target = rooms[link.to];
+            this.digCorridor(grid, heights, source.cx, source.cy, target.cx, target.cy, 1,
+                source.level || 0, target.level || 0, roomTiles, maxLevel);
+            linkedRooms.add(link.from);
+            linkedRooms.add(link.to);
+        }
+
+        // Give one large combat room a grand-hall identity for the existing
+        // architecture pass, and carve one optional lava-moat encounter with
+        // a clearly readable bridge lane on deeper floors.
+        const grandHall = rooms.filter(r => (r.type === 'normal' || r.type === 'lab') && r.w >= 10 && r.h >= 8)
+            .sort((a, b) => b.w * b.h - a.w * a.h)[0];
+        if (grandHall) grandHall.epic = 'grandhall';
+        const moatRooms = rooms.filter(r => r !== grandHall && (r.type === 'normal' || r.type === 'lab') && r.w >= 8 && r.h >= 8);
+        if (moatRooms.length && floorNum >= 2) {
+            const moat = moatRooms[Math.floor(Math.random() * moatRooms.length)];
+            const horizontal = moat.w >= moat.h;
+            const span = horizontal ? moat.w : moat.h;
+            const bridgeAt = (horizontal ? moat.x : moat.y) + 2 + Math.floor(Math.random() * Math.max(1, span - 4));
+            moat.moatAxis = horizontal ? 'x' : 'z';
+            moat.bridgeAt = bridgeAt;
+            if (horizontal) {
+                const z = moat.y + Math.floor(moat.h / 2);
+                for (let x = moat.x + 1; x < moat.x + moat.w - 1; x++) {
+                    if (Math.abs(x - bridgeAt) <= 1) continue;
+                    grid[x][z] = TILE.LAVA;
+                }
+            } else {
+                const x = moat.x + Math.floor(moat.w / 2);
+                for (let y = moat.y + 1; y < moat.y + moat.h - 1; y++) {
+                    if (Math.abs(y - bridgeAt) <= 1) continue;
+                    grid[x][y] = TILE.LAVA;
+                }
+            }
+            moat.epic = 'moat';
         }
 
         // Relaxation: no walkable step may exceed one level. Room floors
@@ -259,10 +361,20 @@ class DungeonGenerator {
             if (!tiles) return;
             for (let hx = room.x + 1; hx < room.x + room.w - 1; hx += 3) {
                 for (let hy = room.y + 1; hy < room.y + room.h - 1; hy += 3) {
+                    if (hx === room.cx && hy === room.cy) continue;
                     grid[hx][hy] = tiles[Math.floor(Math.random() * tiles.length)];
                 }
             }
         });
+
+        const moat = rooms.find(room => room.epic === 'moat');
+        if (moat) {
+            for (let offset = -1; offset <= 1; offset++) {
+                const x = moat.moatAxis === 'x' ? moat.bridgeAt + offset : moat.cx;
+                const y = moat.moatAxis === 'x' ? moat.cy : moat.bridgeAt + offset;
+                grid[x][y] = TILE.FLOOR;
+            }
+        }
 
         if (rooms.length === 0) {
             const fx = Math.floor(this.gridSize / 2) - 5;

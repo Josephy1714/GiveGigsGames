@@ -2,7 +2,8 @@
  * The full boot set is precached, so the game boots fully offline straight
  * after the v2 activate (no half-populated window where engine files 404).
  * Version the cache name when shipping breaking asset changes. */
-const CACHE = 'gravegain3da-v7';
+const CACHE_PREFIX = 'gravegain3da-v';
+const CACHE = CACHE_PREFIX + '47';
 // Every same-folder asset index.html pulls for menu + run boot (scripts,
 // styles, vendored three.js + Havok, icons). Per-file resilient: one 404
 // must never fail the whole precache.
@@ -31,12 +32,33 @@ const PRECACHE = [
     'engine/game-runtime.js',
     'world/collision.js',
     'world/dungeon-generator.js',
-    'world/level-decor.js',
     'world/squad-allies.js',
     'world/companion-voice.js',
     'world/fp-combat-feel.js',
     'world/devdoc-mechanics.js',
     'world/ggg-models.js',
+    '../_shared/gravegain-kit.js',
+    '../_shared/gravegain-enemies.js',
+    '../_shared/gravegain-enemies-moonrock.js',
+    '../_shared/gravegain-props.js',
+    '../_shared/gravegain-races.js',
+    '../_shared/gravegain-weapons.js',
+    '../_shared/gravegain-mounts.js',
+    '../_shared/gravegain-level-decor.js',
+    '../_shared/gravegain.css',
+    '../_shared/game-select.js',
+    '../html/gravegain_shared_missions.js',
+    '../html/gravegain-enemy-voxels.js',
+    '../html/giggles-help-draft.js',
+    '../html/fourweird-graphics.js',
+    '../html/game-meta.js',
+    '../html/ui/flow.css',
+    '../html/ui/flow-core.js',
+    '../html/ui/choice-deck.js',
+    '../html/ui/gravegain-setup.js',
+    '../html/runtime-bridge.js',
+    '../html/fourweird-workers.js',
+    '../html/fourweird-music.js',
     'world/havok-bridge.js',
     'audio/sound-engine.js',
     'input/input-manager.js',
@@ -101,7 +123,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
-            .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+            .then((keys) => Promise.all(keys
+                .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+                .map((key) => caches.delete(key))))
             .then(() => self.clients.claim())
             .catch(() => {})
     );
@@ -118,7 +142,7 @@ self.addEventListener('fetch', (event) => {
     }
     if (url.origin !== self.location.origin) return;
     event.respondWith(
-        caches.match(req, { ignoreSearch: true }).then(
+        caches.open(CACHE).then(cache => cache.match(req, { ignoreSearch: true })).then(
             (hit) =>
                 hit ||
                 fetch(req).then((res) => {
@@ -132,7 +156,7 @@ self.addEventListener('fetch', (event) => {
             // Navigations fall back to the app shell; subresources fail
             // cleanly (never serve HTML as JS/CSS).
             if (req.mode === 'navigate' || req.destination === 'document') {
-                return caches.match('index.html', { ignoreSearch: true });
+                return caches.open(CACHE).then(cache => cache.match('index.html', { ignoreSearch: true }));
             }
             return Response.error();
         })

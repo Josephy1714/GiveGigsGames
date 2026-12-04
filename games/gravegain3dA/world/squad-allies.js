@@ -413,6 +413,9 @@
             // Idle battle-bob + strike lunge toward the victim.
             a.bobT = (a.bobT || 0) + dt * (dist > 40 ? 9 : 4);
             if (a.mesh) {
+                if (a.mesh.userData.graveGainCompanionModel) {
+                    a.mesh.userData.animate?.(a.bobT / 4, a.strikeT > 0 ? 'attack' : 'idle');
+                }
                 a.mesh.position.y = (a.gy || 0) + Math.abs(Math.sin(a.bobT)) * (dist > 40 ? 2.2 : 1.0);
                 if (a.strikeT > 0) {
                     a.strikeT -= dt;

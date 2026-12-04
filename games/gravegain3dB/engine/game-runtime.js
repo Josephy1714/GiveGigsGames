@@ -464,6 +464,7 @@
             this.weaponTracers = [];
             this.mapMeshes = [];
             this.arenaMeshes = [];
+            this.animatedRoomProps = [];
             this.torches = [];
             this.dungeon = null;
             this.activeBoss = null;
@@ -882,28 +883,12 @@
             this.safeRoomUsed = false;
             this.starterCache?.marker.destroy();
             this.starterCache = null;
-            this.mapMeshes.forEach(m => {
-                this.scene.remove(m);
-                if (m.traverse) {
-                    m.traverse(child => {
-                        if (child.isInstancedMesh) child.dispose();
-                        if (child.geometry) child.geometry.dispose();
-                        if (child.material) {
-                            if (Array.isArray(child.material)) child.material.forEach(mat => mat.dispose());
-                            else child.material.dispose();
-                        }
-                    });
-                } else {
-                    if (m.isInstancedMesh) m.dispose();
-                    if (m.geometry) m.geometry.dispose();
-                    if (m.material) {
-                        if (Array.isArray(m.material)) m.material.forEach(mat => mat.dispose());
-                        else m.material.dispose();
-                    }
-                }
-            });
+            window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
+            this.exitPortal = null;
+            this.lockedExitMarker = null;
             this.arenaMeshes = [];
+            this.animatedRoomProps = [];
 
             this.torches.forEach(t => {
                 if (t.light) this.scene.remove(t.light);
@@ -1397,17 +1382,24 @@
 
             // Place shared 3D models from /models/ (window.GGG_MODEL_CATALOG) in rooms
             const catalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
-            const propEntries = catalog.filter(m => m && typeof m.build === 'function' && (m.category === 'prop' || m.category === 'props' || !m.category));
+            const propEntries = catalog.filter(m => m && typeof m.build === 'function' &&
+                m.id !== 'gg-prop-safespace-portal' && ['prop', 'props'].includes(String(m.category).toLowerCase()));
             if (propEntries.length) {
                 rooms.forEach((room, idx) => {
-                    const entry = propEntries[idx % propEntries.length];
+                    const entry = window.LevelDecor?.roomProp(propEntries, room, this.dungeon.theme, idx)
+                        || propEntries[idx % propEntries.length];
                     try {
                         const mesh = entry.build(THREE);
                         if (mesh) {
-                            mesh.position.set(room.x * ts + 28, (room.level || 0) * decorStepH, room.y * ts + 28);
+                            mesh.position.set((room.x + 1.5) * ts, (room.level || 0) * decorStepH, (room.y + 1.5) * ts);
                             mesh.scale.setScalar(12);
                             this.scene.add(mesh);
                             this.mapMeshes.push(mesh);
+                            if (typeof mesh.userData.animate === 'function') {
+                                const animations = mesh.userData.animations || [];
+                                const animation = animations.find(name => name === 'closed' || name === 'sealed') || animations[0];
+                                this.animatedRoomProps.push({ model: mesh, animation });
+                            }
                         }
                     } catch (_) {}
                 });
@@ -1700,6 +1692,32 @@
                 this.scene.add(h.inst);
                 this.mapMeshes.push(h.inst);
             });
+
+            // Bring the shared GraveGain temple flora, runework, rubble,
+            // room silhouettes, and ambient motes into 3dB as well.
+            if (window.LevelDecor?.build) {
+                const decorStart = this.mapMeshes.length;
+                try {
+                    window.LevelDecor.build({
+                        scene: this.scene,
+                        dungeon: this.dungeon,
+                        mapMeshes: this.mapMeshes,
+                        gfxPreset: this.gfxPreset,
+                        lightBudget: Math.max(2, Math.floor(((this.gfxPreset?.lightCount) || 8) * 0.45))
+                    });
+                    const heights = this.dungeon.heights;
+                    const size = this.dungeon.gridSize;
+                    const step = this.dungeon.stepH || 24;
+                    for (const mesh of this.mapMeshes.slice(decorStart)) {
+                        if (!mesh?.position || mesh.userData?.lifted || mesh.isInstancedMesh || mesh.isGridHelper || mesh.isLineSegments) continue;
+                        const tx = Math.floor(mesh.position.x / 48), ty = Math.floor(mesh.position.z / 48);
+                        if (heights && tx >= 0 && ty >= 0 && tx < size && ty < size) {
+                            const elevation = (heights[ty * size + tx] || 0) * step;
+                            if (elevation) mesh.position.y += elevation;
+                        }
+                    }
+                } catch (_) { /* optional scenery must not prevent floor generation */ }
+            }
 
             if (this.dungeon.arena) {
                 const colors = [0x678d9a, 0xbd8a54, 0x8b6f9e];
@@ -2035,13 +2053,12 @@
                 const mobCount = room.type === 'graveyard' ? 4 : 2;
                 const mobPool = (EnemyEntity.mobsForTheme && this.dungeon.theme)
                     ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
-                for (let i = 0; i < mobCount; i++) {
-                    const ex = (room.x + Math.floor(Math.random() * room.w)) * 48 + 24;
-                    const ey = (room.y + Math.floor(Math.random() * room.h)) * 48 + 24;
-
+                const spawnPoints = window.LevelDecor.enemySpawnPoints(this.dungeon, room, mobCount, this.props);
+                const roster = window.LevelDecor.roomEnemyRoster(mobPool, spawnPoints.length);
+                for (const [index, { x: ex, y: ey }] of spawnPoints.entries()) {
                     let eData;
-                    if (mobPool && mobPool.length) {
-                        eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
+                    if (roster[index]) {
+                        eData = { ...roster[index] };
                     } else {
                         const rand = Math.random();
                         eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
@@ -2119,14 +2136,26 @@
                 const sy = safespace.cy * 48 + 24;
                 // Exit portal floats above the room's floor height (mirrors 3dA).
                 const exitH = (safespace.level || 0) * spawnStepH;
+                const arch = window.LevelDecor?.buildExitPortal(sx, exitH, sy, this.dungeon.rooms[0]);
+                if (arch) {
+                    this.scene.add(arch);
+                    this.mapMeshes.push(arch);
+                }
                 const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                portal.position.set(sx, 20 + exitH, sy);
+                portal.position.set(sx, exitH + (arch ? 62 : 20), sy);
+                this.exitPortal = portal;
+                this.lockedExitMarker = ProceduralTextures.createEmojiSprite('🔒', 128);
+                this.lockedExitMarker.position.copy(portal.position);
+                this.lockedExitMarker.visible = Boolean(this.activeBoss?.hp > 0);
+                portal.visible = !this.lockedExitMarker.visible;
+                this.scene.add(this.lockedExitMarker);
+                this.mapMeshes.push(this.lockedExitMarker);
                 this.scene.add(portal);
                 this.mapMeshes.push(portal);
                 if (safespace.type === 'safespace') {
                     const refuge = ProceduralTextures.createEmojiSprite('✚', 64);
                     refuge.material.color.setHex(0x81f0ae);
-                    refuge.position.set(sx, 44 + exitH, sy);
+                    refuge.position.set(sx, exitH + (arch ? 84 : 44), sy);
                     this.scene.add(refuge);
                     this.mapMeshes.push(refuge);
                 }
@@ -2178,7 +2207,7 @@
             preview.classList.toggle('solo', chassis === 'none');
             if (chassis === 'dog') {
                 name.textContent = 'Bulwark';
-                role.textContent = 'Heavy cannon dog · high integrity';
+                role.textContent = 'Flaming skull · heavy cannon attacks';
                 stats.textContent = '112 integrity · 23 cannon damage · 1 revive';
             } else if (chassis === 'none') {
                 name.textContent = 'No companion';
@@ -2186,7 +2215,7 @@
                 stats.textContent = 'No ranged support · no emergency revive';
             } else {
                 name.textContent = 'Pounce';
-                role.textContent = 'Agile pulse cat · fast target swaps';
+                role.textContent = 'Crystal moth · fast pulse attacks';
                 stats.textContent = '72 integrity · 7 pulse damage · 1 revive';
             }
         }
@@ -2506,7 +2535,11 @@
         tryDescend() {
             const room = this.dungeon.rooms.find(candidate => candidate.type === 'safespace' || candidate.type === 'boss');
             const player = this.player;
-            if (!room || player.isDead || Math.abs(player.yElevation) > 14 || this.activeBoss?.hp > 0) return false;
+            if (!room || !player || player.isDead || this.activeBoss?.hp > 0) return false;
+            const physics = window.GraveGainPhysicsController;
+            const floorHeight = physics.inArenaComplex(this.dungeon, player.x, player.y)
+                ? 0 : physics.groundHeightAt(this.dungeon, player.x, player.y);
+            if (Math.abs(player.yElevation - floorHeight) > 14) return false;
             const inside = player.x >= room.x * 48 && player.x < (room.x + room.w) * 48 &&
                 player.y >= room.y * 48 && player.y < (room.y + room.h) * 48;
             if (inside && room.type === 'safespace' && !this.safeRoomUsed) {
@@ -2521,12 +2554,8 @@
                 this.audio.playSfx('loot', 0.85);
             }
             if (Math.hypot(player.x - (room.cx * 48 + 24), player.y - (room.cy * 48 + 24)) >= 45) return false;
-            // Queued level-up boons are picked from the character sheet
-            // first; the actual drop waits for the sheet to close.
-            if ((this.player.pendingLevelUps || 0) > 0) {
-                this.openDescentSheet(() => this.doDescend());
-                return true;
-            }
+            // Keep descent uninterrupted. Level-up boons stay queued until
+            // the player explicitly opens the Upgrade button.
             this.doDescend();
             return true;
         }
@@ -2921,29 +2950,41 @@
             const button = document.createElement('button');
             button.id = 'btnAiSpectator'; button.type = 'button';
             button.textContent = '🤖 AI Spectator';
+            button.hidden = true;
+            button.setAttribute('aria-pressed', 'false');
+            button.setAttribute('aria-keyshortcuts', 'L');
+            button.title = 'Toggle AI Spectator (L)';
             button.style.cssText = 'position:fixed;right:16px;bottom:68px;z-index:90;padding:8px 14px;border-radius:8px;border:1px solid rgba(56,189,248,.55);background:rgba(12,10,24,.92);color:#e0f2fe;font:700 .74rem Orbitron,sans-serif;cursor:pointer;';
             button.addEventListener('click', () => this.toggleAiSpectator());
             document.body.appendChild(button);
         }
 
         toggleAiSpectator(force) {
+            const live = this.player && !this.player.isDead &&
+                !document.getElementById('gameMain')?.classList.contains('hidden');
+            if (force !== false && (!live || this.isPaused || this.controlMode === 'turnbased')) return;
             this.aiSpectator = typeof force === 'boolean' ? force : !this.aiSpectator;
             const button = document.getElementById('btnAiSpectator');
             if (button) {
                 button.textContent = this.aiSpectator ? '🤖 AI ON · Take Over' : '🤖 AI Spectator';
                 button.style.borderColor = this.aiSpectator ? '#22c55e' : 'rgba(56,189,248,.55)';
+                button.setAttribute('aria-pressed', String(this.aiSpectator));
             }
             this._aiRoute = null;
-            if (this.player) this.combatText?.showBanner(this.aiSpectator ? 'AI PILOT ENGAGED' : 'MANUAL CONTROL');
+            this._aiThink = 0;
+            this._aiTarget = null;
+            if (live && !this.isPaused) this.combatText?.showBanner(this.aiSpectator ? 'AI PILOT ENGAGED' : 'MANUAL CONTROL');
         }
 
         _injectUpgradeButton() {
             if (document.getElementById('btnRunUpgrade')) return;
             const button = document.createElement('button');
             button.id = 'btnRunUpgrade'; button.type = 'button'; button.textContent = '⬆ Upgrade';
+            button.setAttribute('aria-keyshortcuts', 'K');
+            button.title = 'Open upgrades (K)';
             button.style.cssText = 'position:fixed;right:16px;top:16px;z-index:90;padding:9px 14px;border-radius:8px;border:1px solid #d4af37;background:rgba(12,10,24,.94);color:#fff1b8;font:700 .78rem Orbitron,sans-serif;cursor:pointer;display:none;';
             button.addEventListener('click', () => this.openRunUpgrade());
-            document.body.appendChild(button);
+            document.getElementById('gameMain').appendChild(button);
         }
 
         updateUpgradeButton() {
@@ -2953,11 +2994,12 @@
             button.style.display = this.player && !this.player.isDead ? 'block' : 'none';
             button.disabled = pending <= 0;
             button.style.opacity = pending > 0 ? '1' : '.58';
-            button.textContent = pending > 0 ? `⬆ Upgrade (${pending})` : '⬆ Upgrade';
+            button.textContent = pending > 0 ? `⬆ Upgrade (${pending}) [K]` : '⬆ Upgrade';
         }
 
         openRunUpgrade() {
-            if (!this.player || (this.player.pendingLevelUps || 0) <= 0 || this.isPaused) return;
+            if (!this.player || this.player.isDead || (this.player.pendingLevelUps || 0) <= 0 || this.isPaused ||
+                document.getElementById('gameMain').classList.contains('hidden')) return;
             this.isPaused = true;
             exitPointerLockSafely();
             let overlay = document.getElementById('runUpgradeOverlay');
@@ -2972,7 +3014,8 @@
             }
             overlay.querySelector('#runUpgradePending').textContent = `${this.player.pendingLevelUps} upgrade${this.player.pendingLevelUps === 1 ? '' : 's'} ready`;
             const draft = overlay.querySelector('#runUpgradeDraft'); draft.innerHTML = '';
-            if (!RoguelikePerks.some(perk => !this.player.hasPerk(perk.id))) {
+            const offers = window.LevelDecor.runUpgradeOffers(this.player, RoguelikePerks);
+            if (!offers.length) {
                 this.player.pendingLevelUps = 0;
                 overlay.style.display = 'none'; this.isPaused = false;
                 this.updateUpgradeButton();
@@ -2980,12 +3023,16 @@
                 return;
             }
             this.draftPerkRow(draft, chosen => {
-                if (chosen) this.player.pendingLevelUps = Math.max(0, (this.player.pendingLevelUps || 1) - 1);
+                if (chosen) {
+                    this.player.pendingLevelUps = Math.max(0, this.player.pendingLevelUps - 1);
+                    this.player.runUpgradeOffers = [];
+                }
                 overlay.style.display = 'none'; this.isPaused = false;
                 this.updateUpgradeButton(); this.updateHUD();
                 requestPointerLockSafely(this.container);
-            });
+            }, offers);
             overlay.style.display = 'flex';
+            window.LevelDecor.focusUpgradeDialog(overlay, overlay.querySelector('#closeRunUpgrade'));
         }
 
         _aiWalkable(tx, ty) {
@@ -2995,73 +3042,163 @@
             return cell !== undefined && cell !== 1 && cell !== 6;
         }
 
-        _aiFindRoute(targets) {
+        _aiFindRoute(targets, avoidHazards = true, avoidProps = true) {
             const size = this.dungeon?.gridSize || 0;
-            if (!size || !this.player) return [];
+            if (!size || !this.player || !targets.length) return [];
             const sx = Math.floor(this.player.x / 48), sy = Math.floor(this.player.y / 48);
             if (!this._aiWalkable(sx, sy)) return [];
             const goalSet = new Set(targets.map(t => `${t.x},${t.y}`));
+            const blocked = new Uint8Array(size * size);
+            if (avoidProps) {
+                for (const prop of this.props || []) {
+                    if (prop.broken) continue;
+                    const z = Number.isFinite(prop.z) ? prop.z : prop.y;
+                    const reach = (prop.radius || 16) + (this.player.radius || 14);
+                    for (let x = Math.max(0, Math.floor((prop.x - reach) / 48));
+                        x <= Math.min(size - 1, Math.floor((prop.x + reach) / 48)); x++) {
+                        for (let y = Math.max(0, Math.floor((z - reach) / 48));
+                            y <= Math.min(size - 1, Math.floor((z + reach) / 48)); y++) {
+                            if (Math.hypot(x * 48 + 24 - prop.x, y * 48 + 24 - z) < reach) {
+                                blocked[y * size + x] = 1;
+                            }
+                        }
+                    }
+                }
+            }
             const seen = new Uint8Array(size * size), parent = new Int32Array(size * size).fill(-1);
             const start = sy * size + sx, queue = [start]; seen[start] = 1;
+            const physics = window.GraveGainPhysicsController;
+            const canStep = (fromX, fromY, toX, toY) => {
+                if (blocked[toY * size + toX] || !this._aiWalkable(toX, toY)) return false;
+                const tile = this.dungeon.grid[toX][toY];
+                if (avoidHazards && (tile === 4 || (tile === 3 && this.player.race !== Race.DWARF))) return false;
+                if (!physics || typeof physics.stepReachable !== 'function') return true;
+                const fromWorldX = fromX * 48 + 24, fromWorldY = fromY * 48 + 24;
+                const toWorldX = toX * 48 + 24, toWorldY = toY * 48 + 24;
+                const fromHeight = physics.groundHeightAt
+                    ? physics.groundHeightAt(this.dungeon, fromWorldX, fromWorldY) : undefined;
+                return physics.stepReachable(this.dungeon, fromWorldX, fromWorldY, toWorldX, toWorldY, fromHeight);
+            };
             let found = -1, head = 0;
             while (head < queue.length) {
                 const cur = queue[head++], x = cur % size, y = (cur / size) | 0;
                 if (goalSet.has(`${x},${y}`)) { found = cur; break; }
                 for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-                    const nx = x + dx, ny = y + dy, next = ny * size + nx;
-                    if (!seen[next] && this._aiWalkable(nx, ny)) { seen[next] = 1; parent[next] = cur; queue.push(next); }
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= size || ny >= size || !canStep(x, y, nx, ny)) continue;
+                    const next = ny * size + nx;
+                    if (seen[next]) continue;
+                    seen[next] = 1; parent[next] = cur; queue.push(next);
                 }
             }
-            if (found < 0) return [];
+            if (found < 0) {
+                if (avoidProps && blocked.includes(1)) return this._aiFindRoute(targets, avoidHazards, false);
+                return avoidHazards ? this._aiFindRoute(targets, false) : [];
+            }
             const route = [];
             for (let at = found; at >= 0; at = parent[at]) { route.push({ x: at % size, y: (at / size) | 0 }); if (at === start) break; }
             return route.reverse();
         }
 
-        updateAiSpectator(dt) {
+        updateAiSpectator(dt, realDt = dt) {
             if (!this.aiSpectator || !this.player || this.player.isDead || this.isPaused || this.controlMode === 'turnbased') return;
             const p = this.player;
-            this._aiThink = (this._aiThink || 0) - dt;
-            if (this._aiThink <= 0 || !this._aiRoute?.length) {
+            this._aiThink = (this._aiThink || 0) - realDt;
+            if (this._aiThink <= 0 || this._aiDungeon !== this.dungeon) {
+                const waypoint = this._aiDungeon === this.dungeon ? this._aiRoute?.[0] : null;
                 this._aiThink = 0.28;
+                this._aiDungeon = this.dungeon;
                 const enemies = (this.enemies || []).filter(e => e.hp > 0);
-                let selected = null;
-                if (enemies.length) selected = enemies.reduce((best, e) => !best || Math.hypot(e.x-p.x,e.y-p.y) < Math.hypot(best.x-p.x,best.y-p.y) ? e : best, null);
-                this._aiTarget = selected;
-                const goals = selected ? [{ x: Math.floor(selected.x/48), y: Math.floor(selected.y/48) }] :
-                    ((this.dungeon?.rooms || []).filter(r => r.type === 'safespace' || r.type === 'boss').map(r => ({x:r.cx,y:r.cy})));
-                this._aiRoute = this._aiFindRoute(goals);
+                const enemyGoals = enemies.map(e => ({ x: Math.floor(e.x / 48), y: Math.floor(e.y / 48) }));
+                this._aiRoute = enemyGoals.length ? this._aiFindRoute(enemyGoals) : [];
+                const endpoint = this._aiRoute.length ? this._aiRoute[this._aiRoute.length - 1] : null;
+                this._aiTarget = endpoint ? enemies
+                    .filter(e => Math.floor(e.x / 48) === endpoint.x && Math.floor(e.y / 48) === endpoint.y)
+                    .reduce((best, e) => !best || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? e : best, null)
+                    : null;
+                if (!this._aiRoute.length) {
+                    const exits = (this.dungeon?.rooms || [])
+                        .filter(r => r.type === 'safespace' || r.type === 'boss')
+                        .map(r => ({ x: r.cx, y: r.cy }));
+                    this._aiRoute = this._aiFindRoute(exits);
+                }
+                const next = this._aiRoute[1];
+                if (waypoint && next && waypoint.x === next.x && waypoint.y === next.y) {
+                    this._aiRoute.shift();
+                }
             }
             const target = this._aiTarget && this._aiTarget.hp > 0 ? this._aiTarget : null;
             if (p.hp < p.maxHp * .35 && p.potions > 0) this.usePotion();
+            if (target && this.weaponReloadTimer <= 0) {
+                const weapon = this.weaponInventory[this.activeWeaponIndex];
+                if (!weapon || (weapon.ammo <= 0 && weapon.reserveAmmo <= 0)) {
+                    const usable = this.weaponInventory.findIndex(item => item.ammo > 0 || item.reserveAmmo > 0);
+                    if (usable >= 0) this.selectWeapon(usable);
+                }
+            }
+            let inMeleeRange = false;
+            let aimingAtTarget = false;
             if (target) {
                 const dx = target.x - p.x, dz = target.y - p.y, distance = Math.hypot(dx, dz);
-                if (distance > 1) {
+                const eyeHeight = p.yElevation + (this.cameraEyeHeight || 20);
+                const targetHeight = target.yElevation + 20;
+                const clear = distance < 820 &&
+                    this.hasBlastLineOfSight(p.x, p.y, target.x, target.y, eyeHeight, targetHeight);
+                if (clear && distance > 1) {
+                    aimingAtTarget = true;
                     p.yaw = Math.atan2(-dx, -dz);
-                    const dy = target.yElevation + 20 - (p.yElevation + (this.cameraEyeHeight || 20));
-                    p.pitch = Math.atan2(dy, Math.max(1, distance));
+                    p.pitch = Math.atan2(targetHeight - eyeHeight, Math.max(1, distance));
                     if (this.camera3d) this.camera3d.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
                 }
-                if (distance < 58) this.triggerMeleeAttack();
-                else if (distance < 820 && this.controlMode === 'realtime') this.fireWeapon();
+                inMeleeRange = clear && distance < 58 && Math.abs(target.yElevation - p.yElevation) < 28;
+                if (inMeleeRange) this.triggerMeleeAttack();
+                else if (clear) {
+                    const weapon = this.weaponInventory[this.activeWeaponIndex];
+                    if (weapon?.ammo > 0) this.fireWeapon();
+                    else if (weapon?.reserveAmmo > 0) this.reloadWeapon();
+                }
             }
-            if (!this._aiRoute?.length) return;
-            const tile = this._aiRoute.length > 1 ? this._aiRoute[1] : null;
-            if (!tile) return;
-            const dx = tile.x * 48 + 24 - p.x, dz = tile.y * 48 + 24 - p.y;
+            if (inMeleeRange || !this._aiRoute?.length) return;
+            const tile = this._aiRoute[0];
+            const approachingTarget = this._aiRoute.length === 1 && target &&
+                Math.floor(target.x / 48) === tile.x && Math.floor(target.y / 48) === tile.y;
+            const dx = (approachingTarget ? target.x : tile.x * 48 + 24) - p.x;
+            const dz = (approachingTarget ? target.y : tile.y * 48 + 24) - p.y;
             const distance = Math.hypot(dx, dz);
-            if (distance < 9) { this._aiRoute.shift(); return; }
-            // Fight in place at close range; otherwise advance by map waypoint
-            // through the same collision/terrace controller as manual play.
-            if (!target || Math.hypot(target.x-p.x,target.y-p.y) > 90) {
-                const speed = (p.speed || 150) * dt * (p.grounded ? 1 : .75);
-                this.physics.moveEntityWithCollision(p, dx / distance * speed, dz / distance * speed, this.dungeon, [], 26);
+            if (distance < 4) {
+                this._aiRoute.shift();
+                return;
             }
+            if (!aimingAtTarget) {
+                const heading = Math.atan2(-dx, -dz);
+                const turn = Math.atan2(Math.sin(heading - p.yaw), Math.cos(heading - p.yaw));
+                const blend = 1 - Math.exp(-10 * realDt);
+                p.yaw += turn * blend;
+                p.pitch *= 1 - blend;
+                this.camera3d?.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+            }
+            const step = Math.min(distance, (p.speed || 150) * dt * (p.grounded ? 1 : .75));
+            const stepX = dx / distance * step;
+            const stepZ = dz / distance * step;
+            const enemies = (this.enemies || []).filter(enemy => enemy.hp > 0 && Math.abs(p.yElevation - enemy.yElevation) < 26);
+            const obstacles = [...(this.props || []), ...enemies];
+            const blocker = obstacles.find(obstacle =>
+                this.physics.isColliding(p.x + stepX, p.y + stepZ, p.radius, null, [obstacle], p));
+            if (blocker && this.weaponMeleeCooldown <= 0) {
+                const blockerZ = Number.isFinite(blocker.z) ? blocker.z : blocker.y;
+                p.yaw = Math.atan2(p.x - blocker.x, p.y - blockerZ);
+                p.pitch = 0;
+                this.camera3d?.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+                this.performWeaponMeleeAttack();
+            }
+            this.physics.moveEntityWithCollision(p, stepX, stepZ, this.dungeon, obstacles, 26);
         }
 
         handleGameplayKey(code) {
             if (!this.player || this.player.isDead || this.isPaused) return;
-            if (code === 'KeyR') this.reloadWeapon();
+            if (code === 'KeyL') this.toggleAiSpectator();
+            else if (code === 'KeyK') this.openRunUpgrade();
+            else if (code === 'KeyR') this.reloadWeapon();
             else if (code === 'KeyE') this.companion?.pet(this);
             else if (code === 'KeyU') this.swapNearbyWeapon();
             else if (code === 'KeyJ') this.toggleFavoriteWeapon();
@@ -3673,10 +3810,10 @@
             for (const loot of this.loot) {
                 const weapon = loot.weaponData;
                 if (!weapon || loot.picked || loot.pickupDelay > 0 || loot.waitForPlayerClear ||
-                    carried.has(weapon.rollId || weapon.id) || Math.abs(this.player.yElevation - loot.elevation) > 14) continue;
+                    carried.has(weapon.rollId || weapon.id) || Math.abs(this.player.yElevation - loot.pickupHeight) > 14) continue;
                 const distance = Math.hypot(this.player.x - loot.x, this.player.y - loot.y);
                 if (distance >= range || !this.hasBlastLineOfSight(this.player.x, this.player.y,
-                    loot.x, loot.y, this.player.yElevation + 18, loot.elevation + 8)) continue;
+                    loot.x, loot.y, this.player.yElevation + 18, loot.pickupHeight + 8)) continue;
                 closest = loot;
                 range = distance;
             }
@@ -4357,7 +4494,8 @@
                 const dz = enemy.y - this.player.y;
                 const distance = Math.hypot(dx, dz);
                 if (distance > reach + enemy.radius || distance < 1) return;
-                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y, this.cameraEyeHeight, 20)) return;
+                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y,
+                    this.player.yElevation + this.cameraEyeHeight, enemy.yElevation + 20)) return;
                 const dot = (forward.x * dx + forward.z * dz) / (distance * horizontalLength);
                 if (dot < 0.38) return;
                 const weapon = this.weaponInventory[this.activeWeaponIndex];
@@ -4373,7 +4511,8 @@
                 const dz = prop.z - this.player.y;
                 const distance = Math.hypot(dx, dz);
                 if (distance > reach + prop.radius || distance < 1) return;
-                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, prop.x, prop.z, this.cameraEyeHeight, 10)) return;
+                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, prop.x, prop.z,
+                    this.player.yElevation + this.cameraEyeHeight, (prop.group3d?.position.y || 0) + 10)) return;
                 const dot = (forward.x * dx + forward.z * dz) / (distance * horizontalLength);
                 if (dot >= 0.38) this.breakProp(prop);
             });
@@ -4796,11 +4935,10 @@
         // Renders one 3-card boon draft into a container. onPick fires after
         // a choice is applied. Exhausted pools resolve with no cards (the
         // caller treats it as auto-consumed so nothing softlocks).
-        draftPerkRow(container, onPick) {
+        draftPerkRow(container, onPick, offers) {
             const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
             if (pool.length === 0) { if (onPick) onPick(null); return; }
-            const shuffled = [...pool].sort(() => 0.5 - Math.random());
-            const selected = shuffled.slice(0, 3);
+            const selected = offers || [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
             const row = document.createElement('div');
             row.className = 'perk-cards-grid descent-draft';
             row.innerHTML = selected.map(perk => `
@@ -4898,6 +5036,7 @@
         }
 
         setControlMode(mode) {
+            if (mode === 'turnbased' && this.aiSpectator) this.toggleAiSpectator(false);
             this.controlMode = mode;
             if (mode === 'turnbased' && this.weaponSwapTimer > 0) {
                 this.weaponSwapTimer = 0;
@@ -5075,7 +5214,7 @@
             // Check loot pickups
             const pickupRange = this.player.hasPerk('magnet') ? 110 : 55;
             this.loot.forEach(l => {
-                if (Math.abs(this.player.yElevation - l.elevation) > 14) return;
+                if (Math.abs(this.player.yElevation - l.pickupHeight) > 14) return;
                 const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
                 if (l.waitForPlayerClear) {
                     if (dist > this.player.radius + l.radius + 55) {
@@ -5088,7 +5227,9 @@
                     if (dist > this.player.radius + l.radius + 55) return;
                     l.waitForPlayerReturn = false;
                 }
-                if (l.pickupDelay <= 0 && dist < this.player.radius + l.radius + (l.type === 'food' ? 0 : pickupRange)) {
+                if (l.pickupDelay <= 0 && dist < this.player.radius + l.radius + (l.type === 'food' ? 0 : pickupRange) &&
+                    this.hasBlastLineOfSight(this.player.x, this.player.y, l.x, l.y,
+                        this.player.yElevation + 8, l.pickupHeight + 8)) {
                     this.collectLoot(l);
                 }
             });
@@ -5232,7 +5373,9 @@
                     this.weaponReloadTimer > 0 || this.weaponSwapTimer > 0;
                 const isAbilOrPot = !!(this.input.keys['KeyF'] || this.input.keys['KeyQ']);
 
-                const hasActivity = isMoving || isJoyMoving || isLooking || isAttacking || isAbilOrPot;
+                const pilotActive = this.aiSpectator && !this.player.isDead &&
+                    (this._aiDungeon !== this.dungeon || this._aiRoute?.length > 0 || this._aiTarget?.hp > 0);
+                const hasActivity = isMoving || isJoyMoving || isLooking || isAttacking || isAbilOrPot || pilotActive;
                 const targetScale = hasActivity ? 1.0 : 0.035;
                 this.chronoScale = THREE.MathUtils.lerp(this.chronoScale, targetScale, 0.22);
                 effectiveDt = dt * this.chronoScale;
@@ -5385,7 +5528,7 @@
                     if (this.input.mouse) { this.input.mouse.click = false; this.input.mouse.fireDown = false; this.input.mouse.aiming = false; }
                 }
                 this.player.update(effectiveDt, this.input, this.physics, this.dungeon);
-                this.updateAiSpectator(effectiveDt);
+                this.updateAiSpectator(effectiveDt, dt);
                 if (this.player.sprinting && this.player.sprintBlend >= 0.98 && this.player.grounded) {
                     this.runCombatStats.sprintSeconds += effectiveDt;
                 }
@@ -5472,7 +5615,9 @@
                     }
                     l.update(effectiveDt, this.player, l.type === 'food' ? 0 : pickupRange);
                     const updatedDist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
-                    if (l.pickupDelay <= 0 && Math.abs(this.player.yElevation - l.elevation) <= 14 && updatedDist < this.player.radius + l.radius) {
+                    if (l.pickupDelay <= 0 && Math.abs(this.player.yElevation - l.pickupHeight) <= 14 &&
+                        updatedDist < this.player.radius + l.radius && this.hasBlastLineOfSight(
+                            this.player.x, this.player.y, l.x, l.y, this.player.yElevation + 8, l.pickupHeight + 8)) {
                         this.collectLoot(l);
                     }
                 });
@@ -5700,6 +5845,12 @@
             this.updateAimTargetHUD(dt);
 
             this.vfx.update(effectiveDt > 0 ? effectiveDt : dt * 0.1);
+            if (window.LevelDecor?.tick) {
+                const locked = this.activeBoss?.hp > 0;
+                if (this.exitPortal) this.exitPortal.visible = !locked;
+                if (this.lockedExitMarker) this.lockedExitMarker.visible = locked;
+                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
+            }
             this.updateWeaponTracers(dt);
             this.updateHUD();
             this.updateWeaponHUD();
@@ -5801,14 +5952,15 @@
             };
 
             // Draw rooms & corridors
-            ctx.fillStyle = '#1e293b';
             const endX = maxTile(this.player.x, w);
             const endZ = maxTile(this.player.y, h);
             for (let x = minTile(this.player.x, w); x <= endX; x++) {
                 for (let y = minTile(this.player.y, h); y <= endZ; y++) {
-                    if (this.dungeon.grid[x][y] !== 1) {
-                        ctx.fillRect(mapX(x * 48), mapY(y * 48), 48 * scale + 0.5, 48 * scale + 0.5);
-                    }
+                    const tile = this.dungeon.grid[x][y];
+                    if (tile === 1) continue;
+                    const level = this.dungeon.heights?.[y * this.dungeon.gridSize + x] || 0;
+                    ctx.fillStyle = window.LevelDecor.mapTileColor(tile, level);
+                    ctx.fillRect(mapX(x * 48), mapY(y * 48), 48 * scale + 0.5, 48 * scale + 0.5);
                 }
             }
 
@@ -5824,13 +5976,23 @@
                 mark(pad.landingX, pad.landingZ, pad.landingHeight, '#7df5dd', 3);
             }
             const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+            if (this.aiSpectator && this._aiDungeon === this.dungeon && this._aiRoute?.length) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (const tile of this._aiRoute) ctx.lineTo(mapX(tile.x * 48 + 24), mapY(tile.y * 48 + 24));
+                ctx.strokeStyle = '#7df5ddaa';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
             if (safespace) {
-                mark(safespace.cx * 48 + 24, safespace.cy * 48 + 24, 0, '#38bdf8', 5);
+                const exitHeight = (safespace.level || 0) * (this.dungeon.stepH || 24);
+                mark(safespace.cx * 48 + 24, safespace.cy * 48 + 24, exitHeight,
+                    this.activeBoss?.hp > 0 ? '#f97373' : '#38bdf8', 5);
             }
             for (const loot of this.loot) {
                 if (loot.picked) continue;
-                if (loot.type === 'weapon') mark(loot.x, loot.y, loot.elevation, '#f7c46c', 4);
-                else if (loot.verticalRouteSupply) mark(loot.x, loot.y, loot.elevation, '#7df5dd', 3);
+                if (loot.type === 'weapon') mark(loot.x, loot.y, loot.pickupHeight, '#f7c46c', 4);
+                else if (loot.verticalRouteSupply) mark(loot.x, loot.y, loot.pickupHeight, '#7df5dd', 3);
             }
             const cache = this.starterCache?.marker;
             if (cache) mark(cache.x, cache.y, 0, '#f7c46c', 4);
@@ -5862,6 +6024,18 @@
         }
 
         updateHUD() {
+            const spectatorButton = document.getElementById('btnAiSpectator');
+            if (spectatorButton) {
+                spectatorButton.hidden = !this.player || this.player.isDead || this.controlMode === 'turnbased' ||
+                    document.getElementById('gameMain')?.classList.contains('hidden');
+                if (this.aiSpectator) {
+                    const validRoute = this._aiDungeon === this.dungeon;
+                    const target = validRoute && this._aiTarget?.hp > 0 ? this._aiTarget : null;
+                    const goal = target?.name || (validRoute && this._aiRoute?.length ? 'Descent portal' : null);
+                    const label = goal ? `🤖 AI → ${goal} · Take Over [L]` : '🤖 AI ON · Take Over [L]';
+                    if (spectatorButton.textContent !== label) spectatorButton.textContent = label;
+                }
+            }
             this.updateUpgradeButton();
             if (!this.player) return;
             this.updateStarterCacheHUD();
@@ -5983,6 +6157,7 @@
         }
 
         gameOver(victory = false) {
+            document.getElementById('btnAiSpectator')?.setAttribute('hidden', '');
             // Campaign death tracking feeds the 1-3 star rating. Endless
             // (no currentMission) is untouched.
             try {
@@ -5991,6 +6166,7 @@
                 }
             } catch (_) { /* ignore */ }
             this.isPaused = true;
+            if (this.aiSpectator) this.toggleAiSpectator(false);
             document.getElementById('gameMain').classList.add('hidden');
             document.getElementById('gameOverScreen').classList.remove('hidden');
 
