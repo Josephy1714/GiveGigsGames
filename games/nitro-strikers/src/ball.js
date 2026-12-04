@@ -113,7 +113,7 @@ export function createBall(scene, physics) {
   if (physics?.ok) {
     aggregate = new PhysicsAggregate(mesh, PhysicsShapeType.SPHERE, {
       mass: 30,
-      restitution: 0.62,
+      restitution: 0.65,
       friction: 0.26,
     }, scene);
     aggregate.body.setLinearDamping(0.11);

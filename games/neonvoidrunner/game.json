@@ -1,10 +1,14 @@
 {
     "title": "Neon Void Runner",
     "slug": "neon-void-runner",
-    "description": "A fast-paced endless runner with stunning neon cyberpunk visuals. Navigate through a glowing digital void, dodge obstacles, and survive as long as you can. Speed increases over time \u2014 how far can you go?",
+    "description": "A first-person 3D cyberpunk parkour runner inspired by Mirror's Edge, powered by Babylon.js. Sprint across gleaming white rooftops above a neon void, follow Runner's Vision red cues to vault rails, slide under ducts, wall-run billboards, and chain Flow.",
     "genre": "Endless Runner",
     "tags": [
         "HTML5",
+        "Babylon.js",
+        "3D",
+        "First-Person",
+        "Parkour",
         "Neon",
         "Runner",
         "Arcade",
@@ -37,18 +41,22 @@
     ],
     "controls": {
         "keyboard": {
-            "Arrow Keys / WASD": "Move left/right",
-            "Space": "Start / Restart",
-            "P or Esc": "Pause"
+            "A / D or Left / Right": "Strafe left/right",
+            "Space / W / Up": "Jump, Speed Vault, or Wall-Kick",
+            "S / Down / C": "Slide or Parkour Roll",
+            "Shift": "Focus Slow-Mo",
+            "P or Esc": "Pause",
+            "M": "Mute audio",
+            "F": "Fullscreen"
         },
         "touch": true,
-        "mouse": false
+        "mouse": true
     },
-    "instructions": "Control your neon ship through an endless void. Dodge glowing obstacles and collect power-ups. The longer you survive, the faster it gets. Use arrow keys or WASD to move left and right. Press Space to start and P to pause. Challenge yourself to beat your high score!",
+    "instructions": "Sprint across cyberpunk rooftops in first person! Follow Signal-Red Runner's Vision cues: press Space/W/Up to Speed Vault over red rails and leap across gaps, S/Down/C to Slide under overhead ducts or Parkour Roll on tall drops, and run onto red wall billboards to Wall-Run and Wall-Kick across chasms. Hold Shift for Focus Slow-Mo and collect Data Shards, Kinetic Shields, and Focus Cores!",
     "technical": {
         "canvasSize": {
-            "width": 400,
-            "height": 600
+            "width": 1280,
+            "height": 720
         },
         "targetFPS": 60,
         "mobileOptimized": true
@@ -56,6 +64,7 @@
     "assets": {
         "external": [],
         "local": [
+            "vendor/babylon-nvr.js",
             "game.js",
             "game.css"
         ]

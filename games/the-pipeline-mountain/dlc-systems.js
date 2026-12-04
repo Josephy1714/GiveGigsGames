@@ -55,6 +55,9 @@
   function ensureToasts() {
     if (toastWrap) return toastWrap;
     toastWrap = document.createElement('div');
+    toastWrap.id = 'pm-dlc-toasts';
+    toastWrap.className = 'pm-dlc-toasts';
+    toastWrap.setAttribute('data-madi-managed', '1');
     toastWrap.setAttribute('aria-live', 'polite');
     Object.assign(toastWrap.style, {
       position: 'absolute', left: '12px', top: '12px', zIndex: '30',
@@ -223,6 +226,9 @@
     if (panel) return;
     try {
       panel = document.createElement('div');
+      panel.id = 'pm-dlc-panel';
+      panel.className = 'pm-dlc-panel';
+      panel.setAttribute('data-madi-managed', '1');
       Object.assign(panel.style, {
         position: 'absolute', right: '12px', top: '12px', zIndex: '30',
         display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
@@ -288,6 +294,10 @@
   ];
   function toggleGuide(show) {
     try {
+      if (show && drawerEl) {
+        drawerEl.classList.remove('is-open');
+        if (drawerBtn) drawerBtn.setAttribute('aria-expanded', 'false');
+      }
       if (!guideEl) {
         guideEl = document.createElement('div');
         guideEl.setAttribute('role', 'dialog');
@@ -328,12 +338,19 @@
     try {
       if (storeGet(TUT_KEY, null)) return;
       const bar = document.createElement('div');
+      bar.id = 'pm-dlc-tutorial';
+      bar.className = 'pm-dlc-tutorial';
+      bar.setAttribute('data-madi-managed', '1');
       Object.assign(bar.style, {
         position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
         background: 'rgba(2,6,23,0.92)', border: '1px solid #38bdf8', borderRadius: '10px',
         color: '#e0f2fe', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
       });
-      bar.textContent = '👋 New climber? Steer with arrows or A/D — you bounce automatically. Stomp drones from above; ice slides, checkpoints bank medals.';
+      var isTouchUi = (document.body && document.body.classList.contains('madi-touch-active')) ||
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      bar.textContent = isTouchUi
+        ? '👋 New climber? Drag the left stick (or arrows / A/D) — you bounce automatically. Stomp drones from above; ice slides, checkpoints bank medals.'
+        : '👋 New climber? Steer with arrows or A/D — you bounce automatically. Stomp drones from above; ice slides, checkpoints bank medals.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #38bdf8;background:#0e7490;color:#e0f2fe;cursor:pointer;font:600 12px system-ui';
@@ -355,9 +372,14 @@
       if (canvas) canvas.style.filter = settings.highContrast ? 'contrast(1.25) saturate(1.3)' : '';
     } catch (_) {}
   }
+  var settingsBar = null;
   function buildSettings() {
     try {
       const bar = document.createElement('div');
+      settingsBar = bar;
+      bar.id = 'pm-dlc-settings';
+      bar.className = 'pm-dlc-settings';
+      bar.setAttribute('data-madi-managed', '1');
       Object.assign(bar.style, { position: 'absolute', left: '12px', bottom: '12px', zIndex: '30', display: 'flex', gap: '6px' });
       function tgl(label, get, set) {
         const b = document.createElement('button');
@@ -484,6 +506,118 @@
     } catch (_) {}
   }
 
+  var drawerEl = null;
+  var drawerBtn = null;
+  var drawerObserver = null;
+  function isCompactUi() {
+    try {
+      if (document.body && document.body.classList.contains('madi-touch-active')) return true;
+      if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+      return window.innerWidth <= 640 || window.innerHeight <= 480;
+    } catch (_) { return false; }
+  }
+  function setDrawerOpen(open) {
+    if (!drawerEl) return;
+    drawerEl.classList.toggle('is-open', !!open);
+    if (drawerBtn) drawerBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function syncDrawer() {
+    try {
+      const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+      if (!host) return;
+      const musicBar = $('pmm-music-bar');
+      const musicToasts = $('pmm-music-toasts');
+      if (musicBar) musicBar.setAttribute('data-madi-managed', '1');
+      if (musicToasts) musicToasts.setAttribute('data-madi-managed', '1');
+
+      const compact = isCompactUi();
+      if (drawerBtn) {
+        drawerBtn.style.display = compact ? 'inline-flex' : 'none';
+        const sessionWrap = host.querySelector('.pm-session-controls');
+        if (sessionWrap && drawerBtn.parentElement !== sessionWrap) {
+          sessionWrap.appendChild(drawerBtn);
+        }
+      }
+      const items = [panel, musicBar, settingsBar];
+      if (drawerObserver) drawerObserver.disconnect();
+      try {
+        if (compact && drawerEl) {
+          for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+            if (!item) continue;
+            item.classList.add('pm-in-drawer');
+            if (item.parentElement !== drawerEl) drawerEl.appendChild(item);
+          }
+        } else {
+          setDrawerOpen(false);
+          for (var j = 0; j < items.length; j++) {
+            var desktopItem = items[j];
+            if (!desktopItem) continue;
+            desktopItem.classList.remove('pm-in-drawer');
+            if (desktopItem.parentElement !== host) host.appendChild(desktopItem);
+          }
+        }
+      } finally {
+        if (drawerObserver) drawerObserver.observe(host, { childList: true });
+      }
+    } catch (_) {}
+  }
+  function buildDrawer() {
+    try {
+      const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+      if (!host) return;
+      if (!drawerEl) {
+        drawerEl = document.createElement('div');
+        drawerEl.id = 'pm-utility-drawer';
+        drawerEl.className = 'pm-utility-drawer';
+        drawerEl.setAttribute('data-madi-managed', '1');
+        drawerEl.setAttribute('aria-label', 'Game options, shield, music and field guide');
+        host.appendChild(drawerEl);
+      }
+      if (!drawerBtn) {
+        drawerBtn = document.createElement('button');
+        drawerBtn.type = 'button';
+        drawerBtn.id = 'pm-drawer-toggle';
+        drawerBtn.className = 'pm-session-btn pm-drawer-toggle';
+        drawerBtn.textContent = '⚙';
+        drawerBtn.title = 'Options, shield, music & field guide';
+        drawerBtn.setAttribute('aria-label', 'Options, shield, music and field guide');
+        drawerBtn.setAttribute('aria-expanded', 'false');
+        drawerBtn.setAttribute('data-madi-managed', '1');
+        Object.assign(drawerBtn.style, {
+          minHeight: '40px', minWidth: '40px', padding: '7px 10px', border: '1px solid #64748b',
+          borderRadius: '8px', color: '#f8fafc', background: '#0f172ae8', font: '600 14px system-ui',
+          cursor: 'pointer', alignItems: 'center', justifyContent: 'center'
+        });
+        drawerBtn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          setDrawerOpen(!drawerEl.classList.contains('is-open'));
+        });
+        const sessionWrap = host.querySelector('.pm-session-controls');
+        if (sessionWrap) {
+          sessionWrap.appendChild(drawerBtn);
+        } else {
+          Object.assign(drawerBtn.style, { position: 'absolute', top: '10px', right: '10px', zIndex: '34' });
+          host.appendChild(drawerBtn);
+        }
+      }
+      const canvas = $('TEMPLATE-4weird-gameCanvas');
+      if (canvas && !canvas.getAttribute('data-pm-drawer-bound')) {
+        canvas.setAttribute('data-pm-drawer-bound', '1');
+        canvas.addEventListener('pointerdown', function () { setDrawerOpen(false); });
+      }
+      if (typeof MutationObserver === 'function' && !drawerObserver) {
+        drawerObserver = new MutationObserver(function () { syncDrawer(); });
+        drawerObserver.observe(host, { childList: true });
+      }
+      syncDrawer();
+      setTimeout(syncDrawer, 0);
+      window.addEventListener('load', syncDrawer);
+      window.addEventListener('resize', syncDrawer);
+      window.addEventListener('fourweird-resize', syncDrawer);
+    } catch (_) {}
+  }
+
   try {
     window.addEventListener('keydown', function (e) {
       try {
@@ -494,6 +628,7 @@
     });
     buildPanel();
     buildSettings();
+    buildDrawer();
     maybeTutorial();
     installRenderPause();
     setInterval(poll, 400);

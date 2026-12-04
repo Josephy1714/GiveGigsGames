@@ -90,7 +90,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <button id="mute-btn" class="hud-mute" type="button" aria-label="Toggle sound">🔊 SFX</button>
             </div>
             <div class="jungle-feed" id="jungle-status">Emerald Canopy · Double-Jump &amp; Slide Ready</div>
-            <div class="mobile-controls" aria-label="Touch controls">
+            <div class="jungle-race-banner hidden" id="jungle-race-banner" aria-live="polite"></div>
+            <div class="mobile-controls hidden" id="mobile-controls" aria-label="Touch controls">
                 <button id="btn-duck" class="mobile-btn" type="button">⬇ Slide</button>
                 <button id="btn-jump" class="mobile-btn" type="button">⬆ Jump</button>
             </div>
@@ -131,7 +132,6 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         </main>
     
     <!-- Scripts -->
-    <script src="../madi-touch-rig.js"></script>
     <script src="game.js"></script>
     <script src="dlc-systems.js"></script>
     <script src="dlc-music.js"></script>

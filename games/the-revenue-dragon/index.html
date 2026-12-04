@@ -60,21 +60,42 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <button class="TEMPLATE-4weird-fullscreen-btn" id="TEMPLATE-4weird-fullscreen-btn" style="position:absolute; top:15px; right:15px; z-index:11; background:rgba(20,20,30,0.7); border:1px solid rgba(255,255,255,0.2); color:#fff; padding:6px 12px; border-radius:6px; cursor:pointer;" title="Toggle Fullscreen">⛶ Fullscreen</button>
             <canvas id="TEMPLATE-4weird-gameCanvas"></canvas>
 
-            <div class="dragon-hud">
-                <div class="hud-item boss-bar-item">
-                    <span id="boss-name">Dragon of Delay</span>
-                    <div id="dragon-hp-container"><div id="dragon-hp-bar"></div></div>
+            <div class="dragon-top-stack">
+                <div class="dragon-hud" id="dragon-hud">
+                    <div class="hud-row-top">
+                        <div class="hud-item boss-bar-item">
+                            <div class="boss-header">
+                                <span id="boss-name">Dragon of Delay</span>
+                                <span class="hud-pill-tag">Tier <span id="game-tier">1</span></span>
+                                <span class="hud-zone-tag" id="game-zone">Crater Exterior</span>
+                            </div>
+                            <div id="dragon-hp-container"><div id="dragon-hp-bar"></div></div>
+                        </div>
+                        <div class="hud-actions" id="hud-actions">
+                            <button type="button" class="hud-action-btn" id="btn-tools-menu" title="Tools &amp; settings" aria-label="Open tools and settings" aria-expanded="false" aria-controls="dragon-tools-drawer">⚙</button>
+                        </div>
+                    </div>
+                    <div class="hud-row-stats">
+                        <div class="hud-chip hud-hearts" aria-label="Hearts"><span id="game-hearts">❤️❤️❤️</span></div>
+                        <button type="button" class="hud-chip hud-chip-btn" id="hud-form-btn" title="Toggle Tight/Wide formation (Shift / Tab)">Form: <span id="game-formation">TIGHT</span></button>
+                        <div class="hud-chip">Score: <span id="game-score">0</span></div>
+                        <div class="hud-chip hud-best">Best: <span id="game-best">0</span> · T<span id="game-best-tier">1</span></div>
+                        <div class="hud-chip hud-status-badge hidden" id="hud-status-badge"></div>
+                    </div>
                 </div>
-                <div class="hud-item">Tier: <span id="game-tier">1</span></div>
-                <div class="hud-item">Zone: <span id="game-zone">Crater Exterior</span></div>
-                <div class="hud-item">Form: <span id="game-formation">TIGHT</span></div>
-                <div class="hud-item">Hearts: <span id="game-hearts">❤️❤️❤️</span></div>
-                <div class="hud-item">Score: <span id="game-score">0</span></div>
-                <div class="hud-item">Best: <span id="game-best">0</span></div>
-                <div class="hud-item">Best Tier: <span id="game-best-tier">1</span></div>
+
+                <div class="dragon-feed" id="dragon-feed">Race the volcano corridor — dodge lava hazards &amp; fireballs!</div>
             </div>
 
-            <div class="dragon-feed" id="dragon-feed">Race the volcano corridor — open ridges &amp; enclosed tubes · Dodge lava hazards &amp; fireballs!</div>
+            <div class="dragon-tools-drawer hidden" id="dragon-tools-drawer" role="dialog" aria-label="Tools and settings">
+                <div class="drawer-header">
+                    <span>Tools &amp; Settings</span>
+                    <button type="button" class="drawer-close-btn" id="btn-tools-close" aria-label="Close tools">✕</button>
+                </div>
+                <div class="drawer-section" id="drawer-audio-slot"></div>
+                <div class="drawer-section" id="drawer-tools-slot"></div>
+                <div class="drawer-section drawer-settings-row" id="drawer-settings-slot"></div>
+            </div>
 
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
@@ -84,7 +105,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <span class="btn-emoji">🎮</span> Battle Dragon
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> <strong>A / D</strong> move · Hold <strong>Space</strong> fire · <strong>Shift / Tab</strong> toggle Tight/Wide formation · <strong>P / Esc</strong> pause.</p>
+                        <p><strong>Controls:</strong> <strong>Stick</strong> or <strong>A / D</strong> move · Hold <strong>Fire</strong> or <strong>Space</strong> · <strong>Form</strong> or <strong>Shift</strong> toggle Tight/Wide · <strong>P</strong> pause.</p>
                     </div>
                 </div>
             </div>

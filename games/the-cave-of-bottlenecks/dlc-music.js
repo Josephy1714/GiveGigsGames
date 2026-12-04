@@ -112,21 +112,27 @@
   function paintToggle() {
     try {
       if (!musicToggleBtn) return;
-      musicToggleBtn.textContent = musicOn ? '🎵 Music: ON' : '🎵 Music: OFF';
+      musicToggleBtn.textContent = musicOn ? '🎵 Cave Music: ON' : '🎵 Cave Music: OFF';
       musicToggleBtn.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
-      musicToggleBtn.style.opacity = musicOn ? '1' : '0.62';
+      musicToggleBtn.classList.toggle('is-on', !!musicOn);
     } catch (_) {}
   }
   function paintReport() {
     try {
-      if (!musicReportLine) return;
       var s = read();
-      var bloomState = 'armed';
-      try {
-        bloomState = (bloom.doneAtWave === s.wave) ? ('bloomed W' + s.wave) : 'armed';
-      } catch (_) {}
-      musicReportLine.textContent = '🎵 Cave Music · ' + (musicOn ? 'on' : 'off') +
-        ' · Crystal Bloom: ' + bloomState +
+      var bloomed = false;
+      try { bloomed = (bloom.doneAtWave === s.wave); } catch (_) { bloomed = false; }
+      var bloomBadge = $('cave-bloom-badge');
+      if (bloomBadge) {
+        bloomBadge.classList.toggle('is-armed', !bloomed);
+        bloomBadge.classList.toggle('is-bloomed', bloomed);
+        bloomBadge.title = bloomed
+          ? ('Crystal Bloom already triggered on Wave ' + s.wave)
+          : 'Crystal Bloom armed: next Emerald Crystal pays 2×';
+      }
+      if (!musicReportLine) return;
+      var bloomState = bloomed ? ('bloomed W' + s.wave) : 'armed';
+      musicReportLine.textContent = 'Crystal Bloom: ' + bloomState +
         ' · blooms ' + (mstats.blooms | 0) +
         ' · zaps ' + (mstats.zaps | 0) +
         ' · blasts ' + (mstats.blasts | 0) +
@@ -136,23 +142,14 @@
   function buildMusicUI() {
     if (musicToggleBtn || musicReportLine) return;
     try {
-      var host = null;
-      try { host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body; } catch (_) { host = document.body; }
-      var bar = document.createElement('div');
-      bar.id = 'cave-music-bar';
-      try {
-        bar.style.cssText = 'position:absolute;left:12px;bottom:52px;z-index:30;display:flex;' +
-          'flex-direction:column;gap:4px;align-items:flex-start;max-width:min(340px,72%);pointer-events:auto';
-      } catch (_) {}
+      var slot = $('cave-drawer-audio-slot');
+      var host = slot || ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       musicToggleBtn = document.createElement('button');
       musicToggleBtn.type = 'button';
       musicToggleBtn.id = 'cave-music-toggle-btn';
+      musicToggleBtn.className = 'cave-drawer-btn';
       musicToggleBtn.title = 'Toggle the adaptive cave music engine (M)';
       musicToggleBtn.setAttribute('aria-label', 'Toggle cave music');
-      try {
-        musicToggleBtn.style.cssText = 'min-height:34px;padding:5px 12px;border:1px solid #34d399;' +
-          'border-radius:8px;color:#ecfdf5;background:rgba(2,6,23,0.85);font:600 12px system-ui;cursor:pointer';
-      } catch (_) {}
       try {
         musicToggleBtn.addEventListener('click', function (e) {
           try { if (e && e.stopPropagation) e.stopPropagation(); } catch (_) {}
@@ -168,15 +165,11 @@
       } catch (_) {}
       musicReportLine = document.createElement('div');
       musicReportLine.id = 'cave-music-report-line';
+      musicReportLine.className = 'cave-music-report';
       musicReportLine.setAttribute('aria-live', 'polite');
       try {
-        musicReportLine.style.cssText =
-          'color:#a7f3d0;font:600 11px/1.5 system-ui;text-shadow:0 1px 6px rgba(0,0,0,0.8)';
-      } catch (_) {}
-      try {
-        bar.appendChild(musicToggleBtn);
-        bar.appendChild(musicReportLine);
-        host.appendChild(bar);
+        host.appendChild(musicToggleBtn);
+        host.appendChild(musicReportLine);
       } catch (_) {}
       paintToggle();
       paintReport();
@@ -258,6 +251,7 @@
         master.gain.cancelScheduledValues(t);
         master.gain.setValueAtTime(Math.max(0.0001, cur), t);
         master.gain.linearRampToValueAtTime(Math.max(0.0001, target), t + 0.45);
+        if (target <= 0) master.gain.setValueAtTime(0, t + 0.46);
       } catch (_) { try { master.gain.value = target; } catch (_) {} }
     } catch (_) {}
   }
@@ -748,11 +742,33 @@
         try {
           var s = read();
           if (s.active && s.odTimer > 0 && !(edge.odTimer > 0)) {
+            edge.odTimer = s.odTimer;
             try { overdriveBlast(); } catch (_) {}
           }
         } catch (_) {}
         try { paintReport(); } catch (_) {}
         return result;
+      });
+    } catch (_) {}
+  }
+  function installResetHook() {
+    try {
+      hookMusic('resetGame', function (orig) {
+        var res = null;
+        try { res = orig(); } catch (_) { res = null; }
+        try {
+          bloom.doneAtWave = 0;
+          bloom.lastStatusSeen = '';
+          bloom.lastWaveSeen = 1;
+          saveBloom();
+          var s = read();
+          var st = '';
+          try { st = ($('cave-status') || {}).textContent || ''; } catch (_) { st = ''; }
+          syncEdge(s, st);
+          edge.readyAnnounced = false;
+          paintReport();
+        } catch (_) {}
+        return res;
       });
     } catch (_) {}
   }
@@ -812,6 +828,8 @@
     installMusicKeys();
     buildMusicUI();
     installOverdriveHook();
+    installResetHook();
+    try { window.addEventListener('cave-mute-changed', applyAudibility); } catch (_) {}
     // Prime edge memory so the first poll never fires a stale edge.
     try {
       var s0 = read();

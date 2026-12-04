@@ -98,6 +98,7 @@
         if (ex) { toastWrap = ex; return toastWrap; }
         toastWrap = document.createElement('div');
         toastWrap.id = 'pmm-music-toasts';
+        toastWrap.setAttribute('data-madi-managed', '1');
         toastWrap.setAttribute('aria-live', 'polite');
         try {
           var cs = toastWrap.style;
@@ -648,6 +649,7 @@
         if (barEl) return;
         barEl = document.createElement('div');
         barEl.id = 'pmm-music-bar';
+        barEl.setAttribute('data-madi-managed', '1');
         try {
           var cs = barEl.style;
           cs.position = 'absolute'; cs.left = '12px'; cs.bottom = '56px'; cs.zIndex = '30';

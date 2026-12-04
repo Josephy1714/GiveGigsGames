@@ -1,12 +1,12 @@
-// The Cave of Bottlenecks - DLC Systems Module (v1)
-// Additive systems: second-wind revive, melt-streak bounty, wave forecast
-// panel, status-driven event log, achievements, run stats, daily challenge,
+// The Cave of Bottlenecks - DLC Systems Module (v2)
+// Additive systems: second-wind revive, melt-streak bounty, unified options drawer,
+// status-driven event log, achievements, run stats, daily challenge,
 // tutorial, field guide, settings, run report and a hidden-tab render pause.
 // Loads AFTER game.js; wraps globals only.
 (function () {
   'use strict';
   if (window.__caveBottlenecksDLC) return;
-  window.__caveBottlenecksDLC = { version: 1 };
+  window.__caveBottlenecksDLC = { version: 2 };
   try {
     if (typeof window.endGame !== 'function' || typeof window.resetGame !== 'function') return;
   } catch (_) { return; }
@@ -57,16 +57,15 @@
   var run = { lastStatus: '', lastScore: 0, lastShield: 3, lastCleared: 0, lastWave: 1,
     melts: 0, cleanChain: 0, breaches: 0, crystals: 0, overdrives: 0, revived: false, odWasActive: false };
   var challenge = { active: false, label: '', bountyMult: 1, fragile: false };
+  var autoPaused = false;
+  var tutShown = false;
 
   var toastWrap = null;
   function ensureToasts() {
     if (toastWrap) return toastWrap;
     toastWrap = document.createElement('div');
+    toastWrap.className = 'cave-toasts';
     toastWrap.setAttribute('aria-live', 'polite');
-    Object.assign(toastWrap.style, {
-      position: 'absolute', left: '12px', top: '12px', zIndex: '30',
-      display: 'flex', flexDirection: 'column', gap: '8px', maxWidth: 'min(320px, 70%)', pointerEvents: 'none'
-    });
     const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
     host.appendChild(toastWrap);
     return toastWrap;
@@ -75,25 +74,20 @@
     try {
       const wrap = ensureToasts();
       const el = document.createElement('div');
-      Object.assign(el.style, {
-        background: 'rgba(2,6,23,0.92)', border: '1px solid #f472b6', borderRadius: '10px',
-        color: '#fdf2f8', padding: '8px 12px', font: '600 12px/1.4 system-ui', pointerEvents: 'auto',
-        boxShadow: '0 6px 24px rgba(0,0,0,0.45)'
-      });
+      el.className = 'cave-toast';
       const strong = document.createElement('div');
+      strong.className = 'cave-toast-title';
       strong.textContent = title;
-      strong.style.color = '#f9a8d4';
       el.appendChild(strong);
       if (body) {
         const sub = document.createElement('div');
+        sub.className = 'cave-toast-body';
         sub.textContent = body;
-        sub.style.fontWeight = '400';
-        sub.style.color = '#fce7f3';
         el.appendChild(sub);
       }
       wrap.appendChild(el);
-      while (wrap.children.length > 3) wrap.removeChild(wrap.firstChild);
-      setTimeout(function () { try { el.remove(); } catch (_) {} }, ms || 3200);
+      while (wrap.children.length > 2) wrap.removeChild(wrap.firstChild);
+      setTimeout(function () { try { el.remove(); } catch (_) {} }, ms || 2800);
     } catch (_) {}
   }
 
@@ -131,6 +125,11 @@
     if (stats.runs >= 5) unlock('runs-5');
     if (stats.runs >= 25) unlock('runs-25');
   }
+  function checkWaveMilestones(wv) {
+    if (wv >= 3) unlock('wave-3');
+    if (wv >= 5) unlock('wave-5');
+    if (wv >= 8) unlock('wave-8');
+  }
 
   var jingleCtx = null;
   function jingle(kind) {
@@ -162,8 +161,10 @@
       const status = ($('cave-status') || {}).textContent || '';
       if (status !== run.lastStatus) {
         run.lastStatus = status;
-        if (/OVERDRIVE READY/i.test(status)) { try { if (typeof playSfx === 'function') playSfx('wave'); } catch (_) {} refreshPanel(); }
-        else if (/Careful! Avoid melting/i.test(status)) {
+        if (/OVERDRIVE READY/i.test(status)) {
+          try { if (typeof playSfx === 'function') playSfx('wave'); } catch (_) {}
+          refreshUI();
+        } else if (/Careful! Avoid melting/i.test(status)) {
           run.cleanChain = 0; // friendly fire breaks the clean chain
         } else if (/Crystal absorbed/i.test(status)) {
           run.crystals++; stats.crystals++;
@@ -173,22 +174,22 @@
           run.breaches++; stats.breaches++;
           run.cleanChain = 0;
           saveStats();
-          refreshPanel();
+          refreshUI();
         } else if (/Wave \d+ Cleared/i.test(status)) {
-          const m = /Wave (\d+) Cleared/i.exec(status);
-          const wv = m ? Number(m[1]) : s.wave;
           jingle('wave');
           if (run.breaches <= 0) unlock('flawless-1');
           if (challenge.active) { unlock('challenge-1'); stats.challengesWon++; saveStats(); }
-          if (wv >= 3) unlock('wave-3');
-          if (wv >= 5) unlock('wave-5');
-          if (wv >= 8) unlock('wave-8');
+          checkWaveMilestones(s.wave);
           run.breaches = 0;
-          refreshPanel();
+          refreshUI();
         }
       }
-      // Melt detection: hostile melts raise score+ccombo+cleared without shield loss.
-      // (Bounty bonus applied here too.)
+      if (s.wave > run.lastWave) {
+        checkWaveMilestones(s.wave);
+        run.lastWave = s.wave;
+        refreshUI();
+      }
+      // Melt detection: hostile melts raise score+combo+cleared without shield loss.
       if (s.cleared > run.lastCleared && s.shield >= run.lastShield && s.score > run.lastScore) {
         const n = s.cleared - run.lastCleared;
         run.melts += n; stats.melts += n;
@@ -217,7 +218,7 @@
         }
         checkTotals(s.score);
         saveStats();
-        refreshPanel();
+        refreshUI();
       }
       if (s.combo > stats.streakBest) { stats.streakBest = s.combo; saveStats(); }
       if (!run.odWasActive && s.odTimer > 0) {
@@ -245,140 +246,55 @@
     return { day: day, mode: modes[day % modes.length] };
   }
 
-  var panel = null; var odBtn = null; var chalBtn = null; var chalLabel = null; var waveLabel = null; var helpBtn = null;
-  function buildPanel() {
-    if (panel) return;
-    try {
-      panel = document.createElement('div');
-      Object.assign(panel.style, {
-        position: 'absolute', right: '12px', top: '12px', zIndex: '30',
-        display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
-      });
-      function mkBtn(text, title, fn) {
-        const b = document.createElement('button');
-        b.type = 'button'; b.textContent = text; b.title = title;
-        Object.assign(b.style, {
-          minHeight: '36px', padding: '6px 10px', border: '1px solid #f472b6',
-          borderRadius: '8px', color: '#fdf2f8', background: 'rgba(2,6,23,0.85)',
-          font: '600 12px system-ui', cursor: 'pointer'
-        });
-        b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
-        panel.appendChild(b);
-        return b;
-      }
-      odBtn = mkBtn('⚡ Overdrive', 'Fire the wide-beam (needs 100% charge)', function () {
-        try { if (typeof triggerOverdrive === 'function') triggerOverdrive(); } catch (_) {}
-      });
-      chalBtn = mkBtn('🎯 Daily: off', 'Toggle the seeded daily challenge modifier', function () {
-        challenge.active = !challenge.active;
-        if (challenge.active) {
-          const info = dailyInfo();
-          challenge.label = info.mode.label;
-          challenge.bountyMult = info.mode.mult || 1;
-          try {
-            if (typeof shield !== 'undefined') {
-              shield = info.mode.shield;
-              if (typeof updateHUD === 'function') updateHUD();
-            }
-          } catch (_) {}
-          toast('🎯 Daily Challenge ON', info.mode.label);
-        } else {
-          challenge.label = ''; challenge.bountyMult = 1;
-          toast('🎯 Daily Challenge OFF', 'Standard cavern rules restored.');
-        }
-        refreshPanel();
-      });
-      helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay', function () { toggleGuide(true); });
-      waveLabel = document.createElement('div');
-      waveLabel.style.cssText = 'color:#f9a8d4;font:600 11px system-ui;text-align:right';
-      panel.appendChild(waveLabel);
-      chalLabel = document.createElement('div');
-      chalLabel.style.cssText = 'color:#f9a8d4;font:600 11px system-ui;text-align:right';
-      panel.appendChild(chalLabel);
-      const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
-      host.appendChild(panel);
-      refreshPanel();
-    } catch (_) {}
-  }
-  function refreshPanel() {
-    try {
-      const s = read();
-      const bars = '⬢'.repeat(Math.round(s.charge / 20)) + '⬡'.repeat(5 - Math.round(s.charge / 20));
-      if (waveLabel) waveLabel.textContent = '🌊 Wave ' + s.wave + ' · 🛡 ' + Math.max(0, s.shield) + ' · ⚡ ' + bars;
-      if (chalBtn) chalBtn.textContent = challenge.active ? '🎯 Daily: ON' : ('🎯 Daily: ' + dailyInfo().mode.key);
-      if (chalLabel) chalLabel.textContent = challenge.active ? challenge.label : dailyInfo().mode.label;
-    } catch (_) {}
-  }
-
+  var drawerEl = null;
+  var startDailyChip = null;
+  var drawerDailyBtn = null;
+  var drawerDailyNote = null;
+  var drawerStatsEl = null;
   var guideEl = null;
-  var GUIDE_HTML = [
-    '<b>1 · Aim</b> — steer the searchlight with mouse, touch, or arrows. Hold to melt.',
-    '<b>2 · Choose</b> — melt red/purple bottlenecks. NEVER melt green emerald crystals.',
-    '<b>3 · Crystals</b> — let green crystals reach the floor: +overdrive charge and shield.',
-    '<b>4 · Overdrive</b> — at 100% charge press Space (or the panel button) for the wide-beam.',
-    '<b>5 · Survive</b> — hostiles that reach the floor damage your shield. 3 hits ends the run. P pauses, H opens this guide.'
-  ];
-  function toggleGuide(show) {
-    try {
-      if (!guideEl) {
-        guideEl = document.createElement('div');
-        guideEl.setAttribute('role', 'dialog');
-        guideEl.setAttribute('aria-label', 'Field guide');
-        Object.assign(guideEl.style, {
-          position: 'absolute', inset: '0', zIndex: '40', display: 'none',
-          alignItems: 'center', justifyContent: 'center', background: 'rgba(2,6,23,0.78)'
-        });
-        const card = document.createElement('div');
-        Object.assign(card.style, {
-          background: '#500f28', border: '1px solid #f472b6', borderRadius: '12px',
-          color: '#fdf2f8', padding: '18px 20px', maxWidth: 'min(440px, 88%)', font: '400 13px/1.65 system-ui'
-        });
-        const h = document.createElement('div');
-        h.textContent = '❓ Field Guide — Cavern Defense Protocol';
-        h.style.cssText = 'font-weight:700;margin-bottom:8px;color:#f9a8d4';
-        card.appendChild(h);
-        GUIDE_HTML.forEach(function (line) {
-          const p = document.createElement('div');
-          p.innerHTML = line; // static strings owned by this module
-          card.appendChild(p);
-        });
-        const close = document.createElement('button');
-        close.type = 'button'; close.textContent = 'Close (H)';
-        close.style.cssText = 'margin-top:12px;min-height:38px;padding:6px 14px;border-radius:8px;border:1px solid #f472b6;background:#9d174d;color:#fdf2f8;cursor:pointer;font:600 13px system-ui';
-        close.addEventListener('click', function (e) { e.stopPropagation(); toggleGuide(false); });
-        card.appendChild(close);
-        guideEl.appendChild(card);
-        guideEl.addEventListener('click', function (e) { if (e.target === guideEl) toggleGuide(false); });
-        const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
-        host.appendChild(guideEl);
-      }
-      guideEl.style.display = show ? 'flex' : 'none';
-    } catch (_) {}
+
+  function pauseForModal() {
+    if (read().active && typeof pauseGame === 'function') {
+      autoPaused = true;
+      pauseGame();
+    }
+  }
+  function resumeFromModal() {
+    const drawerOpen = drawerEl && drawerEl.classList.contains('open');
+    const guideOpen = guideEl && guideEl.classList.contains('open');
+    if (drawerOpen || guideOpen) return;
+    if (autoPaused) {
+      autoPaused = false;
+      if (typeof resumeGame === 'function') resumeGame();
+    }
   }
 
-  function maybeTutorial() {
-    try {
-      if (storeGet(TUT_KEY, null)) return;
-      const bar = document.createElement('div');
-      Object.assign(bar.style, {
-        position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
-        background: 'rgba(2,6,23,0.92)', border: '1px solid #f472b6', borderRadius: '10px',
-        color: '#fdf2f8', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
-      });
-      bar.textContent = '👋 New defender? Sweep your light over red rock to melt it — spare the green crystals, they heal you when they land.';
-      const ok = document.createElement('button');
-      ok.type = 'button'; ok.textContent = 'Got it';
-      ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #f472b6;background:#9d174d;color:#fdf2f8;cursor:pointer;font:600 12px system-ui';
-      ok.addEventListener('click', function (e) {
-        e.stopPropagation();
-        storeSet(TUT_KEY, { seen: Date.now() });
-        try { bar.remove(); } catch (_) {}
-      });
-      bar.appendChild(ok);
-      const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
-      host.appendChild(bar);
-      setTimeout(function () { try { if (bar.parentElement) bar.remove(); } catch (_) {} }, 20000);
-    } catch (_) {}
+  function toggleDaily() {
+    const inRun = read().active || autoPaused;
+    challenge.active = !challenge.active;
+    const info = dailyInfo();
+    if (challenge.active) {
+      challenge.label = info.mode.label;
+      challenge.bountyMult = info.mode.mult || 1;
+    } else {
+      challenge.label = '';
+      challenge.bountyMult = 1;
+    }
+    if (inRun) {
+      autoPaused = false;
+      toggleDrawer(false, true);
+      if (typeof window.resetGame === 'function') window.resetGame();
+      toast(
+        challenge.active ? '🎯 Daily Challenge ON' : '🎯 Daily Challenge OFF',
+        challenge.active ? ('Fresh descent: ' + info.mode.label) : 'Standard cavern rules restored.'
+      );
+    } else {
+      toast(
+        challenge.active ? '🎯 Daily Challenge Armed' : '🎯 Standard Rules Armed',
+        challenge.active ? info.mode.label : 'Standard 3 shields & normal pay.'
+      );
+    }
+    refreshUI();
   }
 
   function applySettings() {
@@ -387,29 +303,273 @@
       if (canvas) canvas.style.filter = settings.highContrast ? 'contrast(1.25) saturate(1.3)' : '';
     } catch (_) {}
   }
-  function buildSettings() {
-    try {
-      const bar = document.createElement('div');
-      Object.assign(bar.style, { position: 'absolute', left: '12px', bottom: '12px', zIndex: '30', display: 'flex', gap: '6px' });
-      function tgl(label, get, set) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        Object.assign(b.style, {
-          minHeight: '32px', padding: '4px 10px', borderRadius: '8px',
-          border: '1px solid #64748b', background: 'rgba(2,6,23,0.85)',
-          color: '#e2e8f0', font: '600 11px system-ui', cursor: 'pointer'
-        });
-        function paint() { b.textContent = (get() ? '✓ ' : '') + label; }
-        b.addEventListener('click', function (e) { e.stopPropagation(); set(!get()); saveSettings(); applySettings(); paint(); });
-        paint();
-        bar.appendChild(b);
-        return b;
+
+  function buildStartChips() {
+    const host = $('start-secondary-actions');
+    if (!host || startDailyChip) return;
+    startDailyChip = document.createElement('button');
+    startDailyChip.type = 'button';
+    startDailyChip.className = 'cave-chip-btn';
+    startDailyChip.addEventListener('click', function (e) { e.stopPropagation(); toggleDaily(); });
+    host.appendChild(startDailyChip);
+
+    const guideChip = document.createElement('button');
+    guideChip.type = 'button';
+    guideChip.className = 'cave-chip-btn';
+    guideChip.textContent = '❓ Field Guide';
+    guideChip.addEventListener('click', function (e) { e.stopPropagation(); toggleGuide(true); });
+    host.appendChild(guideChip);
+  }
+
+  function buildDrawer() {
+    if (drawerEl) return;
+    const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+
+    const actions = $('cave-top-actions');
+    if (actions && !$('cave-menu-btn')) {
+      const menuBtn = document.createElement('button');
+      menuBtn.type = 'button';
+      menuBtn.id = 'cave-menu-btn';
+      menuBtn.className = 'cave-icon-btn';
+      menuBtn.textContent = '⚙';
+      menuBtn.title = 'Options, Daily Challenge & Field Guide';
+      menuBtn.setAttribute('aria-label', 'Open cavern options');
+      menuBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        toggleDrawer(!(drawerEl && drawerEl.classList.contains('open')));
+      });
+      const pauseBtn = $('cave-pause-btn');
+      if (pauseBtn && pauseBtn.parentElement === actions) actions.insertBefore(menuBtn, pauseBtn);
+      else actions.appendChild(menuBtn);
+    }
+
+    drawerEl = document.createElement('div');
+    drawerEl.id = 'cave-options-drawer';
+    drawerEl.className = 'cave-drawer-backdrop';
+    drawerEl.setAttribute('role', 'dialog');
+    drawerEl.setAttribute('aria-label', 'Cavern options');
+
+    const card = document.createElement('div');
+    card.className = 'cave-drawer';
+
+    const head = document.createElement('div');
+    head.className = 'cave-drawer-head';
+    const title = document.createElement('h3');
+    title.textContent = '⚙ Cavern Options';
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'cave-icon-btn';
+    closeBtn.textContent = '✕';
+    closeBtn.setAttribute('aria-label', 'Close options');
+    closeBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleDrawer(false); });
+    head.appendChild(title);
+    head.appendChild(closeBtn);
+    card.appendChild(head);
+
+    // Daily Challenge section
+    const secDaily = document.createElement('div');
+    secDaily.className = 'cave-drawer-section';
+    const dailyTitle = document.createElement('div');
+    dailyTitle.className = 'cave-drawer-section-title';
+    dailyTitle.textContent = 'Daily Challenge';
+    const dailyRow = document.createElement('div');
+    dailyRow.className = 'cave-drawer-row';
+    drawerDailyBtn = document.createElement('button');
+    drawerDailyBtn.type = 'button';
+    drawerDailyBtn.className = 'cave-drawer-btn';
+    drawerDailyBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleDaily(); });
+    dailyRow.appendChild(drawerDailyBtn);
+    drawerDailyNote = document.createElement('div');
+    drawerDailyNote.className = 'cave-drawer-note';
+    secDaily.appendChild(dailyTitle);
+    secDaily.appendChild(dailyRow);
+    secDaily.appendChild(drawerDailyNote);
+    card.appendChild(secDaily);
+
+    // Audio section (dlc-music.js mounts into #cave-drawer-audio-slot)
+    const secAudio = document.createElement('div');
+    secAudio.className = 'cave-drawer-section';
+    const audioTitle = document.createElement('div');
+    audioTitle.className = 'cave-drawer-section-title';
+    audioTitle.textContent = 'Cave Audio & Crystal Bloom';
+    const audioSlot = document.createElement('div');
+    audioSlot.id = 'cave-drawer-audio-slot';
+    audioSlot.className = 'cave-music-slot';
+    secAudio.appendChild(audioTitle);
+    secAudio.appendChild(audioSlot);
+    card.appendChild(secAudio);
+
+    // Accessibility section
+    const secAcc = document.createElement('div');
+    secAcc.className = 'cave-drawer-section';
+    const accTitle = document.createElement('div');
+    accTitle.className = 'cave-drawer-section-title';
+    accTitle.textContent = 'Display & Accessibility';
+    const accRow = document.createElement('div');
+    accRow.className = 'cave-drawer-row';
+    function mkToggle(label, get, set) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'cave-drawer-btn';
+      function paint() {
+        const on = !!get();
+        b.textContent = (on ? '✓ ' : '') + label;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', on ? 'true' : 'false');
       }
-      tgl('Reduce motion', function () { return settings.reducedMotion; }, function (v) { settings.reducedMotion = v; });
-      tgl('High contrast', function () { return settings.highContrast; }, function (v) { settings.highContrast = v; });
+      b.addEventListener('click', function (e) { e.stopPropagation(); set(!get()); saveSettings(); applySettings(); paint(); });
+      paint();
+      accRow.appendChild(b);
+    }
+    mkToggle('Reduce motion', function () { return settings.reducedMotion; }, function (v) { settings.reducedMotion = v; });
+    mkToggle('High contrast', function () { return settings.highContrast; }, function (v) { settings.highContrast = v; });
+    secAcc.appendChild(accTitle);
+    secAcc.appendChild(accRow);
+    card.appendChild(secAcc);
+
+    // Field Guide section
+    const secGuide = document.createElement('div');
+    secGuide.className = 'cave-drawer-section';
+    const guideBtn = document.createElement('button');
+    guideBtn.type = 'button';
+    guideBtn.className = 'cave-drawer-btn';
+    guideBtn.textContent = '❓ Open Field Guide (H)';
+    guideBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleGuide(true); });
+    secGuide.appendChild(guideBtn);
+    card.appendChild(secGuide);
+
+    // Career Stats section
+    const secStats = document.createElement('div');
+    secStats.className = 'cave-drawer-section';
+    const statsTitle = document.createElement('div');
+    statsTitle.className = 'cave-drawer-section-title';
+    statsTitle.textContent = 'Career Record';
+    drawerStatsEl = document.createElement('div');
+    drawerStatsEl.className = 'cave-drawer-stats';
+    secStats.appendChild(statsTitle);
+    secStats.appendChild(drawerStatsEl);
+    card.appendChild(secStats);
+
+    drawerEl.appendChild(card);
+    drawerEl.addEventListener('click', function (e) { if (e.target === drawerEl) toggleDrawer(false); });
+    host.appendChild(drawerEl);
+    applySettings();
+  }
+
+  function toggleDrawer(show, skipResume) {
+    if (!drawerEl) return;
+    if (show) {
+      pauseForModal();
+      refreshUI();
+      drawerEl.classList.add('open');
+    } else {
+      drawerEl.classList.remove('open');
+      if (!skipResume) resumeFromModal();
+    }
+  }
+
+  function refreshUI() {
+    try {
+      const info = dailyInfo();
+      const dailyBadge = $('cave-daily-badge');
+      if (dailyBadge) {
+        dailyBadge.classList.toggle('hidden', !challenge.active);
+        dailyBadge.title = info.mode.label;
+      }
+      if (startDailyChip) {
+        startDailyChip.textContent = challenge.active
+          ? ('🎯 Daily: ON (' + info.mode.key + ')')
+          : ('🎯 Daily: ' + info.mode.key);
+        startDailyChip.classList.toggle('is-active', challenge.active);
+        startDailyChip.title = info.mode.label;
+      }
+      if (drawerDailyBtn) {
+        drawerDailyBtn.textContent = challenge.active ? '🎯 Daily Challenge: ON' : ('🎯 Daily: ' + info.mode.key + ' (OFF)');
+        drawerDailyBtn.classList.toggle('is-on', challenge.active);
+      }
+      if (drawerDailyNote) {
+        drawerDailyNote.textContent = info.mode.label + (challenge.active ? ' (active — toggling restarts run)' : '');
+      }
+      if (drawerStatsEl) {
+        const gains = ACHIEVEMENTS.filter(function (a) { return unlocked[a.id]; }).length;
+        drawerStatsEl.textContent = 'Achievements: ' + gains + '/' + ACHIEVEMENTS.length +
+          ' · Best: ' + stats.bestScore + ' (Wave ' + stats.bestWave + ')' +
+          ' · Melts: ' + stats.melts + ' · Crystals: ' + stats.crystals;
+      }
+    } catch (_) {}
+  }
+
+  var GUIDE_HTML = [
+    '<b>1 · Aim</b> — tap/drag anywhere or use A/D &amp; Arrows to sweep the searchlight.',
+    '<b>2 · Melt</b> — destroy Red Bottlenecks &amp; drifting Purple Spikes before they hit the floor.',
+    '<b>3 · Crystals</b> — let green Emerald Crystals reach you for +Overdrive charge and +Shield.',
+    '<b>4 · Overdrive</b> — at 100%, tap Overdrive or press Space for the 2.5× Wide-Beam.',
+    '<b>5 · Shortcuts</b> — P/Esc pauses, M toggles cave music, H opens this Field Guide.'
+  ];
+  function toggleGuide(show) {
+    try {
+      if (!guideEl) {
+        guideEl = document.createElement('div');
+        guideEl.className = 'cave-guide-backdrop';
+        guideEl.setAttribute('role', 'dialog');
+        guideEl.setAttribute('aria-label', 'Field guide');
+        const card = document.createElement('div');
+        card.className = 'cave-guide-card';
+        const h = document.createElement('h3');
+        h.className = 'cave-guide-title';
+        h.textContent = '❓ Field Guide — Cavern Defense';
+        card.appendChild(h);
+        const list = document.createElement('div');
+        list.className = 'cave-guide-list';
+        GUIDE_HTML.forEach(function (line) {
+          const p = document.createElement('div');
+          p.innerHTML = line; // static strings owned by this module
+          list.appendChild(p);
+        });
+        card.appendChild(list);
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'cave-guide-close';
+        close.textContent = 'Close (H)';
+        close.addEventListener('click', function (e) { e.stopPropagation(); toggleGuide(false); });
+        card.appendChild(close);
+        guideEl.appendChild(card);
+        guideEl.addEventListener('click', function (e) { if (e.target === guideEl) toggleGuide(false); });
+        const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+        host.appendChild(guideEl);
+      }
+      if (show) {
+        pauseForModal();
+        guideEl.classList.add('open');
+      } else {
+        guideEl.classList.remove('open');
+        resumeFromModal();
+      }
+    } catch (_) {}
+  }
+
+  function maybeTutorial() {
+    try {
+      if (tutShown || storeGet(TUT_KEY, null)) return;
+      tutShown = true;
+      const bar = document.createElement('div');
+      bar.className = 'cave-tutorial-banner';
+      const txt = document.createElement('span');
+      txt.textContent = '👋 Sweep your beam over red & purple spikes — spare green crystals so they heal you!';
+      const ok = document.createElement('button');
+      ok.type = 'button';
+      ok.className = 'cave-tutorial-btn';
+      ok.textContent = 'Got it';
+      ok.addEventListener('click', function (e) {
+        e.stopPropagation();
+        storeSet(TUT_KEY, { seen: Date.now() });
+        try { bar.remove(); } catch (_) {}
+      });
+      bar.appendChild(txt);
+      bar.appendChild(ok);
       const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       host.appendChild(bar);
-      applySettings();
+      setTimeout(function () { try { if (bar.parentElement) bar.remove(); } catch (_) {} }, 14000);
     } catch (_) {}
   }
 
@@ -418,17 +578,20 @@
     try {
       const over = $('TEMPLATE-4weird-game-over-screen');
       if (!over) return;
+      const card = over.querySelector('.TEMPLATE-4weird-overlay-content') || over;
       if (!summaryEl) {
         summaryEl = document.createElement('div');
-        summaryEl.style.cssText = 'margin:10px auto 0;max-width:420px;color:#fce7f3;font:400 12px/1.6 system-ui;text-align:center';
-        over.appendChild(summaryEl);
+        summaryEl.className = 'descent-report';
+        const playAgain = $('TEMPLATE-4weird-play-again-btn');
+        if (playAgain && playAgain.parentElement === card) card.insertBefore(summaryEl, playAgain);
+        else card.appendChild(summaryEl);
       }
       const gains = ACHIEVEMENTS.filter(function (a) { return unlocked[a.id]; }).length;
-      summaryEl.textContent = 'Descent report — wave: ' + run.lastWave + ' · melts: ' + run.melts +
-        ' · breaches: ' + run.breaches + ' · crystals: ' + run.crystals +
-        ' · overdrives: ' + run.overdrives +
-        ' · achievements: ' + gains + '/' + ACHIEVEMENTS.length +
-        ' · lifetime best: ' + stats.bestScore + ' (wave ' + stats.bestWave + ')';
+      summaryEl.textContent = 'Descent report — Wave ' + run.lastWave + ' · Melts: ' + run.melts +
+        ' · Breaches: ' + run.breaches + ' · Crystals: ' + run.crystals +
+        ' · Overdrives: ' + run.overdrives +
+        ' · Achievements: ' + gains + '/' + ACHIEVEMENTS.length +
+        ' · Best: ' + stats.bestScore + ' (W' + stats.bestWave + ')';
     } catch (_) {}
   }
 
@@ -443,14 +606,30 @@
   }
 
   hook('resetGame', function (orig) {
+    autoPaused = false;
     const result = orig();
-    run = { lastStatus: '', lastScore: 0, lastShield: 3, lastCleared: 0, lastWave: 1,
+    if (challenge.active) {
+      const info = dailyInfo();
+      challenge.label = info.mode.label;
+      challenge.bountyMult = info.mode.mult || 1;
+      try {
+        if (typeof shield !== 'undefined') {
+          shield = info.mode.shield;
+          if (typeof updateHUD === 'function') updateHUD();
+        }
+      } catch (_) {}
+    } else {
+      challenge.label = '';
+      challenge.bountyMult = 1;
+    }
+    const snap = read();
+    run = { lastStatus: '', lastScore: snap.score, lastShield: snap.shield, lastCleared: 0, lastWave: snap.wave,
       melts: 0, cleanChain: 0, breaches: 0, crystals: 0, overdrives: 0, revived: false, odWasActive: false };
     stats.runs++;
     saveStats();
-    checkTotals(read().score);
-    challenge.label = ''; challenge.bountyMult = 1; challenge.fragile = false; challenge.active = false;
-    refreshPanel();
+    checkTotals(snap.score);
+    refreshUI();
+    maybeTutorial();
     return result;
   });
 
@@ -462,13 +641,16 @@
         stats.revives++;
         saveStats();
         try {
+          let vaporized = 0;
           for (let i = stalactites.length - 1; i >= 0; i--) {
             const st = stalactites[i];
             if (st.kind !== 'crystal') {
               try { scene.remove(st.mesh); st.mesh.material.dispose(); } catch (_) {}
               stalactites.splice(i, 1);
+              vaporized++;
             }
           }
+          if (typeof waveCleared !== 'undefined') waveCleared += vaporized;
           shield = 1;
           overdriveCharge = Math.min(100, overdriveCharge + 50);
           if (typeof updateHUD === 'function') updateHUD();
@@ -477,7 +659,7 @@
         unlock('revive-1');
         jingle('revive');
         toast('💚 SECOND WIND!', 'The cavern grants one reprieve: hostiles cleared, shield at 1.');
-        refreshPanel();
+        refreshUI();
         return; // swallow the game over
       }
     } catch (_) {}
@@ -490,6 +672,7 @@
       saveStats();
       checkTotals(s.score);
       showSummary();
+      refreshUI();
     } catch (_) {}
     return result;
   });
@@ -514,16 +697,20 @@
     window.addEventListener('keydown', function (e) {
       try {
         if (e.target && e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
-        if (e.code === 'KeyH' && guideEl && guideEl.style.display === 'flex') { toggleGuide(false); return; }
-        if (e.code === 'KeyH') toggleGuide(true);
+        if (e.code === 'Escape') {
+          if (guideEl && guideEl.classList.contains('open')) { toggleGuide(false); return; }
+          if (drawerEl && drawerEl.classList.contains('open')) { toggleDrawer(false); return; }
+        }
+        if (e.code === 'KeyH') {
+          toggleGuide(!(guideEl && guideEl.classList.contains('open')));
+        }
       } catch (_) {}
     });
-    buildPanel();
-    buildSettings();
-    maybeTutorial();
+    buildStartChips();
+    buildDrawer();
     installRenderPause();
     setInterval(poll, 400);
-    setInterval(function () { try { refreshPanel(); } catch (_) {} }, 2000);
-    refreshPanel();
+    setInterval(refreshUI, 2000);
+    refreshUI();
   } catch (_) {}
 })();

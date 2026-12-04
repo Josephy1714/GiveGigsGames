@@ -349,7 +349,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const isMuted = localStorage.getItem('battlesharks2_muted') === 'true';
     const muteBtn = document.getElementById('btnToggleGameAudio');
     if (muteBtn) {
-        muteBtn.textContent = isMuted ? '🔇 Muted' : '🔊 Sound';
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        muteBtn.setAttribute('aria-label', isMuted ? 'Unmute sound' : 'Mute sound');
+        muteBtn.title = isMuted ? 'Unmute sound (M)' : 'Mute sound (M)';
     }
 
     // Spawn some initial preys for the background animation
@@ -384,6 +386,10 @@ function resizeCanvas() {
     canvas.style.width = cssW + 'px';
     canvas.style.height = cssH + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Keep ~82% swimmable ocean depth across portrait and landscape viewports
+    if (typeof state !== 'undefined' && state) {
+        state.waterLevel = Math.max(56, Math.min(130, Math.round(cssH * 0.18)));
+    }
 }
 
 // ─── Input Management ───
@@ -492,7 +498,26 @@ function setupUIListeners() {
         muteBtn.addEventListener('click', () => {
             sfx.init();
             const isMuted = sfx.toggleMute();
-            muteBtn.textContent = isMuted ? '🔇 Muted' : '🔊 Sound';
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+            muteBtn.setAttribute('aria-label', isMuted ? 'Unmute sound' : 'Mute sound');
+            muteBtn.title = isMuted ? 'Unmute sound (M)' : 'Mute sound (M)';
+        });
+    }
+
+    const codexPauseBtn = document.getElementById('btnOpenCodexFromPause');
+    if (codexPauseBtn) {
+        codexPauseBtn.addEventListener('click', () => {
+            if (window.BS2Codex && typeof window.BS2Codex.open === 'function') {
+                window.BS2Codex.open();
+            }
+        });
+    }
+
+    const guidePauseBtn = document.getElementById('btnOpenGuideFromPause');
+    if (guidePauseBtn) {
+        guidePauseBtn.addEventListener('click', () => {
+            const dlcGuideBtn = document.querySelector('#battlesharks2-dlc-bar [data-dlc-toggle="guide"]');
+            if (dlcGuideBtn) dlcGuideBtn.click();
         });
     }
 
@@ -855,6 +880,11 @@ function updateUpgradesStoreUI() {
     }
 
     equipped.innerHTML = slotHTML;
+    const equippedTray = document.getElementById('equippedTray');
+    if (equippedTray) {
+        const hasAny = !!(state.upgrades.lasers || state.upgrades.missiles || state.upgrades.electric || state.upgrades.acid || state.upgrades.thruster);
+        equippedTray.classList.toggle('has-equipped', hasAny);
+    }
 }
 
 function updateStatsHUD() {
@@ -885,7 +915,11 @@ function updateStatsHUD() {
     if (player.level === 3) classification = 'Hunter';
     if (player.level === 4) classification = 'Predator';
     if (player.level >= 5) classification = 'Apex Megalodon';
-    document.getElementById('hudLevelText').textContent = `LVL ${player.level} (${classification})`;
+    const hudLevelText = document.getElementById('hudLevelText');
+    if (hudLevelText) {
+        hudLevelText.innerHTML = `LVL ${player.level}<span class="hud-level-rank"> (${classification})</span>`;
+        hudLevelText.title = `LVL ${player.level} (${classification})`;
+    }
 }
 
 // ─── Weapons Shooting ───
@@ -2412,8 +2446,13 @@ window.BS2MobileHooks = {
 // fullscreenchange/resize refit via resizeCanvas (CSS-pixel coordinates are
 // preserved - see viewW/viewH). Feature: exiting fullscreen mid-mission pauses.
 (function fwFullscreen() {
+    // Skip duplicate fullscreen button when embedded inside play.html's iframe
+    try {
+        if (window.self !== window.top) return;
+    } catch (e) { return; }
     var main = document.getElementById('gameMain');
     var viewport = document.getElementById('viewportContainer');
+    var hudActions = document.querySelector('.hud-actions');
     if (!main || !viewport || document.getElementById('fw-fs-btn')) return;
     var btn = document.createElement('button');
     btn.id = 'fw-fs-btn';
@@ -2422,7 +2461,7 @@ window.BS2MobileHooks = {
     btn.title = 'Toggle fullscreen (F)';
     btn.setAttribute('aria-label', 'Toggle fullscreen');
     btn.textContent = '\u26F6';
-    viewport.appendChild(btn);
+    (hudActions || viewport).appendChild(btn);
 
     // Bug sweep: resume a suspended AudioContext on every gesture.
     function resumeAudio() {
@@ -2490,7 +2529,10 @@ window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     if (e.key === 'm' || e.key === 'M') {
         sfx.toggleMute();
-        const btn = document.getElementById('muteBtn');
-        if (btn) btn.textContent = sfx.muted ? '🔇' : '🔊';
+        const btn = document.getElementById('btnToggleGameAudio') || document.getElementById('muteBtn');
+        if (btn) {
+            btn.textContent = sfx.muted ? '🔇' : '🔊';
+            btn.setAttribute('aria-label', sfx.muted ? 'Unmute sound' : 'Mute sound');
+        }
     }
 });

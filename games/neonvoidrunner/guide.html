@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Neon Void Runner — Walkthrough</title>
+  <title>Neon Void Runner — Parkour Walkthrough</title>
   <style>
-    :root { color-scheme: dark; --accent: #38bdf8; }
+    :root { color-scheme: dark; --accent: #00f5ff; --red: #ff1744; }
     * { box-sizing: border-box; }
     body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: #07111d; color: #e2e8f0; line-height: 1.65; padding: clamp(14px, 3vw, 24px); }
     main { max-width: 820px; margin: 0 auto; }
@@ -17,6 +17,7 @@
     ul { padding-left: 20px; margin: 0; color: #cbd5e1; }
     li + li { margin-top: 6px; }
     strong { color: #f8fafc; }
+    .red { color: #ff5277; font-weight: 700; }
     code { background: #060e18; padding: 2px 6px; border-radius: 4px; color: #fde68a; font-size: 0.92em; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
     .card { background: #122437; border: 1px solid #2b4258; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #cbd5e1; }
@@ -25,19 +26,32 @@
 </head>
 <body>
 <main>
-  <h1>🌌 Neon Void Runner — Walkthrough</h1>
+  <h1>🏃 Neon Void Runner — First-Person Parkour Guide</h1>
   <section>
-    <h2>Objective & Hazards</h2>
-    <p>Pilot a cyber runner down a 3-lane digital void, dodging blocks (<code>■</code>), spikes (<code>▲</code>), and barriers (<code>=</code>) as pace scales with distance.</p><ul>
-      <li><strong>Near-Misses & Pickups:</strong> Skim past obstacles (&lt;24px gap) for +10m bonuses. Collect <code>★</code> Coins (+50m), 5-second Shields (absorbs 1 collision), and Slow-Mo pickups.</li>
+    <h2>Runner&rsquo;s Vision &amp; Parkour Moves</h2>
+    <p>Sprint in first person across gleaming skyscraper rooftops suspended above the Neon Void. Watch for <span class="red">Signal-Red Runner&rsquo;s Vision</span> highlights to read every obstacle at full speed:</p>
+    <div class="grid">
+      <div class="card"><strong>Speed Vault</strong>Press <code>Space</code>, <code>W</code>, or <code>↑</code> approaching a red vault rail to clear it cleanly for <strong>+25m × Flow</strong> and a burst of speed.</div>
+      <div class="card"><strong>Power Slide &amp; Roll</strong>Press <code>S</code>, <code>↓</code>, or <code>C</code> to slide under red overhead ducts (<strong>+20m × Flow</strong>) or absorb tall drops with a <strong>Parkour Roll</strong> (<strong>+30m × Flow</strong>).</div>
+      <div class="card"><strong>Wall-Run &amp; Wall-Kick</strong>Jump beside giant red chasm billboards to sprint along the wall, then press Jump again to <strong>Wall-Kick</strong> across for <strong>+40m × Flow</strong>.</div>
+      <div class="card"><strong>Flow &amp; Focus</strong>Chain tricks to raise your Flow multiplier up to <strong>x5</strong>. Hold <code>Shift</code> to activate <strong>Focus Slow-Mo</strong> through tight combos.</div>
+    </div>
+  </section>
+  <section>
+    <h2>Pickups &amp; Hazards</h2>
+    <ul>
+      <li><strong>Data Shards (Gold):</strong> +50m × Flow multiplier.</li>
+      <li><strong>Kinetic Shield (Emerald):</strong> Absorbs one obstacle collision or launches an emergency upward boost if you fall into the void.</li>
+      <li><strong>Focus Core (Cyan):</strong> Fully refills Focus Slow-Mo and triggers a brief time-dilation surge.</li>
+      <li><strong>Near-Misses:</strong> Skim closely past dark rooftop HVAC blocks for <strong>+10m × Flow</strong>.</li>
     </ul>
   </section>
   <section>
-    <h2>Controls & Saves</h2>
+    <h2>Controls &amp; Saves</h2>
     <ul>
-      <li><strong>Keyboard:</strong> <code>←</code>/<code>→</code> or <code>A</code>/<code>D</code> shift lanes; <code>↑</code>/<code>↓</code> or <code>W</code>/<code>S</code> adjust speed; <code>Space</code> start/restart; <code>P</code>/<code>Esc</code> pause; <code>M</code> mute; <code>F</code> fullscreen.</li>
-      <li><strong>Touch:</strong> Tap left/right canvas halves, swipe horizontally for lanes or vertically for speed, or use on-screen <code>◀</code>/<code>▶</code> buttons.</li>
-      <li><strong>Saves:</strong> Best distance saves in <code>localStorage</code> (<code>neonVoidRunnerHighScore</code>).</li>
+      <li><strong>Keyboard &amp; Mouse:</strong> <code>A</code>/<code>D</code> or <code>←</code>/<code>→</code> strafe; <code>Space</code>/<code>W</code>/<code>↑</code> jump, vault &amp; wall-kick; <code>S</code>/<code>↓</code>/<code>C</code> slide &amp; roll; <code>Shift</code> Focus slow-mo; move mouse for look parallax; <code>P</code>/<code>Esc</code> pause; <code>M</code> mute; <code>F</code> fullscreen.</li>
+      <li><strong>Touch:</strong> Tap/swipe horizontally to shift lanes, swipe up/down to Jump/Slide, or use the on-screen <code>◀</code> <code>▶</code> <code>JUMP</code> <code>SLIDE</code> controls.</li>
+      <li><strong>Saves:</strong> Best distance saves automatically in <code>localStorage</code> (<code>neonVoidRunnerHighScore</code>).</li>
     </ul>
   </section>
 </main>

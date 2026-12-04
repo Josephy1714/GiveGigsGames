@@ -3,6 +3,7 @@ import {
   StandardMaterial,
   Color3,
   Vector3,
+  Quaternion,
 } from './vendor/babylon.js';
 import { createEngineAndScene, initHavok, teleportBody } from './src/physics.js';
 import { createArena, ARENA } from './src/arena.js';
@@ -599,12 +600,16 @@ const RESPAWN_SPOTS = [
           continue;
         }
 
-        // Physical bump impulse
-        const push = dir.scale(11.5).add(new Vector3(0, 3.2, 0));
-        b.vel.addInPlace(push);
-        a.vel.subtractInPlace(push);
-        if (b.aggregate?.body) b.aggregate.body.setLinearVelocity(b.vel);
-        if (a.aggregate?.body) a.aggregate.body.setLinearVelocity(a.vel);
+        // Physical bump impulse (guarded by cooldown to prevent multi-frame sky-launch)
+        if (a.carBumpCooldown <= 0 && b.carBumpCooldown <= 0) {
+          a.carBumpCooldown = 0.16;
+          b.carBumpCooldown = 0.16;
+          const push = dir.scale(11.0).add(new Vector3(0, 1.8, 0));
+          b.vel.addInPlace(push);
+          a.vel.subtractInPlace(push);
+          if (b.aggregate?.body) b.aggregate.body.setLinearVelocity(b.vel);
+          if (a.aggregate?.body) a.aggregate.body.setLinearVelocity(a.vel);
+        }
       }
     }
   }
@@ -866,7 +871,7 @@ const RESPAWN_SPOTS = [
     }
 
     if (phase === 'lobby') {
-      lobbyShowcaseCar.root.rotation.y += dt * 0.45;
+      lobbyShowcaseCar.root.rotationQuaternion = Quaternion.RotationYawPitchRoll(0.35 + elapsed * 0.45, 0, 0);
       arenaCam.updateOrbitLobby(elapsed);
       scene.render();
       return;
@@ -1075,6 +1080,8 @@ const RESPAWN_SPOTS = [
           speed: playerCar.speed,
           boost: playerCar.boost,
           grounded: playerCar.grounded,
+          upY: playerCar.up.y,
+          forwardY: playerCar.forward.y,
           hasFlip: playerCar.hasFlip,
           isSupersonic: playerCar.isSupersonic,
           battleItem: playerCar.battleItem?.id || null,

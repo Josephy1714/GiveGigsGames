@@ -12,6 +12,19 @@ function neonReadRecord(key) {
     return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
   } catch (_) { return 0; }
 }
+function neonReadFloatRecord(key) {
+  try {
+    const value = Number(localStorage.getItem(key));
+    return Number.isFinite(value) && value > 0 ? Math.round(value * 10) / 10 : 0;
+  } catch (_) { return 0; }
+}
+function formatDuration(sec) {
+  const s = Math.max(0, sec);
+  if (s < 60) return s.toFixed(1) + 's';
+  const m = Math.floor(s / 60);
+  const rem = (s - m * 60).toFixed(1).padStart(4, '0');
+  return m + 'm ' + rem + 's';
+}
 function neonWriteRecord(key, value) {
   try { localStorage.setItem(key, String(value)); } catch (_) { /* keep in-memory */ }
 }
@@ -59,11 +72,47 @@ const neonClock = createNeonClock();
 const W = 800, H = 600;
 const FLOOR_Y = 8, PADDLE_Y = 34, TOP_Y = H - 14;
 const MAX_BALLS = 6, WIN_LEVEL = 8;
+const RANK_STEP = 3;
+const RANKS = [
+  { title: 'PILOT',          prose: 'Pilot',          color: '#a5f3fc' }, // 0-2 cleared
+  { title: 'ACE PILOT',      prose: 'Ace Pilot',      color: '#4ade80' }, // 3-5 cleared
+  { title: 'WING COMMANDER', prose: 'Wing Commander', color: '#facc15' }, // 6-8 cleared
+  { title: 'STAR CAPTAIN',   prose: 'Star Captain',   color: '#fb923c' }, // 9-11 cleared
+  { title: 'FLEET ADMIRAL',  prose: 'Fleet Admiral',  color: '#f0abfc' }, // 12-14 cleared
+  { title: 'GRAND MARSHAL',  prose: 'Grand Marshal',  color: '#c084fc' }, // 15-17 cleared
+  { title: 'NEON OVERLORD',  prose: 'Neon Overlord',  color: '#f43f5e' }, // 18-20 cleared
+  { title: 'GRID IMMORTAL',  prose: 'Grid Immortal',  color: '#ffffff' }  // 21+ cleared
+];
+function getRankInfo(cleared) {
+  const tier = Math.min(RANKS.length - 1, Math.floor(Math.max(0, cleared) / RANK_STEP));
+  return Object.assign({ tier: tier }, RANKS[tier]);
+}
+const MULTIBALL_MILESTONES = [
+  { sec: 5,  msg: 'DOUBLE VISION!',       color: '#22d3ee' },
+  { sec: 10, msg: 'MULTIBALL MASTER!',    color: '#4ade80' },
+  { sec: 15, msg: 'CHAOS CONTROL!',       color: '#facc15' },
+  { sec: 25, msg: 'UNSTOPPABLE JUGGLER!', color: '#f0abfc' },
+  { sec: 40, msg: 'NEON OVERDRIVE!',      color: '#fb923c' },
+  { sec: 60, msg: 'LEGENDARY JUGGLE!',    color: '#f43f5e' }
+];
 
 let demoMode = false; // query-param autopilot (?demo=1): AI paddle + godMode, for tests/demos.
 let gameState = 'start'; // start | playing | levelClear | paused | gameOver | win
 let score = 0, lives = 3, level = 1, combo = 0;
 let highScore = neonReadRecord('neonBreakerHighScore');
+let stagesCleared = 0;
+let bestStagesCleared = neonReadRecord('neonBreakerBestStagesCleared');
+let bestMultiBallTime = neonReadFloatRecord('neonBreakerMultiBallBest');
+let multiBallTime = 0;
+let runBestMultiBallTime = 0;
+let multiBallMilestoneIdx = 0;
+let multiBallNextRepeatSec = 80;
+let multiBallStreakStartBest = 0;
+let multiBallRecordBeaten = false;
+let multiBallRecordFiredAt = -99;
+let multiBallRunBeatRecord = false;
+let multiBallLastSavedTenths = Math.round(bestMultiBallTime * 10);
+let hypeTimer = 0;
 let won = false;            // victory shown this run
 let endless = false;        // continued past WIN_LEVEL
 let timeScale = 1;          // slow-mo factor
@@ -86,6 +135,10 @@ const elOver = $('TEMPLATE-4weird-game-over-screen');
 const elWin = $('TEMPLATE-4weird-win-screen');
 const elScore = $('nb-score'), elHi = $('nb-hi'), elLevel = $('nb-level');
 const elCombo = $('nb-combo'), elLives = $('nb-lives'), elMuted = $('nb-muted');
+const elRank = $('nb-rank'), elMbBest = $('nb-mb-best'), elHype = $('nb-hype');
+const elStartRecords = $('nb-start-records');
+const elWinMsg = $('nb-win-msg'), elWinStats = $('nb-win-stats');
+const elOverRank = $('nb-over-rank'), elOverMultiBall = $('nb-over-multiball');
 const elBossBar = $('nb-bossbar'), elBossFill = $('nb-bossfill'), elBossName = $('nb-bossname');
 const elTimerBar = $('nb-timerbar'), elFloaters = $('nb-floaters'), elToast = $('nb-toast');
 
@@ -182,6 +235,18 @@ function sfxBossDie() {
   AudioSys.tone(120, 0.7, 'sawtooth', 0.12, 0, 30);
 }
 function sfxClick() { AudioSys.tone(700, 0.05, 'sine', 0.05); }
+function sfxHype(isRecord) {
+  if (!AudioSys.ctx || settings.muted) return;
+  const t = AudioSys.ctx.currentTime;
+  const notes = isRecord ? [523, 659, 784, 1046, 1568] : [587, 880, 1175];
+  const dur = isRecord ? 0.12 : 0.09;
+  notes.forEach((f, i) => AudioSys.tone(f, dur, isRecord ? 'triangle' : 'sine', 0.08, t + i * 0.055));
+}
+function sfxRankUp() {
+  if (!AudioSys.ctx || settings.muted) return;
+  const t = AudioSys.ctx.currentTime + 0.25;
+  [440, 554, 659, 880].forEach((f, i) => AudioSys.tone(f, 0.18, 'triangle', 0.09, t + i * 0.08));
+}
 
 // Tiny step-sequenced synthwave loop: bass + arp + hats.
 const Music = {
@@ -686,6 +751,36 @@ function updateToast(dt) {
     if (toastTimer <= 0) elToast.classList.add('hidden');
   }
 }
+function showHype(title, sub, color, dur) {
+  if (!elHype) return;
+  elHype.style.setProperty('--hype-color', color || '#22d3ee');
+  elHype.innerHTML = '';
+  const strong = document.createElement('strong');
+  strong.className = 'nb-hype-title';
+  strong.textContent = title;
+  elHype.appendChild(strong);
+  if (sub) {
+    const span = document.createElement('span');
+    span.className = 'nb-hype-sub';
+    span.textContent = sub;
+    elHype.appendChild(span);
+  }
+  elHype.classList.remove('hidden');
+  elHype.style.animation = 'none';
+  void elHype.offsetWidth;
+  elHype.style.animation = '';
+  hypeTimer = dur || 2.1;
+}
+function hideHype() {
+  hypeTimer = 0;
+  if (elHype) elHype.classList.add('hidden');
+}
+function updateHype(dt) {
+  if (hypeTimer > 0) {
+    hypeTimer -= dt;
+    if (hypeTimer <= 0) hideHype();
+  }
+}
 
 // ---------- Bricks ----------
 const bricks = [];
@@ -909,7 +1004,7 @@ function fireLasers() {
 }
 
 // ---------- Scoring / HUD / shake ----------
-let hudCache = { score: -1, hi: -1, level: -1, lives: -1, combo: -1 };
+let hudCache = { score: -1, hi: -1, level: -1, lives: -1, combo: -1, rankTier: -1, mbBestTenths: -1, mbBeating: false };
 function addShake(mag, dur) {
   if (!settings.shake || settings.reduceMotion) return;
   shakeMag = Math.min(9, Math.max(shakeMag, mag));
@@ -927,19 +1022,45 @@ function addScore(base, x, y, color) {
   if (x !== undefined) floater(x, y, '+' + pts, color || '#fff');
   updateHUD();
 }
+function countActiveBalls() {
+  let n = 0;
+  for (let i = 0; i < balls.length; i++) if (!balls[i].stuck) n++;
+  return n;
+}
 function updateHUD(force) {
+  const rank = getRankInfo(stagesCleared);
+  const mbTenths = Math.round(bestMultiBallTime * 10);
+  const mbBeating = countActiveBalls() >= 2 && multiBallRecordBeaten;
   if (!force && hudCache.score === score && hudCache.level === level &&
-      hudCache.lives === lives && hudCache.combo === combo && hudCache.hi === highScore) {
+      hudCache.lives === lives && hudCache.combo === combo && hudCache.hi === highScore &&
+      hudCache.rankTier === rank.tier && hudCache.mbBestTenths === mbTenths &&
+      hudCache.mbBeating === mbBeating) {
     updateTimers();
     return;
   }
-  hudCache = { score: score, hi: highScore, level: level, lives: lives, combo: combo };
+  hudCache = {
+    score: score, hi: highScore, level: level, lives: lives, combo: combo,
+    rankTier: rank.tier, mbBestTenths: mbTenths, mbBeating: mbBeating
+  };
   elScore.textContent = score;
   elHi.textContent = 'HI ' + highScore;
   elLevel.textContent = 'LV ' + level + (isBossLevel(level) ? ' 👾' : '');
   let hearts = '';
   for (let i = 0; i < Math.max(0, Math.min(lives, 5)); i++) hearts += '●';
   elLives.textContent = hearts || '—';
+  if (elRank) {
+    elRank.textContent = rank.title;
+    elRank.style.color = rank.color;
+  }
+  if (elMbBest) {
+    if (mbTenths > 0) {
+      elMbBest.textContent = (mbBeating ? '★ MB ' : 'MB BEST ') + formatDuration(bestMultiBallTime);
+      elMbBest.classList.toggle('is-record', mbBeating);
+      elMbBest.classList.remove('hidden');
+    } else {
+      elMbBest.classList.add('hidden');
+    }
+  }
   if (combo >= 4) {
     elCombo.classList.remove('hidden');
     elCombo.textContent = 'COMBO ×' + multiplier() + ' (' + combo + ')';
@@ -956,10 +1077,33 @@ function updateTimers() {
     ['fire', fx.fire, '#fb923c']
   ];
   let html = '';
+  const activeBalls = countActiveBalls();
+  if (activeBalls >= 2 && gameState === 'playing') {
+    if (multiBallRecordBeaten) {
+      html += '<span class="nb-timer nb-timer-record">★ ' + activeBalls + '× BALLS ' + formatDuration(multiBallTime) + ' NEW BEST</span>';
+    } else if (bestMultiBallTime >= 1) {
+      html += '<span class="nb-timer nb-timer-multi">' + activeBalls + '× BALLS ' + formatDuration(multiBallTime) + ' · BEST ' + formatDuration(bestMultiBallTime) + '</span>';
+    } else {
+      html += '<span class="nb-timer nb-timer-multi">' + activeBalls + '× BALLS ' + formatDuration(multiBallTime) + '</span>';
+    }
+  }
   defs.forEach((d) => {
     if (d[1] > 0) html += '<span class="nb-timer" style="color:' + d[2] + ';border-color:' + d[2] + '">' + d[0] + ' ' + Math.ceil(d[1]) + 's</span>';
   });
   if (elTimerBar._html !== html) { elTimerBar.innerHTML = html; elTimerBar._html = html; }
+}
+function updateStartRecords() {
+  if (!elStartRecords) return;
+  const parts = [];
+  if (highScore > 0) parts.push('HI ' + highScore);
+  if (bestMultiBallTime > 0) parts.push('MB RECORD ' + formatDuration(bestMultiBallTime));
+  if (bestStagesCleared >= RANK_STEP) parts.push('TOP RANK: ' + getRankInfo(bestStagesCleared).title);
+  if (parts.length > 0) {
+    elStartRecords.textContent = parts.join(' · ');
+    elStartRecords.classList.remove('hidden');
+  } else {
+    elStartRecords.classList.add('hidden');
+  }
 }
 
 // ---------- Input: keyboard + mouse + touch ----------
@@ -1051,6 +1195,15 @@ function startGame() {
   sfxClick();
   gameState = 'playing';
   score = 0; level = 1; lives = 3; combo = 0;
+  stagesCleared = 0;
+  runBestMultiBallTime = 0;
+  multiBallRunBeatRecord = false;
+  resetActiveMultiBallStreak(false);
+  hideHype();
+  const banner = $('nb-clear-banner');
+  if (banner) banner.classList.add('hidden');
+  toastTimer = 0;
+  if (elToast) elToast.classList.add('hidden');
   won = false; endless = false;
   fx.laser = fx.slow = fx.shield = fx.fire = 0;
   timeScale = 1;
@@ -1076,27 +1229,57 @@ function gameOver() {
   gameState = 'gameOver';
   Music.stop();
   sfxLose();
+  resetActiveMultiBallStreak(false);
+  hideHype();
   if (score > highScore) {
     highScore = score;
     neonWriteRecord('neonBreakerHighScore', highScore);
   }
+  if (stagesCleared > bestStagesCleared) {
+    bestStagesCleared = stagesCleared;
+    neonWriteRecord('neonBreakerBestStagesCleared', bestStagesCleared);
+  }
   if (hisEl) hisEl.textContent = highScore;
   $('TEMPLATE-4weird-final-score').textContent = score;
   $('TEMPLATE-4weird-final-level').textContent = level;
+  if (elOverRank) elOverRank.textContent = 'Rank: ' + getRankInfo(stagesCleared).title;
+  if (elOverMultiBall) {
+    let mbText = '';
+    if (runBestMultiBallTime > 0) {
+      mbText = 'Multi-Ball Streak: ' + formatDuration(runBestMultiBallTime) +
+        (multiBallRunBeatRecord ? ' ★ NEW RECORD!' : ' (Best: ' + formatDuration(bestMultiBallTime) + ')');
+    } else if (bestMultiBallTime > 0) {
+      mbText = 'Multi-Ball Record: ' + formatDuration(bestMultiBallTime);
+    }
+    elOverMultiBall.textContent = mbText;
+    elOverMultiBall.classList.toggle('hidden', !mbText);
+  }
   elOver.classList.remove('hidden');
+  updateStartRecords();
   updateHUD(true);
 }
 function victory() {
   gameState = 'win';
   won = true;
   Music.stop();
+  resetActiveMultiBallStreak(false);
+  hideHype();
   sfxClear();
   setTimeout(() => sfxClear(), 400);
+  const rank = getRankInfo(stagesCleared);
   $('TEMPLATE-4weird-win-score').textContent = score;
+  if (elWinMsg) {
+    elWinMsg.textContent = 'You smashed the Void Warden and cleared ' + WIN_LEVEL + ' sectors, ' + rank.prose + '.';
+  }
+  if (elWinStats) {
+    elWinStats.textContent = 'Rank: ' + rank.title +
+      (bestMultiBallTime > 0 ? ' · Multi-Ball Record: ' + formatDuration(bestMultiBallTime) + (multiBallRunBeatRecord ? ' ★' : '') : '');
+  }
   elWin.classList.remove('hidden');
   burst(W / 2, H / 2, '#22d3ee', 80, 420);
   burst(W / 2, H / 2, '#f0abfc', 60, 360);
   shockwave(W / 2, H / 2, '#22d3ee', 0.8);
+  updateStartRecords();
   updateHUD(true);
 }
 function resetEntities() {
@@ -1114,16 +1297,35 @@ function resetEntities() {
 function levelComplete() {
   if (gameState !== 'playing') return;
   gameState = 'levelClear';
+  resetActiveMultiBallStreak(false);
+  hideHype();
   const clearedLevel = level;
   const bonus = 250 + clearedLevel * 50;
+  const prevRank = getRankInfo(stagesCleared);
+  stagesCleared = Math.max(stagesCleared, clearedLevel);
+  if (stagesCleared > bestStagesCleared) {
+    bestStagesCleared = stagesCleared;
+    neonWriteRecord('neonBreakerBestStagesCleared', bestStagesCleared);
+  }
+  const rank = getRankInfo(stagesCleared);
+  const promoted = rank.tier > prevRank.tier;
   sfxClear();
   addScore(bonus, W / 2, H / 2, '#4ade80');
   floater(W / 2, H / 2 + 30, 'SECTOR CLEAR! +' + bonus, '#4ade80');
   const banner = $('nb-clear-banner');
   if (banner) {
-    banner.innerHTML = '<strong>SECTOR ' + clearedLevel + ' CLEARED!</strong><span>+' + bonus + ' BONUS · NICE WORK, PILOT</span>';
+    banner.innerHTML =
+      '<strong>SECTOR ' + clearedLevel + ' CLEARED!</strong>' +
+      '<span>+' + bonus + ' BONUS · NICE WORK, ' + rank.title + '</span>' +
+      (promoted ? '<em class="nb-rank-up" style="color:' + rank.color + '">★ RANK UP: ' + rank.title + ' ★</em>' : '');
     banner.classList.remove('hidden');
   }
+  if (promoted) {
+    sfxRankUp();
+    burst(W / 2, H / 2, rank.color, 45, 360);
+    shockwave(W / 2, H / 2, rank.color, 0.65);
+  }
+  updateHUD(true);
   const token = ++levelTransitionToken;
   window.setTimeout(() => {
     if (token !== levelTransitionToken || gameState !== 'levelClear') return;
@@ -1209,6 +1411,79 @@ function applyHazard() {
   combo = 0;
 }
 
+// ---------- Multi-ball streak & records ----------
+function persistMultiBallBest(force) {
+  const rounded = Math.round(bestMultiBallTime * 10) / 10;
+  const tenths = Math.round(rounded * 10);
+  if (tenths > 0 && (force || tenths >= multiBallLastSavedTenths + 10)) {
+    bestMultiBallTime = rounded;
+    multiBallLastSavedTenths = tenths;
+    neonWriteRecord('neonBreakerMultiBallBest', rounded.toFixed(1));
+  }
+}
+function resetActiveMultiBallStreak(announceEnd) {
+  if (multiBallTime > 0) {
+    if (multiBallTime > bestMultiBallTime) bestMultiBallTime = multiBallTime;
+    persistMultiBallBest(true);
+    if (announceEnd && multiBallTime >= 5) {
+      floater(
+        paddle.x,
+        PADDLE_Y + 46,
+        (multiBallRecordBeaten ? 'NEW MB BEST ' : 'MULTIBALL ') + formatDuration(multiBallTime),
+        multiBallRecordBeaten ? '#facc15' : '#22d3ee'
+      );
+    }
+  }
+  multiBallTime = 0;
+  multiBallMilestoneIdx = 0;
+  multiBallNextRepeatSec = 80;
+  multiBallStreakStartBest = 0;
+  multiBallRecordBeaten = false;
+  multiBallRecordFiredAt = -99;
+}
+function updateMultiBallTracker(rawDt) {
+  const active = countActiveBalls();
+  if (active >= 2) {
+    if (multiBallTime === 0) multiBallStreakStartBest = bestMultiBallTime;
+    multiBallTime += rawDt;
+    if (multiBallTime > runBestMultiBallTime) runBestMultiBallTime = multiBallTime;
+    if (multiBallTime > bestMultiBallTime) {
+      bestMultiBallTime = multiBallTime;
+      persistMultiBallBest(false);
+      if (multiBallStreakStartBest >= 1 && !multiBallRecordBeaten) {
+        multiBallRecordBeaten = true;
+        multiBallRunBeatRecord = true;
+        multiBallRecordFiredAt = multiBallTime;
+        persistMultiBallBest(true);
+        showHype('★ NEW MULTIBALL RECORD! ★', active + ' BALLS · BEAT ' + formatDuration(multiBallStreakStartBest), '#facc15', 2.4);
+        sfxHype(true);
+        burst(paddle.x, PADDLE_Y + 18, '#facc15', 24, 300);
+        shockwave(paddle.x, PADDLE_Y + 18, '#facc15', 0.45);
+      }
+    }
+    while (multiBallMilestoneIdx < MULTIBALL_MILESTONES.length &&
+           multiBallTime >= MULTIBALL_MILESTONES[multiBallMilestoneIdx].sec) {
+      const m = MULTIBALL_MILESTONES[multiBallMilestoneIdx++];
+      const sub = active + ' BALLS · ' + m.sec + 's STREAK' + (multiBallRecordBeaten ? ' · NEW RECORD!' : '');
+      if (!multiBallRecordBeaten || (multiBallTime - multiBallRecordFiredAt) >= 0.3) {
+        showHype(m.msg, sub, m.color, 2.0);
+        sfxHype(false);
+      }
+      floater(paddle.x, PADDLE_Y + 48, m.sec + 's MULTIBALL!', m.color);
+    }
+    if (multiBallMilestoneIdx >= MULTIBALL_MILESTONES.length && multiBallTime >= multiBallNextRepeatSec) {
+      const sec = multiBallNextRepeatSec;
+      multiBallNextRepeatSec += 20;
+      if (!multiBallRecordBeaten || (multiBallTime - multiBallRecordFiredAt) >= 0.3) {
+        showHype('GODLIKE CONTROL!', active + ' BALLS · ' + sec + 's STREAK', '#f0abfc', 2.2);
+        sfxHype(true);
+      }
+    }
+  } else if (multiBallTime > 0) {
+    resetActiveMultiBallStreak(true);
+  }
+}
+
 // ---------- Simulation (fixed 60Hz step) ----------
 function update() {
   const rawDt = 1 / 60;
@@ -1241,6 +1516,7 @@ function update() {
   if (fx.fire <= 0) balls.forEach((b) => { b.fire = false; });
 
   updateBalls(dt);
+  updateMultiBallTracker(rawDt);
   updateLasers(dt);
   updateDrops(dt);
   updateBricks(dt);
@@ -1495,6 +1771,7 @@ function render(dt) {
   updateWaves(dt);
   updateFloaters(dt);
   updateToast(dt);
+  updateHype(dt);
   if (shakeTime > 0) {
     shakeTime -= dt;
     const m = settings.reduceMotion || !settings.shake ? 0 : shakeMag * Math.min(1, shakeTime * 4);
@@ -1529,6 +1806,11 @@ function bindUI() {
   on('TEMPLATE-4weird-play-again-btn', restartGame);
   on('TEMPLATE-4weird-continue-btn', () => {
     endless = true;
+    resetActiveMultiBallStreak(false);
+    hideHype();
+    const banner = $('nb-clear-banner');
+    if (banner) banner.classList.add('hidden');
+    stagesCleared = Math.max(stagesCleared, WIN_LEVEL);
     elWin.classList.add('hidden');
     gameState = 'playing';
     Music.start();
@@ -1539,6 +1821,7 @@ function bindUI() {
     paddle.w = paddle.baseW;
     spawnBall(true);
     buildLevel(level);
+    updateHUD(true);
   });
   on('TEMPLATE-4weird-win-restart-btn', restartGame);
   on('TEMPLATE-4weird-fullscreen-btn', () => {
@@ -1619,7 +1902,15 @@ window.gameDebug = {
   getHealth: () => lives,
   setHealth: (h) => { lives = h; updateHUD(true); },
   getLevel: () => level,
-  setLevel: (lv) => { level = lv; buildLevel(lv); },
+  setLevel: (lv) => { level = lv; stagesCleared = Math.max(0, lv - 1); buildLevel(lv); },
+  getRank: () => getRankInfo(stagesCleared),
+  getMultiBallStats: () => ({ current: multiBallTime, runBest: runBestMultiBallTime, best: bestMultiBallTime, activeBalls: countActiveBalls() }),
+  triggerMultiball: () => applyPowerUp('multiball'),
+  clearSector: () => {
+    bricks.forEach((b) => { if (b.alive) { b.alive = false; scene.remove(b.mesh); } });
+    if (boss) { scene.remove(boss.grp); boss = null; if (elBossBar) elBossBar.classList.add('hidden'); }
+    levelComplete();
+  },
   state: () => gameState,
   start: () => startGame(),
   win: () => { score += 1000; level++; updateHUD(true); },
@@ -1665,6 +1956,7 @@ function boot() {
   resetEntities();
   buildLevel(1);
   // Menu backdrop: show level 1 behind the start overlay.
+  updateStartRecords();
   updateHUD(true);
   requestAnimationFrame(frame);
   const q = window.location.search || '';
@@ -1675,7 +1967,7 @@ function boot() {
       startGame();
       // Test/attract hooks (query only): ?lv=N start sector, ?demo=1 AI pilot, ?pause=1 freeze on pause menu.
       const lv = parseInt(params.get('lv') || '1', 10);
-      if (lv > 1 && lv <= 12) { level = lv; buildLevel(lv); updateHUD(true); }
+      if (lv > 1 && lv <= 12) { level = lv; stagesCleared = lv - 1; buildLevel(lv); updateHUD(true); }
       if (params.get('demo') === '1') {
         demoMode = true;
         window.gameDebug.godMode = true;

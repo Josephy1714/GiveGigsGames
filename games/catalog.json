@@ -1195,13 +1195,14 @@
       "slug": "neonvoidrunner",
       "title": "Neon Void Runner",
       "capsule": "images/capsules/neonvoidrunner.webp",
-      "description": "Endless 3-lane neon void survival runner. Dodge blocks, spikes, and barriers, earn +10m near-miss bonuses, and grab Coins, Shields, and Slow-Mo pickups.",
+      "description": "First-person 3D Mirror's Edge-inspired cyberpunk parkour runner in Babylon.js. Vault red barriers, slide under ducts, wall-run billboards, and chain Flow above the neon void.",
       "genre": "Endless Runner",
       "tags": [
         "Arcade",
-        "Runner"
+        "Runner",
+        "3D"
       ],
-      "emoji": "🌌",
+      "emoji": "🏃",
       "featured": false,
       "recommended": false,
       "entrypoint": "neonvoidrunner/index.html",
@@ -1210,7 +1211,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Left/Right or A/D shift lanes; Up/Down or W/S boost/brake; Space start/restart; P/Esc pause; M mute; F fullscreen. Touch: tap/swipe lanes or on-screen arrows.",
+      "controls": "A/D or Left/Right strafe; Space/W/Up jump, vault & wall-kick; S/Down/C slide & roll; Shift Focus slow-mo; mouse look; P/Esc pause; M mute; F fullscreen. Touch: tap/swipe or on-screen buttons.",
       "modes": [
         "solo"
       ],

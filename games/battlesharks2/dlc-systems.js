@@ -123,7 +123,7 @@ function defaultStats() {
 }
 
 function defaultSettings() {
-  return { reduceMotion: false, highContrast: false, showTips: true, dailyOn: false, tutorialSeen: false };
+  return { reduceMotion: false, highContrast: false, showTips: false, tipsV2: true, dailyOn: false, tutorialSeen: false };
 }
 
 var dlcStats = defaultStats();
@@ -157,6 +157,10 @@ try {
         if (typeof dd[sk] === 'boolean') { dd[sk] = !!st[sk]; }
         else { dd[sk] = st[sk]; }
       }
+    }
+    if (!Object.prototype.hasOwnProperty.call(st, 'tipsV2')) {
+      dd.showTips = false;
+      dd.tipsV2 = true;
     }
     dlcSettings = dd;
   }
@@ -595,6 +599,7 @@ function ensureTutorialBar() {
   try {
     var bar = $('battlesharks2-dlc-tips');
     if (bar) { return bar; }
+    var host = $('pauseOptionsHost');
     var vp = $('viewportContainer');
     bar = mk('div', 'dlc-tips', '');
     if (!bar) { return null; }
@@ -611,12 +616,16 @@ function ensureTutorialBar() {
           dlcSettings.showTips = false;
           persistAll();
           applyTipsVisibility();
+          updateDlcBar();
         } catch (e) { /* noop */ }
       });
     } catch (e2) { /* noop */ }
     bar.appendChild(label);
     bar.appendChild(body);
     bar.appendChild(hide);
+    if (host) {
+      try { host.appendChild(bar); return bar; } catch (e3) { /* fall through */ }
+    }
     if (vp && vp.parentNode) {
       try { vp.parentNode.insertBefore(bar, vp); return bar; } catch (e3) { /* fall through */ }
     }
@@ -838,6 +847,7 @@ function makeToggleBtn(what, text) {
 function ensureDlcBar() {
   try {
     if ($('battlesharks2-dlc-bar')) { updateDlcBar(); return; }
+    var host = $('pauseOptionsHost');
     var row = null;
     try {
       var rows = document.querySelectorAll('.action-row');
@@ -851,13 +861,15 @@ function ensureDlcBar() {
     bar.appendChild(status);
     var defs = [
       ['guide', 'Guide (H)'], ['daily', 'Daily: OFF'], ['motion', 'Motion: FULL'],
-      ['contrast', 'Contrast: STD'], ['tips', 'Tips: ON']
+      ['contrast', 'Contrast: STD'], ['tips', 'Tips: OFF']
     ];
     for (var i = 0; i < defs.length; i++) {
       var btn = makeToggleBtn(defs[i][0], defs[i][1]);
       if (btn) { bar.appendChild(btn); }
     }
-    if (row && row.parentNode) {
+    if (host) {
+      try { host.appendChild(bar); } catch (e3) { /* fall through */ }
+    } else if (row && row.parentNode) {
       try { row.parentNode.insertBefore(bar, row.nextSibling); } catch (e3) {
         try { document.body.appendChild(bar); } catch (e4) { /* noop */ }
       }
@@ -1067,7 +1079,7 @@ function injectCss() {
   try {
     if ($('battlesharks2-dlc-style')) { return; }
     var css = [
-      '.dlc-toast-layer{position:fixed;right:12px;bottom:12px;z-index:9999;display:flex;flex-direction:column;gap:8px;max-width:min(320px,80vw);}',
+      '.dlc-toast-layer{position:fixed;right:10px;top:52px;z-index:9999;display:flex;flex-direction:column;gap:6px;max-width:min(300px,78vw);pointer-events:none;}',
       '.dlc-toast{background:rgba(6,10,20,.94);border:1px solid rgba(0,242,254,.55);border-radius:10px;padding:10px 12px;color:#e2e8f0;font:12px/1.45 system-ui,sans-serif;box-shadow:0 0 18px rgba(0,242,254,.35);}',
       '.dlc-toast-title{font-weight:800;color:#00f2fe;letter-spacing:.04em;margin-bottom:2px;}',
       '.dlc-toast-sub{color:#cbd5e1;}',

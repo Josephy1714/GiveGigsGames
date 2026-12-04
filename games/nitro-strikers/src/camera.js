@@ -56,16 +56,26 @@ export function createArenaCamera(scene) {
       const cPos = car.pos;
       shakeTrauma = Math.max(0, shakeTrauma - dt * 1.9);
 
-      // Update fallback horizontal forward vector
+      // Update fallback horizontal forward vector (never whip 180 deg when reversing)
       if (car.speed > 3.0) {
         const horizVel = new Vector3(car.vel.x, 0, car.vel.z);
         if (horizVel.lengthSquared() > 1.5) {
           horizVel.normalize();
-          lastCarFwd = Vector3.Lerp(lastCarFwd, horizVel, Math.min(1, dt * 8)).normalize();
+          if (Vector3.Dot(horizVel, car.forwardXZ) > 0.25) {
+            lastCarFwd = Vector3.Lerp(lastCarFwd, horizVel, Math.min(1, dt * 8)).normalize();
+          } else {
+            lastCarFwd = Vector3.Lerp(lastCarFwd, car.forwardXZ, Math.min(1, dt * 8)).normalize();
+          }
         }
       } else {
         lastCarFwd = Vector3.Lerp(lastCarFwd, car.forwardXZ, Math.min(1, dt * 8)).normalize();
       }
+
+      const aspect = camera.getEngine()?.getAspectRatio?.(camera) || 1.6;
+      const portraitFactor = aspect < 0.85 ? (0.85 - aspect) : 0;
+      const portraitFovBonus = Math.min(0.28, portraitFactor * 0.55);
+      const portraitDistBonus = Math.min(2.2, portraitFactor * 4.5);
+      const portraitHeightBonus = Math.min(0.55, portraitFactor * 1.1);
 
       let desiredPos;
       let desiredTarget;
@@ -81,13 +91,13 @@ export function createArenaCamera(scene) {
 
         // Avoid overhead camera gimbal flip when ball is straight above the car
         const vertRatio = Math.min(1.0, Math.max(0.0, toBall.y / 14.0));
-        const camDist = 9.4 + vertRatio * 2.0;
-        const camHeight = 3.1 + vertRatio * 1.1;
+        const camDist = 9.4 + vertRatio * 2.0 + portraitDistBonus;
+        const camHeight = 3.1 + vertRatio * 1.1 + portraitHeightBonus;
 
         desiredPos = cPos.subtract(dirXZ.scale(camDist)).add(new Vector3(0, camHeight, 0));
         desiredTarget = cPos.add(toBall.scale(0.58)).add(new Vector3(0, 1.15, 0));
       } else {
-        desiredPos = cPos.subtract(lastCarFwd.scale(9.0)).add(new Vector3(0, 3.15, 0));
+        desiredPos = cPos.subtract(lastCarFwd.scale(9.0 + portraitDistBonus)).add(new Vector3(0, 3.15 + portraitHeightBonus, 0));
         desiredTarget = cPos.add(lastCarFwd.scale(10.5)).add(new Vector3(0, 1.35, 0));
       }
 
@@ -110,9 +120,9 @@ export function createArenaCamera(scene) {
       }
       camera.setTarget(smoothTarget);
 
-      // Subtle dynamic FOV kick at supersonic speed
+      // Subtle dynamic FOV kick at supersonic speed (+ wider framing in portrait)
       const speedRatio = Math.max(0, Math.min(1, (car.speed - 24) / 22));
-      const targetFov = 0.95 + speedRatio * 0.12 + (car.boosting ? 0.025 : 0);
+      const targetFov = 0.95 + portraitFovBonus + speedRatio * 0.12 + (car.boosting ? 0.025 : 0);
       camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 8);
     },
   };
