@@ -4,8 +4,8 @@
     {
       "slug": "nitro-strikers",
       "title": "Nitro Strikers",
-      "capsule": "images/capsules/nitro-strikers.svg",
-      "description": "Supersonic 3D car-soccer and Battle power-up mayhem built with Babylon.js and Havok Physics. Master aerials, directional dodge flips, wall-to-air shots, flip resets, and 11 Battle Mode gadgets.",
+      "capsule": "images/capsules/nitro-strikers.webp",
+      "description": "Boost into the curved Hyperion Dome for supersonic 3D car-soccer and Rumble-style Battle Mode mayhem! Nail aerials, directional dodge flips, wall shots, and 11 physics gadgets powered by Babylon.js and Havok.",
       "genre": "Arcade",
       "tags": [
         "3D",
@@ -17,9 +17,18 @@
         "Offline-friendly"
       ],
       "emoji": "🚀",
-      "status": "stable",
+      "featured": true,
+      "recommended": true,
+      "featuredPriority": 100,
+      "mobilePriority": 100,
+      "status": "preview",
       "entrypoint": "nitro-strikers/index.html",
       "guideEntrypoint": "nitro-strikers/guide.html",
+      "featuredScreenshots": [
+        "games/images/screenshots/nitro-strikers-1.jpg",
+        "games/images/screenshots/nitro-strikers-2.jpg",
+        "games/images/screenshots/nitro-strikers-3.jpg"
+      ],
       "runtimeType": "static",
       "inputs": [
         "touch",
