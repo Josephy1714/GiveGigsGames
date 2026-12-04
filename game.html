@@ -54,6 +54,33 @@
       .details-card p + p {
         margin-top: 10px;
       }
+      .details-hero {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 24px;
+        margin-bottom: 18px;
+      }
+      .details-cover {
+        width: min(260px, 100%);
+        aspect-ratio: 1 / 1;
+        object-fit: cover;
+        border-radius: 16px;
+        border: 1px solid #344b5d;
+        box-shadow: 0 18px 40px #0006;
+        background: #0d1b29;
+        flex-shrink: 0;
+      }
+      .details-hero-copy {
+        flex: 1 1 320px;
+        min-width: 0;
+      }
+      .details-overview {
+        margin: 12px 0;
+        color: #d7e4ef;
+        font-size: 14px;
+        line-height: 1.7;
+      }
     </style>
     <script src="/games/catalog-data.js" defer></script>
     <script src="/game-details-data.js" defer></script>
@@ -63,9 +90,15 @@
   <body>
     <header class="topbar"><a href="/ggg/">← Game select</a><nav class="ggg-views"><a id="nav-play">Play</a><a id="nav-test">Test</a><a id="nav-info">Info</a><a id="nav-guide">Guide</a><a id="nav-roadmap">Roadmap</a></nav></header>
     <main class="catalog-section">
-      <h1 id="title">Game details</h1>
-      <p id="description" role="status"></p>
-      <p id="requirements"></p>
+      <div class="details-hero">
+        <img id="details-cover" class="details-cover" width="512" height="512" alt="" hidden>
+        <div class="details-hero-copy">
+          <h1 id="title">Game details</h1>
+          <p id="description" role="status"></p>
+          <p id="details-overview" class="details-overview" hidden></p>
+          <p id="requirements"></p>
+        </div>
+      </div>
       <div id="tags" class="details-tags" hidden></div>
       <div class="details-grid">
         <section class="details-card" aria-labelledby="controls-heading">

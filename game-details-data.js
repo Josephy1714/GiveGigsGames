@@ -1,5 +1,13 @@
 /* Detailed per-game metadata for /ggg/info/<slug> (game-details.js). */
 window.GIVEGIGSGAMES_DETAILS = {
+  "nitro-strikers": {
+    overview: "Take flight inside the Hyperion Dome in Nitro Strikers—an original, high-velocity 3D arena car-soccer showcase built on Babylon.js and Havok Physics. Chain supersonic wall-to-air passes, directional dodge flips, and mid-air flip resets in pure Soccer Mode, or dive into Battle Mode where every 10 seconds unlocks explosive physics gadgets.",
+    objective: "Outscore the rival squad before the 3:00 or 5:00 clock hits 0:00 (with keep-the-ball-up zero-second play and sudden-death Overtime when tied).",
+    modes: "Soccer Mode (1v1, 2v2, 3v3 vs Rookie, All-Star, or Grand AI), Battle Mode (11 Rumble-style physics power-ups every 10s), and Free Play unlimited-boost training.",
+    systems: "Babylon.js 3D curved stadium + Havok Physics WASM, variable hold-jump, neutral double-jump & directional 360° dodge flips, wall & ceiling driving, mid-air flip resets, supersonic demolitions, Ball Cam / Car Cam, 3 custom chassis (Vanguard, Razorback, Titan), and 11 Battle gadgets (Haymaker, Grapple Line, Suction Plunger, Magno-Spikes, Power Ram, Cryo-Freeze, Vortex Tornado, Gravity Magnet, Repulsor Boot, Phase Swap, Turbo Overdrive).",
+    saves: "Browser localStorage: nitro-strikers:profile, nitro-strikers:settings.",
+    platform: "Babylon.js + Havok WASM 3D sports arena with keyboard/mouse, native gamepad polling, and multi-touch mobile controls."
+  },
   gravegain2dD: {
     objective: "Guide Lira eastward through an endless moonlit graveyard parkour course, chaining vaults, slides, wall jumps, and aerial stomps while surviving Crypt Warden chases every 1,000m.",
     modes: "Solo endless roguelite runner across 4 distance biomes (Moonlit Road, Emerald Mire, Violet Crypt, Blood Moon).",

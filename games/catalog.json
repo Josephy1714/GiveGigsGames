@@ -2,6 +2,45 @@
   "version": 1,
   "games": [
     {
+      "slug": "nitro-strikers",
+      "title": "Nitro Strikers",
+      "capsule": "images/capsules/nitro-strikers.webp",
+      "description": "Boost into the curved Hyperion Dome for supersonic 3D car-soccer and Rumble-style Battle Mode mayhem! Nail aerials, directional dodge flips, wall shots, and 11 physics gadgets powered by Babylon.js and Havok.",
+      "genre": "Arcade",
+      "tags": [
+        "3D",
+        "Sports",
+        "Racing",
+        "Action",
+        "Babylon.js",
+        "Havok",
+        "Offline-friendly"
+      ],
+      "emoji": "🚀",
+      "featured": true,
+      "recommended": true,
+      "featuredPriority": 100,
+      "mobilePriority": 100,
+      "status": "preview",
+      "entrypoint": "nitro-strikers/index.html",
+      "guideEntrypoint": "nitro-strikers/guide.html",
+      "featuredScreenshots": [
+        "games/images/screenshots/nitro-strikers-1.jpg",
+        "games/images/screenshots/nitro-strikers-2.jpg",
+        "games/images/screenshots/nitro-strikers-3.jpg"
+      ],
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD/Arrows drive & air pitch/yaw; Space/LMB jump & directional dodge flip; J/B/RMB nitro boost; Shift/K powerslide & air roll; Q/E air roll L/R; F/Enter/MMB Battle gadget; Tab/C Ball Cam; P/Esc pause. Mobile: virtual thumbstick + Jump/Nitro/Drift/Item buttons."
+    },
+    {
       "slug": "gravegainvrA",
       "title": "GraveGain vrA: Deep Dungeon Destroyer",
       "capsule": "images/capsules/gravegainvrA.webp",

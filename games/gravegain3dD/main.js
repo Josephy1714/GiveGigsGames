@@ -7360,7 +7360,9 @@ engine.runRenderLoop(() => {
     const ridingMicroForAvatar = !!(state.playerVehicle && state.playerVehicle.spec.isMicro);
     if (!ridingMicroForAvatar && !cinActive) {
       charMgr.playerAvatar.root.position.copyFrom(state.playerPos);
+      charMgr.playerAvatar.root.rotation.x = 0;
       charMgr.playerAvatar.root.rotation.y = state.playerYaw;
+      charMgr.playerAvatar.root.rotation.z = 0;
       charMgr.updatePlayerAvatarAnim(onFootSpeed, state.time, dt, mouseDown || touchState.fire);
       // Soft firearm low-ready when armed & not ADS — less snappy than binary aim.
       // Skip while swimming (arms own the stroke).
