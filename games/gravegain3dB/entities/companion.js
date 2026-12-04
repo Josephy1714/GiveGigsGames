@@ -30,12 +30,27 @@
             this.glow = glow;
             this.lightMaterial = new THREE.MeshBasicMaterial({ color: glow });
             this.mesh = new THREE.Group();
+            // Reuse the shared GraveGain 3D enemy library so the field pet is
+            // an in-world GraveGain creature model, rather than only boxes.
+            const modelCatalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
+            const companionModel = modelCatalog.find(entry => entry?.id === 'gg-enemy-flaming-skull' && typeof entry.build === 'function');
+            if (companionModel) {
+                try {
+                    const sharedModel = companionModel.build(THREE);
+                    sharedModel.scale.setScalar(8.5);
+                    sharedModel.position.y = 1;
+                    this.mesh.add(sharedModel);
+                    this.sharedModel = sharedModel;
+                } catch (_) { this.sharedModel = null; }
+            }
             const shell = new THREE.MeshStandardMaterial({ color: paint, metalness: 0.45, roughness: 0.42 });
             const light = this.lightMaterial;
             const add = (geometry, material, x, y, z) => {
                 const mesh = new THREE.Mesh(geometry, material);
                 mesh.position.set(x, y, z);
-                this.mesh.add(mesh);
+                // Keep the original hover/attack effects, while the actual
+                // body comes from the shared GraveGain creature model.
+                if (!(this.sharedModel && material === shell)) this.mesh.add(mesh);
                 return mesh;
             };
             add(new THREE.BoxGeometry(this.cat ? 13 : 17, 9, 18), shell, 0, 0, 4);

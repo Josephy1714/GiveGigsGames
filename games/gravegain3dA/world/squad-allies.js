@@ -30,6 +30,18 @@
      * helmed), orc (bulky, tusked), human (standard, hooded).
      */
     function buildRaceRig(race, cls) {
+        // The squad companion uses a creature from the shared GraveGain
+        // model library, matching the field-companion art used by 3dB.
+        const modelCatalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
+        const graveGainModel = modelCatalog.find(entry => entry?.id === 'gg-enemy-flaming-skull' && typeof entry.build === 'function');
+        if (graveGainModel) {
+            try {
+                const model = graveGainModel.build(THREE);
+                model.scale.setScalar(15);
+                model.userData.graveGainCompanionModel = true;
+                return model;
+            } catch (_) {}
+        }
         const s = race.scale;
         const group = new THREE.Group();
         const skin = new THREE.MeshStandardMaterial({ color: race.skin, roughness: 0.8 });

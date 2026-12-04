@@ -263,9 +263,10 @@ function render() {
             const h = country.hunger[i];
             const hColor = h > 70 ? '#10b981' : h > 40 ? '#f59e0b' : '#ef4444';
             const sick = country.sick[i] ? ' 🤒' : '';
+            const reaction = showMealReactions ? country.mealReactions?.[i] : null;
             return `
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-                    <span>${member}${sick}</span>
+                    <span>${member}${sick}${reaction ? ` <span class="meal-reaction" aria-label="${reaction.text}" title="${reaction.text}">${reaction.emoji} ${reaction.text}</span>` : ''}</span>
                     <span style="font-size: 0.7rem; color: ${isDead ? '#ef4444' : hColor}; font-weight: bold;">
                         ${isDead ? 'DEAD' : h + '%'}
                     </span>

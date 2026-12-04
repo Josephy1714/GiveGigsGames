@@ -108,7 +108,7 @@
             this.maxPotions = 5 + (perm.maxPotionsBonus || 0);
             this.potions = 1 + (perm.startingPotionsBonus || 0);
             this.perks = [];
-            this.pendingLevelUps = 0; // unpicked level-up boons; chosen on descent
+            this.pendingLevelUps = 0; // level-up boons waiting for the Upgrade button or descent
             this.bloodthirstStacks = 0;
             this.bloodthirstTimer = 0;
             this.riposteBuffTimer = 0;
@@ -758,7 +758,24 @@
 
             const previousX = this.x;
             const previousY = this.y;
+            const elevationBeforeMove = this.yElevation;
             physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap, movementObstacles, bodyHeight);
+            // Re-evaluate the floor under the post-collision position. A
+            // landing that crosses a terrace edge during this frame must use
+            // the destination floor, or the player can clip beneath it.
+            const movedSurfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
+            const movedInArena = PC?.inArenaComplex
+                ? PC.inArenaComplex(tilemap, this.x, this.y)
+                : movedSurfaces.length > 0;
+            const movedGround = (PC?.groundHeightAt ? PC.groundHeightAt(tilemap, this.x, this.y) : this.gy) || 0;
+            const movedFloor = movedSurfaces.reduce((floor, surface) =>
+                surface.top <= Math.max(elevationBeforeMove, this.yElevation) ? Math.max(floor, surface.top) : floor,
+                movedInArena ? 0 : movedGround);
+            if (!this.mantleMotion && this.yElevation <= movedFloor && this.platVy <= 0) {
+                this.yElevation = movedFloor;
+                this.platVy = 0;
+                this.grounded = true;
+            }
             if (!this.grounded && dt > 0) {
                 this.vx = (this.x - previousX) / dt;
                 this.vy = (this.y - previousY) / dt;
@@ -904,16 +921,15 @@
             if (window.GraveGainGame) {
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `+${amt} XP`, 'xp');
             }
-            if (this.xp >= this.xpNext) {
+            while (this.xp >= this.xpNext) {
                 this.xp -= this.xpNext;
                 this.level++;
                 this.xpNext = Math.floor(this.xpNext * 2.1);
-                // Level-up boons are no longer auto-offered mid-fight: they
-                // queue up and are picked from the character sheet on
-                // descent to the next layer.
+                // Level-up boons queue for the player's Upgrade button.
                 this.pendingLevelUps = (this.pendingLevelUps || 0) + 1;
                 if (window.GraveGainGame) {
-                    try { window.GraveGainGame.combatText.showBanner(`LEVEL UP · ${this.pendingLevelUps} BOON${this.pendingLevelUps === 1 ? '' : 'S'} AWAIT ON DESCENT`); } catch (_) {}
+                    try { window.GraveGainGame.combatText.showBanner(`LEVEL UP · ${this.pendingLevelUps} UPGRADE${this.pendingLevelUps === 1 ? '' : 'S'} READY`); } catch (_) {}
+                    try { window.GraveGainGame.updateUpgradeButton(); } catch (_) {}
                     try { window.GraveGainGame.updateHUD(); } catch (_) {}
                 }
             }

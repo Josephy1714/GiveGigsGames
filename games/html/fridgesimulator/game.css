@@ -345,6 +345,10 @@ body {
     font-size: 0.85rem;
 }
 
+.meal-reactions-setting { display:flex; align-items:center; gap:7px; margin:0 0 8px; color:var(--text-muted); font-size:.72rem; line-height:1.35; cursor:pointer; }
+.meal-reactions-setting input { accent-color:var(--neon-purple); width:16px; height:16px; flex:none; }
+.meal-reaction { display:inline-block; margin-left:3px; color:#c6f7df; font-size:.7rem; line-height:1.2; vertical-align:middle; }
+
 .family-members {
     display: flex;
     gap: 4px;

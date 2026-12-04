@@ -43,7 +43,8 @@ body{-webkit-tap-highlight-color:transparent;touch-action:pan-y}
 .touch button small{display:block;font-size:.55rem;letter-spacing:.08em;color:#c4cef0}
 .touch button:active,.touch button.pressed{background:#f34f98;border-color:#fff;transform:scale(.94)}
 .pad-left button{background:#1b2b5ecc}
-.pad-right button[data-fire]{background:linear-gradient(140deg,#f34f98,#754bea)}
+.pad-right button[data-key="attack"]{background:linear-gradient(140deg,#f59e0b,#ef4444)}
+.pad-right button[data-key="dash"]{background:linear-gradient(140deg,#f34f98,#754bea)}
 #game:fullscreen .touch{bottom:0}
 @media(max-width:600px){.touch button{width:62px;height:62px}.hud{font-size:.74rem}.hud strong{font-size:1rem}}
 @media(orientation:landscape) and (max-height:500px){.touch button{width:56px;height:56px}.touch-hint{display:none}#game{padding-bottom:86px}}

@@ -347,6 +347,8 @@ let campaignWon = false;
 
 let quickStockMode = true;
 
+let showMealReactions = true;
+
 let shopNutrientFilter = 'all'; // all | pro | carb | vit | prefer
 
 let activeEvent = null;
@@ -413,6 +415,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const pauseBtn = document.getElementById('btnPause');
     if (pauseBtn) {
         pauseBtn.addEventListener('click', togglePause);
+    }
+
+    const mealReactionsToggle = document.getElementById('showMealReactions');
+    if (mealReactionsToggle) {
+        mealReactionsToggle.checked = showMealReactions;
+        mealReactionsToggle.addEventListener('change', () => {
+            showMealReactions = mealReactionsToggle.checked;
+            persistSave();
+            render();
+        });
     }
 
     document.addEventListener('keydown', (e) => {
@@ -536,9 +548,6 @@ window.gameDebug = {
         return this.godMode;
     }
 };
-
-
-
 
 // ---- audio.js ----
 
@@ -676,7 +685,6 @@ function playSound(type) {
         }
     } catch(e) {}
 }
-
 
 // ---- systems.js ----
 // Freshness, events, upgrades, inflation, and smart-stock helpers.
@@ -1166,7 +1174,6 @@ function buyAndStock(emoji) {
     persistSave();
 }
 
-
 // ---- meal-model.js ----
 // The same deterministic meal simulation powers daily processing and the planner.
 // It returns new data so previews never consume food or mutate a save.
@@ -1178,6 +1185,7 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
         family: [...country.family],
         hunger: [...country.hunger],
         sick: Array.isArray(country.sick) ? [...country.sick] : country.family.map(() => false),
+        mealReactions: country.family.map(() => null),
         nutrition: country.nutrition.map(row => row.map(n => Math.max(0, n - 15)))
     };
     // Normalize fridge entries to {emoji, fresh}
@@ -1200,6 +1208,7 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
             next.hunger[index] = 100;
             next.nutrition[index] = [100, 100, 100];
             next.sick[index] = false;
+            next.mealReactions[index] = null;
             return;
         }
         // Sick members lose extra hunger before eating.
@@ -1230,11 +1239,19 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
                 next.sick[index] = false;
             }
             fed++;
+            next.mealReactions[index] = meal.fresh < 30
+                ? { emoji: '🤢', text: 'That meal was spoiled' }
+                : (country.preferences.includes(meal.emoji)
+                    ? { emoji: '😋', text: 'Loved a favorite meal' }
+                    : (meal.fresh >= 70
+                        ? { emoji: '😊', text: 'Enjoyed the meal' }
+                        : { emoji: '😐', text: 'Ate an older meal' }));
         } else {
             const depleted = next.nutrition[index].filter(n => n <= 0).length;
             const sickExtra = next.sick[index] ? 8 : 0;
             next.hunger[index] = Math.max(0, next.hunger[index] - 20 - depleted * 5 - sickExtra);
             unfed++;
+            next.mealReactions[index] = { emoji: '😟', text: 'No meal tonight' };
         }
         if (next.hunger[index] <= 0) {
             next.family[index] = '💀';
@@ -1256,7 +1273,6 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
         critical: next.family.filter((member, i) => member !== '💀' && next.hunger[i] <= 40).length
     };
 }
-
 
 // ---- session.js ----
 
@@ -1485,7 +1501,6 @@ function resumeGame() {
     }
 }
 
-
 // ---- economy.js ----
 
 // Day-survived score: days bank 100/day, mouths fed bank 10 each,
@@ -1642,7 +1657,6 @@ function runFeedPreferred() {
     }
 }
 
-
 // ---- persistence.js ----
 
 // ===== DS-FRIDGE-01: SAVE SYSTEM (local autosave + v2 panel hooks, zero network) =====
@@ -1657,6 +1671,7 @@ function collectSaveData() {
         endlessMode,
         campaignWon,
         quickStockMode,
+        showMealReactions,
         inventory: Object.assign({}, inventory),
         inventoryLots: JSON.parse(JSON.stringify(inventoryLots)),
         countries: JSON.parse(JSON.stringify(countries)),
@@ -1717,6 +1732,7 @@ function restoreSaveData(data) {
             family: c.family,
             hunger: Array.isArray(c.hunger) ? c.hunger : c.family.map(() => 100),
             sick: Array.isArray(c.sick) ? c.sick : c.family.map(() => false),
+            mealReactions: Array.isArray(c.mealReactions) ? c.mealReactions : c.family.map(() => null),
             nutrition: Array.isArray(c.nutrition) ? c.nutrition : c.family.map(() => [20, 20, 20])
         };
     });
@@ -1730,6 +1746,9 @@ function restoreSaveData(data) {
     endlessMode = !!data.endlessMode;
     campaignWon = !!data.campaignWon;
     quickStockMode = data.quickStockMode !== false;
+    showMealReactions = data.showMealReactions !== false;
+    const mealReactionsToggle = document.getElementById('showMealReactions');
+    if (mealReactionsToggle) mealReactionsToggle.checked = showMealReactions;
     inventory = nextInventory;
     countries = nextCountries;
     resetDailyModifiers();
@@ -1739,7 +1758,6 @@ function restoreSaveData(data) {
     activeEvent = data.activeEvent && typeof data.activeEvent === 'object' ? data.activeEvent : null;
     return true;
 }
-
 
 // ---- controls.js ----
 
@@ -1875,7 +1893,6 @@ function initMobileControls() {
         }
     });
 }
-
 
 // ---- view.js ----
 
@@ -2143,9 +2160,10 @@ function render() {
             const h = country.hunger[i];
             const hColor = h > 70 ? '#10b981' : h > 40 ? '#f59e0b' : '#ef4444';
             const sick = country.sick[i] ? ' 🤒' : '';
+            const reaction = showMealReactions ? country.mealReactions?.[i] : null;
             return `
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
-                    <span>${member}${sick}</span>
+                    <span>${member}${sick}${reaction ? ` <span class="meal-reaction" aria-label="${reaction.text}" title="${reaction.text}">${reaction.emoji} ${reaction.text}</span>` : ''}</span>
                     <span style="font-size: 0.7rem; color: ${isDead ? '#ef4444' : hColor}; font-weight: bold;">
                         ${isDead ? 'DEAD' : h + '%'}
                     </span>
@@ -2179,7 +2197,6 @@ function render() {
     refreshFridgePages();
     refreshFridgePlanner();
 }
-
 
 // ---- screens.js ----
 // One decision at a time: buy, choose stock, place it, then review families.
@@ -2277,7 +2294,6 @@ function initFridgeScreens() {
 
 document.addEventListener('DOMContentLoaded', initFridgeScreens);
 
-
 // ---- planner.js ----
 let fridgePlanCountry = 0;
 
@@ -2337,7 +2353,6 @@ function initFridgePlanner() {
     refreshFridgePlanner();
 }
 
-
 // ---- briefing.js ----
 function initFridgeBriefing() {
     const overlay = document.getElementById('startScreen');
@@ -2376,7 +2391,6 @@ function initFridgeBriefing() {
 
 document.addEventListener('DOMContentLoaded', initFridgeBriefing);
 
-
 // ---- dialogs.js ----
 // Keep keyboard interaction inside setup/results while a modal covers the game.
 function initFridgeDialogs() {
@@ -2401,5 +2415,3 @@ function initFridgeDialogs() {
 }
 
 document.addEventListener('DOMContentLoaded', initFridgeDialogs);
-
-

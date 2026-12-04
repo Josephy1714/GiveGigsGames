@@ -363,6 +363,34 @@
 
   // Right-side tap/swipe gesture support for mobile
   let tapPointer = null, tapStartY = 0, tapDirection = 0;
+  let actionPointer = null, actionDirection = 0, touchJumpHold = 0;
+  const touchActionButtons = [
+    [$('#jump-touch'), -1],
+    [$('#slide-touch'), 1]
+  ];
+  function releaseAction(e) {
+    if (e.pointerId !== actionPointer) return;
+    actionPointer = null;
+    actionDirection = 0;
+    touchActionButtons.forEach(([button]) => button.classList.remove('is-pressed'));
+  }
+  touchActionButtons.forEach(([button, direction]) => {
+    button.addEventListener('pointerdown', e => {
+      if (!running || paused || !draftPanel.hidden || actionPointer !== null || e.button !== 0) return;
+      e.preventDefault();
+      actionPointer = e.pointerId;
+      actionDirection = direction;
+      button.classList.add('is-pressed');
+      button.setPointerCapture(actionPointer);
+      if (direction < 0) {
+        jumpBuffer = JUMP_BUFFER_SECONDS;
+        touchJumpHold = 0.18;
+      }
+    });
+    button.addEventListener('pointerup', releaseAction);
+    button.addEventListener('pointercancel', releaseAction);
+    button.addEventListener('lostpointercapture', releaseAction);
+  });
   canvas.addEventListener('pointerdown', e => {
     if (!running || paused || !draftPanel.hidden || tapPointer !== null || e.button !== 0) return;
     if (e.clientX < window.innerWidth * 0.35) return;
@@ -1293,8 +1321,9 @@
     player.vault = Math.max(0, player.vault - dt);
     dropTimer = Math.max(0, dropTimer - dt);
 
-    const vertical = tapPointer === null ? input.y : tapDirection;
-    const wantsJump = vertical < -0.33;
+    const vertical = actionPointer !== null ? actionDirection : (tapPointer === null ? input.y : tapDirection);
+    const wantsJump = vertical < -0.33 || touchJumpHold > 0;
+    touchJumpHold = Math.max(0, touchJumpHold - dt);
     if (wantsJump && !jumpHeld) jumpBuffer = JUMP_BUFFER_SECONDS;
     jumpHeld = wantsJump;
     if (!player.jump && player.y <= ground) {

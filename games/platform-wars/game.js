@@ -159,7 +159,8 @@
       ground: false, jumpsLeft: 2, dash: 0, dashCd: 0, stomping: false,
       face: team === 'phone' ? 1 : -1,
       damagePct: 0, shield: false, hyperTimer: 0, surgeTimer: 0,
-      invuln: 0, squash: 1, jumpHeld: false, dashHeld: false
+      invuln: 0, squash: 1, jumpHeld: false, dashHeld: false,
+      attackHeld: false, attackCd: 0, attackTimer: 0
     };
   }
 
@@ -268,12 +269,12 @@
     $('#muteBtn').textContent = isMuted ? '🔇' : '🔊';
   };
   // Input listeners
-  const p1Map = (e) => ({ ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump', s: 'down', S: 'down', ArrowDown: 'down', f: 'dash', F: 'dash' }[e.key]);
+  const p1Map = (e) => ({ ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'jump', w: 'jump', W: 'jump', ' ': 'jump', s: 'down', S: 'down', ArrowDown: 'down', f: 'dash', F: 'dash', j: 'attack', J: 'attack' }[e.key]);
   addEventListener('keydown', (e) => {
     if (!run || e.target.closest?.('input, select, textarea, button, a, [contenteditable]')) return;
     if (localVersus) {
-      const k1 = ({ a: 'left', A: 'left', d: 'right', D: 'right', w: 'jump', W: 'jump', ' ': 'jump', s: 'down', S: 'down', f: 'dash', F: 'dash' })[e.key];
-      const k2 = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', Shift: 'dash', Enter: 'dash' })[e.key];
+      const k1 = ({ a: 'left', A: 'left', d: 'right', D: 'right', w: 'jump', W: 'jump', ' ': 'jump', s: 'down', S: 'down', f: 'dash', F: 'dash', g: 'attack', G: 'attack' })[e.key];
+      const k2 = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', Shift: 'dash', Enter: 'dash', Numpad0: 'attack', NumpadDivide: 'attack' })[e.code] || ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', Shift: 'dash', Enter: 'dash', '/': 'attack' })[e.key];
       if (k1 || k2) e.preventDefault();
       if (k1) { keys[k1] = true; lastInput = Date.now(); }
       if (k2) { p2Keys[k2] = true; lastInput = Date.now(); }
@@ -288,8 +289,8 @@
   });
   addEventListener('keyup', (e) => {
     if (localVersus) {
-      const k1 = ({ a: 'left', A: 'left', d: 'right', D: 'right', w: 'jump', W: 'jump', ' ': 'jump', s: 'down', S: 'down', f: 'dash', F: 'dash' })[e.key];
-      const k2 = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', Shift: 'dash', Enter: 'dash' })[e.key];
+      const k1 = ({ a: 'left', A: 'left', d: 'right', D: 'right', w: 'jump', W: 'jump', ' ': 'jump', s: 'down', S: 'down', f: 'dash', F: 'dash', g: 'attack', G: 'attack' })[e.key];
+      const k2 = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', Shift: 'dash', Enter: 'dash', Numpad0: 'attack', NumpadDivide: 'attack' })[e.code] || ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', ArrowDown: 'down', Shift: 'dash', Enter: 'dash', '/': 'attack' })[e.key];
       if (k1) keys[k1] = false;
       if (k2) p2Keys[k2] = false;
       return;
@@ -328,7 +329,7 @@
       button.classList.add('pressed');
       lastInput = Date.now();
       if (!firstContact) return;
-      if (key === 'jump' || key === 'dash') pendingActions.add(key);
+      if (key === 'jump' || key === 'dash' || key === 'attack') pendingActions.add(key);
       if (key === 'left' || key === 'right') {
         const now = performance.now();
         if (lastTapKey === key && now - lastTapDir < 300 && player && player.dashCd <= 0) {
@@ -373,7 +374,7 @@
 
   function botControl(b, opp) {
     const diff = $('#aiDiff').value || 'pro';
-    const act = { left: false, right: false, jump: false, down: false, dash: false };
+    const act = { left: false, right: false, jump: false, down: false, dash: false, attack: false };
     // Recover from edge
     if (b.x < 120) { act.right = true; if (b.y > 410 && b.jumpsLeft > 0) act.jump = true; return act; }
     if (b.x > W - 150) { act.left = true; if (b.y > 410 && b.jumpsLeft > 0) act.jump = true; return act; }
@@ -403,12 +404,18 @@
       b.face = opp.x >= b.x ? 1 : -1;
       act.dash = true;
     }
+    if (Math.abs((opp.x + opp.w / 2) - (b.x + b.w / 2)) < 68 && Math.abs(opp.y - b.y) < 46 && b.attackCd <= 0) {
+      b.face = opp.x >= b.x ? 1 : -1;
+      act.attack = true;
+    }
     return act;
   }
 
   function stepFighter(f, opp, input, dt) {
     if (f.dash > 0) f.dash--;
     if (f.dashCd > 0) f.dashCd--;
+    if (f.attackCd > 0) f.attackCd--;
+    if (f.attackTimer > 0) f.attackTimer--;
     if (f.invuln > 0) f.invuln--;
     if (f.hyperTimer > 0) f.hyperTimer = Math.max(0, f.hyperTimer - dt);
     if (f.surgeTimer > 0) f.surgeTimer = Math.max(0, f.surgeTimer - dt);
@@ -446,6 +453,20 @@
       triggerDash(f, moveDir || f.face);
     }
     f.dashHeld = !!input.dash;
+
+    // Quick jab: a dedicated, short-range attack with a clear cooldown.
+    if (input.attack && !f.attackHeld && f.attackCd <= 0) {
+      f.attackCd = 24;
+      f.attackTimer = 8;
+      const dx = (opp.x + opp.w / 2) - (f.x + f.w / 2);
+      const dy = Math.abs((opp.y + opp.h / 2) - (f.y + f.h / 2));
+      if (Math.sign(dx || f.face) === f.face && Math.abs(dx) < 76 && dy < 48) {
+        applyHit(f, opp, 10, f.face, -4.8);
+      } else {
+        spawnParticles(f.x + f.w / 2 + f.face * 24, f.y + f.h / 2, '#fde047', 4, 2.8);
+      }
+    }
+    f.attackHeld = !!input.attack;
 
     const prevBottom = f.y + f.h;
     f.vy = Math.min(18, f.vy + 0.62);
@@ -593,6 +614,14 @@
       ctx.strokeStyle = '#facc15';
       ctx.lineWidth = 2;
       ctx.strokeRect(dx - 3, dy - 3, drawW + 6, drawH + 6);
+    }
+
+    if (f.attackTimer > 0) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx + f.face * 24, dy + drawH / 2, 15 + (8 - f.attackTimer) * 2, -0.9, 0.9);
+      ctx.stroke();
     }
 
     ctx.fillStyle = col;

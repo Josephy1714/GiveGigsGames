@@ -262,6 +262,7 @@
             });
             this.aiSpectator = false;
             this._injectSpectatorButton();
+            this._injectUpgradeButton();
             this.enemies = [];
             this.props = [];
             this.loot = [];
@@ -1669,6 +1670,22 @@
                 }
             }
 
+            // Follow the same walkable-tile route shown by the NAV beacon.
+            // Direct pursuit cuts through walls and is the main reason the
+            // spectator gets pinned against room corners.
+            const routeStep = this.navPath && this.navPath.length > 1 ? this.navPath[1] : null;
+            if (routeStep && (!target || Math.hypot(target.x - p.x, target.y - p.y) > 155)) {
+                const wx = routeStep.x * 48 + 24;
+                const wz = routeStep.y * 48 + 24;
+                const dx = wx - p.x, dz = wz - p.y;
+                const d = Math.hypot(dx, dz);
+                if (d > 7) {
+                    mvx = dx / d;
+                    mvz = dz / d;
+                    wantYaw = Math.atan2(-mvx, -mvz);
+                }
+            }
+
             // Wall-follow: when nose-blocked, steer to the open side and
             // look where we're going instead of staring into the wall.
             try {
@@ -2149,7 +2166,30 @@
             }
         }
 
+        _injectUpgradeButton() {
+            if (document.getElementById('btnRunUpgrade')) return;
+            const btn = document.createElement('button');
+            btn.id = 'btnRunUpgrade';
+            btn.type = 'button';
+            btn.textContent = '⬆ Upgrade';
+            btn.style.cssText = 'position:fixed;top:16px;right:16px;z-index:90;padding:9px 14px;border-radius:8px;border:1px solid #d4af37;background:rgba(12,10,24,.92);color:#fff1b8;font:700 .78rem Orbitron,sans-serif;cursor:pointer;display:none;';
+            btn.addEventListener('click', () => this.triggerLevelUp());
+            document.body.appendChild(btn);
+            this.updateUpgradeButton();
+        }
+
+        updateUpgradeButton() {
+            const btn = document.getElementById('btnRunUpgrade');
+            if (!btn) return;
+            const pending = this.player?.pendingLevelUps || 0;
+            btn.style.display = this.player && !this.player.isDead ? 'block' : 'none';
+            btn.disabled = pending <= 0;
+            btn.style.opacity = pending > 0 ? '1' : '.58';
+            btn.textContent = pending > 0 ? `⬆ Upgrade (${pending})` : '⬆ Upgrade';
+        }
+
         triggerLevelUp() {
+            if (!this.player || (this.player.pendingLevelUps || 0) <= 0) return;
             this.isPaused = true;
             this.audio.playSfx('levelup');
 
@@ -2160,8 +2200,10 @@
             // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
             const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
             if (pool.length === 0) {
+                this.player.pendingLevelUps = 0;
                 screen.classList.add('hidden');
                 this.isPaused = false;
+                this.updateUpgradeButton();
                 return;
             }
             const shuffled = [...pool].sort(() => 0.5 - Math.random());
@@ -2184,10 +2226,13 @@
                     const chosen = RoguelikePerks.find(p => p.id === perkId);
                     if (chosen) {
                         this.player.perks.push(chosen);
+                        this.player.pendingLevelUps = Math.max(0, this.player.pendingLevelUps - 1);
                         this.combatText.showBanner(`BOON ACQUIRED: ${chosen.name}`);
                     }
                     screen.classList.add('hidden');
                     this.isPaused = false;
+                    this.updateUpgradeButton();
+                    if ((this.player.pendingLevelUps || 0) > 0) this.combatText.showBanner('ANOTHER UPGRADE IS READY');
                     requestPointerLockSafely(this.container);
                 });
             });
@@ -2755,6 +2800,11 @@
                     this.input.keys['KeyF'] = false;
                 }
 
+                if (this.aiSpectator && this.input) {
+                    for (const key of ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']) this.input.keys[key] = false;
+                    if (this.input.joystick) this.input.joystick.active = false;
+                    if (this.input.mouse) { this.input.mouse.click = false; this.input.mouse.fireDown = false; this.input.mouse.aiming = false; }
+                }
                 this.player.update(effectiveDt, this.input, this.physics, this.dungeon);
 
                 // Revive channel: hold E by a downed ally (3s). Costs
@@ -3225,6 +3275,7 @@
                 }
             }
             if (this.weaponLoot) this.weaponLoot.update(dt, this.player, this.scene);
+            this.updateNav(effectiveDt);
             if (this.aiSpectator) this.updateAiSpectator(effectiveDt);
             this.updateHUD();
             this.drawMinimap();
@@ -3373,7 +3424,7 @@
                 }
             }
             // Auto-walk (realtime only, never overrides the player's own input).
-            if (this.autoNav && this.navTarget && this.controlMode === 'realtime') {
+            if (this.autoNav && !this.aiSpectator && this.navTarget && this.controlMode === 'realtime') {
                 const keys = this.input.keys || {};
                 const manual = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD ||
                     keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || keys.Space;
@@ -3494,6 +3545,7 @@
         }
 
         updateHUD() {
+            this.updateUpgradeButton();
             if (!this.player) return;
 
             document.getElementById('hudHpBar').style.width = `${Math.max(0, (this.player.hp / this.player.maxHp) * 100)}%`;

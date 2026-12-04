@@ -8,6 +8,7 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
         family: [...country.family],
         hunger: [...country.hunger],
         sick: Array.isArray(country.sick) ? [...country.sick] : country.family.map(() => false),
+        mealReactions: country.family.map(() => null),
         nutrition: country.nutrition.map(row => row.map(n => Math.max(0, n - 15)))
     };
     // Normalize fridge entries to {emoji, fresh}
@@ -30,6 +31,7 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
             next.hunger[index] = 100;
             next.nutrition[index] = [100, 100, 100];
             next.sick[index] = false;
+            next.mealReactions[index] = null;
             return;
         }
         // Sick members lose extra hunger before eating.
@@ -60,11 +62,19 @@ function simulateFridgeDay(country, foodStats, invincible = false, options = {})
                 next.sick[index] = false;
             }
             fed++;
+            next.mealReactions[index] = meal.fresh < 30
+                ? { emoji: '🤢', text: 'That meal was spoiled' }
+                : (country.preferences.includes(meal.emoji)
+                    ? { emoji: '😋', text: 'Loved a favorite meal' }
+                    : (meal.fresh >= 70
+                        ? { emoji: '😊', text: 'Enjoyed the meal' }
+                        : { emoji: '😐', text: 'Ate an older meal' }));
         } else {
             const depleted = next.nutrition[index].filter(n => n <= 0).length;
             const sickExtra = next.sick[index] ? 8 : 0;
             next.hunger[index] = Math.max(0, next.hunger[index] - 20 - depleted * 5 - sickExtra);
             unfed++;
+            next.mealReactions[index] = { emoji: '😟', text: 'No meal tonight' };
         }
         if (next.hunger[index] <= 0) {
             next.family[index] = '💀';

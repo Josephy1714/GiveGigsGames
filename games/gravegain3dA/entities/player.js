@@ -54,6 +54,7 @@
             this.level = 1;
             this.xp = 0;
             this.xpNext = 60;
+            this.pendingLevelUps = 0;
             this.isDead = false;
             this.isBlocking = false;
             this.isCharging = false;
@@ -258,6 +259,15 @@
             }
 
             physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap);
+            // Resolve contact against the floor at the entity's final tile as
+            // well as the tile it occupied before moving. This prevents a
+            // fast diagonal step onto a raised terrace from tunnelling below it.
+            const landingY = (typeof this.gy === 'number') ? this.gy : 0;
+            if (!this.mantleMotion && this.yElevation <= landingY && this.platVy <= 0) {
+                this.yElevation = landingY;
+                this.platVy = 0;
+                this.grounded = true;
+            }
             if (this.grounded && typeof this.gy === 'number') {
                 // Ride stair terrain smoothly instead of popping between levels.
                 this.yElevation += (this.gy - this.yElevation) * Math.min(1, dt * 14);
@@ -391,11 +401,15 @@
             if (window.GraveGainGame) {
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `+${amt} XP`, 'xp');
             }
-            if (this.xp >= this.xpNext) {
+            while (this.xp >= this.xpNext) {
                 this.xp -= this.xpNext;
                 this.level++;
                 this.xpNext = Math.floor(this.xpNext * 1.55);
-                if (window.GraveGainGame) window.GraveGainGame.triggerLevelUp();
+                this.pendingLevelUps = (this.pendingLevelUps || 0) + 1;
+                if (window.GraveGainGame) {
+                    window.GraveGainGame.combatText.showBanner('LEVEL UP · UPGRADE READY');
+                    window.GraveGainGame.updateUpgradeButton();
+                }
             }
         }
 
