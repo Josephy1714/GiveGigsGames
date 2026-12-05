@@ -71,7 +71,7 @@ For example, `platform-wars` resolves at `/ggg/play/platform-wars`, `/ggg/test/p
 The main library (`index.html`) defaults to a **Grid** layout (10 games per page with **Show 10 more** and **Show all** controls) and includes a **List** toggle, plus:
 
 - **Typo-tolerant search** across game titles, genres, descriptions, and tags.
-- **Sort options**: Featured first, File size · largest first, Title A–Z, Genre A–Z, Tag A–Z, Most tags, and Fewest tags.
+- **Sort options**: Featured first, Recently Updated, File size · largest first, Title A–Z, Genre A–Z, Tag A–Z, Most tags, and Fewest tags.
 - **Collection filter**: All games, Favorites, Recently played, and Downloadable browser games (`runtimeType: "static"`).
 - **Input & mode filters**: Filter by `touch`, `keyboard`, or `gamepad`, and by `solo` or `multiplayer`.
 - **Multi-tag picker**: Search tags and match **any** or **all** selected tags.

@@ -3,6 +3,7 @@
   "games": [
     {
       "slug": "santa-survivors",
+      "updatedAt": "2026-12-05T01:55:58.000Z",
       "title": "Santa Survivors",
       "capsule": "images/capsules/santa-survivors.webp",
       "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality — ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, Carol Claus, or Nutcracker.",
@@ -33,6 +34,7 @@
     },
     {
       "slug": "nitro-strikers",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "Nitro Strikers",
       "capsule": "images/capsules/nitro-strikers.webp",
       "description": "Boost into the curved Hyperion Dome for supersonic 3D car-soccer and Rumble-style Battle Mode mayhem! Nail aerials, directional dodge flips, wall shots, and 11 physics gadgets powered by Babylon.js and Havok.",
@@ -72,6 +74,7 @@
     },
     {
       "slug": "gravegainvrA",
+      "updatedAt": "2026-12-02T16:36:20.000Z",
       "title": "GraveGain vrA: Deep Dungeon Destroyer",
       "capsule": "images/capsules/gravegainvrA.webp",
       "description": "Rhythm-driven dungeon combat for Meta Quest, mobile, and desktop. Dual-wield any arsenal — pistol, revolver, buckler, kite shield — return enemy bolts, customize runs with score modifiers, and challenge the Warden.",
@@ -97,6 +100,7 @@
     },
     {
       "slug": "last-days-apocalypse",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Last Days: Apocalypse",
       "capsule": "images/capsules/last-days-apocalypse.webp",
       "description": "Hardcore 3D isometric zombie survival in New Haven Valley. Spatial grid looting, 12-zone wounds, tri-modal infected senses, and Infinite Creation — combine found scrap to invent tools and learn recipes by doing.",
@@ -126,6 +130,7 @@
     {
       "title": "GraveGain 2dF: Fight of Farms",
       "slug": "gravegain2dF",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "capsule": "images/capsules/gravegain2dF.webp",
       "description": "Before humans reached MoonRock, Dwarves, Orcs, and Elves built farms and battled rival settlements under Giantess.",
       "genre": "Strategy",
@@ -150,6 +155,7 @@
     },
     {
       "slug": "gravegain2dD",
+      "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "GraveGain2dD: Moonlit Run",
       "capsule": "images/capsules/gravegain2dD.webp",
       "description": "Guide Lira, a moonlit elf runner, through a four-biome endless graveyard parkour course with wall jumps, vaults, slides, 3-card relic drafts, Crypt Warden chases every 1,000m, and permanent sigil upgrades.",
@@ -186,6 +192,7 @@
     },
     {
       "slug": "gravegain2dE",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain2DE: Smash Slash Bash Mash",
       "capsule": "images/capsules/gravegain2dE.webp",
       "description": "A MoonRock platform arena brawler featuring 16 pickable heroes across all four GraveGain races and classes, five arenas, directional specials, Ley Core ultimates, 5-stage Arcade Gauntlet, Training, and 2–4 player brawls.",
@@ -217,6 +224,7 @@
     },
     {
       "slug": "ecosystemic-evolver",
+      "updatedAt": "2026-12-02T16:36:20.000Z",
       "title": "Ecosystemic Evolver",
       "capsule": "images/capsules/ecosystemic-evolver.webp",
       "description": "Play as animals or human roles across five living 3D WebGL biomes with 10 interactive tutorials covering food webs, species roles, and resource economies.",
@@ -245,6 +253,7 @@
     },
     {
       "slug": "platform-wars",
+      "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "Platform Wars: Phone vs Desktop",
       "capsule": "images/capsules/platform-wars.webp",
       "description": "Fast arena platformer with Quick Match vs AI, Practice Arena, and 2P Local Versus across three arenas, featuring dash strikes, aerial stomps, damage-% knockback, and power pickups.",
@@ -281,6 +290,7 @@
     },
     {
       "slug": "lastwordszombies",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Last Words Zombies",
       "capsule": "images/capsules/lastwordszombies.webp",
       "description": "High-intensity 3D cyberpunk typing survival across Fantasy and Cyberpunk maps. Type words to lock on and decrypt 5 zombie classes, trigger shockwaves and Cryo freezes, and unlock Black Market cosmetics.",
@@ -315,6 +325,7 @@
     },
     {
       "slug": "venturemechanically",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Venture Mechanically",
       "capsule": "images/capsules/venturemechanically.webp",
       "description": "Six interactive startup & venture simulators: Exit Waterfall (with 4 founder challenges), Delaware C-Corp vs Free Flow LLC, Down-Round Ratchets, Boardroom Coups, SAFE Stacking, and Vesting & 83(b).",
@@ -349,6 +360,7 @@
     },
     {
       "slug": "financialfreedom",
+      "updatedAt": "2026-12-04T17:39:22.000Z",
       "title": "Financial Freedom",
       "capsule": "images/capsules/financialfreedom.webp",
       "description": "Walk 3D Maple Crossing across 6 venues, build careers and credit, compare loans and 36-month car TCO, invest across 3 funds, and master household cashflow.",
@@ -386,6 +398,7 @@
     },
     {
       "slug": "serversavershield",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Server Saver Shield",
       "capsule": "images/capsules/serversavershield.webp",
       "description": "Defend 3 revenue-generating servers across 10 waves of cyber threats while managing reputation, hiring up to 24 staff roles, and upgrading from 20 weapons and 4 utility powerups.",
@@ -419,6 +432,7 @@
     },
     {
       "slug": "overtake",
+      "updatedAt": "2026-12-04T02:10:09.000Z",
       "title": "Overtake",
       "capsule": "images/capsules/overtake.webp",
       "description": "A fast Babylon.js 3D arcade racer across 6 routes and 4 modes (Race, Time Trial, Knockout, Endless) with 6 upgradable cars, 12 kart items, 6 powerups, drifting, slipstreams, and nitro boosts.",
@@ -453,6 +467,7 @@
     },
     {
       "slug": "assassinanimals",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "AssassinAnimals",
       "capsule": "images/capsules/assassinanimals.webp",
       "description": "Pick 1 of 9 animal operatives and infiltrate procedural security floors across Free Run and 13 Contracts. Evade vision cones, toss coins, deploy 5 gadgets, steal disguises, and buy Bio-Lab DNA mutations.",
@@ -485,6 +500,7 @@
     },
     {
       "slug": "battlesharks",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "BattleSharks",
       "capsule": "images/capsules/battlesharks.webp",
       "description": "Swim through a 5-biome 3D abyssal arena as a cybernetic shark or Sub Gunner! Devour prey, evolve with 10 Lab mutations, battle 6 bosses, and visit My Aquarium, Base Builder, and Atlantis Colosseum.",
@@ -515,6 +531,7 @@
     },
     {
       "slug": "battlesharks2",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "BattleSharks 2D",
       "capsule": "images/capsules/battlesharks2.webp",
       "description": "Fast-paced 2D cybernetic shark survival inside the BS-07 Aquarium Testing Complex. Devour 7 prey species, harvest cyber-debris and mutagens for 10 R&D Lab upgrades, and defeat the Robo-Kraken boss.",
@@ -548,6 +565,7 @@
     },
     {
       "slug": "gravegain2dA",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain2DA",
       "capsule": "images/capsules/gravegain2dA.webp",
       "description": "Babylon.js 2.5D dark fantasy action RPG & twin-stick roguelite unifying all GraveGain2DA and GraveGain2DC systems: 32 biomes, 10 graded missions, endless dungeons, Realtime/Chrono-Lock/Turn-Based modes, 9 twin-stick + 20 collectible weapons, Overdrive, Active Reload, secret vaults, treasure caches, Ascendant prestige, and the LuckyStarShip hub.",
@@ -585,6 +603,7 @@
     },
     {
       "slug": "gravegain2dC",
+      "updatedAt": "2026-12-05T01:55:58.000Z",
       "title": "GraveGain2DC: MoonRock Survivors",
       "capsule": "images/capsules/gravegain2dC.webp",
       "description": "3D squad survival across six MoonRock sectors. Rescue GraveGain heroes, draft twelve auto-firing weapons, mine crystals, dodge telegraphed boss strikes, and race to extraction.",
@@ -622,6 +641,7 @@
     },
     {
       "slug": "gravegain2dB",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain2dB: Breach MoonRock",
       "capsule": "images/capsules/gravegain2dB.webp",
       "description": "Seeded left-to-right side-scrolling action roguelite across 8 MoonRock biomes with 16 race/class builds, 8 weapons, destructible fortresses, crew rescues as lives, and Wave, Chrono-Lock, or Turn-Based modes.",
@@ -656,6 +676,7 @@
     },
     {
       "slug": "gravegain3dA",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain3DA",
       "capsule": "images/capsules/gravegain3dA.webp",
       "description": "First-person 3D dark fantasy dungeon crawler with 10 campaign missions, endless descent, Realtime/Chrono-Lock/Turn-Based combat, roguelike perks, AI Spectator mode, and the LuckyStarShip hub.",
@@ -689,6 +710,7 @@
     },
     {
       "slug": "gravegain1dA",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain1DA: The Ley-Line March",
       "capsule": "images/capsules/gravegain1dA.webp",
       "description": "One-dimensional GraveGain RPG: march east along the ley-line across 5 sectors and endless Echo Drift in Turn-Based or Real-Time mode with 4 races and 7 classes.",
@@ -724,6 +746,7 @@
     },
     {
       "slug": "demolichdom",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "Demo Lichdom",
       "capsule": "images/capsules/demolichdom.webp",
       "description": "Command an undead army to demolish an Old Church, Factory, and Skyscraper across 3 escalating phases. Cast skull spells, summon skeletons, dodge falling bricks and city guards, and pick from 5 level-up upgrades.",
@@ -757,6 +780,7 @@
     },
     {
       "slug": "fridgesimulator",
+      "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "Fridge Simulator",
       "capsule": "images/capsules/fridgesimulator.webp",
       "description": "Deep 30-day + Endless food logistics sim. Quick-Stock buys into needy fridges, manage freshness & cooling upgrades, ride daily market events, and keep five countries fed.",
@@ -789,6 +813,7 @@
     },
     {
       "slug": "discoveramerica",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Madi AI: Discover America",
       "capsule": "images/capsules/discoveramerica.webp",
       "description": "Voyage puzzle adventure across 5 Atlantic ports from the English Channel to the American Coast. Gather 8 data fragments at each port and sort them into 3 category bins to chart the next leg.",
@@ -821,6 +846,7 @@
     },
     {
       "slug": "orbitaldrift",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "Orbital Drift",
       "capsule": "images/capsules/orbitaldrift.webp",
       "description": "3D Three.js orbital survival arcade game. Hold thrust to expand your satellite orbit, release to dive back, collect stardust across Inner Burn and Outer Void risk zones, dash through 4 waves, and unlock 3 ships.",
@@ -854,6 +880,7 @@
     },
     {
       "slug": "aiwhackamole",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "AI-whack-a-mole",
       "capsule": "images/capsules/aiwhackamole.webp",
       "description": "60-second 3D Three.js arcade reaction game. Read alignment chat bubbles as AIs pop from 9 terminals—whack misaligned rogue AIs for up to 5x combos while sparing helpful ones.",
@@ -887,6 +914,7 @@
     },
     {
       "slug": "soundpainter2",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Sound Painter 2",
       "capsule": "images/capsules/soundpainter2.webp",
       "description": "4-track, 16-step Web Audio music studio and synthesizer. Program Lead, Bass, Chords, and 8 synthesized Drum voices, sculpt filter/delay/reverb FX, load 4 presets, and share songs via URL.",
@@ -920,6 +948,7 @@
     },
     {
       "slug": "soundpainter",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Sound Painter",
       "capsule": "images/capsules/soundpainter.webp",
       "description": "Interactive 8×6 audio-visual paint canvas. Paint color tiles across 8 C4–C5 diatonic pitches and 6 synthesizer timbres, undo/redo strokes, and loop your sequence.",
@@ -953,6 +982,7 @@
     },
     {
       "slug": "friendslop",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "FriendSlop",
       "capsule": "images/capsules/friendslop.webp",
       "description": "Meme-forward arcade food-flinging game in 1P or 2P Co-op. Catch falling slop, feed your 5 friends for combo multipliers, dodge cringe hazards, and keep the Vibe Meter alive.",
@@ -987,6 +1017,7 @@
     },
     {
       "slug": "gravegain5dA",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain5DA",
       "capsule": "images/capsules/gravegain5dA.webp",
       "description": "Turn-based 5D multiverse combat RPG across 6 parallel Arroyos (Prime, Echo, Dream, Void, Bloom, Static). Hop universes to chain combos, manage Paradox and collapse timers, and clear 10 floors.",
@@ -1022,6 +1053,7 @@
     },
     {
       "slug": "gravegain4dA",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain4DA",
       "capsule": "images/capsules/gravegain4dA.webp",
       "description": "4D Three.js dark-fantasy golf roguelite across 10 par-based MoonRock rifts. Slide along the W-axis (Ana/Kata), breach Light/Gloom branes, rewind time with Chrono-Sand, and upgrade at the LuckyStarShip hub.",
@@ -1057,6 +1089,7 @@
     },
     {
       "slug": "starship-simulator",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Starship Simulator",
       "capsule": "images/capsules/starship-simulator.webp",
       "description": "Clear career path from Outpost Alpha to empire: dock, take contracts, fly missions, get rich, unlock squadron/luxury/planetary meta systems. Graphically rich Three.js sandbox across 6 worlds and 3 stations.",
@@ -1096,6 +1129,7 @@
     },
     {
       "slug": "neonbreaker",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "Neon Breaker",
       "capsule": "images/capsules/neonbreaker.webp",
       "description": "3D neon brick-breaker arcade game with armored and weaving rows, up to 8x combo multipliers, escalating ball speeds per sector, a boss every 4th sector, and 7 power-ups (Multi-ball, Wide Paddle, Lasers, Slow-mo, Shield, Fireball, Extra Life).",
@@ -1128,6 +1162,7 @@
     },
     {
       "slug": "neoninvaders",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Invaders",
       "capsule": "images/capsules/neoninvaders.webp",
       "description": "3D neon space shooter against escalating waves of Basics, Weavers, Divers, shielded Tanks and minis, plus a mothership boss every 5th wave and a bonus UFO. Chain kills up to 8x combo and collect Spread, Shield, Rapid Fire, Bomb, and Extra Life power-ups.",
@@ -1160,6 +1195,7 @@
     },
     {
       "slug": "neonracer",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Racer",
       "capsule": "images/capsules/neonracer.webp",
       "description": "3D 1986 Miami synthwave highway racer. Carve down a palm-lined sunset causeway, chain near-miss combos, unlock 5 iconic 80s supercars in the Miami Garage, and trigger timed Shield, Magnet, Turbo, and Chill Wave power-ups.",
@@ -1194,6 +1230,7 @@
     },
     {
       "slug": "neonsnake",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Snake",
       "capsule": "images/capsules/neonsnake.webp",
       "description": "30×30 grid neon snake arcade game with a 2-turn input buffer, 4 food types (Normal, Bonus, Speed, Slow), and length-5 milestone bonuses.",
@@ -1226,6 +1263,7 @@
     },
     {
       "slug": "neonvoidrunner",
+      "updatedAt": "2026-12-05T01:55:58.000Z",
       "title": "Neon Void Runner",
       "capsule": "images/capsules/neonvoidrunner.webp",
       "description": "First-person neon parkour across 20 biomes: vault, wall-run, graze streaks, Focus slow-mo, boss-gate drone aces, ghost races, Assist mode, and shareable run cards.",
@@ -1262,6 +1300,7 @@
     },
     {
       "slug": "temple-of-lost-revenue",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Temple of Lost Revenue",
       "capsule": "images/capsules/temple-of-lost-revenue.webp",
       "description": "Procedural multi-floor 3D Three.js maze crawler. Collect 5 gold Leads per floor to unlock the Exit Portal while dodging Audit Golems and stunning them with your Decipher Pulse.",
@@ -1294,6 +1333,7 @@
     },
     {
       "slug": "the-ai-expedition",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "The AI Expedition",
       "capsule": "images/capsules/the-ai-expedition.webp",
       "description": "3D orbital network puzzle across escalating stages. Connect orbiting AI Agent, Data Lake, and Automation nodes into a live data pipeline while hitting Gold Surge nodes and avoiding Red Firewalls.",
@@ -1326,6 +1366,7 @@
     },
     {
       "slug": "the-cave-of-bottlenecks",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Cave of Bottlenecks",
       "capsule": "images/capsules/the-cave-of-bottlenecks.webp",
       "description": "3D searchlight wave-defense game. Aim the Green Cat's light beam to dissolve falling Red Bottlenecks and Purple Spikes, spare Emerald Crystals for shields, and unleash Wide-Beam Overdrive.",
@@ -1358,6 +1399,7 @@
     },
     {
       "slug": "the-lost-city-of-customers",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The Lost City of Customers",
       "capsule": "images/capsules/the-lost-city-of-customers.webp",
       "description": "3D terrain scanner puzzle across escalating 8×8 sectors. Ping tiles with a limited battery to read Cold/Warm/Hot proximity cues, avoid Static Decoys, and uncover buried client databases.",
@@ -1390,6 +1432,7 @@
     },
     {
       "slug": "the-madi-ai-universe",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The MADI AI Universe",
       "capsule": "images/capsules/the-madi-ai-universe.webp",
       "description": "Interactive 3D orbital recon defense across 10 waves (bosses on 5 and 10) plus a sector warp hub. Zap glitch swarms with clicks/taps, ram them with your probe, chain combos to x8, and spend EMP, Overdrive, decoys and mines — or warp from 6 home-sector islands into linked games.",
@@ -1422,6 +1465,7 @@
     },
     {
       "slug": "the-pipeline-mountain",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Pipeline Mountain",
       "capsule": "images/capsules/the-pipeline-mountain.webp",
       "description": "Endless 3D vertical climber across 6 altitude biomes along a living pipeline. Bounce springs, skate ice, ride cyan rails, bank checkpoints, grab jetpacks, and stomp Bug Drones from above.",
@@ -1454,6 +1498,7 @@
     },
     {
       "slug": "the-revenue-dragon",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Revenue Dragon",
       "capsule": "images/capsules/the-revenue-dragon.webp",
       "description": "Endless 3D boss-rush shooter commanding twin Blue & Green cats. Dodge fireball spreads and telegraphed Flame Breath across 3 boss phases, grab Triple/Shield/Mega orbs, and defeat escalating Dragon tiers.",
@@ -1486,6 +1531,7 @@
     },
     {
       "slug": "the-revenue-jungle",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Revenue Jungle",
       "capsule": "images/capsules/the-revenue-jungle.webp",
       "description": "Endless 3D runner with twin explorer cats across 4 progressive zones. Leap over vines and quicksand, double-jump or slide under fog drones, stack up to 2 shields, and build 5x coin combos.",
@@ -1518,6 +1564,7 @@
     },
     {
       "slug": "the-speed-portal",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The Speed Portal",
       "capsule": "images/capsules/the-speed-portal.webp",
       "description": "Endless 3D tunnel survival across 4 zone spectacles (Warmup to Singularity). Bank the wall, phase-snap past hazards, chain near-miss streaks, clear dive gates, and thread Emerald Rings to boost and recharge.",
@@ -1550,6 +1597,7 @@
     },
     {
       "slug": "treasure-hunters",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Treasure Hunters",
       "capsule": "images/capsules/treasure-hunters.webp",
       "description": "3D swinging-claw mining arcade game with timed quota shifts. Snag Gold, Diamonds, moving Leads, and mystery Crates, detonate Mines to clear Rocks, and pick between-round Winch, Scanner, or Shift upgrades.",
@@ -1582,6 +1630,7 @@
     },
     {
       "slug": "global-fashion-model-life",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Global Fashion Model Life",
       "capsule": "images/capsules/global-fashion-model-life.webp",
       "description": "3D fashion career simulation starting in New York or Metro Manila. Customize a Three.js model, buy 55 garments across 6 styles, enter 5 theme Challenges, book jobs across 8 cities, and build a 12-photo portfolio.",
@@ -1608,6 +1657,7 @@
     },
     {
       "slug": "gravegain1d",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain 1D: The Ley-Line March",
       "capsule": "images/capsules/gravegain1d.webp",
       "description": "One-dimensional GraveGain action RPG: march east along the ley-line across 5 sectors and endless Echo Drift in Turn-Based or Real-Time mode with 4 races, 7 classes, and optional multiplayer.",
@@ -1635,6 +1685,7 @@
     },
     {
       "slug": "gravegain1dB",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain 1D B: The Winding Ley-Line March",
       "capsule": "images/capsules/gravegain1dB.webp",
       "description": "Winding 3D-road edition of the 1D GraveGain RPG. March forward along a Three.js ley-line path with projected 2D combat HUD across 5 campaign sectors and endless Echo Drift.",
@@ -1661,6 +1712,7 @@
     },
     {
       "slug": "gravegain2d",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "GraveGain 2D",
       "capsule": "images/capsules/gravegain2d.webp",
       "description": "Classic 2D emoji-visual dark fantasy action RPG with 10 campaign missions, endless procedural dungeons, Realtime/Chrono-Lock/Turn-Based combat, and the LuckyStarShip hub.",
@@ -1686,6 +1738,7 @@
     },
     {
       "slug": "gravegain3d",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "GraveGain 3D",
       "capsule": "images/capsules/gravegain3d.webp",
       "description": "First-person 3D Three.js dark fantasy dungeon crawler with 10 campaign missions, endless floors, 15 roguelike perks, Realtime/Chrono-Lock/Turn-Based modes, and the LuckyStarShip hub.",
@@ -1712,6 +1765,7 @@
     },
     {
       "slug": "gravegain3dB",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain 3D B",
       "capsule": "images/capsules/gravegain3dB.webp",
       "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, rotating Daily Rites with a Tithe Collector, Overdrive combat, lifetime achievements, 10 campaign bosses, the LuckyStarShip hub, and an optional Spire Siege same-seed leaderboard race via ?match=.",
@@ -1739,6 +1793,7 @@
     },
     {
       "slug": "gravegain3dC",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain 3D C: LuckyStarShip420 Campaign",
       "capsule": "images/capsules/gravegain3d-c.webp",
       "description": "Join the human colony ship LuckyStarShip420 as a soldier preparing for an unknown planetfall. Select any of five unlocked simulator exercises, each with two scripted enemy pushes and unique combat geometry, against hostile soldiers and cyan wireframe alien fauna. Then return to Arena FPS, Auto-Battler, and RTS Squad modes.",
@@ -1771,6 +1826,7 @@
     },
     {
       "slug": "gravegain3dD",
+      "updatedAt": "2026-12-03T22:41:58.000Z",
       "title": "GraveGain 3dD: Earth Criminal Simulator",
       "capsule": "images/capsules/gravegain3d-d-v2.webp",
       "description": "Explore neon-soaked Washington, D.C. in Earth 2847: hijack and fly hover-cars, run Fixer gigs and Cyber-Cab fares, evade Metro-Sec, and hunt 8 lore shards. Satirical alternate history gives your self-appointed envoy automatic release after arrests and free healthcare.",
@@ -1802,6 +1858,7 @@
     },
     {
       "slug": "gravegain3dE",
+      "updatedAt": "2026-12-01T20:13:06.000Z",
       "capsule": "images/capsules/gravegain3d-e.webp",
       "title": "GraveGain 3dE: Moonrock MMORPG",
       "description": "Cross MoonRock before the first humans. Four shrine fights, three warded towns, a Sparkite forge, mounts, waystones, and a chronicle of errands. Orcs, Dwarves, and Elves bank their packs inside town wards and drop them if they fall outside. Clear the Bone Crown, then hunt the shrines again.",
@@ -1830,6 +1887,7 @@
     },
     {
       "slug": "gravegain4d",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain 4D",
       "capsule": "images/capsules/gravegain4d.webp",
       "description": "4D Three.js dark-fantasy golf roguelite across 10 par-based hyperdungeon rifts. Shift along the W-axis (Ana/Kata), breach Light/Gloom branes at portals, rewind with Chrono-Sand, and upgrade at the LuckyStarShip hub.",
@@ -1857,6 +1915,7 @@
     },
     {
       "slug": "gravegain5d",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain 5D: Multiverse Transcendence",
       "capsule": "images/capsules/gravegain5d.webp",
       "description": "Turn-based 5D multiverse golf RPG across 6 parallel Arroyos (Prime, Echo, Dream, Void, Bloom, Static). Putt and fight across 10 holes, hop universes to build combos, vent Paradox, and outrace collapse fuses.",
@@ -1884,6 +1943,7 @@
     },
     {
       "slug": "template-demo",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Template Demo",
       "capsule": "images/capsules/template-demo.webp",
       "description": "Playable 4weird HTML5 game template demonstrating standard canvas rendering, movement bounds, color cycling, pause/restart overlays, and local high-score persistence.",
@@ -1908,6 +1968,7 @@
     },
     {
       "slug": "country-generalizer",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "CountryGeneralizer",
       "description": "Deduce the mystery nation from the Top 100 most populous countries across 36 generalization dimensions—food, fauna, flora, exports, demographics, and geography—with Hourly, Daily, Weekly 3x, and Practice resets.",
       "genre": "Puzzle",
@@ -1939,6 +2000,7 @@
     },
     {
       "slug": "semester-survival-3d-playable",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival 3D: Playable Version",
       "description": "Play a 3D Kenyan university campus runner as Jay. Dodge campus traffic and obstacles, collect coins and power-ups, unlock upgrades, and test the playable preview. The full eight-semester campaign and proper level endings are still in development.",
       "genre": "Endless Runner",
@@ -1971,6 +2033,7 @@
     },
     {
       "slug": "semester-survival",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival: Jay's University Adventure",
       "capsule": "images/capsules/semester-survival.webp",
       "description": "Explore Residence, Township, Campus, and City as Jay across 8 semesters in a 2.5D university-life adventure. Manage energy, hunger, stress, finances, 5 courses per term, and 8 NPC schedules.",
@@ -2008,6 +2071,7 @@
     },
     {
       "slug": "semester-survival-runner",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival: The University Run",
       "capsule": "images/capsules/semester-survival-runner.webp",
       "description": "Survive 8 Kenyan university semesters (1,000m each) plus Graduation Endless Alumni Mode in a 2.5D 3-lane runner. Dodge 8 obstacle types, battle 8 Semester Bosses, collect 7 power-ups, and track GPA.",
