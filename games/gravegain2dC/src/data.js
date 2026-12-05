@@ -151,7 +151,19 @@
             evolutionPassive: null,
             desc: 'High-velocity piercing rail shot targets the highest-HP elite or boss.',
             stats: { damage: 52, cooldown: 2.35, count: 1, pierce: 12, speed: 900, range: 520, area: 1.0 }
-        }
+        },
+        { id: 'solar_chakram', name: 'Solar Chakram', kind: 'boomerang', maxLevel: 5, color: '#fbbf24',
+            evolutionId: 'solar_eclipse', evolutionPassive: 'crit_lens', desc: 'Twin returning discs cut through both sides of the swarm.',
+            stats: { damage: 19, cooldown: 1.55, count: 2, pierce: 99, speed: 410, range: 310, area: 1 } },
+        { id: 'grotto_crossbow', name: 'Grotto Auto-Crossbow', kind: 'nearest', maxLevel: 5, color: '#a3e635',
+            evolutionId: 'ironwood_volley', evolutionPassive: 'kinetic_boots', desc: 'Heavy bolts punch through clusters of enemies.',
+            stats: { damage: 23, cooldown: 0.92, count: 1, pierce: 4, speed: 580, range: 460, area: 1 } },
+        { id: 'rift_grimoire', name: 'Rift Grimoire', kind: 'rune', maxLevel: 5, color: '#d8b4fe',
+            evolutionId: 'rift_collapse', evolutionPassive: 'ley_capacitor', desc: 'Marks the ground beneath foes for delayed area damage.',
+            stats: { damage: 65, cooldown: 2.55, count: 1, pierce: 99, speed: 0, range: 420, area: 90 } },
+        { id: 'breach_scattergun', name: 'FarStar Breach Scattergun', kind: 'cone', maxLevel: 5, color: '#ffc28a',
+            evolutionId: 'siegebreaker', evolutionPassive: 'moon_alloy', desc: 'Blasts a wide fan of heavy close-range shot.',
+            stats: { damage: 20, cooldown: 1.5, count: 5, pierce: 2, speed: 540, range: 240, area: 1 } }
     ];
 
     var PASSIVES = [
@@ -271,7 +283,19 @@
             color: '#e879f9',
             desc: 'Carpet-bombs the battlefield with critical-striking MoonRock plasma singularities.',
             stats: { damage: 64, cooldown: 1.15, count: 3, pierce: 99, speed: 300, range: 390, area: 110 }
-        }
+        },
+        { id: 'solar_eclipse', name: 'Solar Eclipse', baseWeapon: 'solar_chakram', passiveId: 'crit_lens', kind: 'boomerang',
+            color: '#ffe39a', desc: 'Six returning solar discs sweep the arena.',
+            stats: { damage: 38, cooldown: 0.95, count: 6, pierce: 99, speed: 450, range: 350, area: 1 } },
+        { id: 'ironwood_volley', name: 'Ironwood Volley', baseWeapon: 'grotto_crossbow', passiveId: 'kinetic_boots', kind: 'nearest',
+            color: '#d9f99d', desc: 'Fires three high-pierce bolts in rapid succession.',
+            stats: { damage: 47, cooldown: 0.55, count: 3, pierce: 7, speed: 690, range: 520, area: 1 } },
+        { id: 'rift_collapse', name: 'Rift Collapse', baseWeapon: 'rift_grimoire', passiveId: 'ley_capacitor', kind: 'rune',
+            color: '#f0abfc', desc: 'Three overlapping runes tear open the battlefield.',
+            stats: { damage: 115, cooldown: 1.55, count: 3, pierce: 99, speed: 0, range: 480, area: 125 } },
+        { id: 'siegebreaker', name: 'Siegebreaker', baseWeapon: 'breach_scattergun', passiveId: 'moon_alloy', kind: 'cone',
+            color: '#fed7aa', desc: 'Eight high-pierce pellets sweep a wide arc.',
+            stats: { damage: 42, cooldown: 0.86, count: 8, pierce: 4, speed: 610, range: 310, area: 1 } }
     ];
 
     var STAGES = [
@@ -305,7 +329,7 @@
             bossId: 'boss_matriarch',
             bossName: 'Gloom Matriarch',
             rewardMult: 1.35,
-            hazardLabel: 'Spore Vents'
+            hazardLabel: 'Spore Vents', hazard: 'spore', formation: 'pincer'
         },
         {
             id: 'ash_citadel',
@@ -321,8 +345,20 @@
             bossId: 'boss_malakor',
             bossName: 'Arch-Warden Malakor',
             rewardMult: 1.75,
-            hazardLabel: 'Hellfire Ash'
-        }
+            hazardLabel: 'Hellfire Ash', hazard: 'magma', formation: 'ring'
+        },
+        { id: 'iron_wastes', index: 3, name: 'Ironwake Wastes', subtitle: 'Wrecked crawlers and salvage crews patrol the rust dunes.',
+            durationSec: 255, extractionSec: 32, bgColor: '#251b16', gridColor: '#654639', accentColor: '#fbbf24',
+            bossId: 'boss_thane', bossName: 'Ironwake High Thane', rewardMult: 2.1, hazardLabel: 'Slag Pits', hazard: 'magma',
+            formation: 'pincer', nativeEnemies: ['scavenger', 'iron_beetle'] },
+        { id: 'grotto_deep', index: 4, name: 'Prismstone Grotto', subtitle: 'Crystal fauna attack in rings across a flooded excavation.',
+            durationSec: 275, extractionSec: 34, bgColor: '#13242d', gridColor: '#315463', accentColor: '#67e8f9',
+            bossId: 'boss_weaver', bossName: 'Prismstone Weaver', rewardMult: 2.45, hazardLabel: 'Spore Pools', hazard: 'spore',
+            formation: 'ring', nativeEnemies: ['iron_beetle', 'crystal_moth'] },
+        { id: 'void_crucible', index: 5, name: 'The Void Crucible', subtitle: 'An astral foundry where shades and drakes guard the last gate.',
+            durationSec: 300, extractionSec: 36, bgColor: '#21182e', gridColor: '#514071', accentColor: '#d8b4fe',
+            bossId: 'boss_titan', bossName: 'Crucible Necro Titan', rewardMult: 3, hazardLabel: 'Void Fissures', hazard: 'void',
+            formation: 'ring', nativeEnemies: ['void_shade', 'ember_drake'] }
     ];
 
     var ENEMY_TYPES = [
@@ -334,9 +370,17 @@
         { id: 'stalker', name: 'Void Stalker', hp: 64, speed: 138, damage: 15, radius: 15, color: '#a855f7', xp: 13, unlockSec: 80 },
         { id: 'golem', name: 'Basalt Golem', hp: 165, speed: 52, damage: 20, radius: 22, color: '#94a3b8', xp: 22, unlockSec: 100, armored: 4 },
         { id: 'brute_miniboss', name: 'Ravager Juggernaut', hp: 460, speed: 78, damage: 24, radius: 26, color: '#dc2626', xp: 60, elite: true, chestDrop: true },
-        { id: 'boss_dreadnought', name: 'Scrap Dreadnought', hp: 1800, speed: 72, damage: 30, radius: 34, color: '#f97316', xp: 200, isBoss: true, ranged: true },
-        { id: 'boss_matriarch', name: 'Gloom Matriarch', hp: 2600, speed: 84, damage: 34, radius: 36, color: '#c084fc', xp: 260, isBoss: true, ranged: true },
-        { id: 'boss_malakor', name: 'Arch-Warden Malakor', hp: 3600, speed: 90, damage: 40, radius: 38, color: '#f43f5e', xp: 350, isBoss: true, ranged: true }
+        { id: 'boss_dreadnought', name: 'Scrap Dreadnought', hp: 1800, speed: 72, damage: 30, radius: 34, color: '#f97316', xp: 200, isBoss: true, ranged: true, pattern: 'pincer' },
+        { id: 'boss_matriarch', name: 'Gloom Matriarch', hp: 2600, speed: 84, damage: 34, radius: 36, color: '#c084fc', xp: 260, isBoss: true, ranged: true, pattern: 'ring' },
+        { id: 'boss_malakor', name: 'Arch-Warden Malakor', hp: 3600, speed: 90, damage: 40, radius: 38, color: '#f43f5e', xp: 350, isBoss: true, ranged: true, pattern: 'crucible' },
+        { id: 'scavenger', name: 'Scrap Scavenger', hp: 80, speed: 81, damage: 12, radius: 16, color: '#fbbf24', xp: 12, ranged: true, unlockSec: 8, stageMin: 3 },
+        { id: 'iron_beetle', name: 'Iron Beetle', hp: 155, speed: 60, damage: 16, radius: 20, color: '#fcd34d', xp: 17, armored: 5, unlockSec: 30, stageMin: 3 },
+        { id: 'crystal_moth', name: 'Crystal Moth', hp: 68, speed: 136, damage: 13, radius: 17, color: '#67e8f9', xp: 13, ranged: true, unlockSec: 8, stageMin: 4 },
+        { id: 'void_shade', name: 'Void Shade', hp: 119, speed: 144, damage: 18, radius: 17, color: '#c084fc', xp: 18, unlockSec: 8, stageMin: 5 },
+        { id: 'ember_drake', name: 'Ember Drake', hp: 135, speed: 107, damage: 23, radius: 19, color: '#fb923c', xp: 21, explodes: true, unlockSec: 35, stageMin: 5 },
+        { id: 'boss_thane', name: 'Ironwake High Thane', hp: 3700, speed: 81, damage: 35, radius: 38, color: '#fbbf24', xp: 360, isBoss: true, armored: 5, pattern: 'pincer' },
+        { id: 'boss_weaver', name: 'Prismstone Weaver', hp: 4100, speed: 86, damage: 38, radius: 40, color: '#67e8f9', xp: 410, isBoss: true, ranged: true, pattern: 'ring' },
+        { id: 'boss_titan', name: 'Crucible Necro Titan', hp: 4900, speed: 83, damage: 42, radius: 44, color: '#d8b4fe', xp: 470, isBoss: true, ranged: true, pattern: 'crucible' }
     ];
 
     var ARMORY_UPGRADES = [

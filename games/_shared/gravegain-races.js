@@ -1138,5 +1138,13 @@
     }
   }
 
+  // Let games supply their own weapon mesh on the existing articulated rig.
+  window.GGG_GRAVEGAIN_WEAPON_MOUNT = function (character) {
+    const loadout = loadouts.get(character);
+    if (!loadout) return null;
+    loadout.original.forEach(item => { item.visible = false; });
+    return loadout.right;
+  };
+
   window.GGG_GRAVEGAIN_FIGHTERS = Object.freeze(fighters);
 })();

@@ -173,6 +173,7 @@
         function syncHud() {
             var state = engine.getState();
             if (!state) return;
+            $('mrsSectorLabel').textContent = state.stage.name;
             $('mrsHpText').textContent = Math.max(0, Math.ceil(state.hp)) + ' / ' + state.maxHp;
             $('mrsHpFill').style.width = Math.max(0, Math.min(100, (state.hp / Math.max(1, state.maxHp)) * 100)) + '%';
             $('mrsXpFill').style.width = Math.max(0, Math.min(100, (state.xp / Math.max(1, state.xpToNext)) * 100)) + '%';

@@ -1,5 +1,13 @@
 /* Detailed per-game metadata for /ggg/info/<slug> (game-details.js). */
 window.GIVEGIGSGAMES_DETAILS = {
+  "santa-survivors": {
+    overview: "Santa Survivors is a full Christmas Eve North Pole defense: third-person Babylon.js movement with momentum, jumps, slides, and dashes while auto-firing festive weapons. Cheer gems fuel stocking-stuffer upgrades under aurora skies, candy-cane monuments, and falling snow.",
+    objective: "Keep the Nice List growing through naughty hordes — coal lumps, frost imps, grinchlings, nutcrackers, and minute bosses like King Crackle, The Grinch, and Jack Frost — until dawn.",
+    modes: "Solo endless Christmas Eve survivor runs with seven festive classes.",
+    systems: "Megabonk-style diagonal speed, bunny-hop grace, slide, dash i-frames, orbit/projectile/melee/aura/carol weapons, charm/slow, luck-weighted holiday upgrades (including epic North Star / Holly / Sleigh Turbo), and per-level class passives.",
+    saves: "No persistent meta yet — each Eve starts fresh. Mute Carols toggles the jingle bed.",
+    platform: "Babylon.js WebGL with keyboard/mouse, touch stick + Dash/Jump/Slide, and gamepad support."
+  },
   "nitro-strikers": {
     overview: "Take flight inside the Hyperion Dome in Nitro Strikers—an original, high-velocity 3D arena car-soccer showcase built on Babylon.js and Havok Physics. Chain supersonic wall-to-air passes, directional dodge flips, and mid-air flip resets in pure Soccer Mode, or dive into Battle Mode where every 10 seconds unlocks explosive physics gadgets.",
     objective: "Outscore the rival squad before the 3:00 or 5:00 clock hits 0:00 (with keep-the-ball-up zero-second play and sudden-death Overtime when tied).",

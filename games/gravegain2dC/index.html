@@ -11,6 +11,9 @@
 <div class="mrs-shell">
     <canvas id="mrsCanvas" aria-label="GraveGain2DC MoonRock Survivors arena"></canvas>
 
+    <canvas id="mrsTactical" aria-hidden="true"></canvas>
+    <p id="mrsGraphicsError" class="hidden" role="alert"></p>
+
     <!-- HUD -->
     <div id="mrsHud" class="hidden">
         <div class="mrs-hud-top">
@@ -27,6 +30,7 @@
             </div>
 
             <div class="mrs-hud-center">
+                <div id="mrsSectorLabel" class="mrs-sector-label"></div>
                 <div id="mrsTimerLabel">00:00 / 03:00</div>
                 <div class="mrs-hud-stats">
                     <span>Kills: <b id="mrsKillsLabel">0</b></span>
@@ -140,6 +144,13 @@
 <script src="src/data.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/engine.js"></script>
+<script src="../gravegain2dA/vendor/three.min.js"></script>
+<script src="../_shared/gravegain-kit.js"></script>
+<script src="../_shared/gravegain-races.js"></script>
+<script src="../_shared/gravegain-enemies.js"></script>
+<script src="../_shared/gravegain-enemies-moonrock.js"></script>
+<script src="../_shared/gravegain-weapons.js"></script>
+<script src="../_shared/gravegain-props.js"></script>
 <script src="src/renderer.js"></script>
 <script src="src/ui.js"></script>
 <script src="game.js"></script>

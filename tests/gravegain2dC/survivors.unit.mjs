@@ -16,10 +16,10 @@ function createStorage() {
 // 1. Verify catalog counts & structure
 {
     assert.equal(DATA.HEROES.length, 4, 'Must have 4 playable/recruitable GraveGain heroes');
-    assert.equal(DATA.WEAPONS.length, 8, 'Must have 8 auto-firing weapons');
+    assert.equal(DATA.WEAPONS.length, 12, 'Must have 12 auto-firing weapons');
     assert.equal(DATA.PASSIVES.length, 6, 'Must have 6 passive relics');
-    assert.equal(DATA.EVOLUTIONS.length, 6, 'Must have 6 weapon evolutions');
-    assert.equal(DATA.STAGES.length, 3, 'Must have 3 MoonRock stages');
+    assert.equal(DATA.EVOLUTIONS.length, 10, 'Must have 10 weapon evolutions');
+    assert.equal(DATA.STAGES.length, 6, 'Must have 6 MoonRock stages');
     assert.ok(DATA.ENEMY_TYPES.length >= 10, 'Must have at least 10 enemy archetypes');
     assert.equal(DATA.ARMORY_UPGRADES.length, 10, 'Must have 10 permanent LuckyStarShip Armory upgrades');
     console.log('[PASS] MoonRock Survivors data catalog completeness check');
@@ -101,6 +101,7 @@ function createStorage() {
 
     engine.spawnSupplyPod(state.x, state.y);
     for (let i = 0; i < 80; i++) {
+        if (state.phase === 'levelup') engine.selectUpgrade(0);
         if (state.phase === 'chest') engine.closeChest();
         engine.step(0.05, {});
     }
@@ -152,6 +153,54 @@ function createStorage() {
     assert.equal(meta2.armory.might, 1, 'Purchased Armory rank must persist across engine reloads');
     assert.equal(meta2.gold, preGold - cost, 'Remaining Gold must persist accurately');
     console.log('[PASS] Boss defeat, Extraction Drop-Pod victory, and Armory persistence check');
+}
+
+// Returning players can continue past the former final sector.
+{
+    const storage = createStorage();
+    storage.setItem('gravegain2dC_survivors_v1', JSON.stringify({
+        gold: 350,
+        unlockedStages: ['crater_alpha', 'ley_caverns', 'ash_citadel'],
+        clearedStages: ['crater_alpha', 'ley_caverns', 'ash_citadel']
+    }));
+    const engine = EngineMod.create({ data: DATA, storage });
+    assert.ok(engine.getMeta().unlockedStages.includes('iron_wastes'));
+    assert.ok(!engine.getMeta().unlockedStages.includes('grotto_deep'));
+    assert.equal(engine.getMeta().gold, 350);
+    console.log('[PASS] Legacy campaign progression reaches Ironwake Wastes');
+}
+
+// A new boss warns the player before a strike and a dash clears the impact area.
+{
+    const engine = EngineMod.create({ data: DATA, storage: createStorage() });
+    const state = engine.startRun({ stageId: 'iron_wastes' });
+    state.weapons = {};
+    const boss = engine.spawnEnemy('boss_thane', 300, 0);
+    boss.speed = 0;
+    boss.strikeTimer = 0;
+    engine.step(0.05, {});
+    assert.equal(state.strikes.length, 1);
+    assert.equal(state.hp, state.maxHp);
+    for (let i = 0; i < 23; i++) engine.step(0.05, { moveX: -1, dash: i === 0 });
+    assert.equal(state.strikes.length, 0);
+    assert.equal(state.hp, state.maxHp);
+    console.log('[PASS] Boss attack telegraph and evasion');
+}
+
+// Grimoire runes apply damage only after their visible countdown.
+{
+    const engine = EngineMod.create({ data: DATA, storage: createStorage() });
+    const state = engine.startRun({ stageId: 'crater_alpha' });
+    state.weapons = { rift_grimoire: 1 };
+    const enemy = engine.spawnEnemy('golem', 140, 0);
+    enemy.speed = 0;
+    engine.step(0.05, {});
+    assert.equal(state.strikes.length, 1);
+    assert.equal(enemy.hp, enemy.maxHp);
+    for (let i = 0; i < 14; i++) engine.step(0.05, {});
+    assert.equal(state.strikes.length, 0);
+    assert.ok(enemy.hp < enemy.maxHp);
+    console.log('[PASS] Grimoire delayed area damage');
 }
 
 console.log('All GraveGain2DC: MoonRock Survivors unit tests passed!');

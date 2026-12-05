@@ -12,7 +12,24 @@
         var canvas = document.getElementById('mrsCanvas');
         var audio = AudioMod.create();
         var engine = EngineMod.create({ data: DATA, audio: audio });
-        var renderer = RendererMod.create(canvas);
+        var renderer;
+        var graphicsError = document.getElementById('mrsGraphicsError');
+        try {
+            renderer = RendererMod.create(canvas, document.getElementById('mrsTactical'));
+        } catch (error) {
+            console.error(error);
+            graphicsError.textContent = 'MoonRock Survivors requires WebGL. Enable hardware acceleration and reload to deploy.';
+            graphicsError.classList.remove('hidden');
+            return;
+        }
+        canvas.addEventListener('webglcontextlost', function () {
+            if (engine.getState()?.phase === 'playing') engine.setPaused(true);
+            graphicsError.textContent = 'The 3D graphics context was lost. Waiting for the browser to restore it.';
+            graphicsError.classList.remove('hidden');
+        });
+        canvas.addEventListener('webglcontextrestored', function () {
+            graphicsError.classList.add('hidden');
+        });
 
         var lastPhase = 'menu';
         var keys = Object.create(null);

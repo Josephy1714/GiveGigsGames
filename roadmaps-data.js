@@ -1,5 +1,12 @@
 /* Tailored per-game roadmap proposals for /ggg/roadmap/<slug> (roadmap.js). */
 window.GIVEGIGSGAMES_ROADMAPS = {
+  "santa-survivors": [
+    { title: "Add shrine circles & present chests", text: "Scatter interactive shrines that grant temporary stat bursts and gold chests that roll random items mid-run." },
+    { title: "Stage boss teleporter finale", text: "Spawn a candy-cane portal after the timer that leads to a Naughty King boss fight before the endless swarm." },
+    { title: "Weapon evolution recipes", text: "Let paired upgrades fuse starting weapons into evolved forms (Mega Present, Mistletoe Storm, Sleigh Lance)." },
+    { title: "Meta silver unlocks", text: "Permanent unlock currency for alternate skins, starting tomes, and challenge modifiers." },
+    { title: "Capture featured screenshots", text: "Save class select, mid-swarm action, and Carol Claus showcase shots under games/images/screenshots/." }
+  ],
   "nitro-strikers": [
     { title: "Add local split-screen & WebRTC LAN multiplayer", text: "Support 2-player shared-screen or peer-to-peer WebRTC arena matches alongside the 1v1/2v2/3v3 AI modes." },
     { title: "Add goal replay camera slow-motion playback", text: "Record a rolling 4-second transform buffer so goal celebrations replay the winning shot from the striker's point of view." },

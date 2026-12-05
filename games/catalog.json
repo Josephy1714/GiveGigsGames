@@ -2,6 +2,35 @@
   "version": 1,
   "games": [
     {
+      "slug": "santa-survivors",
+      "title": "Santa Survivors",
+      "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality — ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, or Carol Claus.",
+      "genre": "Rogue-like",
+      "tags": [
+        "3D",
+        "Babylon.js",
+        "Survivor",
+        "Roguelike",
+        "Christmas",
+        "Action",
+        "Offline-friendly"
+      ],
+      "emoji": "🎅",
+      "status": "preview",
+      "entrypoint": "santa-survivors/index.html",
+      "guideEntrypoint": "santa-survivors/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD/Arrows move (diagonals faster); mouse look after click; Space jump/bunny-hop/slide-jump; hold Q/C slide on hills; Shift dash/sprint; E/F dash; P/Esc pause. Touch: move stick + Jump/Slide/Dash. Gamepad: sticks + A jump + B/LT slide + RT sprint + X/RB dash."
+    },
+    {
       "slug": "nitro-strikers",
       "title": "Nitro Strikers",
       "capsule": "images/capsules/nitro-strikers.webp",
@@ -557,10 +586,11 @@
       "slug": "gravegain2dC",
       "title": "GraveGain2DC: MoonRock Survivors",
       "capsule": "images/capsules/gravegain2dC.webp",
-      "description": "Horde-survival squad roguelite in the GraveGain MoonRock universe: recruit up to 3 GraveGain heroes from Cryo-Pods, mine Nitra-Gold & MoonRock ore veins, call Supply Pods, evolve 8 auto-firing weapons, and race the 30s Extraction Drop-Pod.",
+      "description": "3D squad survival across six MoonRock sectors. Rescue GraveGain heroes, draft twelve auto-firing weapons, mine crystals, dodge telegraphed boss strikes, and race to extraction.",
       "genre": "Action",
       "tags": [
         "Action",
+        "3D",
         "Survivors",
         "Roguelike",
         "Bullet Heaven",

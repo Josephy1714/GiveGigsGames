@@ -64,6 +64,12 @@
         }
 
         loadMeta();
+        // Resume the expanded campaign from sectors cleared in older saves.
+        data.STAGES.slice(1).forEach(function (stage) {
+            if (meta.clearedStages.includes(data.STAGES[stage.index - 1].id) && !meta.unlockedStages.includes(stage.id)) {
+                meta.unlockedStages.push(stage.id);
+            }
+        });
 
         var state = null;
         var nextEntityId = 1;
@@ -241,6 +247,10 @@
                 cryoPods: [],
                 supplyPods: [],
                 hazards: [],
+                strikes: [],
+                nextFormationAt: 35,
+                lastWeapon: null,
+                lastAttackAt: -1,
                 beams: [],
                 explosions: [],
                 floatTexts: [],
@@ -287,7 +297,7 @@
                     x: Math.cos(ang) * d,
                     y: Math.sin(ang) * d,
                     radius: 48,
-                    kind: state.stage.index === 1 ? 'spore' : (state.stage.index === 2 ? 'magma' : 'crater')
+                    kind: state.stage.hazard || 'crater'
                 });
             }
         }
@@ -383,6 +393,8 @@
                 elite: !!def.elite,
                 isBoss: !!def.isBoss,
                 chestDrop: !!def.chestDrop || !!def.isBoss,
+                pattern: def.pattern,
+                strikeTimer: 2.5,
                 shootTimer: 1.5 + Math.random() * 1.4,
                 hitFlash: 0,
                 slowTimer: 0,
@@ -838,6 +850,8 @@
             var count = base.count + (isEvolved ? 0 : Math.floor((rank - 1) / 2));
             var range = base.range * (1 + (stats.areaMult - 1) * 0.4);
             var kind = weaponDef.kind;
+            state.lastWeapon = weaponDef.id;
+            state.lastAttackAt = state.elapsed;
 
             if (kind === 'nearest') {
                 var target = getNearestEnemy(range);
@@ -880,6 +894,7 @@
                     state.projectiles.push({
                         id: nextEntityId++,
                         kind: 'boomerang',
+                        weaponId: weaponDef.id,
                         fromPlayer: true,
                         x: state.x,
                         y: state.y,
@@ -913,13 +928,15 @@
                     state.beams.push({ points: pts, color: weaponDef.color, width: isEvolved ? 4 : 2.5, life: 0.2, maxLife: 0.2 });
                     if (audio && audio.playLaser) audio.playLaser();
                 }
-            } else if (kind === 'mortar') {
+            } else if (kind === 'mortar' || kind === 'rune') {
                 for (var mi = 0; mi < count; mi++) {
                     var pool = state.enemies.filter(function (e) { return e.hp > 0 && hypot(e.x - state.x, e.y - state.y) <= range; });
                     var mTarget = pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
                     var tx = mTarget ? mTarget.x : state.x + (Math.random() - 0.5) * 260;
                     var ty = mTarget ? mTarget.y : state.y + (Math.random() - 0.5) * 260;
-                    spawnExplosion(tx, ty, base.area * stats.areaMult * (1 + (rank - 1) * 0.08), damage, weaponDef.color, true);
+                    var radius = base.area * stats.areaMult * (1 + (rank - 1) * 0.08);
+                    if (kind === 'rune') queueStrike(tx, ty, radius, damage, weaponDef.color, true, 0.65 + mi * 0.16);
+                    else spawnExplosion(tx, ty, radius, damage, weaponDef.color, true);
                 }
             } else if (kind === 'cone') {
                 var fTarget = getNearestEnemy(range);
@@ -929,7 +946,7 @@
                     var fa = fAng + fSpread;
                     state.projectiles.push({
                         id: nextEntityId++,
-                        kind: 'frost',
+                        kind: weaponDef.id === 'frost_lances' ? 'frost' : 'bullet',
                         fromPlayer: true,
                         x: state.x,
                         y: state.y,
@@ -939,7 +956,7 @@
                         pierce: base.pierce,
                         radius: 6 * stats.areaMult,
                         color: weaponDef.color,
-                        slow: 2.0,
+                        slow: weaponDef.id === 'frost_lances' ? 2.0 : 0,
                         ttl: range / base.speed,
                         hitIds: []
                     });
@@ -1002,6 +1019,60 @@
             }
         }
 
+        function queueStrike(x, y, radius, damage, color, friendly, delay, source) {
+            state.strikes.push({ x: x, y: y, radius: radius, damage: damage, color: color,
+                friendly: friendly, time: delay, duration: delay, source: source });
+        }
+
+        function updateStrikes(dt) {
+            for (var i = state.strikes.length - 1; i >= 0; i--) {
+                var strike = state.strikes[i];
+                if (strike.source && strike.source.hp <= 0) {
+                    state.strikes.splice(i, 1);
+                    continue;
+                }
+                strike.time -= dt;
+                if (strike.time > 0) continue;
+                state.strikes.splice(i, 1);
+                spawnExplosion(strike.x, strike.y, strike.radius, strike.damage, strike.color, strike.friendly);
+                if (!strike.friendly && hypot(state.x - strike.x, state.y - strike.y) <= strike.radius + 12) {
+                    damagePlayer(strike.damage);
+                }
+            }
+        }
+
+        function scheduleBossAttack(enemy) {
+            var enraged = enemy.hp <= enemy.maxHp * 0.5;
+            var angle = Math.atan2(state.y - enemy.y, state.x - enemy.x);
+            var radius = enraged ? 86 : 68;
+            var color = '#ff605b';
+            enemy.strikeTimer = enraged ? 3.4 : 5.4;
+            queueStrike(state.x, state.y, radius, enemy.damage, color, false, 1.05, enemy);
+            if (enemy.pattern === 'pincer' && !enraged) return;
+
+            var count = enemy.pattern === 'pincer' ? 2 : (enraged ? 6 : 4);
+            for (var i = 0; i < count; i++) {
+                var theta = angle + Math.PI * 2 * i / count;
+                var distance = enemy.pattern === 'crucible' ? 130 + (i % 2) * 65 : 135;
+                queueStrike(state.x + Math.cos(theta) * distance, state.y + Math.sin(theta) * distance,
+                    radius * 0.82, enemy.damage, color, false, 1.15 + i * 0.09, enemy);
+            }
+        }
+
+        function spawnFormation() {
+            var stage = state.stage;
+            var ring = stage.formation === 'ring';
+            var bearing = Math.random() * Math.PI * 2;
+            var count = Math.min(8 + stage.index, 240 - state.enemies.length);
+            if (count <= 0) return;
+            var troops = stage.nativeEnemies || ['charger', 'swarmer'];
+            for (var i = 0; i < count; i++) {
+                var angle = bearing + (ring ? Math.PI * 2 * i / count : (i % 2) * Math.PI + Math.floor(i / 2) * 0.11);
+                spawnEnemy(troops[i % troops.length], state.x + Math.cos(angle) * 475, state.y + Math.sin(angle) * 475);
+            }
+            if (state.bannerTimer <= 0) setBanner(ring ? 'ENCIRCLEMENT INCOMING' : 'PINCER WAVE INCOMING', 2.4);
+        }
+
         function step(dt, input) {
             if (!state || state.phase !== 'playing') return;
             dt = clamp(dt || 0.016, 0.001, 0.05);
@@ -1030,8 +1101,8 @@
             var mLen = hypot(mx, my);
             if (mLen > 1) { mx /= mLen; my /= mLen; }
             if (mLen > 0.15) {
-                state.facingX = mx / (mLen || 1);
-                state.facingY = my / (mLen || 1);
+                state.facingX = mx / Math.min(mLen, 1);
+                state.facingY = my / Math.min(mLen, 1);
             }
             if (typeof input.aimX === 'number' && typeof input.aimY === 'number') {
                 state.aimBiasX = input.aimX;
@@ -1040,7 +1111,15 @@
             if (input.dash) triggerDash();
             if (input.ultimate) triggerUltimate();
 
-            var spd = state.squad[0].baseSpeed * stats.moveSpeedMult * (state.dashActiveTimer > 0 ? 2.85 : 1.0);
+            var hazard = state.hazards.find(function (zone) {
+                return zone.kind !== 'crater' && hypot(state.x - zone.x, state.y - zone.y) < zone.radius;
+            });
+            var hazardSpeed = hazard && hazard.kind === 'spore' && state.dashActiveTimer <= 0 ? 0.62 : 1;
+            if (hazard && hazard.kind === 'magma') damagePlayer(12);
+            if (hazard && hazard.kind === 'void' && state.elapsed % 3 < 0.65) damagePlayer(18);
+            if (state.phase === 'defeat') return;
+
+            var spd = hazardSpeed * state.squad[0].baseSpeed * stats.moveSpeedMult * (state.dashActiveTimer > 0 ? 2.85 : 1.0);
             var moveDirX = mLen > 0.1 ? mx : (state.dashActiveTimer > 0 ? state.facingX : 0);
             var moveDirY = mLen > 0.1 ? my : (state.dashActiveTimer > 0 ? state.facingY : 0);
             state.vx = moveDirX * spd;
@@ -1054,6 +1133,13 @@
             for (var dg = state.dashGhosts.length - 1; dg >= 0; dg--) {
                 state.dashGhosts[dg].life -= dt;
                 if (state.dashGhosts[dg].life <= 0) state.dashGhosts.splice(dg, 1);
+            }
+
+            updateStrikes(dt);
+            if (state.phase === 'defeat') return;
+            if (state.stage.formation && state.elapsed >= state.nextFormationAt) {
+                state.nextFormationAt += 35;
+                spawnFormation();
             }
 
             // Timed world events: Ore Veins, Cryo-Pods, Supply Pods, Mini-bosses, Final Boss
@@ -1085,12 +1171,12 @@
 
             // Enemy wave spawning
             var spawnRate = clamp(1.2 + state.elapsed * 0.045 + state.stage.index * 0.5, 1.2, 8.5);
-            state.spawnAccum += spawnRate * dt;
+            state.spawnAccum = Math.min(2, state.spawnAccum + spawnRate * dt);
             if (state.enemies.length < 240) {
                 var unlocked = data.ENEMY_TYPES.filter(function (e) {
-                    return !e.isBoss && !e.elite && (e.unlockSec || 0) <= state.elapsed;
+                    return !e.isBoss && !e.elite && (e.unlockSec || 0) <= state.elapsed && (e.stageMin || 0) <= state.stage.index;
                 });
-                while (state.spawnAccum >= 1) {
+                while (state.spawnAccum >= 1 && state.enemies.length < 240 && unlocked.length) {
                     state.spawnAccum -= 1;
                     var eDef = unlocked[Math.floor(Math.random() * unlocked.length)] || unlocked[0];
                     var sa = Math.random() * Math.PI * 2;
@@ -1180,6 +1266,11 @@
                 var eSpd = e.speed * (e.slowTimer > 0 ? 0.55 : 1.0);
                 e.x += (dx / dist) * eSpd * dt;
                 e.y += (dy / dist) * eSpd * dt;
+
+                if (e.pattern && !state.endlessMode) {
+                    e.strikeTimer -= dt;
+                    if (e.strikeTimer <= 0 && dist < 470) scheduleBossAttack(e);
+                }
 
                 if (e.ranged && dist < 320 && dist > 90) {
                     e.shootTimer -= dt;
