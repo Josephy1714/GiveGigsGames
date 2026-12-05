@@ -483,3 +483,194 @@ html, body {
 .mrs-hud-center, .mrs-hud-bars {
     backdrop-filter: blur(7px);
 }
+
+.mrs-hangar-extras {
+    display: grid;
+    gap: 10px;
+    margin: 8px 0 14px;
+    padding: 12px;
+    border: 1px solid var(--mrs-border);
+    border-radius: 10px;
+    background: rgba(8, 14, 26, 0.72);
+}
+
+.mrs-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.8rem;
+    color: var(--mrs-muted);
+}
+
+.mrs-field select {
+    min-height: 42px;
+    border-radius: 8px;
+    border: 1px solid var(--mrs-border);
+    background: #0f172a;
+    color: var(--mrs-text);
+    padding: 8px 10px;
+}
+
+.mrs-settings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    font-size: 0.78rem;
+}
+
+.mrs-settings label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+}
+
+.mrs-tip {
+    margin: 0;
+    color: #bae6fd;
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+.mrs-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.mrs-badge {
+    font-size: 0.65rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    border-radius: 999px;
+    padding: 2px 8px;
+    color: #cbd5e1;
+}
+
+.mrs-boss-bar {
+    position: absolute;
+    top: 78px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(520px, 70%);
+    z-index: 12;
+    pointer-events: none;
+}
+
+.mrs-boss-label {
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    margin-bottom: 4px;
+    text-align: center;
+    color: #fda4af;
+}
+
+.mrs-boss-fill {
+    background: linear-gradient(90deg, #fb7185, #f43f5e);
+}
+
+.mrs-hazard-legend {
+    position: absolute;
+    top: 112px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 11;
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #94a3b8;
+    pointer-events: none;
+}
+
+.mrs-fps, .mrs-combo {
+    position: absolute;
+    z-index: 12;
+    font-size: 0.72rem;
+    font-weight: 700;
+    pointer-events: none;
+}
+
+.mrs-fps { top: 12px; left: 12px; color: #94a3b8; }
+.mrs-combo { top: 140px; right: 16px; color: #fde047; }
+
+.mrs-codex-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.mrs-codex-body {
+    max-height: 360px;
+    overflow: auto;
+    display: grid;
+    gap: 6px;
+}
+
+.mrs-codex-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+    font-size: 0.85rem;
+}
+
+.mrs-hp-fill.is-critical {
+    animation: mrs-hp-pulse 0.7s ease-in-out infinite;
+}
+
+@keyframes mrs-hp-pulse {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.35); }
+}
+
+.mrs-shell.is-colorblind {
+    --mrs-accent: #38bdf8;
+    --mrs-gold: #fde047;
+    --mrs-green: #22d3ee;
+    --mrs-red: #fb7185;
+}
+
+.mrs-shell.is-large-ui {
+    font-size: 1.08rem;
+}
+
+.mrs-shell.is-large-ui .mrs-touch-btn {
+    width: 68px;
+    height: 68px;
+}
+
+.mrs-shell.is-reduced-flash .mrs-banner {
+    animation: none;
+}
+
+.mrs-btn-primary:focus-visible,
+.mrs-btn-secondary:focus-visible,
+.mrs-card:focus-visible,
+.mrs-draft-card:focus-visible,
+.mrs-armory-item:focus-visible,
+.mrs-touch-btn:focus-visible,
+.mrs-field select:focus-visible {
+    outline: 2px solid #fde047;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mrs-hp-fill.is-critical,
+    .mrs-banner {
+        animation: none !important;
+    }
+}
+
+.mrs-grid {
+    max-height: 280px;
+    overflow: auto;
+}
+
+.mrs-touch-btn {
+    min-width: 46px;
+    min-height: 46px;
+}

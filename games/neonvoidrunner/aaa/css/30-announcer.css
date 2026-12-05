@@ -1,0 +1,38 @@
+/* Neon Void Runner AAA — announcer + combo */
+#nvrAaaAnnouncer{
+  position:absolute;left:50%;top:18%;transform:translate(-50%,-12px);z-index:50;
+  text-align:center;opacity:0;pointer-events:none;transition:opacity .15s ease,transform .15s ease;
+}
+#nvrAaaAnnouncer.on{opacity:1;transform:translate(-50%,0)}
+#nvrAaaAnnouncer .nvr-announce-main{
+  font-family:Orbitron,system-ui,sans-serif;font-weight:900;font-size:clamp(1.1rem,3vw,1.7rem);
+  letter-spacing:.12em;color:#fff;text-shadow:0 0 16px rgba(255,23,68,.7);
+}
+#nvrAaaAnnouncer .nvr-announce-sub{
+  margin-top:4px;font-family:Orbitron,system-ui,sans-serif;font-size:.72rem;letter-spacing:.16em;color:#00f5ff;
+}
+#nvrAaaCombo{
+  position:absolute;right:14px;top:42%;z-index:48;opacity:0;pointer-events:none;
+  min-width:74px;text-align:right;transition:opacity .2s ease;
+}
+#nvrAaaCombo.on{opacity:1}
+#nvrAaaCombo .nvr-combo-n{
+  font-family:Orbitron,system-ui,sans-serif;font-weight:800;font-size:1.1rem;color:#fde047;
+}
+#nvrAaaCombo .nvr-combo-bar{height:4px;background:rgba(255,255,255,.15);border-radius:2px;margin-top:4px;overflow:hidden}
+#nvrAaaCombo .nvr-combo-fill{height:100%;width:0;background:linear-gradient(90deg,#ff1744,#00f5ff)}
+#nvrAaaHitmarker{
+  position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;z-index:49;
+  opacity:0;pointer-events:none;
+}
+#nvrAaaHitmarker.on{animation:nvr-hitmark .28s ease-out 1}
+#nvrAaaHitmarker span{position:absolute;width:8px;height:2px;background:#e2e8f0}
+#nvrAaaHitmarker span:nth-child(1){left:0;top:0;transform:rotate(45deg)}
+#nvrAaaHitmarker span:nth-child(2){right:0;top:0;transform:rotate(-45deg)}
+#nvrAaaHitmarker span:nth-child(3){left:0;bottom:0;transform:rotate(-45deg)}
+#nvrAaaHitmarker span:nth-child(4){right:0;bottom:0;transform:rotate(45deg)}
+#nvrAaaHitmarker.crit span{background:#fde047}
+@keyframes nvr-hitmark{0%{opacity:1;transform:scale(.7)}100%{opacity:0;transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce){
+  #nvrAaaAnnouncer,#nvrAaaHitmarker{transition:none;animation:none}
+}

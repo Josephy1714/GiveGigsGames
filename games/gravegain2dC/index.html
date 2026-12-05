@@ -45,7 +45,14 @@
             </div>
         </div>
 
-        <div id="mrsBanner" class="mrs-banner hidden"></div>
+        <div id="mrsBanner" class="mrs-banner hidden" role="status" aria-live="polite"></div>
+        <div id="mrsBossBar" class="mrs-boss-bar hidden" aria-hidden="true">
+            <div class="mrs-boss-label" id="mrsBossLabel">BOSS</div>
+            <div class="mrs-bar-track"><div id="mrsBossFill" class="mrs-bar-fill mrs-boss-fill" style="width:100%"></div></div>
+        </div>
+        <div id="mrsHazardLegend" class="mrs-hazard-legend hidden"></div>
+        <div id="mrsFpsMeter" class="mrs-fps hidden" aria-hidden="true">FPS --</div>
+        <div id="mrsComboMeter" class="mrs-combo hidden">COMBO 0</div>
 
         <div class="mrs-hud-bottom">
             <div id="mrsGearList" class="mrs-gear-list"></div>
@@ -89,12 +96,42 @@
             <div class="mrs-section-title">3. LuckyStarShip Permanent Armory</div>
             <div id="mrsArmoryGrid" class="mrs-grid"></div>
 
+            <div class="mrs-section-title">4. Challenge Ops &amp; Settings</div>
+            <div class="mrs-hangar-extras">
+                <label class="mrs-field">
+                    <span>Challenge</span>
+                    <select id="mrsChallengeSelect" aria-label="Select challenge modifier"></select>
+                </label>
+                <div id="mrsSettingsPanel" class="mrs-settings" role="group" aria-label="Accessibility settings">
+                    <label><input type="checkbox" id="mrsOptReducedFlash"> Reduced flash</label>
+                    <label><input type="checkbox" id="mrsOptColorblind"> Colorblind HUD</label>
+                    <label><input type="checkbox" id="mrsOptLargeUi"> Large UI</label>
+                    <label><input type="checkbox" id="mrsOptDamageNumbers" checked> Damage numbers</label>
+                    <label><input type="checkbox" id="mrsOptFps"> FPS meter</label>
+                    <label><input type="checkbox" id="mrsOptAutoPause" checked> Pause on blur</label>
+                </div>
+                <p id="mrsTipLine" class="mrs-tip" role="status" aria-live="polite"></p>
+                <p class="mrs-card-sub">Improvements loaded: <b id="mrsImprovementCount">1000</b> • <button type="button" id="mrsCodexBtn" class="mrs-btn-secondary">Codex</button></p>
+            </div>
+
             <div class="mrs-actions-row">
                 <div class="mrs-card-sub" style="margin:0">
                     Controls: <b>WASD / Arrows / Gamepad / Touch</b> to move &amp; mine ores • <b>Space</b> Phase-Dash • <b>E</b> Squad Ultimate • Weapons auto-fire!
                 </div>
                 <button id="mrsDeployBtn" type="button" class="mrs-btn-primary">DROP TO MOONROCK</button>
             </div>
+        </div>
+    </div>
+
+    <div id="mrsCodexModal" class="mrs-modal hidden" role="dialog" aria-label="MoonRock Codex">
+        <div class="mrs-modal-card" style="max-width:720px">
+            <h2 style="margin:0 0 8px;color:#38bdf8">MOONROCK CODEX</h2>
+            <div class="mrs-codex-tabs">
+                <button type="button" class="mrs-btn-secondary" id="mrsCodexBestiaryBtn">Bestiary</button>
+                <button type="button" class="mrs-btn-secondary" id="mrsCodexArsenalBtn">Arsenal</button>
+                <button type="button" class="mrs-btn-secondary" id="mrsCodexCloseBtn">Close</button>
+            </div>
+            <div id="mrsCodexBody" class="mrs-codex-body"></div>
         </div>
     </div>
 
@@ -141,6 +178,7 @@
 </div>
 
 <script src="../_shared/game-select.js" defer></script>
+<script src="src/expansion.js"></script>
 <script src="src/data.js"></script>
 <script src="src/audio.js"></script>
 <script src="src/engine.js"></script>

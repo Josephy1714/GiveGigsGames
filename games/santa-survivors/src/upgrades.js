@@ -16,9 +16,15 @@ const POOL = [
   { id: 'holly', title: 'Holly Barricade', desc: '+8% armor & +10 HP — prickly defense', rarity: 'epic', player: 'armor', value: 0.08, alsoHp: 10 },
   { id: 'star', title: 'North Star Aim', desc: '+10% crit & +10% damage — guided by light', rarity: 'epic', stat: 'crit', value: 0.1, alsoDamage: 0.1 },
   { id: 'sleigh', title: 'Sleigh Turbo', desc: '+18% move speed — midnight express', rarity: 'epic', player: 'speed', value: 0.18 },
+  { id: 'pierce', title: 'Icicle Pierce', desc: '+1 projectile pierce — straight through naughty lists', rarity: 'rare', stat: 'pierce', value: 1 },
+  { id: 'blizzard', title: 'Blizzard Nova', desc: '+22% area & +25% effect duration — arctic encore', rarity: 'legendary', stat: 'area', value: 0.22, alsoDuration: 0.25 },
+  { id: 'giftrain', title: 'Gift Rain', desc: '+2 projectiles / orbit — aerial bombardment', rarity: 'legendary', stat: 'projectiles', value: 2 },
+  { id: 'coalfurnace', title: 'Coal Furnace', desc: '+25% damage — burn the wish list', rarity: 'epic', stat: 'damage', value: 0.25 },
+  { id: 'cheeravalanche', title: 'Cheer Avalanche', desc: '+28% pickup range & +18% luck — snowball riches', rarity: 'legendary', player: 'pickup', value: 0.28, alsoLuck: 0.18 },
+  { id: 'wax', title: 'Slide Wax', desc: '+14% move speed & +12% jump — rooftop parkour', rarity: 'epic', player: 'speed', value: 0.14, alsoJump: 0.12 },
 ];
 
-const RARITY_WEIGHT = { common: 1, rare: 0.42, epic: 0.16 };
+const RARITY_WEIGHT = { common: 1, rare: 0.42, epic: 0.16, legendary: 0.06 };
 
 export function rollOffers(count, luck = 1) {
   const offers = [];
@@ -48,6 +54,7 @@ function weightedPick(luck) {
 }
 
 export function rarityColor(r) {
+  if (r === 'legendary') return '#ff7ad9';
   if (r === 'rare') return '#5ec8ff';
   if (r === 'epic') return '#f0d060';
   return '#d7e6f5';

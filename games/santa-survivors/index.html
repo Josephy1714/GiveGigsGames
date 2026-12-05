@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0b1a2a">
-  <meta name="description" content="Santa Survivors — defend Christmas Eve in a 3D Megabonk-style survivor. Smooth Babylon.js movement, auto weapons, and seven festive classes.">
+  <meta name="description" content="Santa Survivors — defend Christmas Eve in a 3D Megabonk-style survivor. Smooth Babylon.js movement, auto weapons, and eight festive classes.">
   <title>Santa Survivors — Christmas Eve</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -40,7 +40,7 @@
         <button type="button" id="start-btn" class="btn primary">Save Christmas</button>
         <button type="button" id="mute-btn" class="btn ghost">Mute Carols</button>
       </div>
-      <p class="controls-hint">WASD move (diagonals faster) · Mouse look · Space jump · Hold Q slide · Shift dash/sprint · E/F dash · P/Esc pause</p>
+      <p class="controls-hint">WASD move (diagonals faster) · Move mouse or swipe arena to look · Space jump · Hold Q slide · Shift dash/sprint · E/F dash · P/Esc pause</p>
     </div>
   </section>
 
@@ -49,10 +49,16 @@
       <div class="pill fest" id="class-label">Santa</div>
       <div class="pill" id="level-text">Nice Lv 1</div>
       <div class="pill" id="timer-text">Eve 0:00</div>
+      <div class="pill carol" id="carol-text">Carol</div>
     </div>
     <div class="top-right">
       <div class="pill">Nice List <b id="kills-text">0</b></div>
       <div class="pill" id="speed-text">0 u/s</div>
+      <div class="pill streak" id="streak-text">—</div>
+    </div>
+    <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+      <div class="boss-label" id="boss-name">BOSS</div>
+      <div class="boss-track"><div id="boss-bar"></div></div>
     </div>
     <div class="bars">
       <div class="bar-wrap hp"><div id="hp-bar"></div><span id="hp-text">100 / 100</span></div>

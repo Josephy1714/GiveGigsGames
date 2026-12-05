@@ -40,6 +40,11 @@ function createNeonClock() {
             let steps = 0;
             while (accumulator + 0.00001 >= step && steps < 5 && isActive()) {
                 accumulator -= step;
+                // NVR+13 hitstop micro-freeze — skip sim ticks while frozen
+                if (typeof player !== 'undefined' && player.hitstop > 0) {
+                    player.hitstop = Math.max(0, player.hitstop - step / 1000);
+                    break;
+                }
                 updateStep();
                 steps++;
             }
@@ -141,9 +146,46 @@ function jumpMult() { return 1 + statLvl('jump') * 0.05; }
 let speed = 4; // legacy multiplier metric displayed/tracked alongside m/s
 let animationId = null;
 let reducedMotion = false;
-try {
-    reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-} catch (_) {}
+// NVR2+08 reduced-motion: OS default + persisted pause toggle
+(function nvrInitReducedMotion() {
+    try {
+        const stored = localStorage.getItem('neonVoidRunnerReducedMotion');
+        if (stored === '1') reducedMotion = true;
+        else if (stored === '0') reducedMotion = false;
+        else reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+        try {
+            reducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        } catch (_2) {}
+    }
+    try {
+        window.NeonVoidAAA && window.NeonVoidAAA.emit('a11y', { reducedMotion });
+    } catch (_) {}
+})();
+
+function nvrSyncPauseMotionBtn() {
+    const motionBtn = document.getElementById('nvr-pause-motion-btn');
+    if (!motionBtn) return;
+    motionBtn.textContent = reducedMotion ? 'Reduced Motion: ON' : 'Reduced Motion: OFF';
+    motionBtn.classList.toggle('is-on', reducedMotion);
+}
+
+function setNvrReducedMotion(on, persist) {
+    reducedMotion = !!on;
+    if (persist !== false) {
+        try { localStorage.setItem('neonVoidRunnerReducedMotion', reducedMotion ? '1' : '0'); } catch (_) {}
+    }
+    try { document.documentElement.toggleAttribute('data-nvr-reduced-motion', reducedMotion); } catch (_) {}
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('a11y', { reducedMotion }); } catch (_) {}
+    nvrSyncPauseMotionBtn();
+}
+
+function nvrHasStoredMotionPref() {
+    try {
+        const s = localStorage.getItem('neonVoidRunnerReducedMotion');
+        return s === '0' || s === '1';
+    } catch (_) { return false; }
+}
 
 if (highScoreEl) highScoreEl.textContent = highScore + 'm';
 
@@ -278,8 +320,73 @@ const player = {
     animFovPunch: 0,
     animHitFlash: 0,
     droneKick: 0,
-    color: '#00f5ff'
+    color: '#00f5ff',
+    // NVR+01 assist + meta feel flags
+    assist: false,
+    hitstop: 0,
+    grazeStreak: 0,
+    chainCount: 0,
+    chainTimer: 0,
+    chainLast: '',
+    focusHeldTouch: false,
+    runKills: 0,
+    runShards: 0,
+    runBiomes: null,
+    perfectLands: 0,
+    // NVRBIG+016–022 big-polish runtime fields
+    wallClimbStamina: 100,
+    heatSprint: 0,
+    stylePoints: 0,
+    pistolKillStreak: 0,
+    slideCancelReady: 0,
+    lockOnSticky: 0,
+    hipfireBloom: 0,
+    parryWindow: 0,
+    magmaHeat: 0,
+    zipBeamTimer: 0,
+    magnetPull: 0,
+    springChain: 0,
+    overchargeShots: 0,
+    vaultRedirect: 0,
+    nvrBigPrevMove: 'run'
 };
+
+// NVRBIG+000 bridge — fail-open hooks for aaa/polish/100-big.js
+function nvrBigHook(name, payload) {
+    try {
+        const H = window.__nvrBigHooks;
+        if (H && typeof H[name] === 'function') return H[name](payload);
+    } catch (_) { /* garnish */ }
+}
+
+// NVR+02 meta progression / ghost / achievements
+let assistMode = !!(function () {
+    try { return localStorage.getItem('neonVoidRunnerAssist') === '1'; } catch (_) { return false; }
+})();
+player.assist = assistMode;
+let lifetimeMeters = neonReadRecord('neonVoidRunnerLifetimeMeters');
+let ghostBestSamples = [];
+try {
+    ghostBestSamples = JSON.parse(localStorage.getItem('neonVoidRunnerGhost') || '[]');
+    if (!Array.isArray(ghostBestSamples)) ghostBestSamples = [];
+} catch (_) { ghostBestSamples = []; }
+let ghostRunSamples = [];
+let ghostLastSampleZ = -999;
+let ghostMesh = null; // NVR2+03 3D ghost silhouette
+let ghostTrailMeshes = [];
+let nvrMusicOn = false;
+let nvrMusicBiome = '';
+let nvrMusicDucked = false;
+let droneThreat = 0; // NVR2+04 combat telegraph intensity 0..1
+let lastShareDataUrl = '';
+let runTimeSec = 0;
+let nvrDailyBiome = 'roof';
+let lastAtmosphereBiome = null;
+let barrelHintTimer = 0;
+let achievements = {};
+try {
+    achievements = JSON.parse(localStorage.getItem('neonVoidRunnerAchievements') || '{}') || {};
+} catch (_) { achievements = {}; }
 
 // Combat pools (player shots, enemy shots, live drones)
 let playerBullets = [];
@@ -287,6 +394,7 @@ let enemyBullets = [];
 let priorityEnemy = null;
 let manualTarget = null;
 let blastWarning = 0;
+let enemyShotWarn = 0; // NVR2+10 enemy shot telegraph ring decay
 let blastLight = null;
 let blastLightTime = 0;
 const blastRings = [];
@@ -456,10 +564,30 @@ let noiseBuffer = null;
 let muted = false;
 function setMuted(m) {
     muted = !!m;
+    document.querySelectorAll('.nvr-chrome-btn.nvr-mute').forEach((btn) => {
+        btn.textContent = muted ? '🔇' : '🔊';
+        btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    });
+    // NVR2+01 sync FourWeirdMusic mute
+    try {
+        const M = window.FourWeirdMusic || window.FourweirdMusic;
+        if (M && typeof M.setMuted === 'function') M.setMuted(muted);
+        // NVR2+02 resume adaptive music when unmuted mid-run
+        if (!muted && gameState === 'playing' && !nvrMusicDucked) startNvrMusic(routeBiome);
+    } catch (_) {}
     return muted;
 }
 function toggleMute() {
     return setMuted(!muted);
+}
+function setAssist(on) {
+    assistMode = !!on;
+    player.assist = assistMode;
+    try { localStorage.setItem('neonVoidRunnerAssist', assistMode ? '1' : '0'); } catch (_) {}
+    return assistMode;
+}
+function nvrAnnounce(label, sub, color) {
+    addTrickCallout(label || 'ANNOUNCE', sub || '', color || '#00f5ff');
 }
 function initAudio() {
     const Audio = window.AudioContext || window.webkitAudioContext;
@@ -522,13 +650,15 @@ function playNoiseBurst(duration, filterFreq, q, volume, filterType = 'bandpass'
     } catch (_) {}
 }
 
+// NVR+03 biome-pitched footsteps
 function sfxStep(isWall) {
+    const biomePitch = ({ ice: 1.25, magma: 0.82, subway: 0.78, orbital: 1.18, garden: 1.08, garage: 0.9, subway: 0.88 }[routeBiome] || 1);
     if (isWall) {
-        playNoiseBurst(0.045, 920 + Math.random() * 220, 2.2, 0.07);
-        playSound(190, 0.045, 'triangle', 0.04, 110);
+        playNoiseBurst(0.045, (920 + Math.random() * 220) * biomePitch, 2.2, 0.07);
+        playSound(190 * biomePitch, 0.045, 'triangle', 0.04, 110 * biomePitch);
     } else {
-        playNoiseBurst(0.04, 420 + Math.random() * 140, 1.4, 0.055, 'lowpass');
-        playSound(110 + Math.random() * 20, 0.04, 'sine', 0.04, 55);
+        playNoiseBurst(0.04, (420 + Math.random() * 140) * biomePitch, 1.4, 0.055, 'lowpass');
+        playSound((110 + Math.random() * 20) * biomePitch, 0.04, 'sine', 0.04, 55 * biomePitch);
     }
 }
 function sfxJump() {
@@ -1285,6 +1415,14 @@ function buildSharedMaterials() {
     mats.gunup = new B.StandardMaterial('matGunUp', scene);
     mats.gunup.diffuseColor = new B.Color3(1.0, 0.78, 0.2);
     mats.gunup.emissiveColor = new B.Color3(0.95, 0.62, 0.08);
+
+    // NVR2+02 ghost runner material
+    mats.ghost = new B.StandardMaterial('matGhost', scene);
+    mats.ghost.diffuseColor = new B.Color3(1.0, 0.9, 0.35);
+    mats.ghost.emissiveColor = new B.Color3(0.75, 0.55, 0.08);
+    mats.ghost.alpha = 0.38;
+    mats.ghost.transparencyMode = B.Material.MATERIAL_ALPHABLEND;
+    mats.ghost.backFaceCulling = false;
     gfxBuildPackLayers();
 }
 
@@ -1835,11 +1973,278 @@ function initBabylon() {
         buildSharedMaterials();
         buildFirstPersonLimbs();
         buildSkyAndCity();
+        buildGhostRunner(); // NVR2+03
         syncCanvasSizes();
         return true;
     } catch (err) {
         console.error('Babylon initialization error:', err);
         return false;
+    }
+}
+
+// NVR2+03 translucent ghost runner + trail pucks along personal-best samples
+function buildGhostRunner() {
+    if (!scene || !B || ghostMesh) return;
+    try {
+        const root = new B.TransformNode('nvrGhostRoot', scene);
+        const torso = B.MeshBuilder.CreateBox('nvrGhostTorso', { width: 0.42, height: 0.72, depth: 0.28 }, scene);
+        torso.parent = root;
+        torso.position.y = 0.95;
+        torso.material = mats.ghost;
+        torso.isPickable = false;
+        const head = B.MeshBuilder.CreateSphere('nvrGhostHead', { diameter: 0.34, segments: 8 }, scene);
+        head.parent = root;
+        head.position.y = 1.48;
+        head.material = mats.ghost;
+        head.isPickable = false;
+        ghostMesh = root;
+        ghostMesh.isVisible = false;
+        if (glowLayer) {
+            glowLayer.addIncludedOnlyMesh(torso);
+            glowLayer.addIncludedOnlyMesh(head);
+        }
+        for (let i = 0; i < 5; i++) {
+            const puck = B.MeshBuilder.CreateSphere('nvrGhostTrail' + i, { diameter: 0.22, segments: 6 }, scene);
+            puck.material = mats.ghost;
+            puck.isPickable = false;
+            puck.isVisible = false;
+            ghostTrailMeshes.push(puck);
+        }
+    } catch (_) {
+        ghostMesh = null;
+        ghostTrailMeshes = [];
+    }
+}
+
+function updateGhostRunner() {
+    if (!ghostMesh || gameState !== 'playing' || ghostBestSamples.length < 4) {
+        if (ghostMesh) ghostMesh.setEnabled(false);
+        for (const p of ghostTrailMeshes) p.isVisible = false;
+        return;
+    }
+    let best = null;
+    let bestDz = 48;
+    const ahead = [];
+    for (const s of ghostBestSamples) {
+        const dz = s.z - player.z;
+        if (dz > 0.8 && dz < 48) {
+            ahead.push(s);
+            if (dz < bestDz) { bestDz = dz; best = s; }
+        }
+    }
+    if (!best) {
+        ghostMesh.setEnabled(false);
+        for (const p of ghostTrailMeshes) p.isVisible = false;
+        return;
+    }
+    const wx = getPathCenterAt(best.z) + (best.x - totalTrackWidth * 0.5 + player.width * 0.5);
+    const plat = findSupportingPlatform(wx, best.z, currentRoofY + 20, currentRoofY - 20);
+    const roofY = plat ? plat.yTop : currentRoofY;
+    ghostMesh.setEnabled(!reducedMotion);
+    ghostMesh.position.set(wx, roofY, best.z);
+    ghostMesh.rotation.y = getPathYawAt(best.z);
+    // NVR2+16 skip ghost trail pucks on reduced/minimal perf tiers
+    ahead.sort((a, b) => a.z - b.z);
+    const trailCap = perfTier >= 2 ? 0 : (perfTier === 1 ? 2 : ghostTrailMeshes.length);
+    for (let i = 0; i < ghostTrailMeshes.length; i++) {
+        const s = ahead[i + 1];
+        const puck = ghostTrailMeshes[i];
+        if (!s || reducedMotion || i >= trailCap) { puck.isVisible = false; continue; }
+        const px = getPathCenterAt(s.z) + (s.x - totalTrackWidth * 0.5 + player.width * 0.5);
+        puck.isVisible = true;
+        puck.position.set(px, roofY + 0.35 + i * 0.05, s.z);
+    }
+}
+
+function nvrMusicApi() {
+    return window.FourWeirdMusic || window.FourweirdMusic || null;
+}
+
+// NVR2+05 procedural skyline pulse song for FourWeirdMusic
+function buildNvrSong(biome) {
+    const bpm = ({ magma: 136, ice: 118, subway: 142, subway: 124, orbital: 140, alley: 132 }[biome] || 128);
+    const root = ({ magma: 45, ice: 57, abyss: 40, garden: 52, orbital: 60 }[biome] || 48);
+    const notesA = [];
+    const notesB = [];
+    for (let i = 0; i < 16; i++) {
+        notesA.push({ t: i * 0.5, n: root + (i % 4 === 0 ? 0 : i % 4 === 2 ? 7 : 3), d: 0.45, v: 0.35 });
+        if (i % 2 === 0) notesB.push({ t: i * 0.5 + 0.25, n: root + 12 + (i % 3) * 2, d: 0.2, v: 0.22 });
+    }
+    return {
+        v: 1,
+        title: 'Neon Void Pulse',
+        bpm,
+        tracks: [
+            { wave: 'saw', vol: 0.22, notes: notesA },
+            { wave: 'square', vol: 0.14, notes: notesB },
+            { wave: 'sine', vol: 0.18, notes: [{ t: 0, n: root - 12, d: 8, v: 0.3 }] }
+        ]
+    };
+}
+
+function startNvrMusic(forceBiome) {
+    const M = nvrMusicApi();
+    if (!M || typeof M.playSong !== 'function' || muted) return;
+    const biome = forceBiome || routeBiome || 'roof';
+    try {
+        M.setVolumes && M.setVolumes({ master: 0.75, music: 0.42, sfx: 0.85 });
+        M.setMuted && M.setMuted(!!muted);
+        M.playSong(buildNvrSong(biome), { loop: true });
+        nvrMusicOn = true;
+        nvrMusicBiome = biome;
+        nvrMusicDucked = false;
+    } catch (_) { nvrMusicOn = false; }
+}
+
+function stopNvrMusic() {
+    const M = nvrMusicApi();
+    try { if (M && M.stopSong) M.stopSong(); else if (M && M.stop) M.stop(); } catch (_) {}
+    nvrMusicOn = false;
+    nvrMusicDucked = false;
+}
+
+// NVR2+12 duck procedural music on pause / restore on resume
+function duckNvrMusic(duck) {
+    nvrMusicDucked = !!duck;
+    const M = nvrMusicApi();
+    if (!M || typeof M.setVolumes !== 'function') return;
+    try {
+        if (duck) M.setVolumes({ music: 0.06 });
+        else if (!muted) {
+            M.setVolumes({ music: 0.42 });
+            const st = M.getState && M.getState();
+            if (st && !st.playing) startNvrMusic(routeBiome);
+        }
+    } catch (_) {}
+}
+
+function dayOfYearKey() {
+    const now = new Date();
+    return now.getFullYear() + '-' + Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000);
+}
+
+// NVR2+06 daily local top-5 board
+function readDailyBoard() {
+    try {
+        const raw = JSON.parse(localStorage.getItem('neonVoidRunnerDailyBoard') || '{}');
+        if (raw && raw.key === dayOfYearKey() && Array.isArray(raw.runs)) return raw.runs;
+    } catch (_) {}
+    return [];
+}
+function writeDailyBoard(runs) {
+    try {
+        localStorage.setItem('neonVoidRunnerDailyBoard', JSON.stringify({ key: dayOfYearKey(), runs: runs.slice(0, 5) }));
+    } catch (_) {}
+}
+function recordDailyRun(meters, rank, peakFlow, tricks) {
+    const runs = readDailyBoard();
+    runs.push({ m: meters, rank, flow: peakFlow, tricks, ts: Date.now() });
+    runs.sort((a, b) => b.m - a.m);
+    writeDailyBoard(runs.slice(0, 5));
+    return runs.slice(0, 5);
+}
+function qualifiesDailyRun(meters) {
+    const runs = readDailyBoard();
+    if (runs.length < 5) return true;
+    const worst = runs[runs.length - 1];
+    return meters > (worst && worst.m ? worst.m : 0);
+}
+function refreshDailyBoardUI() {
+    let el = document.getElementById('nvr-daily-board');
+    if (!el) {
+        const row = document.querySelector('.nvr-biome-row');
+        if (!row || !row.parentElement) return;
+        el = document.createElement('div');
+        el.id = 'nvr-daily-board';
+        el.className = 'nvr-daily-board';
+        row.parentElement.insertBefore(el, row.nextSibling);
+    }
+    const runs = readDailyBoard();
+    if (!runs.length) {
+        el.textContent = 'Daily Sector Board: be the first run today';
+        return;
+    }
+    el.innerHTML = 'Daily Board · ' + runs.map((r, i) => `#${i + 1} ${r.m}m (${r.rank})`).join(' · ');
+}
+
+// NVR2+07 shareable run summary PNG
+function buildRunShareCard(finalMeters, rank, isNewBest) {
+    try {
+        const c = document.createElement('canvas');
+        c.width = 720;
+        c.height = 405;
+        const ctx = c.getContext('2d');
+        if (!ctx) return null;
+        const g = ctx.createLinearGradient(0, 0, 720, 405);
+        g.addColorStop(0, '#07111d');
+        g.addColorStop(1, '#12081a');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 720, 405);
+        ctx.strokeStyle = 'rgba(0,245,255,0.55)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(14, 14, 692, 377);
+        ctx.fillStyle = '#ff1744';
+        ctx.fillRect(14, 14, 692, 6);
+        ctx.font = '800 22px Orbitron, system-ui, sans-serif';
+        ctx.fillStyle = '#00f5ff';
+        ctx.fillText('NEON VOID RUNNER', 36, 58);
+        ctx.font = '900 54px Orbitron, system-ui, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(finalMeters + 'm', 36, 130);
+        ctx.font = '800 28px Orbitron, system-ui, sans-serif';
+        ctx.fillStyle = isNewBest ? '#fde047' : '#ff3d63';
+        ctx.fillText('RANK ' + rank + (isNewBest ? '  ·  NEW BEST' : ''), 36, 175);
+        const info = BIOME_INFO[routeBiome] || BIOME_INFO.roof;
+        ctx.font = '700 16px Orbitron, system-ui, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(
+            `Flow x${player.peakFlow}  ·  Tricks ${player.tricks}  ·  Kills ${player.runKills || 0}  ·  ${info.name}`,
+            36, 220
+        );
+        ctx.fillText(`Best ${highScore}m  ·  Lifetime ${lifetimeMeters}m`, 36, 250);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 13px Orbitron, system-ui, sans-serif';
+        ctx.fillText('4weird · Neon Void Runner', 36, 360);
+        const mark = (window.__nvrBigFlags && window.__nvrBigFlags.shareMark) || 'VOID';
+        ctx.globalAlpha = 0.35;
+        ctx.font = '700 72px Orbitron, system-ui, sans-serif';
+        ctx.fillStyle = '#00f5ff';
+        ctx.fillText(mark, 420, 320);
+        ctx.globalAlpha = 1;
+        lastShareDataUrl = c.toDataURL('image/png');
+        try { window.NVRBigState && window.NVRBigState.saveShare && window.NVRBigState.saveShare(lastShareDataUrl); } catch (_) {}
+        return lastShareDataUrl;
+    } catch (_) {
+        return null;
+    }
+}
+
+async function shareRunCard() {
+    if (!lastShareDataUrl) return;
+    try {
+        const res = await fetch(lastShareDataUrl);
+        const blob = await res.blob();
+        const file = new File([blob], 'neon-void-runner.png', { type: 'image/png' });
+        if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'Neon Void Runner', text: 'My Neon Void run' });
+            return;
+        }
+        if (navigator.clipboard && window.ClipboardItem) {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            addTrickCallout('SHARE CARD', 'COPIED IMAGE', '#fde047');
+            return;
+        }
+        const a = document.createElement('a');
+        a.href = lastShareDataUrl;
+        a.download = 'neon-void-runner.png';
+        a.click();
+    } catch (_) {
+        try {
+            const a = document.createElement('a');
+            a.href = lastShareDataUrl;
+            a.download = 'neon-void-runner.png';
+            a.click();
+        } catch (__) {}
     }
 }
 
@@ -1877,12 +2282,53 @@ let targetLookYaw = 0;
 let targetLookPitch = 0;
 let flyZ = 0;
 
+// NVR+04 trick-chain window + AAA emit
+function noteTrickChain(label) {
+    const key = String(label || '').split(' ')[0];
+    if (!key) return;
+    if (player.chainTimer > 0 && player.chainLast && player.chainLast !== key) {
+        player.chainCount = (player.chainCount || 0) + 1;
+        if (player.chainCount >= 2) {
+            const bonus = 8 + player.chainCount * 4;
+            addFlow(4 + player.chainCount);
+            bonusScore += bonus * player.flowMult;
+            if (player.chainCount === 2 || player.chainCount === 4 || player.chainCount >= 6) {
+                callouts.push({
+                    label: `CHAIN x${player.chainCount}`,
+                    bonus: `+${bonus * player.flowMult}m`,
+                    color: '#fde047',
+                    count: 1,
+                    life: 1.1,
+                    maxLife: 1.1
+                });
+                if (callouts.length > 3) callouts.shift();
+            }
+        }
+    } else if (player.chainLast !== key) {
+        player.chainCount = 1;
+    }
+    player.chainLast = key;
+    player.chainTimer = 2.5;
+}
+
+function unlockAchievement(id, title, sub) {
+    // NVR+05 persistent achievements
+    if (!id || achievements[id]) return false;
+    achievements[id] = 1;
+    try { localStorage.setItem('neonVoidRunnerAchievements', JSON.stringify(achievements)); } catch (_) {}
+    if (title) addTrickCallout(title, sub || id.toUpperCase(), '#fbbf24');
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('achievement', { id, title }); } catch (_) {}
+    return true;
+}
+
 function addTrickCallout(label, bonus, color = '#00f5ff') {
+    noteTrickChain(label);
     const top = callouts[callouts.length - 1];
     if (top && top.label === label && top.life > 0.35) {
         top.count = (top.count || 1) + 1;
         top.bonus = top.count > 1 ? `x${top.count}  ${bonus}` : bonus;
         top.life = top.maxLife;
+        try { window.NeonVoidAAA && window.NeonVoidAAA.emit('trick', { label, bonus, stacked: true }); } catch (_) {}
         return;
     }
     callouts.push({
@@ -1893,7 +2339,8 @@ function addTrickCallout(label, bonus, color = '#00f5ff') {
         life: 1.0,
         maxLife: 1.0
     });
-    if (callouts.length > 2) callouts.shift();
+    if (callouts.length > 3) callouts.shift();
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('trick', { label, bonus }); } catch (_) {}
 }
 
 function spawnSparkBurst(x, y, z, colorType, count = 10, opts = null) {
@@ -2184,7 +2631,31 @@ function makeSlideDuct(chunk, xOffset, width, zCenter, yBase) {
     });
 }
 
+// NVR+12 ensureOpenLane — never wall all three lanes at the same Z
+function laneIndexFromWorldX(x, z) {
+    const pathX = getPathCenterAt(z);
+    const logical = x - pathX - (laneWidth * 0.5 - player.width * 0.5) + totalTrackWidth * 0.5;
+    return Math.max(0, Math.min(2, Math.round(logical / laneWidth)));
+}
+function blockedLanesAtZ(chunk, zCenter, zHalf = 1.15) {
+    const blocked = new Set();
+    for (const obs of chunk.obstacles) {
+        if (obs.cleared || (obs.kind !== 'block' && obs.kind !== 'duct')) continue;
+        const oz = (obs.zMin + obs.zMax) * 0.5;
+        if (Math.abs(oz - zCenter) > zHalf) continue;
+        blocked.add(laneIndexFromWorldX((obs.xMin + obs.xMax) * 0.5, zCenter));
+    }
+    return blocked;
+}
+function ensureOpenLane(chunk, zCenter, wantLane) {
+    const blocked = blockedLanesAtZ(chunk, zCenter);
+    if (blocked.size < 2 || !blocked.has(wantLane)) return wantLane;
+    for (let l = 0; l < 3; l++) if (!blocked.has(l)) return l;
+    return wantLane;
+}
+
 function makeMonolithBlock(chunk, laneIdx, zCenter, yBase, height = 2.4, depth = 2.1) {
+    laneIdx = ensureOpenLane(chunk, zCenter, laneIdx);
     const xCenter = getPathCenterAt(zCenter) + (laneIdx - 1) * laneWidth;
     const yaw = getPathYawAt(zCenter);
     const width = 2.1;
@@ -2551,6 +3022,7 @@ let currentSubZone = '';
 let biomeBannerTimer = 0;
 let splitActive = null; // { decideZ, leftBiome, rightBiome }
 let chunksSinceSplit = 0;
+let lastBossGateAt = 0; // NVR2+11 boss gate every ~2km
 
 const BIOME_INFO = {
     roof: { name: 'SKYLINE ROOFTOPS', fog: [0.09, 0.16, 0.31], clear: [0.05, 0.09, 0.22], trim: 'cyanGlow', subs: ['DAWN GLASS', 'NEON RUSH', 'HIGH VOID'] },
@@ -2586,8 +3058,25 @@ function updateStartBiomeUI() {
     el.style.color = '#f8fafc';
 }
 
+function noteBiomeEntered(biome) {
+    if (!biome) return;
+    if (!player.runBiomes) player.runBiomes = {};
+    player.runBiomes[biome] = (player.runBiomes[biome] || 0) + 1;
+    if (gameState === 'playing') {
+        player.animHitFlash = Math.max(player.animHitFlash, 0.28); // NVR+19 biome enter flash
+    }
+    const visited = Object.keys(player.runBiomes || {}).length;
+    if (visited >= 8) unlockAchievement('biomes8', 'SECTOR TOURIST', '8 BIOMES THIS RUN');
+    if (visited >= ALL_BIOMES.length) unlockAchievement('biomesAll', 'VOID CARTOGRAPHER', 'ALL BIOMES');
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('biome', { id: biome }); } catch (_) {}
+    // NVR2+05 biome music motif swap
+    if (gameState === 'playing' && nvrMusicOn && biome && biome !== nvrMusicBiome) startNvrMusic(biome);
+}
+
 function applyBiomeAtmosphereImmediate(biome) {
     if (!scene) return;
+    if (biome && biome !== lastAtmosphereBiome) noteBiomeEntered(biome);
+    lastAtmosphereBiome = biome;
     const info = BIOME_INFO[biome] || BIOME_INFO.roof;
     scene.fogColor.set(info.fog[0], info.fog[1], info.fog[2]);
     scene.clearColor.set(info.clear[0], info.clear[1], info.clear[2], 1);
@@ -2597,7 +3086,12 @@ function applyBiomeAtmosphereImmediate(biome) {
 
 function pickRandomStartBiome() {
     const pool = ALL_BIOMES.filter((b) => b !== lastStartBiome);
-    const chosen = pool[Math.floor(Math.random() * pool.length)] || 'roof';
+    // NVR+25 daily seed sector challenge bias
+    const now = new Date();
+    const dayOfYear = Math.floor((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(now.getFullYear(), 0, 0)) / 86400000);
+    nvrDailyBiome = ALL_BIOMES[dayOfYear % ALL_BIOMES.length] || 'roof';
+    let chosen = pool[Math.floor(Math.random() * pool.length)] || 'roof';
+    if (pool.includes(nvrDailyBiome) && Math.random() < 0.58) chosen = nvrDailyBiome;
     lastStartBiome = chosen;
     routeBiome = chosen;
     const info = BIOME_INFO[chosen] || BIOME_INFO.roof;
@@ -3204,7 +3698,10 @@ function spawnNextChunk(forStartFlythrough = false) {
             : ['openSprint', 'openSprint', 'vaultTerrace', 'slideDeck', 'wallSingle', 'wallChain', 'dropSpring', 'skyBeam', 'weaveBlocks', 'glassRow', 'flowGauntlet'];
         if (district === 'vr' || district === 'ice') pool.push('vrSlalom');
         const wantSplit = chunksSinceSplit >= 2 && distance > 95 && !forStartFlythrough && !splitActive && Math.random() < 0.78;
-        const pick = wantSplit ? 'routeSplit' : pool[Math.floor(Math.random() * pool.length)];
+        // NVR2+11 boss gate sectors every ~2000m
+        const wantBoss = !forStartFlythrough && !splitActive && distance - lastBossGateAt >= 2000 && distance > 1800;
+        const pick = wantBoss ? 'bossGate' : (wantSplit ? 'routeSplit' : pool[Math.floor(Math.random() * pool.length)]);
+        if (wantBoss) lastBossGateAt = distance;
 
         if (pick === 'routeSplit') {
             // TRUE PHYSICAL Y-FORK: wide plaza splits into two separate diverging biome corridors
@@ -3485,6 +3982,28 @@ function spawnNextChunk(forStartFlythrough = false) {
             if (Math.random() < 0.4) spawnWeaponPickup(chunk, 1, currentRoofY + 1.15, nextChunkZ + 11);
             nextChunkZ += len + (maxSafeJumpGap * 0.72);
             pushSpinePoint(nextChunkZ, currentPathX);
+        } else if (pick === 'bossGate') {
+            // NVR2+11 multi-drone ace gate with titlecard punch
+            const len = 68;
+            const endX = pickCurveTarget(2.5, 6.5);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            const gate = B.MeshBuilder.CreateBox('bossGateBeam', { width: totalTrackWidth + 2.4, height: 0.7, depth: 1.2 }, scene);
+            gate.position.set(currentPathX, currentRoofY + 4.2, nextChunkZ + 10);
+            gate.material = mats.redVision || mats.redGlow;
+            gate.isPickable = false;
+            chunk.meshes.push(gate);
+            for (let i = 0; i < 5; i++) {
+                makeEnemyDrone(chunk, i % 3, currentRoofY, nextChunkZ + 18 + i * 7);
+            }
+            makeCollectible(chunk, 1, currentRoofY + 1.4, nextChunkZ + 14, 'focus');
+            spawnWeaponPickup(chunk, 1, currentRoofY + 1.2, nextChunkZ + 52);
+            addTrickCallout('BOSS GATE', 'DRONE ACES AHEAD', '#ff1744');
+            try { window.NeonVoidAAA && window.NeonVoidAAA.emit('bossGate', { at: distance }); } catch (_) {}
+            biomeBannerTimer = 3.4;
+            currentSubZone = 'ACE AMBUSH';
+            nextChunkZ += len + (maxSafeJumpGap * 0.8);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else {
             const len = 62;
             const endX = pickCurveTarget(4.0, 8.5);
@@ -3585,7 +4104,7 @@ function moveLane(dir) {
 }
 
 function triggerJumpInput() {
-    player.jumpBuffer = 0.2;
+    player.jumpBuffer = 0.24; // NVR+15 longer jump buffer
 }
 
 function triggerSlideInput() {
@@ -3629,19 +4148,27 @@ function applyDamage(reason) {
         return false;
     }
 
+    // NVR+08 graze streak break + combo-break sting
+    const hadFlow = player.flowMult;
+    player.grazeStreak = 0;
+    player.chainCount = 0;
+    player.chainTimer = 0;
     player.lives = Math.max(0, player.lives - 1);
-    player.damageSlow = Math.max(player.damageSlow, 1.0);
-    player.iFrames = 1.65;
-    player.forwardSpeed *= 0.76;
+    const slowAmt = assistMode ? 0.72 : 1.0; // NVR+09 assist softer wound
+    player.damageSlow = Math.max(player.damageSlow, slowAmt);
+    player.iFrames = assistMode ? 2.0 : 1.65;
+    player.forwardSpeed *= assistMode ? 0.86 : 0.76;
     player.speedBurst = 0;
-    player.flow = Math.max(0, player.flow - 18);
+    player.flow = Math.max(0, player.flow - (assistMode ? 10 : 18));
     player.shakeTimer = 0.32;
     player.shakeAmp = 0.11;
     player.animHitFlash = 0.55;
     player.animFovPunch = -0.12;
     sfxHit();
+    if (hadFlow > 1) playSound(180, 0.16, 'sawtooth', 0.05, 70); // NVR+10 combo break SFX
     spawnSparkBurst(player.renderX, player.y + 1.0, player.z + 0.5, 'red', 12);
     addTrickCallout('HIT', `${player.lives} LIFE${player.lives === 1 ? '' : 'S'} LEFT`, '#ff3d63');
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('hurt', { reason, lives: player.lives }); } catch (_) {}
 
     if (player.lives <= 0) {
         deathReason = reason || 'WIPEOUT';
@@ -3655,7 +4182,9 @@ function applyDamage(reason) {
 // Slowdown without life loss: clips, grazes, late ducks and glass barges cost
 // speed and Flow instead of lives. Only full slams, enemy fire and void falls wound.
 function applySlowdown(x, strength, label, sub) {
-    player.damageSlow = Math.max(player.damageSlow, strength);
+    player.grazeStreak = 0; // NVR+28 graze streak breaks on clip slowdown
+    const str = assistMode ? strength * 0.88 : strength; // NVR+29 assist softer clips
+    player.damageSlow = Math.max(player.damageSlow, str);
     player.forwardSpeed *= strength >= 1 ? 0.82 : 0.9;
     player.speedBurst = 0;
     player.flow = Math.max(0, player.flow - 8);
@@ -3727,13 +4256,16 @@ function collectPowerup(type, weaponId = null) {
     if (type === 'coin') {
         bonusScore += 50 * player.flowMult;
         addFlow(8);
+        player.runShards = (player.runShards || 0) + 1; // NVR+22 shard counter
         addTrickCallout('DATA SHARD', `+${50 * player.flowMult}m`, '#fde047');
         sfxShard(player.flowMult);
+        try { window.NeonVoidAAA && window.NeonVoidAAA.emit('collect', { type: 'coin' }); } catch (_) {}
     } else if (type === 'shield') {
         player.shield = true;
         player.shieldTimer = 420;
         addTrickCallout('SHIELD BUBBLE', 'ABSORBS 1 HIT', '#10ff88');
         sfxShield();
+        try { window.NeonVoidAAA && window.NeonVoidAAA.emit('collect', { type: 'shield' }); } catch (_) {}
     } else if (type === 'focus') {
         player.focus = 100;
         player.slowMoTimer = 1.55;
@@ -3792,11 +4324,20 @@ function gunStats() {
         // Minigun ramps from sluggish to shredding while held on target
         fireRate = Math.max(0.035, fireRate * (1.55 - Math.min(1, player.weaponSpin) * 0.85));
     }
-    return {
+    let damage = w.damage * (1 + lvl * 0.18);
+    let spread = Math.max(0.01, w.spread * (1 - lvl * 0.05));
+    // NVRBIG+042 overcharge pistol after kill streak
+    if (w.id === 'pistol' && (player.overchargeShots || 0) > 0) {
+        damage *= 1.35;
+        player.overchargeShots = Math.max(0, player.overchargeShots - 1);
+    }
+  // NVRBIG+048 hipfire bloom widens spread briefly
+    spread += Math.min(0.12, (player.hipfireBloom || 0) * 0.08);
+    const stats = {
         fireRate,
-        damage: w.damage * (1 + lvl * 0.18),
+        damage,
         pellets: w.pellets,
-        spread: Math.max(0.01, w.spread * (1 - lvl * 0.05)),
+        spread,
         speed: w.speed + lvl * 3,
         life: w.life,
         recoil: w.recoil,
@@ -3805,8 +4346,11 @@ function gunStats() {
         gravity: w.gravity || 0,
         explosive: w.explosive,
         homing: w.homing,
-        weapon: w
+        weapon: w,
+        ricochet: (w.id === 'prism' && Math.random() < 0.22) // NVRBIG+044
     };
+    nvrBigHook('gunStats', stats);
+    return stats;
 }
 
 function listLiveEnemies() {
@@ -3850,13 +4394,14 @@ function pickAutoTarget() {
         const dz = priorityEnemy.z - player.z;
         if (dz > 1.5 && dz < 42) return priorityEnemy;
     }
+    const aimSlack = player.focusActive ? 1.6 : (assistMode ? 1.28 : 1); // NVR+30 soft aim in Focus
     let best = null;
     let bestScore = Infinity;
     for (const en of listLiveEnemies()) {
         const dz = en.z - player.z;
         if (dz < 1.5 || dz > 38) continue;
         const dx = Math.abs(en.x - player.renderX);
-        const score = dz + dx * 0.55;
+        const score = dz + dx * (0.55 / aimSlack);
         if (score < bestScore) {
             bestScore = score;
             best = en;
@@ -3867,8 +4412,8 @@ function pickAutoTarget() {
         const dz = w.z - player.z;
         if (dz < 4 || dz > 34) continue;
         const dx = Math.abs(w.x - player.renderX);
-        if (dx > 2.2) continue;
-        const score = dz * 0.8 + dx * 0.55;
+        if (dx > 2.2 * aimSlack) continue;
+        const score = dz * 0.8 + dx * (0.55 / aimSlack);
         if (score < bestScore) {
             bestScore = score;
             best = w;
@@ -3882,6 +4427,7 @@ function setPriorityEnemy(en) {
     priorityEnemy = en;
     if (en) {
         en.priority = true;
+        player.lockOnSticky = 0.4; // NVRBIG+047 sticky lock window
         addTrickCallout('TARGET LOCK', 'PRIORITY FIRE', '#ff1744');
         playSound(760, 0.08, 'sine', 0.05);
     }
@@ -4027,7 +4573,7 @@ function spawnPlayerBullet(target) {
     if (Number.isFinite(player.weaponAmmo)) {
         player.weaponAmmo = Math.max(0, player.weaponAmmo - 1);
         if (player.weaponAmmo <= 0) {
-            // Finish this volley, then drop back to pistol next shot
+            playSound(150, 0.07, 'square', 0.08, 95); // NVR+31 low ammo dry click
             player.gunCooldown = Math.max(player.gunCooldown, 0.2);
         }
     }
@@ -4121,26 +4667,51 @@ function spawnEnemyBullet(en) {
         vx: dir.x * speed,
         vy: dir.y * speed * 0.85,
         vz: dir.z * speed,
-        life: 2.4
+        life: 2.4,
+        grazed: false
     });
     sfxEnemyShot();
 }
 
 function killEnemy(en, traversalShot = false) {
     if (!en.alive) return;
+    // NVRBIG+041 weak-point bonus on priority core
+    const weakBonus = en.priority ? 18 * player.flowMult : 0;
+    if (weakBonus > 0) bonusScore += weakBonus;
+    if (Number(en.shieldHp) > 0) { // NVRBIG+046 drone shield break slow-mo
+        en.shieldHp = 0;
+        player.slowMoTimer = Math.max(player.slowMoTimer, 0.35);
+    }
     en.alive = false;
     en.priority = false;
     if (priorityEnemy === en) priorityEnemy = null;
     if (en.root && !en.ragdoll) en.root.setEnabled(false);
     player.tricks++;
+    player.runKills = (player.runKills || 0) + 1; // NVR+23 kill counter
+    if (player.runKills >= 10) unlockAchievement('kills10', 'DRONE SWEEPER', '10 KILLS / RUN');
     addFlow(traversalShot ? 18 : 12);
     const score = (traversalShot ? 50 : 35) * player.flowMult;
     bonusScore += score;
     if (traversalShot) player.speedBurst = Math.max(player.speedBurst, 2.6);
+    player.hitstop = Math.max(player.hitstop, 0.03);
     addTrickCallout(en.ragdoll ? 'DRONE KICK' : traversalShot ? 'TRICK SHOT' : 'DRONE DOWN', `+${score}m`, '#ff7ab8');
     sfxEnemyKill();
     spawnSparkBurst(en.x, en.y, en.z, 'red', 16);
     player.animFovPunch = Math.max(player.animFovPunch, 0.04);
+    const wpnId = player.weaponId || 'pistol';
+    if ((wpnId === 'shotgun' || wpnId === 'sawnOff') && enemy.ragdoll) { // NVRBIG+053 knockback
+        enemy.ragdoll.vx += (Math.random() - 0.5) * 6;
+        enemy.ragdoll.vz += player.forwardSpeed * 0.15;
+    }
+    if (wpnId.includes('missile') || wpnId === 'missile' || wpnId === 'multiMissile') {
+        manualTarget = en; // NVRBIG+054 paint target
+    }
+    player.pistolKillStreak = (wpnId === 'pistol') ? (player.pistolKillStreak || 0) + 1 : 0;
+    if (player.pistolKillStreak >= 5) { player.overchargeShots = 3; player.pistolKillStreak = 0; } // NVRBIG+042
+    player.stylePoints = (player.stylePoints || 0) + (traversalShot ? 14 : 8); // NVRBIG+021 style
+    player.hitstop = Math.max(player.hitstop, 0.15); // NVRBIG+064 kill cam micro-hold
+    nvrBigHook('kill', { en, traversalShot });
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('kill', { traversalShot, kills: player.runKills }); } catch (_) {}
 }
 
 function kickDrone(enemy, lateralOffset) {
@@ -4196,11 +4767,20 @@ function updateDroneRagdolls(dt) {
 
 function updateCombat(dt) {
     updateDroneRagdolls(dt);
+    // NVR2+04 aggregate drone threat for HUD telegraphs
+    let threat = 0;
     // Animate / fire drones
     for (const en of listLiveEnemies()) {
         en.phase += dt * 3.2;
         en.y = en.baseY + Math.sin(en.phase) * 0.28;
         const dz = en.z - player.z;
+        if (dz > 2 && dz < 28) {
+            threat = Math.max(threat, 1 - dz / 28);
+            if (en.fireCooldown < 0.45) {
+                threat = Math.min(1, threat + 0.35);
+                enemyShotWarn = Math.max(enemyShotWarn, 0.42);
+            }
+        }
         if (en.root) {
             en.root.position.y = en.y;
             en.root.rotation.y += dt * (en.priority ? 4.5 : 2.2);
@@ -4216,6 +4796,7 @@ function updateCombat(dt) {
             } else if (en.hull) {
                 en.hull.scaling.setAll(1);
             }
+            if (winding && !currentCue && distance < 320) currentCue = 'DRONE WINDING UP — STRAFE OR SHOOT';
         }
         const offset = en.x - toWorldX(player.x);
         const rearReach = Math.max(0.75, player.forwardSpeed * dt);
@@ -4232,6 +4813,8 @@ function updateCombat(dt) {
             }
         }
     }
+    droneThreat += (threat - droneThreat) * Math.min(1, 8 * dt);
+    enemyShotWarn = Math.max(0, enemyShotWarn - dt);
 
     // Auto-fire (ammo-limited pickups revert to pulse pistol when dry)
     if (player.gunCooldown > 0) player.gunCooldown = Math.max(0, player.gunCooldown - dt);
@@ -4314,6 +4897,17 @@ function updateCombat(dt) {
         position.x += dx * impactTime;
         position.y += dy * impactTime;
         position.z += dz * impactTime;
+        // NVRBIG+055 grenade floor bounce (once)
+        if (b.gravity > 0 && !b.bounced && !impact && b.vy < 0) {
+            const gLand = findSupportingPlatform(position.x, position.z, position.y - 0.05, position.y + 0.25);
+            if (gLand && position.y <= gLand.yTop + 0.28) {
+                position.y = gLand.yTop + 0.28;
+                b.vy *= -0.38;
+                b.vx *= 0.82;
+                b.vz *= 0.82;
+                b.bounced = true;
+            }
+        }
         b.mesh.rotation.y = Math.atan2(b.vx, b.vz);
         if (b.explosive > 0) {
             b.mesh.rotation.z += dt * 6;
@@ -4368,6 +4962,18 @@ function updateCombat(dt) {
             if (applyDamage('TOOK ENEMY FIRE')) return;
             continue;
         }
+        // NVR2+08 bullet graze bonus (once per bullet, ~0.9m lateral)
+        const lateral = Math.hypot(dx, dy);
+        if (!b.grazed && Math.abs(dz) < 0.55 && lateral > hitR && lateral < 0.95) {
+            b.grazed = true;
+            player.grazeStreak = (player.grazeStreak || 0) + 1;
+            const pts = Math.floor(8 * player.flowMult);
+            addFlow(4 + Math.min(6, player.grazeStreak));
+            bonusScore += pts;
+            addTrickCallout('GRAZE BULLET', `+${pts}m`, '#fbbf24');
+            playSound(990, 0.05, 'sine', 0.05);
+            try { window.NeonVoidAAA && window.NeonVoidAAA.emit('graze', { streak: player.grazeStreak, kind: 'bullet' }); } catch (_) {}
+        }
         if (b.life <= 0 || b.mesh.position.z < player.z - 4) {
             b.mesh.dispose(false, false);
             enemyBullets.splice(i, 1);
@@ -4397,6 +5003,13 @@ document.addEventListener('keydown', (e) => {
     }
 
     if (e.code === 'KeyM') toggleMute();
+    // NVR2+14 photo mode — freeze a shareable route card mid-run
+    if (e.code === 'KeyO' && gameState === 'playing' && !wasDown) {
+        const rank = rankForRun(Math.floor(distance), player.peakFlow, player.tricks);
+        buildRunShareCard(Math.floor(distance), rank, false);
+        shareRunCard();
+        addTrickCallout('PHOTO MODE', 'CARD READY', '#fde047');
+    }
 
     if (gameState === 'playing' && !wasDown) {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
@@ -4583,13 +5196,66 @@ window.addEventListener('blur', () => {
     bindTap(jumpBtn, triggerJumpInput);
     bindTap(slideBtn, triggerSlideInput);
 
+    // NVR+20 Focus hold button for touch
+    const focusBtn = document.createElement('button');
+    focusBtn.className = 'nvr-btn-focus';
+    focusBtn.textContent = 'FOCUS';
+    focusBtn.setAttribute('aria-label', 'Hold Focus Slow-Mo');
+    const focusPress = (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        initAudio();
+        if (gameState === 'start') { startGame(); return; }
+        if (gameState === 'gameOver') { restartGame(); return; }
+        player.focusHeldTouch = true;
+    };
+    const focusRelease = (ev) => {
+        if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+        player.focusHeldTouch = false;
+    };
+    focusBtn.addEventListener('touchstart', focusPress, { passive: false });
+    focusBtn.addEventListener('touchend', focusRelease, { passive: false });
+    focusBtn.addEventListener('touchcancel', focusRelease, { passive: false });
+    focusBtn.addEventListener('mousedown', focusPress);
+    focusBtn.addEventListener('mouseup', focusRelease);
+    focusBtn.addEventListener('mouseleave', focusRelease);
+
     leftCluster.appendChild(leftBtn);
     leftCluster.appendChild(rightBtn);
     rightActions.appendChild(jumpBtn);
     rightActions.appendChild(slideBtn);
+    rightActions.appendChild(focusBtn);
     wrap.appendChild(leftCluster);
     wrap.appendChild(rightActions);
     frameEl.appendChild(wrap);
+
+    // NVR+21 mobile Pause + Mute corner chrome
+    const chrome = document.createElement('div');
+    chrome.className = 'nvr-chrome';
+    const pauseBtn = document.createElement('button');
+    pauseBtn.className = 'nvr-chrome-btn';
+    pauseBtn.id = 'nvr-pause-btn';
+    pauseBtn.textContent = 'II';
+    pauseBtn.title = 'Pause';
+    pauseBtn.setAttribute('aria-label', 'Pause');
+    pauseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (gameState === 'playing') pauseGame();
+        else if (gameState === 'paused') resumeGame();
+    });
+    const muteBtn = document.createElement('button');
+    muteBtn.className = 'nvr-chrome-btn nvr-mute';
+    muteBtn.id = 'nvr-mute-btn';
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+    muteBtn.title = 'Mute';
+    muteBtn.setAttribute('aria-label', 'Mute');
+    muteBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleMute();
+    });
+    chrome.appendChild(pauseBtn);
+    chrome.appendChild(muteBtn);
+    frameEl.appendChild(chrome);
 })();
 
 // Template Overlay Buttons
@@ -4597,6 +5263,70 @@ document.getElementById('TEMPLATE-4weird-start-btn').addEventListener('click', (
 document.getElementById('TEMPLATE-4weird-resume-btn').addEventListener('click', resumeGame);
 document.getElementById('TEMPLATE-4weird-restart-btn').addEventListener('click', restartGame);
 document.getElementById('TEMPLATE-4weird-play-again-btn').addEventListener('click', restartGame);
+// NVR+43 / NVR2+09 pause mute / assist / motion / look + share
+(function wirePauseExtras() {
+    const muteBtn = document.getElementById('nvr-pause-mute-btn');
+    const assistBtn = document.getElementById('nvr-pause-assist-btn');
+    const motionBtn = document.getElementById('nvr-pause-motion-btn');
+    const lookBtn = document.getElementById('nvr-pause-look-btn');
+    const shareBtn = document.getElementById('nvr-share-btn');
+    if (muteBtn) {
+        muteBtn.addEventListener('click', () => {
+            toggleMute();
+            muteBtn.textContent = muted ? 'Unmute' : 'Mute';
+        });
+    }
+    if (assistBtn) {
+        const sync = () => { assistBtn.textContent = assistMode ? 'Assist: ON' : 'Assist'; assistBtn.classList.toggle('is-on', assistMode); };
+        sync();
+        assistBtn.addEventListener('click', () => { setAssist(!assistMode); sync(); });
+    }
+    if (motionBtn) {
+        nvrSyncPauseMotionBtn();
+        motionBtn.addEventListener('click', () => setNvrReducedMotion(!reducedMotion));
+    }
+    if (lookBtn) {
+        lookBtn.addEventListener('click', () => {
+            lookYaw = 0; lookPitch = 0; targetLookYaw = 0; targetLookPitch = 0;
+        });
+    }
+    if (shareBtn) shareBtn.addEventListener('click', () => { shareRunCard(); });
+    refreshDailyBoardUI();
+})();
+
+// NVR2+09 fourweird a11y bridge + matchMedia (honors persisted pause toggle)
+(function wireA11y() {
+    function fromSettings(s) {
+        if (!s || typeof s !== 'object') return;
+        if (typeof s.motion !== 'undefined') setNvrReducedMotion(!!s.motion, false);
+        else if (typeof s.reducedMotion !== 'undefined') setNvrReducedMotion(!!s.reducedMotion, false);
+        else if (typeof s.reduceMotion !== 'undefined') setNvrReducedMotion(!!s.reduceMotion, false);
+    }
+    const onA11y = (ev) => {
+        try {
+            const d = ev && ev.detail;
+            fromSettings((d && (d.settings || d)) || {});
+        } catch (_) {}
+    };
+    window.addEventListener('fourweird-a11y', onA11y);
+    document.addEventListener('fourweird-a11y', onA11y);
+    window.addEventListener('message', (event) => {
+        try {
+            const d = event && event.data;
+            if (d && d.version === 1 && d.type === 'a11y') fromSettings(d.settings);
+            else if (d && d.type === 'SET_A11Y' && d.settings) fromSettings(d.settings);
+        } catch (_) {}
+    });
+    try {
+        const mq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+        if (!mq) return;
+        const onMq = (e) => {
+            if (!nvrHasStoredMotionPref()) setNvrReducedMotion(!!(e && e.matches), false);
+        };
+        if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onMq);
+        else if (typeof mq.addListener === 'function') mq.addListener(onMq);
+    } catch (_) {}
+})();
 const rerollBiomeBtn = document.getElementById('nvr-reroll-biome-btn');
 if (rerollBiomeBtn) {
     rerollBiomeBtn.addEventListener('click', (ev) => {
@@ -4718,12 +5448,20 @@ document.getElementById('TEMPLATE-4weird-fullscreen-btn').addEventListener('clic
 // PARKOUR PHYSICS & GAMEPLAY LOOP
 // =========================================================================
 function addFlow(amount) {
+    // NVR+06 flow peak achievement
     player.flow = Math.min(100, player.flow + amount);
     player.flowMult = 1 + Math.floor(player.flow / 25);
     if (player.flowMult > player.peakFlow) player.peakFlow = player.flowMult;
+    if (player.peakFlow >= 5) unlockAchievement('flow5', 'FLOW x5', 'MAX MULTIPLIER');
 }
 
 function startSlide() {
+    // NVRBIG+024 double-slide refresh — re-trigger while still sliding extends window
+    if (player.moveState === 'slide' && player.slideTimer < 0.35) {
+        player.slideTimer = Math.min(0.72, player.slideTimer + 0.28);
+        player.speedBurst = Math.max(player.speedBurst, 3.8);
+        return;
+    }
     player.moveState = 'slide';
     player.slideTimer = 0.62;
     player.speedBurst = Math.max(player.speedBurst, 3.4);
@@ -4731,7 +5469,7 @@ function startSlide() {
     player.animFovPunch = Math.max(player.animFovPunch, 0.05);
     player.camPitchBias = 0.12;
     sfxSlide();
-    spawnSparkBurst(player.renderX, player.y + 0.15, player.z + 0.6, 'cyan', 10);
+    spawnSparkBurst(player.renderX, player.y + 0.15, player.z + 0.6, 'cyan', 18, { life: 0.55, speed: 0.9 }); // NVR+32 denser slide sparks
 }
 
 function startVault(obs) {
@@ -4750,13 +5488,17 @@ function startVault(obs) {
     player.animFovPunch = 0.09;
     player.shakeTimer = 0.12;
     player.shakeAmp = 0.04;
+    player.hitstop = Math.max(player.hitstop, 0.045); // NVR+07 vault hitstop
     obs.cleared = true;
     player.tricks++;
+    unlockAchievement('firstVault', 'FIRST VAULT', 'RUNNER\'S VISION');
     addFlow(18);
     bonusScore += 25 * player.flowMult;
     addTrickCallout(climb ? 'STEP-UP' : 'SPEED VAULT', `+${25 * player.flowMult}m`, '#ff3d63');
     sfxVault();
-    spawnSparkBurst(player.renderX, obs.yTop, obs.zMin, 'red', 14);
+    const wpnSpark = activeWeapon().id === 'pistol' ? 'cyan' : 'white'; // NVR+33 vault afterimage by weapon
+    spawnSparkBurst(player.renderX, obs.yTop, obs.zMin, wpnSpark, 16);
+    spawnSparkBurst(player.renderX, obs.yTop - 0.2, obs.zMin, 'red', 6);
 }
 
 function executeJump() {
@@ -4777,6 +5519,7 @@ function executeJump() {
         player.tricks++;
         addFlow(24);
         bonusScore += 40 * player.flowMult;
+        player.hitstop = Math.max(player.hitstop, 0.05); // NVR+35 wall-kick hitstop
         addTrickCallout('WALL-KICK', `+${40 * player.flowMult}m`, '#00f5ff');
         sfxWallKick();
         spawnSparkBurst(player.renderX, player.y + 1.0, player.z + 0.3, 'red', 16);
@@ -4836,8 +5579,11 @@ function findSupportingPlatform(worldX, zPos, currentY, prevY) {
 }
 
 function updateParkourStep() {
-    const shiftHeld = !!(keys['ShiftLeft'] || keys['ShiftRight']);
-    const wantFocus = shiftHeld && player.focus > 4;
+  // NVRBIG+016–040 pre-step bridge (wind, ice, orbital, mods)
+    nvrBigHook('parkourPre', { DT, keys });
+    const shiftHeld = !!(keys['ShiftLeft'] || keys['ShiftRight'] || player.focusHeldTouch);
+    const noFocusMod = !!(window.__nvrBigFlags && window.__nvrBigFlags.noFocus);
+    const wantFocus = !noFocusMod && shiftHeld && player.focus > 4;
     if (wantFocus && !player.focusActive) sfxFocus(true);
     if (!wantFocus && player.focusActive) sfxFocus(false);
     player.focusActive = wantFocus;
@@ -4848,14 +5594,35 @@ function updateParkourStep() {
         player.focus = Math.min(100, player.focus + 7.5 * DT);
     }
     if (player.slowMoTimer > 0) player.slowMoTimer = Math.max(0, player.slowMoTimer - DT);
+    if (player.chainTimer > 0) player.chainTimer = Math.max(0, player.chainTimer - DT);
+    if (player.chainTimer <= 0) { player.chainCount = 0; player.chainLast = ''; }
 
     const focusScale = player.focusActive ? 0.54 : (player.slowMoTimer > 0 ? 0.68 : 1.0);
     const speedMult = Number.isFinite(window.speedMultiplier) && window.speedMultiplier > 0 ? window.speedMultiplier : 1;
     const dt = DT * focusScale * speedMult;
 
-    // Progress speed with distance + Flow + bursts (damage slow soft-caps recovery)
+    // NVR+13 baseSpeed is distance-derived only; W/S never overwrite it
     player.baseSpeed = Math.min(34 + statLvl('speed') * 1.2, 18.2 + distance * 0.009 + statLvl('speed') * 1.15);
-    player.speedBurst = Math.max(0, player.speedBurst - 3.6 * dt);
+    // NVR+14 grounded W boost / S brake via speedBurst only
+    if (player.grounded && player.moveState === 'run') {
+        if (keys['KeyW'] || keys['ArrowUp']) player.speedBurst = Math.min(8, player.speedBurst + 6.5 * dt);
+        if ((keys['KeyS'] || keys['ArrowDown']) && player.slideTimer <= 0) {
+            const braking = player.speedBurst - 5.5 * dt;
+            // NVRBIG+023 brake spark FX threshold
+            if (player.forwardSpeed > 20 && braking < -1.2 && !reducedMotion) {
+                spawnSparkBurst(player.renderX, player.y + 0.14, player.z + 0.5, 'cyan', 6, { life: 0.35, speed: 1.1, up: 0.6, size: 0.06, spread: 0.7, grav: 14 });
+            }
+            player.speedBurst = Math.max(-2.5, braking);
+        }
+    }
+    if (player.grounded && player.moveState === 'run') {
+        player.wallClimbStamina = Math.min(100, (player.wallClimbStamina || 100) + 22 * dt); // NVRBIG+016 regen on run
+    }
+    // NVRBIG+022 heat meter for sustained sprint
+    player.heatSprint = Math.max(0, Math.min(1, (player.heatSprint || 0) + (player.forwardSpeed > 23 ? dt * 0.11 : -dt * 0.2)));
+    player.speedBurst = player.speedBurst > 0
+        ? Math.max(0, player.speedBurst - 3.6 * dt)
+        : Math.min(0, player.speedBurst + 4.2 * dt);
     if (player.damageSlow > 0) player.damageSlow = Math.max(0, player.damageSlow - dt);
     const slowFactor = player.damageSlow > 0 ? 0.55 + 0.2 * (1 - player.damageSlow / 1.35) : 1;
     const targetForward = (player.baseSpeed + player.flowMult * 1.05 + player.speedBurst) * slowFactor;
@@ -4918,6 +5685,8 @@ function updateParkourStep() {
     player.droneKick = Math.max(0, player.droneKick - dt);
     if (player.animHitFlash > 0) player.animHitFlash = Math.max(0, player.animHitFlash - dt * 2.2);
     if (player.weaponSwap > 0) player.weaponSwap = Math.max(0, player.weaponSwap - dt * 2.4);
+    if (player.lockOnSticky > 0) player.lockOnSticky = Math.max(0, player.lockOnSticky - dt); // NVRBIG+047
+    if (player.hipfireBloom > 0) player.hipfireBloom = Math.max(0, player.hipfireBloom - dt * 1.8);
     if (player.animFovPunch !== 0) player.animFovPunch *= Math.pow(0.0015, dt);
 
     let worldX = toWorldX(player.x);
@@ -4940,10 +5709,10 @@ function updateParkourStep() {
         if (t === 1) {
             player.ladder = null;
             player.moveState = 'air';
-            player.vy = 1.8;
+            player.vy = 2.6; // NVRBIG+028 ladder leap boost
             player.fallPeakY = player.y;
-            player.speedBurst = Math.max(player.speedBurst, 4.2);
-            player.animJumpStretch = 0.7;
+            player.speedBurst = Math.max(player.speedBurst, 5.4);
+            player.animJumpStretch = 0.9;
         }
     // State-specific vertical physics
     } else if (player.moveState === 'vault') {
@@ -4966,6 +5735,7 @@ function updateParkourStep() {
         const stillNearX = wp && Math.abs(worldX - wp.xFace) < 1.8;
         if (!stillInZ || !stillNearX || player.wallTimer <= 0 || player.y < wp.yBottom) {
             player.moveState = 'air';
+            player.coyoteTimer = Math.max(player.coyoteTimer, 0.24); // NVRBIG+018 coyote after wallrun
             player.wallSide = 0;
             player.wallCooldown = 0.22;
         } else if (Math.random() < 0.45) {
@@ -4983,24 +5753,26 @@ function updateParkourStep() {
             const under = findSupportingPlatform(worldX, player.z, player.y - 0.05, player.y + 0.2);
             if (!under) {
                 player.grounded = false;
-                player.coyoteTimer = 0.24;
+                player.coyoteTimer = 0.28; // NVR+16 longer coyote
                 player.fallPeakY = player.y;
                 if (player.moveState === 'run') player.moveState = 'air';
             } else {
                 player.y = under.yTop;
                 if (under.kind === 'springboard') {
-                    player.vy = 16.2;
+                    player.springChain = Math.min(5, (player.springChain || 0) + 1); // NVRBIG+029 chain bonus
+                    const chainBonus = 25 + player.springChain * 8;
+                    player.vy = 16.2 + player.springChain * 0.6;
                     player.grounded = false;
                     player.moveState = 'air';
-                    player.speedBurst = Math.max(player.speedBurst, 6.8);
+                    player.speedBurst = Math.max(player.speedBurst, 6.8 + player.springChain);
                     player.fallPeakY = player.y + 4;
                     player.animJumpStretch = 1.2;
                     player.animFovPunch = 0.12;
                     player.airJumpsLeft = player.doubleJumpTimer > 0 ? 1 : 0;
                     player.tricks++;
                     addFlow(20);
-                    bonusScore += 25 * player.flowMult;
-                    addTrickCallout('BOOST LEAP', `+${25 * player.flowMult}m`, '#00f5ff');
+                    bonusScore += chainBonus * player.flowMult;
+                    addTrickCallout(player.springChain > 1 ? 'SPRING CHAIN' : 'BOOST LEAP', `+${chainBonus * player.flowMult}m`, '#00f5ff');
                     sfxWallKick();
                     spawnSparkBurst(worldX, player.y + 0.2, player.z + 0.4, 'cyan', 16);
                 }
@@ -5018,15 +5790,20 @@ function updateParkourStep() {
             player.vy = 0;
             player.grounded = true;
             if (drop > 2.1 && (player.slideBuffer > 0 || keys['KeyS'] || keys['ArrowDown'] || keys['KeyC'])) {
+                // NVR+17 perfect landing when roll was buffered early
+                const perfect = player.slideBuffer > 0.12;
                 player.moveState = 'roll';
                 player.rollTimer = 0.42;
                 player.slideBuffer = 0;
-                player.speedBurst = Math.max(player.speedBurst, 3.0);
+                player.speedBurst = Math.max(player.speedBurst, perfect ? 4.4 : 3.0);
                 player.tricks++;
-                addFlow(22);
-                bonusScore += 30 * player.flowMult;
-                addTrickCallout('CLEAN ROLL', `+${30 * player.flowMult}m`, '#00f5ff');
+                const rollPts = perfect ? 48 : 30;
+                addFlow(perfect ? 30 : 22);
+                bonusScore += rollPts * player.flowMult;
+                if (perfect) player.perfectLands = (player.perfectLands || 0) + 1;
+                addTrickCallout(perfect ? 'PERFECT LANDING' : 'CLEAN ROLL', `+${rollPts * player.flowMult}m`, perfect ? '#fde047' : '#00f5ff');
                 sfxRoll();
+                if (perfect) player.hitstop = Math.max(player.hitstop, 0.035);
             } else {
                 if (drop > 1.8) {
                     player.landDip = Math.min(0.5, drop * 0.13);
@@ -5059,14 +5836,17 @@ function updateParkourStep() {
                     worldX >= p.xMin - 0.75 && worldX <= p.xMax + 0.75 &&
                     player.y >= p.yTop - 5.4 && player.y < p.yTop + 0.25) {
                     const climbDist = p.yTop - player.y;
+                    // NVRBIG+016 wall-climb stamina — shorter mantle when drained
+                    player.wallClimbStamina = Math.max(0, (player.wallClimbStamina || 100) - (climbDist > 2 ? 28 : 18));
+                    const climbExhaust = (player.wallClimbStamina || 100) < 12;
                     player.moveState = 'vault';
-                    player.vaultDuration = climbDist > 2.0 ? 0.34 : 0.26;
+                    player.vaultDuration = climbExhaust ? 0.4 : (climbDist > 2.0 ? 0.34 : 0.26);
                     player.vaultTimer = player.vaultDuration;
                     player.coil = false;
                     player.vaultStartY = player.y;
                     player.vaultEndY = p.yTop + 0.24;
-                    player.vy = 5.4;
-                    player.speedBurst = Math.max(player.speedBurst, 4.2);
+                    player.vy = climbExhaust ? 4.6 : 5.4;
+                    player.speedBurst = Math.max(player.speedBurst, climbExhaust ? 3.0 : 4.2);
                     player.animVaultPunch = 1;
                     player.animFovPunch = 0.08;
                     player.tricks++;
@@ -5118,7 +5898,15 @@ function updateParkourStep() {
             spawnSparkBurst(player.renderX + (Math.random() - 0.5) * 0.9, player.y + 0.12, player.z - 0.2, 'cyan', 2, { life: 0.5, speed: 0.7, up: 1.4, size: 0.07, spread: 0.5, grav: 15 });
         }
         if (player.slideTimer <= 0) {
-            player.moveState = player.grounded ? 'run' : 'air';
+            // NVRBIG+017 slide-cancel into jump when buffered
+            if (player.jumpBuffer > 0 && player.grounded) {
+                player.moveState = 'air';
+                player.grounded = false;
+                player.slideCancelReady = 0.12;
+                executeJump();
+            } else {
+                player.moveState = player.grounded ? 'run' : 'air';
+            }
         }
     } else if (player.moveState === 'roll') {
         player.rollTimer -= dt;
@@ -5144,6 +5932,9 @@ function updateParkourStep() {
                         player.fallPeakY = player.y;
                         player.tricks++;
                         addFlow(15);
+                        unlockAchievement('firstWallrun', 'FIRST WALL-RUN', 'BILLBOARD SPRINT'); // NVR+34
+                        player.hitstop = Math.max(player.hitstop, 0.04);
+                        player.animFovPunch = Math.max(player.animFovPunch, 0.07);
                         addTrickCallout('WALL-RUN', 'JUMP TO KICK', '#ff3d63');
                         sfxStep(true);
                         break;
@@ -5364,13 +6155,19 @@ function updateParkourStep() {
                 spawnSparkBurst(worldX, player.y + 1.0, obs.zMin, 'red', 14);
                 if (applyDamage('IMPACTED ROOFTOP BLOCK')) return;
             } else if (!obs.nearMissed && obs.kind === 'block' && overlapZ && overlapY) {
+                // NVR+11 graze streak + assist wider window
+                const grazeWindow = assistMode ? 1.45 : 1.15;
                 const gapX = Math.min(Math.abs((worldX + halfBody) - obs.xMin), Math.abs(obs.xMax - (worldX - halfBody)));
-                if (gapX < 1.15) {
+                if (gapX < grazeWindow) {
                     obs.nearMissed = true;
-                    addFlow(10);
-                    bonusScore += 10 * player.flowMult;
-                    addTrickCallout('NEAR MISS', `+${10 * player.flowMult}m`, '#fde047');
-                    playSound(880, 0.07, 'sine', 0.06);
+                    player.grazeStreak = (player.grazeStreak || 0) + 1;
+                    const gMult = 1 + Math.min(4, player.grazeStreak - 1) * 0.35;
+                    const pts = Math.floor(10 * gMult * player.flowMult);
+                    addFlow(10 + Math.min(8, player.grazeStreak));
+                    bonusScore += pts;
+                    addTrickCallout(player.grazeStreak >= 2 ? `GRAZE x${player.grazeStreak}` : 'NEAR MISS', `+${pts}m`, '#fde047');
+                    playSound(880 + player.grazeStreak * 40, 0.07, 'sine', 0.06);
+                    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('graze', { streak: player.grazeStreak }); } catch (_) {}
                 }
             }
         }
@@ -5393,7 +6190,8 @@ function updateParkourStep() {
             const dx = worldX - col.x;
             const dy = (player.y + headHeight * 0.55) - col.y;
             const dzCol = player.z - col.z;
-            if (dx * dx + dy * dy + dzCol * dzCol < 2.15) {
+            const pullR = (player.magnetPull > 0 || (window.__nvrBigFlags && window.__nvrBigFlags.magnetShards)) ? 3.35 : 2.15; // NVRBIG+019/043
+            if (dx * dx + dy * dy + dzCol * dzCol < pullR * pullR) {
                 col.collected = true;
                 col.mesh.isVisible = false;
                 collectPowerup(col.type, col.weaponId);
@@ -5566,6 +6364,27 @@ function updateParkourStep() {
     lookYaw += (targetLookYaw - lookYaw) * Math.min(1, 10 * DT);
     lookPitch += (targetLookPitch - lookPitch) * Math.min(1, 10 * DT);
 
+    runTimeSec += dt; // NVR+36 run timer for game-over stats
+    if (Math.floor(distance) >= 500) unlockAchievement('m500', 'VOID MARATHON', '500 METERS'); // NVR+37
+    if (player.z - ghostLastSampleZ >= 7) {
+        ghostLastSampleZ = player.z;
+        ghostRunSamples.push({ z: player.z, x: player.x });
+        if (ghostRunSamples.length > 140) ghostRunSamples.shift();
+    }
+    for (const prop of listBlastProps()) {
+        if (prop.kind !== 'barrel' || !prop.alive) continue;
+        const dzB = prop.z - player.z;
+        if (dzB > 0 && dzB < 16 && Math.hypot(prop.x - player.renderX, prop.y - (player.y + 0.9)) < 4.5) {
+            barrelHintTimer = 0.45; // NVR+38 barrel auto-hint
+            if (!currentCue && distance < 240) currentCue = 'TAP BARREL IN RANGE — SAFE BLAST';
+            break;
+        }
+    }
+    if (barrelHintTimer > 0) barrelHintTimer = Math.max(0, barrelHintTimer - dt);
+
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('tick', { dt }); } catch (_) {}
+    nvrBigHook('parkourPost', { dt, focusScale, routeBiome, distance }); // NVRBIG+031–040 biome/flow bridge
+
     // Maintain procedural rooftops & background skyline
     maintainWorldChunks(player.z, false);
     updateEnvironmentAndCamera(dt);
@@ -5648,6 +6467,7 @@ function updateEnvironmentAndCamera(dt) {
     }
 
     if (limbRig) limbRig.setEnabled(true);
+    updateGhostRunner(); // NVR2+03
 
     // Camera position & rotation smoothly track the winding path yaw + lean
     let shakeX = 0;
@@ -5670,9 +6490,16 @@ function updateEnvironmentAndCamera(dt) {
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
     const baseFov = aspect < 0.9 ? 1.24 : 1.06;
     const speedFov = Math.max(0, (player.forwardSpeed - 17) * 0.014) + (player.focusActive ? -0.1 : 0);
+    const burstFov = Math.max(0, player.speedBurst) * 0.032; // NVR+39 speedBurst FOV punch
+    const wallFov = player.moveState === 'wallrun' ? 0.14 : 0; // NVR+40 wallrun FOV widen
     const punch = player.animFovPunch || 0;
-    const targetFov = Math.max(0.88, Math.min(1.48, baseFov + speedFov + punch));
-    camera.fov += (targetFov - camera.fov) * Math.min(1, 9 * DT);
+    let targetFov = Math.max(0.88, Math.min(1.52, baseFov + speedFov + burstFov + wallFov + punch));
+    // NVRBIG+056 speed FOV curve · NVRBIG+035 subway darkness pinch
+    targetFov += Math.max(0, (player.forwardSpeed - 20) * 0.006);
+    if (routeBiome === 'subway') targetFov -= 0.06;
+    if (window.__nvrBigFlags && window.__nvrBigFlags.bossLetterbox) targetFov -= 0.04;
+    const fovEase = player.focusActive ? 11 : 6.5; // NVR+41 FOV settle smoothing
+    camera.fov += (targetFov - camera.fov) * Math.min(1, fovEase * dt);
 
     // Runner dynamic light
     if (runnerLight) {
@@ -6062,6 +6889,55 @@ function drawHud() {
         hudCtx.fillText('BLAST TOO CLOSE', cx, cy + 30);
     }
 
+    // NVR2+15 priority drone HP pip strip
+    if (priorityEnemy && priorityEnemy.alive && gameState === 'playing') {
+        const frac = Math.max(0, priorityEnemy.hp / Math.max(1, priorityEnemy.maxHp || priorityEnemy.hp));
+        hudCtx.fillStyle = 'rgba(255,255,255,0.14)';
+        hudCtx.fillRect(cx - 34, cy + 38, 68, 5);
+        hudCtx.fillStyle = '#ff7ab8';
+        hudCtx.fillRect(cx - 34, cy + 38, 68 * frac, 5);
+        hudCtx.font = '700 9px Orbitron, system-ui, sans-serif';
+        hudCtx.textAlign = 'center';
+        hudCtx.fillStyle = '#fecdd3';
+        hudCtx.fillText('LOCK', cx, cy + 52);
+    }
+
+    // NVR2+04 drone threat edge pulse + amber chevrons
+    if (droneThreat > 0.12 && gameState === 'playing') {
+        hudCtx.save();
+        hudCtx.globalAlpha = Math.min(0.55, droneThreat * 0.55);
+        const tg = hudCtx.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.35, cx, cy, Math.max(vw, vh) * 0.7);
+        tg.addColorStop(0, 'rgba(255,160,40,0)');
+        tg.addColorStop(1, 'rgba(255,140,20,0.55)');
+        hudCtx.fillStyle = tg;
+        hudCtx.fillRect(0, 0, vw, vh);
+        hudCtx.globalAlpha = Math.min(1, droneThreat * 1.2);
+        hudCtx.strokeStyle = '#ffb04a';
+        hudCtx.lineWidth = 2;
+        hudCtx.beginPath();
+        hudCtx.moveTo(cx - 18, cy - 22); hudCtx.lineTo(cx, cy - 34); hudCtx.lineTo(cx + 18, cy - 22);
+        hudCtx.stroke();
+        hudCtx.restore();
+    }
+
+    // NVR2+10 incoming enemy shot telegraph (amber reticle ring)
+    if (enemyShotWarn > 0.06 && gameState === 'playing') {
+        hudCtx.save();
+        hudCtx.globalAlpha = Math.min(0.92, enemyShotWarn * 2.2);
+        hudCtx.strokeStyle = '#ffb04a';
+        hudCtx.lineWidth = 2.4;
+        hudCtx.beginPath();
+        hudCtx.arc(cx, cy, 20 + (1 - enemyShotWarn) * 10, 0, Math.PI * 2);
+        hudCtx.stroke();
+        if (blastWarning <= 0) {
+            hudCtx.font = '700 11px Orbitron, system-ui, sans-serif';
+            hudCtx.textAlign = 'center';
+            hudCtx.fillStyle = '#ffd384';
+            hudCtx.fillText('INCOMING', cx, cy + 26);
+        }
+        hudCtx.restore();
+    }
+
     // Top-Left Telemetry Card (Distance, Flow, Weapon, Lives)
     const pad = compact ? 10 : 16;
     const leftW = compact ? 148 : 194;
@@ -6119,7 +6995,7 @@ function drawHud() {
     // Top-Right Telemetry Card (offset left of #neon-fs-void fullscreen icon so zero overlap)
     const rightReserve = 48; // clearance for #neon-fs-void button at top-right
     const rightW = compact ? 124 : 156;
-    const rightH = player.shield || player.lowGravTimer > 0 || player.doubleJumpTimer > 0 ? 78 : 62;
+    const rightH = player.shield ? 86 : (player.lowGravTimer > 0 || player.doubleJumpTimer > 0 ? 78 : 62);
     const rxBox = vw - pad - rightReserve - rightW;
     hudPill(hudCtx, rxBox, pad, rightW, rightH, 'rgba(0, 245, 255, 0.32)');
 
@@ -6139,15 +7015,102 @@ function drawHud() {
     hudCtx.fillStyle = player.focusActive ? '#00f5ff' : '#cbd5e1';
     hudCtx.fillText(player.focusActive ? 'FOCUS ACTIVE' : 'FOCUS [SHIFT]', rxText, pad + 52);
 
+    // NVR+18 Void Shield visual timer bar
     if (player.shield) {
+        const sMax = 420;
+        const sFrac = Math.max(0, Math.min(1, player.shieldTimer / sMax));
+        hudCtx.fillStyle = 'rgba(16, 255, 136, 0.18)';
+        hudCtx.fillRect(rxBox + 11, pad + 58, focusW, 5);
         hudCtx.fillStyle = '#10ff88';
-        hudCtx.fillText(`SHIELD ${(player.shieldTimer / 60).toFixed(1)}s`, rxText, pad + 68);
+        hudCtx.fillRect(rxBox + 11, pad + 58, focusW * sFrac, 5);
+        hudCtx.fillText(`SHIELD ${(player.shieldTimer / 60).toFixed(1)}s`, rxText, pad + 72);
     } else if (player.lowGravTimer > 0) {
         hudCtx.fillStyle = '#a78bfa';
         hudCtx.fillText(`LOW-G ${player.lowGravTimer.toFixed(1)}s`, rxText, pad + 68);
     } else if (player.doubleJumpTimer > 0) {
         hudCtx.fillStyle = '#34d399';
         hudCtx.fillText(`AIR KICK ${player.doubleJumpTimer.toFixed(1)}s`, rxText, pad + 68);
+    }
+
+    // NVR+19 invuln chevrons + priority target brackets + ghost meter
+    if (player.iFrames > 0.05) {
+        hudCtx.save();
+        hudCtx.globalAlpha = 0.35 + 0.35 * Math.sin(performance.now() * 0.02);
+        hudCtx.strokeStyle = '#ff3d63';
+        hudCtx.lineWidth = 2;
+        hudCtx.beginPath();
+        hudCtx.moveTo(pad + 4, vh * 0.35);
+        hudCtx.lineTo(pad + 14, vh * 0.5);
+        hudCtx.lineTo(pad + 4, vh * 0.65);
+        hudCtx.moveTo(vw - pad - 4, vh * 0.35);
+        hudCtx.lineTo(vw - pad - 14, vh * 0.5);
+        hudCtx.lineTo(vw - pad - 4, vh * 0.65);
+        hudCtx.stroke();
+        hudCtx.restore();
+    }
+    if (manualTarget && !manualTarget.dead) {
+        hudCtx.save();
+        hudCtx.strokeStyle = '#fbbf24';
+        hudCtx.lineWidth = 1.5;
+        hudCtx.globalAlpha = 0.85;
+        const br = 16;
+        hudCtx.beginPath();
+        hudCtx.moveTo(cx - br, cy - br + 6); hudCtx.lineTo(cx - br, cy - br); hudCtx.lineTo(cx - br + 6, cy - br);
+        hudCtx.moveTo(cx + br, cy - br + 6); hudCtx.lineTo(cx + br, cy - br); hudCtx.lineTo(cx + br - 6, cy - br);
+        hudCtx.moveTo(cx - br, cy + br - 6); hudCtx.lineTo(cx - br, cy + br); hudCtx.lineTo(cx - br + 6, cy + br);
+        hudCtx.moveTo(cx + br, cy + br - 6); hudCtx.lineTo(cx + br, cy + br); hudCtx.lineTo(cx + br - 6, cy + br);
+        hudCtx.stroke();
+        hudCtx.restore();
+    }
+    if (highScore > 40 && distance < highScore) {
+        const ghostFrac = Math.min(1, distance / highScore);
+        hudCtx.fillStyle = 'rgba(255,255,255,0.12)';
+        hudCtx.fillRect(cx - 60, vh - (compact ? 28 : 18), 120, 4);
+        hudCtx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+        hudCtx.fillRect(cx - 60, vh - (compact ? 28 : 18), 120 * ghostFrac, 4);
+        hudCtx.font = '700 9px Orbitron, system-ui, sans-serif';
+        hudCtx.textAlign = 'center';
+        hudCtx.fillStyle = '#fde68a';
+        hudCtx.fillText(`BEST ${highScore}m`, cx, vh - (compact ? 32 : 22));
+    }
+    // NVR+46 translucent ghost puck on personal-best path
+    if (ghostBestSamples.length > 4) {
+        let ghostAhead = null;
+        let ghostGap = 40;
+        for (const s of ghostBestSamples) {
+            const dzG = s.z - player.z;
+            if (dzG > 1.5 && dzG < ghostGap) {
+                ghostGap = dzG;
+                ghostAhead = s;
+            }
+        }
+        if (ghostAhead) {
+            hudCtx.save();
+            hudCtx.globalAlpha = 0.42;
+            hudCtx.fillStyle = '#fde047';
+            const gx = cx + Math.max(-50, Math.min(50, (ghostAhead.x - player.x) * 10));
+            hudCtx.beginPath();
+            hudCtx.arc(gx, cy - 24, 6, 0, Math.PI * 2);
+            hudCtx.fill();
+            hudCtx.font = '700 9px Orbitron, system-ui, sans-serif';
+            hudCtx.textAlign = 'center';
+            hudCtx.fillStyle = '#fef3c7';
+            hudCtx.fillText(`GHOST +${ghostGap.toFixed(0)}m`, gx, cy - 34);
+            hudCtx.restore();
+        }
+    }
+    // NVR+47 assist mode HUD badge
+    if (assistMode) {
+        hudCtx.font = '700 9px Orbitron, system-ui, sans-serif';
+        hudCtx.textAlign = 'right';
+        hudCtx.fillStyle = '#34d399';
+        hudCtx.fillText('ASSIST', vw - pad - rightReserve, vh - (compact ? 18 : 10));
+    }
+    if (player.grazeStreak >= 2) {
+        hudCtx.font = '800 11px Orbitron, system-ui, sans-serif';
+        hudCtx.textAlign = 'left';
+        hudCtx.fillStyle = '#fde047';
+        hudCtx.fillText(`GRAZE x${player.grazeStreak}`, pad, vh - (compact ? 88 : 48));
     }
 
     // Biome Arrival Banner (top-upper area on start or split, never blocking horizon)
@@ -6196,6 +7159,8 @@ function drawHud() {
         hudCtx.fillStyle = '#ffffff';
         hudCtx.fillText(currentCue, cx, cueY + 19);
     }
+
+    nvrBigHook('hud', { hudCtx, vw, vh, compact, cx, cy, pad, hudPill }); // NVRBIG+016–058 HUD overlays
 
     hudCtx.restore();
 }
@@ -6284,6 +7249,39 @@ function resetPlayerState(keepCurrentBiome = false) {
     player.animHitFlash = 0;
     player.droneKick = 0;
     player.vxBoost = 0;
+    // NVR+24 reset run meta
+    player.hitstop = 0;
+    player.grazeStreak = 0;
+    player.chainCount = 0;
+    player.chainTimer = 0;
+    player.chainLast = '';
+    player.focusHeldTouch = false;
+    player.runKills = 0;
+    player.runShards = 0;
+    player.runBiomes = routeBiome ? { [routeBiome]: 1 } : {};
+    player.perfectLands = 0;
+    player.wallClimbStamina = 100;
+    player.heatSprint = 0;
+    player.stylePoints = 0;
+    player.pistolKillStreak = 0;
+    player.overchargeShots = 0;
+    player.magnetPull = 0;
+    player.springChain = 0;
+    player.nvrBigPrevMove = 'run';
+    if (window.__nvrBigFlags && window.__nvrBigFlags.ironLives) {
+        player.maxLives = 1;
+        player.lives = 1;
+    } else if (window.__nvrBigFlags && window.__nvrBigFlags.hardcore) {
+        player.maxLives = 1;
+        player.lives = 1;
+    }
+    player.assist = assistMode;
+    ghostRunSamples = [];
+    ghostLastSampleZ = -999;
+    runTimeSec = 0;
+    lastBossGateAt = 0; // NVR2+11
+    droneThreat = 0;
+    if (ghostMesh) ghostMesh.setEnabled(false);
     // Persistent gun level carries across runs; each run starts on the pistol
     player.weaponId = 'pistol';
     player.weaponAmmo = Infinity;
@@ -6325,6 +7323,11 @@ function startGame(keepCurrentBiome = false) {
     resetPlayerState(keepCurrentBiome === true && gameState === 'start');
     gameState = 'playing';
 
+    const dailyName = (BIOME_INFO[nvrDailyBiome] || BIOME_INFO.roof).name;
+    addTrickCallout('SECTOR CHALLENGE', dailyName, '#00f5ff'); // NVR+42 daily sector tip
+    droneThreat = 0;
+    startNvrMusic(routeBiome); // NVR2+05
+
     if (startScreenEl) startScreenEl.classList.add('hidden');
     if (pauseScreenEl) pauseScreenEl.classList.add('hidden');
     if (gameOverScreenEl) gameOverScreenEl.classList.add('hidden');
@@ -6334,42 +7337,99 @@ function startGame(keepCurrentBiome = false) {
     if (scene) scene.render();
     drawHud();
     animationId = requestAnimationFrame(gameLoop);
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('runStart', { biome: routeBiome, daily: nvrDailyBiome }); } catch (_) {}
 }
 
 function pauseGame() {
     if (gameState !== 'playing') return;
     gameState = 'paused';
+    document.documentElement.style.setProperty('--nvr-pause-blur', '14px'); // NVRBIG+066
     if (pauseScreenEl) pauseScreenEl.classList.remove('hidden');
     if (animationId) cancelAnimationFrame(animationId);
+    duckNvrMusic(true); // NVR2+12 duck on pause
 }
 
 function resumeGame() {
     if (gameState !== 'paused') return;
     neonClock.reset();
     gameState = 'playing';
+    document.documentElement.style.setProperty('--nvr-pause-blur', '0px'); // NVRBIG+066
     if (pauseScreenEl) pauseScreenEl.classList.add('hidden');
     animationId = requestAnimationFrame(gameLoop);
+    duckNvrMusic(false); // NVR2+12 restore on resume
+}
+
+function rankForRun(meters, peakFlow, tricks) {
+    // NVR+25 letter rank · NVRBIG+008–009 extended ranks + style weight
+    const style = player.stylePoints || 0;
+    const score = meters + peakFlow * 80 + tricks * 12 + style * 0.45;
+    if (score >= 3400) return 'GOD';
+    if (score >= 2800) return 'SSS+';
+    if (score >= 2400) return 'SSS';
+    if (score >= 2200) return 'SS';
+    if (score >= 1400) return 'S';
+    if (score >= 900) return 'A';
+    if (score >= 450) return 'B';
+    return 'C';
 }
 
 function gameOver() {
     gameState = 'gameOver';
     const finalMeters = Math.floor(distance);
-    if (finalMeters > highScore) {
+    const isNewBest = finalMeters > highScore;
+    if (isNewBest) {
         highScore = finalMeters;
         neonWriteRecord('neonVoidRunnerHighScore', highScore);
         if (highScoreEl) highScoreEl.textContent = highScore + 'm';
+        // NVR+26 persist ghost samples for next-run meter
+        try {
+            localStorage.setItem('neonVoidRunnerGhost', JSON.stringify(ghostRunSamples.slice(-80)));
+        } catch (_) {}
     }
+    lifetimeMeters += finalMeters;
+    neonWriteRecord('neonVoidRunnerLifetimeMeters', lifetimeMeters);
+    if (finalMeters >= 500) unlockAchievement('dist500', 'HALF KLICK', '500m RUN');
+    if (finalMeters >= 1000) unlockAchievement('dist1000', 'KILOMETER CLUB', '1000m RUN');
 
     if (finalScoreEl) finalScoreEl.textContent = finalMeters;
     if (highScoreFinalEl) highScoreFinalEl.textContent = highScore;
     if (finalFlowEl) finalFlowEl.textContent = `x${player.peakFlow}`;
     if (finalTricksEl) finalTricksEl.textContent = String(player.tricks);
     if (deathReasonEl) deathReasonEl.textContent = deathReason;
+    nvrBigHook('gameOver', { finalMeters, rank: rankForRun(finalMeters, player.peakFlow, player.tricks), deathReason }); // NVRBIG+010
+
+    // NVR+27 richer game-over ribbon
+    const rank = rankForRun(finalMeters, player.peakFlow, player.tricks);
+    let ribbon = document.getElementById('nvr-run-ribbon');
+    if (!ribbon && gameOverScreenEl) {
+        ribbon = document.createElement('div');
+        ribbon.id = 'nvr-run-ribbon';
+        ribbon.className = 'nvr-run-ribbon';
+        const host = gameOverScreenEl.querySelector('.TEMPLATE-4weird-overlay-content') || gameOverScreenEl;
+        host.insertBefore(ribbon, host.querySelector('#TEMPLATE-4weird-play-again-btn') || null);
+    }
+    if (ribbon) {
+        const biomeCount = player.runBiomes ? Object.keys(player.runBiomes).length : 1;
+        ribbon.innerHTML =
+            `<div class="nvr-rank${isNewBest ? ' nvr-rank-best' : ''}">RANK ${rank}${isNewBest ? ' · NEW BEST' : ''}</div>` +
+            `<div class="nvr-ribbon-stats">Kills ${player.runKills || 0} · Shards ${player.runShards || 0} · Biomes ${biomeCount} · Perfects ${player.perfectLands || 0} · Lifetime ${lifetimeMeters}m</div>`;
+    }
+
+    // NVR2+06 daily board — top 5 for today only if run qualifies
+    if (qualifiesDailyRun(finalMeters)) {
+        recordDailyRun(finalMeters, rank, player.peakFlow, player.tricks);
+        refreshDailyBoardUI();
+    }
+    buildRunShareCard(finalMeters, rank, isNewBest); // NVR2+07
+    stopNvrMusic();
+
     if (gameOverScreenEl) gameOverScreenEl.classList.remove('hidden');
     if (typeof refreshStatPanels === 'function') refreshStatPanels();
 
     if (animationId) cancelAnimationFrame(animationId);
     drawHud();
+    // NVR+50 AAA runEnd hook
+    try { window.NeonVoidAAA && window.NeonVoidAAA.emit('runEnd', { meters: finalMeters, rank, newBest: isNewBest }); } catch (_) {}
 }
 
 function restartGame() {
@@ -6468,15 +7528,52 @@ window.addEventListener('fourweird-resume', resumeGame);
     });
 })();
 
-// Developer Debugging API
+// NVR+28 / NVR2+13 runtime API for AAA pack + tooling
+window.__nvrApi = {
+    startGame,
+    pauseGame,
+    resumeGame,
+    gameOver,
+    restartGame,
+    addBonus(n) { bonusScore += Number(n) || 0; },
+    addFlow,
+    addTrickCallout,
+    playSound,
+    setMuted,
+    toggleMute,
+    toggleMuted: toggleMute,
+    setAssist,
+    setAssistMode: setAssist,
+    announce: nvrAnnounce,
+    killEnemy,
+    applyDamage,
+    collectPowerup,
+    shareRunCard,
+    startNvrMusic,
+    stopNvrMusic,
+    getPlayer: () => player,
+    getState: () => ({
+        gameState, distance, routeBiome, highScore, muted, reducedMotion,
+        assist: assistMode, lifetimeMeters, achievements,
+        kills: player.runKills, shards: player.runShards,
+        dailyBoard: readDailyBoard(),
+        stylePoints: player.stylePoints || 0,
+        heatSprint: player.heatSprint || 0,
+        perfTier,
+        build: 'nvr-big100-2.2.0' // NVRBIG+090
+    })
+};
+try { window.NeonVoidAAA && window.NeonVoidAAA.attachRuntime && window.NeonVoidAAA.attachRuntime(window.__nvrApi); } catch (_) {}
+
+// NVR+49 extended gameDebug re-exports __nvrApi helpers
 window.gameDebug = {
     name: 'Neon Void Runner',
     getScore: () => Math.floor(distance),
     setScore: (s) => {
         distance = Number(s) || 0;
     },
-    getHealth: () => 100,
-    setHealth: () => {},
+    getHealth: () => player.lives,
+    setHealth: (h) => { player.lives = Math.max(0, Number(h) || 0); },
     win: () => {
         bonusScore += 500;
         distance += 500;
@@ -6488,7 +7585,11 @@ window.gameDebug = {
     toggleGodMode: function () {
         this.godMode = !this.godMode;
         return this.godMode;
-    }
+    },
+    setAssist,
+    getAssist: () => assistMode,
+    getRank: () => rankForRun(Math.floor(distance), player.peakFlow, player.tricks),
+    api: () => window.__nvrApi
 };
 
 // A hidden game must never keep consuming lives or retain held controls.

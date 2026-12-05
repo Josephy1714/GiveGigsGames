@@ -1,7 +1,7 @@
 {
   "title": "Santa Survivors",
   "slug": "santa-survivors",
-  "description": "Christmas Megabonk-style 3D survivor with big vertical maps — ridges, cliff mesas, gorge bridges, and floating decks. Smooth Babylon.js jumps, slides, and momentum; pick Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, or Carol Claus.",
+  "description": "Christmas Megabonk-style 3D survivor with big vertical maps — ridges, cliff mesas, gorge bridges, and floating decks. Smooth Babylon.js jumps, slides, and momentum; pick Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, Carol Claus, or Nutcracker.",
   "genre": "Rogue-like",
   "tags": [
     "HTML5",
@@ -22,7 +22,7 @@
   "controls": {
     "keyboard": {
       "WASD / Arrows": "Move (diagonals are faster)",
-      "Mouse": "Look (click canvas for pointer lock)",
+      "Mouse": "Move mouse over the arena to look. Click to capture the cursor.",
       "Space": "Jump / bunny-hop / slide-jump",
       "Q (hold) / C": "Slide — build speed on hills",
       "Shift": "Dash burst + hold to sprint",
@@ -30,7 +30,7 @@
       "P / Esc": "Pause",
       "M": "Mute"
     },
-    "touch": "Left stick to move, Jump and Slide buttons on the right.",
+    "touch": "Left stick to move, swipe the arena to look, and use the Jump, Slide, and Dash buttons.",
     "mouse": true,
     "gamepad": "Left stick move, right stick look, A jump, B/LT slide."
   },
@@ -40,7 +40,7 @@
     "mobileOptimized": true
   },
   "meta": {
-    "version": "1.0.0",
+    "version": "1.2.0",
     "created": "2026-12-04",
     "license": "MIT"
   }

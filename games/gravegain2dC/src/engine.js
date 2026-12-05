@@ -33,7 +33,27 @@
             clearedStages: [],
             totalKills: 0,
             totalRuns: 0,
-            bestTimeSec: 0
+            bestTimeSec: 0,
+            lifetime: { dashes: 0, ults: 0, ores: 0, elites: 0, rescues: 0, evolutions: 0, gold: 0, moonstone: 0 },
+            achievements: Object.create(null),
+            discoveredWeapons: Object.create(null),
+            discoveredEnemies: Object.create(null),
+            runHistory: [],
+            settings: {
+                reducedFlash: false,
+                colorblind: false,
+                largeUi: false,
+                damageNumbers: true,
+                fpsMeter: false,
+                autoPauseBlur: true,
+                sfxVolume: 1,
+                uiVolume: 0.7,
+                cameraShake: 1,
+                hitstop: 1,
+                telegraphScale: 1,
+                muted: false
+            },
+            selectedChallengeId: null
         };
 
         function loadMeta() {
@@ -52,6 +72,13 @@
                         meta.totalKills = Number(parsed.totalKills) || 0;
                         meta.totalRuns = Number(parsed.totalRuns) || 0;
                         meta.bestTimeSec = Number(parsed.bestTimeSec) || 0;
+                        meta.lifetime = Object.assign(meta.lifetime, parsed.lifetime || {});
+                        meta.achievements = parsed.achievements || Object.create(null);
+                        meta.discoveredWeapons = parsed.discoveredWeapons || Object.create(null);
+                        meta.discoveredEnemies = parsed.discoveredEnemies || Object.create(null);
+                        meta.runHistory = Array.isArray(parsed.runHistory) ? parsed.runHistory.slice(-20) : [];
+                        meta.settings = Object.assign(meta.settings, parsed.settings || {});
+                        meta.selectedChallengeId = parsed.selectedChallengeId || null;
                     }
                 }
             } catch (_) {}
@@ -61,6 +88,48 @@
             try {
                 storage.setItem(SAVE_KEY, JSON.stringify(meta));
             } catch (_) {}
+        }
+
+        function isHeroUnlocked(hero) {
+            if (!hero) return false;
+            var need = Number(hero.unlockStageIndex) || 0;
+            if (need <= 0) return true;
+            return meta.clearedStages.some(function (sid) {
+                var st = data.getStage(sid);
+                return st && st.index >= need - 1;
+            }) || meta.unlockedStages.some(function (sid) {
+                var st = data.getStage(sid);
+                return st && st.index >= need;
+            });
+        }
+
+        function evaluateAchievements() {
+            var unlockedNow = [];
+            var list = data.ACHIEVEMENTS || [];
+            for (var i = 0; i < list.length; i++) {
+                var ach = list[i];
+                if (meta.achievements[ach.id]) continue;
+                var cur = 0;
+                if (ach.stat === 'kills') cur = meta.totalKills;
+                else if (ach.stat === 'gold') cur = meta.lifetime.gold || meta.gold;
+                else if (ach.stat === 'moonstone') cur = meta.lifetime.moonstone || meta.moonstone;
+                else if (ach.stat === 'rescues') cur = meta.lifetime.rescues || 0;
+                else if (ach.stat === 'evolutions') cur = meta.lifetime.evolutions || 0;
+                else if (ach.stat === 'stages') cur = meta.clearedStages.length;
+                else if (ach.stat === 'dashes') cur = meta.lifetime.dashes || 0;
+                else if (ach.stat === 'ults') cur = meta.lifetime.ults || 0;
+                else if (ach.stat === 'ores') cur = meta.lifetime.ores || 0;
+                else if (ach.stat === 'elites') cur = meta.lifetime.elites || 0;
+                if (cur >= ach.target) {
+                    meta.achievements[ach.id] = true;
+                    meta.gold += ach.rewardGold || 0;
+                    meta.moonstone += ach.rewardMoonstone || 0;
+                    unlockedNow.push(ach);
+                    if (audio && audio.playAchieve) audio.playAchieve();
+                }
+            }
+            if (unlockedNow.length) saveMeta();
+            return unlockedNow;
         }
 
         loadMeta();
@@ -108,40 +177,76 @@
                 xpMult: 1.0,
                 greedMult: 1.0,
                 areaMult: 1.0,
+                durationMult: 1.0,
+                projectileBonus: 0,
+                lifesteal: 0,
+                luck: 0,
+                dashCharges: 1,
                 critChance: 0.05,
                 hpRegen: 0.4,
-                revivals: 0
+                revivals: 0,
+                frenzyPotency: 1,
+                ultHaste: 0,
+                oreYield: 1,
+                podHaste: 1,
+                bossArmorBreak: 0,
+                pickupValue: 1,
+                shieldBonus: 0,
+                thorns: 0,
+                slowResist: 0,
+                eliteBounty: 1,
+                extractBonus: 0,
+                startGold: 0,
+                damageTakenMult: 1,
+                damageDealtMult: 1
             };
+
+            function applyStat(stat, amount) {
+                if (stat === 'might') s.might += amount;
+                else if (stat === 'maxHp') s.maxHpBonus += amount;
+                else if (stat === 'armor') s.armor += amount;
+                else if (stat === 'moveSpeed') s.moveSpeedMult += amount;
+                else if (stat === 'magnet') s.magnetMult += amount;
+                else if (stat === 'miningSpeed') s.miningMult += amount;
+                else if (stat === 'cooldown') s.cooldownMult -= amount;
+                else if (stat === 'xpGain') s.xpMult += amount;
+                else if (stat === 'revival') s.revivals += amount;
+                else if (stat === 'greed') s.greedMult += amount;
+                else if (stat === 'critChance') s.critChance += amount;
+                else if (stat === 'area') s.areaMult += amount;
+                else if (stat === 'duration') s.durationMult += amount;
+                else if (stat === 'projectile') s.projectileBonus += amount;
+                else if (stat === 'lifesteal') s.lifesteal += amount;
+                else if (stat === 'luck') s.luck += amount;
+                else if (stat === 'dashCharge') s.dashCharges += amount;
+                else if (stat === 'hpRegen') s.hpRegen += amount;
+                else if (stat === 'frenzy') s.frenzyPotency += amount;
+                else if (stat === 'ultHaste') s.ultHaste += amount;
+                else if (stat === 'oreYield') s.oreYield += amount;
+                else if (stat === 'podHaste') s.podHaste += amount;
+                else if (stat === 'bossArmorBreak') s.bossArmorBreak += amount;
+                else if (stat === 'pickupValue') s.pickupValue += amount;
+                else if (stat === 'shield') s.shieldBonus += amount;
+                else if (stat === 'thorns') s.thorns += amount;
+                else if (stat === 'slowResist') s.slowResist += amount;
+                else if (stat === 'eliteBounty') s.eliteBounty += amount;
+                else if (stat === 'extractWindow') s.extractBonus += amount;
+                else if (stat === 'startGold') s.startGold += amount;
+            }
 
             // Armory meta upgrades
             for (var i = 0; i < data.ARMORY_UPGRADES.length; i++) {
                 var au = data.ARMORY_UPGRADES[i];
                 var lv = Number(meta.armory[au.id]) || 0;
                 if (lv <= 0) continue;
-                if (au.stat === 'might') s.might += au.perLevel * lv;
-                else if (au.stat === 'maxHp') s.maxHpBonus += au.perLevel * lv;
-                else if (au.stat === 'armor') s.armor += au.perLevel * lv;
-                else if (au.stat === 'moveSpeed') s.moveSpeedMult += au.perLevel * lv;
-                else if (au.stat === 'magnet') s.magnetMult += au.perLevel * lv;
-                else if (au.stat === 'miningSpeed') s.miningMult += au.perLevel * lv;
-                else if (au.stat === 'cooldown') s.cooldownMult -= au.perLevel * lv;
-                else if (au.stat === 'xpGain') s.xpMult += au.perLevel * lv;
-                else if (au.stat === 'revival') s.revivals += au.perLevel * lv;
-                else if (au.stat === 'greed') s.greedMult += au.perLevel * lv;
+                applyStat(au.stat, au.perLevel * lv);
             }
 
             // Squad heroes passive bonuses
             for (var h = 0; h < state.squad.length; h++) {
                 var hero = state.squad[h];
                 var b = hero.bonuses || {};
-                if (b.moveSpeed) s.moveSpeedMult += b.moveSpeed;
-                if (b.cooldown) s.cooldownMult -= b.cooldown;
-                if (b.magnet) s.magnetMult += b.magnet;
-                if (b.hpRegen) s.hpRegen += b.hpRegen;
-                if (b.miningSpeed) s.miningMult += b.miningSpeed;
-                if (b.armor) s.armor += b.armor;
-                if (b.maxHp) s.maxHpBonus += b.maxHp;
-                if (b.might) s.might += b.might;
+                Object.keys(b).forEach(function (key) { applyStat(key, b[key]); });
             }
 
             // Equipped Passive Relics
@@ -151,18 +256,14 @@
                 var plv = state.passives[pid] || 0;
                 var pDef = data.getPassive(pid);
                 if (!pDef || plv <= 0) continue;
-                if (pDef.stat === 'magnet') s.magnetMult += pDef.perLevel * plv;
-                else if (pDef.stat === 'cooldown') s.cooldownMult -= pDef.perLevel * plv;
-                else if (pDef.stat === 'armor') { s.armor += pDef.perLevel * plv; s.areaMult += 0.12 * plv; }
-                else if (pDef.stat === 'moveSpeed') s.moveSpeedMult += pDef.perLevel * plv;
-                else if (pDef.stat === 'might') s.might += pDef.perLevel * plv;
-                else if (pDef.stat === 'critChance') s.critChance += pDef.perLevel * plv;
+                applyStat(pDef.stat, pDef.perLevel * plv);
+                if (pDef.stat === 'armor') s.areaMult += 0.12 * plv;
             }
 
             if (state.frenzyTimer > 0) {
-                s.cooldownMult *= 0.65;
-                s.might += 0.25;
-                s.moveSpeedMult += 0.18;
+                s.cooldownMult *= (0.65 / s.frenzyPotency);
+                s.might += 0.25 * s.frenzyPotency;
+                s.moveSpeedMult += 0.18 * s.frenzyPotency;
             }
             if (state.speedBuffTimer > 0) {
                 s.moveSpeedMult += 0.35;
@@ -171,7 +272,45 @@
                 s.miningMult += state.evolved['magma_grinder'] ? 0.85 : 0.35;
             }
 
-            s.cooldownMult = clamp(s.cooldownMult, 0.35, 1.25);
+            if (state.challengeTag === 'glass') {
+                s.damageDealtMult *= 1.4;
+                s.damageTakenMult *= 1.35;
+            } else if (state.challengeTag === 'fog') {
+                s.magnetMult *= 0.75;
+                s.xpMult *= 1.15;
+            } else if (state.challengeTag === 'swarm') {
+                s.greedMult *= 1.2;
+            } else if (state.challengeTag === 'single') {
+                s.might += 0.25;
+            } else if (state.challengeTag === 'vampire') {
+                s.lifesteal += 0.08;
+            } else if (state.challengeTag === 'critical') {
+                s.critChance += 0.2;
+                s.damageDealtMult *= 0.85;
+            } else if (state.challengeTag === 'magnet') {
+                s.magnetMult *= 1.8;
+            } else if (state.challengeTag === 'ricochet') {
+                s.projectileBonus += 1;
+            } else if (state.challengeTag === 'mining') {
+                s.miningMult += 0.4;
+                s.might -= 0.1;
+            } else if (state.challengeTag === 'ult_spam') {
+                s.ultHaste += 0.3;
+            } else if (state.challengeTag === 'sudden') {
+                s.revivals = 0;
+                s.greedMult *= 1.25;
+            } else if (state.challengeTag === 'lucky') {
+                s.luck += 0.35;
+            } else if (state.challengeTag === 'night') {
+                s.critChance += 0.08;
+            } else if (state.challengeTag === 'gravity') {
+                s.moveSpeedMult *= 0.88;
+            } else if (state.challengeTag === 'no_dash') {
+                s.armor += 3;
+            }
+
+            s.cooldownMult = clamp(s.cooldownMult, 0.3, 1.25);
+            s.dashCharges = Math.max(1, Math.floor(s.dashCharges));
             return s;
         }
 
@@ -195,18 +334,27 @@
         function startRun(runOpts) {
             runOpts = runOpts || {};
             var heroDef = data.getHero(runOpts.heroId || 'lisa');
+            if (!isHeroUnlocked(heroDef) && !runOpts.ignoreUnlocks) heroDef = data.getHero('lisa');
             var stageDef = data.getStage(runOpts.stageId || 'crater_alpha');
+            var challengeId = runOpts.challengeId || meta.selectedChallengeId;
+            var challenge = challengeId ? data.getChallenge(challengeId) : null;
             var customDuration = typeof runOpts.stageDuration === 'number' ? runOpts.stageDuration : stageDef.durationSec;
+            if (challenge && challenge.tag === 'haste') customDuration = Math.round(customDuration * 0.85);
+            if (challenge && challenge.tag === 'marathon') customDuration = Math.round(customDuration * 1.4);
 
             nextEntityId = 1;
             var weapons = Object.create(null);
             weapons[heroDef.starterWeapon] = 1;
+            meta.discoveredWeapons[heroDef.starterWeapon] = true;
+
+            var bossAt = typeof runOpts.bossSpawnSec === 'number' ? runOpts.bossSpawnSec : customDuration;
+            if (challenge && challenge.tag === 'bossrush') bossAt = Math.round(customDuration * 0.6);
 
             state = {
                 phase: 'playing', // playing | levelup | chest | paused | victory | defeat
                 stage: stageDef,
                 stageDurationSec: customDuration,
-                bossSpawnSec: typeof runOpts.bossSpawnSec === 'number' ? runOpts.bossSpawnSec : customDuration,
+                bossSpawnSec: bossAt,
                 extractionSec: stageDef.extractionSec || 30,
                 elapsed: 0,
                 wave: 1,
@@ -220,10 +368,13 @@
                 aimBiasY: 0,
                 hp: heroDef.baseHp,
                 maxHp: heroDef.baseHp,
+                shield: 0,
                 level: 1,
                 xp: 0,
                 xpToNext: 22,
                 kills: 0,
+                combo: 0,
+                comboTimer: 0,
                 runGold: 0,
                 runMoonstone: 0,
                 squad: [Object.assign({}, heroDef)],
@@ -233,6 +384,7 @@
                 weaponTimers: Object.create(null),
                 dashCooldown: 0,
                 dashMaxCooldown: 3.2,
+                dashCharges: 1,
                 dashActiveTimer: 0,
                 invulnTimer: 0.6,
                 ultCooldown: 0,
@@ -270,11 +422,29 @@
                 screenShake: 0,
                 bannerText: stageDef.name.toUpperCase() + ' — SURVIVE & MINE!',
                 bannerTimer: 3.5,
-                runEndedRecorded: false
+                bannerQueue: [],
+                challengeId: challenge ? challenge.id : null,
+                challengeTag: challenge ? challenge.tag : null,
+                achievementsEarned: [],
+                runEndedRecorded: false,
+                spawnCap: 240
             };
 
+            if (challenge && challenge.tag === 'swarm') state.spawnCap = 300;
+            if (challenge && challenge.tag === 'tiny') state.spawnCap = 200;
+            if (challenge && challenge.tag === 'no_dash') state.dashCharges = 0;
+            if (challenge && challenge.tag === 'single') state.nextCryoAt = 99999;
+            if (challenge && challenge.tag === 'drought') state.nextOreAt = 18;
+            if (challenge && challenge.tag === 'elite') state.nextMinibossAt = Math.min(state.nextMinibossAt, 40);
+            if (challenge && challenge.tag === 'double_boss') state.nextMinibossAt = Math.min(state.nextMinibossAt, 35);
+
             var stats = computeSquadStats();
-            state.revivalsLeft = stats.revivals;
+            state.revivalsLeft = challenge && challenge.tag === 'sudden' ? 0 : stats.revivals;
+            state.dashCharges = challenge && challenge.tag === 'no_dash' ? 0 : stats.dashCharges;
+            state.extractionSec = (stageDef.extractionSec || 30) + stats.extractBonus;
+            state.shield = stats.shieldBonus;
+            state.runGold += stats.startGold;
+            if (challenge && challenge.tag === 'ult_spam') state.dashMaxCooldown *= 1.2;
             recalcMaxHp();
             state.hp = state.maxHp;
 
@@ -283,21 +453,27 @@
             spawnOreVeinNear(-220, 140, 'moonstone');
             spawnOreVeinNear(90, 230, 'sparkite');
             spawnHazardCraters();
+            if (challenge) setBanner('CHALLENGE: ' + challenge.name.toUpperCase(), 3.2);
 
             return state;
         }
 
         function spawnHazardCraters() {
             if (!state) return;
-            for (var i = 0; i < 6; i++) {
-                var ang = (Math.PI * 2 * i) / 6 + 0.35;
-                var d = 320 + (i % 2) * 180;
+            var count = state.challengeTag === 'tiny' ? 8 : (state.challengeTag === 'magma' || state.challengeTag === 'frost' || state.challengeTag === 'void' ? 9 : 6);
+            var forced = state.challengeTag === 'frost' ? 'frost'
+                : state.challengeTag === 'magma' ? 'magma'
+                : state.challengeTag === 'void' ? 'void'
+                : (state.stage.hazard || 'crater');
+            for (var i = 0; i < count; i++) {
+                var ang = (Math.PI * 2 * i) / count + 0.35;
+                var d = (state.challengeTag === 'tiny' ? 240 : 320) + (i % 2) * 180;
                 state.hazards.push({
                     id: nextEntityId++,
                     x: Math.cos(ang) * d,
                     y: Math.sin(ang) * d,
                     radius: 48,
-                    kind: state.stage.hazard || 'crater'
+                    kind: forced
                 });
             }
         }
@@ -331,7 +507,12 @@
         function spawnCryoPod(x, y) {
             if (!state || state.squad.length >= 3) return null;
             var takenIds = state.squad.map(function (h) { return h.id; });
-            var avail = data.HEROES.filter(function (h) { return takenIds.indexOf(h.id) === -1; });
+            var avail = data.HEROES.filter(function (h) {
+                return takenIds.indexOf(h.id) === -1 && isHeroUnlocked(h);
+            });
+            if (!avail.length) {
+                avail = data.HEROES.filter(function (h) { return takenIds.indexOf(h.id) === -1; }).slice(0, 4);
+            }
             if (!avail.length) return null;
             var candidate = avail[Math.floor(Math.random() * avail.length)];
             var ang = Math.random() * Math.PI * 2;
@@ -382,32 +563,58 @@
                 vy: 0,
                 hp: hp,
                 maxHp: hp,
-                speed: def.speed * (1 + state.stage.index * 0.06),
+                speed: def.speed * (1 + state.stage.index * 0.06) * (state.challengeTag === 'magnet' ? 1.08 : 1),
                 damage: Math.round(def.damage * (1 + state.stage.index * 0.25)),
                 radius: def.radius,
                 color: def.color,
                 xp: def.xp,
-                armored: def.armored || 0,
+                armored: (def.armored || 0) + (state.challengeTag === 'armored' && !def.isBoss ? 2 : 0),
                 ranged: !!def.ranged,
-                explodes: !!def.explodes,
+                explodes: !!def.explodes || state.challengeTag === 'explosive' && Math.random() < 0.12,
                 elite: !!def.elite,
                 isBoss: !!def.isBoss,
-                chestDrop: !!def.chestDrop || !!def.isBoss,
+                chestDrop: !!def.chestDrop || !!def.isBoss || (state.challengeTag === 'bounty' && !!def.elite),
                 pattern: def.pattern,
                 strikeTimer: 2.5,
                 shootTimer: 1.5 + Math.random() * 1.4,
                 hitFlash: 0,
                 slowTimer: 0,
-                orbitHitCd: 0
+                orbitHitCd: 0,
+                affixes: []
             };
+            if ((enemy.elite || (!enemy.isBoss && Math.random() < (state.challengeTag === 'elite' ? 0.18 : 0.04))) && (data.ELITE_AFFIXES || []).length) {
+                var aff = data.ELITE_AFFIXES[Math.floor(Math.random() * data.ELITE_AFFIXES.length)];
+                enemy.affixes.push(aff.id);
+                enemy.elite = true;
+                enemy.name = aff.name + ' ' + enemy.name;
+                if (aff.id === 'aff_swift') enemy.speed *= 1.35;
+                if (aff.id === 'aff_bulwark' || aff.id === 'aff_armored_core') enemy.armored += 4;
+                if (aff.id === 'aff_volatile') enemy.explodes = true;
+                if (aff.id === 'aff_juggernaut') { enemy.hp = Math.round(enemy.hp * 1.8); enemy.maxHp = enemy.hp; enemy.speed *= 0.75; }
+                if (aff.id === 'aff_legendary') enemy.chestDrop = true;
+                if (aff.id === 'aff_siege') enemy.ranged = true;
+            }
+            meta.discoveredEnemies[def.id] = true;
             state.enemies.push(enemy);
             return enemy;
         }
 
         function setBanner(txt, sec) {
             if (!state) return;
+            if (state.challengeTag === 'silent') return;
+            sec = sec || 2.8;
+            if (state.bannerTimer > 0.35 && state.bannerText) {
+                state.bannerQueue = state.bannerQueue || [];
+                if (state.bannerQueue.length < 4) state.bannerQueue.push({ text: txt, sec: sec });
+                return;
+            }
             state.bannerText = txt;
-            state.bannerTimer = sec || 2.8;
+            state.bannerTimer = sec;
+        }
+
+        function announce(lineId) {
+            var line = (data.ANNOUNCER || []).find(function (l) { return l.id === lineId; });
+            if (line) setBanner(line.text.toUpperCase(), 2.0);
         }
 
         function pushFloatText(x, y, text, color, big) {
@@ -439,17 +646,25 @@
             if (!state || !enemy || enemy.hp <= 0) return;
             var stats = computeSquadStats();
             var crit = isCrit || (Math.random() < stats.critChance);
-            var mult = crit ? 1.5 : 1.0;
+            var mult = (crit ? 1.5 : 1.0) * stats.damageDealtMult;
+            if (enemy.isBoss) mult *= (1 + stats.bossArmorBreak);
+            if (state.challengeTag === 'critical' && !crit) mult *= 0.85;
             var dmg = Math.max(1, Math.round(rawDmg * mult - (enemy.armored || 0)));
+            if (enemy.affixes && enemy.affixes.indexOf('aff_phasing') !== -1 && Math.random() < 0.12) dmg = 0;
             enemy.hp -= dmg;
             enemy.hitFlash = 0.11;
+            if (stats.lifesteal > 0 && dmg > 0) {
+                state.hp = Math.min(state.maxHp, state.hp + dmg * stats.lifesteal);
+            }
             if (kbForce && (kbX || kbY)) {
                 var d = hypot(kbX, kbY) || 1;
                 var resist = enemy.isBoss ? 0.12 : (enemy.elite ? 0.35 : 1.0);
                 enemy.x += (kbX / d) * kbForce * 0.05 * resist;
                 enemy.y += (kbY / d) * kbForce * 0.05 * resist;
             }
-            pushFloatText(enemy.x, enemy.y, crit ? dmg + '!' : dmg, crit ? '#facc15' : '#f8fafc', crit);
+            if (meta.settings.damageNumbers !== false) {
+                pushFloatText(enemy.x, enemy.y, crit ? dmg + '!' : dmg, crit ? '#facc15' : '#f8fafc', crit);
+            }
             if (audio && audio.playHit) audio.playHit();
 
             if (enemy.hp <= 0) {
@@ -461,23 +676,40 @@
             if (!state) return;
             state.kills += 1;
             meta.totalKills += 1;
+            state.combo += 1;
+            state.comboTimer = 2.2;
+            if (state.combo > 0 && state.combo % 10 === 0) {
+                announce('line_x' + String(15 + (state.combo / 10) % 10).padStart(2, '0'));
+                if (audio && audio.playCombo) audio.playCombo();
+            }
+            if (enemy.elite) meta.lifetime.elites = (meta.lifetime.elites || 0) + 1;
 
-            if (enemy.explodes) {
-                state.explosions.push({ x: enemy.x, y: enemy.y, radius: 70, color: '#facc15', life: 0.28, maxLife: 0.28 });
-                if (hypot(state.x - enemy.x, state.y - enemy.y) < 74) {
+            if (enemy.explodes || (enemy.affixes && enemy.affixes.indexOf('aff_volatile') !== -1)) {
+                var boomR = 70 * (state.challengeTag === 'explosive' ? 1.2 : 1);
+                state.explosions.push({ x: enemy.x, y: enemy.y, radius: boomR, color: '#facc15', life: 0.28, maxLife: 0.28 });
+                if (hypot(state.x - enemy.x, state.y - enemy.y) < boomR + 4) {
                     damagePlayer(enemy.damage);
                 }
             }
+            if (enemy.affixes && enemy.affixes.indexOf('aff_splitting') !== -1) {
+                spawnEnemy('swarmer', enemy.x + 18, enemy.y);
+                spawnEnemy('swarmer', enemy.x - 18, enemy.y);
+            }
+            if (enemy.affixes && enemy.affixes.indexOf('aff_plague') !== -1) {
+                state.hazards.push({ id: nextEntityId++, x: enemy.x, y: enemy.y, radius: 54, kind: 'toxin', ttl: 4 });
+            }
 
             // Drops
+            var dropStats = computeSquadStats();
+            var xpValue = Math.round(enemy.xp * (enemy.elite ? dropStats.eliteBounty : 1));
             state.pickups.push({
                 id: nextEntityId++,
-                kind: enemy.xp >= 20 ? 'xp_large' : 'xp',
+                kind: xpValue >= 20 ? 'xp_large' : 'xp',
                 x: enemy.x,
                 y: enemy.y,
-                value: enemy.xp,
-                color: enemy.xp >= 20 ? '#a855f7' : '#38bdf8',
-                radius: enemy.xp >= 20 ? 9 : 7,
+                value: xpValue,
+                color: xpValue >= 20 ? '#a855f7' : '#38bdf8',
+                radius: xpValue >= 20 ? 9 : 7,
                 magnetized: false
             });
 
@@ -556,11 +788,25 @@
         function damagePlayer(rawDmg) {
             if (!state || state.invulnTimer > 0 || state.dashActiveTimer > 0 || state.phase !== 'playing') return;
             var stats = computeSquadStats();
-            var dmg = Math.max(1, Math.round(rawDmg - stats.armor));
+            var dmg = Math.max(1, Math.round((rawDmg - stats.armor) * stats.damageTakenMult));
+            if (state.shield > 0) {
+                var absorbed = Math.min(state.shield, dmg);
+                state.shield -= absorbed;
+                dmg -= absorbed;
+                if (state.shield <= 0 && audio && audio.playShieldBreak) audio.playShieldBreak();
+                if (dmg <= 0) {
+                    state.invulnTimer = 0.2;
+                    return;
+                }
+            }
             state.hp -= dmg;
             state.invulnTimer = 0.45;
-            state.screenShake = Math.min(12, state.screenShake + 5);
-            pushFloatText(state.x, state.y - 16, '-' + dmg, '#f43f5e', true);
+            var shake = 5 * (meta.settings.cameraShake == null ? 1 : meta.settings.cameraShake);
+            if (meta.settings.reducedFlash) shake *= 0.35;
+            state.screenShake = Math.min(12, state.screenShake + shake);
+            if (meta.settings.damageNumbers !== false) {
+                pushFloatText(state.x, state.y - 16, '-' + dmg, '#f43f5e', true);
+            }
             if (audio && audio.playHurt) audio.playHurt();
 
             if (state.hp <= 0) {
@@ -585,8 +831,20 @@
             var moonAward = Math.round(state.runMoonstone + (outcome === 'victory' ? 30 * (state.stage.rewardMult || 1) : 0));
             meta.gold += goldAward;
             meta.moonstone += moonAward;
+            meta.lifetime.gold = (meta.lifetime.gold || 0) + goldAward;
+            meta.lifetime.moonstone = (meta.lifetime.moonstone || 0) + moonAward;
             meta.totalRuns += 1;
             if (state.elapsed > meta.bestTimeSec) meta.bestTimeSec = state.elapsed;
+            meta.runHistory.unshift({
+                outcome: outcome,
+                stageId: state.stage.id,
+                heroId: state.squad[0] && state.squad[0].id,
+                kills: state.kills,
+                elapsed: Math.round(state.elapsed),
+                challengeId: state.challengeId,
+                at: Date.now()
+            });
+            meta.runHistory = meta.runHistory.slice(0, 20);
 
             if (outcome === 'victory') {
                 if (meta.clearedStages.indexOf(state.stage.id) === -1) meta.clearedStages.push(state.stage.id);
@@ -595,6 +853,7 @@
                     meta.unlockedStages.push(nextStage.id);
                 }
             }
+            state.achievementsEarned = evaluateAchievements();
             saveMeta();
         }
 
@@ -650,12 +909,23 @@
                 }
             }
 
+            var stats = computeSquadStats();
+            if (stats.luck > 0) {
+                pool.forEach(function (row) {
+                    if ((row.kind === 'weapon' && (state.weapons[row.id] || 0) > 0) ||
+                        (row.kind === 'passive' && (state.passives[row.id] || 0) > 0)) {
+                        row.weight += 1 + stats.luck * 4;
+                    }
+                });
+            }
+
             // Weighted shuffle
             pool.sort(function (a, b) {
                 return (Math.random() / a.weight) - (Math.random() / b.weight);
             });
 
-            var picks = pool.slice(0, 3);
+            var cardCount = state.challengeTag === 'scarcity' ? 2 : 3;
+            var picks = pool.slice(0, cardCount);
             if (!picks.length) {
                 picks = [
                     { kind: 'heal', id: 'heal_ration', name: 'MoonRock Med-Gel', color: '#4ade80', desc: 'Restore 45 Squad HP immediately.', nextLevel: 1 },
@@ -663,6 +933,7 @@
                 ];
             }
             state.draftChoices = picks;
+            Object.keys(state.weapons).forEach(function (wid) { meta.discoveredWeapons[wid] = true; });
         }
 
         function selectUpgrade(idxOrId) {
@@ -675,6 +946,7 @@
 
             if (choice.kind === 'weapon') {
                 state.weapons[choice.id] = Math.min(5, (state.weapons[choice.id] || 0) + 1);
+                meta.discoveredWeapons[choice.id] = true;
             } else if (choice.kind === 'passive') {
                 state.passives[choice.id] = Math.min(5, (state.passives[choice.id] || 0) + 1);
             } else if (choice.kind === 'heal') {
@@ -711,6 +983,8 @@
             if (evo) {
                 delete state.weapons[evo.baseWeapon];
                 state.evolved[evo.id] = 1;
+                meta.lifetime.evolutions = (meta.lifetime.evolutions || 0) + 1;
+                meta.discoveredWeapons[evo.id] = true;
                 state.runGold += 35;
                 state.hp = Math.min(state.maxHp, state.hp + 30);
                 state.pendingChestReward = {
@@ -721,6 +995,7 @@
                     bonusHeal: 30
                 };
                 state.phase = 'chest';
+                announce('line_x09');
                 return state.pendingChestReward;
             }
 
@@ -763,12 +1038,20 @@
         }
 
         function triggerDash() {
-            if (!state || state.phase !== 'playing' || state.dashCooldown > 0) return false;
+            if (!state || state.phase !== 'playing') return false;
+            if (state.challengeTag === 'no_dash' || state.dashCharges <= 0) return false;
+            if (state.dashCooldown > 0 && state.dashCharges <= 1) return false;
             var stats = computeSquadStats();
             var cdFactor = clamp(1 - (state.passives['kinetic_boots'] || 0) * 0.08, 0.5, 1.0);
-            state.dashCooldown = state.dashMaxCooldown * cdFactor;
+            if (state.dashCharges > 1) {
+                state.dashCharges -= 1;
+                if (state.dashCooldown <= 0) state.dashCooldown = state.dashMaxCooldown * cdFactor;
+            } else {
+                state.dashCooldown = state.dashMaxCooldown * cdFactor;
+            }
             state.dashActiveTimer = 0.24;
             state.invulnTimer = Math.max(state.invulnTimer, 0.34);
+            meta.lifetime.dashes = (meta.lifetime.dashes || 0) + 1;
             if (audio && audio.playDash) audio.playDash();
             void stats;
             return true;
@@ -778,32 +1061,50 @@
             if (!state || state.phase !== 'playing' || state.ultCooldown > 0) return false;
             var leader = state.squad[0];
             var stats = computeSquadStats();
-            state.ultCooldown = state.ultMaxCooldown * stats.cooldownMult;
+            state.ultCooldown = state.ultMaxCooldown * stats.cooldownMult * (1 - clamp(stats.ultHaste, 0, 0.6));
+            meta.lifetime.ults = (meta.lifetime.ults || 0) + 1;
+            var kind = leader.ultimateKind || 'speed_nova';
+            var color = leader.color || '#f43f5e';
 
-            if (leader.id === 'lisa') {
+            if (kind === 'barrage') {
                 for (var i = 0; i < 8; i++) {
                     var a = (Math.PI * 2 * i) / 8;
-                    var tx = state.x + Math.cos(a) * 140;
-                    var ty = state.y + Math.sin(a) * 140;
-                    spawnExplosion(tx, ty, 105, Math.round(95 * stats.might), '#38bdf8', true);
+                    spawnExplosion(state.x + Math.cos(a) * 140, state.y + Math.sin(a) * 140, 105, Math.round(95 * stats.might), color, true);
                 }
-            } else if (leader.id === 'brighteyes') {
-                spawnExplosion(state.x, state.y, 260, Math.round(130 * stats.might), '#4ade80', true);
+            } else if (kind === 'pulse_slow') {
+                spawnExplosion(state.x, state.y, 260, Math.round(130 * stats.might), color, true);
                 for (var ei = 0; ei < state.enemies.length; ei++) {
                     if (hypot(state.enemies[ei].x - state.x, state.enemies[ei].y - state.y) <= 260) {
                         state.enemies[ei].slowTimer = 3.5;
                     }
                 }
-            } else if (leader.id === 'borin') {
-                spawnExplosion(state.x, state.y, 220, Math.round(140 * stats.might), '#f59e0b', true);
+            } else if (kind === 'mine_burst') {
+                spawnExplosion(state.x, state.y, 220, Math.round(140 * stats.might), color, true);
                 for (var oi = 0; oi < state.ores.length; oi++) {
                     if (hypot(state.ores[oi].x - state.x, state.ores[oi].y - state.y) <= 320) {
                         state.ores[oi].progress = state.ores[oi].duration;
                     }
                 }
+            } else if (kind === 'heal_pulse') {
+                spawnExplosion(state.x, state.y, 180, Math.round(90 * stats.might), color, true);
+                state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.28));
+            } else if (kind === 'armor_shout') {
+                spawnExplosion(state.x, state.y, 200, Math.round(110 * stats.might), color, true);
+                state.shield = Math.max(state.shield, 40 + stats.armor * 4);
+            } else if (kind === 'lightning_ring') {
+                for (var li = 0; li < 12; li++) {
+                    var la = (Math.PI * 2 * li) / 12;
+                    spawnExplosion(state.x + Math.cos(la) * 170, state.y + Math.sin(la) * 170, 70, Math.round(80 * stats.might), color, true);
+                }
+            } else if (kind === 'meteor') {
+                for (var mi = 0; mi < 5; mi++) {
+                    var ma = Math.random() * Math.PI * 2;
+                    var md = 80 + Math.random() * 180;
+                    spawnExplosion(state.x + Math.cos(ma) * md, state.y + Math.sin(ma) * md, 120, Math.round(150 * stats.might), color, true);
+                }
             } else {
-                spawnExplosion(state.x, state.y, 250, Math.round(170 * stats.might), '#f43f5e', true);
-                state.speedBuffTimer = 5.0;
+                spawnExplosion(state.x, state.y, 250, Math.round(170 * stats.might), color, true);
+                state.speedBuffTimer = 5.0 * stats.durationMult;
             }
             setBanner(leader.ultimateName.toUpperCase() + ' ACTIVATED!', 2.2);
             return true;
@@ -847,7 +1148,7 @@
             var base = weaponDef.stats;
             var levelScale = isEvolved ? 1.0 : (1 + (rank - 1) * 0.24);
             var damage = base.damage * levelScale * stats.might;
-            var count = base.count + (isEvolved ? 0 : Math.floor((rank - 1) / 2));
+            var count = base.count + (isEvolved ? 0 : Math.floor((rank - 1) / 2)) + Math.floor(stats.projectileBonus || 0);
             var range = base.range * (1 + (stats.areaMult - 1) * 0.4);
             var kind = weaponDef.kind;
             state.lastWeapon = weaponDef.id;
@@ -1061,16 +1362,24 @@
 
         function spawnFormation() {
             var stage = state.stage;
-            var ring = stage.formation === 'ring';
+            var form = stage.formation || 'pincer';
             var bearing = Math.random() * Math.PI * 2;
-            var count = Math.min(8 + stage.index, 240 - state.enemies.length);
+            var count = Math.min(8 + stage.index, state.spawnCap - state.enemies.length);
             if (count <= 0) return;
             var troops = stage.nativeEnemies || ['charger', 'swarmer'];
             for (var i = 0; i < count; i++) {
-                var angle = bearing + (ring ? Math.PI * 2 * i / count : (i % 2) * Math.PI + Math.floor(i / 2) * 0.11);
-                spawnEnemy(troops[i % troops.length], state.x + Math.cos(angle) * 475, state.y + Math.sin(angle) * 475);
+                var angle = bearing;
+                var dist = 475;
+                if (form === 'ring') angle = bearing + Math.PI * 2 * i / count;
+                else if (form === 'wedge') angle = bearing + (i - count / 2) * 0.12;
+                else if (form === 'spiral') { angle = bearing + i * 0.55; dist = 360 + i * 18; }
+                else if (form === 'cross') angle = bearing + (Math.PI / 2) * (i % 4) + Math.floor(i / 4) * 0.08;
+                else if (form === 'scatter') { angle = Math.random() * Math.PI * 2; dist = 400 + Math.random() * 160; }
+                else angle = bearing + (i % 2) * Math.PI + Math.floor(i / 2) * 0.11;
+                spawnEnemy(troops[i % troops.length], state.x + Math.cos(angle) * dist, state.y + Math.sin(angle) * dist);
             }
-            if (state.bannerTimer <= 0) setBanner(ring ? 'ENCIRCLEMENT INCOMING' : 'PINCER WAVE INCOMING', 2.4);
+            var labels = { ring: 'ENCIRCLEMENT INCOMING', wedge: 'WEDGE ASSAULT INCOMING', spiral: 'SPIRAL SWARM INCOMING', cross: 'CROSSFIRE RUSH INCOMING', scatter: 'SCATTER RUSH INCOMING' };
+            if (state.bannerTimer <= 0) setBanner(labels[form] || 'PINCER WAVE INCOMING', 2.4);
         }
 
         function step(dt, input) {
@@ -1082,13 +1391,35 @@
             state.elapsed += dt;
             state.wave = 1 + Math.floor(state.elapsed / 35);
             if (state.invulnTimer > 0) state.invulnTimer = Math.max(0, state.invulnTimer - dt);
-            if (state.dashCooldown > 0) state.dashCooldown = Math.max(0, state.dashCooldown - dt);
+            if (state.dashCooldown > 0) {
+                state.dashCooldown = Math.max(0, state.dashCooldown - dt);
+                if (state.dashCooldown <= 0 && state.challengeTag !== 'no_dash') {
+                    var maxCharges = Math.max(1, stats.dashCharges);
+                    if (state.dashCharges < maxCharges) state.dashCharges += 1;
+                    if (state.dashCharges < maxCharges) state.dashCooldown = state.dashMaxCooldown;
+                }
+            }
             if (state.dashActiveTimer > 0) state.dashActiveTimer = Math.max(0, state.dashActiveTimer - dt);
             if (state.ultCooldown > 0) state.ultCooldown = Math.max(0, state.ultCooldown - dt);
             if (state.frenzyTimer > 0) state.frenzyTimer = Math.max(0, state.frenzyTimer - dt);
             if (state.speedBuffTimer > 0) state.speedBuffTimer = Math.max(0, state.speedBuffTimer - dt);
+            if (state.comboTimer > 0) {
+                state.comboTimer = Math.max(0, state.comboTimer - dt);
+                if (state.comboTimer <= 0) state.combo = 0;
+            }
             if (state.screenShake > 0) state.screenShake = Math.max(0, state.screenShake - dt * 20);
             if (state.bannerTimer > 0) state.bannerTimer = Math.max(0, state.bannerTimer - dt);
+            if (state.bannerTimer <= 0 && state.bannerQueue && state.bannerQueue.length) {
+                var nextBanner = state.bannerQueue.shift();
+                state.bannerText = nextBanner.text;
+                state.bannerTimer = nextBanner.sec;
+            }
+            for (var hz = state.hazards.length - 1; hz >= 0; hz--) {
+                if (state.hazards[hz].ttl != null) {
+                    state.hazards[hz].ttl -= dt;
+                    if (state.hazards[hz].ttl <= 0) state.hazards.splice(hz, 1);
+                }
+            }
 
             // Passive HP regen
             if (stats.hpRegen > 0 && state.hp > 0 && state.hp < state.maxHp) {
@@ -1114,9 +1445,24 @@
             var hazard = state.hazards.find(function (zone) {
                 return zone.kind !== 'crater' && hypot(state.x - zone.x, state.y - zone.y) < zone.radius;
             });
-            var hazardSpeed = hazard && hazard.kind === 'spore' && state.dashActiveTimer <= 0 ? 0.62 : 1;
-            if (hazard && hazard.kind === 'magma') damagePlayer(12);
-            if (hazard && hazard.kind === 'void' && state.elapsed % 3 < 0.65) damagePlayer(18);
+            var hazardSpeed = 1;
+            var cooldownHazard = 1;
+            if (hazard && state.dashActiveTimer <= 0) {
+                if (hazard.kind === 'spore' || hazard.kind === 'frost') {
+                    hazardSpeed = 0.62 + stats.slowResist * 0.25;
+                }
+                if (hazard.kind === 'magma') damagePlayer(12);
+                if (hazard.kind === 'void' && state.elapsed % 3 < 0.65) damagePlayer(18);
+                if (hazard.kind === 'toxin') damagePlayer(8);
+                if (hazard.kind === 'static') cooldownHazard = 1.18;
+                if (hazard.kind === 'gravity') {
+                    var gdx = hazard.x - state.x;
+                    var gdy = hazard.y - state.y;
+                    var gd = hypot(gdx, gdy) || 1;
+                    state.x += (gdx / gd) * 55 * dt;
+                    state.y += (gdy / gd) * 55 * dt;
+                }
+            }
             if (state.phase === 'defeat') return;
 
             var spd = hazardSpeed * state.squad[0].baseSpeed * stats.moveSpeedMult * (state.dashActiveTimer > 0 ? 2.85 : 1.0);
@@ -1143,21 +1489,22 @@
             }
 
             // Timed world events: Ore Veins, Cryo-Pods, Supply Pods, Mini-bosses, Final Boss
+            var podHaste = stats.podHaste || 1;
             if (state.elapsed >= state.nextOreAt) {
-                state.nextOreAt = state.elapsed + 14;
+                state.nextOreAt = state.elapsed + (state.challengeTag === 'drought' ? 22 : 14) / podHaste;
                 var oAng = Math.random() * Math.PI * 2;
                 spawnOreVeinNear(Math.cos(oAng) * 300, Math.sin(oAng) * 300, null);
             }
             if (state.elapsed >= state.nextCryoAt && state.squad.length < 3) {
-                state.nextCryoAt = state.elapsed + 45;
+                state.nextCryoAt = state.elapsed + 45 / podHaste;
                 spawnCryoPod();
             }
             if (state.elapsed >= state.nextSupplyAt) {
-                state.nextSupplyAt = state.elapsed + 65;
+                state.nextSupplyAt = state.elapsed + 65 / podHaste;
                 spawnSupplyPod();
             }
             if (state.elapsed >= state.nextMinibossAt) {
-                state.nextMinibossAt = state.elapsed + 60;
+                state.nextMinibossAt = state.elapsed + (state.challengeTag === 'double_boss' ? 30 : 60);
                 var mbAng = Math.random() * Math.PI * 2;
                 spawnEnemy('brute_miniboss', state.x + Math.cos(mbAng) * 420, state.y + Math.sin(mbAng) * 420);
                 setBanner('ELITE RAVAGER JUGGERNAUT APPROACHING!', 2.5);
@@ -1167,16 +1514,19 @@
                 var bAng = Math.random() * Math.PI * 2;
                 spawnEnemy(state.stage.bossId, state.x + Math.cos(bAng) * 440, state.y + Math.sin(bAng) * 440);
                 setBanner('STAGE BOSS DETECTED: ' + state.stage.bossName.toUpperCase() + '!', 4.2);
+                if (audio && audio.playBossSting) audio.playBossSting();
+                announce('line_x04');
             }
 
             // Enemy wave spawning
             var spawnRate = clamp(1.2 + state.elapsed * 0.045 + state.stage.index * 0.5, 1.2, 8.5);
+            if (state.challengeTag === 'swarm') spawnRate *= 1.35;
             state.spawnAccum = Math.min(2, state.spawnAccum + spawnRate * dt);
-            if (state.enemies.length < 240) {
+            if (state.enemies.length < state.spawnCap) {
                 var unlocked = data.ENEMY_TYPES.filter(function (e) {
                     return !e.isBoss && !e.elite && (e.unlockSec || 0) <= state.elapsed && (e.stageMin || 0) <= state.stage.index;
                 });
-                while (state.spawnAccum >= 1 && state.enemies.length < 240 && unlocked.length) {
+                while (state.spawnAccum >= 1 && state.enemies.length < state.spawnCap && unlocked.length) {
                     state.spawnAccum -= 1;
                     var eDef = unlocked[Math.floor(Math.random() * unlocked.length)] || unlocked[0];
                     var sa = Math.random() * Math.PI * 2;
@@ -1194,7 +1544,7 @@
                 var wRank = state.weapons[wid] || 1;
                 state.weaponTimers[wid] = (state.weaponTimers[wid] || 0) - dt;
                 if (state.weaponTimers[wid] <= 0) {
-                    state.weaponTimers[wid] = wDef.stats.cooldown * stats.cooldownMult * (1 - (wRank - 1) * 0.06);
+                    state.weaponTimers[wid] = wDef.stats.cooldown * stats.cooldownMult * cooldownHazard * (1 - (wRank - 1) * 0.06);
                     fireWeapon(wDef, wRank, false, stats);
                 }
             }
@@ -1301,6 +1651,7 @@
 
                 if (dist <= e.radius + 18) {
                     damagePlayer(e.damage);
+                    if (stats.thorns > 0) damageEnemy(e, e.damage * stats.thorns, false, 0, 0, 0);
                 }
             }
 
@@ -1321,16 +1672,22 @@
                     state.pickups.splice(pk, 1);
                     if (item.kind === 'xp' || item.kind === 'xp_large') {
                         if (audio && audio.playXp) audio.playXp();
-                        grantXp(item.value);
+                        grantXp(Math.round(item.value * stats.pickupValue));
                     } else if (item.kind === 'gold') {
-                        state.runGold += item.value;
-                        pushFloatText(state.x, state.y - 18, '+' + item.value + ' GOLD', '#facc15', false);
+                        var gVal = Math.round(item.value * stats.pickupValue);
+                        state.runGold += gVal;
+                        pushFloatText(state.x, state.y - 18, '+' + gVal + ' GOLD', '#facc15', false);
                     } else if (item.kind === 'moonstone') {
-                        state.runMoonstone += item.value;
-                        pushFloatText(state.x, state.y - 18, '+' + item.value + ' MOONSTONE', '#38bdf8', false);
+                        var mVal = Math.round(item.value * stats.pickupValue);
+                        state.runMoonstone += mVal;
+                        pushFloatText(state.x, state.y - 18, '+' + mVal + ' MOONSTONE', '#38bdf8', false);
                     } else if (item.kind === 'medkit') {
-                        state.hp = Math.min(state.maxHp, state.hp + item.value);
-                        pushFloatText(state.x, state.y - 18, '+' + item.value + ' HP', '#4ade80', false);
+                        if (state.challengeTag === 'vampire') {
+                            state.runGold += 8;
+                        } else {
+                            state.hp = Math.min(state.maxHp, state.hp + item.value);
+                            pushFloatText(state.x, state.y - 18, '+' + item.value + ' HP', '#4ade80', false);
+                        }
                     } else if (item.kind === 'magnet') {
                         for (var mi2 = 0; mi2 < state.pickups.length; mi2++) state.pickups[mi2].magnetized = true;
                         pushFloatText(state.x, state.y - 22, 'LEY MAGNET!', '#22d3ee', true);
@@ -1352,14 +1709,20 @@
                     if (audio && audio.playOreMine) audio.playOreMine();
                     if (ore.progress >= ore.duration) {
                         ore.depleted = true;
-                        state.runGold += ore.gold;
-                        state.runMoonstone += ore.moonstone;
+                        var minedGold = Math.round(ore.gold * stats.oreYield * (state.challengeTag === 'drought' ? 1.6 : 1));
+                        var minedMoon = Math.round(ore.moonstone * stats.oreYield * (state.challengeTag === 'drought' ? 1.6 : 1));
+                        state.runGold += minedGold;
+                        state.runMoonstone += minedMoon;
+                        meta.lifetime.ores = (meta.lifetime.ores || 0) + 1;
                         if (ore.frenzySec > 0) state.frenzyTimer = Math.max(state.frenzyTimer, ore.frenzySec);
-                        grantXp(ore.xp);
+                        if (['umbrium', 'nullite', 'chronite', 'lucent', 'starore'].indexOf(ore.kind) !== -1 && audio && audio.playRareOre) {
+                            audio.playRareOre();
+                        }
+                        grantXp(Math.round(ore.xp * stats.oreYield));
                         pushFloatText(
                             ore.x,
                             ore.y - 14,
-                            '+' + ore.gold + 'G' + (ore.moonstone ? (' +' + ore.moonstone + 'MS') : ''),
+                            '+' + minedGold + 'G' + (minedMoon ? (' +' + minedMoon + 'MS') : ''),
                             ore.color,
                             true
                         );
@@ -1381,10 +1744,13 @@
                             var sw = pod.hero.starterWeapon;
                             if (!state.weapons[sw]) state.weapons[sw] = 1;
                             else state.weapons[sw] = Math.min(5, state.weapons[sw] + 1);
+                            meta.discoveredWeapons[sw] = true;
+                            meta.lifetime.rescues = (meta.lifetime.rescues || 0) + 1;
                             recalcMaxHp();
                             state.hp = Math.min(state.maxHp, state.hp + Math.round(state.maxHp * 0.2));
                             if (audio && audio.playRecruit) audio.playRecruit();
                             setBanner('SQUADMATE JOINED: ' + pod.hero.name.toUpperCase() + '!', 3.2);
+                            announce('line_x08');
                         }
                         state.cryoPods.splice(ci, 1);
                     }
@@ -1421,6 +1787,13 @@
             // Extraction Drop-Pod countdown & victory capture
             if (state.extractionPod && !state.endlessMode) {
                 state.extractionPod.timer -= dt;
+                if (state.extractionPod.timer <= 5 && audio && audio.playExtractBeep) {
+                    var secLeft = Math.ceil(state.extractionPod.timer);
+                    if (state.extractionPod._beepSec !== secLeft) {
+                        state.extractionPod._beepSec = secLeft;
+                        audio.playExtractBeep();
+                    }
+                }
                 if (hypot(state.x - state.extractionPod.x, state.y - state.extractionPod.y) <= state.extractionPod.radius) {
                     finishRun('victory');
                     return;
@@ -1456,6 +1829,34 @@
             setBanner('ENDLESS OVERDRIVE ENGAGED!', 3.2);
         }
 
+        function updateSettings( partial) {
+            meta.settings = Object.assign(meta.settings, partial || {});
+            saveMeta();
+            return meta.settings;
+        }
+
+        function setChallenge(challengeId) {
+            meta.selectedChallengeId = challengeId || null;
+            saveMeta();
+            return meta.selectedChallengeId;
+        }
+
+        function exportSave() {
+            return JSON.stringify(meta);
+        }
+
+        function importSave(raw) {
+            try {
+                var parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+                if (!parsed || typeof parsed !== 'object') return false;
+                storage.setItem(SAVE_KEY, JSON.stringify(parsed));
+                loadMeta();
+                return true;
+            } catch (_) {
+                return false;
+            }
+        }
+
         return {
             getMeta: function () { return meta; },
             getState: function () { return state; },
@@ -1475,6 +1876,13 @@
             spawnSupplyPod: spawnSupplyPod,
             grantXp: grantXp,
             enableEndlessOverdrive: enableEndlessOverdrive,
+            isHeroUnlocked: isHeroUnlocked,
+            evaluateAchievements: evaluateAchievements,
+            updateSettings: updateSettings,
+            setChallenge: setChallenge,
+            exportSave: exportSave,
+            importSave: importSave,
+            getImprovementCount: function () { return data.IMPROVEMENT_COUNT || 1000; },
             setPaused: function (paused) {
                 if (!state) return;
                 if (paused && state.phase === 'playing') state.phase = 'paused';

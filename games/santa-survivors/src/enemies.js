@@ -3,6 +3,8 @@ import { createEnemyMesh } from './characters.js';
 
 let nextId = 1;
 
+const MAX_ENEMIES = 140;
+
 const TYPES = [
   { id: 'coal', name: 'Lump of Coal', hp: 28, speed: 5.2, damage: 8, xp: 4, weight: 1 },
   { id: 'grinch', name: 'Naughty Grinchling', hp: 40, speed: 6.1, damage: 10, xp: 6, weight: 0.55 },
@@ -11,9 +13,9 @@ const TYPES = [
 ];
 
 const BOSSES = [
-  { id: 'nutcracker', hp: 520, speed: 2.9, damage: 22, xp: 80, scale: 2.4, title: 'KING CRACKLE' },
-  { id: 'grinch', hp: 420, speed: 4.0, damage: 18, xp: 70, scale: 2.1, title: 'THE GRINCH' },
-  { id: 'iceimp', hp: 380, speed: 5.2, damage: 16, xp: 65, scale: 2.2, title: 'JACK FROST' },
+  { id: 'nutcracker', hp: 780, speed: 2.8, damage: 26, xp: 95, scale: 3.0, title: 'KING CRACKLE' },
+  { id: 'grinch', hp: 640, speed: 3.8, damage: 22, xp: 85, scale: 2.75, title: 'THE GRINCH' },
+  { id: 'iceimp', hp: 580, speed: 5.0, damage: 20, xp: 80, scale: 2.85, title: 'JACK FROST' },
 ];
 
 export function createEnemySystem(scene, heightAt) {
@@ -21,6 +23,9 @@ export function createEnemySystem(scene, heightAt) {
   const gems = [];
   let spawnAcc = 0;
   let elapsed = 0;
+  let lastRingSwarmSec = -1;
+  let lastFunnelSec = -1;
+  let lastBossMinute = -1;
 
   function pickType(difficulty) {
     const bag = [];
@@ -40,17 +45,19 @@ export function createEnemySystem(scene, heightAt) {
   }
 
   function pushEnemy(x, z, type, difficulty, elite = false, boss = null, nearY = 40) {
+    if (enemies.length >= MAX_ENEMIES) return null;
     const mesh = createEnemyMesh(scene, type.id || type);
     const y = heightAt(x, z, nearY + 2);
     mesh.root.position.set(x, y, z);
     const scale = boss?.scale || (elite ? 1.45 : 1);
     mesh.root.scaling.setAll(scale);
-    const hpMul = (1 + difficulty * 0.55) * (elite ? 2.4 : 1) * (boss ? 1 : 1);
+    const bossHpMul = boss ? 1.65 + difficulty * 0.42 : 1;
+    const hpMul = (1 + difficulty * 0.55) * (elite ? 2.4 : 1) * bossHpMul;
     const baseHp = boss?.hp || type.hp;
     const baseSpd = boss?.speed || type.speed;
     const baseDmg = boss?.damage || type.damage;
     const baseXp = boss?.xp || type.xp * (elite ? 3 : 1);
-    enemies.push({
+    const enemy = {
       id: nextId++,
       type: type.id || type,
       mesh,
@@ -59,20 +66,32 @@ export function createEnemySystem(scene, heightAt) {
       hp: baseHp * hpMul,
       maxHp: baseHp * hpMul,
       speed: baseSpd * (0.9 + Math.random() * 0.25),
-      damage: baseDmg * (1 + difficulty * 0.25) * (elite ? 1.4 : 1),
-      xp: Math.floor(baseXp * (1 + difficulty * 0.2)),
+      damage: baseDmg * (1 + difficulty * 0.28) * (elite ? 1.4 : 1) * (boss ? 1.15 : 1),
+      xp: Math.floor(baseXp * (1 + difficulty * 0.22)),
       hitFlash: 0,
       slow: 0,
       charm: 0,
       touchCd: 0,
       elite: !!elite,
       boss: boss ? boss.title : null,
-    });
-    return enemies[enemies.length - 1];
+      strafeSign: Math.random() < 0.5 ? -1 : 1,
+      dashCd: 1.2 + Math.random() * 2.4,
+      dashTime: 0,
+      slamState: 'idle',
+      slamWindup: 0,
+      slamCharge: 0,
+      slamCooldown: 0.8 + Math.random() * 1.6,
+      slamCd: 3 + Math.random() * 2,
+      slamActive: 0,
+      slamPulse: 0,
+    };
+    enemies.push(enemy);
+    return enemy;
   }
 
   function spawnAround(playerPos, count, difficulty) {
     for (let i = 0; i < count; i++) {
+      if (enemies.length >= MAX_ENEMIES) break;
       const ang = Math.random() * Math.PI * 2;
       const dist = 12 + Math.random() * 10;
       const x = playerPos.x + Math.cos(ang) * dist;
@@ -83,15 +102,116 @@ export function createEnemySystem(scene, heightAt) {
     }
   }
 
+  function spawnRingSwarm(playerPos, count, difficulty) {
+    const radius = 15 + Math.random() * 5;
+    const slots = Math.min(count, MAX_ENEMIES - enemies.length);
+    for (let i = 0; i < slots; i++) {
+      const ang = (i / slots) * Math.PI * 2 + Math.random() * 0.15;
+      const jitter = (Math.random() - 0.5) * 1.8;
+      const x = playerPos.x + Math.cos(ang) * (radius + jitter);
+      const z = playerPos.z + Math.sin(ang) * (radius + jitter);
+      const type = pickType(difficulty);
+      const elite = Math.random() < 0.12 + difficulty * 0.02;
+      pushEnemy(x, z, type, difficulty, elite, null, playerPos.y);
+    }
+  }
+
+  function spawnFunnelWave(playerPos, difficulty) {
+    const edges = ['north', 'south', 'east', 'west'];
+    const edge = edges[Math.floor(Math.random() * edges.length)];
+    const spread = 10 + difficulty * 2.2;
+    const far = 26 + Math.random() * 10;
+    const count = Math.min(10 + Math.floor(difficulty * 3.5), MAX_ENEMIES - enemies.length);
+
+    for (let i = 0; i < count; i++) {
+      const t = count > 1 ? i / (count - 1) - 0.5 : 0;
+      let x = playerPos.x;
+      let z = playerPos.z;
+      if (edge === 'north') {
+        x += t * spread;
+        z += far;
+      } else if (edge === 'south') {
+        x += t * spread;
+        z -= far;
+      } else if (edge === 'east') {
+        x += far;
+        z += t * spread;
+      } else {
+        x -= far;
+        z += t * spread;
+      }
+      const type = pickType(difficulty);
+      const elite = Math.random() < 0.08 + difficulty * 0.012;
+      pushEnemy(x, z, type, difficulty, elite, null, playerPos.y);
+    }
+  }
+
   function spawnBoss(playerPos, difficulty) {
     const boss = BOSSES[Math.floor(Math.random() * BOSSES.length)];
     const ang = Math.random() * Math.PI * 2;
-    const x = playerPos.x + Math.cos(ang) * 22;
-    const z = playerPos.z + Math.sin(ang) * 22;
-    return pushEnemy(x, z, { id: boss.id, hp: boss.hp, speed: boss.speed, damage: boss.damage, xp: boss.xp }, difficulty, false, boss, playerPos.y);
+    const x = playerPos.x + Math.cos(ang) * 24;
+    const z = playerPos.z + Math.sin(ang) * 24;
+    return pushEnemy(
+      x,
+      z,
+      { id: boss.id, hp: boss.hp, speed: boss.speed, damage: boss.damage, xp: boss.xp },
+      difficulty,
+      false,
+      boss,
+      playerPos.y,
+    );
   }
 
-  let lastBossMinute = -1;
+  function tickTypeAi(e, dt, dir, dist, spd) {
+    let moveDir = dir;
+    let speedMul = 1;
+
+    if (e.type === 'iceimp') {
+      const perp = new Vector3(-dir.z, 0, dir.x).scale(e.strafeSign);
+      const strafe = 0.52 + Math.sin(elapsed * 2.1 + e.id) * 0.12;
+      moveDir = dir.add(perp.scale(strafe)).normalize();
+    }
+
+    if (e.type === 'nutcracker') {
+      e.slamCooldown -= dt;
+      if (e.slamState === 'windup') {
+        speedMul = 0.12;
+        e.slamWindup -= dt;
+        if (e.slamWindup <= 0) {
+          e.slamState = 'charge';
+          e.slamCharge = 0.38;
+        }
+      } else if (e.slamState === 'charge') {
+        speedMul = 3.1;
+        e.slamCharge -= dt;
+        if (e.slamCharge <= 0) {
+          e.slamState = 'idle';
+          e.slamCooldown = 2.0 + Math.random() * 1.8;
+        }
+      } else if (e.slamCooldown <= 0 && dist > 2.2 && dist < 11) {
+        e.slamState = 'windup';
+        e.slamWindup = 0.42;
+      } else {
+        speedMul = 0.68;
+      }
+    }
+
+    if (e.elite && !e.boss) {
+      e.dashCd -= dt;
+      if (e.dashTime > 0) {
+        e.dashTime -= dt;
+        speedMul *= 2.75;
+      } else if (e.dashCd <= 0 && dist > 2.8 && dist < 20) {
+        e.dashCd = 2.2 + Math.random() * 2.6;
+        e.dashTime = 0.32;
+      }
+    }
+
+    const finalSpd = spd * speedMul;
+    e.vel.x += moveDir.x * finalSpd * dt * 8;
+    e.vel.z += moveDir.z * finalSpd * dt * 8;
+    return { moveDir, speedMul };
+  }
 
   return {
     enemies,
@@ -106,12 +226,17 @@ export function createEnemySystem(scene, heightAt) {
         const burst = 3 + Math.floor(difficulty * 1.8) + (Math.random() < 0.35 ? 3 : 0);
         spawnAround(player.position, burst, difficulty);
       }
-      // Periodic swarm every 30s
+
       const sec = Math.floor(elapsed);
-      if (sec > 0 && sec % 30 === 0 && spawnAcc < dt * 2) {
-        spawnAround(player.position, 12 + Math.floor(difficulty * 4), difficulty);
+      if (sec > 0 && sec % 30 === 0 && sec !== lastRingSwarmSec) {
+        lastRingSwarmSec = sec;
+        spawnRingSwarm(player.position, 14 + Math.floor(difficulty * 5), difficulty);
       }
-      // Boss each minute
+      if (sec > 0 && sec % 45 === 0 && sec !== lastFunnelSec) {
+        lastFunnelSec = sec;
+        spawnFunnelWave(player.position, difficulty);
+      }
+
       const minute = Math.floor(elapsed / 60);
       if (minute > 0 && minute !== lastBossMinute) {
         lastBossMinute = minute;
@@ -143,39 +268,66 @@ export function createEnemySystem(scene, heightAt) {
         const dist = toPlayer.length() || 1;
         const dir = toPlayer.scale(1 / dist);
         const spd = e.speed * (1 - Math.min(0.7, e.slow)) * (e.hitFlash > 0 ? 0.5 : 1);
-        e.vel.x = dir.x * spd;
-        e.vel.z = dir.z * spd;
-        // knockback decay already in vel from combat — blend
+
+        if (e.boss) {
+          e.slamCd -= dt;
+          if (e.slamActive > 0) {
+            e.slamActive -= dt;
+            e.slamPulse -= dt;
+            e.vel.x *= 0.82;
+            e.vel.z *= 0.82;
+            if (e.slamPulse <= 0) {
+              e.slamPulse = 0.18;
+              if (dist < 6.2) contactDamage += e.damage * 0.95;
+              if (dist < 4.0 && e.touchCd <= 0) {
+                contactDamage += e.damage * 0.55;
+                e.touchCd = 0.5;
+              }
+            }
+          } else if (e.slamCd <= 0 && dist < 7) {
+            e.slamCd = 4.2 + Math.random() * 2.4;
+            e.slamActive = 0.62;
+            e.slamPulse = 0;
+          } else {
+            tickTypeAi(e, dt, dir, dist, spd);
+          }
+        } else {
+          tickTypeAi(e, dt, dir, dist, spd);
+        }
+
         e.pos.x += e.vel.x * dt;
         e.pos.z += e.vel.z * dt;
         e.vel.x *= 0.9;
         e.vel.z *= 0.9;
-        // Match nearby decks/platforms (follow player altitude when close)
+
         const probeY = Math.max(e.pos.y + 0.6, player.position.y + 1.5);
         e.pos.y = heightAt(e.pos.x, e.pos.z, probeY);
         e.mesh.root.rotation.y = Math.atan2(dir.x, dir.z);
-        e.mesh.animate(dt, spd, e.hp / e.maxHp);
+        const animSpd = Math.sqrt(e.vel.x * e.vel.x + e.vel.z * e.vel.z) || spd * 0.3;
+        e.mesh.animate(dt, animSpd, e.hp / e.maxHp);
 
-        // Flash tint
         try {
           const body = e.mesh.root.getChildMeshes?.()[0];
           if (body?.material?.emissiveColor) {
-            body.material.emissiveColor = e.hitFlash > 0
-              ? new Color3(1, 0.3, 0.2)
-              : body.material.diffuseColor.scale(0.3);
+            if (e.boss && e.slamActive > 0) {
+              body.material.emissiveColor = new Color3(1, 0.45, 0.2);
+            } else {
+              body.material.emissiveColor = e.hitFlash > 0
+                ? new Color3(1, 0.3, 0.2)
+                : body.material.diffuseColor.scale(0.3);
+            }
           }
         } catch { /* ignore */ }
 
-        if (dist < 1.05 && e.touchCd <= 0) {
+        if (dist < 1.05 && e.touchCd <= 0 && !(e.boss && e.slamActive > 0.35)) {
           contactDamage += e.damage * 0.65;
           e.touchCd = 0.7;
         }
       }
 
-      // Cap count for performance
-      if (enemies.length > 120) {
-        const overflow = enemies.splice(0, enemies.length - 120);
-        overflow.forEach((e) => e.mesh.dispose());
+      if (enemies.length > MAX_ENEMIES) {
+        const overflow = enemies.splice(0, enemies.length - MAX_ENEMIES);
+        overflow.forEach((en) => en.mesh.dispose());
       }
 
       return { contactDamage, difficulty, elapsed };
@@ -187,6 +339,8 @@ export function createEnemySystem(scene, heightAt) {
       gems.length = 0;
       spawnAcc = 0;
       elapsed = 0;
+      lastRingSwarmSec = -1;
+      lastFunnelSec = -1;
       lastBossMinute = -1;
     },
     spawnBoss,
@@ -210,7 +364,15 @@ export function createGemSystem(scene, MeshBuilder, StandardMaterial) {
     mesh.position.y += 0.55;
     mesh.material = cheerMats[Math.floor(Math.random() * cheerMats.length)];
     mesh.isPickable = false;
-    gems.push({ mesh, value, life: 45, bob: Math.random() * 10 });
+    const maxLife = 45;
+    gems.push({
+      mesh,
+      value,
+      life: maxLife,
+      maxLife,
+      bob: Math.random() * 10,
+      baseDiam: 0.42,
+    });
   }
 
   function update(dt, player, pickupRange, onPickup) {
@@ -218,15 +380,20 @@ export function createGemSystem(scene, MeshBuilder, StandardMaterial) {
       const g = gems[i];
       g.life -= dt;
       g.bob += dt * 5;
-      g.mesh.position.y += Math.sin(g.bob) * 0.002;
-      g.mesh.rotation.y += dt * 3;
+      const urgency = 1 - Math.max(0, g.life / g.maxLife);
+      const pulse = 1 + Math.sin(g.bob * 1.35) * (0.1 + urgency * 0.14);
+      g.mesh.scaling.setAll(pulse);
+
+      g.mesh.position.y += Math.sin(g.bob) * 0.0025;
+      g.mesh.rotation.y += dt * (3 + urgency * 4);
 
       const to = player.position.subtract(g.mesh.position);
       const dist = to.length();
-      const magnet = pickupRange + 3.2;
-      if (dist < magnet) {
-        const pull = Math.max(0.25, 1 - dist / magnet);
-        g.mesh.position.addInPlace(to.normalize().scale(36 * pull * dt));
+      const magnet = pickupRange + 3.2 + urgency * 9.5;
+      if (dist < magnet && dist > 0.001) {
+        const pull = Math.max(0.3, 1 - dist / magnet);
+        const speed = 34 + urgency * 88;
+        g.mesh.position.addInPlace(to.normalize().scale(speed * pull * dt));
       }
       if (dist < 1.15) {
         onPickup?.(g.value);

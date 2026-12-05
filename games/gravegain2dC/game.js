@@ -117,6 +117,7 @@
             var state = engine.getState();
             if (e.code === 'KeyM') {
                 var m = audio.toggleMute();
+                engine.updateSettings({ muted: m });
                 var mb = document.getElementById('mrsMuteBtn');
                 if (mb) mb.textContent = m ? 'Sound: OFF [M]' : 'Sound: ON [M]';
             }
@@ -194,10 +195,17 @@
             touchUltBtn.addEventListener('click', function () { touchInput.ultimate = true; });
         }
 
+        var fpsSamples = [];
         function frame(ts) {
             if (!lastTs) lastTs = ts;
             var dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
             lastTs = ts;
+            fpsSamples.push(ts);
+            while (fpsSamples.length && ts - fpsSamples[0] > 1000) fpsSamples.shift();
+            var fpsEl = document.getElementById('mrsFpsMeter');
+            if (fpsEl && engine.getMeta().settings && engine.getMeta().settings.fpsMeter) {
+                fpsEl.textContent = 'FPS ' + Math.max(1, fpsSamples.length - 1);
+            }
 
             var state = engine.getState();
             if (state && lastPhase !== 'menu') {
@@ -212,6 +220,21 @@
                 ui.syncHud();
             }
             rafId = requestAnimationFrame(frame);
+        }
+
+        root.addEventListener('blur', function () {
+            var state = engine.getState();
+            var settings = engine.getMeta().settings || {};
+            if (settings.autoPauseBlur !== false && state && state.phase === 'playing') {
+                engine.setPaused(true);
+                ui.showScreen('paused');
+            }
+        });
+
+        if (engine.getMeta().settings && engine.getMeta().settings.muted) {
+            audio.setMuted(true);
+            var muteBtn = document.getElementById('mrsMuteBtn');
+            if (muteBtn) muteBtn.textContent = 'Sound: OFF [M]';
         }
 
         ui.showScreen('menu');

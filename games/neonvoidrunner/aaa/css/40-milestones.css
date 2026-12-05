@@ -1,0 +1,24 @@
+/* Neon Void Runner AAA — distance milestones */
+#nvrAaaMilestone{
+  position:absolute;left:50%;top:28%;transform:translate(-50%,-8px);z-index:52;
+  opacity:0;pointer-events:none;text-align:center;padding:12px 22px;
+  border:1px solid rgba(0,245,255,.45);border-top:3px solid #ff1744;
+  background:rgba(6,12,24,.78);border-radius:12px;
+  transition:opacity .2s ease,transform .2s ease;
+}
+#nvrAaaMilestone.on{opacity:1;transform:translate(-50%,0)}
+#nvrAaaMilestone .nvr-ms-main{
+  font-family:Orbitron,system-ui,sans-serif;font-weight:900;font-size:1.15rem;letter-spacing:.14em;color:#fff;
+}
+#nvrAaaMilestone .nvr-ms-sub{
+  margin-top:4px;font-family:Orbitron,system-ui,sans-serif;font-size:.7rem;letter-spacing:.16em;color:#00f5ff;
+}
+#nvrAaaBiomeFlash{
+  position:absolute;inset:0;z-index:41;pointer-events:none;opacity:0;
+  background:radial-gradient(circle at center,rgba(0,245,255,.28),transparent 60%);
+}
+#nvrAaaBiomeFlash.on{animation:nvr-biome-flash .55s ease-out 1}
+@keyframes nvr-biome-flash{0%{opacity:.9}100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  #nvrAaaBiomeFlash{display:none}
+}

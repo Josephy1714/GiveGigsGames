@@ -152,6 +152,27 @@ export const CLASSES = [
       charm: 0.35,
     },
   },
+  {
+    id: 'nutcracker',
+    name: 'Nutcracker',
+    tagline: 'Workshop honor guard',
+    blurb: 'A sturdy toy soldier whose sweeping saber knocks back the horde.',
+    color: '#a8243f',
+    accent: '#f3c75f',
+    stats: { hp: 145, speed: 7.8, jump: 10.8, pickup: 5.3, armor: 0.09, size: 1.05, luck: 1 },
+    passive: { id: 'guard', name: 'Honor Guard', perLevel: { armor: 0.005 } },
+    weapon: {
+      id: 'saber',
+      name: 'Saber Sweep',
+      type: 'melee',
+      damage: 24,
+      cooldown: 0.62,
+      count: 1,
+      range: 3.6,
+      arc: 2.4,
+      knockback: 4.2,
+    },
+  },
 ];
 
 export function getClass(id) {

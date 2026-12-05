@@ -4,7 +4,8 @@
     {
       "slug": "santa-survivors",
       "title": "Santa Survivors",
-      "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality — ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, or Carol Claus.",
+      "capsule": "images/capsules/santa-survivors.webp",
+      "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality — ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, Carol Claus, or Nutcracker.",
       "genre": "Rogue-like",
       "tags": [
         "3D",
@@ -28,7 +29,7 @@
       "modes": [
         "solo"
       ],
-      "controls": "WASD/Arrows move (diagonals faster); mouse look after click; Space jump/bunny-hop/slide-jump; hold Q/C slide on hills; Shift dash/sprint; E/F dash; P/Esc pause. Touch: move stick + Jump/Slide/Dash. Gamepad: sticks + A jump + B/LT slide + RT sprint + X/RB dash."
+      "controls": "WASD/Arrows move (diagonals faster); move mouse over arena to look (click to capture cursor); Space jump/bunny-hop/slide-jump; hold Q/C slide on hills; Shift dash/sprint; E/F dash; P/Esc pause. Touch: move stick, swipe arena to look, and tap Jump/Slide/Dash. Gamepad: sticks + A jump + B/LT slide + RT sprint + X/RB dash."
     },
     {
       "slug": "nitro-strikers",
@@ -1227,7 +1228,7 @@
       "slug": "neonvoidrunner",
       "title": "Neon Void Runner",
       "capsule": "images/capsules/neonvoidrunner.webp",
-      "description": "A first-person 3D parkour runner with rooftop shootouts. Vault rails, slide under ducts, and wall-run across gaps while your pulse pistol automatically fires at enemy drones. Grab weapon pickups and chain moves to build Flow.",
+      "description": "First-person neon parkour across 20 biomes: vault, wall-run, graze streaks, Focus slow-mo, boss-gate drone aces, ghost races, Assist mode, and shareable run cards.",
       "genre": "Parkour Runner",
       "tags": [
         "Arcade",

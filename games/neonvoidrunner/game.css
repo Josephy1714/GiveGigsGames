@@ -8,6 +8,11 @@ body {
     min-height: 100vh;
 }
 
+/* NVRBIG+059 biome grade hook */
+html {
+    filter: contrast(calc(1 + var(--nvr-grade, 0.22) * 0.08));
+}
+
 #neon-bg {
     position: fixed;
     top: 0;
@@ -190,6 +195,8 @@ body{overscroll-behavior-y:none}
 .nvr-touch-hint{margin-top:6px!important;color:#94a3b8!important;font-size:.8em!important}
 .nvr-btn-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:12px}
 .nvr-biome-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.nvr-daily-board{margin:0 0 10px;font-family:'Orbitron',system-ui,sans-serif;font-size:.68rem;font-weight:600;letter-spacing:.06em;color:#94a3b8;line-height:1.45;text-align:center;max-width:460px}
+.nvr-pause-hint{margin:10px 0 0;font-size:.78rem;color:#94a3b8;line-height:1.45;max-width:420px}
 .nvr-biome-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(0,245,255,.12);border:1px solid rgba(0,245,255,.45);color:#e0f7ff;font-family:'Orbitron',system-ui,sans-serif;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
 .nvr-reroll-btn{padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.26);color:#f8fafc;font-family:'Orbitron',system-ui,sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.06em;cursor:pointer;transition:background .15s ease,transform .15s ease}
 .nvr-reroll-btn:hover{background:rgba(0,245,255,.2);border-color:rgba(0,245,255,.6);transform:translateY(-1px)}
@@ -216,3 +223,17 @@ body{overscroll-behavior-y:none}
 .nvr-stat-lvl{min-width:20px;text-align:center;font-family:'Orbitron',system-ui,sans-serif;font-weight:800;color:#fff}
 .nvr-stat-max{font-size:.68rem;color:#94a3b8;min-width:64px;text-align:right}
 @media (pointer:coarse){.neon-runner-btns{display:flex}}
+
+/* NVR chrome: pause/mute + focus */
+.nvr-chrome{position:absolute;top:8px;left:8px;z-index:62;display:flex;gap:6px;pointer-events:none}
+.nvr-chrome-btn{pointer-events:auto;min-width:36px;height:36px;border-radius:10px;border:1px solid rgba(0,245,255,.45);background:rgba(6,12,24,.72);color:#e2e8f0;font-family:Orbitron,system-ui,sans-serif;font-size:12px;font-weight:800;cursor:pointer;touch-action:manipulation}
+.nvr-chrome-btn.is-muted,.nvr-chrome-btn.nvr-mute[aria-pressed="true"]{border-color:rgba(255,23,68,.55);color:#ff7a90}
+.neon-runner-btns button.nvr-btn-focus{border-color:#a78bfa;background:rgba(167,139,250,.18);font-size:12px;height:44px;min-width:86px}
+.nvr-run-ribbon{margin:10px 0 14px}
+.nvr-rank{font-family:Orbitron,system-ui,sans-serif;font-weight:900;letter-spacing:.14em;color:#00f5ff}
+.nvr-rank-best{color:#fde047}
+.nvr-ribbon-stats{font-size:.78rem;color:#cbd5e1;margin-top:6px}
+.nvr-daily-board{margin:6px auto 10px;max-width:460px;padding:6px 12px;border-radius:10px;border:1px solid rgba(253,224,71,.35);background:rgba(253,224,71,.08);color:#fde68a;font-family:Orbitron,system-ui,sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.04em;line-height:1.45}
+.nvr-btn-row .btn.is-on,.nvr-btn-row button.is-on{border-color:#10ff88!important;color:#10ff88}
+@media (pointer:coarse){.nvr-chrome{display:flex}}
+@media (pointer:fine){.nvr-chrome{opacity:.85}}

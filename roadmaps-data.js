@@ -244,11 +244,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Support D-pad swipe-buffer preview", text: "Display a subtle direction arrow indicator for queued 2-turn inputs at high speeds." }
   ],
   neonvoidrunner: [
-    { title: "Fix speed calculation overwriting Slow-Mo & Boost", text: "Store baseSpeed separately from timed Slow-Mo and W/S boost-brake modifiers so update() does not overwrite them on the next frame." },
-    { title: "Fix right-half tap clamp & impossible 3-lane walls", text: "Make moveLane right-clamp symmetric (laneWidth / 2) and guarantee at least 1 open lane in spawnObstacle()." },
-    { title: "Wire window.gameDebug.godMode properly", text: "Respect the declared godMode debug flag in collision checks for automated testing." },
-    { title: "Add a Void Shield visual timer bar", text: "Show the remaining seconds of the 5-second Shield pickup on the HUD." },
-    { title: "Add touch Pause & Mute controls", text: "Add corner HUD buttons so mobile players can pause or mute mid-run." }
+    { title: "Orbit camera photo freeze", text: "Hold O to pause simulation briefly and orbit the camera around the runner before exporting the share PNG." },
+    { title: "Async ghost relay handoff codes", text: "Export a short shareable checkpoint code so a friend can continue from your ghost sample with Flow preserved." },
+    { title: "Boss gate weak-point brackets", text: "Mark ace-drone weak cores with lock brackets and bonus score for focusing them first." },
+    { title: "Per-biome FourWeirdMusic stem packs", text: "Author dedicated Song4W JSON seeds for ice/magma/subway/orbital beyond the procedural motif swap." },
+    { title: "Fresh catalog screenshots for v2.1", text: "Capture ghost silhouette chase, boss gate, and share-card game-over frames for featuredScreenshots." }
   ],
   "temple-of-lost-revenue": [
     { title: "Sync game.json & source/ with multi-floor Decipher Pulse", text: "Update local game.json and source/ prototype files so they reflect the multi-floor maze, 5 Leads, and stun-based Decipher Pulse." },

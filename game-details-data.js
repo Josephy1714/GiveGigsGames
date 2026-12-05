@@ -3,7 +3,7 @@ window.GIVEGIGSGAMES_DETAILS = {
   "santa-survivors": {
     overview: "Santa Survivors is a full Christmas Eve North Pole defense: third-person Babylon.js movement with momentum, jumps, slides, and dashes while auto-firing festive weapons. Cheer gems fuel stocking-stuffer upgrades under aurora skies, candy-cane monuments, and falling snow.",
     objective: "Keep the Nice List growing through naughty hordes — coal lumps, frost imps, grinchlings, nutcrackers, and minute bosses like King Crackle, The Grinch, and Jack Frost — until dawn.",
-    modes: "Solo endless Christmas Eve survivor runs with seven festive classes.",
+    modes: "Solo endless Christmas Eve survivor runs with eight festive classes.",
     systems: "Megabonk-style diagonal speed, bunny-hop grace, slide, dash i-frames, orbit/projectile/melee/aura/carol weapons, charm/slow, luck-weighted holiday upgrades (including epic North Star / Holly / Sleigh Turbo), and per-level class passives.",
     saves: "No persistent meta yet — each Eve starts fresh. Mute Carols toggles the jingle bed.",
     platform: "Babylon.js WebGL with keyboard/mouse, touch stick + Dash/Jump/Slide, and gamepad support."
@@ -248,11 +248,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "600×600 HTML5 canvas arcade game with swipe touch controls."
   },
   neonvoidrunner: {
-    objective: "Survive an endless 3-lane neon digital void, dodging blocks, spikes, and barriers as speed ramps with distance.",
-    modes: "Solo endless 3-lane survival runner.",
-    systems: "+10m near-miss bonuses, Coins (+50m), Shields (5s hit buffer), and Slow-Mo pickups.",
-    saves: "Browser localStorage: neonVoidRunnerHighScore.",
-    platform: "400×600 neon canvas runner with tap/swipe lane shifts and boost/brake controls."
+    objective: "Sprint first-person across neon rooftops, chain parkour tricks, and survive drone shootouts above the Neon Void.",
+    modes: "Solo endless first-person parkour runner across 20 biomes with Y-fork route splits.",
+    systems: "Flow chains, graze streaks, perfect landings, Focus slow-mo, Assist mode, achievements, letter ranks, weapon pickups, and AAA film/audio polish.",
+    saves: "Browser localStorage: neonVoidRunnerHighScore, LifetimeMeters, Achievements, Ghost, Assist, and permanent accel/speed/jump unlocks.",
+    platform: "Babylon.js 3D WebGL runner with keyboard/mouse, touch chrome (Pause/Mute/Focus), and mobile adaptive perf."
   },
   "temple-of-lost-revenue": {
     objective: "Navigate procedural multi-floor 3D mazes to collect 5 gold Leads per floor and reach the emerald Exit Portal while evading Audit Golems.",

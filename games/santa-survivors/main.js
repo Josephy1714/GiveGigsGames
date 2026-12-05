@@ -55,7 +55,6 @@ const input = createInput({
   jumpBtn: el.jumpBtn,
   slideBtn: el.slideBtn,
   dashBtn: document.getElementById('btn-dash'),
-  allowLock: false,
 });
 
 let selectedId = 'santa';
@@ -104,6 +103,7 @@ function buildClassCards() {
 }
 
 function show(screen) {
+  input.setLookEnabled(screen === 'play');
   el.title.classList.toggle('hidden', screen !== 'title');
   el.hud.classList.toggle('hidden', screen !== 'play' && screen !== 'pause');
   el.touch.classList.toggle('hidden', screen !== 'play');
@@ -126,9 +126,10 @@ function initEngine() {
   camera.inputs.clear();
   world = createWorld(scene);
   vfx = createVfx(scene, camera);
-  heroLight = new SpotLight('heroLight', new Vector3(0, 8, 0), new Vector3(0, -1, 0), Math.PI / 2.4, 2, scene);
-  heroLight.intensity = 0.85;
+  heroLight = new SpotLight('heroLight', new Vector3(0, 8, 0), new Vector3(0, -1, 0), Math.PI / 2.2, 2.2, scene);
+  heroLight.intensity = 1.05;
   heroLight.diffuse = Color3.FromHexString('#fff0d4');
+  heroLight.range = 28;
   window.addEventListener('resize', () => engine.resize());
 }
 
@@ -159,10 +160,12 @@ function onCombatHit(enemy, dealt, crit) {
   const p = enemy.pos.add(new Vector3(0, 1.1, 0));
   if (crit) {
     vfx.damageNumber(p, dealt, true);
-    vfx.burst(p, '#f0d060', 10);
-    vfx.addShake(0.35);
+    vfx.burst(p, '#f0d060', 12);
+    vfx.shockwave(p, '#ffe08a', 2.2);
+    vfx.addShake(0.4);
+    vfx.freeze?.(45);
     audio.crit();
-  } else if (Math.random() < 0.35) {
+  } else if (Math.random() < 0.4) {
     vfx.damageNumber(p, dealt, false);
   }
 }
@@ -206,9 +209,12 @@ function startRun() {
     running = true;
     paused = false;
     leveling = false;
-    input.setAllowLock(true);
+    lastEventMinute = -1;
+    lastFunnelAnnounce = -1;
     el.classLabel.textContent = classDef.name;
+    vfx.banner?.(`${classDef.name.toUpperCase()} SAVES THE EVE!`);
     vfx.toast(`${classDef.name.toUpperCase()} SAVES THE EVE!`);
+    vfx.confetti?.(movement.state.pos);
     show('play');
   } catch (err) {
     console.error(err);
@@ -271,29 +277,41 @@ function pickUpgrade(offer) {
     player.hp = Math.min(player.maxHp, player.hp + offer.alsoHp);
   }
   if (offer.alsoDamage) combat.applyUpgrade({ stat: 'damage', value: offer.alsoDamage });
+  if (offer.alsoDuration) combat.applyUpgrade({ stat: 'duration', value: offer.alsoDuration });
+  if (offer.alsoLuck) player.luck += offer.alsoLuck;
+  if (offer.alsoJump) {
+    player.jump *= 1 + offer.alsoJump;
+    movement.configure({ speed: player.speed, jump: player.jump });
+  }
 
   leveling = false;
   paused = false;
   show('play');
   audio.jingle();
   vfx.toast(`🎁 ${offer.title.toUpperCase()}`);
+  vfx.confetti?.(movement.state.pos);
+  if (offer.rarity === 'legendary' || offer.rarity === 'epic') {
+    vfx.banner?.(`${offer.title.toUpperCase()}!`);
+    vfx.addShake(0.25);
+  }
 }
 
 function gainXp(amount) {
-  const mult = 1 + Math.min(1.5, streak * 0.03);
+  const mult = 1 + Math.min(2.2, streak * 0.045);
   player.xp += amount * mult;
   while (player.xp >= player.xpToLevel) {
     player.xp -= player.xpToLevel;
     player.level += 1;
     player.xpToLevel = xpNeeded(player.level);
     applyPassiveOnLevel();
+    player.hp = Math.min(player.maxHp, player.hp + 8);
+    vfx.confetti?.(movement.state.pos);
     openLevelUp();
   }
 }
 
 function endRun() {
   running = false;
-  input.setAllowLock(false);
   document.exitPointerLock?.();
   audio.stopMusic();
   const survived = window.__ssElapsed || 0;
@@ -316,13 +334,37 @@ function updateHud(elapsed, speed) {
   el.timer.textContent = `Eve ${formatTime(elapsed)}`;
   el.kills.textContent = `${player.kills}`;
   el.speed.textContent = `${speed.toFixed(1)} u/s`;
+  const streakEl = document.getElementById('streak-text');
+  if (streakEl) {
+    streakEl.textContent = streak > 1 ? `🔥 ${streak}x` : '—';
+    streakEl.classList.toggle('hot', streak >= 5);
+  }
+  const carolEl = document.getElementById('carol-text');
+  if (carolEl && audio.currentCarol) carolEl.textContent = audio.currentCarol();
   const muteBtn = document.getElementById('mute-btn');
   if (muteBtn && audio.currentCarol) {
     muteBtn.title = `Now playing: ${audio.currentCarol()}`;
   }
+  // Boss HP bar
+  const bossBar = document.getElementById('boss-bar-wrap');
+  const bossFill = document.getElementById('boss-bar');
+  const bossName = document.getElementById('boss-name');
+  const boss = enemies?.enemies?.find((e) => e.boss && e.hp > 0);
+  if (bossBar && bossFill) {
+    if (boss) {
+      bossBar.classList.remove('hidden');
+      bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+      if (bossName) bossName.textContent = boss.boss;
+    } else {
+      bossBar.classList.add('hidden');
+    }
+  }
 }
 
 let pauseLatch = false;
+let lastEventMinute = -1;
+let lastFunnelAnnounce = -1;
+let slideFxCd = 0;
 
 function tick() {
   const dt = Math.min(0.05, engine.getDeltaTime() / 1000);
@@ -348,13 +390,17 @@ function tick() {
     return;
   }
 
-  streakTimer = Math.max(0, streakTimer - dt);
-  if (streakTimer <= 0) streak = 0;
+  const ts = vfx.getTimeScale ? vfx.getTimeScale() : 1;
+  const sdt = dt * ts;
 
-  const moveState = movement.update(dt, sample, (x, z, fromY) => world.heightAt(x, z, fromY));
+  streakTimer = Math.max(0, streakTimer - sdt);
+  if (streakTimer <= 0) streak = 0;
+  slideFxCd = Math.max(0, slideFxCd - dt);
+
+  const moveState = movement.update(sdt, sample, (x, z, fromY) => world.heightAt(x, z, fromY));
   playerMesh.root.position.copyFrom(moveState.position);
   playerMesh.root.rotation.y = moveState.faceYaw;
-  playerMesh.animate(dt, {
+  playerMesh.animate(sdt, {
     moving: moveState.moving,
     airborne: moveState.airborne,
     sliding: moveState.sliding,
@@ -367,44 +413,79 @@ function tick() {
     vfx.shockwave(moveState.position, '#9fd3ff', 3.5);
     vfx.addShake(0.18);
     iFrames = Math.max(iFrames, 0.22);
+    const f = new Vector3(Math.sin(moveState.faceYaw), 0, Math.cos(moveState.faceYaw));
+    vfx.speedLines?.(moveState.position, f);
   }
   dashWas = moveState.dashing;
-  iFrames = Math.max(0, iFrames - dt);
+  iFrames = Math.max(0, iFrames - sdt);
+
+  if (moveState.sliding && moveState.speed > player.speed * 1.2 && slideFxCd <= 0) {
+    slideFxCd = 0.12;
+    const f = new Vector3(moveState.velocity.x, 0, moveState.velocity.z);
+    if (f.length() > 0.1) vfx.speedLines?.(moveState.position, f.normalize());
+  }
 
   // Dash blink
   if (playerMesh.root) {
     playerMesh.root.setEnabled(!(iFrames > 0 && Math.floor(iFrames * 20) % 2 === 0 && !moveState.dashing));
   }
 
-  combat.update(dt, moveState, enemies.enemies);
+  combat.update(sdt, moveState, enemies.enemies);
 
-  const { contactDamage, elapsed } = enemies.update(dt, moveState, (e) => {
+  const { contactDamage, elapsed } = enemies.update(sdt, moveState, (e) => {
     player.kills += 1;
     streak += 1;
-    streakTimer = 2.2;
+    streakTimer = 2.4;
     window.__ssBestStreak = Math.max(window.__ssBestStreak || 0, streak);
-    gems.spawn(e.pos.clone(), e.xp);
+    const gemValue = Math.floor(e.xp * (1 + Math.min(0.8, streak * 0.02)));
+    gems.spawn(e.pos.clone(), gemValue);
     const col = e.elite || e.boss ? '#f0d060' : '#5cf2a0';
-    vfx.burst(e.pos, col, e.boss ? 20 : e.elite ? 14 : 8);
-    vfx.shockwave(e.pos, col, e.boss ? 6 : 2.5);
+    vfx.burst(e.pos, col, e.boss ? 28 : e.elite ? 16 : 9);
+    vfx.shockwave(e.pos, col, e.boss ? 7 : 2.8);
     if (e.boss) {
-      vfx.addShake(0.55);
+      vfx.addShake(0.65);
+      vfx.confetti?.(e.pos);
+      vfx.banner?.(`${e.boss} DEFEATED!`);
       vfx.toast(`${e.boss} DOWN!`);
       audio.boss();
+      player.hp = Math.min(player.maxHp, player.hp + 30);
     } else if (streak === 5 || streak === 10 || streak === 25 || streak % 50 === 0) {
       vfx.toast(`🎄 ${streak} NICE STREAK!`);
+      if (streak >= 25) vfx.banner?.(`${streak} NICE STREAK!`);
       vfx.addShake(0.2);
     }
     audio.hit();
   });
   window.__ssElapsed = elapsed;
 
+  // Timed Christmas Eve events
+  const minute = Math.floor(elapsed / 60);
+  if (minute > 0 && minute !== lastEventMinute) {
+    lastEventMinute = minute;
+    const labels = [
+      null,
+      'MINUTE 1 — COAL STORM',
+      'MINUTE 2 — JINGLE SIEGE',
+      'MINUTE 3 — NAUGHTY PEAK',
+      'MINUTE 4 — MIDNIGHT RUSH',
+      'MINUTE 5 — DAWN BREAKS?',
+    ];
+    vfx.banner?.(labels[Math.min(minute, labels.length - 1)] || `MINUTE ${minute}`);
+    vfx.addShake(0.3);
+  }
+  const funnelTick = Math.floor(elapsed / 45);
+  if (funnelTick > 0 && funnelTick !== lastFunnelAnnounce) {
+    lastFunnelAnnounce = funnelTick;
+    vfx.banner?.('🎁 FUNNEL WAVE INBOUND');
+  }
+
   // Boss announce
   for (const e of enemies.enemies) {
     if (e.boss && !announcedBosses.has(e.id)) {
       announcedBosses.add(e.id);
+      vfx.banner?.(e.boss);
       vfx.toast(e.boss);
-      vfx.addShake(0.4);
+      vfx.addShake(0.45);
       audio.boss();
     }
   }
@@ -417,18 +498,19 @@ function tick() {
     iFrames = 0.55;
   }
 
-  if (player.regen > 0) player.hp = Math.min(player.maxHp, player.hp + player.regen * dt);
+  if (player.regen > 0) player.hp = Math.min(player.maxHp, player.hp + player.regen * sdt);
 
-  gems.update(dt, moveState, player.pickup, (value) => {
+  gems.update(sdt, moveState, player.pickup, (value) => {
     gainXp(value);
     audio.pickup();
   });
 
-  world.updateSnow(dt, moveState.position);
+  world.updateSnow(sdt, moveState.position);
 
   if (heroLight) {
     heroLight.position.set(moveState.position.x, moveState.position.y + 7, moveState.position.z);
     heroLight.direction.set(0, -1, 0);
+    heroLight.intensity = 0.85 + Math.min(0.55, moveState.speed / 40);
   }
 
   const cam = movement.cameraTarget();
@@ -436,9 +518,8 @@ function tick() {
   const lerpLook = 1 - Math.pow(0.0008, dt);
   camPos = Vector3.Lerp(camPos, cam.cam, lerpCam);
   camLook = Vector3.Lerp(camLook, cam.look, lerpLook);
-  // Speed FOV punch
-  const fovTarget = 0.8 + Math.min(0.28, moveState.speed / 55);
-  camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 4);
+  const fovTarget = 0.78 + Math.min(0.32, moveState.speed / 50) + (moveState.sliding ? 0.04 : 0);
+  camera.fov += (fovTarget - camera.fov) * Math.min(1, dt * 5);
   vfx.update(dt, camPos, camLook);
 
   updateHud(elapsed, moveState.speed);

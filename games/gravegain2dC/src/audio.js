@@ -66,7 +66,24 @@
             playRecruit: function () { tone('sine', 392, 784, 0.26, 0.09, 'recruit', 0); },
             playDropPod: function () { tone('sawtooth', 310, 180, 0.35, 0.09, 'pod', 0); },
             playDash: function () { tone('sine', 320, 680, 0.11, 0.06, 'dash', 80); },
-            playHurt: function () { tone('sawtooth', 160, 72, 0.14, 0.08, 'hurt', 140); }
+            playHurt: function () { tone('sawtooth', 160, 72, 0.14, 0.08, 'hurt', 140); },
+            playBossSting: function () {
+                tone('sawtooth', 90, 180, 0.18, 0.1, 'boss1', 0);
+                setTimeout(function () { tone('square', 220, 110, 0.28, 0.09, 'boss2', 0); }, 90);
+            },
+            playAchieve: function () {
+                tone('sine', 523, 784, 0.12, 0.08, 'ach1', 0);
+                setTimeout(function () { tone('triangle', 659, 1046, 0.22, 0.08, 'ach2', 0); }, 80);
+            },
+            playCombo: function () { tone('square', 880, 1320, 0.05, 0.03, 'combo', 70); },
+            playShieldBreak: function () { tone('triangle', 240, 60, 0.18, 0.07, 'shield', 120); },
+            playRareOre: function () {
+                tone('sine', 660, 990, 0.1, 0.06, 'rare1', 0);
+                setTimeout(function () { tone('sine', 990, 1320, 0.14, 0.05, 'rare2', 0); }, 70);
+            },
+            playExtractBeep: function () { tone('square', 640, 480, 0.07, 0.045, 'extract', 40); },
+            playUiBlip: function () { tone('sine', 520, 520, 0.04, 0.025, 'ui', 30); },
+            setSfxVolume: function (v) { /* gain baked into tone calls; reserved for settings bridge */ void v; }
         };
     }
 

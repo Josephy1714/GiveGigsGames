@@ -1,7 +1,7 @@
 {
     "title": "Neon Void Runner",
     "slug": "neon-void-runner",
-    "description": "A first-person 3D parkour runner with rooftop shootouts. Vault rails, slide under ducts, and wall-run across gaps while your pulse pistol automatically fires at enemy drones. Grab weapon pickups and chain moves to build Flow.",
+    "description": "A first-person 3D parkour runner with rooftop shootouts, 20 biomes, graze streaks, perfect landings, Focus slow-mo, Assist mode, achievements, and AAA film/audio polish. Vault rails, slide under ducts, and wall-run across gaps while your arsenal auto-fires at drones.",
     "genre": "Parkour Runner",
     "tags": [
         "HTML5",
@@ -92,10 +92,10 @@
         ]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "2.2.0",
         "created": "2026-06-18",
         "license": "MIT"
     },
-    "stage": "prototype",
+    "stage": "alpha",
     "visible": true
 }

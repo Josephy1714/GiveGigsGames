@@ -1,0 +1,94 @@
+/* Neon Void Runner — 100-big polish UI */
+:root {
+  --nvr-pause-blur: 0px;
+  --nvr-fog-density: 0.18;
+  --nvr-film-grain: 0.08;
+  --nvr-grade: 0.22;
+}
+
+.TEMPLATE-4weird-game-overlay {
+  backdrop-filter: blur(var(--nvr-pause-blur, 0px));
+}
+
+.nvr-tip-of-day {
+  margin-top: 10px;
+  font-size: 0.82rem;
+  color: #fde047;
+  font-weight: 600;
+}
+
+.nvr-debug-overlay {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 1200;
+  font: 700 11px Orbitron, system-ui, sans-serif;
+  color: #00f5ff;
+  background: rgba(0, 0, 0, 0.72);
+  padding: 6px 10px;
+  border-radius: 6px;
+  pointer-events: none;
+  display: none;
+}
+
+.nvr-perf-badge {
+  position: absolute;
+  right: 52px;
+  bottom: 10px;
+  z-index: 1100;
+  font: 800 10px Orbitron, system-ui, sans-serif;
+  color: #34d399;
+  background: rgba(6, 11, 26, 0.75);
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  pointer-events: none;
+}
+
+.nvr-big-challenge-panel {
+  margin-top: 14px;
+  text-align: left;
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  display: grid;
+  gap: 6px;
+}
+
+.nvr-big-challenge-title {
+  font-weight: 800;
+  color: #00f5ff;
+  margin-bottom: 4px;
+}
+
+.nvr-big-mini-btn {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 245, 255, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.nvr-best-rank-badge,
+.nvr-prestige-stars {
+  font: 800 12px Orbitron, system-ui, sans-serif;
+  color: #fde047;
+  margin-bottom: 8px;
+}
+
+.nvr-next-tip,
+.nvr-focus-key-hint {
+  color: #94a3b8;
+  font-size: 0.82rem;
+}
+
+.nvr-kicker-animate {
+  animation: nvr-kicker-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes nvr-kicker-pulse {
+  0%, 100% { opacity: 0.85; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-2px); }
+}

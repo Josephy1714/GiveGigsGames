@@ -1,0 +1,36 @@
+/* Neon Void Runner AAA — objectives + tutorial + runstats */
+#nvrAaaObjective{
+  position:absolute;left:14px;bottom:92px;z-index:47;max-width:min(260px,70vw);
+  padding:8px 12px;border-radius:10px;border:1px solid rgba(0,245,255,.35);
+  background:rgba(4,10,22,.72);pointer-events:none;opacity:.92;
+}
+#nvrAaaObjective .nvr-obj-label{
+  font-family:Orbitron,system-ui,sans-serif;font-size:.62rem;letter-spacing:.14em;color:#94a3b8;text-transform:uppercase;
+}
+#nvrAaaObjective .nvr-obj-main{
+  margin-top:2px;font-family:Orbitron,system-ui,sans-serif;font-size:.78rem;font-weight:700;color:#f8fafc;
+}
+#nvrAaaObjective .nvr-obj-bar{margin-top:6px;height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden}
+#nvrAaaObjective .nvr-obj-fill{height:100%;width:0;background:linear-gradient(90deg,#00f5ff,#ff1744);transition:width .2s ease}
+#nvrAaaTutorial{
+  position:absolute;left:50%;bottom:22%;transform:translateX(-50%);z-index:53;
+  max-width:min(420px,88vw);padding:10px 14px;border-radius:12px;
+  border:1px solid rgba(255,23,68,.45);background:rgba(8,12,24,.86);
+  color:#e2e8f0;font-family:Orbitron,system-ui,sans-serif;font-size:.78rem;letter-spacing:.04em;
+  text-align:center;pointer-events:auto;opacity:0;transition:opacity .25s ease;
+}
+#nvrAaaTutorial.on{opacity:1}
+#nvrAaaTutorial button{
+  margin-top:8px;border:1px solid rgba(0,245,255,.5);background:rgba(0,245,255,.12);color:#fff;
+  border-radius:8px;padding:4px 10px;font:inherit;cursor:pointer;
+}
+.aaa-runstats,.nvr-aaa-runstats{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px;
+}
+.aaa-runstat,.nvr-aaa-runstat{background:rgba(0,245,255,.08);border:1px solid rgba(0,245,255,.25);border-radius:8px;padding:8px}
+.aaa-runstat .v,.nvr-aaa-runstat .v{font-family:Orbitron,system-ui,sans-serif;font-weight:800;color:#fff;font-size:.95rem}
+.aaa-runstat .k,.nvr-aaa-runstat .k{font-size:.65rem;color:#94a3b8;letter-spacing:.08em;text-transform:uppercase;margin-top:2px}
+@media (max-width:520px){
+  #nvrAaaObjective{bottom:118px;left:10px}
+  .aaa-runstats,.nvr-aaa-runstats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

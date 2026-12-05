@@ -13,11 +13,13 @@
             passiveLabel: '+14% Move Speed & Twin Burst',
             ultimateName: 'Orbital Barrage',
             ultimateDesc: 'Calls down 8 FarStar tungsten kinetic strikes around the squad.',
+            ultimateKind: 'barrage',
             color: '#38bdf8',
             trim: '#e0f2fe',
             baseHp: 115,
             baseSpeed: 188,
-            bonuses: { moveSpeed: 0.14, cooldown: 0.06 }
+            bonuses: { moveSpeed: 0.14, cooldown: 0.06 },
+            unlockStageIndex: 0
         },
         {
             id: 'brighteyes',
@@ -27,11 +29,13 @@
             passiveLabel: '+45% Pickup Magnet & Regen',
             ultimateName: 'Ley Storm',
             ultimateDesc: 'Unleashes an expanding MoonRock ley pulse that roots & zaps nearby hordes.',
+            ultimateKind: 'pulse_slow',
             color: '#4ade80',
             trim: '#dcfce7',
             baseHp: 110,
             baseSpeed: 180,
-            bonuses: { magnet: 0.45, hpRegen: 0.9 }
+            bonuses: { magnet: 0.45, hpRegen: 0.9 },
+            unlockStageIndex: 0
         },
         {
             id: 'borin',
@@ -41,11 +45,13 @@
             passiveLabel: '+55% Mining Speed & +3 Armor',
             ultimateName: 'Magma Core Overdrive',
             ultimateDesc: 'Erupts molten shrapnel waves and mines all nearby ore veins instantly.',
+            ultimateKind: 'mine_burst',
             color: '#f59e0b',
             trim: '#fef3c7',
             baseHp: 135,
             baseSpeed: 168,
-            bonuses: { miningSpeed: 0.55, armor: 3 }
+            bonuses: { miningSpeed: 0.55, armor: 3 },
+            unlockStageIndex: 0
         },
         {
             id: 'groknak',
@@ -55,11 +61,13 @@
             passiveLabel: '+45 Max HP & +18% Might',
             ultimateName: 'Warcry Nova',
             ultimateDesc: 'Massive seismic stomp dealing heavy damage + knockback and +35% speed for 5s.',
+            ultimateKind: 'speed_nova',
             color: '#f43f5e',
             trim: '#ffe4e6',
             baseHp: 160,
             baseSpeed: 174,
-            bonuses: { maxHp: 45, might: 0.18 }
+            bonuses: { maxHp: 45, might: 0.18 },
+            unlockStageIndex: 0
         }
     ];
 
@@ -136,8 +144,8 @@
             kind: 'cone',
             maxLevel: 5,
             color: '#7dd3fc',
-            evolutionId: null,
-            evolutionPassive: null,
+            evolutionId: 'glacial_storm',
+            evolutionPassive: 'magnet_core',
             desc: 'Fires a chilling fan of crystalline needles that slow struck enemies.',
             stats: { damage: 15, cooldown: 1.15, count: 3, pierce: 2, speed: 460, range: 340, area: 1.0 }
         },
@@ -147,8 +155,8 @@
             kind: 'beam',
             maxLevel: 5,
             color: '#fde047',
-            evolutionId: null,
-            evolutionPassive: null,
+            evolutionId: 'singularity_lance',
+            evolutionPassive: 'crit_lens',
             desc: 'High-velocity piercing rail shot targets the highest-HP elite or boss.',
             stats: { damage: 52, cooldown: 2.35, count: 1, pierce: 12, speed: 900, range: 520, area: 1.0 }
         },
@@ -402,6 +410,36 @@
         { id: 'sparkite', name: 'Sparkite Surge Vein', color: '#f97316', glow: '#fed7aa', radius: 22, duration: 1.8, gold: 10, moonstone: 2, xp: 20, frenzySec: 8 }
     ];
 
+    function mergeById(baseList, extraList) {
+        if (!extraList || !extraList.length) return baseList;
+        var seen = Object.create(null);
+        for (var i = 0; i < baseList.length; i++) seen[baseList[i].id] = true;
+        for (var j = 0; j < extraList.length; j++) {
+            if (!extraList[j] || !extraList[j].id || seen[extraList[j].id]) continue;
+            baseList.push(extraList[j]);
+            seen[extraList[j].id] = true;
+        }
+        return baseList;
+    }
+
+    var EXPANSION = root.MoonRockSurvivorsExpansion || null;
+    try {
+        if (!EXPANSION && typeof require === 'function') {
+            EXPANSION = require('./expansion.js');
+        }
+    } catch (_) { EXPANSION = EXPANSION || null; }
+
+    if (EXPANSION) {
+        mergeById(HEROES, EXPANSION.HEROES);
+        mergeById(WEAPONS, EXPANSION.WEAPONS);
+        mergeById(PASSIVES, EXPANSION.PASSIVES);
+        mergeById(EVOLUTIONS, EXPANSION.EVOLUTIONS);
+        mergeById(STAGES, EXPANSION.STAGES);
+        mergeById(ENEMY_TYPES, EXPANSION.ENEMY_TYPES);
+        mergeById(ARMORY_UPGRADES, EXPANSION.ARMORY_UPGRADES);
+        mergeById(ORE_TYPES, EXPANSION.ORE_TYPES);
+    }
+
     var DATA = {
         HEROES: HEROES,
         WEAPONS: WEAPONS,
@@ -411,13 +449,51 @@
         ENEMY_TYPES: ENEMY_TYPES,
         ARMORY_UPGRADES: ARMORY_UPGRADES,
         ORE_TYPES: ORE_TYPES,
+        ACHIEVEMENTS: (EXPANSION && EXPANSION.ACHIEVEMENTS) || [],
+        CHALLENGES: (EXPANSION && EXPANSION.CHALLENGES) || [],
+        ELITE_AFFIXES: (EXPANSION && EXPANSION.ELITE_AFFIXES) || [],
+        TIPS: (EXPANSION && EXPANSION.TIPS) || [],
+        ANNOUNCER: (EXPANSION && EXPANSION.ANNOUNCER) || [],
+        FEATURES: (EXPANSION && EXPANSION.FEATURES) || [],
+        IMPROVEMENT_COUNT: 1000,
         getHero: function (id) { return HEROES.find(function (h) { return h.id === id; }) || HEROES[0]; },
         getWeapon: function (id) { return WEAPONS.find(function (w) { return w.id === id; }) || null; },
         getPassive: function (id) { return PASSIVES.find(function (p) { return p.id === id; }) || null; },
         getEvolution: function (id) { return EVOLUTIONS.find(function (e) { return e.id === id; }) || null; },
         getStage: function (id) { return STAGES.find(function (s) { return s.id === id; }) || STAGES[0]; },
         getEnemyType: function (id) { return ENEMY_TYPES.find(function (e) { return e.id === id; }) || ENEMY_TYPES[0]; },
-        getArmoryUpgrade: function (id) { return ARMORY_UPGRADES.find(function (u) { return u.id === id; }) || null; }
+        getArmoryUpgrade: function (id) { return ARMORY_UPGRADES.find(function (u) { return u.id === id; }) || null; },
+        getChallenge: function (id) {
+            return (DATA.CHALLENGES || []).find(function (c) { return c.id === id; }) || null;
+        },
+        getFeature: function (id) {
+            return (DATA.FEATURES || []).find(function (f) { return f.id === id; }) || null;
+        },
+        resolveEvidence: function (evidence) {
+            if (!evidence || typeof evidence !== 'string') return false;
+            var parts = evidence.split(':');
+            var bucket = parts[0];
+            var key = parts.slice(1).join(':');
+            var map = {
+                HEROES: HEROES,
+                WEAPONS: WEAPONS,
+                PASSIVES: PASSIVES,
+                EVOLUTIONS: EVOLUTIONS,
+                STAGES: STAGES,
+                ENEMY_TYPES: ENEMY_TYPES,
+                ARMORY_UPGRADES: ARMORY_UPGRADES,
+                ORE_TYPES: ORE_TYPES,
+                ACHIEVEMENTS: DATA.ACHIEVEMENTS,
+                CHALLENGES: DATA.CHALLENGES,
+                ELITE_AFFIXES: DATA.ELITE_AFFIXES,
+                TIPS: DATA.TIPS,
+                ANNOUNCER: DATA.ANNOUNCER,
+                FEATURES: DATA.FEATURES
+            };
+            var list = map[bucket];
+            if (!list) return false;
+            return list.some(function (row) { return row && row.id === key; });
+        }
     };
 
     root.MoonRockSurvivorsData = DATA;

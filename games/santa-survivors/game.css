@@ -471,6 +471,92 @@ h1 span { color: var(--crimson); }
   border-color: rgba(230, 57, 70, 0.45);
   background: linear-gradient(135deg, rgba(196, 30, 58, 0.45), rgba(7, 20, 34, 0.72));
 }
+.pill.streak {
+  min-width: 3.2rem;
+  text-align: center;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.pill.streak.hot {
+  border-color: rgba(240, 208, 96, 0.7);
+  background: linear-gradient(135deg, rgba(230, 57, 70, 0.55), rgba(240, 208, 96, 0.25));
+  color: #fff6d0;
+  transform: scale(1.08);
+  animation: pulseHot 0.55s ease infinite alternate;
+}
+.pill.carol {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.72rem;
+  color: #c5d7ea;
+  border-color: rgba(110, 203, 255, 0.28);
+}
+
+.boss-bar-wrap {
+  position: absolute;
+  top: max(52px, calc(env(safe-area-inset-top) + 44px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, calc(100% - 32px));
+  text-align: center;
+  pointer-events: none;
+}
+.boss-label {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  color: #ffb4bc;
+  text-shadow: 0 2px 0 #4a1018, 0 0 16px rgba(230, 57, 70, 0.55);
+  margin-bottom: 0.25rem;
+}
+.boss-track {
+  height: 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 180, 188, 0.35);
+  overflow: hidden;
+}
+#boss-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #5a1020, var(--crimson), #f0d060);
+  box-shadow: 0 0 14px rgba(230, 57, 70, 0.65);
+  transition: width 0.1s linear;
+}
+
+.event-banner {
+  position: fixed;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  z-index: 28;
+  pointer-events: none;
+  font-family: var(--font-display);
+  font-size: clamp(1.6rem, 5vw, 2.8rem);
+  letter-spacing: 0.04em;
+  color: #fff6d0;
+  text-align: center;
+  text-shadow: 0 5px 0 #8b1e2d, 0 0 28px rgba(240, 208, 96, 0.75);
+  animation: bannerIn 1.6s ease forwards;
+  max-width: min(90vw, 640px);
+  padding: 0.2rem 0.8rem;
+}
+@keyframes bannerIn {
+  0% { opacity: 0; transform: translate(-50%, 18px) scale(0.86); }
+  12% { opacity: 1; transform: translate(-50%, 0) scale(1.06); }
+  70% { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -20px) scale(0.98); }
+}
+@keyframes pulseHot {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.18); }
+}
+
+.upgrade-card[style*="ff7ad9"] {
+  background: linear-gradient(160deg, rgba(255, 122, 217, 0.18), rgba(255,255,255,0.03));
+  box-shadow: 0 0 24px rgba(255, 122, 217, 0.2);
+}
 
 .modal-kicker {
   margin: 0;

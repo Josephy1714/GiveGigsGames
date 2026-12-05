@@ -4,7 +4,9 @@ export function createInput(dom = {}) {
   const keys = new Set();
   const look = { dx: 0, dy: 0 };
   const touch = { x: 0, y: 0, active: false, jump: false, slide: false, dash: false };
-  let pointerLocked = false;
+  const canvas = dom.canvas;
+  let lookEnabled = false;
+  let swipe = null;
 
   function onKey(e, down) {
     const k = e.code;
@@ -16,20 +18,45 @@ export function createInput(dom = {}) {
   window.addEventListener('keydown', (e) => onKey(e, true));
   window.addEventListener('keyup', (e) => onKey(e, false));
 
-  window.addEventListener('mousemove', (e) => {
-    if (!pointerLocked) return;
-    look.dx += e.movementX;
-    look.dy += e.movementY;
-  });
-
-  document.addEventListener('pointerlockchange', () => {
-    pointerLocked = document.pointerLockElement === (dom.canvas || null);
-  });
-
-  if (dom.canvas) {
-    dom.canvas.addEventListener('click', () => {
-      if (dom.allowLock) dom.canvas.requestPointerLock?.();
+  if (canvas) {
+    window.addEventListener('mousemove', (e) => {
+      if (!lookEnabled || e.sourceCapabilities?.firesTouchEvents) return;
+      if (document.pointerLockElement !== canvas && e.target !== canvas) return;
+      look.dx += e.movementX;
+      look.dy += e.movementY;
     });
+
+    canvas.addEventListener('pointerdown', async (e) => {
+      if (!lookEnabled) return;
+      if (e.pointerType === 'mouse') {
+        if (e.button === 0 && document.pointerLockElement !== canvas) {
+          try {
+            await canvas.requestPointerLock?.();
+          } catch {
+            // Unlocked mouse look stays available if the browser declines capture.
+          }
+        }
+        return;
+      }
+      if (swipe) return;
+      swipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!lookEnabled || swipe?.id !== e.pointerId) return;
+      look.dx += (e.clientX - swipe.x) * 1.8;
+      look.dy += (e.clientY - swipe.y) * 1.8;
+      swipe.x = e.clientX;
+      swipe.y = e.clientY;
+    });
+
+    const endSwipe = (e) => {
+      if (swipe?.id === e.pointerId) swipe = null;
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      canvas.addEventListener(event, endSwipe);
+    }
   }
 
   // Touch stick
@@ -37,7 +64,7 @@ export function createInput(dom = {}) {
   const stickKnob = dom.moveKnob;
   if (stick) {
     const setFromEvent = (ev) => {
-      const t = ev.touches ? ev.touches[0] : ev;
+      const t = ev.targetTouches[0];
       if (!t) return;
       const rect = stick.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
@@ -139,7 +166,6 @@ export function createInput(dom = {}) {
       pause,
       lookX: look.dx,
       lookY: look.dy,
-      pointerLocked,
     };
     look.dx = 0;
     look.dy = 0;
@@ -150,7 +176,15 @@ export function createInput(dom = {}) {
 
   return {
     sample,
-    setAllowLock(v) { dom.allowLock = v; },
+    setLookEnabled(enabled) {
+      lookEnabled = enabled;
+      if (enabled) return;
+      if (canvas && document.pointerLockElement === canvas) document.exitPointerLock();
+      if (swipe && canvas.hasPointerCapture(swipe.id)) canvas.releasePointerCapture(swipe.id);
+      swipe = null;
+      look.dx = 0;
+      look.dy = 0;
+    },
     isDown: (code) => keys.has(code),
   };
 }

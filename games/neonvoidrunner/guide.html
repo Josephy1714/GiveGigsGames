@@ -54,11 +54,43 @@
     </ul>
   </section>
   <section>
+    <h2>Ghosts, Share Cards &amp; Boss Gates</h2>
+    <ul>
+      <li><strong>Ghost Runner:</strong> A translucent silhouette races your personal-best path samples ahead of you.</li>
+      <li><strong>Share Card:</strong> After a wipeout, tap <strong>Share Card</strong> to export a PNG (share sheet, clipboard, or download).</li>
+      <li><strong>Daily Board:</strong> Top 5 distances for today&rsquo;s sector day seed appear on the start screen.</li>
+      <li><strong>Boss Gates:</strong> Every ~2000m a multi-drone Ace Ambush gate drops with Focus + weapon rewards.</li>
+      <li><strong>Bullet Grazes:</strong> Slip past enemy bolts for style meters without taking a hit.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Assist Mode</h2>
+    <p>Toggle <strong>Assist</strong> from the pause menu (or <code>window.__nvrApi.setAssist(true)</code> in dev tools). Assist widens near-miss graze windows, softens damage slowdown, grants longer i-frames, and shows an <strong>ASSIST</strong> badge on the HUD.</p>
+  </section>
+  <section>
+    <h2>Achievements &amp; Progress</h2>
+    <p>Unlock toasts appear as gold callouts: first vault, first wall-run, 500m, Flow ×5, 10 kills in one run, and visiting many biomes. Progress persists in <code>localStorage</code> under <code>neonVoidRunnerAchievements</code>. Lifetime distance stacks in <code>neonVoidRunnerLifetimeMeters</code>.</p>
+  </section>
+  <section>
+    <h2>Flow Chains &amp; Grazes</h2>
+    <p>Chain <strong>different</strong> trick types within 2.5s for <strong>CHAIN ×N</strong> bonuses. Skim HVAC blocks for <strong>GRAZE ×N</strong> streaks — each consecutive graze without a hit escalates payout until you clip or take damage.</p>
+    <p>Buffer slide early before a big landing for <strong>PERFECT LANDING</strong> instead of a normal parkour roll.</p>
+  </section>
+  <section>
+    <h2>AAA Big Polish (100 features)</h2>
+    <p>The <code>aaa/polish/100-big.js</code> pack registers <strong>100</strong> large upgrades (meta progress, challenge modifiers, parkour systems, combat layers, presentation FX, tooling, and UX). Open the <strong>pause menu</strong> for challenge toggles (No Focus, Iron Lives, Hardcore, near-miss training), seed copy, and reticle modes. Press <strong>F3</strong> in-game for the debug overlay (flow, biome, perf tier). Extended ranks include <strong>SSS</strong>, <strong>SSS+</strong>, and <strong>GOD</strong> with a dual style + distance scoring model.</p>
+    <ul>
+      <li><strong>Wall stamina &amp; slide-cancel:</strong> mantle stamina shown on HUD; buffer jump as a slide ends to chain aerial tricks.</li>
+      <li><strong>Combat:</strong> pistol overcharge after 5 kills, prism ricochets, grenade floor bounce, sticky lock-on, weak-point priority bonus.</li>
+      <li><strong>Share album:</strong> last five share cards stored under <code>neonVoidRunnerAlbum</code>.</li>
+    </ul>
+  </section>
+  <section>
     <h2>Controls &amp; Saves</h2>
     <ul>
-      <li><strong>Keyboard &amp; Mouse:</strong> <code>A</code>/<code>D</code> or <code>←</code>/<code>→</code> strafe; <code>Space</code>/<code>W</code>/<code>↑</code> jump, vault, step up &amp; wall-kick; <code>S</code>/<code>↓</code>/<code>C</code> slide, coil &amp; roll; <code>Shift</code> Focus slow-mo; move mouse for look parallax; <code>P</code>/<code>Esc</code> pause; <code>M</code> mute; <code>F</code> fullscreen.</li>
-      <li><strong>Touch:</strong> Tap/swipe horizontally to shift lanes, swipe up/down to Jump/Slide, or use the on-screen <code>◀</code> <code>▶</code> <code>JUMP</code> <code>SLIDE</code> controls.</li>
-      <li><strong>Saves:</strong> Best distance saves automatically in <code>localStorage</code> (<code>neonVoidRunnerHighScore</code>).</li>
+      <li><strong>Keyboard &amp; Mouse:</strong> <code>A</code>/<code>D</code> or <code>←</code>/<code>→</code> strafe; <code>Space</code>/<code>W</code>/<code>↑</code> jump, vault, step up &amp; wall-kick; hold <code>W</code> on the ground for a tiny speed burst; <code>S</code>/<code>↓</code>/<code>C</code> slide, coil &amp; roll (ground <code>S</code> also brakes lightly); <code>Shift</code> Focus slow-mo; <code>O</code> photo/share card; <code>P</code>/<code>Esc</code> pause; <code>M</code> mute; <code>F</code> fullscreen.</li>
+      <li><strong>Touch / Mobile chrome:</strong> Corner <strong>II</strong> pause and <strong>🔊</strong> mute (top-left). Hold <strong>FOCUS</strong> on the right stack. Lane <code>◀</code> <code>▶</code>, <code>JUMP</code>, <code>SLIDE</code> as before. Pause screen also offers Mute and Assist.</li>
+      <li><strong>Saves:</strong> Best distance (<code>neonVoidRunnerHighScore</code>), ghost path samples on new records (<code>neonVoidRunnerGhost</code>), achievements, Assist flag, and permanent stat upgrades.</li>
     </ul>
   </section>
 </main>

@@ -13,15 +13,19 @@ function createStorage() {
     };
 }
 
-// 1. Verify catalog counts & structure
+// 1. Verify catalog counts & structure (base + expansion)
 {
-    assert.equal(DATA.HEROES.length, 4, 'Must have 4 playable/recruitable GraveGain heroes');
-    assert.equal(DATA.WEAPONS.length, 12, 'Must have 12 auto-firing weapons');
-    assert.equal(DATA.PASSIVES.length, 6, 'Must have 6 passive relics');
-    assert.equal(DATA.EVOLUTIONS.length, 10, 'Must have 10 weapon evolutions');
-    assert.equal(DATA.STAGES.length, 6, 'Must have 6 MoonRock stages');
-    assert.ok(DATA.ENEMY_TYPES.length >= 10, 'Must have at least 10 enemy archetypes');
-    assert.equal(DATA.ARMORY_UPGRADES.length, 10, 'Must have 10 permanent LuckyStarShip Armory upgrades');
+    assert.ok(DATA.HEROES.length >= 40, 'Must include expanded hero roster');
+    assert.ok(DATA.WEAPONS.length >= 100, 'Must include expanded weapon arsenal');
+    assert.ok(DATA.PASSIVES.length >= 50, 'Must include expanded passive relics');
+    assert.ok(DATA.EVOLUTIONS.length >= 100, 'Must include expanded weapon evolutions');
+    assert.ok(DATA.STAGES.length >= 40, 'Must include expanded MoonRock stages');
+    assert.ok(DATA.ENEMY_TYPES.length >= 180, 'Must include expanded enemy archetypes');
+    assert.ok(DATA.ARMORY_UPGRADES.length >= 30, 'Must include expanded Armory upgrades');
+    assert.ok((DATA.ACHIEVEMENTS || []).length >= 80, 'Must include achievements');
+    assert.ok((DATA.CHALLENGES || []).length >= 30, 'Must include challenge modifiers');
+    assert.ok((DATA.FEATURES || []).length >= 90, 'Must expose feature registry');
+    assert.equal(DATA.IMPROVEMENT_COUNT, 1000, 'Improvement count must be 1000');
     console.log('[PASS] MoonRock Survivors data catalog completeness check');
 }
 

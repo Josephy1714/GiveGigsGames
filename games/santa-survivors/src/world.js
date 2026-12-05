@@ -100,15 +100,21 @@ export function createWorld(scene) {
 
   const decks = [];
 
-  function addDeck(minX, maxX, minZ, maxZ, topY) {
-    decks.push({ minX, maxX, minZ, maxZ, topY });
+  function addDeck(x, z, width, depth, y, yaw = 0, slope = 0) {
+    decks.push({ x, z, width, depth, y, sin: Math.sin(yaw), cos: Math.cos(yaw), slope });
   }
 
   function deckHeight(x, z, fromY) {
     let best = -Infinity;
     for (const d of decks) {
-      if (x < d.minX || x > d.maxX || z < d.minZ || z > d.maxZ) continue;
-      if (fromY + 0.4 >= d.topY && d.topY > best) best = d.topY;
+      const dx = x - d.x;
+      const dz = z - d.z;
+      const across = dx * d.cos - dz * d.sin;
+      const along = dx * d.sin + dz * d.cos;
+      if (Math.abs(across) > d.width / 2 || Math.abs(along) > d.depth / 2) continue;
+      if (d.radius && dx * dx + dz * dz > d.radius * d.radius) continue;
+      const y = d.y + d.slope * along;
+      if (fromY + 0.4 >= y && y > best) best = y;
     }
     return best;
   }
@@ -117,7 +123,7 @@ export function createWorld(scene) {
    * Coherent North Pole arena heightfield.
    * Spawn sits in a shallow bowl; four biomes rise around it with climbable slopes.
    */
-  function terrainHeight(x, z) {
+  function terrainProfile(x, z) {
     const r = Math.hypot(x, z);
 
     // Rolling alpine base — strong enough to read as hills from spawn
@@ -192,7 +198,11 @@ export function createWorld(scene) {
   }
 
   // ---- Displaced snow ground (must be updatable or verts won't stick) ----
-  const SUBS = 96;
+  const SUBS = 144;
+  function terrainHeight(x, z) {
+    return ground.getHeightAtCoordinates(x, z);
+  }
+
   const ground = MeshBuilder.CreateGround(
     'snow',
     { width: MAP, height: MAP, subdivisions: SUBS, updatable: true },
@@ -219,7 +229,7 @@ export function createWorld(scene) {
       let minY = Infinity;
       let maxY = -Infinity;
       for (let i = 0; i < pos.length; i += 3) {
-        const y = terrainHeight(pos[i], pos[i + 2]);
+        const y = terrainProfile(pos[i], pos[i + 2]);
         pos[i + 1] = y;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
@@ -233,6 +243,7 @@ export function createWorld(scene) {
       ground.createNormals(true);
       ground.refreshBoundingInfo();
       ground.computeWorldMatrix(true);
+      ground.updateCoordinateHeights();
       // Expose for diagnostics
       ground.metadata = { terrainMinY: minY, terrainMaxY: maxY, vertCount: pos.length / 3 };
     }
@@ -307,11 +318,13 @@ export function createWorld(scene) {
     const thick = opts.thick || 0.65;
     const mesh = MeshBuilder.CreateBox('plat', { width: w, height: thick, depth: d }, scene);
     mesh.position = new Vector3(cx, topY - thick / 2, cz);
+    mesh.rotation.y = opts.yaw ?? 0;
     mesh.material = opts.rock ? rockMat : woodMat;
     mesh.parent = props;
     mesh.isPickable = false;
     const snow = MeshBuilder.CreateBox('psnow', { width: w * 0.97, height: 0.14, depth: d * 0.97 }, scene);
     snow.position = new Vector3(cx, topY + 0.04, cz);
+    snow.rotation.y = mesh.rotation.y;
     snow.material = gMat;
     snow.parent = props;
     snow.isPickable = false;
@@ -329,14 +342,17 @@ export function createWorld(scene) {
         twinkles.push(bulb);
       }
     }
-    addDeck(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, topY + 0.08);
-    return topY + 0.08;
+    addDeck(cx, cz, w, d, topY, mesh.rotation.y);
+    addDeck(cx, cz, w * 0.97, d * 0.97, topY + 0.11, mesh.rotation.y);
+    return topY + 0.11;
   }
 
   /** Rock mesa sitting on terrain — height is absolute top Y */
   function mesa(cx, cz, w, d, topY) {
-    const groundY = terrainHeight(cx, cz);
-    const h = Math.max(1.2, topY - groundY);
+    topY = Math.max(topY, terrainHeight(cx, cz) + 0.65);
+    const groundY = Math.min(topY - 1.2, ...[-1, 0, 1].flatMap(ix =>
+      [-1, 0, 1].map(iz => terrainHeight(cx + ix * w / 2, cz + iz * d / 2)))) - 0.5;
+    const h = topY - groundY;
     const mesh = MeshBuilder.CreateBox('mesa', { width: w, height: h, depth: d }, scene);
     mesh.position = new Vector3(cx, groundY + h / 2, cz);
     mesh.material = rockMat;
@@ -347,66 +363,62 @@ export function createWorld(scene) {
     cap.material = gMat;
     cap.parent = props;
     cap.isPickable = false;
-    addDeck(cx - w / 2, cx + w / 2, cz - d / 2, cz + d / 2, topY + 0.18);
-    return topY + 0.18;
+    addDeck(cx, cz, w, d, topY);
+    addDeck(cx, cz, w * 0.98, d * 0.98, topY + 0.19);
+    return topY + 0.19;
   }
 
-  /** Stepped ramp connecting two heights along X or Z */
+  /** Stepped ramp aligned along the route between its landings. */
   function ramp(x0, z0, x1, z1, y0, y1, width = 4.2, steps = 8) {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const yaw = Math.atan2(dx, dz);
+    const span = Math.hypot(dx, dz) / steps + 0.2;
     for (let i = 0; i < steps; i++) {
-      const t0 = i / steps;
-      const t1 = (i + 1) / steps;
-      const tm = (t0 + t1) * 0.5;
-      const x = x0 + (x1 - x0) * tm;
-      const z = z0 + (z1 - z0) * tm;
-      const y = y0 + (y1 - y0) * tm;
-      const span = Math.hypot(x1 - x0, z1 - z0) / steps + 0.2;
-      const alongZ = Math.abs(z1 - z0) >= Math.abs(x1 - x0);
-      if (alongZ) platform(x, z, width, span, y, { noLights: true, rock: true, thick: 0.5 });
-      else platform(x, z, span, width, y, { noLights: true, rock: true, thick: 0.5 });
+      const t = (i + 0.5) / steps;
+      platform(x0 + dx * t, z0 + dz * t, width, span, y0 + (y1 - y0) * t, {
+        noLights: true, rock: true, thick: 0.5, yaw,
+      });
     }
   }
 
-  /** Bridge with deck collision matching the visual span */
+  /** Bridge joining both landing heights with one continuous walkable surface. */
   function bridge(x0, z0, x1, z1, width = 3.4) {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dz);
+    const sin = dx / len;
+    const cos = dz / len;
+    const yaw = Math.atan2(dx, dz);
+    const y0 = heightAt(x0, z0) + 0.04;
+    const y1 = heightAt(x1, z1) + 0.04;
+    const my = (y0 + y1) / 2;
+    const slope = (y1 - y0) / len;
+    const pitch = Math.atan(slope);
+    const mesh = MeshBuilder.CreateBox('bridge', { width, height: 0.4, depth: Math.hypot(len, y1 - y0) }, scene);
     const mx = (x0 + x1) / 2;
     const mz = (z0 + z1) / 2;
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    const yaw = Math.atan2(x1 - x0, z1 - z0);
-    const y0 = heightAt(x0, z0, 40);
-    const y1 = heightAt(x1, z1, 40);
-    const my = Math.max(y0, y1) + 0.35;
-    const mesh = MeshBuilder.CreateBox('bridge', { width, height: 0.4, depth: len }, scene);
-    mesh.position = new Vector3(mx, my, mz);
-    mesh.rotation.y = yaw;
+    mesh.position.set(mx + sin * Math.sin(pitch) * 0.2, my - Math.cos(pitch) * 0.2, mz + cos * Math.sin(pitch) * 0.2);
+    mesh.rotation.set(-pitch, yaw, 0);
     mesh.material = woodMat;
     mesh.parent = props;
     mesh.isPickable = false;
-    // Segmented axis-aligned decks along the span for reliable footing
-    const segs = Math.max(4, Math.ceil(len / 2.2));
-    for (let i = 0; i < segs; i++) {
-      const t = (i + 0.5) / segs;
-      const x = x0 + (x1 - x0) * t;
-      const z = z0 + (z1 - z0) * t;
-      const half = width * 0.55;
-      addDeck(x - half, x + half, z - half, z + half, my + 0.22);
-    }
-    for (let t = 0; t <= 1.01; t += 0.22) {
-      const x = x0 + (x1 - x0) * t;
-      const z = z0 + (z1 - z0) * t;
+    addDeck(mx, mz, width, len, my, yaw, slope);
+
+    for (let i = 0; i <= 5; i++) {
+      const t = 0.03 + 0.94 * i / 5;
       for (const side of [-1, 1]) {
         const post = MeshBuilder.CreateCylinder('post', { height: 1.05, diameter: 0.12, tessellation: 5 }, scene);
-        post.position = new Vector3(
-          x + Math.cos(yaw) * side * (width * 0.42),
-          my + 0.65,
-          z - Math.sin(yaw) * side * (width * 0.42),
+        post.position.set(
+          x0 + dx * t + cos * side * width * 0.42,
+          y0 + (y1 - y0) * t + 0.5,
+          z0 + dz * t - sin * side * width * 0.42,
         );
         post.material = woodMat;
         post.parent = props;
         post.isPickable = false;
       }
     }
-    return my + 0.22;
   }
 
   function lampPost(x, z) {
@@ -533,7 +545,8 @@ export function createWorld(scene) {
     lake.material = iceMat;
     lake.parent = props;
     lake.isPickable = false;
-    addDeck(lx - 8, lx + 8, lz - 8, lz + 8, ly + 0.12);
+    addDeck(lx, lz, 18, 18, ly + 0.09);
+    decks.at(-1).radius = 9 * Math.cos(Math.PI / 24);
   }
 
   // SE factory terraces — mesas + connecting ramps along the stepped land
@@ -589,6 +602,15 @@ export function createWorld(scene) {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     lampPost(Math.cos(a) * 16, Math.sin(a) * 16);
+  }
+  // Path lanterns toward major biomes
+  for (const [x, z] of [[22, 18], [34, 30], [46, 40], [-30, -20], [-42, -26], [28, -24], [42, -36], [-24, 34], [-4, 26]]) {
+    lampPost(x, z);
+  }
+  // Extra gifts on climb routes
+  for (const [x, z] of [[20, 16], [28, 24], [36, 32], [48, 42], [-36, -22], [-48, -16], [30, -28], [48, -42]]) {
+    present(x, z);
+    present(x + 1.5, z - 1.2);
   }
 
   // North Star + aurora
