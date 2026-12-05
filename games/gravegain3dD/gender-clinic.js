@@ -14,21 +14,21 @@ export const GENDER_OPTIONS = [
     label: 'Male',
     pronouns: 'he/him',
     desc: 'Masculine frame, short crop, broad shoulders.',
-    voice: 'ash',
+    voice: 'am_michael',
   },
   {
     id: 'female',
     label: 'Female',
     pronouns: 'she/her',
     desc: 'Feminine frame, long hair, narrower shoulders.',
-    voice: 'marin',
+    voice: 'af_heart',
   },
   {
     id: 'trans-woman',
     label: 'Trans Woman',
     pronouns: 'she/her',
     desc: 'Transfeminine — feminine frame, long hair, pride pin.',
-    voice: 'marin',
+    voice: 'af_bella',
   },
 ];
 
@@ -111,10 +111,10 @@ export function normalizeGenderId(id, fallback = 'male') {
   return isValidGenderId(id) ? id : (isValidGenderId(fallback) ? fallback : 'male');
 }
 
-/** Maps playable gender to player bark voice folder (player-voice-lines.js). */
+/** Maps playable gender to Kokoro voice id (player-voice-lines.js). */
 export function playerVoiceTimbre(genderId) {
   const g = GENDER_OPTIONS.find((x) => x.id === normalizeGenderId(genderId));
-  return g?.voice || 'ash';
+  return g?.voice || 'am_michael';
 }
 
 export function findNearestGenderClinic(px, pz, radius = CLINIC_INTERACT_RADIUS) {

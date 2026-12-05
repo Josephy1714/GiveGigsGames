@@ -1,9 +1,10 @@
 import { NPC_LINES, NPC_LINE_COUNTS, NPC_VOICE_CATEGORIES } from './npc-lines.js';
+import { GGG_KOKORO } from '../_shared/kokoro-tts.js';
 
-/** OpenAI presets used for street life (Ash/Marin are reserved for the player). */
+/** Legacy OpenAI preset labels kept for voiceSeed mapping → Kokoro ids. */
 export const NPC_VOICES = ['alloy', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse', 'cedar'];
 
-/** TTS delivery hints — keep in sync with `scripts/generate-npc-voice-clips.mjs`. */
+/** TTS delivery hints (used by tooling / future style tags). */
 export const NPC_VOICE_DELIVERY = {
   greet: 'Speak as a relaxed, friendly city pedestrian. Keep it conversational, warm, and brief.',
   mad: 'Speak as an irritated city pedestrian. Sound annoyed and quick, with comic exasperation rather than menace.',
@@ -22,14 +23,15 @@ let nextClipId = 1;
 for (const [category, lines] of Object.entries(NPC_LINES)) {
   NPC_CLIPS[category] = lines.map((text, index) => {
     const id = nextClipId++;
+    const legacyVoice = NPC_VOICES[(id - 1) % NPC_VOICES.length];
     const clip = {
       id,
       index,
       categoryIndex: index + 1,
       category,
-      voice: NPC_VOICES[(id - 1) % NPC_VOICES.length],
+      voice: legacyVoice,
+      kokoroVoice: GGG_KOKORO.resolveVoice(legacyVoice),
       text,
-      file: `clips/${NPC_VOICES[(id - 1) % NPC_VOICES.length]}/${String(id).padStart(3, '0')}.mp3`,
     };
     NPC_CLIP_BY_ID[id] = clip;
     NPC_CLIP_MANIFEST.push(clip);
@@ -47,7 +49,7 @@ export function getNpcClipsForCategory(category) {
   return NPC_CLIPS[category] ?? [];
 }
 
-/** Lines whose recorded voice preset matches an NPC's stable `voiceSeed`. */
+/** Lines whose voice preset matches an NPC's stable `voiceSeed`. */
 export function getNpcClipsForVoice(voice, category) {
   const pool = NPC_CLIPS[category];
   if (!pool?.length) return [];
@@ -56,6 +58,12 @@ export function getNpcClipsForVoice(voice, category) {
 
 let activeNpcClip = null;
 let lastNpcVoiceAt = 0;
+let warming = null;
+
+function warmKokoro() {
+  if (!warming) warming = GGG_KOKORO.ensureReady().catch(() => { warming = null; });
+  return warming;
+}
 
 export function playNpcVoiceClip(audio, npc, category, gain = 1) {
   try {
@@ -69,27 +77,29 @@ export function playNpcVoiceClip(audio, npc, category, gain = 1) {
     if (!voiceLines.length) return false;
 
     const now = performance.now();
-    if (now - lastNpcVoiceAt < 550 || (activeNpcClip && !activeNpcClip.paused && !activeNpcClip.ended)) return false;
+    if (now - lastNpcVoiceAt < 550 || activeNpcClip) return false;
     const clipData = voiceLines[(seed + Math.floor(Math.random() * voiceLines.length)) % voiceLines.length];
-    const filename = String(clipData.id).padStart(3, '0') + '.mp3';
-    const url = new URL(`./audio/npc-voice-lines/clips/${voice}/${filename}`, import.meta.url);
-    const clip = new Audio();
-    clip.preload = 'none';
-    clip.src = url.href;
-    clip.dataset.npcClipId = String(clipData.id);
-    clip.dataset.npcCategory = category;
     const { masterVolume = 0.8, voiceVolume = 1 } = audio.getVolumes?.() || {};
-    clip.volume = masterVolume * voiceVolume * gain;
-    audio.trackExternalVoice?.(clip, gain);
-    clip.addEventListener('ended', () => {
-      if (activeNpcClip === clip) activeNpcClip = null;
-    }, { once: true });
-    activeNpcClip = clip;
+    const volume = masterVolume * voiceVolume * gain;
+    const ctx = audio.ensureCtx?.() || null;
+    const destination = audio.routeVoiceOutput?.() || undefined;
+
+    warmKokoro();
+    activeNpcClip = { id: clipData.id, category };
     lastNpcVoiceAt = now;
-    const play = clip.play();
-    if (play?.catch) play.catch(() => {
-      audio.untrackExternalVoice?.(clip);
-      if (activeNpcClip === clip) activeNpcClip = null;
+
+    GGG_KOKORO.speak(clipData.text, {
+      voice: clipData.kokoroVoice || voice,
+      volume,
+      audioContext: ctx || undefined,
+      destination,
+      speed: category === 'flee' || category === 'scared' ? 1.08 : 1,
+    }).then(({ ended }) => {
+      ended.then(() => {
+        if (activeNpcClip?.id === clipData.id) activeNpcClip = null;
+      });
+    }).catch(() => {
+      if (activeNpcClip?.id === clipData.id) activeNpcClip = null;
     });
     return true;
   } catch {

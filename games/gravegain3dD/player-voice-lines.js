@@ -1,8 +1,10 @@
-// Player barks use small MP3 clips requested only when a gameplay event needs one.
-// The 1,000-file bank is intentionally absent from the startup/preload asset list.
-// Each category holds 50 unique lines (ids …+0–49) plus 50 common-repeat slots (…+50–99).
+// Player barks synthesize on demand through shared Kokoro 82M TTS.
+// Text bank: player-bark-texts.js (ids 1–500). No MP3 clips at boot.
 
-export const PLAYER_VOICES = { male: 'ash', female: 'marin' };
+import { PLAYER_BARK_TEXTS } from './player-bark-texts.js';
+import { GGG_KOKORO } from '../_shared/kokoro-tts.js';
+
+export const PLAYER_VOICES = { male: 'am_michael', female: 'af_heart' };
 
 export const PLAYER_BARK_RANGES = {
   firing: [1, 100],
@@ -12,7 +14,7 @@ export const PLAYER_BARK_RANGES = {
   combat: [401, 500],
 };
 
-/** Per-category gameplay labels; ids map 1:1 to `audio/player-voice-lines/manifest.json`. */
+/** Per-category gameplay labels. */
 export const PLAYER_BARK_CATEGORIES = {
   firing: { label: 'Firing', mood: 'cold trigger discipline; dry action-hero timing', uniqueSlots: 50 },
   reload: { label: 'Reloading', mood: 'stressed magazine swaps; sarcasm under fire', uniqueSlots: 50 },
@@ -26,6 +28,12 @@ const UNIQUE_SLOT_BIAS = 0.78;
 
 let activeClip = null;
 let lastBarkAt = 0;
+let warming = null;
+
+function warmKokoro() {
+  if (!warming) warming = GGG_KOKORO.ensureReady().catch(() => { warming = null; });
+  return warming;
+}
 
 function pickLineId(first, last, uniqueSlots = 50) {
   const span = last - first + 1;
@@ -49,40 +57,57 @@ export function getPlayerBarkCategory(lineId) {
 }
 
 export function buildPlayerVoiceClipUrl(genderId, lineId) {
-  const voice = genderId === 'male' ? PLAYER_VOICES.male : PLAYER_VOICES.female;
-  const filename = String(lineId).padStart(3, '0') + '.mp3';
-  return new URL(`./audio/player-voice-lines/clips/${voice}/${filename}`, import.meta.url);
+  // Legacy helper kept for tooling; Kokoro no longer uses file URLs.
+  const voice = genderId === 'male' ? 'am_michael' : 'af_heart';
+  return `kokoro://${voice}/${String(lineId).padStart(3, '0')}`;
+}
+
+function resolvePlayerKokoroVoice(genderId) {
+  if (genderId === 'male') return PLAYER_VOICES.male;
+  if (genderId === 'female' || genderId === 'trans-woman') return PLAYER_VOICES.female;
+  return GGG_KOKORO.resolveVoice(genderId) || PLAYER_VOICES.male;
 }
 
 export function playPlayerVoiceLine(audio, genderId = 'male', category = 'combat') {
   try {
     if (!audio || audio.isMuted?.() || audio.isPaused?.()) return false;
     const now = performance.now();
-    if (now - lastBarkAt < 1800 || (activeClip && !activeClip.paused && !activeClip.ended)) return false;
+    if (now - lastBarkAt < 1800 || activeClip) return false;
     if (audio.allowAmbientCue && !audio.allowAmbientCue()) return false;
 
     const [first, last] = PLAYER_BARK_RANGES[category] || PLAYER_BARK_RANGES.combat;
     const meta = PLAYER_BARK_CATEGORIES[category] || PLAYER_BARK_CATEGORIES.combat;
     const lineId = pickLineId(first, last, meta.uniqueSlots);
-    const url = buildPlayerVoiceClipUrl(genderId, lineId);
-    const clip = new Audio();
-    clip.preload = 'none';
-    clip.src = url.href;
-    clip.dataset.playerBarkId = String(lineId);
-    clip.dataset.playerBarkCategory = category;
+    const text = PLAYER_BARK_TEXTS[lineId];
+    if (!text) return false;
+
     const { masterVolume = 0.8, voiceVolume = 1 } = audio.getVolumes?.() || {};
     const gain = 0.3;
-    clip.volume = masterVolume * voiceVolume * gain;
-    audio.trackExternalVoice?.(clip, gain);
-    clip.addEventListener('ended', () => {
-      if (activeClip === clip) activeClip = null;
-    }, { once: true });
-    activeClip = clip;
+    const volume = masterVolume * voiceVolume * gain;
+    const ctx = audio.ensureCtx?.() || null;
+    const destination = audio.routeVoiceOutput?.() || undefined;
+    const voice = resolvePlayerKokoroVoice(genderId);
+
+    warmKokoro();
+    activeClip = { lineId, category };
     lastBarkAt = now;
-    const play = clip.play();
-    if (play?.catch) play.catch(() => {
-      audio.untrackExternalVoice?.(clip);
-      if (activeClip === clip) activeClip = null;
+
+    // Prefetch a sibling bark in the same category while this one speaks.
+    const nextId = pickLineId(first, last, meta.uniqueSlots);
+    const nextText = PLAYER_BARK_TEXTS[nextId];
+
+    GGG_KOKORO.speak(text, {
+      voice,
+      volume,
+      audioContext: ctx || undefined,
+      destination,
+      prefetchNext: nextText ? { text: nextText, voice } : null,
+    }).then(({ ended }) => {
+      ended.then(() => {
+        if (activeClip?.lineId === lineId) activeClip = null;
+      });
+    }).catch(() => {
+      if (activeClip?.lineId === lineId) activeClip = null;
     });
     return true;
   } catch {

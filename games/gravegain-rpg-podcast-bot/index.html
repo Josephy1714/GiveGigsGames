@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="GraveGain RPG Podcast Bot — Compact d6 actual-play podcast with Kokoro voices, Automatic or Custom party setup, and manual control.">
+  <title>GraveGain RPG Podcast Bot</title>
+  <link rel="stylesheet" href="./game.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link data-optional-fonts="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+  <script>
+    if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      var vercelAnalyticsScript = document.createElement("script");
+      vercelAnalyticsScript.defer = true;
+      vercelAnalyticsScript.src = "/_vercel/insights/script.js";
+      document.head.appendChild(vercelAnalyticsScript);
+    }
+  </script>
+</head>
+<body>
+  <div class="atmosphere" aria-hidden="true"></div>
+
+  <main class="shell">
+    <header class="brand-block">
+      <p class="kicker">GRAVEGAIN TABLE NOISE</p>
+      <h1>GraveGain RPG Podcast Bot</h1>
+      <p class="tagline">Compact d6 actual-play with combat, roleplay, meta-banter, merchants, and rest stops. Automatic or custom — take the dice whenever you want.</p>
+    </header>
+
+    <section id="setup" class="panel setup-panel">
+      <div class="mode-tabs" role="tablist" aria-label="Episode mode">
+        <button type="button" class="mode-tab active" data-mode="auto" id="tab-auto">Automatic</button>
+        <button type="button" class="mode-tab" data-mode="custom" id="tab-custom">Custom</button>
+      </div>
+
+      <div class="tone-row">
+        <label for="tone">Tone</label>
+        <select id="tone">
+          <option value="funny">Funny</option>
+          <option value="serious">Serious</option>
+          <option value="neutral">Neutral</option>
+        </select>
+        <label class="check">
+          <input type="checkbox" id="manual-all"> Manual control (all heroes)
+        </label>
+      </div>
+
+      <div id="auto-setup" class="mode-pane">
+        <p class="hint">Automatic builds the cast, picks races and classes, assigns Kokoro voices, locks the main quest <strong>Kill the Necromantic Relay</strong>, and rolls side quests for you.</p>
+        <label for="side-count">Side quests</label>
+        <input id="side-count" type="number" min="0" max="5" value="3">
+      </div>
+
+      <div id="custom-setup" class="mode-pane hidden">
+        <p class="hint">Build the party, assign voices/classes/races, pick the main quest and side quests. You can still flip any hero to manual mid-episode.</p>
+
+        <div class="field">
+          <label for="dm-name">Dungeon Master name</label>
+          <input id="dm-name" type="text" maxlength="32" value="Dungeon Master">
+        </div>
+        <div class="field">
+          <label for="dm-voice">DM Kokoro voice</label>
+          <select id="dm-voice"></select>
+        </div>
+        <div class="field">
+          <label for="main-quest">Main quest</label>
+          <select id="main-quest"></select>
+        </div>
+        <fieldset class="side-quests">
+          <legend>Side quests</legend>
+          <div id="side-quest-list"></div>
+        </fieldset>
+
+        <div id="party-builder" class="party-builder"></div>
+      </div>
+
+      <div class="actions">
+        <button type="button" id="btn-start" class="primary">Start Episode</button>
+        <button type="button" id="btn-rules" class="ghost">d6 Rules</button>
+        <button type="button" id="btn-quests" class="ghost">Quest Book</button>
+      </div>
+      <p id="boot-status" class="status-line" role="status">Ready when you are.</p>
+    </section>
+
+    <section id="studio" class="panel studio-panel hidden">
+      <div class="studio-top">
+        <div>
+          <p class="kicker">LIVE EPISODE</p>
+          <h2 id="episode-title">Table Noise</h2>
+          <p id="episode-meta" class="meta"></p>
+        </div>
+        <div class="studio-actions">
+          <button type="button" id="btn-stop" class="danger">Stop</button>
+          <button type="button" id="btn-toggle-manual" class="ghost">Take Manual Control</button>
+        </div>
+      </div>
+
+      <div id="cast-strip" class="cast-strip" aria-live="polite"></div>
+      <div id="quest-strip" class="quest-strip"></div>
+
+      <div class="stage">
+        <p id="speaker-label" class="speaker-label">—</p>
+        <p id="line-text" class="line-text">Waiting for Kokoro…</p>
+        <p id="line-meta" class="line-meta"></p>
+      </div>
+
+      <div id="manual-bar" class="manual-bar hidden" role="region" aria-label="Manual control">
+        <p id="manual-prompt" class="manual-prompt"></p>
+        <div id="manual-targets" class="manual-targets"></div>
+        <div class="manual-actions">
+          <button type="button" data-act="attack" class="primary">Attack</button>
+          <button type="button" data-act="ability" id="btn-ability">Ability</button>
+          <button type="button" data-act="check" id="btn-check" class="hidden">Make Check</button>
+          <button type="button" data-act="auto" class="ghost">Auto this turn</button>
+        </div>
+      </div>
+
+      <ol id="transcript" class="transcript" aria-label="Transcript"></ol>
+    </section>
+  </main>
+
+  <dialog id="rules-dialog">
+    <form method="dialog">
+      <h2>Compact d6 Rules</h2>
+      <pre id="rules-body"></pre>
+      <button value="close" class="primary">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="quests-dialog">
+    <form method="dialog">
+      <h2>Quest Book</h2>
+      <div id="quests-body"></div>
+      <button value="close" class="primary">Close</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="./game.js"></script>
+  <script src="../_shared/game-select.js" defer></script>
+</body>
+</html>
