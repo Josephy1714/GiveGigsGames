@@ -2,11 +2,39 @@
   "version": 1,
   "games": [
     {
+      "slug": "gridlock-city-escape",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "title": "GRIDLOCK: CITY ESCAPE",
+      "description": "A polished 3D traffic-escape puzzle across six city districts and 30 handcrafted challenges. Tap vehicles with a clear straight exit, clear blockers in the right order, and free the entire grid.",
+      "genre": "Puzzle",
+      "tags": [
+        "3D",
+        "Puzzle",
+        "Traffic",
+        "Strategy",
+        "Three.js",
+        "Mobile"
+      ],
+      "emoji": "🚗",
+      "status": "preview",
+      "entrypoint": "gridlock-city-escape/index.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "Tap or click a car with a clear straight exit to send it onto the road. Clear blockers in the right order, use Stages to jump to unlocked challenges, and pause or adjust graphics, sound and haptics from Settings.",
+      "packageBytes": 62212
+    },
+    {
       "slug": "santa-survivors",
       "updatedAt": "2026-12-05T01:55:58.000Z",
       "title": "Santa Survivors",
       "capsule": "images/capsules/santa-survivors.webp",
-      "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality \u2014 ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, Carol Claus, or Nutcracker.",
+      "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality — ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, Carol Claus, or Nutcracker.",
       "genre": "Rogue-like",
       "tags": [
         "3D",
@@ -17,7 +45,7 @@
         "Action",
         "Offline-friendly"
       ],
-      "emoji": "\ud83c\udf85",
+      "emoji": "🎅",
       "status": "preview",
       "entrypoint": "santa-survivors/index.html",
       "guideEntrypoint": "santa-survivors/guide.html",
@@ -48,7 +76,7 @@
         "Havok",
         "Offline-friendly"
       ],
-      "emoji": "\ud83d\ude80",
+      "emoji": "🚀",
       "featured": true,
       "recommended": true,
       "featuredPriority": 100,
@@ -77,7 +105,7 @@
       "updatedAt": "2026-12-02T16:36:20.000Z",
       "title": "GraveGain vrA: Deep Dungeon Destroyer",
       "capsule": "images/capsules/gravegainvrA.webp",
-      "description": "Rhythm-driven dungeon combat for Meta Quest, mobile, and desktop. Dual-wield any arsenal \u2014 pistol, revolver, buckler, kite shield \u2014 return enemy bolts, customize runs with score modifiers, and challenge the Warden.",
+      "description": "Rhythm-driven dungeon combat for Meta Quest, mobile, and desktop. Dual-wield any arsenal — pistol, revolver, buckler, kite shield — return enemy bolts, customize runs with score modifiers, and challenge the Warden.",
       "genre": "Action",
       "tags": [
         "VR",
@@ -96,14 +124,14 @@
         "solo"
       ],
       "runtimeType": "static",
-      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield \u2014 time it to reflect. Mobile: Tap to fire or drag to aim and press Fire. Hold Shield and aim toward the attacker. Desktop: Click fires every gun, right click or Space guards every shield."
+      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Tap to fire or drag to aim and press Fire. Hold Shield and aim toward the attacker. Desktop: Click fires every gun, right click or Space guards every shield."
     },
     {
       "slug": "last-days-apocalypse",
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Last Days: Apocalypse",
       "capsule": "images/capsules/last-days-apocalypse.webp",
-      "description": "Hardcore 3D isometric zombie survival in New Haven Valley. Spatial grid looting, 12-zone wounds, tri-modal infected senses, and Infinite Creation \u2014 combine found scrap to invent tools and learn recipes by doing.",
+      "description": "Hardcore 3D isometric zombie survival in New Haven Valley. Spatial grid looting, 12-zone wounds, tri-modal infected senses, and Infinite Creation — combine found scrap to invent tools and learn recipes by doing.",
       "genre": "Simulation",
       "tags": [
         "3D",
@@ -113,7 +141,7 @@
         "Babylon.js",
         "Offline-friendly"
       ],
-      "emoji": "\ud83e\udddf",
+      "emoji": "🧟",
       "status": "preview",
       "entrypoint": "last-days-apocalypse/index.html",
       "guideEntrypoint": "last-days-apocalypse/guide.html",
@@ -140,7 +168,7 @@
         "Strategy",
         "Offline-friendly"
       ],
-      "emoji": "\ud83c\udf3e",
+      "emoji": "🌾",
       "entrypoint": "gravegain2dF/index.html",
       "status": "preview",
       "inputs": [
@@ -167,7 +195,7 @@
         "Mobile",
         "Pixel Art"
       ],
-      "emoji": "\ud83c\udf19",
+      "emoji": "🌙",
       "featured": true,
       "recommended": true,
       "entrypoint": "gravegain2dD/index.html",
@@ -177,7 +205,7 @@
         "keyboard",
         "gamepad"
       ],
-      "controls": "D / Right sprint; A / Left brake; W / Up / Space jump, vault, or wall jump; S / Down slide or drop; 1\u20133 pick relic draft; P / Esc pause. Touch joystick + right-side jump/slide gestures; native gamepad supported.",
+      "controls": "D / Right sprint; A / Left brake; W / Up / Space jump, vault, or wall jump; S / Down slide or drop; 1–3 pick relic draft; P / Esc pause. Touch joystick + right-side jump/slide gestures; native gamepad supported.",
       "modes": [
         "solo"
       ],
@@ -195,7 +223,7 @@
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain2DE: Smash Slash Bash Mash",
       "capsule": "images/capsules/gravegain2dE.webp",
-      "description": "A MoonRock platform arena brawler featuring 16 pickable heroes across all four GraveGain races and classes, five arenas, directional specials, Ley Core ultimates, 5-stage Arcade Gauntlet, Training, and 2\u20134 player brawls.",
+      "description": "A MoonRock platform arena brawler featuring 16 pickable heroes across all four GraveGain races and classes, five arenas, directional specials, Ley Core ultimates, 5-stage Arcade Gauntlet, Training, and 2–4 player brawls.",
       "genre": "Action",
       "tags": [
         "Action",
@@ -205,7 +233,7 @@
         "Offline-friendly",
         "Mobile"
       ],
-      "emoji": "\ud83d\udca5",
+      "emoji": "💥",
       "status": "preview",
       "entrypoint": "gravegain2dE/index.html",
       "guideEntrypoint": "gravegain2dE/guide.html",
@@ -237,7 +265,7 @@
         "3D",
         "WebGL"
       ],
-      "emoji": "\ud83c\udf0e",
+      "emoji": "🌎",
       "featured": false,
       "recommended": false,
       "entrypoint": "ecosystemic-evolver/index.html",
@@ -265,7 +293,7 @@
         "Phone",
         "Desktop"
       ],
-      "emoji": "\ud83d\udcf1",
+      "emoji": "📱",
       "featured": false,
       "recommended": false,
       "entrypoint": "platform-wars/index.html",
@@ -301,7 +329,7 @@
         "Typing",
         "Survival"
       ],
-      "emoji": "\ud83e\udddf",
+      "emoji": "🧟",
       "featured": true,
       "recommended": true,
       "entrypoint": "lastwordszombies/index.html",
@@ -311,7 +339,7 @@
         "keyboard",
         "gamepad"
       ],
-      "controls": "A\u2013Z type to lock and decrypt zombies; Backspace drop lock; 1 Shockwave / 2 Cryo freeze / 3 Shield +40; Shift/Space 3x speed; Enter start; I Black Market; Esc pause. Touch QWERTY deck & native gamepad letter wheel supported.",
+      "controls": "A–Z type to lock and decrypt zombies; Backspace drop lock; 1 Shockwave / 2 Cryo freeze / 3 Shield +40; Shift/Space 3x speed; Enter start; I Black Market; Esc pause. Touch QWERTY deck & native gamepad letter wheel supported.",
       "modes": [
         "solo"
       ],
@@ -337,7 +365,7 @@
         "Business",
         "Custom Games"
       ],
-      "emoji": "\ud83d\udcbc",
+      "emoji": "💼",
       "featured": false,
       "recommended": false,
       "entrypoint": "venturemechanically/index.html",
@@ -373,7 +401,7 @@
         "3D",
         "Babylon.js"
       ],
-      "emoji": "\ud83d\udcb5",
+      "emoji": "💵",
       "featured": false,
       "recommended": false,
       "entrypoint": "financialfreedom/index.html",
@@ -408,7 +436,7 @@
         "Shooter",
         "Cyber"
       ],
-      "emoji": "\ud83d\udee1\ufe0f",
+      "emoji": "🛡️",
       "featured": true,
       "recommended": true,
       "entrypoint": "serversavershield/index.html",
@@ -442,7 +470,7 @@
         "Arcade",
         "Canvas"
       ],
-      "emoji": "\ud83c\udfc1",
+      "emoji": "🏁",
       "featured": true,
       "recommended": true,
       "entrypoint": "overtake/index.html",
@@ -477,7 +505,7 @@
         "Action",
         "Rogue-like"
       ],
-      "emoji": "\ud83d\udd76\ufe0f",
+      "emoji": "🕶️",
       "featured": false,
       "recommended": true,
       "entrypoint": "assassinanimals/index.html",
@@ -486,7 +514,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move; Left-Click/Space strike; Right-Click/Q coin; E silent takedown, disguise, or hold to hack/pickpocket; G drag body; Shift/F ability; 1\u20135 gadgets; P/Esc pause. Touch stick & context buttons supported.",
+      "controls": "WASD/Arrows move; Left-Click/Space strike; Right-Click/Q coin; E silent takedown, disguise, or hold to hack/pickpocket; G drag body; Shift/F ability; 1–5 gadgets; P/Esc pause. Touch stick & context buttons supported.",
       "modes": [
         "solo"
       ],
@@ -512,7 +540,7 @@
         "Arcade",
         "Upgrade"
       ],
-      "emoji": "\ud83e\udd88",
+      "emoji": "🦈",
       "featured": true,
       "recommended": true,
       "entrypoint": "battlesharks/index.html",
@@ -541,7 +569,7 @@
         "Arcade",
         "Upgrade"
       ],
-      "emoji": "\ud83e\udd88",
+      "emoji": "🦈",
       "featured": false,
       "recommended": true,
       "entrypoint": "battlesharks2/index.html",
@@ -577,7 +605,7 @@
         "Twin-Stick",
         "Babylon.js"
       ],
-      "emoji": "\u2694\ufe0f",
+      "emoji": "⚔️",
       "featured": false,
       "recommended": true,
       "entrypoint": "gravegain2dA/index.html",
@@ -616,7 +644,7 @@
         "Bullet Heaven",
         "Sci-Fi"
       ],
-      "emoji": "\u2604\ufe0f",
+      "emoji": "☄️",
       "featured": false,
       "recommended": true,
       "entrypoint": "gravegain2dC/index.html",
@@ -651,7 +679,7 @@
         "Shooter",
         "Side-Scroller"
       ],
-      "emoji": "\ud83d\udd2b",
+      "emoji": "🔫",
       "featured": false,
       "recommended": false,
       "entrypoint": "gravegain2dB/index.html",
@@ -686,7 +714,7 @@
         "3D",
         "RPG"
       ],
-      "emoji": "\ud83c\udff0",
+      "emoji": "🏰",
       "featured": false,
       "recommended": true,
       "entrypoint": "gravegain3dA/index.html",
@@ -695,7 +723,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move; Mouse look; Left-Click attack; Right-Click block/off-hand; Space jump/wait; F ability/quick-eat; Q potion/cycle; E pickup; 1\u20133 weapon slots; V AI Spectator; P/Esc pause. Touch dual-zone supported.",
+      "controls": "WASD/Arrows move; Mouse look; Left-Click attack; Right-Click block/off-hand; Space jump/wait; F ability/quick-eat; Q potion/cycle; E pickup; 1–3 weapon slots; V AI Spectator; P/Esc pause. Touch dual-zone supported.",
       "modes": [
         "solo",
         "multiplayer"
@@ -721,7 +749,7 @@
         "1D",
         "Turn-Based"
       ],
-      "emoji": "\u27a1\ufe0f",
+      "emoji": "➡️",
       "featured": false,
       "recommended": false,
       "entrypoint": "gravegain1dA/index.html",
@@ -756,7 +784,7 @@
         "Action",
         "Emoji"
       ],
-      "emoji": "\ud83d\udc80",
+      "emoji": "💀",
       "featured": false,
       "recommended": false,
       "entrypoint": "demolichdom/index.html",
@@ -766,7 +794,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "W/A/D or Arrow keys move (or hold Left-Click); Left-Click cast skull spell toward cursor; S summon skeleton (-25 mana); Space Blink (with Spectral Dash); 1\u20133 pick upgrade; P/Esc pause. Touch stick & Decree Bar supported.",
+      "controls": "W/A/D or Arrow keys move (or hold Left-Click); Left-Click cast skull spell toward cursor; S summon skeleton (-25 mana); Space Blink (with Spectral Dash); 1–3 pick upgrade; P/Esc pause. Touch stick & Decree Bar supported.",
       "modes": [
         "solo"
       ],
@@ -789,7 +817,7 @@
         "Simulation",
         "Strategy"
       ],
-      "emoji": "\ud83e\udd76",
+      "emoji": "🥶",
       "featured": false,
       "recommended": false,
       "entrypoint": "fridgesimulator/index.html",
@@ -799,7 +827,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Mouse/touch: shop filters, Quick-Stock buys, Feed Favorites, Auto-Stock, cooling upgrades, Next Day. Keyboard: Space/N day; Q Auto-Stock; E Favorites; 1\u20135 shop/country; B Quick toggle; U upgrade; P/Esc pause; M mute; F fullscreen.",
+      "controls": "Mouse/touch: shop filters, Quick-Stock buys, Feed Favorites, Auto-Stock, cooling upgrades, Next Day. Keyboard: Space/N day; Q Auto-Stock; E Favorites; 1–5 shop/country; B Quick toggle; U upgrade; P/Esc pause; M mute; F fullscreen.",
       "modes": [
         "solo"
       ],
@@ -823,7 +851,7 @@
         "Puzzle",
         "Educational"
       ],
-      "emoji": "\ud83d\uddfd",
+      "emoji": "🗽",
       "featured": false,
       "recommended": false,
       "entrypoint": "discoveramerica/index.html",
@@ -856,7 +884,7 @@
         "3D",
         "Space"
       ],
-      "emoji": "\ud83d\udef8",
+      "emoji": "🛸",
       "featured": false,
       "recommended": false,
       "entrypoint": "orbitaldrift/index.html",
@@ -883,14 +911,14 @@
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "AI-whack-a-mole",
       "capsule": "images/capsules/aiwhackamole.webp",
-      "description": "60-second 3D Three.js arcade reaction game. Read alignment chat bubbles as AIs pop from 9 terminals\u2014whack misaligned rogue AIs for up to 5x combos while sparing helpful ones.",
+      "description": "60-second 3D Three.js arcade reaction game. Read alignment chat bubbles as AIs pop from 9 terminals—whack misaligned rogue AIs for up to 5x combos while sparing helpful ones.",
       "genre": "Arcade",
       "tags": [
         "Arcade",
         "3D",
         "AI"
       ],
-      "emoji": "\ud83e\udd16",
+      "emoji": "🤖",
       "featured": false,
       "recommended": false,
       "entrypoint": "aiwhackamole/index.html",
@@ -924,7 +952,7 @@
         "Music",
         "Sequencer"
       ],
-      "emoji": "\ud83c\udfb9",
+      "emoji": "🎹",
       "featured": false,
       "recommended": false,
       "entrypoint": "soundpainter2/index.html",
@@ -951,14 +979,14 @@
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Sound Painter",
       "capsule": "images/capsules/soundpainter.webp",
-      "description": "Interactive 8\u00d76 audio-visual paint canvas. Paint color tiles across 8 C4\u2013C5 diatonic pitches and 6 synthesizer timbres, undo/redo strokes, and loop your sequence.",
+      "description": "Interactive 8×6 audio-visual paint canvas. Paint color tiles across 8 C4–C5 diatonic pitches and 6 synthesizer timbres, undo/redo strokes, and loop your sequence.",
       "genre": "Creative",
       "tags": [
         "Creative",
         "Music",
         "Art"
       ],
-      "emoji": "\ud83c\udfa8",
+      "emoji": "🎨",
       "featured": false,
       "recommended": false,
       "entrypoint": "soundpainter/index.html",
@@ -992,7 +1020,7 @@
         "Arcade",
         "Casual"
       ],
-      "emoji": "\ud83c\udf54",
+      "emoji": "🍔",
       "featured": false,
       "recommended": false,
       "entrypoint": "friendslop/index.html",
@@ -1029,7 +1057,7 @@
         "Multiverse",
         "Turn-Based"
       ],
-      "emoji": "\ud83c\udf00",
+      "emoji": "🌀",
       "featured": false,
       "recommended": false,
       "entrypoint": "gravegain5dA/index.html",
@@ -1065,7 +1093,7 @@
         "4D",
         "Golf"
       ],
-      "emoji": "\u26f3",
+      "emoji": "⛳",
       "featured": false,
       "recommended": true,
       "entrypoint": "gravegain4dA/index.html",
@@ -1104,7 +1132,7 @@
         "Flight Academy",
         "Tutorials"
       ],
-      "emoji": "\ud83d\ude80",
+      "emoji": "🚀",
       "featured": false,
       "recommended": false,
       "entrypoint": "spaceships/index.html",
@@ -1138,7 +1166,7 @@
         "Arcade",
         "Brick Breaker"
       ],
-      "emoji": "\ud83e\uddf1",
+      "emoji": "🧱",
       "featured": false,
       "recommended": false,
       "entrypoint": "neonbreaker/index.html",
@@ -1171,7 +1199,7 @@
         "Arcade",
         "Shooter"
       ],
-      "emoji": "\ud83d\udc7e",
+      "emoji": "👾",
       "featured": false,
       "recommended": false,
       "entrypoint": "neoninvaders/index.html",
@@ -1206,7 +1234,7 @@
         "Racing",
         "Arcade"
       ],
-      "emoji": "\ud83c\udf34",
+      "emoji": "🌴",
       "featured": false,
       "recommended": false,
       "entrypoint": "neonracer/index.html",
@@ -1233,13 +1261,13 @@
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Snake",
       "capsule": "images/capsules/neonsnake.webp",
-      "description": "30\u00d730 grid neon snake arcade game with a 2-turn input buffer, 4 food types (Normal, Bonus, Speed, Slow), and length-5 milestone bonuses.",
+      "description": "30×30 grid neon snake arcade game with a 2-turn input buffer, 4 food types (Normal, Bonus, Speed, Slow), and length-5 milestone bonuses.",
       "genre": "Arcade",
       "tags": [
         "Arcade",
         "Snake"
       ],
-      "emoji": "\ud83d\udc0d",
+      "emoji": "🐍",
       "featured": false,
       "recommended": false,
       "entrypoint": "neonsnake/index.html",
@@ -1276,7 +1304,7 @@
         "Parkour",
         "Shooter"
       ],
-      "emoji": "\ud83c\udfc3",
+      "emoji": "🏃",
       "featured": false,
       "recommended": false,
       "entrypoint": "neonvoidrunner/index.html",
@@ -1309,7 +1337,7 @@
         "Adventure",
         "Business"
       ],
-      "emoji": "\ud83c\udfdb\ufe0f",
+      "emoji": "🏛️",
       "featured": false,
       "recommended": false,
       "entrypoint": "temple-of-lost-revenue/index.html",
@@ -1342,7 +1370,7 @@
         "Strategy",
         "AI"
       ],
-      "emoji": "\ud83e\udded",
+      "emoji": "🧭",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-ai-expedition/index.html",
@@ -1375,7 +1403,7 @@
         "Puzzle",
         "Business"
       ],
-      "emoji": "\ud83e\udea8",
+      "emoji": "🪨",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-cave-of-bottlenecks/index.html",
@@ -1402,13 +1430,13 @@
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The Lost City of Customers",
       "capsule": "images/capsules/the-lost-city-of-customers.webp",
-      "description": "3D terrain scanner puzzle across escalating 8\u00d78 sectors. Ping tiles with a limited battery to read Cold/Warm/Hot proximity cues, avoid Static Decoys, and uncover buried client databases.",
+      "description": "3D terrain scanner puzzle across escalating 8×8 sectors. Ping tiles with a limited battery to read Cold/Warm/Hot proximity cues, avoid Static Decoys, and uncover buried client databases.",
       "genre": "Adventure",
       "tags": [
         "Adventure",
         "Business"
       ],
-      "emoji": "\ud83d\uddfa\ufe0f",
+      "emoji": "🗺️",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-lost-city-of-customers/index.html",
@@ -1417,7 +1445,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Click or tap 8\u00d78 grid tiles to scan; Keyboard: WASD/Arrows move cursor, Space/Enter scan; P/Esc pause; F fullscreen.",
+      "controls": "Click or tap 8×8 grid tiles to scan; Keyboard: WASD/Arrows move cursor, Space/Enter scan; P/Esc pause; F fullscreen.",
       "modes": [
         "solo"
       ],
@@ -1435,13 +1463,13 @@
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The MADI AI Universe",
       "capsule": "images/capsules/the-madi-ai-universe.webp",
-      "description": "Interactive 3D orbital recon defense across 10 waves (bosses on 5 and 10) plus a sector warp hub. Zap glitch swarms with clicks/taps, ram them with your probe, chain combos to x8, and spend EMP, Overdrive, decoys and mines \u2014 or warp from 6 home-sector islands into linked games.",
+      "description": "Interactive 3D orbital recon defense across 10 waves (bosses on 5 and 10) plus a sector warp hub. Zap glitch swarms with clicks/taps, ram them with your probe, chain combos to x8, and spend EMP, Overdrive, decoys and mines — or warp from 6 home-sector islands into linked games.",
       "genre": "Adventure",
       "tags": [
         "Adventure",
         "MADI"
       ],
-      "emoji": "\ud83c\udf10",
+      "emoji": "🌐",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-madi-ai-universe/index.html",
@@ -1474,7 +1502,7 @@
         "Adventure",
         "Business"
       ],
-      "emoji": "\u26f0\ufe0f",
+      "emoji": "⛰️",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-pipeline-mountain/index.html",
@@ -1507,7 +1535,7 @@
         "Action",
         "Business"
       ],
-      "emoji": "\ud83d\udc09",
+      "emoji": "🐉",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-revenue-dragon/index.html",
@@ -1540,7 +1568,7 @@
         "Adventure",
         "Business"
       ],
-      "emoji": "\ud83c\udf34",
+      "emoji": "🌴",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-revenue-jungle/index.html",
@@ -1573,7 +1601,7 @@
         "Racing",
         "Business"
       ],
-      "emoji": "\ud83c\udf00",
+      "emoji": "🌀",
       "featured": false,
       "recommended": false,
       "entrypoint": "the-speed-portal/index.html",
@@ -1606,7 +1634,7 @@
         "Arcade",
         "Business"
       ],
-      "emoji": "\ud83d\udc8e",
+      "emoji": "💎",
       "featured": false,
       "recommended": false,
       "entrypoint": "treasure-hunters/index.html",
@@ -1639,7 +1667,7 @@
         "Fashion",
         "3D"
       ],
-      "emoji": "\ud83d\udc57",
+      "emoji": "👗",
       "status": "experimental",
       "entrypoint": "global-fashion-model-life/index.html",
       "runtimeType": "static",
@@ -1666,7 +1694,7 @@
         "Roguelite",
         "1D"
       ],
-      "emoji": "\u2694\ufe0f",
+      "emoji": "⚔️",
       "status": "experimental",
       "entrypoint": "gravegain1d/index.html",
       "runtimeType": "static",
@@ -1694,7 +1722,7 @@
         "Roguelite",
         "1D"
       ],
-      "emoji": "\u2694\ufe0f",
+      "emoji": "⚔️",
       "status": "experimental",
       "entrypoint": "gravegain1dB/index.html",
       "runtimeType": "static",
@@ -1721,7 +1749,7 @@
         "Roguelite",
         "2D"
       ],
-      "emoji": "\ud83d\udd6f\ufe0f",
+      "emoji": "🕯️",
       "status": "experimental",
       "entrypoint": "html/gravegain2d/index.html",
       "runtimeType": "static",
@@ -1747,7 +1775,7 @@
         "Roguelite",
         "3D"
       ],
-      "emoji": "\ud83d\udc80",
+      "emoji": "💀",
       "status": "experimental",
       "entrypoint": "html/gravegain3d/index.html",
       "runtimeType": "static",
@@ -1774,7 +1802,7 @@
         "Roguelite",
         "3D"
       ],
-      "emoji": "\ud83d\udc80",
+      "emoji": "💀",
       "status": "experimental",
       "entrypoint": "gravegain3dB/index.html",
       "runtimeType": "static",
@@ -1783,7 +1811,7 @@
         "keyboard",
         "gamepad"
       ],
-      "controls": "Keyboard/mouse: WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1\u20134 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle/wall-run; E pet drone; H drop weapon; M dodge; U swap nearby drop; J favorite gun; 5\u20137 starter cache; hold B block or wait/defend in Turn-Based; F race ability; Q potion; P/Esc pause; 9 adaptive audio. Gamepad: left stick move/sprint, right stick look, A jump, B dodge/back in menus, X reload, Y race ability, LB+Y class attack, LT/RT aim/fire, LB block, RB weapon cycle, LB+RB pet companion, View grenade, LB+View potion, L3 slide, R3 bash, D-pad menu focus / weapon slots, A selects menu options, Start pause/resume.",
+      "controls": "Keyboard/mouse: WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle/wall-run; E pet drone; H drop weapon; M dodge; U swap nearby drop; J favorite gun; 5–7 starter cache; hold B block or wait/defend in Turn-Based; F race ability; Q potion; P/Esc pause; 9 adaptive audio. Gamepad: left stick move/sprint, right stick look, A jump, B dodge/back in menus, X reload, Y race ability, LB+Y class attack, LT/RT aim/fire, LB block, RB weapon cycle, LB+RB pet companion, View grenade, LB+View potion, L3 slide, R3 bash, D-pad menu focus / weapon slots, A selects menu options, Start pause/resume.",
       "modes": [
         "solo",
         "multiplayer"
@@ -1806,7 +1834,7 @@
         "Training Simulator",
         "Wireframe Aliens"
       ],
-      "emoji": "\ud83c\udfaf",
+      "emoji": "🎯",
       "featured": true,
       "featuredPriority": 1,
       "recommended": true,
@@ -1817,7 +1845,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD move/strafe; Mouse look (Pointer Lock); Space jump/bunny-hop; Shift dash; Left-Click fire; 1\u20134 or Wheel switch weapons; Q toggle companions Follow/Hold; E upgrade aimed companion; Esc release pointer. Touch pad supported in Colony Campaign and Player Control.",
+      "controls": "WASD move/strafe; Mouse look (Pointer Lock); Space jump/bunny-hop; Shift dash; Left-Click fire; 1–4 or Wheel switch weapons; Q toggle companions Follow/Hold; E upgrade aimed companion; Esc release pointer. Touch pad supported in Colony Campaign and Player Control.",
       "modes": [
         "solo"
       ],
@@ -1839,7 +1867,7 @@
         "Sci-Fi",
         "Washington DC"
       ],
-      "emoji": "\ud83c\udfdb\ufe0f",
+      "emoji": "🏛️",
       "featured": true,
       "featuredPriority": 1,
       "recommended": true,
@@ -1850,7 +1878,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1\u20130 or [ / ] switch 12 weapons; F/E enter or hijack cars, talk to NPCs, and use kiosks; Space jump, vault/mantle, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R reload (on foot) / radio (driving); L time; K rain; H help; Esc/P pause and save.",
+      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1–0 or [ / ] switch 12 weapons; F/E enter or hijack cars, talk to NPCs, and use kiosks; Space jump, vault/mantle, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R reload (on foot) / radio (driving); L time; K rain; H help; Esc/P pause and save.",
       "modes": [
         "solo"
       ],
@@ -1871,7 +1899,7 @@
         "d6",
         "Offline-friendly"
       ],
-      "emoji": "\ud83c\udf99\ufe0f",
+      "emoji": "🎙️",
       "status": "preview",
       "entrypoint": "gravegain-rpg-podcast-bot/index.html",
       "guideEntrypoint": "gravegain-rpg-podcast-bot/guide.html",
@@ -1900,7 +1928,7 @@
         "Open World",
         "RPG"
       ],
-      "emoji": "\ud83c\udf12",
+      "emoji": "🌒",
       "status": "preview",
       "entrypoint": "gravegain3dE/index.html",
       "runtimeType": "static",
@@ -1926,7 +1954,7 @@
         "Roguelite",
         "4D"
       ],
-      "emoji": "\u26f3",
+      "emoji": "⛳",
       "status": "experimental",
       "entrypoint": "gravegain4d/index.html",
       "runtimeType": "static",
@@ -1954,7 +1982,7 @@
         "Roguelite",
         "5D"
       ],
-      "emoji": "\ud83c\udf00",
+      "emoji": "🌀",
       "status": "experimental",
       "entrypoint": "gravegain5d/index.html",
       "runtimeType": "static",
@@ -1980,7 +2008,7 @@
       "tags": [
         "Demo"
       ],
-      "emoji": "\ud83c\udfae",
+      "emoji": "🎮",
       "status": "experimental",
       "entrypoint": "html/template-demo/index.html",
       "runtimeType": "static",
@@ -1999,7 +2027,7 @@
       "slug": "country-generalizer",
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "CountryGeneralizer",
-      "description": "Deduce the mystery nation from the Top 100 most populous countries across 36 generalization dimensions\u2014food, fauna, flora, exports, demographics, and geography\u2014with Hourly, Daily, Weekly 3x, and Practice resets.",
+      "description": "Deduce the mystery nation from the Top 100 most populous countries across 36 generalization dimensions—food, fauna, flora, exports, demographics, and geography—with Hourly, Daily, Weekly 3x, and Practice resets.",
       "genre": "Puzzle",
       "tags": [
         "Puzzle",
@@ -2009,7 +2037,7 @@
         "Daily Challenge",
         "Offline-friendly"
       ],
-      "emoji": "\ud83c\udf0d",
+      "emoji": "🌍",
       "status": "preview",
       "featured": false,
       "recommended": false,
@@ -2043,7 +2071,7 @@
         "WebGL",
         "Preview"
       ],
-      "emoji": "\ud83c\udfd9\ufe0f",
+      "emoji": "🏙️",
       "featured": false,
       "recommended": false,
       "status": "preview",
@@ -2075,7 +2103,7 @@
         "2.5D",
         "Exploration"
       ],
-      "emoji": "\ud83c\udf93",
+      "emoji": "🎓",
       "featured": false,
       "recommended": false,
       "entrypoint": "semester-survival/index.html",
@@ -2113,7 +2141,7 @@
         "Kenya",
         "Mobile"
       ],
-      "emoji": "\ud83c\udf93",
+      "emoji": "🎓",
       "featured": false,
       "recommended": false,
       "entrypoint": "semester-survival-runner/index.html",
