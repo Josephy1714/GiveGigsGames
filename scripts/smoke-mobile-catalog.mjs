@@ -414,6 +414,23 @@ try {
           const launch = frame.locator(launchButtons[game.slug]);
           await activate(launch, { timeout: 5000 });
           await launch.waitFor({ state: "hidden", timeout: 5000 });
+          if (!desktop && launchButtons[game.slug] === "#TEMPLATE-4weird-start-btn") {
+            const stick = frame.locator("#madi-stick");
+            if (await frame.locator("#madi-rig").count()) {
+              await stick.waitFor({ state: "visible", timeout: 2000 });
+              const hit = await frame.evaluate(() => {
+                const el = document.querySelector("#madi-stick");
+                if (!el) return { ok: false, reason: "missing #madi-stick" };
+                const r = el.getBoundingClientRect();
+                const target = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return {
+                  ok: Boolean(target && target.closest("#madi-rig")),
+                  target: target ? (target.id || target.className || target.tagName) : "null"
+                };
+              });
+              assert.ok(hit.ok, `#madi-stick center is obstructed by ${hit.target}`);
+            }
+          }
         }
         if (game.slug === "lastwordszombies" && !desktop) {
           await activate(frame.locator('#lwz-qwerty [data-key="a"]'));

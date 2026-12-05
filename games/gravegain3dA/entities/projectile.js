@@ -62,17 +62,37 @@ class Projectile {
 
         if (this.grav) this.vy -= this.grav * dt;
         const px = this.x;
+        const py = this.y;
         const pz = this.z;
         this.x += this.vx * dt;
         this.y += this.vy * dt;
         this.z += this.vz * dt;
-        if (this.y < 0.5) {
-            this.y = 0.5;
+
+        const PC = window.GraveGainPhysicsController;
+        const floorY = (PC && PC.groundHeightAt && tilemap) ? PC.groundHeightAt(tilemap, this.x, this.z) : 0;
+        const ceilY = (PC && PC.ceilingHeightAt && tilemap) ? PC.ceilingHeightAt(tilemap, this.x, this.z) : (floorY + 144);
+        const prevFloorY = (PC && PC.groundHeightAt && tilemap) ? PC.groundHeightAt(tilemap, px, pz) : 0;
+
+        // Vertical terrace riser collision: hitting the side of a higher step
+        if (tilemap && this.y < floorY - 2 && floorY > prevFloorY + 4) {
+            this.dead = true;
+            return;
+        }
+        if (this.y < floorY + 0.5) {
+            this.y = floorY + 0.5;
             this.vy = Math.abs(this.vy) * 0.4;
             this.vx *= 0.7;
             this.vz *= 0.7;
             this.bounces++;
             if (this.bounces > 2) this.dead = true;
+        } else if (this.y > ceilY - 2) {
+            this.y = ceilY - 2;
+            if (this.bounces < 1 && this.grav) {
+                this.vy = -Math.abs(this.vy) * 0.4;
+                this.bounces++;
+            } else {
+                this.dead = true;
+            }
         }
         this.mesh.position.set(this.x, this.y, this.z);
 
@@ -98,9 +118,11 @@ class Projectile {
         // Tile collision: glance off once, then break up.
         const tx = Math.floor(this.x / 48);
         const tz = Math.floor(this.z / 48);
-        if (tilemap && tilemap.grid && tilemap.grid[tx] && (tilemap.grid[tx][tz] === 1 || tilemap.grid[tx][tz] === 6)) {
-            if (this.bounces < 1 && this.grav && tilemap.grid[tx][tz] === 1) {
+        const gridSize = tilemap?.gridSize || tilemap?.grid?.length || 0;
+        if (tilemap && tilemap.grid && (tx < 0 || tz < 0 || tx >= gridSize || tz >= gridSize || tilemap.grid[tx]?.[tz] === 1)) {
+            if (this.bounces < 1 && this.grav && tilemap.grid[tx]?.[tz] === 1) {
                 this.x = px;
+                this.y = py;
                 this.z = pz;
                 const xSideClear = tilemap.grid[Math.floor(this.x / 48)] && tilemap.grid[Math.floor(this.x / 48)][tz] !== 1;
                 if (xSideClear) this.vz = -this.vz * 0.4;

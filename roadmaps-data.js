@@ -1,5 +1,12 @@
 /* Tailored per-game roadmap proposals for /ggg/roadmap/<slug> (roadmap.js). */
 window.GIVEGIGSGAMES_ROADMAPS = {
+  "santa-survivors": [
+    { title: "Add shrine circles & present chests", text: "Scatter interactive shrines that grant temporary stat bursts and gold chests that roll random items mid-run." },
+    { title: "Stage boss teleporter finale", text: "Spawn a candy-cane portal after the timer that leads to a Naughty King boss fight before the endless swarm." },
+    { title: "Weapon evolution recipes", text: "Let paired upgrades fuse starting weapons into evolved forms (Mega Present, Mistletoe Storm, Sleigh Lance)." },
+    { title: "Meta silver unlocks", text: "Permanent unlock currency for alternate skins, starting tomes, and challenge modifiers." },
+    { title: "Capture featured screenshots", text: "Save class select, mid-swarm action, and Carol Claus showcase shots under games/images/screenshots/." }
+  ],
   "nitro-strikers": [
     { title: "Add local split-screen & WebRTC LAN multiplayer", text: "Support 2-player shared-screen or peer-to-peer WebRTC arena matches alongside the 1v1/2v2/3v3 AI modes." },
     { title: "Add goal replay camera slow-motion playback", text: "Record a rolling 4-second transform buffer so goal celebrations replay the winning shot from the striker's point of view." },
@@ -92,18 +99,16 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add a quick-mute & pause button on touch HUD", text: "Provide dedicated Pause and Mute touch controls in the corner HUD during mobile runs." }
   ],
   gravegain2dA: [
-    { title: "Disambiguate Space and F keybindings", text: "Separate Dodge Roll vs. Race Jump (Space vs. J) and Race Ability vs. Climb (F vs. C) consistently between game.js and src/core/game-engine.js." },
-    { title: "Add native gamepad support matching GraveGain2DC", text: "Port InputCompat.pollGamepad() so controllers can navigate menus, aim twin-stick style, and play Turn-Based/Chrono-Lock." },
-    { title: "Add keyboard hotkeys for LuckyStarShip & potions", text: "Bind a quick-heal potion key and clear tab shortcuts inside the LuckyStarShip hub." },
-    { title: "Document legacy vs. 2DC progression differences", text: "Clarify shared story progress keys and offer a one-click import from GraveGain2D_Save." },
-    { title: "Highlight active temporal mode indicators", text: "Make Chrono-Lock slow-motion vs. Turn-Based step costs visually clearer on the HUD." }
+    { title: "Add custom keybinding remapping in Settings", text: "Let desktop players rebind melee (V), Overdrive (X), dodge (Space), and block (RMB) to match personal ARPG or twin-stick preferences." },
+    { title: "Expose Speedrun splits export & PB history", text: "Allow exporting GraveGain2DA_Speedrun_v1 floor splits alongside the in-game timer." },
+    { title: "Surface weapon unlock hints in the Armory", text: "Show which campaign mission, secret vault, or endless depth unlocks each of the 20 roguelite weapons alongside the 9 twin-stick weapons." },
+    { title: "Add visual telegraph colorblind patterns", text: "Provide distinct shapes alongside orange elite and red boss warning rings in the Babylon.js entity renderer." }
   ],
   gravegain2dC: [
-    { title: "Add custom keybinding remapping in Settings", text: "Let desktop players rebind melee (V), dodge (Space), block (RMB), and explosive (G) to match personal ARPG preferences." },
-    { title: "Expose Speedrun splits export & PB history", text: "Allow exporting GraveGain2DC_Speedrun_v1 floor splits as JSON/text alongside the in-game timer." },
-    { title: "Surface weapon unlock hints in the Armory", text: "Show which campaign mission, secret vault, or endless depth unlocks each of the 20 collectible weapons." },
-    { title: "Add visual telegraph colorblind options", text: "Provide distinct patterns/shapes alongside orange elite and red boss warning rings." },
-    { title: "Add 3 featured gameplay screenshots to catalog", text: "Verify and refresh featured screenshots highlighting secret vaults, 20-weapon swaps, and Lucifer Hades' conduit phase." }
+    { title: "Add Stage 4 FarStar Orbit & Boss Rush mode", text: "Add a zero-G orbital hull breach arena with multi-boss spawns and extra Moonstone extraction multipliers." },
+    { title: "Expand weapon synergy Evolutions to Frost Lances & Rail Beam", text: "Introduce Blizzard Spear and Orbital Ion Cannon evolved tiers unlockable from late-stage Supply Chests." },
+    { title: "Add Armory loadouts & endless leaderboard", text: "Let players save quick Armory presets and track longest Endless Overdrive survival times per MoonRock stage." },
+    { title: "Add destructible ore crystals & hazard barrel chains", text: "Spawn volatile MoonRock fuel canisters that squad weapons can detonate for chain AoE damage." }
   ],
   gravegain2dB: [
     { title: "Wire Gamepad Pause and D-pad weapon swap", text: "Poll button 9 (Pause) and D-pad weapon switching from player/input-map.js inside game.js readPad()." },
@@ -239,11 +244,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Support D-pad swipe-buffer preview", text: "Display a subtle direction arrow indicator for queued 2-turn inputs at high speeds." }
   ],
   neonvoidrunner: [
-    { title: "Fix speed calculation overwriting Slow-Mo & Boost", text: "Store baseSpeed separately from timed Slow-Mo and W/S boost-brake modifiers so update() does not overwrite them on the next frame." },
-    { title: "Fix right-half tap clamp & impossible 3-lane walls", text: "Make moveLane right-clamp symmetric (laneWidth / 2) and guarantee at least 1 open lane in spawnObstacle()." },
-    { title: "Wire window.gameDebug.godMode properly", text: "Respect the declared godMode debug flag in collision checks for automated testing." },
-    { title: "Add a Void Shield visual timer bar", text: "Show the remaining seconds of the 5-second Shield pickup on the HUD." },
-    { title: "Add touch Pause & Mute controls", text: "Add corner HUD buttons so mobile players can pause or mute mid-run." }
+    { title: "Orbit camera photo freeze", text: "Hold O to pause simulation briefly and orbit the camera around the runner before exporting the share PNG." },
+    { title: "Async ghost relay handoff codes", text: "Export a short shareable checkpoint code so a friend can continue from your ghost sample with Flow preserved." },
+    { title: "Boss gate weak-point brackets", text: "Mark ace-drone weak cores with lock brackets and bonus score for focusing them first." },
+    { title: "Per-biome FourWeirdMusic stem packs", text: "Author dedicated Song4W JSON seeds for ice/magma/subway/orbital beyond the procedural motif swap." },
+    { title: "Fresh catalog screenshots for v2.1", text: "Capture ghost silhouette chase, boss gate, and share-card game-over frames for featuredScreenshots." }
   ],
   "temple-of-lost-revenue": [
     { title: "Sync game.json & source/ with multi-floor Decipher Pulse", text: "Update local game.json and source/ prototype files so they reflect the multi-floor maze, 5 Leads, and stun-based Decipher Pulse." },

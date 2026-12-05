@@ -71,7 +71,7 @@ For example, `platform-wars` resolves at `/ggg/play/platform-wars`, `/ggg/test/p
 The main library (`index.html`) defaults to a **Grid** layout (10 games per page with **Show 10 more** and **Show all** controls) and includes a **List** toggle, plus:
 
 - **Typo-tolerant search** across game titles, genres, descriptions, and tags.
-- **Sort options**: Featured first, File size · largest first, Title A–Z, Genre A–Z, Tag A–Z, Most tags, and Fewest tags.
+- **Sort options**: Featured first, Recently Updated, File size · largest first, Title A–Z, Genre A–Z, Tag A–Z, Most tags, and Fewest tags.
 - **Collection filter**: All games, Favorites, Recently played, and Downloadable browser games (`runtimeType: "static"`).
 - **Input & mode filters**: Filter by `touch`, `keyboard`, or `gamepad`, and by `solo` or `multiplayer`.
 - **Multi-tag picker**: Search tags and match **any** or **all** selected tags.
@@ -144,7 +144,7 @@ node scripts/gameplay-tester.mjs --native "Window Title" --steps 8
 | [`templates/vanilla-game/`](templates/vanilla-game/) | Minimal plain HTML/CSS/JS starter template for new games. |
 | [`tester/`](tester/index.html) | Automated Gameplay Tester & AI Debugger Studio frontend and `tester/engine/` modules. |
 | `scripts/` | Catalog generator, CI validation checks, Playwright smoke test, gameplay tester CLI/bridge, and GiveGigs sync script. |
-| [`vercel.json`](vercel.json) | Redirect and rewrite rules for `/ggg/*` routes, plus no-store response headers so browsers request the current deployment's game files. |
+| [`vercel.json`](vercel.json) | Redirect and rewrite rules for `/ggg/*` routes and HTTP cache revalidation for files under `/games/` so browsers can reuse unchanged game files. |
 | `backup/mjgames1/` | Gitignored local snapshot directory (not tracked or published). |
 
 ---

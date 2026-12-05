@@ -521,21 +521,26 @@
   function buildToggle() {
     try {
       if (toggleBtn) return;
-      var host = hostEl();
+      var slot = $('drawer-audio-slot');
+      var host = slot || hostEl();
       if (!host) return;
       var b = document.createElement('button');
       b.type = 'button';
       b.id = 'rdragon-music-toggle';
       b.setAttribute('aria-label', 'Toggle adaptive music');
       b.setAttribute('aria-pressed', musicOn ? 'true' : 'false');
-      try {
-        Object.assign(b.style, {
-          position: 'absolute', left: '12px', bottom: '12px', zIndex: '32',
-          minHeight: '36px', padding: '6px 12px', borderRadius: '9px',
-          border: '1px solid #a78bfa', background: 'rgba(15,10,40,0.88)',
-          color: '#ede9fe', font: '600 12px system-ui', cursor: 'pointer'
-        });
-      } catch (_) {}
+      if (slot) {
+        b.className = 'rd-drawer-btn rd-drawer-btn-music';
+      } else {
+        try {
+          Object.assign(b.style, {
+            position: 'absolute', left: '12px', bottom: '12px', zIndex: '32',
+            minHeight: '36px', padding: '6px 12px', borderRadius: '9px',
+            border: '1px solid #a78bfa', background: 'rgba(15,10,40,0.88)',
+            color: '#ede9fe', font: '600 12px system-ui', cursor: 'pointer'
+          });
+        } catch (_) {}
+      }
       b.addEventListener('click', function (e) {
         try {
           e.stopPropagation();
@@ -583,12 +588,13 @@
       bar.setAttribute('aria-live', 'polite');
       try {
         Object.assign(bar.style, {
-          position: 'absolute', left: '50%', top: '54px', transform: 'translateX(-50%)',
-          zIndex: '33', display: 'none', alignItems: 'center', gap: '10px',
+          position: 'absolute', left: '50%', top: '112px', transform: 'translateX(-50%)',
+          zIndex: '33', display: 'none', alignItems: 'center', justifyContent: 'center', gap: '10px',
           background: 'linear-gradient(135deg, rgba(88,28,135,0.95), rgba(30,27,75,0.95))',
           border: '1px solid #f0abfc', borderRadius: '12px', color: '#fdf4ff',
-          padding: '9px 16px', font: '700 13px/1.4 system-ui',
-          boxShadow: '0 0 24px rgba(240,171,252,0.45)', whiteSpace: 'nowrap'
+          padding: '8px 14px', font: '700 12px/1.35 system-ui',
+          boxShadow: '0 0 24px rgba(240,171,252,0.45)',
+          maxWidth: 'calc(100% - 24px)', whiteSpace: 'normal', textAlign: 'center'
         });
       } catch (_) {}
       var label = document.createElement('span');

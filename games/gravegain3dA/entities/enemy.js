@@ -78,8 +78,9 @@
             // Shared-library model path: every fantasy model from the
             // GiveGigsGames 3D library (world/ggg-models.js) can drive an
             // enemy directly. Catalog meshes animate with a simple ground bob.
-            var catalogEntry = style.model3d && window.GGG_MODEL_CATALOG
-                ? window.GGG_MODEL_CATALOG.find(function (m) { return m.id === style.model3d; })
+            var modelId = EnemyEntity.GRAVEGAIN_MODEL_IDS[this.variantKey] || style.model3d;
+            var catalogEntry = modelId && window.GGG_MODEL_CATALOG
+                ? window.GGG_MODEL_CATALOG.find(function (m) { return m.id === modelId; })
                 : null;
             if (catalogEntry && !this.catalogMesh) {
                 try {
@@ -506,9 +507,15 @@
                 if (this.statuses.bleeding > 0) this.hp -= 6 * dt;
             }
 
-            // Decay knockback
-            this.x += this.kx * dt;
-            this.y += this.ky * dt;
+            // Decay knockback through physics so enemies never clip into walls/void.
+            if (Math.abs(this.kx) > 0.5 || Math.abs(this.ky) > 0.5) {
+                if (physics && tilemap) {
+                    physics.moveEntityWithCollision(this, this.kx * dt, this.ky * dt, tilemap);
+                } else {
+                    this.x += this.kx * dt;
+                    this.y += this.ky * dt;
+                }
+            }
             this.kx -= this.kx * 8 * dt;
             this.ky -= this.ky * 8 * dt;
 
@@ -612,7 +619,8 @@
                         this.attackTimer = 2.4;
                         const forwardX = Math.cos(this.angle);
                         const forwardY = Math.sin(this.angle);
-                        game.spawnProjectile(this.x, 18, this.y, forwardX * 220, 0, forwardY * 220, this.dmg, false, 0x9333ea, 'magic');
+                        const projY = (typeof this.gy === 'number' ? this.gy : 0) + 18;
+                        game.spawnProjectile(this.x, projY, this.y, forwardX * 220, 0, forwardY * 220, this.dmg, false, 0x9333ea, 'magic');
                         game.audio.playSfx('spell', 0.8);
                     }
                 } else {
@@ -669,15 +677,11 @@
             } else if (this.type === 'beast') {
                 // Legless wurm/serpent slither
                 this.walkPhase = ((this.walkPhase || 0) + dt * 6) % (Math.PI * 2);
-                bobY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
+                this.slitherY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
             } else if (this.catalogMesh) {
                 // Shared-library rigs shamble with a ground bob.
                 this.walkPhase = ((this.walkPhase || 0) + dt * 5) % (Math.PI * 2);
                 this.catalogMesh.position.y = Math.abs(Math.sin(this.walkPhase)) * 1.5;
-            } else if (this.type === 'beast') {
-                // Legless wurm/serpent slither (consumed by the pose block below)
-                this.walkPhase = ((this.walkPhase || 0) + dt * 6) % (Math.PI * 2);
-                this.slitherY = Math.abs(Math.sin(this.walkPhase)) * 2.5;
             } else if (this.skull) {
                 this.hoverPhase = ((this.hoverPhase || 0) + dt * 5) % (Math.PI * 2);
                 this.skull.position.y = 18 + Math.sin(this.hoverPhase) * 1.6;
@@ -812,18 +816,37 @@
             this.sprite = ProceduralTextures.createEmojiSprite(emoji, 64);
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
+            this.pickupRing = window.LevelDecor?.pickupRing(this.type);
+            if (this.pickupRing) this.group3d.add(this.pickupRing);
             this.group3d.position.set(x, 0, y);
             this.gy = 0;
             this.born = 0;
             this.group3d.scale.set(0.01, 0.01, 0.01);
         }
 
+        canReach(player, turnBased = false) {
+            const game = window.GraveGainGame;
+            const dungeon = game?.dungeon;
+            if (!dungeon?.grid) return true;
+            const physics = window.GraveGainPhysicsController;
+            const lootHeight = physics.groundHeightAt(dungeon, this.x, this.y);
+            const playerHeight = turnBased
+                ? physics.groundHeightAt(dungeon, player.x, player.y)
+                : player.yElevation;
+            if (Math.abs(playerHeight - lootHeight) > 14) return false;
+            const dx = this.x - player.x;
+            const dy = this.y - player.y;
+            const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 8));
+            for (let i = 1; i <= steps; i++) {
+                const x = player.x + dx * i / steps;
+                const y = player.y + dy * i / steps;
+                if (game.physics.isColliding(x, y, 2, dungeon)) return false;
+                if (physics.groundHeightAt(dungeon, x, y) > Math.max(playerHeight, lootHeight) + 8) return false;
+            }
+            return true;
+        }
+
         update(dt, player, range) {
-            try {
-                const tilemap = window.GraveGainGame && window.GraveGainGame.dungeon;
-                const PC = window.GraveGainPhysicsController;
-                if (tilemap && PC && PC.groundHeightAt) this.gy = PC.groundHeightAt(tilemap, this.x, this.y);
-            } catch (_) { /* flat fallback */ }
             this.pulse += 5 * dt;
             // Spawn pop with overshoot, then settle.
             if (this.born < 1) {
@@ -834,17 +857,21 @@
             this.sprite.position.y = 8 + Math.sin(this.pulse) * 3;
 
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
-            if (dist < range) {
+            if (dist < range && this.canReach(player)) {
                 const angle = Math.atan2(player.y - this.y, player.x - this.x);
-                const pullSpeed = 340 * dt;
+                const pullSpeed = Math.min(dist, 340 * dt);
                 this.x += Math.cos(angle) * pullSpeed;
                 this.y += Math.sin(angle) * pullSpeed;
-                this.group3d.position.set(this.x, this.gy || 0, this.y);
             }
+            const physics = window.GraveGainPhysicsController;
+            this.gy = physics?.groundHeightAt(window.GraveGainGame?.dungeon, this.x, this.y) ?? this.gy;
+            this.group3d.position.set(this.x, this.gy || 0, this.y);
         }
 
         destroy() {
             if (window.GraveGainGame) window.GraveGainGame.scene.remove(this.group3d);
+            this.pickupRing?.geometry.dispose();
+            this.pickupRing?.material.dispose();
         }
     }
 
@@ -892,6 +919,45 @@
         cyberMole:  { model3d: 'awm-cyber-mole', modelScale: 13, aura: 0x22d3ee, blood: 0x475569 },
         infernoSkull:{ model3d: 'gg3d-flaming-skull', modelScale: 9, aura: 0xff7b00, blood: 0xff7b00 },
         hoardDragon:{ model3d: 'madi-revenue-dragon', modelScale: 30, aura: 0xf59e0b, blood: 0xef4444 }
+    };
+
+    // Shared GraveGain roster: the ten iconic enemies plus the 20 MoonRock
+    // creatures. Keeping this mapping in the renderer makes every matching
+    // 3dA enemy use the same models already used by 3dB.
+    EnemyEntity.GRAVEGAIN_MODEL_IDS = {
+        goblin: 'gg-enemy-goblin-skeleton',
+        necromancer: 'gg-enemy-elven-necromancer',
+        thane: 'gg-enemy-dwarven-thane',
+        berserker: 'gg-enemy-orc-berserker',
+        drone: 'gg-enemy-flaming-skull',
+        golem: 'gg-enemy-chem-golem',
+        goliath: 'gg-enemy-bone-goliath',
+        titan: 'gg-enemy-necro-titan',
+        lucifer: 'gg-enemy-lucifer-hades',
+        tombSpider: 'gg-enemy-tomb-spider',
+        flamingSkull: 'gg-enemy-flaming-skull',
+        elfScout: 'gg-enemy-elf-ranger',
+        elfRanger: 'gg-enemy-elf-ranger',
+        dwarfOutcast: 'gg-enemy-dwarf-prospector',
+        dwarfProspector: 'gg-enemy-dwarf-prospector',
+        orcSkirmisher: 'gg-enemy-orc-skirmisher',
+        voidShade: 'gg-enemy-void-shade',
+        scrapScavenger: 'gg-enemy-scrap-scavenger',
+        ashBoar: 'gg-enemy-ash-boar',
+        graveWolf: 'gg-enemy-grave-wolf',
+        moonStag: 'gg-enemy-moon-stag',
+        highlandRam: 'gg-enemy-highland-ram',
+        wasteHyena: 'gg-enemy-waste-hyena',
+        mireToad: 'gg-enemy-mire-toad',
+        ironBeetle: 'gg-enemy-iron-beetle',
+        grottoCrab: 'gg-enemy-grotto-crab',
+        foxgloveSerpent: 'gg-enemy-foxglove-serpent',
+        rootWurm: 'gg-enemy-root-wurm',
+        emberDrake: 'gg-enemy-ember-drake',
+        sporeBat: 'gg-enemy-spore-bat',
+        crystalMoth: 'gg-enemy-crystal-moth',
+        ashRaven: 'gg-enemy-ash-raven',
+        briarSprite: 'gg-enemy-briar-sprite'
     };
 
     // Ordered: first regex hit wins (Lucifer before generic mage, etc.)
@@ -988,39 +1054,66 @@
         metallic_ship: [
             { name: 'Rusted Hull Husk', hp: 30, dmg: 10, speed: 110, scale: 0.9, type: 'skeleton' },
             { name: 'Sparking Wire Skull', hp: 18, dmg: 26, speed: 160, scale: 0.9, type: 'skull' },
-            { name: 'Shipboard Occultist', hp: 48, dmg: 20, speed: 70, scale: 1.0, type: 'mage' }
+            { name: 'Shipboard Occultist', hp: 48, dmg: 20, speed: 70, scale: 1.0, type: 'mage' },
+            { name: 'Scrap Scavenger', hp: 42, dmg: 14, speed: 118, scale: 1.0, type: 'skeleton' },
+            { name: 'Iron Beetle', hp: 58, dmg: 13, speed: 95, scale: 0.95, type: 'beast' },
+            { name: 'Grotto Crab', hp: 50, dmg: 12, speed: 100, scale: 0.95, type: 'beast' },
+            { name: 'Spore Bat', hp: 22, dmg: 16, speed: 150, scale: 0.85, type: 'flyer' }
         ],
         elven_grove: [
             { name: 'Elven Husk', hp: 28, dmg: 10, speed: 135, scale: 0.9, type: 'skeleton' },
             { name: 'Grove Wisp Skull', hp: 18, dmg: 24, speed: 165, scale: 0.9, type: 'skull' },
-            { name: 'Elven Necromancer', hp: 60, dmg: 22, speed: 70, scale: 1.1, type: 'mage', elite: true }
+            { name: 'Elven Necromancer', hp: 60, dmg: 22, speed: 70, scale: 1.1, type: 'mage', elite: true },
+            { name: 'Moon Stag', hp: 48, dmg: 12, speed: 128, scale: 1.05, type: 'beast' },
+            { name: 'Foxglove Serpent', hp: 44, dmg: 14, speed: 112, scale: 1.0, type: 'beast' },
+            { name: 'Briar Sprite', hp: 26, dmg: 15, speed: 145, scale: 0.8, type: 'flyer' },
+            { name: 'Elf Ranger', hp: 55, dmg: 16, speed: 125, scale: 1.05, type: 'skeleton' }
         ],
         dwarven_vault: [
             { name: 'Dwarven Husk', hp: 70, dmg: 14, speed: 85, scale: 1.1, type: 'skeleton', armored: true },
             { name: 'Forge Skull', hp: 20, dmg: 26, speed: 155, scale: 1.0, type: 'skull' },
-            { name: 'Dwarven High Thane', hp: 120, dmg: 24, speed: 70, scale: 1.3, type: 'skeleton', armored: true, elite: true }
+            { name: 'Dwarven High Thane', hp: 120, dmg: 24, speed: 70, scale: 1.3, type: 'skeleton', armored: true, elite: true },
+            { name: 'Highland Ram', hp: 62, dmg: 15, speed: 108, scale: 1.1, type: 'beast' },
+            { name: 'Dwarf Prospector', hp: 78, dmg: 17, speed: 88, scale: 1.1, type: 'skeleton', armored: true },
+            { name: 'Ember Drake Whelp', hp: 80, dmg: 20, speed: 105, scale: 1.15, type: 'beast', elite: true },
+            { name: 'Iron Beetle', hp: 58, dmg: 13, speed: 95, scale: 0.95, type: 'beast' }
         ],
         orc_wastes: [
             { name: 'Goblin Skeleton', hp: 25, dmg: 9, speed: 140, scale: 0.8, type: 'skeleton' },
             { name: 'Crimson Skull', hp: 18, dmg: 28, speed: 160, scale: 1.0, type: 'skull' },
-            { name: 'Orc Berserker', hp: 110, dmg: 24, speed: 115, scale: 1.4, type: 'skeleton', elite: true }
+            { name: 'Orc Berserker', hp: 110, dmg: 24, speed: 115, scale: 1.4, type: 'skeleton', elite: true },
+            { name: 'Ash Boar', hp: 55, dmg: 13, speed: 112, scale: 1.05, type: 'beast' },
+            { name: 'Waste Hyena', hp: 42, dmg: 14, speed: 138, scale: 0.95, type: 'beast' },
+            { name: 'Grave Wolf', hp: 48, dmg: 14, speed: 142, scale: 1.0, type: 'beast' },
+            { name: 'Orc Skirmisher', hp: 52, dmg: 15, speed: 125, scale: 1.05, type: 'skeleton' }
         ],
         toxic_catacombs: [
             { name: 'Chem Husk', hp: 40, dmg: 12, speed: 100, scale: 1.0, type: 'skeleton' },
             { name: 'Toxic Skull', hp: 18, dmg: 26, speed: 155, scale: 0.9, type: 'skull' },
-            { name: 'Chem-Golem', hp: 140, dmg: 26, speed: 60, scale: 1.6, type: 'skeleton', elite: true }
+            { name: 'Chem-Golem', hp: 140, dmg: 26, speed: 60, scale: 1.6, type: 'skeleton', elite: true },
+            { name: 'Mire Toad', hp: 50, dmg: 13, speed: 95, scale: 1.0, type: 'beast' },
+            { name: 'Root Wurm', hp: 72, dmg: 16, speed: 85, scale: 1.1, type: 'beast' },
+            { name: 'Spore Bat', hp: 22, dmg: 16, speed: 150, scale: 0.85, type: 'flyer' },
+            { name: 'Void Shade', hp: 40, dmg: 18, speed: 120, scale: 0.95, type: 'mage' }
         ],
         stone_crypt: [
             { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' },
             { name: 'Flying Fire Skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' },
             { name: 'Armored Skeleton', hp: 65, dmg: 14, speed: 85, scale: 1.1, type: 'skeleton', armored: true },
             { name: 'Skeleton Necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' },
-            { name: 'Reanimated Patriarch Clint', hp: 130, dmg: 24, speed: 90, scale: 1.2, type: 'skeleton', elite: true }
+            { name: 'Reanimated Patriarch Clint', hp: 130, dmg: 24, speed: 90, scale: 1.2, type: 'skeleton', elite: true },
+            { name: 'Ash Raven', hp: 20, dmg: 18, speed: 158, scale: 0.85, type: 'flyer' },
+            { name: 'Crystal Moth', hp: 18, dmg: 14, speed: 160, scale: 0.8, type: 'flyer' },
+            { name: 'Tomb Spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'beast' }
         ],
         citadel_darkness: [
             { name: 'Citadel Husk', hp: 60, dmg: 16, speed: 110, scale: 1.1, type: 'skeleton', armored: true },
             { name: 'Void Skull', hp: 24, dmg: 30, speed: 165, scale: 1.0, type: 'skull' },
-            { name: 'Necro-Array Titan', hp: 180, dmg: 30, speed: 70, scale: 1.6, type: 'mage', elite: true }
+            { name: 'Necro-Array Titan', hp: 180, dmg: 30, speed: 70, scale: 1.6, type: 'mage', elite: true },
+            { name: 'Crystal Moth', hp: 18, dmg: 14, speed: 160, scale: 0.8, type: 'flyer' },
+            { name: 'Briar Sprite', hp: 26, dmg: 15, speed: 145, scale: 0.8, type: 'flyer' },
+            { name: 'Void Shade', hp: 40, dmg: 18, speed: 120, scale: 0.95, type: 'mage' },
+            { name: 'Root Wurm', hp: 72, dmg: 16, speed: 85, scale: 1.1, type: 'beast' }
         ]
     };
 

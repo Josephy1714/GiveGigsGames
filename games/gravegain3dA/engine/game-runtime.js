@@ -101,19 +101,9 @@
             this.canvas = document.getElementById('gameCanvas');
             this.container = document.getElementById('canvasContainer');
 
-            this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
             this.renderer.setSize(this.container.clientWidth || 1000, this.container.clientHeight || 600);
-            // ACES-ish tone mapping when the build supports it (r128 does).
-            // Guarded: unknown builds keep the legacy linear pipeline.
-            try {
-                if ('toneMapping' in this.renderer && THREE.ACESFilmicToneMapping !== undefined) {
-                    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                    this.renderer.toneMappingExposure = 1.12;
-                }
-                if (this.renderer.outputEncoding !== undefined && THREE.sRGBEncoding !== undefined) {
-                    this.renderer.outputEncoding = THREE.sRGBEncoding;
-                }
-            } catch (_) { /* legacy pipeline stays */ }
+            this.renderer.toneMappingExposure = 1.12;
             this.performance = new window.GraveGainPerformanceManager(this.renderer);
             // Graphics preset (shared FourWeirdGraphics lib wins when present).
             // Shadows stay OFF until a high/ultra preset explicitly enables them.
@@ -121,11 +111,6 @@
                 (window.FourWeirdGraphics && (window.FourWeirdGraphics.preset || (typeof window.FourWeirdGraphics.getPreset === 'function' ? window.FourWeirdGraphics.getPreset() : null))) || null
             );
             this.renderer.shadowMap.enabled = !!this.gfxPreset.shadows;
-            try {
-                if (this.renderer.shadowMap) {
-                    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap || this.renderer.shadowMap.type;
-                }
-            } catch (_) {}
             this.graphicsPoint = new THREE.Vector3();
             this.graphics = new window.GraveGainGraphicsBridge(
                 document.getElementById('effectsCanvas'), this.container
@@ -135,7 +120,7 @@
             this.scene.background = new THREE.Color(0x04030a);
             this.scene.fog = new THREE.FogExp2(0x04030a, 0.0035);
 
-            this.camera3d = new THREE.PerspectiveCamera(68, (this.container.clientWidth || 1000) / (this.container.clientHeight || 600), 2, 900);
+            this.camera3d = new THREE.PerspectiveCamera(68, (this.container.clientWidth || 1000) / (this.container.clientHeight || 600), 2, 1200);
 
             // Enhanced 3D Atmospheric Lighting
             this.ambientLight = new THREE.AmbientLight(0x2d1f4d, 0.65);
@@ -213,7 +198,8 @@
 
             window.addEventListener('keydown', (e) => {
                 if (!this.player || this.player.isDead) return;
-                if (e.key === '1') this.switchWeaponSlot(0);
+                if (e.code === 'KeyK' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) this.triggerLevelUp();
+                else if (e.key === '1') this.switchWeaponSlot(0);
                 else if (e.key === '2') this.switchWeaponSlot(1);
                 else if (e.key === '3') this.switchWeaponSlot(2);
                 else if (e.code === 'KeyZ' && !e.repeat) {
@@ -262,6 +248,7 @@
             });
             this.aiSpectator = false;
             this._injectSpectatorButton();
+            this._injectUpgradeButton();
             this.enemies = [];
             this.props = [];
             this.loot = [];
@@ -589,16 +576,14 @@
         }
 
         clearDungeon() {
-            this.mapMeshes.forEach(m => {
-                this.scene.remove(m);
-                if (m.geometry) m.geometry.dispose();
-                if (m.material) {
-                    if (Array.isArray(m.material)) m.material.forEach(mat => mat.dispose());
-                    else m.material.dispose();
-                }
-            });
+            window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
+            this.exitPortal = null;
+            this.exitStairs = null;
+            this.stairsSeal = null;
+            this.lockedExitMarker = null;
 
+            this.animatedRoomProps = [];
             this.torches.forEach(t => {
                 if (t.light) this.scene.remove(t.light);
                 if (t.sprite) this.scene.remove(t.sprite);
@@ -665,6 +650,8 @@
             } catch (_) { /* offline/file:// without shared missions: classic crypt */ }
             this.dungeon = this.generator.generate(this.floorIndex, missionTheme);
             this.dungeonTheme = this.dungeon.theme;
+            this.currentBiome = this.dungeon.theme;
+            this.currentBiomeLabel = (DungeonGenerator.getThemeConfig ? DungeonGenerator.getThemeConfig(this.currentBiome).label : this.currentBiome);
             // Havok terrace slabs for this floor's heights.
             try {
                 if (window.GraveGainHavok && typeof window.GraveGainHavok.buildLevel === 'function') {
@@ -706,8 +693,12 @@
             this.player.vy = 0;
             try {
                 const PC = window.GraveGainPhysicsController;
-                this.player.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0;
+                this.player.gy = (PC && PC.supportHeightAt)
+                    ? PC.supportHeightAt(this.dungeon, this.player.x, this.player.y, this.player.radius)
+                    : ((PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0);
                 this.player.yElevation = this.player.gy || 0;
+                this.player.grounded = true;
+                this.player.platVy = 0;
                 let fx = 0, fz = -1;
                 if (PC && PC.stepReachable) {
                     let best = -1, ba = 0;
@@ -745,14 +736,51 @@
             } catch (_) {}
 
             const stepH = (this.dungeon && this.dungeon.stepH) || 24;
-            const wallGeo = new THREE.BoxGeometry(48, 96, 48);
-            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.85 });
+            const defaultCeil = (this.dungeon && this.dungeon.defaultCeiling) || 144;
+            const gs = this.dungeon.gridSize;
+            const biomes = (this.dungeon.biomes && this.dungeon.biomes.length)
+                ? this.dungeon.biomes
+                : [this.dungeon.theme || 'stone_crypt'];
+            const biomeCount = biomes.length;
+            const biomeMap = this.dungeon.biomeMap;
+            const tileBiomeIdx = (x, y) => {
+                if (!biomeMap || x < 0 || y < 0 || x >= gs || y >= gs) return 0;
+                return Math.min(biomeCount - 1, biomeMap[y * gs + x] || 0);
+            };
+            const tileH = (x, y) => {
+                if (x < 0 || y < 0 || x >= gs || y >= gs) return 0;
+                return (this.dungeon.heights ? (this.dungeon.heights[y * gs + x] || 0) : 0) * stepH;
+            };
+            const tileCeil = (x, y) => {
+                if (x < 0 || y < 0 || x >= gs || y >= gs) return defaultCeil;
+                if (this.dungeon.ceilings) {
+                    const c = this.dungeon.ceilings[y * gs + x];
+                    if (c > 0) return c;
+                }
+                return tileH(x, y) + defaultCeil;
+            };
+            const wallBaseAt = (x, y) => {
+                // Walls span from lowest adjacent open floor (-8) to highest adjacent open ceiling (+8)
+                // across all 8 neighbors so diagonal corners and tall vaulted rooms seal cleanly.
+                let lo = Infinity, hiCeil = -Infinity;
+                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+                for (const [dx, dy] of nb) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                    if (this.dungeon.grid[nx][ny] === 1) continue;
+                    const h = tileH(nx, ny);
+                    const c = tileCeil(nx, ny);
+                    if (h < lo) lo = h;
+                    if (c > hiCeil) hiCeil = c;
+                }
+                if (lo === Infinity) return null;
+                return { base: lo - 8, top: Math.max(lo + defaultCeil, hiCeil) + 8 };
+            };
 
+            const wallGeo = new THREE.BoxGeometry(48, 1, 48);
             const floorGeo = new THREE.PlaneGeometry(48, 48);
-            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.9 });
-
             const ceilGeo = new THREE.PlaneGeometry(48, 48);
-            const ceilMat = new THREE.MeshStandardMaterial({ map: this.textures.ceiling, roughness: 0.95 });
+            const riserGeo = new THREE.BoxGeometry(48, 1, 4);
 
             const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.75, roughness: 0.1 });
             const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.7, roughness: 0.2 });
@@ -761,26 +789,49 @@
                 { mat: poisonMat, base: 0.7, amp: 0.12, speed: 1.1, phase: 2.1 }
             ];
 
-            // Per-theme floor/wall tint (multiplied over the base stone maps).
-            try {
-                if (ProceduralTextures.themeTint && this.dungeon.theme) {
-                    const tint = ProceduralTextures.themeTint(this.dungeon.theme);
-                    if (tint) { wallMat.color.setHex(tint.wall); floorMat.color.setHex(tint.floor); }
+            const biomeMats = biomes.map((bName) => {
+                const tex = (ProceduralTextures.texturesForBiome)
+                    ? ProceduralTextures.texturesForBiome(bName, this.textures)
+                    : { wall: this.textures.wall, floor: this.textures.floor, ceiling: this.textures.ceiling, tint: ProceduralTextures.themeTint?.(bName) };
+                const wallMat = new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.85 });
+                const floorMat = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.9 });
+                const ceilMat = new THREE.MeshStandardMaterial({ map: tex.ceiling, roughness: 0.95 });
+                if (tex.tint) {
+                    wallMat.color.setHex(tex.tint.wall);
+                    floorMat.color.setHex(tex.tint.floor);
                 }
-            } catch (_) {}
+                return { wallMat, floorMat, ceilMat };
+            });
 
-            // Instanced tile layer: one draw call per material instead of one
-            // Mesh per tile (a 70x70 grid created thousands of meshes before).
-            // frustumCulled is off because a single instanced mesh spans the
-            // whole dungeon and r128 cannot compute its bounds reliably.
-            let wallCount = 0, openCount = 0, waterCount = 0, poisonCount = 0;
+            // Count per-biome instances + exposed walls + soffits + hazards
+            const wallCounts = Array(biomeCount).fill(0);
+            const openCounts = Array(biomeCount).fill(0);
+            const soffitCounts = Array(biomeCount).fill(0);
+            const wallSpans = new Array(gs * gs);
+            let totalOpen = 0, waterCount = 0, poisonCount = 0;
             const hazardCodes = {};
-            for (let x = 0; x < this.dungeon.gridSize; x++) {
-                for (let y = 0; y < this.dungeon.gridSize; y++) {
+            const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (let x = 0; x < gs; x++) {
+                for (let y = 0; y < gs; y++) {
                     const tile = this.dungeon.grid[x][y];
-                    if (tile === 1) wallCount++;
-                    else {
-                        openCount++;
+                    const bi = tileBiomeIdx(x, y);
+                    if (tile === 1) {
+                        const span = wallBaseAt(x, y);
+                        if (span) {
+                            wallSpans[y * gs + x] = span;
+                            wallCounts[bi]++;
+                        }
+                    } else {
+                        totalOpen++;
+                        openCounts[bi]++;
+                        const myCeil = tileCeil(x, y);
+                        for (let d = 0; d < 4; d++) {
+                            const nx = x + dirs4[d][0], ny = y + dirs4[d][1];
+                            if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                            if (this.dungeon.grid[nx][ny] !== 1 && tileCeil(nx, ny) > myCeil) {
+                                soffitCounts[bi]++;
+                            }
+                        }
                         if (tile === 2) waterCount++;
                         else if (tile === 3) poisonCount++;
                         else if (tile >= 4) hazardCodes[tile] = (hazardCodes[tile] || 0) + 1;
@@ -788,22 +839,43 @@
                 }
             }
 
-            const wallInst = wallCount > 0 ? new THREE.InstancedMesh(wallGeo, wallMat, wallCount) : null;
-            const floorInst = openCount > 0 ? new THREE.InstancedMesh(floorGeo, floorMat, openCount) : null;
-            const ceilInst = openCount > 0 ? new THREE.InstancedMesh(ceilGeo, ceilMat, openCount) : null;
-            const riserGeo = new THREE.BoxGeometry(48, stepH, 2.5);
+            const wallInsts = wallCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(wallGeo, biomeMats[bi].wallMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+            const floorInsts = openCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(floorGeo, biomeMats[bi].floorMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+            const ceilInsts = openCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(ceilGeo, biomeMats[bi].ceilMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+            const soffitInsts = soffitCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(riserGeo, biomeMats[bi].wallMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+
             const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
-            const riserInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, openCount * 4) : null;
+            const riserInst = totalOpen > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, totalOpen * 4) : null;
             if (riserInst) {
                 riserInst.frustumCulled = false;
                 riserInst.count = 0;
                 this.scene.add(riserInst);
                 this.mapMeshes.push(riserInst);
             }
-            // Wall baseboards: brass-dark skirting where walls meet floors.
+            const totalWallFaces = wallCounts.reduce((a, b) => a + b, 0);
             const baseGeo = new THREE.BoxGeometry(48, 7, 2);
             const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a332c, metalness: 0.35, roughness: 0.6 });
-            const baseInst = wallCount > 0 ? new THREE.InstancedMesh(baseGeo, baseMat, wallCount * 4) : null;
+            const baseInst = totalWallFaces > 0 ? new THREE.InstancedMesh(baseGeo, baseMat, totalWallFaces * 4) : null;
             if (baseInst) {
                 baseInst.frustumCulled = false;
                 baseInst.count = 0;
@@ -812,8 +884,6 @@
             }
             const waterInst = waterCount > 0 ? new THREE.InstancedMesh(floorGeo, waterMat, waterCount) : null;
             const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(floorGeo, poisonMat, poisonCount) : null;
-            // Extended theme hazard overlays (tiles 4-9), colored from the
-            // generator's hazardLegend export; emissive for lava/crystal/sparkite.
             const hazardLegend = this.dungeon.hazardLegend || {};
             const hazardInsts = [];
             this.animOverlayMats = [];
@@ -833,58 +903,40 @@
                 inst.frustumCulled = false;
                 hazardInsts.push({ code, inst, i: 0 });
             });
-            [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
+            [waterInst, poisonInst].forEach(inst => {
                 if (inst) inst.frustumCulled = false;
             });
 
             const dummy = new THREE.Object3D();
-            const tileH = (x, y) => {
-                if (x < 0 || y < 0 || x >= this.dungeon.gridSize || y >= this.dungeon.gridSize) return 0;
-                return (this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0) * stepH;
-            };
-            const wallBaseAt = (x, y) => {
-                // Walls span from the lowest adjacent open floor to the
-                // highest adjacent open floor + full wall height.
-                let lo = Infinity, hi = -Infinity;
-                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-                for (const [dx, dy] of nb) {
-                    const nx = x + dx, ny = y + dy;
-                    if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
-                    const t = this.dungeon.grid[nx][ny];
-                    if (t === 1) continue;
-                    const h = tileH(nx, ny);
-                    if (h < lo) lo = h;
-                    if (h > hi) hi = h;
-                }
-                if (lo === Infinity) { lo = 0; hi = 0; }
-                return { base: lo, top: hi + 96 };
-            };
-            let wi = 0, oi = 0, wai = 0, poi = 0, rii = 0, bii = 0;
-            // Stair risers: dark step faces where the floor rises exactly one level.
-            // Box is wide in X / thin in Z, so E/W faces rotate 90 degrees.
+            const wi = Array(biomeCount).fill(0);
+            const oi = Array(biomeCount).fill(0);
+            const si = Array(biomeCount).fill(0);
+            let wai = 0, poi = 0, rii = 0, bii = 0;
             const riserDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
-            for (let x = 0; x < this.dungeon.gridSize; x++) {
-                for (let y = 0; y < this.dungeon.gridSize; y++) {
+            for (let x = 0; x < gs; x++) {
+                for (let y = 0; y < gs; y++) {
                     const tile = this.dungeon.grid[x][y];
+                    const bi = tileBiomeIdx(x, y);
                     const tx = x * 48 + 24;
                     const ty = y * 48 + 24;
                     const gh = tileH(x, y);
 
                     if (tile === 1) {
-                        const span = wallBaseAt(x, y);
-                        dummy.position.set(tx, span.base + (span.top - span.base) / 2, ty);
-                        dummy.scale.set(1, (span.top - span.base) / 96, 1);
+                        const span = wallSpans[y * gs + x];
+                        if (!span || !wallInsts[bi]) continue;
+                        const spanH = Math.max(1, span.top - span.base);
+                        dummy.position.set(tx, span.base + spanH / 2, ty);
+                        dummy.scale.set(1, spanH, 1);
                         dummy.rotation.set(0, 0, 0);
                         dummy.updateMatrix();
                         dummy.scale.set(1, 1, 1);
-                        wallInst.setMatrixAt(wi++, dummy.matrix);
-                        // Baseboards on every face touching an open floor.
+                        wallInsts[bi].setMatrixAt(wi[bi]++, dummy.matrix);
                         if (baseInst) {
                             const bDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
-                            for (let bd = 0; bd < 4 && bii < wallCount * 4; bd++) {
+                            for (let bd = 0; bd < 4 && bii < totalWallFaces * 4; bd++) {
                                 const nx = x + bDirs[bd][0];
                                 const ny = y + bDirs[bd][1];
-                                if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                                if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
                                 if (this.dungeon.grid[nx][ny] === 1) continue;
                                 dummy.position.set(tx + bDirs[bd][0] * 23, tileH(nx, ny) + 3.5, ty + bDirs[bd][1] * 23);
                                 dummy.rotation.set(0, bDirs[bd][2], 0);
@@ -897,41 +949,57 @@
                         // Floor
                         dummy.position.set(tx, gh, ty);
                         dummy.rotation.set(-Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
-                        floorInst.setMatrixAt(oi, dummy.matrix);
+                        if (floorInsts[bi]) floorInsts[bi].setMatrixAt(oi[bi], dummy.matrix);
 
-                        // Ceiling
-                        dummy.position.set(tx, gh + 96, ty);
+                        // Per-tile tall/varied Ceiling
+                        const ch = tileCeil(x, y);
+                        dummy.position.set(tx, ch, ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
-                        ceilInst.setMatrixAt(oi++, dummy.matrix);
+                        if (ceilInsts[bi]) ceilInsts[bi].setMatrixAt(oi[bi], dummy.matrix);
+                        oi[bi]++;
 
-                        // Stair risers on edges climbing exactly one level
-                        if (riserInst) {
-                            for (let rd = 0; rd < 4; rd++) {
-                                const nx = x + riserDirs[rd][0];
-                                const ny = y + riserDirs[rd][1];
-                                if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
-                                const nt = this.dungeon.grid[nx][ny];
-                                if (nt === 1) continue;
-                                if (tileH(nx, ny) === gh + stepH && rii < openCount * 4) {
-                                    dummy.position.set(tx + riserDirs[rd][0] * 22.75, gh + stepH / 2, ty + riserDirs[rd][1] * 22.75);
-                                    dummy.rotation.set(0, riserDirs[rd][2], 0);
-                                    dummy.scale.set(1, 1, 1);
-                                    dummy.updateMatrix();
-                                    riserInst.setMatrixAt(rii++, dummy.matrix);
-                                }
+                        // Stair risers on EVERY upward height change + soffit bulkheads on ceiling jumps
+                        for (let rd = 0; rd < 4; rd++) {
+                            const nx = x + riserDirs[rd][0];
+                            const ny = y + riserDirs[rd][1];
+                            if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                            if (this.dungeon.grid[nx][ny] === 1) continue;
+                            const nh = tileH(nx, ny);
+                            if (riserInst && nh > gh && rii < totalOpen * 4) {
+                                const dh = nh - gh;
+                                dummy.position.set(tx + riserDirs[rd][0] * 22.5, gh + dh / 2, ty + riserDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, riserDirs[rd][2], 0);
+                                dummy.scale.set(1, dh + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                riserInst.setMatrixAt(rii++, dummy.matrix);
+                            }
+                            const nCeil = tileCeil(nx, ny);
+                            if (soffitInsts[bi] && nCeil > ch && si[bi] < soffitCounts[bi]) {
+                                const dCeil = nCeil - ch;
+                                dummy.position.set(tx + riserDirs[rd][0] * 22.5, ch + dCeil / 2, ty + riserDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, riserDirs[rd][2], 0);
+                                dummy.scale.set(1, dCeil + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                soffitInsts[bi].setMatrixAt(si[bi]++, dummy.matrix);
                             }
                         }
 
-                        if (tile === 2) {
+                        if (tile === 2 && waterInst) {
                             dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
+                            dummy.scale.set(1, 1, 1);
                             dummy.updateMatrix();
                             waterInst.setMatrixAt(wai++, dummy.matrix);
-                        } else if (tile === 3) {
+                        } else if (tile === 3 && poisonInst) {
                             dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
+                            dummy.scale.set(1, 1, 1);
                             dummy.updateMatrix();
                             poisonInst.setMatrixAt(poi++, dummy.matrix);
                         } else if (tile >= 4) {
@@ -939,6 +1007,7 @@
                                 if (hazardInsts[hi].code === tile) {
                                     dummy.position.set(tx, gh + 0.4, ty);
                                     dummy.rotation.set(-Math.PI / 2, 0, 0);
+                                    dummy.scale.set(1, 1, 1);
                                     dummy.updateMatrix();
                                     hazardInsts[hi].inst.setMatrixAt(hazardInsts[hi].i++, dummy.matrix);
                                     break;
@@ -950,22 +1019,28 @@
             }
             if (riserInst) {
                 riserInst.count = rii;
+                riserInst.userData.babylonStaticTiles = true;
                 riserInst.instanceMatrix.needsUpdate = true;
-                this.scene.add(riserInst);
-                this.mapMeshes.push(riserInst);
             }
             if (baseInst) {
                 baseInst.count = bii;
+                baseInst.userData.babylonStaticTiles = true;
                 baseInst.instanceMatrix.needsUpdate = true;
                 this.scene.add(baseInst);
                 this.mapMeshes.push(baseInst);
             }
-            [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
+            const addInst = (inst) => {
                 if (!inst) return;
+                inst.userData.babylonStaticTiles = !inst.material.transparent;
                 inst.instanceMatrix.needsUpdate = true;
                 this.scene.add(inst);
                 this.mapMeshes.push(inst);
-            });
+            };
+            wallInsts.forEach(addInst);
+            floorInsts.forEach(addInst);
+            ceilInsts.forEach(addInst);
+            soffitInsts.forEach(addInst);
+            [waterInst, poisonInst].forEach(addInst);
             hazardInsts.forEach(h => {
                 h.inst.instanceMatrix.needsUpdate = true;
                 this.scene.add(h.inst);
@@ -973,20 +1048,17 @@
             });
 
             // Ground-plane grid + ceiling vignette (skipped on potato).
-            // GridHelper is one draw call; it gives the flagstones scale at
-            // distance. The ceiling gets a dark multiply so corridors fall
-            // off overhead even where fog is thin.
             try {
                 const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
                 if (presetName !== 'potato' && presetName !== 'low') {
-                    const span = this.dungeon.gridSize * 48;
-                    const grid = new THREE.GridHelper(span, this.dungeon.gridSize * 2, 0x334155, 0x1e293b);
+                    const span = gs * 48;
+                    const grid = new THREE.GridHelper(span, gs * 2, 0x334155, 0x1e293b);
                     grid.position.set(span / 2, 0.6, span / 2);
                     grid.material.transparent = true;
                     grid.material.opacity = 0.18;
                     this.scene.add(grid);
                     this.mapMeshes.push(grid);
-                    try { ceilMat.color.setHex(0x9a9ab0); } catch (_) {}
+                    biomeMats.forEach(bm => { try { bm.ceilMat.color.setHex(0x9a9ab0); } catch (_) {} });
                 }
             } catch (_) { /* garnish only */ }
 
@@ -1000,6 +1072,36 @@
                         mapMeshes: this.mapMeshes,
                         gfxPreset: this.gfxPreset,
                         lightBudget: Math.max(2, Math.floor(((this.gfxPreset && this.gfxPreset.lightCount) || 8) * 0.5))
+                    });
+                }
+                // Use the shared GraveGain prop models in each generated floor.
+                // Keep them near room edges so the central routes remain clear.
+                const modelCatalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
+                const propModels = modelCatalog.filter((entry) => entry && typeof entry.build === 'function' &&
+                    entry.id !== 'gg-prop-safespace-portal' &&
+                    ['prop', 'props'].includes(String(entry.category || '').toLowerCase()));
+                const propRooms = (this.dungeon.rooms || []).filter((room) => room && room.type !== 'spawn' && room.type !== 'boss');
+                if (propModels.length && propRooms.length) {
+                    propRooms.forEach((room, index) => {
+                        const roomBiome = room.biome || this.dungeon.theme;
+                        const entry = window.LevelDecor?.roomProp(propModels, room, roomBiome, index)
+                            || propModels[index % propModels.length];
+                        try {
+                            const model = entry.build(THREE);
+                            if (!model) return;
+                            const tx = Math.min(this.dungeon.gridSize - 1, room.x + 2 + (index % 2));
+                            const ty = Math.min(this.dungeon.gridSize - 1, room.y + 2 + (Math.floor(index / 2) % 2));
+                            if (this.dungeon.grid[tx]?.[ty] === 1) return;
+                            model.position.set(tx * 48 + 24, 0, ty * 48 + 24);
+                            model.scale.setScalar(10);
+                            this.scene.add(model);
+                            this.mapMeshes.push(model);
+                            if (typeof model.userData.animate === 'function') {
+                                const animations = model.userData.animations || [];
+                                const animation = animations.find(name => name === 'closed' || name === 'sealed') || animations[0];
+                                this.animatedRoomProps.push({ model, animation });
+                            }
+                        } catch (_) { /* individual catalog props are optional */ }
                     });
                 }
                 // Lift decor onto terraced floors (post-pass: shift every decor
@@ -1054,13 +1156,14 @@
                 const torchX = room.cx * 48 + 24;
                 const torchZ = room.y * 48 + 4;
                 const torchY = 36 + (room.level || 0) * stepH;
-                // Per-theme torchlight: each dungeon family gets its own fire.
+                // Per-room biome torchlight: each biome wing gets its own fire.
+                const roomBiome = room.biome || this.dungeon.theme;
                 const torchPalette = {
                     metallic_ship: 0xbcd7ff, elven_grove: 0xd9f99d, dwarven_vault: 0xffb84d,
                     orc_wastes: 0xff5a2b, toxic_catacombs: 0x9dff57, stone_crypt: 0xc4b5fd,
                     citadel_darkness: 0x8b5cf6
                 };
-                const torchColor = torchPalette[this.dungeon.theme] || 0xff9922;
+                const torchColor = torchPalette[roomBiome] || 0xff9922;
                 const lightBudget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
                 let torchLight = null;
                 if (roomIdx < lightBudget) {
@@ -1195,8 +1298,12 @@
                 const spawnProp = (type, ox, oz) => {
                     const px = Math.max(24, Math.min(room.x * 48 + 24 + ox, (room.x + room.w) * 48 - 24));
                     const pz = Math.max(24, Math.min(room.y * 48 + 24 + oz, (room.y + room.h) * 48 - 24));
+                    const ptx = Math.floor(px / 48), ptz = Math.floor(pz / 48);
+                    if (this.dungeon.grid[ptx]?.[ptz] === 1) return;
+                    const PC = window.GraveGainPhysicsController;
+                    const propY = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, px, pz) : ((room.level || 0) * stepH);
                     const prop = new DungeonProp(px, pz, type);
-                    prop.group3d.position.y = (room.level || 0) * stepH;
+                    prop.group3d.position.y = propY;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
                     // Barrels roll on real rigid bodies (pushable, explosive).
@@ -1233,49 +1340,144 @@
                 if (room.type === 'treasury') {
                     const cx = room.cx * 48 + 24;
                     const cz = room.cy * 48 + 24;
+                    const PC = window.GraveGainPhysicsController;
+                    const chestY = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, cx, cz) : ((room.level || 0) * stepH);
                     const chest = new DungeonProp(cx, cz, 'chest');
-                    chest.group3d.position.y = (room.level || 0) * stepH;
+                    chest.group3d.position.y = chestY;
                     this.scene.add(chest.group3d);
                     this.props.push(chest);
                 }
 
-                // Spawn enemies: per-theme mob pool (names route through the
-                // enemy variant visuals); legacy random table as fallback.
+                // Spawn enemies: per-biome mob pool so each wing feels distinct.
                 const mobCount = room.type === 'graveyard' ? 4 : 2;
-                for (let i = 0; i < mobCount; i++) {
-                    const ex = (room.x + Math.floor(Math.random() * room.w)) * 48 + 24;
-                    const ey = (room.y + Math.floor(Math.random() * room.h)) * 48 + 24;
-                    this.spawnMobAt(ex, ey, diffScale, difficulty);
+                const spawnPoints = window.LevelDecor.enemySpawnPoints(this.dungeon, room, mobCount, this.props);
+                const roster = window.LevelDecor.roomEnemyRoster(EnemyEntity.mobsForTheme?.(roomBiome), spawnPoints.length);
+                for (const [index, { x: ex, y: ey }] of spawnPoints.entries()) {
+                    this.spawnMobAt(ex, ey, diffScale, difficulty, roster[index]);
                 }
             });
 
-            // Safespace exit portal
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-            if (safespace) {
-                const sx = safespace.cx * 48 + 24;
-                const sy = safespace.cy * 48 + 24;
-                const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                portal.position.set(sx, 20 + (safespace.level || 0) * stepH, sy);
-                this.scene.add(portal);
-                this.mapMeshes.push(portal);
-                this.exitPortal = portal;
+            // 3D Descending Stairwell (objective: find the stairs downwards)
+            const stairsRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+            if (stairsRoom) {
+                const sx = (this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (stairsRoom.cx * 48 + 24));
+                const sy = (this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (stairsRoom.cy * 48 + 24));
+                const PC = window.GraveGainPhysicsController;
+                const elevation = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, sx, sy) : ((stairsRoom.level || 0) * stepH);
+                const stairsGroup = this.buildDownwardStairs(sx, elevation, sy, stairsRoom, Boolean(this.activeBoss?.hp > 0));
+                if (stairsGroup) {
+                    this.scene.add(stairsGroup);
+                    this.mapMeshes.push(stairsGroup);
+                }
             }
 
             this.updateHUD();
         }
 
-        spawnMobAt(ex, ey, diffScale, difficulty) {
+        buildDownwardStairs(sx, elevation, sy, stairsRoom, locked) {
+            const group = new THREE.Group();
+            group.position.set(sx, elevation, sy);
+            const spawn = this.dungeon?.rooms?.[0];
+            if (spawn) {
+                group.rotation.y = Math.atan2(spawn.cx * 48 + 24 - sx, spawn.cy * 48 + 24 - sy);
+            }
+
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, metalness: 0.15 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.95 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.65 });
+            const runeMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.15, roughness: 0.3
+            });
+
+            // Curb balustrade walls on 3 sides (approach side +Z faces spawn)
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(44, 14, 5), stoneMat);
+            backWall.position.set(0, 7, -20);
+            group.add(backWall);
+            [-20, 20].forEach((sideX) => {
+                const sideWall = new THREE.Mesh(new THREE.BoxGeometry(5, 14, 44), stoneMat);
+                sideWall.position.set(sideX, 7, 0);
+                group.add(sideWall);
+                // Entrance pillars flanking the mouth of the stairwell
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(7, 46, 7), stoneMat);
+                pillar.position.set(sideX, 23, 20);
+                group.add(pillar);
+                const cap = new THREE.Mesh(new THREE.BoxGeometry(9, 4, 9), trimMat);
+                cap.position.set(sideX, 47, 20);
+                group.add(cap);
+                const brazier = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), runeMat);
+                brazier.position.set(sideX, 53, 20);
+                group.add(brazier);
+            });
+
+            // Dark sunken stairwell pit & 7 descending stone steps
+            const pit = new THREE.Mesh(new THREE.BoxGeometry(35, 2, 36), darkMat);
+            pit.position.set(0, -1, 0);
+            group.add(pit);
+            for (let i = 0; i < 7; i++) {
+                const step = new THREE.Mesh(new THREE.BoxGeometry(34, 3.2, 5.2), i % 2 ? stoneMat : trimMat);
+                step.position.set(0, 0.2 - i * 3.6, 15 - i * 5.0);
+                group.add(step);
+            }
+
+            // Downward light shaft rising toward the tall ceiling so stairs read across the room
+            const shaftH = Math.max(72, ((stairsRoom && stairsRoom.ceilingHeight) || 144) - 24);
+            const shaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(10, 18, shaftH, 12, 1, true),
+                new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8, transparent: true, opacity: 0.10,
+                    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+                })
+            );
+            shaft.position.set(0, shaftH / 2 + 2, 0);
+            group.add(shaft);
+
+            // Seal bars across the stair mouth when locked by a floor boss
+            const sealGroup = new THREE.Group();
+            const barMat = new THREE.MeshStandardMaterial({
+                color: 0xf97316, emissive: 0xdc2626, emissiveIntensity: 0.9, metalness: 0.7, roughness: 0.35
+            });
+            for (let bx = -12; bx <= 12; bx += 6) {
+                const bar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 34, 6), barMat);
+                bar.position.set(bx, 17, 20);
+                sealGroup.add(bar);
+            }
+            const crossBar = new THREE.Mesh(new THREE.BoxGeometry(36, 2.5, 2.5), barMat);
+            crossBar.position.set(0, 20, 20);
+            sealGroup.add(crossBar);
+            sealGroup.visible = !!locked;
+            group.add(sealGroup);
+            this.stairsSeal = sealGroup;
+
+            // Floating downward marker sprite (kept on exitPortal for RainbowSafeSpace & LevelDecor compatibility)
+            const stairsMarker = ProceduralTextures.createEmojiSprite('⬇️', 128);
+            stairsMarker.position.set(sx, elevation + 44, sy);
+            stairsMarker.visible = !locked;
+            this.scene.add(stairsMarker);
+            this.mapMeshes.push(stairsMarker);
+            this.exitPortal = stairsMarker;
+            this.exitStairs = stairsMarker;
+
+            this.lockedExitMarker = ProceduralTextures.createEmojiSprite('🔒', 128);
+            this.lockedExitMarker.position.set(sx, elevation + 44, sy);
+            this.lockedExitMarker.visible = !!locked;
+            this.scene.add(this.lockedExitMarker);
+            this.mapMeshes.push(this.lockedExitMarker);
+
+            return group;
+        }
+
+        spawnMobAt(ex, ey, diffScale, difficulty, template) {
             // Single-mob factory shared by room population and the horde
             // director: per-theme pool, difficulty mults, ground snap, spawn
             // sparks. Returns the enemy or null.
-            let eData;
+            let eData = template ? { ...template } : null;
             try {
                 const mobPool = (typeof EnemyEntity !== 'undefined' && EnemyEntity.mobsForTheme && this.dungeon.theme)
                     ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
-                if (mobPool && mobPool.length) {
+                if (!eData && mobPool && mobPool.length) {
                     eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
                 }
-            } catch (_) { eData = null; }
+            } catch (_) { /* use the supplied template or legacy fallback */ }
             if (!eData) {
                 const rand = Math.random();
                 eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
@@ -1418,8 +1620,13 @@
                 } else {
                     const hw = this.heavySwing ? 2.1 : 1;
                     if (prof.lunge) {
-                        this.player.x += forward.x * prof.lunge * (this.heavySwing ? 1.6 : 1);
-                        this.player.y += forward.z * prof.lunge * (this.heavySwing ? 1.6 : 1);
+                        const lungeDist = prof.lunge * (this.heavySwing ? 1.6 : 1);
+                        if (this.physics && this.dungeon) {
+                            this.physics.moveEntityWithCollision(this.player, forward.x * lungeDist, forward.z * lungeDist, this.dungeon, [], 42);
+                        } else {
+                            this.player.x += forward.x * lungeDist;
+                            this.player.y += forward.z * lungeDist;
+                        }
                     }
                     const reach = prof.reach || 60;
                     const arcCos = prof.arcCos ?? 0.35;
@@ -1485,8 +1692,12 @@
                 const sweepRange = cData.range;
                 const hw = this.heavySwing ? 2.1 : 1;
                 if (this.heavySwing) {
-                    this.player.x += forward.x * 14;
-                    this.player.y += forward.z * 14;
+                    if (this.physics && this.dungeon) {
+                        this.physics.moveEntityWithCollision(this.player, forward.x * 14, forward.z * 14, this.dungeon, [], 42);
+                    } else {
+                        this.player.x += forward.x * 14;
+                        this.player.y += forward.z * 14;
+                    }
                 }
 
                 // Check enemies
@@ -1594,7 +1805,7 @@
                 this.weaponLoot.pickupNearby(this);
             }
 
-            // Threat scan (reaction-ticked, not every frame: human pace).
+            // Threat scan: engage nearby threats (< 260) or boss; otherwise follow path to stairs down.
             ai.retargetT -= dt;
             if (ai.retargetT <= 0 || !ai.target || ai.target.hp <= 0) {
                 ai.retargetT = 0.4;
@@ -1602,13 +1813,24 @@
                 for (const e of (this.enemies || [])) {
                     if (!e || e.hp <= 0) continue;
                     const d = Math.hypot(e.x - p.x, e.y - p.y);
-                    // Mages out-threaten their distance: dive them first.
-                    const score = d - (e.type === 'mage' ? 120 : 0) - (e.isBoss ? 200 : 0);
+                    if (!e.isBoss && d > 260) continue;
+                    const score = d - (e.type === 'mage' ? 90 : 0) - (e.isBoss ? 220 : 0);
                     if (score < bestScore) { bestScore = score; best = e; }
                 }
                 ai.target = best;
             }
             const target = (ai.target && ai.target.hp > 0) ? ai.target : null;
+            let targetVisible = Boolean(target);
+            if (target && this.physics && this.dungeon) {
+                const dx = target.x - p.x, dy = target.y - p.y;
+                const samples = Math.ceil(Math.hypot(dx, dy) / 8);
+                for (let i = 1; i <= samples; i++) {
+                    if (this.physics.isColliding(p.x + dx * i / samples, p.y + dy * i / samples, 2, this.dungeon)) {
+                        targetVisible = false;
+                        break;
+                    }
+                }
+            }
             const foesNear = [];
             for (const e of (this.enemies || [])) {
                 if (e && e.hp > 0 && Math.hypot(e.x - p.x, e.y - p.y) < 130) foesNear.push(e);
@@ -1659,7 +1881,7 @@
                     if (d < gd) { gd = d; goal = l; }
                 }
                 if (!goal && this.dungeon?.rooms) {
-                    const ss = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                    const ss = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
                     if (ss) goal = { x: ss.cx * 48 + 24, y: ss.cy * 48 + 24 };
                 }
                 if (goal) {
@@ -1669,11 +1891,33 @@
                 }
             }
 
+            // Follow the same walkable-tile route shown by the NAV beacon.
+            // Direct pursuit cuts through walls and is the main reason the
+            // spectator gets pinned against room corners.
+            const routeStep = this.navPath && this.navPath.length > 1 ? this.navPath[1] : null;
+            let waypointDistance = 0;
+            if (routeStep && !dodging && (!targetVisible || (!kiting && Math.hypot(target.x - p.x, target.y - p.y) > 155))) {
+                const wx = routeStep.x * 48 + 24;
+                const wz = routeStep.y * 48 + 24;
+                const dx = wx - p.x, dz = wz - p.y;
+                const d = Math.hypot(dx, dz);
+                if (d > 7) {
+                    waypointDistance = d;
+                    mvx = dx / d;
+                    mvz = dz / d;
+                    wantYaw = Math.atan2(-mvx, -mvz);
+                }
+            }
+            const spectatorButton = document.getElementById('btnAiSpectator');
+            const goal = waypointDistance ? this.navTarget?.name : targetVisible ? target.name : null;
+            const label = goal ? `🤖 AI → ${goal} · Take Over [V]` : '🤖 AI ON · Take Over [V]';
+            if (spectatorButton && spectatorButton.textContent !== label) spectatorButton.textContent = label;
+
             // Wall-follow: when nose-blocked, steer to the open side and
             // look where we're going instead of staring into the wall.
             try {
                 const mll = Math.hypot(mvx, mvz);
-                if (mll > 0.1 && this.physics && this.dungeon) {
+                if (!waypointDistance && mll > 0.1 && this.physics && this.dungeon) {
                     const ux = mvx / Math.max(1, mll), uz = mvz / Math.max(1, mll);
                     const rad = p.radius || 14;
                     if (this.physics.isColliding(p.x + ux * 44, p.y + uz * 44, rad, this.dungeon)) {
@@ -1735,13 +1979,14 @@
 
             // Collision-respecting movement (no more wall-phasing).
             if (ml > 0.01 && this.physics && this.dungeon) {
-                const spd = (p.speed || 150) * sprintMult * dt;
+                const speed = (p.speed || 150) * sprintMult * dt;
+                const spd = waypointDistance ? Math.min(speed, waypointDistance) : speed;
                 this.physics.moveEntityWithCollision(p, (mvx / Math.max(1, ml)) * spd, (mvz / Math.max(1, ml)) * spd, this.dungeon);
             }
 
             // Attack: lights, heavies on big targets, ranged sweet spot.
             const activeWpn = this.getActiveWeapon();
-            if (target) {
+            if (targetVisible && !waypointDistance) {
                 const d = Math.hypot(target.x - p.x, target.y - p.y);
                 if (d <= 58 && this.swingTime <= 0) {
                     const bigGame = (target.hp > 120 || target.isBoss || target.elite) && (p.stamina || 0) > 30;
@@ -2149,23 +2394,57 @@
             }
         }
 
-        triggerLevelUp() {
-            this.isPaused = true;
-            this.audio.playSfx('levelup');
+        _injectUpgradeButton() {
+            if (document.getElementById('btnRunUpgrade')) return;
+            const btn = document.createElement('button');
+            btn.id = 'btnRunUpgrade';
+            btn.type = 'button';
+            btn.setAttribute('aria-keyshortcuts', 'K');
+            btn.title = 'Open upgrades (K)';
+            btn.textContent = '⬆ Upgrade';
+            btn.style.cssText = 'position:fixed;top:16px;right:16px;z-index:90;padding:9px 14px;border-radius:8px;border:1px solid #d4af37;background:rgba(12,10,24,.92);color:#fff1b8;font:700 .78rem Orbitron,sans-serif;cursor:pointer;display:none;';
+            btn.addEventListener('click', () => this.triggerLevelUp());
+            document.getElementById('gameMain').appendChild(btn);
+            this.updateUpgradeButton();
+        }
 
+        updateUpgradeButton() {
+            const btn = document.getElementById('btnRunUpgrade');
+            if (!btn) return;
+            const pending = this.player?.pendingLevelUps || 0;
+            btn.style.display = this.player && !this.player.isDead ? 'block' : 'none';
+            btn.disabled = pending <= 0;
+            btn.style.opacity = pending > 0 ? '1' : '.58';
+            btn.textContent = pending > 0 ? `⬆ Upgrade (${pending}) [K]` : '⬆ Upgrade';
+        }
+
+        triggerLevelUp() {
+            if (!this.player || this.player.isDead || this.player.downed || this.isPaused ||
+                document.getElementById('gameMain').classList.contains('hidden') ||
+                (this.player.pendingLevelUps || 0) <= 0) return;
             const screen = document.getElementById('levelUpScreen');
             const grid = document.getElementById('perkCardsGrid');
             if (!screen || !grid) return;
-
-            // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
-            const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
-            if (pool.length === 0) {
+            this.isPaused = true;
+            this.audio.playSfx('levelup');
+            const resume = () => {
                 screen.classList.add('hidden');
                 this.isPaused = false;
+                this.updateUpgradeButton();
+                requestPointerLockSafely(this.container);
+            };
+            const dismiss = screen.querySelector('#btnDeferUpgrade');
+            dismiss.onclick = resume;
+
+            // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
+            const selected = window.LevelDecor.runUpgradeOffers(this.player, RoguelikePerks);
+            if (selected.length === 0) {
+                this.player.pendingLevelUps = 0;
+                screen.classList.add('hidden');
+                this.isPaused = false;
+                this.updateUpgradeButton();
                 return;
             }
-            const shuffled = [...pool].sort(() => 0.5 - Math.random());
-            const selected = shuffled.slice(0, 3);
 
             grid.innerHTML = selected.map(perk => `
                 <div class="perk-card" data-perk="${perk.id}">
@@ -2184,16 +2463,18 @@
                     const chosen = RoguelikePerks.find(p => p.id === perkId);
                     if (chosen) {
                         this.player.perks.push(chosen);
+                        this.player.runUpgradeOffers = [];
+                        this.player.pendingLevelUps = Math.max(0, this.player.pendingLevelUps - 1);
                         this.combatText.showBanner(`BOON ACQUIRED: ${chosen.name}`);
                     }
-                    screen.classList.add('hidden');
-                    this.isPaused = false;
-                    requestPointerLockSafely(this.container);
+                    resume();
+                    if ((this.player.pendingLevelUps || 0) > 0) this.combatText.showBanner('ANOTHER UPGRADE IS READY');
                 });
             });
 
             screen.classList.remove('hidden');
             exitPointerLockSafely();
+            window.LevelDecor.focusUpgradeDialog(screen, dismiss);
         }
 
         setControlMode(mode) {
@@ -2358,7 +2639,7 @@
             const pickupRange = 55;
             this.loot.forEach(l => {
                 const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
-                if (dist < this.player.radius + l.radius + pickupRange) {
+                if (dist < this.player.radius + l.radius + pickupRange && l.canReach(this.player, true)) {
                     if (l.type === 'potion') {
                         this.player.potions = Math.min(5, this.player.potions + 1);
                         this.audio.playSfx('potion');
@@ -2386,15 +2667,15 @@
                 }
             }
 
-            // Portal Descent check
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-            if (safespace && (!this.activeBoss || this.activeBoss.hp <= 0)) {
-                const sx = safespace.cx * 48 + 24;
-                const sy = safespace.cy * 48 + 24;
-                if (Math.hypot(this.player.x - sx, this.player.y - sy) < 45) {
+            // Stairs Downwards Descent check (turn-based)
+            const stairsRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+            if (stairsRoom && (!this.activeBoss || this.activeBoss.hp <= 0)) {
+                const sx = this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (stairsRoom.cx * 48 + 24);
+                const sy = this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (stairsRoom.cy * 48 + 24);
+                if (Math.hypot(this.player.x - sx, this.player.y - sy) < 46) {
                     this.floorIndex++;
                     this.buildDungeonLayer();
-                    this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
+                    this.combatText.showBanner(`⬇ DESCENDED STAIRS TO LAYER ${this.floorIndex}`);
                     this.audio.playSfx('spell', 1.3);
                     this.isTurnProcessing = false;
                     return;
@@ -2586,7 +2867,7 @@
                         if (e.isBoss) {
                             this.activeBoss = null;
                             this.audio.playSfx('levelup');
-                            this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
+                            this.combatText.showBanner('🔓 BOSS DEFEATED! THE STAIRS DOWN ARE UNSEALED!');
                             const bossBar = document.getElementById('bossBarContainer');
                             if (bossBar) bossBar.classList.add('hidden');
                         }
@@ -2755,6 +3036,11 @@
                     this.input.keys['KeyF'] = false;
                 }
 
+                if (this.aiSpectator && this.input) {
+                    for (const key of ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']) this.input.keys[key] = false;
+                    if (this.input.joystick) this.input.joystick.active = false;
+                    if (this.input.mouse) { this.input.mouse.click = false; this.input.mouse.fireDown = false; this.input.mouse.aiming = false; }
+                }
                 this.player.update(effectiveDt, this.input, this.physics, this.dungeon);
 
                 // Revive channel: hold E by a downed ally (3s). Costs
@@ -2864,7 +3150,7 @@
                         if (e.isBoss) {
                             this.activeBoss = null;
                             this.audio.playSfx('levelup');
-                            this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
+                            this.combatText.showBanner('🔓 BOSS DEFEATED! THE STAIRS DOWN ARE UNSEALED!');
                             const bossBar = document.getElementById('bossBarContainer');
                             if (bossBar) bossBar.classList.add('hidden');
                         }
@@ -2908,7 +3194,7 @@
                 this.loot.forEach(l => {
                     l.update(effectiveDt, this.player, pickupRange);
                     const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
-                    if (dist < this.player.radius + l.radius) {
+                    if (dist < this.player.radius + l.radius && l.canReach(this.player)) {
                         if (l.type === 'potion') {
                             this.player.potions = Math.min(5, this.player.potions + 1);
                             this.audio.playSfx('potion');
@@ -2924,15 +3210,15 @@
                 });
                 this.loot = this.loot.filter(l => !l.picked);
 
-                // Portal Descent check
-                const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-                if (safespace && (!this.activeBoss || this.activeBoss.hp <= 0)) {
-                    const sx = safespace.cx * 48 + 24;
-                    const sy = safespace.cy * 48 + 24;
-                    if (Math.hypot(this.player.x - sx, this.player.y - sy) < 45) {
+                // Stairs Downwards Descent check (realtime)
+                const stairsRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+                if (stairsRoom && (!this.activeBoss || this.activeBoss.hp <= 0)) {
+                    const sx = this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (stairsRoom.cx * 48 + 24);
+                    const sy = this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (stairsRoom.cy * 48 + 24);
+                    if (Math.hypot(this.player.x - sx, this.player.y - sy) < 46) {
                         this.floorIndex++;
                         this.buildDungeonLayer();
-                        this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
+                        this.combatText.showBanner(`⬇ DESCENDED STAIRS TO LAYER ${this.floorIndex}`);
                         this.audio.playSfx('spell', 1.3);
                     }
                 }
@@ -2942,11 +3228,15 @@
             // skipped in turn mode, so drive its time-based follow-ups here
             // with real dt (runs in every mode, gates inside).
             if (this.controlMode === 'turnbased' && this.player) {
-                // Camera height follows stairs instead of sticking.
+                // Camera height follows stairs instead of sticking; clamp upward immediately so we never dip below a raised floor.
                 if (typeof this.player.gy === 'number') {
-                    const fk = Math.min(1, dt * 8);
-                    this.player.yElevation += (this.player.gy - this.player.yElevation) * fk;
-                    if (Math.abs(this.player.yElevation - this.player.gy) < 0.5) this.player.yElevation = this.player.gy;
+                    if (this.player.yElevation < this.player.gy) {
+                        this.player.yElevation = this.player.gy;
+                    } else if (this.player.yElevation > this.player.gy) {
+                        const fk = Math.min(1, dt * 8);
+                        this.player.yElevation += (this.player.gy - this.player.yElevation) * fk;
+                        if (Math.abs(this.player.yElevation - this.player.gy) < 0.5) this.player.yElevation = this.player.gy;
+                    }
                 }
                 // Jump arc clock.
                 const tj = this.player.turnJump;
@@ -3208,8 +3498,47 @@
                 }
             } catch (_) {}
             if (window.LevelDecor && typeof window.LevelDecor.tick === 'function') {
-                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1); } catch (_) {}
+                const locked = this.activeBoss?.hp > 0;
+                if (this.exitPortal) this.exitPortal.visible = !locked;
+                if (this.stairsSeal) this.stairsSeal.visible = locked;
+                if (this.lockedExitMarker) this.lockedExitMarker.visible = locked;
+                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
             }
+            // Live multi-biome atmosphere transition as player moves between biome wings
+            try {
+                if (this.dungeon && this.dungeon.biomeMap && this.dungeon.biomes && this.player) {
+                    const gs = this.dungeon.gridSize;
+                    const ptx = Math.max(0, Math.min(gs - 1, Math.floor(this.player.x / 48)));
+                    const pty = Math.max(0, Math.min(gs - 1, Math.floor(this.player.y / 48)));
+                    const bIdx = this.dungeon.biomeMap[pty * gs + ptx] || 0;
+                    const biomeKey = this.dungeon.biomes[bIdx] || this.dungeon.theme;
+                    const bCfg = DungeonGenerator.getThemeConfig ? DungeonGenerator.getThemeConfig(biomeKey) : null;
+                    if (biomeKey && biomeKey !== this.currentBiome) {
+                        this.currentBiome = biomeKey;
+                        this.currentBiomeLabel = (bCfg && bCfg.label) || biomeKey;
+                        if (this.combatText && this.player) {
+                            this.combatText.spawnText(this.player.x, 30, this.player.y, `BIOME: ${this.currentBiomeLabel.toUpperCase()}`, 'block');
+                        }
+                    }
+                    if (bCfg && bCfg.atmosphere) {
+                        const lerpK = Math.min(1, dt * 2.5);
+                        if (this.scene.fog) {
+                            this._targetFogColor = this._targetFogColor || new THREE.Color();
+                            this._targetFogColor.setHex(bCfg.atmosphere.fogColor);
+                            this.scene.fog.color.lerp(this._targetFogColor, lerpK);
+                            this.scene.fog.density += (bCfg.atmosphere.fogDensity - this.scene.fog.density) * lerpK;
+                            if (this.scene.background && this.scene.background.lerp) {
+                                this.scene.background.lerp(this._targetFogColor, lerpK);
+                            }
+                        }
+                        if (this.ambientLight) {
+                            this._targetAmbColor = this._targetAmbColor || new THREE.Color();
+                            this._targetAmbColor.setHex(bCfg.atmosphere.ambientColor);
+                            this.ambientLight.color.lerp(this._targetAmbColor, lerpK);
+                        }
+                    }
+                }
+            } catch (_) {}
             // Hazard overlays breathe: lava/crystal/sparkite glow pulses.
             const tNow = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
             if (this.animOverlayMats && this.animOverlayMats.length) {
@@ -3225,6 +3554,7 @@
                 }
             }
             if (this.weaponLoot) this.weaponLoot.update(dt, this.player, this.scene);
+            this.updateNav(effectiveDt);
             if (this.aiSpectator) this.updateAiSpectator(effectiveDt);
             this.updateHUD();
             this.drawMinimap();
@@ -3234,13 +3564,13 @@
             const g = this.dungeon && this.dungeon.grid;
             if (!g || tx < 0 || ty < 0 || tx >= this.dungeon.gridSize || ty >= this.dungeon.gridSize) return false;
             const cell = g[tx][ty];
-            return cell !== 1 && cell !== 6;
+            return cell !== 1;
         }
 
         // BFS from the player over walkable tiles. Stops at the first tile
         // matching isTarget (nearest by navigable distance). Returns
         // { path: [{x, y}...], found: {x, y} | null }.
-        bfsRoute(isTarget, maxIter) {
+        bfsRoute(isTarget, maxIter, avoidHazards = true) {
             const size = this.dungeon.gridSize;
             const sx = Math.floor(this.player.x / 48);
             const sy = Math.floor(this.player.y / 48);
@@ -3252,6 +3582,8 @@
             let head = 0;
             let found = -1;
             const budget = maxIter || 4900;
+            const physics = window.GraveGainPhysicsController;
+            const dwarf = String(this.player.race || '').toLowerCase() === 'dwarf';
             let iter = 0;
             while (head < queue.length && iter++ < budget) {
                 const cur = queue[head++];
@@ -3268,12 +3600,16 @@
                     if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
                     const ni = ny * size + nx;
                     if (seen[ni] || !this.navTileWalkable(nx, ny)) continue;
+                    const tile = this.dungeon.grid[nx][ny];
+                    if (avoidHazards && (tile === 4 || (tile === 3 && !dwarf))) continue;
+                    if (!physics.stepReachable(this.dungeon, cx * 48 + 24, cy * 48 + 24,
+                        nx * 48 + 24, ny * 48 + 24)) continue;
                     seen[ni] = 1;
                     parent[ni] = cur;
                     queue.push(ni);
                 }
             }
-            if (found < 0) return { path: [], found: null };
+            if (found < 0) return avoidHazards ? this.bfsRoute(isTarget, maxIter, false) : { path: [], found: null };
             const path = [];
             let cur = found;
             while (cur >= 0 && path.length < 400) {
@@ -3296,35 +3632,18 @@
                 const by = Math.floor(boss.y / 48);
                 const r = this.bfsRoute((x, y) => x === bx && y === by);
                 this.navPath = r.path;
-                this.navTarget = { kind: 'boss', name: boss.name || 'BOSS', x: boss.x, y: boss.y, tile: r.found };
+                this.navTarget = { kind: 'boss', name: `${boss.name || 'WARDEN'} · UNSEAL STAIRS`, x: boss.x, y: boss.y, tile: r.found };
                 return;
             }
-            const enemies = (this.enemies || []).filter(e => e && e.hp > 0);
-            if (enemies.length) {
-                const set = new Set();
-                for (const e of enemies) set.add(Math.floor(e.y / 48) * this.dungeon.gridSize + Math.floor(e.x / 48));
-                const r = this.bfsRoute((x, y) => set.has(y * this.dungeon.gridSize + x));
-                if (r.found) {
-                    let best = null;
-                    let bestD = Infinity;
-                    for (const e of enemies) {
-                        const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-                        if (d < bestD) { bestD = d; best = e; }
-                    }
-                    this.navPath = r.path;
-                    this.navTarget = { kind: 'enemy', name: (best && (best.name || best.type)) || 'HOSTILE', x: best.x, y: best.y, tile: r.found };
-                    return;
-                }
-            }
-            const exitRoom = this.dungeon.rooms.find(room => room.type === 'safespace' || room.type === 'boss');
+            const exitRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(room => room.hasStairsDown || room.type === 'safespace' || room.type === 'boss');
             if (exitRoom) {
-                const ex = exitRoom.cx * 48 + 24;
-                const ey = exitRoom.cy * 48 + 24;
-                const tx = exitRoom.cx;
-                const ty = exitRoom.cy;
+                const ex = this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (exitRoom.cx * 48 + 24);
+                const ey = this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (exitRoom.cy * 48 + 24);
+                const tx = this.dungeon.stairsPos ? this.dungeon.stairsPos.tx : exitRoom.cx;
+                const ty = this.dungeon.stairsPos ? this.dungeon.stairsPos.ty : exitRoom.cy;
                 const r = this.bfsRoute((x, y) => x === tx && y === ty);
                 this.navPath = r.path;
-                this.navTarget = { kind: 'exit', name: 'DESCENT PORTAL', x: ex, y: ey, tile: r.found || { x: tx, y: ty } };
+                this.navTarget = { kind: 'stairs', name: 'STAIRS DOWN', x: ex, y: ey, tile: r.found || { x: tx, y: ty } };
                 return;
             }
             this.navPath = [];
@@ -3348,6 +3667,14 @@
             if (!this.dungeon || !this.player || this.player.isDead) {
                 if (this.navBeacon) this.navBeacon.visible = false;
                 return;
+            }
+            // Advance as soon as the player reaches a waypoint so the pilot,
+            // beacon, and auto-walk all use the next leg between searches.
+            while (this.navPath?.length > 1) {
+                const next = this.navPath[1];
+                const distance = Math.hypot(next.x * 48 + 24 - this.player.x, next.y * 48 + 24 - this.player.y);
+                if (distance > 7) break;
+                this.navPath.shift();
             }
             this.navTimer = (this.navTimer || 0) - dt;
             if (this.navTimer <= 0) {
@@ -3373,7 +3700,7 @@
                 }
             }
             // Auto-walk (realtime only, never overrides the player's own input).
-            if (this.autoNav && this.navTarget && this.controlMode === 'realtime') {
+            if (this.autoNav && !this.aiSpectator && this.navTarget && this.controlMode === 'realtime') {
                 const keys = this.input.keys || {};
                 const manual = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD ||
                     keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || keys.Space;
@@ -3413,33 +3740,61 @@
             // Draw rooms & corridors (fog-of-war: unvisited stays dark;
             // brighter quads sit on higher terraces).
             const seen = this.dungeon.visited;
-            for (let x = 0; x < this.dungeon.gridSize; x++) {
-                for (let y = 0; y < this.dungeon.gridSize; y++) {
-                    if (this.dungeon.grid[x][y] !== 1) {
-                        if (!seen || !seen[y * this.dungeon.gridSize + x]) continue;
-                        const lv = this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0;
-                        ctx.fillStyle = lv >= 2 ? '#5b7fa6' : (lv === 1 ? '#3b5878' : '#1e293b');
-                        const mx = (x * 48 + 24 - this.player.x) * scale;
-                        const my = (y * 48 + 24 - this.player.y) * scale;
-                        ctx.fillRect(mx - 4, my - 4, 8, 8);
-                    }
+            const size = this.dungeon.gridSize;
+            const tilePixels = 48 * scale;
+            const minX = Math.max(0, Math.floor((this.player.x - cx / scale) / 48));
+            const minY = Math.max(0, Math.floor((this.player.y - cy / scale) / 48));
+            const maxX = Math.min(size - 1, Math.floor((this.player.x + cx / scale) / 48));
+            const maxY = Math.min(size - 1, Math.floor((this.player.y + cy / scale) / 48));
+            const bMap = this.dungeon.biomeMap;
+            const biomes = this.dungeon.biomes;
+            for (let x = minX; x <= maxX; x++) {
+                for (let y = minY; y <= maxY; y++) {
+                    const index = y * size + x;
+                    const tile = this.dungeon.grid[x][y];
+                    if (tile === 1 || !seen?.[index]) continue;
+                    const tileBiome = (bMap && biomes) ? biomes[bMap[index] || 0] : null;
+                    ctx.fillStyle = window.LevelDecor.mapTileColor(tile, this.dungeon.heights?.[index] || 0, tileBiome);
+                    const mx = (x * 48 - this.player.x) * scale;
+                    const my = (y * 48 - this.player.y) * scale;
+                    ctx.fillRect(mx + 0.5, my + 0.5, tilePixels - 1, tilePixels - 1);
                 }
+            }
+
+            if ((this.autoNav || this.aiSpectator) && this.navPath?.length > 1) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (let i = 1; i < Math.min(this.navPath.length, 9); i++) {
+                    const tile = this.navPath[i];
+                    if (!seen?.[tile.y * size + tile.x]) break;
+                    ctx.lineTo((tile.x * 48 + 24 - this.player.x) * scale,
+                        (tile.y * 48 + 24 - this.player.y) * scale);
+                }
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 3]);
+                ctx.stroke();
+                ctx.setLineDash([]);
             }
 
             // Draw enemies
             ctx.fillStyle = '#ef4444';
             this.enemies.forEach(e => {
+                if (e.hp <= 0) return;
                 const ex = (e.x - this.player.x) * scale;
                 const ey = (e.y - this.player.y) * scale;
+                if (Math.abs(ex) > cx + 6 || Math.abs(ey) > cy + 6) return;
                 ctx.beginPath();
                 ctx.arc(ex, ey, e.isBoss ? 6 : 3, 0, Math.PI * 2);
                 ctx.fill();
             });
 
             const boss = this.activeBoss && this.activeBoss.hp > 0 ? this.activeBoss : null;
-            const exitRoom = this.dungeon.rooms.find(room => room.type === 'safespace' || room.type === 'boss');
+            const exitRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(room => room.hasStairsDown || room.type === 'safespace' || room.type === 'boss');
             const objective = boss || (exitRoom && { x: exitRoom.cx * 48 + 24, y: exitRoom.cy * 48 + 24 });
-            const label = boss ? 'BOSS · EXIT LOCKED' : objective ? 'DESCENT OPEN' : 'RADAR SCAN';
+            const stairsIdx = exitRoom ? (exitRoom.cy * size + exitRoom.cx) : -1;
+            const stairsSeen = !!(stairsIdx >= 0 && seen && seen[stairsIdx]);
+            const label = boss ? 'BOSS · STAIRS SEALED' : stairsSeen ? 'STAIRS DOWN FOUND' : 'FIND STAIRS DOWN';
             if (this.minimapLabel && this.minimapLabel.textContent !== label) this.minimapLabel.textContent = label;
 
             if (objective) {
@@ -3494,6 +3849,7 @@
         }
 
         updateHUD() {
+            this.updateUpgradeButton();
             if (!this.player) return;
 
             document.getElementById('hudHpBar').style.width = `${Math.max(0, (this.player.hp / this.player.maxHp) * 100)}%`;
@@ -3665,14 +4021,16 @@
                 ctx.fillStyle = 'rgba(0,0,0,0.6)';
                 ctx.fillRect(0, 0, 640, 640);
                 const seen = this.dungeon.visited;
+                const bMap = this.dungeon.biomeMap;
+                const biomes = this.dungeon.biomes;
                 for (let x = 0; x < gs; x++) {
                     for (let y = 0; y < gs; y++) {
                         if (this.dungeon.grid[x][y] === 1) continue;
                         const idx = y * gs + x;
                         const lv = this.dungeon.heights ? (this.dungeon.heights[idx] || 0) : 0;
                         const lit = seen && seen[idx];
-                        ctx.fillStyle = !lit ? '#0b0f16'
-                            : lv >= 2 ? '#5b7fa6' : (lv === 1 ? '#3b5878' : '#26406b');
+                        const tileBiome = (bMap && biomes) ? biomes[bMap[idx] || 0] : null;
+                        ctx.fillStyle = lit ? window.LevelDecor.mapTileColor(this.dungeon.grid[x][y], lv, tileBiome) : '#0b0f16';
                         const px = x * 48 * s, py = y * 48 * s, w = 48 * s;
                         ctx.fillRect(px + 0.5, py + 0.5, Math.max(1, w - 1), Math.max(1, w - 1));
                     }
@@ -3698,22 +4056,23 @@
                     ctx.stroke();
                     ctx.setLineDash([]);
                 }
-                // Exit portal
-                const exitRoom = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                // Stairs Downwards marker
+                const exitRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+                const exitLocked = this.activeBoss?.hp > 0;
+                const exitKey = document.getElementById('dungeonMapExitKey');
+                if (exitKey) exitKey.textContent = exitLocked ? '🔒 Stairs Sealed (Defeat Boss)' : '⬇ Stairs Down';
                 if (exitRoom) {
                     const ex = (exitRoom.cx * 48 + 24) * s, ey = (exitRoom.cy * 48 + 24) * s;
-                    ctx.fillStyle = '#22d3ee';
-                    ctx.shadowColor = '#22d3ee';
-                    ctx.shadowBlur = 16;
-                    const d = 7;
-                    ctx.beginPath();
-                    ctx.moveTo(ex, ey - d);
-                    ctx.lineTo(ex + d, ey);
-                    ctx.lineTo(ex, ey + d);
-                    ctx.lineTo(ex - d, ey);
-                    ctx.closePath();
-                    ctx.fill();
+                    const exitColor = exitLocked ? '#f97373' : '#22d3ee';
+                    ctx.fillStyle = exitColor;
+                    ctx.shadowColor = exitColor;
+                    ctx.shadowBlur = 14;
+                    ctx.fillRect(ex - 7, ey - 7, 14, 14);
                     ctx.shadowBlur = 0;
+                    ctx.fillStyle = '#0f172a';
+                    for (let step = 0; step < 3; step++) {
+                        ctx.fillRect(ex - 5 + step * 3, ey - 4 + step * 3, 10 - step * 3, 2);
+                    }
                 }
                 // Loot
                 this.loot.forEach(l => {
@@ -4549,10 +4908,10 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-        if (!window.THREE) {
+        if (!window.THREE || !window.GraveGainBabylon) {
             const msg = document.createElement('div');
             msg.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#04030a;color:#f5e6c8;font-family:sans-serif;font-size:1rem;text-align:center;padding:2rem;z-index:9999;';
-            msg.textContent = 'GraveGain3D could not load the Three.js 3D library (both CDN sources unreachable). Check your connection and reload.';
+            msg.textContent = 'GraveGain3D could not load its 3D libraries. Reload the game to try again.';
             document.body.appendChild(msg);
             return;
         }

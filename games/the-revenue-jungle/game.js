@@ -12,6 +12,7 @@
     ];
 
     const PLAYER_X = -3.8;
+    const INTRO_DURATION = 1.15;
     const BASE_SPEED = 0.195;
     const MAX_SPEED = 0.45;
     const GRAVITY = -0.0142;
@@ -65,6 +66,12 @@
     let jumpHeld = false;
     let landSquash = 0;
     let wasAirborne = false;
+    let introActive = false;
+    let introTime = 0;
+    let introStartX = -9.5;
+    let currentPlayerX = PLAYER_X;
+    let introGoTimer = 0;
+    let introDustTimer = 0;
 
     let spawnTimer = 0;
     let coinTimer = 0;
@@ -74,7 +81,7 @@
     let shared = null;
 
     let elScore, elRev, elCombo, elShield, elBest, elStatus, elMute;
-    let elStart, elPause, elOver, elFinalScore, elFinalRev;
+    let elStart, elPause, elOver, elFinalScore, elFinalRev, elRaceBanner, elMobileControls;
 
     function loadSaved() {
         try {
@@ -266,8 +273,10 @@
 
         shared = {
             textures: { barkTex: barkTex, dirtTex: dirtTex, mossTex: mossTex, leafTex: leafTex },
-            groundGeo: new THREE.BoxGeometry(40, 1.35, 5.6),
+            groundGeo: new THREE.BoxGeometry(40, 20, 5.6),
             groundMat: new THREE.MeshStandardMaterial({ color: 0x2a1a10, map: dirtTex, roughness: 0.96, metalness: 0.02 }),
+            strataGeo: new THREE.BoxGeometry(40, 0.9, 0.14),
+            strataMat: new THREE.MeshStandardMaterial({ color: 0x1b1008, roughness: 0.98 }),
             pathGeo: new THREE.BoxGeometry(40, 0.14, 2.35),
             pathMat: new THREE.MeshStandardMaterial({ color: 0x8b5e3c, map: dirtTex, roughness: 0.88, metalness: 0.03 }),
             pathEdgeGeo: new THREE.BoxGeometry(40, 0.1, 0.35),
@@ -501,7 +510,7 @@
         const floor = new THREE.Group();
 
         const ground = new THREE.Mesh(res.groundGeo, res.groundMat);
-        ground.position.y = -0.68;
+        ground.position.y = -10.005;
         ground.receiveShadow = true;
         floor.add(ground);
 
@@ -577,12 +586,51 @@
             }
         }
 
-        // Far silhouette canopy
+        // Far silhouette canopy + upper/cliff vertical depth for tall viewports
         for (let f = 0; f < 5; f++) {
             const far = new THREE.Mesh(res.farTreeGeo, res.farTreeMat);
-            far.position.set(-15 + f * 8 + Math.random() * 2, 2.8, -11 - Math.random() * 3);
-            far.scale.set(1.2 + Math.random() * 0.8, 1 + Math.random() * 0.6, 1);
+            far.position.set(-15 + f * 8 + Math.random() * 2, 3.8 + Math.random() * 1.6, -10.5 - Math.random() * 2.5);
+            far.scale.set(1.35 + Math.random() * 0.8, 1.35 + Math.random() * 0.75, 1);
             floor.add(far);
+        }
+
+        // Layered dark-earth cliff strata bands for tall portrait depth
+        const strataUpper = new THREE.Mesh(res.strataGeo, res.strataMat);
+        strataUpper.position.set(0, -2.2, 2.81);
+        const strataLower = new THREE.Mesh(res.strataGeo, res.strataMat);
+        strataLower.position.set(0, -5.4, 2.81);
+        strataLower.scale.y = 1.45;
+        floor.add(strataUpper, strataLower);
+
+        // Rooted moss/vine clusters anchored directly under the front curb + embedded cliff rocks/mushrooms
+        for (let c = 0; c < 8; c++) {
+            const cx = -17 + c * 4.8 + (Math.random() - 0.5) * 1.4;
+            const sy = 0.25 + Math.random() * 0.3;
+            const cliffVine = new THREE.Mesh(res.vineHangGeo, res.vineHangMat);
+            cliffVine.position.set(cx, -0.08 - 1.4 * sy, 2.83);
+            cliffVine.scale.set(1.25, sy, 1.1);
+            cliffVine.rotation.z = (Math.random() - 0.5) * 0.14;
+            floor.add(cliffVine);
+
+            if (c % 2 === 0) {
+                const cliffRock = new THREE.Mesh(res.rockGeo, res.rockMat);
+                cliffRock.position.set(cx + 1.1, -0.85 - Math.random() * 0.9, 2.84);
+                cliffRock.scale.set(0.85 + Math.random() * 0.5, 0.55 + Math.random() * 0.35, 0.55);
+                cliffRock.rotation.set(Math.random(), Math.random(), Math.random());
+                floor.add(cliffRock);
+            } else {
+                const cliffMush = new THREE.Group();
+                const stem = new THREE.Mesh(res.mushStemGeo, res.mushStemMat);
+                stem.position.y = 0.14;
+                const cap = new THREE.Mesh(res.mushCapGeo, c % 4 === 1 ? res.mushCapMat : res.mushCapAltMat);
+                cap.position.y = 0.3;
+                cap.scale.set(1.2, 0.7, 1.2);
+                cliffMush.add(stem, cap);
+                cliffMush.position.set(cx + 0.7, -0.8 - Math.random() * 0.85, 2.84);
+                cliffMush.rotation.x = 0.28;
+                cliffMush.scale.setScalar(0.85 + Math.random() * 0.4);
+                floor.add(cliffMush);
+            }
         }
 
         // Scattered ground leaves
@@ -668,6 +716,48 @@
         }
     }
 
+    function getCameraFraming(aspect) {
+        const safeAspect = Math.max(0.38, aspect || 1.77);
+        if (safeAspect >= 1.25) {
+            return { fov: 54, camX: 1.35, camY: 3.85, camZ: 11.2, lookX: 1.7, lookY: 1.35 };
+        }
+        const t = Math.max(0, Math.min(1, (1.25 - safeAspect) / 0.8));
+        const fov = 54 + 6 * t;
+        const halfW = 5.6 + 2.0 * (1 - t);
+        const camX = 1.35 + (-0.95 - 1.35) * t;
+        const lookX = 1.7 + (-0.85 - 1.7) * t;
+        const halfFovRad = (fov * Math.PI) / 360;
+        const rawZ = halfW / (Math.tan(halfFovRad) * safeAspect);
+        const camZ = Math.max(11.2, Math.min(23.5, rawZ));
+        const camY = 3.85 + 0.65 * t;
+        const lookY = 1.35 - 0.2 * t;
+        return { fov: fov, camX: camX, camY: camY, camZ: camZ, lookX: lookX, lookY: lookY };
+    }
+
+    function applyCameraFraming(immediate) {
+        if (!camera) return;
+        const framing = getCameraFraming(camera.aspect);
+        if (camera.fov !== framing.fov) {
+            camera.fov = framing.fov;
+            camera.updateProjectionMatrix();
+        }
+        if (scene && scene.fog) {
+            scene.fog.density = 0.022 * (11.2 / framing.camZ);
+        }
+        if (immediate) {
+            camera.position.set(framing.camX, framing.camY, framing.camZ);
+            camera.lookAt(framing.lookX, framing.lookY, 0);
+        }
+    }
+
+    function getLeftVisibleX() {
+        const aspect = camera ? camera.aspect : 1.77;
+        const framing = getCameraFraming(aspect);
+        const fov = camera ? camera.fov : framing.fov;
+        const halfFovRad = (fov * Math.PI) / 360;
+        return framing.lookX - framing.camZ * Math.tan(halfFovRad) * Math.max(0.38, aspect);
+    }
+
     function initScene() {
         canvas = document.getElementById('TEMPLATE-4weird-gameCanvas');
         const frame = canvas.parentElement;
@@ -679,8 +769,7 @@
         scene.fog = new THREE.FogExp2(ZONES[0].fog, 0.022);
 
         camera = new THREE.PerspectiveCamera(54, w / h, 0.1, 120);
-        camera.position.set(1.35, 3.85, 11.2);
-        camera.lookAt(1.6, 1.45, 0);
+        applyCameraFraming(true);
 
         renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -772,9 +861,18 @@
             renderer.setSize(w, h, false);
         }
         const aspect = w / h;
-        if (camera.aspect !== aspect) {
+        const framing = getCameraFraming(aspect);
+        if (camera.aspect !== aspect || camera.fov !== framing.fov) {
             camera.aspect = aspect;
+            camera.fov = framing.fov;
             camera.updateProjectionMatrix();
+        }
+        if (scene && scene.fog) {
+            scene.fog.density = 0.022 * (11.2 / framing.camZ);
+        }
+        if (!isPlaying || isPaused) {
+            camera.position.set(framing.camX, framing.camY, framing.camZ);
+            camera.lookAt(framing.lookX, framing.lookY, 0);
         }
     }
 
@@ -913,6 +1011,24 @@
         if (elStatus) elStatus.textContent = text;
     }
 
+    function showRaceBanner(text) {
+        if (!elRaceBanner) return;
+        elRaceBanner.textContent = text;
+        elRaceBanner.classList.remove('hidden');
+        // Restart pop animation cleanly on text change (GET READY! -> GO!)
+        elRaceBanner.style.animation = 'none';
+        void elRaceBanner.offsetWidth;
+        elRaceBanner.style.animation = '';
+    }
+
+    function hideRaceBanner() {
+        if (elRaceBanner) elRaceBanner.classList.add('hidden');
+    }
+
+    function setMobileControlsVisible(show) {
+        if (elMobileControls) elMobileControls.classList.toggle('hidden', !show);
+    }
+
     let previousScore, previousRevenue, previousCombo, previousShields, previousBest;
     function updateHud() {
         const displayScore = Math.floor(score);
@@ -951,6 +1067,12 @@
 
     function tryJump() {
         if (!isPlaying || isPaused) return;
+        if (introActive) {
+            if (introTime >= INTRO_DURATION * 0.78) {
+                jumpBufferTimer = JUMP_BUFFER_MS;
+            }
+            return;
+        }
         ensureAudio();
         duckHold = false;
         isDucking = false;
@@ -971,6 +1093,10 @@
     }
 
     function setDuck(active) {
+        if (introActive) {
+            duckHold = false;
+            return;
+        }
         duckHold = Boolean(active);
         if (!isPlaying || isPaused) return;
         if (active) {
@@ -1025,17 +1151,24 @@
         landSquash = 0;
         wasAirborne = false;
 
+        introStartX = Math.min(PLAYER_X - 4.8, getLeftVisibleX() - 1.6);
+        introActive = true;
+        introTime = 0;
+        introGoTimer = 0;
+        introDustTimer = 0;
+        currentPlayerX = introStartX;
+
         spawnTimer = 1.35;
         coinTimer = 0.45;
 
-        playerGroup.position.set(PLAYER_X, 0, 0);
+        playerGroup.position.set(currentPlayerX, 0, 0);
         playerGroup.scale.set(1, 1, 1);
         playerGroup.rotation.set(0, 0, 0);
         shieldBubble.visible = false;
         shieldGlow.visible = false;
 
         applyZoneColors(ZONES[0], 1);
-        setFeed(ZONES[0].name + ' · Double-Jump & Slide Ready');
+        setFeed('Twin explorers sprinting onto the trail...');
         updateHud();
     }
 
@@ -1065,12 +1198,15 @@
         if (elStart) elStart.classList.add('hidden');
         if (elPause) elPause.classList.add('hidden');
         if (elOver) elOver.classList.add('hidden');
+        setMobileControlsVisible(true);
+        showRaceBanner('GET READY!');
         lastTime = performance.now();
     }
 
     function pauseGame() {
         if (!isPlaying || isPaused) return;
         isPaused = true;
+        setMobileControlsVisible(false);
         if (elPause) elPause.classList.remove('hidden');
     }
 
@@ -1079,6 +1215,7 @@
         ensureAudio();
         isPaused = false;
         if (elPause) elPause.classList.add('hidden');
+        setMobileControlsVisible(true);
         lastTime = performance.now();
     }
 
@@ -1089,6 +1226,9 @@
     function endGame() {
         isPlaying = false;
         isPaused = false;
+        introActive = false;
+        hideRaceBanner();
+        setMobileControlsVisible(false);
         sfxCrash();
         saveBest();
         if (elFinalScore) elFinalScore.textContent = String(Math.floor(score));
@@ -1157,10 +1297,108 @@
         }
     }
 
+    function updateCameraRig(framing, speedPull, yOffset, shakeX, shakeY, lookLead) {
+        const camTargetY = framing.camY + yOffset * 0.22;
+        const camTargetZ = framing.camZ - speedPull;
+        camera.position.x = framing.camX + shakeX;
+        camera.position.y += (camTargetY + shakeY - camera.position.y) * 0.12;
+        camera.position.z += (camTargetZ - camera.position.z) * 0.08;
+        camera.lookAt(framing.lookX + lookLead, framing.lookY + yOffset * 0.15, 0);
+    }
+
     function stepSimulation(dt) {
         const scale = Math.min(dt / 16.6667, 2.5);
         const dtSec = dt / 1000;
+        const framing = getCameraFraming(camera.aspect);
 
+        if (introActive) {
+            introTime += dtSec;
+            const p = Math.min(1, introTime / INTRO_DURATION);
+            const ease = 1 - Math.pow(1 - p, 2.5);
+            currentPlayerX = introStartX + (PLAYER_X - introStartX) * ease;
+            const hopY = (p > 0.42 && p < 0.84) ? Math.sin(((p - 0.42) / 0.42) * Math.PI) * 0.42 : 0;
+
+            updateAtmosphere(scale, dtSec);
+            const idleStep = BASE_SPEED * 0.18 * scale;
+            for (let i = 0; i < floorSegments.length; i++) {
+                const seg = floorSegments[i];
+                seg.position.x -= idleStep;
+                if (seg.position.x < -56) seg.position.x += 120;
+            }
+
+            runCycle += dtSec * 15;
+            for (let c = 0; c < catPair.length; c++) {
+                const cat = catPair[c];
+                const phase = runCycle + c * 1.45;
+                cat.tail.rotation.z = 0.45 + Math.sin(phase * 1.2) * 0.35;
+                cat.tail.rotation.y = Math.sin(phase * 0.8) * 0.2;
+                if (cat.head) cat.head.rotation.z = Math.sin(phase * 0.6) * 0.05;
+                if (hopY > 0.08) {
+                    for (let l = 0; l < 4; l++) cat.legs[l].rotation.z = 0.45;
+                } else {
+                    cat.legs[0].rotation.z = Math.sin(phase) * 0.8;
+                    cat.legs[1].rotation.z = -Math.sin(phase) * 0.8;
+                    cat.legs[2].rotation.z = -Math.sin(phase) * 0.8;
+                    cat.legs[3].rotation.z = Math.sin(phase) * 0.8;
+                }
+            }
+
+            playerGroup.position.set(currentPlayerX, hopY, 0);
+            playerGroup.scale.set(1, 1, 1);
+            playerGroup.rotation.set(0, 0, -0.07 * (1 - p));
+
+            introDustTimer -= dtSec;
+            if (introDustTimer <= 0 && hopY < 0.08) {
+                spawnParticles(currentPlayerX - 0.45, 0.1, 0, 0xa3e635, 3, { vy: 0.14, spark: true });
+                introDustTimer = 0.09;
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i];
+                pt.mesh.position.x += pt.vx * scale;
+                pt.mesh.position.y += pt.vy * scale;
+                pt.mesh.position.z += pt.vz * scale;
+                pt.vy -= 0.009 * scale;
+                pt.life -= scale;
+                if (pt.fade && pt.mesh.material && pt.mesh.material.opacity !== undefined) {
+                    pt.mesh.material.opacity = Math.max(0, pt.life / 30);
+                }
+                pt.mesh.scale.setScalar(Math.max(0.15, pt.life / 28));
+                if (pt.life <= 0) {
+                    scene.remove(pt.mesh);
+                    particles.splice(i, 1);
+                }
+            }
+
+            updateCameraRig(framing, 0, hopY, 0, 0, 0);
+            updateHud();
+
+            if (p >= 1) {
+                introActive = false;
+                currentPlayerX = PLAYER_X;
+                playerGroup.position.set(PLAYER_X, 0, 0);
+                playerGroup.rotation.set(0, 0, 0);
+                playTone(440, 660, 0.12, 'triangle', 0.08);
+                playTone(660, 880, 0.16, 'sine', 0.08);
+                spawnParticles(PLAYER_X - 0.35, 0.35, 0, 0x4ade80, 14, { spread: 0.9, vy: 0.22, spark: true });
+                showRaceBanner('GO!');
+                introGoTimer = 0.65;
+                spawnTimer = 0.95;
+                coinTimer = 0.3;
+                setFeed(ZONES[0].name + ' · GO! Double-Jump & Slide');
+                if (jumpBufferTimer > 0) {
+                    doJump(false);
+                }
+            }
+            return;
+        }
+
+        if (introGoTimer > 0) {
+            introGoTimer = Math.max(0, introGoTimer - dtSec);
+            if (introGoTimer <= 0) hideRaceBanner();
+        }
+
+        playerGroup.position.x = PLAYER_X;
         speed = Math.min(MAX_SPEED, BASE_SPEED + distanceMeters * 0.000185);
         const moveStep = speed * scale;
 
@@ -1424,12 +1662,7 @@
 
         const shakeX = shakeTimer > 0 ? (Math.random() - 0.5) * 0.32 : 0;
         const shakeY = shakeTimer > 0 ? (Math.random() - 0.5) * 0.24 : 0;
-        const camTargetY = 3.85 + playerY * 0.22;
-        const camTargetZ = 11.2 - Math.min(0.8, speed * 1.2);
-        camera.position.x = 1.35 + shakeX;
-        camera.position.y += (camTargetY + shakeY - camera.position.y) * 0.12;
-        camera.position.z += (camTargetZ - camera.position.z) * 0.08;
-        camera.lookAt(1.7 + speed * 0.5, 1.35 + playerY * 0.15, 0);
+        updateCameraRig(framing, Math.min(0.8, speed * 1.2), playerY, shakeX, shakeY, speed * 0.5);
 
         updateHud();
     }
@@ -1449,7 +1682,11 @@
             }
             updateAtmosphere(1, dt / 1000);
             if (renderer && scene && camera) {
-                camera.lookAt(1.6, 1.45, 0);
+                const framing = getCameraFraming(camera.aspect);
+                camera.position.x += (framing.camX - camera.position.x) * 0.12;
+                camera.position.y += (framing.camY - camera.position.y) * 0.12;
+                camera.position.z += (framing.camZ - camera.position.z) * 0.12;
+                camera.lookAt(framing.lookX, framing.lookY, 0);
             }
         }
 
@@ -1489,8 +1726,12 @@
         if (btnJump) {
             btnJump.addEventListener('pointerdown', function (e) {
                 e.preventDefault();
+                jumpHeld = true;
                 jump();
             });
+            btnJump.addEventListener('pointerup', function () { jumpHeld = false; });
+            btnJump.addEventListener('pointercancel', function () { jumpHeld = false; });
+            btnJump.addEventListener('pointerleave', function () { jumpHeld = false; });
         }
         if (btnDuck) {
             btnDuck.addEventListener('pointerdown', function (e) {
@@ -1499,11 +1740,44 @@
             });
             btnDuck.addEventListener('pointerup', function () { setDuck(false); });
             btnDuck.addEventListener('pointercancel', function () { setDuck(false); });
+            btnDuck.addEventListener('pointerleave', function () { setDuck(false); });
         }
 
-        canvas.addEventListener('pointerdown', function () {
-            if (isPlaying && !isPaused) jump();
+        let canvasPointerId = null;
+        let canvasStartY = 0;
+        let canvasSwipeDone = false;
+        canvas.addEventListener('pointerdown', function (e) {
+            if (!isPlaying || isPaused) return;
+            if (e.pointerType === 'mouse') {
+                jumpHeld = true;
+                jump();
+                return;
+            }
+            canvasPointerId = e.pointerId;
+            canvasStartY = e.clientY;
+            canvasSwipeDone = false;
         });
+        canvas.addEventListener('pointermove', function (e) {
+            if (!isPlaying || isPaused) return;
+            if (e.pointerId !== canvasPointerId || canvasSwipeDone) return;
+            if (e.clientY - canvasStartY >= 28) {
+                canvasSwipeDone = true;
+                jumpHeld = false;
+                setDuck(true);
+            }
+        });
+        function finishCanvasPointer(e) {
+            if (e.pointerId !== canvasPointerId) return;
+            if (!canvasSwipeDone && isPlaying && !isPaused) {
+                jump();
+            } else if (canvasSwipeDone) {
+                setDuck(false);
+            }
+            canvasPointerId = null;
+            canvasSwipeDone = false;
+        }
+        canvas.addEventListener('pointerup', finishCanvasPointer);
+        canvas.addEventListener('pointercancel', finishCanvasPointer);
 
         window.addEventListener('keydown', function (e) {
             const key = e.code || e.key;
@@ -1547,6 +1821,15 @@
         });
 
         window.addEventListener('resize', onWindowResize);
+        window.addEventListener('orientationchange', function () {
+            setTimeout(onWindowResize, 80);
+        });
+        if (typeof ResizeObserver === 'function' && canvas && canvas.parentElement) {
+            try {
+                const ro = new ResizeObserver(onWindowResize);
+                ro.observe(canvas.parentElement);
+            } catch (_err) { /* ignore */ }
+        }
     }
 
     function init() {
@@ -1562,6 +1845,8 @@
         elOver = document.getElementById('TEMPLATE-4weird-game-over-screen');
         elFinalScore = document.getElementById('final-score-val');
         elFinalRev = document.getElementById('final-rev-val');
+        elRaceBanner = document.getElementById('jungle-race-banner');
+        elMobileControls = document.getElementById('mobile-controls');
 
         loadSaved();
         updateMuteLabel();

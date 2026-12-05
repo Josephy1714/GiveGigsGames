@@ -11,6 +11,7 @@ function collectSaveData() {
         endlessMode,
         campaignWon,
         quickStockMode,
+        showMealReactions,
         inventory: Object.assign({}, inventory),
         inventoryLots: JSON.parse(JSON.stringify(inventoryLots)),
         countries: JSON.parse(JSON.stringify(countries)),
@@ -71,6 +72,7 @@ function restoreSaveData(data) {
             family: c.family,
             hunger: Array.isArray(c.hunger) ? c.hunger : c.family.map(() => 100),
             sick: Array.isArray(c.sick) ? c.sick : c.family.map(() => false),
+            mealReactions: Array.isArray(c.mealReactions) ? c.mealReactions : c.family.map(() => null),
             nutrition: Array.isArray(c.nutrition) ? c.nutrition : c.family.map(() => [20, 20, 20])
         };
     });
@@ -84,6 +86,9 @@ function restoreSaveData(data) {
     endlessMode = !!data.endlessMode;
     campaignWon = !!data.campaignWon;
     quickStockMode = data.quickStockMode !== false;
+    showMealReactions = data.showMealReactions !== false;
+    const mealReactionsToggle = document.getElementById('showMealReactions');
+    if (mealReactionsToggle) mealReactionsToggle.checked = showMealReactions;
     inventory = nextInventory;
     countries = nextCountries;
     resetDailyModifiers();

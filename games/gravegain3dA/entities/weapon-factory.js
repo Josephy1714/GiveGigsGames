@@ -188,6 +188,33 @@
             const arch = weaponData?.archetype || 'katana';
             const emissiveInt = weaponData?.rarity === 'legendary' ? 0.55 : (weaponData?.rarity === 'epic' ? 0.35 : 0.18);
 
+            const finish = () => {
+                addRuneStud(mainHand, rarityHex, 0, -0.6, 0.8, 0.4);
+                mainHand.position.set(2.8, -2.8, -6.5);
+                mainHand.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
+                group.add(mainHand);
+                group.mainHand = mainHand;
+                return group;
+            };
+            const entry = window.GGG_MODEL_CATALOG?.find(model => model.id === `gg3d-wpn-${arch}`);
+            if (entry) {
+                try {
+                    const model = entry.build(THREE);
+                    const ranged = arch === 'railgun' || arch === 'crossbow';
+                    if (ranged) model.rotation.y = Math.PI / 2;
+                    const bounds = new THREE.Box3().setFromObject(model);
+                    const size = bounds.getSize(new THREE.Vector3());
+                    const longest = Math.max(size.x, size.y, size.z);
+                    if (longest > 0 && Number.isFinite(longest)) {
+                        const length = arch === 'dagger' || arch === 'wand' ? 9 : ranged ? 12 : 17;
+                        model.scale.setScalar(length / longest);
+                        if (!ranged) model.position.y = -bounds.min.y * model.scale.y - 3;
+                        mainHand.add(model);
+                        return finish();
+                    }
+                } catch (_) { /* use the built-in mesh when the catalog model cannot load */ }
+            }
+
             const metalMat = new THREE.MeshStandardMaterial({ color: tint, metalness: 0.85, roughness: 0.22, emissive: rarityHex, emissiveIntensity: emissiveInt });
             const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
             const glowMat = new THREE.MeshStandardMaterial({ color: rarityHex, emissive: rarityHex, emissiveIntensity: 0.85, roughness: 0.15 });
@@ -321,13 +348,7 @@
                 haloTrim.rotation.x = Math.PI / 2.2;
                 mainHand.add(haloTrim);
             }
-            addRuneStud(mainHand, rarityHex, 0, -0.6, 0.8, 0.4);
-
-            mainHand.position.set(2.8, -2.8, -6.5);
-            mainHand.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
-            group.add(mainHand);
-            group.mainHand = mainHand;
-            return group;
+            return finish();
         }
     }
 

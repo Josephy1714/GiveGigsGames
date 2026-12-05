@@ -1,396 +1,440 @@
+/* GraveGain2DA Native Babylon.js Combat VFX & Reticle HUD Overlay
+ * Features:
+ * - 3D Babylon sparks & shockwave rings (damage, kill, perfect-block, muzzle flashes, dash rings)
+ * - 2D canvas overlay (#gg-combat-vfx-overlay):
+ *   - Projected 3D->2D railgun beams & jagged chain-lightning streaks via BABYLON.Vector3.Project
+ *   - Twin-stick precision reticle + circular ammo arc + active reload sweetspot bar
+ *   - Hitmarkers (normal / crit / kill), damage / overdrive / graze vignettes
+ *   - Projected floating damage numbers (crit, execution, healing, block, dodge)
+ */
 (function (root) {
     'use strict';
+    var renderNs = (root.GraveGainRender = root.GraveGainRender || {});
 
-    var renderNs = root.GraveGainRender = root.GraveGainRender || {};
-
-    function CombatVfx(opts) {
-        opts = opts || {};
-        this.scene = opts.scene || null;
-        this.camera = opts.camera || null;
-        this.bus = opts.bus || root.EngineBus || null;
-        this.cameraRig = opts.cameraRig || null;
-        this.getPlayer = typeof opts.getPlayer === 'function' ? opts.getPlayer : function () { return null; };
-
-        this.particles = [];
-        this.rings = [];
-        this.floatingTexts = [];
-        this.hitmarkerTimer = 0;
-        this.hitmarkerColor = '#ffffff';
-        this.hitmarkerScale = 1.0;
-        this.vignetteTimer = 0;
-        this.vignetteColor = '220, 38, 38';
-        this.vignetteAlpha = 0;
-
-        this._unsubs = [];
-        this._canvas = null;
-        this._ctx = null;
-        this._boxGeo = null;
-        this._ringGeo = null;
-
-        if (typeof THREE !== 'undefined' && this.scene) {
-            this._boxGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-            this._ringGeo = new THREE.RingGeometry(0.25, 0.42, 20);
-        }
-
-        this._initOverlay();
-        this._bindEvents();
+    function hexColor3(B, h) {
+        return new B.Color3(((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255);
     }
 
-    CombatVfx.prototype._initOverlay = function () {
-        if (typeof document === 'undefined') return;
-        var existing = document.getElementById('gg-combat-vfx-overlay');
-        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    function hexToCss(hex) {
+        if (typeof hex === 'string') return hex;
+        var h = (hex || 0xfbbf24) >>> 0;
+        return '#' + ('000000' + h.toString(16)).slice(-6);
+    }
 
-        var canvas = document.createElement('canvas');
-        canvas.id = 'gg-combat-vfx-overlay';
-        canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:25;';
-        document.body.appendChild(canvas);
-        this._canvas = canvas;
-        this._ctx = canvas.getContext('2d');
-        this._resizeOverlay();
+    var CombatVfx = {
+        create: function (opts) {
+            opts = opts || {};
+            var B = root.BABYLON;
+            var scene = opts.scene || null;
+            var camera = opts.camera || null;
+            var container = opts.container || null;
+            var bus = opts.bus || null;
+            var cameraRig = opts.cameraRig || null;
+            var getPlayer = opts.getPlayer || function () { return null; };
+            var getInputState = opts.getInputState || function () { return {}; };
+            var getWeaponState = opts.getWeaponState || function () { return null; };
 
-        var self = this;
-        this._onResize = function () { self._resizeOverlay(); };
-        root.addEventListener('resize', this._onResize);
-    };
+            var particles = [];
+            var rings = [];
+            var beams = [];
+            var chains = [];
+            var floatTexts = [];
+            var hitmarkerTimer = 0;
+            var hitmarkerColor = '#ffffff';
+            var damageFlash = 0;
+            var grazeFlash = 0;
+            var unsubs = [];
 
-    CombatVfx.prototype._resizeOverlay = function () {
-        if (!this._canvas) return;
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        this._canvas.width = Math.floor(window.innerWidth * dpr);
-        this._canvas.height = Math.floor(window.innerHeight * dpr);
-        if (this._ctx) {
-            this._ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        }
-    };
-
-    CombatVfx.prototype._bindEvents = function () {
-        if (!this.bus || typeof this.bus.on !== 'function') return;
-        var self = this;
-
-        this._unsubs.push(this.bus.on('combat:damage', function (hit) {
-            self.onDamage(hit);
-        }));
-        this._unsubs.push(this.bus.on('combat:kill', function (ev) {
-            self.onKill(ev);
-        }));
-        this._unsubs.push(this.bus.on('combat:perfect-block', function (ev) {
-            self.onPerfectBlock(ev);
-        }));
-    };
-
-    CombatVfx.prototype._getDamageColor = function (hit) {
-        if (hit.isCrit) return 0xfacc15; // gold
-        switch (hit.damageType) {
-            case 'fire': return 0xf97316;
-            case 'cryo': return 0x38bdf8;
-            case 'poison': return 0x84cc16;
-            case 'warp': return 0xc084fc;
-            case 'melee': return 0xef4444;
-            default:
-                if (hit.target && hit.target.bloodColor === 'green') return 0x4ade80;
-                if (hit.target && hit.target.bloodColor === 'purple') return 0xa855f7;
-                return 0xdc2626;
-        }
-    };
-
-    CombatVfx.prototype.onDamage = function (hit) {
-        if (!hit || !hit.target) return;
-        var player = this.getPlayer();
-        var isPlayerTarget = player && hit.target === player;
-        var isPlayerAttacker = player && hit.attacker === player;
-        var pos = hit.hitPos3D || { x: hit.target.x || 0, y: (hit.target.y || 0) + 0.8, z: hit.target.z || 0 };
-        var dmg = Math.round(hit.finalDamage !== undefined ? hit.finalDamage : (hit.rawDamage || 0));
-
-        // 1. 3D Hit Sparks / Blood Particles
-        var color = this._getDamageColor(hit);
-        var count = hit.isCrit ? 12 : 7;
-        this.spawnBurst(pos.x, (pos.y || 0) + 0.7, pos.z, color, count, hit.isCrit ? 6.5 : 4.5);
-
-        // 2. Floating Damage Number
-        var text = String(dmg);
-        var textColor = '#f8fafc';
-        var scale = 1.0;
-        var tag = '';
-        if (isPlayerTarget) {
-            textColor = '#ef4444';
-            text = '-' + dmg;
-            scale = 1.15;
-        } else if (hit.isCrit) {
-            textColor = '#facc15';
-            text = dmg + '!';
-            scale = 1.35;
-            tag = 'CRIT';
-        } else if (hit.isHighGround) {
-            textColor = '#38bdf8';
-            scale = 1.12;
-            tag = 'HIGH';
-        } else if (hit.coverMitigated) {
-            textColor = '#94a3b8';
-            scale = 0.88;
-            tag = 'COVER';
-        }
-
-        this.floatingTexts.push({
-            x: pos.x + (Math.random() - 0.5) * 0.4,
-            y: (pos.y || 0) + 1.35,
-            z: pos.z + (Math.random() - 0.5) * 0.4,
-            vy: 1.8 + Math.random() * 0.6,
-            text: text,
-            tag: tag,
-            color: textColor,
-            scale: scale,
-            life: 0.75,
-            maxLife: 0.75
-        });
-
-        // 3. Hitmarker & Camera Feedback
-        if (isPlayerAttacker && !isPlayerTarget) {
-            this.hitmarkerTimer = 0.14;
-            this.hitmarkerColor = hit.isCrit ? '#facc15' : '#ffffff';
-            this.hitmarkerScale = hit.isCrit ? 1.35 : 1.0;
-            if (this.cameraRig && hit.isCrit) {
-                this.cameraRig.applyShake(2.0);
-                this.cameraRig.triggerHitStop(0.025);
-            }
-        }
-
-        if (isPlayerTarget && dmg > 0) {
-            this.vignetteTimer = 0.28;
-            this.vignetteColor = '220, 38, 38';
-            this.vignetteAlpha = Math.min(0.55, 0.22 + dmg * 0.008);
-            if (this.cameraRig) {
-                this.cameraRig.applyShake(Math.min(7.5, 2.2 + dmg * 0.12));
-            }
-        }
-    };
-
-    CombatVfx.prototype.onKill = function (ev) {
-        if (!ev || !ev.target) return;
-        var t = ev.target;
-        var player = this.getPlayer();
-        var pos = { x: t.x || 0, y: (t.y || 0) + 0.6, z: t.z || 0 };
-
-        // Larger particle burst + ground shockwave ring
-        this.spawnBurst(pos.x, pos.y, pos.z, 0xef4444, 16, 7.0);
-        this.spawnRing(pos.x, (t.y || 0) + 0.08, pos.z, 0xf97316, 2.4);
-
-        if (player && ev.attacker === player) {
-            this.hitmarkerTimer = 0.2;
-            this.hitmarkerColor = '#ef4444';
-            this.hitmarkerScale = 1.5;
-            if (this.cameraRig) {
-                this.cameraRig.applyShake(2.8);
-                this.cameraRig.triggerHitStop(0.03);
-            }
-        }
-    };
-
-    CombatVfx.prototype.onPerfectBlock = function (ev) {
-        var t = ev && ev.target;
-        if (!t) return;
-        this.spawnBurst(t.x || 0, (t.y || 0) + 1.0, t.z || 0, 0x38bdf8, 14, 6.0);
-        this.spawnRing(t.x || 0, (t.y || 0) + 0.1, t.z || 0, 0x38bdf8, 2.8);
-        this.vignetteTimer = 0.22;
-        this.vignetteColor = '56, 189, 248';
-        this.vignetteAlpha = 0.35;
-        this.floatingTexts.push({
-            x: t.x || 0,
-            y: (t.y || 0) + 1.8,
-            z: t.z || 0,
-            vy: 1.5,
-            text: 'PARRY!',
-            tag: '',
-            color: '#38bdf8',
-            scale: 1.3,
-            life: 0.85,
-            maxLife: 0.85
-        });
-    };
-
-    CombatVfx.prototype.spawnBurst = function (x, y, z, colorHex, count, speed) {
-        if (!this.scene || !this._boxGeo || typeof THREE === 'undefined') return;
-        for (var i = 0; i < count; i++) {
-            var mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1.0 });
-            var mesh = new THREE.Mesh(this._boxGeo, mat);
-            mesh.position.set(x, y, z);
-            var angle = Math.random() * Math.PI * 2;
-            var spd = speed * (0.4 + Math.random() * 0.8);
-            var vy = speed * (0.45 + Math.random() * 0.75);
-            this.scene.add(mesh);
-            this.particles.push({
-                mesh: mesh,
-                vx: Math.cos(angle) * spd,
-                vy: vy,
-                vz: Math.sin(angle) * spd,
-                life: 0.35 + Math.random() * 0.25,
-                maxLife: 0.6
-            });
-        }
-    };
-
-    CombatVfx.prototype.spawnRing = function (x, y, z, colorHex, maxScale) {
-        if (!this.scene || !this._ringGeo || typeof THREE === 'undefined') return;
-        var mat = new THREE.MeshBasicMaterial({
-            color: colorHex,
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.85
-        });
-        var mesh = new THREE.Mesh(this._ringGeo, mat);
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.set(x, y, z);
-        this.scene.add(mesh);
-        this.rings.push({
-            mesh: mesh,
-            life: 0.32,
-            maxLife: 0.32,
-            maxScale: maxScale || 2.2
-        });
-    };
-
-    CombatVfx.prototype.update = function (dt) {
-        dt = Math.min(0.05, Math.max(0.001, dt || 0.016));
-
-        // Update 3D particles
-        for (var i = this.particles.length - 1; i >= 0; i--) {
-            var p = this.particles[i];
-            p.life -= dt;
-            if (p.life <= 0) {
-                if (this.scene) this.scene.remove(p.mesh);
-                if (p.mesh.material) p.mesh.material.dispose();
-                this.particles.splice(i, 1);
-                continue;
-            }
-            p.vy -= 16.0 * dt;
-            p.mesh.position.x += p.vx * dt;
-            p.mesh.position.y += p.vy * dt;
-            p.mesh.position.z += p.vz * dt;
-            p.mesh.rotation.x += 8 * dt;
-            p.mesh.rotation.y += 6 * dt;
-            var ratio = Math.max(0, p.life / p.maxLife);
-            p.mesh.scale.setScalar(0.4 + ratio * 0.8);
-            p.mesh.material.opacity = ratio;
-        }
-
-        // Update 3D rings
-        for (var r = this.rings.length - 1; r >= 0; r--) {
-            var rg = this.rings[r];
-            rg.life -= dt;
-            if (rg.life <= 0) {
-                if (this.scene) this.scene.remove(rg.mesh);
-                if (rg.mesh.material) rg.mesh.material.dispose();
-                this.rings.splice(r, 1);
-                continue;
-            }
-            var prog = 1 - (rg.life / rg.maxLife);
-            rg.mesh.scale.setScalar(1 + prog * rg.maxScale);
-            rg.mesh.material.opacity = (1 - prog) * 0.85;
-        }
-
-        // Update 2D overlay
-        if (this.hitmarkerTimer > 0) this.hitmarkerTimer = Math.max(0, this.hitmarkerTimer - dt);
-        if (this.vignetteTimer > 0) this.vignetteTimer = Math.max(0, this.vignetteTimer - dt);
-
-        this._renderOverlay(dt);
-    };
-
-    CombatVfx.prototype._renderOverlay = function (dt) {
-        if (!this._ctx || !this._canvas) return;
-        var ctx = this._ctx;
-        var w = window.innerWidth;
-        var h = window.innerHeight;
-        ctx.clearRect(0, 0, w, h);
-
-        // 1. Damage / Parry Vignette
-        if (this.vignetteTimer > 0) {
-            var alpha = (this.vignetteTimer / 0.28) * this.vignetteAlpha;
-            var grad = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.3, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-            grad.addColorStop(0, 'rgba(' + this.vignetteColor + ', 0)');
-            grad.addColorStop(1, 'rgba(' + this.vignetteColor + ', ' + alpha.toFixed(3) + ')');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, w, h);
-        }
-
-        // 2. Hitmarker at screen center
-        if (this.hitmarkerTimer > 0) {
-            var hmAlpha = Math.min(1, this.hitmarkerTimer / 0.08);
-            var cx = w * 0.5;
-            var cy = h * 0.5;
-            var s = 8 * this.hitmarkerScale;
-            var g = 4 * this.hitmarkerScale;
-            ctx.save();
-            ctx.globalAlpha = hmAlpha;
-            ctx.strokeStyle = this.hitmarkerColor;
-            ctx.lineWidth = 2.5;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(cx - s, cy - s); ctx.lineTo(cx - g, cy - g);
-            ctx.moveTo(cx + s, cy - s); ctx.lineTo(cx + g, cy - g);
-            ctx.moveTo(cx - s, cy + s); ctx.lineTo(cx - g, cy + g);
-            ctx.moveTo(cx + s, cy + s); ctx.lineTo(cx + g, cy + g);
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        // 3. Floating Damage Numbers
-        if (this.camera && typeof THREE !== 'undefined') {
-            var vec = new THREE.Vector3();
-            for (var i = this.floatingTexts.length - 1; i >= 0; i--) {
-                var ft = this.floatingTexts[i];
-                ft.life -= dt;
-                if (ft.life <= 0) {
-                    this.floatingTexts.splice(i, 1);
-                    continue;
+            // Setup 2D overlay canvas if DOM is available
+            var overlay = null;
+            var ctx = null;
+            if (container && typeof document !== 'undefined' && typeof document.createElement === 'function') {
+                overlay = document.getElementById ? document.getElementById('gg-combat-vfx-overlay') : null;
+                if (!overlay) {
+                    overlay = document.createElement('canvas');
+                    overlay.id = 'gg-combat-vfx-overlay';
+                    overlay.style.position = 'absolute';
+                    overlay.style.inset = '0';
+                    overlay.style.width = '100%';
+                    overlay.style.height = '100%';
+                    overlay.style.pointerEvents = 'none';
+                    overlay.style.zIndex = '6';
+                    container.appendChild(overlay);
                 }
-                ft.y += ft.vy * dt;
-                ft.vy *= 0.94;
+                try { ctx = overlay.getContext('2d'); } catch (_) { ctx = null; }
+            }
 
-                vec.set(ft.x, ft.y, ft.z);
-                vec.project(this.camera);
-                if (vec.z > 1) continue;
+            function spawnBurst(x, y, z, color, count, speed) {
+                if (!B || !scene) return;
+                count = Math.min(24, count || 8);
+                speed = speed || 4.0;
+                var c3 = hexColor3(B, color !== undefined ? color : 0xfbbf24);
+                for (var i = 0; i < count; i++) {
+                    var mat = new B.StandardMaterial('ggSparkMat', scene);
+                    mat.disableLighting = true;
+                    mat.emissiveColor = c3;
+                    mat.alpha = 0.95;
+                    var mesh = B.MeshBuilder.CreateBox('ggSpark', { size: 0.14 }, scene);
+                    mesh.position.set(x || 0, y || 0.8, z || 0);
+                    mesh.material = mat;
+                    var ang = Math.random() * Math.PI * 2;
+                    var spd = (0.4 + Math.random() * 0.8) * speed;
+                    particles.push({
+                        mesh: mesh,
+                        mat: mat,
+                        vx: Math.cos(ang) * spd,
+                        vy: 1.8 + Math.random() * speed * 0.75,
+                        vz: Math.sin(ang) * spd,
+                        life: 0.25 + Math.random() * 0.25,
+                        maxLife: 0.5
+                    });
+                }
+            }
 
-                var sx = (vec.x * 0.5 + 0.5) * w;
-                var sy = (-vec.y * 0.5 + 0.5) * h;
-                var ratio = ft.life / ft.maxLife;
-                var pop = ratio > 0.8 ? (1 + (1 - ratio) * 1.5) : 1.0;
+            function spawnRing(x, y, z, color, maxRadius) {
+                if (!B || !scene) return;
+                var mat = new B.StandardMaterial('ggRingMat', scene);
+                mat.disableLighting = true;
+                mat.emissiveColor = hexColor3(B, color !== undefined ? color : 0x38bdf8);
+                mat.alpha = 0.9;
+                var ring = B.MeshBuilder.CreateTorus('ggVfxRing', { diameter: 0.7, thickness: 0.08, tessellation: 20 }, scene);
+                ring.position.set(x || 0, y || 0.12, z || 0);
+                ring.material = mat;
+                rings.push({
+                    mesh: ring,
+                    mat: mat,
+                    life: 0.34,
+                    maxLife: 0.34,
+                    maxRadius: maxRadius || 2.4
+                });
+            }
+
+            function pushFloatText(x, y, z, text, color, size) {
+                if (floatTexts.length > 48) floatTexts.shift();
+                floatTexts.push({
+                    x: x || 0,
+                    y: (y || 0) + 1.4,
+                    z: z || 0,
+                    vy: 1.6,
+                    text: String(text),
+                    color: color || '#ffffff',
+                    size: size || 14,
+                    life: 0.85,
+                    maxLife: 0.85
+                });
+            }
+
+            function onDamage(ev) {
+                if (!ev || !ev.target) return;
+                var t = ev.target;
+                var amount = Math.round(ev.amount || 0);
+                var isPlayerTarget = !!ev.target.isPlayer;
+
+                if (isPlayerTarget) {
+                    damageFlash = Math.min(1, damageFlash + 0.55);
+                    spawnBurst(t.x, (t.y || 0) + 1.0, t.z, 0xef4444, 6, 3.8);
+                } else {
+                    var isCrit = !!ev.isCritical || !!ev.isHeadshot;
+                    var colHex = ev.isExecution ? 0xfacc15 : (isCrit ? 0xf97316 : (ev.damageType === 'magic' || ev.damageType === 'lightning' ? 0x38bdf8 : 0xef4444));
+                    spawnBurst(t.x, (t.y || 0) + 0.9, t.z, colHex, isCrit ? 9 : 5, isCrit ? 5.2 : 3.4);
+                    if (amount > 0) {
+                        var label = ev.isExecution ? ('EXEC ' + amount + '!') : (isCrit ? (amount + '!') : String(amount));
+                        pushFloatText(t.x, t.y, t.z, label, isCrit ? '#facc15' : '#f8fafc', isCrit ? 18 : 14);
+                    }
+                    if (ev.attacker && ev.attacker.isPlayer) {
+                        hitmarkerTimer = 0.14;
+                        hitmarkerColor = isCrit ? '#facc15' : '#ffffff';
+                    }
+                }
+            }
+
+            function onKill(ev) {
+                if (!ev || !ev.target) return;
+                var t = ev.target;
+                spawnBurst(t.x, (t.y || 0) + 0.9, t.z, t.isBoss ? 0xfacc15 : 0xf97316, t.isBoss ? 22 : 12, 6.0);
+                spawnRing(t.x, (t.y || 0) + 0.15, t.z, t.isBoss ? 0xfacc15 : 0xf43f5e, t.isBoss ? 4.8 : 2.2);
+                hitmarkerTimer = 0.2;
+                hitmarkerColor = '#ef4444';
+                if (ev.wasOverkill) {
+                    pushFloatText(t.x, (t.y || 0) + 0.4, t.z, 'OVERKILL!', '#fb7185', 17);
+                }
+            }
+
+            function onPerfectBlock(ev) {
+                var t = ev && ev.target ? ev.target : getPlayer();
+                if (!t) return;
+                spawnRing(t.x, (t.y || 0) + 0.3, t.z, 0x38bdf8, 2.8);
+                spawnBurst(t.x, (t.y || 0) + 1.0, t.z, 0xfacc15, 10, 4.8);
+                pushFloatText(t.x, (t.y || 0) + 0.3, t.z, 'PARRY!', '#38bdf8', 16);
+            }
+
+            if (bus && typeof bus.on === 'function') {
+                unsubs.push(bus.on('combat:damage', onDamage));
+                unsubs.push(bus.on('combat:kill', onKill));
+                unsubs.push(bus.on('combat:perfect-block', onPerfectBlock));
+                unsubs.push(bus.on('combat:graze', function (ev) {
+                    grazeFlash = Math.min(1, grazeFlash + 0.55);
+                    if (ev) pushFloatText(ev.x, ev.y, ev.z, 'GRAZE +ENERGY', '#22d3ee', 13);
+                }));
+                unsubs.push(bus.on('combat:beam', function (ev) {
+                    if (!ev) return;
+                    beams.push({
+                        x1: ev.x1, y1: ev.y1 || 0.9, z1: ev.z1,
+                        x2: ev.x2, y2: ev.y2 || 0.9, z2: ev.z2,
+                        color: hexToCss(ev.color || 0x38bdf8),
+                        width: ev.width || 4,
+                        life: ev.ttl || 0.18,
+                        maxLife: ev.ttl || 0.18
+                    });
+                }));
+                unsubs.push(bus.on('combat:chain-lightning', function (ev) {
+                    if (!ev || !Array.isArray(ev.points) || ev.points.length < 2) return;
+                    chains.push({
+                        points: ev.points,
+                        color: hexToCss(ev.color || 0x38bdf8),
+                        life: 0.24,
+                        maxLife: 0.24
+                    });
+                }));
+            }
+
+            function projectPoint(wx, wy, wz, w, h) {
+                var activeCam = (cameraRig && cameraRig.camera) || camera || (scene && scene.activeCamera);
+                if (!B || !scene || !activeCam) return null;
+                try {
+                    var vp = new B.Viewport(0, 0, w, h);
+                    var p = B.Vector3.Project(
+                        new B.Vector3(wx, wy, wz),
+                        B.Matrix.Identity(),
+                        scene.getTransformMatrix(),
+                        vp
+                    );
+                    if (!p || isNaN(p.x) || isNaN(p.y) || p.z < 0 || p.z > 1) return null;
+                    return { x: p.x, y: p.y };
+                } catch (_) {
+                    return null;
+                }
+            }
+
+            function update(dt) {
+                dt = Math.min(0.08, dt || 0.016);
+                if (hitmarkerTimer > 0) hitmarkerTimer = Math.max(0, hitmarkerTimer - dt);
+                if (damageFlash > 0) damageFlash = Math.max(0, damageFlash - dt * 2.2);
+                if (grazeFlash > 0) grazeFlash = Math.max(0, grazeFlash - dt * 2.4);
+
+                for (var i = particles.length - 1; i >= 0; i--) {
+                    var pt = particles[i];
+                    pt.life -= dt;
+                    if (pt.life <= 0) {
+                        try { pt.mesh.dispose(); pt.mat.dispose(); } catch (_) {}
+                        particles.splice(i, 1);
+                    } else {
+                        pt.vy -= 9.5 * dt;
+                        pt.mesh.position.x += pt.vx * dt;
+                        pt.mesh.position.y += pt.vy * dt;
+                        pt.mesh.position.z += pt.vz * dt;
+                        var lr = pt.life / pt.maxLife;
+                        pt.mat.alpha = lr;
+                        pt.mesh.scaling.set(lr, lr, lr);
+                    }
+                }
+
+                for (var r = rings.length - 1; r >= 0; r--) {
+                    var rg = rings[r];
+                    rg.life -= dt;
+                    if (rg.life <= 0) {
+                        try { rg.mesh.dispose(); rg.mat.dispose(); } catch (_) {}
+                        rings.splice(r, 1);
+                    } else {
+                        var prog = 1 - rg.life / rg.maxLife;
+                        var sc = 0.5 + prog * rg.maxRadius;
+                        rg.mesh.scaling.set(sc, 1, sc);
+                        rg.mat.alpha = Math.max(0, (1 - prog) * 0.9);
+                    }
+                }
+
+                for (var b = beams.length - 1; b >= 0; b--) {
+                    beams[b].life -= dt;
+                    if (beams[b].life <= 0) beams.splice(b, 1);
+                }
+                for (var c = chains.length - 1; c >= 0; c--) {
+                    chains[c].life -= dt;
+                    if (chains[c].life <= 0) chains.splice(c, 1);
+                }
+                for (var f = floatTexts.length - 1; f >= 0; f--) {
+                    var ft = floatTexts[f];
+                    ft.life -= dt;
+                    ft.y += ft.vy * dt;
+                    if (ft.life <= 0) floatTexts.splice(f, 1);
+                }
+
+                // Draw 2D Overlay
+                if (!overlay || !ctx) return;
+                var w = container ? container.clientWidth : (overlay.clientWidth || 960);
+                var h = container ? container.clientHeight : (overlay.clientHeight || 540);
+                if (w < 1 || h < 1) return;
+                var dpr = (typeof window !== 'undefined' && window.devicePixelRatio) ? Math.min(2, window.devicePixelRatio) : 1;
+                if (overlay.width !== Math.round(w * dpr) || overlay.height !== Math.round(h * dpr)) {
+                    overlay.width = Math.round(w * dpr);
+                    overlay.height = Math.round(h * dpr);
+                }
 
                 ctx.save();
-                ctx.globalAlpha = Math.min(1, ratio * 1.6);
-                ctx.font = '900 ' + Math.round(16 * ft.scale * pop) + 'px system-ui, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.lineWidth = 3.5;
-                ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-                ctx.strokeText(ft.text, sx, sy);
-                ctx.fillStyle = ft.color;
-                ctx.fillText(ft.text, sx, sy);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                ctx.clearRect(0, 0, w, h);
 
-                if (ft.tag) {
-                    ctx.font = '800 10px system-ui, sans-serif';
-                    ctx.strokeText(ft.tag, sx, sy - 16 * ft.scale);
-                    ctx.fillText(ft.tag, sx, sy - 16 * ft.scale);
+                // Damage / Overdrive / Graze vignette
+                var player = getPlayer();
+                if (damageFlash > 0.02 || (player && player.overdriveActive) || grazeFlash > 0.02) {
+                    var grad = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.3, w * 0.5, h * 0.5, Math.max(w, h) * 0.65);
+                    grad.addColorStop(0, 'rgba(0,0,0,0)');
+                    if (damageFlash > 0.02) {
+                        grad.addColorStop(1, 'rgba(239, 68, 68, ' + (damageFlash * 0.38).toFixed(3) + ')');
+                    } else if (player && player.overdriveActive) {
+                        grad.addColorStop(1, 'rgba(245, 158, 11, 0.22)');
+                    } else {
+                        grad.addColorStop(1, 'rgba(34, 211, 238, ' + (grazeFlash * 0.24).toFixed(3) + ')');
+                    }
+                    ctx.fillStyle = grad;
+                    ctx.fillRect(0, 0, w, h);
                 }
+
+                // Beams
+                for (var bi = 0; bi < beams.length; bi++) {
+                    var bm = beams[bi];
+                    var p1 = projectPoint(bm.x1, bm.y1, bm.z1, w, h);
+                    var p2 = projectPoint(bm.x2, bm.y2, bm.z2, w, h);
+                    if (p1 && p2) {
+                        ctx.globalAlpha = Math.max(0, bm.life / bm.maxLife);
+                        ctx.strokeStyle = bm.color;
+                        ctx.lineWidth = bm.width + 4;
+                        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                        ctx.strokeStyle = '#ffffff';
+                        ctx.lineWidth = Math.max(1.5, bm.width * 0.5);
+                        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                    }
+                }
+                ctx.globalAlpha = 1;
+
+                // Chain Lightning
+                for (var ci = 0; ci < chains.length; ci++) {
+                    var ch = chains[ci];
+                    ctx.globalAlpha = Math.max(0, ch.life / ch.maxLife);
+                    ctx.strokeStyle = ch.color;
+                    ctx.lineWidth = 2.6;
+                    ctx.beginPath();
+                    var started = false;
+                    for (var k = 0; k < ch.points.length; k++) {
+                        var wp = ch.points[k];
+                        var sp = projectPoint(wp.x, wp.y || 1.0, wp.z, w, h);
+                        if (!sp) continue;
+                        if (!started) { ctx.moveTo(sp.x, sp.y); started = true; }
+                        else { ctx.lineTo(sp.x + (Math.random() - 0.5) * 10, sp.y + (Math.random() - 0.5) * 10); }
+                    }
+                    if (started) ctx.stroke();
+                }
+                ctx.globalAlpha = 1;
+
+                // Floating Combat Text
+                ctx.textAlign = 'center';
+                for (var fi = 0; fi < floatTexts.length; fi++) {
+                    var ft2 = floatTexts[fi];
+                    var fp = projectPoint(ft2.x, ft2.y, ft2.z, w, h);
+                    if (!fp) continue;
+                    ctx.globalAlpha = Math.max(0, Math.min(1, ft2.life / ft2.maxLife));
+                    ctx.font = '800 ' + ft2.size + 'px system-ui, sans-serif';
+                    ctx.fillStyle = '#090b10';
+                    ctx.fillText(ft2.text, fp.x + 1.5, fp.y + 1.5);
+                    ctx.fillStyle = ft2.color;
+                    ctx.fillText(ft2.text, fp.x, fp.y);
+                }
+                ctx.globalAlpha = 1;
+
+                // Twin-stick Reticle, Ammo Arc, Active Reload & Hitmarker
+                var inp = getInputState();
+                var wState = getWeaponState();
+                if (inp && typeof inp.mouseX === 'number' && typeof inp.mouseY === 'number') {
+                    var rect = container && container.getBoundingClientRect ? container.getBoundingClientRect() : { left: 0, top: 0 };
+                    var rx = inp.mouseX - rect.left;
+                    var ry = inp.mouseY - rect.top;
+                    if (rx >= 0 && ry >= 0 && rx <= w && ry <= h) {
+                        ctx.strokeStyle = (player && player.overdriveActive) ? '#f59e0b' : '#38bdf8';
+                        ctx.lineWidth = 1.6;
+                        ctx.beginPath();
+                        ctx.arc(rx, ry, 13, 0, Math.PI * 2);
+                        ctx.stroke();
+
+                        ctx.beginPath();
+                        ctx.moveTo(rx - 18, ry); ctx.lineTo(rx - 8, ry);
+                        ctx.moveTo(rx + 8, ry); ctx.lineTo(rx + 18, ry);
+                        ctx.moveTo(rx, ry - 18); ctx.lineTo(rx, ry - 8);
+                        ctx.moveTo(rx, ry + 8); ctx.lineTo(rx, ry + 18);
+                        ctx.stroke();
+
+                        if (wState && typeof wState.magSize === 'number' && wState.magSize > 0) {
+                            var ammoFrac = Math.max(0, Math.min(1, (wState.ammo || 0) / wState.magSize));
+                            ctx.strokeStyle = ammoFrac < 0.25 ? '#ef4444' : '#facc15';
+                            ctx.lineWidth = 3;
+                            ctx.beginPath();
+                            ctx.arc(rx, ry, 18, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * ammoFrac);
+                            ctx.stroke();
+
+                            if (wState.reloading) {
+                                var relProg = Math.max(0, Math.min(1, wState.reloadProgress || 0));
+                                ctx.fillStyle = 'rgba(15,23,42,0.85)';
+                                ctx.fillRect(rx - 26, ry + 24, 52, 8);
+                                ctx.fillStyle = 'rgba(250, 204, 21, 0.38)';
+                                ctx.fillRect(rx - 26 + 52 * 0.42, ry + 24, 52 * 0.22, 8);
+                                ctx.fillStyle = '#38bdf8';
+                                ctx.fillRect(rx - 26 + 52 * relProg - 2, ry + 22, 4, 12);
+                            }
+                        }
+
+                        if (hitmarkerTimer > 0) {
+                            ctx.strokeStyle = hitmarkerColor;
+                            ctx.lineWidth = 2.2;
+                            ctx.beginPath();
+                            ctx.moveTo(rx - 9, ry - 9); ctx.lineTo(rx - 4, ry - 4);
+                            ctx.moveTo(rx + 9, ry - 9); ctx.lineTo(rx + 4, ry - 4);
+                            ctx.moveTo(rx - 9, ry + 9); ctx.lineTo(rx - 4, ry + 4);
+                            ctx.moveTo(rx + 9, ry + 9); ctx.lineTo(rx + 4, ry + 4);
+                            ctx.stroke();
+                        }
+                    }
+                }
+
                 ctx.restore();
             }
+
+            function dispose() {
+                for (var i = 0; i < unsubs.length; i++) {
+                    try { unsubs[i](); } catch (_) {}
+                }
+                unsubs.length = 0;
+                for (var p = 0; p < particles.length; p++) {
+                    try { particles[p].mesh.dispose(); particles[p].mat.dispose(); } catch (_) {}
+                }
+                for (var r = 0; r < rings.length; r++) {
+                    try { rings[r].mesh.dispose(); rings[r].mat.dispose(); } catch (_) {}
+                }
+                particles.length = 0;
+                rings.length = 0;
+            }
+
+            return {
+                onDamage: onDamage,
+                onKill: onKill,
+                onPerfectBlock: onPerfectBlock,
+                spawnBurst: spawnBurst,
+                spawnRing: spawnRing,
+                update: update,
+                dispose: dispose
+            };
         }
     };
 
-    CombatVfx.prototype.dispose = function () {
-        for (var i = 0; i < this._unsubs.length; i++) {
-            if (typeof this._unsubs[i] === 'function') this._unsubs[i]();
-        }
-        this._unsubs = [];
-        if (this._onResize) root.removeEventListener('resize', this._onResize);
-        if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
-        if (this._boxGeo) this._boxGeo.dispose();
-        if (this._ringGeo) this._ringGeo.dispose();
-    };
-
-    renderNs.CombatVfx = {
-        create: function (opts) {
-            return new CombatVfx(opts);
-        }
-    };
-
-    if (typeof module !== 'undefined' && module.exports) module.exports = renderNs.CombatVfx;
+    renderNs.CombatVfx = CombatVfx;
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = CombatVfx;
+    }
 })(typeof globalThis !== 'undefined' ? globalThis : window);

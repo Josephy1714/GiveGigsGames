@@ -757,6 +757,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const touchItem = requireElement("#touchItem");
     const tiltToggle = requireElement("#tiltToggle");
     const keys = new Set();
+    const keyboardKeys = new Set();
+    const touchPointers = new Map();
     const TOUCH_CONTROL_KEYS = ["arrowleft", "arrowright", "arrowup", "arrowdown", "n"];
     const UI_BUTTON_CLICK_SELECTOR = "button, .option-button";
     const GAME_BUTTON_SELECTOR = "#touchControls button, .touch-button";
@@ -7506,6 +7508,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         });
         window.addEventListener("blur", () => {
             keys.clear();
+            keyboardKeys.clear();
+            touchPointers.clear();
             releaseTouchControls();
         });
         window.addEventListener("deviceorientation", handleDeviceOrientation);
@@ -7544,10 +7548,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
                 renderMenu();
                 return;
             }
+            keyboardKeys.add(key);
             keys.add(key);
         });
         window.addEventListener("keyup", (event) => {
-            keys.delete(event.key.toLowerCase());
+            const key = event.key.toLowerCase();
+            keyboardKeys.delete(key);
+            if (![...touchPointers.values()].includes(key)) {
+                keys.delete(key);
+            }
         });
         document.addEventListener("fullscreenchange", () => {
             syncFullScreenPreference();
@@ -7580,9 +7589,17 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         function press(event) {
             event.preventDefault();
             if (!touchControls.hidden) {
+                touchPointers.set(event.pointerId, key);
                 keys.add(key);
                 button.classList.add("pressed");
-                button.setPointerCapture(event.pointerId);
+                if (button.setPointerCapture) {
+                    try {
+                        button.setPointerCapture(event.pointerId);
+                    }
+                    catch {
+                        // The active pointer is still tracked if capture is unavailable.
+                    }
+                }
                 if (navigator.vibrate) {
                     navigator.vibrate(10);
                 }
@@ -7590,24 +7607,33 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         }
         function release(event) {
             event.preventDefault();
-            keys.delete(key);
+            touchPointers.delete(event.pointerId);
+            if (!keyboardKeys.has(key) && ![...touchPointers.values()].includes(key)) {
+                keys.delete(key);
+            }
             button.classList.remove("pressed");
-            if (button.hasPointerCapture(event.pointerId)) {
+            if (button.hasPointerCapture?.(event.pointerId)) {
                 button.releasePointerCapture(event.pointerId);
             }
         }
         button.addEventListener("pointerdown", press);
         button.addEventListener("pointerup", release);
         button.addEventListener("pointercancel", release);
-        button.addEventListener("lostpointercapture", () => {
-            keys.delete(key);
+        button.addEventListener("lostpointercapture", (event) => {
+            touchPointers.delete(event.pointerId);
+            if (!keyboardKeys.has(key) && ![...touchPointers.values()].includes(key)) {
+                keys.delete(key);
+            }
             button.classList.remove("pressed");
         });
         button.addEventListener("contextmenu", (event) => event.preventDefault());
     }
     function releaseTouchControls() {
+        touchPointers.clear();
         for (const key of TOUCH_CONTROL_KEYS) {
-            keys.delete(key);
+            if (!keyboardKeys.has(key)) {
+                keys.delete(key);
+            }
         }
         touchLeft.classList.remove("pressed");
         touchRight.classList.remove("pressed");

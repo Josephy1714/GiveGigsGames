@@ -97,6 +97,7 @@ Add an entry to the `games` array in [`games/catalog.json`](games/catalog.json):
 | `inputs` | Recommended | Subset of `["touch", "keyboard", "gamepad"]`. Enables input filtering in the library. |
 | `modes` | Recommended | Subset of `["solo", "multiplayer"]`. Enables mode filtering in the library. |
 | `status` | Optional | One of `"stable"`, `"preview"`, or `"experimental"`. |
+| `updatedAt` | Recommended | ISO 8601 UTC timestamp for the most recent game release or update (for example, `"2026-12-04T18:00:00Z"`). Set it when publishing or updating a game so Recently Updated reflects the change. |
 | `guideEntrypoint` | Optional | Relative HTML path inside `games/` matching `/^(?:[\w-]+\/)+[\w-]+\.html$/` (e.g., `"<slug>/guide.html"`). |
 | `featuredScreenshots` | Optional | Array of repo-relative paths such as `["games/images/screenshots/<slug>-1.jpg"]`. |
 | `featured` / `recommended` | Maintainer-curated | Omit or set to `false` in new PRs. |

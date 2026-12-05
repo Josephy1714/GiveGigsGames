@@ -727,15 +727,30 @@
   }
 
   /* Music toggle + report line; rjmusic-* ids only. */
-  var RJMUSIC_CSS = '#rjmusic-toggle{position:fixed;right:12px;bottom:12px;z-index:1160;background:rgba(8,18,28,.92);' +
+  var RJMUSIC_CSS = '#rjmusic-toggle.rjmusic-fixed{position:fixed;right:12px;bottom:12px;z-index:1160;background:rgba(8,18,28,.92);' +
     'border:1px solid #38bdf8;border-radius:9px;color:#bae6fd;font:700 12px/1.4 system-ui,sans-serif;padding:8px 12px;cursor:pointer}' +
-    '#rjmusic-toggle[aria-pressed="true"]{background:#0c4a6e;color:#fff}' +
-    '#rjmusic-report{position:fixed;right:12px;bottom:56px;z-index:1159;max-width:min(78vw,340px);background:rgba(8,18,28,.9);' +
-    'border:1px solid #155e75;border-radius:9px;color:#a5f3fc;font:600 11px/1.5 system-ui,sans-serif;padding:7px 10px;text-align:right}' +
-    '#rjmusic-toasts{position:fixed;right:12px;top:64px;z-index:1170;display:flex;flex-direction:column;gap:8px;max-width:300px}' +
+    '#rjmusic-toggle.rjmusic-fixed[aria-pressed="true"]{background:#0c4a6e;color:#fff}' +
+    '#rjmusic-report{display:none!important}' +
+    '#rjmusic-toasts{position:fixed;right:10px;top:64px;z-index:1170;display:flex;flex-direction:column;gap:8px;max-width:min(78vw,280px);pointer-events:none}' +
     '.rjmusic-toast{background:rgba(8,18,40,.94);border:1px solid #38bdf8;border-radius:10px;padding:9px 12px;' +
-    'color:#e0f2fe;font:600 12px/1.4 system-ui,sans-serif}' +
+    'color:#e0f2fe;font:600 12px/1.4 system-ui,sans-serif;pointer-events:none}' +
     '.rjmusic-toast-title{color:#7dd3fc;font-weight:800;margin-bottom:2px}';
+
+  function syncToastOffset() {
+    safe(function () {
+      var box = $(ID_TOASTS);
+      if (!box) { return; }
+      var topOffset = 64;
+      try {
+        var hud = document.querySelector('.jungle-hud');
+        if (hud) {
+          var rect = hud.getBoundingClientRect();
+          if (rect && rect.bottom > 0) { topOffset = Math.ceil(rect.bottom) + 6; }
+        }
+      } catch (_e) {}
+      box.style.top = topOffset + 'px';
+    });
+  }
 
   function injectCss() {
     safe(function () {
@@ -758,6 +773,7 @@
       box.setAttribute('id', ID_TOASTS);
       box.setAttribute('aria-live', 'polite');
       document.body.appendChild(box);
+      syncToastOffset();
       return box;
     } catch (_e) { return null; }
   }
@@ -814,7 +830,9 @@
     safe(function () {
       var b = $(ID_TOGGLE);
       if (!b) { return; }
-      b.textContent = muted ? 'Music: Off' : 'Music: On';
+      var inHud = !!(b.parentNode && b.parentNode.classList && b.parentNode.classList.contains('jungle-hud'));
+      b.textContent = inHud ? (muted ? '🎵 Off' : '🎵 On') : (muted ? 'Music: Off' : 'Music: On');
+      b.setAttribute('aria-label', muted ? 'Turn music on' : 'Turn music off');
       b.setAttribute('aria-pressed', muted ? 'false' : 'true');
     });
   }
@@ -859,7 +877,21 @@
         btn = document.createElement('button');
         btn.setAttribute('id', ID_TOGGLE);
         btn.setAttribute('type', 'button');
-        try { document.body.appendChild(btn); } catch (_e) { return; }
+        var hud = null;
+        try { hud = document.querySelector('.jungle-hud'); } catch (_e) { hud = null; }
+        if (hud) {
+          btn.className = 'hud-action hud-action--music';
+          var muteBtn = $('mute-btn');
+          if (muteBtn && muteBtn.parentNode === hud) {
+            if (muteBtn.nextSibling) { hud.insertBefore(btn, muteBtn.nextSibling); }
+            else { hud.appendChild(btn); }
+          } else {
+            hud.appendChild(btn);
+          }
+        } else {
+          btn.className = 'rjmusic-fixed';
+          try { document.body.appendChild(btn); } catch (_e) { return; }
+        }
         try {
           btn.addEventListener('click', function () {
             try { setMuted(!muted, false); } catch (_e) {}
@@ -868,6 +900,7 @@
       }
       refreshToggle();
       renderReport();
+      syncToastOffset();
     });
   }
 
@@ -964,6 +997,7 @@
         setInterval(poll, 300);
       } catch (_e) {}
       try { renderReport(); } catch (_e) {}
+      try { window.addEventListener('resize', syncToastOffset); } catch (_e) {}
       startScheduler();
     });
   }

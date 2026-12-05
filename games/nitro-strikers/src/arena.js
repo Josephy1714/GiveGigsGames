@@ -364,14 +364,14 @@ export function createArena(scene, physics) {
   physFloor.position.y = -1.0;
   physFloor.isVisible = false;
   if (physics?.ok) {
-    new PhysicsAggregate(physFloor, PhysicsShapeType.BOX, { mass: 0, friction: 0.08, restitution: 0.62 }, scene);
+    new PhysicsAggregate(physFloor, PhysicsShapeType.BOX, { mass: 0, friction: 0.08, restitution: 0.02 }, scene);
   }
 
   const physCeil = MeshBuilder.CreateBox('physCeil', { width: HX * 2 + 12, height: 2, depth: HZ * 2 + 12 }, scene);
   physCeil.position.y = H + 1.0;
   physCeil.isVisible = false;
   if (physics?.ok) {
-    new PhysicsAggregate(physCeil, PhysicsShapeType.BOX, { mass: 0, friction: 0.08, restitution: 0.62 }, scene);
+    new PhysicsAggregate(physCeil, PhysicsShapeType.BOX, { mass: 0, friction: 0.08, restitution: 0.02 }, scene);
   }
 
   // 2. Curved Stadium Perimeter Walls (East & West halves + above-goal headers)
@@ -411,7 +411,7 @@ export function createArena(scene, physics) {
 
   if (physics?.ok) {
     for (const m of [eastWall, westWall, northHeader, southHeader]) {
-      new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0, friction: 0.08, restitution: 0.66 }, scene);
+      new PhysicsAggregate(m, PhysicsShapeType.MESH, { mass: 0, friction: 0.08, restitution: 0.02 }, scene);
     }
   }
 
@@ -472,10 +472,10 @@ export function createArena(scene, physics) {
 
     if (physics?.ok) {
       for (const m of [backWall, leftWall, rightWall, roofWall]) {
-        new PhysicsAggregate(m, PhysicsShapeType.BOX, { mass: 0, friction: 0.15, restitution: 0.55 }, scene);
+        new PhysicsAggregate(m, PhysicsShapeType.BOX, { mass: 0, friction: 0.15, restitution: 0.02 }, scene);
       }
       for (const p of [postL, postR, crossbar]) {
-        new PhysicsAggregate(p, PhysicsShapeType.CYLINDER, { mass: 0, friction: 0.1, restitution: 0.72 }, scene);
+        new PhysicsAggregate(p, PhysicsShapeType.CYLINDER, { mass: 0, friction: 0.1, restitution: 0.05 }, scene);
       }
     }
   };

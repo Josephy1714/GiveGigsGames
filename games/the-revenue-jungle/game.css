@@ -1,22 +1,51 @@
 /* Game-specific styles — dense jungle theme */
 
+html, body {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.TEMPLATE-4weird-game-main {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+}
+
 .TEMPLATE-4weird-game-frame {
     position: relative;
     width: 100%;
-    max-width: 800px;
-    height: 600px;
+    height: 100%;
+    height: 100dvh;
+    max-width: none;
     margin: 0 auto;
-    border-radius: 16px;
+    border-radius: 0;
     overflow: hidden;
     background: #06140e;
     box-shadow: 0 0 36px rgba(34, 197, 94, 0.22);
-    border: 2px solid rgba(74, 222, 128, 0.28);
+    border: 0;
+    touch-action: none;
+    overscroll-behavior: contain;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 #TEMPLATE-4weird-gameCanvas {
     width: 100%;
     height: 100%;
     display: block;
+    touch-action: none;
+    overscroll-behavior: contain;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
 }
 
 .TEMPLATE-4weird-game-overlay {
@@ -118,9 +147,9 @@
 
 .jungle-hud {
     position: absolute;
-    top: 12px;
-    left: clamp(64px, 18vw, 152px);
-    right: 132px;
+    top: max(10px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -163,8 +192,8 @@
     border-color: rgba(52, 211, 153, 0.55);
 }
 
-.hud-mute {
-    margin-left: auto;
+.hud-mute,
+.hud-action {
     pointer-events: auto;
     cursor: pointer;
     padding: 6px 12px;
@@ -175,10 +204,26 @@
     font: inherit;
     font-size: clamp(12px, 1.8vw, 14px);
     font-weight: 700;
+    line-height: 1.2;
     transition: transform 0.12s ease, background 0.15s ease;
 }
 
-.hud-mute:hover {
+.hud-mute {
+    margin-left: auto;
+}
+
+.hud-action--music {
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #bae6fd;
+}
+
+.hud-action--music[aria-pressed="true"] {
+    background: rgba(12, 74, 110, 0.88);
+    color: #f0f9ff;
+}
+
+.hud-mute:hover,
+.hud-action:hover {
     background: rgba(20, 64, 40, 0.95);
     transform: translateY(-1px);
 }
@@ -197,7 +242,7 @@
     font-weight: 600;
     letter-spacing: 0.02em;
     white-space: nowrap;
-    max-width: calc(100vw - 28px);
+    max-width: calc(100% - 24px);
     overflow: hidden;
     text-overflow: ellipsis;
     pointer-events: none;
@@ -205,51 +250,137 @@
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
 }
 
+@keyframes jungleBannerPop {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.76); }
+    45% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+    100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+}
+
+.jungle-race-banner {
+    position: absolute;
+    top: 32%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 10px 26px;
+    border-radius: 999px;
+    background: rgba(4, 22, 14, 0.78);
+    border: 1px solid rgba(250, 204, 21, 0.55);
+    backdrop-filter: blur(8px);
+    font-family: 'Orbitron', system-ui, sans-serif;
+    font-size: clamp(1.35rem, 5vw, 2.4rem);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fde047;
+    text-shadow: 0 0 18px rgba(74, 222, 128, 0.75), 0 4px 14px rgba(0, 0, 0, 0.7);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 24;
+    animation: jungleBannerPop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.jungle-race-banner.hidden {
+    display: none !important;
+}
+
 .mobile-controls {
     display: none;
     position: absolute;
-    right: 14px;
-    bottom: 54px;
-    gap: 10px;
+    left: max(16px, env(safe-area-inset-left));
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px;
+    pointer-events: none;
     z-index: 25;
+}
+
+.mobile-controls.hidden {
+    display: none !important;
 }
 
 .mobile-btn {
     pointer-events: auto;
     touch-action: manipulation;
-    min-width: 74px;
-    min-height: 48px;
-    padding: 8px 14px;
-    border-radius: 14px;
-    border: 1px solid rgba(134, 239, 172, 0.55);
-    background: rgba(6, 32, 20, 0.88);
+    min-width: 100px;
+    min-height: 60px;
+    padding: 12px 22px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(134, 239, 172, 0.65);
+    background: linear-gradient(155deg, rgba(6, 40, 24, 0.88), rgba(4, 24, 18, 0.92));
+    backdrop-filter: blur(8px);
     color: #ecfdf5;
-    font: inherit;
+    font-family: 'Orbitron', system-ui, sans-serif;
     font-weight: 800;
-    font-size: 13px;
-    letter-spacing: 0.04em;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    font-size: 14px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    transition: transform 0.1s ease, filter 0.1s ease;
+    cursor: pointer;
+}
+
+#btn-duck {
+    border-color: rgba(250, 204, 21, 0.62);
+    background: linear-gradient(155deg, rgba(22, 46, 20, 0.88), rgba(14, 28, 12, 0.92));
+    color: #fef9c3;
+}
+
+#btn-jump {
+    border-color: rgba(52, 211, 153, 0.75);
+    background: linear-gradient(155deg, rgba(16, 185, 129, 0.55), rgba(6, 182, 212, 0.45));
+    color: #f0fdfa;
 }
 
 .mobile-btn:active {
-    transform: scale(0.95);
-    background: rgba(34, 197, 94, 0.45);
+    transform: scale(0.94);
+    filter: brightness(1.22);
 }
 
 @media (pointer: coarse) {
     .mobile-controls {
         display: flex;
     }
+
+    .jungle-feed {
+        bottom: calc(92px + env(safe-area-inset-bottom));
+        font-size: 12px;
+        padding: 5px 12px;
+    }
 }
 
 .hud-item {
     background: rgba(6, 28, 18, 0.82);
-    padding: 8px 16px;
-    border-radius: 10px;
+    padding: 6px 12px;
+    border-radius: 999px;
     border: 1px solid rgba(74, 222, 128, 0.35);
     backdrop-filter: blur(4px);
     color: #ecfdf5;
+    font-size: clamp(12px, 2vw, 15px);
     font-weight: 700;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+@media (max-width: 640px) {
+    .jungle-hud {
+        gap: 6px;
+    }
+
+    .hud-item,
+    .hud-pill,
+    .hud-mute,
+    .hud-action {
+        padding: 4px 9px;
+        font-size: 12px;
+    }
+
+    .jungle-feed {
+        bottom: calc(92px + env(safe-area-inset-bottom));
+        font-size: 12px;
+        padding: 5px 12px;
+    }
 }
 
 /* fourweird-fullscreen-patch */

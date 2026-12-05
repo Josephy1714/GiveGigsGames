@@ -118,8 +118,8 @@
 .mountain-hud {
     position: absolute;
     top: 12px;
-    left: clamp(64px, 18vw, 152px);
-    right: 14px;
+    left: 14px;
+    right: 196px;
     display: flex;
     flex-wrap: wrap;
     gap: 8px 10px;
@@ -197,7 +197,162 @@
     background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important
 }
 
-@media (max-width: 640px) {
-    .mountain-hud { left: 10px; right: 10px; top: 44px; }
-    .mountain-feed { right: 14px; bottom: 88px; }
+#pm-utility-drawer {
+    position: absolute;
+    top: 54px;
+    right: 10px;
+    z-index: 39;
+    width: min(268px, calc(100% - 20px));
+    max-height: calc(100% - 70px);
+    overflow-y: auto;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(4, 10, 24, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+    display: none;
+}
+
+#pm-utility-drawer.is-open {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pm-in-drawer {
+    position: static !important;
+    inset: auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    z-index: auto !important;
+}
+
+#pm-utility-drawer #pm-dlc-panel > div {
+    text-align: left !important;
+}
+
+#pm-utility-drawer #pmm-music-report {
+    white-space: normal !important;
+}
+
+#pm-utility-drawer #pm-dlc-settings {
+    flex-wrap: wrap !important;
+}
+
+body.madi-touch-active .mountain-hud {
+    top: 10px !important;
+    left: 10px !important;
+    right: 142px !important;
+    gap: 5px 6px !important;
+    font-size: 0.7rem !important;
+}
+
+body.madi-touch-active .mountain-hud .hud-item {
+    padding: 4px 8px !important;
+}
+
+body.madi-touch-active .pm-session-controls {
+    top: 10px !important;
+    right: 10px !important;
+    bottom: auto !important;
+    z-index: 34 !important;
+    gap: 6px !important;
+}
+
+body.madi-touch-active .pm-session-btn {
+    min-width: 38px !important;
+    min-height: 38px !important;
+    padding: 6px 8px !important;
+}
+
+body.madi-touch-active .pm-btn-label {
+    display: none !important;
+}
+
+body.madi-touch-active .mountain-feed {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: 172px !important;
+    padding: 5px 10px !important;
+    font-size: 0.7rem !important;
+}
+
+body.madi-touch-active #pm-dlc-tutorial {
+    top: 86px !important;
+    bottom: auto !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: min(360px, calc(100% - 20px)) !important;
+    max-width: calc(100% - 20px) !important;
+    z-index: 34 !important;
+}
+
+body.madi-touch-active #pm-dlc-toasts,
+body.madi-touch-active #pmm-music-toasts {
+    top: 86px !important;
+    left: 10px !important;
+    max-width: min(260px, calc(100% - 20px)) !important;
+}
+
+@media (max-width: 640px), (max-height: 480px) {
+    .mountain-hud {
+        top: 10px !important;
+        left: 10px !important;
+        right: 142px !important;
+        gap: 5px 6px !important;
+        font-size: 0.7rem !important;
+    }
+    .mountain-hud .hud-item {
+        padding: 4px 8px !important;
+    }
+    .pm-session-controls {
+        top: 10px !important;
+        right: 10px !important;
+        bottom: auto !important;
+        z-index: 34 !important;
+        gap: 6px !important;
+    }
+    .pm-session-btn {
+        min-width: 38px !important;
+        min-height: 38px !important;
+        padding: 6px 8px !important;
+    }
+    .pm-btn-label {
+        display: none !important;
+    }
+    .mountain-feed {
+        left: 10px !important;
+        right: 10px !important;
+        bottom: 172px !important;
+        padding: 5px 10px !important;
+        font-size: 0.7rem !important;
+    }
+    #pm-dlc-tutorial {
+        top: 86px !important;
+        bottom: auto !important;
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+        width: min(360px, calc(100% - 20px)) !important;
+        max-width: calc(100% - 20px) !important;
+        z-index: 34 !important;
+    }
+    #pm-dlc-toasts,
+    #pmm-music-toasts {
+        top: 86px !important;
+        left: 10px !important;
+        max-width: min(260px, calc(100% - 20px)) !important;
+    }
+}
+
+@media (max-height: 460px) {
+    body.madi-touch-active .mountain-feed,
+    .mountain-feed {
+        bottom: 12px !important;
+        left: 128px !important;
+        right: 98px !important;
+    }
+    body.madi-touch-active #pm-dlc-tutorial,
+    #pm-dlc-tutorial {
+        top: 56px !important;
+    }
 }

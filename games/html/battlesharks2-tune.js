@@ -219,12 +219,13 @@
       var st = document.createElement("style");
       st.id = "bs2-tune-css";
       st.textContent =
-        ".bs2-tune-toasts{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;z-index:40;pointer-events:none;max-width:92%}" +
+        ".bs2-tune-toasts{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;z-index:40;pointer-events:none;max-width:92%}" +
+        "body.bs2-touch .bs2-tune-toasts{bottom:118px}" +
         ".bs2-tune-toast{background:rgba(3,3,13,.88);border:1px solid rgba(0,242,254,.45);color:#bdf6ff;font:600 12px/1.4 Orbitron,Inter,sans-serif;padding:7px 12px;border-radius:10px;text-align:center;box-shadow:0 0 14px rgba(0,242,254,.25);animation:bs2ToastIn .18s ease-out}" +
         ".bs2-tune-toast.warn{border-color:rgba(255,59,48,.6);color:#ffd9d4;box-shadow:0 0 14px rgba(255,59,48,.3)}" +
         ".bs2-tune-toast.gold{border-color:rgba(255,235,59,.65);color:#fff3a0;box-shadow:0 0 16px rgba(255,235,59,.3)}" +
         "@keyframes bs2ToastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}" +
-        ".bs2-tune-combo{position:absolute;top:54px;left:50%;transform:translateX(-50%);z-index:40;pointer-events:none;background:rgba(20,4,0,.85);border:1px solid rgba(255,149,0,.6);color:#ffcf7a;font:800 15px/1 Orbitron,Inter,sans-serif;padding:8px 16px;border-radius:999px;letter-spacing:.08em;display:none}" +
+        ".bs2-tune-combo{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:40;pointer-events:none;background:rgba(20,4,0,.85);border:1px solid rgba(255,149,0,.6);color:#ffcf7a;font:800 15px/1 Orbitron,Inter,sans-serif;padding:8px 16px;border-radius:999px;letter-spacing:.08em;display:none}" +
         ".bs2-tune-float{position:absolute;z-index:40;pointer-events:none;color:#8ef7ff;font:800 14px/1 Orbitron,Inter,sans-serif;text-shadow:0 0 8px rgba(0,242,254,.7);animation:bs2FloatUp 1s ease-out forwards}" +
         "@keyframes bs2FloatUp{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-46px)}}" +
         ".bs2-tune-vignette{position:absolute;inset:0;z-index:35;pointer-events:none;display:none;background:radial-gradient(ellipse at center,transparent 52%,rgba(255,0,30,.42) 100%);animation:bs2Heartbeat 1.1s ease-in-out infinite}" +

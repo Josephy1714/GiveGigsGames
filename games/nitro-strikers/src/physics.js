@@ -134,18 +134,19 @@ export function teleportBody(plugin, aggregate, pos, quat, linVel = null, angVel
   }
   const body = aggregate.body;
   if (!body) return;
-  try {
-    body.disablePreStep = false;
-  } catch { /* ignore */ }
-
+  let teleportedDirectly = false;
   if (plugin?._hknp?.HP_Body_SetQTransform && body._pluginData?.hpBodyId !== undefined) {
     try {
       plugin._hknp.HP_Body_SetQTransform(body._pluginData.hpBodyId, [
         [pos.x, pos.y, pos.z],
         [quat.x, quat.y, quat.z, quat.w],
       ]);
+      teleportedDirectly = true;
     } catch { /* ignore */ }
   }
+  try {
+    body.disablePreStep = teleportedDirectly;
+  } catch { /* ignore */ }
   if (linVel) body.setLinearVelocity(linVel);
   if (angVel) body.setAngularVelocity(angVel);
 }

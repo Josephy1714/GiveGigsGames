@@ -15,6 +15,7 @@ export function createInputManager(canvas) {
   let stickOriginY = 0;
   let touchSteer = 0;
   let touchThrottle = 0;
+  let touchAirPitch = 0;
   const touchButtons = {
     jump: false,
     boost: false,
@@ -42,6 +43,7 @@ export function createInputManager(canvas) {
     stickPointerId = null;
     touchSteer = 0;
     touchThrottle = 0;
+    touchAirPitch = 0;
     if (stickKnob) stickKnob.style.transform = 'translate3d(0, 0, 0)';
     touchButtonPointers.clear();
     for (const k of Object.keys(touchButtons)) touchButtons[k] = false;
@@ -92,7 +94,7 @@ export function createInputManager(canvas) {
   // Virtual thumbstick handlers
   if (stickZone) {
     const updateStick = (clientX, clientY) => {
-      const maxR = 44;
+      const maxR = 48;
       const dx = clientX - stickOriginX;
       const dy = clientY - stickOriginY;
       const dist = Math.hypot(dx, dy);
@@ -103,11 +105,25 @@ export function createInputManager(canvas) {
       if (stickKnob) {
         stickKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0)`;
       }
-      const dead = 0.14;
-      const nx = kx / maxR;
-      const ny = -ky / maxR;
-      touchSteer = Math.abs(nx) < dead ? 0 : nx;
-      touchThrottle = Math.abs(ny) < dead ? 0 : ny;
+      const dead = 0.12;
+      const r = clamped / maxR;
+      if (r < dead || dist < 1e-4) {
+        touchSteer = 0;
+        touchThrottle = 0;
+        touchAirPitch = 0;
+        return;
+      }
+      const mag = (r - dead) / (1 - dead);
+      const rawX = (dx / dist) * mag;
+      const rawY = (-dy / dist) * mag;
+      touchSteer = Math.max(-1, Math.min(1, Math.sign(rawX) * Math.pow(Math.min(1, Math.abs(rawX) * 1.18), 1.1)));
+      touchAirPitch = Math.max(-1, Math.min(1, rawY * 1.15));
+      // Forward-biased ground throttle: dragging left/right drives forward smoothly unless in lower reverse wedge
+      if (rawY < -0.35 && Math.abs(rawY) > Math.abs(rawX) * 0.65) {
+        touchThrottle = rawY;
+      } else {
+        touchThrottle = Math.min(1, Math.max(Math.max(0, rawY * 1.25), Math.abs(rawX) * 0.88));
+      }
     };
 
     stickZone.addEventListener('pointerdown', (e) => {
@@ -133,6 +149,7 @@ export function createInputManager(canvas) {
       stickPointerId = null;
       touchSteer = 0;
       touchThrottle = 0;
+      touchAirPitch = 0;
       if (stickKnob) stickKnob.style.transform = 'translate3d(0, 0, 0)';
     };
     stickZone.addEventListener('pointerup', releaseStick);
@@ -212,7 +229,7 @@ export function createInputManager(canvas) {
 
       let throttle = kbThrottle !== 0 ? kbThrottle : touchThrottle;
       let steer = kbSteer !== 0 ? kbSteer : touchSteer;
-      let airPitch = kbThrottle !== 0 ? kbThrottle : touchThrottle;
+      let airPitch = kbThrottle !== 0 ? kbThrottle : touchAirPitch;
       let airRoll = kbRoll;
 
       if (gp) {

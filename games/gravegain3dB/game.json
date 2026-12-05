@@ -32,7 +32,8 @@
   ],
   "controls": {
     "keyboard": {
-      "WASD / Arrow Keys": "Move",
+      "WASD": "Move (hold Shift while moving to sprint)",
+      "Arrow Keys": "Dodge roll sideways / forward / backward (tap; holding an arrow also steers movement)",
       "Mouse": "Look (right-drag if pointer lock is unavailable)",
       "Left-Click": "Fire (hold for automatic weapons)",
       "Right-Click": "Aim down sights",
@@ -107,6 +108,17 @@
     ],
     "local": [
       "../html/gravegain_shared_missions.js",
+      "../html/gravegain-enemy-voxels.js",
+      "../_shared/game-select.js",
+      "../_shared/gravegain.css",
+      "../_shared/gravegain-kit.js",
+      "../_shared/gravegain-props.js",
+      "../_shared/gravegain-enemies.js",
+      "../_shared/gravegain-enemies-moonrock.js",
+      "../_shared/gravegain-level-decor.js",
+      "../_shared/gravegain-races.js",
+      "../_shared/gravegain-weapons.js",
+      "../_shared/gravegain-mounts.js",
       "engine/config.js",
       "engine/persistence.js",
       "engine/camera-controller.js",

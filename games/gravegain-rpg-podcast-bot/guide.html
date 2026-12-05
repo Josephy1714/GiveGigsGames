@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide — GraveGain RPG Podcast Bot</title>
+  <link rel="stylesheet" href="./game.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="brand-block">
+      <p class="kicker">WALKTHROUGH</p>
+      <h1>GraveGain RPG Podcast Bot</h1>
+    </header>
+    <section class="panel">
+      <h2>Modes</h2>
+      <p><strong>Automatic</strong> creates the world, rolls three heroes (race, class, Kokoro voice), assigns the main quest <em>Kill the Necromantic Relay</em>, and picks side quests.</p>
+      <p><strong>Custom</strong> lets you name the DM, build the party (race/class/voice/control), choose the main quest, and tick side quests.</p>
+      <h2>Manual control</h2>
+      <p>Available in both modes. Enable “Manual control (all heroes)” at setup, press <em>Take Manual Control</em> live, or tap a cast pill to flip one hero. When a manual hero’s turn or check comes up, pick Attack, Ability, Make Check, or Auto this turn.</p>
+      <h2>What happens on-mic</h2>
+      <ul>
+        <li><strong>Combat</strong> — Compact d6 fights woven through quests.</li>
+        <li><strong>Roleplay</strong> — in-character scenes with Compact NPCs (Aelindra, Borin, Angel Good, and more).</li>
+        <li><strong>Banter</strong> — table talk comparing modern life to MoonRock (Slack, rent, Zoom, snacks).</li>
+        <li><strong>Merchants</strong> — noodle carts, forge counters, apothecaries, fixers, surplus stalls.</li>
+        <li><strong>Resting</strong> — campfires, SafeSpace mess lines, weapon maintenance, stretch drills, journal jokes.</li>
+      </ul>
+      <h2>Compact d6</h2>
+      <p>Attacks are d6+ATK vs d6+DEF. Nat 6 crits (max damage die). Nat 1 fumbles. Damage is d6 + ⌊ATK/2⌋ − DEF (min 1). Abilities use cooldowns. See in-game Rules for the full card.</p>
+      <h2>Quests</h2>
+      <p>Main: shut down the Necromantic Relay and end NecroGenesis. Sides borrow structures from Giant Slayer, Frozen Flame, Star Wars rebel/Force beats, Runelords, Kingmaker, Crimson Throne, Iron Gods, Wrath of the Righteous, and Skull &amp; Shackles — all rewritten into MoonRock lore.</p>
+      <h2>Audio</h2>
+      <p>Speech uses shared Kokoro 82M (<code>games/_shared/kokoro-tts.js</code>). The next line is prefetched while the current line speaks. First run downloads the model; later plays reuse the browser cache.</p>
+    </section>
+  </main>
+  <script src="../_shared/game-select.js" defer></script>
+</body>
+</html>

@@ -49,6 +49,9 @@
             this.attackTimer = 0;
             this.attackWindupTimer = 0;
             this.pendingAttack = null;
+            this.strikeTimer = 0;
+            this.spawnT = 0;
+            this.emberTimer = Math.random() * 0.4;
             this.attackInterval = typeData.attackInterval || 1.0;
             this.burnTimer = 0;
             this.burnFxTimer = 0;
@@ -460,6 +463,16 @@
 
             // Attack cooldown
             if (this.attackTimer > 0) this.attackTimer -= dt;
+            if (this.strikeTimer > 0) this.strikeTimer = Math.max(0, this.strikeTimer - dt);
+            this.spawnT = Math.min(1, (this.spawnT || 0) + dt * 2.8);
+            // Bosses drip embers so big fights read as dangerous at a glance.
+            if (this.isBoss && game.vfx && game.vfx.spawnSparks) {
+                this.emberTimer -= dt;
+                if (this.emberTimer <= 0) {
+                    this.emberTimer = 0.33 + Math.random() * 0.2;
+                    game.vfx.spawnSparks(this.x + (Math.random() - 0.5) * 24, this.y + (Math.random() - 0.5) * 24, this.enraged ? 0xff3020 : 0xff9a3c, 3, this.yElevation + 26);
+                }
+            }
 
             let walkDistance = 0;
 
@@ -490,6 +503,7 @@
                 if (this.attackWindupTimer <= 0) {
                     const attack = this.pendingAttack;
                     this.pendingAttack = null;
+                    this.strikeTimer = 0.22;
                     if (this.eyeMaterial) this.eyeMaterial.color.setHex(this.eyeBaseColor);
                     if (attack === 'charge') {
                         // The Berserker commits to a straight, collision-aware
@@ -644,7 +658,24 @@
 
             // Render at the higher of the arena platform height and the
             // terrace ground offset so enemies stand on raised room floors.
-            this.group3d.position.set(this.x, Math.max(this.yElevation, this.gy || 0), this.y);
+            // Composite body language: spawn rise-and-pop, windup crouch,
+            // strike lunge with squash-and-stretch, elite breathing.
+            const windupK = this.attackWindupTimer > 0
+                ? Math.max(0, Math.min(1, 1 - this.attackWindupTimer / 0.45)) : 0;
+            const strikeK = this.strikeTimer > 0
+                ? Math.sin((1 - this.strikeTimer / 0.22) * Math.PI) : 0;
+            const spawnK = this.spawnT >= 1 ? 1 : (this.spawnT <= 0 ? 0 : 1 + 2.2 * Math.pow(this.spawnT - 1, 3) + 1.2 * Math.pow(this.spawnT - 1, 2));
+            const breathe = (this.elite || this.isBoss) ? Math.sin((this.animTime || 0) * 3.1) * 0.02 : 0;
+            const squishY = Math.max(0.6, (spawnK <= 0 ? 0.6 : spawnK) * (1 - windupK * 0.1 + strikeK * 0.14) + breathe);
+            const squishXZ = Math.max(0.6, (spawnK <= 0 ? 0.6 : (2 - spawnK) * 0.5 + 0.5) * (1 + windupK * 0.07 - strikeK * 0.05) + breathe);
+            this.group3d.scale.set(this.scale * squishXZ, this.scale * squishY, this.scale * squishXZ);
+            const lunge = strikeK * (this.isBoss ? 20 : 13);
+            const riseY = (1 - Math.min(1, this.spawnT || 0)) * -26;
+            this.group3d.position.set(
+                this.x + Math.cos(this.angle) * lunge,
+                Math.max(this.yElevation, this.gy || 0) + riseY,
+                this.y + Math.sin(this.angle) * lunge
+            );
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
         }
 
@@ -690,6 +721,8 @@
             }
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
+            const pickupRing = window.LevelDecor?.pickupRing(this.type);
+            if (pickupRing) this.group3d.add(pickupRing);
             this.weaponModel = null;
             if (type === 'weapon' && this.weaponData && window.GraveGainWeaponFactory) {
                 try {
@@ -749,6 +782,11 @@
             this.group3d.position.set(x, 0, y);
         }
 
+        get pickupHeight() {
+            const floor = window.GraveGainPhysicsController?.groundHeightAt(window.GraveGainGame?.dungeon, this.x, this.y) ?? this.gy;
+            return Math.max(this.elevation || 0, floor || 0);
+        }
+
         update(dt, player, range) {
             // Terrace ground offset (3dA loot pattern): loot never moves via
             // physics, so refresh the offset directly from the dungeon floor.
@@ -773,16 +811,18 @@
             this.pickupDelay = Math.max(0, this.pickupDelay - dt);
             // Ground loot rests on the terrace floor; arena drops keep their
             // drop height. Either way the loot rides the higher of the two.
-            const baseY = Math.max(this.elevation || 0, this.gy || 0);
-            if (this.pickupDelay > 0 || this.elevation > 0 || Math.abs(player.yElevation - baseY) > 14) return;
+            const baseY = this.pickupHeight;
+            this.group3d.position.y = baseY;
+            if (this.pickupDelay > 0 || this.elevation > (this.gy || 0) + 1 || Math.abs(player.yElevation - baseY) > 14) return;
 
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
-            if (dist < range) {
+            if (dist < range && window.GraveGainGame?.hasBlastLineOfSight(
+                player.x, player.y, this.x, this.y, player.yElevation + 8, baseY + 8)) {
                 const angle = Math.atan2(player.y - this.y, player.x - this.x);
-                const pullSpeed = 340 * dt;
+                const pullSpeed = Math.min(dist, 340 * dt);
                 this.x += Math.cos(angle) * pullSpeed;
                 this.y += Math.sin(angle) * pullSpeed;
-                this.group3d.position.set(this.x, this.gy || 0, this.y);
+                this.group3d.position.set(this.x, this.pickupHeight, this.y);
             }
         }
 

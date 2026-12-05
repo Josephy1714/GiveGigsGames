@@ -245,6 +245,7 @@ class ProceduralTextures {
 
         const tex = new THREE.CanvasTexture(canvas);
         const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending });
+        mat.userData.ownsMap = true;
         const sprite = new THREE.Sprite(mat);
         sprite.scale.set(16, 16, 1);
         return sprite;
@@ -262,6 +263,7 @@ class ProceduralTextures {
 
         const texture = new THREE.CanvasTexture(canvas);
         const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+        material.userData.ownsMap = true;
         const sprite = new THREE.Sprite(material);
         sprite.scale.set(24, 24, 1);
         return sprite;
@@ -440,6 +442,147 @@ class ProceduralTextures {
         return tex;
     }
 
+    static createDwarvenVaultTexture() {
+        const S = ProceduralTextures.BASE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = S;
+        canvas.height = S;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#1c1610';
+        ctx.fillRect(0, 0, S, S);
+
+        const rows = 6;
+        const cols = 4;
+        const bh = S / rows;
+        const bw = S / cols;
+        for (let r = 0; r < rows; r++) {
+            const off = (r % 2) * (bw / 2);
+            for (let c = -1; c <= cols; c++) {
+                const bx = c * bw + off;
+                const by = r * bh;
+                const l = 18 + Math.floor(Math.random() * 7);
+                ctx.fillStyle = `hsl(28, 22%, ${l}%)`;
+                ctx.fillRect(bx + 3, by + 3, bw - 6, bh - 6);
+                ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+                ctx.fillRect(bx + 3, by + 3, bw - 6, 3);
+                ctx.fillRect(bx + 3, by + 3, 3, bh - 6);
+            }
+        }
+        // Gold-veined mortar seams
+        ctx.fillStyle = 'rgba(217, 119, 6, 0.25)';
+        for (let r = 0; r <= rows; r++) ctx.fillRect(0, r * bh - 1, S, 2);
+
+        ProceduralTextures._grainNoise(ctx, S, 0.06);
+        ProceduralTextures._vignette(ctx, S, 0.28);
+        ProceduralTextures._edgeWear(ctx, S);
+        return ProceduralTextures._finishTile(canvas);
+    }
+
+    static createOrcWastesTexture() {
+        const S = ProceduralTextures.BASE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = S;
+        canvas.height = S;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#1a0c0c';
+        ctx.fillRect(0, 0, S, S);
+
+        for (let i = 0; i < 140; i++) {
+            const l = 14 + Math.floor(Math.random() * 10);
+            ctx.fillStyle = `hsl(6, 35%, ${l}%)`;
+            ctx.fillRect(Math.random() * S, Math.random() * S, 18 + Math.random() * 48, 14 + Math.random() * 40);
+        }
+        // Charred ember fissures
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.28)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 16; i++) {
+            ctx.beginPath();
+            const sx = Math.random() * S, sy = Math.random() * S;
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + (Math.random() - 0.5) * 90, sy + (Math.random() - 0.5) * 90);
+            ctx.stroke();
+        }
+
+        ProceduralTextures._grainNoise(ctx, S, 0.07);
+        ProceduralTextures._vignette(ctx, S, 0.30);
+        ProceduralTextures._edgeWear(ctx, S);
+        return ProceduralTextures._finishTile(canvas);
+    }
+
+    static createToxicCatacombsTexture() {
+        const S = ProceduralTextures.BASE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = S;
+        canvas.height = S;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#0c1d12';
+        ctx.fillRect(0, 0, S, S);
+
+        const size = S / 4;
+        for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < 4; j++) {
+                const l = 14 + Math.floor(Math.random() * 8);
+                ctx.fillStyle = `hsl(140, 24%, ${l}%)`;
+                ctx.fillRect(i * size + 3, j * size + 3, size - 6, size - 6);
+            }
+        }
+        // Damp algae & slime streaks
+        for (let i = 0; i < 70; i++) {
+            ctx.fillStyle = `rgba(74, 222, 128, ${(0.04 + Math.random() * 0.09).toFixed(3)})`;
+            ctx.fillRect(Math.random() * S, Math.random() * S, 4 + Math.random() * 14, 16 + Math.random() * 48);
+        }
+
+        ProceduralTextures._grainNoise(ctx, S, 0.06);
+        ProceduralTextures._vignette(ctx, S, 0.30);
+        ProceduralTextures._edgeWear(ctx, S);
+        return ProceduralTextures._finishTile(canvas);
+    }
+
+    static createCitadelTexture() {
+        const S = ProceduralTextures.BASE_SIZE;
+        const canvas = document.createElement('canvas');
+        canvas.width = S;
+        canvas.height = S;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#110a1f';
+        ctx.fillRect(0, 0, S, S);
+
+        const rows = 8;
+        const cols = 4;
+        const bh = S / rows;
+        const bw = S / cols;
+        for (let r = 0; r < rows; r++) {
+            const off = (r % 2) * (bw / 2);
+            for (let c = -1; c <= cols; c++) {
+                const bx = c * bw + off;
+                const by = r * bh;
+                const l = 12 + Math.floor(Math.random() * 7);
+                ctx.fillStyle = `hsl(262, 34%, ${l}%)`;
+                ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
+                ctx.fillStyle = 'rgba(167, 139, 250, 0.10)';
+                ctx.fillRect(bx + 2, by + 2, bw - 4, 2);
+            }
+        }
+        // Arcane violet veins
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.25)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, (i + 0.5) * (S / 8));
+            ctx.lineTo(S, (i + 0.5) * (S / 8) + (Math.random() * 16 - 8));
+            ctx.stroke();
+        }
+
+        ProceduralTextures._grainNoise(ctx, S, 0.05);
+        ProceduralTextures._vignette(ctx, S, 0.30);
+        ProceduralTextures._edgeWear(ctx, S);
+        return ProceduralTextures._finishTile(canvas);
+    }
+
     // Per-theme floor/wall material tint. Multiplied over the base stone
     // maps by game-runtime (white = no change, the classic crypt look).
     static themeTint(theme) {
@@ -450,9 +593,52 @@ class ProceduralTextures {
             orc_wastes:      { floor: 0xfca5a5, wall: 0xef4444 },
             toxic_catacombs: { floor: 0x86efac, wall: 0x22c55e },
             stone_crypt:     { floor: 0xffffff, wall: 0xd6d3d1 },
-            citadel_darkness:{ floor: 0xc4b5fd, wall: 0x8b5cf6 }
+            citadel_darkness:{ floor: 0xc4b5fd, wall: 0x8b5cf6 },
+            sunken_chapel:   { floor: 0x99f6e4, wall: 0x5eead4 }
         };
         return TINTS[theme] || TINTS.stone_crypt;
+    }
+
+    static texturesForBiome(biome, baseTextures) {
+        ProceduralTextures._biomeCache = ProceduralTextures._biomeCache || {};
+        const key = biome || 'stone_crypt';
+        if (ProceduralTextures._biomeCache[key]) return ProceduralTextures._biomeCache[key];
+
+        const base = baseTextures || {};
+        const stoneWall = base.wall || ProceduralTextures.createStoneBrickTexture();
+        const stoneFloor = base.floor || ProceduralTextures.createFloorFlagstoneTexture();
+        const ceiling = base.ceiling || ProceduralTextures.createCeilingTexture();
+
+        let wall = stoneWall;
+        let floor = stoneFloor;
+        if (key === 'metallic_ship') {
+            wall = ProceduralTextures.createMetalShipTexture();
+            floor = wall;
+        } else if (key === 'elven_grove') {
+            floor = ProceduralTextures.createElvenGroveTexture();
+            wall = floor;
+        } else if (key === 'dwarven_vault') {
+            wall = ProceduralTextures.createDwarvenVaultTexture();
+            floor = stoneFloor;
+        } else if (key === 'orc_wastes') {
+            wall = ProceduralTextures.createOrcWastesTexture();
+            floor = wall;
+        } else if (key === 'toxic_catacombs') {
+            wall = ProceduralTextures.createToxicCatacombsTexture();
+            floor = wall;
+        } else if (key === 'citadel_darkness') {
+            wall = ProceduralTextures.createCitadelTexture();
+            floor = stoneFloor;
+        }
+
+        const entry = {
+            wall,
+            floor,
+            ceiling,
+            tint: ProceduralTextures.themeTint(key)
+        };
+        ProceduralTextures._biomeCache[key] = entry;
+        return entry;
     }
 }
 

@@ -106,7 +106,7 @@ export function createWeaponView(scene, camera, weapons) {
             recoil = kick[index];
             flashTime = index === 3 ? .045 : .065;
         },
-        update(index, speed, grounded, dt) {
+        update(index, speed, grounded, dt, vaultDip = 0) {
             if (selected !== index) {
                 if (selected >= 0) rigs[selected].root.setEnabled(false);
                 selected = index;
@@ -122,11 +122,12 @@ export function createWeaponView(scene, camera, weapons) {
             const aspect = scene.getEngine().getAspectRatio(camera);
             const narrow = Math.min(1, aspect / 1.25);
             const motion = grounded ? Math.min(speed / 20, 1) : 0;
+            const dip = Math.max(0, Math.min(1, vaultDip || 0));
             stride = (stride + dt * (5 + speed * .32)) % (Math.PI * 2);
             mount.scaling.setAll(.72 + .28 * narrow);
             mount.position.set(.48 * narrow + Math.sin(stride) * .024 * motion,
-                -.42 - draw + Math.cos(stride * 2) * .016 * motion, 1.01 - recoil);
-            mount.rotation.set(-.055 - recoil * .56, -.105, -.055 + Math.sin(stride) * .025 * motion);
+                -.42 - draw - dip * .22 + Math.cos(stride * 2) * .016 * motion, 1.01 - recoil - dip * .08);
+            mount.rotation.set(-.055 - recoil * .56 + dip * .28, -.105, -.055 - dip * .12 + Math.sin(stride) * .025 * motion);
             recoil *= Math.exp(-dt * 15);
             draw *= Math.exp(-dt * 13);
         }

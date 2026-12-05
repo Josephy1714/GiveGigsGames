@@ -860,7 +860,7 @@ function mInjectMusicCss() {
       '.music-strip-label{font-weight:800;color:#00f2fe;font-size:11px;}',
       '.music-strip-status{flex:1;min-width:200px;color:#94a3b8;}',
       '.music-strip-btn{background:#0b1626;border:1px solid rgba(0,242,254,.5);color:#a5f3fc;border-radius:6px;padding:4px 10px;font-size:11px;cursor:pointer;}',
-      '.music-banner{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:10001;background:rgba(40,4,10,.92);border:1px solid rgba(253,164,175,.7);color:#fecdd3;font:700 13px/1.4 system-ui,sans-serif;border-radius:10px;padding:8px 16px;}',
+      '.music-banner{position:fixed;top:54px;left:50%;transform:translateX(-50%);z-index:10001;background:rgba(40,4,10,.92);border:1px solid rgba(253,164,175,.7);color:#fecdd3;font:700 13px/1.4 system-ui,sans-serif;border-radius:10px;padding:8px 16px;pointer-events:none;}',
       '.music-report{background:rgba(8,8,18,.9);border:1px solid rgba(0,242,254,.4);border-radius:10px;padding:10px 14px;margin-top:12px;max-width:440px;color:#cbd5e1;font:12px/1.5 system-ui,sans-serif;}',
       '.music-report-title{color:#67e8f9;margin:0 0 6px;font-size:14px;}'
     ].join('');
@@ -941,6 +941,8 @@ function mToggleMusic() {
 function mEnsureMusicStrip() {
   try {
     if (m$('battlesharks2-music-strip')) { mUpdateMusicStrip(); return; }
+    var host = null;
+    try { host = m$('pauseOptionsHost'); } catch (e0) { host = null; }
     var anchor = null;
     try { anchor = m$('battlesharks2-dlc-bar'); } catch (e1) { anchor = null; }
     var strip = mMk('div', 'music-strip', null);
@@ -967,7 +969,9 @@ function mEnsureMusicStrip() {
       strip.appendChild(btn);
     } catch (e8) { return; }
     try {
-      if (anchor && anchor.parentNode) {
+      if (host) {
+        host.appendChild(strip);
+      } else if (anchor && anchor.parentNode) {
         anchor.parentNode.insertBefore(strip, anchor.nextSibling);
       } else if (document.body) {
         document.body.appendChild(strip);

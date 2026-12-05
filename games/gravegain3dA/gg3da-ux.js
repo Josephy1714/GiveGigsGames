@@ -308,7 +308,8 @@
             try {
                 if (!inRun) { hideChip(); return; }
                 var fl = floorIndex(g);
-                var goal = 'LAYER ' + fl + ' · GOAL: reach Layer ' + (fl + 1);
+                var biome = (g && g.currentBiomeLabel) ? (' · ' + g.currentBiomeLabel) : '';
+                var goal = 'LAYER ' + fl + biome + ' · OBJECTIVE: Find the Stairs Down';
                 var bi = bossInfo(g);
                 var mid;
                 var hint;
@@ -316,17 +317,17 @@
                 if (bi.alive) {
                     S.bossSeen = true;
                     S.bossBannerEdge = true;
-                    mid = 'BOSS: ' + bi.name;
-                    hint = 'Burst it down — watch your HP';
+                    mid = 'STAIRS SEALED · ' + bi.name;
+                    hint = 'Slay the boss to unseal the stairs down';
                     mode = 'gg3da-ux-boss';
                 } else if (S.bossSeen) {
                     S.bossDown = true;
-                    mid = 'Boss defeated';
-                    hint = 'Survive to establish the extraction beacon';
+                    mid = 'Stairs Unsealed!';
+                    hint = 'Descend the stairs to Layer ' + (fl + 1);
                     mode = 'gg3da-ux-down';
                 } else {
-                    mid = 'Clear the layer';
-                    hint = 'Descend to go deeper';
+                    mid = 'Explore the biomes for the stairs';
+                    hint = 'Descend to Layer ' + (fl + 1);
                 }
                 setChip(goal, mid, hint, mode);
             } catch (_) {}
@@ -406,8 +407,8 @@
                 },
                 {
                     target: 'hudFloorText',
-                    title: 'Step 3 of 3 · Objective',
-                    body: 'The chip at the top tracks your goal: reach the next Layer. Slay the floor boss, then survive to establish the extraction beacon.'
+                    title: 'Step 3 of 3 · Find the Stairs Down',
+                    body: 'The chip at the top tracks your objective: explore the dungeon biomes to find the stairs downwards (defeating any floor boss that seals them).'
                 }
             ];
         }

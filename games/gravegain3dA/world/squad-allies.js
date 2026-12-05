@@ -30,6 +30,18 @@
      * helmed), orc (bulky, tusked), human (standard, hooded).
      */
     function buildRaceRig(race, cls) {
+        // The squad companion uses a creature from the shared GraveGain
+        // model library, matching the field-companion art used by 3dB.
+        const modelCatalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
+        const graveGainModel = modelCatalog.find(entry => entry?.id === 'gg-enemy-flaming-skull' && typeof entry.build === 'function');
+        if (graveGainModel) {
+            try {
+                const model = graveGainModel.build(THREE);
+                model.scale.setScalar(15);
+                model.userData.graveGainCompanionModel = true;
+                return model;
+            } catch (_) {}
+        }
         const s = race.scale;
         const group = new THREE.Group();
         const skin = new THREE.MeshStandardMaterial({ color: race.skin, roughness: 0.8 });
@@ -391,22 +403,45 @@
             const dz = destZ - az;
             const dist = Math.hypot(dx, dz);
 
+            const game = window.GraveGainGame;
             if (dist > Math.max(34, a.range * 0.7)) {
                 const spd = 128 * (a.speedMult || 1) * dt;
-                a.mesh.position.x += (dx / dist) * spd;
-                a.mesh.position.z += (dz / dist) * spd;
+                const mvx = (dx / dist) * spd;
+                const mvz = (dz / dist) * spd;
+                if (game && game.physics && game.dungeon) {
+                    game.physics.moveEntityWithCollision(a, mvx, mvz, game.dungeon);
+                    a.mesh.position.x = a.x;
+                    a.mesh.position.z = a.y;
+                    a.gy = a.gy || 0;
+                } else {
+                    a.mesh.position.x += mvx;
+                    a.mesh.position.z += mvz;
+                    a.x = a.mesh.position.x;
+                    a.y = a.mesh.position.z;
+                }
                 a.mesh.rotation.y = Math.atan2(dx, dz);
             }
 
             // Idle battle-bob + strike lunge toward the victim.
             a.bobT = (a.bobT || 0) + dt * (dist > 40 ? 9 : 4);
             if (a.mesh) {
+                if (a.mesh.userData.graveGainCompanionModel) {
+                    a.mesh.userData.animate?.(a.bobT / 4, a.strikeT > 0 ? 'attack' : 'idle');
+                }
                 a.mesh.position.y = (a.gy || 0) + Math.abs(Math.sin(a.bobT)) * (dist > 40 ? 2.2 : 1.0);
                 if (a.strikeT > 0) {
                     a.strikeT -= dt;
                     const k = Math.max(0, a.strikeT) / 0.22;
-                    a.mesh.position.x += Math.sin(a.mesh.rotation.y) * 14 * k * dt;
-                    a.mesh.position.z += Math.cos(a.mesh.rotation.y) * 14 * k * dt;
+                    const lx = Math.sin(a.mesh.rotation.y) * 14 * k * dt;
+                    const lz = Math.cos(a.mesh.rotation.y) * 14 * k * dt;
+                    if (game && game.physics && game.dungeon) {
+                        game.physics.moveEntityWithCollision(a, lx, lz, game.dungeon);
+                        a.mesh.position.x = a.x;
+                        a.mesh.position.z = a.y;
+                    } else {
+                        a.mesh.position.x += lx;
+                        a.mesh.position.z += lz;
+                    }
                 }
             }
 

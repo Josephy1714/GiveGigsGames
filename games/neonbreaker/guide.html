@@ -30,6 +30,7 @@
     <h2>Objective & Rules</h2>
     <p>Smash all glowing neon bricks without letting the ball drop past your paddle. Now rendered in <strong>three.js WebGL</strong>: scrolling grid, particle bursts, shockwaves, ball trails and screen shake. Top rows are armored (2–3 hits); later sectors add gaps and weaving rows. Clear 8 sectors to win — then continue in Endless mode.</p><ul>
       <li><strong>Lives & Escalation:</strong> Start with 3 lives (max 5). Clearing a board advances the level and increases ball speed.</li>
+      <li><strong>Ranks (Every 3 Sectors Cleared):</strong> Climb from <strong>Pilot</strong> through <strong>Ace Pilot</strong> (3), <strong>Wing Commander</strong> (6), <strong>Star Captain</strong> (9), <strong>Fleet Admiral</strong> (12), <strong>Grand Marshal</strong> (15), <strong>Neon Overlord</strong> (18), and <strong>Grid Immortal</strong> (21+).</li>
       <li><strong>Boss:</strong> Every 4th sector spawns the <strong>👾 Void Warden</strong> with an HP bar. It strafes, tanks hits, and sows <code>X</code> virus hazards (dodge them!) alongside loot. Killing it detonates the whole escort wall.</li>
     </ul>
   </section>
@@ -44,6 +45,7 @@
     <h2>Power-Ups & Strategy</h2>
     <ul>
       <li><strong>7 Drops (~24% chance):</strong> <code>3B</code> Multi-ball (up to 6 balls), <code>W</code> Wide Paddle, <code>L</code> auto-firing Laser cannons (12s), <code>S</code> Slow-mo, <code>A</code> Aegis floor shield (20s), <code>F</code> piercing Fireball (10s), <code>+</code> Extra Life. Red <code>X</code> virus hazards shrink your paddle — let them fall.</li>
+      <li><strong>Multi-Ball Streaks & Record:</strong> Maintaining 2+ active balls starts a live streak timer with hype callouts at milestones (5s, 10s, 15s, 25s, 40s, 60s, and every +20s after). Your best multi-ball streak persists in <code>localStorage</code> (<code>neonBreakerMultiBallBest</code>) so you can chase a new personal record.</li>
       <li><strong>Combos & Saves:</strong> Consecutive brick destroys build up to an <code>8×</code> multiplier (a paddle save resets the rally). High score persists in <code>localStorage</code> (<code>neonBreakerHighScore</code>); volume/mute/reduced-motion/shake persist in <code>neonBreakerSettings</code>.</li>
       <li><strong>Audio:</strong> All synthesized Web Audio — SFX plus a 116&nbsp;BPM synthwave loop. <code>M</code> or the Sound button mutes; the slider sets volume. Honors <code>prefers-reduced-motion</code>.</li>
     </ul>

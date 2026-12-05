@@ -13,82 +13,88 @@
     //   scene.fog.color/density <- fogColor/fogDensity,
     //   scene.background        <- fogColor,
     //   ambientLight.color      <- ambientColor.
-    // Per-theme height variance: maxLevel caps how high rooms may terrace
-    // (flat ship decks / sewers vs two-level crypts), tierDivisor stretches
-    // how many rooms share each terrace along the connection chain (higher
-    // = gentler slopes, 1 = steep vault climb). Caps stay <= 2 so the
-    // relaxation pass below always converges (a corridor tile's open
-    // neighbors then span at most 2 and one level always bridges them).
     var THEMES = {
         metallic_ship: {
+            label: 'Metallic Ship',
             roomBonus: 2,
-            roomWeights: { normal: 3, graveyard: 1, treasury: 2, lab: 3, armory: 1 },
+            roomWeights: { normal: 3, graveyard: 1, treasury: 2, lab: 3, armory: 2 },
             hazards: [8, 8, 2],
             graveHazards: [8],
-            corridorWidth: [1, 2],
-            terrain: { maxLevel: 1, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x0a1628, fogDensity: 0.0028, ambientColor: 0x4a6fa5 }
+            corridorWidth: [2, 2],
+            ceilingRange: [144, 210],
+            terrain: { maxLevel: 2, tierDivisor: 2 },
+            atmosphere: { fogColor: 0x0a1628, fogDensity: 0.0026, ambientColor: 0x4a6fa5 }
         },
         elven_grove: {
+            label: 'Elven Grove',
             roomBonus: 3,
-            roomWeights: { normal: 3, graveyard: 2, treasury: 2, lab: 2, grove: 2 },
+            roomWeights: { normal: 3, graveyard: 2, treasury: 2, lab: 2, grove: 3 },
             hazards: [2, 5, 2],
             graveHazards: [2, 5],
-            corridorWidth: [1, 2],
-            terrain: { maxLevel: 2, tierDivisor: 3 },
-            atmosphere: { fogColor: 0x06231c, fogDensity: 0.0032, ambientColor: 0x2dd4bf }
+            corridorWidth: [2, 3],
+            ceilingRange: [168, 240],
+            terrain: { maxLevel: 4, tierDivisor: 2 },
+            atmosphere: { fogColor: 0x06231c, fogDensity: 0.0028, ambientColor: 0x2dd4bf }
         },
         dwarven_vault: {
-            roomBonus: 1,
-            roomWeights: { normal: 3, graveyard: 1, treasury: 3, lab: 2, forge: 2 },
+            label: 'Dwarven Vault',
+            roomBonus: 2,
+            roomWeights: { normal: 3, graveyard: 1, treasury: 3, lab: 2, forge: 3 },
             hazards: [4, 9, 4],
             graveHazards: [4],
             corridorWidth: [2, 2],
-            terrain: { maxLevel: 2, tierDivisor: 1 },
-            atmosphere: { fogColor: 0x2a1206, fogDensity: 0.0030, ambientColor: 0xf59e0b }
+            ceilingRange: [160, 232],
+            terrain: { maxLevel: 4, tierDivisor: 1 },
+            atmosphere: { fogColor: 0x2a1206, fogDensity: 0.0028, ambientColor: 0xf59e0b }
         },
         orc_wastes: {
+            label: 'Orc Wastes',
             roomBonus: 2,
-            roomWeights: { normal: 4, graveyard: 2, treasury: 1, lab: 1, arena: 2 },
+            roomWeights: { normal: 4, graveyard: 2, treasury: 1, lab: 1, arena: 3 },
             hazards: [6, 9, 6],
             graveHazards: [6, 9],
-            corridorWidth: [1, 2],
-            terrain: { maxLevel: 2, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x2b0d0d, fogDensity: 0.0034, ambientColor: 0xef4444 }
+            corridorWidth: [2, 2],
+            ceilingRange: [148, 216],
+            terrain: { maxLevel: 3, tierDivisor: 2 },
+            atmosphere: { fogColor: 0x2b0d0d, fogDensity: 0.0031, ambientColor: 0xef4444 }
         },
         toxic_catacombs: {
+            label: 'Toxic Catacombs',
             roomBonus: 2,
             roomWeights: { normal: 3, graveyard: 2, treasury: 1, lab: 4 },
             hazards: [3, 3, 2],
             graveHazards: [3],
-            corridorWidth: [1, 1],
-            terrain: { maxLevel: 1, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x0b2b12, fogDensity: 0.0042, ambientColor: 0x22c55e }
+            corridorWidth: [1, 2],
+            ceilingRange: [136, 188],
+            terrain: { maxLevel: 2, tierDivisor: 2 },
+            atmosphere: { fogColor: 0x0b2b12, fogDensity: 0.0036, ambientColor: 0x22c55e }
         },
         stone_crypt: {
-            roomBonus: 0,
+            label: 'Stone Crypt',
+            roomBonus: 1,
             roomWeights: { normal: 4, graveyard: 3, treasury: 2, lab: 1 },
             hazards: [7, 2],
             graveHazards: [7, 7, 2],
             corridorWidth: [1, 2],
-            terrain: { maxLevel: 2, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x0f1a24, fogDensity: 0.0033, ambientColor: 0x6b8299 }
+            ceilingRange: [144, 216],
+            terrain: { maxLevel: 3, tierDivisor: 2 },
+            atmosphere: { fogColor: 0x0f1a24, fogDensity: 0.0030, ambientColor: 0x6b8299 }
         },
         citadel_darkness: {
+            label: 'Citadel of Darkness',
             roomBonus: 3,
-            roomWeights: { normal: 3, graveyard: 3, treasury: 2, lab: 2, sanctum: 1 },
+            roomWeights: { normal: 3, graveyard: 3, treasury: 2, lab: 2, sanctum: 2 },
             hazards: [7, 4, 9],
             graveHazards: [7, 4],
             corridorWidth: [2, 3],
-            terrain: { maxLevel: 2, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x150826, fogDensity: 0.0038, ambientColor: 0x8b5cf6 }
+            ceilingRange: [168, 248],
+            terrain: { maxLevel: 4, tierDivisor: 2 },
+            atmosphere: { fogColor: 0x150826, fogDensity: 0.0033, ambientColor: 0x8b5cf6 }
         }
     };
 
     var DEFAULT_THEME = 'stone_crypt';
 
-    // Tile code -> overlay meaning. Consumed by game-runtime to tint the
-    // instanced hazard overlays for tiles 4-9 (tiles 2/3 keep legacy mats).
     var HAZARD_LEGEND = {
         2: { name: 'water', color: 0x1d4ed8 },
         3: { name: 'toxic', color: 0x22c55e },
@@ -105,6 +111,17 @@
         return DEFAULT_THEME;
     }
 
+    function themeConfig(theme) {
+        var cfg = THEMES[theme] || THEMES[DEFAULT_THEME];
+        if (!cfg.ceilingRange) cfg.ceilingRange = [144, 216];
+        if (!cfg.label) {
+            cfg.label = String(theme || DEFAULT_THEME)
+                .replace(/_/g, ' ')
+                .replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+        }
+        return cfg;
+    }
+
     function pickWeighted(weights) {
         var total = 0;
         var k;
@@ -118,227 +135,695 @@
         return 'normal';
     }
 
-class DungeonGenerator {
-    constructor() {
-        this.gridSize = 70;
-        this.tileSize = 48;
-        this.stepH = 24;
-    }
-
-    generate(floorNum, theme) {
-        theme = resolveTheme(theme);
-        var cfg = THEMES[theme];
-        var grid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(1));
-        // Per-tile height levels (0 = ground). Int8Array indexed [y * gridSize + x].
-        var heights = new Int8Array(this.gridSize * this.gridSize);
-        const rooms = [];
-        const roomTiles = new Uint8Array(this.gridSize * this.gridSize);
-        const roomCount = 10 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
-
-        for (let i = 0; i < roomCount; i++) {
-            const w = Math.floor(Math.random() * 7) + 6;
-            const h = Math.floor(Math.random() * 7) + 6;
-            const x = Math.floor(Math.random() * (this.gridSize - w - 4)) + 2;
-            const y = Math.floor(Math.random() * (this.gridSize - h - 4)) + 2;
-
-            let overlaps = false;
-            for (const r of rooms) {
-                if (x < r.x + r.w + 2 && x + w > r.x - 2 && y < r.y + r.h + 2 && y + h > r.y - 2) {
-                    overlaps = true;
-                    break;
-                }
-            }
-
-            if (!overlaps) {
-                let rType = 'normal';
-                if (rooms.length === 0) rType = 'spawn';
-                else if (i === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
-                else rType = pickWeighted(cfg.roomWeights);
-
-                rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType, level: 0 });
-
-                for (let rx = x; rx < x + w; rx++) {
-                    for (let ry = y; ry < y + h; ry++) {
-                        grid[rx][ry] = 0;
-                        heights[ry * this.gridSize + rx] = 0;
-                        roomTiles[ry * this.gridSize + rx] = 1;
-                    }
-                }
-            }
+    function pickRoomDimensions(archetype) {
+        if (archetype === 'gallery') {
+            const horiz = Math.random() < 0.5;
+            const longSide = 12 + Math.floor(Math.random() * 5); // 12..16
+            const shortSide = 6 + Math.floor(Math.random() * 3); // 6..8
+            return horiz ? { w: longSide, h: shortSide } : { w: shortSide, h: longSide };
         }
-
-        const hasExit = rooms.some(r => r.type === 'safespace' || r.type === 'boss');
-        if (!hasExit && rooms.length > 1) {
-            rooms[rooms.length - 1].type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
+        if (archetype === 'cathedral') {
+            return {
+                w: 11 + Math.floor(Math.random() * 5), // 11..15
+                h: 11 + Math.floor(Math.random() * 5)
+            };
         }
-
-        // Terraced layout: rooms rise along the connection chain away from
-        // spawn so stair corridors climb between levels. The final room sits
-        // high for a dramatic boss / exit approach. Per-theme terrain sets
-        // the cap (maxLevel) and how many rooms share each terrace
-        // (tierDivisor; higher = gentler slopes).
-        const terrain = cfg.terrain || { maxLevel: 2, tierDivisor: 2 };
-        const maxLevel = Math.max(1, terrain.maxLevel || 2);
-        const tierDivisor = Math.max(1, terrain.tierDivisor || 2);
-        const tierSize = Math.max(1, ((rooms.length - 1) / maxLevel) * (tierDivisor / 2));
-        for (let i = 0; i < rooms.length; i++) {
-            let level = Math.min(maxLevel, Math.floor(i / tierSize));
-            if (i === rooms.length - 1 && rooms.length >= 6) level = maxLevel;
-            if (i === 0) level = 0;
-            rooms[i].level = level;
-            const rm = rooms[i];
-            for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
-                for (let ry = rm.y; ry < rm.y + rm.h; ry++) {
-                    heights[ry * this.gridSize + rx] = level;
-                }
-            }
+        if (archetype === 'compact') {
+            return {
+                w: 6 + Math.floor(Math.random() * 3), // 6..8
+                h: 6 + Math.floor(Math.random() * 3)
+            };
         }
-
-        var widthRange = cfg.corridorWidth || [1, 1];
-        for (let i = 0; i < rooms.length - 1; i++) {
-            var cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
-            this.digCorridor(grid, heights, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw, rooms[i].level || 0, rooms[i + 1].level || 0, roomTiles, maxLevel);
-        }
-
-        // Relaxation: no walkable step may exceed one level. Room floors
-        // stay fixed; corridor tiles ease down toward their lowest open
-        // neighbor so stairs never form unclimbable cliffs.
-        const isRoomTile = (x, y) => {
-            for (let r = 0; r < rooms.length; r++) {
-                const rm = rooms[r];
-                if (x >= rm.x && x < rm.x + rm.w && y >= rm.y && y < rm.y + rm.h) return true;
-            }
-            return false;
-        };
-        for (let pass = 0; pass < 24; pass++) {
-            let changed = false;
-            for (let y = 0; y < this.gridSize; y++) {
-                for (let x = 0; x < this.gridSize; x++) {
-                    if (grid[x][y] !== 0 || isRoomTile(x, y)) continue;
-                    let lo = 9, hi = -9;
-                    if (x > 0 && grid[x - 1][y] === 0) {
-                        lo = Math.min(lo, heights[y * this.gridSize + x - 1]);
-                        hi = Math.max(hi, heights[y * this.gridSize + x - 1]);
-                    }
-                    if (x < this.gridSize - 1 && grid[x + 1][y] === 0) {
-                        lo = Math.min(lo, heights[y * this.gridSize + x + 1]);
-                        hi = Math.max(hi, heights[y * this.gridSize + x + 1]);
-                    }
-                    if (y > 0 && grid[x][y - 1] === 0) {
-                        lo = Math.min(lo, heights[(y - 1) * this.gridSize + x]);
-                        hi = Math.max(hi, heights[(y - 1) * this.gridSize + x]);
-                    }
-                    if (y < this.gridSize - 1 && grid[x][y + 1] === 0) {
-                        lo = Math.min(lo, heights[(y + 1) * this.gridSize + x]);
-                        hi = Math.max(hi, heights[(y + 1) * this.gridSize + x]);
-                    }
-                    if (lo < 9) {
-                        const idx = y * this.gridSize + x;
-                        const settled = Math.max(hi - 1, Math.min(heights[idx], lo + 1));
-                        if (settled !== heights[idx]) { heights[idx] = settled; changed = true; }
-                    }
-                }
-            }
-            if (!changed) break;
-        }
-
-        // Room hazards: lab rooms take the theme hazard set, graveyards take
-        // the theme grave set, forge/treasury rooms in vault/citadel themes
-        // get sparkite veins. Hazard tiles double as gameplay: tiles 2/3/4
-        // are damaging overlays handled by the runtime hazard checks.
-        rooms.forEach(room => {
-            var tiles = null;
-            if (room.type === 'lab') tiles = cfg.hazards;
-            else if (room.type === 'graveyard') tiles = cfg.graveHazards;
-            else if ((room.type === 'treasury' || room.type === 'forge') &&
-                     (theme === 'dwarven_vault' || theme === 'citadel_darkness')) tiles = [9];
-            else if (room.type === 'grove' && theme === 'elven_grove') tiles = [5, 2];
-            else if (room.type === 'arena' && theme === 'orc_wastes') tiles = [6];
-            else if (room.type === 'armory' && theme === 'metallic_ship') tiles = [8];
-            else if (room.type === 'sanctum' && theme === 'citadel_darkness') tiles = [9, 4];
-            if (!tiles) return;
-            for (let hx = room.x + 1; hx < room.x + room.w - 1; hx += 3) {
-                for (let hy = room.y + 1; hy < room.y + room.h - 1; hy += 3) {
-                    grid[hx][hy] = tiles[Math.floor(Math.random() * tiles.length)];
-                }
-            }
-        });
-
-        if (rooms.length === 0) {
-            const fx = Math.floor(this.gridSize / 2) - 5;
-            const fy = Math.floor(this.gridSize / 2) - 5;
-            rooms.push({ x: fx, y: fy, w: 10, h: 10, cx: fx + 5, cy: fy + 5, type: 'spawn' });
-            for (let rx = fx; rx < fx + 10; rx++) {
-                for (let ry = fy; ry < fy + 10; ry++) {
-                    grid[rx][ry] = 0;
-                }
-            }
-        }
-        const spawnRoom = rooms.find(r => r.type === 'spawn') || rooms[0];
+        // standard
         return {
-            grid, rooms, spawnRoom, gridSize: this.gridSize,
-            heights, stepH: this.stepH,
-            theme: theme,
-            maxLevel: maxLevel,
-            atmosphere: {
-                fogColor: cfg.atmosphere.fogColor,
-                fogDensity: cfg.atmosphere.fogDensity,
-                ambientColor: cfg.atmosphere.ambientColor
-            },
-            hazardLegend: HAZARD_LEGEND
+            w: 8 + Math.floor(Math.random() * 4), // 8..11
+            h: 8 + Math.floor(Math.random() * 4)
         };
     }
 
-    digCorridor(grid, heights, x1, y1, x2, y2, width, h1, h2, roomTiles, maxLevel) {
-        width = Math.max(1, width || 1);
-        h1 = h1 || 0;
-        h2 = (h2 === undefined || h2 === null) ? h1 : h2;
-        maxLevel = Math.max(1, maxLevel || 2);
-        // Stair corridors: heights lerp step-by-step between the rooms so
-        // every adjacent tile differs by at most one level.
-        const total = Math.abs(x2 - x1) + Math.abs(y2 - y1);
-        let done = 0;
-        let curX = x1;
-        let curY = y1;
-        const setHeight = (cx, cy, h) => {
-            if (cx >= 0 && cy >= 0 && cx < this.gridSize && cy < this.gridSize) {
-                heights[cy * this.gridSize + cx] = Math.max(0, Math.min(maxLevel, Math.round(h)));
-            }
-        };
-        const carve = (cx, cy) => {
-            const t = total === 0 ? 1 : done / total;
-            const h = h1 + (h2 - h1) * t;
-            for (let ox = 0; ox < width; ox++) {
-                for (let oy = 0; oy < width; oy++) {
-                    const gx = cx + ox;
-                    const gy = cy + oy;
-                    if (gx >= 0 && gx < this.gridSize && gy >= 0 && gy < this.gridSize) {
-                        grid[gx][gy] = 0;
-                        // Never rewrite a room floor: rooms keep their level
-                        // so corridors that cross them cannot carve cliffs.
-                        if (!roomTiles || !roomTiles[gy * this.gridSize + gx]) setHeight(gx, gy, h);
+    class DungeonGenerator {
+        constructor() {
+            this.gridSize = 70;
+            this.tileSize = 48;
+            this.stepH = 24;
+        }
+
+        generate(floorNum, theme) {
+            floorNum = Math.max(1, Number(floorNum) || 1);
+            theme = resolveTheme(theme);
+            var cfg = themeConfig(theme);
+            var gridSize = this.gridSize;
+            var grid = Array(gridSize).fill(null).map(() => Array(gridSize).fill(TILE.WALL));
+            var heights = new Int8Array(gridSize * gridSize);
+            var ceilings = new Uint16Array(gridSize * gridSize);
+            var biomeMap = new Uint8Array(gridSize * gridSize);
+            var roomTiles = new Uint8Array(gridSize * gridSize);
+            const rooms = [];
+            const roomCount = 12 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
+
+            // Place varied room archetypes with a >= 2-tile wall buffer so
+            // corridors always have room to ramp smoothly between heights.
+            const archetypes = ['standard', 'gallery', 'cathedral', 'compact', 'standard', 'gallery'];
+            for (let attempt = 0; attempt < roomCount * 10 && rooms.length < roomCount; attempt++) {
+                const archetype = rooms.length === 0
+                    ? 'standard'
+                    : archetypes[(rooms.length + attempt) % archetypes.length];
+                const dims = pickRoomDimensions(archetype);
+                const w = dims.w;
+                const h = dims.h;
+                if (w >= gridSize - 6 || h >= gridSize - 6) continue;
+                const x = Math.floor(Math.random() * (gridSize - w - 4)) + 2;
+                const y = Math.floor(Math.random() * (gridSize - h - 4)) + 2;
+
+                let overlaps = false;
+                for (const r of rooms) {
+                    if (x < r.x + r.w + 2 && x + w + 2 > r.x && y < r.y + r.h + 2 && y + h + 2 > r.y) {
+                        overlaps = true;
+                        break;
+                    }
+                }
+
+                if (!overlaps) {
+                    const rType = rooms.length === 0 ? 'spawn' : pickWeighted(cfg.roomWeights);
+                    rooms.push({
+                        x, y, w, h,
+                        cx: x + Math.floor(w / 2),
+                        cy: y + Math.floor(h / 2),
+                        type: rType,
+                        archetype: archetype,
+                        level: 0,
+                        biome: theme,
+                        biomeIndex: 0
+                    });
+
+                    for (let rx = x; rx < x + w; rx++) {
+                        for (let ry = y; ry < y + h; ry++) {
+                            grid[rx][ry] = TILE.FLOOR;
+                            heights[ry * gridSize + rx] = 0;
+                            roomTiles[ry * gridSize + rx] = 1;
+                        }
                     }
                 }
             }
-        };
-        while (curX !== x2) {
-            carve(curX, curY);
-            done++;
-            curX += (x2 > curX) ? 1 : -1;
+
+            if (rooms.length === 0) {
+                const fx = Math.floor(gridSize / 2) - 5;
+                const fy = Math.floor(gridSize / 2) - 5;
+                rooms.push({
+                    x: fx, y: fy, w: 10, h: 10, cx: fx + 5, cy: fy + 5,
+                    type: 'spawn', archetype: 'standard', level: 0, biome: theme, biomeIndex: 0
+                });
+                for (let rx = fx; rx < fx + 10; rx++) {
+                    for (let ry = fy; ry < fy + 10; ry++) {
+                        grid[rx][ry] = TILE.FLOOR;
+                        roomTiles[ry * gridSize + rx] = 1;
+                    }
+                }
+            }
+
+            if (rooms.length === 1) {
+                // Guarantee at least two distinct rooms so stairs down is never spawn.
+                const r0 = rooms[0];
+                const sx = r0.x + r0.w + 4 < gridSize - 8 ? r0.x + r0.w + 3 : Math.max(2, r0.x - 9);
+                const sy = r0.y;
+                rooms.push({
+                    x: sx, y: sy, w: 7, h: 7, cx: sx + 3, cy: sy + 3,
+                    type: 'safespace', archetype: 'compact', level: 1, biome: theme, biomeIndex: 0
+                });
+                for (let rx = sx; rx < sx + 7; rx++) {
+                    for (let ry = sy; ry < sy + 7; ry++) {
+                        grid[rx][ry] = TILE.FLOOR;
+                        roomTiles[ry * gridSize + rx] = 1;
+                    }
+                }
+            }
+
+            // Build nearest-neighbor spanning tree from spawn (room 0) first,
+            // then choose the deepest leaf room as the Stairs Downwards destination.
+            const connected = new Set([0]);
+            const roomEdges = [];
+            while (connected.size < rooms.length) {
+                let best = null;
+                for (const from of connected) {
+                    for (let to = 0; to < rooms.length; to++) {
+                        if (connected.has(to)) continue;
+                        const a = rooms[from], b = rooms[to];
+                        const dist = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+                        const score = dist + Math.random() * 0.25;
+                        if (!best || score < best.score) best = { from, to, score, dist };
+                    }
+                }
+                if (!best) break;
+                roomEdges.push(best);
+                connected.add(best.to);
+            }
+
+            const adjacency = rooms.map(() => []);
+            roomEdges.forEach(({ from, to }) => {
+                adjacency[from].push(to);
+                adjacency[to].push(from);
+            });
+
+            const depths = Array(rooms.length).fill(-1);
+            const depthQueue = [0];
+            depths[0] = 0;
+            for (let qi = 0; qi < depthQueue.length; qi++) {
+                const from = depthQueue[qi];
+                for (const to of adjacency[from]) {
+                    if (depths[to] >= 0) continue;
+                    depths[to] = depths[from] + 1;
+                    depthQueue.push(to);
+                }
+            }
+
+            const spawn = rooms[0];
+            let finaleIndex = 1;
+            let bestExitScore = -Infinity;
+            for (let i = 1; i < rooms.length; i++) {
+                const r = rooms[i];
+                const manhattan = Math.abs(r.cx - spawn.cx) + Math.abs(r.cy - spawn.cy);
+                const leafBonus = adjacency[i].length === 1 ? 12 : 0;
+                const score = (depths[i] || 0) * 10 + manhattan + leafBonus;
+                if (score > bestExitScore) {
+                    bestExitScore = score;
+                    finaleIndex = i;
+                }
+            }
+
+            const stairsRoom = rooms[finaleIndex];
+            stairsRoom.type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
+            stairsRoom.hasStairsDown = true;
+
+            // --- Multi-biome zones within the same level (2-3 distinct biomes) ---
+            const allThemeKeys = Object.keys(THEMES);
+            const otherKeys = allThemeKeys.filter(k => k !== theme);
+            // Deterministic-friendly shuffle using Math.random so seeded runs vary cleanly
+            for (let i = otherKeys.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                const tmp = otherKeys[i];
+                otherKeys[i] = otherKeys[j];
+                otherKeys[j] = tmp;
+            }
+            const targetBiomes = rooms.length >= 8 ? 3 : 2;
+            const biomes = [theme];
+            for (let i = 0; i < otherKeys.length && biomes.length < targetBiomes; i++) {
+                biomes.push(otherKeys[i]);
+            }
+
+            // Pick spatial anchor rooms for each biome wing
+            const anchorIndices = [0];
+            if (biomes.length >= 3) {
+                // Anchor 2 = stairsRoom; Anchor 1 = room farthest from both spawn and stairsRoom
+                let midAnchor = -1;
+                let midScore = -Infinity;
+                for (let i = 1; i < rooms.length; i++) {
+                    if (i === finaleIndex) continue;
+                    const r = rooms[i];
+                    const d0 = Math.hypot(r.cx - spawn.cx, r.cy - spawn.cy);
+                    const d2 = Math.hypot(r.cx - stairsRoom.cx, r.cy - stairsRoom.cy);
+                    const s = Math.min(d0, d2) + (d0 + d2) * 0.25;
+                    if (s > midScore) { midScore = s; midAnchor = i; }
+                }
+                if (midAnchor < 0) midAnchor = Math.min(1, rooms.length - 1);
+                anchorIndices.push(midAnchor, finaleIndex);
+            } else {
+                anchorIndices.push(finaleIndex);
+            }
+
+            for (let i = 0; i < rooms.length; i++) {
+                let bestB = 0;
+                let bestD = Infinity;
+                const r = rooms[i];
+                for (let b = 0; b < anchorIndices.length; b++) {
+                    const anchor = rooms[anchorIndices[b]];
+                    const d = Math.hypot(r.cx - anchor.cx, r.cy - anchor.cy);
+                    if (d < bestD) { bestD = d; bestB = b; }
+                }
+                r.biomeIndex = bestB;
+                r.biome = biomes[bestB];
+                r.routeDepth = Math.max(0, depths[i] || 0);
+            }
+
+            // --- Elevation assignment along the spanning tree ---
+            const terrain = cfg.terrain || { maxLevel: 3, tierDivisor: 2 };
+            const maxLevel = Math.max(2, terrain.maxLevel || 3);
+            const deepest = Math.max(1, ...depths);
+            const levels = Array(rooms.length).fill(0);
+            const bfsQ = [0];
+            const visitedOrder = new Set([0]);
+            for (let qi = 0; qi < bfsQ.length; qi++) {
+                const from = bfsQ[qi];
+                for (const to of adjacency[from]) {
+                    if (visitedOrder.has(to)) continue;
+                    visitedOrder.add(to);
+                    bfsQ.push(to);
+
+                    const a = rooms[from], b = rooms[to];
+                    const manhattan = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+                    const maxEdgeStep = Math.max(1, Math.floor(Math.max(1, manhattan - 3) / 3));
+                    const targetProgress = Math.pow((depths[to] || 1) / deepest, Math.max(1, (terrain.tierDivisor || 2) / 2));
+                    let desired = Math.min(maxLevel, Math.round(targetProgress * maxLevel));
+                    if (to === finaleIndex && rooms.length >= 5) desired = maxLevel;
+                    // Add slight dramatic variation on non-finale rooms
+                    if (to !== finaleIndex && Math.random() < 0.25 && desired > 0) desired -= 1;
+
+                    const diff = desired - levels[from];
+                    const clampedDiff = Math.max(-maxEdgeStep, Math.min(maxEdgeStep, diff));
+                    levels[to] = Math.max(0, Math.min(maxLevel, levels[from] + clampedDiff));
+                }
+            }
+
+            for (let i = 0; i < rooms.length; i++) {
+                const rm = rooms[i];
+                rm.level = levels[i];
+                for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
+                    for (let ry = rm.y; ry < rm.y + rm.h; ry++) {
+                        heights[ry * gridSize + rx] = rm.level;
+                    }
+                }
+            }
+
+            // Dig main spanning tree corridors using local biome corridor width
+            for (const edge of roomEdges) {
+                const from = rooms[edge.from], to = rooms[edge.to];
+                const bCfg = themeConfig(from.biome || theme);
+                const widthRange = bCfg.corridorWidth || [1, 2];
+                const cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
+                this.digCorridor(grid, heights, from.cx, from.cy, to.cx, to.cy, cw, from.level, to.level, roomTiles, maxLevel);
+            }
+
+            // Optional tactical loop corridors between nearby non-exit rooms
+            const routeCandidates = [];
+            for (let from = 1; from < rooms.length; from++) {
+                const source = rooms[from];
+                if (source.hasStairsDown) continue;
+                for (let to = from + 1; to < rooms.length; to++) {
+                    const target = rooms[to];
+                    if (target.hasStairsDown) continue;
+                    if (adjacency[from].includes(to)) continue;
+                    if (Math.abs((source.level || 0) - (target.level || 0)) > 2) continue;
+                    const distance = Math.abs(source.cx - target.cx) + Math.abs(source.cy - target.cy);
+                    if (distance >= 7 && distance <= 26) routeCandidates.push({ from, to, distance });
+                }
+            }
+            routeCandidates.sort((a, b) => a.distance - b.distance);
+            const linkedRooms = new Set();
+            const linkLimit = Math.min(3, Math.max(1, Math.floor(rooms.length / 6)));
+            for (const link of routeCandidates) {
+                if (linkedRooms.size / 2 >= linkLimit) break;
+                if (linkedRooms.has(link.from) || linkedRooms.has(link.to)) continue;
+                const source = rooms[link.from], target = rooms[link.to];
+                this.digCorridor(grid, heights, source.cx, source.cy, target.cx, target.cy, 2,
+                    source.level || 0, target.level || 0, roomTiles, maxLevel);
+                linkedRooms.add(link.from);
+                linkedRooms.add(link.to);
+            }
+
+            // Helper: identify doorway tiles (room edge tiles touching outside open corridor)
+            const isDoorwayZone = (tx, ty) => {
+                for (let ox = -1; ox <= 1; ox++) {
+                    for (let oy = -1; oy <= 1; oy++) {
+                        const nx = tx + ox, ny = ty + oy;
+                        if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+                        if (grid[nx][ny] !== TILE.WALL && !roomTiles[ny * gridSize + nx]) return true;
+                    }
+                }
+                return false;
+            };
+
+            // Grand hall & moat landmarks
+            const grandHall = rooms.filter(r => !r.hasStairsDown && (r.type === 'normal' || r.type === 'lab' || r.type === 'sanctum') && r.w >= 10 && r.h >= 8)
+                .sort((a, b) => b.w * b.h - a.w * a.h)[0];
+            if (grandHall) grandHall.epic = 'grandhall';
+
+            const moatRooms = rooms.filter(r => r !== grandHall && !r.hasStairsDown && r.type !== 'spawn' && (r.type === 'normal' || r.type === 'lab') && r.w >= 8 && r.h >= 8);
+            if (moatRooms.length && floorNum >= 2) {
+                const moat = moatRooms[Math.floor(Math.random() * moatRooms.length)];
+                const horizontal = moat.w >= moat.h;
+                const span = horizontal ? moat.w : moat.h;
+                const bridgeAt = (horizontal ? moat.x : moat.y) + 2 + Math.floor(Math.random() * Math.max(1, span - 4));
+                moat.moatAxis = horizontal ? 'x' : 'z';
+                moat.bridgeAt = bridgeAt;
+                if (horizontal) {
+                    const z = moat.y + Math.floor(moat.h / 2);
+                    for (let x = moat.x + 1; x < moat.x + moat.w - 1; x++) {
+                        if (Math.abs(x - bridgeAt) <= 1) continue;
+                        grid[x][z] = TILE.LAVA;
+                    }
+                } else {
+                    const x = moat.x + Math.floor(moat.w / 2);
+                    for (let y = moat.y + 1; y < moat.y + moat.h - 1; y++) {
+                        if (Math.abs(y - bridgeAt) <= 1) continue;
+                        grid[x][y] = TILE.LAVA;
+                    }
+                }
+                moat.epic = 'moat';
+            }
+
+            // Interior room architecture: chamfered corners, colonnade pillars, raised dais / sunken basin
+            for (const room of rooms) {
+                if (room.type === 'spawn' || room.hasStairsDown || room.epic === 'moat') continue;
+                const clearOfCenter = (tx, ty) => Math.abs(tx - room.cx) > 1 || Math.abs(ty - room.cy) > 1;
+
+                // Chamfered corners on large cathedral rooms
+                if (room.archetype === 'cathedral' && room.w >= 11 && room.h >= 11) {
+                    const corners = [
+                        [room.x, room.y],
+                        [room.x + room.w - 1, room.y],
+                        [room.x, room.y + room.h - 1],
+                        [room.x + room.w - 1, room.y + room.h - 1]
+                    ];
+                    for (const [cx0, cy0] of corners) {
+                        if (!isDoorwayZone(cx0, cy0) && clearOfCenter(cx0, cy0)) {
+                            grid[cx0][cy0] = TILE.WALL;
+                        }
+                    }
+                }
+
+                // Colonnade pillars in wide halls/cathedrals
+                if ((room.archetype === 'gallery' || room.archetype === 'cathedral' || room.epic === 'grandhall') &&
+                    room.w >= 10 && room.h >= 8) {
+                    const pxL = room.x + 2;
+                    const pxR = room.x + room.w - 3;
+                    for (let py = room.y + 2; py < room.y + room.h - 2; py += 3) {
+                        if (clearOfCenter(pxL, py) && !isDoorwayZone(pxL, py)) grid[pxL][py] = TILE.WALL;
+                        if (pxR !== pxL && clearOfCenter(pxR, py) && !isDoorwayZone(pxR, py)) grid[pxR][py] = TILE.WALL;
+                    }
+                }
+
+                // Interior 1-level dais or sunken pit in select rooms
+                if (room.w >= 9 && room.h >= 9 && Math.random() < 0.55) {
+                    const raise = room.level < maxLevel && (room.level === 0 || Math.random() < 0.6);
+                    const delta = raise ? 1 : (room.level > 0 ? -1 : 0);
+                    if (delta !== 0) {
+                        const dx0 = room.cx - 1, dx1 = room.cx + 1;
+                        const dy0 = room.cy - 1, dy1 = room.cy + 1;
+                        for (let tx = dx0; tx <= dx1; tx++) {
+                            for (let ty = dy0; ty <= dy1; ty++) {
+                                if (grid[tx][ty] !== TILE.WALL) {
+                                    heights[ty * gridSize + tx] = room.level + delta;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Ensure moat bridge stays clear floor
+            const moat = rooms.find(room => room.epic === 'moat');
+            if (moat) {
+                for (let offset = -1; offset <= 1; offset++) {
+                    const x = moat.moatAxis === 'x' ? moat.bridgeAt + offset : moat.cx;
+                    const y = moat.moatAxis === 'x' ? moat.cy : moat.bridgeAt + offset;
+                    if (x >= 0 && y >= 0 && x < gridSize && y < gridSize) grid[x][y] = TILE.FLOOR;
+                }
+            }
+
+            // --- Height relaxation + guaranteed step-cap repair ---
+            const relaxHeights = () => {
+                // Phase A: ease non-room corridor tiles toward neighbors
+                for (let pass = 0; pass < 36; pass++) {
+                    let changed = false;
+                    for (let y = 0; y < gridSize; y++) {
+                        for (let x = 0; x < gridSize; x++) {
+                            if (grid[x][y] === TILE.WALL || roomTiles[y * gridSize + x]) continue;
+                            let lo = 99, hi = -99;
+                            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                                const nx = x + dx, ny = y + dy;
+                                if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+                                if (grid[nx][ny] === TILE.WALL) continue;
+                                const nh = heights[ny * gridSize + nx];
+                                if (nh < lo) lo = nh;
+                                if (nh > hi) hi = nh;
+                            }
+                            if (lo < 99) {
+                                const idx = y * gridSize + x;
+                                let settled = heights[idx];
+                                if (hi - lo <= 2) {
+                                    settled = Math.max(hi - 1, Math.min(settled, lo + 1));
+                                } else {
+                                    settled = Math.floor((lo + hi) / 2);
+                                }
+                                settled = Math.max(0, Math.min(maxLevel, settled));
+                                if (settled !== heights[idx]) { heights[idx] = settled; changed = true; }
+                            }
+                        }
+                    }
+                    if (!changed) break;
+                }
+
+                // Phase B: global repair across ALL walkable tiles until |dh| <= 1 everywhere
+                for (let pass = 0; pass < 60; pass++) {
+                    let fixed = false;
+                    for (let y = 0; y < gridSize; y++) {
+                        for (let x = 0; x < gridSize; x++) {
+                            if (grid[x][y] === TILE.WALL) continue;
+                            const idx = y * gridSize + x;
+                            for (const [dx, dy] of [[1, 0], [0, 1]]) {
+                                const nx = x + dx, ny = y + dy;
+                                if (nx >= gridSize || ny >= gridSize || grid[nx][ny] === TILE.WALL) continue;
+                                const nidx = ny * gridSize + nx;
+                                const diff = heights[idx] - heights[nidx];
+                                if (diff > 1) {
+                                    heights[idx] = heights[nidx] + 1;
+                                    fixed = true;
+                                } else if (diff < -1) {
+                                    heights[nidx] = heights[idx] + 1;
+                                    fixed = true;
+                                }
+                            }
+                        }
+                    }
+                    if (!fixed) break;
+                }
+            };
+
+            relaxHeights();
+
+            // Audit full BFS reachability (|dh| <= 1 over non-wall tiles); bridge any isolated room.
+            const findReachable = () => {
+                const seen = new Uint8Array(gridSize * gridSize);
+                const q = [{ x: spawn.cx, y: spawn.cy }];
+                seen[spawn.cy * gridSize + spawn.cx] = 1;
+                for (let qi = 0; qi < q.length; qi++) {
+                    const cur = q[qi];
+                    const ch = heights[cur.y * gridSize + cur.x];
+                    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+                        const nx = cur.x + dx, ny = cur.y + dy;
+                        if (nx < 0 || ny < 0 || nx >= gridSize || ny >= gridSize) continue;
+                        if (grid[nx][ny] === TILE.WALL) continue;
+                        const ni = ny * gridSize + nx;
+                        if (seen[ni]) continue;
+                        if (Math.abs(heights[ni] - ch) > 1) continue;
+                        seen[ni] = 1;
+                        q.push({ x: nx, y: ny });
+                    }
+                }
+                return seen;
+            };
+
+            for (let repairAttempt = 0; repairAttempt < 3; repairAttempt++) {
+                const seen = findReachable();
+                const unreachable = [];
+                for (const rm of rooms) {
+                    let ok = false;
+                    for (let rx = rm.x; rx < rm.x + rm.w && !ok; rx++) {
+                        for (let ry = rm.y; ry < rm.y + rm.h && !ok; ry++) {
+                            if (grid[rx][ry] !== TILE.WALL && seen[ry * gridSize + rx]) ok = true;
+                        }
+                    }
+                    if (!ok) unreachable.push(rm);
+                }
+                if (!unreachable.length) break;
+                for (const target of unreachable) {
+                    let anchor = spawn;
+                    let bestDist = Infinity;
+                    for (const candidate of rooms) {
+                        if (candidate === target) continue;
+                        if (!seen[candidate.cy * gridSize + candidate.cx]) continue;
+                        const d = Math.abs(candidate.cx - target.cx) + Math.abs(candidate.cy - target.cy);
+                        if (d < bestDist) { bestDist = d; anchor = candidate; }
+                    }
+                    this.digCorridor(grid, heights, anchor.cx, anchor.cy, target.cx, target.cy, 2,
+                        heights[anchor.cy * gridSize + anchor.cx], heights[target.cy * gridSize + target.cx], roomTiles, maxLevel);
+                }
+                relaxHeights();
+            }
+
+            // Sync room.level to settled floor center
+            for (const rm of rooms) {
+                rm.level = heights[rm.cy * gridSize + rm.cx];
+            }
+
+            // Stamp biomeMap across the entire grid
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    let bestB = 0;
+                    let bestD = Infinity;
+                    for (let i = 0; i < rooms.length; i++) {
+                        const r = rooms[i];
+                        if (x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) {
+                            bestB = r.biomeIndex;
+                            break;
+                        }
+                        const d = Math.abs(x - r.cx) + Math.abs(y - r.cy);
+                        if (d < bestD) { bestD = d; bestB = r.biomeIndex; }
+                    }
+                    biomeMap[y * gridSize + x] = bestB;
+                }
+            }
+
+            // Assign taller, varied per-room and per-corridor ceiling heights
+            for (const rm of rooms) {
+                const bCfg = themeConfig(rm.biome);
+                const cRange = bCfg.ceilingRange || [144, 216];
+                const lo = cRange[0];
+                const hi = cRange[1];
+                let ceilH;
+                if (rm.hasStairsDown || rm.epic === 'grandhall' || rm.archetype === 'cathedral' ||
+                    rm.archetype === 'gallery' || rm.type === 'boss' || rm.type === 'sanctum') {
+                    ceilH = Math.round(lo + (hi - lo) * (0.65 + Math.random() * 0.35));
+                } else if (rm.archetype === 'compact') {
+                    ceilH = Math.round(lo + (hi - lo) * (0.05 + Math.random() * 0.25));
+                } else {
+                    ceilH = Math.round(lo + (hi - lo) * (0.25 + Math.random() * 0.45));
+                }
+                rm.ceilingHeight = Math.max(128, ceilH);
+                const roomCeilY = rm.level * this.stepH + rm.ceilingHeight;
+                for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
+                    for (let ry = rm.y; ry < rm.y + rm.h; ry++) {
+                        const idx = ry * gridSize + rx;
+                        const tileFloorY = heights[idx] * this.stepH;
+                        ceilings[idx] = Math.max(tileFloorY + 104, roomCeilY);
+                    }
+                }
+            }
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    const idx = y * gridSize + x;
+                    if (grid[x][y] === TILE.WALL || ceilings[idx] > 0) continue;
+                    const tileFloorY = heights[idx] * this.stepH;
+                    const bIdx = biomeMap[idx] || 0;
+                    ceilings[idx] = tileFloorY + 114 + (bIdx % 3) * 8;
+                }
+            }
+
+            // Room hazards keyed to each room's local biome (placed safely after relaxation)
+            rooms.forEach(room => {
+                if (room.type === 'spawn' || room.hasStairsDown || room.epic === 'moat') return;
+                const rTheme = room.biome || theme;
+                const rCfg = themeConfig(rTheme);
+                let tiles = null;
+                if (room.type === 'lab') tiles = rCfg.hazards;
+                else if (room.type === 'graveyard') tiles = rCfg.graveHazards;
+                else if ((room.type === 'treasury' || room.type === 'forge') &&
+                         (rTheme === 'dwarven_vault' || rTheme === 'citadel_darkness')) tiles = [9];
+                else if (room.type === 'grove' && rTheme === 'elven_grove') tiles = [5, 2];
+                else if (room.type === 'arena' && rTheme === 'orc_wastes') tiles = [6];
+                else if (room.type === 'armory' && rTheme === 'metallic_ship') tiles = [8];
+                else if (room.type === 'sanctum' && rTheme === 'citadel_darkness') tiles = [9, 4];
+                if (!tiles || !tiles.length) return;
+                for (let hx = room.x + 1; hx < room.x + room.w - 1; hx += 3) {
+                    for (let hy = room.y + 1; hy < room.y + room.h - 1; hy += 3) {
+                        if (grid[hx][hy] === TILE.WALL) continue;
+                        if (Math.abs(hx - room.cx) <= 1 && Math.abs(hy - room.cy) <= 1) continue;
+                        if (isDoorwayZone(hx, hy)) continue;
+                        grid[hx][hy] = tiles[Math.floor(Math.random() * tiles.length)];
+                    }
+                }
+            });
+
+            // Guarantee spawn & stairs centers are always clean floor
+            grid[spawn.cx][spawn.cy] = TILE.FLOOR;
+            for (let ox = -1; ox <= 1; ox++) {
+                for (let oy = -1; oy <= 1; oy++) {
+                    const sx = stairsRoom.cx + ox, sy = stairsRoom.cy + oy;
+                    if (sx >= stairsRoom.x && sx < stairsRoom.x + stairsRoom.w &&
+                        sy >= stairsRoom.y && sy < stairsRoom.y + stairsRoom.h) {
+                        if (grid[sx][sy] !== TILE.WALL) grid[sx][sy] = TILE.FLOOR;
+                    }
+                }
+            }
+            grid[stairsRoom.cx][stairsRoom.cy] = TILE.FLOOR;
+
+            const stairsPos = {
+                tx: stairsRoom.cx,
+                ty: stairsRoom.cy,
+                x: stairsRoom.cx * this.tileSize + 24,
+                y: stairsRoom.cy * this.tileSize + 24
+            };
+
+            return {
+                grid,
+                rooms,
+                spawnRoom: spawn,
+                stairsRoom,
+                stairsPos,
+                gridSize,
+                heights,
+                ceilings,
+                stepH: this.stepH,
+                defaultCeiling: 144,
+                theme,
+                biomes,
+                biomeMap,
+                maxLevel,
+                atmosphere: {
+                    fogColor: cfg.atmosphere.fogColor,
+                    fogDensity: cfg.atmosphere.fogDensity,
+                    ambientColor: cfg.atmosphere.ambientColor
+                },
+                hazardLegend: HAZARD_LEGEND
+            };
         }
-        while (curY !== y2) {
+
+        digCorridor(grid, heights, x1, y1, x2, y2, width, h1, h2, roomTiles, maxLevel) {
+            width = Math.max(1, width || 1);
+            h1 = h1 || 0;
+            h2 = (h2 === undefined || h2 === null) ? h1 : h2;
+            maxLevel = Math.max(1, maxLevel || 3);
+            const total = Math.abs(x2 - x1) + Math.abs(y2 - y1);
+            let done = 0;
+            let curX = x1;
+            let curY = y1;
+            const setHeight = (cx, cy, h) => {
+                if (cx >= 1 && cy >= 1 && cx < this.gridSize - 1 && cy < this.gridSize - 1) {
+                    heights[cy * this.gridSize + cx] = Math.max(0, Math.min(maxLevel, Math.round(h)));
+                }
+            };
+            const carve = (cx, cy) => {
+                const t = total === 0 ? 1 : done / total;
+                const h = h1 + (h2 - h1) * t;
+                for (let ox = 0; ox < width; ox++) {
+                    for (let oy = 0; oy < width; oy++) {
+                        const gx = cx + ox;
+                        const gy = cy + oy;
+                        if (gx >= 1 && gy >= 1 && gx < this.gridSize - 1 && gy < this.gridSize - 1) {
+                            grid[gx][gy] = TILE.FLOOR;
+                            if (!roomTiles || !roomTiles[gy * this.gridSize + gx]) setHeight(gx, gy, h);
+                        }
+                    }
+                }
+            };
+            while (curX !== x2) {
+                carve(curX, curY);
+                done++;
+                curX += (x2 > curX) ? 1 : -1;
+            }
+            while (curY !== y2) {
+                carve(curX, curY);
+                done++;
+                curY += (y2 > curY) ? 1 : -1;
+            }
             carve(curX, curY);
-            done++;
-            curY += (y2 > curY) ? 1 : -1;
         }
-        carve(curX, curY);
     }
-}
 
     DungeonGenerator.THEMES = THEMES;
     DungeonGenerator.TILE = TILE;
     DungeonGenerator.HAZARD_LEGEND = HAZARD_LEGEND;
     DungeonGenerator.DEFAULT_THEME = DEFAULT_THEME;
+    DungeonGenerator.getThemeConfig = themeConfig;
 
     window.GraveGainDungeonGenerator = DungeonGenerator;
 })();

@@ -346,6 +346,8 @@ let campaignWon = false;
 
 let quickStockMode = true;
 
+let showMealReactions = true;
+
 let shopNutrientFilter = 'all'; // all | pro | carb | vit | prefer
 
 let activeEvent = null;
@@ -412,6 +414,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const pauseBtn = document.getElementById('btnPause');
     if (pauseBtn) {
         pauseBtn.addEventListener('click', togglePause);
+    }
+
+    const mealReactionsToggle = document.getElementById('showMealReactions');
+    if (mealReactionsToggle) {
+        mealReactionsToggle.checked = showMealReactions;
+        mealReactionsToggle.addEventListener('change', () => {
+            showMealReactions = mealReactionsToggle.checked;
+            persistSave();
+            render();
+        });
     }
 
     document.addEventListener('keydown', (e) => {

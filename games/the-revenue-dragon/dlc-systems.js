@@ -62,8 +62,9 @@
     toastWrap = document.createElement('div');
     toastWrap.setAttribute('aria-live', 'polite');
     Object.assign(toastWrap.style, {
-      position: 'absolute', left: '12px', top: '12px', zIndex: '30',
-      display: 'flex', flexDirection: 'column', gap: '8px', maxWidth: 'min(320px, 70%)', pointerEvents: 'none'
+      position: 'absolute', left: '50%', top: '112px', transform: 'translateX(-50%)', zIndex: '35',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px',
+      maxWidth: 'min(320px, calc(100% - 24px))', pointerEvents: 'none'
     });
     const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
     host.appendChild(toastWrap);
@@ -223,24 +224,36 @@
   function buildPanel() {
     if (panel) return;
     try {
+      const slot = $('drawer-tools-slot');
       panel = document.createElement('div');
-      Object.assign(panel.style, {
-        position: 'absolute', right: '12px', top: '12px', zIndex: '30',
-        display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
-      });
+      if (slot) {
+        Object.assign(panel.style, { display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch' });
+      } else {
+        Object.assign(panel.style, {
+          position: 'absolute', right: '12px', top: '12px', zIndex: '30',
+          display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'stretch'
+        });
+      }
       function mkBtn(text, title, fn) {
         const b = document.createElement('button');
         b.type = 'button'; b.textContent = text; b.title = title;
-        Object.assign(b.style, {
-          minHeight: '36px', padding: '6px 10px', border: '1px solid #f97316',
-          borderRadius: '8px', color: '#fff7ed', background: 'rgba(2,6,23,0.85)',
-          font: '600 12px system-ui', cursor: 'pointer'
-        });
+        if (slot) {
+          b.className = 'rd-drawer-btn';
+        } else {
+          Object.assign(b.style, {
+            minHeight: '36px', padding: '6px 10px', border: '1px solid #f97316',
+            borderRadius: '8px', color: '#fff7ed', background: 'rgba(2,6,23,0.85)',
+            font: '600 12px system-ui', cursor: 'pointer'
+          });
+        }
         b.addEventListener('click', function (e) { e.stopPropagation(); fn(); });
         panel.appendChild(b);
         return b;
       }
-      orbBtn = mkBtn('🔮 Orb radar', 'Report power-orb positions', function () { toast('🔮 Orb radar', orbReport()); });
+      orbBtn = mkBtn('🔮 Orb radar', 'Report power-orb positions', function () {
+        if (typeof window.__rdCloseToolsDrawer === 'function') window.__rdCloseToolsDrawer();
+        toast('🔮 Orb radar', orbReport());
+      });
       chalBtn = mkBtn('🎯 Daily: off', 'Toggle the seeded daily challenge modifier', function () {
         challenge.active = !challenge.active;
         if (challenge.active) {
@@ -255,14 +268,20 @@
         }
         refreshPanel();
       });
-      helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay', function () { toggleGuide(true); });
-      bossLabel = document.createElement('div');
-      bossLabel.style.cssText = 'color:#fdba74;font:600 11px system-ui;text-align:right';
-      panel.appendChild(bossLabel);
+      helpBtn = mkBtn('❓ Field Guide', 'Open the quick field guide overlay', function () {
+        if (typeof window.__rdCloseToolsDrawer === 'function') window.__rdCloseToolsDrawer();
+        toggleGuide(true);
+      });
+      if (!slot) {
+        bossLabel = document.createElement('div');
+        bossLabel.style.cssText = 'color:#fdba74;font:600 11px system-ui;text-align:right';
+        panel.appendChild(bossLabel);
+      }
       chalLabel = document.createElement('div');
-      chalLabel.style.cssText = 'color:#fdba74;font:600 11px system-ui;text-align:right';
+      chalLabel.className = slot ? 'rd-drawer-note' : '';
+      if (!slot) chalLabel.style.cssText = 'color:#fdba74;font:600 11px system-ui;text-align:right';
       panel.appendChild(chalLabel);
-      const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+      const host = slot || ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
       host.appendChild(panel);
       refreshPanel();
       setInterval(function () { try { refreshPanel(); } catch (_) {} }, 1000);
@@ -278,6 +297,24 @@
       if (bossLabel) bossLabel.textContent = '🐉 Boss ' + hpPct + '% · 💗 x' + Math.max(0, s.hearts) + ' · ' + breath;
       if (chalBtn) chalBtn.textContent = challenge.active ? '🎯 Daily: ON' : ('🎯 Daily: ' + dailyInfo().mode.key);
       if (chalLabel) chalLabel.textContent = challenge.active ? challenge.label : dailyInfo().mode.label;
+      const badge = $('hud-status-badge');
+      if (badge) {
+        if (s.phase === 'firing') {
+          badge.textContent = '🔥 BREATH — MOVE!';
+          badge.classList.remove('hidden');
+          badge.classList.add('is-danger');
+        } else if (s.phase === 'telegraph') {
+          badge.textContent = '⚠ Breath ' + Math.max(0, s.breathIn).toFixed(1) + 's';
+          badge.classList.remove('hidden');
+          badge.classList.add('is-danger');
+        } else if (challenge.active) {
+          badge.textContent = '🎯 Daily x' + challenge.mult;
+          badge.classList.remove('hidden', 'is-danger');
+        } else {
+          badge.classList.add('hidden');
+          badge.classList.remove('is-danger');
+        }
+      }
     } catch (_) {}
   }
 
@@ -296,7 +333,7 @@
         guideEl.setAttribute('role', 'dialog');
         guideEl.setAttribute('aria-label', 'Field guide');
         Object.assign(guideEl.style, {
-          position: 'absolute', inset: '0', zIndex: '40', display: 'none',
+          position: 'absolute', inset: '0', zIndex: '1100', display: 'none',
           alignItems: 'center', justifyContent: 'center', background: 'rgba(2,6,23,0.78)'
         });
         const card = document.createElement('div');
@@ -330,13 +367,25 @@
   function maybeTutorial() {
     try {
       if (storeGet(TUT_KEY, null)) return;
+      const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      const isShortLandscape = window.innerHeight <= 440;
       const bar = document.createElement('div');
       Object.assign(bar.style, {
-        position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)', zIndex: '31',
-        background: 'rgba(2,6,23,0.92)', border: '1px solid #f97316', borderRadius: '10px',
-        color: '#fff7ed', padding: '10px 14px', font: '400 12px/1.5 system-ui', maxWidth: 'min(480px, 92%)', textAlign: 'center'
+        position: 'absolute',
+        left: '50%',
+        bottom: isShortLandscape ? '10px' : (isTouch ? '148px' : '58px'),
+        transform: 'translateX(-50%)',
+        zIndex: '31',
+        background: 'rgba(2,6,23,0.92)',
+        border: '1px solid #f97316',
+        borderRadius: '10px',
+        color: '#fff7ed',
+        padding: isShortLandscape ? '6px 10px' : '10px 14px',
+        font: '400 12px/1.4 system-ui',
+        maxWidth: isShortLandscape ? 'min(420px, calc(100% - 260px))' : 'min(480px, 90%)',
+        textAlign: 'center'
       });
-      bar.textContent = '👋 New slayer? Strafe with A/D, hold Space to burn the boss, grab orbs, and run when the yellow breath column appears.';
+      bar.textContent = '👋 New slayer? Move with the Stick or A/D, hold Fire or Space, toggle Form, grab orbs, and dodge yellow breath lanes.';
       const ok = document.createElement('button');
       ok.type = 'button'; ok.textContent = 'Got it';
       ok.style.cssText = 'margin-left:10px;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #f97316;background:#9a3412;color:#fff7ed;cursor:pointer;font:600 12px system-ui';
@@ -354,22 +403,30 @@
 
   function applySettings() {
     try {
+      window.__rdReducedMotion = !!settings.reducedMotion;
       const canvas = $('TEMPLATE-4weird-gameCanvas');
       if (canvas) canvas.style.filter = settings.highContrast ? 'contrast(1.25) saturate(1.3)' : '';
     } catch (_) {}
   }
   function buildSettings() {
     try {
-      const bar = document.createElement('div');
-      Object.assign(bar.style, { position: 'absolute', left: '12px', bottom: '12px', zIndex: '30', display: 'flex', gap: '6px' });
+      const slot = $('drawer-settings-slot');
+      const bar = slot || document.createElement('div');
+      if (!slot) {
+        Object.assign(bar.style, { position: 'absolute', left: '12px', bottom: '12px', zIndex: '30', display: 'flex', gap: '6px' });
+      }
       function tgl(label, get, set) {
         const b = document.createElement('button');
         b.type = 'button';
-        Object.assign(b.style, {
-          minHeight: '32px', padding: '4px 10px', borderRadius: '8px',
-          border: '1px solid #64748b', background: 'rgba(2,6,23,0.85)',
-          color: '#e2e8f0', font: '600 11px system-ui', cursor: 'pointer'
-        });
+        if (slot) {
+          b.className = 'rd-drawer-btn rd-drawer-btn-setting';
+        } else {
+          Object.assign(b.style, {
+            minHeight: '32px', padding: '4px 10px', borderRadius: '8px',
+            border: '1px solid #64748b', background: 'rgba(2,6,23,0.85)',
+            color: '#e2e8f0', font: '600 11px system-ui', cursor: 'pointer'
+          });
+        }
         function paint() { b.textContent = (get() ? '✓ ' : '') + label; }
         b.addEventListener('click', function (e) { e.stopPropagation(); set(!get()); saveSettings(); applySettings(); paint(); });
         paint();
@@ -378,8 +435,10 @@
       }
       tgl('Reduce motion', function () { return settings.reducedMotion; }, function (v) { settings.reducedMotion = v; });
       tgl('High contrast', function () { return settings.highContrast; }, function (v) { settings.highContrast = v; });
-      const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
-      host.appendChild(bar);
+      if (!slot) {
+        const host = ($('TEMPLATE-4weird-gameCanvas') || {}).parentElement || document.body;
+        host.appendChild(bar);
+      }
       applySettings();
     } catch (_) {}
   }

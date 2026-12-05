@@ -220,6 +220,7 @@
 
   function onRunStart() {
     safe(function () {
+      markSeen();
       track.inRun = true;
       track.runStartMs = Date.now();
       track.runSec = 0;
@@ -313,7 +314,7 @@
         stats.revives += 1;
         persistStats();
       } catch (_e) { /* ignore */ }
-      toast('Second Wind!', 'The jungle spits you back out â€” one revive per run.');
+      toast('Second Wind!', 'The jungle spits you back out — one revive per run.');
       callRestart();
       safe(function () {
         track.inRun = true;
@@ -364,7 +365,7 @@
           stats.dailies += 1;
           persistStats();
         } catch (_e) { /* ignore */ }
-        unlock('daily-' + mode.key, mode.label, mode.goal + ' â€” challenge complete!');
+        unlock('daily-' + mode.key, mode.label, mode.goal + ' — challenge complete!');
         toast('Daily Complete', mode.label + ': ' + mode.goal);
       }
     });
@@ -374,13 +375,13 @@
     try {
       var mode = dailyMode();
       var done = readStore(dailyKey(), false) === true || track.dailyWon;
-      return 'Daily: ' + mode.label + ' â€” ' + mode.goal + (done ? ' (done)' : '');
+      return 'Daily: ' + mode.label + ' — ' + mode.goal + (done ? ' (done)' : '');
     } catch (_e) { return ''; }
   }
 
   /* CSS for toasts, tutorial bar, guide, DLC bar, daily chip, run report. */
-  var DLC_CSS = '#dlc-toasts{position:fixed;right:12px;top:12px;z-index:1200;display:flex;flex-direction:column;gap:8px;max-width:300px}' +
-    '.dlc-toast{background:rgba(6,20,14,.94);border:1px solid #34d399;border-radius:10px;padding:10px 12px;color:#ecfdf5;font:600 13px/1.4 system-ui,sans-serif}' +
+  var DLC_CSS = '#dlc-toasts{position:fixed;right:10px;top:58px;z-index:1200;display:flex;flex-direction:column;gap:8px;max-width:min(45vw,260px);pointer-events:none}' +
+    '.dlc-toast{background:rgba(6,20,14,.94);border:1px solid #34d399;border-radius:10px;padding:8px 10px;color:#ecfdf5;font:600 11px/1.35 system-ui,sans-serif;pointer-events:none}' +
     '.dlc-toast-title{color:#6ee7b7}' +
     '#dlc-tutorial{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:1150;background:rgba(6,20,14,.95);border:1px solid #38bdf8;' +
     'border-radius:12px;padding:10px 16px;color:#e0f2fe;font:500 13px/1.5 system-ui,sans-serif;display:flex;gap:12px;align-items:center;max-width:min(92vw,560px)}' +
@@ -390,14 +391,37 @@
     '#dlc-guide .card{background:#07130d;border:1px solid #34d399;border-radius:14px;padding:20px 24px;max-width:min(92vw,520px);' +
     'color:#d1fae5;font:500 14px/1.6 system-ui,sans-serif;max-height:86vh;overflow:auto}' +
     '#dlc-guide .card td{border-bottom:1px solid #065f46;padding:4px 6px}' +
-    '#dlc-bar{position:fixed;left:12px;bottom:12px;z-index:1150;display:flex;gap:6px;flex-wrap:wrap}' +
-    '#dlc-bar button{background:rgba(6,20,14,.9);border:1px solid #34d399;border-radius:8px;color:#a7f3d0;font:600 11px/1.3 system-ui,sans-serif;padding:6px 9px;cursor:pointer}' +
+    '#dlc-guide-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}' +
+    '#dlc-guide-header h2{margin:0;font-size:1.1rem}' +
+    '#dlc-guide-close{background:rgba(6,40,24,.9);border:1px solid #34d399;border-radius:8px;color:#ecfdf5;font:700 13px/1 system-ui,sans-serif;padding:7px 12px;cursor:pointer}' +
+    '#dlc-bar{margin-top:14px;padding-top:12px;border-top:1px solid #065f46;display:flex;gap:8px;flex-wrap:wrap}' +
+    '#dlc-bar button{background:rgba(6,20,14,.9);border:1px solid #34d399;border-radius:8px;color:#a7f3d0;font:600 12px/1.3 system-ui,sans-serif;padding:7px 11px;cursor:pointer}' +
     '#dlc-bar button[aria-pressed="true"]{background:#065f46;color:#fff}' +
-    '#dlc-daily-chip{position:fixed;left:12px;top:12px;z-index:1140;background:rgba(6,20,14,.88);border:1px solid #facc15;' +
-    'border-radius:8px;color:#fef08a;font:600 12px/1.4 system-ui,sans-serif;padding:7px 11px}' +
+    '#dlc-guide-trigger-fallback{position:fixed;right:10px;top:10px;z-index:1145;background:rgba(6,28,18,.88);border:1px solid rgba(134,239,172,.5);border-radius:999px;color:#ecfdf5;font:700 12px/1.2 system-ui,sans-serif;padding:6px 12px;cursor:pointer}' +
+    '#dlc-daily-chip{position:fixed;left:10px;top:58px;z-index:1140;max-width:min(48vw,280px);background:rgba(6,20,14,.84);border:1px solid rgba(250,204,21,.55);' +
+    'border-radius:999px;color:#fef08a;font:600 11px/1.3 system-ui,sans-serif;padding:5px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}' +
     '#dlc-run-report{margin-top:12px;text-align:left;background:rgba(6,20,14,.85);border:1px solid #34d399;' +
     'border-radius:10px;padding:10px 14px;color:#d1fae5;font:500 13px/1.6 system-ui,sans-serif;max-width:420px}' +
     '.dlc-reduce-motion *{transition:none!important;animation:none!important}';
+
+  function syncHudOffsets() {
+    safe(function () {
+      var topOffset = 58;
+      try {
+        var hud = document.querySelector('.jungle-hud');
+        if (hud) {
+          var rect = hud.getBoundingClientRect();
+          if (rect && rect.bottom > 0) {
+            topOffset = Math.ceil(rect.bottom) + 6;
+          }
+        }
+      } catch (_e) {}
+      var chip = $('dlc-daily-chip');
+      if (chip) { chip.style.top = topOffset + 'px'; }
+      var box = $('dlc-toasts');
+      if (box) { box.style.top = topOffset + 'px'; }
+    });
+  }
 
   function injectCss() {
     safe(function () {
@@ -410,11 +434,22 @@
     });
   }
 
-  /* Tutorial bar on first play. */
+  function dismissTutorial() {
+    safe(function () {
+      var bar = $('dlc-tutorial');
+      if (bar && bar.parentNode) { bar.parentNode.removeChild(bar); }
+    });
+  }
+
+  /* Tutorial bar on first play (desktop only; removed as soon as run begins). */
   function maybeTutorial() {
     safe(function () {
       if ($('dlc-tutorial')) { return; }
       if (readStore(K_SEEN, false) === true) { return; }
+      try {
+        var coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+        if (coarse || window.innerWidth <= 640) { return; }
+      } catch (_e) {}
       var bar = document.createElement('div');
       bar.setAttribute('id', 'dlc-tutorial');
       var span = document.createElement('span');
@@ -425,7 +460,7 @@
       btn.addEventListener('click', function () {
         safe(function () {
           writeStore(K_SEEN, true);
-          if (bar.parentNode) { bar.parentNode.removeChild(bar); }
+          dismissTutorial();
         });
       });
       bar.appendChild(span);
@@ -434,13 +469,16 @@
     });
   }
 
-  function markSeen() { try { writeStore(K_SEEN, true); } catch (_e) {} }
+  function markSeen() {
+    try { writeStore(K_SEEN, true); } catch (_e) {}
+    dismissTutorial();
+  }
 
   /* Field guide overlay (H key). */
   var GUIDE_ROWS = [
-    ['Vine Gate', 'Tall twin posts with thorns â€” JUMP or double-jump clean over.'],
-    ['Quicksand', 'Low glowing pool â€” JUMP over; sliding will not save you.'],
-    ['Fog Drone', 'High floating ring â€” SLIDE under it (Down/S).'],
+    ['Vine Gate', 'Tall twin posts with thorns — JUMP or double-jump clean over.'],
+    ['Quicksand', 'Low glowing pool — JUMP over; sliding will not save you.'],
+    ['Fog Drone', 'High floating ring — SLIDE under it (Down/S).'],
     ['Revenue Coin', '+$100 x combo, +25 x combo score. Chain in 2.6s to reach x5.'],
     ['Emerald Orb', '+1 shield (max 2), +150 score. A shield absorbs one crash.'],
     ['Zones', 'Canopy (0) > Ruins (450) > Shrine (1100) > Neon (2000).'],
@@ -468,9 +506,18 @@
       g.setAttribute('role', 'dialog');
       var card = document.createElement('div');
       card.className = 'card';
+      var hdr = document.createElement('div');
+      hdr.setAttribute('id', 'dlc-guide-header');
       var h = document.createElement('h2');
-      h.textContent = 'Revenue Jungle â€” Field Guide (H to close)';
-      card.appendChild(h);
+      h.textContent = 'Revenue Jungle — Field Guide';
+      var closeBtn = document.createElement('button');
+      closeBtn.setAttribute('id', 'dlc-guide-close');
+      closeBtn.setAttribute('type', 'button');
+      closeBtn.textContent = 'Close';
+      closeBtn.addEventListener('click', function () { toggleGuide(false); });
+      hdr.appendChild(h);
+      hdr.appendChild(closeBtn);
+      card.appendChild(hdr);
       var t = document.createElement('table');
       for (var i = 0; i < GUIDE_ROWS.length; i++) {
         var tr = document.createElement('tr');
@@ -491,7 +538,7 @@
         }
       } catch (_e) { n = 0; }
       p.textContent = 'Achievements unlocked: ' + n + ' / ' + ACH.length +
-        ' Â· Runs: ' + stats.runs + ' Â· Best: ' + stats.bestScore;
+        ' · Runs: ' + stats.runs + ' · Best: ' + stats.bestScore;
       card.appendChild(p);
       g.appendChild(card);
       g.addEventListener('click', function (e) {
@@ -542,35 +589,58 @@
 
   function buildBar() {
     safe(function () {
-      if ($('dlc-bar')) { return; }
-      var bar = document.createElement('div');
-      bar.setAttribute('id', 'dlc-bar');
-      barBtns.motion = mkBtn('Motion: reduced', 'Reduce motion', function () {
-        settings.motion = !settings.motion;
-        writeStore(K_SET_MOTION, settings.motion);
-        applySettings();
-      });
-      barBtns.contrast = mkBtn('Contrast: high', 'High contrast', function () {
-        settings.contrast = !settings.contrast;
-        writeStore(K_SET_CONTRAST, settings.contrast);
-        applySettings();
-      });
-      barBtns.daily = mkBtn('Daily: on', 'Daily challenge', function () {
-        settings.daily = !settings.daily;
-        writeStore(K_SET_DAILY, settings.daily);
-        refreshBar(); refreshChip();
-      });
-      barBtns.revive = mkBtn('Revive: on', 'Second Wind revive', function () {
-        settings.revive = !settings.revive;
-        writeStore(K_SET_REVIVE, settings.revive);
-        refreshBar();
-      });
-      var guide = mkBtn('Guide (H)', 'Field guide', function () { toggleGuide(); });
-      var list = [barBtns.motion, barBtns.contrast, barBtns.daily, barBtns.revive, guide];
-      for (var i = 0; i < list.length; i++) {
-        if (list[i]) { bar.appendChild(list[i]); }
+      if (!$('dlc-guide')) { buildGuide(); }
+      if (!$('dlc-bar')) {
+        var bar = document.createElement('div');
+        bar.setAttribute('id', 'dlc-bar');
+        barBtns.motion = mkBtn('Motion: reduced', 'Reduce motion', function () {
+          settings.motion = !settings.motion;
+          writeStore(K_SET_MOTION, settings.motion);
+          applySettings();
+        });
+        barBtns.contrast = mkBtn('Contrast: high', 'High contrast', function () {
+          settings.contrast = !settings.contrast;
+          writeStore(K_SET_CONTRAST, settings.contrast);
+          applySettings();
+        });
+        barBtns.daily = mkBtn('Daily: on', 'Daily challenge', function () {
+          settings.daily = !settings.daily;
+          writeStore(K_SET_DAILY, settings.daily);
+          refreshBar(); refreshChip();
+        });
+        barBtns.revive = mkBtn('Revive: on', 'Second Wind revive', function () {
+          settings.revive = !settings.revive;
+          writeStore(K_SET_REVIVE, settings.revive);
+          refreshBar();
+        });
+        var list = [barBtns.motion, barBtns.contrast, barBtns.daily, barBtns.revive];
+        for (var i = 0; i < list.length; i++) {
+          if (list[i]) { bar.appendChild(list[i]); }
+        }
+        var card = null;
+        try {
+          var g = $('dlc-guide');
+          card = g ? g.querySelector('.card') : null;
+        } catch (_e) { card = null; }
+        (card || document.body).appendChild(bar);
       }
-      document.body.appendChild(bar);
+
+      if (!$('dlc-guide-trigger')) {
+        var guideBtn = mkBtn('Guide', 'Field guide & settings (H)', function () { toggleGuide(); });
+        if (guideBtn) {
+          guideBtn.setAttribute('id', 'dlc-guide-trigger');
+          var hud = null;
+          try { hud = document.querySelector('.jungle-hud'); } catch (_e) { hud = null; }
+          if (hud) {
+            guideBtn.className = 'hud-action';
+            hud.appendChild(guideBtn);
+          } else {
+            guideBtn.setAttribute('id', 'dlc-guide-trigger-fallback');
+            document.body.appendChild(guideBtn);
+          }
+        }
+      }
+      syncHudOffsets();
     });
   }
 
@@ -588,6 +658,7 @@
       }
       chip.style.display = '';
       chip.textContent = dailyChipText();
+      syncHudOffsets();
     });
   }
 
@@ -619,13 +690,13 @@
       h.textContent = 'Expedition Report';
       box.appendChild(h);
       var lines = [
-        'Score: ' + Math.floor(track.lastScore) + ' Â· Revenue: $' + Math.floor(track.lastRevenue).toLocaleString(),
-        'Best combo: x' + track.runMaxCombo + ' Â· Coins: ' + track.coinEvents,
-        'Shields found: ' + track.shieldsHeld + ' Â· Hits absorbed: ' + track.savesSeen,
+        'Score: ' + Math.floor(track.lastScore) + ' · Revenue: $' + Math.floor(track.lastRevenue).toLocaleString(),
+        'Best combo: x' + track.runMaxCombo + ' · Coins: ' + track.coinEvents,
+        'Shields found: ' + track.shieldsHeld + ' · Hits absorbed: ' + track.savesSeen,
         'Zones: ' + [track.zoneFlags.gold ? 'Golden' : null, track.zoneFlags.twilight ? 'Twilight' : null, track.zoneFlags.neon ? 'Neon' : null].filter(Boolean).join(', ') || 'Canopy only',
-        'Survived: ' + Math.round(track.runSec) + 's' + (track.reviveUsed ? ' Â· Second Wind used' : ''),
+        'Survived: ' + Math.round(track.runSec) + 's' + (track.reviveUsed ? ' · Second Wind used' : ''),
         'Daily (' + (mode ? mode.label : '?') + '): ' + (track.dailyWon ? 'complete' : 'not completed'),
-        'Career: ' + stats.runs + ' runs Â· best ' + stats.bestScore + ' Â· ' + n + '/' + ACH.length + ' achievements'
+        'Career: ' + stats.runs + ' runs · best ' + stats.bestScore + ' · ' + n + '/' + ACH.length + ' achievements'
       ];
       for (var i = 0; i < lines.length; i++) {
         var d = document.createElement('div');
@@ -647,7 +718,7 @@
           try {
             if (window.game && typeof window.game.pause === 'function') {
               window.game.pause();
-              toast('Paused', 'Tab hidden â€” run paused. Resume when you return.');
+              toast('Paused', 'Tab hidden — run paused. Resume when you return.');
             }
           } catch (_e) { /* base pause keeps authority */ }
         });
@@ -717,6 +788,7 @@
   function poll() {
     safe(function () {
       pollCount += 1;
+      if (pollCount % 3 === 1) { syncHudOffsets(); }
       var active = false;
       try { active = runActive(); } catch (_e) { active = false; }
       var over = false;
@@ -760,14 +832,16 @@
       if (typeof window === 'undefined' || typeof document === 'undefined') { return; }
       if (typeof window.game === 'undefined' && typeof window.gameState === 'undefined') { return; }
       injectCss();
-      buildBar();
       buildGuide();
+      buildBar();
       refreshChip();
       applySettings();
       maybeTutorial();
       installWrappers();
       bindKeys();
       bindVisibility();
+      syncHudOffsets();
+      try { window.addEventListener('resize', syncHudOffsets); } catch (_e) {}
       try {
         setInterval(poll, 400);
       } catch (_e) { /* timers unavailable: module stays inert */ }

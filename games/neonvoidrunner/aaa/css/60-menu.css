@@ -1,0 +1,20 @@
+/* Neon Void Runner AAA — menu upgrades */
+.nvr-aaa-menu-extras{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.nvr-aaa-menu-extras button,.nvr-aaa-tip{
+  font-family:Orbitron,system-ui,sans-serif;font-size:.68rem;letter-spacing:.06em;
+  border-radius:999px;border:1px solid rgba(0,245,255,.4);background:rgba(0,245,255,.1);
+  color:#e2e8f0;padding:6px 12px;cursor:pointer;
+}
+.nvr-aaa-menu-extras button.is-on{border-color:#10ff88;background:rgba(16,255,136,.16);color:#10ff88}
+.nvr-aaa-tip{pointer-events:none;opacity:.9;max-width:420px;line-height:1.4;border-radius:10px}
+.nvr-run-ribbon{margin:10px 0 14px;text-align:center}
+.nvr-rank{
+  font-family:Orbitron,system-ui,sans-serif;font-weight:900;font-size:1.2rem;letter-spacing:.16em;color:#00f5ff;
+}
+.nvr-rank-best{color:#fde047;text-shadow:0 0 16px rgba(253,224,71,.45)}
+.nvr-ribbon-stats{margin-top:6px;font-size:.78rem;color:#cbd5e1}
+.nvr-aaa-best-badge{
+  display:inline-block;margin-bottom:8px;padding:4px 10px;border-radius:999px;
+  background:rgba(253,224,71,.15);border:1px solid rgba(253,224,71,.5);color:#fde047;
+  font-family:Orbitron,system-ui,sans-serif;font-size:.68rem;letter-spacing:.12em;
+}

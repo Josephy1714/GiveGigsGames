@@ -40,13 +40,12 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
 [class*="game-overlay"]::-webkit-scrollbar-track{background:transparent}
 [class*="game-overlay"]::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:4px}
 </style><style id="fourweird-game-stage">
-html,body{width:100%!important;height:100%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important;margin:0!important;padding:0!important;background:#000!important;display:flex!important;align-items:center!important;justify-content:center!important}
-.game-wrapper{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;width:min(100vw,calc(100vh * (5/3)),1200px)!important;height:100%!important;max-height:100vh!important;margin:auto!important;padding:8px!important;box-sizing:border-box!important}
-#gameMain{display:flex!important;flex-direction:column!important;width:100%!important;height:100%!important;max-height:100vh!important;box-sizing:border-box!important;justify-content:center!important}
-.hud{flex-shrink:0!important;margin-bottom:8px!important;padding:8px 16px!important}
-.viewport-container{position:relative!important;width:100%!important;aspect-ratio:1000/600!important;max-height:calc(100vh - 160px)!important;margin:0 auto!important}
+html,body{width:100%!important;height:100%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important;margin:0!important;padding:0!important;background:#020612!important;display:flex!important;align-items:stretch!important;justify-content:center!important}
+.game-wrapper{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:stretch!important;width:100%!important;max-width:none!important;height:100%!important;max-height:100dvh!important;margin:0!important;padding:0!important;box-sizing:border-box!important}
+#gameMain{display:flex!important;flex-direction:column!important;align-items:stretch!important;width:100%!important;height:100%!important;max-height:100dvh!important;box-sizing:border-box!important;justify-content:stretch!important}
+.hud{flex-shrink:0!important;width:100%!important;box-sizing:border-box!important;margin:0!important}
+.viewport-container{position:relative!important;flex:1 1 auto!important;min-height:0!important;width:100%!important;height:auto!important;aspect-ratio:auto!important;max-height:none!important;margin:0!important;border-radius:0!important;border:none!important}
 #gameCanvas{width:100%!important;height:100%!important;display:block!important}
-.action-row{flex-shrink:0!important;margin-top:8px!important}
 .TEMPLATE-4weird-fullscreen-btn,#neon-fs-breaker,#fourweird-fullscreen-exit{display:none!important}
 </style>  <script>
     if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
@@ -64,52 +63,70 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         <div class="game-main" id="gameMain">
             <!-- HUD -->
             <div class="hud">
-                <div class="hud-left">
-                    <div class="hud-stat health-stat">
-                        <span class="hud-label">❤️ Health</span>
+                <div class="hud-left hud-bars">
+                    <div class="hud-bar-pill health-stat" title="Health">
                         <div class="health-bar-container">
                             <div class="health-bar" id="healthBar" style="width: 100%;"></div>
                         </div>
-                        <span class="hud-value" id="hudHealthText">100/100</span>
+                        <div class="hud-bar-overlay">
+                            <span class="hud-bar-ico" aria-hidden="true">❤️</span>
+                            <span class="hud-value" id="hudHealthText">100/100</span>
+                        </div>
                     </div>
-                    <div class="hud-stat growth-stat">
-                        <span class="hud-label">📈 Shark Growth</span>
+                    <div class="hud-bar-pill growth-stat" title="Shark Growth">
                         <div class="growth-bar-container">
                             <div class="growth-bar" id="growthBar" style="width: 0%;"></div>
                         </div>
-                        <span class="hud-value" id="hudLevelText">LVL 1 (Pup)</span>
+                        <div class="hud-bar-overlay">
+                            <span class="hud-value" id="hudLevelText">LVL 1 (Pup)</span>
+                        </div>
                     </div>
                 </div>
-                <div class="hud-right">
-                    <div class="hud-stat">
-                        <span class="hud-label">🧬 Biomass</span>
+                <div class="hud-right hud-counters">
+                    <div class="hud-chip" title="Biomass">
+                        <span class="hud-ico" aria-hidden="true">🧬</span>
                         <span class="hud-value" id="hudBiomass">0</span>
                     </div>
-                    <div class="hud-stat">
-                        <span class="hud-label">⚙️ Cyber Debris</span>
+                    <div class="hud-chip" title="Cyber Debris">
+                        <span class="hud-ico" aria-hidden="true">⚙️</span>
                         <span class="hud-value" id="hudDebris">0</span>
                     </div>
-                    <div class="hud-stat">
-                        <span class="hud-label">🧪 Mutagens</span>
+                    <div class="hud-chip" title="Mutagens">
+                        <span class="hud-ico" aria-hidden="true">🧪</span>
                         <span class="hud-value" id="hudMutagens">0</span>
                     </div>
-                    <div class="hud-stat score-stat">
-                        <span class="hud-label">🏆 Score</span>
+                    <div class="hud-chip score-stat" title="Score">
+                        <span class="hud-ico" aria-hidden="true">🏆</span>
                         <span class="hud-value" id="hudScore">0</span>
                     </div>
-                    <div class="hud-stat score-stat">
-                        <span class="hud-label">👑 Best</span>
+                    <div class="hud-chip score-stat hud-best" title="Best Score">
+                        <span class="hud-ico" aria-hidden="true">👑</span>
                         <span class="hud-value" id="hudHighScore">0</span>
                     </div>
+                </div>
+                <div class="hud-actions">
+                    <button class="hud-action-btn lab-trigger-btn" id="btnOpenLab" type="button" title="R&amp;D Lab [E]" aria-label="Open R&amp;D Lab">
+                        <span class="pulse-ring"></span>
+                        🧬<span class="hud-btn-text"> LAB</span>
+                    </button>
+                    <button class="hud-action-btn" id="btnToggleGameAudio" type="button" title="Toggle Sound (M)" aria-label="Toggle sound">🔊</button>
+                    <button class="hud-action-btn" id="btnPauseGame" type="button" title="Pause &amp; Options (P / Esc)" aria-label="Pause and options">⏸</button>
                 </div>
             </div>
 
             <!-- Canvas Viewport -->
             <div class="viewport-container" id="viewportContainer">
                 <canvas id="gameCanvas" width="1000" height="600"></canvas>
-                <!-- Fullscreen overlay (wired in game.js: ⛶ top-right, F key, double-click) -->
-                <button type="button" class="fw-fs-btn" id="fw-fs-btn" title="Toggle fullscreen (F)" aria-label="Toggle fullscreen">⛶</button>
-                
+
+                <!-- Equipped Upgrades Corner Tray (hidden until upgrades installed) -->
+                <div class="equipped-tray" id="equippedTray" aria-label="Equipped upgrades">
+                    <div class="equipped-slots" id="equippedSlots">
+                        <span class="equipped-item empty" title="Weapon Slot">🔫 None</span>
+                        <span class="equipped-item empty" title="Bio Mutation Slot">🧬 None</span>
+                        <span class="equipped-item empty" title="Thruster Slot">🚀 None</span>
+                    </div>
+                </div>
+
                 <!-- Boss Warning Alert -->
                 <div class="boss-warning-alert hidden" id="bossWarningAlert">
                     <div class="alert-flash">⚠️ CRITICAL THREAT DETECTED ⚠️</div>
@@ -123,36 +140,14 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                         <div class="boss-health-bar" id="bossHealthBar" style="width: 100%;"></div>
                     </div>
                 </div>
-                
-                <!-- Quick Tips overlay -->
-                <div class="quick-tips">
+
+                <!-- Quick Tips overlay (hidden by default to keep canvas clean) -->
+                <div class="quick-tips" aria-hidden="true">
                     <span>Move: <strong>Mouse / WASD</strong></span>
                     <span class="separator">|</span>
                     <span>Shoot: <strong>Left-Click / Ctrl</strong></span>
                     <span class="separator">|</span>
                     <span>Dash: <strong>Space</strong> (Needs Jet Thruster)</span>
-                    <span class="separator mobile-only">|</span>
-                    <span class="mobile-only">📱 <strong>Left stick</strong> swim &middot; <strong>BITE / DASH / EVO</strong> fins &middot; tap to devour</span>
-                </div>
-
-                <!-- Floating Lab Button -->
-                <button class="lab-trigger-btn" id="btnOpenLab">
-                    <span class="pulse-ring"></span>
-                    🧬 R&D LAB HUB [E]
-                </button>
-            </div>
-
-            <!-- Lower Action Row -->
-            <div class="action-row">
-                <button class="btn btn-secondary" id="btnPauseGame">⏸️ Pause Game</button>
-                <button class="btn btn-secondary" id="btnToggleGameAudio">🔊 Sound</button>
-                <div class="equipped-readout">
-                    <span class="readout-title">EQUIPPED:</span>
-                    <div class="equipped-slots" id="equippedSlots">
-                        <span class="equipped-item empty" title="Weapon Slot">🔫 None</span>
-                        <span class="equipped-item empty" title="Bio Mutation Slot">🧬 None</span>
-                        <span class="equipped-item empty" title="Thruster Slot">🚀 None</span>
-                    </div>
                 </div>
             </div>
         </div>
@@ -371,12 +366,20 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <button class="btn btn-secondary" onclick="window.location.href='../index.html'">🏠 Return to Hub</button>
         </div>
 
-        <!-- Pause Screen -->
+        <!-- Pause & Options Hub Screen -->
         <div class="screen-overlay hidden" id="pauseScreen">
-            <div class="logo-big cyan-neon">⏸️ MISSION PAUSED</div>
-            <p style="margin-bottom: 20px;">BS-07 testing simulation is temporarily suspended.</p>
-            <button class="btn btn-start" id="btnResume">▶️ Resume Mission</button>
-            <button class="btn btn-secondary" id="btnRestartFromPause">🔄 Restart</button>
+            <div class="pause-modal" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+                <div class="logo-big" id="pauseTitle"><span class="title-ico" aria-hidden="true">⏸️</span> <span class="cyan-neon">MISSION PAUSED</span></div>
+                <div class="pause-primary-actions">
+                    <button class="btn btn-start" id="btnResume">▶️ Resume</button>
+                    <button class="btn btn-secondary" id="btnRestartFromPause">🔄 Restart</button>
+                </div>
+                <div class="pause-secondary-actions">
+                    <button class="btn btn-secondary pause-chip-btn" id="btnOpenCodexFromPause" type="button">📖 Codex</button>
+                    <button class="btn btn-secondary pause-chip-btn" id="btnOpenGuideFromPause" type="button">📘 Field Guide</button>
+                </div>
+                <div class="pause-options-host" id="pauseOptionsHost"></div>
+            </div>
         </div>
     </div>
 

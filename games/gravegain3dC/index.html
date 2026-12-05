@@ -9,9 +9,12 @@
 </head>
 <body>
     <canvas id="renderCanvas"></canvas>
+    <canvas id="rts-overlay" class="hidden" aria-hidden="true"></canvas>
+    <div id="rts-box-select" hidden></div>
 
     <div id="hud">
         <div id="crosshair" class="hidden"></div>
+        <div id="vault-hint" class="hidden" aria-hidden="true"><kbd>SPACE</kbd> VAULT</div>
         <section id="squad-hud" class="hidden" aria-label="Your squad">
             <div class="squad-header">
                 <button type="button" id="squad-command" aria-pressed="false"><kbd>Q</kbd> <span id="squad-order">Follow</span></button>
@@ -32,10 +35,126 @@
             <span id="campaign-briefing"></span>
             <span id="campaign-objective"></span>
         </section>
-        <div id="rts-bar" class="hidden">
-            <button id="rts-add-bot">+ ADD BOT (4)</button>
-            <span id="rts-hint" role="status">Click or tap the floor to rally your squad</span>
+
+        <!-- Classic RTS Top Strategic Resource & Relay Bar -->
+        <header id="rts-topbar" class="hidden" aria-label="Colony strategic HUD">
+            <div class="rts-top-group">
+                <div class="rts-res-pill minerals" title="Minerals harvested by Workers">
+                    <span class="rts-res-icon">◆</span>
+                    <span class="rts-res-label">MINERALS</span>
+                    <strong id="rts-minerals">300</strong>
+                    <small id="rts-income">+0/m</small>
+                </div>
+                <div class="rts-res-pill supply" title="Current units / Supply cap (build Command Hubs or Supply Depots)">
+                    <span class="rts-res-label">SUPPLY</span>
+                    <strong id="rts-supply">7 / 28</strong>
+                </div>
+                <button type="button" id="rts-idle-worker" class="rts-top-pill" title="Cycle idle worker (Tab)">
+                    IDLE <strong id="rts-idle-count">0</strong>
+                </button>
+            </div>
+            <div class="rts-top-center">
+                <div class="rts-tug" title="Hold 2+ Relays to drain enemy Control Score, or destroy Enemy Command Hub">
+                    <span class="rts-score-num friendly" id="rts-score-friendly">160</span>
+                    <span class="rts-tug-track"><span id="rts-tug-fill"></span></span>
+                    <span class="rts-score-num enemy" id="rts-score-enemy">160</span>
+                </div>
+                <div class="rts-relays" aria-label="Relay control">
+                    <button type="button" class="rts-relay-pill" data-rts-relay="0" title="Jump camera to West Relay">W</button>
+                    <button type="button" class="rts-relay-pill" data-rts-relay="1" title="Jump camera to Center Relay">C</button>
+                    <button type="button" class="rts-relay-pill" data-rts-relay="2" title="Jump camera to East Relay">E</button>
+                </div>
+                <span id="rts-wave-timer" class="rts-wave-pill">WAVE 1 · 35s</span>
+            </div>
+            <div class="rts-top-group rts-top-right">
+                <span class="rts-top-pill">ARMY <strong id="rts-army-count">4</strong></span>
+                <span id="rts-fps" class="rts-top-pill">60 FPS</span>
+                <button type="button" id="rts-home-btn" class="rts-top-btn" title="Center on Command Hub (Space)">BASE</button>
+                <button type="button" id="rts-menu-btn" class="rts-top-btn">MENU</button>
+            </div>
+        </header>
+
+        <div id="rts-alert" class="hidden" role="status" aria-live="polite"></div>
+
+        <!-- Classic 3-Zone StarCraft / C&C Bottom Command Console -->
+        <footer id="rts-console" class="hidden" aria-label="RTS command console">
+            <section id="rts-map-panel" aria-label="Tactical radar minimap">
+                <canvas id="rts-minimap" width="220" height="220" tabindex="0"
+                    aria-label="Tactical minimap. Left-click pans camera, right-click commands selected units."></canvas>
+                <div class="rts-map-caption">LMB PAN · RMB ORDER · HOME BASE</div>
+            </section>
+
+            <section id="rts-inspector" aria-label="Selection and squads">
+                <div class="rts-group-bar">
+                    <button type="button" class="rts-grp-btn" data-rts-group="1"><kbd>1</kbd><span class="grp-count">0</span></button>
+                    <button type="button" class="rts-grp-btn" data-rts-group="2"><kbd>2</kbd><span class="grp-count">0</span></button>
+                    <button type="button" class="rts-grp-btn" data-rts-group="3"><kbd>3</kbd><span class="grp-count">0</span></button>
+                    <button type="button" class="rts-grp-btn" data-rts-group="4"><kbd>4</kbd><span class="grp-count">0</span></button>
+                    <button type="button" class="rts-grp-btn" data-rts-group="5"><kbd>5</kbd><span class="grp-count">0</span></button>
+                    <label class="rts-save-toggle" title="Check then click 1-5 to save selection, or press Ctrl+1..5"><input id="rts-save-group" type="checkbox"><span>Assign</span></label>
+                    <span class="rts-hotkey-mini">Ctrl+1..5</span>
+                </div>
+                <div id="rts-selection-view" aria-live="polite"></div>
+                <div id="rts-hint" role="status">Left-drag to box-select · Right-click to move, mine, or attack.</div>
+            </section>
+
+            <section id="rts-command-card" aria-label="Command card">
+                <div class="rts-tabs" role="tablist">
+                    <button type="button" class="rts-tab active" data-rts-tab="orders">ORDERS</button>
+                    <button type="button" class="rts-tab" data-rts-tab="build">BUILD</button>
+                    <button type="button" class="rts-tab" data-rts-tab="train">TRAIN</button>
+                    <button type="button" class="rts-tab" data-rts-tab="tech">TECH</button>
+                </div>
+
+                <div class="rts-pane active" data-rts-pane="orders">
+                    <button type="button" id="rts-select-army" class="rts-cmd"><span class="cmd-title">SELECT ARMY</span><span class="cmd-sub">All combat · [R]</span></button>
+                    <button type="button" id="rts-attack-move" class="rts-cmd" aria-pressed="false"><span class="cmd-title">ATTACK MOVE</span><span class="cmd-sub">Engage path · [Q]</span></button>
+                    <button type="button" id="rts-hold" class="rts-cmd"><span class="cmd-title">HOLD POSITION</span><span class="cmd-sub">Stand ground · [E]</span></button>
+                    <button type="button" id="rts-stop" class="rts-cmd"><span class="cmd-title">STOP</span><span class="cmd-sub">Cancel order · [Z]</span></button>
+                    <button type="button" id="rts-zoom-in" class="rts-cmd"><span class="cmd-title">ZOOM IN</span><span class="cmd-sub">Closer view</span></button>
+                    <button type="button" id="rts-zoom-out" class="rts-cmd"><span class="cmd-title">ZOOM OUT</span><span class="cmd-sub">Tactical view</span></button>
+                </div>
+
+                <div class="rts-pane" data-rts-pane="build">
+                    <button type="button" id="rts-build-hub" class="rts-cmd" title="Build Command Hub (+16 Supply, Mineral dropoff)"><span class="cmd-title">COMMAND HUB</span><span class="cmd-sub">200 ◆ · +16 Sup</span></button>
+                    <button type="button" id="rts-build-depot" class="rts-cmd" title="Build Supply Depot (+12 Supply)"><span class="cmd-title">SUPPLY DEPOT</span><span class="cmd-sub">75 ◆ · +12 Sup</span></button>
+                    <button type="button" id="rts-build-barracks" class="rts-cmd" title="Build Barracks (Trains infantry)"><span class="cmd-title">BARRACKS</span><span class="cmd-sub">150 ◆ · Army</span></button>
+                    <button type="button" id="rts-build-turret" class="rts-cmd" title="Build Defense Turret (Automated gun)"><span class="cmd-title">TURRET</span><span class="cmd-sub">100 ◆ · Defense</span></button>
+                </div>
+
+                <div class="rts-pane" data-rts-pane="train">
+                    <button type="button" id="rts-train-worker" class="rts-cmd" title="Train Worker at Command Hub"><span class="cmd-title">WORKER</span><span class="cmd-sub">50 ◆ · Mines</span></button>
+                    <button type="button" id="rts-train-rifle" class="rts-cmd" title="Train Marine at Barracks"><span class="cmd-title">MARINE</span><span class="cmd-sub">50 ◆ · Rifle</span></button>
+                    <button type="button" id="rts-train-scout" class="rts-cmd" title="Train fast Scout at Barracks"><span class="cmd-title">SCOUT</span><span class="cmd-sub">75 ◆ · Fast</span></button>
+                    <button type="button" id="rts-train-heavy" class="rts-cmd" title="Train Heavy Gunner (Requires Ballistics)"><span class="cmd-title">HEAVY</span><span class="cmd-sub">100 ◆ · Req Bal</span></button>
+                    <button type="button" id="rts-train-squad" class="rts-cmd rts-cmd-wide" title="Queue 5 Marines across Barracks"><span class="cmd-title">×5 MARINES</span><span class="cmd-sub">250 ◆ · Squad</span></button>
+                </div>
+
+                <div class="rts-pane" data-rts-pane="tech">
+                    <button type="button" class="rts-cmd" data-rts-tech="industry"><span class="cmd-title">INDUSTRY</span><span class="cmd-sub">125 ◆ · +50% Mine</span></button>
+                    <button type="button" class="rts-cmd" data-rts-tech="logistics" title="Requires Industry"><span class="cmd-title">LOGISTICS</span><span class="cmd-sub">200 ◆ · +24 Sup</span></button>
+                    <button type="button" class="rts-cmd" data-rts-tech="ballistics"><span class="cmd-title">BALLISTICS</span><span class="cmd-sub">140 ◆ · +25% Dmg</span></button>
+                    <button type="button" class="rts-cmd" data-rts-tech="armor" title="Requires Ballistics"><span class="cmd-title">PWR ARMOR</span><span class="cmd-sub">220 ◆ · -25% Taken</span></button>
+                    <div id="rts-research" role="status">0 / 4 technologies researched</div>
+                </div>
+
+                <button type="button" id="rts-cancel-build" class="rts-cancel hidden">CANCEL [ESC]</button>
+            </section>
+        </footer>
+
+        <!-- RTS Match Over Modal -->
+        <div id="rts-gameover" class="hidden" role="dialog" aria-labelledby="rts-gameover-title">
+            <div class="rts-gameover-card">
+                <h2 id="rts-gameover-title">VICTORY</h2>
+                <p id="rts-gameover-sub">Battlefield secured</p>
+                <div class="rts-gameover-stats" id="rts-gameover-stats"></div>
+                <div class="rts-gameover-actions">
+                    <button type="button" id="rts-replay-btn">PLAY AGAIN</button>
+                    <button type="button" id="rts-gameover-menu-btn">MAIN MENU</button>
+                </div>
+            </div>
         </div>
+
         <div id="bottom-bar">
             <div class="stat-box" id="hp-box">HP <span id="hp-val">100</span><progress id="hp-bar" value="100" max="100" aria-label="Health"></progress></div>
             <div class="stat-box" id="lives-box">LIVES <span id="lives-val">3</span></div>
@@ -66,14 +185,14 @@
             <button class="mode-btn campaign-btn" data-mode="campaign">▶ BEGIN COLONY CAMPAIGN</button>
             <button class="mode-btn" data-mode="player">1. PLAYER CONTROL</button>
             <button class="mode-btn" data-mode="autobattler">2. AUTO-BATTLER (3 LIVES)</button>
-            <button class="mode-btn" data-mode="rts">3. RTS SQUAD (4+ BOTS)</button>
+            <button class="mode-btn" data-mode="rts">3. COLONY RTS</button>
         </div>
         <div class="arena-options">
             <label><input type="checkbox" id="voice-toggle" checked /> Teammate speech</label>
             <button type="button" class="utility-btn" data-fullscreen>Fullscreen</button>
             <button type="button" class="utility-btn" data-stats>Stats</button>
         </div>
-        <p class="controls-hint">Player: WASD, Space to jump or wall-jump, Shift to dash, hold click to fire, 1–4 to switch weapons, Q to hold or follow, E to upgrade a nearby bot you’re aiming at, F for fullscreen, P for stats | Touch: move pad, drag to aim, tap HUD controls | Auto: Spectate &amp; Upgrade | RTS: Tap to Rally</p>
+        <p class="controls-hint">Player: WASD, Space to jump, vault obstacles & ledges, or wall-jump, Shift to dash, hold click to fire, 1–4 to switch weapons, Q to hold or follow, E for nearby companion upgrades, F for fullscreen, P for stats | Touch: move pad, drag to aim, tap HUD controls | RTS: Left-drag to select, Right-click to move/mine/attack, Q Attack-Move, E Hold, R Select Army, 1-5 Groups</p>
     </div>
 
     <p id="fullscreen-status" role="status"></p>

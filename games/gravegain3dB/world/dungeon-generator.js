@@ -123,12 +123,13 @@ class DungeonGenerator {
         var heights = new Int8Array(this.gridSize * this.gridSize);
         const rooms = [];
         const roomTiles = new Uint8Array(this.gridSize * this.gridSize);
-        const roomCount = 10 + Math.min(6, floorNum) + (cfg.roomBonus || 0);
+        // The smaller arena map needs room for large chambers and terraces.
+        const roomCount = 8 + Math.min(3, floorNum) + Math.floor((cfg.roomBonus || 0) / 2);
 
-        for (let i = 0; i < roomCount; i++) {
+        for (let attempt = 0; attempt < roomCount * 6 && rooms.length < roomCount; attempt++) {
             // Occasional grand chambers: much larger rooms that later become
             // grand halls with colonnades and chandeliers.
-            const grand = Math.random() < 0.22 && i > 1;
+            const grand = Math.random() < 0.22 && rooms.length > 1;
             const w = grand ? 12 + Math.floor(Math.random() * 5) : Math.floor(Math.random() * 7) + 6;
             const h = grand ? 10 + Math.floor(Math.random() * 5) : Math.floor(Math.random() * 7) + 6;
             const x = Math.floor(Math.random() * (this.gridSize - w - 4)) + 2;
@@ -145,7 +146,7 @@ class DungeonGenerator {
             if (!overlaps) {
                 let rType = 'normal';
                 if (rooms.length === 0) rType = 'spawn';
-                else if (i === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
+                else if (rooms.length === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
                 else rType = pickWeighted(cfg.roomWeights);
 
                 rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType, level: 0 });
@@ -165,18 +166,59 @@ class DungeonGenerator {
             rooms[rooms.length - 1].type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
         }
 
-        // Terraced layout: rooms rise in thirds along the connection chain
-        // away from spawn so stair corridors climb between levels. The final
-        // room sits high for a dramatic boss / exit approach.
-        const tierSize = Math.max(1, (rooms.length - 1) / 2);
+        // Build a nearest-room route tree before assigning elevations. This
+        // turns random placement into a compact, readable network and keeps
+        // the boss / exit as a clear leaf destination.
+        const finaleIndex = rooms.findIndex((room, index) => index > 0 && (room.type === 'safespace' || room.type === 'boss'));
+        const routeOrder = rooms.map((_, index) => index).filter(index => index !== 0 && index !== finaleIndex);
+        const connectedRooms = new Set([0]);
+        const roomEdges = [];
+        while (connectedRooms.size < rooms.length - (finaleIndex >= 0 ? 1 : 0)) {
+            let best = null;
+            for (const from of connectedRooms) {
+                for (const to of routeOrder) {
+                    if (connectedRooms.has(to)) continue;
+                    const a = rooms[from], b = rooms[to];
+                    const distance = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+                    const score = distance + Math.random() * 0.2;
+                    if (!best || score < best.score) best = { from, to, score };
+                }
+            }
+            if (!best) break;
+            roomEdges.push(best);
+            connectedRooms.add(best.to);
+        }
+        if (finaleIndex >= 0 && !connectedRooms.has(finaleIndex)) {
+            let nearest = 0, nearestDistance = Infinity;
+            for (const index of connectedRooms) {
+                const a = rooms[index], b = rooms[finaleIndex];
+                const distance = Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+                if (distance < nearestDistance) { nearest = index; nearestDistance = distance; }
+            }
+            roomEdges.push({ from: nearest, to: finaleIndex, score: nearestDistance });
+            connectedRooms.add(finaleIndex);
+        }
+        const adjacency = rooms.map(() => []);
+        roomEdges.forEach(({ from, to }) => { adjacency[from].push(to); adjacency[to].push(from); });
+        const depths = Array(rooms.length).fill(-1);
+        const depthQueue = rooms.length ? [0] : [];
+        if (depthQueue.length) depths[0] = 0;
+        for (let qi = 0; qi < depthQueue.length; qi++) {
+            const from = depthQueue[qi];
+            for (const to of adjacency[from]) {
+                if (depths[to] >= 0) continue;
+                depths[to] = depths[from] + 1;
+                depthQueue.push(to);
+            }
+        }
+        const deepest = Math.max(1, ...depths);
         for (let i = 0; i < rooms.length; i++) {
-            let level = Math.min(2, Math.floor(i / tierSize));
-            // Pinnacle finale: the last room sits one level above the rest
-            // for a dramatic boss/exit approach (level 3 summit on big
-            // rosters, high terrace otherwise). Corridor easing clamps at
-            // 2, so the last step up is always exactly one level.
-            if (i === rooms.length - 1 && rooms.length >= 6) level = rooms.length >= 8 ? 3 : 2;
+            const depth = Math.max(0, depths[i]);
+            let level = Math.min(2, Math.round((depth / deepest) * 2));
+            // Keep the finale within the range of corridor stair heights.
+            if (i === finaleIndex && rooms.length >= 6) level = 2;
             if (i === 0) level = 0;
+            rooms[i].routeDepth = depth;
             rooms[i].level = level;
             const rm = rooms[i];
             for (let rx = rm.x; rx < rm.x + rm.w; rx++) {
@@ -201,9 +243,10 @@ class DungeonGenerator {
             && r.w >= 7 && r.h >= 7 && r.type !== 'spawn' && r.type !== 'safespace' && r.type !== 'boss');
         const moatPick = moatRooms.length ? moatRooms[Math.floor(Math.random() * moatRooms.length)] : null;
         var widthRange = cfg.corridorWidth || [1, 1];
-        for (let i = 0; i < rooms.length - 1; i++) {
+        for (const edge of roomEdges) {
             var cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
-            this.digCorridor(grid, heights, rooms[i].cx, rooms[i].cy, rooms[i + 1].cx, rooms[i + 1].cy, cw, rooms[i].level || 0, rooms[i + 1].level || 0, roomTiles);
+            const from = rooms[edge.from], to = rooms[edge.to];
+            this.digCorridor(grid, heights, from.cx, from.cy, to.cx, to.cy, cw, from.level || 0, to.level || 0, roomTiles);
         }
 
         // Room hazards: lab rooms take the theme hazard set, graveyards take
@@ -263,9 +306,10 @@ class DungeonGenerator {
         for (let from = 1; from < rooms.length - 1; from++) {
             const source = rooms[from];
             if (source.type === 'safespace' || source.type === 'boss') continue;
-            for (let to = from + 2; to < rooms.length - 1; to++) {
+            for (let to = from + 1; to < rooms.length - 1; to++) {
                 const target = rooms[to];
                 if (target.type === 'safespace' || target.type === 'boss') continue;
+                if (adjacency[from].includes(to)) continue;
                 const distance = Math.abs(source.cx - target.cx) + Math.abs(source.cy - target.cy);
                 if (distance >= 6 && distance <= 30) routeCandidates.push({ from, to, distance });
             }
@@ -292,20 +336,21 @@ class DungeonGenerator {
             const moat = moatPick;
             const horizontal = moat.w >= moat.h;
             const bridgeAt = (horizontal ? moat.x : moat.y) + 2 + Math.floor(Math.random() * Math.max(1, (horizontal ? moat.w : moat.h) - 5));
+            moat.moatAxis = horizontal ? 'x' : 'z';
+            moat.bridgeAt = bridgeAt;
+            moat.moatWidth = 2;
             if (horizontal) {
                 const zy = moat.y + Math.floor(moat.h / 2);
                 for (let zx = moat.x + 1; zx < moat.x + moat.w - 1; zx++) {
-                    if (Math.abs(zx - bridgeAt) <= 1) continue;
                     for (let dz = -1; dz <= 0; dz++) {
-                        if (grid[zx] && grid[zx][zy + dz] !== 1) grid[zx][zy + dz] = TILE.LAVA;
+                        grid[zx][zy + dz] = Math.abs(zx - bridgeAt) <= 1 ? TILE.FLOOR : TILE.LAVA;
                     }
                 }
             } else {
                 const zx = moat.x + Math.floor(moat.w / 2);
                 for (let zy = moat.y + 1; zy < moat.y + moat.h - 1; zy++) {
-                    if (Math.abs(zy - bridgeAt) <= 1) continue;
                     for (let dx = -1; dx <= 0; dx++) {
-                        if (grid[zx + dx] && grid[zx + dx][zy] !== 1) grid[zx + dx][zy] = TILE.LAVA;
+                        grid[zx + dx][zy] = Math.abs(zy - bridgeAt) <= 1 ? TILE.FLOOR : TILE.LAVA;
                     }
                 }
             }

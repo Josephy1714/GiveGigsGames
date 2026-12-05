@@ -54,6 +54,7 @@
             this.level = 1;
             this.xp = 0;
             this.xpNext = 60;
+            this.pendingLevelUps = 0;
             this.isDead = false;
             this.isBlocking = false;
             this.isCharging = false;
@@ -191,6 +192,22 @@
                 }
             }
 
+            // Horizontal movement first so vertical landing & floor contact evaluate
+            // against the destination tile (prevents 1-frame floor phasing).
+            const PC = window.GraveGainPhysicsController;
+            if (PC && typeof PC.supportHeightAt === 'function') {
+                this.gy = PC.supportHeightAt(tilemap, this.x, this.y, this.radius);
+            }
+
+            physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap, [], 42);
+
+            const groundY = (typeof this.gy === 'number')
+                ? this.gy
+                : (PC && PC.supportHeightAt ? PC.supportHeightAt(tilemap, this.x, this.y, this.radius) : 0);
+            const ceilY = (PC && PC.ceilingHeightAt) ? PC.ceilingHeightAt(tilemap, this.x, this.y, this.radius) : (groundY + 144);
+            const stepH = (tilemap && tilemap.stepH) || 24;
+            const maxHeadroom = Math.max(groundY, ceilY - 42);
+
             // Jump & Vertical physics (humans ride a jetpack: hard launch,
             // then hold Space to burn stamina as fuel with flame + roar).
             if (input.keys['Space'] && this.grounded) {
@@ -233,12 +250,31 @@
                 this.platVy = Math.min(this.platVy, -420);
             }
 
-            const groundY = (typeof this.gy === 'number') ? this.gy : 0;
             if (!input.keys['Space']) this.jetBurning = false;
+
+            if (this.grounded) {
+                if (this.yElevation > groundY + stepH * 1.15) {
+                    // Stepped off a high ledge: fall under gravity instead of floating.
+                    this.grounded = false;
+                    this.platVy = 0;
+                } else if (this.yElevation < groundY) {
+                    // Never dip below the floor plane when stepping up a terrace.
+                    this.yElevation = groundY;
+                } else if (this.yElevation > groundY) {
+                    // Smooth step down onto lower stairs.
+                    this.yElevation = Math.max(groundY, this.yElevation + (groundY - this.yElevation) * Math.min(1, dt * 16));
+                    if (Math.abs(this.yElevation - groundY) < 0.5) this.yElevation = groundY;
+                }
+            }
+
             if (!this.grounded) {
                 this.peakY = Math.max(this.peakY || 0, this.yElevation - groundY);
                 this.platVy -= 700 * dt;
                 this.yElevation += this.platVy * dt;
+                if (this.yElevation > maxHeadroom) {
+                    this.yElevation = maxHeadroom;
+                    this.platVy = Math.min(0, this.platVy);
+                }
                 if (this.yElevation <= groundY) {
                     this.yElevation = groundY;
                     this.platVy = 0;
@@ -257,11 +293,11 @@
                 }
             }
 
-            physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap);
-            if (this.grounded && typeof this.gy === 'number') {
-                // Ride stair terrain smoothly instead of popping between levels.
-                this.yElevation += (this.gy - this.yElevation) * Math.min(1, dt * 14);
-                if (Math.abs(this.yElevation - this.gy) < 0.5) this.yElevation = this.gy;
+            // Hard anti-floor-phase invariant: feet never remain below destination floor.
+            if (this.yElevation < groundY) {
+                this.yElevation = groundY;
+                if (this.platVy < 0) this.platVy = 0;
+                this.grounded = true;
             }
         }
 
@@ -391,11 +427,15 @@
             if (window.GraveGainGame) {
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `+${amt} XP`, 'xp');
             }
-            if (this.xp >= this.xpNext) {
+            while (this.xp >= this.xpNext) {
                 this.xp -= this.xpNext;
                 this.level++;
                 this.xpNext = Math.floor(this.xpNext * 1.55);
-                if (window.GraveGainGame) window.GraveGainGame.triggerLevelUp();
+                this.pendingLevelUps = (this.pendingLevelUps || 0) + 1;
+                if (window.GraveGainGame) {
+                    window.GraveGainGame.combatText.showBanner('LEVEL UP · UPGRADE READY');
+                    window.GraveGainGame.updateUpgradeButton();
+                }
             }
         }
 

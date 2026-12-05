@@ -1,0 +1,14 @@
+{
+  "title": "GraveGain RPG Podcast Bot",
+  "slug": "gravegain-rpg-podcast-bot",
+  "description": "Automatic or custom Compact d6 actual-play podcast: combat, roleplay, meta-banter, merchants, and rest activities. Kokoro voices, main necromantic-relay quest, side quests, and manual control anytime.",
+  "genre": "RPG",
+  "tags": ["Podcast", "TTS", "Kokoro", "GraveGain", "d6", "Offline-friendly"],
+  "emoji": "🎙️",
+  "entrypoint": "index.html",
+  "license": "MIT",
+  "credits": [
+    "Kokoro 82M TTS via kokoro-js / onnx-community (Apache-2.0)",
+    "GraveGain lore races, classes, and MoonRock setting"
+  ]
+}

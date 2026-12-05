@@ -310,6 +310,7 @@ class ProceduralTextures {
 
         const tex = new THREE.CanvasTexture(canvas);
         const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending });
+        mat.userData.ownsMap = true;
         const sprite = new THREE.Sprite(mat);
         sprite.scale.set(16, 16, 1);
         return sprite;
@@ -327,6 +328,7 @@ class ProceduralTextures {
 
         const texture = new THREE.CanvasTexture(canvas);
         const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+        material.userData.ownsMap = true;
         const sprite = new THREE.Sprite(material);
         sprite.scale.set(24, 24, 1);
         return sprite;

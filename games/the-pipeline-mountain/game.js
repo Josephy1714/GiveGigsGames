@@ -812,12 +812,14 @@ function animate() {
 function installSessionControls() {
     const wrap = document.createElement('div');
     wrap.className = 'pm-session-controls';
+    wrap.setAttribute('data-madi-managed', '1');
     Object.assign(wrap.style, {
         position: 'absolute', right: '12px', bottom: '12px', zIndex: '20',
         display: 'flex', gap: '8px', alignItems: 'center'
     });
     const muteBtn = document.createElement('button');
     muteBtn.type = 'button';
+    muteBtn.className = 'pm-session-btn pm-mute-btn';
     muteBtn.textContent = '🔊';
     muteBtn.title = 'Toggle sound';
     muteBtn.setAttribute('aria-label', 'Toggle sound');
@@ -833,7 +835,8 @@ function installSessionControls() {
 
     const pause = document.createElement('button');
     pause.type = 'button';
-    pause.textContent = 'Ⅱ Pause';
+    pause.className = 'pm-session-btn pm-pause-btn';
+    pause.innerHTML = 'Ⅱ<span class="pm-btn-label"> Pause</span>';
     pause.setAttribute('aria-label', 'Pause game');
     Object.assign(pause.style, {
         minHeight: '40px', padding: '7px 12px', border: '1px solid #64748b',
