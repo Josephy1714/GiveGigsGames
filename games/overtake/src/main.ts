@@ -369,12 +369,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     cooldownUntil: number;
   };
 
-  type JumpPad = {
-    position: number;
-    offset: number;
-    cooldownUntil: number;
-  };
-
   type RoadHazard = {
     kind: HazardKind;
     position: number;
@@ -595,7 +589,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const AI_ITEM_BOX_RESPAWN = 1.4;
   const PLAYER_ITEM_HIT_GRACE = 2.4;
   const AI_ATTACK_CALLOUT_COOLDOWN = 1.5;
-  const MAX_ACTIVE_HAZARDS = 26;
+  const MAX_ACTIVE_HAZARDS = 44;
 
   const DEBUG_COIN_GRANT = 5000;
   const ASSET_BASE_URL = "https://overtake-assets.vercel.app/";
@@ -818,6 +812,14 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         { enter: 18, hold: 32, leave: 18, curve: 0.84, hill: 1400 },
         { enter: 16, hold: 28, leave: 16, curve: -0.64, hill: -1700 },
         { enter: 18, hold: 32, leave: 18, curve: 0.48, hill: 0 },
+        { enter: 16, hold: 26, leave: 16, curve: 0.72, hill: 1600 },
+        { enter: 18, hold: 34, leave: 18, curve: -1.02, hill: 1100 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.88, hill: -2200 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.45, hill: 1800, tunnel: true },
+        { enter: 18, hold: 36, leave: 18, curve: 0.98, hill: -1900 },
+        { enter: 18, hold: 32, leave: 18, curve: -0.82, hill: 1500 },
+        { enter: 16, hold: 28, leave: 16, curve: 0.66, hill: -1900 },
+        { enter: 18, hold: 32, leave: 18, curve: 0, hill: 0 },
       ],
     },
     {
@@ -875,6 +877,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         { enter: 16, hold: 32, leave: 16, curve: 0, hill: -1600 },
         { enter: 14, hold: 26, leave: 14, curve: -0.84, hill: 900 },
         { enter: 16, hold: 26, leave: 16, curve: 0.46, hill: -900 },
+        { enter: 16, hold: 24, leave: 16, curve: -0.76, hill: 1400 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.14, hill: 1300 },
+        { enter: 14, hold: 28, leave: 14, curve: -0.94, hill: -2100 },
+        { enter: 16, hold: 32, leave: 16, curve: 0, hill: 1800, tunnel: true },
+        { enter: 16, hold: 30, leave: 16, curve: 1.16, hill: -1900 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.04, hill: 1500 },
+        { enter: 16, hold: 32, leave: 16, curve: 0.78, hill: -2000 },
+        { enter: 14, hold: 26, leave: 14, curve: -0.92, hill: 1100 },
+        { enter: 16, hold: 26, leave: 16, curve: 0, hill: -1100 },
       ],
     },
     {
@@ -933,6 +944,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         { enter: 16, hold: 30, leave: 16, curve: 0, hill: -1400 },
         { enter: 14, hold: 24, leave: 14, curve: -0.72, hill: 700 },
         { enter: 16, hold: 26, leave: 16, curve: 0.58, hill: -700 },
+        { enter: 14, hold: 24, leave: 14, curve: 1.04, hill: 1800 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.28, hill: 1400 },
+        { enter: 14, hold: 26, leave: 14, curve: 1.22, hill: -2600 },
+        { enter: 16, hold: 30, leave: 16, curve: -1.12, hill: 2200, tunnel: true },
+        { enter: 14, hold: 26, leave: 14, curve: 1.3, hill: -2400 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.96, hill: 1700 },
+        { enter: 16, hold: 30, leave: 16, curve: 0, hill: -2100 },
+        { enter: 14, hold: 24, leave: 14, curve: 0.86, hill: 900 },
+        { enter: 16, hold: 26, leave: 16, curve: -0.52, hill: -900 },
       ],
     },
     {
@@ -986,6 +1006,13 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         { enter: 16, hold: 28, leave: 16, curve: 1.2, hill: -2200 },
         { enter: 16, hold: 30, leave: 16, curve: -0.84, hill: -1800 },
         { enter: 16, hold: 26, leave: 16, curve: 0.64, hill: 0 },
+        { enter: 16, hold: 26, leave: 16, curve: -0.82, hill: 1600 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.24, hill: 2200 },
+        { enter: 14, hold: 28, leave: 14, curve: -1.26, hill: -2200 },
+        { enter: 16, hold: 32, leave: 16, curve: 1.04, hill: 1900, tunnel: true },
+        { enter: 16, hold: 28, leave: 16, curve: -1.16, hill: -2100 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.9, hill: -1400 },
+        { enter: 16, hold: 26, leave: 16, curve: 0, hill: 0 },
       ],
     },
     {
@@ -1036,6 +1063,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         { enter: 18, hold: 34, leave: 18, curve: -1.0, hill: 1800 },
         { enter: 16, hold: 30, leave: 16, curve: 1.12, hill: -2800 },
         { enter: 16, hold: 32, leave: 16, curve: -0.66, hill: 0 },
+        { enter: 16, hold: 32, leave: 16, curve: 0.94, hill: 1600 },
+        { enter: 16, hold: 34, leave: 16, curve: -1.24, hill: 2000 },
+        { enter: 16, hold: 32, leave: 16, curve: 1.18, hill: -2400, tunnel: true },
+        { enter: 18, hold: 34, leave: 18, curve: -1.14, hill: 2000 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.06, hill: -3200 },
+        { enter: 16, hold: 32, leave: 16, curve: 0, hill: 0 },
       ],
     },
     {
@@ -1086,6 +1119,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         { enter: 16, hold: 30, leave: 16, curve: 0.55, hill: 1400, tunnel: true },
         { enter: 16, hold: 32, leave: 16, curve: -0.92, hill: -1600 },
         { enter: 16, hold: 30, leave: 16, curve: 0.78, hill: 0 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.72, hill: 1200 },
+        { enter: 16, hold: 34, leave: 16, curve: 1.06, hill: 1100 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.1, hill: -1900 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.68, hill: 1600, tunnel: true },
+        { enter: 16, hold: 32, leave: 16, curve: -0.96, hill: -2000 },
+        { enter: 16, hold: 30, leave: 16, curve: 0, hill: 0 },
       ],
     },
   ];
@@ -1346,7 +1385,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   let shells: ShellProjectile[] = [];
   let powerups: Powerup[] = [];
   let boostPads: BoostPad[] = [];
-  let jumpPads: JumpPad[] = [];
   let nextDebrisStrikeAt = 0;
   let hazards: RoadHazard[] = [];
   let roadCoins: RoadCoin[] = [];
@@ -1438,7 +1476,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     itemBoxMeshes: ItemBoxRig[];
     coinMeshes: BABYLON.Mesh[];
     boostMeshes: BABYLON.Mesh[];
-    jumpMeshes: BABYLON.Mesh[];
     hazardMeshes: HazardRig[];
     projectileMeshes: ProjectileRig[];
     propPool: Record<string, BABYLON.TransformNode[]>;
@@ -1680,23 +1717,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         return m;
       });
 
-      // Jump Ramps 3D Pool (must-hit jumps that clear hazard clusters)
-      const jumpMat = new BABYLON.StandardMaterial("jumpPadMat", scene);
-      jumpMat.disableLighting = true;
-      jumpMat.emissiveColor = BABYLON.Color3.FromHexString("#fb923c");
-      const jumpMeshes = Array.from({ length: 12 }, (_, idx) => {
-        const m = BABYLON.MeshBuilder.CreateCylinder(
-          `jump_${idx}`,
-          { diameterTop: 0, diameterBottom: 340, height: 300, tessellation: 3 },
-          scene,
-        );
-        m.material = jumpMat;
-        m.rotation.x = -Math.PI / 2;
-        m.scaling.set(1.2, 1, 0.2);
-        m.isVisible = false;
-        return m;
-      });
-
       // Hazards 3D Pool
       const coneMatShared = new BABYLON.StandardMaterial("hazardConeMat", scene);
       coneMatShared.diffuseColor = BABYLON.Color3.FromHexString("#facc15");
@@ -1899,7 +1919,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         itemBoxMeshes,
         coinMeshes,
         boostMeshes,
-        jumpMeshes,
         hazardMeshes,
         projectileMeshes,
         propPool,
@@ -2470,7 +2489,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     for (let i = 0; i < st.itemBoxMeshes.length; i += 1) st.itemBoxMeshes[i].root.setEnabled(false);
     for (let i = 0; i < st.coinMeshes.length; i += 1) st.coinMeshes[i].isVisible = false;
     for (let i = 0; i < st.boostMeshes.length; i += 1) st.boostMeshes[i].isVisible = false;
-    for (let i = 0; i < st.jumpMeshes.length; i += 1) st.jumpMeshes[i].isVisible = false;
     for (let i = 0; i < st.hazardMeshes.length; i += 1) st.hazardMeshes[i].root.setEnabled(false);
     for (let i = 0; i < st.projectileMeshes.length; i += 1) st.projectileMeshes[i].root.setEnabled(false);
     for (let i = 0; i < st.tunnelArches.length; i += 1) st.tunnelArches[i].setEnabled(false);
@@ -2777,18 +2795,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const m = st.boostMeshes[bIdx++];
       m.isVisible = true;
       m.position.set(p3.x, p3.y + 18, p3.z);
-      m.rotation.set(-Math.PI / 2 + p3.pitch, p3.yaw, 0);
-    }
-
-    // Position 3D Jump Ramps
-    let jIdx = 0;
-    for (const pad of jumpPads) {
-      if (jIdx >= st.jumpMeshes.length) continue;
-      const p3 = trackTo3D(pad.position, pad.offset);
-      if (!p3) continue;
-      const m = st.jumpMeshes[jIdx++];
-      m.isVisible = true;
-      m.position.set(p3.x, p3.y + 22, p3.z);
       m.rotation.set(-Math.PI / 2 + p3.pitch, p3.yaw, 0);
     }
 
@@ -4095,7 +4101,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     powerups = createPowerups(map);
     boostPads = createBoostPads(map);
     hazards = createRoadHazards(map);
-    jumpPads = createJumpPads(map, hazards);
     roadCoins = createRoadCoins(map);
     airstrikes = [];
     nextDebrisStrikeAt = 10 + Math.random() * 8;
@@ -4205,7 +4210,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   function createItemBoxes(map: MapConfig): ItemBox[] {
     const boxes: ItemBox[] = [];
     if (save.raceMode === "timetrial") return boxes;
-    const step = Math.max(42, Math.floor(segments.length / 5));
+    const step = Math.max(42, Math.floor(segments.length / 10));
     for (let segIdx = 28; segIdx < segments.length - 20; segIdx += step) {
       for (const lane of LANE_OFFSETS) {
         boxes.push({
@@ -4284,29 +4289,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const random = createRandom(map.seed * 53 + 7);
     const pads: BoostPad[] = [];
     for (let index = 26; index < segments.length - 18; index += 64) {
-      const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.85;
-      pads.push({
-        position: index * SEGMENT_LENGTH,
-        offset: lane,
-        cooldownUntil: 0,
-      });
-    }
-    return pads;
-  }
-
-  function createJumpPads(map: MapConfig, hazardList: readonly RoadHazard[]): JumpPad[] {
-    const random = createRandom(map.seed * 53 + 7);
-    const pads: JumpPad[] = [];
-    hazardList.forEach((hz, hazardIndex) => {
-      if (hazardIndex % 3 !== 1) return;
-      pads.push({
-        position: positiveModulo(hz.position - 8 * SEGMENT_LENGTH, Math.max(1, trackLength)),
-        offset: hz.offset,
-        cooldownUntil: 0,
-      });
-    });
-    for (let index = 60; index < segments.length - 20; index += 96) {
-      if (random() > 0.5) continue;
       const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.85;
       pads.push({
         position: index * SEGMENT_LENGTH,
@@ -6319,7 +6301,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     updateItemBoxesAndShells(dt);
     updatePowerups();
     updateBoostPads();
-    updateJumpPads();
     updateHazards();
     updateRoadCoins(dt);
     updateAirstrikes();
@@ -7039,20 +7020,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         cameraShake = Math.max(cameraShake, 3.5);
         playNitroIgnition();
         pushCallout("BOOST ZIPPER! +10% NITRO", "cyan");
-      }
-    }
-  }
-
-  function updateJumpPads(): void {
-    for (const pad of jumpPads) {
-      if (raceTime < pad.cooldownUntil) continue;
-      if (player.airY <= 0 && shortestTrackDistance(pad.position, player.position) <= 115 && Math.abs(pad.offset - player.x) <= PLAYER_ROAD_WIDTH + 0.1) {
-        pad.cooldownUntil = raceTime + 2;
-        player.airVy = Math.max(player.airVy, 430 + player.speed * 0.12);
-        player.nitro = Math.min(NITRO_MAX, player.nitro + 8);
-        cameraShake = Math.max(cameraShake, 3);
-        playNitroIgnition();
-        pushCallout("JUMP! CLEAR THE WRECKAGE!", "cyan");
       }
     }
   }
