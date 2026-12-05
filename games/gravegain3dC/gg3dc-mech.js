@@ -383,7 +383,9 @@ function startRun(g) {
     lastKillT = 0;
     lastKills = isNum(g.kills) ? g.kills : -1;
     lastHp = isNum(g.hp) ? g.hp : -1;
+    if (isStr(g.mode)) lastMode = g.mode;
     try { hideCombo(); } catch (e) { /* silent */ }
+    if (isStr(g.mode) && /RTS/i.test(g.mode)) return;
     try { onMapCheck(g); } catch (e) { /* silent */ }
     try {
       if (!S.seenTutorial) {
@@ -575,12 +577,19 @@ function poll() {
     /* mode switch mid-run (player/autobattler/rts/campaign) = fresh run */
     try {
       if (isStr(g.mode) && isStr(lastMode) && lastMode && g.mode !== lastMode) {
+        lastMode = g.mode;
         try { endRun('mode change'); } catch (e) { /* silent */ }
         try { startRun(g); } catch (e) { /* silent */ }
         return;
       }
       lastMode = g.mode;
     } catch (e) { /* silent */ }
+    if (isStr(g.mode) && /RTS/i.test(g.mode)) {
+      try { hideCombo(); } catch (e) { /* silent */ }
+      lastKills = g.kills;
+      lastHp = g.hp;
+      return;
+    }
     var t = now();
     /* kills: score-val only rises on kills (player.score++ per kill) */
     try {

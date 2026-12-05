@@ -83,12 +83,22 @@
             if (game.activeBoss) {
                 const dom = document.getElementById('bossName');
                 const name = (dom && dom.textContent.trim()) || 'THE WARDEN';
-                return { title: '☠ SLAY THE WARDEN', html: esc(`${name}${bossHp(game.activeBoss)}`), complete: false };
+                return {
+                    title: '☠ UNSEAL THE STAIRS',
+                    html: esc(`Defeat ${name}${bossHp(game.activeBoss)} to unlock the stairs down`),
+                    complete: false
+                };
             }
-            const hostiles = (game.enemies || []).filter((e) => e.hp === undefined || e.hp > 0).length;
+            const layer = game.floorIndex || 1;
+            const biome = game.currentBiomeLabel || 'Unknown Wing';
+            const d = game.dungeon;
+            const sr = d && (d.stairsRoom || (d.rooms || []).find((r) => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss'));
+            const stairsIdx = (d && sr && d.visited) ? (sr.cy * d.gridSize + sr.cx) : -1;
+            const spotted = !!(stairsIdx >= 0 && d.visited[stairsIdx]);
+            const status = spotted ? 'Stairs spotted — descend!' : 'Explore to locate stairs';
             return {
-                title: '⬇ DESCEND',
-                html: esc(`Find the portal · Layer ${game.floorIndex || 1} · ${hostiles} hostile${hostiles === 1 ? '' : 's'}`),
+                title: '⬇ FIND THE STAIRS DOWN',
+                html: esc(`Layer ${layer} → ${layer + 1} · ${biome} · ${status}`),
                 complete: false
             };
         }

@@ -49,6 +49,9 @@
             this.attackTimer = 0;
             this.attackWindupTimer = 0;
             this.pendingAttack = null;
+            this.strikeTimer = 0;
+            this.spawnT = 0;
+            this.emberTimer = Math.random() * 0.4;
             this.attackInterval = typeData.attackInterval || 1.0;
             this.burnTimer = 0;
             this.burnFxTimer = 0;
@@ -460,6 +463,16 @@
 
             // Attack cooldown
             if (this.attackTimer > 0) this.attackTimer -= dt;
+            if (this.strikeTimer > 0) this.strikeTimer = Math.max(0, this.strikeTimer - dt);
+            this.spawnT = Math.min(1, (this.spawnT || 0) + dt * 2.8);
+            // Bosses drip embers so big fights read as dangerous at a glance.
+            if (this.isBoss && game.vfx && game.vfx.spawnSparks) {
+                this.emberTimer -= dt;
+                if (this.emberTimer <= 0) {
+                    this.emberTimer = 0.33 + Math.random() * 0.2;
+                    game.vfx.spawnSparks(this.x + (Math.random() - 0.5) * 24, this.y + (Math.random() - 0.5) * 24, this.enraged ? 0xff3020 : 0xff9a3c, 3, this.yElevation + 26);
+                }
+            }
 
             let walkDistance = 0;
 
@@ -490,6 +503,7 @@
                 if (this.attackWindupTimer <= 0) {
                     const attack = this.pendingAttack;
                     this.pendingAttack = null;
+                    this.strikeTimer = 0.22;
                     if (this.eyeMaterial) this.eyeMaterial.color.setHex(this.eyeBaseColor);
                     if (attack === 'charge') {
                         // The Berserker commits to a straight, collision-aware
@@ -644,7 +658,24 @@
 
             // Render at the higher of the arena platform height and the
             // terrace ground offset so enemies stand on raised room floors.
-            this.group3d.position.set(this.x, Math.max(this.yElevation, this.gy || 0), this.y);
+            // Composite body language: spawn rise-and-pop, windup crouch,
+            // strike lunge with squash-and-stretch, elite breathing.
+            const windupK = this.attackWindupTimer > 0
+                ? Math.max(0, Math.min(1, 1 - this.attackWindupTimer / 0.45)) : 0;
+            const strikeK = this.strikeTimer > 0
+                ? Math.sin((1 - this.strikeTimer / 0.22) * Math.PI) : 0;
+            const spawnK = this.spawnT >= 1 ? 1 : (this.spawnT <= 0 ? 0 : 1 + 2.2 * Math.pow(this.spawnT - 1, 3) + 1.2 * Math.pow(this.spawnT - 1, 2));
+            const breathe = (this.elite || this.isBoss) ? Math.sin((this.animTime || 0) * 3.1) * 0.02 : 0;
+            const squishY = Math.max(0.6, (spawnK <= 0 ? 0.6 : spawnK) * (1 - windupK * 0.1 + strikeK * 0.14) + breathe);
+            const squishXZ = Math.max(0.6, (spawnK <= 0 ? 0.6 : (2 - spawnK) * 0.5 + 0.5) * (1 + windupK * 0.07 - strikeK * 0.05) + breathe);
+            this.group3d.scale.set(this.scale * squishXZ, this.scale * squishY, this.scale * squishXZ);
+            const lunge = strikeK * (this.isBoss ? 20 : 13);
+            const riseY = (1 - Math.min(1, this.spawnT || 0)) * -26;
+            this.group3d.position.set(
+                this.x + Math.cos(this.angle) * lunge,
+                Math.max(this.yElevation, this.gy || 0) + riseY,
+                this.y + Math.sin(this.angle) * lunge
+            );
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
         }
 

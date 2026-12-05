@@ -21,13 +21,13 @@
                 '<b>LEFT STICK</b> to move through the crypt',
                 'Drag the <b>RIGHT SIDE</b> to look · tap ⚔️ to attack',
                 'Tap 🛡️ to block · ⚡ for your class ability',
-                'Tap 🧪 to heal · find the ⬇ <b>portal</b> to descend'
+                'Tap 🧪 to heal · find the ⬇ <b>stairs down</b> to descend'
             ]
             : [
                 '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move through the crypt',
                 '<b>MOUSE</b> to look · <b>LEFT-CLICK</b> to attack',
                 '<b>RIGHT-CLICK</b> to block · <b>F</b> for your class ability',
-                '<b>Q</b> to heal · find the ⬇ <b>portal</b> to descend'
+                '<b>Q</b> to heal · find the ⬇ <b>stairs down</b> to descend'
             ];
 
         const toast = AAA.mk('aaaToast', 'aaa-toast');

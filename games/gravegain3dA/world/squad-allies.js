@@ -403,10 +403,22 @@
             const dz = destZ - az;
             const dist = Math.hypot(dx, dz);
 
+            const game = window.GraveGainGame;
             if (dist > Math.max(34, a.range * 0.7)) {
                 const spd = 128 * (a.speedMult || 1) * dt;
-                a.mesh.position.x += (dx / dist) * spd;
-                a.mesh.position.z += (dz / dist) * spd;
+                const mvx = (dx / dist) * spd;
+                const mvz = (dz / dist) * spd;
+                if (game && game.physics && game.dungeon) {
+                    game.physics.moveEntityWithCollision(a, mvx, mvz, game.dungeon);
+                    a.mesh.position.x = a.x;
+                    a.mesh.position.z = a.y;
+                    a.gy = a.gy || 0;
+                } else {
+                    a.mesh.position.x += mvx;
+                    a.mesh.position.z += mvz;
+                    a.x = a.mesh.position.x;
+                    a.y = a.mesh.position.z;
+                }
                 a.mesh.rotation.y = Math.atan2(dx, dz);
             }
 
@@ -420,8 +432,16 @@
                 if (a.strikeT > 0) {
                     a.strikeT -= dt;
                     const k = Math.max(0, a.strikeT) / 0.22;
-                    a.mesh.position.x += Math.sin(a.mesh.rotation.y) * 14 * k * dt;
-                    a.mesh.position.z += Math.cos(a.mesh.rotation.y) * 14 * k * dt;
+                    const lx = Math.sin(a.mesh.rotation.y) * 14 * k * dt;
+                    const lz = Math.cos(a.mesh.rotation.y) * 14 * k * dt;
+                    if (game && game.physics && game.dungeon) {
+                        game.physics.moveEntityWithCollision(a, lx, lz, game.dungeon);
+                        a.mesh.position.x = a.x;
+                        a.mesh.position.z = a.y;
+                    } else {
+                        a.mesh.position.x += lx;
+                        a.mesh.position.z += lz;
+                    }
                 }
             }
 

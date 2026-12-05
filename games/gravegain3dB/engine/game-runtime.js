@@ -348,6 +348,27 @@
             this.flashlightTarget = new THREE.Object3D();
             this.scene.add(this.flashlightTarget);
             this.flashlight.target = this.flashlightTarget;
+            this.configureFlashlightShadows();
+            // Wandering will-o'-wisps: spooky drifting lights that haunt the
+            // rooms around the player. Mesh sprites sell the source; the real
+            // point lights are budget-gated like torches.
+            this.wisps = [];
+            this._wispTime = 0;
+            try {
+                if ((this.gfxPreset.lightCount || 0) >= 8) {
+                    const wispCols = [0x66ffee, 0xa855f7, 0xff8a3d];
+                    for (let i = 0; i < 3; i++) {
+                        const wLight = new THREE.PointLight(wispCols[i], 1.15, 150, 1.8);
+                        wLight.position.set(0, 40, 0);
+                        this.scene.add(wLight);
+                        const wSprite = ProceduralTextures.createTorchFlameSprite();
+                        try { wSprite.material.color.setHex(wispCols[i]); wSprite.scale.set(6, 6, 1); } catch (_) {}
+                        wSprite.position.set(0, 40, 0);
+                        this.scene.add(wSprite);
+                        this.wisps.push({ light: wLight, sprite: wSprite, seed: Math.random() * 10 + i * 2.1, base: 1.15 });
+                    }
+                }
+            } catch (_) { this.wisps = []; }
 
             this.scene.add(this.camera3d);
 
@@ -540,6 +561,33 @@
 
         // Apply a graphics preset to renderer / particles / lights / postFX.
         // Never renames element IDs; endless + campaign flows untouched.
+        configureFlashlightShadows() {
+            try {
+                if (!this.flashlight) return;
+                const preset = this.gfxPreset || {};
+                const on = !!preset.shadows;
+                this.flashlight.castShadow = on;
+                if (this.flashlight.shadow) {
+                    const hi = preset.name === 'high' || preset.name === 'ultra';
+                    const size = hi ? 1024 : 512;
+                    if (this.flashlight.shadow.mapSize) this.flashlight.shadow.mapSize.set(size, size);
+                    if (this.flashlight.shadow.camera) {
+                        this.flashlight.shadow.camera.near = 10;
+                        this.flashlight.shadow.camera.far = 400;
+                        if (typeof this.flashlight.shadow.camera.updateProjectionMatrix === 'function') this.flashlight.shadow.camera.updateProjectionMatrix();
+                    }
+                    this.flashlight.shadow.bias = -0.0025;
+                    if ('normalBias' in this.flashlight.shadow) this.flashlight.shadow.normalBias = 1.5;
+                    if ('radius' in this.flashlight.shadow) this.flashlight.shadow.radius = 4;
+                    if (this.flashlight.shadow.map) { this.flashlight.shadow.map.dispose(); this.flashlight.shadow.map = null; }
+                }
+                if (this.renderer && this.renderer.shadowMap) {
+                    this.renderer.shadowMap.enabled = on;
+                    if (on && this.renderer.shadowMap.type === undefined) { /* shim default */ }
+                    try { this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; } catch (_) {}
+                }
+            } catch (_) {}
+        }
         applyGraphicsPreset(input, opts = {}) {
             const preset = GraveGainGame.resolveGraphicsPreset(input || this.gfxPreset);
             this.gfxPreset = preset;
@@ -567,7 +615,7 @@
             try {
                 // Shadows ONLY on high/ultra; toggling at runtime is safe.
                 this.renderer.shadowMap.enabled = !!preset.shadows;
-                if (this.flashlight) this.flashlight.castShadow = !!preset.shadows;
+                this.configureFlashlightShadows();
             } catch (_) {}
             try {
                 // Cap live torch PointLights to the preset budget (sprites stay).
@@ -3180,6 +3228,13 @@
             this.physics.moveEntityWithCollision(p, stepX, stepZ, this.dungeon, obstacles, 26);
         }
 
+        queueArrowDodge(code) {
+            if (!this.player || this.player.isDead || this.isPaused) return;
+            const dir = code === 'ArrowUp' ? { x: 0, z: -1 } : code === 'ArrowDown' ? { x: 0, z: 1 } : code === 'ArrowLeft' ? { x: -1, z: 0 } : { x: 1, z: 0 };
+            this.player.arrowDodge = dir;
+            this.player.arrowDodgeTimer = 0.25;
+            this.player.dodgeRequested = true;
+        }
         handleGameplayKey(code) {
             if (!this.player || this.player.isDead || this.isPaused) return;
             if (code === 'KeyL') this.toggleAiSpectator();
@@ -3189,6 +3244,7 @@
             else if (code === 'KeyU') this.swapNearbyWeapon();
             else if (code === 'KeyJ') this.toggleFavoriteWeapon();
             else if (code === 'KeyM' && this.controlMode !== 'turnbased') this.player.dodgeRequested = true;
+            else if ((code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') && this.controlMode !== 'turnbased') this.queueArrowDodge(code);
             else if (code === 'Digit5' || code === 'Digit6' || code === 'Digit7') this.claimStarterWeapon(Number(code.slice(-1)) - 5);
             else if (code === 'KeyT') this.toggleRifleFireMode();
             else if (code === 'KeyY') this.fireSecondaryWeapon();
@@ -5889,6 +5945,27 @@
             // Synchronize player lantern and flashlight
             this.playerLantern.position.copy(this.camera3d.position);
             this.flashlight.position.copy(this.camera3d.position);
+            // Will-o'-wisp drift: spooky lights wandering the dark near you.
+            if (this.wisps && this.wisps.length && this.player && !this.player.isDead) {
+                this._wispTime = (this._wispTime || 0) + dt;
+                const wispOn = (this.gfxPreset.lightCount || 0) >= 8;
+                for (let wi = 0; wi < this.wisps.length; wi++) {
+                    const w = this.wisps[wi];
+                    const vis = wispOn && !this.isPaused;
+                    try { w.light.visible = vis; w.sprite.visible = vis; } catch (_) {}
+                    if (!vis) continue;
+                    const s = w.seed, t = this._wispTime;
+                    const px = this.player.x + Math.cos(t * 0.5 + s) * 70 + Math.cos(t * 1.7 + s * 2.0) * 14;
+                    const pz = this.player.y + Math.sin(t * 0.42 + s * 1.3) * 70 + Math.sin(t * 1.3 + s) * 14;
+                    const py = this.player.yElevation + 26 + Math.sin(t * 0.9 + s * 3.0) * 10;
+                    w.light.position.set(px, py, pz);
+                    const flick = 0.75 + 0.25 * Math.sin(t * 7 + s * 5.0) * Math.sin(t * 3.1 + s);
+                    w.light.intensity = w.base * flick;
+                    w.sprite.position.set(px, py, pz);
+                    const sc = 5 + flick * 2;
+                    try { w.sprite.scale.set(sc, sc, 1); } catch (_) {}
+                }
+            }
 
             const forward = new THREE.Vector3();
             this.camera3d.getWorldDirection(forward);

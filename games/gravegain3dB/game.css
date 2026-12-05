@@ -3549,3 +3549,94 @@ body.game-in-run #TEMPLATE-4weird-footer-placeholder,
 body.game-in-run #TEMPLATE-4weird-nav-placeholder {
     display: none !important;
 }
+
+/* ===== FULLSCREEN PLAY MODE: canvas fills the viewport, HUD floats transparently over it ===== */
+.game-main:not(.hidden) {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 0;
+    gap: 0;
+    background: #000;
+}
+.game-main:not(.hidden) .canvas-container {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+/* Top vitals strip: transparent, click-through except real controls. */
+.game-main:not(.hidden) .game-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    background: linear-gradient(180deg, rgba(2,2,8,0.72) 0%, rgba(2,2,8,0) 100%);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 10px 16px 22px;
+    pointer-events: none;
+}
+.game-main:not(.hidden) .game-hud button,
+.game-main:not(.hidden) .game-hud a,
+.game-main:not(.hidden) .game-hud input {
+    pointer-events: auto;
+}
+.game-main:not(.hidden) .game-hud .hud-value,
+.game-main:not(.hidden) .game-hud .hud-label {
+    text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.9);
+}
+/* Vitals clear the top-left radar. */
+.game-main:not(.hidden) .game-hud .hud-group:first-child {
+    margin-left: 152px;
+}
+/* Compact mode dock: translucent pill pinned bottom-left. */
+.game-main:not(.hidden) .control-modes-bar {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 60;
+    max-width: min(520px, 60vw);
+    background: rgba(8, 5, 18, 0.62);
+    border: 1px solid rgba(140, 40, 80, 0.35);
+    border-radius: 12px;
+    padding: 6px 10px;
+    gap: 8px;
+    font-size: 0.85em;
+}
+/* Bottom action row docks bottom-center over the canvas. */
+.game-main:not(.hidden) .desktop-bottom-row {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 12px;
+    z-index: 60;
+    width: auto;
+    max-width: 92vw;
+    background: rgba(5, 4, 12, 0.55);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 6px 12px;
+}
+/* Boss bar sits below the floating vitals strip. */
+.game-main:not(.hidden) .boss-bar-container {
+    top: 74px;
+}
+@media (max-width: 900px) {
+    .game-main:not(.hidden) .game-hud .hud-group:first-child {
+        margin-left: 0;
+    }
+    .game-main:not(.hidden) .control-modes-bar {
+        display: none;
+    }
+}

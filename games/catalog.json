@@ -520,12 +520,14 @@
       "slug": "gravegain2dA",
       "title": "GraveGain2DA",
       "capsule": "images/capsules/gravegain2dA.webp",
-      "description": "2.5D dark fantasy action RPG with 10 campaign missions, endless procedural dungeons, Realtime/Chrono-Lock/Turn-Based combat, daily challenges, and the LuckyStarShip hub.",
+      "description": "Babylon.js 2.5D dark fantasy action RPG & twin-stick roguelite unifying all GraveGain2DA and GraveGain2DC systems: 32 biomes, 10 graded missions, endless dungeons, Realtime/Chrono-Lock/Turn-Based modes, 9 twin-stick + 20 collectible weapons, Overdrive, Active Reload, secret vaults, treasure caches, Ascendant prestige, and the LuckyStarShip hub.",
       "genre": "RPG",
       "tags": [
         "Action",
         "RPG",
-        "Rogue-like"
+        "Rogue-like",
+        "Twin-Stick",
+        "Babylon.js"
       ],
       "emoji": "⚔️",
       "featured": false,
@@ -534,9 +536,10 @@
       "runtimeType": "static",
       "inputs": [
         "touch",
-        "keyboard"
+        "keyboard",
+        "gamepad"
       ],
-      "controls": "WASD move; Arrows/Space dodge roll (or wait in Turn-Based); Left-Click attack; Right-Click timed block; F ability; J jump; Shift sprint; E interact; G grenade; K shove; 1/2/3 tempo; P/Esc pause. Touch crypt-stick supported.",
+      "controls": "WASD move; Mouse / Arrow-Keys twin-stick aim; Left-Click fire; Right-Click timed block; R active reload; V charged melee & Shield Bash; X Overdrive; Space dodge/wait; J jump/jetpack; C climb; F race ability; Q swap weapon; E interact; G explosive; 1/2/3 tempo; P/Esc pause. Dual touch sticks & native gamepad supported.",
       "modes": [
         "solo",
         "multiplayer"
@@ -548,22 +551,22 @@
         "games/images/screenshots/gravegain2dA-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 1392000
+      "packageBytes": 4200000
     },
     {
       "slug": "gravegain2dC",
-      "title": "GraveGain2DC",
+      "title": "GraveGain2DC: MoonRock Survivors",
       "capsule": "images/capsules/gravegain2dC.webp",
-      "description": "2.5D dark fantasy action roguelite with Realtime, Chrono-Lock, and Turn-Based modes, 10 graded missions, endless floors, secret vaults, 20 weapons, 14 run relics, speedrun splits, Ascendant prestige, and LuckyStarShip hub.",
-      "genre": "RPG",
+      "description": "Horde-survival squad roguelite in the GraveGain MoonRock universe: recruit up to 3 GraveGain heroes from Cryo-Pods, mine Nitra-Gold & MoonRock ore veins, call Supply Pods, evolve 8 auto-firing weapons, and race the 30s Extraction Drop-Pod.",
+      "genre": "Action",
       "tags": [
         "Action",
-        "RPG",
+        "Survivors",
         "Roguelike",
-        "Procedural",
-        "Dark Fantasy"
+        "Bullet Heaven",
+        "Sci-Fi"
       ],
-      "emoji": "🗝️",
+      "emoji": "☄️",
       "featured": false,
       "recommended": true,
       "entrypoint": "gravegain2dC/index.html",
@@ -573,10 +576,9 @@
         "keyboard",
         "gamepad"
       ],
-      "controls": "WASD move; Mouse aim; Left-Click fire; V charge melee; Right-Click timed block; Space dodge/wait; Arrows dodge/step; E interact; F ability; Q swap weapon; G explosive; 1/2/3 tempo; P/Esc pause. Touch & native gamepad supported.",
+      "controls": "WASD / Arrows / Gamepad Left Stick move & mine ores; Space / Shift Phase-Dash; E / F Squad Ultimate; 1/2/3 Level-Up card select; P / Esc Pause; M Mute. Mobile touch stick supported.",
       "modes": [
-        "solo",
-        "multiplayer"
+        "solo"
       ],
       "guideEntrypoint": "gravegain2dC/guide.html",
       "featuredScreenshots": [
@@ -585,7 +587,7 @@
         "games/images/screenshots/gravegain2dC-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 1687190
+      "packageBytes": 620000
     },
     {
       "slug": "gravegain2dB",

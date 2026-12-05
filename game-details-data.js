@@ -93,18 +93,18 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "2D HTML5 canvas action game with mouse/keyboard steering and touch bite-lunge controls."
   },
   gravegain2dA: {
-    objective: "Clear 10 campaign missions or endless procedural dungeons, gather Gold, and upgrade your LuckyStarShip hub.",
-    modes: "10-Mission Story Campaign, Endless Dungeon, Daily Mission Logs (3/day), 3 Temporal Modes (Realtime, Chrono-Lock, Turn-Based), and optional netplay.",
-    systems: "4 Races × 4 Classes, ranged/melee combat with timed blocks, grenades, shoves, LuckyStarShip Quarters (Lv 1–6), Botany crops, Circuit Repair, Gold/$UUSD Exchange, and Lore Codex.",
-    saves: "Browser localStorage: GraveGain2D_Save and gravegain_shared_story_progress_v1.",
-    platform: "Three.js 2.5D action RPG with floating mobile crypt-stick and tap-to-move/target toggles."
+    objective: "Conquer 10 graded campaign missions or endless 32-biome procedural floors, uncover secret vaults, build both twin-stick and 20-weapon arsenals, and upgrade the LuckyStarShip.",
+    modes: "10-Mission Story Campaign (S-F grades), Endless Dungeon, Speedrun Mode, Daily Challenges, Dungeon Duel MP, Realtime/Chrono-Lock/Turn-Based modes, and optional netplay.",
+    systems: "4 Races x 4 Classes, 9 twin-stick class weapons + 20 roguelite weapons, 14 run relics, Overdrive, Active Reload, charged melee/Shield Bash/headshots, secret vaults, treasure caches, Ascendant prestige (P0-P5), LuckyStarShip Quarters, Career Talents, and Bestiary.",
+    saves: "Browser localStorage: GraveGain2DA_* keys (auto-migrating GraveGain2D_Save & GraveGain2DC_* saves) and shared story progress.",
+    platform: "Native Babylon.js 9.37.0 2.5D ARPG & twin-stick shooter (with 2D tactical fallback), native gamepad polling, mouse/keyboard, and dual touch sticks."
   },
   gravegain2dC: {
-    objective: "Conquer graded campaign missions or endless procedural floors, uncover secret vaults, build a 20-weapon arsenal, and develop the LuckyStarShip.",
-    modes: "10-Mission Campaign (S–F grades), Endless Dungeon, Speedrun Mode, Dungeon Duel MP, Realtime/Chrono-Lock/Turn-Based tempos, plus optional netplay.",
-    systems: "20 collectible weapons, 14 run relics, 4 Races × 4 Classes, charged melee/Shield Bash/headshots, Ascendant prestige (P0–P5), 7 Career Talents, 30 Career Milestones, and Bestiary.",
-    saves: "Browser localStorage: GraveGain2DC save/speedrun/career keys and shared story progress.",
-    platform: "Three.js 2.5D roguelite with full native gamepad polling, mouse/keyboard, and mobile crypt-stick."
+    objective: "Survive MoonRock alien swarms, recruit a 3-hero Cryo-Pod squad, mine Nitra-Gold & MoonRock ores, evolve auto-weapons, defeat stage Bosses, and reach the Extraction Drop-Pod.",
+    modes: "3 MoonRock Stages (Crater Outpost Alpha, Shattered Ley Caverns, Lucifer's Ash Citadel) with Bosses, 30s Extraction sprint, Endless Overdrive, and persistent LuckyStarShip Armory progression.",
+    systems: "4 playable/recruitable heroes (Lisa Park, BrightEyes Druid, Forgemaster Borin, Warchief Groknak), 8 auto-firing weapons, 6 Passive Relics, 6 Weapon Evolutions, ore mining, Supply Pods, Boss Chests, and 10 Armory upgrades.",
+    saves: "Browser localStorage: gravegain2dC_survivors_v1.",
+    platform: "HTML5 Canvas 2D horde-survival roguelite with Keyboard, Native Gamepad, and mobile touch controls."
   },
   gravegain2dB: {
     objective: "Fight left-to-right across destructible MoonRock fortresses, rescue stranded crew builds as extra lives, and reach extraction.",

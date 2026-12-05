@@ -72,7 +72,7 @@
         // Continue button: only when the save shows real progress.
         let save = null;
         try {
-            const raw = localStorage.getItem('GraveGain2D_Save');
+            const raw = localStorage.getItem('GraveGain2DA_Save') || localStorage.getItem('GraveGain2DC_Save') || localStorage.getItem('GraveGain2D_Save');
             save = raw ? JSON.parse(raw) : null;
         } catch (_) { save = null; }
 

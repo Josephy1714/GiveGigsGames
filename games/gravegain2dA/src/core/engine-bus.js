@@ -399,7 +399,14 @@
                 if (typeof engine.renderFrame === 'function') {
                     engine.renderFrame();
                 }
-            }
+            },
+            selectWeapon: function (idx) { return engine.selectWeapon ? engine.selectWeapon(idx) : null; },
+            cycleWeapon: function (dir) { return engine.cycleWeapon ? engine.cycleWeapon(dir) : null; },
+            triggerReload: function () { return engine.triggerReload ? engine.triggerReload() : false; },
+            triggerDash: function (dx, dz) { return engine.triggerDash ? engine.triggerDash(dx, dz) : false; },
+            triggerDeflect: function () { return engine.triggerDeflect ? engine.triggerDeflect() : 0; },
+            getWeaponState: function () { return engine.getWeaponState ? engine.getWeaponState() : null; },
+            setInputState: function (partial) { return engine.setInputState ? engine.setInputState(partial) : null; }
         };
     }
 

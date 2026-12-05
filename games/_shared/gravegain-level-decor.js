@@ -5,7 +5,16 @@
         2: '#254777', 3: '#496925', 4: '#9e422b', 5: '#315b63',
         6: '#493d32', 7: '#514a57', 8: '#33475e', 9: '#684256'
     };
-    const mapTerraceColors = ['#1e293b', '#304157', '#40566e', '#526d86'];
+    const mapTerraceColors = ['#1e293b', '#304157', '#40566e', '#526d86', '#66849e'];
+    const mapBiomeTints = {
+        metallic_ship:   ['#172536', '#21354d', '#2d4868', '#3c5e85', '#4c75a1'],
+        elven_grove:     ['#112a22', '#193d31', '#235443', '#2e6c56', '#3a856b'],
+        dwarven_vault:   ['#2b1d12', '#3f2b1b', '#573c25', '#704e30', '#8b623d'],
+        orc_wastes:      ['#2d1414', '#431d1d', '#5c2828', '#773434', '#944242'],
+        toxic_catacombs: ['#132714', '#1d3a1f', '#28502b', '#346838', '#428247'],
+        stone_crypt:     mapTerraceColors,
+        citadel_darkness:['#211534', '#311f4d', '#432b69', '#563887', '#6b47a6']
+    };
 
     /**
      * LevelDecor: Adds ruined-temple architectural depth, bioluminescent flora,
@@ -83,8 +92,11 @@
             dismissButton.focus();
         },
 
-        mapTileColor(tile, level) {
-            return mapTerrainColors[tile] || mapTerraceColors[level] || mapTerraceColors[0];
+        mapTileColor(tile, level, biome) {
+            if (mapTerrainColors[tile]) return mapTerrainColors[tile];
+            const ramp = (biome && mapBiomeTints[biome]) || mapTerraceColors;
+            const idx = Math.max(0, Math.min(ramp.length - 1, level || 0));
+            return ramp[idx];
         },
 
         roomEnemyRoster(pool, count) {
@@ -202,13 +214,14 @@
                 stone_crypt: { stone: 0x3b4958, dark: 0x25303b, metal: 0x72502e, accent: 0xb6a27c, glow: 0x83e8d4, flora: 0x789444 },
                 citadel_darkness: { stone: 0x413650, dark: 0x241d31, metal: 0x554276, accent: 0x9b72e8, glow: 0xc7a5ff, flora: 0x8b6ab8 }
             }[theme] || { stone: 0x3b4958, dark: 0x25303b, metal: 0x72502e, accent: 0xb6a27c, glow: 0x83e8d4, flora: 0x789444 };
+            const isSandSolid = !dungeon.biomes;
             const floorSamples = [];
             const floorElevation = (x, y) =>
                 (dungeon.heights?.[y * dungeon.gridSize + x] || 0) * (dungeon.stepH || 24);
             if (dungeon.grid) {
                 for (let x = 0; x < dungeon.gridSize; x++) {
                     for (let y = 0; y < dungeon.gridSize; y++) {
-                        if (dungeon.grid[x][y] !== 1 && dungeon.grid[x][y] !== 6) floorSamples.push({ x, y });
+                        if (dungeon.grid[x][y] !== 1 && (!isSandSolid || dungeon.grid[x][y] !== 6)) floorSamples.push({ x, y });
                     }
                 }
             }
@@ -334,7 +347,7 @@
                 const edges = [];
                 const walkable = (x, y) => {
                     const tile = dungeon.grid[x]?.[y];
-                    return tile !== undefined && tile !== 1 && tile !== 6;
+                    return tile !== undefined && tile !== 1 && (!isSandSolid || tile !== 6);
                 };
                 for (let y = 0; y < size; y++) {
                     for (let x = 0; x < size; x++) {
@@ -651,9 +664,9 @@
             animPulse(violetRuneMat, 1.15, 0.5, 1.3);
             animPulse(emberMat, 1.25, 0.5, 2.1);
 
-            function spawnHangingVines(x, z) {
+            function spawnHangingVines(x, z, ceilOffset) {
                 const group = new THREE.Group();
-                group.position.set(x, 0, z);
+                group.position.set(x, ceilOffset || 0, z);
                 for (let i = 0; i < 4; i++) {
                     const len = 22 + Math.random() * 26;
                     const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, len, 5), mossMat);
@@ -812,9 +825,9 @@
                 addMesh(group);
             }
 
-            function spawnChandelier(x, z) {
+            function spawnChandelier(x, z, ceilOffset) {
                 const group = new THREE.Group();
-                group.position.set(x, 0, z);
+                group.position.set(x, ceilOffset || 0, z);
                 const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 6), bronzeMat);
                 chain.position.y = 63;
                 group.add(chain);
@@ -889,9 +902,9 @@
                 addMesh(group);
             }
 
-            function spawnHangingChains(x, z) {
+            function spawnHangingChains(x, z, ceilOffset) {
                 const group = new THREE.Group();
-                group.position.set(x, 0, z);
+                group.position.set(x, ceilOffset || 0, z);
                 for (let i = 0; i < 3; i++) {
                     const len = 26 + Math.random() * 18;
                     const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, len, 5), pipeMat);
@@ -930,8 +943,12 @@
                 addMesh(heart);
             }
 
-            // Decorate each room based on its type and size
+            // Decorate each room based on its type, size, height, and local biome
             dungeon.rooms.forEach((room) => {
+                const roomTheme = room.biome || theme;
+                const roomCeil = room.ceilingHeight || 96;
+                const ceilScale = roomCeil / 96;
+                const ceilOffset = Math.max(0, roomCeil - 96);
                 const cx = room.cx * TILE_SIZE + 24;
                 const cz = room.cy * TILE_SIZE + 24;
                 const minX = room.x * TILE_SIZE + 22;
@@ -949,11 +966,12 @@
                     ];
                     corners.forEach(([px, pz]) => {
                         const p = new THREE.Mesh(pillarGeo, darkStoneMat);
-                        p.position.set(px, 28, pz);
+                        p.scale.set(1, ceilScale, 1);
+                        p.position.set(px, 28 * ceilScale, pz);
                         addMesh(p);
 
                         const cap = new THREE.Mesh(capGeo, stoneMat);
-                        cap.position.set(px, 57, pz);
+                        cap.position.set(px, 57 * ceilScale, pz);
                         addMesh(cap);
                     });
                 }
@@ -971,12 +989,15 @@
                     spawnMossyTerrace(cx, minZ - 14);
                 }
 
-                // Room-type focal pieces
+                // Room-type focal pieces (leave stairs room center clear for descending staircase)
+                const isStairsRoom = !!(room.hasStairsDown || room.type === 'safespace');
                 if (room.type === 'spawn') {
                     spawnFloorSigil(cx, cz, true);
                 } else if (room.type === 'boss') {
                     spawnFloorSigil(cx, cz, true);
                     spawnBackwallStatue(cx, minZ + 8);
+                } else if (isStairsRoom) {
+                    spawnFloorSigil(cx, cz, true);
                 } else if (room.type === 'forge') {
                     spawnForgeTower(cx, cz);
                 } else if (room.type === 'treasury' || room.type === 'lab' || room.type === 'sanctum') {
@@ -991,8 +1012,8 @@
 
                 // Grand chandeliers over big halls.
                 if (room.w >= 8 && room.h >= 8 && !isLow) {
-                    spawnChandelier(cx, cz);
-                    spawnHangingChains(minX + 20, minZ + 20);
+                    spawnChandelier(cx, cz, ceilOffset);
+                    spawnHangingChains(minX + 20, minZ + 20, ceilOffset);
                 }
 
                 // A marked grand hall gets a ceremonial aisle and medallion
@@ -1018,8 +1039,8 @@
                         const lx = alongX ? (room.x + i) * TILE_SIZE + 24 : cx;
                         const lz = alongX ? cz : (room.y + i) * TILE_SIZE + 24;
                         if (Math.abs((alongX ? lx : lz) - (alongX ? cx : cz)) < 72) continue;
-                        spawnChandelier(lx, lz);
-                        spawnHangingChains(lx, lz);
+                        spawnChandelier(lx, lz, ceilOffset);
+                        spawnHangingChains(lx, lz, ceilOffset);
                     }
                 }
 
@@ -1031,15 +1052,16 @@
                     const bridgeZ = room.moatAxis === 'x' ? cz : room.bridgeAt * TILE_SIZE + 24;
                     for (const side of [-1, 1]) {
                         const p = new THREE.Mesh(pillarGeo, darkStoneMat);
-                        p.position.set(bridgeX + (room.moatAxis === 'x' ? side * 30 : 0), 28, bridgeZ + (room.moatAxis === 'z' ? side * 30 : 0));
+                        p.scale.set(1, ceilScale, 1);
+                        p.position.set(bridgeX + (room.moatAxis === 'x' ? side * 30 : 0), 28 * ceilScale, bridgeZ + (room.moatAxis === 'z' ? side * 30 : 0));
                         addMesh(p);
                         const cap = new THREE.Mesh(capGeo, amberRuneMat);
-                        cap.position.set(p.position.x, 57, p.position.z);
+                        cap.position.set(p.position.x, 57 * ceilScale, p.position.z);
                         addMesh(cap);
                     }
                     const acrossX = room.moatAxis === 'x';
                     const lintel = new THREE.Mesh(new THREE.BoxGeometry(acrossX ? 76 : 5, 5, acrossX ? 5 : 76), bronzeMat);
-                    lintel.position.set(bridgeX, 60, bridgeZ);
+                    lintel.position.set(bridgeX, 60 * ceilScale, bridgeZ);
                     addMesh(lintel);
                     const length = (room.moatWidth || 1) * TILE_SIZE;
                     const shift = (length - TILE_SIZE) / 2;
@@ -1064,7 +1086,7 @@
 
                 // Ceiling beams across wide rooms (skipped on potato).
                 if (room.w >= 7 && !isLow) {
-                    const beamY = 66;
+                    const beamY = 66 + ceilOffset;
                     for (let bx = room.x + 2; bx < room.x + room.w - 1; bx += 3) {
                         const beam = new THREE.Mesh(new THREE.BoxGeometry(5, 6, room.h * TILE_SIZE - 8), darkStoneMat);
                         beam.position.set(bx * TILE_SIZE + 24, beamY, (room.y + room.h / 2) * TILE_SIZE);
@@ -1075,23 +1097,23 @@
                     }
                 }
 
-                // Per-theme identity dressing (uses room center + corners).
-                if (theme === 'elven_grove') {
-                    spawnHangingVines(cx, cz);
+                // Per-theme identity dressing (uses local room biome when multi-biome).
+                if (roomTheme === 'elven_grove') {
+                    spawnHangingVines(cx, cz, ceilOffset);
                     if (room.w >= 6) spawnChargePlant(maxX - 14, maxZ - 14, 1.15);
-                } else if (theme === 'dwarven_vault') {
+                } else if (roomTheme === 'dwarven_vault') {
                     spawnGoldBrazier(minX + 12, minZ + 12);
                     if (room.w >= 6 && room.h >= 6) spawnGoldBrazier(maxX - 12, maxZ - 12);
-                } else if (theme === 'orc_wastes') {
+                } else if (roomTheme === 'orc_wastes' && !isStairsRoom) {
                     spawnBonePile(cx, cz);
-                } else if (theme === 'toxic_catacombs') {
+                } else if (roomTheme === 'toxic_catacombs' && !isStairsRoom) {
                     spawnSlimePool(cx, cz);
                     if (room.w >= 6) spawnSlimePool(minX + 16, minZ + 16);
-                } else if (theme === 'stone_crypt') {
+                } else if (roomTheme === 'stone_crypt' && !isStairsRoom) {
                     if (room.type === 'graveyard' || room.w >= 7) spawnCoffinRow(cx, cz);
-                } else if (theme === 'metallic_ship') {
+                } else if (roomTheme === 'metallic_ship') {
                     spawnVentStack(maxX - 12, minZ + 12);
-                } else if (theme === 'citadel_darkness') {
+                } else if (roomTheme === 'citadel_darkness' && !isStairsRoom) {
                     spawnVoidCluster(cx, cz);
                 }
             });
@@ -1103,7 +1125,7 @@
                 const grid = dungeon.grid;
                 const size = dungeon.gridSize;
                 const isOpen = (x, y) => x >= 0 && y >= 0 && x < size && y < size &&
-                    grid[x][y] !== 1 && grid[x][y] !== 6;
+                    grid[x][y] !== 1 && (!isSandSolid || grid[x][y] !== 6);
                 dungeon.rooms.forEach((room) => {
                     const sides = [
                         { axis: 'x', alongX: true, fixed: room.y, outside: (u) => [u, room.y - 1], start: room.x + 1, end: room.x + room.w - 1 },
@@ -1153,7 +1175,7 @@
                         return false;
                     };
                     const isOpen = (x, y) => x >= 0 && y >= 0 && x < size && y < size &&
-                        grid[x][y] !== 1 && grid[x][y] !== 6;
+                        grid[x][y] !== 1 && (!isSandSolid || grid[x][y] !== 6);
                     const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
                     const junctionRing = new THREE.RingGeometry(8, 9.4, 24);
                     const arrowShape = new THREE.Shape();
@@ -1495,28 +1517,30 @@
                         metallic_ship: 0x334155, toxic_catacombs: 0x365314,
                         dwarven_vault: 0x57534e, citadel_darkness: 0x2e1065
                     };
-                    const spotColor = spotColors[theme];
-                    if (spotColor !== undefined) {
-                        const spotGeo = new THREE.CircleGeometry(7, 12);
-                        const spotMat = new THREE.MeshBasicMaterial({ color: spotColor, transparent: true, opacity: 0.35, depthWrite: false });
-                        dungeon.rooms.forEach((room) => {
-                            if (Math.random() < 0.45) return;
-                            const x = room.x + 1 + Math.floor(Math.random() * Math.max(1, room.w - 2));
-                            const y = room.y + 1 + Math.floor(Math.random() * Math.max(1, room.h - 2));
-                            if (dungeon.grid[x]?.[y] !== 0) return;
-                            const sp = new THREE.Mesh(spotGeo, spotMat);
-                            sp.rotation.x = -Math.PI / 2;
-                            sp.position.set(
-                                (x + 0.5) * TILE_SIZE,
-                                floorElevation(x, y) + 0.4,
-                                (y + 0.5) * TILE_SIZE
-                            );
-                            sp.userData.lifted = true;
-                            const ss = 0.7 + Math.random() * 0.8;
-                            sp.scale.set(ss, ss, 1);
-                            addMesh(sp);
-                        });
-                    }
+                    const spotGeo = new THREE.CircleGeometry(7, 12);
+                    const spotMatCache = {};
+                    dungeon.rooms.forEach((room) => {
+                        const rTheme = room.biome || theme;
+                        const spotColor = spotColors[rTheme];
+                        if (spotColor === undefined || Math.random() < 0.45) return;
+                        if (!spotMatCache[rTheme]) {
+                            spotMatCache[rTheme] = new THREE.MeshBasicMaterial({ color: spotColor, transparent: true, opacity: 0.35, depthWrite: false });
+                        }
+                        const x = room.x + 1 + Math.floor(Math.random() * Math.max(1, room.w - 2));
+                        const y = room.y + 1 + Math.floor(Math.random() * Math.max(1, room.h - 2));
+                        if (dungeon.grid[x]?.[y] !== 0) return;
+                        const sp = new THREE.Mesh(spotGeo, spotMatCache[rTheme]);
+                        sp.rotation.x = -Math.PI / 2;
+                        sp.position.set(
+                            (x + 0.5) * TILE_SIZE,
+                            floorElevation(x, y) + 0.4,
+                            (y + 0.5) * TILE_SIZE
+                        );
+                        sp.userData.lifted = true;
+                        const ss = 0.7 + Math.random() * 0.8;
+                        sp.scale.set(ss, ss, 1);
+                        addMesh(sp);
+                    });
                 } catch (_) { /* floor detail is garnish */ }
             }
 

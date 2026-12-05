@@ -507,9 +507,15 @@
                 if (this.statuses.bleeding > 0) this.hp -= 6 * dt;
             }
 
-            // Decay knockback
-            this.x += this.kx * dt;
-            this.y += this.ky * dt;
+            // Decay knockback through physics so enemies never clip into walls/void.
+            if (Math.abs(this.kx) > 0.5 || Math.abs(this.ky) > 0.5) {
+                if (physics && tilemap) {
+                    physics.moveEntityWithCollision(this, this.kx * dt, this.ky * dt, tilemap);
+                } else {
+                    this.x += this.kx * dt;
+                    this.y += this.ky * dt;
+                }
+            }
             this.kx -= this.kx * 8 * dt;
             this.ky -= this.ky * 8 * dt;
 
@@ -613,7 +619,8 @@
                         this.attackTimer = 2.4;
                         const forwardX = Math.cos(this.angle);
                         const forwardY = Math.sin(this.angle);
-                        game.spawnProjectile(this.x, 18, this.y, forwardX * 220, 0, forwardY * 220, this.dmg, false, 0x9333ea, 'magic');
+                        const projY = (typeof this.gy === 'number' ? this.gy : 0) + 18;
+                        game.spawnProjectile(this.x, projY, this.y, forwardX * 220, 0, forwardY * 220, this.dmg, false, 0x9333ea, 'magic');
                         game.audio.playSfx('spell', 0.8);
                     }
                 } else {

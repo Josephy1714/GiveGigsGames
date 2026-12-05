@@ -119,7 +119,7 @@ let gameState = 'start';
 let distance = 0;
 let bonusScore = 0;
 let highScore = neonReadRecord('neonVoidRunnerHighScore');
-let maxLives = Math.max(1, Math.min(5, neonReadRecord('neonVoidRunnerMaxLives') || 1));
+let maxLives = Math.max(3, Math.min(5, neonReadRecord('neonVoidRunnerMaxLives') || 3));
 let gunLevel = Math.max(1, Math.min(5, neonReadRecord('neonVoidRunnerGunLevel') || 1));
 
 // Permanent run-stat upgrades: max unlocked persists, active level can be dialed
@@ -147,8 +147,57 @@ try {
 
 if (highScoreEl) highScoreEl.textContent = highScore + 'm';
 
-function toWorldX(logicalX) {
-    return (logicalX + player.width * 0.5) - totalTrackWidth * 0.5;
+// Winding 3D Path Spine: maps path-relative lateral player.x onto a curving world corridor
+let spinePoints = [{ z: -20, x: 0 }, { z: 30, x: 0 }];
+let currentPathX = 0;
+let smoothPathYaw = 0;
+let curveRoll = 0;
+
+function resetSpine() {
+    spinePoints = [{ z: -20, x: 0 }, { z: 30, x: 0 }];
+    currentPathX = 0;
+    smoothPathYaw = 0;
+    curveRoll = 0;
+}
+
+function pushSpinePoint(z, x) {
+    const last = spinePoints[spinePoints.length - 1];
+    if (!last || z > last.z + 0.05) {
+        spinePoints.push({ z, x });
+    } else if (Math.abs(z - last.z) <= 0.05) {
+        last.x = x;
+    }
+}
+
+function pruneSpine(minZ) {
+    while (spinePoints.length > 3 && spinePoints[1].z < minZ) {
+        spinePoints.shift();
+    }
+}
+
+function getPathCenterAt(zPos) {
+    if (!spinePoints.length) return 0;
+    if (zPos <= spinePoints[0].z) return spinePoints[0].x;
+    for (let i = 0; i < spinePoints.length - 1; i++) {
+        const a = spinePoints[i];
+        const b = spinePoints[i + 1];
+        if (zPos <= b.z) {
+            const span = Math.max(0.001, b.z - a.z);
+            const t = (zPos - a.z) / span;
+            return a.x + (b.x - a.x) * t;
+        }
+    }
+    return spinePoints[spinePoints.length - 1].x;
+}
+
+function getPathYawAt(zPos) {
+    const x0 = getPathCenterAt(zPos);
+    const x1 = getPathCenterAt(zPos + 14);
+    return Math.atan2(x1 - x0, 14);
+}
+
+function toWorldX(logicalX, zPos = player.z) {
+    return getPathCenterAt(zPos) + (logicalX + player.width * 0.5) - totalTrackWidth * 0.5;
 }
 
 const player = {
@@ -543,6 +592,9 @@ function addGunPart(mesh) {
     mesh.parent = gunMesh;
     mesh.renderingGroupId = 1;
     mesh.isPickable = false;
+    if (glowLayer && mesh.material && (mesh.material === mats.gunBody || mesh.material === mats.gunEnamel || mesh.material === mats.gloveDark)) {
+        glowLayer.addExcludedMesh(mesh);
+    }
     gunVisualParts.push(mesh);
     return mesh;
 }
@@ -865,6 +917,9 @@ let voidGridPlane = null;
 let voidGridTex = null;
 let skyDome = null;
 let skyMat = null;
+let skyTex = null;
+let sunCoreMesh = null;
+let sunHaloMesh = null;
 let skylineTowers = [];
 let skyArches = [];
 
@@ -885,33 +940,90 @@ function createCanvasTex(name, w, h, drawFn, uScale = 1, vScale = 1, hasAlpha = 
 }
 
 function buildSharedMaterials() {
-    // 1. Mirror's Edge crisp white/ice architectural rooftop concrete with visible tile seams
+    // 1. Mirror's Edge crisp architectural concrete (zero bloom glare)
     const roofTex = createCanvasTex('roofTex', 512, 512, (c, w, h) => {
-        c.fillStyle = '#d3dfec';
+        c.fillStyle = '#c8d6e5';
         c.fillRect(0, 0, w, h);
-        // Subtle architectural concrete tiles
-        c.strokeStyle = '#97acc4';
+        c.strokeStyle = '#8aa1bd';
         c.lineWidth = 6;
         for (let i = 0; i <= 4; i++) {
             const p = (i * w) / 4;
             c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.stroke();
             c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
         }
-        // Subtle safety lane trim lines
-        c.fillStyle = 'rgba(0, 175, 220, 0.34)';
+        c.fillStyle = 'rgba(0, 165, 215, 0.34)';
         c.fillRect(w * 0.325, 0, 6, h);
         c.fillRect(w * 0.675, 0, 6, h);
-        // Micro grain
-        c.fillStyle = 'rgba(95, 118, 148, 0.12)';
-        for (let i = 0; i < 400; i++) {
+        c.fillStyle = 'rgba(75, 98, 128, 0.14)';
+        for (let i = 0; i < 420; i++) {
             c.fillRect(Math.random() * w, Math.random() * h, 3, 3);
         }
     });
     mats.roof = new B.StandardMaterial('matRoof', scene);
     mats.roof.diffuseTexture = roofTex;
-    mats.roof.specularColor = new B.Color3(0.18, 0.22, 0.28);
+    mats.roof.specularColor = new B.Color3(0.14, 0.17, 0.22);
     mats.roof.specularPower = 36;
-    mats.roof.emissiveColor = new B.Color3(0.04, 0.05, 0.08);
+    mats.roof.emissiveColor = new B.Color3(0.02, 0.03, 0.05);
+
+    const roofDarkTex = createCanvasTex('roofDarkTex', 512, 512, (c, w, h) => {
+        c.fillStyle = '#202a3d';
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#3b4e6f';
+        c.lineWidth = 6;
+        for (let i = 0; i <= 4; i++) {
+            const p = (i * w) / 4;
+            c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.stroke();
+            c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
+        }
+        c.fillStyle = 'rgba(0, 225, 255, 0.28)';
+        c.fillRect(w * 0.325, 0, 5, h);
+        c.fillRect(w * 0.675, 0, 5, h);
+    });
+    mats.roofDark = new B.StandardMaterial('matRoofDark', scene);
+    mats.roofDark.diffuseTexture = roofDarkTex;
+    mats.roofDark.specularColor = new B.Color3(0.2, 0.26, 0.36);
+    mats.roofDark.specularPower = 48;
+    mats.roofDark.emissiveColor = new B.Color3(0.015, 0.02, 0.035);
+
+    const roofWarmTex = createCanvasTex('roofWarmTex', 512, 512, (c, w, h) => {
+        c.fillStyle = '#d7cab9';
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#a39179';
+        c.lineWidth = 6;
+        for (let i = 0; i <= 4; i++) {
+            const p = (i * w) / 4;
+            c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.stroke();
+            c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
+        }
+        c.fillStyle = 'rgba(255, 92, 58, 0.30)';
+        c.fillRect(w * 0.325, 0, 5, h);
+        c.fillRect(w * 0.675, 0, 5, h);
+    });
+    mats.roofWarm = new B.StandardMaterial('matRoofWarm', scene);
+    mats.roofWarm.diffuseTexture = roofWarmTex;
+    mats.roofWarm.specularColor = new B.Color3(0.14, 0.13, 0.11);
+    mats.roofWarm.specularPower = 30;
+    mats.roofWarm.emissiveColor = new B.Color3(0.02, 0.018, 0.015);
+
+    const roofCrystalTex = createCanvasTex('roofCrystalTex', 512, 512, (c, w, h) => {
+        c.fillStyle = '#9ec7e0';
+        c.fillRect(0, 0, w, h);
+        c.strokeStyle = '#5c9bc2';
+        c.lineWidth = 6;
+        for (let i = 0; i <= 4; i++) {
+            const p = (i * w) / 4;
+            c.beginPath(); c.moveTo(p, 0); c.lineTo(p, h); c.stroke();
+            c.beginPath(); c.moveTo(0, p); c.lineTo(w, p); c.stroke();
+        }
+        c.fillStyle = 'rgba(255, 255, 255, 0.38)';
+        c.fillRect(w * 0.325, 0, 5, h);
+        c.fillRect(w * 0.675, 0, 5, h);
+    });
+    mats.roofCrystal = new B.StandardMaterial('matRoofCrystal', scene);
+    mats.roofCrystal.diffuseTexture = roofCrystalTex;
+    mats.roofCrystal.specularColor = new B.Color3(0.32, 0.42, 0.52);
+    mats.roofCrystal.specularPower = 64;
+    mats.roofCrystal.emissiveColor = new B.Color3(0.025, 0.05, 0.08);
 
     // 2. Clean bright vertical building facade (Mirror's Edge precast concrete)
     const wallTex = createCanvasTex('wallTex', 256, 256, (c, w, h) => {
@@ -1081,22 +1193,28 @@ function buildSharedMaterials() {
     mats.focus.diffuseColor = new B.Color3(0.15, 0.92, 1.0);
     mats.focus.emissiveColor = new B.Color3(0.06, 0.78, 0.98);
 
-    // 11. Runner Limb Materials (Mirror's Edge asymmetric white/red/cyan kit)
+    // 11. Runner Limb Materials (shaded Mirror's Edge white/red/cyan kit)
     mats.sleeve = new B.StandardMaterial('matSleeve', scene);
-    mats.sleeve.diffuseColor = new B.Color3(0.94, 0.96, 0.99);
-    mats.sleeve.emissiveColor = new B.Color3(0.16, 0.18, 0.22);
+    mats.sleeve.diffuseColor = new B.Color3(0.76, 0.80, 0.86);
+    mats.sleeve.emissiveColor = new B.Color3(0.03, 0.035, 0.045);
+    mats.sleeve.specularColor = new B.Color3(0.12, 0.14, 0.18);
 
     mats.gloveDark = new B.StandardMaterial('matGloveDark', scene);
     mats.gloveDark.diffuseColor = new B.Color3(0.12, 0.14, 0.2);
-    mats.gloveDark.emissiveColor = new B.Color3(0.04, 0.05, 0.08);
+    mats.gloveDark.emissiveColor = new B.Color3(0.02, 0.025, 0.04);
 
     mats.skin = new B.StandardMaterial('matSkin', scene);
-    mats.skin.diffuseColor = new B.Color3(0.86, 0.69, 0.58);
-    mats.skin.emissiveColor = new B.Color3(0.12, 0.08, 0.06);
+    mats.skin.diffuseColor = new B.Color3(0.24, 0.26, 0.34);
+    mats.skin.emissiveColor = new B.Color3(0.02, 0.02, 0.03);
 
     mats.pants = new B.StandardMaterial('matPants', scene);
     mats.pants.diffuseColor = new B.Color3(0.14, 0.17, 0.24);
-    mats.pants.emissiveColor = new B.Color3(0.03, 0.04, 0.06);
+    mats.pants.emissiveColor = new B.Color3(0.02, 0.025, 0.035);
+
+    mats.sunCore = new B.StandardMaterial('matSunCore', scene);
+    mats.sunCore.diffuseColor = new B.Color3(1, 0.85, 0.6);
+    mats.sunCore.emissiveColor = new B.Color3(1, 0.72, 0.42);
+    mats.sunCore.disableLighting = true;
 
     mats.spark = new B.StandardMaterial('matSpark', scene);
     mats.spark.diffuseColor = new B.Color3(1, 0.85, 0.5);
@@ -1402,6 +1520,9 @@ function buildFirstPersonLimbs() {
         for (const m of node.getChildMeshes()) {
             m.renderingGroupId = 1;
             m.isPickable = false;
+            if (glowLayer && m.material !== mats.redGlow && m.material !== mats.cyanGlow) {
+                glowLayer.addExcludedMesh(m);
+            }
         }
     }
 
@@ -1489,43 +1610,93 @@ function buildFirstPersonLimbs() {
     shieldAuraMesh.isVisible = false;
 }
 
-function buildSkyAndCity() {
-    // Twilight Mirror's Edge sky dome
-    const skyTex = createCanvasTex('skyTex', 128, 512, (c, w, h) => {
-        const g = c.createLinearGradient(0, 0, 0, h);
-        g.addColorStop(0.0, '#070c1f');
-        g.addColorStop(0.31, '#171d4d');
-        g.addColorStop(0.47, '#333877');
-        g.addColorStop(0.56, '#784583');
-        g.addColorStop(0.65, '#c274a0');
-        g.addColorStop(0.71, '#eea58d');
-        g.addColorStop(0.78, '#6097bc');
-        g.addColorStop(0.87, '#22214b');
-        g.addColorStop(1.0, '#050714');
-        c.fillStyle = g;
-        c.fillRect(0, 0, w, h);
-        const haze = c.createLinearGradient(0, h * 0.31, 0, h * 0.76);
-        haze.addColorStop(0, 'rgba(71, 144, 220, 0)');
-        haze.addColorStop(0.47, 'rgba(255, 155, 205, 0.38)');
-        haze.addColorStop(1, 'rgba(247, 109, 144, 0)');
-        c.fillStyle = haze;
-        c.fillRect(0, h * 0.31, w, h * 0.45);
-        // Baked star field in the upper sky band (zero runtime cost)
-        for (let i = 0; i < 130; i++) {
-            const sx = Math.random() * w;
-            const sy = Math.random() * h * 0.42;
-            const r = Math.random() * 1.1 + 0.3;
-            c.globalAlpha = 0.35 + Math.random() * 0.6;
-            c.fillStyle = Math.random() < 0.2 ? '#ffd7f2' : '#dff4ff';
-            c.beginPath();
-            c.arc(sx, sy, r, 0, Math.PI * 2);
-            c.fill();
+const BIOME_SKY_STOPS = {
+    roof: ['#06112b', '#14336b', '#2f6db0', '#70b7e6', '#f2a68d', '#1d1f47'],
+    alley: ['#070414', '#1d0b38', '#4d145c', '#9c226e', '#ff3b7f', '#120822'],
+    vr: ['#02081c', '#061c4f', '#0a3a82', '#0088cc', '#00e5ff', '#040c29'],
+    garage: ['#0c0d12', '#1b1d24', '#2d313c', '#4b4437', '#8c6b3f', '#121318'],
+    mall: ['#0b0d24', '#1d224f', '#3c4185', '#7f62b5', '#e38bc4', '#161736'],
+    market: ['#14080e', '#33121e', '#66202e', '#b33b3b', '#ff8c42', '#1c0c12'],
+    residential: ['#0e0d1d', '#241e3d', '#493968', '#8c5e7d', '#e89d7d', '#1a1628'],
+    harbor: ['#03111c', '#08263b', '#0e4764', '#1e7b96', '#56d1db', '#061924'],
+    garden: ['#13081c', '#2e133b', '#612563', '#a84785', '#ff9ec7', '#1a0c24'],
+    canyon: ['#180807', '#42140c', '#822914', '#cc5822', '#ffb15c', '#240c08'],
+    ice: ['#06182c', '#103b60', '#236f9c', '#58b3d6', '#b8ebff', '#0d2640'],
+    magma: ['#140404', '#380907', '#73140b', '#ba3112', '#ff7b1c', '#1a0505'],
+    temple: ['#140f08', '#332512', '#66481d', '#a8782c', '#f5c762', '#1a140a'],
+    subway: ['#04070f', '#0b1324', '#15243d', '#223f5e', '#3885a8', '#070b14'],
+    stadium: ['#050c20', '#0e224a', '#1d4685', '#3876c4', '#72c0ff', '#091530'],
+    abyss: ['#01040e', '#030d24', '#061f47', '#0a3d73', '#1d75a8', '#020714'],
+    storm: ['#080717', '#171538', '#2f2961', '#544a94', '#94a6e6', '#0e0c21'],
+    ruins: ['#04120e', '#0a2920', '#144a3a', '#287a5e', '#61ba8d', '#061a14'],
+    orbital: ['#010208', '#04081a', '#0a1638', '#173066', '#3d72c4', '#02040d'],
+    mirage: ['#160914', '#381529', '#6e2845', '#b84b60', '#ffa685', '#210c1b']
+};
+
+function paintBiomeSky(biome) {
+    if (!skyTex) return;
+    const stops = BIOME_SKY_STOPS[biome] || BIOME_SKY_STOPS.roof;
+    const info = BIOME_INFO[biome] || BIOME_INFO.roof;
+    const c = skyTex.getContext();
+    const w = 128;
+    const h = 512;
+    const g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0.0, stops[0]);
+    g.addColorStop(0.28, stops[1]);
+    g.addColorStop(0.48, stops[2]);
+    g.addColorStop(0.62, stops[3]);
+    g.addColorStop(0.73, stops[4]);
+    g.addColorStop(0.86, stops[5]);
+    g.addColorStop(1.0, '#040610');
+    c.fillStyle = g;
+    c.fillRect(0, 0, w, h);
+
+    // Deterministic upper-sky starfield
+    for (let i = 0; i < 120; i++) {
+        const sx = ((i * 73 + 19) % 125) + 1.5;
+        const sy = ((i * 137 + 11) % Math.floor(h * 0.44));
+        const r = (i % 3 === 0) ? 1.2 : 0.65;
+        c.globalAlpha = 0.3 + ((i * 29) % 70) * 0.008;
+        c.fillStyle = i % 5 === 0 ? stops[4] : '#e4f5ff';
+        c.beginPath();
+        c.arc(sx, sy, r, 0, Math.PI * 2);
+        c.fill();
+    }
+    c.globalAlpha = 1;
+    skyTex.update();
+
+    if (mats.sunCore) {
+        const sc = B.Color3.FromHexString(stops[4]);
+        mats.sunCore.diffuseColor.copyFrom(sc);
+        mats.sunCore.emissiveColor.copyFrom(sc);
+    }
+    if (mats.sunHalo) {
+        const hc = B.Color3.FromHexString(stops[3]);
+        mats.sunHalo.diffuseColor.copyFrom(hc);
+        mats.sunHalo.emissiveColor.copyFrom(hc);
+    }
+    if (mats.voidGrid) {
+        const vc = B.Color3.FromHexString(stops[3]);
+        mats.voidGrid.emissiveColor.set(
+            Math.max(0.35, vc.r * 0.85),
+            Math.max(0.35, vc.g * 0.85),
+            Math.max(0.45, vc.b * 0.95)
+        );
+    }
+    if (skyArches && skyArches.length) {
+        const trimMat = mats[info.trim] || mats.cyanGlow;
+        for (const a of skyArches) {
+            if (a.strip) a.strip.material = trimMat;
         }
-        c.globalAlpha = 1;
-    });
+    }
+}
+
+function buildSkyAndCity() {
+    skyTex = createCanvasTex('skyTex', 128, 512, () => {});
     skyMat = new B.StandardMaterial('matSky', scene);
     skyMat.diffuseColor = new B.Color3(0, 0, 0);
     skyMat.specularColor = new B.Color3(0, 0, 0);
+    skyMat.emissiveColor = new B.Color3(0, 0, 0);
     skyMat.emissiveTexture = skyTex;
     skyMat.disableLighting = true;
     skyMat.backFaceCulling = false;
@@ -1537,26 +1708,26 @@ function buildSkyAndCity() {
     skyDome.isPickable = false;
     glowLayer.addExcludedMesh(skyDome);
 
-    // Low neon sun burning on the horizon (follows the camera for free)
-    const sunCore = B.MeshBuilder.CreateSphere('neonSun', { diameter: 46, segments: 12 }, scene);
-    sunCore.position.set(-38, 20, 290);
-    sunCore.material = mats.muzzle;
-    sunCore.infiniteDistance = true;
-    sunCore.applyFog = false;
-    sunCore.isPickable = false;
+    // Low neon sun on the horizon (tinted per biome)
+    sunCoreMesh = B.MeshBuilder.CreateSphere('neonSun', { diameter: 42, segments: 12 }, scene);
+    sunCoreMesh.position.set(-38, 22, 290);
+    sunCoreMesh.material = mats.sunCore;
+    sunCoreMesh.infiniteDistance = true;
+    sunCoreMesh.applyFog = false;
+    sunCoreMesh.isPickable = false;
     if (!mats.sunHalo) {
         mats.sunHalo = new B.StandardMaterial('matSunHalo', scene);
         mats.sunHalo.diffuseColor = new B.Color3(1.0, 0.35, 0.6);
         mats.sunHalo.emissiveColor = new B.Color3(0.9, 0.2, 0.45);
-        mats.sunHalo.alpha = 0.28;
+        mats.sunHalo.alpha = 0.24;
         mats.sunHalo.disableLighting = true;
     }
-    const sunHalo = B.MeshBuilder.CreateSphere('neonSunHalo', { diameter: 78, segments: 12 }, scene);
-    sunHalo.position.set(-38, 20, 290);
-    sunHalo.material = mats.sunHalo;
-    sunHalo.infiniteDistance = true;
-    sunHalo.applyFog = false;
-    sunHalo.isPickable = false;
+    sunHaloMesh = B.MeshBuilder.CreateSphere('neonSunHalo', { diameter: 74, segments: 12 }, scene);
+    sunHaloMesh.position.set(-38, 22, 290);
+    sunHaloMesh.material = mats.sunHalo;
+    sunHaloMesh.infiniteDistance = true;
+    sunHaloMesh.applyFog = false;
+    sunHaloMesh.isPickable = false;
 
     // Infinite neon void grid below rooftops
     voidGridPlane = B.MeshBuilder.CreateGround('voidGrid', { width: 260, height: 340, subdivisions: 2 }, scene);
@@ -1568,7 +1739,7 @@ function buildSkyAndCity() {
     skylineTowers = [];
     for (let i = 0; i < 28; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        const distOut = 19 + (i % 4) * 11 + Math.random() * 6;
+        const distOut = 24 + (i % 4) * 11 + Math.random() * 6;
         const w = 8 + Math.random() * 8;
         const d = 10 + Math.random() * 12;
         const h = 55 + Math.random() * 65;
@@ -1576,7 +1747,6 @@ function buildSkyAndCity() {
         mesh.material = mats.tower;
         mesh.isPickable = false;
 
-        // Neon roof crown strip
         const crown = B.MeshBuilder.CreateBox('bgCrown_' + i, { width: w + 0.3, height: 0.45, depth: d + 0.3 }, scene);
         crown.parent = mesh;
         crown.position.y = h * 0.5 - 0.3;
@@ -1586,7 +1756,7 @@ function buildSkyAndCity() {
         const zPos = Math.floor(i / 2) * 20 - 20;
         const yTop = -8 + Math.random() * 24;
         mesh.position.set(side * distOut, yTop - h * 0.5, zPos);
-        skylineTowers.push({ mesh, h, span: 280, initialZ: zPos });
+        skylineTowers.push({ mesh, h, span: 280, initialZ: zPos, side, distOut });
     }
 
     // Sleek distant overhead skybridges/arches framing the corridor
@@ -1604,8 +1774,9 @@ function buildSkyAndCity() {
 
         const az = i * 48 + 30;
         arch.position.set(0, 17 + (i % 3) * 4, az);
-        skyArches.push({ mesh: arch, span: 288, initialZ: az });
+        skyArches.push({ mesh: arch, strip, span: 288, initialZ: az });
     }
+    paintBiomeSky(routeBiome);
 }
 
 function initBabylon() {
@@ -1707,14 +1878,22 @@ let targetLookPitch = 0;
 let flyZ = 0;
 
 function addTrickCallout(label, bonus, color = '#00f5ff') {
+    const top = callouts[callouts.length - 1];
+    if (top && top.label === label && top.life > 0.35) {
+        top.count = (top.count || 1) + 1;
+        top.bonus = top.count > 1 ? `x${top.count}  ${bonus}` : bonus;
+        top.life = top.maxLife;
+        return;
+    }
     callouts.push({
         label,
         bonus,
         color,
-        life: 1.05,
-        maxLife: 1.05
+        count: 1,
+        life: 1.0,
+        maxLife: 1.0
     });
-    if (callouts.length > 4) callouts.shift();
+    if (callouts.length > 2) callouts.shift();
 }
 
 function spawnSparkBurst(x, y, z, colorType, count = 10, opts = null) {
@@ -1745,16 +1924,33 @@ function spawnSparkBurst(x, y, z, colorType, count = 10, opts = null) {
     }
 }
 
+function roofMaterialForDistrict(district) {
+    if (district === 'alley' || district === 'garage' || district === 'subway' || district === 'magma' || district === 'abyss' || district === 'storm' || district === 'orbital') {
+        return mats.roofDark || mats.roof;
+    }
+    if (district === 'ice' || district === 'vr') {
+        return mats.roofCrystal || mats.roof;
+    }
+    if (district === 'garden' || district === 'canyon' || district === 'temple' || district === 'ruins' || district === 'mirage' || district === 'harbor') {
+        return mats.roofWarm || mats.roof;
+    }
+    return mats.roof;
+}
+
 function makeRoofBuilding(chunk, xCenter, width, zStart, zEnd, yTop, opts = {}) {
     const length = zEnd - zStart;
     const zMid = (zStart + zEnd) * 0.5;
     const bodyHeight = 46;
+    const district = opts.district || routeBiome || 'roof';
+    const info = BIOME_INFO[district] || BIOME_INFO.roof;
+    const trimMat = mats[info.trim] || mats.cyanGlow;
 
-    // White concrete rooftop slab
+    // Architectural rooftop slab (excluded from GlowLayer to prevent center-lane glare)
     const slab = B.MeshBuilder.CreateBox('roofSlab', { width, height: 0.8, depth: length }, scene);
     slab.position.set(xCenter, yTop - 0.4, zMid);
-    slab.material = opts.isBeam ? mats.glass : mats.roof;
+    slab.material = opts.isBeam ? mats.glass : roofMaterialForDistrict(district);
     slab.isPickable = false;
+    if (glowLayer) glowLayer.addExcludedMesh(slab);
     chunk.meshes.push(slab);
 
     if (!opts.isBeam) {
@@ -1763,13 +1959,14 @@ function makeRoofBuilding(chunk, xCenter, width, zStart, zEnd, yTop, opts = {}) 
         body.position.set(xCenter, yTop - 0.8 - bodyHeight * 0.5, zMid);
         body.material = mats.buildingWall;
         body.isPickable = false;
+        if (glowLayer) glowLayer.addExcludedMesh(body);
         chunk.meshes.push(body);
 
-        // Glowing cyan edge strips along both rooftop sides
+        // Glowing biome-colored edge strips along both rooftop sides
         for (const side of [-1, 1]) {
             const trim = B.MeshBuilder.CreateBox('roofTrim', { width: 0.16, height: 0.18, depth: length }, scene);
             trim.position.set(xCenter + side * (width * 0.5 - 0.08), yTop + 0.05, zMid);
-            trim.material = mats.cyanGlow;
+            trim.material = trimMat;
             trim.isPickable = false;
             chunk.meshes.push(trim);
         }
@@ -1785,6 +1982,7 @@ function makeRoofBuilding(chunk, xCenter, width, zStart, zEnd, yTop, opts = {}) 
     }
 
     chunk.platforms.push({
+        xCenter,
         xMin: xCenter - width * 0.5,
         xMax: xCenter + width * 0.5,
         zMin: zStart,
@@ -1794,15 +1992,106 @@ function makeRoofBuilding(chunk, xCenter, width, zStart, zEnd, yTop, opts = {}) 
     });
 }
 
-function makeSpringboard(chunk, xCenter, width, zCenter, yTop) {
+function makeWindingRoof(chunk, zStart, zEnd, yTop, startX, endX, width = totalTrackWidth, opts = {}) {
+    const totalLen = zEnd - zStart;
+    if (totalLen <= 0) return;
+    const steps = Math.max(2, Math.round(totalLen / 13));
+    const district = opts.district || routeBiome || 'roof';
+    const info = BIOME_INFO[district] || BIOME_INFO.roof;
+    const trimMat = mats[info.trim] || mats.cyanGlow;
+    const bodyHeight = 46;
+    const recordSpine = opts.recordSpine !== false;
+
+    const sampleX = (t) => {
+        const ease = 0.5 - 0.5 * Math.cos(t * Math.PI);
+        return startX + (endX - startX) * ease;
+    };
+
+    if (recordSpine) pushSpinePoint(zStart, startX);
+
+    for (let i = 0; i < steps; i++) {
+        const t0 = i / steps;
+        const t1 = (i + 1) / steps;
+        const z0 = zStart + totalLen * t0;
+        const z1 = zStart + totalLen * t1;
+        const x0 = sampleX(t0);
+        const x1 = sampleX(t1);
+        const cx = (x0 + x1) * 0.5;
+        const cz = (z0 + z1) * 0.5;
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const segLen = Math.hypot(dx, dz) + 0.85; // slight overlap hides angled joints cleanly
+        const yaw = Math.atan2(dx, dz);
+
+        if (recordSpine) pushSpinePoint(z1, x1);
+
+        const slab = B.MeshBuilder.CreateBox('roofSlab', { width, height: 0.8, depth: segLen }, scene);
+        slab.position.set(cx, yTop - 0.4, cz);
+        slab.rotation.y = yaw;
+        slab.material = opts.isBeam ? mats.glass : roofMaterialForDistrict(district);
+        slab.isPickable = false;
+        if (glowLayer) glowLayer.addExcludedMesh(slab);
+        chunk.meshes.push(slab);
+
+        if (!opts.isBeam) {
+            const body = B.MeshBuilder.CreateBox('towerBody', { width: width - 0.12, height: bodyHeight, depth: segLen - 0.1 }, scene);
+            body.position.set(cx, yTop - 0.8 - bodyHeight * 0.5, cz);
+            body.rotation.y = yaw;
+            body.material = mats.buildingWall;
+            body.isPickable = false;
+            if (glowLayer) glowLayer.addExcludedMesh(body);
+            chunk.meshes.push(body);
+
+            const cosY = Math.cos(yaw);
+            const sinY = Math.sin(yaw);
+            for (const side of [-1, 1]) {
+                const lx = side * (width * 0.5 - 0.08);
+                const trim = B.MeshBuilder.CreateBox('roofTrim', { width: 0.16, height: 0.18, depth: segLen }, scene);
+                trim.position.set(cx + lx * cosY, yTop + 0.05, cz - lx * sinY);
+                trim.rotation.y = yaw;
+                trim.material = trimMat;
+                trim.isPickable = false;
+                chunk.meshes.push(trim);
+            }
+        }
+
+        if (opts.redEdge && i === steps - 1 && !opts.isBeam) {
+            const edge = B.MeshBuilder.CreateBox('redLaunch', { width: width - 0.2, height: 0.08, depth: 1.5 }, scene);
+            const bz = cz + (segLen * 0.5 - 1.15) * Math.cos(yaw);
+            const bx = cx + (segLen * 0.5 - 1.15) * Math.sin(yaw);
+            edge.position.set(bx, yTop + 0.04, bz);
+            edge.rotation.y = yaw;
+            edge.material = mats.redVision;
+            edge.isPickable = false;
+            chunk.meshes.push(edge);
+        }
+
+        const latMargin = Math.abs(dx) * 0.5 + 0.55;
+        chunk.platforms.push({
+            xCenter: cx,
+            xMin: cx - width * 0.5 - latMargin,
+            xMax: cx + width * 0.5 + latMargin,
+            zMin: z0 - 0.45,
+            zMax: z1 + 0.45,
+            yTop,
+            kind: opts.isBeam ? 'beam' : 'roof'
+        });
+    }
+}
+
+function makeSpringboard(chunk, xOffset, width, zCenter, yTop) {
+    const xCenter = getPathCenterAt(zCenter) + xOffset;
+    const yaw = getPathYawAt(zCenter);
     const depth = 2.6;
     const pad = B.MeshBuilder.CreateBox('springPad', { width, height: 0.24, depth }, scene);
     pad.position.set(xCenter, yTop + 0.12, zCenter);
+    pad.rotation.y = yaw;
     pad.material = mats.cyanBoost;
     pad.isPickable = false;
     chunk.meshes.push(pad);
 
     chunk.platforms.push({
+        xCenter,
         xMin: xCenter - width * 0.5,
         xMax: xCenter + width * 0.5,
         zMin: zCenter - depth * 0.5,
@@ -1812,19 +2101,25 @@ function makeSpringboard(chunk, xCenter, width, zCenter, yTop) {
     });
 }
 
-function makeVaultRail(chunk, xCenter, width, zCenter, yBase) {
+function makeVaultRail(chunk, xOffset, width, zCenter, yBase) {
+    const xCenter = getPathCenterAt(zCenter) + xOffset;
+    const yaw = getPathYawAt(zCenter);
     const height = 0.95;
     const depth = 0.36;
     const bar = B.MeshBuilder.CreateBox('vaultBar', { width, height: 0.24, depth }, scene);
     bar.position.set(xCenter, yBase + height - 0.12, zCenter);
+    bar.rotation.y = yaw;
     bar.material = mats.redVision;
     bar.isPickable = false;
     chunk.meshes.push(bar);
 
-    // Architectural white legs
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
     for (const sx of [-1, 1]) {
+        const lx = sx * (width * 0.5 - 0.18);
         const post = B.MeshBuilder.CreateBox('vaultPost', { width: 0.16, height, depth: 0.22 }, scene);
-        post.position.set(xCenter + sx * (width * 0.5 - 0.18), yBase + height * 0.5, zCenter);
+        post.position.set(xCenter + lx * cosY, yBase + height * 0.5, zCenter - lx * sinY);
+        post.rotation.y = yaw;
         post.material = mats.sleeve;
         post.isPickable = false;
         chunk.meshes.push(post);
@@ -1843,28 +2138,34 @@ function makeVaultRail(chunk, xCenter, width, zCenter, yBase) {
     });
 }
 
-function makeSlideDuct(chunk, xCenter, width, zCenter, yBase) {
+function makeSlideDuct(chunk, xOffset, width, zCenter, yBase) {
+    const xCenter = getPathCenterAt(zCenter) + xOffset;
+    const yaw = getPathYawAt(zCenter);
     const clearance = 1.15;
     const ductH = 1.5;
     const depth = 1.35;
 
     const body = B.MeshBuilder.CreateBox('ductBody', { width, height: ductH, depth }, scene);
     body.position.set(xCenter, yBase + clearance + ductH * 0.5, zCenter);
+    body.rotation.y = yaw;
     body.material = mats.ductBody;
     body.isPickable = false;
     chunk.meshes.push(body);
 
-    // Runner's Vision red strip along bottom front/back edge so player reads SLIDE instantly
     const strip = B.MeshBuilder.CreateBox('ductRed', { width: width + 0.08, height: 0.22, depth: depth + 0.12 }, scene);
     strip.position.set(xCenter, yBase + clearance + 0.11, zCenter);
+    strip.rotation.y = yaw;
     strip.material = mats.redVision;
     strip.isPickable = false;
     chunk.meshes.push(strip);
 
-    // Support pillars on outer edges
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
     for (const sx of [-1, 1]) {
+        const lx = sx * (width * 0.5 - 0.13);
         const leg = B.MeshBuilder.CreateBox('ductLeg', { width: 0.26, height: clearance + ductH, depth: 0.42 }, scene);
-        leg.position.set(xCenter + sx * (width * 0.5 - 0.13), yBase + (clearance + ductH) * 0.5, zCenter);
+        leg.position.set(xCenter + lx * cosY, yBase + (clearance + ductH) * 0.5, zCenter - lx * sinY);
+        leg.rotation.y = yaw;
         leg.material = mats.sleeve;
         leg.isPickable = false;
         chunk.meshes.push(leg);
@@ -1884,18 +2185,21 @@ function makeSlideDuct(chunk, xCenter, width, zCenter, yBase) {
 }
 
 function makeMonolithBlock(chunk, laneIdx, zCenter, yBase, height = 2.4, depth = 2.1) {
-    const xCenter = (laneIdx - 1) * laneWidth;
+    const xCenter = getPathCenterAt(zCenter) + (laneIdx - 1) * laneWidth;
+    const yaw = getPathYawAt(zCenter);
     const width = 2.1;
     const box = B.MeshBuilder.CreateBox('hvacBlock', { width, height, depth }, scene);
     box.position.set(xCenter, yBase + height * 0.5, zCenter);
+    box.rotation.y = yaw;
     box.material = mats.obstacle;
     box.isPickable = false;
     chunk.meshes.push(box);
 
-    const climbable = height <= 2.6;
+    const climbable = height <= 3.2;
     if (climbable) {
-        const grip = B.MeshBuilder.CreateBox('stepUpGrip', { width: width * 0.82, height: 0.12, depth: 0.09 }, scene);
-        grip.position.set(xCenter, yBase + height - 0.12, zCenter - depth * 0.5);
+        const grip = B.MeshBuilder.CreateBox('stepUpGrip', { width: width * 0.82, height: 0.14, depth: 0.1 }, scene);
+        grip.position.set(xCenter - Math.sin(yaw) * depth * 0.5, yBase + height - 0.12, zCenter - Math.cos(yaw) * depth * 0.5);
+        grip.rotation.y = yaw;
         grip.material = mats.redGlow;
         grip.isPickable = false;
         chunk.meshes.push(grip);
@@ -1920,7 +2224,7 @@ function makeMonolithBlock(chunk, laneIdx, zCenter, yBase, height = 2.4, depth =
 // Breakable glass panes: the held gun auto-fires on panes in your path and you
 // burst through with cracking glass. Barging an intact pane slows you (no life lost).
 function makeBlastBarrel(chunk, lane, z, floor) {
-    const x = (lane - 1) * laneWidth;
+    const x = getPathCenterAt(z) + (lane - 1) * laneWidth;
     const y = floor + 0.57;
     const parts = [];
     const cylinder = (name, diameter, height, offset, material) => {
@@ -1965,25 +2269,31 @@ function makeLadder(chunk, lane, zCenter, yBase) {
 }
 
 function makeWindowPane(chunk, laneIdx, zCenter, yBase) {
-    const xCenter = (laneIdx - 1) * laneWidth;
+    const xCenter = getPathCenterAt(zCenter) + (laneIdx - 1) * laneWidth;
+    const yaw = getPathYawAt(zCenter);
     const width = 2.4;
     const height = 1.75;
     const pane = B.MeshBuilder.CreateBox('winPane', { width, height, depth: 0.12 }, scene);
     pane.position.set(xCenter, yBase + 1.02, zCenter);
+    pane.rotation.y = yaw;
     pane.material = mats.glass;
     pane.isPickable = false;
     chunk.meshes.push(pane);
 
-    // Runner's Vision red frame: two posts + header so the pane reads instantly
+    const cosY = Math.cos(yaw);
+    const sinY = Math.sin(yaw);
     for (const fx of [-1, 1]) {
+        const lx = fx * (width * 0.5 + 0.08);
         const post = B.MeshBuilder.CreateBox('winPost', { width: 0.22, height: height + 0.3, depth: 0.22 }, scene);
-        post.position.set(xCenter + fx * (width * 0.5 + 0.08), yBase + 1.02, zCenter);
+        post.position.set(xCenter + lx * cosY, yBase + 1.02, zCenter - lx * sinY);
+        post.rotation.y = yaw;
         post.material = mats.redVision;
         post.isPickable = false;
         chunk.meshes.push(post);
     }
     const header = B.MeshBuilder.CreateBox('winHeader', { width: width + 0.4, height: 0.26, depth: 0.24 }, scene);
     header.position.set(xCenter, yBase + height + 0.22, zCenter);
+    header.rotation.y = yaw;
     header.material = mats.redVision;
     header.isPickable = false;
     chunk.meshes.push(header);
@@ -2061,7 +2371,7 @@ function makeWallBillboard(chunk, side, zStart, zEnd, yBase) {
     const zMid = (zStart + zEnd) * 0.5;
     const thickness = 0.55;
     const height = 4.6;
-    const xCenter = side * (ROOF_HALF_W + 0.18);
+    const xCenter = getPathCenterAt(zMid) + side * (ROOF_HALF_W + 0.18);
     const xFace = xCenter - side * (thickness * 0.5);
 
     const frame = B.MeshBuilder.CreateBox('wallFrame', { width: thickness, height: height + 0.4, depth: length + 0.4 }, scene);
@@ -2087,7 +2397,7 @@ function makeWallBillboard(chunk, side, zStart, zEnd, yBase) {
 }
 
 function makeCollectible(chunk, laneOrX, yCenter, zCenter, type, isWorldX = false, weaponId = null) {
-    const x = isWorldX ? laneOrX : (laneOrX - 1) * laneWidth;
+    const x = isWorldX ? laneOrX : getPathCenterAt(zCenter) + (laneOrX - 1) * laneWidth;
     let mesh;
     let resolvedWeapon = weaponId;
     if (typeof type === 'string' && type.startsWith('wpn_')) {
@@ -2108,34 +2418,34 @@ function makeCollectible(chunk, laneOrX, yCenter, zCenter, type, isWorldX = fals
         // Keep tip synced via collectible secondary mesh
         mesh.metadata = { tip };
     } else if (type === 'coin') {
-        mesh = B.MeshBuilder.CreatePolyhedron('shard', { type: 1, size: 0.38 }, scene);
+        mesh = B.MeshBuilder.CreatePolyhedron('shard', { type: 1, size: 0.24 }, scene);
         mesh.material = mats.coin;
     } else if (type === 'shield') {
-        mesh = B.MeshBuilder.CreateTorus('shieldCore', { diameter: 0.72, thickness: 0.16, tessellation: 16 }, scene);
+        mesh = B.MeshBuilder.CreateTorus('shieldCore', { diameter: 0.56, thickness: 0.13, tessellation: 16 }, scene);
         mesh.material = mats.shield;
     } else if (type === 'lowgrav') {
-        mesh = B.MeshBuilder.CreatePolyhedron('lowgrav', { type: 2, size: 0.4 }, scene);
+        mesh = B.MeshBuilder.CreatePolyhedron('lowgrav', { type: 2, size: 0.3 }, scene);
         mesh.material = mats.lowgrav;
     } else if (type === 'doublejump') {
-        mesh = B.MeshBuilder.CreatePolyhedron('doublejump', { type: 1, size: 0.4 }, scene);
+        mesh = B.MeshBuilder.CreatePolyhedron('doublejump', { type: 1, size: 0.3 }, scene);
         mesh.material = mats.doublejump;
     } else if (type === 'lifeup') {
-        mesh = B.MeshBuilder.CreateSphere('lifeup', { diameter: 0.55, segments: 10 }, scene);
+        mesh = B.MeshBuilder.CreateSphere('lifeup', { diameter: 0.44, segments: 10 }, scene);
         mesh.material = mats.lifeup;
     } else if (type === 'gunup') {
-        mesh = B.MeshBuilder.CreateBox('gunup', { width: 0.5, height: 0.32, depth: 0.7 }, scene);
+        mesh = B.MeshBuilder.CreateBox('gunup', { width: 0.42, height: 0.28, depth: 0.58 }, scene);
         mesh.material = mats.gunup;
     } else if (type === 'accup') {
-        mesh = B.MeshBuilder.CreateBox('accup', { width: 0.44, height: 0.44, depth: 0.44 }, scene);
+        mesh = B.MeshBuilder.CreateBox('accup', { width: 0.36, height: 0.36, depth: 0.36 }, scene);
         mesh.material = mats.cyanBoost;
     } else if (type === 'spdup') {
-        mesh = B.MeshBuilder.CreatePolyhedron('spdup', { type: 0, size: 0.4 }, scene);
+        mesh = B.MeshBuilder.CreatePolyhedron('spdup', { type: 0, size: 0.3 }, scene);
         mesh.material = mats.muzzle;
     } else if (type === 'jmpup') {
-        mesh = B.MeshBuilder.CreatePolyhedron('jmpup', { type: 2, size: 0.42 }, scene);
+        mesh = B.MeshBuilder.CreatePolyhedron('jmpup', { type: 2, size: 0.32 }, scene);
         mesh.material = mats.spark;
     } else {
-        mesh = B.MeshBuilder.CreatePolyhedron('focusCore', { type: 0, size: 0.36 }, scene);
+        mesh = B.MeshBuilder.CreatePolyhedron('focusCore', { type: 0, size: 0.28 }, scene);
         mesh.material = mats.focus;
     }
     mesh.position.set(x, yCenter, zCenter);
@@ -2168,8 +2478,8 @@ function spawnWeaponPickup(chunk, lane, y, z) {
 }
 
 function makeEnemyDrone(chunk, laneIdx, yBase, zCenter) {
-    const x = (laneIdx - 1) * laneWidth;
-    const y = yBase + 1.55 + Math.random() * 0.55;
+    const x = getPathCenterAt(zCenter) + (laneIdx - 1) * laneWidth;
+    const y = yBase + 1.65 + Math.random() * 0.55;
     const root = new B.TransformNode('enemyRoot', scene);
     root.position.set(x, y, zCenter);
 
@@ -2205,7 +2515,7 @@ function makeEnemyDrone(chunk, laneIdx, yBase, zCenter) {
         baseY: y,
         hp,
         maxHp: hp,
-        fireCooldown: (0.6 + Math.random() * 0.9) * (1 - difficultyTier() * 0.35),
+        fireCooldown: (1.3 + Math.random() * 0.85) * (1 - difficultyTier() * 0.22),
         phase: Math.random() * Math.PI * 2,
         alive: true,
         hitFlash: 0,
@@ -2236,6 +2546,9 @@ function spawnTempPowerup(chunk, lane, y, z) {
 // splits. routeBiome is the live biome; splits offer two exits and the player's
 // lateral position at the decide line picks the next biome without a scene cut.
 let routeBiome = 'roof';
+let lastStartBiome = null;
+let currentSubZone = '';
+let biomeBannerTimer = 0;
 let splitActive = null; // { decideZ, leftBiome, rightBiome }
 let chunksSinceSplit = 0;
 
@@ -2250,7 +2563,7 @@ const BIOME_INFO = {
     harbor: { name: 'NEON HARBOR', fog: [0.05, 0.16, 0.24], clear: [0.02, 0.08, 0.14], trim: 'bullet', subs: ['CONTAINER YARD', 'PIER LIGHTS', 'BUOY FIELD'] },
     garden: { name: 'SAKURA GARDEN', fog: [0.22, 0.10, 0.22], clear: [0.10, 0.04, 0.10], trim: 'lifeup', subs: ['PETAL FALL', 'STONE PATH', 'TORII WALK'] },
     canyon: { name: 'SUNSET CANYON', fog: [0.28, 0.13, 0.08], clear: [0.12, 0.05, 0.03], trim: 'spark', subs: ['MESA PASS', 'CACTUS FLATS', 'EMBER HOUR'] },
-    ice: { name: 'AURORA ICEFIELD', fog: [0.30, 0.45, 0.60], clear: [0.10, 0.16, 0.24], trim: 'cyanBoost', subs: ['CRYSTAL SPIRES', 'RIBBON SKY', 'WHITEOUT'] },
+    ice: { name: 'AURORA ICEFIELD', fog: [0.14, 0.30, 0.45], clear: [0.07, 0.14, 0.23], trim: 'cyanBoost', subs: ['CRYSTAL SPIRES', 'RIBBON SKY', 'WHITEOUT'] },
     magma: { name: 'MAGMA FORGE', fog: [0.25, 0.06, 0.04], clear: [0.10, 0.02, 0.02], trim: 'muzzle', subs: ['LAVA CHANNEL', 'EMBER NEST', 'BASALT TEETH'] },
     temple: { name: 'SKY TEMPLE', fog: [0.20, 0.16, 0.10], clear: [0.08, 0.06, 0.04], trim: 'shield', subs: ['PAGODA STEPS', 'LANTERN COURT', 'GOLD HOUR'] },
     subway: { name: 'NEON SUBWAY', fog: [0.05, 0.08, 0.12], clear: [0.01, 0.02, 0.04], trim: 'focus', subs: ['PLATFORM 9', 'TUNNEL RUN', 'LAST TRAIN'] },
@@ -2261,17 +2574,46 @@ const BIOME_INFO = {
     orbital: { name: 'ORBITAL RING', fog: [0.01, 0.02, 0.08], clear: [0.00, 0.01, 0.04], trim: 'bullet', subs: ['DOCKING ARM', 'SOLAR WING', 'ZERO-G BAY'] },
     mirage: { name: 'MIRAGE FLATS', fog: [0.24, 0.12, 0.16], clear: [0.10, 0.05, 0.07], trim: 'lowgrav', subs: ['GLASS DUNES', 'HOLO SPIRES', 'SHIMMER LINE'] }
 };
+const ALL_BIOMES = Object.keys(BIOME_INFO);
+
+function updateStartBiomeUI() {
+    const el = document.getElementById('nvr-start-biome');
+    if (!el) return;
+    const info = BIOME_INFO[routeBiome] || BIOME_INFO.roof;
+    const stops = BIOME_SKY_STOPS[routeBiome] || BIOME_SKY_STOPS.roof;
+    el.textContent = `SECTOR: ${info.name}${currentSubZone ? ' · ' + currentSubZone : ''}`;
+    el.style.borderColor = stops[4] || '#00f5ff';
+    el.style.color = '#f8fafc';
+}
+
+function applyBiomeAtmosphereImmediate(biome) {
+    if (!scene) return;
+    const info = BIOME_INFO[biome] || BIOME_INFO.roof;
+    scene.fogColor.set(info.fog[0], info.fog[1], info.fog[2]);
+    scene.clearColor.set(info.clear[0], info.clear[1], info.clear[2], 1);
+    paintBiomeSky(biome);
+    try { gfxApplyTowerBiome(biome); } catch (_) {}
+}
+
+function pickRandomStartBiome() {
+    const pool = ALL_BIOMES.filter((b) => b !== lastStartBiome);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || 'roof';
+    lastStartBiome = chosen;
+    routeBiome = chosen;
+    const info = BIOME_INFO[chosen] || BIOME_INFO.roof;
+    const subs = info.subs || [];
+    currentSubZone = subs[Math.floor(Math.random() * subs.length)] || '';
+    biomeBannerTimer = 3.2;
+    updateStartBiomeUI();
+    return chosen;
+}
 
 function districtForChunk(idx) {
     return routeBiome || 'roof';
 }
 
 function pickBiomePair() {
-    const early = ['roof', 'alley', 'market', 'garden', 'harbor', 'ruins'];
-    const mid = ['mall', 'residential', 'garage', 'canyon', 'temple', 'subway', 'orbital', 'mirage'];
-    const late = ['vr', 'magma', 'ice', 'stadium', 'abyss', 'storm'];
-    const pool = early.concat(distance > 200 ? mid : []).concat(distance > 450 ? late : []);
-    const avail = pool.filter((b) => b !== routeBiome);
+    const avail = ALL_BIOMES.filter((b) => b !== routeBiome);
     const a = avail[Math.floor(Math.random() * avail.length)] || 'alley';
     let b = avail[Math.floor(Math.random() * avail.length)] || 'market';
     if (b === a) b = avail[(avail.indexOf(a) + 1) % avail.length] || 'roof';
@@ -2282,7 +2624,7 @@ function difficultyTier() {
     return Math.max(0, Math.min(1, distance / 650));
 }
 
-function makeSideDressing(chunk, district, zStart, zEnd, yBase) {
+function makeSideDressing(chunk, district, zStart, zEnd, yBase, sideFilter = 0, xOverride = null) {
     const length = zEnd - zStart;
     if (!(length > 0)) return;
     const zMid = (zStart + zEnd) * 0.5;
@@ -2292,7 +2634,9 @@ function makeSideDressing(chunk, district, zStart, zEnd, yBase) {
     const matA = darkSet ? mats.obstacle : crystalSet ? mats.lowgrav : mats.tower;
     const info = BIOME_INFO[district] || BIOME_INFO.roof;
     const matB = mats[info.trim] || mats.cyanGlow;
-    for (const side of [-1, 1]) {
+    const meshStart = chunk.meshes.length;
+    const sides = sideFilter === -1 ? [-1] : sideFilter === 1 ? [1] : [-1, 1];
+    for (const side of sides) {
         // Flanking mass: canyon walls in alleys, towers on rooftops, prisms in VR
         const mass = B.MeshBuilder.CreateBox('sideMass', { width: 6, height: district === 'vr' ? 9 : 16, depth: Math.min(length, 26) }, scene);
         mass.position.set(side * (out + 4.5), yBase + (district === 'vr' ? 1.5 : 3.5), zMid);
@@ -2786,7 +3130,7 @@ function makeSideDressing(chunk, district, zStart, zEnd, yBase) {
         }
     } else if (variant === 2) {
         for (let z = zStart + 4; z < zEnd - 2; z += 8) {
-            for (const side of [-1, 1]) {
+            for (const side of sides) {
                 const pylon = B.MeshBuilder.CreateBox('variantPylon', { width: 0.35, height: 1.3, depth: 0.35 }, scene);
                 pylon.position.set(side * (ROOF_HALF_W + 1.0), yBase + 0.65, z);
                 pylon.material = accentMat;
@@ -2794,6 +3138,14 @@ function makeSideDressing(chunk, district, zStart, zEnd, yBase) {
                 chunk.meshes.push(pylon);
             }
         }
+    }
+    // Offset all newly added root dressing meshes along the winding path centerline
+    for (let i = meshStart; i < chunk.meshes.length; i++) {
+        const m = chunk.meshes[i];
+        if (!m || m.parent) continue;
+        const mz = m.position.z;
+        const cx = xOverride !== null ? xOverride : getPathCenterAt(mz);
+        m.position.x += cx;
     }
 }
 
@@ -2812,68 +3164,101 @@ function spawnNextChunk(forStartFlythrough = false) {
     };
 
     const refSpeed = forStartFlythrough ? 18 : player.forwardSpeed;
-    const maxSafeJumpGap = Math.min(13.5, Math.max(7.2, refSpeed * 0.5));
-    const springGap = Math.min(20.5, Math.max(12.5, refSpeed * 0.78));
+    const maxSafeJumpGap = Math.min(9.0, Math.max(5.4, refSpeed * 0.36));
+    const springGap = Math.min(16.5, Math.max(10.5, refSpeed * 0.65));
 
     const district = districtForChunk(chunkIndex);
+    let customDressingDone = false;
+
+    const pickCurveTarget = (minSwing = 3.5, maxSwing = 8.5) => {
+        const swing = minSwing + Math.random() * (maxSwing - minSwing);
+        let dir = Math.random() < 0.5 ? -1 : 1;
+        if (currentPathX > 36) dir = -1;
+        else if (currentPathX < -36) dir = 1;
+        return Math.max(-60, Math.min(60, currentPathX + dir * swing));
+    };
+
     if (chunkIndex === 0) {
-        // Intro Runway — first 22m completely clear of hazards for fair start & smoke tests
-        const len = 46;
-        makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-        makeCollectible(chunk, 1, currentRoofY + 1.0, nextChunkZ + 18, 'coin');
-        makeCollectible(chunk, 1, currentRoofY + 1.0, nextChunkZ + 22, 'coin');
-        // First welcoming Runner's Vision vault rail at z = 26 (well beyond 22m safe zone)
-        makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 28, currentRoofY);
-        makeCollectible(chunk, 1, currentRoofY + 1.45, nextChunkZ + 28, 'coin');
-        makeCollectible(chunk, 1, currentRoofY + 1.0, nextChunkZ + 36, 'coin');
-        makeLadder(chunk, 2, nextChunkZ + 37, currentRoofY);
-        makeBlastBarrel(chunk, 0, nextChunkZ + 19, currentRoofY);
-        if (!forStartFlythrough) makeCollectible(chunk, 2, currentRoofY + 1.02, nextChunkZ + 17, 'weapon', false, 'grenade');
-        nextChunkZ += len + 7.5;
+        // Intro Runway — straight 34m takeoff, then gentle winding finish
+        const len = 56;
+        const endX = Math.random() < 0.5 ? -4.2 : 4.2;
+        makeWindingRoof(chunk, nextChunkZ, nextChunkZ + 34, currentRoofY, currentPathX, currentPathX, totalTrackWidth, { district });
+        makeWindingRoof(chunk, nextChunkZ + 33.6, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+        currentPathX = endX;
+        makeCollectible(chunk, 1, currentRoofY + 0.9, nextChunkZ + 16, 'coin');
+        makeCollectible(chunk, 1, currentRoofY + 0.9, nextChunkZ + 20, 'coin');
+        makeCollectible(chunk, 1, currentRoofY + 0.9, nextChunkZ + 24, 'coin');
+        // One clean welcoming Runner's Vision vault rail at z = 34
+        makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 34, currentRoofY);
+        makeCollectible(chunk, 1, currentRoofY + 1.45, nextChunkZ + 34, 'coin');
+        if (!forStartFlythrough && Math.random() < 0.6) {
+            spawnWeaponPickup(chunk, Math.random() < 0.5 ? 0 : 2, currentRoofY + 1.05, nextChunkZ + 45);
+        }
+        nextChunkZ += len + 6.4;
+        pushSpinePoint(nextChunkZ, currentPathX);
     } else {
-        // Choose chunk archetype based on progression; harder weaves unlock with distance
+        // Balanced Mirror's Edge pacing with winding paths + true diverging Y-fork splits
         const diff = difficultyTier();
-        const pool = distance < 140
-            ? ['vaultTerrace', 'slideDeck', 'wallSingle', 'dropSpring']
-            : ['vaultTerrace', 'slideDeck', 'wallSingle', 'wallChain', 'dropSpring', 'skyBeam', 'flowGauntlet', 'weaveBlocks', district === 'vr' ? 'vrSlalom' : 'weaveBlocks'];
-        if (diff > 0.45) pool.push('weaveBlocks', 'vrSlalom');
-        pool.push('glassRow');
-        if (routeBiome === 'mall' || routeBiome === 'market' || routeBiome === 'residential' || routeBiome === 'garage' || routeBiome === 'subway' || routeBiome === 'orbital') pool.push('glassRow');
-        // Constant biome-hopping: a route fork after almost every chunk, so the
-        // run flows biome to biome with barely a breath between gates.
-        const wantSplit = chunksSinceSplit >= 1 && distance > 80 && !forStartFlythrough && !splitActive && Math.random() < 0.9;
+        const pool = distance < 160
+            ? ['openSprint', 'vaultTerrace', 'slideDeck', 'wallSingle', 'dropSpring']
+            : ['openSprint', 'openSprint', 'vaultTerrace', 'slideDeck', 'wallSingle', 'wallChain', 'dropSpring', 'skyBeam', 'weaveBlocks', 'glassRow', 'flowGauntlet'];
+        if (district === 'vr' || district === 'ice') pool.push('vrSlalom');
+        const wantSplit = chunksSinceSplit >= 2 && distance > 95 && !forStartFlythrough && !splitActive && Math.random() < 0.78;
         const pick = wantSplit ? 'routeSplit' : pool[Math.floor(Math.random() * pool.length)];
 
         if (pick === 'routeSplit') {
-            // Seamless fork: left gate vs right gate biomes. Your lateral
-            // position at the decide line picks the next biome. Two divider
-            // flavors alternate: concrete blocks or a shoot-out glass wall.
+            // TRUE PHYSICAL Y-FORK: wide plaza splits into two separate diverging biome corridors
             const [leftBiome, rightBiome] = pickBiomePair();
             try { gfxEnsureBiome(leftBiome); gfxEnsureBiome(rightBiome); } catch (_) {}
-            const len = 44;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-            if (Math.random() < 0.45) {
-                for (let z = nextChunkZ + 8; z < nextChunkZ + 34; z += 8.5) {
-                    makeWindowPane(chunk, 1, z, currentRoofY);
-                }
-            } else {
-                for (let z = nextChunkZ + 8; z < nextChunkZ + 34; z += 8.5) {
-                    makeMonolithBlock(chunk, 1, z, currentRoofY, 2.6, 2.0);
-                }
-            }
-            const gateZ = nextChunkZ + 10;
+            const baseX = currentPathX;
+            const zStart = nextChunkZ;
+            const plazaEnd = zStart + 22;
+            const forkStartZ = zStart + 15;
+            const forkEndZ = zStart + 56;
+            const branchEndZ = zStart + 96;
+            const leftExitX = baseX - 12.5;
+            const rightExitX = baseX + 12.5;
+
+            pushSpinePoint(zStart, baseX);
+            pushSpinePoint(zStart + 30, baseX);
+
+            // Approach Plaza
+            makeRoofBuilding(chunk, baseX, 13.6, zStart, plazaEnd, currentRoofY, { district });
+
+            // Glowing center apex divider beacon so the Y-fork visually pops
+            const apex = B.MeshBuilder.CreateBox('forkApex', { width: 1.3, height: 2.2, depth: 2.4 }, scene);
+            apex.position.set(baseX, currentRoofY + 1.1, zStart + 23.2);
+            apex.material = mats.redVision;
+            apex.isPickable = false;
+            chunk.meshes.push(apex);
+
+            // Left & Right Diverging Corridors + Preview Landing Decks (spine updated on commit)
+            makeWindingRoof(chunk, forkStartZ, forkEndZ, currentRoofY, baseX - 3.6, leftExitX, 6.6, { district: leftBiome, recordSpine: false });
+            makeWindingRoof(chunk, forkEndZ - 0.5, branchEndZ, currentRoofY, leftExitX, leftExitX, totalTrackWidth, { redEdge: true, district: leftBiome, recordSpine: false });
+
+            makeWindingRoof(chunk, forkStartZ, forkEndZ, currentRoofY, baseX + 3.6, rightExitX, 6.6, { district: rightBiome, recordSpine: false });
+            makeWindingRoof(chunk, forkEndZ - 0.5, branchEndZ, currentRoofY, rightExitX, rightExitX, totalTrackWidth, { redEdge: true, district: rightBiome, recordSpine: false });
+
+            // Biome Gate Arches mounted directly over each diverging branch!
+            const gateZ = zStart + 25;
             for (const [side, biome] of [[-1, leftBiome], [1, rightBiome]]) {
-                const gx = side * laneWidth;
+                const gx = baseX + side * 5.2;
+                const yaw = side * 0.22;
                 const trimMat = mats[(BIOME_INFO[biome] || BIOME_INFO.roof).trim] || mats.cyanGlow;
+                const cosY = Math.cos(yaw);
+                const sinY = Math.sin(yaw);
                 for (const px of [-1, 1]) {
-                    const post = B.MeshBuilder.CreateBox('gatePost', { width: 0.3, height: 3.4, depth: 0.3 }, scene);
-                    post.position.set(gx + px * 1.5, currentRoofY + 1.7, gateZ);
+                    const lx = px * 2.2;
+                    const post = B.MeshBuilder.CreateBox('gatePost', { width: 0.34, height: 3.8, depth: 0.34 }, scene);
+                    post.position.set(gx + lx * cosY, currentRoofY + 1.9, gateZ - lx * sinY);
+                    post.rotation.y = yaw;
                     post.material = trimMat;
                     post.isPickable = false;
                     chunk.meshes.push(post);
                 }
-                const beam = B.MeshBuilder.CreateBox('gateBeam', { width: 3.2, height: 0.35, depth: 0.35 }, scene);
-                beam.position.set(gx, currentRoofY + 3.5, gateZ);
+                const beam = B.MeshBuilder.CreateBox('gateBeam', { width: 4.8, height: 0.55, depth: 0.42 }, scene);
+                beam.position.set(gx, currentRoofY + 3.9, gateZ);
+                beam.rotation.y = yaw;
                 try {
                     const gsub = (((BIOME_INFO[biome] || {}).subs) || [])[((chunkIndex % 3) + 3) % 3] || '';
                     beam.material = gfxGateMat(biome, gsub);
@@ -2884,192 +3269,250 @@ function spawnNextChunk(forStartFlythrough = false) {
                 } catch (_) { beam.material = trimMat; }
                 beam.isPickable = false;
                 chunk.meshes.push(beam);
-                makeCollectible(chunk, side < 0 ? 0 : 2, currentRoofY + 1.0, gateZ + 4, 'coin');
-                makeCollectible(chunk, side < 0 ? 0 : 2, currentRoofY + 1.0, gateZ + 8, 'coin');
+
+                // Leading Data Shard trail along each branch
+                makeCollectible(chunk, baseX + side * 4.8, currentRoofY + 0.95, zStart + 22, 'coin', true);
+                makeCollectible(chunk, baseX + side * 7.6, currentRoofY + 0.95, zStart + 33, 'coin', true);
+                makeCollectible(chunk, baseX + side * 10.8, currentRoofY + 0.95, zStart + 45, 'coin', true);
+                makeCollectible(chunk, baseX + side * 12.5, currentRoofY + 0.95, zStart + 64, 'coin', true);
             }
-            splitActive = { decideZ: nextChunkZ + 38, leftBiome, rightBiome };
+
+            // Outer-only dressing per branch so the center chasm between forks stays cleanly open
+            try {
+                makeSideDressing(chunk, leftBiome, forkEndZ, branchEndZ, currentRoofY, -1, leftExitX);
+                makeSideDressing(chunk, rightBiome, forkEndZ, branchEndZ, currentRoofY, 1, rightExitX);
+            } catch (_) {}
+            customDressingDone = true;
+
+            splitActive = {
+                forkStartZ,
+                decideZ: zStart + 30,
+                forkEndZ,
+                branchEndZ,
+                baseX,
+                leftExitX,
+                rightExitX,
+                leftBiome,
+                rightBiome
+            };
             chunksSinceSplit = 0;
-            nextChunkZ += len + (maxSafeJumpGap * 0.72);
+            nextChunkZ = branchEndZ + (maxSafeJumpGap * 0.72);
+        } else if (pick === 'openSprint') {
+            // Winding Mirror's Edge rooftop boulevard — pure speed, curve, and shard ribbon
+            const len = 56 + Math.random() * 12;
+            const endX = pickCurveTarget(4.0, 9.0);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            const startLane = Math.floor(Math.random() * 3);
+            for (let i = 0; i < 4; i++) {
+                const l = Math.min(2, Math.max(0, startLane + (i >= 2 ? (startLane === 0 ? 1 : -1) : 0)));
+                makeCollectible(chunk, l, currentRoofY + 0.95, nextChunkZ + 12 + i * 9, 'coin');
+            }
+            if (Math.random() < 0.45) {
+                makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + len * 0.55, currentRoofY);
+            }
+            if (!forStartFlythrough && Math.random() < 0.35) {
+                spawnTempPowerup(chunk, 1, currentRoofY + 1.15, nextChunkZ + len - 12);
+            }
+            if (!forStartFlythrough && Math.random() < 0.22 + diff * 0.15) {
+                makeEnemyDrone(chunk, (startLane + 1) % 3, currentRoofY, nextChunkZ + len * 0.72);
+            }
+            nextChunkZ += len + (maxSafeJumpGap * 0.7);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'vaultTerrace') {
-            const len = 36 + Math.random() * 8;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-            makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 10, currentRoofY);
+            const len = 52 + Math.random() * 8;
+            const endX = pickCurveTarget(3.2, 8.0);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 15, currentRoofY);
             const blockLane = Math.floor(Math.random() * 3);
-            makeMonolithBlock(chunk, blockLane, nextChunkZ + 21, currentRoofY, 2.5, 2.2);
+            makeMonolithBlock(chunk, blockLane, nextChunkZ + 36, currentRoofY, 2.4, 2.1);
             const openLane = (blockLane + 1 + Math.floor(Math.random() * 2)) % 3;
-            makeCollectible(chunk, openLane, currentRoofY + 1.0, nextChunkZ + 21, 'coin');
-            makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 30, currentRoofY);
-            makeBlastBarrel(chunk, openLane, nextChunkZ + 19, currentRoofY);
-            if (Math.random() < 0.28) spawnTempPowerup(chunk, 1, currentRoofY + 1.5, nextChunkZ + 30);
-            if (!forStartFlythrough && Math.random() < 0.55) {
-                makeEnemyDrone(chunk, (blockLane + 2) % 3, currentRoofY, nextChunkZ + 16);
+            makeCollectible(chunk, openLane, currentRoofY + 0.95, nextChunkZ + 25, 'coin');
+            makeCollectible(chunk, openLane, currentRoofY + 0.95, nextChunkZ + 36, 'coin');
+            if (!forStartFlythrough && Math.random() < 0.22) {
+                makeBlastBarrel(chunk, (blockLane + 2) % 3, nextChunkZ + 26, currentRoofY);
             }
-            if (!forStartFlythrough && Math.random() < 0.4) {
-                spawnWeaponPickup(chunk, openLane, currentRoofY + 1.25, nextChunkZ + 25);
+            if (Math.random() < 0.28) spawnTempPowerup(chunk, 1, currentRoofY + 1.35, nextChunkZ + len - 7);
+            if (!forStartFlythrough && Math.random() < 0.24 + diff * 0.18) {
+                makeEnemyDrone(chunk, (blockLane + 2) % 3, currentRoofY, nextChunkZ + 24);
             }
-            nextChunkZ += len + (maxSafeJumpGap * (0.72 + Math.random() * 0.22));
+            if (!forStartFlythrough && Math.random() < 0.3) {
+                spawnWeaponPickup(chunk, openLane, currentRoofY + 1.15, nextChunkZ + 43);
+            }
+            nextChunkZ += len + (maxSafeJumpGap * (0.7 + Math.random() * 0.2));
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'slideDeck') {
-            const len = 34 + Math.random() * 8;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-            makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 11, currentRoofY);
-            makeCollectible(chunk, 1, currentRoofY + 0.65, nextChunkZ + 11, 'coin');
-            makeCollectible(chunk, 1, currentRoofY + 0.65, nextChunkZ + 15, 'coin');
+            const len = 50 + Math.random() * 8;
+            const endX = pickCurveTarget(3.2, 7.8);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 16, currentRoofY);
+            makeCollectible(chunk, 1, currentRoofY + 0.65, nextChunkZ + 16, 'coin');
+            makeCollectible(chunk, 1, currentRoofY + 0.65, nextChunkZ + 22, 'coin');
             const laneA = Math.floor(Math.random() * 3);
-            makeLadder(chunk, laneA, nextChunkZ + 22, currentRoofY);
-            makeBlastBarrel(chunk, (laneA + 1) % 3, nextChunkZ + 22, currentRoofY);
-            makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 30, currentRoofY);
-            if (Math.random() < 0.32) spawnTempPowerup(chunk, (laneA + 1) % 3, currentRoofY + 0.9, nextChunkZ + 23);
-            if (!forStartFlythrough && Math.random() < 0.5) {
-                makeEnemyDrone(chunk, (laneA + 2) % 3, currentRoofY, nextChunkZ + 17);
+            if (Math.random() < 0.45) {
+                makeLadder(chunk, laneA, nextChunkZ + 37, currentRoofY);
+            } else {
+                makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 38, currentRoofY);
             }
-            nextChunkZ += len + (maxSafeJumpGap * (0.75 + Math.random() * 0.2));
+            if (Math.random() < 0.3) spawnTempPowerup(chunk, (laneA + 1) % 3, currentRoofY + 0.95, nextChunkZ + 30);
+            if (!forStartFlythrough && Math.random() < 0.22 + diff * 0.18) {
+                makeEnemyDrone(chunk, (laneA + 2) % 3, currentRoofY, nextChunkZ + 28);
+            }
+            nextChunkZ += len + (maxSafeJumpGap * (0.72 + Math.random() * 0.2));
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'wallSingle') {
             const side = Math.random() < 0.5 ? -1 : 1;
-            const entryLen = 14;
-            const chasmLen = 15;
-            const exitLen = 18;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true });
-            // Giant Runner's Vision Wall-Run Billboard spanning the chasm!
+            const entryLen = 18;
+            const chasmLen = 13;
+            const exitLen = 22;
+            pushSpinePoint(nextChunkZ, currentPathX);
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true, district });
             makeWallBillboard(chunk, side, nextChunkZ + entryLen - 2, nextChunkZ + entryLen + chasmLen + 2, currentRoofY);
-            const wallX = side * (ROOF_HALF_W - 0.8);
+            const wallX = currentPathX + side * (ROOF_HALF_W - 0.8);
             makeCollectible(chunk, wallX, currentRoofY + 1.4, nextChunkZ + entryLen + 4, 'coin', true);
-            makeCollectible(chunk, wallX, currentRoofY + 1.6, nextChunkZ + entryLen + 8.5, 'coin', true);
-            makeCollectible(chunk, wallX, currentRoofY + 1.4, nextChunkZ + entryLen + 12.5, 'coin', true);
+            makeCollectible(chunk, wallX, currentRoofY + 1.6, nextChunkZ + entryLen + 8, 'coin', true);
+            makeCollectible(chunk, wallX, currentRoofY + 1.4, nextChunkZ + entryLen + 11.5, 'coin', true);
             const exitZ = nextChunkZ + entryLen + chasmLen;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true });
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true, district });
             nextChunkZ = exitZ + exitLen + (maxSafeJumpGap * 0.72);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'wallChain') {
             const firstSide = Math.random() < 0.5 ? -1 : 1;
-            const entryLen = 12;
-            const wallA = 14;
-            const wallB = 14;
-            const exitLen = 16;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true });
+            const entryLen = 16;
+            const wallA = 13;
+            const wallB = 13;
+            const exitLen = 22;
+            pushSpinePoint(nextChunkZ, currentPathX);
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true, district });
             const w1Start = nextChunkZ + entryLen - 1.5;
             const w1End = w1Start + wallA;
             makeWallBillboard(chunk, firstSide, w1Start, w1End, currentRoofY);
-            makeCollectible(chunk, firstSide * (ROOF_HALF_W - 0.8), currentRoofY + 1.5, (w1Start + w1End) * 0.5, 'coin', true);
+            makeCollectible(chunk, currentPathX + firstSide * (ROOF_HALF_W - 0.8), currentRoofY + 1.5, (w1Start + w1End) * 0.5, 'coin', true);
 
-            const w2Start = w1End + 2.2;
+            const w2Start = w1End + 2.0;
             const w2End = w2Start + wallB;
             makeWallBillboard(chunk, -firstSide, w2Start, w2End, currentRoofY);
-            makeCollectible(chunk, -firstSide * (ROOF_HALF_W - 0.8), currentRoofY + 1.5, (w2Start + w2End) * 0.5, 'focus', true);
+            makeCollectible(chunk, currentPathX - firstSide * (ROOF_HALF_W - 0.8), currentRoofY + 1.5, (w2Start + w2End) * 0.5, 'focus', true);
 
             const exitZ = w2End + 1.5;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true });
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true, district });
             nextChunkZ = exitZ + exitLen + (maxSafeJumpGap * 0.72);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'dropSpring') {
-            const upperLen = 22;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + upperLen, currentRoofY, { redEdge: true });
-            makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 10, currentRoofY);
-            // Cyan springboard near the edge for a massive skyline leap + drop
-            makeSpringboard(chunk, 0, 3.6, nextChunkZ + upperLen - 2.2, currentRoofY);
+            const upperLen = 24;
+            pushSpinePoint(nextChunkZ, currentPathX);
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, nextChunkZ, nextChunkZ + upperLen, currentRoofY, { redEdge: true, district });
+            makeSpringboard(chunk, 0, 4.2, nextChunkZ + upperLen - 2.2, currentRoofY);
             const dropAmount = 3.2 + Math.random() * 1.4;
             const nextY = Math.max(-6, Math.min(8, currentRoofY - dropAmount));
-            const lowerStart = nextChunkZ + upperLen + springGap * 0.78;
-            const lowerLen = 26;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, lowerStart, lowerStart + lowerLen, nextY, { redEdge: true });
+            const lowerStart = nextChunkZ + upperLen + springGap * 0.72;
+            const lowerLen = 32;
+            const endX = pickCurveTarget(3.0, 7.5);
+            makeWindingRoof(chunk, lowerStart, lowerStart + lowerLen, nextY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
             makeCollectible(chunk, 1, currentRoofY + 2.8, nextChunkZ + upperLen + springGap * 0.35, 'coin');
-            if (Math.random() < 0.55) spawnTempPowerup(chunk, 1, nextY + 1.0, lowerStart + 10);
-            else makeCollectible(chunk, 1, nextY + 1.0, lowerStart + 10, 'coin');
-            if (!forStartFlythrough && Math.random() < 0.45) {
-                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), nextY, lowerStart + 16);
+            if (Math.random() < 0.5) spawnTempPowerup(chunk, 1, nextY + 1.0, lowerStart + 14);
+            else makeCollectible(chunk, 1, nextY + 1.0, lowerStart + 14, 'coin');
+            if (!forStartFlythrough && Math.random() < 0.25) {
+                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), nextY, lowerStart + 22);
             }
             currentRoofY = nextY;
             nextChunkZ = lowerStart + lowerLen + (maxSafeJumpGap * 0.75);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'skyBeam') {
-            const entryLen = 12;
-            const beamLen = 22;
-            const exitLen = 14;
+            const entryLen = 16;
+            const beamLen = 24;
+            const exitLen = 18;
             const beamLane = Math.floor(Math.random() * 3);
-            const beamX = (beamLane - 1) * laneWidth;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true });
-            const beamStart = nextChunkZ + entryLen + 4.5;
-            makeRoofBuilding(chunk, beamX, 2.5, beamStart, beamStart + beamLen, currentRoofY + 0.15, { isBeam: true });
-            for (let z = beamStart + 4; z < beamStart + beamLen - 2; z += 5) {
-                makeCollectible(chunk, beamLane, currentRoofY + 1.1, z, 'coin');
+            const beamOffset = (beamLane - 1) * laneWidth;
+            pushSpinePoint(nextChunkZ, currentPathX);
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true, district });
+            const beamStart = nextChunkZ + entryLen + 4.0;
+            makeRoofBuilding(chunk, currentPathX + beamOffset, 3.0, beamStart, beamStart + beamLen, currentRoofY + 0.15, { isBeam: true, district });
+            for (let z = beamStart + 5; z < beamStart + beamLen - 3; z += 6) {
+                makeCollectible(chunk, beamLane, currentRoofY + 1.05, z, 'coin');
             }
-            const exitZ = beamStart + beamLen + 4.5;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true });
+            const exitZ = beamStart + beamLen + 4.0;
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, exitZ, exitZ + exitLen, currentRoofY, { redEdge: true, district });
             nextChunkZ = exitZ + exitLen + (maxSafeJumpGap * 0.72);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'weaveBlocks') {
-            // Alley Weave: staggered monoliths force jump-left / jump-right routing
-            const len = 40 + Math.random() * 6;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-            const order = Math.random() < 0.5 ? [0, 2, 1, 0] : [2, 0, 1, 2];
-            order.forEach((lane, i) => {
-                makeMonolithBlock(chunk, lane, nextChunkZ + 9 + i * 8, currentRoofY, 2.3 + diff * 0.7, 2.0);
-                const openLane = (lane + 1 + (i % 2)) % 3;
-                makeCollectible(chunk, openLane, currentRoofY + 1.0, nextChunkZ + 9 + i * 8, 'coin');
+            const len = 54 + Math.random() * 8;
+            const endX = pickCurveTarget(3.5, 8.2);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            const lanes = Math.random() < 0.5 ? [0, 2] : [2, 0];
+            lanes.forEach((lane, i) => {
+                const zPos = nextChunkZ + 15 + i * 20;
+                makeMonolithBlock(chunk, lane, zPos, currentRoofY, 2.3 + diff * 0.6, 2.0);
+                makeCollectible(chunk, 1, currentRoofY + 0.95, zPos, 'coin');
             });
-            if (!forStartFlythrough && Math.random() < 0.5 + diff * 0.3) {
-                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), currentRoofY, nextChunkZ + 20);
+            if (!forStartFlythrough && Math.random() < 0.28 + diff * 0.2) {
+                makeEnemyDrone(chunk, 1, currentRoofY, nextChunkZ + 25);
             }
-            if (Math.random() < 0.4) spawnTempPowerup(chunk, 1, currentRoofY + 1.4, nextChunkZ + len - 6);
+            if (Math.random() < 0.35) spawnTempPowerup(chunk, 1, currentRoofY + 1.25, nextChunkZ + len - 7);
             nextChunkZ += len + (maxSafeJumpGap * (0.7 + Math.random() * 0.2));
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'vrSlalom') {
-            // VR Slalom: glass beams offset left/right — leap sideways between them
-            const entryLen = 12;
-            const exitLen = 14;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true });
-            const lanes = Math.random() < 0.5 ? [0, 2, 1] : [2, 0, 1];
-            let z = nextChunkZ + entryLen + 4;
+            const entryLen = 15;
+            const exitLen = 18;
+            pushSpinePoint(nextChunkZ, currentPathX);
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, nextChunkZ, nextChunkZ + entryLen, currentRoofY, { redEdge: true, district });
+            const lanes = Math.random() < 0.5 ? [0, 2] : [2, 0];
+            let z = nextChunkZ + entryLen + 4.0;
             for (const lane of lanes) {
-                const beamX = (lane - 1) * laneWidth;
-                makeRoofBuilding(chunk, beamX, 2.5, z, z + 13, currentRoofY + 0.15, { isBeam: true });
-                makeCollectible(chunk, lane, currentRoofY + 1.1, z + 6.5, 'coin');
-                z += 13 + 4.5;
+                const beamX = currentPathX + (lane - 1) * laneWidth;
+                makeRoofBuilding(chunk, beamX, 3.0, z, z + 15, currentRoofY + 0.15, { isBeam: true, district });
+                makeCollectible(chunk, lane, currentRoofY + 1.05, z + 7.5, 'coin');
+                z += 15 + 4.0;
             }
-            makeRoofBuilding(chunk, 0, totalTrackWidth, z, z + exitLen, currentRoofY, { redEdge: true });
-            if (!forStartFlythrough && Math.random() < 0.55 + diff * 0.25) {
-                makeEnemyDrone(chunk, lanes[1], currentRoofY, nextChunkZ + entryLen + 12);
-            }
+            makeRoofBuilding(chunk, currentPathX, totalTrackWidth, z, z + exitLen, currentRoofY, { redEdge: true, district });
             nextChunkZ = z + exitLen + (maxSafeJumpGap * 0.7);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else if (pick === 'glassRow') {
-            // Glass Corridor: full-width window walls — gun cracks your lane, or barge through slowed
-            const len = 34 + Math.random() * 6;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-            const rows = 2 + (diff > 0.5 ? 1 : 0);
-            for (let r = 0; r < rows; r++) {
-                const wz = nextChunkZ + 11 + r * 10;
-                for (let l = 0; l < 3; l++) makeWindowPane(chunk, l, wz, currentRoofY);
-                makeCollectible(chunk, 1, currentRoofY + 2.6, wz, 'coin');
+            const len = 48 + Math.random() * 6;
+            const endX = pickCurveTarget(3.0, 7.5);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            const wz = nextChunkZ + 22;
+            for (let l = 0; l < 3; l++) makeWindowPane(chunk, l, wz, currentRoofY);
+            makeCollectible(chunk, 1, currentRoofY + 1.35, wz + 5, 'coin');
+            if (!forStartFlythrough && Math.random() < 0.28 + diff * 0.18) {
+                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), currentRoofY, nextChunkZ + 36);
             }
-            if (!forStartFlythrough && Math.random() < 0.5 + diff * 0.3) {
-                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), currentRoofY, nextChunkZ + 16);
-            }
-            if (Math.random() < 0.45) spawnWeaponPickup(chunk, 1, currentRoofY + 1.3, nextChunkZ + len - 5);
+            if (Math.random() < 0.4) spawnWeaponPickup(chunk, 1, currentRoofY + 1.15, nextChunkZ + 11);
             nextChunkZ += len + (maxSafeJumpGap * 0.72);
+            pushSpinePoint(nextChunkZ, currentPathX);
         } else {
-            // Flow Gauntlet: Vault -> Slide -> Dual Monolith -> Springboard Boost
-            const len = 46;
-            makeRoofBuilding(chunk, 0, totalTrackWidth, nextChunkZ, nextChunkZ + len, currentRoofY, { redEdge: true });
-            makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 9, currentRoofY);
-            makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 20, currentRoofY);
-            const openLane = Math.floor(Math.random() * 3);
-            for (let l = 0; l < 3; l++) {
-                if (l !== openLane) makeMonolithBlock(chunk, l, nextChunkZ + 31, currentRoofY, 2.6, 2.1);
-                else makeCollectible(chunk, l, currentRoofY + 1.0, nextChunkZ + 31, 'coin');
+            const len = 62;
+            const endX = pickCurveTarget(4.0, 8.5);
+            makeWindingRoof(chunk, nextChunkZ, nextChunkZ + len, currentRoofY, currentPathX, endX, totalTrackWidth, { redEdge: true, district });
+            currentPathX = endX;
+            makeVaultRail(chunk, 0, totalTrackWidth - 0.6, nextChunkZ + 12, currentRoofY);
+            makeSlideDuct(chunk, 0, totalTrackWidth - 0.4, nextChunkZ + 34, currentRoofY);
+            makeCollectible(chunk, 1, currentRoofY + 0.95, nextChunkZ + 23, 'coin');
+            makeSpringboard(chunk, 0, 4.2, nextChunkZ + len - 2.2, currentRoofY);
+            if (!forStartFlythrough && Math.random() < 0.3) {
+                makeEnemyDrone(chunk, Math.floor(Math.random() * 3), currentRoofY, nextChunkZ + 47);
             }
-            makeSpringboard(chunk, 0, 4.0, nextChunkZ + len - 2.0, currentRoofY);
-            if (!forStartFlythrough && Math.random() < 0.7) {
-                makeEnemyDrone(chunk, openLane, currentRoofY, nextChunkZ + 26);
+            if (!forStartFlythrough && Math.random() < 0.45) {
+                spawnWeaponPickup(chunk, 1, currentRoofY + 1.2, nextChunkZ + 44);
+            } else if (Math.random() < 0.3) {
+                spawnTempPowerup(chunk, 1, currentRoofY + 1.2, nextChunkZ + 44);
             }
-            if (!forStartFlythrough && Math.random() < 0.55) {
-                spawnWeaponPickup(chunk, openLane, currentRoofY + 1.35, nextChunkZ + 35);
-            } else if (Math.random() < 0.35) {
-                spawnTempPowerup(chunk, openLane, currentRoofY + 1.3, nextChunkZ + 38);
-            }
-            // Slight upward climb back toward 0 when low
             if (currentRoofY < 0) currentRoofY = Math.min(4, currentRoofY + 1.8);
-            nextChunkZ += len + springGap * 0.74;
+            nextChunkZ += len + springGap * 0.72;
+            pushSpinePoint(nextChunkZ, currentPathX);
         }
     }
 
-    // District side dressing across the whole chunk span (cheap shared materials)
-    try {
-        makeSideDressing(chunk, district, chunk.zStart, nextChunkZ, currentRoofY);
-    } catch (_) { /* dressing is cosmetic; never break the run line */ }
+    if (!customDressingDone) {
+        try {
+            makeSideDressing(chunk, district, chunk.zStart, nextChunkZ, currentRoofY);
+        } catch (_) { /* dressing is cosmetic; never break the run line */ }
+    }
 
     chunk.zEnd = nextChunkZ;
     chunks.push(chunk);
@@ -3105,7 +3548,7 @@ function clearAllChunks() {
 }
 
 function maintainWorldChunks(refZ, forStartFlythrough = false) {
-    while (nextChunkZ < refZ + 240) {
+    while (!splitActive && nextChunkZ < refZ + 240) {
         spawnNextChunk(forStartFlythrough);
     }
     while (chunks.length && chunks[0].zEnd < refZ - 36) {
@@ -3114,6 +3557,7 @@ function maintainWorldChunks(refZ, forStartFlythrough = false) {
             m.dispose(false, false);
         }
     }
+    pruneSpine(refZ - 50);
 }
 
 // =========================================================================
@@ -3186,9 +3630,9 @@ function applyDamage(reason) {
     }
 
     player.lives = Math.max(0, player.lives - 1);
-    player.damageSlow = Math.max(player.damageSlow, 1.35);
-    player.iFrames = 1.05;
-    player.forwardSpeed *= 0.62;
+    player.damageSlow = Math.max(player.damageSlow, 1.0);
+    player.iFrames = 1.65;
+    player.forwardSpeed *= 0.76;
     player.speedBurst = 0;
     player.flow = Math.max(0, player.flow - 18);
     player.shakeTimer = 0.32;
@@ -3667,7 +4111,7 @@ function spawnEnemyBullet(en) {
     const origin = new B.Vector3(en.x, en.y, en.z);
     const dest = new B.Vector3(player.renderX, player.y + 1.1, player.z + 0.2);
     const dir = dest.subtract(origin).normalize();
-    const speed = 16 + Math.min(10, distance * 0.004);
+    const speed = 11 + Math.min(4.5, distance * 0.002);
     const mesh = B.MeshBuilder.CreateSphere('eBullet', { diameter: 0.28, segments: 6 }, scene);
     mesh.position.copyFrom(origin);
     mesh.material = mats.enemyBullet;
@@ -3904,9 +4348,9 @@ function updateCombat(dt) {
         }
     }
 
-    // Enemy bullets (dodgeable)
-    const lowProfile = player.moveState === 'slide' || player.moveState === 'roll';
-    const hitR = lowProfile ? 0.42 : 0.58;
+    // Enemy bullets (clearly dodgeable with active parkour)
+    const evading = player.moveState === 'slide' || player.moveState === 'roll' || player.moveState === 'vault' || player.moveState === 'wallrun';
+    const hitR = evading ? 0.26 : 0.42;
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
         const b = enemyBullets[i];
         b.life -= dt;
@@ -3915,7 +4359,7 @@ function updateCombat(dt) {
         b.mesh.position.z += b.vz * dt;
         b.mesh.rotation.x += dt * 8;
         const dx = b.mesh.position.x - player.renderX;
-        const dy = b.mesh.position.y - (player.y + (lowProfile ? 0.45 : 1.05));
+        const dy = b.mesh.position.y - (player.y + (evading ? 0.45 : 1.05));
         const dz = b.mesh.position.z - player.z;
         const hitPlayer = dx * dx + dy * dy + dz * dz < hitR * hitR;
         if (hitPlayer) {
@@ -3942,7 +4386,7 @@ document.addEventListener('keydown', (e) => {
     keys[e.code] = true;
 
     if (e.code === 'Space') {
-        if (gameState === 'start') startGame();
+        if (gameState === 'start') startGame(true);
         else if (gameState === 'gameOver') restartGame();
         else if (gameState === 'playing' && !wasDown) triggerJumpInput();
     }
@@ -4149,10 +4593,37 @@ window.addEventListener('blur', () => {
 })();
 
 // Template Overlay Buttons
-document.getElementById('TEMPLATE-4weird-start-btn').addEventListener('click', startGame);
+document.getElementById('TEMPLATE-4weird-start-btn').addEventListener('click', () => startGame(true));
 document.getElementById('TEMPLATE-4weird-resume-btn').addEventListener('click', resumeGame);
 document.getElementById('TEMPLATE-4weird-restart-btn').addEventListener('click', restartGame);
 document.getElementById('TEMPLATE-4weird-play-again-btn').addEventListener('click', restartGame);
+const rerollBiomeBtn = document.getElementById('nvr-reroll-biome-btn');
+if (rerollBiomeBtn) {
+    rerollBiomeBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        initAudio();
+        playSound(540, 0.08, 'sine', 0.05, 760);
+        pickRandomStartBiome();
+        if (babylonReady) {
+            clearAllChunks();
+            resetSpine();
+            for (const t of skylineTowers) {
+                t.mesh.position.z = t.initialZ;
+                t.mesh.position.x = t.side * t.distOut;
+            }
+            for (const a of skyArches) {
+                a.mesh.position.z = a.initialZ;
+                a.mesh.position.x = 0;
+            }
+            nextChunkZ = -6;
+            currentRoofY = 0;
+            chunkIndex = 0;
+            flyZ = 0;
+            applyBiomeAtmosphereImmediate(routeBiome);
+            maintainWorldChunks(0, true);
+        }
+    });
+}
 
 // Permanent stat panels: active level dials down from the unlocked max.
 // One panel lives on the start screen, one on the run-end screen.
@@ -4329,14 +4800,22 @@ function executeJump() {
         return;
     }
 
-    player.vy = 11.8 * jumpMult();
+    const slideJump = player.grounded && player.moveState === 'slide';
+    player.vy = (slideJump ? 11.4 : 11.8) * jumpMult();
     player.grounded = false;
     player.coyoteTimer = 0;
     player.moveState = 'air';
     player.fallPeakY = player.y;
-    player.animJumpStretch = 1;
-    player.animFovPunch = 0.045;
+    player.animJumpStretch = slideJump ? 1.2 : 1;
+    player.animFovPunch = slideJump ? 0.08 : 0.045;
     player.airJumpsLeft = player.doubleJumpTimer > 0 ? 1 : 0;
+    if (slideJump) {
+        player.speedBurst = Math.max(player.speedBurst, 5.2);
+        player.tricks++;
+        addFlow(12);
+        bonusScore += 15 * player.flowMult;
+        addTrickCallout('SLIDE BOOST', `+${15 * player.flowMult}m`, '#00f5ff');
+    }
     sfxJump();
 }
 
@@ -4400,8 +4879,11 @@ function updateParkourStep() {
         player.vxBoost = 0;
     }
 
-    // Clamp lateral logical position within rooftop/wall corridor
-    player.x = Math.max(0.18, Math.min(totalTrackWidth - player.width - 0.18, player.x));
+    // Clamp lateral logical position (expanded while steering into an active Y-fork)
+    const inForkSteering = !!(splitActive && player.z >= splitActive.forkStartZ && player.z < splitActive.decideZ);
+    const minLat = inForkSteering ? -6.5 : 0.18;
+    const maxLat = inForkSteering ? (totalTrackWidth - player.width + 6.5) : (totalTrackWidth - player.width - 0.18);
+    player.x = Math.max(minLat, Math.min(maxLat, player.x));
 
     // Advance forward along +Z
     const dz = player.ladder ? 0 : player.forwardSpeed * dt;
@@ -4501,7 +4983,7 @@ function updateParkourStep() {
             const under = findSupportingPlatform(worldX, player.z, player.y - 0.05, player.y + 0.2);
             if (!under) {
                 player.grounded = false;
-                player.coyoteTimer = 0.16;
+                player.coyoteTimer = 0.24;
                 player.fallPeakY = player.y;
                 if (player.moveState === 'run') player.moveState = 'air';
             } else {
@@ -4566,6 +5048,69 @@ function updateParkourStep() {
         }
     }
 
+    // Forgiving Wall-Climb & Building-Side Edge Vault-Up:
+    // Catch front ledges up to 5.4m below the roof OR vault cleanly back onto a building side if you slip off!
+    if (!player.grounded && player.moveState === 'air') {
+        for (const chunk of chunks) {
+            if (player.z < chunk.zStart - 3 || player.z > chunk.zEnd + 3) continue;
+            for (const p of chunk.platforms) {
+                // 1) Front-face wall-climb / scramble-vault onto roof
+                if (player.z >= p.zMin - 1.5 && player.z <= p.zMin + 2.8 &&
+                    worldX >= p.xMin - 0.75 && worldX <= p.xMax + 0.75 &&
+                    player.y >= p.yTop - 5.4 && player.y < p.yTop + 0.25) {
+                    const climbDist = p.yTop - player.y;
+                    player.moveState = 'vault';
+                    player.vaultDuration = climbDist > 2.0 ? 0.34 : 0.26;
+                    player.vaultTimer = player.vaultDuration;
+                    player.coil = false;
+                    player.vaultStartY = player.y;
+                    player.vaultEndY = p.yTop + 0.24;
+                    player.vy = 5.4;
+                    player.speedBurst = Math.max(player.speedBurst, 4.2);
+                    player.animVaultPunch = 1;
+                    player.animFovPunch = 0.08;
+                    player.tricks++;
+                    addFlow(16);
+                    bonusScore += 25 * player.flowMult;
+                    addTrickCallout(climbDist > 2.0 ? 'WALL CLIMB' : 'LEDGE MANTLE', `+${25 * player.flowMult}m`, '#ff3d63');
+                    sfxVault();
+                    spawnSparkBurst(worldX, p.yTop, p.zMin, 'red', 10);
+                    break;
+                }
+                // 2) Building-side edge vault-up: if alongside a building's left/right facade, vault back onto the roof
+                if (player.z >= p.zMin - 0.6 && player.z <= p.zMax + 0.6 &&
+                    player.y >= p.yTop - 4.8 && player.y < p.yTop + 0.25 &&
+                    (player.vy <= 1.0 || player.jumpBuffer > 0)) {
+                    const nearLeft = worldX >= p.xMin - 1.65 && worldX < p.xMin + 0.2;
+                    const nearRight = worldX <= p.xMax + 1.65 && worldX > p.xMax - 0.2;
+                    if (nearLeft || nearRight) {
+                        const targetWorldX = nearLeft ? p.xMin + 1.25 : p.xMax - 1.25;
+                        player.x += (targetWorldX - worldX);
+                        player.x = Math.max(0.25, Math.min(totalTrackWidth - player.width - 0.25, player.x));
+                        worldX = toWorldX(player.x);
+                        player.moveState = 'vault';
+                        player.vaultDuration = 0.28;
+                        player.vaultTimer = player.vaultDuration;
+                        player.coil = false;
+                        player.vaultStartY = player.y;
+                        player.vaultEndY = p.yTop + 0.22;
+                        player.vy = 5.0;
+                        player.speedBurst = Math.max(player.speedBurst, 3.6);
+                        player.animVaultPunch = 1;
+                        player.tricks++;
+                        addFlow(14);
+                        bonusScore += 20 * player.flowMult;
+                        addTrickCallout('SIDE VAULT', `+${20 * player.flowMult}m`, '#00f5ff');
+                        sfxVault();
+                        spawnSparkBurst(worldX, p.yTop, player.z, 'cyan', 10);
+                        break;
+                    }
+                }
+            }
+            if (player.moveState === 'vault') break;
+        }
+    }
+
     // Slide & Roll durations (+ sparking slide trail while grinding low)
     if (player.moveState === 'slide') {
         player.slideTimer -= dt;
@@ -4588,7 +5133,7 @@ function updateParkourStep() {
             if (player.z < chunk.zStart - 2 || player.z > chunk.zEnd + 2) continue;
             for (const wp of chunk.wallPanels) {
                 if (player.z >= wp.zMin && player.z <= wp.zMax && player.y >= wp.yBottom && player.y <= wp.yTop) {
-                    if (Math.abs(worldX - wp.xFace) < 1.35) {
+                    if (Math.abs(worldX - wp.xFace) < 2.2) {
                         player.moveState = 'wallrun';
                         player.coil = false;
                         player.animWallPump = 0;
@@ -4633,21 +5178,49 @@ function updateParkourStep() {
         }
     }
 
-    // Seamless route splits: lateral position at the decide line picks the biome
+    // True Y-Fork route splits: physical branching across diverging corridors
+    if (biomeBannerTimer > 0) biomeBannerTimer = Math.max(0, biomeBannerTimer - DT);
     if (splitActive) {
         if (player.z >= splitActive.decideZ) {
-            const goLeft = player.x < totalTrackWidth * 0.5;
+            const goLeft = worldX < splitActive.baseX;
             routeBiome = goLeft ? splitActive.leftBiome : splitActive.rightBiome;
+            const chosenExitX = goLeft ? splitActive.leftExitX : splitActive.rightExitX;
+            const midX = splitActive.baseX + (goLeft ? -6.5 : 6.5);
+
+            // Commit the spine down the chosen physical branch!
+            pushSpinePoint(splitActive.decideZ, midX);
+            pushSpinePoint(splitActive.forkEndZ, chosenExitX);
+            pushSpinePoint(splitActive.branchEndZ, chosenExitX);
+
+            // Preserve worldX seamlessly while shifting path-relative player.x onto the chosen branch
+            const spineAtNow = getPathCenterAt(player.z);
+            player.x = Math.max(0.25, Math.min(totalTrackWidth - player.width - 0.25,
+                worldX - spineAtNow - player.width * 0.5 + totalTrackWidth * 0.5));
+            // Nudge cleanly away from the fork apex if player rode dead-center
+            if (Math.abs(worldX - splitActive.baseX) < 3.6) {
+                player.vxBoost += (goLeft ? -1 : 1) * 8;
+            }
+            worldX = toWorldX(player.x);
+            currentPathX = chosenExitX;
+            nextChunkZ = splitActive.branchEndZ + 6.8;
+            pushSpinePoint(nextChunkZ, currentPathX);
+
             const info = BIOME_INFO[routeBiome] || BIOME_INFO.roof;
             const sub = (info.subs && info.subs[((chunkIndex % 3) + 3) % 3]) || '';
+            currentSubZone = sub;
+            biomeBannerTimer = 3.0;
             addTrickCallout(info.name, sub || 'NEW ROUTE', '#00f5ff');
-            try { gfxApplyTowerBiome(routeBiome); } catch (_) {}
+            try {
+                paintBiomeSky(routeBiome);
+                gfxApplyTowerBiome(routeBiome);
+            } catch (_) {}
             playSound(660, 0.14, 'sine', 0.06, 990);
             splitActive = null;
-        } else if (splitActive.decideZ - player.z < 30) {
+            maintainWorldChunks(player.z, false);
+        } else if (splitActive.decideZ - player.z < 36) {
             const L = BIOME_INFO[splitActive.leftBiome] || BIOME_INFO.roof;
             const R = BIOME_INFO[splitActive.rightBiome] || BIOME_INFO.roof;
-            currentCue = `CHOOSE: ← ${L.name} | ${R.name} →`;
+            currentCue = `STEER FORK: ← ${L.name}  |  ${R.name} →`;
             targetLock = true;
         }
     }
@@ -4685,12 +5258,12 @@ function updateParkourStep() {
                 currentCue = 'RUN INTO THE LADDER';
             }
 
-            // Climb a marked block with a rising jump; vault low rails with one hand.
+            // Climb/vault blocks & low rails easily with Jump or rising momentum
             if ((obs.kind === 'vault' || obs.kind === 'block') && !obs.cleared && player.moveState !== 'vault') {
                 const inX = worldX + halfBody > obs.xMin && worldX - halfBody < obs.xMax;
-                const nearVaultZ = player.z >= obs.zMin - 1.9 && player.z <= obs.zMax + 0.4;
+                const nearVaultZ = player.z >= obs.zMin - 2.1 && player.z <= obs.zMax + 0.5;
                 const canTraverse = obs.kind === 'block'
-                    ? obs.climbable && !player.coil && player.vy > 0 && player.y >= obs.yTop - 1.85 && player.y < obs.yTop
+                    ? obs.climbable && !player.coil && (player.jumpBuffer > 0 || player.y >= obs.yBottom + 0.2)
                     : player.jumpBuffer > 0 || (player.y >= obs.yBottom + 0.28 && player.y < obs.yTop);
                 if (inX && nearVaultZ && canTraverse) {
                     startVault(obs);
@@ -4720,7 +5293,7 @@ function updateParkourStep() {
                 if (obs.kind === 'ladder' && !player.ladder) {
                     player.ladder = {
                         startX: player.x,
-                        x: (obs.xMin + obs.xMax) * 0.5 + (totalTrackWidth - player.width) * 0.5,
+                        x: (obs.xMin + obs.xMax) * 0.5 - getPathCenterAt(obs.zMin) + (totalTrackWidth - player.width) * 0.5,
                         y: player.y,
                         top: obs.yTop + 0.12,
                         z: obs.zMin - 0.42,
@@ -4780,7 +5353,7 @@ function updateParkourStep() {
                     obs.nearMissed = true;
                     const centerObs = (obs.xMin + obs.xMax) * 0.5;
                     const pushed = worldX < centerObs ? obs.xMin - halfBody - 0.06 : obs.xMax + halfBody + 0.06;
-                    player.x = pushed - player.width * 0.5 + totalTrackWidth * 0.5;
+                    player.x = pushed - getPathCenterAt(player.z) - player.width * 0.5 + totalTrackWidth * 0.5;
                     player.renderX = pushed;
                     worldX = pushed;
                     applySlowdown(worldX, 0.9, 'SIDESWIPED', 'KEPT ALL LIVES');
@@ -4841,16 +5414,33 @@ function updateParkourStep() {
     updateCombat(dt);
     if (gameState !== 'playing') return;
 
-    // Void fall — costs a life and slows, rescues if lives remain
-    if (player.y < -14) {
-        player.y = currentRoofY + 4.8;
-        player.vy = 14.2;
-        player.x = laneWidth * 1.5 - player.width * 0.5;
+    // Smart Void Fall Rescue — finds the nearest platform ahead/under and launches safely over its centerline
+    if (player.y < currentRoofY - 12 || player.y < -15) {
+        let rescuePlat = null;
+        for (const chunk of chunks) {
+            for (const p of chunk.platforms) {
+                if (p.zMax >= player.z - 2) {
+                    if (!rescuePlat || Math.abs(p.zMin - player.z) < Math.abs(rescuePlat.zMin - player.z)) {
+                        rescuePlat = p;
+                    }
+                }
+            }
+        }
+        const safeWorldX = rescuePlat
+            ? (rescuePlat.xCenter !== undefined ? rescuePlat.xCenter : (rescuePlat.xMin + rescuePlat.xMax) * 0.5)
+            : getPathCenterAt(player.z);
+        const safeY = rescuePlat ? rescuePlat.yTop + 3.4 : currentRoofY + 4.4;
+        if (rescuePlat && player.z < rescuePlat.zMin - 1) player.z = rescuePlat.zMin - 0.6;
+        player.x = Math.max(0.4, Math.min(totalTrackWidth - player.width - 0.4,
+            safeWorldX - getPathCenterAt(player.z) - player.width * 0.5 + totalTrackWidth * 0.5));
+        player.renderX = toWorldX(player.x);
+        player.y = safeY;
+        player.vy = 10.5;
         player.moveState = 'air';
         player.fallPeakY = player.y;
         player.animJumpStretch = 1;
         if (applyDamage('FELL INTO THE NEON VOID')) return;
-        addTrickCallout('VOID RECOVER', 'KEEP MOVING', '#00f5ff');
+        addTrickCallout('VOID RECOVER', 'BACK ON ROOF', '#00f5ff');
     }
 
     if (blastLight) {
@@ -4987,10 +5577,13 @@ function updateEnvironmentAndCamera(dt) {
     const refZ = gameState === 'start' ? flyZ : player.z;
     const timeSec = performance.now() * 0.001;
 
-    // Scroll infinite Neon Void Grid under the skyline
+    // Scroll infinite Neon Void Grid under the skyline (tracks lateral curve too)
     if (voidGridPlane && voidGridTex) {
+        const gridAnchorX = gameState === 'start' ? getPathCenterAt(flyZ) : player.renderX;
+        voidGridPlane.position.x = gridAnchorX;
         voidGridPlane.position.z = refZ + 115;
         voidGridTex.vOffset = -(refZ * 0.105) % 1;
+        voidGridTex.uOffset = (gridAnchorX * 0.105) % 1;
     }
 
     // Living neon: Runner's Vision chevrons + boost pads scroll, glow breathes
@@ -5007,15 +5600,17 @@ function updateEnvironmentAndCamera(dt) {
         gfxRotateSigns(dt);
     } catch (_) { /* cosmetic only */ }
 
-    // Recycle skyscrapers & arches
+    // Recycle skyscrapers & arches anchored along the winding path centerline
     for (const t of skylineTowers) {
         if (t.mesh.position.z < refZ - 42) {
             t.mesh.position.z += t.span;
+            t.mesh.position.x = t.side * t.distOut + getPathCenterAt(t.mesh.position.z);
         }
     }
     for (const a of skyArches) {
         if (a.mesh.position.z < refZ - 30) {
             a.mesh.position.z += a.span;
+            a.mesh.position.x = getPathCenterAt(a.mesh.position.z);
         }
     }
 
@@ -5040,10 +5635,12 @@ function updateEnvironmentAndCamera(dt) {
     }
 
     if (gameState === 'start') {
-        // Live first-person Mirror's Edge flythrough on Start screen
-        const swayX = Math.sin(timeSec * 0.45) * 2.4;
+        // Live first-person Mirror's Edge flythrough following the winding skyline
+        const flyPathX = getPathCenterAt(flyZ);
+        const flyYaw = getPathYawAt(flyZ);
+        const swayX = flyPathX + Math.sin(timeSec * 0.45) * 1.6;
         camera.position.set(swayX, 3.6 + Math.sin(timeSec * 1.1) * 0.25, flyZ);
-        camera.rotation.set(0.08, swayX * -0.04, Math.sin(timeSec * 0.45) * -0.04);
+        camera.rotation.set(0.08, flyYaw + Math.sin(timeSec * 0.45) * -0.04, -flyYaw * 0.18);
         camera.fov = 1.12;
         if (limbRig) limbRig.setEnabled(false);
         if (runnerLight) runnerLight.position.set(swayX, 3.2, flyZ + 4);
@@ -5052,7 +5649,7 @@ function updateEnvironmentAndCamera(dt) {
 
     if (limbRig) limbRig.setEnabled(true);
 
-    // Camera position & rotation
+    // Camera position & rotation smoothly track the winding path yaw + lean
     let shakeX = 0;
     let shakeY = 0;
     if (player.shakeTimer > 0 && !reducedMotion) {
@@ -5060,9 +5657,14 @@ function updateEnvironmentAndCamera(dt) {
         shakeY = (Math.random() - 0.5) * player.shakeAmp;
     }
 
+    const targetPathYaw = getPathYawAt(player.z);
+    smoothPathYaw += (targetPathYaw - smoothPathYaw) * Math.min(1, 5.5 * dt);
+    const targetCurveRoll = reducedMotion ? 0 : -targetPathYaw * 0.14;
+    curveRoll += (targetCurveRoll - curveRoll) * Math.min(1, 6 * dt);
+
     const camY = player.y + player.eyeHeight - player.landDip + player.bobOffset + shakeY;
     camera.position.set(player.renderX + shakeX, camY, player.z);
-    camera.rotation.set(player.camPitchBias + lookPitch, lookYaw, player.camRoll);
+    camera.rotation.set(player.camPitchBias + lookPitch, smoothPathYaw + lookYaw, player.camRoll + curveRoll);
 
     // Dynamic FOV widens with Flow & speed, narrows cleanly in Focus Slow-Mo
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
@@ -5086,29 +5688,19 @@ function updateEnvironmentAndCamera(dt) {
         }
     }
 
-    // District atmosphere: fog/clear/sky lerp per biome, modulated per sub-variant
+    // District atmosphere: smooth fog/clear lerp per biome (skyTex handles dome colors directly)
     try {
         const dNow = districtForChunk(Math.max(0, chunkIndex - 1));
         const pal = BIOME_INFO[dNow] || BIOME_INFO.roof;
-        const vf = [1, 0.88, 1.12][((chunkIndex % 3) + 3) % 3] || 1;
-        const k = Math.min(1, 1.6 * dt);
-        scene.fogColor.r += (pal.fog[0] * vf - scene.fogColor.r) * k;
-        scene.fogColor.g += (pal.fog[1] * vf - scene.fogColor.g) * k;
-        scene.fogColor.b += (pal.fog[2] * vf - scene.fogColor.b) * k;
-        scene.clearColor.r += (pal.clear[0] * vf - scene.clearColor.r) * k;
-        scene.clearColor.g += (pal.clear[1] * vf - scene.clearColor.g) * k;
-        scene.clearColor.b += (pal.clear[2] * vf - scene.clearColor.b) * k;
-        if (typeof skyMat !== 'undefined' && skyMat && skyMat.emissiveColor) {
-            // Pack sky script (mid-gradient stop) tints the dome per biome; else fall back to fog palette
-            const skyData = gfxBiome(dNow);
-            const stop = (skyData && skyData.SKY && skyData.SKY[4]) || null;
-            if (!skyData) { try { gfxEnsureBiome(dNow); } catch (_) {} }
-            const tr = stop ? 0.3 + stop[1] / 255 * 1.5 : 0.55 + pal.clear[0] * 2.2;
-            const tg = stop ? 0.3 + stop[2] / 255 * 1.5 : 0.55 + pal.clear[1] * 2.2;
-            const tb = stop ? 0.3 + stop[3] / 255 * 1.5 : 0.55 + pal.clear[2] * 2.2;
-            skyMat.emissiveColor.r += (tr - skyMat.emissiveColor.r) * k;
-            skyMat.emissiveColor.g += (tg - skyMat.emissiveColor.g) * k;
-            skyMat.emissiveColor.b += (tb - skyMat.emissiveColor.b) * k;
+        const k = Math.min(1, 2.2 * dt);
+        scene.fogColor.r += (pal.fog[0] - scene.fogColor.r) * k;
+        scene.fogColor.g += (pal.fog[1] - scene.fogColor.g) * k;
+        scene.fogColor.b += (pal.fog[2] - scene.fogColor.b) * k;
+        scene.clearColor.r += (pal.clear[0] - scene.clearColor.r) * k;
+        scene.clearColor.g += (pal.clear[1] - scene.clearColor.g) * k;
+        scene.clearColor.b += (pal.clear[2] - scene.clearColor.b) * k;
+        if (skyMat && skyMat.emissiveColor) {
+            skyMat.emissiveColor.set(0, 0, 0);
         }
     } catch (_) { /* atmosphere never breaks the run */ }
 
@@ -5352,6 +5944,23 @@ function animateRunnerLimbs(timeSec, dt) {
 // =========================================================================
 // 2D MIRROR'S EDGE HUD OVERLAY CANVAS (#nvr-hud-canvas)
 // =========================================================================
+function hudPill(c, x, y, w, h, borderCol = 'rgba(0, 245, 255, 0.35)') {
+    c.save();
+    c.fillStyle = 'rgba(6, 11, 26, 0.68)';
+    c.strokeStyle = borderCol;
+    c.lineWidth = 1.25;
+    if (typeof c.roundRect === 'function') {
+        c.beginPath();
+        c.roundRect(x, y, w, h, 10);
+        c.fill();
+        c.stroke();
+    } else {
+        c.fillRect(x, y, w, h);
+        c.strokeRect(x, y, w, h);
+    }
+    c.restore();
+}
+
 function drawHud() {
     if (!hudCtx || !hudCanvas) return;
     const w = hudCanvas.width;
@@ -5367,9 +5976,9 @@ function drawHud() {
     const vh = h / dpr;
     const cx = vw * 0.5;
     const cy = vh * 0.5;
-    const compact = vw < 560;
+    const compact = vw < 600;
 
-    // Subtle Mirror's Edge peripheral edge tint (Wall-Run red / Focus cyan / Shield emerald)
+    // Subtle Mirror's Edge peripheral edge tint (Wall-Run red / Focus cyan)
     if (player.moveState === 'wallrun') {
         const g = hudCtx.createLinearGradient(player.wallSide < 0 ? 0 : vw, 0, cx, 0);
         g.addColorStop(0, 'rgba(255, 23, 68, 0.28)');
@@ -5384,7 +5993,7 @@ function drawHud() {
         hudCtx.fillRect(0, 0, vw, vh);
     }
 
-    // Damage / slowdown vignette: red pulse while hurt or recently slowed
+    // Damage / slowdown vignette
     const hurt = Math.max(player.animHitFlash || 0, (player.damageSlow || 0) * 0.35, (player.iFrames || 0) * 0.3);
     if (hurt > 0.03 && !reducedMotion) {
         const dg = hudCtx.createRadialGradient(cx, cy, Math.min(vw, vh) * 0.3, cx, cy, Math.max(vw, vh) * 0.75);
@@ -5398,15 +6007,15 @@ function drawHud() {
     const flowIntensity = Math.max(0, (player.flow - 15) / 85);
     if (flowIntensity > 0.05 && !reducedMotion) {
         const t = performance.now() * 0.008;
-        const count = 18;
+        const count = 16;
         hudCtx.lineWidth = 1.4;
         for (let i = 0; i < count; i++) {
             const ang = (i / count) * Math.PI * 2 + Math.sin(t + i) * 0.03;
-            const rInner = Math.min(vw, vh) * (0.36 + ((i * 7 + t * 2) % 10) * 0.015);
+            const rInner = Math.min(vw, vh) * (0.38 + ((i * 7 + t * 2) % 10) * 0.014);
             const rOuter = Math.max(vw, vh) * 0.72;
             hudCtx.strokeStyle = i % 3 === 0
-                ? `rgba(255, 23, 68, ${flowIntensity * 0.35})`
-                : `rgba(220, 248, 255, ${flowIntensity * 0.28})`;
+                ? `rgba(255, 23, 68, ${flowIntensity * 0.32})`
+                : `rgba(220, 248, 255, ${flowIntensity * 0.24})`;
             hudCtx.beginPath();
             hudCtx.moveTo(cx + Math.cos(ang) * rInner, cy + Math.sin(ang) * rInner);
             hudCtx.lineTo(cx + Math.cos(ang) * rOuter, cy + Math.sin(ang) * rOuter);
@@ -5415,10 +6024,10 @@ function drawHud() {
     }
 
     // Iconic Mirror's Edge Center Reticle
-    const retColor = player.focusActive ? '#00f5ff' : (targetLock ? '#ff1744' : player.combatBrace > 0.5 ? '#75f9ff' : 'rgba(255, 255, 255, 0.85)');
+    const retColor = player.focusActive ? '#00f5ff' : (targetLock ? '#ff1744' : player.combatBrace > 0.5 ? '#75f9ff' : 'rgba(255, 255, 255, 0.9)');
     hudCtx.fillStyle = retColor;
     hudCtx.beginPath();
-    hudCtx.arc(cx, cy, targetLock ? 4 : 2.6, 0, Math.PI * 2);
+    hudCtx.arc(cx, cy, targetLock ? 4 : 2.5, 0, Math.PI * 2);
     hudCtx.fill();
     if (targetLock || player.focusActive) {
         hudCtx.strokeStyle = retColor;
@@ -5453,95 +6062,139 @@ function drawHud() {
         hudCtx.fillText('BLAST TOO CLOSE', cx, cy + 30);
     }
 
-    // Top-Left Telemetry: Distance + Flow Bar
-    const pad = compact ? 14 : 24;
+    // Top-Left Telemetry Card (Distance, Flow, Weapon, Lives)
+    const pad = compact ? 10 : 16;
+    const leftW = compact ? 148 : 194;
+    const leftH = compact ? 86 : 98;
+    hudPill(hudCtx, pad, pad, leftW, leftH, 'rgba(0, 245, 255, 0.32)');
+
+    const lx = pad + 11;
     hudCtx.textAlign = 'left';
     hudCtx.fillStyle = '#ffffff';
-    hudCtx.shadowColor = 'rgba(6, 12, 28, 0.85)';
-    hudCtx.shadowBlur = 8;
-    hudCtx.font = `800 ${compact ? 24 : 32}px Orbitron, system-ui, sans-serif`;
-    hudCtx.fillText(`${Math.floor(distance)}m`, pad, pad + 24);
+    hudCtx.font = `800 ${compact ? 22 : 28}px Orbitron, system-ui, sans-serif`;
+    hudCtx.fillText(`${Math.floor(distance)}m`, lx, pad + (compact ? 25 : 30));
+
+    // Lives pips on top-right inside left card
+    const lifeXEnd = pad + leftW - 10;
+    for (let li = 0; li < player.maxLives; li++) {
+        hudCtx.fillStyle = li < player.lives ? '#ff3d63' : 'rgba(255, 255, 255, 0.16)';
+        hudCtx.fillRect(lifeXEnd - (li + 1) * 11, pad + 12, 8, 8);
+    }
 
     // Flow bar
-    const barW = compact ? 120 : 168;
-    hudCtx.shadowBlur = 0;
-    hudCtx.fillStyle = 'rgba(8, 14, 32, 0.76)';
-    hudCtx.fillRect(pad, pad + 34, barW, 8);
-    const flowGrad = hudCtx.createLinearGradient(pad, 0, pad + barW, 0);
+    const barW = leftW - 22;
+    hudCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    hudCtx.fillRect(lx, pad + (compact ? 33 : 39), barW, 6);
+    const flowGrad = hudCtx.createLinearGradient(lx, 0, lx + barW, 0);
     flowGrad.addColorStop(0, '#ff1744');
     flowGrad.addColorStop(1, '#00f5ff');
     hudCtx.fillStyle = flowGrad;
-    hudCtx.fillRect(pad, pad + 34, barW * (player.flow / 100), 8);
+    hudCtx.fillRect(lx, pad + (compact ? 33 : 39), barW * (player.flow / 100), 6);
 
-    hudCtx.font = `700 ${compact ? 11 : 12}px Orbitron, system-ui, sans-serif`;
-    hudCtx.shadowColor = 'rgba(6, 12, 28, 0.9)';
-    hudCtx.shadowBlur = 6;
-    hudCtx.fillStyle = player.flowMult > 1 ? '#00f5ff' : '#f8fafc';
-    hudCtx.fillText(`FLOW x${player.flowMult}`, pad, pad + 58);
-
-    // Top-Right Telemetry: Speed & Focus Slow-Mo Bar
-    hudCtx.textAlign = 'right';
-    hudCtx.fillStyle = '#ffffff';
-    hudCtx.font = `700 ${compact ? 15 : 18}px Orbitron, system-ui, sans-serif`;
-    hudCtx.fillText(`${player.forwardSpeed.toFixed(1)} m/s`, vw - pad, pad + 20);
-
-    const focusW = compact ? 96 : 132;
-    hudCtx.shadowBlur = 0;
-    hudCtx.fillStyle = 'rgba(8, 14, 32, 0.76)';
-    hudCtx.fillRect(vw - pad - focusW, pad + 30, focusW, 7);
-    hudCtx.fillStyle = player.focusActive ? '#ffffff' : '#00f5ff';
-    hudCtx.fillRect(vw - pad - focusW, pad + 30, focusW * (player.focus / 100), 7);
-
-    hudCtx.shadowColor = 'rgba(6, 12, 28, 0.9)';
-    hudCtx.shadowBlur = 6;
-    hudCtx.font = '700 11px Orbitron, system-ui, sans-serif';
-    hudCtx.fillStyle = player.focusActive ? '#00f5ff' : '#f8fafc';
-    hudCtx.fillText(player.focusActive ? 'FOCUS ACTIVE' : 'FOCUS [SHIFT]', vw - pad, pad + 53);
-
-    if (player.shield) {
-        hudCtx.fillStyle = '#10ff88';
-        hudCtx.fillText(`SHIELD ${(player.shieldTimer / 60).toFixed(1)}s`, vw - pad, pad + 70);
-    }
-    hudCtx.shadowBlur = 0;
+    hudCtx.font = `700 ${compact ? 10 : 11}px Orbitron, system-ui, sans-serif`;
+    hudCtx.fillStyle = player.flowMult > 1 ? '#00f5ff' : '#e2e8f0';
+    hudCtx.fillText(`FLOW x${player.flowMult}`, lx, pad + (compact ? 53 : 59));
 
     const weapon = activeWeapon();
     const ammo = Number.isFinite(player.weaponAmmo) ? player.weaponAmmo : '∞';
-    hudCtx.textAlign = 'left';
-    hudCtx.font = '700 11px Orbitron, system-ui, sans-serif';
-    hudCtx.shadowBlur = 6;
     hudCtx.fillStyle = weapon.color;
-    hudCtx.fillText(weapon.name, pad, pad + 79);
-    hudCtx.fillStyle = '#f8fafc';
-    hudCtx.fillText(`${ammo} RDS`, pad, pad + 94);
-    hudCtx.shadowBlur = 0;
+    hudCtx.fillText(`${weapon.name} · ${ammo}`, lx, pad + (compact ? 72 : 80));
 
-    // Floating Parkour Trick Callouts
+    // Top-Center Biome Sector Pill (always visible on wider viewports, compact badge on mobile)
+    const info = BIOME_INFO[routeBiome] || BIOME_INFO.roof;
+    const biomeLabel = compact
+        ? info.name
+        : `${info.name}${currentSubZone ? ' · ' + currentSubZone : ''}`;
+    hudCtx.font = `700 ${compact ? 10 : 11}px Orbitron, system-ui, sans-serif`;
+    const bW = Math.min(vw - 20, hudCtx.measureText(biomeLabel).width + 24);
+    const bY = compact ? pad + leftH + 6 : pad;
+    if (!compact || vw >= 460) {
+        const bX = compact ? pad : cx - bW * 0.5;
+        hudPill(hudCtx, bX, bY, bW, 26, 'rgba(255, 23, 68, 0.42)');
+        hudCtx.textAlign = 'center';
+        hudCtx.fillStyle = '#f8fafc';
+        hudCtx.fillText(biomeLabel, bX + bW * 0.5, bY + 17);
+    }
+
+    // Top-Right Telemetry Card (offset left of #neon-fs-void fullscreen icon so zero overlap)
+    const rightReserve = 48; // clearance for #neon-fs-void button at top-right
+    const rightW = compact ? 124 : 156;
+    const rightH = player.shield || player.lowGravTimer > 0 || player.doubleJumpTimer > 0 ? 78 : 62;
+    const rxBox = vw - pad - rightReserve - rightW;
+    hudPill(hudCtx, rxBox, pad, rightW, rightH, 'rgba(0, 245, 255, 0.32)');
+
+    const rxText = rxBox + rightW - 11;
+    hudCtx.textAlign = 'right';
+    hudCtx.fillStyle = '#ffffff';
+    hudCtx.font = `700 ${compact ? 14 : 17}px Orbitron, system-ui, sans-serif`;
+    hudCtx.fillText(`${player.forwardSpeed.toFixed(1)} m/s`, rxText, pad + 24);
+
+    const focusW = rightW - 22;
+    hudCtx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    hudCtx.fillRect(rxBox + 11, pad + 32, focusW, 6);
+    hudCtx.fillStyle = player.focusActive ? '#ffffff' : '#00f5ff';
+    hudCtx.fillRect(rxBox + 11, pad + 32, focusW * (player.focus / 100), 6);
+
+    hudCtx.font = '700 10px Orbitron, system-ui, sans-serif';
+    hudCtx.fillStyle = player.focusActive ? '#00f5ff' : '#cbd5e1';
+    hudCtx.fillText(player.focusActive ? 'FOCUS ACTIVE' : 'FOCUS [SHIFT]', rxText, pad + 52);
+
+    if (player.shield) {
+        hudCtx.fillStyle = '#10ff88';
+        hudCtx.fillText(`SHIELD ${(player.shieldTimer / 60).toFixed(1)}s`, rxText, pad + 68);
+    } else if (player.lowGravTimer > 0) {
+        hudCtx.fillStyle = '#a78bfa';
+        hudCtx.fillText(`LOW-G ${player.lowGravTimer.toFixed(1)}s`, rxText, pad + 68);
+    } else if (player.doubleJumpTimer > 0) {
+        hudCtx.fillStyle = '#34d399';
+        hudCtx.fillText(`AIR KICK ${player.doubleJumpTimer.toFixed(1)}s`, rxText, pad + 68);
+    }
+
+    // Biome Arrival Banner (top-upper area on start or split, never blocking horizon)
+    if (biomeBannerTimer > 0) {
+        const bAlpha = Math.min(1, biomeBannerTimer / 0.6, (3.2 - biomeBannerTimer + 0.35) / 0.35);
+        hudCtx.save();
+        hudCtx.globalAlpha = Math.max(0, bAlpha);
+        hudCtx.textAlign = 'center';
+        hudCtx.font = `800 ${compact ? 14 : 18}px Orbitron, system-ui, sans-serif`;
+        const bTitle = info.name;
+        const bw = Math.max(200, hudCtx.measureText(bTitle).width + 44);
+        const by = compact ? 116 : 62;
+        hudPill(hudCtx, cx - bw * 0.5, by, bw, 40, 'rgba(0, 245, 255, 0.55)');
+        hudCtx.fillStyle = '#ffffff';
+        hudCtx.fillText(bTitle, cx, by + 20);
+        hudCtx.font = '700 10px Orbitron, system-ui, sans-serif';
+        hudCtx.fillStyle = '#00f5ff';
+        hudCtx.fillText(currentSubZone || 'ENTERING SECTOR', cx, by + 34);
+        hudCtx.restore();
+    }
+
+    // Floating Parkour Trick Callouts — placed cleanly ABOVE the horizon vanishing point
     hudCtx.textAlign = 'center';
+    const baseCalloutY = Math.max(108, cy - Math.max(110, vh * 0.23));
     for (let i = 0; i < callouts.length; i++) {
         const c = callouts[i];
-        const alpha = Math.min(1, c.life / 0.35);
-        const yOff = cy - 68 - i * 28 - (1 - c.life / c.maxLife) * 20;
+        const alpha = Math.min(1, c.life / 0.3);
+        const yOff = baseCalloutY - i * 30 - (1 - c.life / c.maxLife) * 14;
+        const txt = `${c.label}  ${c.bonus}`;
+        hudCtx.save();
         hudCtx.globalAlpha = alpha;
-        hudCtx.font = `800 ${compact ? 14 : 17}px Orbitron, system-ui, sans-serif`;
+        hudCtx.font = `800 ${compact ? 12 : 14}px Orbitron, system-ui, sans-serif`;
+        const tw = hudCtx.measureText(txt).width + 20;
+        hudPill(hudCtx, cx - tw * 0.5, yOff - 16, tw, 24, c.color);
         hudCtx.fillStyle = c.color;
-        hudCtx.shadowColor = 'rgba(0,0,0,0.85)';
-        hudCtx.shadowBlur = 8;
-        hudCtx.fillText(`${c.label}  ${c.bonus}`, cx, yOff);
-        hudCtx.shadowBlur = 0;
+        hudCtx.fillText(txt, cx, yOff);
+        hudCtx.restore();
     }
-    hudCtx.globalAlpha = 1;
 
     // Contextual Beginner Runner's Vision Prompt
     if (currentCue) {
-        hudCtx.font = `700 ${compact ? 12 : 14}px Orbitron, system-ui, sans-serif`;
+        hudCtx.font = `700 ${compact ? 11 : 13}px Orbitron, system-ui, sans-serif`;
         const textW = hudCtx.measureText(currentCue).width + 26;
-        hudCtx.fillStyle = 'rgba(8, 14, 32, 0.78)';
-        hudCtx.strokeStyle = '#ff1744';
-        hudCtx.lineWidth = 1.5;
-        hudCtx.fillRect(cx - textW * 0.5, vh - (compact ? 112 : 68), textW, 30);
-        hudCtx.strokeRect(cx - textW * 0.5, vh - (compact ? 112 : 68), textW, 30);
+        const cueY = vh - (compact ? 112 : 64);
+        hudPill(hudCtx, cx - textW * 0.5, cueY, textW, 30, '#ff1744');
         hudCtx.fillStyle = '#ffffff';
-        hudCtx.fillText(currentCue, cx, vh - (compact ? 92 : 48));
+        hudCtx.fillText(currentCue, cx, cueY + 19);
     }
 
     hudCtx.restore();
@@ -5550,7 +6203,7 @@ function drawHud() {
 // =========================================================================
 // GAME LIFECYCLE (START, PAUSE, RESUME, GAME OVER, LOOP)
 // =========================================================================
-function resetPlayerState() {
+function resetPlayerState(keepCurrentBiome = false) {
     distance = 0;
     bonusScore = 0;
     speed = 4;
@@ -5600,9 +6253,9 @@ function resetPlayerState() {
     player.speedBurst = 0;
     player.shakeTimer = 0;
     player.shakeAmp = 0;
-    // Run starts with 1 life; lifeup pickups raise the cap toward 5
-    player.maxLives = Math.max(1, Math.min(5, maxLives || 1));
-    player.lives = 1;
+    // Run starts with 3 lives (expandable up to 5 via lifeup pickups)
+    player.maxLives = Math.max(3, Math.min(5, maxLives || 3));
+    player.lives = player.maxLives;
     player.iFrames = 0;
     player.damageSlow = 0;
     player.lowGravTimer = 0;
@@ -5634,11 +6287,12 @@ function resetPlayerState() {
     // Persistent gun level carries across runs; each run starts on the pistol
     player.weaponId = 'pistol';
     player.weaponAmmo = Infinity;
-    // Every run starts on the skyline rooftops with no active fork
-    routeBiome = 'roof';
+    // Every run starts in a random biome (preserving the start-screen preview on initial launch)
+    if (!keepCurrentBiome) pickRandomStartBiome();
+    else biomeBannerTimer = 3.2;
     splitActive = null;
     chunksSinceSplit = 0;
-    try { gfxApplyTowerBiome('roof'); } catch (_) {}
+    applyBiomeAtmosphereImmediate(routeBiome);
     priorityEnemy = null;
     touchStrafeHeld = 0;
     lookYaw = 0;
@@ -5648,20 +6302,27 @@ function resetPlayerState() {
     if (typeof rebuildGunVisual === 'function') rebuildGunVisual('pistol');
 
     clearAllChunks();
-    for (const t of skylineTowers) t.mesh.position.z = t.initialZ;
-    for (const a of skyArches) a.mesh.position.z = a.initialZ;
+    resetSpine();
+    for (const t of skylineTowers) {
+        t.mesh.position.z = t.initialZ;
+        t.mesh.position.x = t.side * t.distOut;
+    }
+    for (const a of skyArches) {
+        a.mesh.position.z = a.initialZ;
+        a.mesh.position.x = 0;
+    }
     nextChunkZ = -6;
     currentRoofY = 0;
     chunkIndex = 0;
     maintainWorldChunks(0, false);
 }
 
-function startGame() {
+function startGame(keepCurrentBiome = false) {
     neonClock.reset();
     if (animationId) cancelAnimationFrame(animationId);
     initAudio();
 
-    resetPlayerState();
+    resetPlayerState(keepCurrentBiome === true && gameState === 'start');
     gameState = 'playing';
 
     if (startScreenEl) startScreenEl.classList.add('hidden');
@@ -5712,7 +6373,7 @@ function gameOver() {
 }
 
 function restartGame() {
-    startGame();
+    startGame(false);
 }
 
 function gameLoop(timestamp = performance.now()) {
@@ -5741,6 +6402,9 @@ function startFlythroughLoop() {
 // =========================================================================
 const babylonReady = initBabylon();
 if (babylonReady) {
+    resetSpine();
+    pickRandomStartBiome();
+    applyBiomeAtmosphereImmediate(routeBiome);
     maintainWorldChunks(0, true);
     startFlythroughLoop();
 } else if (hudCtx) {

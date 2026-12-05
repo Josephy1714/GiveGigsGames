@@ -1,8 +1,7 @@
 /* GraveGain2D AAA - 30 announcer.
    2D adaptation: killstreak callouts (DOUBLE KILL … GODLIKE), a combo meter
    that rewards aggression, and a hitmarker X at screen center - gold when a
-   kill lands. 2D has no applyHitToEnemy: combos feed from triggerMeleeSwing
-   (its return value is the hit count), streaks poll the runKills scoreboard
+   kill lands. Combos follow the engine's shared damage events, streaks poll the runKills scoreboard
    truth (covers melee, AoE abilities, and hazard kills alike).
    Exposes AAA.announce(main, sub) for other modules (boss slays). */
 (function () {
@@ -37,6 +36,9 @@
         const comboN = comboEl.querySelector('.aaa-combo-n');
         const comboFill = comboEl.querySelector('.aaa-combo-fill');
 
+        const streakScoreEl = AAA.mk('aaaStreakScore', 'aaa-streak-score', c);
+        streakScoreEl.textContent = '0 SCORE';
+
         const marker = AAA.mk('aaaHitmarker', 'aaa-hitmarker', c);
         marker.innerHTML = '<span></span><span></span><span></span><span></span>';
 
@@ -60,6 +62,7 @@
         let comboTimer = 0;
         let streak = 0;
         let streakTimer = 0;
+        let scoreTimer = 0;
         let lastKills = 0;
         let runArmed = false;
 
@@ -68,9 +71,11 @@
             comboTimer = 0;
             streak = 0;
             streakTimer = 0;
+            scoreTimer = 0;
             lastKills = game.runKills || 0;
             runArmed = true;
             comboEl.classList.remove('on');
+            streakScoreEl.classList.remove('on');
         }
 
         AAA.on('runStart', resetRun);
@@ -80,27 +85,38 @@
             return out;
         });
 
-        // Every melee swing feeds the combo by its confirmed hit count.
-        // (AoE ability kills resolve through runKills and are picked up
-        // by the streak poll below, so no kill goes uncounted.)
-        AAA.wrap(game, 'triggerMeleeSwing', (orig, ...args) => {
-            const out = orig(...args);
-            try {
-                const hits = typeof out === 'number' ? out : 0;
-                if (hits > 0) {
-                    combo += hits;
-                    comboTimer = COMBO_WINDOW;
-                    if (combo > AAA.state.maxCombo) AAA.state.maxCombo = combo;
+        if (game.engine && typeof game.engine.on === 'function') {
+            game.engine.on('combat:damage', (event) => {
+                if (event && event.attacker === game.engine.getState().player && event.target !== game.engine.getState().player && Number(event.finalDamage) > 0) {
                     popMarker(false);
-                    if (combo >= 3) {
-                        comboN.innerHTML = `${combo} <small>HITS</small>`;
-                        comboEl.classList.add('on');
-                    }
-                    AAA.emit('hit', { combo, killed: false });
                 }
-            } catch (e) { console.warn('[AAA] hit juice failed', e); }
-            return out;
-        });
+            });
+            game.engine.on('combat:combo', (event) => {
+                if (!event) return;
+                combo = Math.max(0, Number(event.count) || 0);
+                comboTimer = Math.max(0, Number(event.timer) || 0);
+                if (combo > AAA.state.maxCombo) AAA.state.maxCombo = combo;
+                if (combo >= 3) {
+                    const bonus = Math.max(0, Math.round(((Number(event.multiplier) || 1) - 1) * 100));
+                    comboN.innerHTML = `${combo} <small>HITS · +${bonus}% DMG</small>`;
+                    comboEl.classList.add('on');
+                } else {
+                    comboEl.classList.remove('on');
+                }
+                AAA.emit('hit', { combo, multiplier: Number(event.multiplier) || 1, killed: false });
+            });
+            game.engine.on('combat:streak', (event) => {
+                if (!event) return;
+                scoreTimer = Math.max(0, Number(event.timer) || 0);
+                if (Number(event.count) > 0) {
+                    const multiplier = Math.max(1, Number(event.multiplier) || 1);
+                    streakScoreEl.textContent = `${Math.max(0, Number(event.totalScore) || 0).toLocaleString()} SCORE · ×${multiplier} STREAK`;
+                    streakScoreEl.classList.add('on');
+                } else {
+                    streakScoreEl.classList.remove('on');
+                }
+            });
+        }
 
         AAA.onTick((dt, game) => {
             if (!runArmed || !game.player || game.player.isDead) return;
@@ -117,6 +133,10 @@
                 streakTimer -= dt;
                 if (streakTimer <= 0) streak = 0;
             }
+            if (scoreTimer > 0) {
+                scoreTimer -= dt;
+                if (scoreTimer <= 0) streakScoreEl.classList.remove('on');
+            }
 
             // Kills are the scoreboard truth: poll the counter.
             const kills = game.runKills || 0;
@@ -132,7 +152,7 @@
                     const tier = STREAKS.find((s) => streak >= s.n && streak - 1 < s.n) ||
                         (streak > 8 ? STREAKS[0] : null);
                     if (tier && streak === tier.n) {
-                        AAA.announce(tier.main, tier.sub);
+                        AAA.announce(tier.main, `${tier.sub} · ×${Math.min(5, streak)} SCORE`);
                         AAA.emit('streak', { n: streak, main: tier.main });
                     } else {
                         AAA.emit('streak', { n: streak, main: null });

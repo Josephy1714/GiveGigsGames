@@ -20,7 +20,7 @@
         parSeconds: 660,
         requisition: { bonusHp: 90, dmgMult: 1.3 },
         bossHpMult: 1.15,
-        secondaryObjective: { id: 'vent_sealer', desc: 'Seal 4 ruptured toxic vents during the assault', count: 4 },
+        secondaryObjective: { id: 'vent_sealer', desc: 'Seal 4 ruptured toxic vents during the assault', count: 4, rewardGold: 200, rewardXp: 150 },
         introTitlecard: { title: 'MISSION 6 - THE ALCHEMICAL CATACOMBS', subtitle: 'President Good’s Legacy' },
         minimapTheme: '#a3e635',
         enemyDensityMult: 1.15,

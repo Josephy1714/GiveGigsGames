@@ -189,6 +189,10 @@ body{overscroll-behavior-y:none}
 .nvr-stat-line{color:#e2e8f0;font-size:.9rem;font-weight:600;margin:4px 0}
 .nvr-touch-hint{margin-top:6px!important;color:#94a3b8!important;font-size:.8em!important}
 .nvr-btn-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.nvr-biome-row{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;margin:4px 0 12px}
+.nvr-biome-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:rgba(0,245,255,.12);border:1px solid rgba(0,245,255,.45);color:#e0f7ff;font-family:'Orbitron',system-ui,sans-serif;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.nvr-reroll-btn{padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.26);color:#f8fafc;font-family:'Orbitron',system-ui,sans-serif;font-size:.66rem;font-weight:700;letter-spacing:.06em;cursor:pointer;transition:background .15s ease,transform .15s ease}
+.nvr-reroll-btn:hover{background:rgba(0,245,255,.2);border-color:rgba(0,245,255,.6);transform:translateY(-1px)}
 #TEMPLATE-4weird-start-btn,#TEMPLATE-4weird-play-again-btn,#TEMPLATE-4weird-resume-btn{background:linear-gradient(135deg,#ff1744,#00d4ff)!important;border:1px solid rgba(255,255,255,.45)!important;box-shadow:0 0 24px rgba(255,23,68,.38),0 0 22px rgba(0,212,255,.28)!important}
 
 /* Coarse-pointer parkour touch controls: strafe left/right on left, jump/slide on right */

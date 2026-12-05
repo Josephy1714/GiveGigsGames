@@ -103,6 +103,9 @@
             this.dodgeVx = 0;
             this.dodgeVy = 0;
             this.dodgeRequested = false;
+            this.arrowDodge = null;
+            this.arrowDodgeTimer = 0;
+            this.jumpCutArmed = false;
             this.parryWindow = 0;
 
             this.maxPotions = 5 + (perm.maxPotionsBonus || 0);
@@ -297,6 +300,10 @@
             this.isSliding = this.slideTimer > 0;
             this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
             this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
+            if (this.arrowDodge) {
+                this.arrowDodgeTimer = Math.max(0, (this.arrowDodgeTimer || 0) - dt);
+                if (this.arrowDodgeTimer === 0) this.arrowDodge = null;
+            }
             let currentSpeed = this.speed * 1.25 * (window.GraveGainGame?.foodEffect?.('moveSpeed', 1) || 1);
             if (this.hasPerk('swift')) currentSpeed *= 1.25;
             if (this.medMistTimer > 0) currentSpeed *= 1.15;
@@ -318,14 +325,26 @@
             const dedicatedDodge = this.dodgeRequested;
             const shiftDodge = shiftHeld && !this.shiftHeld && !touchSprint && (Math.abs(moveX) > 0.05 || moveZ > 0.05);
             this.dodgeRequested = false;
+            // Arrow-key dodge: a fresh arrow tap steers this dodge along the
+            // tapped arrow, even if the held movement keys point elsewhere.
+            let dodgeMoveX = moveX;
+            let dodgeMoveZ = moveZ;
+            if (this.arrowDodge) {
+                dodgeMoveX = this.arrowDodge.x;
+                dodgeMoveZ = this.arrowDodge.z;
+            }
             if ((dedicatedDodge || shiftDodge) &&
                 this.grounded && !this.crouching && !this.isBlocking && this.dodgeCooldown === 0) {
                 this.dodgeTimer = 0.16;
                 this.dodgeCooldown = 0.45 * (this.dodgeCooldownMult || 1);
+                this.arrowDodge = null;
                 const dodgeSpeed = currentSpeed * 2.6;
-                const directionLength = Math.hypot(directionX, directionY);
-                this.dodgeVx = moveLen > 0.05 ? directionX * dodgeSpeed / directionLength : -sinYaw * dodgeSpeed;
-                this.dodgeVy = moveLen > 0.05 ? directionY * dodgeSpeed / directionLength : -cosYaw * dodgeSpeed;
+                const dodgeLen = Math.hypot(dodgeMoveX, dodgeMoveZ);
+                const dirX = (dodgeMoveX * cosYaw + dodgeMoveZ * sinYaw) / Math.max(1, dodgeLen);
+                const dirY = (-dodgeMoveX * sinYaw + dodgeMoveZ * cosYaw) / Math.max(1, dodgeLen);
+                const directionLength = Math.hypot(dirX, dirY);
+                this.dodgeVx = dodgeLen > 0.05 ? dirX * dodgeSpeed / directionLength : -sinYaw * dodgeSpeed;
+                this.dodgeVy = dodgeLen > 0.05 ? dirY * dodgeSpeed / directionLength : -cosYaw * dodgeSpeed;
                 if (this.hasPermanentPerk('e_feather')) {
                     this.dodgeCritTimer = 2.0;
                 }
@@ -491,11 +510,19 @@
                 this.slideHopTimer = 0;
                 this.slideTimer = 0;
                 this.isSliding = false;
-                // A high, floaty jump supports the expanded multi-level rooms.
-                this.platVy = 520 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                // Snappy readable arc: tap for a hop, hold for the full rise.
+                this.platVy = 370 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                this.jumpCutArmed = true;
                 this.grounded = false;
                 this.doubleJumpsLeft = (this.race === Race.DWARF ? 1 : 0) + (this.extraDoubleJumps || 0);
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.4);
+            }
+            // Variable jump height: releasing Space on the way up cuts the rise.
+            if (this.grounded) {
+                this.jumpCutArmed = false;
+            } else if (this.jumpCutArmed && !input.keys['Space'] && this.platVy > 130 && !this.jetting && (this.dropThroughTimer || 0) <= 0) {
+                this.platVy *= 0.45;
+                this.jumpCutArmed = false;
             }
 
             // Titanfall 2-style Wall Running: momentum in, momentum out.
@@ -578,7 +605,8 @@
                         this.wallRunSide = 0;
                         this.wallRunTimer = 0;
                         this.wallRunCooldown = 0.25;
-                        this.platVy = 500 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                        this.platVy = 370 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                        this.jumpCutArmed = true;
                         // Wallkick: keep tangential speed, punch off the wall
                         // along +n (the wall->player normal). Flag the frame
                         // so air-steer below preserves the kick velocity.
@@ -599,7 +627,8 @@
                 this.wallRunTimer = 0;
                 if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
                 this.jumpBuffer = 0;
-                this.platVy = 420 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                this.platVy = 330 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                this.jumpCutArmed = true;
                 this.doubleJumpsLeft--;
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.7);
             } else if (input.keys['Space'] && !this.grounded && this.dropThroughTimer <= 0 && this.race === Race.HUMAN && this.stamina > 5) {

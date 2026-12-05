@@ -120,7 +120,7 @@
             this.scene.background = new THREE.Color(0x04030a);
             this.scene.fog = new THREE.FogExp2(0x04030a, 0.0035);
 
-            this.camera3d = new THREE.PerspectiveCamera(68, (this.container.clientWidth || 1000) / (this.container.clientHeight || 600), 2, 900);
+            this.camera3d = new THREE.PerspectiveCamera(68, (this.container.clientWidth || 1000) / (this.container.clientHeight || 600), 2, 1200);
 
             // Enhanced 3D Atmospheric Lighting
             this.ambientLight = new THREE.AmbientLight(0x2d1f4d, 0.65);
@@ -579,6 +579,8 @@
             window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
             this.exitPortal = null;
+            this.exitStairs = null;
+            this.stairsSeal = null;
             this.lockedExitMarker = null;
 
             this.animatedRoomProps = [];
@@ -648,6 +650,8 @@
             } catch (_) { /* offline/file:// without shared missions: classic crypt */ }
             this.dungeon = this.generator.generate(this.floorIndex, missionTheme);
             this.dungeonTheme = this.dungeon.theme;
+            this.currentBiome = this.dungeon.theme;
+            this.currentBiomeLabel = (DungeonGenerator.getThemeConfig ? DungeonGenerator.getThemeConfig(this.currentBiome).label : this.currentBiome);
             // Havok terrace slabs for this floor's heights.
             try {
                 if (window.GraveGainHavok && typeof window.GraveGainHavok.buildLevel === 'function') {
@@ -689,8 +693,12 @@
             this.player.vy = 0;
             try {
                 const PC = window.GraveGainPhysicsController;
-                this.player.gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0;
+                this.player.gy = (PC && PC.supportHeightAt)
+                    ? PC.supportHeightAt(this.dungeon, this.player.x, this.player.y, this.player.radius)
+                    : ((PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0);
                 this.player.yElevation = this.player.gy || 0;
+                this.player.grounded = true;
+                this.player.platVy = 0;
                 let fx = 0, fz = -1;
                 if (PC && PC.stepReachable) {
                     let best = -1, ba = 0;
@@ -728,14 +736,51 @@
             } catch (_) {}
 
             const stepH = (this.dungeon && this.dungeon.stepH) || 24;
-            const wallGeo = new THREE.BoxGeometry(48, 96, 48);
-            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.85 });
+            const defaultCeil = (this.dungeon && this.dungeon.defaultCeiling) || 144;
+            const gs = this.dungeon.gridSize;
+            const biomes = (this.dungeon.biomes && this.dungeon.biomes.length)
+                ? this.dungeon.biomes
+                : [this.dungeon.theme || 'stone_crypt'];
+            const biomeCount = biomes.length;
+            const biomeMap = this.dungeon.biomeMap;
+            const tileBiomeIdx = (x, y) => {
+                if (!biomeMap || x < 0 || y < 0 || x >= gs || y >= gs) return 0;
+                return Math.min(biomeCount - 1, biomeMap[y * gs + x] || 0);
+            };
+            const tileH = (x, y) => {
+                if (x < 0 || y < 0 || x >= gs || y >= gs) return 0;
+                return (this.dungeon.heights ? (this.dungeon.heights[y * gs + x] || 0) : 0) * stepH;
+            };
+            const tileCeil = (x, y) => {
+                if (x < 0 || y < 0 || x >= gs || y >= gs) return defaultCeil;
+                if (this.dungeon.ceilings) {
+                    const c = this.dungeon.ceilings[y * gs + x];
+                    if (c > 0) return c;
+                }
+                return tileH(x, y) + defaultCeil;
+            };
+            const wallBaseAt = (x, y) => {
+                // Walls span from lowest adjacent open floor (-8) to highest adjacent open ceiling (+8)
+                // across all 8 neighbors so diagonal corners and tall vaulted rooms seal cleanly.
+                let lo = Infinity, hiCeil = -Infinity;
+                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+                for (const [dx, dy] of nb) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                    if (this.dungeon.grid[nx][ny] === 1) continue;
+                    const h = tileH(nx, ny);
+                    const c = tileCeil(nx, ny);
+                    if (h < lo) lo = h;
+                    if (c > hiCeil) hiCeil = c;
+                }
+                if (lo === Infinity) return null;
+                return { base: lo - 8, top: Math.max(lo + defaultCeil, hiCeil) + 8 };
+            };
 
+            const wallGeo = new THREE.BoxGeometry(48, 1, 48);
             const floorGeo = new THREE.PlaneGeometry(48, 48);
-            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.9 });
-
             const ceilGeo = new THREE.PlaneGeometry(48, 48);
-            const ceilMat = new THREE.MeshStandardMaterial({ map: this.textures.ceiling, roughness: 0.95 });
+            const riserGeo = new THREE.BoxGeometry(48, 1, 4);
 
             const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.75, roughness: 0.1 });
             const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.7, roughness: 0.2 });
@@ -744,26 +789,49 @@
                 { mat: poisonMat, base: 0.7, amp: 0.12, speed: 1.1, phase: 2.1 }
             ];
 
-            // Per-theme floor/wall tint (multiplied over the base stone maps).
-            try {
-                if (ProceduralTextures.themeTint && this.dungeon.theme) {
-                    const tint = ProceduralTextures.themeTint(this.dungeon.theme);
-                    if (tint) { wallMat.color.setHex(tint.wall); floorMat.color.setHex(tint.floor); }
+            const biomeMats = biomes.map((bName) => {
+                const tex = (ProceduralTextures.texturesForBiome)
+                    ? ProceduralTextures.texturesForBiome(bName, this.textures)
+                    : { wall: this.textures.wall, floor: this.textures.floor, ceiling: this.textures.ceiling, tint: ProceduralTextures.themeTint?.(bName) };
+                const wallMat = new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.85 });
+                const floorMat = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.9 });
+                const ceilMat = new THREE.MeshStandardMaterial({ map: tex.ceiling, roughness: 0.95 });
+                if (tex.tint) {
+                    wallMat.color.setHex(tex.tint.wall);
+                    floorMat.color.setHex(tex.tint.floor);
                 }
-            } catch (_) {}
+                return { wallMat, floorMat, ceilMat };
+            });
 
-            // Instanced tile layer: one draw call per material instead of one
-            // Mesh per tile (a 70x70 grid created thousands of meshes before).
-            // frustumCulled is off because a single instanced mesh spans the
-            // whole dungeon and r128 cannot compute its bounds reliably.
-            let wallCount = 0, openCount = 0, waterCount = 0, poisonCount = 0;
+            // Count per-biome instances + exposed walls + soffits + hazards
+            const wallCounts = Array(biomeCount).fill(0);
+            const openCounts = Array(biomeCount).fill(0);
+            const soffitCounts = Array(biomeCount).fill(0);
+            const wallSpans = new Array(gs * gs);
+            let totalOpen = 0, waterCount = 0, poisonCount = 0;
             const hazardCodes = {};
-            for (let x = 0; x < this.dungeon.gridSize; x++) {
-                for (let y = 0; y < this.dungeon.gridSize; y++) {
+            const dirs4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+            for (let x = 0; x < gs; x++) {
+                for (let y = 0; y < gs; y++) {
                     const tile = this.dungeon.grid[x][y];
-                    if (tile === 1) wallCount++;
-                    else {
-                        openCount++;
+                    const bi = tileBiomeIdx(x, y);
+                    if (tile === 1) {
+                        const span = wallBaseAt(x, y);
+                        if (span) {
+                            wallSpans[y * gs + x] = span;
+                            wallCounts[bi]++;
+                        }
+                    } else {
+                        totalOpen++;
+                        openCounts[bi]++;
+                        const myCeil = tileCeil(x, y);
+                        for (let d = 0; d < 4; d++) {
+                            const nx = x + dirs4[d][0], ny = y + dirs4[d][1];
+                            if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                            if (this.dungeon.grid[nx][ny] !== 1 && tileCeil(nx, ny) > myCeil) {
+                                soffitCounts[bi]++;
+                            }
+                        }
                         if (tile === 2) waterCount++;
                         else if (tile === 3) poisonCount++;
                         else if (tile >= 4) hazardCodes[tile] = (hazardCodes[tile] || 0) + 1;
@@ -771,22 +839,43 @@
                 }
             }
 
-            const wallInst = wallCount > 0 ? new THREE.InstancedMesh(wallGeo, wallMat, wallCount) : null;
-            const floorInst = openCount > 0 ? new THREE.InstancedMesh(floorGeo, floorMat, openCount) : null;
-            const ceilInst = openCount > 0 ? new THREE.InstancedMesh(ceilGeo, ceilMat, openCount) : null;
-            const riserGeo = new THREE.BoxGeometry(48, stepH, 2.5);
+            const wallInsts = wallCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(wallGeo, biomeMats[bi].wallMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+            const floorInsts = openCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(floorGeo, biomeMats[bi].floorMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+            const ceilInsts = openCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(ceilGeo, biomeMats[bi].ceilMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+            const soffitInsts = soffitCounts.map((cnt, bi) => {
+                if (cnt <= 0) return null;
+                const inst = new THREE.InstancedMesh(riserGeo, biomeMats[bi].wallMat, cnt);
+                inst.frustumCulled = false;
+                return inst;
+            });
+
             const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
-            const riserInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, openCount * 4) : null;
+            const riserInst = totalOpen > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, totalOpen * 4) : null;
             if (riserInst) {
                 riserInst.frustumCulled = false;
                 riserInst.count = 0;
                 this.scene.add(riserInst);
                 this.mapMeshes.push(riserInst);
             }
-            // Wall baseboards: brass-dark skirting where walls meet floors.
+            const totalWallFaces = wallCounts.reduce((a, b) => a + b, 0);
             const baseGeo = new THREE.BoxGeometry(48, 7, 2);
             const baseMat = new THREE.MeshStandardMaterial({ color: 0x3a332c, metalness: 0.35, roughness: 0.6 });
-            const baseInst = wallCount > 0 ? new THREE.InstancedMesh(baseGeo, baseMat, wallCount * 4) : null;
+            const baseInst = totalWallFaces > 0 ? new THREE.InstancedMesh(baseGeo, baseMat, totalWallFaces * 4) : null;
             if (baseInst) {
                 baseInst.frustumCulled = false;
                 baseInst.count = 0;
@@ -795,8 +884,6 @@
             }
             const waterInst = waterCount > 0 ? new THREE.InstancedMesh(floorGeo, waterMat, waterCount) : null;
             const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(floorGeo, poisonMat, poisonCount) : null;
-            // Extended theme hazard overlays (tiles 4-9), colored from the
-            // generator's hazardLegend export; emissive for lava/crystal/sparkite.
             const hazardLegend = this.dungeon.hazardLegend || {};
             const hazardInsts = [];
             this.animOverlayMats = [];
@@ -816,58 +903,40 @@
                 inst.frustumCulled = false;
                 hazardInsts.push({ code, inst, i: 0 });
             });
-            [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
+            [waterInst, poisonInst].forEach(inst => {
                 if (inst) inst.frustumCulled = false;
             });
 
             const dummy = new THREE.Object3D();
-            const tileH = (x, y) => {
-                if (x < 0 || y < 0 || x >= this.dungeon.gridSize || y >= this.dungeon.gridSize) return 0;
-                return (this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0) * stepH;
-            };
-            const wallBaseAt = (x, y) => {
-                // Walls span from the lowest adjacent open floor to the
-                // highest adjacent open floor + full wall height.
-                let lo = Infinity, hi = -Infinity;
-                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-                for (const [dx, dy] of nb) {
-                    const nx = x + dx, ny = y + dy;
-                    if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
-                    const t = this.dungeon.grid[nx][ny];
-                    if (t === 1) continue;
-                    const h = tileH(nx, ny);
-                    if (h < lo) lo = h;
-                    if (h > hi) hi = h;
-                }
-                if (lo === Infinity) { lo = 0; hi = 0; }
-                return { base: lo, top: hi + 96 };
-            };
-            let wi = 0, oi = 0, wai = 0, poi = 0, rii = 0, bii = 0;
-            // Stair risers: dark step faces where the floor rises exactly one level.
-            // Box is wide in X / thin in Z, so E/W faces rotate 90 degrees.
+            const wi = Array(biomeCount).fill(0);
+            const oi = Array(biomeCount).fill(0);
+            const si = Array(biomeCount).fill(0);
+            let wai = 0, poi = 0, rii = 0, bii = 0;
             const riserDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
-            for (let x = 0; x < this.dungeon.gridSize; x++) {
-                for (let y = 0; y < this.dungeon.gridSize; y++) {
+            for (let x = 0; x < gs; x++) {
+                for (let y = 0; y < gs; y++) {
                     const tile = this.dungeon.grid[x][y];
+                    const bi = tileBiomeIdx(x, y);
                     const tx = x * 48 + 24;
                     const ty = y * 48 + 24;
                     const gh = tileH(x, y);
 
                     if (tile === 1) {
-                        const span = wallBaseAt(x, y);
-                        dummy.position.set(tx, span.base + (span.top - span.base) / 2, ty);
-                        dummy.scale.set(1, (span.top - span.base) / 96, 1);
+                        const span = wallSpans[y * gs + x];
+                        if (!span || !wallInsts[bi]) continue;
+                        const spanH = Math.max(1, span.top - span.base);
+                        dummy.position.set(tx, span.base + spanH / 2, ty);
+                        dummy.scale.set(1, spanH, 1);
                         dummy.rotation.set(0, 0, 0);
                         dummy.updateMatrix();
                         dummy.scale.set(1, 1, 1);
-                        wallInst.setMatrixAt(wi++, dummy.matrix);
-                        // Baseboards on every face touching an open floor.
+                        wallInsts[bi].setMatrixAt(wi[bi]++, dummy.matrix);
                         if (baseInst) {
                             const bDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
-                            for (let bd = 0; bd < 4 && bii < wallCount * 4; bd++) {
+                            for (let bd = 0; bd < 4 && bii < totalWallFaces * 4; bd++) {
                                 const nx = x + bDirs[bd][0];
                                 const ny = y + bDirs[bd][1];
-                                if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                                if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
                                 if (this.dungeon.grid[nx][ny] === 1) continue;
                                 dummy.position.set(tx + bDirs[bd][0] * 23, tileH(nx, ny) + 3.5, ty + bDirs[bd][1] * 23);
                                 dummy.rotation.set(0, bDirs[bd][2], 0);
@@ -880,41 +949,57 @@
                         // Floor
                         dummy.position.set(tx, gh, ty);
                         dummy.rotation.set(-Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
-                        floorInst.setMatrixAt(oi, dummy.matrix);
+                        if (floorInsts[bi]) floorInsts[bi].setMatrixAt(oi[bi], dummy.matrix);
 
-                        // Ceiling
-                        dummy.position.set(tx, gh + 96, ty);
+                        // Per-tile tall/varied Ceiling
+                        const ch = tileCeil(x, y);
+                        dummy.position.set(tx, ch, ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
-                        ceilInst.setMatrixAt(oi++, dummy.matrix);
+                        if (ceilInsts[bi]) ceilInsts[bi].setMatrixAt(oi[bi], dummy.matrix);
+                        oi[bi]++;
 
-                        // Stair risers on edges climbing exactly one level
-                        if (riserInst) {
-                            for (let rd = 0; rd < 4; rd++) {
-                                const nx = x + riserDirs[rd][0];
-                                const ny = y + riserDirs[rd][1];
-                                if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
-                                const nt = this.dungeon.grid[nx][ny];
-                                if (nt === 1) continue;
-                                if (tileH(nx, ny) === gh + stepH && rii < openCount * 4) {
-                                    dummy.position.set(tx + riserDirs[rd][0] * 22.75, gh + stepH / 2, ty + riserDirs[rd][1] * 22.75);
-                                    dummy.rotation.set(0, riserDirs[rd][2], 0);
-                                    dummy.scale.set(1, 1, 1);
-                                    dummy.updateMatrix();
-                                    riserInst.setMatrixAt(rii++, dummy.matrix);
-                                }
+                        // Stair risers on EVERY upward height change + soffit bulkheads on ceiling jumps
+                        for (let rd = 0; rd < 4; rd++) {
+                            const nx = x + riserDirs[rd][0];
+                            const ny = y + riserDirs[rd][1];
+                            if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                            if (this.dungeon.grid[nx][ny] === 1) continue;
+                            const nh = tileH(nx, ny);
+                            if (riserInst && nh > gh && rii < totalOpen * 4) {
+                                const dh = nh - gh;
+                                dummy.position.set(tx + riserDirs[rd][0] * 22.5, gh + dh / 2, ty + riserDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, riserDirs[rd][2], 0);
+                                dummy.scale.set(1, dh + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                riserInst.setMatrixAt(rii++, dummy.matrix);
+                            }
+                            const nCeil = tileCeil(nx, ny);
+                            if (soffitInsts[bi] && nCeil > ch && si[bi] < soffitCounts[bi]) {
+                                const dCeil = nCeil - ch;
+                                dummy.position.set(tx + riserDirs[rd][0] * 22.5, ch + dCeil / 2, ty + riserDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, riserDirs[rd][2], 0);
+                                dummy.scale.set(1, dCeil + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                soffitInsts[bi].setMatrixAt(si[bi]++, dummy.matrix);
                             }
                         }
 
-                        if (tile === 2) {
+                        if (tile === 2 && waterInst) {
                             dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
+                            dummy.scale.set(1, 1, 1);
                             dummy.updateMatrix();
                             waterInst.setMatrixAt(wai++, dummy.matrix);
-                        } else if (tile === 3) {
+                        } else if (tile === 3 && poisonInst) {
                             dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
+                            dummy.scale.set(1, 1, 1);
                             dummy.updateMatrix();
                             poisonInst.setMatrixAt(poi++, dummy.matrix);
                         } else if (tile >= 4) {
@@ -922,6 +1007,7 @@
                                 if (hazardInsts[hi].code === tile) {
                                     dummy.position.set(tx, gh + 0.4, ty);
                                     dummy.rotation.set(-Math.PI / 2, 0, 0);
+                                    dummy.scale.set(1, 1, 1);
                                     dummy.updateMatrix();
                                     hazardInsts[hi].inst.setMatrixAt(hazardInsts[hi].i++, dummy.matrix);
                                     break;
@@ -933,6 +1019,7 @@
             }
             if (riserInst) {
                 riserInst.count = rii;
+                riserInst.userData.babylonStaticTiles = true;
                 riserInst.instanceMatrix.needsUpdate = true;
             }
             if (baseInst) {
@@ -942,13 +1029,18 @@
                 this.scene.add(baseInst);
                 this.mapMeshes.push(baseInst);
             }
-            [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
+            const addInst = (inst) => {
                 if (!inst) return;
                 inst.userData.babylonStaticTiles = !inst.material.transparent;
                 inst.instanceMatrix.needsUpdate = true;
                 this.scene.add(inst);
                 this.mapMeshes.push(inst);
-            });
+            };
+            wallInsts.forEach(addInst);
+            floorInsts.forEach(addInst);
+            ceilInsts.forEach(addInst);
+            soffitInsts.forEach(addInst);
+            [waterInst, poisonInst].forEach(addInst);
             hazardInsts.forEach(h => {
                 h.inst.instanceMatrix.needsUpdate = true;
                 this.scene.add(h.inst);
@@ -956,20 +1048,17 @@
             });
 
             // Ground-plane grid + ceiling vignette (skipped on potato).
-            // GridHelper is one draw call; it gives the flagstones scale at
-            // distance. The ceiling gets a dark multiply so corridors fall
-            // off overhead even where fog is thin.
             try {
                 const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
                 if (presetName !== 'potato' && presetName !== 'low') {
-                    const span = this.dungeon.gridSize * 48;
-                    const grid = new THREE.GridHelper(span, this.dungeon.gridSize * 2, 0x334155, 0x1e293b);
+                    const span = gs * 48;
+                    const grid = new THREE.GridHelper(span, gs * 2, 0x334155, 0x1e293b);
                     grid.position.set(span / 2, 0.6, span / 2);
                     grid.material.transparent = true;
                     grid.material.opacity = 0.18;
                     this.scene.add(grid);
                     this.mapMeshes.push(grid);
-                    try { ceilMat.color.setHex(0x9a9ab0); } catch (_) {}
+                    biomeMats.forEach(bm => { try { bm.ceilMat.color.setHex(0x9a9ab0); } catch (_) {} });
                 }
             } catch (_) { /* garnish only */ }
 
@@ -994,13 +1083,15 @@
                 const propRooms = (this.dungeon.rooms || []).filter((room) => room && room.type !== 'spawn' && room.type !== 'boss');
                 if (propModels.length && propRooms.length) {
                     propRooms.forEach((room, index) => {
-                        const entry = window.LevelDecor?.roomProp(propModels, room, this.dungeon.theme, index)
+                        const roomBiome = room.biome || this.dungeon.theme;
+                        const entry = window.LevelDecor?.roomProp(propModels, room, roomBiome, index)
                             || propModels[index % propModels.length];
                         try {
                             const model = entry.build(THREE);
                             if (!model) return;
                             const tx = Math.min(this.dungeon.gridSize - 1, room.x + 2 + (index % 2));
                             const ty = Math.min(this.dungeon.gridSize - 1, room.y + 2 + (Math.floor(index / 2) % 2));
+                            if (this.dungeon.grid[tx]?.[ty] === 1) return;
                             model.position.set(tx * 48 + 24, 0, ty * 48 + 24);
                             model.scale.setScalar(10);
                             this.scene.add(model);
@@ -1065,13 +1156,14 @@
                 const torchX = room.cx * 48 + 24;
                 const torchZ = room.y * 48 + 4;
                 const torchY = 36 + (room.level || 0) * stepH;
-                // Per-theme torchlight: each dungeon family gets its own fire.
+                // Per-room biome torchlight: each biome wing gets its own fire.
+                const roomBiome = room.biome || this.dungeon.theme;
                 const torchPalette = {
                     metallic_ship: 0xbcd7ff, elven_grove: 0xd9f99d, dwarven_vault: 0xffb84d,
                     orc_wastes: 0xff5a2b, toxic_catacombs: 0x9dff57, stone_crypt: 0xc4b5fd,
                     citadel_darkness: 0x8b5cf6
                 };
-                const torchColor = torchPalette[this.dungeon.theme] || 0xff9922;
+                const torchColor = torchPalette[roomBiome] || 0xff9922;
                 const lightBudget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
                 let torchLight = null;
                 if (roomIdx < lightBudget) {
@@ -1206,8 +1298,12 @@
                 const spawnProp = (type, ox, oz) => {
                     const px = Math.max(24, Math.min(room.x * 48 + 24 + ox, (room.x + room.w) * 48 - 24));
                     const pz = Math.max(24, Math.min(room.y * 48 + 24 + oz, (room.y + room.h) * 48 - 24));
+                    const ptx = Math.floor(px / 48), ptz = Math.floor(pz / 48);
+                    if (this.dungeon.grid[ptx]?.[ptz] === 1) return;
+                    const PC = window.GraveGainPhysicsController;
+                    const propY = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, px, pz) : ((room.level || 0) * stepH);
                     const prop = new DungeonProp(px, pz, type);
-                    prop.group3d.position.y = (room.level || 0) * stepH;
+                    prop.group3d.position.y = propY;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
                     // Barrels roll on real rigid bodies (pushable, explosive).
@@ -1244,47 +1340,130 @@
                 if (room.type === 'treasury') {
                     const cx = room.cx * 48 + 24;
                     const cz = room.cy * 48 + 24;
+                    const PC = window.GraveGainPhysicsController;
+                    const chestY = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, cx, cz) : ((room.level || 0) * stepH);
                     const chest = new DungeonProp(cx, cz, 'chest');
-                    chest.group3d.position.y = (room.level || 0) * stepH;
+                    chest.group3d.position.y = chestY;
                     this.scene.add(chest.group3d);
                     this.props.push(chest);
                 }
 
-                // Spawn enemies: per-theme mob pool (names route through the
-                // enemy variant visuals); legacy random table as fallback.
+                // Spawn enemies: per-biome mob pool so each wing feels distinct.
                 const mobCount = room.type === 'graveyard' ? 4 : 2;
                 const spawnPoints = window.LevelDecor.enemySpawnPoints(this.dungeon, room, mobCount, this.props);
-                const roster = window.LevelDecor.roomEnemyRoster(EnemyEntity.mobsForTheme?.(this.dungeon.theme), spawnPoints.length);
+                const roster = window.LevelDecor.roomEnemyRoster(EnemyEntity.mobsForTheme?.(roomBiome), spawnPoints.length);
                 for (const [index, { x: ex, y: ey }] of spawnPoints.entries()) {
                     this.spawnMobAt(ex, ey, diffScale, difficulty, roster[index]);
                 }
             });
 
-            // Safespace exit portal
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-            if (safespace) {
-                const sx = safespace.cx * 48 + 24;
-                const sy = safespace.cy * 48 + 24;
-                const elevation = (safespace.level || 0) * stepH;
-                const arch = window.LevelDecor?.buildExitPortal(sx, elevation, sy, this.dungeon.rooms[0]);
-                if (arch) {
-                    this.scene.add(arch);
-                    this.mapMeshes.push(arch);
+            // 3D Descending Stairwell (objective: find the stairs downwards)
+            const stairsRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+            if (stairsRoom) {
+                const sx = (this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (stairsRoom.cx * 48 + 24));
+                const sy = (this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (stairsRoom.cy * 48 + 24));
+                const PC = window.GraveGainPhysicsController;
+                const elevation = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, sx, sy) : ((stairsRoom.level || 0) * stepH);
+                const stairsGroup = this.buildDownwardStairs(sx, elevation, sy, stairsRoom, Boolean(this.activeBoss?.hp > 0));
+                if (stairsGroup) {
+                    this.scene.add(stairsGroup);
+                    this.mapMeshes.push(stairsGroup);
                 }
-                const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                this.lockedExitMarker = ProceduralTextures.createEmojiSprite('🔒', 128);
-                portal.position.set(sx, elevation + (arch ? 62 : 20), sy);
-                this.lockedExitMarker.position.copy(portal.position);
-                this.lockedExitMarker.visible = Boolean(this.activeBoss?.hp > 0);
-                portal.visible = !this.lockedExitMarker.visible;
-                this.scene.add(this.lockedExitMarker);
-                this.mapMeshes.push(this.lockedExitMarker);
-                this.scene.add(portal);
-                this.mapMeshes.push(portal);
-                this.exitPortal = portal;
             }
 
             this.updateHUD();
+        }
+
+        buildDownwardStairs(sx, elevation, sy, stairsRoom, locked) {
+            const group = new THREE.Group();
+            group.position.set(sx, elevation, sy);
+            const spawn = this.dungeon?.rooms?.[0];
+            if (spawn) {
+                group.rotation.y = Math.atan2(spawn.cx * 48 + 24 - sx, spawn.cy * 48 + 24 - sy);
+            }
+
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85, metalness: 0.15 });
+            const darkMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.95 });
+            const trimMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.65 });
+            const runeMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 1.15, roughness: 0.3
+            });
+
+            // Curb balustrade walls on 3 sides (approach side +Z faces spawn)
+            const backWall = new THREE.Mesh(new THREE.BoxGeometry(44, 14, 5), stoneMat);
+            backWall.position.set(0, 7, -20);
+            group.add(backWall);
+            [-20, 20].forEach((sideX) => {
+                const sideWall = new THREE.Mesh(new THREE.BoxGeometry(5, 14, 44), stoneMat);
+                sideWall.position.set(sideX, 7, 0);
+                group.add(sideWall);
+                // Entrance pillars flanking the mouth of the stairwell
+                const pillar = new THREE.Mesh(new THREE.BoxGeometry(7, 46, 7), stoneMat);
+                pillar.position.set(sideX, 23, 20);
+                group.add(pillar);
+                const cap = new THREE.Mesh(new THREE.BoxGeometry(9, 4, 9), trimMat);
+                cap.position.set(sideX, 47, 20);
+                group.add(cap);
+                const brazier = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), runeMat);
+                brazier.position.set(sideX, 53, 20);
+                group.add(brazier);
+            });
+
+            // Dark sunken stairwell pit & 7 descending stone steps
+            const pit = new THREE.Mesh(new THREE.BoxGeometry(35, 2, 36), darkMat);
+            pit.position.set(0, -1, 0);
+            group.add(pit);
+            for (let i = 0; i < 7; i++) {
+                const step = new THREE.Mesh(new THREE.BoxGeometry(34, 3.2, 5.2), i % 2 ? stoneMat : trimMat);
+                step.position.set(0, 0.2 - i * 3.6, 15 - i * 5.0);
+                group.add(step);
+            }
+
+            // Downward light shaft rising toward the tall ceiling so stairs read across the room
+            const shaftH = Math.max(72, ((stairsRoom && stairsRoom.ceilingHeight) || 144) - 24);
+            const shaft = new THREE.Mesh(
+                new THREE.CylinderGeometry(10, 18, shaftH, 12, 1, true),
+                new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8, transparent: true, opacity: 0.10,
+                    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+                })
+            );
+            shaft.position.set(0, shaftH / 2 + 2, 0);
+            group.add(shaft);
+
+            // Seal bars across the stair mouth when locked by a floor boss
+            const sealGroup = new THREE.Group();
+            const barMat = new THREE.MeshStandardMaterial({
+                color: 0xf97316, emissive: 0xdc2626, emissiveIntensity: 0.9, metalness: 0.7, roughness: 0.35
+            });
+            for (let bx = -12; bx <= 12; bx += 6) {
+                const bar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 34, 6), barMat);
+                bar.position.set(bx, 17, 20);
+                sealGroup.add(bar);
+            }
+            const crossBar = new THREE.Mesh(new THREE.BoxGeometry(36, 2.5, 2.5), barMat);
+            crossBar.position.set(0, 20, 20);
+            sealGroup.add(crossBar);
+            sealGroup.visible = !!locked;
+            group.add(sealGroup);
+            this.stairsSeal = sealGroup;
+
+            // Floating downward marker sprite (kept on exitPortal for RainbowSafeSpace & LevelDecor compatibility)
+            const stairsMarker = ProceduralTextures.createEmojiSprite('⬇️', 128);
+            stairsMarker.position.set(sx, elevation + 44, sy);
+            stairsMarker.visible = !locked;
+            this.scene.add(stairsMarker);
+            this.mapMeshes.push(stairsMarker);
+            this.exitPortal = stairsMarker;
+            this.exitStairs = stairsMarker;
+
+            this.lockedExitMarker = ProceduralTextures.createEmojiSprite('🔒', 128);
+            this.lockedExitMarker.position.set(sx, elevation + 44, sy);
+            this.lockedExitMarker.visible = !!locked;
+            this.scene.add(this.lockedExitMarker);
+            this.mapMeshes.push(this.lockedExitMarker);
+
+            return group;
         }
 
         spawnMobAt(ex, ey, diffScale, difficulty, template) {
@@ -1441,8 +1620,13 @@
                 } else {
                     const hw = this.heavySwing ? 2.1 : 1;
                     if (prof.lunge) {
-                        this.player.x += forward.x * prof.lunge * (this.heavySwing ? 1.6 : 1);
-                        this.player.y += forward.z * prof.lunge * (this.heavySwing ? 1.6 : 1);
+                        const lungeDist = prof.lunge * (this.heavySwing ? 1.6 : 1);
+                        if (this.physics && this.dungeon) {
+                            this.physics.moveEntityWithCollision(this.player, forward.x * lungeDist, forward.z * lungeDist, this.dungeon, [], 42);
+                        } else {
+                            this.player.x += forward.x * lungeDist;
+                            this.player.y += forward.z * lungeDist;
+                        }
                     }
                     const reach = prof.reach || 60;
                     const arcCos = prof.arcCos ?? 0.35;
@@ -1508,8 +1692,12 @@
                 const sweepRange = cData.range;
                 const hw = this.heavySwing ? 2.1 : 1;
                 if (this.heavySwing) {
-                    this.player.x += forward.x * 14;
-                    this.player.y += forward.z * 14;
+                    if (this.physics && this.dungeon) {
+                        this.physics.moveEntityWithCollision(this.player, forward.x * 14, forward.z * 14, this.dungeon, [], 42);
+                    } else {
+                        this.player.x += forward.x * 14;
+                        this.player.y += forward.z * 14;
+                    }
                 }
 
                 // Check enemies
@@ -1617,7 +1805,7 @@
                 this.weaponLoot.pickupNearby(this);
             }
 
-            // Threat scan (reaction-ticked, not every frame: human pace).
+            // Threat scan: engage nearby threats (< 260) or boss; otherwise follow path to stairs down.
             ai.retargetT -= dt;
             if (ai.retargetT <= 0 || !ai.target || ai.target.hp <= 0) {
                 ai.retargetT = 0.4;
@@ -1625,8 +1813,8 @@
                 for (const e of (this.enemies || [])) {
                     if (!e || e.hp <= 0) continue;
                     const d = Math.hypot(e.x - p.x, e.y - p.y);
-                    // Mages out-threaten their distance: dive them first.
-                    const score = d - (e.type === 'mage' ? 120 : 0) - (e.isBoss ? 200 : 0);
+                    if (!e.isBoss && d > 260) continue;
+                    const score = d - (e.type === 'mage' ? 90 : 0) - (e.isBoss ? 220 : 0);
                     if (score < bestScore) { bestScore = score; best = e; }
                 }
                 ai.target = best;
@@ -1693,7 +1881,7 @@
                     if (d < gd) { gd = d; goal = l; }
                 }
                 if (!goal && this.dungeon?.rooms) {
-                    const ss = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                    const ss = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
                     if (ss) goal = { x: ss.cx * 48 + 24, y: ss.cy * 48 + 24 };
                 }
                 if (goal) {
@@ -2479,15 +2667,15 @@
                 }
             }
 
-            // Portal Descent check
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-            if (safespace && (!this.activeBoss || this.activeBoss.hp <= 0)) {
-                const sx = safespace.cx * 48 + 24;
-                const sy = safespace.cy * 48 + 24;
-                if (Math.hypot(this.player.x - sx, this.player.y - sy) < 45) {
+            // Stairs Downwards Descent check (turn-based)
+            const stairsRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+            if (stairsRoom && (!this.activeBoss || this.activeBoss.hp <= 0)) {
+                const sx = this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (stairsRoom.cx * 48 + 24);
+                const sy = this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (stairsRoom.cy * 48 + 24);
+                if (Math.hypot(this.player.x - sx, this.player.y - sy) < 46) {
                     this.floorIndex++;
                     this.buildDungeonLayer();
-                    this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
+                    this.combatText.showBanner(`⬇ DESCENDED STAIRS TO LAYER ${this.floorIndex}`);
                     this.audio.playSfx('spell', 1.3);
                     this.isTurnProcessing = false;
                     return;
@@ -2679,7 +2867,7 @@
                         if (e.isBoss) {
                             this.activeBoss = null;
                             this.audio.playSfx('levelup');
-                            this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
+                            this.combatText.showBanner('🔓 BOSS DEFEATED! THE STAIRS DOWN ARE UNSEALED!');
                             const bossBar = document.getElementById('bossBarContainer');
                             if (bossBar) bossBar.classList.add('hidden');
                         }
@@ -2962,7 +3150,7 @@
                         if (e.isBoss) {
                             this.activeBoss = null;
                             this.audio.playSfx('levelup');
-                            this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
+                            this.combatText.showBanner('🔓 BOSS DEFEATED! THE STAIRS DOWN ARE UNSEALED!');
                             const bossBar = document.getElementById('bossBarContainer');
                             if (bossBar) bossBar.classList.add('hidden');
                         }
@@ -3022,15 +3210,15 @@
                 });
                 this.loot = this.loot.filter(l => !l.picked);
 
-                // Portal Descent check
-                const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-                if (safespace && (!this.activeBoss || this.activeBoss.hp <= 0)) {
-                    const sx = safespace.cx * 48 + 24;
-                    const sy = safespace.cy * 48 + 24;
-                    if (Math.hypot(this.player.x - sx, this.player.y - sy) < 45) {
+                // Stairs Downwards Descent check (realtime)
+                const stairsRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
+                if (stairsRoom && (!this.activeBoss || this.activeBoss.hp <= 0)) {
+                    const sx = this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (stairsRoom.cx * 48 + 24);
+                    const sy = this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (stairsRoom.cy * 48 + 24);
+                    if (Math.hypot(this.player.x - sx, this.player.y - sy) < 46) {
                         this.floorIndex++;
                         this.buildDungeonLayer();
-                        this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
+                        this.combatText.showBanner(`⬇ DESCENDED STAIRS TO LAYER ${this.floorIndex}`);
                         this.audio.playSfx('spell', 1.3);
                     }
                 }
@@ -3040,11 +3228,15 @@
             // skipped in turn mode, so drive its time-based follow-ups here
             // with real dt (runs in every mode, gates inside).
             if (this.controlMode === 'turnbased' && this.player) {
-                // Camera height follows stairs instead of sticking.
+                // Camera height follows stairs instead of sticking; clamp upward immediately so we never dip below a raised floor.
                 if (typeof this.player.gy === 'number') {
-                    const fk = Math.min(1, dt * 8);
-                    this.player.yElevation += (this.player.gy - this.player.yElevation) * fk;
-                    if (Math.abs(this.player.yElevation - this.player.gy) < 0.5) this.player.yElevation = this.player.gy;
+                    if (this.player.yElevation < this.player.gy) {
+                        this.player.yElevation = this.player.gy;
+                    } else if (this.player.yElevation > this.player.gy) {
+                        const fk = Math.min(1, dt * 8);
+                        this.player.yElevation += (this.player.gy - this.player.yElevation) * fk;
+                        if (Math.abs(this.player.yElevation - this.player.gy) < 0.5) this.player.yElevation = this.player.gy;
+                    }
                 }
                 // Jump arc clock.
                 const tj = this.player.turnJump;
@@ -3308,9 +3500,45 @@
             if (window.LevelDecor && typeof window.LevelDecor.tick === 'function') {
                 const locked = this.activeBoss?.hp > 0;
                 if (this.exitPortal) this.exitPortal.visible = !locked;
+                if (this.stairsSeal) this.stairsSeal.visible = locked;
                 if (this.lockedExitMarker) this.lockedExitMarker.visible = locked;
                 try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
             }
+            // Live multi-biome atmosphere transition as player moves between biome wings
+            try {
+                if (this.dungeon && this.dungeon.biomeMap && this.dungeon.biomes && this.player) {
+                    const gs = this.dungeon.gridSize;
+                    const ptx = Math.max(0, Math.min(gs - 1, Math.floor(this.player.x / 48)));
+                    const pty = Math.max(0, Math.min(gs - 1, Math.floor(this.player.y / 48)));
+                    const bIdx = this.dungeon.biomeMap[pty * gs + ptx] || 0;
+                    const biomeKey = this.dungeon.biomes[bIdx] || this.dungeon.theme;
+                    const bCfg = DungeonGenerator.getThemeConfig ? DungeonGenerator.getThemeConfig(biomeKey) : null;
+                    if (biomeKey && biomeKey !== this.currentBiome) {
+                        this.currentBiome = biomeKey;
+                        this.currentBiomeLabel = (bCfg && bCfg.label) || biomeKey;
+                        if (this.combatText && this.player) {
+                            this.combatText.spawnText(this.player.x, 30, this.player.y, `BIOME: ${this.currentBiomeLabel.toUpperCase()}`, 'block');
+                        }
+                    }
+                    if (bCfg && bCfg.atmosphere) {
+                        const lerpK = Math.min(1, dt * 2.5);
+                        if (this.scene.fog) {
+                            this._targetFogColor = this._targetFogColor || new THREE.Color();
+                            this._targetFogColor.setHex(bCfg.atmosphere.fogColor);
+                            this.scene.fog.color.lerp(this._targetFogColor, lerpK);
+                            this.scene.fog.density += (bCfg.atmosphere.fogDensity - this.scene.fog.density) * lerpK;
+                            if (this.scene.background && this.scene.background.lerp) {
+                                this.scene.background.lerp(this._targetFogColor, lerpK);
+                            }
+                        }
+                        if (this.ambientLight) {
+                            this._targetAmbColor = this._targetAmbColor || new THREE.Color();
+                            this._targetAmbColor.setHex(bCfg.atmosphere.ambientColor);
+                            this.ambientLight.color.lerp(this._targetAmbColor, lerpK);
+                        }
+                    }
+                }
+            } catch (_) {}
             // Hazard overlays breathe: lava/crystal/sparkite glow pulses.
             const tNow = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
             if (this.animOverlayMats && this.animOverlayMats.length) {
@@ -3336,7 +3564,7 @@
             const g = this.dungeon && this.dungeon.grid;
             if (!g || tx < 0 || ty < 0 || tx >= this.dungeon.gridSize || ty >= this.dungeon.gridSize) return false;
             const cell = g[tx][ty];
-            return cell !== 1 && cell !== 6;
+            return cell !== 1;
         }
 
         // BFS from the player over walkable tiles. Stops at the first tile
@@ -3404,37 +3632,18 @@
                 const by = Math.floor(boss.y / 48);
                 const r = this.bfsRoute((x, y) => x === bx && y === by);
                 this.navPath = r.path;
-                this.navTarget = { kind: 'boss', name: boss.name || 'BOSS', x: boss.x, y: boss.y, tile: r.found };
+                this.navTarget = { kind: 'boss', name: `${boss.name || 'WARDEN'} · UNSEAL STAIRS`, x: boss.x, y: boss.y, tile: r.found };
                 return;
             }
-            const enemies = (this.enemies || []).filter(e => e && e.hp > 0);
-            if (enemies.length) {
-                const set = new Set();
-                for (const e of enemies) set.add(Math.floor(e.y / 48) * this.dungeon.gridSize + Math.floor(e.x / 48));
-                const r = this.bfsRoute((x, y) => set.has(y * this.dungeon.gridSize + x));
-                if (r.found) {
-                    let best = null;
-                    let bestD = Infinity;
-                    for (const e of enemies) {
-                        if (Math.floor(e.x / 48) !== r.found.x || Math.floor(e.y / 48) !== r.found.y) continue;
-                        const d = Math.hypot(e.x - this.player.x, e.y - this.player.y);
-                        if (d < bestD) { bestD = d; best = e; }
-                    }
-                    this.navPath = r.path;
-                    this.navTarget = { kind: 'enemy', name: best?.name || best?.type || 'HOSTILE',
-                        x: best?.x ?? r.found.x * 48 + 24, y: best?.y ?? r.found.y * 48 + 24, tile: r.found };
-                    return;
-                }
-            }
-            const exitRoom = this.dungeon.rooms.find(room => room.type === 'safespace' || room.type === 'boss');
+            const exitRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(room => room.hasStairsDown || room.type === 'safespace' || room.type === 'boss');
             if (exitRoom) {
-                const ex = exitRoom.cx * 48 + 24;
-                const ey = exitRoom.cy * 48 + 24;
-                const tx = exitRoom.cx;
-                const ty = exitRoom.cy;
+                const ex = this.dungeon.stairsPos ? this.dungeon.stairsPos.x : (exitRoom.cx * 48 + 24);
+                const ey = this.dungeon.stairsPos ? this.dungeon.stairsPos.y : (exitRoom.cy * 48 + 24);
+                const tx = this.dungeon.stairsPos ? this.dungeon.stairsPos.tx : exitRoom.cx;
+                const ty = this.dungeon.stairsPos ? this.dungeon.stairsPos.ty : exitRoom.cy;
                 const r = this.bfsRoute((x, y) => x === tx && y === ty);
                 this.navPath = r.path;
-                this.navTarget = { kind: 'exit', name: 'DESCENT PORTAL', x: ex, y: ey, tile: r.found || { x: tx, y: ty } };
+                this.navTarget = { kind: 'stairs', name: 'STAIRS DOWN', x: ex, y: ey, tile: r.found || { x: tx, y: ty } };
                 return;
             }
             this.navPath = [];
@@ -3537,12 +3746,15 @@
             const minY = Math.max(0, Math.floor((this.player.y - cy / scale) / 48));
             const maxX = Math.min(size - 1, Math.floor((this.player.x + cx / scale) / 48));
             const maxY = Math.min(size - 1, Math.floor((this.player.y + cy / scale) / 48));
+            const bMap = this.dungeon.biomeMap;
+            const biomes = this.dungeon.biomes;
             for (let x = minX; x <= maxX; x++) {
                 for (let y = minY; y <= maxY; y++) {
                     const index = y * size + x;
                     const tile = this.dungeon.grid[x][y];
                     if (tile === 1 || !seen?.[index]) continue;
-                    ctx.fillStyle = window.LevelDecor.mapTileColor(tile, this.dungeon.heights?.[index] || 0);
+                    const tileBiome = (bMap && biomes) ? biomes[bMap[index] || 0] : null;
+                    ctx.fillStyle = window.LevelDecor.mapTileColor(tile, this.dungeon.heights?.[index] || 0, tileBiome);
                     const mx = (x * 48 - this.player.x) * scale;
                     const my = (y * 48 - this.player.y) * scale;
                     ctx.fillRect(mx + 0.5, my + 0.5, tilePixels - 1, tilePixels - 1);
@@ -3578,9 +3790,11 @@
             });
 
             const boss = this.activeBoss && this.activeBoss.hp > 0 ? this.activeBoss : null;
-            const exitRoom = this.dungeon.rooms.find(room => room.type === 'safespace' || room.type === 'boss');
+            const exitRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(room => room.hasStairsDown || room.type === 'safespace' || room.type === 'boss');
             const objective = boss || (exitRoom && { x: exitRoom.cx * 48 + 24, y: exitRoom.cy * 48 + 24 });
-            const label = boss ? 'BOSS · EXIT LOCKED' : objective ? 'DESCENT OPEN' : 'RADAR SCAN';
+            const stairsIdx = exitRoom ? (exitRoom.cy * size + exitRoom.cx) : -1;
+            const stairsSeen = !!(stairsIdx >= 0 && seen && seen[stairsIdx]);
+            const label = boss ? 'BOSS · STAIRS SEALED' : stairsSeen ? 'STAIRS DOWN FOUND' : 'FIND STAIRS DOWN';
             if (this.minimapLabel && this.minimapLabel.textContent !== label) this.minimapLabel.textContent = label;
 
             if (objective) {
@@ -3807,13 +4021,16 @@
                 ctx.fillStyle = 'rgba(0,0,0,0.6)';
                 ctx.fillRect(0, 0, 640, 640);
                 const seen = this.dungeon.visited;
+                const bMap = this.dungeon.biomeMap;
+                const biomes = this.dungeon.biomes;
                 for (let x = 0; x < gs; x++) {
                     for (let y = 0; y < gs; y++) {
                         if (this.dungeon.grid[x][y] === 1) continue;
                         const idx = y * gs + x;
                         const lv = this.dungeon.heights ? (this.dungeon.heights[idx] || 0) : 0;
                         const lit = seen && seen[idx];
-                        ctx.fillStyle = lit ? window.LevelDecor.mapTileColor(this.dungeon.grid[x][y], lv) : '#0b0f16';
+                        const tileBiome = (bMap && biomes) ? biomes[bMap[idx] || 0] : null;
+                        ctx.fillStyle = lit ? window.LevelDecor.mapTileColor(this.dungeon.grid[x][y], lv, tileBiome) : '#0b0f16';
                         const px = x * 48 * s, py = y * 48 * s, w = 48 * s;
                         ctx.fillRect(px + 0.5, py + 0.5, Math.max(1, w - 1), Math.max(1, w - 1));
                     }
@@ -3839,26 +4056,23 @@
                     ctx.stroke();
                     ctx.setLineDash([]);
                 }
-                // Exit portal
-                const exitRoom = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+                // Stairs Downwards marker
+                const exitRoom = this.dungeon.stairsRoom || this.dungeon.rooms.find(r => r.hasStairsDown || r.type === 'safespace' || r.type === 'boss');
                 const exitLocked = this.activeBoss?.hp > 0;
                 const exitKey = document.getElementById('dungeonMapExitKey');
-                if (exitKey) exitKey.textContent = exitLocked ? '🔒 Red diamond: exit locked' : '🔷 Exit open';
+                if (exitKey) exitKey.textContent = exitLocked ? '🔒 Stairs Sealed (Defeat Boss)' : '⬇ Stairs Down';
                 if (exitRoom) {
                     const ex = (exitRoom.cx * 48 + 24) * s, ey = (exitRoom.cy * 48 + 24) * s;
                     const exitColor = exitLocked ? '#f97373' : '#22d3ee';
                     ctx.fillStyle = exitColor;
                     ctx.shadowColor = exitColor;
-                    ctx.shadowBlur = 16;
-                    const d = 7;
-                    ctx.beginPath();
-                    ctx.moveTo(ex, ey - d);
-                    ctx.lineTo(ex + d, ey);
-                    ctx.lineTo(ex, ey + d);
-                    ctx.lineTo(ex - d, ey);
-                    ctx.closePath();
-                    ctx.fill();
+                    ctx.shadowBlur = 14;
+                    ctx.fillRect(ex - 7, ey - 7, 14, 14);
                     ctx.shadowBlur = 0;
+                    ctx.fillStyle = '#0f172a';
+                    for (let step = 0; step < 3; step++) {
+                        ctx.fillRect(ex - 5 + step * 3, ey - 4 + step * 3, 10 - step * 3, 2);
+                    }
                 }
                 // Loot
                 this.loot.forEach(l => {

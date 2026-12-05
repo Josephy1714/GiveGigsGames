@@ -92,18 +92,16 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add a quick-mute & pause button on touch HUD", text: "Provide dedicated Pause and Mute touch controls in the corner HUD during mobile runs." }
   ],
   gravegain2dA: [
-    { title: "Disambiguate Space and F keybindings", text: "Separate Dodge Roll vs. Race Jump (Space vs. J) and Race Ability vs. Climb (F vs. C) consistently between game.js and src/core/game-engine.js." },
-    { title: "Add native gamepad support matching GraveGain2DC", text: "Port InputCompat.pollGamepad() so controllers can navigate menus, aim twin-stick style, and play Turn-Based/Chrono-Lock." },
-    { title: "Add keyboard hotkeys for LuckyStarShip & potions", text: "Bind a quick-heal potion key and clear tab shortcuts inside the LuckyStarShip hub." },
-    { title: "Document legacy vs. 2DC progression differences", text: "Clarify shared story progress keys and offer a one-click import from GraveGain2D_Save." },
-    { title: "Highlight active temporal mode indicators", text: "Make Chrono-Lock slow-motion vs. Turn-Based step costs visually clearer on the HUD." }
+    { title: "Add custom keybinding remapping in Settings", text: "Let desktop players rebind melee (V), Overdrive (X), dodge (Space), and block (RMB) to match personal ARPG or twin-stick preferences." },
+    { title: "Expose Speedrun splits export & PB history", text: "Allow exporting GraveGain2DA_Speedrun_v1 floor splits alongside the in-game timer." },
+    { title: "Surface weapon unlock hints in the Armory", text: "Show which campaign mission, secret vault, or endless depth unlocks each of the 20 roguelite weapons alongside the 9 twin-stick weapons." },
+    { title: "Add visual telegraph colorblind patterns", text: "Provide distinct shapes alongside orange elite and red boss warning rings in the Babylon.js entity renderer." }
   ],
   gravegain2dC: [
-    { title: "Add custom keybinding remapping in Settings", text: "Let desktop players rebind melee (V), dodge (Space), block (RMB), and explosive (G) to match personal ARPG preferences." },
-    { title: "Expose Speedrun splits export & PB history", text: "Allow exporting GraveGain2DC_Speedrun_v1 floor splits as JSON/text alongside the in-game timer." },
-    { title: "Surface weapon unlock hints in the Armory", text: "Show which campaign mission, secret vault, or endless depth unlocks each of the 20 collectible weapons." },
-    { title: "Add visual telegraph colorblind options", text: "Provide distinct patterns/shapes alongside orange elite and red boss warning rings." },
-    { title: "Add 3 featured gameplay screenshots to catalog", text: "Verify and refresh featured screenshots highlighting secret vaults, 20-weapon swaps, and Lucifer Hades' conduit phase." }
+    { title: "Add Stage 4 FarStar Orbit & Boss Rush mode", text: "Add a zero-G orbital hull breach arena with multi-boss spawns and extra Moonstone extraction multipliers." },
+    { title: "Expand weapon synergy Evolutions to Frost Lances & Rail Beam", text: "Introduce Blizzard Spear and Orbital Ion Cannon evolved tiers unlockable from late-stage Supply Chests." },
+    { title: "Add Armory loadouts & endless leaderboard", text: "Let players save quick Armory presets and track longest Endless Overdrive survival times per MoonRock stage." },
+    { title: "Add destructible ore crystals & hazard barrel chains", text: "Spawn volatile MoonRock fuel canisters that squad weapons can detonate for chain AoE damage." }
   ],
   gravegain2dB: [
     { title: "Wire Gamepad Pause and D-pad weapon swap", text: "Poll button 9 (Pause) and D-pad weapon switching from player/input-map.js inside game.js readPad()." },

@@ -31,7 +31,7 @@
             return out;
         });
 
-        // Each swing is a trigger pull; its return value is confirmed hits.
+        // Each swing or ranged shot is a trigger pull; confirmed hits feed accuracy.
         AAA.wrap(game, 'triggerMeleeSwing', (orig, ...args) => {
             AAA.state.shots += 1;
             const out = orig(...args);
@@ -40,6 +40,17 @@
             } catch (_) { /* counting is garnish */ }
             return out;
         });
+
+        if (game.engine && typeof game.engine.on === 'function') {
+            game.engine.on('weapon:fired', () => {
+                AAA.state.shots += 1;
+            });
+            game.engine.on('combat:damage', (hit) => {
+                if (hit && hit.target && hit.target.id !== 'player' && hit.attacker && hit.attacker.id === 'player' && hit.damageType !== 'melee') {
+                    AAA.state.hits += 1;
+                }
+            });
+        }
 
         AAA.wrap(game, 'gameOver', (orig, victory, ...rest) => {
             const out = orig(victory, ...rest);

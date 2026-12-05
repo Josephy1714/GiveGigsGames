@@ -32,7 +32,8 @@
   ],
   "controls": {
     "keyboard": {
-      "WASD / Arrow Keys": "Move",
+      "WASD": "Move (hold Shift while moving to sprint)",
+      "Arrow Keys": "Dodge roll sideways / forward / backward (tap; holding an arrow also steers movement)",
       "Mouse": "Look (right-drag if pointer lock is unavailable)",
       "Left-Click": "Fire (hold for automatic weapons)",
       "Right-Click": "Aim down sights",

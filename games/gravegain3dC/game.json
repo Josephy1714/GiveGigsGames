@@ -25,7 +25,7 @@
     "keyboard": {
       "WASD": "Move / Strafe",
       "Mouse": "Look (Pointer Lock)",
-      "Space": "Jump / Bunny-hop",
+      "Space": "Jump / Bunny-hop / Vault obstacles & ledges / Wall-jump",
       "Shift": "Dash / Sprint",
       "Left-Click": "Fire Weapon",
       "Q": "Order both companions to hold here or follow (Player mode)",
