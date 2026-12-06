@@ -102,12 +102,10 @@ def select_files(branch, asset_type):
 
         # HDRIs are delivered in one broadly supported format, not duplicate HDR/EXR copies.
         if asset_type == 0:
-            entries = sorted(entries, key=lambda pair: (Path(pair[0]).suffix.lower() != ".hdr", pair[0]))
-            entries = [next((pair for pair in entries if Path(pair[0]).suffix.lower() == ext), None)
-                       for ext in (".hdr", ".exr")]
-            entries = [pair for pair in entries if pair]
-            if entries:
-                entries = [min(entries, key=lambda pair: pair[1]["size"])]
+            hdr = next((pair for pair in entries if Path(pair[0]).suffix.lower() == ".hdr"), None)
+            exr = next((pair for pair in entries if Path(pair[0]).suffix.lower() == ".exr"), None)
+            preferred = hdr if hdr and hdr[1]["size"] <= MAX_FILE else exr
+            entries = [preferred] if preferred else []]
         # Every dependency in a model must be retained; never filter a required file away.
         normalised = []
         seen_paths = set()
@@ -124,6 +122,8 @@ def select_files(branch, asset_type):
             seen_paths.add(safe)
             normalised.append((safe, item))
         if not valid:
+            continue
+        if len(normalised) > MAX_FILES or sum(item["size"] for _, item in normalised) > MAX_ASSET:
             continue
         if asset_type == 0 and normalised:
             return normalised
