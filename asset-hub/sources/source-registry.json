@@ -1,0 +1,81 @@
+{
+  "schemaVersion": "1.0.0",
+  "sources": [
+    {
+      "id": "kenney-game-icons",
+      "name": "Kenney — Game Icons",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/game-icons",
+      "mediaType": "2d",
+      "category": "ui",
+      "tags": ["icons", "gamepad", "joystick", "prompt", "interface"],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/game-icons",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "approved-source-awaiting-archive-url",
+      "notes": "Official Kenney asset page explicitly lists CC0. Do not ingest until the direct archive URL and included licence file are captured and checked."
+    },
+    {
+      "id": "kenney-new-platformer-pack",
+      "name": "Kenney — New Platformer Pack",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/new-platformer-pack",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": ["platformer", "tiles", "characters", "sprites"],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/new-platformer-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "approved-source-awaiting-archive-url",
+      "notes": "Official Kenney asset page explicitly lists CC0. Do not ingest until the direct archive URL and included licence file are captured and checked."
+    },
+    {
+      "id": "kenney-block-pack",
+      "name": "Kenney — Block Pack",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/block-pack",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": ["blocks", "terrain", "town", "building"],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/block-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "approved-source-awaiting-archive-url",
+      "notes": "Official Kenney asset page explicitly lists CC0. Do not ingest until the direct archive URL and included licence file are captured and checked."
+    },
+    {
+      "id": "quaternius-current-library",
+      "name": "Quaternius — current asset library",
+      "publisher": "Quaternius",
+      "sourcePage": "https://quaternius.com",
+      "mediaType": "3d",
+      "category": "environments",
+      "tags": ["low-poly", "characters", "environments", "props", "animations"],
+      "license": {
+        "name": "Mixed; per-pack verification required",
+        "url": "https://quaternius.com/license.html",
+        "evidenceUrl": "https://quaternius.com/faq.html",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "discovery-only",
+      "notes": "Current QAL prohibits redistribution of standalone asset files. Only individual packs whose own source pages explicitly grant CC0 may ever be considered; exclude QAL packs from mirrored storage."
+    }
+  ]
+}
