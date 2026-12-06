@@ -194,10 +194,10 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
             raise ValueError("Source GLB does not contain a verifiable skinned character mesh")
         optimise_model(source_path, output_path, temp, before)
         after = structural_signature(glb_json(output_path))
-        for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
-                    "skinJoints", "skinSkeletons", "animationCount",
-                    "animationNames", "animationChannels", "animationSamplers",
-                    "animationTargets", "meshCount", "meshNames", "meshPrimitiveAttributes", "nodeSkins"):
+        for key in ("nodeCount", "nodeNames", "nodeChildren", "skinBindingCount",
+                    "skinBindings", "animationCount", "animationNames",
+                    "animationChannels", "animationSamplers", "animationTargets",
+                    "meshCount", "meshNames", "meshPrimitiveAttributes"):
             if before[key] != after[key]:
                 raise ValueError(f"Optimisation changed protected rig/animation structure: {key}")
         model_bytes = output_path.stat().st_size
