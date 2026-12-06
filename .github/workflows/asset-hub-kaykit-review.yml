@@ -39,6 +39,8 @@ jobs:
       - name: Check Python syntax
         run: python -m py_compile asset-hub/scripts/discover_kaykit_characters.py asset-hub/scripts/optimise_kaykit_glb.py
       - name: Discover current official KayKit candidates
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: python asset-hub/scripts/discover_kaykit_characters.py
       - name: Check candidate metadata without downloading binaries
         run: python asset-hub/scripts/optimise_kaykit_glb.py
