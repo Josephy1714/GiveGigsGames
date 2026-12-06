@@ -147,6 +147,12 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
     preview = next((item for item in files if item.get("role") == "preview"), None)
     if not model or not model.get("downloadUrl") or not model.get("gitBlobSha"):
         raise ValueError("Candidate is missing model URL or Git blob SHA")
+    if candidate.get("license", {}).get("redistributionVerified") is not True:
+        raise ValueError("Candidate does not have verified redistribution permission")
+    if not candidate.get("license", {}).get("evidenceUrl"):
+        raise ValueError("Candidate is missing its official licence evidence URL")
+    if not preview or not preview.get("downloadUrl") or not preview.get("gitBlobSha"):
+        raise ValueError("Candidate has no checksum-pinned preview image")
     report = {
         "id": candidate["id"],
         "name": candidate["name"],
@@ -175,7 +181,8 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         after = structural_signature(glb_json(output_path))
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
                     "skinJoints", "skinSkeletons", "animationCount",
-                    "animationNames", "animationChannels", "animationSamplers",\n                    "animationTargets", "meshNames", "meshPrimitiveAttributes", "nodeSkins"):
+                    "animationNames", "animationChannels", "animationSamplers",
+                    "animationTargets", "meshNames", "meshPrimitiveAttributes", "nodeSkins"):
             if before[key] != after[key]:
                 raise ValueError(f"Optimisation changed protected rig/animation structure: {key}")
         model_bytes = output_path.stat().st_size
