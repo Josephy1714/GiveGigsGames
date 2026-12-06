@@ -1,0 +1,72 @@
+{
+  "title": "Zombie Cave Clearer",
+  "slug": "zombie-cave-clearer",
+  "description": "Hold the line underground: mine voxel tunnels, raise barricades, and stack guns, rites, and boons across 9 hand-built shifts — including an hour-long Endless Descent — then kill the Brood Warden and the Morgue Mother in the deep rock.",
+  "genre": "Survival Shooter",
+  "tags": [
+    "HTML5",
+    "Babylon.js",
+    "3D",
+    "First-Person",
+    "Zombies",
+    "Survival",
+    "Voxel",
+    "Mining",
+    "Roguelite"
+  ],
+  "maker": {
+    "name": "KouziTech",
+    "bio": "KouziTech is an AI-first game studio pushing the boundaries of generative AI in game development. Every game is designed, built, and polished using AI-assisted workflows — proving that high-quality games can be created faster than ever before. We specialize in HTML5 browser games that work everywhere: no downloads, no installations, no plugins. Just click and play.",
+    "url": "../index.html",
+    "urlLabel": "More KouziTech Games"
+  },
+  "controls": {
+    "keyboard": {
+      "W / A / S / D": "Move (Shift to sprint)",
+      "Mouse": "Look (click to lock pointer)",
+      "Left Click": "Fire (hold for automatic weapons)",
+      "Right Click / E / F": "Dig with the shovel (mines walls, hurts the dead)",
+      "R": "Raise a wood barricade (costs 1 scrap)",
+      "Q / G": "Throw a pipe bomb",
+      "Space": "Jump (coyote time + jump buffer included)",
+      "1 / 2 / 3": "Pick a level-up upgrade",
+      "P or Esc": "Pause",
+      "M": "Mute audio",
+      "V": "Toggle auto-fire"
+    },
+    "touch": true,
+    "mouse": true
+  },
+  "instructions": "Survive the clock on each shift: mine walls for scrap and loot, grab XP gems, and pick 1 of 3 upgrades every level. Barricade chokepoints with wood, watch the minimap, and save a bomb for crowds. Clear shifts to unlock new cleaners, guns, and the Brood Warden's cavern.",
+  "technical": {
+    "canvasSize": {
+      "width": 1280,
+      "height": 720
+    },
+    "targetFPS": 60,
+    "mobileOptimized": true
+  },
+  "assets": {
+    "external": [],
+    "local": [
+      "index.html",
+      "game.css",
+      "game.json",
+      "guide.html",
+      "src/boot.js",
+      "src/run.js",
+      "src/view.js",
+      "src/voxels.js",
+      "src/physics.js",
+      "src/audio.js",
+      "src/content.js"
+    ]
+  },
+  "meta": {
+    "version": "1.0.0",
+    "created": "2026-12-05",
+    "license": "MIT"
+  },
+  "stage": "preview",
+  "visible": true
+}

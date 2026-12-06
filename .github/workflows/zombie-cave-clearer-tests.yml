@@ -1,0 +1,33 @@
+name: Zombie Cave Clearer tests
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'games/zombie-cave-clearer/**'
+      - 'tests/zombie-cave-clearer/**'
+      - '.github/workflows/zombie-cave-clearer-tests.yml'
+      - 'package.json'
+  pull_request:
+    paths:
+      - 'games/zombie-cave-clearer/**'
+      - 'tests/zombie-cave-clearer/**'
+      - 'package.json'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: |
+          find games/zombie-cave-clearer tests/zombie-cave-clearer -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
+      - name: Run unit tests
+        run: npm run test:zombie-cave-clearer
+      - name: Run headless playthrough sim
+        run: npm run test:zombie-sim
+      - name: Run headless boot smoke test
+        run: npm run test:zombie-boot
+      - name: Check browser catalog is fresh
+        run: node scripts/build-browser-catalog.mjs --check

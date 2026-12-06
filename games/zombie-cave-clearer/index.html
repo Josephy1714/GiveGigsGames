@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Zombie Cave Clearer</title>
+<meta name="description" content="Hold the line underground: mine, barricade, and blast through 9 hand-built shifts with 12 guns, 6 survivors, and two brood horrors waiting in the deep rock.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<canvas id="view" tabindex="0"></canvas>
+<div id="frame" aria-hidden="true"></div>
+<div id="hurt" aria-hidden="true"></div>
+
+<div id="hud" class="hidden">
+  <div class="top-left">
+    <div class="pills">
+      <span class="pill">❤️ <b id="hp-text">100</b></span>
+      <span class="pill">⭐ Lv <b id="level-text">1</b></span>
+      <span class="pill">🧟 <b id="kills-text">0</b></span>
+      <span class="pill">⏱️ <b id="clock-text">0:00</b></span>
+      <span class="pill hidden" id="streak-pill">🔥 <b id="streak-text">x2</b></span>
+    </div>
+  </div>
+  <div id="minimap-wrap"><canvas id="minimap" width="132" height="132"></canvas></div>
+  <div id="crosshair" aria-hidden="true"></div>
+  <div id="aim-name" class="hidden"></div>
+  <div id="threat" aria-hidden="true"><i></i></div>
+  <div id="hitmark" aria-hidden="true"></div>
+  <div id="boss-wrap" class="hidden"><div id="boss-name">BROOD WARDEN</div><div class="track"><div id="boss-bar"></div></div></div>
+  <div id="toast" class="hidden"></div>
+  <div id="look-hint" class="hidden">Click to look around</div>
+  <div class="bars">
+    <div class="track"><div id="hp-bar"></div></div>
+    <div class="track"><div id="xp-bar"></div></div>
+  </div>
+  <div class="pills" id="run-pills">
+      <span class="pill">🔫 <b id="weapon-text">Service Pistol</b></span>
+      <span class="pill">💣 <b id="nade-text">Q</b></span>
+    <span class="pill">🧱 <b id="scrap-text">0</b></span>
+    <span class="pill">⚡ <b id="stamina-text">100</b></span>
+  </div>
+</div>
+
+<div id="touch" class="hidden">
+  <div id="stick" aria-hidden="true"><div id="knob"></div></div>
+  <div class="cluster">
+    <button class="tbtn" id="t-fire" type="button">FIRE</button>
+    <button class="tbtn" id="t-jump" type="button">JUMP</button>
+    <button class="tbtn" id="t-shovel" type="button">DIG</button>
+    <button class="tbtn" id="t-nade" type="button">NADE</button>
+    <button class="tbtn" id="t-place" type="button">PLACE</button>
+    <button class="tbtn hot" id="t-auto" type="button">AUTO ON</button>
+  </div>
+</div>
+
+<div id="menu" class="screen">
+  <p class="eyebrow">4weird presents</p>
+  <h1>ZOMBIE CAVE <span>CLEARER</span></h1>
+  <p class="lede">Hold the platform. Drain the sewers. Wake the cavern. Raid the morgue. Feed the foundry. Mine the walls, raise barricades, and stack a build of guns, rites, lightning, and cold nerve — then kill what climbs out of the dark.</p>
+  <h2>Choose your shift</h2>
+  <div class="grid" id="mission-grid"></div>
+  <h2>Choose your cleaner</h2>
+  <div class="grid" id="char-grid"></div>
+  <div class="row" id="clock-row">
+    <button class="primary" id="start-btn" type="button">Clock in</button>
+    <button class="ghost" id="daily-btn" type="button">Daily Descent</button>
+    <button class="ghost" id="how-btn" type="button">How to play</button>
+  </div>
+  <p class="lede" id="daily-line"></p>
+  <h2>Spend tokens</h2>
+  <div class="grid" id="shop-grid"></div>
+  <div class="row">
+    <label class="slider">Sensitivity <input id="sens" type="range" min="0.0008" max="0.006" step="0.0002"></label>
+    <button class="ghost" id="diff-btn" type="button">Difficulty: Regular</button>
+    <button class="ghost" id="mute-btn" type="button">🔊 Sound on</button>
+    <button class="ghost" id="wipe-btn" type="button">Reset save</button>
+  </div>
+  <p class="lede" id="menu-stats"></p>
+</div>
+
+<div id="help" class="screen modal hidden">
+  <h2>Cleaner handbook</h2>
+  <p class="lede">WASD move · mouse look (click to lock) · hold Left-click to fire · E/F dig/shovel · R raise a wood barricade (costs scrap) · Q pipe bomb · Shift sprint · Space jump · V auto-fire toggle · M mute. On touch: left stick moves, drag right side to look, FIRE/JUMP/DIG/NADE/PLACE buttons, AUTO-fire toggle. Mine walls for scrap and loot, grab XP gems, and pick 1 of 3 upgrades every level. Survive the clock — or wake the Warden and finish it.</p>
+  <div class="row"><button class="primary" id="help-back" type="button">Back</button></div>
+</div>
+
+<div id="offers" class="screen modal hidden">
+  <h2>LEVEL UP — pick one</h2>
+  <p class="lede">The shift is paused. Nothing moves until you choose.</p>
+  <div id="offer-cards"></div>
+</div>
+
+<div id="paused" class="screen modal hidden">
+  <h2>Paused</h2>
+  <p class="lede">The dead wait for no one. (They are waiting right now, actually.)</p>
+  <p class="lede" id="pause-build"></p>
+  <p class="lede" style="font-size:0.8rem;opacity:0.85">WASD move · mouse look · hold fire · E/F dig · R barricade · Q pipe bomb · V auto-fire · 1/2/3 upgrades · Shift sprint · Space jump</p>
+  <div class="row">
+    <button class="primary" id="resume-btn" type="button">Resume</button>
+    <button class="ghost" id="restart-btn" type="button">Restart shift</button>
+    <button class="ghost" id="pause-mute-btn" type="button">🔊 Sound</button>
+    <button class="ghost" id="quit-btn" type="button">Abandon shift</button>
+  </div>
+</div>
+
+<div id="over" class="screen modal hidden">
+  <p class="eyebrow" id="over-kicker">Shift over</p>
+  <h1 id="over-title">CLEAR!</h1>
+  <p class="lede" id="over-stats"></p>
+  <div class="row">
+    <button class="primary" id="again-btn" type="button">Clock in again</button>
+    <button class="primary hidden" id="next-btn" type="button">Next shift →</button>
+    <button class="ghost" id="menu-btn" type="button">Locker room</button>
+  </div>
+</div>
+
+<script type="module" src="./src/boot.js"></script>
+<script src="../_shared/game-select.js" defer></script>
+</body>
+</html>

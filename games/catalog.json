@@ -2,6 +2,23 @@
   "version": 1,
   "games": [
     {
+      "slug": "zombie-cave-clearer",
+      "updatedAt": "2026-12-06T03:30:00.000Z",
+      "title": "Zombie Cave Clearer",
+      "description": "A first-person voxel survivor below the city streets. Dig and blast subway, sewer, shelter, morgue, and foundry contracts — then the Warden's cavern, the Morgue Mother, and an endless descent — while a relentless horde drops XP and three upgrade choices. Babylon.js and Havok carry the bodies, the bombs, and the broken ground.",
+      "genre": "Shooter",
+      "tags": ["3D", "Babylon.js", "Havok", "Voxel", "Survivor", "Zombies", "Action", "Mobile"],
+      "emoji": "🧟",
+      "capsule": "images/capsules/zombie-cave-clearer.svg",
+      "status": "preview",
+      "entrypoint": "zombie-cave-clearer/index.html",
+      "guideEntrypoint": "zombie-cave-clearer/guide.html",
+      "runtimeType": "static",
+      "inputs": ["touch", "keyboard"],
+      "modes": ["solo"],
+      "controls": "Desktop: click to lock the mouse and look, WASD move, Shift sprint, Space jump, hold Left-click to fire, Right-click or E/F dig, R place a wood barricade, Q/G grenade, V auto-fire, 1-3 pick an upgrade, P/Esc pause, M mute. Touch: left stick moves, drag right side to look, FIRE/JUMP/DIG/NADE/PLACE/AUTO buttons with AUTO-fire toggle."
+    },
+    {
       "slug": "gridlock-city-escape",
       "updatedAt": "2026-12-05T00:00:00.000Z",
       "title": "GRIDLOCK: CITY ESCAPE",
