@@ -10,7 +10,13 @@ The Asset Hub exposes its curated catalogue to compatible coding agents through 
 | get_asset | Return the complete catalogue record for an asset ID |
 | get_asset_manifest | Return technical details, files, dependencies, source and licence |
 | get_asset_download | Return permitted local hosted paths or original external publisher URL for agent integration |
-| get_attribution | Return licence and credit requirements |\n\n## MCP prompt\n\nThe server exposes an MCP prompt named `asset_selection_before_development`. Compatible clients can invoke it with the project brief and optional engine, target platform and deployed catalogue URL. It instructs the coding agent to inspect context, ask only necessary questions, default to review-and-approve, verify licence/technical details, generate a shortlist link when a deployed URL is supplied, and wait for explicit approval before integration.\n\nMCP prompts are client-invoked: connecting the server does not force every AI chat to load the prompt automatically. For agents that do not support MCP prompts, include `integrations/AGENT_CONVERSATION.md` and `integrations/AGENTS.md` in the project instructions or system/developer prompt.
+| get_attribution | Return licence and credit requirements |
+
+## MCP prompt
+
+The server exposes an MCP prompt named `asset_selection_before_development`. Compatible clients can invoke it with the project brief and optional engine, target platform and deployed catalogue URL. It instructs the coding agent to inspect context, ask only necessary questions, default to review-and-approve, verify licence/technical details, generate a shortlist link when a deployed URL is supplied, and wait for explicit approval before integration.
+
+MCP prompts are client-invoked: connecting the server does not force every AI chat to load the prompt automatically. For agents that do not support MCP prompts, include `integrations/AGENT_CONVERSATION.md` and `integrations/AGENTS.md` in the project instructions or system/developer prompt.
 
 ## Install
 
