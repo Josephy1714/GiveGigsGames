@@ -218,7 +218,7 @@ artifact. Successful optimisation is **not** automatic publication: a human must
 inspect the previews and approve the exact candidate IDs.
 
 After reviewing the candidates, use the manual
-[Publish Approved KayKit Characters workflow](../../actions/workflows/asset-hub-publish-kaykit.yml)
+[Publish Approved KayKit Characters workflow](../.github/workflows/asset-hub-publish-kaykit.yml)
 on this feature branch. Supply only the approved comma-separated candidate IDs and
 type `PUBLISH` in the confirmation field. The workflow rediscovers the official
 Adventurers pack, rebuilds the review derivatives, verifies their checksums and
