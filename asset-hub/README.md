@@ -173,3 +173,39 @@ are marked `oversized-needs-optimisation`. They are not imported automatically.
 A future optimiser/importer must validate the resulting GLB and confirm that
 skin weights, skeleton hierarchy and animation tracks survive before a
 candidate can be promoted. This discovery adapter does not download binaries.
+
+
+## KayKit GLB optimisation review
+
+Oversized KayKit character GLBs can be processed without relaxing the 2 MiB
+per-file or 8 MiB per-asset limits:
+
+```bash
+# Refresh the official repository metadata first
+python asset-hub/scripts/discover_kaykit_characters.py
+
+# Dry-run candidate selection (no downloads)
+python asset-hub/scripts/optimise_kaykit_glb.py
+
+# Build review-only derivatives for all candidates
+python asset-hub/scripts/optimise_kaykit_glb.py --apply
+
+# Or process one exact candidate ID
+python asset-hub/scripts/optimise_kaykit_glb.py --candidate-id kaykit-adventurers-<character> --apply
+```
+
+The optimiser verifies each source against its Git blob SHA, limits source
+downloads to 10 MiB, uses glTF Transform quantization and WebP texture
+compression, and deliberately disables mesh simplification, scene flattening,
+mesh joining, instancing, palette conversion and animation resampling. It then
+runs the glTF validator and compares node hierarchy, skin joints, skeleton
+references, animation names, channels and samplers before/after optimisation.
+Only models and previews that fit the existing delivery limits are written
+under `staging/kaykit-review/`. Results remain review-only: no catalogue entry
+or hosted asset is created automatically.
+
+A manual GitHub Actions workflow, **Asset Hub KayKit Optimisation Review**,
+runs the same process and uploads the derivatives plus a JSON report as a
+14-day workflow artifact. Inspect the model in a viewer/engine and complete
+human visual and animation review before any candidate is promoted to the
+published catalogue.
