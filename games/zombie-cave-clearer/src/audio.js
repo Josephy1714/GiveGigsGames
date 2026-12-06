@@ -6,7 +6,15 @@ export function createAudio() {
   let muted = false;
   let musicT = 0;
   let step = 0;
-  const bass = [55, 55, 82.4, 55, 73.4, 55, 98, 65.4];
+  const BIOME_BASS = {
+    subway: [55, 55, 82.4, 55, 73.4, 55, 98, 65.4],
+    sewer: [49, 49, 65.4, 49, 61.7, 49, 73.4, 55],
+    shelter: [65.4, 65.4, 98, 65.4, 87.3, 65.4, 110, 73.4],
+    cave: [43.65, 43.65, 55, 43.65, 58.27, 43.65, 65.4, 49],
+    morgue: [58.27, 58.27, 87.3, 58.27, 77.78, 58.27, 103.8, 69.3],
+    foundry: [49, 61.7, 49, 73.4, 49, 82.4, 61.7, 55],
+  };
+  let bass = BIOME_BASS.subway;
 
   function ensure() {
     if (ctx) return ctx;
@@ -112,11 +120,20 @@ export function createAudio() {
     get muted() {
       return muted;
     },
+    setBiome(biome) {
+      bass = BIOME_BASS[biome] || BIOME_BASS.subway;
+      step = 0;
+    },
     shoot(kind) {
       if (kind === "shotgun" || kind === "blunderbuss") {
         noise(0.18, 0.45, 420);
-        tone(140, 0.12, "square", 0.08, 0.5);
-      } else if (kind === "smg" || kind === "nailgun" || kind === "flamer") {
+        tone(110, 0.14, "square", 0.09, 0.45);
+      } else if (kind === "nailgun") {
+        noise(0.03, 0.16, 2200);
+        tone(480, 0.035, "triangle", 0.06, 0.4);
+      } else if (kind === "flamer") {
+        noise(0.09, 0.18, 620);
+      } else if (kind === "smg") {
         noise(0.05, 0.18, 1400);
       } else if (kind === "launcher") {
         noise(0.12, 0.28, 300);
@@ -221,6 +238,19 @@ export function createAudio() {
     },
     hit() {
       tone(520, 0.04, "square", 0.04, 1.4);
+    },
+    crit() {
+      tone(1240, 0.055, "triangle", 0.06, 1.35);
+      noise(0.03, 0.14, 2800);
+    },
+    powerup() {
+      tone(523, 0.06, "triangle", 0.055);
+      setTimeout(() => tone(659, 0.06, "triangle", 0.055), 55);
+      setTimeout(() => tone(880, 0.11, "triangle", 0.06), 110);
+    },
+    streak() {
+      tone(784, 0.06, "sine", 0.05);
+      setTimeout(() => tone(1046, 0.09, "sine", 0.055), 55);
     },
     hurt() {
       tone(96, 0.16, "sawtooth", 0.07, 0.6);

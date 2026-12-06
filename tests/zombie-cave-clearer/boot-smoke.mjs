@@ -87,6 +87,12 @@ class FakeElement {
   get parentElement() {
     return this.parentNode;
   }
+  get innerHTML() { return this._innerHTML; }
+  set innerHTML(value) {
+    for (const child of this.children) child.parentNode = null;
+    this.children.length = 0;
+    this._innerHTML = value;
+  }
   appendChild(c) {
     c.parentNode = this;
     this.children.push(c);
@@ -103,7 +109,7 @@ class FakeElement {
     const found = [];
     const visit = (node) => {
       for (const child of node.children) {
-        if (tags.has(child.tagName) && !child.disabled && !child.classList.contains("hidden")) found.push(child);
+        if (tags.has(child.tagName) && (!selector.includes("[disabled]") || !child.disabled) && !child.classList.contains("hidden")) found.push(child);
         visit(child);
       }
     };
@@ -314,6 +320,7 @@ assert.ok(!zcc.input.fire, "mouse release stops fire");
 
 // Drive the main loop by hand: the run clock advances, the HUD syncs.
 let now = 1000;
+Object.defineProperty(performance, "now", { configurable: true, value: () => now });
 const stepFrames = async (n) => {
   for (let i = 0; i < n; i++) {
     const cb = __rafCb;
@@ -448,6 +455,19 @@ app("daily-btn").click();
 await flushMicro();
 assert.equal(zcc.state, "playing", `daily boots a run (${app("boot-error").textContent})`);
 assert.equal(zcc.run.mission.id, "daily", "daily run uses the daily mission");
+{
+  const fire = app("t-fire");
+  const yawBefore = zcc.yaw;
+  for (const cb of [...(fire._listeners.get("pointerdown") || [])]) cb({ pointerId: 11, clientX: 900, clientY: 500, preventDefault() {} });
+  for (const cb of [...(fire._listeners.get("pointermove") || [])]) cb({ pointerId: 11, clientX: 960, clientY: 500, preventDefault() {} });
+  assert.ok(zcc.yaw > yawBefore, "dragging while holding FIRE aims the camera");
+  for (const cb of [...(fire._listeners.get("pointerup") || [])]) cb({ pointerId: 11, preventDefault() {} });
+  for (const cb of [...(__docListeners.get("pointerdown") || [])]) cb({ pointerType: "touch", target: app("view"), pointerId: 12, clientX: 200, clientY: 400, preventDefault() {} });
+  for (const cb of [...(__docListeners.get("pointermove") || [])]) cb({ pointerType: "touch", target: app("view"), pointerId: 12, clientX: 264, clientY: 400, preventDefault() {} });
+  assert.ok(zcc.input.sprint && zcc.input.strafe > 0.9, "floating left-half touch drag moves and sprints");
+  for (const cb of [...(__docListeners.get("pointerup") || [])]) cb({ pointerId: 12, preventDefault() {} });
+  assert.equal(zcc.input.strafe, 0, "floating stick release stops movement");
+}
 zcc.run.hp = 1e9;
 zcc.run.maxHp = 1e9;
 let racedDaily = 0;
@@ -526,7 +546,7 @@ fireKey("Escape");
 app("quit-btn").click();
 await flushMicro();
 assert.equal(zcc.state, "menu", "abandon after next shift returns to the menu");
-assert.ok(app("mission-grid").children.some((c) => (c.innerHTML || "").includes("BEST")), "menu shows the recorded best");
+assert.ok(app("mission-grid").children.some((c) => (c.innerHTML || "").includes("HIGHEST")), "menu shows the recorded best");
 
 // A fresh run for the offer flow.
 app("start-btn").click();
@@ -550,6 +570,11 @@ await stepFrames(30);
 assert.ok(zcc.run.offers, "offers survive a pause");
 fireKey("Escape");
 assert.equal(zcc.state, "playing", "resume returns to the draft");
+await stepFrames(1);
+app("offer-cards").children.at(-1).click();
+fireKey("Digit1");
+assert.ok(zcc.run.offers, "newly visible cards ignore clicks and number keys");
+await stepFrames(30);
 fireKey("Digit1");
 assert.equal(zcc.run.offers, null, "pick consumes the offers");
 assert.equal(zcc.run.pendingPicks, picksBefore - 1, "pick spends one pending pick");
@@ -561,6 +586,9 @@ assert.ok(app("offer-cards").children.length >= zcc.run.offers.length, "modal re
 const cardPicksBefore = zcc.run.pendingPicks;
 const freshCards = app("offer-cards").children.slice(-zcc.run.offers.length);
 assert.equal(freshCards.length, zcc.run.offers.length, "fresh cards found");
+freshCards[0].click();
+assert.ok(zcc.run.offers, "the next draft starts its own input delay");
+await stepFrames(1);
 freshCards[0].click();
 assert.equal(zcc.run.offers, null, "card click consumes the offers");
 assert.equal(zcc.run.pendingPicks, cardPicksBefore - 1, "card click spends one pick");

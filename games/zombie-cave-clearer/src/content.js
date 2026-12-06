@@ -290,6 +290,61 @@ export const SPELLS = [
   { id: "frenzy", max: 3, title: "Frenzy Rounds", text: "Kills make your trigger finger faster for a few seconds.", w: 2.4 },
 ];
 
+export const SYNERGIES = [
+  {
+    id: "voltage",
+    name: "High Voltage",
+    text: "Tesla arcs jump +2 more times and chill targets.",
+    check: (r) => !!(r.equipped?.has("tesla") && (r.spells?.lightning || 0) >= 1),
+  },
+  {
+    id: "pyro",
+    name: "Pyromaniac",
+    text: "Burn deals 2× damage and burning dead pop in a fire burst.",
+    check: (r) => !!(r.equipped?.has("flamer") && (r.spells?.firewall || 0) >= 1),
+  },
+  {
+    id: "demo",
+    name: "Demolition Crew",
+    text: "+25% blast radius and 50% less self-blast damage.",
+    check: (r) => !!(r.equipped?.has("launcher") && (r.spells?.satchel || 0) >= 1),
+  },
+  {
+    id: "shatter",
+    name: "Cryo Shatter",
+    text: "Chilled zombies take +35% damage from every hit.",
+    check: (r) => !!(r.equipped?.has("frostbite") && (r.spells?.frost || 0) >= 1),
+  },
+  {
+    id: "tunnelrat",
+    name: "Tunnel Rat",
+    text: "Orbiting wrenches chip soft walls and grant +1 scrap on kill.",
+    check: (r) => !!((r.spells?.orbit || 0) >= 1 && (r.passives?.mining || 0) >= 2),
+  },
+];
+
+export function activeSynergies(run) {
+  if (!run) return [];
+  return SYNERGIES.filter((s) => s.check(run));
+}
+
+export function offerSynergy(run, offer) {
+  if (!run || !offer) return null;
+  const sim = {
+    equipped: new Set(run.equipped || []),
+    spells: { ...(run.spells || {}) },
+    passives: { ...(run.passives || {}) },
+  };
+  if (offer.kind === "weapon") sim.equipped.add(offer.id);
+  else if (offer.kind === "spell") sim.spells[offer.id] = (sim.spells[offer.id] || 0) + 1;
+  else if (offer.kind === "passive") sim.passives[offer.id] = (sim.passives[offer.id] || 0) + 1;
+  else return null;
+  for (const syn of SYNERGIES) {
+    if (!syn.check(run) && syn.check(sim)) return syn;
+  }
+  return null;
+}
+
 export const DAILY_BIOMES = ["subway", "sewer", "shelter", "cave", "morgue", "foundry"];
 
 export function dailyMission(dateKey) {
@@ -451,7 +506,7 @@ function weaponStat(weapon) {
 export function rollOffers(run, rng) {
   const pool = [];
   for (const weapon of Object.values(WEAPONS)) {
-    if (weapon.id === run.weaponId) continue;
+    if (weapon.id === run.weaponId || run.equipped?.has(weapon.id)) continue;
     pool.push({ kind: "weapon", id: weapon.id, w: 2.1, title: weapon.name, text: `${weapon.text} ${weaponStat(weapon)}`, key: `w-${weapon.id}` });
   }
   for (const spell of SPELLS) {
@@ -493,6 +548,10 @@ export function rollOffers(run, rng) {
   for (const extra of fallbacks) {
     if (offers.length >= 3) break;
     offers.push(extra);
+  }
+  for (const offer of offers) {
+    const syn = offerSynergy(run, offer);
+    if (syn) offer.synergy = syn;
   }
   return offers;
 }

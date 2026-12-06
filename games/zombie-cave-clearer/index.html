@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Zombie Cave Clearer</title>
 <meta name="description" content="Hold the line underground: mine, barricade, and blast through 9 hand-built shifts with 12 guns, 6 survivors, and two brood horrors waiting in the deep rock.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>">
@@ -21,6 +21,7 @@
       <span class="pill">🧟 <b id="kills-text">0</b></span>
       <span class="pill">⏱️ <b id="clock-text">0:00</b></span>
       <span class="pill hidden" id="streak-pill">🔥 <b id="streak-text">x2</b></span>
+      <span class="pill hidden" id="overdrive-pill">⚡ <b id="overdrive-text">8s</b></span>
     </div>
   </div>
   <div id="minimap-wrap"><canvas id="minimap" width="132" height="132" role="img" aria-label="Nearby map. You are the white marker; zombies are shown in red."></canvas></div>
@@ -44,15 +45,17 @@
 </div>
 
 <div id="touch" class="hidden">
-  <button class="tbtn pause" id="t-pause" type="button" aria-label="Pause shift">PAUSE</button>
+  <div class="touch-top-right">
+    <button class="tbtn util hot" id="t-auto" type="button" aria-pressed="true">AUTO ON</button>
+    <button class="tbtn util" id="t-pause" type="button" aria-label="Pause shift">PAUSE</button>
+  </div>
   <div id="stick" aria-hidden="true"><div id="knob"></div></div>
   <div class="cluster">
-    <button class="tbtn" id="t-fire" type="button">FIRE</button>
-    <button class="tbtn" id="t-jump" type="button">JUMP</button>
-    <button class="tbtn" id="t-shovel" type="button">DIG</button>
     <button class="tbtn" id="t-nade" type="button">NADE</button>
-    <button class="tbtn" id="t-place" type="button">PLACE</button>
-    <button class="tbtn hot" id="t-auto" type="button" aria-pressed="true">AUTO ON</button>
+    <button class="tbtn" id="t-shovel" type="button">DIG</button>
+    <button class="tbtn" id="t-jump" type="button">JUMP</button>
+    <button class="tbtn" id="t-place" type="button">WALL</button>
+    <button class="tbtn" id="t-fire" type="button">FIRE</button>
   </div>
 </div>
 
@@ -89,7 +92,7 @@
   <div class="row"><button class="primary" id="help-back" type="button">Back</button></div>
 </div>
 
-<div id="offers" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="offers-title">
+<div id="offers" class="screen modal hidden" role="dialog" aria-modal="true" aria-labelledby="offers-title" tabindex="-1">
   <h2 id="offers-title">LEVEL UP — pick one</h2>
   <p class="lede">The shift is paused. Nothing moves until you choose.</p>
   <div id="offer-cards"></div>

@@ -10,6 +10,143 @@ import {
 import { BLOCKS, chunkGeometry, chunkOrigin, eachChunkKey, greedyBoxes } from "./voxels.js";
 import { disposeAggregate } from "./physics.js";
 
+function texHash(x, y, s) {
+  let n = Math.imul(x + 37, 374761393) + Math.imul(y + 91, 668265263) + Math.imul(s + 13, 1442695041);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function rgbStr(r, g, b) {
+  return `rgb(${Math.max(0, Math.min(255, Math.round(r)))},${Math.max(0, Math.min(255, Math.round(g)))},${Math.max(0, Math.min(255, Math.round(b)))})`;
+}
+
+function paintBlockCell(ctx, ox, oy, cell, id, base, shade) {
+  const r = base[0] * shade;
+  const g = base[1] * shade;
+  const b = base[2] * shade;
+  ctx.fillStyle = rgbStr(r, g, b);
+  ctx.fillRect(ox, oy, cell + 1, cell + 1);
+  const px = Math.max(1, Math.floor(cell / 16));
+  const dot = (gx, gy, dr, dg, db, w = 1, h = 1) => {
+    ctx.fillStyle = rgbStr(r + dr, g + dg, b + db);
+    ctx.fillRect(ox + gx * px, oy + gy * px, w * px, h * px);
+  };
+  if (id === 5) {
+    // Staggered brick courses with mortar seams and per-brick variation.
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        const row = Math.floor(gy / 4);
+        const mortar = gy % 4 === 0 || (gx + (row % 2) * 4) % 8 === 0;
+        if (mortar) dot(gx, gy, -44, -26, -22);
+        else {
+          const brickId = Math.floor((gx + (row % 2) * 4) / 8) + row * 3;
+          const v = (texHash(brickId, row, 5) - 0.5) * 26 + (texHash(gx, gy, 51) - 0.5) * 10;
+          dot(gx, gy, v, v * 0.65, v * 0.55);
+        }
+      }
+    }
+  } else if (id === 6) {
+    // 2x2 ceramic subway tiles with grout seams and corner shine.
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        if (gy % 8 === 0 || gx % 8 === 0) dot(gx, gy, -34, -40, -38);
+        else if (gy % 8 === 1 && gx % 8 === 1) dot(gx, gy, 24, 28, 28);
+        else if (texHash(gx, gy, 6) < 0.14) dot(gx, gy, -14, -12, -10);
+      }
+    }
+  } else if (id === 7) {
+    // Horizontal wood planks with grain streaks and nails.
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        if (gy % 4 === 0) dot(gx, gy, -36, -28, -18);
+        else {
+          const grain = (texHash(Math.floor(gx / 2), gy, 7) - 0.5) * 22;
+          dot(gx, gy, grain, grain * 0.78, grain * 0.5);
+        }
+      }
+    }
+    for (const ny of [2, 6, 10, 14]) {
+      dot(2, ny, -48, -38, -26);
+      dot(13, ny, -48, -38, -26);
+    }
+  } else if (id === 15) {
+    // Crate: frame border, diagonal cross-brace, and corner rivets.
+    for (let i = 0; i < 16; i++) {
+      dot(i, 0, -28, -20, -12);
+      dot(i, 15, -28, -20, -12);
+      dot(0, i, -28, -20, -12);
+      dot(15, i, -28, -20, -12);
+      if (i > 1 && i < 14) {
+        dot(i, i, 22, 16, 8);
+        dot(i, 15 - i, 22, 16, 8);
+      }
+    }
+    for (const [rx, ry] of [[1, 1], [14, 1], [1, 14], [14, 14]]) dot(rx, ry, 40, 32, 18);
+  } else if (id === 8) {
+    // Metal plate: beveled rim, brushed streaks, corner rivets.
+    for (let i = 0; i < 16; i++) {
+      dot(i, 0, 22, 24, 26);
+      dot(0, i, 22, 24, 26);
+      dot(i, 15, -34, -36, -38);
+      dot(15, i, -34, -36, -38);
+    }
+    for (let gy = 2; gy < 14; gy++) {
+      const s = (texHash(0, gy, 8) - 0.5) * 18;
+      dot(2, gy, s, s, s, 12, 1);
+    }
+    for (const [rx, ry] of [[2, 2], [13, 2], [2, 13], [13, 13]]) dot(rx, ry, -45, -45, -45);
+  } else if (id === 9) {
+    // Drywall plaster with subtle damp bottom seam.
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        if (gy >= 13) dot(gx, gy, -18, -20, -22);
+        else if (texHash(gx, gy, 9) < 0.25) {
+          const d = (texHash(gx, gy, 91) - 0.5) * 14;
+          dot(gx, gy, d, d, d);
+        }
+      }
+    }
+  } else if (id === 14) {
+    // Fluorescent lamp housing with bright center tube bars.
+    for (let i = 0; i < 16; i++) {
+      dot(i, 0, -70, -60, -45);
+      dot(i, 15, -70, -60, -45);
+    }
+    dot(1, 3, 28, 28, 32, 14, 4);
+    dot(1, 9, 28, 28, 32, 14, 4);
+    dot(1, 7, -45, -40, -30, 14, 2);
+  } else if (id === 11 || id === 12 || id === 13) {
+    // Ore veins embedded in dark rock speckle.
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        const rock = (texHash(gx, gy, id) - 0.5) * 28;
+        ctx.fillStyle = rgbStr(92 * shade + rock, 90 * shade + rock, 96 * shade + rock);
+        ctx.fillRect(ox + gx * px, oy + gy * px, px, px);
+      }
+    }
+    const ore = id === 11 ? [210, 148, 96] : id === 12 ? [246, 206, 62] : [132, 245, 78];
+    const clusters = [[3, 3], [10, 4], [5, 10], [11, 11], [7, 7]];
+    for (const [cx, cy] of clusters) {
+      ctx.fillStyle = rgbStr(ore[0] * shade, ore[1] * shade, ore[2] * shade);
+      ctx.fillRect(ox + cx * px, oy + cy * px, 2 * px, 2 * px);
+      ctx.fillStyle = rgbStr(ore[0] * 1.15, ore[1] * 1.15, ore[2] * 1.15);
+      ctx.fillRect(ox + cx * px, oy + cy * px, px, px);
+    }
+  } else if (id >= 1) {
+    // Mineral / earth speckle for stone, dirt, concrete, gravel, asphalt, bedrock.
+    const amp = id === 3 || id === 10 ? 28 : 18;
+    for (let gy = 0; gy < 16; gy++) {
+      for (let gx = 0; gx < 16; gx++) {
+        const n = (texHash(gx, gy, id) - 0.5) * amp;
+        if (Math.abs(n) > 3) dot(gx, gy, n, n, n);
+      }
+    }
+    if (id === 2 || id === 4 || id === 16) {
+      for (let i = 2; i < 12; i++) dot(i, (i >> 1) + 4, -20, -20, -20);
+    }
+  }
+}
+
 function paintPalette(texture) {
   const ctx = texture.getContext();
   const width = texture.getSize().width;
@@ -21,11 +158,7 @@ function paintPalette(texture) {
     const color = BLOCKS[id]?.color || [0, 0, 0];
     for (let row = 0; row < 3; row++) {
       const shade = row === 0 ? 1.18 : row === 1 ? 0.78 : 0.5;
-      const r = Math.max(0, Math.min(255, Math.round(color[0] * shade)));
-      const g = Math.max(0, Math.min(255, Math.round(color[1] * shade)));
-      const b = Math.max(0, Math.min(255, Math.round(color[2] * shade)));
-      ctx.fillStyle = `rgb(${r},${g},${b})`;
-      ctx.fillRect(id * cell, row * rowH, cell + 1, rowH + 1);
+      paintBlockCell(ctx, id * cell, row * rowH, cell, id, color, shade);
     }
   }
   texture.update(false);
@@ -52,9 +185,10 @@ function makeMesh(scene, name, positions, normals, uvs, indices, material) {
 }
 
 export function createView(scene) {
-  const palette = new DynamicTexture("zcc-pal", { width: 288, height: 48 }, scene, false);
+  const palette = new DynamicTexture("zcc-pal", { width: 576, height: 96 }, scene, false);
   palette.hasAlpha = false;
   paintPalette(palette);
+  palette.updateSamplingMode?.(1);
 
   const opaqueMat = new StandardMaterial("zcc-opaque", scene);
   opaqueMat.diffuseTexture = palette;
@@ -498,21 +632,69 @@ const GUN_KITS = {
   tesla: {
     at: [0.24, -0.2, 0.48],
     parts: [
-      ["body", 0.1, 0.1, 0.22, 0, 0, 0],
-      ["coil", 0.08, 0.08, 0.18, 0, 0.05, 0.22, true],
-      ["grip", 0.05, 0.13, 0.06, 0, -0.11, -0.06],
+      ["body", 0.1, 0.1, 0.24, 0, 0, 0],
+      ["coil", 0.085, 0.085, 0.2, 0, 0.045, 0.22, "cryo"],
+      ["grip", 0.05, 0.13, 0.06, 0, -0.11, -0.06, "wood"],
+    ],
+  },
+  blunderbuss: {
+    at: [0.19, -0.17, 0.38],
+    parts: [
+      ["stock", 0.08, 0.1, 0.32, 0, -0.02, -0.18, "wood"],
+      ["body", 0.11, 0.1, 0.28, 0, 0.01, 0.06],
+      ["bell", 0.16, 0.15, 0.18, 0, 0.02, 0.28],
+      ["grip", 0.055, 0.13, 0.06, 0, -0.1, -0.04, "wood"],
+    ],
+  },
+  nailgun: {
+    at: [0.22, -0.19, 0.46],
+    parts: [
+      ["body", 0.1, 0.12, 0.3, 0, 0.02, 0.02],
+      ["mag", 0.04, 0.24, 0.08, 0, -0.13, 0.05, "industrial"],
+      ["nose", 0.045, 0.05, 0.16, 0, 0.04, 0.24],
+      ["grip", 0.05, 0.12, 0.055, 0, -0.09, -0.08],
+    ],
+  },
+  crossbow: {
+    at: [0.2, -0.17, 0.38],
+    parts: [
+      ["stock", 0.06, 0.08, 0.34, 0, -0.01, -0.18, "wood"],
+      ["rail", 0.055, 0.05, 0.54, 0, 0.03, 0.12],
+      ["limbL", 0.28, 0.03, 0.05, -0.14, 0.03, 0.34, false, 0.25],
+      ["limbR", 0.28, 0.03, 0.05, 0.14, 0.03, 0.34, false, -0.25],
+      ["bolt", 0.025, 0.025, 0.28, 0, 0.06, 0.28, "muzzle"],
+    ],
+  },
+  flamer: {
+    at: [0.19, -0.17, 0.4],
+    parts: [
+      ["tube", 0.11, 0.11, 0.56, 0, 0.03, 0.14],
+      ["tank", 0.12, 0.14, 0.24, 0.04, -0.08, -0.04, "industrial"],
+      ["pilot", 0.04, 0.04, 0.08, 0, 0.06, 0.44, "muzzle"],
+      ["grip", 0.05, 0.13, 0.06, 0, -0.1, -0.12],
+    ],
+  },
+  frostbite: {
+    at: [0.19, -0.17, 0.4],
+    parts: [
+      ["tube", 0.12, 0.12, 0.5, 0, 0.03, 0.12],
+      ["tank", 0.12, 0.14, 0.24, -0.04, -0.07, -0.04, "cryo"],
+      ["nozzle", 0.15, 0.15, 0.1, 0, 0.03, 0.38, "cryo"],
+      ["grip", 0.05, 0.13, 0.06, 0, -0.1, -0.12],
+    ],
+  },
+  launcher: {
+    at: [0.18, -0.16, 0.38],
+    parts: [
+      ["tube", 0.16, 0.16, 0.58, 0, 0.03, 0.14],
+      ["sight", 0.04, 0.06, 0.05, 0, 0.13, 0.24, "muzzle"],
+      ["grip", 0.055, 0.14, 0.06, 0, -0.11, -0.06, "wood"],
     ],
   },
 };
 
 function gunFamily(id) {
-  if (id === "revolver") return "revolver";
-  if (id === "shotgun" || id === "blunderbuss") return "shotgun";
-  if (id === "smg" || id === "nailgun") return "smg";
-  if (id === "rifle" || id === "crossbow") return "rifle";
-  if (id === "launcher" || id === "flamer" || id === "frostbite") return "tube";
-  if (id === "tesla") return "tesla";
-  return "pistol";
+  return GUN_KITS[id] ? id : "pistol";
 }
 
 export function makeGun(scene, camera, material, glow, kind = "pistol") {
@@ -525,7 +707,14 @@ export function makeGun(scene, camera, material, glow, kind = "pistol") {
     wood.diffuseColor = new Color3(0.06, 0.035, 0.016);
     wood.specularColor = new Color3(0.03, 0.02, 0.01);
     wood.emissiveColor = new Color3(0.46, 0.26, 0.1);
-    kitMaterials = { muzzle, wood };
+    const cryo = new StandardMaterial("zcc-cryo", scene);
+    cryo.emissiveColor = new Color3(0.35, 0.88, 1);
+    cryo.disableLighting = true;
+    const industrial = new StandardMaterial("zcc-industrial", scene);
+    industrial.diffuseColor = new Color3(0.12, 0.08, 0.01);
+    industrial.specularColor = new Color3(0.06, 0.05, 0.02);
+    industrial.emissiveColor = new Color3(0.85, 0.56, 0.08);
+    kitMaterials = { muzzle, wood, cryo, industrial };
     gunMaterials.set(scene, kitMaterials);
   }
   const root = new TransformNode("viewmodel", scene);
@@ -533,15 +722,21 @@ export function makeGun(scene, camera, material, glow, kind = "pistol") {
   const kit = GUN_KITS[gunFamily(kind)];
   root.position.set(kit.at[0], kit.at[1], kit.at[2]);
   let front = 0.4;
-  for (const [name, width, height, depth, x, y, z, bloom, rotY] of kit.parts) {
+  for (const [name, width, height, depth, x, y, z, tag, rotY] of kit.parts) {
     const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
-    const wood = name === "grip" || name === "stock";
-    mesh.material = bloom ? kitMaterials.muzzle : wood ? kitMaterials.wood : material;
+    const wood = tag === "wood" || (!tag && (name === "grip" || name === "stock"));
+    const matTag = tag === true ? "muzzle" : tag;
+    const mat = matTag === "muzzle" ? kitMaterials.muzzle
+      : matTag === "cryo" ? kitMaterials.cryo
+        : matTag === "industrial" ? kitMaterials.industrial
+          : wood ? kitMaterials.wood : material;
+    const emissivePart = matTag === "muzzle" || matTag === "cryo";
+    mesh.material = mat;
     mesh.parent = root;
     mesh.position.set(x, y, z);
     if (rotY) mesh.rotation.y = rotY;
     mesh.isPickable = false;
-    if (glow && !bloom) glow.addExcludedMesh(mesh);
+    if (glow && !emissivePart) glow.addExcludedMesh(mesh);
     front = Math.max(front, z + depth * 0.5);
   }
   const muzzle = MeshBuilder.CreateBox("muzzle", { width: 0.08, height: 0.08, depth: 0.05 }, scene);

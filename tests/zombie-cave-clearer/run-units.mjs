@@ -221,6 +221,24 @@ function countFiles() {
     assert.ok(hit && hit.dist > 0 && hit.dist <= 8, `${biome} downward ray lands`);
   }
   {
+    const world = new voxels.World(8, 8, 8);
+    world.set(2, 2, 2, voxels.STONE);
+    world.set(4, 2, 4, voxels.URANIUM);
+    world.set(6, 2, 6, voxels.SLUDGE);
+    const { opaque, glow, sludge } = voxels.chunkGeometry(world, "0,0,0");
+    for (const { positions, normals, indices } of [opaque, glow, sludge]) {
+      assert.ok(indices.length > 0);
+      for (let i = 0; i < indices.length; i += 3) {
+        const [a, b, c] = indices.slice(i, i + 3).map((index) => index * 3);
+        const u = positions.slice(b, b + 3).map((value, axis) => value - positions[a + axis]);
+        const v = positions.slice(c, c + 3).map((value, axis) => value - positions[a + axis]);
+        const cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        assert.ok(cross.reduce((dot, value, axis) => dot + value * normals[a + axis], 0) < 0,
+          "terrain triangles face outward using Babylon's clockwise winding");
+      }
+    }
+  }
+  {
     const cave = voxels.generateWorld("cave", 424242);
     const caveGeos = [...voxels.eachChunkKey(cave)].map((key) => voxels.chunkGeometry(cave, key));
     assert.ok(caveGeos.some((geo) => geo.smooth.indices.length > 0), "natural cave rock uses a continuous voxel isosurface");
@@ -304,6 +322,7 @@ function countFiles() {
   }
   const run = {
     weaponId: "pistol",
+    equipped: new Set(["pistol", "smg", "flamer"]),
     spells: { orbit: 0, lightning: 0, satchel: 0, frost: 0 },
     passives: {},
   };
@@ -313,10 +332,11 @@ function countFiles() {
     const offers = content.rollOffers(run, rng);
     assert.equal(offers.length, 3, "always 3 offers");
     assert.equal(new Set(offers.map((o) => o.key)).size, 3, "offers are distinct");
+    assert.ok(offers.every((o) => o.kind !== "weapon" || !run.equipped.has(o.id)), "equipped guns stay out of the draft");
     for (const o of offers) seen.add(o.key);
   }
   assert.ok(seen.size > 3, "offers vary across rolls");
-  // A fully maxed build only ever sees replacement guns or fallback caches.
+  // A fully maxed perk build only ever sees additional guns or fallback caches.
   const maxed = { weaponId: "launcher", spells: {}, passives: {} };
   for (const s of content.SPELLS) maxed.spells[s.id] = s.max;
   for (const p of content.PASSIVES) maxed.passives[p.id] = p.max;
@@ -492,6 +512,17 @@ function countFiles() {
       delete globalThis.localStorage;
     }
   }
+  // Synergies: every synergy activates cleanly and offerSynergy previews it without mutating run.
+  {
+    assert.ok(Array.isArray(content.SYNERGIES) && content.SYNERGIES.length >= 5, "SYNERGIES defined");
+    const mockRun = { equipped: new Set(["tesla"]), spells: {}, passives: {} };
+    assert.deepEqual(content.activeSynergies(mockRun), [], "no synergy before pairing");
+    const preview = content.offerSynergy(mockRun, { kind: "spell", id: "lightning" });
+    assert.equal(preview?.id, "voltage", "offerSynergy detects High Voltage");
+    assert.deepEqual(content.activeSynergies(mockRun), [], "offerSynergy does not mutate run");
+    mockRun.spells.lightning = 1;
+    assert.deepEqual(content.activeSynergies(mockRun).map((s) => s.id), ["voltage"], "activeSynergies detects High Voltage");
+  }
   // Shop catalog coherence: every shop id the run loop reads is sold, and
   // every listing has one ascending positive price per rank.
   {
@@ -548,8 +579,9 @@ function countFiles() {
     audio.setMuted(true);
     assert.equal(audio.muted, true, "mute flag sticks");
     audio.setMuted(false);
-    for (const kind of ["pistol", "shotgun", "smg", "launcher", "tesla", "frostbite", "crossbow", "rifle", "nope"]) audio.shoot(kind);
-    audio.zap(); audio.roar();
+    for (const kind of ["pistol", "shotgun", "smg", "nailgun", "flamer", "launcher", "tesla", "frostbite", "crossbow", "blunderbuss", "nope"]) audio.shoot(kind);
+    audio.setBiome("foundry");
+    audio.zap(); audio.roar(); audio.crit(); audio.powerup(); audio.streak();
     for (const kind of [undefined, "rock", "hard", "break", "flesh", "miss"]) audio.shovel(kind);
     audio.land(); audio.down(); audio.heart();
     audio.snarl(1, 2); audio.snarl(); audio.spit(1, 2); audio.rush(1, 2);

@@ -5,7 +5,7 @@ import {
   StandardMaterial,
   Vector3,
 } from "../../last-days-apocalypse/vendor/babylon-lda.js";
-import { RADIO, WEAPONS, ZOMBIES, rollOffers, xpToNext, DIFFICULTY } from "./content.js";
+import { RADIO, WEAPONS, ZOMBIES, rollOffers, xpToNext, DIFFICULTY, activeSynergies } from "./content.js";
 import { makeCreep, makeGun } from "./view.js";
 import {
   AIR,
@@ -74,6 +74,9 @@ class Shift {
     this.pendingPicks = 0;
     this.offers = null;
     this.weaponId = opts.character.weapon;
+    this.equipped = new Set([this.weaponId]);
+    this.weaponCooldowns = new Map();
+    this.weaponModels = new Map();
     this.spells = { orbit: 0, lightning: 0, satchel: 0, frost: 0 };
     this.passives = {};
     this.fireCd = 0;
@@ -108,6 +111,17 @@ class Shift {
     this.frenzyT = 0;
     this.frenzyBoost = 1;
     this.secondWindUsed = false;
+    this.headshots = 0;
+    this.killStreak = 0;
+    this.bestStreak = 0;
+    this.streakTimer = 0;
+    this.streakTier = 0;
+    this.overdrive = 0;
+    this.synergies = new Set();
+    this.barricades = new Set();
+    this.tracerMats = new Map();
+    this.bossRing = null;
+    this.bossRingMat = null;
     this.bossSpawned = false;
     this.over = false;
     this.won = false;
@@ -127,14 +141,15 @@ class Shift {
     this.radioAt = 12;
     this.growlAt = 3;
     this._aim = new Vector3();
+    this._magDir = new Vector3();
     this._flat = new Vector3();
     this._right = new Vector3();
     this._axis = new Vector3();
     this._zero = new Vector3(0, 0, 0);
+    this.lookingAtBlock = false;
     this.recompute();
     this.player = this.makeBody("player", opts.world.spawn.x, opts.world.spawn.y, opts.world.spawn.z, 1.7, 0.32, 72, true);
     this.player._arm = 2;
-    this.gun = null;
     this.poseGun();
     this.secretMeshes = this.secrets.map((secret) => {
       const mesh = MeshBuilder.CreateBox(`secret-${secret.kind}`, { size: 0.38 }, opts.scene);
@@ -164,7 +179,20 @@ class Shift {
     this.xpMul = 1 + (this.passives.xp || 0) * 0.18;
     this.speedStat = this.character.speed * (1 + (shop.speed || 0) * 0.06 + (this.passives.speed || 0) * 0.08);
     this.lifesteal = this.character.lifesteal + (this.passives.lifesteal || 0) * 0.03;
-    this.blast = this.character.blast || 1;
+    const prevSynCount = this.synergies ? this.synergies.size : 0;
+    const activeSyn = activeSynergies(this);
+    if (this.synergies) {
+      for (const syn of activeSyn) {
+        if (!this.synergies.has(syn.id)) {
+          this.synergies.add(syn.id);
+          if (prevSynCount >= 0 && this.elapsed > 0) {
+            this.toast(`⚡ SYNERGY: ${syn.name} — ${syn.text}`);
+            this.audio.powerup();
+          }
+        }
+      }
+    }
+    this.blast = (this.character.blast || 1) * (this.synergies?.has("demo") ? 1.25 : 1);
     this.scrapCap = 40 + (shop.pockets || 0) * 10;
     this.staminaMax = 100 + (shop.stims || 0) * 25;
     this.toughness = 1 - Math.min(0.5, (this.passives.helmet || 0) * 0.06 + (shop.vest || 0) * 0.04);
@@ -258,6 +286,7 @@ class Shift {
     const hit = this.world.hurt(x, y, z, amount);
     if (!hit) return null;
     if (hit.broken) {
+      this.barricades?.delete(`${x},${y},${z}`);
       this.scrap = Math.min(this.scrapCap || 40, this.scrap + (hit.scrap || 0));
       this.mark(x, y, z);
       if (hit.loot) this.spawnLoot(x + 0.5, y + 0.6, z + 0.5);
@@ -274,13 +303,19 @@ class Shift {
 
   spawnLoot(x, y, z) {
     const roll = this.rng();
-    const kind = roll < 0.5 ? "med" : roll < 0.8 ? "xp" : "token";
+    const kind = roll < 0.42 ? "med" : roll < 0.68 ? "xp" : roll < 0.84 ? "token" : roll < 0.93 ? "overdrive" : "magnet";
     const mesh = kind === "token"
       ? MeshBuilder.CreateBox(`loot-${kind}`, { width: 0.42, height: 0.1, depth: 0.42 }, this.scene)
-      : MeshBuilder.CreateSphere(`loot-${kind}`, { diameter: kind === "med" ? 0.42 : 0.34, segments: 6 }, this.scene);
+      : kind === "overdrive"
+        ? MeshBuilder.CreateBox(`loot-${kind}`, { width: 0.34, height: 0.34, depth: 0.34 }, this.scene)
+        : MeshBuilder.CreateSphere(`loot-${kind}`, { diameter: kind === "med" ? 0.42 : 0.36, segments: 6 }, this.scene);
     const mat = new StandardMaterial(`loot-mat-${this.pickups.length}`, this.scene);
     mat.disableLighting = true;
-    mat.emissiveColor = kind === "med" ? new Color3(0.25, 1, 0.42) : kind === "xp" ? new Color3(1, 0.82, 0.18) : new Color3(1, 0.42, 0.12);
+    mat.emissiveColor = kind === "med" ? new Color3(0.25, 1, 0.42)
+      : kind === "xp" ? new Color3(1, 0.82, 0.18)
+        : kind === "token" ? new Color3(1, 0.42, 0.12)
+          : kind === "overdrive" ? new Color3(1, 0.32, 0.86)
+            : new Color3(0.2, 0.9, 1);
     mesh.material = mat;
     mesh.position.set(x, y, z);
     mesh.isPickable = false;
@@ -299,8 +334,8 @@ class Shift {
     const offer = this.offers?.[index];
     if (!offer || this.over) return false;
     if (offer.kind === "weapon") {
+      this.equipped.add(offer.id);
       this.weaponId = offer.id;
-      this.fireCd = 0.12;
       this.poseGun();
       this.swing = 1;
     } else if (offer.kind === "spell") {
@@ -324,7 +359,8 @@ class Shift {
 
   addXp(amount) {
     if (this.over || !Number.isFinite(amount) || amount <= 0) return;
-    this.xp += amount * this.xpMul;
+    const streakXp = this.streakTier >= 3 ? 1.4 : this.streakTier >= 2 ? 1.25 : this.streakTier >= 1 ? 1.15 : 1;
+    this.xp += amount * this.xpMul * streakXp;
     while (this.xp >= this.nextXp) {
       this.xp -= this.nextXp;
       this.level += 1;
@@ -359,10 +395,17 @@ class Shift {
   }
 
   poseGun() {
-    this.releaseTree(this.gun);
-    this.gun = makeGun(this.scene, this.camera, this.view.gunMat, this.view.glow, this.weaponId);
-    this.gunHomeY = this.gun.position.y;
-    this.gunHomeZ = this.gun.position.z;
+    for (const { mesh } of this.weaponModels.values()) this.releaseTree(mesh);
+    this.weaponModels.clear();
+    const visible = [this.weaponId, ...[...this.equipped].reverse().filter((id) => id !== this.weaponId)].slice(0, 3);
+    visible.forEach((id, index) => {
+      const mesh = makeGun(this.scene, this.camera, this.view.gunMat, this.view.glow, id);
+      if (index) {
+        mesh.scaling.set(0.72, 0.72, 0.72);
+        mesh.position.set(index === 1 ? -0.27 : -0.04, -0.29, 0.57);
+      }
+      this.weaponModels.set(id, { mesh, y: mesh.position.y, z: mesh.position.z, recoil: 0 });
+    });
   }
 
   syncCamera(dt) {
@@ -384,13 +427,18 @@ class Shift {
     this.shake = Math.max(0, this.shake - dt * 6);
     this.kick = Math.max(0, this.kick - dt * 9);
     const stride = this.reduce ? 0 : (this.stepDip || 0);
-    this.gun.position.y = (this.gunHomeY ?? this.gun.position.y) - stride * 0.04;
-    this.gun.position.z = Math.max(0.44, this.gunHomeZ ?? 0.58) - this.kick * 0.16;
     this.swing = Math.max(0, (this.swing || 0) - dt * 4.5);
     const dig = Math.sin(this.swing * Math.PI) * 0.7;
-    this.gun.rotation.x = this.reduce ? 0 : this.kick * 0.22 - dig;
+    for (const model of this.weaponModels.values()) {
+      const { mesh, y, z } = model;
+      model.recoil = Math.max(0, model.recoil - dt * 9);
+      const recoil = this.reduce ? 0 : model.recoil;
+      mesh.position.y = y - stride * 0.04;
+      mesh.position.z = Math.max(0.44, z) - recoil * 0.16;
+      mesh.rotation.x = this.reduce ? 0 : recoil * 0.22 - dig;
+      mesh.muzzle.setEnabled(recoil > 0.18);
+    }
     this.audio.aim(p.x, p.z, this.camera.rotation.y);
-    if (this.gun.muzzle) this.gun.muzzle.setEnabled(!this.reduce && this.kick > 0.18);
   }
 
   isGrounded(vy) {
@@ -423,6 +471,14 @@ class Shift {
     this.grace = Math.max(0, this.grace - dt);
     this.iframe = Math.max(0, this.iframe - dt);
     this.uraniumToastT = Math.max(0, (this.uraniumToastT || 0) - dt);
+    this.overdrive = Math.max(0, (this.overdrive || 0) - dt);
+    if (this.streakTimer > 0) {
+      this.streakTimer = Math.max(0, this.streakTimer - dt);
+      if (this.streakTimer <= 0) {
+        this.killStreak = 0;
+        this.streakTier = 0;
+      }
+    }
     if (!this.mission.boss) {
       this.left -= dt;
       if (this.left <= 0) {
@@ -474,15 +530,15 @@ class Shift {
     const moving = wish > 0.2;
     const dirX = wish > 0.01 ? wishX / Math.min(1, wish) : 0;
     const dirZ = wish > 0.01 ? wishZ / Math.min(1, wish) : 0;
-    let speed = this.speedStat;
+    let speed = this.speedStat * (this.streakTier >= 1 ? 1.1 : 1);
     if ((this.passives.adrenaline || 0) > 0 && this.hp < this.maxHp * 0.4) {
       speed *= 1 + (this.passives.adrenaline || 0) * 0.08;
     }
     const staminaMax = this.staminaMax || 100;
     const stimRegen = 1 + (this.save.shop.stims || 0) * 0.35;
-    if (input.sprint && moving && this.stamina > 1) {
+    if (input.sprint && moving && (this.stamina > 1 || this.overdrive > 0)) {
       speed *= 1.42;
-      this.stamina = Math.max(0, this.stamina - dt * 34);
+      if (this.overdrive <= 0) this.stamina = Math.max(0, this.stamina - dt * 34);
     } else {
       this.stamina = Math.min(staminaMax, this.stamina + dt * 20 * stimRegen);
     }
@@ -564,8 +620,18 @@ class Shift {
     return WEAPONS[this.weaponId] || WEAPONS.pistol;
   }
 
+  get fireCd() {
+    return this.weaponCooldowns.get(this.weaponId) || 0;
+  }
+
+  set fireCd(value) {
+    this.weaponCooldowns.set(this.weaponId, value);
+  }
+
   tickCombat(dt, input) {
-    this.fireCd = Math.max(0, this.fireCd - dt);
+    for (const [id, cooldown] of this.weaponCooldowns) {
+      this.weaponCooldowns.set(id, Math.max(0, cooldown - dt));
+    }
     this.mineCd = Math.max(0, this.mineCd - dt);
     this.placeCd = Math.max(0, this.placeCd - dt);
     this.scrapTold = Math.max(0, (this.scrapTold || 0) - dt);
@@ -586,6 +652,7 @@ class Shift {
       }
     } else this.view.highlight.setEnabled(false);
 
+    this.lookingAtBlock = !!(look && look.dist > 0 && look.dist < 7.2 && Number.isFinite(BLOCKS[look.id]?.hard));
     const seen = this.enemyInSights(dir);
     const lock = this.mobile ? 0.93 : 0.965;
     this.assist = !!seen;
@@ -594,13 +661,29 @@ class Shift {
     const sludge = !!(prev && look.dist < 7.2 && this.world.get(prev.x, prev.y, prev.z) === SLUDGE);
     this.aimName = this.aimed ? this.targetLabel(seen.zombie) : (sludge ? "Sludge · burns" : (look && look.dist < 7.2 ? this.blockLabel(look.id, this.world.damage.get(`${look.x},${look.y},${look.z}`) || 0) : ""));
     const triggerHeld = !!input.fire;
-    const freshTrigger = triggerHeld && !this.fireHeld;
+    const freshTrigger = !!input.firePressed || (triggerHeld && !this.fireHeld);
     this.fireHeld = triggerHeld;
     const assistedFire = !!input.auto && this.assist;
-    const wantFire = this.weapon().auto
-      ? triggerHeld || assistedFire
-      : freshTrigger || assistedFire;
-    if (wantFire) this.shoot(origin, dir);
+    let fireDir = dir;
+    if (seen && (this.mobile || assistedFire) && seen.dot >= 0.91) {
+      const zp = seen.zombie.mesh.position;
+      const mx = zp.x - origin.x;
+      const my = zp.y + seen.zombie.def.height * 0.15 - origin.y;
+      const mz = zp.z - origin.z;
+      const mlen = Math.hypot(mx, my, mz) || 1;
+      const pull = seen.dot >= 0.94 ? 0.78 : 0.48;
+      this._magDir.set(
+        dir.x * (1 - pull) + (mx / mlen) * pull,
+        dir.y * (1 - pull) + (my / mlen) * pull,
+        dir.z * (1 - pull) + (mz / mlen) * pull,
+      );
+      this._magDir.normalize();
+      fireDir = this._magDir;
+    }
+    for (const id of this.equipped) {
+      const weapon = WEAPONS[id];
+      if (assistedFire || freshTrigger || (weapon.auto && triggerHeld)) this.shoot(origin, fireDir, weapon);
+    }
     if (input.mine && this.mineCd <= 0) this.shovel(origin, dir);
     if (input.place && this.placeCd <= 0) this.place(look);
     if (input.bomb && this.bombCd <= 0) this.throwGrenade(origin, dir);
@@ -649,18 +732,24 @@ class Shift {
     return best ? { zombie: best, dot: bestDot } : null;
   }
 
-  shoot(origin, dir) {
-    if (this.fireCd > 0) return;
-    const weapon = this.weapon();
-    this.fireCd = weapon.rate / (this.rateMul * (this.frenzyBoost || 1));
-    this.kick = weapon.pellets > 3 ? 1.45 : weapon.rate >= 0.45 ? 1.2 : weapon.rate <= 0.1 ? 0.42 : 0.8;
+  shoot(origin, dir, weapon = this.weapon()) {
+    if (this.weaponCooldowns.get(weapon.id) > 0) return;
+    const rateBoost = this.rateMul * (this.frenzyBoost || 1) * (this.streakTier >= 2 ? 1.18 : 1) * (this.overdrive > 0 ? 1.45 : 1);
+    this.weaponCooldowns.set(weapon.id, weapon.rate / rateBoost);
+    const recoil = weapon.pellets > 3 ? 1.45 : weapon.rate >= 0.45 ? 1.2 : weapon.rate <= 0.1 ? 0.42 : 0.8;
+    this.kick = Math.max(this.kick, recoil);
+    const model = this.weaponModels.get(weapon.id);
+    if (model) model.recoil = recoil;
     this.audio.shoot(weapon.id);
+    const dmgBoost = this.dmgMul * (this.streakTier >= 3 ? 1.25 : 1);
     if (weapon.launcher) {
-      this.launchRocket(origin, dir);
+      this.launchRocket(origin, dir, weapon.dmg * (this.streakTier >= 3 ? 1.25 : 1));
       return;
     }
     const pierce = (weapon.pierce || 0) + this.extraPierce;
     const chill = weapon.chill ? 1.4 : 0;
+    const tone = weapon.id === "tesla" ? "cyan" : weapon.id === "frostbite" ? "ice" : weapon.id === "rifle" || weapon.id === "crossbow" ? "gold" : weapon.id === "flamer" ? "fire" : "orange";
+    const chainJumps = (weapon.chain || 0) + (weapon.id === "tesla" && this.synergies?.has("voltage") ? 2 : 0);
     for (let pellet = 0; pellet < weapon.pellets; pellet++) {
       const shot = new Vector3(
         dir.x + (this.rng() - 0.5) * weapon.spread,
@@ -668,8 +757,8 @@ class Shift {
         dir.z + (this.rng() - 0.5) * weapon.spread,
       );
       shot.normalize();
-      const firstHit = this.fireRay(origin.x, origin.y, origin.z, shot, weapon.range, weapon.dmg * this.dmgMul, weapon.block * this.mineMul, pierce, !!weapon.burn, chill);
-      if (firstHit && weapon.chain) this.chainLightning(firstHit, weapon.chain, weapon.dmg * this.dmgMul);
+      const firstHit = this.fireRay(origin.x, origin.y, origin.z, shot, weapon.range, weapon.dmg * dmgBoost, weapon.block * this.mineMul, pierce, !!weapon.burn, chill, model?.mesh.muzzle, tone);
+      if (firstHit && chainJumps > 0) this.chainLightning(firstHit, chainJumps, weapon.dmg * dmgBoost);
     }
   }
 
@@ -678,6 +767,7 @@ class Shift {
     let py = from.mesh.position.y;
     let pz = from.mesh.position.z;
     const hitSet = new Set([from]);
+    const chillChain = this.synergies?.has("voltage");
     for (let j = 0; j < jumps; j++) {
       let best = null;
       let bestD = 13;
@@ -690,15 +780,16 @@ class Shift {
       if (!best) break;
       hitSet.add(best);
       const q = best.mesh.position;
-      this.tracer(px, py, pz, q.x, q.y, q.z);
+      this.tracer(px, py, pz, q.x, q.y, q.z, "cyan");
       this.spark(q.x, q.y, q.z, new Color3(0.55, 0.85, 1));
       this.audio.zap();
-      this.hurtZombie(best, damage * (1 - j * 0.22), { x: 0, y: 0.4, z: 0 });
+      if (chillChain) best.slow = Math.max(best.slow, 1.2);
+      this.hurtZombie(best, damage * (1 - j * 0.18), { x: 0, y: 0.4, z: 0 });
       px = q.x; py = q.y; pz = q.z;
     }
   }
 
-  fireRay(ox, oy, oz, dir, range, damage, blockDmg, pierce, burn, chill = 0) {
+  fireRay(ox, oy, oz, dir, range, damage, blockDmg, pierce, burn, chill = 0, muzzleMesh, tone = "orange") {
     let x = ox;
     let y = oy;
     let z = oz;
@@ -718,8 +809,10 @@ class Shift {
       }
       if (best && (!block || best.t < block.dist)) {
         if (!firstHit) firstHit = best.zombie;
+        const hy = y + dir.y * best.t;
+        const crit = hy >= best.zombie.mesh.position.y + best.zombie.def.height * 0.22;
         if (chill > 0) best.zombie.slow = Math.max(best.zombie.slow, chill);
-        this.hurtZombie(best.zombie, damage, dir, burn);
+        this.hurtZombie(best.zombie, crit ? damage * 1.5 : damage, dir, burn, crit);
         const step = best.t + 0.35;
         x += dir.x * step;
         y += dir.y * step;
@@ -727,7 +820,7 @@ class Shift {
         moved = true;
         left -= step;
         guards -= 1;
-        this.spark(x, y, z, new Color3(1, 0.82, 0.45));
+        this.spark(x, y, z, crit ? new Color3(1, 0.9, 0.35) : new Color3(1, 0.82, 0.45));
         continue;
       }
       if (block && block.dist > 0 && block.dist <= left) {
@@ -746,11 +839,11 @@ class Shift {
       y = oy + dir.y * reach;
       z = oz + dir.z * reach;
     }
-    const muzzle = this.gun?.muzzle?.getAbsolutePosition?.();
+    const muzzle = muzzleMesh?.getAbsolutePosition?.();
     const sx = muzzle ? muzzle.x : ox + dir.x * 0.4;
     const sy = muzzle ? muzzle.y : oy + dir.y * 0.4;
     const sz = muzzle ? muzzle.z : oz + dir.z * 0.4;
-    this.tracer(sx, sy, sz, x, y, z);
+    this.tracer(sx, sy, sz, x, y, z, tone);
     return firstHit;
   }
 
@@ -766,7 +859,7 @@ class Shift {
       else {
         const broke = this.breakBlock(hit.x, hit.y, hit.z, 3.2 * this.mineMul);
         kind = broke?.broken ? "break" : info.hard > 3.2 ? "hard" : "soft";
-        this.chips(hit.x + 0.5, hit.y + 0.55, hit.z + 0.5, broke?.broken ? 7 : 4);
+        this.chips(hit.x + 0.5, hit.y + 0.55, hit.z + 0.5, broke?.broken ? 7 : 4, info.color);
       }
     }
     const o = this.player.mesh.position;
@@ -806,10 +899,14 @@ class Shift {
     const p = this.player.mesh.position;
     if (Math.abs(p.x - (cell.x + 0.5)) < 0.8 && Math.abs(p.z - (cell.z + 0.5)) < 0.8 && Math.abs(p.y - (cell.y + 0.5)) < 1.25) return;
     this.world.set(cell.x, cell.y, cell.z, WOOD);
+    this.barricades?.add(`${cell.x},${cell.y},${cell.z}`);
     const above = cell.y + 1;
     const headroom = this.world.inBounds(cell.x, above, cell.z) && (this.world.get(cell.x, above, cell.z) === AIR || this.world.get(cell.x, above, cell.z) === SLUDGE);
     const clearOfYou = !(Math.abs(p.y - (above + 0.5)) < 1.25 && Math.abs(p.x - (cell.x + 0.5)) < 0.8 && Math.abs(p.z - (cell.z + 0.5)) < 0.8);
-    if (headroom && clearOfYou) this.world.set(cell.x, above, cell.z, WOOD);
+    if (headroom && clearOfYou) {
+      this.world.set(cell.x, above, cell.z, WOOD);
+      this.barricades?.add(`${cell.x},${above},${cell.z}`);
+    }
     this.scrap -= 1;
     this.mark(cell.x, cell.y, cell.z);
     this.audio.shovel();
@@ -838,7 +935,7 @@ class Shift {
     this.audio.shoot("launcher");
   }
 
-  launchRocket(origin, dir) {
+  launchRocket(origin, dir, damage = this.weapon().dmg) {
     const mesh = MeshBuilder.CreateSphere("rocket", { diameter: 0.22, segments: 6 }, this.scene);
     const mat = new StandardMaterial("rocket-mat", this.scene);
     mat.emissiveColor = new Color3(1, 0.55, 0.2);
@@ -858,7 +955,7 @@ class Shift {
       vz: dir.z * speed,
       life: 1.15,
       radius: 2.7 * this.blast,
-      damage: this.weapon().dmg * this.dmgMul,
+      damage: damage * this.dmgMul,
       power: 6.4,
       self: 0.32,
     });
@@ -899,7 +996,7 @@ class Shift {
     });
   }
 
-  floatHit(x, y, z, amount) {
+  floatHit(x, y, z, amount, crit = false) {
     const n = Math.round(amount);
     if (n < 1 || !this.scene) return;
     if (this.floaters.length >= MAX_FLOATERS) {
@@ -912,13 +1009,13 @@ class Shift {
     const tex = new DynamicTexture("hitn-tex", { width: 128, height: 64 }, this.scene, false, undefined, undefined, true);
     tex.hasAlpha = false;
     const ctx = tex.getContext();
-    ctx.fillStyle = "#24160f";
+    ctx.fillStyle = crit ? "#4a2408" : "#24160f";
     ctx.fillRect(0, 0, 128, 64);
     ctx.font = "700 42px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = n >= 40 ? "#ffd15a" : "#fff6e4";
-    ctx.fillText(String(n), 64, 32);
+    ctx.fillStyle = crit ? "#ffe26a" : n >= 40 ? "#ffd15a" : "#fff6e4";
+    ctx.fillText(crit ? `${n}!` : String(n), 64, 32);
     tex.update();
     const mat = new StandardMaterial("hitn-mat", this.scene);
     mat.diffuseTexture = tex;
@@ -931,7 +1028,7 @@ class Shift {
     plane.billboardMode = 0;
     plane.renderingGroupId = 2;
     plane.position.set(x + (this.fxRng() - 0.5) * 0.35, y, z);
-    const scale = n >= 40 ? 1.5 : n >= 20 ? 1.15 : 0.92;
+    const scale = crit ? 1.48 : n >= 40 ? 1.45 : n >= 20 ? 1.15 : 0.92;
     plane.scaling.setAll(scale);
     plane.lookAt(this.camera.position);
     plane.rotation.y += Math.PI;
@@ -955,18 +1052,21 @@ class Shift {
     }
   }
 
-  hurtZombie(zombie, damage, dir, burn) {
+  hurtZombie(zombie, damage, dir, burn, crit = false) {
     if (!zombie || zombie.dead || zombie.hp <= 0) return;
+    if (this.synergies?.has("shatter") && zombie.slow > 0) damage *= 1.35;
     const dealt = Math.min(zombie.hp, Math.max(0, Number.isFinite(damage) ? damage : 0));
     if (dealt <= 0) return;
     zombie.hp -= dealt;
     zombie.hit = 0.12;
-    this.onHit?.();
+    if (crit) this.headshots += 1;
+    this.onHit?.(crit);
     const mark = zombie.mesh.position;
-    this.floatHit(mark.x, mark.y + zombie.def.height * 0.45, mark.z, dealt);
+    this.floatHit(mark.x, mark.y + zombie.def.height * 0.45, mark.z, dealt, crit);
     if (burn) zombie.burn = Math.max(zombie.burn, 2.2);
     if (this.lifesteal > 0) this.hp = Math.min(this.maxHp, this.hp + dealt * this.lifesteal);
-    this.audio.hit();
+    if (crit) this.audio.crit();
+    else this.audio.hit();
     const body = zombie.agg.body;
     if (body && dir) {
       const v = body.getLinearVelocity();
@@ -987,11 +1087,14 @@ class Shift {
       if (this.lightningCd <= 0) {
         this.lightningCd = 1.28 / (1 + lightning * 0.18);
         const targets = this.nearestZombies(Math.min(1 + lightning, 4), 18);
+        const p = this.player.mesh.position;
         for (const zombie of targets) {
+          const q = zombie.mesh.position;
+          this.tracer(p.x, p.y + 0.4, p.z, q.x, q.y + 0.2, q.z, "cyan");
           this.hurtZombie(zombie, (18 + lightning * 8) * this.dmgMul, this._flat, false);
-          this.spark(zombie.mesh.position.x, zombie.mesh.position.y, zombie.mesh.position.z, new Color3(0.55, 0.85, 1));
+          this.spark(q.x, q.y, q.z, new Color3(0.55, 0.85, 1));
         }
-        if (targets.length) this.audio.hit();
+        if (targets.length) this.audio.zap();
       }
     }
     const satchel = this.spells.satchel || 0;
@@ -1013,16 +1116,25 @@ class Shift {
       for (const zombie of this.zombies) {
         if (zombie.dead || zombie.hp <= 0) continue;
         const q = zombie.mesh.position;
-        if (Math.hypot(q.x - p.x, q.z - p.z) < radius) zombie.slow = 0.2;
+        if (Math.hypot(q.x - p.x, q.z - p.z) < radius) {
+          zombie.slow = Math.max(zombie.slow, 0.25);
+          if (this.fxRng() < dt * 2.5) this.spark(q.x, q.y + 0.4, q.z, new Color3(0.55, 0.9, 1));
+        }
       }
     }
     const firewall = this.spells.firewall || 0;
     if (firewall > 0) {
+      const p = this.player.mesh.position;
+      const radius = 2.6 + firewall * 0.5;
+      this.fireSparkCd = Math.max(0, (this.fireSparkCd || 0) - dt);
+      if (this.fireSparkCd <= 0) {
+        this.fireSparkCd = 0.22;
+        const a = this.fxRng() * TAU;
+        this.spark(p.x + Math.cos(a) * radius, p.y - 0.1, p.z + Math.sin(a) * radius, new Color3(1, 0.48, 0.12));
+      }
       this.firewallCd = Math.max(0, (this.firewallCd || 0) - dt);
       if (this.firewallCd <= 0) {
         this.firewallCd = Math.max(0.5, 1.5 - firewall * 0.16);
-        const p = this.player.mesh.position;
-        const radius = 2.6 + firewall * 0.5;
         let burned = 0;
         for (const zombie of this.zombies) {
           if (zombie.dead || zombie.hp <= 0) continue;
@@ -1054,7 +1166,7 @@ class Shift {
         }
         if (biggest) {
           const q = biggest.mesh.position;
-          this.tracer(q.x, q.y + 6, q.z, q.x, q.y, q.z);
+          this.tracer(q.x, q.y + 6, q.z, q.x, q.y, q.z, "cyan");
           this.spark(q.x, q.y + 1, q.z, new Color3(0.7, 0.9, 1));
           this.hurtZombie(biggest, (60 + smite * 45) * this.dmgMul, this._flat, false);
           this.audio.zap();
@@ -1081,6 +1193,8 @@ class Shift {
       }
     }
     const p = this.player.mesh.position;
+    const tunnelRat = this.synergies?.has("tunnelrat");
+    this.orbitChipCd = Math.max(0, (this.orbitChipCd || 0) - dt);
     for (let i = 0; i < count; i++) {
       const angle = this.time * 2.5 + (i * TAU) / count;
       const x = p.x + Math.cos(angle) * 1.6;
@@ -1088,13 +1202,26 @@ class Shift {
       const y = p.y + 0.1;
       this.wrenches[i].position.set(x, y, z);
       this.wrenches[i].rotation.y = -angle;
+      this.wrenches[i].rotation.z = this.time * 8;
+      if (tunnelRat && this.orbitChipCd <= 0 && i === 0) {
+        const bx = Math.floor(x), by = Math.floor(y), bz = Math.floor(z);
+        const bid = this.world.get(bx, by, bz);
+        if (bid && BLOCKS[bid]?.hard <= 2.5) {
+          this.orbitChipCd = 0.25;
+          this.breakBlock(bx, by, bz, 1.8 * this.mineMul);
+        }
+      }
       for (const zombie of this.zombies) {
         if (zombie.dead || zombie.hp <= 0) continue;
         const q = zombie.mesh.position;
         const dist = Math.hypot(q.x - x, q.y - y, q.z - z);
         if (dist < 0.8 && zombie.orbitCd <= 0) {
           zombie.orbitCd = 0.32;
+          const prevHp = zombie.hp;
           this.hurtZombie(zombie, (7 + count * 2) * this.dmgMul, this._flat, false);
+          if (tunnelRat && prevHp > 0 && zombie.hp <= 0) {
+            this.scrap = Math.min(this.scrapCap || 40, this.scrap + 1);
+          }
         }
       }
     }
@@ -1142,9 +1269,10 @@ class Shift {
     const pdy = p.y - y;
     const pdz = p.z - z;
     const pd = Math.hypot(pdx, pdy, pdz);
-    if (pd < radius + 0.6) {
+    if (pd < radius + 0.6 && selfMul > 0) {
       const fall = 1 - pd / (radius + 0.6);
-      this.damagePlayer(damage * selfMul * fall, 0.9, false, { x, z });
+      const selfDmg = selfMul * (this.synergies?.has("demo") ? 0.5 : 1);
+      this.damagePlayer(damage * selfDmg * fall, 0.9, false, { x, z });
       const body = this.player.agg.body;
       if (body) {
         const v = body.getLinearVelocity();
@@ -1170,37 +1298,46 @@ class Shift {
     this.vfx.push({ mesh, mat, life: 0.22, grow: radius * 2.1 });
   }
 
-  tracer(x0, y0, z0, x1, y1, z1) {
+  tracer(x0, y0, z0, x1, y1, z1, tone = "orange") {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.2 || this.vfx.length >= 36) return;
-    if (!this.tracerMat) {
-      this.tracerMat = new StandardMaterial("zcc-tracer", this.scene);
-      this.tracerMat.emissiveColor = new Color3(1, 0.42, 0.12);
-      this.tracerMat.disableLighting = true;
+    let mat = this.tracerMats?.get(tone);
+    if (!mat) {
+      mat = new StandardMaterial(`zcc-tracer-${tone}`, this.scene);
+      mat.emissiveColor = tone === "cyan" ? new Color3(0.35, 0.88, 1)
+        : tone === "ice" ? new Color3(0.65, 0.95, 1)
+          : tone === "gold" ? new Color3(1, 0.88, 0.42)
+            : tone === "fire" ? new Color3(1, 0.55, 0.08)
+              : new Color3(1, 0.42, 0.12);
+      mat.disableLighting = true;
+      this.tracerMats?.set(tone, mat);
     }
     const beads = len > 8 ? 4 : 3;
     for (let i = 1; i <= beads; i++) {
       if (this.vfx.length >= 34) break;
       const t = i === 1 ? 0.12 : i / (beads + 1);
       const mesh = MeshBuilder.CreateBox("tracer", { size: i === 1 ? 0.16 : 0.11 }, this.scene);
-      mesh.material = this.tracerMat;
+      mesh.material = mat;
       mesh.isPickable = false;
       mesh.position.set(x0 + dx * t, y0 + dy * t, z0 + dz * t);
       try { this.view.glow.addExcludedMesh(mesh); } catch { /* glow optional */ }
-      this.vfx.push({ mesh, mat: this.tracerMat, life: 0.14, grow: 0, tracer: true, keepMat: true, fade: 0.14 });
+      this.vfx.push({ mesh, mat, life: 0.14, grow: 0, tracer: true, keepMat: true, fade: 0.14 });
     }
   }
 
-  chips(x, y, z, n) {
+  chips(x, y, z, n, rgb = null) {
+    const cr = rgb ? Math.min(1, rgb[0] / 255) : 0.9;
+    const cg = rgb ? Math.min(1, rgb[1] / 255) : 0.62;
+    const cb = rgb ? Math.min(1, rgb[2] / 255) : 0.28;
     for (let i = 0; i < n; i++) {
       if (this.vfx.length >= MAX_VFX) return;
       const mesh = MeshBuilder.CreateBox("chip", { size: 0.12 }, this.scene);
       const mat = new StandardMaterial("chip-mat", this.scene);
-      mat.emissiveColor = new Color3(0.9, 0.62, 0.28);
-      mat.diffuseColor = new Color3(0.45, 0.3, 0.16);
+      mat.emissiveColor = new Color3(cr * 0.85, cg * 0.85, cb * 0.85);
+      mat.diffuseColor = new Color3(cr * 0.5, cg * 0.5, cb * 0.5);
       mesh.material = mat;
       mesh.position.set(x, y, z);
       mesh.isPickable = false;
@@ -1487,7 +1624,7 @@ class Shift {
       zombie.hit = Math.max(0, zombie.hit - dt);
       zombie.charge = Math.max(0, zombie.charge - dt);
       zombie.chargeCd = Math.max(0, zombie.chargeCd - dt);
-      if (zombie.burn > 0) zombie.hp -= 5 * dt;
+      if (zombie.burn > 0) zombie.hp -= (this.synergies?.has("pyro") ? 10 : 5) * dt;
       const dx = p.x - q.x;
       const dz = p.z - q.z;
       const dist = Math.hypot(dx, dz);
@@ -1511,19 +1648,37 @@ class Shift {
       }
       if (zombie.def.boss && zombie.telegraph > 0) {
         zombie.telegraph = Math.max(0, zombie.telegraph - dt);
+        const enraged = zombie.hp < zombie.maxHp * 0.3;
+        const slamRadius = (enraged ? 4.1 : 3.3) * this.blast;
+        if (!this.bossRing && this.scene) {
+          this.bossRingMat = new StandardMaterial("boss-ring-mat", this.scene);
+          this.bossRingMat.emissiveColor = new Color3(1, 0.2, 0.12);
+          this.bossRingMat.disableLighting = true;
+          this.bossRing = MeshBuilder.CreateTorus("boss-ring", { diameter: 1, thickness: 0.08, tessellation: 16 }, this.scene);
+          this.bossRing.material = this.bossRingMat;
+          this.bossRing.isPickable = false;
+        }
+        if (this.bossRing) {
+          const pulse = 1 + Math.sin(this.time * 24) * 0.06;
+          this.bossRing.setEnabled(true);
+          this.bossRing.position.set(q.x, q.y - zombie.def.height * 0.42, q.z);
+          this.bossRing.scaling.set(slamRadius * 2 * pulse, 1, slamRadius * 2 * pulse);
+        }
         if (this.fxRng() < 0.5) {
           this.spark(q.x + (this.fxRng() - 0.5) * 2.4, q.y + 0.3, q.z + (this.fxRng() - 0.5) * 2.4, new Color3(1, 0.25, 0.2));
         }
         if (zombie.telegraph <= 0) {
-          const enraged = zombie.hp < zombie.maxHp * 0.3;
+          if (this.bossRing) this.bossRing.setEnabled(false);
           zombie.attack = enraged ? 3.1 : 4.6;
-          this.explode(q.x, q.y, q.z, (enraged ? 4.1 : 3.3) * this.blast, (enraged ? 34 : 26) * this.dmgScale, 5.5, 1, zombie);
+          this.explode(q.x, q.y, q.z, slamRadius, (enraged ? 34 : 26) * this.dmgScale, 5.5, 1, zombie);
           if (enraged && !zombie.enraged) {
             zombie.enraged = true;
             this.toast(`${zombie.def.name} is enraged. Run.`);
           this.audio.roar();
           }
         }
+      } else if (zombie.def.boss && this.bossRing) {
+        this.bossRing.setEnabled(false);
       }
       if (zombie.spawnProt > 0) zombie.spawnProt = Math.max(0, zombie.spawnProt - dt);
       const rising = zombie.spawnProt > 0;
@@ -1677,6 +1832,18 @@ class Shift {
       if (this.world.solid(aheadX, feet, aheadZ) && !this.world.solid(aheadX, feet + 1, aheadZ) && !this.world.solid(aheadX, feet + 2, aheadZ) && v.y < 2) {
         v.y = 6.4;
       } else if (this.world.solid(aheadX, feet, aheadZ) && this.world.solid(aheadX, feet + 1, aheadZ)) {
+        const keyLow = `${aheadX},${feet},${aheadZ}`;
+        const keyHigh = `${aheadX},${feet + 1},${aheadZ}`;
+        if (this.barricades && (this.barricades.has(keyLow) || this.barricades.has(keyHigh))) {
+          zombie.chewCd = Math.max(0, (zombie.chewCd || 0) - dt);
+          if (zombie.chewCd <= 0) {
+            zombie.chewCd = 0.7;
+            const cy = this.barricades.has(keyHigh) ? feet + 1 : feet;
+            this.breakBlock(aheadX, cy, aheadZ, 0.85);
+            this.chips(aheadX + 0.5, cy + 0.5, aheadZ + 0.5, 3, BLOCKS[WOOD]?.color);
+            this.audio.shovel("soft");
+          }
+        }
         const lx = -mz;
         const lz = mx;
         const leftOpen = !this.world.solid(Math.floor(q.x + lx), feet, Math.floor(q.z + lz));
@@ -1750,9 +1917,24 @@ class Shift {
     if (zombie.def.boss) this.hitstop = 0.16;
     else if (zombie.elite) this.hitstop = Math.max(this.hitstop || 0, 0.09);
     else this.hitstop = Math.max(this.hitstop || 0, zombie.def.explode ? 0.07 : 0.055);
+    if (zombie.def.boss && this.bossRing) this.bossRing.setEnabled(false);
     if (!zombie.def.explode) this.audio.down();
     if (zombie.def.explode) this.explode(p.x, p.y, p.z, 3.05, 22 * this.dmgScale, 4.8, 0.7);
+    else if (this.synergies?.has("pyro") && zombie.burn > 0) {
+      this.explode(p.x, p.y, p.z, 2.2, 18 * this.dmgMul, 0, 0, zombie);
+    }
     this.kills += 1;
+    this.killStreak += 1;
+    this.bestStreak = Math.max(this.bestStreak || 0, this.killStreak);
+    this.streakTimer = 3.6;
+    const nextTier = this.killStreak >= 30 ? 3 : this.killStreak >= 15 ? 2 : this.killStreak >= 5 ? 1 : 0;
+    if (nextTier > (this.streakTier || 0)) {
+      this.streakTier = nextTier;
+      this.audio.streak();
+      if (nextTier === 1) this.toast("HOT STREAK (x5) — +10% speed, +15% XP!");
+      else if (nextTier === 2) this.toast("ON FIRE (x15) — +18% fire rate, +25% XP!");
+      else this.toast("UNSTOPPABLE (x30) — +25% damage, +40% XP!");
+    }
     if (this.kills === 25) this.toast("25 dead. The shift notices you.");
     else if (this.kills === 75) this.toast("75 dead. The dark is thinning.");
     else if (this.kills === 150) this.toast("150 dead. Legend of the tunnels.");
@@ -1822,7 +2004,11 @@ class Shift {
       const dy = p.y - gem.y;
       const dz = p.z - gem.z;
       const dist = Math.hypot(dx, dy, dz);
-      if (dist < this.magnet) {
+      if (gem.magnetized) {
+        gem.vx = (dx / (dist || 1)) * 18;
+        gem.vy = (dy / (dist || 1)) * 18;
+        gem.vz = (dz / (dist || 1)) * 18;
+      } else if (dist < this.magnet) {
         const pull = 7 + (this.magnet - dist) * 3;
         gem.vx = (dx / (dist || 1)) * pull;
         gem.vy = (dy / (dist || 1)) * pull;
@@ -1876,8 +2062,17 @@ class Shift {
       if (useful && dist < 1.15) {
         if (item.kind === "med") this.hp = Math.min(this.maxHp, this.hp + 40);
         else if (item.kind === "xp") this.addXp(18);
-        else this.bonusTokens += 3;
-        this.audio.pickup(item.kind);
+        else if (item.kind === "overdrive") {
+          this.overdrive = 8;
+          this.stamina = this.staminaMax || 100;
+          this.audio.powerup();
+          this.toast("⚡ OVERDRIVE — +45% fire rate & infinite sprint (8s)!");
+        } else if (item.kind === "magnet") {
+          for (const g of this.gems) g.magnetized = true;
+          this.audio.powerup();
+          this.toast("🧲 MAGNET SURGE — pulling all XP gems!");
+        } else this.bonusTokens += 3;
+        if (item.kind !== "overdrive" && item.kind !== "magnet") this.audio.pickup(item.kind);
         this.releaseMesh(item.mesh);
         item.mat.dispose();
         this.pickups.splice(i, 1);
@@ -1955,6 +2150,9 @@ class Shift {
       time: this.elapsed,
       tokens,
       secrets: this.secretsGot,
+      headshots: this.headshots || 0,
+      bestStreak: this.bestStreak || 0,
+      synergies: [...(this.synergies || [])],
       mission: this.mission.id,
     };
     this.toast(won ? "Shift clear. The street is still closed." : "The shift ends in the dark.");
@@ -1976,6 +2174,7 @@ class Shift {
       bossClock: !!this.mission.boss,
       kills: this.kills,
       weapon: this.weapon().name,
+      weapons: [...this.equipped].map((id) => WEAPONS[id].name),
       scrap: this.scrap,
       stamina: this.stamina,
       zombies: this.zombies.length,
@@ -1984,6 +2183,12 @@ class Shift {
       spells: { ...this.spells },
       bomb: this.bombCd,
       secrets: this.secretsGot,
+      killStreak: this.killStreak || 0,
+      streakTier: this.streakTier || 0,
+      overdrive: this.overdrive || 0,
+      headshots: this.headshots || 0,
+      synergies: [...(this.synergies || [])],
+      pendingPicks: this.pendingPicks || 0,
       over: this.over,
       won: this.won,
       result: this.result,
@@ -1996,10 +2201,16 @@ class Shift {
     this.disposed = true;
     disposeAggregate(this.player?.agg);
     try { this.tracerMat?.dispose(); } catch { /* gone */ }
+    for (const mat of this.tracerMats?.values() || []) { try { mat.dispose(); } catch { /* gone */ } }
+    this.tracerMats?.clear();
+    if (this.bossRing) { this.releaseMesh(this.bossRing); this.bossRing = null; }
+    try { this.bossRingMat?.dispose(); } catch { /* gone */ }
+    this.bossRingMat = null;
     try { this.eliteMat?.dispose(); } catch { /* gone */ }
     try { this.barMat?.dispose(); } catch { /* gone */ }
     try { this.barBackMat?.dispose(); } catch { /* gone */ }
-    this.releaseTree(this.gun);
+    for (const { mesh } of this.weaponModels.values()) this.releaseTree(mesh);
+    this.weaponModels.clear();
     for (const zombie of this.zombies) {
       disposeAggregate(zombie.agg);
       try { this.view.shadowDrop?.(zombie.visual); } catch { /* gone */ }

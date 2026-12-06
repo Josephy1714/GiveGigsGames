@@ -335,21 +335,30 @@ function smoothCaveGeometry(world, x0, y0, z0, x1, y1, z1) {
     const len = Math.hypot(...n) || 1;
     return { p, n: n.map((v) => v / len), id: a.inside ? a.id : b.id };
   };
-  const emit = (a, b, c) => {
+  const emit = (a, b, c, outward, origin) => {
     const cross = [
       (b.p[1] - a.p[1]) * (c.p[2] - a.p[2]) - (b.p[2] - a.p[2]) * (c.p[1] - a.p[1]),
       (b.p[2] - a.p[2]) * (c.p[0] - a.p[0]) - (b.p[0] - a.p[0]) * (c.p[2] - a.p[2]),
       (b.p[0] - a.p[0]) * (c.p[1] - a.p[1]) - (b.p[1] - a.p[1]) * (c.p[0] - a.p[0]),
     ];
-    const normal = a.n.map((v, i) => v + b.n[i] + c.n[i]);
-    if (cross[0] * normal[0] + cross[1] * normal[1] + cross[2] * normal[2] < 0) [b, c] = [c, b];
+    const facing = cross.reduce((sum, value, axis) => sum + value * outward[axis], 0);
+    // Babylon's left-handed meshes wind clockwise when viewed from the front.
+    if (facing > 0) [b, c] = [c, b];
+    const length = Math.hypot(...cross);
+    const faceNormal = cross.map((value) => (facing > 0 ? value : -value) / length);
     const id = a.id;
-    const u = (id + 0.5) / 18;
+    const [nx, ny, nz] = faceNormal.map(Math.abs);
+    const horizontal = ny >= Math.max(nx, nz);
+    const uAxis = !horizontal && nx > nz ? 2 : 0;
+    const vAxis = horizontal ? 2 : 1;
+    const row = horizontal ? (faceNormal[1] > 0 ? 0 : 2) : 1;
     const base = positions.length / 3;
     for (const v of [a, b, c]) {
       positions.push(...v.p);
-      normals.push(...v.n);
-      uvs.push(u, 0.5);
+      normals.push(...(v.n.some(Boolean) ? v.n : faceNormal));
+      const u = (id + 0.12 + (v.p[uAxis] - origin[uAxis]) * 0.76) / 18;
+      const texV = (row + 0.18 + (1 - v.p[vAxis] + origin[vAxis]) * 0.64) / 3;
+      uvs.push(u, texV);
     }
     indices.push(base, base + 1, base + 2);
   };
@@ -361,13 +370,18 @@ function smoothCaveGeometry(world, x0, y0, z0, x1, y1, z1) {
     for (const tet of TETRAHEDRA) {
       const inside = tet.filter((i) => cube[i].inside).map((i) => cube[i]);
       const outside = tet.filter((i) => !cube[i].inside).map((i) => cube[i]);
-      if (inside.length === 1) emit(edge(inside[0], outside[0]), edge(inside[0], outside[1]), edge(inside[0], outside[2]));
-      else if (inside.length === 3) emit(edge(outside[0], inside[0]), edge(outside[0], inside[1]), edge(outside[0], inside[2]));
+      if (!inside.length || !outside.length) continue;
+      const outward = [0, 1, 2].map((axis) =>
+        outside.reduce((sum, v) => sum + v.p[axis], 0) / outside.length -
+        inside.reduce((sum, v) => sum + v.p[axis], 0) / inside.length);
+      const origin = cube[0].p;
+      if (inside.length === 1) emit(edge(inside[0], outside[0]), edge(inside[0], outside[1]), edge(inside[0], outside[2]), outward, origin);
+      else if (inside.length === 3) emit(edge(outside[0], inside[0]), edge(outside[0], inside[1]), edge(outside[0], inside[2]), outward, origin);
       else if (inside.length === 2) {
         const ac = edge(inside[0], outside[0]), ad = edge(inside[0], outside[1]);
         const bc = edge(inside[1], outside[0]), bd = edge(inside[1], outside[1]);
-        emit(ac, ad, bc);
-        emit(ad, bd, bc);
+        emit(ac, ad, bc, outward, origin);
+        emit(ad, bd, bc, outward, origin);
       }
     }
   }
@@ -403,6 +417,7 @@ export function chunkGeometry(world, key) {
       bucketC.push(uv[i][0], uv[i][1]);
     }
     const base = bucketP.length / 3 - 4;
+    if (face.dir[1] === 0) return [base, base + 2, base + 1, base, base + 3, base + 2];
     return [base, base + 1, base + 2, base, base + 2, base + 3];
   };
 
@@ -428,7 +443,7 @@ export function chunkGeometry(world, key) {
             sludgePositions.push(x + v[0], v[1], z + v[2]);
             sludgeNormals.push(0, 1, 0);
           }
-          sludgeIndices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          sludgeIndices.push(base, base + 2, base + 1, base, base + 3, base + 2);
           continue;
         }
         if (!info.solid) continue;
@@ -782,8 +797,6 @@ function genCave(world, rng) {
       z = Math.max(4, Math.min(world.sz - 5, z));
     }
   }
-  world.carveSphere(28, 12, 26, 8);
-  world.carveSphere(30, 14, 24, 5);
   for (let z = 6; z < world.sz - 6; z++) {
     for (let x = 6; x < world.sx - 6; x++) {
       for (let y = 4; y < 20; y++) {
@@ -796,8 +809,13 @@ function genCave(world, rng) {
   vein(world, rng, URANIUM, 7);
   smoothCaveFloor(world);
   layCavePath(world, path);
+  // Carve after laying tunnel paths so their floors cannot hang across the arena.
+  world.carveSphere(28, 12, 26, 8);
+  world.carveSphere(30, 14, 24, 5);
   world.shell();
-  world.spawn = world.findSurfaceNear(12, 10, 10);
+  // Start on the lip of the main chamber with its open floor in view.
+  world.spawn = world.findSurfaceNear(27, 22, 5);
+  world.lookYaw = Math.atan2(28 - world.spawn.x, 26 - world.spawn.z);
 }
 
 function smoothCaveFloor(world) {
@@ -972,7 +990,7 @@ export function generateWorld(biome, seed) {
   }
   world.spawn.y += 0.95;
   if (biome === "morgue") world.lookYaw = Math.PI;
-  else if (biome !== "subway" && biome !== "sewer") {
+  else if (world.lookYaw == null && biome !== "subway" && biome !== "sewer") {
     world.lookYaw = facingYaw(world, world.spawn.x, world.spawn.y + 0.62, world.spawn.z);
   }
   if (biome === "cave" && world.lookYaw != null) {

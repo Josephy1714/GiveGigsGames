@@ -240,7 +240,8 @@ async function playRun({ mission, character, fps = 60, maxSeconds, chooseCycle =
     const aimT = gem || (target ? target.mesh.position : null);
     if (aimT) aimAt(camera, p, aimT);
     else camera.rotation.y += dt * 0.4;
-    input.fire = gem ? false : target ? true : wanderT > 0 || frames % 30 < 4;
+    const tap = content.WEAPONS[run.weaponId]?.auto !== false || frames % 6 < 3;
+    input.fire = (gem ? false : target ? true : wanderT > 0 || frames % 30 < 4) && tap;
     wanderT = Math.max(0, wanderT - dt);
     const t = frames * dt;
     let close = 0;
@@ -555,6 +556,7 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
       mission: subway, character: content.CHARACTERS[0], maxSeconds: 210, label: "phase7a", tank: true, timeOverride: 200,
       setup(run) {
         run.weaponId = ids[0];
+        run.equipped = new Set([run.weaponId]);
         run.poseGun();
         run.fireCd = 0;
         const innerHurt = run.hurtZombie.bind(run);
@@ -578,6 +580,10 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
       },
       perFrame(run, input, frame) {
         const quiet = ids[cur] === "tesla";
+        if (!content.WEAPONS[ids[cur]].auto) {
+          input.auto = true;
+          if (frame % 18 === 0) input.fire = false;
+        }
         input.bomb = !quiet && frame % 300 < 2;
         input.mine = !quiet && frame % 200 < 2;
         input.place = frame % 500 < 2;
@@ -598,11 +604,12 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
         const lived = frame - windowStart;
         const scored = (hurtByWeapon.get(ids[cur]) || 0) > 0;
         const done = ids[cur] === "tesla" ? chained : scored;
-        const cap = ids[cur] === "tesla" ? 90 * 60 : MAX_WINDOW;
+        const cap = ids[cur] === "tesla" ? 90 * 60 : ids[cur] === "pistol" ? 30 * 60 : MAX_WINDOW;
         if ((lived >= MIN_WINDOW && done && cur < ids.length - 1) || (lived >= cap && cur < ids.length - 1)) {
           cur++;
           windowStart = frame;
           run.weaponId = ids[cur];
+          run.equipped = new Set([run.weaponId]);
           run.poseGun();
           run.fireCd = 0;
         }
@@ -777,6 +784,7 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
     let gunBurn = false;
     let gunChill = false;
     run.weaponId = "frostbite";
+    run.equipped = new Set([run.weaponId]);
     run.poseGun();
     run.fireCd = 0;
     for (let f = 0; f < 300 && !gunChill; f++) {
@@ -786,6 +794,7 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
     }
     assert.ok(gunChill, "frostbite chilled a zombie in range");
     run.weaponId = "flamer";
+    run.equipped = new Set([run.weaponId]);
     run.poseGun();
     run.fireCd = 0;
     for (let f = 0; f < 300 && !gunBurn; f++) {
@@ -797,6 +806,7 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
     // Auto-fire: hands off the trigger, shots fly only with a zombie in the sights.
     for (let i = run.zombies.length - 1; i >= 0; i--) run.killZombie(i);
     run.weaponId = "pistol";
+    run.equipped = new Set([run.weaponId]);
     run.poseGun();
     run.fireCd = 0;
     run.spawnZombie("shambler", true);

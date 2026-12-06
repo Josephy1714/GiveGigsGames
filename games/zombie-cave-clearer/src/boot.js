@@ -27,6 +27,8 @@ import {
   dailyMission,
   todayKey,
   DIFFICULTY,
+  WEAPONS,
+  SYNERGIES,
 } from "./content.js";
 
 const canvas = document.getElementById("view");
@@ -42,8 +44,9 @@ const ui = {
   aim: $("aim-name"),
   threat: $("threat"),
   streakPill: $("streak-pill"), streakText: $("streak-text"),
+  overdrivePill: $("overdrive-pill"), overdriveText: $("overdrive-text"),
   minimap: $("minimap"),
-  menu: $("menu"), help: $("help"), offers: $("offers"), offerCards: $("offer-cards"),
+  menu: $("menu"), help: $("help"), offers: $("offers"), offersTitle: $("offers-title"), offerCards: $("offer-cards"),
   paused: $("paused"), over: $("over"),
   missionGrid: $("mission-grid"), charGrid: $("char-grid"), shopGrid: $("shop-grid"),
   startBtn: $("start-btn"), howBtn: $("how-btn"), helpBack: $("help-back"),
@@ -86,6 +89,7 @@ let threatT = 0;
 let threatAng = 0;
 let heartT = 0;
 let hitTimer = 0;
+let hitCrit = false;
 let hitBuzz = 0;
 let mapTimer = 0;
 let flash = null;
@@ -97,7 +101,9 @@ let lampTimer = 0;
 let resizeBound = false;
 let bobPhase = 0;
 let bobAmp = 0;
-let offerKey = "";
+let shownOffers = null;
+let offersReadyAt = 0;
+const OFFER_INPUT_DELAY_MS = 500;
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const coarsePointer = matchMedia("(pointer: coarse)").matches;
 const finePointer = matchMedia("(pointer: fine)").matches;
@@ -107,7 +113,7 @@ const isTouch = coarsePointer || (!finePointer && hasTouchInput);
 
 const input = {
   forward: 0, strafe: 0, sprint: false, jump: false,
-  fire: false, mine: false, place: false, bomb: false,
+  fire: false, firePressed: false, mine: false, place: false, bomb: false,
   auto: isTouch,
 };
 const keys = {};
@@ -132,7 +138,7 @@ function vibrate(ms) {
 
 function tookOffer(offer) {
   if (!offer) return;
-  toast(offer.kind === "weapon" ? `${run.weapon().name} up.` : `${offer.title}.`);
+  toast(offer.kind === "weapon" ? `${offer.title} equipped.` : `${offer.title}.`);
 }
 
 function showOnly(name) {
@@ -166,9 +172,11 @@ function refreshMenu() {
     b.dataset.focusKey = `mission-${m.id}`;
     b.setAttribute("aria-pressed", String(mission.id === m.id));
     b.disabled = !open;
+    const cleared = save.cleared.includes(m.id);
     const best = save.best[m.id];
     const bestLine = best ? ` · HIGHEST ${best.kills} kills · TOP Lv ${best.level}` : "";
-    b.innerHTML = `<strong>${m.name}</strong><em>${m.boss ? "Boss · endless until it dies" : `Survive ${fmtClock(m.time)}`} · +${m.reward} tokens${bestLine}</em><small>${m.blurb}</small>${open ? "" : "<small>🔒 Clear the previous shift first.</small>"}`;
+    const clearTag = cleared ? `<span class="badge-clear">✓ CLEAR</span>` : "";
+    b.innerHTML = `<strong>${m.name}${clearTag}</strong><em>${m.biome.toUpperCase()} · ${m.boss ? "Boss · endless until it dies" : `Survive ${fmtClock(m.time)}`} · +${m.reward} tokens${bestLine}</em><small>${m.blurb}</small>${open ? "" : "<small>🔒 Clear the previous shift first.</small>"}`;
     b.addEventListener("click", () => { if (booting) return; mission = m; if (!characterOpen(save, character)) character = CHARACTERS.find((c) => characterOpen(save, c)) || CHARACTERS[0]; refreshMenu(); });
     ui.missionGrid.appendChild(b);
   }
@@ -180,7 +188,8 @@ function refreshMenu() {
     b.dataset.focusKey = `character-${c.id}`;
     b.setAttribute("aria-pressed", String(character.id === c.id));
     b.disabled = !open;
-    b.innerHTML = `<strong>${c.name}</strong><em>${c.weapon} · ${c.hp} HP</em><small>${c.text}</small>${open ? "" : "<small>🔒 " + (c.need === "tokens" ? "Survive 60 seconds total across shifts." : "Clear the required shift first.") + "</small>"}`;
+    const wName = WEAPONS[c.weapon]?.name || c.weapon;
+    b.innerHTML = `<strong>${c.name}</strong><em>${wName}</em><span class="stat-row">${c.hp} HP · SPD ${c.speed.toFixed(1)} · DIG ${c.mine}×</span><small>${c.text}</small>${open ? "" : "<small>🔒 " + (c.need === "tokens" ? "Survive 60 seconds total across shifts." : "Clear the required shift first.") + "</small>"}`;
     b.addEventListener("click", () => { if (booting) return; character = c; refreshMenu(); });
     ui.charGrid.appendChild(b);
   }
@@ -222,20 +231,28 @@ function refreshMenu() {
   }
 }
 
+function chooseOffer(index) {
+  if (state !== "playing" || !shownOffers || run?.offers !== shownOffers || performance.now() < offersReadyAt) return false;
+  if (!run.choose(index)) return false;
+  tookOffer(shownOffers[index]);
+  syncOfferUI();
+  if (!isTouch) requestLookControl();
+  return true;
+}
+
 function renderOffers(run) {
+  ui.offersTitle.textContent = run.pendingPicks > 1 ? `LEVEL UP — pick one (${run.pendingPicks} left)` : "LEVEL UP — pick one";
   ui.offerCards.innerHTML = "";
   run.offers.forEach((offer, i) => {
     const b = document.createElement("button");
-    b.className = "card offer";
+    const kindClass = offer.kind === "heal" || offer.kind === "scrap" || offer.kind === "cash" ? "cache" : offer.kind;
+    b.className = `card offer offer-${kindClass}${offer.synergy ? " offer-synergy" : ""}`;
+    b.disabled = true;
     const kind = offer.kind === "weapon" ? "🔫 NEW GUN" : offer.kind === "spell" ? "✨ RITE" : offer.kind === "passive" ? "🎖️ BOON" : "📦 CACHE";
     const how = isTouch ? "Tap to take" : `Press ${i + 1}`;
-    b.innerHTML = `<b>${kind}</b><strong>${offer.title}</strong><small>${offer.text}</small><small>${how}</small>`;
-    b.addEventListener("click", () => {
-      const picked = offer;
-      if (run.choose(i)) tookOffer(picked);
-      syncOfferUI();
-      if (!isTouch && state === "playing") requestLookControl();
-    });
+    const synLine = offer.synergy ? `<span class="syn-badge">⚡ SYNERGY: ${offer.synergy.name}</span>` : "";
+    b.innerHTML = `<b>${kind}</b><strong>${offer.title}</strong><small>${offer.text}</small>${synLine}<small>${how}</small>`;
+    b.addEventListener("click", () => chooseOffer(i));
     ui.offerCards.appendChild(b);
   });
 }
@@ -243,22 +260,28 @@ function renderOffers(run) {
 function syncOfferUI() {
   const showing = !!(run && run.offers && !run.over && state === "playing");
   if (showing) {
-    const key = run.offers.map((offer) => offer.key).join("|");
     const wasHidden = ui.offers.classList.contains("hidden");
-    if (key !== offerKey) {
-      offerKey = key;
+    if (wasHidden || run.offers !== shownOffers) {
+      shownOffers = run.offers;
+      offersReadyAt = performance.now() + OFFER_INPUT_DELAY_MS;
       renderOffers(run);
     }
     ui.offers.classList.remove("hidden");
     if (isTouch) ui.touch.classList.add("hidden");
     if (wasHidden) {
+      clearHeldInput();
       document.exitPointerLock?.();
-      ui.offerCards.querySelector("button")?.focus();
+      ui.offers.focus();
+    }
+    const first = ui.offerCards.querySelector("button");
+    if (first?.disabled && performance.now() >= offersReadyAt) {
+      for (const card of ui.offerCards.querySelectorAll("button")) card.disabled = false;
+      if (document.activeElement === ui.offers) first.focus();
     }
   } else {
-    offerKey = "";
+    shownOffers = null;
     ui.offers.classList.add("hidden");
-    if (ui.offerCards.contains(document.activeElement) && state === "playing") canvas.focus();
+    if (ui.offers.contains(document.activeElement) && state === "playing") canvas.focus();
     if (isTouch && state === "playing" && run && !run.over) ui.touch.classList.remove("hidden");
   }
 }
@@ -338,6 +361,7 @@ async function bootRun(override, seed) {
     scene.fogColor = new Color3(...m.fog);
     scene.clearColor = new Color4(m.fog[0], m.fog[1], m.fog[2], 1);
     playingSeed = seed ?? ((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    audio.setBiome?.(m.biome);
     const world = generateWorld(m.biome, playingSeed);
     view = createView(scene);
     view.rebuildAll(world, physApi);
@@ -355,12 +379,13 @@ async function bootRun(override, seed) {
         threatAng = Math.atan2(from.x - p.x, from.z - p.z) - yaw;
         threatT = 0.5;
       },
-      onHit: () => {
-        hitTimer = 0.09;
+      onHit: (crit) => {
+        hitCrit = !!crit;
+        hitTimer = crit ? 0.15 : 0.09;
         const now = performance.now();
         if (now - hitBuzz > 90) {
           hitBuzz = now;
-          vibrate(12);
+          vibrate(crit ? 22 : 12);
         }
       },
       onToast: (t) => toast(t),
@@ -379,17 +404,20 @@ async function bootRun(override, seed) {
     perfEMA = 16.7;
     perfTier = 0;
     perfCooldown = 8;
-    offerKey = "";
+    shownOffers = null;
     ui.overShown = false;
     // A fresh shift starts with a clean HUD: no leftover hurt flash,
     // hitmarker, threat arrow, or toast text from the last run.
     toastTimer = 0;
     hurtTimer = 0;
     hitTimer = 0;
+    hitCrit = false;
     threatT = 0;
     ui.toast.classList.add("hidden");
     ui.hurt.classList.remove("on");
     ui.hitmark.classList.remove("on");
+    ui.hitmark.classList.remove("crit");
+    ui.overdrivePill.classList.add("hidden");
     ui.threat.classList.remove("on");
     syncHud._kills = undefined;
     syncHud._streak = 0;
@@ -448,20 +476,30 @@ function teardownRun() {
 }
 
 /* ---------- input ---------- */
-const touch = { active: false, pointerId: null, mx: 0, mz: 0, look: null, lx: 0, ly: 0 };
+const touch = { active: false, pointerId: null, floating: false, ox: 0, oy: 0, rad: 64, mx: 0, mz: 0 };
 const releaseHolds = [];
+function resetStick() {
+  touch.pointerId = null;
+  touch.active = false;
+  touch.floating = false;
+  touch.mx = 0;
+  touch.mz = 0;
+  ui.knob.style.left = "42px";
+  ui.knob.style.top = "42px";
+  ui.stick.style.left = "";
+  ui.stick.style.top = "";
+  ui.stick.classList.remove("floating", "sprinting");
+}
 function clearHeldInput() {
   for (const code of Object.keys(keys)) keys[code] = false;
   keys.AutoFire = save.settings.auto === true;
   for (const release of releaseHolds) release();
   touchFire = touchDig = touchNade = touchPlace = false;
-  touch.active = false;
-  touch.pointerId = null;
-  touch.mx = touch.mz = 0;
-  ui.knob.style.left = "42px";
-  ui.knob.style.top = "42px";
+  resetStick();
   lookId = null;
+  fireLookId = null;
   mouseLookActive = false;
+  input.firePressed = false;
   applyKeys();
 }
 function applyKeys() {
@@ -506,6 +544,10 @@ document.addEventListener("keydown", (e) => {
   const globalHotkey = ["Escape", "KeyP", "KeyM", "KeyV", "Digit1", "Digit2", "Digit3"].includes(e.code);
   // Let focused controls keep their native keyboard behavior (Space activates
   // buttons; arrows adjust the sensitivity range) without leaking movement.
+  if (e.repeat && run?.offers && (e.code === "Enter" || e.code === "Space")) {
+    e.preventDefault();
+    return;
+  }
   if (focusedControl && !globalHotkey) return;
   if (state === "playing" && !focusedControl && (e.code === "Space" || e.code.startsWith("Arrow"))) e.preventDefault();
   if (e.repeat) { keys[e.code] = true; applyKeys(); return; }
@@ -517,9 +559,7 @@ document.addEventListener("keydown", (e) => {
   } else if (state === "playing" && !run?.over) {
     if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
       const idx = Number(e.code.slice(-1)) - 1;
-      const picked = run.offers && run.offers[idx];
-      if (run.choose(idx)) tookOffer(picked);
-      syncOfferUI();
+      chooseOffer(idx);
     }
     else if (e.code === "KeyP" || e.code === "Escape") pauseGame();
     else if (e.code === "KeyM") toggleMute();
@@ -546,7 +586,7 @@ document.addEventListener("mousemove", (e) => {
 });
 canvas.addEventListener("mousedown", (e) => {
   audio.unlock();
-  if (state !== "playing" || run?.over) return;
+  if (state !== "playing" || run?.offers || run?.over) return;
   if (document.pointerLockElement !== canvas && !isTouch) {
     // Keep the first click useful when pointer lock was denied by the browser:
     // it both requests look control and performs the selected action.
@@ -556,7 +596,10 @@ canvas.addEventListener("mousedown", (e) => {
     mouseLookY = e.clientY;
     ui.lookHint.textContent = "Drag to look around";
   }
-  if (e.button === 0) keys.Mouse0 = true;
+  if (e.button === 0) {
+    if (!keys.Mouse0) input.firePressed = true;
+    keys.Mouse0 = true;
+  }
   if (e.button === 2) keys.Mouse2 = true;
   applyKeys();
 });
@@ -581,6 +624,7 @@ window.addEventListener("blur", () => {
 function bindHold(el, down, up) {
   const pointers = new Set();
   releaseHolds.push(() => {
+    el.classList.remove("pressed");
     if (!pointers.size) return;
     pointers.clear();
     up();
@@ -590,20 +634,50 @@ function bindHold(el, down, up) {
     if (pointers.has(e.pointerId)) return;
     el.setPointerCapture?.(e.pointerId);
     audio.unlock();
-    if (pointers.size === 0) down();
+    if (pointers.size === 0) {
+      el.classList.add("pressed");
+      vibrate(8);
+      down();
+    }
     pointers.add(e.pointerId);
   };
   const off = (e) => {
     if (!pointers.delete(e.pointerId)) return;
     e.preventDefault();
-    if (pointers.size === 0) up();
+    if (pointers.size === 0) {
+      el.classList.remove("pressed");
+      up();
+    }
   };
   el.addEventListener("pointerdown", on);
   el.addEventListener("pointerup", off);
   el.addEventListener("pointercancel", off);
   el.addEventListener("lostpointercapture", off);
 }
-bindHold(document.getElementById("t-fire"), () => { touchFire = true; applyKeys(); }, () => { touchFire = false; applyKeys(); });
+const fireBtnEl = document.getElementById("t-fire");
+let fireLookId = null, fireLookX = 0, fireLookY = 0;
+bindHold(fireBtnEl, () => {
+  touchFire = true;
+  input.firePressed = true;
+  applyKeys();
+}, () => { touchFire = false; applyKeys(); });
+fireBtnEl.addEventListener("pointerdown", (e) => {
+  if (fireLookId === null && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+    fireLookId = e.pointerId;
+    fireLookX = e.clientX;
+    fireLookY = e.clientY;
+  }
+});
+fireBtnEl.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== fireLookId || state !== "playing") return;
+  if (!Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
+  applyTouchLook(e.clientX - fireLookX, e.clientY - fireLookY);
+  fireLookX = e.clientX;
+  fireLookY = e.clientY;
+});
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  fireBtnEl.addEventListener(ev, (e) => { if (e.pointerId === fireLookId) fireLookId = null; });
+}
 bindHold(document.getElementById("t-jump"), () => { keys.Space = true; applyKeys(); }, () => { keys.Space = false; applyKeys(); });
 bindHold(document.getElementById("t-shovel"), () => { touchDig = true; applyKeys(); }, () => { touchDig = false; applyKeys(); });
 bindHold(document.getElementById("t-nade"), () => { touchNade = true; applyKeys(); }, () => { touchNade = false; applyKeys(); });
@@ -633,49 +707,87 @@ ui.stick.addEventListener("pointerdown", (e) => {
   e.preventDefault();
   touch.pointerId = e.pointerId;
   touch.active = true;
+  touch.floating = false;
   ui.stick.setPointerCapture?.(e.pointerId);
   moveStick(e);
 });
-ui.stick.addEventListener("pointermove", (e) => { if (touch.active && e.pointerId === touch.pointerId) moveStick(e); });
+ui.stick.addEventListener("pointermove", (e) => { if (touch.active && !touch.floating && e.pointerId === touch.pointerId) moveStick(e); });
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
   ui.stick.addEventListener(ev, (e) => {
-    if (e.pointerId !== touch.pointerId) return;
+    if (touch.floating || e.pointerId !== touch.pointerId) return;
     e.preventDefault();
-    touch.pointerId = null;
-    touch.active = false; touch.mx = 0; touch.mz = 0;
-    ui.knob.style.left = "42px"; ui.knob.style.top = "42px";
+    resetStick();
     applyKeys();
   });
 }
 function moveStick(e) {
-  const r = ui.stick.getBoundingClientRect();
-  const dx = (e.clientX - (r.left + r.width / 2)) / (r.width / 2);
-  const dy = (e.clientY - (r.top + r.height / 2)) / (r.height / 2);
+  let cx, cy, rad;
+  if (touch.floating) {
+    cx = touch.ox;
+    cy = touch.oy;
+    rad = touch.rad;
+  } else {
+    const r = ui.stick.getBoundingClientRect();
+    cx = r.left + r.width / 2;
+    cy = r.top + r.height / 2;
+    rad = Math.max(24, r.width / 2);
+  }
+  const dx = (e.clientX - cx) / rad;
+  const dy = (e.clientY - cy) / rad;
   const len = Math.hypot(dx, dy) || 1;
   const cl = Math.min(1, len);
-  touch.mx = (dx / len) * cl;
-  touch.mz = (dy / len) * cl;
+  touch.mx = len < 0.08 ? 0 : (dx / len) * cl;
+  touch.mz = len < 0.08 ? 0 : (dy / len) * cl;
   ui.knob.style.left = `${42 + touch.mx * 40}px`;
   ui.knob.style.top = `${42 + touch.mz * 40}px`;
+  ui.stick.classList.toggle("sprinting", Math.hypot(touch.mx, touch.mz) > 0.9);
   applyKeys();
+}
+function applyTouchLook(dx, dy) {
+  const s = save.settings.sens * 2.1;
+  const mag = Math.hypot(dx, dy);
+  const accel = 1 + Math.min(1.35, mag / 28);
+  const friction = run?.aimed ? 0.62 : 1;
+  yaw += dx * s * accel * friction;
+  pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * s * accel * friction));
 }
 let lookId = null, lookX = 0, lookY = 0;
 document.addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "touch" || state !== "playing") return;
-  if (e.clientX > innerWidth * 0.4 && e.target === canvas) {
+  if (e.pointerType !== "touch" || state !== "playing" || e.target !== canvas) return;
+  if (e.clientX <= window.innerWidth * 0.45 && touch.pointerId === null) {
+    touch.pointerId = e.pointerId;
+    touch.active = true;
+    touch.floating = true;
+    touch.ox = e.clientX;
+    touch.oy = e.clientY;
+    touch.rad = 64;
+    ui.stick.style.left = `${e.clientX}px`;
+    ui.stick.style.top = `${e.clientY}px`;
+    ui.stick.classList.add("floating");
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer capture is optional */ }
+    moveStick(e);
+  } else if (e.clientX > window.innerWidth * 0.45 && lookId === null) {
     lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
     try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer capture is optional */ }
   }
 });
 document.addEventListener("pointermove", (e) => {
-  if (e.pointerId !== lookId || state !== "playing") return;
-  const s = save.settings.sens * 2.2;
-  yaw += (e.clientX - lookX) * s;
-  pitch = Math.max(-1.45, Math.min(1.45, pitch + (e.clientY - lookY) * s));
-  lookX = e.clientX; lookY = e.clientY;
+  if (state !== "playing") return;
+  if (touch.floating && e.pointerId === touch.pointerId) {
+    moveStick(e);
+  } else if (e.pointerId === lookId && Number.isFinite(e.clientX) && Number.isFinite(e.clientY)) {
+    applyTouchLook(e.clientX - lookX, e.clientY - lookY);
+    lookX = e.clientX; lookY = e.clientY;
+  }
 });
 for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
-  document.addEventListener(ev, (e) => { if (e.pointerId === lookId) lookId = null; });
+  document.addEventListener(ev, (e) => {
+    if (e.pointerId === lookId) lookId = null;
+    if (touch.floating && e.pointerId === touch.pointerId) {
+      resetStick();
+      applyKeys();
+    }
+  });
 }
 
 /* ---------- HUD + minimap ---------- */
@@ -692,13 +804,32 @@ function drawMinimap(world) {
       const bx = Math.floor(p.x) + dx, bz = Math.floor(p.z) + dz;
       const id = world.get(bx, y0, bz);
       if (id === 0 && world.get(bx, y0 - 1, bz) === 0) continue;
-      mctx.fillStyle = id === 0 ? "#241d16" : id === 17 ? "#4c7a3a" : id === 13 ? "#7ac74f" : id === 12 ? "#c9a227" : id === 14 ? "#ffd98c" : "#4a4238";
+      mctx.fillStyle = id === 0 ? "#241d16" : id === 17 ? "#4c7a3a" : id === 13 ? "#7ac74f" : id === 12 ? "#c9a227" : id === 14 ? "#ffd98c" : id === 15 ? "#d89b48" : "#4a4238";
       mctx.fillRect(cx + dx * scale, cy + dz * scale, scale, scale);
     }
   }
+  mctx.fillStyle = "rgba(255, 244, 210, 0.14)";
+  mctx.beginPath();
+  mctx.moveTo(cx, cy);
+  mctx.lineTo(cx + Math.sin(yaw - 0.45) * 22, cy + Math.cos(yaw - 0.45) * 22);
+  mctx.lineTo(cx + Math.sin(yaw + 0.45) * 22, cy + Math.cos(yaw + 0.45) * 22);
+  mctx.closePath();
+  mctx.fill();
   for (const g of run.gems) {
     mctx.fillStyle = "#ffe08a";
     mctx.fillRect(cx + (g.x - p.x) * scale - 1.5, cy + (g.z - p.z) * scale - 1.5, 3, 3);
+  }
+  for (const item of run.pickups || []) {
+    mctx.fillStyle = item.kind === "med" ? "#4cf278" : item.kind === "overdrive" ? "#ff5ae0" : item.kind === "magnet" ? "#38e8ff" : "#ff9b42";
+    mctx.fillRect(cx + (item.x - p.x) * scale - 2, cy + (item.z - p.z) * scale - 2, 4, 4);
+  }
+  for (const secret of run.secrets || []) {
+    if (secret.taken) continue;
+    if (Math.hypot(secret.x - p.x, secret.z - p.z) > 18) continue;
+    mctx.fillStyle = "#5af2ff";
+    mctx.beginPath();
+    mctx.arc(cx + (secret.x - p.x) * scale, cy + (secret.z - p.z) * scale, 2.8, 0, 7);
+    mctx.fill();
   }
   for (const z of run.zombies) {
     if (z.dead) continue;
@@ -764,7 +895,8 @@ function syncHud(dt) {
     ui.threat.classList.add("on");
     ui.threat.style.transform = `rotate(${threatAng}rad)`;
   } else ui.threat.classList.remove("on");
-  ui.weapon.textContent = h.weapon;
+  const loadout = h.weapons.slice(-3).join(" + ");
+  ui.weapon.textContent = h.weapons.length > 3 ? `${loadout} +${h.weapons.length - 3}` : loadout;
   ui.weapon.parentElement.classList.toggle("ready", run.fireCd <= 0.05);
   const nadeCd = run.bombCd || 0;
   const nadeCool = nadeCd > 0.15;
@@ -772,7 +904,20 @@ function syncHud(dt) {
   ui.nade.parentElement.classList.toggle("ready", !nadeCool);
   ui.nade.parentElement.classList.toggle("urgent", nadeCool);
   const nadeBtn = document.getElementById("t-nade");
-  if (nadeBtn) nadeBtn.textContent = nadeCool ? String(Math.ceil(nadeCd)) : "NADE";
+  if (nadeBtn) {
+    nadeBtn.textContent = nadeCool ? String(Math.ceil(nadeCd)) : "NADE";
+    nadeBtn.classList.toggle("ready", !nadeCool);
+    nadeBtn.classList.toggle("dim", nadeCool);
+  }
+  const fireTouchBtn = document.getElementById("t-fire");
+  if (fireTouchBtn) fireTouchBtn.classList.toggle("hot", !!run.aimed);
+  const digBtn = document.getElementById("t-shovel");
+  if (digBtn) digBtn.classList.toggle("hot", !!run.lookingAtBlock);
+  const placeBtn = document.getElementById("t-place");
+  if (placeBtn) {
+    placeBtn.textContent = run.scrap > 0 ? `WALL ${run.scrap}` : "WALL";
+    placeBtn.classList.toggle("dim", run.scrap < 1);
+  }
   ui.scrap.textContent = run.scrap;
   if (typeof syncHud._scrap === "number" && syncHud._scrap !== run.scrap) syncHud._scrapT = 0.24;
   if ((syncHud._scrapT || 0) > 0) {
@@ -813,22 +958,26 @@ function syncHud(dt) {
   if (typeof syncHud._streak === "undefined") { syncHud._streak = 0; syncHud._streakT = 0; }
   if (h.kills > syncHud._kills) {
     hitTimer = Math.max(hitTimer, 0.22);
-    syncHud._streak += h.kills - syncHud._kills;
-    syncHud._streakT = 3;
-  } else {
-    syncHud._streakT -= dt;
-    if (syncHud._streakT <= 0) syncHud._streak = 0;
   }
   syncHud._kills = h.kills;
-  const streakOn = syncHud._streak >= 5 && !h.over;
+  const streakCount = h.killStreak || 0;
+  const streakOn = streakCount >= 5 && !h.over;
   ui.streakPill.classList.toggle("hidden", !streakOn);
-  if (streakOn) ui.streakText.textContent = `x${syncHud._streak}`;
+  ui.streakPill.classList.toggle("tier2", (h.streakTier || 0) === 2);
+  ui.streakPill.classList.toggle("tier3", (h.streakTier || 0) >= 3);
+  if (streakOn) ui.streakText.textContent = `x${streakCount}`;
+  const overOn = (h.overdrive || 0) > 0 && !h.over;
+  ui.overdrivePill.classList.toggle("hidden", !overOn);
+  if (overOn) ui.overdriveText.textContent = `${Math.ceil(h.overdrive)}s`;
   ui.crosshair.classList.toggle("hot", !!run.aimed);
   ui.aim.textContent = run.aimName || "";
   ui.aim.classList.toggle("hidden", !run.aimName);
   if (hitTimer > 0) {
     hitTimer -= dt;
     ui.hitmark.classList.toggle("on", hitTimer > 0);
+    ui.hitmark.classList.toggle("crit", hitCrit && hitTimer > 0);
+  } else {
+    ui.hitmark.classList.remove("crit");
   }
   if (h.over && !ui.overShown) {
     ui.overShown = true;
@@ -851,7 +1000,9 @@ function pauseGame() {
     const h = run.hud();
     const spells = Object.entries(run.spells || {}).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(", ") || "none yet";
     const passives = Object.entries(run.passives || {}).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(", ") || "none yet";
-    document.getElementById("pause-build").textContent = `${(playing || mission).name} · Lv ${h.level} · ${h.kills} kills · ${h.weapon} · rites: ${spells} · boons: ${passives}`;
+    const syns = (h.synergies || []).map((id) => SYNERGIES.find((s) => s.id === id)?.name || id).join(", ");
+    const synLine = syns ? ` · synergies: ${syns}` : "";
+    document.getElementById("pause-build").textContent = `${(playing || mission).name} · Lv ${h.level} · ${h.kills} kills · ${h.weapons.join(" + ")} · rites: ${spells} · boons: ${passives}${synLine}`;
   } catch { /* menu stays dumb */ }
   showOnly("paused");
 }
@@ -880,7 +1031,13 @@ function endRun(h, elapsed) {
   writeSave(save);
   ui.overKicker.textContent = r?.won ? (played.winText || "Shift clear") : "Shift over";
   ui.overTitle.innerHTML = r?.won ? "CLEAR<span>!</span>" : "OVERRUN";
-  ui.overStats.textContent = `${h.kills} kills · level ${h.level} · ${fmtClock(elapsed)} · +${r?.tokens || 0} tokens · ${r?.secrets || 0} secrets`;
+  const synCount = (r?.synergies || []).length;
+  const extras = [
+    r?.headshots ? `${r.headshots} headshots` : "",
+    (r?.bestStreak || 0) >= 5 ? `best streak x${r.bestStreak}` : "",
+    synCount ? `${synCount} ${synCount === 1 ? "synergy" : "synergies"}` : "",
+  ].filter(Boolean).join(" · ");
+  ui.overStats.textContent = `${h.kills} kills · level ${h.level} · ${fmtClock(elapsed)} · +${r?.tokens || 0} tokens · ${r?.secrets || 0} secrets${extras ? ` · ${extras}` : ""}`;
   if (played.id === "daily") {
     const day = played.dateKey || todayKey();
     // A late run from yesterday must not roll back today's saved challenge.
@@ -1043,6 +1200,7 @@ function frame(now) {
   camera.rotation.set(pitch, yaw, 0);
   applyKeys();
   run.update(dt, input, simulating);
+  input.firePressed = false;
   try { view.pulse(performance.now() / 1000); } catch { /* cosmetic */ }
   if (flash) {
     let dim = 1;
@@ -1065,7 +1223,8 @@ function frame(now) {
     run.stepDip = Math.max(0, run.stepDip - dt * 7);
   }
   camera.position.z -= Math.sin(yaw) * bobX;
-  camera.fov = 0.98 + (reduceMotion ? 0 : run.kick * 0.035 + (input.sprint && movingBob ? 0.02 : 0));
+  const baseFov = isTouch && window.innerHeight > window.innerWidth ? 1.08 : 0.98;
+  camera.fov = baseFov + (reduceMotion ? 0 : run.kick * 0.035 + (input.sprint && movingBob ? 0.02 : 0));
   if (lampLights.length && run.world) {
     const p = run.player.mesh.position;
     lampTimer -= dt;
