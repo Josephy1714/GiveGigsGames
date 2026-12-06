@@ -32,7 +32,7 @@ permissions:
 
 jobs:
   pull-request-dry-run:
-    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -45,6 +45,30 @@ jobs:
         run: python -m py_compile asset-hub/scripts/import_polyhaven.py
       - name: Dry-run selected Poly Haven candidate
         run: python asset-hub/scripts/import_polyhaven.py --source-id sunset_jhbcentral
+
+  seed-import:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate importer syntax
+        run: python -m py_compile asset-hub/scripts/import_polyhaven.py
+      - name: Import the reviewed CC0 starter HDRI
+        run: python asset-hub/scripts/import_polyhaven.py --source-id sunset_jhbcentral --apply
+      - name: Commit starter asset and catalogue
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(asset-hub): add first lightweight Poly Haven asset"
+            git push
+          fi
 
   manual-import:
     if: github.event_name == 'workflow_dispatch'
