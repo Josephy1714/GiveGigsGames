@@ -6,6 +6,7 @@ on:
     paths:
       - "asset-hub/scripts/discover_kaykit_characters.py"
       - "asset-hub/scripts/optimise_kaykit_glb.py"
+      - "asset-hub/scripts/publish_kaykit_candidates.py"
       - ".github/workflows/asset-hub-kaykit-review.yml"
   workflow_dispatch:
     inputs:
@@ -37,7 +38,7 @@ jobs:
           python -m pip install --disable-pip-version-check Pillow
           npm install --global @gltf-transform/cli@4.5.1
       - name: Check Python syntax
-        run: python -m py_compile asset-hub/scripts/discover_kaykit_characters.py asset-hub/scripts/optimise_kaykit_glb.py
+        run: python -m py_compile asset-hub/scripts/discover_kaykit_characters.py asset-hub/scripts/optimise_kaykit_glb.py asset-hub/scripts/publish_kaykit_candidates.py
       - name: Discover current official KayKit candidates
         env:
           GITHUB_TOKEN: ${{ github.token }}
