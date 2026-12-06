@@ -48,7 +48,15 @@ Do not commit an asset merely because it is publicly downloadable. The source re
 
 ## Current starter catalogue
 
-The current branch contains a verified starter collection across three media types:
+As of this branch, the hosted catalogue contains **39 verified entries** across three media types:
+
+- **2D:** 2 curated packs.
+- **3D:** 12 lightweight models.
+- **VFX / lighting:** 25 low-resolution HDRIs.
+
+The collection is intentionally a starter library; audio and animation categories are defined in the taxonomy but are not populated yet.
+
+Current collection:
 
 - **2D:** curated Kenney Tiny Town and 1-Bit Pack subsets.
 - **3D:** lightweight Poly Haven glTF props with their required buffers and textures.
@@ -112,7 +120,7 @@ GitHub Actions** in the repository. The workflow publishes the complete
 root `asset-hub/index.html` redirects to the catalogue UI in `site/`.
 
 The expected project-site URL is
-`https://Josephy1714.github.io/GiveGigsGames/` (the root redirect opens the
+`https://josephy1714.github.io/GiveGigsGames/` (the root redirect opens the
 catalogue). The site is not live from this feature branch until the PR is merged
 and Pages is enabled.
 
