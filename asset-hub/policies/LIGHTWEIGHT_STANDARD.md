@@ -19,7 +19,9 @@ The library is designed for browser and mobile game projects. The figures below 
 ## Admission ceiling
 
 - Default maximum for an individual hosted asset file: **2 MB**.
-- Larger files require an explicit exception, a documented reason, and a delivery plan that does not burden the main repository.
+- Default maximum for one complete hosted asset, including all required dependencies: **8 MB total**.
+- Maximum of **12 files per asset**. Assets that exceed any limit are rejected rather than partially imported.
+- Larger files or packs require an explicit exception, a documented reason, and a delivery plan that does not burden the main repository.
 - A complete asset pack must be modular; do not force users to download unrelated content.
 - Keep previews separate and substantially smaller than source files.
 
