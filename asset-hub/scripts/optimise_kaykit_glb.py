@@ -107,16 +107,28 @@ def run_checked(command: list[str], timeout: int = 240) -> None:
         raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(command)}\n{detail}")
 
 
-def optimise_model(source: Path, output: Path, workdir: Path) -> None:
+def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) -> None:
     if not shutil.which("gltf-transform"):
         raise RuntimeError("gltf-transform CLI is not installed")
     # Use isolated transforms instead of the broad optimize pipeline. Each
     # stage is checked before proceeding so scene/skin metadata cannot vanish.
     copied = workdir / "copied.glb"
     webp = workdir / "webp.glb"
+    protected = ("nodeCount", "nodeNames", "nodeChildren", "nodeSkins", "skinCount",
+                 "skinJoints", "skinSkeletons", "animationCount", "animationNames",
+                 "animationChannels", "animationSamplers", "animationTargets",
+                 "meshCount", "meshNames", "meshPrimitiveAttributes")
+    def check_stage(path: Path, stage: str) -> None:
+        actual = structural_signature(glb_json(path))
+        for key in protected:
+            if expected[key] != actual[key]:
+                raise ValueError(f"{stage} changed protected rig/animation structure: {key} ({expected[key]} -> {actual[key]})")
     run_checked(["gltf-transform", "copy", str(source), str(copied)])
+    check_stage(copied, "copy")
     run_checked(["gltf-transform", "webp", str(copied), str(webp), "--slots", "*"])
+    check_stage(webp, "WebP")
     run_checked(["gltf-transform", "quantize", str(webp), str(output)])
+    check_stage(output, "quantize")
     run_checked(["gltf-transform", "validate", str(output)])
 
 
@@ -170,7 +182,7 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         has_skin_attributes = any("JOINTS_0" in attributes and "WEIGHTS_0" in attributes for mesh in before["meshPrimitiveAttributes"] for attributes in mesh)
         if before["skinCount"] < 1 or not has_skin_attributes:
             raise ValueError("Source GLB does not contain a verifiable skinned character mesh")
-        optimise_model(source_path, output_path, temp)
+        optimise_model(source_path, output_path, temp, before)
         after = structural_signature(glb_json(output_path))
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
                     "skinJoints", "skinSkeletons", "animationCount",
