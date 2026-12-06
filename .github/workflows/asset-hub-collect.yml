@@ -28,6 +28,10 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install optional asset optimisers
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          npm install --global @gltf-transform/cli
       - name: Dry run or collect approved assets
         env:
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true }}
