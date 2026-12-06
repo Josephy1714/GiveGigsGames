@@ -2,6 +2,49 @@
   "schemaVersion": "1.0.0",
   "sources": [
     {
+      "id": "kenney-tiny-town",
+      "name": "Kenney — Tiny Town (curated 2D subset)",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/tiny-town",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "rpg",
+        "roguelike",
+        "town",
+        "tiles",
+        "buildings",
+        "environment"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/tiny-town",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/tiny-town.zip",
+      "expectedArchiveSizeBytes": 182243,
+      "expectedArchiveSha256": "9768692dccff1d706408a5aedd6ca4f6cd1409506cbc84cb2f862919764be977",
+      "includeFiles": [
+        "Preview.png",
+        "Sample.png",
+        "Tilemap/tilemap.png",
+        "Tilemap/tilemap_packed.png",
+        "Tiles/tile_0000.png",
+        "Tiles/tile_0001.png",
+        "Tiles/tile_0002.png",
+        "Tiles/tile_0003.png",
+        "Tiles/tile_0004.png",
+        "Tiles/tile_0005.png",
+        "Tiles/tile_0006.png",
+        "License.txt"
+      ],
+      "status": "approved",
+      "notes": "The publisher page confirms CC0. The binary is fetched from a community-maintained Kenney mirror because the publisher uses dynamic download URLs; the mirror archive is pinned to its published byte size and SHA-256. Only the listed 12 files are mirrored."
+    },
+    {
       "id": "kenney-game-icons",
       "name": "Kenney — Game Icons",
       "publisher": "Kenney",
