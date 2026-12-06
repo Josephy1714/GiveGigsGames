@@ -13,6 +13,12 @@ GiveGigs Asset Hub is a library, not a game engine. It helps developers discover
 - **Source-respecting:** preserve original authors, source URLs, licence text, attribution, and provenance.
 - **Separate from the game portal:** this directory is self-contained and must not alter existing games or portal behaviour.
 
+## Working interfaces
+
+- Static catalogue UI: [`site/index.html`](site/index.html)
+- Read-only MCP server: [`mcp/README.md`](mcp/README.md)
+- Source discovery and collection: [`scripts/`](scripts/)
+
 ## Top-level structure
 
 - `catalog/` — searchable catalogue, taxonomy, and JSON schemas
