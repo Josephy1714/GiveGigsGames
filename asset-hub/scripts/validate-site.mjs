@@ -7,10 +7,10 @@ const htmlPath = path.join(root, "site", "index.html");
 const html = fs.readFileSync(htmlPath, "utf8");
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
 if (scripts.length !== 1) {
-  throw new Error(\`Expected one inline catalogue script, found \${scripts.length}\`);
+  throw new Error("Expected one inline catalogue script, found " + scripts.length);
 }
 new vm.Script(scripts[0][1], { filename: htmlPath });
-for (const required of ["id=\\"search\\"", "id=\\"media\\"", "id=\\"category\\"", "id=\\"asset-grid\\"", "catalog/assets.json"]) {
-  if (!html.includes(required)) throw new Error(\`Missing required Asset Hub UI element: \${required}\`);
+for (const required of ['id="search"', 'id="media"', 'id="category"', 'id="asset-grid"', "catalog/assets.json"]) {
+  if (!html.includes(required)) throw new Error("Missing required Asset Hub UI element: " + required);
 }
 console.log("Asset Hub site script and required browse controls are valid.");
