@@ -228,6 +228,8 @@ that did not pass the review report, exceed the size limits, or have unverified
 redistribution rights.
 
 Current review result: four Adventurers models fit the 2 MiB file limit at 1K
-textures and are awaiting human approval. The hooded Rogue preview is not
+textures and are awaiting human approval: `kaykit-adventurers-barbarian`,
+`kaykit-adventurers-knight`, `kaykit-adventurers-mage`, and
+`kaykit-adventurers-rogue`. The hooded Rogue preview is not
 checksum-pinned, and the four Skeleton models remain above the current file limit;
 none of those five candidates is eligible for publication.
