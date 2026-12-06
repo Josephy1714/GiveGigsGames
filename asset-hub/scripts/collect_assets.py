@@ -39,6 +39,7 @@ ALLOWED_EXTENSIONS = {
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_TOTAL_EXTRACTED_BYTES = 8 * 1024 * 1024
+MAX_LIBRARY_BYTES = 100 * 1024 * 1024
 MAX_FILES_PER_SOURCE = 12
 USER_AGENT = "GiveGigsAssetHub-Collector/0.1 (+https://github.com/Josephy1714/GiveGigsGames)"
 
@@ -211,6 +212,7 @@ def main():
     registry = load_json(REGISTRY)
     catalog = load_json(CATALOG)
     existing = {item["id"] for item in catalog.get("assets", [])}
+    existing_library_bytes = sum(item.get("delivery", {}).get("totalSizeBytes", 0) for item in catalog.get("assets", []) if item.get("delivery", {}).get("type") == "hosted")
     sources = [s for s in registry["sources"] if not args.source or s["id"] == args.source]
     if args.source and not sources:
         raise SystemExit(f"Unknown source id: {args.source}")
@@ -306,6 +308,10 @@ def main():
                 shutil.rmtree(destination, ignore_errors=True)
                 print(f"SKIP {asset_id}: final asset exceeds the 8 MB / 12-file limit")
                 continue
+            if existing_library_bytes + total_size > MAX_LIBRARY_BYTES:
+                shutil.rmtree(destination, ignore_errors=True)
+                print(f"SKIP {asset_id}: would exceed the 100 MB total library budget")
+                continue
 
             if not any(Path(f["path"]).suffix.lower() in {".png", ".webp", ".jpg", ".jpeg", ".svg", ".glb", ".gltf"} for f in file_records):
                 shutil.rmtree(destination, ignore_errors=True)
@@ -350,6 +356,7 @@ def main():
             manifest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
             catalog.setdefault("assets", []).append(record)
             existing.add(asset_id)
+            existing_library_bytes += total_size
             print(f"ADDED {asset_id}: {len(file_records)} files, {total_size} bytes")
 
     catalog["updatedAt"] = datetime.now(timezone.utc).isoformat()
