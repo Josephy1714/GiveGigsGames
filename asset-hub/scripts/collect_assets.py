@@ -314,13 +314,13 @@ def main():
                 "changes": ["Filtered supported files", "Excluded files above the 2 MB per-file limit", "Recorded SHA-256 checksums"],
             }
             manifest = destination / "manifest.json"
-            manifest.write_text(json.dumps(record, indent=2) + "\\n", encoding="utf-8")
+            manifest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
             catalog.setdefault("assets", []).append(record)
             existing.add(asset_id)
             print(f"ADDED {asset_id}: {len(file_records)} files, {total_size} bytes")
 
     catalog["updatedAt"] = datetime.now(timezone.utc).isoformat()
-    CATALOG.write_text(json.dumps(catalog, indent=2) + "\\n", encoding="utf-8")
+    CATALOG.write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
