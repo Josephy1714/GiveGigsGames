@@ -117,13 +117,15 @@ def optimise_model(source: Path, output: Path) -> None:
         "--compress", "quantize",
         "--texture-compress", "webp",
         "--texture-size", "1024",
-        "--no-simplify",
-        "--no-flatten",
-        "--no-join",
-        "--no-instance",
-        "--no-palette",
-        "--no-resample",
-        "--no-prune",
+        "--instance", "false",
+        "--palette", "false",
+        "--simplify", "false",
+        "--prune", "false",
+        "--prune-attributes", "false",
+        "--flatten", "false",
+        "--join", "false",
+        "--weld", "false",
+        "--resample", "false",
     ])
     run_checked(["gltf-transform", "validate", str(output)])
 
