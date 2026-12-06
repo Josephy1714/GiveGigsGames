@@ -99,7 +99,8 @@ def index_pack(pack: dict) -> list[dict]:
         if not path.startswith(pack["characterPrefix"]) or not path.lower().endswith(".glb"):
             continue
         stem = PurePosixPath(path).stem
-        sample = sample_by_stem.get(stem.lower())
+        preview_stem = stem.lower().removeprefix("skeleton_")
+        sample = sample_by_stem.get(preview_stem)
         # A model without a matching preview is still discoverable, but not
         # promoted to a curated catalogue item.
         bundle_size = int(model.get("size", 0)) + (int(sample.get("size", 0)) if sample else 0)
