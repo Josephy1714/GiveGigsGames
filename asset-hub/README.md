@@ -25,7 +25,8 @@ GiveGigs Asset Hub is a library, not a game engine. It helps developers discover
 - `docs/` — information architecture and contributor/consumer guidance
 - `policies/` — asset admission, licensing, and lightweight standards
 - `scripts/` — deterministic validation and maintenance utilities
-- `sources/` — approved source registry and collection definitions
+- `sources/` — multi-provider registry and collection definitions
+- `docs/MULTI_SOURCE_ECOSYSTEM.md` — provider coverage, integration modes, rights gates and expansion roadmap
 - `assets/` — only assets approved for redistribution; organised by media and category
 - `previews/` — optimised thumbnails and preview media
 - `integrations/` — agent and engine integration documentation
@@ -54,9 +55,9 @@ As of this branch, the hosted catalogue contains **39 verified entries** across 
 - **3D:** 12 lightweight models.
 - **VFX / lighting:** 25 low-resolution HDRIs.
 
-The collection is intentionally a starter library; audio and animation categories are defined in the taxonomy but are not populated yet.
+The collection is intentionally a starter library; audio and animation categories are defined in the taxonomy but are not populated yet. The source registry now tracks 15 provider/source entries across hosted ingestion, API discovery, item-level review and workflow integrations. Registry entries do not count as published assets.
 
-Current collection:
+Current hosted collection:
 
 - **2D:** curated Kenney Tiny Town and 1-Bit Pack subsets.
 - **3D:** lightweight Poly Haven glTF props with their required buffers and textures.
@@ -65,6 +66,10 @@ Current collection:
 The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`.
 
 Kenney's official asset pages are the licence evidence. Because the publisher's download URLs are dynamic, the selected archive binaries are retrieved from a community-maintained mirror. Each mirrored archive is pinned by expected byte size and SHA-256, and each asset manifest records the mirror URL and checksum. Only explicitly allowlisted files are imported.
+
+## Multi-source expansion
+
+GiveGigs is designed to combine specialist sources for characters, animation, 2D, 3D, environments, materials, audio, UI and effects. Read [MULTI_SOURCE_ECOSYSTEM.md](docs/MULTI_SOURCE_ECOSYSTEM.md) for the provider matrix and implementation gates. New sources are not automatically treated as redistributable: per-item rights and technical validation remain mandatory.
 
 ## Preview the website locally
 
