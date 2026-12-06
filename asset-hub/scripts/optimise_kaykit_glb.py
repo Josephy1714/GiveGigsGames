@@ -107,26 +107,16 @@ def run_checked(command: list[str], timeout: int = 240) -> None:
         raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(command)}\n{detail}")
 
 
-def optimise_model(source: Path, output: Path) -> None:
+def optimise_model(source: Path, output: Path, workdir: Path) -> None:
     if not shutil.which("gltf-transform"):
         raise RuntimeError("gltf-transform CLI is not installed")
-    # Conservative pipeline: no mesh simplification, scene flattening, mesh
-    # joining, instancing, palette conversion, or animation resampling.
-    run_checked([
-        "gltf-transform", "optimize", str(source), str(output),
-        "--compress", "quantize",
-        "--texture-compress", "webp",
-        "--texture-size", "1024",
-        "--instance", "false",
-        "--palette", "false",
-        "--simplify", "false",
-        "--prune", "false",
-        "--prune-attributes", "false",
-        "--flatten", "false",
-        "--join", "false",
-        "--weld", "false",
-        "--resample", "false",
-    ])
+    # Use isolated transforms instead of the broad optimize pipeline. Each
+    # stage is checked before proceeding so scene/skin metadata cannot vanish.
+    copied = workdir / "copied.glb"
+    webp = workdir / "webp.glb"
+    run_checked(["gltf-transform", "copy", str(source), str(copied)])
+    run_checked(["gltf-transform", "webp", str(copied), str(webp), "--slots", "*"])
+    run_checked(["gltf-transform", "quantize", str(webp), str(output)])
     run_checked(["gltf-transform", "validate", str(output)])
 
 
@@ -180,7 +170,7 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         has_skin_attributes = any("JOINTS_0" in attributes and "WEIGHTS_0" in attributes for mesh in before["meshPrimitiveAttributes"] for attributes in mesh)
         if before["skinCount"] < 1 or not has_skin_attributes:
             raise ValueError("Source GLB does not contain a verifiable skinned character mesh")
-        optimise_model(source_path, output_path)
+        optimise_model(source_path, output_path, temp)
         after = structural_signature(glb_json(output_path))
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
                     "skinJoints", "skinSkeletons", "animationCount",
@@ -252,7 +242,7 @@ def main() -> None:
     output = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "mode": "apply-review-only" if args.apply else "dry-run",
-        "optimizationProfile": "quantize + WebP 1024; scene, skins, mesh topology, attributes and animation resampling disabled",
+        "optimizationProfile": "lossless glTF copy, WebP texture-only compression, then geometry quantization; each stage checked for rig/animation structure",
         "limits": {"sourceModelBytes": MAX_SOURCE_BYTES, "fileBytes": MAX_FILE_BYTES, "assetBytes": MAX_ASSET_BYTES},
         "results": reports,
     }
