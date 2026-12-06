@@ -30,3 +30,9 @@ jobs:
         run: node asset-hub/scripts/validate-catalog.mjs
       - name: Validate catalogue website script
         run: node asset-hub/scripts/validate-site.mjs
+      - name: Install MCP server dependencies
+        working-directory: asset-hub/mcp
+        run: npm install --no-audit --no-fund
+      - name: Smoke-test MCP tools
+        working-directory: asset-hub/mcp
+        run: npm test
