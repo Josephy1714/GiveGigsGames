@@ -16,6 +16,17 @@ function readCatalog() {
 function normalise(value) {
   return String(value ?? "").toLowerCase().trim();
 }
+function safeResolve(relative) {
+  if (typeof relative !== "string" || !relative || path.isAbsolute(relative)) return null;
+  const resolved = path.resolve(root, relative);
+  if (!resolved.startsWith(root + path.sep)) return null;
+  if (fs.existsSync(resolved)) {
+    const real = fs.realpathSync(resolved);
+    if (!real.startsWith(fs.realpathSync(root) + path.sep)) return null;
+    return real;
+  }
+  return resolved;
+}
 function json(value) {
   return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
@@ -82,8 +93,9 @@ server.tool(
   async ({ id }) => {
     const asset = readCatalog().find((a) => a.id === id);
     if (!asset) return json({ error: "Asset not found", id });
-    const manifestPath = path.join(root, asset.delivery?.path || "", "manifest.json");
-    if (asset.delivery?.type === "hosted" && fs.existsSync(manifestPath)) {
+    const directory = safeResolve(asset.delivery?.path);
+    const manifestPath = directory ? safeResolve(path.relative(root, path.join(directory, "manifest.json"))) : null;
+    if (asset.delivery?.type === "hosted" && manifestPath && fs.existsSync(manifestPath)) {
       return json(JSON.parse(fs.readFileSync(manifestPath, "utf8")));
     }
     return json(asset);
@@ -100,11 +112,22 @@ server.tool(
     if (asset.delivery?.type === "external") {
       return json({ id, type: "external", url: asset.delivery.url, source: asset.source, license: asset.license });
     }
+    const directory = safeResolve(asset.delivery?.path);
+    if (!directory || !fs.existsSync(directory)) {
+      return json({ error: "Hosted asset directory is missing or unsafe", id });
+    }
+    const files = (asset.files || []).map((file) => {
+      const resolved = safeResolve(file.path);
+      return resolved && fs.existsSync(resolved) ? file : null;
+    });
+    if (files.some((file) => file === null)) {
+      return json({ error: "One or more hosted asset files are missing or unsafe", id });
+    }
     return json({
       id,
       type: "hosted",
       directory: asset.delivery?.path,
-      files: asset.files || [],
+      files,
       note: "Resolve these paths against the Asset Hub repository checkout. The MCP server is read-only and does not write into the caller's project."
     });
   }
