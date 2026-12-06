@@ -68,11 +68,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate discovery and importer syntax
-        run: python -m py_compile asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py
+        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py
       - name: Refresh live Poly Haven candidates
         run: python asset-hub/scripts/discover_polyhaven.py
       - name: Import up to eight eligible CC0 assets within a 40 MB batch budget
         run: python asset-hub/scripts/import_polyhaven.py --limit 50 --max-imports 8 --apply
+      - name: Import the checksum-pinned Kenney Tiny Town 2D subset
+        run: python asset-hub/scripts/collect_assets.py --source kenney-tiny-town --apply
       - name: Commit starter asset and catalogue
         run: |
           git config user.name "github-actions[bot]"
