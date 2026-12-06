@@ -117,13 +117,11 @@ def run_checked(command: list[str], timeout: int = 240) -> None:
         raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(command)}\n{detail}")
 
 
-def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) -> None:
+def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) -> int:
     if not shutil.which("gltf-transform"):
         raise RuntimeError("gltf-transform CLI is not installed")
-    # Use isolated transforms instead of the broad optimize pipeline. Each
-    # stage is checked before proceeding so scene/skin metadata cannot vanish.
-    copied = workdir / "copied.glb"
-    webp = workdir / "webp.glb"
+    # Prefer 1K textures; fall back to 512 only when needed to meet the hard
+    # per-file cap. Each isolated stage is checked for rig/animation integrity.
     protected = ("nodeCount", "nodeNames", "nodeChildren", "skinBindingCount",
                  "skinBindings", "animationCount", "animationNames",
                  "animationChannels", "animationSamplers", "animationTargets",
@@ -133,13 +131,23 @@ def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) ->
         for key in protected:
             if expected[key] != actual[key]:
                 raise ValueError(f"{stage} changed protected rig/animation structure: {key} ({expected[key]} -> {actual[key]})")
+    copied = workdir / "copied.glb"
     run_checked(["gltf-transform", "copy", str(source), str(copied)])
     check_stage(copied, "copy")
-    run_checked(["gltf-transform", "webp", str(copied), str(webp), "--slots", "*"])
-    check_stage(webp, "WebP")
-    run_checked(["gltf-transform", "quantize", str(webp), str(output)])
-    check_stage(output, "quantize")
-    run_checked(["gltf-transform", "validate", str(output)])
+    for resolution in (1024, 512):
+        resized = workdir / f"resized-{resolution}.glb"
+        webp = workdir / f"webp-{resolution}.glb"
+        run_checked(["gltf-transform", "resize", str(copied), str(resized),
+                     "--width", str(resolution), "--height", str(resolution)])
+        check_stage(resized, f"resize-{resolution}")
+        run_checked(["gltf-transform", "webp", str(resized), str(webp), "--slots", "*"])
+        check_stage(webp, f"WebP-{resolution}")
+        run_checked(["gltf-transform", "quantize", str(webp), str(output)])
+        check_stage(output, f"quantize-{resolution}")
+        run_checked(["gltf-transform", "validate", str(output)])
+        if output.stat().st_size <= MAX_FILE_BYTES:
+            return resolution
+    return 512
 
 
 def optimise_preview(data: bytes, destination: Path) -> int:
@@ -192,7 +200,7 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         has_skin_attributes = any("JOINTS_0" in attributes and "WEIGHTS_0" in attributes for mesh in before["meshPrimitiveAttributes"] for attributes in mesh)
         if before["skinCount"] < 1 or not has_skin_attributes:
             raise ValueError("Source GLB does not contain a verifiable skinned character mesh")
-        optimise_model(source_path, output_path, temp, before)
+        texture_resolution = optimise_model(source_path, output_path, temp, before)
         after = structural_signature(glb_json(output_path))
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinBindingCount",
                     "skinBindings", "animationCount", "animationNames",
@@ -228,6 +236,7 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         report.update({
             "status": "optimised-awaiting-human-review",
             "modelBytes": model_bytes,
+            "textureResolution": texture_resolution,
             "previewBytes": preview_bytes,
             "bundleBytes": total,
             "modelSha256": hashlib.sha256(output_path.read_bytes()).hexdigest(),
@@ -264,7 +273,7 @@ def main() -> None:
     output = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "mode": "apply-review-only" if args.apply else "dry-run",
-        "optimizationProfile": "lossless glTF copy, WebP texture-only compression, then geometry quantization; each stage checked for rig/animation structure",
+        "optimizationProfile": "lossless copy, texture resize + WebP at 1024 (512 fallback), geometry quantization; rig/animation structure checked at every stage",
         "limits": {"sourceModelBytes": MAX_SOURCE_BYTES, "fileBytes": MAX_FILE_BYTES, "assetBytes": MAX_ASSET_BYTES},
         "results": reports,
     }
