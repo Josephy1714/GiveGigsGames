@@ -1,0 +1,89 @@
+{
+  "id": "polyhaven-potted-plant-04",
+  "name": "Potted Plant 04",
+  "description": "Free 8K potted succulent model - small zebra haworthia in a weathered ceramic pot. Realistic textures and natural detail; ideal for interior decor scenes.",
+  "mediaType": "3d",
+  "category": "props",
+  "tags": [
+    "cactus",
+    "aloe",
+    "succulent",
+    "potplant",
+    "small",
+    "pot",
+    "plant",
+    "decor"
+  ],
+  "formats": [
+    "bin",
+    "gltf",
+    "jpg"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/potted_plant_04",
+    "author": "James Ray Cock",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/3d/props/polyhaven-potted-plant-04",
+    "totalSizeBytes": 2122625
+  },
+  "files": [
+    {
+      "path": "assets/3d/props/polyhaven-potted-plant-04/potted_plant_04_1k.gltf",
+      "format": "gltf",
+      "sizeBytes": 7081,
+      "sha256": "b3a3bc3e97da75844999c4da07b7104b6c023f729a7c045979929b9504184339"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-potted-plant-04/potted_plant_04.bin",
+      "format": "bin",
+      "sizeBytes": 241800,
+      "sha256": "158c1d27503d4845eb3573f00c01ae3f4f77f1d6ca8754c67bf1762745946f7f"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-potted-plant-04/textures/potted_plant_04_nor_gl_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 817786,
+      "sha256": "66e4627f6691a2d8104a6c53a39b41daddbd5bad8103e73f372c39166a3dcb07"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-potted-plant-04/textures/potted_plant_04_arm_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 478413,
+      "sha256": "7f3288345570ef700c851ea382ed267490ffc8c901ccc31f2ec5507e4d098e48"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-potted-plant-04/textures/potted_plant_04_diff_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 577545,
+      "sha256": "8693a971557fbafb12a24a2e23c1a04ab6b04ecdc4d26808c5ad3516a4971f24"
+    }
+  ],
+  "technical": {
+    "fileCount": 5,
+    "polyhavenSourceAssetId": "potted_plant_04",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-potted-plant-04.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

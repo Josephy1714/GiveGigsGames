@@ -1,0 +1,87 @@
+{
+  "id": "polyhaven-rock-moss-set-02",
+  "name": "Rock Moss Set 02",
+  "description": "Free 8K set of weathered moss-covered rocks and stones, with varied shapes, earthy tones, dirt-streaked surfaces and detailed, realistic crevices.",
+  "mediaType": "3d",
+  "category": "props",
+  "tags": [
+    "rocks",
+    "outdoor",
+    "stones",
+    "pebbles",
+    "rock",
+    "dirt"
+  ],
+  "formats": [
+    "bin",
+    "gltf",
+    "jpg"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/rock_moss_set_02",
+    "author": "Kless Gyzen",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/3d/props/polyhaven-rock-moss-set-02",
+    "totalSizeBytes": 1942240
+  },
+  "files": [
+    {
+      "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02_1k.gltf",
+      "format": "gltf",
+      "sizeBytes": 11608,
+      "sha256": "c3b992a7622e94f7d8da97a47277a2a5177a513af0312a127ec908d4056c97db"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_nor_gl_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 273527,
+      "sha256": "dd2503789089fb72ef469efd14364d393e769c0de8781a251475cac7e0b6f51d"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_diff_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 194307,
+      "sha256": "91dd2cc77d5198b067d77e5bdb3fa8ee7b8950aeff5aec2c1ccaddb76dcca481"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_rough_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 146226,
+      "sha256": "12252219a98a560940359973e83af831abdcfab0ead3f0a2a7b135a0143105f1"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02.bin",
+      "format": "bin",
+      "sizeBytes": 1316572,
+      "sha256": "2df9d8eaaca4207529b0f613d4886d3962d0b9ffc0cdfd2bc4bf35dbcd391cb5"
+    }
+  ],
+  "technical": {
+    "fileCount": 5,
+    "polyhavenSourceAssetId": "rock_moss_set_02",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-rock-moss-set-02.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

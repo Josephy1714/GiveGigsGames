@@ -1,0 +1,93 @@
+{
+  "id": "polyhaven-grass-medium-01",
+  "name": "Grass Medium 01",
+  "description": "Free 8K grass model: dense medium tuft with varied green blades, natural meadow tones and wispy outer fronds for realistic ground cover. Geometry nodes scatter system.",
+  "mediaType": "3d",
+  "category": "props",
+  "tags": [
+    "plant",
+    "grass",
+    "nature",
+    "green",
+    "shrub",
+    "outdoor",
+    "field",
+    "meadow",
+    "natural",
+    "foliage",
+    "small",
+    "botany"
+  ],
+  "formats": [
+    "bin",
+    "gltf",
+    "jpg"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/grass_medium_01",
+    "author": "Rob Tuytel, Rico Cilliers",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/3d/props/polyhaven-grass-medium-01",
+    "totalSizeBytes": 3065099
+  },
+  "files": [
+    {
+      "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01_1k.gltf",
+      "format": "gltf",
+      "sizeBytes": 27110,
+      "sha256": "3e5e2a314c94e16de54fd7c28e41709731fbd2b1613ab539f1544f622ddb6a85"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_nor_gl_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 956166,
+      "sha256": "cae298d3d1d7ff7c7e210ad8ac772b96706e356f9315a6b04fde373ce01ccf1e"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_diff_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 395673,
+      "sha256": "71495bd6a11fddcab0aaff38246fea1a7b802a705483f1c7cbca53955daa8050"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_arm_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 679518,
+      "sha256": "9a3a30f72bc02f4398967c5b08f2d20cce30bd423a2613b42a727034296fa3ae"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01.bin",
+      "format": "bin",
+      "sizeBytes": 1006632,
+      "sha256": "f4587cabdb96a2e96d8be644923dc954a248edfaaa717a0ff224cacb898bee1f"
+    }
+  ],
+  "technical": {
+    "fileCount": 5,
+    "polyhavenSourceAssetId": "grass_medium_01",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-grass-medium-01.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

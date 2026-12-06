@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "source": "Poly Haven public API",
-  "discoveredAt": "2026-12-06T12:16:39.134944+00:00",
+  "discoveredAt": "2026-12-06T12:17:27.828722+00:00",
   "candidateCount": 2397,
   "candidates": [
     {
@@ -375,7 +375,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 601829,
+      "downloadCount": 601830,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -527,7 +527,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 551044,
+      "downloadCount": 551045,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -564,7 +564,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 538498,
+      "downloadCount": 538499,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -676,7 +676,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 511344,
+      "downloadCount": 511345,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -1800,7 +1800,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 329916,
+      "downloadCount": 329917,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -2338,7 +2338,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 297980,
+      "downloadCount": 297982,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -2736,7 +2736,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 277675,
+      "downloadCount": 277677,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -2814,7 +2814,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 259628,
+      "downloadCount": 259629,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -2858,7 +2858,7 @@
         8192
       ],
       "polycount": 1606633,
-      "downloadCount": 259060,
+      "downloadCount": 259061,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -5373,7 +5373,7 @@
         8192
       ],
       "polycount": 4652585,
-      "downloadCount": 173393,
+      "downloadCount": 173394,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -5532,7 +5532,7 @@
         15000
       ],
       "polycount": null,
-      "downloadCount": 168586,
+      "downloadCount": 168587,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -5872,7 +5872,7 @@
         12288
       ],
       "polycount": null,
-      "downloadCount": 162623,
+      "downloadCount": 162625,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -6311,7 +6311,7 @@
         8192
       ],
       "polycount": 312356,
-      "downloadCount": 155415,
+      "downloadCount": 155416,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -6675,7 +6675,7 @@
         10240
       ],
       "polycount": null,
-      "downloadCount": 150362,
+      "downloadCount": 150363,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -6864,7 +6864,7 @@
         12288
       ],
       "polycount": null,
-      "downloadCount": 149724,
+      "downloadCount": 149725,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -7214,7 +7214,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 143919,
+      "downloadCount": 143920,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -7825,7 +7825,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 136177,
+      "downloadCount": 136178,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -8099,7 +8099,7 @@
         10240
       ],
       "polycount": null,
-      "downloadCount": 134061,
+      "downloadCount": 134062,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -9095,7 +9095,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 122604,
+      "downloadCount": 122605,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -9825,7 +9825,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 116933,
+      "downloadCount": 116934,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -10487,7 +10487,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 110627,
+      "downloadCount": 110628,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -10867,7 +10867,7 @@
         9500
       ],
       "polycount": null,
-      "downloadCount": 108470,
+      "downloadCount": 108471,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -11327,7 +11327,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 104772,
+      "downloadCount": 104773,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -11520,7 +11520,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 104485,
+      "downloadCount": 104486,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -12452,7 +12452,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 98837,
+      "downloadCount": 98838,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -12869,7 +12869,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 95660,
+      "downloadCount": 95661,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -14456,7 +14456,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 88616,
+      "downloadCount": 88617,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -14760,7 +14760,7 @@
         12288
       ],
       "polycount": null,
-      "downloadCount": 87518,
+      "downloadCount": 87519,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -14932,7 +14932,7 @@
         8192
       ],
       "polycount": 6232,
-      "downloadCount": 86849,
+      "downloadCount": 86850,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -14975,7 +14975,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 86788,
+      "downloadCount": 86789,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -16372,7 +16372,7 @@
         12288
       ],
       "polycount": null,
-      "downloadCount": 81651,
+      "downloadCount": 81652,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -16883,7 +16883,7 @@
         8192
       ],
       "polycount": 7853731,
-      "downloadCount": 79996,
+      "downloadCount": 79998,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -17495,7 +17495,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 76911,
+      "downloadCount": 76912,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -18186,7 +18186,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 74354,
+      "downloadCount": 74355,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -18300,7 +18300,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 73280,
+      "downloadCount": 73281,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -19075,7 +19075,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 71109,
+      "downloadCount": 71110,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -20476,7 +20476,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 65624,
+      "downloadCount": 65625,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -21229,7 +21229,7 @@
         10240
       ],
       "polycount": null,
-      "downloadCount": 63694,
+      "downloadCount": 63695,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -23314,7 +23314,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 57884,
+      "downloadCount": 57885,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -25484,7 +25484,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 53799,
+      "downloadCount": 53800,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -25523,7 +25523,7 @@
         12288
       ],
       "polycount": null,
-      "downloadCount": 53668,
+      "downloadCount": 53669,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -28707,41 +28707,6 @@
       "status": "candidate-size-and-quality-review"
     },
     {
-      "id": "polyhaven-brick-wall-003",
-      "sourceAssetId": "brick_wall_003",
-      "name": "Brick Wall 003",
-      "description": "Free 8K brick texture showing evenly spaced tan bricks with subtle rough chisel detailing and clean mortar joints, low weathering and a slightly matte finish.",
-      "mediaType": "material",
-      "category": "materials",
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/brick_wall_003",
-        "authors": {
-          "Rob Tuytel": "Processing",
-          "Dimitrios Savva": "Photography"
-        }
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false
-      },
-      "tags": [
-        "wall",
-        "modern",
-        "pavement"
-      ],
-      "thumbnail": "https://cdn.polyhaven.com/asset_img/thumbs/brick_wall_003.png?width=256&height=256&format=webp&v=1d3ae57c",
-      "maxResolution": [
-        8192,
-        8192
-      ],
-      "polycount": null,
-      "downloadCount": 47316,
-      "status": "candidate-size-and-quality-review"
-    },
-    {
       "id": "polyhaven-rock-wall-11",
       "sourceAssetId": "rock_wall_11",
       "name": "Rock Wall 11",
@@ -28775,6 +28740,41 @@
         "weatherbeaten"
       ],
       "thumbnail": "https://cdn.polyhaven.com/asset_img/thumbs/rock_wall_11.png?width=256&height=256&format=webp&v=a0dbf05f",
+      "maxResolution": [
+        8192,
+        8192
+      ],
+      "polycount": null,
+      "downloadCount": 47317,
+      "status": "candidate-size-and-quality-review"
+    },
+    {
+      "id": "polyhaven-brick-wall-003",
+      "sourceAssetId": "brick_wall_003",
+      "name": "Brick Wall 003",
+      "description": "Free 8K brick texture showing evenly spaced tan bricks with subtle rough chisel detailing and clean mortar joints, low weathering and a slightly matte finish.",
+      "mediaType": "material",
+      "category": "materials",
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/brick_wall_003",
+        "authors": {
+          "Rob Tuytel": "Processing",
+          "Dimitrios Savva": "Photography"
+        }
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "tags": [
+        "wall",
+        "modern",
+        "pavement"
+      ],
+      "thumbnail": "https://cdn.polyhaven.com/asset_img/thumbs/brick_wall_003.png?width=256&height=256&format=webp&v=1d3ae57c",
       "maxResolution": [
         8192,
         8192
@@ -30987,7 +30987,7 @@
         8192
       ],
       "polycount": 17427094,
-      "downloadCount": 44062,
+      "downloadCount": 44063,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -34658,7 +34658,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 39440,
+      "downloadCount": 39441,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -44303,7 +44303,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 28351,
+      "downloadCount": 28352,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -45142,7 +45142,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 27666,
+      "downloadCount": 27667,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -45307,7 +45307,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 27590,
+      "downloadCount": 27591,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -54632,7 +54632,7 @@
         10000
       ],
       "polycount": null,
-      "downloadCount": 19727,
+      "downloadCount": 19728,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -59257,7 +59257,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 16100,
+      "downloadCount": 16101,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -59969,7 +59969,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 15556,
+      "downloadCount": 15558,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -62265,7 +62265,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 14189,
+      "downloadCount": 14190,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -63757,7 +63757,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 13336,
+      "downloadCount": 13337,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -67918,7 +67918,7 @@
         4096
       ],
       "polycount": 11436,
-      "downloadCount": 10446,
+      "downloadCount": 10447,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -68476,7 +68476,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 10234,
+      "downloadCount": 10235,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -69485,7 +69485,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 9750,
+      "downloadCount": 9751,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -76236,7 +76236,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 6930,
+      "downloadCount": 6931,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -79310,7 +79310,7 @@
         16384
       ],
       "polycount": null,
-      "downloadCount": 5537,
+      "downloadCount": 5538,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -79559,7 +79559,7 @@
         8192
       ],
       "polycount": 2672,
-      "downloadCount": 5420,
+      "downloadCount": 5421,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -81956,7 +81956,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 4492,
+      "downloadCount": 4493,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -82227,7 +82227,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 4415,
+      "downloadCount": 4416,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -82707,7 +82707,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 4233,
+      "downloadCount": 4234,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -86294,7 +86294,7 @@
         4096
       ],
       "polycount": 3278,
-      "downloadCount": 3073,
+      "downloadCount": 3074,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -90901,7 +90901,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 1659,
+      "downloadCount": 1660,
       "status": "candidate-size-and-quality-review"
     },
     {
@@ -94381,7 +94381,7 @@
         8192
       ],
       "polycount": null,
-      "downloadCount": 624,
+      "downloadCount": 625,
       "status": "candidate-size-and-quality-review"
     },
     {

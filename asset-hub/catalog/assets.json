@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T12:16:44.062716+00:00",
+  "updatedAt": "2026-12-06T12:17:35.023516+00:00",
   "assets": [
     {
       "id": "polyhaven-sunset-jhbcentral",
@@ -1508,6 +1508,784 @@
       },
       "dependencies": [],
       "preview": "previews/polyhaven-overcast-soil-puresky.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-grass-medium-01",
+      "name": "Grass Medium 01",
+      "description": "Free 8K grass model: dense medium tuft with varied green blades, natural meadow tones and wispy outer fronds for realistic ground cover. Geometry nodes scatter system.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "plant",
+        "grass",
+        "nature",
+        "green",
+        "shrub",
+        "outdoor",
+        "field",
+        "meadow",
+        "natural",
+        "foliage",
+        "small",
+        "botany"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-grass-medium-01",
+        "totalSizeBytes": 3065099
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 27110,
+          "sha256": "3e5e2a314c94e16de54fd7c28e41709731fbd2b1613ab539f1544f622ddb6a85"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 956166,
+          "sha256": "cae298d3d1d7ff7c7e210ad8ac772b96706e356f9315a6b04fde373ce01ccf1e"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 395673,
+          "sha256": "71495bd6a11fddcab0aaff38246fea1a7b802a705483f1c7cbca53955daa8050"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 679518,
+          "sha256": "9a3a30f72bc02f4398967c5b08f2d20cce30bd423a2613b42a727034296fa3ae"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01.bin",
+          "format": "bin",
+          "sizeBytes": 1006632,
+          "sha256": "f4587cabdb96a2e96d8be644923dc954a248edfaaa717a0ff224cacb898bee1f"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "grass_medium_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-grass-medium-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-camera-01",
+      "name": "Camera 01",
+      "description": "Free vintage rangefinder camera model with ornate wear, leather strap and detailed lens - high-res prop for retro scenes, stills, animations, and product shots.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "vintage",
+        "camera",
+        "antique",
+        "ornate",
+        "photography",
+        "photography",
+        "retro",
+        "lens",
+        "classic",
+        "classic",
+        "analog"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/Camera_01",
+        "author": "Rajil Jose Macatangay",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-camera-01",
+        "totalSizeBytes": 2439882
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/Camera_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 9886,
+          "sha256": "9c5ca3104579c84ffcebdee5c6e5e09821fe8d4a5cd9ce95ed32d81507450ee3"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_lens_body_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 163109,
+          "sha256": "6fef8a44334428a8f095315fa8043678994abcc671473cf43f7ca63ec10eb98f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_body_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 175778,
+          "sha256": "89b77ec525e933f9f2702e2ccb0c8ba32ecef31dac241bc034e3eddc9481f4f7"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_strap_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 159433,
+          "sha256": "17beca6e0542a1a28146b52cff06aad2e404541359e452deca83b74d01505c50"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_lens_body_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 147816,
+          "sha256": "3d5e695a57ce38f0e35558f43f30497fff2f8cc844c903c95462d105b58cb333"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/Camera_01.bin",
+          "format": "bin",
+          "sizeBytes": 845028,
+          "sha256": "d3d2c78458a4823bc9821c2ba3994c95d15b044c7a1444ba089b163f74c3fcf2"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_lens_body_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 106198,
+          "sha256": "aafa05c5b106b960b21547ef9d4662083dfc7138261cbab1f10e143afe046b68"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_body_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 271892,
+          "sha256": "c7ec0d96ae9b5f16559069f1a4c9a006f3ec1d49a7707269a280fe23786db144"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_body_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 228449,
+          "sha256": "a3b1928d258fdb23687fb005a3d764b008475abb13b47a2bb87ed81200274635"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_strap_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 132449,
+          "sha256": "3d4c9cb463b330b7ea4fc713f6dc90a0c5e6d9d3ba707b6921fe0a2d1f9ab146"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-camera-01/textures/Camera_01_strap_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 199844,
+          "sha256": "5d4d99d5b1640d5a4d3c2227c264c232279773b5c92e4a6c50d2f34217880202"
+        }
+      ],
+      "technical": {
+        "fileCount": 11,
+        "polyhavenSourceAssetId": "Camera_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-camera-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-potted-plant-02",
+      "name": "Potted Plant 02",
+      "description": "Free 8K model. Realistic terracotta pot with weathered rim, textured soil, and variegated green, heart-shaped leaves with pronounced veins.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "potplant",
+        "plant",
+        "pot",
+        "vase",
+        "medium",
+        "leaf",
+        "green",
+        "terracotta"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/potted_plant_02",
+        "author": "Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-potted-plant-02",
+        "totalSizeBytes": 2634698
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/potted_plant_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 6653,
+          "sha256": "c533dcce0d1aa4379eb7db04601a04983f8df2422b28578de922655a416e64a9"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 167700,
+          "sha256": "3643dce6e6c0a9f40129bd837ec1a11802e8f43ea43cb29e58219d82e0ac632b"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/potted_plant_02.bin",
+          "format": "bin",
+          "sizeBytes": 1852244,
+          "sha256": "9c9812482c78a59789ed32fa842b4cbd9365e09c900c31ebb998e5efe627fe97"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 114886,
+          "sha256": "4e92ad8ee0f098050785d9a025e2c5a7d55bc7a7f7e1916cc7627fc7824a938f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 102396,
+          "sha256": "ac8959f70c0e91e77f3cd6fd3f73578b8aed64ac6c33fc34ac027a4e88276960"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 155244,
+          "sha256": "684949bf24821d7e951d46915366b5a388d2e4ccaaa9d5284e718c83604705e9"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 127232,
+          "sha256": "e0fe090ff7a511729c9bbe59df7288b400430fdab178529443dec75e0f06007d"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 108343,
+          "sha256": "981a68721c8b7b9ac26b96d0210334599d5e8f529362f505082c071a0a58e86c"
+        }
+      ],
+      "technical": {
+        "fileCount": 8,
+        "polyhavenSourceAssetId": "potted_plant_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-potted-plant-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-grass-bermuda-01",
+      "name": "Grass Bermuda 01",
+      "description": "Free 8K model of dense Bermuda grass tuft with fine blades, varied green-yellow tones and a natural, slightly wild groundcover look. Geometry nodes scatter system.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "plant",
+        "grass",
+        "nature",
+        "shrub",
+        "field",
+        "foliage",
+        "natural",
+        "outdoor",
+        "botany",
+        "small",
+        "green",
+        "bermuda"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/grass_bermuda_01",
+        "author": "Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-grass-bermuda-01",
+        "totalSizeBytes": 1450530
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-grass-bermuda-01/grass_bermuda_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 32912,
+          "sha256": "a1e5bb7fcf33721dc4844d7acacab80759fccec659f1ea643f8701afc542e207"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-bermuda-01/textures/grass_bermuda_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 709845,
+          "sha256": "4475b37d6e4d217ce03547216f62d1ef6e65cafda2355fd0cb2aeb6d919b9338"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-bermuda-01/textures/grass_bermuda_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 175425,
+          "sha256": "ef202eeb8f8fb3312446009acecc87e5679a7d612e4dee859d8a849e00af5fcb"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-bermuda-01/textures/grass_bermuda_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 500088,
+          "sha256": "38190d342fe951c33ff8c37dd2e3de37aca4cc7633e91be8b0d1c1f71057a641"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-bermuda-01/grass_bermuda_01.bin",
+          "format": "bin",
+          "sizeBytes": 32260,
+          "sha256": "b98be48b43afb9d57f6c722d918a49996635064b829b16dc14ef4a48c0f04dae"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "grass_bermuda_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-grass-bermuda-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-marble-bust-01",
+      "name": "Marble Bust 01",
+      "description": "Free 8K model: a marble Renaissance-style male bust with finely carved features, subtle surface veining, light weathering and a round plinth.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "sculpt",
+        "sculpture",
+        "statue",
+        "art",
+        "sandstone",
+        "bust",
+        "marble",
+        "mansion",
+        "renaissance",
+        "man"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/marble_bust_01",
+        "author": "Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-marble-bust-01",
+        "totalSizeBytes": 898283
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-marble-bust-01/marble_bust_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 2793,
+          "sha256": "b6f192fc01be4349470b66f6f6948bd37620267bdbc86f4568e4d078f97ff09b"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-marble-bust-01/marble_bust_01.bin",
+          "format": "bin",
+          "sizeBytes": 416608,
+          "sha256": "0bb757c1bd00bfe42005c84e7f76df98ce04a532e595a2ddda8a0335cd959e33"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-marble-bust-01/textures/marble_bust_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 124627,
+          "sha256": "3d355904cd54c2de90d5d4310b80d43816fa2dd509f0a3445d654eab8e237c5f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-marble-bust-01/textures/marble_bust_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 160337,
+          "sha256": "cbb7dccdc62d7eaa240eef7b4956969bf6e73c7338b64f1378629838ea22383c"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-marble-bust-01/textures/marble_bust_01_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 193918,
+          "sha256": "1c4502352dc936dd1f1c1a81b418706df1ce0445949874215015325f9b8921fb"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "marble_bust_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-marble-bust-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-rock-moss-set-02",
+      "name": "Rock Moss Set 02",
+      "description": "Free 8K set of weathered moss-covered rocks and stones, with varied shapes, earthy tones, dirt-streaked surfaces and detailed, realistic crevices.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "rocks",
+        "outdoor",
+        "stones",
+        "pebbles",
+        "rock",
+        "dirt"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/rock_moss_set_02",
+        "author": "Kless Gyzen",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-rock-moss-set-02",
+        "totalSizeBytes": 1942240
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 11608,
+          "sha256": "c3b992a7622e94f7d8da97a47277a2a5177a513af0312a127ec908d4056c97db"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 273527,
+          "sha256": "dd2503789089fb72ef469efd14364d393e769c0de8781a251475cac7e0b6f51d"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 194307,
+          "sha256": "91dd2cc77d5198b067d77e5bdb3fa8ee7b8950aeff5aec2c1ccaddb76dcca481"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 146226,
+          "sha256": "12252219a98a560940359973e83af831abdcfab0ead3f0a2a7b135a0143105f1"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02.bin",
+          "format": "bin",
+          "sizeBytes": 1316572,
+          "sha256": "2df9d8eaaca4207529b0f613d4886d3962d0b9ffc0cdfd2bc4bf35dbcd391cb5"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "rock_moss_set_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-rock-moss-set-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-television-01",
+      "name": "Television 01",
+      "description": "Free 4K model of a vintage tabletop CRT TV with wood casing, scratched metal bezel, worn knobs and speaker grille, smudged glass and realistic weathering.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "vintage",
+        "prop",
+        "furniture",
+        "metal",
+        "wood",
+        "tv",
+        "television",
+        "video",
+        "audio"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/Television_01",
+        "author": "Gabriel Radi\u0107",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-television-01",
+        "totalSizeBytes": 531294
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-television-01/Television_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 2933,
+          "sha256": "ef4376366ea956519c1a1d06146a8e8cc2bb0fcbd5c6b9f919a54ce31d05d530"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/Television_01.bin",
+          "format": "bin",
+          "sizeBytes": 90548,
+          "sha256": "fc32dd3e6722cfa093910d8b5b4e6173b0c92a13d58b55b8e9c6007a9218b0a0"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 190774,
+          "sha256": "b55594884fec13e47e22d1fdc3c89a528728454f65a7c26b482d9f3ec9200015"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 102231,
+          "sha256": "38e45263d115ab2832a4a2e99f93f03ff5f49c0aa0d5256528677a77c3ca4568"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 144808,
+          "sha256": "289519da9f2fa5aeca0246bbb6d42ea1b03e5f54865d8881d3b1e0b3116d300f"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "Television_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-television-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-potted-plant-04",
+      "name": "Potted Plant 04",
+      "description": "Free 8K potted succulent model - small zebra haworthia in a weathered ceramic pot. Realistic textures and natural detail; ideal for interior decor scenes.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "cactus",
+        "aloe",
+        "succulent",
+        "potplant",
+        "small",
+        "pot",
+        "plant",
+        "decor"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/potted_plant_04",
+        "author": "James Ray Cock",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-potted-plant-04",
+        "totalSizeBytes": 2122625
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-04/potted_plant_04_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 7081,
+          "sha256": "b3a3bc3e97da75844999c4da07b7104b6c023f729a7c045979929b9504184339"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-04/potted_plant_04.bin",
+          "format": "bin",
+          "sizeBytes": 241800,
+          "sha256": "158c1d27503d4845eb3573f00c01ae3f4f77f1d6ca8754c67bf1762745946f7f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-04/textures/potted_plant_04_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 817786,
+          "sha256": "66e4627f6691a2d8104a6c53a39b41daddbd5bad8103e73f372c39166a3dcb07"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-04/textures/potted_plant_04_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 478413,
+          "sha256": "7f3288345570ef700c851ea382ed267490ffc8c901ccc31f2ec5507e4d098e48"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-04/textures/potted_plant_04_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 577545,
+          "sha256": "8693a971557fbafb12a24a2e23c1a04ab6b04ecdc4d26808c5ad3516a4971f24"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "potted_plant_04",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-potted-plant-04.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",

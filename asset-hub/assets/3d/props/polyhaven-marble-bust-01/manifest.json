@@ -1,0 +1,91 @@
+{
+  "id": "polyhaven-marble-bust-01",
+  "name": "Marble Bust 01",
+  "description": "Free 8K model: a marble Renaissance-style male bust with finely carved features, subtle surface veining, light weathering and a round plinth.",
+  "mediaType": "3d",
+  "category": "props",
+  "tags": [
+    "sculpt",
+    "sculpture",
+    "statue",
+    "art",
+    "sandstone",
+    "bust",
+    "marble",
+    "mansion",
+    "renaissance",
+    "man"
+  ],
+  "formats": [
+    "bin",
+    "gltf",
+    "jpg"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/marble_bust_01",
+    "author": "Rico Cilliers",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/3d/props/polyhaven-marble-bust-01",
+    "totalSizeBytes": 898283
+  },
+  "files": [
+    {
+      "path": "assets/3d/props/polyhaven-marble-bust-01/marble_bust_01_1k.gltf",
+      "format": "gltf",
+      "sizeBytes": 2793,
+      "sha256": "b6f192fc01be4349470b66f6f6948bd37620267bdbc86f4568e4d078f97ff09b"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-marble-bust-01/marble_bust_01.bin",
+      "format": "bin",
+      "sizeBytes": 416608,
+      "sha256": "0bb757c1bd00bfe42005c84e7f76df98ce04a532e595a2ddda8a0335cd959e33"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-marble-bust-01/textures/marble_bust_01_nor_gl_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 124627,
+      "sha256": "3d355904cd54c2de90d5d4310b80d43816fa2dd509f0a3445d654eab8e237c5f"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-marble-bust-01/textures/marble_bust_01_diff_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 160337,
+      "sha256": "cbb7dccdc62d7eaa240eef7b4956969bf6e73c7338b64f1378629838ea22383c"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-marble-bust-01/textures/marble_bust_01_rough_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 193918,
+      "sha256": "1c4502352dc936dd1f1c1a81b418706df1ce0445949874215015325f9b8921fb"
+    }
+  ],
+  "technical": {
+    "fileCount": 5,
+    "polyhavenSourceAssetId": "marble_bust_01",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-marble-bust-01.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

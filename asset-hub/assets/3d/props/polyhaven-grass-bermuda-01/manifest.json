@@ -1,0 +1,93 @@
+{
+  "id": "polyhaven-grass-bermuda-01",
+  "name": "Grass Bermuda 01",
+  "description": "Free 8K model of dense Bermuda grass tuft with fine blades, varied green-yellow tones and a natural, slightly wild groundcover look. Geometry nodes scatter system.",
+  "mediaType": "3d",
+  "category": "props",
+  "tags": [
+    "plant",
+    "grass",
+    "nature",
+    "shrub",
+    "field",
+    "foliage",
+    "natural",
+    "outdoor",
+    "botany",
+    "small",
+    "green",
+    "bermuda"
+  ],
+  "formats": [
+    "bin",
+    "gltf",
+    "jpg"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/grass_bermuda_01",
+    "author": "Rico Cilliers",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/3d/props/polyhaven-grass-bermuda-01",
+    "totalSizeBytes": 1450530
+  },
+  "files": [
+    {
+      "path": "assets/3d/props/polyhaven-grass-bermuda-01/grass_bermuda_01_1k.gltf",
+      "format": "gltf",
+      "sizeBytes": 32912,
+      "sha256": "a1e5bb7fcf33721dc4844d7acacab80759fccec659f1ea643f8701afc542e207"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-bermuda-01/textures/grass_bermuda_01_nor_gl_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 709845,
+      "sha256": "4475b37d6e4d217ce03547216f62d1ef6e65cafda2355fd0cb2aeb6d919b9338"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-bermuda-01/textures/grass_bermuda_01_diff_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 175425,
+      "sha256": "ef202eeb8f8fb3312446009acecc87e5679a7d612e4dee859d8a849e00af5fcb"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-bermuda-01/textures/grass_bermuda_01_arm_1k.jpg",
+      "format": "jpg",
+      "sizeBytes": 500088,
+      "sha256": "38190d342fe951c33ff8c37dd2e3de37aca4cc7633e91be8b0d1c1f71057a641"
+    },
+    {
+      "path": "assets/3d/props/polyhaven-grass-bermuda-01/grass_bermuda_01.bin",
+      "format": "bin",
+      "sizeBytes": 32260,
+      "sha256": "b98be48b43afb9d57f6c722d918a49996635064b829b16dc14ef4a48c0f04dae"
+    }
+  ],
+  "technical": {
+    "fileCount": 5,
+    "polyhavenSourceAssetId": "grass_bermuda_01",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-grass-bermuda-01.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}
