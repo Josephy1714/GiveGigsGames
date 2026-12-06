@@ -58,7 +58,9 @@ document.addEventListener("click",event=>{
   const card=event.target.closest(".asset-preview");
   if(card){const article=card.closest(".asset-card");const button=article&&article.querySelector(".details");if(button)button.click();}
 });
-byId("modal-backdrop").addEventListener("click",event=>{if(event.target===byId("modal-backdrop"))closePreview();});\ndocument.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});\ndocument.addEventListener("DOMContentLoaded",()=>{
+byId("modal-backdrop").addEventListener("click",event=>{if(event.target===byId("modal-backdrop"))closePreview();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closePreview();});
+document.addEventListener("DOMContentLoaded",()=>{
   const input=byId("local-model-file");
   if(!input)return;
   byId("choose-local-model").addEventListener("click",()=>input.click());
