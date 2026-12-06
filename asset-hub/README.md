@@ -101,9 +101,10 @@ python asset-hub/scripts/import_polyhaven.py --source-id wooden_crate_01 --apply
 
 ## Automated collection and storage limits
 
-The feature-branch workflow refreshes candidate metadata, imports up to eight eligible
-Poly Haven assets per run, and imports the approved checksum-pinned Kenney subsets.
-It is not a timed bulk mirror. The workflow uses a **40 MB per-run import budget** and
+The import workflow runs on relevant source/importer changes and weekly on the default
+branch. It refreshes candidate metadata, imports up to eight eligible Poly Haven assets
+per run, and imports the approved checksum-pinned Kenney subsets. It is a bounded
+collection cycle, not an unfiltered bulk mirror. The workflow uses a **40 MB per-run import budget** and
 a **100 MB total hosted-library ceiling**. Each asset is limited to **2 MB per file**,
 **8 MB total**, and **12 files**. Assets with oversized required dependencies are
 skipped rather than partially imported.
