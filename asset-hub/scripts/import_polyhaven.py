@@ -27,6 +27,7 @@ UA = "GiveGigsAssetHub/0.3 (+https://github.com/Josephy1714/GiveGigsGames)"
 MAX_FILE = 2 * 1024 * 1024
 MAX_ASSET = 8 * 1024 * 1024
 MAX_FILES = 12
+MAX_BATCH_BYTES = 40 * 1024 * 1024
 ALLOWED_HOSTS = {"dl.polyhaven.org", "cdn.polyhaven.com"}
 EXTENSIONS = {".gltf", ".glb", ".bin", ".jpg", ".jpeg", ".png", ".webp", ".hdr", ".exr", ".mtlx"}
 
@@ -176,10 +177,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="Download and write files; default is dry-run")
     parser.add_argument("--source-id", help="One exact Poly Haven source asset ID")
-    parser.add_argument("--limit", type=int, default=12, help="Maximum candidates to inspect (1-50)")
+    parser.add_argument("--limit", type=int, default=50, help="Maximum candidates to inspect (1-200)")
+    parser.add_argument("--max-imports", type=int, default=8, help="Maximum successful imports in one run (1-20)")
     args = parser.parse_args()
-    if not 1 <= args.limit <= 50:
-        raise SystemExit("--limit must be between 1 and 50")
+    if not 1 <= args.limit <= 200:
+        raise SystemExit("--limit must be between 1 and 200")
+    if not 1 <= args.max_imports <= 20:
+        raise SystemExit("--max-imports must be between 1 and 20")
 
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     existing = {a["id"] for a in catalog.get("assets", [])}
@@ -198,6 +202,8 @@ def main():
         candidates = candidates[:args.limit]
 
     imported = 0
+    planned_imports = 0
+    planned_batch_bytes = 0
     for candidate in candidates:
         asset_id = safe_name(candidate["id"])
         if asset_id in existing:
@@ -219,6 +225,14 @@ def main():
         if planned_size > MAX_ASSET:
             print(f"SKIP {source_id}: selected files exceed 8 MB total")
             continue
+        if planned_imports >= args.max_imports:
+            print(f"STOP: reached the {args.max_imports}-asset batch limit")
+            break
+        if planned_batch_bytes + planned_size > MAX_BATCH_BYTES:
+            print(f"SKIP {source_id}: would exceed the 40 MB batch budget")
+            continue
+        planned_imports += 1
+        planned_batch_bytes += planned_size
         print(f"{'READY' if not args.apply else 'FETCH'} {source_id}: {len(selected)} file(s), {planned_size} bytes")
         if not args.apply:
             continue
