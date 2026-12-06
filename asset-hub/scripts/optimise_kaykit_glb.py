@@ -123,6 +123,7 @@ def optimise_model(source: Path, output: Path) -> None:
         "--no-instance",
         "--no-palette",
         "--no-resample",
+        "--no-prune",
     ])
     run_checked(["gltf-transform", "validate", str(output)])
 
