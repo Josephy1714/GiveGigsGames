@@ -23,8 +23,8 @@
   "controls": {
     "keyboard": {
       "W / A / S / D": "Move (Shift to sprint)",
-      "Mouse": "Look (click to lock pointer)",
-      "Left Click": "Fire (hold for automatic weapons)",
+      "Mouse": "Look (click to lock pointer, or drag when pointer lock is unavailable)",
+      "Left Click": "Fire (hold for automatic weapons; tap for semiautomatic weapons)",
       "Right Click / E / F": "Dig with the shovel (mines walls, hurts the dead)",
       "R": "Raise a wood barricade (costs 1 scrap)",
       "Q / G": "Throw a pipe bomb",
@@ -59,7 +59,10 @@
       "src/voxels.js",
       "src/physics.js",
       "src/audio.js",
-      "src/content.js"
+      "src/content.js",
+      "../last-days-apocalypse/vendor/babylon-lda.js",
+      "../last-days-apocalypse/vendor/havok/HavokPhysics.js",
+      "../last-days-apocalypse/vendor/havok/HavokPhysics.wasm"
     ]
   },
   "meta": {

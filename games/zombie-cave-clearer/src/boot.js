@@ -52,11 +52,18 @@ const ui = {
   restartBtn: $("restart-btn"), pauseMuteBtn: $("pause-mute-btn"),
   againBtn: $("again-btn"), menuBtn: $("menu-btn"), nextBtn: $("next-btn"),
   sens: $("sens"), muteBtn: $("mute-btn"), wipeBtn: $("wipe-btn"), diffBtn: $("diff-btn"),
+  hapticsBtn: $("haptics-btn"),
+  touchPauseBtn: $("t-pause"),
   menuStats: $("menu-stats"),
+  bootError: $("boot-error"),
   overKicker: $("over-kicker"), overTitle: $("over-title"), overStats: $("over-stats"),
   touch: $("touch"), stick: $("stick"), knob: $("knob"),
 };
 const mctx = ui.minimap.getContext("2d");
+const minimapDpr = Math.min(2, window.devicePixelRatio || 1);
+ui.minimap.width = Math.round(132 * minimapDpr);
+ui.minimap.height = Math.round(132 * minimapDpr);
+mctx.setTransform(minimapDpr, 0, 0, minimapDpr, 0, 0);
 
 let save = loadSave();
 let engine = null;
@@ -66,10 +73,12 @@ let view = null;
 let run = null;
 let audio = createAudio();
 let state = "menu";
+let booting = false;
 let yaw = 0;
 let pitch = 0;
 let mission = MISSIONS[0];
 let playing = null;
+let playingSeed = null;
 let character = CHARACTERS[0];
 let toastTimer = 0;
 let hurtTimer = 0;
@@ -85,11 +94,16 @@ let hemi = null;
 let physApi = null;
 let lampLights = [];
 let lampTimer = 0;
+let resizeBound = false;
 let bobPhase = 0;
 let bobAmp = 0;
 let offerKey = "";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const isTouch = matchMedia("(pointer: coarse)").matches || "ontouchstart" in window;
+const coarsePointer = matchMedia("(pointer: coarse)").matches;
+const finePointer = matchMedia("(pointer: fine)").matches;
+const hasTouchInput = (navigator.maxTouchPoints || 0) > 0 || "ontouchstart" in window;
+const touchAvailable = hasTouchInput || matchMedia("(any-pointer: coarse)").matches;
+const isTouch = coarsePointer || (!finePointer && hasTouchInput);
 
 const input = {
   forward: 0, strafe: 0, sprint: false, jump: false,
@@ -97,6 +111,9 @@ const input = {
   auto: isTouch,
 };
 const keys = {};
+let mouseLookActive = false;
+let mouseLookX = 0;
+let mouseLookY = 0;
 
 function fmtClock(s) {
   s = Math.max(0, Math.ceil(s));
@@ -108,6 +125,10 @@ function toast(text, ms = 3200) {
   ui.toast.classList.remove("hidden");
   toastTimer = ms / 1000;
 }
+function vibrate(ms) {
+  if (!save.settings.haptics || typeof navigator.vibrate !== "function") return;
+  try { navigator.vibrate(ms); } catch { /* haptics are optional */ }
+}
 
 function tookOffer(offer) {
   if (!offer) return;
@@ -116,25 +137,39 @@ function tookOffer(offer) {
 
 function showOnly(name) {
   for (const el of [ui.menu, ui.help, ui.offers, ui.paused, ui.over]) el.classList.add("hidden");
-  if (name) $(name)?.classList.remove("hidden");
+  if (name) {
+    const target = $(name);
+    target?.classList.remove("hidden");
+    target?.querySelector("button:not([disabled]):not(.hidden), input:not([disabled]):not(.hidden)")?.focus();
+  } else if (state === "playing") canvas.focus();
 }
 function setHudVisible(v) {
   hud.classList.toggle("hidden", !v);
-  ui.touch.classList.toggle("hidden", !(v && isTouch));
+  ui.touch.classList.toggle("hidden", !(v && touchAvailable));
+}
+function requestLookControl() {
+  if (isTouch || document.pointerLockElement === canvas) return;
+  try {
+    const request = canvas.requestPointerLock?.();
+    request?.catch?.(() => { /* browser denied pointer lock */ });
+  } catch { /* unsupported or denied */ }
 }
 
 /* ---------- menu ---------- */
 function refreshMenu() {
+  const focusKey = document.activeElement?.dataset?.focusKey;
   ui.missionGrid.innerHTML = "";
   for (const m of MISSIONS) {
     const open = missionOpen(save, m);
     const b = document.createElement("button");
     b.className = "card" + (mission.id === m.id ? " on" : "");
+    b.dataset.focusKey = `mission-${m.id}`;
+    b.setAttribute("aria-pressed", String(mission.id === m.id));
     b.disabled = !open;
     const best = save.best[m.id];
-    const bestLine = best ? ` · BEST ${best.kills} kills / Lv ${best.level}` : "";
+    const bestLine = best ? ` · HIGHEST ${best.kills} kills · TOP Lv ${best.level}` : "";
     b.innerHTML = `<strong>${m.name}</strong><em>${m.boss ? "Boss · endless until it dies" : `Survive ${fmtClock(m.time)}`} · +${m.reward} tokens${bestLine}</em><small>${m.blurb}</small>${open ? "" : "<small>🔒 Clear the previous shift first.</small>"}`;
-    b.addEventListener("click", () => { mission = m; if (!characterOpen(save, character)) character = CHARACTERS.find((c) => characterOpen(save, c)) || CHARACTERS[0]; refreshMenu(); });
+    b.addEventListener("click", () => { if (booting) return; mission = m; if (!characterOpen(save, character)) character = CHARACTERS.find((c) => characterOpen(save, c)) || CHARACTERS[0]; refreshMenu(); });
     ui.missionGrid.appendChild(b);
   }
   ui.charGrid.innerHTML = "";
@@ -142,9 +177,11 @@ function refreshMenu() {
     const open = characterOpen(save, c);
     const b = document.createElement("button");
     b.className = "card" + (character.id === c.id ? " on" : "");
+    b.dataset.focusKey = `character-${c.id}`;
+    b.setAttribute("aria-pressed", String(character.id === c.id));
     b.disabled = !open;
     b.innerHTML = `<strong>${c.name}</strong><em>${c.weapon} · ${c.hp} HP</em><small>${c.text}</small>${open ? "" : "<small>🔒 " + (c.need === "tokens" ? "Survive 60 seconds total across shifts." : "Clear the required shift first.") + "</small>"}`;
-    b.addEventListener("click", () => { character = c; refreshMenu(); });
+    b.addEventListener("click", () => { if (booting) return; character = c; refreshMenu(); });
     ui.charGrid.appendChild(b);
   }
   ui.shopGrid.innerHTML = "";
@@ -154,9 +191,11 @@ function refreshMenu() {
     const cost = maxed ? null : item.costs[rank];
     const b = document.createElement("button");
     b.className = "card";
+    b.dataset.focusKey = `shop-${item.id}`;
     b.disabled = maxed || save.tokens < cost;
     b.innerHTML = `<strong>${item.name} <em>${rank}/${item.max}</em></strong><small>${item.text}</small><small>${maxed ? "MAXED" : `Cost: ${cost} tokens (you have ${save.tokens})`}</small>`;
     b.addEventListener("click", () => {
+      if (booting) return;
       if (maxed || save.tokens < cost) return;
       save.tokens -= cost;
       save.shop[item.id] = rank + 1;
@@ -168,12 +207,19 @@ function refreshMenu() {
   }
   ui.sens.value = save.settings.sens;
   ui.muteBtn.textContent = save.settings.mute ? "🔇 Muted" : "🔊 Sound on";
+  ui.hapticsBtn.textContent = save.settings.haptics ? "📳 Haptics on" : "📳 Haptics off";
+  ui.howBtn.textContent = save.seenHelp ? "Cleaner handbook" : "How to play";
   const diffNames = { recruit: "Recruit", regular: "Regular", nightmare: "Nightmare" };
   ui.diffBtn.textContent = `Difficulty: ${diffNames[save.settings.difficulty] || "Regular"}`;
   ui.menuStats.textContent = `${Math.floor(save.lifetime / 60)}m ${Math.floor(save.lifetime % 60)}s survived · ${save.kills} kills · ${save.tokens} tokens to spend · shifts cleared: ${save.cleared.length}/${MISSIONS.length}`;
   const today = dailyMission(todayKey());
-  const best = save.daily && save.daily.date === todayKey() ? ` · today's best: ${save.daily.kills} kills / Lv ${save.daily.level}` : "";
+  const best = save.daily && save.daily.date === todayKey() ? ` · today's highs: ${save.daily.kills} kills · Lv ${save.daily.level}` : "";
   ui.dailyLine.textContent = `Today: ${today.name} in the ${today.biome} — survive 5:00${best}. Same hole for everyone.`;
+  if (focusKey) {
+    const cards = [...ui.missionGrid.children, ...ui.charGrid.children, ...ui.shopGrid.children];
+    const target = cards.find((el) => el.dataset.focusKey === focusKey);
+    target?.focus({ preventScroll: true });
+  }
 }
 
 function renderOffers(run) {
@@ -188,7 +234,7 @@ function renderOffers(run) {
       const picked = offer;
       if (run.choose(i)) tookOffer(picked);
       syncOfferUI();
-      if (!isTouch && state === "playing") canvas.requestPointerLock?.();
+      if (!isTouch && state === "playing") requestLookControl();
     });
     ui.offerCards.appendChild(b);
   });
@@ -205,10 +251,14 @@ function syncOfferUI() {
     }
     ui.offers.classList.remove("hidden");
     if (isTouch) ui.touch.classList.add("hidden");
-    if (wasHidden) document.exitPointerLock?.();
+    if (wasHidden) {
+      document.exitPointerLock?.();
+      ui.offerCards.querySelector("button")?.focus();
+    }
   } else {
     offerKey = "";
     ui.offers.classList.add("hidden");
+    if (ui.offerCards.contains(document.activeElement) && state === "playing") canvas.focus();
     if (isTouch && state === "playing" && run && !run.over) ui.touch.classList.remove("hidden");
   }
 }
@@ -216,6 +266,7 @@ function syncOfferUI() {
 /* ---------- engine boot ---------- */
 async function initEngine() {
   if (engine) return;
+  try {
   const coarse = isTouch;
   engine = new Engine(canvas, !coarse, {
     stencil: false,
@@ -225,7 +276,10 @@ async function initEngine() {
   }, false);
   const dpr = window.devicePixelRatio || 1;
   engine.setHardwareScalingLevel(Math.max(1, dpr / (coarse ? 1.2 : 1.7)));
-  window.addEventListener("resize", () => engine.resize());
+  if (!resizeBound) {
+    window.addEventListener("resize", () => engine?.resize());
+    resizeBound = true;
+  }
   scene = new Scene(engine);
   scene.clearColor = new Color4(0.04, 0.035, 0.03, 1);
   scene.fogMode = 2;
@@ -255,22 +309,36 @@ async function initEngine() {
   wash.range = 12;
   physApi = await enableHavok(scene);
   scene.physicsEnabled = false;
+  } catch (error) {
+    try { scene?.dispose(); } catch { /* partial boot */ }
+    try { engine?.dispose(); } catch { /* partial boot */ }
+    engine = scene = camera = flash = wash = hemi = physApi = null;
+    throw error;
+  }
 }
 
 async function bootRun(override, seed) {
+  if (booting) return;
+  booting = true;
+  ui.menu.setAttribute("aria-busy", "true");
+  ui.menu.classList.add("loading");
   ui.startBtn.disabled = true;
   ui.dailyBtn.disabled = true;
   ui.startBtn.textContent = "Cutting the tunnel…";
   try {
+    playing = override || mission;
+    if (!missionOpen(save, playing) || !characterOpen(save, character)) {
+      throw new Error("That shift or cleaner is locked. Choose an available card in the locker room.");
+    }
     await initEngine();
     teardownRun();
-    playing = override || mission;
     const m = playing;
     scene.fogDensity = m.density || 0.016;
     if (hemi) hemi.intensity = m.biome === "cave" ? 0.95 : 0.72;
     scene.fogColor = new Color3(...m.fog);
     scene.clearColor = new Color4(m.fog[0], m.fog[1], m.fog[2], 1);
-    const world = generateWorld(m.biome, seed ?? ((Date.now() ^ (Math.random() * 1e9)) >>> 0));
+    playingSeed = seed ?? ((Date.now() ^ (Math.random() * 1e9)) >>> 0);
+    const world = generateWorld(m.biome, playingSeed);
     view = createView(scene);
     view.rebuildAll(world, physApi);
     try { view.attachShadows?.(flash); } catch { /* shadows optional */ }
@@ -280,7 +348,7 @@ async function bootRun(override, seed) {
       mobile: isTouch, reduce: reduceMotion,
       onHurt: (bite) => {
         hurtTimer = bite ? 0.55 : 0.28;
-        if (bite && save.settings.haptics && navigator.vibrate) navigator.vibrate(42);
+        if (bite) vibrate(42);
       },
       onThreat: (from) => {
         const p = run.player.mesh.position;
@@ -290,9 +358,9 @@ async function bootRun(override, seed) {
       onHit: () => {
         hitTimer = 0.09;
         const now = performance.now();
-        if (save.settings.haptics && navigator.vibrate && now - hitBuzz > 90) {
+        if (now - hitBuzz > 90) {
           hitBuzz = now;
-          navigator.vibrate(12);
+          vibrate(12);
         }
       },
       onToast: (t) => toast(t),
@@ -326,6 +394,16 @@ async function bootRun(override, seed) {
     syncHud._kills = undefined;
     syncHud._streak = 0;
     syncHud._streakT = 0;
+    syncHud._hp = undefined;
+    syncHud._hpT = 0;
+    syncHud._xp = undefined;
+    syncHud._xpT = 0;
+    syncHud._scrap = undefined;
+    syncHud._scrapT = 0;
+    heartT = 0;
+    ui.hpBar.classList.remove("ping");
+    ui.xpBar.classList.remove("ping");
+    ui.scrap.parentElement.classList.remove("ping");
     showOnly(null);
     setHudVisible(true);
     const diff = DIFFICULTY[save.settings.difficulty] || DIFFICULTY.regular;
@@ -335,14 +413,30 @@ async function bootRun(override, seed) {
     scene.physicsEnabled = true;
     canvas.focus();
     engine.resize();
+  } catch (error) {
+    teardownRun();
+    state = "menu";
+    document.exitPointerLock?.();
+    showOnly("menu");
+    throw error;
   } finally {
+    booting = false;
+    ui.menu.removeAttribute("aria-busy");
+    ui.menu.classList.remove("loading");
     ui.startBtn.disabled = false;
     ui.dailyBtn.disabled = false;
     ui.startBtn.textContent = "Clock in";
   }
 }
 
+function reportBootError(error) {
+  const message = error instanceof Error ? error.message : String(error || "Unknown startup error");
+  ui.bootError.textContent = `Couldn't start the shift: ${message}`;
+  ui.bootError.classList.remove("hidden");
+}
+
 function teardownRun() {
+  clearHeldInput();
   try { run?.dispose(); } catch { /* gone */ }
   run = null;
   try { view?.dispose(); } catch { /* gone */ }
@@ -354,7 +448,22 @@ function teardownRun() {
 }
 
 /* ---------- input ---------- */
-const touch = { active: false, mx: 0, mz: 0, look: null, lx: 0, ly: 0 };
+const touch = { active: false, pointerId: null, mx: 0, mz: 0, look: null, lx: 0, ly: 0 };
+const releaseHolds = [];
+function clearHeldInput() {
+  for (const code of Object.keys(keys)) keys[code] = false;
+  keys.AutoFire = save.settings.auto === true;
+  for (const release of releaseHolds) release();
+  touchFire = touchDig = touchNade = touchPlace = false;
+  touch.active = false;
+  touch.pointerId = null;
+  touch.mx = touch.mz = 0;
+  ui.knob.style.left = "42px";
+  ui.knob.style.top = "42px";
+  lookId = null;
+  mouseLookActive = false;
+  applyKeys();
+}
 function applyKeys() {
   let f = 0, s = 0;
   if (keys.KeyW || keys.ArrowUp) f += 1;
@@ -362,25 +471,50 @@ function applyKeys() {
   if (keys.KeyD || keys.ArrowRight) s += 1;
   if (keys.KeyA || keys.ArrowLeft) s -= 1;
   if (touch.active) { f += -touch.mz; s += touch.mx; }
+  const magnitude = Math.hypot(f, s);
+  if (magnitude > 1) { f /= magnitude; s /= magnitude; }
   input.forward = Math.max(-1, Math.min(1, f));
   input.strafe = Math.max(-1, Math.min(1, s));
   input.sprint = !!(keys.ShiftLeft || keys.ShiftRight) || Math.hypot(touch.mx, touch.mz) > 0.9;
   input.jump = !!keys.Space;
   input.fire = !!(keys.Mouse0 || touchFire);
-  input.auto = isTouch ? touchAuto : !!keys.AutoFire;
+  input.auto = touchAvailable ? touchAuto : !!keys.AutoFire;
   input.mine = !!keys.Mouse2 || !!keys.KeyE || !!keys.KeyF || !!touchDig;
   input.place = !!keys.KeyR || !!touchPlace;
   input.bomb = !!keys.KeyQ || !!keys.KeyG || !!touchNade;
 }
 let touchFire = false, touchDig = false, touchNade = false, touchPlace = false;
-let touchAuto = true;
+let touchAuto = save.settings.auto !== false;
+keys.AutoFire = save.settings.auto === true;
 
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" || e.code.startsWith("Arrow")) e.preventDefault();
+  if (e.code === "Tab") {
+    const dialog = [ui.help, ui.offers, ui.paused, ui.over].find((el) => !el.classList.contains("hidden"));
+    const focusable = dialog ? [...dialog.querySelectorAll("button:not([disabled]):not(.hidden), input:not([disabled]):not(.hidden)")] : [];
+    if (focusable.length) {
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+        e.preventDefault(); first.focus();
+      }
+    }
+    return;
+  }
+  const targetTag = e.target?.tagName;
+  const focusedControl = ["BUTTON", "INPUT", "TEXTAREA", "SELECT"].includes(targetTag) || !!e.target?.isContentEditable;
+  const globalHotkey = ["Escape", "KeyP", "KeyM", "KeyV", "Digit1", "Digit2", "Digit3"].includes(e.code);
+  // Let focused controls keep their native keyboard behavior (Space activates
+  // buttons; arrows adjust the sensitivity range) without leaking movement.
+  if (focusedControl && !globalHotkey) return;
+  if (state === "playing" && !focusedControl && (e.code === "Space" || e.code.startsWith("Arrow"))) e.preventDefault();
   if (e.repeat) { keys[e.code] = true; applyKeys(); return; }
   keys[e.code] = true;
   audio.unlock();
-  if (state === "playing" && !run?.over) {
+  if (state === "menu" && e.code === "Escape" && !ui.help.classList.contains("hidden")) {
+    showOnly("menu");
+    ui.howBtn.focus();
+  } else if (state === "playing" && !run?.over) {
     if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
       const idx = Number(e.code.slice(-1)) - 1;
       const picked = run.offers && run.offers[idx];
@@ -389,22 +523,39 @@ document.addEventListener("keydown", (e) => {
     }
     else if (e.code === "KeyP" || e.code === "Escape") pauseGame();
     else if (e.code === "KeyM") toggleMute();
-    else if (e.code === "KeyV") { keys.AutoFire = !keys.AutoFire; toast(keys.AutoFire ? "Auto-fire on" : "Auto-fire off"); }
+    else if (e.code === "KeyV") setAutoFire(!keys.AutoFire);
   } else if (state === "paused" && (e.code === "KeyP" || e.code === "Escape")) resumeGame();
   applyKeys();
 });
 document.addEventListener("keyup", (e) => { keys[e.code] = false; applyKeys(); });
 document.addEventListener("mousemove", (e) => {
-  if (state !== "playing" || document.pointerLockElement !== canvas) return;
+  if (state !== "playing") return;
+  const locked = document.pointerLockElement === canvas;
+  if (!locked && !mouseLookActive) return;
   const s = save.settings.sens;
-  yaw -= e.movementX * s;
-  pitch -= e.movementY * s;
+  // Babylon's forward vector uses +sin(yaw) for +X, so positive mouse
+  // movement must increase yaw to keep the view moving with the pointer.
+  const dx = locked ? e.movementX : e.clientX - mouseLookX;
+  const dy = locked ? e.movementY : e.clientY - mouseLookY;
+  yaw += dx * s;
+  // Babylon's positive camera pitch points downward, matching a downward drag.
+  pitch += dy * s;
   pitch = Math.max(-1.45, Math.min(1.45, pitch));
+  mouseLookX = e.clientX;
+  mouseLookY = e.clientY;
 });
 canvas.addEventListener("mousedown", (e) => {
   audio.unlock();
   if (state !== "playing" || run?.over) return;
-  if (document.pointerLockElement !== canvas && !isTouch) { canvas.requestPointerLock?.(); return; }
+  if (document.pointerLockElement !== canvas && !isTouch) {
+    // Keep the first click useful when pointer lock was denied by the browser:
+    // it both requests look control and performs the selected action.
+    requestLookControl();
+    mouseLookActive = true;
+    mouseLookX = e.clientX;
+    mouseLookY = e.clientY;
+    ui.lookHint.textContent = "Drag to look around";
+  }
   if (e.button === 0) keys.Mouse0 = true;
   if (e.button === 2) keys.Mouse2 = true;
   applyKeys();
@@ -412,25 +563,45 @@ canvas.addEventListener("mousedown", (e) => {
 document.addEventListener("mouseup", (e) => {
   if (e.button === 0) keys.Mouse0 = false;
   if (e.button === 2) keys.Mouse2 = false;
+  mouseLookActive = false;
   applyKeys();
 });
 document.addEventListener("contextmenu", (e) => { if (state === "playing") e.preventDefault(); });
 document.addEventListener("pointerlockchange", () => {
+  if (document.pointerLockElement === canvas) mouseLookActive = false;
   ui.lookHint.classList.toggle("hidden", isTouch || document.pointerLockElement === canvas || state !== "playing");
+  if (document.pointerLockElement !== canvas) ui.lookHint.textContent = "Click to look around";
 });
 document.addEventListener("visibilitychange", () => { if (document.hidden && state === "playing") pauseGame(); });
+window.addEventListener("blur", () => {
+  clearHeldInput();
+  if (state === "playing") pauseGame();
+});
 
 function bindHold(el, down, up) {
+  const pointers = new Set();
+  releaseHolds.push(() => {
+    if (!pointers.size) return;
+    pointers.clear();
+    up();
+  });
   const on = (e) => {
     e.preventDefault();
+    if (pointers.has(e.pointerId)) return;
     el.setPointerCapture?.(e.pointerId);
     audio.unlock();
-    down();
+    if (pointers.size === 0) down();
+    pointers.add(e.pointerId);
   };
-  const off = (e) => { e.preventDefault(); up(); };
+  const off = (e) => {
+    if (!pointers.delete(e.pointerId)) return;
+    e.preventDefault();
+    if (pointers.size === 0) up();
+  };
   el.addEventListener("pointerdown", on);
   el.addEventListener("pointerup", off);
   el.addEventListener("pointercancel", off);
+  el.addEventListener("lostpointercapture", off);
 }
 bindHold(document.getElementById("t-fire"), () => { touchFire = true; applyKeys(); }, () => { touchFire = false; applyKeys(); });
 bindHold(document.getElementById("t-jump"), () => { keys.Space = true; applyKeys(); }, () => { keys.Space = false; applyKeys(); });
@@ -440,22 +611,37 @@ bindHold(document.getElementById("t-place"), () => { touchPlace = true; applyKey
 document.getElementById("t-auto").addEventListener("click", (e) => {
   e.preventDefault();
   audio.unlock();
-  touchAuto = !touchAuto;
-  const btn = document.getElementById("t-auto");
-  btn.classList.toggle("hot", touchAuto);
-  btn.textContent = touchAuto ? "AUTO ON" : "AUTO";
+  setAutoFire(!touchAuto);
+});
+function setAutoFire(enabled) {
+  touchAuto = !!enabled;
+  keys.AutoFire = touchAuto;
+  save.settings.auto = touchAuto;
+  writeSave(save);
+  const btn = $("t-auto");
+  btn?.classList.toggle("hot", touchAuto);
+  if (btn) {
+    btn.textContent = touchAuto ? "AUTO ON" : "AUTO";
+    btn.setAttribute("aria-pressed", String(touchAuto));
+  }
   applyKeys();
   toast(touchAuto ? "Auto-fire on" : "Auto-fire off");
-});
+}
 
 ui.stick.addEventListener("pointerdown", (e) => {
+  if (touch.pointerId !== null) return;
+  e.preventDefault();
+  touch.pointerId = e.pointerId;
   touch.active = true;
   ui.stick.setPointerCapture?.(e.pointerId);
   moveStick(e);
 });
-ui.stick.addEventListener("pointermove", (e) => { if (touch.active) moveStick(e); });
-for (const ev of ["pointerup", "pointercancel"]) {
-  ui.stick.addEventListener(ev, () => {
+ui.stick.addEventListener("pointermove", (e) => { if (touch.active && e.pointerId === touch.pointerId) moveStick(e); });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  ui.stick.addEventListener(ev, (e) => {
+    if (e.pointerId !== touch.pointerId) return;
+    e.preventDefault();
+    touch.pointerId = null;
     touch.active = false; touch.mx = 0; touch.mz = 0;
     ui.knob.style.left = "42px"; ui.knob.style.top = "42px";
     applyKeys();
@@ -475,21 +661,26 @@ function moveStick(e) {
 }
 let lookId = null, lookX = 0, lookY = 0;
 document.addEventListener("pointerdown", (e) => {
-  if (!isTouch || state !== "playing") return;
-  if (e.clientX > innerWidth * 0.4 && e.target === canvas) { lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY; }
+  if (e.pointerType !== "touch" || state !== "playing") return;
+  if (e.clientX > innerWidth * 0.4 && e.target === canvas) {
+    lookId = e.pointerId; lookX = e.clientX; lookY = e.clientY;
+    try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer capture is optional */ }
+  }
 });
 document.addEventListener("pointermove", (e) => {
   if (e.pointerId !== lookId || state !== "playing") return;
   const s = save.settings.sens * 2.2;
-  yaw -= (e.clientX - lookX) * s;
-  pitch = Math.max(-1.45, Math.min(1.45, pitch - (e.clientY - lookY) * s));
+  yaw += (e.clientX - lookX) * s;
+  pitch = Math.max(-1.45, Math.min(1.45, pitch + (e.clientY - lookY) * s));
   lookX = e.clientX; lookY = e.clientY;
 });
-for (const ev of ["pointerup", "pointercancel"]) document.addEventListener(ev, (e) => { if (e.pointerId === lookId) lookId = null; });
+for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  document.addEventListener(ev, (e) => { if (e.pointerId === lookId) lookId = null; });
+}
 
 /* ---------- HUD + minimap ---------- */
 function drawMinimap(world) {
-  const w = ui.minimap.width, h = ui.minimap.height;
+  const w = 132, h = 132;
   mctx.fillStyle = "#0c0a08";
   mctx.fillRect(0, 0, w, h);
   const p = run.player.mesh.position;
@@ -534,9 +725,19 @@ function drawMinimap(world) {
   mctx.fill();
 }
 
+function setProgressAccessibility(el, ratio, valueText, label) {
+  const value = Math.round(Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0)) * 100);
+  const now = String(value);
+  if (el.getAttribute?.("aria-valuenow") !== now) el.setAttribute("aria-valuenow", now);
+  if (el.getAttribute?.("aria-valuetext") !== valueText) el.setAttribute("aria-valuetext", valueText);
+  if (label && el.getAttribute?.("aria-label") !== label) el.setAttribute("aria-label", label);
+}
+
 function syncHud(dt) {
   const h = run.hud();
-  ui.hpBar.style.width = `${Math.max(0, (h.hp / h.maxHp) * 100)}%`;
+  const hpRatio = h.maxHp > 0 ? Math.max(0, h.hp / h.maxHp) : 0;
+  ui.hpBar.style.width = `${Math.max(0, hpRatio * 100)}%`;
+  setProgressAccessibility(ui.hpBar, hpRatio, `${Math.ceil(h.hp)} of ${h.maxHp} health`);
   ui.hpText.textContent = `${Math.ceil(h.hp)}/${h.maxHp}`;
   if (typeof syncHud._hp === "number" && h.hp < syncHud._hp - 0.2) syncHud._hpT = 0.22;
   if ((syncHud._hpT || 0) > 0) {
@@ -544,7 +745,9 @@ function syncHud(dt) {
     ui.hpBar.classList.toggle("ping", syncHud._hpT > 0);
   }
   syncHud._hp = h.hp;
-  ui.xpBar.style.width = `${Math.min(100, (h.xp / h.nextXp) * 100)}%`;
+  const xpRatio = h.nextXp > 0 ? Math.min(1, h.xp / h.nextXp) : 0;
+  ui.xpBar.style.width = `${xpRatio * 100}%`;
+  setProgressAccessibility(ui.xpBar, xpRatio, `${Math.floor(h.xp)} of ${h.nextXp} experience to the next level`);
   const xpKey = h.level * 10000 + h.xp;
   if (typeof syncHud._xp === "number" && xpKey > syncHud._xp) syncHud._xpT = 0.24;
   if ((syncHud._xpT || 0) > 0) {
@@ -584,6 +787,7 @@ function syncHud(dt) {
   if (hasBoss) {
     ui.bossBar.style.width = `${Math.max(0, h.boss * 100)}%`;
     ui.bossName.textContent = `💀 ${h.bossName}`;
+    setProgressAccessibility(ui.bossBar, h.boss, `${Math.round(Math.max(0, h.boss) * 100)} percent health`, `${h.bossName} health`);
   }
   if (toastTimer > 0) {
     toastTimer -= dt;
@@ -639,24 +843,33 @@ function syncHud(dt) {
 function pauseGame() {
   if (state !== "playing") return;
   state = "paused";
+  setHudVisible(false);
+  clearHeldInput();
   document.exitPointerLock?.();
   ui.pauseMuteBtn.textContent = save.settings.mute ? "🔇 Muted" : "🔊 Sound";
   try {
     const h = run.hud();
     const spells = Object.entries(run.spells || {}).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(", ") || "none yet";
     const passives = Object.entries(run.passives || {}).filter(([, v]) => v > 0).map(([k, v]) => `${k} ${v}`).join(", ") || "none yet";
-    document.getElementById("pause-build").textContent = `${mission.name} · Lv ${h.level} · ${h.kills} kills · ${h.weapon} · rites: ${spells} · boons: ${passives}`;
+    document.getElementById("pause-build").textContent = `${(playing || mission).name} · Lv ${h.level} · ${h.kills} kills · ${h.weapon} · rites: ${spells} · boons: ${passives}`;
   } catch { /* menu stays dumb */ }
   showOnly("paused");
 }
+ui.help.addEventListener("keydown", (e) => {
+  if (e.code === "Escape") { e.preventDefault(); markHelpSeen(); showOnly("menu"); ui.howBtn.focus(); }
+});
 function resumeGame() {
   if (state !== "paused") return;
-  showOnly(null);
+  audio.unlock();
   state = "playing";
-  if (!isTouch) canvas.requestPointerLock?.();
+  setHudVisible(true);
+  if (run?.offers) ui.touch.classList.add("hidden");
+  showOnly(null);
+  requestLookControl();
 }
 function endRun(h, elapsed) {
   state = "over";
+  setHudVisible(false);
   document.exitPointerLock?.();
   const r = h.result;
   save.kills += h.kills;
@@ -669,11 +882,14 @@ function endRun(h, elapsed) {
   ui.overTitle.innerHTML = r?.won ? "CLEAR<span>!</span>" : "OVERRUN";
   ui.overStats.textContent = `${h.kills} kills · level ${h.level} · ${fmtClock(elapsed)} · +${r?.tokens || 0} tokens · ${r?.secrets || 0} secrets`;
   if (played.id === "daily") {
-    const day = todayKey();
-    const db = save.daily && save.daily.date === day ? save.daily : { date: day, kills: 0, level: 0 };
-    if (h.kills > (db.kills || 0) || h.level > (db.level || 0)) {
-      save.daily = { date: day, kills: Math.max(h.kills, db.kills || 0), level: Math.max(h.level, db.level || 0) };
-      writeSave(save);
+    const day = played.dateKey || todayKey();
+    // A late run from yesterday must not roll back today's saved challenge.
+    if (!save.daily || save.daily.date <= day) {
+      const db = save.daily?.date === day ? save.daily : { date: day, kills: 0, level: 0 };
+      if (h.kills > (db.kills || 0) || h.level > (db.level || 0)) {
+        save.daily = { date: day, kills: Math.max(h.kills, db.kills || 0), level: Math.max(h.level, db.level || 0) };
+        writeSave(save);
+      }
     }
   } else {
     const prev = save.best[played.id] || { kills: 0, level: 0 };
@@ -684,13 +900,15 @@ function endRun(h, elapsed) {
   }
   const nextMission = played.id === "daily" ? null : MISSIONS.filter((m) => m.index === played.index + 1 && (!m.need || save.cleared.includes(m.need)))[0];
   ui.nextBtn.classList.toggle("hidden", !(r?.won && nextMission));
-  ui.nextBtn.onclick = nextMission ? () => { mission = nextMission; ui.overShown = false; showOnly(null); state = "playing"; bootRun().catch((e) => toast("Couldn't start 3D: " + e.message)); } : null;
+  ui.nextBtn.onclick = nextMission ? () => { requestLookControl(); audio.unlock(); mission = nextMission; ui.overShown = false; showOnly(null); state = "playing"; bootRun().catch(reportBootError); } : null;
   if (r?.won && nextMission) ui.nextBtn.textContent = `Next shift → ${nextMission.name}`;
   showOnly("over");
 }
 function quitToMenu() {
   teardownRun();
   state = "menu";
+  playing = null;
+  playingSeed = null;
   ui.overShown = false;
   refreshMenu();
   showOnly("menu");
@@ -704,24 +922,48 @@ function dailySeed(key) {
   return hash >>> 0;
 }
 
-ui.startBtn.addEventListener("click", () => { audio.unlock(); markHelpSeen(); ui.overShown = false; bootRun().catch((e) => { toast("Couldn't start 3D: " + e.message); }); });
+ui.startBtn.addEventListener("click", () => {
+  audio.unlock();
+  // Pointer lock must be requested during the trusted click, before engine
+  // initialization awaits and consumes the browser's user activation.
+  requestLookControl();
+  ui.bootError.classList.add("hidden");
+  ui.overShown = false;
+  bootRun().catch(reportBootError);
+});
 ui.dailyBtn.addEventListener("click", () => {
   audio.unlock();
-  markHelpSeen();
+  requestLookControl();
+  ui.bootError.classList.add("hidden");
   ui.overShown = false;
   const key = todayKey();
-  bootRun(dailyMission(key), dailySeed(key)).catch((e) => { toast("Couldn't start 3D: " + e.message); });
+  bootRun(dailyMission(key), dailySeed(key)).catch(reportBootError);
 });
-ui.howBtn.addEventListener("click", () => showOnly("help"));
-ui.helpBack.addEventListener("click", () => { markHelpSeen(); showOnly("menu"); });
+ui.howBtn.addEventListener("click", () => { if (!booting) showOnly("help"); });
+ui.helpBack.addEventListener("click", () => { markHelpSeen(); showOnly("menu"); ui.howBtn.focus(); });
 ui.resumeBtn.addEventListener("click", resumeGame);
+ui.touchPauseBtn.addEventListener("click", pauseGame);
 ui.quitBtn.addEventListener("click", quitToMenu);
-ui.restartBtn.addEventListener("click", () => { ui.overShown = false; showOnly(null); state = "playing"; bootRun().catch((e) => toast("Couldn't start 3D: " + e.message)); });
+ui.restartBtn.addEventListener("click", () => { requestLookControl(); audio.unlock(); ui.bootError.classList.add("hidden"); ui.overShown = false; showOnly(null); state = "playing"; bootRun(playing || mission, playingSeed).catch(reportBootError); });
 ui.pauseMuteBtn.addEventListener("click", () => { toggleMute(); ui.pauseMuteBtn.textContent = save.settings.mute ? "🔇 Muted" : "🔊 Sound"; });
-ui.againBtn.addEventListener("click", () => { ui.overShown = false; bootRun().catch((e) => toast("Couldn't start 3D: " + e.message)); });
+ui.againBtn.addEventListener("click", () => {
+  requestLookControl();
+  audio.unlock();
+  ui.bootError.classList.add("hidden");
+  ui.overShown = false;
+  const replaySeed = playing?.id === "daily" ? playingSeed : null;
+  bootRun(playing || mission, replaySeed).catch(reportBootError);
+});
 ui.menuBtn.addEventListener("click", quitToMenu);
 ui.muteBtn.addEventListener("click", toggleMute);
+ui.hapticsBtn.addEventListener("click", () => {
+  if (booting) return;
+  save.settings.haptics = !save.settings.haptics;
+  writeSave(save);
+  refreshMenu();
+});
 ui.diffBtn.addEventListener("click", () => {
+  if (booting) return;
   audio.unlock();
   const order = ["recruit", "regular", "nightmare"];
   const cur = order.indexOf(save.settings.difficulty);
@@ -732,16 +974,30 @@ ui.diffBtn.addEventListener("click", () => {
   toast(`Difficulty: ${diff.name} — ${diff.desc}`);
 });
 ui.wipeBtn.addEventListener("click", () => {
+  if (booting) return;
   if (!confirm("Reset all progress, tokens, and unlocks?")) return;
   save = defaultSave();
+  mission = MISSIONS[0];
+  character = CHARACTERS[0];
+  touchAuto = save.settings.auto !== false;
+  keys.AutoFire = save.settings.auto === true;
+  const autoButton = $("t-auto");
+  autoButton?.classList.toggle("hot", touchAuto);
+  if (autoButton) {
+    autoButton.textContent = touchAuto ? "AUTO ON" : "AUTO";
+    autoButton.setAttribute("aria-pressed", String(touchAuto));
+  }
   writeSave(save);
+  audio.setMuted(save.settings.mute);
   refreshMenu();
 });
 ui.sens.addEventListener("input", () => {
+  if (booting) return;
   save.settings.sens = parseFloat(ui.sens.value);
   writeSave(save);
 });
 function toggleMute() {
+  if (booting) return;
   save.settings.mute = !save.settings.mute;
   audio.setMuted(save.settings.mute);
   writeSave(save);
@@ -769,6 +1025,11 @@ function frame(now) {
       perfCooldown = 20;
       try { view.attachShadows(null); } catch { /* cosmetic */ }
       toast("Performance mode: shadows off for smoothness.");
+    } else if (perfTier === 1 && perfEMA < 18) {
+      perfTier = 0;
+      perfCooldown = 20;
+      try { view.attachShadows(flash); } catch { /* cosmetic */ }
+      toast("Performance recovered: shadows restored.");
     }
   }
   const simulating = state === "playing" && !!run && !run.offers && !run.over;
@@ -788,15 +1049,15 @@ function frame(now) {
     const c = camera.position;
     const near = raycast(run.world, c.x, c.y, c.z, Math.sin(yaw), -Math.sin(pitch), Math.cos(yaw), 0.9);
     if (near && near.dist > 0 && near.dist < 0.85) dim = 0.25;
-    flash.intensity = (16 + run.kick * 26) * dim;
+    flash.intensity = (16 + (reduceMotion ? 0 : run.kick * 26)) * dim;
     if (wash) wash.intensity = 14 * dim;
   }
   // Head-bob + fire kick: stride sway while grounded and moving, FOV punch on shots.
   bobPhase += dt * (4.6 + Math.hypot(input.forward, input.strafe) * 4.2);
   const movingBob = run.coyote > 0 && (Math.abs(input.forward) + Math.abs(input.strafe) > 0.15) ? 1 : 0;
   bobAmp += ((movingBob ? 1 : 0) - bobAmp) * Math.min(1, dt * 7);
-  const bobY = Math.sin(bobPhase * 2) * 0.028 * bobAmp;
-  const bobX = Math.cos(bobPhase) * 0.02 * bobAmp;
+  const bobY = reduceMotion ? 0 : Math.sin(bobPhase * 2) * 0.028 * bobAmp;
+  const bobX = reduceMotion ? 0 : Math.cos(bobPhase) * 0.02 * bobAmp;
   camera.position.x += Math.cos(yaw) * bobX;
   camera.position.y += bobY;
   if (!reduceMotion && run.stepDip > 0) {
@@ -804,7 +1065,7 @@ function frame(now) {
     run.stepDip = Math.max(0, run.stepDip - dt * 7);
   }
   camera.position.z -= Math.sin(yaw) * bobX;
-  camera.fov = 0.98 + run.kick * 0.035 + (input.sprint && movingBob ? 0.02 : 0);
+  camera.fov = 0.98 + (reduceMotion ? 0 : run.kick * 0.035 + (input.sprint && movingBob ? 0.02 : 0));
   if (lampLights.length && run.world) {
     const p = run.player.mesh.position;
     lampTimer -= dt;
@@ -833,11 +1094,11 @@ function frame(now) {
       lp.x += (lamp.tx - lp.x) * Math.min(1, dt * 3);
       lp.y += (lamp.ty - lp.y) * Math.min(1, dt * 3);
       lp.z += (lamp.tz - lp.z) * Math.min(1, dt * 3);
-      lamp.light.intensity = 1.5 + Math.sin(t * 9 + lamp.seed) * 0.35 + Math.sin(t * 23 + lamp.seed * 2) * 0.15;
+      lamp.light.intensity = reduceMotion ? 1.5 : 1.5 + Math.sin(t * 9 + lamp.seed) * 0.35 + Math.sin(t * 23 + lamp.seed * 2) * 0.15;
     }
   }
   syncHud(dt);
-  camera.rotation.x = pitch - Math.min(1.4, run.kick || 0) * 0.04;
+  camera.rotation.x = pitch - (reduceMotion ? 0 : Math.min(1.4, run.kick || 0) * 0.04);
   try { scene.render(); } catch (err) { console.error(err); }
 }
 refreshMenu();
@@ -847,5 +1108,7 @@ window.__ZCC = {
   get run() { return run; },
   get state() { return state; },
   get input() { return input; },
+  get yaw() { return yaw; },
+  get pitch() { return pitch; },
   start() { return bootRun(); },
 };

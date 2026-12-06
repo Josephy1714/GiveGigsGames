@@ -205,14 +205,14 @@ export const CHARACTERS = [
 ];
 
 export const WEAPONS = {
-  pistol: { id: "pistol", name: "Service Pistol", text: "Reliable taps. Chips concrete if you mean it.", dmg: 16, rate: 0.2, pellets: 1, spread: 0.012, range: 46, block: 0.7, pierce: 0, auto: true },
+  pistol: { id: "pistol", name: "Service Pistol", text: "Reliable taps. Chips concrete if you mean it.", dmg: 16, rate: 0.2, pellets: 1, spread: 0.012, range: 46, block: 0.7, pierce: 0, auto: false },
   revolver: { id: "revolver", name: ".357 Revolver", text: "Slow, heavy, and rude to brick.", dmg: 34, rate: 0.46, pellets: 1, spread: 0.008, range: 52, block: 1.5, pierce: 1, auto: false },
   shotgun: { id: "shotgun", name: "Sawed-Off", text: "Seven pellets. Ugly past a doorway, perfect inside one.", dmg: 8, rate: 0.72, pellets: 7, spread: 0.11, range: 16, block: 0.55, pierce: 0, auto: false },
   smg: { id: "smg", name: "Night Uzi", text: "A hose of small holes. Soft walls don't last.", dmg: 7, rate: 0.07, pellets: 1, spread: 0.045, range: 30, block: 0.38, pierce: 0, auto: true },
   rifle: { id: "rifle", name: "Hunting Rifle", text: "Punches through a line of bodies and the drywall behind them.", dmg: 40, rate: 0.58, pellets: 1, spread: 0.004, range: 64, block: 2.1, pierce: 2, auto: false },
   nailgun: { id: "nailgun", name: "Framing Nailer", text: "Fast nails. They mine almost as well as they kill.", dmg: 9, rate: 0.09, pellets: 1, spread: 0.02, range: 24, block: 2.3, pierce: 0, auto: true },
   flamer: { id: "flamer", name: "Shop Torch", text: "A short cone of fire. They keep burning after you look away.", dmg: 5, rate: 0.06, pellets: 1, spread: 0.07, range: 8.5, block: 0.25, pierce: 0, auto: true, burn: true },
-  launcher: { id: "launcher", name: "Pipe Launcher", text: "Lobs a pipe bomb where you look. Opens rooms. Opens you, if you stand in it.", dmg: 18, rate: 0.85, pellets: 1, spread: 0.02, range: 32, block: 0, pierce: 0, auto: false, launcher: true },
+  launcher: { id: "launcher", name: "Pipe Launcher", text: "Lobs a pipe bomb where you look. Opens rooms. Opens you, if you stand in it.", dmg: 48, rate: 0.85, pellets: 1, spread: 0.02, range: 32, block: 0, pierce: 0, auto: false, launcher: true },
   crossbow: { id: "crossbow", name: "Sport Crossbow", text: "Slow bolts that punch through a whole parade of the dead.", dmg: 55, rate: 0.9, pellets: 1, spread: 0.002, range: 60, block: 1.2, pierce: 4, auto: false },
   tesla: { id: "tesla", name: "Tesla Coil", text: "Hurls a chained arc. The rail jumps to three extra bodies.", dmg: 16, rate: 0.5, pellets: 1, spread: 0.01, range: 26, block: 0.4, pierce: 0, auto: false, chain: 3 },
   frostbite: { id: "frostbite", name: "Frostbite Hose", text: "A cone of cold that slows whatever it touches to a crawl.", dmg: 6, rate: 0.08, pellets: 1, spread: 0.14, range: 9, block: 0.2, pierce: 0, auto: true, chill: true },
@@ -273,7 +273,7 @@ export const PASSIVES = [
   { id: "speed", max: 4, title: "Platform Sprints", text: "+8% move speed.", w: 2.5 },
   { id: "mining", max: 4, title: "Quarry Rounds", text: "+45% dig damage for guns and the shovel.", w: 2.6 },
   { id: "lifesteal", max: 3, title: "Field Dressing", text: "Hits heal 3% of the damage they deal.", w: 2.2 },
-  { id: "secondwind", max: 2, title: "Second Wind", text: "Cheat death once per shift: revive at half health.", w: 1.6 },
+  { id: "secondwind", max: 2, title: "Second Wind", text: "Cheat death once per shift: revive at half health, or three-quarters at rank 2.", w: 1.6 },
   { id: "adrenaline", max: 3, title: "Adrenaline", text: "+8% move speed while hurt (below 40% health).", w: 2.3 },
   { id: "scavenger", max: 3, title: "Scavenger", text: "+9% chance a kill drops 1 scrap.", w: 2.4 },
   { id: "helmet", max: 3, title: "Riot Helmet", text: "Take 6% less damage from everything.", w: 2.5 },
@@ -295,22 +295,29 @@ export const DAILY_BIOMES = ["subway", "sewer", "shelter", "cave", "morgue", "fo
 export function dailyMission(dateKey) {
   let hash = 0;
   for (let i = 0; i < dateKey.length; i++) hash = (Math.imul(hash, 31) + dateKey.charCodeAt(i)) | 0;
-  const biome = DAILY_BIOMES[Math.abs(hash) % DAILY_BIOMES.length];
+  const biome = DAILY_BIOMES[(hash >>> 0) % DAILY_BIOMES.length];
   return {
     id: "daily",
+    dateKey,
     name: "Daily Descent",
     biome,
     time: 300,
     reward: 25,
     index: 4,
-    blurb: `One shift. One cave. Same hole for everyone today (${dateKey}).`,
+    blurb: `One shift. Today's ${biome}. Same hole for everyone (${dateKey}).`,
     fog: [0.05, 0.05, 0.06],
     density: 0.02,
   };
 }
 
 export function todayKey(d = new Date()) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+
+function validDateKey(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && todayKey(date) === value;
 }
 
 export function defaultSave() {
@@ -339,22 +346,44 @@ export function loadSave() {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || "null");
     if (!raw || typeof raw !== "object") return save;
-    save.tokens = Math.max(0, raw.tokens | 0);
-    save.lifetime = Math.max(0, raw.lifetime | 0);
-    save.kills = Math.max(0, raw.kills | 0);
-    save.cleared = Array.isArray(raw.cleared) ? raw.cleared.filter((id) => MISSIONS.some((m) => m.id === id)) : [];
-    save.chars = Array.isArray(raw.chars) ? raw.chars.filter((id) => CHARACTERS.some((c) => c.id === id)) : [];
+    const whole = (value, fallback = 0) => Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+    save.tokens = whole(raw.tokens);
+    save.lifetime = whole(raw.lifetime);
+    save.kills = whole(raw.kills);
+    save.cleared = Array.isArray(raw.cleared) ? [...new Set(raw.cleared.filter((id) => MISSIONS.some((m) => m.id === id)))].sort((a, b) => MISSIONS.findIndex((m) => m.id === a) - MISSIONS.findIndex((m) => m.id === b)) : [];
+    save.chars = Array.isArray(raw.chars) ? [...new Set(raw.chars.filter((id) => CHARACTERS.some((c) => c.id === id))) ] : [];
     if (!save.chars.includes("ruiz")) save.chars.unshift("ruiz");
-    save.best = raw.best && typeof raw.best === "object" ? raw.best : {};
-    for (const item of SHOP) save.shop[item.id] = Math.max(0, Math.min(item.max, raw.shop?.[item.id] | 0));
-    if (raw.settings) Object.assign(save.settings, raw.settings);
-    if (!Number.isFinite(save.settings.sens)) save.settings.sens = 0.0022;
+    if (raw.best && typeof raw.best === "object" && !Array.isArray(raw.best)) {
+      for (const mission of MISSIONS) {
+        const best = raw.best[mission.id];
+        if (!best || typeof best !== "object") continue;
+        const kills = whole(best.kills, -1);
+        const level = whole(best.level, -1);
+        if (kills >= 0 && level >= 0) save.best[mission.id] = { kills, level };
+      }
+    }
+    for (const item of SHOP) {
+      const rank = raw.shop?.[item.id];
+      save.shop[item.id] = Number.isSafeInteger(rank) && rank >= 0 ? Math.min(item.max, rank) : 0;
+    }
+    if (raw.settings && typeof raw.settings === "object" && !Array.isArray(raw.settings)) {
+      if (typeof raw.settings.sens === "number") save.settings.sens = raw.settings.sens;
+      if (typeof raw.settings.difficulty === "string") save.settings.difficulty = raw.settings.difficulty;
+      if (typeof raw.settings.mute === "boolean") save.settings.mute = raw.settings.mute;
+      if (typeof raw.settings.haptics === "boolean") save.settings.haptics = raw.settings.haptics;
+      if (typeof raw.settings.auto === "boolean") save.settings.auto = raw.settings.auto;
+    }
+    if (typeof save.settings.sens !== "number" || !Number.isFinite(save.settings.sens)) save.settings.sens = 0.0022;
     save.settings.sens = Math.min(0.006, Math.max(0.0008, save.settings.sens));
     if (!["recruit", "regular", "nightmare"].includes(save.settings.difficulty)) save.settings.difficulty = "regular";
-    save.settings.mute = !!save.settings.mute;
-    save.settings.haptics = !!save.settings.haptics;
+    save.settings.mute = save.settings.mute === true;
+    save.settings.haptics = save.settings.haptics !== false;
     save.seenHelp = raw.seenHelp === true;
-    save.daily = raw.daily && typeof raw.daily === "object" ? raw.daily : null;
+    if (raw.daily && typeof raw.daily === "object" && validDateKey(raw.daily.date)) {
+      const kills = whole(raw.daily.kills, -1);
+      const level = whole(raw.daily.level, -1);
+      if (kills >= 0 && level >= 0) save.daily = { date: raw.daily.date, kills, level };
+    }
   } catch {
     /* keep defaults */
   }

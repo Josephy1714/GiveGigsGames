@@ -220,6 +220,16 @@ function countFiles() {
     const hit = voxels.raycast(world, sps.x, sps.y + 1.5, sps.z, 0, -1, 0, 8);
     assert.ok(hit && hit.dist > 0 && hit.dist <= 8, `${biome} downward ray lands`);
   }
+  {
+    const cave = voxels.generateWorld("cave", 424242);
+    const caveGeos = [...voxels.eachChunkKey(cave)].map((key) => voxels.chunkGeometry(cave, key));
+    assert.ok(caveGeos.some((geo) => geo.smooth.indices.length > 0), "natural cave rock uses a continuous voxel isosurface");
+    assert.ok(caveGeos.every((geo) => geo.smooth.positions.length === geo.smooth.normals.length), "smooth cave mesh has one normal per vertex");
+    assert.ok(caveGeos.some((geo) => geo.opaque.indices.length > 0 || geo.glow.indices.length > 0), "cave keeps separate hard-surface voxel details");
+    const subway = voxels.generateWorld("subway", 424242);
+    const roomGeo = voxels.chunkGeometry(subway, voxels.chunkKey(subway.spawn.x, subway.spawn.y, subway.spawn.z));
+    assert.equal(roomGeo.smooth.indices.length, 0, "architectural rooms keep their crisp block construction");
+  }
   // Spawn robustness across layouts: no spawn is ever fully walled in —
   // a pocket with zero exits soft-locks a run before it starts.
   {
@@ -353,6 +363,7 @@ function countFiles() {
   const month = new Set();
   for (let d = 1; d <= 30; d++) month.add(content.dailyMission(`2026-01-${String(d).padStart(2, "0")}`).biome);
   assert.ok(month.size > 1, "daily biome rotates across dates");
+  assert.equal(content.todayKey(new Date("2026-12-06T23:30:00-05:00")), "2026-12-07", "daily roll-over follows one shared UTC date");
   // Mission graph: every `need` resolves, bosses name their demon.
   const BIOMES = ["subway", "sewer", "shelter", "cave", "morgue", "foundry"];
   assert.deepEqual(new Set(content.MISSIONS.map((m) => m.id)).size, content.MISSIONS.length, "mission ids unique");
@@ -443,7 +454,7 @@ function countFiles() {
       store.set(content.SAVE_KEY, JSON.stringify({
         tokens: -5, lifetime: -1, kills: 1.9, cleared: "nope", chars: [],
         shop: { hp: 99, bogus: 3 }, settings: { sens: "fast", difficulty: "bogus", mute: 1 },
-        best: 42, daily: 7, seenHelp: "yes",
+        best: { platform: { kills: "many", level: 2 }, drain: { kills: 3, level: 1 }, bogus: { kills: 9, level: 9 } }, daily: 7, seenHelp: "yes",
       }));
       const cl = content.loadSave();
       assert.equal(cl.tokens, 0, "negative tokens clamp to 0");
@@ -455,8 +466,8 @@ function countFiles() {
       assert.equal(cl.shop.hp, 5, "shop ranks clamp to item max");
       assert.equal(cl.settings.sens, 0.0022, "non-numeric sens resets to default");
       assert.equal(cl.settings.difficulty, "regular", "unknown difficulty resets");
-      assert.equal(cl.settings.mute, true, "truthy mute coerces");
-      assert.deepEqual(cl.best, {}, "non-object best resets");
+      assert.equal(cl.settings.mute, false, "invalid mute setting falls back to false");
+      assert.deepEqual(cl.best, { drain: { kills: 3, level: 1 } }, "only valid mission best records survive");
       assert.equal(cl.daily, null, "non-object daily resets");
       store.set(content.SAVE_KEY, JSON.stringify({ settings: { sens: 99 } }));
       assert.equal(content.loadSave().settings.sens, 0.006, "sens clamps to slider max");
@@ -512,7 +523,7 @@ function countFiles() {
 // pass every test and throw in the browser on first play. Execute every
 // method (plus the delayed tails) against a no-op AudioContext instead.
 {
-  const param = () => ({ setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, value: 0 });
+  const param = () => ({ cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, value: 0 });
   const node = () => ({
     connect() {}, disconnect() {}, start() {}, stop() {}, getChannelData: () => new Float32Array(8),
     frequency: param(), gain: param(), Q: param(), pan: param(), type: "", buffer: null, loop: false,

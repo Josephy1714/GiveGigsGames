@@ -98,6 +98,7 @@ export class World {
   }
 
   set(x, y, z, id) {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z) || !Number.isInteger(id) || !BLOCKS[id]) return;
     x = Math.floor(x);
     y = Math.floor(y);
     z = Math.floor(z);
@@ -224,6 +225,7 @@ export class World {
   }
 
   hurt(x, y, z, amount) {
+    if (!Number.isFinite(amount) || amount <= 0) return null;
     x = Math.floor(x);
     y = Math.floor(y);
     z = Math.floor(z);
@@ -260,7 +262,7 @@ export class World {
           if (hit?.broken) {
             broken.push(hit);
             dirty.add(chunkKey(x, y, z));
-          } else if (hit) dirty.add(chunkKey(x, y, z));
+          }
         }
       }
     }
@@ -295,6 +297,82 @@ const FACES = [
   { dir: [0, 0, 1], verts: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]], row: 1 },
   { dir: [0, 0, -1], verts: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], row: 1 },
 ];
+
+// Cave rock is sampled on the voxel lattice and polygonized as a continuous
+// iso-surface. The source cells remain discrete, so mining and save data keep
+// their voxel precision while rock silhouettes stop reading as stacked boxes.
+const TETRAHEDRA = [
+  [0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6],
+  [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6],
+];
+const CORNERS = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
+const SMOOTH_CAVE_ROCK = new Set([BEDROCK, STONE, DIRT, GRAVEL]);
+
+function smoothCaveGeometry(world, x0, y0, z0, x1, y1, z1) {
+  const positions = [], normals = [], uvs = [], indices = [];
+  const nx = x1 - x0 + 1, ny = y1 - y0 + 1, nz = z1 - z0 + 1;
+  const samples = new Array(nx * ny * nz);
+  const sampleIndex = (x, y, z) => (x - x0) + nx * ((y - y0) + ny * (z - z0));
+  const idAt = (x, y, z) => world.get(x, y, z);
+  const solidAt = (x, y, z) => SMOOTH_CAVE_ROCK.has(idAt(x, y, z)) ? 1 : 0;
+  const gradientAt = (x, y, z) => {
+    const gx = solidAt(x + 1, y, z) - solidAt(x - 1, y, z);
+    const gy = solidAt(x, y + 1, z) - solidAt(x, y - 1, z);
+    const gz = solidAt(x, y, z + 1) - solidAt(x, y, z - 1);
+    const length = Math.hypot(gx, gy, gz) || 1;
+    return [-gx / length, -gy / length, -gz / length];
+  };
+  const sample = (x, y, z, id = idAt(x, y, z)) => {
+    const index = sampleIndex(x, y, z);
+    if (samples[index]) return samples[index];
+    const value = { p: [x + 0.5, y + 0.5, z + 0.5], n: gradientAt(x, y, z), inside: SMOOTH_CAVE_ROCK.has(id), id };
+    samples[index] = value;
+    return value;
+  };
+  const edge = (a, b) => {
+    const p = a.p.map((v, i) => (v + b.p[i]) * 0.5);
+    const n = a.n.map((v, i) => v + b.n[i]);
+    const len = Math.hypot(...n) || 1;
+    return { p, n: n.map((v) => v / len), id: a.inside ? a.id : b.id };
+  };
+  const emit = (a, b, c) => {
+    const cross = [
+      (b.p[1] - a.p[1]) * (c.p[2] - a.p[2]) - (b.p[2] - a.p[2]) * (c.p[1] - a.p[1]),
+      (b.p[2] - a.p[2]) * (c.p[0] - a.p[0]) - (b.p[0] - a.p[0]) * (c.p[2] - a.p[2]),
+      (b.p[0] - a.p[0]) * (c.p[1] - a.p[1]) - (b.p[1] - a.p[1]) * (c.p[0] - a.p[0]),
+    ];
+    const normal = a.n.map((v, i) => v + b.n[i] + c.n[i]);
+    if (cross[0] * normal[0] + cross[1] * normal[1] + cross[2] * normal[2] < 0) [b, c] = [c, b];
+    const id = a.id;
+    const u = (id + 0.5) / 18;
+    const base = positions.length / 3;
+    for (const v of [a, b, c]) {
+      positions.push(...v.p);
+      normals.push(...v.n);
+      uvs.push(u, 0.5);
+    }
+    indices.push(base, base + 1, base + 2);
+  };
+  for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const ids = CORNERS.map(([dx, dy, dz]) => idAt(x + dx, y + dy, z + dz));
+    const firstSolid = SMOOTH_CAVE_ROCK.has(ids[0]);
+    if (ids.every((id) => SMOOTH_CAVE_ROCK.has(id) === firstSolid)) continue;
+    const cube = CORNERS.map(([dx, dy, dz], i) => sample(x + dx, y + dy, z + dz, ids[i]));
+    for (const tet of TETRAHEDRA) {
+      const inside = tet.filter((i) => cube[i].inside).map((i) => cube[i]);
+      const outside = tet.filter((i) => !cube[i].inside).map((i) => cube[i]);
+      if (inside.length === 1) emit(edge(inside[0], outside[0]), edge(inside[0], outside[1]), edge(inside[0], outside[2]));
+      else if (inside.length === 3) emit(edge(outside[0], inside[0]), edge(outside[0], inside[1]), edge(outside[0], inside[2]));
+      else if (inside.length === 2) {
+        const ac = edge(inside[0], outside[0]), ad = edge(inside[0], outside[1]);
+        const bc = edge(inside[1], outside[0]), bd = edge(inside[1], outside[1]);
+        emit(ac, ad, bc);
+        emit(ad, bd, bc);
+      }
+    }
+  }
+  return { positions, normals, uvs, indices };
+}
 
 export function chunkGeometry(world, key) {
   const { x0, y0, z0 } = chunkOrigin(key);
@@ -331,6 +409,9 @@ export function chunkGeometry(world, key) {
   const indices = [];
   const glowIndices = [];
   const sludgeIndices = [];
+  const smooth = world.biome === "cave"
+    ? smoothCaveGeometry(world, x0, y0, z0, x1, y1, z1)
+    : { positions: [], normals: [], uvs: [], indices: [] };
 
   for (let z = z0; z < z1; z++) {
     for (let y = y0; y < y1; y++) {
@@ -338,6 +419,7 @@ export function chunkGeometry(world, key) {
         const id = world.get(x, y, z);
         const info = BLOCKS[id];
         if (!info || id === AIR) continue;
+        if (world.biome === "cave" && SMOOTH_CAVE_ROCK.has(id)) continue;
         if (info.sludge) {
           const yTop = y + 0.22;
           const quad = [[0.08, yTop, 0.92], [0.92, yTop, 0.92], [0.92, yTop, 0.08], [0.08, yTop, 0.08]];
@@ -366,6 +448,7 @@ export function chunkGeometry(world, key) {
     opaque: { positions, normals, uvs, indices },
     glow: { positions: glowPositions, normals: glowNormals, uvs: glowUvs, indices: glowIndices },
     sludge: { positions: sludgePositions, normals: sludgeNormals, indices: sludgeIndices },
+    smooth,
   };
 }
 

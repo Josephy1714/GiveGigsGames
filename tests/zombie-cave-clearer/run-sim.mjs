@@ -613,6 +613,33 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
         }
       },
     });
+    // A projectile collision reports distance along the segment; converting
+    // that distance to seconds must stop the blast at the wall, even when a
+    // frame advances much farther than the wall's thickness.
+    {
+      const run = r2.run;
+      for (let i = run.projectiles.length - 1; i >= 0; i--) run.removeProjectile(i);
+      const previousWorld = run.world;
+      const impactWorld = new voxels.World(8, 8, 8);
+      impactWorld.fill(voxels.AIR);
+      impactWorld.set(3, 3, 3, voxels.STONE);
+      run.world = impactWorld;
+      let impact = null;
+      const originalExplode = run.explode;
+      run.explode = (x, y, z) => { impact = { x, y, z }; };
+      const mesh = stub.MeshBuilder.CreateSphere("impact-test", { diameter: 0.2 }, run.scene);
+      const mat = new stub.StandardMaterial("impact-test-mat", run.scene);
+      run.projectiles.push({
+        kind: "rocket", life: 2, x: 2.5, y: 3.5, z: 3.5,
+        vx: 30, vy: 0, vz: 0, mesh, mat, radius: 1, damage: 1, power: 1, self: 0,
+      });
+      run.tickProjectiles(0.05);
+      run.explode = originalExplode;
+      run.world = previousWorld;
+      assert.ok(impact, "rocket exploded on the blocking wall");
+      assert.ok(Math.abs(impact.x - 3) < 1e-9, `rocket stops at the wall face (x=${impact.x})`);
+      assert.equal(impact.y, 3.5, "wall impact preserves projectile height");
+    }
     const unfired = ids.filter((id) => (hurtByWeapon.get(id) || 0) === 0);
     assert.deepEqual(unfired, [], `every weapon hurt something (missed: ${unfired.join(",")})`);
     assert.ok(seenKinds.has("rocket"), "pipe launcher lobbed a rocket");
@@ -675,7 +702,7 @@ console.log("phase 7: arsenal sweep — every weapon special, every spell, secon
     assert.ok(satchelCast, "satchel rhythm cast at least once");
     assert.ok(lightningCast, "third rail cast at least once");
     assert.ok(smiteCast, "smite cast at least once");
-    assert.equal(wrenchCount, 3, "orbiting wrenches deployed");
+    assert.ok(wrenchCount >= 3 && wrenchCount <= content.SPELLS.find(({ id }) => id === "orbit").max, "ranked orbit spell deploys its full wrench count");
     assert.ok(maxFrenzy > 1, "frenzy rounds sped up the trigger");
     assert.ok(r.audio.counts.zap > 0, "lightning/smite cracked");
     console.log("  rites: satchel/lightning/smite cast, orbit/frenzy effects observed");

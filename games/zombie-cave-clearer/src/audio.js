@@ -12,11 +12,18 @@ export function createAudio() {
     if (ctx) return ctx;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    ctx = new AC();
-    master = ctx.createGain();
-    master.gain.value = 0.85;
-    master.connect(ctx.destination);
-    return ctx;
+    try {
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = 0.85;
+      master.connect(ctx.destination);
+      return ctx;
+    } catch {
+      // Sound is optional; a restricted AudioContext must not block a run.
+      try { ctx?.close?.(); } catch { /* partial context */ }
+      ctx = master = null;
+      return null;
+    }
   }
 
   let ear = null;
@@ -81,8 +88,10 @@ export function createAudio() {
 
   return {
     unlock() {
-      const c = ensure();
-      if (c && c.state === "suspended") c.resume();
+      try {
+        const c = ensure();
+        if (c && c.state === "suspended") c.resume()?.catch?.(() => { /* audio may be unavailable until another gesture */ });
+      } catch { /* audio is optional; gameplay can continue silently */ }
     },
     aim(x, z, yaw) {
       ear = { x, z, yaw };
@@ -92,7 +101,13 @@ export function createAudio() {
     },
     setMuted(value) {
       muted = !!value;
-      if (master) master.gain.value = muted ? 0 : 0.85;
+      if (master && ctx) {
+        const now = ctx.currentTime;
+        const gain = master.gain;
+        gain.cancelScheduledValues(now);
+        gain.setValueAtTime(gain.value, now);
+        gain.linearRampToValueAtTime(muted ? 0 : 0.85, now + 0.025);
+      }
     },
     get muted() {
       return muted;

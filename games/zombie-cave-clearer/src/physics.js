@@ -18,6 +18,9 @@ function installPhysicsV2() {
       this.gravity = gravity ? gravity.clone() : new Vector3(0, -24, 0);
       this._plugin = plugin;
       this._bodies = [];
+      this._accumulator = 0;
+      this._maxCatchUpSteps = 3;
+      this._timeStep = this._plugin.getTimeStep?.() || 1 / 60;
       this._plugin.setGravity(this.gravity);
     }
     getPluginVersion() { return 2; }
@@ -35,11 +38,28 @@ function installPhysicsV2() {
       this._plugin.setGravity(this.gravity);
     }
     getGravity() { return this.gravity; }
-    setTimeStep(step) { this._plugin.setTimeStep?.(step); }
-    getTimeStep() { return this._plugin.getTimeStep?.() || 1 / 60; }
+    setTimeStep(step) {
+      if (!Number.isFinite(step) || step <= 0) return;
+      this._timeStep = step;
+      this._plugin.setTimeStep?.(step);
+    }
+    getTimeStep() { return this._timeStep; }
     _step(dt) {
-      if (!this._bodies.length) return;
-      this._plugin.executeStep(dt, this._bodies);
+      if (!this._bodies.length || !Number.isFinite(dt) || dt <= 0) return;
+      const step = this.getTimeStep();
+      if (!Number.isFinite(step) || step <= 0) return;
+      // Match the game's 50 ms simulation cap and preserve sub-frame time.
+      // A bounded catch-up avoids passing a huge delta to Havok after a stall.
+      this._accumulator += Math.min(dt, 0.05);
+      let count = 0;
+      while (this._accumulator >= step && count < this._maxCatchUpSteps) {
+        this._plugin.executeStep(step, this._bodies);
+        this._accumulator -= step;
+        count++;
+      }
+      if (count === this._maxCatchUpSteps && this._accumulator >= step) {
+        this._accumulator %= step;
+      }
     }
     dispose() {
       this._bodies.length = 0;

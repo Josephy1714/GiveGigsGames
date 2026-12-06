@@ -20,6 +20,9 @@ import {
 import { disposeAggregate } from "./physics.js";
 
 const TAU = Math.PI * 2;
+const MAX_GEMS = 42;
+const MAX_FLOATERS = 14;
+const MAX_VFX = 42;
 
 function raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, radius) {
   const lx = ox - cx;
@@ -57,7 +60,11 @@ class Shift {
     this.onThreat = opts.onThreat;
     this.onHit = opts.onHit;
     this.onToast = opts.onToast;
-    this.rng = mulberry32((opts.world.seed ^ 0x9e3779b9) >>> 0);
+    const seed = opts.world.seed >>> 0;
+    this.rng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+    // Cosmetic jitter must not consume the gameplay stream: otherwise FPS,
+    // camera shake, and spark timing change later loot and combat outcomes.
+    this.fxRng = mulberry32((seed ^ 0x85ebca6b) >>> 0);
     this.elapsed = 0;
     this.left = opts.mission.time || 0;
     this.kills = 0;
@@ -70,6 +77,7 @@ class Shift {
     this.spells = { orbit: 0, lightning: 0, satchel: 0, frost: 0 };
     this.passives = {};
     this.fireCd = 0;
+    this.fireHeld = false;
     this.mineCd = 0;
     this.placeCd = 0;
     this.bombCd = 0;
@@ -166,6 +174,18 @@ class Shift {
     this.onToast?.(text);
   }
 
+  releaseMesh(mesh) {
+    if (!mesh) return;
+    this.view?.forgetGlow?.(mesh);
+    try { if (mesh.isDisposed?.() !== true) mesh.dispose(); } catch { /* already released */ }
+  }
+
+  releaseTree(node) {
+    if (!node) return;
+    this.view?.forgetGlowTree?.(node);
+    try { if (node.isDisposed?.() !== true) node.dispose(); } catch { /* already released */ }
+  }
+
   makeBody(name, x, y, z, height, radius, mass, hidden) {
     const mesh = MeshBuilder.CreateCapsule(name, { height, radius, tessellation: 8 }, this.scene);
     mesh.layerMask = hidden ? 0 : 0x0fffffff;
@@ -218,13 +238,14 @@ class Shift {
   }
 
   mark(x, y, z) {
-    this.dirty.add(chunkKey(x, y, z));
-    this.dirty.add(chunkKey(x - 1, y, z));
-    this.dirty.add(chunkKey(x + 1, y, z));
-    this.dirty.add(chunkKey(x, y - 1, z));
-    this.dirty.add(chunkKey(x, y + 1, z));
-    this.dirty.add(chunkKey(x, y, z - 1));
-    this.dirty.add(chunkKey(x, y, z + 1));
+    // Smooth cave triangles use the eight voxel samples around each lattice
+    // cube. A boundary edit can therefore alter edge and corner neighbor
+    // chunks as well as the six face neighbors.
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) this.dirty.add(chunkKey(x + dx, y + dy, z + dz));
+      }
+    }
   }
 
   flush() {
@@ -302,7 +323,7 @@ class Shift {
   }
 
   addXp(amount) {
-    if (this.over) return;
+    if (this.over || !Number.isFinite(amount) || amount <= 0) return;
     this.xp += amount * this.xpMul;
     while (this.xp >= this.nextXp) {
       this.xp -= this.nextXp;
@@ -313,9 +334,11 @@ class Shift {
   }
 
   damagePlayer(amount, shake = 0.45, bypass = false, from = null) {
-    if (this.over || amount <= 0) return;
+    if (this.over || !Number.isFinite(amount) || amount <= 0) return;
     if (!bypass && (this.grace > 0 || this.iframe > 0)) return;
-    this.hp -= amount * (this.toughness ?? 1);
+    const applied = amount * (Number.isFinite(this.toughness) ? this.toughness : 1);
+    if (!Number.isFinite(applied) || applied <= 0) return;
+    this.hp -= applied;
     if (!bypass) this.iframe = 0.42;
     this.shake = Math.min(1.3, this.shake + shake);
     this.audio.hurt();
@@ -336,7 +359,7 @@ class Shift {
   }
 
   poseGun() {
-    if (this.gun) this.gun.dispose();
+    this.releaseTree(this.gun);
     this.gun = makeGun(this.scene, this.camera, this.view.gunMat, this.view.glow, this.weaponId);
     this.gunHomeY = this.gun.position.y;
     this.gunHomeZ = this.gun.position.z;
@@ -346,9 +369,9 @@ class Shift {
     const p = this.player.mesh.position;
     const mag = this.reduce ? 0 : this.shake * 0.08;
     this.camera.position.set(
-      p.x + (Math.random() - 0.5) * mag,
-      p.y + 0.62 + (Math.random() - 0.5) * mag * 0.5,
-      p.z + (Math.random() - 0.5) * mag,
+      p.x + (this.fxRng() - 0.5) * mag,
+      p.y + 0.62 + (this.fxRng() - 0.5) * mag * 0.5,
+      p.z + (this.fxRng() - 0.5) * mag,
     );
     const aim = this.aim();
     for (let step = 0; step < 4; step++) {
@@ -367,7 +390,7 @@ class Shift {
     const dig = Math.sin(this.swing * Math.PI) * 0.7;
     this.gun.rotation.x = this.reduce ? 0 : this.kick * 0.22 - dig;
     this.audio.aim(p.x, p.z, this.camera.rotation.y);
-    if (this.gun.muzzle) this.gun.muzzle.setEnabled(this.kick > 0.18);
+    if (this.gun.muzzle) this.gun.muzzle.setEnabled(!this.reduce && this.kick > 0.18);
   }
 
   isGrounded(vy) {
@@ -430,7 +453,7 @@ class Shift {
     this.radioAt -= dt;
     if (this.radioAt <= 0) {
       this.radioAt = 24;
-      this.toast(RADIO[Math.floor(this.rng() * RADIO.length)]);
+      this.toast(RADIO[Math.floor(this.fxRng() * RADIO.length)]);
     }
     if (this.mission.boss && this.bossSpawned && !this.zombies.some((z) => z.def.boss)) {
       if (this.mission.bossWinToast) this.toast(this.mission.bossWinToast);
@@ -570,7 +593,13 @@ class Shift {
     const prev = look?.prev;
     const sludge = !!(prev && look.dist < 7.2 && this.world.get(prev.x, prev.y, prev.z) === SLUDGE);
     this.aimName = this.aimed ? this.targetLabel(seen.zombie) : (sludge ? "Sludge · burns" : (look && look.dist < 7.2 ? this.blockLabel(look.id, this.world.damage.get(`${look.x},${look.y},${look.z}`) || 0) : ""));
-    const wantFire = !!input.fire || (!!input.auto && this.assist);
+    const triggerHeld = !!input.fire;
+    const freshTrigger = triggerHeld && !this.fireHeld;
+    this.fireHeld = triggerHeld;
+    const assistedFire = !!input.auto && this.assist;
+    const wantFire = this.weapon().auto
+      ? triggerHeld || assistedFire
+      : freshTrigger || assistedFire;
     if (wantFire) this.shoot(origin, dir);
     if (input.mine && this.mineCd <= 0) this.shovel(origin, dir);
     if (input.place && this.placeCd <= 0) this.place(look);
@@ -653,7 +682,7 @@ class Shift {
       let best = null;
       let bestD = 13;
       for (const zombie of this.zombies) {
-        if (zombie.dead || hitSet.has(zombie)) continue;
+        if (zombie.dead || zombie.hp <= 0 || hitSet.has(zombie)) continue;
         const q = zombie.mesh.position;
         const d = Math.hypot(q.x - px, q.y - py, q.z - pz);
         if (d < bestD) { bestD = d; best = zombie; }
@@ -681,6 +710,7 @@ class Shift {
       const block = raycast(this.world, x, y, z, dir.x, dir.y, dir.z, left);
       let best = null;
       for (const zombie of this.zombies) {
+        if (zombie.dead || zombie.hp <= 0) continue;
         const p = zombie.mesh.position;
         const t = raySphere(x, y, z, dir.x, dir.y, dir.z, p.x, p.y, p.z, zombie.radius + 0.18);
         if (t == null || t > left) continue;
@@ -828,7 +858,7 @@ class Shift {
       vz: dir.z * speed,
       life: 1.15,
       radius: 2.7 * this.blast,
-      damage: 48 * this.dmgMul,
+      damage: this.weapon().dmg * this.dmgMul,
       power: 6.4,
       self: 0.32,
     });
@@ -872,9 +902,9 @@ class Shift {
   floatHit(x, y, z, amount) {
     const n = Math.round(amount);
     if (n < 1 || !this.scene) return;
-    if (this.floaters.length > 14) {
+    if (this.floaters.length >= MAX_FLOATERS) {
       const old = this.floaters.shift();
-      old.mesh.dispose();
+      this.releaseMesh(old.mesh);
       old.mat.dispose();
       old.tex.dispose();
     }
@@ -900,7 +930,7 @@ class Shift {
     plane.isPickable = false;
     plane.billboardMode = 0;
     plane.renderingGroupId = 2;
-    plane.position.set(x + (this.rng() - 0.5) * 0.35, y, z);
+    plane.position.set(x + (this.fxRng() - 0.5) * 0.35, y, z);
     const scale = n >= 40 ? 1.5 : n >= 20 ? 1.15 : 0.92;
     plane.scaling.setAll(scale);
     plane.lookAt(this.camera.position);
@@ -917,7 +947,7 @@ class Shift {
       floater.mesh.lookAt(this.camera.position);
       floater.mesh.rotation.y += Math.PI;
       if (floater.life <= 0) {
-        floater.mesh.dispose();
+        this.releaseMesh(floater.mesh);
         floater.mat.dispose();
         floater.tex.dispose();
         this.floaters.splice(i, 1);
@@ -926,14 +956,16 @@ class Shift {
   }
 
   hurtZombie(zombie, damage, dir, burn) {
-    if (!zombie || zombie.dead) return;
-    zombie.hp -= damage;
+    if (!zombie || zombie.dead || zombie.hp <= 0) return;
+    const dealt = Math.min(zombie.hp, Math.max(0, Number.isFinite(damage) ? damage : 0));
+    if (dealt <= 0) return;
+    zombie.hp -= dealt;
     zombie.hit = 0.12;
     this.onHit?.();
     const mark = zombie.mesh.position;
-    this.floatHit(mark.x, mark.y + zombie.def.height * 0.45, mark.z, damage);
+    this.floatHit(mark.x, mark.y + zombie.def.height * 0.45, mark.z, dealt);
     if (burn) zombie.burn = Math.max(zombie.burn, 2.2);
-    if (this.lifesteal > 0) this.hp = Math.min(this.maxHp, this.hp + damage * this.lifesteal);
+    if (this.lifesteal > 0) this.hp = Math.min(this.maxHp, this.hp + dealt * this.lifesteal);
     this.audio.hit();
     const body = zombie.agg.body;
     if (body && dir) {
@@ -979,6 +1011,7 @@ class Shift {
       const p = this.player.mesh.position;
       const radius = 4.1 + frost * 0.55;
       for (const zombie of this.zombies) {
+        if (zombie.dead || zombie.hp <= 0) continue;
         const q = zombie.mesh.position;
         if (Math.hypot(q.x - p.x, q.z - p.z) < radius) zombie.slow = 0.2;
       }
@@ -992,6 +1025,7 @@ class Shift {
         const radius = 2.6 + firewall * 0.5;
         let burned = 0;
         for (const zombie of this.zombies) {
+          if (zombie.dead || zombie.hp <= 0) continue;
           const q = zombie.mesh.position;
           if (Math.hypot(q.x - p.x, q.z - p.z) < radius && Math.abs(q.y - p.y) < 2.2) {
             this.hurtZombie(zombie, (9 + firewall * 4) * this.dmgMul, this._flat, false);
@@ -1001,7 +1035,7 @@ class Shift {
         }
         if (burned) {
           for (let i = 0; i < 6; i++) {
-            const a = this.rng() * TAU;
+            const a = this.fxRng() * TAU;
             this.spark(p.x + Math.cos(a) * radius, p.y + 0.3, p.z + Math.sin(a) * radius, new Color3(1, 0.5, 0.15));
           }
           this.audio.hit();
@@ -1015,7 +1049,7 @@ class Shift {
         this.smiteCd = Math.max(2.2, 6.4 - smite * 0.9);
         let biggest = null;
         for (const zombie of this.zombies) {
-          if (zombie.dead) continue;
+          if (zombie.dead || zombie.hp <= 0) continue;
           if (!biggest || zombie.hp > biggest.hp) biggest = zombie;
         }
         if (biggest) {
@@ -1023,8 +1057,8 @@ class Shift {
           this.tracer(q.x, q.y + 6, q.z, q.x, q.y, q.z);
           this.spark(q.x, q.y + 1, q.z, new Color3(0.7, 0.9, 1));
           this.hurtZombie(biggest, (60 + smite * 45) * this.dmgMul, this._flat, false);
-        this.audio.zap();
-        this.audio.boom();
+          this.audio.zap();
+          this.audio.boom();
           this.shake = Math.min(1.2, this.shake + 0.3);
         }
       }
@@ -1036,7 +1070,7 @@ class Shift {
 
   tickOrbit(dt, count) {
     if (!this.wrenches || this.wrenches.length !== count) {
-      this.wrenches?.forEach((mesh) => mesh.dispose());
+      this.wrenches?.forEach((mesh) => this.releaseMesh(mesh));
       this.wrenches = [];
       const mat = this.view.creepMat("#c0c4cc", 0.15);
       for (let i = 0; i < count; i++) {
@@ -1055,6 +1089,7 @@ class Shift {
       this.wrenches[i].position.set(x, y, z);
       this.wrenches[i].rotation.y = -angle;
       for (const zombie of this.zombies) {
+        if (zombie.dead || zombie.hp <= 0) continue;
         const q = zombie.mesh.position;
         const dist = Math.hypot(q.x - x, q.y - y, q.z - z);
         if (dist < 0.8 && zombie.orbitCd <= 0) {
@@ -1068,6 +1103,7 @@ class Shift {
   nearestZombies(count, maxDist) {
     const p = this.player.mesh.position;
     return this.zombies
+      .filter((zombie) => !zombie.dead && zombie.hp > 0)
       .map((zombie) => ({ zombie, d: Math.hypot(zombie.mesh.position.x - p.x, zombie.mesh.position.z - p.z) }))
       .filter((item) => item.d < maxDist)
       .sort((a, b) => a.d - b.d)
@@ -1080,19 +1116,10 @@ class Shift {
     for (const cell of carved.broken) {
       this.scrap = Math.min(this.scrapCap || 40, this.scrap + Math.min(2, cell.scrap || 0));
       if (cell.loot) this.spawnLoot(cell.x + 0.5, cell.y + 0.6, cell.z + 0.5);
-    }
-    for (const key of carved.dirty) {
-      this.dirty.add(key);
-      const [cx, cy, cz] = key.split(",").map(Number);
-      this.dirty.add(`${cx + 1},${cy},${cz}`);
-      this.dirty.add(`${cx - 1},${cy},${cz}`);
-      this.dirty.add(`${cx},${cy + 1},${cz}`);
-      this.dirty.add(`${cx},${cy - 1},${cz}`);
-      this.dirty.add(`${cx},${cy},${cz + 1}`);
-      this.dirty.add(`${cx},${cy},${cz - 1}`);
+      this.mark(cell.x, cell.y, cell.z);
     }
     for (const zombie of this.zombies) {
-      if (zombie === ignore || zombie.dead) continue;
+      if (zombie === ignore || zombie.dead || zombie.hp <= 0) continue;
       const p = zombie.mesh.position;
       const dx = p.x - x;
       const dy = p.y - y;
@@ -1132,6 +1159,7 @@ class Shift {
   }
 
   boomMesh(x, y, z, radius) {
+    if (this.vfx.length >= MAX_VFX) return;
     const mesh = MeshBuilder.CreateSphere("boom", { diameter: 0.6, segments: 8 }, this.scene);
     const mat = new StandardMaterial("boom-mat", this.scene);
     mat.emissiveColor = new Color3(1, 0.55, 0.18);
@@ -1147,7 +1175,7 @@ class Shift {
     const dy = y1 - y0;
     const dz = z1 - z0;
     const len = Math.hypot(dx, dy, dz);
-    if (len < 0.2 || this.vfx.length > 36) return;
+    if (len < 0.2 || this.vfx.length >= 36) return;
     if (!this.tracerMat) {
       this.tracerMat = new StandardMaterial("zcc-tracer", this.scene);
       this.tracerMat.emissiveColor = new Color3(1, 0.42, 0.12);
@@ -1155,7 +1183,7 @@ class Shift {
     }
     const beads = len > 8 ? 4 : 3;
     for (let i = 1; i <= beads; i++) {
-      if (this.vfx.length > 34) break;
+      if (this.vfx.length >= 34) break;
       const t = i === 1 ? 0.12 : i / (beads + 1);
       const mesh = MeshBuilder.CreateBox("tracer", { size: i === 1 ? 0.16 : 0.11 }, this.scene);
       mesh.material = this.tracerMat;
@@ -1168,7 +1196,7 @@ class Shift {
 
   chips(x, y, z, n) {
     for (let i = 0; i < n; i++) {
-      if (this.vfx.length > 40) return;
+      if (this.vfx.length >= MAX_VFX) return;
       const mesh = MeshBuilder.CreateBox("chip", { size: 0.12 }, this.scene);
       const mat = new StandardMaterial("chip-mat", this.scene);
       mat.emissiveColor = new Color3(0.9, 0.62, 0.28);
@@ -1179,15 +1207,15 @@ class Shift {
       try { this.view.glow.addExcludedMesh(mesh); } catch { /* glow optional */ }
       this.vfx.push({
         mesh, mat, life: 0.34, grow: 0, chip: true,
-        vx: (this.rng() - 0.5) * 3.4,
-        vy: 1.4 + this.rng() * 2.4,
-        vz: (this.rng() - 0.5) * 3.4,
+        vx: (this.fxRng() - 0.5) * 3.4,
+        vy: 1.4 + this.fxRng() * 2.4,
+        vz: (this.fxRng() - 0.5) * 3.4,
       });
     }
   }
 
   spark(x, y, z, color) {
-    if (this.vfx.length > 24) return;
+    if (this.vfx.length >= 24) return;
     const mesh = MeshBuilder.CreateSphere("spark", { diameter: 0.16, segments: 4 }, this.scene);
     const mat = new StandardMaterial("spark-mat", this.scene);
     mat.emissiveColor = color;
@@ -1200,6 +1228,7 @@ class Shift {
   tickProjectiles(dt) {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const shot = this.projectiles[i];
+      const stepTime = Math.min(dt, Math.max(0, shot.life));
       shot.life -= dt;
       if (shot.kind === "grenade") {
         const pulse = 0.55 + Math.abs(Math.sin(shot.life * 16)) * 0.7;
@@ -1212,22 +1241,33 @@ class Shift {
         }
         continue;
       }
-      const nx = shot.x + shot.vx * dt;
-      const ny = shot.y + shot.vy * dt;
-      const nz = shot.z + shot.vz * dt;
-      const block = raycast(this.world, shot.x, shot.y, shot.z, shot.vx, shot.vy, shot.vz, Math.hypot(shot.vx, shot.vy, shot.vz) * dt + 0.05);
+      const speed = Math.hypot(shot.vx, shot.vy, shot.vz);
+      const segmentDist = speed * stepTime;
+      const nx = shot.x + shot.vx * stepTime;
+      const ny = shot.y + shot.vy * stepTime;
+      const nz = shot.z + shot.vz * stepTime;
+      const block = raycast(this.world, shot.x, shot.y, shot.z, shot.vx, shot.vy, shot.vz, segmentDist + 0.05);
       let zombieHit = null;
+      let zombieHitDist = Infinity;
       for (const zombie of this.zombies) {
+        if (zombie.dead || zombie.hp <= 0) continue;
         const p = zombie.mesh.position;
-        const speed = Math.hypot(shot.vx, shot.vy, shot.vz) || 1;
-        const t = raySphere(shot.x, shot.y, shot.z, shot.vx / speed, shot.vy / speed, shot.vz / speed, p.x, p.y, p.z, zombie.radius + 0.2);
-        if (t != null && t <= speed * dt + 0.25) zombieHit = zombie;
+        const directionSpeed = speed || 1;
+        const t = raySphere(shot.x, shot.y, shot.z, shot.vx / directionSpeed, shot.vy / directionSpeed, shot.vz / directionSpeed, p.x, p.y, p.z, zombie.radius + 0.2);
+        if (t != null && t <= segmentDist + 0.25 && t < zombieHitDist) {
+          zombieHit = zombie;
+          zombieHitDist = t;
+        }
       }
-      if (zombieHit || (block && block.dist < Math.hypot(shot.vx, shot.vy, shot.vz) * dt + 0.08) || shot.life <= 0) {
-        const hx = zombieHit ? zombieHit.mesh.position.x : block ? shot.x + shot.vx * Math.min(dt, block.dist) : nx;
-        const hy = zombieHit ? zombieHit.mesh.position.y : block ? shot.y + shot.vy * Math.min(dt, block.dist) : ny;
-        const hz = zombieHit ? zombieHit.mesh.position.z : block ? shot.z + shot.vz * Math.min(dt, block.dist) : nz;
-        if (shot.sludge && block?.prev) {
+      const blockHit = block && block.dist < segmentDist + 0.08;
+      const zombieHitFirst = zombieHit && (!blockHit || zombieHitDist < block.dist);
+      if (zombieHitFirst || blockHit || shot.life <= 0) {
+        const hitDist = zombieHitFirst ? zombieHitDist : blockHit ? block.dist : segmentDist;
+        const travelTime = speed > 0 ? Math.min(stepTime, Math.max(0, hitDist) / speed) : 0;
+        const hx = shot.x + shot.vx * travelTime;
+        const hy = shot.y + shot.vy * travelTime;
+        const hz = shot.z + shot.vz * travelTime;
+        if (shot.sludge && blockHit && !zombieHitFirst && block?.prev) {
           const cell = block.prev;
           if (this.world.get(cell.x, cell.y, cell.z) === AIR && this.world.solid(cell.x, cell.y - 1, cell.z)) {
             this.world.set(cell.x, cell.y, cell.z, SLUDGE);
@@ -1252,7 +1292,7 @@ class Shift {
       if (at >= 0) this.dynamics.splice(at, 1);
       try { shot.agg.dispose(); } catch { /* gone */ }
     }
-    shot.mesh?.dispose();
+    this.releaseMesh(shot.mesh);
     shot.mat?.dispose();
     this.projectiles.splice(index, 1);
   }
@@ -1361,9 +1401,9 @@ class Shift {
     });
     const np = this.zombies[this.zombies.length - 1].mesh.position;
     for (let i = 0; i < 3; i++) {
-      this.spark(np.x + (this.rng() - 0.5) * 0.9, np.y + this.rng() * 1.4, np.z + (this.rng() - 0.5) * 0.9, new Color3(0.45, 0.4, 0.5));
+      this.spark(np.x + (this.fxRng() - 0.5) * 0.9, np.y + this.fxRng() * 1.4, np.z + (this.fxRng() - 0.5) * 0.9, new Color3(0.45, 0.4, 0.5));
     }
-    if (this.rng() < 0.12) this.audio.growl();
+    if (this.fxRng() < 0.12) this.audio.growl();
     return true;
   }
 
@@ -1371,16 +1411,16 @@ class Shift {
     const p = this.player.mesh.position;
     const biome = this.mission.biome;
     if (biome === "foundry") {
-      if (this.rng() < dt * 7) {
-        this.spark(p.x + (this.rng() - 0.5) * 26, p.y - 0.5 + this.rng() * 2, p.z + (this.rng() - 0.5) * 26, new Color3(1, 0.45 + this.rng() * 0.2, 0.12));
+      if (this.fxRng() < dt * 7) {
+        this.spark(p.x + (this.fxRng() - 0.5) * 26, p.y - 0.5 + this.fxRng() * 2, p.z + (this.fxRng() - 0.5) * 26, new Color3(1, 0.45 + this.fxRng() * 0.2, 0.12));
       }
-    } else if (this.rng() < dt * 2.2) {
-      this.spark(p.x + (this.rng() - 0.5) * 24, p.y + 0.5 + this.rng() * 3, p.z + (this.rng() - 0.5) * 24, new Color3(0.45, 0.5, 0.55));
+    } else if (this.fxRng() < dt * 2.2) {
+      this.spark(p.x + (this.fxRng() - 0.5) * 24, p.y + 0.5 + this.fxRng() * 3, p.z + (this.fxRng() - 0.5) * 24, new Color3(0.45, 0.5, 0.55));
     }
     this.ambT = (this.ambT === undefined ? 6 : this.ambT) - dt;
     if (this.ambT <= 0) {
-      this.ambT = 8 + this.rng() * 7;
-      if (this.rng() < 0.4) this.audio.growl();
+      this.ambT = 8 + this.fxRng() * 7;
+      if (this.fxRng() < 0.4) this.audio.growl();
     }
   }
 
@@ -1393,7 +1433,7 @@ class Shift {
         this.toast(this.mission.bossToast || "The Brood Warden climbs out of the rock.");
         const bp = boss.mesh.position;
         for (let i = 0; i < 10; i++) {
-          this.spark(bp.x + (this.rng() - 0.5) * 3, bp.y + this.rng() * 2.5, bp.z + (this.rng() - 0.5) * 3, new Color3(1, 0.35, 0.15));
+          this.spark(bp.x + (this.fxRng() - 0.5) * 3, bp.y + this.fxRng() * 2.5, bp.z + (this.fxRng() - 0.5) * 3, new Color3(1, 0.35, 0.15));
         }
         this.shake = Math.min(1.4, this.shake + 0.7);
         this.audio.boom();
@@ -1471,8 +1511,8 @@ class Shift {
       }
       if (zombie.def.boss && zombie.telegraph > 0) {
         zombie.telegraph = Math.max(0, zombie.telegraph - dt);
-        if (Math.random() < 0.5) {
-          this.spark(q.x + (Math.random() - 0.5) * 2.4, q.y + 0.3, q.z + (Math.random() - 0.5) * 2.4, new Color3(1, 0.25, 0.2));
+        if (this.fxRng() < 0.5) {
+          this.spark(q.x + (this.fxRng() - 0.5) * 2.4, q.y + 0.3, q.z + (this.fxRng() - 0.5) * 2.4, new Color3(1, 0.25, 0.2));
         }
         if (zombie.telegraph <= 0) {
           const enraged = zombie.hp < zombie.maxHp * 0.3;
@@ -1530,8 +1570,8 @@ class Shift {
           fill.position.x = zombie.bar.metadata.width * (k - 1) / 2;
         }
       } else this.dropBar(zombie);
-      if (zombie.elite && Math.random() < dt * 5) {
-        this.spark(q.x + (Math.random() - 0.5) * 0.8, q.y + Math.random() * zombie.def.height, q.z + (Math.random() - 0.5) * 0.8, new Color3(1, 0.84, 0.25));
+      if (zombie.elite && this.fxRng() < dt * 5) {
+        this.spark(q.x + (this.fxRng() - 0.5) * 0.8, q.y + this.fxRng() * zombie.def.height, q.z + (this.fxRng() - 0.5) * 0.8, new Color3(1, 0.84, 0.25));
       }
       if (dist > 0.15) zombie.yaw = Math.atan2(dx, dz);
       zombie.visual.rotation.y = zombie.yaw;
@@ -1540,7 +1580,7 @@ class Shift {
       // Procedural shamble: legs pump, arms counter-swing, bosses stomp harder.
       const anim = zombie.visual.metadata;
       if (anim && anim.armL) {
-        zombie.phase = (zombie.phase || Math.random() * 6.28) + dt * (2.2 + zombie.def.speed * 0.45);
+        zombie.phase = (zombie.phase ?? this.fxRng() * TAU) + dt * (2.2 + zombie.def.speed * 0.45);
         const sw = Math.sin(zombie.phase) * (zombie.def.boss ? 0.62 : 0.45);
         if (anim.legL) anim.legL.rotation.x = sw * 0.7;
         if (anim.legR) anim.legR.rotation.x = -sw * 0.7;
@@ -1650,7 +1690,6 @@ class Shift {
           mz = -lz;
         }
       }
-      if (this.world.get(q.x, feet, q.z) === SLUDGE) speed *= 0.7;
       zombie._vel.set(mx * speed, v.y, mz * speed);
       body.setLinearVelocity(zombie._vel);
       this.still(body);
@@ -1689,7 +1728,7 @@ class Shift {
 
   dropBar(zombie) {
     if (!zombie?.bar) return;
-    zombie.bar.dispose();
+    this.releaseTree(zombie.bar);
     zombie.bar = null;
   }
 
@@ -1701,9 +1740,9 @@ class Shift {
     const burstColor = zombie.def.boss ? new Color3(1, 0.3, 0.15) : new Color3(0.75, 0.15, 0.12);
     for (let i = 0; i < (zombie.def.boss ? 6 : 3); i++) {
       this.spark(
-        p.x + (this.rng() - 0.5) * 0.8,
-        p.y + this.rng() * zombie.def.height,
-        p.z + (this.rng() - 0.5) * 0.8,
+        p.x + (this.fxRng() - 0.5) * 0.8,
+        p.y + this.fxRng() * zombie.def.height,
+        p.z + (this.fxRng() - 0.5) * 0.8,
         burstColor,
       );
     }
@@ -1749,7 +1788,7 @@ class Shift {
   }
 
   dropGem(x, y, z, value) {
-    if (this.gems.length > 42) {
+    if (this.gems.length >= MAX_GEMS) {
       this.addXp(value);
       return;
     }
@@ -1801,7 +1840,7 @@ class Shift {
       if (dist < 1.05) {
         this.addXp(gem.value);
         this.audio.xp();
-        gem.mesh.dispose();
+        this.releaseMesh(gem.mesh);
         gem.mat.dispose();
         this.gems.splice(i, 1);
       }
@@ -1817,8 +1856,9 @@ class Shift {
       const dy = p.y - item.y;
       const dz = p.z - item.z;
       const dist = Math.hypot(dx, dy, dz);
+      const useful = item.kind !== "med" || this.hp < this.maxHp;
       const reach = item.kind === "med" && this.hp < this.maxHp * 0.6 ? this.magnet + 2.2 : this.magnet;
-      if (dist < reach) {
+      if (useful && dist < reach) {
         const pull = 7 + (reach - dist) * 3;
         item.vx = (dx / (dist || 1)) * pull;
         item.vy = (dy / (dist || 1)) * pull;
@@ -1833,16 +1873,16 @@ class Shift {
       }
       item.mesh.position.set(item.x, item.y + Math.sin(this.time * 3 + i) * 0.08, item.z);
       item.mesh.rotation.y += dt * 2.2;
-      if (dist < 1.15) {
+      if (useful && dist < 1.15) {
         if (item.kind === "med") this.hp = Math.min(this.maxHp, this.hp + 40);
         else if (item.kind === "xp") this.addXp(18);
         else this.bonusTokens += 3;
         this.audio.pickup(item.kind);
-        item.mesh.dispose();
+        this.releaseMesh(item.mesh);
         item.mat.dispose();
         this.pickups.splice(i, 1);
       } else if (item.age > 45) {
-        item.mesh.dispose();
+        this.releaseMesh(item.mesh);
         item.mat.dispose();
         this.pickups.splice(i, 1);
       }
@@ -1861,7 +1901,7 @@ class Shift {
         this.bonusTokens += 8;
         this.audio.pickup();
         this.toast(secret.kind === "walkman" ? "Walkman. Still has batteries." : secret.kind === "vhs" ? "Unlabeled VHS. The city will pay for it." : "Rubik's cube, one side solved.");
-        secret.mesh.dispose();
+        this.releaseMesh(secret.mesh);
         secret.mat.dispose();
       }
     }
@@ -1883,7 +1923,7 @@ class Shift {
         if (fx.mat?.emissiveColor && !fx.keepMat) fx.mat.alpha = Math.max(0, fx.life * 4);
       }
       if (fx.life <= 0) {
-        fx.mesh.dispose();
+        this.releaseMesh(fx.mesh);
         if (!fx.keepMat) fx.mat.dispose();
         this.vfx.splice(i, 1);
       }
@@ -1894,7 +1934,7 @@ class Shift {
       corpse.node.rotation.x = Math.min(1.35, corpse.node.rotation.x + dt * 3.4);
       corpse.node.position.y -= dt * 1.8;
       if (corpse.life <= 0) {
-        corpse.node.dispose();
+        this.releaseTree(corpse.node);
         for (const mat of corpse.mats || []) mat.dispose();
         this.corpses.splice(i, 1);
       }
@@ -1935,8 +1975,6 @@ class Shift {
       left: this.left,
       bossClock: !!this.mission.boss,
       kills: this.kills,
-      left: this.left,
-      bossClock: !!this.mission.boss,
       weapon: this.weapon().name,
       scrap: this.scrap,
       stamina: this.stamina,
@@ -1961,45 +1999,50 @@ class Shift {
     try { this.eliteMat?.dispose(); } catch { /* gone */ }
     try { this.barMat?.dispose(); } catch { /* gone */ }
     try { this.barBackMat?.dispose(); } catch { /* gone */ }
-    this.gun?.dispose();
+    this.releaseTree(this.gun);
     for (const zombie of this.zombies) {
       disposeAggregate(zombie.agg);
       try { this.view.shadowDrop?.(zombie.visual); } catch { /* gone */ }
-      zombie.visual?.dispose();
+      const owned = new Set();
+      for (const mesh of zombie.visual?.getChildMeshes?.() || []) {
+        if (mesh.material?.metadata?.own) owned.add(mesh.material);
+      }
+      this.releaseTree(zombie.visual);
+      for (const material of owned) material.dispose();
     }
     for (const shot of this.projectiles) {
       try { shot.agg?.dispose(); } catch { /* gone */ }
-      shot.mesh?.dispose();
+      this.releaseMesh(shot.mesh);
       shot.mat?.dispose();
     }
     for (const gem of this.gems) {
-      gem.mesh.dispose();
+      this.releaseMesh(gem.mesh);
       gem.mat.dispose();
     }
     for (const floater of this.floaters || []) {
-      floater.mesh.dispose();
+      this.releaseMesh(floater.mesh);
       floater.mat.dispose();
       floater.tex.dispose();
     }
     for (const item of this.pickups) {
-      item.mesh.dispose();
+      this.releaseMesh(item.mesh);
       item.mat.dispose();
     }
     for (const secret of this.secrets) {
       if (!secret.taken) {
-        secret.mesh?.dispose();
+        this.releaseMesh(secret.mesh);
         secret.mat?.dispose();
       }
     }
     for (const fx of this.vfx) {
-      fx.mesh.dispose();
+      this.releaseMesh(fx.mesh);
       if (!fx.keepMat) fx.mat?.dispose();
     }
     for (const corpse of this.corpses || []) {
-      corpse.node?.dispose();
+      this.releaseTree(corpse.node);
       for (const mat of corpse.mats || []) mat.dispose();
     }
-    this.wrenches?.forEach((mesh) => mesh.dispose());
+    this.wrenches?.forEach((mesh) => this.releaseMesh(mesh));
     this.zombies = [];
     this.dynamics = [];
   }

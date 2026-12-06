@@ -94,6 +94,16 @@ export function createView(scene) {
   const chunks = new Map();
   let shadowGen = null;
 
+  function forgetGlow(mesh) {
+    if (!mesh) return;
+    try { glow.removeExcludedMesh(mesh); } catch { /* glow optional */ }
+  }
+  function forgetGlowTree(node) {
+    if (!node) return;
+    forgetGlow(node);
+    for (const mesh of node.getChildMeshes?.() || []) forgetGlow(mesh);
+  }
+
   // Dynamic shadows from a single light (the player's flashlight). Casters
   // are tracked centrally so chunk rebuilds and dying zombies never leak
   // disposed meshes into the shadow render list.
@@ -119,6 +129,7 @@ export function createView(scene) {
     for (const mesh of chunk.meshes) {
       try {
         shadowForget(mesh);
+        forgetGlow(mesh);
         if (mesh && mesh.isDisposed?.() !== true) mesh.dispose();
       } catch { /* released with the collider */ }
     }
@@ -137,6 +148,7 @@ export function createView(scene) {
     const aggs = [];
     const opaque = makeMesh(scene, `vox-${key}`, geo.opaque.positions, geo.opaque.normals, geo.opaque.uvs, geo.opaque.indices, opaqueMat);
     const glowMesh = makeMesh(scene, `glow-${key}`, geo.glow.positions, geo.glow.normals, geo.glow.uvs, geo.glow.indices, glowMat);
+    const smooth = makeMesh(scene, `vox-smooth-${key}`, geo.smooth.positions, geo.smooth.normals, geo.smooth.uvs, geo.smooth.indices, opaqueMat);
     const sludge = makeMesh(scene, `mud-${key}`, geo.sludge.positions, geo.sludge.normals, null, geo.sludge.indices, sludgeMat);
     if (opaque) {
       glow.addExcludedMesh(opaque);
@@ -144,16 +156,26 @@ export function createView(scene) {
       meshes.push(opaque);
       try { if (shadowGen) shadowGen.addShadowCaster(opaque); } catch { /* cosmetic */ }
     }
+    if (smooth) {
+      glow.addExcludedMesh(smooth);
+      try { smooth.receiveShadows = true; } catch { /* cosmetic */ }
+      meshes.push(smooth);
+      try { if (shadowGen) shadowGen.addShadowCaster(smooth); } catch { /* cosmetic */ }
+    }
     if (glowMesh) meshes.push(glowMesh);
     if (sludge) {
       glow.addExcludedMesh(sludge);
       meshes.push(sludge);
     }
 
-    if (phys && (geo.opaque.positions.length || geo.glow.positions.length)) {
+    if (phys && (geo.opaque.positions.length || geo.glow.positions.length || geo.smooth.positions.length)) {
       const offset = geo.opaque.positions.length / 3;
-      const positions = geo.opaque.positions.concat(geo.glow.positions);
-      const indices = geo.opaque.indices.concat(geo.glow.indices.map((index) => index + offset));
+      const glowOffset = offset;
+      const smoothOffset = glowOffset + geo.glow.positions.length / 3;
+      const positions = geo.opaque.positions.concat(geo.glow.positions, geo.smooth.positions);
+      const indices = geo.opaque.indices
+        .concat(geo.glow.indices.map((index) => index + glowOffset))
+        .concat(geo.smooth.indices.map((index) => index + smoothOffset));
       const normals = new Array(positions.length).fill(0);
       const collider = makeMesh(scene, `col-${key}`, positions, normals, null, indices, opaqueMat);
       if (collider) {
@@ -205,6 +227,8 @@ export function createView(scene) {
     glowMat,
     gunMat,
     glow,
+    forgetGlow,
+    forgetGlowTree,
     highlight,
     creepMat,
     attachShadows(light) {
@@ -285,17 +309,22 @@ function makeHighlight(scene, material) {
   return root;
 }
 
-const eyeMats = new Map();
+const eyeMats = new WeakMap();
 function eyeMaterial(scene, toxic) {
+  let materials = eyeMats.get(scene);
+  if (!materials) {
+    materials = new Map();
+    eyeMats.set(scene, materials);
+  }
   const key = toxic ? "toxic" : "blood";
-  if (!eyeMats.has(key)) {
+  if (!materials.has(key)) {
     const mat = new StandardMaterial(`zcc-eye-${key}`, scene);
     mat.emissiveColor = toxic ? new Color3(0.65, 1, 0.25) : new Color3(1, 0.12, 0.06);
     mat.diffuseColor = mat.emissiveColor.clone();
     mat.disableLighting = true;
-    eyeMats.set(key, mat);
+    materials.set(key, mat);
   }
-  return eyeMats.get(key);
+  return materials.get(key);
 }
 
 export function makeCreep(scene, material, def, glow) {
@@ -410,8 +439,7 @@ export function makeCreep(scene, material, def, glow) {
   return root;
 }
 
-let muzzleMat = null;
-let woodMat = null;
+const gunMaterials = new WeakMap();
 const GUN_KITS = {
   pistol: {
     at: [0.28, -0.24, 0.52],
@@ -488,16 +516,17 @@ function gunFamily(id) {
 }
 
 export function makeGun(scene, camera, material, glow, kind = "pistol") {
-  if (!muzzleMat) {
-    muzzleMat = new StandardMaterial("zcc-muzzle", scene);
-    muzzleMat.emissiveColor = new Color3(1, 0.72, 0.28);
-    muzzleMat.disableLighting = true;
-  }
-  if (!woodMat) {
-    woodMat = new StandardMaterial("zcc-wood", scene);
-    woodMat.diffuseColor = new Color3(0.06, 0.035, 0.016);
-    woodMat.specularColor = new Color3(0.03, 0.02, 0.01);
-    woodMat.emissiveColor = new Color3(0.46, 0.26, 0.1);
+  let kitMaterials = gunMaterials.get(scene);
+  if (!kitMaterials) {
+    const muzzle = new StandardMaterial("zcc-muzzle", scene);
+    muzzle.emissiveColor = new Color3(1, 0.72, 0.28);
+    muzzle.disableLighting = true;
+    const wood = new StandardMaterial("zcc-wood", scene);
+    wood.diffuseColor = new Color3(0.06, 0.035, 0.016);
+    wood.specularColor = new Color3(0.03, 0.02, 0.01);
+    wood.emissiveColor = new Color3(0.46, 0.26, 0.1);
+    kitMaterials = { muzzle, wood };
+    gunMaterials.set(scene, kitMaterials);
   }
   const root = new TransformNode("viewmodel", scene);
   root.parent = camera;
@@ -507,7 +536,7 @@ export function makeGun(scene, camera, material, glow, kind = "pistol") {
   for (const [name, width, height, depth, x, y, z, bloom, rotY] of kit.parts) {
     const mesh = MeshBuilder.CreateBox(name, { width, height, depth }, scene);
     const wood = name === "grip" || name === "stock";
-    mesh.material = bloom ? muzzleMat : wood ? woodMat : material;
+    mesh.material = bloom ? kitMaterials.muzzle : wood ? kitMaterials.wood : material;
     mesh.parent = root;
     mesh.position.set(x, y, z);
     if (rotY) mesh.rotation.y = rotY;
@@ -516,7 +545,7 @@ export function makeGun(scene, camera, material, glow, kind = "pistol") {
     front = Math.max(front, z + depth * 0.5);
   }
   const muzzle = MeshBuilder.CreateBox("muzzle", { width: 0.08, height: 0.08, depth: 0.05 }, scene);
-  muzzle.material = muzzleMat;
+  muzzle.material = kitMaterials.muzzle;
   muzzle.parent = root;
   muzzle.position.set(0, 0.03, front + 0.02);
   muzzle.isPickable = false;

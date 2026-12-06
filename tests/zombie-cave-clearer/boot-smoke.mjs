@@ -54,6 +54,7 @@ class Fake2D {
   }
   fillRect() {}
   clearRect() {}
+  setTransform() {}
   fillText() {}
   strokeText() {}
   beginPath() {}
@@ -91,6 +92,25 @@ class FakeElement {
     this.children.push(c);
     return c;
   }
+  setAttribute(name, value) { this[name] = String(value); }
+  removeAttribute(name) { delete this[name]; }
+  contains(target) {
+    if (target === this) return true;
+    return this.children.some((child) => child.contains?.(target));
+  }
+  querySelectorAll(selector) {
+    const tags = selector.includes("input") ? new Set(["BUTTON", "INPUT"]) : new Set(["BUTTON"]);
+    const found = [];
+    const visit = (node) => {
+      for (const child of node.children) {
+        if (tags.has(child.tagName) && !child.disabled && !child.classList.contains("hidden")) found.push(child);
+        visit(child);
+      }
+    };
+    visit(this);
+    return found;
+  }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   append(...cs) {
     for (const c of cs) this.appendChild(c);
   }
@@ -126,7 +146,7 @@ class FakeElement {
   getBoundingClientRect() {
     return { width: 640, height: 480, left: 0, top: 0 };
   }
-  focus() {}
+  focus() { if (globalThis.document) globalThis.document.activeElement = this; }
   blur() {}
 }
 
@@ -178,6 +198,7 @@ globalThis.document = {
   removeEventListener: () => {},
   exitPointerLock() {},
   get pointerLockElement() { return null; },
+  activeElement: null,
   hidden: false,
 };
 globalThis.window = {
@@ -228,6 +249,12 @@ assert.equal(app("char-grid").children.length, content.CHARACTERS.length, "menu 
 assert.equal(app("shop-grid").children.length, content.SHOP.length, "menu lists every shop upgrade");
 assert.ok(app("daily-line").textContent.length > 0, "daily line rendered");
 assert.ok(app("menu-stats").textContent.length > 0, "menu stats rendered");
+for (const [code, target, name] of [["ArrowRight", app("sens"), "sensitivity slider"], ["Space", app("start-btn"), "start button"]]) {
+  let prevented = false;
+  for (const cb of [...(__docListeners.get("keydown") || [])]) cb({ code, target, preventDefault() { prevented = true; } });
+  assert.equal(prevented, false, `${name} keeps native keyboard input`);
+  assert.equal(zcc.input.jump, false, `${name} does not leak gameplay input`);
+}
 
 // The shop transaction works end to end: clicking the first listing with a
 // funded purse deducts tokens, ranks up, persists, and re-renders.
@@ -268,9 +295,17 @@ assert.equal(zcc.state, "playing", "state is playing after start");
 assert.equal(zcc.run.mission.id, "drain", "selected mission starts (locked card ignored)");
 assert.equal(zcc.run.character.id, "jack", "selected cleaner starts (locked card ignored)");
 
-// Mouse fire needs pointer lock; then hold/release tracks the button.
-for (const cb of [...(app("view")._listeners.get("mousedown") || [])]) cb({ button: 0, preventDefault() {} });
-assert.ok(!zcc.input.fire, "no fire before pointer lock");
+// The initial click requests pointer lock and still performs the fire action,
+// so browser permission timing cannot consume the player's first shot.
+const yawBeforeDrag = zcc.yaw;
+const pitchBeforeDrag = zcc.pitch;
+for (const cb of [...(app("view")._listeners.get("mousedown") || [])]) cb({ button: 0, clientX: 100, clientY: 100, preventDefault() {} });
+assert.ok(zcc.input.fire, "first click fires while requesting pointer lock");
+for (const cb of [...(__docListeners.get("mousemove") || [])]) cb({ clientX: 120, clientY: 110, movementX: 20, movementY: 10 });
+assert.ok(zcc.yaw > yawBeforeDrag, "drag look turns in the direction of horizontal mouse movement");
+assert.ok(zcc.pitch > pitchBeforeDrag, "downward mouse drag aims downward");
+for (const cb of [...(__docListeners.get("mouseup") || [])]) cb({ button: 0 });
+assert.ok(!zcc.input.fire, "first-click release stops fire");
 Object.defineProperty(document, "pointerLockElement", { get: () => app("view"), configurable: true });
 for (const cb of [...(app("view")._listeners.get("mousedown") || [])]) cb({ button: 0, preventDefault() {} });
 assert.ok(zcc.input.fire, "mouse hold fires");
@@ -300,7 +335,12 @@ const fireKey = (code) => {
     cb({ code, preventDefault() {} });
   }
 };
+fireKey("KeyW");
+assert.equal(zcc.input.forward, 1, "W moves forward");
+fireKey("KeyD");
+assert.ok(Math.abs(Math.hypot(zcc.input.forward, zcc.input.strafe) - 1) < 1e-9, "diagonal movement keeps cardinal speed");
 fireKey("Escape");
+assert.equal(zcc.input.forward, 0, "pause clears held movement keys");
 const frozen = zcc.run.elapsed;
 await stepFrames(60);
 assert.equal(zcc.run.elapsed, frozen, "pause holds the run clock");
@@ -348,6 +388,9 @@ assert.equal(zcc.run, null, "run torn down");
 const muteBefore = JSON.parse(globalThis.localStorage.getItem(content.SAVE_KEY)).settings.mute;
 app("mute-btn").click();
 assert.equal(JSON.parse(globalThis.localStorage.getItem(content.SAVE_KEY)).settings.mute, !muteBefore, "mute toggles and persists");
+const hapticsBefore = JSON.parse(globalThis.localStorage.getItem(content.SAVE_KEY)).settings.haptics;
+app("haptics-btn").click();
+assert.equal(JSON.parse(globalThis.localStorage.getItem(content.SAVE_KEY)).settings.haptics, !hapticsBefore, "haptics toggle persists");
 app("diff-btn").click();
 assert.equal(JSON.parse(globalThis.localStorage.getItem(content.SAVE_KEY)).settings.difficulty, "nightmare", "difficulty cycles and persists");
 assert.ok(app("diff-btn").textContent.includes("Nightmare"), "difficulty label follows");
@@ -394,7 +437,7 @@ assert.ok(!app("menu").classList.contains("hidden"), "back returns to the menu")
   for (const cb of [...(stick._listeners.get("pointerdown") || [])]) cb(down);
   assert.ok(Math.abs(zcc.input.strafe - 0.5) < 1e-9, "stick drag strafes");
   assert.ok(Math.abs(zcc.input.forward) < 1e-9, "stick drag stays lateral");
-  for (const cb of [...(stick._listeners.get("pointerup") || [])]) cb({});
+  for (const cb of [...(stick._listeners.get("pointerup") || [])]) cb({ pointerId: 7, preventDefault() {} });
   assert.equal(zcc.input.strafe, 0, "stick release stops");
   assert.equal(zcc.input.forward, 0, "stick release centers");
 }
@@ -403,7 +446,7 @@ assert.ok(!app("menu").classList.contains("hidden"), "back returns to the menu")
 // combat balance is sim-covered). No next shift is offered afterwards.
 app("daily-btn").click();
 await flushMicro();
-assert.equal(zcc.state, "playing", "daily boots a run");
+assert.equal(zcc.state, "playing", `daily boots a run (${app("boot-error").textContent})`);
 assert.equal(zcc.run.mission.id, "daily", "daily run uses the daily mission");
 zcc.run.hp = 1e9;
 zcc.run.maxHp = 1e9;

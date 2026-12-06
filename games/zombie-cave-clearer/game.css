@@ -22,7 +22,7 @@ html, body {
   background: #070605;
   color: var(--paper);
   font-family: var(--body);
-  touch-action: none;
+  touch-action: auto;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -71,12 +71,15 @@ html, body {
   gap: 14px;
   padding: max(16px, env(safe-area-inset-top)) 16px max(18px, env(safe-area-inset-bottom));
   overflow: auto;
+  touch-action: pan-y;
   background:
     linear-gradient(180deg, rgba(8, 6, 4, 0.55), rgba(8, 6, 4, 0.88)),
     radial-gradient(circle at 50% 0%, rgba(255, 122, 24, 0.18), transparent 46%);
 }
 
 .screen.modal { background: rgba(6, 4, 3, 0.78); justify-content: center; }
+.screen.loading { cursor: progress; }
+.screen.loading > * { pointer-events: none; }
 
 h1, h2, h3 { font-family: var(--display); margin: 0; letter-spacing: 0.02em; }
 h1 { font-size: clamp(2.4rem, 8vw, 5rem); line-height: 0.9; text-align: center; }
@@ -102,6 +105,10 @@ button, .card {
   border-radius: 12px;
   padding: 12px 14px;
   cursor: pointer;
+}
+button:focus-visible, .card:focus-visible, input:focus-visible, #view:focus-visible {
+  outline: 3px solid #fff0ad;
+  outline-offset: 3px;
 }
 button { min-height: 48px; }
 button.primary { background: linear-gradient(180deg, #ffb703, #e07a18); color: #241604; border-color: #ffd56a; font-weight: 800; }
@@ -275,6 +282,16 @@ button:disabled { opacity: 0.45; cursor: default; }
   font-size: 0.78rem;
 }
 .tbtn.hot { background: rgba(255, 122, 24, 0.45); }
+.tbtn.pause {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  width: 64px;
+  height: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 0.63rem;
+}
 
 #offers { background: rgba(6, 4, 3, 0.94); }
 #offer-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: min(860px, 100%); }
@@ -284,8 +301,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .slider { display: flex; align-items: center; gap: 10px; width: min(360px, 100%); }
 .slider input { flex: 1; }
 
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
   .top-left { max-width: calc(100vw - 168px); }
+  #minimap { top: max(64px, calc(env(safe-area-inset-top) + 52px)); }
   #clock-row {
     position: sticky;
     bottom: 0;
@@ -310,6 +328,14 @@ button:disabled { opacity: 0.45; cursor: default; }
   #minimap { width: 92px; height: 92px; }
 }
 
+@media (any-pointer: coarse) and (max-height: 520px) {
+  /* The portrait HUD reserves 280–334px for the touch deck. In landscape
+     that pushes the status row off-screen and stacks the bars over it. */
+  #run-pills { bottom: 196px; }
+  .bars { bottom: 150px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #frame { background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.45) 100%); }
+  #hurt { transition: none; }
 }
