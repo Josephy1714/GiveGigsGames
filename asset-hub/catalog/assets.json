@@ -1,5 +1,69 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": null,
-  "assets": []
+  "updatedAt": "2026-12-06T12:07:27.817439+00:00",
+  "assets": [
+    {
+      "id": "polyhaven-sunset-jhbcentral",
+      "name": "Joburg Central Sunset",
+      "description": "Free, unclipped 24K HDRI of a low-contrast rooftop sunset, cool twilight with pink clouds, building skyline, soft warm light and muted tones.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "city",
+        "roof",
+        "skyline",
+        "building",
+        "architecture",
+        "industrial",
+        "pink",
+        "twilight"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/sunset_jhbcentral",
+        "author": "Greg Zaal, Dimitrios Savva",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-sunset-jhbcentral",
+        "totalSizeBytes": 1573705
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-sunset-jhbcentral/sunset_jhbcentral_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1573705,
+          "sha256": "39a9c6b391e9bda935501eb5abbe200c38959f054902050ca198d82e9f20b65b"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "sunset_jhbcentral",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-sunset-jhbcentral.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    }
+  ]
 }
