@@ -15,6 +15,14 @@ const transport = new StdioClientTransport({
 });
 const client = new Client({ name: "givegigs-asset-hub-smoke-test", version: "1.0.0" });
 
+async function call(name, args) {
+  const result = await client.callTool({ name, arguments: args });
+  assert.notEqual(result.isError, true, name + " returned an MCP error");
+  const block = result.content.find((item) => item.type === "text");
+  assert.ok(block, name + " did not return text content");
+  return JSON.parse(block.text);
+}
+
 try {
   await client.connect(transport);
   const listed = await client.listTools();
@@ -22,14 +30,28 @@ try {
   for (const name of ["search_assets", "get_asset", "get_asset_manifest", "get_asset_download", "get_attribution"]) {
     assert.ok(names.has(name), "Missing MCP tool: " + name);
   }
-  const result = await client.callTool({
-    name: "search_assets",
-    arguments: { query: "smoke-test", limit: 1 }
-  });
-  assert.notEqual(result.isError, true);
-  const payload = JSON.parse(result.content.find((item) => item.type === "text").text);
-  assert.equal(typeof payload.count, "number");
-  console.log("MCP server smoke test passed: five tools registered and search_assets responds.");
+
+  const search = await call("search_assets", { query: "television", mediaType: "3d", limit: 5 });
+  assert.ok(search.count >= 1, "Search should find the imported Television 01 model");
+  assert.ok(search.assets.some((asset) => asset.id === "polyhaven-television-01"));
+
+  const asset = await call("get_asset", { id: "kenney-tiny-town" });
+  assert.equal(asset.mediaType, "2d");
+  assert.equal(asset.files.length, 12);
+
+  const manifest = await call("get_asset_manifest", { id: "polyhaven-potted-plant-04" });
+  assert.equal(manifest.id, "polyhaven-potted-plant-04");
+  assert.ok(manifest.files.length >= 5);
+
+  const download = await call("get_asset_download", { id: "kenney-1-bit-pack" });
+  assert.equal(download.type, "hosted");
+  assert.equal(download.files.length, 12);
+
+  const attribution = await call("get_attribution", { id: "kenney-1-bit-pack" });
+  assert.equal(attribution.license.name, "CC0 1.0");
+  assert.equal(attribution.source.url, "https://kenney.nl/assets/1-bit-pack");
+
+  console.log("MCP integration passed: search, asset details, manifest, hosted files and licence attribution.");
 } finally {
   await client.close();
 }
