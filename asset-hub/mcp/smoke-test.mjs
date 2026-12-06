@@ -41,7 +41,7 @@ try {
     }
   });
   const promptText = selectionPrompt.messages.map((message) => message.content.text || "").join("\n");
-  assert.ok(promptText.includes("review-and-approve"), "Prompt must default to review-and-approve");
+  assert.ok(promptText.includes("REVIEW AND APPROVE"), "Prompt must default to review-and-approve");
   assert.ok(promptText.includes("create_asset_selection_session"), "Prompt must create persistent approval sessions");
   assert.ok(promptText.includes("get_asset_selection_session"), "Prompt must check the persistent approval result");
 
