@@ -252,6 +252,7 @@ def main() -> None:
     output = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "mode": "apply-review-only" if args.apply else "dry-run",
+        "optimizationProfile": "quantize + WebP 1024; scene, skins, mesh topology, attributes and animation resampling disabled",
         "limits": {"sourceModelBytes": MAX_SOURCE_BYTES, "fileBytes": MAX_FILE_BYTES, "assetBytes": MAX_ASSET_BYTES},
         "results": reports,
     }
