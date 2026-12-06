@@ -184,7 +184,9 @@ export function createWorld(scene) {
   moon.intensity = 1.55;
   moon.diffuse = Color3.FromHexString('#e4efff');
   moon.specular = Color3.FromHexString('#ffffff');
-  moon.shadowEnabled = true;
+  const touchDevice = (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+    || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints || 0) > 0);
+  moon.shadowEnabled = !touchDevice;
 
   const rim = new DirectionalLight('rim', new Vector3(-0.6, -0.2, 0.55), scene);
   rim.intensity = 0.55;
@@ -196,25 +198,30 @@ export function createWorld(scene) {
   warmFill.diffuse = Color3.FromHexString('#ffd078');
   warmFill.specular = new Color3(0, 0, 0);
 
-  const glow = new GlowLayer('glow', scene, { mainTextureRatio: 0.55, blurKernelSize: 48 });
+  const glow = new GlowLayer('glow', scene, {
+    mainTextureRatio: touchDevice ? 0.3 : 0.55,
+    blurKernelSize: touchDevice ? 24 : 48,
+  });
   glow.intensity = 1.15;
 
   // Soft moon shadows for depth (ground + landmarks)
   let shadowGen = null;
-  try {
-    moon.shadowMinZ = 2;
-    moon.shadowMaxZ = 160;
-    shadowGen = new ShadowGenerator(1024, moon);
+  if (!touchDevice) {
     try {
-      shadowGen.useBlurExponentialShadowMap = true;
-      shadowGen.blurKernel = 24;
+      moon.shadowMinZ = 2;
+      moon.shadowMaxZ = 160;
+      shadowGen = new ShadowGenerator(1024, moon);
+      try {
+        shadowGen.useBlurExponentialShadowMap = true;
+        shadowGen.blurKernel = 24;
+      } catch (_) {
+        try { shadowGen.usePercentageCloserFiltering = true; } catch (__) { /* basic map */ }
+      }
+      shadowGen.darkness = 0.45;
+      shadowGen.bias = 0.0007;
     } catch (_) {
-      try { shadowGen.usePercentageCloserFiltering = true; } catch (__) { /* basic map */ }
+      shadowGen = null;
     }
-    shadowGen.darkness = 0.45;
-    shadowGen.bias = 0.0007;
-  } catch (_) {
-    shadowGen = null;
   }
   const shadowCasters = [];
   function castShadow(mesh) {

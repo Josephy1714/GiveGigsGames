@@ -203,12 +203,18 @@ const vehicles = [
 let activeVehicle = null;
 const audio = createAudio();
 const telemetry = createTelemetry();
-const apocalypsePack = spawnApocalypseShowcase(scene);
-telemetry.track('apocalypse_assets', {
-  catalog: APOCALYPSE_ASSET_COUNT,
-  spawned: apocalypsePack.count,
-  yard: SHOWCASE_ORIGIN,
-});
+let apocalypsePack = { count: 0 };
+void spawnApocalypseShowcase(scene).then((pack) => {
+  apocalypsePack = pack;
+  telemetry.track('apocalypse_assets', {
+    catalog: APOCALYPSE_ASSET_COUNT,
+    spawned: pack.count,
+    yard: SHOWCASE_ORIGIN,
+  });
+  if (!state.running && state.notice.startsWith('Preparing the showcase')) {
+    state.notice = `Showcase ready: ${pack.count} models. Yard at east (${SHOWCASE_ORIGIN.x}, ${SHOWCASE_ORIGIN.z}).`;
+  }
+}).catch((err) => console.error('[apocalypse] showcase startup failed:', err));
 const crowd = createCrowdController();
 let physicsApi = { ok: false };
 let bootToastShown = false;
@@ -273,7 +279,7 @@ const state = {
   running: false,
   paused: false,
   panel: null,
-  notice: `Simple Apocalypse pack live: ${apocalypsePack.count} models. Yard at east (${SHOWCASE_ORIGIN.x}, ${SHOWCASE_ORIGIN.z}). Find scrap; invent at the workbench.`,
+  notice: 'Preparing the showcase in the east yard. Find scrap; invent at the workbench.',
   noticeT: 7,
   bootLine: 'booting…',
   player: { x: 0, y: 0.9, z: 6, yaw: 0, crouched: false },

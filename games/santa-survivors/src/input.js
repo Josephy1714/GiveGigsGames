@@ -62,32 +62,47 @@ export function createInput(dom = {}) {
   // Touch stick
   const stick = dom.moveStick;
   const stickKnob = dom.moveKnob;
+  let stickPointerId = null;
   if (stick) {
-    const setFromEvent = (ev) => {
-      const t = ev.targetTouches[0];
-      if (!t) return;
+    const setFromPointer = (ev) => {
       const rect = stick.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      let dx = (t.clientX - cx) / (rect.width * 0.45);
-      let dy = (t.clientY - cy) / (rect.height * 0.45);
+      let dx = (ev.clientX - cx) / (rect.width * 0.45);
+      let dy = (ev.clientY - cy) / (rect.height * 0.45);
       const mag = Math.hypot(dx, dy) || 1;
       if (mag > 1) { dx /= mag; dy /= mag; }
       touch.x = dx;
       touch.y = -dy;
       touch.active = true;
       if (stickKnob) {
-        stickKnob.style.transform = `translate(${dx * 28}px, ${-dy * 28}px)`;
+        // Screen Y already increases downward; movement Y is inverted above.
+        stickKnob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
       }
     };
-    const clear = () => {
+    const clearStick = () => {
+      stickPointerId = null;
       touch.x = 0; touch.y = 0; touch.active = false;
       if (stickKnob) stickKnob.style.transform = 'translate(0,0)';
     };
-    stick.addEventListener('touchstart', (e) => { e.preventDefault(); setFromEvent(e); }, { passive: false });
-    stick.addEventListener('touchmove', (e) => { e.preventDefault(); setFromEvent(e); }, { passive: false });
-    stick.addEventListener('touchend', clear);
-    stick.addEventListener('touchcancel', clear);
+    stick.addEventListener('pointerdown', (e) => {
+      if (stickPointerId !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();
+      stickPointerId = e.pointerId;
+      stick.setPointerCapture(e.pointerId);
+      setFromPointer(e);
+    });
+    stick.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== stickPointerId) return;
+      e.preventDefault();
+      setFromPointer(e);
+    });
+    const endStick = (e) => {
+      if (e.pointerId === stickPointerId) clearStick();
+    };
+    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      stick.addEventListener(event, endStick);
+    }
   }
 
   if (dom.jumpBtn) {

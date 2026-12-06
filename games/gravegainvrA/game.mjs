@@ -17,6 +17,8 @@ const touchShield = element("touch-shield");
 const shieldPointers = new Set();
 let touchMode = window.matchMedia("(any-pointer: coarse)").matches;
 let aimTouch;
+let touchFirePointer;
+let touchFireTimer;
 let mouseGuard = false, keyboardGuard = false;
 const stationaryOption = element("stationary");
 const musicOption = element("music-enabled");
@@ -1444,7 +1446,7 @@ document.addEventListener("visibilitychange",()=>{
 });
 function enableTouch() {
   touchMode = true;
-  element("control-guide").textContent = "Touch: Tap an enemy to fire, or drag to aim and press Fire. Hold Shield while aiming toward the attacker. Press just before impact to reflect.";
+  element("control-guide").textContent = "Touch: Drag across the arena to aim. Hold Fire to keep shooting at the reticle, or tap the arena to aim and fire once. Hold Shield with your other thumb; release just after a bolt is deflected.";
   showTouchControls();
 }
 if (touchMode) enableTouch();
@@ -1467,6 +1469,7 @@ function syncScreenGuard() {
 }
 function clearScreenInput() {
   aimTouch = undefined;
+  stopTouchFire();
   shieldPointers.clear();
   mouseGuard = keyboardGuard = false;
   syncScreenGuard();
@@ -1523,6 +1526,7 @@ for (const type of ["pointercancel","lostpointercapture"]) {
 }
 touchShield.addEventListener("pointerdown",event=>{
   if (inXR || !active || paused || event.button !== 0) return;
+  event.preventDefault();
   touchShield.setPointerCapture(event.pointerId);
   shieldPointers.add(event.pointerId);
   syncScreenGuard();
@@ -1533,7 +1537,28 @@ for (const type of ["pointerup","pointercancel","lostpointercapture"]) {
     syncScreenGuard();
   });
 }
-element("touch-fire").addEventListener("click",fireAtAim);
+const touchFire = element("touch-fire");
+function stopTouchFire() {
+  if (touchFireTimer !== undefined) clearInterval(touchFireTimer);
+  touchFireTimer = undefined;
+  touchFirePointer = undefined;
+}
+touchFire.addEventListener("pointerdown",event=>{
+  if (!touchMode || inXR || !active || paused || event.button !== 0) return;
+  event.preventDefault();
+  touchFire.setPointerCapture(event.pointerId);
+  touchFirePointer = event.pointerId;
+  fireAtAim();
+  touchFireTimer = setInterval(fireAtAim,60);
+});
+for (const type of ["pointerup","pointercancel","lostpointercapture"])
+  touchFire.addEventListener(type,event=>{
+    if (touchFirePointer === event.pointerId) stopTouchFire();
+  });
+touchFire.addEventListener("click",event=>{
+  // Preserve keyboard activation; pointer activation already fired on press.
+  if (event.detail === 0) fireAtAim();
+});
 window.addEventListener("pointerup",event=>{
   if (event.button !== 2) return;
   mouseGuard = false;

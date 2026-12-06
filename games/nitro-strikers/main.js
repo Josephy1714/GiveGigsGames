@@ -51,7 +51,7 @@ const defaultSettings = {
   difficulty: 'allstar',
   duration: 180,
   team: 0,
-  ballCamDefault: true,
+  ballCamDefault: false,
   cameraShake: true,
   music: true,
   sfx: true,

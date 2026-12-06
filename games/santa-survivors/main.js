@@ -116,15 +116,18 @@ function show(screen) {
 }
 
 function initEngine() {
+  const touchDevice = (window.matchMedia?.('(pointer: coarse)').matches ?? false)
+    || (navigator.maxTouchPoints || 0) > 0;
   engine = new Engine(canvas, true, {
     preserveDrawingBuffer: false,
     stencil: true,
-    antialias: true,
+    antialias: !touchDevice,
     adaptToDeviceRatio: true,
     powerPreference: 'high-performance',
   });
-  // Crisp on retina, cap so mid-tier GPUs stay smooth
-  const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  // Retina tablets otherwise render over three times the CSS pixel count.
+  const maxDpr = touchDevice ? 1.2 : 1.5;
+  const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   engine.setHardwareScalingLevel(1 / dpr);
 
   scene = new Scene(engine);
@@ -157,7 +160,7 @@ function initEngine() {
   heroLight.specular = Color3.FromHexString('#ffe8b8');
   heroLight.range = 34;
   window.addEventListener('resize', () => {
-    const next = Math.min(window.devicePixelRatio || 1, 1.75);
+    const next = Math.min(window.devicePixelRatio || 1, maxDpr);
     engine.setHardwareScalingLevel(1 / next);
     engine.resize();
   });

@@ -726,7 +726,8 @@ export function createCar(scene, physics, opts) {
 
           const isRolling = Math.abs(input.airRoll) > 0.05 || (driftInput && Math.abs(steer) > 0.05);
           const targetPitchVel = effectivePitch * 2.75;
-          const targetYawVel = !driftInput ? steer * 3.0 : 0;
+          const yawInput = input.airYawOverride && Number.isFinite(input.airYaw) ? input.airYaw : steer;
+          const targetYawVel = !driftInput ? yawInput * 3.0 : 0;
           const targetRollVel = -input.airRoll * 4.4;
 
           const attackRate = Math.min(1, dt * 14);

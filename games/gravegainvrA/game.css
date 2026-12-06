@@ -72,8 +72,8 @@ body:has(#pause-run:not([hidden])) #hud{padding-right:4.5rem}
 #pause-screen{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:#090b13db;text-align:center;padding:1rem}
 #pause-screen h2{margin:.2rem 0;font:700 clamp(2rem,8vw,4rem) Georgia,serif}
 #modifier-options label:has(input:disabled){opacity:.48}
-#touch-controls{position:fixed;z-index:2;inset:auto max(.75rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left));display:flex;justify-content:space-between;pointer-events:none}
-#touch-controls button{min-width:5.15rem;min-height:3.5rem;pointer-events:auto;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#touch-controls{position:fixed;z-index:2;inset:auto max(.75rem,env(safe-area-inset-right)) max(.75rem,env(safe-area-inset-bottom)) max(.75rem,env(safe-area-inset-left));display:flex;justify-content:space-between;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#touch-controls button{min-width:5.15rem;min-height:3.5rem;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #touch-shield{background:#111d2bea;color:#a6f7fa;border-color:#67bdcb}
 #touch-shield[aria-pressed="true"]{background:#94f5ee;color:#112131}
 #touch-fire{background:#f1a060;color:#1b1009}

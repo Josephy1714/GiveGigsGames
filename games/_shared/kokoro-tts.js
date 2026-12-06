@@ -143,20 +143,29 @@
     status = 'loading';
     initPromise = new Promise((resolve, reject) => {
       const w = ensureWorker();
+      const cleanup = () => {
+        w.removeEventListener('message', onMsg);
+        w.removeEventListener('error', onError);
+      };
+      const onError = (event) => {
+        cleanup();
+        reject(new Error(event.message || 'Kokoro worker failed to start'));
+      };
       const onMsg = (event) => {
         const msg = event.data || {};
         if (msg.type === 'ready') {
-          w.removeEventListener('message', onMsg);
+          cleanup();
           status = 'ready';
           resolve(api);
         } else if (msg.type === 'error' && !msg.id) {
-          w.removeEventListener('message', onMsg);
+          cleanup();
           status = 'error';
           initPromise = null;
           reject(new Error(msg.error || 'Kokoro init failed'));
         }
       };
       w.addEventListener('message', onMsg);
+      w.addEventListener('error', onError, { once: true });
       w.postMessage({
         type: 'init',
         modelId: opts.modelId || MODEL_ID,

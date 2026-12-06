@@ -29,18 +29,9 @@ export function createArenaCamera(scene) {
     snapTo(car, ballPos) {
       if (!car) return;
       const cPos = car.pos;
-      let backDir;
-      if (ballCam && ballPos) {
-        const toBall = ballPos.subtract(cPos);
-        toBall.y = 0;
-        if (toBall.lengthSquared() > 0.25) toBall.normalize();
-        else toBall.copyFrom(car.forwardXZ);
-        backDir = toBall.scale(-1);
-      } else {
-        backDir = car.forwardXZ.scale(-1);
-      }
+      const backDir = car.forwardXZ.scale(-1);
       smoothPos = cPos.add(backDir.scale(9.5)).add(new Vector3(0, 3.3, 0));
-      smoothTarget = ballCam && ballPos ? Vector3.Lerp(cPos, ballPos, 0.52) : cPos.add(car.forwardXZ.scale(10)).add(new Vector3(0, 1.2, 0));
+      smoothTarget = ballCam && ballPos ? Vector3.Lerp(cPos, ballPos, 0.42) : cPos.add(car.forwardXZ.scale(10)).add(new Vector3(0, 1.2, 0));
       camera.position.copyFrom(smoothPos);
       camera.setTarget(smoothTarget);
     },
@@ -56,20 +47,9 @@ export function createArenaCamera(scene) {
       const cPos = car.pos;
       shakeTrauma = Math.max(0, shakeTrauma - dt * 1.9);
 
-      // Update fallback horizontal forward vector (never whip 180 deg when reversing)
-      if (car.speed > 3.0) {
-        const horizVel = new Vector3(car.vel.x, 0, car.vel.z);
-        if (horizVel.lengthSquared() > 1.5) {
-          horizVel.normalize();
-          if (Vector3.Dot(horizVel, car.forwardXZ) > 0.25) {
-            lastCarFwd = Vector3.Lerp(lastCarFwd, horizVel, Math.min(1, dt * 8)).normalize();
-          } else {
-            lastCarFwd = Vector3.Lerp(lastCarFwd, car.forwardXZ, Math.min(1, dt * 8)).normalize();
-          }
-        }
-      } else {
-        lastCarFwd = Vector3.Lerp(lastCarFwd, car.forwardXZ, Math.min(1, dt * 8)).normalize();
-      }
+      // Track the chassis heading, not its momentum, so bumps and ball hits
+      // cannot pull the follow camera around to the side of the car.
+      lastCarFwd = Vector3.Lerp(lastCarFwd, car.forwardXZ, Math.min(1, dt * 8)).normalize();
 
       const aspect = camera.getEngine()?.getAspectRatio?.(camera) || 1.6;
       const portraitFactor = aspect < 0.85 ? (0.85 - aspect) : 0;
@@ -83,22 +63,19 @@ export function createArenaCamera(scene) {
       if (overrideTarget) {
         desiredPos = overrideTarget.pos;
         desiredTarget = overrideTarget.look;
-      } else if (ballCam && ballPos) {
-        const toBall = ballPos.subtract(cPos);
-        const horiz = new Vector3(toBall.x, 0, toBall.z);
-        const hLen = horiz.length();
-        const dirXZ = hLen > 0.8 ? horiz.scale(1 / hLen) : lastCarFwd;
-
-        // Avoid overhead camera gimbal flip when ball is straight above the car
-        const vertRatio = Math.min(1.0, Math.max(0.0, toBall.y / 14.0));
-        const camDist = 9.4 + vertRatio * 2.0 + portraitDistBonus;
-        const camHeight = 3.1 + vertRatio * 1.1 + portraitHeightBonus;
-
-        desiredPos = cPos.subtract(dirXZ.scale(camDist)).add(new Vector3(0, camHeight, 0));
-        desiredTarget = cPos.add(toBall.scale(0.58)).add(new Vector3(0, 1.15, 0));
       } else {
-        desiredPos = cPos.subtract(lastCarFwd.scale(9.0 + portraitDistBonus)).add(new Vector3(0, 3.15 + portraitHeightBonus, 0));
-        desiredTarget = cPos.add(lastCarFwd.scale(10.5)).add(new Vector3(0, 1.35, 0));
+        // Keep the camera behind the car in both modes. Ball Cam changes the look
+        // target only; using the ball direction for the camera offset can orbit
+        // the camera around the car as soon as a hit sends the ball away.
+        const camForward = lastCarFwd;
+        desiredPos = cPos.subtract(camForward.scale(9.5 + portraitDistBonus)).add(new Vector3(0, 3.2 + portraitHeightBonus, 0));
+        if (ballCam && ballPos) {
+          const toBall = ballPos.subtract(cPos);
+          const vertRatio = Math.min(1.0, Math.max(0.0, toBall.y / 14.0));
+          desiredTarget = cPos.add(toBall.scale(0.48)).add(new Vector3(0, 1.1 + vertRatio * 0.35, 0));
+        } else {
+          desiredTarget = cPos.add(camForward.scale(10.5)).add(new Vector3(0, 1.35, 0));
+        }
       }
 
       // Clamp camera inside outer translucent arena shell so camera never gets clipped by floor/ceiling
@@ -113,7 +90,7 @@ export function createArenaCamera(scene) {
 
       camera.position.copyFrom(smoothPos);
       if (shakeTrauma > 0.005) {
-        const mag = shakeTrauma * shakeTrauma * 0.85;
+        const mag = shakeTrauma * shakeTrauma * 0.24;
         camera.position.x += (Math.random() - 0.5) * mag;
         camera.position.y += (Math.random() - 0.5) * mag;
         camera.position.z += (Math.random() - 0.5) * mag;

@@ -59,7 +59,13 @@ function makeCar(color,id,length){
   rounded(g,.29,.13,.07,headMat,x,.59,front-.045,.035);
   rounded(g,.28,.035,.18,headMat,x,.675,front-.19,.025);
  }
- // Two bright hood creases point toward the front; these remain visible in a high camera view.
+ // A bold, top-facing arrow makes the front unmistakable from the elevated puzzle camera.
+ const noseMarker=new THREE.Shape();
+ noseMarker.moveTo(-.22,front-.5);noseMarker.lineTo(0,front-.12);noseMarker.lineTo(.22,front-.5);
+ noseMarker.lineTo(.11,front-.5);noseMarker.lineTo(0,front-.32);noseMarker.lineTo(-.11,front-.5);noseMarker.closePath();
+ const noseMesh=new THREE.Mesh(new THREE.ShapeGeometry(noseMarker),new THREE.MeshStandardMaterial({color:0x8ffff4,emissive:0x27d9cf,emissiveIntensity:1.5,roughness:.24,metalness:.12,side:THREE.DoubleSide}));
+ noseMesh.rotation.x=Math.PI/2;noseMesh.position.y=.79;noseMesh.castShadow=false;g.add(noseMesh);
+ // Two bright hood creases reinforce the front direction in a high camera view.
  for(const x of [-.27,.27])rounded(g,.035,.018,depth*.19,chrome,x,.765,front-depth*.15,.012);
  rounded(g,width*.78,.055,.13,chrome,0,.365,front-.015,.025);
  // REAR: broad red lightbar, separate corner lamps and visible rear plate.
@@ -94,7 +100,6 @@ function makeCar(color,id,length){
  }
  // Rear exhaust outlets and front/rear identity details.
  for(const x of [-.43,.43])cyl(g,.045,.1,chrome,x,.405,rear+.005);
- rounded(g,.045,.07,.14,dark,0,1.24,cabZ-cabLen*.32,.02);
  g.traverse(o=>{if(o.isMesh)o.userData.vehicle=id});
  return {group:g,wheels,tail:tailMat};
 }
@@ -229,7 +234,7 @@ function pathList(car){const {orient,len,lane,start,dir}=car;if(orient==='h')ret
 function candidateCars(){const out=[];for(const orient of ['h','v'])for(const len of [2,3])for(let lane=0;lane<N;lane++)for(let start=0;start<=N-len;start++)for(const dir of [-1,1])out.push({orient,len,lane,start,dir,cells:cellList(orient,len,lane,start)});return out}
 const ALL_CANDIDATES=candidateCars();
 function generatePuzzle(n){
- const target=Math.min(14,8+Math.floor((n-1)*.22));
+ const target=Math.min(14,8+Math.floor((n-1)/2));
  for(let attempt=0;attempt<100;attempt++){
   const occ=Array.from({length:N},()=>Array(N).fill(-1)),cars=[];
   for(let k=0;k<target;k++){
@@ -262,7 +267,7 @@ function spawnLevel(n){
  vehicles.forEach(v=>scene.remove(v.group));vehicles=[];
  const puzzle=generatePuzzle(n);occupancy=puzzle.occupancy.map(r=>r.slice());
  puzzle.cars.forEach((c,i)=>{
-  const model=makeCar(carColors[(i*3+n*2)%carColors.length],c.id,c.len);
+  const model=makeCar(carColors[(i+n*2)%carColors.length],c.id,c.len);
   model.group.position.copy(worldPosition(c));model.group.rotation.y=orientation(c);
   scene.add(model.group);vehicles.push({...c,...model,exiting:false,decor:false});
  });

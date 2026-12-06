@@ -194,8 +194,12 @@ export function createInputManager(canvas) {
       const dead = 0.16;
       const ax0 = pad.axes?.[0] || 0;
       const ax1 = pad.axes?.[1] || 0;
+      const ax2 = pad.axes?.[2] || 0;
+      const ax3 = pad.axes?.[3] || 0;
       const steer = Math.abs(ax0) < dead ? 0 : ax0;
       const pitch = Math.abs(ax1) < dead ? 0 : -ax1; // stick up = +1 (nose down in RL / throttle)
+      const rightX = Math.abs(ax2) < dead ? 0 : ax2;
+      const rightY = Math.abs(ax3) < dead ? 0 : -ax3;
       const rt = pad.buttons?.[7]?.value ?? (pad.buttons?.[7]?.pressed ? 1 : 0);
       const lt = pad.buttons?.[6]?.value ?? (pad.buttons?.[6]?.pressed ? 1 : 0);
       const throttle = Math.abs(rt - lt) > 0.05 ? (rt - lt) : pitch;
@@ -203,6 +207,9 @@ export function createInputManager(canvas) {
         steer,
         throttle,
         airPitch: pitch,
+        airYaw: rightX,
+        rightStickActive: Math.abs(rightX) > 0 || Math.abs(rightY) > 0,
+        rightStickPitch: rightY,
         jump: !!(pad.buttons?.[0]?.pressed),
         boost: !!(pad.buttons?.[1]?.pressed || pad.buttons?.[5]?.pressed),
         drift: !!(pad.buttons?.[2]?.pressed || pad.buttons?.[4]?.pressed),
@@ -230,12 +237,19 @@ export function createInputManager(canvas) {
       let throttle = kbThrottle !== 0 ? kbThrottle : touchThrottle;
       let steer = kbSteer !== 0 ? kbSteer : touchSteer;
       let airPitch = kbThrottle !== 0 ? kbThrottle : touchAirPitch;
+      let airYaw = 0;
+      let airYawOverride = false;
       let airRoll = kbRoll;
 
       if (gp) {
         if (Math.abs(gp.throttle) > Math.abs(throttle)) throttle = gp.throttle;
         if (Math.abs(gp.steer) > Math.abs(steer)) steer = gp.steer;
         if (Math.abs(gp.airPitch) > Math.abs(airPitch)) airPitch = gp.airPitch;
+        if (gp.rightStickActive) {
+          airPitch = gp.rightStickPitch;
+          airYaw = gp.airYaw;
+          airYawOverride = true;
+        }
       }
 
       const jumpDown = keys.has('Space') || mouseBtns.has(0) || touchButtons.jump || !!(gp?.jump);
@@ -270,6 +284,8 @@ export function createInputManager(canvas) {
         throttle: Math.max(-1, Math.min(1, throttle)),
         steer: Math.max(-1, Math.min(1, steer)),
         airPitch: Math.max(-1, Math.min(1, airPitch)),
+        airYaw: Math.max(-1, Math.min(1, airYaw)),
+        airYawOverride,
         airRoll: Math.max(-1, Math.min(1, airRoll)),
         jumpHeld: jumpDown,
         jumpPressed,

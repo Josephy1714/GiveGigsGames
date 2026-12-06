@@ -56,14 +56,18 @@ function placePad(scene, x, z, w, d, mat) {
 
 /**
  * Spawn the complete catalog in a walkable yard.
- * @returns {{ roots: object[], count: number, origin: {x,z} }}
+ * @returns {Promise<{ roots: object[], count: number, origin: {x,z} }>}
  */
-export function spawnApocalypseShowcase(scene) {
+export async function spawnApocalypseShowcase(scene) {
   const roots = [];
   const pads = [];
   const padMat = makeLabelMat(scene);
   const ox = SHOWCASE_ORIGIN.x;
   const oz = SHOWCASE_ORIGIN.z;
+
+  // Let the title screen render before building this large optional showcase.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  let builtSinceYield = 0;
 
   // Yard marker block
   const marker = MeshBuilder.CreateBox('apoc_yard_marker', { width: 2, height: 4, depth: 2 }, scene);
@@ -94,6 +98,12 @@ export function spawnApocalypseShowcase(scene) {
         pads.push(placePad(scene, x, z, Math.max(fw, 2) + 0.6, Math.max(fd, 2) + 0.6, padMat));
       } catch (err) {
         console.warn(`[apocalypse] failed to build ${def.id}:`, err);
+      }
+
+      // Yield regularly so input, navigation, and rendering remain responsive.
+      if (++builtSinceYield >= 1) {
+        builtSinceYield = 0;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
       }
     }
     rowBaseZ += rows * rg + 18;

@@ -8,6 +8,9 @@ import { RULES_CARD } from './rules.js';
 import { listSideQuests } from './quests.js';
 
 const SAVE_KEY = 'gravegain-rpg-podcast-bot:settings';
+const isIOS = typeof navigator !== 'undefined'
+  && (/iPad|iPhone|iPod/.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 export function loadSettings() {
   const defaults = {
@@ -86,6 +89,7 @@ export function createPodcastSession({
   let speaking = false;
   let nextPrefetch = null;
   let settingsRef = null;
+  let speechMode = 'kokoro';
 
   function status(message, detail) {
     onStatus?.({
@@ -106,9 +110,39 @@ export function createPodcastSession({
   }
 
   async function warmTts() {
+    // Kokoro's 82M ONNX model can exceed iOS Safari's per-tab memory budget.
+    // Use the built-in voice there so the game can start without loading it.
+    if (isIOS) {
+      speechMode = window.speechSynthesis && window.SpeechSynthesisUtterance ? 'native' : 'silent';
+      status(
+        speechMode === 'native' ? 'Starting with iOS voice' : 'Starting without speech',
+        'No model download needed on this device.',
+      );
+      return;
+    }
     status('Loading Kokoro 82M…', 'Shared model — downloads once, then cached.');
-    await GGG_KOKORO.ensureReady({ dtype: 'q8', device: 'wasm' });
-    status('Kokoro ready', GGG_KOKORO.getStatus());
+    try {
+      await GGG_KOKORO.ensureReady({ dtype: 'q8', device: 'wasm' });
+      speechMode = 'kokoro';
+      status('Kokoro ready', GGG_KOKORO.getStatus());
+    } catch (err) {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) throw err;
+      speechMode = 'native';
+      status('Using device voice', 'Kokoro could not load; continuing without the model.');
+    }
+  }
+
+  function speakNative(text) {
+    return new Promise((resolve, reject) => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1;
+      utterance.onend = resolve;
+      utterance.onerror = (event) => {
+        if (event.error === 'canceled' || event.error === 'interrupted') resolve();
+        else reject(new Error(`Device speech failed: ${event.error || 'unknown error'}`));
+      };
+      window.speechSynthesis.speak(utterance);
+    });
   }
 
   function enqueueEvents(events, tone) {
@@ -125,7 +159,7 @@ export function createPodcastSession({
       while (!stopped && speakQueue.length) {
         const packet = speakQueue.shift();
         // Prefetch the next queued line before/while speaking this one
-        if (speakQueue.length) {
+        if (speechMode === 'kokoro' && speakQueue.length) {
           const n = speakQueue[0];
           nextPrefetch = {
             key: `${n.event.voice}::${n.text}`,
@@ -145,9 +179,13 @@ export function createPodcastSession({
         });
         status('Speaking', packet.text);
 
-        const ctx = await ensureAudio();
         const key = `${packet.event.voice}::${packet.text}`;
         try {
+          if (speechMode === 'native') {
+            await speakNative(packet.text);
+            continue;
+          }
+          const ctx = await ensureAudio();
           if (nextPrefetch?.key === key) await nextPrefetch.job;
           await GGG_KOKORO.speak(packet.text, {
             voice: packet.event.voice,
@@ -241,6 +279,7 @@ export function createPodcastSession({
     stop() {
       stopped = true;
       GGG_KOKORO.stop?.();
+      if (speechMode === 'native') window.speechSynthesis?.cancel();
       speakQueue = [];
       status('Stopped', '');
     },

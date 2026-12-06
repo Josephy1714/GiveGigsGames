@@ -5,7 +5,7 @@ Open `games/gravegainvrA/index.html` through the repository's static server for 
 - **Quest** — Each trigger fires that hand's gun. Hold each shield in a bolt's path. Tap that hand's grip just before contact and angle the shield toward the attacker to return the bolt.
 - **Desktop** — Aim with the pointer and fire with left click (every gun fires). Hold right click or Space to guard every shield. Move the pointer toward the shooter to angle the shields.
 - **Arsenal** — Any weapon in any hand, picked in the menu: Pistol (11 fast light rounds), Revolver (6 slow heavy rounds), Buckler (small, hard returns), Kite Shield (large, soft returns).
-- **Mobile** — Tap an enemy to fire, or drag across the arena to place the reticle and press Fire. Hold Shield with one thumb and aim with the other. Raise it just before impact to reflect.
+- **Mobile** — Drag across the arena to move the reticle; hold Fire to keep shooting at that aim point, or tap the arena to aim and fire once. Hold Shield with one thumb while aiming with the other. Raise it just before impact to reflect.
 - **Stationary comfort mode** disables forward motion while keeping combat and timing intact.
 
 The pistol reloads automatically after eight shots. Before a run, open **Run modifiers** to combine options and preview their score multiplier. God Mode and One-Hit Death are mutually exclusive. Each combination has its own local best score.

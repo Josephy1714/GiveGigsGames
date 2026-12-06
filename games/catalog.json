@@ -142,7 +142,7 @@
         "solo"
       ],
       "runtimeType": "static",
-      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Tap to fire or drag to aim and press Fire. Hold Shield and aim toward the attacker. Desktop: Click fires every gun, right click or Space guards every shield."
+      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Drag across the arena to aim; hold Fire to keep shooting at the reticle, or tap the arena to aim and fire once. Hold Shield with your other thumb. Desktop: Click fires every gun, right click or Space guards every shield."
     },
     {
       "slug": "last-days-apocalypse",
