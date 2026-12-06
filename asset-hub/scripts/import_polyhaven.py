@@ -28,6 +28,7 @@ MAX_FILE = 2 * 1024 * 1024
 MAX_ASSET = 8 * 1024 * 1024
 MAX_FILES = 12
 MAX_BATCH_BYTES = 40 * 1024 * 1024
+MAX_LIBRARY_BYTES = 100 * 1024 * 1024
 ALLOWED_HOSTS = {"dl.polyhaven.org", "cdn.polyhaven.com"}
 EXTENSIONS = {".gltf", ".glb", ".bin", ".jpg", ".jpeg", ".png", ".webp", ".hdr", ".exr", ".mtlx"}
 
@@ -200,6 +201,7 @@ def main():
 
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     existing = {a["id"] for a in catalog.get("assets", [])}
+    existing_library_bytes = sum(a.get("delivery", {}).get("totalSizeBytes", 0) for a in catalog.get("assets", []) if a.get("delivery", {}).get("type") == "hosted")
     if QUEUE.exists():
         queue = json.loads(QUEUE.read_text(encoding="utf-8"))
         candidates = queue.get("candidates", [])
@@ -243,6 +245,9 @@ def main():
             break
         if planned_batch_bytes + planned_size > MAX_BATCH_BYTES:
             print(f"SKIP {source_id}: would exceed the 40 MB batch budget")
+            continue
+        if existing_library_bytes + planned_batch_bytes + planned_size > MAX_LIBRARY_BYTES:
+            print(f"SKIP {source_id}: would exceed the 100 MB total library budget")
             continue
         planned_imports += 1
         planned_batch_bytes += planned_size
