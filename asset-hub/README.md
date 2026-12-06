@@ -1,15 +1,15 @@
 # GiveGigs Asset Hub
 
-A curated, lightweight, agent-accessible library of free and openly licensed 2D and 3D game-development assets.
+An agent-first asset discovery, preview, selection and approval layer for development work, backed by a curated library of openly licensed resources.
 
-GiveGigs Asset Hub is a library, not a game engine. It helps developers discover assets, inspect their technical and licensing details, and retrieve only the files they need. AI coding agents can use the same catalogue through a small MCP interface.
+GiveGigs Asset Hub is an agent workflow, not a game engine or asset-export product. A connected AI agent identifies project needs, proposes suitable resources, gets developer approval (or explicit autonomous-selection permission), and then uses approved assets during implementation. The catalogue and MCP server provide search, preview, technical metadata, provenance and licence evidence.
 
 ## Principles
 
 - **Curated first:** the initial library is sourced from established, legitimate open-asset collections. Personal uploads are optional, not a prerequisite.
 - **Open licences only:** assets are admitted only when redistribution and the required attribution are clear. "Free to download" is not enough.
 - **Lightweight by default:** prefer modular assets, efficient formats, sensible texture sizes, and per-asset downloads over giant packs.
-- **Agent-ready:** every asset has a stable ID and machine-readable manifest.
+- **Agent-ready:** every asset has a stable ID and machine-readable manifest.\n- **Approval-first:** shortlist assets for a project and let the developer approve them before the agent integrates them.\n- **No export workflow:** the central action is selecting resources for an AI agent to use during development, not downloading an asset bundle.
 - **Source-respecting:** preserve original authors, source URLs, licence text, attribution, and provenance.
 - **Separate from the game portal:** this directory is self-contained and must not alter existing games or portal behaviour.
 
@@ -64,7 +64,7 @@ Current hosted collection:
 - **3D:** lightweight Poly Haven glTF props with their required buffers and textures.
 - **VFX / lighting:** low-resolution Poly Haven HDRIs.
 
-The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`. The model workspace uses Google’s `<model-viewer>` web component to preview hosted GLB models with orbit/zoom controls and embedded animation selection/playback. Creators can also open a local `.glb` file for temporary in-browser inspection; local files are not uploaded or saved. This is a preview workflow, not an auto-rigging or animation-authoring service.
+The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`. The model workspace uses Google’s `<model-viewer>` web component to preview hosted GLB models with orbit/zoom controls and embedded animation selection/playback. Creators can also open a local `.glb` file for temporary in-browser inspection; local files are not uploaded or saved. This is a preview workflow, not an auto-rigging or animation-authoring service. The catalogue UI now uses Add to project selections rather than direct asset download buttons. A shortlist can be preloaded with a `#review=asset-id,asset-id` URL fragment; approving it produces a shareable `#approved=asset-id,asset-id` link. This is a lightweight browser-side handoff, not a persistent, authenticated approval backend; the connected agent must read the IDs and re-check each manifest and licence through MCP.
 
 Kenney's official asset pages are the licence evidence. Because the publisher's download URLs are dynamic, the selected archive binaries are retrieved from a community-maintained mirror. Each mirrored archive is pinned by expected byte size and SHA-256, and each asset manifest records the mirror URL and checksum. Only explicitly allowlisted files are imported.
 
