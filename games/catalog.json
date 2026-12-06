@@ -44,7 +44,8 @@
         "solo"
       ],
       "controls": "Tap or click a car with a clear straight exit to send it onto the road. Clear blockers in the right order, use Stages to jump to unlocked challenges, and pause or adjust graphics, sound and haptics from Settings.",
-      "packageBytes": 62212
+      "packageBytes": 62212,
+      "capsule": "images/capsules/gridlock-city-escape.jpg"
     },
     {
       "slug": "santa-survivors",
