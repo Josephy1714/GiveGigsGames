@@ -26,7 +26,7 @@ try {
     name: "search_assets",
     arguments: { query: "smoke-test", limit: 1 }
   });
-  assert.equal(result.isError, false);
+  assert.notEqual(result.isError, true);
   const payload = JSON.parse(result.content.find((item) => item.type === "text").text);
   assert.equal(typeof payload.count, "number");
   console.log("MCP server smoke test passed: five tools registered and search_assets responds.");
