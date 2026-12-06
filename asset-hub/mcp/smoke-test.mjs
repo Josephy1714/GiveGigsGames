@@ -20,7 +20,7 @@ try {
   const listed = await client.listTools();
   const names = new Set(listed.tools.map((tool) => tool.name));
   for (const name of ["search_assets", "get_asset", "get_asset_manifest", "get_asset_download", "get_attribution"]) {
-    assert.ok(names.has(name), \`Missing MCP tool: \${name}\`);
+    assert.ok(names.has(name), "Missing MCP tool: " + name);
   }
   const result = await client.callTool({
     name: "search_assets",
