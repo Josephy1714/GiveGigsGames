@@ -1,33 +1,41 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T19:41:29.151406+00:00",
+  "updatedAt": "2026-12-06T19:53:06.961372+00:00",
   "assets": [
     {
-      "id": "polyhaven-sunset-jhbcentral",
-      "name": "Joburg Central Sunset",
-      "description": "Free, unclipped 24K HDRI of a low-contrast rooftop sunset, cool twilight with pink clouds, building skyline, soft warm light and muted tones.",
-      "mediaType": "vfx",
-      "category": "vfx",
+      "id": "kaykit-adventurers-barbarian",
+      "name": "KayKit Barbarian",
+      "description": "Stylised low-poly humanoid characters with rigs, animation support and accessories. Official KayKit rigged character with 76 embedded animation entries. Optimised GLB with 1024px texture ceiling.",
+      "mediaType": "3d",
+      "category": "characters",
       "tags": [
-        "city",
-        "roof",
-        "skyline",
-        "building",
-        "architecture",
-        "industrial",
-        "pink",
-        "twilight"
+        "character",
+        "humanoid",
+        "rigged",
+        "animated",
+        "low-poly",
+        "glb",
+        "adventurer",
+        "npc",
+        "kaykit",
+        "cc0",
+        "gltf",
+        "game-ready"
       ],
       "formats": [
-        "hdr"
+        "glb"
       ],
       "engines": [
-        "engine-neutral"
+        "engine-neutral",
+        "threejs",
+        "godot",
+        "unity",
+        "unreal"
       ],
       "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/sunset_jhbcentral",
-        "author": "Greg Zaal, Dimitrios Savva",
+        "name": "KayKit",
+        "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+        "author": "Kay Lousberg",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -36,39 +44,519 @@
         "redistributionVerified": true,
         "attributionRequired": false,
         "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+        "notes": "Official KayKit repository includes CC0 1.0 licence evidence; source repository and commit are recorded in the asset manifest."
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-sunset-jhbcentral",
-        "totalSizeBytes": 1573705
+        "path": "assets/3d/characters/kaykit-adventurers-barbarian",
+        "totalSizeBytes": 1834608
       },
       "files": [
         {
-          "path": "assets/vfx/vfx/polyhaven-sunset-jhbcentral/sunset_jhbcentral_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1573705,
-          "sha256": "39a9c6b391e9bda935501eb5abbe200c38959f054902050ca198d82e9f20b65b"
+          "path": "assets/3d/characters/kaykit-adventurers-barbarian/model.glb",
+          "format": "glb",
+          "sizeBytes": 1834608,
+          "sha256": "430d0cca1599db0e01a2331bfa69f4f96e8e710fc2c2a4b36912c43063194dc2"
         }
       ],
       "technical": {
         "fileCount": 1,
-        "polyhavenSourceAssetId": "sunset_jhbcentral",
-        "selectedResolution": "1k preferred, 2k fallback"
+        "animationCount": 76,
+        "textureResolution": 1024,
+        "rigged": true,
+        "optimisationValidated": true
       },
       "dependencies": [],
-      "preview": "previews/polyhaven-sunset-jhbcentral.webp",
+      "preview": "previews/kaykit-adventurers-barbarian.webp",
       "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
+        "Verified official CC0 licence evidence",
+        "Verified original model Git blob SHA before optimisation",
+        "Optimised textures and geometry without changing protected rig/animation structure",
+        "Validated final GLB and recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "kaykit-adventurers-knight",
+      "name": "KayKit Knight",
+      "description": "Stylised low-poly humanoid characters with rigs, animation support and accessories. Official KayKit rigged character with 76 embedded animation entries. Optimised GLB with 1024px texture ceiling.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "character",
+        "humanoid",
+        "rigged",
+        "animated",
+        "low-poly",
+        "glb",
+        "adventurer",
+        "npc",
+        "kaykit",
+        "cc0",
+        "gltf",
+        "game-ready"
+      ],
+      "formats": [
+        "glb"
+      ],
+      "engines": [
+        "engine-neutral",
+        "threejs",
+        "godot",
+        "unity",
+        "unreal"
+      ],
+      "source": {
+        "name": "KayKit",
+        "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+        "author": "Kay Lousberg",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Official KayKit repository includes CC0 1.0 licence evidence; source repository and commit are recorded in the asset manifest."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/characters/kaykit-adventurers-knight",
+        "totalSizeBytes": 1849616
+      },
+      "files": [
+        {
+          "path": "assets/3d/characters/kaykit-adventurers-knight/model.glb",
+          "format": "glb",
+          "sizeBytes": 1849616,
+          "sha256": "6c9f47a69379506fdf4d64a4cec422a7340a01352e0d449281a61128e551b708"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "animationCount": 76,
+        "textureResolution": 1024,
+        "rigged": true,
+        "optimisationValidated": true
+      },
+      "dependencies": [],
+      "preview": "previews/kaykit-adventurers-knight.webp",
+      "changes": [
+        "Verified official CC0 licence evidence",
+        "Verified original model Git blob SHA before optimisation",
+        "Optimised textures and geometry without changing protected rig/animation structure",
+        "Validated final GLB and recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "kaykit-adventurers-mage",
+      "name": "KayKit Mage",
+      "description": "Stylised low-poly humanoid characters with rigs, animation support and accessories. Official KayKit rigged character with 76 embedded animation entries. Optimised GLB with 1024px texture ceiling.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "character",
+        "humanoid",
+        "rigged",
+        "animated",
+        "low-poly",
+        "glb",
+        "adventurer",
+        "npc",
+        "kaykit",
+        "cc0",
+        "gltf",
+        "game-ready"
+      ],
+      "formats": [
+        "glb"
+      ],
+      "engines": [
+        "engine-neutral",
+        "threejs",
+        "godot",
+        "unity",
+        "unreal"
+      ],
+      "source": {
+        "name": "KayKit",
+        "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+        "author": "Kay Lousberg",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Official KayKit repository includes CC0 1.0 licence evidence; source repository and commit are recorded in the asset manifest."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/characters/kaykit-adventurers-mage",
+        "totalSizeBytes": 1828684
+      },
+      "files": [
+        {
+          "path": "assets/3d/characters/kaykit-adventurers-mage/model.glb",
+          "format": "glb",
+          "sizeBytes": 1828684,
+          "sha256": "0cf66b47608092ec12dd61fbdbe0ed4978e1172f316a45cf3c2788ec681bfec2"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "animationCount": 76,
+        "textureResolution": 1024,
+        "rigged": true,
+        "optimisationValidated": true
+      },
+      "dependencies": [],
+      "preview": "previews/kaykit-adventurers-mage.webp",
+      "changes": [
+        "Verified official CC0 licence evidence",
+        "Verified original model Git blob SHA before optimisation",
+        "Optimised textures and geometry without changing protected rig/animation structure",
+        "Validated final GLB and recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "kaykit-adventurers-rogue",
+      "name": "KayKit Rogue",
+      "description": "Stylised low-poly humanoid characters with rigs, animation support and accessories. Official KayKit rigged character with 76 embedded animation entries. Optimised GLB with 1024px texture ceiling.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "character",
+        "humanoid",
+        "rigged",
+        "animated",
+        "low-poly",
+        "glb",
+        "adventurer",
+        "npc",
+        "kaykit",
+        "cc0",
+        "gltf",
+        "game-ready"
+      ],
+      "formats": [
+        "glb"
+      ],
+      "engines": [
+        "engine-neutral",
+        "threejs",
+        "godot",
+        "unity",
+        "unreal"
+      ],
+      "source": {
+        "name": "KayKit",
+        "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+        "author": "Kay Lousberg",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Official KayKit repository includes CC0 1.0 licence evidence; source repository and commit are recorded in the asset manifest."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/characters/kaykit-adventurers-rogue",
+        "totalSizeBytes": 1832700
+      },
+      "files": [
+        {
+          "path": "assets/3d/characters/kaykit-adventurers-rogue/model.glb",
+          "format": "glb",
+          "sizeBytes": 1832700,
+          "sha256": "e731baeaedad9308671a55a37a9870885ec7295612d6e9e85618a1bf607ddf6a"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "animationCount": 76,
+        "textureResolution": 1024,
+        "rigged": true,
+        "optimisationValidated": true
+      },
+      "dependencies": [],
+      "preview": "previews/kaykit-adventurers-rogue.webp",
+      "changes": [
+        "Verified official CC0 licence evidence",
+        "Verified original model Git blob SHA before optimisation",
+        "Optimised textures and geometry without changing protected rig/animation structure",
+        "Validated final GLB and recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "kenney-1-bit-pack",
+      "name": "Kenney — 1-Bit Pack (curated 2D subset)",
+      "description": "A high-contrast 1-bit pixel-art starter pack with fantasy, interior, platformer and urban sample scenes plus colored and monochrome tilesheets.",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "1-bit",
+        "roguelike",
+        "rpg",
+        "platformer",
+        "tiles",
+        "tilemap",
+        "monochrome",
+        "fantasy",
+        "urban"
+      ],
+      "formats": [
+        "png",
+        "txt"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Kenney",
+        "url": "https://kenney.nl/assets/1-bit-pack",
+        "author": "Kenney",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Source archive size: 657579 bytes. Included licence/readme files: License.txt Publisher rights source: Kenney's official 1-Bit Pack page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/2d/environments/kenney-1-bit-pack",
+        "totalSizeBytes": 594619
+      },
+      "files": [
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Preview.png",
+          "format": "png",
+          "sizeBytes": 99808,
+          "sha256": "54fb9d7ccc07e0451f5734c9df1fe052a6ab0272bad2ba33ff3c350866b2b9cd"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_fantasy.png",
+          "format": "png",
+          "sizeBytes": 129343,
+          "sha256": "974528ba1ff2b939f94943f1e06fbce5d3d0aeb39ffac944264c85344f41ac70"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_interior.png",
+          "format": "png",
+          "sizeBytes": 58609,
+          "sha256": "e057e68d2c411b89fcb36287e0c9a0cd4843869b0ab79a1c2dcbe2f62aa073ee"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_platformer.png",
+          "format": "png",
+          "sizeBytes": 15489,
+          "sha256": "671ab1ddf98f783f8dc3252ff3ebf6a82d21c288608d69dcb11828832b636128"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_urban.png",
+          "format": "png",
+          "sizeBytes": 145462,
+          "sha256": "bd6aa308061a4ca304399796aaea2022d12a60418984884d56a4121cac6cba4c"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Tilemap/tileset_legacy.png",
+          "format": "png",
+          "sizeBytes": 26124,
+          "sha256": "d55ccfd9b71be7e80dd4b392fe8079bfe622e674303748e9c0065b2fe1278e63"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored-transparent.png",
+          "format": "png",
+          "sizeBytes": 25199,
+          "sha256": "532cf2ec79419cfabc6a757611737bcba43e24aed61d810aa6dda7ce69307b9b"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored-transparent_packed.png",
+          "format": "png",
+          "sizeBytes": 23516,
+          "sha256": "801243b8b35bcfde727bd52447bcae5c2abf36b0ae2f3ac7ee54f91791575e74"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored.png",
+          "format": "png",
+          "sizeBytes": 27443,
+          "sha256": "06f133b865280f0aaa942f963025a85a388c5278ee6be924f2259541cf6abfe7"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored_packed.png",
+          "format": "png",
+          "sizeBytes": 23606,
+          "sha256": "a170748de557329ed875a88490461e216c12b32e1dc34d41d16ad4803d9c5956"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/monochrome-transparent.png",
+          "format": "png",
+          "sizeBytes": 19451,
+          "sha256": "888b96cef0777ce03e9a9f3eb2c7afc02b2eed9c8f4e9e36e9871f8b624d2d00"
+        },
+        {
+          "path": "assets/2d/environments/kenney-1-bit-pack/License.txt",
+          "format": "txt",
+          "sizeBytes": 569,
+          "sha256": "d861f208cd550a54e6e59be553ef6ac93a84f4a2966d0371d21331b70e54f33d"
+        }
+      ],
+      "technical": {
+        "fileCount": 12,
+        "sourceArchiveSha256": "129a0e74e1dc9091a769d5118be5c88780484c7a3771ee33ac9ef0df02583a9a",
+        "downloadMirror": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/1-bit-pack.zip"
+      },
+      "dependencies": [],
+      "preview": "assets/2d/environments/kenney-1-bit-pack/Preview.png",
+      "changes": [
+        "Filtered supported files",
+        "Excluded files above the 2 MB per-file limit",
         "Recorded SHA-256 checksums"
       ]
     },
     {
-      "id": "polyhaven-kloofendal-48d-partly-cloudy-puresky",
-      "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
-      "description": "Free 16K unclipped HDRI - midday partly-cloudy pure sky with bright sun, high-contrast natural light and crisp clouds for realistic outdoor lighting.",
+      "id": "kenney-tiny-town",
+      "name": "Kenney — Tiny Town (curated 2D subset)",
+      "description": "A compact 16×16 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset.",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "rpg",
+        "roguelike",
+        "town",
+        "tiles",
+        "buildings",
+        "environment"
+      ],
+      "formats": [
+        "png",
+        "txt"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Kenney",
+        "url": "https://kenney.nl/assets/tiny-town",
+        "author": "Kenney",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Source archive size: 182243 bytes. Included licence/readme files: License.txt. Publisher rights source: Kenney's official Tiny Town page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/2d/environments/kenney-tiny-town",
+        "totalSizeBytes": 141913
+      },
+      "files": [
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Preview.png",
+          "format": "png",
+          "sizeBytes": 17645,
+          "sha256": "9a6a773a4e39bc2082b85f0778d8a106f644233b2b3612c5c2a6fd6e4ce2106b"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Sample.png",
+          "format": "png",
+          "sizeBytes": 112122,
+          "sha256": "cb909e46bf51deb2906eeeb14b323aa42e861a738a734f449dc460ad682e4ccc"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tilemap/tilemap.png",
+          "format": "png",
+          "sizeBytes": 5392,
+          "sha256": "b9e9fb80b95d0b90b52f12d914f000cf16f8b22c1faa815aa94500abfa57bc50"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tilemap/tilemap_packed.png",
+          "format": "png",
+          "sizeBytes": 5042,
+          "sha256": "3a54d99ecde790d4fdea207a3644cf130fc56fa838f1beb1507c185a95b8e902"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0000.png",
+          "format": "png",
+          "sizeBytes": 99,
+          "sha256": "d4c692ef80ee97b3395b885ae07020d42a106683ff3650df240f8e972bd5a041"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0001.png",
+          "format": "png",
+          "sizeBytes": 144,
+          "sha256": "cf3b3df8669e621af90944fb3155b15f13adf203dda464e6149d7318f3660713"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0002.png",
+          "format": "png",
+          "sizeBytes": 174,
+          "sha256": "ea524c6974ad6203f46a3e68a360883d0d53dbbdaa237f6cd81ac6fd5be6ea7c"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0003.png",
+          "format": "png",
+          "sizeBytes": 176,
+          "sha256": "05ae1d16efd39ec9ec7315d8dba74f3aa85d4a75780f768cbca584dc96e1d2f2"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0004.png",
+          "format": "png",
+          "sizeBytes": 175,
+          "sha256": "5de3dff614fb984dedcbfb7551d13a984f66d5a0a835df3048b51bc7cfddba57"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0005.png",
+          "format": "png",
+          "sizeBytes": 197,
+          "sha256": "5c09569d7e0351146e194d9beb7b573e0869978334cc9e093a57dea8705e81da"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0006.png",
+          "format": "png",
+          "sizeBytes": 180,
+          "sha256": "d8046421ac4db5a824d642d26e9fc6532f1b3aa52033f569f7e56e0885b2776d"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/License.txt",
+          "format": "txt",
+          "sizeBytes": 567,
+          "sha256": "c483c167cc3bdfe17c15f957ff847d409f64d81b410b28783636cf3b2b7814c5"
+        }
+      ],
+      "technical": {
+        "fileCount": 12,
+        "sourceArchiveSha256": "9768692dccff1d706408a5aedd6ca4f6cd1409506cbc84cb2f862919764be977",
+        "downloadMirror": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/tiny-town.zip"
+      },
+      "dependencies": [],
+      "preview": "assets/2d/environments/kenney-tiny-town/Preview.png",
+      "changes": [
+        "Selected a curated 12-file subset from a checksum-pinned Kenney archive",
+        "Preserved the included CC0 licence file",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-autumn-field-puresky",
+      "name": "Autumn Field (Pure Sky)",
+      "description": "Free 16K HDRI, unclipped: clear pure-blue sky with strong morning sun, high-contrast cool tones, crisp shadows and soft reflections over a calm horizon.",
       "mediaType": "vfx",
       "category": "vfx",
       "tags": [
@@ -82,8 +570,8 @@
       ],
       "source": {
         "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
-        "author": "Greg Zaal, Jarod Guest",
+        "url": "https://polyhaven.com/a/autumn_field_puresky",
+        "author": "Jarod Guest, Sergej Majboroda",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -96,24 +584,80 @@
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-kloofendal-48d-partly-cloudy-puresky",
-        "totalSizeBytes": 1435119
+        "path": "assets/vfx/vfx/polyhaven-autumn-field-puresky",
+        "totalSizeBytes": 1092974
       },
       "files": [
         {
-          "path": "assets/vfx/vfx/polyhaven-kloofendal-48d-partly-cloudy-puresky/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+          "path": "assets/vfx/vfx/polyhaven-autumn-field-puresky/autumn_field_puresky_1k.hdr",
           "format": "hdr",
-          "sizeBytes": 1435119,
-          "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798"
+          "sizeBytes": 1092974,
+          "sha256": "e60470d3a0f219585df1d74c393b472361c5400a7ff8d071ebe6eca29b7fe2b0"
         }
       ],
       "technical": {
         "fileCount": 1,
-        "polyhavenSourceAssetId": "kloofendal_48d_partly_cloudy_puresky",
+        "polyhavenSourceAssetId": "autumn_field_puresky",
         "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "previews/polyhaven-kloofendal-48d-partly-cloudy-puresky.webp",
+      "preview": "previews/polyhaven-autumn-field-puresky.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-belfast-sunset-puresky",
+      "name": "Belfast Sunset (Pure Sky)",
+      "description": "Free 24K unclipped HDRI showing a low-contrast, partly cloudy sunset over calm water, with a warm golden horizon and soft violet-blue light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "pure skies"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/belfast_sunset_puresky",
+        "author": "Greg Zaal, Dimitrios Savva, Jarod Guest",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-belfast-sunset-puresky",
+        "totalSizeBytes": 1190247
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-belfast-sunset-puresky/belfast_sunset_puresky_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1190247,
+          "sha256": "cec532d8dd382bcdca98d7010fa951a782f3295f98e8bd72ee453be8d0a64e98"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "belfast_sunset_puresky",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-belfast-sunset-puresky.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
@@ -180,1427 +724,6 @@
       },
       "dependencies": [],
       "preview": "previews/polyhaven-brown-photostudio-02.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-moonless-golf",
-      "name": "Moonless Golf",
-      "description": "Free 16K unclipped HDRI of a moonless golf field, clear starry sky with the Milky Way, dim natural starlight with warm clubhouse lamps and medium-contrast night lighting.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "grass",
-        "golf",
-        "stars",
-        "milky way",
-        "field"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/moonless_golf",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-moonless-golf",
-        "totalSizeBytes": 1672754
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-moonless-golf/moonless_golf_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1672754,
-          "sha256": "4f597078024bd81429431e872d466d8808653ad62a8bc8c61d8052af7466c3aa"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "moonless_golf",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-moonless-golf.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-lilienstein",
-      "name": "Lilienstein",
-      "description": "Free 19K unclipped HDRI of a sunlit meadow at sunset: soft warm sun, partly cloudy sky, medium-contrast natural light with long shadows and forest.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "sun",
-        "grass",
-        "field",
-        "forest",
-        "meadow"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/lilienstein",
-        "author": "Andreas Mischok",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-lilienstein",
-        "totalSizeBytes": 1726218
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-lilienstein/lilienstein_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1726218,
-          "sha256": "07edff9b407e97cd380e5b7aa4b22675d65305693a67379f28ad893634e45b05"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "lilienstein",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-lilienstein.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-studio-small-09",
-      "name": "Studio Small 09",
-      "description": "Unclipped, free 16K HDRI: small studio with large octaboxes casting soft directional artificial light on a white infinity cyc; medium contrast, neutral tones.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "umbrella",
-        "softbox",
-        "infinity",
-        "lamp",
-        "studio",
-        "photo"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/studio_small_09",
-        "author": "Sergej Majboroda",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-studio-small-09",
-        "totalSizeBytes": 1615248
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-studio-small-09/studio_small_09_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1615248,
-          "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "studio_small_09",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-studio-small-09.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-dikhololo-night",
-      "name": "Dikhololo Night",
-      "description": "Free 24K unclipped HDRI of a clear, low-contrast safari night - soft natural starlight and Milky Way with subtle horizon glow, trees, grass and a road.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "bush",
-        "grass",
-        "road",
-        "safari",
-        "tree",
-        "veld",
-        "milky way",
-        "stars",
-        "astronomy"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/dikhololo_night",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-dikhololo-night",
-        "totalSizeBytes": 1745132
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-dikhololo-night/dikhololo_night_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1745132,
-          "sha256": "6861489f983cdc0c22435b781a3487171bd25f25f9cc52c46ac402d48e08249e"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "dikhololo_night",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-dikhololo-night.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-satara-night",
-      "name": "Satara Night",
-      "description": "Free 16K unclipped HDRI: clear, starry night with the Milky Way and bright village lamps, high-contrast warm highlights and silhouetted trees and huts.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "stars",
-        "tree",
-        "lamp",
-        "milky way",
-        "galaxy",
-        "hut"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/satara_night",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-satara-night",
-        "totalSizeBytes": 1873456
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-satara-night/satara_night_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1873456,
-          "sha256": "a9d162774e33b07b5af2079f8a1b35f08b689591b59af86ea6e3959072d7ae78"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "satara_night",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-satara-night.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-the-sky-is-on-fire",
-      "name": "The Sky Is On Fire",
-      "description": "Free 16K HDRI, unclipped - twilight seaside promenade with a fiery sunset, partly cloudy skies, warm reflections on ocean waves and mid-contrast natural light.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "twilight",
-        "rail",
-        "promenade",
-        "path",
-        "ocean",
-        "wave",
-        "backplates"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/the_sky_is_on_fire",
-        "author": "Greg Zaal, Rico Cilliers",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-the-sky-is-on-fire",
-        "totalSizeBytes": 1526564
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-the-sky-is-on-fire/the_sky_is_on_fire_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1526564,
-          "sha256": "27504c5dd20ffc8490537b152860b80ec9c2bf2832ab28ebd2b6e9f475627411"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "the_sky_is_on_fire",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-the-sky-is-on-fire.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-studio-small-08",
-      "name": "Studio Small 08",
-      "description": "Free 16K HDRI, unclipped, soft, low-contrast indoor studio lighting with large softboxes and octabox highlights, neutral tone and even wraparound illumination.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "umbrella",
-        "softbox",
-        "infinity",
-        "lamp",
-        "studio",
-        "photo"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/studio_small_08",
-        "author": "Sergej Majboroda",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-studio-small-08",
-        "totalSizeBytes": 1508872
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-studio-small-08/studio_small_08_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1508872,
-          "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "studio_small_08",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-studio-small-08.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-kloppenheim-02",
-      "name": "Kloppenheim 02",
-      "description": "Free, unclipped 24K HDRI of a clear, high-contrast night sky over a grassy plain - bright moon halo, dense stars and faint galaxy with cool natural moonlight.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "dark",
-        "stars",
-        "moon",
-        "galaxy"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/kloppenheim_02",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-kloppenheim-02",
-        "totalSizeBytes": 1740414
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-kloppenheim-02/kloppenheim_02_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1740414,
-          "sha256": "04d23c6b243742b5046310b29211aec671d7a0570f3596e1a6b43e614c9acadf"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "kloppenheim_02",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-kloppenheim-02.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-studio-small-03",
-      "name": "Studio Small 03",
-      "description": "Free 16K unclipped HDRI. Small indoor studio with bright umbrella softbox and ceiling lamp, high-contrast artificial lighting, crisp white floor and deep blacks",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "lamp",
-        "studio",
-        "photo",
-        "umbrella"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/studio_small_03",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-studio-small-03",
-        "totalSizeBytes": 1686299
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-studio-small-03/studio_small_03_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1686299,
-          "sha256": "30933d55e45f0795daf49f3cbefbe0e5ebcb821ee04fb0a2818c02ffc3938817"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "studio_small_03",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-studio-small-03.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-spruit-sunrise",
-      "name": "Spruit Sunrise",
-      "description": "Free 16K unclipped HDRI of a warm golden sunrise with low morning mist over a grassy field, crisp high-contrast light, clear blue sky and distant power lines.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "tree",
-        "sun",
-        "grass",
-        "path",
-        "field",
-        "park",
-        "mist",
-        "power line"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/spruit_sunrise",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-spruit-sunrise",
-        "totalSizeBytes": 1500948
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-spruit-sunrise/spruit_sunrise_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1500948,
-          "sha256": "38199a31e945906f6778431e989256a92d9d78b0cfc0f902accad9f5244bf50f"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "spruit_sunrise",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-spruit-sunrise.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-satara-night-no-lamps",
-      "name": "Satara Night (No Lamps)",
-      "description": "Unclipped, free 16K HDRI: low-contrast clear night with the Milky Way and stars above silhouetted trees. Edited version with street lamps removed.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "stars",
-        "tree",
-        "milky way",
-        "galaxy"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/satara_night_no_lamps",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps",
-        "totalSizeBytes": 1859650
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps/satara_night_no_lamps_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1859650,
-          "sha256": "2184494e4ac9b2ff94ad0f02fb1d26bcee356658f9693b56507b8335db546064"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "satara_night_no_lamps",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-satara-night-no-lamps.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-canary-wharf",
-      "name": "Canary Wharf",
-      "description": "Unclipped, free 16K HDRI of Canary Wharf - overcast morning, soft natural light, low-contrast partly cloudy sky, cool urban reflections and gentle shadows.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "europe",
-        "london",
-        "architecture",
-        "city",
-        "building",
-        "railing",
-        "concrete",
-        "street"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/canary_wharf",
-        "author": "Andreas Mischok",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-canary-wharf",
-        "totalSizeBytes": 1658405
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-canary-wharf/canary_wharf_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1658405,
-          "sha256": "4fe003f4e548a66d80dc40623976d5d1f85453ffa94c28179375676eba6e7326"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "canary_wharf",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-canary-wharf.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-meadow-2",
-      "name": "Meadow 2",
-      "description": "Free 16K unclipped HDRI: bright, high-contrast morning/afternoon meadow clearing with clear blue sky, direct sun, scattered clouds and warm natural light.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "grass",
-        "tree",
-        "sun",
-        "clearing",
-        "path",
-        "park",
-        "backplates"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/meadow_2",
-        "author": "Sergej Majboroda",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-meadow-2",
-        "totalSizeBytes": 1552993
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-meadow-2/meadow_2_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1552993,
-          "sha256": "8601506df47f06cd52a3a4f3a14663d463d6ac924c986f15737bcc2a3840480c"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "meadow_2",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-meadow-2.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-kloppenheim-06-puresky",
-      "name": "Kloppenheim 06 (Pure Sky)",
-      "description": "Free 24K unclipped HDRI. Soft, low-contrast sunrise with warm sun rays breaking through scattered clouds, cool blue ambient light.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "pure skies"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/kloppenheim_06_puresky",
-        "author": "Greg Zaal, Jarod Guest",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-kloppenheim-06-puresky",
-        "totalSizeBytes": 1173154
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-kloppenheim-06-puresky/kloppenheim_06_puresky_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1173154,
-          "sha256": "206c67e3a1b992282821cf06662bdd69bbb4915c1c4444a66338a40d6a7d4e34"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "kloppenheim_06_puresky",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-kloppenheim-06-puresky.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-wide-street-01",
-      "name": "Wide Street 01",
-      "description": "Free, unclipped 16K HDRI of a sunlit wide city avenue at midday - clear sky, strong directional sunlight, high contrast and neutral asphalt tones.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "sun",
-        "road",
-        "street",
-        "asphalt",
-        "city",
-        "backplates"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/wide_street_01",
-        "author": "Sergej Majboroda",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-wide-street-01",
-        "totalSizeBytes": 1474393
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-wide-street-01/wide_street_01_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1474393,
-          "sha256": "7f1d096001e9d206a7ad03666049af5c5705ba800337eb2bd35c1a31e3625d36"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "wide_street_01",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-wide-street-01.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-shanghai-bund",
-      "name": "Shanghai Bund",
-      "description": "Free 16K HDRI (unclipped) capturing Shanghai Bund at night: high-contrast neon skyline, warm promenade lighting, partly cloudy sky and vivid river reflections.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "skyscraper",
-        "skyline",
-        "china",
-        "neon",
-        "promenade",
-        "building",
-        "architecture",
-        "street",
-        "city",
-        "square",
-        "balcony",
-        "shanghai"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/shanghai_bund",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-shanghai-bund",
-        "totalSizeBytes": 1640377
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-shanghai-bund/shanghai_bund_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1640377,
-          "sha256": "77276a6b67cbf09611efc46e55871eead34e1fc6fa107db412207b91cf74697e"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "shanghai_bund",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-shanghai-bund.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-kiara-1-dawn",
-      "name": "Kiara 1 Dawn",
-      "description": "Free 16K unclipped HDRI of a rocky mountain valley at dawn, soft pastel sunrise glow, partly cloudy sky, medium-contrast natural light with cool violet tones.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "mountain",
-        "valley",
-        "rock",
-        "backplates"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/kiara_1_dawn",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-kiara-1-dawn",
-        "totalSizeBytes": 1475077
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-kiara-1-dawn/kiara_1_dawn_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1475077,
-          "sha256": "ee70fb8c8fb3e34566802191d83b299e179ecc392b97639e6c750f66e161c8e2"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "kiara_1_dawn",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-kiara-1-dawn.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-je-gray-02",
-      "name": "J&E Gray 02",
-      "description": "Free 24K unclipped HDRI of a sunlit pine forest with long morning shadows, bright sun flare and high-contrast natural light across grassy terrain.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "forest",
-        "grass",
-        "pine",
-        "sun"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/je_gray_02",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-je-gray-02",
-        "totalSizeBytes": 1857839
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-je-gray-02/je_gray_02_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1857839,
-          "sha256": "094fe84f580bfd947903470b948fe562658f54f9e11ad3d94c1f248231d87118"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "je_gray_02",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-je-gray-02.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-belfast-sunset-puresky",
-      "name": "Belfast Sunset (Pure Sky)",
-      "description": "Free 24K unclipped HDRI showing a low-contrast, partly cloudy sunset over calm water, with a warm golden horizon and soft violet-blue light.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "pure skies"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/belfast_sunset_puresky",
-        "author": "Greg Zaal, Dimitrios Savva, Jarod Guest",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-belfast-sunset-puresky",
-        "totalSizeBytes": 1190247
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-belfast-sunset-puresky/belfast_sunset_puresky_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1190247,
-          "sha256": "cec532d8dd382bcdca98d7010fa951a782f3295f98e8bd72ee453be8d0a64e98"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "belfast_sunset_puresky",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-belfast-sunset-puresky.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-autumn-field-puresky",
-      "name": "Autumn Field (Pure Sky)",
-      "description": "Free 16K HDRI, unclipped: clear pure-blue sky with strong morning sun, high-contrast cool tones, crisp shadows and soft reflections over a calm horizon.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "pure skies"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/autumn_field_puresky",
-        "author": "Jarod Guest, Sergej Majboroda",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-autumn-field-puresky",
-        "totalSizeBytes": 1092974
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-autumn-field-puresky/autumn_field_puresky_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1092974,
-          "sha256": "e60470d3a0f219585df1d74c393b472361c5400a7ff8d071ebe6eca29b7fe2b0"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "autumn_field_puresky",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-autumn-field-puresky.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-venice-sunset",
-      "name": "Venice Sunset",
-      "description": "Free, unclipped 16K HDRI of a clear Venice sunset - warm golden horizon, soft natural light, medium contrast, calm water reflections and stone quay.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "sun",
-        "europe",
-        "architecture",
-        "building",
-        "street",
-        "town",
-        "ocean",
-        "river",
-        "cobblestone"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/venice_sunset",
-        "author": "Greg Zaal",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-venice-sunset",
-        "totalSizeBytes": 1440400
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-venice-sunset/venice_sunset_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1440400,
-          "sha256": "92fe2b29b1957828fb8925a57633540bbba5bf380d9285ed553443e834249352"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "venice_sunset",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-venice-sunset.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-overcast-soil-puresky",
-      "name": "Overcast Soil (Pure Sky)",
-      "description": "Free 16K unclipped HDRI: soft, low-contrast overcast sky with diffused natural morning/afternoon light and a subtle warm horizon glow, calm moody lighting.",
-      "mediaType": "vfx",
-      "category": "vfx",
-      "tags": [
-        "pure skies"
-      ],
-      "formats": [
-        "hdr"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/overcast_soil_puresky",
-        "author": "Jarod Guest, Sergej Majboroda",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/vfx/vfx/polyhaven-overcast-soil-puresky",
-        "totalSizeBytes": 1195816
-      },
-      "files": [
-        {
-          "path": "assets/vfx/vfx/polyhaven-overcast-soil-puresky/overcast_soil_puresky_1k.hdr",
-          "format": "hdr",
-          "sizeBytes": 1195816,
-          "sha256": "2dbbbbb1323a8e8989db2e8306bd13099b215539e5adba41b85738a250a7904e"
-        }
-      ],
-      "technical": {
-        "fileCount": 1,
-        "polyhavenSourceAssetId": "overcast_soil_puresky",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-overcast-soil-puresky.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-grass-medium-01",
-      "name": "Grass Medium 01",
-      "description": "Free 8K grass model: dense medium tuft with varied green blades, natural meadow tones and wispy outer fronds for realistic ground cover. Geometry nodes scatter system.",
-      "mediaType": "3d",
-      "category": "props",
-      "tags": [
-        "plant",
-        "grass",
-        "nature",
-        "green",
-        "shrub",
-        "outdoor",
-        "field",
-        "meadow",
-        "natural",
-        "foliage",
-        "small",
-        "botany"
-      ],
-      "formats": [
-        "bin",
-        "gltf",
-        "jpg"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/grass_medium_01",
-        "author": "Rob Tuytel, Rico Cilliers",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/3d/props/polyhaven-grass-medium-01",
-        "totalSizeBytes": 3065099
-      },
-      "files": [
-        {
-          "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01_1k.gltf",
-          "format": "gltf",
-          "sizeBytes": 27110,
-          "sha256": "3e5e2a314c94e16de54fd7c28e41709731fbd2b1613ab539f1544f622ddb6a85"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 956166,
-          "sha256": "cae298d3d1d7ff7c7e210ad8ac772b96706e356f9315a6b04fde373ce01ccf1e"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 395673,
-          "sha256": "71495bd6a11fddcab0aaff38246fea1a7b802a705483f1c7cbca53955daa8050"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_arm_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 679518,
-          "sha256": "9a3a30f72bc02f4398967c5b08f2d20cce30bd423a2613b42a727034296fa3ae"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01.bin",
-          "format": "bin",
-          "sizeBytes": 1006632,
-          "sha256": "f4587cabdb96a2e96d8be644923dc954a248edfaaa717a0ff224cacb898bee1f"
-        }
-      ],
-      "technical": {
-        "fileCount": 5,
-        "polyhavenSourceAssetId": "grass_medium_01",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-grass-medium-01.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
@@ -1737,33 +860,31 @@
       ]
     },
     {
-      "id": "polyhaven-potted-plant-02",
-      "name": "Potted Plant 02",
-      "description": "Free 8K model. Realistic terracotta pot with weathered rim, textured soil, and variegated green, heart-shaped leaves with pronounced veins.",
-      "mediaType": "3d",
-      "category": "props",
+      "id": "polyhaven-canary-wharf",
+      "name": "Canary Wharf",
+      "description": "Unclipped, free 16K HDRI of Canary Wharf - overcast morning, soft natural light, low-contrast partly cloudy sky, cool urban reflections and gentle shadows.",
+      "mediaType": "vfx",
+      "category": "vfx",
       "tags": [
-        "potplant",
-        "plant",
-        "pot",
-        "vase",
-        "medium",
-        "leaf",
-        "green",
-        "terracotta"
+        "europe",
+        "london",
+        "architecture",
+        "city",
+        "building",
+        "railing",
+        "concrete",
+        "street"
       ],
       "formats": [
-        "bin",
-        "gltf",
-        "jpg"
+        "hdr"
       ],
       "engines": [
         "engine-neutral"
       ],
       "source": {
         "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/potted_plant_02",
-        "author": "Rico Cilliers",
+        "url": "https://polyhaven.com/a/canary_wharf",
+        "author": "Andreas Mischok",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -1776,66 +897,277 @@
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/3d/props/polyhaven-potted-plant-02",
-        "totalSizeBytes": 2634698
+        "path": "assets/vfx/vfx/polyhaven-canary-wharf",
+        "totalSizeBytes": 1658405
       },
       "files": [
         {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/potted_plant_02_1k.gltf",
-          "format": "gltf",
-          "sizeBytes": 6653,
-          "sha256": "c533dcce0d1aa4379eb7db04601a04983f8df2422b28578de922655a416e64a9"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 167700,
-          "sha256": "3643dce6e6c0a9f40129bd837ec1a11802e8f43ea43cb29e58219d82e0ac632b"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/potted_plant_02.bin",
-          "format": "bin",
-          "sizeBytes": 1852244,
-          "sha256": "9c9812482c78a59789ed32fa842b4cbd9365e09c900c31ebb998e5efe627fe97"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_rough_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 114886,
-          "sha256": "4e92ad8ee0f098050785d9a025e2c5a7d55bc7a7f7e1916cc7627fc7824a938f"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_rough_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 102396,
-          "sha256": "ac8959f70c0e91e77f3cd6fd3f73578b8aed64ac6c33fc34ac027a4e88276960"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 155244,
-          "sha256": "684949bf24821d7e951d46915366b5a388d2e4ccaaa9d5284e718c83604705e9"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 127232,
-          "sha256": "e0fe090ff7a511729c9bbe59df7288b400430fdab178529443dec75e0f06007d"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 108343,
-          "sha256": "981a68721c8b7b9ac26b96d0210334599d5e8f529362f505082c071a0a58e86c"
+          "path": "assets/vfx/vfx/polyhaven-canary-wharf/canary_wharf_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1658405,
+          "sha256": "4fe003f4e548a66d80dc40623976d5d1f85453ffa94c28179375676eba6e7326"
         }
       ],
       "technical": {
-        "fileCount": 8,
-        "polyhavenSourceAssetId": "potted_plant_02",
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "canary_wharf",
         "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "previews/polyhaven-potted-plant-02.webp",
+      "preview": "previews/polyhaven-canary-wharf.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-celandine-01",
+      "name": "Celandine 01",
+      "description": "Free 8K model: dense celandine groundcover with glossy heart-shaped green leaves and scattered small yellow flowers, detailed natural meadow foliage. Geometry nodes scatter system.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "field",
+        "nature",
+        "green",
+        "shrub",
+        "plant",
+        "outdoor",
+        "leaf",
+        "botany",
+        "leaves",
+        "meadow",
+        "floral",
+        "flower",
+        "small",
+        "natural",
+        "celandine"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/celandine_01",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-celandine-01",
+        "totalSizeBytes": 1525568
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/celandine_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 8770,
+          "sha256": "ae54536f79b426e69c33449b75a89b86fb127f91342445c26cc4142c5f4220d5"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 410515,
+          "sha256": "060fc4533ce82b9f9c9e86362920ba1a1934ba5a670bdd77aa803622ceec34ff"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 398468,
+          "sha256": "d21558d8d101fd6601d620018f9efd2878b559666099aac3ab05df17da833b5f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 382047,
+          "sha256": "c04ac3ed56abfbb5193d59016c5b680ca3e53130518084e69c805f2edc1ad6e7"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/celandine_01.bin",
+          "format": "bin",
+          "sizeBytes": 325768,
+          "sha256": "7d2c6d2cc44da3a0c08e0fea725af42becdcbb06635d968f42892a1a3dfae7d6"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "celandine_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-celandine-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-dikhololo-night",
+      "name": "Dikhololo Night",
+      "description": "Free 24K unclipped HDRI of a clear, low-contrast safari night - soft natural starlight and Milky Way with subtle horizon glow, trees, grass and a road.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "bush",
+        "grass",
+        "road",
+        "safari",
+        "tree",
+        "veld",
+        "milky way",
+        "stars",
+        "astronomy"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/dikhololo_night",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-dikhololo-night",
+        "totalSizeBytes": 1745132
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-dikhololo-night/dikhololo_night_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1745132,
+          "sha256": "6861489f983cdc0c22435b781a3487171bd25f25f9cc52c46ac402d48e08249e"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "dikhololo_night",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-dikhololo-night.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-fern-02",
+      "name": "Fern 02",
+      "description": "Free 8K model of four realistic fern clumps featuring detailed serrated fronds, varied silhouettes and rich dappled green foliage.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "plant",
+        "fern",
+        "foliage",
+        "jungle",
+        "shrub",
+        "bush",
+        "leaf",
+        "leaves",
+        "green",
+        "nature",
+        "forest",
+        "outdoor"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/fern_02",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-fern-02",
+        "totalSizeBytes": 1146361
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/fern_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 6899,
+          "sha256": "33974295ee19670af4877705fc7d91f33f42d6302f0d44a625e072271223031f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 280359,
+          "sha256": "ebfb5d76ce9cbdaec20bcd22dce9b755f0b1b8650ef29ca13555e3e6961025d7"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 315705,
+          "sha256": "a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 367222,
+          "sha256": "45bce132c6e96a0864bc89ab5da51361ab3f4afa83a6669ae499ab5ca811f621"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/fern_02.bin",
+          "format": "bin",
+          "sizeBytes": 176176,
+          "sha256": "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "fern_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-fern-02.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
@@ -1937,6 +1269,448 @@
       ]
     },
     {
+      "id": "polyhaven-grass-medium-01",
+      "name": "Grass Medium 01",
+      "description": "Free 8K grass model: dense medium tuft with varied green blades, natural meadow tones and wispy outer fronds for realistic ground cover. Geometry nodes scatter system.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "plant",
+        "grass",
+        "nature",
+        "green",
+        "shrub",
+        "outdoor",
+        "field",
+        "meadow",
+        "natural",
+        "foliage",
+        "small",
+        "botany"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/grass_medium_01",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-grass-medium-01",
+        "totalSizeBytes": 3065099
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 27110,
+          "sha256": "3e5e2a314c94e16de54fd7c28e41709731fbd2b1613ab539f1544f622ddb6a85"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 956166,
+          "sha256": "cae298d3d1d7ff7c7e210ad8ac772b96706e356f9315a6b04fde373ce01ccf1e"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 395673,
+          "sha256": "71495bd6a11fddcab0aaff38246fea1a7b802a705483f1c7cbca53955daa8050"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/textures/grass_medium_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 679518,
+          "sha256": "9a3a30f72bc02f4398967c5b08f2d20cce30bd423a2613b42a727034296fa3ae"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-grass-medium-01/grass_medium_01.bin",
+          "format": "bin",
+          "sizeBytes": 1006632,
+          "sha256": "f4587cabdb96a2e96d8be644923dc954a248edfaaa717a0ff224cacb898bee1f"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "grass_medium_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-grass-medium-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-je-gray-02",
+      "name": "J&E Gray 02",
+      "description": "Free 24K unclipped HDRI of a sunlit pine forest with long morning shadows, bright sun flare and high-contrast natural light across grassy terrain.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "forest",
+        "grass",
+        "pine",
+        "sun"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/je_gray_02",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-je-gray-02",
+        "totalSizeBytes": 1857839
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-je-gray-02/je_gray_02_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1857839,
+          "sha256": "094fe84f580bfd947903470b948fe562658f54f9e11ad3d94c1f248231d87118"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "je_gray_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-je-gray-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kiara-1-dawn",
+      "name": "Kiara 1 Dawn",
+      "description": "Free 16K unclipped HDRI of a rocky mountain valley at dawn, soft pastel sunrise glow, partly cloudy sky, medium-contrast natural light with cool violet tones.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "mountain",
+        "valley",
+        "rock",
+        "backplates"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kiara_1_dawn",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kiara-1-dawn",
+        "totalSizeBytes": 1475077
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kiara-1-dawn/kiara_1_dawn_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1475077,
+          "sha256": "ee70fb8c8fb3e34566802191d83b299e179ecc392b97639e6c750f66e161c8e2"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kiara_1_dawn",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kiara-1-dawn.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kloofendal-48d-partly-cloudy-puresky",
+      "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "description": "Free 16K unclipped HDRI - midday partly-cloudy pure sky with bright sun, high-contrast natural light and crisp clouds for realistic outdoor lighting.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "pure skies"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kloofendal-48d-partly-cloudy-puresky",
+        "totalSizeBytes": 1435119
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kloofendal-48d-partly-cloudy-puresky/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1435119,
+          "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kloofendal_48d_partly_cloudy_puresky",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kloofendal-48d-partly-cloudy-puresky.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kloppenheim-02",
+      "name": "Kloppenheim 02",
+      "description": "Free, unclipped 24K HDRI of a clear, high-contrast night sky over a grassy plain - bright moon halo, dense stars and faint galaxy with cool natural moonlight.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "dark",
+        "stars",
+        "moon",
+        "galaxy"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kloppenheim_02",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kloppenheim-02",
+        "totalSizeBytes": 1740414
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kloppenheim-02/kloppenheim_02_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1740414,
+          "sha256": "04d23c6b243742b5046310b29211aec671d7a0570f3596e1a6b43e614c9acadf"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kloppenheim_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kloppenheim-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kloppenheim-06-puresky",
+      "name": "Kloppenheim 06 (Pure Sky)",
+      "description": "Free 24K unclipped HDRI. Soft, low-contrast sunrise with warm sun rays breaking through scattered clouds, cool blue ambient light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "pure skies"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kloppenheim_06_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kloppenheim-06-puresky",
+        "totalSizeBytes": 1173154
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kloppenheim-06-puresky/kloppenheim_06_puresky_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1173154,
+          "sha256": "206c67e3a1b992282821cf06662bdd69bbb4915c1c4444a66338a40d6a7d4e34"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kloppenheim_06_puresky",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kloppenheim-06-puresky.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-lilienstein",
+      "name": "Lilienstein",
+      "description": "Free 19K unclipped HDRI of a sunlit meadow at sunset: soft warm sun, partly cloudy sky, medium-contrast natural light with long shadows and forest.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "sun",
+        "grass",
+        "field",
+        "forest",
+        "meadow"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/lilienstein",
+        "author": "Andreas Mischok",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-lilienstein",
+        "totalSizeBytes": 1726218
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-lilienstein/lilienstein_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1726218,
+          "sha256": "07edff9b407e97cd380e5b7aa4b22675d65305693a67379f28ad893634e45b05"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "lilienstein",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-lilienstein.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
       "id": "polyhaven-marble-bust-01",
       "name": "Marble Bust 01",
       "description": "Free 8K model: a marble Renaissance-style male bust with finely carved features, subtle surface veining, light weathering and a round plinth.",
@@ -2028,31 +1802,30 @@
       ]
     },
     {
-      "id": "polyhaven-rock-moss-set-02",
-      "name": "Rock Moss Set 02",
-      "description": "Free 8K set of weathered moss-covered rocks and stones, with varied shapes, earthy tones, dirt-streaked surfaces and detailed, realistic crevices.",
-      "mediaType": "3d",
-      "category": "props",
+      "id": "polyhaven-meadow-2",
+      "name": "Meadow 2",
+      "description": "Free 16K unclipped HDRI: bright, high-contrast morning/afternoon meadow clearing with clear blue sky, direct sun, scattered clouds and warm natural light.",
+      "mediaType": "vfx",
+      "category": "vfx",
       "tags": [
-        "rocks",
-        "outdoor",
-        "stones",
-        "pebbles",
-        "rock",
-        "dirt"
+        "grass",
+        "tree",
+        "sun",
+        "clearing",
+        "path",
+        "park",
+        "backplates"
       ],
       "formats": [
-        "bin",
-        "gltf",
-        "jpg"
+        "hdr"
       ],
       "engines": [
         "engine-neutral"
       ],
       "source": {
         "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/rock_moss_set_02",
-        "author": "Kless Gyzen",
+        "url": "https://polyhaven.com/a/meadow_2",
+        "author": "Sergej Majboroda",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -2065,48 +1838,24 @@
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/3d/props/polyhaven-rock-moss-set-02",
-        "totalSizeBytes": 1942240
+        "path": "assets/vfx/vfx/polyhaven-meadow-2",
+        "totalSizeBytes": 1552993
       },
       "files": [
         {
-          "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02_1k.gltf",
-          "format": "gltf",
-          "sizeBytes": 11608,
-          "sha256": "c3b992a7622e94f7d8da97a47277a2a5177a513af0312a127ec908d4056c97db"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 273527,
-          "sha256": "dd2503789089fb72ef469efd14364d393e769c0de8781a251475cac7e0b6f51d"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 194307,
-          "sha256": "91dd2cc77d5198b067d77e5bdb3fa8ee7b8950aeff5aec2c1ccaddb76dcca481"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_rough_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 146226,
-          "sha256": "12252219a98a560940359973e83af831abdcfab0ead3f0a2a7b135a0143105f1"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02.bin",
-          "format": "bin",
-          "sizeBytes": 1316572,
-          "sha256": "2df9d8eaaca4207529b0f613d4886d3962d0b9ffc0cdfd2bc4bf35dbcd391cb5"
+          "path": "assets/vfx/vfx/polyhaven-meadow-2/meadow_2_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1552993,
+          "sha256": "8601506df47f06cd52a3a4f3a14663d463d6ac924c986f15737bcc2a3840480c"
         }
       ],
       "technical": {
-        "fileCount": 5,
-        "polyhavenSourceAssetId": "rock_moss_set_02",
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "meadow_2",
         "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "previews/polyhaven-rock-moss-set-02.webp",
+      "preview": "previews/polyhaven-meadow-2.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
@@ -2115,34 +1864,28 @@
       ]
     },
     {
-      "id": "polyhaven-television-01",
-      "name": "Television 01",
-      "description": "Free 4K model of a vintage tabletop CRT TV with wood casing, scratched metal bezel, worn knobs and speaker grille, smudged glass and realistic weathering.",
-      "mediaType": "3d",
-      "category": "props",
+      "id": "polyhaven-moonless-golf",
+      "name": "Moonless Golf",
+      "description": "Free 16K unclipped HDRI of a moonless golf field, clear starry sky with the Milky Way, dim natural starlight with warm clubhouse lamps and medium-contrast night lighting.",
+      "mediaType": "vfx",
+      "category": "vfx",
       "tags": [
-        "vintage",
-        "prop",
-        "furniture",
-        "metal",
-        "wood",
-        "tv",
-        "television",
-        "video",
-        "audio"
+        "grass",
+        "golf",
+        "stars",
+        "milky way",
+        "field"
       ],
       "formats": [
-        "bin",
-        "gltf",
-        "jpg"
+        "hdr"
       ],
       "engines": [
         "engine-neutral"
       ],
       "source": {
         "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/Television_01",
-        "author": "Gabriel Radi\u0107",
+        "url": "https://polyhaven.com/a/moonless_golf",
+        "author": "Greg Zaal",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -2155,48 +1898,187 @@
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/3d/props/polyhaven-television-01",
-        "totalSizeBytes": 531294
+        "path": "assets/vfx/vfx/polyhaven-moonless-golf",
+        "totalSizeBytes": 1672754
       },
       "files": [
         {
-          "path": "assets/3d/props/polyhaven-television-01/Television_01_1k.gltf",
-          "format": "gltf",
-          "sizeBytes": 2933,
-          "sha256": "ef4376366ea956519c1a1d06146a8e8cc2bb0fcbd5c6b9f919a54ce31d05d530"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-television-01/Television_01.bin",
-          "format": "bin",
-          "sizeBytes": 90548,
-          "sha256": "fc32dd3e6722cfa093910d8b5b4e6173b0c92a13d58b55b8e9c6007a9218b0a0"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_arm_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 190774,
-          "sha256": "b55594884fec13e47e22d1fdc3c89a528728454f65a7c26b482d9f3ec9200015"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 102231,
-          "sha256": "38e45263d115ab2832a4a2e99f93f03ff5f49c0aa0d5256528677a77c3ca4568"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 144808,
-          "sha256": "289519da9f2fa5aeca0246bbb6d42ea1b03e5f54865d8881d3b1e0b3116d300f"
+          "path": "assets/vfx/vfx/polyhaven-moonless-golf/moonless_golf_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1672754,
+          "sha256": "4f597078024bd81429431e872d466d8808653ad62a8bc8c61d8052af7466c3aa"
         }
       ],
       "technical": {
-        "fileCount": 5,
-        "polyhavenSourceAssetId": "Television_01",
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "moonless_golf",
         "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "previews/polyhaven-television-01.webp",
+      "preview": "previews/polyhaven-moonless-golf.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-overcast-soil-puresky",
+      "name": "Overcast Soil (Pure Sky)",
+      "description": "Free 16K unclipped HDRI: soft, low-contrast overcast sky with diffused natural morning/afternoon light and a subtle warm horizon glow, calm moody lighting.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "pure skies"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/overcast_soil_puresky",
+        "author": "Jarod Guest, Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-overcast-soil-puresky",
+        "totalSizeBytes": 1195816
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-overcast-soil-puresky/overcast_soil_puresky_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1195816,
+          "sha256": "2dbbbbb1323a8e8989db2e8306bd13099b215539e5adba41b85738a250a7904e"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "overcast_soil_puresky",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-overcast-soil-puresky.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-potted-plant-02",
+      "name": "Potted Plant 02",
+      "description": "Free 8K model. Realistic terracotta pot with weathered rim, textured soil, and variegated green, heart-shaped leaves with pronounced veins.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "potplant",
+        "plant",
+        "pot",
+        "vase",
+        "medium",
+        "leaf",
+        "green",
+        "terracotta"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/potted_plant_02",
+        "author": "Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-potted-plant-02",
+        "totalSizeBytes": 2634698
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/potted_plant_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 6653,
+          "sha256": "c533dcce0d1aa4379eb7db04601a04983f8df2422b28578de922655a416e64a9"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 167700,
+          "sha256": "3643dce6e6c0a9f40129bd837ec1a11802e8f43ea43cb29e58219d82e0ac632b"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/potted_plant_02.bin",
+          "format": "bin",
+          "sizeBytes": 1852244,
+          "sha256": "9c9812482c78a59789ed32fa842b4cbd9365e09c900c31ebb998e5efe627fe97"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 114886,
+          "sha256": "4e92ad8ee0f098050785d9a025e2c5a7d55bc7a7f7e1916cc7627fc7824a938f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 102396,
+          "sha256": "ac8959f70c0e91e77f3cd6fd3f73578b8aed64ac6c33fc34ac027a4e88276960"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 155244,
+          "sha256": "684949bf24821d7e951d46915366b5a388d2e4ccaaa9d5284e718c83604705e9"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 127232,
+          "sha256": "e0fe090ff7a511729c9bbe59df7288b400430fdab178529443dec75e0f06007d"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-potted-plant-02/textures/potted_plant_02_pot_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 108343,
+          "sha256": "981a68721c8b7b9ac26b96d0210334599d5e8f529362f505082c071a0a58e86c"
+        }
+      ],
+      "technical": {
+        "fileCount": 8,
+        "polyhavenSourceAssetId": "potted_plant_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-potted-plant-02.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
@@ -2381,6 +2263,280 @@
       ]
     },
     {
+      "id": "polyhaven-rock-moss-set-02",
+      "name": "Rock Moss Set 02",
+      "description": "Free 8K set of weathered moss-covered rocks and stones, with varied shapes, earthy tones, dirt-streaked surfaces and detailed, realistic crevices.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "rocks",
+        "outdoor",
+        "stones",
+        "pebbles",
+        "rock",
+        "dirt"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/rock_moss_set_02",
+        "author": "Kless Gyzen",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-rock-moss-set-02",
+        "totalSizeBytes": 1942240
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 11608,
+          "sha256": "c3b992a7622e94f7d8da97a47277a2a5177a513af0312a127ec908d4056c97db"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 273527,
+          "sha256": "dd2503789089fb72ef469efd14364d393e769c0de8781a251475cac7e0b6f51d"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 194307,
+          "sha256": "91dd2cc77d5198b067d77e5bdb3fa8ee7b8950aeff5aec2c1ccaddb76dcca481"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/textures/rock_moss_set_02_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 146226,
+          "sha256": "12252219a98a560940359973e83af831abdcfab0ead3f0a2a7b135a0143105f1"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-02/rock_moss_set_02.bin",
+          "format": "bin",
+          "sizeBytes": 1316572,
+          "sha256": "2df9d8eaaca4207529b0f613d4886d3962d0b9ffc0cdfd2bc4bf35dbcd391cb5"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "rock_moss_set_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-rock-moss-set-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-satara-night",
+      "name": "Satara Night",
+      "description": "Free 16K unclipped HDRI: clear, starry night with the Milky Way and bright village lamps, high-contrast warm highlights and silhouetted trees and huts.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "stars",
+        "tree",
+        "lamp",
+        "milky way",
+        "galaxy",
+        "hut"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/satara_night",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-satara-night",
+        "totalSizeBytes": 1873456
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-satara-night/satara_night_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1873456,
+          "sha256": "a9d162774e33b07b5af2079f8a1b35f08b689591b59af86ea6e3959072d7ae78"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "satara_night",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-satara-night.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-satara-night-no-lamps",
+      "name": "Satara Night (No Lamps)",
+      "description": "Unclipped, free 16K HDRI: low-contrast clear night with the Milky Way and stars above silhouetted trees. Edited version with street lamps removed.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "stars",
+        "tree",
+        "milky way",
+        "galaxy"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/satara_night_no_lamps",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps",
+        "totalSizeBytes": 1859650
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps/satara_night_no_lamps_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1859650,
+          "sha256": "2184494e4ac9b2ff94ad0f02fb1d26bcee356658f9693b56507b8335db546064"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "satara_night_no_lamps",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-satara-night-no-lamps.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-shanghai-bund",
+      "name": "Shanghai Bund",
+      "description": "Free 16K HDRI (unclipped) capturing Shanghai Bund at night: high-contrast neon skyline, warm promenade lighting, partly cloudy sky and vivid river reflections.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "skyscraper",
+        "skyline",
+        "china",
+        "neon",
+        "promenade",
+        "building",
+        "architecture",
+        "street",
+        "city",
+        "square",
+        "balcony",
+        "shanghai"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/shanghai_bund",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-shanghai-bund",
+        "totalSizeBytes": 1640377
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-shanghai-bund/shanghai_bund_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1640377,
+          "sha256": "77276a6b67cbf09611efc46e55871eead34e1fc6fa107db412207b91cf74697e"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "shanghai_bund",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-shanghai-bund.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
       "id": "polyhaven-sofa-02",
       "name": "Sofa 02",
       "description": "Free 4K model of a tufted leather sofa with carved wood frame - elegant vintage couch/prop with realistic leather and fabric cushions.",
@@ -2469,133 +2625,31 @@
       ]
     },
     {
-      "id": "polyhaven-fern-02",
-      "name": "Fern 02",
-      "description": "Free 8K model of four realistic fern clumps featuring detailed serrated fronds, varied silhouettes and rich dappled green foliage.",
-      "mediaType": "3d",
-      "category": "props",
+      "id": "polyhaven-spruit-sunrise",
+      "name": "Spruit Sunrise",
+      "description": "Free 16K unclipped HDRI of a warm golden sunrise with low morning mist over a grassy field, crisp high-contrast light, clear blue sky and distant power lines.",
+      "mediaType": "vfx",
+      "category": "vfx",
       "tags": [
-        "plant",
-        "fern",
-        "foliage",
-        "jungle",
-        "shrub",
-        "bush",
-        "leaf",
-        "leaves",
-        "green",
-        "nature",
-        "forest",
-        "outdoor"
-      ],
-      "formats": [
-        "bin",
-        "gltf",
-        "jpg"
-      ],
-      "engines": [
-        "engine-neutral"
-      ],
-      "source": {
-        "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/fern_02",
-        "author": "Rob Tuytel, Rico Cilliers",
-        "retrievedAt": "2026-12-06"
-      },
-      "license": {
-        "name": "CC0 1.0",
-        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
-        "redistributionVerified": true,
-        "attributionRequired": false,
-        "attributionText": "",
-        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
-      },
-      "delivery": {
-        "type": "hosted",
-        "path": "assets/3d/props/polyhaven-fern-02",
-        "totalSizeBytes": 1146361
-      },
-      "files": [
-        {
-          "path": "assets/3d/props/polyhaven-fern-02/fern_02_1k.gltf",
-          "format": "gltf",
-          "sizeBytes": 6899,
-          "sha256": "33974295ee19670af4877705fc7d91f33f42d6302f0d44a625e072271223031f"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_arm_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 280359,
-          "sha256": "ebfb5d76ce9cbdaec20bcd22dce9b755f0b1b8650ef29ca13555e3e6961025d7"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 315705,
-          "sha256": "a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 367222,
-          "sha256": "45bce132c6e96a0864bc89ab5da51361ab3f4afa83a6669ae499ab5ca811f621"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-fern-02/fern_02.bin",
-          "format": "bin",
-          "sizeBytes": 176176,
-          "sha256": "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c"
-        }
-      ],
-      "technical": {
-        "fileCount": 5,
-        "polyhavenSourceAssetId": "fern_02",
-        "selectedResolution": "1k preferred, 2k fallback"
-      },
-      "dependencies": [],
-      "preview": "previews/polyhaven-fern-02.webp",
-      "changes": [
-        "Selected low-resolution API variant",
-        "Preserved model dependency paths",
-        "Verified API file sizes and MD5 checksums when supplied",
-        "Recorded SHA-256 checksums"
-      ]
-    },
-    {
-      "id": "polyhaven-celandine-01",
-      "name": "Celandine 01",
-      "description": "Free 8K model: dense celandine groundcover with glossy heart-shaped green leaves and scattered small yellow flowers, detailed natural meadow foliage. Geometry nodes scatter system.",
-      "mediaType": "3d",
-      "category": "props",
-      "tags": [
+        "tree",
+        "sun",
+        "grass",
+        "path",
         "field",
-        "nature",
-        "green",
-        "shrub",
-        "plant",
-        "outdoor",
-        "leaf",
-        "botany",
-        "leaves",
-        "meadow",
-        "floral",
-        "flower",
-        "small",
-        "natural",
-        "celandine"
+        "park",
+        "mist",
+        "power line"
       ],
       "formats": [
-        "bin",
-        "gltf",
-        "jpg"
+        "hdr"
       ],
       "engines": [
         "engine-neutral"
       ],
       "source": {
         "name": "Poly Haven",
-        "url": "https://polyhaven.com/a/celandine_01",
-        "author": "Rob Tuytel, Rico Cilliers",
+        "url": "https://polyhaven.com/a/spruit_sunrise",
+        "author": "Greg Zaal",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -2608,48 +2662,24 @@
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/3d/props/polyhaven-celandine-01",
-        "totalSizeBytes": 1525568
+        "path": "assets/vfx/vfx/polyhaven-spruit-sunrise",
+        "totalSizeBytes": 1500948
       },
       "files": [
         {
-          "path": "assets/3d/props/polyhaven-celandine-01/celandine_01_1k.gltf",
-          "format": "gltf",
-          "sizeBytes": 8770,
-          "sha256": "ae54536f79b426e69c33449b75a89b86fb127f91342445c26cc4142c5f4220d5"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_nor_gl_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 410515,
-          "sha256": "060fc4533ce82b9f9c9e86362920ba1a1934ba5a670bdd77aa803622ceec34ff"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_diff_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 398468,
-          "sha256": "d21558d8d101fd6601d620018f9efd2878b559666099aac3ab05df17da833b5f"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_arm_1k.jpg",
-          "format": "jpg",
-          "sizeBytes": 382047,
-          "sha256": "c04ac3ed56abfbb5193d59016c5b680ca3e53130518084e69c805f2edc1ad6e7"
-        },
-        {
-          "path": "assets/3d/props/polyhaven-celandine-01/celandine_01.bin",
-          "format": "bin",
-          "sizeBytes": 325768,
-          "sha256": "7d2c6d2cc44da3a0c08e0fea725af42becdcbb06635d968f42892a1a3dfae7d6"
+          "path": "assets/vfx/vfx/polyhaven-spruit-sunrise/spruit_sunrise_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1500948,
+          "sha256": "38199a31e945906f6778431e989256a92d9d78b0cfc0f902accad9f5244bf50f"
         }
       ],
       "technical": {
-        "fileCount": 5,
-        "polyhavenSourceAssetId": "celandine_01",
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "spruit_sunrise",
         "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "previews/polyhaven-celandine-01.webp",
+      "preview": "previews/polyhaven-spruit-sunrise.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
@@ -2658,31 +2688,27 @@
       ]
     },
     {
-      "id": "kenney-tiny-town",
-      "name": "Kenney \u2014 Tiny Town (curated 2D subset)",
-      "description": "A compact 16\u00d716 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset.",
-      "mediaType": "2d",
-      "category": "environments",
+      "id": "polyhaven-studio-small-03",
+      "name": "Studio Small 03",
+      "description": "Free 16K unclipped HDRI. Small indoor studio with bright umbrella softbox and ceiling lamp, high-contrast artificial lighting, crisp white floor and deep blacks",
+      "mediaType": "vfx",
+      "category": "vfx",
       "tags": [
-        "pixel-art",
-        "rpg",
-        "roguelike",
-        "town",
-        "tiles",
-        "buildings",
-        "environment"
+        "lamp",
+        "studio",
+        "photo",
+        "umbrella"
       ],
       "formats": [
-        "png",
-        "txt"
+        "hdr"
       ],
       "engines": [
         "engine-neutral"
       ],
       "source": {
-        "name": "Kenney",
-        "url": "https://kenney.nl/assets/tiny-town",
-        "author": "Kenney",
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/studio_small_03",
+        "author": "Greg Zaal",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -2691,129 +2717,59 @@
         "redistributionVerified": true,
         "attributionRequired": false,
         "attributionText": "",
-        "notes": "Source archive size: 182243 bytes. Included licence/readme files: License.txt. Publisher rights source: Kenney's official Tiny Town page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/2d/environments/kenney-tiny-town",
-        "totalSizeBytes": 141913
+        "path": "assets/vfx/vfx/polyhaven-studio-small-03",
+        "totalSizeBytes": 1686299
       },
       "files": [
         {
-          "path": "assets/2d/environments/kenney-tiny-town/Preview.png",
-          "format": "png",
-          "sizeBytes": 17645,
-          "sha256": "9a6a773a4e39bc2082b85f0778d8a106f644233b2b3612c5c2a6fd6e4ce2106b"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Sample.png",
-          "format": "png",
-          "sizeBytes": 112122,
-          "sha256": "cb909e46bf51deb2906eeeb14b323aa42e861a738a734f449dc460ad682e4ccc"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tilemap/tilemap.png",
-          "format": "png",
-          "sizeBytes": 5392,
-          "sha256": "b9e9fb80b95d0b90b52f12d914f000cf16f8b22c1faa815aa94500abfa57bc50"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tilemap/tilemap_packed.png",
-          "format": "png",
-          "sizeBytes": 5042,
-          "sha256": "3a54d99ecde790d4fdea207a3644cf130fc56fa838f1beb1507c185a95b8e902"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0000.png",
-          "format": "png",
-          "sizeBytes": 99,
-          "sha256": "d4c692ef80ee97b3395b885ae07020d42a106683ff3650df240f8e972bd5a041"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0001.png",
-          "format": "png",
-          "sizeBytes": 144,
-          "sha256": "cf3b3df8669e621af90944fb3155b15f13adf203dda464e6149d7318f3660713"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0002.png",
-          "format": "png",
-          "sizeBytes": 174,
-          "sha256": "ea524c6974ad6203f46a3e68a360883d0d53dbbdaa237f6cd81ac6fd5be6ea7c"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0003.png",
-          "format": "png",
-          "sizeBytes": 176,
-          "sha256": "05ae1d16efd39ec9ec7315d8dba74f3aa85d4a75780f768cbca584dc96e1d2f2"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0004.png",
-          "format": "png",
-          "sizeBytes": 175,
-          "sha256": "5de3dff614fb984dedcbfb7551d13a984f66d5a0a835df3048b51bc7cfddba57"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0005.png",
-          "format": "png",
-          "sizeBytes": 197,
-          "sha256": "5c09569d7e0351146e194d9beb7b573e0869978334cc9e093a57dea8705e81da"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0006.png",
-          "format": "png",
-          "sizeBytes": 180,
-          "sha256": "d8046421ac4db5a824d642d26e9fc6532f1b3aa52033f569f7e56e0885b2776d"
-        },
-        {
-          "path": "assets/2d/environments/kenney-tiny-town/License.txt",
-          "format": "txt",
-          "sizeBytes": 567,
-          "sha256": "c483c167cc3bdfe17c15f957ff847d409f64d81b410b28783636cf3b2b7814c5"
+          "path": "assets/vfx/vfx/polyhaven-studio-small-03/studio_small_03_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1686299,
+          "sha256": "30933d55e45f0795daf49f3cbefbe0e5ebcb821ee04fb0a2818c02ffc3938817"
         }
       ],
       "technical": {
-        "fileCount": 12,
-        "sourceArchiveSha256": "9768692dccff1d706408a5aedd6ca4f6cd1409506cbc84cb2f862919764be977",
-        "downloadMirror": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/tiny-town.zip"
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "studio_small_03",
+        "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "assets/2d/environments/kenney-tiny-town/Preview.png",
+      "preview": "previews/polyhaven-studio-small-03.webp",
       "changes": [
-        "Selected a curated 12-file subset from a checksum-pinned Kenney archive",
-        "Preserved the included CC0 licence file",
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
         "Recorded SHA-256 checksums"
       ]
     },
     {
-      "id": "kenney-1-bit-pack",
-      "name": "Kenney \u2014 1-Bit Pack (curated 2D subset)",
-      "description": "A high-contrast 1-bit pixel-art starter pack with fantasy, interior, platformer and urban sample scenes plus colored and monochrome tilesheets.",
-      "mediaType": "2d",
-      "category": "environments",
+      "id": "polyhaven-studio-small-08",
+      "name": "Studio Small 08",
+      "description": "Free 16K HDRI, unclipped, soft, low-contrast indoor studio lighting with large softboxes and octabox highlights, neutral tone and even wraparound illumination.",
+      "mediaType": "vfx",
+      "category": "vfx",
       "tags": [
-        "pixel-art",
-        "1-bit",
-        "roguelike",
-        "rpg",
-        "platformer",
-        "tiles",
-        "tilemap",
-        "monochrome",
-        "fantasy",
-        "urban"
+        "umbrella",
+        "softbox",
+        "infinity",
+        "lamp",
+        "studio",
+        "photo"
       ],
       "formats": [
-        "png",
-        "txt"
+        "hdr"
       ],
       "engines": [
         "engine-neutral"
       ],
       "source": {
-        "name": "Kenney",
-        "url": "https://kenney.nl/assets/1-bit-pack",
-        "author": "Kenney",
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/studio_small_08",
+        "author": "Sergej Majboroda",
         "retrievedAt": "2026-12-06"
       },
       "license": {
@@ -2822,97 +2778,433 @@
         "redistributionVerified": true,
         "attributionRequired": false,
         "attributionText": "",
-        "notes": "Source archive size: 657579 bytes. Included licence/readme files: License.txt Publisher rights source: Kenney's official 1-Bit Pack page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
       },
       "delivery": {
         "type": "hosted",
-        "path": "assets/2d/environments/kenney-1-bit-pack",
-        "totalSizeBytes": 594619
+        "path": "assets/vfx/vfx/polyhaven-studio-small-08",
+        "totalSizeBytes": 1508872
       },
       "files": [
         {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Preview.png",
-          "format": "png",
-          "sizeBytes": 99808,
-          "sha256": "54fb9d7ccc07e0451f5734c9df1fe052a6ab0272bad2ba33ff3c350866b2b9cd"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_fantasy.png",
-          "format": "png",
-          "sizeBytes": 129343,
-          "sha256": "974528ba1ff2b939f94943f1e06fbce5d3d0aeb39ffac944264c85344f41ac70"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_interior.png",
-          "format": "png",
-          "sizeBytes": 58609,
-          "sha256": "e057e68d2c411b89fcb36287e0c9a0cd4843869b0ab79a1c2dcbe2f62aa073ee"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_platformer.png",
-          "format": "png",
-          "sizeBytes": 15489,
-          "sha256": "671ab1ddf98f783f8dc3252ff3ebf6a82d21c288608d69dcb11828832b636128"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Sample_urban.png",
-          "format": "png",
-          "sizeBytes": 145462,
-          "sha256": "bd6aa308061a4ca304399796aaea2022d12a60418984884d56a4121cac6cba4c"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Tilemap/tileset_legacy.png",
-          "format": "png",
-          "sizeBytes": 26124,
-          "sha256": "d55ccfd9b71be7e80dd4b392fe8079bfe622e674303748e9c0065b2fe1278e63"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored-transparent.png",
-          "format": "png",
-          "sizeBytes": 25199,
-          "sha256": "532cf2ec79419cfabc6a757611737bcba43e24aed61d810aa6dda7ce69307b9b"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored-transparent_packed.png",
-          "format": "png",
-          "sizeBytes": 23516,
-          "sha256": "801243b8b35bcfde727bd52447bcae5c2abf36b0ae2f3ac7ee54f91791575e74"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored.png",
-          "format": "png",
-          "sizeBytes": 27443,
-          "sha256": "06f133b865280f0aaa942f963025a85a388c5278ee6be924f2259541cf6abfe7"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored_packed.png",
-          "format": "png",
-          "sizeBytes": 23606,
-          "sha256": "a170748de557329ed875a88490461e216c12b32e1dc34d41d16ad4803d9c5956"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/monochrome-transparent.png",
-          "format": "png",
-          "sizeBytes": 19451,
-          "sha256": "888b96cef0777ce03e9a9f3eb2c7afc02b2eed9c8f4e9e36e9871f8b624d2d00"
-        },
-        {
-          "path": "assets/2d/environments/kenney-1-bit-pack/License.txt",
-          "format": "txt",
-          "sizeBytes": 569,
-          "sha256": "d861f208cd550a54e6e59be553ef6ac93a84f4a2966d0371d21331b70e54f33d"
+          "path": "assets/vfx/vfx/polyhaven-studio-small-08/studio_small_08_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1508872,
+          "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba"
         }
       ],
       "technical": {
-        "fileCount": 12,
-        "sourceArchiveSha256": "129a0e74e1dc9091a769d5118be5c88780484c7a3771ee33ac9ef0df02583a9a",
-        "downloadMirror": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/1-bit-pack.zip"
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "studio_small_08",
+        "selectedResolution": "1k preferred, 2k fallback"
       },
       "dependencies": [],
-      "preview": "assets/2d/environments/kenney-1-bit-pack/Preview.png",
+      "preview": "previews/polyhaven-studio-small-08.webp",
       "changes": [
-        "Filtered supported files",
-        "Excluded files above the 2 MB per-file limit",
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-studio-small-09",
+      "name": "Studio Small 09",
+      "description": "Unclipped, free 16K HDRI: small studio with large octaboxes casting soft directional artificial light on a white infinity cyc; medium contrast, neutral tones.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "umbrella",
+        "softbox",
+        "infinity",
+        "lamp",
+        "studio",
+        "photo"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/studio_small_09",
+        "author": "Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-studio-small-09",
+        "totalSizeBytes": 1615248
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-studio-small-09/studio_small_09_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1615248,
+          "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "studio_small_09",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-studio-small-09.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-sunset-jhbcentral",
+      "name": "Joburg Central Sunset",
+      "description": "Free, unclipped 24K HDRI of a low-contrast rooftop sunset, cool twilight with pink clouds, building skyline, soft warm light and muted tones.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "city",
+        "roof",
+        "skyline",
+        "building",
+        "architecture",
+        "industrial",
+        "pink",
+        "twilight"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/sunset_jhbcentral",
+        "author": "Greg Zaal, Dimitrios Savva",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-sunset-jhbcentral",
+        "totalSizeBytes": 1573705
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-sunset-jhbcentral/sunset_jhbcentral_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1573705,
+          "sha256": "39a9c6b391e9bda935501eb5abbe200c38959f054902050ca198d82e9f20b65b"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "sunset_jhbcentral",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-sunset-jhbcentral.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-television-01",
+      "name": "Television 01",
+      "description": "Free 4K model of a vintage tabletop CRT TV with wood casing, scratched metal bezel, worn knobs and speaker grille, smudged glass and realistic weathering.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "vintage",
+        "prop",
+        "furniture",
+        "metal",
+        "wood",
+        "tv",
+        "television",
+        "video",
+        "audio"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/Television_01",
+        "author": "Gabriel Radić",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-television-01",
+        "totalSizeBytes": 531294
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-television-01/Television_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 2933,
+          "sha256": "ef4376366ea956519c1a1d06146a8e8cc2bb0fcbd5c6b9f919a54ce31d05d530"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/Television_01.bin",
+          "format": "bin",
+          "sizeBytes": 90548,
+          "sha256": "fc32dd3e6722cfa093910d8b5b4e6173b0c92a13d58b55b8e9c6007a9218b0a0"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 190774,
+          "sha256": "b55594884fec13e47e22d1fdc3c89a528728454f65a7c26b482d9f3ec9200015"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 102231,
+          "sha256": "38e45263d115ab2832a4a2e99f93f03ff5f49c0aa0d5256528677a77c3ca4568"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-television-01/textures/Television_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 144808,
+          "sha256": "289519da9f2fa5aeca0246bbb6d42ea1b03e5f54865d8881d3b1e0b3116d300f"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "Television_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-television-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-the-sky-is-on-fire",
+      "name": "The Sky Is On Fire",
+      "description": "Free 16K HDRI, unclipped - twilight seaside promenade with a fiery sunset, partly cloudy skies, warm reflections on ocean waves and mid-contrast natural light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "twilight",
+        "rail",
+        "promenade",
+        "path",
+        "ocean",
+        "wave",
+        "backplates"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/the_sky_is_on_fire",
+        "author": "Greg Zaal, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-the-sky-is-on-fire",
+        "totalSizeBytes": 1526564
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-the-sky-is-on-fire/the_sky_is_on_fire_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1526564,
+          "sha256": "27504c5dd20ffc8490537b152860b80ec9c2bf2832ab28ebd2b6e9f475627411"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "the_sky_is_on_fire",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-the-sky-is-on-fire.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-venice-sunset",
+      "name": "Venice Sunset",
+      "description": "Free, unclipped 16K HDRI of a clear Venice sunset - warm golden horizon, soft natural light, medium contrast, calm water reflections and stone quay.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "sun",
+        "europe",
+        "architecture",
+        "building",
+        "street",
+        "town",
+        "ocean",
+        "river",
+        "cobblestone"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/venice_sunset",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-venice-sunset",
+        "totalSizeBytes": 1440400
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-venice-sunset/venice_sunset_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1440400,
+          "sha256": "92fe2b29b1957828fb8925a57633540bbba5bf380d9285ed553443e834249352"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "venice_sunset",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-venice-sunset.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-wide-street-01",
+      "name": "Wide Street 01",
+      "description": "Free, unclipped 16K HDRI of a sunlit wide city avenue at midday - clear sky, strong directional sunlight, high contrast and neutral asphalt tones.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "sun",
+        "road",
+        "street",
+        "asphalt",
+        "city",
+        "backplates"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/wide_street_01",
+        "author": "Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-wide-street-01",
+        "totalSizeBytes": 1474393
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-wide-street-01/wide_street_01_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1474393,
+          "sha256": "7f1d096001e9d206a7ad03666049af5c5705ba800337eb2bd35c1a31e3625d36"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "wide_street_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-wide-street-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
         "Recorded SHA-256 checksums"
       ]
     }
