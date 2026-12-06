@@ -133,9 +133,9 @@ class PolyHavenImporterTests(unittest.TestCase):
         includes = {
             f"textures/{index}.jpg": {
                 "url": f"https://dl.polyhaven.org/{index}.jpg",
-                "size": 700_000,
+                "size": 840_000,
             }
-            for index in range(11)
+            for index in range(10)
         }
         tree = {
             "1k": {
@@ -147,7 +147,6 @@ class PolyHavenImporterTests(unittest.TestCase):
             }
         }
         self.assertEqual(IMPORTER.select_files(tree, 2), [])
-
     def test_download_hosts_are_allowlisted(self):
         self.assertEqual(
             IMPORTER.checked_url("https://dl.polyhaven.org/file.bin"),
