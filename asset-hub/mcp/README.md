@@ -57,7 +57,7 @@ Before development that may need assets, the agent should:
 4. Inspect each candidate's full record, technical manifest, source and licence before recommending or using it.
 5. Integrate only approved assets or assets covered by explicit autonomous authorisation.
 
-The intended experience is a unique project selection page/link where the developer can preview, select, reject and approve a shortlist; the connected agent then receives the machine-readable approved asset IDs. **That persistent selection/approval service is not implemented by this MCP server today. Do not invent or present a fake approval link.** Until it exists, the agent must present the shortlist in chat and collect explicit approval there.
+The static catalogue supports a lightweight browser-side handoff. An agent can prepare a shortlist URL by appending #review=asset-id,asset-id to the catalogue URL. The developer can inspect and adjust the preselected items, click Approve selection, then send the resulting #approved=asset-id,asset-id link back to the agent. The agent must parse the IDs and re-check every selected item through MCP before integration. This is not a persistent or authenticated approval backend: the URL fragment is user-editable and there is no server-side session, identity check or audit trail. If the catalogue is not deployed or the link flow is unavailable, collect approval in chat.
 
 The workflow is not an asset-export flow. The developer is asking an agent to build something; the agent uses selected assets as part of that development task. Do not centre the experience on exporting a package or downloading a selected bundle.
 
