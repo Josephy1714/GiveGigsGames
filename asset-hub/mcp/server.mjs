@@ -74,5 +74,41 @@ server.tool(
   }
 );
 
+
+server.tool(
+  "get_asset_manifest",
+  "Get the technical manifest for an asset, including its files, technical properties, dependencies and provenance.",
+  { id: z.string().min(1) },
+  async ({ id }) => {
+    const asset = readCatalog().find((a) => a.id === id);
+    if (!asset) return json({ error: "Asset not found", id });
+    const manifestPath = path.join(root, asset.delivery?.path || "", "manifest.json");
+    if (asset.delivery?.type === "hosted" && fs.existsSync(manifestPath)) {
+      return json(JSON.parse(fs.readFileSync(manifestPath, "utf8")));
+    }
+    return json(asset);
+  }
+);
+
+server.tool(
+  "get_asset_download",
+  "Get the permitted retrieval location for an asset. Hosted paths are relative to the Asset Hub checkout; external assets link to their original publisher.",
+  { id: z.string().min(1) },
+  async ({ id }) => {
+    const asset = readCatalog().find((a) => a.id === id);
+    if (!asset) return json({ error: "Asset not found", id });
+    if (asset.delivery?.type === "external") {
+      return json({ id, type: "external", url: asset.delivery.url, source: asset.source, license: asset.license });
+    }
+    return json({
+      id,
+      type: "hosted",
+      directory: asset.delivery?.path,
+      files: asset.files || [],
+      note: "Resolve these paths against the Asset Hub repository checkout. The MCP server is read-only and does not write into the caller's project."
+    });
+  }
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
