@@ -1,0 +1,62 @@
+{
+  "id": "polyhaven-meadow-2",
+  "name": "Meadow 2",
+  "description": "Free 16K unclipped HDRI: bright, high-contrast morning/afternoon meadow clearing with clear blue sky, direct sun, scattered clouds and warm natural light.",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "grass",
+    "tree",
+    "sun",
+    "clearing",
+    "path",
+    "park",
+    "backplates"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/meadow_2",
+    "author": "Sergej Majboroda",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-meadow-2",
+    "totalSizeBytes": 1552993
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-meadow-2/meadow_2_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1552993,
+      "sha256": "8601506df47f06cd52a3a4f3a14663d463d6ac924c986f15737bcc2a3840480c"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "meadow_2",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-meadow-2.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

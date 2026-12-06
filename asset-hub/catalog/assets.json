@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T12:15:14.288467+00:00",
+  "updatedAt": "2026-12-06T12:15:40.083798+00:00",
   "assets": [
     {
       "id": "polyhaven-sunset-jhbcentral",
@@ -548,6 +548,488 @@
       },
       "dependencies": [],
       "preview": "previews/polyhaven-the-sky-is-on-fire.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-studio-small-08",
+      "name": "Studio Small 08",
+      "description": "Free 16K HDRI, unclipped, soft, low-contrast indoor studio lighting with large softboxes and octabox highlights, neutral tone and even wraparound illumination.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "umbrella",
+        "softbox",
+        "infinity",
+        "lamp",
+        "studio",
+        "photo"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/studio_small_08",
+        "author": "Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-studio-small-08",
+        "totalSizeBytes": 1508872
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-studio-small-08/studio_small_08_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1508872,
+          "sha256": "f6a989f89432eb4eee3191364a9c1ceed195c4ec3544173a3c04fd96cb91d0ba"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "studio_small_08",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-studio-small-08.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kloppenheim-02",
+      "name": "Kloppenheim 02",
+      "description": "Free, unclipped 24K HDRI of a clear, high-contrast night sky over a grassy plain - bright moon halo, dense stars and faint galaxy with cool natural moonlight.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "dark",
+        "stars",
+        "moon",
+        "galaxy"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kloppenheim_02",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kloppenheim-02",
+        "totalSizeBytes": 1740414
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kloppenheim-02/kloppenheim_02_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1740414,
+          "sha256": "04d23c6b243742b5046310b29211aec671d7a0570f3596e1a6b43e614c9acadf"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kloppenheim_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kloppenheim-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-studio-small-03",
+      "name": "Studio Small 03",
+      "description": "Free 16K unclipped HDRI. Small indoor studio with bright umbrella softbox and ceiling lamp, high-contrast artificial lighting, crisp white floor and deep blacks",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "lamp",
+        "studio",
+        "photo",
+        "umbrella"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/studio_small_03",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-studio-small-03",
+        "totalSizeBytes": 1686299
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-studio-small-03/studio_small_03_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1686299,
+          "sha256": "30933d55e45f0795daf49f3cbefbe0e5ebcb821ee04fb0a2818c02ffc3938817"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "studio_small_03",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-studio-small-03.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-spruit-sunrise",
+      "name": "Spruit Sunrise",
+      "description": "Free 16K unclipped HDRI of a warm golden sunrise with low morning mist over a grassy field, crisp high-contrast light, clear blue sky and distant power lines.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "tree",
+        "sun",
+        "grass",
+        "path",
+        "field",
+        "park",
+        "mist",
+        "power line"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/spruit_sunrise",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-spruit-sunrise",
+        "totalSizeBytes": 1500948
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-spruit-sunrise/spruit_sunrise_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1500948,
+          "sha256": "38199a31e945906f6778431e989256a92d9d78b0cfc0f902accad9f5244bf50f"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "spruit_sunrise",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-spruit-sunrise.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-satara-night-no-lamps",
+      "name": "Satara Night (No Lamps)",
+      "description": "Unclipped, free 16K HDRI: low-contrast clear night with the Milky Way and stars above silhouetted trees. Edited version with street lamps removed.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "stars",
+        "tree",
+        "milky way",
+        "galaxy"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/satara_night_no_lamps",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps",
+        "totalSizeBytes": 1859650
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps/satara_night_no_lamps_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1859650,
+          "sha256": "2184494e4ac9b2ff94ad0f02fb1d26bcee356658f9693b56507b8335db546064"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "satara_night_no_lamps",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-satara-night-no-lamps.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-canary-wharf",
+      "name": "Canary Wharf",
+      "description": "Unclipped, free 16K HDRI of Canary Wharf - overcast morning, soft natural light, low-contrast partly cloudy sky, cool urban reflections and gentle shadows.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "europe",
+        "london",
+        "architecture",
+        "city",
+        "building",
+        "railing",
+        "concrete",
+        "street"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/canary_wharf",
+        "author": "Andreas Mischok",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-canary-wharf",
+        "totalSizeBytes": 1658405
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-canary-wharf/canary_wharf_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1658405,
+          "sha256": "4fe003f4e548a66d80dc40623976d5d1f85453ffa94c28179375676eba6e7326"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "canary_wharf",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-canary-wharf.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-meadow-2",
+      "name": "Meadow 2",
+      "description": "Free 16K unclipped HDRI: bright, high-contrast morning/afternoon meadow clearing with clear blue sky, direct sun, scattered clouds and warm natural light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "grass",
+        "tree",
+        "sun",
+        "clearing",
+        "path",
+        "park",
+        "backplates"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/meadow_2",
+        "author": "Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-meadow-2",
+        "totalSizeBytes": 1552993
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-meadow-2/meadow_2_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1552993,
+          "sha256": "8601506df47f06cd52a3a4f3a14663d463d6ac924c986f15737bcc2a3840480c"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "meadow_2",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-meadow-2.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kloppenheim-06-puresky",
+      "name": "Kloppenheim 06 (Pure Sky)",
+      "description": "Free 24K unclipped HDRI. Soft, low-contrast sunrise with warm sun rays breaking through scattered clouds, cool blue ambient light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "pure skies"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kloppenheim_06_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kloppenheim-06-puresky",
+        "totalSizeBytes": 1173154
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kloppenheim-06-puresky/kloppenheim_06_puresky_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1173154,
+          "sha256": "206c67e3a1b992282821cf06662bdd69bbb4915c1c4444a66338a40d6a7d4e34"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kloppenheim_06_puresky",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kloppenheim-06-puresky.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",

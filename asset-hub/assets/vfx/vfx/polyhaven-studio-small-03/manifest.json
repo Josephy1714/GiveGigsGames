@@ -1,0 +1,59 @@
+{
+  "id": "polyhaven-studio-small-03",
+  "name": "Studio Small 03",
+  "description": "Free 16K unclipped HDRI. Small indoor studio with bright umbrella softbox and ceiling lamp, high-contrast artificial lighting, crisp white floor and deep blacks",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "lamp",
+    "studio",
+    "photo",
+    "umbrella"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/studio_small_03",
+    "author": "Greg Zaal",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-studio-small-03",
+    "totalSizeBytes": 1686299
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-studio-small-03/studio_small_03_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1686299,
+      "sha256": "30933d55e45f0795daf49f3cbefbe0e5ebcb821ee04fb0a2818c02ffc3938817"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "studio_small_03",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-studio-small-03.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}
