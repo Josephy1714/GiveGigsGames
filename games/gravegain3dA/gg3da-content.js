@@ -281,21 +281,7 @@ function auStartPad() {
         if (!AU.ctx || AU.started) return;
         AU.started = true;
         var t = AU.ctx.currentTime;
-        var mk = function (detune, type) {
-            try {
-                var o = AU.ctx.createOscillator(), g = AU.ctx.createGain(), f = AU.ctx.createBiquadFilter();
-                o.type = type; o.frequency.setValueAtTime(CHORDS[0], t);
-                try { o.detune.setValueAtTime(detune, t); } catch (e) {}
-                f.type = 'lowpass'; f.frequency.setValueAtTime(420, t);
-                g.gain.setValueAtTime(0.0001, t);
-                g.gain.linearRampToValueAtTime(0.05, t + 3.0);
-                o.connect(f); f.connect(g); g.connect(AU.musicBus);
-                o.start(t);
-                AU.padNodes.push({ osc: o, gain: g, filter: f });
-                return o;
-            } catch (e) { return null; }
-        };
-        mk(-7, 'sawtooth'); mk(8, 'triangle');
+        // Continuous pad oscillators disabled; sequenced blips/stings still use musicBus.
         try { AU.musicBus.gain.setTargetAtTime(0.5, t, 2.0); } catch (e) {}
     } catch (e) {}
 }

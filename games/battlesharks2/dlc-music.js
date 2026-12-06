@@ -239,6 +239,7 @@ var mDroneNodes = null;
 
 function mStartDrone() {
   try {
+    return;
     if (mDroneNodes) { return; }
     if (!mEnsureCtx()) { return; }
     var t = mCtx.currentTime;

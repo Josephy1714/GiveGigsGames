@@ -275,6 +275,7 @@
     }
     function startPad() {
       try {
+        return;
         if (!AE.ctx || !AE.musicBus) return;
         stopPad();
         var ctx = AE.ctx;

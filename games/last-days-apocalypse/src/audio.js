@@ -69,23 +69,7 @@ export function createAudio() {
   }
 
   function startAmbient() {
-    if (ambient || muted) return;
-    const c = ensure();
-    if (!c || !master) return;
-    ambient = c.createGain();
-    ambient.gain.value = 0;
-    ambient.connect(master);
-    for (const [freq, level, type] of [[55, 0.4, 'sine'], [78, 0.2, 'triangle'], [110, 0.08, 'sine']]) {
-      const osc = c.createOscillator();
-      const g = c.createGain();
-      osc.type = type;
-      osc.frequency.value = freq;
-      g.gain.value = level;
-      osc.connect(g);
-      g.connect(ambient);
-      osc.start();
-    }
-    ambient.gain.setTargetAtTime(0.035, c.currentTime, 3);
+    return;
   }
 
   const listenerOf = (player) => (player ? { x: player.x, y: player.y, z: player.z } : null);

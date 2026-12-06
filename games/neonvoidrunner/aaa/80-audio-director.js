@@ -18,10 +18,6 @@
         const apiRef = () => AAA.api();
         let ctx = null;
         let master = null;
-        let droneOsc = null;
-        let droneGain = null;
-        let pulseOsc = null;
-        let pulseGain = null;
         let stepTimer = 0;
         let started = false;
 
@@ -43,23 +39,6 @@
                 master = ctx.createGain();
                 master.gain.value = 0.08;
                 master.connect(ctx.destination);
-                droneOsc = ctx.createOscillator();
-                droneGain = ctx.createGain();
-                droneOsc.type = 'sawtooth';
-                droneOsc.frequency.value = 52;
-                droneGain.gain.value = 0.0001;
-                droneOsc.connect(droneGain);
-                droneGain.connect(master);
-                droneOsc.start();
-
-                pulseOsc = ctx.createOscillator();
-                pulseGain = ctx.createGain();
-                pulseOsc.type = 'square';
-                pulseOsc.frequency.value = 1.8;
-                pulseGain.gain.value = 0.0001;
-                pulseOsc.connect(pulseGain);
-                pulseGain.connect(master);
-                pulseOsc.start();
                 return ctx;
             } catch (_) { return null; }
         }
@@ -105,7 +84,7 @@
         AAA.onTick((dt) => {
             if (!started) return;
             resumeCtx();
-            if (!ctx || !droneGain || !pulseGain) return;
+            if (!ctx || !master) return;
 
             const mute = muted();
             const targetMaster = mute ? 0 : 0.09;
@@ -113,25 +92,13 @@
 
             const api = apiRef();
             const gs = api && api.getGameState ? api.getGameState() : '';
-            if (gs !== 'playing') {
-                droneGain.gain.value += (0.0001 - droneGain.gain.value) * 0.2;
-                pulseGain.gain.value += (0.0001 - pulseGain.gain.value) * 0.2;
-                return;
-            }
+            if (gs !== 'playing') return;
 
             const p = player();
             if (!p) return;
             const flow = p.flow || 0;
             const speed = p.forwardSpeed || 0;
             const intensity = Math.min(1, flow / 100 + (speed - 15) * 0.03);
-
-            const droneTarget = mute ? 0.0001 : 0.015 + intensity * 0.04;
-            const pulseTarget = mute ? 0.0001 : 0.008 + intensity * 0.025;
-            droneGain.gain.value += (droneTarget - droneGain.gain.value) * 0.08;
-            pulseGain.gain.value += (pulseTarget - pulseGain.gain.value) * 0.12;
-
-            droneOsc.frequency.value = 48 + intensity * 28;
-            pulseOsc.frequency.value = 1.2 + intensity * 2.5;
 
             stepTimer -= dt;
             if (stepTimer <= 0 && p.grounded && p.moveState === 'run') {

@@ -7,39 +7,8 @@ export function createAudio() {
   // first played cue (so a user gesture has already unlocked audio) and
   // obeys the same mute switch as everything else.
   function ensureAmbient() {
-    if (muted || !context || ambientGain) return;
-    try {
-      ambientGain = context.createGain();
-      ambientGain.gain.value = 0;
-      ambientGain.connect(context.destination);
-      const voices = [
-        { type: 'sine', freq: 55, gain: .5 },
-        { type: 'sine', freq: 82.41, gain: .32 },
-        { type: 'triangle', freq: 110.2, gain: .1 }
-      ];
-      for (const voice of voices) {
-        const osc = context.createOscillator();
-        const level = context.createGain();
-        osc.type = voice.type;
-        osc.frequency.value = voice.freq;
-        level.gain.value = voice.gain;
-        osc.connect(level);
-        level.connect(ambientGain);
-        osc.start();
-      }
-      // Slow breathing on the drone so it never sits still.
-      const lfo = context.createOscillator();
-      const lfoLevel = context.createGain();
-      lfo.type = 'sine';
-      lfo.frequency.value = .07;
-      lfoLevel.gain.value = .006;
-      lfo.connect(lfoLevel);
-      lfoLevel.connect(ambientGain.gain);
-      lfo.start();
-      ambientGain.gain.setTargetAtTime(.016, context.currentTime, 4);
-    } catch {
-      ambientGain = null;
-    }
+    // Continuous passive ambient drone disabled; one-shot cues unchanged.
+    return;
   }
 
   function tone(frequency, duration, type, gainValue, slide = 0) {

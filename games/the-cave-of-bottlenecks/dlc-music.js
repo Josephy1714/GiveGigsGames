@@ -326,43 +326,7 @@
     if (ambient.built) return;
     try {
       if (!actx || !menuBus) return;
-      // Bed 1: looped filtered noise wash.
-      try {
-        var buf = makeNoiseBuffer(3.0);
-        if (buf) {
-          var src = actx.createBufferSource();
-          src.buffer = buf; src.loop = true;
-          var filt = actx.createBiquadFilter();
-          filt.type = 'lowpass'; filt.frequency.value = 420; filt.Q.value = 0.4;
-          var ng = actx.createGain(); ng.gain.value = 0.5;
-          src.connect(filt); filt.connect(ng); ng.connect(menuBus);
-          src.start();
-          ambient.noise = src; ambient.noiseFilter = filt; ambient.noiseGain = ng;
-        }
-      } catch (_) {}
-      // Bed 2: low sub sine with breathing LFO.
-      try {
-        var sub = actx.createOscillator();
-        sub.type = 'sine'; sub.frequency.value = 55;
-        var sg = actx.createGain(); sg.gain.value = 0.35;
-        var lfo = actx.createOscillator();
-        lfo.type = 'sine'; lfo.frequency.value = 0.07;
-        var lg = actx.createGain(); lg.gain.value = 0.12;
-        lfo.connect(lg); lg.connect(sg.gain);
-        sub.connect(sg); sg.connect(menuBus);
-        sub.start(); lfo.start();
-        ambient.sub = sub; ambient.subGain = sg; ambient.lfo = lfo; ambient.lfoGain = lg;
-      } catch (_) {}
-      // Bed 3: slow filter wander so the wash never sits still.
-      try {
-        if (ambient.noiseFilter) {
-          var wander = actx.createOscillator();
-          wander.type = 'sine'; wander.frequency.value = 0.05;
-          var wg = actx.createGain(); wg.gain.value = 160;
-          wander.connect(wg); wg.connect(ambient.noiseFilter.frequency);
-          wander.start();
-        }
-      } catch (_) {}
+      // Continuous noise/sub/LFO beds disabled; drip one-shots only.
       // Drip scheduler: recursive timeout, sparse in menu, sparser in waves.
       var tick = function () {
         try {

@@ -226,6 +226,7 @@
   // Space-ambient menu pad: two detuned triangles + slow beating fifth.
   function startMenuPad() {
     try {
+      return;
       if (!ensureCtx()) return;
       stopPadNodes();
       var ctx = eng.ctx;

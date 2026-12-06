@@ -133,6 +133,7 @@ function musicEnsureCtx() {
 // Torch drone: detuned voices -> lowpass, breath LFO, danger pulse, depth echo.
 function musicBuildDrone() {
   try {
+    return;
     if (!musicCtx || !musicBus) { return; }
     if (musicDrone) { return; }
     var g = {};
@@ -323,7 +324,7 @@ function musicAdvanceScore() {
 // low-heart danger pulse, and hard silence when muted or toggled off.
 function musicUpdateMix() {
   try {
-    if (!musicCtx || !musicDrone) { return; }
+    if (!musicCtx) { return; }
     var active = musicGetActive();
     var hearts = musicGetHearts();
     var floor = musicClamp(musicGetFloor(), 1, 12);
@@ -358,22 +359,30 @@ function musicUpdateMix() {
         percTarget *= 0.12;
       }
     }
-    try { musicBus.gain.setTargetAtTime(busTarget, t, 0.6); } catch (_) {}
-    try { if (musicMelodyBus) { musicMelodyBus.gain.setTargetAtTime(melTarget, t, 0.5); } } catch (_) {}
-    try { if (musicPercBus) { musicPercBus.gain.setTargetAtTime(percTarget, t, 0.5); } } catch (_) {}
-    try { if (musicDrone.filter) { musicDrone.filter.frequency.setTargetAtTime(cutoff, t, 0.8); } } catch (_) {}
-    try { if (musicDrone.echoFb) { musicDrone.echoFb.gain.setTargetAtTime(fb, t, 0.8); } } catch (_) {}
-    try { if (musicDrone.dangerGain) { musicDrone.dangerGain.gain.setTargetAtTime(danger, t, 0.5); } } catch (_) {}
     try {
-      if (musicDrone.voices && musicDrone.voices.length) {
-        var drop = Math.min(6, Math.floor((floor - 1) / 2));
-        for (var i = 0; i < musicDrone.voices.length; i++) {
-          var v = musicDrone.voices[i];
-          var f = v.root * Math.pow(2, -drop / 12);
-          try { v.osc.frequency.setTargetAtTime(Math.max(30, f), t, 1.0); } catch (_) {}
-        }
+      if (musicDrone) {
+        try { musicBus.gain.setTargetAtTime(busTarget, t, 0.6); } catch (_) {}
+      } else {
+        try { musicBus.gain.setTargetAtTime(0, t, 0.6); } catch (_) {}
       }
     } catch (_) {}
+    try { if (musicMelodyBus) { musicMelodyBus.gain.setTargetAtTime(melTarget, t, 0.5); } } catch (_) {}
+    try { if (musicPercBus) { musicPercBus.gain.setTargetAtTime(percTarget, t, 0.5); } } catch (_) {}
+    if (musicDrone) {
+      try { if (musicDrone.filter) { musicDrone.filter.frequency.setTargetAtTime(cutoff, t, 0.8); } } catch (_) {}
+      try { if (musicDrone.echoFb) { musicDrone.echoFb.gain.setTargetAtTime(fb, t, 0.8); } } catch (_) {}
+      try { if (musicDrone.dangerGain) { musicDrone.dangerGain.gain.setTargetAtTime(danger, t, 0.5); } } catch (_) {}
+      try {
+        if (musicDrone.voices && musicDrone.voices.length) {
+          var drop = Math.min(6, Math.floor((floor - 1) / 2));
+          for (var i = 0; i < musicDrone.voices.length; i++) {
+            var v = musicDrone.voices[i];
+            var f = v.root * Math.pow(2, -drop / 12);
+            try { v.osc.frequency.setTargetAtTime(Math.max(30, f), t, 1.0); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
   } catch (_) {}
 }
 

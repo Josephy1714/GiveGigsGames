@@ -161,6 +161,7 @@
 
   function startDrone() {
     try {
+      return;
       var ctx = ensureCtx();
       if (!ctx || S.drone) return;
       var g = ctx.createGain();

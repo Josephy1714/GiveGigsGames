@@ -427,62 +427,8 @@ class SoundEngine {
     click() { this.playSfx('ui_click'); }
 
     startAmbientMusic() {
-        // Music decision: the procedural detuned A2 bed IS the soundtrack
-        // (no song assets ship with the game); the audio director swells its
-        // musicVolume scalar in combat. Re-enabled 2026-11-29.
-        this._forwardVolumes();
-        this.initCtx();
-        if (!this.ctx) return;
-        if (this.ctx.state === 'closed') return;
-        // Restart guard: never stack oscillators.
-        if (this.ambientPlaying || this.ambientOsc1 || this.ambientOsc2) return;
-
-        try {
-            const now = this.ctx.currentTime;
-            const target = this._ambientTarget();
-
-            this.ambientGain = this.ctx.createGain();
-            // Slow attack: start silent, bloom to quiet bed (<=0.1).
-            this.ambientGain.gain.setValueAtTime(0.0001, now);
-            this.ambientGain.gain.linearRampToValueAtTime(Math.max(0.0001, target), now + 2.5);
-
-            this.ambientFilter = this.ctx.createBiquadFilter();
-            this.ambientFilter.type = 'lowpass';
-            this.ambientFilter.frequency.setValueAtTime(520, now);
-
-            // Quiet musical bed: detuned triangle/sine pair on A2 (110Hz).
-            this.ambientOsc1 = this.ctx.createOscillator();
-            this.ambientOsc1.type = 'triangle';
-            this.ambientOsc1.frequency.setValueAtTime(110, now);
-            this.ambientOsc1.detune.setValueAtTime(-6, now);
-
-            this.ambientOsc2 = this.ctx.createOscillator();
-            this.ambientOsc2.type = 'sine';
-            this.ambientOsc2.frequency.setValueAtTime(110, now);
-            this.ambientOsc2.detune.setValueAtTime(7, now);
-
-            // Gentle tremolo LFO on bed level.
-            this.ambientLfo = this.ctx.createOscillator();
-            this.ambientLfo.type = 'sine';
-            this.ambientLfo.frequency.setValueAtTime(3.5, now);
-            this.ambientLfoGain = this.ctx.createGain();
-            this.ambientLfoGain.gain.setValueAtTime(Math.max(0.0001, target * 0.3), now);
-            this.ambientLfo.connect(this.ambientLfoGain);
-            this.ambientLfoGain.connect(this.ambientGain.gain);
-
-            this.ambientOsc1.connect(this.ambientFilter);
-            this.ambientOsc2.connect(this.ambientFilter);
-            this.ambientFilter.connect(this.ambientGain);
-            this.ambientGain.connect(this.ctx.destination);
-
-            this.ambientOsc1.start(now);
-            this.ambientOsc2.start(now);
-            this.ambientLfo.start(now);
-            this.ambientPlaying = true;
-        } catch (e) {
-            // Audio autoplay might be blocked until user gesture: full cleanup.
-            this._teardownAmbientNodes();
-        }
+        // Continuous passive ambient bed disabled; SFX and sequenced cues unchanged.
+        return;
     }
 
     _teardownAmbientNodes() {
