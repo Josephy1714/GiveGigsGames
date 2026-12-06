@@ -2,6 +2,53 @@
   "schemaVersion": "1.0.0",
   "sources": [
     {
+      "id": "kenney-1-bit-pack",
+      "name": "Kenney — 1-Bit Pack (curated 2D subset)",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/1-bit-pack",
+      "description": "A high-contrast 1-bit pixel-art starter pack with fantasy, interior, platformer and urban sample scenes plus colored and monochrome tilesheets.",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "1-bit",
+        "roguelike",
+        "rpg",
+        "platformer",
+        "tiles",
+        "tilemap",
+        "monochrome",
+        "fantasy",
+        "urban"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/1-bit-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/1-bit-pack.zip",
+      "expectedArchiveSizeBytes": 657579,
+      "expectedArchiveSha256": "129a0e74e1dc9091a769d5118be5c88780484c7a3771ee33ac9ef0df02583a9a",
+      "includeFiles": [
+        "Preview.png",
+        "Sample_fantasy.png",
+        "Sample_interior.png",
+        "Sample_platformer.png",
+        "Sample_urban.png",
+        "Tilemap/tileset_legacy.png",
+        "Tilesheet/colored-transparent.png",
+        "Tilesheet/colored-transparent_packed.png",
+        "Tilesheet/colored.png",
+        "Tilesheet/colored_packed.png",
+        "Tilesheet/monochrome-transparent.png",
+        "License.txt"
+      ],
+      "status": "approved",
+      "notes": "Publisher rights source: Kenney's official 1-Bit Pack page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+    },
+    {
       "id": "kenney-tiny-town",
       "name": "Kenney — Tiny Town (curated 2D subset)",
       "publisher": "Kenney",
@@ -42,7 +89,8 @@
         "License.txt"
       ],
       "status": "approved",
-      "notes": "The publisher page confirms CC0. The binary is fetched from a community-maintained Kenney mirror because the publisher uses dynamic download URLs; the mirror archive is pinned to its published byte size and SHA-256. Only the listed 12 files are mirrored."
+      "notes": "Publisher rights source: Kenney's official Tiny Town page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported.",
+      "description": "A compact 16×16 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset."
     },
     {
       "id": "kenney-game-icons",
