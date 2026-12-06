@@ -147,6 +147,16 @@ class PolyHavenImporterTests(unittest.TestCase):
             }
         }
         self.assertEqual(IMPORTER.select_files(tree, 2), [])
+    def test_balances_candidate_media_types(self):
+        candidates = [
+            {"id": "h1", "mediaType": "vfx"},
+            {"id": "h2", "mediaType": "vfx"},
+            {"id": "t1", "mediaType": "material"},
+            {"id": "m1", "mediaType": "3d"},
+            {"id": "m2", "mediaType": "3d"},
+        ]
+        ordered = IMPORTER.balance_candidates(candidates, 5)
+        self.assertEqual([item["id"] for item in ordered], ["m1", "t1", "h1", "m2", "h2"])
     def test_download_hosts_are_allowlisted(self):
         self.assertEqual(
             IMPORTER.checked_url("https://dl.polyhaven.org/file.bin"),
