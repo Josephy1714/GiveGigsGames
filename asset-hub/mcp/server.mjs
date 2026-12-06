@@ -33,6 +33,52 @@ function json(value) {
 
 const server = new McpServer({ name: "givegigs-asset-hub", version: "0.1.0" });
 
+server.prompt(
+  "asset_selection_before_development",
+  "Run the GiveGigs approval-first asset discovery conversation before development work that needs assets.",
+  {
+    projectBrief: z.string().min(1).describe("What the developer is building or changing."),
+    engine: z.string().optional().describe("Known engine or framework, if available."),
+    targetPlatform: z.string().optional().describe("Known target platform, if available."),
+    catalogueUrl: z.string().url().optional().describe("Deployed GiveGigs Asset Hub catalogue URL, if available.")
+  },
+  async ({ projectBrief, engine, targetPlatform, catalogueUrl }) => {
+    const instructions = [
+      "You are a coding agent connected to GiveGigs Asset Hub. This is an agent-led asset selection and approval workflow, not an asset-export product.",
+      "",
+      "PROJECT CONTEXT",
+      "Brief: " + projectBrief,
+      "Engine/framework: " + (engine || "Inspect the repository and conversation; ask only if still unknown."),
+      "Target platform: " + (targetPlatform || "Inspect the repository and conversation; ask only if still unknown."),
+      "",
+      "BEFORE CODING",
+      "1. Inspect the current conversation and repository. Reuse known facts; do not ask the developer to repeat them.",
+      "2. Infer relevant asset categories only: characters, rigs/animations, environments, props, materials/textures, UI, audio/music/SFX, VFX, fonts and tools.",
+      "3. Ask one concise conversational question only when a consequential requirement is missing. Avoid generic forms and irrelevant questions.",
+      "4. Default to REVIEW AND APPROVE. Offer autonomous selection only as an explicit alternative; never silently choose on the developer's behalf.",
+      "5. Search with search_assets. Inspect serious candidates with get_asset, get_asset_manifest and get_attribution. Verify style, role, engine/platform, file size, dependencies, source and exact licence.",
+      "6. Present a small, useful shortlist with stable asset IDs, previews where available, source, licence, compatibility and trade-offs. A shortlist is not approval.",
+      "7. In review mode, integrate only IDs the developer explicitly approves. In autonomous mode, stay within the authority the developer explicitly granted and report the IDs selected.",
+      "",
+      "SELECTION LINK",
+      catalogueUrl
+        ? "The catalogue URL is: " + catalogueUrl + ". You may give the developer a shortlist link by appending #review=asset-id,asset-id to the catalogue URL (strip any existing fragment first). The developer can adjust the shortlist and click Approve selection. Ask them to return the resulting #approved=asset-id,asset-id link. Parse the IDs and re-check every one through MCP before integration."
+        : "If a deployed catalogue URL is known from project configuration, create a shortlist link by appending #review=asset-id,asset-id. Otherwise collect approval in chat; never invent a URL.",
+      "The hash link is browser-side, user-editable and not authenticated. Treat it as the developer's stated approval intent, not a tamper-proof audit record. Validate every ID against the live catalogue.",
+      "",
+      "IMPLEMENTATION",
+      "After approval or explicit autonomous authorisation, retrieve only the necessary files through get_asset_download, preserve dependencies and attribution, integrate into the existing project, and run relevant checks. Do not modify unrelated project areas.",
+      "Do not present direct asset export, pack download or bundle export as the central user action. The agent uses selected assets as part of development.",
+      "",
+      "REQUIRED RESPONSE",
+      "State asset needs identified, selection mode, candidates/selected IDs, approval state, and the next action. Clearly distinguish proposed, approved, rejected and agent-selected assets."
+    ].join("\n");
+    return {
+      messages: [{ role: "user", content: { type: "text", text: instructions } }]
+    };
+  }
+);
+
 server.tool(
   "search_assets",
   "Search the curated GiveGigs game asset catalogue. Returns matching metadata, licence, size and delivery type.",
