@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from html.parser import HTMLParser
 import json
 import mimetypes
 import os
@@ -56,6 +57,38 @@ def check_url(url: str) -> None:
     parsed = urllib.parse.urlparse(url)
     if parsed.scheme != "https" or parsed.hostname not in ALLOWED_DOMAINS:
         raise ValueError(f"URL must use HTTPS and an approved source domain: {url}")
+
+
+
+class DownloadLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "a":
+            return
+        href = dict(attrs).get("href", "")
+        if href:
+            self.links.append(href)
+
+
+def discover_archive_url(page_url: str):
+    check_url(page_url)
+    request = urllib.request.Request(page_url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        final_url = response.geturl()
+        check_url(final_url)
+        html = response.read(2 * 1024 * 1024).decode("utf-8", errors="replace")
+    parser = DownloadLinkParser()
+    parser.feed(html)
+    candidates = []
+    for href in parser.links:
+        absolute = urllib.parse.urljoin(final_url, href)
+        parsed = urllib.parse.urlparse(absolute)
+        if parsed.scheme == "https" and parsed.hostname in ALLOWED_DOMAINS and parsed.path.lower().endswith(".zip"):
+            candidates.append(absolute)
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def fetch_archive(url: str, destination: Path) -> int:
@@ -143,8 +176,15 @@ def main():
             continue
         url = source.get("downloadUrl")
         if not url:
-            print(f"WAIT {source['id']}: direct archive URL has not been recorded")
+            try:
+                url = discover_archive_url(source["sourcePage"])
+            except Exception as exc:
+                print(f"WAIT {source['id']}: could not inspect source page ({exc})")
+                continue
+        if not url:
+            print(f"WAIT {source['id']}: no unambiguous direct ZIP link found on the official source page")
             continue
+        source["_resolvedDownloadUrl"] = url
         check_url(url)
         eligible.append(source)
 
@@ -160,7 +200,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="ggh-") as tmp:
             tmp_path = Path(tmp)
             archive = tmp_path / "source.zip"
-            size = fetch_archive(source["downloadUrl"], archive)
+            size = fetch_archive(source.get("_resolvedDownloadUrl") or source.get("downloadUrl"), archive)
             if not zipfile.is_zipfile(archive):
                 raise ValueError(f"{source['id']}: downloaded file is not a ZIP archive")
             staged = tmp_path / "extracted"
