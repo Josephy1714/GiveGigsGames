@@ -1,0 +1,56 @@
+name: Poly Haven Asset Import
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Download and commit eligible assets (otherwise dry-run)"
+        required: true
+        type: boolean
+        default: false
+      source_id:
+        description: "Optional exact Poly Haven asset ID"
+        required: false
+        type: string
+      limit:
+        description: "Maximum candidates to inspect when source_id is empty (1-50)"
+        required: true
+        type: number
+        default: 12
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Poly Haven importer
+        env:
+          APPLY: ${{ inputs.apply }}
+          SOURCE_ID: ${{ inputs.source_id }}
+          LIMIT: ${{ inputs.limit }}
+        run: |
+          ARGS="--limit $LIMIT"
+          if [ -n "$SOURCE_ID" ]; then
+            ARGS="$ARGS --source-id $SOURCE_ID"
+          fi
+          if [ "$APPLY" = "true" ]; then
+            python asset-hub/scripts/import_polyhaven.py $ARGS --apply
+          else
+            python asset-hub/scripts/import_polyhaven.py $ARGS
+          fi
+      - name: Commit imported assets
+        if: inputs.apply == true
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(asset-hub): import lightweight Poly Haven assets"
+            git push
+          fi
