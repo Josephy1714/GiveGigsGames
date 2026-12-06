@@ -103,6 +103,19 @@ skipped rather than partially imported.
 The manual workflow supports dry-run or apply mode. The default script behaviour is
 always dry-run; binary writes require the explicit `--apply` flag.
 
+## Publishing on GitHub Pages
+
+The repository includes `.github/workflows/asset-hub-pages.yml`. After this
+branch is merged into `main`, enable **Settings → Pages → Build and deployment →
+GitHub Actions** in the repository. The workflow publishes the complete
+`asset-hub/` directory, including the catalogue and hosted asset files. The
+root `asset-hub/index.html` redirects to the catalogue UI in `site/`.
+
+The expected project-site URL is
+`https://Josephy1714.github.io/GiveGigsGames/` (the root redirect opens the
+catalogue). The site is not live from this feature branch until the PR is merged
+and Pages is enabled.
+
 ## Coding-agent integration
 
 The read-only MCP server exposes search, asset details, technical manifests,
