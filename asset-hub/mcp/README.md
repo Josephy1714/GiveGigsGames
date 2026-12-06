@@ -12,6 +12,30 @@ The Asset Hub exposes its curated catalogue to compatible coding agents through 
 | get_asset_download | Return permitted local hosted paths or original external publisher URL for agent integration |
 | get_attribution | Return licence and credit requirements |
 
+## Persistent approval service
+
+The repository includes a Supabase migration and Edge Function for durable project selection sessions:
+
+- Migration: `../supabase/migrations/202612060001_asset_selection_sessions.sql`
+- Function: `../supabase/functions/asset-selection/index.ts`
+- Browser config: `../site/config.js`
+
+The Edge Function supports agent-authenticated session creation and status checks, plus token-protected review, approval and rejection. Review tokens are random 256-bit values; only SHA-256 hashes are stored. Session expiry is enforced by the API. The database table has RLS enabled and no direct `anon` or `authenticated` grants; all data access goes through the Edge Function.
+
+### Provision and configure
+
+1. Create or select a **dedicated Asset Hub Supabase project**. Do not reuse an unrelated application database without an explicit decision.
+2. Apply the migration in `asset-hub/supabase/migrations/`.
+3. Set the Edge Function secret `ASSET_HUB_AGENT_SECRET` to a long random value. Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the function runtime.
+4. Deploy `asset-selection` with gateway JWT verification disabled **only because the function implements its own agent-secret and opaque review-token authorization**. Do not expose the service-role key.
+5. Set these variables in the environment running the MCP server:
+   - `GIVEGIGS_ASSET_HUB_API_URL=https://<project-ref>.supabase.co/functions/v1/asset-selection`
+   - `GIVEGIGS_ASSET_HUB_AGENT_SECRET=<same secret as ASSET_HUB_AGENT_SECRET>`
+   - `GIVEGIGS_ASSET_HUB_CATALOGUE_URL=https://<deployed-catalogue-url>/`
+6. Set the public function URL in `site/config.js` as `window.GIVEGIGS_ASSET_HUB_API_URL`. This file must contain only the public endpoint; never put the agent secret or service-role key in browser code.
+
+The MCP tools `create_asset_selection_session` and `get_asset_selection_session` create and inspect persistent sessions. The browser review page reads the token from the URL fragment and submits review decisions to the function. The agent polls the session ID and receives only the approved asset IDs after approval.
+
 ## MCP prompt
 
 The server exposes an MCP prompt named `asset_selection_before_development`. Compatible clients can invoke it with the project brief and optional engine, target platform and deployed catalogue URL. It instructs the coding agent to inspect context, ask only necessary questions, default to review-and-approve, verify licence/technical details, generate a shortlist link when a deployed URL is supplied, and wait for explicit approval before integration.
