@@ -60,6 +60,15 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
     if (total > MAX_ASSET) errors.push(`${label}: hosted asset exceeds the 8 MB total asset ceiling`);
     if (asset.delivery.totalSizeBytes !== total) errors.push(`${label}: delivery.totalSizeBytes does not match the sum of files`);
     if (!asset.delivery.path) errors.push(`${label}: hosted asset is missing its directory path`);
+    else {
+      const directory = asset.delivery.path.replaceAll(String.fromCharCode(92), "/");
+      const resolvedDirectory = path.resolve(root, directory);
+      if (directory.startsWith("/") || directory.split("/").includes("..") || !resolvedDirectory.startsWith(root + path.sep)) {
+        errors.push(`${label}: unsafe hosted asset directory path`);
+      } else if (!fs.existsSync(resolvedDirectory) || !fs.statSync(resolvedDirectory).isDirectory()) {
+        errors.push(`${label}: hosted asset directory is missing`);
+      }
+    }
   }
 }
 
