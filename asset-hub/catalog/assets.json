@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T12:07:27.817439+00:00",
+  "updatedAt": "2026-12-06T12:15:14.288467+00:00",
   "assets": [
     {
       "id": "polyhaven-sunset-jhbcentral",
@@ -58,6 +58,496 @@
       },
       "dependencies": [],
       "preview": "previews/polyhaven-sunset-jhbcentral.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-kloofendal-48d-partly-cloudy-puresky",
+      "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "description": "Free 16K unclipped HDRI - midday partly-cloudy pure sky with bright sun, high-contrast natural light and crisp clouds for realistic outdoor lighting.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "pure skies"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "author": "Greg Zaal, Jarod Guest",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-kloofendal-48d-partly-cloudy-puresky",
+        "totalSizeBytes": 1435119
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-kloofendal-48d-partly-cloudy-puresky/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1435119,
+          "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "kloofendal_48d_partly_cloudy_puresky",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-kloofendal-48d-partly-cloudy-puresky.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-brown-photostudio-02",
+      "name": "Brown Photostudio 02",
+      "description": "Free unclipped 16K HDRI - warm brown indoor studio lit by large window daylight and cool fluorescent fixtures; medium contrast, soft shadows.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "bed",
+        "studio",
+        "fluorescent",
+        "window",
+        "couch",
+        "chair",
+        "photo",
+        "table",
+        "kitchen",
+        "fridge",
+        "backplates"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/brown_photostudio_02",
+        "author": "Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-brown-photostudio-02",
+        "totalSizeBytes": 1648130
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-brown-photostudio-02/brown_photostudio_02_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1648130,
+          "sha256": "469abc5e6035b6c450bae8adbb448f8d1fa7c51d9e384e501516c28352c91b58"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "brown_photostudio_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-brown-photostudio-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-moonless-golf",
+      "name": "Moonless Golf",
+      "description": "Free 16K unclipped HDRI of a moonless golf field, clear starry sky with the Milky Way, dim natural starlight with warm clubhouse lamps and medium-contrast night lighting.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "grass",
+        "golf",
+        "stars",
+        "milky way",
+        "field"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/moonless_golf",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-moonless-golf",
+        "totalSizeBytes": 1672754
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-moonless-golf/moonless_golf_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1672754,
+          "sha256": "4f597078024bd81429431e872d466d8808653ad62a8bc8c61d8052af7466c3aa"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "moonless_golf",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-moonless-golf.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-lilienstein",
+      "name": "Lilienstein",
+      "description": "Free 19K unclipped HDRI of a sunlit meadow at sunset: soft warm sun, partly cloudy sky, medium-contrast natural light with long shadows and forest.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "sun",
+        "grass",
+        "field",
+        "forest",
+        "meadow"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/lilienstein",
+        "author": "Andreas Mischok",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-lilienstein",
+        "totalSizeBytes": 1726218
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-lilienstein/lilienstein_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1726218,
+          "sha256": "07edff9b407e97cd380e5b7aa4b22675d65305693a67379f28ad893634e45b05"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "lilienstein",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-lilienstein.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-studio-small-09",
+      "name": "Studio Small 09",
+      "description": "Unclipped, free 16K HDRI: small studio with large octaboxes casting soft directional artificial light on a white infinity cyc; medium contrast, neutral tones.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "umbrella",
+        "softbox",
+        "infinity",
+        "lamp",
+        "studio",
+        "photo"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/studio_small_09",
+        "author": "Sergej Majboroda",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-studio-small-09",
+        "totalSizeBytes": 1615248
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-studio-small-09/studio_small_09_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1615248,
+          "sha256": "e7cfda5f4e98e623db12b8bfd0184e048488e4855d9c83e2751fb44a32e80c45"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "studio_small_09",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-studio-small-09.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-dikhololo-night",
+      "name": "Dikhololo Night",
+      "description": "Free 24K unclipped HDRI of a clear, low-contrast safari night - soft natural starlight and Milky Way with subtle horizon glow, trees, grass and a road.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "bush",
+        "grass",
+        "road",
+        "safari",
+        "tree",
+        "veld",
+        "milky way",
+        "stars",
+        "astronomy"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/dikhololo_night",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-dikhololo-night",
+        "totalSizeBytes": 1745132
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-dikhololo-night/dikhololo_night_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1745132,
+          "sha256": "6861489f983cdc0c22435b781a3487171bd25f25f9cc52c46ac402d48e08249e"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "dikhololo_night",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-dikhololo-night.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-satara-night",
+      "name": "Satara Night",
+      "description": "Free 16K unclipped HDRI: clear, starry night with the Milky Way and bright village lamps, high-contrast warm highlights and silhouetted trees and huts.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "stars",
+        "tree",
+        "lamp",
+        "milky way",
+        "galaxy",
+        "hut"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/satara_night",
+        "author": "Greg Zaal",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-satara-night",
+        "totalSizeBytes": 1873456
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-satara-night/satara_night_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1873456,
+          "sha256": "a9d162774e33b07b5af2079f8a1b35f08b689591b59af86ea6e3959072d7ae78"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "satara_night",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-satara-night.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-the-sky-is-on-fire",
+      "name": "The Sky Is On Fire",
+      "description": "Free 16K HDRI, unclipped - twilight seaside promenade with a fiery sunset, partly cloudy skies, warm reflections on ocean waves and mid-contrast natural light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "tags": [
+        "twilight",
+        "rail",
+        "promenade",
+        "path",
+        "ocean",
+        "wave",
+        "backplates"
+      ],
+      "formats": [
+        "hdr"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/the_sky_is_on_fire",
+        "author": "Greg Zaal, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/vfx/vfx/polyhaven-the-sky-is-on-fire",
+        "totalSizeBytes": 1526564
+      },
+      "files": [
+        {
+          "path": "assets/vfx/vfx/polyhaven-the-sky-is-on-fire/the_sky_is_on_fire_1k.hdr",
+          "format": "hdr",
+          "sizeBytes": 1526564,
+          "sha256": "27504c5dd20ffc8490537b152860b80ec9c2bf2832ab28ebd2b6e9f475627411"
+        }
+      ],
+      "technical": {
+        "fileCount": 1,
+        "polyhavenSourceAssetId": "the_sky_is_on_fire",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-the-sky-is-on-fire.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",

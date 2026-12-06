@@ -1,0 +1,64 @@
+{
+  "id": "polyhaven-dikhololo-night",
+  "name": "Dikhololo Night",
+  "description": "Free 24K unclipped HDRI of a clear, low-contrast safari night - soft natural starlight and Milky Way with subtle horizon glow, trees, grass and a road.",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "bush",
+    "grass",
+    "road",
+    "safari",
+    "tree",
+    "veld",
+    "milky way",
+    "stars",
+    "astronomy"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/dikhololo_night",
+    "author": "Greg Zaal",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-dikhololo-night",
+    "totalSizeBytes": 1745132
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-dikhololo-night/dikhololo_night_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1745132,
+      "sha256": "6861489f983cdc0c22435b781a3487171bd25f25f9cc52c46ac402d48e08249e"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "dikhololo_night",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-dikhololo-night.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}
