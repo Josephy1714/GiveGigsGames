@@ -112,6 +112,7 @@ def fetch_archive(url: str, destination: Path) -> int:
 
 def safe_extract(archive: Path, target: Path):
     extracted = []
+    seen_paths = set()
     total = 0
     with zipfile.ZipFile(archive) as zf:
         for info in zf.infolist():
@@ -137,6 +138,10 @@ def safe_extract(archive: Path, target: Path):
             total += info.file_size
             if total > MAX_TOTAL_EXTRACTED_BYTES:
                 raise ValueError("Archive exceeds the 8 MB per-asset limit; refusing a partial import")
+            safe_path = rel.as_posix()
+            if safe_path in seen_paths:
+                raise ValueError(f"Archive contains duplicate file paths: {safe_path}")
+            seen_paths.add(safe_path)
             out_path = target / Path(*rel.parts)
             out_path.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as src, out_path.open("wb") as dst:
@@ -257,7 +262,7 @@ def main():
                 out = destination / Path(*rel.parts)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 if out.exists():
-                    out = destination / f"{out.stem}-{len(file_records)}{out.suffix}"
+                    raise ValueError(f"Duplicate output path would break asset references: {rel}")
                 shutil.copy2(path, out)
                 record = {
                     "path": out.relative_to(ROOT).as_posix(),
