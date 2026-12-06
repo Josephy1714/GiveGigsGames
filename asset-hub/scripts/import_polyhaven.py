@@ -105,7 +105,7 @@ def select_files(branch, asset_type):
             hdr = next((pair for pair in entries if Path(pair[0]).suffix.lower() == ".hdr"), None)
             exr = next((pair for pair in entries if Path(pair[0]).suffix.lower() == ".exr"), None)
             preferred = hdr if hdr and hdr[1]["size"] <= MAX_FILE else exr
-            entries = [preferred] if preferred else []]
+            entries = [preferred] if preferred else []
         # Every dependency in a model must be retained; never filter a required file away.
         normalised = []
         seen_paths = set()
