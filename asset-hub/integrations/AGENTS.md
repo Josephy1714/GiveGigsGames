@@ -18,7 +18,7 @@ This contract governs how a connected AI coding agent discovers, proposes, selec
 
 - In review mode, integrate only asset IDs explicitly approved by the developer.
 - In autonomous mode, integrate only within the scope the developer authorised; disclose the selected IDs and rationale.
-- Never fabricate a selection-page URL. Until a persistent approval service is connected, collect approval in the conversation.
+- When the catalogue is deployed, you may create a shortlist link by appending #review=asset-id,asset-id to its URL. The developer can adjust and approve it, then return the #approved=asset-id,asset-id link. Verify returned IDs and licences through MCP. This is browser-side and user-editable, not authenticated or backed by a persistent approval service. If the page is unavailable, collect approval in the conversation.
 - Retrieve only files required by approved/authorised assets. Preserve dependencies, relative paths, source provenance and required attribution.
 - Keep the project's existing directory conventions, import pipeline, naming and asset references.
 - Do not copy the entire Asset Hub library into a game.
