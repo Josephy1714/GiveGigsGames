@@ -87,7 +87,7 @@ Before development that may need assets, the agent should:
 4. Inspect each candidate's full record, technical manifest, source and licence before recommending or using it.
 5. Integrate only approved assets or assets covered by explicit autonomous authorisation.
 
-The static catalogue supports a lightweight browser-side handoff. An agent can prepare a shortlist URL by appending #review=asset-id,asset-id to the catalogue URL. The developer can inspect and adjust the preselected items, click Approve selection, then send the resulting #approved=asset-id,asset-id link back to the agent. The agent must parse the IDs and re-check every selected item through MCP before integration. This is not a persistent or authenticated approval backend: the URL fragment is user-editable and there is no server-side session, identity check or audit trail. If the catalogue is not deployed or the link flow is unavailable, collect approval in chat.
+The persistent service creates a project-specific approval session. The agent receives a unique review URL and session ID; the developer can inspect, select, reject or approve candidates on the catalogue page. The agent polls the session by ID and receives the final approved asset IDs. The session token is high entropy and only its SHA-256 hash is stored. Sessions expire and decisions are single-use. This flow requires the Supabase migration, Edge Function and environment configuration described above.
 
 The workflow is not an asset-export flow. The developer is asking an agent to build something; the agent uses selected assets as part of that development task. Do not centre the experience on exporting a package or downloading a selected bundle.
 
