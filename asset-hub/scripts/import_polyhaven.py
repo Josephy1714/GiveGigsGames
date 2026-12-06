@@ -105,6 +105,9 @@ def select_files(branch, asset_type):
             print(f"SKIP: required dependency exceeds {MAX_FILE} bytes at {resolution}")
             continue
         entries = terminal_files(node)
+        # Never keep only part of a texture set or a model plus missing files.
+        if any(item.get("size", MAX_FILE + 1) > MAX_FILE for _, item in entries):
+            continue
         selected = []
         for label, item in entries:
             url = item["url"]
@@ -187,7 +190,8 @@ def main():
             print(f"SKIP {source_id}: no eligible 1k/2k files under 2 MB")
             continue
         if len(selected) > MAX_FILES:
-            selected = selected[:MAX_FILES]
+            print(f"SKIP {source_id}: {len(selected)} files exceed the {MAX_FILES}-file cap")
+            continue
         planned_size = sum(item["size"] for _, item in selected)
         if planned_size > MAX_ASSET:
             print(f"SKIP {source_id}: selected files exceed 8 MB total")
