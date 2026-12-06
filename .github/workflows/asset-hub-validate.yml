@@ -25,9 +25,9 @@ jobs:
         with:
           node-version: 20
       - name: Check Python source syntax
-        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py asset-hub/scripts/inspect_kenney_pack.py
-      - name: Inspect curated Kenney starter subset
-        run: python asset-hub/scripts/inspect_kenney_pack.py
+        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py
+      - name: Dry-run approved archive sources
+        run: python asset-hub/scripts/collect_assets.py
       - name: Test importer and archive safety rules
         run: python -m unittest discover -s asset-hub/tests -v
       - name: Validate catalogue and hosted files
