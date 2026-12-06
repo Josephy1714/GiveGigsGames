@@ -183,7 +183,7 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
                     "skinJoints", "skinSkeletons", "animationCount",
                     "animationNames", "animationChannels", "animationSamplers",
-                    "animationTargets", "meshNames", "meshPrimitiveAttributes", "nodeSkins"):
+                    "animationTargets", "meshCount", "meshNames", "meshPrimitiveAttributes", "nodeSkins"):
             if before[key] != after[key]:
                 raise ValueError(f"Optimisation changed protected rig/animation structure: {key}")
         model_bytes = output_path.stat().st_size
