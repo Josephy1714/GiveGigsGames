@@ -150,6 +150,13 @@ def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) ->
         run_checked(["gltf-transform", "validate", str(meshopted)])
         if meshopted.stat().st_size < output.stat().st_size:
             shutil.copy2(meshopted, output)
+        if output.stat().st_size > MAX_FILE_BYTES:
+            draco = workdir / f"draco-{resolution}.glb"
+            run_checked(["gltf-transform", "draco", str(output), str(draco), "--method", "edgebreaker"])
+            check_stage(draco, f"draco-{resolution}")
+            run_checked(["gltf-transform", "validate", str(draco)])
+            if draco.stat().st_size < output.stat().st_size:
+                shutil.copy2(draco, output)
         if output.stat().st_size <= MAX_FILE_BYTES:
             return resolution
     return 512
@@ -278,7 +285,7 @@ def main() -> None:
     output = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "mode": "apply-review-only" if args.apply else "dry-run",
-        "optimizationProfile": "lossless copy, 1024/512 texture resize + WebP, geometry quantization and Meshopt high compression; rig/animation structure checked at every stage",
+        "optimizationProfile": "copy, 1024/512 texture resize + WebP, geometry quantization, Meshopt high, then Draco fallback; rig/animation structure checked at every stage",
         "limits": {"sourceModelBytes": MAX_SOURCE_BYTES, "fileBytes": MAX_FILE_BYTES, "assetBytes": MAX_ASSET_BYTES},
         "results": reports,
     }
