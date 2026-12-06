@@ -10,10 +10,13 @@ on:
       - "asset-hub/**"
       - ".github/workflows/asset-hub-polyhaven-import.yml"
   push:
-    branches: [feature/givegigs-asset-hub-foundation]
+    branches: [main, feature/givegigs-asset-hub-foundation]
     paths:
-      - "asset-hub/**"
+      - "asset-hub/scripts/**"
+      - "asset-hub/sources/source-registry.json"
       - ".github/workflows/asset-hub-polyhaven-import.yml"
+  schedule:
+    - cron: "30 5 * * 1"
   workflow_dispatch:
     inputs:
       apply:
@@ -58,7 +61,7 @@ jobs:
         run: python asset-hub/scripts/import_polyhaven.py --limit 50 --max-imports 8
 
   seed-import:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -84,9 +87,9 @@ jobs:
           git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): import lightweight Poly Haven assets"
-            git fetch origin "$GITHUB_REF_NAME"
-          git rebase "origin/$GITHUB_REF_NAME"
-          git push origin "HEAD:$GITHUB_REF_NAME"
+              git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
 
   manual-import:
@@ -127,5 +130,7 @@ jobs:
           git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): import lightweight Poly Haven assets"
-            git push
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
