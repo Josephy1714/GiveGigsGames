@@ -315,7 +315,7 @@ def main():
             record = {
                 "id": asset_id,
                 "name": source["name"],
-                "description": f"Curated source pack from {source['publisher']}.",
+                "description": source.get("description") or f"Curated source pack from {source['publisher']}.",
                 "mediaType": source["mediaType"],
                 "category": source["category"],
                 "tags": source.get("tags", []),
@@ -333,7 +333,7 @@ def main():
                     "redistributionVerified": True,
                     "attributionRequired": bool(source["license"].get("attributionRequired")),
                     "attributionText": source["publisher"] if source["license"].get("attributionRequired") else "",
-                    "notes": f"Source archive size: {size} bytes. Included licence/readme files: {', '.join(license_files) or 'none found; source-page evidence recorded.'}",
+                    "notes": f"Source archive size: {size} bytes. Included licence/readme files: {', '.join(license_files) or 'none found; source-page evidence recorded.'} {source.get('notes', '')}".strip(),
                 },
                 "delivery": {
                     "type": "hosted",
@@ -341,7 +341,7 @@ def main():
                     "totalSizeBytes": total_size,
                 },
                 "files": file_records,
-                "technical": {"fileCount": len(file_records)},
+                "technical": {"fileCount": len(file_records), "sourceArchiveSha256": source.get("expectedArchiveSha256", ""), "downloadMirror": source.get("downloadUrl", "")},
                 "dependencies": [],
                 "preview": next((f["path"] for f in file_records if Path(f["path"]).name.lower() == "preview.png"), ""),
                 "changes": ["Filtered supported files", "Excluded files above the 2 MB per-file limit", "Recorded SHA-256 checksums"],
