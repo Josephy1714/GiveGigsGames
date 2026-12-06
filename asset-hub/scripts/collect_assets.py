@@ -177,7 +177,8 @@ def main():
             total_size = 0
             for path, is_license in extracted:
                 rel = path.relative_to(staged)
-                out = destination / rel.name
+                out = destination / Path(*rel.parts)
+                out.parent.mkdir(parents=True, exist_ok=True)
                 if out.exists():
                     out = destination / f"{out.stem}-{len(file_records)}{out.suffix}"
                 shutil.copy2(path, out)
