@@ -13,8 +13,9 @@ import json
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
+ROOT = Path(__file__).resolve().parents[1]
 ROOT_URL = "https://api.github.com/repos/KayKit-Game-Assets"
 UA = "GiveGigsAssetHub/0.1 (+https://github.com/Josephy1714/GiveGigsGames)"
 MAX_FILE_BYTES = 2 * 1024 * 1024
@@ -198,7 +199,7 @@ def main() -> None:
         "selectionPolicy": "Official CC0 GLB character files only; sample images are preview metadata. Oversized models remain candidates and are never auto-imported.",
         "candidates": candidates,
     }
-    destination = __import__("pathlib").Path(__file__).resolve().parents[1] / "sources" / "kaykit-character-candidates.json"
+    destination = ROOT / "sources" / "kaykit-character-candidates.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Discovered {len(candidates)} KayKit character candidates into {destination.relative_to(ROOT)}")
