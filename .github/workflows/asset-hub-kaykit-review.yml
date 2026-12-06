@@ -1,6 +1,12 @@
 name: Asset Hub KayKit Optimisation Review
 
 on:
+  push:
+    branches: [feature/givegigs-asset-hub-foundation]
+    paths:
+      - "asset-hub/scripts/discover_kaykit_characters.py"
+      - "asset-hub/scripts/optimise_kaykit_glb.py"
+      - ".github/workflows/asset-hub-kaykit-review.yml"
   workflow_dispatch:
     inputs:
       candidate_id:
@@ -33,6 +39,7 @@ jobs:
       - name: Discover current official KayKit candidates
         run: python asset-hub/scripts/discover_kaykit_characters.py
       - name: Optimise and validate review candidates
+        if: github.event_name == 'workflow_dispatch'
         env:
           CANDIDATE_ID: ${{ inputs.candidate_id }}
         run: |
@@ -42,6 +49,7 @@ jobs:
             python asset-hub/scripts/optimise_kaykit_glb.py --apply
           fi
       - name: Upload review-only derivatives and report
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: kaykit-optimisation-review
