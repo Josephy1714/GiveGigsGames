@@ -136,10 +136,34 @@ def main():
     if not 1 <= args.limit <= 50:
         raise SystemExit("--limit must be between 1 and 50")
 
-    queue = json.loads(QUEUE.read_text(encoding="utf-8"))
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     existing = {a["id"] for a in catalog.get("assets", [])}
-    candidates = queue.get("candidates", [])
+    if QUEUE.exists():
+        queue = json.loads(QUEUE.read_text(encoding="utf-8"))
+        candidates = queue.get("candidates", [])
+    else:
+        print("Candidate queue missing; discovering candidates from the official Poly Haven API.")
+        raw = get_json(f"{API}/assets")
+        type_map = {0: ("vfx", "vfx"), 1: ("material", "materials"), 2: ("3d", "props")}
+        candidates = []
+        for source_id, item in raw.items():
+            media_category = type_map.get(item.get("type"))
+            if not media_category:
+                continue
+            media_type, category = media_category
+            candidates.append({
+                "id": "polyhaven-" + source_id.replace("_", "-"),
+                "sourceAssetId": source_id,
+                "name": item.get("name", source_id.replace("_", " ").title()),
+                "description": item.get("description", ""),
+                "mediaType": media_type,
+                "category": category,
+                "tags": item.get("tags", []),
+                "thumbnail": item.get("thumbnail_url"),
+                "source": {"authors": item.get("authors", {})},
+                "downloadCount": item.get("download_count", 0)
+            })
+        candidates.sort(key=lambda item: item.get("downloadCount", 0), reverse=True)
     if args.source_id:
         candidates = [c for c in candidates if c.get("sourceAssetId") == args.source_id]
         if not candidates:
