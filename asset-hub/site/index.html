@@ -83,7 +83,7 @@ const catalogUrl=assetBase+"catalog/assets.json";
 const assetUrl=path=>assetBase+String(path||"").split("/").map(encodeURIComponent).join("/");
 let assets=[];let selectedAssetIds=new Set();const reviewMatch=location.hash.match(/(?:review|approved)=([^&]+)/);if(reviewMatch){try{selectedAssetIds=new Set(decodeURIComponent(reviewMatch[1]).split(",").filter(Boolean))}catch{selectedAssetIds=new Set()}}window.isAssetSelected=id=>selectedAssetIds.has(id);window.toggleAssetSelection=id=>{if(selectedAssetIds.has(id))selectedAssetIds.delete(id);else selectedAssetIds.add(id);const n=selectedAssetIds.size;$("selection-count").textContent=n+" asset"+(n===1?"":"s")+" selected";return selectedAssetIds.has(id)};
 const labels={characters:"Characters & animation",animation:"Animation",environments:"Environments",props:"Props & objects",ui:"UI & icons",effects:"2D effects",architecture:"Architecture",vfx:"HDRIs & VFX",materials:"Materials & textures",audio:"Audio",fonts:"Fonts",shaders:"Shaders","complete-packs":"Complete packs"};
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id);$("selection-count").textContent=selectedAssetIds.size+" asset"+(selectedAssetIds.size===1?"":"s")+" selected";
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmtSize=n=>!n?"Size pending":n<1024? n+" B":n<1048576?Math.round(n/1024)+" KB":(n/1048576).toFixed(1)+" MB";
 function media(){return document.querySelector('input[name="media"]:checked')?.value||""}
