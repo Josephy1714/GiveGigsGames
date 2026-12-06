@@ -1,7 +1,7 @@
 import * as BABYLON from "./vendor/babylon-overtake.js";
 
 (() => {
-  type MapId = "desert" | "urban" | "night" | "alpine" | "coast" | "test";
+  type MapId = "christmas" | "desert" | "urban" | "night" | "alpine" | "coast" | "test";
   type GameMode = "menu" | "countdown" | "race" | "paused" | "finished";
   type MenuView = "main" | "levels" | "garage" | "drivers" | "career" | "options";
   type DriverRace = "human" | "elf" | "dwarf" | "orc";
@@ -34,7 +34,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     | "quake"
     | "empstorm"
     | "shunt";
-  type HazardKind = "oil" | "water" | "sand";
+  type HazardKind = "oil" | "water" | "sand" | "ramp";
   type RivalTrait = "aggressive" | "blocker" | "smooth";
   type RaceTargetId = "player" | number;
   type RaceDirection = "forward" | "reverse";
@@ -127,9 +127,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     palette: RoadPalette;
     miniMapRoute: readonly MiniMapPoint[];
     sections: readonly RoadSection[];
+    outlineSegments?: number;
+    routeNotes: string;
     decorations: MapDecoration;
     seed: number;
-    skyline: "desert" | "urban" | "night" | "alpine" | "coast";
+    skyline: "desert" | "urban" | "night" | "alpine" | "coast" | "christmas";
     laps: number;
     reward: number;
     recommendedCar: CarId;
@@ -210,6 +212,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     raceMode: RaceMode;
     motionBlur: boolean;
     reducedMotion: boolean;
+    renderMode: "3d" | "2d";
     highContrastHud: boolean;
     compactHud: boolean;
     debugMode: boolean;
@@ -325,7 +328,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     position: number;
     offset: number;
     respawnAt: number;
-    seed: number;
   };
 
   type ShellProjectile = {
@@ -336,6 +338,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     speed: number;
     life: number;
     targetId?: RaceTargetId;
+    hitIds: Set<RaceTargetId>;
   };
 
   type Powerup = {
@@ -360,6 +363,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
   type RoadHazard = {
     kind: HazardKind;
+    fixed?: boolean;
     position: number;
     offset: number;
     width: number;
@@ -374,7 +378,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   };
 
   type AirstrikeEffect = {
-    target: RaceTargetId;
+    position: number;
+    offset: number;
     start: number;
     impact: number;
     end: number;
@@ -382,13 +387,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   };
 
   type ImpactEffect = {
-    position: number;
-    offset: number;
+    target: RaceTargetId;
+    label?: string;
     start: number;
     duration: number;
     shielded: boolean;
     color?: string;
   };
+
+  type CombatProjector = (position: number, offset: number, ground?: boolean) => { x: number; y: number; size: number } | undefined;
 
   type Particle = {
     active: boolean;
@@ -450,6 +457,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const FINISH_LINE_ROWS = 4;
   const FINISH_LINE_COLUMNS = 14;
   const MINI_MAP_ROUTE_FILL = 0.78;
+  const DEFAULT_MAP_ID: MapId = "christmas";
   const FIRST_LEVEL_ID: MapId = "desert";
   const SECOND_LEVEL_ID: MapId = "urban";
   const THIRD_LEVEL_ID: MapId = "night";
@@ -457,8 +465,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const FIFTH_LEVEL_ID: MapId = "coast";
   const TEST_LEVEL_ID: MapId = "test";
   const SHOW_TITLE_IMAGE_IN_MENUS = false;
-  const LEVEL_ORDER: readonly MapId[] = [FIRST_LEVEL_ID, SECOND_LEVEL_ID, THIRD_LEVEL_ID, FOURTH_LEVEL_ID, FIFTH_LEVEL_ID, TEST_LEVEL_ID];
+  const LEVEL_ORDER: readonly MapId[] = [DEFAULT_MAP_ID, FIRST_LEVEL_ID, SECOND_LEVEL_ID, THIRD_LEVEL_ID, FOURTH_LEVEL_ID, FIFTH_LEVEL_ID, TEST_LEVEL_ID];
   const ROUTE_THEMES: Record<MapId, { sky: string; horizon: string; colors: [string, string, string] }> = {
+    christmas: { sky: "#111a39", horizon: "#93b6cc", colors: ["#e64551", "#ffcc79", "#7cdbb7"] },
     desert: { sky: "#56256c", horizon: "#ffbf88", colors: ["#ff7194", "#ffcc67", "#fff1ba"] },
     urban: { sky: "#397bbb", horizon: "#bdf7ef", colors: ["#fa729e", "#ffd56b", "#9676e8"] },
     night: { sky: "#120d3c", horizon: "#6f4094", colors: ["#73fbea", "#ff83df", "#ffe58d"] },
@@ -531,8 +540,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const STAR_DURATION = 5.5;
   const MUSHROOM_DURATION = 1.75;
   const POWERUP_RESPAWN = 12;
-  const AIRSTRIKE_WINDUP = 0.95;
-  const AIRSTRIKE_DURATION = 1.85;
+  const AIRSTRIKE_WINDUP = 1.45;
+  const AIRSTRIKE_DURATION = 2.15;
+  const AIRSTRIKE_DEPTH = 900;
+  const AIRSTRIKE_WIDTH = 0.34;
   const AIRSTRIKE_STUN = 1.25;
   const COMBO_WINDOW = 4.5;
   const MAX_PARTICLES = 180;
@@ -545,24 +556,28 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     magnet: true,
     overdrive: true,
   };
-  const POWERUP_SLOT_SPACING = 34;
+  const POWERUP_SLOT_SPACING = 58;
   const POWERUP_SLOT_CHANCE = 0.5;
+  const POWERUP_COLORS: Record<PowerupKind, string> = {
+    nitro: "#58e4ff", shield: "#9ee7ff", airstrike: "#ff835f",
+    emp: "#d5a5ff", magnet: "#ffd269", overdrive: "#81ffb8",
+  };
   const POWERUP_KIND_POOL: readonly PowerupKind[] = [
     "nitro", "shield", "magnet", "emp",
   ];
-  const KART_ITEM_META: Record<KartItemId, { icon: string; label: string }> = {
-    rocket: { icon: "🚀", label: "ZIPPER ROCKET" },
-    missile: { icon: "🎯", label: "HOMING MISSILE" },
-    oilslick: { icon: "🛢️", label: "OIL SLICK" },
-    bubble: { icon: "🫧", label: "BUBBLE SHIELD" },
-    magnet: { icon: "🧲", label: "PULSE MAGNET" },
-    allstar: { icon: "🌟", label: "ALL-STAR RUSH" },
-    spindash: { icon: "💠", label: "SONIC DASH" },
-    icebeam: { icon: "❄️", label: "FREEZE RAY" },
-    twister: { icon: "🌪️", label: "TWISTER VORTEX" },
-    quake: { icon: "〰️", label: "PLASMA QUAKE" },
-    empstorm: { icon: "⚡", label: "EMP STORM" },
-    shunt: { icon: "☄️", label: "HYPER SHUNT" },
+  const KART_ITEM_META: Record<KartItemId, { icon: string; label: string; action: string }> = {
+    rocket: { icon: "🚀", label: "ZIPPER ROCKET", action: "Burst of speed + nitro" },
+    missile: { icon: "🎯", label: "HOMING MISSILE", action: "Tracks a rival ahead" },
+    oilslick: { icon: "🛢️", label: "OIL SLICK", action: "Leaves a slick behind" },
+    bubble: { icon: "🫧", label: "BUBBLE SHIELD", action: "Absorbs hits" },
+    magnet: { icon: "🧲", label: "PULSE MAGNET", action: "Draws in pickups" },
+    allstar: { icon: "🌟", label: "ALL-STAR RUSH", action: "Boost and shield" },
+    spindash: { icon: "💠", label: "SPIN DASH", action: "Sustained speed boost" },
+    icebeam: { icon: "❄️", label: "FREEZE RAY", action: "Slows rivals close ahead" },
+    twister: { icon: "🌪️", label: "TWISTER VORTEX", action: "Tracks and spins a rival" },
+    quake: { icon: "〰️", label: "PLASMA QUAKE", action: "Wide wave hits multiple rivals" },
+    empstorm: { icon: "⚡", label: "EMP STORM", action: "Disrupts every rival" },
+    shunt: { icon: "☄️", label: "HYPER SHUNT", action: "Speed boost with a shield" },
   };
   const ALL_KART_ITEMS: readonly KartItemId[] = [
     "rocket", "missile", "oilslick", "bubble", "magnet", "allstar",
@@ -737,11 +752,62 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   };
 
   // Upgraded Track Layouts on ALL 6 Maps with dramatic verticality, sky bridges, tunnels, chicanes, and sweeping curves!
+  // Trace the exposed arcs of three overlapping circles, clockwise from the base.
+  function createSnowmanOutline(): MiniMapPoint[] {
+    const circles = [{ y: 0.71, radius: 0.26 }, { y: 0.37, radius: 0.19 }, { y: 0.12, radius: 0.135 }];
+    const joints = circles.slice(0, -1).map((lower, index) => {
+      const upper = circles[index + 1];
+      const gap = lower.y - upper.y;
+      return lower.y - (gap ** 2 + lower.radius ** 2 - upper.radius ** 2) / (2 * gap);
+    });
+    const right: MiniMapPoint[] = [];
+    for (const [index, circle] of circles.entries()) {
+      const start = index === 0 ? Math.PI / 2 : Math.asin((joints[index - 1] - circle.y) / circle.radius);
+      const end = index === circles.length - 1 ? -Math.PI / 2 : Math.asin((joints[index] - circle.y) / circle.radius);
+      for (let step = 0; step <= 18; step += 1) {
+        if (step === 0 && index > 0) continue;
+        const angle = interpolate(start, end, step / 18);
+        right.push({ x: 0.5 + Math.cos(angle) * circle.radius, y: circle.y + Math.sin(angle) * circle.radius });
+      }
+    }
+    return [...right, ...right.slice(1, -1).reverse().map(({ x, y }) => ({ x: 1 - x, y }))];
+  }
+
   const MAPS: readonly MapConfig[] = [
+    {
+      id: "christmas",
+      name: "Snowman Village",
+      label: "Christmas Circuit",
+      routeNotes: "Three snowman loops through Candy Cane Lane, Toymakers’ Row and Christmas Tree Square",
+      sky: "training_map/sky_urban_day.png",
+      seed: 1225,
+      skyline: "christmas",
+      laps: 3,
+      reward: 500,
+      recommendedCar: "starter",
+      opponentCars: ["starter", "starter", "starter", "street", "street"],
+      weather: "snow",
+      palette: {
+        grass1: "#d5e8f1", grass2: "#b7d3e2",
+        rumble1: "#fff7ed", rumble2: "#b92d43",
+        road1: "#283747", road2: "#313f50",
+        lane1: "#fff3ca", lane2: "#a4dbcf",
+        horizon: "#a2bfd2",
+      },
+      miniMapRoute: createSnowmanOutline(),
+      sections: [],
+      outlineSegments: 560,
+      decorations: {
+        primary: ["christmas-house", "christmas-tree"],
+        secondary: ["christmas-market", "christmas-cane"],
+        every: 5, secondaryEvery: 12, baseScale: 1, farOffset: 1.7,
+      },
+    },
     {
       id: "desert",
       name: "Desert Run",
       label: "Sherbet Canyon",
+      routeNotes: "Canyon climb, blind tunnel exit, rolling esses",
       sky: "desert_map/sky_desert_sunset.png",
       seed: 101,
       skyline: "desert",
@@ -782,20 +848,22 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.35,
       },
       sections: [
-        { enter: 16, hold: 26, leave: 16, curve: 0, hill: 0 },
-        { enter: 18, hold: 34, leave: 18, curve: -0.78, hill: 2200 },
-        { enter: 16, hold: 30, leave: 16, curve: 0.92, hill: -1700 },
-        { enter: 16, hold: 28, leave: 16, curve: 0, hill: 1900, tunnel: true },
-        { enter: 18, hold: 36, leave: 18, curve: -0.96, hill: -2100 },
-        { enter: 18, hold: 32, leave: 18, curve: 0.84, hill: 1400 },
-        { enter: 16, hold: 28, leave: 16, curve: -0.64, hill: -1700 },
-        { enter: 18, hold: 32, leave: 18, curve: 0.48, hill: 0 },
+        { enter: 16, hold: 40, leave: 12, curve: 0, hill: 0 },
+        { enter: 22, hold: 38, leave: 20, curve: -0.67, hill: 2400 },
+        { enter: 12, hold: 18, leave: 12, curve: 1.04, hill: -800 },
+        { enter: 8, hold: 30, leave: 8, curve: 0, hill: 0, tunnel: true },
+        { enter: 17, hold: 27, leave: 14, curve: -1.12, hill: -2350 },
+        { enter: 10, hold: 12, leave: 9, curve: 0.83, hill: 850 },
+        { enter: 9, hold: 18, leave: 15, curve: -0.63, hill: 1150 },
+        { enter: 19, hold: 35, leave: 24, curve: 0.5, hill: -1250 },
+        { enter: 10, hold: 20, leave: 12, curve: 0, hill: 0 },
       ],
     },
     {
       id: "urban",
       name: "Urban Sprint",
       label: "Balloon Borough",
+      routeNotes: "Downtown right-lefts and an elevated expressway",
       sky: "urban_map/sky_urban_day.png",
       seed: 202,
       skyline: "urban",
@@ -838,21 +906,22 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.65,
       },
       sections: [
-        { enter: 16, hold: 24, leave: 16, curve: 0, hill: 0 },
-        { enter: 16, hold: 30, leave: 16, curve: 0.96, hill: 2500 },
-        { enter: 14, hold: 28, leave: 14, curve: -1.12, hill: -1800 },
-        { enter: 16, hold: 32, leave: 16, curve: 0.68, hill: 1500, tunnel: true },
-        { enter: 16, hold: 30, leave: 16, curve: -1.18, hill: -2200 },
-        { enter: 16, hold: 28, leave: 16, curve: 1.02, hill: 1600 },
-        { enter: 16, hold: 32, leave: 16, curve: 0, hill: -1600 },
-        { enter: 14, hold: 26, leave: 14, curve: -0.84, hill: 900 },
-        { enter: 16, hold: 26, leave: 16, curve: 0.46, hill: -900 },
+        { enter: 10, hold: 32, leave: 10, curve: 0, hill: 0 },
+        { enter: 11, hold: 18, leave: 11, curve: 1.18, hill: 250 },
+        { enter: 11, hold: 16, leave: 13, curve: -1.16, hill: -250 },
+        { enter: 16, hold: 54, leave: 18, curve: 0.22, hill: 1950 },
+        { enter: 10, hold: 24, leave: 10, curve: 0, hill: 0, tunnel: true },
+        { enter: 12, hold: 17, leave: 14, curve: -1.22, hill: -1450 },
+        { enter: 12, hold: 16, leave: 12, curve: 1.15, hill: -500 },
+        { enter: 12, hold: 30, leave: 14, curve: -0.68, hill: 0 },
+        { enter: 10, hold: 33, leave: 14, curve: 0, hill: 0 },
       ],
     },
     {
       id: "night",
       name: "Neon Night",
       label: "Constellation Carnival",
+      routeNotes: "Neon tunnel chicane and a downhill sweeper",
       sky: "night_map/sky_neon_night.png",
       seed: 303,
       skyline: "night",
@@ -896,21 +965,22 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.82,
       },
       sections: [
-        { enter: 14, hold: 24, leave: 14, curve: -0.94, hill: 0 },
-        { enter: 16, hold: 28, leave: 16, curve: 1.24, hill: 3100 },
-        { enter: 14, hold: 26, leave: 14, curve: -1.32, hill: -2600 },
-        { enter: 16, hold: 30, leave: 16, curve: 1.18, hill: 2200, tunnel: true },
-        { enter: 14, hold: 26, leave: 14, curve: -1.16, hill: -2700 },
-        { enter: 16, hold: 28, leave: 16, curve: 0.92, hill: 1400 },
-        { enter: 16, hold: 30, leave: 16, curve: 0, hill: -1400 },
-        { enter: 14, hold: 24, leave: 14, curve: -0.72, hill: 700 },
-        { enter: 16, hold: 26, leave: 16, curve: 0.58, hill: -700 },
+        { enter: 12, hold: 22, leave: 10, curve: 0, hill: 0 },
+        { enter: 18, hold: 34, leave: 14, curve: 0.92, hill: 1150 },
+        { enter: 9, hold: 15, leave: 9, curve: -1.28, hill: -250 },
+        { enter: 9, hold: 16, leave: 10, curve: 1.29, hill: 250, tunnel: true },
+        { enter: 10, hold: 17, leave: 13, curve: -1.23, hill: -250 },
+        { enter: 18, hold: 42, leave: 19, curve: 0.51, hill: -1950 },
+        { enter: 16, hold: 24, leave: 16, curve: -0.86, hill: 1050 },
+        { enter: 12, hold: 18, leave: 12, curve: 1.06, hill: 0 },
+        { enter: 12, hold: 23, leave: 15, curve: 0, hill: 0 },
       ],
     },
     {
       id: "alpine",
       name: "Alpine Summit",
       label: "Crystal Crown",
+      routeNotes: "Two-stage summit climb and steep switchbacks",
       sky: "urban_map/sky_urban_day.png",
       seed: 505,
       skyline: "alpine",
@@ -951,19 +1021,21 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.45,
       },
       sections: [
-        { enter: 16, hold: 26, leave: 16, curve: 0, hill: 1800 },
-        { enter: 16, hold: 30, leave: 16, curve: -1.18, hill: 2600 },
-        { enter: 14, hold: 28, leave: 14, curve: 1.28, hill: -2400 },
-        { enter: 16, hold: 32, leave: 16, curve: -0.98, hill: 2000, tunnel: true },
-        { enter: 16, hold: 28, leave: 16, curve: 1.2, hill: -2200 },
-        { enter: 16, hold: 30, leave: 16, curve: -0.84, hill: -1800 },
-        { enter: 16, hold: 26, leave: 16, curve: 0.64, hill: 0 },
+        { enter: 10, hold: 24, leave: 10, curve: 0, hill: 0 },
+        { enter: 18, hold: 32, leave: 16, curve: -0.92, hill: 3100 },
+        { enter: 13, hold: 26, leave: 16, curve: 1.27, hill: 2100 },
+        { enter: 10, hold: 32, leave: 10, curve: 0.18, hill: 400, tunnel: true },
+        { enter: 15, hold: 24, leave: 13, curve: -1.29, hill: -1500 },
+        { enter: 12, hold: 20, leave: 13, curve: 1.25, hill: -2450 },
+        { enter: 18, hold: 30, leave: 22, curve: -0.79, hill: -1650 },
+        { enter: 10, hold: 20, leave: 10, curve: 0, hill: 0 },
       ],
     },
     {
       id: "coast",
       name: "Cyber Coast",
       label: "Bubblegum Bay",
+      routeNotes: "Long waterfront sweepers into a tight harbor chicane",
       sky: "desert_map/sky_desert_sunset.png",
       seed: 606,
       skyline: "coast",
@@ -1002,18 +1074,20 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.55,
       },
       sections: [
-        { enter: 16, hold: 32, leave: 16, curve: 0.62, hill: 1400 },
-        { enter: 16, hold: 34, leave: 16, curve: -1.2, hill: 2200 },
-        { enter: 16, hold: 32, leave: 16, curve: 1.28, hill: -2600, tunnel: true },
-        { enter: 18, hold: 34, leave: 18, curve: -1.0, hill: 1800 },
-        { enter: 16, hold: 30, leave: 16, curve: 1.12, hill: -2800 },
-        { enter: 16, hold: 32, leave: 16, curve: -0.66, hill: 0 },
+        { enter: 14, hold: 38, leave: 16, curve: 0.32, hill: 550 },
+        { enter: 20, hold: 44, leave: 20, curve: -0.83, hill: 850 },
+        { enter: 12, hold: 30, leave: 13, curve: 0.52, hill: 600, tunnel: true },
+        { enter: 15, hold: 36, leave: 17, curve: -1.05, hill: -1850 },
+        { enter: 10, hold: 14, leave: 11, curve: 1.23, hill: -450 },
+        { enter: 11, hold: 16, leave: 12, curve: -1.12, hill: 300 },
+        { enter: 18, hold: 35, leave: 19, curve: 0.62, hill: 0 },
       ],
     },
     {
       id: "test",
       name: "Stadium Circuit",
       label: "Confetti Coliseum",
+      routeNotes: "Long grid straight, wide sweepers and a technical infield",
       sky: "training_map/sky_urban_day.png",
       seed: 404,
       skyline: "urban",
@@ -1052,12 +1126,13 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.55,
       },
       sections: [
-        { enter: 16, hold: 28, leave: 16, curve: 0, hill: 0 },
-        { enter: 16, hold: 34, leave: 16, curve: 0.96, hill: 1900 },
-        { enter: 16, hold: 28, leave: 16, curve: -1.04, hill: -1700 },
-        { enter: 16, hold: 30, leave: 16, curve: 0.55, hill: 1400, tunnel: true },
-        { enter: 16, hold: 32, leave: 16, curve: -0.92, hill: -1600 },
-        { enter: 16, hold: 30, leave: 16, curve: 0.78, hill: 0 },
+        { enter: 12, hold: 48, leave: 12, curve: 0, hill: 0 },
+        { enter: 18, hold: 40, leave: 18, curve: 0.72, hill: 300 },
+        { enter: 12, hold: 22, leave: 12, curve: 0, hill: 0 },
+        { enter: 12, hold: 23, leave: 12, curve: 0.98, hill: 950 },
+        { enter: 13, hold: 20, leave: 13, curve: -0.9, hill: -400 },
+        { enter: 12, hold: 28, leave: 12, curve: 0.7, hill: -850 },
+        { enter: 12, hold: 24, leave: 12, curve: 0, hill: 0 },
       ],
     },
   ];
@@ -1156,6 +1231,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const UI_BUTTON_CLICK_VOLUME = 0.5;
   const UI_BUTTON_CLICK_POOL_SIZE = 5;
   const MAP_BGM_ASSETS: Partial<Record<MapId, string>> = {
+    [DEFAULT_MAP_ID]: getAssetUrl("sounds/bgm/calm_bgm.mp3"),
     [FIRST_LEVEL_ID]: getAssetUrl("sounds/bgm/first_map_bgm.mp3"),
     [SECOND_LEVEL_ID]: getAssetUrl("sounds/bgm/second_map_bgm.mp3"),
     [THIRD_LEVEL_ID]: getAssetUrl("sounds/bgm/third_map_bgm.mp3"),
@@ -1186,7 +1262,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
   let renderWidth = 1280;
   let renderHeight = 720;
-  let selectedMapId: MapId = FIRST_LEVEL_ID;
+  let selectedMapId: MapId = DEFAULT_MAP_ID;
   let selectedRaceDirection: RaceDirection = "forward";
   let mode: GameMode = "menu";
   let menuView: MenuView = "main";
@@ -1317,6 +1393,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   let hazards: RoadHazard[] = [];
   let roadCoins: RoadCoin[] = [];
   let airstrikes: AirstrikeEffect[] = [];
+  let raceAirstrikeTriggered = false;
   let impactEffects: ImpactEffect[] = [];
   const particles: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({
     active: false, x: 0, y: 0, vx: 0, vy: 0, size: 2, life: 0, maxLife: 1, color: "#fff", kind: "spark",
@@ -1352,18 +1429,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     driverModel?: BABYLON.TransformNode;
   };
 
-  type ItemBoxRig = {
-    root: BABYLON.TransformNode;
-    core: BABYLON.Mesh;
-    coreMat: BABYLON.StandardMaterial;
-    cageMat: BABYLON.StandardMaterial;
-  };
-
   type HazardRig = {
     root: BABYLON.TransformNode;
     slick: BABYLON.Mesh;
     slickMat: BABYLON.StandardMaterial;
-    cone: BABYLON.Mesh;
+    ramp: BABYLON.TransformNode;
+    markers: BABYLON.TransformNode;
   };
 
   type ProjectileRig = {
@@ -1400,7 +1471,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     playerKart: KartRig;
     playerShieldSphere: BABYLON.Mesh;
     opponentKarts: KartRig[];
-    itemBoxMeshes: ItemBoxRig[];
+    itemBoxMeshes: BABYLON.TransformNode[];
+    powerupMeshes: BABYLON.Mesh[];
+    powerupMats: Record<PowerupKind, BABYLON.StandardMaterial>;
     coinMeshes: BABYLON.Mesh[];
     boostMeshes: BABYLON.Mesh[];
     hazardMeshes: HazardRig[];
@@ -1413,13 +1486,13 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     gantryLightMats: BABYLON.StandardMaterial[];
     curveXs: Float32Array;
     segYs: Float32Array;
-    tmpCol: BABYLON.Color3;
     tmpCol2: BABYLON.Color3;
     tmpTarget: BABYLON.Vector3;
     paintColorCache: Map<string, BABYLON.Color3>;
   };
 
   let babylonState: BabylonSceneState | null = null;
+  const babylonIdentity = BABYLON.Matrix.Identity();
   let babylonActiveMapId: MapId | null = null;
 
   function setColor3FromHsl(out: BABYLON.Color3, h: number, s: number, l: number): void {
@@ -1564,46 +1637,52 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         return k;
       });
 
-      // Energy Pod / Mystery Crate 3D Pool with DynamicTexture ★ emblem
-      const qTex = new BABYLON.DynamicTexture("crateStarTex", { width: 128, height: 128 }, scene, false);
-      const qCtx = qTex.getContext();
-      const qGrad = qCtx.createLinearGradient(0, 0, 128, 128);
-      qGrad.addColorStop(0, "#0ea5e9");
-      qGrad.addColorStop(0.5, "#6366f1");
-      qGrad.addColorStop(1, "#ec4899");
-      qCtx.fillStyle = qGrad;
-      qCtx.fillRect(0, 0, 128, 128);
-      qCtx.strokeStyle = "#fde047";
-      qCtx.lineWidth = 10;
-      qCtx.strokeRect(5, 5, 118, 118);
-      qCtx.fillStyle = "#ffffff";
-      qCtx.font = "900 76px Arial, sans-serif";
-      qCtx.textAlign = "center";
-      qCtx.textBaseline = "middle";
-      qCtx.fillText("★", 64, 66);
-      qTex.update(false);
-
-      const itemBoxMeshes: ItemBoxRig[] = Array.from({ length: 24 }, (_, idx) => {
-        const root = new BABYLON.TransformNode(`crate_${idx}`, scene);
-        const core = BABYLON.MeshBuilder.CreateBox(`crateCore_${idx}`, { size: 200 }, scene);
-        const coreMat = new BABYLON.StandardMaterial(`crateCoreMat_${idx}`, scene);
-        coreMat.diffuseTexture = qTex;
-        coreMat.emissiveTexture = qTex;
-        coreMat.emissiveColor = new BABYLON.Color3(0.45, 0.45, 0.45);
-        coreMat.alpha = 0.95;
-        core.material = coreMat;
-        core.parent = root;
-
-        const cage = BABYLON.MeshBuilder.CreateBox(`crateCage_${idx}`, { size: 222 }, scene);
-        const cageMat = new BABYLON.StandardMaterial(`crateCageMat_${idx}`, scene);
-        cageMat.diffuseColor = BABYLON.Color3.FromHexString("#fef08a");
-        cageMat.emissiveColor = BABYLON.Color3.FromHexString("#facc15");
-        cageMat.alpha = 0.22;
-        cage.material = cageMat;
-        cage.parent = root;
-
+      // Supply cases sit on the asphalt. Amber corner rails identify them at a distance.
+      const caseMat = new BABYLON.StandardMaterial("supplyCase", scene);
+      caseMat.diffuseColor = BABYLON.Color3.FromHexString("#26343d");
+      const railMat = new BABYLON.StandardMaterial("supplyRail", scene);
+      railMat.diffuseColor = BABYLON.Color3.FromHexString("#ee9a26");
+      railMat.emissiveColor = BABYLON.Color3.FromHexString("#623d0d");
+      const statusMat = new BABYLON.StandardMaterial("supplyStatus", scene);
+      statusMat.diffuseColor = BABYLON.Color3.FromHexString("#7effdc");
+      statusMat.emissiveColor = BABYLON.Color3.FromHexString("#38d3ad");
+      const itemBoxMeshes = Array.from({ length: 16 }, (_, idx) => {
+        const root = new BABYLON.TransformNode(`supplyCase_${idx}`, scene);
+        const base = BABYLON.MeshBuilder.CreateBox("caseBody", { width: 420, height: 170, depth: 285 }, scene);
+        base.parent = root;
+        base.position.y = 96;
+        base.material = caseMat;
+        for (const side of [-1, 1]) {
+          const rail = BABYLON.MeshBuilder.CreateBox("caseRail", { width: 52, height: 187, depth: 308 }, scene);
+          rail.parent = root;
+          rail.position.set(side * 176, 98, 0);
+          rail.material = railMat;
+        }
+        for (const z of [-145, 145]) {
+          const status = BABYLON.MeshBuilder.CreateBox("caseStatus", { width: 200, height: 27, depth: 8 }, scene);
+          status.parent = root;
+          status.position.set(0, 113, z);
+          status.material = statusMat;
+        }
+        const lid = BABYLON.MeshBuilder.CreateBox("caseLid", { width: 242, height: 14, depth: 194 }, scene);
+        lid.parent = root;
+        lid.position.y = 185;
+        lid.material = railMat;
         root.setEnabled(false);
-        return { root, core, coreMat, cageMat };
+        return root;
+      });
+
+      const powerupMats = Object.fromEntries(Object.entries(POWERUP_COLORS).map(([kind, color]) => {
+        const material = new BABYLON.StandardMaterial(`powerup_${kind}`, scene);
+        material.diffuseColor = BABYLON.Color3.FromHexString(color);
+        material.emissiveColor = material.diffuseColor.scale(0.42);
+        return [kind, material];
+      })) as Record<PowerupKind, BABYLON.StandardMaterial>;
+      const powerupMeshes = Array.from({ length: 12 }, (_, idx) => {
+        const mesh = BABYLON.MeshBuilder.CreateCylinder(`powerup_${idx}`,
+          { diameterTop: 95, diameterBottom: 245, height: 160, tessellation: 6 }, scene);
+        mesh.isVisible = false;
+        return mesh;
       });
 
       // Gold Coins 3D Pool
@@ -1636,29 +1715,63 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         return m;
       });
 
-      // Hazards 3D Pool
-      const coneMatShared = new BABYLON.StandardMaterial("hazardConeMat", scene);
-      coneMatShared.diffuseColor = BABYLON.Color3.FromHexString("#facc15");
-      coneMatShared.emissiveColor = BABYLON.Color3.FromHexString("#854d0e");
-      const hazardMeshes: HazardRig[] = Array.from({ length: 28 }, (_, idx) => {
+      const rampMat = new BABYLON.StandardMaterial("rampDeck", scene);
+      rampMat.diffuseColor = BABYLON.Color3.FromHexString("#eb9f18");
+      const stripeMat = new BABYLON.StandardMaterial("hazardStripe", scene);
+      stripeMat.diffuseColor = BABYLON.Color3.FromHexString("#fff2a6");
+      stripeMat.emissiveColor = BABYLON.Color3.FromHexString("#685324");
+      const markerMat = new BABYLON.StandardMaterial("hazardMarker", scene);
+      markerMat.diffuseColor = BABYLON.Color3.FromHexString("#fa641e");
+      markerMat.emissiveColor = BABYLON.Color3.FromHexString("#522008");
+      const hazardMeshes: HazardRig[] = Array.from({ length: 16 }, (_, idx) => {
         const root = new BABYLON.TransformNode(`hazard_${idx}`, scene);
-        const slick = BABYLON.MeshBuilder.CreateCylinder(`slick_${idx}`, { diameter: 400, height: 10, tessellation: 16 }, scene);
+        const slick = BABYLON.MeshBuilder.CreateCylinder(`slick_${idx}`, { diameter: 1, height: 1, tessellation: 15 }, scene);
         const slickMat = new BABYLON.StandardMaterial(`slickMat_${idx}`, scene);
-        slickMat.diffuseColor = BABYLON.Color3.FromHexString("#1e293b");
-        slickMat.specularColor = new BABYLON.Color3(0.5, 0.5, 0.5);
+        slickMat.specularColor = new BABYLON.Color3(0.65, 0.65, 0.65);
         slick.material = slickMat;
         slick.parent = root;
 
-        const cone = BABYLON.MeshBuilder.CreateCylinder(
-          `hCone_${idx}`,
-          { diameterTop: 0, diameterBottom: 150, height: 160, tessellation: 8 },
-          scene,
-        );
-        cone.material = coneMatShared;
-        cone.position.y = 80;
-        cone.parent = root;
+        const markers = new BABYLON.TransformNode(`hazardMarkers_${idx}`, scene);
+        markers.parent = root;
+        for (const side of [-1, 1]) {
+          const cone = BABYLON.MeshBuilder.CreateCylinder("hazardCone",
+            { diameterTop: 12, diameterBottom: 76, height: 120, tessellation: 8 }, scene);
+          cone.material = markerMat;
+          cone.parent = markers;
+          cone.position.set(side * 585, 60, 32);
+          const band = BABYLON.MeshBuilder.CreateCylinder("hazardConeBand",
+            { diameterTop: 39, diameterBottom: 56, height: 23, tessellation: 8 }, scene);
+          band.material = stripeMat;
+          band.parent = markers;
+          band.position.set(side * 585, 63, 32);
+        }
+
+        const ramp = new BABYLON.TransformNode(`jumpRamp_${idx}`, scene);
+        ramp.parent = root;
+        // Forward is negative Z. Put the lip at the gameplay trigger and the approach behind it.
+        const deck = BABYLON.MeshBuilder.CreateBox("rampDeck", { width: 1100, height: 22, depth: 520 }, scene);
+        deck.material = rampMat;
+        deck.parent = ramp;
+        deck.rotation.x = 0.29;
+        deck.position.set(0, 78, 250);
+        for (const side of [-1, 1]) {
+          const rail = BABYLON.MeshBuilder.CreateBox("rampRail", { width: 55, height: 24, depth: 520 }, scene);
+          rail.material = stripeMat;
+          rail.parent = deck;
+          rail.position.set(side * 505, 22, 0);
+          const strut = BABYLON.MeshBuilder.CreateBox("rampSupport", { width: 75, height: 125, depth: 96 }, scene);
+          strut.material = rampMat;
+          strut.parent = ramp;
+          strut.position.set(side * 450, 58, 65);
+        }
+        for (const z of [-200, -95, 10, 115]) {
+          const stripe = BABYLON.MeshBuilder.CreateBox("rampTread", { width: 860, height: 4, depth: 24 }, scene);
+          stripe.material = stripeMat;
+          stripe.parent = deck;
+          stripe.position.set(0, 13, z);
+        }
         root.setEnabled(false);
-        return { root, slick, slickMat, cone };
+        return { root, slick, slickMat, ramp, markers };
       });
 
       // Projectiles 3D Pool (Homing Missiles, Twister Vortexes, Plasma Quakes)
@@ -1791,10 +1904,45 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       }
       gantryGroup.setEnabled(false);
 
+      const christmasColors = {
+        snow: "#ecf9ff", pine: "#116e56", mint: "#52ad8e", roof: "#682638",
+        red: "#bd3044", blue: "#35678c", gold: "#ffd385", dark: "#1a2c48", wood: "#804f45",
+      };
+      const christmasMaterials = Object.fromEntries(Object.entries(christmasColors).map(([key, color]) => {
+        const material = new BABYLON.StandardMaterial(`christmas_${key}`, scene);
+        material.diffuseColor = BABYLON.Color3.FromHexString(color);
+        if (key === "gold" || key === "red") material.emissiveColor = material.diffuseColor.scale(key === "gold" ? 0.7 : 0.23);
+        return [key, material];
+      }));
+      const gateTexture = new BABYLON.DynamicTexture("villageGateSign", { width: 1024, height: 128 }, scene, false);
+      const sign = gateTexture.getContext();
+      sign.fillStyle = "#173b35";
+      sign.fillRect(0, 0, 1024, 128);
+      sign.strokeStyle = "#f8cc79";
+      sign.lineWidth = 7;
+      sign.strokeRect(8, 8, 1008, 112);
+      sign.fillStyle = "#fff1ca";
+      sign.font = "bold 64px Georgia";
+      sign.textAlign = "center";
+      sign.textBaseline = "middle";
+      sign.fillText("SNOWMAN VILLAGE", 512, 67);
+      gateTexture.update(true);
+      const signMat = new BABYLON.StandardMaterial("villageGateSign", scene);
+      signMat.backFaceCulling = false;
+      signMat.diffuseTexture = gateTexture;
+      signMat.emissiveTexture = gateTexture;
+      signMat.emissiveColor = new BABYLON.Color3(0.55, 0.55, 0.55);
+      christmasMaterials.sign = signMat;
+      const christmasProps = ["house", "tree", "market", "cane", "snowman", "gate", "gifts"];
       // 3D Landmark / Prop Pools
       const propPool: Record<string, BABYLON.TransformNode[]> = {
-        ...Object.fromEntries(MAPS.map(({ id }) => [
+        ...Object.fromEntries(MAPS.filter(({ id }) => id !== "christmas").map(({ id }) => [
           id, Array.from({ length: 12 }, (_, i) => hideNode(createThemedProp(scene, id, i))),
+        ])),
+        ...Object.fromEntries(christmasProps.map((kind) => [
+          `christmas-${kind}`,
+          Array.from({ length: kind === "house" || kind === "tree" ? 26 : kind === "gate" ? 2 : kind === "gifts" ? 8 : 14 },
+            (_, index) => hideNode(createChristmasProp(scene, christmasMaterials, kind, index))),
         ])),
         cactus: Array.from({ length: 24 }, (_, i) => hideNode(create3DCactus(scene, i))),
         palm: Array.from({ length: 24 }, (_, i) => hideNode(create3DPalm(scene, false, i))),
@@ -1835,6 +1983,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         playerShieldSphere,
         opponentKarts,
         itemBoxMeshes,
+        powerupMeshes,
+        powerupMats,
         coinMeshes,
         boostMeshes,
         hazardMeshes,
@@ -1847,7 +1997,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         gantryLightMats,
         curveXs: new Float32Array(ROAD_MESH_SEGMENTS + 1),
         segYs: new Float32Array(ROAD_MESH_SEGMENTS + 1),
-        tmpCol: new BABYLON.Color3(1, 1, 1),
         tmpCol2: new BABYLON.Color3(1, 1, 1),
         tmpTarget: new BABYLON.Vector3(0, 0, -3200),
         paintColorCache: new Map<string, BABYLON.Color3>(),
@@ -1861,6 +2010,134 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   function hideNode(node: BABYLON.TransformNode): BABYLON.TransformNode {
     node.setEnabled(false);
     return node;
+  }
+
+  function createChristmasProp(
+    scene: BABYLON.Scene, materials: Record<string, BABYLON.StandardMaterial>, kind: string, index: number,
+  ): BABYLON.TransformNode {
+    const root = new BABYLON.TransformNode(`christmas-${kind}-${index}`, scene);
+    const place = (mesh: BABYLON.Mesh, material: string, x: number, y: number, z: number): BABYLON.Mesh => {
+      mesh.parent = root;
+      mesh.material = materials[material];
+      mesh.position.set(x, y, z);
+      return mesh;
+    };
+    const box = (material: string, width: number, height: number, depth: number, x: number, y: number, z = 0) =>
+      place(BABYLON.MeshBuilder.CreateBox(material, { width, height, depth }, scene), material, x, y, z);
+    const cone = (material: string, diameter: number, height: number, y: number, tessellation = 9) =>
+      place(BABYLON.MeshBuilder.CreateCylinder(material, {
+        diameterTop: 0, diameterBottom: diameter, height, tessellation,
+      }, scene), material, 0, y, 0);
+    const sphere = (material: string, diameter: number, x: number, y: number, z = 0) =>
+      place(BABYLON.MeshBuilder.CreateSphere(material, { diameter, segments: 6 }, scene), material, x, y, z);
+
+    if (kind === "gate") {
+      for (const side of [-1, 1]) {
+        const x = side * ROAD_WIDTH * 1.38;
+        for (let band = 0; band < 9; band += 1) {
+          box(band % 2 ? "snow" : "red", 300, 250, 320, x, 130 + band * 245);
+        }
+        sphere("gold", 300, x, 2630);
+      }
+      box("pine", ROAD_WIDTH * 2.9, 325, 285, 0, 2360);
+      box("snow", ROAD_WIDTH * 2.97, 85, 340, 0, 2555);
+      for (const side of [-1, 1]) {
+        const banner = place(BABYLON.MeshBuilder.CreatePlane("villageSign", { width: 2900, height: 360 }, scene),
+          "sign", 0, 2370, side * 154);
+        banner.rotation.y = side < 0 ? Math.PI : 0;
+      }
+      for (let bulb = -12; bulb <= 12; bulb += 1) {
+        sphere(bulb % 3 ? "gold" : "red", 94, bulb * 205, 2180, 135);
+      }
+    } else if (kind === "gifts") {
+      for (const [ordinal, side] of [-1, 0, 1].entries()) {
+        const x = side * 510;
+        const height = side === 0 ? 730 : 400 + ordinal * 65;
+        const width = side === 0 ? 690 : 510;
+        const z = side === 0 ? 210 : -180;
+        box(ordinal % 2 ? "red" : "mint", width, height, width, x, height / 2, z);
+        box("gold", 95, height + 15, width + 12, x, height / 2, z);
+        box("gold", width + 12, height + 15, 95, x, height / 2, z);
+        for (const ribbon of [-1, 1]) {
+          const bow = box("gold", 190, 50, 115, x + ribbon * 85, height + 52, z);
+          bow.rotation.z = ribbon * 0.38;
+        }
+      }
+    } else if (kind === "house" || kind === "market") {
+      const market = kind === "market";
+      const width = market ? 1380 : 1050 + index % 3 * 170;
+      const wall = market ? 650 : 790 + index % 3 * 125;
+      const depth = market ? 920 : 1000;
+      const roofColor = index % 2 ? "roof" : "pine";
+      box("snow", width + 260, 80, depth + 250, 0, 35);
+      box(index % 3 === 0 ? "blue" : index % 3 === 1 ? "red" : "wood", width, wall, depth, 0, wall / 2);
+      for (const side of [-1, 1]) {
+        const roof = box(roofColor, width * 0.66, 100, depth + 210, side * width * 0.28, wall + 160);
+        roof.rotation.z = -side * 0.55;
+        const cap = box("snow", width * 0.63, 55, depth + 228, side * width * 0.28, wall + 222);
+        cap.rotation.z = roof.rotation.z;
+      }
+      for (const face of [-1, 1]) {
+        const front = face * (depth / 2 + 8);
+        box("dark", width * 0.2, wall * 0.56, 50, 0, wall * 0.28, front);
+        for (const side of [-1, 1]) {
+          const x = side * width * 0.3;
+          box("dark", 258, 290, 56, x, wall * 0.6, front);
+          box("gold", 204, 232, 64, x, wall * 0.6, front);
+          box("wood", 22, 235, 75, x, wall * 0.6, front);
+        }
+        for (let light = -2; light <= 2; light += 1) {
+          sphere(light % 2 ? "red" : "gold", 80, light * width * 0.2, wall + 32, front * 1.12);
+        }
+      }
+      if (market) {
+        for (let stripe = -2; stripe <= 2; stripe += 1) {
+          box(stripe % 2 ? "snow" : "red", width / 5, 58, 430, stripe * width / 5, wall * 0.82, depth * 0.62);
+        }
+        box("mint", 200, 160, 210, -380, 95, 640);
+        box("gold", 35, 165, 216, -380, 95, 640);
+        box("red", 260, 220, 245, 370, 125, 660);
+        box("snow", 40, 225, 250, 370, 125, 660);
+      } else {
+        box("roof", 195, 510, 215, width * 0.22, wall + 365, -230);
+        box("snow", 220, 60, 238, width * 0.22, wall + 642, -230);
+      }
+    } else if (kind === "tree") {
+      const tall = index % 5 === 0 ? 1.35 : 1;
+      box("wood", 190, 500, 185, 0, 250);
+      for (let tier = 0; tier < 3; tier += 1) {
+        const diameter = (1370 - tier * 315) * tall;
+        const height = 820 * tall;
+        const y = (650 + tier * 395) * tall;
+        cone("pine", diameter, height, y);
+        cone("snow", diameter * 0.59, height * 0.55, y + height * 0.24);
+        for (let light = 0; light < 5; light += 1) {
+          const angle = (light / 5 + tier * 0.08) * Math.PI * 2;
+          sphere(light % 2 ? "red" : "gold", 92, Math.cos(angle) * diameter * 0.41,
+            y - height * 0.27, Math.sin(angle) * diameter * 0.41);
+        }
+      }
+      sphere("gold", 183, 0, 1920 * tall);
+    } else if (kind === "snowman") {
+      sphere("snow", 680, 0, 330);
+      sphere("snow", 525, 0, 750);
+      sphere("snow", 385, 0, 1075);
+      box("red", 429, 88, 420, 0, 913);
+      box("dark", 408, 52, 385, 0, 1235);
+      box("dark", 258, 200, 260, 0, 1340);
+      for (const side of [-1, 1]) sphere("dark", 50, side * 69, 1121, 169);
+      sphere("gold", 81, 0, 1070, 196);
+    } else {
+      for (let band = 0; band < 7; band += 1) {
+        box(band % 2 ? "snow" : "red", 132, 155, 132, 0, 78 + band * 142);
+      }
+      for (let band = 0; band < 7; band += 1) {
+        const angle = Math.PI - band * Math.PI / 6;
+        sphere(band % 2 ? "snow" : "red", 147, 177 + Math.cos(angle) * 177, 1000 + Math.sin(angle) * 177);
+      }
+      sphere("gold", 130, 355, 891);
+    }
+    return root;
   }
 
   function createThemedProp(scene: BABYLON.Scene, mapId: MapId, index: number): BABYLON.TransformNode {
@@ -2342,7 +2619,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
   }
 
-  function renderBabylonScene(map: MapConfig, time: number): void {
+  function renderBabylonScene(map: MapConfig, time: number): CombatProjector | undefined {
     if (!babylonState || segments.length === 0) return;
     applyBabylonMapTheme(map);
     const st = babylonState;
@@ -2404,7 +2681,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
 
     // Hide pools before placing active ones
-    for (let i = 0; i < st.itemBoxMeshes.length; i += 1) st.itemBoxMeshes[i].root.setEnabled(false);
+    for (let i = 0; i < st.itemBoxMeshes.length; i += 1) st.itemBoxMeshes[i].setEnabled(false);
     for (let i = 0; i < st.coinMeshes.length; i += 1) st.coinMeshes[i].isVisible = false;
     for (let i = 0; i < st.boostMeshes.length; i += 1) st.boostMeshes[i].isVisible = false;
     for (let i = 0; i < st.hazardMeshes.length; i += 1) st.hazardMeshes[i].root.setEnabled(false);
@@ -2529,7 +2806,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           else if (spr.asset.includes("neon")) poolKey = "neonTower";
           else if (spr.asset.includes("tree")) poolKey = map.skyline === "alpine" ? "pine" : "palm";
 
-          if (seg.index % 3 !== 0) poolKey = map.id;
+          if (map.id === "christmas") poolKey = spr.asset;
+          else if (seg.index % 3 !== 0) poolKey = map.id;
           const list = st.propPool[poolKey];
           const cursor = propCursors[poolKey] ?? 0;
           if (list && cursor < list.length) {
@@ -2537,6 +2815,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
             propCursors[poolKey] = cursor + 1;
             if (!obj.isEnabled()) obj.setEnabled(true);
             obj.position.set(x1 + spr.offset * ROAD_WIDTH, y1, z1);
+            if (map.id === "christmas") {
+              obj.rotation.y = Math.atan2(x1 - x2, z1 - z2) + Math.sign(spr.offset) * Math.PI / 2;
+              obj.scaling.set(spr.scale, spr.scale, spr.scale);
+            }
           }
         }
       }
@@ -2667,18 +2949,31 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       }
     }
 
-    // Position 3D ★ Energy Crates
+    // Place supply cases flush with the road.
     let ibIdx = 0;
     for (const box of itemBoxes) {
       if (raceTime < box.respawnAt || ibIdx >= st.itemBoxMeshes.length) continue;
       const p3 = trackTo3D(box.position, box.offset);
       if (!p3) continue;
       const m = st.itemBoxMeshes[ibIdx++];
-      m.root.setEnabled(true);
-      m.root.position.set(p3.x, p3.y + 150 + Math.sin(time * 4 + box.seed) * 35, p3.z);
-      m.root.rotation.set(time * 1.4, time * 2.1 + box.seed, 0.5);
-      setColor3FromHsl(st.tmpCol, (time * 0.5 + box.seed * 0.1) % 1, 0.85, 0.58);
-      m.cageMat.emissiveColor.copyFrom(st.tmpCol);
+      m.setEnabled(true);
+      m.position.set(p3.x, p3.y, p3.z);
+      m.rotation.set(p3.pitch, p3.yaw, 0);
+    }
+
+    let powerupIndex = 0;
+    for (const item of powerups) {
+      if (raceTime < item.respawnAt || powerupIndex >= st.powerupMeshes.length) continue;
+      const point = trackTo3D(item.position, item.offset);
+      if (!point) continue;
+      const mesh = st.powerupMeshes[powerupIndex++];
+      mesh.isVisible = true;
+      mesh.material = st.powerupMats[item.kind];
+      mesh.position.set(point.x, point.y + 106, point.z);
+      mesh.rotation.set(point.pitch, point.yaw, 0);
+    }
+    for (let index = powerupIndex; index < st.powerupMeshes.length; index += 1) {
+      st.powerupMeshes[index].isVisible = false;
     }
 
     // Position 3D Coins
@@ -2715,11 +3010,21 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       g.root.setEnabled(true);
       g.root.position.set(p3.x, p3.y + 10, p3.z);
       g.root.rotation.set(p3.pitch, p3.yaw, 0);
-      g.slick.isVisible = true;
-      g.cone.isVisible = false;
-      if (hz.kind === "oil") g.slickMat.diffuseColor.set(0.06, 0.09, 0.16);
-      else if (hz.kind === "water") g.slickMat.diffuseColor.set(0.22, 0.74, 0.97);
-      else g.slickMat.diffuseColor.set(0.85, 0.47, 0.02);
+      const isRamp = hz.kind === "ramp";
+      g.ramp.setEnabled(isRamp);
+      g.markers.setEnabled(Boolean(hz.fixed) && !isRamp);
+      g.slick.isVisible = !isRamp;
+      g.slick.scaling.set(hz.width * ROAD_WIDTH * 2, hz.kind === "sand" ? 37 : 7, 290);
+      if (hz.kind === "oil") {
+        g.slickMat.diffuseColor.set(0.07, 0.04, 0.19);
+        g.slickMat.emissiveColor.set(0.23, 0.07, 0.38);
+      } else if (hz.kind === "water") {
+        g.slickMat.diffuseColor.set(0.14, 0.72, 0.95);
+        g.slickMat.emissiveColor.set(0.03, 0.24, 0.34);
+      } else {
+        g.slickMat.diffuseColor.set(0.9, 0.54, 0.17);
+        g.slickMat.emissiveColor.set(0.22, 0.1, 0.01);
+      }
     }
 
     // Position 3D Projectiles (Missiles, Twisters, Plasma Quakes)
@@ -2743,6 +3048,19 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
 
     st.scene.render();
+    const transform = st.scene.getTransformMatrix();
+    const viewport = { x: 0, y: 0, width: renderWidth, height: renderHeight };
+    return (position, offset, ground = false) => {
+      const point = trackTo3D(position, offset);
+      if (!point || point.z >= st.camera.position.z - 120) return;
+      const screen = BABYLON.Vector3.Project(new BABYLON.Vector3(point.x, point.y + (ground ? 0 : 195), point.z),
+        babylonIdentity, transform, viewport);
+      if (screen.z < 0 || screen.z > 1) return;
+      return {
+        x: screen.x, y: screen.y,
+        size: clamp(renderHeight * 580 / (st.camera.position.z - point.z), 16, renderHeight * 0.4),
+      };
+    };
   }
 
   function requireElement<T extends Element>(selector: string): T {
@@ -3358,6 +3676,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       difficulty: "pro",
       raceMode: "race",
       motionBlur: !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
+      renderMode: "3d",
       reducedMotion: Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches),
       highContrastHud: false,
       compactHud: false,
@@ -3429,6 +3748,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         raceMode,
         motionBlur: parsed.motionBlur !== false,
         reducedMotion: parsed.reducedMotion === true,
+        renderMode: parsed.renderMode === "2d" ? "2d" : "3d",
         highContrastHud: parsed.highContrastHud === true,
         compactHud: parsed.compactHud === true,
         debugMode: parsed.debugMode === true,
@@ -3569,7 +3889,27 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       }
     }
 
-    map.sections.forEach(addRoad);
+    if (map.outlineSegments) {
+      const count = map.outlineSegments;
+      const points = sampleMiniMapRoute(map.miniMapRoute, count);
+      const headings = points.slice(0, -1).map((point, index) =>
+        Math.atan2(points[index + 1].x - point.x, point.y - points[index + 1].y));
+      const turns = headings.map((heading, index) => {
+        const delta = headings[(index + 1) % count] - heading;
+        return Math.atan2(Math.sin(delta), Math.cos(delta));
+      });
+      for (let index = 0; index < count; index += 1) {
+        // Spread the sharp direction changes at each neck across its approach.
+        let turn = 0;
+        for (let step = -10; step <= 10; step += 1) {
+          turn += turns[positiveModulo(index + step, count)] * (11 - Math.abs(step)) / 121;
+        }
+        const y = 300 * (1 - Math.cos(index / count * Math.PI * 2));
+        addSegment(clamp(turn * 34, -1.16, 1.16), index === count - 1 ? 0 : y, false);
+      }
+    } else {
+      map.sections.forEach(addRoad);
+    }
 
     if (output.length > 24 && Math.abs(lastY) > 1) {
       const blendCount = Math.min(36, Math.floor(output.length * 0.2));
@@ -3611,6 +3951,30 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   }
 
   function decorateTrack(track: Segment[], map: MapConfig): void {
+    if (map.id === "christmas") {
+      for (let index = 4; index < track.length; index += 5) {
+        const point = track[index];
+        const side = index % 2 === 0 ? 1 : -1;
+        const progress = index / track.length;
+        const upperVillage = progress > 0.34 && progress < 0.66;
+        const market = progress > 0.22 && progress < 0.78 && !upperVillage;
+        const asset = market ? "christmas-market" : upperVillage && index % 4 === 0 ? "christmas-snowman" : "christmas-house";
+        point.sprites.push({ asset, offset: side * 2.05, scale: 1 });
+        point.sprites.push({ asset: index % 3 === 0 ? "christmas-cane" : "christmas-tree", offset: -side * 1.75, scale: 1 });
+      }
+      const landmarks: Array<{ progress: number; asset: string; offset: number; scale: number }> = [
+        { progress: 0.045, asset: "christmas-gate", offset: 0, scale: 1 },
+        { progress: 0.955, asset: "christmas-gate", offset: 0, scale: 1 },
+        { progress: 0.25, asset: "christmas-gifts", offset: -2.05, scale: 1.45 },
+        { progress: 0.5, asset: "christmas-tree", offset: 2.45, scale: 2.35 },
+        { progress: 0.5, asset: "christmas-gifts", offset: -2.05, scale: 1.5 },
+        { progress: 0.75, asset: "christmas-gifts", offset: 2.05, scale: 1.45 },
+      ];
+      for (const { progress, asset, offset, scale } of landmarks) {
+        track[Math.floor(track.length * progress)].sprites.push({ asset, offset, scale });
+      }
+      return;
+    }
     const random = createRandom(map.seed);
     for (let index = 8; index < track.length - 8; index += 1) {
       const segment = track[index];
@@ -3768,7 +4132,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     const centerX = (minX + maxX) / 2;
     const centerY = (minY + maxY) / 2;
-    const span = Math.max(maxX - minX, maxY - minY, 1);
+    const span = Math.max(maxX - minX, maxY - minY, 0.01);
 
     return raw.map((point) => ({
       x: 0.5 + ((point.x - centerX) / span) * MINI_MAP_ROUTE_FILL,
@@ -3999,6 +4363,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     hazards = createRoadHazards(map);
     roadCoins = createRoadCoins(map);
     airstrikes = [];
+    raceAirstrikeTriggered = false;
     impactEffects = [];
     skidMarks.length = 0;
     for (const p of particles) p.active = false;
@@ -4096,14 +4461,14 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   function createItemBoxes(map: MapConfig): ItemBox[] {
     const boxes: ItemBox[] = [];
     if (save.raceMode === "timetrial") return boxes;
-    const step = Math.max(42, Math.floor(segments.length / 5));
+    const step = Math.max(65, Math.floor(segments.length / 4));
     for (let segIdx = 28; segIdx < segments.length - 20; segIdx += step) {
-      for (const lane of LANE_OFFSETS) {
+      const openLanes = LANE_OFFSETS.filter((_, index) => index !== (boxes.length / 2 + map.seed) % 3);
+      for (const lane of openLanes) {
         boxes.push({
           position: segIdx * SEGMENT_LENGTH,
           offset: lane,
           respawnAt: 0,
-          seed: segIdx * 13 + lane * 7,
         });
       }
     }
@@ -4124,7 +4489,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       return undefined;
     }
 
-    if (mapId === FIRST_LEVEL_ID) {
+    if (mapId === FIRST_LEVEL_ID || mapId === DEFAULT_MAP_ID) {
       return {
         maxSpeedRatio: FIRST_LEVEL_OPPONENT_MAX_SPEED_RATIO,
         aheadSpeedRatio: FIRST_LEVEL_AHEAD_OPPONENT_SPEED_RATIO,
@@ -4174,7 +4539,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   function createBoostPads(map: MapConfig): BoostPad[] {
     const random = createRandom(map.seed * 53 + 7);
     const pads: BoostPad[] = [];
-    for (let index = 26; index < segments.length - 18; index += 48) {
+    for (let index = 26; index < segments.length - 18; index += 78) {
+      const segment = segments[index];
+      if (segment.tunnel || Math.abs(segment.curve) > 0.85) continue;
       const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.85;
       pads.push({
         position: index * SEGMENT_LENGTH,
@@ -4187,27 +4554,58 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
   function createRoadHazards(map: MapConfig): RoadHazard[] {
     const random = createRandom(map.seed * 71 + 19);
-    const list: RoadHazard[] = [];
-    const kind: HazardKind = map.id === "desert" ? "sand" : map.weather === "rain" || map.weather === "snow" ? "water" : "oil";
-    const step = save.difficulty === "ace" ? 54 : 74;
-    for (let index = 45; index < segments.length - 24; index += step) {
-      if (random() > 0.65) continue;
-      const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.88;
-      list.push({
+    const kind: HazardKind = map.id === "test" || map.id === "alpine" || map.id === "christmas" ? "ramp"
+      : map.id === "desert" ? "sand" : map.weather === "rain" ? "water" : "oil";
+    const hazards: RoadHazard[] = [];
+    const spacing = (save.difficulty === "ace" ? 54 : 74) * 8;
+    const lastSlot = segments.length - 24;
+    // Leave an open approach on both sides of each obstacle for forward and reverse races.
+    const isOpenRoad = (slot: number): boolean =>
+      segments.slice(slot - 6, slot + 7).every((segment) =>
+        !segment.tunnel && Math.abs(segment.curve) <= 0.65 &&
+        Math.abs(segment.p2.world.y - segment.p1.world.y) <= SEGMENT_LENGTH * 0.18);
+    const addHazard = (kind: HazardKind, slot: number, offset: number): void => {
+      hazards.push({
         kind,
-        position: (index + 0.5) * SEGMENT_LENGTH,
-        offset: lane,
-        width: 0.34,
+        fixed: true,
+        position: (slot + 0.5) * SEGMENT_LENGTH,
+        offset,
+        width: 0.28,
         cooldownUntil: 0,
       });
+    };
+
+    const startFraction = map.id === "christmas" ? 0.16 : 0.32;
+    for (let index = Math.floor(segments.length * startFraction); index < lastSlot; index += spacing) {
+      let slot = index;
+      while (slot < lastSlot && !isOpenRoad(slot)) slot += 1;
+      if (slot < lastSlot) addHazard(kind, slot, pick([-0.56, 0.56], random));
     }
-    return list;
+
+    if (!hazards.some((hazard) => hazard.kind === "ramp")) {
+      const preferredSlot = Math.floor(segments.length * 0.68);
+      const offset = pick([-0.56, 0.56], random);
+      let bestSlot = -1;
+      let bestDistance = Infinity;
+      for (let slot = 24; slot < lastSlot; slot += 1) {
+        const distance = Math.abs(slot - preferredSlot);
+        if (distance >= bestDistance || !isOpenRoad(slot)) continue;
+        const position = (slot + 0.5) * SEGMENT_LENGTH;
+        if (hazards.some((hazard) => Math.abs(hazard.position - position) < 18 * SEGMENT_LENGTH)) continue;
+        if ([...itemBoxes, ...powerups, ...boostPads].some((item) =>
+          Math.abs(item.position - position) < 4 * SEGMENT_LENGTH && Math.abs(item.offset - offset) < 0.38)) continue;
+        bestSlot = slot;
+        bestDistance = distance;
+      }
+      if (bestSlot >= 0) addHazard("ramp", bestSlot, offset);
+    }
+    return hazards;
   }
 
   function createRoadCoins(map: MapConfig): RoadCoin[] {
     const random = createRandom(map.seed * 113 + 29);
     const coins: RoadCoin[] = [];
-    for (let index = 12; index < segments.length - 10; index += 16) {
+    for (let index = 12; index < segments.length - 10; index += 28) {
       if (random() > 0.68) continue;
       const lane = LANE_OFFSETS[Math.floor(random() * LANE_OFFSETS.length) % LANE_OFFSETS.length] * 0.9;
       coins.push({
@@ -4287,7 +4685,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       player.nitro = Math.min(NITRO_MAX, player.nitro + 28);
       cameraShake = Math.max(cameraShake, 5);
       playNitroIgnition();
-      pushCallout(item === "spindash" ? "💠 SONIC SPIN DASH!" : "🚀 ZIPPER ROCKET!", "cyan");
+      pushCallout(item === "spindash" ? "💠 SPIN DASH!" : "🚀 ZIPPER ROCKET!", "cyan");
       return;
     }
 
@@ -4338,28 +4736,34 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     if (item === "icebeam") {
       playLightningSfx();
-      pushCallout("❄️ FREEZE RAY BLAST!", "cyan");
+      let frozen = 0;
       for (const car of opponents) {
         if (car.eliminated) continue;
         const d = car.totalDistance - player.totalDistance;
         if (d > 0 && d < 3200) {
           car.speed *= 0.48;
           car.stunTime = Math.max(car.stunTime, 1.4);
+          showImpact(car.id, false, "FROZEN", "#91edff");
+          frozen += 1;
         }
       }
+      pushCallout(frozen ? `FREEZE RAY · ${frozen} SLOWED` : "FREEZE RAY · OUT OF RANGE", "cyan");
       return;
     }
 
     if (item === "empstorm") {
       playLightningSfx();
       cameraShake = Math.max(cameraShake, 10);
-      pushCallout("⚡ EMP STORM STRIKE!", "cyan");
+      let disabled = 0;
       for (const car of opponents) {
         if (car.eliminated) continue;
         car.speed *= 0.45;
         car.spinTime = 0.85;
         car.shrunkTime = 3.8;
+        showImpact(car.id, false, "DISRUPTED", "#c4a5ff");
+        disabled += 1;
       }
+      pushCallout(disabled ? `EMP · ${disabled} DISRUPTED` : "EMP · NO TARGETS", "cyan");
       return;
     }
 
@@ -4368,11 +4772,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const ahead = opponents
         .filter((o) => !o.eliminated && o.totalDistance > player.totalDistance)
         .sort((a, b) => a.totalDistance - b.totalDistance)[0];
-      const label = item === "quake"
-        ? "〰️ PLASMA QUAKE WAVE!"
-        : item === "twister"
-          ? "🌪️ TWISTER VORTEX!"
-          : "🎯 HOMING MISSILE LOCKED!";
+      const label = item === "quake" ? "PLASMA QUAKE · WAVE AHEAD"
+        : ahead ? `${KART_ITEM_META[item].label} · LOCKED ON ${ahead.name.toUpperCase()}`
+          : `${KART_ITEM_META[item].label} · NO LOCK`;
       pushCallout(label, item === "missile" ? "red" : "cyan");
       shells.push({
         kind: item,
@@ -4381,12 +4783,13 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         offset: player.x,
         speed: Math.max(player.speed + 5200, BASE_MAX_SPEED * 1.95),
         life: item === "quake" ? 5.5 : 4.8,
-        targetId: ahead?.id,
+        targetId: item === "quake" ? undefined : ahead?.id,
+        hitIds: new Set(),
       });
     }
   }
 
-  function updateItemBoxesAndShells(dt: number): void {
+  function updateItemBoxesAndShells(dt: number, previousDistances: number[], previousOffsets: number[]): void {
     if (player.rouletteTime > 0) {
       player.rouletteTime = Math.max(0, player.rouletteTime - dt);
       rouletteTickAccum += dt;
@@ -4414,9 +4817,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const sh = shells[i];
       sh.life -= dt;
       if (sh.life <= 0) {
+        if (sh.hitIds.size === 0) pushCallout(`${KART_ITEM_META[sh.kind].label} · MISSED`, "red");
         shells.splice(i, 1);
         continue;
       }
+      const previousDistance = sh.totalDistance;
+      const previousOffset = sh.offset;
       sh.totalDistance += sh.speed * dt;
       sh.position = positiveModulo(sh.totalDistance, trackLength);
 
@@ -4427,28 +4833,42 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         }
       }
 
-      let hit = false;
-      for (const opp of opponents) {
-        if (opp.eliminated) continue;
-        const dist = shortestTrackDistance(sh.position, opp.position);
-        const lateral = Math.abs(sh.offset - opp.offset);
+      const contacts: Array<{ car: Opponent; time: number }> = [];
+      for (const car of opponents) {
+        if (car.eliminated || sh.hitIds.has(car.id)) continue;
+        const currentGap = car.totalDistance - sh.totalDistance;
+        const wrappedGap = positiveModulo(currentGap + trackLength / 2, trackLength) - trackLength / 2;
+        const lastDistance = previousDistances[car.id] ?? car.totalDistance;
+        const previousGap = car.totalDistance - lastDistance > trackLength / 3
+          ? wrappedGap : lastDistance - previousDistance - (currentGap - wrappedGap);
+        const previousSide = (previousOffsets[car.id] ?? car.offset) - previousOffset;
+        const side = car.offset - sh.offset;
         const hitRadius = sh.kind === "quake" ? 1.15 : 0.48;
-        if (dist <= 155 && lateral <= hitRadius) {
-          opp.speed *= 0.25;
-          opp.spinTime = 1.05;
-          opp.stunTime = 0.9;
-          playAirstrikeExplosion();
-          cameraShake = Math.max(cameraShake, 6);
-          impactEffects.push({ position: opp.position, offset: opp.offset, start: raceTime, duration: 0.75, shielded: false });
-          pushCallout(`${opp.name.toUpperCase()} HIT!`, "gold");
-          if (sh.kind !== "quake") {
-            hit = true;
-            break;
-          }
+        if (sweptCollision(previousGap, wrappedGap, previousSide, side, hitRadius, 155)) {
+          const travel = wrappedGap - previousGap;
+          const time = Math.abs(travel) < 0.001 ? 0 : clamp((Math.sign(previousGap) * 155 - previousGap) / travel, 0, 1);
+          contacts.push({ car, time });
         }
       }
-      if (hit) {
-        shells.splice(i, 1);
+      contacts.sort((a, b) => a.time - b.time);
+      for (const { car } of contacts) {
+        sh.hitIds.add(car.id);
+        const shielded = POWERUP_FLAGS.shield && car.shieldTime > 0;
+        if (shielded) {
+          car.shieldTime = Math.max(0, car.shieldTime - 1.2);
+          playCollisionSfx(0.65, true);
+        } else {
+          car.speed *= 0.25;
+          car.spinTime = Math.max(car.spinTime, 1.05);
+          car.stunTime = Math.max(car.stunTime, 0.9);
+          playAirstrikeExplosion();
+        }
+        showImpact(car.id, shielded, shielded ? "BLOCKED" : "HIT", shellColor(sh.kind));
+        pushCallout(shielded ? `${car.name.toUpperCase()} BLOCKED THE SHOT` : `${car.name.toUpperCase()} HIT`, shielded ? "cyan" : "gold");
+        if (sh.kind !== "quake") {
+          shells.splice(i, 1);
+          break;
+        }
       }
     }
   }
@@ -4914,7 +5334,33 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const hint = document.createElement("div");
     hint.className = "pause-controls-hint";
     hint.textContent = "Steer: A/D or ◀/▶ · Brake: S/▼ · Handbrake: C · Nitro: Space/Shift/N · Use Item: E · Restart: R";
-    menuContent.append(soundRow, unitRow, hint);
+    menuContent.append(createRenderModeRow(), soundRow, unitRow, hint);
+  }
+
+  function applyRenderMode(): void {
+    if (save.renderMode === "3d" && !babylonState) {
+      babylonState = initBabylonEngine();
+    }
+    syncRenderLayers();
+    resize();
+  }
+
+  function syncRenderLayers(): void {
+    const use3D = save.renderMode === "3d" && babylonState !== null;
+    if (babylonCanvas) babylonCanvas.hidden = !use3D;
+    if (skyCanvas) skyCanvas.hidden = !use3D;
+    overlayWasDirty = true;
+  }
+
+  function createRenderModeRow(): HTMLElement {
+    const active = save.renderMode === "3d" && babylonState ? "3D" : "2D";
+    return createActionRow("Display Mode", active, () => {
+      save.renderMode = active === "3D" ? "2d" : "3d";
+      applyRenderMode();
+      if (!babylonState) save.renderMode = "2d";
+      saveProgress();
+      renderMenu();
+    });
   }
 
   function exitRaceToMenu(): void {
@@ -4966,6 +5412,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     grid.append(start, cars, drivers, career, options);
     menuContent.append(grid);
+    menuContent.append(createRenderModeRow());
 
     const quickStrip = document.createElement("div");
     quickStrip.className = "menu-quick-strip";
@@ -5058,7 +5505,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   }
 
   function buildMiniMapSvg(map: MapConfig): string {
-    const pts = map.miniMapRoute.map((p) => `${(p.x * 100).toFixed(1)},${(p.y * 100).toFixed(1)}`).join(" ");
+    const pts = normalizeMiniMapRoute(buildSmoothMiniMapRoute(map.miniMapRoute))
+      .map((p) => `${(p.x * 100).toFixed(1)},${(p.y * 100).toFixed(1)}`).join(" ");
     return `<svg class="route-preview-svg" viewBox="0 0 100 100" aria-hidden="true"><polygon points="${pts}" fill="none" stroke="${map.palette.rumble1}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/><polygon points="${pts}" fill="none" stroke="${map.palette.horizon}" stroke-width="2.5" stroke-linejoin="round"/></svg>`;
   }
 
@@ -5121,13 +5569,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const detail = `${map.label} · Base Reward ${map.reward} coins`;
     const card = document.createElement("div");
     card.className = "option-button level-card";
-    const kmLen = ((map.sections.reduce((s, sec) => s + sec.enter + sec.hold + sec.leave, 0) * SEGMENT_LENGTH) / 1800).toFixed(1);
+    const segmentCount = map.outlineSegments ?? map.sections.reduce((sum, section) => sum + section.enter + section.hold + section.leave, 0);
+    const kmLen = ((segmentCount * SEGMENT_LENGTH) / 1800).toFixed(1);
 
     card.innerHTML = `
       <div class="route-card-top">
         <div>
           <strong>${map.name}</strong>
           <span>${detail}</span>
+          <span>${map.routeNotes}</span>
           <div class="meta-line">
             <span class="pill">Best ${best ? `P${best}` : "-"}</span>
             <span class="pill">${save.raceMode === "endless" ? "∞ Laps" : `${save.raceMode === "timetrial" ? 3 : map.laps} Laps`}</span>
@@ -5614,6 +6064,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     save.speedUnit = "kmh";
     save.motionBlur = true;
     save.reducedMotion = false;
+    save.renderMode = "3d";
+    applyRenderMode();
     save.highContrastHud = false;
     save.compactHud = false;
     save.debugMode = false;
@@ -5708,10 +6160,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     updatePlayer(dt);
     updateOpponents(dt);
-    updateItemBoxesAndShells(dt);
+    updateItemBoxesAndShells(dt, previousOpponentDistances, previousOpponentOffsets);
     updatePowerups();
     updateBoostPads();
-    updateHazards();
+    updateHazards(previousPlayerDistance, previousPlayerOffset);
     updateRoadCoins(dt);
     updateAirstrikes();
     if (finishCelebrationSlowMo <= 0) {
@@ -6088,6 +6540,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
 
     for (const hz of hazards) {
+      if (hz.kind === "ramp") continue;
       const d = positiveModulo(hz.position - car.position, trackLength);
       if (d > 40 && d < 560 && Math.abs(hz.offset - car.offset) < hz.width + 0.14) {
         const safe = chooseOpponentPassLane(car);
@@ -6322,14 +6775,14 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     if (item.kind === "nitro") {
       player.nitro = Math.min(NITRO_MAX, player.nitro + 48);
       pushCallout("+48% NITRO", "gold");
-      impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.45, shielded: true });
+      impactEffects.push({ target: "player", start: raceTime, duration: 0.45, shielded: true });
       return;
     }
 
     if (item.kind === "shield") {
       player.shieldTime = Math.max(player.shieldTime, SHIELD_DURATION);
       pushCallout("SHIELD ACTIVE", "cyan");
-      impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.75, shielded: true });
+      impactEffects.push({ target: "player", start: raceTime, duration: 0.75, shielded: true });
       return;
     }
 
@@ -6350,7 +6803,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     if (item.kind === "emp") {
       pushCallout("EMP SHOCKWAVE!", "cyan");
       cameraShake = Math.max(cameraShake, 5);
-      impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.8, shielded: true, color: "#6ff2ff" });
+      impactEffects.push({ target: "player", start: raceTime, duration: 0.8, shielded: true, color: "#6ff2ff" });
       for (const car of opponents) {
         if (!car.eliminated && shortestTrackDistance(car.position, player.position) < 1600) {
           if (car.shieldTime > 0) {
@@ -6364,7 +6817,6 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       return;
     }
 
-    pushCallout("AIRSTRIKE LAUNCHED!", "red");
     triggerAirstrike();
   }
 
@@ -6383,17 +6835,31 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
   }
 
-  function updateHazards(): void {
+  function updateHazards(previousDistance: number, previousOffset: number): void {
     for (let i = hazards.length - 1; i >= 0; i -= 1) {
       const hz = hazards[i];
       if (raceTime < hz.cooldownUntil || player.airY > 12) continue;
+      if (hz.kind === "ramp") {
+        const toLip = positiveModulo(hz.position - positiveModulo(previousDistance, trackLength), trackLength);
+        const travel = player.totalDistance - previousDistance;
+        if (travel > 0 && toLip <= travel && player.airVy <= 0 && player.airY <= 0 &&
+            Math.abs(interpolate(previousOffset, player.x, toLip / travel) - hz.offset) <= hz.width) {
+          hz.cooldownUntil = raceTime + 1.6;
+          player.airVy = clamp(player.speed * 0.07, 260, 690);
+          playNitroIgnition();
+          pushCallout("RAMP JUMP", "cyan");
+        }
+        continue;
+      }
       if (shortestTrackDistance(hz.position, player.position) <= 105 && Math.abs(hz.offset - player.x) <= hz.width) {
         hz.cooldownUntil = raceTime + 1.6;
         if (player.shieldTime > 0 || player.starTime > 0) {
           pushCallout("HAZARD BLOCKED!", "cyan");
+          showImpact("player", true, "BLOCKED");
           playCollisionSfx(0.5, true);
         } else {
           player.hazardSpinTime = 0.65;
+          showImpact("player", false, "LOSS OF GRIP", "#ff9e67");
           player.speed *= 0.82;
           playCollisionSfx(0.6, false);
           pushCallout(hz.kind === "oil" ? "OIL SLICK!" : hz.kind === "water" ? "HYDROPLANE!" : "DEEP SAND!", "red");
@@ -6409,6 +6875,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
             car.speed *= 0.45;
             car.spinTime = 0.9;
             car.stunTime = 0.7;
+            showImpact(car.id, false, "SLIP", "#d3a0ff");
+            if (!hz.fixed) pushCallout(`OIL SLICK · ${car.name.toUpperCase()} SPUN OUT`, "gold");
             hazards.splice(i, 1);
             break;
           }
@@ -6435,149 +6903,76 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   }
 
   function updateAirstrikes(): void {
-    if (!POWERUP_FLAGS.airstrike) {
-      airstrikes = [];
-      incomingWarning.hidden = true;
-      return;
-    }
-
-    let playerTargeted = false;
-    for (const strike of airstrikes) {
-      if (!strike.hitApplied) {
-        if (strike.target === "player") playerTargeted = true;
-        if (raceTime >= strike.impact) {
-          applyAirstrikeHit(strike);
-          strike.hitApplied = true;
-        }
+    if (POWERUP_FLAGS.airstrike && !raceAirstrikeTriggered && save.raceMode !== "timetrial" &&
+        player.totalDistance >= trackLength * 0.45 && player.speed >= BASE_MAX_SPEED * 0.55) {
+      const lead = airstrikeLeadDistance();
+      if (!findSegment(player.position).tunnel && !findSegment(player.position + lead).tunnel) {
+        raceAirstrikeTriggered = true;
+        triggerAirstrike();
       }
     }
 
-    incomingWarning.hidden = !playerTargeted || mode !== "race";
+    let incoming = false;
+    for (const strike of airstrikes) {
+      if (strike.hitApplied) continue;
+      if (raceTime < strike.impact) {
+        incoming = true;
+        continue;
+      }
+      strike.hitApplied = true;
+      const inBlast = (position: number, offset: number): boolean =>
+        shortestTrackDistance(strike.position, position) <= AIRSTRIKE_DEPTH &&
+        Math.abs(strike.offset - offset) <= AIRSTRIKE_WIDTH;
+
+      playAirstrikeExplosion();
+      if (inBlast(player.position, player.x)) {
+        const shielded = player.starTime > 0 || (POWERUP_FLAGS.shield && player.shieldTime > 0);
+        if (shielded) {
+          player.shieldTime = Math.max(0, player.shieldTime - 1.2);
+          pushCallout("AIRSTRIKE BLOCKED", "cyan");
+        } else {
+          player.speed *= 0.28;
+          player.stunTime = Math.max(player.stunTime, AIRSTRIKE_STUN);
+          cameraShake = Math.max(cameraShake, 12);
+          pushCallout("AIRSTRIKE HIT · STUNNED", "red");
+        }
+        showImpact("player", shielded, shielded ? "BLOCKED" : "STUNNED", "#ff896e");
+      } else {
+        pushCallout("AIRSTRIKE AVOIDED", "green");
+      }
+
+      for (const car of opponents) {
+        if (car.eliminated || !inBlast(car.position, car.offset)) continue;
+        const shielded = POWERUP_FLAGS.shield && car.shieldTime > 0;
+        if (shielded) {
+          car.shieldTime = Math.max(0, car.shieldTime - 1.2);
+        } else {
+          car.speed *= 0.28;
+          car.stunTime = Math.max(car.stunTime, AIRSTRIKE_STUN);
+          car.spinTime = Math.max(car.spinTime, 0.9);
+        }
+        showImpact(car.id, shielded, shielded ? "BLOCKED" : "AIRSTRIKE HIT", "#ff896e");
+      }
+    }
+    incomingWarning.hidden = !incoming || mode !== "race";
     airstrikes = airstrikes.filter((strike) => raceTime <= strike.end);
   }
 
+  function airstrikeLeadDistance(): number {
+    return clamp(player.speed * AIRSTRIKE_WINDUP, 2200, 18000);
+  }
+
   function triggerAirstrike(): void {
-    if (!POWERUP_FLAGS.airstrike) {
-      return;
-    }
-
-    const standings = getStandings();
-    const leader = standings[0];
-    const target = leader?.id === "player" ? standings[1] : leader;
-
-    if (!target) {
-      return;
-    }
-
+    if (!POWERUP_FLAGS.airstrike) return;
     airstrikes.push({
-      target: target.id,
+      position: positiveModulo(player.position + airstrikeLeadDistance(), trackLength),
+      offset: clamp(player.x, -0.65, 0.65),
       start: raceTime,
       impact: raceTime + AIRSTRIKE_WINDUP,
       end: raceTime + AIRSTRIKE_DURATION,
       hitApplied: false,
     });
-  }
-
-  function applyAirstrikeHit(strike: AirstrikeEffect): void {
-    const state = getTargetState(strike.target);
-    if (!state) {
-      return;
-    }
-
-    const position = state.position();
-    const offset = state.offset();
-    const shielded = POWERUP_FLAGS.shield && state.shieldTime() > 0;
-
-    if (shielded) {
-      state.setShieldTime(Math.max(0.7, state.shieldTime() - 1.2));
-      if (strike.target === "player") {
-        pushCallout("AIRSTRIKE BLOCKED!", "cyan");
-      }
-      playCollisionSfx(0.7, true);
-    } else {
-      state.setSpeed(state.speed() * 0.28);
-      state.setStunTime(Math.max(state.stunTime(), AIRSTRIKE_STUN));
-      if (strike.target === "player") {
-        cameraShake = Math.max(cameraShake, 12);
-      }
-      playAirstrikeExplosion();
-    }
-
-    impactEffects.push({
-      position,
-      offset,
-      start: raceTime,
-      duration: shielded ? 0.7 : 1.05,
-      shielded,
-    });
-  }
-
-  function getStandings(): Array<{ id: RaceTargetId; distance: number }> {
-    const standings: Array<{ id: RaceTargetId; distance: number }> = [
-      { id: "player", distance: player.totalDistance },
-    ];
-
-    for (const car of opponents) {
-      if (!car.eliminated && !car.isTraffic) {
-        standings.push({ id: car.id, distance: car.totalDistance });
-      }
-    }
-
-    return standings.sort((a, b) => b.distance - a.distance);
-  }
-
-  function getTargetState(id: RaceTargetId):
-    | {
-      position: () => number;
-      offset: () => number;
-      speed: () => number;
-      shieldTime: () => number;
-      stunTime: () => number;
-      setSpeed: (speed: number) => void;
-      setShieldTime: (time: number) => void;
-      setStunTime: (time: number) => void;
-    }
-    | undefined {
-    if (id === "player") {
-      return {
-        position: () => player.position,
-        offset: () => player.x,
-        speed: () => player.speed,
-        shieldTime: () => player.shieldTime,
-        stunTime: () => player.stunTime,
-        setSpeed: (speed) => {
-          player.speed = speed;
-        },
-        setShieldTime: (time) => {
-          player.shieldTime = time;
-        },
-        setStunTime: (time) => {
-          player.stunTime = time;
-        },
-      };
-    }
-
-    const car = opponents.find((candidate) => candidate.id === id);
-    if (!car) {
-      return undefined;
-    }
-
-    return {
-      position: () => car.position,
-      offset: () => car.offset,
-      speed: () => car.speed,
-      shieldTime: () => car.shieldTime,
-      stunTime: () => car.stunTime,
-      setSpeed: (speed) => {
-        car.speed = speed;
-      },
-      setShieldTime: (time) => {
-        car.shieldTime = time;
-      },
-      setStunTime: (time) => {
-        car.stunTime = time;
-      },
-    };
+    playShellFireSfx();
   }
 
   // ---- Collisions & Overtake Detection ----
@@ -6677,7 +7072,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           }
           playCollisionSfx(0.8, true);
           spawnBurst(pRect.x + pRect.width * 0.5, pRect.y + pRect.height * 0.4, 10, player.starTime > 0 ? "#facc15" : "#6ff2ff", "spark", 240);
-          impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.34, shielded: true });
+          impactEffects.push({ target: "player", start: raceTime, duration: 0.34, shielded: true });
         } else if (opponentHitPlayerFromBack) {
           placeOpponentBehindPlayer(car);
           const closingSpeed = Math.max(0, car.speed - playerSpeedBeforeCollision);
@@ -6708,7 +7103,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           cameraShake = Math.max(cameraShake, 2 + 6 * clamp(closingSpeed / maxSpeed, 0, 1));
           playCollisionSfx(1.0, false);
           spawnBurst(pRect.x + pRect.width * 0.5, pRect.y + pRect.height * 0.3, 12, "#ff5f5a", "spark", 260);
-          impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.38, shielded: false });
+          impactEffects.push({ target: "player", start: raceTime, duration: 0.38, shielded: false });
         }
       }
     }
@@ -6750,14 +7145,14 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
   }
 
-  function sweptCollision(previousGap: number, gap: number, previousSideGap: number, sideGap: number, clearance: number): boolean {
+  function sweptCollision(previousGap: number, gap: number, previousSideGap: number, sideGap: number, clearance: number, depth = COLLISION_DEPTH): boolean {
     const travel = gap - previousGap;
     if (Math.abs(travel) < 0.001) {
-      return Math.abs(gap) <= COLLISION_DEPTH
+      return Math.abs(gap) <= depth
         && Math.min(previousSideGap, sideGap) <= clearance && Math.max(previousSideGap, sideGap) >= -clearance;
     }
-    const frontContact = (COLLISION_DEPTH - previousGap) / travel;
-    const rearContact = (-COLLISION_DEPTH - previousGap) / travel;
+    const frontContact = (depth - previousGap) / travel;
+    const rearContact = (-depth - previousGap) / travel;
     const enter = Math.max(0, Math.min(frontContact, rearContact));
     const leave = Math.min(1, Math.max(frontContact, rearContact));
     if (enter > leave) return false;
@@ -6887,7 +7282,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const m = KART_ITEM_META[player.heldItem];
       setTextCached("itemIcon", itemIcon, m.icon);
       setTextCached("itemName", itemName, m.label);
-      setTextCached("itemHint", itemHint, "[E] / CLICK TO USE");
+      setTextCached("itemHint", itemHint, `${m.action} · E / TAP`);
       if (hudCache.itemState !== "ready") {
         hudCache.itemState = "ready";
         itemBoxHud.classList.remove("spinning");
@@ -6895,10 +7290,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       }
       if (touchItem.hidden) touchItem.hidden = false;
       setTextCached("touchItem", touchItem, `${m.icon} USE`);
+      touchItem.setAttribute("aria-label", `Use ${m.label.toLowerCase()}`);
     } else {
-      setTextCached("itemIcon", itemIcon, "?");
+      setTextCached("itemIcon", itemIcon, "▰");
       setTextCached("itemName", itemName, "NO ITEM");
-      setTextCached("itemHint", itemHint, "HIT ? BOX");
+      setTextCached("itemHint", itemHint, "DRIVE THROUGH A SUPPLY CASE");
       if (hudCache.itemState !== "empty") {
         hudCache.itemState = "empty";
         itemBoxHud.classList.remove("spinning", "ready");
@@ -7092,6 +7488,153 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
   }
 
+  function drawChristmasSkyline(target: CanvasRenderingContext2D, horizon: number): void {
+    const moon = Math.min(renderWidth, renderHeight) * 0.072;
+    target.fillStyle = "#f0f6e7";
+    target.beginPath();
+    target.arc(renderWidth * 0.72, horizon * 0.25, moon, 0, Math.PI * 2);
+    target.fill();
+    const aurora = target.createLinearGradient(0, horizon * 0.1, 0, horizon * 0.61);
+    aurora.addColorStop(0, "rgba(116, 251, 205, 0)");
+    aurora.addColorStop(0.58, "rgba(111, 243, 192, 0.40)");
+    aurora.addColorStop(1, "rgba(102, 158, 255, 0)");
+    target.fillStyle = aurora;
+    target.beginPath();
+    target.moveTo(0, horizon * 0.31);
+    target.bezierCurveTo(renderWidth * 0.36, horizon * 0.06, renderWidth * 0.53, horizon * 0.58, renderWidth, horizon * 0.32);
+    target.bezierCurveTo(renderWidth * 0.65, horizon * 0.79, renderWidth * 0.28, horizon * 0.34, 0, horizon * 0.49);
+    target.fill();
+    target.fillStyle = "#f0f6e7";
+    const random = createRandom(1225);
+    for (let star = 0; star < 80; star += 1) {
+      const x = random() * renderWidth;
+      const y = random() * horizon * 0.64;
+      const size = 0.7 + random() * 2.4;
+      target.fillRect(x, y, size, size);
+    }
+    for (let layer = 0; layer < 2; layer += 1) {
+      target.fillStyle = layer ? "#6a8e9f" : "#acc9d6";
+      target.beginPath();
+      target.moveTo(0, horizon + 120);
+      for (let index = 0; index <= 14; index += 1) {
+        target.lineTo(index / 14 * renderWidth, horizon * (0.74 + layer * 0.12) - random() * horizon * 0.16);
+      }
+      target.lineTo(renderWidth, horizon + 120);
+      target.closePath();
+      target.fill();
+    }
+    const spacing = Math.max(24, renderHeight * 0.057);
+    for (let x = 0; x < renderWidth + spacing; x += spacing) {
+      const house = random() > 0.34;
+      drawChristmasScenery(target, house ? "christmas-house" : "christmas-tree",
+        x, horizon + random() * spacing * 0.25, spacing * (0.72 + random() * 0.33));
+    }
+  }
+
+  function drawChristmasScenery(target: CanvasRenderingContext2D, kind: string, x: number, y: number, size: number): void {
+    if (size < 2) return;
+    target.save();
+    target.translate(x, y);
+    target.scale(size, size);
+    const roof = (width: number, top: number, bottom: number, fill: string): void => {
+      target.fillStyle = fill;
+      target.beginPath();
+      target.moveTo(-width, bottom);
+      target.lineTo(0, top);
+      target.lineTo(width, bottom);
+      target.closePath();
+      target.fill();
+    };
+    const disc = (x: number, y: number, radius: number, fill: string): void => {
+      target.fillStyle = fill;
+      target.beginPath();
+      target.arc(x, y, radius, 0, Math.PI * 2);
+      target.fill();
+    };
+    if (kind === "christmas-gate") {
+      for (const side of [-1, 1]) {
+        for (let band = 0; band < 9; band += 1) {
+          target.fillStyle = band % 2 ? "#fff7ec" : "#df4154";
+          target.fillRect(side * 3.52 - 0.17, -(band + 1) * 0.26, 0.34, 0.27);
+        }
+        disc(side * 3.52, -2.52, 0.18, "#ffd483");
+      }
+      target.fillStyle = "#124c41";
+      target.fillRect(-3.76, -2.51, 7.52, 0.38);
+      target.fillStyle = "#edf9ff";
+      target.fillRect(-3.79, -2.55, 7.58, 0.1);
+      target.font = "bold 0.32px Georgia";
+      target.textAlign = "center";
+      target.fillStyle = "#ffe3a4";
+      target.fillText("SNOWMAN VILLAGE", 0, -2.19);
+      for (let bulb = -10; bulb <= 10; bulb += 1) disc(bulb * 0.33, -2.07, 0.047, "#ffd483");
+    } else if (kind === "christmas-gifts") {
+      for (const side of [-1, 1, 0]) {
+        const height = side === 0 ? 0.69 : 0.41;
+        const x = side * 0.54;
+        target.fillStyle = side === 1 ? "#479c80" : "#be4056";
+        target.fillRect(x - 0.33, -height, 0.66, height);
+        target.fillStyle = "#ffcf79";
+        target.fillRect(x - 0.055, -height, 0.11, height);
+        target.fillRect(x - 0.18, -height - 0.075, 0.36, 0.075);
+      }
+    } else if (kind === "christmas-house" || kind === "christmas-market") {
+      const market = kind === "christmas-market";
+      target.fillStyle = market ? "#9f3945" : "#774c52";
+      target.fillRect(-0.62, -0.73, 1.24, 0.73);
+      roof(0.76, -1.28, -0.66, "#5f2940");
+      roof(0.72, -1.31, -0.76, "#edf8ff");
+      target.fillStyle = "#222d43";
+      target.fillRect(-0.13, -0.45, 0.26, 0.45);
+      target.fillStyle = "#ffd286";
+      for (const side of [-1, 1]) target.fillRect(side * 0.36 - 0.11, -0.54, 0.22, 0.24);
+      for (let bulb = -2; bulb <= 2; bulb += 1) disc(bulb * 0.24, -0.7, 0.038, bulb % 2 ? "#ff756c" : "#ffda8c");
+      if (market) {
+        for (let stripe = -3; stripe <= 3; stripe += 1) {
+          target.fillStyle = stripe % 2 ? "#f9faff" : "#e44957";
+          target.fillRect(stripe * 0.21 - 0.1, -0.64, 0.21, 0.12);
+        }
+      }
+    } else if (kind === "christmas-tree") {
+      target.fillStyle = "#795246";
+      target.fillRect(-0.08, -0.3, 0.16, 0.32);
+      for (let tier = 0; tier < 3; tier += 1) {
+        const bottom = -0.16 - tier * 0.34;
+        const width = 0.57 - tier * 0.12;
+        roof(width, bottom - 0.69, bottom, "#17654d");
+        roof(width * 0.64, bottom - 0.7, bottom - 0.27, "#d7ecf0");
+        disc(width * 0.56, bottom - 0.14, 0.055, "#f8776c");
+        disc(-width * 0.52, bottom - 0.12, 0.048, "#ffdb82");
+      }
+      disc(0, -1.54, 0.07, "#ffda82");
+    } else if (kind === "christmas-snowman") {
+      disc(0, -0.31, 0.34, "#edf8ff");
+      disc(0, -0.73, 0.265, "#edf8ff");
+      disc(0, -1.04, 0.2, "#edf8ff");
+      target.fillStyle = "#bf3f51";
+      target.fillRect(-0.22, -0.91, 0.44, 0.09);
+      target.fillStyle = "#29384b";
+      target.fillRect(-0.2, -1.22, 0.4, 0.065);
+      target.fillRect(-0.13, -1.38, 0.26, 0.17);
+      disc(-0.07, -1.08, 0.025, "#27384d");
+      disc(0.07, -1.08, 0.025, "#27384d");
+      disc(0.035, -1.025, 0.037, "#ff9a48");
+    } else {
+      target.lineWidth = 0.13;
+      target.lineCap = "round";
+      target.strokeStyle = "#fff8ed";
+      target.beginPath();
+      target.moveTo(-0.15, 0);
+      target.lineTo(-0.15, -0.94);
+      target.arc(0.025, -0.94, 0.175, Math.PI, 0);
+      target.stroke();
+      target.strokeStyle = "#e24453";
+      target.setLineDash([0.12, 0.13]);
+      target.stroke();
+    }
+    target.restore();
+  }
+
   function drawVectorSky(targetCtx: CanvasRenderingContext2D, map: MapConfig, time: number): void {
     const cacheH = Math.round(renderHeight * 1.3);
     const cacheKey = `${map.id}:${renderWidth}x${renderHeight}`;
@@ -7109,7 +7652,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       skyCacheCtx.fillStyle = grad;
       skyCacheCtx.fillRect(0, 0, renderWidth, cacheH);
 
-      drawWhimsicalSkyline(skyCacheCtx, map.id, baseHorizon);
+      if (map.id === "christmas") drawChristmasSkyline(skyCacheCtx, baseHorizon);
+      else drawWhimsicalSkyline(skyCacheCtx, map.id, baseHorizon);
 
       if (map.skyline === "alpine" || map.skyline === "desert") {
         skyCacheCtx.fillStyle = map.skyline === "alpine" ? "rgba(30, 58, 138, 0.58)" : "rgba(124, 45, 18, 0.55)";
@@ -7163,21 +7707,23 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       cameraRoll += (0 - cameraRoll) * Math.min(1, dt * 5);
     }
 
-    if (babylonState) {
+    let projectCombat: CombatProjector | undefined;
+    if (save.renderMode === "3d" && babylonState) {
       try {
         if (skyCtx) {
           drawVectorSky(skyCtx, map, time);
         }
-        renderBabylonScene(map, time);
+        projectCombat = renderBabylonScene(map, time);
       } catch (error) {
         console.warn("Overtake switched to the 2D renderer after a 3D rendering error.", error);
         const failedEngine = babylonState.engine;
         babylonState = null;
         failedEngine.dispose();
+        syncRenderLayers();
       }
     }
 
-    if (babylonState) {
+    if (save.renderMode === "3d" && babylonState) {
       let hasParticles = false;
       for (let i = 0; i < particles.length; i += 1) {
         if (particles[i].active) {
@@ -7192,10 +7738,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           : clamp((speedRatio - 0.82) * 3.5, 0, 0.55);
       const hasSpeedLines = !save.reducedMotion && mode === "race" && boostStrength > 0.05;
       const showDebug = shouldShowDebugMode();
-      const hasOverlay = hasParticles || hasSpeedLines || showDebug;
+      const hasCombat = mode !== "menu" && Boolean(impactEffects.length || airstrikes.length || shells.length);
+      const hasRoadWarnings = mode === "race" && hazards.some(isHazardInWarningRange);
+      const hasOverlay = hasParticles || hasSpeedLines || showDebug || hasCombat || hasRoadWarnings;
 
       if (hasOverlay || overlayWasDirty) {
         ctx.clearRect(0, 0, renderWidth, renderHeight);
+        if (projectCombat) {
+          if (hasRoadWarnings) drawRoadWarnings(projectCombat);
+          if (hasCombat) drawCombatFeedback(projectCombat);
+        }
         if (hasParticles || hasSpeedLines) {
           ctx.save();
           if (hasParticles) drawParticles();
@@ -7219,9 +7771,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (segments.length > 0) {
         renderRoad(map);
         if (mode !== "menu") {
+          drawFallbackRoadObjects();
           drawFallbackTraffic();
           drawPlayerCar(raceTime);
-          drawPlayerAirstrikeAndImpactEffects(raceTime);
+          if (mode === "race") drawRoadWarnings(projectFallbackCombat);
+          drawCombatFeedback(projectFallbackCombat);
         }
       }
       drawParticles();
@@ -7296,7 +7850,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     ctx.strokeRect(14, renderHeight - 66, 330, 52);
     ctx.fillStyle = "#ffcf42";
     ctx.font = "700 13px monospace";
-    ctx.fillText(`FPS: ${Math.round(fpsEstimate)} | 3D: ${babylonState ? "BABYLON.JS" : "2D"} | Seg: ${findSegment(player.position).index}/${segments.length}`, 24, renderHeight - 44);
+    ctx.fillText(`FPS: ${Math.round(fpsEstimate)} | Render: ${save.renderMode === "3d" && babylonState ? "3D" : "2D"} | Seg: ${findSegment(player.position).index}/${segments.length}`, 24, renderHeight - 44);
     ctx.fillText(`Pos: ${Math.round(player.position)} | X: ${player.x.toFixed(2)} | G${player.gear}`, 24, renderHeight - 24);
     ctx.restore();
   }
@@ -7343,10 +7897,32 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       miniMapBgCtx.lineWidth = scale * 0.048;
       miniMapBgCtx.stroke();
 
-      miniMapBgCtx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+      miniMapBgCtx.strokeStyle = "rgba(255, 255, 255, 0.65)";
       miniMapBgCtx.lineWidth = Math.max(1, scale * 0.008);
       miniMapBgCtx.setLineDash([scale * 0.018, scale * 0.018]);
       miniMapBgCtx.stroke();
+      miniMapBgCtx.setLineDash([]);
+      for (let index = 0; index < segments.length;) {
+        const segment = segments[index];
+        const type = segment.tunnel ? "tunnel" : Math.abs(segment.curve) >= 0.95 ? "turn" : "road";
+        const start = index++;
+        while (index < segments.length) {
+          const next = segments[index];
+          const nextType = next.tunnel ? "tunnel" : Math.abs(next.curve) >= 0.95 ? "turn" : "road";
+          if (nextType !== type) break;
+          index += 1;
+        }
+        if (type === "road") continue;
+        miniMapBgCtx.lineWidth = Math.max(2, scale * 0.025);
+        miniMapBgCtx.strokeStyle = type === "tunnel" ? "#8dceff" : "#ffab64";
+        miniMapBgCtx.setLineDash(type === "tunnel" ? [scale * 0.024, scale * 0.018] : []);
+        miniMapBgCtx.beginPath();
+        miniMapBgCtx.moveTo(toX(miniMapPoints[start].x), toY(miniMapPoints[start].y));
+        for (let point = start + 1; point <= index; point += 1) {
+          miniMapBgCtx.lineTo(toX(miniMapPoints[point].x), toY(miniMapPoints[point].y));
+        }
+        miniMapBgCtx.stroke();
+      }
       miniMapBgCtx.setLineDash([]);
 
       for (const sFrac of [0.33, 0.66]) {
@@ -7384,6 +7960,32 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (car.eliminated) continue;
       const marker = getMiniMapMarker(car.position, car.offset);
       drawMiniMapDot(marker.x, marker.y, scale * (car.isTraffic ? 0.02 : 0.028), car.paintColor, leaderId === car.id);
+    }
+
+    for (const hazard of hazards) {
+      if (hazard.kind === "oil" && !hazard.fixed) continue;
+      const marker = getMiniMapMarker(hazard.position, hazard.offset);
+      const x = marker.x * width;
+      const y = marker.y * height;
+      const radius = scale * 0.034;
+      const ramp = hazard.kind === "ramp";
+      mapCtx.beginPath();
+      mapCtx.moveTo(x, y - radius);
+      mapCtx.lineTo(x + radius, y + (ramp ? radius : 0));
+      if (!ramp) mapCtx.lineTo(x, y + radius);
+      mapCtx.lineTo(x - radius, y + (ramp ? radius : 0));
+      mapCtx.closePath();
+      mapCtx.fillStyle = ramp ? "#7df9d1" : "#ffd270";
+      mapCtx.strokeStyle = "#10141e";
+      mapCtx.lineWidth = Math.max(1, scale * 0.012);
+      mapCtx.stroke();
+      mapCtx.fill();
+    }
+
+    for (const strike of airstrikes) {
+      if (strike.hitApplied) continue;
+      const marker = getMiniMapMarker(strike.position, strike.offset);
+      drawMiniMapDot(marker.x, marker.y, scale * 0.034, "#ff785c");
     }
 
     const playerMarker = getMiniMapMarker(player.position, player.x);
@@ -7467,7 +8069,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     mapCtx.restore();
   }
 
-  // ---- Fallback 2D Renderer (used only when WebGL is unavailable) ----
+  // ---- 2D Renderer ----
 
   function drawBackground(map: MapConfig, time: number): void {
     drawVectorSky(ctx, map, time);
@@ -7525,16 +8127,46 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const p2 = segment.p2.screen;
       const nearY = p1.y + 0.65;
       const farY = p2.y - 0.65;
-      ctx.fillStyle = map.palette.grass1;
+      ctx.fillStyle = segment.color.grass;
       ctx.fillRect(0, farY, renderWidth, Math.min(renderHeight + 1, nearY) - farY);
       drawQuad(p1.x - p1.w * 1.22, nearY, p1.x + p1.w * 1.22, nearY, p2.x + p2.w * 1.22, farY, p2.x - p2.w * 1.22, farY, segment.color.rumble);
       drawQuad(p1.x - p1.w, nearY, p1.x + p1.w, nearY, p2.x + p2.w, farY, p2.x - p2.w, farY, segment.color.road);
       if (Math.floor(segment.index / RUMBLE_LENGTH) % 2 === 0) {
         for (const line of [-0.33, 0.33]) {
           drawQuad(p1.x + p1.w * (line - 0.014), nearY, p1.x + p1.w * (line + 0.014), nearY,
-            p2.x + p2.w * (line + 0.014), farY, p2.x + p2.w * (line - 0.014), farY, "#e8c768");
+            p2.x + p2.w * (line + 0.014), farY, p2.x + p2.w * (line - 0.014), farY, segment.color.lane);
         }
       }
+      const finishOffset = getFinishLineSegmentOffset(segment.index);
+      if (finishOffset >= 0) {
+        for (let cell = 0; cell < 12; cell += 1) {
+          const left = -1 + cell / 6;
+          const right = left + 1 / 6;
+          drawQuad(p1.x + p1.w * left, nearY, p1.x + p1.w * right, nearY,
+            p2.x + p2.w * right, farY, p2.x + p2.w * left, farY,
+            (cell + finishOffset) % 2 ? "#f8fafc" : "#161b24");
+        }
+      }
+    }
+
+    for (let index = visible.length - 1; index >= 0; index -= 1) {
+      const segment = visible[index];
+      const { x, y, w } = segment.p2.screen;
+      if (map.id === "christmas") {
+        for (const sprite of segment.sprites) {
+          drawChristmasScenery(ctx, sprite.asset, x + sprite.offset * w, y, w * 0.39 * sprite.scale);
+        }
+      }
+      if (!segment.tunnel || segment.index % 5 !== 0) continue;
+      if (w < 2 || w > renderWidth * 2) continue;
+      ctx.strokeStyle = map.palette.road2;
+      ctx.lineWidth = Math.max(2, w * 0.13);
+      ctx.beginPath();
+      ctx.moveTo(x - w * 1.23, y);
+      ctx.lineTo(x - w * 1.23, y - w * 0.38);
+      ctx.quadraticCurveTo(x, y - w * 0.78, x + w * 1.23, y - w * 0.38);
+      ctx.lineTo(x + w * 1.23, y);
+      ctx.stroke();
     }
   }
 
@@ -7576,6 +8208,70 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     return offset < FINISH_LINE_LENGTH_SEGMENTS ? offset : -1;
   }
 
+  function drawFallbackRoadObjects(): void {
+    const objects: Array<{ position: number; offset: number; kind: string; color?: string }> = [
+      ...hazards,
+      ...boostPads.map((pad) => ({ ...pad, kind: "boost" })),
+      ...itemBoxes.filter((item) => raceTime >= item.respawnAt).map((item) => ({ ...item, kind: "box" })),
+      ...roadCoins.filter((coin) => raceTime >= coin.respawnAt).map((coin) => ({ ...coin, kind: "coin" })),
+      ...powerups.filter((item) => raceTime >= item.respawnAt).map((item) => ({ ...item, kind: "powerup", color: POWERUP_COLORS[item.kind] })),
+    ];
+    const visible = objects.flatMap((item) => {
+      const point = getProjectedPoint(item.position, item.offset);
+      return point ? [{ item, point }] : [];
+    }).sort((a, b) => b.point.cameraZ - a.point.cameraZ);
+    for (const { item, point } of visible) {
+      const { x, y, w, segment } = point;
+      if (w < 4 || Math.abs(x - renderWidth / 2) > renderWidth / 2 + w) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, renderWidth, segment.clip + 1);
+      ctx.clip();
+      if (item.kind === "ramp") {
+        drawQuad(x - w * 0.28, y + w * 0.12, x + w * 0.28, y + w * 0.12,
+          x + w * 0.22, y - w * 0.12, x - w * 0.22, y - w * 0.12, "#efa922");
+        for (const offset of [-0.075, 0, 0.075]) {
+          ctx.fillStyle = "#fff2ac";
+          ctx.fillRect(x - w * 0.18, y + w * offset, w * 0.36, Math.max(1, w * 0.018));
+        }
+      } else if (item.kind === "oil" || item.kind === "water" || item.kind === "sand") {
+        ctx.fillStyle = item.kind === "oil" ? "#733eab" : item.kind === "water" ? "#3ec5f2" : "#efa942";
+        ctx.beginPath();
+        ctx.ellipse(x, y, w * 0.28, w * 0.07, 0, 0, Math.PI * 2);
+        ctx.fill();
+        for (const side of [-1, 1]) {
+          const coneX = x + side * w * 0.29;
+          ctx.fillStyle = "#ff9b49";
+          ctx.beginPath();
+          ctx.moveTo(coneX, y - w * 0.08);
+          ctx.lineTo(coneX + w * 0.027, y);
+          ctx.lineTo(coneX - w * 0.027, y);
+          ctx.fill();
+        }
+      } else if (item.kind === "box") {
+        ctx.fillStyle = "#26343d";
+        ctx.fillRect(x - w * 0.11, y - w * 0.115, w * 0.22, w * 0.115);
+        ctx.fillStyle = "#efa62c";
+        ctx.fillRect(x - w * 0.11, y - w * 0.13, w * 0.22, w * 0.028);
+        for (const side of [-1, 1]) ctx.fillRect(x + side * w * 0.085 - w * 0.014, y - w * 0.115, w * 0.028, w * 0.115);
+        ctx.fillStyle = "#7effdc";
+        ctx.fillRect(x - w * 0.05, y - w * 0.062, w * 0.1, Math.max(1, w * 0.016));
+      } else {
+        const style = item.kind === "boost" ? ["›", "#6affde"]
+          : item.kind === "coin" ? ["●", "#ffe066"] : ["+", item.color ?? "#87e5ff"];
+        const size = w * (item.kind === "coin" ? 0.12 : 0.17);
+        ctx.fillStyle = "#121829";
+        ctx.fillRect(x - size * 0.5, y - size * 1.4, size, size);
+        ctx.fillStyle = style[1];
+        ctx.font = `bold ${size}px system-ui`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(style[0], x, y - size * 0.9);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawFallbackTraffic(): void {
     const traffic = opponents.filter((car) => !car.eliminated)
       .map((car) => ({ car, point: getProjectedPoint(car.position, car.offset) }))
@@ -7589,7 +8285,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       ctx.beginPath();
       ctx.rect(0, 0, renderWidth, point.segment.clip + 1);
       ctx.clip();
-      drawFallbackCar(point.x - width / 2, point.y - height, width, height, car.paintColor, car.turnSignal * 0.1);
+      drawFallbackCar(point.x - width / 2, point.y - height, width, height, car.paintColor, car.spinTime > 0 && !save.reducedMotion ? Math.sin(raceTime * 17) * 0.35 : car.turnSignal * 0.1);
       ctx.restore();
     }
   }
@@ -7624,53 +8320,189 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     return Math.min(renderWidth * PLAYER_MAX_SCREEN_WIDTH_RATIO, PLAYER_MAX_SCREEN_WIDTH) * interpolate(1, NITRO_ZOOM_PLAYER_SCALE, nitroZoomVisual);
   }
 
-  function drawImpact(x: number, y: number, size: number, effect: ImpactEffect): void {
-    const progress = clamp((raceTime - effect.start) / effect.duration, 0, 1);
-    const radius = size * interpolate(0.18, 1.12, progress);
-    const alpha = 1 - progress;
+  const HAZARD_LABELS: Record<HazardKind, string> = {
+    oil: "OIL SLICK",
+    water: "STANDING WATER",
+    sand: "DEEP SAND",
+    ramp: "JUMP RAMP",
+  };
 
+  function shellColor(kind: ShellProjectile["kind"]): string {
+    return kind === "missile" ? "#ff9164" : kind === "twister" ? "#62ffe2" : "#d5acff";
+  }
+
+  function showImpact(target: RaceTargetId, shielded: boolean, label: string, color?: string): void {
+    impactEffects.push({ target, shielded, label, color, start: raceTime, duration: 0.82 });
+  }
+
+  function projectFallbackCombat(position: number, offset: number, ground = false): ReturnType<CombatProjector> {
+    const point = getProjectedPoint(position, offset);
+    if (!point || point.y > point.segment.clip + 2) return;
+    return { x: point.x, y: point.y - (ground ? 0 : point.w * 0.11), size: clamp(point.w * 0.24, 14, renderHeight * 0.4) };
+  }
+
+  function isHazardInWarningRange(hazard: RoadHazard): boolean {
+    const distance = positiveModulo(hazard.position - player.position, trackLength);
+    return Boolean(hazard.fixed) && distance > 250 && distance < 5800;
+  }
+
+  function drawRoadWarnings(project: CombatProjector): void {
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = effect.color ?? (effect.shielded ? "#6ff2ff" : "#ffcf42");
-    ctx.lineWidth = Math.max(2, size * 0.045);
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.stroke();
+    for (const hazard of hazards) {
+      if (!isHazardInWarningRange(hazard)) continue;
+      const point = project(hazard.position, hazard.offset);
+      if (!point) continue;
+      drawCombatLabel(point.x, point.y - point.size * 0.34, HAZARD_LABELS[hazard.kind],
+        hazard.kind === "ramp" ? "#7df9d1" : "#ffd270");
+    }
     ctx.restore();
   }
 
-  function drawAirstrikeWarning(x: number, y: number, size: number, strike: AirstrikeEffect): void {
-    const progress = clamp((raceTime - strike.start) / Math.max(0.001, strike.impact - strike.start), 0, 1);
-    const radius = size * interpolate(0.64, 0.24, progress);
+  function drawCombatFeedback(project: CombatProjector): void {
+    const targetPoint = (target: RaceTargetId): ReturnType<CombatProjector> => {
+      if (target === "player") {
+        const projected = project(player.position, player.x);
+        if (projected) return projected;
+        const rect = getPlayerCarRect(raceTime);
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height * 0.48, size: rect.width * 0.55 };
+      }
+      const car = opponents.find((candidate) => candidate.id === target && !candidate.eliminated);
+      return car ? project(car.position, car.offset) : undefined;
+    };
 
     ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.strokeStyle = "#ff5f5a";
-    ctx.lineWidth = Math.max(2, size * 0.04);
-    ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function drawPlayerAirstrikeAndImpactEffects(time: number): void {
-    const rect = getPlayerCarRect(time);
-    const cx = rect.x + rect.width / 2;
-    const cy = rect.y + rect.height * 0.48;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const shell of shells) {
+      const point = project(shell.position, shell.offset);
+      const color = shellColor(shell.kind);
+      if (point) {
+        const tailPosition = positiveModulo(shell.position - (save.reducedMotion ? 140 : 520), trackLength);
+        const tail = project(tailPosition, shell.offset);
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = Math.max(2, point.size * 0.08);
+        if (tail) {
+          ctx.globalAlpha = 0.65;
+          ctx.beginPath();
+          ctx.moveTo(tail.x, tail.y);
+          ctx.lineTo(point.x, point.y);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+        const radius = Math.max(4, point.size * 0.16);
+        ctx.beginPath();
+        if (shell.kind === "quake") {
+          ctx.ellipse(point.x, point.y, radius * 4, radius * 0.52, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+        } else if (shell.kind === "twister") {
+          for (let band = 0; band < 3; band += 1) {
+            const width = radius * (0.55 + band * 0.35);
+            const y = point.y - band * radius * 0.46;
+            ctx.moveTo(point.x + width, y);
+            ctx.ellipse(point.x, y, width, radius * 0.25, 0, 0, Math.PI * 2);
+          }
+          ctx.stroke();
+        } else {
+          ctx.moveTo(point.x, point.y - radius);
+          ctx.lineTo(point.x + radius * 0.55, point.y + radius * 0.6);
+          ctx.lineTo(point.x, point.y + radius * 0.38);
+          ctx.lineTo(point.x - radius * 0.55, point.y + radius * 0.6);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      if (shell.targetId !== undefined && !shell.hitIds.has(shell.targetId)) {
+        const target = targetPoint(shell.targetId);
+        if (target) drawCombatReticle(target, color, "LOCK", 0.45);
+      }
+    }
 
     for (const strike of airstrikes) {
-      if (strike.target === "player" && !strike.hitApplied) {
-        drawAirstrikeWarning(cx, cy, rect.width * 0.74, strike);
+      const center = project(strike.position, strike.offset, true);
+      if (!center) continue;
+      const remaining = Math.max(0, strike.impact - raceTime);
+      const fade = strike.hitApplied ? clamp((strike.end - raceTime) / (AIRSTRIKE_DURATION - AIRSTRIKE_WINDUP), 0, 1) : 1;
+      const corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([depth, side]) =>
+        project(positiveModulo(strike.position + depth * AIRSTRIKE_DEPTH, trackLength),
+          strike.offset + side * AIRSTRIKE_WIDTH, true));
+      ctx.globalAlpha = fade;
+      if (corners.every((corner) => corner !== undefined)) {
+        ctx.beginPath();
+        ctx.moveTo(corners[0].x, corners[0].y);
+        for (const corner of corners.slice(1)) ctx.lineTo(corner.x, corner.y);
+        ctx.closePath();
+        ctx.fillStyle = strike.hitApplied ? "rgba(255, 152, 63, 0.55)" : "rgba(255, 64, 42, 0.38)";
+        ctx.strokeStyle = "#ff9b74";
+        ctx.lineWidth = clamp(center.size * 0.035, 2, 5);
+        ctx.fill();
+        ctx.stroke();
       }
+      if (strike.hitApplied) {
+        ctx.strokeStyle = "#ffc574";
+        ctx.beginPath();
+        const radius = Math.max(8, center.size * (save.reducedMotion ? 0.44 : interpolate(0.45, 1.2, 1 - fade)));
+        ctx.ellipse(center.x, center.y, radius, radius * 0.35, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        drawCombatReticle(center, "#ff886e", `STRIKE ${remaining.toFixed(1)}s`, 0.42);
+      }
+      ctx.globalAlpha = 1;
     }
 
     for (const effect of impactEffects) {
-      if (shortestTrackDistance(effect.position, player.position) < 80) {
-        drawImpact(cx, cy, rect.width * 0.65, effect);
+      const point = targetPoint(effect.target);
+      if (!point) continue;
+      const progress = clamp((raceTime - effect.start) / effect.duration, 0, 1);
+      const radius = point.size * (save.reducedMotion ? 0.48 : interpolate(0.24, 0.82, progress));
+      const color = effect.shielded ? "#78edff" : effect.color ?? "#ffcd61";
+      ctx.globalAlpha = 1 - progress ** 2;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = clamp(point.size * 0.04, 2, 6);
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      if (!save.reducedMotion && progress < 0.68) {
+        ctx.beginPath();
+        for (let index = 0; index < 8; index += 1) {
+          const angle = index * Math.PI / 4;
+          const dx = Math.cos(angle);
+          const dy = Math.sin(angle);
+          ctx.moveTo(point.x + dx * radius * 0.78, point.y + dy * radius * 0.78);
+          ctx.lineTo(point.x + dx * radius * 1.2, point.y + dy * radius * 1.2);
+        }
+        ctx.stroke();
       }
+      if (effect.label) drawCombatLabel(point.x, point.y - point.size * 0.55, effect.label, color);
+      ctx.globalAlpha = 1;
     }
-    void getProjectedPoint;
+    ctx.restore();
+  }
+
+  function drawCombatReticle(point: { x: number; y: number; size: number }, color: string, label: string, scale: number): void {
+    const radius = Math.max(10, point.size * scale);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = clamp(point.size * 0.035, 2, 5);
+    ctx.beginPath();
+    for (let index = 0; index < 4; index += 1) {
+      const angle = index * Math.PI / 2 + Math.PI / 9;
+      ctx.moveTo(point.x + Math.cos(angle) * radius, point.y + Math.sin(angle) * radius);
+      ctx.arc(point.x, point.y, radius, angle, angle + Math.PI / 4);
+    }
+    ctx.stroke();
+    drawCombatLabel(point.x, point.y - radius - 13, label, color);
+  }
+
+  function drawCombatLabel(x: number, y: number, label: string, color: string): void {
+    ctx.font = `800 ${clamp(renderHeight * 0.024, 13, 25)}px system-ui`;
+    const width = ctx.measureText(label).width;
+    if (x < -width || x > renderWidth + width || y < -30 || y > renderHeight) return;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#10141e";
+    ctx.fillRect(x - width / 2 - 6, y - 11, width + 12, 22);
+    ctx.fillStyle = color;
+    ctx.fillText(label, x, y);
   }
 
   function drawFallbackCar(x: number, y: number, width: number, height: number, paint: string, roll: number): void {
@@ -7986,8 +8818,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   }
 
   function init(): void {
-    babylonState = initBabylonEngine();
-    resize();
+    applyRenderMode();
     resetRace();
     renderMenu();
     bindEvents();

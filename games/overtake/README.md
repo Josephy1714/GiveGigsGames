@@ -36,7 +36,7 @@ Open `http://localhost:4173/games/overtake/index.html`.
 - The first screen has Start, Garage, Drivers, Career, and Options.
 - Start opens level selection.
 - Cars opens the garage, where coins buy and equip faster cars.
-- All six routes and both directions are available from the start.
+- All seven routes and both directions are available from the start. The default route, Snowman Village, traces three stacked circles through a Christmas village.
 - The Drivers menu offers all 16 GraveGain race and class combinations. Each combines race and class modifiers for acceleration, cornering grip, braking force, and nitro duration.
 
 ## Build

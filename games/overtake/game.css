@@ -1236,7 +1236,7 @@
 .overtake-shell .touch-nitro-slam {
   position: absolute;
   left: 50%;
-  bottom: max(22px, env(safe-area-inset-bottom));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px);
   transform: translateX(-50%);
   width: clamp(104px, 30vw, 150px);
   height: clamp(104px, 30vw, 150px);
@@ -1327,7 +1327,6 @@
   }
 
   .overtake-shell .touch-nitro-slam {
-    bottom: max(12px, env(safe-area-inset-bottom));
     width: clamp(68px, 19vw, 86px);
     height: clamp(68px, 19vw, 86px);
     font-size: clamp(13px, 3.8vw, 16px);
@@ -1340,16 +1339,6 @@
     height: 28px;
     min-width: 82px;
     font-size: 11px;
-  }
-
-  .overtake-shell .touch-item-btn {
-    left: auto;
-    right: max(8px, env(safe-area-inset-right));
-    transform: none;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + clamp(56px, 14vw, 68px));
-    min-width: 68px;
-    height: 36px;
-    font-size: 12px;
   }
 
   .overtake-shell #miniMapCanvas {
@@ -1514,15 +1503,15 @@
 .overtake-shell .touch-item-btn {
   position: absolute;
   left: 50%;
-  bottom: calc(max(22px, env(safe-area-inset-bottom)) + clamp(150px, 42vw, 200px));
+  bottom: max(12px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  min-width: 96px;
+  min-width: 60px;
   height: 44px;
-  padding: 0 16px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 2px solid #78ffaa;
   background: rgba(16, 48, 36, 0.78);
-  font-size: 15px;
+  font-size: 13px;
   text-transform: uppercase;
 }
 
@@ -1549,7 +1538,8 @@
   }
 
   .overtake-shell .item-meta small {
-    display: none;
+    font-size: 9px;
+    line-height: 1.15;
   }
 
   .overtake-shell .item-slot-frame {
@@ -1559,17 +1549,6 @@
 
   .overtake-shell .item-icon {
     font-size: 18px;
-  }
-
-  .overtake-shell .touch-item-btn {
-    left: auto;
-    right: max(8px, env(safe-area-inset-right));
-    transform: none;
-    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px);
-    min-width: 66px;
-    height: 40px;
-    min-height: 40px;
-    font-size: 12px;
   }
 
   .overtake-shell .callout-stack {
@@ -2320,5 +2299,17 @@
 @media (max-width: 420px) {
   .overtake-shell .driver-selection {
     gap: 0.5rem;
+  }
+}
+
+@container overtake-shell (max-width: 350px) {
+  .overtake-shell .touch-cluster-left {
+    gap: 4px;
+  }
+}
+
+@media (orientation: landscape) {
+  .overtake-shell .tilt-toggle {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 74px + clamp(104px, 30vw, 150px));
   }
 }
