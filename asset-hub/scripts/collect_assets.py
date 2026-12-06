@@ -38,8 +38,8 @@ ALLOWED_EXTENSIONS = {
 }
 MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 * 1024
-MAX_TOTAL_EXTRACTED_BYTES = 25 * 1024 * 1024
-MAX_FILES_PER_SOURCE = 40
+MAX_TOTAL_EXTRACTED_BYTES = 8 * 1024 * 1024
+MAX_FILES_PER_SOURCE = 12
 USER_AGENT = "GiveGigsAssetHub-Collector/0.1 (+https://github.com/Josephy1714/GiveGigsGames)"
 
 
@@ -128,15 +128,15 @@ def safe_extract(archive: Path, target: Path):
             is_license = name.lower() in {"license", "license.txt", "license.md", "copying", "readme", "readme.txt"}
             if not is_license and suffix not in ALLOWED_EXTENSIONS:
                 continue
-            if info.file_size > MAX_FILE_BYTES and not is_license:
-                continue
+            if info.file_size > MAX_FILE_BYTES:
+                raise ValueError(f"Archive contains a file above the 2 MB per-file limit: {info.filename}")
             if info.file_size < 1:
                 continue
             if len(extracted) >= MAX_FILES_PER_SOURCE:
-                break
+                raise ValueError("Archive exceeds the 12-file per-asset limit; refusing a partial import")
             total += info.file_size
             if total > MAX_TOTAL_EXTRACTED_BYTES:
-                break
+                raise ValueError("Archive exceeds the 8 MB per-asset limit; refusing a partial import")
             out_path = target / Path(*rel.parts)
             out_path.parent.mkdir(parents=True, exist_ok=True)
             with zf.open(info) as src, out_path.open("wb") as dst:
@@ -236,13 +236,19 @@ def main():
                 raise ValueError(f"{source['id']}: downloaded file is not a ZIP archive")
             staged = tmp_path / "extracted"
             staged.mkdir()
-            extracted = safe_extract(archive, staged)
+            try:
+                extracted = safe_extract(archive, staged)
+            except ValueError as exc:
+                print(f"SKIP {asset_id}: {exc}")
+                continue
             if not extracted:
                 print(f"SKIP {asset_id}: no supported files within size limits")
                 continue
 
             destination = ASSET_ROOT / source["mediaType"] / source["category"] / asset_id
-            destination.mkdir(parents=True, exist_ok=True)
+            if destination.exists():
+                raise ValueError(f"Refusing to overwrite existing asset directory: {destination}")
+            destination.mkdir(parents=True, exist_ok=False)
             file_records = []
             license_files = []
             total_size = 0
@@ -262,7 +268,7 @@ def main():
                 file_records.append(record)
                 total_size += record["sizeBytes"]
                 derivative = None if is_license else create_optimised_derivative(out)
-                if derivative:
+                if derivative and len(file_records) < MAX_FILES_PER_SOURCE and total_size + derivative.stat().st_size <= MAX_TOTAL_EXTRACTED_BYTES:
                     derivative_record = {
                         "path": derivative.relative_to(ROOT).as_posix(),
                         "format": derivative.suffix.lower().lstrip("."),
@@ -271,10 +277,17 @@ def main():
                     }
                     file_records.append(derivative_record)
                     total_size += derivative_record["sizeBytes"]
+                elif derivative:
+                    derivative.unlink(missing_ok=True)
                 if is_license:
                     license_files.append(out.name)
 
-            if not any(Path(f["path"]).suffix.lower() in {".png", ".webp", ".jpg", ".jpeg", ".svg", ".glb"} for f in file_records):
+            if total_size > MAX_TOTAL_EXTRACTED_BYTES or len(file_records) > MAX_FILES_PER_SOURCE:
+                shutil.rmtree(destination, ignore_errors=True)
+                print(f"SKIP {asset_id}: final asset exceeds the 8 MB / 12-file limit")
+                continue
+
+            if not any(Path(f["path"]).suffix.lower() in {".png", ".webp", ".jpg", ".jpeg", ".svg", ".glb", ".gltf"} for f in file_records):
                 shutil.rmtree(destination, ignore_errors=True)
                 print(f"SKIP {asset_id}: no previewable game asset files")
                 continue
