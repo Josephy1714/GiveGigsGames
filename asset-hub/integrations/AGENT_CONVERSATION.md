@@ -57,7 +57,7 @@ In review-and-approve mode:
 - Record the approved asset IDs and relevant constraints in the project/work session before implementation.
 - Approval covers the listed assets and stated use only; it is not blanket approval for unrelated assets or future work.
 
-The intended product experience is a unique selection page/link tied to the developer's project brief. The page should allow review, preview, selection, rejection and final approval, then return a machine-readable selection to the connected agent. **Do not fabricate a working approval URL.** Until a persistent selection service is implemented and connected, show the shortlist in the conversation and ask for explicit approval there.
+The catalogue currently supports a lightweight browser-side link handoff: an agent can construct a shortlist URL using the site URL plus #review=asset-id,asset-id. The developer can inspect the preselected candidates, adjust the selection, click Approve selection, and send the resulting #approved=asset-id,asset-id URL back to the agent. The agent must then verify those IDs through MCP. This is not a persistent or authenticated backend: do not claim server-side sessions, user identity, tamper-proof approval, cloud sync or durable audit history. If the site is not deployed or the link flow is unavailable, show the shortlist in chat and collect approval there.
 
 ## Autonomous mode
 
