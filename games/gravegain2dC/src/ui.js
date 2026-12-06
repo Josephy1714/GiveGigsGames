@@ -178,6 +178,8 @@
         }
 
         function showScreen(name) {
+            var shell = document.querySelector('.mrs-shell');
+            if (shell) shell.classList.toggle('is-playing', name === 'playing');
             var screens = ['mrsMenuScreen', 'mrsHud', 'mrsLevelModal', 'mrsChestModal', 'mrsPauseModal', 'mrsSummaryModal'];
             screens.forEach(function (id) {
                 var el = $(id);

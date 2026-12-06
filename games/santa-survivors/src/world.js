@@ -1,6 +1,7 @@
 import {
   MeshBuilder,
   StandardMaterial,
+  PBRMaterial,
   Color3,
   Color4,
   Vector3,
@@ -10,28 +11,82 @@ import {
   TransformNode,
   DynamicTexture,
   SpotLight,
+  ShadowGenerator,
 } from '../vendor/babylon.js';
 
 function mat(scene, name, hex, emissive = null, opts = {}) {
   const m = new StandardMaterial(name, scene);
   m.diffuseColor = Color3.FromHexString(hex);
-  m.specularColor = opts.specular || new Color3(0.12, 0.12, 0.12);
-  m.specularPower = opts.power || 32;
-  if (emissive) m.emissiveColor = Color3.FromHexString(emissive).scale(opts.emissiveScale ?? 0.45);
+  m.specularColor = opts.specular || new Color3(0.18, 0.2, 0.24);
+  m.specularPower = opts.power || 48;
+  if (emissive) m.emissiveColor = Color3.FromHexString(emissive).scale(opts.emissiveScale ?? 0.5);
   if (opts.alpha != null) m.alpha = opts.alpha;
   return m;
 }
 
 function snowTexture(scene) {
-  const tex = new DynamicTexture('snowTex', { width: 512, height: 512 }, scene, false);
+  const tex = new DynamicTexture('snowTex', { width: 1024, height: 1024 }, scene, false);
   const ctx = tex.getContext();
-  ctx.fillStyle = '#d5e4f2';
+  const g = ctx.createLinearGradient(0, 0, 1024, 1024);
+  g.addColorStop(0, '#e8f2fc');
+  g.addColorStop(0.5, '#d4e4f4');
+  g.addColorStop(1, '#c5d8ec');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 1024, 1024);
+  // Soft dunes
+  for (let i = 0; i < 80; i++) {
+    const x = Math.random() * 1024;
+    const y = Math.random() * 1024;
+    const r = 40 + Math.random() * 120;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, Math.random() > 0.5 ? 'rgba(255,255,255,0.28)' : 'rgba(150,180,210,0.22)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Sparkle crystals
+  for (let i = 0; i < 2800; i++) {
+    const x = Math.random() * 1024;
+    const y = Math.random() * 1024;
+    const r = 0.6 + Math.random() * 2.8;
+    ctx.fillStyle = Math.random() > 0.55 ? '#ffffff' : '#a8c4de';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Blue shadow pits
+  for (let i = 0; i < 120; i++) {
+    ctx.fillStyle = 'rgba(90,130,170,0.12)';
+    ctx.beginPath();
+    ctx.ellipse(Math.random() * 1024, Math.random() * 1024, 8 + Math.random() * 28, 3 + Math.random() * 10, Math.random() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  tex.update();
+  return tex;
+}
+
+function snowBump(scene) {
+  const tex = new DynamicTexture('snowBump', { width: 512, height: 512 }, scene, false);
+  const ctx = tex.getContext();
+  ctx.fillStyle = '#808080';
   ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 1100; i++) {
+  for (let i = 0; i < 1600; i++) {
+    const v = (100 + Math.random() * 80) | 0;
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, Math.random() * 512, 1 + Math.random() * 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 40; i++) {
     const x = Math.random() * 512;
     const y = Math.random() * 512;
-    const r = 1 + Math.random() * 3.5;
-    ctx.fillStyle = Math.random() > 0.5 ? '#eef6ff' : '#b7cce0';
+    const r = 20 + Math.random() * 60;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, 'rgba(220,220,220,0.45)');
+    rg.addColorStop(1, 'rgba(80,80,80,0)');
+    ctx.fillStyle = rg;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
@@ -41,14 +96,55 @@ function snowTexture(scene) {
 }
 
 function rockTexture(scene) {
-  const tex = new DynamicTexture('rockTex', { width: 256, height: 256 }, scene, false);
+  const tex = new DynamicTexture('rockTex', { width: 512, height: 512 }, scene, false);
   const ctx = tex.getContext();
   ctx.fillStyle = '#5a6470';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 400; i++) {
-    ctx.fillStyle = Math.random() > 0.5 ? '#6a7480' : '#4a5460';
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 4 + Math.random() * 18, 3 + Math.random() * 14);
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? '#6e7886' : '#4a5460';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3 + Math.random() * 22, 2 + Math.random() * 16);
   }
+  for (let i = 0; i < 60; i++) {
+    ctx.strokeStyle = `rgba(30,36,44,${0.15 + Math.random() * 0.25})`;
+    ctx.lineWidth = 1 + Math.random() * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.random() * 512, Math.random() * 512);
+    ctx.lineTo(Math.random() * 512, Math.random() * 512);
+    ctx.stroke();
+  }
+  tex.update();
+  return tex;
+}
+
+function skyTexture(scene) {
+  const tex = new DynamicTexture('skyTex', { width: 512, height: 1024 }, scene, false);
+  const ctx = tex.getContext();
+  const g = ctx.createLinearGradient(0, 0, 0, 1024);
+  g.addColorStop(0, '#02060e');
+  g.addColorStop(0.28, '#071428');
+  g.addColorStop(0.52, '#12304a');
+  g.addColorStop(0.72, '#1a3a52');
+  g.addColorStop(0.86, '#3a1a28');
+  g.addColorStop(1, '#0a1520');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 1024);
+  // Stars
+  for (let i = 0; i < 420; i++) {
+    const y = Math.random() * 620;
+    const a = 0.35 + Math.random() * 0.65;
+    const r = Math.random() * 1.6;
+    ctx.fillStyle = `rgba(255,250,235,${a})`;
+    ctx.beginPath();
+    ctx.arc(Math.random() * 512, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Horizon warm band
+  const hz = ctx.createRadialGradient(256, 860, 10, 256, 900, 280);
+  hz.addColorStop(0, 'rgba(230,80,90,0.35)');
+  hz.addColorStop(0.5, 'rgba(240,180,90,0.12)');
+  hz.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = hz;
+  ctx.fillRect(0, 700, 512, 324);
   tex.update();
   return tex;
 }
@@ -70,33 +166,77 @@ export function createWorld(scene) {
   const MAP = 180;
   const HALF = MAP / 2;
 
-  const clear = Color3.FromHexString('#050d16');
+  const clear = Color3.FromHexString('#040a14');
   scene.clearColor = new Color4(clear.r, clear.g, clear.b, 1);
-  scene.fogMode = 2;
-  scene.fogColor = Color3.FromHexString('#0e2236');
-  scene.fogDensity = 0.007;
-  scene.ambientColor = Color3.FromHexString('#182838');
+  scene.fogMode = 3; // exp2 — softer falloff into night mist
+  scene.fogColor = Color3.FromHexString('#0c1e32');
+  scene.fogDensity = 0.0055;
+  scene.ambientColor = Color3.FromHexString('#1a2c40');
 
-  const hemi = new HemisphericLight('hemi', new Vector3(0.2, 1, 0.15), scene);
-  hemi.intensity = 0.55;
-  hemi.diffuse = Color3.FromHexString('#cfe0f5');
-  hemi.groundColor = Color3.FromHexString('#152838');
+  // Cinematic night lighting: cool moon key + festive rim + warm fill
+  const hemi = new HemisphericLight('hemi', new Vector3(0.15, 1, 0.2), scene);
+  hemi.intensity = 0.42;
+  hemi.diffuse = Color3.FromHexString('#c5daf0');
+  hemi.groundColor = Color3.FromHexString('#0e1c2c');
 
-  const moon = new DirectionalLight('moon', new Vector3(0.4, -0.9, -0.35), scene);
-  moon.position = new Vector3(-60, 90, 50);
-  moon.intensity = 1.25;
-  moon.diffuse = Color3.FromHexString('#dce9ff');
+  const moon = new DirectionalLight('moon', new Vector3(0.45, -0.95, -0.28), scene);
+  moon.position = new Vector3(-70, 110, 55);
+  moon.intensity = 1.55;
+  moon.diffuse = Color3.FromHexString('#e4efff');
+  moon.specular = Color3.FromHexString('#ffffff');
+  moon.shadowEnabled = true;
 
-  const rim = new DirectionalLight('rim', new Vector3(-0.55, -0.25, 0.55), scene);
-  rim.intensity = 0.4;
-  rim.diffuse = Color3.FromHexString('#e63946');
+  const rim = new DirectionalLight('rim', new Vector3(-0.6, -0.2, 0.55), scene);
+  rim.intensity = 0.55;
+  rim.diffuse = Color3.FromHexString('#ff4d62');
+  rim.specular = new Color3(0, 0, 0);
 
-  const warmFill = new DirectionalLight('warm', new Vector3(0.25, -0.45, 0.65), scene);
-  warmFill.intensity = 0.32;
-  warmFill.diffuse = Color3.FromHexString('#f0d060');
+  const warmFill = new DirectionalLight('warm', new Vector3(0.3, -0.4, 0.7), scene);
+  warmFill.intensity = 0.4;
+  warmFill.diffuse = Color3.FromHexString('#ffd078');
+  warmFill.specular = new Color3(0, 0, 0);
 
-  const glow = new GlowLayer('glow', scene, { mainTextureRatio: 0.45, blurKernelSize: 28 });
-  glow.intensity = 0.8;
+  const glow = new GlowLayer('glow', scene, { mainTextureRatio: 0.55, blurKernelSize: 48 });
+  glow.intensity = 1.15;
+
+  // Soft moon shadows for depth (ground + landmarks)
+  let shadowGen = null;
+  try {
+    moon.shadowMinZ = 2;
+    moon.shadowMaxZ = 160;
+    shadowGen = new ShadowGenerator(1024, moon);
+    try {
+      shadowGen.useBlurExponentialShadowMap = true;
+      shadowGen.blurKernel = 24;
+    } catch (_) {
+      try { shadowGen.usePercentageCloserFiltering = true; } catch (__) { /* basic map */ }
+    }
+    shadowGen.darkness = 0.45;
+    shadowGen.bias = 0.0007;
+  } catch (_) {
+    shadowGen = null;
+  }
+  const shadowCasters = [];
+  function castShadow(mesh) {
+    if (!shadowGen || !mesh) return;
+    shadowGen.addShadowCaster(mesh, true);
+    shadowCasters.push(mesh);
+  }
+
+  // Sky dome — gradient night + stars + warm horizon
+  {
+    const sky = MeshBuilder.CreateSphere('sky', { diameter: 460, segments: 28 }, scene);
+    sky.infiniteDistance = true;
+    sky.isPickable = false;
+    sky.scaling.x = -1;
+    const skyMat = new StandardMaterial('skyMat', scene);
+    skyMat.backFaceCulling = false;
+    skyMat.disableLighting = true;
+    skyMat.emissiveTexture = skyTexture(scene);
+    skyMat.diffuseColor = new Color3(0, 0, 0);
+    skyMat.specularColor = new Color3(0, 0, 0);
+    sky.material = skyMat;
+  }
 
   const decks = [];
 
@@ -134,12 +274,13 @@ export function createWorld(scene) {
       Math.sin((x + z) * 0.045) * 2.8 +
       Math.sin(x * 0.3) * Math.sin(z * 0.26) * 1.4;
 
-    // Central plaza bowl — small flat pad, rises quickly outside ~10m
-    const plaza = smoothstep(18, 5, r);
-    h = h * (1 - plaza * 0.78) + 1.6 * plaza;
-    h += Math.sin(x * 0.4) * Math.cos(z * 0.4) * 0.45 * plaza;
-    // Near-spawn ramps so the first camera shot shows elevation
-    h += smoothstep(8, 20, r) * smoothstep(36, 20, r) * 3.2;
+    // Central plaza bowl — wide, flat, empty start pad (reads as "safe hub")
+    const plaza = smoothstep(26, 8, r);
+    h = h * (1 - plaza * 0.88) + 1.55 * plaza;
+    // Keep the pad glass-flat; only a whisper of texture outside the feet area
+    h += Math.sin(x * 0.4) * Math.cos(z * 0.4) * 0.18 * plaza * smoothstep(6, 14, r);
+    // Rise begins past the clear spawn ring so the first steps stay level
+    h += smoothstep(16, 28, r) * smoothstep(40, 26, r) * 3.2;
 
     // NE ridge — long climbable spine toward alpine peak
     const neRidge = Math.exp(-(((x - 38) / 28) ** 2) - (((z - 34) / 22) ** 2));
@@ -198,7 +339,7 @@ export function createWorld(scene) {
   }
 
   // ---- Displaced snow ground (must be updatable or verts won't stick) ----
-  const SUBS = 144;
+  const SUBS = 160;
   function terrainHeight(x, z) {
     return ground.getHeightAtCoordinates(x, z);
   }
@@ -208,14 +349,20 @@ export function createWorld(scene) {
     { width: MAP, height: MAP, subdivisions: SUBS, updatable: true },
     scene,
   );
+  const snowDiff = snowTexture(scene);
+  snowDiff.uScale = 18;
+  snowDiff.vScale = 18;
+  const snowBumpTex = snowBump(scene);
+  snowBumpTex.uScale = 22;
+  snowBumpTex.vScale = 22;
   const gMat = new StandardMaterial('snowMat', scene);
-  gMat.diffuseTexture = snowTexture(scene);
-  gMat.diffuseTexture.uScale = 14;
-  gMat.diffuseTexture.vScale = 14;
-  gMat.diffuseColor = Color3.FromHexString('#e2eef8');
-  gMat.specularColor = new Color3(0.45, 0.5, 0.6);
-  gMat.specularPower = 64;
-  gMat.emissiveColor = new Color3(0.03, 0.05, 0.08);
+  gMat.diffuseTexture = snowDiff;
+  gMat.bumpTexture = snowBumpTex;
+  gMat.bumpTexture.level = 0.55;
+  gMat.diffuseColor = Color3.FromHexString('#e8f3fc');
+  gMat.specularColor = new Color3(0.65, 0.72, 0.85);
+  gMat.specularPower = 96;
+  gMat.emissiveColor = new Color3(0.045, 0.07, 0.1);
   ground.material = gMat;
   ground.isPickable = false;
   ground.receiveShadows = true;
@@ -252,25 +399,54 @@ export function createWorld(scene) {
   const props = new TransformNode('props', scene);
   const rockMat = new StandardMaterial('rockMat', scene);
   rockMat.diffuseTexture = rockTexture(scene);
-  rockMat.diffuseColor = Color3.FromHexString('#6a7380');
-  rockMat.specularColor = new Color3(0.15, 0.15, 0.18);
-  const iceMat = mat(scene, 'ice', '#9fd0ef', '#c5e8ff', {
-    specular: new Color3(0.85, 0.95, 1),
-    power: 140,
-    emissiveScale: 0.3,
+  rockMat.diffuseTexture.uScale = 2.5;
+  rockMat.diffuseTexture.vScale = 2.5;
+  rockMat.diffuseColor = Color3.FromHexString('#7a8490');
+  rockMat.specularColor = new Color3(0.22, 0.24, 0.28);
+  rockMat.specularPower = 36;
+  rockMat.emissiveColor = new Color3(0.02, 0.025, 0.035);
+
+  let iceMat;
+  try {
+    iceMat = new PBRMaterial('ice', scene);
+    iceMat.albedoColor = Color3.FromHexString('#b8e0f8');
+    iceMat.metallic = 0.08;
+    iceMat.roughness = 0.08;
+    iceMat.emissiveColor = Color3.FromHexString('#d8f0ff').scale(0.35);
+    iceMat.alpha = 0.82;
+    iceMat.indexOfRefraction = 1.35;
+  } catch (_) {
+    iceMat = mat(scene, 'ice', '#9fd0ef', '#c5e8ff', {
+      specular: new Color3(0.95, 1, 1),
+      power: 180,
+      emissiveScale: 0.4,
+      alpha: 0.85,
+    });
+  }
+
+  const woodMat = mat(scene, 'wood', '#7a4a28', null, {
+    specular: new Color3(0.2, 0.16, 0.1),
+    power: 28,
   });
-  const woodMat = mat(scene, 'wood', '#6b3f22');
+  woodMat.emissiveColor = new Color3(0.04, 0.02, 0.01);
   const treeTrunk = mat(scene, 'trunk', '#4a3018');
-  const treeLeafA = mat(scene, 'leafA', '#1a5c32', '#246b3c');
-  const treeLeafB = mat(scene, 'leafB', '#0f4a28', '#1f6b3a');
-  const presentMats = [
-    mat(scene, 'presR', '#c41e3a', '#e63946'),
-    mat(scene, 'presG', '#1f6b3a', '#2a8f4e'),
-    mat(scene, 'presB', '#2a5a9e', '#3a7bd5'),
+  const treeLeafA = mat(scene, 'leafA', '#1a5c32', '#2a8a48', { emissiveScale: 0.28 });
+  const treeLeafB = mat(scene, 'leafB', '#0f4a28', '#1f6b3a', { emissiveScale: 0.22 });
+  const ornamentMats = [
+    mat(scene, 'ornR', '#e63946', '#ff6b7a', { emissiveScale: 0.85 }),
+    mat(scene, 'ornG', '#2ecc71', '#5cf2a0', { emissiveScale: 0.75 }),
+    mat(scene, 'ornB', '#3a7bd5', '#6ecbff', { emissiveScale: 0.8 }),
+    mat(scene, 'ornGold', '#f0d060', '#ffe08a', { emissiveScale: 0.9 }),
   ];
-  const ribbonMat = mat(scene, 'ribbon', '#f0d060', '#ffe08a', { emissiveScale: 0.55 });
-  const lampMat = mat(scene, 'lamp', '#f0d060', '#ffe8a0', { emissiveScale: 0.9 });
+  const presentMats = [
+    mat(scene, 'presR', '#c41e3a', '#e63946', { emissiveScale: 0.55 }),
+    mat(scene, 'presG', '#1f6b3a', '#2a8f4e', { emissiveScale: 0.5 }),
+    mat(scene, 'presB', '#2a5a9e', '#3a7bd5', { emissiveScale: 0.55 }),
+  ];
+  const ribbonMat = mat(scene, 'ribbon', '#f0d060', '#ffe08a', { emissiveScale: 0.75 });
+  const lampMat = mat(scene, 'lamp', '#f0d060', '#ffe8a0', { emissiveScale: 1.05 });
   const twinkles = [];
+  let treeShadowBudget = 28;
 
   function tree(x, z, scale = 1) {
     const y = terrainHeight(x, z);
@@ -278,7 +454,7 @@ export function createWorld(scene) {
     root.parent = props;
     root.position = new Vector3(x, y, z);
     root.scaling.setAll(scale);
-    const trunk = MeshBuilder.CreateCylinder('t', { height: 1.35, diameter: 0.38, tessellation: 6 }, scene);
+    const trunk = MeshBuilder.CreateCylinder('t', { height: 1.35, diameter: 0.38, tessellation: 7 }, scene);
     trunk.position.y = 0.65;
     trunk.material = treeTrunk;
     trunk.parent = root;
@@ -288,19 +464,35 @@ export function createWorld(scene) {
         diameterTop: 0.04,
         diameterBottom: 1.85 - i * 0.32,
         height: 1.05,
-        tessellation: 8,
+        tessellation: 9,
       }, scene);
       cone.position.y = 1.15 + i * 0.62;
       cone.material = i % 2 === 0 ? treeLeafA : treeLeafB;
       cone.parent = root;
       cone.isPickable = false;
+      // Festive ornaments on mid cones
+      if (i === 1 || i === 2) {
+        for (let o = 0; o < 3; o++) {
+          const a = (o / 3) * Math.PI * 2 + i;
+          const orn = MeshBuilder.CreateSphere('orn', { diameter: 0.16, segments: 5 }, scene);
+          orn.position.set(Math.cos(a) * (0.55 - i * 0.08), cone.position.y - 0.1, Math.sin(a) * (0.55 - i * 0.08));
+          orn.material = ornamentMats[(i + o) % ornamentMats.length];
+          orn.parent = root;
+          orn.isPickable = false;
+          twinkles.push(orn);
+        }
+      }
     }
-    const star = MeshBuilder.CreateSphere('star', { diameter: 0.26, segments: 5 }, scene);
+    const star = MeshBuilder.CreateSphere('star', { diameter: 0.3, segments: 6 }, scene);
     star.position.y = 3.55;
     star.material = ribbonMat;
     star.parent = root;
     star.isPickable = false;
     twinkles.push(star);
+    if (treeShadowBudget > 0) {
+      castShadow(trunk);
+      treeShadowBudget -= 1;
+    }
   }
 
   function present(x, z) {
@@ -322,12 +514,15 @@ export function createWorld(scene) {
     mesh.material = opts.rock ? rockMat : woodMat;
     mesh.parent = props;
     mesh.isPickable = false;
+    mesh.receiveShadows = true;
+    if (w >= 4.5) castShadow(mesh);
     const snow = MeshBuilder.CreateBox('psnow', { width: w * 0.97, height: 0.14, depth: d * 0.97 }, scene);
     snow.position = new Vector3(cx, topY + 0.04, cz);
     snow.rotation.y = mesh.rotation.y;
     snow.material = gMat;
     snow.parent = props;
     snow.isPickable = false;
+    snow.receiveShadows = true;
     if (!opts.noLights) {
       for (const corner of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
         const bulb = MeshBuilder.CreateSphere('pb', { diameter: 0.2, segments: 5 }, scene);
@@ -358,11 +553,14 @@ export function createWorld(scene) {
     mesh.material = rockMat;
     mesh.parent = props;
     mesh.isPickable = false;
+    mesh.receiveShadows = true;
+    castShadow(mesh);
     const cap = MeshBuilder.CreateBox('mcap', { width: w * 0.98, height: 0.28, depth: d * 0.98 }, scene);
     cap.position = new Vector3(cx, topY + 0.05, cz);
     cap.material = gMat;
     cap.parent = props;
     cap.isPickable = false;
+    cap.receiveShadows = true;
     addDeck(cx, cz, w, d, topY);
     addDeck(cx, cz, w * 0.98, d * 0.98, topY + 0.19);
     return topY + 0.19;
@@ -435,18 +633,55 @@ export function createWorld(scene) {
     bulb.isPickable = false;
     twinkles.push(bulb);
     const spot = new SpotLight(`lamp${x}_${z}`, new Vector3(x, y + 3.2, z), new Vector3(0, -1, 0), Math.PI / 2.5, 8, scene);
-    spot.diffuse = Color3.FromHexString('#ffe0a0');
-    spot.intensity = 0.5;
-    spot.range = 16;
+    spot.diffuse = Color3.FromHexString('#ffe6b0');
+    spot.intensity = 0.85;
+    spot.range = 20;
+    castShadow(pole);
   }
 
   // ========== LEVEL LAYOUT (connected routes) ==========
 
-  // Spawn plaza pad + candy cane monument
+  /**
+   * Spawn clear radius: nothing solid/decorative inside this ring except the
+   * flat plaza pad itself. Player starts at the origin facing the north cane.
+   */
+  const SPAWN_CLEAR = 14;
   const plazaTop = 2.1;
-  mesa(0, 0, 14, 14, plazaTop);
+  // Wide open hub pad — easy to read as "you start here"
+  mesa(0, 0, 22, 22, plazaTop);
+
+  // Soft gold guide ring on the pad (reads as a safe circle, not an obstacle)
+  const guideRing = MeshBuilder.CreateTorus('guideRing', {
+    diameter: 11,
+    thickness: 0.12,
+    tessellation: 40,
+  }, scene);
+  guideRing.position.y = plazaTop + 0.22;
+  guideRing.rotation.x = Math.PI / 2;
+  guideRing.material = ribbonMat;
+  guideRing.isPickable = false;
+  guideRing.parent = props;
+
+  // Cardinal exit chevrons — point toward the four biomes without blocking space
+  const exitMarks = [
+    [0, 9.5, 0],       // N — alpine / spiral
+    [9.5, 0, Math.PI / 2],  // E — factory
+    [0, -9.5, Math.PI],     // S — south slopes
+    [-9.5, 0, -Math.PI / 2], // W — mesa / gorge
+  ];
+  for (const [mx, mz, yaw] of exitMarks) {
+    const arrow = MeshBuilder.CreateBox('exitMark', { width: 1.6, height: 0.08, depth: 0.55 }, scene);
+    arrow.position = new Vector3(mx, plazaTop + 0.28, mz);
+    arrow.rotation.y = yaw;
+    arrow.material = ribbonMat;
+    arrow.parent = props;
+    arrow.isPickable = false;
+    twinkles.push(arrow);
+  }
+
+  // Candy-cane landmark sits on the NORTH rim — orienting beacon, not spawn clutter
   const monument = new TransformNode('monument', scene);
-  monument.position.y = plazaTop + 0.25;
+  monument.position.set(0, plazaTop + 0.25, SPAWN_CLEAR + 0.6);
   for (let i = 0; i < 14; i++) {
     const seg = MeshBuilder.CreateCylinder(`ms${i}`, { height: 0.55, diameter: 0.75, tessellation: 12 }, scene);
     seg.position.y = 0.3 + i * 0.52;
@@ -455,46 +690,48 @@ export function createWorld(scene) {
       : mat(scene, `msW${i}`, '#f7f4ef', '#ffffff', { emissiveScale: 0.25 });
     seg.parent = monument;
     seg.isPickable = false;
+    if (i === 0 || i === 7) castShadow(seg);
   }
   const hook = MeshBuilder.CreateTorus('mhook', { diameter: 2.3, thickness: 0.55, tessellation: 20 }, scene);
   hook.position.set(0.75, 7.4, 0);
   hook.rotation.z = Math.PI / 2;
   hook.material = mat(scene, 'mhook', '#e63946', '#ff5566', { emissiveScale: 0.55 });
   hook.parent = monument;
-  const baseRing = MeshBuilder.CreateTorus('bring', { diameter: 7, thickness: 0.18, tessellation: 32 }, scene);
-  baseRing.position.y = plazaTop + 0.4;
+  const baseRing = MeshBuilder.CreateTorus('bring', { diameter: 4.2, thickness: 0.16, tessellation: 28 }, scene);
+  baseRing.position.set(0, plazaTop + 0.4, SPAWN_CLEAR + 0.6);
   baseRing.rotation.x = Math.PI / 2;
   baseRing.material = ribbonMat;
+  baseRing.parent = props;
 
-  // Plaza lookout towers — ramps from plaza, not floating orphans
-  const towerA = mesa(0, 16, 8, 8, 8.5);
-  ramp(0, 8, 0, 13.5, plazaTop, towerA - 0.2, 3.6, 7);
-  platform(0, 16, 6, 6, towerA + 0.15);
+  // Lookout towers sit outside the clear ring; ramps start past SPAWN_CLEAR
+  const towerA = mesa(0, 26, 8, 8, 8.5);
+  ramp(0, 17, 0, 23, plazaTop, towerA - 0.2, 3.6, 7);
+  platform(0, 26, 6, 6, towerA + 0.15);
 
-  const towerB = mesa(16, 0, 7, 7, 10.5);
-  ramp(8, 0, 13.5, 0, plazaTop, towerB - 0.2, 3.6, 8);
-  platform(16, 0, 5, 5, towerB + 0.15);
+  const towerB = mesa(26, 0, 7, 7, 10.5);
+  ramp(17, 0, 23, 0, plazaTop, towerB - 0.2, 3.6, 8);
+  platform(26, 0, 5, 5, towerB + 0.15);
 
-  const towerC = mesa(-14, -10, 7, 7, 6.8);
-  ramp(-7, -5, -11.5, -8, plazaTop, towerC - 0.2, 3.4, 6);
-  platform(-14, -10, 5, 5, towerC + 0.15);
+  const towerC = mesa(-24, -18, 7, 7, 6.8);
+  ramp(-14, -11, -20.5, -15.5, plazaTop, towerC - 0.2, 3.4, 6);
+  platform(-24, -18, 5, 5, towerC + 0.15);
 
-  // Jump-chain across plaza (low, reachable from plaza pad)
-  platform(7, 7, 3.8, 3.8, 4.2);
-  platform(-7, 5, 3.5, 3.5, 5.4);
-  platform(6, -9, 3.8, 3.5, 4.8);
-  platform(-5, -15, 3.6, 3.6, 5.8);
-  ramp(0, -8, 0, -14, plazaTop, 5.2, 3.2, 5);
+  // Jump-chain starts past the clear ring (south/east fringe)
+  platform(18, 14, 3.8, 3.8, 4.2);
+  platform(-18, 16, 3.5, 3.5, 5.4);
+  platform(16, -18, 3.8, 3.5, 4.8);
+  platform(-12, -24, 3.6, 3.6, 5.8);
+  ramp(0, -17, 0, -23, plazaTop, 5.2, 3.2, 5);
 
   // NE ridge climb — platforms follow rising terrain + bridges
   {
     const chain = [
-      [18, 16],
-      [26, 22],
-      [34, 30],
-      [42, 38],
-      [50, 44],
-      [44, 52],
+      [22, 20],
+      [30, 26],
+      [38, 34],
+      [46, 42],
+      [52, 48],
+      [46, 54],
     ];
     let prev = null;
     for (let i = 0; i < chain.length; i++) {
@@ -562,30 +799,32 @@ export function createWorld(scene) {
     platform(54, -46, 6, 6, t3 + 0.15);
   }
 
-  // North spiral climb — steps rise with the hill
+  // North spiral climb — kept outside the clear spawn ring
   for (let i = 0; i < 9; i++) {
     const a = i * 0.85;
     const rr = 5.2;
     const cx = Math.cos(a) * rr - 4;
-    const cz = Math.sin(a) * rr + 26;
+    const cz = Math.sin(a) * rr + 30;
+    if (Math.hypot(cx, cz) < SPAWN_CLEAR + 2) continue;
     const top = terrainHeight(cx, cz) + 1.2 + i * 1.15;
     platform(cx, cz, 3.4, 3.4, top, { noLights: i > 0 && i < 8 });
     if (i > 0) {
       const pa = (i - 1) * 0.85;
       const px = Math.cos(pa) * rr - 4;
-      const pz = Math.sin(pa) * rr + 26;
+      const pz = Math.sin(pa) * rr + 30;
+      if (Math.hypot(px, pz) < SPAWN_CLEAR + 2) continue;
       const py = terrainHeight(px, pz) + 1.2 + (i - 1) * 1.15;
       ramp(px, pz, cx, cz, py, top, 2.6, 3);
     }
   }
 
-  // Forest / presents / lamps on walkable slopes
+  // Forest / presents stay outside the clear hub so spawn reads empty
   for (let i = 0; i < 100; i++) {
     const a = Math.random() * Math.PI * 2;
-    const rr = 10 + Math.random() * 68;
+    const rr = SPAWN_CLEAR + 4 + Math.random() * 64;
     const x = Math.cos(a) * rr;
     const z = Math.sin(a) * rr;
-    if (Math.hypot(x, z) < 12) continue;
+    if (Math.hypot(x, z) < SPAWN_CLEAR + 3) continue;
     const h0 = terrainHeight(x, z);
     const h1 = terrainHeight(x + 1.4, z);
     if (Math.abs(h1 - h0) > 2.4) continue;
@@ -593,18 +832,24 @@ export function createWorld(scene) {
   }
   for (let i = 0; i < 40; i++) {
     const a = Math.random() * Math.PI * 2;
-    const rr = 8 + Math.random() * 55;
+    const rr = SPAWN_CLEAR + 5 + Math.random() * 50;
     const x = Math.cos(a) * rr;
     const z = Math.sin(a) * rr;
-    if (Math.hypot(x, z) < 9) continue;
+    if (Math.hypot(x, z) < SPAWN_CLEAR + 4) continue;
     present(x, z);
   }
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    lampPost(Math.cos(a) * 16, Math.sin(a) * 16);
+  // Gate lamps on the clear-ring edge — cardinal beacons (north uses the cane instead)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const lx = Math.cos(a) * (SPAWN_CLEAR + 1.5);
+    const lz = Math.sin(a) * (SPAWN_CLEAR + 1.5);
+    // Skip due-north — candy cane + base ring already mark that exit
+    if (Math.hypot(lx, lz - (SPAWN_CLEAR + 0.6)) < 3.5) continue;
+    lampPost(lx, lz);
   }
-  // Path lanterns toward major biomes
-  for (const [x, z] of [[22, 18], [34, 30], [46, 40], [-30, -20], [-42, -26], [28, -24], [42, -36], [-24, 34], [-4, 26]]) {
+  // Path lanterns toward major biomes (all outside clear radius)
+  for (const [x, z] of [[22, 18], [34, 30], [46, 40], [-30, -20], [-42, -26], [28, -24], [42, -36], [-24, 34], [-4, 30]]) {
+    if (Math.hypot(x, z) < SPAWN_CLEAR + 2) continue;
     lampPost(x, z);
   }
   // Extra gifts on climb routes
@@ -620,26 +865,42 @@ export function createWorld(scene) {
   twinkles.push(northStar);
 
   const auroras = [];
-  for (let i = 0; i < 3; i++) {
-    const ribbon = MeshBuilder.CreateBox(`aurora${i}`, { width: 90, height: 0.18, depth: 10 }, scene);
-    ribbon.position = new Vector3((i - 1) * 22, 32 + i * 4, -12 + i * 10);
-    ribbon.material = mat(scene, `auroraM${i}`, i === 1 ? '#3ecf7a' : '#6ecbff', i === 1 ? '#5cf2a0' : '#9fd3ff', {
-      alpha: 0.2,
-      emissiveScale: 0.8,
+  for (let i = 0; i < 5; i++) {
+    const ribbon = MeshBuilder.CreateBox(`aurora${i}`, { width: 110, height: 0.12 + (i % 2) * 0.1, depth: 14 }, scene);
+    ribbon.position = new Vector3((i - 2) * 18, 28 + i * 3.2, -8 + i * 8);
+    ribbon.rotation.z = (i - 2) * 0.08;
+    const hue = i % 2 === 0 ? '#6ecbff' : i === 2 ? '#5cf2a0' : '#c084fc';
+    const em = i % 2 === 0 ? '#9fd3ff' : i === 2 ? '#7dffb0' : '#e0b0ff';
+    ribbon.material = mat(scene, `auroraM${i}`, hue, em, {
+      alpha: 0.16,
+      emissiveScale: 1.05,
     });
     ribbon.isPickable = false;
-    auroras.push({ mesh: ribbon, phase: i * 2 });
+    auroras.push({ mesh: ribbon, phase: i * 1.4, baseY: 28 + i * 3.2 });
   }
 
-  const flake = MeshBuilder.CreateBox('flake', { size: 0.1 }, scene);
-  flake.material = mat(scene, 'flake', '#ffffff', '#ffffff', { emissiveScale: 0.6 });
+  // Soft moon disc
+  {
+    const moonDisc = MeshBuilder.CreateSphere('moonDisc', { diameter: 8, segments: 12 }, scene);
+    moonDisc.position = new Vector3(-70, 78, 55);
+    moonDisc.material = mat(scene, 'moonDisc', '#eef4ff', '#ffffff', { emissiveScale: 1.1 });
+    moonDisc.isPickable = false;
+    twinkles.push(moonDisc);
+    const halo = MeshBuilder.CreateSphere('moonHalo', { diameter: 14, segments: 10 }, scene);
+    halo.position.copyFrom(moonDisc.position);
+    halo.material = mat(scene, 'moonHalo', '#c5d8f0', '#dce9ff', { alpha: 0.18, emissiveScale: 0.7 });
+    halo.isPickable = false;
+  }
+
+  const flake = MeshBuilder.CreateSphere('flake', { diameter: 0.14, segments: 4 }, scene);
+  flake.material = mat(scene, 'flake', '#ffffff', '#eef6ff', { emissiveScale: 0.85 });
   flake.isVisible = false;
   const flakes = [];
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 380; i++) {
     const f = flake.createInstance(`fl${i}`);
-    f.position = new Vector3((Math.random() - 0.5) * MAP, 10 + Math.random() * 36, (Math.random() - 0.5) * MAP);
-    f.scaling.setAll(0.5 + Math.random());
-    flakes.push({ mesh: f, vy: 1.2 + Math.random() * 2.8, drift: Math.random() * Math.PI * 2, spin: Math.random() });
+    f.position = new Vector3((Math.random() - 0.5) * MAP, 10 + Math.random() * 40, (Math.random() - 0.5) * MAP);
+    f.scaling.setAll(0.35 + Math.random() * 1.1);
+    flakes.push({ mesh: f, vy: 0.9 + Math.random() * 2.4, drift: Math.random() * Math.PI * 2, spin: Math.random() });
   }
 
   let t = 0;
@@ -660,12 +921,13 @@ export function createWorld(scene) {
     baseRing.rotation.y += dt * 0.35;
     monument.rotation.y += dt * 0.04;
     for (const a of auroras) {
-      a.mesh.position.y = 32 + Math.sin(t * 0.4 + a.phase) * 2;
-      a.mesh.material.alpha = 0.12 + Math.sin(t * 0.7 + a.phase) * 0.08;
+      a.mesh.position.y = a.baseY + Math.sin(t * 0.35 + a.phase) * 2.4;
+      a.mesh.rotation.y = Math.sin(t * 0.12 + a.phase) * 0.15;
+      if (a.mesh.material) a.mesh.material.alpha = 0.1 + Math.sin(t * 0.55 + a.phase) * 0.09;
     }
     for (let i = 0; i < twinkles.length; i++) {
-      const pulse = 0.7 + Math.sin(t * 3 + i) * 0.3;
-      twinkles[i].scaling.setAll(0.92 + pulse * 0.12);
+      const pulse = 0.7 + Math.sin(t * 3.2 + i) * 0.3;
+      twinkles[i].scaling.setAll(0.9 + pulse * 0.16);
     }
   }
 
@@ -683,5 +945,10 @@ export function createWorld(scene) {
     ground,
     bound: HALF - 4,
     mapSize: MAP,
+    spawnClear: SPAWN_CLEAR,
+    shadowGenerator: shadowGen,
+    addShadowCaster(mesh) {
+      castShadow(mesh);
+    },
   };
 }

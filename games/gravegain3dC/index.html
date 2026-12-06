@@ -67,6 +67,7 @@
                 <span id="rts-wave-timer" class="rts-wave-pill">WAVE 1 · 35s</span>
             </div>
             <div class="rts-top-group rts-top-right">
+                <span id="rts-diff-badge" class="rts-diff-badge" title="Bot difficulty" data-diff="2">D2</span>
                 <span class="rts-top-pill">ARMY <strong id="rts-army-count">4</strong></span>
                 <span id="rts-fps" class="rts-top-pill">60 FPS</span>
                 <button type="button" id="rts-home-btn" class="rts-top-btn" title="Center on Command Hub (Space)">BASE</button>
@@ -75,6 +76,22 @@
         </header>
 
         <div id="rts-alert" class="hidden" role="status" aria-live="polite"></div>
+        <div id="rts-fx-flash" class="hidden" aria-hidden="true"></div>
+        <div id="rts-kill-toast" class="hidden" role="status" aria-live="polite"></div>
+
+        <div id="rts-briefing" class="hidden" role="dialog" aria-labelledby="rts-briefing-title">
+            <div class="rts-briefing-card">
+                <p class="rts-briefing-kicker" id="rts-briefing-kicker">LUCKYSTARSHIP 420 · RTS OP</p>
+                <h2 id="rts-briefing-title">MISSION</h2>
+                <p id="rts-briefing-body"></p>
+                <p id="rts-briefing-objective"></p>
+                <div class="rts-briefing-meta">
+                    <span id="rts-briefing-diff"></span>
+                    <span id="rts-briefing-map"></span>
+                </div>
+                <button type="button" id="rts-briefing-go">DEPLOY</button>
+            </div>
+        </div>
 
         <!-- Classic 3-Zone StarCraft / C&C Bottom Command Console -->
         <footer id="rts-console" class="hidden" aria-label="RTS command console">
@@ -142,13 +159,27 @@
             </section>
         </footer>
 
+        <!-- Mobile RTS quick bar (visible on coarse pointers / narrow screens) -->
+        <nav id="rts-mobile-bar" class="hidden" aria-label="RTS touch commands">
+            <span id="rts-mob-sel" class="rts-mob-sel" title="Current selection">0</span>
+            <button type="button" id="rts-mob-army" title="Select all combat units">ARMY</button>
+            <button type="button" id="rts-mob-attack" aria-pressed="false" title="Attack-move">ATK</button>
+            <button type="button" id="rts-mob-hold" title="Hold position">HOLD</button>
+            <button type="button" id="rts-mob-stop" title="Stop orders">STOP</button>
+            <button type="button" id="rts-mob-idle" title="Cycle idle worker">IDLE</button>
+            <button type="button" id="rts-mob-console" aria-pressed="true" title="Toggle command console">CMD</button>
+        </nav>
+
         <!-- RTS Match Over Modal -->
         <div id="rts-gameover" class="hidden" role="dialog" aria-labelledby="rts-gameover-title">
             <div class="rts-gameover-card">
+                <p id="rts-gameover-kicker" class="rts-gameover-kicker">COLONY RESULT</p>
                 <h2 id="rts-gameover-title">VICTORY</h2>
+                <p id="rts-gameover-grade" class="rts-gameover-grade"></p>
                 <p id="rts-gameover-sub">Battlefield secured</p>
                 <div class="rts-gameover-stats" id="rts-gameover-stats"></div>
                 <div class="rts-gameover-actions">
+                    <button type="button" id="rts-next-mission-btn" class="hidden">NEXT MISSION</button>
                     <button type="button" id="rts-replay-btn">PLAY AGAIN</button>
                     <button type="button" id="rts-gameover-menu-btn">MAIN MENU</button>
                 </div>
@@ -181,18 +212,32 @@
             <h2 id="campaign-ops-heading">LINEAR OPERATIONS · HALO-INSPIRED · FIGHT TO EXTRACTION</h2>
             <div id="campaign-ops-selector" class="campaign-mission-selector"></div>
         </section>
+        <section class="campaign-select rts-setup" aria-labelledby="rts-diff-heading">
+            <h2 id="rts-diff-heading">COLONY RTS · BOT DIFFICULTY</h2>
+            <div class="rts-diff-row">
+                <label for="rts-diff-slider">Difficulty <strong id="rts-diff-value">2</strong> / 9</label>
+                <input type="range" id="rts-diff-slider" min="0" max="9" step="1" value="2" aria-valuemin="0" aria-valuemax="9" aria-valuenow="2" />
+                <p id="rts-diff-label" class="rts-diff-label">Private · default challenge</p>
+            </div>
+            <p class="rts-diff-note">0 = Recruit (nearly impossible to lose) · 2 = default · 9 = General (hardest bots)</p>
+        </section>
+        <section class="campaign-select" aria-labelledby="rts-campaign-heading">
+            <h2 id="rts-campaign-heading">COLONY RTS CAMPAIGN · 6 OPERATIONS</h2>
+            <div id="rts-campaign-selector" class="campaign-mission-selector"></div>
+        </section>
         <div class="mode-buttons">
-            <button class="mode-btn campaign-btn" data-mode="campaign">▶ BEGIN COLONY CAMPAIGN</button>
+            <button class="mode-btn campaign-btn" data-mode="campaign">▶ BEGIN FPS CAMPAIGN</button>
+            <button class="mode-btn campaign-btn rts-campaign-btn" data-mode="rts-campaign">▶ BEGIN RTS CAMPAIGN</button>
             <button class="mode-btn" data-mode="player">1. PLAYER CONTROL</button>
             <button class="mode-btn" data-mode="autobattler">2. AUTO-BATTLER (3 LIVES)</button>
-            <button class="mode-btn" data-mode="rts">3. COLONY RTS</button>
+            <button class="mode-btn" data-mode="rts">3. COLONY RTS SKIRMISH</button>
         </div>
         <div class="arena-options">
             <label><input type="checkbox" id="voice-toggle" checked /> Teammate speech</label>
             <button type="button" class="utility-btn" data-fullscreen>Fullscreen</button>
             <button type="button" class="utility-btn" data-stats>Stats</button>
         </div>
-        <p class="controls-hint">Player: WASD, Space to jump, vault obstacles & ledges, or wall-jump, Shift to dash, hold click to fire, 1–4 to switch weapons, Q to hold or follow, E for nearby companion upgrades, F for fullscreen, P for stats | Touch: move pad, drag to aim, tap HUD controls | RTS: Left-drag to select, Right-click to move/mine/attack, Q Attack-Move, E Hold, R Select Army, 1-5 Groups</p>
+        <p class="controls-hint">Player: WASD, Space to jump/vault/wall-jump, Shift dash, click fire, 1–4 weapons, Q hold/follow, E upgrade | Touch FPS: move pad + aim drag | RTS desktop: drag-select, right-click move/mine/attack | RTS phone: tap to select, tap ground/enemy to order, drag to pan, long-press-drag to box-select, pinch to zoom</p>
     </div>
 
     <p id="fullscreen-status" role="status"></p>

@@ -93,7 +93,7 @@ export function createEnemySystem(scene, heightAt) {
     for (let i = 0; i < count; i++) {
       if (enemies.length >= MAX_ENEMIES) break;
       const ang = Math.random() * Math.PI * 2;
-      const dist = 12 + Math.random() * 10;
+      const dist = 18 + Math.random() * 10;
       const x = playerPos.x + Math.cos(ang) * dist;
       const z = playerPos.z + Math.sin(ang) * dist;
       const type = pickType(difficulty);
@@ -103,7 +103,7 @@ export function createEnemySystem(scene, heightAt) {
   }
 
   function spawnRingSwarm(playerPos, count, difficulty) {
-    const radius = 15 + Math.random() * 5;
+    const radius = 20 + Math.random() * 5;
     const slots = Math.min(count, MAX_ENEMIES - enemies.length);
     for (let i = 0; i < slots; i++) {
       const ang = (i / slots) * Math.PI * 2 + Math.random() * 0.15;
@@ -353,8 +353,9 @@ export function createGemSystem(scene, MeshBuilder, StandardMaterial) {
   const cheerMats = cheerColors.map((hex, i) => {
     const m = new StandardMaterial(`cheer${i}`, scene);
     m.diffuseColor = Color3.FromHexString(hex);
-    m.emissiveColor = Color3.FromHexString(hex).scale(0.85);
-    m.specularColor = new Color3(0.7, 0.9, 0.8);
+    m.emissiveColor = Color3.FromHexString(hex).scale(1.05);
+    m.specularColor = new Color3(0.85, 1, 0.95);
+    m.specularPower = 96;
     return m;
   });
 

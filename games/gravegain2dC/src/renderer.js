@@ -74,7 +74,9 @@
         let width, height, dpr, stage, lastRun, terrainX, terrainY, vignette;
 
         function fitModel(id, size, axis) {
-            const model = models.get(id).build(T);
+            const entry = models.get(id);
+            if (!entry || typeof entry.build !== 'function') return null;
+            const model = entry.build(T);
             const bounds = new T.Box3().setFromObject(model);
             const dimensions = bounds.getSize(new T.Vector3());
             const scale = size / (axis === 'height' ? dimensions.y : Math.max(dimensions.x, dimensions.y, dimensions.z));
@@ -87,7 +89,9 @@
 
         // One GPU draw per model part, shared across all enemies of that type.
         function modelBatch(id, capacity, size, axis) {
-            const { container, model } = fitModel(id, size, axis);
+            const fitted = fitModel(id, size, axis);
+            if (!fitted) return null;
+            const { container, model } = fitted;
             const parts = [];
             model.traverseVisible(part => {
                 if (!part.isMesh) return;
@@ -139,7 +143,8 @@
         }
 
         function place(mesh, x, y, z, sx, sy, sz, color, angle = 0) {
-            if (mesh.count >= mesh.instanceMatrix.count) return;
+            if (!mesh || mesh.count >= mesh.instanceMatrix.count) return;
+            if (color == null || color === '') color = '#ffffff';
             dummy.position.set(x, y, z);
             dummy.rotation.set(0, angle, 0);
             dummy.scale.set(sx, sy, sz);
@@ -276,7 +281,10 @@
             ground.material.color.set(art.ground).multiplyScalar(0.31);
             sun.color.set(art.light);
             ambient.color.set(art.sky);
-            if (!landmarks.has(art.prop)) landmarks.set(art.prop, modelBatch('gg-prop-' + art.prop, 54, 45, 'height'));
+            if (!landmarks.has(art.prop)) {
+                const built = modelBatch('gg-prop-' + art.prop, 54, 45, 'height');
+                if (built) landmarks.set(art.prop, built);
+            }
             const landmarksBatch = landmarks.get(art.prop);
             scene.background = new T.Color(stage.bgColor);
             scene.fog.color.copy(scene.background);
@@ -289,7 +297,7 @@
                     const py = y * cell + noise(x, y + 1) * 105;
                     const height = 2 + n * 9;
                     const rockColor = tint.set(art.scatter).multiplyScalar(0.32 + n * 0.31).getHex();
-                    const landmark = n > 0.88 && Math.hypot(px, py) > 190 && landmarksBatch.rows.length < 54;
+                    const landmark = !!(landmarksBatch && n > 0.88 && Math.hypot(px, py) > 190 && landmarksBatch.rows.length < 54);
                     if (n > 0.23) place(stones, px, 0, py, 9 + n * 21, height, 6 + n * 14, rockColor, n * 7);
                     if (n > 0.56) {
                         place(stones, px + 23, 0, py - 14, 6, height * 0.55, 9, rockColor, n * 11);
@@ -333,7 +341,8 @@
             const moving = Math.hypot(state.vx, state.vy) > 8;
             for (const [i, member] of state.squad.entries()) {
                 if (!squad[i]) {
-                    const figure = fitModel('gg-race-' + HERO_MODELS[member.id], i ? 44 : 52, 'height');
+                    const figure = fitModel('gg-race-' + (HERO_MODELS[member.id] || 'human'), i ? 44 : 52, 'height');
+                    if (!figure) continue;
                     figure.model.traverse(part => {
                         if (part.isMesh && !part.material.transparent) part.castShadow = true;
                     });
@@ -350,20 +359,25 @@
                 figure.container.position.set(x, state.dashActiveTimer > 0 ? 4 : 0.8, y);
                 figure.container.rotation.y = angle;
                 const recent = i === 0 && state.elapsed - state.lastAttackAt < 0.28;
-                const evolution = DATA.getWeapon(member.starterWeapon).evolutionId;
-                const equipped = recent && state.lastWeapon || (state.evolved[evolution] ? evolution : member.starterWeapon);
+                const starter = DATA.getWeapon(member.starterWeapon);
+                const evolution = starter && starter.evolutionId;
+                const equipped = recent && state.lastWeapon || (evolution && state.evolved[evolution] ? evolution : member.starterWeapon);
                 if (recent) {
+                    const tintSource = DATA.getWeapon(equipped) || DATA.getEvolution(equipped);
                     weaponLight.position.set(x + state.facingX * 13, 23, y + state.facingY * 13);
-                    weaponLight.color.set((DATA.getWeapon(equipped) || DATA.getEvolution(equipped)).color);
+                    if (tintSource && tintSource.color) weaponLight.color.set(tintSource.color);
                     weaponLight.intensity = 2.2 * (1 - (state.elapsed - state.lastAttackAt) / 0.28);
                 }
                 if (!figure.weapons.has(equipped)) {
-                    const weapon = fitModel(WEAPON_MODELS[equipped], 0.9);
-                    weapon.container.position.set(0, 0.03, 0.06);
-                    figure.mount.add(weapon.container);
+                    const weapon = fitModel(WEAPON_MODELS[equipped] || 'gg3db-m4-carbine', 0.9);
+                    if (weapon) {
+                        weapon.container.position.set(0, 0.03, 0.06);
+                        figure.mount.add(weapon.container);
+                    }
                     figure.weapons.set(equipped, weapon);
                 }
                 for (const [id, weapon] of figure.weapons) {
+                    if (!weapon) continue;
                     weapon.container.visible = id === equipped;
                     if (id === equipped) {
                         const anim = weapon.model.userData.animations || [];
@@ -377,16 +391,29 @@
             }
         }
 
+        function enemyBatch(typeId) {
+            const mapped = ENEMY_MODELS[typeId] || 'goblin-skeleton';
+            if (!enemies.has(mapped)) {
+                const built = modelBatch('gg-enemy-' + mapped, 244, 1, 'height');
+                if (!built) return null;
+                enemies.set(mapped, built);
+            }
+            return enemies.get(mapped);
+        }
+
         function drawEnemies(state) {
             for (const enemy of state.enemies) {
                 if (!near(state, enemy, 130) || enemy.hp <= 0) continue;
-                const id = ENEMY_MODELS[enemy.typeId];
-                if (!enemies.has(id)) enemies.set(id, modelBatch('gg-enemy-' + id, 244, 1, 'height'));
+                const batch = enemyBatch(enemy.typeId);
                 const broad = enemy.typeId === 'boss_weaver' || enemy.typeId === 'shieldbearer' || enemy.typeId === 'iron_beetle';
                 const size = enemy.isBoss ? enemy.radius * (broad ? 2.1 : 2.7) : enemy.radius * (broad ? 1.7 : 2.5);
                 const angle = Math.atan2(state.x - enemy.x, state.y - enemy.y);
-                enemies.get(id).rows.push({ x: enemy.x, y: enemy.y, height: 0.8, scale: size, angle,
-                    color: enemy.slowTimer > 0 ? '#81d7ff' : (enemy.hitFlash > 0 ? '#fff1c2' : '#ffffff') });
+                if (batch && batch.rows.length < 244) {
+                    batch.rows.push({ x: enemy.x, y: enemy.y, height: 0.8, scale: size, angle,
+                        color: enemy.slowTimer > 0 ? '#81d7ff' : (enemy.hitFlash > 0 ? '#fff1c2' : '#ffffff') });
+                } else if (!batch) {
+                    place(crystals, enemy.x, size * 0.45, enemy.y, enemy.radius * 0.35, size * 0.5, enemy.radius * 0.35, enemy.color || '#f46b59', angle);
+                }
                 place(shadows, enemy.x + 4, 0.25, enemy.y - 4, enemy.radius * 1.6, 1, enemy.radius * 1.25, '#06070b');
                 if (enemy.isBoss || enemy.elite) {
                     place(rings, enemy.x, 0.65, enemy.y, enemy.radius, 1, enemy.radius, enemy.color);
@@ -394,7 +421,7 @@
                     progress(enemy.x, enemy.y, size + 5, enemy.hp / enemy.maxHp, enemy.color, enemy.isBoss ? 94 : 46);
                 }
             }
-            for (const [id, mesh] of enemies) mesh.draw(state.elapsed + id.length * 0.15, 'move');
+            for (const mesh of enemies.values()) mesh.draw(state.elapsed, 'move');
         }
 
         function near(state, entity, padding = 0) {
@@ -456,9 +483,12 @@
             if (!near(state, item, 100)) return;
             place(rings, item.x, 0.72, item.y, item.radius, 1, item.radius, color);
             place(fields, item.x, 0.35, item.y, item.radius, 1, item.radius, color);
-            if (!objectiveModels.has(prop)) objectiveModels.set(prop, modelBatch('gg-prop-' + prop, 80, 38, 'height'));
+            if (!objectiveModels.has(prop)) {
+                const built = modelBatch('gg-prop-' + prop, 80, 38, 'height');
+                if (built) objectiveModels.set(prop, built);
+            }
             const model = objectiveModels.get(prop);
-            if (model.rows.length < 80) model.rows.push({ x: item.x, y: item.y, height: 0.8, angle: 0.45, scale: 1, color });
+            if (model && model.rows.length < 80) model.rows.push({ x: item.x, y: item.y, height: 0.8, angle: 0.45, scale: 1, color });
             place(pods, item.x, 2, item.y, 19, 2, 19, '#43536b', 0.45);
             place(softLight, item.x, 0.85, item.y, 49, 1, 49, color);
             place(projectiles, item.x, 46 + Math.sin(state.elapsed * 4) * 3, item.y, 3, 5, 3, color, state.elapsed);
@@ -472,8 +502,8 @@
             }
             for (const hazard of state.hazards) {
                 if (!near(state, hazard, 75)) continue;
-                const colors = { magma: '#a03627', spore: '#467a49', void: '#814ec4', crater: '#3e4756' };
-                const color = colors[hazard.kind];
+                const colors = { magma: '#a03627', spore: '#467a49', void: '#814ec4', crater: '#3e4756', frost: '#7dd3fc', toxin: '#84cc16', static: '#fde047', gravity: '#c4b5fd' };
+                const color = colors[hazard.kind] || '#3e4756';
                 place(fields, hazard.x, 0.26, hazard.y, hazard.radius, 1, hazard.radius, color);
                 const active = hazard.kind === 'magma' || (hazard.kind === 'void' && time % 3 < 0.65);
                 place(rings, hazard.x, 0.55, hazard.y, hazard.radius, 1, hazard.radius, active ? '#ff6655' : color);
@@ -563,9 +593,12 @@
                 if (!near(state, shot, 40)) continue;
                 if (shot.kind === 'boomerang') {
                     const id = WEAPON_MODELS[shot.weaponId || 'cleaver_boom'];
-                    if (!flyingWeapons.has(id)) flyingWeapons.set(id, modelBatch(id, 64, 26));
+                    if (id && !flyingWeapons.has(id)) {
+                        const built = modelBatch(id, 64, 26);
+                        if (built) flyingWeapons.set(id, built);
+                    }
                     const renderBatch = flyingWeapons.get(id);
-                    if (renderBatch.rows.length < 64) renderBatch.rows.push({
+                    if (renderBatch && renderBatch.rows.length < 64) renderBatch.rows.push({
                         x: shot.x, y: shot.y, height: 18, angle: time * 14 + shot.id, scale: 1, color: '#ffffff'
                     });
                 } else {

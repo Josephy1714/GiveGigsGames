@@ -11,8 +11,19 @@
             const arena = tilemap?.arena;
             const contains = room => x >= room.x * 48 && x < (room.x + room.w) * 48 &&
                 z >= room.y * 48 && z < (room.y + room.h) * 48;
-            if (arena && (contains(arena.room) || arena.overlookRooms?.some(contains))) return arena.ceiling;
-            return tilemap?.ceiling || 124;
+            const gridSize = tilemap?.gridSize || tilemap?.grid?.length || 0;
+            let vault = 0;
+            if (gridSize && tilemap.ceilings) {
+                const tx = Math.max(0, Math.min(gridSize - 1, Math.floor(x / 48)));
+                const ty = Math.max(0, Math.min(gridSize - 1, Math.floor(z / 48)));
+                vault = tilemap.ceilings[ty * gridSize + tx] || 0;
+            }
+            if (arena && (contains(arena.room) || arena.overlookRooms?.some(contains))) {
+                return Math.max(arena.ceiling || 0, vault);
+            }
+            if (vault > 0) return vault;
+            const floorY = PhysicsController.groundHeightAt ? PhysicsController.groundHeightAt(tilemap, x, z) : 0;
+            return floorY + (tilemap?.ceiling || 124);
         }
 
         moveEntityWithCollision(entity, dx, dy, tilemap, obstacles = [], bodyHeight = 0) {

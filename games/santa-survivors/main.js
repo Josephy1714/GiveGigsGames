@@ -6,6 +6,7 @@ import {
   MeshBuilder,
   StandardMaterial,
   Color3,
+  Color4,
   SpotLight,
 } from './vendor/babylon.js';
 import { CLASSES, getClass } from './src/classes.js';
@@ -110,27 +111,56 @@ function show(screen) {
   el.upgrade.classList.toggle('hidden', screen !== 'upgrade');
   el.gameover.classList.toggle('hidden', screen !== 'gameover');
   el.pause.classList.toggle('hidden', screen !== 'pause');
+  const held = screen === 'upgrade' || screen === 'pause' || screen === 'gameover';
+  document.body.classList.toggle('ss-hold', held);
 }
 
 function initEngine() {
   engine = new Engine(canvas, true, {
     preserveDrawingBuffer: false,
-    stencil: false,
+    stencil: true,
     antialias: true,
+    adaptToDeviceRatio: true,
     powerPreference: 'high-performance',
   });
+  // Crisp on retina, cap so mid-tier GPUs stay smooth
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  engine.setHardwareScalingLevel(1 / dpr);
+
   scene = new Scene(engine);
+  scene.clearColor = new Color4(0.015, 0.04, 0.08, 1);
+  try {
+    const ipc = scene.imageProcessingConfiguration;
+    if (ipc) {
+      ipc.contrast = 1.18;
+      ipc.exposure = 1.08;
+      ipc.toneMappingEnabled = true;
+      if ('toneMappingType' in ipc) ipc.toneMappingType = 1;
+      ipc.vignetteEnabled = true;
+      ipc.vignetteWeight = 1.55;
+      ipc.vignetteStretch = 0.35;
+      ipc.vignetteColor = new Color4(0.02, 0.05, 0.1, 1);
+      ipc.colorCurvesEnabled = false;
+    }
+  } catch (_) { /* older vendor builds */ }
+
   camera = new UniversalCamera('cam', new Vector3(0, 10, -14), scene);
   camera.minZ = 0.2;
-  camera.maxZ = 220;
+  camera.maxZ = 260;
+  camera.fov = 0.95;
   camera.inputs.clear();
   world = createWorld(scene);
   vfx = createVfx(scene, camera);
-  heroLight = new SpotLight('heroLight', new Vector3(0, 8, 0), new Vector3(0, -1, 0), Math.PI / 2.2, 2.2, scene);
-  heroLight.intensity = 1.05;
-  heroLight.diffuse = Color3.FromHexString('#fff0d4');
-  heroLight.range = 28;
-  window.addEventListener('resize', () => engine.resize());
+  heroLight = new SpotLight('heroLight', new Vector3(0, 9, 0), new Vector3(0, -1, 0), Math.PI / 2.05, 1.8, scene);
+  heroLight.intensity = 1.45;
+  heroLight.diffuse = Color3.FromHexString('#fff2dc');
+  heroLight.specular = Color3.FromHexString('#ffe8b8');
+  heroLight.range = 34;
+  window.addEventListener('resize', () => {
+    const next = Math.min(window.devicePixelRatio || 1, 1.75);
+    engine.setHardwareScalingLevel(1 / next);
+    engine.resize();
+  });
 }
 
 function resetPlayerStats(classDef) {
@@ -145,7 +175,7 @@ function resetPlayerStats(classDef) {
     regen: 0,
     level: 1,
     xp: 0,
-    xpToLevel: 12,
+    xpToLevel: xpNeeded(1),
     kills: 0,
     classDef,
     passive: { ...classDef.passive },
@@ -153,7 +183,10 @@ function resetPlayerStats(classDef) {
 }
 
 function xpNeeded(level) {
-  return Math.floor(12 + level * 7 + level * level * 0.65);
+  // First gift is a few dozen kills, and each one after that costs more.
+  // The old curve (12 cheer) popped a level-up about a second after spawn.
+  const n = Math.max(1, level);
+  return Math.floor(320 + (n - 1) * 140 + (n - 1) * (n - 1) * 36);
 }
 
 function onCombatHit(enemy, dealt, crit) {
@@ -189,21 +222,26 @@ function startRun() {
     const classDef = getClass(selectedId);
     player = resetPlayerStats(classDef);
     playerMesh = createCharacterMesh(scene, classDef);
+    if (world.addShadowCaster && playerMesh?.root) {
+      playerMesh.root.getChildMeshes?.(false)?.forEach((m) => world.addShadowCaster(m));
+    }
     movement = createMovementController({
       baseSpeed: player.speed,
       jumpForce: player.jump,
       bound: world.bound || 92,
     });
     movement.configure({ speed: player.speed, jump: player.jump });
+    // Spawn dead-center on the open plaza (monument is on the north rim)
     movement.state.pos.set(0, world.heightAt(0, 0, 40), 0);
-    camPos.set(0, 8, -10);
-    camLook.set(0, 1.2, 0);
+    movement.state.yaw = 0; // face the candy-cane landmark (+Z)
+    camPos.set(0, 9, -12);
+    camLook.set(0, 1.4, 4);
 
     combat = createCombatSystem(scene, classDef, { onHit: onCombatHit });
     enemies = createEnemySystem(scene, world.heightAt);
     gems = createGemSystem(scene, MeshBuilder, StandardMaterial);
 
-    // Opening gift swarm
+    // Opening swarm stays outside the clear hub
     enemies.update(0.016, { position: movement.state.pos }, null);
 
     running = true;
@@ -213,7 +251,7 @@ function startRun() {
     lastFunnelAnnounce = -1;
     el.classLabel.textContent = classDef.name;
     vfx.banner?.(`${classDef.name.toUpperCase()} SAVES THE EVE!`);
-    vfx.toast(`${classDef.name.toUpperCase()} SAVES THE EVE!`);
+    vfx.toast('Open plaza — WASD to move, mouse to look');
     vfx.confetti?.(movement.state.pos);
     show('play');
   } catch (err) {
@@ -294,20 +332,25 @@ function pickUpgrade(offer) {
     vfx.banner?.(`${offer.title.toUpperCase()}!`);
     vfx.addShake(0.25);
   }
+  // One gift at a time. Banked cheer opens the next stocking after this pick.
+  if (player.xp >= player.xpToLevel) tryLevelUp();
+}
+
+function tryLevelUp() {
+  if (!player || leveling || player.xp < player.xpToLevel) return;
+  player.xp -= player.xpToLevel;
+  player.level += 1;
+  player.xpToLevel = xpNeeded(player.level);
+  applyPassiveOnLevel();
+  player.hp = Math.min(player.maxHp, player.hp + 8);
+  openLevelUp();
 }
 
 function gainXp(amount) {
-  const mult = 1 + Math.min(2.2, streak * 0.045);
+  // Streaks sweeten cheer a little. They used to triple it and chain level-ups.
+  const mult = 1 + Math.min(0.35, streak * 0.01);
   player.xp += amount * mult;
-  while (player.xp >= player.xpToLevel) {
-    player.xp -= player.xpToLevel;
-    player.level += 1;
-    player.xpToLevel = xpNeeded(player.level);
-    applyPassiveOnLevel();
-    player.hp = Math.min(player.maxHp, player.hp + 8);
-    vfx.confetti?.(movement.state.pos);
-    openLevelUp();
-  }
+  tryLevelUp();
 }
 
 function endRun() {
@@ -505,6 +548,13 @@ function tick() {
     audio.pickup();
   });
 
+  // Stop the rest of this frame once a stocking stuffer is on screen,
+  // so enemies, snow, and the camera do not keep moving behind it.
+  if (leveling || paused) {
+    scene.render();
+    return;
+  }
+
   world.updateSnow(sdt, moveState.position);
 
   if (heroLight) {
@@ -586,7 +636,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 scene.onBeforeRenderObservable.add(() => {
-  if (running) return;
+  if (running || document.body.classList.contains('ss-hold')) return;
   const t = performance.now() * 0.00025;
   camera.position.set(Math.sin(t) * 42, 26, Math.cos(t) * 42);
   camera.setTarget(new Vector3(8, 8, 6));

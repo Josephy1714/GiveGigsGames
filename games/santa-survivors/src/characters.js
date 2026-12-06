@@ -9,8 +9,10 @@ import {
 function mat(scene, name, diffuse, emissive = null, alpha = 1) {
   const m = new StandardMaterial(name, scene);
   m.diffuseColor = Color3.FromHexString(diffuse);
-  m.specularColor = new Color3(0.15, 0.15, 0.15);
-  if (emissive) m.emissiveColor = Color3.FromHexString(emissive).scale(0.35);
+  m.specularColor = new Color3(0.28, 0.28, 0.32);
+  m.specularPower = 56;
+  if (emissive) m.emissiveColor = Color3.FromHexString(emissive).scale(0.48);
+  else m.emissiveColor = Color3.FromHexString(diffuse).scale(0.06);
   m.alpha = alpha;
   return m;
 }

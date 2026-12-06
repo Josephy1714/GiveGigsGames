@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="game.css">
 </head>
 <body>
-<div class="mrs-shell">
+<div class="mrs-shell" tabindex="-1">
     <canvas id="mrsCanvas" aria-label="GraveGain2DC MoonRock Survivors arena"></canvas>
 
     <canvas id="mrsTactical" aria-hidden="true"></canvas>
@@ -64,9 +64,14 @@
         </div>
     </div>
 
-    <!-- Mobile Touch Layer -->
-    <div class="mrs-touch-layer">
-        <div id="mrsTouchZone"></div>
+    <!-- On-screen move pad. Pointer events so it works for touch and mouse. -->
+    <div class="mrs-touch-layer" id="mrsTouchLayer">
+        <div class="mrs-pad" id="mrsPad" role="group" aria-label="Move">
+            <button type="button" class="mrs-pad-btn" data-dir="up" aria-label="Move up">▲</button>
+            <button type="button" class="mrs-pad-btn" data-dir="left" aria-label="Move left">◀</button>
+            <button type="button" class="mrs-pad-btn" data-dir="down" aria-label="Move down">▼</button>
+            <button type="button" class="mrs-pad-btn" data-dir="right" aria-label="Move right">▶</button>
+        </div>
         <div class="mrs-touch-btns">
             <button id="mrsTouchDash" type="button" class="mrs-touch-btn">DASH</button>
             <button id="mrsTouchUlt" type="button" class="mrs-touch-btn">ULT</button>
@@ -116,7 +121,7 @@
 
             <div class="mrs-actions-row">
                 <div class="mrs-card-sub" style="margin:0">
-                    Controls: <b>WASD / Arrows / Gamepad / Touch</b> to move &amp; mine ores • <b>Space</b> Phase-Dash • <b>E</b> Squad Ultimate • Weapons auto-fire!
+                    Controls: <b>Arrow pad, WASD, or arrows</b> to move &amp; mine • <b>Space</b> or DASH • <b>E</b> or ULT • Weapons auto-fire!
                 </div>
                 <button id="mrsDeployBtn" type="button" class="mrs-btn-primary">DROP TO MOONROCK</button>
             </div>

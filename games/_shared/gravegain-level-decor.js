@@ -957,7 +957,7 @@
                 const maxZ = (room.y + room.h) * TILE_SIZE - 22;
 
                 // Corner pillars in larger rooms (w >= 6 && h >= 6)
-                if (room.w >= 6 && room.h >= 6 && !isLow) {
+                if (room.w >= 6 && room.h >= 6 && !isLow && !room.spectacle) {
                     const corners = [
                         [minX, minZ],
                         [maxX, minZ],
@@ -1154,8 +1154,9 @@
                             const inset = TILE_SIZE / 2 - 8;
                             const x = (tx + 0.5) * TILE_SIZE + (side.alongX ? 0 : outward * inset);
                             const z = (ty + 0.5) * TILE_SIZE + (side.alongX ? outward * inset : 0);
+                            const spectacleLabel = room.spectacle ? String(room.spectacle).toUpperCase() : '';
                             spawnThreshold(x, floorElevation(Math.floor(tx), Math.floor(ty)), z, side.alongX,
-                                outward, room.epic === 'grandhall' ? 'GRAND HALL' : roomSigns[room.type],
+                                outward, room.epic === 'grandhall' ? 'GRAND HALL' : (spectacleLabel || roomSigns[room.type]),
                                 (last - first + 1) * TILE_SIZE);
                         }
                     });
@@ -1438,6 +1439,24 @@
                     }
                 }
             } catch (_) { /* wall dressing is garnish */ }
+
+            // Vault colonnades, rose windows, clerestory glass, and lantern shafts
+            // described by GraveGainDungeonSpectacle.impress.
+            try {
+                if (window.GraveGainDungeonSpectacle && typeof window.GraveGainDungeonSpectacle.dress === 'function') {
+                    window.GraveGainDungeonSpectacle.dress({
+                        scene: scene,
+                        dungeon: dungeon,
+                        mapMeshes: mapMeshes,
+                        palette: palette,
+                        isLow: isLow,
+                        addMesh: addMesh,
+                        addPointLight: addPointLight,
+                        animPulse: animPulse,
+                        floorElevation: floorElevation
+                    });
+                }
+            } catch (_) { /* spectacle dressing is garnish */ }
 
             // Theme weather: a second particle layer that falls, rises, or
             // drifts depending on the dungeon family.

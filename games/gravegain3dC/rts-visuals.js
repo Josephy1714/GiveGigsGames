@@ -483,12 +483,20 @@ export function createRTSFeedbackEffects(scene) {
 
     return {
         spawnOrderMarker(pos, type = 'move') {
-            const mesh = MeshBuilder.CreateTorus('order ping', { diameter: 2.2, thickness: 0.14, tessellation: 20 }, scene);
+            const mesh = MeshBuilder.CreateTorus('order ping', { diameter: 2.6, thickness: 0.16, tessellation: 24 }, scene);
             mesh.position.set(pos.x, (pos.y || 0) + 0.18, pos.z);
             mesh.material = ringMats[type] || ringMats.move;
             mesh.isPickable = false;
-            orderRings.push({ mesh, life: 0.55, maxLife: 0.55 });
-            if (orderRings.length > 20) orderRings.shift().mesh.dispose();
+            const outer = MeshBuilder.CreateTorus('order ping outer', { diameter: 3.6, thickness: 0.08, tessellation: 24 }, scene);
+            outer.position.copyFrom(mesh.position);
+            outer.material = ringMats[type] || ringMats.move;
+            outer.isPickable = false;
+            orderRings.push({ mesh, outer, life: 0.7, maxLife: 0.7 });
+            if (orderRings.length > 24) {
+                const old = orderRings.shift();
+                old.mesh.dispose();
+                old.outer?.dispose();
+            }
         },
         syncMiningBeams(workers, time) {
             let active = 0;
@@ -536,16 +544,26 @@ export function createRTSFeedbackEffects(scene) {
                 item.life -= dt;
                 if (item.life <= 0) {
                     item.mesh.dispose();
+                    item.outer?.dispose();
                     orderRings.splice(i, 1);
                     continue;
                 }
                 const t = 1 - item.life / item.maxLife;
-                const s = 0.65 + t * 1.4;
+                const s = 0.7 + t * 1.65;
                 item.mesh.scaling.set(s, 1, s);
+                if (item.outer) {
+                    const os = 0.9 + t * 2.1;
+                    item.outer.scaling.set(os, 1, os);
+                    if (item.outer.material) item.outer.material.alpha = Math.max(0, 0.75 * (1 - t));
+                }
             }
         },
         dispose() {
-            while (orderRings.length) orderRings.pop().mesh.dispose();
+            while (orderRings.length) {
+                const item = orderRings.pop();
+                item.mesh.dispose();
+                item.outer?.dispose();
+            }
             while (beamPool.length) beamPool.pop().dispose();
             bSelRing.isVisible = false;
         }

@@ -753,7 +753,7 @@
                 y: stairsRoom.cy * this.tileSize + 24
             };
 
-            return {
+            const built = {
                 grid,
                 rooms,
                 spawnRoom: spawn,
@@ -775,6 +775,10 @@
                 },
                 hazardLegend: HAZARD_LEGEND
             };
+            if (window.GraveGainDungeonSpectacle && typeof window.GraveGainDungeonSpectacle.impress === 'function') {
+                window.GraveGainDungeonSpectacle.impress(built);
+            }
+            return built;
         }
 
         digCorridor(grid, heights, x1, y1, x2, y2, width, h1, h2, roomTiles, maxLevel) {

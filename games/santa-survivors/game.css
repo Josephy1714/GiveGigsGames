@@ -36,7 +36,27 @@ html, body {
   touch-action: none;
 }
 
+/* Cinematic frame: vignette + cool/warm edge wash over the 3D view */
+#fx-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 45%, transparent 48%, rgba(2, 8, 16, 0.5) 100%),
+    radial-gradient(ellipse at 12% 0%, rgba(230, 57, 70, 0.14), transparent 38%),
+    radial-gradient(ellipse at 88% 6%, rgba(110, 203, 255, 0.12), transparent 36%),
+    linear-gradient(180deg, rgba(4, 12, 22, 0.22), transparent 16%, transparent 80%, rgba(4, 12, 22, 0.38));
+}
+
 .hidden { display: none !important; }
+
+body.ss-hold #snowfall,
+body.ss-hold .snowflake,
+body.ss-hold .event-banner,
+body.ss-hold .kill-toast {
+  animation-play-state: paused !important;
+}
 
 .overlay {
   position: fixed;
@@ -242,15 +262,20 @@ h1 span { color: var(--crimson); }
 #hud .top-right { right: 12px; justify-content: flex-end; }
 
 .pill {
-  background: rgba(7, 20, 34, 0.72);
-  border: 1px solid rgba(240, 208, 96, 0.2);
+  background: linear-gradient(160deg, rgba(12, 28, 46, 0.82), rgba(7, 20, 34, 0.72));
+  border: 1px solid rgba(240, 208, 96, 0.28);
   border-radius: 999px;
   padding: 0.35rem 0.7rem;
   font-size: 0.82rem;
   font-weight: 700;
-  backdrop-filter: blur(8px);
+  backdrop-filter: blur(10px) saturate(1.2);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
-.pill b { color: var(--gold); }
+.pill b { color: var(--gold); text-shadow: 0 0 12px rgba(240, 208, 96, 0.35); }
+.pill.fest {
+  border-color: rgba(230, 57, 70, 0.45);
+  box-shadow: 0 0 18px rgba(230, 57, 70, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 
 .bars {
   position: absolute;

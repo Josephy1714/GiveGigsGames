@@ -23,6 +23,9 @@ html, body {
     color: var(--mrs-text);
     font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
     user-select: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
 }
 
 .mrs-shell {
@@ -435,42 +438,97 @@ html, body {
     margin-bottom: 6px;
 }
 
-/* Mobile touch controls */
+/* On-screen move pad and actions. Hidden until a run is actually playing. */
 .mrs-touch-layer {
     display: none;
 }
 
-@media (pointer: coarse), (max-width: 780px) {
-    .mrs-touch-layer {
-        display: flex;
-        position: fixed;
-        inset: 0;
-        pointer-events: none;
-        z-index: 15;
-    }
-    #mrsTouchZone {
-        width: 55%;
-        height: 100%;
-        pointer-events: auto;
-    }
+.mrs-shell.is-playing .mrs-touch-layer {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 18;
+    pointer-events: none;
+}
+
+.mrs-pad {
+    --mrs-pad: 58px;
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: var(--mrs-pad) var(--mrs-pad) var(--mrs-pad);
+    grid-template-rows: var(--mrs-pad) var(--mrs-pad) var(--mrs-pad);
+    grid-template-areas:
+        ". up ."
+        "left . right"
+        ". down .";
+    gap: 8px;
+    pointer-events: none;
+    touch-action: none;
+}
+
+.mrs-pad-btn {
+    width: var(--mrs-pad);
+    height: var(--mrs-pad);
+    border-radius: 16px;
+    border: 2px solid var(--mrs-accent);
+    background: rgba(15, 23, 42, 0.82);
+    color: #fff;
+    font-size: 1.15rem;
+    font-weight: 800;
+    line-height: 1;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: pointer;
+}
+
+.mrs-pad-btn[data-dir="up"] { grid-area: up; }
+.mrs-pad-btn[data-dir="left"] { grid-area: left; }
+.mrs-pad-btn[data-dir="down"] { grid-area: down; }
+.mrs-pad-btn[data-dir="right"] { grid-area: right; }
+
+.mrs-pad-btn.is-held,
+.mrs-touch-btn.is-held {
+    background: rgba(56, 189, 248, 0.88);
+    color: #082033;
+}
+
+.mrs-touch-btns {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 10px;
+    pointer-events: none;
+    touch-action: none;
+}
+
+.mrs-touch-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    border: 2px solid var(--mrs-accent);
+    background: rgba(15, 23, 42, 0.82);
+    color: #fff;
+    font-weight: 800;
+    font-size: 0.75rem;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: pointer;
+}
+
+@media (max-width: 780px) {
+    .mrs-pad,
     .mrs-touch-btns {
-        position: fixed;
-        right: 16px;
-        bottom: 58px;
-        display: flex;
-        gap: 10px;
-        pointer-events: auto;
+        bottom: calc(112px + env(safe-area-inset-bottom));
     }
-    .mrs-touch-btn {
-        width: 58px;
-        height: 58px;
-        border-radius: 50%;
-        border: 2px solid var(--mrs-accent);
-        background: rgba(15, 23, 42, 0.8);
-        color: #fff;
-        font-weight: 800;
-        font-size: 0.75rem;
-    }
+}
+
+@media (max-height: 560px) {
+    .mrs-pad { --mrs-pad: 46px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+    .mrs-touch-btns { bottom: calc(8px + env(safe-area-inset-bottom)); }
+    .mrs-touch-btn { width: 48px; height: 48px; }
 }
 .mrs-sector-label {
     color: #b8d8e7;
@@ -643,6 +701,10 @@ html, body {
     height: 68px;
 }
 
+.mrs-shell.is-large-ui .mrs-pad {
+    --mrs-pad: 68px;
+}
+
 .mrs-shell.is-reduced-flash .mrs-banner {
     animation: none;
 }
@@ -653,6 +715,7 @@ html, body {
 .mrs-draft-card:focus-visible,
 .mrs-armory-item:focus-visible,
 .mrs-touch-btn:focus-visible,
+.mrs-pad-btn:focus-visible,
 .mrs-field select:focus-visible {
     outline: 2px solid #fde047;
     outline-offset: 2px;

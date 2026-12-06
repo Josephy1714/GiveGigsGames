@@ -1,11 +1,12 @@
 import { MeshBuilder, StandardMaterial, Color3, Vector3, TransformNode } from '../vendor/babylon.js';
 
-function mat(scene, name, hex, emissive = true, emScale = 0.55) {
+function mat(scene, name, hex, emissive = true, emScale = 0.7) {
   const m = new StandardMaterial(name, scene);
   const c = Color3.FromHexString(hex);
   m.diffuseColor = c;
   if (emissive) m.emissiveColor = c.scale(emScale);
-  m.specularColor = new Color3(0.2, 0.2, 0.2);
+  m.specularColor = new Color3(0.35, 0.35, 0.4);
+  m.specularPower = 64;
   m.disableLighting = emScale > 0.7;
   return m;
 }
@@ -15,6 +16,18 @@ function spawnTrail(scene, mats, pos, hex, size = 0.12) {
   mesh.position.copyFrom(pos);
   mesh.material = mats.trail || (mats.trail = mat(scene, 'w_trail', hex, true, 0.95));
   return { mesh, life: 0.22, max: 0.22 };
+}
+
+/** Closest distance from point P to segment AB (XZ plane). */
+function distToSegmentXZ(px, pz, ax, az, bx, bz) {
+  const abx = bx - ax;
+  const abz = bz - az;
+  const len2 = abx * abx + abz * abz || 1;
+  let t = ((px - ax) * abx + (pz - az) * abz) / len2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = ax + abx * t;
+  const cz = az + abz * t;
+  return Math.hypot(px - cx, pz - cz);
 }
 
 export function createCombatSystem(scene, classDef, hooks = {}) {
@@ -35,6 +48,7 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
   const projectiles = [];
   const orbits = [];
   const rings = [];
+  const zones = [];
   const fx = [];
   const trails = [];
   const orbitTrails = [];
@@ -44,6 +58,7 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
     presentGlow: mat(scene, 'w_present_g', '#ff6b7a', true, 1),
     arrow: mat(scene, 'w_arrow', '#f0d060', true, 0.75),
     cookie: mat(scene, 'w_cookie', '#c47a3a', true, 0.7),
+    crumb: mat(scene, 'w_crumb', '#c47a3a', true, 0.8),
     frost: mat(scene, 'w_frost', '#8ecae6', true, 0.65),
     cane: mat(scene, 'w_cane', '#e63946', true, 0.7),
     carol: mat(scene, 'w_carol', '#ff4d6d', true, 0.88),
@@ -53,6 +68,9 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
     hitRing: mat(scene, 'w_hitring', '#fff0d4', true, 0.85),
     ribbon: mat(scene, 'w_ribbon', '#2ecc71', true, 0.8),
     explode: mat(scene, 'w_explode', '#f5a623', true, 0.95),
+    beam: mat(scene, 'w_beam', '#e8b86d', true, 1),
+    beamCrit: mat(scene, 'w_beam_c', '#ffffff', true, 1),
+    saber: mat(scene, 'w_saber', '#f3c75f', true, 0.9),
   };
 
   if (weapon.type === 'orbit') {
@@ -109,6 +127,7 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
     if (offer.stat === 'weaponLevel') {
       weapon.damage *= 1.18;
       weapon.range *= 1.06;
+      if (weapon.radius) weapon.radius *= 1.06;
       if (weapon.count) weapon.count = Math.min(8, weapon.count + (offer.value || 0));
     }
     if (weapon.type === 'orbit') {
@@ -148,9 +167,16 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
 
   function spawnProjectile(origin, dir, kind) {
     const isCookie = kind === 'cookie';
-    const mesh = MeshBuilder.CreateSphere('proj', { diameter: isCookie ? 0.38 : 0.24, segments: 8 }, scene);
+    const isSaber = kind === 'saber';
+    let mesh;
+    if (isSaber) {
+      mesh = MeshBuilder.CreateBox('proj', { width: 0.18, height: 0.12, depth: 0.85 }, scene);
+      mesh.material = mats.saber;
+    } else {
+      mesh = MeshBuilder.CreateSphere('proj', { diameter: isCookie ? 0.38 : 0.24, segments: 8 }, scene);
+      mesh.material = isCookie ? mats.cookie : mats.arrow;
+    }
     mesh.position.copyFrom(origin);
-    mesh.material = isCookie ? mats.cookie : mats.arrow;
     mesh.isPickable = false;
     if (isCookie) {
       const chip = MeshBuilder.CreateBox('chip', { size: 0.12 }, scene);
@@ -158,19 +184,24 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
       chip.position.y = 0.12;
       chip.material = mat(scene, `chip_${Math.random()}`, '#5a3a1a', true, 0.5);
     }
+    const spd = weapon.speed * stats.speed;
+    const travel = Math.max(1.2, (weapon.range * stats.area) / Math.max(6, spd) + 0.35);
     projectiles.push({
       mesh,
-      vel: dir.scale(weapon.speed * stats.speed),
-      life: 1.4 * stats.duration,
+      vel: dir.scale(spd),
+      life: travel * stats.duration,
       damage: weapon.damage * stats.damage,
       homing: weapon.homing || 0,
       knockback: weapon.knockback || 1,
       kind,
       pierce: pierceCount(),
       hit: new Set(),
-      spin: 8 + Math.random() * 6,
+      spin: isSaber ? 0 : 8 + Math.random() * 6,
       trailCd: 0,
     });
+    if (isSaber) {
+      mesh.rotation.y = Math.atan2(dir.x, dir.z);
+    }
   }
 
   function spawnRing(origin) {
@@ -202,6 +233,134 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
       hit: new Set(),
       wobble: Math.random() * Math.PI * 2,
     });
+  }
+
+  function spawnLeaveBehind(player, enemies) {
+    const placeRange = weapon.range * stats.area;
+    const radius = (weapon.radius || 2.2) * stats.area;
+    const duration = (weapon.duration || 3) * stats.duration;
+    const isCarol = weapon.id === 'carolwave';
+
+    let target = findNearest(player.position, enemies, placeRange);
+    let tx;
+    let tz;
+    if (target) {
+      // Drop between you and the nearest foe so trails read clearly
+      const t = isCarol ? 0.72 : 0.45 + Math.random() * 0.35;
+      tx = player.position.x + (target.pos.x - player.position.x) * t;
+      tz = player.position.z + (target.pos.z - player.position.z) * t;
+    } else {
+      const yaw = player.faceYaw || 0;
+      const dist = placeRange * (isCarol ? 0.55 : 0.35);
+      tx = player.position.x + Math.sin(yaw) * dist;
+      tz = player.position.z + Math.cos(yaw) * dist;
+    }
+
+    // Extra crumb drops fan out for gingerbread when you have bonus projectiles
+    const drops = 1 + (isCarol ? 0 : Math.min(3, Math.floor(stats.projectiles)));
+    for (let i = 0; i < drops; i++) {
+      const ang = (i / Math.max(1, drops)) * Math.PI * 2;
+      const jitter = drops > 1 ? 1.4 : 0;
+      const x = tx + Math.cos(ang) * jitter;
+      const z = tz + Math.sin(ang) * jitter;
+      const mesh = MeshBuilder.CreateCylinder('zone', {
+        diameter: radius * 2,
+        height: 0.12,
+        tessellation: 24,
+      }, scene);
+      mesh.position.set(x, player.position.y + 0.08, z);
+      mesh.material = mat(scene, `zone_${zones.length}_${Math.random()}`, isCarol ? '#ff4d6d' : '#c47a3a', true, 0.85);
+      mesh.material.alpha = 0.72;
+      mesh.isPickable = false;
+
+      const rim = MeshBuilder.CreateTorus('zone_r', {
+        diameter: radius * 2,
+        thickness: isCarol ? 0.18 : 0.12,
+        tessellation: 28,
+      }, scene);
+      rim.parent = mesh;
+      rim.position.y = 0.1;
+      rim.rotation.x = Math.PI / 2;
+      rim.material = mat(scene, `zone_r_${zones.length}_${Math.random()}`, isCarol ? '#ffe08a' : '#f5a623', true, 0.9);
+      rim.isPickable = false;
+
+      zones.push({
+        mesh,
+        x,
+        z,
+        radius,
+        life: duration,
+        max: duration,
+        damage: weapon.damage * stats.damage,
+        knockback: weapon.knockback || 0.8,
+        charm: weapon.charm || 0,
+        tick: 0,
+        kind: isCarol ? 'carol' : 'crumb',
+      });
+    }
+  }
+
+  function fireHitscan(player, enemies, yawOverride = null) {
+    const range = weapon.range * stats.area;
+    const width = (weapon.width || 1) * Math.sqrt(stats.area);
+    const yaw = yawOverride != null ? yawOverride : (player.faceYaw || 0);
+    const fxDir = Math.sin(yaw);
+    const fzDir = Math.cos(yaw);
+    const ax = player.position.x;
+    const az = player.position.z;
+    const bx = ax + fxDir * range;
+    const bz = az + fzDir * range;
+    const dmg = weapon.damage * stats.damage;
+    const isCane = weapon.id === 'cane';
+    let hits = 0;
+
+    for (const e of enemies) {
+      if (e.hp <= 0) continue;
+      const d = distToSegmentXZ(e.pos.x, e.pos.z, ax, az, bx, bz);
+      if (d > width) continue;
+      let dealt = dmg;
+      const crit = Math.random() < stats.crit;
+      if (crit) dealt *= weapon.critMult || 2;
+      const push = new Vector3(e.pos.x - ax, 0, e.pos.z - az);
+      dealDamage(e, dealt, crit, push, weapon.knockback);
+      hits++;
+    }
+
+    // Beam flash along the ray
+    const beam = MeshBuilder.CreateBox('beam', {
+      width: width * (isCane ? 0.55 : 0.7),
+      height: isCane ? 0.18 : 0.28,
+      depth: range,
+    }, scene);
+    beam.position.set(
+      ax + fxDir * (range * 0.5),
+      player.position.y + 1.05,
+      az + fzDir * (range * 0.5),
+    );
+    beam.rotation.y = yaw;
+    beam.material = isCane ? mats.cane : mats.beam;
+    beam.isPickable = false;
+    fx.push({ mesh: beam, life: 0.14, grow: 0.4 });
+
+    const core = MeshBuilder.CreateBox('beam_c', {
+      width: width * 0.22,
+      height: 0.1,
+      depth: range * 0.98,
+    }, scene);
+    core.position.copyFrom(beam.position);
+    core.rotation.y = yaw;
+    core.material = isCane ? mats.beamCrit : mats.slashCore;
+    core.isPickable = false;
+    fx.push({ mesh: core, life: 0.1, grow: 0.2 });
+
+    // Tip spark
+    const tip = MeshBuilder.CreateSphere('beam_tip', { diameter: 0.45, segments: 6 }, scene);
+    tip.position.set(bx, player.position.y + 1.05, bz);
+    tip.material = mats.hitRing;
+    tip.isPickable = false;
+    fx.push({ mesh: tip, life: 0.16, grow: 4 });
+
+    return hits;
   }
 
   function dealDamage(e, dmg, crit, knockDir, knock = 1) {
@@ -288,6 +447,12 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
       const push = new Vector3(dx, 0, dz).normalize();
       dealDamage(e, dealt, crit, push, weapon.knockback * 0.8);
     }
+  }
+
+  function projectileKind() {
+    if (weapon.id === 'cookies') return 'cookie';
+    if (weapon.id === 'saber') return 'saber';
+    return 'arrow';
   }
 
   function update(dt, player, enemies) {
@@ -379,24 +544,35 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
       if (weapon.type === 'projectile') {
         const count = weapon.count + stats.projectiles;
         const target = findNearest(player.position, enemies, weapon.range * stats.area);
-        if (target || true) {
-          let baseDir;
-          if (target) {
-            baseDir = target.pos.subtract(origin).normalize();
-          } else {
-            baseDir = new Vector3(Math.sin(player.faceYaw), 0, Math.cos(player.faceYaw));
-          }
-          for (let i = 0; i < count; i++) {
-            const spread = (weapon.spread || 0.15) * (i - (count - 1) / 2);
-            const dir = new Vector3(
-              baseDir.x * Math.cos(spread) - baseDir.z * Math.sin(spread),
-              0.05,
-              baseDir.x * Math.sin(spread) + baseDir.z * Math.cos(spread),
-            ).normalize();
-            spawnProjectile(origin, dir, weapon.id === 'cookies' ? 'cookie' : 'arrow');
-          }
-          cooldown = cd;
+        let baseDir;
+        if (target) {
+          baseDir = target.pos.subtract(origin).normalize();
+        } else {
+          baseDir = new Vector3(Math.sin(player.faceYaw), 0, Math.cos(player.faceYaw));
         }
+        for (let i = 0; i < count; i++) {
+          const spread = (weapon.spread || 0.15) * (i - (count - 1) / 2);
+          const dir = new Vector3(
+            baseDir.x * Math.cos(spread) - baseDir.z * Math.sin(spread),
+            0.05,
+            baseDir.x * Math.sin(spread) + baseDir.z * Math.cos(spread),
+          ).normalize();
+          spawnProjectile(origin, dir, projectileKind());
+        }
+        cooldown = cd;
+      } else if (weapon.type === 'hitscan') {
+        const baseYaw = player.faceYaw || 0;
+        fireHitscan(player, enemies, baseYaw);
+        // Extra beams for projectile upgrades
+        const extra = Math.min(2, Math.floor(stats.projectiles));
+        for (let i = 0; i < extra; i++) {
+          const offset = (i + 1) * 0.22 * (i % 2 === 0 ? 1 : -1);
+          fireHitscan(player, enemies, baseYaw + offset);
+        }
+        cooldown = cd;
+      } else if (weapon.type === 'leavebehind') {
+        spawnLeaveBehind(player, enemies);
+        cooldown = cd;
       } else if (weapon.type === 'melee') {
         if (enemies.some((e) => e.hp > 0 && Vector3.Distance(player.position, e.pos) < weapon.range * stats.area * 1.4)) {
           meleeBurst(player.position, player.faceYaw, enemies);
@@ -415,7 +591,7 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
       p.life -= dt;
       p.trailCd -= dt;
       if (p.homing > 0) {
-        const t = findNearest(p.mesh.position, enemies, 10);
+        const t = findNearest(p.mesh.position, enemies, 12);
         if (t) {
           const desired = t.pos.add(new Vector3(0, 0.8, 0)).subtract(p.mesh.position).normalize();
           const spd = p.vel.length();
@@ -424,13 +600,18 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
         }
       }
       p.mesh.position.addInPlace(p.vel.scale(dt));
-      p.mesh.rotation.y += dt * p.spin;
-      p.mesh.rotation.x += dt * (p.spin * 0.7);
-      p.mesh.rotation.z += dt * (p.spin * 0.4);
+      if (p.kind === 'saber') {
+        p.mesh.rotation.y = Math.atan2(p.vel.x, p.vel.z);
+      } else {
+        p.mesh.rotation.y += dt * p.spin;
+        p.mesh.rotation.x += dt * (p.spin * 0.7);
+        p.mesh.rotation.z += dt * (p.spin * 0.4);
+      }
 
       if (p.trailCd <= 0) {
         p.trailCd = 0.03;
-        const t = spawnTrail(scene, mats, p.mesh.position, p.kind === 'cookie' ? '#e8a84a' : '#fff8c0', p.kind === 'cookie' ? 0.1 : 0.08);
+        const hex = p.kind === 'cookie' ? '#e8a84a' : p.kind === 'saber' ? '#f3c75f' : '#fff8c0';
+        const t = spawnTrail(scene, mats, p.mesh.position, hex, p.kind === 'cookie' ? 0.1 : 0.08);
         trails.push(t);
       }
 
@@ -461,6 +642,36 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
       if (dead) {
         p.mesh.dispose();
         projectiles.splice(i, 1);
+      }
+    }
+
+    for (let i = zones.length - 1; i >= 0; i--) {
+      const z = zones[i];
+      z.life -= dt;
+      z.tick -= dt;
+      const u = 1 - z.life / z.max;
+      if (z.mesh.material) z.mesh.material.alpha = Math.max(0.15, 0.78 * (1 - u * 0.7));
+      z.mesh.rotation.y += dt * (z.kind === 'carol' ? 1.8 : 0.6);
+      z.mesh.scaling.y = 1 + Math.sin(auraPulse + i) * 0.08;
+
+      if (z.tick <= 0) {
+        z.tick = 0.2;
+        for (const e of enemies) {
+          if (e.hp <= 0) continue;
+          const dx = e.pos.x - z.x;
+          const dz = e.pos.z - z.z;
+          if (dx * dx + dz * dz > z.radius * z.radius) continue;
+          const dealt = z.damage * 0.2;
+          const push = new Vector3(dx, 0, dz);
+          dealDamage(e, dealt, false, push, z.knockback * 0.35);
+          if (z.charm > 0) e.charm = Math.max(e.charm || 0, z.charm);
+          if (z.kind === 'crumb') e.slow = Math.max(e.slow || 0, 0.25);
+        }
+      }
+
+      if (z.life <= 0) {
+        z.mesh.dispose();
+        zones.splice(i, 1);
       }
     }
 
@@ -532,6 +743,7 @@ export function createCombatSystem(scene, classDef, hooks = {}) {
   function dispose() {
     projectiles.forEach((p) => p.mesh.dispose());
     rings.forEach((r) => r.mesh.dispose());
+    zones.forEach((z) => z.mesh.dispose());
     fx.forEach((f) => f.mesh.dispose());
     trails.forEach((t) => t.mesh.dispose());
     orbitTrails.forEach((t) => t.mesh.dispose());

@@ -94,18 +94,39 @@ export function createVfx(scene, camera) {
   }
 
   function burst(pos, hex = '#e63946', count = 10) {
-    for (let i = 0; i < count; i++) {
-      const p = MeshBuilder.CreateBox('bp', { size: 0.1 + Math.random() * 0.16 }, scene);
+    const n = Math.max(count, Math.floor(count * 1.4));
+    for (let i = 0; i < n; i++) {
+      const useSphere = Math.random() > 0.35;
+      const p = useSphere
+        ? MeshBuilder.CreateSphere('bp', { diameter: 0.12 + Math.random() * 0.2, segments: 4 }, scene)
+        : MeshBuilder.CreateBox('bp', { size: 0.1 + Math.random() * 0.16 }, scene);
       p.position = pos.clone();
       p.position.y += 0.7;
-      p.material = getMat(hex);
+      p.material = getMat(hex, 1);
       const dir = new Vector3(
         (Math.random() - 0.5) * 2,
-        0.5 + Math.random() * 1.8,
+        0.55 + Math.random() * 2.1,
         (Math.random() - 0.5) * 2,
-      ).normalize().scale(6 + Math.random() * 10);
-      bursts.push({ mesh: p, vel: dir, life: 0.45 + Math.random() * 0.35, spin: (Math.random() - 0.5) * 14 });
+      ).normalize().scale(7 + Math.random() * 12);
+      bursts.push({ mesh: p, vel: dir, life: 0.5 + Math.random() * 0.4, spin: (Math.random() - 0.5) * 16 });
     }
+    // Soft core flash (unique mat so alpha fade doesn't pollute the cache)
+    const core = MeshBuilder.CreateSphere('burstCore', { diameter: 0.55, segments: 6 }, scene);
+    core.position = pos.clone();
+    core.position.y += 0.75;
+    const flashMat = new StandardMaterial(`flash_${Math.random()}`, scene);
+    flashMat.diffuseColor = Color3.FromHexString('#fff6e8');
+    flashMat.emissiveColor = Color3.FromHexString('#fff6e8');
+    flashMat.disableLighting = true;
+    core.material = flashMat;
+    bursts.push({
+      mesh: core,
+      vel: new Vector3(0, 1.2, 0),
+      life: 0.18,
+      spin: 0,
+      flash: true,
+      disposeMat: true,
+    });
   }
 
   function confetti(pos) {
@@ -166,12 +187,17 @@ export function createVfx(scene, camera) {
   }
 
   function shockwave(pos, hex = '#f0d060', maxScale = 4) {
-    const mesh = MeshBuilder.CreateTorus('sw', { diameter: 1.2, thickness: 0.16, tessellation: 28 }, scene);
+    const mesh = MeshBuilder.CreateTorus('sw', { diameter: 1.2, thickness: 0.18, tessellation: 36 }, scene);
     mesh.position = pos.clone();
     mesh.position.y += 0.2;
     mesh.rotation.x = Math.PI / 2;
-    mesh.material = getMat(hex, 0.95);
-    waves.push({ mesh, life: 0.4, max: 0.4, maxScale });
+    mesh.material = getMat(hex, 1);
+    waves.push({ mesh, life: 0.45, max: 0.45, maxScale });
+    const inner = MeshBuilder.CreateTorus('sw_i', { diameter: 0.7, thickness: 0.1, tessellation: 28 }, scene);
+    inner.position.copyFrom(mesh.position);
+    inner.rotation.x = Math.PI / 2;
+    inner.material = getMat('#fff6e8', 1);
+    waves.push({ mesh: inner, life: 0.28, max: 0.28, maxScale: maxScale * 0.7 });
   }
 
   function addShake(amp = 0.25) {
@@ -236,11 +262,16 @@ export function createVfx(scene, camera) {
       const b = bursts[i];
       b.life -= sdt;
       b.mesh.position.addInPlace(b.vel.scale(sdt));
-      b.vel.y -= 16 * sdt;
-      b.mesh.scaling.setAll(Math.max(0.04, b.life * 2.4));
+      if (!b.flash) b.vel.y -= 16 * sdt;
+      if (b.flash) b.mesh.scaling.setAll(Math.max(0.05, 1 + (1 - b.life / 0.18) * 2.8));
+      else b.mesh.scaling.setAll(Math.max(0.04, b.life * 2.4));
       b.mesh.rotation.x += (b.spin || 8) * sdt;
       b.mesh.rotation.y += sdt * 6;
+      if (b.disposeMat && b.mesh.material) {
+        b.mesh.material.alpha = Math.max(0, b.life / 0.18);
+      }
       if (b.life <= 0) {
+        if (b.disposeMat) b.mesh.material?.dispose();
         b.mesh.dispose();
         bursts.splice(i, 1);
       }

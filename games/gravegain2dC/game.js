@@ -33,7 +33,8 @@
 
         var lastPhase = 'menu';
         var keys = Object.create(null);
-        var touchInput = { active: false, dx: 0, dy: 0, dash: false, ultimate: false };
+        var pad = { up: false, down: false, left: false, right: false };
+        var touchInput = { dash: false, ultimate: false };
         var rafId = 0;
         var lastTs = 0;
 
@@ -45,6 +46,8 @@
                 lastPhase = 'playing';
                 ui.showScreen('playing');
                 renderer.resize();
+                var shell = document.querySelector('.mrs-shell');
+                if (shell) shell.focus();
             },
             onResume: function () {
                 engine.setPaused(false);
@@ -86,19 +89,14 @@
 
         function sampleInput() {
             var mx = 0, my = 0;
-            if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
-            if (keys['KeyS'] || keys['ArrowDown']) my += 1;
-            if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
-            if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+            if (keys['KeyW'] || keys['ArrowUp'] || pad.up) my -= 1;
+            if (keys['KeyS'] || keys['ArrowDown'] || pad.down) my += 1;
+            if (keys['KeyA'] || keys['ArrowLeft'] || pad.left) mx -= 1;
+            if (keys['KeyD'] || keys['ArrowRight'] || pad.right) mx += 1;
             var dash = !!(keys['Space'] || keys['ShiftLeft'] || keys['ShiftRight'] || touchInput.dash);
             var ultimate = !!(keys['KeyE'] || keys['KeyF'] || touchInput.ultimate);
             touchInput.dash = false;
             touchInput.ultimate = false;
-
-            if (touchInput.active) {
-                mx += touchInput.dx;
-                my += touchInput.dy;
-            }
             var aimX = 0, aimY = 0;
             var gp = readGamepadInput();
             if (gp) {
@@ -115,6 +113,9 @@
         root.addEventListener('keydown', function (e) {
             keys[e.code] = true;
             var state = engine.getState();
+            if (state && state.phase === 'playing' && (e.code === 'ArrowUp' || e.code === 'ArrowDown' || e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'Space')) {
+                e.preventDefault();
+            }
             if (e.code === 'KeyM') {
                 var m = audio.toggleMute();
                 engine.updateSettings({ muted: m });
@@ -145,79 +146,85 @@
             keys[e.code] = false;
         });
 
+        root.addEventListener('blur', function () {
+            for (var code in keys) keys[code] = false;
+            pad.up = pad.down = pad.left = pad.right = false;
+        });
+
         root.addEventListener('resize', function () {
             renderer.resize();
         });
 
-        // Mobile touch joystick + action buttons
-        var touchZone = document.getElementById('mrsTouchZone');
-        var touchOrigin = null;
-        if (touchZone) {
-            touchZone.addEventListener('touchstart', function (e) {
-                var t = e.changedTouches[0];
-                if (!t) return;
-                touchOrigin = { id: t.identifier, x: t.clientX, y: t.clientY };
-                touchInput.active = true;
-                touchInput.dx = 0;
-                touchInput.dy = 0;
-            }, { passive: true });
-            touchZone.addEventListener('touchmove', function (e) {
-                if (!touchOrigin) return;
-                for (var i = 0; i < e.changedTouches.length; i++) {
-                    var t = e.changedTouches[i];
-                    if (t.identifier === touchOrigin.id) {
-                        var dx = t.clientX - touchOrigin.x;
-                        var dy = t.clientY - touchOrigin.y;
-                        var maxR = 48;
-                        var dist = Math.hypot(dx, dy) || 1;
-                        var cl = Math.min(maxR, dist) / maxR;
-                        touchInput.dx = (dx / dist) * cl;
-                        touchInput.dy = (dy / dist) * cl;
-                    }
-                }
-            }, { passive: true });
-            var clearTouch = function () {
-                touchOrigin = null;
-                touchInput.active = false;
-                touchInput.dx = 0;
-                touchInput.dy = 0;
-            };
-            touchZone.addEventListener('touchend', clearTouch, { passive: true });
-            touchZone.addEventListener('touchcancel', clearTouch, { passive: true });
+        // Arrow pad + action buttons. Pointer events cover touch, pen, and mouse.
+        function bindHold(button, apply) {
+            if (!button) return;
+            var release = function () { apply(false); };
+            button.addEventListener('pointerdown', function (e) {
+                if (e.button != null && e.button > 0) return;
+                e.preventDefault();
+                try { button.setPointerCapture(e.pointerId); } catch (err) { /* already captured */ }
+                apply(true);
+            });
+            button.addEventListener('pointerup', release);
+            button.addEventListener('pointercancel', release);
+            button.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         }
 
-        var touchDashBtn = document.getElementById('mrsTouchDash');
-        if (touchDashBtn) {
-            touchDashBtn.addEventListener('click', function () { touchInput.dash = true; });
+        var padButtons = document.querySelectorAll('.mrs-pad-btn');
+        for (var pi = 0; pi < padButtons.length; pi++) {
+            (function (button) {
+                var dir = button.getAttribute('data-dir');
+                bindHold(button, function (held) {
+                    pad[dir] = held;
+                    button.classList.toggle('is-held', held);
+                });
+            })(padButtons[pi]);
         }
-        var touchUltBtn = document.getElementById('mrsTouchUlt');
-        if (touchUltBtn) {
-            touchUltBtn.addEventListener('click', function () { touchInput.ultimate = true; });
+
+        bindHold(document.getElementById('mrsTouchDash'), function (held) {
+            if (held) touchInput.dash = true;
+        });
+        bindHold(document.getElementById('mrsTouchUlt'), function (held) {
+            if (held) touchInput.ultimate = true;
+        });
+
+        var shell = document.querySelector('.mrs-shell');
+        if (shell) {
+            shell.addEventListener('pointerdown', function (e) {
+                var state = engine.getState();
+                if (!state || state.phase !== 'playing') return;
+                if (e.target && e.target.closest && e.target.closest('button, select, input, textarea, a')) return;
+                shell.focus();
+            });
         }
 
         var fpsSamples = [];
         function frame(ts) {
-            if (!lastTs) lastTs = ts;
-            var dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
-            lastTs = ts;
-            fpsSamples.push(ts);
-            while (fpsSamples.length && ts - fpsSamples[0] > 1000) fpsSamples.shift();
-            var fpsEl = document.getElementById('mrsFpsMeter');
-            if (fpsEl && engine.getMeta().settings && engine.getMeta().settings.fpsMeter) {
-                fpsEl.textContent = 'FPS ' + Math.max(1, fpsSamples.length - 1);
-            }
+            try {
+                if (!lastTs) lastTs = ts;
+                var dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+                lastTs = ts;
+                fpsSamples.push(ts);
+                while (fpsSamples.length && ts - fpsSamples[0] > 1000) fpsSamples.shift();
+                var fpsEl = document.getElementById('mrsFpsMeter');
+                if (fpsEl && engine.getMeta().settings && engine.getMeta().settings.fpsMeter) {
+                    fpsEl.textContent = 'FPS ' + Math.max(1, fpsSamples.length - 1);
+                }
 
-            var state = engine.getState();
-            if (state && lastPhase !== 'menu') {
-                if (state.phase === 'playing') {
-                    engine.step(dt, sampleInput());
+                var state = engine.getState();
+                if (state && lastPhase !== 'menu') {
+                    if (state.phase === 'playing') {
+                        engine.step(dt, sampleInput());
+                    }
+                    if (state.phase !== lastPhase) {
+                        lastPhase = state.phase;
+                        ui.showScreen(state.phase);
+                    }
+                    renderer.render(state);
+                    ui.syncHud();
                 }
-                if (state.phase !== lastPhase) {
-                    lastPhase = state.phase;
-                    ui.showScreen(state.phase);
-                }
-                renderer.render(state);
-                ui.syncHud();
+            } catch (error) {
+                console.error(error);
             }
             rafId = requestAnimationFrame(frame);
         }
@@ -239,7 +246,7 @@
 
         ui.showScreen('menu');
         rafId = requestAnimationFrame(frame);
-        root.__MRS_DEBUG__ = { engine: engine, ui: ui, renderer: renderer };
+        root.__MRS_DEBUG__ = { engine: engine, ui: ui, renderer: renderer, pad: pad, keys: keys };
         void rafId;
     }
 

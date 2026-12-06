@@ -3,7 +3,7 @@
  * after the v2 activate (no half-populated window where engine files 404).
  * Version the cache name when shipping breaking asset changes. */
 const CACHE_PREFIX = 'gravegain3da-v';
-const CACHE = CACHE_PREFIX + '48';
+const CACHE = CACHE_PREFIX + '49';
 // Every same-folder asset index.html pulls for menu + run boot (scripts,
 // styles, vendored rendering libraries + Havok, icons). Per-file resilient: one 404
 // must never fail the whole precache.
@@ -46,6 +46,7 @@ const PRECACHE = [
     '../_shared/gravegain-weapons.js',
     '../_shared/gravegain-mounts.js',
     '../_shared/gravegain-level-decor.js',
+    '../_shared/gravegain-dungeon-spectacle.js',
     '../_shared/gravegain.css',
     '../_shared/game-select.js',
     '../html/gravegain_shared_missions.js',

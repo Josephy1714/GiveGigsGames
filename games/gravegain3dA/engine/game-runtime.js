@@ -1051,14 +1051,7 @@
             try {
                 const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
                 if (presetName !== 'potato' && presetName !== 'low') {
-                    const span = gs * 48;
-                    const grid = new THREE.GridHelper(span, gs * 2, 0x334155, 0x1e293b);
-                    grid.position.set(span / 2, 0.6, span / 2);
-                    grid.material.transparent = true;
-                    grid.material.opacity = 0.18;
-                    this.scene.add(grid);
-                    this.mapMeshes.push(grid);
-                    biomeMats.forEach(bm => { try { bm.ceilMat.color.setHex(0x9a9ab0); } catch (_) {} });
+                    biomeMats.forEach(bm => { try { bm.ceilMat.color.setHex(0x242833); } catch (_) {} });
                 }
             } catch (_) { /* garnish only */ }
 

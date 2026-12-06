@@ -1042,7 +1042,7 @@
                 const roomH = (room.level || 0) * decorStepH;
 
                 // Cornerstone carved temple pillars with glowing rune bands in larger rooms
-                if (room.w >= 7 && room.h >= 7) {
+                if (room.w >= 7 && room.h >= 7 && !room.spectacle) {
                     const inset = ts * 1.15;
                     const corners = [
                         [x0 + inset, z0 + inset],
@@ -1638,29 +1638,38 @@
             });
 
             const dummy = new THREE.Object3D();
-            // Terraced-floor heights (mirrors 3dA buildDungeonLayer): floors,
-            // ceilings and hazard overlays sit at the tile height; walls span
-            // from the lowest adjacent open floor to highest-plus-wall-height.
-            // Falls back to 0 when the generator provides no heights/stepH.
+            // Terraced floors plus vaulted ceilings. Walls grow to the highest
+            // neighboring vault so nave crowns and corridor ribs stay sealed.
             const stepH = this.dungeon.stepH || 24;
+            const gs = this.dungeon.gridSize;
             const tileH = (x, y) => {
-                if (x < 0 || y < 0 || x >= this.dungeon.gridSize || y >= this.dungeon.gridSize) return 0;
-                return (this.dungeon.heights ? (this.dungeon.heights[y * this.dungeon.gridSize + x] || 0) : 0) * stepH;
+                if (x < 0 || y < 0 || x >= gs || y >= gs) return 0;
+                return (this.dungeon.heights ? (this.dungeon.heights[y * gs + x] || 0) : 0) * stepH;
             };
+            const tileCeil = (x, y) => this.physics.ceilingAt(this.dungeon, x * 48 + 24, y * 48 + 24);
             const wallBaseAt = (x, y) => {
-                let lo = Infinity, hi = -Infinity;
-                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                let lo = Infinity, hiCeil = -Infinity;
+                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
                 for (const [dx, dy] of nb) {
                     const nx = x + dx, ny = y + dy;
-                    if (nx < 0 || ny < 0 || nx >= this.dungeon.gridSize || ny >= this.dungeon.gridSize) continue;
+                    if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
                     if (this.dungeon.grid[nx][ny] === 1) continue;
                     const h = tileH(nx, ny);
+                    const c = tileCeil(nx, ny);
                     if (h < lo) lo = h;
-                    if (h > hi) hi = h;
+                    if (c > hiCeil) hiCeil = c;
                 }
-                if (lo === Infinity) { lo = 0; hi = 0; }
-                return { base: lo, top: hi + wallHeight };
+                if (lo === Infinity) { lo = 0; hiCeil = wallHeight; }
+                return { base: lo - 4, top: Math.max(lo + wallHeight, hiCeil) + 4 };
             };
+            const riserGeo = new THREE.BoxGeometry(48, 1, 4);
+            const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
+            const riserInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, openCount * 4) : null;
+            const soffitInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, wallMat, openCount * 4) : null;
+            if (riserInst) { riserInst.frustumCulled = false; riserInst.count = 0; }
+            if (soffitInst) { soffitInst.frustumCulled = false; soffitInst.count = 0; }
+            let rii = 0, sii = 0;
+            const faceDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
             let wi = 0, oi = 0, wai = 0, poi = 0;
             for (let x = 0; x < this.dungeon.gridSize; x++) {
                 for (let y = 0; y < this.dungeon.gridSize; y++) {
@@ -1681,14 +1690,44 @@
                         // Floor
                         dummy.position.set(tx, gh, ty);
                         dummy.rotation.set(-Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
                         floorInst.setMatrixAt(oi, dummy.matrix);
 
-                        // Ceiling
-                        dummy.position.set(tx, gh + this.physics.ceilingAt(this.dungeon, tx, ty), ty);
+                        // Vaulted ceiling (absolute world height, already includes the terrace).
+                        const ch = tileCeil(x, y);
+                        dummy.position.set(tx, ch, ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
                         ceilInst.setMatrixAt(oi++, dummy.matrix);
+
+                        for (let rd = 0; rd < faceDirs.length; rd++) {
+                            const nx = x + faceDirs[rd][0];
+                            const ny = y + faceDirs[rd][1];
+                            if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                            if (this.dungeon.grid[nx][ny] === 1) continue;
+                            const nh = tileH(nx, ny);
+                            if (riserInst && nh > gh && rii < openCount * 4) {
+                                const dh = nh - gh;
+                                dummy.position.set(tx + faceDirs[rd][0] * 22.5, gh + dh / 2, ty + faceDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, faceDirs[rd][2], 0);
+                                dummy.scale.set(1, dh + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                riserInst.setMatrixAt(rii++, dummy.matrix);
+                            }
+                            const nCeil = tileCeil(nx, ny);
+                            if (soffitInst && nCeil > ch && sii < openCount * 4) {
+                                const dCeil = nCeil - ch;
+                                dummy.position.set(tx + faceDirs[rd][0] * 22.5, ch + dCeil / 2, ty + faceDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, faceDirs[rd][2], 0);
+                                dummy.scale.set(1, dCeil + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                soffitInst.setMatrixAt(sii++, dummy.matrix);
+                            }
+                        }
 
                         if (tile === 2) {
                             dummy.position.set(tx, gh + 0.4, ty);
@@ -1714,7 +1753,15 @@
                     }
                 }
             }
-            [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
+            if (riserInst) {
+                riserInst.count = rii;
+                riserInst.instanceMatrix.needsUpdate = true;
+            }
+            if (soffitInst) {
+                soffitInst.count = sii;
+                soffitInst.instanceMatrix.needsUpdate = true;
+            }
+            [wallInst, floorInst, ceilInst, waterInst, poisonInst, riserInst, soffitInst].forEach(inst => {
                 if (!inst) return;
                 inst.userData.babylonStaticTiles = !inst.material.transparent;
                 inst.instanceMatrix.needsUpdate = true;

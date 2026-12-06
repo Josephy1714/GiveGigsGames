@@ -444,9 +444,10 @@ class DungeonGenerator {
             this.connectAdjacentRooms(grid, rooms, surfaces, heights);
             arena = { room: arenaRoom, ceiling: 224, overlookRooms, surfaces, pursuitRoute, launchPad };
         }
-        return {
+        const built = {
             grid, rooms, spawnRoom, arena, routeLinks, ceiling: 216, gridSize: this.gridSize,
-            heights, stepH: this.stepH,
+            heights, ceilings: new Uint16Array(this.gridSize * this.gridSize), stepH: this.stepH,
+            maxLevel: 2,
             theme: theme,
             atmosphere: {
                 fogColor: cfg.atmosphere.fogColor,
@@ -457,6 +458,10 @@ class DungeonGenerator {
             },
             hazardLegend: HAZARD_LEGEND
         };
+        if (window.GraveGainDungeonSpectacle && typeof window.GraveGainDungeonSpectacle.impress === 'function') {
+            window.GraveGainDungeonSpectacle.impress(built);
+        }
+        return built;
     }
 
     connectAdjacentRooms(grid, rooms, surfaces, heights) {

@@ -19,6 +19,16 @@ import {
     createRTSFeedbackEffects,
     renderRTSOverlay
 } from './rts-visuals.js';
+import {
+    RTS_CAMPAIGN,
+    RTS_DIFF_LABELS,
+    clampRTSDifficulty,
+    loadRTSDifficulty,
+    saveRTSDifficulty,
+    loadRTSCampaignDone,
+    markRTSCampaignDone,
+    rtsDifficultyProfile
+} from './rts-campaign.js';
 import * as BABYLON from './vendor/babylon-arena.js';
 
 const canvas = document.getElementById('renderCanvas');
@@ -488,6 +498,17 @@ function createScene() {
     let campaignKillsLeft = 0;
     let campaignAdvanceTimer = null;
     let awaitingExtraction = false;
+    let rtsDifficulty = loadRTSDifficulty();
+    let rtsDiffProfile = rtsDifficultyProfile(rtsDifficulty);
+    let rtsCampaignActive = false;
+    let rtsCampaignIndex = 0;
+    let rtsCampaignMission = null;
+    let rtsCampaignDone = loadRTSCampaignDone();
+    let rtsConsoleCollapsed = false;
+    let rtsKillToastTimer = null;
+    let rtsShakeTimer = null;
+    let rtsPendingBrief = null;
+    let rtsLastKillToastAt = 0;
     let extractionZone = null;
     const campaignMissions = [
         {
@@ -778,7 +799,8 @@ function createScene() {
         mesh.position.set(sx, sy + 1.1, sz);
         const type = unitType || (melee ? 'raider' : 'marine');
         mesh.metadata = { rtsBot: null };
-        const maxHp = (type === 'heavy' ? 190 : type === 'scout' ? 72 : 100) + autoUpgrade(team, 'maxHp') * 25 - (team === 'friendly' ? 0 : 10);
+        let maxHp = (type === 'heavy' ? 190 : type === 'scout' ? 72 : 100) + autoUpgrade(team, 'maxHp') * 25 - (team === 'friendly' ? 0 : 10);
+        if (mode === 'rts' && team === 'enemy') maxHp = Math.max(28, Math.round(maxHp * (rtsDiffProfile?.enemyHpMult || 1)));
         const bot = {
             team,
             rtsType: type,
@@ -927,11 +949,60 @@ function createScene() {
         if (!el) return;
         el.textContent = text;
         el.classList.remove('hidden', 'warn');
+        // retrigger CSS animation
+        void el.offsetWidth;
         if (warn) el.classList.add('warn');
         if (rtsAlertTimer) window.clearTimeout(rtsAlertTimer);
         rtsAlertTimer = window.setTimeout(() => {
             el.classList.add('hidden');
-        }, 3600);
+        }, warn ? 4200 : 3600);
+    }
+
+    function flashRTSFx(kind = '') {
+        const el = document.getElementById('rts-fx-flash');
+        if (!el) return;
+        el.className = kind ? kind : '';
+        void el.offsetWidth;
+        el.classList.remove('hidden');
+        window.setTimeout(() => el.classList.add('hidden'), 560);
+    }
+
+    function shakeRTSCamera(ms = 320) {
+        document.body.classList.add('rts-cam-shake');
+        if (rtsShakeTimer) window.clearTimeout(rtsShakeTimer);
+        rtsShakeTimer = window.setTimeout(() => document.body.classList.remove('rts-cam-shake'), ms);
+    }
+
+    function showRTSKillToast(text) {
+        const el = document.getElementById('rts-kill-toast');
+        if (!el) return;
+        el.textContent = text;
+        el.classList.remove('hidden');
+        void el.offsetWidth;
+        if (rtsKillToastTimer) window.clearTimeout(rtsKillToastTimer);
+        rtsKillToastTimer = window.setTimeout(() => el.classList.add('hidden'), 900);
+    }
+
+    function updateRTSDiffBadge() {
+        const badge = document.getElementById('rts-diff-badge');
+        if (!badge) return;
+        const d = rtsDifficulty;
+        badge.dataset.diff = String(d);
+        badge.textContent = `D${d}`;
+        badge.title = `Bot difficulty ${d}/9 · ${RTS_DIFF_LABELS[d] || ''}`;
+    }
+
+    function rtsVictoryGrade(victory) {
+        if (!victory) return 'DEFEATED';
+        const d = rtsDifficulty;
+        const speedBonus = rtsTime < 180 ? 1 : rtsTime < 300 ? 0 : -1;
+        const killBonus = rtsKills >= 40 ? 1 : rtsKills >= 20 ? 0 : -1;
+        const score = d + speedBonus + killBonus + (rtsCampaignActive ? 1 : 0);
+        if (score >= 10) return '★★★★★ LEGENDARY';
+        if (score >= 7) return '★★★★ ACE';
+        if (score >= 4) return '★★★ SOLID';
+        if (score >= 2) return '★★ CLEAN';
+        return '★ SURVIVED';
     }
 
     function addRTSPopup(pos, text, color = '#5ce6ff') {
@@ -979,10 +1050,14 @@ function createScene() {
     }
 
     function addRTSMinerals() {
+        const hb = Math.min(50, Math.max(28, (currentMap.halfBound || 50) - 4));
+        const south = -Math.round(hb * 0.86);
+        const north = Math.round(hb * 0.86);
+        const side = Math.round(hb * 0.78);
         const coords = [
-            [-21, -44], [-13, -49], [13, -49], [21, -44],
-            [-44, -18], [44, -18], [-44, 18], [44, 18],
-            [-14, 48], [14, 48]
+            [-21, south + 5], [-13, south], [13, south], [21, south + 5],
+            [-side, -18], [side, -18], [-side, 18], [side, 18],
+            [-14, north], [14, north]
         ];
         for (const [x, z] of coords) {
             const cluster = createRTSMineralCluster(scene, x, z);
@@ -993,7 +1068,9 @@ function createScene() {
 
     function setupRTSTerritory() {
         rtsTickets.friendly = rtsTickets.enemy = 160;
-        for (const [name, x, z] of [['West', -39, 0], ['Center', 0, 13], ['East', 39, 0]]) {
+        const hb = Math.min(50, Math.max(28, (currentMap.halfBound || 50) - 6));
+        const side = Math.round(hb * 0.72);
+        for (const [name, x, z] of [['West', -side, 0], ['Center', 0, Math.round(hb * 0.24)], ['East', side, 0]]) {
             const mesh = BABYLON.MeshBuilder.CreateCylinder(
                 `${name} relay`, { diameter: 5.5, height: .45, tessellation: 16 }, scene);
             mesh.position.set(x, .24, z);
@@ -1022,6 +1099,9 @@ function createScene() {
             }
             if (relay.owner && relay.owner !== prevOwner) {
                 showRTSAlert(`${relay.name.toUpperCase()} RELAY ${relay.owner === 'friendly' ? 'CAPTURED' : 'LOST TO ENEMY'}`, relay.owner === 'enemy');
+                flashRTSFx(relay.owner === 'enemy' ? 'warn' : 'victory');
+                shakeRTSCamera(240);
+                playSfx(relay.owner === 'friendly' ? 920 : 180, 0.14, 'triangle', 0.05);
                 playSfx(relay.owner === 'friendly' ? 760 : 210, 0.16, 'triangle', 0.05);
             }
             if (relay.owner && !relay.contested) counts[relay.owner]++;
@@ -1332,13 +1412,17 @@ function createScene() {
         const workers = friendlies.filter(u => u.rtsType === 'worker').length;
         const army = friendlies.length - workers;
         const queued = rtsBuildings.reduce((s, b) => s + (b.team === 'friendly' ? b.queue.length : 0), 0);
-        view.innerHTML = `<div class="rts-sel-header"><span class="rts-sel-title">COLONY OVERVIEW</span><span class="rts-sel-meta">${workers} Workers · ${army} Combat · ${queued} Queued</span></div>
-            <div class="rts-overview-tips">
-                <div><strong>Left-Drag:</strong> Box-select units</div>
+        const tips = coarsePointer.matches
+            ? `<div><strong>Tap:</strong> Select / Order</div>
+                <div><strong>Drag:</strong> Pan camera</div>
+                <div><strong>Long-press-drag:</strong> Box-select</div>
+                <div><strong>Pinch:</strong> Zoom · Goal: Relays or Hub</div>`
+            : `<div><strong>Left-Drag:</strong> Box-select units</div>
                 <div><strong>Right-Click:</strong> Move / Mine / Attack</div>
                 <div><strong>Q / E / R:</strong> Attack-Move / Hold / Army</div>
-                <div><strong>Goal:</strong> Capture 2+ Relays or destroy Enemy Hub</div>
-            </div>`;
+                <div><strong>Goal:</strong> Capture 2+ Relays or destroy Enemy Hub</div>`;
+        view.innerHTML = `<div class="rts-sel-header"><span class="rts-sel-title">COLONY OVERVIEW</span><span class="rts-sel-meta">${workers} Workers · ${army} Combat · ${queued} Queued</span></div>
+            <div class="rts-overview-tips">${tips}</div>`;
     }
 
     function updateRTSHud() {
@@ -1364,6 +1448,12 @@ function createScene() {
         if (idleCountEl) idleCountEl.textContent = idleWorkers.length;
         if (idleBtn) idleBtn.classList.toggle('has-idle', idleWorkers.length > 0);
         if (armyEl) armyEl.textContent = friendlies.filter(u => u.rtsType !== 'worker').length;
+        updateRTSDiffBadge();
+        const mobSel = document.getElementById('rts-mob-sel');
+        if (mobSel) {
+            mobSel.textContent = String(rtsSelected.size);
+            mobSel.classList.toggle('has-sel', rtsSelected.size > 0);
+        }
 
         const fs = Math.max(0, Math.ceil(rtsTickets.friendly));
         const es = Math.max(0, Math.ceil(rtsTickets.enemy));
@@ -1581,8 +1671,30 @@ function createScene() {
         const title = document.getElementById('rts-gameover-title');
         const sub = document.getElementById('rts-gameover-sub');
         const statsEl = document.getElementById('rts-gameover-stats');
-        if (title) title.textContent = victory ? 'VICTORY' : 'DEFEAT';
-        if (sub) sub.textContent = reason;
+        const nextBtn = document.getElementById('rts-next-mission-btn');
+        if (victory && rtsCampaignActive && rtsCampaignMission) {
+            markRTSCampaignDone(rtsCampaignMission.id, rtsCampaignDone);
+            refreshRTSCampaignMenu();
+        }
+        const hasNext = victory && rtsCampaignActive && rtsCampaignIndex < RTS_CAMPAIGN.length - 1;
+        if (nextBtn) nextBtn.classList.toggle('hidden', !hasNext);
+        const kicker = document.getElementById('rts-gameover-kicker');
+        const gradeEl = document.getElementById('rts-gameover-grade');
+        if (kicker) {
+            kicker.textContent = rtsCampaignActive
+                ? (victory ? (hasNext ? 'OPERATION CLEARED' : 'CAMPAIGN COMPLETE') : 'OPERATION FAILED')
+                : (victory ? 'SKIRMISH VICTORY' : 'SKIRMISH DEFEAT');
+        }
+        if (title) {
+            title.textContent = victory
+                ? (rtsCampaignActive ? (hasNext ? 'MISSION COMPLETE' : 'COLONY CERTIFIED') : 'VICTORY')
+                : 'DEFEAT';
+        }
+        if (gradeEl) gradeEl.textContent = rtsVictoryGrade(victory);
+        if (sub) {
+            const missionBit = rtsCampaignMission ? `${rtsCampaignMission.title} · ` : '';
+            sub.textContent = `${missionBit}${reason} · Bot difficulty ${rtsDifficulty}`;
+        }
         if (card) card.classList.toggle('defeat', !victory);
         const mins = Math.floor(rtsTime / 60);
         const secs = String(Math.floor(rtsTime % 60)).padStart(2, '0');
@@ -1591,10 +1703,18 @@ function createScene() {
                 <div class="rts-go-stat">MATCH TIME<strong>${mins}:${secs}</strong></div>
                 <div class="rts-go-stat">MINERALS MINED<strong>${rtsMineralsMined} ◆</strong></div>
                 <div class="rts-go-stat">UNITS TRAINED<strong>${rtsUnitsTrained}</strong></div>
-                <div class="rts-go-stat">HOSTILES DEFEATED<strong>${rtsKills}</strong></div>`;
+                <div class="rts-go-stat">HOSTILES DEFEATED<strong>${rtsKills}</strong></div>
+                <div class="rts-go-stat">BOT DIFFICULTY<strong>${rtsDifficulty} / 9</strong></div>
+                <div class="rts-go-stat">CONTROL LEFT<strong>${Math.max(0, Math.ceil(rtsTickets.friendly))} / ${Math.max(0, Math.ceil(rtsTickets.enemy))}</strong></div>`;
         }
+        flashRTSFx(victory ? 'victory' : 'warn');
+        shakeRTSCamera(victory ? 420 : 520);
         modal?.classList.remove('hidden');
         playSfx(victory ? 880 : 160, 0.28, 'triangle', 0.07);
+        if (victory) {
+            window.setTimeout(() => playSfx(1180, 0.18, 'sine', 0.05), 120);
+            window.setTimeout(() => playSfx(1480, 0.22, 'triangle', 0.045), 240);
+        }
     }
 
     function updateRTS(dt) {
@@ -1676,25 +1796,36 @@ function createScene() {
             }
         }
 
-        // Enemy wave spawner (produces from surviving enemy Barracks, or fallback Hub)
+        // Enemy wave spawner (scaled by bot difficulty + optional campaign multipliers)
         rtsEnemyClock -= dt;
         if (rtsEnemyClock <= 0) {
-            rtsEnemyClock = Math.max(18, 34 - rtsWave * 2);
+            const prof = rtsDiffProfile || rtsDifficultyProfile(rtsDifficulty);
+            const missionWaveMult = rtsCampaignMission?.waveSizeMult ?? 1;
+            rtsEnemyClock = Math.max(prof.waveIntervalMin, prof.waveIntervalBase - rtsWave * (1.4 + prof.level * 0.15));
             rtsWave++;
             const raid = rtsRelays.filter(relay => relay.owner !== 'enemy');
             rtsRaidTarget = raid.length ? raid[(rtsWave - 1) % raid.length].mesh.position : colony.root.position;
             const enemyRax = rtsBuildings.find(b => b.team === 'enemy' && b.kind === 'barracks' && b.buildProgress >= 1);
             const spawnOrigin = (enemyRax || enemyHub).root.position;
-            const maxWave = enemyRax ? Math.min(6 + rtsWave * 2, 18) : Math.min(3 + rtsWave, 8);
+            const baseCap = enemyRax ? Math.min(6 + rtsWave * 2, 18) : Math.min(3 + rtsWave, 8);
+            const scaled = Math.round(baseCap * prof.waveSizeMult * missionWaveMult);
+            const maxWave = Math.max(prof.softBot ? 0 : 1, Math.min(prof.maxWaveUnits + rtsWave, scaled));
             const count = Math.max(0, Math.min(maxWave, 42 - enemies.length));
             for (let i = 0; i < count; i++) {
-                const uType = i % 5 === 0 ? 'heavy' : i % 3 === 0 ? 'scout' : 'marine';
+                const uType = (prof.level >= 6 && i % 4 === 0) ? 'heavy'
+                    : (i % 5 === 0 && prof.level >= 3) ? 'heavy'
+                        : i % 3 === 0 ? 'scout' : 'marine';
                 const bot = createBot('enemy', [spawnOrigin.x + (i % 5 - 2) * 2.5, 0, spawnOrigin.z - 6 - Math.floor(i / 5) * 2.5], false, false, uType);
                 enemies.push(bot);
             }
             if (count > 0) {
-                showRTSAlert(`HOSTILE WAVE ${rtsWave} INCOMING (${count} UNITS)`, true);
+                showRTSAlert(`HOSTILE WAVE ${rtsWave} INCOMING (${count} UNITS · D${prof.level})`, true);
                 pushRTSAlertPoint(spawnOrigin, 'enemy');
+                flashRTSFx('warn');
+                shakeRTSCamera(280);
+                playSfx(140, 0.2, 'sawtooth', 0.045);
+            } else if (prof.softBot) {
+                rtsEnemyClock = Math.max(rtsEnemyClock, 40);
             }
         }
 
@@ -1952,8 +2083,10 @@ function createScene() {
         vaultHintEl.classList.toggle('hidden', !visible);
     }
     const campaignStatus = document.getElementById('campaign-status');
+    const campaignTitleEl = document.getElementById('campaign-title');
     const campaignBriefingEl = document.getElementById('campaign-briefing');
     const campaignObjectiveEl = document.getElementById('campaign-objective');
+    const coarsePointer = matchMedia('(pointer: coarse)');
 
     function beginCampaignMission(index) {
         campaignMission = index;
@@ -2062,17 +2195,190 @@ function createScene() {
         spawnEnemyWave(campaignKillsLeft, wave.wildlife, wave.spawns);
     }
 
+    function setRTSConsoleCollapsed(collapsed) {
+        rtsConsoleCollapsed = collapsed;
+        document.body.classList.toggle('rts-console-collapsed', collapsed);
+        const btn = document.getElementById('rts-mob-console');
+        if (btn) btn.setAttribute('aria-pressed', String(!collapsed));
+    }
+
+    function syncRTSMobileChrome(active) {
+        const bar = document.getElementById('rts-mobile-bar');
+        bar?.classList.toggle('hidden', !active);
+        if (!active) setRTSConsoleCollapsed(false);
+        else if (coarsePointer.matches || window.matchMedia('(max-width: 720px)').matches) {
+            setRTSConsoleCollapsed(false);
+        }
+    }
+
+    function beginRTSMatch(options = {}) {
+        const mission = options.mission || null;
+        rtsCampaignMission = mission;
+        rtsDiffProfile = rtsDifficultyProfile(rtsDifficulty);
+        const prof = rtsDiffProfile;
+        const mapId = mission?.map || 'cyber_courtyard';
+        loadMap(mapId, [], true);
+
+        const touchHints = coarsePointer.matches
+            ? 'Tap units to select · Tap ground/enemy to order · Drag pan · Long-press-drag box-select · Pinch zoom'
+            : 'Left-drag to box-select · Right-click ground, crystals, or enemies.';
+        rtsHint.textContent = touchHints;
+        camera.fov = 0.95;
+        const [rx, ry, rz] = currentMap.playerSpawn;
+        rallyPoint.set(rx, ry, rz);
+        rallyMarker.position.set(rx, ry + 0.15, rz);
+
+        rtsMinerals = Math.max(50, (mission?.playerMineralsBonus != null
+            ? prof.playerMinerals + mission.playerMineralsBonus
+            : prof.playerMinerals));
+        rtsSupplyCap = 28;
+        rtsIncomeTimer = 0;
+        rtsGameOver = false;
+        rtsTime = 0;
+        rtsMineralsMined = 0;
+        rtsUnitsTrained = 0;
+        rtsKills = 0;
+        rtsLastAttackAlert = -99;
+        rtsIdleWorkerIdx = 0;
+        setRTSTab('orders');
+        setRTSAttackPending(false);
+        rtsBuildMode = null;
+        rtsBuildGhost.hide();
+        document.getElementById('rts-cancel-build')?.classList.add('hidden');
+        document.getElementById('rts-next-mission-btn')?.classList.add('hidden');
+        addRTSMinerals();
+        setupRTSTerritory();
+        rtsTickets.friendly = mission?.ticketsFriendly ?? prof.playerTickets;
+        rtsTickets.enemy = mission?.ticketsEnemy ?? prof.enemyTickets;
+        rtsNavigation = createRTSNavigation(currentMap.halfBound - 1,
+            solidBlocks.filter(block => block.minY < 2.4 && block.maxY > .45), BOT_RADIUS + .35);
+
+        const hb = Math.min(50, Math.max(30, (currentMap.halfBound || 50) - 6));
+        const south = -Math.round(hb * 0.78);
+        const north = Math.round(hb * 0.78);
+        const midN = Math.round(hb * 0.52);
+        const midS = -Math.round(hb * 0.52);
+
+        createRTSBuilding('command', 0, south, 'friendly', true);
+        createRTSBuilding('barracks', -13, south + 5, 'friendly', true);
+        createRTSBuilding('depot', 13, south + 5, 'friendly', true);
+
+        createRTSBuilding('command', 0, north, 'enemy', true);
+        const enemyRaxCount = mission?.enemyBarracks ?? prof.enemyBarracks;
+        if (enemyRaxCount > 0) createRTSBuilding('barracks', -13, north - 4, 'enemy', true);
+        const turretCount = mission?.enemyTurrets ?? prof.enemyTurrets;
+        const turretSpots = [[-14, midN], [14, midN], [-20, north - 8], [20, north - 8]];
+        for (let i = 0; i < turretCount && i < turretSpots.length; i++) {
+            createRTSBuilding('turret', turretSpots[i][0], turretSpots[i][1], 'enemy', true);
+        }
+
+        rtsEnemyClock = Math.max(8, prof.waveStartDelay + (mission?.waveStartDelayBonus || 0));
+        rtsWave = 0;
+        rtsTech.clear();
+        rtsResearch = null;
+        rtsCameraTarget.set(0, 0, south + 1);
+        rtsCameraZoom = coarsePointer.matches ? 48 : 43;
+
+        const workerCount = Math.max(1, prof.playerStartWorkers);
+        const workerOffsets = [[-8, south - 2], [-4, south - 5], [8, south - 2], [0, south - 7], [-12, south]];
+        for (let i = 0; i < workerCount; i++) {
+            const [wx, wz] = workerOffsets[i % workerOffsets.length];
+            const worker = createBot('friendly', [wx, 0, wz], false, false, 'worker');
+            friendlies.push(worker);
+            assignWorkerToMineral(worker, rtsMineralPatches[i % 4]);
+        }
+
+        const marineCount = Math.max(0, prof.playerStartMarines + (mission?.playerMarinesBonus || 0));
+        for (let i = 0; i < marineCount; i++) {
+            const marine = createBot('friendly', [-6 + (i % 5) * 4, 0, midS - Math.floor(i / 5) * 3], false, false, 'marine');
+            marine.rtsOrder = 'idle';
+            friendlies.push(marine);
+        }
+
+        const eWorkers = mission?.enemyWorkers ?? prof.enemyStartWorkers;
+        for (let i = 0; i < eWorkers; i++) {
+            const ew = createBot('enemy', [-6 + i * 6, 0, north + 4], false, false, 'worker');
+            enemies.push(ew);
+            assignWorkerToMineral(ew, rtsMineralPatches[8 + (i % 2)]);
+        }
+        const eMarines = mission?.enemyMarines ?? prof.enemyStartMarines;
+        for (let i = 0; i < eMarines; i++) {
+            const ex = -10 + (i % 5) * 5;
+            const ez = midN - 7 + Math.floor(i / 5) * 3;
+            enemies.push(createBot('enemy', [ex, 0, ez], false, false, 'marine'));
+        }
+        const eHeavies = mission?.enemyHeavies ?? prof.enemyStartHeavies;
+        for (let i = 0; i < eHeavies; i++) {
+            enemies.push(createBot('enemy', [-8 + i * 5, 0, midN], false, false, 'heavy'));
+        }
+
+        camera.position.set(rtsCameraTarget.x, rtsCameraZoom, rtsCameraTarget.z - rtsCameraZoom * .64);
+        camera.setTarget(rtsCameraTarget);
+        renderRTSMinimap();
+        updateRTSHud();
+
+        updateRTSDiffBadge();
+        rtsLastKillToastAt = 0;
+        if (mission) {
+            campaignStatus.classList.remove('hidden');
+            if (campaignTitleEl) campaignTitleEl.textContent = `RTS CAMPAIGN · ${mission.title}`;
+            campaignBriefingEl.textContent = mission.briefing;
+            campaignObjectiveEl.textContent = `${mission.objective} · Bot difficulty ${prof.level}`;
+            showRTSAlert(`${mission.title} · DIFF ${prof.level} · ${prof.label.split('·')[0].trim()}`);
+            flashRTSFx('victory');
+            playSfx(760, 0.16, 'triangle', 0.05);
+        } else {
+            campaignStatus.classList.add('hidden');
+            showRTSAlert(`COLONY ONLINE · DIFF ${prof.level} · Harvest, hold 2 Relays, or destroy Enemy Hub`);
+            flashRTSFx();
+            playSfx(680, 0.12, 'triangle', 0.04);
+        }
+    }
+
+    function openRTSBriefing(missionIndex) {
+        const mission = RTS_CAMPAIGN[missionIndex];
+        if (!mission) return;
+        rtsPendingBrief = missionIndex;
+        const mapName = (MAPS[mission.map] || {}).name || mission.map;
+        const panel = document.getElementById('rts-briefing');
+        document.getElementById('rts-briefing-kicker').textContent =
+            `LUCKYSTARSHIP 420 · RTS OP ${mission.num}/${RTS_CAMPAIGN.length}`;
+        document.getElementById('rts-briefing-title').textContent = mission.title.replace(/^\d+ · /, '');
+        document.getElementById('rts-briefing-body').textContent = mission.briefing;
+        document.getElementById('rts-briefing-objective').textContent = mission.objective;
+        document.getElementById('rts-briefing-diff').textContent = `DIFF ${rtsDifficulty} · ${RTS_DIFF_LABELS[rtsDifficulty]?.split('·')[0].trim() || ''}`;
+        document.getElementById('rts-briefing-map').textContent = mapName;
+        panel?.classList.remove('hidden');
+        playSfx(520, 0.1, 'sine', 0.035);
+    }
+
+    function closeRTSBriefing() {
+        document.getElementById('rts-briefing')?.classList.add('hidden');
+        rtsPendingBrief = null;
+    }
+
     function startMode(newMode, startMission = 0) {
         if (campaignAdvanceTimer) window.clearTimeout(campaignAdvanceTimer);
         campaignAdvanceTimer = null;
         const isCampaign = newMode === 'campaign';
+        const isRTSCampaign = newMode === 'rts-campaign';
+        const isRTS = newMode === 'rts' || isRTSCampaign;
         campaignActive = isCampaign;
-        loadMap(newMode === 'rts' ? 'cyber_courtyard' : selectedMapId, [], newMode === 'rts');
+        rtsCampaignActive = isRTSCampaign;
+        if (!isRTSCampaign) {
+            rtsCampaignMission = null;
+            rtsCampaignIndex = 0;
+        } else {
+            rtsCampaignIndex = Math.max(0, Math.min(RTS_CAMPAIGN.length - 1, startMission));
+            rtsCampaignMission = RTS_CAMPAIGN[rtsCampaignIndex];
+        }
+
+        if (!isRTS) loadMap(selectedMapId, [], false);
         clearHeldInput();
         comms.reset();
         if (audioCtx?.state === 'suspended') audioCtx.resume().catch(() => {});
-        mode = isCampaign ? 'player' : newMode;
-        document.body.classList.toggle('mode-rts', newMode === 'rts');
+        mode = isCampaign ? 'player' : (isRTS ? 'rts' : newMode);
+        document.body.classList.toggle('mode-rts', isRTS);
         weaponView.setVisible(mode === 'player');
         player.fireTimer = 0;
         scrap = 0;
@@ -2087,10 +2393,11 @@ function createScene() {
         player.score = 0;
         respawnPlayer();
 
-        document.getElementById('mode-label').textContent = `MODE: ${newMode.toUpperCase()}`;
-        rtsPanel.classList.toggle('hidden', newMode !== 'rts');
-        rtsMapPanel.classList.toggle('hidden', newMode !== 'rts');
-        rtsOverlayCanvas.classList.toggle('hidden', newMode !== 'rts');
+        document.getElementById('mode-label').textContent = `MODE: ${isRTSCampaign ? 'RTS CAMPAIGN' : newMode.toUpperCase()}`;
+        rtsPanel.classList.toggle('hidden', !isRTS);
+        rtsMapPanel.classList.toggle('hidden', !isRTS);
+        rtsOverlayCanvas.classList.toggle('hidden', !isRTS);
+        syncRTSMobileChrome(isRTS);
         livesBox.classList.toggle('hidden', newMode !== 'autobattler');
         mobileControls.classList.toggle('active', isCampaign || newMode === 'player');
         crosshair.classList.toggle('hidden', mode !== 'player');
@@ -2099,7 +2406,7 @@ function createScene() {
         camera.rotation.z = 0;
         setVaultHint(false);
         rallyMarker.isVisible = false;
-        campaignStatus.classList.toggle('hidden', !isCampaign);
+        campaignStatus.classList.toggle('hidden', !isCampaign && !isRTSCampaign);
 
         if (isCampaign) {
             campaignStartMission = startMission;
@@ -2127,86 +2434,83 @@ function createScene() {
             hero.lives = 3;
             friendlies.push(hero);
             spawnEnemyWave(5);
-        } else if (newMode === 'rts') {
-            rtsHint.textContent = 'Left-drag to box-select · Right-click ground, crystals, or enemies.';
-            camera.fov = 0.95;
-            const [rx, ry, rz] = currentMap.playerSpawn;
-            rallyPoint.set(rx, ry, rz);
-            rallyMarker.position.set(rx, ry + 0.15, rz);
-            rtsMinerals = 300;
-            rtsSupplyCap = 28;
-            rtsIncomeTimer = 0;
-            rtsGameOver = false;
-            rtsTime = 0;
-            rtsMineralsMined = 0;
-            rtsUnitsTrained = 0;
-            rtsKills = 0;
-            rtsLastAttackAlert = -99;
-            rtsIdleWorkerIdx = 0;
-            setRTSTab('orders');
-            setRTSAttackPending(false);
-            rtsBuildMode = null;
-            rtsBuildGhost.hide();
-            document.getElementById('rts-cancel-build').classList.add('hidden');
-            addRTSMinerals();
-            setupRTSTerritory();
-            rtsNavigation = createRTSNavigation(currentMap.halfBound - 1,
-                solidBlocks.filter(block => block.minY < 2.4 && block.maxY > .45), BOT_RADIUS + .35);
-
-            // Player Starting Base (prebuilt)
-            createRTSBuilding('command', 0, -40, 'friendly', true);
-            createRTSBuilding('barracks', -13, -35, 'friendly', true);
-            createRTSBuilding('depot', 13, -35, 'friendly', true);
-
-            // Enemy Starting Base (prebuilt)
-            createRTSBuilding('command', 0, 42, 'enemy', true);
-            createRTSBuilding('barracks', -13, 38, 'enemy', true);
-            createRTSBuilding('turret', -14, 27, 'enemy', true);
-            createRTSBuilding('turret', 14, 27, 'enemy', true);
-
-            rtsEnemyClock = 35;
-            rtsWave = 0;
-            rtsTech.clear();
-            rtsResearch = null;
-            rtsCameraTarget.set(0, 0, -39);
-            rtsCameraZoom = 43;
-
-            // 3 Friendly Workers actively harvesting south mineral line
-            const workerOffsets = [[-8, -42], [-4, -45], [8, -42]];
-            workerOffsets.forEach(([wx, wz], idx) => {
-                const worker = createBot('friendly', [wx, 0, wz], false, false, 'worker');
-                friendlies.push(worker);
-                assignWorkerToMineral(worker, rtsMineralPatches[idx % 4]);
-            });
-
-            // 4 Friendly Marines in front of base
-            for (let i = 0; i < 4; i++) {
-                const marine = createBot('friendly', [-6 + i * 4, 0, -28], false, false, 'marine');
-                marine.rtsOrder = 'idle';
-                friendlies.push(marine);
+        } else if (isRTS) {
+            if (isRTSCampaign) {
+                // Keep HUD ready but pause behind briefing until DEPLOY.
+                beginRTSMatch({ mission: RTS_CAMPAIGN[rtsCampaignIndex] });
+                rtsGameOver = true; // freeze AI until deploy
+                openRTSBriefing(rtsCampaignIndex);
+            } else {
+                beginRTSMatch({ mission: null });
             }
-
-            // 3 Enemy Workers + 4 Forward Guard Marines on ground level (y=0)
-            for (let i = 0; i < 3; i++) {
-                const ew = createBot('enemy', [-6 + i * 6, 0, 46], false, false, 'worker');
-                enemies.push(ew);
-                assignWorkerToMineral(ew, rtsMineralPatches[8 + (i % 2)]);
-            }
-            for (const [ex, ez] of [[-10, 20], [-3, 22], [3, 22], [10, 20]]) {
-                enemies.push(createBot('enemy', [ex, 0, ez], false, false, 'marine'));
-            }
-
-            camera.position.set(rtsCameraTarget.x, rtsCameraZoom, rtsCameraTarget.z - rtsCameraZoom * .64);
-            camera.setTarget(rtsCameraTarget);
-            renderRTSMinimap();
-            updateRTSHud();
-            showRTSAlert('COLONY ONLINE · Harvest crystals, hold 2 Relays, or destroy the Enemy Hub');
         }
     }
 
     document.querySelectorAll('.mode-btn').forEach(btn => {
-        btn.addEventListener('click', () => startMode(btn.dataset.mode));
+        btn.addEventListener('click', () => {
+            if (btn.dataset.mode === 'rts-campaign') startMode('rts-campaign', 0);
+            else startMode(btn.dataset.mode);
+        });
     });
+
+    function syncRTSDiffUI() {
+        const slider = document.getElementById('rts-diff-slider');
+        const valueEl = document.getElementById('rts-diff-value');
+        const labelEl = document.getElementById('rts-diff-label');
+        if (slider) {
+            slider.value = String(rtsDifficulty);
+            slider.setAttribute('aria-valuenow', String(rtsDifficulty));
+        }
+        if (valueEl) valueEl.textContent = String(rtsDifficulty);
+        if (labelEl) labelEl.textContent = RTS_DIFF_LABELS[rtsDifficulty] || '';
+    }
+    function setRTSDifficulty(level) {
+        rtsDifficulty = saveRTSDifficulty(level);
+        rtsDiffProfile = rtsDifficultyProfile(rtsDifficulty);
+        syncRTSDiffUI();
+        updateRTSDiffBadge();
+    }
+    document.getElementById('rts-diff-slider')?.addEventListener('input', (e) => {
+        setRTSDifficulty(clampRTSDifficulty(e.target.value));
+    });
+    syncRTSDiffUI();
+
+    function rtsCampaignButtonLabel(mission) {
+        const done = rtsCampaignDone.has(mission.id);
+        const mapName = (MAPS[mission.map] || CAMPAIGN_MAPS[mission.map] || {}).name || mission.map;
+        return `<span class="campaign-mission-name">${done ? '✓ ' : ''}${mission.title}</span><span class="campaign-mission-brief">${mission.objective}</span><span class="campaign-mission-count">${mapName} · bot diff uses slider${done ? ' · COMPLETE' : ''}</span>`;
+    }
+    function refreshRTSCampaignMenu() {
+        const sel = document.getElementById('rts-campaign-selector');
+        const head = document.getElementById('rts-campaign-heading');
+        if (!sel) return;
+        const btns = sel.querySelectorAll('button.rts-campaign-mission-btn');
+        RTS_CAMPAIGN.forEach((mission, index) => {
+            const btn = btns[index];
+            if (!btn) return;
+            btn.innerHTML = rtsCampaignButtonLabel(mission);
+            btn.classList.toggle('op-complete', rtsCampaignDone.has(mission.id));
+        });
+        if (head) {
+            const done = RTS_CAMPAIGN.filter(m => rtsCampaignDone.has(m.id)).length;
+            head.textContent = `COLONY RTS CAMPAIGN · ${done}/${RTS_CAMPAIGN.length} COMPLETE`;
+        }
+    }
+    const rtsCampaignSelector = document.getElementById('rts-campaign-selector');
+    if (rtsCampaignSelector) {
+        RTS_CAMPAIGN.forEach((mission, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'campaign-mission-btn rts-campaign-mission-btn';
+            button.innerHTML = rtsCampaignButtonLabel(mission);
+            if (rtsCampaignDone.has(mission.id)) button.classList.add('op-complete');
+            button.addEventListener('click', () => {
+                startMode('rts-campaign', index);
+            });
+            rtsCampaignSelector.appendChild(button);
+        });
+        refreshRTSCampaignMenu();
+    }
 
     const campaignMissionSelector = document.getElementById('campaign-mission-selector');
     const campaignOpsSelector = document.getElementById('campaign-ops-selector');
@@ -2260,6 +2564,12 @@ function createScene() {
 
     function exitToMenu() {
         campaignActive = false;
+        rtsCampaignActive = false;
+        rtsCampaignMission = null;
+        closeRTSBriefing();
+        document.getElementById('rts-kill-toast')?.classList.add('hidden');
+        document.getElementById('rts-fx-flash')?.classList.add('hidden');
+        document.body.classList.remove('rts-cam-shake');
         awaitingExtraction = false;
         extractionZone = null;
         extractMarker.isVisible = false;
@@ -2267,11 +2577,14 @@ function createScene() {
         objectiveMarker.isVisible = false;
         hideMissionCard();
         refreshOpsMenu();
+        refreshRTSCampaignMenu();
         if (campaignAdvanceTimer) window.clearTimeout(campaignAdvanceTimer);
         campaignAdvanceTimer = null;
         clearHeldInput();
         mode = 'menu';
         document.body.classList.remove('mode-rts');
+        syncRTSMobileChrome(false);
+        setRTSConsoleCollapsed(false);
         comms.reset();
         weaponView.setVisible(false);
         squadHud.classList.add('hidden');
@@ -2299,7 +2612,24 @@ function createScene() {
     document.getElementById('menu-btn').addEventListener('click', exitToMenu);
     document.getElementById('rts-menu-btn')?.addEventListener('click', exitToMenu);
     document.getElementById('rts-gameover-menu-btn')?.addEventListener('click', exitToMenu);
-    document.getElementById('rts-replay-btn')?.addEventListener('click', () => startMode('rts'));
+    document.getElementById('rts-replay-btn')?.addEventListener('click', () => {
+        if (rtsCampaignActive) startMode('rts-campaign', rtsCampaignIndex);
+        else startMode('rts');
+    });
+    document.getElementById('rts-next-mission-btn')?.addEventListener('click', () => {
+        if (!rtsCampaignActive) return;
+        startMode('rts-campaign', rtsCampaignIndex + 1);
+    });
+    document.getElementById('rts-briefing-go')?.addEventListener('click', () => {
+        const idx = rtsPendingBrief;
+        closeRTSBriefing();
+        if (idx == null) return;
+        rtsGameOver = false;
+        showRTSAlert('DEPLOYED · SECURE THE COLONY', false);
+        flashRTSFx('victory');
+        shakeRTSCamera(200);
+        playSfx(880, 0.16, 'triangle', 0.055);
+    });
 
     const fullscreenButtons = document.querySelectorAll('[data-fullscreen]');
     async function toggleFullscreen() {
@@ -2335,7 +2665,9 @@ function createScene() {
         rtsBuildMode = kind;
         setRTSAttackPending(false);
         document.getElementById('rts-cancel-build').classList.remove('hidden');
-        rtsHint.textContent = `Move cursor to preview ${label}, left-click green ground to build (ESC cancels)`;
+        rtsHint.textContent = coarsePointer.matches
+            ? `Tap green ground to place ${label} (Cancel to abort)`
+            : `Move cursor to preview ${label}, left-click green ground to build (ESC cancels)`;
         updateRTSHud();
     }
 
@@ -2420,23 +2752,41 @@ function createScene() {
         rtsBuildGhost.hide();
         setRTSAttackPending(!rtsAttackPending);
         document.getElementById('rts-cancel-build').classList.toggle('hidden', !rtsAttackPending);
-        rtsHint.textContent = rtsAttackPending ? 'Right-click or left-click destination to Attack-Move' : 'Attack move canceled';
+        document.getElementById('rts-mob-attack')?.setAttribute('aria-pressed', String(rtsAttackPending));
+        document.getElementById('rts-attack-move')?.setAttribute('aria-pressed', String(rtsAttackPending));
+        rtsHint.textContent = rtsAttackPending
+            ? (coarsePointer.matches ? 'Tap destination to Attack-Move' : 'Right-click or left-click destination to Attack-Move')
+            : 'Attack move canceled';
+    }
+
+    function selectRTSArmy() {
+        const army = friendlies.filter(bot => bot.rtsType !== 'worker');
+        selectRTSGroup(army);
+        rtsHint.textContent = army.length ? `Selected ${army.length} combat units` : 'No combat units alive';
     }
 
     document.getElementById('rts-attack-move').addEventListener('click', armRTSAttackMove);
     document.getElementById('rts-hold').addEventListener('click', holdRTSSelection);
-    document.getElementById('rts-select-army').addEventListener('click', () => {
-        const army = friendlies.filter(bot => bot.rtsType !== 'worker');
-        selectRTSGroup(army);
-        rtsHint.textContent = army.length ? `Selected ${army.length} combat units` : 'No combat units alive';
-    });
+    document.getElementById('rts-select-army').addEventListener('click', selectRTSArmy);
     document.getElementById('rts-train-worker').addEventListener('click', () => mode === 'rts' && queueRTSUnit('worker'));
     document.getElementById('rts-train-rifle').addEventListener('click', () => mode === 'rts' && queueRTSUnit('marine'));
     document.getElementById('rts-train-heavy').addEventListener('click', () => mode === 'rts' && queueRTSUnit('heavy'));
     document.getElementById('rts-train-scout').addEventListener('click', () => mode === 'rts' && queueRTSUnit('scout'));
     document.getElementById('rts-cancel-build').addEventListener('click', () => {
         cancelRTSModes();
-        rtsHint.textContent = 'Left-drag to box-select · Right-click to move, mine, or attack.';
+        rtsHint.textContent = coarsePointer.matches
+            ? 'Tap units to select · Tap ground/enemy to order · Drag pan · Long-press-drag box-select'
+            : 'Left-drag to box-select · Right-click to move, mine, or attack.';
+    });
+
+    document.getElementById('rts-mob-army')?.addEventListener('click', () => mode === 'rts' && selectRTSArmy());
+    document.getElementById('rts-mob-attack')?.addEventListener('click', () => mode === 'rts' && armRTSAttackMove());
+    document.getElementById('rts-mob-hold')?.addEventListener('click', () => mode === 'rts' && holdRTSSelection());
+    document.getElementById('rts-mob-stop')?.addEventListener('click', () => mode === 'rts' && stopRTSSelection());
+    document.getElementById('rts-mob-idle')?.addEventListener('click', () => mode === 'rts' && cycleRTSIdleWorker());
+    document.getElementById('rts-mob-console')?.addEventListener('click', () => {
+        if (mode !== 'rts') return;
+        setRTSConsoleCollapsed(!rtsConsoleCollapsed);
     });
 
     // Roguelite Upgrade Shop (10 upgrades)
@@ -2488,7 +2838,6 @@ function createScene() {
     // Input
     const keys = {};
     const touchMove = { x: 0, y: 0 };
-    const coarsePointer = matchMedia('(pointer: coarse)');
     let firing = false;
 
     function lockPointer() {
@@ -2656,8 +3005,9 @@ function createScene() {
         proj.material = projectileMaterials.get(weapon);
         proj.scaling.z = weapon.speed > 100 ? 5 : 2;
         proj.lookAt(origin.add(dir));
-        const dmgMult = mode === 'rts' && ownerTeam === 'friendly' && rtsTech.has('ballistics')
+        let dmgMult = mode === 'rts' && ownerTeam === 'friendly' && rtsTech.has('ballistics')
             ? 1.2 : 1 + autoUpgrade(ownerTeam, 'damage') * 0.15;
+        if (mode === 'rts' && ownerTeam === 'enemy') dmgMult *= (rtsDiffProfile?.enemyDmgMult || 1);
         projectiles.push({ mesh: proj, vel: dir.scale(weapon.speed), weapon, damage: weapon.damage * dmgMult * power, ownerTeam, fromPlayer, life: 2.4, trail: 0 });
     }
 
@@ -2731,7 +3081,8 @@ function createScene() {
 
     function setRTSAttackPending(active) {
         rtsAttackPending = active;
-        document.getElementById('rts-attack-move').setAttribute('aria-pressed', String(active));
+        document.getElementById('rts-attack-move')?.setAttribute('aria-pressed', String(active));
+        document.getElementById('rts-mob-attack')?.setAttribute('aria-pressed', String(active));
     }
 
     function holdRTSSelection() {
@@ -2796,6 +3147,10 @@ function createScene() {
         rtsFeedback.spawnOrderMarker(focus?.position || point, attack ? 'attack' : 'move');
         playSfx(attack ? 440 : 580, 0.05, 'triangle', 0.03);
         rtsHint.textContent = `${focus ? 'Focus fire' : attack ? 'Attack-Move' : 'Move'}: ${selected.length} units`;
+        if (coarsePointer.matches) {
+            const chip = document.getElementById('rts-mob-sel');
+            chip?.classList.add('has-sel');
+        }
         updateRTSHud();
     }
     function pickedRTSUnit(mesh) {
@@ -2806,7 +3161,7 @@ function createScene() {
         }
         return null;
     }
-    function handleRTSPick(clientX, clientY, button, additive = false) {
+    function handleRTSPick(clientX, clientY, button, additive = false, fromTouch = false) {
         const rect = canvas.getBoundingClientRect();
         const pick = scene.pick(clientX - rect.left, clientY - rect.top);
         if (!pick?.hit || !pick.pickedPoint) return;
@@ -2815,6 +3170,7 @@ function createScene() {
         const building = pick.pickedMesh.metadata?.rtsBuilding;
         const mineral = pick.pickedMesh.metadata?.rtsMineral;
         const focus = unit?.team === 'enemy' ? unit.mesh : building?.team === 'enemy' ? building.root : null;
+        const touchCommand = fromTouch || coarsePointer.matches;
 
         if (button === 2) {
             if (rtsBuildMode || rtsAttackPending) {
@@ -2824,6 +3180,12 @@ function createScene() {
                     return;
                 }
             }
+            commandRTSAt(focus?.position || pick.pickedPoint, focus, mineral || null);
+            return;
+        }
+        // Phones have no right-click: with a selection, tap ground/enemy/crystal to issue orders.
+        if (touchCommand && rtsSelected.size > 0 && !rtsBuildMode &&
+            (!unit || unit.team !== 'friendly') && (!building || building.team !== 'friendly')) {
             commandRTSAt(focus?.position || pick.pickedPoint, focus, mineral || null);
             return;
         }
@@ -2856,8 +3218,11 @@ function createScene() {
     }
     canvas.addEventListener('contextmenu', e => { if (mode === 'rts') e.preventDefault(); });
     let rtsTouchGesture = null;
+    let rtsTouchPointers = new Map();
+    let rtsPinch = null;
     let rtsMouseSelection = null;
     let rtsPanDrag = null;
+    let rtsLongPressTimer = null;
     canvas.addEventListener('lostpointercapture', event => {
         if (rtsMouseSelection?.id === event.pointerId) {
             rtsMouseSelection = null;
@@ -2865,6 +3230,8 @@ function createScene() {
         }
         if (rtsPanDrag?.id === event.pointerId) rtsPanDrag = null;
         if (rtsTouchGesture?.id === event.pointerId) rtsTouchGesture = null;
+        rtsTouchPointers.delete(event.pointerId);
+        if (rtsTouchPointers.size < 2) rtsPinch = null;
     });
     const selectionBox = document.getElementById('rts-box-select');
 
@@ -2888,10 +3255,44 @@ function createScene() {
         });
         selectRTSGroup(units, start.additive);
     }
+
+    function clearRTSLongPress() {
+        if (rtsLongPressTimer) {
+            window.clearTimeout(rtsLongPressTimer);
+            rtsLongPressTimer = null;
+        }
+    }
+
+    function applyRTSZoom(zoom) {
+        rtsCameraZoom = Math.max(20, Math.min(76, zoom));
+        camera.position.set(rtsCameraTarget.x, rtsCameraTarget.y + rtsCameraZoom, rtsCameraTarget.z - rtsCameraZoom * .64);
+        camera.setTarget(rtsCameraTarget);
+    }
+
     canvas.addEventListener('pointerdown', e => {
         if (mode !== 'rts' || rtsGameOver) return;
         if (e.pointerType === 'touch') {
-            rtsTouchGesture = { id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, dragged: false };
+            rtsTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (rtsTouchPointers.size === 2) {
+                clearRTSLongPress();
+                const pts = Array.from(rtsTouchPointers.values());
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                rtsPinch = { dist, zoom: rtsCameraZoom };
+                rtsTouchGesture = null;
+                return;
+            }
+            rtsTouchGesture = {
+                id: e.pointerId, x: e.clientX, y: e.clientY,
+                lastX: e.clientX, lastY: e.clientY,
+                dragged: false, boxSelect: false
+            };
+            clearRTSLongPress();
+            rtsLongPressTimer = window.setTimeout(() => {
+                if (!rtsTouchGesture || rtsTouchGesture.id !== e.pointerId || rtsTouchGesture.dragged) return;
+                rtsTouchGesture.boxSelect = true;
+                rtsHint.textContent = 'Box-select: drag to select units';
+                playSfx(520, 0.05, 'triangle', 0.02);
+            }, 380);
             canvas.setPointerCapture(e.pointerId);
             return;
         }
@@ -2906,7 +3307,7 @@ function createScene() {
             rtsMouseSelection = { id: e.pointerId, x: e.clientX, y: e.clientY, additive: e.shiftKey };
             canvas.setPointerCapture(e.pointerId);
         } else {
-            handleRTSPick(e.clientX, e.clientY, e.button, e.shiftKey);
+            handleRTSPick(e.clientX, e.clientY, e.button, e.shiftKey, false);
         }
     });
     canvas.addEventListener('pointermove', e => {
@@ -2917,6 +3318,15 @@ function createScene() {
                 const gx = Math.round(pick.pickedPoint.x / 2) * 2;
                 const gz = Math.round(pick.pickedPoint.z / 2) * 2;
                 rtsBuildGhost.update(rtsBuildMode, gx, gz, isValidRTSPlacement(rtsBuildMode, gx, gz).ok);
+            }
+        }
+        if (e.pointerType === 'touch' && rtsTouchPointers.has(e.pointerId)) {
+            rtsTouchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (rtsPinch && rtsTouchPointers.size >= 2) {
+                const pts = Array.from(rtsTouchPointers.values());
+                const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+                if (rtsPinch.dist > 0) applyRTSZoom(rtsPinch.zoom * (rtsPinch.dist / Math.max(24, dist)));
+                return;
             }
         }
         if (rtsPanDrag?.id === e.pointerId && mode === 'rts') {
@@ -2935,14 +3345,25 @@ function createScene() {
         }
         const gesture = rtsTouchGesture;
         if (mode !== 'rts' || !gesture || gesture.id !== e.pointerId) return;
-        if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) gesture.dragged = true;
+        if (Math.hypot(e.clientX - gesture.x, e.clientY - gesture.y) > 8) {
+            gesture.dragged = true;
+            clearRTSLongPress();
+        }
         if (!gesture.dragged) return;
+        if (gesture.boxSelect) {
+            drawRTSSelectionBox(gesture, e.clientX, e.clientY);
+            return;
+        }
         const scale = rtsCameraZoom / Math.max(200, canvas.clientHeight) * 1.7;
         centerRTSCamera(rtsCameraTarget.x - (e.clientX - gesture.lastX) * scale,
             rtsCameraTarget.z + (e.clientY - gesture.lastY) * scale);
         gesture.lastX = e.clientX; gesture.lastY = e.clientY;
     });
     canvas.addEventListener('pointerup', e => {
+        if (e.pointerType === 'touch') {
+            rtsTouchPointers.delete(e.pointerId);
+            if (rtsTouchPointers.size < 2) rtsPinch = null;
+        }
         if (rtsPanDrag?.id === e.pointerId) { rtsPanDrag = null; return; }
         const selection = rtsMouseSelection;
         if (selection?.id === e.pointerId) {
@@ -2950,20 +3371,33 @@ function createScene() {
             selectionBox.hidden = true;
             if (mode !== 'rts' || rtsGameOver) return;
             if (selection.dragged) finishRTSSelection(selection, e.clientX, e.clientY);
-            else handleRTSPick(e.clientX, e.clientY, 0, selection.additive);
+            else handleRTSPick(e.clientX, e.clientY, 0, selection.additive, false);
             return;
         }
         const gesture = rtsTouchGesture;
         if (mode !== 'rts' || !gesture || gesture.id !== e.pointerId) return;
-        if (!gesture.dragged) handleRTSPick(e.clientX, e.clientY, 0, false);
+        clearRTSLongPress();
+        selectionBox.hidden = true;
+        if (gesture.boxSelect && gesture.dragged) {
+            finishRTSSelection({ x: gesture.x, y: gesture.y, additive: false }, e.clientX, e.clientY);
+        } else if (!gesture.dragged) {
+            handleRTSPick(e.clientX, e.clientY, 0, false, true);
+        }
         rtsTouchGesture = null;
+    });
+    canvas.addEventListener('pointercancel', e => {
+        if (e.pointerType === 'touch') {
+            rtsTouchPointers.delete(e.pointerId);
+            if (rtsTouchPointers.size < 2) rtsPinch = null;
+        }
+        clearRTSLongPress();
+        if (rtsTouchGesture?.id === e.pointerId) rtsTouchGesture = null;
+        selectionBox.hidden = true;
     });
     window.addEventListener('wheel', e => {
         if (mode !== 'rts') return;
         e.preventDefault();
-        rtsCameraZoom = Math.max(20, Math.min(76, rtsCameraZoom + Math.sign(e.deltaY) * 3));
-        camera.position.set(rtsCameraTarget.x, rtsCameraTarget.y + rtsCameraZoom, rtsCameraTarget.z - rtsCameraZoom * .64);
-        camera.setTarget(rtsCameraTarget);
+        applyRTSZoom(rtsCameraZoom + Math.sign(e.deltaY) * 3);
     }, { passive: false });
 
     function handleEnemyDeath(enemy, playerKill = false) {
@@ -2983,6 +3417,12 @@ function createScene() {
         if (mode === 'rts') {
             rtsKills++;
             spawnFlash(enemy.mesh.position, new BABYLON.Color3(1, 0.45, 0.14), 2.2, 0.35);
+            if (rtsKills > 0 && rtsKills % 10 === 0 && rtsTime - rtsLastKillToastAt > 1.2) {
+                rtsLastKillToastAt = rtsTime;
+                const lines = ['CLEAN SWEEP', 'COLONY FIREPOWER', 'HOSTILES BROKEN', 'KEEP PUSHING'];
+                showRTSKillToast(`${rtsKills} KILLS · ${lines[(rtsKills / 10 - 1) % lines.length]}`);
+                playSfx(1020, 0.12, 'triangle', 0.05);
+            }
             const index = enemies.indexOf(enemy);
             if (index >= 0) enemies.splice(index, 1);
             enemy.mesh.dispose();
