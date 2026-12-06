@@ -98,15 +98,19 @@ server.prompt(
       "2. Infer relevant asset categories only: characters, rigs/animations, environments, props, materials/textures, UI, audio/music/SFX, VFX, fonts and tools.",
       "3. Ask one concise conversational question only when a consequential requirement is missing. Avoid generic forms and irrelevant questions.",
       "4. Default to REVIEW AND APPROVE. Offer autonomous selection only as an explicit alternative; never silently choose on the developer's behalf.",
-      "5. Search with search_assets. Inspect serious candidates with get_asset, get_asset_manifest and get_attribution. Verify style, role, engine/platform, file size, dependencies, source and exact licence.\n      "6. When the shortlist is ready, create a persistent approval link with create_asset_selection_session. Give the returned reviewUrl to the developer and retain the returned session.id.\n      "7. Check get_asset_selection_session(sessionId) until the developer has reviewed it. Integrate only approved_asset_ids when status is approved. Do not proceed while status is pending, rejected or expired.\n      "8. If the persistent service is not configured, fall back to approval in chat; never fabricate a session link."",
+      "5. Search with search_assets. Inspect serious candidates with get_asset, get_asset_manifest and get_attribution. Verify style, role, engine/platform, file size, dependencies, source and exact licence.",
+      "6. Present a small, useful shortlist with stable asset IDs, previews where available, source, licence, compatibility and trade-offs. A shortlist is not approval.",
+      "7. Create a persistent review session with create_asset_selection_session. Send its reviewUrl to the developer and retain its session.id.",
+      "8. Check get_asset_selection_session(sessionId). Integrate only approved_asset_ids when status is approved. Do not proceed while status is pending, rejected or expired.",
+      "9. If the persistent service is not configured, fall back to approval in chat; never fabricate a session link.",
       "6. Present a small, useful shortlist with stable asset IDs, previews where available, source, licence, compatibility and trade-offs. A shortlist is not approval.",
       "7. In review mode, integrate only IDs the developer explicitly approves. In autonomous mode, stay within the authority the developer explicitly granted and report the IDs selected.",
       "",
       "SELECTION LINK",
       catalogueUrl
-        ? "The catalogue URL is: " + catalogueUrl + ". You may give the developer a shortlist link by appending #review=asset-id,asset-id to the catalogue URL (strip any existing fragment first). The developer can adjust the shortlist and click Approve selection. Ask them to return the resulting #approved=asset-id,asset-id link. Parse the IDs and re-check every one through MCP before integration."
-        : "If a deployed catalogue URL is known from project configuration, create a shortlist link by appending #review=asset-id,asset-id. Otherwise collect approval in chat; never invent a URL.",
-      "The hash link is browser-side, user-editable and not authenticated. Treat it as the developer's stated approval intent, not a tamper-proof audit record. Validate every ID against the live catalogue.",
+        ? "Use the configured catalogue URL to generate persistent review sessions through create_asset_selection_session. Do not construct a token or session URL yourself."
+        : "Use GIVEGIGS_ASSET_HUB_CATALOGUE_URL from the MCP environment. If no deployed catalogue URL or API credentials are configured, collect approval in chat and report that persistent sessions are unavailable.",
+      "The review link contains a one-time session access token in its URL fragment. Do not log or repeat that token except when delivering the review link to the developer. The agent should retain only the returned session ID for status polling.",
       "",
       "IMPLEMENTATION",
       "After approval or explicit autonomous authorisation, retrieve only the necessary files through get_asset_download, preserve dependencies and attribution, integrate into the existing project, and run relevant checks. Do not modify unrelated project areas.",
