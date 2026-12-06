@@ -75,6 +75,8 @@ jobs:
         run: python asset-hub/scripts/import_polyhaven.py --limit 50 --max-imports 8 --apply
       - name: Import the checksum-pinned Kenney Tiny Town 2D subset
         run: python asset-hub/scripts/collect_assets.py --source kenney-tiny-town --apply
+      - name: Import the checksum-pinned Kenney 1-Bit 2D subset
+        run: python asset-hub/scripts/collect_assets.py --source kenney-1-bit-pack --apply
       - name: Commit starter asset and catalogue
         run: |
           git config user.name "github-actions[bot]"
