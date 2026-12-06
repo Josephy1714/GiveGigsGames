@@ -57,7 +57,7 @@ In review-and-approve mode:
 - Record the approved asset IDs and relevant constraints in the project/work session before implementation.
 - Approval covers the listed assets and stated use only; it is not blanket approval for unrelated assets or future work.
 
-The catalogue currently supports a lightweight browser-side link handoff: an agent can construct a shortlist URL using the site URL plus #review=asset-id,asset-id. The developer can inspect the preselected candidates, adjust the selection, click Approve selection, and send the resulting #approved=asset-id,asset-id URL back to the agent. The agent must then verify those IDs through MCP. This is not a persistent or authenticated backend: do not claim server-side sessions, user identity, tamper-proof approval, cloud sync or durable audit history. If the site is not deployed or the link flow is unavailable, show the shortlist in chat and collect approval there.
+The persistent approval service creates a project-specific session with a unique, high-entropy review link. The developer opens the link, inspects the proposed assets, adjusts the selected subset, and approves or rejects the shortlist. The connected agent checks the session status using its session ID and may integrate only the returned approved asset IDs. Sessions expire; pending, rejected or expired sessions are not permission to proceed. The review token is stored only as a hash in the database. If the service is not configured or deployed, collect approval in chat and clearly state that persistent review links are unavailable.
 
 ## Autonomous mode
 
