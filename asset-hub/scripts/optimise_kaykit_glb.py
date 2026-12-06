@@ -144,7 +144,12 @@ def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) ->
         check_stage(webp, f"WebP-{resolution}")
         run_checked(["gltf-transform", "quantize", str(webp), str(output)])
         check_stage(output, f"quantize-{resolution}")
-        run_checked(["gltf-transform", "validate", str(output)])
+        meshopted = workdir / f"meshopt-{resolution}.glb"
+        run_checked(["gltf-transform", "meshopt", str(output), str(meshopted), "--level", "high"])
+        check_stage(meshopted, f"meshopt-{resolution}")
+        run_checked(["gltf-transform", "validate", str(meshopted)])
+        if meshopted.stat().st_size < output.stat().st_size:
+            shutil.copy2(meshopted, output)
         if output.stat().st_size <= MAX_FILE_BYTES:
             return resolution
     return 512
@@ -273,7 +278,7 @@ def main() -> None:
     output = {
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "mode": "apply-review-only" if args.apply else "dry-run",
-        "optimizationProfile": "lossless copy, texture resize + WebP at 1024 (512 fallback), geometry quantization; rig/animation structure checked at every stage",
+        "optimizationProfile": "lossless copy, 1024/512 texture resize + WebP, geometry quantization and Meshopt high compression; rig/animation structure checked at every stage",
         "limits": {"sourceModelBytes": MAX_SOURCE_BYTES, "fileBytes": MAX_FILE_BYTES, "assetBytes": MAX_ASSET_BYTES},
         "results": reports,
     }
