@@ -33,6 +33,48 @@ function json(value) {
 
 const server = new McpServer({ name: "givegigs-asset-hub", version: "0.1.0" });
 
+async function callSelectionApi(action, payload, agent = false) {
+  const endpoint = process.env.GIVEGIGS_ASSET_HUB_API_URL || "";
+  const secret = process.env.GIVEGIGS_ASSET_HUB_AGENT_SECRET || "";
+  if (!endpoint) return { error: "Selection API is not configured. Set GIVEGIGS_ASSET_HUB_API_URL." };
+  if (agent && !secret) return { error: "Agent API secret is not configured. Set GIVEGIGS_ASSET_HUB_AGENT_SECRET." };
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(agent ? { Authorization: "Bearer " + secret } : {})
+    },
+    body: JSON.stringify({ action, ...payload })
+  });
+  const result = await response.json().catch(() => ({ error: "Selection API returned invalid JSON" }));
+  if (!response.ok) return { error: result.error || "Selection API request failed", status: response.status, detail: result.detail };
+  return result;
+}
+
+server.tool(
+  "create_asset_selection_session",
+  "Create a persistent review session and unique developer approval link for a proposed set of catalogue asset IDs. The developer must approve before these assets are integrated.",
+  {
+    projectName: z.string().min(1).max(120),
+    projectBrief: z.string().min(1).max(2000),
+    assetIds: z.array(z.string().min(2).max(120)).min(1).max(100),
+    catalogueUrl: z.string().url().optional(),
+    expiresInHours: z.number().int().min(1).max(168).default(72)
+  },
+  async ({ projectName, projectBrief, assetIds, catalogueUrl, expiresInHours }) => {
+    const url = catalogueUrl || process.env.GIVEGIGS_ASSET_HUB_CATALOGUE_URL || "";
+    if (!url) return json({ error: "Set GIVEGIGS_ASSET_HUB_CATALOGUE_URL or pass catalogueUrl." });
+    return json(await callSelectionApi("create", { projectName, projectBrief, assetIds, catalogueUrl: url, expiresInHours }, true));
+  }
+);
+
+server.tool(
+  "get_asset_selection_session",
+  "Check a persistent selection session's status. Use the returned approved_asset_ids only after status is approved.",
+  { sessionId: z.string().uuid() },
+  async ({ sessionId }) => json(await callSelectionApi("agent_status", { sessionId }, true))
+);
+
 server.prompt(
   "asset_selection_before_development",
   "Run the GiveGigs approval-first asset discovery conversation before development work that needs assets.",
@@ -56,7 +98,7 @@ server.prompt(
       "2. Infer relevant asset categories only: characters, rigs/animations, environments, props, materials/textures, UI, audio/music/SFX, VFX, fonts and tools.",
       "3. Ask one concise conversational question only when a consequential requirement is missing. Avoid generic forms and irrelevant questions.",
       "4. Default to REVIEW AND APPROVE. Offer autonomous selection only as an explicit alternative; never silently choose on the developer's behalf.",
-      "5. Search with search_assets. Inspect serious candidates with get_asset, get_asset_manifest and get_attribution. Verify style, role, engine/platform, file size, dependencies, source and exact licence.",
+      "5. Search with search_assets. Inspect serious candidates with get_asset, get_asset_manifest and get_attribution. Verify style, role, engine/platform, file size, dependencies, source and exact licence.\n      "6. When the shortlist is ready, create a persistent approval link with create_asset_selection_session. Give the returned reviewUrl to the developer and retain the returned session.id.\n      "7. Check get_asset_selection_session(sessionId) until the developer has reviewed it. Integrate only approved_asset_ids when status is approved. Do not proceed while status is pending, rejected or expired.\n      "8. If the persistent service is not configured, fall back to approval in chat; never fabricate a session link."",
       "6. Present a small, useful shortlist with stable asset IDs, previews where available, source, licence, compatibility and trade-offs. A shortlist is not approval.",
       "7. In review mode, integrate only IDs the developer explicitly approves. In autonomous mode, stay within the authority the developer explicitly granted and report the IDs selected.",
       "",
