@@ -1,0 +1,50 @@
+name: Asset Hub KayKit Optimisation Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_id:
+        description: "Optional exact KayKit candidate ID; leave empty to review all discovered characters"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  optimise-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install bounded optimisation tools
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          npm install --global @gltf-transform/cli
+      - name: Discover current official KayKit candidates
+        run: python asset-hub/scripts/discover_kaykit_characters.py
+      - name: Optimise and validate review candidates
+        env:
+          CANDIDATE_ID: ${{ inputs.candidate_id }}
+        run: |
+          if [ -n "$CANDIDATE_ID" ]; then
+            python asset-hub/scripts/optimise_kaykit_glb.py --candidate-id "$CANDIDATE_ID" --apply
+          else
+            python asset-hub/scripts/optimise_kaykit_glb.py --apply
+          fi
+      - name: Upload review-only derivatives and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: kaykit-optimisation-review
+          path: asset-hub/staging/kaykit-review/
+          if-no-files-found: error
+          retention-days: 14
