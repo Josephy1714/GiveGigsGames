@@ -27,6 +27,24 @@ try {
   await client.connect(transport);
   const listed = await client.listTools();
   const names = new Set(listed.tools.map((tool) => tool.name));
+
+  const prompts = await client.listPrompts();
+  assert.ok(prompts.prompts.some((prompt) => prompt.name === "asset_selection_before_development"),
+    "Missing approval-first asset selection MCP prompt");
+  const selectionPrompt = await client.getPrompt({
+    name: "asset_selection_before_development",
+    arguments: {
+      projectBrief: "Build a small Three.js adventure game",
+      engine: "Three.js",
+      targetPlatform: "Web",
+      catalogueUrl: "https://example.com/asset-hub/"
+    }
+  });
+  const promptText = selectionPrompt.messages.map((message) => message.content.text || "").join("\n");
+  assert.ok(promptText.includes("review-and-approve"), "Prompt must default to review-and-approve");
+  assert.ok(promptText.includes("#review="), "Prompt must explain shortlist links");
+  assert.ok(promptText.includes("#approved="), "Prompt must explain approval handoff");
+
   for (const name of ["search_assets", "get_asset", "get_asset_manifest", "get_asset_download", "get_attribution"]) {
     assert.ok(names.has(name), "Missing MCP tool: " + name);
   }
