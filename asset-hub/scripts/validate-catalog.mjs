@@ -13,6 +13,9 @@ const categories = new Set(Object.values(taxonomy.categories).flat());
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_ASSET = 8 * 1024 * 1024;
 const MAX_FILES = 12;
+const isHttpsUrl = (value) => {
+  try { return new URL(value).protocol === "https:"; } catch { return false; }
+};
 
 if (!Array.isArray(catalog.assets)) errors.push("catalog.assets must be an array");
 
@@ -26,7 +29,9 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
   if (!taxonomy.mediaTypes.includes(asset.mediaType)) errors.push(`${label}: unsupported mediaType`);
   if (!categories.has(asset.category)) errors.push(`${label}: category is not in taxonomy`);
   if (!asset.source?.name || !asset.source?.url || !asset.source?.author || !asset.source?.retrievedAt) errors.push(`${label}: incomplete source provenance`);
+  if (asset.source?.url && !isHttpsUrl(asset.source.url)) errors.push(`${label}: source URL must use HTTPS`);
   if (!asset.license?.name || !asset.license?.url) errors.push(`${label}: missing licence details`);
+  if (asset.license?.url && !isHttpsUrl(asset.license.url)) errors.push(`${label}: licence URL must use HTTPS`);
   if (asset.license?.redistributionVerified !== true) errors.push(`${label}: redistribution must be explicitly verified before publication`);
   if (!asset.delivery?.type || !["hosted", "external"].includes(asset.delivery.type)) errors.push(`${label}: invalid delivery type`);
   if (!Array.isArray(asset.files) || asset.files.length === 0) errors.push(`${label}: at least one file record is required`);
@@ -41,7 +46,7 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
     total += file.sizeBytes;
     if (asset.delivery?.type === "hosted") {
       if (file.sizeBytes > MAX_FILE) errors.push(`${label}: ${file.path} exceeds the 2 MB per-file limit`);
-      const normal = file.path.replaceAll("\\\\", "/");
+      const normal = file.path.replaceAll(String.fromCharCode(92), "/");
       if (normal.startsWith("/") || normal.split("/").includes("..")) errors.push(`${label}: unsafe hosted file path ${file.path}`);
       const resolved = path.resolve(root, normal);
       if (!resolved.startsWith(root + path.sep)) errors.push(`${label}: hosted file escapes Asset Hub root`);
@@ -50,6 +55,7 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
     }
     if (file.sha256 && !/^[a-f0-9]{64}$/i.test(file.sha256)) errors.push(`${label}: invalid SHA-256 for ${file.path}`);
   }
+  if (asset.delivery?.type === "external" && asset.delivery.url && !isHttpsUrl(asset.delivery.url)) errors.push(`${label}: external delivery URL must use HTTPS`);
   if (asset.delivery?.type === "hosted") {
     if (total > MAX_ASSET) errors.push(`${label}: hosted asset exceeds the 8 MB total asset ceiling`);
     if (asset.delivery.totalSizeBytes !== total) errors.push(`${label}: delivery.totalSizeBytes does not match the sum of files`);
