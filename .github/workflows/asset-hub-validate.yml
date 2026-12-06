@@ -22,7 +22,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Check Python collector syntax
-        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py
-      - name: Validate catalogue
+      - name: Check Python source syntax
+        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py
+      - name: Test Poly Haven importer safety rules
+        run: python -m unittest discover -s asset-hub/tests -v
+      - name: Validate catalogue and hosted files
         run: node asset-hub/scripts/validate-catalog.mjs
