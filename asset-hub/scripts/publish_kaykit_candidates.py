@@ -136,7 +136,7 @@ def main() -> None:
             "publishedAt": now,
         }
         (asset_dir / "manifest.json").write_text(
-            json.dumps(manifest, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8"
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
 
         tags = list(dict.fromkeys(candidate.get("tags", []) + ["kaykit", "cc0", "gltf", "game-ready"]))
@@ -196,7 +196,7 @@ def main() -> None:
 
     catalog["assets"].sort(key=lambda item: item["id"])
     catalog["updatedAt"] = now
-    CATALOG.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    CATALOG.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Published {len(selected)} explicitly approved KayKit character(s): " +
           ", ".join(item[0]["id"] for item in selected))
 
