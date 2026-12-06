@@ -110,18 +110,25 @@ def fetch_archive(url: str, destination: Path) -> int:
     return total
 
 
-def safe_extract(archive: Path, target: Path):
+def safe_extract(archive: Path, target: Path, include_files=None):
     extracted = []
     seen_paths = set()
     total = 0
+    expected = {PurePosixPath(name.replace(chr(92), "/")).as_posix() for name in include_files or []}
+    found_expected = set()
     with zipfile.ZipFile(archive) as zf:
         for info in zf.infolist():
             if info.is_dir():
                 continue
-            raw = info.filename.replace("\\", "/")
+            raw = info.filename.replace(chr(92), "/")
             rel = PurePosixPath(raw)
             if rel.is_absolute() or ".." in rel.parts:
                 raise ValueError(f"Unsafe archive path: {info.filename}")
+            safe_path = rel.as_posix()
+            if expected and safe_path not in expected:
+                continue
+            if expected:
+                found_expected.add(safe_path)
             name = rel.name
             if not name:
                 continue
@@ -138,7 +145,6 @@ def safe_extract(archive: Path, target: Path):
             total += info.file_size
             if total > MAX_TOTAL_EXTRACTED_BYTES:
                 raise ValueError("Archive exceeds the 8 MB per-asset limit; refusing a partial import")
-            safe_path = rel.as_posix()
             if safe_path in seen_paths:
                 raise ValueError(f"Archive contains duplicate file paths: {safe_path}")
             seen_paths.add(safe_path)
@@ -147,9 +153,10 @@ def safe_extract(archive: Path, target: Path):
             with zf.open(info) as src, out_path.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
             extracted.append((out_path, is_license))
+    missing = expected - found_expected
+    if missing:
+        raise ValueError("Archive is missing required allowlisted files: " + ", ".join(sorted(missing)))
     return extracted
-
-
 
 def create_optimised_derivative(source: Path):
     """Return a smaller optimised derivative when a supported tool is available."""
@@ -188,6 +195,13 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def verify_archive(archive: Path, source: dict):
+    expected_size = source.get("expectedArchiveSizeBytes")
+    if expected_size is not None and archive.stat().st_size != expected_size:
+        raise ValueError(f"{source['id']}: archive size mismatch")
+    expected_hash = source.get("expectedArchiveSha256")
+    if expected_hash and sha256(archive).lower() != expected_hash.lower():
+        raise ValueError(f"{source['id']}: archive SHA-256 mismatch")
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="Actually download and write assets; otherwise perform a dry run")
@@ -237,12 +251,13 @@ def main():
             tmp_path = Path(tmp)
             archive = tmp_path / "source.zip"
             size = fetch_archive(source.get("_resolvedDownloadUrl") or source.get("downloadUrl"), archive)
+            verify_archive(archive, source)
             if not zipfile.is_zipfile(archive):
                 raise ValueError(f"{source['id']}: downloaded file is not a ZIP archive")
             staged = tmp_path / "extracted"
             staged.mkdir()
             try:
-                extracted = safe_extract(archive, staged)
+                extracted = safe_extract(archive, staged, source.get("includeFiles"))
             except ValueError as exc:
                 print(f"SKIP {asset_id}: {exc}")
                 continue
@@ -328,7 +343,7 @@ def main():
                 "files": file_records,
                 "technical": {"fileCount": len(file_records)},
                 "dependencies": [],
-                "preview": "",
+                "preview": next((f["path"] for f in file_records if Path(f["path"]).name.lower() == "preview.png"), ""),
                 "changes": ["Filtered supported files", "Excluded files above the 2 MB per-file limit", "Recorded SHA-256 checksums"],
             }
             manifest = destination / "manifest.json"
