@@ -9,7 +9,7 @@
       "genre": "Shooter",
       "tags": ["3D", "Babylon.js", "Havok", "Voxel", "Survivor", "Zombies", "Action", "Mobile"],
       "emoji": "🧟",
-      "capsule": "images/capsules/zombie-cave-clearer.svg",
+      "capsule": "images/capsules/zombie-cave-clearer.webp",
       "status": "preview",
       "entrypoint": "zombie-cave-clearer/index.html",
       "guideEntrypoint": "zombie-cave-clearer/guide.html",

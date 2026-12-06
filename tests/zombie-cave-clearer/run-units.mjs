@@ -43,12 +43,16 @@ function countFiles() {
   return files.length;
 }
 
-// --- store art: the catalog capsule is a scalable SVG document ---
+// --- store art: the catalog uses the square WebP capsule ---
 {
-  const capsule = fs.readFileSync(path.join(REPO_ROOT, "games", "images", "capsules", "zombie-cave-clearer.svg"), "utf8");
-  assert.ok(/<svg[\s>]/.test(capsule), "capsule is an SVG document");
-  assert.ok(/viewBox=/.test(capsule), "capsule scales (viewBox present)");
-  assert.ok(capsule.trimEnd().endsWith("</svg>"), "capsule is not truncated");
+  const gamesRoot = path.join(REPO_ROOT, "games");
+  const catalog = JSON.parse(fs.readFileSync(path.join(gamesRoot, "catalog.json"), "utf8"));
+  const game = catalog.games.find(({ slug }) => slug === "zombie-cave-clearer");
+  assert.equal(game?.capsule, "images/capsules/zombie-cave-clearer.webp");
+  const capsule = fs.readFileSync(path.join(gamesRoot, game.capsule));
+  assert.equal(capsule.toString("ascii", 0, 4), "RIFF");
+  assert.equal(capsule.toString("ascii", 8, 12), "WEBP");
+  assert.equal(capsule.readUInt32LE(4) + 8, capsule.length, "capsule is complete");
 }
 
 // --- static shape: run.js consumes only APIs the other modules provide ---
