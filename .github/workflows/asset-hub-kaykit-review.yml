@@ -36,8 +36,12 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check Pillow
           npm install --global @gltf-transform/cli@4.5.1
+      - name: Check Python syntax
+        run: python -m py_compile asset-hub/scripts/discover_kaykit_characters.py asset-hub/scripts/optimise_kaykit_glb.py
       - name: Discover current official KayKit candidates
         run: python asset-hub/scripts/discover_kaykit_characters.py
+      - name: Check candidate metadata without downloading binaries
+        run: python asset-hub/scripts/optimise_kaykit_glb.py
       - name: Optimise and validate review candidates
         if: github.event_name == 'workflow_dispatch'
         env:
