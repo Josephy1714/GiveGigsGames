@@ -29,6 +29,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Validate importer syntax
+        run: python -m py_compile asset-hub/scripts/import_polyhaven.py
       - name: Run Poly Haven importer
         env:
           APPLY: ${{ inputs.apply }}
