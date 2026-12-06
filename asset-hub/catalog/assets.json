@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T12:17:35.023516+00:00",
+  "updatedAt": "2026-12-06T12:18:35.281014+00:00",
   "assets": [
     {
       "id": "polyhaven-sunset-jhbcentral",
@@ -2286,6 +2286,370 @@
       },
       "dependencies": [],
       "preview": "previews/polyhaven-potted-plant-04.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-rock-moss-set-01",
+      "name": "Rock Moss Set 01",
+      "description": "Free 8K set of mossy forest rocks: six weathered stones with varied silhouettes, earthy textures, subtle green moss, dirt and realistic erosion.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "rocks",
+        "outdoor",
+        "stones",
+        "pebbles",
+        "rock",
+        "dirt"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/rock_moss_set_01",
+        "author": "Kless Gyzen",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-rock-moss-set-01",
+        "totalSizeBytes": 1937065
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-01/rock_moss_set_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 9987,
+          "sha256": "c36675aca9c6b2be7785c2534cf413b03ec82a5a2a5407a2b1c0cdb0346c9727"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-01/textures/rock_moss_set_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 209975,
+          "sha256": "eb4aad3f207f1dc5b624d74ae240372171626a66912bd71adf7bd3e518181d6e"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-01/rock_moss_set_01.bin",
+          "format": "bin",
+          "sizeBytes": 1466380,
+          "sha256": "de8360e6175879aaf02c171911069cf5f1852547f9ca7f10e440085dbcc3315e"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-01/textures/rock_moss_set_01_rough_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 82624,
+          "sha256": "4d6ec46623abd8e2cdb855f59c7ce31873ad61b36b60e4de579e9e776a497c6b"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-rock-moss-set-01/textures/rock_moss_set_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 168099,
+          "sha256": "40cea65d8aa4ee73a93b04af19963834d061eee9779c3fc2c1cba76eef812ccc"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "rock_moss_set_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-rock-moss-set-01.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-sofa-02",
+      "name": "Sofa 02",
+      "description": "Free 4K model of a tufted leather sofa with carved wood frame - elegant vintage couch/prop with realistic leather and fabric cushions.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "wood",
+        "furniture",
+        "chair",
+        "prop",
+        "couch",
+        "leather",
+        "fabric"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/sofa_02",
+        "author": "Kirill Sannikov",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-sofa-02",
+        "totalSizeBytes": 427171
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-sofa-02/sofa_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 4183,
+          "sha256": "5df114209f9b956ccd4831eaeef469a81339ab371d0056eb6d5d29eee08eb431"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-sofa-02/textures/sofa_02_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 86514,
+          "sha256": "4ff65c782578b52eee89cb96cc4e258ce1b6848e1a7655019af1f7207c749840"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-sofa-02/textures/sofa_02_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 121752,
+          "sha256": "f2813f32cd9ec42a9080590d0953ac9e272d9baa0b22fdb5910bf325157393c6"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-sofa-02/textures/sofa_02_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 139858,
+          "sha256": "c97a359703a8ce1cee62cbd9dc4013b611d821afb7769810983b464ebc5d0cfe"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-sofa-02/sofa_02.bin",
+          "format": "bin",
+          "sizeBytes": 74864,
+          "sha256": "cb337e03211be0309afa1ded2b6cbb2d402c0f794aaf8828fba559d27a42d3f5"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "sofa_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-sofa-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-fern-02",
+      "name": "Fern 02",
+      "description": "Free 8K model of four realistic fern clumps featuring detailed serrated fronds, varied silhouettes and rich dappled green foliage.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "plant",
+        "fern",
+        "foliage",
+        "jungle",
+        "shrub",
+        "bush",
+        "leaf",
+        "leaves",
+        "green",
+        "nature",
+        "forest",
+        "outdoor"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/fern_02",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-fern-02",
+        "totalSizeBytes": 1146361
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/fern_02_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 6899,
+          "sha256": "33974295ee19670af4877705fc7d91f33f42d6302f0d44a625e072271223031f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 280359,
+          "sha256": "ebfb5d76ce9cbdaec20bcd22dce9b755f0b1b8650ef29ca13555e3e6961025d7"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 315705,
+          "sha256": "a828a6e7b4c01c826911e2eac4b3afc7457dab7b3b392a31c681ed88b7d50029"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/textures/fern_02_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 367222,
+          "sha256": "45bce132c6e96a0864bc89ab5da51361ab3f4afa83a6669ae499ab5ca811f621"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-fern-02/fern_02.bin",
+          "format": "bin",
+          "sizeBytes": 176176,
+          "sha256": "fe1abb762bcbbc7ad9e86925c8080437a62add257d9280e9142fdc85c226e64c"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "fern_02",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-fern-02.webp",
+      "changes": [
+        "Selected low-resolution API variant",
+        "Preserved model dependency paths",
+        "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "polyhaven-celandine-01",
+      "name": "Celandine 01",
+      "description": "Free 8K model: dense celandine groundcover with glossy heart-shaped green leaves and scattered small yellow flowers, detailed natural meadow foliage. Geometry nodes scatter system.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "field",
+        "nature",
+        "green",
+        "shrub",
+        "plant",
+        "outdoor",
+        "leaf",
+        "botany",
+        "leaves",
+        "meadow",
+        "floral",
+        "flower",
+        "small",
+        "natural",
+        "celandine"
+      ],
+      "formats": [
+        "bin",
+        "gltf",
+        "jpg"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/celandine_01",
+        "author": "Rob Tuytel, Rico Cilliers",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/3d/props/polyhaven-celandine-01",
+        "totalSizeBytes": 1525568
+      },
+      "files": [
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/celandine_01_1k.gltf",
+          "format": "gltf",
+          "sizeBytes": 8770,
+          "sha256": "ae54536f79b426e69c33449b75a89b86fb127f91342445c26cc4142c5f4220d5"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_nor_gl_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 410515,
+          "sha256": "060fc4533ce82b9f9c9e86362920ba1a1934ba5a670bdd77aa803622ceec34ff"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_diff_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 398468,
+          "sha256": "d21558d8d101fd6601d620018f9efd2878b559666099aac3ab05df17da833b5f"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/textures/celandine_01_arm_1k.jpg",
+          "format": "jpg",
+          "sizeBytes": 382047,
+          "sha256": "c04ac3ed56abfbb5193d59016c5b680ca3e53130518084e69c805f2edc1ad6e7"
+        },
+        {
+          "path": "assets/3d/props/polyhaven-celandine-01/celandine_01.bin",
+          "format": "bin",
+          "sizeBytes": 325768,
+          "sha256": "7d2c6d2cc44da3a0c08e0fea725af42becdcbb06635d968f42892a1a3dfae7d6"
+        }
+      ],
+      "technical": {
+        "fileCount": 5,
+        "polyhavenSourceAssetId": "celandine_01",
+        "selectedResolution": "1k preferred, 2k fallback"
+      },
+      "dependencies": [],
+      "preview": "previews/polyhaven-celandine-01.webp",
       "changes": [
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
