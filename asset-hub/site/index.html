@@ -97,5 +97,7 @@ $("modal-close").addEventListener("click",closeModal);$("modal-backdrop").addEve
 ["search","category-filter","sort","cc0-only","engine-filter"].forEach(id=>$(id).addEventListener(id==="search"?"input":"change",render));$("clear-filters").addEventListener("click",()=>{ $("search").value="";$("category-filter").value="";$("engine-filter").value="";$("cc0-only").checked=false;document.querySelector('input[name="media"][value=""]').checked=true;document.querySelectorAll(".category-tile").forEach(x=>x.classList.remove("selected"));render()});document.querySelectorAll('input[name="media"]').forEach(x=>x.addEventListener("change",render));
 fetch(catalogUrl).then(r=>{if(!r.ok)throw Error("Catalogue request failed: "+r.status);return r.json()}).then(data=>{assets=Array.isArray(data.assets)?data.assets:[];renderCategories();renderCollections();render()}).catch(err=>{$("result-count").textContent="Library unavailable";$("asset-grid").innerHTML='<div class="empty">The library could not be loaded. Please refresh in a moment.</div>';console.error(err)});
 </script>
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<script src="workspace.js" defer></script>
 </body>
 </html>
