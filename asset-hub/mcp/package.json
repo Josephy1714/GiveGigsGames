@@ -5,10 +5,14 @@
   "type": "module",
   "description": "Read-only MCP server for GiveGigs Asset Hub",
   "scripts": {
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "test": "node smoke-test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "zod": "^3.23.8"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
