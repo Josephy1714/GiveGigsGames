@@ -1,7 +1,7 @@
 name: Poly Haven Asset Import
 
 concurrency:
-  group: asset-hub-import-\${{ github.ref }}
+  group: asset-hub-import-${{ github.ref }}
   cancel-in-progress: false
 
 on:
@@ -77,10 +77,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json asset-hub/sources/polyhaven-candidates.json
+          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(asset-hub): add first lightweight Poly Haven asset"
-            git push
+            git commit -m "chore(asset-hub): import lightweight Poly Haven assets"
+            git fetch origin "$GITHUB_REF_NAME"
+          git rebase "origin/$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
           fi
 
   manual-import:
@@ -118,7 +120,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json
+          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): import lightweight Poly Haven assets"
             git push
