@@ -1,5 +1,9 @@
 name: Poly Haven Asset Import
 
+concurrency:
+  group: asset-hub-import-\${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   pull_request:
     paths:
