@@ -14,6 +14,7 @@ const categories = new Set(Object.values(taxonomy.categories).flat());
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_ASSET = 8 * 1024 * 1024;
 const MAX_FILES = 12;
+const MAX_LIBRARY = 100 * 1024 * 1024;
 const isHttpsUrl = (value) => {
   try { return new URL(value).protocol === "https:"; } catch { return false; }
 };
@@ -107,6 +108,11 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
     }
   }
 }
+
+const hostedLibraryBytes = (catalog.assets ?? []).reduce((sum, asset) => {
+  return sum + (asset.delivery?.type === "hosted" ? (asset.delivery.totalSizeBytes || 0) : 0);
+}, 0);
+if (hostedLibraryBytes > MAX_LIBRARY) errors.push(`Hosted library exceeds the 100 MB repository budget (${hostedLibraryBytes} bytes)`);
 
 if (errors.length) {
   console.error("Asset catalogue validation failed:");
