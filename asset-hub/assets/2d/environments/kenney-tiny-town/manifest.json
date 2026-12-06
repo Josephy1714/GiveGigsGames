@@ -1,7 +1,7 @@
 {
   "id": "kenney-tiny-town",
-  "name": "Kenney \u2014 Tiny Town (curated 2D subset)",
-  "description": "Curated source pack from Kenney.",
+  "name": "Kenney — Tiny Town (curated 2D subset)",
+  "description": "A compact 16×16 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset.",
   "mediaType": "2d",
   "category": "environments",
   "tags": [
@@ -32,7 +32,7 @@
     "redistributionVerified": true,
     "attributionRequired": false,
     "attributionText": "",
-    "notes": "Source archive size: 182243 bytes. Included licence/readme files: License.txt"
+    "notes": "Source archive size: 182243 bytes. Included licence/readme files: License.txt. Publisher rights source: Kenney's official Tiny Town page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
   },
   "delivery": {
     "type": "hosted",
@@ -114,13 +114,15 @@
     }
   ],
   "technical": {
-    "fileCount": 12
+    "fileCount": 12,
+    "sourceArchiveSha256": "9768692dccff1d706408a5aedd6ca4f6cd1409506cbc84cb2f862919764be977",
+    "downloadMirror": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/tiny-town.zip"
   },
   "dependencies": [],
   "preview": "assets/2d/environments/kenney-tiny-town/Preview.png",
   "changes": [
-    "Filtered supported files",
-    "Excluded files above the 2 MB per-file limit",
+    "Selected a curated 12-file subset from a checksum-pinned Kenney archive",
+    "Preserved the included CC0 licence file",
     "Recorded SHA-256 checksums"
   ]
 }
