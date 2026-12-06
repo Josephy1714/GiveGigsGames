@@ -10,7 +10,7 @@ if (scripts.length !== 1) {
   throw new Error("Expected one inline catalogue script, found " + scripts.length);
 }
 new vm.Script(scripts[0][1], { filename: htmlPath });
-for (const required of ['id="search"', 'id="media"', 'id="category"', 'id="asset-grid"', "catalog/assets.json"]) {
+for (const required of ['id="search"', 'id="category-filter"', 'id="engine-filter"', 'id="cc0-only"', 'id="sort"', 'id="asset-grid"', "catalog/assets.json"]) {
   if (!html.includes(required)) throw new Error("Missing required Asset Hub UI element: " + required);
 }
 console.log("Asset Hub site script and required browse controls are valid.");
