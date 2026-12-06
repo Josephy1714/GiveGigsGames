@@ -8,7 +8,7 @@ GiveGigs Asset Hub is an agent workflow, not a game engine or asset-export produ
 
 - **Curated first:** the initial library is sourced from established, legitimate open-asset collections. Personal uploads are optional, not a prerequisite.
 - **Open licences only:** assets are admitted only when redistribution and the required attribution are clear. "Free to download" is not enough.
-- **Lightweight by default:** prefer modular assets, efficient formats, sensible texture sizes, and per-asset downloads over giant packs.
+- **Lightweight by default:** prefer modular assets, efficient formats, sensible texture sizes, and selective agent integration over giant packs.
 - **Agent-ready:** every asset has a stable ID and machine-readable manifest.\n- **Approval-first:** shortlist assets for a project and let the developer approve them before the agent integrates them.\n- **No export workflow:** the central action is selecting resources for an AI agent to use during development, not downloading an asset bundle.
 - **Source-respecting:** preserve original authors, source URLs, licence text, attribution, and provenance.
 - **Separate from the game portal:** this directory is self-contained and must not alter existing games or portal behaviour.
