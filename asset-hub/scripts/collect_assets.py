@@ -272,7 +272,7 @@ def main():
             file_records = []
             license_files = []
             total_size = 0
-            for path, is_license in extracted:
+            for file_index, (path, is_license) in enumerate(extracted):
                 rel = path.relative_to(staged)
                 out = destination / Path(*rel.parts)
                 out.parent.mkdir(parents=True, exist_ok=True)
@@ -288,7 +288,7 @@ def main():
                 file_records.append(record)
                 total_size += record["sizeBytes"]
                 derivative = None if is_license else create_optimised_derivative(out)
-                if derivative and len(file_records) < MAX_FILES_PER_SOURCE and total_size + derivative.stat().st_size <= MAX_TOTAL_EXTRACTED_BYTES:
+                if derivative and len(file_records) + (len(extracted) - file_index - 1) < MAX_FILES_PER_SOURCE and total_size + derivative.stat().st_size <= MAX_TOTAL_EXTRACTED_BYTES:
                     derivative_record = {
                         "path": derivative.relative_to(ROOT).as_posix(),
                         "format": derivative.suffix.lower().lstrip("."),
