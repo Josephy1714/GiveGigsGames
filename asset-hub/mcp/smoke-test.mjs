@@ -43,9 +43,9 @@ try {
   const promptText = selectionPrompt.messages.map((message) => message.content.text || "").join("\n");
   assert.ok(promptText.includes("review-and-approve"), "Prompt must default to review-and-approve");
   assert.ok(promptText.includes("#review="), "Prompt must explain shortlist links");
-  assert.ok(promptText.includes("#approved="), "Prompt must explain approval handoff");
+  assert.ok(promptText.includes("#approved="), "Prompt must explain approval handoff");\n  assert.ok(promptText.includes("create_asset_selection_session"), "Prompt must create persistent approval sessions");\n  assert.ok(promptText.includes("get_asset_selection_session"), "Prompt must check the persistent approval result");
 
-  for (const name of ["search_assets", "get_asset", "get_asset_manifest", "get_asset_download", "get_attribution"]) {
+  for (const name of ["search_assets", "get_asset", "get_asset_manifest", "get_asset_download", "get_attribution", "create_asset_selection_session", "get_asset_selection_session"]) {
     assert.ok(names.has(name), "Missing MCP tool: " + name);
   }
 
