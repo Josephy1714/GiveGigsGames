@@ -94,6 +94,70 @@ class PolyHavenImporterTests(unittest.TestCase):
         }
         self.assertEqual(IMPORTER.select_files(tree, 2), [])
 
+    def test_rejects_dependency_path_traversal(self):
+        tree = {
+            "gltf": {
+                "url": "https://dl.polyhaven.org/model.gltf",
+                "size": 100,
+                "include": {
+                    "../outside.bin": {
+                        "url": "https://dl.polyhaven.org/outside.bin",
+                        "size": 50,
+                    }
+                },
+            }
+        }
+        with self.assertRaises(ValueError):
+            IMPORTER.terminal_files(tree)
+
+    def test_rejects_more_than_twelve_required_files(self):
+        includes = {
+            f"textures/{index}.jpg": {
+                "url": f"https://dl.polyhaven.org/{index}.jpg",
+                "size": 100,
+            }
+            for index in range(12)
+        }
+        tree = {
+            "1k": {
+                "gltf": {
+                    "url": "https://dl.polyhaven.org/model.gltf",
+                    "size": 100,
+                    "include": includes,
+                }
+            }
+        }
+        self.assertEqual(IMPORTER.select_files(tree, 2), [])
+
+    def test_rejects_total_asset_size_over_eight_mb(self):
+        includes = {
+            f"textures/{index}.jpg": {
+                "url": f"https://dl.polyhaven.org/{index}.jpg",
+                "size": 700_000,
+            }
+            for index in range(11)
+        }
+        tree = {
+            "1k": {
+                "gltf": {
+                    "url": "https://dl.polyhaven.org/model.gltf",
+                    "size": 100,
+                    "include": includes,
+                }
+            }
+        }
+        self.assertEqual(IMPORTER.select_files(tree, 2), [])
+
+    def test_download_hosts_are_allowlisted(self):
+        self.assertEqual(
+            IMPORTER.checked_url("https://dl.polyhaven.org/file.bin"),
+            "https://dl.polyhaven.org/file.bin",
+        )
+        with self.assertRaises(ValueError):
+            IMPORTER.checked_url("https://example.com/file.bin")
+        with self.assertRaises(ValueError):
+            IMPORTER.checked_url("http://dl.polyhaven.org/file.bin")
+
 
 if __name__ == "__main__":
     unittest.main()
