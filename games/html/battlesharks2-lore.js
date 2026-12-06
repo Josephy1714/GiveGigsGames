@@ -92,10 +92,8 @@
           " background:rgba(2,20,35,.92);color:#7df9ff;border:1px solid rgba(125,249,255,.55);border-radius:10px;",
           " padding:9px 13px;font-size:14px;font-weight:700;letter-spacing:.04em;box-shadow:0 0 14px rgba(0,229,255,.35)}",
           "#bs2-codex-btn:hover{background:rgba(4,40,70,.95)}",
-          "#bs2-codex-panel{position:absolute;right:12px;bottom:56px;width:min(430px,calc(100vw - 24px));",
-          "body.bs2-touch #bs2-codex-btn{bottom:170px}",
-          "body.bs2-touch #bs2-codex-panel{bottom:214px}",
-          " max-height:min(70vh,560px);display:none;flex-direction:column;pointer-events:auto;",
+          "#bs2-codex-panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 24px));",
+          " max-height:min(82dvh,580px);display:none;flex-direction:column;pointer-events:auto;",
           " background:rgba(2,18,32,.97);color:#d7f6ff;border:1px solid rgba(125,249,255,.5);border-radius:12px;",
           " box-shadow:0 8px 40px rgba(0,0,0,.6);overflow:hidden}",
           "#bs2-codex-panel.open{display:flex}",
@@ -230,6 +228,9 @@
         btn.textContent = "📖 CODEX";
         btn.title = "BS-07 Codex: logs, bestiary, zones";
         try {
+          if (document.getElementById("btnOpenCodexFromPause")) {
+            btn.style.display = "none";
+          }
           btn.addEventListener("click", function (ev) {
             try { ev.stopPropagation(); toggle(); } catch (e) { /* ignore */ }
           });

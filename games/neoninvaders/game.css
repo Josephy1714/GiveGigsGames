@@ -218,9 +218,14 @@ body {
 body{overscroll-behavior-y:none}
 .TEMPLATE-4weird-game-main{max-width:100vw;overflow-x:hidden}
 /* Auto-fire touch button */
+#neon-invaders-move-controls{position:absolute;left:12px;bottom:164px;z-index:61;display:flex;gap:8px;touch-action:none;-webkit-user-select:none;user-select:none}
+.neon-invaders-move-button{width:58px;height:58px;border-radius:50%;background:rgba(0,255,255,.12);border:2px solid rgba(0,255,255,.6);color:#0ff;font-size:20px;font-weight:800;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.neon-invaders-move-button:active,.neon-invaders-move-button.moving{background:rgba(0,255,255,.32);box-shadow:0 0 18px rgba(0,255,255,.45)}
 #neon-invaders-fire{position:absolute;right:12px;bottom:14px;z-index:61;width:84px;height:84px;border-radius:50%;background:rgba(0,255,255,.12);border:2px solid rgba(0,255,255,.6);color:#0ff;font-family:'Orbitron',sans-serif;font-weight:800;font-size:14px;letter-spacing:1px;touch-action:none;-webkit-user-select:none;user-select:none}
 #neon-invaders-fire:active,#neon-invaders-fire.firing{background:rgba(0,255,255,.3);box-shadow:0 0 20px rgba(0,255,255,.5)}
 #neon-invaders-autofire{position:absolute;left:12px;bottom:14px;z-index:61;padding:10px 14px;border-radius:20px;background:rgba(0,0,0,.6);border:1px solid rgba(255,0,255,.6);color:#f0f;font-size:12px;font-weight:700;letter-spacing:1px;touch-action:none}
 #neon-invaders-autofire.on{background:rgba(255,0,255,.25)}
-@media (pointer:fine){#neon-invaders-fire,#neon-invaders-autofire{display:none}}
+@media (pointer:fine){#neon-invaders-move-controls,#neon-invaders-fire,#neon-invaders-autofire{display:none}}
 @media (max-width:600px){#TEMPLATE-4weird-gameCanvas{width:100%;height:auto}}
+/* Title keyart backdrop under a dark gradient so the card stays readable. */
+#TEMPLATE-4weird-start-screen{background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important}

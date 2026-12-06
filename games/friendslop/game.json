@@ -24,12 +24,14 @@
         "keyboard": {
             "Arrow Keys / WASD": "Move",
             "Space / Click": "Throw Slop",
+            "E / Q / Y": "YEET (3-way)",
             "P or Esc": "Pause"
         },
         "touch": true,
         "mouse": true
     },
-    "instructions": "Feed your friends slop and build your vibe meter! Catch falling slop and throw it at your friends to rack up combos. Avoid the cringe hazards or lose vibe. The longer you survive, the more chaotic it gets. Reach the top of the daily leaderboard!",
+    "instructions": "Move the robot under falling food to catch it, throw food to your friends, and dodge cringe to keep your Vibe above zero. On mobile, drag anywhere in the play area to move; tap THROW to toss food. Match the bubble above a friend for bonus points.",
+
     "technical": {
         "canvasSize": {"width": 800, "height": 600},
         "targetFPS": 60,
@@ -40,7 +42,7 @@
         "local": ["game.js", "game.css"]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "2.0.0",
         "created": "2026-06-15",
         "license": "MIT"
     }

@@ -12,7 +12,7 @@ function refreshFridgePages() {
     for (const [id, config] of fridgePages) {
         const list = document.getElementById(id);
         const cards = Array.from(list.children);
-        const size = id === 'shopItems' || id === 'inventoryList' ? (window.innerWidth < 550 ? 2 : 4) : 1;
+        const size = id === 'shopItems' || id === 'inventoryList' ? (window.innerWidth < 550 ? 4 : 8) : 1;
         const range = fridgePageWindow(cards.length, config.page, size);
         config.page = range.page;
         cards.forEach((card, i) => {
@@ -71,7 +71,7 @@ function initFridgeScreens() {
     }
     const hint = document.createElement('p');
     hint.className = 'fridge-flow-hint';
-    hint.textContent = 'Shop → Stock: choose food → Fridges: tap an empty slot → Ledger: review → Next Day';
+    hint.textContent = '⚡ Quick-Stock buys into needy fridges · Q Auto-Stock · E Feed Favorites · 1–5 shops/countries · B toggle Quick';
     document.getElementById('mobileTabbar').after(hint);
     document.getElementById('shopTabs').addEventListener('click', () => {
         fridgePages.get('shopItems').page = 0;

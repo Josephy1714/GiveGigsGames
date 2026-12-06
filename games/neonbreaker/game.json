@@ -38,11 +38,13 @@
     "controls": {
         "keyboard": {
             "\u2190 \u2192 / A D": "Move paddle",
-            "Space": "Launch ball / Start",
-            "P or Esc": "Pause"
+            "Space": "Launch ball / fire lasers / Start",
+            "P or Esc": "Pause",
+            "M": "Mute",
+            "F": "Fullscreen"
         },
         "touch": true,
-        "mouse": false
+        "mouse": true
     },
     "instructions": "Use your paddle to bounce the ball and break all the neon bricks. Collect power-ups like multi-ball, bigger paddle, and laser. Don't let the ball fall below your paddle. Use left/right arrow keys or A/D to move the paddle. Press Space to launch the ball and P to pause.",
     "technical": {
@@ -57,7 +59,8 @@
         "external": [],
         "local": [
             "game.js",
-            "game.css"
+            "game.css",
+            "vendor/three.min.js"
         ]
     },
     "meta": {

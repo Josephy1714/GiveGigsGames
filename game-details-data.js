@@ -1,5 +1,21 @@
 /* Detailed per-game metadata for /ggg/info/<slug> (game-details.js). */
 window.GIVEGIGSGAMES_DETAILS = {
+  "santa-survivors": {
+    overview: "Santa Survivors is a full Christmas Eve North Pole defense: third-person Babylon.js movement with momentum, jumps, slides, and dashes while auto-firing festive weapons. Cheer gems fuel stocking-stuffer upgrades under aurora skies, candy-cane monuments, and falling snow.",
+    objective: "Keep the Nice List growing through naughty hordes — coal lumps, frost imps, grinchlings, nutcrackers, and minute bosses like King Crackle, The Grinch, and Jack Frost — until dawn.",
+    modes: "Solo endless Christmas Eve survivor runs with eight festive classes.",
+    systems: "Megabonk-style diagonal speed, bunny-hop grace, slide, dash i-frames, orbit/projectile/melee/aura/carol weapons, charm/slow, luck-weighted holiday upgrades (including epic North Star / Holly / Sleigh Turbo), and per-level class passives.",
+    saves: "No persistent meta yet — each Eve starts fresh. Mute Carols toggles the jingle bed.",
+    platform: "Babylon.js WebGL with keyboard/mouse, touch stick + Dash/Jump/Slide, and gamepad support."
+  },
+  "nitro-strikers": {
+    overview: "Take flight inside the Hyperion Dome in Nitro Strikers—an original, high-velocity 3D arena car-soccer showcase built on Babylon.js and Havok Physics. Chain supersonic wall-to-air passes, directional dodge flips, and mid-air flip resets in pure Soccer Mode, or dive into Battle Mode where every 10 seconds unlocks explosive physics gadgets.",
+    objective: "Outscore the rival squad before the 3:00 or 5:00 clock hits 0:00 (with keep-the-ball-up zero-second play and sudden-death Overtime when tied).",
+    modes: "Soccer Mode (1v1, 2v2, 3v3 vs Rookie, All-Star, or Grand AI), Battle Mode (11 Rumble-style physics power-ups every 10s), and Free Play unlimited-boost training.",
+    systems: "Babylon.js 3D curved stadium + Havok Physics WASM, variable hold-jump, neutral double-jump & directional 360° dodge flips, wall & ceiling driving, mid-air flip resets, supersonic demolitions, Ball Cam / Car Cam, 3 custom chassis (Vanguard, Razorback, Titan), and 11 Battle gadgets (Haymaker, Grapple Line, Suction Plunger, Magno-Spikes, Power Ram, Cryo-Freeze, Vortex Tornado, Gravity Magnet, Repulsor Boot, Phase Swap, Turbo Overdrive).",
+    saves: "Browser localStorage: nitro-strikers:profile, nitro-strikers:settings.",
+    platform: "Babylon.js + Havok WASM 3D sports arena with keyboard/mouse, native gamepad polling, and multi-touch mobile controls."
+  },
   gravegain2dD: {
     objective: "Guide Lira eastward through an endless moonlit graveyard parkour course, chaining vaults, slides, wall jumps, and aerial stomps while surviving Crypt Warden chases every 1,000m.",
     modes: "Solo endless roguelite runner across 4 distance biomes (Moonlit Road, Emerald Mire, Violet Crypt, Blood Moon).",
@@ -18,13 +34,13 @@ window.GIVEGIGSGAMES_DETAILS = {
     objective: "Inhabit animal or human roles across five living 3D biomes, balancing food webs, survival pressures, and resource economies.",
     modes: "Solo 3D ecological simulation with 10 interactive tutorials covering biomes, food webs, and economies.",
     systems: "Five interconnected biomes, trophic interactions, and guided tutorial progression.",
-    saves: "Hosted externally at mattyjacks.com; progress and availability depend on the external host.",
-    platform: "External WebGL build — requires an active internet connection."
+    saves: "Progress is saved in this browser. Sign in to GiveGigs to save or load progress across devices.",
+    platform: "3D WebGL simulation with a 2D fallback and keyboard and touch controls."
   },
   "platform-wars": {
-    objective: "Out-score your opponent to 7 KOs (or lead when the 90s clock expires) by building Damage % with dash strikes and aerial stomps.",
-    modes: "Quick Match vs AI (Rookie, Pro, Apex), Practice Arena, and 2P Local Versus across 3 arenas (Sky Decks, Neon Pit, Twin Towers).",
-    systems: "Double-jumping, platform drop-through, dash strikes, aerial stomps, and 3 arena pickups (Hyper, Shield, Surge).",
+    objective: "Land dash strikes and aerial stomps to build your rival's Damage % and knock them past the arena edge. First to 7 KOs wins, or lead when the 90-second clock ends.",
+    modes: "Quick Match vs AI (Rookie, Pro, or Apex), Practice Arena, and 2P Local Versus across Sky Decks, Neon Pit, and Twin Towers.",
+    systems: "Double-jump, dash strike, aerial stomp, block with shields, and collect Hyper, Shield, and Surge pickups.",
     saves: "Browser localStorage: 4 career slots (platform-wars:slot0 through slot3).",
     platform: "Lightweight 2D arena platformer with twin-thumb touch pad and shared-keyboard 2P support."
   },
@@ -43,11 +59,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Responsive web simulator suite optimized for mouse and mobile touch."
   },
   financialfreedom: {
-    objective: "Grow net worth to your Financial Independence number (25× annual expenses) without letting cash drop below $0 into bankruptcy.",
-    modes: "Solo monthly turn-based simulator with 3 starting profiles (Alex the Graduate, The Martinez Family, Jordan the Freelancer).",
-    systems: "7 management tabs covering budgeting, 401(k) match, Roth IRA, HSA, S&P 500/Crypto, job training, Rideshare hustle, Avalanche/Snowball debt payoff, homeownership, 2026 IRS tax brackets, market cycles, and 6 achievements.",
-    saves: "Session-only simulation (no localStorage persistence).",
-    platform: "Mobile-friendly UI with swipe-to-advance life deck and quick-action bar."
+    objective: "Progress through 4 financial chapters from your first paycheck to long-term financial freedom across 6 neighborhood venues and 16 achievements.",
+    modes: "Solo 3D neighborhood (with 4 household profiles, weekly seeded challenges, EN/ES localization, and Bank Pilot tools) plus a separate Classic monthly household simulator.",
+    systems: "Five careers with 4 ranks, full/half shifts, paycheck stubs, and 401(k) matching; 3 savings tiers with auto-save and pending authorizations; 3 investment funds, interactive compounding/fee/inflation labs, and separate business accounts; simulated credit score (500-850), 3 loan types with full amortization, hardship desk, and rent-vs-buy; dealership 36-month TCO; branching life events, neighbor quests, scam spotter, and What-If checkpoints.",
+    saves: "The neighborhood and Classic simulator have separate browser saves, plus JSON export/import, guest classroom mode, and local erase controls.",
+    platform: "Babylon.js 3D neighborhood with time-of-day lighting, ambient traffic/NPCs, Web Audio synth, keyboard/mouse/touch/gamepad controls, and full button-driven WebGL fallback."
   },
   serversavershield: {
     objective: "Survive 10 escalating cyber-attack waves while keeping at least one server online and avoiding 10 seconds of negative balance bankruptcy.",
@@ -85,18 +101,18 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "2D HTML5 canvas action game with mouse/keyboard steering and touch bite-lunge controls."
   },
   gravegain2dA: {
-    objective: "Clear 10 campaign missions or endless procedural dungeons, gather Gold, and upgrade your LuckyStarShip hub.",
-    modes: "10-Mission Story Campaign, Endless Dungeon, Daily Mission Logs (3/day), 3 Temporal Modes (Realtime, Chrono-Lock, Turn-Based), and optional netplay.",
-    systems: "4 Races × 4 Classes, ranged/melee combat with timed blocks, grenades, shoves, LuckyStarShip Quarters (Lv 1–6), Botany crops, Circuit Repair, Gold/$UUSD Exchange, and Lore Codex.",
-    saves: "Browser localStorage: GraveGain2D_Save and gravegain_shared_story_progress_v1.",
-    platform: "Three.js 2.5D action RPG with floating mobile crypt-stick and tap-to-move/target toggles."
+    objective: "Conquer 10 graded campaign missions or endless 32-biome procedural floors, uncover secret vaults, build both twin-stick and 20-weapon arsenals, and upgrade the LuckyStarShip.",
+    modes: "10-Mission Story Campaign (S-F grades), Endless Dungeon, Speedrun Mode, Daily Challenges, Dungeon Duel MP, Realtime/Chrono-Lock/Turn-Based modes, and optional netplay.",
+    systems: "4 Races x 4 Classes, 9 twin-stick class weapons + 20 roguelite weapons, 14 run relics, Overdrive, Active Reload, charged melee/Shield Bash/headshots, secret vaults, treasure caches, Ascendant prestige (P0-P5), LuckyStarShip Quarters, Career Talents, and Bestiary.",
+    saves: "Browser localStorage: GraveGain2DA_* keys (auto-migrating GraveGain2D_Save & GraveGain2DC_* saves) and shared story progress.",
+    platform: "Native Babylon.js 9.37.0 2.5D ARPG & twin-stick shooter (with 2D tactical fallback), native gamepad polling, mouse/keyboard, and dual touch sticks."
   },
   gravegain2dC: {
-    objective: "Conquer graded campaign missions or endless procedural floors, uncover secret vaults, build a 20-weapon arsenal, and develop the LuckyStarShip.",
-    modes: "10-Mission Campaign (S–F grades), Endless Dungeon, Speedrun Mode, Dungeon Duel MP, Realtime/Chrono-Lock/Turn-Based tempos, plus optional netplay.",
-    systems: "20 collectible weapons, 14 run relics, 4 Races × 4 Classes, charged melee/Shield Bash/headshots, Ascendant prestige (P0–P5), 7 Career Talents, 30 Career Milestones, and Bestiary.",
-    saves: "Browser localStorage: GraveGain2DC save/speedrun/career keys and shared story progress.",
-    platform: "Three.js 2.5D roguelite with full native gamepad polling, mouse/keyboard, and mobile crypt-stick."
+    objective: "Survive MoonRock alien swarms, recruit a 3-hero Cryo-Pod squad, mine Nitra-Gold & MoonRock ores, evolve auto-weapons, defeat stage Bosses, and reach the Extraction Drop-Pod.",
+    modes: "3 MoonRock Stages (Crater Outpost Alpha, Shattered Ley Caverns, Lucifer's Ash Citadel) with Bosses, 30s Extraction sprint, Endless Overdrive, and persistent LuckyStarShip Armory progression.",
+    systems: "4 playable/recruitable heroes (Lisa Park, BrightEyes Druid, Forgemaster Borin, Warchief Groknak), 8 auto-firing weapons, 6 Passive Relics, 6 Weapon Evolutions, ore mining, Supply Pods, Boss Chests, and 10 Armory upgrades.",
+    saves: "Browser localStorage: gravegain2dC_survivors_v1.",
+    platform: "HTML5 Canvas 2D horde-survival roguelite with Keyboard, Native Gamepad, and mobile touch controls."
   },
   gravegain2dB: {
     objective: "Fight left-to-right across destructible MoonRock fortresses, rescue stranded crew builds as extra lives, and reach extraction.",
@@ -127,11 +143,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "2D HTML5 emoji-arcade strategy game with cursor-follow steering and touch Decree Bar."
   },
   fridgesimulator: {
-    objective: "Keep unlocking household countries fed for 30 days by sourcing food across 5 suppliers and balancing Protein, Carbs, and Vitamins.",
-    modes: "Solo 30-day global household survival management simulation.",
-    systems: "5 unlocking countries (USA Day 1, Japan Day 3, India Day 5, Mexico Day 7, Italy Day 9), 5 shops, ~133 food items, 12-slot fridges, Auto-Stock, Tomorrow's Plan forecast, and preferred-food streak bonuses.",
-    saves: "Browser localStorage: fridge-sim-save (plus optional cloud slot bridge).",
-    platform: "HTML5 management simulation with mobile bottom tabs and swipeable fridge cards."
+    objective: "Keep unlocking household countries fed for 30 days (then Endless) by sourcing food across 5 suppliers, managing freshness, and balancing Protein, Carbs, and Vitamins.",
+    modes: "Solo 30-day campaign plus optional Endless Survival with rising inflation.",
+    systems: "5 unlocking countries, 5 shops (Charity/Dumpster free), ~133 foods with freshness lots, cooling upgrades, daily market events, Quick-Stock, Feed Favorites, nutrient-aware Auto-Stock, shop filters, Tomorrow's Plan, sickness from spoiled food, and streak bonuses.",
+    saves: "Browser localStorage: fridge-sim-save (streaks, cooling, endless, freshness; plus optional cloud slot bridge).",
+    platform: "HTML5 management simulation with mobile bottom tabs, need chips, and keyboard 1–5 shop/country hotkeys."
   },
   discoveramerica: {
     objective: "Sail from the English Channel to the American Coast by sorting 8 historical and navigation data fragments into 3 bins at each of 5 ports.",
@@ -219,7 +235,7 @@ window.GIVEGIGSGAMES_DETAILS = {
   },
   neonracer: {
     objective: "Race down a 3D 1986 Miami synthwave causeway at sunset, weaving around coupes, vans, and lane-swapping rivals while chaining near-miss combos.",
-    modes: "Solo endless 3D 3-lane Miami arcade racer with 4 escalating highway strips (Ocean Dr, Biscayne Bay, Vice Overdrive, Midnight 86) and 3 camera views.",
+    modes: "Solo endless 3D 5-lane Miami arcade racer with 4 escalating highway strips (Ocean Dr, Biscayne Bay, Vice Overdrive, Midnight 86) and 3 camera views.",
     systems: "True timed Neon Shield (crash absorption + EMP blast), Coin Magnet, Turbo Overdrive, and Chill Wave Slow-Mo; x2–x5 near-miss combos; Speed Pads & Oil Slicks; persistent Miami Coin Garage with 5 unlockable 80s supercars and permanent upgrades.",
     saves: "Browser localStorage: neonRacerHighScore and neonRacerGarageV1.",
     platform: "Three.js 3D synthwave racer with procedural 80s Web Audio soundtrack, responsive full-frame stage, HUD Pause/Mute/Camera controls, and calibrated Gyro Tilt."
@@ -232,11 +248,11 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "600×600 HTML5 canvas arcade game with swipe touch controls."
   },
   neonvoidrunner: {
-    objective: "Survive an endless 3-lane neon digital void, dodging blocks, spikes, and barriers as speed ramps with distance.",
-    modes: "Solo endless 3-lane survival runner.",
-    systems: "+10m near-miss bonuses, Coins (+50m), Shields (5s hit buffer), and Slow-Mo pickups.",
-    saves: "Browser localStorage: neonVoidRunnerHighScore.",
-    platform: "400×600 neon canvas runner with tap/swipe lane shifts and boost/brake controls."
+    objective: "Sprint first-person across neon rooftops, chain parkour tricks, and survive drone shootouts above the Neon Void.",
+    modes: "Solo endless first-person parkour runner across 20 biomes with Y-fork route splits.",
+    systems: "Flow chains, graze streaks, perfect landings, Focus slow-mo, Assist mode, achievements, letter ranks, weapon pickups, and AAA film/audio polish.",
+    saves: "Browser localStorage: neonVoidRunnerHighScore, LifetimeMeters, Achievements, Ghost, Assist, and permanent accel/speed/jump unlocks.",
+    platform: "Babylon.js 3D WebGL runner with keyboard/mouse, touch chrome (Pause/Mute/Focus), and mobile adaptive perf."
   },
   "temple-of-lost-revenue": {
     objective: "Navigate procedural multi-floor 3D mazes to collect 5 gold Leads per floor and reach the emerald Exit Portal while evading Audit Golems.",
@@ -274,18 +290,18 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Three.js 3D hub and arcade defense game."
   },
   "the-pipeline-mountain": {
-    objective: "Climb as high as possible across 4 altitude biomes by steering onto platforms, riding springs and jetpacks, and stomping Bug Drones.",
-    modes: "Solo endless vertical 3D platform climber (Basecamp, Cloud Deck, Stratosphere, Orbit Peak).",
-    systems: "Automatic landing bounce, 4 platform types (System, Spring 1.75x, Moving, Fragile), Gold Medals (streak double), Jetpacks (2.2s thrust), and top-stompable Bug Drones.",
+    objective: "Climb as high as possible across 6 altitude biomes by steering onto platforms, riding springs and jetpacks, chaining combos, and stomping Bug Drones.",
+    modes: "Solo endless vertical 3D platform climber (Basecamp → Cloud Deck → Stratosphere → Aurora Ridge → Orbit Peak → Void Apex).",
+    systems: "Automatic landing bounce, 6 platform types (System, Spring, Moving, Ice, Fragile, Checkpoint), combo medals, Gold Medals (streak double), Jetpacks (2.2s thrust), wind shear, phase shield, and top-stompable Bug Drones.",
     saves: "Browser localStorage: the-pipeline-mountain:best.",
-    platform: "Three.js 3D vertical jumper with horizontal screen wrap and touch controls."
+    platform: "Three.js 3D vertical jumper with pipeline atmosphere, horizontal screen wrap, and touch controls."
   },
   "the-revenue-dragon": {
-    objective: "Command twin Blue & Green cats to defeat escalating tiers of the Revenue Dragon while dodging fireball spreads and Flame Breath beams.",
-    modes: "Solo endless Boss Rush cycling Dragon of Delay, Hydra of Silos, and Emperor of Legacy.",
-    systems: "3 boss HP phases (>65%, <=65%, <=32%), 3 hearts, and 3 Power Orbs every 8.5s (Triple spread, Shield +1 heart, Mega -20 boss HP).",
+    objective: "Pilot twin cat-ships through a volcano corridor — open crater & ash ridge into enclosed magma tubes & Heart Chamber — while defeating escalating Revenue Dragon tiers.",
+    modes: "Solo endless Boss Rush cycling Dragon of Delay, Hydra of Silos, and Emperor of Legacy across 4 volcano zones.",
+    systems: "Zone progression, lava pools/seams/surges, Tight/Wide formation, 3 boss HP phases, 3 hearts, Power Orbs (Triple/Shield/Mega), best score + best tier saves.",
     saves: "Browser localStorage: the-revenue-dragon:best.",
-    platform: "Three.js 3D arena boss shooter with keyboard and touch controls."
+    platform: "Three.js 3D volcano-corridor boss shooter with keyboard and touch controls."
   },
   "the-revenue-jungle": {
     objective: "Sprint through 4 progressive jungle zones with twin explorer cats, jumping vines and quicksand and sliding under fog drones.",
@@ -295,9 +311,9 @@ window.GIVEGIGSGAMES_DETAILS = {
     platform: "Three.js 3D endless runner with touch jump/slide controls."
   },
   "the-speed-portal": {
-    objective: "Rotate around the inside of a 3D warp tunnel to dodge Red Barriers and Laser Spokes while threading Emerald Speed Rings.",
-    modes: "Solo endless 3D tunnel survival across 4 distance zones (Warmup, Overclock, Hyperdrive, Singularity).",
-    systems: "360° wall rotation, <0.82 rad near-miss graze (+25m), Emerald Speed Rings (+35m & 1.6s boost), and Energy Shield recharge every 3 rings.",
+    objective: "Bank around a neon hyperspace tunnel through 4 zone spectacles, dodge arcs/lasers/dive gates, chain near-miss streaks, and thread Emerald Rings.",
+    modes: "Solo endless 3D tunnel survival across Warmup, Overclock, Hyperdrive, and Singularity with zone palette shifts.",
+    systems: "360° wall ride, hop/dive, phase-snap dash, cyan ramps, gold dive gates, escalating near-miss streaks, Emerald Rings (+35m & boost), shield recharge every 3 rings, zone spectacle + hit-stop juice.",
     saves: "Browser localStorage: the-speed-portal:best.",
     platform: "Three.js 3D tunnel racer with keyboard and touch rotation."
   },
@@ -346,22 +362,22 @@ window.GIVEGIGSGAMES_DETAILS = {
   gravegain3dB: {
     objective: "Fight through vertical 3D dungeons with procedural gun rolls, parkour mobility, and a flying cat/dog battle drone to defeat campaign bosses.",
     modes: "10-Mission Campaign, Endless Dungeon, Realtime/Chrono-Lock/Turn-Based modes, plus optional Spire Siege netplay (?match=).",
-    systems: "23 FPS weapons + procedural maker/barrel/feed/rarity/behavior rolls, 10 Boss Armory guns, 8 Skill Trees (72 nodes), 16 Synergies, slide-hop/mantle/wall-run, and pettable battle drone.",
-    saves: "Browser localStorage: GraveGain3D progression, saved deployment armory guns (max 8), and story progress.",
-    platform: "Three.js 3D looter-shooter with Spell Wheel and 16-button mobile touch layout."
+    systems: "23 FPS weapons + procedural maker/barrel/feed/rarity/behavior rolls, 10 Boss Armory guns, 8 Skill Trees (72 nodes), 16 Synergies, slide-hop/mantle/wall-run, pettable battle drone, Overdrive combat meter, core achievements, and Daily Rite challenges with a Tithe Collector miniboss.",
+    saves: "Browser localStorage: GraveGain3D progression, saved deployment armory guns (max 8), story progress, Combat Records (runs, kills, boss kills, deepest layer, best chain, Overdrives, core achievements), Daily Rite achievement progress, adaptive-audio preference, and onboarding preferences.",
+    platform: "Three.js 3D looter-shooter with Spell Wheel, 16-button mobile touch layout, standard gamepad support, and controller-navigable menus."
   },
   gravegain3dC: {
-    objective: "Train as a human soldier aboard the LuckyStarShip420, the human colony ship crossing into the GraveGain universe. Select any unlocked exercise and prepare for an unknown planet surface.",
-    modes: "Five selectable Colony Campaign exercises, each with two scripted pushes and mission-only route/cover geometry; Player Control, Auto-Battler Roguelite (3 lives + persistent scrap upgrades), and RTS Squad.",
-    systems: "29 campaign contacts across 4 arenas: Drop Zone (4 soldiers), Cargo Breach (3 soldiers + 2 wireframe fauna), Unknown Ecology (4 fauna), Foundry Raid (4 soldiers + 3 fauna), Colony Shield (5 soldiers + 4 fauna). Fauna are cyan wireframe simulator models. Four weapons, bunny-hop/rocket mobility, mission briefings, and two squad companions.",
+    objective: "Train as a human soldier aboard the LuckyStarShip420 or command a colony in the GraveGain universe. Prepare your forces, build an outpost, and defeat the hostile arena force.",
+    modes: "Five selectable Colony Campaign exercises, Player Control, Auto-Battler Roguelite (3 lives + persistent scrap upgrades), and a real-time colony strategy skirmish.",
+    systems: "RTS command hubs, barracks, defensive turrets, mineral income, worker economy, squad selection and movement, production queues, Marines, Heavy Gunners, Scouts, and an enemy skirmish force. Also includes 29 campaign contacts across 4 arenas, four FPS weapons, bunny-hop/rocket mobility, mission briefings, and squad companions.",
     saves: "Browser localStorage: gravegain3dc_roguelite_v1 (Auto-Battler upgrades & scrap).",
-    platform: "Babylon.js 3D arena FPS with pointer-lock aim and Player-mode touch controls."
+    platform: "Babylon.js 3D arena FPS and top-down RTS with mouse, keyboard, and touch controls."
   },
   gravegain3dD: {
-    objective: "Live as an Earth civilian in futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. Roam the open city, complete 5 Fixer gigs, run Cyber-Cab fares, and decrypt 12 Earth Exodus Lore Shards.",
-    modes: "Seamless Open-World GTA Sandbox across 10 Neo-DC districts with 5 Fixer missions, repeatable Cyber-Cab fares, Stunt Jumps, Pay 'n' Cloak garages, and a 5-star Metro-Sec Wanted system.",
-    systems: "Iconic futuristic Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail), 7 vehicle classes with AI traffic, 5 weapons, dynamic day/sunset/night cycle, procedural Neo-DC in-car radio, and live 2D radar + full map.",
-    saves: "Browser localStorage: gravegain3dd_dc_save_v1 (credits, completed gigs, and collected lore shards).",
+    objective: "Build a criminal reputation in 2847 futuristic Washington, D.C. after the LuckyStarShip420 departed into the GraveGain universe. In satirical alternate history, a November 2026 paperwork loophole makes you a self-appointed envoy with arrest release and free healthcare. Roam the city, complete a 10-mission story saga plus 9 career gigs (19 missions total), run Cyber-Cab fares, and decrypt 8 Earth Exodus Lore Shards.",
+    modes: "Seamless Open-World Sandbox across 14 Neo-DC districts with 10 Story Missions + 9 Career Gigs (19 total), Cyber-Cab fares, Safehouses, Cyberware, Pay 'n' Cloak garages, Battle Royale mode, and a 5-star Metro-Sec Wanted system.",
+    systems: "Iconic 2847 Washington, D.C. landmarks (Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, LuckyStarShip420 Launchpad, elevated K-Street Mag-Rail, Smithsonian Arcology), 22+ ground/flying/micro vehicle classes with AI traffic, 12 weapons with attachments, dynamic day/sunset/night cycle, procedural Neo-DC radio, live 2D radar + full map, smartphone apps, and persistent career ranks.",
+    saves: "Browser localStorage: gravegain3dd_dc_save_v3 (migrates from v1/v2; career reputation, career XP, diplomatic releases, cash, owned fleet, safehouses, cyberware, lore shards, settings, and tutorial state).",
     platform: "Babylon.js 3D open-world action sandbox built on the GraveGain3dC engine with 3rd/1st-person camera and touch controls."
   },
   gravegain4d: {

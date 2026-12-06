@@ -1,0 +1,59 @@
+/* Neon Void Runner — polish pack UI (700 small + 100 big) */
+.nvr-tip-of-day {
+  margin-top: 14px;
+  max-width: 420px;
+  color: #94a3b8;
+  font-size: clamp(0.72rem, 1.8vw, 0.88rem);
+  line-height: 1.45;
+  letter-spacing: 0.02em;
+  border-top: 1px solid rgba(56, 189, 248, 0.25);
+  padding-top: 10px;
+}
+
+.nvr-tip-of-day::before {
+  content: "TIP · ";
+  color: #38bdf8;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 0.7em;
+}
+
+.nvr-debug-overlay {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 40;
+  display: none;
+  padding: 6px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  color: #e2e8f0;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.nvr-perf-badge {
+  position: absolute;
+  bottom: 10px;
+  right: 10px;
+  z-index: 30;
+  padding: 3px 7px;
+  font-family: Orbitron, ui-sans-serif, system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #67e8f9;
+  background: rgba(8, 15, 30, 0.55);
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nvr-tip-of-day,
+  .nvr-perf-badge {
+    transition: none;
+  }
+}

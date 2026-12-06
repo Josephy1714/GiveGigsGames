@@ -17,6 +17,7 @@
             this.x = 0;
             this.y = 0; // mapped to 3D z
             this.yElevation = 0;
+            this.gy = 0; // Terrace ground offset (3dA pattern; refreshed on move).
             this.vx = 0;
             this.vy = 0;
             this.radius = 16;
@@ -102,11 +103,15 @@
             this.dodgeVx = 0;
             this.dodgeVy = 0;
             this.dodgeRequested = false;
+            this.arrowDodge = null;
+            this.arrowDodgeTimer = 0;
+            this.jumpCutArmed = false;
             this.parryWindow = 0;
 
             this.maxPotions = 5 + (perm.maxPotionsBonus || 0);
             this.potions = 1 + (perm.startingPotionsBonus || 0);
             this.perks = [];
+            this.pendingLevelUps = 0; // level-up boons waiting for the Upgrade button or descent
             this.bloodthirstStacks = 0;
             this.bloodthirstTimer = 0;
             this.riposteBuffTimer = 0;
@@ -185,10 +190,12 @@
                 const rageFloor = this.hasPermanentPerk('o_capstone_juggernaut') ? 25 : 0;
                 if (this.rage > rageFloor) this.rage = Math.max(rageFloor, this.rage - 3.0 * dt);
             }
-            if (this.maxShield > 0) {
+            if (this.maxShield > 0 || (window.GraveGainGame?.foodEffect?.('armorRegen', 0) || 0) > 0) {
                 this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
                 if (this.shieldCooldown <= 0) {
-                    this.shieldBubble = Math.min(this.maxShield, this.shieldBubble + this.shieldRegen * dt);
+                    const armorCap = Math.max(this.maxShield, this.shieldBubble);
+                    const armorRegen = this.shieldRegen + (window.GraveGainGame?.foodEffect?.('armorRegen', 0) || 0);
+                    this.shieldBubble = Math.min(armorCap, this.shieldBubble + armorRegen * dt);
                 }
             }
 
@@ -227,7 +234,7 @@
         advanceTurn(dt = 0.35) {
             if (this.isDead) return;
             this.advanceResources(dt);
-            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt);
+            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt * (window.GraveGainGame?.foodEffect?.('staminaRegen', 1) || 1));
         }
 
         findMantleTarget(physics, tilemap, obstacles, directionX, directionY, bodyHeight) {
@@ -293,7 +300,11 @@
             this.isSliding = this.slideTimer > 0;
             this.dodgeTimer = Math.max(0, this.dodgeTimer - dt);
             this.dodgeCooldown = Math.max(0, this.dodgeCooldown - dt);
-            let currentSpeed = this.speed * 1.25;
+            if (this.arrowDodge) {
+                this.arrowDodgeTimer = Math.max(0, (this.arrowDodgeTimer || 0) - dt);
+                if (this.arrowDodgeTimer === 0) this.arrowDodge = null;
+            }
+            let currentSpeed = this.speed * 1.25 * (window.GraveGainGame?.foodEffect?.('moveSpeed', 1) || 1);
             if (this.hasPerk('swift')) currentSpeed *= 1.25;
             if (this.medMistTimer > 0) currentSpeed *= 1.15;
             if (this.bloodthirstTimer > 0 && this.bloodthirstStacks > 0) {
@@ -314,14 +325,26 @@
             const dedicatedDodge = this.dodgeRequested;
             const shiftDodge = shiftHeld && !this.shiftHeld && !touchSprint && (Math.abs(moveX) > 0.05 || moveZ > 0.05);
             this.dodgeRequested = false;
+            // Arrow-key dodge: a fresh arrow tap steers this dodge along the
+            // tapped arrow, even if the held movement keys point elsewhere.
+            let dodgeMoveX = moveX;
+            let dodgeMoveZ = moveZ;
+            if (this.arrowDodge) {
+                dodgeMoveX = this.arrowDodge.x;
+                dodgeMoveZ = this.arrowDodge.z;
+            }
             if ((dedicatedDodge || shiftDodge) &&
                 this.grounded && !this.crouching && !this.isBlocking && this.dodgeCooldown === 0) {
                 this.dodgeTimer = 0.16;
                 this.dodgeCooldown = 0.45 * (this.dodgeCooldownMult || 1);
+                this.arrowDodge = null;
                 const dodgeSpeed = currentSpeed * 2.6;
-                const directionLength = Math.hypot(directionX, directionY);
-                this.dodgeVx = moveLen > 0.05 ? directionX * dodgeSpeed / directionLength : -sinYaw * dodgeSpeed;
-                this.dodgeVy = moveLen > 0.05 ? directionY * dodgeSpeed / directionLength : -cosYaw * dodgeSpeed;
+                const dodgeLen = Math.hypot(dodgeMoveX, dodgeMoveZ);
+                const dirX = (dodgeMoveX * cosYaw + dodgeMoveZ * sinYaw) / Math.max(1, dodgeLen);
+                const dirY = (-dodgeMoveX * sinYaw + dodgeMoveZ * cosYaw) / Math.max(1, dodgeLen);
+                const directionLength = Math.hypot(dirX, dirY);
+                this.dodgeVx = dodgeLen > 0.05 ? dirX * dodgeSpeed / directionLength : -sinYaw * dodgeSpeed;
+                this.dodgeVy = dodgeLen > 0.05 ? dirY * dodgeSpeed / directionLength : -cosYaw * dodgeSpeed;
                 if (this.hasPermanentPerk('e_feather')) {
                     this.dodgeCritTimer = 2.0;
                 }
@@ -348,9 +371,9 @@
                 this.sprintBlend = Math.max(0, this.sprintBlend - dt * 6);
             }
             if (!this.crouching && !this.isBlocking && !aiming) {
-                currentSpeed *= 1 + 1.2 * (this.sprintMult || 1) * Math.pow(this.sprintBlend, 0.8);
+                currentSpeed *= 1 + 1.2 * (this.sprintMult || 1) * (window.GraveGainGame?.foodEffect?.('sprintSpeed', 1) || 1) * Math.pow(this.sprintBlend, 0.8);
             }
-            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt);
+            this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt * (window.GraveGainGame?.foodEffect?.('staminaRegen', 1) || 1));
 
             if (this.crouching) currentSpeed *= 0.58;
             if (aiming) currentSpeed *= 0.78;
@@ -389,7 +412,9 @@
             // Tactical peek lean inspired by DebateFPS.
             let targetLean = input.keys['KeyZ'] ? -1 : (input.keys['KeyX'] ? 1 : 0);
             if (this.isSliding || !this.grounded) targetLean = 0;
-            if (this.isWallRunning) targetLean = this.wallRunSide * 0.2;
+            // Lean AWAY from the wall: the body tilts out over the drop while
+            // the camera rolls with it (rendered from player.lean).
+            if (this.isWallRunning) targetLean = -this.wallRunSide * 1.1;
             const leanDistance = 9;
             const leanX = this.x + Math.cos(this.yaw) * targetLean * leanDistance;
             const leanY = this.y - Math.sin(this.yaw) * targetLean * leanDistance;
@@ -432,6 +457,8 @@
                 this.jumpPressConsumed = true;
                 this.jumpBuffer = 0.11;
             }
+            // Jetpack flag is recomputed every frame; the jet branch sets it.
+            this.jetting = false;
             // Down + jump drops through a raised combat deck. Move just below
             // its top before gravity runs so floor selection picks the next
             // lower deck instead of immediately grounding us again.
@@ -441,7 +468,7 @@
                 this.slideTimer = 0;
                 this.isSliding = false;
                 this.dodgeTimer = 0;
-                this.platVy = 425 * (this.jumpMult || 1);
+                this.platVy = 425 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
                 this.grounded = false;
                 this.vx = (pad.landingX - this.x) / 0.9;
                 this.vy = (pad.landingZ - this.y) / 0.9;
@@ -483,20 +510,36 @@
                 this.slideHopTimer = 0;
                 this.slideTimer = 0;
                 this.isSliding = false;
-                // A high, floaty jump supports the expanded multi-level rooms.
-                this.platVy = 520 * (this.jumpMult || 1);
+                // Snappy readable arc: tap for a hop, hold for the full rise.
+                this.platVy = 370 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                this.jumpCutArmed = true;
                 this.grounded = false;
                 this.doubleJumpsLeft = (this.race === Race.DWARF ? 1 : 0) + (this.extraDoubleJumps || 0);
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.4);
             }
+            // Variable jump height: releasing Space on the way up cuts the rise.
+            if (this.grounded) {
+                this.jumpCutArmed = false;
+            } else if (this.jumpCutArmed && !input.keys['Space'] && this.platVy > 130 && !this.jetting && (this.dropThroughTimer || 0) <= 0) {
+                this.platVy *= 0.45;
+                this.jumpCutArmed = false;
+            }
 
-            // Titanfall 2-style Wall Running
+            // Titanfall 2-style Wall Running: momentum in, momentum out.
+            // Attach keeps your jump/fall velocity (reduced gravity does the
+            // rest, so a low jump runs UP the wall first, then flattens, then
+            // tips over the top). Velocity is projected onto the wall tangent
+            // every frame so the run hugs the surface; steering away detaches.
+            // NOTE: the air-steer block below rebuilds velocity from the
+            // stale priorVx/priorVy, so it must skip wallrun/kick frames or
+            // it wipes the tangent projection set here the same frame.
+            let wallKickedThisFrame = false;
             this.wallRunCooldown = Math.max(0, this.wallRunCooldown - dt);
-            if (this.grounded || this.isSliding || this.mantleMotion) {
-                this.isWallRunning = false;
-                this.wallRunSide = 0;
-                this.wallRunTimer = 0;
-            } else if (this.wallRunCooldown <= 0 && !this.crouching) {
+            // Wallrun sensing is independent from the action chain below:
+            // a missing wall must fall through to double-jump and the
+            // jetpack instead of swallowing those branches.
+            let wallSense = null;
+            if (!this.grounded && !this.isSliding && !this.mantleMotion && this.wallRunCooldown <= 0 && !this.crouching) {
                 const horizSpeed = Math.hypot(this.vx, this.vy);
                 const probeDist = this.radius + 10;
                 const rightX = -directionY;
@@ -504,47 +547,138 @@
                 const hitRight = !!(physics && tilemap && physics.isColliding(this.x + rightX * probeDist, this.y + rightY * probeDist, this.radius * 0.55, tilemap));
                 const hitLeft = !!(physics && tilemap && physics.isColliding(this.x - rightX * probeDist, this.y - rightY * probeDist, this.radius * 0.55, tilemap));
                 const wallSide = hitRight ? 1 : (hitLeft ? -1 : 0);
-                if (wallSide !== 0 && horizSpeed > 45 && this.wallRunTimer < 1.8) {
+                // Wall normal points from the wall into the player.
+                const nX = -rightX * wallSide;
+                const nY = -rightY * wallSide;
+                // Wall tangent, oriented with travel.
+                let tX = -nY;
+                let tY = nX;
+                if (tX * this.vx + tY * this.vy < 0) { tX = -tX; tY = -tY; }
+                // Steering away from the wall line breaks the run.
+                const wishAlong = moveLen > 0.05 ? (directionX * tX + directionY * tY) : 1;
+                const steeringAway = moveLen > 0.05 && wishAlong < 0.15;
+                if (wallSide !== 0 && horizSpeed > 45 && this.wallRunTimer < 1.8 && !steeringAway) {
+                    wallSense = { wallSide, nX, nY, tX, tY, horizSpeed };
+                }
+            }
+            if (this.grounded || this.isSliding || this.mantleMotion) {
+                this.isWallRunning = false;
+                this.wallRunSide = 0;
+                this.wallRunTimer = 0;
+            } else if (wallSense) {
+                const { wallSide, nX, nY, tX, tY, horizSpeed } = wallSense;
+                {
                     if (!this.isWallRunning) {
                         this.isWallRunning = true;
                         this.wallRunSide = wallSide;
-                        this.platVy = Math.max(this.platVy, 40);
-                        window.GraveGainGame?.audio?.playSfx('footstep', 1.15);
+                        // Keep the jump's momentum; only soften a hard fall.
+                        this.platVy = Math.max(this.platVy, -60);
+                        this.wallRunStepT = 0;
+                        this.wallRunDustT = 0;
+                        const game = window.GraveGainGame;
+                        game?.audio?.playSfx('footstep', 1.15);
+                        game?.cameraController?.applyPunch(0.02, 0.01 * wallSide);
+                        game?.combatText?.spawnText(this.x, this.yElevation + 30, this.y, 'WALLRUN', 'block');
                     }
                     this.wallRunTimer += dt;
-                    this.platVy = Math.max(this.platVy, -18);
-                    const boostSpeed = Math.max(horizSpeed, this.speed * 1.45);
-                    const dirLen = Math.hypot(this.vx, this.vy) || 1;
-                    this.vx = (this.vx / dirLen) * boostSpeed;
-                    this.vy = (this.vy / dirLen) * boostSpeed;
+                    // Run along the tangent at entry pace or better, with a
+                    // whisper of into-wall pressure so contact never breaks.
+                    const along = this.vx * tX + this.vy * tY;
+                    const boostSpeed = Math.max(along, this.speed * 1.45);
+                    this.vx = tX * boostSpeed - nX * 20;
+                    this.vy = tY * boostSpeed - nY * 20;
+                    // Alternating wallrun footfalls + scraping sparks.
+                    this.wallRunStepT -= dt;
+                    if (this.wallRunStepT <= 0) {
+                        this.wallRunStepT = 0.26;
+                        this.footstepSide = 1 - (this.footstepSide || 0);
+                        window.GraveGainGame?.audio?.playSfx('footstep', this.footstepSide ? 1.18 : 1.06);
+                    }
+                    this.wallRunDustT -= dt;
+                    if (this.wallRunDustT <= 0) {
+                        this.wallRunDustT = 0.09;
+                        window.GraveGainGame?.vfx?.spawnSparks(this.x - nX * 14, this.y - nY * 14, 0xffcc88, 2, this.yElevation + 6);
+                    }
                     if (jumpPressed) {
                         this.jumpBuffer = 0;
                         this.isWallRunning = false;
+                        this.wallRunSide = 0;
+                        this.wallRunTimer = 0;
                         this.wallRunCooldown = 0.25;
-                        this.platVy = 500 * (this.jumpMult || 1);
-                        this.vx -= rightX * wallSide * 260;
-                        this.vy -= rightY * wallSide * 260;
-                        window.GraveGainGame?.audio?.playSfx('swing', 1.45);
+                        this.platVy = 370 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                        this.jumpCutArmed = true;
+                        // Wallkick: keep tangential speed, punch off the wall
+                        // along +n (the wall->player normal). Flag the frame
+                        // so air-steer below preserves the kick velocity.
+                        wallKickedThisFrame = true;
+                        this.vx = tX * boostSpeed + nX * (260 + horizSpeed * 0.15);
+                        this.vy = tY * boostSpeed + nY * (260 + horizSpeed * 0.15);
+                        const game = window.GraveGainGame;
+                        game?.audio?.playSfx('swing', 1.45);
+                        game?.cameraController?.applyPunch(-0.015, -0.02 * wallSide);
                     }
-                } else {
-                    this.isWallRunning = false;
-                    this.wallRunSide = 0;
                 }
-            } else if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
+            } else {
+                // Airborne with no wall to run: clear run state, then the
+                // double-jump and jetpack branches below stay reachable.
+                if (this.isWallRunning && this.wallRunTimer >= 1.8) this.wallRunCooldown = 0.3;
+                this.isWallRunning = false;
+                this.wallRunSide = 0;
+                this.wallRunTimer = 0;
+                if (jumpPressed && !this.grounded && (this.race === Race.DWARF || this.extraDoubleJumps > 0) && this.doubleJumpsLeft > 0) {
                 this.jumpBuffer = 0;
-                this.platVy = 420 * (this.jumpMult || 1);
+                this.platVy = 330 * (this.jumpMult || 1) * (window.GraveGainGame?.foodEffect?.('jump', 1) || 1);
+                this.jumpCutArmed = true;
                 this.doubleJumpsLeft--;
                 if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.7);
             } else if (input.keys['Space'] && !this.grounded && this.dropThroughTimer <= 0 && this.race === Race.HUMAN && this.stamina > 5) {
-                const thrust = 400 * (this.perm?.jetpackThrustMult || 1);
-                const maxHover = 180 * Math.min(1.5, this.perm?.jetpackThrustMult || 1);
+                const thrustMult = (this.perm?.jetpackThrustMult || 1);
                 const drain = 30 * (this.perm?.jetpackDrainMult || 1);
-                this.platVy = Math.min(maxHover, this.platVy + thrust * dt);
+                // Exponential approach: punchy ignition that eases into a
+                // hover ceiling instead of slamming into a hard cap. The
+                // target is offset by gravity/rate so the equilibrium
+                // between thrust and gravity lands exactly on hover speed.
+                const hoverTarget = (230 + 750 / 5.5) * Math.min(1.4, thrustMult);
+                this.platVy += (hoverTarget - this.platVy) * Math.min(1, 5.5 * dt);
+                // Nearly dry tanks sputter instead of dying flat.
+                if (this.stamina < 15 && Math.random() < 0.45) this.platVy -= 140 * dt;
+                // Jet wash steers you: wish-direction push up to sprint pace.
+                const hSpeed = Math.hypot(this.vx, this.vy);
+                const maxJet = this.speed * 1.35;
+                if (moveLen > 0.05 && hSpeed < maxJet) {
+                    const push = Math.min(maxJet - hSpeed, 520 * dt);
+                    this.vx += directionX * push;
+                    this.vy += directionY * push;
+                }
                 this.stamina = Math.max(0, this.stamina - drain * dt);
+                this.jetting = true;
+                // Exhaust sparks + roar loop + a whisper of shake.
+                this.jetFxT = (this.jetFxT || 0) - dt;
+                if (this.jetFxT <= 0) {
+                    this.jetFxT = 0.07;
+                    window.GraveGainGame?.vfx?.spawnSparks(this.x, this.y, 0xffb45e, 2, this.yElevation - 6);
+                }
+                this.jetSfxT = (this.jetSfxT || 0) - dt;
+                if (this.jetSfxT <= 0) {
+                    this.jetSfxT = 0.24;
+                    const game = window.GraveGainGame;
+                    game?.audio?.playSfx('swing', 0.7);
+                    game?.cameraController?.applyPunch(0.004, 0);
+                }
+            }
             }
 
             const surfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
-            const floorHeight = surfaces.reduce((floor, s) => s.top <= this.yElevation ? Math.max(floor, s.top) : floor, 0);
+            // Terrace landing level (3dA gy pattern): outside the authored
+            // arena set-piece (absolute surface heights over floor 0) the
+            // dungeon floor itself is the landing level. Statics live on the
+            // controller class, so reach them via the constructor.
+            const groundY = (typeof this.gy === 'number') ? this.gy : 0;
+            const PC = physics?.constructor || window.GraveGainPhysicsController;
+            const inArena = PC?.inArenaComplex
+                ? PC.inArenaComplex(tilemap, this.x, this.y)
+                : surfaces.length > 0;
+            const floorHeight = surfaces.reduce((floor, s) => s.top <= this.yElevation ? Math.max(floor, s.top) : floor, inArena ? 0 : groundY);
             if (this.mantleMotion) {
                 const mantle = this.mantleMotion;
                 mantle.elapsed = Math.min(mantle.duration, mantle.elapsed + dt);
@@ -564,6 +698,11 @@
             } else if (!this.grounded || this.yElevation > floorHeight) {
                 if (wasGrounded) {
                     this.airSpeed = Math.hypot(this.vx, this.vy);
+                } else if (this.isWallRunning || wallKickedThisFrame) {
+                    // Wallrun/kick velocity was just projected above; blending
+                    // from stale priorVx/priorVy here would wipe it. Keep it
+                    // and reseed airSpeed so a later detach keeps the pace.
+                    this.airSpeed = Math.max(this.airSpeed, Math.hypot(this.vx, this.vy));
                 } else {
                     const steer = moveLen > 0.05 ? Math.min(0.35, dt * 3) : 0;
                     const speedLimit = Math.max(this.airSpeed, this.speed * 0.95);
@@ -574,7 +713,9 @@
                 const glideScale = (input.keys['Space'] && this.platVy < 0 && this.hasPermanentPerk('e_feather'))
                     ? (this.perm?.airGravityMult || 0.72)
                     : 1;
-                this.platVy -= 750 * glideScale * dt;
+                // Wallrunning cuts gravity to a fifth: entry momentum arcs
+                // up, over, and down the wall instead of dropping away.
+                this.platVy -= 750 * glideScale * (this.isWallRunning ? 0.2 : 1) * dt;
                 this.yElevation += this.platVy * dt;
                 const roomCeiling = physics.ceilingAt(tilemap, this.x, this.y);
                 const ceilingHeight = surfaces.reduce((ceiling, s) => s.bottom >= floorHeight + bodyHeight ? Math.min(ceiling, s.bottom) : ceiling, roomCeiling);
@@ -589,6 +730,9 @@
                     this.platVy = 0;
                     this.grounded = true;
                     const game = window.GraveGainGame;
+                    if (impact > 0.45) {
+                        game.vfx?.spawnSparks(this.x, this.y, 0x9aa3ad, Math.round(4 + impact * 10));
+                    }
                     if (impact > 0 && game) {
                         game.cameraController?.applyPunch(0.012 + impact * 0.02, 0);
                         game.cameraController?.applyShake(impact * 1.2);
@@ -604,9 +748,63 @@
                 }
             }
 
+            if (this.grounded && !this.mantleMotion && this.yElevation < floorHeight) {
+                // Terrace climb: the entity walked up a height step, so ease
+                // up to the new floor instead of hovering under it (mirrors
+                // 3dA's grounded gy easing). Never pulls down; falling does.
+                this.yElevation += (floorHeight - this.yElevation) * Math.min(1, dt * 14);
+                if (Math.abs(floorHeight - this.yElevation) < 0.5) this.yElevation = floorHeight;
+            }
+            // Void failsafe: no legitimate fall in these dungeons exceeds a
+            // few hundred units, so anything far below the floor means a clip
+            // slipped through — snap back onto the floor instead of falling
+            // forever through the world.
+            if (!this.mantleMotion && Number.isFinite(this.yElevation) && Number.isFinite(floorHeight)
+                && this.yElevation < floorHeight - 320) {
+                this.yElevation = floorHeight;
+                this.platVy = 0;
+                this.grounded = true;
+            }
+            // NaN guard: poisoned coordinates freeze the sim (nothing moves,
+            // nothing lands). Fall back to the last grounded spot and keep
+            // playing; it re-seeds from there. The save branch requires ALL
+            // coords finite so a NaN can never overwrite the good snapshot.
+            if (Number.isFinite(this.x + this.y + this.yElevation)) {
+                if (this.grounded) {
+                    this.safeX = this.x;
+                    this.safeY = this.y;
+                    this.safeElev = this.yElevation;
+                }
+            } else if (Number.isFinite(this.safeX)) {
+                this.x = this.safeX;
+                this.y = this.safeY;
+                this.yElevation = this.safeElev || 0;
+                this.vx = 0;
+                this.vy = 0;
+                this.platVy = 0;
+                this.grounded = true;
+            }
+
             const previousX = this.x;
             const previousY = this.y;
+            const elevationBeforeMove = this.yElevation;
             physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap, movementObstacles, bodyHeight);
+            // Re-evaluate the floor under the post-collision position. A
+            // landing that crosses a terrace edge during this frame must use
+            // the destination floor, or the player can clip beneath it.
+            const movedSurfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
+            const movedInArena = PC?.inArenaComplex
+                ? PC.inArenaComplex(tilemap, this.x, this.y)
+                : movedSurfaces.length > 0;
+            const movedGround = (PC?.groundHeightAt ? PC.groundHeightAt(tilemap, this.x, this.y) : this.gy) || 0;
+            const movedFloor = movedSurfaces.reduce((floor, surface) =>
+                surface.top <= Math.max(elevationBeforeMove, this.yElevation) ? Math.max(floor, surface.top) : floor,
+                movedInArena ? 0 : movedGround);
+            if (!this.mantleMotion && this.yElevation <= movedFloor && this.platVy <= 0) {
+                this.yElevation = movedFloor;
+                this.platVy = 0;
+                this.grounded = true;
+            }
             if (!this.grounded && dt > 0) {
                 this.vx = (this.x - previousX) / dt;
                 this.vy = (this.y - previousY) / dt;
@@ -752,11 +950,17 @@
             if (window.GraveGainGame) {
                 window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, `+${amt} XP`, 'xp');
             }
-            if (this.xp >= this.xpNext) {
+            while (this.xp >= this.xpNext) {
                 this.xp -= this.xpNext;
                 this.level++;
                 this.xpNext = Math.floor(this.xpNext * 2.1);
-                if (window.GraveGainGame) window.GraveGainGame.triggerLevelUp();
+                // Level-up boons queue for the player's Upgrade button.
+                this.pendingLevelUps = (this.pendingLevelUps || 0) + 1;
+                if (window.GraveGainGame) {
+                    try { window.GraveGainGame.combatText.showBanner(`LEVEL UP · ${this.pendingLevelUps} UPGRADE${this.pendingLevelUps === 1 ? '' : 'S'} READY`); } catch (_) {}
+                    try { window.GraveGainGame.updateUpgradeButton(); } catch (_) {}
+                    try { window.GraveGainGame.updateHUD(); } catch (_) {}
+                }
             }
         }
 

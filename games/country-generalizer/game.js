@@ -1810,4 +1810,29 @@
   renderAll();
   tickTimers();
   setInterval(tickTimers, 1000);
+
+  if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+    window.parent.GGGTestCheats?.register(window, {
+      hint: ["Reveal the current country", () => {
+        const round = currentRound();
+        if (!round) throw new Error("Start a round first.");
+        return COUNTRY_BY_ID[round.targetId].name;
+      }],
+      clue: ["Reveal an extra clue", () => {
+        const round = currentRound();
+        if (!round || round.status !== "playing" || round.revealedCount >= round.dimOrder.length) {
+          throw new Error("There are no more clues to reveal in this round.");
+        }
+        round.revealedCount++;
+        renderClues();
+      }],
+    }, () => {
+      const round = currentRound();
+      if (round?.status === "playing" && round.revealedCount < round.dimOrder.length) {
+        round.revealedCount = round.dimOrder.length;
+        renderClues();
+      }
+    });
+  }
+
 })();

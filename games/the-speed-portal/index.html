@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>The Speed Portal - 4weird Games</title>
-    <meta name="description" content="Warp through a high-contrast 3D neon hyperspace tunnel, dodge arc barriers and laser spokes, and chain speed rings.">
+    <meta name="description" content="Warp through four neon hyperspace zones — dodge arcs, lasers, and dive gates, chain near-miss streaks, and thread emerald speed rings.">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌀</text></svg>">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -66,20 +66,29 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <div class="hud-item">Rings: <span id="game-boosts">0</span></div>
                 <div class="hud-item">Shield: <span id="game-shield">🛡️ ON</span></div>
                 <div class="hud-item">Speed: <span id="game-speed">26</span></div>
+                <div class="hud-item">Graze: <span id="game-combo">0</span></div>
                 <div class="hud-item">Best: <span id="game-best">0m</span></div>
             </div>
 
-            <div class="portal-feed" id="portal-feed">Thread emerald rings for boosts &amp; shield recharge · Graze barriers for +25m!</div>
+            <div class="portal-meters" aria-hidden="true">
+                <div class="meter meter-alt"><span>ALT</span><div class="meter-track"><div id="alt-fill" class="meter-fill"></div></div></div>
+                <div class="meter meter-combo"><span>STREAK</span><div class="meter-track"><div id="combo-fill" class="meter-fill"></div></div></div>
+            </div>
+
+            <div id="zone-banner" class="zone-banner" aria-live="polite"></div>
+            <div id="portal-flash" class="portal-flash" aria-hidden="true"></div>
+
+            <div class="portal-feed" id="portal-feed">Thread emerald rings for boosts &amp; shield recharge · Graze barriers for streak bonuses!</div>
 
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>The Speed Portal</h2>
-                    <p>Bank around a high-contrast neon hyperspace tunnel! Evade red arc barriers and rotating laser spokes, graze hazards for Near-Miss bonuses, and thread 3 emerald rings to recharge your Energy Shield.</p>
+                    <p>Bank 360° through four hyperspace zones. Dodge arcs, lasers, and dive gates — chain near-misses for escalating warp bonuses, and thread emerald rings to boost and recharge your shield.</p>
                     <button class="btn btn-primary" id="TEMPLATE-4weird-start-btn">
-                        <span class="btn-emoji">🎮</span> Enter Portal
+                        <span class="btn-emoji">🌀</span> Enter Portal
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p>Steer with <strong>A / D</strong> or <strong>← / →</strong>. Tap <strong>Space</strong> to hop or hold it to dive toward the center. Ride cyan ramps to launch.</p>
+                        <p>Steer with <strong>A / D</strong>, <strong>← / →</strong>, touch arrows, or optional phone tilt. Tap <strong>Space</strong> to hop, hold to dive. <strong>Shift</strong>/<strong>Q</strong>/<strong>E</strong> phase-snap. Ride cyan ramps · clear gold dive gates · graze for streaks.</p>
                     </div>
                 </div>
             </div>
@@ -103,10 +112,14 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 </div>
             </div>
 
-            <div id="mobile-controls" style="display: none; position: absolute; bottom: 20px; left: 0; width: 100%; justify-content: space-between; padding: 0 30px; box-sizing: border-box; z-index: 9; pointer-events: none;">
-                <button id="btn-left" style="pointer-events: auto; width: 62px; height: 62px; background: rgba(6, 182, 212, 0.65); border: 1px solid #06b6d4; color: white; font-size: 1.5rem; border-radius: 50%; font-weight: bold; cursor: pointer;">◀</button>
-                <button id="btn-jump" style="pointer-events: auto; touch-action: none; width: 62px; height: 62px; background: rgba(6, 182, 212, 0.65); border: 1px solid #06b6d4; color: white; border-radius: 50%; font-weight: bold; cursor: pointer;">Jump</button>
-                <button id="btn-right" style="pointer-events: auto; width: 62px; height: 62px; background: rgba(6, 182, 212, 0.65); border: 1px solid #06b6d4; color: white; font-size: 1.5rem; border-radius: 50%; font-weight: bold; cursor: pointer;">▶</button>
+            <div id="mobile-controls" style="display: none; position: absolute; bottom: 20px; left: 0; width: 100%; justify-content: space-between; align-items: flex-end; padding: 0 18px; box-sizing: border-box; z-index: 9; pointer-events: none;">
+                <button id="btn-left" style="pointer-events: auto; width: 58px; height: 58px; background: rgba(6, 182, 212, 0.65); border: 1px solid #06b6d4; color: white; font-size: 1.4rem; border-radius: 50%; font-weight: bold; cursor: pointer;">◀</button>
+                <div style="pointer-events: none; display: flex; gap: 8px; align-items: center;">
+                    <button id="btn-dash" style="pointer-events: auto; width: 58px; height: 58px; background: rgba(168, 85, 247, 0.7); border: 1px solid #c084fc; color: white; border-radius: 50%; font-weight: bold; cursor: pointer; font-size: 0.72rem;">Snap</button>
+                    <button id="btn-jump" style="pointer-events: auto; touch-action: none; width: 58px; height: 58px; background: rgba(6, 182, 212, 0.65); border: 1px solid #06b6d4; color: white; border-radius: 50%; font-weight: bold; cursor: pointer;">Jump</button>
+                    <button id="btn-tilt" type="button" aria-pressed="false" title="Enable tilt steering" style="pointer-events: auto; touch-action: none; min-width: 62px; height: 42px; padding: 0 8px; background: rgba(15, 23, 42, 0.82); border: 1px solid #67e8f9; color: white; border-radius: 10px; font-weight: bold; cursor: pointer; font-size: 0.68rem;">Tilt: Off</button>
+                </div>
+                <button id="btn-right" style="pointer-events: auto; width: 58px; height: 58px; background: rgba(6, 182, 212, 0.65); border: 1px solid #06b6d4; color: white; font-size: 1.4rem; border-radius: 50%; font-weight: bold; cursor: pointer;">▶</button>
             </div>
             <style>
                 @media (pointer: coarse) { #mobile-controls { display: flex !important; } }
@@ -116,6 +129,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
 
     <script src="../madi-touch-rig.js"></script>
     <script src="game.js"></script>
+    <script src="dlc-systems.js"></script>
+    <script src="dlc-music.js"></script>
     <style id="fourweird-fullscreen-patch">
 :fullscreen { background:#000 !important; }
 :-webkit-full-screen { background:#000 !important; }

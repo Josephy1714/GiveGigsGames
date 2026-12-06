@@ -1,12 +1,14 @@
 {
   "title": "GraveGain3DC: LuckyStarShip420 Campaign",
   "slug": "gravegain3dC",
-  "description": "Train as a human soldier aboard the LuckyStarShip420, the colony ship headed into the unknown GraveGain universe. Choose any of five unlocked simulator exercises, each with two scripted pushes, custom cover/routes, hostile soldiers, and possible alien animals rendered as cyan wireframe models. Includes Arena FPS, Auto-Battler, and RTS Squad modes.",
-  "genre": "FPS",
+  "description": "Train as a human soldier aboard the LuckyStarShip420, or command a colony in full RTS skirmish and campaign modes with bot difficulty 0–9. Build hubs, barracks, and turrets; harvest minerals; train armies; play on desktop or phone. Also includes Arena FPS, Auto-Battler, and FPS campaign missions.",
+  "genre": "Action / Strategy",
   "tags": [
     "HTML5",
     "Action",
     "FPS",
+    "RTS",
+    "Strategy",
     "Shooter",
     "Arena",
     "Babylon.js",
@@ -23,15 +25,19 @@
     "keyboard": {
       "WASD": "Move / Strafe",
       "Mouse": "Look (Pointer Lock)",
-      "Space": "Jump / Bunny-hop",
+      "Space": "Jump / Bunny-hop / Vault obstacles & ledges / Wall-jump",
       "Shift": "Dash / Sprint",
       "Left-Click": "Fire Weapon",
-      "Q": "Order both companions to hold here or follow",
+      "Q": "Order both companions to hold here or follow (Player mode)",
+      "WASD / Arrow Keys": "Pan the RTS camera",
+      "Mouse Wheel": "Zoom the RTS camera",
+      "Right-Click": "Move selected RTS units to a location",
+      "Shift-Click": "Add or remove a unit from the RTS selection",
       "E": "Upgrade the nearby companion you are aiming at",
       "1-4": "Switch Weapons (Rocket, Railgun, Shotgun, Plasma)",
       "Escape": "Release Pointer"
     },
-    "touch": true,
+    "touch": "RTS: tap to select, tap ground/enemy to order, drag to pan, long-press-drag to box-select, pinch to zoom; use the floating ARMY/ATK/HOLD bar and CMD console. FPS: move pad, drag-aim, Jump/Fire/Dash.",
     "mouse": true
   },
   "technical": {

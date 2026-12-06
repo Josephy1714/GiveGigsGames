@@ -1,0 +1,15 @@
+{
+  "title": "GraveGain 2dF: Fight of Farms",
+  "slug": "gravegain2dF",
+  "description": "Before humans reached MoonRock, Dwarves, Orcs, and Elves built farms and battled rival settlements under Giantess.",
+  "genre": "Strategy",
+  "tags": [
+    "Farming",
+    "Simulation",
+    "Strategy",
+    "Offline-friendly"
+  ],
+  "emoji": "🌾",
+  "entrypoint": "index.html",
+  "license": "All rights reserved"
+}

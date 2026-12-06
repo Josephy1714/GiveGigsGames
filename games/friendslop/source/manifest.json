@@ -1,6 +1,6 @@
 {
   "files": [
-    "../../kouzi/shared/fixed-step.js",
+    "../../html/kouzi/shared/fixed-step.js",
     "audio.js",
     "state.js",
     "entities.js",

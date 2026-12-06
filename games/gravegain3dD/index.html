@@ -3,16 +3,39 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>GraveGain3dD: Earth Civilian Simulator — Neo-Washington D.C.</title>
+  <title>GraveGain 3dD: Earth Criminal Simulator — Neo-Washington D.C.</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050a14'/%3E%3Ctext x='32' y='44' font-family='Verdana,sans-serif' font-size='28' font-weight='700' text-anchor='middle' fill='%2338bdf8'%3E3D%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%23facc15'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="game.css" />
   <link rel="stylesheet" href="../_shared/gravegain.css" />
+  <link rel="stylesheet" href="battle-royale.css" />
 </head>
 <body>
   <canvas id="renderCanvas"></canvas>
+  <div id="game-loading" role="status" aria-live="polite" aria-label="Loading GraveGain 3dD">
+    <div class="loading-card">
+      <span class="loading-kicker">GRAVEGAIN UNIVERSE · EARTH 2847</span>
+      <strong id="loading-title">Preparing Neo-Washington D.C.</strong>
+      <span id="loading-message">Fetching game code…</span>
+      <div class="loading-track" aria-hidden="true"><span id="loading-fill"></span></div>
+      <div id="loading-pct" aria-live="polite">0%</div>
+      <ol id="loading-stages">
+        <li data-stage="code">Game code</li>
+        <li data-stage="city">City grid + landmarks</li>
+        <li data-stage="traffic">Traffic + vehicles</li>
+        <li data-stage="people">Civilians + Metro-Sec</li>
+        <li data-stage="services">Shops, clinics, ranges</li>
+        <li data-stage="sky">Sky, weather, audio</li>
+        <li data-stage="ready">Ready</li>
+      </ol>
+      <span class="loading-note">This city is large. The game will be ready shortly.</span>
+      <a class="royale-loading-link" href="?mode=battle-royale">Play Battle Royale</a>
+    </div>
+  </div>
 
-  <!-- GTA-Style Open World HUD -->
+  <!-- Open-World HUD -->
   <div id="hud" class="hidden">
     <div id="fx-vignette" aria-hidden="true"></div>
+    <div id="grade-vignette" aria-hidden="true"></div>
     <div id="speed-lines" aria-hidden="true"></div>
     <div id="crosshair"><span class="ch-dot"></span></div>
     <div id="hitmarker" aria-hidden="true"></div>
@@ -26,40 +49,83 @@
       <div class="quick-bar">
         <span id="game-clock">15:00</span>
         <button id="btn-map" title="City Map & Gigs (M)">MAP [M]</button>
-        <button id="btn-taxi" title="Toggle Cyber-Cab Fare (T)">CAB [T]</button>
+        <button id="btn-taxi" title="On foot: summon your car · In a taxi: toggle fare (T)">CAB [T]</button>
         <button id="btn-radio" title="Cycle In-Car Radio (R)">RADIO [R]</button>
+        <button id="btn-phone" title="Smartphone (U)">PHONE [U]</button>
         <button id="btn-time" title="Shift Time of Day (L)">☀/🌙 [L]</button>
         <button id="btn-rain" title="Toggle Neon Rain (K)">🌧 [K]</button>
+        <button id="btn-photo" title="Photo Mode">📷</button>
+        <button id="btn-hypercube" title="Hypercube Eye Inventory (I)">⬡ INV <span id="hypercube-count">0</span> [I]</button>
         <button id="btn-mute" title="Toggle Audio">🔊</button>
       </div>
     </div>
 
-    <!-- Top-Right: GTA Wanted Stars, Credits, Weapon, Health & Armor -->
+    <!-- Top-Right: Wanted Stars, Credits, Weapon, Health & Armor -->
     <div id="top-right">
-      <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
+      <div class="wanted-row">
+        <svg id="wanted-ring" class="wanted-ring hidden" viewBox="0 0 36 36" aria-hidden="true">
+          <circle class="ring-bg" cx="18" cy="18" r="15" />
+          <circle id="wanted-ring-fill" class="ring-fill" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="94.25" />
+        </svg>
+        <img id="wanted-badge" src="assets/hud-wanted-badge.png" alt="" aria-hidden="true" />
+        <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
+        <span id="heat-state" class="hidden" title="Heat state">CLEAR</span>
+      </div>
+      <span id="wanted-status" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);"></span>
+      <progress id="wanted-cooldown" class="hidden" value="0" max="100" aria-label="Wanted search cooldown"></progress>
       <div class="stat-row">
         <span id="cash-delta" aria-hidden="true"></span>
         <span id="cash-val">₡450</span>
-        <span class="shard-pill">SHARDS <strong id="shards-val">0/12</strong></span>
+        <span class="shard-pill">SHARDS <strong id="shards-val">0/8</strong></span>
       </div>
       <div class="weapon-card">
         <button id="weapon-name" type="button" title="Next weapon">PULSE PISTOL</button>
         <strong id="weapon-ammo">∞</strong>
       </div>
       <div class="bars-card">
-        <div class="bar-line"><span>HP</span><progress id="hp-bar" value="500" max="500"></progress><strong id="hp-val">500</strong></div>
+        <div class="bar-line"><span>HP</span><progress id="hp-bar" value="100" max="100"></progress><strong id="hp-val">100</strong></div>
         <div class="bar-line armor"><span>ARM</span><progress id="armor-bar" value="50" max="100"></progress><strong id="armor-val">50</strong></div>
       </div>
     </div>
 
     <!-- Center Event Banner & Context Prompt -->
     <div id="event-banner" class="hidden" role="status"></div>
+    <div id="toast-stack" aria-live="polite"></div>
+    <div id="hud-compass" aria-hidden="true">▲</div>
     <div id="interact-prompt" class="hidden"></div>
+    <div id="npc-dialogue" class="hidden" role="dialog" aria-label="Street conversation">
+      <div id="npc-dialogue-head"><strong id="npc-dialogue-name">—</strong><span id="npc-dialogue-persona">—</span></div>
+      <p id="npc-dialogue-text"></p>
+      <div id="npc-dialogue-choices">
+        <button id="npc-yes" type="button">YES [Y]</button>
+        <button id="npc-no" type="button">NO [N]</button>
+        <button id="npc-leave" type="button" class="hidden">LEAVE [E]</button>
+      </div>
+    </div>
+    <div id="hypercube-panel" class="hidden" role="dialog" aria-label="Hypercube Eye Inventory">
+      <div class="hypercube-head">
+        <strong>⬡ HYPERCUBE EYE</strong>
+        <span>Beams loot into your retina · survives arrest &amp; flatline · click to eat</span>
+        <button id="hypercube-close" type="button">CLOSE [I]</button>
+      </div>
+      <div id="hypercube-buffs" class="hypercube-buffs">No active food buffs.</div>
+      <div id="hypercube-grid" class="hypercube-grid"></div>
+      <p class="hypercube-note">69 food emojis (phase 1) · more food emojis planned as consumables · E near street drops to store</p>
+    </div>
+    <progress id="hotwire-bar" class="hidden" value="0" max="100" aria-label="Hotwire progress"></progress>
+    <div id="dmg-direction" class="hidden" aria-hidden="true"></div>
+    <span id="combo" class="hidden" title="Style combo">x1</span>
+    <div id="objective-toast" class="hidden" aria-hidden="true"></div>
+    <div id="tutorial-toast" class="hidden" role="status"></div>
+    <div id="mobile-mission-pill" class="hidden" aria-live="polite">
+      <strong id="mobile-mission-title">01 · EXODUS COURIER</strong>
+      <span id="mobile-objective">Grab a vehicle and pick up the encrypted starship black-box in Georgetown.</span>
+    </div>
 
-    <!-- Bottom-Left: Live GTA Minimap Radar -->
+    <!-- Bottom-Left: Live Minimap Radar -->
     <div id="minimap-wrap">
       <canvas id="minimap-canvas" width="176" height="176"></canvas>
-      <div id="gps-instruction" class="hidden"></div>
+      <div id="gps-instruction" class="hidden"><span id="gps-turn" data-source="getRoadInstruction" aria-hidden="true"></span><span id="gps-text"></span></div>
       <div class="minimap-legend">
         <span><i class="dot green"></i>Cloak</span>
         <span><i class="dot orange"></i>Gear</span>
@@ -76,9 +142,16 @@
     <!-- Bottom-Right: Vehicle Speedometer, Altitude, Boost & Radio -->
     <div id="vehicle-panel" class="hidden">
       <div id="veh-name">Potomac GT-99</div>
-      <div id="veh-speed">0 MPH</div>
+      <div class="veh-gauge-row">
+        <svg class="veh-arc" viewBox="0 0 120 68" aria-hidden="true">
+          <path class="arc-bg" d="M 14 60 A 46 46 0 0 1 106 60" />
+          <path id="veh-speed-arc" class="arc-fill" d="M 14 60 A 46 46 0 0 1 106 60" stroke-dasharray="144.5" stroke-dashoffset="144.5" />
+          <path id="veh-alt-arc" class="arc-alt hidden" d="M 24 60 A 36 36 0 0 1 96 60" stroke-dasharray="113.1" stroke-dashoffset="113.1" />
+        </svg>
+        <div id="veh-speed">0 MPH</div>
+      </div>
       <div id="veh-alt" class="hidden">ALT 0m · VTOL FLIGHT</div>
-      <div id="veh-flight-hint" class="hidden">SPACE ↑ · CTRL / Q ↓ · SHIFT BOOST</div>
+      <div id="veh-flight-hint" class="hidden">CLICK TO FLY · SPACE ↑ · Q ↓ · SHIFT BOOST</div>
       <div class="boost-row"><span id="veh-boost-label">BOOST</span><progress id="veh-boost" value="100" max="100"></progress></div>
       <div class="boost-row hull"><span>HULL</span><progress id="veh-hp" value="100" max="100"></progress></div>
       <div id="radio-name">DC-99 SYNTHWAVE</div>
@@ -86,50 +159,155 @@
 
     <!-- Mobile Touch Rig -->
     <div id="mobile-controls">
-      <div id="touch-move">MOVE</div>
+      <div id="touch-move"><span class="touch-label">MOVE</span><div id="touch-thumb" aria-hidden="true"></div></div>
       <div id="touch-actions">
         <button id="btn-car">CAR</button>
+        <button id="btn-weapon" type="button" aria-label="Switch weapon">GUN</button>
         <button id="btn-fire">FIRE</button>
         <button id="btn-aim" type="button" aria-label="Auto-aim" aria-pressed="false">AIM</button>
         <button id="btn-boost">BOOST</button>
         <button id="btn-fly-up" class="hidden">UP ↑</button>
         <button id="btn-fly-down" class="hidden">DN ↓</button>
         <button id="btn-cam">CAM</button>
+        <button id="btn-phone-touch" type="button" aria-label="Smartphone">PHONE</button>
+      </div>
+    </div>
+
+    <!-- Radial Weapon Wheel (Hold Tab) -->
+    <div id="weapon-wheel" class="hidden" role="dialog" aria-label="Weapon Wheel">
+      <div class="wheel-center">
+        <strong id="wheel-selected-name">PULSE PISTOL</strong>
+        <span id="wheel-selected-desc">Click or release to equip</span>
+      </div>
+      <div id="weapon-wheel-slots"></div>
+    </div>
+
+    <!-- Post-Gig Summary Card -->
+    <div id="post-gig-card" class="hidden" role="status" aria-live="polite">
+      <div class="gig-card-kicker">FIXER GIG COMPLETE</div>
+      <h4 id="post-gig-title">EXODUS COURIER</h4>
+      <div class="gig-card-stats">
+        <div><span>PAYOUT</span><strong id="post-gig-payout">+₡500</strong></div>
+        <div><span>REP</span><strong id="post-gig-rep">+120</strong></div>
+        <div><span>BONUS</span><strong id="post-gig-bonus">CLEAN RUN</strong></div>
+      </div>
+      <button id="post-gig-dismiss" type="button">CONTINUE</button>
+    </div>
+
+    <!-- Photo Mode Overlay -->
+    <div id="photo-grid" class="hidden" aria-hidden="true"></div>
+    <div id="photo-mode-hud" class="hidden" role="dialog" aria-label="Photo Mode">
+      <div class="photo-bar">
+        <strong>📷 PHOTO MODE</strong>
+        <label>FOV <input id="photo-fov" type="range" min="20" max="120" value="58" /></label>
+        <label>EXPO <input id="photo-exposure" type="range" min="30" max="200" value="100" /></label>
+        <label>ROLL <input id="photo-roll" type="range" min="-15" max="15" value="0" /></label>
+        <label>TIME <input id="photo-time" type="range" min="0" max="24" step="0.25" value="15" disabled /></label>
+        <button id="photo-time-live-btn" type="button">TIME: LIVE</button>
+        <button id="photo-grid-btn" type="button">GRID: OFF</button>
+        <button id="photo-filter-btn" type="button">FILTER: NONE</button>
+        <button id="photo-hide-btn" type="button">HIDE UI [H]</button>
+        <button id="photo-snap-btn" type="button">SNAP</button>
+        <button id="photo-exit-btn" type="button">EXIT [O / ESC]</button>
       </div>
     </div>
   </div>
 
+  <!-- Character Creation: first screen — envoy, outfit, starter, then enter -->
+  <section id="creation" class="hidden" aria-label="Create your envoy">
+    <div class="creation-shell">
+      <div class="creation-kicker">GRAVEGAIN UNIVERSE · EARTH 2847</div>
+      <h1 class="creation-title">CREATE YOUR ENVOY</h1>
+      <p class="creation-sub">Who rolls into Neo-Washington D.C.? Pick everything — change gender anytime at a clinic, free.</p>
+      <div class="creation-steps">
+        <section class="creation-card" aria-label="Choose your envoy">
+          <div class="creation-step"><span>01</span><h2>ENVOY</h2></div>
+          <div id="creation-genders" class="creation-grid" role="group" aria-label="Choose your envoy"></div>
+        </section>
+        <section class="creation-card" aria-label="Customize your look">
+          <div class="creation-step"><span>02</span><h2>LOOK</h2></div>
+          <div id="creation-outfits" class="creation-grid" role="group" aria-label="Customize your look"></div>
+        </section>
+        <section class="creation-card" aria-label="Choose your starter ride">
+          <div class="creation-step"><span>03</span><h2>RIDE</h2></div>
+          <div id="creation-starters" class="creation-grid" role="group" aria-label="Choose your starter ride"></div>
+          <label class="creation-spawn"><input id="creation-spawn-check" type="checkbox" checked /> Spawn with starter beside me</label>
+        </section>
+      </div>
+      <button id="creation-enter" class="primary-btn creation-enter" type="button">ENTER NEO-D.C. →</button>
+    </div>
+  </section>
+
   <!-- Title Screen Overlay (Cinematic Live Skyline Background) -->
   <div id="overlay">
-    <div class="title-card">
-      <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2099</div>
-      <h1>GRAVEGAIN 3D D</h1>
-      <h2>EARTH CIVILIAN SIMULATOR · NEO-WASHINGTON D.C.</h2>
-      <p class="lore-blurb">
-        The colony ark <strong>LuckyStarShip420</strong> has departed into the unknown GraveGain sector.
-        Back on Earth, futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
-        cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
-        run underground Fixer gigs, collect 12 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
-      </p>
-      <div class="landmark-pills">
-        <span>Washington Spire</span>
-        <span>Neo-Capitol Dome</span>
-        <span>Lincoln Cyber-Memorial</span>
-        <span>White House Citadel</span>
-        <span>Cherry Blossom Basin</span>
-        <span>Neo-Pentagon</span>
-        <span>Pad 420 Spaceport</span>
+    <div class="title-card title-spread">
+      <div class="tsec t-hero">
+        <img class="title-keyart" src="assets/title-keyart.jpg" alt="Neon-noir Neo-Washington D.C. skyline keyart" />
+        <div class="t-hero-text">
+          <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
+          <h1>GRAVEGAIN 3DD</h1>
+          <h2>EARTH CRIMINAL SIMULATOR · NEO-WASHINGTON D.C.</h2>
+          <p class="lore-blurb">
+            Eight centuries after the colony ark <strong>LuckyStarShip420</strong> broke orbit, Earth 2847 still rebuilds.
+            Futuristic <strong>Washington, D.C.</strong> pulses with neon rain, elevated K-Street mag-rails,
+            cyber-blossom Tidal Basin walkways, and Metro-Sec interceptors. Cruise the open city, hijack hover-coupes,
+            run underground Fixer gigs, collect 8 Earth Exodus Lore Shards, or trigger a 5-star District Lockdown.
+          </p>
+          <p class="lore-blurb-note alternate-history">
+            <strong>Satirical alternate history:</strong> Donald Trump accidentally creates a sovereign-citizen paperwork loophole in November 2026. You use it to appoint yourself Earth’s Special Diplomatic Envoy to the GraveGain universe: Metro-Sec must release you after every arrest, and your self-created envoy post covers all healthcare. <em>Fictional worldbuilding, not real law.</em>
+          </p>
+          <div class="landmark-pills">
+            <span>Washington Spire</span>
+            <span>Neo-Capitol Dome</span>
+            <span>Lincoln Cyber-Memorial</span>
+            <span>White House Citadel</span>
+            <span>Cherry Blossom Basin</span>
+            <span>Neo-Pentagon</span>
+            <span>Pad 420 Spaceport</span>
+            <span>Smithsonian Arcology</span>
+          </div>
+        </div>
       </div>
-      <button id="start-btn" class="primary-btn" disabled>▶ ENTER NEO-WASHINGTON D.C.</button>
-      <div class="controls-grid">
+      <div class="tsec t-menu">
+        <div class="tcol" id="tcol-modes">
+          <div class="tcol-title">DEPLOY</div>
+          <div class="mode-choices" role="group" aria-label="Game modes">
+            <button id="start-btn" class="primary-btn" disabled>▶ Open World</button>
+            <a class="primary-btn royale-link" href="?mode=battle-royale">Battle Royale</a>
+          </div>
+        </div>
+        <div class="tcol" id="tcol-pickers">
+          <div class="tcol-title">ENVOY LOADOUT</div>
+        </div>
+        <div class="tcol" id="tcol-system">
+          <div class="tcol-title">SYSTEMS</div>
+          <div id="overlay-settings" role="group" aria-label="Audio and display settings">
+            <label>MASTER <input id="setting-volume-master" type="range" min="0" max="100" value="80" /></label>
+            <label>RADIO <input id="setting-volume-radio" type="range" min="0" max="100" value="80" /></label>
+            <label>ENGINE <input id="setting-volume-engine" type="range" min="0" max="100" value="80" /></label>
+            <label>MUTE <input id="setting-audio-mute" type="checkbox" /></label>
+            <label>REDUCE FLASH <input id="setting-reduce-flash" type="checkbox" /></label>
+            <label>MINIMAP ZOOM <input id="setting-minimap-zoom" type="range" min="1" max="4" step="0.5" value="1" /></label>
+          </div>
+          <button id="overlay-help-btn" type="button">CONTROLS / HELP [H]</button>
+        </div>
+      </div>
+      <div class="tsec t-controls">
+        <div class="tcol-title">FIELD MANUAL</div>
+        <div class="controls-grid">
         <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
-        <div><strong>Mouse</strong> Look / Shoot on Foot · 1–0 or [ / ] to switch weapons</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · Hold RMB to aim · 1–0, [ / ], or GUN to switch all 12 weapons</div>
         <div><strong>Drag</strong> Look Around While Driving</div>
-        <div><strong>F / E</strong> Enter / Hijack Car &amp; Shop</div>
+        <div><strong>F / E</strong> Enter, Exit &amp; Hijack Vehicles · E to Interact</div>
         <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
-        <div><strong>Space / Ctrl / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
-        <div><strong>V</strong> 3rd / 1st Person Camera</div>
-        <div><strong>M / N / T / R / L</strong> Map · Gig · Cab · Radio · Time</div>
+        <div><strong>Space / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
+        <div><strong>V / C</strong> 3rd / 1st Person Camera</div>
+        <div><strong>R</strong> Reload Weapon (on foot)</div>
+        <div><strong>M / U / I / T / R / L</strong> Map · Phone · Hypercube Inv · Summon car / Cab fare · Reload / Radio · Time</div>
+        <div><strong>Tab</strong> Hold for weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>H</strong> Help · <strong>O</strong> Photo mode · <strong>Esc / P</strong> Pause</div>
+        <div><strong>Y / N</strong> Agree / Disagree with civilians · <strong>E</strong> Pick up dropped food into Hypercube</div>
+        <div><strong>Funny lines</strong> 25k bank — radio DJ, taxi chatter, food quips, wanted banners, world PA, NPC ambient</div>
+      </div>
       </div>
     </div>
   </div>
@@ -156,13 +334,143 @@
             <summary>City services</summary>
             <div id="map-service-list"></div>
           </details>
+          <section class="career-dossier" aria-label="Criminal career dossier">
+            <div class="career-heading">
+              <div><span class="career-kicker">NEO-DC UNDERWORLD</span><strong id="career-rank">UNKNOWN</strong></div>
+              <span id="career-rep">0 REP</span>
+            </div>
+            <progress id="career-progress" value="0" max="100" aria-label="Progress to next reputation rank"></progress>
+            <div class="career-ladder-wrap">
+              <span class="career-kicker">PROFESSIONAL CAREERS · REPLAY GIGS FOR XP + RANK PAY</span>
+              <div id="career-ladder"></div>
+            </div>
+            <div class="career-metrics">
+              <div><span>FIXER GIGS</span><strong id="career-gigs">0 / 19</strong></div>
+              <div><span>CAB FARES</span><strong id="career-fares">0</strong></div>
+              <div><span>HIJACKS</span><strong id="career-hijacks">0</strong></div>
+              <div><span>TAKEDOWNS</span><strong id="career-kills">0</strong></div>
+              <div><span>DISTANCE</span><strong id="career-distance">0.0 mi</strong></div>
+              <div><span>TIME WANTED</span><strong id="career-heat">0 min</strong></div>
+              <div><span>DIPLOMATIC RELEASES</span><strong id="career-releases">0</strong></div>
+            </div>
+          </section>
+          <div id="map-legend" aria-label="Map legend">
+            <span><i class="dot green"></i>Pay 'n' Cloak</span>
+            <span><i class="dot orange"></i>Gear shop</span>
+            <span><i class="dot cyan"></i>Fixer gig</span>
+            <span><i class="dot blue"></i>You</span>
+            <span><i class="dot red"></i>Metro-Sec</span>
+          </div>
+          <div id="map-filters" role="group" aria-label="Gig filters">
+            <button id="gig-filter-all" type="button" aria-pressed="true">All</button>
+            <button id="gig-filter-available" type="button" aria-pressed="false">Available</button>
+            <button id="gig-filter-active" type="button" aria-pressed="false">Active</button>
+            <button id="gig-filter-cooldown" type="button" aria-pressed="false">Cooldown</button>
+          </div>
           <h4>FIXER GIGS</h4>
           <div id="mission-log-list"></div>
-          <h4>EARTH EXODUS LORE CODEX (12 SHARDS)</h4>
+          <section id="gig-board" aria-label="Gig board">
+            <h4>GIG BOARD</h4>
+            <div id="gig-board-list"></div>
+            <p id="gig-board-cooldown-note" class="hidden">Gig on cooldown — check back soon.</p>
+          </section>
+          <h4>EARTH EXODUS LORE CODEX (8 SHARDS)</h4>
           <div id="lore-codex-list"></div>
         </div>
       </div>
     </div>
+  </div>
+
+  <!-- Smartphone: holo-slab overlay (fleet / map / gigs / garage / radio / contacts) -->
+  <div id="phone-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Smartphone">
+    <div class="phone-shell">
+      <div class="phone-notch"></div>
+      <div class="phone-status"><span id="phone-clock">15:00</span><span id="phone-context">NEO-DC · CLEAN</span></div>
+      <div class="phone-tabs" role="tablist" aria-label="Phone apps">
+        <button type="button" data-ptab="fleet" aria-pressed="true">FLEET</button>
+        <button type="button" data-ptab="map" aria-pressed="false">MAP</button>
+        <button type="button" data-ptab="gigs" aria-pressed="false">GIGS</button>
+        <button type="button" data-ptab="garage" aria-pressed="false">GARAGE</button>
+        <button type="button" data-ptab="radio" aria-pressed="false">RADIO</button>
+        <button type="button" data-ptab="contacts" aria-pressed="false">CONTACTS</button>
+      </div>
+      <div class="phone-screens">
+        <section id="phone-panel-fleet" data-pscreen="fleet" role="tabpanel" aria-label="Fleet"><div id="phone-fleet-list"></div></section>
+        <section id="phone-screen-map" data-pscreen="map" role="tabpanel" aria-label="Map" class="hidden"><div id="phone-service-list"></div><button id="phone-clear-wp" type="button">CLEAR WAYPOINT</button><p class="phone-hint">Pins the same GPS route as the city map.</p></section>
+        <section id="phone-screen-gigs" data-pscreen="gigs" role="tabpanel" aria-label="Gigs" class="hidden"><div id="phone-gig-list"></div><button id="phone-abandon-gig" type="button">ABANDON ACTIVE GIG</button></section>
+        <section id="phone-screen-garage" data-pscreen="garage" role="tabpanel" aria-label="Garage" class="hidden">
+          <div class="phone-row"><button id="phone-lights" type="button">HEADLIGHTS</button><button id="phone-siren" type="button">SIREN</button><button id="phone-autopilot" type="button">AUTOPILOT</button></div>
+          <div id="phone-perf-list" class="phone-upgrade-list" aria-label="Performance upgrades"></div>
+          <div id="phone-visual-list" class="phone-upgrade-list" aria-label="Visual upgrades"></div>
+          <div id="phone-paint-list"></div>
+          <button id="phone-pin-garage" type="button">NAVIGATE: NEAREST CLOAK GARAGE</button>
+          <p class="phone-hint">Buy perf/visual mods in-bay at Pay 'n' Cloak; phone lists paints and upgrade slots for your fleet.</p>
+        </section>
+        <section id="phone-screen-radio" data-pscreen="radio" role="tabpanel" aria-label="Radio" class="hidden"><div id="phone-radio-list"></div></section>
+        <section id="phone-screen-contacts" data-pscreen="contacts" role="tabpanel" aria-label="Contacts" class="hidden"><div id="phone-contact-list"></div></section>
+      </div>
+      <button id="phone-close-btn" class="close-btn" type="button">HANG UP [U / ESC]</button>
+    </div>
+  </div>
+
+  <!-- Help modal: full controls grid (mirrored out of title overlay) -->
+  <div id="help-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Controls and help">
+    <div class="help-shell">
+      <h3>CONTROLS &amp; HELP</h3>
+      <div id="help-controls" class="controls-grid">
+        <div><strong>WASD / Arrows</strong> Move &amp; Drive</div>
+        <div><strong>Mouse</strong> Look / Shoot on Foot · Hold RMB to aim · 1–0 or [ / ] to switch weapons</div>
+        <div><strong>Drag</strong> Look Around While Driving</div>
+        <div><strong>F / E</strong> Enter, Exit &amp; Hijack Vehicles · E to Interact</div>
+        <div><strong>Space / Shift</strong> Jump / Drift &amp; Turbo Boost</div>
+        <div><strong>Space / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
+        <div><strong>V / C</strong> 3rd / 1st Person Camera</div>
+        <div><strong>M / U / T / R / L</strong> Map · Phone · Cab · Reload / Radio · Time</div>
+        <div><strong>Tab</strong> Hold weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>+ / −</strong> Minimap zoom</div>
+        <div><strong>K</strong> Neon rain · <strong>H</strong> This help · <strong>O</strong> Photo mode · <strong>Esc / P</strong> Pause (Esc resumes)</div>
+      </div>
+      <button id="help-tutorial" type="button">RESTART TUTORIAL COACH</button>
+      <button id="help-close" type="button" class="close-btn">CLOSE [ESC]</button>
+    </div>
+  </div>
+
+  <!-- Pause menu: Esc/P opens, Esc resumes -->
+  <div id="pause-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Paused">
+    <div class="pause-shell">
+      <h3>PAUSED</h3>
+      <p class="pause-hint">Esc / P pauses · Esc resumes</p>
+      <button id="pause-resume" type="button" class="primary-btn">RESUME [ESC]</button>
+      <button id="pause-restart-gig" type="button">RESTART GIG</button>
+      <button id="pause-abandon-gig" type="button">ABANDON GIG</button>
+      <button id="pause-save" type="button">SAVE NOW</button>
+      <button id="pause-wipe-save" type="button">WIPE SAVE</button>
+      <button id="pause-help" type="button">HELP [H]</button>
+    </div>
+  </div>
+
+  <!-- Starter-Car Garage Showcase: rotatable preview + customization entry -->
+  <div id="showcase-modal" class="hidden" role="dialog" aria-modal="false" aria-label="Starter car showcase">
+    <div class="showcase-shell">
+      <span class="gig-card-kicker">PAY 'N' CLOAK SHOWROOM</span>
+      <img class="showcase-thumb" src="assets/vehicle-hover-coupe.jpg" alt="Hover-coupe showroom preview" />
+      <h3 id="showcase-name">STARTER CAR</h3>
+      <p id="showcase-garage" class="showcase-garage"></p>
+      <p id="showcase-stats" class="showcase-stats"></p>
+      <h4>CUSTOM PAINT — <span id="showcase-paint-name"></span></h4>
+      <div id="showcase-paints" class="showcase-grid" role="group" aria-label="Custom paints"></div>
+      <button id="showcase-buy" type="button" class="primary-btn">BUY PAINT [E]</button>
+      <button id="showcase-repair" type="button">REPAIR HULL [R]</button>
+      <button id="showcase-cloak" type="button">CLOAK + RESPRAY [C]</button>
+      <button id="showcase-lights" type="button">HEADLIGHTS</button>
+      <button id="showcase-siren" type="button">SIREN</button>
+      <button id="showcase-close" type="button" class="close-btn">CLOSE [G / ESC]</button>
+    </div>
+  </div>
+
+  <!-- Busted / Wasted overlay with receipt line slot -->
+  <div id="busted-overlay" class="hidden" role="alert" aria-live="assertive">
+    <h3 id="busted-title">DIPLOMATIC RELEASE</h3>
+    <p id="busted-receipt" aria-live="polite"></p>
   </div>
 
   <section id="graphics-status" class="hidden" aria-live="assertive" aria-labelledby="graphics-title">
@@ -172,6 +480,46 @@
       <button id="graphics-retry" class="primary-btn" type="button">Reload game</button>
     </div>
   </section>
+  <section id="royale" hidden aria-label="Battle Royale">
+    <div id="royale-hud" hidden>
+      <div class="royale-status">
+        <span id="royale-alive"></span>
+        <span id="royale-elims"></span>
+        <strong id="royale-storm"></strong>
+        <button id="royale-pause" type="button" aria-label="Pause match">Ⅱ</button>
+      </div>
+      <canvas id="royale-map" width="168" height="168" aria-label="Arena map. The solid ring marks the safe zone and the dotted ring marks the next safe zone."></canvas>
+      <div class="royale-crosshair" aria-hidden="true"></div>
+      <div id="royale-hit" aria-hidden="true"></div>
+      <div id="royale-notice" role="status"></div>
+      <div class="royale-loadout">
+        <div><span id="royale-health"></span><progress id="royale-hp" max="100" aria-label="Health"></progress></div>
+        <div><span id="royale-shield"></span><progress id="royale-armor" max="100" aria-label="Shield"></progress></div>
+        <div id="royale-weapon"></div>
+      </div>
+      <div class="royale-touch">
+        <div id="royale-move" aria-label="Movement stick"><span></span></div>
+        <div class="royale-actions">
+          <button id="royale-jump" type="button">Jump</button>
+          <button id="royale-swap" type="button">Swap</button>
+          <button id="royale-reload" type="button">Reload</button>
+          <button id="royale-fire" type="button">Fire</button>
+        </div>
+      </div>
+    </div>
+    <div id="royale-panel" role="dialog" aria-modal="true" aria-labelledby="royale-title">
+      <div class="royale-card">
+        <small>GRAVEGAIN 3DD · RAILYARD DISTRICT</small>
+        <h2 id="royale-title">Battle Royale</h2>
+        <p id="royale-description">Drop into the rail yard, grab supplies, and stay inside the storm ring. Outlast 15 AI rivals to win.</p>
+        <p class="royale-desktop-hint">WASD to move · Shift to sprint · Mouse to look and fire · Space to jump · R to reload · 1 / 2 to switch · Esc to pause</p>
+        <p class="royale-touch-hint">Use the left stick to move. Drag the arena to look. Walk over glowing supplies to collect them.</p>
+        <button id="royale-deploy" type="button" class="primary-btn" disabled>Loading arena…</button>
+        <a href="index.html">Return to mode selection</a>
+      </div>
+    </div>
+  </section>
   <script type="module" src="bootstrap.js"></script>
+  <script src="../_shared/game-select.js" defer></script>
 </body>
 </html>

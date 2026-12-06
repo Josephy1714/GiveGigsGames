@@ -2,7 +2,206 @@
   "version": 1,
   "games": [
     {
+      "slug": "zombie-cave-clearer",
+      "updatedAt": "2026-12-06T03:30:00.000Z",
+      "title": "Zombie Cave Clearer",
+      "description": "A first-person voxel survivor below the city streets. Dig and blast subway, sewer, shelter, morgue, and foundry contracts — then the Warden's cavern, the Morgue Mother, and an endless descent — while a relentless horde drops XP and three upgrade choices. Babylon.js and Havok carry the bodies, the bombs, and the broken ground.",
+      "genre": "Shooter",
+      "tags": ["3D", "Babylon.js", "Havok", "Voxel", "Survivor", "Zombies", "Action", "Mobile"],
+      "emoji": "🧟",
+      "capsule": "images/capsules/zombie-cave-clearer.webp",
+      "status": "preview",
+      "entrypoint": "zombie-cave-clearer/index.html",
+      "guideEntrypoint": "zombie-cave-clearer/guide.html",
+      "runtimeType": "static",
+      "inputs": ["touch", "keyboard"],
+      "modes": ["solo"],
+      "controls": "Desktop: click to lock the mouse and look, WASD move, Shift sprint, Space jump, hold Left-click to fire, Right-click or E/F dig, R place a wood barricade, Q/G grenade, V auto-fire, 1-3 pick an upgrade, P/Esc pause, M mute. Touch: left stick moves, drag right side to look, FIRE/JUMP/DIG/NADE/PLACE/AUTO buttons with AUTO-fire toggle."
+    },
+    {
+      "slug": "gridlock-city-escape",
+      "updatedAt": "2026-12-05T00:00:00.000Z",
+      "title": "GRIDLOCK: CITY ESCAPE",
+      "description": "A polished 3D traffic-escape puzzle across six city districts and 30 handcrafted challenges. Tap vehicles with a clear straight exit, clear blockers in the right order, and free the entire grid.",
+      "genre": "Puzzle",
+      "tags": [
+        "3D",
+        "Puzzle",
+        "Traffic",
+        "Strategy",
+        "Three.js",
+        "Mobile"
+      ],
+      "emoji": "🚗",
+      "status": "preview",
+      "entrypoint": "gridlock-city-escape/index.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "Tap or click a car with a clear straight exit to send it onto the road. Clear blockers in the right order, use Stages to jump to unlocked challenges, and pause or adjust graphics, sound and haptics from Settings.",
+      "packageBytes": 62212,
+      "capsule": "images/capsules/gridlock-city-escape.jpg"
+    },
+    {
+      "slug": "santa-survivors",
+      "updatedAt": "2026-12-05T01:55:58.000Z",
+      "title": "Santa Survivors",
+      "capsule": "images/capsules/santa-survivors.webp",
+      "description": "Defend Christmas Eve at the North Pole in a Megabonk-style 3D survivor with serious verticality — ridge parkour, cliff mesas, gorge bridges, and floating decks. Dash, bunny-hop, unwrap stocking stuffers, and fight as Santa, Elf, Reindeer, Snowman, Gingerbread, Candy-Cane Stickman, Carol Claus, or Nutcracker.",
+      "genre": "Rogue-like",
+      "tags": [
+        "3D",
+        "Babylon.js",
+        "Survivor",
+        "Roguelike",
+        "Christmas",
+        "Action",
+        "Offline-friendly"
+      ],
+      "emoji": "🎅",
+      "status": "preview",
+      "entrypoint": "santa-survivors/index.html",
+      "guideEntrypoint": "santa-survivors/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD/Arrows move (diagonals faster); move mouse over arena to look (click to capture cursor); Space jump/bunny-hop/slide-jump; hold Q/C slide on hills; Shift dash/sprint; E/F dash; P/Esc pause. Touch: move stick, swipe arena to look, and tap Jump/Slide/Dash. Gamepad: sticks + A jump + B/LT slide + RT sprint + X/RB dash."
+    },
+    {
+      "slug": "nitro-strikers",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
+      "title": "Nitro Strikers",
+      "capsule": "images/capsules/nitro-strikers.webp",
+      "description": "Boost into the curved Hyperion Dome for supersonic 3D car-soccer and Rumble-style Battle Mode mayhem! Nail aerials, directional dodge flips, wall shots, and 11 physics gadgets powered by Babylon.js and Havok.",
+      "genre": "Arcade",
+      "tags": [
+        "3D",
+        "Sports",
+        "Racing",
+        "Action",
+        "Babylon.js",
+        "Havok",
+        "Offline-friendly"
+      ],
+      "emoji": "🚀",
+      "featured": true,
+      "recommended": true,
+      "featuredPriority": 100,
+      "mobilePriority": 100,
+      "status": "preview",
+      "entrypoint": "nitro-strikers/index.html",
+      "guideEntrypoint": "nitro-strikers/guide.html",
+      "featuredScreenshots": [
+        "games/images/screenshots/nitro-strikers-1.jpg",
+        "games/images/screenshots/nitro-strikers-2.jpg",
+        "games/images/screenshots/nitro-strikers-3.jpg"
+      ],
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD/Arrows drive & air pitch/yaw; Space/LMB jump & directional dodge flip; J/B/RMB nitro boost; Shift/K powerslide & air roll; Q/E air roll L/R; F/Enter/MMB Battle gadget; Tab/C Ball Cam; P/Esc pause. Mobile: virtual thumbstick + Jump/Nitro/Drift/Item buttons."
+    },
+    {
+      "slug": "gravegainvrA",
+      "updatedAt": "2026-12-02T16:36:20.000Z",
+      "title": "GraveGain vrA: Deep Dungeon Destroyer",
+      "capsule": "images/capsules/gravegainvrA.webp",
+      "description": "Rhythm-driven dungeon combat for Meta Quest, mobile, and desktop. Dual-wield any arsenal — pistol, revolver, buckler, kite shield — return enemy bolts, customize runs with score modifiers, and challenge the Warden.",
+      "genre": "Action",
+      "tags": [
+        "VR",
+        "WebXR",
+        "Rhythm",
+        "Babylon.js"
+      ],
+      "entrypoint": "gravegainvrA/index.html",
+      "status": "preview",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "runtimeType": "static",
+      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Drag across the arena to aim; hold Fire to keep shooting at the reticle, or tap the arena to aim and fire once. Hold Shield with your other thumb. Desktop: Click fires every gun, right click or Space guards every shield."
+    },
+    {
+      "slug": "last-days-apocalypse",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
+      "title": "Last Days: Apocalypse",
+      "capsule": "images/capsules/last-days-apocalypse.webp",
+      "description": "Hardcore 3D isometric zombie survival in New Haven Valley. Spatial grid looting, 12-zone wounds, tri-modal infected senses, and Infinite Creation — combine found scrap to invent tools and learn recipes by doing.",
+      "genre": "Simulation",
+      "tags": [
+        "3D",
+        "Survival",
+        "Zombies",
+        "Crafting",
+        "Babylon.js",
+        "Offline-friendly"
+      ],
+      "emoji": "🧟",
+      "status": "preview",
+      "entrypoint": "last-days-apocalypse/index.html",
+      "guideEntrypoint": "last-days-apocalypse/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "WASD move; Shift sprint; C crouch; E loot; F melee; I/Tab inventory & Infinite Creation bench; M medical; Alt/RMB-drag orbit; scroll zoom; Esc pause/save."
+    },
+    {
+      "title": "GraveGain 2dF: Fight of Farms",
+      "slug": "gravegain2dF",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
+      "capsule": "images/capsules/gravegain2dF.webp",
+      "description": "Before humans reached MoonRock, Dwarves, Orcs, and Elves built farms and battled rival settlements under Giantess.",
+      "genre": "Strategy",
+      "tags": [
+        "Farming",
+        "Simulation",
+        "Strategy",
+        "Offline-friendly"
+      ],
+      "emoji": "🌾",
+      "entrypoint": "gravegain2dF/index.html",
+      "status": "preview",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "runtimeType": "static",
+      "controls": "Click or tap farm tools, plots, and deployment buttons. On keyboard, use Tab and Enter to operate the controls."
+    },
+    {
       "slug": "gravegain2dD",
+      "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "GraveGain2dD: Moonlit Run",
       "capsule": "images/capsules/gravegain2dD.webp",
       "description": "Guide Lira, a moonlit elf runner, through a four-biome endless graveyard parkour course with wall jumps, vaults, slides, 3-card relic drafts, Crypt Warden chases every 1,000m, and permanent sigil upgrades.",
@@ -39,6 +238,7 @@
     },
     {
       "slug": "gravegain2dE",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain2DE: Smash Slash Bash Mash",
       "capsule": "images/capsules/gravegain2dE.webp",
       "description": "A MoonRock platform arena brawler featuring 16 pickable heroes across all four GraveGain races and classes, five arenas, directional specials, Ley Core ultimates, 5-stage Arcade Gauntlet, Training, and 2–4 player brawls.",
@@ -70,6 +270,7 @@
     },
     {
       "slug": "ecosystemic-evolver",
+      "updatedAt": "2026-12-02T16:36:20.000Z",
       "title": "Ecosystemic Evolver",
       "capsule": "images/capsules/ecosystemic-evolver.webp",
       "description": "Play as animals or human roles across five living 3D WebGL biomes with 10 interactive tutorials covering food webs, species roles, and resource economies.",
@@ -83,10 +284,10 @@
         "WebGL"
       ],
       "emoji": "🌎",
-      "featured": true,
+      "featured": false,
       "recommended": false,
-      "externalUrl": "https://mattyjacks.com/games/ecosystemic-evolver",
-      "runtimeType": "external",
+      "entrypoint": "ecosystemic-evolver/index.html",
+      "runtimeType": "static",
       "inputs": [
         "touch",
         "keyboard"
@@ -98,6 +299,7 @@
     },
     {
       "slug": "platform-wars",
+      "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "Platform Wars: Phone vs Desktop",
       "capsule": "images/capsules/platform-wars.webp",
       "description": "Fast arena platformer with Quick Match vs AI, Practice Arena, and 2P Local Versus across three arenas, featuring dash strikes, aerial stomps, damage-% knockback, and power pickups.",
@@ -134,6 +336,7 @@
     },
     {
       "slug": "lastwordszombies",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Last Words Zombies",
       "capsule": "images/capsules/lastwordszombies.webp",
       "description": "High-intensity 3D cyberpunk typing survival across Fantasy and Cyberpunk maps. Type words to lock on and decrypt 5 zombie classes, trigger shockwaves and Cryo freezes, and unlock Black Market cosmetics.",
@@ -168,6 +371,7 @@
     },
     {
       "slug": "venturemechanically",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Venture Mechanically",
       "capsule": "images/capsules/venturemechanically.webp",
       "description": "Six interactive startup & venture simulators: Exit Waterfall (with 4 founder challenges), Delaware C-Corp vs Free Flow LLC, Down-Round Ratchets, Boardroom Coups, SAFE Stacking, and Vesting & 83(b).",
@@ -202,15 +406,18 @@
     },
     {
       "slug": "financialfreedom",
+      "updatedAt": "2026-12-04T17:39:22.000Z",
       "title": "Financial Freedom",
       "capsule": "images/capsules/financialfreedom.webp",
-      "description": "Monthly turn-based USA family finances simulator. Choose from 3 starting profiles and manage budgets, 401(k)/Roth/HSA, careers, side hustles, debt, real estate, taxes, and market cycles to reach Financial Independence.",
+      "description": "Walk 3D Maple Crossing across 6 venues, build careers and credit, compare loans and 36-month car TCO, invest across 3 funds, and master household cashflow.",
       "genre": "Simulation",
       "tags": [
         "Simulation",
         "Strategy",
         "Finance",
-        "Educational"
+        "Educational",
+        "3D",
+        "Babylon.js"
       ],
       "emoji": "💵",
       "featured": false,
@@ -219,9 +426,10 @@
       "runtimeType": "static",
       "inputs": [
         "touch",
-        "keyboard"
+        "keyboard",
+        "gamepad"
       ],
-      "controls": "Mouse or touch: navigate 7 financial tabs, adjust budget and investment sliders, and click Next Month (or swipe left on mobile). Press F for fullscreen.",
+      "controls": "WASD/arrows or Left Stick to walk, 1-6 for venues, E or Gamepad A to interact, R to rest, M for map, C for calendar. Click or tap ground or destination buttons.",
       "modes": [
         "solo"
       ],
@@ -232,10 +440,11 @@
         "games/images/screenshots/financialfreedom-3.jpg"
       ],
       "mobilePriority": 74,
-      "packageBytes": 129668
+      "packageBytes": 1933228
     },
     {
       "slug": "serversavershield",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Server Saver Shield",
       "capsule": "images/capsules/serversavershield.webp",
       "description": "Defend 3 revenue-generating servers across 10 waves of cyber threats while managing reputation, hiring up to 24 staff roles, and upgrading from 20 weapons and 4 utility powerups.",
@@ -269,6 +478,7 @@
     },
     {
       "slug": "overtake",
+      "updatedAt": "2026-12-04T02:10:09.000Z",
       "title": "Overtake",
       "capsule": "images/capsules/overtake.webp",
       "description": "A fast Babylon.js 3D arcade racer across 6 routes and 4 modes (Race, Time Trial, Knockout, Endless) with 6 upgradable cars, 12 kart items, 6 powerups, drifting, slipstreams, and nitro boosts.",
@@ -303,6 +513,7 @@
     },
     {
       "slug": "assassinanimals",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "AssassinAnimals",
       "capsule": "images/capsules/assassinanimals.webp",
       "description": "Pick 1 of 9 animal operatives and infiltrate procedural security floors across Free Run and 13 Contracts. Evade vision cones, toss coins, deploy 5 gadgets, steal disguises, and buy Bio-Lab DNA mutations.",
@@ -335,6 +546,7 @@
     },
     {
       "slug": "battlesharks",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "BattleSharks",
       "capsule": "images/capsules/battlesharks.webp",
       "description": "Swim through a 5-biome 3D abyssal arena as a cybernetic shark or Sub Gunner! Devour prey, evolve with 10 Lab mutations, battle 6 bosses, and visit My Aquarium, Base Builder, and Atlantis Colosseum.",
@@ -365,6 +577,7 @@
     },
     {
       "slug": "battlesharks2",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "BattleSharks 2D",
       "capsule": "images/capsules/battlesharks2.webp",
       "description": "Fast-paced 2D cybernetic shark survival inside the BS-07 Aquarium Testing Complex. Devour 7 prey species, harvest cyber-debris and mutagens for 10 R&D Lab upgrades, and defeat the Robo-Kraken boss.",
@@ -398,14 +611,17 @@
     },
     {
       "slug": "gravegain2dA",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain2DA",
       "capsule": "images/capsules/gravegain2dA.webp",
-      "description": "2.5D dark fantasy action RPG with 10 campaign missions, endless procedural dungeons, Realtime/Chrono-Lock/Turn-Based combat, daily challenges, and the LuckyStarShip hub.",
+      "description": "Babylon.js 2.5D dark fantasy action RPG & twin-stick roguelite unifying all GraveGain2DA and GraveGain2DC systems: 32 biomes, 10 graded missions, endless dungeons, Realtime/Chrono-Lock/Turn-Based modes, 9 twin-stick + 20 collectible weapons, Overdrive, Active Reload, secret vaults, treasure caches, Ascendant prestige, and the LuckyStarShip hub.",
       "genre": "RPG",
       "tags": [
         "Action",
         "RPG",
-        "Rogue-like"
+        "Rogue-like",
+        "Twin-Stick",
+        "Babylon.js"
       ],
       "emoji": "⚔️",
       "featured": false,
@@ -414,9 +630,10 @@
       "runtimeType": "static",
       "inputs": [
         "touch",
-        "keyboard"
+        "keyboard",
+        "gamepad"
       ],
-      "controls": "WASD move; Arrows/Space dodge roll (or wait in Turn-Based); Left-Click attack; Right-Click timed block; F ability; J jump; Shift sprint; E interact; G grenade; K shove; 1/2/3 tempo; P/Esc pause. Touch crypt-stick supported.",
+      "controls": "WASD move; Mouse / Arrow-Keys twin-stick aim; Left-Click fire; Right-Click timed block; R active reload; V charged melee & Shield Bash; X Overdrive; Space dodge/wait; J jump/jetpack; C climb; F race ability; Q swap weapon; E interact; G explosive; 1/2/3 tempo; P/Esc pause. Dual touch sticks & native gamepad supported.",
       "modes": [
         "solo",
         "multiplayer"
@@ -428,22 +645,24 @@
         "games/images/screenshots/gravegain2dA-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 1392000
+      "packageBytes": 4200000
     },
     {
       "slug": "gravegain2dC",
-      "title": "GraveGain2DC",
+      "updatedAt": "2026-12-05T01:55:58.000Z",
+      "title": "GraveGain2DC: MoonRock Survivors",
       "capsule": "images/capsules/gravegain2dC.webp",
-      "description": "2.5D dark fantasy action roguelite with Realtime, Chrono-Lock, and Turn-Based modes, 10 graded missions, endless floors, secret vaults, 20 weapons, 14 run relics, speedrun splits, Ascendant prestige, and LuckyStarShip hub.",
-      "genre": "RPG",
+      "description": "3D squad survival across six MoonRock sectors. Rescue GraveGain heroes, draft twelve auto-firing weapons, mine crystals, dodge telegraphed boss strikes, and race to extraction.",
+      "genre": "Action",
       "tags": [
         "Action",
-        "RPG",
+        "3D",
+        "Survivors",
         "Roguelike",
-        "Procedural",
-        "Dark Fantasy"
+        "Bullet Heaven",
+        "Sci-Fi"
       ],
-      "emoji": "🗝️",
+      "emoji": "☄️",
       "featured": false,
       "recommended": true,
       "entrypoint": "gravegain2dC/index.html",
@@ -453,10 +672,9 @@
         "keyboard",
         "gamepad"
       ],
-      "controls": "WASD move; Mouse aim; Left-Click fire; V charge melee; Right-Click timed block; Space dodge/wait; Arrows dodge/step; E interact; F ability; Q swap weapon; G explosive; 1/2/3 tempo; P/Esc pause. Touch & native gamepad supported.",
+      "controls": "WASD / Arrows / Gamepad Left Stick move & mine ores; Space / Shift Phase-Dash; E / F Squad Ultimate; 1/2/3 Level-Up card select; P / Esc Pause; M Mute. Mobile touch stick supported.",
       "modes": [
-        "solo",
-        "multiplayer"
+        "solo"
       ],
       "guideEntrypoint": "gravegain2dC/guide.html",
       "featuredScreenshots": [
@@ -465,10 +683,11 @@
         "games/images/screenshots/gravegain2dC-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 1687190
+      "packageBytes": 620000
     },
     {
       "slug": "gravegain2dB",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain2dB: Breach MoonRock",
       "capsule": "images/capsules/gravegain2dB.webp",
       "description": "Seeded left-to-right side-scrolling action roguelite across 8 MoonRock biomes with 16 race/class builds, 8 weapons, destructible fortresses, crew rescues as lives, and Wave, Chrono-Lock, or Turn-Based modes.",
@@ -503,6 +722,7 @@
     },
     {
       "slug": "gravegain3dA",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain3DA",
       "capsule": "images/capsules/gravegain3dA.webp",
       "description": "First-person 3D dark fantasy dungeon crawler with 10 campaign missions, endless descent, Realtime/Chrono-Lock/Turn-Based combat, roguelike perks, AI Spectator mode, and the LuckyStarShip hub.",
@@ -536,6 +756,7 @@
     },
     {
       "slug": "gravegain1dA",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain1DA: The Ley-Line March",
       "capsule": "images/capsules/gravegain1dA.webp",
       "description": "One-dimensional GraveGain RPG: march east along the ley-line across 5 sectors and endless Echo Drift in Turn-Based or Real-Time mode with 4 races and 7 classes.",
@@ -571,6 +792,7 @@
     },
     {
       "slug": "demolichdom",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "Demo Lichdom",
       "capsule": "images/capsules/demolichdom.webp",
       "description": "Command an undead army to demolish an Old Church, Factory, and Skyscraper across 3 escalating phases. Cast skull spells, summon skeletons, dodge falling bricks and city guards, and pick from 5 level-up upgrades.",
@@ -604,9 +826,10 @@
     },
     {
       "slug": "fridgesimulator",
+      "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "Fridge Simulator",
       "capsule": "images/capsules/fridgesimulator.webp",
-      "description": "30-day global household food coordinator simulation. Buy from 5 supplier types, stock 12-slot fridges across 5 unlocking countries, balance Protein, Carbs, and Vitamins, and keep families alive.",
+      "description": "Deep 30-day + Endless food logistics sim. Quick-Stock buys into needy fridges, manage freshness & cooling upgrades, ride daily market events, and keep five countries fed.",
       "genre": "Simulation",
       "tags": [
         "Simulation",
@@ -622,7 +845,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Mouse or touch: browse 5 shops, stock fridge slots or use Auto-Stock, and advance days. Keyboard: Space/N Next Day; P/Esc pause; M mute; F fullscreen.",
+      "controls": "Mouse/touch: shop filters, Quick-Stock buys, Feed Favorites, Auto-Stock, cooling upgrades, Next Day. Keyboard: Space/N day; Q Auto-Stock; E Favorites; 1–5 shop/country; B Quick toggle; U upgrade; P/Esc pause; M mute; F fullscreen.",
       "modes": [
         "solo"
       ],
@@ -636,6 +859,7 @@
     },
     {
       "slug": "discoveramerica",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Madi AI: Discover America",
       "capsule": "images/capsules/discoveramerica.webp",
       "description": "Voyage puzzle adventure across 5 Atlantic ports from the English Channel to the American Coast. Gather 8 data fragments at each port and sort them into 3 category bins to chart the next leg.",
@@ -668,6 +892,7 @@
     },
     {
       "slug": "orbitaldrift",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "Orbital Drift",
       "capsule": "images/capsules/orbitaldrift.webp",
       "description": "3D Three.js orbital survival arcade game. Hold thrust to expand your satellite orbit, release to dive back, collect stardust across Inner Burn and Outer Void risk zones, dash through 4 waves, and unlock 3 ships.",
@@ -701,6 +926,7 @@
     },
     {
       "slug": "aiwhackamole",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "AI-whack-a-mole",
       "capsule": "images/capsules/aiwhackamole.webp",
       "description": "60-second 3D Three.js arcade reaction game. Read alignment chat bubbles as AIs pop from 9 terminals—whack misaligned rogue AIs for up to 5x combos while sparing helpful ones.",
@@ -734,6 +960,7 @@
     },
     {
       "slug": "soundpainter2",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Sound Painter 2",
       "capsule": "images/capsules/soundpainter2.webp",
       "description": "4-track, 16-step Web Audio music studio and synthesizer. Program Lead, Bass, Chords, and 8 synthesized Drum voices, sculpt filter/delay/reverb FX, load 4 presets, and share songs via URL.",
@@ -767,6 +994,7 @@
     },
     {
       "slug": "soundpainter",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Sound Painter",
       "capsule": "images/capsules/soundpainter.webp",
       "description": "Interactive 8×6 audio-visual paint canvas. Paint color tiles across 8 C4–C5 diatonic pitches and 6 synthesizer timbres, undo/redo strokes, and loop your sequence.",
@@ -800,6 +1028,7 @@
     },
     {
       "slug": "friendslop",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "FriendSlop",
       "capsule": "images/capsules/friendslop.webp",
       "description": "Meme-forward arcade food-flinging game in 1P or 2P Co-op. Catch falling slop, feed your 5 friends for combo multipliers, dodge cringe hazards, and keep the Vibe Meter alive.",
@@ -818,7 +1047,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "1P: A/D or Left/Right move, Space/W/Click throw slop. 2P Co-op: P1 Arrows + Space, P2 A/D + W/Shift. Touch: Slop-Stick, Slop throw, 3-way Yeet, or tap Friends directly. P/Esc pause.",
+      "controls": "Solo: A/D or Left/Right move, Space/W throw, E/Q/Y YEET. Mobile: drag anywhere in the play area to move and catch food; tap THROW to feed friends; dodge hazards. Tap a friend to aim a throw. P/Esc pause.",
       "modes": [
         "solo",
         "multiplayer"
@@ -834,6 +1063,7 @@
     },
     {
       "slug": "gravegain5dA",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain5DA",
       "capsule": "images/capsules/gravegain5dA.webp",
       "description": "Turn-based 5D multiverse combat RPG across 6 parallel Arroyos (Prime, Echo, Dream, Void, Bloom, Static). Hop universes to chain combos, manage Paradox and collapse timers, and clear 10 floors.",
@@ -869,6 +1099,7 @@
     },
     {
       "slug": "gravegain4dA",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain4DA",
       "capsule": "images/capsules/gravegain4dA.webp",
       "description": "4D Three.js dark-fantasy golf roguelite across 10 par-based MoonRock rifts. Slide along the W-axis (Ana/Kata), breach Light/Gloom branes, rewind time with Chrono-Sand, and upgrade at the LuckyStarShip hub.",
@@ -904,9 +1135,10 @@
     },
     {
       "slug": "starship-simulator",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Starship Simulator",
       "capsule": "images/capsules/starship-simulator.webp",
-      "description": "Three.js 3D spaceflight sandbox across 6 planets, 3 orbital stations, and asteroid fields. Complete 10 Flight Academy tutorials, customize 6 ship classes, take Station Contracts, and land to explore by Surface Rover.",
+      "description": "Clear career path from Outpost Alpha to empire: dock, take contracts, fly missions, get rich, unlock squadron/luxury/planetary meta systems. Graphically rich Three.js sandbox across 6 worlds and 3 stations.",
       "genre": "Simulation",
       "tags": [
         "Simulation",
@@ -943,9 +1175,10 @@
     },
     {
       "slug": "neonbreaker",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "Neon Breaker",
       "capsule": "images/capsules/neonbreaker.webp",
-      "description": "Classic 5×10 neon brick-breaker arcade game with multi-hit top rows, up to 5x combo multipliers, escalating ball speeds per level, and 5 power-ups (Multi-ball, Wide Paddle, Laser bonus, Extra Life, Slow).",
+      "description": "3D neon brick-breaker arcade game with armored and weaving rows, up to 8x combo multipliers, escalating ball speeds per sector, a boss every 4th sector, and 7 power-ups (Multi-ball, Wide Paddle, Lasers, Slow-mo, Shield, Fireball, Extra Life).",
       "genre": "Arcade",
       "tags": [
         "Arcade",
@@ -960,7 +1193,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Left/Right or A/D (or mouse/touch drag) move paddle; Space or tap launch ball / start / restart; P/Esc pause; M mute; F fullscreen.",
+      "controls": "Left/Right or A/D (or mouse/touch drag) move paddle; Space or tap launch ball / fire lasers / start / restart; P/Esc pause; M mute; F fullscreen.",
       "modes": [
         "solo"
       ],
@@ -975,9 +1208,10 @@
     },
     {
       "slug": "neoninvaders",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Invaders",
       "capsule": "images/capsules/neoninvaders.webp",
-      "description": "Neon space shooter against 4×8 waves of Basic, Zigzag, and Tank invaders. Dodge return fire across the lower arena and collect Triple Shot, Shield, Rapid Fire, and Extra Life power-ups.",
+      "description": "3D neon space shooter against escalating waves of Basics, Weavers, Divers, shielded Tanks and minis, plus a mothership boss every 5th wave and a bonus UFO. Chain kills up to 8x combo and collect Spread, Shield, Rapid Fire, Bomb, and Extra Life power-ups.",
       "genre": "Shooter",
       "tags": [
         "Arcade",
@@ -992,7 +1226,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD or Arrow keys move ship; Space shoot; P/Esc pause; M mute; F fullscreen. Touch: drag to steer with FIRE button and AUTO toggle.",
+      "controls": "WASD/Arrows or mouse glide move ship; Space or click shoot; B bomb; P/Esc pause; M mute; F fullscreen. Touch: hold the left/right arrow buttons to steer without covering your ship, or drag; FIRE and AUTO controls are also available.",
       "modes": [
         "solo"
       ],
@@ -1007,6 +1241,7 @@
     },
     {
       "slug": "neonracer",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Racer",
       "capsule": "images/capsules/neonracer.webp",
       "description": "3D 1986 Miami synthwave highway racer. Carve down a palm-lined sunset causeway, chain near-miss combos, unlock 5 iconic 80s supercars in the Miami Garage, and trigger timed Shield, Magnet, Turbo, and Chill Wave power-ups.",
@@ -1041,6 +1276,7 @@
     },
     {
       "slug": "neonsnake",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Snake",
       "capsule": "images/capsules/neonsnake.webp",
       "description": "30×30 grid neon snake arcade game with a 2-turn input buffer, 4 food types (Normal, Bonus, Speed, Slow), and length-5 milestone bonuses.",
@@ -1073,15 +1309,20 @@
     },
     {
       "slug": "neonvoidrunner",
+      "updatedAt": "2026-12-05T01:55:58.000Z",
       "title": "Neon Void Runner",
       "capsule": "images/capsules/neonvoidrunner.webp",
-      "description": "Endless 3-lane neon void survival runner. Dodge blocks, spikes, and barriers, earn +10m near-miss bonuses, and grab Coins, Shields, and Slow-Mo pickups.",
-      "genre": "Endless Runner",
+      "description": "First-person neon parkour across 20 biomes: vault, wall-run, graze streaks, Focus slow-mo, boss-gate drone aces, ghost races, Assist mode, and shareable run cards.",
+      "genre": "Parkour Runner",
       "tags": [
         "Arcade",
-        "Runner"
+        "Runner",
+        "3D",
+        "First-Person",
+        "Parkour",
+        "Shooter"
       ],
-      "emoji": "🌌",
+      "emoji": "🏃",
       "featured": false,
       "recommended": false,
       "entrypoint": "neonvoidrunner/index.html",
@@ -1090,7 +1331,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Left/Right or A/D shift lanes; Up/Down or W/S boost/brake; Space start/restart; P/Esc pause; M mute; F fullscreen. Touch: tap/swipe lanes or on-screen arrows.",
+      "controls": "A/D or Left/Right strafe; Space/W/Up jump, vault & wall-kick; S/Down/C slide & roll; Shift Focus slow-mo; mouse look; click or tap a drone to prioritize it (auto-fire); P/Esc pause; M mute; F fullscreen. Touch: tap/swipe or on-screen buttons.",
       "modes": [
         "solo"
       ],
@@ -1105,6 +1346,7 @@
     },
     {
       "slug": "temple-of-lost-revenue",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Temple of Lost Revenue",
       "capsule": "images/capsules/temple-of-lost-revenue.webp",
       "description": "Procedural multi-floor 3D Three.js maze crawler. Collect 5 gold Leads per floor to unlock the Exit Portal while dodging Audit Golems and stunning them with your Decipher Pulse.",
@@ -1137,6 +1379,7 @@
     },
     {
       "slug": "the-ai-expedition",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "The AI Expedition",
       "capsule": "images/capsules/the-ai-expedition.webp",
       "description": "3D orbital network puzzle across escalating stages. Connect orbiting AI Agent, Data Lake, and Automation nodes into a live data pipeline while hitting Gold Surge nodes and avoiding Red Firewalls.",
@@ -1169,6 +1412,7 @@
     },
     {
       "slug": "the-cave-of-bottlenecks",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Cave of Bottlenecks",
       "capsule": "images/capsules/the-cave-of-bottlenecks.webp",
       "description": "3D searchlight wave-defense game. Aim the Green Cat's light beam to dissolve falling Red Bottlenecks and Purple Spikes, spare Emerald Crystals for shields, and unleash Wide-Beam Overdrive.",
@@ -1201,6 +1445,7 @@
     },
     {
       "slug": "the-lost-city-of-customers",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The Lost City of Customers",
       "capsule": "images/capsules/the-lost-city-of-customers.webp",
       "description": "3D terrain scanner puzzle across escalating 8×8 sectors. Ping tiles with a limited battery to read Cold/Warm/Hot proximity cues, avoid Static Decoys, and uncover buried client databases.",
@@ -1233,9 +1478,10 @@
     },
     {
       "slug": "the-madi-ai-universe",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The MADI AI Universe",
       "capsule": "images/capsules/the-madi-ai-universe.webp",
-      "description": "Interactive 3D orbital hub and wave-defense mini-game. Defend 6 MADI AI worlds from Glitch Drones with your orbiting probe and EMP Pulse, or switch to Explore mode to warp into 6 linked games.",
+      "description": "Interactive 3D orbital recon defense across 10 waves (bosses on 5 and 10) plus a sector warp hub. Zap glitch swarms with clicks/taps, ram them with your probe, chain combos to x8, and spend EMP, Overdrive, decoys and mines — or warp from 6 home-sector islands into linked games.",
       "genre": "Adventure",
       "tags": [
         "Adventure",
@@ -1250,7 +1496,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "Mouse/touch: click Glitch Drones to zap, tap Packets, or click glowing Sector Islands in Explore mode to launch games. Keyboard: WASD/Arrows steer probe orbit, Space EMP Pulse, P/Esc pause.",
+      "controls": "Mouse/touch: click foes to zap, tap Data Packets to collect, click Sector Islands to inspect/set home, double-click to warp. Keyboard: WASD/Arrows steer probe, Space/E EMP, Q Overdrive, F decoy, C/R mine, 1-6 home sector, Enter start, M music, P/Esc pause.",
       "modes": [
         "solo"
       ],
@@ -1261,13 +1507,14 @@
         "games/images/screenshots/the-madi-ai-universe-3.jpg"
       ],
       "mobilePriority": 68,
-      "packageBytes": 63707
+      "packageBytes": 1395679
     },
     {
       "slug": "the-pipeline-mountain",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Pipeline Mountain",
       "capsule": "images/capsules/the-pipeline-mountain.webp",
-      "description": "Endless 3D vertical jumper across 4 altitude biomes (Basecamp to Orbit Peak). Bounce off System, Spring, Moving, and Fragile platforms, grab Jetpacks, and stomp Bug Drones from above.",
+      "description": "Endless 3D vertical climber across 6 altitude biomes along a living pipeline. Bounce springs, skate ice, ride cyan rails, bank checkpoints, grab jetpacks, and stomp Bug Drones from above.",
       "genre": "Adventure",
       "tags": [
         "Adventure",
@@ -1297,6 +1544,7 @@
     },
     {
       "slug": "the-revenue-dragon",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Revenue Dragon",
       "capsule": "images/capsules/the-revenue-dragon.webp",
       "description": "Endless 3D boss-rush shooter commanding twin Blue & Green cats. Dodge fireball spreads and telegraphed Flame Breath across 3 boss phases, grab Triple/Shield/Mega orbs, and defeat escalating Dragon tiers.",
@@ -1329,6 +1577,7 @@
     },
     {
       "slug": "the-revenue-jungle",
+      "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Revenue Jungle",
       "capsule": "images/capsules/the-revenue-jungle.webp",
       "description": "Endless 3D runner with twin explorer cats across 4 progressive zones. Leap over vines and quicksand, double-jump or slide under fog drones, stack up to 2 shields, and build 5x coin combos.",
@@ -1361,9 +1610,10 @@
     },
     {
       "slug": "the-speed-portal",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "The Speed Portal",
       "capsule": "images/capsules/the-speed-portal.webp",
-      "description": "Endless 3D tunnel survival across 4 distance zones (Warmup to Singularity). Rotate around the tunnel wall to dodge Red Barriers and Laser Spokes, graze obstacles, and thread 3 Emerald Rings to recharge your shield.",
+      "description": "Endless 3D tunnel survival across 4 zone spectacles (Warmup to Singularity). Bank the wall, phase-snap past hazards, chain near-miss streaks, clear dive gates, and thread Emerald Rings to boost and recharge.",
       "genre": "Racing",
       "tags": [
         "Racing",
@@ -1378,7 +1628,7 @@
         "touch",
         "keyboard"
       ],
-      "controls": "A/D or Left/Right rotate around tunnel interior; P/Esc pause; F fullscreen. Touch thumb-stick or left/right buttons supported.",
+      "controls": "A/D or Left/Right bank the tunnel; Space hop/dive; Shift/Q/E phase-snap; P/Esc pause; F fullscreen. Touch arrows + Jump supported.",
       "modes": [
         "solo"
       ],
@@ -1393,6 +1643,7 @@
     },
     {
       "slug": "treasure-hunters",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Treasure Hunters",
       "capsule": "images/capsules/treasure-hunters.webp",
       "description": "3D swinging-claw mining arcade game with timed quota shifts. Snag Gold, Diamonds, moving Leads, and mystery Crates, detonate Mines to clear Rocks, and pick between-round Winch, Scanner, or Shift upgrades.",
@@ -1425,6 +1676,7 @@
     },
     {
       "slug": "global-fashion-model-life",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Global Fashion Model Life",
       "capsule": "images/capsules/global-fashion-model-life.webp",
       "description": "3D fashion career simulation starting in New York or Metro Manila. Customize a Three.js model, buy 55 garments across 6 styles, enter 5 theme Challenges, book jobs across 8 cities, and build a 12-photo portfolio.",
@@ -1451,6 +1703,7 @@
     },
     {
       "slug": "gravegain1d",
+      "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain 1D: The Ley-Line March",
       "capsule": "images/capsules/gravegain1d.webp",
       "description": "One-dimensional GraveGain action RPG: march east along the ley-line across 5 sectors and endless Echo Drift in Turn-Based or Real-Time mode with 4 races, 7 classes, and optional multiplayer.",
@@ -1478,6 +1731,7 @@
     },
     {
       "slug": "gravegain1dB",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain 1D B: The Winding Ley-Line March",
       "capsule": "images/capsules/gravegain1dB.webp",
       "description": "Winding 3D-road edition of the 1D GraveGain RPG. March forward along a Three.js ley-line path with projected 2D combat HUD across 5 campaign sectors and endless Echo Drift.",
@@ -1504,6 +1758,7 @@
     },
     {
       "slug": "gravegain2d",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "GraveGain 2D",
       "capsule": "images/capsules/gravegain2d.webp",
       "description": "Classic 2D emoji-visual dark fantasy action RPG with 10 campaign missions, endless procedural dungeons, Realtime/Chrono-Lock/Turn-Based combat, and the LuckyStarShip hub.",
@@ -1529,6 +1784,7 @@
     },
     {
       "slug": "gravegain3d",
+      "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "GraveGain 3D",
       "capsule": "images/capsules/gravegain3d.webp",
       "description": "First-person 3D Three.js dark fantasy dungeon crawler with 10 campaign missions, endless floors, 15 roguelike perks, Realtime/Chrono-Lock/Turn-Based modes, and the LuckyStarShip hub.",
@@ -1555,9 +1811,10 @@
     },
     {
       "slug": "gravegain3dB",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain 3D B",
       "capsule": "images/capsules/gravegain3dB.webp",
-      "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, 10 campaign bosses, and the LuckyStarShip hub.",
+      "description": "Fast 3D dark-fantasy FPS looter-shooter with hundreds of procedural gun rolls, 23 weapons, 8 skill trees, slide-hopping, wall-running, a pettable cat/dog battle drone, rotating Daily Rites with a Tithe Collector, Overdrive combat, lifetime achievements, 10 campaign bosses, the LuckyStarShip hub, and an optional Spire Siege same-seed leaderboard race via ?match=.",
       "genre": "Action RPG",
       "tags": [
         "Roguelite",
@@ -1569,9 +1826,10 @@
       "runtimeType": "static",
       "inputs": [
         "touch",
-        "keyboard"
+        "keyboard",
+        "gamepad"
       ],
-      "controls": "WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle; E pet drone; F ability; Q potion; P/Esc pause.",
+      "controls": "Keyboard/mouse: WASD/Arrows move; Mouse look; Left-Click fire; Right-Click ADS; R reload; T M4 fire mode; Y underbarrel launcher; G grenade; V class attack; N/Mid-Click bash; 1–4 swap; Shift sprint/dodge; C slide/crouch; Space jump/mantle/wall-run; E pet drone; H drop weapon; M dodge; U swap nearby drop; J favorite gun; 5–7 starter cache; hold B block or wait/defend in Turn-Based; F race ability; Q potion; P/Esc pause; 9 adaptive audio. Gamepad: left stick move/sprint, right stick look, A jump, B dodge/back in menus, X reload, Y race ability, LB+Y class attack, LT/RT aim/fire, LB block, RB weapon cycle, LB+RB pet companion, View grenade, LB+View potion, L3 slide, R3 bash, D-pad menu focus / weapon slots, A selects menu options, Start pause/resume.",
       "modes": [
         "solo",
         "multiplayer"
@@ -1581,6 +1839,7 @@
     },
     {
       "slug": "gravegain3dC",
+      "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain 3D C: LuckyStarShip420 Campaign",
       "capsule": "images/capsules/gravegain3d-c.webp",
       "description": "Join the human colony ship LuckyStarShip420 as a soldier preparing for an unknown planetfall. Select any of five unlocked simulator exercises, each with two scripted enemy pushes and unique combat geometry, against hostile soldiers and cyan wireframe alien fauna. Then return to Arena FPS, Auto-Battler, and RTS Squad modes.",
@@ -1613,10 +1872,11 @@
     },
     {
       "slug": "gravegain3dD",
-      "title": "GraveGain3dD: Earth Civilian Simulator",
-      "capsule": "images/capsules/gravegain3d-d.svg",
-      "description": "Experience what is happening back on Earth in the GraveGain Universe! Explore an open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Launchpad. Hijack hover-cars, run 5 Fixer gigs, drive Cyber-Cab fares, dodge 5-star Metro-Sec lockdowns, and uncover 12 Earth Exodus Lore Shards.",
-      "genre": "Action",
+      "updatedAt": "2026-12-03T22:41:58.000Z",
+      "title": "GraveGain 3dD: Earth Criminal Simulator",
+      "capsule": "images/capsules/gravegain3d-d-v2.webp",
+      "description": "Explore neon-soaked Washington, D.C. in Earth 2847: hijack and fly hover-cars, run Fixer gigs and Cyber-Cab fares, evade Metro-Sec, and hunt 8 lore shards. Satirical alternate history gives your self-appointed envoy automatic release after arrests and free healthcare.",
+      "genre": "Open World",
       "tags": [
         "Open World",
         "GTA",
@@ -1636,14 +1896,73 @@
         "touch",
         "keyboard"
       ],
-      "controls": "WASD/Arrows move or drive; Mouse look & shoot (1–5 weapons); F/E enter or hijack vehicle & shop; Space jump/drift; Shift sprint/boost; V 3rd/1st person camera; M full DC map & gigs; T Cyber-Cab; R radio; L time of day.",
+      "controls": "WASD/Arrows move or drive; Mouse look & shoot; 1–0 or [ / ] switch 12 weapons; F/E enter or hijack cars, talk to NPCs, and use kiosks; Space jump, vault/mantle, drift, or fly; Shift sprint/boost; V camera; M map, gigs, and lore; T taxi fares; R reload (on foot) / radio (driving); L time; K rain; H help; Esc/P pause and save.",
       "modes": [
         "solo"
       ],
       "guideEntrypoint": "gravegain3dD/guide.html"
     },
     {
+      "slug": "gravegain-rpg-podcast-bot",
+      "updatedAt": "2026-12-05T04:45:00.000Z",
+      "title": "GraveGain RPG Podcast Bot",
+      "capsule": "images/capsules/gravegain-rpg-podcast-bot.webp",
+      "description": "Automatic or custom Compact d6 actual-play podcast with combat, roleplay, meta-banter, merchants, and rest activities. Kokoro voices, necromantic-relay main quest, side quests, manual control.",
+      "genre": "RPG",
+      "tags": [
+        "Podcast",
+        "TTS",
+        "Kokoro",
+        "GraveGain",
+        "d6",
+        "Offline-friendly"
+      ],
+      "emoji": "🎙️",
+      "status": "preview",
+      "entrypoint": "gravegain-rpg-podcast-bot/index.html",
+      "guideEntrypoint": "gravegain-rpg-podcast-bot/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
+      "controls": "Choose Automatic or Custom, set tone, Start Episode. Optional: Take Manual Control or tap a hero pill to play their turns (Attack / Ability / Check / Auto)."
+    },
+    {
+      "slug": "gravegain3dE",
+      "updatedAt": "2026-12-01T20:13:06.000Z",
+      "capsule": "images/capsules/gravegain3d-e.webp",
+      "title": "GraveGain 3dE: Moonrock MMORPG",
+      "description": "Cross MoonRock before the first humans. Four shrine fights, three warded towns, a Sparkite forge, mounts, waystones, and a chronicle of errands. Orcs, Dwarves, and Elves bank their packs inside town wards and drop them if they fall outside. Clear the Bone Crown, then hunt the shrines again.",
+      "genre": "Action RPG",
+      "tags": [
+        "GraveGain",
+        "Babylon.js",
+        "Fantasy",
+        "3D",
+        "Open World",
+        "RPG"
+      ],
+      "emoji": "🌒",
+      "status": "preview",
+      "entrypoint": "gravegain3dE/index.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "controls": "WASD or arrows move, drag to look, Shift dodges, Space attacks, Q is the racial special. E talks, loots, or starts a shrine. B deposits, R withdraws, and C forges inside a town. G opens town services, M opens waystones, J the journal, I the hero sheet, N the codex, H help, L the hour, K spore-rain, and Esc the menu. Touch controls included.",
+      "modes": [
+        "solo"
+      ],
+      "guideEntrypoint": "gravegain3dE/guide.html"
+    },
+    {
       "slug": "gravegain4d",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain 4D",
       "capsule": "images/capsules/gravegain4d.webp",
       "description": "4D Three.js dark-fantasy golf roguelite across 10 par-based hyperdungeon rifts. Shift along the W-axis (Ana/Kata), breach Light/Gloom branes at portals, rewind with Chrono-Sand, and upgrade at the LuckyStarShip hub.",
@@ -1671,6 +1990,7 @@
     },
     {
       "slug": "gravegain5d",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain 5D: Multiverse Transcendence",
       "capsule": "images/capsules/gravegain5d.webp",
       "description": "Turn-based 5D multiverse golf RPG across 6 parallel Arroyos (Prime, Echo, Dream, Void, Bloom, Static). Putt and fight across 10 holes, hop universes to build combos, vent Paradox, and outrace collapse fuses.",
@@ -1698,6 +2018,7 @@
     },
     {
       "slug": "template-demo",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Template Demo",
       "capsule": "images/capsules/template-demo.webp",
       "description": "Playable 4weird HTML5 game template demonstrating standard canvas rendering, movement bounds, color cycling, pause/restart overlays, and local high-score persistence.",
@@ -1722,6 +2043,7 @@
     },
     {
       "slug": "country-generalizer",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "CountryGeneralizer",
       "description": "Deduce the mystery nation from the Top 100 most populous countries across 36 generalization dimensions—food, fauna, flora, exports, demographics, and geography—with Hourly, Daily, Weekly 3x, and Practice resets.",
       "genre": "Puzzle",
@@ -1753,6 +2075,7 @@
     },
     {
       "slug": "semester-survival-3d-playable",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival 3D: Playable Version",
       "description": "Play a 3D Kenyan university campus runner as Jay. Dodge campus traffic and obstacles, collect coins and power-ups, unlock upgrades, and test the playable preview. The full eight-semester campaign and proper level endings are still in development.",
       "genre": "Endless Runner",
@@ -1785,6 +2108,7 @@
     },
     {
       "slug": "semester-survival",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival: Jay's University Adventure",
       "capsule": "images/capsules/semester-survival.webp",
       "description": "Explore Residence, Township, Campus, and City as Jay across 8 semesters in a 2.5D university-life adventure. Manage energy, hunger, stress, finances, 5 courses per term, and 8 NPC schedules.",
@@ -1822,6 +2146,7 @@
     },
     {
       "slug": "semester-survival-runner",
+      "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival: The University Run",
       "capsule": "images/capsules/semester-survival-runner.webp",
       "description": "Survive 8 Kenyan university semesters (1,000m each) plus Graduation Endless Alumni Mode in a 2.5D 3-lane runner. Dodge 8 obstacle types, battle 8 Semester Bosses, collect 7 power-ups, and track GPA.",

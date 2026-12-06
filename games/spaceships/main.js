@@ -1,7 +1,7 @@
 // Main Entry Point - Clean and Simple
 // Uses the new refactored architecture
 
-import { SpaceGameCore } from './core.js?v=26';
+import { SpaceGameCore } from './core.js?v=30';
 import { MobileControls } from './mobile-controls.js';
 
 class SpaceGameMain {
@@ -42,7 +42,7 @@ class SpaceGameMain {
         // Expose for debugging
         window.spaceGameCore = this.core;
         window.spaceGameMain = this;
-        document.querySelectorAll('#btn-launch-flight, #btn-launch-academy').forEach(button => { button.disabled = false; });
+        document.querySelectorAll('#btn-launch-flight, #btn-launch-academy, #btn-launch-campaign').forEach(button => { button.disabled = false; });
         
         console.log('Space Game initialized successfully');
         return true;
@@ -101,3 +101,24 @@ if (document.readyState === 'loading') {
 // Expose for external use
 window.SpaceGameMain = SpaceGameMain;
 window.game = game;
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    repair: ["Restore hull and shields", () => {
+      if (!(window.spaceGameCore?.ships[0])) throw new Error("Start a run first.");
+      const ship = window.spaceGameCore.ships[0];
+      ship.hull = ship.maxHull;
+      ship.shield = ship.maxShield;
+    }],
+    credits: ["Add 250,000 credits", () => {
+      if (!(window.spaceGameCore)) throw new Error("Start a run first.");
+      window.spaceGameCore.credits = Math.min(1_000_000_000, window.spaceGameCore.credits + 250000);
+    }],
+  }, () => {
+    const ship = window.spaceGameCore?.ships[0];
+    if (ship) {
+      ship.hull = ship.maxHull;
+      ship.shield = ship.maxShield;
+    }
+  });
+}

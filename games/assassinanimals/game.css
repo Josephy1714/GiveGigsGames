@@ -1624,3 +1624,7 @@ body.TEMPLATE-4weird-game-page { overflow: hidden; }
     #aaContractPanel { margin-block: 4px !important; padding: 6px !important; }
     #aaContractPanel select { margin-top: 4px !important; }
 }
+/* Title keyart backdrop behind the main menu. */
+#mainMenuScreen {
+    background: linear-gradient(rgba(8, 6, 18, 0.7) 0%, rgba(8, 6, 18, 0.88) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

@@ -165,6 +165,9 @@
             try {
                 game._campaignShots = 0;
                 game._campaignHits = 0;
+                game._campaignHitProjectiles = Object.create(null);
+                game._campaignLastStars = 0;
+                game._campaignLastDurationMs = 0;
                 game._campaignRunStart = Date.now();
             } catch (_) { /* ignore */ }
             if (typeof game.updateHUD === 'function') {
@@ -235,7 +238,7 @@
                 }
                 try {
                     if (game.currentMission) {
-                        game._campaignHits = (Number(game._campaignHits) || 0) + (Number(hits) || 0);
+                        game._campaignHits = (Number(game._campaignHits) || 0) + ((Number(hits) || 0) > 0 ? 1 : 0);
                     }
                 } catch (_) { /* ignore */ }
                 try {
@@ -264,6 +267,32 @@
                 return hits;
             });
         } catch (_) { /* ignore */ }
+
+        // Count each player projectile once, even when a piercing or
+        // explosive shot damages several enemies.
+        try {
+            if (!game.__gg2dCampaignAccuracyBound && game.engine && typeof game.engine.on === 'function') {
+                game.__gg2dCampaignAccuracyBound = true;
+                game.engine.on('campaign:projectile-fired', function (event) {
+                    try {
+                        if (!game.currentMission || !event || !event.projectileId) return;
+                        game._campaignShots = (Number(game._campaignShots) || 0) + 1;
+                    } catch (_) { /* keep tracking isolated */ }
+                });
+                game.engine.on('combat:damage', function (event) {
+                    try {
+                        if (!game.currentMission || !event || !event.projectileId) return;
+                        var state = game.engine.getState();
+                        if (!state || event.attacker !== state.player) return;
+                        var id = String(event.projectileId);
+                        var seen = game._campaignHitProjectiles || (game._campaignHitProjectiles = Object.create(null));
+                        if (seen[id]) return;
+                        seen[id] = true;
+                        game._campaignHits = (Number(game._campaignHits) || 0) + 1;
+                    } catch (_) { /* keep tracking isolated */ }
+                });
+            }
+        } catch (_) { /* never interrupt campaign boot */ }
 
         // (c) dealAoEDamage: campaign damage multiplier (clean hook - dmg
         // is a parameter). Covers ELF nature burst / ORC rage burst.
@@ -356,8 +385,8 @@
                         var hits = g ? (Number(g._campaignHits) || 0) : 0;
                         var acc = hits / Math.max(1, shots);
                         var par = extra ? Number(extra.parSeconds) : NaN;
+                        var runStart = g ? (Number(g._campaignRunStart) || Number(g.sessionStart) || 0) : 0;
                         if (isFinite(par) && par > 0 && g) {
-                            var runStart = Number(g._campaignRunStart) || Number(g.sessionStart) || 0;
                             if (runStart > 0 && (Date.now() - runStart) > par * 1000) computed -= 1;
                         }
                         if (shots > 0 && acc < 0.25) computed -= 1;
@@ -367,6 +396,12 @@
                         computed = 3;
                     }
                     try {
+                        var activeGame = window.GraveGainGame || null;
+                        if (activeGame) {
+                            activeGame._campaignLastStars = computed;
+                            var startedAt = Number(activeGame._campaignRunStart) || Number(activeGame.sessionStart) || 0;
+                            activeGame._campaignLastDurationMs = startedAt > 0 ? Math.max(0, Date.now() - startedAt) : 0;
+                        }
                         void stars; // caller-supplied stars are superseded by the campaign rating
                         engineOrig(missionId, computed);
                     } catch (e) {

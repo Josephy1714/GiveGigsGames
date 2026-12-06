@@ -82,7 +82,15 @@ const garments = [
   {id:"mesh",name:"Sheer layered gown",style:"Editorial",tone:"#564c6b",cost:330},
   {id:"vinyl",name:"Glossy vinyl trench",style:"Editorial",tone:"#2d2229",cost:295},
   {id:"feather",name:"Textured fringe dress",style:"Editorial",tone:"#d188a0",cost:370},
-  {id:"drape_asym",name:"Avant-garde drape",style:"Editorial",tone:"#52787d",cost:390}
+  {id:"drape_asym",name:"Avant-garde drape",style:"Editorial",tone:"#52787d",cost:390},
+  {id:"moon_gown",name:"Moonlit satin gown",style:"Evening",tone:"#5b6a9e",cost:330},
+  {id:"atelier_suit",name:"Atelier evening suit",style:"Tailored",tone:"#31313d",cost:265},
+  {id:"garden_tee",name:"Garden graphic set",style:"Casual",tone:"#7fa37a",cost:140},
+  {id:"gallery_wrap",name:"Gallery wrap dress",style:"Minimal",tone:"#c9bfae",cost:210},
+  {id:"loom_coat",name:"Hand-loomed duster",style:"Craft",tone:"#96604c",cost:270},
+  {id:"chrome_slip",name:"Chrome-finish slip",style:"Editorial",tone:"#aeb8cc",cost:345},
+  {id:"rose_cape",name:"Rose cape gown",style:"Evening",tone:"#8d3b58",cost:395},
+  {id:"studio_pinstripe",name:"Studio pinstripe set",style:"Tailored",tone:"#4a4e5e",cost:245}
 ];
 const poses = [["Straight on","front"],["Hand on hip","hip"],["Over the shoulder","turn"],["Mid-stride","stride"],["Soft angle","angle"]];
 const presets = [
@@ -91,7 +99,9 @@ const presets = [
   ["Midnight wing",{coverage:67,shadowIntensity:80,liner:91,lashes:79,blushIntensity:29,highlight:60,lipIntensity:85,lip:5,shadow:4,blush:3,finish:"matte"}],
   ["Copper light",{coverage:39,shadowIntensity:76,liner:29,lashes:54,blushIntensity:51,highlight:79,lipIntensity:66,lip:7,shadow:8,blush:2,finish:"gloss"}],
   ["Runway gold",{coverage:60,shadowIntensity:84,liner:64,lashes:72,blushIntensity:44,highlight:88,lipIntensity:58,lip:3,shadow:2,blush:1,finish:"satin"}],
-  ["Berry velvet",{coverage:52,shadowIntensity:58,liner:42,lashes:68,blushIntensity:62,highlight:46,lipIntensity:92,lip:6,shadow:9,blush:3,finish:"matte"}]
+  ["Berry velvet",{coverage:52,shadowIntensity:58,liner:42,lashes:68,blushIntensity:62,highlight:46,lipIntensity:92,lip:6,shadow:9,blush:3,finish:"matte"}],
+  ["Noir tailoring",{coverage:48,shadowIntensity:42,liner:72,lashes:58,blushIntensity:28,highlight:44,lipIntensity:64,lip:5,shadow:4,blush:4,finish:"matte"}],
+  ["Island glow",{coverage:34,shadowIntensity:58,liner:24,lashes:50,blushIntensity:66,highlight:84,lipIntensity:58,lip:7,shadow:8,blush:2,finish:"gloss"}]
 ];
 const hubs = {
   nyc:{city:"New York",airport:"JFK",country:"United States",fare:420,gate:0,color:"#634e6f",note:"Build a book with agency digitals, showroom work and casting calls. Paid commercial work can finance your editorial portfolio."},
@@ -364,6 +374,25 @@ const challenges = [
       belt: ["none", "chain"],
       hair: ["bun", "waves", "bob"],
       makeup: { finish: ["satin", "matte"], minLip: 30 }
+    }
+  },
+  {
+    id: "noir-atelier",
+    name: "Noir Atelier",
+    brief: "Sharp after-dark tailoring: sculpted lines, graphic liner, and polished evening shoes.",
+    tags: ["Tailored", "Evening Edge", "Graphic Liner"],
+    rewardCash: 330,
+    rewardFame: 18,
+    criteria: {
+      garments: ["atelier_suit", "tux", "trench", "studio_pinstripe", "moon_gown"],
+      styles: ["Tailored", "Evening"],
+      fabrics: ["satin", "matte"],
+      colors: [1, 2, 5, 9, 11],
+      jewelry: ["drop", "hoops", "none"],
+      shoes: ["ink", "silver"],
+      belt: ["chain", "leather"],
+      hair: ["bun", "bob", "pixie"],
+      makeup: { linerStyle: ["graphic", "classic"], minLiner: 45 }
     }
   }
 ];

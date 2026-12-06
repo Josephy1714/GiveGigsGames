@@ -38,6 +38,7 @@ let score = 0;
 let highScore = neonReadRecord('neonSnakeHighScore');
 let animationId = null;
 let gameSpeed = 120; // ms per move
+let baseGameSpeed = 120;
 let lastMoveTime = 0;
 
 // Update high score display
@@ -89,11 +90,14 @@ let foodPulse = 0;
 
 // Special foods
 const foodTypes = [
-    { type: 'normal', color: '#ff0066', points: 10, chance: 0.6 },
-    { type: 'bonus', color: '#ffff00', points: 25, chance: 0.2 },
-    { type: 'speed', symbol: '+', color: '#00ffff', points: 15, chance: 0.1 },
+    { type: 'normal', color: '#ff0066', points: 10, chance: 0.5, symbol: '' },
+    { type: 'bonus', color: '#ffff00', points: 25, chance: 0.15, symbol: '+' },
+    { type: 'double', color: '#ff9f1c', points: 10, chance: 0.15, symbol: 'x2' },
+    { type: 'speed', symbol: '»', color: '#00ffff', points: 15, chance: 0.1 },
     { type: 'slow', symbol: '−', color: '#00ff66', points: 10, chance: 0.1 }
 ];
+const effectDurationSteps = 50;
+const activeEffects = { slow: 0, fast: 0, double: 0 };
 
 // Particles
 let particles = [];
@@ -230,7 +234,11 @@ function startGame() {
     gameState = 'playing';
     score = 0;
     snakeTurns.length = 0;
-    gameSpeed = 120;
+    baseGameSpeed = 120;
+    gameSpeed = baseGameSpeed;
+    activeEffects.slow = 0;
+    activeEffects.fast = 0;
+    activeEffects.double = 0;
     
     // Reset snake
     snake = [
@@ -339,12 +347,22 @@ function createParticles(x, y, color, count = 5) {
 }
 
 function update() {
+    for (const effect of Object.keys(activeEffects)) {
+        if (activeEffects[effect] > 0) activeEffects[effect]--;
+    }
+    gameSpeed = Math.min(240, Math.max(50, baseGameSpeed * (activeEffects.slow > 0 ? 1.5 : 1) * (activeEffects.fast > 0 ? 0.7 : 1)));
+
     nextDirection = snakeTurns.shift() || direction;
     direction = { ...nextDirection };
     
     // Move snake
     const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
     
+    if (window.gameDebug?.godMode) {
+        head.x = (head.x + tileCount) % tileCount;
+        head.y = (head.y + tileCount) % tileCount;
+    }
+
     // Wall collision
     if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
         playSound(100, 0.3, 'sawtooth', 0.15);
@@ -356,10 +374,14 @@ function update() {
     const eating = head.x === food.x && head.y === food.y;
     // The tail vacates its tile on this turn unless the snake is growing.
     const body = eating ? snake : snake.slice(0, -1);
-    if (body.some(segment => segment.x === head.x && segment.y === head.y)) {
-        playSound(100, 0.3, 'sawtooth', 0.15);
-        gameOver();
-        return;
+    const collision = body.findIndex(segment => segment.x === head.x && segment.y === head.y);
+    if (collision !== -1) {
+        if (window.gameDebug?.godMode) snake.length = collision;
+        else {
+            playSound(100, 0.3, 'sawtooth', 0.15);
+            gameOver();
+            return;
+        }
     }
     
     // Add new head
@@ -369,7 +391,8 @@ function update() {
     if (head.x === food.x && head.y === food.y) {
         // Find food type and points
         const ft = foodTypes.find(f => f.type === foodType) || foodTypes[0];
-        score += ft.points;
+        const points = ft.points * (activeEffects.double > 0 && foodType !== 'double' ? 2 : 1);
+        score += points;
         
         // Effects
         const fx = food.x * gridSize + gridSize / 2;
@@ -380,17 +403,19 @@ function update() {
             createParticles(fx, fy, '#00ffff', 18);
             playSound(880, 0.14, 'triangle', 0.12);
         } else {
-            playSound(660 + ft.points * 5, 0.1, 'sine', 0.1);
+            playSound(660 + points * 5, 0.1, 'sine', 0.1);
         }
         
-        // Speed up slightly
+        // Pickups nudge the baseline pace; special fruit effects are temporary.
+        baseGameSpeed = Math.max(70, baseGameSpeed - 2);
         if (foodType === 'speed') {
-            gameSpeed = Math.max(50, gameSpeed - 15);
+            activeEffects.fast = effectDurationSteps;
         } else if (foodType === 'slow') {
-            gameSpeed = Math.min(200, gameSpeed + 20);
-        } else {
-            gameSpeed = Math.max(60, gameSpeed - 2);
+            activeEffects.slow = effectDurationSteps;
+        } else if (foodType === 'double') {
+            activeEffects.double = effectDurationSteps;
         }
+        gameSpeed = Math.min(240, Math.max(50, baseGameSpeed * (activeEffects.slow > 0 ? 1.5 : 1) * (activeEffects.fast > 0 ? 0.7 : 1)));
         
         spawnFood();
     } else {
@@ -472,7 +497,7 @@ function draw() {
     if (ft.symbol) {
         ctx.save();
         ctx.fillStyle = '#08101e';
-        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.font = `bold ${ft.symbol.length > 1 ? 9 : 13}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(ft.symbol, foodX, foodY);
@@ -548,6 +573,19 @@ function draw() {
     ctx.font = 'bold 16px Orbitron, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(`LENGTH: ${snake.length}`, canvas.width - 15, 35);
+
+    const effectLabels = [];
+    if (activeEffects.slow > 0) effectLabels.push(`SLOW ${Math.ceil(activeEffects.slow * gameSpeed / 1000)}s`);
+    if (activeEffects.double > 0) effectLabels.push(`DOUBLE POINTS ${Math.ceil(activeEffects.double * gameSpeed / 1000)}s`);
+    if (activeEffects.fast > 0) effectLabels.push(`SPEED ${Math.ceil(activeEffects.fast * gameSpeed / 1000)}s`);
+    if (effectLabels.length) {
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px Orbitron, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = '#00ffff';
+        ctx.shadowBlur = 8;
+        ctx.fillText(effectLabels.join('  ·  '), canvas.width / 2, 58);
+    }
     
     ctx.shadowBlur = 0;
 }

@@ -8,6 +8,7 @@ h1 i{color:var(--phone);font-style:normal}
 header p{letter-spacing:.35em;color:#aeb6d4}
 header b{color:var(--desk)}
 .panel{max-width:640px;margin:20px auto;padding:24px;border:1px solid #53649c;border-radius:20px;background:#121832cc;text-align:center;box-shadow:0 15px 60px #0008}
+#lobby{background:linear-gradient(rgba(8,10,24,.78),rgba(8,10,24,.92)),url("assets/title-keyart.jpg") center/cover no-repeat !important}
 .lobby-grid{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:10px 0}
 .mode{display:flex;gap:12px;justify-content:center;margin:16px 0;flex-wrap:wrap}
 button{background:#26325e;border:1px solid #7288cb;color:white;border-radius:10px;padding:11px 17px;font-weight:800;cursor:pointer;min-height:42px;transition:transform .12s ease,filter .12s ease}
@@ -42,7 +43,8 @@ body{-webkit-tap-highlight-color:transparent;touch-action:pan-y}
 .touch button small{display:block;font-size:.55rem;letter-spacing:.08em;color:#c4cef0}
 .touch button:active,.touch button.pressed{background:#f34f98;border-color:#fff;transform:scale(.94)}
 .pad-left button{background:#1b2b5ecc}
-.pad-right button[data-fire]{background:linear-gradient(140deg,#f34f98,#754bea)}
+.pad-right button[data-key="attack"]{background:linear-gradient(140deg,#f59e0b,#ef4444)}
+.pad-right button[data-key="dash"]{background:linear-gradient(140deg,#f34f98,#754bea)}
 #game:fullscreen .touch{bottom:0}
 @media(max-width:600px){.touch button{width:62px;height:62px}.hud{font-size:.74rem}.hud strong{font-size:1rem}}
 @media(orientation:landscape) and (max-height:500px){.touch button{width:56px;height:56px}.touch-hint{display:none}#game{padding-bottom:86px}}
@@ -51,3 +53,5 @@ body{-webkit-tap-highlight-color:transparent;touch-action:pan-y}
 #game:fullscreen .hud{max-width:none}
 #game:fullscreen #arena{width:min(100%,calc((100vh - 190px)*16/9));height:auto;margin:0 auto}
 #game:fullscreen #cheatWatermark{position:fixed}
+.how-to-play{max-width:580px;margin:12px auto 14px;padding:13px 16px;border:1px solid #58649e;border-radius:13px;background:rgba(8,12,30,.84);text-align:left;line-height:1.45;color:#dbe5ff}.how-to-play h3{margin:0 0 5px;color:#fde047;font-size:.95rem;letter-spacing:.04em}.how-to-play p{margin:5px 0}.how-to-play strong{color:#fff}.how-to-play .controls-copy{padding-top:7px;border-top:1px solid #303b60;font-size:.84rem;color:#c4cef0}
+@media(max-width:600px){.panel{padding:16px 12px;margin:12px auto}.how-to-play{padding:11px 12px;font-size:.9rem;margin:8px auto 10px}.how-to-play .controls-copy{font-size:.78rem}.lobby-grid{gap:6px}}

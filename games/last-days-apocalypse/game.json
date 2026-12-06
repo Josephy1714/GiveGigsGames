@@ -1,0 +1,47 @@
+{
+  "title": "Last Days: Apocalypse",
+  "slug": "last-days-apocalypse",
+  "version": "0.2.0",
+  "description": "Hardcore 3D isometric zombie survival on Games.GiveGigs.com. Scavenge New Haven Valley with a 220-model Simple Apocalypse pack (vehicles, buildings, props, wrecks), pack a spatial grid inventory, treat 12-zone wounds, and invent tools by combining found materials.",
+  "genre": "Simulation",
+  "tags": [
+    "HTML5",
+    "Babylon.js",
+    "WebGL",
+    "3D",
+    "Survival",
+    "Zombies",
+    "Crafting",
+    "Offline-friendly"
+  ],
+  "emoji": "🧟",
+  "entrypoint": "index.html",
+  "license": "MIT",
+  "controls": {
+    "keyboard": {
+      "WASD / Arrows": "Move",
+      "Shift": "Sprint",
+      "C": "Crouch",
+      "E": "Interact / loot",
+      "F": "Melee attack / shove",
+      "R": "Rotate inventory item",
+      "I / Tab": "Inventory & Infinite Creation bench",
+      "M": "Medical body diagram",
+      "B": "Build / place learned creation",
+      "G": "Drop hand-carried / duffel",
+      "Q / Middle-drag": "Orbit camera yaw",
+      "Scroll": "Zoom",
+      "Esc": "Pause / menu"
+    },
+    "touch": true,
+    "mouse": true
+  },
+  "save": {
+    "key": "lda-newhaven-v1",
+    "notes": "Physiology, learned creations, inventory, chunk deltas, and world seed."
+  },
+  "meta": {
+    "engine": "Babylon.js 9.37 local bundle — WebGPU primary / WebGL2 fallback",
+    "map": "New Haven Valley — 6 districts with streamed landmarks + Simple Apocalypse showcase yard (90, -40)"
+  }
+}

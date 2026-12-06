@@ -203,6 +203,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     fullScreen: boolean;
     hideUiButtons: boolean;
     autoAccelerate: boolean;
+    autoSteer: boolean;
     sound: boolean;
     bgmVolume: number;
     carSoundVolume: number;
@@ -264,6 +265,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     airY: number;
     airVy: number;
     hazardSpinTime: number;
+    shrunkTime: number;
     heldItem: KartItemId | null;
     rouletteTime: number;
     rouletteDisplay: KartItemId | null;
@@ -290,9 +292,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     nitro: number;
     nitroActive: boolean;
     shieldTime: number;
+    mushroomTime: number;
+    starTime: number;
+    overdriveTime: number;
     stunTime: number;
     spinTime: number;
     shrunkTime: number;
+    heldItem: KartItemId | null;
+    itemFireAt: number;
+    itemCooldownUntil: number;
     braking: boolean;
     turnSignal: -1 | 0 | 1;
     eliminated: boolean;
@@ -332,13 +340,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
   type ShellProjectile = {
     kind: "missile" | "twister" | "quake";
+    ownerId: RaceTargetId;
+    direction: 1 | -1;
     position: number;
     totalDistance: number;
     offset: number;
     speed: number;
     life: number;
     targetId?: RaceTargetId;
-    hitIds: Set<RaceTargetId>;
+    hitTargets: RaceTargetId[];
   };
 
   type Powerup = {
@@ -368,6 +378,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     offset: number;
     width: number;
     cooldownUntil: number;
+    ownerId?: RaceTargetId;
+    ownerSafeUntil?: number;
+    expiresAt?: number;
   };
 
   type RoadCoin = {
@@ -377,7 +390,19 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     seed: number;
   };
 
+  type TargetedStrikeKind = "airstrike" | "icebeam" | "empstorm";
+
   type AirstrikeEffect = {
+    kind: TargetedStrikeKind;
+    attackerId: RaceTargetId;
+    target: RaceTargetId;
+    start: number;
+    impact: number;
+    end: number;
+    hitApplied: boolean;
+  };
+
+  type GroundStrike = {
     position: number;
     offset: number;
     start: number;
@@ -386,8 +411,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     hitApplied: boolean;
   };
 
-  type ImpactEffect = {
-    target: RaceTargetId;
+  type ImpactEffect = ({ target: RaceTargetId } | { position: number; offset: number }) & {
     label?: string;
     start: number;
     duration: number;
@@ -491,7 +515,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const ACCEL = 5800;
   const BRAKE = 7800;
   const DECEL = 3200;
-  const OFFROAD_DECEL = 3600;
+  const OFFROAD_DECEL = 6400;
   const ROAD_CURVATURE = 4 / SEGMENT_LENGTH ** 2;
   const STEERING = 1.8;
   const REAR_DRAW_SEGMENTS = 13;
@@ -529,10 +553,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const THIRD_LEVEL_OPPONENT_MAX_SPEED_RATIO = 0.95;
   const THIRD_LEVEL_AHEAD_OPPONENT_SPEED_RATIO = 0.9;
   const NITRO_MAX = 100;
-  const NITRO_TOP_SPEED = 1.24;
+  const NITRO_TOP_SPEED = 1.16;
   const NITRO_ACCEL = 1.82;
-  const NITRO_DRAIN = 34;
-  const NITRO_REGEN = 8;
+  const NITRO_DRAIN = 42;
+  const NITRO_REGEN = 5;
   const NITRO_START_THRESHOLD = 25;
   const SHIELD_DURATION = 6;
   const MAGNET_DURATION = 8;
@@ -563,7 +587,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     emp: "#d5a5ff", magnet: "#ffd269", overdrive: "#81ffb8",
   };
   const POWERUP_KIND_POOL: readonly PowerupKind[] = [
-    "nitro", "shield", "magnet", "emp",
+    "nitro", "shield", "magnet", "emp", "airstrike",
   ];
   const KART_ITEM_META: Record<KartItemId, { icon: string; label: string; action: string }> = {
     rocket: { icon: "🚀", label: "ZIPPER ROCKET", action: "Burst of speed + nitro" },
@@ -583,6 +607,10 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     "rocket", "missile", "oilslick", "bubble", "magnet", "allstar",
     "spindash", "icebeam", "twister", "quake", "empstorm", "shunt",
   ];
+  const AI_ITEM_BOX_RESPAWN = 1.4;
+  const PLAYER_ITEM_HIT_GRACE = 2.4;
+  const AI_ATTACK_CALLOUT_COOLDOWN = 1.5;
+  const MAX_ACTIVE_HAZARDS = 44;
 
   const DEBUG_COIN_GRANT = 5000;
   const ASSET_BASE_URL = "https://overtake-assets.vercel.app/";
@@ -848,15 +876,22 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.35,
       },
       sections: [
-        { enter: 16, hold: 40, leave: 12, curve: 0, hill: 0 },
-        { enter: 22, hold: 38, leave: 20, curve: -0.67, hill: 2400 },
-        { enter: 12, hold: 18, leave: 12, curve: 1.04, hill: -800 },
-        { enter: 8, hold: 30, leave: 8, curve: 0, hill: 0, tunnel: true },
-        { enter: 17, hold: 27, leave: 14, curve: -1.12, hill: -2350 },
-        { enter: 10, hold: 12, leave: 9, curve: 0.83, hill: 850 },
-        { enter: 9, hold: 18, leave: 15, curve: -0.63, hill: 1150 },
-        { enter: 19, hold: 35, leave: 24, curve: 0.5, hill: -1250 },
-        { enter: 10, hold: 20, leave: 12, curve: 0, hill: 0 },
+        { enter: 16, hold: 26, leave: 16, curve: 0, hill: 0 },
+        { enter: 18, hold: 34, leave: 18, curve: -0.78, hill: 2200 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.92, hill: -1700 },
+        { enter: 16, hold: 28, leave: 16, curve: 0, hill: 1900, tunnel: true },
+        { enter: 18, hold: 36, leave: 18, curve: -0.96, hill: -2100 },
+        { enter: 18, hold: 32, leave: 18, curve: 0.84, hill: 1400 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.64, hill: -1700 },
+        { enter: 18, hold: 32, leave: 18, curve: 0.48, hill: 0 },
+        { enter: 16, hold: 26, leave: 16, curve: 0.72, hill: 1600 },
+        { enter: 18, hold: 34, leave: 18, curve: -1.02, hill: 1100 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.88, hill: -2200 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.45, hill: 1800, tunnel: true },
+        { enter: 18, hold: 36, leave: 18, curve: 0.98, hill: -1900 },
+        { enter: 18, hold: 32, leave: 18, curve: -0.82, hill: 1500 },
+        { enter: 16, hold: 28, leave: 16, curve: 0.66, hill: -1900 },
+        { enter: 18, hold: 32, leave: 18, curve: 0, hill: 0 },
       ],
     },
     {
@@ -906,15 +941,24 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.65,
       },
       sections: [
-        { enter: 10, hold: 32, leave: 10, curve: 0, hill: 0 },
-        { enter: 11, hold: 18, leave: 11, curve: 1.18, hill: 250 },
-        { enter: 11, hold: 16, leave: 13, curve: -1.16, hill: -250 },
-        { enter: 16, hold: 54, leave: 18, curve: 0.22, hill: 1950 },
-        { enter: 10, hold: 24, leave: 10, curve: 0, hill: 0, tunnel: true },
-        { enter: 12, hold: 17, leave: 14, curve: -1.22, hill: -1450 },
-        { enter: 12, hold: 16, leave: 12, curve: 1.15, hill: -500 },
-        { enter: 12, hold: 30, leave: 14, curve: -0.68, hill: 0 },
-        { enter: 10, hold: 33, leave: 14, curve: 0, hill: 0 },
+        { enter: 16, hold: 24, leave: 16, curve: 0, hill: 0 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.96, hill: 2500 },
+        { enter: 14, hold: 28, leave: 14, curve: -1.12, hill: -1800 },
+        { enter: 16, hold: 32, leave: 16, curve: 0.68, hill: 1500, tunnel: true },
+        { enter: 16, hold: 30, leave: 16, curve: -1.18, hill: -2200 },
+        { enter: 16, hold: 28, leave: 16, curve: 1.02, hill: 1600 },
+        { enter: 16, hold: 32, leave: 16, curve: 0, hill: -1600 },
+        { enter: 14, hold: 26, leave: 14, curve: -0.84, hill: 900 },
+        { enter: 16, hold: 26, leave: 16, curve: 0.46, hill: -900 },
+        { enter: 16, hold: 24, leave: 16, curve: -0.76, hill: 1400 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.14, hill: 1300 },
+        { enter: 14, hold: 28, leave: 14, curve: -0.94, hill: -2100 },
+        { enter: 16, hold: 32, leave: 16, curve: 0, hill: 1800, tunnel: true },
+        { enter: 16, hold: 30, leave: 16, curve: 1.16, hill: -1900 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.04, hill: 1500 },
+        { enter: 16, hold: 32, leave: 16, curve: 0.78, hill: -2000 },
+        { enter: 14, hold: 26, leave: 14, curve: -0.92, hill: 1100 },
+        { enter: 16, hold: 26, leave: 16, curve: 0, hill: -1100 },
       ],
     },
     {
@@ -965,15 +1009,24 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.82,
       },
       sections: [
-        { enter: 12, hold: 22, leave: 10, curve: 0, hill: 0 },
-        { enter: 18, hold: 34, leave: 14, curve: 0.92, hill: 1150 },
-        { enter: 9, hold: 15, leave: 9, curve: -1.28, hill: -250 },
-        { enter: 9, hold: 16, leave: 10, curve: 1.29, hill: 250, tunnel: true },
-        { enter: 10, hold: 17, leave: 13, curve: -1.23, hill: -250 },
-        { enter: 18, hold: 42, leave: 19, curve: 0.51, hill: -1950 },
-        { enter: 16, hold: 24, leave: 16, curve: -0.86, hill: 1050 },
-        { enter: 12, hold: 18, leave: 12, curve: 1.06, hill: 0 },
-        { enter: 12, hold: 23, leave: 15, curve: 0, hill: 0 },
+        { enter: 14, hold: 24, leave: 14, curve: -0.94, hill: 0 },
+        { enter: 16, hold: 28, leave: 16, curve: 1.24, hill: 3100 },
+        { enter: 14, hold: 26, leave: 14, curve: -1.32, hill: -2600 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.18, hill: 2200, tunnel: true },
+        { enter: 14, hold: 26, leave: 14, curve: -1.16, hill: -2700 },
+        { enter: 16, hold: 28, leave: 16, curve: 0.92, hill: 1400 },
+        { enter: 16, hold: 30, leave: 16, curve: 0, hill: -1400 },
+        { enter: 14, hold: 24, leave: 14, curve: -0.72, hill: 700 },
+        { enter: 16, hold: 26, leave: 16, curve: 0.58, hill: -700 },
+        { enter: 14, hold: 24, leave: 14, curve: 1.04, hill: 1800 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.28, hill: 1400 },
+        { enter: 14, hold: 26, leave: 14, curve: 1.22, hill: -2600 },
+        { enter: 16, hold: 30, leave: 16, curve: -1.12, hill: 2200, tunnel: true },
+        { enter: 14, hold: 26, leave: 14, curve: 1.3, hill: -2400 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.96, hill: 1700 },
+        { enter: 16, hold: 30, leave: 16, curve: 0, hill: -2100 },
+        { enter: 14, hold: 24, leave: 14, curve: 0.86, hill: 900 },
+        { enter: 16, hold: 26, leave: 16, curve: -0.52, hill: -900 },
       ],
     },
     {
@@ -1021,14 +1074,20 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.45,
       },
       sections: [
-        { enter: 10, hold: 24, leave: 10, curve: 0, hill: 0 },
-        { enter: 18, hold: 32, leave: 16, curve: -0.92, hill: 3100 },
-        { enter: 13, hold: 26, leave: 16, curve: 1.27, hill: 2100 },
-        { enter: 10, hold: 32, leave: 10, curve: 0.18, hill: 400, tunnel: true },
-        { enter: 15, hold: 24, leave: 13, curve: -1.29, hill: -1500 },
-        { enter: 12, hold: 20, leave: 13, curve: 1.25, hill: -2450 },
-        { enter: 18, hold: 30, leave: 22, curve: -0.79, hill: -1650 },
-        { enter: 10, hold: 20, leave: 10, curve: 0, hill: 0 },
+        { enter: 16, hold: 26, leave: 16, curve: 0, hill: 1800 },
+        { enter: 16, hold: 30, leave: 16, curve: -1.18, hill: 2600 },
+        { enter: 14, hold: 28, leave: 14, curve: 1.28, hill: -2400 },
+        { enter: 16, hold: 32, leave: 16, curve: -0.98, hill: 2000, tunnel: true },
+        { enter: 16, hold: 28, leave: 16, curve: 1.2, hill: -2200 },
+        { enter: 16, hold: 30, leave: 16, curve: -0.84, hill: -1800 },
+        { enter: 16, hold: 26, leave: 16, curve: 0.64, hill: 0 },
+        { enter: 16, hold: 26, leave: 16, curve: -0.82, hill: 1600 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.24, hill: 2200 },
+        { enter: 14, hold: 28, leave: 14, curve: -1.26, hill: -2200 },
+        { enter: 16, hold: 32, leave: 16, curve: 1.04, hill: 1900, tunnel: true },
+        { enter: 16, hold: 28, leave: 16, curve: -1.16, hill: -2100 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.9, hill: -1400 },
+        { enter: 16, hold: 26, leave: 16, curve: 0, hill: 0 },
       ],
     },
     {
@@ -1074,13 +1133,18 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.55,
       },
       sections: [
-        { enter: 14, hold: 38, leave: 16, curve: 0.32, hill: 550 },
-        { enter: 20, hold: 44, leave: 20, curve: -0.83, hill: 850 },
-        { enter: 12, hold: 30, leave: 13, curve: 0.52, hill: 600, tunnel: true },
-        { enter: 15, hold: 36, leave: 17, curve: -1.05, hill: -1850 },
-        { enter: 10, hold: 14, leave: 11, curve: 1.23, hill: -450 },
-        { enter: 11, hold: 16, leave: 12, curve: -1.12, hill: 300 },
-        { enter: 18, hold: 35, leave: 19, curve: 0.62, hill: 0 },
+        { enter: 16, hold: 32, leave: 16, curve: 0.62, hill: 1400 },
+        { enter: 16, hold: 34, leave: 16, curve: -1.2, hill: 2200 },
+        { enter: 16, hold: 32, leave: 16, curve: 1.28, hill: -2600, tunnel: true },
+        { enter: 18, hold: 34, leave: 18, curve: -1.0, hill: 1800 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.12, hill: -2800 },
+        { enter: 16, hold: 32, leave: 16, curve: -0.66, hill: 0 },
+        { enter: 16, hold: 32, leave: 16, curve: 0.94, hill: 1600 },
+        { enter: 16, hold: 34, leave: 16, curve: -1.24, hill: 2000 },
+        { enter: 16, hold: 32, leave: 16, curve: 1.18, hill: -2400, tunnel: true },
+        { enter: 18, hold: 34, leave: 18, curve: -1.14, hill: 2000 },
+        { enter: 16, hold: 30, leave: 16, curve: 1.06, hill: -3200 },
+        { enter: 16, hold: 32, leave: 16, curve: 0, hill: 0 },
       ],
     },
     {
@@ -1126,13 +1190,18 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         farOffset: 2.55,
       },
       sections: [
-        { enter: 12, hold: 48, leave: 12, curve: 0, hill: 0 },
-        { enter: 18, hold: 40, leave: 18, curve: 0.72, hill: 300 },
-        { enter: 12, hold: 22, leave: 12, curve: 0, hill: 0 },
-        { enter: 12, hold: 23, leave: 12, curve: 0.98, hill: 950 },
-        { enter: 13, hold: 20, leave: 13, curve: -0.9, hill: -400 },
-        { enter: 12, hold: 28, leave: 12, curve: 0.7, hill: -850 },
-        { enter: 12, hold: 24, leave: 12, curve: 0, hill: 0 },
+        { enter: 16, hold: 28, leave: 16, curve: 0, hill: 0 },
+        { enter: 16, hold: 34, leave: 16, curve: 0.96, hill: 1900 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.04, hill: -1700 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.55, hill: 1400, tunnel: true },
+        { enter: 16, hold: 32, leave: 16, curve: -0.92, hill: -1600 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.78, hill: 0 },
+        { enter: 16, hold: 28, leave: 16, curve: -0.72, hill: 1200 },
+        { enter: 16, hold: 34, leave: 16, curve: 1.06, hill: 1100 },
+        { enter: 16, hold: 28, leave: 16, curve: -1.1, hill: -1900 },
+        { enter: 16, hold: 30, leave: 16, curve: 0.68, hill: 1600, tunnel: true },
+        { enter: 16, hold: 32, leave: 16, curve: -0.96, hill: -2000 },
+        { enter: 16, hold: 30, leave: 16, curve: 0, hill: 0 },
       ],
     },
   ];
@@ -1224,6 +1293,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   const tiltToggle = requireElement<HTMLButtonElement>("#tiltToggle");
 
   const keys = new Set<string>();
+  const keyboardKeys = new Set<string>();
+  const touchPointers = new Map<number, string>();
   const TOUCH_CONTROL_KEYS = ["arrowleft", "arrowright", "arrowup", "arrowdown", "n"] as const;
   const UI_BUTTON_CLICK_SELECTOR = "button, .option-button";
   const GAME_BUTTON_SELECTOR = "#touchControls button, .touch-button";
@@ -1313,6 +1384,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   let lockedFinishPlace = 0;
   let rouletteTickAccum = 0;
   let starMusicAccum = 0;
+  let playerItemGraceUntil = 0;
+  let lastAiBattleCalloutAt = -10;
+  let incomingThreatWarningActive = false;
   let miniMapFrameCounter = 0;
   let overlayWasDirty = true;
 
@@ -1379,6 +1453,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     airY: 0,
     airVy: 0,
     hazardSpinTime: 0,
+    shrunkTime: 0,
     heldItem: null,
     rouletteTime: 0,
     rouletteDisplay: null,
@@ -1390,9 +1465,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   let shells: ShellProjectile[] = [];
   let powerups: Powerup[] = [];
   let boostPads: BoostPad[] = [];
+  let nextDebrisStrikeAt = 0;
   let hazards: RoadHazard[] = [];
   let roadCoins: RoadCoin[] = [];
   let airstrikes: AirstrikeEffect[] = [];
+  let groundStrikes: GroundStrike[] = [];
   let raceAirstrikeTriggered = false;
   let impactEffects: ImpactEffect[] = [];
   const particles: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({
@@ -1471,6 +1548,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     playerKart: KartRig;
     playerShieldSphere: BABYLON.Mesh;
     opponentKarts: KartRig[];
+    opponentShieldSpheres: BABYLON.Mesh[];
     itemBoxMeshes: BABYLON.TransformNode[];
     powerupMeshes: BABYLON.Mesh[];
     powerupMats: Record<PowerupKind, BABYLON.StandardMaterial>;
@@ -1636,6 +1714,14 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         k.root.setEnabled(false);
         return k;
       });
+      const opponentShieldSpheres = opponentKarts.map((kart, idx) => {
+        const sphere = BABYLON.MeshBuilder.CreateSphere(`oppShield_${idx}`, { diameter: 520, segments: 12 }, scene);
+        sphere.material = shieldMat;
+        sphere.parent = kart.root;
+        sphere.position.y = 95;
+        sphere.isVisible = false;
+        return sphere;
+      });
 
       // Supply cases sit on the asphalt. Amber corner rails identify them at a distance.
       const caseMat = new BABYLON.StandardMaterial("supplyCase", scene);
@@ -1775,7 +1861,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       });
 
       // Projectiles 3D Pool (Homing Missiles, Twister Vortexes, Plasma Quakes)
-      const projectileMeshes: ProjectileRig[] = Array.from({ length: 14 }, (_, idx) => {
+      const projectileMeshes: ProjectileRig[] = Array.from({ length: 20 }, (_, idx) => {
         const root = new BABYLON.TransformNode(`proj_${idx}`, scene);
         const core = BABYLON.MeshBuilder.CreateCylinder(
           `projCore_${idx}`,
@@ -1982,6 +2068,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         playerKart,
         playerShieldSphere,
         opponentKarts,
+        opponentShieldSpheres,
         itemBoxMeshes,
         powerupMeshes,
         powerupMats,
@@ -2886,7 +2973,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       } else {
         st.playerKart.bodyMat.diffuseColor.copyFrom(hexToBabylonColor3(baseColor, st.paintColorCache));
       }
-      const kartScale = player.starTime > 0 ? 1.12 : 1;
+      const kartScale = player.starTime > 0 ? 1.12 : player.shrunkTime > 0 ? 0.62 : 1;
       st.playerKart.root.scaling.set(kartScale, kartScale, kartScale);
       const spinRot = player.spinTime > 0 ? player.spinTime * 14 : 0;
       const front = trackTo3D(activePos + 175, player.x)!;
@@ -2931,10 +3018,20 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const p3 = mode !== "menu" && opp && !opp.eliminated ? trackTo3D(opp.position, opp.offset) : null;
       k.root.setEnabled(Boolean(p3));
       k.shadow.isVisible = Boolean(p3);
+      const oppShield = st.opponentShieldSpheres[index];
+      if (oppShield) {
+        oppShield.isVisible = Boolean(p3 && opp && opp.shieldTime > 0);
+        oppShield.rotation.y = time * 3;
+      }
       if (p3) {
         updateCarModel(k, opp.carId);
-        k.bodyMat.diffuseColor.copyFrom(hexToBabylonColor3(opp.paintColor, st.paintColorCache));
-        const sc = opp.shrunkTime > 0 ? 0.56 : 1;
+        if (opp.starTime > 0) {
+          setColor3FromHsl(st.tmpCol2, (time * 2.5 + index * 0.13) % 1, 0.95, 0.58);
+          k.bodyMat.diffuseColor.copyFrom(st.tmpCol2);
+        } else {
+          k.bodyMat.diffuseColor.copyFrom(hexToBabylonColor3(opp.paintColor, st.paintColorCache));
+        }
+        const sc = opp.starTime > 0 ? 1.12 : opp.shrunkTime > 0 ? 0.56 : 1;
         k.root.scaling.set(sc, sc, sc);
         const front = trackTo3D(opp.position + 175, opp.offset) ?? p3;
         const rear = trackTo3D(opp.position - 175, opp.offset) ?? p3;
@@ -2944,8 +3041,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         k.shadow.rotation.set(Math.PI / 2 + k.root.rotation.x, p3.yaw, 0);
         for (const wheel of k.wheelRollers) wheel.rotation.x = -opp.totalDistance / 58;
         k.wheels[0].rotation.y = k.wheels[1].rotation.y = -opp.turnSignal * 0.2;
-        k.flameL.isVisible = opp.nitroActive;
-        k.flameR.isVisible = opp.nitroActive;
+        const oppBoosting = opp.nitroActive || opp.mushroomTime > 0 || opp.starTime > 0 || opp.overdriveTime > 0;
+        k.flameL.isVisible = oppBoosting;
+        k.flameR.isVisible = oppBoosting;
       }
     }
 
@@ -3036,13 +3134,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const g = st.projectileMeshes[sIdx++];
       g.root.setEnabled(true);
       g.root.position.set(p3.x, p3.y + 115, p3.z);
-      g.root.rotation.y = sh.kind === "twister" ? time * 18 : 0;
+      g.root.rotation.y = sh.kind === "twister" ? time * 18 : p3.yaw + (sh.direction < 0 ? Math.PI : 0);
       const ps = sh.kind === "quake" ? 1.8 : 1;
       g.root.scaling.set(ps, ps, ps);
       g.core.isVisible = sh.kind !== "quake";
       if (sh.kind === "missile") g.coreMat.emissiveColor.set(0.94, 0.27, 0.27);
       else g.coreMat.emissiveColor.set(0.22, 0.74, 0.97);
-      if (sh.kind === "quake") g.ringMat.emissiveColor.set(0.66, 0.33, 0.97);
+      if (sh.targetId === "player" && sh.ownerId !== "player") {
+        if (Math.sin(time * 20) > 0) g.ringMat.emissiveColor.set(1, 0.25, 0.2);
+        else g.ringMat.emissiveColor.set(1, 0.85, 0.2);
+      } else if (sh.kind === "quake") g.ringMat.emissiveColor.set(0.66, 0.33, 0.97);
       else if (sh.kind === "twister") g.ringMat.emissiveColor.set(0, 0.96, 0.83);
       else g.ringMat.emissiveColor.set(0.99, 0.88, 0.28);
     }
@@ -3169,7 +3270,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       starBonus,
       shroomBonus,
     );
-    return maxSpeed * boostMult * slipstreamBonus * getCoinSpeedBonus();
+    return maxSpeed * boostMult * slipstreamBonus * getCoinSpeedBonus() * (player.shrunkTime > 0 ? 0.78 : 1);
   }
 
   function getPlayerDisplayTopSpeed(): number {
@@ -3185,7 +3286,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       starBonus,
       shroomBonus,
     );
-    return car.displayTopSpeed * boostMult * slipstreamBonus * getCoinSpeedBonus();
+    return car.displayTopSpeed * boostMult * slipstreamBonus * getCoinSpeedBonus() * (player.shrunkTime > 0 ? 0.78 : 1);
   }
 
   function isBuildingAsset(asset: string): boolean {
@@ -3318,6 +3419,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
   function playShellFireSfx(): void {
     playTone(540, 220, 0.14, "sawtooth", 0.16);
+  }
+
+  function playIncomingWarningSfx(): void {
+    playTone(760, 980, 0.09, "triangle", 0.14);
+    playTone(980, 760, 0.09, "triangle", 0.12, 0.1);
   }
 
   function playBananaSlipSfx(): void {
@@ -3668,6 +3774,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       fullScreen: false,
       hideUiButtons: false,
       autoAccelerate: false,
+      autoSteer: false,
       sound: true,
       bgmVolume: DEFAULT_BGM_VOLUME,
       carSoundVolume: DEFAULT_CAR_SOUND_VOLUME,
@@ -3739,6 +3846,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         fullScreen: parsed.fullScreen === true,
         hideUiButtons: parsed.hideUiButtons === true,
         autoAccelerate: parsed.autoAccelerate === true,
+        autoSteer: parsed.autoSteer === true,
         sound: parsed.sound !== false,
         bgmVolume: typeof parsed.bgmVolume === "number" ? clamp(parsed.bgmVolume, 0, 1) : DEFAULT_BGM_VOLUME,
         carSoundVolume: typeof parsed.carSoundVolume === "number" ? clamp(parsed.carSoundVolume, 0, 1) : DEFAULT_CAR_SOUND_VOLUME,
@@ -4346,6 +4454,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     player.airY = 0;
     player.airVy = 0;
     player.hazardSpinTime = 0;
+    player.shrunkTime = 0;
     player.heldItem = null;
     player.rouletteTime = 0;
     player.rouletteDisplay = null;
@@ -4363,6 +4472,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     hazards = createRoadHazards(map);
     roadCoins = createRoadCoins(map);
     airstrikes = [];
+    groundStrikes = [];
+    nextDebrisStrikeAt = 10 + Math.random() * 8;
     raceAirstrikeTriggered = false;
     impactEffects = [];
     skidMarks.length = 0;
@@ -4393,6 +4504,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     miniMapBgKey = "";
     rouletteTickAccum = 0;
     starMusicAccum = 0;
+    playerItemGraceUntil = 0;
+    lastAiBattleCalloutAt = -10;
+    incomingThreatWarningActive = false;
     raceRewardPaid = false;
     calloutStack.replaceChildren();
     summaryModal.hidden = true;
@@ -4443,9 +4557,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         nitro: NITRO_MAX,
         nitroActive: false,
         shieldTime: 0,
+        mushroomTime: 0,
+        starTime: 0,
+        overdriveTime: 0,
         stunTime: 0,
         spinTime: 0,
         shrunkTime: 0,
+        heldItem: null,
+        itemFireAt: 0,
+        itemCooldownUntil: isTraffic ? Number.POSITIVE_INFINITY : 1.4 + random() * 2.4,
         braking: false,
         turnSignal: 0,
         eliminated: false,
@@ -4651,6 +4771,216 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     return "missile";
   }
 
+  function calculatePlaceForDistance(distance: number): number {
+    let place = player.totalDistance > distance ? 2 : 1;
+    for (const car of opponents) {
+      if (!car.eliminated && !car.isTraffic && car.totalDistance > distance) {
+        place += 1;
+      }
+    }
+    return place;
+  }
+
+  function getRacerDisplayName(id: RaceTargetId): string {
+    if (id === "player") return "YOU";
+    return (opponents.find((o) => o.id === id)?.name ?? "RIVAL").toUpperCase();
+  }
+
+  function getTargetKinematics(id: RaceTargetId):
+    | { id: RaceTargetId; position: number; totalDistance: number; offset: number; speed: number }
+    | undefined {
+    if (id === "player") {
+      if (playerKnockedOut) return undefined;
+      return {
+        id: "player",
+        position: player.position,
+        totalDistance: player.totalDistance,
+        offset: player.x,
+        speed: player.speed,
+      };
+    }
+    const car = opponents.find((o) => o.id === id && !o.eliminated);
+    if (!car) return undefined;
+    return {
+      id: car.id,
+      position: car.position,
+      totalDistance: car.totalDistance,
+      offset: car.offset,
+      speed: car.speed,
+    };
+  }
+
+  function getAiItemCooldown(car: Opponent): number {
+    const base = save.difficulty === "rookie"
+      ? 4.2 + Math.random() * 2.4
+      : save.difficulty === "ace"
+        ? 2.0 + Math.random() * 1.8
+        : 2.8 + Math.random() * 2.2;
+    return Math.max(1.6, base - (car.trait === "aggressive" ? 0.5 : 0));
+  }
+
+  function rollAiKartItem(place: number, total: number): KartItemId {
+    const r = Math.random();
+    if (r < 0.25) return "missile";
+    if (r < 0.43) return "twister";
+    if (r < 0.56) return "quake";
+    if (r < 0.68) return "icebeam";
+    if (r < 0.78) return "oilslick";
+    if (r < 0.85) return "empstorm";
+    if (r < 0.92) return "bubble";
+    if (r < 0.96) return place > Math.ceil(total * 0.5) ? "allstar" : "rocket";
+    return "spindash";
+  }
+
+  function hasIncomingPlayerThreat(): boolean {
+    return (
+      airstrikes.some((s) => s.target === "player" && !s.hitApplied) ||
+      shells.some((sh) => sh.ownerId !== "player" && sh.targetId === "player")
+    );
+  }
+
+  function pickRandomAttackTarget(
+    attackerId: RaceTargetId,
+    options?: { minAhead: number; maxAhead: number; minBehind: number; maxBehind: number },
+  ): { id: RaceTargetId; distance: number } | undefined {
+    const attacker = getTargetKinematics(attackerId);
+    if (!attacker) return undefined;
+
+    const eligible: Array<{ id: RaceTargetId; distance: number }> = [];
+    if (attackerId !== "player" && mode === "race" && !playerKnockedOut) {
+      eligible.push({ id: "player", distance: player.totalDistance - attacker.totalDistance });
+    }
+    for (const opp of opponents) {
+      if (!opp.eliminated && !opp.isTraffic && opp.id !== attackerId) {
+        eligible.push({ id: opp.id, distance: opp.totalDistance - attacker.totalDistance });
+      }
+    }
+    if (eligible.length === 0) return undefined;
+
+    let pool = eligible;
+    const playerBlocked = raceTime < playerItemGraceUntil || hasIncomingPlayerThreat();
+    if (playerBlocked) {
+      const aiOnly = eligible.filter((t) => t.id !== "player");
+      if (aiOnly.length > 0) {
+        pool = aiOnly;
+      } else if (raceTime < playerItemGraceUntil) {
+        return undefined;
+      }
+    }
+
+    if (options) {
+      const inRange = pool.filter(
+        (t) =>
+          (t.distance > options.minAhead && t.distance <= options.maxAhead) ||
+          (t.distance < -options.minBehind && t.distance >= -options.maxBehind),
+      );
+      if (inRange.length > 0) {
+        return inRange[Math.floor(Math.random() * inRange.length) % inRange.length];
+      }
+    }
+    return pool[Math.floor(Math.random() * pool.length) % pool.length];
+  }
+
+  function pushBattleCallout(
+    text: string,
+    tone: "gold" | "cyan" | "green" | "red",
+    involvesPlayer: boolean,
+    nearPos?: number,
+  ): void {
+    if (involvesPlayer) {
+      pushCallout(text, tone);
+      return;
+    }
+    if (
+      raceTime - lastAiBattleCalloutAt >= AI_ATTACK_CALLOUT_COOLDOWN &&
+      (nearPos === undefined || shortestTrackDistance(nearPos, player.position) < 7500)
+    ) {
+      lastAiBattleCalloutAt = raceTime;
+      pushCallout(text, tone);
+    }
+  }
+
+  function dropOilSlick(ownerId: RaceTargetId, pos: number, offset: number): void {
+    if (hazards.length >= MAX_ACTIVE_HAZARDS) {
+      const tempIdx = hazards.findIndex((hz) => hz.expiresAt !== undefined);
+      if (tempIdx >= 0) hazards.splice(tempIdx, 1);
+    }
+    hazards.push({
+      kind: "oil",
+      position: positiveModulo(pos - 140, trackLength),
+      offset,
+      width: 0.42,
+      cooldownUntil: raceTime + 0.15,
+      ownerId,
+      ownerSafeUntil: raceTime + 1.4,
+      expiresAt: raceTime + 24,
+    });
+  }
+
+  function queueTargetedStrike(
+    kind: TargetedStrikeKind,
+    attackerId: RaceTargetId,
+    targetId: RaceTargetId,
+    windup = AIRSTRIKE_WINDUP,
+  ): void {
+    airstrikes.push({
+      kind,
+      attackerId,
+      target: targetId,
+      start: raceTime,
+      impact: raceTime + windup,
+      end: raceTime + windup + 0.9,
+      hitApplied: false,
+    });
+  }
+
+  function launchTargetedShell(
+    kind: "missile" | "twister" | "quake",
+    ownerId: RaceTargetId,
+    targetId?: RaceTargetId,
+  ): void {
+    const attacker = getTargetKinematics(ownerId);
+    if (!attacker) return;
+    const target = targetId !== undefined ? getTargetKinematics(targetId) : undefined;
+    const direction: 1 | -1 = ownerId === "player"
+      ? 1
+      : target && target.totalDistance < attacker.totalDistance
+        ? -1
+        : 1;
+    const absDist = target ? Math.abs(target.totalDistance - attacker.totalDistance) : 3000;
+    let speed: number;
+    if (ownerId === "player") {
+      speed = Math.max(player.speed + 5200, BASE_MAX_SPEED * 1.95);
+    } else {
+      const closing = targetId === "player"
+        ? clamp(absDist / 1.0, 2200, 4400)
+        : clamp(absDist / 0.85, 2800, 5200);
+      const targetSpeed = target ? target.speed : attacker.speed;
+      speed = direction === 1
+        ? Math.max(attacker.speed + 2400, targetSpeed + closing)
+        : targetSpeed - closing;
+    }
+    const life = ownerId === "player"
+      ? (kind === "quake" ? 5.5 : 4.8)
+      : clamp(absDist / 2400 + 2.4, 4.2, 6.8);
+    const spawnDist = attacker.totalDistance + direction * 150;
+    shells.push({
+      kind,
+      ownerId,
+      direction,
+      position: positiveModulo(spawnDist, trackLength),
+      totalDistance: spawnDist,
+      offset: attacker.offset,
+      speed,
+      life,
+      targetId,
+      hitTargets: [],
+    });
+    if (ownerId === "player" || shortestTrackDistance(attacker.position, player.position) < 4200) {
+      playShellFireSfx();
+    }
+  }
+
   function collectItemBox(box: ItemBox): void {
     box.respawnAt = raceTime + 7.5;
     playRouletteTick(1.2);
@@ -4685,7 +5015,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       player.nitro = Math.min(NITRO_MAX, player.nitro + 28);
       cameraShake = Math.max(cameraShake, 5);
       playNitroIgnition();
-      pushCallout(item === "spindash" ? "💠 SPIN DASH!" : "🚀 ZIPPER ROCKET!", "cyan");
+      pushCallout(item === "spindash" ? "💠 SONIC SPIN DASH!" : "🚀 ZIPPER ROCKET!", "cyan");
       return;
     }
 
@@ -4722,13 +5052,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
 
     if (item === "oilslick") {
-      hazards.push({
-        kind: "oil",
-        position: positiveModulo(player.position - 140, trackLength),
-        offset: player.x,
-        width: 0.42,
-        cooldownUntil: raceTime + 0.8,
-      });
+      dropOilSlick("player", player.position, player.x);
       playHopSfx();
       pushCallout("🛢️ OIL SLICK DROPPED!", "gold");
       return;
@@ -4736,60 +5060,259 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     if (item === "icebeam") {
       playLightningSfx();
-      let frozen = 0;
+      pushCallout("❄️ FREEZE RAY BLAST!", "cyan");
       for (const car of opponents) {
         if (car.eliminated) continue;
         const d = car.totalDistance - player.totalDistance;
         if (d > 0 && d < 3200) {
-          car.speed *= 0.48;
-          car.stunTime = Math.max(car.stunTime, 1.4);
-          showImpact(car.id, false, "FROZEN", "#91edff");
-          frozen += 1;
+          if (car.starTime > 0) continue;
+          if (car.shieldTime > 0) {
+            car.shieldTime = 0;
+            impactEffects.push({ position: car.position, offset: car.offset, start: raceTime, duration: 0.65, shielded: true });
+          } else {
+            car.speed *= 0.48;
+            car.stunTime = Math.max(car.stunTime, 1.4);
+            impactEffects.push({ position: car.position, offset: car.offset, start: raceTime, duration: 0.7, shielded: false, color: "#38bdf8" });
+          }
         }
       }
-      pushCallout(frozen ? `FREEZE RAY · ${frozen} SLOWED` : "FREEZE RAY · OUT OF RANGE", "cyan");
       return;
     }
 
     if (item === "empstorm") {
       playLightningSfx();
       cameraShake = Math.max(cameraShake, 10);
-      let disabled = 0;
+      pushCallout("⚡ EMP STORM STRIKE!", "cyan");
       for (const car of opponents) {
         if (car.eliminated) continue;
-        car.speed *= 0.45;
-        car.spinTime = 0.85;
-        car.shrunkTime = 3.8;
-        showImpact(car.id, false, "DISRUPTED", "#c4a5ff");
-        disabled += 1;
+        if (car.starTime > 0) continue;
+        if (car.shieldTime > 0) {
+          car.shieldTime = 0;
+          impactEffects.push({ position: car.position, offset: car.offset, start: raceTime, duration: 0.65, shielded: true });
+        } else {
+          car.speed *= 0.45;
+          car.spinTime = 0.85;
+          car.shrunkTime = 3.8;
+          impactEffects.push({ position: car.position, offset: car.offset, start: raceTime, duration: 0.75, shielded: false, color: "#fde047" });
+        }
       }
-      pushCallout(disabled ? `EMP · ${disabled} DISRUPTED` : "EMP · NO TARGETS", "cyan");
       return;
     }
 
     if (item === "missile" || item === "twister" || item === "quake") {
-      playShellFireSfx();
       const ahead = opponents
         .filter((o) => !o.eliminated && o.totalDistance > player.totalDistance)
         .sort((a, b) => a.totalDistance - b.totalDistance)[0];
-      const label = item === "quake" ? "PLASMA QUAKE · WAVE AHEAD"
-        : ahead ? `${KART_ITEM_META[item].label} · LOCKED ON ${ahead.name.toUpperCase()}`
-          : `${KART_ITEM_META[item].label} · NO LOCK`;
+      const label = item === "quake"
+        ? "〰️ PLASMA QUAKE WAVE!"
+        : item === "twister"
+          ? "🌪️ TWISTER VORTEX!"
+          : "🎯 HOMING MISSILE LOCKED!";
       pushCallout(label, item === "missile" ? "red" : "cyan");
-      shells.push({
-        kind: item,
-        position: positiveModulo(player.position + 150, trackLength),
-        totalDistance: player.totalDistance + 150,
-        offset: player.x,
-        speed: Math.max(player.speed + 5200, BASE_MAX_SPEED * 1.95),
-        life: item === "quake" ? 5.5 : 4.8,
-        targetId: item === "quake" ? undefined : ahead?.id,
-        hitIds: new Set(),
-      });
+      launchTargetedShell(item, "player", ahead?.id);
     }
   }
 
-  function updateItemBoxesAndShells(dt: number, previousDistances: number[], previousOffsets: number[]): void {
+  function useAiHeldItem(car: Opponent): void {
+    const item = car.heldItem;
+    if (!item) return;
+    car.heldItem = null;
+    car.itemCooldownUntil = raceTime + getAiItemCooldown(car);
+
+    if (item === "rocket" || item === "spindash") {
+      car.mushroomTime = Math.max(car.mushroomTime, item === "spindash" ? 2.1 : MUSHROOM_DURATION);
+      car.nitro = Math.min(NITRO_MAX, car.nitro + 30);
+      return;
+    }
+
+    if (item === "bubble") {
+      car.shieldTime = Math.max(car.shieldTime, SHIELD_DURATION);
+      return;
+    }
+
+    if (item === "magnet") {
+      car.nitro = Math.min(NITRO_MAX, car.nitro + 40);
+      return;
+    }
+
+    if (item === "allstar") {
+      car.starTime = Math.max(car.starTime, STAR_DURATION);
+      car.shieldTime = Math.max(car.shieldTime, STAR_DURATION);
+      return;
+    }
+
+    if (item === "shunt") {
+      car.overdriveTime = Math.max(car.overdriveTime, 3.6);
+      car.shieldTime = Math.max(car.shieldTime, 3.6);
+      return;
+    }
+
+    if (item === "oilslick") {
+      dropOilSlick(car.id, car.position, car.offset);
+      const aheadOfPlayer = car.totalDistance - player.totalDistance;
+      if (aheadOfPlayer > 0 && aheadOfPlayer < 3200) {
+        pushCallout(`🛢️ ${car.name.toUpperCase()} DROPPED OIL!`, "gold");
+      }
+      return;
+    }
+
+    if (item === "missile" || item === "twister" || item === "quake") {
+      const target = pickRandomAttackTarget(car.id, {
+        minAhead: 180,
+        maxAhead: 18000,
+        minBehind: 1200,
+        maxBehind: 7000,
+      });
+      if (!target) {
+        car.mushroomTime = Math.max(car.mushroomTime, MUSHROOM_DURATION);
+        car.nitro = Math.min(NITRO_MAX, car.nitro + 24);
+        return;
+      }
+      if (target.distance < 0 && target.distance > -1200) {
+        if (target.id === "player" && target.distance > -950) {
+          dropOilSlick(car.id, car.position, car.offset);
+          pushCallout(`🛢️ ${car.name.toUpperCase()} DROPPED OIL!`, "gold");
+        } else {
+          queueTargetedStrike("airstrike", car.id, target.id, 0.95);
+        }
+        return;
+      }
+      if (Math.abs(target.distance) > 18000) {
+        queueTargetedStrike("airstrike", car.id, target.id, AIRSTRIKE_WINDUP);
+        return;
+      }
+      launchTargetedShell(item, car.id, target.id);
+      return;
+    }
+
+    if (item === "icebeam") {
+      const target = pickRandomAttackTarget(car.id);
+      if (!target) {
+        car.mushroomTime = Math.max(car.mushroomTime, MUSHROOM_DURATION);
+        return;
+      }
+      queueTargetedStrike("icebeam", car.id, target.id, 0.9);
+      if (shortestTrackDistance(car.position, player.position) < 4200) {
+        playShellFireSfx();
+      }
+      return;
+    }
+
+    if (item === "empstorm") {
+      const first = pickRandomAttackTarget(car.id);
+      if (!first) {
+        car.mushroomTime = Math.max(car.mushroomTime, MUSHROOM_DURATION);
+        return;
+      }
+      queueTargetedStrike("empstorm", car.id, first.id, 0.95);
+
+      const secondPool: RaceTargetId[] = [];
+      const playerBlocked = raceTime < playerItemGraceUntil || hasIncomingPlayerThreat();
+      if (!playerBlocked && mode === "race" && !playerKnockedOut && first.id !== "player") {
+        secondPool.push("player");
+      }
+      for (const opp of opponents) {
+        if (!opp.eliminated && !opp.isTraffic && opp.id !== car.id && opp.id !== first.id) {
+          secondPool.push(opp.id);
+        }
+      }
+      if (secondPool.length > 0) {
+        const secondId = secondPool[Math.floor(Math.random() * secondPool.length) % secondPool.length];
+        queueTargetedStrike("empstorm", car.id, secondId, 0.95);
+      }
+      if (shortestTrackDistance(car.position, player.position) < 4200) {
+        playShellFireSfx();
+      }
+    }
+  }
+
+  function applyShellHit(sh: ShellProjectile, victimId: RaceTargetId): void {
+    const attackerName = getRacerDisplayName(sh.ownerId);
+    if (victimId === "player") {
+      if (player.starTime > 0) {
+        pushCallout("⭐ STAR DEFLECTED!", "gold");
+        playCollisionSfx(0.6, true);
+        impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.45, shielded: true });
+        return;
+      }
+      if (POWERUP_FLAGS.shield && player.shieldTime > 0) {
+        player.shieldTime = Math.max(0, player.shieldTime - 2.2);
+        pushCallout("🫧 ATTACK BLOCKED!", "cyan");
+        playCollisionSfx(0.7, true);
+        impactEffects.push({ position: player.position, offset: player.x, start: raceTime, duration: 0.6, shielded: true });
+        return;
+      }
+      if (raceTime < playerItemGraceUntil) {
+        return;
+      }
+      playerItemGraceUntil = raceTime + PLAYER_ITEM_HIT_GRACE;
+      player.speed *= sh.kind === "quake" ? 0.56 : 0.46;
+      player.spinTime = sh.kind === "twister" ? 1.0 : 0.78;
+      player.stunTime = Math.max(player.stunTime, 0.72);
+      if (sh.kind === "quake") {
+        player.airVy = Math.max(player.airVy, 210);
+      }
+      cameraShake = Math.max(cameraShake, 10);
+      playAirstrikeExplosion();
+      const pRect = getPlayerCarRect(raceTime);
+      spawnBurst(
+        pRect.x + pRect.width * 0.5,
+        pRect.y + pRect.height * 0.45,
+        14,
+        sh.kind === "missile" ? "#ff5f5a" : "#38bdf8",
+        "spark",
+        280,
+      );
+      impactEffects.push({
+        position: player.position,
+        offset: player.x,
+        start: raceTime,
+        duration: 0.75,
+        shielded: false,
+        color: sh.kind === "quake" ? "#c084fc" : "#ff5f5a",
+      });
+      const verb = sh.kind === "twister" ? "TWISTER HIT BY" : sh.kind === "quake" ? "QUAKE HIT BY" : "MISSILE HIT BY";
+      pushCallout(`💥 ${verb} ${attackerName}!`, "red");
+      return;
+    }
+
+    const opp = opponents.find((o) => o.id === victimId && !o.eliminated);
+    if (!opp) return;
+    const involvesPlayer = sh.ownerId === "player";
+    const nearPlayer = involvesPlayer || shortestTrackDistance(opp.position, player.position) < 3200;
+
+    if (opp.starTime > 0) {
+      if (involvesPlayer) pushCallout(`${opp.name.toUpperCase()} INVINCIBLE!`, "gold");
+      if (nearPlayer) playCollisionSfx(0.55, true);
+      impactEffects.push({ position: opp.position, offset: opp.offset, start: raceTime, duration: 0.5, shielded: true });
+      return;
+    }
+    if (POWERUP_FLAGS.shield && opp.shieldTime > 0) {
+      opp.shieldTime = Math.max(0, opp.shieldTime - 2.4);
+      if (involvesPlayer) pushCallout(`${opp.name.toUpperCase()} BLOCKED!`, "cyan");
+      if (nearPlayer) playCollisionSfx(0.6, true);
+      impactEffects.push({ position: opp.position, offset: opp.offset, start: raceTime, duration: 0.6, shielded: true });
+      return;
+    }
+
+    opp.speed *= 0.25;
+    opp.spinTime = 1.05;
+    opp.stunTime = 0.9;
+    if (nearPlayer) playAirstrikeExplosion();
+    if (involvesPlayer) cameraShake = Math.max(cameraShake, 6);
+    impactEffects.push({ position: opp.position, offset: opp.offset, start: raceTime, duration: 0.75, shielded: false });
+    const msg = involvesPlayer ? `${opp.name.toUpperCase()} HIT!` : `🎯 ${attackerName} HIT ${opp.name.toUpperCase()}!`;
+    pushBattleCallout(msg, "gold", involvesPlayer, opp.position);
+  }
+
+  function updateItemBoxesAndShells(
+    dt: number,
+    previousPlayerDistance: number,
+    previousPlayerOffset: number,
+    previousDistances: number[],
+    previousOffsets: number[],
+  ): void {
+    const totalRacers = opponents.filter((o) => !o.eliminated && !o.isTraffic).length + 1;
     if (player.rouletteTime > 0) {
       player.rouletteTime = Math.max(0, player.rouletteTime - dt);
       rouletteTickAccum += dt;
@@ -4799,8 +5322,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         playRouletteTick(1 + (1 - player.rouletteTime) * 0.4);
       }
       if (player.rouletteTime <= 0) {
-        const total = opponents.filter((o) => !o.eliminated && !o.isTraffic).length + 1;
-        player.heldItem = rollKartItemForPlace(calculatePlace(), total);
+        player.heldItem = rollKartItemForPlace(calculatePlace(), totalRacers);
         player.rouletteDisplay = null;
         playItemLockSfx();
       }
@@ -4810,6 +5332,24 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (raceTime < box.respawnAt) continue;
       if (shortestTrackDistance(box.position, player.position) <= 135 && Math.abs(box.offset - player.x) <= PLAYER_ROAD_WIDTH + 0.14) {
         collectItemBox(box);
+        continue;
+      }
+      for (const car of opponents) {
+        if (car.eliminated || car.isTraffic || car.heldItem || raceTime < car.itemCooldownUntil) continue;
+        if (shortestTrackDistance(box.position, car.position) <= 135 && Math.abs(box.offset - car.offset) <= OPPONENT_ROAD_WIDTH + 0.16) {
+          box.respawnAt = raceTime + AI_ITEM_BOX_RESPAWN;
+          const place = calculatePlaceForDistance(car.totalDistance);
+          car.heldItem = rollAiKartItem(place, totalRacers);
+          car.itemFireAt = raceTime + 0.45 + Math.random() * 0.95;
+          break;
+        }
+      }
+    }
+
+    for (const car of opponents) {
+      if (car.eliminated || car.isTraffic || !car.heldItem || car.stunTime > 0) continue;
+      if (raceTime >= car.itemFireAt) {
+        useAiHeldItem(car);
       }
     }
 
@@ -4817,54 +5357,73 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const sh = shells[i];
       sh.life -= dt;
       if (sh.life <= 0) {
-        if (sh.hitIds.size === 0) pushCallout(`${KART_ITEM_META[sh.kind].label} · MISSED`, "red");
         shells.splice(i, 1);
         continue;
       }
-      const previousDistance = sh.totalDistance;
+
       const previousOffset = sh.offset;
+      if (sh.targetId !== undefined) {
+        const target = getTargetKinematics(sh.targetId);
+        if (!target) {
+          sh.targetId = undefined;
+        } else {
+          const delta = target.totalDistance - sh.totalDistance;
+          if ((sh.direction === 1 && delta < -220) || (sh.direction === -1 && delta > 220)) {
+            sh.targetId = undefined;
+          } else {
+            if (sh.ownerId !== "player") {
+              const absDist = Math.abs(delta);
+              const closing = sh.targetId === "player"
+                ? clamp(absDist / 0.95, 2100, 4200)
+                : clamp(absDist / 0.85, 2600, 5000);
+              const desiredSpeed = target.speed + sh.direction * closing;
+              sh.speed += (desiredSpeed - sh.speed) * Math.min(1, dt * 5);
+            } else if (sh.direction === 1) {
+              sh.speed = Math.max(sh.speed, target.speed + 2400);
+            }
+
+            if (sh.kind === "missile" || sh.kind === "twister") {
+              const isPlayerTarget = sh.targetId === "player";
+              if (!isPlayerTarget || Math.abs(delta) >= 320) {
+                const turnRate = isPlayerTarget ? 4.0 : 6.0;
+                sh.offset += (target.offset - sh.offset) * Math.min(1, dt * turnRate);
+              }
+            }
+          }
+        }
+      }
+
+      const previousDistance = sh.totalDistance;
       sh.totalDistance += sh.speed * dt;
       sh.position = positiveModulo(sh.totalDistance, trackLength);
 
-      if ((sh.kind === "missile" || sh.kind === "twister") && typeof sh.targetId === "number") {
-        const target = opponents.find((o) => o.id === sh.targetId && !o.eliminated);
-        if (target) {
-          sh.offset += (target.offset - sh.offset) * Math.min(1, dt * 6);
-        }
-      }
+      const hitRadius = sh.kind === "quake" ? 1.15 : 0.48;
+      const contacts: Array<{ id: RaceTargetId; time: number }> = [];
+      const testContact = (id: RaceTargetId, distance: number, offset: number, lastDistance: number, lastOffset: number): void => {
+        if (sh.ownerId === id || sh.hitTargets.includes(id)) return;
+        const gap = distance - sh.totalDistance;
+        const wrappedGap = positiveModulo(gap + trackLength / 2, trackLength) - trackLength / 2;
+        const previousGap = Math.abs(distance - lastDistance) > trackLength / 3
+          ? wrappedGap : lastDistance - previousDistance - (gap - wrappedGap);
+        if (!sweptCollision(previousGap, wrappedGap, lastOffset - previousOffset, offset - sh.offset, hitRadius, 155)) return;
+        const travel = wrappedGap - previousGap;
+        const time = Math.abs(previousGap) <= 155 || Math.abs(travel) < 0.001
+          ? 0 : clamp((Math.sign(previousGap) * 155 - previousGap) / travel, 0, 1);
+        contacts.push({ id, time });
+      };
 
-      const contacts: Array<{ car: Opponent; time: number }> = [];
+      if (!playerKnockedOut && player.airY < 140) {
+        testContact("player", player.totalDistance, player.x, previousPlayerDistance, previousPlayerOffset);
+      }
       for (const car of opponents) {
-        if (car.eliminated || sh.hitIds.has(car.id)) continue;
-        const currentGap = car.totalDistance - sh.totalDistance;
-        const wrappedGap = positiveModulo(currentGap + trackLength / 2, trackLength) - trackLength / 2;
-        const lastDistance = previousDistances[car.id] ?? car.totalDistance;
-        const previousGap = car.totalDistance - lastDistance > trackLength / 3
-          ? wrappedGap : lastDistance - previousDistance - (currentGap - wrappedGap);
-        const previousSide = (previousOffsets[car.id] ?? car.offset) - previousOffset;
-        const side = car.offset - sh.offset;
-        const hitRadius = sh.kind === "quake" ? 1.15 : 0.48;
-        if (sweptCollision(previousGap, wrappedGap, previousSide, side, hitRadius, 155)) {
-          const travel = wrappedGap - previousGap;
-          const time = Math.abs(travel) < 0.001 ? 0 : clamp((Math.sign(previousGap) * 155 - previousGap) / travel, 0, 1);
-          contacts.push({ car, time });
-        }
+        if (car.eliminated) continue;
+        testContact(car.id, car.totalDistance, car.offset,
+          previousDistances[car.id] ?? car.totalDistance, previousOffsets[car.id] ?? car.offset);
       }
       contacts.sort((a, b) => a.time - b.time);
-      for (const { car } of contacts) {
-        sh.hitIds.add(car.id);
-        const shielded = POWERUP_FLAGS.shield && car.shieldTime > 0;
-        if (shielded) {
-          car.shieldTime = Math.max(0, car.shieldTime - 1.2);
-          playCollisionSfx(0.65, true);
-        } else {
-          car.speed *= 0.25;
-          car.spinTime = Math.max(car.spinTime, 1.05);
-          car.stunTime = Math.max(car.stunTime, 0.9);
-          playAirstrikeExplosion();
-        }
-        showImpact(car.id, shielded, shielded ? "BLOCKED" : "HIT", shellColor(sh.kind));
-        pushCallout(shielded ? `${car.name.toUpperCase()} BLOCKED THE SHOT` : `${car.name.toUpperCase()} HIT`, shielded ? "cyan" : "gold");
+      for (const { id } of contacts) {
+        sh.hitTargets.push(id);
+        applyShellHit(sh, id);
         if (sh.kind !== "quake") {
           shells.splice(i, 1);
           break;
@@ -4931,7 +5490,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const throttleHeld = keys.has("arrowup") || keys.has("w") || gamepadThrottle;
     if (throttleHeld) {
       player.miniTurboTime = 0.9;
-      player.nitro = Math.min(NITRO_MAX, player.nitro + 18);
+      player.nitro = Math.min(NITRO_MAX, player.nitro + 10);
       pushCallout("ROCKET START! 🚀", "cyan");
       playNitroIgnition();
     }
@@ -5839,6 +6398,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           saveProgress();
           renderMenu();
         }),
+        createToggleRow("Steering Assist (Auto-Steer)", save.autoSteer, () => {
+          save.autoSteer = !save.autoSteer;
+          saveProgress();
+          renderMenu();
+        }),
         createToggleRow("Hide Touch Controls", save.hideUiButtons, () => {
           save.hideUiButtons = !save.hideUiButtons;
           saveProgress();
@@ -6057,6 +6621,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   async function resetOptionsToDefaults(): Promise<void> {
     save.hideUiButtons = false;
     save.autoAccelerate = false;
+    save.autoSteer = false;
     save.sound = true;
     save.bgmVolume = DEFAULT_BGM_VOLUME;
     save.carSoundVolume = DEFAULT_CAR_SOUND_VOLUME;
@@ -6160,12 +6725,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     updatePlayer(dt);
     updateOpponents(dt);
-    updateItemBoxesAndShells(dt, previousOpponentDistances, previousOpponentOffsets);
+    updateItemBoxesAndShells(
+      dt, previousPlayerDistance, previousPlayerOffset, previousOpponentDistances, previousOpponentOffsets,
+    );
     updatePowerups();
     updateBoostPads();
     updateHazards(previousPlayerDistance, previousPlayerOffset);
     updateRoadCoins(dt);
+    updateGroundStrikes();
     updateAirstrikes();
+    updateFallingDebris();
     if (finishCelebrationSlowMo <= 0) {
       resolveCollisions(previousPlayerDistance, previousPlayerOffset, previousOpponentDistances, previousOpponentOffsets);
       checkOvertakesAndNearMisses(previousPlayerDistance);
@@ -6303,6 +6872,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     player.stunTime = Math.max(0, player.stunTime - dt);
     player.spinTime = Math.max(0, player.spinTime - dt);
     player.hazardSpinTime = Math.max(0, player.hazardSpinTime - dt);
+    player.shrunkTime = Math.max(0, player.shrunkTime - dt);
     player.collisionCooldown = Math.max(0, player.collisionCooldown - dt);
 
     // Slipstream calculation
@@ -6399,10 +6969,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     const turn = (steeringYaw + hazardYaw + player.impactYawRate) * dt;
     player.impactYawRate *= Math.exp(-dt * (grounded ? 12 * traction : 3));
 
-    // Heading is measured relative to the road tangent. Subtract the
-    // tangent's change so neutral steering preserves the car's world heading.
+    // Heading is measured relative to the road tangent. When Steering Assist
+    // (auto-steer) is on, subtract the tangent's change so the car yaws with
+    // the road. When off (default), keep roadTurn at 0 so the player holds
+    // full manual control through corners.
     const advance = player.speed * Math.max(0, Math.cos(player.heading + turn * 0.5)) * dt;
-    const roadTurn = getRoadTurn(player.position, advance);
+    const roadTurn = save.autoSteer ? getRoadTurn(player.position, advance) : 0;
     const tireTarget = player.speed * Math.sin(player.heading + (turn - roadTurn) * 0.5) / ROAD_WIDTH;
     player.heading = positiveModulo(player.heading + turn - roadTurn + Math.PI, Math.PI * 2) - Math.PI;
     const tireGrip = grounded ? (player.drifting ? 5 : 24) * traction : 0;
@@ -6415,8 +6987,11 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     if (gravel) {
       const shieldAssist = POWERUP_FLAGS.shield && player.shieldTime > 0 ? 0.35 : 1;
-      const gravelLoad = clamp((Math.abs(player.x) - 1) / 0.24, 0, 1);
+      const gravelLoad = clamp((Math.abs(player.x) - 1) / 0.16, 0, 1);
       player.speed -= OFFROAD_DECEL * gravelLoad * shieldAssist * (0.15 + 0.85 * motionRatio) * dt;
+      if (Math.abs(player.x) > 1.15) {
+        player.speed = Math.min(player.speed, currentMaxSpeed * 0.6);
+      }
       if (player.speed > 900 && Math.random() < 0.7) {
         const pRect = getPlayerCarRect(raceTime);
         spawnParticle(pRect.x + Math.random() * pRect.width, pRect.y + pRect.height * 0.9, (Math.random() - 0.5) * 90, -45, 5, 0.35, map.palette.grass1, "dust");
@@ -6486,6 +7061,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (car.eliminated) continue;
 
       car.shieldTime = POWERUP_FLAGS.shield ? Math.max(0, car.shieldTime - dt) : 0;
+      car.mushroomTime = Math.max(0, car.mushroomTime - dt);
+      car.starTime = Math.max(0, car.starTime - dt);
+      car.overdriveTime = Math.max(0, car.overdriveTime - dt);
       car.stunTime = Math.max(0, car.stunTime - dt);
       car.spinTime = Math.max(0, car.spinTime - dt);
       car.shrunkTime = Math.max(0, car.shrunkTime - dt);
@@ -6712,7 +7290,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
   }
 
   function getOpponentTargetSpeed(car: Opponent, followSpeed: number | undefined, aiScale: number): number {
-    const nitroMult = car.nitroActive ? 1.14 : 1;
+    const itemBoostMult = car.starTime > 0 ? 1.2 : car.overdriveTime > 0 ? 1.22 : car.mushroomTime > 0 ? 1.16 : 1;
+    const nitroMult = Math.max(car.nitroActive ? 1.14 : 1, itemBoostMult);
     const balance = getOpponentSpeedBalance(selectedMapId, car.carId, player.carId);
     const config = getCarConfig(car.carId);
     let targetSpeed = car.baseSpeed * nitroMult;
@@ -6756,8 +7335,48 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         if (car.eliminated || car.isTraffic) continue;
         if (shortestTrackDistance(item.position, car.position) <= 120 && Math.abs(item.offset - car.offset) <= OPPONENT_ROAD_WIDTH) {
           item.respawnAt = raceTime + POWERUP_RESPAWN;
-          if (item.kind === "nitro") car.nitro = NITRO_MAX;
-          else if (item.kind === "shield") car.shieldTime = SHIELD_DURATION * 0.7;
+          if (item.kind === "nitro") {
+            car.nitro = NITRO_MAX;
+          } else if (item.kind === "shield") {
+            car.shieldTime = Math.max(car.shieldTime, SHIELD_DURATION * 0.8);
+          } else if (item.kind === "overdrive") {
+            car.overdriveTime = Math.max(car.overdriveTime, OVERDRIVE_DURATION * 0.8);
+            car.nitro = NITRO_MAX;
+          } else if (item.kind === "emp") {
+            impactEffects.push({ position: car.position, offset: car.offset, start: raceTime, duration: 0.8, shielded: true, color: "#6ff2ff" });
+            if (shortestTrackDistance(car.position, player.position) < 3400) {
+              playLightningSfx();
+            }
+            for (const other of opponents) {
+              if (other.id === car.id || other.eliminated) continue;
+              if (shortestTrackDistance(other.position, car.position) < 1600) {
+                if (other.starTime > 0) continue;
+                if (other.shieldTime > 0) {
+                  other.shieldTime = 0;
+                } else {
+                  other.speed *= 0.58;
+                  other.stunTime = Math.max(other.stunTime, 0.9);
+                }
+              }
+            }
+            if (mode === "race" && !playerKnockedOut && shortestTrackDistance(player.position, car.position) < 1600) {
+              if (player.starTime > 0) {
+                pushCallout("⭐ STAR DEFLECTED EMP!", "gold");
+              } else if (POWERUP_FLAGS.shield && player.shieldTime > 0) {
+                player.shieldTime = 0;
+                pushCallout("🫧 EMP BLOCKED!", "cyan");
+                playCollisionSfx(0.6, true);
+              } else if (raceTime >= playerItemGraceUntil) {
+                playerItemGraceUntil = raceTime + PLAYER_ITEM_HIT_GRACE;
+                player.speed *= 0.62;
+                player.stunTime = Math.max(player.stunTime, 0.85);
+                cameraShake = Math.max(cameraShake, 7);
+                pushCallout(`⚡ EMP HIT BY ${car.name.toUpperCase()}!`, "red");
+              }
+            }
+          } else if (item.kind === "airstrike") {
+            triggerAirstrike(car.id);
+          }
           break;
         }
       }
@@ -6825,19 +7444,39 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (raceTime < pad.cooldownUntil) continue;
       if (shortestTrackDistance(pad.position, player.position) <= 110 && Math.abs(pad.offset - player.x) <= PLAYER_ROAD_WIDTH) {
         pad.cooldownUntil = raceTime + 1.5;
-        player.speed = Math.max(player.speed, getPlayerMaxSpeed() * 1.08);
+        player.speed = Math.max(player.speed, getPlayerMaxSpeed() * 1.04);
         player.mushroomTime = Math.max(player.mushroomTime, 0.7);
-        player.nitro = Math.min(NITRO_MAX, player.nitro + 18);
+        player.nitro = Math.min(NITRO_MAX, player.nitro + 10);
         cameraShake = Math.max(cameraShake, 3.5);
         playNitroIgnition();
-        pushCallout("BOOST ZIPPER! +18% NITRO", "cyan");
+        pushCallout("BOOST ZIPPER! +10% NITRO", "cyan");
       }
     }
+  }
+
+  function updateFallingDebris(): void {
+    if (mode !== "race" || playerKnockedOut) return;
+    if (raceTime < nextDebrisStrikeAt) return;
+    const levelIndex = Math.max(0, LEVEL_ORDER.indexOf(selectedMapId));
+    const baseInterval = Math.max(6, 15 - levelIndex * 1.8);
+    const difficultyScale = save.difficulty === "ace" ? 0.8 : save.difficulty === "rookie" ? 1.35 : 1;
+    nextDebrisStrikeAt = raceTime + baseInterval * difficultyScale * (0.75 + Math.random() * 0.5);
+    const liveOpponents = opponents.filter((car) => !car.eliminated);
+    const attacker: RaceTargetId = liveOpponents.length > 0
+      ? liveOpponents[Math.floor(Math.random() * liveOpponents.length) % liveOpponents.length].id
+      : "player";
+    const target = pickRandomAttackTarget(attacker);
+    if (!target) return;
+    queueTargetedStrike("airstrike", attacker, target.id, AIRSTRIKE_WINDUP);
   }
 
   function updateHazards(previousDistance: number, previousOffset: number): void {
     for (let i = hazards.length - 1; i >= 0; i -= 1) {
       const hz = hazards[i];
+      if (hz.expiresAt !== undefined && raceTime >= hz.expiresAt) {
+        hazards.splice(i, 1);
+        continue;
+      }
       if (raceTime < hz.cooldownUntil || player.airY > 12) continue;
       if (hz.kind === "ramp") {
         const toLip = positiveModulo(hz.position - positiveModulo(previousDistance, trackLength), trackLength);
@@ -6851,19 +7490,29 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         }
         continue;
       }
-      if (shortestTrackDistance(hz.position, player.position) <= 105 && Math.abs(hz.offset - player.x) <= hz.width) {
+      const playerOwnsHazard = hz.ownerId === "player" && raceTime < (hz.ownerSafeUntil ?? 0);
+      if (!playerOwnsHazard && shortestTrackDistance(hz.position, player.position) <= 105 && Math.abs(hz.offset - player.x) <= hz.width) {
         hz.cooldownUntil = raceTime + 1.6;
         if (player.shieldTime > 0 || player.starTime > 0) {
           pushCallout("HAZARD BLOCKED!", "cyan");
           showImpact("player", true, "BLOCKED");
           playCollisionSfx(0.5, true);
-        } else {
+          if (hz.expiresAt !== undefined) {
+            hazards.splice(i, 1);
+          }
+        } else if (!(hz.kind === "oil" && raceTime < playerItemGraceUntil)) {
           player.hazardSpinTime = 0.65;
           showImpact("player", false, "LOSS OF GRIP", "#ff9e67");
           player.speed *= 0.82;
+          if (hz.kind === "oil") {
+            playerItemGraceUntil = Math.max(playerItemGraceUntil, raceTime + 1.2);
+          }
           playCollisionSfx(0.6, false);
           pushCallout(hz.kind === "oil" ? "OIL SLICK!" : hz.kind === "water" ? "HYDROPLANE!" : "DEEP SAND!", "red");
           cameraShake = Math.max(cameraShake, 4.5);
+          if (hz.expiresAt !== undefined) {
+            hazards.splice(i, 1);
+          }
         }
         continue;
       }
@@ -6871,13 +7520,15 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       if (hz.kind === "oil") {
         for (const car of opponents) {
           if (car.eliminated) continue;
+          if (hz.ownerId === car.id && hz.ownerSafeUntil !== undefined && raceTime < hz.ownerSafeUntil) continue;
           if (shortestTrackDistance(hz.position, car.position) <= 105 && Math.abs(hz.offset - car.offset) <= hz.width) {
             car.speed *= 0.45;
             car.spinTime = 0.9;
             car.stunTime = 0.7;
             showImpact(car.id, false, "SLIP", "#d3a0ff");
             if (!hz.fixed) pushCallout(`OIL SLICK · ${car.name.toUpperCase()} SPUN OUT`, "gold");
-            hazards.splice(i, 1);
+            if (hz.expiresAt !== undefined) hazards.splice(i, 1);
+            else hz.cooldownUntil = raceTime + 1.6;
             break;
           }
         }
@@ -6902,21 +7553,184 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
   }
 
-  function updateAirstrikes(): void {
+  function applyAirstrikeHit(strike: AirstrikeEffect): void {
+    const state = getTargetState(strike.target);
+    if (!state) {
+      return;
+    }
+    const targetOpp = strike.target === "player" ? undefined : opponents.find((c) => c.id === strike.target);
+    if (strike.target === "player" ? playerKnockedOut : !targetOpp || targetOpp.eliminated) {
+      return;
+    }
+
+    const position = state.position();
+    const offset = state.offset();
+    const attackerName = getRacerDisplayName(strike.attackerId);
+    const isPlayerTarget = strike.target === "player";
+    const involvesPlayer = strike.attackerId === "player" || isPlayerTarget;
+    const nearPlayer = involvesPlayer || shortestTrackDistance(position, player.position) < 3400;
+    const starActive = isPlayerTarget ? player.starTime > 0 : Boolean(targetOpp && targetOpp.starTime > 0);
+    const shielded = starActive || (POWERUP_FLAGS.shield && state.shieldTime() > 0);
+    const blockedLabel = strike.kind === "icebeam"
+      ? "FREEZE RAY BLOCKED!"
+      : strike.kind === "empstorm"
+        ? "EMP STORM BLOCKED!"
+        : "AIRSTRIKE BLOCKED!";
+
+    if (shielded) {
+      if (!starActive) {
+        state.setShieldTime(Math.max(0.7, state.shieldTime() - 1.2));
+      }
+      if (isPlayerTarget) {
+        pushCallout(starActive ? "⭐ STAR DEFLECTED!" : blockedLabel, starActive ? "gold" : "cyan");
+      } else if (strike.attackerId === "player") {
+        pushCallout(`${getRacerDisplayName(strike.target)} BLOCKED!`, "cyan");
+      }
+      if (nearPlayer) playCollisionSfx(0.7, true);
+      impactEffects.push({ position, offset, start: raceTime, duration: 0.7, shielded: true });
+      return;
+    }
+
+    if (isPlayerTarget && raceTime < playerItemGraceUntil) {
+      return;
+    }
+
+    if (isPlayerTarget) {
+      playerItemGraceUntil = raceTime + PLAYER_ITEM_HIT_GRACE;
+      cameraShake = Math.max(cameraShake, strike.kind === "airstrike" ? 12 : 9);
+    }
+
+    if (strike.kind === "icebeam") {
+      state.setSpeed(state.speed() * (isPlayerTarget ? 0.54 : 0.44));
+      state.setStunTime(Math.max(state.stunTime(), isPlayerTarget ? 0.95 : 1.3));
+      if (nearPlayer) playLightningSfx();
+      if (isPlayerTarget) {
+        pushCallout(`❄️ FROZEN BY ${attackerName}!`, "cyan");
+      } else {
+        pushBattleCallout(`❄️ ${attackerName} FROZE ${getRacerDisplayName(strike.target)}!`, "cyan", involvesPlayer, position);
+      }
+      impactEffects.push({ position, offset, start: raceTime, duration: 0.85, shielded: false, color: "#38bdf8" });
+      return;
+    }
+
+    if (strike.kind === "empstorm") {
+      state.setSpeed(state.speed() * (isPlayerTarget ? 0.56 : 0.45));
+      state.setStunTime(Math.max(state.stunTime(), isPlayerTarget ? 0.7 : 0.85));
+      if (isPlayerTarget) {
+        player.spinTime = Math.max(player.spinTime, 0.75);
+        player.shrunkTime = Math.max(player.shrunkTime, 3.2);
+        pushCallout(`⚡ EMP STORM FROM ${attackerName}!`, "red");
+      } else if (targetOpp) {
+        targetOpp.spinTime = Math.max(targetOpp.spinTime, 0.85);
+        targetOpp.shrunkTime = Math.max(targetOpp.shrunkTime, 3.8);
+        pushBattleCallout(`⚡ ${attackerName} ZAPPED ${getRacerDisplayName(strike.target)}!`, "cyan", involvesPlayer, position);
+      }
+      if (nearPlayer) playLightningSfx();
+      impactEffects.push({ position, offset, start: raceTime, duration: 0.9, shielded: false, color: "#fde047" });
+      return;
+    }
+
+    state.setSpeed(state.speed() * (isPlayerTarget ? 0.36 : 0.28));
+    state.setStunTime(Math.max(state.stunTime(), isPlayerTarget ? 0.95 : AIRSTRIKE_STUN));
+    if (nearPlayer) playAirstrikeExplosion();
+    if (isPlayerTarget) {
+      const pRect = getPlayerCarRect(raceTime);
+      spawnBurst(pRect.x + pRect.width * 0.5, pRect.y + pRect.height * 0.45, 16, "#ff5f5a", "spark", 300);
+      pushCallout(`💥 AIRSTRIKE FROM ${attackerName}!`, "red");
+    } else {
+      pushBattleCallout(`💥 ${attackerName} STRUCK ${getRacerDisplayName(strike.target)}!`, "gold", involvesPlayer, position);
+    }
+
+    impactEffects.push({
+      position,
+      offset,
+      start: raceTime,
+      duration: 1.05,
+      shielded: false,
+    });
+  }
+
+  function getStandings(): Array<{ id: RaceTargetId; distance: number }> {
+    const standings: Array<{ id: RaceTargetId; distance: number }> = [
+      { id: "player", distance: player.totalDistance },
+    ];
+
+    for (const car of opponents) {
+      if (!car.eliminated && !car.isTraffic) {
+        standings.push({ id: car.id, distance: car.totalDistance });
+      }
+    }
+
+    return standings.sort((a, b) => b.distance - a.distance);
+  }
+
+  function getTargetState(id: RaceTargetId):
+    | {
+      position: () => number;
+      offset: () => number;
+      speed: () => number;
+      shieldTime: () => number;
+      stunTime: () => number;
+      setSpeed: (speed: number) => void;
+      setShieldTime: (time: number) => void;
+      setStunTime: (time: number) => void;
+    }
+    | undefined {
+    if (id === "player") {
+      return {
+        position: () => player.position,
+        offset: () => player.x,
+        speed: () => player.speed,
+        shieldTime: () => player.shieldTime,
+        stunTime: () => player.stunTime,
+        setSpeed: (speed) => {
+          player.speed = speed;
+        },
+        setShieldTime: (time) => {
+          player.shieldTime = time;
+        },
+        setStunTime: (time) => {
+          player.stunTime = time;
+        },
+      };
+    }
+
+    const car = opponents.find((candidate) => candidate.id === id);
+    if (!car) {
+      return undefined;
+    }
+
+    return {
+      position: () => car.position,
+      offset: () => car.offset,
+      speed: () => car.speed,
+      shieldTime: () => car.shieldTime,
+      stunTime: () => car.stunTime,
+      setSpeed: (speed) => {
+        car.speed = speed;
+      },
+      setShieldTime: (time) => {
+        car.shieldTime = time;
+      },
+      setStunTime: (time) => {
+        car.stunTime = time;
+      },
+    };
+  }
+
+  function updateGroundStrikes(): void {
     if (POWERUP_FLAGS.airstrike && !raceAirstrikeTriggered && save.raceMode !== "timetrial" &&
         player.totalDistance >= trackLength * 0.45 && player.speed >= BASE_MAX_SPEED * 0.55) {
       const lead = airstrikeLeadDistance();
       if (!findSegment(player.position).tunnel && !findSegment(player.position + lead).tunnel) {
         raceAirstrikeTriggered = true;
-        triggerAirstrike();
+        triggerGroundStrike();
       }
     }
 
-    let incoming = false;
-    for (const strike of airstrikes) {
+    for (const strike of groundStrikes) {
       if (strike.hitApplied) continue;
       if (raceTime < strike.impact) {
-        incoming = true;
         continue;
       }
       strike.hitApplied = true;
@@ -6954,7 +7768,65 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         showImpact(car.id, shielded, shielded ? "BLOCKED" : "AIRSTRIKE HIT", "#ff896e");
       }
     }
-    incomingWarning.hidden = !incoming || mode !== "race";
+    groundStrikes = groundStrikes.filter((strike) => raceTime <= strike.end);
+  }
+
+  function updateAirstrikes(): void {
+    if (!POWERUP_FLAGS.airstrike) {
+      airstrikes = airstrikes.filter((strike) => strike.kind !== "airstrike");
+    }
+
+    let threatText = "";
+    for (const strike of airstrikes) {
+      if (!strike.hitApplied) {
+        if (strike.target === "player" && !threatText) {
+          const attackerName = getRacerDisplayName(strike.attackerId);
+          threatText = strike.kind === "icebeam"
+            ? `⚠ INCOMING FREEZE RAY FROM ${attackerName} — SHIELD!`
+            : strike.kind === "empstorm"
+              ? `⚠ INCOMING EMP STORM FROM ${attackerName} — SHIELD!`
+              : `⚠ INCOMING AIRSTRIKE FROM ${attackerName} — SHIELD OR BRACE!`;
+        }
+        if (raceTime >= strike.impact) {
+          applyAirstrikeHit(strike);
+          strike.hitApplied = true;
+        }
+      }
+    }
+
+    if (!threatText) {
+      for (const sh of shells) {
+        if (sh.ownerId === "player" || sh.hitTargets.includes("player")) continue;
+        const attackerName = getRacerDisplayName(sh.ownerId);
+        if (sh.targetId === "player") {
+          threatText = sh.kind === "twister"
+            ? `⚠ INCOMING TWISTER FROM ${attackerName} — DODGE!`
+            : sh.kind === "quake"
+              ? `⚠ INCOMING PLASMA QUAKE FROM ${attackerName}!`
+              : `⚠ INCOMING MISSILE FROM ${attackerName} — DODGE!`;
+          break;
+        }
+        if (sh.kind === "quake" && shortestTrackDistance(sh.position, player.position) < 3800) {
+          threatText = `⚠ PLASMA QUAKE INCOMING FROM ${attackerName}!`;
+          break;
+        }
+      }
+    }
+
+    if (!threatText && groundStrikes.some((strike) => !strike.hitApplied)) {
+      threatText = "⚠ AIRSTRIKE AHEAD · CHANGE LANES OR BRAKE";
+    }
+    const showThreat = Boolean(threatText) && mode === "race";
+    if (showThreat) {
+      if (incomingWarning.textContent !== threatText) {
+        incomingWarning.textContent = threatText;
+      }
+      if (!incomingThreatWarningActive) {
+        playIncomingWarningSfx();
+      }
+    }
+    incomingThreatWarningActive = showThreat;
+    incomingWarning.hidden = !showThreat;
     airstrikes = airstrikes.filter((strike) => raceTime <= strike.end);
   }
 
@@ -6962,9 +7834,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     return clamp(player.speed * AIRSTRIKE_WINDUP, 2200, 18000);
   }
 
-  function triggerAirstrike(): void {
+  function triggerGroundStrike(): void {
     if (!POWERUP_FLAGS.airstrike) return;
-    airstrikes.push({
+    groundStrikes.push({
       position: positiveModulo(player.position + airstrikeLeadDistance(), trackLength),
       offset: clamp(player.x, -0.65, 0.65),
       start: raceTime,
@@ -6973,6 +7845,29 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       hitApplied: false,
     });
     playShellFireSfx();
+  }
+
+  function triggerAirstrike(attackerId: RaceTargetId = "player"): void {
+    if (!POWERUP_FLAGS.airstrike) {
+      return;
+    }
+
+    if (attackerId === "player") {
+      const standings = getStandings();
+      const leader = standings[0];
+      const target = leader?.id === "player" ? standings[1] : leader;
+      if (!target) {
+        return;
+      }
+      queueTargetedStrike("airstrike", "player", target.id, AIRSTRIKE_WINDUP);
+      return;
+    }
+
+    const target = pickRandomAttackTarget(attackerId);
+    if (!target) {
+      return;
+    }
+    queueTargetedStrike("airstrike", attackerId, target.id, AIRSTRIKE_WINDUP);
   }
 
   // ---- Collisions & Overtake Detection ----
@@ -7364,6 +8259,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     if (player.shieldTime > 0 && player.starTime <= 0) pushBuff("shield", "🫧 Bubble", `${player.shieldTime.toFixed(1)}s`);
     if (player.magnetTime > 0) pushBuff("magnet", "🧲 Magnet", `${player.magnetTime.toFixed(1)}s`);
     if (player.overdriveTime > 0) pushBuff("overdrive", "🚀 Rocket", `${player.overdriveTime.toFixed(1)}s`);
+    if (player.shrunkTime > 0) pushBuff("debuff", "⚡ Shrunk", `${player.shrunkTime.toFixed(1)}s`);
     if (player.slipstream > 0.2) pushBuff("slipstream", "💨 Draft", `${Math.round(player.slipstream * 100)}%`);
     if (player.drifting) {
       const tier = player.driftCharge >= 1.75 ? "ULTRA" : player.driftCharge >= 1.05 ? "SUPER" : player.driftCharge >= 0.45 ? "MINI" : "DRIFT";
@@ -7738,7 +8634,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           : clamp((speedRatio - 0.82) * 3.5, 0, 0.55);
       const hasSpeedLines = !save.reducedMotion && mode === "race" && boostStrength > 0.05;
       const showDebug = shouldShowDebugMode();
-      const hasCombat = mode !== "menu" && Boolean(impactEffects.length || airstrikes.length || shells.length);
+      const hasCombat = mode !== "menu" && Boolean(impactEffects.length || airstrikes.length || groundStrikes.length || shells.length);
       const hasRoadWarnings = mode === "race" && hazards.some(isHazardInWarningRange);
       const hasOverlay = hasParticles || hasSpeedLines || showDebug || hasCombat || hasRoadWarnings;
 
@@ -7982,9 +8878,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       mapCtx.fill();
     }
 
-    for (const strike of airstrikes) {
+    for (const strike of groundStrikes) {
       if (strike.hitApplied) continue;
       const marker = getMiniMapMarker(strike.position, strike.offset);
+      drawMiniMapDot(marker.x, marker.y, scale * 0.034, "#ff785c");
+    }
+    for (const strike of airstrikes) {
+      if (strike.hitApplied) continue;
+      const target = getTargetKinematics(strike.target);
+      if (!target) continue;
+      const marker = getMiniMapMarker(target.position, target.offset);
       drawMiniMapDot(marker.x, marker.y, scale * 0.034, "#ff785c");
     }
 
@@ -8377,7 +9280,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
       const point = project(shell.position, shell.offset);
       const color = shellColor(shell.kind);
       if (point) {
-        const tailPosition = positiveModulo(shell.position - (save.reducedMotion ? 140 : 520), trackLength);
+        const tailPosition = positiveModulo(shell.position - shell.direction * (save.reducedMotion ? 140 : 520), trackLength);
         const tail = project(tailPosition, shell.offset);
         ctx.strokeStyle = color;
         ctx.fillStyle = color;
@@ -8412,13 +9315,20 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
           ctx.fill();
         }
       }
-      if (shell.targetId !== undefined && !shell.hitIds.has(shell.targetId)) {
+      if (shell.targetId !== undefined && !shell.hitTargets.includes(shell.targetId)) {
         const target = targetPoint(shell.targetId);
         if (target) drawCombatReticle(target, color, "LOCK", 0.45);
       }
     }
 
     for (const strike of airstrikes) {
+      if (strike.hitApplied) continue;
+      const point = targetPoint(strike.target);
+      const color = strike.kind === "icebeam" ? "#38bdf8" : strike.kind === "empstorm" ? "#fde047" : "#ff5f5a";
+      if (point) drawCombatReticle(point, color, `STRIKE ${Math.max(0, strike.impact - raceTime).toFixed(1)}s`, 0.42);
+    }
+
+    for (const strike of groundStrikes) {
       const center = project(strike.position, strike.offset, true);
       if (!center) continue;
       const remaining = Math.max(0, strike.impact - raceTime);
@@ -8451,7 +9361,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     }
 
     for (const effect of impactEffects) {
-      const point = targetPoint(effect.target);
+      const point = "target" in effect ? targetPoint(effect.target) : project(effect.position, effect.offset);
       if (!point) continue;
       const progress = clamp((raceTime - effect.start) / effect.duration, 0, 1);
       const radius = point.size * (save.reducedMotion ? 0.48 : interpolate(0.24, 0.82, progress));
@@ -8698,6 +9608,8 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     });
     window.addEventListener("blur", () => {
       keys.clear();
+      keyboardKeys.clear();
+      touchPointers.clear();
       releaseTouchControls();
     });
     window.addEventListener("deviceorientation", handleDeviceOrientation);
@@ -8738,11 +9650,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         return;
       }
 
+      keyboardKeys.add(key);
       keys.add(key);
     });
 
     window.addEventListener("keyup", (event) => {
-      keys.delete(event.key.toLowerCase());
+      const key = event.key.toLowerCase();
+      keyboardKeys.delete(key);
+      if (![...touchPointers.values()].includes(key)) {
+        keys.delete(key);
+      }
     });
 
     document.addEventListener("fullscreenchange", () => {
@@ -8778,9 +9695,16 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     function press(event: PointerEvent): void {
       event.preventDefault();
       if (!touchControls.hidden) {
+        touchPointers.set(event.pointerId, key);
         keys.add(key);
         button.classList.add("pressed");
-        button.setPointerCapture(event.pointerId);
+        if (button.setPointerCapture) {
+          try {
+            button.setPointerCapture(event.pointerId);
+          } catch {
+            // The active pointer is still tracked if capture is unavailable.
+          }
+        }
         if (navigator.vibrate) {
           navigator.vibrate(10);
         }
@@ -8789,9 +9713,12 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
 
     function release(event: PointerEvent): void {
       event.preventDefault();
-      keys.delete(key);
+      touchPointers.delete(event.pointerId);
+      if (!keyboardKeys.has(key) && ![...touchPointers.values()].includes(key)) {
+        keys.delete(key);
+      }
       button.classList.remove("pressed");
-      if (button.hasPointerCapture(event.pointerId)) {
+      if (button.hasPointerCapture?.(event.pointerId)) {
         button.releasePointerCapture(event.pointerId);
       }
     }
@@ -8799,16 +9726,22 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     button.addEventListener("pointerdown", press);
     button.addEventListener("pointerup", release);
     button.addEventListener("pointercancel", release);
-    button.addEventListener("lostpointercapture", () => {
-      keys.delete(key);
+    button.addEventListener("lostpointercapture", (event) => {
+      touchPointers.delete(event.pointerId);
+      if (!keyboardKeys.has(key) && ![...touchPointers.values()].includes(key)) {
+        keys.delete(key);
+      }
       button.classList.remove("pressed");
     });
     button.addEventListener("contextmenu", (event) => event.preventDefault());
   }
 
   function releaseTouchControls(): void {
+    touchPointers.clear();
     for (const key of TOUCH_CONTROL_KEYS) {
-      keys.delete(key);
+      if (!keyboardKeys.has(key)) {
+        keys.delete(key);
+      }
     }
     touchLeft.classList.remove("pressed");
     touchRight.classList.remove("pressed");

@@ -1,0 +1,30 @@
+/* Neon Void Runner AAA — title card */
+#nvrAaaTitlecard{
+  position:absolute;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;
+  pointer-events:none;opacity:0;transition:opacity .45s ease;
+  background:linear-gradient(180deg,rgba(2,8,18,.15),rgba(2,8,18,.55));
+}
+#nvrAaaTitlecard.on{opacity:1}
+#nvrAaaTitlecard .nvr-tc-kicker{
+  font-family:Orbitron,system-ui,sans-serif;font-size:.68rem;letter-spacing:.28em;color:#00f5ff;
+  text-transform:uppercase;margin-bottom:8px;text-align:center;
+}
+#nvrAaaTitlecard .nvr-tc-main{
+  font-family:Orbitron,system-ui,sans-serif;font-weight:900;font-size:clamp(1.4rem,4vw,2.4rem);
+  color:#f8fafc;letter-spacing:.08em;text-align:center;
+  text-shadow:0 0 18px rgba(255,23,68,.55),0 0 28px rgba(0,245,255,.35);
+}
+#nvrAaaTitlecard .nvr-tc-sub{
+  margin-top:8px;font-family:Orbitron,system-ui,sans-serif;font-size:.78rem;letter-spacing:.18em;
+  color:#94a3b8;text-align:center;text-transform:uppercase;
+}
+#nvrAaaTitlecard.glitch .nvr-tc-main{animation:nvr-tc-glitch .55s steps(2,end) 1}
+@keyframes nvr-tc-glitch{
+  0%{transform:translate(0)}
+  20%{transform:translate(-2px,1px);text-shadow:2px 0 #ff1744,-2px 0 #00f5ff}
+  40%{transform:translate(2px,-1px)}
+  100%{transform:translate(0)}
+}
+@media (prefers-reduced-motion:reduce){
+  #nvrAaaTitlecard.glitch .nvr-tc-main{animation:none}
+}

@@ -129,26 +129,55 @@
         tone(784, 1046, 0.2, 'triangle', 0.12, 0.08);
         break;
       case 'ultimate':
-        noise(0.36, 0.24, 2400);
-        tone(180, 720, 0.22, 'sawtooth', 0.16, 0);
-        tone(720, 110, 0.38, 'square', 0.16, 0.16);
+        noise(0.42, 0.28, 2600);
+        tone(140, 880, 0.28, 'sawtooth', 0.18, 0);
+        tone(880, 90, 0.45, 'square', 0.18, 0.18);
+        tone(220, 660, 0.2, 'triangle', 0.12, 0.05);
         break;
       case 'ko':
         noise(0.34, 0.25, 1100);
         tone(310, 46, 0.42, 'sawtooth', 0.18);
         tone(160, 36, 0.45, 'triangle', 0.15, 0.05);
         break;
+      case 'starKo':
+        noise(0.48, 0.3, 1400);
+        tone(420, 55, 0.55, 'sawtooth', 0.2);
+        tone(880, 220, 0.28, 'square', 0.14, 0.04);
+        tone(660, 1320, 0.22, 'triangle', 0.12, 0.18);
+        tone(1320, 880, 0.3, 'sine', 0.1, 0.32);
+        break;
+      case 'finisher':
+        noise(0.55, 0.32, 900);
+        tone(180, 40, 0.65, 'sawtooth', 0.22);
+        tone(90, 30, 0.7, 'triangle', 0.18, 0.04);
+        tone(520, 1040, 0.2, 'square', 0.14, 0.12);
+        tone(1040, 260, 0.4, 'sawtooth', 0.12, 0.28);
+        break;
+      case 'lastStock':
+        tone(220, 220, 0.12, 'square', 0.14);
+        tone(220, 110, 0.28, 'sawtooth', 0.12, 0.12);
+        noise(0.2, 0.12, 800, 0.08);
+        break;
+      case 'announce':
+        tone(392, 523, 0.14, 'triangle', 0.13, 0);
+        tone(523, 784, 0.18, 'triangle', 0.13, 0.1);
+        tone(784, 1046, 0.26, 'sine', 0.12, 0.22);
+        break;
       case 'tick':
         tone(440, 440, 0.08, 'triangle', 0.1);
+        noise(0.04, 0.05, 2000);
         break;
       case 'go':
         tone(587, 880, 0.24, 'sawtooth', 0.14);
+        tone(880, 1174, 0.18, 'triangle', 0.1, 0.08);
+        noise(0.12, 0.1, 1800);
         break;
       case 'win':
         tone(440, 440, 0.11, 'triangle', 0.12, 0);
         tone(554, 554, 0.11, 'triangle', 0.12, 0.11);
         tone(659, 659, 0.12, 'triangle', 0.12, 0.22);
         tone(880, 880, 0.34, 'sawtooth', 0.13, 0.34);
+        tone(1174, 1318, 0.4, 'sine', 0.1, 0.5);
         break;
       default:
         break;

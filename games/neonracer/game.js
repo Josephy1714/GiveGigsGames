@@ -202,15 +202,16 @@ function getEquippedSkin() {
 }
 
 // ===== Core Game State (top-level globals kept intact) =====
-const laneCount = 3;
+const laneCount = 5;
 const laneWidth = 3.2;
-const ROAD_WIDTH = laneCount * laneWidth; // 9.6
+const ROAD_WIDTH = laneCount * laneWidth; // 16
+const CENTER_LANE = Math.floor((laneCount - 1) / 2);
 const PLAYER_Z = 4.0;
 const SPAWN_Z = -148;
 const DESPAWN_Z = 22;
 
 function laneToWorldX(lane) {
-    return (lane - 1) * laneWidth;
+    return (lane - CENTER_LANE) * laneWidth;
 }
 
 let gameState = 'start';
@@ -247,7 +248,7 @@ const CAMERA_MODES = ['Chase', 'Hood', 'Arcade'];
 let cameraMode = 0;
 
 const player = {
-    lane: 1,
+    lane: CENTER_LANE,
     x: 0,
     targetX: 0,
     y: 0,
@@ -272,11 +273,11 @@ let powerUpCooldown = 180;
 // Update high score shim immediately
 if (highScoreShim) highScoreShim.textContent = highScore + 'm';
 
-// ===== 80s Miami Synthwave Web Audio Engine =====
+// ===== Miami Web Audio Engine =====
 let audioCtx = null;
 let muted = false;
 let musicTimer = null;
-let musicStep = 0;
+let musicOutput = null;
 
 function setMuted(m) {
     muted = !!m;
@@ -301,7 +302,7 @@ function initAudio() {
     } catch (_) {}
 }
 
-function playTone(freq, duration, type = 'sawtooth', volume = 0.06, endFreq = null, delay = 0) {
+function playTone(freq, duration, type = 'sawtooth', volume = 0.06, endFreq = null, delay = 0, output, attack = 0.015) {
     if (!audioCtx || muted) return;
     try {
         const now = audioCtx.currentTime + delay;
@@ -313,16 +314,16 @@ function playTone(freq, duration, type = 'sawtooth', volume = 0.06, endFreq = nu
             osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + duration);
         }
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(volume, now + Math.min(0.015, duration * 0.25));
+        gain.gain.linearRampToValueAtTime(volume, now + Math.min(attack, duration * 0.4));
         gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
         osc.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(output || audioCtx.destination);
         osc.start(now);
         osc.stop(now + duration + 0.02);
     } catch (_) {}
 }
 
-function playNoise(duration, volume = 0.05, highpass = 1200, delay = 0) {
+function playNoise(duration, volume = 0.05, highpass = 1200, delay = 0, output) {
     if (!audioCtx || muted) return;
     try {
         const len = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
@@ -340,7 +341,7 @@ function playNoise(duration, volume = 0.05, highpass = 1200, delay = 0) {
         gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
         src.connect(filter);
         filter.connect(gain);
-        gain.connect(audioCtx.destination);
+        gain.connect(output || audioCtx.destination);
         src.start(now);
     } catch (_) {}
 }
@@ -382,9 +383,18 @@ function playSfx(kind, extra = 1) {
             playNoise(0.22, 0.08, 700);
             break;
         case 'crash':
-            playTone(170, 0.36, 'sawtooth', 0.11, 38);
-            playTone(110, 0.42, 'square', 0.07, 32, 0.03);
-            playNoise(0.38, 0.11, 320);
+            playTone(135 + extra * 65, 0.38, 'sawtooth', 0.07 + extra * 0.05, 38);
+            playTone(740 + extra * 360, 0.3, 'triangle', 0.05, 210, 0.04);
+            playNoise(0.42, 0.08 + extra * 0.09, 320);
+            break;
+        case 'wreckBounce':
+            playTone(290 + extra * 90, 0.16, 'triangle', 0.025 + extra * 0.055, 70);
+            playTone(1160 + extra * 430, 0.09, 'square', 0.014, 530);
+            playNoise(0.14, 0.035 + extra * 0.05, 780);
+            break;
+        case 'wreckScrape':
+            playNoise(0.24, extra * 0.075, 1800);
+            playTone(830, 0.21, 'triangle', extra * 0.027, 330);
             break;
         case 'buy':
             playTone(523, 0.08, 'triangle', 0.06, 659);
@@ -393,62 +403,98 @@ function playSfx(kind, extra = 1) {
     }
 }
 
-// 118 BPM 80s OutRun Synthwave Bassline + Beat (D minor / F / C / G progression)
-const SYNTH_BASS_NOTES = [
-    73.42, 73.42, 146.83, 73.42, 73.42, 73.42, 130.81, 146.83, // Dm
-    87.31, 87.31, 174.61, 87.31, 87.31, 87.31, 146.83, 174.61, // F
-    65.41, 65.41, 130.81, 65.41, 65.41, 65.41, 116.54, 130.81, // C
-    98.00, 98.00, 196.00, 98.00, 110.00, 110.00, 146.83, 164.81 // G -> A
+// Eight bars at 84 BPM. MIDI voicings leave space for the bass and melody.
+const VAPORWAVE = [
+    { root: 41, chord: [57, 60, 64, 67], lead: [76, 2, 79, 5, 81, 6] }, // Fmaj9
+    { root: 40, chord: [55, 59, 62, 66], lead: [78, 1, 74, 4, 71, 7] }, // Em9
+    { root: 38, chord: [53, 57, 60, 64], lead: [69, 2, 72, 5, 76, 7] }, // Dm9
+    { root: 43, chord: [53, 57, 60, 64], lead: [77, 0, 76, 3, 72, 6] }, // G13sus
+    { root: 36, chord: [52, 55, 59, 62], lead: [74, 1, 79, 4, 83, 6] }, // Cmaj9
+    { root: 33, chord: [55, 59, 60, 64], lead: [81, 2, 76, 5, 71, 7] }, // Am9
+    { root: 38, chord: [53, 57, 60, 64], lead: [72, 0, 76, 3, 81, 6] }, // Dm9
+    { root: 43, chord: [53, 57, 59, 64], lead: [77, 2, 74, 5, 71, 7] }  // G13
 ];
-const SYNTH_ARP_NOTES = [
-    293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 329.63, 440.00,
-    349.23, 440.00, 523.25, 659.25, 523.25, 440.00, 392.00, 523.25,
-    261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00,
-    392.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 523.25
-];
+const VAPORWAVE_EIGHTH = 60 / 84 / 2;
+
+function playVaporwaveStep(step, delay, output) {
+    const beat = step % 8;
+    const { root, chord, lead } = VAPORWAVE[Math.floor(step / 8)];
+    const hz = note => 440 * 2 ** ((note - 69) / 12);
+    const tone = (freq, length, wave, volume, end = null, offset = 0, attack) =>
+        playTone(freq, length, wave, volume, end, delay + offset, output, attack);
+
+    if (beat === 0) {
+        chord.forEach((note, i) => {
+            const freq = hz(note);
+            const stagger = i * 0.032;
+            tone(freq * 0.995, 2.85, 'triangle', 0.029, freq * 1.004, stagger, 0.27);
+            tone(freq * 1.009, 2.75, 'sine', 0.023, freq * 0.994, stagger, 0.36);
+        });
+    }
+
+    if (beat === 0 || beat === 3 || beat === 4 || beat === 7) {
+        const freq = hz(root + (beat === 3 ? 12 : beat === 7 ? 7 : 0));
+        tone(freq, beat === 0 ? 0.72 : 0.32, 'sine', 0.10, freq * 0.995);
+        tone(freq * 2, 0.22, 'triangle', 0.031);
+    }
+
+    for (let i = 0; i < lead.length; i += 2) {
+        if (lead[i + 1] !== beat) continue;
+        const freq = hz(lead[i]);
+        tone(freq * 1.014, 0.64, 'triangle', 0.060, freq * 0.997, 0, 0.045);
+        tone(freq * 2, 0.26, 'sine', 0.021, freq * 1.99);
+        tone(freq, 0.48, 'triangle', 0.023, null, VAPORWAVE_EIGHTH * 0.75);
+        tone(freq * 0.996, 0.40, 'sine', 0.013, null, VAPORWAVE_EIGHTH * 1.5);
+    }
+
+    if (beat === 0 || beat === 4 || (step % 16 === 11)) {
+        tone(105, 0.20, 'sine', 0.16, 38);
+    }
+    if (beat === 2 || beat === 6) {
+        playNoise(0.22, 0.11, 1050, delay, output);
+        tone(190, 0.13, 'triangle', 0.05, 112);
+        playNoise(0.14, 0.035, 1500, delay + 0.10, output);
+    }
+    if (beat % 2 === 1) {
+        playNoise(beat === 7 ? 0.13 : 0.05, 0.041, 5800, delay, output);
+    }
+}
 
 function startSynthMusic() {
-    if (muted || musicTimer || gameState !== 'playing') return;
+    if (muted || musicTimer !== null || gameState !== 'playing') return;
     initAudio();
     if (!audioCtx) return;
-    musicStep = 0;
-    const stepMs = 127; // ~118 BPM 16th-8th groove
-    musicTimer = window.setInterval(() => {
-        if (muted || gameState !== 'playing' || !audioCtx || document.hidden) return;
-        const i = musicStep % 32;
-        const bassHz = SYNTH_BASS_NOTES[i];
-        const arpHz = SYNTH_ARP_NOTES[i];
 
-        // Analog synth bass pulse
-        playTone(bassHz, 0.11, 'sawtooth', 0.032, bassHz * 0.99);
+    const output = audioCtx.createGain();
+    output.gain.value = 0.62;
+    output.connect(audioCtx.destination);
+    musicOutput = output;
+    let step = 0;
+    let nextTime = audioCtx.currentTime + 0.025;
 
-        // Sparkling 80s arpeggio lead (subtle)
-        if (i % 2 === 0 || turboTimer > 0) {
-            playTone(arpHz, 0.09, 'triangle', turboTimer > 0 ? 0.026 : 0.017);
+    function schedule() {
+        if (document.hidden || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime;
+        // Recover from a throttled timer without playing a backlog of late notes.
+        nextTime = Math.max(nextTime, now);
+        while (nextTime < now + 0.12) {
+            playVaporwaveStep(step, nextTime - now, output);
+            nextTime += VAPORWAVE_EIGHTH * (step % 2 === 0 ? 1.10 : 0.90);
+            step = (step + 1) % (VAPORWAVE.length * 8);
         }
-
-        // 80s gated kick on 0, 4, 8...
-        if (i % 4 === 0) {
-            playTone(125, 0.11, 'sine', 0.065, 42);
-        }
-        // Gated snare on backbeats 2, 6, 10...
-        if (i % 4 === 2) {
-            playNoise(0.11, 0.032, 900);
-            playTone(190, 0.06, 'triangle', 0.025, 105);
-        }
-        // Crisp 80s hi-hat
-        if (i % 2 === 1) {
-            playNoise(0.03, 0.012, 5200);
-        }
-        musicStep++;
-    }, stepMs);
+    }
+    schedule();
+    musicTimer = window.setInterval(schedule, 35);
 }
 
 function stopSynthMusic() {
-    if (musicTimer) {
-        clearInterval(musicTimer);
-        musicTimer = null;
-    }
+    if (musicTimer === null) return;
+    clearInterval(musicTimer);
+    musicTimer = null;
+    const output = musicOutput;
+    musicOutput = null;
+    output.gain.setTargetAtTime(0, audioCtx.currentTime, 0.018);
+    window.setTimeout(() => output.disconnect(), 100);
 }
 
 // ===== Miami Zones =====
@@ -597,18 +643,17 @@ function buildRoadTexture() {
         g.fillRect(20, 0, 14, h);
         g.fillRect(w - 34, 0, 14, h);
 
-        // Hot-pink + white dashed lane dividers (2 dividers for 3 lanes)
-        const d1 = w / 3;
-        const d2 = (w * 2) / 3;
+        // Hot-pink + white dashed lane dividers (4 dividers for 5 lanes)
         for (let y = 16; y < h; y += 128) {
-            // Outer neon pink halo
-            g.fillStyle = 'rgba(255, 42, 133, 0.55)';
-            g.fillRect(d1 - 7, y - 4, 14, 72);
-            g.fillRect(d2 - 7, y - 4, 14, 72);
-            // Crisp white-pink core
-            g.fillStyle = '#ffe5f4';
-            g.fillRect(d1 - 3, y, 6, 64);
-            g.fillRect(d2 - 3, y, 6, 64);
+            for (let i = 1; i < laneCount; i++) {
+                const dx = (w * i) / laneCount;
+                // Outer neon pink halo
+                g.fillStyle = 'rgba(255, 42, 133, 0.55)';
+                g.fillRect(dx - 7, y - 4, 14, 72);
+                // Crisp white-pink core
+                g.fillStyle = '#ffe5f4';
+                g.fillRect(dx - 3, y, 6, 64);
+            }
         }
     });
     tex.wrapS = THREE.RepeatWrapping;
@@ -842,14 +887,16 @@ function createHighwayArchMesh(index) {
     const accentMat = isCyan ? sharedMat.neonPink : sharedMat.neonGold;
     const darkMat = sharedMat.archSteel;
 
+    const archX = ROAD_WIDTH / 2 + 0.9;
+
     // Left & right angled Art Deco pillars
     const leftPost = new THREE.Mesh(sharedGeo.archPost, darkMat);
-    leftPost.position.set(-5.7, 3.6, 0);
+    leftPost.position.set(-archX, 3.6, 0);
     leftPost.rotation.z = -0.12;
     group.add(leftPost);
 
     const rightPost = new THREE.Mesh(sharedGeo.archPost, darkMat);
-    rightPost.position.set(5.7, 3.6, 0);
+    rightPost.position.set(archX, 3.6, 0);
     rightPost.rotation.z = 0.12;
     group.add(rightPost);
 
@@ -860,12 +907,12 @@ function createHighwayArchMesh(index) {
 
     // Glowing neon strips along pillars & top beam
     const leftStrip = new THREE.Mesh(sharedGeo.archPostStrip, neonMat);
-    leftStrip.position.set(-5.45, 3.6, 0.24);
+    leftStrip.position.set(-archX + 0.25, 3.6, 0.24);
     leftStrip.rotation.z = -0.12;
     group.add(leftStrip);
 
     const rightStrip = new THREE.Mesh(sharedGeo.archPostStrip, neonMat);
-    rightStrip.position.set(5.45, 3.6, 0.24);
+    rightStrip.position.set(archX - 0.25, 3.6, 0.24);
     rightStrip.rotation.z = 0.12;
     group.add(rightStrip);
 
@@ -974,6 +1021,7 @@ function buildPlayerCar(skin) {
     nose.position.set(0, 0.64, -1.02);
     nose.rotation.x = 0.17;
     root.add(nose);
+    root.userData.crumplePanels = [lower, nose];
 
     // Cabin / cockpit
     if (skin.style === 'spyder') {
@@ -1330,10 +1378,11 @@ function init3D() {
     sharedGeo.palmLeaf1 = new THREE.BoxGeometry(1.75, 0.08, 0.68);
     sharedGeo.palmLeaf2 = new THREE.BoxGeometry(1.65, 0.06, 0.54);
     sharedGeo.palmLeaf3 = new THREE.BoxGeometry(1.35, 0.04, 0.34);
+    const archSpan = ROAD_WIDTH + 1.8;
     sharedGeo.archPost = new THREE.BoxGeometry(0.45, 7.6, 0.45);
-    sharedGeo.archBeam = new THREE.BoxGeometry(11.6, 0.55, 0.52);
+    sharedGeo.archBeam = new THREE.BoxGeometry(archSpan, 0.55, 0.52);
     sharedGeo.archPostStrip = new THREE.BoxGeometry(0.14, 7.2, 0.12);
-    sharedGeo.archBeamStrip = new THREE.BoxGeometry(10.8, 0.16, 0.14);
+    sharedGeo.archBeamStrip = new THREE.BoxGeometry(archSpan - 0.8, 0.16, 0.14);
     sharedGeo.pylon = new THREE.BoxGeometry(0.16, 1.15, 0.16);
     sharedGeo.enemyBody = new THREE.BoxGeometry(1.78, 0.52, 3.6);
     sharedGeo.enemyCabin = new THREE.BoxGeometry(1.42, 0.46, 1.7);
@@ -1460,7 +1509,7 @@ function init3D() {
     rightGridOverlay.position.set(95.5, -0.31, -90);
     scene.add(rightGridOverlay);
 
-    // 5. 3-Lane Reflective Wet Asphalt Causeway + Neon Guardrails
+    // 5. 5-Lane Reflective Wet Asphalt Causeway + Neon Guardrails
     roadTex = buildRoadTexture();
     const roadMesh = new THREE.Mesh(
         new THREE.PlaneGeometry(ROAD_WIDTH, 240),
@@ -1503,7 +1552,7 @@ function init3D() {
             const palm = createPalmTreeMesh();
             const scale = 0.88 + ((i * 7 + (side > 0 ? 3 : 0)) % 5) * 0.08;
             palm.scale.set(side * scale, scale, scale);
-            palm.position.set(side * (7.1 + (i % 2) * 1.1), -0.15, z - (side > 0 ? 5.5 : 0));
+            palm.position.set(side * (ROAD_WIDTH / 2 + 2.3 + (i % 2) * 1.1), -0.15, z - (side > 0 ? 5.5 : 0));
             palm.rotation.y = (i * 0.9) % (Math.PI * 2);
             scene.add(palm);
             palmPool.push(palm);
@@ -2064,7 +2113,12 @@ function clearWorldEntities() {
 }
 
 // ===== Game Session Lifecycle =====
+const CRASH_DURATION = 5;
+let wreck = null;
+
 function startGame() {
+    clearWreckEffects();
+    wreck = null;
     neonClock.reset();
     initAudio();
     clearWorldEntities();
@@ -2088,8 +2142,8 @@ function startGame() {
     oilWobbleTimer = 0;
     shakeIntensity = 0;
 
-    player.lane = 1;
-    player.x = laneToWorldX(1);
+    player.lane = CENTER_LANE;
+    player.x = laneToWorldX(CENTER_LANE);
     player.targetX = player.x;
     player.roll = 0;
     player.pitch = 0;
@@ -2135,12 +2189,253 @@ function resumeGame() {
     ensureLoopRunning();
 }
 
-function gameOver() {
-    if (gameState === 'gameOver') return;
-    gameState = 'gameOver';
+function gameOver(rival = null) {
+    if (gameState !== 'playing' && gameState !== 'paused') return;
+    const force = Math.min(1, Math.max(0, (getEffectiveSpeed() - 2) / 9));
+    const direction = rival && Math.abs(player.x - rival.x) > 0.15
+        ? Math.sign(player.x - rival.x)
+        : (player.x > 0 ? -1 : 1);
+    wreck = {
+        elapsed: 0,
+        scrapeCooldown: 0,
+        smokeCooldown: 0,
+        direction,
+        effects: [],
+        car: createWreckBody(player.x, PLAYER_Z, direction, force),
+        rival,
+        rivalBody: rival ? createWreckBody(rival.x, rival.z, -direction, force * 0.72) : null
+    };
+    gameState = 'crashing';
+    pauseScreenEl.classList.add('hidden');
     stopSynthMusic();
     triggerFlash('crash');
-    shakeIntensity = 0.85;
+    shakeIntensity = 0.45 + force;
+    playSfx('crash', force);
+    if (useWebGL) {
+        const [chassis, hood] = playerCarGroup.userData.crumplePanels;
+        chassis.scale.z = 1 - force * 0.12;
+        hood.scale.z = 1 - force * 0.35;
+        hood.rotation.x += 0.16 + force * 0.58;
+        hood.rotation.z = direction * force * 0.24;
+        hood.position.z += force * 0.31;
+        hood.position.y += force * 0.15;
+    }
+    spawnWreckImpact(player.x, 0.65, PLAYER_Z - 1.4, direction, force);
+    ensureLoopRunning();
+}
+
+function createWreckBody(x, z, direction, force) {
+    return {
+        x, y: 0, z,
+        vx: direction * (2.8 + 8 * force), vy: 2.8 + 7 * force, vz: -(3 + 12 * force),
+        pitch: 0, yaw: 0, roll: 0,
+        pitchRate: 1.5 + 7 * force, yawRate: direction * (2 + 6 * force),
+        rollRate: -direction * (2.5 + 9 * force)
+    };
+}
+
+let wreckSmokeTexture;
+
+function spawnWreckSmoke(x, y, z, opacity) {
+    if (!useWebGL) return;
+    if (!wreckSmokeTexture) {
+        wreckSmokeTexture = makeCanvasTexture(64, 64, (ctx) => {
+            const cloud = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
+            cloud.addColorStop(0, 'rgba(255,255,255,0.85)');
+            cloud.addColorStop(0.5, 'rgba(255,255,255,0.44)');
+            cloud.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = cloud;
+            ctx.fillRect(0, 0, 64, 64);
+        });
+    }
+    const mesh = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: wreckSmokeTexture, color: 0x82758b, opacity, transparent: true, depthWrite: false
+    }));
+    mesh.position.set(x, y, z);
+    mesh.scale.setScalar(0.55);
+    scene.add(mesh);
+    wreck.effects.push({
+        mesh, kind: 'smoke', opacity, age: 0, life: 1.15 + Math.random() * 0.65,
+        vx: (Math.random() - 0.5) * 0.9, vy: 0.8 + Math.random() * 0.6, vz: 0.5
+    });
+}
+
+function spawnWreckImpact(x, y, z, direction, strength) {
+    if (!useWebGL) return;
+    const count = Math.round(7 + strength * 30);
+    for (let i = 0; i < count; i++) {
+        const debris = strength > 0.36 && i % 5 === 0;
+        const color = i % 3 === 0 ? 0xff9455 : 0xffe7ac;
+        const material = debris
+            ? new THREE.MeshPhongMaterial({ color: i % 2 ? 0x383744 : 0x87818b, shininess: 75 })
+            : new THREE.MeshBasicMaterial({ color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+        const mesh = new THREE.Mesh(sharedGeo.spark, material);
+        mesh.position.set(x + (Math.random() - 0.5) * 0.4, y, z + (Math.random() - 0.5) * 0.8);
+        mesh.scale.set(debris ? 0.75 : 0.11, debris ? 0.25 : 0.11, debris ? 0.6 : 1);
+        scene.add(mesh);
+        wreck.effects.push({
+            mesh, kind: debris ? 'debris' : 'spark', age: 0,
+            life: debris ? 4.8 : 0.16 + Math.random() * 0.47,
+            vx: direction * (2 + Math.random() * (3 + strength * 7)),
+            vy: 0.9 + Math.random() * (2 + strength * 5),
+            vz: (Math.random() - 0.62) * (8 + strength * 12)
+        });
+    }
+    if (strength > 0.3) {
+        spawnWreckSmoke(x, y, z, 0.42);
+        spawnWreckSmoke(x, y + 0.25, z + 0.45, 0.34);
+    }
+}
+
+function updateWreckEffects(dt) {
+    for (let i = wreck.effects.length - 1; i >= 0; i--) {
+        const effect = wreck.effects[i];
+        const { mesh, kind } = effect;
+        effect.age += dt;
+        if (effect.age >= effect.life) {
+            scene.remove(mesh);
+            mesh.material.dispose();
+            wreck.effects.splice(i, 1);
+            continue;
+        }
+        const remaining = 1 - effect.age / effect.life;
+        mesh.position.x += effect.vx * dt;
+        mesh.position.y += effect.vy * dt;
+        mesh.position.z += effect.vz * dt;
+        if (kind === 'smoke') {
+            mesh.scale.setScalar(0.55 + effect.age * 2.1);
+            mesh.material.opacity = effect.opacity * remaining;
+            continue;
+        }
+        effect.vy -= 17 * dt;
+        if (mesh.position.y < 0.06) {
+            mesh.position.y = 0.06;
+            effect.vy = effect.vy < -1 ? -effect.vy * 0.32 : 0;
+            effect.vx *= 0.75;
+            effect.vz *= 0.75;
+        }
+        if (kind === 'spark') {
+            mesh.lookAt(mesh.position.x + effect.vx, mesh.position.y + effect.vy, mesh.position.z + effect.vz + 0.001);
+            mesh.scale.z = Math.max(0.25, Math.hypot(effect.vx, effect.vy, effect.vz) * remaining * 0.34);
+            mesh.material.opacity = remaining;
+        } else if (Math.abs(effect.vx) + Math.abs(effect.vy) + Math.abs(effect.vz) > 0.4) {
+            mesh.rotation.x += dt * 11;
+            mesh.rotation.z += dt * 7;
+        }
+    }
+}
+
+function clearWreckEffects() {
+    if (!wreck) return;
+    for (const { mesh } of wreck.effects) {
+        scene.remove(mesh);
+        mesh.material.dispose();
+    }
+}
+
+function wreckPose(mesh, body) {
+    mesh.rotation.set(body.pitch, body.yaw, body.roll);
+    const height = 0.55;
+    // Shift the model around its center and keep its rotated bounds above the asphalt.
+    const [a, b] = [Math.cos(body.pitch), Math.sin(body.pitch)];
+    const [c, d] = [Math.cos(body.yaw), Math.sin(body.yaw)];
+    const [e, f] = [Math.cos(body.roll), Math.sin(body.roll)];
+    const lift = Math.abs(a * f + b * e * d) * 0.88
+        + Math.abs(a * e - b * f * d) * height + Math.abs(b * c) * 1.72;
+    mesh.position.set(0, -height, 0).applyEuler(mesh.rotation);
+    mesh.position.x += body.x;
+    mesh.position.y += body.y + lift;
+    mesh.position.z += body.z;
+}
+
+function updateWreckBody(body, dt) {
+    const airborne = body.y > 0 || body.vy > 0;
+    const drag = Math.exp(-(airborne ? 0.45 : 1.8) * dt);
+    body.vx *= drag;
+    body.vz *= drag;
+    body.x += body.vx * dt;
+    body.z += body.vz * dt;
+    body.pitch += body.pitchRate * dt;
+    body.yaw += body.yawRate * dt;
+    body.roll += body.rollRate * dt;
+    body.pitchRate *= drag;
+    body.yawRate *= drag;
+    body.rollRate *= drag;
+
+    const rail = ROAD_WIDTH / 2 - 0.7;
+    let impact = 0;
+    let contactX = 0;
+    if (Math.abs(body.x) > rail) {
+        impact = Math.abs(body.vx);
+        body.x = Math.sign(body.x) * rail;
+        body.vx *= -0.65;
+        body.vy = Math.max(body.vy, impact * 0.35);
+        body.rollRate *= -0.8;
+        contactX = Math.sign(body.x) * ROAD_WIDTH / 2;
+    }
+    if (airborne || body.vy > 0) {
+        body.vy -= 19 * dt;
+        body.y += body.vy * dt;
+        if (body.y <= 0 && body.vy < 0) {
+            body.y = 0;
+            impact = Math.max(impact, -body.vy);
+            body.vy = body.vy < -2.5 ? -body.vy * 0.48 : 0;
+            body.vx *= 0.78;
+            body.vz *= 0.82;
+            body.pitchRate *= 0.65;
+            body.rollRate *= 0.76;
+        }
+    }
+    if (body.y === 0 && body.vy === 0) {
+        body.pitch *= Math.exp(-5 * dt);
+        body.roll += (Math.round(body.roll / Math.PI) * Math.PI - body.roll) * (1 - Math.exp(-5 * dt));
+    }
+    if (impact > 2.5) {
+        const strength = Math.min(1, impact / 12);
+        playSfx('wreckBounce', strength);
+        shakeIntensity = Math.max(shakeIntensity, strength * 0.65);
+        spawnWreckImpact(contactX || body.x, contactX ? body.y + 0.35 : 0.08, body.z,
+            Math.sign(body.vx) || 1, strength);
+    }
+}
+
+function updateCrash(dt, elapsed) {
+    wreck.elapsed += elapsed;
+    shakeIntensity *= Math.exp(-6 * dt);
+    // Slow the first impact, then ease back to full-speed motion.
+    const motion = Math.min(1, 0.46 + wreck.elapsed * 0.34);
+    const physicsDt = dt * motion / 3;
+    for (let step = 0; step < 3; step++) {
+        updateWreckBody(wreck.car, physicsDt);
+        if (wreck.rivalBody) updateWreckBody(wreck.rivalBody, physicsDt);
+    }
+    if (wreck.rivalBody) {
+        const body = wreck.rivalBody;
+        wreck.rival.x = body.x;
+        wreck.rival.z = body.z;
+        if (wreck.rival.mesh) wreckPose(wreck.rival.mesh, body);
+    }
+    wreck.scrapeCooldown -= dt;
+    const car = wreck.car;
+    const slide = Math.hypot(car.vx, car.vz);
+    if (wreck.scrapeCooldown <= 0 && car.y === 0 && car.vy === 0 && slide > 0.65) {
+        wreck.scrapeCooldown = 0.17;
+        playSfx('wreckScrape', Math.min(1, slide / 5));
+        spawnWreckImpact(car.x, 0.09, car.z, Math.sign(car.vx) || 1, 0.12);
+    }
+    wreck.smokeCooldown -= dt;
+    if (wreck.smokeCooldown <= 0 && wreck.elapsed < 4.4) {
+        wreck.smokeCooldown = 0.13;
+        spawnWreckSmoke(car.x, car.y + 0.65, car.z - 0.9, 0.22);
+    }
+    updateWreckEffects(dt * motion);
+    updateBurstParticles(0, dt * 60);
+    if (wreck.elapsed >= CRASH_DURATION) finishCrash();
+}
+
+function finishCrash() {
+    gameState = 'gameOver';
+    shakeIntensity = 0;
 
     const finalDist = Math.floor(distance);
     const isNewRecord = finalDist > highScore;
@@ -2456,10 +2751,13 @@ function update() {
             if (e.lane < laneCount - 1) candidates.push(e.lane + 1);
             const safeTargets = candidates.filter(tl => {
                 if (isLaneBlockedNearZ(tl, e.z, 18)) return false;
-                // Ensure the 3rd remaining lane isn't also blocked nearby (never create a wall!)
-                const thirdLane = [0, 1, 2].find(l => l !== e.lane && l !== tl);
-                if (thirdLane !== undefined && isLaneBlockedNearZ(thirdLane, e.z, 20)) return false;
-                return true;
+                // Keep at least one alternate escape lane open (never create a full wall)
+                let otherOpen = 0;
+                for (let l = 0; l < laneCount; l++) {
+                    if (l === e.lane || l === tl) continue;
+                    if (!isLaneBlockedNearZ(l, e.z, 20)) otherOpen++;
+                }
+                return otherOpen >= 1;
             });
             if (safeTargets.length > 0) {
                 e.targetLane = safeTargets[Math.floor(Math.random() * safeTargets.length)];
@@ -2529,10 +2827,7 @@ function update() {
                 spawnBurst(e.x, 1.0, e.z, 0x00f5d4, 22, 0.42);
                 showCallout('🛡️ SHIELD SAVED +100m!', '#00f5d4');
             } else {
-                playSfx('crash');
-                spawnBurst(player.x, 0.9, PLAYER_Z, 0xff2a85, 28, 0.48);
-                spawnBurst(player.x, 0.9, PLAYER_Z, 0xffd166, 16, 0.35);
-                gameOver();
+                gameOver(e);
                 return;
             }
         } else if (!e.nearMissed && e.z > PLAYER_Z + 0.6 && e.z < PLAYER_Z + 5.2 && dx >= hitX && dx < laneWidth * 1.18) {
@@ -2646,14 +2941,19 @@ function update() {
         }
     }
 
-    // Update Burst Particles
+    updateBurstParticles(worldAdvance);
+    scrollScenery(worldAdvance, effSpeed);
+    updateHudDOM();
+}
+
+function updateBurstParticles(worldAdvance, steps = 1) {
     for (let i = burstParticles.length - 1; i >= 0; i--) {
         const p = burstParticles[i];
-        p.life--;
-        p.mesh.position.x += p.vx;
-        p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy);
-        p.mesh.position.z += p.vz + worldAdvance * 0.2;
-        p.vy -= 0.015;
+        p.life -= steps;
+        p.mesh.position.x += p.vx * steps;
+        p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * steps);
+        p.mesh.position.z += p.vz * steps + worldAdvance * 0.2;
+        p.vy -= 0.015 * steps;
         const s = Math.max(0.05, p.life / p.maxLife);
         p.mesh.scale.set(s, s, s);
         if (p.life <= 0) {
@@ -2661,10 +2961,6 @@ function update() {
             burstParticles.splice(i, 1);
         }
     }
-
-    // Scroll 3D Environment
-    scrollScenery(worldAdvance, effSpeed);
-    updateHudDOM();
 }
 
 function scrollScenery(worldAdvance, effSpeed) {
@@ -2710,7 +3006,7 @@ function renderScene(dtSec) {
     const effSpeed = gameState === 'playing' ? getEffectiveSpeed() : 2.8;
 
     // Attract-mode gentle highway cruise when on start/gameover/garage
-    if (gameState !== 'playing' && gameState !== 'paused') {
+    if (!wreck && gameState !== 'playing' && gameState !== 'paused') {
         worldTime += dtSec;
         scrollScenery(0.55, 2.8);
         player.x = Math.sin(worldTime * 0.65) * 1.4;
@@ -2724,17 +3020,21 @@ function renderScene(dtSec) {
         playerCarGroup.rotation.z = player.roll;
         playerCarGroup.rotation.x = player.pitch;
         playerCarGroup.rotation.y = -player.roll * 0.25;
+        if (wreck) {
+            wreckPose(playerCarGroup, wreck.car);
+        }
 
         // Blink car subtly during post-shield invulnerability
-        playerCarGroup.visible = invulnTimer <= 0 || Math.floor(worldTime * 20) % 2 === 0;
+        playerCarGroup.visible = Boolean(wreck) || invulnTimer <= 0 || Math.floor(worldTime * 20) % 2 === 0;
 
         // Spin wheels
-        const wheelSpin = effSpeed * 0.095;
+        const wheelSpin = wreck ? -wreck.car.vz * dtSec : effSpeed * 0.095;
         for (const w of playerWheels) w.rotation.x -= wheelSpin;
 
         // Animate twin afterburner flames
         const flameBoost = turboTimer > 0 ? 1.85 : (effSpeed / 4.2);
         for (const f of playerFlames) {
+            f.visible = !wreck;
             const jitter = 0.78 + Math.random() * 0.45;
             f.scale.set(1, flameBoost * jitter, 1);
         }
@@ -2742,8 +3042,8 @@ function renderScene(dtSec) {
         // Light-trails flare on Turbo or hard lane carving
         const trailAlpha = Math.min(0.85, 0.22 + Math.abs(player.roll) * 1.8 + (turboTimer > 0 ? 0.35 : 0));
         if (playerTrailLeft) {
-            playerTrailLeft.material.opacity = trailAlpha;
-            playerTrailRight.material.opacity = trailAlpha;
+            playerTrailLeft.material.opacity = wreck ? 0 : trailAlpha;
+            playerTrailRight.material.opacity = wreck ? 0 : trailAlpha;
             const trailScaleZ = turboTimer > 0 ? 1.9 : 1.0;
             playerTrailLeft.scale.y = trailScaleZ;
             playerTrailRight.scale.y = trailScaleZ;
@@ -2751,7 +3051,7 @@ function renderScene(dtSec) {
 
         // Shield & Magnet meshes
         if (playerShieldMesh) {
-            playerShieldMesh.visible = shieldActive;
+            playerShieldMesh.visible = !wreck && shieldActive;
             if (shieldActive) {
                 shieldPulse += dtSec * 3.5;
                 playerShieldMesh.rotation.y += dtSec * 1.1;
@@ -2760,7 +3060,7 @@ function renderScene(dtSec) {
             }
         }
         if (playerMagnetRing) {
-            playerMagnetRing.visible = magnetTimer > 0;
+            playerMagnetRing.visible = !wreck && magnetTimer > 0;
             if (magnetTimer > 0) {
                 const ms = 0.9 + (Math.sin(worldTime * 9) * 0.5 + 0.5) * 0.42;
                 playerMagnetRing.scale.set(ms, ms, 1);
@@ -2778,24 +3078,33 @@ function renderScene(dtSec) {
         sunHalo.scale.set(haloPulse, haloPulse, 1);
     }
 
-    // Dynamic Camera & FOV Warp (portrait-adaptive so phone screens show all 3 lanes above touch pedals)
+    // Dynamic Camera & FOV Warp (portrait-adaptive so phone screens show all 5 lanes above touch pedals)
     const isPortrait = camera.aspect < 1;
-    const portraitPull = isPortrait ? Math.min(5.2, (1 - camera.aspect) * 9.5) : 0;
+    const portraitPull = isPortrait ? Math.min(6.6, (1 - camera.aspect) * 11.5) : 0;
     const shakeX = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity * 0.85 : 0;
     const shakeY = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity * 0.55 : 0;
-    let camTargetX = player.x * (isPortrait ? 0.42 : 0.62);
-    let camTargetY = 3.25 + portraitPull * 0.34;
-    let camTargetZ = PLAYER_Z + 6.4 + portraitPull * 0.95;
+    let camTargetX = player.x * (isPortrait ? 0.38 : 0.55);
+    let camTargetY = 3.55 + portraitPull * 0.38;
+    let camTargetZ = PLAYER_Z + 7.1 + portraitPull * 1.05;
     let lookZ = PLAYER_Z - 26;
     let lookY = 1.45 - portraitPull * 0.14;
-    let targetFov = (isPortrait ? 72 : 62) + Math.min(18, (effSpeed - 3.0) * 2.5) + (turboTimer > 0 ? 10 : 0);
+    let targetFov = (isPortrait ? 78 : 66) + Math.min(18, (effSpeed - 3.0) * 2.5) + (turboTimer > 0 ? 10 : 0);
 
-    if (gameState === 'start') {
+    if (wreck) {
+        const angle = -wreck.direction * (0.32 + Math.min(wreck.elapsed, 4.5) * 0.28);
+        const radius = 7.2 + portraitPull + Math.min(wreck.elapsed, 5) * 0.42;
+        camTargetX = wreck.car.x + Math.sin(angle) * radius;
+        camTargetY = 2.6 + wreck.car.y * 0.75 + portraitPull * 0.32 + wreck.elapsed * 0.3;
+        camTargetZ = wreck.car.z + Math.cos(angle) * radius;
+        lookY = 0.75 + wreck.car.y * 0.92;
+        lookZ = wreck.car.z;
+        targetFov = isPortrait ? 72 : 56;
+    } else if (gameState === 'start') {
         camTargetX = Math.sin(worldTime * 0.4) * 2.2;
         camTargetY = 3.6 + portraitPull * 0.25;
         camTargetZ = PLAYER_Z + 7.2 + portraitPull * 0.7;
         lookY = 3.0;
-        targetFov = isPortrait ? 72 : 64;
+        targetFov = isPortrait ? 78 : 66;
     } else if (cameraMode === 1) {
         // Hood / Bumper Cam
         camTargetX = player.x;
@@ -2806,9 +3115,9 @@ function renderScene(dtSec) {
         targetFov += 8;
     } else if (cameraMode === 2) {
         // High Arcade Cam
-        camTargetX = player.x * 0.48;
-        camTargetY = 6.2 + portraitPull * 0.4;
-        camTargetZ = PLAYER_Z + 9.2 + portraitPull * 0.9;
+        camTargetX = player.x * 0.42;
+        camTargetY = 6.8 + portraitPull * 0.45;
+        camTargetZ = PLAYER_Z + 10.0 + portraitPull * 1.0;
         lookZ = PLAYER_Z - 20;
         lookY = 0.8;
     }
@@ -2818,8 +3127,8 @@ function renderScene(dtSec) {
     camera.position.z += (camTargetZ - camera.position.z) * 0.14;
     camera.position.x += shakeX;
     camera.position.y += shakeY;
-    camera.lookAt(player.x * 0.35, lookY, lookZ);
-    camera.rotation.z += player.roll * 0.22;
+    camera.lookAt(wreck ? wreck.car.x : player.x * 0.35, lookY, lookZ);
+    if (!wreck) camera.rotation.z += player.roll * 0.22;
 
     if (Math.abs(camera.fov - targetFov) > 0.15) {
         camera.fov += (targetFov - camera.fov) * 0.1;
@@ -2854,9 +3163,9 @@ function renderFallback2D() {
     g.fillStyle = '#14062b';
     g.fillRect(0, horizon, w, h - horizon);
 
-    // Perspective trapezoid road
-    const topW = w * 0.14;
-    const botW = w * 0.72;
+    // Perspective trapezoid road (5-lane wide)
+    const topW = w * 0.18;
+    const botW = w * 0.88;
     g.fillStyle = '#18102e';
     g.beginPath();
     g.moveTo(w / 2 - topW / 2, horizon);
@@ -2885,24 +3194,40 @@ function renderFallback2D() {
         const pt = proj(e.x, e.z);
         g.fillStyle = '#' + e.colorHex.toString(16).padStart(6, '0');
         const cw = 54 * pt.scale, ch = 36 * pt.scale;
-        g.fillRect(pt.x - cw / 2, pt.y - ch, cw, ch);
+        const body = wreck && e === wreck.rival ? wreck.rivalBody : null;
+        g.save();
+        g.translate(pt.x, pt.y - ch / 2 - (body ? body.y * h * 0.055 : 0));
+        if (body) g.rotate(body.roll + body.yaw * 0.25);
+        g.fillRect(-cw / 2, -ch / 2, cw, ch);
+        g.restore();
     });
-    const pp = proj(player.x, PLAYER_Z);
+    const car = wreck && wreck.car;
+    const pp = car ? proj(car.x, car.z) : proj(player.x, PLAYER_Z);
+    g.save();
+    g.translate(pp.x, pp.y - 10 - (car ? car.y * h * 0.055 : 0));
+    if (car) g.rotate(car.roll + car.yaw * 0.25);
     g.fillStyle = '#00f5d4';
-    g.fillRect(pp.x - 32, pp.y - 24, 64, 28);
+    g.fillRect(-32, -14, 64, 28);
+    g.restore();
 }
 
 // ===== Main Animation Loop =====
 function frameLoop(timestamp) {
     if (document.hidden) {
         animationId = null;
+        lastFrameMs = 0;
         return;
     }
-    const dtSec = lastFrameMs ? Math.min(0.05, Math.max(0.001, (timestamp - lastFrameMs) / 1000)) : 1 / 60;
+    const elapsed = lastFrameMs ? Math.max(0, (timestamp - lastFrameMs) / 1000) : 0;
+    const dtSec = Math.min(0.05, elapsed || 1 / 60);
     lastFrameMs = timestamp;
 
-    if (gameState === 'playing') {
+    if (gameState === 'crashing') {
+        updateCrash(dtSec, elapsed);
+    } else if (gameState === 'playing') {
         neonClock.advance(timestamp, update, () => gameState === 'playing');
+    } else if (wreck && wreck.effects.length) {
+        updateWreckEffects(dtSec);
     }
     renderScene(dtSec);
 

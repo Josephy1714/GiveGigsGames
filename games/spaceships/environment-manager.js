@@ -206,8 +206,8 @@ export class EnvironmentManager {
       },
       {
         name: 'Aurelia',
-        landingLabel: 'Aurelia-IV Moon',
-        biome: 'Aurelia-IV Crystal Moon',
+        landingLabel: 'Aurelia',
+        biome: 'Cloudbound Highlands',
         threat: 'High',
         dist: 4850,
         radius: 165,
@@ -292,10 +292,11 @@ export class EnvironmentManager {
       });
 
       const landingMoon = moons.find(moon => moon.name === 'Aurelia-IV');
-      const landingBody = landingMoon
-        ? { ...t, mesh: landingMoon.mesh, radius: landingMoon.radius, color: 0x67e8f9 }
-        : null;
-      this.planets.push({ ...t, mesh, moons, landingBody });
+      const expeditionMoon = landingMoon && {
+        ...landingMoon, landingLabel: 'Aurelia-IV Moon', surfaceRadius: 3200,
+        color: 0x67e8f9, biome: 'Crystal Moon', threat: 'Low'
+      };
+      this.planets.push({ ...t, mesh, moons, surfaceRadius: t.radius * 100, expeditionMoon });
     });
 
     // 4b. 3 Themed Orbiting Space Stations
@@ -528,6 +529,10 @@ export class EnvironmentManager {
       ast.orbitRadius * Math.sin(ast.orbitAngle)
     );
     ast.mesh.visible = true;
+  }
+
+  getLandableWorlds() {
+    return this.planets.flatMap(planet => planet.expeditionMoon ? [planet, planet.expeditionMoon] : [planet]);
   }
 
   update(dt) {

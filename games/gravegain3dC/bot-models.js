@@ -6,6 +6,7 @@ export function createBotModels(scene) {
         mat.diffuseColor = new Color3(...color);
         mat.emissiveColor = new Color3(...glow);
         mat.specularColor = new Color3(.23, .26, .29);
+        mat.specularPower = 64;
         return mat;
     }
 
@@ -27,7 +28,7 @@ export function createBotModels(scene) {
         const key = shape + mat.name;
         if (!sources.has(key)) {
             const mesh = shape === 'round'
-                ? MeshBuilder.CreateCylinder(key, { diameter: 1, height: 1, tessellation: 6 }, scene)
+                ? MeshBuilder.CreateCylinder(key, { diameter: 1, height: 1, tessellation: 12 }, scene)
                 : MeshBuilder.CreateBox(key, { size: 1 }, scene);
             mesh.material = mat;
             mesh.isVisible = false;
@@ -58,12 +59,18 @@ export function createBotModels(scene) {
         add('helmet', armor, 0, .76, 0, .47, .36, .43, 0, 'round');
         add('face plate', frame, 0, .73, .185, .42, .20, .13);
         add('visor', light, 0, .775, .257, .35, .059, .025);
+        add('brow trim', armor, 0, .845, .10, .40, .07, .30);
+        add('chest core', light, 0, .10, .225, .16, .16, .05, Math.PI / 4);
+        add('back thruster', light, 0, .05, -.345, .20, .30, .05);
         add('antenna', joint, -.16, .99, -.095, .044, .25, .044, -.2);
+        add('antenna tip', light, -.20, 1.11, -.112, .06, .06, .06, 0, 'round');
         for (const side of [-1, 1]) {
             add('shoulder pauldron', armor, side * .52, .38, 0, .33, .34, .46, side * .17);
+            add('pauldron lamp', light, side * .52, .50, .10, .12, .08, .12);
             add('forearm', armor, side * .54, -.052, .10, .23, .32, .29, side * .13);
             add('hip joint', joint, side * .20, -.39, 0, .23, .22, .27);
             add('shin guard', armor, side * .22, -.70, .04, .29, .43, .28, side * .06);
+            add('knee lamp', light, side * .22, -.55, .185, .12, .08, .04);
             add('boot', frame, side * .23, -.98, .085, .32, .20, .41);
             add('back light', light, side * .128, .29, -.338, .071, .25, .035);
         }

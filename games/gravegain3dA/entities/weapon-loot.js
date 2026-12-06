@@ -181,7 +181,7 @@
         maybeDropFromEnemy(scene, enemy, floor) {
             if (!scene || !enemy) return null;
             const isBoss = !!enemy.isBoss;
-            const isElite = !!enemy.isElite || (enemy.maxHp && enemy.maxHp >= 140);
+            const isElite = !!enemy.isElite || !!enemy.elite || (enemy.maxHp && enemy.maxHp >= 140);
             const dropChance = isBoss ? 1.0 : (isElite ? 0.55 : 0.28);
             if (Math.random() > dropChance) return null;
 
@@ -254,8 +254,12 @@
             }
             const critPct = Math.round((w.critBonus || 0) * 100);
             const lsText = w.lifesteal ? ` · +${Math.round(w.lifesteal * 100)}% Lifesteal` : '';
-            el.style.borderColor = w.rarityColor;
-            el.innerHTML = `<span style="color:${w.rarityColor};font-weight:800;">[E] ${w.rarityName.toUpperCase()} ${w.name}</span><div style="font-size:0.7rem;opacity:0.85;margin-top:2px;">DMG x${w.dmgMult} · SPD x${w.speedMult} · +${critPct}% Crit${lsText}</div>`;
+            const rColor = w.rarityColor || '#94a3b8';
+            const rName = (w.rarityName || 'common').toUpperCase();
+            el.style.borderColor = rColor;
+            let keyHint = '[E]';
+            try { if (document.body.classList.contains('touch-enabled')) keyHint = '👆 TAP'; } catch (_) {}
+            el.innerHTML = `<span style="color:${rColor};font-weight:800;">${keyHint} ${rName} ${w.name}</span><div style="font-size:0.7rem;opacity:0.85;margin-top:2px;">DMG x${w.dmgMult} · SPD x${w.speedMult} · +${critPct}% Crit${lsText}</div>`;
             el.classList.remove('hidden');
             el.style.display = 'block';
         }
@@ -267,20 +271,20 @@
     }
 
     const WEAPON_ATTACK_PROFILES = {
-        katana:     { kind: 'melee',  animStyle: 'slash',  reach: 58, arcCos: 0.45, hits: 1, lunge: 8,  vfxColor: '#e2e8f0', sfx: 'swing' },
-        greatsword: { kind: 'melee',  animStyle: 'slash',  reach: 74, arcCos: 0.20, hits: 1, lunge: 4,  vfxColor: '#fbbf24', sfx: 'swing' },
-        battleaxe:  { kind: 'melee',  animStyle: 'smash',  reach: 66, arcCos: 0.25, hits: 1, lunge: 5,  vfxColor: '#ef4444', sfx: 'swing' },
-        scythe:     { kind: 'melee',  animStyle: 'slash',  reach: 76, arcCos: 0.15, hits: 1, lunge: 6,  vfxColor: '#a855f7', sfx: 'swing' },
-        twinblade:  { kind: 'melee',  animStyle: 'spin',   reach: 56, arcCos: 0.40, hits: 2, lunge: 10, vfxColor: '#38bdf8', sfx: 'swing' },
-        warhammer:  { kind: 'melee',  animStyle: 'smash',  reach: 62, arcCos: 0.30, hits: 1, lunge: 3,  vfxColor: '#f97316', sfx: 'hit'   },
-        dagger:     { kind: 'melee',  animStyle: 'flurry', reach: 46, arcCos: 0.55, hits: 2, lunge: 12, vfxColor: '#94a3b8', sfx: 'swing' },
-        halberd:    { kind: 'melee',  animStyle: 'thrust', reach: 84, arcCos: 0.50, hits: 1, lunge: 8,  vfxColor: '#cbd5e1', sfx: 'swing' },
-        flail:      { kind: 'melee',  animStyle: 'smash',  reach: 64, arcCos: 0.22, hits: 1, lunge: 4,  vfxColor: '#f59e0b', sfx: 'hit'   },
-        claymore:   { kind: 'melee',  animStyle: 'slash',  reach: 76, arcCos: 0.22, hits: 1, lunge: 6,  vfxColor: '#38bdf8', sfx: 'swing' },
-        rapier:     { kind: 'melee',  animStyle: 'thrust', reach: 66, arcCos: 0.72, hits: 1, lunge: 16, vfxColor: '#fef08a', sfx: 'swing' },
-        spear:      { kind: 'melee',  animStyle: 'thrust', reach: 86, arcCos: 0.70, hits: 1, lunge: 14, vfxColor: '#fde047', sfx: 'swing' },
-        glaive:     { kind: 'melee',  animStyle: 'slash',  reach: 78, arcCos: 0.28, hits: 1, lunge: 8,  vfxColor: '#2dd4bf', sfx: 'swing' },
-        trident:    { kind: 'melee',  animStyle: 'thrust', reach: 80, arcCos: 0.45, hits: 1, lunge: 10, vfxColor: '#0ea5e9', sfx: 'swing' },
+        katana:     { kind: 'melee',  animStyle: 'slash',  reach: 58, arcCos: 0.45, hits: 1, lunge: 8, mass: 1,  vfxColor: '#e2e8f0', sfx: 'swing' },
+        greatsword: { kind: 'melee',  animStyle: 'slash',  reach: 74, arcCos: 0.20, hits: 1, lunge: 4, mass: 1.5,  vfxColor: '#fbbf24', sfx: 'swing' },
+        battleaxe:  { kind: 'melee',  animStyle: 'smash',  reach: 66, arcCos: 0.25, hits: 1, lunge: 5, mass: 1.6,  vfxColor: '#ef4444', sfx: 'swing' },
+        scythe:     { kind: 'melee',  animStyle: 'slash',  reach: 76, arcCos: 0.15, hits: 1, lunge: 6, mass: 1.2,  vfxColor: '#a855f7', sfx: 'swing' },
+        twinblade:  { kind: 'melee',  animStyle: 'spin',   reach: 56, arcCos: 0.40, hits: 2, lunge: 10, mass: 0.8, vfxColor: '#38bdf8', sfx: 'swing' },
+        warhammer:  { kind: 'melee',  animStyle: 'smash',  reach: 62, arcCos: 0.30, hits: 1, lunge: 3, mass: 1.8,  vfxColor: '#f97316', sfx: 'hit'   },
+        dagger:     { kind: 'melee',  animStyle: 'flurry', reach: 46, arcCos: 0.55, hits: 2, lunge: 12, mass: 0.6, vfxColor: '#94a3b8', sfx: 'swing' },
+        halberd:    { kind: 'melee',  animStyle: 'thrust', reach: 84, arcCos: 0.50, hits: 1, lunge: 8, mass: 1.3,  vfxColor: '#cbd5e1', sfx: 'swing' },
+        flail:      { kind: 'melee',  animStyle: 'smash',  reach: 64, arcCos: 0.22, hits: 1, lunge: 4, mass: 1.4,  vfxColor: '#f59e0b', sfx: 'hit'   },
+        claymore:   { kind: 'melee',  animStyle: 'slash',  reach: 76, arcCos: 0.22, hits: 1, lunge: 6, mass: 1.5,  vfxColor: '#38bdf8', sfx: 'swing' },
+        rapier:     { kind: 'melee',  animStyle: 'thrust', reach: 66, arcCos: 0.72, hits: 1, lunge: 16, mass: 0.7, vfxColor: '#fef08a', sfx: 'swing' },
+        spear:      { kind: 'melee',  animStyle: 'thrust', reach: 86, arcCos: 0.70, hits: 1, lunge: 14, mass: 1.1, vfxColor: '#fde047', sfx: 'swing' },
+        glaive:     { kind: 'melee',  animStyle: 'slash',  reach: 78, arcCos: 0.28, hits: 1, lunge: 8, mass: 1.2,  vfxColor: '#2dd4bf', sfx: 'swing' },
+        trident:    { kind: 'melee',  animStyle: 'thrust', reach: 80, arcCos: 0.45, hits: 1, lunge: 10, mass: 1.3, vfxColor: '#0ea5e9', sfx: 'swing' },
         wand:       { kind: 'ranged', animStyle: 'cast',   projCount: 1, projSpeed: 520, spread: 0.0,  projColor: 0xc084fc, sfx: 'spell' },
         staff:      { kind: 'ranged', animStyle: 'cast',   projCount: 1, projSpeed: 400, spread: 0.0,  projColor: 0x7e22ce, sfx: 'spell' },
         railgun:    { kind: 'ranged', animStyle: 'recoil', projCount: 1, projSpeed: 760, spread: 0.0,  projColor: 0x06b6d4, sfx: 'spell' },

@@ -38,7 +38,7 @@
         "touch": true,
         "mouse": true
     },
-    "instructions": "You are a global food coordinator. Buy food from various sources (grocery, pantry, charity, dumpster, wholesale), stock fridges across multiple countries, and balance nutrition. Each day, families get hungrier. Fail to feed them and they die. Survive as many days as possible.",
+    "instructions": "You are a global food coordinator. Quick-Stock buys into needy fridges, manage freshness with cooling upgrades, ride daily market events, Feed Favorites / Auto-Stock, and balance Pro/Carb/Vit. Survive 30 days, then Endless as inflation rises.",
     "technical": {
         "canvasSize": {"width": 1200, "height": 800},
         "targetFPS": 30,
@@ -46,10 +46,10 @@
     },
     "assets": {
         "external": [],
-        "local": ["game.js", "game.css", "game.json"]
+        "local": ["game.js", "game.css", "game.json", "screens.css", "guide.html"]
     },
     "meta": {
-        "version": "1.1.0",
+        "version": "2.0.0",
         "created": "2025-02-01",
         "license": "MIT"
     }

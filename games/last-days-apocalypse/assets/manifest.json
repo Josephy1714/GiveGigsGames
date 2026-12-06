@@ -1,0 +1,26 @@
+{
+  "name": "Last Days: Apocalypse",
+  "slug": "last-days-apocalypse",
+  "version": "0.3.0",
+  "assets": [
+    {
+      "id": "simple-apocalypse-pack",
+      "type": "procedural-catalog",
+      "source": "src/apocalypse/catalog.js",
+      "count": 220,
+      "meshBudget": { "total": 6783, "average": 30.8 },
+      "detail": "rim wheels, panel seams, window frames, corrugated containers, wreck damage, urban window grids",
+      "panels": {
+        "1_vehicles": 27,
+        "2_residential": 22,
+        "3_props": 100,
+        "4_wrecks": 28,
+        "5_urban_ruined": 20,
+        "6_urban_intact": 23
+      },
+      "showcase": { "x": 90, "z": -40 },
+      "builder": "src/apocalypse/index.js#buildAsset",
+      "modelsLibrary": "/models/?game=Last%20Days%3A%20Apocalypse"
+    }
+  ]
+}

@@ -1,10 +1,15 @@
 {
     "title": "Neon Void Runner",
     "slug": "neon-void-runner",
-    "description": "A fast-paced endless runner with stunning neon cyberpunk visuals. Navigate through a glowing digital void, dodge obstacles, and survive as long as you can. Speed increases over time \u2014 how far can you go?",
-    "genre": "Endless Runner",
+    "description": "A first-person 3D parkour runner with rooftop shootouts, 20 biomes, graze streaks, perfect landings, Focus slow-mo, Assist mode, achievements, and AAA film/audio polish. Vault rails, slide under ducts, and wall-run across gaps while your arsenal auto-fires at drones.",
+    "genre": "Parkour Runner",
     "tags": [
         "HTML5",
+        "Babylon.js",
+        "3D",
+        "First-Person",
+        "Parkour",
+        "Shooter",
         "Neon",
         "Runner",
         "Arcade",
@@ -37,18 +42,22 @@
     ],
     "controls": {
         "keyboard": {
-            "Arrow Keys / WASD": "Move left/right",
-            "Space": "Start / Restart",
-            "P or Esc": "Pause"
+            "A / D or Left / Right": "Strafe left/right",
+            "Space / W / Up": "Jump, Speed Vault, or Wall-Kick",
+            "S / Down / C": "Slide or Parkour Roll",
+            "Shift": "Focus Slow-Mo",
+            "P or Esc": "Pause",
+            "M": "Mute audio",
+            "F": "Fullscreen"
         },
         "touch": true,
-        "mouse": false
+        "mouse": true
     },
-    "instructions": "Control your neon ship through an endless void. Dodge glowing obstacles and collect power-ups. The longer you survive, the faster it gets. Use arrow keys or WASD to move left and right. Press Space to start and P to pause. Challenge yourself to beat your high score!",
+    "instructions": "Sprint across neon rooftops and follow the red Runner's Vision cues to vault rails, slide under ducts, and wall-run across gaps. Your weapon fires automatically at nearby drones and glass panes. Click or tap a drone to prioritize it, and grab weapon pickups as you run. Steer left or right at glowing route gates to branch constantly between 20 biomes — rooftops, alleys, the VR void, garages, malls, markets, residences, harbors, gardens, canyons, icefields, forges, temples, subways, arenas, the trench abyss, tempest skyway, sunken ruins, orbital ring, and mirage flats — each with 3 rotating visual sets. Burst through glass: shot-out panes shatter freely, intact ones only slow you down. Clips, grazes, and late ducks cost speed, not lives. Hold Shift for Focus Slow-Mo and collect Data Shards, Kinetic Shields, and Focus Cores. Rare pickups permanently raise Acceleration, Top Speed, and Jump Height maxes — dial the active level down from max anytime on the menu.",
     "technical": {
         "canvasSize": {
-            "width": 400,
-            "height": 600
+            "width": 1280,
+            "height": 720
         },
         "targetFPS": 60,
         "mobileOptimized": true
@@ -56,15 +65,37 @@
     "assets": {
         "external": [],
         "local": [
+            "vendor/babylon-nvr.js",
+            "gfx/gfx-core.js",
+            "gfx/biome-abyss.js",
+            "gfx/biome-alley.js",
+            "gfx/biome-canyon.js",
+            "gfx/biome-garage.js",
+            "gfx/biome-garden.js",
+            "gfx/biome-harbor.js",
+            "gfx/biome-ice.js",
+            "gfx/biome-magma.js",
+            "gfx/biome-mall.js",
+            "gfx/biome-market.js",
+            "gfx/biome-mirage.js",
+            "gfx/biome-orbital.js",
+            "gfx/biome-residential.js",
+            "gfx/biome-roof.js",
+            "gfx/biome-ruins.js",
+            "gfx/biome-stadium.js",
+            "gfx/biome-storm.js",
+            "gfx/biome-subway.js",
+            "gfx/biome-temple.js",
+            "gfx/biome-vr.js",
             "game.js",
             "game.css"
         ]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "2.2.0",
         "created": "2026-06-18",
         "license": "MIT"
     },
-    "stage": "prototype",
+    "stage": "alpha",
     "visible": true
 }

@@ -1,9 +1,16 @@
 {
     "title": "Financial Freedom",
     "slug": "financialfreedom",
-    "description": "A deep, interactive finances simulator for a USA family. Navigate careers, taxes, debt, investments, real estate, and life events to achieve financial independence.",
+    "description": "Walk 3D Maple Crossing across 6 venues, build careers and credit, compare loans and 36-month car TCO, invest across 3 funds, and master household cashflow.",
     "genre": "Simulation",
-    "tags": ["Simulation", "Strategy", "Finance", "Educational"],
+    "tags": [
+        "Simulation",
+        "Strategy",
+        "Finance",
+        "Educational",
+        "3D",
+        "Babylon.js"
+    ],
     "maker": {
         "name": "Antigravity AI",
         "bio": "An advanced AI game developer specializing in highly interactive simulations and deep strategy educational systems.",
@@ -21,21 +28,39 @@
         }
     ],
     "controls": {
-        "mouse": "Interact with UI buttons, sliders, and tabs to make financial decisions.",
-        "touch": "Fully compatible with mobile touch controls."
+        "keyboard": "WASD or arrow keys to walk. 1-6 for venues, E to open nearby venue, R to rest, M for minimap, C for calendar, ? for shortcuts.",
+        "mouse": "Click ground to walk, scroll to zoom, click minimap or destination buttons to travel.",
+        "touch": "Tap ground, minimap, or destination buttons. All services remain playable if 3D is unavailable.",
+        "gamepad": "Left stick to walk, A button to open nearby venue."
     },
-    "instructions": "Choose a starting family scenario. Each month, adjust your budget, select career training, allocate investments (401k, Roth IRA, Crypto, Savings), make debt payments, and decide on real estate or side hustles. Click 'Next Month' to advance. Balance your family's happiness against your net worth. Reach your target Financial Independence (FI) number to win!",
+    "instructions": "Visit Work to choose among 5 careers, pick full or half shifts, and capture 401(k) employer matching. Visit Bank for savings tiers, credit score insights, loan amortization, and rent-vs-buy comparisons. Use Home for bills, 3-fund investments, interactive financial labs, scam checks, duplicate statement audits, and What-If checkpoints. Visit Market for meals, park breaks, and neighbor quests. Visit Autos to compare cash, financing, leasing, and 36-month TCO.",
     "technical": {
-        "canvasSize": {"width": 800, "height": 600},
+        "canvasSize": {
+            "width": 800,
+            "height": 600
+        },
         "targetFPS": 60,
         "mobileOptimized": true
     },
     "assets": {
         "external": [],
-        "local": ["game.js", "game.css"]
+        "local": [
+            "neighborhood.css",
+            "neighborhood-ui.js",
+            "neighborhood-world.js",
+            "neighborhood-economy.js",
+            "neighborhood-cars.js",
+            "neighborhood-vehicles.js",
+            "neighborhood-audio.js",
+            "neighborhood-scenarios.js",
+            "vendor/babylon-neighborhood.js",
+            "classic.html",
+            "game.js",
+            "game.css"
+        ]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "3.0.0",
         "created": "2026-06-17",
         "license": "Private"
     }

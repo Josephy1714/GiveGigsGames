@@ -55,6 +55,13 @@
         try {
             if (Array.isArray(extra.dialogueBefore)) mission.dialogueBefore = extra.dialogueBefore;
             if (Array.isArray(extra.dialogueAfter)) mission.dialogueAfter = extra.dialogueAfter;
+            if (Array.isArray(extra.additionalObjectives)) {
+                mission.objectives = Array.isArray(mission.objectives) ? mission.objectives : [];
+                extra.additionalObjectives.forEach(function (objective) {
+                    if (!objective || typeof objective.id !== 'string' || mission.objectives.some(function (existing) { return existing && existing.id === objective.id; })) return;
+                    mission.objectives.push(Object.assign({ current: 0 }, objective));
+                });
+            }
             mission._campaign = extra;
         } catch (_) { /* one bad mission must not break the rest */ }
     }

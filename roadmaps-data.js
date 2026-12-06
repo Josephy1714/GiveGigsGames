@@ -1,5 +1,19 @@
 /* Tailored per-game roadmap proposals for /ggg/roadmap/<slug> (roadmap.js). */
 window.GIVEGIGSGAMES_ROADMAPS = {
+  "santa-survivors": [
+    { title: "Add shrine circles & present chests", text: "Scatter interactive shrines that grant temporary stat bursts and gold chests that roll random items mid-run." },
+    { title: "Stage boss teleporter finale", text: "Spawn a candy-cane portal after the timer that leads to a Naughty King boss fight before the endless swarm." },
+    { title: "Weapon evolution recipes", text: "Let paired upgrades fuse starting weapons into evolved forms (Mega Present, Mistletoe Storm, Sleigh Lance)." },
+    { title: "Meta silver unlocks", text: "Permanent unlock currency for alternate skins, starting tomes, and challenge modifiers." },
+    { title: "Capture featured screenshots", text: "Save class select, mid-swarm action, and Carol Claus showcase shots under games/images/screenshots/." }
+  ],
+  "nitro-strikers": [
+    { title: "Add local split-screen & WebRTC LAN multiplayer", text: "Support 2-player shared-screen or peer-to-peer WebRTC arena matches alongside the 1v1/2v2/3v3 AI modes." },
+    { title: "Add goal replay camera slow-motion playback", text: "Record a rolling 4-second transform buffer so goal celebrations replay the winning shot from the striker's point of view." },
+    { title: "Expand stadium themes & mutator presets", text: "Add low-gravity moon arena, oversized beachball, and infinite-boost boomer mutators." },
+    { title: "Add training shot-pack drills", text: "Create curated aerial redirect, backboard clear, and wall-to-air dribble drills inside Free Play." },
+    { title: "Capture 3 featured gameplay screenshots", text: "Save kickoff, aerial shot, and Battle Mode gadget action shots in games/images/screenshots/." }
+  ],
   gravegain2dD: [
     { title: "Finish mobile joystick & safe-area QA", text: "Complete the remaining browser verification checks in IMPLEMENTATION-PLAN.md across portrait phones, safe-area insets, and one-finger joystick release deadzones." },
     { title: "Add keyboard shortcuts for Shop, Mute, and Drafts", text: "Bind M to toggle audio mute and add arrow/enter keyboard navigation for the between-run Sigil Shop and Pause menu alongside the existing 1–3 draft hotkeys." },
@@ -85,18 +99,16 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add a quick-mute & pause button on touch HUD", text: "Provide dedicated Pause and Mute touch controls in the corner HUD during mobile runs." }
   ],
   gravegain2dA: [
-    { title: "Disambiguate Space and F keybindings", text: "Separate Dodge Roll vs. Race Jump (Space vs. J) and Race Ability vs. Climb (F vs. C) consistently between game.js and src/core/game-engine.js." },
-    { title: "Add native gamepad support matching GraveGain2DC", text: "Port InputCompat.pollGamepad() so controllers can navigate menus, aim twin-stick style, and play Turn-Based/Chrono-Lock." },
-    { title: "Add keyboard hotkeys for LuckyStarShip & potions", text: "Bind a quick-heal potion key and clear tab shortcuts inside the LuckyStarShip hub." },
-    { title: "Document legacy vs. 2DC progression differences", text: "Clarify shared story progress keys and offer a one-click import from GraveGain2D_Save." },
-    { title: "Highlight active temporal mode indicators", text: "Make Chrono-Lock slow-motion vs. Turn-Based step costs visually clearer on the HUD." }
+    { title: "Add custom keybinding remapping in Settings", text: "Let desktop players rebind melee (V), Overdrive (X), dodge (Space), and block (RMB) to match personal ARPG or twin-stick preferences." },
+    { title: "Expose Speedrun splits export & PB history", text: "Allow exporting GraveGain2DA_Speedrun_v1 floor splits alongside the in-game timer." },
+    { title: "Surface weapon unlock hints in the Armory", text: "Show which campaign mission, secret vault, or endless depth unlocks each of the 20 roguelite weapons alongside the 9 twin-stick weapons." },
+    { title: "Add visual telegraph colorblind patterns", text: "Provide distinct shapes alongside orange elite and red boss warning rings in the Babylon.js entity renderer." }
   ],
   gravegain2dC: [
-    { title: "Add custom keybinding remapping in Settings", text: "Let desktop players rebind melee (V), dodge (Space), block (RMB), and explosive (G) to match personal ARPG preferences." },
-    { title: "Expose Speedrun splits export & PB history", text: "Allow exporting GraveGain2DC_Speedrun_v1 floor splits as JSON/text alongside the in-game timer." },
-    { title: "Surface weapon unlock hints in the Armory", text: "Show which campaign mission, secret vault, or endless depth unlocks each of the 20 collectible weapons." },
-    { title: "Add visual telegraph colorblind options", text: "Provide distinct patterns/shapes alongside orange elite and red boss warning rings." },
-    { title: "Add 3 featured gameplay screenshots to catalog", text: "Verify and refresh featured screenshots highlighting secret vaults, 20-weapon swaps, and Lucifer Hades' conduit phase." }
+    { title: "Add Stage 4 FarStar Orbit & Boss Rush mode", text: "Add a zero-G orbital hull breach arena with multi-boss spawns and extra Moonstone extraction multipliers." },
+    { title: "Expand weapon synergy Evolutions to Frost Lances & Rail Beam", text: "Introduce Blizzard Spear and Orbital Ion Cannon evolved tiers unlockable from late-stage Supply Chests." },
+    { title: "Add Armory loadouts & endless leaderboard", text: "Let players save quick Armory presets and track longest Endless Overdrive survival times per MoonRock stage." },
+    { title: "Add destructible ore crystals & hazard barrel chains", text: "Spawn volatile MoonRock fuel canisters that squad weapons can detonate for chain AoE damage." }
   ],
   gravegain2dB: [
     { title: "Wire Gamepad Pause and D-pad weapon swap", text: "Poll button 9 (Pause) and D-pad weapon switching from player/input-map.js inside game.js readPad()." },
@@ -127,11 +139,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Keep guide.html synced with actual upgrades", text: "Maintain accurate documentation of all 5 real upgrades (Mana Mastery, Lich Lord, Void Bolt, Spectral Dash, Death Ward) as new perks are added." }
   ],
   fridgesimulator: [
-    { title: "Fix Charity & Dumpster 0.0x price multiplier bug", text: "Change `shop.multiplier || 0.5` to `shop.multiplier ?? 0.5` in source/economy.js:39 so Charity and Dumpster items are genuinely free ($0)." },
-    { title: "Implement item freshness & spoilage mechanics", text: "Add per-item freshness decay (e.g., Dumpster food starting at 50% freshness) and optional fridge cooling upgrades." },
-    { title: "Add Endless Survival mode past Day 30", text: "Let players keep managing all 5 countries beyond Day 30 with escalating inflation or supply-chain challenge days." },
-    { title: "Add one-tap 'Feed Preferred' smart stocking", text: "Enhance Auto-Stock so it prioritizes each country's favorite foods and plugs the lowest Pro/Carb/Vit bar first." },
-    { title: "Expand keyboard navigation across shop & fridges", text: "Allow number keys 1–5 to switch country fridges and shop tabs without mouse movement." }
+    { title: "Add cookable recipes from inventory staples", text: "Let players combine 2–3 ingredients into plated meals with bonus nutrition and festival-day score multipliers." },
+    { title: "Per-country regional shops & shipping delays", text: "Unlock local markets per country with 1-day transit so logistics choices matter alongside fridge stocking." },
+    { title: "Family roles, allergies, and morale", text: "Give members dietary restrictions and morale meters that modify tax income and sickness recovery." },
+    { title: "Achievement ladder & challenge seeds", text: "Track badges (zero deaths, Dumpster-only week, Industrial cooling by Day 12) with seeded hard runs." },
+    { title: "Desktop multi-panel layout toggle", text: "Optional side-by-side Shop + Fridges view for wide screens while keeping bounded mobile tabs." }
   ],
   discoveramerica: [
     { title: "Add an accuracy bonus & port Almanac modal", text: "Reward zero-mistake port sorts with bonus score (perfectSorts) and let players review unlocked port trivia in an in-game Almanac." },
@@ -232,11 +244,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Support D-pad swipe-buffer preview", text: "Display a subtle direction arrow indicator for queued 2-turn inputs at high speeds." }
   ],
   neonvoidrunner: [
-    { title: "Fix speed calculation overwriting Slow-Mo & Boost", text: "Store baseSpeed separately from timed Slow-Mo and W/S boost-brake modifiers so update() does not overwrite them on the next frame." },
-    { title: "Fix right-half tap clamp & impossible 3-lane walls", text: "Make moveLane right-clamp symmetric (laneWidth / 2) and guarantee at least 1 open lane in spawnObstacle()." },
-    { title: "Wire window.gameDebug.godMode properly", text: "Respect the declared godMode debug flag in collision checks for automated testing." },
-    { title: "Add a Void Shield visual timer bar", text: "Show the remaining seconds of the 5-second Shield pickup on the HUD." },
-    { title: "Add touch Pause & Mute controls", text: "Add corner HUD buttons so mobile players can pause or mute mid-run." }
+    { title: "Orbit camera photo freeze", text: "Hold O to pause simulation briefly and orbit the camera around the runner before exporting the share PNG." },
+    { title: "Async ghost relay handoff codes", text: "Export a short shareable checkpoint code so a friend can continue from your ghost sample with Flow preserved." },
+    { title: "Boss gate weak-point brackets", text: "Mark ace-drone weak cores with lock brackets and bonus score for focusing them first." },
+    { title: "Per-biome FourWeirdMusic stem packs", text: "Author dedicated Song4W JSON seeds for ice/magma/subway/orbital beyond the procedural motif swap." },
+    { title: "Fresh catalog screenshots for v2.1", text: "Capture ghost silhouette chase, boss gate, and share-card game-over frames for featuredScreenshots." }
   ],
   "temple-of-lost-revenue": [
     { title: "Sync game.json & source/ with multi-floor Decipher Pulse", text: "Update local game.json and source/ prototype files so they reflect the multi-floor maze, 5 Leads, and stun-based Decipher Pulse." },
@@ -281,11 +293,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add playable cat skins unlocked by altitude", text: "Unlock cosmic helmet or jetpack trail colors when reaching Orbit Peak." }
   ],
   "the-revenue-dragon": [
-    { title: "Give each Boss Tier unique attack patterns", text: "Differentiate Dragon of Delay, Hydra of Silos, and Emperor of Legacy with distinct multi-head spreads, sweeping lasers, or minion drops." },
-    { title: "Support hold-to-fire on mobile touch rig", text: "Update madi-touch-rig.js fire button handling so holding touch fires continuously just like holding Space." },
-    { title: "Add Twin-Cat formation toggle", text: "Let players press Shift/Tab to switch between tight twin-beam focus fire and wide spread coverage." },
-    { title: "Add shield-hit invulnerability frames & telegraph glow", text: "Flash a clearer floor lane warning 1 second before the Dragon's Flame Breath sweep activates." },
-    { title: "Track highest Boss Tier reached alongside score", text: "Display Best Tier on the Game Over and HUD summary." }
+    { title: "Add mid-run zone transition VFX", text: "Camera punch + ash/smoke burst when crossing from Ash Ridge into Magma Tubes and Heart Chamber." },
+    { title: "Lava hazard score bonus for near-misses", text: "Award a small score tick when a lava pool or seam passes within 0.4 units without a hit." },
+    { title: "Per-zone music motif swap", text: "Lean the adaptive DLC score brighter on open exterior zones and darker/heavier inside enclosed tubes." },
+    { title: "Optional 5th zone: Collapsing Caldera", text: "After Heart Chamber, cycle a falling-rock exterior finale before looping the zone set." },
+    { title: "Capture fresh corridor screenshots", text: "Replace catalog screenshots with open crater, magma tube, and lava-surge gameplay frames." }
   ],
   "the-revenue-jungle": [
     { title: "Prevent duplicate touch controls with #madi-rig", text: "Give .mobile-controls the #mobile-controls ID (or hide it when #madi-rig is active) so mobile players do not see duplicate Jump/Slide buttons." },
@@ -295,11 +307,11 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add Double-Jump & Slide tutorial prompt on first run", text: "Show a quick 1-line cue on first Vine and first Fog Drone so new players discover fast-fall sliding immediately." }
   ],
   "the-speed-portal": [
-    { title: "Sync game.json with the endless 4-zone build", text: "Update the speed portal's local game.json so it describes the 4 endless zones (Warmup to Singularity) instead of the older 810m finish." },
-    { title: "Reset ringCombo to 0 when the Energy Shield breaks", text: "Clear ringCombo on shield break so the HUD accurately displays 0/3 rings needed to recharge." },
-    { title: "Add a subtle barrel-roll dash on Space", text: "Give players a short cooldown phase-shift or snap-rotation burst to escape tight dual-barrier patterns." },
-    { title: "Add speed-ring streak audio pitch escalation", text: "Raise chime pitch across 1/3, 2/3, and 3/3 rings for clearer non-visual shield-recharge feedback." },
-    { title: "Add colorblind-friendly barrier patterns", text: "Add hazard stripes to Red Arc Barriers so they pop distinctly against glowing tunnel grids." }
+    { title: "Add ghost replay of best run silhouette", text: "Show a translucent ship path for the player's best distance so new runs can race a personal ghost through the tunnel." },
+    { title: "Author per-zone music stingers in dlc-music", text: "Trigger short fanfare chords when entering Overclock, Hyperdrive, and Singularity beyond the base zone SFX." },
+    { title: "Add optional assist: wider near-miss window", text: "Offer a casual toggle that widens graze angular tolerance and softens twin-spoke density without removing challenge modes." },
+    { title: "Ship customization skins", text: "Unlock 3-4 hull colorways from distance milestones and reflect them on the cone/wing materials." },
+    { title: "Export run summary share card", text: "Generate a canvas PNG of zone reached, distance, graze streak, and rings for clipboard/share." }
   ],
   "treasure-hunters": [
     { title: "Add 1/2/3 keyboard shortcuts for between-stage upgrades", text: "Allow pressing 1, 2, or 3 to buy Winch Turbo, Value Scanner, or Shift Extension without reaching for the mouse, plus an early Finish Shift button after hitting quota." },
@@ -344,11 +356,6 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add featured gameplay screenshots", text: "Capture 3 FPS dungeon and LuckyStarShip screenshots in games/images/screenshots/." }
   ],
   gravegain3dB: [
-    { title: "Fix runtime-bridge slug & update game.json", text: "Change data-slug=\"gravegain3d\" at index.html:884 to \"gravegain3dB\" so cloud saves never collide, and update game.json to match starting Service Pistol and KeyB behavior." },
-    { title: "Enable active Block on KeyB in Realtime & Chrono modes", text: "Let melee/shield builds block with B during Realtime and Chrono-Lock runs instead of restricting KeyB to Turn-Based wait." },
-    { title: "Wire dormant mmorpg-3d.js in index.html", text: "Load mmorpg-3d.js so 8-player Spire Raid sessions launch cleanly alongside Spire Siege." },
-    { title: "Add a quick comparison tooltip for procedural gun drops", text: "Show DPS, reload, and rarity deltas when aiming at a dropped weapon before swapping with U." },
-    { title: "Add native gamepad bindings for parkour & 4-slot swaps", text: "Map slide-hop, mantle, drone petting, and weapon wheel cycling cleanly to controllers." }
   ],
   gravegain3dC: [
     { title: "Route squads across every arena", text: "Give companions clean navigation around long walls, across jump-pad chains, and between decks across all 4 arenas (Neon Courtyard, Void Spires, Magma Foundry, Cargo Shipment)." },
@@ -358,9 +365,9 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Add individual squad orders & articulated bot animations", text: "Let players command each companion individually (flank, defend, focus) with clearer locomotion and melee telegraphs." }
   ],
   gravegain3dD: [
-    { title: "Add enterable landmark interiors", text: "Open interior floors inside the Smithsonian Holo-Museum, Capitol Rotunda, and Georgetown underground safehouse." },
-    { title: "Add Metro-Sec aerial pursuit drones & roadblocks", text: "Deploy hovering spotlights and energy barricades across Potomac bridges at 4-star and 5-star Wanted levels." },
-    { title: "Add vehicle garage customization", text: "Let civilians store favorite vehicles and purchase neon underglow, turbo, and armor upgrades with credits." }
+    { title: "Live-play smoke the career verbs", text: "Playtest photo/clear/channel gigs end-to-end on mid-range hardware and tune channel timers / kill quotas." },
+    { title: "Career board density pass", text: "Ensure photo/clear/channel offers rotate cleanly on the gig board after a full wanted cycle." },
+    { title: "Expand enterable landmark set", text: "Add more LANDMARK_INTERIOR_SITES beyond Capitol / Smithsonian / Georgetown cellar." }
   ],
   gravegain4d: [
     { title: "Wire combat, enemy, and mode modules into Main4D._tick()", text: "Connect GG4D_Keymap, desktop GG4D_Melee, GG4D_Block, GG4D_Abilities (un-swallowing KeyF), GraveGainEnemies4D spawns, and GG4D_Modes.dtForFrame()." },
@@ -389,7 +396,7 @@ window.GIVEGIGSGAMES_ROADMAPS = {
     { title: "Give all 10 purchasable characters unique perks", text: "Add distinct starter bonuses (e.g., +10% energy recovery, longer coffee boost, wider magnet) so unlocking characters changes strategy." },
     { title: "Add a Boss attack pattern indicator in the HUD", text: "Show clear lane telegraph icons before each Semester Boss (1,800m+) launches its 3 attacks." },
     { title: "Capture 3 featured gameplay screenshots", text: "Add portrait action, Semester Boss, and Graduation screen captures to games/images/screenshots/." }
-  ]
+  ],
   "semester-survival-3d-playable": [
     { title: "Complete the eight-semester campaign", text: "Build the full progression from first semester through graduation, with distinct academic and campus challenges that make each semester feel meaningfully different." },
     { title: "Add proper semester endings and a graduation finale", text: "Replace the current preview-style run progression with clear semester completion screens, milestone summaries, and a satisfying final graduation sequence." },

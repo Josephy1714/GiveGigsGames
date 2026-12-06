@@ -305,19 +305,9 @@
             this.canvas = document.getElementById('gameCanvas');
             this.container = document.getElementById('canvasContainer');
 
-            this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
             this.renderer.setSize(this.container.clientWidth || 1000, this.container.clientHeight || 600, false);
-            // ACES-ish tone mapping when the build supports it (r128 does).
-            // Guarded: unknown builds keep the legacy linear pipeline.
-            try {
-                if ('toneMapping' in this.renderer && THREE.ACESFilmicToneMapping !== undefined) {
-                    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-                    this.renderer.toneMappingExposure = 1.24;
-                }
-                if (this.renderer.outputEncoding !== undefined && THREE.sRGBEncoding !== undefined) {
-                    this.renderer.outputEncoding = THREE.sRGBEncoding;
-                }
-            } catch (_) { /* legacy pipeline stays */ }
+            this.renderer.toneMappingExposure = 1.24;
             this.performance = new window.GraveGainPerformanceManager(this.renderer);
             // Graphics preset (shared FourWeirdGraphics lib wins when present).
             // Shadows stay OFF until a high/ultra preset explicitly enables them.
@@ -325,11 +315,6 @@
                 (window.FourWeirdGraphics && (window.FourWeirdGraphics.preset || (typeof window.FourWeirdGraphics.getPreset === 'function' ? window.FourWeirdGraphics.getPreset() : null))) || null
             );
             this.renderer.shadowMap.enabled = !!this.gfxPreset.shadows;
-            try {
-                if (this.renderer.shadowMap) {
-                    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap || this.renderer.shadowMap.type;
-                }
-            } catch (_) {}
             this.graphicsPoint = new THREE.Vector3();
             this.graphics = new window.GraveGainGraphicsBridge(
                 document.getElementById('effectsCanvas'), this.container
@@ -363,6 +348,27 @@
             this.flashlightTarget = new THREE.Object3D();
             this.scene.add(this.flashlightTarget);
             this.flashlight.target = this.flashlightTarget;
+            this.configureFlashlightShadows();
+            // Wandering will-o'-wisps: spooky drifting lights that haunt the
+            // rooms around the player. Mesh sprites sell the source; the real
+            // point lights are budget-gated like torches.
+            this.wisps = [];
+            this._wispTime = 0;
+            try {
+                if ((this.gfxPreset.lightCount || 0) >= 8) {
+                    const wispCols = [0x66ffee, 0xa855f7, 0xff8a3d];
+                    for (let i = 0; i < 3; i++) {
+                        const wLight = new THREE.PointLight(wispCols[i], 1.15, 150, 1.8);
+                        wLight.position.set(0, 40, 0);
+                        this.scene.add(wLight);
+                        const wSprite = ProceduralTextures.createTorchFlameSprite();
+                        try { wSprite.material.color.setHex(wispCols[i]); wSprite.scale.set(6, 6, 1); } catch (_) {}
+                        wSprite.position.set(0, 40, 0);
+                        this.scene.add(wSprite);
+                        this.wisps.push({ light: wLight, sprite: wSprite, seed: Math.random() * 10 + i * 2.1, base: 1.15 });
+                    }
+                }
+            } catch (_) { this.wisps = []; }
 
             this.scene.add(this.camera3d);
 
@@ -412,6 +418,9 @@
 
             // In-run Entities
             this.player = null;
+            this.aiSpectator = false;
+            this._injectAiSpectatorButton();
+            this._injectUpgradeButton();
             this.weaponGroup = null;
             this.weaponInventory = [];
             this.activeWeaponIndex = 0;
@@ -428,6 +437,20 @@
             this.weaponAimBlend = 0;
             this.weaponFlashTimer = 0;
             this.weaponFlashDuration = 0.075;
+            // 3dB lighting-atmosphere state (all guarded at use; safe when WebGL is minimal).
+            this._torchTime = 0;              // multi-octave flicker clock
+            this._muzzlePool = null;           // one pooled muzzle-flash PointLight for all shots
+            this._muzzlePoolTimer = 0;
+            this._muzzlePoolDuration = 0.09;
+            this._killFlash = 0;               // kill pulse 0..1, decayed in tick
+            this._ambientBaseIntensity = 0.65; // matches the ambient light built above
+            this._pulseMats = [];             // emissive materials animated in tick
+            this._glowConeGeo = null;         // shared torch glow-cone resources
+            this._glowConeMat = null;
+            this._accentLights = [];          // per-area accent PointLights (visual only)
+            this._lightPools = [];            // additive floor glow decals (visual only)
+            this._lightPoolGeo = null;        // shared light-pool disc geometry
+            this._lightPoolMats = {};         // glowColor-hex -> shared pool material
             this.weaponBoltTimer = 0;
             this.weaponBoltSoundPending = false;
             this.weaponAnimTime = 0;
@@ -442,10 +465,12 @@
             this.enemies = [];
             this.props = [];
             this.loot = [];
+            this.foodBuffs = [];
             this.projectiles = [];
             this.weaponTracers = [];
             this.mapMeshes = [];
             this.arenaMeshes = [];
+            this.animatedRoomProps = [];
             this.torches = [];
             this.dungeon = null;
             this.activeBoss = null;
@@ -468,6 +493,16 @@
             this.hordeTimer = 35.0;
             this.hordeEncounter = null;
             this.hordeEventsThisFloor = 0;
+
+            // Game-feel state: hitstop freezes, kill-streak window, pickup
+            // pitch ladder, low-HP heartbeat. All decayed in update().
+            this.hitstopTimer = 0;
+            this.killStreakCount = 0;
+            this.killStreakTimer = 0;
+            this.pickupCombo = 0;
+            this.pickupComboT = 0;
+            this.heartbeatT = 0;
+            this.lowHpToastShown = false;
 
             // Control Modes & Game Speed
             this.controlMode = 'realtime'; // 'realtime' | 'chrono' | 'turnbased'
@@ -526,6 +561,33 @@
 
         // Apply a graphics preset to renderer / particles / lights / postFX.
         // Never renames element IDs; endless + campaign flows untouched.
+        configureFlashlightShadows() {
+            try {
+                if (!this.flashlight) return;
+                const preset = this.gfxPreset || {};
+                const on = !!preset.shadows;
+                this.flashlight.castShadow = on;
+                if (this.flashlight.shadow) {
+                    const hi = preset.name === 'high' || preset.name === 'ultra';
+                    const size = hi ? 1024 : 512;
+                    if (this.flashlight.shadow.mapSize) this.flashlight.shadow.mapSize.set(size, size);
+                    if (this.flashlight.shadow.camera) {
+                        this.flashlight.shadow.camera.near = 10;
+                        this.flashlight.shadow.camera.far = 400;
+                        if (typeof this.flashlight.shadow.camera.updateProjectionMatrix === 'function') this.flashlight.shadow.camera.updateProjectionMatrix();
+                    }
+                    this.flashlight.shadow.bias = -0.0025;
+                    if ('normalBias' in this.flashlight.shadow) this.flashlight.shadow.normalBias = 1.5;
+                    if ('radius' in this.flashlight.shadow) this.flashlight.shadow.radius = 4;
+                    if (this.flashlight.shadow.map) { this.flashlight.shadow.map.dispose(); this.flashlight.shadow.map = null; }
+                }
+                if (this.renderer && this.renderer.shadowMap) {
+                    this.renderer.shadowMap.enabled = on;
+                    if (on && this.renderer.shadowMap.type === undefined) { /* shim default */ }
+                    try { this.renderer.shadowMap.type = THREE.PCFSoftShadowMap; } catch (_) {}
+                }
+            } catch (_) {}
+        }
         applyGraphicsPreset(input, opts = {}) {
             const preset = GraveGainGame.resolveGraphicsPreset(input || this.gfxPreset);
             this.gfxPreset = preset;
@@ -553,7 +615,7 @@
             try {
                 // Shadows ONLY on high/ultra; toggling at runtime is safe.
                 this.renderer.shadowMap.enabled = !!preset.shadows;
-                if (this.flashlight) this.flashlight.castShadow = !!preset.shadows;
+                this.configureFlashlightShadows();
             } catch (_) {}
             try {
                 // Cap live torch PointLights to the preset budget (sprites stay).
@@ -561,6 +623,7 @@
                     this.torches.forEach((t, i) => {
                         const lit = i < preset.lightCount;
                         if (t.light) t.light.visible = lit;
+                        if (t.cone) t.cone.visible = lit && preset.name !== 'potato' && preset.name !== 'low';
                     });
                 }
                 // PostFX toggle: worker overlay + film grain overlay.
@@ -677,6 +740,8 @@
                 ? SkillTrees.computePermanentBuild(race, classType, this.armoryRanks, this.pistolUpgrades, this.skillTrees)
                 : null;
             this.player = new PlayerEntity(race, classType, this.permanentBuild || this.armoryRanks);
+            this.foodBuffs = [];
+            this.foodBaseMaxHp = this.player.maxHp;
             this.runCombatStats = { sprintSeconds: 0, elevatedKills: 0, weapons: new Map() };
             const contractId = document.getElementById('weaponContract').value;
             this.weaponContract = weaponContractOptions().find(contract => contract.id === contractId) || null;
@@ -717,7 +782,22 @@
             this.removeOrbitingGlaive();
             this.gigglesHelpUses = 3;
             this.gigglesHelpUsed = false;
-            try { if (window.GigglesHelpDraft) setTimeout(() => window.GigglesHelpDraft.present('gravegain3d', this, () => this.updateHUD(), true), 0); } catch (_) {}
+            // Offer Giggles' help on demand instead of blocking deploy behind a
+            // modal: the draft helper pauses the game while open, so auto-showing
+            // it left every run starting paused. The pill reopens it any time.
+            try {
+                if (window.GigglesHelpDraft && !document.getElementById('gigglesHelpReopen')) {
+                    const reopen = document.createElement('button');
+                    reopen.id = 'gigglesHelpReopen';
+                    reopen.type = 'button';
+                    reopen.textContent = '▰ GG · HELP (3 left)';
+                    reopen.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99999;padding:9px 13px;border:2px solid #cba55c;border-radius:9px;background:#241d14;color:#f3d487;font-weight:bold;cursor:pointer';
+                    reopen.addEventListener('click', () => {
+                        try { window.GigglesHelpDraft.present('gravegain3d', this, () => this.updateHUD()); } catch (_) {}
+                    });
+                    document.body.appendChild(reopen);
+                }
+            } catch (_) {}
             this.floorIndex = 1;
             this.kills = 0;
             this.turnCount = 1;
@@ -836,34 +916,26 @@
             this.safeRoomUsed = false;
             this.starterCache?.marker.destroy();
             this.starterCache = null;
-            this.mapMeshes.forEach(m => {
-                this.scene.remove(m);
-                if (m.traverse) {
-                    m.traverse(child => {
-                        if (child.isInstancedMesh) child.dispose();
-                        if (child.geometry) child.geometry.dispose();
-                        if (child.material) {
-                            if (Array.isArray(child.material)) child.material.forEach(mat => mat.dispose());
-                            else child.material.dispose();
-                        }
-                    });
-                } else {
-                    if (m.isInstancedMesh) m.dispose();
-                    if (m.geometry) m.geometry.dispose();
-                    if (m.material) {
-                        if (Array.isArray(m.material)) m.material.forEach(mat => mat.dispose());
-                        else m.material.dispose();
-                    }
-                }
-            });
+            window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
+            this.exitPortal = null;
+            this.lockedExitMarker = null;
             this.arenaMeshes = [];
+            this.animatedRoomProps = [];
 
             this.torches.forEach(t => {
                 if (t.light) this.scene.remove(t.light);
                 if (t.sprite) this.scene.remove(t.sprite);
+                if (t.cone) this.scene.remove(t.cone);
             });
             this.torches = [];
+            // Accent lights are scene-owned here (pool decals ride in
+            // mapMeshes and are disposed with the tile layer above).
+            if (Array.isArray(this._accentLights)) {
+                this._accentLights.forEach(l => { try { this.scene.remove(l); } catch (_) {} });
+                this._accentLights = [];
+            }
+            if (Array.isArray(this._lightPools)) this._lightPools = [];
 
             this.enemies.forEach(e => e.destroy());
             window.GraveGainEnemyVoxels.clear(this.scene);
@@ -941,6 +1013,11 @@
             const portcullisTransforms = [];
             const stepTransforms = [];
             const obeliskTransforms = [];
+            // Visual-only garnish: iron wall sconce plates flanking the torch
+            // wall, thin glowing floor rings, hanging ceiling stalactites.
+            const sconceTransforms = [];
+            const glowRingTransforms = [];
+            const stalactiteTransforms = [];
 
             this.levelInteractables = {
                 chargePlants: [],
@@ -950,6 +1027,7 @@
                 barricades: []
             };
 
+            const decorStepH = (this.dungeon && this.dungeon.stepH) || 24;
             for (let rIdx = 0; rIdx < rooms.length; rIdx++) {
                 const room = rooms[rIdx];
                 const x0 = room.x * ts;
@@ -958,9 +1036,13 @@
                 const z1 = (room.y + room.h) * ts;
                 const rcx = (x0 + x1) * 0.5;
                 const rcz = (z0 + z1) * 0.5;
+                // Terraced-floor decor lift (mirrors 3dA): every decor piece in
+                // this room rises by the room's height level. Falls back to 0
+                // when the generator provides no room levels yet.
+                const roomH = (room.level || 0) * decorStepH;
 
                 // Cornerstone carved temple pillars with glowing rune bands in larger rooms
-                if (room.w >= 7 && room.h >= 7) {
+                if (room.w >= 7 && room.h >= 7 && !room.spectacle) {
                     const inset = ts * 1.15;
                     const corners = [
                         [x0 + inset, z0 + inset],
@@ -969,59 +1051,59 @@
                         [x1 - inset, z1 - inset]
                     ];
                     for (const [px, pz] of corners) {
-                        pillarTransforms.push({ x: px, y: wallHeight * 0.5, z: pz, sx: 1, sy: 1, sz: 1 });
-                        capTransforms.push({ x: px, y: 5, z: pz });
-                        capTransforms.push({ x: px, y: wallHeight - 5, z: pz });
-                        runeBandTransforms.push({ x: px, y: 14, z: pz });
-                        runeBandTransforms.push({ x: px, y: wallHeight - 14, z: pz });
+                        pillarTransforms.push({ x: px, y: wallHeight * 0.5 + roomH, z: pz, sx: 1, sy: 1, sz: 1 });
+                        capTransforms.push({ x: px, y: 5 + roomH, z: pz });
+                        capTransforms.push({ x: px, y: wallHeight - 5 + roomH, z: pz });
+                        runeBandTransforms.push({ x: px, y: 14 + roomH, z: pz });
+                        runeBandTransforms.push({ x: px, y: wallHeight - 14 + roomH, z: pz });
                     }
 
                     // Central tiered temple fountain / glowing basin in large rooms
-                    basinTransforms.push({ x: rcx, y: 1.5, z: rcz });
-                    fountainTransforms.push({ x: rcx, y: 18, z: rcz, s: 1 });
-                    fountainTransforms.push({ x: rcx, y: 36, z: rcz, s: 0.68 });
+                    basinTransforms.push({ x: rcx, y: 1.5 + roomH, z: rcz });
+                    fountainTransforms.push({ x: rcx, y: 18 + roomH, z: rcz, s: 1 });
+                    fountainTransforms.push({ x: rcx, y: 36 + roomH, z: rcz, s: 0.68 });
                 } else if (rIdx % 2 === 0) {
                     // Glowing carved floor sigil in smaller/medium rooms
-                    sigilTransforms.push({ x: rcx, y: 0.35, z: rcz });
+                    sigilTransforms.push({ x: rcx, y: 0.35 + roomH, z: rcz });
                 }
 
                 // Overhead castle timber/stone ceiling beams + hanging moss vines
                 if (room.w >= 6) {
                     for (let bz = z0 + ts * 1.5; bz < z1 - ts; bz += ts * 2) {
-                        beamTransforms.push({ x: rcx, y: wallHeight - 7, z: bz, w: room.w * ts * 0.96 });
-                        vineTransforms.push({ x: rcx - ts * 0.9, y: wallHeight - 22, z: bz });
-                        vineTransforms.push({ x: rcx + ts * 0.9, y: wallHeight - 25, z: bz });
+                        beamTransforms.push({ x: rcx, y: wallHeight - 7 + roomH, z: bz, w: room.w * ts * 0.96 });
+                        vineTransforms.push({ x: rcx - ts * 0.9, y: wallHeight - 22 + roomH, z: bz });
+                        vineTransforms.push({ x: rcx + ts * 0.9, y: wallHeight - 25 + roomH, z: bz });
                     }
                 }
 
                 // Bioluminescent "Charge Plants" & carved stone urns near corners
                 const plantX = x0 + ts * 0.65;
                 const plantZ = z0 + ts * 0.65;
-                plantTransforms.push({ x: plantX, y: 6, z: plantZ, s: 1 });
-                plantTransforms.push({ x: plantX + 6, y: 4.5, z: plantZ + 4, s: 0.72 });
-                plantLeafTransforms.push({ x: plantX, y: 2, z: plantZ });
+                plantTransforms.push({ x: plantX, y: 6 + roomH, z: plantZ, s: 1 });
+                plantTransforms.push({ x: plantX + 6, y: 4.5 + roomH, z: plantZ + 4, s: 0.72 });
+                plantLeafTransforms.push({ x: plantX, y: 2 + roomH, z: plantZ });
 
                 const urnX = x1 - ts * 0.65;
                 const urnZ = z1 - ts * 0.65;
-                urnTransforms.push({ x: urnX, y: 7, z: urnZ, s: 1 });
-                urnTransforms.push({ x: urnX - 9, y: 5.5, z: urnZ - 4, s: 0.78 });
+                urnTransforms.push({ x: urnX, y: 7 + roomH, z: urnZ, s: 1 });
+                urnTransforms.push({ x: urnX - 9, y: 5.5 + roomH, z: urnZ - 4, s: 0.78 });
 
                 // Hanging royal banners on north walls
-                const bannerY = Math.min(wallHeight - 36, 92);
+                const bannerY = Math.min(wallHeight - 36, 92) + roomH;
                 bannerTransforms.push({ x: rcx - 32, y: bannerY, z: z0 + 2 });
                 bannerTransforms.push({ x: rcx + 32, y: bannerY, z: z0 + 2 });
 
                 // Vermintide-inspired: wooden palisade barricades, fire braziers, low parapets & light shafts
-                barricadeTransforms.push({ x: x0 + ts * 0.85, y: 9, z: z1 - ts * 0.45, ry: 0.18 });
-                brazierTransforms.push({ x: x1 - ts * 0.55, y: 6, z: z0 + ts * 0.55 });
-                flameTransforms.push({ x: x1 - ts * 0.55, y: 13.5, z: z0 + ts * 0.55 });
+                barricadeTransforms.push({ x: x0 + ts * 0.85, y: 9 + roomH, z: z1 - ts * 0.45, ry: 0.18 });
+                brazierTransforms.push({ x: x1 - ts * 0.55, y: 6 + roomH, z: z0 + ts * 0.55 });
+                flameTransforms.push({ x: x1 - ts * 0.55, y: 13.5 + roomH, z: z0 + ts * 0.55 });
 
                 if (room.w >= 6 && room.h >= 6) {
-                    parapetTransforms.push({ x: rcx - ts * 1.4, y: 6, z: rcz, ry: 0 });
-                    parapetTransforms.push({ x: rcx + ts * 1.4, y: 6, z: rcz, ry: 0 });
+                    parapetTransforms.push({ x: rcx - ts * 1.4, y: 6 + roomH, z: rcz, ry: 0 });
+                    parapetTransforms.push({ x: rcx + ts * 1.4, y: 6 + roomH, z: rcz, ry: 0 });
                 }
                 if (rIdx % 2 === 1) {
-                    godRayTransforms.push({ x: rcx, y: wallHeight * 0.5, z: rcz });
+                    godRayTransforms.push({ x: rcx, y: wallHeight * 0.5 + roomH, z: rcz });
                 }
 
                 // Register interactive nodes for the 5 gameplay features
@@ -1034,47 +1116,95 @@
                 this.levelInteractables.barricades.push({ x: x0 + ts * 0.85, z: z1 - ts * 0.45, hp: 3 });
 
                 // Populate 32+ architectural & prop details per room
-                buttressTransforms.push({ x: x0 + 4, y: wallHeight * 0.45, z: rcz });
-                buttressTransforms.push({ x: x1 - 4, y: wallHeight * 0.45, z: rcz });
-                corniceTransforms.push({ x: rcx, y: wallHeight - 3, z: z0 + 3, w: room.w * ts * 0.9 });
-                floorTrimTransforms.push({ x: rcx, y: 0.6, z: z0 + 6, w: room.w * ts * 0.85 });
-                archLintelTransforms.push({ x: rcx, y: 42, z: z0 + 3 });
-                archJambTransforms.push({ x: rcx - 18, y: 21, z: z0 + 3 });
-                archJambTransforms.push({ x: rcx + 18, y: 21, z: z0 + 3 });
-                portcullisTransforms.push({ x: rcx - 10, y: 34, z: z0 + 3 });
-                portcullisTransforms.push({ x: rcx, y: 34, z: z0 + 3 });
-                portcullisTransforms.push({ x: rcx + 10, y: 34, z: z0 + 3 });
-                ruinedPillarTransforms.push({ x: x0 + ts * 0.4, y: 11, z: z1 - ts * 0.4 });
-                rubbleTransforms.push({ x: x0 + ts * 0.55, y: 2.5, z: z1 - ts * 0.35, ry: 0.5 });
-                rubbleTransforms.push({ x: x0 + ts * 0.3, y: 2, z: z1 - ts * 0.55, ry: 1.2 });
-                chainTransforms.push({ x: rcx - 28, y: wallHeight - 24, z: rcz });
-                lanternCageTransforms.push({ x: rcx - 28, y: wallHeight - 44, z: rcz });
-                lanternCoreTransforms.push({ x: rcx - 28, y: wallHeight - 44, z: rcz });
-                scaffoldPlankTransforms.push({ x: x0 + 18, y: 24, z: rcz + 24 });
-                scaffoldPostTransforms.push({ x: x0 + 10, y: 12, z: rcz + 12 });
-                scaffoldPostTransforms.push({ x: x0 + 26, y: 12, z: rcz + 36 });
-                stakeTransforms.push({ x: x0 + ts * 0.72, y: 8, z: z1 - ts * 0.45 });
-                stakeTransforms.push({ x: x0 + ts * 0.98, y: 8, z: z1 - ts * 0.45 });
-                barrelPropTransforms.push({ x: x1 - ts * 0.4, y: 6.5, z: z0 + ts * 0.85 });
-                barrelHoopTransforms.push({ x: x1 - ts * 0.4, y: 9.5, z: z0 + ts * 0.85 });
-                cratePropTransforms.push({ x: x1 - ts * 0.6, y: 6, z: z0 + ts * 0.9 });
-                awningTransforms.push({ x: x1 - ts * 0.5, y: 28, z: z0 + ts * 0.6 });
-                if (room.w >= 6) {
-                    statuePlinthTransforms.push({ x: rcx + 42, y: 6, z: rcz - 36 });
-                    statueTorsoTransforms.push({ x: rcx + 42, y: 19, z: rcz - 36 });
-                    statueHeadTransforms.push({ x: rcx + 42, y: 29, z: rcz - 36 });
+                buttressTransforms.push({ x: x0 + 4, y: wallHeight * 0.45 + roomH, z: rcz });
+                buttressTransforms.push({ x: x1 - 4, y: wallHeight * 0.45 + roomH, z: rcz });
+                corniceTransforms.push({ x: rcx, y: wallHeight - 3 + roomH, z: z0 + 3, w: room.w * ts * 0.9 });
+                floorTrimTransforms.push({ x: rcx, y: 0.6 + roomH, z: z0 + 6, w: room.w * ts * 0.85 });
+                archLintelTransforms.push({ x: rcx, y: 42 + roomH, z: z0 + 3 });
+                archJambTransforms.push({ x: rcx - 18, y: 21 + roomH, z: z0 + 3 });
+                archJambTransforms.push({ x: rcx + 18, y: 21 + roomH, z: z0 + 3 });
+                portcullisTransforms.push({ x: rcx - 10, y: 34 + roomH, z: z0 + 3 });
+                portcullisTransforms.push({ x: rcx, y: 34 + roomH, z: z0 + 3 });
+                portcullisTransforms.push({ x: rcx + 10, y: 34 + roomH, z: z0 + 3 });
+                // Grand hall showpiece: twin colonnade down the long axis,
+                // hanging lantern chandeliers, braziers flanking the aisle,
+                // and a glowing floor medallion at the crossing.
+                if (room.epic === 'grandhall') {
+                    const alongX = room.w >= room.h;
+                    const halfFree = (alongX ? (x1 - x0) : (z1 - z0)) / 2 - ts * 1.2;
+                    const colOff = 52;
+                    for (let step = -halfFree; step <= halfFree + 1; step += 96) {
+                        const cxp = alongX ? rcx + step : rcx;
+                        const czp = alongX ? rcz : rcz + step;
+                        if (alongX && (cxp < x0 + ts || cxp > x1 - ts)) continue;
+                        if (!alongX && (czp < z0 + ts || czp > z1 - ts)) continue;
+                        // Columns are solid DungeonProp pillars spawned with the
+                        // room props (they collide); only hanging dressing here.
+                        chainTransforms.push({ x: cxp, y: wallHeight - 14 + roomH, z: czp });
+                        lanternCageTransforms.push({ x: cxp, y: wallHeight - 34 + roomH, z: czp });
+                        lanternCoreTransforms.push({ x: cxp, y: wallHeight - 34 + roomH, z: czp });
+                    }
+                    sigilTransforms.push({ x: rcx, y: 0.45 + roomH, z: rcz });
+                    // Runner carpet: a chain of trim slabs down the aisle.
+                    {
+                        const aisleLen = (alongX ? x1 - x0 : z1 - z0) - ts * 2.4;
+                        const segs = Math.max(1, Math.floor(aisleLen / 7));
+                        for (let sgi = 0; sgi < segs; sgi++) {
+                            const off = -aisleLen / 2 + (sgi + 0.5) * (aisleLen / segs);
+                            floorTrimTransforms.push({
+                                x: alongX ? rcx + off : rcx,
+                                y: 0.7 + roomH,
+                                z: alongX ? rcz : rcz + off,
+                                w: alongX ? aisleLen / segs + 1 : 26,
+                            });
+                        }
+                    }
+                    for (const s of [-1, 1]) {
+                        const bx = alongX ? rcx + s * halfFree * 0.7 : rcx + s * colOff;
+                        const bz = alongX ? rcz + s * colOff : rcz + s * halfFree * 0.7;
+                        brazierTransforms.push({ x: bx, y: 6 + roomH, z: bz });
+                        flameTransforms.push({ x: bx, y: 13.5 + roomH, z: bz });
+                    }
                 }
-                gargoyleTransforms.push({ x: rcx - 22, y: 46, z: z0 + 6 });
-                gargoyleEyeTransforms.push({ x: rcx - 22, y: 47, z: z0 + 9 });
-                alcoveTransforms.push({ x: x1 - 2, y: 20, z: rcz });
-                skullPileTransforms.push({ x: x0 + ts * 0.35, y: 2.2, z: z0 + ts * 0.35 });
-                crystalShardTransforms.push({ x: plantX + 10, y: 5, z: plantZ - 6, ry: 0.4 });
-                grateTransforms.push({ x: rcx, y: 0.25, z: rcz + 26 });
-                mossPatchTransforms.push({ x: x0 + ts * 0.5, y: 0.2, z: z0 + ts * 0.5 });
-                fungusTransforms.push({ x: x0 + ts * 0.45, y: 1.8, z: z0 + ts * 0.6 });
-                rackTransforms.push({ x: x0 + 3, y: 16, z: rcz - 22 });
-                stepTransforms.push({ x: rcx, y: 1.5, z: z0 + 10 });
-                obeliskTransforms.push({ x: x1 - ts * 0.35, y: 16, z: z1 - ts * 0.35 });
+                ruinedPillarTransforms.push({ x: x0 + ts * 0.4, y: 11 + roomH, z: z1 - ts * 0.4 });
+                rubbleTransforms.push({ x: x0 + ts * 0.55, y: 2.5 + roomH, z: z1 - ts * 0.35, ry: 0.5 });
+                rubbleTransforms.push({ x: x0 + ts * 0.3, y: 2 + roomH, z: z1 - ts * 0.55, ry: 1.2 });
+                chainTransforms.push({ x: rcx - 28, y: wallHeight - 24 + roomH, z: rcz });
+                lanternCageTransforms.push({ x: rcx - 28, y: wallHeight - 44 + roomH, z: rcz });
+                lanternCoreTransforms.push({ x: rcx - 28, y: wallHeight - 44 + roomH, z: rcz });
+                scaffoldPlankTransforms.push({ x: x0 + 18, y: 24 + roomH, z: rcz + 24 });
+                scaffoldPostTransforms.push({ x: x0 + 10, y: 12 + roomH, z: rcz + 12 });
+                scaffoldPostTransforms.push({ x: x0 + 26, y: 12 + roomH, z: rcz + 36 });
+                stakeTransforms.push({ x: x0 + ts * 0.72, y: 8 + roomH, z: z1 - ts * 0.45 });
+                stakeTransforms.push({ x: x0 + ts * 0.98, y: 8 + roomH, z: z1 - ts * 0.45 });
+                barrelPropTransforms.push({ x: x1 - ts * 0.4, y: 6.5 + roomH, z: z0 + ts * 0.85 });
+                barrelHoopTransforms.push({ x: x1 - ts * 0.4, y: 9.5 + roomH, z: z0 + ts * 0.85 });
+                cratePropTransforms.push({ x: x1 - ts * 0.6, y: 6 + roomH, z: z0 + ts * 0.9 });
+                awningTransforms.push({ x: x1 - ts * 0.5, y: 28 + roomH, z: z0 + ts * 0.6 });
+                if (room.w >= 6) {
+                    statuePlinthTransforms.push({ x: rcx + 42, y: 6 + roomH, z: rcz - 36 });
+                    statueTorsoTransforms.push({ x: rcx + 42, y: 19 + roomH, z: rcz - 36 });
+                    statueHeadTransforms.push({ x: rcx + 42, y: 29 + roomH, z: rcz - 36 });
+                }
+                gargoyleTransforms.push({ x: rcx - 22, y: 46 + roomH, z: z0 + 6 });
+                gargoyleEyeTransforms.push({ x: rcx - 22, y: 47 + roomH, z: z0 + 9 });
+                alcoveTransforms.push({ x: x1 - 2, y: 20 + roomH, z: rcz });
+                skullPileTransforms.push({ x: x0 + ts * 0.35, y: 2.2 + roomH, z: z0 + ts * 0.35 });
+                crystalShardTransforms.push({ x: plantX + 10, y: 5 + roomH, z: plantZ - 6, ry: 0.4 });
+                grateTransforms.push({ x: rcx, y: 0.25 + roomH, z: rcz + 26 });
+                mossPatchTransforms.push({ x: x0 + ts * 0.5, y: 0.2 + roomH, z: z0 + ts * 0.5 });
+                fungusTransforms.push({ x: x0 + ts * 0.45, y: 1.8 + roomH, z: z0 + ts * 0.6 });
+                rackTransforms.push({ x: x0 + 3, y: 16 + roomH, z: rcz - 22 });
+                stepTransforms.push({ x: rcx, y: 1.5 + roomH, z: z0 + 10 });
+                obeliskTransforms.push({ x: x1 - ts * 0.35, y: 16 + roomH, z: z1 - ts * 0.35 });
+                // Static garnish placement (no interactables, no gameplay).
+                sconceTransforms.push({ x: rcx - ts * 1.2, y: 30 + roomH, z: z0 + 4 });
+                sconceTransforms.push({ x: rcx + ts * 1.2, y: 30 + roomH, z: z0 + 4 });
+                glowRingTransforms.push({ x: rcx, y: 0.5 + roomH, z: rcz });
+                if (rIdx % 2 === 0) {
+                    stalactiteTransforms.push({ x: rcx - ts * 0.5, y: wallHeight - 10 + roomH, z: rcz - ts * 0.5, s: 1 });
+                    stalactiteTransforms.push({ x: rcx + ts * 0.7, y: wallHeight - 14 + roomH, z: rcz + ts * 0.4, s: 0.7 });
+                }
             }
 
             const addInstanced = (geo, mat, items, setupFn) => {
@@ -1209,6 +1339,16 @@
             // 32+ additional architectural & prop instanced meshes
             const boneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.85 });
             const crystalMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.4, roughness: 0.2 });
+            // Emissive pulse registry: the tick animates these (gated off potato).
+            try {
+                this._pulseMats = [
+                    { m: runeGlowMat, base: 1.35, amp: 0.35, speed: 2.1, phase: 0.0 },
+                    { m: basinMat, base: 1.1, amp: 0.25, speed: 1.6, phase: 1.3 },
+                    { m: plantPodMat, base: 1.2, amp: 0.30, speed: 2.6, phase: 2.1 },
+                    { m: emberMat, base: 1.8, amp: 0.55, speed: 5.2, phase: 0.7 },
+                    { m: crystalMat, base: 1.4, amp: 0.35, speed: 1.9, phase: 3.4 }
+                ];
+            } catch (_) { this._pulseMats = []; }
             const clothMat = new THREE.MeshStandardMaterial({ color: 0x4b3621, roughness: 0.92, side: THREE.DoubleSide });
             const setPos = (d, item, rx = 0, ry = 0, rz = 0) => {
                 d.position.set(item.x, item.y, item.z);
@@ -1247,20 +1387,52 @@
             addInstanced(new THREE.BoxGeometry(4, 18, 14), ironMat, rackTransforms, (d, i) => setPos(d, i));
             addInstanced(new THREE.BoxGeometry(36, 3, 10), stoneMat, stepTransforms, (d, i) => setPos(d, i));
             addInstanced(new THREE.CylinderGeometry(2.5, 5, 32, 4), stoneMat, obeliskTransforms, (d, i) => setPos(d, i));
+            // Visual-only garnish renders: sconce plates in iron, floor glow
+            // rings tinted by the area accent, stalactites in wall stone.
+            addInstanced(new THREE.BoxGeometry(6, 12, 2), ironMat, sconceTransforms, (d, i) => setPos(d, i));
+            let glowRingMat = null;
+            try {
+                const atmG = this.dungeon && this.dungeon.atmosphere;
+                const glowHex = (atmG && atmG.glowColor !== undefined) ? atmG.glowColor : 0x67e8f9;
+                glowRingMat = new THREE.MeshStandardMaterial({
+                    color: glowHex, emissive: glowHex, emissiveIntensity: 0.8,
+                    roughness: 0.4, transparent: true, opacity: 0.85
+                });
+            } catch (_) {
+                glowRingMat = new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x67e8f9, emissiveIntensity: 0.8, roughness: 0.4 });
+            }
+            addInstanced(new THREE.TorusGeometry(26, 1.2, 6, 28), glowRingMat, glowRingTransforms, (d, i) => setPos(d, i, -Math.PI / 2));
+            try {
+                if (Array.isArray(this._pulseMats) && glowRingMat) {
+                    this._pulseMats.push({ m: glowRingMat, base: 0.8, amp: 0.25, speed: 1.4, phase: 0.9 });
+                }
+            } catch (_) { /* ring pulse is garnish */ }
+            addInstanced(new THREE.ConeGeometry(5, 22, 6), stoneMat, stalactiteTransforms, (d, i) => {
+                d.position.set(i.x, i.y, i.z);
+                d.rotation.set(Math.PI, 0, 0);
+                d.scale.set(i.s || 1, i.s || 1, i.s || 1);
+            });
 
             // Place shared 3D models from /models/ (window.GGG_MODEL_CATALOG) in rooms
             const catalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
-            const propEntries = catalog.filter(m => m && typeof m.build === 'function' && (m.category === 'prop' || m.category === 'props' || !m.category));
+            const propEntries = catalog.filter(m => m && typeof m.build === 'function' &&
+                m.id !== 'gg-prop-safespace-portal' && ['prop', 'props'].includes(String(m.category).toLowerCase()));
             if (propEntries.length) {
                 rooms.forEach((room, idx) => {
-                    const entry = propEntries[idx % propEntries.length];
+                    const entry = window.LevelDecor?.roomProp(propEntries, room, this.dungeon.theme, idx)
+                        || propEntries[idx % propEntries.length];
                     try {
                         const mesh = entry.build(THREE);
                         if (mesh) {
-                            mesh.position.set(room.x * ts + 28, 0, room.y * ts + 28);
+                            mesh.position.set((room.x + 1.5) * ts, (room.level || 0) * decorStepH, (room.y + 1.5) * ts);
                             mesh.scale.setScalar(12);
                             this.scene.add(mesh);
                             this.mapMeshes.push(mesh);
+                            if (typeof mesh.userData.animate === 'function') {
+                                const animations = mesh.userData.animations || [];
+                                const animation = animations.find(name => name === 'closed' || name === 'sealed') || animations[0];
+                                this.animatedRoomProps.push({ model: mesh, animation });
+                            }
                         }
                     } catch (_) {}
                 });
@@ -1368,8 +1540,17 @@
                     if (this.scene.fog) { this.scene.fog.color.setHex(atm.fogColor); this.scene.fog.density = atm.fogDensity; }
                     this.scene.background = new THREE.Color(atm.fogColor);
                     if (this.ambientLight) this.ambientLight.color.setHex(atm.ambientColor);
+                    // Per-area accent wash: rim light leans halfway toward
+                    // the theme accent so silhouettes pick up area color.
+                    try {
+                        if (this.rimLight && atm.accentColor !== undefined) {
+                            this.rimLight.color.setHex(0x88bbee).lerp(new THREE.Color(atm.accentColor), 0.45);
+                        }
+                    } catch (_) { /* rim tint is garnish */ }
                 }
             } catch (_) {}
+            // Depth grade: deeper layers run denser, blood-violet fog over the theme base.
+            try { this.applyDepthFogGrade(); } catch (_) { /* theme fog stands */ }
 
             // Spawn player in spawn room
             this.player.x = this.dungeon.spawnRoom.cx * 48 + 24;
@@ -1379,20 +1560,29 @@
             this.player.yElevation = 0;
             this.player.platVy = 0;
             this.player.grounded = true;
+            // Terraced-floor spawn height: mirrors 3dA (groundHeightAt when the
+            // generator provides heights/stepH, else 0). Guarded: 3dB physics
+            // exposes ceilingAt/arena helpers but may not define groundHeightAt.
+            try {
+                const PC = window.GraveGainPhysicsController;
+                const gy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, this.player.x, this.player.y) : 0;
+                this.player.gy = gy || 0;
+                this.player.yElevation = this.player.gy;
+            } catch (_) { this.player.gy = 0; }
             this.companion?.place(this);
 
             const wallHeight = this.dungeon.arena?.ceiling || this.dungeon.ceiling;
             const wallGeo = new THREE.BoxGeometry(48, wallHeight, 48);
-            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.72, metalness: 0.14 });
+            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.64, metalness: 0.22 });
 
             const floorGeo = new THREE.PlaneGeometry(48, 48);
-            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.74, metalness: 0.12 });
+            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.58, metalness: 0.28 });
 
             const ceilGeo = new THREE.PlaneGeometry(48, 48);
             const ceilMat = new THREE.MeshStandardMaterial({ map: this.textures.ceiling, roughness: 0.85, metalness: 0.08 });
 
-            const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.75, roughness: 0.1 });
-            const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.7, roughness: 0.2 });
+            const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.55, transparent: true, opacity: 0.75, roughness: 0.12, metalness: 0.35 });
+            const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, emissive: 0x16a34a, emissiveIntensity: 0.5, transparent: true, opacity: 0.7, roughness: 0.22, metalness: 0.2 });
 
             // Per-theme floor/wall tint (multiplied over the base stone maps).
             try {
@@ -1434,9 +1624,9 @@
                 const code = parseInt(codeStr, 10);
                 const entry = hazardLegend[code] || { color: 0xffffff };
                 const hMat = new THREE.MeshStandardMaterial({
-                    color: entry.color, roughness: 0.4,
+                    color: entry.color, roughness: 0.32, metalness: 0.3,
                     emissive: entry.emissive ? entry.color : 0x000000,
-                    emissiveIntensity: entry.emissive ? 0.7 : 0,
+                    emissiveIntensity: entry.emissive ? 0.9 : 0,
                     transparent: true, opacity: 0.85
                 });
                 const inst = new THREE.InstancedMesh(floorGeo, hMat, hazardCodes[code]);
@@ -1448,45 +1638,111 @@
             });
 
             const dummy = new THREE.Object3D();
+            // Terraced floors plus vaulted ceilings. Walls grow to the highest
+            // neighboring vault so nave crowns and corridor ribs stay sealed.
+            const stepH = this.dungeon.stepH || 24;
+            const gs = this.dungeon.gridSize;
+            const tileH = (x, y) => {
+                if (x < 0 || y < 0 || x >= gs || y >= gs) return 0;
+                return (this.dungeon.heights ? (this.dungeon.heights[y * gs + x] || 0) : 0) * stepH;
+            };
+            const tileCeil = (x, y) => this.physics.ceilingAt(this.dungeon, x * 48 + 24, y * 48 + 24);
+            const wallBaseAt = (x, y) => {
+                let lo = Infinity, hiCeil = -Infinity;
+                const nb = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+                for (const [dx, dy] of nb) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                    if (this.dungeon.grid[nx][ny] === 1) continue;
+                    const h = tileH(nx, ny);
+                    const c = tileCeil(nx, ny);
+                    if (h < lo) lo = h;
+                    if (c > hiCeil) hiCeil = c;
+                }
+                if (lo === Infinity) { lo = 0; hiCeil = wallHeight; }
+                return { base: lo - 4, top: Math.max(lo + wallHeight, hiCeil) + 4 };
+            };
+            const riserGeo = new THREE.BoxGeometry(48, 1, 4);
+            const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
+            const riserInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, openCount * 4) : null;
+            const soffitInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, wallMat, openCount * 4) : null;
+            if (riserInst) { riserInst.frustumCulled = false; riserInst.count = 0; }
+            if (soffitInst) { soffitInst.frustumCulled = false; soffitInst.count = 0; }
+            let rii = 0, sii = 0;
+            const faceDirs = [[1, 0, Math.PI / 2], [-1, 0, Math.PI / 2], [0, 1, 0], [0, -1, 0]];
             let wi = 0, oi = 0, wai = 0, poi = 0;
             for (let x = 0; x < this.dungeon.gridSize; x++) {
                 for (let y = 0; y < this.dungeon.gridSize; y++) {
                     const tile = this.dungeon.grid[x][y];
                     const tx = x * 48 + 24;
                     const ty = y * 48 + 24;
+                    const gh = tileH(x, y);
 
                     if (tile === 1) {
-                        dummy.position.set(tx, wallHeight / 2, ty);
+                        const span = wallBaseAt(x, y);
+                        dummy.position.set(tx, span.base + (span.top - span.base) / 2, ty);
                         dummy.rotation.set(0, 0, 0);
+                        dummy.scale.set(1, (span.top - span.base) / wallHeight, 1);
                         dummy.updateMatrix();
+                        dummy.scale.set(1, 1, 1);
                         wallInst.setMatrixAt(wi++, dummy.matrix);
                     } else {
                         // Floor
-                        dummy.position.set(tx, 0, ty);
+                        dummy.position.set(tx, gh, ty);
                         dummy.rotation.set(-Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
                         floorInst.setMatrixAt(oi, dummy.matrix);
 
-                        // Ceiling
-                        dummy.position.set(tx, this.physics.ceilingAt(this.dungeon, tx, ty), ty);
+                        // Vaulted ceiling (absolute world height, already includes the terrace).
+                        const ch = tileCeil(x, y);
+                        dummy.position.set(tx, ch, ty);
                         dummy.rotation.set(Math.PI / 2, 0, 0);
+                        dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
                         ceilInst.setMatrixAt(oi++, dummy.matrix);
 
+                        for (let rd = 0; rd < faceDirs.length; rd++) {
+                            const nx = x + faceDirs[rd][0];
+                            const ny = y + faceDirs[rd][1];
+                            if (nx < 0 || ny < 0 || nx >= gs || ny >= gs) continue;
+                            if (this.dungeon.grid[nx][ny] === 1) continue;
+                            const nh = tileH(nx, ny);
+                            if (riserInst && nh > gh && rii < openCount * 4) {
+                                const dh = nh - gh;
+                                dummy.position.set(tx + faceDirs[rd][0] * 22.5, gh + dh / 2, ty + faceDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, faceDirs[rd][2], 0);
+                                dummy.scale.set(1, dh + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                riserInst.setMatrixAt(rii++, dummy.matrix);
+                            }
+                            const nCeil = tileCeil(nx, ny);
+                            if (soffitInst && nCeil > ch && sii < openCount * 4) {
+                                const dCeil = nCeil - ch;
+                                dummy.position.set(tx + faceDirs[rd][0] * 22.5, ch + dCeil / 2, ty + faceDirs[rd][1] * 22.5);
+                                dummy.rotation.set(0, faceDirs[rd][2], 0);
+                                dummy.scale.set(1, dCeil + 2, 1);
+                                dummy.updateMatrix();
+                                dummy.scale.set(1, 1, 1);
+                                soffitInst.setMatrixAt(sii++, dummy.matrix);
+                            }
+                        }
+
                         if (tile === 2) {
-                            dummy.position.set(tx, 0.4, ty);
+                            dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
                             dummy.updateMatrix();
                             waterInst.setMatrixAt(wai++, dummy.matrix);
                         } else if (tile === 3) {
-                            dummy.position.set(tx, 0.4, ty);
+                            dummy.position.set(tx, gh + 0.4, ty);
                             dummy.rotation.set(-Math.PI / 2, 0, 0);
                             dummy.updateMatrix();
                             poisonInst.setMatrixAt(poi++, dummy.matrix);
                         } else if (tile >= 4) {
                             for (let hi = 0; hi < hazardInsts.length; hi++) {
                                 if (hazardInsts[hi].code === tile) {
-                                    dummy.position.set(tx, 0.4, ty);
+                                    dummy.position.set(tx, gh + 0.4, ty);
                                     dummy.rotation.set(-Math.PI / 2, 0, 0);
                                     dummy.updateMatrix();
                                     hazardInsts[hi].inst.setMatrixAt(hazardInsts[hi].i++, dummy.matrix);
@@ -1497,8 +1753,17 @@
                     }
                 }
             }
-            [wallInst, floorInst, ceilInst, waterInst, poisonInst].forEach(inst => {
+            if (riserInst) {
+                riserInst.count = rii;
+                riserInst.instanceMatrix.needsUpdate = true;
+            }
+            if (soffitInst) {
+                soffitInst.count = sii;
+                soffitInst.instanceMatrix.needsUpdate = true;
+            }
+            [wallInst, floorInst, ceilInst, waterInst, poisonInst, riserInst, soffitInst].forEach(inst => {
                 if (!inst) return;
+                inst.userData.babylonStaticTiles = !inst.material.transparent;
                 inst.instanceMatrix.needsUpdate = true;
                 this.scene.add(inst);
                 this.mapMeshes.push(inst);
@@ -1508,6 +1773,32 @@
                 this.scene.add(h.inst);
                 this.mapMeshes.push(h.inst);
             });
+
+            // Bring the shared GraveGain temple flora, runework, rubble,
+            // room silhouettes, and ambient motes into 3dB as well.
+            if (window.LevelDecor?.build) {
+                const decorStart = this.mapMeshes.length;
+                try {
+                    window.LevelDecor.build({
+                        scene: this.scene,
+                        dungeon: this.dungeon,
+                        mapMeshes: this.mapMeshes,
+                        gfxPreset: this.gfxPreset,
+                        lightBudget: Math.max(2, Math.floor(((this.gfxPreset?.lightCount) || 8) * 0.45))
+                    });
+                    const heights = this.dungeon.heights;
+                    const size = this.dungeon.gridSize;
+                    const step = this.dungeon.stepH || 24;
+                    for (const mesh of this.mapMeshes.slice(decorStart)) {
+                        if (!mesh?.position || mesh.userData?.lifted || mesh.isInstancedMesh || mesh.isGridHelper || mesh.isLineSegments) continue;
+                        const tx = Math.floor(mesh.position.x / 48), ty = Math.floor(mesh.position.z / 48);
+                        if (heights && tx >= 0 && ty >= 0 && tx < size && ty < size) {
+                            const elevation = (heights[ty * size + tx] || 0) * step;
+                            if (elevation) mesh.position.y += elevation;
+                        }
+                    }
+                } catch (_) { /* optional scenery must not prevent floor generation */ }
+            }
 
             if (this.dungeon.arena) {
                 const colors = [0x678d9a, 0xbd8a54, 0x8b6f9e];
@@ -1582,26 +1873,111 @@
             const diffScale = (1.0 + (Math.min(this.floorIndex, 30) * 0.18)) * this.getMissionScaleMult();
             const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
             this.buildCastleDecorations(wallHeight);
+            // Emissive pulse: theme hazard overlays (lava/crystal/sparkite)
+            // breathe with the rune/basin/ember registry. Appended AFTER
+            // buildCastleDecorations, which rebuilds the base registry.
+            try {
+                hazardInsts.forEach((h, hi) => {
+                    const mat = h && h.inst && h.inst.material;
+                    if (mat && mat.emissive && mat.emissiveIntensity > 0) {
+                        this._pulseMats.push({ m: mat, base: mat.emissiveIntensity || 0.9, amp: 0.28, speed: 2.4 + hi * 0.5, phase: hi * 1.7 });
+                    }
+                });
+            } catch (_) { /* hazard pulse is garnish */ }
 
+            const spawnStepH = this.dungeon.stepH || 24;
             this.dungeon.rooms.forEach((room, roomIdx) => {
                 // Spawn torch on room wall. PointLights are capped by the
                 // graphics preset (lightCount); every room still gets its
                 // flame sprite so potato keeps the look without the cost.
                 const torchX = room.cx * 48 + 24;
                 const torchZ = room.y * 48 + 4;
+                // Torches ride the room's height level (mirrors 3dA).
+                const torchY = 36 + (room.level || 0) * spawnStepH;
                 const lightBudget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
                 let torchLight = null;
+                // Per-torch hue variance: each flame picks its own ember tone.
+                const huePalette = [0xff9922, 0xffaa33, 0xff8822, 0xffb347, 0xff7b1a];
+                const torchHue = huePalette[(Math.random() * huePalette.length) | 0];
                 if (roomIdx < lightBudget) {
-                    torchLight = new THREE.PointLight(0xff9922, 1.8, 120, 1.6);
-                    torchLight.position.set(torchX, 36, torchZ + 12);
+                    torchLight = new THREE.PointLight(torchHue, 1.8, 120, 1.6);
+                    torchLight.position.set(torchX, torchY, torchZ + 12);
                     this.scene.add(torchLight);
                 }
 
                 const torchSprite = ProceduralTextures.createTorchFlameSprite();
-                torchSprite.position.set(torchX, 36, torchZ + 12);
+                torchSprite.position.set(torchX, torchY, torchZ + 12);
+                try { torchSprite.material.color.setHex(torchHue); } catch (_) {}
                 this.scene.add(torchSprite);
 
-                this.torches.push({ light: torchLight, sprite: torchSprite, baseIntensity: 1.8, seed: Math.random() * 10 });
+                // Additive translucent glow cone under the flame: mesh-only,
+                // no extra lights. Shared geometry/material; gated off
+                // potato/low where every draw call counts.
+                let glowCone = null;
+                try {
+                    const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                    if (torchLight && presetName !== 'potato' && presetName !== 'low') {
+                        if (!this._glowConeGeo) {
+                            this._glowConeGeo = new THREE.ConeGeometry(26, 64, 10, 1, true);
+                        }
+                        if (!this._glowConeMat) {
+                            this._glowConeMat = new THREE.MeshBasicMaterial({
+                                color: 0xff9a3c, transparent: true, opacity: 0.07,
+                                depthWrite: false, blending: THREE.AdditiveBlending,
+                                side: THREE.DoubleSide
+                            });
+                        }
+                        glowCone = new THREE.Mesh(this._glowConeGeo, this._glowConeMat);
+                        glowCone.position.set(torchX, torchY - 34, torchZ + 12);
+                        this.scene.add(glowCone);
+                        this.mapMeshes.push(glowCone);
+                    }
+                } catch (_) { glowCone = null; }
+
+                this.torches.push({ light: torchLight, sprite: torchSprite, cone: glowCone, baseIntensity: 1.8, seed: Math.random() * 10, hue: torchHue, _flick: 0 });
+
+                // Per-area accent light: one cool theme-tinted fill per large
+                // room so areas read differently at a glance. Mesh-only
+                // sprites/cones carry potato/low; real lights stay budgeted.
+                try {
+                    const presetName2 = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                    const atm2 = this.dungeon && this.dungeon.atmosphere;
+                    if (presetName2 !== 'potato' && presetName2 !== 'low' && atm2 && room.w >= 8 && room.h >= 8) {
+                        const budget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;
+                        if (this._accentLights.length < Math.max(2, Math.floor(budget / 2))) {
+                            const accent = new THREE.PointLight(atm2.accentColor !== undefined ? atm2.accentColor : 0x88bbee, 1.1, 190, 1.7);
+                            accent.position.set(rcx0(room), 52 + (room.level || 0) * spawnStepH, rcz0(room));
+                            this.scene.add(accent);
+                            this._accentLights.push(accent);
+                        }
+                    }
+                } catch (_) { /* accent light is garnish */ }
+                function rcx0(rm) { return (rm.x + rm.w / 2) * 48 + 24; }
+                function rcz0(rm) { return (rm.y + rm.h / 2) * 48 + 24; }
+
+                // Light pool: additive floor decal under the torch flame.
+                // Mesh-only, shared geometry, one cached material per theme
+                // glow color. Gated off potato/low where decals cost.
+                try {
+                    const presetName3 = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                    const atm3 = this.dungeon && this.dungeon.atmosphere;
+                    if (presetName3 !== 'potato' && presetName3 !== 'low' && atm3) {
+                        if (!this._lightPoolGeo) this._lightPoolGeo = new THREE.CircleGeometry(30, 20);
+                        const glowHex = atm3.glowColor !== undefined ? atm3.glowColor : 0xff9a3c;
+                        if (!this._lightPoolMats[glowHex]) {
+                            this._lightPoolMats[glowHex] = new THREE.MeshBasicMaterial({
+                                color: glowHex, transparent: true, opacity: 0.10,
+                                depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+                            });
+                        }
+                        const pool = new THREE.Mesh(this._lightPoolGeo, this._lightPoolMats[glowHex]);
+                        pool.rotation.x = -Math.PI / 2;
+                        pool.position.set(torchX, torchY - 34 + 0.5, torchZ + 12);
+                        this.scene.add(pool);
+                        this.mapMeshes.push(pool);
+                        this._lightPools.push({ mesh: pool, base: 0.10, seed: Math.random() * 10 });
+                    }
+                } catch (_) { /* pool decal is garnish */ }
 
                 if (room.type === 'spawn' || room.type === 'safespace') return;
 
@@ -1654,6 +2030,14 @@
                             damageMultiplier: difficulty.damageMultiplier
                         }, room.cx * 48 + 24, room.cy * 48 + 24, diffScale);
                     }
+                    // Boss spawns on the room's floor height (mirrors 3dA gy init).
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        const bgy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, boss.x, boss.y) : ((room.level || 0) * spawnStepH);
+                        boss.gy = bgy || 0;
+                        if (!boss.elevation) boss.yElevation = boss.gy;
+                        if (boss.group3d) boss.group3d.position.y = boss.yElevation || boss.gy || 0;
+                    } catch (_) { /* spawn height is best-effort */ }
                     this.scene.add(boss.group3d);
                     this.enemies.push(boss);
                     this.activeBoss = boss;
@@ -1696,19 +2080,51 @@
                     return;
                 }
 
-                // Spawn props
+                // Spawn props: dressing sits on the room's floor height
+                // (mirrors 3dA prop.group3d.position.y = level * stepH).
+                const propBaseY = (room.level || 0) * spawnStepH;
                 if (Math.random() < 0.6) {
                     const px = (room.x + 1) * 48 + 24;
                     const pz = (room.y + 1) * 48 + 24;
                     const prop = new DungeonProp(px, pz, 'crate');
+                    prop.group3d.position.y = propBaseY;
                     this.scene.add(prop.group3d);
                     this.props.push(prop);
+                }
+
+                // Grand-hall colonnade: solid pillar props down both sides
+                // of the long axis (they collide, so runs route around the
+                // columns instead of clipping through them).
+                if (room.epic === 'grandhall') {
+                    const gx0 = room.x * 48;
+                    const gx1 = (room.x + room.w) * 48;
+                    const gz0 = room.y * 48;
+                    const gz1 = (room.y + room.h) * 48;
+                    const alongX = room.w >= room.h;
+                    const span = (alongX ? gx1 - gx0 : gz1 - gz0) / 2 - 48 * 1.2;
+                    const midx = (gx0 + gx1) / 2;
+                    const midz = (gz0 + gz1) / 2;
+                    for (let step = -span; step <= span + 1; step += 96) {
+                        const cxp = alongX ? midx + step : midx;
+                        const czp = alongX ? midz : midz + step;
+                        if (alongX && (cxp < gx0 + 48 || cxp > gx1 - 48)) continue;
+                        if (!alongX && (czp < gz0 + 48 || czp > gz1 - 48)) continue;
+                        for (const s of [-1, 1]) {
+                            const px = cxp + (alongX ? 0 : 52 * s);
+                            const pz = czp + (alongX ? 52 * s : 0);
+                            const pillar = new DungeonProp(px, pz, 'pillar');
+                            pillar.group3d.position.y = propBaseY;
+                            this.scene.add(pillar.group3d);
+                            this.props.push(pillar);
+                        }
+                    }
                 }
 
                 if (room.type === 'treasury') {
                     const cx = room.cx * 48 + 24;
                     const cz = room.cy * 48 + 24;
                     const chest = new DungeonProp(cx, cz, 'chest');
+                    chest.group3d.position.y = propBaseY;
                     this.scene.add(chest.group3d);
                     this.props.push(chest);
                 }
@@ -1718,13 +2134,12 @@
                 const mobCount = room.type === 'graveyard' ? 4 : 2;
                 const mobPool = (EnemyEntity.mobsForTheme && this.dungeon.theme)
                     ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
-                for (let i = 0; i < mobCount; i++) {
-                    const ex = (room.x + Math.floor(Math.random() * room.w)) * 48 + 24;
-                    const ey = (room.y + Math.floor(Math.random() * room.h)) * 48 + 24;
-
+                const spawnPoints = window.LevelDecor.enemySpawnPoints(this.dungeon, room, mobCount, this.props);
+                const roster = window.LevelDecor.roomEnemyRoster(mobPool, spawnPoints.length);
+                for (const [index, { x: ex, y: ey }] of spawnPoints.entries()) {
                     let eData;
-                    if (mobPool && mobPool.length) {
-                        eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
+                    if (roster[index]) {
+                        eData = { ...roster[index] };
                     } else {
                         const rand = Math.random();
                         eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
@@ -1741,6 +2156,15 @@
                     eData.damageMultiplier = difficulty.damageMultiplier;
 
                     const enemy = new EnemyEntity(eData, ex, ey, diffScale);
+                    // Enemies spawn on the room's floor height (mirrors 3dA
+                    // groundHeightAt gy init; falls back to room level).
+                    try {
+                        const PC = window.GraveGainPhysicsController;
+                        const egy = (PC && PC.groundHeightAt) ? PC.groundHeightAt(this.dungeon, ex, ey) : ((room.level || 0) * spawnStepH);
+                        enemy.gy = egy || 0;
+                        if (!enemy.elevation) enemy.yElevation = enemy.gy;
+                        if (enemy.group3d) enemy.group3d.position.y = enemy.yElevation || enemy.gy || 0;
+                    } catch (_) { /* spawn height is best-effort */ }
                     this.scene.add(enemy.group3d);
                     this.enemies.push(enemy);
                 }
@@ -1791,14 +2215,28 @@
             if (safespace) {
                 const sx = safespace.cx * 48 + 24;
                 const sy = safespace.cy * 48 + 24;
+                // Exit portal floats above the room's floor height (mirrors 3dA).
+                const exitH = (safespace.level || 0) * spawnStepH;
+                const arch = window.LevelDecor?.buildExitPortal(sx, exitH, sy, this.dungeon.rooms[0]);
+                if (arch) {
+                    this.scene.add(arch);
+                    this.mapMeshes.push(arch);
+                }
                 const portal = ProceduralTextures.createEmojiSprite('🌀', 128);
-                portal.position.set(sx, 20, sy);
+                portal.position.set(sx, exitH + (arch ? 62 : 20), sy);
+                this.exitPortal = portal;
+                this.lockedExitMarker = ProceduralTextures.createEmojiSprite('🔒', 128);
+                this.lockedExitMarker.position.copy(portal.position);
+                this.lockedExitMarker.visible = Boolean(this.activeBoss?.hp > 0);
+                portal.visible = !this.lockedExitMarker.visible;
+                this.scene.add(this.lockedExitMarker);
+                this.mapMeshes.push(this.lockedExitMarker);
                 this.scene.add(portal);
                 this.mapMeshes.push(portal);
                 if (safespace.type === 'safespace') {
                     const refuge = ProceduralTextures.createEmojiSprite('✚', 64);
                     refuge.material.color.setHex(0x81f0ae);
-                    refuge.position.set(sx, 44, sy);
+                    refuge.position.set(sx, exitH + (arch ? 84 : 44), sy);
                     this.scene.add(refuge);
                     this.mapMeshes.push(refuge);
                 }
@@ -1850,7 +2288,7 @@
             preview.classList.toggle('solo', chassis === 'none');
             if (chassis === 'dog') {
                 name.textContent = 'Bulwark';
-                role.textContent = 'Heavy cannon dog · high integrity';
+                role.textContent = 'Flaming skull · heavy cannon attacks';
                 stats.textContent = '112 integrity · 23 cannon damage · 1 revive';
             } else if (chassis === 'none') {
                 name.textContent = 'No companion';
@@ -1858,7 +2296,7 @@
                 stats.textContent = 'No ranged support · no emergency revive';
             } else {
                 name.textContent = 'Pounce';
-                role.textContent = 'Agile pulse cat · fast target swaps';
+                role.textContent = 'Crystal moth · fast pulse attacks';
                 stats.textContent = '72 integrity · 7 pulse damage · 1 revive';
             }
         }
@@ -1934,15 +2372,16 @@
         placeStarterCache() {
             const x = this.player.x;
             const z = this.player.y - 42;
-            const marker = new LootItem(x, z, 'weapon');
-            marker.sprite.scale.multiplyScalar(1.55);
+            const options = STARTER_CACHE_CHOICES.map(({ id, role }) => ({
+                weapon: rollWeapon(FPS_WEAPONS.find(weapon => weapon.id === id)),
+                role
+            }));
+            const marker = new LootItem(x, z, 'weapon', 1, options[0]?.weapon || null);
+            if (!marker.weaponModel) marker.sprite.scale.multiplyScalar(1.55);
             this.scene.add(marker.group3d);
             this.starterCache = {
                 marker,
-                options: STARTER_CACHE_CHOICES.map(({ id, role }) => ({
-                    weapon: rollWeapon(FPS_WEAPONS.find(weapon => weapon.id === id)),
-                    role
-                }))
+                options
             };
         }
 
@@ -2177,7 +2616,11 @@
         tryDescend() {
             const room = this.dungeon.rooms.find(candidate => candidate.type === 'safespace' || candidate.type === 'boss');
             const player = this.player;
-            if (!room || player.isDead || Math.abs(player.yElevation) > 14 || this.activeBoss?.hp > 0) return false;
+            if (!room || !player || player.isDead || this.activeBoss?.hp > 0) return false;
+            const physics = window.GraveGainPhysicsController;
+            const floorHeight = physics.inArenaComplex(this.dungeon, player.x, player.y)
+                ? 0 : physics.groundHeightAt(this.dungeon, player.x, player.y);
+            if (Math.abs(player.yElevation - floorHeight) > 14) return false;
             const inside = player.x >= room.x * 48 && player.x < (room.x + room.w) * 48 &&
                 player.y >= room.y * 48 && player.y < (room.y + room.h) * 48;
             if (inside && room.type === 'safespace' && !this.safeRoomUsed) {
@@ -2192,12 +2635,17 @@
                 this.audio.playSfx('loot', 0.85);
             }
             if (Math.hypot(player.x - (room.cx * 48 + 24), player.y - (room.cy * 48 + 24)) >= 45) return false;
+            // Keep descent uninterrupted. Level-up boons stay queued until
+            // the player explicitly opens the Upgrade button.
+            this.doDescend();
+            return true;
+        }
+        doDescend() {
             this.floorIndex++;
             if (this.player) this.player.immortalUsedFloor = false;
             this.buildDungeonLayer();
             this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
             this.audio.playSfx('spell', 1.3);
-            return true;
         }
 
         spawnProjectile(x, y, z, vx, vy, vz, dmg, isPlayer, color, type) {
@@ -2269,6 +2717,7 @@
                 this.weaponGroup.muzzleFlash.material.color.setHex(0xff6b1a);
                 this.weaponGroup.muzzleFlash.scale.set(1.5, 1.5, 2.3);
                 this.weaponGroup.muzzleLight?.color.setHex(0xff6b1a);
+                try { this.flashPooledMuzzle(0xff6b1a); } catch (_) {}
             }
             this.cameraController.applyPunch(0.028, 0);
             this.audio.playSfx('gunshot', 0.62);
@@ -2577,13 +3026,272 @@
             });
         }
 
+        _injectAiSpectatorButton() {
+            if (document.getElementById('btnAiSpectator')) return;
+            const button = document.createElement('button');
+            button.id = 'btnAiSpectator'; button.type = 'button';
+            button.textContent = '🤖 AI Spectator';
+            button.hidden = true;
+            button.setAttribute('aria-pressed', 'false');
+            button.setAttribute('aria-keyshortcuts', 'L');
+            button.title = 'Toggle AI Spectator (L)';
+            button.style.cssText = 'position:fixed;right:16px;bottom:68px;z-index:90;padding:8px 14px;border-radius:8px;border:1px solid rgba(56,189,248,.55);background:rgba(12,10,24,.92);color:#e0f2fe;font:700 .74rem Orbitron,sans-serif;cursor:pointer;';
+            button.addEventListener('click', () => this.toggleAiSpectator());
+            document.body.appendChild(button);
+        }
+
+        toggleAiSpectator(force) {
+            const live = this.player && !this.player.isDead &&
+                !document.getElementById('gameMain')?.classList.contains('hidden');
+            if (force !== false && (!live || this.isPaused || this.controlMode === 'turnbased')) return;
+            this.aiSpectator = typeof force === 'boolean' ? force : !this.aiSpectator;
+            const button = document.getElementById('btnAiSpectator');
+            if (button) {
+                button.textContent = this.aiSpectator ? '🤖 AI ON · Take Over' : '🤖 AI Spectator';
+                button.style.borderColor = this.aiSpectator ? '#22c55e' : 'rgba(56,189,248,.55)';
+                button.setAttribute('aria-pressed', String(this.aiSpectator));
+            }
+            this._aiRoute = null;
+            this._aiThink = 0;
+            this._aiTarget = null;
+            if (live && !this.isPaused) this.combatText?.showBanner(this.aiSpectator ? 'AI PILOT ENGAGED' : 'MANUAL CONTROL');
+        }
+
+        _injectUpgradeButton() {
+            if (document.getElementById('btnRunUpgrade')) return;
+            const button = document.createElement('button');
+            button.id = 'btnRunUpgrade'; button.type = 'button'; button.textContent = '⬆ Upgrade';
+            button.setAttribute('aria-keyshortcuts', 'K');
+            button.title = 'Open upgrades (K)';
+            button.style.cssText = 'position:fixed;right:16px;top:16px;z-index:90;padding:9px 14px;border-radius:8px;border:1px solid #d4af37;background:rgba(12,10,24,.94);color:#fff1b8;font:700 .78rem Orbitron,sans-serif;cursor:pointer;display:none;';
+            button.addEventListener('click', () => this.openRunUpgrade());
+            document.getElementById('gameMain').appendChild(button);
+        }
+
+        updateUpgradeButton() {
+            const button = document.getElementById('btnRunUpgrade');
+            if (!button) return;
+            const pending = this.player?.pendingLevelUps || 0;
+            button.style.display = this.player && !this.player.isDead ? 'block' : 'none';
+            button.disabled = pending <= 0;
+            button.style.opacity = pending > 0 ? '1' : '.58';
+            button.textContent = pending > 0 ? `⬆ Upgrade (${pending}) [K]` : '⬆ Upgrade';
+        }
+
+        openRunUpgrade() {
+            if (!this.player || this.player.isDead || (this.player.pendingLevelUps || 0) <= 0 || this.isPaused ||
+                document.getElementById('gameMain').classList.contains('hidden')) return;
+            this.isPaused = true;
+            exitPointerLockSafely();
+            let overlay = document.getElementById('runUpgradeOverlay');
+            if (!overlay) {
+                overlay = document.createElement('div'); overlay.id = 'runUpgradeOverlay';
+                overlay.style.cssText = 'position:fixed;inset:0;z-index:9997;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(5,3,12,.88);';
+                overlay.innerHTML = '<section style="width:min(920px,96vw);max-height:90vh;overflow:auto;padding:24px;border:1px solid #8a6b2d;border-radius:16px;background:#100c1c;color:#f7ead0"><header style="display:flex;justify-content:space-between;align-items:center;gap:16px"><h2 style="margin:0">Choose an Upgrade</h2><button id="closeRunUpgrade" class="btn-game">Resume</button></header><p id="runUpgradePending"></p><div id="runUpgradeDraft"></div></section>';
+                document.body.appendChild(overlay);
+                overlay.querySelector('#closeRunUpgrade').addEventListener('click', () => {
+                    overlay.style.display = 'none'; this.isPaused = false; requestPointerLockSafely(this.container);
+                });
+            }
+            overlay.querySelector('#runUpgradePending').textContent = `${this.player.pendingLevelUps} upgrade${this.player.pendingLevelUps === 1 ? '' : 's'} ready`;
+            const draft = overlay.querySelector('#runUpgradeDraft'); draft.innerHTML = '';
+            const offers = window.LevelDecor.runUpgradeOffers(this.player, RoguelikePerks);
+            if (!offers.length) {
+                this.player.pendingLevelUps = 0;
+                overlay.style.display = 'none'; this.isPaused = false;
+                this.updateUpgradeButton();
+                requestPointerLockSafely(this.container);
+                return;
+            }
+            this.draftPerkRow(draft, chosen => {
+                if (chosen) {
+                    this.player.pendingLevelUps = Math.max(0, this.player.pendingLevelUps - 1);
+                    this.player.runUpgradeOffers = [];
+                }
+                overlay.style.display = 'none'; this.isPaused = false;
+                this.updateUpgradeButton(); this.updateHUD();
+                requestPointerLockSafely(this.container);
+            }, offers);
+            overlay.style.display = 'flex';
+            window.LevelDecor.focusUpgradeDialog(overlay, overlay.querySelector('#closeRunUpgrade'));
+        }
+
+        _aiWalkable(tx, ty) {
+            const grid = this.dungeon?.grid, size = this.dungeon?.gridSize || grid?.length || 0;
+            if (!grid || tx < 0 || ty < 0 || tx >= size || ty >= size) return false;
+            const cell = grid[tx]?.[ty];
+            return cell !== undefined && cell !== 1 && cell !== 6;
+        }
+
+        _aiFindRoute(targets, avoidHazards = true, avoidProps = true) {
+            const size = this.dungeon?.gridSize || 0;
+            if (!size || !this.player || !targets.length) return [];
+            const sx = Math.floor(this.player.x / 48), sy = Math.floor(this.player.y / 48);
+            if (!this._aiWalkable(sx, sy)) return [];
+            const goalSet = new Set(targets.map(t => `${t.x},${t.y}`));
+            const blocked = new Uint8Array(size * size);
+            if (avoidProps) {
+                for (const prop of this.props || []) {
+                    if (prop.broken) continue;
+                    const z = Number.isFinite(prop.z) ? prop.z : prop.y;
+                    const reach = (prop.radius || 16) + (this.player.radius || 14);
+                    for (let x = Math.max(0, Math.floor((prop.x - reach) / 48));
+                        x <= Math.min(size - 1, Math.floor((prop.x + reach) / 48)); x++) {
+                        for (let y = Math.max(0, Math.floor((z - reach) / 48));
+                            y <= Math.min(size - 1, Math.floor((z + reach) / 48)); y++) {
+                            if (Math.hypot(x * 48 + 24 - prop.x, y * 48 + 24 - z) < reach) {
+                                blocked[y * size + x] = 1;
+                            }
+                        }
+                    }
+                }
+            }
+            const seen = new Uint8Array(size * size), parent = new Int32Array(size * size).fill(-1);
+            const start = sy * size + sx, queue = [start]; seen[start] = 1;
+            const physics = window.GraveGainPhysicsController;
+            const canStep = (fromX, fromY, toX, toY) => {
+                if (blocked[toY * size + toX] || !this._aiWalkable(toX, toY)) return false;
+                const tile = this.dungeon.grid[toX][toY];
+                if (avoidHazards && (tile === 4 || (tile === 3 && this.player.race !== Race.DWARF))) return false;
+                if (!physics || typeof physics.stepReachable !== 'function') return true;
+                const fromWorldX = fromX * 48 + 24, fromWorldY = fromY * 48 + 24;
+                const toWorldX = toX * 48 + 24, toWorldY = toY * 48 + 24;
+                const fromHeight = physics.groundHeightAt
+                    ? physics.groundHeightAt(this.dungeon, fromWorldX, fromWorldY) : undefined;
+                return physics.stepReachable(this.dungeon, fromWorldX, fromWorldY, toWorldX, toWorldY, fromHeight);
+            };
+            let found = -1, head = 0;
+            while (head < queue.length) {
+                const cur = queue[head++], x = cur % size, y = (cur / size) | 0;
+                if (goalSet.has(`${x},${y}`)) { found = cur; break; }
+                for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+                    const nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= size || ny >= size || !canStep(x, y, nx, ny)) continue;
+                    const next = ny * size + nx;
+                    if (seen[next]) continue;
+                    seen[next] = 1; parent[next] = cur; queue.push(next);
+                }
+            }
+            if (found < 0) {
+                if (avoidProps && blocked.includes(1)) return this._aiFindRoute(targets, avoidHazards, false);
+                return avoidHazards ? this._aiFindRoute(targets, false) : [];
+            }
+            const route = [];
+            for (let at = found; at >= 0; at = parent[at]) { route.push({ x: at % size, y: (at / size) | 0 }); if (at === start) break; }
+            return route.reverse();
+        }
+
+        updateAiSpectator(dt, realDt = dt) {
+            if (!this.aiSpectator || !this.player || this.player.isDead || this.isPaused || this.controlMode === 'turnbased') return;
+            const p = this.player;
+            this._aiThink = (this._aiThink || 0) - realDt;
+            if (this._aiThink <= 0 || this._aiDungeon !== this.dungeon) {
+                const waypoint = this._aiDungeon === this.dungeon ? this._aiRoute?.[0] : null;
+                this._aiThink = 0.28;
+                this._aiDungeon = this.dungeon;
+                const enemies = (this.enemies || []).filter(e => e.hp > 0);
+                const enemyGoals = enemies.map(e => ({ x: Math.floor(e.x / 48), y: Math.floor(e.y / 48) }));
+                this._aiRoute = enemyGoals.length ? this._aiFindRoute(enemyGoals) : [];
+                const endpoint = this._aiRoute.length ? this._aiRoute[this._aiRoute.length - 1] : null;
+                this._aiTarget = endpoint ? enemies
+                    .filter(e => Math.floor(e.x / 48) === endpoint.x && Math.floor(e.y / 48) === endpoint.y)
+                    .reduce((best, e) => !best || Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? e : best, null)
+                    : null;
+                if (!this._aiRoute.length) {
+                    const exits = (this.dungeon?.rooms || [])
+                        .filter(r => r.type === 'safespace' || r.type === 'boss')
+                        .map(r => ({ x: r.cx, y: r.cy }));
+                    this._aiRoute = this._aiFindRoute(exits);
+                }
+                const next = this._aiRoute[1];
+                if (waypoint && next && waypoint.x === next.x && waypoint.y === next.y) {
+                    this._aiRoute.shift();
+                }
+            }
+            const target = this._aiTarget && this._aiTarget.hp > 0 ? this._aiTarget : null;
+            if (p.hp < p.maxHp * .35 && p.potions > 0) this.usePotion();
+            if (target && this.weaponReloadTimer <= 0) {
+                const weapon = this.weaponInventory[this.activeWeaponIndex];
+                if (!weapon || (weapon.ammo <= 0 && weapon.reserveAmmo <= 0)) {
+                    const usable = this.weaponInventory.findIndex(item => item.ammo > 0 || item.reserveAmmo > 0);
+                    if (usable >= 0) this.selectWeapon(usable);
+                }
+            }
+            let inMeleeRange = false;
+            let aimingAtTarget = false;
+            if (target) {
+                const dx = target.x - p.x, dz = target.y - p.y, distance = Math.hypot(dx, dz);
+                const eyeHeight = p.yElevation + (this.cameraEyeHeight || 20);
+                const targetHeight = target.yElevation + 20;
+                const clear = distance < 820 &&
+                    this.hasBlastLineOfSight(p.x, p.y, target.x, target.y, eyeHeight, targetHeight);
+                if (clear && distance > 1) {
+                    aimingAtTarget = true;
+                    p.yaw = Math.atan2(-dx, -dz);
+                    p.pitch = Math.atan2(targetHeight - eyeHeight, Math.max(1, distance));
+                    if (this.camera3d) this.camera3d.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+                }
+                inMeleeRange = clear && distance < 58 && Math.abs(target.yElevation - p.yElevation) < 28;
+                if (inMeleeRange) this.triggerMeleeAttack();
+                else if (clear) {
+                    const weapon = this.weaponInventory[this.activeWeaponIndex];
+                    if (weapon?.ammo > 0) this.fireWeapon();
+                    else if (weapon?.reserveAmmo > 0) this.reloadWeapon();
+                }
+            }
+            if (inMeleeRange || !this._aiRoute?.length) return;
+            const tile = this._aiRoute[0];
+            const approachingTarget = this._aiRoute.length === 1 && target &&
+                Math.floor(target.x / 48) === tile.x && Math.floor(target.y / 48) === tile.y;
+            const dx = (approachingTarget ? target.x : tile.x * 48 + 24) - p.x;
+            const dz = (approachingTarget ? target.y : tile.y * 48 + 24) - p.y;
+            const distance = Math.hypot(dx, dz);
+            if (distance < 4) {
+                this._aiRoute.shift();
+                return;
+            }
+            if (!aimingAtTarget) {
+                const heading = Math.atan2(-dx, -dz);
+                const turn = Math.atan2(Math.sin(heading - p.yaw), Math.cos(heading - p.yaw));
+                const blend = 1 - Math.exp(-10 * realDt);
+                p.yaw += turn * blend;
+                p.pitch *= 1 - blend;
+                this.camera3d?.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+            }
+            const step = Math.min(distance, (p.speed || 150) * dt * (p.grounded ? 1 : .75));
+            const stepX = dx / distance * step;
+            const stepZ = dz / distance * step;
+            const enemies = (this.enemies || []).filter(enemy => enemy.hp > 0 && Math.abs(p.yElevation - enemy.yElevation) < 26);
+            const obstacles = [...(this.props || []), ...enemies];
+            const blocker = obstacles.find(obstacle =>
+                this.physics.isColliding(p.x + stepX, p.y + stepZ, p.radius, null, [obstacle], p));
+            if (blocker && this.weaponMeleeCooldown <= 0) {
+                const blockerZ = Number.isFinite(blocker.z) ? blocker.z : blocker.y;
+                p.yaw = Math.atan2(p.x - blocker.x, p.y - blockerZ);
+                p.pitch = 0;
+                this.camera3d?.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+                this.performWeaponMeleeAttack();
+            }
+            this.physics.moveEntityWithCollision(p, stepX, stepZ, this.dungeon, obstacles, 26);
+        }
+
+        queueArrowDodge(code) {
+            if (!this.player || this.player.isDead || this.isPaused) return;
+            const dir = code === 'ArrowUp' ? { x: 0, z: -1 } : code === 'ArrowDown' ? { x: 0, z: 1 } : code === 'ArrowLeft' ? { x: -1, z: 0 } : { x: 1, z: 0 };
+            this.player.arrowDodge = dir;
+            this.player.arrowDodgeTimer = 0.25;
+            this.player.dodgeRequested = true;
+        }
         handleGameplayKey(code) {
             if (!this.player || this.player.isDead || this.isPaused) return;
-            if (code === 'KeyR') this.reloadWeapon();
+            if (code === 'KeyL') this.toggleAiSpectator();
+            else if (code === 'KeyK') this.openRunUpgrade();
+            else if (code === 'KeyR') this.reloadWeapon();
             else if (code === 'KeyE') this.companion?.pet(this);
             else if (code === 'KeyU') this.swapNearbyWeapon();
             else if (code === 'KeyJ') this.toggleFavoriteWeapon();
             else if (code === 'KeyM' && this.controlMode !== 'turnbased') this.player.dodgeRequested = true;
+            else if ((code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') && this.controlMode !== 'turnbased') this.queueArrowDodge(code);
             else if (code === 'Digit5' || code === 'Digit6' || code === 'Digit7') this.claimStarterWeapon(Number(code.slice(-1)) - 5);
             else if (code === 'KeyT') this.toggleRifleFireMode();
             else if (code === 'KeyY') this.fireSecondaryWeapon();
@@ -2706,6 +3414,53 @@
             }
         }
 
+        // Fog color grading by floor depth: lerp the theme fog toward a deep
+        // blood-violet and thicken it slightly as floorIndex rises. Purely
+        // relative to the theme base, so atmosphere packs keep their identity.
+        applyDepthFogGrade() {
+            try {
+                const fog = this.scene && this.scene.fog;
+                if (!fog || !fog.isFogExp2) return;
+                const depth = Math.min(Math.max(this.floorIndex || 1, 1), 30);
+                const k = (depth - 1) / 29; // 0 on layer 1, 1 at layer 30+
+                if (k <= 0) return;
+                fog.density = fog.density * (1 + k * 0.55);
+                // Theme-aware depth grade: blood-violet base deepens with
+                // depth, leaned toward the area accent so each theme keeps
+                // its identity instead of grading to one flat color.
+                const target = new THREE.Color(0x140a26);
+                try {
+                    const accent = this.dungeon && this.dungeon.atmosphere && this.dungeon.atmosphere.accentColor;
+                    if (accent !== undefined) target.lerp(new THREE.Color(accent), 0.28);
+                } catch (_) { /* fixed violet stands */ }
+                fog.color.lerp(target, Math.min(0.65, k * 0.65));
+                if (this.scene.background && this.scene.background.isColor) {
+                    this.scene.background.copy(fog.color);
+                }
+            } catch (_) { /* fog stays at theme base */ }
+        }
+
+        // Pooled muzzle-flash light: ONE scene PointLight reused for every
+        // shot (viewmodel flash meshes are untouched). Fast decay in tick.
+        // Skipped on potato where every light counts; the sprite still flashes.
+        flashPooledMuzzle(colorHex) {
+            try {
+                const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
+                if (presetName === 'potato') return;
+                if (!this.scene || !this.camera3d) return;
+                if (!this._muzzlePool) {
+                    this._muzzlePool = new THREE.PointLight(0xffc37a, 0, 95, 1.8);
+                    this.scene.add(this._muzzlePool);
+                }
+                const fwd = new THREE.Vector3();
+                try { this.camera3d.getWorldDirection(fwd); } catch (_) { fwd.set(0, 0, -1); }
+                this._muzzlePool.position.copy(this.camera3d.position).addScaledVector(fwd, 26);
+                try { this._muzzlePool.color.setHex(colorHex || 0xffc37a); } catch (_) {}
+                this._muzzlePool.intensity = 3.2;
+                this._muzzlePoolTimer = this._muzzlePoolDuration;
+            } catch (_) { /* pooled flash is garnish */ }
+        }
+
         enableOrbitingGlaive() {
             this.removeOrbitingGlaive();
             const group = new THREE.Group();
@@ -2802,6 +3557,8 @@
         }
 
         onEnemyKilled(enemy) {
+            // Kill flash: brief ambient intensity pulse, decayed in tick.
+            try { this._killFlash = 1.0; } catch (_) {}
             if (this.player.hasPerk('overclock')) {
                 this.player.overclockTimer = 4;
                 this.combatText.spawnText(this.player.x, 27, this.player.y, '⚡ OVERCLOCK', 'crit');
@@ -2895,9 +3652,10 @@
 
         spawnEnemyLoot(enemy, goldValue) {
             const roll = Math.random();
-            const type = enemy.isBoss || roll < 0.16 ? 'ammo' : (roll < 0.38 ? 'potion' : 'gold');
+            const type = enemy.isBoss || roll < 0.16 ? 'ammo' : (roll < 0.38 ? 'potion' : (roll < 0.56 ? 'food' : 'gold'));
             const value = type === 'ammo' ? (enemy.isBoss ? 60 : 30) : (type === 'potion' ? 1 : goldValue);
-            const loot = new LootItem(enemy.x, enemy.y, type, value);
+            const loot = type === 'food' ? this.spawnFoodLoot(enemy.x, enemy.y, enemy.yElevation) : new LootItem(enemy.x, enemy.y, type, value);
+            if (type === 'food') return;
             loot.elevation = enemy.yElevation;
             loot.group3d.position.y = loot.elevation;
             this.scene.add(loot.group3d);
@@ -2974,8 +3732,78 @@
             this.loot.push(loot);
         }
 
+        spawnFoodLoot(x, y, elevation = 0) {
+            const catalog = window.GraveGainFoodCatalog || [];
+            if (!catalog.length) return null;
+            const food = catalog[Math.floor(Math.random() * catalog.length)];
+            const loot = new LootItem(x, y, 'food', 1, null, food);
+            loot.elevation = elevation;
+            loot.group3d.position.y = elevation;
+            loot.radius = 11;
+            this.scene.add(loot.group3d);
+            this.loot.push(loot);
+            return loot;
+        }
+
+        foodEffect(key, fallback = 1) {
+            const now = performance.now() / 1000;
+            this.foodBuffs = (this.foodBuffs || []).filter(buff => buff.until > now);
+            if (this.player && this.foodBaseMaxHp) {
+                const hpBonus = this.foodBuffs.filter(buff => buff.key === 'maxHp').reduce((best, buff) => Math.max(best, buff.value), 0);
+                this.player.maxHp = this.foodBaseMaxHp + hpBonus;
+                this.player.hp = Math.min(this.player.hp, this.player.maxHp);
+            }
+            const matching = this.foodBuffs.filter(buff => buff.key === key);
+            if (!matching.length) return fallback;
+            if (['staminaDrain', 'recoil', 'bloom', 'fallResist'].includes(key)) {
+                return Math.min(fallback, ...matching.map(buff => buff.value));
+            }
+            return Math.max(fallback, ...matching.map(buff => buff.value));
+        }
+
+        consumeFoodPickup(loot) {
+            const food = loot.foodData;
+            const effects = food?.effects || {};
+            const player = this.player;
+            if (!player) return;
+            if (effects.heal) player.hp = Math.min(player.maxHp, player.hp + effects.heal);
+            if (effects.maxHp) {
+                player.maxHp += effects.maxHp;
+                player.hp = Math.min(player.maxHp, player.hp + effects.maxHp);
+            }
+            if (effects.stamina) player.stamina = Math.min(player.maxStamina, player.stamina + effects.stamina);
+            if (effects.armor) {
+                player.maxShield += effects.armor;
+                player.shieldBubble = Math.min(player.maxShield, player.shieldBubble + effects.armor);
+            }
+            if (effects.heatCool) {
+                const weapon = this.weaponInventory[this.activeWeaponIndex];
+                if (weapon) weapon.heat = Math.max(0, (weapon.heat || 0) - effects.heatCool * 0.05);
+            }
+            const now = performance.now() / 1000;
+            Object.entries(effects).forEach(([key, value]) => {
+                if (['heal', 'stamina', 'armor', 'heatCool'].includes(key)) return;
+                this.foodBuffs = this.foodBuffs.filter(buff => buff.key !== key);
+                this.foodBuffs.push({ key, value, until: now + (food.duration || 16) });
+            });
+            this.audio.playSfx('loot', 1.1);
+            this.combatText.spawnText(player.x, 22, player.y,
+                `${food.emoji} ${food.name.toUpperCase()}`, `loot-${food.rarity || 'common'}`);
+            this.updateWeaponHUD();
+        }
+
+        // Pickup pitch ladder: rapid grabs climb in pitch, then fall back.
+        lootPickupSfx(basePitch) {
+            const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+            if (now - (this.pickupComboT || 0) < 1200) this.pickupCombo = (this.pickupCombo || 0) + 1;
+            else this.pickupCombo = 0;
+            this.pickupComboT = now;
+            try { this.audio.playSfx('loot', basePitch + Math.min(0.5, this.pickupCombo * 0.07)); } catch (_) {}
+        }
         collectLoot(loot) {
-            if (loot.type === 'potion') {
+            if (loot.type === 'food') {
+                this.consumeFoodPickup(loot);
+            } else if (loot.type === 'potion') {
                 const maxPotions = this.player.maxPotions || 5;
                 this.player.potions = Math.min(maxPotions, this.player.potions + 1);
                 this.audio.playSfx('potion');
@@ -2985,7 +3813,7 @@
                 const gained = Math.min(loot.value, maxNades - this.grenades);
                 if (gained > 0) {
                     this.grenades += gained;
-                    this.audio.playSfx('loot', 1.2);
+                    this.lootPickupSfx(1.2);
                     this.combatText.spawnText(this.player.x, 20, this.player.y, `+${gained} GRENADE`, 'block');
                     this.updateWeaponHUD();
                 } else {
@@ -3007,7 +3835,7 @@
                     }
                 });
                 if (gained > 0 || launcherGained > 0) {
-                    this.audio.playSfx('loot', 1.25);
+                    this.lootPickupSfx(1.25);
                     const label = `${gained > 0 ? `+${gained} AMMO` : ''}${gained > 0 && launcherGained > 0 ? ' · ' : ''}${launcherGained > 0 ? `+${launcherGained} GL` : ''}`;
                     this.combatText.spawnText(this.player.x, 20, this.player.y, label, 'block');
                     this.updateWeaponHUD();
@@ -3056,7 +3884,7 @@
                 this.updateWeaponHUD();
             } else {
                 this.gold += loot.value;
-                this.audio.playSfx('loot');
+                this.lootPickupSfx(1.0);
                 this.combatText.spawnText(this.player.x, 20, this.player.y, `+${loot.value} Gold`, 'crit');
             }
             loot.picked = true;
@@ -3071,10 +3899,10 @@
             for (const loot of this.loot) {
                 const weapon = loot.weaponData;
                 if (!weapon || loot.picked || loot.pickupDelay > 0 || loot.waitForPlayerClear ||
-                    carried.has(weapon.rollId || weapon.id) || Math.abs(this.player.yElevation - loot.elevation) > 14) continue;
+                    carried.has(weapon.rollId || weapon.id) || Math.abs(this.player.yElevation - loot.pickupHeight) > 14) continue;
                 const distance = Math.hypot(this.player.x - loot.x, this.player.y - loot.y);
                 if (distance >= range || !this.hasBlastLineOfSight(this.player.x, this.player.y,
-                    loot.x, loot.y, this.player.yElevation + 18, loot.elevation + 8)) continue;
+                    loot.x, loot.y, this.player.yElevation + 18, loot.pickupHeight + 8)) continue;
                 closest = loot;
                 range = distance;
             }
@@ -3206,6 +4034,7 @@
             if (!weapon) return 1;
             const base = weapon.continuousReload ? (weapon.shellReload || weapon.reload) : weapon.reload;
             let reloadSpeed = this.permanentBuild?.reloadSpeedMult || 1;
+            reloadSpeed *= this.foodEffect('reload', 1);
             if (this.player?.comboBuffTimer > 0) {
                 reloadSpeed *= 1 + 0.15 * (this.player.hasPermanentPerk('w_combo') || 1);
             }
@@ -3245,7 +4074,7 @@
             if (this.player?.grounded && this.player?.crouching && !this.player?.isSliding) baseSpread *= 0.72;
             const weapon = this.weaponInventory[this.activeWeaponIndex];
             if (moving && !this.ads && weapon?.trait === 'handling') baseSpread *= 0.62;
-            return (baseSpread + bloom * (this.ads ? 0.55 : 1)) * (weapon?.spreadScale || 1) *
+            return (baseSpread + bloom * (this.ads ? 0.55 : 1)) * this.foodEffect('bloom', 1) * this.foodEffect('recoil', 1) * (weapon?.spreadScale || 1) *
                 (this.permanentBuild?.spreadMult || 1) *
                 (this.activeAimProfile(weapon)?.spreadScale ?? 1);
         }
@@ -3376,7 +4205,7 @@
         }
 
         fireWeapon(ignoreCooldown = false) {
-            if (!this.player || this.player.isDead || this.weaponSwapTimer > 0 || (!ignoreCooldown && this.weaponCooldown > 0)) return false;
+            if (!this.player || this.player.isDead || this.isPaused || this.weaponSwapTimer > 0 || (!ignoreCooldown && this.weaponCooldown > 0)) return false;
             const weapon = this.weaponInventory[this.activeWeaponIndex];
             if (!weapon) return false;
             if (this.weaponReloadTimer > 0) {
@@ -3401,7 +4230,7 @@
             const triggerChainArc = this.player.hasPermanentPerk('m_chain') && (this.player.shotCounter % 5 === 0);
             const triggerArtilleryBlast = this.player.hasPermanentPerk('t_capstone_artillery') && (this.player.shotCounter % 6 === 0);
 
-            let attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1);
+            let attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1) * this.foodEffect('attackSpeed', 1);
             if (this.player.bloodthirstTimer > 0 && this.player.bloodthirstStacks > 0) {
                 attackSpeedMultiplier *= 1 + this.player.bloodthirstStacks * 0.10 * (this.player.hasPermanentPerk('o_bloodthirst') || 1);
             }
@@ -3435,6 +4264,7 @@
                 this.weaponGroup.muzzleFlash.scale.z = 1.4 + Math.random() * 1.0;
             }
             if (this.weaponGroup?.muzzleLight) this.weaponGroup.muzzleLight.intensity = 2.2;
+            try { this.flashPooledMuzzle(0xffc37a); } catch (_) {}
             const cData = ClassData[this.player.classType];
             const classScale = (cData ? cData.baseDmg / 20 : 1) * (charged ? 1.35 : 1) * (momentumShot ? 1.1 : 1);
             const moving = Math.hypot(this.player.vx, this.player.vy) > this.player.speed * 0.45;
@@ -3625,7 +4455,7 @@
             if ((!turnAction && this.swingTime > 0) || !this.player) return;
 
             const cData = ClassData[this.player.classType];
-            const attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1);
+            const attackSpeedMultiplier = (this.player.overclockTimer > 0 ? 1.4 : 1) * (this.permanentBuild?.attackRateMult || 1) * this.foodEffect('attackSpeed', 1);
             this.swingDuration = cData.attackSpeed / attackSpeedMultiplier;
             this.swingTime = this.swingDuration;
             this.swingCombo = (this.swingCombo + 1) % 3;
@@ -3753,7 +4583,8 @@
                 const dz = enemy.y - this.player.y;
                 const distance = Math.hypot(dx, dz);
                 if (distance > reach + enemy.radius || distance < 1) return;
-                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y, this.cameraEyeHeight, 20)) return;
+                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, enemy.x, enemy.y,
+                    this.player.yElevation + this.cameraEyeHeight, enemy.yElevation + 20)) return;
                 const dot = (forward.x * dx + forward.z * dz) / (distance * horizontalLength);
                 if (dot < 0.38) return;
                 const weapon = this.weaponInventory[this.activeWeaponIndex];
@@ -3769,7 +4600,8 @@
                 const dz = prop.z - this.player.y;
                 const distance = Math.hypot(dx, dz);
                 if (distance > reach + prop.radius || distance < 1) return;
-                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, prop.x, prop.z, this.cameraEyeHeight, 10)) return;
+                if (!this.hasBlastLineOfSight(this.player.x, this.player.y, prop.x, prop.z,
+                    this.player.yElevation + this.cameraEyeHeight, (prop.group3d?.position.y || 0) + 10)) return;
                 const dot = (forward.x * dx + forward.z * dz) / (distance * horizontalLength);
                 if (dot >= 0.38) this.breakProp(prop);
             });
@@ -3821,7 +4653,7 @@
         applyHitToEnemy(enemy, baseDmg, dir, hitUnits = 1, headshotUnits = 0, sourceWeapon = null, impact, kind = sourceWeapon ? 'shot' : 'cut', trait, charged = false, normal = null, element, behavior, extra = {}) {
             if (!enemy || enemy.hp <= 0) return false;
             const perm = this.permanentBuild || {};
-            let dmg = baseDmg;
+            let dmg = baseDmg * this.foodEffect('damage', 1);
             if (behavior === 'execution' && enemy.hp / Math.max(1, enemy.maxHp) <= 0.35) dmg *= 1.25;
             if (behavior === 'skyfall' && this.player.yElevation - enemy.yElevation >= 24) dmg *= 1.18;
             const isMelee = kind === 'melee' || kind === 'cut';
@@ -4075,6 +4907,7 @@
                     this.scene.add(ammo.group3d);
                     this.loot.push(ammo);
                 }
+                if (Math.random() < 0.45) this.spawnFoodLoot(prop.x + 10, prop.z - 10);
                 if (Math.random() < 0.35) this.spawnGrenadeLoot(prop.x - 10, prop.z + 8);
             } else {
                 if (Math.random() < 0.5) {
@@ -4087,6 +4920,7 @@
                     this.scene.add(ammo.group3d);
                     this.loot.push(ammo);
                 }
+                if (Math.random() < 0.12) this.spawnFoodLoot(prop.x, prop.z);
                 if (Math.random() < 0.05) this.spawnGrenadeLoot(prop.x + 8, prop.z - 8);
             }
             // Campaign: cracked caches count toward collect_ore objectives
@@ -4111,6 +4945,21 @@
             } catch (_) { /* never break prop loot */ }
         }
 
+        // Kill feel: streak announcements with bonus XP plus a hitstop
+        // freeze (bosses hit hardest). Called from every kill path.
+        registerKill(e) {
+            this.killStreakCount = (this.killStreakTimer > 0 ? this.killStreakCount : 0) + 1;
+            this.killStreakTimer = 4;
+            const streakTiers = { 2: ['DOUBLE KILL', 25], 3: ['TRIPLE KILL', 50], 4: ['RAMPAGE', 100] };
+            const tier = streakTiers[this.killStreakCount] || (this.killStreakCount >= 5 ? ['ULTRA KILL', 200] : null);
+            if (tier) {
+                try { this.combatText.showBanner(`${tier[0]} · +${tier[1]} XP`); } catch (_) {}
+                try { this.audio.playSfx('crit'); } catch (_) {}
+                try { this.player.addXp(tier[1]); } catch (_) {}
+            }
+            const freeze = e && e.isBoss ? 0.22 : (e && e.hitReactHeadshot ? 0.09 : 0.05);
+            this.hitstopTimer = Math.max(this.hitstopTimer || 0, freeze);
+        }
         dealAoEDamage(x, y, radius, dmg, type) {
             let totalDealt = 0;
             this.enemies.forEach(e => {
@@ -4162,25 +5011,26 @@
             }
         }
 
-        triggerLevelUp() {
-            this.isPaused = true;
-            this.audio.playSfx('levelup');
-
-            const screen = document.getElementById('levelUpScreen');
-            const grid = document.getElementById('perkCardsGrid');
-            if (!screen || !grid) return;
-
-            // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
-            const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
-            if (pool.length === 0) {
-                screen.classList.add('hidden');
-                this.isPaused = false;
-                return;
+        applyPerkChoice(perk) {
+            if (!perk || !this.player) return;
+            this.player.perks.push(perk);
+            if (perk.id === 'titan') {
+                this.player.maxHp += 50;
+                this.player.hp = this.player.maxHp;
             }
-            const shuffled = [...pool].sort(() => 0.5 - Math.random());
-            const selected = shuffled.slice(0, 3);
-
-            grid.innerHTML = selected.map(perk => `
+            if (perk.id === 'orb_havoc') this.enableOrbitingGlaive();
+            try { this.updateHUD(); } catch (_) {}
+        }
+        // Renders one 3-card boon draft into a container. onPick fires after
+        // a choice is applied. Exhausted pools resolve with no cards (the
+        // caller treats it as auto-consumed so nothing softlocks).
+        draftPerkRow(container, onPick, offers) {
+            const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
+            if (pool.length === 0) { if (onPick) onPick(null); return; }
+            const selected = offers || [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
+            const row = document.createElement('div');
+            row.className = 'perk-cards-grid descent-draft';
+            row.innerHTML = selected.map(perk => `
                 <div class="perk-card" data-perk="${perk.id}">
                     <span class="perk-rarity perk-rarity-${perk.rarity}">${perk.rarity}</span>
                     <span class="perk-icon">${perk.icon}</span>
@@ -4189,32 +5039,93 @@
                     <button class="btn-game btn-primary" style="font-size:0.8rem; padding:8px 16px; margin-top:auto;">Select Boon</button>
                 </div>
             `).join('');
-
-            const cards = grid.querySelectorAll('.perk-card');
-            cards.forEach(card => {
+            container.appendChild(row);
+            row.querySelectorAll('.perk-card').forEach(card => {
                 card.addEventListener('click', () => {
                     const perkId = card.dataset.perk;
                     const chosen = RoguelikePerks.find(p => p.id === perkId);
                     if (chosen) {
-                        this.player.perks.push(chosen);
-                        if (chosen.id === 'titan') {
-                            this.player.maxHp += 50;
-                            this.player.hp = this.player.maxHp;
-                        }
-                        if (chosen.id === 'orb_havoc') this.enableOrbitingGlaive();
+                        this.applyPerkChoice(chosen);
                         this.combatText.showBanner(`BOON ACQUIRED: ${chosen.name}`);
+                        this.audio.playSfx('levelup');
                     }
+                    row.querySelectorAll('.perk-card').forEach(c => c.classList.add('picked'));
+                    if (onPick) onPick(chosen || null);
+                }, { once: true });
+            });
+        }
+        fillDescentSheet() {
+            const p = this.player;
+            if (!p) return 0;
+            const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+            const raceName = (window.GraveGainRaceData && window.GraveGainRaceData[p.race]?.name) || String(p.race || '—').toUpperCase();
+            const className = (window.GraveGainClassData && window.GraveGainClassData[p.classType]?.name) || String(p.classType || '—').toUpperCase();
+            set('dscRace', raceName);
+            set('dscClass', className);
+            set('dscLevel', `LV ${p.level}`);
+            set('dscHp', `${Math.round(p.hp)} / ${p.maxHp}`);
+            set('dscXp', `${p.xp} / ${p.xpNext}`);
+            set('dscGold', `${this.gold || 0}`);
+            set('dscFloor', `LAYER ${this.floorIndex}`);
+            const w = this.weaponInventory && this.weaponInventory[this.activeWeaponIndex];
+            set('dscWeapon', w ? `${w.name} · ${w.damage || '?'} DMG` : '—');
+            set('dscKills', `${p.kills || 0}`);
+            const perkNames = (p.perks || []).map(x => x.name || x.id).filter(Boolean);
+            set('dscPerks', perkNames.length ? perkNames.join(' · ') : 'No boons yet');
+            set('dscPending', `${p.pendingLevelUps || 0}`);
+            return p.pendingLevelUps || 0;
+        }
+        // Descent upgrade screen: character sheet + one 3-card draft per
+        // queued level-up. Unpicked drafts roll forward to the next descent;
+        // the descend button always works.
+        openDescentSheet(onDescend) {
+            const screen = document.getElementById('descentScreen');
+            const drafts = document.getElementById('descentDrafts');
+            const goBtn = document.getElementById('btnDescendGo');
+            const stayBtn = document.getElementById('btnDescendStay');
+            if (!screen || !drafts) { if (onDescend) onDescend(); return; }
+            this.isPaused = true;
+            this.audio.playSfx('levelup');
+            const pending = this.fillDescentSheet();
+            drafts.innerHTML = '';
+            let remaining = pending;
+            const refreshGo = () => {
+                if (goBtn) goBtn.textContent = remaining > 0 ? `DESCEND ▼ (${remaining} BOON${remaining === 1 ? '' : 'S'} UNCLAIMED)` : 'DESCEND ▼';
+            };
+            const renderNext = () => {
+                if (remaining <= 0) { refreshGo(); return; }
+                this.draftPerkRow(drafts, () => {
+                    remaining--;
+                    this.player.pendingLevelUps = Math.max(0, (this.player.pendingLevelUps || 1) - 1);
+                    try { this.updateHUD(); } catch (_) {}
+                    try { this.fillDescentSheet(); } catch (_) {}
+                    refreshGo();
+                });
+                refreshGo();
+            };
+            // Render every queued draft upfront so all picks are visible.
+            for (let i = 0; i < pending; i++) renderNext();
+            if (goBtn) {
+                goBtn.onclick = () => {
                     screen.classList.add('hidden');
                     this.isPaused = false;
                     requestPointerLockSafely(this.container);
-                });
-            });
-
+                    if (onDescend) onDescend();
+                };
+            }
+            if (stayBtn) {
+                stayBtn.onclick = () => {
+                    screen.classList.add('hidden');
+                    this.isPaused = false;
+                    requestPointerLockSafely(this.container);
+                };
+            }
             screen.classList.remove('hidden');
             exitPointerLockSafely();
         }
 
         setControlMode(mode) {
+            if (mode === 'turnbased' && this.aiSpectator) this.toggleAiSpectator(false);
             this.controlMode = mode;
             if (mode === 'turnbased' && this.weaponSwapTimer > 0) {
                 this.weaponSwapTimer = 0;
@@ -4392,7 +5303,7 @@
             // Check loot pickups
             const pickupRange = this.player.hasPerk('magnet') ? 110 : 55;
             this.loot.forEach(l => {
-                if (Math.abs(this.player.yElevation - l.elevation) > 14) return;
+                if (Math.abs(this.player.yElevation - l.pickupHeight) > 14) return;
                 const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
                 if (l.waitForPlayerClear) {
                     if (dist > this.player.radius + l.radius + 55) {
@@ -4405,7 +5316,9 @@
                     if (dist > this.player.radius + l.radius + 55) return;
                     l.waitForPlayerReturn = false;
                 }
-                if (l.pickupDelay <= 0 && dist < this.player.radius + l.radius + pickupRange) {
+                if (l.pickupDelay <= 0 && dist < this.player.radius + l.radius + (l.type === 'food' ? 0 : pickupRange) &&
+                    this.hasBlastLineOfSight(this.player.x, this.player.y, l.x, l.y,
+                        this.player.yElevation + 8, l.pickupHeight + 8)) {
                     this.collectLoot(l);
                 }
             });
@@ -4482,6 +5395,7 @@
 
                         this.gold += goldGain;
                         this.kills++;
+                        this.registerKill(e);
                         this.onEnemyKilled(e);
                         this.player.addXp(xpGain);
                         this.vfx.spawnBlood(e.x, e.y, e.bloodColor);
@@ -4548,7 +5462,9 @@
                     this.weaponReloadTimer > 0 || this.weaponSwapTimer > 0;
                 const isAbilOrPot = !!(this.input.keys['KeyF'] || this.input.keys['KeyQ']);
 
-                const hasActivity = isMoving || isJoyMoving || isLooking || isAttacking || isAbilOrPot;
+                const pilotActive = this.aiSpectator && !this.player.isDead &&
+                    (this._aiDungeon !== this.dungeon || this._aiRoute?.length > 0 || this._aiTarget?.hp > 0);
+                const hasActivity = isMoving || isJoyMoving || isLooking || isAttacking || isAbilOrPot || pilotActive;
                 const targetScale = hasActivity ? 1.0 : 0.035;
                 this.chronoScale = THREE.MathUtils.lerp(this.chronoScale, targetScale, 0.22);
                 effectiveDt = dt * this.chronoScale;
@@ -4616,6 +5532,35 @@
                 }
             }
 
+            // Game feel: hitstop freezes the world for a beat on kills
+            // (realtime only — turnbased/chrono own their pacing), the kill
+            // streak window decays on raw time, and low HP throbs the
+            // damage vignette like a heartbeat.
+            if (this.hitstopTimer > 0 && this.controlMode === 'realtime' && !this.isPaused && !this.player.isDead) {
+                this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+                effectiveDt *= 0.06;
+            }
+            if (this.killStreakTimer > 0) {
+                this.killStreakTimer = Math.max(0, this.killStreakTimer - dt);
+                if (this.killStreakTimer === 0) this.killStreakCount = 0;
+            }
+            if (this.player && !this.player.isDead && this.controlMode !== 'turnbased') {
+                const hpFrac = this.player.hp / Math.max(1, this.player.maxHp);
+                if (hpFrac < 0.3) {
+                    this.heartbeatT -= dt;
+                    if (this.heartbeatT <= 0) {
+                        this.heartbeatT = 0.55 + hpFrac;
+                        try { this.showDamageFeedback(0.35); } catch (_) {}
+                    }
+                    if (!this.lowHpToastShown) {
+                        this.lowHpToastShown = true;
+                        try { this.combatText.showBanner('CRITICAL · FIND COVER', 2200); } catch (_) {}
+                    }
+                } else {
+                    this.heartbeatT = 0;
+                    if (hpFrac > 0.5) this.lowHpToastShown = false;
+                }
+            }
             this.weaponCooldown = Math.max(0, this.weaponCooldown - effectiveDt);
             this.weaponMeleeCooldown = Math.max(0, this.weaponMeleeCooldown - effectiveDt);
             if (this.weaponSwapTimer > 0) {
@@ -4664,7 +5609,15 @@
                     this.input.keys['KeyF'] = false;
                 }
 
+                if (this.aiSpectator && this.input) {
+                    for (const key of ['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space']) {
+                        this.input.keys[key] = false;
+                    }
+                    if (this.input.joystick) this.input.joystick.active = false;
+                    if (this.input.mouse) { this.input.mouse.click = false; this.input.mouse.fireDown = false; this.input.mouse.aiming = false; }
+                }
                 this.player.update(effectiveDt, this.input, this.physics, this.dungeon);
+                this.updateAiSpectator(effectiveDt, dt);
                 if (this.player.sprinting && this.player.sprintBlend >= 0.98 && this.player.grounded) {
                     this.runCombatStats.sprintSeconds += effectiveDt;
                 }
@@ -4688,6 +5641,7 @@
 
                         this.gold += goldGain;
                         this.kills++;
+                        this.registerKill(e);
                         this.onEnemyKilled(e);
                         this.player.addXp(xpGain);
                         this.vfx.spawnBlood(e.x, e.y, e.bloodColor);
@@ -4733,7 +5687,7 @@
 
                 // Update Loot Pickups
                 const pickupBaseRange = parseFloat(document.getElementById('settingsPickupRange').value) * 24 || 120;
-                const pickupRange = pickupBaseRange * (this.player.hasPerk('magnet') ? 2 : 1) * (this.permanentBuild?.pickupRangeMult || 1);
+                const pickupRange = pickupBaseRange * (this.player.hasPerk('magnet') ? 2 : 1) * (this.permanentBuild?.pickupRangeMult || 1) + this.foodEffect('pickupMagnet', 0) * 24;
                 this.loot.forEach(l => {
                     const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
                     const releaseRange = this.player.radius + l.radius + 55;
@@ -4748,9 +5702,11 @@
                         if (dist > releaseRange) return;
                         l.waitForPlayerReturn = false;
                     }
-                    l.update(effectiveDt, this.player, pickupRange);
+                    l.update(effectiveDt, this.player, l.type === 'food' ? 0 : pickupRange);
                     const updatedDist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
-                    if (l.pickupDelay <= 0 && Math.abs(this.player.yElevation - l.elevation) <= 14 && updatedDist < this.player.radius + l.radius) {
+                    if (l.pickupDelay <= 0 && Math.abs(this.player.yElevation - l.pickupHeight) <= 14 &&
+                        updatedDist < this.player.radius + l.radius && this.hasBlastLineOfSight(
+                            this.player.x, this.player.y, l.x, l.y, this.player.yElevation + 8, l.pickupHeight + 8)) {
                         this.collectLoot(l);
                     }
                 });
@@ -4772,6 +5728,15 @@
                     this.weaponGroup.muzzleFlash.material.opacity = flashStrength * 0.95;
                     if (this.weaponGroup.muzzleLight) this.weaponGroup.muzzleLight.intensity = flashStrength * 2.2;
                 }
+                // Pooled muzzle light: fast exponential decay, then park at 0.
+                try {
+                    if (this._muzzlePool && this._muzzlePoolTimer > 0) {
+                        this._muzzlePoolTimer = Math.max(0, this._muzzlePoolTimer - animDt);
+                        const k = this._muzzlePoolDuration > 0 ? this._muzzlePoolTimer / this._muzzlePoolDuration : 0;
+                        this._muzzlePool.intensity = 3.2 * k * k;
+                        if (this._muzzlePoolTimer <= 0) this._muzzlePool.intensity = 0;
+                    }
+                } catch (_) {}
                 const swapProgress = 1 - this.weaponSwapTimer / this.weaponSwapDuration;
                 const swapDip = this.weaponSwapTimer > 0 ? Math.sin(swapProgress * Math.PI) : 0;
                 this.weaponAimBlend = THREE.MathUtils.lerp(this.weaponAimBlend, this.ads ? 1 : 0, Math.min(1, animDt * 12));
@@ -4882,24 +5847,86 @@
                 }
             }
 
-            // Torches gentle flicker (only lit torches; unlit rooms keep sprites).
-            // Occasional ember particles on non-potato presets.
-            const dynamicLights = document.getElementById('settingsDynamicLights').checked;
+            // Multi-octave torch flicker: two sines + deterministic noise, with
+            // sprite scale pulse and per-torch hue baked at creation. Ember
+            // spawn is tied to flicker peaks. Sprites pulse even in unlit
+            // rooms; lights/cones follow the preset budget.
+            let dynamicLights = true;
+            try { dynamicLights = document.getElementById('settingsDynamicLights').checked; } catch (_) {}
             const gfxName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
-            this.torchPhase = ((this.torchPhase || 0) + dt * 8) % (Math.PI * 2);
-            this.torches.forEach(t => {
-                if (!t.light) return;
-                const f = Math.sin(this.torchPhase + t.seed);
-                t.light.intensity = dynamicLights ? t.baseIntensity + f * 0.4 : t.baseIntensity;
-            });
             try {
-                if (gfxName !== 'potato' && this.vfx && typeof this.vfx.spawnTorchEmber === 'function' && this.torches.length) {
-                    const t = this.torches[(Math.random() * this.torches.length) | 0];
-                    if (t && t.sprite) {
-                        this.vfx.spawnTorchEmber(t.sprite.position.x, t.sprite.position.y, t.sprite.position.z, 1);
+                this._torchTime = (this._torchTime || 0) + dt;
+                const tt = this._torchTime;
+                let peakTorch = null;
+                let peakValue = 0.55; // embers only on real peaks
+                this.torches.forEach(t => {
+                    const seed = t.seed || 0;
+                    const f = Math.sin(tt * 7.3 + seed * 2.1) * 0.55
+                        + Math.sin(tt * 13.7 + seed * 4.3) * 0.30
+                        + Math.sin(tt * 23.0 + seed * 9.1) * Math.sin(tt * 5.1 + seed * 1.3) * 0.25;
+                    t._flick = f;
+                    if (t.light && t.light.visible !== false) {
+                        t.light.intensity = dynamicLights
+                            ? Math.max(0.4, t.baseIntensity + f * 0.55)
+                            : t.baseIntensity;
+                    }
+                    if (t.sprite) {
+                        if (!t.baseSpriteScale) t.baseSpriteScale = t.sprite.scale.x || 16;
+                        const sp = 1 + f * 0.10;
+                        t.sprite.scale.set(t.baseSpriteScale * sp, t.baseSpriteScale * sp * 1.08, 1);
+                    }
+                    if (t.cone && t.cone.visible !== false) {
+                        const cs = 1 + f * 0.06;
+                        t.cone.scale.set(cs, 1, cs);
+                    }
+                    if (f > peakValue && t.sprite) { peakValue = f; peakTorch = t; }
+                });
+                if (gfxName !== 'potato' && peakTorch && this.vfx && typeof this.vfx.spawnTorchEmber === 'function') {
+                    this.vfx.spawnTorchEmber(peakTorch.sprite.position.x, peakTorch.sprite.position.y, peakTorch.sprite.position.z, peakValue > 0.85 ? 2 : 1);
+                }
+            } catch (_) { /* flicker is garnish */ }
+            // Kill flash: brief ambient pulse, decayed with raw dt so it
+            // reads even in chrono freeze / pause-adjacent frames.
+            try {
+                if (this._killFlash > 0 && this.ambientLight) {
+                    this._killFlash = Math.max(0, this._killFlash - dt * 2.4);
+                    this.ambientLight.intensity = this._ambientBaseIntensity + this._killFlash * 0.9;
+                    if (this._killFlash <= 0) this.ambientLight.intensity = this._ambientBaseIntensity;
+                }
+            } catch (_) {}
+            // Emissive pulse on rune/basin/plant/ember/crystal materials.
+            try {
+                if (gfxName !== 'potato' && Array.isArray(this._pulseMats) && this._pulseMats.length) {
+                    const tt = this._torchTime || 0;
+                    for (const p of this._pulseMats) {
+                        if (p && p.m) p.m.emissiveIntensity = p.base + Math.sin(tt * p.speed + p.phase) * p.amp;
                     }
                 }
-            } catch (_) { /* embers are garnish */ }
+            } catch (_) { /* pulse is garnish */ }
+            // Accent-light sway + light-pool shimmer: slow breathing so
+            // per-area fills feel alive. Mesh pools shimmer even when the
+            // settings toggle freezes real light flicker.
+            try {
+                if (gfxName !== 'potato' && gfxName !== 'low') {
+                    const tt = this._torchTime || 0;
+                    if (Array.isArray(this._accentLights)) {
+                        for (let ai = 0; ai < this._accentLights.length; ai++) {
+                            const a = this._accentLights[ai];
+                            if (a && a.visible !== false) a.intensity = 1.1 + Math.sin(tt * 0.9 + ai * 2.2) * 0.22;
+                        }
+                    }
+                    // Pool materials are shared per theme glow color, so
+                    // shimmer each unique material once (not per decal).
+                    if (this._lightPoolMats) {
+                        let mi = 0;
+                        for (const key in this._lightPoolMats) {
+                            const pm = this._lightPoolMats[key];
+                            if (pm) pm.opacity = 0.10 + Math.sin(tt * 1.7 + mi * 1.3) * 0.02;
+                            mi++;
+                        }
+                    }
+                }
+            } catch (_) { /* sway is garnish */ }
 
             // Camera orientation & follow
             const cameraAnimDt = this.controlMode === 'turnbased' ? dt : effectiveDt;
@@ -4907,6 +5934,12 @@
             this.updateAimTargetHUD(dt);
 
             this.vfx.update(effectiveDt > 0 ? effectiveDt : dt * 0.1);
+            if (window.LevelDecor?.tick) {
+                const locked = this.activeBoss?.hp > 0;
+                if (this.exitPortal) this.exitPortal.visible = !locked;
+                if (this.lockedExitMarker) this.lockedExitMarker.visible = locked;
+                try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
+            }
             this.updateWeaponTracers(dt);
             this.updateHUD();
             this.updateWeaponHUD();
@@ -4929,7 +5962,7 @@
             const sprinting = this.player.sprinting && Math.hypot(this.player.vx, this.player.vy) > 8;
             const aimedWeapon = this.weaponInventory[this.activeWeaponIndex];
             const sprintFovStrength = (Number(document.getElementById('settingsSprintFov')?.value) || 0) / 100;
-            const baseFov = this.player.isSliding ? 78 : (this.player.crouching ? 62 : 68);
+            const baseFov = this.player.isWallRunning ? 80 : this.player.jetting ? 74 : this.player.isSliding ? 78 : (this.player.crouching ? 62 : 68);
             const sprintFov = !this.player.crouching && !this.player.isSliding
                 ? 8 * (this.player.sprintBlend || 0) * sprintFovStrength : 0;
             const targetFov = this.ads ? (aimedWeapon?.adsFov || 58) : baseFov + sprintFov;
@@ -4959,6 +5992,27 @@
             // Synchronize player lantern and flashlight
             this.playerLantern.position.copy(this.camera3d.position);
             this.flashlight.position.copy(this.camera3d.position);
+            // Will-o'-wisp drift: spooky lights wandering the dark near you.
+            if (this.wisps && this.wisps.length && this.player && !this.player.isDead) {
+                this._wispTime = (this._wispTime || 0) + dt;
+                const wispOn = (this.gfxPreset.lightCount || 0) >= 8;
+                for (let wi = 0; wi < this.wisps.length; wi++) {
+                    const w = this.wisps[wi];
+                    const vis = wispOn && !this.isPaused;
+                    try { w.light.visible = vis; w.sprite.visible = vis; } catch (_) {}
+                    if (!vis) continue;
+                    const s = w.seed, t = this._wispTime;
+                    const px = this.player.x + Math.cos(t * 0.5 + s) * 70 + Math.cos(t * 1.7 + s * 2.0) * 14;
+                    const pz = this.player.y + Math.sin(t * 0.42 + s * 1.3) * 70 + Math.sin(t * 1.3 + s) * 14;
+                    const py = this.player.yElevation + 26 + Math.sin(t * 0.9 + s * 3.0) * 10;
+                    w.light.position.set(px, py, pz);
+                    const flick = 0.75 + 0.25 * Math.sin(t * 7 + s * 5.0) * Math.sin(t * 3.1 + s);
+                    w.light.intensity = w.base * flick;
+                    w.sprite.position.set(px, py, pz);
+                    const sc = 5 + flick * 2;
+                    try { w.sprite.scale.set(sc, sc, 1); } catch (_) {}
+                }
+            }
 
             const forward = new THREE.Vector3();
             this.camera3d.getWorldDirection(forward);
@@ -5008,14 +6062,15 @@
             };
 
             // Draw rooms & corridors
-            ctx.fillStyle = '#1e293b';
             const endX = maxTile(this.player.x, w);
             const endZ = maxTile(this.player.y, h);
             for (let x = minTile(this.player.x, w); x <= endX; x++) {
                 for (let y = minTile(this.player.y, h); y <= endZ; y++) {
-                    if (this.dungeon.grid[x][y] !== 1) {
-                        ctx.fillRect(mapX(x * 48), mapY(y * 48), 48 * scale + 0.5, 48 * scale + 0.5);
-                    }
+                    const tile = this.dungeon.grid[x][y];
+                    if (tile === 1) continue;
+                    const level = this.dungeon.heights?.[y * this.dungeon.gridSize + x] || 0;
+                    ctx.fillStyle = window.LevelDecor.mapTileColor(tile, level);
+                    ctx.fillRect(mapX(x * 48), mapY(y * 48), 48 * scale + 0.5, 48 * scale + 0.5);
                 }
             }
 
@@ -5031,13 +6086,23 @@
                 mark(pad.landingX, pad.landingZ, pad.landingHeight, '#7df5dd', 3);
             }
             const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+            if (this.aiSpectator && this._aiDungeon === this.dungeon && this._aiRoute?.length) {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                for (const tile of this._aiRoute) ctx.lineTo(mapX(tile.x * 48 + 24), mapY(tile.y * 48 + 24));
+                ctx.strokeStyle = '#7df5ddaa';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
             if (safespace) {
-                mark(safespace.cx * 48 + 24, safespace.cy * 48 + 24, 0, '#38bdf8', 5);
+                const exitHeight = (safespace.level || 0) * (this.dungeon.stepH || 24);
+                mark(safespace.cx * 48 + 24, safespace.cy * 48 + 24, exitHeight,
+                    this.activeBoss?.hp > 0 ? '#f97373' : '#38bdf8', 5);
             }
             for (const loot of this.loot) {
                 if (loot.picked) continue;
-                if (loot.type === 'weapon') mark(loot.x, loot.y, loot.elevation, '#f7c46c', 4);
-                else if (loot.verticalRouteSupply) mark(loot.x, loot.y, loot.elevation, '#7df5dd', 3);
+                if (loot.type === 'weapon') mark(loot.x, loot.y, loot.pickupHeight, '#f7c46c', 4);
+                else if (loot.verticalRouteSupply) mark(loot.x, loot.y, loot.pickupHeight, '#7df5dd', 3);
             }
             const cache = this.starterCache?.marker;
             if (cache) mark(cache.x, cache.y, 0, '#f7c46c', 4);
@@ -5069,6 +6134,19 @@
         }
 
         updateHUD() {
+            const spectatorButton = document.getElementById('btnAiSpectator');
+            if (spectatorButton) {
+                spectatorButton.hidden = !this.player || this.player.isDead || this.controlMode === 'turnbased' ||
+                    document.getElementById('gameMain')?.classList.contains('hidden');
+                if (this.aiSpectator) {
+                    const validRoute = this._aiDungeon === this.dungeon;
+                    const target = validRoute && this._aiTarget?.hp > 0 ? this._aiTarget : null;
+                    const goal = target?.name || (validRoute && this._aiRoute?.length ? 'Descent portal' : null);
+                    const label = goal ? `🤖 AI → ${goal} · Take Over [L]` : '🤖 AI ON · Take Over [L]';
+                    if (spectatorButton.textContent !== label) spectatorButton.textContent = label;
+                }
+            }
+            this.updateUpgradeButton();
             if (!this.player) return;
             this.updateStarterCacheHUD();
             this.updateWeaponComparison();
@@ -5101,7 +6179,8 @@
 
             document.getElementById('hudXpBar').style.width = `${Math.min(100, (this.player.xp / this.player.xpNext) * 100)}%`;
             document.getElementById('hudXpText').textContent = `${this.player.xp}/${this.player.xpNext}`;
-            document.getElementById('hudLevelBadge').textContent = `LV ${this.player.level}`;
+            const pendingBoons = this.player.pendingLevelUps || 0;
+            document.getElementById('hudLevelBadge').textContent = `LV ${this.player.level}${pendingBoons > 0 ? ` +${pendingBoons}⬆` : ''}`;
 
             document.getElementById('hudPotionCount').textContent = this.player.potions;
             const mobPot = document.getElementById('mobilePotionCount');
@@ -5188,6 +6267,7 @@
         }
 
         gameOver(victory = false) {
+            document.getElementById('btnAiSpectator')?.setAttribute('hidden', '');
             // Campaign death tracking feeds the 1-3 star rating. Endless
             // (no currentMission) is untouched.
             try {
@@ -5196,6 +6276,7 @@
                 }
             } catch (_) { /* ignore */ }
             this.isPaused = true;
+            if (this.aiSpectator) this.toggleAiSpectator(false);
             document.getElementById('gameMain').classList.add('hidden');
             document.getElementById('gameOverScreen').classList.remove('hidden');
 
@@ -5217,8 +6298,8 @@
             const weaponReport = document.getElementById('goWeaponReport');
             weaponReport.replaceChildren(...Array.from(this.runCombatStats.weapons.values(), stats => {
                 const row = document.createElement('li');
-                const accuracy = Math.round(stats.hits / stats.shots * 100);
-                row.textContent = `${stats.name} · ${stats.kills || 0} kills · ${Math.round(stats.healthDamage || 0)} health damage · ${stats.hits}/${stats.shots} hits (${accuracy}%) · ${stats.weakPoints} weak-point shots`;
+                const accuracy = stats.shots > 0 ? `${Math.round(stats.hits / stats.shots * 100)}%` : '—';
+                row.textContent = `${stats.name} · ${stats.kills || 0} kills · ${Math.round(stats.healthDamage || 0)} health damage · ${stats.hits}/${stats.shots} hits (${accuracy}) · ${stats.weakPoints} weak-point shots`;
                 return row;
             }));
             weaponReport.hidden = this.runCombatStats.weapons.size === 0;
@@ -5290,6 +6371,14 @@
 
             document.getElementById('btnSaveSettings').addEventListener('click', () => {
                 this.audio.masterVolume = document.getElementById('settingsMasterVol').value / 100;
+                if (typeof this.audio.setVolumes === 'function') {
+                    const musicEl = document.getElementById('settingsMusicVol');
+                    const sfxEl = document.getElementById('settingsSfxVol');
+                    const mix = {};
+                    if (musicEl) mix.music = Number(musicEl.value) / 100;
+                    if (sfxEl) mix.sfx = Number(sfxEl.value) / 100;
+                    this.audio.setVolumes(mix);
+                }
                 const requestedDifficulty = document.getElementById('settingsDifficulty').value;
                 this.difficulty = DifficultyData[requestedDifficulty] ? requestedDifficulty : 'normal';
                 this.input.lookSensitivity = (parseFloat(document.getElementById('settingsMouseSens').value) || 3.5) * 0.00065;
@@ -5829,10 +6918,10 @@
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-        if (!window.THREE) {
+        if (!window.THREE || !window.GraveGainBabylon) {
             const msg = document.createElement('div');
             msg.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#04030a;color:#f5e6c8;font-family:sans-serif;font-size:1rem;text-align:center;padding:2rem;z-index:9999;';
-            msg.textContent = 'GraveGain3D could not load the Three.js 3D library (both CDN sources unreachable). Check your connection and reload.';
+            msg.textContent = 'GraveGain3D could not load its 3D libraries. Reload the game to try again.';
             document.body.appendChild(msg);
             return;
         }

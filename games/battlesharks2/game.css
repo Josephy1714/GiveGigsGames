@@ -29,74 +29,151 @@ body {
 
 .game-wrapper {
     position: relative;
-    max-width: 1200px;
-    margin: 40px auto;
-    padding: 0 20px;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
     box-sizing: border-box;
 }
 
-/* ─── HUD Layout ─── */
+/* ─── Slim Single-Row HUD ─── */
 .hud {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    background: var(--color-bg-panel);
-    border: 1px solid var(--color-border);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border-radius: 16px;
-    padding: 15px 25px;
-    margin-bottom: 20px;
-    box-shadow: 0 8px 32px 0 rgba(0, 242, 254, 0.05);
+    gap: 10px;
+    background: rgba(4, 10, 24, 0.92);
+    border-bottom: 1px solid var(--color-border);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 0;
+    padding: 6px 12px;
+    margin: 0;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    min-height: 44px;
+    box-sizing: border-box;
 }
 
-.hud-left, .hud-right {
+.hud-bars {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 8px;
+    flex: 0 1 auto;
+    min-width: 0;
 }
 
-.hud-stat {
+.hud-bar-pill {
+    position: relative;
+    height: 24px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.hud-bar-overlay {
+    position: relative;
+    z-index: 1;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 100%;
+    padding: 0 8px;
+    pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+    white-space: nowrap;
 }
 
-.hud-label {
-    font-family: var(--font-cyber);
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    color: var(--color-text-muted);
-    margin-bottom: 4px;
+.hud-bar-ico {
+    font-size: 0.72rem;
+    line-height: 1;
+}
+
+.hud-counters {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.hud-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 999px;
+    padding: 3px 8px;
+    white-space: nowrap;
+}
+
+.hud-ico {
+    font-size: 0.78rem;
+    line-height: 1;
 }
 
 .hud-value {
     font-family: var(--font-cyber);
-    font-size: 1.2rem;
+    font-size: 0.8rem;
     font-weight: 800;
     color: var(--color-neon-cyan);
-    text-shadow: 0 0 10px rgba(0, 242, 254, 0.4);
+    text-shadow: 0 0 8px rgba(0, 242, 254, 0.35);
 }
 
 .score-stat .hud-value {
     color: var(--color-neon-purple);
-    text-shadow: 0 0 10px rgba(139, 92, 246, 0.4);
+    text-shadow: 0 0 8px rgba(139, 92, 246, 0.4);
+}
+
+.hud-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.hud-action-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 32px;
+    min-width: 32px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 242, 254, 0.35);
+    background: rgba(15, 23, 42, 0.85);
+    color: #e2e8f0;
+    font-family: var(--font-cyber);
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+    line-height: 1;
+}
+
+.hud-action-btn:hover {
+    border-color: var(--color-neon-cyan);
+    background: rgba(0, 242, 254, 0.16);
 }
 
 /* ─── Health Bar ─── */
 .health-stat {
-    min-width: 200px;
+    width: 118px;
+    border-color: rgba(255, 59, 48, 0.35);
 }
 
 .health-bar-container {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    height: 10px;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 5px;
+    height: 100%;
+    background: transparent;
     overflow: hidden;
-    margin: 4px 0;
-    border: 1px solid rgba(255, 59, 48, 0.2);
+    margin: 0;
+    border: none;
 }
 
 .health-bar {
@@ -108,21 +185,21 @@ body {
 }
 
 #hudHealthText {
-    font-size: 0.85rem;
-    color: #ff6b6b;
-    text-shadow: none;
+    font-size: 0.72rem;
+    color: #fff;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
 /* ─── Viewport ─── */
 .viewport-container {
     position: relative;
     width: 100%;
-    border-radius: 20px;
+    flex: 1 1 auto;
+    min-height: 0;
+    border-radius: 0;
     overflow: hidden;
-    border: 2px solid var(--color-border);
+    border: none;
     background: #020208;
-    box-shadow: 0 15px 45px rgba(0, 0, 0, 0.7);
-    aspect-ratio: 1000 / 600;
     /* Mobile: lock gestures to the game surface so swipes swim, never scroll/zoom. */
     touch-action: none;
     overscroll-behavior: contain;
@@ -150,112 +227,72 @@ html, body {
 body.bs2-touch .mobile-only { display: inline; }
 body.bs2-touch .controls-hint .mobile-only { display: block; }
 
-/* Quick Tips bar inside viewport */
+/* Quick Tips bar hidden by default to preserve ocean viewport */
 .quick-tips {
-    position: absolute;
-    bottom: 15px;
-    left: 20px;
-    display: flex;
-    gap: 12px;
-    background: rgba(2, 2, 8, 0.75);
-    backdrop-filter: blur(5px);
-    padding: 6px 16px;
-    border-radius: 20px;
-    font-size: 0.8rem;
-    color: var(--color-text-muted);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    z-index: 5;
-    pointer-events: none;
+    display: none !important;
 }
 
-.quick-tips strong {
-    color: var(--color-neon-cyan);
-}
-
-.quick-tips .separator {
-    color: rgba(255,255,255,0.2);
-}
-
-/* Floating Lab Button */
+/* Lab Button in HUD Actions */
 .lab-trigger-btn {
-    position: absolute;
-    top: 20px;
-    right: 20px;
     background: linear-gradient(135deg, var(--color-neon-purple), #6d28d9);
-    border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 30px;
-    padding: 12px 24px;
-    font-family: var(--font-cyber);
-    font-weight: 700;
-    font-size: 0.9rem;
-    color: white;
-    cursor: pointer;
-    box-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
-    transition: all 0.3s ease;
-    z-index: 5;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #fff;
+    box-shadow: 0 0 12px rgba(139, 92, 246, 0.45);
 }
 
 .lab-trigger-btn:hover {
-    transform: scale(1.05);
-    box-shadow: 0 0 30px rgba(139, 92, 246, 0.8);
+    transform: translateY(-1px);
+    box-shadow: 0 0 18px rgba(139, 92, 246, 0.75);
     background: linear-gradient(135deg, #9333ea, var(--color-neon-purple));
 }
 
 .pulse-ring {
     position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    border-radius: 30px;
+    inset: 0;
+    border-radius: 999px;
     border: 2px solid var(--color-neon-purple);
-    animation: pulse 1.8s infinite;
+    animation: pulse 2.2s infinite;
     pointer-events: none;
 }
 
 @keyframes pulse {
-    0% { transform: scale(1); opacity: 0.8; }
-    100% { transform: scale(1.25); opacity: 0; }
+    0% { transform: scale(1); opacity: 0.65; }
+    100% { transform: scale(1.18); opacity: 0; }
 }
 
-/* ─── Action Row ─── */
-.action-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 15px;
+/* ─── Equipped Corner Tray ─── */
+.equipped-tray {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 5;
+    pointer-events: none;
+    display: none;
 }
 
-.equipped-readout {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.readout-title {
-    font-family: var(--font-cyber);
-    font-size: 0.8rem;
-    color: var(--color-text-muted);
+.equipped-tray.has-equipped {
+    display: block;
 }
 
 .equipped-slots {
     display: flex;
-    gap: 10px;
+    flex-wrap: wrap;
+    gap: 5px;
 }
 
 .equipped-item {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid var(--color-border);
-    padding: 6px 14px;
-    border-radius: 8px;
+    background: rgba(3, 8, 20, 0.72);
+    border: 1px solid rgba(0, 242, 254, 0.28);
+    padding: 3px 8px;
+    border-radius: 999px;
     font-family: var(--font-cyber);
-    font-size: 0.8rem;
+    font-size: 0.66rem;
     color: var(--color-neon-cyan);
+    backdrop-filter: blur(4px);
 }
 
 .equipped-item.empty {
-    color: var(--color-text-muted);
-    border-color: rgba(255, 255, 255, 0.05);
+    display: none;
 }
 
 /* ─── Modal Overlays (Screens) ─── */
@@ -314,6 +351,10 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
     background: linear-gradient(135deg, var(--color-neon-cyan), #007aff);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
+}
+
+.title-ico {
+    -webkit-text-fill-color: initial;
 }
 
 .subtitle-neon {
@@ -695,13 +736,11 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
 
 /* Responsive adjustment */
 @media (max-width: 900px) {
-    .hud {
-        flex-direction: column;
-        gap: 15px;
-        align-items: stretch;
+    .hud-best {
+        display: none;
     }
-    .hud-left, .hud-right {
-        justify-content: space-between;
+    .hud-level-rank {
+        display: none;
     }
     .lab-resources {
         flex-wrap: wrap;
@@ -713,17 +752,19 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
 
 /* ─── Leveling & Growth HUD ─── */
 .growth-stat {
-    min-width: 180px;
+    width: 138px;
+    border-color: rgba(139, 92, 246, 0.35);
 }
 
 .growth-bar-container {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    height: 10px;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 5px;
+    height: 100%;
+    background: transparent;
     overflow: hidden;
-    margin: 4px 0;
-    border: 1px solid rgba(139, 92, 246, 0.2);
+    margin: 0;
+    border: none;
 }
 
 .growth-bar {
@@ -735,9 +776,10 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
 }
 
 #hudLevelText {
-    font-size: 0.85rem;
-    color: var(--color-neon-purple);
-    font-weight: 700;
+    font-size: 0.7rem;
+    color: #fff;
+    font-weight: 800;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
 }
 
 /* ─── Boss HP Bar ─── */
@@ -849,23 +891,22 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
     100% { transform: translate(1px, -2px) rotate(-1deg); }
 }
 
-/* FW-ARCADE-A fullscreen: ⛶ overlay top-right; HUD stays visible because
-   #gameMain (HUD + viewport + action row) is the fullscreen element. */
+/* FW-ARCADE-A fullscreen: inline in .hud-actions when standalone. */
 .fw-fs-btn {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    z-index: 50;
-    width: 40px;
-    height: 40px;
-    font-size: 1.25rem;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    font-size: 0.95rem;
     line-height: 1;
-    border-radius: 10px;
-    border: 1px solid rgba(0, 229, 255, 0.5);
-    background: rgba(2, 2, 8, 0.8);
+    border-radius: 999px;
+    border: 1px solid rgba(0, 229, 255, 0.35);
+    background: rgba(15, 23, 42, 0.85);
     color: #fff;
     cursor: pointer;
-    backdrop-filter: blur(5px);
 }
 .fw-fs-btn:hover { border-color: #fff; }
 .fw-fs-btn:focus-visible { outline: 2px solid #00e5ff; outline-offset: 2px; }
@@ -874,21 +915,21 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
     height: 100vh;
     max-width: none;
     margin: 0;
-    padding: 12px;
-    overflow-y: auto;
+    padding: 0;
     background: #020208;
     box-sizing: border-box;
 }
 #gameMain:fullscreen .viewport-container {
     aspect-ratio: auto;
-    height: calc(100vh - 220px);
-    min-height: 320px;
+    height: auto;
+    flex: 1 1 auto;
 }
 
 /* Mission briefing and in-game lab: keep each decision in one viewport. */
 #startScreen {
     gap: clamp(8px, 1.4vh, 16px);
     padding: clamp(14px, 3vh, 32px) clamp(16px, 4vw, 48px);
+    background: linear-gradient(rgba(4, 10, 20, 0.72) 0%, rgba(4, 10, 20, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
 }
 
 #startScreen .lab-logo-container { margin: 0; }
@@ -938,12 +979,102 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
 #startScreen .btn-start { padding: 12px 32px; font-size: 1rem; }
 
 #gameOverScreen,
-#pauseScreen { gap: 8px; padding: clamp(14px, 3vh, 28px); }
+#pauseScreen { gap: 8px; padding: clamp(10px, 2.5vh, 24px); }
 #gameOverScreen .logo-big,
-#pauseScreen .logo-big { font-size: clamp(1.5rem, 4.5vw, 2.8rem); margin: 0; }
+#pauseScreen .logo-big { font-size: clamp(1.35rem, 4vw, 2.3rem); margin: 0; }
 #gameOverScreen .final-stats { width: min(100%, 400px); margin: 0 0 4px; padding: 9px 16px; }
 #gameOverScreen .stat-row { padding: 5px 0; font-size: .82rem; }
-#pauseScreen p { margin: 0 0 4px !important; }
+
+/* ─── Pause & Options Hub ─── */
+.pause-modal {
+    width: min(94vw, 480px);
+    max-height: 88dvh;
+    overflow-y: auto;
+    background: rgba(6, 12, 26, 0.94);
+    border: 1px solid rgba(0, 242, 254, 0.35);
+    border-radius: 18px;
+    padding: 18px 16px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    box-shadow: 0 12px 44px rgba(0, 0, 0, 0.72);
+}
+
+.pause-primary-actions,
+.pause-secondary-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+}
+
+.pause-primary-actions .btn {
+    flex: 1 1 130px;
+    padding: 11px 16px;
+    font-size: 0.9rem;
+}
+
+.pause-chip-btn {
+    flex: 1 1 120px;
+    padding: 9px 12px;
+    font-size: 0.78rem;
+}
+
+.pause-options-host {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    text-align: left;
+}
+
+.pause-options-host .dlc-bar,
+.pause-options-host .music-strip,
+.pause-options-host #bs2FireRemap,
+.pause-options-host #bs2PickupLegend,
+.pause-options-host .dlc-tips,
+.pause-options-host .bs2-gyro-option {
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid rgba(0, 242, 254, 0.22) !important;
+    border-radius: 10px !important;
+    padding: 8px 10px !important;
+}
+
+.pause-options-host .dlc-bar-status,
+.pause-options-host .music-strip-status {
+    flex: 1 1 100%;
+    min-width: 0 !important;
+    font-size: 0.72rem;
+    color: var(--color-text-muted);
+}
+
+.pause-options-host .dlc-bar-btn,
+.pause-options-host .music-strip-btn,
+.pause-options-host .bs2-gyro-chip {
+    background: rgba(0, 242, 254, 0.08);
+    border: 1px solid rgba(0, 242, 254, 0.38);
+    color: #cffafe;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.pause-options-host .bs2-gyro-chip[aria-pressed="true"] {
+    background: rgba(0, 242, 254, 0.26);
+    border-color: #fff;
+    color: #fff;
+}
+
+body.bs2-touch #bs2FireRemap {
+    display: none !important;
+}
 
 #rdLabOverlay { padding: clamp(8px, 2vh, 20px); }
 #rdLabOverlay .lab-modal {
@@ -1021,21 +1152,85 @@ body.bs2-touch .controls-hint .mobile-only { display: block; }
     #rdLabOverlay .btn-upgrade { grid-column: 1 / -1; justify-self: stretch; }
 }
 
-/* ─── Mobile / coarse-pointer tuning ───
-   Fixed touch root (#bs2-mobile-root) is injected by battlesharks2-mobile.js.
-   Keep HUD + action row tappable and clear of the thumb zone. */
-@media (pointer: coarse), (max-width: 820px) {
-    .game-wrapper {
-        padding-bottom: 150px;
+/* ─── Compact Single-Row Mobile HUD & Touch Tuning ─── */
+@media (max-width: 680px) {
+    .hud {
+        padding: 4px 6px;
+        gap: 4px;
+        min-height: 38px;
     }
-    .lab-trigger-btn,
-    .action-row .btn,
-    .btn-upgrade,
-    .lab-tab {
-        min-height: 44px;
+    .hud-bars {
+        gap: 4px;
+        flex: 1 1 auto;
+        min-width: 0;
     }
-    .quick-tips {
+    .health-stat {
+        width: auto;
+        min-width: 52px;
+        flex: 1 1 58px;
+        max-width: 98px;
+    }
+    .growth-stat {
+        width: auto;
+        min-width: 40px;
+        flex: 0 1 48px;
+    }
+    .hud-bar-pill {
+        height: 22px;
+    }
+    .hud-bar-overlay {
+        padding: 0 4px;
+        gap: 2px;
+    }
+    .hud-bar-ico {
         font-size: 0.65rem;
+    }
+    #hudHealthText,
+    #hudLevelText {
+        font-size: 0.62rem;
+    }
+    .hud-counters {
+        gap: 3px;
+        flex-shrink: 0;
+    }
+    .hud-chip {
+        padding: 2px 4px;
+        gap: 2px;
+    }
+    .hud-ico {
+        font-size: 0.65rem;
+    }
+    .hud-value {
+        font-size: 0.65rem;
+    }
+    .hud-actions {
+        gap: 3px;
+        flex-shrink: 0;
+    }
+    .hud-action-btn,
+    .fw-fs-btn {
+        width: 30px;
+        min-width: 30px;
+        height: 30px;
+        padding: 0;
+        font-size: 0.82rem;
+    }
+    .hud-btn-text {
+        display: none;
+    }
+}
+
+@media (pointer: coarse), (max-width: 820px) {
+    .btn-upgrade,
+    .lab-tab,
+    .pause-options-host .dlc-bar-btn,
+    .pause-options-host .music-strip-btn,
+    .pause-options-host .bs2-gyro-chip {
+        min-height: 38px;
+    }
+    .hud-action-btn {
+        min-height: 30px;
+        min-width: 30px;
     }
 }
 

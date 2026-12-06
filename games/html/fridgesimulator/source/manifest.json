@@ -3,6 +3,7 @@
   "files": [
     "state.js",
     "audio.js",
+    "systems.js",
     "meal-model.js",
     "session.js",
     "economy.js",

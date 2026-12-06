@@ -63,14 +63,7 @@ export function createAudioManager({legacySfxEnabled=()=>true}={}){
   unlocked=true;ensureBus("sfx");ensureBus("ui");
  }
  function startAmbience(){
-  const ctx=ensureContext();if(!ctx||ambienceSource)return;
-  try{
-   const source=ctx.createBufferSource();source.buffer=makeNoise();source.loop=true;
-   const filter=ctx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=520;
-   const gain=ctx.createGain();gain.gain.value=0;
-   source.connect(filter);filter.connect(gain);gain.connect(ctx.destination);source.start();
-   ambienceSource=source;ambienceGain=gain;applyVolumes();
-  }catch{}
+  return;
  }
  function stopAmbience(){
   if(ambienceSource){try{ambienceSource.stop();ambienceSource.disconnect()}catch{}ambienceSource=null}

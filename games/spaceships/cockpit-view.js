@@ -181,6 +181,17 @@ export class CockpitView {
     addStrut(mBL, mTL, 0.030);
     addStrut(mBR, mTR, 0.030);
 
+    // Amber guide lights mounted on the inside edges of the canopy.
+    const canopyLight = new THREE.MeshBasicMaterial({ color: 0xffab4e, toneMapped: false });
+    for (const side of [-1, 1]) {
+      const lower = new THREE.Vector3(side * 0.806, -0.12, -1.516);
+      const upper = new THREE.Vector3(side * 0.755, 0.02, -1.532);
+      const guide = new THREE.Mesh(new THREE.BoxGeometry(0.013, lower.distanceTo(upper), 0.011), canopyLight);
+      guide.position.copy(lower).lerp(upper, 0.5);
+      guide.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), upper.sub(lower).normalize());
+      canopyGroup.add(guide);
+    }
+
     // Diagonal corner braces
     addStrut([-0.62, 0.36, -1.60], [-0.44, 0.50, -1.62], 0.020, durasteelTrim);
     addStrut([0.62, 0.36, -1.60], [0.44, 0.50, -1.62], 0.020, durasteelTrim);
@@ -485,7 +496,7 @@ export class CockpitView {
     reticleGroup.position.set(0, -0.10, -1.155);
     reticleGroup.rotation.x = -0.2;
     const reticleMat = new THREE.MeshBasicMaterial({
-      color: 0xffcc33,
+      color: 0x83ff91,
       transparent: true,
       opacity: 0.9,
       blending: THREE.AdditiveBlending

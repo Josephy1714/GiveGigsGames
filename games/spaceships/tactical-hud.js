@@ -246,6 +246,11 @@ export class TacticalHUD {
         background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.11);
         border-radius: 12px; padding: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
       }
+      .tac-card.recommended {
+        border-color: rgba(251, 191, 36, .55);
+        background: linear-gradient(135deg, rgba(251, 191, 36, .13), rgba(56, 189, 248, .07));
+      }
+      .tac-card .starter-label { color: #fde68a; margin-bottom: 4px; font-weight: 700; }
       .tac-card.owned { border-color: rgba(16, 185, 129, 0.45); }
       .tac-card h4 { margin: 0; font-size: 13px; color: #f8fafc; font-family: 'Orbitron', sans-serif; }
       .tac-card p { margin: 0; font-size: 11px; color: #94a3b8; line-height: 1.4; }
@@ -282,10 +287,10 @@ export class TacticalHUD {
     root.innerHTML = `
       <div id="tac-mission-box">
         <div class="tac-box-head">
-          <span>SECTOR TELEMETRY</span>
+          <span>ACTIVE JOBS</span>
           <span class="tac-threat-pill" id="tac-threat-badge">THREAT LV 1</span>
         </div>
-        <div id="tac-contracts-list" style="color:#94a3b8">No active contracts. Dock at any Space Station [N] to accept jobs.</div>
+        <div id="tac-contracts-list" style="color:#94a3b8">No active jobs yet. Follow the golden Next Step above.</div>
         <div id="tac-toast"></div>
       </div>
 
@@ -423,10 +428,15 @@ export class TacticalHUD {
             <button type="button" class="tac-btn green" id="station-undock-btn">🚀 Undock</button>
           </div>
         </div>
+        <div id="station-welcome-banner" hidden style="margin:0 0 14px;padding:12px 14px;border-radius:12px;background:linear-gradient(120deg,rgba(56,189,248,.16),rgba(251,191,36,.12));border:1px solid rgba(125,211,252,.35);color:#e2e8f0;font-size:13px;line-height:1.45">
+          <strong style="display:block;color:#fde68a;font-family:Orbitron,sans-serif;font-size:12px;letter-spacing:.08em;margin-bottom:4px">NEXT STEP</strong>
+          <span id="station-welcome-text">Pick a mission, then undock.</span>
+        </div>
         <div class="tac-tabs">
           <button type="button" class="tac-tab active" data-stab="services">🔧 Services &amp; Cargo</button>
           <button type="button" class="tac-tab" data-stab="shipyard">🚀 Shipyard &amp; Upgrades</button>
-          <button type="button" class="tac-tab" data-stab="contracts">📜 Contracts Board</button>
+          <button type="button" class="tac-tab" data-stab="contracts">📜 Contracts</button>
+          <button type="button" class="tac-tab" data-stab="crew">🤝 Crew</button>
         </div>
         <div id="station-tab-body"></div>
       </div>
@@ -577,19 +587,7 @@ export class TacticalHUD {
         color: s.theme === 'refinery' ? '#f59e0b' : (s.theme === 'citadel' ? '#c084fc' : '#38bdf8')
       });
     });
-    env.planets.forEach(p => {
-      if (p.landingBody) {
-        items.push({
-          id: `orbit-${p.name}`,
-          kind: 'orbit',
-          name: p.name,
-          subtitle: 'Gas Giant · Orbital waypoint',
-          pos: p.mesh.position,
-          ref: p,
-          color: '#fbbf24'
-        });
-      }
-      const landingBody = p.landingBody || p;
+    env.getLandableWorlds().forEach(p => {
       const prog = this.core.planetProgress?.[p.name];
       const status = prog?.planetOwner
         ? `Owned (${prog.planetOwner})`
@@ -603,9 +601,9 @@ export class TacticalHUD {
         kind: 'planet',
         name: p.landingLabel || p.name,
         subtitle: `${p.biome} · Threat: ${p.threat} · ${status}`,
-        pos: landingBody.mesh.position,
-        ref: landingBody,
-        color: landingBody.color ? `#${landingBody.color.toString(16).padStart(6, '0')}` : '#38bdf8'
+        pos: p.mesh.position,
+        ref: p,
+        color: p.color ? `#${p.color.toString(16).padStart(6, '0')}` : '#38bdf8'
       });
     });
     env.wrecks.filter(w => !w.salvaged).forEach(w => {
@@ -689,6 +687,7 @@ export class TacticalHUD {
         ctx.stroke();
       });
 
+      const placedLabels = [];
       items.forEach(item => {
         const sx = cx + item.pos.x * scale;
         const sy = cy + item.pos.z * scale;
@@ -708,10 +707,26 @@ export class TacticalHUD {
           ctx.arc(sx, sy, 13, 0, Math.PI * 2);
           ctx.stroke();
         }
-        ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
         ctx.font = 'bold 10px Inter, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(item.name, sx, sy - 12);
+        const half = ctx.measureText(item.name).width / 2 + 4;
+        let ly = sy - 12;
+        for (let pass = 0; pass < 20; pass++) {
+          const clash = placedLabels.find(p => Math.abs(sx - p.x) < half + p.half && Math.abs(ly - p.y) < 13);
+          if (!clash) break;
+          ly = clash.y + 15;
+        }
+        placedLabels.push({ x: sx, y: ly, half });
+        if (Math.abs(ly - (sy - 12)) > 2) {
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 4);
+          ctx.lineTo(sx, ly + 3);
+          ctx.stroke();
+        }
+        ctx.fillStyle = isSel ? '#ffffff' : '#cbd5e1';
+        ctx.fillText(item.name, sx, ly);
       });
 
       // Player ship
@@ -780,7 +795,7 @@ export class TacticalHUD {
     const actionsEl = document.getElementById('tac-starmap-actions');
     if (actionsEl && selected) {
       const onSurface = this.core.planetSurface?.active;
-      const approach = selected.kind === 'station' ? '🛰️ Approach & Dock' : '🪐 Approach & Land';
+      const approach = selected.kind === 'station' ? '🛰️ Approach & Dock' : '🪐 Enter atmosphere';
       actionsEl.innerHTML = `
         ${onSurface ? '<p>Return to orbit to navigate to another destination.</p>' : `
           <button type="button" class="tac-btn gold" id="nav-warp-btn">⚡ Warp Jump to ${selected.name}</button>
@@ -805,10 +820,10 @@ export class TacticalHUD {
     }
   }
 
-  openStationModal(station) {
-    this.activeStationTab = 'services';
+  openStationModal(station, tab = 'services') {
+    this.activeStationTab = tab;
     this.stationModal.querySelectorAll('[data-stab]').forEach(t => {
-      t.classList.toggle('active', t.dataset.stab === 'services');
+      t.classList.toggle('active', t.dataset.stab === tab);
     });
     this.stationModal.classList.add('open');
     this.renderStationModal(station);
@@ -824,11 +839,23 @@ export class TacticalHUD {
     const subEl = document.getElementById('station-modal-sub');
     const crEl = document.getElementById('station-credits-badge');
     const body = document.getElementById('station-tab-body');
+    const welcome = document.getElementById('station-welcome-banner');
+    const welcomeText = document.getElementById('station-welcome-text');
 
     const pilotBonuses = getPilotBonuses(this.core.pilotLife);
     titleEl.textContent = `🛰️ ${station.name}`;
     subEl.textContent = `${station.desc} · Connections Discount: ${pilotBonuses.discountPct}% · Ore Rate: ${Math.round(station.orePriceMult * 100)}%`;
     crEl.textContent = `${Math.floor(this.core.credits).toLocaleString()} CR`;
+
+    const phase = this.core.careerDirector?.getPhase?.();
+    const obj = this.core.careerDirector?.getObjective?.();
+    if (welcome) {
+      const showWelcome = !this.core.careerDirector?.state?.hasUndocked || phase?.id === 'station' || phase?.id === 'missions';
+      welcome.hidden = !showWelcome;
+      if (welcomeText && obj) {
+        welcomeText.textContent = `${obj.title} — ${obj.detail}`;
+      }
+    }
 
     const lead = this.core.ships[0];
     const stats = this.core.getActiveShipStats();
@@ -862,7 +889,7 @@ export class TacticalHUD {
           </div>
           <div class="tac-card">
             <h4>⛏️ Raw Ore Exchange</h4>
-            <p>Cargo Hold: ${oreTons} / ${stats.cargoCap} tons · Station Bid: ${oreUnitPrice} CR/t</p>
+            <p>Cargo Hold: ${oreTons} / ${this.core.getCargoCap?.() || stats.cargoCap} tons (incl. +${(this.core.hiredWingmen?.length || 0) * 12}t wing haulage) · Station Bid: ${oreUnitPrice} CR/t</p>
             <button type="button" class="tac-btn gold" id="srv-sell-ore" ${oreTons <= 0 ? 'disabled' : ''}>
               ${oreTons <= 0 ? 'No Ore in Hold' : `Sell ${oreTons}t (+${orePayout.toLocaleString()} CR)`}
             </button>
@@ -997,6 +1024,53 @@ export class TacticalHUD {
           this.renderStationModal(station);
         });
       });
+    } else if (this.activeStationTab === 'crew') {
+      const wingmen = this.core.hiredWingmen || [];
+      const downIds = new Set((this.core.downWingmen || []).map(d => d.record.id));
+      const cost = this.core.getWingmanHireCost?.();
+      const rosterHtml = wingmen.length
+        ? wingmen.map(w => {
+            const down = downIds.has(w.id);
+            const ship = (this.core.ships || []).find(s => s.wingmanId === w.id);
+            const status = down ? '🆘 Ejected — refit in flight or dock' : ship ? `🟢 On your wing · Hull ${Math.round(ship.hull)}/${ship.maxHull}` : '🟡 Awaiting deployment';
+            return `
+            <div class="tac-card owned">
+              <div>
+                <h4>★ ${w.name}</h4>
+                <p>Hired gun · +25% cannon damage · +12t cargo · runs her own tractor beam</p>
+                <p style="color:#34d399;margin-top:4px">${status}</p>
+              </div>
+              <button type="button" class="tac-btn" data-dismiss-id="${w.id}">Dismiss</button>
+            </div>
+          `;
+          }).join('')
+        : '<p style="color:#94a3b8;font-size:12px">No hired pilots yet. Hire an ace and they will fly your wing, fight your fights, and haul your loot.</p>';
+
+      body.innerHTML = `
+        <h3 style="margin:0 0 8px;font-size:13px;color:#fbbf24;font-family:Orbitron,sans-serif">Hired Wing (${wingmen.length}/3) — each adds +12t cargo &amp; a tractor beam</h3>
+        <div class="tac-cards-grid" style="margin-bottom:14px">${rosterHtml}</div>
+        <div class="tac-card">
+          <div>
+            <h4>🤝 Hire Wingman Pilot</h4>
+            <p>Veteran ace in a gold-trim interceptor (220 hull / 160 shield). Follows your formation and orders, engages hostiles, and tractors loot pods into your hold.</p>
+          </div>
+          <button type="button" class="tac-btn gold" id="crew-hire-btn" ${cost === null || this.core.credits < cost ? 'disabled' : ''}>
+            ${cost === null ? 'Wing Full' : `Hire (${cost.toLocaleString()} CR)`}
+          </button>
+        </div>
+      `;
+
+      body.querySelector('#crew-hire-btn')?.addEventListener('click', () => {
+        const res = this.core.hireWingman();
+        if (res?.error) this.showToast(res.error, 3);
+        this.renderStationModal(station);
+      });
+      body.querySelectorAll('[data-dismiss-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.core.dismissWingman(btn.dataset.dismissId);
+          this.renderStationModal(station);
+        });
+      });
     } else {
       const contracts = this.core.contracts.getStationContracts(station, this.core.pilotLife, this.core.planetProgress);
       const active = this.core.contracts.activeContracts;
@@ -1012,16 +1086,21 @@ export class TacticalHUD {
               <button type="button" class="tac-btn" data-abandon-id="${c.id}">Abandon</button>
             </div>
           `).join('')
-        : '<p style="color:#94a3b8;font-size:12px">No active contracts. Accept up to 3 below.</p>';
+        : '<p style="color:#94a3b8;font-size:12px">No active missions.</p>';
 
+      const recommended = station.id === 'station-alpha' && !active.length &&
+        !this.core.careerDirector?.state.hasCompletedContract
+        ? contracts.find(contract => contract.kind === 'kill')
+        : null;
       const boardHtml = contracts.map(c => `
-        <div class="tac-card">
+        <div class="tac-card${c === recommended ? ' recommended' : ''}">
           <div>
+            ${c === recommended ? '<p class="starter-label">Recommended first mission</p>' : ''}
             <h4>${c.title}</h4>
             <p>${c.desc}</p>
             <p style="color:#fbbf24;margin-top:4px">Payout: +${c.reward.toLocaleString()} CR</p>
           </div>
-          <button type="button" class="tac-btn green" data-accept-id="${c.id}" ${active.length >= 3 ? 'disabled' : ''}>Accept Contract</button>
+          <button type="button" class="tac-btn green" data-accept-id="${c.id}" ${active.length >= 3 ? 'disabled' : ''}>Accept Mission</button>
         </div>
       `).join('');
 
@@ -1044,9 +1123,11 @@ export class TacticalHUD {
           const res = this.core.contracts.acceptContract(station, btn.dataset.acceptId);
           if (res.accepted) {
             this.core.soundSystem?.playObjectiveDing?.();
-            this.showToast(`Contract Accepted: ${res.accepted.title}`);
+            this.core.careerDirector?.mark('accept-contract');
+            this.showToast(`Contract Accepted: ${res.accepted.title} — Undock when ready`);
           }
           this.renderStationModal(station);
+          if (res.accepted) this.stationModal.querySelector('#station-undock-btn')?.focus();
         });
       });
       body.querySelectorAll('[data-abandon-id]').forEach(btn => {
@@ -1332,7 +1413,7 @@ export class TacticalHUD {
     this.core.environment?.asteroids.forEach(a => {
       if (a.active && a.isMineable) plot(a.mesh.position, '#fbbf24', 1.8);
     });
-    this.core.ships.slice(1).forEach(s => plot(s.pos, '#22c55e', 2.4));
+    this.core.ships.slice(1).concat(this.core.trafficDirector ? this.core.trafficDirector.ships : []).forEach(s => plot(s.pos, '#22c55e', 2.4));
     this.core.aliens.forEach(a => plot(a.pos, a.isBoss ? '#ff2a4f' : '#ef4444', a.isBoss ? 4.5 : 2.6));
 
     ctx.fillStyle = '#54f5ee';

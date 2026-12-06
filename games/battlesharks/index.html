@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>BattleSharks - 3D Cyber-Shark Action</title>
-    <link rel="stylesheet" href="game.css?v=6">
+    <title>BattleSharks - 3D Cyber-Shark Action</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0d10'/%3E%3Ctext x='32' y='44' font-family='Verdana,sans-serif' font-size='26' font-weight='700' text-anchor='middle' fill='%235865f2'%3EBS%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%232ebd6b'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="game.css?v=9">
     <script src="../html/vendor/three-r128.min.js"></script>
     <script>
         if (!window.THREE) {
@@ -32,9 +32,17 @@
         <!-- Damage / Heal Screen Vignette -->
         <div id="vignette"></div>
 
-        <!-- Human Mode Cockpit Overlay -->
+        <!-- Sub Gunner ball-turret cockpit overlay -->
         <div id="cockpitOverlay" class="hidden">
+            <div class="ball-turret-mask"></div>
             <div class="cockpit-frame"></div>
+            <div class="cockpit-ribs"></div>
+            <div id="railHud" class="rail-hud hidden">
+                <div id="railStage" class="rail-stage">STAGE 1/7 · BS-07 Launch Sector</div>
+                <div class="rail-track"><div id="railProgress" class="rail-progress"></div></div>
+            </div>
+            <div id="railCaption" class="rail-caption hidden">Nautilus Hunter deployed.</div>
+            <div id="turretFlash" class="turret-flash hidden"></div>
             <div class="cockpit-heat-wrap">
                 <span>TURRET HEAT</span>
                 <div class="bar-wrap"><div class="bar-fill heat-fill" id="heatBar"></div></div>
@@ -53,6 +61,7 @@
                 </div>
                 <div class="tut-text" id="tutText">Swim forward (W) out of BS-07 Aquarium Bay!</div>
             </div>
+            <div id="dockBanner" class="dock-banner hidden">BS-07 DOCK · REPAIRING</div>
             <div class="hud-top-left">
                 <div class="stat-panel">
                     <div class="level-row">
@@ -70,6 +79,8 @@
                     <div class="status-pills">
                         <span class="pill hidden" id="pillShield">🛡️ SHIELD READY</span>
                         <span class="pill hidden" id="pillDash">⚡ JET READY</span>
+                        <span class="pill" id="pillTorpedo">🚀 TORPEDOES 1/1</span>
+                        <span class="pill hidden" id="pillWeapon">🔱 HARPOON</span>
                     </div>
                 </div>
             </div>
@@ -114,12 +125,15 @@
 
             <!-- Controls Hint -->
             <div class="controls-hint" id="controlsHint">
-                <span><b>Mouse</b> Steer</span>
-                <span><b>W/S</b> Boost/Brake</span>
-                <span><b>Space</b> Jet Dash</span>
-                <span><b>Click / F</b> Lasers</span>
-                <span><b>Tab / U</b> Lab</span>
+                <span><b>Click</b> Look</span>
+                <span><b>WASD</b> Swim / Strafe</span>
+                <span><b>Q/E</b> Pitch</span>
+                <span><b>Space</b> Dash</span>
+                <span><b>LMB / F</b> Lasers</span>
+                <span><b>RMB / R</b> Torpedoes</span>
+                <span><b>B</b> Bite</span>
             </div>
+            <div id="pointerLockBanner" class="pointer-lock-banner hidden">Click ocean to look around · Esc unlocks</div>
 
             <!-- Mobile Touch Controls -->
             <div id="touchControls" class="hidden">
@@ -155,12 +169,13 @@
                         <div class="start-stat">🏆 HIGH SCORE: <span id="startHighScore">0</span></div>
                     </div>
                     <div class="start-controls-grid">
-                        <div><b>WASD / Arrows</b> Swim &amp; Turn</div>
-                        <div><b>Q / E or Mouse</b> Dive / Climb</div>
+                        <div><b>Click</b> Capture mouse look</div>
+                        <div><b>WASD</b> Thrust &amp; Strafe</div>
+                        <div><b>Q / E</b> Dive / Climb</div>
                         <div><b>Space</b> Jet Dash</div>
-                        <div><b>Left Click / F</b> Fire Lasers</div>
-                        <div><b>Tab / U</b> Upgrade Lab</div>
-                        <div><b>Esc</b> Pause</div>
+                        <div><b>LMB / F</b> Fire Lasers</div>
+                        <div><b>RMB / R</b> Fire Torpedoes</div>
+                        <div><b>Esc</b> Unlock / Pause</div>
                     </div>
                     <div class="skin-selector" id="skinSelector">
                         <span class="skin-label">SHARK SKIN:</span>
@@ -173,7 +188,7 @@
                     </div>
                     <div class="start-btn-row">
                         <button id="btnStart" class="primary-btn">🦈 PLAY AS SHARK</button>
-                        <button id="btnStartHuman" class="secondary-btn">🚤 PLAY AS HUMAN (SUB GUNNER)</button>
+                        <button id="btnStartHuman" class="secondary-btn">🚤 SUB GUNNER (BALL TURRET RAIL)</button>
                     </div>
                     <div class="start-btn-row" style="margin-top:8px; flex-wrap:wrap;">
                         <button id="btnStartAquarium" class="secondary-btn">🐠 MY AQUARIUM</button>
@@ -355,10 +370,10 @@
     <script src="aquarium.js?v=1"></script>
     <script src="base-builder.js?v=1"></script>
     <script src="colosseum.js?v=1"></script>
-    <script src="ocean-hunter.js?v=6"></script>
-    <script src="world.js?v=8"></script>
-    <script src="creatures.js?v=6"></script>
-    <script src="game.js?v=11"></script>
+    <script src="ocean-hunter.js?v=7"></script>
+    <script src="world.js?v=10"></script>
+    <script src="creatures.js?v=8"></script>
+    <script src="game.js?v=29"></script>
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             if (window.BSAquarium) BSAquarium.bindEvents();

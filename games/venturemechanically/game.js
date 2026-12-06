@@ -862,5 +862,21 @@
     window.gameState = state;
     window.game = state;
 
-})();
 
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        exit: ["Raise the waterfall exit value by $100M", () => {
+          state.exitValue += 100;
+          updateUIInputs();
+          updateTextDisplays();
+        }],
+      }, () => {
+        if (state.mode === "sandbox" && state.exitValue < 100) {
+          state.exitValue = 100;
+          updateUIInputs();
+          updateTextDisplays();
+        }
+      });
+    }
+
+})();

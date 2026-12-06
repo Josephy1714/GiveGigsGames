@@ -604,3 +604,14 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    scans: ["Add 20 scans", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      scansLeft += 20;
+    }],
+  }, () => {
+    if (gameActive) scansLeft = Math.max(scansLeft, 18);
+  });
+}

@@ -1,4 +1,12 @@
 /backup/mjgames1/
 __pycache__/
 *.pyc
+node_modules/
+.env.local
+.npm-cache-mcp/
 
+/tests/gravegain3dD/artifacts
+/generated_images
+/generated_images
+generated_images/gg3de-night.png
+/generated_images

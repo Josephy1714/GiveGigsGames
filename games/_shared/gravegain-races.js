@@ -225,6 +225,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [gun] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'human',
@@ -378,6 +379,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [staff] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'elf',
@@ -528,6 +530,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [hammer, shield] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'dwarf',
@@ -669,6 +672,7 @@
           rightLeg: rightLeg.leg, rightShin: rightLeg.shin, rightFoot: rightLeg.foot
         };
         loadouts.set(root, { right: right.hand, left: left.hand, chest, head, pelvis, original: [cleaver] });
+        root.userData.loadout = loadouts.get(root);
         root.userData.animations = K.RACE_ANIMATIONS;
         root.userData.animate = K.createHumanoidAnimator(parts, {
           race: 'orc',
@@ -685,68 +689,292 @@
   const races = ['human', 'elf', 'dwarf', 'orc'];
   const classes = ['warrior', 'tank', 'support', 'mage'];
   const originalClass = { human: 'warrior', elf: 'mage', dwarf: 'tank', orc: 'warrior' };
-  const raceColors = { human: 0x58bbff, elf: 0x68ffd0, dwarf: 0xffb84d, orc: 0xff694e };
-  const classColors = { warrior: 0xef804d, tank: 0x53baff, support: 0x80f0a2, mage: 0xc390ff };
+  // Per race×class clothing palettes aligned with GraveGain 2DE roster titles.
+  const OUTFIT_PALETTES = {
+    'human-warrior': { primary: 0x1d4ed8, secondary: 0xf8fafc, accent: 0xf97316, glow: 0x38bdf8, cloth: 0x1e3a8a },
+    'human-tank':    { primary: 0x0f766e, secondary: 0x94a3b8, accent: 0x22d3ee, glow: 0x67e8f9, cloth: 0x134e4a },
+    'human-support': { primary: 0xecfdf5, secondary: 0x86efac, accent: 0x16a34a, glow: 0x4ade80, cloth: 0xd1fae5 },
+    'human-mage':    { primary: 0x854d0e, secondary: 0xfde047, accent: 0xfacc15, glow: 0xfbbf24, cloth: 0x78350f },
+    'elf-warrior':   { primary: 0x064e3b, secondary: 0x6ee7b7, accent: 0xf43f5e, glow: 0x34d399, cloth: 0x022c22 },
+    'elf-tank':      { primary: 0x1e3a8a, secondary: 0xfde68a, accent: 0xfbbf24, glow: 0xfcd34d, cloth: 0x1e293b },
+    'elf-support':   { primary: 0x7c3aed, secondary: 0xddd6fe, accent: 0xc4b5fd, glow: 0xa78bfa, cloth: 0x4c1d95 },
+    'elf-mage':      { primary: 0x0e7490, secondary: 0xfef08a, accent: 0x22d3ee, glow: 0x67e8f9, cloth: 0x164e63 },
+    'dwarf-warrior': { primary: 0x9a3412, secondary: 0xfde68a, accent: 0xef4444, glow: 0xfbbf24, cloth: 0x7c2d12 },
+    'dwarf-tank':    { primary: 0x44403c, secondary: 0xa8a29e, accent: 0xf97316, glow: 0xfb923c, cloth: 0x292524 },
+    'dwarf-support': { primary: 0x155e75, secondary: 0xa5f3fc, accent: 0x22d3ee, glow: 0x67e8f9, cloth: 0x164e63 },
+    'dwarf-mage':    { primary: 0x7f1d1d, secondary: 0xfecaca, accent: 0xfb7185, glow: 0xf43f5e, cloth: 0x450a0a },
+    'orc-warrior':   { primary: 0x14532d, secondary: 0xfecaca, accent: 0xef4444, glow: 0xf87171, cloth: 0x052e16 },
+    'orc-tank':      { primary: 0x1c1917, secondary: 0xd6d3d1, accent: 0xf59e0b, glow: 0xfbbf24, cloth: 0x0c0a09 },
+    'orc-support':   { primary: 0x3f6212, secondary: 0xd9f99d, accent: 0x84cc16, glow: 0xa3e635, cloth: 0x1a2e05 },
+    'orc-mage':      { primary: 0x581c87, secondary: 0xe9d5ff, accent: 0xc084fc, glow: 0xe879f9, cloth: 0x3b0764 }
+  };
   const catalog = window.GGG_MODEL_CATALOG;
   const fighters = {};
 
-  // Class silhouette overlays + race-aware weapons so same-race heroes read apart in-arena.
-  function dressClassSilhouette(THREE, nodes, cls, mats) {
+  function outfitMats(THREE, race, cls) {
+    const p = OUTFIT_PALETTES[race + '-' + cls] || OUTFIT_PALETTES['human-warrior'];
+    return {
+      metal: K.mat(THREE, { color: p.secondary, accent: p.glow, texKind: 'armor', bumpKind: 'armor', metalness: 0.62, roughness: 0.32 }),
+      plate: K.mat(THREE, { color: p.primary, accent: p.secondary, texKind: 'metal', bumpKind: 'metal', metalness: 0.7, roughness: 0.28 }),
+      dark: K.mat(THREE, { color: 0x1e293b, accent: p.primary, texKind: 'leather', metalness: 0.28, roughness: 0.62 }),
+      cloth: K.mat(THREE, { color: p.cloth, accent: p.secondary, texKind: 'cloth', bumpKind: 'cloth', metalness: 0.08, roughness: 0.72 }),
+      soft: K.mat(THREE, { color: p.secondary, accent: p.glow, texKind: 'cloth', metalness: 0.12, roughness: 0.7, emissive: p.glow, emissiveIntensity: 0.18 }),
+      glow: K.mat(THREE, { color: p.glow, emissive: p.glow, emissiveIntensity: 0.75, metalness: 0.35, roughness: 0.22 }),
+      accent: K.mat(THREE, { color: p.accent, emissive: p.accent, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.35 }),
+      leather: K.mat(THREE, { color: p.primary, accent: p.accent, texKind: 'leather', metalness: 0.18, roughness: 0.68 })
+    };
+  }
+
+  // Unique clothing for every race × class, styled after GraveGain 3dE race kits + 2DE titles.
+  function dressRaceClassOutfit(THREE, nodes, race, cls, mats) {
     const { chest, head, pelvis } = nodes;
     if (!chest || !head) return;
-    const { metal, dark, glow, soft } = mats;
+    const { metal, plate, dark, cloth, soft, glow, accent, leather } = mats;
+    const id = race + '-' + cls;
 
-    if (cls === 'warrior') {
-      // Combat harness + spiky pauldrons + brow crest
-      K.add(THREE, chest, new THREE.BoxGeometry(0.42, 0.08, 0.34), dark, [0, 0.16, 0.02]);
-      K.add(THREE, chest, new THREE.BoxGeometry(0.16, 0.22, 0.08), glow, [0, 0.02, 0.2]);
+    function pauldrons(scale, spiked) {
       [-1, 1].forEach(s => {
-        K.add(THREE, chest, new THREE.BoxGeometry(0.18, 0.14, 0.22), metal, [s * 0.28, 0.14, 0], [0, 0, -s * 0.35]);
-        K.add(THREE, chest, new THREE.ConeGeometry(0.04, 0.12, 5), glow, [s * 0.32, 0.22, 0.04], [0.4, 0, 0]);
+        K.add(THREE, chest, new THREE.BoxGeometry(0.2 * scale, 0.14 * scale, 0.24 * scale), plate, [s * 0.3, 0.14, 0], [0, 0, -s * 0.32]);
+        if (spiked) K.add(THREE, chest, new THREE.ConeGeometry(0.045, 0.12, 5), accent, [s * 0.34, 0.24, 0.02], [0.35, 0, 0]);
       });
-      K.add(THREE, head, new THREE.BoxGeometry(0.18, 0.06, 0.2), metal, [0, 0.2, 0.04]);
-      K.add(THREE, head, new THREE.ConeGeometry(0.05, 0.12, 4), glow, [0, 0.28, 0.02]);
-    } else if (cls === 'tank') {
-      // Bulky breastplate, oversized pauldrons, visored helm
-      K.add(THREE, chest, new THREE.BoxGeometry(0.56, 0.38, 0.36), metal, [0, 0.02, 0.04]);
-      K.add(THREE, chest, new THREE.BoxGeometry(0.22, 0.18, 0.1), glow, [0, 0.04, 0.22]);
+    }
+    function beltPouches() {
+      if (!pelvis) return;
+      [[-0.16, 0.02, 0.14], [0.16, 0.02, 0.14], [0, -0.02, 0.16]].forEach((p, i) => {
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.09, 0.11, 0.08), i === 2 ? accent : dark, p);
+      });
+    }
+    function skirtPanels(mat, flare) {
+      if (!pelvis) return;
+      K.add(THREE, pelvis, new THREE.BoxGeometry(0.46, 0.22, 0.28), mat, [0, -0.08, 0.02]);
       [-1, 1].forEach(s => {
-        K.add(THREE, chest, new THREE.BoxGeometry(0.26, 0.22, 0.28), metal, [s * 0.34, 0.12, 0], [0, 0, -s * 0.2]);
-        K.add(THREE, chest, new THREE.BoxGeometry(0.08, 0.16, 0.2), dark, [s * 0.42, 0.12, 0.04]);
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.12, 0.28, 0.16), mat, [s * 0.2, -0.12, 0], [0, 0, s * (flare || 0.2)]);
       });
+    }
+
+    // ---- HUMAN (MoonRock EVA) ----
+    if (id === 'human-warrior') {
+      // Soldier: sealed combat harness + orange thruster trim (canonical EVA stays, add rank kit)
+      K.add(THREE, chest, new THREE.BoxGeometry(0.44, 0.1, 0.34), dark, [0, 0.16, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.14, 0.2, 0.08), glow, [0, 0.02, 0.2]);
+      pauldrons(1.0, true);
+      K.add(THREE, head, new THREE.BoxGeometry(0.16, 0.05, 0.18), accent, [0, 0.22, 0.06]);
+      K.add(THREE, head, new THREE.ConeGeometry(0.04, 0.1, 4), glow, [0, 0.3, 0.04]);
+    } else if (id === 'human-tank') {
+      // Warden: riot hex-plate, oversized shoulders, visor cage
+      K.add(THREE, chest, new THREE.BoxGeometry(0.58, 0.4, 0.38), plate, [0, 0.02, 0.04]);
+      K.add(THREE, chest, new THREE.CylinderGeometry(0.12, 0.12, 0.06, 6), glow, [0, 0.04, 0.24], [Math.PI / 2, 0, 0]);
+      pauldrons(1.35, false);
+      [-1, 1].forEach(s => K.add(THREE, chest, new THREE.BoxGeometry(0.1, 0.2, 0.22), metal, [s * 0.44, 0.1, 0.04]));
+      if (pelvis) K.add(THREE, pelvis, new THREE.BoxGeometry(0.48, 0.16, 0.34), plate, [0, 0.02, 0.02]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.4, 0.26, 0.38), plate, [0, 0.08, 0]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.3, 0.1, 0.12), glow, [0, 0.04, 0.18]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.14, 0.14, 0.08), dark, [0, -0.06, 0.18]);
+    } else if (id === 'human-support') {
+      // Medic: white field coat, green cross, med pouches, soft cap
+      K.add(THREE, chest, new THREE.BoxGeometry(0.52, 0.44, 0.34), soft, [0, 0, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.26, 0.08), glow, [0, 0.02, 0.2]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.26, 0.08, 0.08), glow, [0, 0.02, 0.2]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.08, 0.3), cloth, [0, -0.16, 0.02]);
+      beltPouches();
+      K.add(THREE, head, new THREE.SphereGeometry(0.2, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), soft, [0, 0.1, -0.02]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.2, 0.04, 0.22), glow, [0, 0.02, 0.1]);
+      // Shoulder med packs
+      [-1, 1].forEach(s => K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.1, 0.14), accent, [s * 0.3, 0.12, 0.06]));
+    } else if (id === 'human-mage') {
+      // Engineer: tool apron, yellow hazard stripes, welding goggles, tool belt
+      K.add(THREE, chest, new THREE.BoxGeometry(0.5, 0.36, 0.32), leather, [0, 0.02, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.46, 0.08, 0.34), accent, [0, 0.14, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.08, 0.28, 0.34), accent, [-0.16, 0, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.08, 0.28, 0.34), accent, [0.16, 0, 0.02]);
+      beltPouches();
       if (pelvis) {
-        K.add(THREE, pelvis, new THREE.BoxGeometry(0.4, 0.14, 0.3), metal, [0, 0.02, 0.02]);
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.42, 0.18, 0.28), dark, [0, -0.04, 0.02]);
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.16, 0.12, 0.1), metal, [0.18, 0.02, 0.14]);
       }
-      K.add(THREE, head, new THREE.BoxGeometry(0.36, 0.22, 0.34), metal, [0, 0.08, 0]);
-      K.add(THREE, head, new THREE.BoxGeometry(0.28, 0.1, 0.12), glow, [0, 0.06, 0.16]);
-      K.add(THREE, head, new THREE.BoxGeometry(0.12, 0.16, 0.1), dark, [0, -0.08, 0.16]);
-    } else if (cls === 'support') {
-      // Soft hood/cap, sash, utility pouches, cross emblem
-      K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.28, 0.08), glow, [0, 0.02, 0.2]);
-      K.add(THREE, chest, new THREE.BoxGeometry(0.28, 0.08, 0.08), glow, [0, 0.02, 0.2]);
-      K.add(THREE, chest, new THREE.BoxGeometry(0.46, 0.1, 0.32), soft, [0, -0.08, 0.02], [0.15, 0, 0]);
+      // Welding goggles on brow
+      K.add(THREE, head, new THREE.BoxGeometry(0.28, 0.08, 0.14), dark, [0, 0.1, 0.14]);
+      [-1, 1].forEach(s => K.add(THREE, head, new THREE.CylinderGeometry(0.05, 0.05, 0.04, 10), glow, [s * 0.07, 0.1, 0.2], [Math.PI / 2, 0, 0]));
+      K.add(THREE, head, new THREE.BoxGeometry(0.22, 0.05, 0.18), accent, [0, 0.2, 0.04]);
+    }
+
+    // ---- ELF (Northern Grove) ----
+    else if (id === 'elf-warrior') {
+      // Assassin: dark leafweave wrap, crimson sash, shadow hood, light pauldrons
+      K.add(THREE, chest, new THREE.BoxGeometry(0.44, 0.34, 0.28), leather, [0, 0.02, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.08, 0.3), accent, [0, -0.1, 0.02], [0.2, 0, 0]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.1, 0.22, 0.06), glow, [0, 0.04, 0.16]);
+      pauldrons(0.85, true);
+      skirtPanels(cloth, 0.28);
+      const hood = K.joint(THREE, head, 0, 0.08, -0.04);
+      K.add(THREE, hood, new THREE.SphereGeometry(0.22, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.65), cloth, [0, 0.06, 0]);
+      K.add(THREE, hood, new THREE.BoxGeometry(0.18, 0.04, 0.2), accent, [0, -0.02, 0.12]);
+    } else if (id === 'elf-tank') {
+      // Paladin: gilded moonplate, radiant crest, winged helm
+      K.add(THREE, chest, new THREE.BoxGeometry(0.56, 0.4, 0.36), plate, [0, 0.02, 0.04]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.2, 0.2, 0.1), glow, [0, 0.04, 0.22]);
+      const crest = K.extrude(THREE, [[0, -0.08], [-0.1, 0.05], [0, 0.18], [0.1, 0.05]], 0.04, 0.01, accent);
+      crest.position.set(0, 0.08, 0.24);
+      chest.add(crest);
+      pauldrons(1.25, false);
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.BoxGeometry(0.08, 0.22, 0.18), glow, [s * 0.36, 0.18, -0.02], [0.5, 0, s * 0.3]);
+      });
+      if (pelvis) K.add(THREE, pelvis, new THREE.BoxGeometry(0.46, 0.16, 0.32), metal, [0, 0.02, 0.02]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.34, 0.2, 0.32), metal, [0, 0.1, 0]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.26, 0.08, 0.1), glow, [0, 0.08, 0.16]);
+      [-1, 1].forEach(s => K.add(THREE, head, new THREE.ConeGeometry(0.05, 0.16, 5), accent, [s * 0.16, 0.24, -0.02]));
+    } else if (id === 'elf-support') {
+      // Brewer: violet alchemist coat, flask bandolier, soft pointed hat
+      K.add(THREE, chest, new THREE.BoxGeometry(0.5, 0.42, 0.3), soft, [0, 0, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.46, 0.1, 0.32), cloth, [0, -0.14, 0.02], [0.18, 0, 0]);
+      // Bandolier of flasks
+      for (let i = 0; i < 4; i++) {
+        const s = i < 2 ? -1 : 1;
+        const y = 0.12 - (i % 2) * 0.12;
+        K.add(THREE, chest, new THREE.CylinderGeometry(0.035, 0.045, 0.1, 8), glow, [s * (0.18 + (i % 2) * 0.08), y, 0.16]);
+      }
+      skirtPanels(cloth, 0.22);
+      const hat = K.joint(THREE, head, 0, 0.14, -0.02);
+      K.add(THREE, hat, new THREE.ConeGeometry(0.16, 0.36, 8), soft, [0, 0.18, 0]);
+      K.add(THREE, hat, new THREE.TorusGeometry(0.15, 0.025, 6, 12), accent, [0, 0.02, 0], [Math.PI / 2, 0, 0]);
+      K.add(THREE, hat, new THREE.SphereGeometry(0.05, 8, 6), glow, [0, 0.38, 0]);
+    } else if (id === 'elf-mage') {
+      // Tinkerer: cyan clockwork robes, ley-gem shoulders, ornate hood
+      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.4, 0.28), cloth, [0, -0.02, -0.04]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.42, 0.32, 0.26), soft, [0, 0.04, 0.04]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.24, 0.08), glow, [0, 0.04, 0.18]);
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.OctahedronGeometry(0.09), glow, [s * 0.28, 0.16, 0.08]);
+        K.add(THREE, chest, new THREE.TorusGeometry(0.07, 0.015, 6, 10), accent, [s * 0.28, 0.16, 0.08], [Math.PI / 2, 0, 0]);
+        K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.36, 0.14), cloth, [s * 0.22, -0.1, -0.04], [0, 0, s * 0.28]);
+      });
+      skirtPanels(soft, 0.18);
+      const hood = K.joint(THREE, head, 0, 0.12, -0.02);
+      K.add(THREE, hood, new THREE.ConeGeometry(0.17, 0.4, 8), cloth, [0, 0.2, 0]);
+      K.add(THREE, hood, new THREE.TorusGeometry(0.15, 0.028, 6, 12), glow, [0, 0.02, 0], [Math.PI / 2, 0, 0]);
+      K.add(THREE, hood, new THREE.OctahedronGeometry(0.055), accent, [0, 0.42, 0]);
+    }
+
+    // ---- DWARF (Deep Forge) ----
+    else if (id === 'dwarf-warrior') {
+      // Slayer: forge-leather harness, crimson axe straps, horned brow plate
+      K.add(THREE, chest, new THREE.BoxGeometry(0.5, 0.32, 0.34), leather, [0, 0.02, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.16, 0.28, 0.08), accent, [0, 0.02, 0.2]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.08, 0.32), dark, [0, 0.16, 0.02]);
+      pauldrons(1.05, true);
       if (pelvis) {
-        [[-0.16, 0.02, 0.14], [0.16, 0.02, 0.14]].forEach(p => {
-          K.add(THREE, pelvis, new THREE.BoxGeometry(0.1, 0.12, 0.1), dark, p);
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.44, 0.14, 0.3), dark, [0, 0.02, 0.02]);
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.12, 0.16, 0.1), metal, [-0.18, 0, 0.14]);
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.12, 0.16, 0.1), metal, [0.18, 0, 0.14]);
+      }
+      K.add(THREE, head, new THREE.BoxGeometry(0.28, 0.1, 0.24), plate, [0, 0.18, 0.04]);
+      [-1, 1].forEach(s => K.add(THREE, head, new THREE.ConeGeometry(0.04, 0.14, 5), accent, [s * 0.14, 0.28, 0], [0, 0, -s * 0.4]));
+    } else if (id === 'dwarf-tank') {
+      // Brute: heavy sparkite plate + furnace chest (canonical Ironbreaker layered)
+      K.add(THREE, chest, new THREE.BoxGeometry(0.6, 0.42, 0.4), plate, [0, 0.02, 0.04]);
+      K.add(THREE, chest, new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8), glow, [0, 0.04, 0.24], [Math.PI / 2, 0, 0]);
+      K.add(THREE, chest, new THREE.TorusGeometry(0.12, 0.02, 6, 12), accent, [0, 0.04, 0.24], [0, 0, 0]);
+      pauldrons(1.4, true);
+      if (pelvis) K.add(THREE, pelvis, new THREE.BoxGeometry(0.5, 0.18, 0.34), metal, [0, 0.02, 0.02]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.38, 0.24, 0.36), plate, [0, 0.1, 0]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.28, 0.1, 0.12), glow, [0, 0.06, 0.16]);
+      [-1, 1].forEach(s => K.add(THREE, head, new THREE.ConeGeometry(0.05, 0.18, 5), metal, [s * 0.14, 0.28, -0.04], [0.2, 0, -s * 0.35]));
+    } else if (id === 'dwarf-support') {
+      // Shaman: runic stone-seer robes, crystal totems, hearth sash
+      K.add(THREE, chest, new THREE.BoxGeometry(0.5, 0.38, 0.32), cloth, [0, 0.02, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.46, 0.1, 0.3), soft, [0, -0.12, 0.02], [0.15, 0, 0]);
+      K.add(THREE, chest, new THREE.OctahedronGeometry(0.1), glow, [0, 0.08, 0.2]);
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.BoxGeometry(0.1, 0.16, 0.1), metal, [s * 0.28, 0.1, 0.1]);
+        K.add(THREE, chest, new THREE.OctahedronGeometry(0.06), glow, [s * 0.28, 0.22, 0.1]);
+      });
+      beltPouches();
+      skirtPanels(cloth, 0.15);
+      K.add(THREE, head, new THREE.SphereGeometry(0.18, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), soft, [0, 0.12, -0.02]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.2, 0.05, 0.2), glow, [0, 0.04, 0.1]);
+      K.add(THREE, head, new THREE.OctahedronGeometry(0.05), accent, [0, 0.26, 0]);
+    } else if (id === 'dwarf-mage') {
+      // Warlock: magma-forge robes, cursed fire mantle, ember hood
+      K.add(THREE, chest, new THREE.BoxGeometry(0.52, 0.4, 0.3), cloth, [0, 0, -0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.44, 0.3, 0.28), leather, [0, 0.04, 0.06]);
+      K.add(THREE, chest, new THREE.SphereGeometry(0.1, 10, 8), glow, [0, 0.06, 0.2]);
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.BoxGeometry(0.14, 0.32, 0.16), cloth, [s * 0.24, -0.06, -0.04], [0, 0, s * 0.3]);
+        K.add(THREE, chest, new THREE.ConeGeometry(0.05, 0.14, 5), accent, [s * 0.3, 0.2, 0.06], [0.5, 0, 0]);
+      });
+      skirtPanels(cloth, 0.2);
+      const hood = K.joint(THREE, head, 0, 0.1, -0.02);
+      K.add(THREE, hood, new THREE.ConeGeometry(0.18, 0.34, 7), cloth, [0, 0.16, 0]);
+      K.add(THREE, hood, new THREE.TorusGeometry(0.14, 0.025, 6, 10), glow, [0, 0.02, 0], [Math.PI / 2, 0, 0]);
+      K.add(THREE, hood, new THREE.SphereGeometry(0.05, 8, 6), accent, [0, 0.36, 0]);
+    }
+
+    // ---- ORC (Southern Wastes) ----
+    else if (id === 'orc-warrior') {
+      // Berserker: scavenged iron straps, trophy bones, war paint crest
+      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.3, 0.32), leather, [0, 0.04, 0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.14, 0.28, 0.08), accent, [0, 0.02, 0.18]);
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.BoxGeometry(0.1, 0.28, 0.08), dark, [s * 0.16, 0.02, 0.16], [0, 0, s * 0.4]);
+        K.add(THREE, chest, new THREE.BoxGeometry(0.2, 0.14, 0.22), plate, [s * 0.3, 0.14, 0], [0, 0, -s * 0.4]);
+        K.add(THREE, chest, new THREE.ConeGeometry(0.04, 0.12, 4), metal, [s * 0.34, 0.24, 0.02], [0.4, 0, 0]);
+      });
+      if (pelvis) {
+        K.add(THREE, pelvis, new THREE.BoxGeometry(0.42, 0.12, 0.28), dark, [0, 0.02, 0.02]);
+        // Bone trophies
+        [-1, 1].forEach(s => K.add(THREE, pelvis, new THREE.CylinderGeometry(0.02, 0.025, 0.16, 5), soft, [s * 0.2, -0.06, 0.12], [0.6, 0, 0]));
+      }
+      K.add(THREE, head, new THREE.BoxGeometry(0.2, 0.06, 0.18), accent, [0, 0.2, 0.06]);
+      K.add(THREE, head, new THREE.ConeGeometry(0.05, 0.12, 4), glow, [0, 0.28, 0.04]);
+    } else if (id === 'orc-tank') {
+      // Guardian: tower ironclad, slab pauldrons, grated helm
+      K.add(THREE, chest, new THREE.BoxGeometry(0.62, 0.44, 0.4), plate, [0, 0.02, 0.04]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.24, 0.2, 0.1), accent, [0, 0.04, 0.24]);
+      pauldrons(1.45, true);
+      [-1, 1].forEach(s => K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.24, 0.24), metal, [s * 0.46, 0.1, 0.02]));
+      if (pelvis) K.add(THREE, pelvis, new THREE.BoxGeometry(0.52, 0.18, 0.36), plate, [0, 0.02, 0.02]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.4, 0.28, 0.38), plate, [0, 0.1, 0]);
+      K.add(THREE, head, new THREE.BoxGeometry(0.3, 0.08, 0.1), glow, [0, 0.08, 0.18]);
+      for (let i = -1; i <= 1; i++) {
+        K.add(THREE, head, new THREE.BoxGeometry(0.04, 0.14, 0.06), dark, [i * 0.08, -0.04, 0.18]);
+      }
+    } else if (id === 'orc-support') {
+      // Druid: moss cloak, vine sash, spore pouches, leaf circlet
+      K.add(THREE, chest, new THREE.BoxGeometry(0.5, 0.4, 0.3), cloth, [0, 0, -0.02]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.46, 0.32, 0.26), soft, [0, 0.04, 0.06]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.08, 0.3), accent, [0, -0.12, 0.02], [0.2, 0, 0]);
+      beltPouches();
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.SphereGeometry(0.07, 8, 6), glow, [s * 0.26, 0.14, 0.1]);
+        K.add(THREE, chest, new THREE.ConeGeometry(0.05, 0.12, 5), soft, [s * 0.26, 0.24, 0.08]);
+      });
+      skirtPanels(cloth, 0.25);
+      K.add(THREE, head, new THREE.TorusGeometry(0.16, 0.025, 6, 12), accent, [0, 0.16, 0], [Math.PI / 2, 0, 0]);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        K.add(THREE, head, new THREE.ConeGeometry(0.03, 0.1, 4), soft, [Math.cos(a) * 0.14, 0.22, Math.sin(a) * 0.14]);
+      }
+    } else if (id === 'orc-mage') {
+      // Witch: violet hex robes, gravity runes, phantom hood, skull charms
+      K.add(THREE, chest, new THREE.BoxGeometry(0.5, 0.42, 0.28), cloth, [0, -0.02, -0.06]);
+      K.add(THREE, chest, new THREE.BoxGeometry(0.42, 0.3, 0.26), soft, [0, 0.04, 0.04]);
+      K.add(THREE, chest, new THREE.OctahedronGeometry(0.1), glow, [0, 0.06, 0.18]);
+      [-1, 1].forEach(s => {
+        K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.36, 0.14), cloth, [s * 0.24, -0.08, -0.04], [0, 0, s * 0.3]);
+        K.add(THREE, chest, new THREE.SphereGeometry(0.06, 8, 6), accent, [s * 0.28, 0.16, 0.1]);
+      });
+      skirtPanels(cloth, 0.22);
+      if (pelvis) {
+        [-1, 1].forEach(s => {
+          K.add(THREE, pelvis, new THREE.SphereGeometry(0.05, 8, 6), soft, [s * 0.18, -0.04, 0.14]);
+          K.add(THREE, pelvis, new THREE.BoxGeometry(0.04, 0.04, 0.04), dark, [s * 0.18, -0.08, 0.14]);
         });
       }
-      K.add(THREE, head, new THREE.SphereGeometry(0.2, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), soft, [0, 0.1, -0.02]);
-      K.add(THREE, head, new THREE.BoxGeometry(0.22, 0.05, 0.24), glow, [0, 0.02, 0.1]);
-    } else {
-      // Mage: pointed hood/hat, robe panels, orbiting shoulder gems
-      K.add(THREE, chest, new THREE.BoxGeometry(0.48, 0.42, 0.2), soft, [0, -0.06, -0.12]);
-      K.add(THREE, chest, new THREE.BoxGeometry(0.14, 0.26, 0.08), glow, [0, 0.02, 0.2]);
-      [-1, 1].forEach(s => {
-        K.add(THREE, chest, new THREE.OctahedronGeometry(0.08), glow, [s * 0.28, 0.16, 0.08]);
-        K.add(THREE, chest, new THREE.BoxGeometry(0.12, 0.34, 0.16), soft, [s * 0.22, -0.1, -0.02], [0, 0, s * 0.25]);
-      });
-      if (pelvis) {
-        K.add(THREE, pelvis, new THREE.BoxGeometry(0.44, 0.2, 0.28), soft, [0, -0.06, 0.02]);
-      }
-      const hat = K.joint(THREE, head, 0, 0.16, -0.02);
-      K.add(THREE, hat, new THREE.ConeGeometry(0.18, 0.42, 8), soft, [0, 0.22, 0]);
-      K.add(THREE, hat, new THREE.TorusGeometry(0.16, 0.03, 6, 12), glow, [0, 0.02, 0], [Math.PI / 2, 0, 0]);
-      K.add(THREE, hat, new THREE.OctahedronGeometry(0.06), glow, [0, 0.44, 0]);
+      const hood = K.joint(THREE, head, 0, 0.1, -0.04);
+      K.add(THREE, hood, new THREE.ConeGeometry(0.2, 0.44, 8), cloth, [0, 0.2, 0]);
+      K.add(THREE, hood, new THREE.TorusGeometry(0.16, 0.03, 6, 12), glow, [0, 0.02, 0], [Math.PI / 2, 0, 0]);
+      K.add(THREE, hood, new THREE.OctahedronGeometry(0.07), accent, [0, 0.44, 0]);
     }
   }
 
@@ -856,12 +1084,8 @@
     if (!options.keepWeapons && original) {
       original.forEach(item => { item.visible = false; });
     }
-    const metal = K.mat(THREE, { color: raceColors[race], metalness: 0.55, roughness: 0.36 });
-    const dark = K.mat(THREE, { color: 0x263449, metalness: 0.35, roughness: 0.55 });
-    const glow = K.mat(THREE, { color: classColors[cls], emissive: classColors[cls], emissiveIntensity: 0.55 });
-    const soft = K.mat(THREE, { color: classColors[cls], metalness: 0.15, roughness: 0.72, emissive: classColors[cls], emissiveIntensity: 0.22 });
-    const mats = { metal, dark, glow, soft };
-    dressClassSilhouette(THREE, { chest, head, pelvis }, cls, mats);
+    const mats = outfitMats(THREE, race, cls);
+    dressRaceClassOutfit(THREE, { chest, head, pelvis }, race, cls, mats);
     if (!options.keepWeapons) {
       equipClassWeapon(THREE, { right, left }, race, cls, mats);
     }
@@ -882,7 +1106,7 @@
           game: 'GraveGain 2D',
           category: 'Characters',
           tags: [race, cls, 'fighter', 'animated', 'canonical'],
-          description: title + ' with class silhouette accents on the articulated GraveGain race rig.',
+          description: title + ' in unique race×class clothing on the articulated GraveGain 3dE race rig.',
           build(THREE) {
             const root = base.build(THREE);
             equipClass(THREE, root, race, cls, { keepWeapons: true });
@@ -901,8 +1125,8 @@
         name: title,
         game: 'GraveGain 2D',
         category: 'Characters',
-        tags: [race, cls, 'fighter', 'animated'],
-        description: title + ' with class equipment and the articulated GraveGain race rig.',
+        tags: [race, cls, 'fighter', 'animated', 'outfit'],
+        description: title + ' with distinct race×class clothing and class weapons on the GraveGain 3dE race rig.',
         build(THREE) {
           const root = base.build(THREE);
           equipClass(THREE, root, race, cls);
@@ -913,6 +1137,14 @@
       catalog.push(entry);
     }
   }
+
+  // Let games supply their own weapon mesh on the existing articulated rig.
+  window.GGG_GRAVEGAIN_WEAPON_MOUNT = function (character) {
+    const loadout = loadouts.get(character);
+    if (!loadout) return null;
+    loadout.original.forEach(item => { item.visible = false; });
+    return loadout.right;
+  };
 
   window.GGG_GRAVEGAIN_FIGHTERS = Object.freeze(fighters);
 })();

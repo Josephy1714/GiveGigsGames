@@ -11,6 +11,7 @@ export function createWeaponView(scene, camera, weapons) {
         mat.diffuseColor = color;
         mat.emissiveColor = emissive;
         mat.specularColor = new Color3(shine, shine, shine);
+        mat.specularPower = 48;
         mat.fogEnabled = false;
         return mat;
     }
@@ -80,9 +81,11 @@ export function createWeaponView(scene, camera, weapons) {
             muzzle = tip + .155;
         }
 
-        const flash = part(MeshBuilder.CreateSphere('muzzle flash', { diameter: .32, segments: 6 }, scene), accent, 0, .04, muzzle);
+        const flash = part(MeshBuilder.CreateSphere('muzzle flash', { diameter: .32, segments: 8 }, scene), accent, 0, .04, muzzle);
         flash.setEnabled(false);
-        return { root, flash };
+        const halo = part(MeshBuilder.CreateSphere('muzzle halo', { diameter: .55, segments: 8 }, scene), accent, 0, .04, muzzle + .06);
+        halo.setEnabled(false);
+        return { root, flash, halo };
     });
 
     const kick = [.19, .14, .24, .075];
@@ -103,25 +106,28 @@ export function createWeaponView(scene, camera, weapons) {
             recoil = kick[index];
             flashTime = index === 3 ? .045 : .065;
         },
-        update(index, speed, grounded, dt) {
+        update(index, speed, grounded, dt, vaultDip = 0) {
             if (selected !== index) {
                 if (selected >= 0) rigs[selected].root.setEnabled(false);
                 selected = index;
                 rigs[index].root.setEnabled(true);
                 draw = .21;
             }
-            const { flash } = rigs[index];
+            const { flash, halo } = rigs[index];
             flash.setEnabled(flashTime > 0);
             flash.scaling.set(.78, .68, 1.3 + flashTime * 11);
+            halo.setEnabled(flashTime > 0);
+            halo.scaling.set(1 + flashTime * 6, 1 + flashTime * 6, 1 + flashTime * 4);
             flashTime = Math.max(0, flashTime - dt);
             const aspect = scene.getEngine().getAspectRatio(camera);
             const narrow = Math.min(1, aspect / 1.25);
             const motion = grounded ? Math.min(speed / 20, 1) : 0;
+            const dip = Math.max(0, Math.min(1, vaultDip || 0));
             stride = (stride + dt * (5 + speed * .32)) % (Math.PI * 2);
             mount.scaling.setAll(.72 + .28 * narrow);
             mount.position.set(.48 * narrow + Math.sin(stride) * .024 * motion,
-                -.42 - draw + Math.cos(stride * 2) * .016 * motion, 1.01 - recoil);
-            mount.rotation.set(-.055 - recoil * .56, -.105, -.055 + Math.sin(stride) * .025 * motion);
+                -.42 - draw - dip * .22 + Math.cos(stride * 2) * .016 * motion, 1.01 - recoil - dip * .08);
+            mount.rotation.set(-.055 - recoil * .56 + dip * .28, -.105, -.055 - dip * .12 + Math.sin(stride) * .025 * motion);
             recoil *= Math.exp(-dt * 15);
             draw *= Math.exp(-dt * 13);
         }

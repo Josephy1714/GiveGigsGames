@@ -1,0 +1,86 @@
+.mode-choices { order: 6; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 6px; }
+.mode-choices > * { flex: 1 0 9em; }
+.mode-choices #start-btn { order: 0; margin-top: 0; }
+.royale-link { display: grid; place-items: center; text-align: center; text-decoration: none; }
+.royale-loading-link { color: #d1bbff; justify-self: start; margin-top: 4px; }
+
+.battle-royale-page > :not(#renderCanvas, #royale, #graphics-status) { display: none !important; }
+.battle-royale-page #renderCanvas { touch-action: none; }
+#royale [hidden], #royale[hidden] { display: none; }
+#royale { position: fixed; inset: 0; z-index: 10; color: #f1f5ff; pointer-events: none; }
+#royale-panel {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: auto;
+  padding: 18px; overflow: auto; background: linear-gradient(120deg, #090d19dc, #090d1960);
+}
+.royale-card {
+  width: min(100%, 480px); padding: clamp(20px, 4vw, 38px); border: 1px solid #6e55a0;
+  border-top: 4px solid #ba95ff; border-radius: 12px; background: #10162bf5;
+  box-shadow: 0 24px 70px #050711b0;
+}
+.royale-card small { color: #d1bbff; font-weight: bold; letter-spacing: .13em; }
+.royale-card h2 { font-size: clamp(2rem, 6vw, 3.3rem); margin: .15em 0; line-height: 1; }
+.royale-card p { color: #d4def5; margin: .75em 0 1em; line-height: 1.45; }
+.royale-card .royale-desktop-hint, .royale-card .royale-touch-hint { color: #a5b5d5; font-size: .83rem; }
+.royale-card a { color: #d1bbff; display: inline-block; margin: 12px 0 0; }
+.royale-card button { display: block; width: 100%; }
+#royale-hud { position: absolute; inset: 0; }
+.royale-status, .royale-loadout, #royale-map, #royale-notice {
+  position: absolute; background: #0c1325e8; border: 1px solid #6e55a0; border-radius: 8px;
+}
+.royale-status {
+  top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 12px; padding: 5px 8px 5px 12px; font-size: .85rem;
+}
+#royale-storm { color: #dfcfff; }
+#royale-pause, .royale-actions button {
+  pointer-events: auto; touch-action: none; border: 1px solid #9682d3; border-radius: 8px;
+  background: #202940ee; color: #fff; padding: 8px; font-weight: bold;
+}
+#royale-pause { min-width: 34px; }
+#royale-map { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); width: clamp(82px, 18vw, 168px); }
+.royale-loadout {
+  left: 50%; translate: -50% 0; bottom: max(18px, env(safe-area-inset-bottom));
+  min-width: 190px; padding: 7px 10px; font-size: .8rem;
+}
+.royale-loadout > div:has(progress) { display: grid; grid-template-columns: 4.5rem 1fr; align-items: center; }
+.royale-loadout progress { width: 100%; accent-color: #6de7aa; }
+#royale-armor { accent-color: #75caff; }
+#royale-weapon { margin-top: 5px; color: #f5dda0; }
+#royale-notice { left: 50%; translate: -50% 0; bottom: 120px; padding: 5px 12px; text-align: center; }
+#royale-notice:empty { display: none; }
+#royale-hit { position: absolute; inset: 0; box-shadow: inset 0 0 80px 12px #ef5070; opacity: 0; }
+.royale-crosshair { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }
+.royale-crosshair::before, .royale-crosshair::after {
+  content: ''; position: absolute; inset: 50%; translate: -50% -50%; background: white; box-shadow: 0 0 3px #050711;
+}
+.royale-crosshair::before { width: 17px; height: 2px; }
+.royale-crosshair::after { width: 2px; height: 17px; }
+.royale-crosshair[data-hit]::before, .royale-crosshair[data-hit]::after { background: #ffc06b; }
+.royale-touch, .royale-touch-hint { display: none; }
+
+@media (any-pointer: coarse) {
+  .royale-touch { display: block; }
+  .royale-card .royale-touch-hint { display: block; }
+  .royale-card .royale-desktop-hint { display: none; }
+  #royale-move {
+    position: absolute; bottom: max(32px, env(safe-area-inset-bottom)); left: max(12px, env(safe-area-inset-left));
+    display: grid; place-items: center; width: 94px; height: 94px; border-radius: 50%;
+    background: #10162ba8; border: 2px solid #9682d3; pointer-events: auto; touch-action: none;
+  }
+  #royale-move span { width: 38px; height: 38px; border-radius: 50%; background: #d1bbffbd; }
+  .royale-actions {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px; position: absolute;
+    bottom: max(30px, env(safe-area-inset-bottom)); right: max(10px, env(safe-area-inset-right));
+  }
+  .royale-actions button { padding: 6px; min-height: 40px; font-size: .76rem; }
+  #royale-fire { background: #6537a3; }
+  .royale-loadout { min-width: 140px; bottom: max(5px, env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 480px) {
+  .royale-status { display: grid; grid-template-columns: auto auto auto; gap: 4px 8px; }
+  #royale-storm { grid-row: 2; grid-column: 1 / 4; }
+  .royale-actions { bottom: max(80px, env(safe-area-inset-bottom)); }
+  #royale-move { bottom: max(80px, env(safe-area-inset-bottom)); }
+  #royale-notice { bottom: 195px; }
+}

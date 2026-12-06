@@ -411,6 +411,7 @@ function init3D() {
 
     buildArcadeMachine();
     setupHolesAndMoles();
+    buildHammer();
     layoutCameraForViewport();
 
     // Event Listeners
@@ -422,6 +423,12 @@ function init3D() {
     // Pointer events give an extra multi-touch path on Edge/Chrome desktops
     // with touchscreens; guarded so touchstart-handled touches don't double-fire.
     canvas.addEventListener('pointerdown', onPointerWhack);
+    canvas.addEventListener('pointermove', (e) => {
+        const bounds = canvas.getBoundingClientRect();
+        hammerPointer.x = ((e.clientX - bounds.left) / bounds.width) * 2 - 1;
+        hammerPointer.y = -((e.clientY - bounds.top) / bounds.height) * 2 + 1;
+        hammerPointer.seen = true;
+    });
 }
 
 
@@ -478,23 +485,173 @@ function buildArcadeMachine() {
     neonRight.position.x = 3.3;
     scene.add(neonRight);
 
-    // Front Marquee logo area
+    // Front Marquee logo area with a drawn title texture so the cabinet
+    // reads as a real whack-a-mole machine, not a blank slab.
+    const marqueeCanvas = document.createElement('canvas');
+    marqueeCanvas.width = 512;
+    marqueeCanvas.height = 64;
+    const marqueeCtx = marqueeCanvas.getContext('2d');
+    marqueeCtx.fillStyle = '#0c0c14';
+    marqueeCtx.fillRect(0, 0, 512, 64);
+    marqueeCtx.font = 'bold 38px system-ui, sans-serif';
+    marqueeCtx.textAlign = 'center';
+    marqueeCtx.textBaseline = 'middle';
+    marqueeCtx.fillStyle = '#00ffcc';
+    marqueeCtx.fillText('AI WHACK-A-MOLE', 256, 34);
+    const marqueeTex = new THREE.CanvasTexture(marqueeCanvas);
     const marqueeGeo = new THREE.BoxGeometry(6.6, 0.8, 0.1);
     const marqueeMat = new THREE.MeshStandardMaterial({
-        color: 0x0c0c14,
-        emissive: 0x00ffcc,
-        emissiveIntensity: 0.2
+        color: 0xffffff,
+        map: marqueeTex,
+        emissive: 0xffffff,
+        emissiveMap: marqueeTex,
+        emissiveIntensity: 0.55
     });
     const marquee = new THREE.Mesh(marqueeGeo, marqueeMat);
     marquee.position.set(0, 2.5, 3.26);
     scene.add(marquee);
+
+    // Cabinet corner posts, kick plate, coin door and controls.
+    const postMat = new THREE.MeshStandardMaterial({ color: 0x1c2333, roughness: 0.4, metalness: 0.7 });
+    for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.2, 3.5, 0.2), postMat);
+            post.position.set(sx * 3.35, 1.75, -0.5 + sz * 3.65);
+            scene.add(post);
+        }
+    }
+    const kickMat = new THREE.MeshStandardMaterial({ color: 0x05050a, roughness: 0.7, metalness: 0.3 });
+    const kick = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.5, 0.08), kickMat);
+    kick.position.set(0, 0.3, 3.26);
+    scene.add(kick);
+    const coinMat = new THREE.MeshStandardMaterial({ color: 0x39465e, roughness: 0.35, metalness: 0.8 });
+    const coinDoor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.06), coinMat);
+    coinDoor.position.set(0, 1.2, 3.26);
+    scene.add(coinDoor);
+    const slot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.3, 0.03), kickMat);
+    slot.position.set(0, 1.28, 3.3);
+    scene.add(slot);
+    const buttonRed = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: 0x330000, emissive: 0xff2244, emissiveIntensity: 1.2 })
+    );
+    buttonRed.rotation.x = Math.PI / 2;
+    buttonRed.position.set(-0.55, 1.2, 3.28);
+    scene.add(buttonRed);
+    const buttonGreen = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.08, 16),
+        new THREE.MeshStandardMaterial({ color: 0x002211, emissive: 0x22ff88, emissiveIntensity: 1.2 })
+    );
+    buttonGreen.rotation.x = Math.PI / 2;
+    buttonGreen.position.set(0.55, 1.2, 3.28);
+    scene.add(buttonGreen);
+    // Cyan edge strips framing the playfield front.
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x062a2e, emissive: 0x22d3ee, emissiveIntensity: 1.2 });
+    for (const sx of [-1, 1]) {
+        const edge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.3, 0.12), edgeMat);
+        edge.position.set(sx * 3.15, 1.65, 3.2);
+        scene.add(edge);
+    }
 }
 
 
+// Shared robot mole resources: one geometry/material set for all nine moles.
+let moleGeo = null;
+let moleMat = null;
+function robotMoleAssets() {
+    if (moleGeo) return;
+    moleGeo = {
+        track: new THREE.CylinderGeometry(0.42, 0.46, 0.26, 20),
+        torso: new THREE.CylinderGeometry(0.34, 0.40, 0.60, 20),
+        collar: new THREE.TorusGeometry(0.30, 0.06, 10, 24),
+        core: new THREE.SphereGeometry(0.11, 16, 12),
+        shoulder: new THREE.SphereGeometry(0.11, 12, 10),
+        arm: new THREE.CylinderGeometry(0.07, 0.08, 0.50, 12),
+        claw: new THREE.BoxGeometry(0.16, 0.10, 0.16),
+        neck: new THREE.CylinderGeometry(0.12, 0.14, 0.18, 12),
+        head: new THREE.SphereGeometry(0.36, 24, 18),
+        face: new THREE.BoxGeometry(0.50, 0.34, 0.10),
+        eye: new THREE.SphereGeometry(0.07, 12, 10),
+        brow: new THREE.BoxGeometry(0.44, 0.07, 0.06),
+        ear: new THREE.CylinderGeometry(0.09, 0.09, 0.12, 12),
+        antenna: new THREE.CylinderGeometry(0.025, 0.025, 0.40, 8),
+        tip: new THREE.SphereGeometry(0.06, 10, 8),
+        grille: new THREE.BoxGeometry(0.30, 0.12, 0.06)
+    };
+    moleMat = {
+        armor: new THREE.MeshStandardMaterial({ color: 0x9aa7b8, roughness: 0.35, metalness: 0.85 }),
+        dark: new THREE.MeshStandardMaterial({ color: 0x232a36, roughness: 0.5, metalness: 0.7 }),
+        joint: new THREE.MeshStandardMaterial({ color: 0x39465e, roughness: 0.45, metalness: 0.8 }),
+        eye: new THREE.MeshStandardMaterial({ color: 0x0b2b33, emissive: 0x67e8f9, emissiveIntensity: 2.2 }),
+        tip: new THREE.MeshStandardMaterial({ color: 0x2a1503, emissive: 0xffb020, emissiveIntensity: 2.0 }),
+        core: new THREE.MeshStandardMaterial({ color: 0x062a2e, emissive: 0x2dd4bf, emissiveIntensity: 1.6 })
+    };
+}
+
+// Detailed robot mole: tracked base, armored torso with glowing chest
+// core, arms with claws, and a head with face plate, glowing eyes, ear
+// bolts, mouth grille and antenna. Both alignments share one neutral look
+// so players must read the quote — never color-match.
+function buildRobotMole() {
+    robotMoleAssets();
+    const moleGroup = new THREE.Group();
+    const add = (geo, mat, x, y, z) => {
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        moleGroup.add(mesh);
+        return mesh;
+    };
+    const base = add(moleGeo.track, moleMat.dark, 0, 0.13, 0);
+    base.receiveShadow = true;
+    const torso = add(moleGeo.torso, moleMat.armor, 0, 0.55, 0);
+    torso.castShadow = true;
+    const collar = add(moleGeo.collar, moleMat.joint, 0, 0.86, 0);
+    collar.rotation.x = Math.PI / 2;
+    const core = add(moleGeo.core, moleMat.core, 0, 0.55, 0.36);
+    core.scale.z = 0.5;
+    for (const side of [-1, 1]) {
+        add(moleGeo.shoulder, moleMat.joint, side * 0.40, 0.78, 0);
+        const arm = add(moleGeo.arm, moleMat.armor, side * 0.46, 0.50, 0);
+        arm.rotation.z = side * 0.18;
+        arm.castShadow = true;
+        add(moleGeo.claw, moleMat.dark, side * 0.51, 0.24, 0);
+    }
+    add(moleGeo.neck, moleMat.joint, 0, 0.95, 0);
+    const head = new THREE.Group();
+    head.position.y = 1.28;
+    moleGroup.add(head);
+    const skull = new THREE.Mesh(moleGeo.head, moleMat.armor);
+    skull.castShadow = true;
+    head.add(skull);
+    const face = new THREE.Mesh(moleGeo.face, moleMat.dark);
+    face.position.set(0, -0.02, 0.30);
+    head.add(face);
+    for (const side of [-1, 1]) {
+        const eye = new THREE.Mesh(moleGeo.eye, moleMat.eye);
+        eye.position.set(side * 0.13, 0.06, 0.33);
+        head.add(eye);
+        const ear = new THREE.Mesh(moleGeo.ear, moleMat.joint);
+        ear.rotation.z = Math.PI / 2;
+        ear.position.set(side * 0.38, 0, 0);
+        head.add(ear);
+    }
+    const brow = new THREE.Mesh(moleGeo.brow, moleMat.joint);
+    brow.position.set(0, 0.20, 0.31);
+    head.add(brow);
+    const grille = new THREE.Mesh(moleGeo.grille, moleMat.dark);
+    grille.position.set(0, -0.20, 0.31);
+    head.add(grille);
+    const antenna = new THREE.Mesh(moleGeo.antenna, moleMat.joint);
+    antenna.position.set(0.18, 0.42, 0);
+    head.add(antenna);
+    const tip = new THREE.Mesh(moleGeo.tip, moleMat.tip);
+    tip.position.set(0.18, 0.65, 0);
+    head.add(tip);
+    return { group: moleGroup, head };
+}
+
 // Instantiate holes and mole mesh indicators
 function setupHolesAndMoles() {
-    const emojiTexture = createEmojiTexture('🤖');
-
     // 3x3 Grid centered at origin
     for (let r = 0; r < GRID_ROWS; r++) {
         for (let c = 0; c < GRID_COLS; c++) {
@@ -522,29 +679,10 @@ function setupHolesAndMoles() {
             holeBase.position.set(posX, posY + 0.01, posZ);
             scene.add(holeBase);
 
-            // Create Mole Group
-            const moleGroup = new THREE.Group();
+            // Create the detailed robot mole for this hole
+            const robot = buildRobotMole();
+            const moleGroup = robot.group;
             moleGroup.position.set(posX, posY - 0.7, posZ); // Start below surface
-
-            // Cylinder body
-            const cylinderGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.8, 24);
-            const cylinderMat = new THREE.MeshStandardMaterial({
-                color: 0x1f2937,
-                roughness: 0.4,
-                metalness: 0.8
-            });
-            const bodyMesh = new THREE.Mesh(cylinderGeo, cylinderMat);
-            bodyMesh.position.y = 0.4;
-            bodyMesh.castShadow = true;
-            bodyMesh.receiveShadow = true;
-            moleGroup.add(bodyMesh);
-
-            // Floating 3D Emoji Sprite on top of the cylinder
-            const spriteMat = new THREE.SpriteMaterial({ map: emojiTexture, transparent: true });
-            const sprite = new THREE.Sprite(spriteMat);
-            sprite.position.set(0, 1.2, 0);
-            sprite.scale.set(1.4, 1.4, 1);
-            moleGroup.add(sprite);
 
             // Enlarged invisible tap target (~2.1x mole radius, taller) so
             // finger taps register without pixel-perfect aim. Transparent
@@ -566,6 +704,7 @@ function setupHolesAndMoles() {
                 x: posX,
                 z: posZ,
                 group: moleGroup,
+                head: robot.head,
                 hitMesh: hitMesh,
                 state: 'inactive', // inactive, rising, active, retracting
                 progress: 0, // 0 to 1
@@ -624,6 +763,7 @@ function onWindowResize() {
 // Raycasting for touch click whacking (enlarged tap targets)
 function performWhack(mouseX, mouseY, clientX, clientY) {
     if (!isPlaying) return;
+    swingHammer();
 
     // Map screen mouse vector
     const rect = renderer.domElement.getBoundingClientRect();
@@ -931,6 +1071,66 @@ function updateHealthBar() {
 }
 
 
+// 3D whack mallet: tracks the pointer over the board and swings on whack.
+let hammer = null;
+let hammerSwing = 0;
+const hammerPointer = { x: 0, y: 0, seen: false };
+const _hammerRay = new THREE.Raycaster();
+const _hammerTarget = new THREE.Vector3();
+function buildHammer() {
+    hammer = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.6 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xb8c2d4, roughness: 0.3, metalness: 0.9 });
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0x7a1020, roughness: 0.4, metalness: 0.6, emissive: 0xff2244, emissiveIntensity: 0.35 });
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 12), wood);
+    handle.position.y = -0.55;
+    handle.castShadow = true;
+    hammer.add(handle);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.3, 12), bandMat);
+    grip.position.y = -1.25;
+    hammer.add(grip);
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.6, 20), steel);
+    head.rotation.z = Math.PI / 2;
+    head.position.y = 0.35;
+    head.castShadow = true;
+    hammer.add(head);
+    for (const sx of [-1, 1]) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.245, 0.07, 20), bandMat);
+        ring.rotation.z = Math.PI / 2;
+        ring.position.set(sx * 0.22, 0.35, 0);
+        hammer.add(ring);
+    }
+    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), steel);
+    pommel.position.y = -1.42;
+    hammer.add(pommel);
+    hammer.rotation.set(-0.55, 0, 0.12);
+    hammer.visible = false;
+    scene.add(hammer);
+}
+function swingHammer() {
+    hammerSwing = 1;
+}
+function updateHammer(delta) {
+    if (!hammer) return;
+    hammer.visible = isPlaying;
+    if (!isPlaying) return;
+    if (hammerPointer.seen) {
+        _hammerRay.setFromCamera(hammerPointer, camera);
+        const dy = _hammerRay.ray.direction.y;
+        if (Math.abs(dy) > 1e-4) {
+            const t = (3.6 - _hammerRay.ray.origin.y) / dy;
+            if (t > 0) {
+                _hammerTarget.copy(_hammerRay.ray.direction).multiplyScalar(t).add(_hammerRay.ray.origin);
+                _hammerTarget.y = Math.max(3.4, _hammerTarget.y + 0.9);
+                hammer.position.lerp(_hammerTarget, Math.min(1, delta * 18));
+            }
+        }
+    }
+    hammerSwing = Math.max(0, hammerSwing - delta * 5);
+    hammer.rotation.x = -0.55 - hammerSwing * 0.8;
+    hammer.position.y += Math.sin(roundTime * 0.003) * 0.02 - hammerSwing * 0.55;
+}
+
 // Interpolations & Sync for 3D engine objects
 function updatePhysics(delta) {
     holes.forEach(h => {
@@ -987,6 +1187,10 @@ function updatePhysics(delta) {
         // Emerge by 0.7 units above hole level (Y: 3.1)
         const holeBaseY = 3.1 - 0.7;
         h.group.position.y = holeBaseY + (h.progress * 0.75);
+        // Idle head sway so the robots feel alive while they are up.
+        if (h.head && h.state !== 'inactive') {
+            h.head.rotation.y = Math.sin(roundTime * 0.002 + h.index * 1.7) * 0.14;
+        }
 
         // Sync HTML text bubble over 3D Mole position
         if (h.bubbleEl) {
@@ -1001,25 +1205,7 @@ function updatePhysics(delta) {
 
 
 
-// 3D Canvas Emoji Texture generator
-function createEmojiTexture(emoji) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 128;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    
-    // Transparent background
-    ctx.clearRect(0,0,128,128);
-    
-    // Draw 🤖
-    ctx.font = '96px Arial';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(emoji, 64, 64);
-    
-    const texture = new THREE.CanvasTexture(canvas);
-    return texture;
-}
+// (Robot moles replaced the old emoji sprite; textures below are drawn fresh.)
 
 
 // Unique mobile scheme: "Multi-finger whack grid + haptics" — enlarged
@@ -1079,10 +1265,10 @@ function flashDamage() {
     flash.classList.add('flash');
 }
 
-function projectHoleToScreen(hole) {
+function projectHoleToScreen(hole, heightOffset = 1.25) {
     const width = container.clientWidth;
     const height = container.clientHeight;
-    _projV.set(hole.x, hole.group.position.y + 1.25, hole.z);
+    _projV.set(hole.x, hole.group.position.y + heightOffset, hole.z);
     _projV.project(camera);
     return {
         x: (_projV.x * 0.5 + 0.5) * width,
@@ -1148,6 +1334,7 @@ function animate() {
         if (isPlaying) {
             roundTime += delta * 1000;
             updatePhysics(delta);
+            updateHammer(delta);
         }
         renderer.render(scene, camera);
     }
@@ -1227,29 +1414,31 @@ function animate() {
 
 function alignmentMessageCapacity(width) { return width < 420 ? 1 : 2; }
 
-function alignmentMessageRects(width, count) {
-    if (count < 1) return [];
-    const margin = 10;
-    const gap = 8;
-    const cardWidth = Math.max(1, (width - margin * 2 - gap * (count - 1)) / count);
-    return Array.from({ length: count }, (_, index) => ({ left: margin + index * (cardWidth + gap), width: cardWidth }));
-}
-
+// Speech bubbles ride above their own mole's head: project the head anchor
+// to screen space every frame, then push overlapping cards apart and clamp
+// them inside the frame. The tail always points at the speaking mole, so it
+// is never ambiguous which AI says what.
 function layoutAlignmentMessages() {
+    const width = container.clientWidth;
     const active = holes.filter(hole => hole.bubbleEl && hole.state !== 'inactive');
-    const rects = alignmentMessageRects(container.clientWidth, active.length);
-    active.forEach((hole, index) => {
+    const placed = active.map(hole => ({ hole, ...projectHoleToScreen(hole, 1.85) }));
+    placed.sort((a, b) => a.x - b.x);
+    const minGap = 120;
+    for (let i = 1; i < placed.length; i++) {
+        if (placed[i].x - placed[i - 1].x < minGap) placed[i].x = placed[i - 1].x + minGap;
+    }
+    for (const { hole, x, y } of placed) {
         const card = hole.bubbleEl;
-        const rectangle = rects[index];
+        const cx = Math.max(80, Math.min(width - 80, x));
+        const cy = Math.max(width <= 600 ? 150 : 84, y);
+        if (!card.dataset.placed) card.dataset.placed = '1';
+        else card.style.animation = 'none';
         Object.assign(card.style, {
-            left: rectangle.left + 'px', top: '68px', width: rectangle.width + 'px',
-            maxWidth: 'none', boxSizing: 'border-box', transform: 'none', animation: 'none',
-            font: '12px/1.4 system-ui', padding: '9px', textAlign: 'left',
-            pointerEvents: 'auto', cursor: 'pointer', visibility: '',
-            background: '#10101ff5'
+            left: cx + 'px', top: cy + 'px', visibility: '',
+            pointerEvents: 'auto', cursor: 'pointer'
         });
-        card.classList.add('clamped');
-    });
+        card.classList.remove('clamped');
+    }
 }
 
 function bindAlignmentMessage(card, hole) {

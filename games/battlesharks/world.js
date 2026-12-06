@@ -141,21 +141,62 @@ window.BSWorld = (() => {
     }
 
     function createCrackOverlayTexture(stage) {
-        const size = 16;
+        // Minecraft-style fracture web (not a radial X)
+        const size = 64;
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
         ctx.clearRect(0, 0, size, size);
-        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
-        ctx.lineWidth = 1.5;
-        const lines = Math.min(8, stage * 2);
-        for (let i = 0; i < lines; i++) {
+        const seed = stage * 17.13;
+        const rnd = (n) => {
+            const x = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453;
+            return x - Math.floor(x);
+        };
+        const drawBranch = (x, y, ang, len, depth) => {
+            if (depth <= 0 || len < 2) return;
+            const x2 = x + Math.cos(ang) * len;
+            const y2 = y + Math.sin(ang) * len;
             ctx.beginPath();
-            const ang = (i / lines) * Math.PI * 2 + 0.3;
-            ctx.moveTo(8, 8);
-            ctx.lineTo(8 + Math.cos(ang) * (3 + stage * 1.6), 8 + Math.sin(ang) * (3 + stage * 1.6));
+            ctx.moveTo(x, y);
+            ctx.lineTo(x2, y2);
             ctx.stroke();
+            // Inner highlight gap
+            ctx.strokeStyle = `rgba(255,255,255,${0.04 + stage * 0.03})`;
+            ctx.lineWidth = 0.6;
+            ctx.stroke();
+            ctx.strokeStyle = `rgba(0,0,0,${0.55 + stage * 0.12})`;
+            ctx.lineWidth = 1.2 + stage * 0.35;
+            const forks = 1 + (rnd(depth + len) > 0.45 ? 1 : 0);
+            for (let f = 0; f < forks; f++) {
+                drawBranch(
+                    x2, y2,
+                    ang + (rnd(f + depth * 3) - 0.5) * (0.9 + stage * 0.25),
+                    len * (0.45 + rnd(f + 9) * 0.35),
+                    depth - 1
+                );
+            }
+        };
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = `rgba(0,0,0,${0.55 + stage * 0.12})`;
+        ctx.lineWidth = 1.4 + stage * 0.4;
+        const roots = 2 + stage;
+        for (let i = 0; i < roots; i++) {
+            const sx = 8 + rnd(i) * 48;
+            const sy = 8 + rnd(i + 4) * 48;
+            drawBranch(sx, sy, rnd(i + 2) * Math.PI * 2, 10 + stage * 4 + rnd(i + 5) * 8, 2 + stage);
+        }
+        // Edge chips for late stages
+        if (stage >= 2) {
+            ctx.fillStyle = 'rgba(0,0,0,0.55)';
+            for (let i = 0; i < 6 + stage * 3; i++) {
+                const cx = rnd(i + 20) * size;
+                const cy = rnd(i + 30) * size;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 0.8 + rnd(i) * (0.6 + stage * 0.4), 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
         const tex = new THREE.CanvasTexture(canvas);
         tex.magFilter = THREE.NearestFilter;
@@ -163,11 +204,69 @@ window.BSWorld = (() => {
         return tex;
     }
 
+    // Hash + value-noise fBm for organic seafloor / cave sculpting
+    function hash3(x, y, z) {
+        const n = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453123;
+        return n - Math.floor(n);
+    }
+
+    function valueNoise3(x, y, z) {
+        const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
+        const fx = x - x0, fy = y - y0, fz = z - z0;
+        const sx = fx * fx * (3 - 2 * fx);
+        const sy = fy * fy * (3 - 2 * fy);
+        const sz = fz * fz * (3 - 2 * fz);
+        const c000 = hash3(x0, y0, z0);
+        const c100 = hash3(x0 + 1, y0, z0);
+        const c010 = hash3(x0, y0 + 1, z0);
+        const c110 = hash3(x0 + 1, y0 + 1, z0);
+        const c001 = hash3(x0, y0, z0 + 1);
+        const c101 = hash3(x0 + 1, y0, z0 + 1);
+        const c011 = hash3(x0, y0 + 1, z0 + 1);
+        const c111 = hash3(x0 + 1, y0 + 1, z0 + 1);
+        const x00 = c000 + (c100 - c000) * sx;
+        const x10 = c010 + (c110 - c010) * sx;
+        const x01 = c001 + (c101 - c001) * sx;
+        const x11 = c011 + (c111 - c011) * sx;
+        const y0v = x00 + (x10 - x00) * sy;
+        const y1v = x01 + (x11 - x01) * sy;
+        return y0v + (y1v - y0v) * sz;
+    }
+
+    function fbm3(x, y, z, octaves = 4) {
+        let amp = 0.5, freq = 1, sum = 0, norm = 0;
+        for (let i = 0; i < octaves; i++) {
+            sum += amp * (valueNoise3(x * freq, y * freq, z * freq) * 2 - 1);
+            norm += amp;
+            amp *= 0.5;
+            freq *= 2.03;
+        }
+        return sum / (norm || 1);
+    }
+
     function noise3(x, y, z) {
+        // Blend classic wavy noise with fBm so caves feel rugged, not blob-smooth
         const s1 = Math.sin(x * 0.052 + Math.cos(z * 0.048) * 1.3) * Math.cos(y * 0.058 + Math.sin(x * 0.041));
         const s2 = Math.sin((x + z) * 0.095 - y * 0.08) * Math.cos((z - x) * 0.085 + y * 0.075);
         const s3 = Math.sin(x * 0.17 + y * 0.19) * Math.sin(z * 0.18 - x * 0.14);
-        return s1 * 0.55 + s2 * 0.30 + s3 * 0.15;
+        const wavy = s1 * 0.45 + s2 * 0.28 + s3 * 0.12;
+        const rugged = fbm3(x * 0.028, y * 0.031, z * 0.028, 4) * 0.55;
+        return wavy + rugged;
+    }
+
+    // Continental / ridge height for a believable seafloor silhouette
+    function seafloorHeight(wx, wz) {
+        const radial = Math.hypot(wx, wz);
+        const continent = fbm3(wx * 0.011 + 12, 0.0, wz * 0.011 - 7, 5);
+        const ridges = Math.abs(fbm3(wx * 0.022 - 40, 2.0, wz * 0.022 + 18, 3));
+        const trench = Math.exp(-Math.pow((wz - 55) * 0.028, 2)) * Math.exp(-Math.pow(wx * 0.018, 2));
+        const crater = Math.exp(-Math.pow((wx + 48) * 0.035, 2) - Math.pow((wz + 30) * 0.035, 2));
+        let h = -18 + continent * 22 - ridges * 16 - trench * 38 - crater * 24;
+        // Soft shelf near the aquarium lagoon
+        if (radial < 55) h = Math.max(h, -14 + (55 - radial) * 0.12);
+        // Deepen toward outer ring
+        if (radial > 110) h -= (radial - 110) * 0.35;
+        return h;
     }
 
     function distToSegmentSq(px, py, pz, ax, ay, az, bx, by, bz) {
@@ -288,25 +387,72 @@ window.BSWorld = (() => {
                     let solid = false;
                     const n = noise3(wx, wy, wz);
                     const nFine = noise3(wx * 2.1 + 31, wy * 2.1 - 17, wz * 2.1 + 53);
+                    const floorH = seafloorHeight(wx, wz);
+                    const warp = fbm3(wx * 0.04 + 90, wy * 0.05, wz * 0.04 - 20, 3);
 
                     if (wy > -18) {
-                        // Overworld Safe Shallows: open sunlit water with blocky reef pillars & coral arches
-                        const rimFactor = Math.max(0, (radial - 70) / 82);
-                        const spire = n * 0.62 + rimFactor * 0.70;
-                        if (spire > 0.52 && radial > 42) solid = true;
+                        // Safe Shallows: heightmapped seafloor + coral gardens + kelp pillars + natural arches
+                        if (wy <= floorH) {
+                            solid = true;
+                        } else {
+                            // Coral / rock pillars rising from the shelf (cell-centered stacks)
+                            const pillarNoise = fbm3(wx * 0.09 + 3, 0.5, wz * 0.09 - 5, 3);
+                            const pillarHeight = floorH + 6 + pillarNoise * 14;
+                            const inPillarPatch = pillarNoise > 0.28 && radial > 38 && radial < 128;
+                            if (inPillarPatch && wy < pillarHeight && wy > floorH) {
+                                const cell = 14;
+                                const cx = Math.floor(wx / cell) * cell + cell * 0.5;
+                                const cz = Math.floor(wz / cell) * cell + cell * 0.5;
+                                const jitter = (hash3(Math.floor(wx / cell), 9, Math.floor(wz / cell)) - 0.5) * 4;
+                                const local = Math.hypot(wx - (cx + jitter), wz - (cz - jitter * 0.6));
+                                if (local < 2.6 + pillarNoise * 2.4) solid = true;
+                            }
+                            // Natural stone arches / overhang bridges
+                            const archBand = Math.abs(wy - (floorH + 10 + warp * 4));
+                            const archAlong = fbm3(wx * 0.06, 4.0, wz * 0.06, 2);
+                            if (archBand < 2.2 && archAlong > 0.35 && radial > 55 && radial < 135 && wy < -2) {
+                                solid = true;
+                            }
+                        }
+                        // Keep central lagoon open for play
+                        if (radial < 36 && wy > -12) solid = false;
                     } else if (wy > -44) {
-                        // Reef Shelf Roof separating Overworld from Jellyshroom Caverns
-                        const shelfDensity = 0.30 + n * 0.72;
-                        if (shelfDensity > 0.10) solid = true;
+                        // Reef shelf roof with swiss-cheese skylights into caverns below
+                        const shelfDensity = 0.22 + n * 0.68 + warp * 0.18;
+                        const skylight = fbm3(wx * 0.05 + 8, 1.2, wz * 0.05 - 3, 3);
+                        if (shelfDensity > 0.08 && skylight > -0.35) solid = true;
+                        // Occasional hanging stalactites from shelf
+                        if (!solid && skylight < -0.45 && wy > -40 && nFine > 0.35) solid = true;
                     } else if (wy > -126) {
-                        // Jellyshroom Caverns
-                        if (n + nFine * 0.22 > -0.10) solid = true;
+                        // Jellyshroom Caverns — wormy density with roomy pockets
+                        const cave = n + nFine * 0.22 + warp * 0.15;
+                        if (cave > -0.08) solid = true;
+                        // Floor dunes inside caverns
+                        const cavernFloor = -118 + fbm3(wx * 0.03, 7, wz * 0.03, 3) * 10;
+                        if (wy < cavernFloor) solid = true;
                     } else if (wy > -206) {
-                        // Lost River
-                        if (n + Math.sin(wy * 0.08) * 0.12 > -0.14) solid = true;
+                        // Lost River brine canyons — layered strata + meandering voids
+                        const strata = Math.sin(wy * 0.09 + n * 1.4) * 0.14;
+                        if (n + strata + warp * 0.1 > -0.12) solid = true;
+                        const brineFloor = -198 + fbm3(wx * 0.025, 11, wz * 0.025, 3) * 8;
+                        if (wy < brineFloor) solid = true;
                     } else {
-                        // Inactive Lava Zone
-                        if (n + nFine * 0.25 > -0.18) solid = true;
+                        // Inactive Lava Zone — blistered basalt with magma veins later
+                        if (n + nFine * 0.25 + warp * 0.12 > -0.16) solid = true;
+                        const lavaFloor = -268 + fbm3(wx * 0.04, 15, wz * 0.04, 2) * 6;
+                        if (wy < lavaFloor) solid = true;
+                    }
+
+                    // Landmark voids: shipwreck hull, crystal grotto, volcanic blister
+                    if (solid) {
+                        // Broken freighter cavity (NW shallows)
+                        const wreckDx = (wx + 72) / 18, wreckDy = (wy + 10) / 7, wreckDz = (wz + 40) / 10;
+                        if (wreckDx * wreckDx + wreckDy * wreckDy * 1.4 + wreckDz * wreckDz < 1.0 && wy > -22) {
+                            solid = false;
+                        }
+                        // Crystal grotto bubble (east mid-depth)
+                        const xtal = ((wx - 64) / 16) ** 2 + ((wy + 70) / 12) ** 2 + ((wz + 8) / 16) ** 2;
+                        if (xtal < 1.0) solid = false;
                     }
 
                     // Carve guaranteed vaulted biome chambers & wide Overworld-connected cave tunnels
@@ -316,7 +462,8 @@ window.BSWorld = (() => {
                             const ex = (wx - ch.x) / ch.rx;
                             const ey = (wy - ch.y) / ch.ry;
                             const ez = (wz - ch.z) / ch.rz;
-                            if (ex * ex + ey * ey + ez * ez + Math.max(-0.08, n * 0.12) < 1.0) {
+                            // Organic chamber edges via noise warp
+                            if (ex * ex + ey * ey + ez * ez + Math.max(-0.12, n * 0.16 + warp * 0.08) < 1.0) {
                                 solid = false;
                                 break;
                             }
@@ -325,8 +472,9 @@ window.BSWorld = (() => {
                     if (solid) {
                         for (let t = 0; t < CAVE_TUNNELS.length; t++) {
                             const tun = CAVE_TUNNELS[t];
-                            // Clamp minimum tunnel radius to tun.r - 1.5 so noise never pinches a passage shut
-                            const rEff = Math.max(tun.r - 1.5, tun.r + n * 2.5);
+                            // Meandering radius — never pinches a passage shut
+                            const wobble = 1 + warp * 0.35 + n * 0.2;
+                            const rEff = Math.max(tun.r - 1.2, tun.r * wobble);
                             if (distToSegmentSq(wx, wy, wz, tun.a[0], tun.a[1], tun.a[2], tun.b[0], tun.b[1], tun.b[2]) < rEff * rEff) {
                                 solid = false;
                                 break;
@@ -339,7 +487,14 @@ window.BSWorld = (() => {
                     const vein = noise3(wx * 2.8 + 91, wy * 2.8 - 43, wz * 2.8 + 19);
                     let mat = MAT.SHALLOWS_SAND;
                     if (wy > -24) {
-                        mat = vein > 0.45 ? MAT.BIO_CYAN : (nFine > 0.02 ? MAT.KELP_STONE : MAT.SHALLOWS_SAND);
+                        // Sandy flats vs kelp stone reefs vs cyan coral tips
+                        if (wy > floorH - 2 && wy <= floorH + 1) {
+                            mat = MAT.SHALLOWS_SAND;
+                        } else if (vein > 0.42) {
+                            mat = MAT.BIO_CYAN;
+                        } else {
+                            mat = nFine > 0.0 ? MAT.KELP_STONE : MAT.SHALLOWS_SAND;
+                        }
                     } else if (wy > -44) {
                         mat = vein > 0.46 ? MAT.BIO_CYAN : MAT.KELP_STONE;
                     } else if (wy > -126) {
@@ -646,6 +801,40 @@ window.BSWorld = (() => {
             return isSolidGrid(ix, iy, iz);
         };
 
+        const getMatAt = (x, y, z) => {
+            const ix = Math.floor((x - MIN_X) / VOXEL_SIZE);
+            const iy = Math.floor((y - MIN_Y) / VOXEL_SIZE);
+            const iz = Math.floor((z - MIN_Z) / VOXEL_SIZE);
+            if (!inBounds(ix, iy, iz)) return MAT.WATER;
+            return voxels[idx(ix, iy, iz)];
+        };
+
+        // True if magma (or scalding heat shell) is within radius of a world point
+        const isLavaNear = (x, y, z, radius = 3.5) => {
+            const r = Math.max(VOXEL_SIZE, radius);
+            const minIx = Math.max(0, Math.floor((x - r - MIN_X) / VOXEL_SIZE));
+            const maxIx = Math.min(NX - 1, Math.floor((x + r - MIN_X) / VOXEL_SIZE));
+            const minIy = Math.max(0, Math.floor((y - r - MIN_Y) / VOXEL_SIZE));
+            const maxIy = Math.min(NY - 1, Math.floor((y + r - MIN_Y) / VOXEL_SIZE));
+            const minIz = Math.max(0, Math.floor((z - r - MIN_Z) / VOXEL_SIZE));
+            const maxIz = Math.min(NZ - 1, Math.floor((z + r - MIN_Z) / VOXEL_SIZE));
+            const r2 = r * r;
+            for (let iy = minIy; iy <= maxIy; iy++) {
+                const cy = MIN_Y + (iy + 0.5) * VOXEL_SIZE;
+                for (let iz = minIz; iz <= maxIz; iz++) {
+                    const cz = MIN_Z + (iz + 0.5) * VOXEL_SIZE;
+                    for (let ix = minIx; ix <= maxIx; ix++) {
+                        const mat = voxels[idx(ix, iy, iz)];
+                        if (mat !== MAT.LAVA_MAGMA) continue;
+                        const cx = MIN_X + (ix + 0.5) * VOXEL_SIZE;
+                        const dx = cx - x, dy = cy - y, dz = cz - z;
+                        if (dx * dx + dy * dy + dz * dz <= r2) return true;
+                    }
+                }
+            }
+            return false;
+        };
+
         // Exact 3D DDA Voxel Raycast (for lasers & camera wall prevention)
         const raycastVoxel = (origin, dir, maxDist = 90) => {
             let x = origin.x, y = origin.y, z = origin.z;
@@ -891,7 +1080,7 @@ window.BSWorld = (() => {
         // Glowing Subnautica Jellyshrooms inside the Jellyshroom Caverns
         const capMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
         const stalkMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.7 });
-        for (let i = 0; i < 22; i++) {
+        for (let i = 0; i < 28; i++) {
             const spot = findOpenSpot(-114, -56, 18, 126, 3.5);
             const shroom = new THREE.Group();
             shroom.position.copy(spot);
@@ -902,6 +1091,58 @@ window.BSWorld = (() => {
             cap.position.y = h;
             shroom.add(stalk, cap);
             scene.add(shroom);
+        }
+
+        // Kelp forest ribbons in the sunlit shallows
+        const kelpMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85, metalness: 0.05 });
+        const kelpTipMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
+        for (let i = 0; i < 40; i++) {
+            const spot = findOpenSpot(-16, -4, 42, 120, 2.2);
+            const kelp = new THREE.Group();
+            kelp.position.copy(spot);
+            const segments = 4 + Math.floor(Math.random() * 4);
+            let y = 0;
+            for (let s = 0; s < segments; s++) {
+                const segH = 2.4 + Math.random() * 1.6;
+                const blade = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.18 - s * 0.02, 0.28 - s * 0.02, segH, 5),
+                    s === segments - 1 ? kelpTipMat : kelpMat
+                );
+                blade.position.set(Math.sin(s * 0.7) * 0.35, y + segH * 0.5, Math.cos(s * 0.55) * 0.35);
+                blade.rotation.z = Math.sin(s + i) * 0.18;
+                kelp.add(blade);
+                y += segH * 0.85;
+            }
+            scene.add(kelp);
+        }
+
+        // Crystal clusters near the east grotto
+        const crystalMat = new THREE.MeshBasicMaterial({ color: 0x67e8f9 });
+        for (let i = 0; i < 16; i++) {
+            const spot = findOpenSpot(-86, -52, 40, 110, 2.5);
+            if (spot.x < 20) continue;
+            const crystal = new THREE.Mesh(
+                new THREE.ConeGeometry(0.5 + Math.random() * 0.6, 2.5 + Math.random() * 3.5, 5),
+                crystalMat
+            );
+            crystal.position.copy(spot);
+            crystal.rotation.set(Math.random() * 0.4, Math.random() * Math.PI, Math.random() * 0.4);
+            scene.add(crystal);
+        }
+
+        // Scattered brine / magma glow orbs as depth landmarks
+        for (let i = 0; i < 12; i++) {
+            const deep = i < 6;
+            const spot = findOpenSpot(deep ? -250 : -180, deep ? -210 : -140, 20, 100, 3);
+            const orb = new THREE.Mesh(
+                new THREE.SphereGeometry(1.1 + Math.random(), 10, 8),
+                new THREE.MeshBasicMaterial({ color: deep ? 0xff6b2d : 0xa3e635 })
+            );
+            orb.position.copy(spot);
+            scene.add(orb);
+            const light = new THREE.PointLight(deep ? 0xff6b2d : 0xa3e635, 1.4, 28);
+            light.position.copy(spot);
+            scene.add(light);
         }
 
         const getBiomeAt = (x, y, z) => {
@@ -916,6 +1157,8 @@ window.BSWorld = (() => {
             VOXEL_SIZE,
             MAT,
             isSolidAt,
+            getMatAt,
+            isLavaNear,
             raycastVoxel,
             damageVoxelAt,
             resetTerrain,

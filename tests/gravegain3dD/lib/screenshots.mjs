@@ -6,7 +6,6 @@ import {
   bootAndEnterCity,
   readTelemetry,
   waitForAnimationFrames,
-  navigateTo,
   releaseAllInputs,
 } from "./browser.mjs";
 import { startStaticServer } from "./server.mjs";
@@ -93,16 +92,17 @@ export async function captureVisualRubric(repoRoot, outDir, options = {}) {
         bytes: await capturePng(page, path.join(absDir, "02-biome-eco-mall.png")),
       });
 
-      // Helper for landmark shots
-      const shootLandmark = async (filename, x, z, fallbackKey, fallbackHoldMs = 400) => {
+      // Teleport to 4x LANDMARKS/DISTRICTS viewpoints (nav timeouts can't cross the scaled city).
+      const shootLandmark = async (filename, x, z, lookX = null, lookZ = null) => {
         if (hasTelemetry) {
-          await navigateTo(page, x, z, { tolerance: 18, timeoutMs: 4500, sprint: true }).catch((e) => {
-            warnings.push(`${filename}: navigateTo(${x},${z}) warning: ${e.message}`);
-          });
-        } else {
-          await page.keyboard.down(fallbackKey);
-          await new Promise((r) => setTimeout(r, fallbackHoldMs));
-          await page.keyboard.up(fallbackKey);
+          await page.evaluate(({ x: tx, z: tz }) => window.GraveGainGame.teleport(tx, 2, tz), { x, z });
+          if (lookX != null && lookZ != null) {
+            await page.evaluate(({ lx, lz }) => window.GraveGainGame.faceToward?.(lx, lz), {
+              lx: lookX, lz: lookZ,
+            });
+          }
+          await waitForAnimationFrames(page, 6);
+          await new Promise((r) => setTimeout(r, 250));
         }
         results.push({
           file: filename,
@@ -110,20 +110,26 @@ export async function captureVisualRubric(repoRoot, outDir, options = {}) {
         });
       };
 
-      // 03..11 landmarks & biomes
-      await shootLandmark("03-landmark-capitol.png", 128, 0, "KeyD", 350);
-      await shootLandmark("04-landmark-lincoln.png", -118, 0, "KeyA", 350);
-      await shootLandmark("05-landmark-whitehouse.png", -17, 60, "KeyW", 300);
-      await shootLandmark("06-biome-tidal-basin.png", -46, -82, "KeyS", 350);
-      await shootLandmark("07-biome-kstreet.png", 0, 118, "KeyW", 300);
-      await shootLandmark("08-biome-georgetown.png", -136, 92, "KeyA", 300);
-      await shootLandmark("09-biome-pentagon.png", -72, -148, "KeyS", 300);
-      await shootLandmark("10-biome-pad420.png", 136, -148, "KeyD", 300);
-      await shootLandmark("11-smithsonian-holo.png", 52, -20, "KeyW", 250);
+      // 03..11 — stand slightly offset from landmark centers, look toward them
+      await shootLandmark("03-landmark-capitol.png", 560, 24, 632, 0);
+      await shootLandmark("04-landmark-lincoln.png", -520, 24, -584, 0);
+      await shootLandmark("05-landmark-whitehouse.png", -40, 260, -68, 312);
+      await shootLandmark("06-biome-tidal-basin.png", -160, -320, -184, -388);
+      await shootLandmark("07-biome-kstreet.png", 184, 560, 220, 620);
+      await shootLandmark("08-biome-georgetown.png", -620, 500, -648, 536);
+      await shootLandmark("09-biome-pentagon.png", -240, -620, -304, -672);
+      await shootLandmark("10-biome-pad420.png", 580, -620, 632, -668);
+      await shootLandmark("11-smithsonian-holo.png", 180, -60, 208, -80);
+
+      // Return to Mall for action shots
+      if (hasTelemetry) {
+        await page.evaluate(() => window.GraveGainGame.teleport(-12, 2, 28));
+        await waitForAnimationFrames(page, 4);
+      }
 
       // 12-moving-ramp-truck.png & 13-ramp-truck-launch.png
       await page.keyboard.press("KeyF").catch(() => {});
-      await new Promise((r) => setTimeout(r, 250));
+      await new Promise((r) => setTimeout(r, 1400)); // allow hotwire to finish
       results.push({
         file: "12-moving-ramp-truck.png",
         bytes: await capturePng(page, path.join(absDir, "12-moving-ramp-truck.png")),
@@ -131,27 +137,39 @@ export async function captureVisualRubric(repoRoot, outDir, options = {}) {
 
       await page.keyboard.down("KeyW");
       await page.keyboard.down("ShiftLeft");
-      await new Promise((r) => setTimeout(r, 500));
+      await new Promise((r) => setTimeout(r, 700));
       results.push({
         file: "13-ramp-truck-launch.png",
         bytes: await capturePng(page, path.join(absDir, "13-ramp-truck-launch.png")),
       });
       await releaseAllInputs(page);
       await page.keyboard.press("KeyF").catch(() => {});
-      await new Promise((r) => setTimeout(r, 150));
+      await new Promise((r) => setTimeout(r, 200));
 
       // 14-fortnite-sprint.png
+      if (hasTelemetry) await page.evaluate(() => window.GraveGainGame.teleport(0, 2, 40));
       await page.keyboard.down("ShiftLeft");
       await page.keyboard.down("KeyW");
-      await new Promise((r) => setTimeout(r, 600));
+      await new Promise((r) => setTimeout(r, 700));
       results.push({
         file: "14-fortnite-sprint.png",
         bytes: await capturePng(page, path.join(absDir, "14-fortnite-sprint.png")),
       });
 
-      // 15-fortnite-vault.png
+      // 15-fortnite-vault.png — approach Mall bench/car row
+      await releaseAllInputs(page);
+      if (hasTelemetry) {
+        await page.evaluate(() => {
+          window.GraveGainGame.teleport(40, 2, 90);
+          const car = window.GraveGainGame.nearestVehicleDist?.({
+            groundOnly: true, parkedOnly: true, excludeMicro: true, maxDist: 40,
+          });
+          if (car) window.GraveGainGame.faceToward?.(car.x, car.z);
+        });
+      }
+      await page.keyboard.down("KeyW");
       await page.keyboard.press("Space");
-      await new Promise((r) => setTimeout(r, 120));
+      await new Promise((r) => setTimeout(r, 220));
       results.push({
         file: "15-fortnite-vault.png",
         bytes: await capturePng(page, path.join(absDir, "15-fortnite-vault.png")),
@@ -159,39 +177,87 @@ export async function captureVisualRubric(repoRoot, outDir, options = {}) {
       await releaseAllInputs(page);
 
       // 16-npc-dialogue.png
-      await page.keyboard.press("KeyE").catch(() => {});
-      await new Promise((r) => setTimeout(r, 200));
+      if (hasTelemetry) {
+        await page.evaluate(() => {
+          window.GraveGainGame.cancelHotwire?.();
+          const civ = window.GraveGainGame.findTalkableCivilian?.(48);
+          if (civ) {
+            window.GraveGainGame.teleport(civ.x + 1.5, 2, civ.z + 1.5);
+            window.GraveGainGame.faceToward?.(civ.x, civ.z);
+          }
+          window.GraveGainGame.tryTalkPedestrian?.();
+        });
+        await waitForAnimationFrames(page, 4);
+      } else {
+        await page.keyboard.press("KeyE").catch(() => {});
+      }
+      await new Promise((r) => setTimeout(r, 250));
       results.push({
         file: "16-npc-dialogue.png",
         bytes: await capturePng(page, path.join(absDir, "16-npc-dialogue.png")),
       });
       await page.keyboard.press("Escape").catch(() => {});
 
-      // 17-combat-gore-ragdoll.png
-      await page.keyboard.press("Digit4");
-      const box = await page.locator("#renderCanvas").boundingBox();
-      if (box) {
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-        await new Promise((r) => setTimeout(r, 80));
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      // 17-combat-gore-ragdoll.png — aim + force fire at nearest combat target
+      if (hasTelemetry) {
+        await page.evaluate(() => {
+          window.GraveGainGame.selectWeapon?.(3);
+          const snap = window.GraveGainGame();
+          const targets = window.GraveGainGame.getCombatTargets?.() || [];
+          const t = targets[0];
+          if (t && snap?.playerPos) {
+            const yaw = Math.atan2(t.x - snap.playerPos.x, t.z - snap.playerPos.z);
+            window.GraveGainGame.setAim?.(yaw, 0);
+          }
+          for (let i = 0; i < 4; i++) window.GraveGainGame.fire?.({ force: true });
+        });
+      } else {
+        await page.keyboard.press("Digit4");
+        const box = await page.locator("#renderCanvas").boundingBox();
+        if (box) {
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        }
       }
-      await new Promise((r) => setTimeout(r, 200));
+      await waitForAnimationFrames(page, 10);
       results.push({
         file: "17-combat-gore-ragdoll.png",
         bytes: await capturePng(page, path.join(absDir, "17-combat-gore-ragdoll.png")),
       });
       await page.evaluate(() => document.exitPointerLock?.()).catch(() => {});
 
-      // 18-player-flatline-ragdoll.png
-      await new Promise((r) => setTimeout(r, 400));
+      // 18-player-flatline-ragdoll.png — lethal damage for death cam window
+      if (hasTelemetry) {
+        await page.evaluate(() => {
+          window.GraveGainGame.forceWanted?.(3);
+          window.GraveGainGame.damagePlayer?.(9999);
+        });
+        await waitForAnimationFrames(page, 6);
+        await new Promise((r) => setTimeout(r, 400));
+      } else {
+        await new Promise((r) => setTimeout(r, 400));
+      }
       results.push({
         file: "18-player-flatline-ragdoll.png",
         bytes: await capturePng(page, path.join(absDir, "18-player-flatline-ragdoll.png")),
       });
 
-      // 19-campaign-indicators-3d.png
-      await page.keyboard.press("KeyL").catch(() => {});
-      await new Promise((r) => setTimeout(r, 150));
+      // Wait out flatline evac so later HUD shots aren't death-cam
+      if (hasTelemetry) {
+        await new Promise((r) => setTimeout(r, 2800));
+        await waitForAnimationFrames(page, 4);
+      }
+
+      // 19-campaign-indicators-3d.png — ensure mission rings near first story step (not KeyL / TOD)
+      if (hasTelemetry) {
+        await page.evaluate(() => {
+          window.GraveGainGame.startMission?.(0);
+          // M1 step 0 sits on K Street approach — stand just short so rings/beacon/compass read clearly.
+          window.GraveGainGame.teleport(40, 2, 420);
+          window.GraveGainGame.faceToward?.(88, 520);
+        });
+        await waitForAnimationFrames(page, 6);
+      }
       results.push({
         file: "19-campaign-indicators-3d.png",
         bytes: await capturePng(page, path.join(absDir, "19-campaign-indicators-3d.png")),

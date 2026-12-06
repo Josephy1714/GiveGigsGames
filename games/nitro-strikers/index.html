@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#050814">
+    <meta name="description" content="Nitro Strikers — Supersonic 3D arena car-soccer and Battle power-up mayhem powered by Babylon.js and Havok Physics.">
+    <title>Nitro Strikers</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+    <link rel="stylesheet" href="./game.css">
+    <script>
+      if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+        var vercelAnalyticsScript = document.createElement("script");
+        vercelAnalyticsScript.defer = true;
+        vercelAnalyticsScript.src = "/_vercel/insights/script.js";
+        document.head.appendChild(vercelAnalyticsScript);
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="renderCanvas" aria-label="Nitro Strikers 3D Arena"></canvas>
+
+    <!-- Loading Splash -->
+    <div id="loading-overlay" class="overlay-backdrop">
+      <div class="loading-card">
+        <div class="brand-pill">BABYLON.JS + HAVOK WASM</div>
+        <h1>NITRO <span>STRIKERS</span></h1>
+        <p id="loading-status">Booting 3D arena &amp; Havok physics engine…</p>
+        <div class="loading-bar"><i id="loading-progress"></i></div>
+      </div>
+    </div>
+
+    <!-- Main Lobby / Garage Screen -->
+    <section id="lobby-screen" class="overlay-screen" aria-label="Nitro Strikers Lobby" hidden>
+      <div class="lobby-shell">
+        <header class="lobby-header">
+          <div class="lobby-title-block">
+            <span class="eyebrow">SUPERSONIC ARENA SPORTS</span>
+            <h1>NITRO <span>STRIKERS</span></h1>
+          </div>
+          <div class="career-strip" id="career-stats">
+            <div class="stat-pill"><b id="stat-wins">0</b><span>Wins</span></div>
+            <div class="stat-pill"><b id="stat-goals">0</b><span>Goals</span></div>
+            <div class="stat-pill"><b id="stat-saves">0</b><span>Saves</span></div>
+            <div class="stat-pill"><b id="stat-aerials">0</b><span>Aerials</span></div>
+            <div class="stat-pill"><b id="stat-demos">0</b><span>Demos</span></div>
+            <div class="stat-pill"><b id="stat-topshot">0</b><span>Max KPH</span></div>
+          </div>
+        </header>
+
+        <div class="lobby-grid">
+          <!-- Left column: Mode & Match Setup -->
+          <div class="panel-card">
+            <h2>1. Select Arena Mode</h2>
+            <div class="mode-cards" role="radiogroup" aria-label="Game Mode">
+              <button type="button" class="mode-card active" data-mode="soccer">
+                <span class="mode-icon">⚽</span>
+                <div>
+                  <strong>Soccer Mode</strong>
+                  <small>Classic 3D car-soccer. Pure aerials, wall shots, dodge flips &amp; team play.</small>
+                </div>
+              </button>
+              <button type="button" class="mode-card" data-mode="battle">
+                <span class="mode-icon">⚡</span>
+                <div>
+                  <strong>Battle Mode</strong>
+                  <small>Rumble chaos! Earn 1 of 11 physics gadgets every 10s — Haymaker, Spikes, Freeze &amp; more.</small>
+                </div>
+              </button>
+              <button type="button" class="mode-card" data-mode="freeplay">
+                <span class="mode-icon">🎯</span>
+                <div>
+                  <strong>Free Play</strong>
+                  <small>Unlimited boost training arena. Practice flip resets, air dribbles &amp; wall shots.</small>
+                </div>
+              </button>
+            </div>
+
+            <div class="config-grid" id="match-config-grid">
+              <label class="field-group">
+                <span>Team Size</span>
+                <div class="segmented" data-setting="teamSize">
+                  <button type="button" data-value="1">1v1</button>
+                  <button type="button" class="active" data-value="2">2v2</button>
+                  <button type="button" data-value="3">3v3</button>
+                </div>
+              </label>
+
+              <label class="field-group">
+                <span>Bot Skill</span>
+                <div class="segmented" data-setting="difficulty">
+                  <button type="button" data-value="rookie">Rookie</button>
+                  <button type="button" class="active" data-value="allstar">All-Star</button>
+                  <button type="button" data-value="grand">Grand</button>
+                </div>
+              </label>
+
+              <label class="field-group">
+                <span>Match Clock</span>
+                <div class="segmented" data-setting="duration">
+                  <button type="button" class="active" data-value="180">3:00</button>
+                  <button type="button" data-value="300">5:00</button>
+                </div>
+              </label>
+
+              <label class="field-group">
+                <span>Your Team</span>
+                <div class="segmented" data-setting="team">
+                  <button type="button" class="active team-cobalt" data-value="0">Cobalt</button>
+                  <button type="button" class="team-solar" data-value="1">Solar</button>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Right column: Garage & Launch -->
+          <div class="panel-card garage-card">
+            <h2>2. Garage Loadout</h2>
+            <div class="chassis-list" role="radiogroup" aria-label="Chassis">
+              <button type="button" class="chassis-btn active" data-chassis="vanguard">
+                <strong>Vanguard</strong>
+                <small>Balanced Aero · Crisp hitbox</small>
+              </button>
+              <button type="button" class="chassis-btn" data-chassis="razorback">
+                <strong>Razorback</strong>
+                <small>Wide Low Wedge · Flick master</small>
+              </button>
+              <button type="button" class="chassis-btn" data-chassis="titan">
+                <strong>Titan</strong>
+                <small>Heavy Brawler · 50/50 tank</small>
+              </button>
+            </div>
+
+            <div class="swatch-row">
+              <div>
+                <span class="swatch-label">Trim Paint</span>
+                <div class="swatches" id="trim-swatches">
+                  <button type="button" class="swatch active" data-color="#00e5ff" style="--sw:#00e5ff" aria-label="Electric Cyan"></button>
+                  <button type="button" class="swatch" data-color="#ff6b2b" style="--sw:#ff6b2b" aria-label="Solar Blaze"></button>
+                  <button type="button" class="swatch" data-color="#39ff88" style="--sw:#39ff88" aria-label="Hyper Lime"></button>
+                  <button type="button" class="swatch" data-color="#b967ff" style="--sw:#b967ff" aria-label="Plasma Violet"></button>
+                  <button type="button" class="swatch" data-color="#ffd13b" style="--sw:#ffd13b" aria-label="Apex Gold"></button>
+                  <button type="button" class="swatch" data-color="#ff3366" style="--sw:#ff3366" aria-label="Crimson Pulse"></button>
+                </div>
+              </div>
+              <div>
+                <span class="swatch-label">Nitro Flame</span>
+                <div class="swatches" id="boost-swatches">
+                  <button type="button" class="swatch active" data-color="#38bdf8" style="--sw:#38bdf8" aria-label="Ion Blue"></button>
+                  <button type="button" class="swatch" data-color="#fb923c" style="--sw:#fb923c" aria-label="Solar Flare"></button>
+                  <button type="button" class="swatch" data-color="#a855f7" style="--sw:#a855f7" aria-label="Void Purple"></button>
+                  <button type="button" class="swatch" data-color="#4ade80" style="--sw:#4ade80" aria-label="Neon Emerald"></button>
+                  <button type="button" class="swatch" data-color="#f43f5e" style="--sw:#f43f5e" aria-label="Nitro Rose"></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="quick-controls-strip">
+              <span><b>WASD</b> Drive / Air Pitch</span>
+              <span><b>Space</b> Jump / Dodge Flip</span>
+              <span><b>J / RMB</b> Boost</span>
+              <span><b>Shift</b> Drift / Air Roll</span>
+              <span><b>F</b> Battle Gadget</span>
+              <span><b>Tab</b> Ball Cam</span>
+            </div>
+
+            <div class="lobby-actions">
+              <button type="button" id="btn-play" class="btn-launch">LAUNCH MATCH</button>
+              <button type="button" id="btn-controls" class="btn-secondary">Controls &amp; Gadgets</button>
+              <a href="./guide.html" class="btn-secondary link-btn">Field Guide</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls & Battle Gadgets Modal -->
+    <section id="controls-modal" class="overlay-screen" aria-label="Controls and Gadgets" hidden>
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Controls &amp; Battle Mode Arsenal</h2>
+          <button type="button" id="btn-close-controls" class="btn-icon" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-cols">
+          <div>
+            <h3>Base Movement &amp; Aerials</h3>
+            <ul class="key-list">
+              <li><b>W / S · ↑ / ↓</b> Throttle &amp; Reverse (Pitch forward/back in mid-air)</li>
+              <li><b>A / D · ← / →</b> Steer (Yaw left/right in mid-air)</li>
+              <li><b>Space / Left Click</b> Jump (hold 0.2s for max height)</li>
+              <li><b>Jump + Direction in Air</b> Directional Dodge Flip / Speed Boost</li>
+              <li><b>Jump + Neutral in Air</b> Vertical Double Jump for fast aerials</li>
+              <li><b>J / B / Right Click</b> Rocket Nitro Boost (ground &amp; flight)</li>
+              <li><b>Shift / K</b> Powerslide drift · Hold + A/D for Air Roll</li>
+              <li><b>Q / E</b> Dedicated Air Roll Left / Right</li>
+              <li><b>Tab / C</b> Toggle Ball Cam / Car Cam</li>
+              <li><b>F / Enter / Middle Click</b> Fire Battle Mode Gadget</li>
+              <li><b>Flip Reset</b> Land all 4 wheels on the ball mid-air to recharge your flip!</li>
+            </ul>
+          </div>
+          <div>
+            <h3>11 Battle Mode Physics Gadgets</h3>
+            <ul class="gadget-list">
+              <li><b>🥊 Haymaker</b> — Spring glove rockets out and slams the ball forward.</li>
+              <li><b>🪝 Grapple Line</b> — Latches a tether to the ball and reels your car into it.</li>
+              <li><b>🧲 Suction Plunger</b> — Fires a yank cord that curves the ball toward you.</li>
+              <li><b>🦔 Magno-Spikes</b> — Locks the ball onto your chassis for 6s to carry &amp; dunk!</li>
+              <li><b>⚡ Power Ram</b> — Overcharges shots (1.75×) &amp; demolishes rivals on touch.</li>
+              <li><b>❄️ Cryo-Freeze</b> — Freezes the ball mid-air in an ice crystal for 3.5s.</li>
+              <li><b>🌪️ Vortex Tornado</b> — Swirling funnel hoists the ball &amp; nearby cars skyward.</li>
+              <li><b>🛸 Gravity Magnet</b> — Tractor beam continuously pulls the ball into your path.</li>
+              <li><b>🥾 Repulsor Boot</b> — Punts the nearest rival car across the stadium.</li>
+              <li><b>✨ Phase Swap</b> — Teleports and swaps positions with a targeted rival.</li>
+              <li><b>🔥 Turbo Overdrive</b> — Forces an enemy car's thrusters into runaway boost!</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- In-Game HUD -->
+    <div id="hud" hidden aria-live="polite">
+      <div class="hud-top">
+        <div class="hud-pills-left">
+          <button type="button" id="btn-ballcam" class="hud-pill active" title="Toggle Ball Cam (Tab)">🎥 BALL CAM</button>
+          <button type="button" id="btn-mute" class="hud-pill" title="Toggle Audio (M)">🔊</button>
+          <button type="button" id="btn-pause" class="hud-pill" title="Pause (P / Esc)">⏸</button>
+          <button type="button" id="btn-reset-ball" class="hud-pill" hidden title="Reset Ball (R)">↺ RESET</button>
+        </div>
+
+        <div class="scoreboard">
+          <div class="score-team cobalt">
+            <span class="team-name">COBALT</span>
+            <strong id="score-cobalt">0</strong>
+          </div>
+          <div class="clock-box">
+            <span id="mode-badge">SOCCER</span>
+            <strong id="match-clock">3:00</strong>
+            <small id="zero-clock-tag" hidden>KEEP IT UP!</small>
+          </div>
+          <div class="score-team solar">
+            <strong id="score-solar">0</strong>
+            <span class="team-name">SOLAR</span>
+          </div>
+        </div>
+
+        <div class="hud-pills-right" id="hud-my-stats">
+          <span class="mini-stat">G <b id="hud-goals">0</b></span>
+          <span class="mini-stat">S <b id="hud-saves">0</b></span>
+          <span class="mini-stat">PTS <b id="hud-pts">0</b></span>
+        </div>
+      </div>
+
+      <!-- Event / Medal Feed -->
+      <div id="medal-feed" class="medal-feed"></div>
+
+      <!-- Center Countdown & Goal Banner -->
+      <div id="center-callout" class="center-callout" hidden>
+        <div id="callout-main" class="callout-main">3</div>
+        <div id="callout-sub" class="callout-sub"></div>
+      </div>
+
+      <!-- Battle Mode Item Slot -->
+      <div id="battle-slot" class="battle-slot" hidden>
+        <div class="gadget-ring">
+          <svg viewBox="0 0 80 80" aria-hidden="true">
+            <circle class="ring-track" cx="40" cy="40" r="34"></circle>
+            <circle class="ring-fill" id="gadget-ring-fill" cx="40" cy="40" r="34"></circle>
+          </svg>
+          <div id="gadget-icon" class="gadget-icon">⚡</div>
+        </div>
+        <div class="gadget-meta">
+          <span id="gadget-status" class="gadget-status">CHARGING</span>
+          <strong id="gadget-name">10s</strong>
+          <small id="gadget-hint">Battle Mode</small>
+        </div>
+      </div>
+
+      <!-- Bottom Right Boost & Speed Gauge -->
+      <div class="boost-cluster">
+        <div id="supersonic-tag" class="supersonic-tag" hidden>SUPERSONIC</div>
+        <div class="boost-gauge">
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="boost-bg" cx="60" cy="60" r="50"></circle>
+            <circle class="boost-arc" id="boost-arc" cx="60" cy="60" r="50"></circle>
+          </svg>
+          <div class="boost-readout">
+            <strong id="boost-value">33</strong>
+            <span>NITRO</span>
+          </div>
+        </div>
+        <div class="speed-pill"><b id="speed-value">0</b> KPH</div>
+      </div>
+
+      <!-- Mobile Touch Controls -->
+      <div id="touch-controls" class="touch-controls" aria-label="Touch Controls" hidden>
+        <div id="touch-stick-zone" class="touch-stick-zone">
+          <div class="touch-stick-ring">
+            <div id="touch-stick-knob" class="touch-stick-knob"></div>
+          </div>
+          <span class="stick-hint">DRIVE / AIR</span>
+        </div>
+        <div class="touch-actions">
+          <button type="button" id="touch-item" class="touch-btn item-btn" hidden>ITEM</button>
+          <button type="button" id="touch-drift" class="touch-btn drift-btn">DRIFT<br><small>ROLL</small></button>
+          <button type="button" id="touch-boost" class="touch-btn boost-btn">NITRO</button>
+          <button type="button" id="touch-jump" class="touch-btn jump-btn">JUMP<br><small>FLIP</small></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <section id="pause-screen" class="overlay-screen" aria-label="Paused" hidden>
+      <div class="pause-card">
+        <h2>MATCH PAUSED</h2>
+        <p id="pause-mode-info">Soccer Mode · 2v2 Doubles</p>
+        <div class="pause-toggles">
+          <label><input type="checkbox" id="opt-ballcam"> Ball Cam Default</label>
+          <label><input type="checkbox" id="opt-shake" checked> Camera Shake</label>
+          <label><input type="checkbox" id="opt-music" checked> Stadium Music</label>
+          <label><input type="checkbox" id="opt-sfx" checked> Sound Effects</label>
+        </div>
+        <div class="pause-actions">
+          <button type="button" id="btn-resume" class="btn-launch">RESUME</button>
+          <button type="button" id="btn-restart" class="btn-secondary">Restart Match</button>
+          <button type="button" id="btn-switch-mode" class="btn-secondary">Switch Mode</button>
+          <button type="button" id="btn-lobby" class="btn-secondary">Return to Lobby</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Post-Match Scoreboard -->
+    <section id="postmatch-screen" class="overlay-screen" aria-label="Post-Match Summary" hidden>
+      <div class="postmatch-card">
+        <span id="post-mode-tag" class="eyebrow">SOCCER MODE FINAL</span>
+        <h2 id="post-winner">COBALT SURGE WINS!</h2>
+        <div class="final-score-line">
+          <span class="team-cobalt" id="post-score-cobalt">0</span>
+          <b>—</b>
+          <span class="team-solar" id="post-score-solar">0</span>
+        </div>
+        <div class="table-wrap">
+          <table class="scoreboard-table">
+            <thead>
+              <tr>
+                <th>Striker</th>
+                <th>Score</th>
+                <th>G</th>
+                <th>A</th>
+                <th>SV</th>
+                <th>SH</th>
+                <th>DM</th>
+              </tr>
+            </thead>
+            <tbody id="post-scoreboard-body"></tbody>
+          </table>
+        </div>
+        <div class="pause-actions row-actions">
+          <button type="button" id="btn-rematch" class="btn-launch">REMATCH</button>
+          <button type="button" id="btn-post-switch" class="btn-secondary">Switch to Battle</button>
+          <button type="button" id="btn-post-lobby" class="btn-secondary">Back to Lobby</button>
+        </div>
+      </div>
+    </section>
+
+    <script type="module" src="./main.js"></script>
+    <script src="../_shared/game-select.js" defer></script>
+  </body>
+</html>

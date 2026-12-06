@@ -1,5 +1,4 @@
 
-
 function playSlopSound(type) {
     if (!audioCtx) return;
     try {
@@ -29,6 +28,47 @@ function playSlopSound(type) {
                 osc.start(now);
                 osc.stop(now + 0.2);
                 break;
+            case 'craving': {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.exponentialRampToValueAtTime(1040, now + 0.12);
+                gain.gain.setValueAtTime(0.12, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
+                osc.start(now);
+                osc.stop(now + 0.22);
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.type = 'sine';
+                osc2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+                osc2.frequency.setValueAtTime(780, now + 0.05);
+                osc2.frequency.exponentialRampToValueAtTime(1560, now + 0.18);
+                gain2.gain.setValueAtTime(0.1, now + 0.05);
+                gain2.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+                osc2.start(now + 0.05);
+                osc2.stop(now + 0.25);
+                break;
+            }
+            case 'combo': {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.2);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.28);
+                osc.start(now);
+                osc.stop(now + 0.28);
+                break;
+            }
+            case 'yeet': {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.exponentialRampToValueAtTime(720, now + 0.15);
+                gain.gain.setValueAtTime(0.16, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+                break;
+            }
             case 'hazard':
                 osc.type = 'sawtooth';
                 osc.frequency.setValueAtTime(200, now);

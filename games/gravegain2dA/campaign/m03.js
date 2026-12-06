@@ -20,7 +20,7 @@
         parSeconds: 480,
         requisition: { bonusHp: 45, dmgMult: 1.15 },
         bossHpMult: 0.95,
-        secondaryObjective: { id: 'forge_cache', desc: 'Recover 2 bonus sparkite caches from side veins', count: 2 },
+        secondaryObjective: { id: 'forge_cache', desc: 'Recover 2 bonus sparkite caches from side veins', count: 2, rewardGold: 125, rewardXp: 100 },
         introTitlecard: { title: 'MISSION 3 - DEEP IN THE DWARVEN VAULTS', subtitle: 'Sparkite & Steel' },
         minimapTheme: '#ffb300',
         enemyDensityMult: 0.95,

@@ -69,3 +69,7 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
   #gg2dbWrap #gg2dbHud { padding: 4px 6px; gap: 3px 7px; font-size: 0.68rem; }
   #gg2dbWrap #gg2dbHudTC { flex-basis: 100%; order: 3; font-size: 0.66rem; }
 }
+/* Title keyart backdrop behind the breach menu. */
+#gg2dbWrap #gg2dbMenu {
+    background: linear-gradient(rgba(10, 8, 18, 0.66) 0%, rgba(10, 8, 18, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

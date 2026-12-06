@@ -1,4 +1,10 @@
 function update() {
+    // Effects count game moves, so they pause with the game and last consistently.
+    for (const effect of Object.keys(activeEffects)) {
+        if (activeEffects[effect] > 0) activeEffects[effect]--;
+    }
+    gameSpeed = Math.min(240, Math.max(50, baseGameSpeed * (activeEffects.slow > 0 ? 1.5 : 1) * (activeEffects.fast > 0 ? 0.7 : 1)));
+
     nextDirection = snakeTurns.shift() || direction;
     direction = { ...nextDirection };
     
@@ -29,23 +35,32 @@ function update() {
     if (head.x === food.x && head.y === food.y) {
         // Find food type and points
         const ft = foodTypes.find(f => f.type === foodType) || foodTypes[0];
-        score += ft.points;
+        const points = ft.points * (activeEffects.double > 0 && foodType !== 'double' ? 2 : 1);
+        score += points;
         
         // Effects
         const fx = food.x * gridSize + gridSize / 2;
         const fy = food.y * gridSize + gridSize / 2;
         createParticles(fx, fy, ft.color, 12);
-        
-        playSound(660 + ft.points * 5, 0.1, 'sine', 0.1);
-        
-        // Speed up slightly
-        if (foodType === 'speed') {
-            gameSpeed = Math.max(50, gameSpeed - 15);
-        } else if (foodType === 'slow') {
-            gameSpeed = Math.min(200, gameSpeed + 20);
+        if (snake.length % 5 === 0) {
+            score += 25;
+            createParticles(fx, fy, '#00ffff', 18);
+            playSound(880, 0.14, 'triangle', 0.12);
         } else {
-            gameSpeed = Math.max(60, gameSpeed - 2);
+            playSound(660 + points * 5, 0.1, 'sine', 0.1);
         }
+        
+        // Pickups nudge the baseline pace; special fruit effects are temporary.
+        baseGameSpeed = Math.max(70, baseGameSpeed - 2);
+        if (foodType === 'speed') {
+            activeEffects.fast = effectDurationSteps;
+        } else if (foodType === 'slow') {
+            activeEffects.slow = effectDurationSteps;
+        } else if (foodType === 'double') {
+            activeEffects.double = effectDurationSteps;
+        }
+
+        gameSpeed = Math.min(240, Math.max(50, baseGameSpeed * (activeEffects.slow > 0 ? 1.5 : 1) * (activeEffects.fast > 0 ? 0.7 : 1)));
         
         spawnFood();
     } else {

@@ -154,6 +154,19 @@
       lastGridDir = null;
     }
 
+    function isHoldToFireGame() {
+      try {
+        return typeof window.fireBeam === 'function' || typeof window.setFireHeld === 'function';
+      } catch (e) { return false; }
+    }
+
+    function setFireHold(on) {
+      try {
+        if (typeof window.setFireHeld === 'function') window.setFireHeld(!!on);
+        else window.fireHeld = !!on;
+      } catch (e) {}
+    }
+
     function doJumpAction() {
       var handled = false;
       /* Prefer direct game functions when present. */
@@ -171,7 +184,7 @@
       } catch (e) {}
       /* Fall back to synthesized Space/ArrowUp + canvas tap (covers runners). */
       keyEvent('keydown', 'Space', ' ');
-      keyEvent('keyup', 'Space', ' ');
+      if (!isHoldToFireGame()) keyEvent('keyup', 'Space', ' ');
       keyEvent('keydown', 'ArrowUp', 'ArrowUp');
       keyEvent('keyup', 'ArrowUp', 'ArrowUp');
       if (!handled) {
@@ -184,6 +197,15 @@
           }
         } catch (e) {}
       }
+    }
+
+    function releaseJumpAction() {
+      try {
+        if (isHoldToFireGame()) {
+          setFireHold(false);
+          keyEvent('keyup', 'Space', ' ');
+        }
+      } catch (e) {}
     }
 
     function doInteract() {
@@ -353,12 +375,33 @@
           } catch (x) {}
         });
 
-        function bindHold(btn, fn) {
+        function bindHold(btn, fn, onRelease) {
           btn.addEventListener('touchstart', function (e) { try { e.preventDefault(); fn(); } catch (x) {} }, { passive: false });
           btn.addEventListener('mousedown', function (e) { try { e.preventDefault(); fn(); } catch (x) {} });
-          btn.addEventListener('touchend', function (e) { try { e.preventDefault(); } catch (x) {} }, { passive: false });
+          btn.addEventListener('touchend', function (e) {
+            try { e.preventDefault(); if (onRelease) onRelease(); } catch (x) {}
+          }, { passive: false });
+          btn.addEventListener('touchcancel', function (e) {
+            try { e.preventDefault(); if (onRelease) onRelease(); } catch (x) {}
+          }, { passive: false });
+          btn.addEventListener('mouseup', function () { try { if (onRelease) onRelease(); } catch (x) {} });
+          btn.addEventListener('mouseleave', function () { try { if (onRelease) onRelease(); } catch (x) {} });
         }
-        bindHold(rig.querySelector('#madi-btn-jump'), doJumpAction);
+        var jumpBtn = rig.querySelector('#madi-btn-jump');
+        try {
+          setTimeout(function () {
+            try {
+              if (isHoldToFireGame() && jumpBtn) {
+                jumpBtn.textContent = 'FIRE';
+                jumpBtn.setAttribute('aria-label', 'Hold to fire action beams');
+              }
+            } catch (x) {}
+          }, 0);
+        } catch (e) {}
+        bindHold(jumpBtn, function () {
+          try { if (isHoldToFireGame()) setFireHold(true); } catch (x) {}
+          doJumpAction();
+        }, releaseJumpAction);
         bindHold(rig.querySelector('#madi-btn-act'), doInteract);
 
         /* Hide rig while a full overlay menu (pause/game-over) needs big tap targets —

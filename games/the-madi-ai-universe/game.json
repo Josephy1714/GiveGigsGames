@@ -1,9 +1,9 @@
 {
     "title": "The MADI AI Universe",
     "slug": "the-madi-ai-universe",
-    "description": "Your flagship adventure map! Explore the entire MADI AI Universe containing Pipeline Peaks, Revenue Jungle, and Temple of Automation.",
+    "description": "3D orbital recon defense + sector warp hub. Hold the line across 10 waves of Glitch swarms with your probe, EMP, Overdrive, decoys, and mines — or warp straight into 6 linked sector games.",
     "genre": "Interactive 3D Hub",
-    "tags": ["HTML5", "3D Map", "Three.js", "Adventure"],
+    "tags": ["HTML5", "3D Defense", "Three.js", "Wave Survival", "Warp Hub"],
     "maker": {
         "name": "Madi AI Creative Team",
         "bio": "Building the future of autonomous revenue engines.",
@@ -14,35 +14,34 @@
         {
             "name": "Madi AI Team",
             "role": "Game Creators",
-            "avatar": "🗺️",
+            "avatar": "🌐",
             "primary": true,
             "url": "https://madi.ai",
             "urlLabel": "Website"
         }
     ],
     "controls": {
-        "mouse": "Hover regions to inspect, and Click to load that game!",
-        "touch": "Tap regions to play"
+        "mouse": "Click Glitch Drones to zap them, click Data Packets to collect, click sector islands or dock links to warp",
+        "touch": "Tap drones and packets; tap sector islands or dock links to warp",
+        "keyboard": "WASD/Arrows steer probe · Space EMP pulse (2.6s cooldown, 3.4 radius) · Q Overdrive · F deploy decoy · C/R drop mine · 1-6 pick home sector · Enter start · P/Esc pause · M toggle music",
+        "gamepad": "Not required; keyboard + mouse/touch cover all actions"
     },
-    "instructions": "Rotate the interactive 3D globeworld to inspect different zones of the MADI AI universe. Click any glowing sector to immediately play that specific game!",
+    "instructions": "Survive 10 waves to win (bosses on waves 5 and 10). Zap drones directly or ram them with your probe, chain kills for a combo up to x8, grab packets to repair integrity, and meet each wave's packet quota for bonus score. Breaches cost integrity — at 0% the run ends. Before a run, click a sector island or press 1-6 to claim a home-sector bonus. Press Explore & Warp any time to browse the hub and launch a sector game.",
     "technical": {
-        "canvasSize": {"width": 800, "height": 600},
+        "canvasSize": {"width": 960, "height": 680},
         "targetFPS": 60,
-        "mobileOptimized": true
+        "mobileOptimized": true,
+        "reducedMotion": "Prefers-reduced-motion disables screen shake and shell animation; shell CSS honors the OS setting",
+        "audio": "Zero-asset WebAudio synth: sector-aware adaptive score plus local SFX cues; M toggles music, speaker button mutes all"
     },
     "assets": {
-        "external": [
-            {
-                "type": "script",
-                "url": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
-                "description": "Three.js Library"
-            }
-        ],
-        "local": ["game.js", "game.css"]
+        "external": [],
+        "local": ["index.html", "game.js", "game.css", "dlc-systems.js", "dlc-music.js", "vendor/three.min.js", "guide.html", "assets/title-keyart.jpg"]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "1.1.0",
         "created": "2026-06-16",
+        "updated": "2026-12-02",
         "license": "Private"
     }
 }

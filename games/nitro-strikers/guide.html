@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nitro Strikers — Field Guide</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: #050814;
+      color: #e2e8f0;
+      line-height: 1.65;
+      padding: 24px;
+    }
+    main { max-width: 880px; margin: 0 auto; }
+    h1 {
+      margin-top: 0;
+      font-size: clamp(1.8rem, 4vw, 2.5rem);
+      font-style: italic;
+      color: #00e5ff;
+    }
+    h1 span { color: #ff7a1a; }
+    h2 {
+      margin-top: 0;
+      font-size: 1.15rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #38bdf8;
+    }
+    section {
+      background: rgba(12, 20, 44, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 14px;
+      padding: 18px 22px;
+      margin-bottom: 16px;
+    }
+    ul { padding-left: 20px; margin: 8px 0 0; }
+    li + li { margin-top: 6px; }
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 6px;
+      border-radius: 5px;
+      color: #fde047;
+      font-weight: 700;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+    }
+    .card b { color: #f8fafc; }
+    .tip {
+      padding: 12px 14px;
+      border-left: 3px solid #00e5ff;
+      background: rgba(0, 229, 255, 0.1);
+      margin-top: 12px;
+      border-radius: 6px;
+    }
+    a.back-link {
+      display: inline-block;
+      margin-bottom: 14px;
+      color: #00e5ff;
+      text-decoration: none;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back-link" href="./index.html">← Play Nitro Strikers</a>
+  <h1>NITRO <span>STRIKERS</span> — Field Guide</h1>
+
+  <section>
+    <h2>Core Arena Objective</h2>
+    <p>Drive rocket-powered striker cars inside the curved Hyperion Dome stadium using <strong>Babylon.js</strong> and <strong>Havok Physics</strong>. Outscore your rivals before the match clock hits <code>0:00</code> (with Rocket League–style <em>keep-the-ball-up</em> zero-second play and sudden-death Overtime if tied).</p>
+    <ul>
+      <li><strong>Soccer Mode:</strong> Pure 1v1, 2v2, or 3v3 arena car-soccer focused on positioning, kickoff flips, wall plays, and aerials.</li>
+      <li><strong>Battle Mode:</strong> Every 10 seconds each living striker receives 1 of 11 physics-driven power-up gadgets.</li>
+      <li><strong>Free Play:</strong> Solo sandbox with unlimited Nitro Boost and instant ball reset (<code>R</code>) to practice mechanics.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Movement, Aerials &amp; Flip Mechanics</h2>
+    <ul>
+      <li><strong>Drive &amp; Powerslide:</strong> <code>W/S</code> or <code>↑/↓</code> to throttle and reverse, <code>A/D</code> or <code>←/→</code> to steer, and hold <code>Shift</code> / <code>K</code> to drift tight corners.</li>
+      <li><strong>Variable Jump:</strong> Tap <code>Space</code> / <code>Left Click</code> for a crisp hop, or hold for 0.2s for maximum jump height.</li>
+      <li><strong>Double Jump &amp; Directional Dodge Flip:</strong> Within 1.45s of jumping, press Jump neutrally for a vertical Double Jump, or hold any direction (Forward, Back, Left, Right, Diagonal) to launch a rapid horizontal 360° Dodge Flip!</li>
+      <li><strong>Wall &amp; Ceiling Driving + Flip Resets:</strong> Drive smoothly up the quarter-pipe ramps onto walls and the ceiling. Falling off a wall or ceiling without jumping grants an unlimited-timer flip, and touching the ball mid-air with all 4 wheels triggers a <strong>Flip Reset (+25 pts)</strong>!</li>
+      <li><strong>Nitro Boost &amp; Supersonic:</strong> Hold <code>J</code> / <code>B</code> / <code>Right Click</code> to burn Nitro on the ground or tilt nose-up to fly for high aerials. Reaching top speed ignites <strong>Supersonic</strong> — ram opponents head-on to <strong>Demolish</strong> them for 3 seconds!</li>
+      <li><strong>Camera:</strong> Toggle <code>Tab</code> / <code>C</code> for Ball Cam. The camera stays behind your car; Ball Cam shifts the look target toward the energy ball.</li>
+      <li><strong>Gamepad Aerials:</strong> Use the left stick to drive and steer. In the air, the right stick controls pitch (Y) and yaw (X); use the left stick for directional dodge flips.</li>
+    </ul>
+    <div class="tip">
+      <strong>Pro Tip:</strong> Diagonal front-flips during kickoff conserve boost and reach supersonic speed fastest!
+    </div>
+  </section>
+
+  <section>
+    <h2>Battle Mode — 11 Physics Gadgets</h2>
+    <p>Press <code>F</code>, <code>Enter</code>, <code>Middle Click</code>, or the Touch <strong>ITEM</strong> button when charged:</p>
+    <div class="grid">
+      <div class="card"><b>🥊 Haymaker:</b> Rockets an oversized spring glove into the ball, blasting it forward at high speed.</div>
+      <div class="card"><b>🪝 Grapple Line:</b> Latches onto the ball and reels your car flying straight into it for a booming hit.</div>
+      <div class="card"><b>🧲 Suction Plunger:</b> Attaches a yank cord that curves the ball rapidly toward your car.</div>
+      <div class="card"><b>🦔 Magno-Spikes:</b> Extends chassis spikes for 6s; touching the ball locks it onto your car so you can dunk!</div>
+      <div class="card"><b>⚡ Power Ram:</b> 6.5s golden overcharge — boosts shot power 1.75× and demolishes rivals on touch.</div>
+      <div class="card"><b>❄️ Cryo-Freeze:</b> Encases the ball in solid ice mid-air for 3.5s (shatters on touch) to stop certain goals!</div>
+      <div class="card"><b>🌪️ Vortex Tornado:</b> Hoists the ball and nearby opponents into a swirling 12m aerial cyclone.</div>
+      <div class="card"><b>🛸 Gravity Magnet:</b> Projects a 6.5s tractor beam that curves the ball alongside your car.</div>
+      <div class="card"><b>🥾 Repulsor Boot:</b> Launches a spring boot that punts the nearest rival across the stadium.</div>
+      <div class="card"><b>✨ Phase Swap:</b> Instantly teleports and swaps positions with a rival car.</div>
+      <div class="card"><b>🔥 Turbo Overdrive:</b> Hacks an opponent's thrusters into uncontrollable max boost for 4.5s.</div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

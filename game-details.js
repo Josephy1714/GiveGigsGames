@@ -16,6 +16,13 @@
   document.getElementById("title").textContent = game.title;
   description.textContent = game.description;
 
+  const coverEl = document.getElementById("details-cover");
+  if (coverEl && game.capsule) {
+    coverEl.src = `/games/${game.capsule.replace(/^\/+/, "")}`;
+    coverEl.alt = `${game.title} cover art`;
+    coverEl.hidden = false;
+  }
+
   const statusLabel = game.status ? `${game.status[0].toUpperCase()}${game.status.slice(1)}` : "";
   const sizeLabel = formatSize(game.packageBytes);
   const reqParts = [
@@ -49,6 +56,11 @@
   const extra = window.GIVEGIGSGAMES_DETAILS?.[game.slug]
     || Object.entries(window.GIVEGIGSGAMES_DETAILS || {}).find(([k]) => k.toLowerCase() === game.slug.toLowerCase())?.[1];
   if (extra) {
+    const overviewEl = document.getElementById("details-overview");
+    if (overviewEl && extra.overview) {
+      overviewEl.textContent = extra.overview;
+      overviewEl.hidden = false;
+    }
     if (extra.objective || extra.modes) {
       document.getElementById("details-objective").textContent = extra.objective || "";
       document.getElementById("details-modes").textContent = extra.modes ? `Modes: ${extra.modes}` : "";

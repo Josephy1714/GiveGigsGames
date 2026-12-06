@@ -632,3 +632,7 @@ body.is-touch-play #gameScreen {
     height: 48px;
   }
 }
+/* Title keyart backdrop behind the character select screen. */
+#menuScreen {
+    background: linear-gradient(rgba(8, 6, 20, 0.68) 0%, rgba(8, 6, 20, 0.88) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

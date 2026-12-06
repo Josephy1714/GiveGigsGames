@@ -5,7 +5,11 @@ function startGame() {
     gameState = 'playing';
     score = 0;
     snakeTurns.length = 0;
-    gameSpeed = 120;
+    baseGameSpeed = 120;
+    gameSpeed = baseGameSpeed;
+    activeEffects.slow = 0;
+    activeEffects.fast = 0;
+    activeEffects.double = 0;
     
     // Reset snake
     snake = [

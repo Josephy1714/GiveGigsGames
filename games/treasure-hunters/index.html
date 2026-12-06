@@ -64,21 +64,24 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <div class="hud-item">Stage: <span id="game-stage">1</span></div>
                 <div class="hud-item">Value: <span id="game-value">$0</span></div>
                 <div class="hud-item">Quota: <span id="game-quota">$2500</span></div>
-                <div class="hud-item">Time: <span id="game-time">35s</span></div>
+                <div class="hud-item">Time: <span id="game-time">38s</span></div>
                 <div class="hud-item">Best: <span id="game-best">$0</span></div>
+                <div class="hud-quota-wrap" aria-label="Quota progress">
+                    <div class="hud-quota-fill" id="quota-fill"></div>
+                </div>
             </div>
 
-            <div class="hunters-feed" id="hunters-feed">Aim the laser sight · Grab Gold, Diamonds &amp; Crates · Dodge Red Mines!</div>
+            <div class="hunters-feed" id="hunters-feed">← → move · swinging aim · Space winch · Grab Gold &amp; Diamonds · Dodge roaming Mines!</div>
 
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>Treasure Hunters</h2>
-                    <p>Fire your articulated grapple claw into the cyber vault! Hit each round's <strong>Pipeline Quota</strong> by grabbing Gold Orbs, Cyan Diamonds, Moving Leads &amp; Mystery Crates—while dodging <strong>Red Mines</strong>!</p>
+                    <p>Drive the crane across the vault and winch down your grapple claw! Hit each round's <strong>Pipeline Quota</strong> by grabbing Gold Orbs, Cyan Diamonds, Moving Leads &amp; Mystery Crates—while dodging roaming <strong>Red Mines</strong>!</p>
                     <button class="btn btn-primary" id="TEMPLATE-4weird-start-btn">
                         <span class="btn-emoji">🎮</span> Drop Grabber
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
-                        <p><strong>Controls:</strong> Press <strong>Space</strong>, <strong>Click</strong>, or <strong>Tap</strong> to drop the claw.</p>
+                        <p><strong>Controls:</strong> <strong>← / A</strong> move left · <strong>→ / D</strong> move right · <strong>Space</strong> winch on the swinging aim. On touch: use the three buttons.</p>
                     </div>
                 </div>
             </div>
@@ -86,7 +89,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <div class="TEMPLATE-4weird-game-overlay hidden" id="upgrade-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>Quota Met!</h2>
-                    <p id="upgrade-summary">Choose one rig upgrade for the next vault shift:</p>
+                    <p id="upgrade-summary">Choose one rig upgrade for the next vault shift (press 1 / 2 / 3):</p>
                     <div class="upgrade-grid">
                         <button class="btn upgrade-btn" id="upg-winch" type="button">⚡ Winch Turbo<small>+35% Grab &amp; Reel Speed</small></button>
                         <button class="btn upgrade-btn" id="upg-scanner" type="button">💎 Value Scanner<small>+25% Asset Payouts</small></button>
@@ -117,7 +120,10 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     </main>
 
     <script src="../madi-touch-rig.js"></script>
+    <script src="graphics-upgrade.js"></script>
     <script src="game.js"></script>
+    <script src="dlc-systems.js"></script>
+    <script src="dlc-music.js"></script>
     <style id="fourweird-fullscreen-patch">
 :fullscreen { background:#000 !important; }
 :-webkit-full-screen { background:#000 !important; }

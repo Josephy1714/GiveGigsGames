@@ -82,8 +82,13 @@
 
   /* ---------- 2. high-DPI canvas scaling (DPR capped at 2) ---------- */
   var DPR_CAP = 2;
+  var origBundleResize = null;
   function applyDpr() {
     try {
+      if (typeof origBundleResize === "function") {
+        origBundleResize();
+        return;
+      }
       var dpr = 1;
       try { dpr = window.devicePixelRatio || 1; } catch (e) { dpr = 1; }
       dpr = Math.min(Math.max(dpr || 1, 1), DPR_CAP);
@@ -109,10 +114,9 @@
   each(function wrapBundleResize() {
     try {
       if (typeof window.resizeCanvas === "function" && !window.resizeCanvas.__bs2Wrapped) {
-        var orig = window.resizeCanvas;
+        origBundleResize = window.resizeCanvas;
         var wrapped = function () {
-          try { orig.apply(this, arguments); } catch (e) {}
-          applyDpr();
+          try { origBundleResize.apply(this, arguments); } catch (e) {}
         };
         try { wrapped.__bs2Wrapped = true; } catch (e) {}
         window.resizeCanvas = wrapped;
@@ -547,19 +551,29 @@
   each(function initLegend() {
     try {
       if ($("bs2PickupLegend")) return;
+      var host = $("pauseOptionsHost");
       var legend = document.createElement("div");
       legend.setAttribute("id", "bs2PickupLegend");
       legend.setAttribute("role", "note");
       legend.setAttribute("aria-label", "Pickup legend: shapes and labels, not color alone. Biomass from prey size. Cyber debris is a gear with a dashed outline. Mutagen is a flask with a dotted outline.");
       legend.setAttribute("title", "Pickup legend (shape + pattern, never color alone)");
       try {
-        legend.style.cssText = [
-          "position:absolute", "top:12px", "left:12px", "z-index:6",
-          "background:rgba(2,2,8,0.82)", "border:1px solid rgba(0,242,254,0.35)",
-          "border-radius:10px", "padding:8px 10px", "font-size:11px",
-          "line-height:1.5", "color:#e2e8f0", "font-family:inherit",
-          "pointer-events:auto", "max-width:230px"
-        ].join(";");
+        if (host) {
+          legend.style.cssText = [
+            "position:static", "width:100%", "box-sizing:border-box",
+            "background:rgba(255,255,255,0.04)", "border:1px solid rgba(0,242,254,0.22)",
+            "border-radius:10px", "padding:8px 10px", "font-size:11px",
+            "line-height:1.45", "color:#e2e8f0", "font-family:inherit"
+          ].join(";");
+        } else {
+          legend.style.cssText = [
+            "position:absolute", "top:12px", "left:12px", "z-index:6",
+            "background:rgba(2,2,8,0.82)", "border:1px solid rgba(0,242,254,0.35)",
+            "border-radius:10px", "padding:8px 10px", "font-size:11px",
+            "line-height:1.5", "color:#e2e8f0", "font-family:inherit",
+            "pointer-events:auto", "max-width:230px"
+          ].join(";");
+        }
       } catch (e) {}
       var rows = [
         { badge: "solid", icon: "\u25CE", label: "Biomass \u2014 prey SIZE/shape (eat to grow)" },
@@ -598,49 +612,52 @@
         try { note.style.cssText = "margin-top:4px;color:#94a3b8;font-size:10px"; } catch (e) {}
         legend.appendChild(note);
       } catch (e) {}
-      try {
-        var hide = document.createElement("button");
-        hide.setAttribute("type", "button");
-        hide.setAttribute("aria-label", "Hide pickup legend");
-        hide.textContent = "\u00D7";
+      if (!host) {
         try {
-          hide.style.cssText = "position:absolute;top:2px;right:6px;background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;line-height:1";
-        } catch (e) {}
-        hide.addEventListener("click", function () {
+          var hide = document.createElement("button");
+          hide.setAttribute("type", "button");
+          hide.setAttribute("aria-label", "Hide pickup legend");
+          hide.textContent = "\u00D7";
           try {
-            legend.style.display = "none";
-            window.localStorage.setItem("battlesharks2-desktop:legend", "hidden");
+            hide.style.cssText = "position:absolute;top:2px;right:6px;background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;line-height:1";
           } catch (e) {}
-        });
-        legend.appendChild(hide);
-      } catch (e) {}
-      try {
-        if (window.localStorage.getItem("battlesharks2-desktop:legend") === "hidden") {
-          legend.style.display = "none";
-        }
-      } catch (e) {}
-      // Canvas-adjacent: inside the viewport container, next to the canvas.
-      // Never drawn onto the canvas, never a recolor of game art.
-      try {
-        var cs = null;
-        try { cs = window.getComputedStyle(container); } catch (e) {}
-        if (cs && cs.position === "static") {
-          try { container.style.position = "relative"; } catch (e) {}
-        }
-      } catch (e) {}
-      container.appendChild(legend);
+          hide.addEventListener("click", function () {
+            try {
+              legend.style.display = "none";
+              window.localStorage.setItem("battlesharks2-desktop:legend", "hidden");
+            } catch (e) {}
+          });
+          legend.appendChild(hide);
+        } catch (e) {}
+        try {
+          if (window.localStorage.getItem("battlesharks2-desktop:legend") === "hidden") {
+            legend.style.display = "none";
+          }
+        } catch (e) {}
+        try {
+          var cs = null;
+          try { cs = window.getComputedStyle(container); } catch (e) {}
+          if (cs && cs.position === "static") {
+            try { container.style.position = "relative"; } catch (e) {}
+          }
+        } catch (e) {}
+        container.appendChild(legend);
+      } else {
+        host.appendChild(legend);
+      }
     } catch (e) {}
   });
 
-  /* ---------- desktop fire-remap panel (V2 chrome, beside the game) ---------- */
+  /* ---------- desktop fire-remap panel (V2 chrome, docked in Pause) ---------- */
   each(function initRemapPanel() {
     try {
       if ($("bs2FireRemap")) return;
+      var host = $("pauseOptionsHost");
       var row = document.querySelector(".action-row");
       var wrap = document.createElement("div");
       wrap.setAttribute("id", "bs2FireRemap");
       try {
-        wrap.style.cssText = "display:flex;align-items:center;gap:8px;font-size:12px;color:#94a3b8";
+        wrap.style.cssText = "display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;color:#cbd5e1";
       } catch (e) {}
       var label = document.createElement("span");
       label.textContent = "Fire keys:";
@@ -668,7 +685,8 @@
           wrap.appendChild(lab);
         } catch (e) {}
       });
-      if (row) row.appendChild(wrap);
+      if (host) host.appendChild(wrap);
+      else if (row) row.appendChild(wrap);
       else document.body.appendChild(wrap);
     } catch (e) {}
   });

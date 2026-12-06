@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#10142b"><title>Platform Wars: Phone vs Desktop - 4weird</title><link rel="stylesheet" href="game.css"><style id="fourweird-game-only">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#10142b"><title>Platform Wars: Phone vs Desktop - 4weird</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0d10'/%3E%3Ctext x='32' y='44' font-family='Verdana,sans-serif' font-size='26' font-weight='700' text-anchor='middle' fill='%235865f2'%3EPW%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%232ebd6b'/%3E%3C/svg%3E" /><link rel="stylesheet" href="game.css"><style id="fourweird-game-only">
 html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;min-height:0!important;max-height:100%!important;overflow:hidden!important;background:#000!important}
 body{display:flex!important;align-items:center!important;justify-content:center!important;position:relative!important}
 .hidden,#gameMain.hidden,.game-main.hidden{display:none!important}
@@ -40,6 +40,7 @@ main>header h1{font-size:clamp(1.4rem,5vw,2.5rem)!important;margin:8px 0!importa
   </script>
 </head>
 <body><main><header><h1>PLATFORM <i>WARS</i></h1><p>PHONE <b>VS</b> DESKTOP</p></header><section id="lobby" class="panel"><h2>Cross-Platform Arena Brawler</h2><p id="device"></p>
+<div class="how-to-play" aria-label="How to play"><h3>How to win</h3><p>Hit your rival with a <strong>punch</strong>, <strong>dash strike</strong>, or <strong>aerial stomp</strong> to build their Damage %. The more damage they take, the farther they fly. Knock them out of the arena <strong>7 times</strong>, or have the higher KO score when 90 seconds runs out.</p><p class="controls-copy"><strong>Phone:</strong> ◀ ▶ move · ▲ jump (tap again in the air) · 👊 attack · 🔥 dash<br><strong>Keyboard:</strong> A/D or ←/→ move · W/↑/Space double-jump · J attack · F dash · S/↓ stomp or drop through a platform</p></div>
 <div class="lobby-grid">
   <label class="savepick">Save file <select id="slot"><option value="0">Save 0</option><option value="1">Save 1</option><option value="2">Save 2</option><option value="3">Save 3</option></select></label>
   <label class="savepick">AI Rival <select id="aiDiff"><option value="rookie">Rookie</option><option value="pro" selected>Pro</option><option value="apex">Apex</option></select></label>
@@ -51,7 +52,7 @@ main>header h1{font-size:clamp(1.4rem,5vw,2.5rem)!important;margin:8px 0!importa
   <button id="practice">Practice Arena</button>
   <button id="local2p" type="button">👥 2P Local Versus</button>
 </div>
-<p id="lobbyInfo" class="fine">Double-jump (W/Up), Dash Strike (F / Fire), Stomp (S/Down in air). First to 7 KOs or highest score in 90s wins!</p>
+<p id="lobbyInfo" class="fine">Quick Match and Practice Arena face the AI at your selected difficulty. 2P Local Versus: P1 uses G to attack; P2 uses Numpad 0 or /.</p>
 </section><section id="game" hidden><div class="hud"><span id="role"></span><strong id="timer">01:30</strong><span>PHONE <b id="phoneScore">0</b> · <b id="desktopScore">0</b> DESKTOP</span><button id="muteBtn" type="button" title="Toggle sound" aria-label="Toggle sound">🔊</button><button id="leave">Leave</button><button id="fw-fs-btn" class="fw-fs-btn" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button></div><div id="cheatWatermark" hidden>CHEAT MODE</div><canvas id="arena" width="960" height="540" aria-label="Platform Wars arena"></canvas><div id="banner"></div>
 <div id="matchOver" class="match-over" hidden>
   <div class="match-card">
@@ -60,5 +61,5 @@ main>header h1{font-size:clamp(1.4rem,5vw,2.5rem)!important;margin:8px 0!importa
     <div class="mode"><button id="rematch" type="button">⚡ Play Again</button><button id="backLobby" type="button">← Lobby</button></div>
   </div>
 </div>
-<div class="touch" id="touchPad" aria-label="Twin-thumb platformer pad + dash double-tap"><div class="pad-cluster pad-left"><button data-key="left" aria-label="Move left">◀</button><button data-key="right" aria-label="Move right">▶</button></div><div class="pad-cluster pad-right"><button data-key="jump" aria-label="Jump">▲<small>JUMP</small></button><button data-key="dash" data-fire="1" aria-label="Fire / dash">🔥<small>FIRE</small></button></div></div><p id="touchHint" class="touch-hint">Twin-thumb pad · double-tap ◀/▶ to dash · tap a platform to ping</p></section></main>
+<div class="touch" id="touchPad" aria-label="Movement and action controls"><div class="pad-cluster pad-left"><button data-key="left" aria-label="Move left">◀</button><button data-key="right" aria-label="Move right">▶</button></div><div class="pad-cluster pad-right"><button data-key="jump" aria-label="Jump">▲<small>JUMP</small></button><button data-key="attack" aria-label="Attack opponent">👊<small>ATTACK</small></button><button data-key="dash" aria-label="Dash strike">🔥<small>DASH</small></button></div></div><p id="touchHint" class="touch-hint">Move · jump · punch · dash · double-tap ◀/▶ to dash</p></section></main>
 <script src="game.js"></script><script src="../html/runtime-bridge.js" data-slug="platform-wars"></script><script src="../html/fourweird-workers.js" data-slug="platform-wars"></script><script src="../html/fourweird-music.js" data-slug="platform-wars"></script><script src="../_shared/game-select.js" defer></script></body></html>

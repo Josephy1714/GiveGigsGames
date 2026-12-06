@@ -128,3 +128,237 @@
 [1117/193706.806:ERROR:gpu\command_buffer\service\gl_utils.cc:386] [.WebGL-0x389401c50e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
 [1117/193710.328:WARNING:net\dns\dns_config_service_win.cc:606] Failed to read DnsConfig.
 [1117/193711.361:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:385] SharedImageManager::ProduceMemory: Trying to Produce a Memory representation from a non-existent mailbox.
+[1201/164801.253:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/164804.847:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/164805.201:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/164847.918:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/164847.938:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/164847.975:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/164849.319:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x269400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/164849.397:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x269400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/164849.509:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x269400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/164849.527:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x269400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/164926.865:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/164926.873:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/164926.916:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/164927.361:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/164927.388:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/164927.474:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/164927.488:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165107.772:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165107.825:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165107.834:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165109.436:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x31e400623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165109.499:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x31e400623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165109.682:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x31e400623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165109.718:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x31e400623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165328.513:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165328.515:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165328.563:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165359.049:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165359.061:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165359.106:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165359.644:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x177400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165359.687:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x177400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165359.777:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x177400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165359.791:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x177400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165508.856:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165508.873:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165508.913:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165509.380:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4f3c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165509.409:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4f3c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165509.499:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4f3c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165509.514:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4f3c00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165615.675:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165615.690:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165615.733:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165616.196:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x18ac00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165616.227:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x18ac00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165616.303:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x18ac00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165616.317:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x18ac00624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165737.945:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165737.953:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165737.996:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165738.454:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x57ec00625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165738.494:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x57ec00625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165738.621:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x57ec00625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165738.661:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x57ec00625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165853.926:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165853.936:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165853.979:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165854.507:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x78e400608200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165854.551:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x78e400608200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165854.730:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x78e400608200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165854.806:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x78e400608200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/165855.392:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/165855.393:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/165855.393:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/165855.393:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/165855.393:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/165959.333:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/165959.341:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/165959.390:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/165959.912:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x566400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/165959.947:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x566400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170000.155:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x566400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170000.227:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x566400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170120.634:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170120.660:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170120.769:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170121.310:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xedc00624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170121.340:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xedc00624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170121.512:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xedc00624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170121.556:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xedc00624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170219.928:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170219.981:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170220.084:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170220.967:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1e7400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170221.030:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1e7400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170221.133:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1e7400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170221.184:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1e7400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170225.374:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170227.404:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170227.404:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170227.404:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170227.405:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170227.405:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170227.405:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170410.814:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170410.850:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170410.981:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170411.913:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4a7c00624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170415.825:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170425.836:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170454.474:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170454.481:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170454.541:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170456.799:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x63f400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170456.944:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x63f400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170457.336:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x63f400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170457.761:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x63f400624200]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170459.548:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170524.892:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170524.994:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170525.010:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170526.733:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x87c00627800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170553.060:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170553.074:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170553.137:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170553.780:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x540c00608e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170553.840:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x540c00608e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170554.045:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x540c00608e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170554.161:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x540c00608e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170555.527:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170555.527:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170555.527:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170555.528:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170555.528:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170611.910:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170611.922:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170611.968:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170612.878:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x671400624e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170612.945:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x671400624e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170613.105:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x671400624e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170613.228:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x671400624e00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170613.860:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170613.861:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170613.861:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170613.861:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170613.861:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170746.743:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170746.802:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170746.875:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170747.607:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x673400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170747.665:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x673400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170747.849:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x673400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170747.967:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x673400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170852.218:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170852.230:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170852.275:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170852.875:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x99400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170852.919:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x99400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170853.211:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x99400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170853.247:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x99400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170950.248:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/170950.260:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/170950.312:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/170951.098:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x298400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170951.135:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x298400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170951.249:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x298400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/170951.305:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x298400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/170954.960:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170954.961:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170954.961:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170954.961:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170954.962:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/170954.962:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171124.178:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171124.224:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171124.328:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171124.961:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40b400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171125.017:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40b400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171125.250:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40b400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171125.310:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x40b400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/171157.447:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171157.470:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171157.511:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171200.586:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c0c00623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171200.766:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c0c00623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171201.160:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c0c00623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171201.417:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c0c00623600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/171203.053:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171205.953:WARNING:services\audio\sync_reader.cc:168] ASR: No room in socket buffer.: The pipe is being closed. (0xE8)
+[1201/171211.394:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171211.397:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171211.397:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171211.398:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171211.398:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171315.744:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171315.780:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171315.887:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171316.541:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4cc400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171316.572:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4cc400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171316.776:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4cc400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171316.882:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x4cc400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/171317.755:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171317.756:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171317.756:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171317.756:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171317.756:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171418.606:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171418.683:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171418.747:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171419.330:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c6400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171419.364:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c6400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171419.555:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c6400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171419.622:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c6400625400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/171420.460:WARNING:services\audio\sync_reader.cc:168] ASR: No room in socket buffer.: The pipe is being closed. (0xE8)
+[1201/171423.770:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171523.093:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171523.159:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171523.494:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171526.650:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c14003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171526.805:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c14003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171526.966:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c14003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171527.086:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x1c14003cb600]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/171530.015:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171536.962:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171642.609:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171642.634:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171642.705:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171643.438:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x271400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171643.486:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x271400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171643.648:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x271400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171643.704:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0x271400624800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)
+[1201/171644.730:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171644.731:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171644.731:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171644.731:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171644.731:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1201/171751.894:ERROR:ui\gl\angle_platform_impl.cc:34] vulkan_icd.cpp:157 (angle::vk::ScopedVkLoaderEnvironment::ScopedVkLoaderEnvironment): Error setting CWD for Vulkan layers init.
+[1201/171751.947:WARNING:ui\gl\angle_platform_impl.cc:39] vulkan_icd.cpp:391 (angle::vk::ChoosePhysicalDevice): Preferred device ICD not found. Using default physicalDevice instead.
+[1201/171752.259:WARNING:net\dns\dns_config_service_win.cc:607] Failed to read DnsConfig.
+[1201/171753.201:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xec400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171753.260:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xec400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171753.613:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xec400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels
+[1201/171753.670:ERROR:gpu\command_buffer\service\gl_utils.cc:431] [.WebGL-0xec400623c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)

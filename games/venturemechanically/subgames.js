@@ -332,14 +332,13 @@ window.VMBanner = (function() {
         const existing = document.getElementById('vm-official-ad-banner');
         if (existing) return;
 
-        const container = document.querySelector('.game-wrapper') || document.body;
+        const container = document.querySelector('.waterfall-game-main-wrapper, .game-wrapper') || document.body;
         const bannerDiv = document.createElement('div');
         bannerDiv.innerHTML = createBannerHTML();
-        if (container.firstChild) {
-            container.insertBefore(bannerDiv.firstElementChild, container.firstChild);
-        } else {
-            container.appendChild(bannerDiv.firstElementChild);
-        }
+        const banner = bannerDiv.firstElementChild;
+        const gameContent = container.querySelector('.waterfall-game-main');
+        if (gameContent) gameContent.insertAdjacentElement('afterend', banner);
+        else container.appendChild(banner);
     }
 
     return {

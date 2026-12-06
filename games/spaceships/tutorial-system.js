@@ -132,9 +132,9 @@ export class TutorialSystem {
         voiceIntro: "Cadet, flight controls are online. Test 3D helm attitude and execute orbital gate navigation.",
         steps: [
           {
-            title: "Manual Attitude & Pitch Control",
-            instruction: "Use [W][A][S][D] to steer or [↑][↓] Arrow keys to pitch the starship.",
-            detail: "The flagship uses 3D quaternion rotational physics. Maneuver through local space for 3 seconds.",
+            title: "Steer your ship",
+            instruction: "Use WASD, the arrow keys, or the touch stick to steer.",
+            detail: "Keep steering for 3 seconds to finish this step.",
             target: 3,
             unit: "s",
             voice: "Maneuver the helm. Pitch and roll to verify attitude thrusters.",
@@ -150,7 +150,7 @@ export class TutorialSystem {
           },
           {
             title: "Relativistic Time Dilation",
-            instruction: "Adjust the Simulation Speed slider at bottom-left (or click Bullet-Time / Impulse).",
+            instruction: "Use the speed button below, or open Camera & Speed and move the slider.",
             detail: "Starship Simulator can warp time from 0.05x bullet-time up to 4.0x hyperspeed.",
             target: 1,
             voice: "Adjust temporal dilation. Slow down for precision or accelerate orbital physics.",

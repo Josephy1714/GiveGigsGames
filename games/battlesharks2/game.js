@@ -248,8 +248,9 @@ const player = {
     radius: 28,
     baseRadius: 28,
     angle: 0,
-    speed: 3.5,
-    maxSpeed: 6,
+    // Apex predator: always outswim wildlife (prey max ~2.0 after flee clamp).
+    speed: 5.8,
+    maxSpeed: 9.5,
     health: 100,
     maxHealth: 100,
     dashCooldown: 0,
@@ -259,6 +260,8 @@ const player = {
     facingLeft: false,
     // Mobile tap-to-devour: short lunge burst toward a fresh tap target.
     tapLungeTimer: 0,
+    // Brief bloodlust speed after a successful eat.
+    bloodlustTimer: 0,
     // Growth system
     level: 1,
     xp: 0,
@@ -297,16 +300,18 @@ let aquariumItems = [];
 let floatingItems = [];
 let damageClouds = []; // For Acid Puddles
 
-// Configuration
+// Configuration — prey cruise speeds stay well below the shark (~5.8+)
 const PREY_TYPES = [
-    { emoji: '🐟', name: 'Blue Fish', size: 14, biomass: 1, speed: 1.2, score: 10 },
-    { emoji: '🐠', name: 'Tang Fish', size: 16, biomass: 2, speed: 1.5, score: 15 },
-    { emoji: '🐡', name: 'Puffer Fish', size: 18, biomass: 3, speed: 0.8, score: 20 },
-    { emoji: '🦐', name: 'Shrimp', size: 12, biomass: 1, speed: 1.0, score: 5 },
-    { emoji: '🦀', name: 'Crab', size: 15, biomass: 2, speed: 0.5, score: 15, bottomWalker: true },
-    { emoji: '🐙', name: 'Octopus', size: 24, biomass: 5, speed: 0.9, score: 40 },
-    { emoji: '🦑', name: 'Squid', size: 22, biomass: 4, speed: 2.2, score: 35 }
+    { emoji: '🐟', name: 'Blue Fish', size: 14, biomass: 1, speed: 1.0, score: 10, heal: 12 },
+    { emoji: '🐠', name: 'Tang Fish', size: 16, biomass: 2, speed: 1.15, score: 15, heal: 16 },
+    { emoji: '🐡', name: 'Puffer Fish', size: 18, biomass: 3, speed: 0.7, score: 20, heal: 22 },
+    { emoji: '🦐', name: 'Shrimp', size: 12, biomass: 1, speed: 0.85, score: 5, heal: 10 },
+    { emoji: '🦀', name: 'Crab', size: 15, biomass: 2, speed: 0.4, score: 15, heal: 14, bottomWalker: true },
+    { emoji: '🐙', name: 'Octopus', size: 24, biomass: 5, speed: 0.75, score: 40, heal: 28 },
+    { emoji: '🦑', name: 'Squid', size: 22, biomass: 4, speed: 1.55, score: 35, heal: 24 }
 ];
+// Hard ceiling: wildlife never outruns the shark, even while panicking.
+const PREY_FLEE_SPEED_CAP = 2.85;
 
 const ENEMY_TYPES = [
     { emoji: '💣', name: 'Naval Mine', size: 20, damage: 35, debris: 3, speed: 0, isStatic: true },
@@ -344,7 +349,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const isMuted = localStorage.getItem('battlesharks2_muted') === 'true';
     const muteBtn = document.getElementById('btnToggleGameAudio');
     if (muteBtn) {
-        muteBtn.textContent = isMuted ? '🔇 Muted' : '🔊 Sound';
+        muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        muteBtn.setAttribute('aria-label', isMuted ? 'Unmute sound' : 'Mute sound');
+        muteBtn.title = isMuted ? 'Unmute sound (M)' : 'Mute sound (M)';
     }
 
     // Spawn some initial preys for the background animation
@@ -379,6 +386,10 @@ function resizeCanvas() {
     canvas.style.width = cssW + 'px';
     canvas.style.height = cssH + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Keep ~82% swimmable ocean depth across portrait and landscape viewports
+    if (typeof state !== 'undefined' && state) {
+        state.waterLevel = Math.max(56, Math.min(130, Math.round(cssH * 0.18)));
+    }
 }
 
 // ─── Input Management ───
@@ -487,7 +498,26 @@ function setupUIListeners() {
         muteBtn.addEventListener('click', () => {
             sfx.init();
             const isMuted = sfx.toggleMute();
-            muteBtn.textContent = isMuted ? '🔇 Muted' : '🔊 Sound';
+            muteBtn.textContent = isMuted ? '🔇' : '🔊';
+            muteBtn.setAttribute('aria-label', isMuted ? 'Unmute sound' : 'Mute sound');
+            muteBtn.title = isMuted ? 'Unmute sound (M)' : 'Mute sound (M)';
+        });
+    }
+
+    const codexPauseBtn = document.getElementById('btnOpenCodexFromPause');
+    if (codexPauseBtn) {
+        codexPauseBtn.addEventListener('click', () => {
+            if (window.BS2Codex && typeof window.BS2Codex.open === 'function') {
+                window.BS2Codex.open();
+            }
+        });
+    }
+
+    const guidePauseBtn = document.getElementById('btnOpenGuideFromPause');
+    if (guidePauseBtn) {
+        guidePauseBtn.addEventListener('click', () => {
+            const dlcGuideBtn = document.querySelector('#battlesharks2-dlc-bar [data-dlc-toggle="guide"]');
+            if (dlcGuideBtn) dlcGuideBtn.click();
         });
     }
 
@@ -604,12 +634,14 @@ function resetGameState() {
     player.radius = player.baseRadius;
     player.health = 100;
     player.maxHealth = 100;
-    player.speed = 3.5;
+    player.speed = 5.8;
+    player.maxSpeed = 9.5;
     player.damageReduction = 1.0;
     player.dashCooldown = 0;
     player.dashTimer = 0;
     player.isDashing = false;
     player.tapLungeTimer = 0;
+    player.bloodlustTimer = 0;
 
     // Boss Reset
     boss.health = 1000;
@@ -848,6 +880,11 @@ function updateUpgradesStoreUI() {
     }
 
     equipped.innerHTML = slotHTML;
+    const equippedTray = document.getElementById('equippedTray');
+    if (equippedTray) {
+        const hasAny = !!(state.upgrades.lasers || state.upgrades.missiles || state.upgrades.electric || state.upgrades.acid || state.upgrades.thruster);
+        equippedTray.classList.toggle('has-equipped', hasAny);
+    }
 }
 
 function updateStatsHUD() {
@@ -878,7 +915,11 @@ function updateStatsHUD() {
     if (player.level === 3) classification = 'Hunter';
     if (player.level === 4) classification = 'Predator';
     if (player.level >= 5) classification = 'Apex Megalodon';
-    document.getElementById('hudLevelText').textContent = `LVL ${player.level} (${classification})`;
+    const hudLevelText = document.getElementById('hudLevelText');
+    if (hudLevelText) {
+        hudLevelText.innerHTML = `LVL ${player.level}<span class="hud-level-rank"> (${classification})</span>`;
+        hudLevelText.title = `LVL ${player.level} (${classification})`;
+    }
 }
 
 // ─── Weapons Shooting ───
@@ -913,12 +954,17 @@ function triggerDash() {
 
     state.cameraShake = 5;
 
-    // Biomass displacement shockwave pushes mines/enemies back
+    // Biomass displacement shockwave pushes mines/enemies back (prey stay catchable)
     preys.forEach(pr => {
         if (Math.hypot(pr.x - player.x, pr.y - player.y) < 130) {
             const ang = Math.atan2(pr.y - player.y, pr.x - player.x);
-            pr.vx += Math.cos(ang) * 4;
-            pr.vy += Math.sin(ang) * 4;
+            pr.vx += Math.cos(ang) * 1.6;
+            pr.vy += Math.sin(ang) * 1.6;
+            const spd = Math.hypot(pr.vx, pr.vy);
+            if (spd > PREY_FLEE_SPEED_CAP) {
+                pr.vx = (pr.vx / spd) * PREY_FLEE_SPEED_CAP;
+                pr.vy = (pr.vy / spd) * PREY_FLEE_SPEED_CAP;
+            }
         }
     });
 
@@ -1150,7 +1196,11 @@ function update(timestamp) {
     // 1. Spawning Mechanics
     if (!state.dying && !state.launching) {
         state.spawnTimer++;
-        if (state.spawnTimer % Math.floor(75 / state.difficulty) === 0) {
+        // Abundant wildlife — hunt often, heal often
+        if (state.spawnTimer % Math.floor(48 / state.difficulty) === 0) {
+            spawnPrey();
+        }
+        if (state.spawnTimer % Math.floor(110 / state.difficulty) === 0) {
             spawnPrey();
         }
         if (state.spawnTimer % Math.floor(170 / state.difficulty) === 0) {
@@ -1161,8 +1211,8 @@ function update(timestamp) {
         }
     }
 
-    // Prey Schooling Flocking AI + Fleeing Behavior
-    preys.forEach((pr, idx) => {
+    // Prey Schooling Flocking AI + Fleeing Behavior (always slower than shark)
+    preys.forEach((pr) => {
         let flockX = 0;
         let flockY = 0;
         let flockCount = 0;
@@ -1178,15 +1228,26 @@ function update(timestamp) {
         if (flockCount > 0) {
             flockX /= flockCount;
             flockY /= flockCount;
-            pr.vx += (flockX - pr.x) * 0.003;
-            pr.vy += (flockY - pr.y) * 0.003;
+            pr.vx += (flockX - pr.x) * 0.002;
+            pr.vy += (flockY - pr.y) * 0.002;
         }
 
         const distToPlayer = Math.hypot(player.x - pr.x, player.y - pr.y);
-        if (distToPlayer < 180 && !state.dying && !state.launching) {
+        if (distToPlayer < 160 && !state.dying && !state.launching) {
             const angleAway = Math.atan2(pr.y - player.y, pr.x - player.x);
-            pr.vx += Math.cos(angleAway) * 0.25;
-            pr.vy += Math.sin(angleAway) * 0.25;
+            // Panic impulse — capped below so the shark always catches them
+            const panic = distToPlayer < 70 ? 0.14 : 0.09;
+            pr.vx += Math.cos(angleAway) * panic;
+            pr.vy += Math.sin(angleAway) * panic;
+        }
+
+        // Soft speed ceiling — wildlife never exceeds PREY_FLEE_SPEED_CAP
+        const cruise = pr.type.speed || 1;
+        const cap = Math.min(PREY_FLEE_SPEED_CAP, cruise + 1.1);
+        const spd = Math.hypot(pr.vx, pr.vy);
+        if (spd > cap) {
+            pr.vx = (pr.vx / spd) * cap;
+            pr.vy = (pr.vy / spd) * cap;
         }
     });
 
@@ -1248,7 +1309,7 @@ function update(timestamp) {
             gameOver();
         }
     } else {
-        // Normal Steering Physics
+        // Normal Steering Physics — shark is the apex hunter
         let targetX = mouse.x;
         let targetY = mouse.y;
 
@@ -1261,6 +1322,12 @@ function update(timestamp) {
         if (keys['a'] || keys['arrowleft']) { dx = -1; keyMoving = true; }
         if (keys['d'] || keys['arrowright']) { dx = 1; keyMoving = true; }
 
+        // Level + bloodlust push swim speed well above any wildlife
+        const levelBoost = 1 + (player.level - 1) * 0.06;
+        const bloodlust = player.bloodlustTimer > 0 ? 1.28 : 1.0;
+        if (player.bloodlustTimer > 0) player.bloodlustTimer--;
+        const swimSpeed = Math.min(player.maxSpeed, player.speed * levelBoost * bloodlust);
+
         if (player.isDashing) {
             player.dashTimer--;
             if (player.dashTimer <= 0) {
@@ -1271,22 +1338,44 @@ function update(timestamp) {
             let ty = 0;
             if (keyMoving) {
                 const len = Math.sqrt(dx * dx + dy * dy);
-                tx = (dx / len) * player.speed;
-                ty = (dy / len) * player.speed;
+                tx = (dx / len) * swimSpeed;
+                ty = (dy / len) * swimSpeed;
             } else {
                 const distance = Math.hypot(targetX - player.x, targetY - player.y);
                 if (distance > 10) {
                     const angle = Math.atan2(targetY - player.y, targetX - player.x);
-                    // Tap-to-devour lunge: brief 1.6x burst toward fresh tap targets.
-                    const lunge = player.tapLungeTimer > 0 ? 1.6 : 1.0;
-                    tx = Math.cos(angle) * player.speed * lunge;
-                    ty = Math.sin(angle) * player.speed * lunge;
+                    // Tap-to-devour lunge: brief 1.7x burst toward fresh tap targets.
+                    const lunge = player.tapLungeTimer > 0 ? 1.7 : 1.0;
+                    tx = Math.cos(angle) * swimSpeed * lunge;
+                    ty = Math.sin(angle) * swimSpeed * lunge;
                 }
             }
+
+            // Hunt assist: gently bias toward the nearest prey when close
+            let nearestPrey = null;
+            let nearestDist = 110;
+            for (let i = 0; i < preys.length; i++) {
+                const d = Math.hypot(preys[i].x - player.x, preys[i].y - player.y);
+                if (d < nearestDist) {
+                    nearestDist = d;
+                    nearestPrey = preys[i];
+                }
+            }
+            if (nearestPrey && (keyMoving || Math.hypot(tx, ty) > 0.5)) {
+                const huntAng = Math.atan2(nearestPrey.y - player.y, nearestPrey.x - player.x);
+                const pull = nearestDist < 55 ? 0.55 : 0.28;
+                tx += Math.cos(huntAng) * swimSpeed * pull;
+                ty += Math.sin(huntAng) * swimSpeed * pull;
+                const tLen = Math.hypot(tx, ty) || 1;
+                const cap = swimSpeed * (player.tapLungeTimer > 0 ? 1.7 : 1.15);
+                tx = (tx / tLen) * Math.min(tLen, cap);
+                ty = (ty / tLen) * Math.min(tLen, cap);
+            }
+
             if (player.tapLungeTimer > 0) player.tapLungeTimer--;
-            // Smooth steering with linear interpolation (inertia)
-            player.vx += (tx - player.vx) * 0.12;
-            player.vy += (ty - player.vy) * 0.12;
+            // Snappier steering so the shark feels like a predator
+            player.vx += (tx - player.vx) * 0.18;
+            player.vy += (ty - player.vy) * 0.18;
         }
 
         player.x += player.vx;
@@ -1412,7 +1501,15 @@ function update(timestamp) {
         pr.y += pr.vy;
 
         if (!pr.type.bottomWalker) {
-            pr.vy += Math.sin(timestamp * 0.005 + pr.x) * 0.06;
+            pr.vy += Math.sin(timestamp * 0.005 + pr.x) * 0.04;
+        }
+
+        // Re-assert speed ceiling every frame (dash knockback, flocking, etc.)
+        const spd = Math.hypot(pr.vx, pr.vy);
+        const cap = Math.min(PREY_FLEE_SPEED_CAP, (pr.type.speed || 1) + 1.1);
+        if (spd > cap) {
+            pr.vx = (pr.vx / spd) * cap;
+            pr.vy = (pr.vy / spd) * cap;
         }
 
         if (Math.random() < 0.015) {
@@ -1742,8 +1839,9 @@ function addXp(amount) {
         
         player.scaleMultiplier = 1.0 + (player.level - 1) * 0.18;
         player.radius = player.baseRadius * player.scaleMultiplier;
+        player.speed = Math.min(player.maxSpeed, 5.8 + (player.level - 1) * 0.35);
         
-        player.maxHealth += 20;
+        player.maxHealth += 25;
         player.health = player.maxHealth;
 
         createExplosion(player.x, player.y, '#8b5cf6', 35);
@@ -1779,14 +1877,39 @@ function destroyEnemy(enemy, idx) {
 
 function checkCollisions(timestamp) {
     preys.forEach((pr, idx) => {
+        // Generous bite radius — you're the hunter
+        const biteReach = player.radius + pr.radius + 6;
         const dist = Math.hypot(pr.x - player.x, pr.y - player.y);
-        if (dist < player.radius + pr.radius) {
+        if (dist < biteReach) {
             sfx.playEat();
-            createBloodSplat(pr.x, pr.y, 6);
-            player.health = Math.min(player.health + pr.type.biomass * 3, player.maxHealth);
+            createBloodSplat(pr.x, pr.y, 10);
+            const healAmt = pr.type.heal || (8 + pr.type.biomass * 5);
+            const before = player.health;
+            player.health = Math.min(player.health + healAmt, player.maxHealth);
+            const gained = Math.round(player.health - before);
             state.biomass += pr.type.biomass;
             state.score += pr.type.score;
-            addXp(pr.type.biomass * 10);
+            addXp(pr.type.biomass * 12);
+            player.bloodlustTimer = Math.max(player.bloodlustTimer, 55);
+            if (gained > 0) {
+                showNotification(`🦈 +${gained} HP  ·  ${pr.type.name}`);
+            } else {
+                showNotification(`🦈 Devoured ${pr.type.name}`);
+            }
+            // Bite burst particles
+            for (let i = 0; i < 6; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                particles.push({
+                    x: pr.x,
+                    y: pr.y,
+                    vx: Math.cos(ang) * (2 + Math.random() * 3),
+                    vy: Math.sin(ang) * (2 + Math.random() * 3),
+                    radius: Math.random() * 5 + 2,
+                    color: 'rgba(0, 245, 160, 0.7)',
+                    life: 28,
+                    maxLife: 28
+                });
+            }
             preys.splice(idx, 1);
             updateStatsHUD();
         }
@@ -1832,14 +1955,16 @@ function checkCollisions(timestamp) {
                     });
                 }
                 
-                player.health = Math.min(player.health + 15, player.maxHealth);
+                const healAmt = 22 + (enemy.type.debris || 4);
+                player.health = Math.min(player.health + healAmt, player.maxHealth);
                 state.debris += enemy.type.debris;
                 state.score += (enemy.type.debris * 100);
                 addXp(45);
+                player.bloodlustTimer = Math.max(player.bloodlustTimer, 70);
                 
                 enemies.splice(idx, 1);
                 state.cameraShake = 12;
-                showNotification("🦈 DEVOUR ENEMY +DEBRIS!");
+                showNotification(`🦈 DEVOURED +${healAmt} HP · DEBRIS!`);
                 updateStatsHUD();
             } else {
                 dealPlayerDamage(enemy.type.damage);
@@ -2272,6 +2397,7 @@ window.gameDebug = {
     getScore: () => state.score,
     setScore: (s) => { state.score = s; updateStatsHUD(); },
     getHealth: () => player.health,
+    getMaxHealth: () => player.maxHealth,
     setHealth: (h) => { player.health = h; updateStatsHUD(); },
     win: () => {
         state.score += 5000;
@@ -2320,8 +2446,13 @@ window.BS2MobileHooks = {
 // fullscreenchange/resize refit via resizeCanvas (CSS-pixel coordinates are
 // preserved - see viewW/viewH). Feature: exiting fullscreen mid-mission pauses.
 (function fwFullscreen() {
+    // Skip duplicate fullscreen button when embedded inside play.html's iframe
+    try {
+        if (window.self !== window.top) return;
+    } catch (e) { return; }
     var main = document.getElementById('gameMain');
     var viewport = document.getElementById('viewportContainer');
+    var hudActions = document.querySelector('.hud-actions');
     if (!main || !viewport || document.getElementById('fw-fs-btn')) return;
     var btn = document.createElement('button');
     btn.id = 'fw-fs-btn';
@@ -2330,7 +2461,7 @@ window.BS2MobileHooks = {
     btn.title = 'Toggle fullscreen (F)';
     btn.setAttribute('aria-label', 'Toggle fullscreen');
     btn.textContent = '\u26F6';
-    viewport.appendChild(btn);
+    (hudActions || viewport).appendChild(btn);
 
     // Bug sweep: resume a suspended AudioContext on every gesture.
     function resumeAudio() {
@@ -2398,7 +2529,10 @@ window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     if (e.key === 'm' || e.key === 'M') {
         sfx.toggleMute();
-        const btn = document.getElementById('muteBtn');
-        if (btn) btn.textContent = sfx.muted ? '🔇' : '🔊';
+        const btn = document.getElementById('btnToggleGameAudio') || document.getElementById('muteBtn');
+        if (btn) {
+            btn.textContent = sfx.muted ? '🔇' : '🔊';
+            btn.setAttribute('aria-label', sfx.muted ? 'Unmute sound' : 'Mute sound');
+        }
     }
 });

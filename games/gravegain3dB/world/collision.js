@@ -11,13 +11,35 @@
             const arena = tilemap?.arena;
             const contains = room => x >= room.x * 48 && x < (room.x + room.w) * 48 &&
                 z >= room.y * 48 && z < (room.y + room.h) * 48;
-            if (arena && (contains(arena.room) || arena.overlookRooms?.some(contains))) return arena.ceiling;
-            return tilemap?.ceiling || 124;
+            const gridSize = tilemap?.gridSize || tilemap?.grid?.length || 0;
+            let vault = 0;
+            if (gridSize && tilemap.ceilings) {
+                const tx = Math.max(0, Math.min(gridSize - 1, Math.floor(x / 48)));
+                const ty = Math.max(0, Math.min(gridSize - 1, Math.floor(z / 48)));
+                vault = tilemap.ceilings[ty * gridSize + tx] || 0;
+            }
+            if (arena && (contains(arena.room) || arena.overlookRooms?.some(contains))) {
+                return Math.max(arena.ceiling || 0, vault);
+            }
+            if (vault > 0) return vault;
+            const floorY = PhysicsController.groundHeightAt ? PhysicsController.groundHeightAt(tilemap, x, z) : 0;
+            return floorY + (tilemap?.ceiling || 124);
         }
 
         moveEntityWithCollision(entity, dx, dy, tilemap, obstacles = [], bodyHeight = 0) {
             if (!entity || !Number.isFinite(dx) || !Number.isFinite(dy)) return;
             if (!Number.isFinite(entity.x) || !Number.isFinite(entity.y)) return;
+            // Terrace ground offset (3dA gy pattern): remembered per entity,
+            // refreshed on every move so renderers can ride the dungeon floor.
+            if (entity.gy === undefined) {
+                entity.gy = PhysicsController.groundHeightAt(tilemap, entity.x, entity.y);
+            }
+            // Running ground reference for the climb gate below. It tracks the
+            // live tile under the entity (not the move-entry gy) so a long
+            // subdivided move can walk up eased stairs one level at a time,
+            // while any single sub-step climbing more than one level is
+            // still rejected. Drops always pass.
+            let groundRef = PhysicsController.groundHeightAt(tilemap, entity.x, entity.y);
             const hasArena = bodyHeight > 0 && Boolean(tilemap?.arena);
             const stepSize = hasArena ? 6 : 12;
             const steps = Math.min(32, Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / stepSize)));
@@ -26,6 +48,9 @@
 
             const move = (x, z) => {
                 if (this.isColliding(x, z, entity.radius, tilemap, obstacles, entity)) return;
+                // Terrace step rule: climbs of more than one level are
+                // blocked (the move is rejected); drops are always allowed.
+                if (!PhysicsController.stepReachable(tilemap, entity.x, entity.y, x, z, groundRef)) return;
                 if (hasArena) {
                     const feet = entity.yElevation;
                     const stepLimit = feet + (entity.grounded ? 7 : 0);
@@ -41,12 +66,14 @@
                 }
                 entity.x = x;
                 entity.y = z;
+                groundRef = PhysicsController.groundHeightAt(tilemap, x, z);
             };
 
             for (let i = 0; i < steps; i++) {
                 if (stepX) move(entity.x + stepX, entity.y);
                 if (stepY) move(entity.x, entity.y + stepY);
             }
+            entity.gy = PhysicsController.groundHeightAt(tilemap, entity.x, entity.y);
         }
 
         isColliding(x, y, radius, tilemap, obstacles = [], previousPosition = null) {
@@ -86,6 +113,48 @@
             });
         }
     }
+
+    // Multi-height helpers. STEP matches DungeonGenerator.stepH.
+    // Mirrors 3dA collision.js: per-tile ground heights plus a climb gate.
+    // 3dA allows climbs of at most half a level; 3dB allows a full level so
+    // the stair corridors the generator eases (at most one level per tile)
+    // stay traversable. Drops of any distance are always allowed.
+    PhysicsController.STEP = 24;
+    PhysicsController.groundHeightAt = function (tilemap, x, y) {
+        try {
+            if (!tilemap || !tilemap.heights) return 0;
+            const gridSize = tilemap.gridSize || (tilemap.grid ? tilemap.grid.length : 0);
+            if (!gridSize) return 0;
+            const tx = Math.floor(x / 48);
+            const ty = Math.floor(y / 48);
+            if (tx < 0 || ty < 0 || tx >= gridSize || ty >= gridSize) return 0;
+            return (tilemap.heights[ty * gridSize + tx] || 0) * (tilemap.stepH || 24);
+        } catch (_) { return 0; }
+    };
+    PhysicsController.stepReachable = function (tilemap, fromX, fromY, toX, toY, fromGroundY) {
+        try {
+            if (!tilemap || !tilemap.heights) return true;
+            const toH = PhysicsController.groundHeightAt(tilemap, toX, toY);
+            const step = tilemap.stepH || 24;
+            const fromH = (fromGroundY === undefined) ? PhysicsController.groundHeightAt(tilemap, fromX, fromY) : fromGroundY;
+            // Block climbs of more than one level; dropping down is fine.
+            return (toH - fromH) <= step;
+        } catch (_) { return true; }
+    };
+    // The arena set-piece (arena room + overlook balconies) is authored in
+    // absolute heights over its own floor of 0. Terrace levels govern the
+    // dungeon floor everywhere else, so entity landing logic consults this
+    // to decide which ground applies.
+    PhysicsController.inArenaComplex = function (tilemap, x, z) {
+        try {
+            const arena = tilemap?.arena;
+            if (!arena) return false;
+            const rooms = [arena.room, ...(arena.overlookRooms || [])];
+            return rooms.some(room => room &&
+                x >= room.x * 48 && x < (room.x + room.w) * 48 &&
+                z >= room.y * 48 && z < (room.y + room.h) * 48);
+        } catch (_) { return false; }
+    };
 
     window.GraveGainPhysicsController = PhysicsController;
 })();

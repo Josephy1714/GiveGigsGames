@@ -64,6 +64,25 @@
     width: 100%;
     background: linear-gradient(90deg, hsl(270,85%,55%), hsl(45,90%,55%));
 }
+#canvasContainer .aaa-streak-score {
+    position: absolute;
+    right: 14px;
+    top: calc(38% - 34px);
+    z-index: 47;
+    padding: 5px 8px;
+    border: 1px solid rgba(250,204,21,.5);
+    border-radius: 6px;
+    background: rgba(18,12,4,.78);
+    color: hsl(45,95%,65%);
+    font: 800 .58rem 'Orbitron', sans-serif;
+    letter-spacing: .08em;
+    text-shadow: 0 0 9px rgba(250,204,21,.45);
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(8px);
+    transition: opacity .18s ease, transform .18s ease;
+}
+#canvasContainer .aaa-streak-score.on { opacity: 1; transform: none; }
 /* Hitmarker X at screen center; gold (.crit) on kills */
 #canvasContainer .aaa-hitmarker {
     position: absolute;

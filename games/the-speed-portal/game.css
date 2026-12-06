@@ -1,4 +1,7 @@
 /* Game-specific styles extending template.css */
+:root {
+    --portal-accent: #06b6d4;
+}
 
 .TEMPLATE-4weird-game-frame {
     position: relative;
@@ -9,8 +12,20 @@
     border-radius: 16px;
     overflow: hidden;
     background: #01040a;
-    box-shadow: 0 0 30px rgba(6, 182, 212, 0.2);
-    border: 2px solid rgba(6, 182, 212, 0.3);
+    box-shadow: 0 0 30px color-mix(in srgb, var(--portal-accent) 35%, transparent),
+                0 0 60px rgba(168, 85, 247, 0.12);
+    border: 2px solid color-mix(in srgb, var(--portal-accent) 45%, transparent);
+    transition: box-shadow 0.6s ease, border-color 0.6s ease;
+}
+
+.TEMPLATE-4weird-game-frame[data-zone="overclock"] {
+    --portal-accent: #d946ef;
+}
+.TEMPLATE-4weird-game-frame[data-zone="hyperdrive"] {
+    --portal-accent: #fb923c;
+}
+.TEMPLATE-4weird-game-frame[data-zone="singularity"] {
+    --portal-accent: #e879f9;
 }
 
 #TEMPLATE-4weird-gameCanvas {
@@ -37,20 +52,21 @@
 
 .TEMPLATE-4weird-overlay-content {
     text-align: center;
-    max-width: 500px;
+    max-width: 520px;
     padding: 28px;
     border-radius: 24px;
-    background: rgba(10, 30, 40, 0.72);
-    border: 1px solid rgba(6, 182, 212, 0.35);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    background: rgba(10, 30, 40, 0.78);
+    border: 1px solid color-mix(in srgb, var(--portal-accent) 50%, transparent);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 40px color-mix(in srgb, var(--portal-accent) 18%, transparent);
 }
 
 .TEMPLATE-4weird-overlay-content h2 {
     font-family: 'Orbitron', sans-serif;
     font-size: 2rem;
     margin-bottom: 14px;
-    background: linear-gradient(135deg, #06b6d4, #a855f7);
+    background: linear-gradient(135deg, var(--portal-accent), #a855f7);
     -webkit-background-clip: text;
+    background-clip: text;
     -webkit-text-fill-color: transparent;
     text-transform: uppercase;
     letter-spacing: 2px;
@@ -85,9 +101,9 @@
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #06b6d4, #0891b2);
+    background: linear-gradient(135deg, #06b6d4, #7c3aed);
     color: #fff;
-    box-shadow: 0 4px 15px rgba(6, 182, 212, 0.4);
+    box-shadow: 0 4px 18px rgba(6, 182, 212, 0.45);
 }
 
 .btn-secondary {
@@ -114,30 +130,115 @@
     color: #9ca3af;
 }
 
-/* Cleared top-left HUD */
 .portal-hud {
     position: absolute;
     top: 12px;
-    left: clamp(64px, 18vw, 152px);
-    right: 14px;
+    left: clamp(52px, 14vw, 140px);
+    right: 12px;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 10px;
+    gap: 6px 8px;
     font-family: 'Orbitron', sans-serif;
-    font-size: clamp(0.72rem, 1.45vw, 0.92rem);
+    font-size: clamp(0.62rem, 1.25vw, 0.82rem);
     font-weight: bold;
     color: #fff;
     pointer-events: none;
     z-index: 6;
+    max-width: calc(100% - 24px);
 }
 
 .hud-item {
-    background: rgba(10, 30, 40, 0.78);
+    background: rgba(10, 30, 40, 0.82);
     padding: 6px 11px;
     border-radius: 8px;
-    border: 1px solid rgba(6, 182, 212, 0.35);
+    border: 1px solid color-mix(in srgb, var(--portal-accent) 42%, transparent);
     backdrop-filter: blur(4px);
     white-space: nowrap;
+    box-shadow: 0 0 12px color-mix(in srgb, var(--portal-accent) 12%, transparent);
+}
+
+.portal-meters {
+    position: absolute;
+    top: 58px;
+    left: clamp(64px, 18vw, 152px);
+    width: min(220px, 42%);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+    z-index: 6;
+    font-family: 'Orbitron', system-ui, sans-serif;
+}
+
+.meter {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.62rem;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+}
+
+.meter-track {
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    overflow: hidden;
+}
+
+.meter-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: inherit;
+    transition: width 0.08s linear;
+}
+
+.meter-alt .meter-fill {
+    background: linear-gradient(90deg, #22d3ee, #818cf8);
+    box-shadow: 0 0 10px rgba(34, 211, 238, 0.55);
+}
+
+.meter-combo .meter-fill {
+    background: linear-gradient(90deg, #38bdf8, #f472b6);
+    box-shadow: 0 0 10px rgba(244, 114, 182, 0.45);
+}
+
+.zone-banner {
+    position: absolute;
+    top: 42%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.86);
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 800;
+    font-size: clamp(1.4rem, 4.5vw, 2.4rem);
+    letter-spacing: 0.22em;
+    color: #fff;
+    text-shadow: 0 0 18px var(--portal-accent), 0 0 40px rgba(168, 85, 247, 0.65);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 8;
+    transition: opacity 0.25s ease, transform 0.35s ease;
+}
+
+.zone-banner.is-on {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+.portal-flash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 7;
+    opacity: 0;
+    mix-blend-mode: screen;
+    transition: none;
+}
+
+.portal-flash.is-on {
+    opacity: 0.45;
 }
 
 .portal-feed {
@@ -146,21 +247,31 @@
     left: 14px;
     right: 118px;
     text-align: center;
-    background: rgba(2, 12, 24, 0.86);
-    border: 1px solid rgba(6, 182, 212, 0.38);
+    background: rgba(2, 12, 24, 0.88);
+    border: 1px solid color-mix(in srgb, var(--portal-accent) 48%, transparent);
     border-radius: 10px;
     padding: 7px 12px;
     font: 600 clamp(0.7rem, 1.4vw, 0.84rem)/1.3 'Orbitron', system-ui, sans-serif;
     color: #a5f3fc;
     pointer-events: none;
     z-index: 6;
+    box-shadow: 0 0 18px color-mix(in srgb, var(--portal-accent) 16%, transparent);
 }
 
 :fullscreen { background:#000 !important; }
 :-webkit-full-screen { background:#000 !important; }
 :-ms-fullscreen { background:#000 !important; }
-.TEMPLATE-4weird-game-frame:fullscreen, .TEMPLATE-4weird-game-frame:-webkit-full-screen { width:100vw !important; height:100vh !important; max-width:none !important; margin:0 !important; border-radius:0 !important; background:#000 !important; display:flex !important; align-items:center !important; justify-content:center !important; overflow:hidden !important; }
+.TEMPLATE-4weird-game-frame:fullscreen, .TEMPLATE-4weird-game-frame:-webkit-full-screen { width:100vw !important; height:100vh !important; max-width:none !important; margin:0 !important; border-radius:0 !important; background:#000 !important; display:flex !important; align-items:center!important; justify-content:center !important; overflow:hidden !important; }
 .TEMPLATE-4weird-game-frame:fullscreen #TEMPLATE-4weird-gameCanvas, .TEMPLATE-4weird-game-frame:-webkit-full-screen #TEMPLATE-4weird-gameCanvas { width:100% !important; height:100% !important; max-width:100vw !important; max-height:100vh !important; object-fit:contain !important; display:block !important; margin:auto !important; }
 .TEMPLATE-4weird-game-frame.is-fullscreen .TEMPLATE-4weird-overlay-content h2 { font-size:2.4rem !important; }
 .TEMPLATE-4weird-game-frame.is-fullscreen .TEMPLATE-4weird-overlay-content p { font-size:1.1rem !important; }
 .TEMPLATE-4weird-game-frame.is-fullscreen .hud-item { font-size:1.05rem !important; }
+
+#TEMPLATE-4weird-start-screen{
+    background:linear-gradient(rgba(5,2,16,.74) 0%,rgba(5,2,16,.9) 100%),url("assets/title-keyart.jpg") center/cover no-repeat !important
+}
+
+@media (max-width: 640px) {
+    .portal-meters { top: auto; bottom: 58px; left: 12px; width: min(180px, 48%); }
+    .portal-feed { right: 12px; bottom: 88px; }
+}

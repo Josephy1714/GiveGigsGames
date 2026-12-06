@@ -802,4 +802,24 @@ function initPainterScreens() {
 
 initPainterScreens();
 
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    pattern: ["Paint a diagonal test pattern", () => {
+      for (let row = 0; row < grid.length; row++) {
+        setTile(row, row % grid[row].length, true, false);
+      }
+    }],
+    clear: ["Clear the canvas", () => {
+      resetGrid();
+    }],
+  }, () => {
+    if (tileCount === 0) {
+      for (let row = 0; row < grid.length; row++) {
+        setTile(row, row % grid[row].length, true, false);
+      }
+    }
+  });
+}
+
 })();

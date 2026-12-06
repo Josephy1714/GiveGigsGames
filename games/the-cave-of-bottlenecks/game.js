@@ -8,6 +8,11 @@ let particles = [];
 let gameActive = false;
 let isMuted = false;
 
+let baseCamZ = 10.6;
+let baseCamY = 0.2;
+const aimVec = new THREE.Vector3();
+const hudCache = {};
+
 let beamAngle = 0;
 let rotateDir = 0;
 window.rotateDir = 0;
@@ -44,6 +49,8 @@ const overdriveSpan = document.getElementById('game-overdrive');
 const scoreSpan = document.getElementById('game-score');
 const bestSpan = document.getElementById('game-best');
 const statusEl = document.getElementById('cave-status');
+const overdriveBtn = document.getElementById('btn-overdrive');
+const odFill = document.getElementById('od-fill');
 const endTitle = document.getElementById('end-title');
 const endDesc = document.getElementById('end-desc');
 const finalScoreSpan = document.getElementById('final-score-val');
@@ -182,38 +189,61 @@ function init() {
     playAgainBtn.addEventListener('click', resetGame);
 
     canvas.addEventListener('pointermove', function (e) {
-        if (!gameActive || !pointerActive) return;
-        aimFromPointer(e.clientX, e.clientY);
+        if (!gameActive) return;
+        if (pointerActive || (e.pointerType === 'mouse' && rotateDir === 0)) {
+            aimFromPointer(e.clientX, e.clientY);
+        }
     });
     canvas.addEventListener('pointerdown', function (e) {
         initAudio();
         if (!gameActive) return;
         pointerActive = true;
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
         aimFromPointer(e.clientX, e.clientY);
     });
-    window.addEventListener('pointerup', function () { pointerActive = false; });
+    const clearPointer = function () { pointerActive = false; };
+    window.addEventListener('pointerup', clearPointer);
+    window.addEventListener('pointercancel', clearPointer);
 
     const btnLeft = document.getElementById('btn-left');
     const btnRight = document.getElementById('btn-right');
-    const btnOverdrive = document.getElementById('btn-overdrive');
-    const setLeft = function (e) { e.preventDefault(); rotateDir = 1; };
-    const setRight = function (e) { e.preventDefault(); rotateDir = -1; };
-    const clearMove = function (e) { e.preventDefault(); rotateDir = 0; };
+    const setLeft = function (e) {
+        e.preventDefault();
+        initAudio();
+        rotateDir = 1;
+        try { btnLeft.setPointerCapture(e.pointerId); } catch (_) {}
+    };
+    const setRight = function (e) {
+        e.preventDefault();
+        initAudio();
+        rotateDir = -1;
+        try { btnRight.setPointerCapture(e.pointerId); } catch (_) {}
+    };
+    const clearLeft = function (e) {
+        if (e.type === 'pointerleave' && btnLeft.hasPointerCapture && btnLeft.hasPointerCapture(e.pointerId)) return;
+        if (rotateDir === 1) rotateDir = 0;
+    };
+    const clearRight = function (e) {
+        if (e.type === 'pointerleave' && btnRight.hasPointerCapture && btnRight.hasPointerCapture(e.pointerId)) return;
+        if (rotateDir === -1) rotateDir = 0;
+    };
 
-    btnLeft.addEventListener('mousedown', setLeft);
-    btnLeft.addEventListener('touchstart', setLeft, { passive: false });
-    btnLeft.addEventListener('mouseup', clearMove);
-    btnLeft.addEventListener('touchend', clearMove);
-    btnLeft.addEventListener('mouseleave', clearMove);
+    if (btnLeft) {
+        btnLeft.addEventListener('pointerdown', setLeft);
+        btnLeft.addEventListener('pointerup', clearLeft);
+        btnLeft.addEventListener('pointercancel', clearLeft);
+        btnLeft.addEventListener('pointerleave', clearLeft);
+    }
 
-    btnRight.addEventListener('mousedown', setRight);
-    btnRight.addEventListener('touchstart', setRight, { passive: false });
-    btnRight.addEventListener('mouseup', clearMove);
-    btnRight.addEventListener('touchend', clearMove);
-    btnRight.addEventListener('mouseleave', clearMove);
+    if (btnRight) {
+        btnRight.addEventListener('pointerdown', setRight);
+        btnRight.addEventListener('pointerup', clearRight);
+        btnRight.addEventListener('pointercancel', clearRight);
+        btnRight.addEventListener('pointerleave', clearRight);
+    }
 
-    if (btnOverdrive) {
-        btnOverdrive.addEventListener('click', function (e) { e.preventDefault(); triggerOverdrive(); });
+    if (overdriveBtn) {
+        overdriveBtn.addEventListener('click', function (e) { e.preventDefault(); initAudio(); triggerOverdrive(); });
     }
 
     window.addEventListener('resize', onWindowResize);
@@ -225,11 +255,21 @@ function init() {
 function buildCavernBackdrop() {
     // Floor shield platform
     const floor = new THREE.Mesh(
-        new THREE.BoxGeometry(16, 0.5, 4),
+        new THREE.BoxGeometry(22, 0.5, 4),
         new THREE.MeshStandardMaterial({ color: 0x1e1b4b, emissive: 0x0f172a, roughness: 0.7 })
     );
     floor.position.set(0, -3.9, 0);
     scene.add(floor);
+
+    // Deep sub-floor rock and upper ceiling cap for tall portrait viewports
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x0d091a, emissive: 0x05030c, roughness: 0.95 });
+    const subFloor = new THREE.Mesh(new THREE.BoxGeometry(24, 9, 4), rockMat);
+    subFloor.position.set(0, -8.65, 0);
+    scene.add(subFloor);
+
+    const ceilingCap = new THREE.Mesh(new THREE.BoxGeometry(24, 7, 4), rockMat);
+    ceilingCap.position.set(0, 8.8, -2.5);
+    scene.add(ceilingCap);
 
     // Side cavern stalagmite pillars
     const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e1b2e, roughness: 0.9 });
@@ -244,8 +284,8 @@ function buildCavernBackdrop() {
     const count = 220;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-        pos[i * 3] = (Math.random() - 0.5) * 18;
-        pos[i * 3 + 1] = (Math.random() - 0.5) * 12;
+        pos[i * 3] = (Math.random() - 0.5) * 24;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * 22;
         pos[i * 3 + 2] = -1 - Math.random() * 6;
     }
     const geo = new THREE.BufferGeometry();
@@ -282,13 +322,14 @@ function setupEmitter() {
     emitter.position.set(0, -3.5, 0);
     scene.add(emitter);
 
-    const coneGeo = new THREE.ConeGeometry(0.85, 9.5, 18, 1, true);
-    coneGeo.translate(0, 4.75, 0);
+    const coneGeo = new THREE.CylinderGeometry(1.55, 0.16, 9.5, 24, 1, true);
+    coneGeo.translate(0, 4.9, 0);
     const coneMat = new THREE.MeshBasicMaterial({
         color: 0x34d399,
         transparent: true,
         opacity: 0.32,
-        side: THREE.DoubleSide
+        side: THREE.DoubleSide,
+        depthWrite: false
     });
     beam = new THREE.Mesh(coneGeo, coneMat);
     emitter.add(beam);
@@ -369,7 +410,7 @@ function triggerOverdrive() {
     if (!gameActive || overdriveCharge < 100 || overdriveActiveTimer > 0) return;
     overdriveCharge = 0;
     overdriveActiveTimer = 5.0;
-    beam.scale.set(2.4, 1, 2.4);
+    beam.scale.set(2.2, 1, 2.2);
     beam.material.color.setHex(0xfacc15);
     beam.material.opacity = 0.48;
     playSfx('overdrive');
@@ -383,21 +424,55 @@ function aimFromPointer(clientX, clientY) {
     if (!rect.width || !rect.height) return;
     const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
     const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
-    const targetAngle = Math.atan2(-nx * 6.2, Math.max(1.2, (ny + 0.8) * 4.5));
-    beamAngle = Math.max(-1.15, Math.min(1.15, targetAngle));
+    aimVec.set(nx, ny, 0.5).unproject(camera);
+    aimVec.sub(camera.position).normalize();
+    const t = Math.abs(aimVec.z) > 1e-4 ? (-camera.position.z / aimVec.z) : 10;
+    const worldX = camera.position.x + aimVec.x * t;
+    const worldY = camera.position.y + aimVec.y * t;
+    const relX = worldX - emitter.position.x;
+    const relY = Math.max(0.5, worldY - emitter.position.y);
+    const targetAngle = -Math.atan2(relX, relY);
+    beamAngle = Math.max(-1.42, Math.min(1.42, targetAngle));
     emitter.rotation.z = beamAngle;
+}
+
+function setTextCached(key, el, val) {
+    if (!el || hudCache[key] === val) return;
+    hudCache[key] = val;
+    el.textContent = val;
 }
 
 function updateHUD() {
     const pct = Math.min(100, Math.floor((waveCleared / Math.max(1, waveTargetCount)) * 100));
     const hostilesRemaining = Math.max(0, (waveTargetCount - waveSpawned) + stalactites.filter(function (s) { return s.kind !== 'crystal'; }).length);
-    waveSpan.textContent = String(wave);
-    progressSpan.textContent = pct + '%';
-    leftSpan.textContent = String(hostilesRemaining);
-    shieldSpan.textContent = shield > 0 ? '❤️'.repeat(shield) : '💔';
-    overdriveSpan.textContent = overdriveActiveTimer > 0 ? 'ACTIVE ' + Math.ceil(overdriveActiveTimer) + 's' : Math.floor(overdriveCharge) + '%';
-    scoreSpan.textContent = combo > 1 ? score + ' (x' + combo + ')' : String(score);
-    bestSpan.textContent = String(bestScore);
+    const shieldStr = shield > 5 ? ('❤️×' + shield) : (shield > 0 ? '❤️'.repeat(shield) : '💔');
+    const odStr = overdriveActiveTimer > 0 ? 'ACTIVE ' + Math.ceil(overdriveActiveTimer) + 's' : Math.floor(overdriveCharge) + '%';
+    const scoreStr = combo > 1 ? score + ' (x' + combo + ')' : String(score);
+
+    setTextCached('wave', waveSpan, String(wave));
+    setTextCached('progress', progressSpan, pct + '%');
+    setTextCached('left', leftSpan, String(hostilesRemaining));
+    setTextCached('shield', shieldSpan, shieldStr);
+    setTextCached('overdrive', overdriveSpan, odStr);
+    setTextCached('score', scoreSpan, scoreStr);
+    setTextCached('best', bestSpan, String(bestScore));
+
+    if (odFill) {
+        const fillPct = overdriveActiveTimer > 0
+            ? Math.max(0, Math.min(100, (overdriveActiveTimer / 5) * 100))
+            : Math.max(0, Math.min(100, overdriveCharge));
+        const fillWidth = fillPct.toFixed(1) + '%';
+        if (hudCache.odFill !== fillWidth) {
+            hudCache.odFill = fillWidth;
+            odFill.style.width = fillWidth;
+        }
+    }
+    if (overdriveBtn) {
+        const odReady = overdriveCharge >= 100 && overdriveActiveTimer <= 0;
+        const odActive = overdriveActiveTimer > 0;
+        overdriveBtn.classList.toggle('is-ready', odReady);
+        overdriveBtn.classList.toggle('is-active', odActive);
+    }
 }
 
 function startGame() {
@@ -467,6 +542,7 @@ function onKeyDown(e) {
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') rotateDir = -1;
     else if (e.code === 'Space') triggerOverdrive();
     else if (e.code === 'KeyP' || e.code === 'Escape') {
+        if (e.code === 'Escape' && document.querySelector('.cave-drawer-backdrop.open, .cave-guide-backdrop.open')) return;
         if (gameActive) pauseGame();
         else if (!pauseScreen.classList.contains('hidden')) resumeGame();
     }
@@ -490,6 +566,11 @@ function onWindowResize() {
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
     }
+    const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+    baseCamZ = Math.max(10.6, 5.15 / (tanHalfV * Math.max(0.42, aspect)));
+    baseCamY = aspect < 0.85 ? -0.15 : 0.2;
+    camera.position.z = baseCamZ;
+    camera.position.y = baseCamY;
 }
 
 function animate() {
@@ -500,7 +581,7 @@ function animate() {
     if (gameActive) {
         const effDir = rotateDir || window.rotateDir || 0;
         beamAngle += effDir * rotationSpeed * dt;
-        beamAngle = Math.max(-1.15, Math.min(1.15, beamAngle));
+        beamAngle = Math.max(-1.42, Math.min(1.42, beamAngle));
         emitter.rotation.z = beamAngle;
 
         if (overdriveActiveTimer > 0) {
@@ -560,7 +641,7 @@ function animate() {
                         playSfx('melt');
                         saveBest();
                         if (overdriveCharge >= 100 && overdriveActiveTimer <= 0) {
-                            statusEl.textContent = 'OVERDRIVE READY! Press Space for Wide-Beam!';
+                            statusEl.textContent = 'OVERDRIVE READY! Tap Overdrive or press Space!';
                         }
                     }
                     scene.remove(st.mesh);
@@ -584,7 +665,7 @@ function animate() {
                     playSfx('crystal');
                     statusEl.textContent = 'Crystal absorbed! +28% Overdrive & Shield boost!';
                 } else {
-                    shield--;
+                    if (!(window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) shield--;
                     combo = 1;
                     waveCleared++;
                     shakeTime = 0.25;
@@ -609,6 +690,7 @@ function animate() {
         // Advance wave once all wave hostiles resolved
         const activeHostiles = stalactites.some(function (s) { return s.kind !== 'crystal'; });
         if (waveSpawned >= waveTargetCount && !activeHostiles) {
+            const clearedWave = wave;
             wave++;
             score += 200 * wave;
             waveSpawned = 0;
@@ -616,7 +698,7 @@ function animate() {
             waveTargetCount = 5 + wave * 2;
             playSfx('wave');
             saveBest();
-            statusEl.textContent = 'Wave ' + wave + ' Cleared! Deeper bottlenecks incoming!';
+            statusEl.textContent = 'Wave ' + clearedWave + ' Cleared! Wave ' + wave + ' incoming!';
         }
 
         updateHUD();
@@ -639,53 +721,47 @@ function animate() {
     if (shakeTime > 0) {
         shakeTime = Math.max(0, shakeTime - dt);
         camera.position.x = (Math.random() - 0.5) * 0.28;
-        camera.position.y = 0.2 + (Math.random() - 0.5) * 0.28;
+        camera.position.y = baseCamY + (Math.random() - 0.5) * 0.28;
+        camera.position.z = baseCamZ;
     } else {
         camera.position.x = 0;
-        camera.position.y = 0.2;
+        camera.position.y = baseCamY;
+        camera.position.z = baseCamZ;
     }
 
     renderer.render(scene, camera);
 }
 
 function installSessionControls() {
-    const wrap = document.createElement('div');
-    Object.assign(wrap.style, {
-        position: 'absolute', right: '12px', bottom: '12px', zIndex: '20',
-        display: 'flex', gap: '8px', alignItems: 'center'
-    });
+    const actionsHost = document.getElementById('cave-top-actions') || renderer.domElement.parentElement;
     const muteBtn = document.createElement('button');
     muteBtn.type = 'button';
+    muteBtn.id = 'cave-mute-btn';
+    muteBtn.className = 'cave-icon-btn';
     muteBtn.textContent = '🔊';
     muteBtn.title = 'Toggle sound';
     muteBtn.setAttribute('aria-label', 'Toggle sound');
-    Object.assign(muteBtn.style, {
-        minHeight: '40px', minWidth: '40px', padding: '7px 10px', border: '1px solid #64748b',
-        borderRadius: '8px', color: '#f8fafc', background: '#0f172ae8', font: '600 14px system-ui', cursor: 'pointer'
-    });
     muteBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         isMuted = !isMuted;
         muteBtn.textContent = isMuted ? '🔇' : '🔊';
+        try { window.dispatchEvent(new Event('cave-mute-changed')); } catch (_) {}
     });
 
     const pause = document.createElement('button');
     pause.type = 'button';
-    pause.textContent = 'Ⅱ Pause';
+    pause.id = 'cave-pause-btn';
+    pause.className = 'cave-icon-btn';
+    pause.innerHTML = 'Ⅱ <span class="pause-label">Pause</span>';
     pause.setAttribute('aria-label', 'Pause game');
-    Object.assign(pause.style, {
-        minHeight: '40px', padding: '7px 12px', border: '1px solid #64748b',
-        borderRadius: '8px', color: '#f8fafc', background: '#0f172ae8', font: '600 13px system-ui', cursor: 'pointer'
-    });
     pause.addEventListener('click', function (e) {
         e.stopPropagation();
         if (gameActive) { pauseGame(); resumeBtn.focus({ preventScroll: true }); }
     });
-    wrap.appendChild(muteBtn);
-    wrap.appendChild(pause);
-    renderer.domElement.parentElement.appendChild(wrap);
+    actionsHost.appendChild(muteBtn);
+    actionsHost.appendChild(pause);
 
-    function refresh() { pause.style.display = gameActive ? 'inline-block' : 'none'; }
+    function refresh() { pause.style.display = gameActive ? 'inline-flex' : 'none'; }
     const observer = new MutationObserver(refresh);
     for (const scr of [startScreen, pauseScreen, gameOverScreen]) {
         observer.observe(scr, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
@@ -702,3 +778,18 @@ function installSessionControls() {
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
+
+if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+  window.parent.GGGTestCheats?.register(window, {
+    shield: ["Restore shield", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      shield = 3;
+    }],
+    overdrive: ["Charge overdrive", () => {
+      if (!(gameActive)) throw new Error("Start a run first.");
+      overdriveCharge = 100;
+    }],
+  }, () => {
+    if (gameActive) shield = 3;
+  });
+}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#101916">
-<title>GraveGain2dD — Moonlit Run</title>
+<title>GraveGain2dD — Moonlit Run</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0d10'/%3E%3Ctext x='32' y='44' font-family='Verdana,sans-serif' font-size='26' font-weight='700' text-anchor='middle' fill='%235865f2'%3E2D%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%232ebd6b'/%3E%3C/svg%3E" />
 <link rel="stylesheet" href="../_shared/game-interface.css">
 <style>
 .keyboard-hint{display:none}
@@ -12,6 +12,7 @@
 #overlay,#draft-panel,#pause-panel{overflow:auto;overscroll-behavior:contain;padding:20px}
 #overlay{z-index:2;padding:72px 20px 28px;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);background:radial-gradient(circle at 50% 42%,#0c1714d6,#07100ee8)}
 #overlay:not(.hidden){display:flex;flex-direction:column;align-items:center;justify-content:safe center}
+#overlay{background:linear-gradient(rgba(7,13,12,.78) 0%,rgba(7,13,12,.92) 100%),url("assets/title-keyart.jpg") center/cover no-repeat!important}
 #overlay > *{flex-shrink:0}
 #overlay:has(#upgrade-shop[open]){justify-content:flex-start}
 #upgrade-shop{margin:12px auto 0;width:min(640px,94vw);background:#0d1c22eb;border:1px solid #4e776f;border-radius:14px;padding:6px 14px 12px;box-shadow:0 12px 32px #0008}
@@ -49,6 +50,8 @@
 .hud-controls{display:flex;align-items:center;gap:8px;pointer-events:auto}
 .hud-btn{min-width:40px;min-height:40px;padding:6px 10px;border-radius:10px;background:#162b33e8;color:#f4f7ec;border:1px solid #6e9991;box-shadow:0 2px 8px #0006;font-size:15px;font-weight:700;display:grid;place-items:center;line-height:1}
 .hud-btn:hover{background:#22414d;border-color:#9ef7d7}
+#upgrade-btn{position:absolute;right:max(16px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));z-index:5;min-height:46px;padding:10px 18px;border-radius:14px;background:linear-gradient(180deg,#f3dc8c,#d9b85c);color:#102018;border:1px solid #fff2b6;box-shadow:0 4px 0 #7b6327,0 0 18px #f1d88b55;font-size:14px}
+#upgrade-btn[hidden]{display:none}
 .brand{margin-left:128px}
 #combo{color:#ffe7a1;font-weight:900;letter-spacing:.06em}
 @media(max-width:520px),(max-height:420px){.brand{margin-left:44px;font-size:11px;letter-spacing:.08em}.stats{gap:6px;font-size:11px}.hud-controls{gap:5px}#objective{max-width:calc(100% - 28px)}}
@@ -58,6 +61,7 @@
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b1110;color:#eff3df;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}body{display:grid;place-items:center}.game{position:relative;width:min(100vw,177.78vh);height:min(100vh,56.25vw);overflow:hidden;background:#101916;isolation:isolate}canvas{width:100%;height:100%;display:block}.hud{position:absolute;inset:0 0 auto;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:clamp(10px,1.8vw,18px) clamp(12px,2vw,22px);pointer-events:none;text-shadow:0 2px 8px #07100c;background:linear-gradient(180deg,#07110fe0 0%,#07110f88 65%,transparent 100%)}.brand{font-size:clamp(12px,2vw,20px);font-weight:900;letter-spacing:.13em;color:#e3c778}.stats{display:flex;align-items:center;gap:clamp(8px,1.8vw,20px);font-size:clamp(11px,1.5vw,16px);font-weight:750}.overlay{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:linear-gradient(90deg,#09110edb,#09110e66,#09110edb)}.overlay.hidden{display:none}.overlay h1{font-size:clamp(28px,6vw,60px);line-height:.96;margin:0 0 10px;color:#f1d88b;letter-spacing:.045em;text-shadow:0 3px 0 #734b3b}.overlay p{max-width:560px;margin:6px auto 16px;line-height:1.5;color:#d0d8ca;font-size:clamp(13px,1.9vw,16px)}#copy strong{color:#fff1a8}button{font:inherit;color:#122019;background:#e4c979;border:0;border-radius:999px;padding:12px 25px;font-weight:850;box-shadow:0 4px 0 #806a38;cursor:pointer}.stick-zone{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(16px,env(safe-area-inset-bottom));width:clamp(100px,18vw,150px);height:clamp(100px,18vw,150px);border-radius:50%;background:#c8ddc118;border:1px solid #d4e8cf44;touch-action:none;display:grid;place-items:center}.stick-ring{width:44%;height:44%;border-radius:50%;border:1px solid #d4e8cf40;position:absolute}.stick{width:42%;height:42%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9ec29a,#425f51);border:2px solid #d5e6c781;box-shadow:0 5px 16px #0008;transform:translate(0,0);position:relative}.hint{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);font-size:clamp(10px,1.35vw,13px);color:#d9e2d0c4;text-shadow:0 1px 4px #000;white-space:nowrap;pointer-events:none;z-index:3}.toast{position:absolute;left:50%;top:20%;z-index:3;transform:translate(-50%,-10px);opacity:0;color:#ffe7a1;font-weight:900;letter-spacing:.12em;text-shadow:0 2px 8px #000;transition:.2s;pointer-events:none}.toast.on{opacity:1;transform:translate(-50%,0)}@media(orientation:portrait){.game{width:100vw;height:100vh}.hint{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 102px);left:18px;transform:none}}
 html,body{touch-action:auto;overscroll-behavior:none}
 #game{touch-action:none}
+.touch-actions{display:none;position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));z-index:4;gap:10px;flex-direction:column;pointer-events:auto}.touch-action{width:clamp(66px,14vw,92px);height:clamp(66px,14vw,92px);padding:5px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;background:linear-gradient(180deg,#25453de8,#132b28ed);border:2px solid #9ef7d7a8;color:#fff6d5;box-shadow:0 4px 0 #07100c,0 0 18px #9ef7d733;font-size:clamp(24px,6vw,34px);line-height:1;touch-action:none;user-select:none;-webkit-user-select:none}.touch-action small{font-size:10px;font-weight:850;letter-spacing:.06em}.touch-action.is-pressed{transform:scale(.94);background:#397364;border-color:#f1d88b}@media(pointer:coarse){.touch-actions{display:flex}}
 </style>
     <link rel="stylesheet" href="../_shared/gravegain.css">
 </head>
@@ -79,10 +83,12 @@ html,body{touch-action:auto;overscroll-behavior:none}
   </div>
 </header>
 <p id="objective" aria-live="polite"></p>
+<button id="upgrade-btn" type="button" aria-label="Open run upgrade choices" hidden>⬆ Upgrade</button>
 <div id="overlay" class="overlay"><h1 id="title">MOONLIT<br>RUN</h1><p id="copy">Guide Lira through the forgotten grave road — leap mint-green launch ledges, vault stumps, and slide under turret fire.<span class="control-chips"><span><b>A / ←</b> Brake</span><span><b>D / →</b> Sprint</span><span><b>W / ↑ / Space</b> Jump · Vault · Wall Jump</span><span><b>S / ↓</b> Slide · Drop</span><span class="touch-hint"><b>Stick / Right Tap</b> Move &amp; Leap</span></span></p><button id="start">BEGIN RUN</button><details id="upgrade-shop"><summary>Permanent upgrades</summary><div id="permanent-upgrades"></div></details></div>
 <div id="draft-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="draft-title" hidden>
   <h2 id="draft-title">Choose a run upgrade</h2>
   <div id="draft-choices"></div>
+  <button id="draft-close" type="button">BACK TO RUN</button>
 </div>
 <div id="pause-panel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title" hidden>
   <div class="panel-card">
@@ -94,7 +100,8 @@ html,body{touch-action:auto;overscroll-behavior:none}
 </div>
 <div id="toast" class="toast">VAULT!</div>
 <div id="stickZone" class="stick-zone" aria-label="Movement joystick"><div class="stick-ring"></div><div id="stick" class="stick"></div></div>
-<div class="hint"><span class="touch-hint">UP TO JUMP · DOWN TO SLIDE / DROP</span><span class="keyboard-hint">A BRAKE · D SPRINT · W JUMP / VAULT · S SLIDE / DROP · P PAUSE</span></div>
+<div class="touch-actions" aria-label="Jump and slide controls"><button class="touch-action" id="jump-touch" type="button" aria-label="Jump, vault, or wall jump">↑<small>JUMP</small></button><button class="touch-action" id="slide-touch" type="button" aria-label="Slide or drop down">↓<small>SLIDE</small></button></div>
+<div class="hint"><span class="touch-hint">LEFT STICK TO MOVE · ↑ JUMP · ↓ SLIDE / DROP</span><span class="keyboard-hint">A BRAKE · D SPRINT · W JUMP / VAULT · S SLIDE / DROP · P PAUSE</span></div>
 </main>
 <script src="../_shared/game-select.js"></script>
 <script src="audio.js"></script>

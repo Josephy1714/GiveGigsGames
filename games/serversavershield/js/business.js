@@ -203,6 +203,13 @@ function activateManagementZone() {
 function deactivateManagementZone() {
     managementZoneActive = false;
     gamePaused = false;
+    // The shield triggered this screen by entering the bottom zone. Move it
+    // out before resuming, otherwise the next update immediately opens it
+    // again (especially noticeable when playing with touch on mobile).
+    const resumeY = 480;
+    if (typeof player !== 'undefined') player.y = resumeY;
+    if (typeof inputY !== 'undefined') inputY = resumeY;
+    managementZoneEntryTimer = null;
     hideManagementOverlay();
 }
 

@@ -3,42 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#06050b">
   <title>The MADI AI Universe — Walkthrough</title>
   <style>
-    :root { color-scheme: dark; --accent: #60a5fa; }
+    :root { color-scheme: dark; --accent: #22d3ee; --violet: #a78bfa; --panel: #0d1b29; --line: #24364a; }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; background: #07111d; color: #e2e8f0; line-height: 1.65; padding: clamp(14px, 3vw, 24px); }
-    main { max-width: 820px; margin: 0 auto; }
-    h1 { font-size: clamp(24px, 4vw, 34px); margin: 0 0 14px; color: var(--accent); letter-spacing: -0.02em; }
-    h2 { font-size: 18px; margin: 0 0 10px; color: var(--accent); }
-    section { background: #0d1b29; border: 1px solid #24364a; border-radius: 14px; padding: 16px 20px; margin-bottom: 14px; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #07111d; color: #e2e8f0; line-height: 1.65; padding: clamp(14px, 3vw, 24px); }
+    main { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: clamp(24px, 4vw, 34px); margin: 0 0 6px; color: var(--accent); letter-spacing: -0.02em; }
+    .lede { color: #94a3b8; margin: 0 0 18px; }
+    h2 { font-size: 18px; margin: 0 0 10px; color: var(--violet); }
+    section { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin-bottom: 14px; }
     p { margin: 0 0 10px; color: #cbd5e1; }
     p:last-child { margin-bottom: 0; }
-    ul { padding-left: 20px; margin: 0; color: #cbd5e1; }
+    ul, ol { padding-left: 20px; margin: 0; color: #cbd5e1; }
     li + li { margin-top: 6px; }
     strong { color: #f8fafc; }
     code { background: #060e18; padding: 2px 6px; border-radius: 4px; color: #fde68a; font-size: 0.92em; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); color: #cbd5e1; vertical-align: top; }
+    th { color: #f8fafc; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; }
+    tr:last-child td { border-bottom: none; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 8px; }
     .card { background: #122437; border: 1px solid #2b4258; border-radius: 10px; padding: 12px 14px; font-size: 14px; color: #cbd5e1; }
     .card strong { display: block; margin-bottom: 4px; color: #f8fafc; }
+    a { color: var(--accent); }
   </style>
 </head>
 <body>
 <main>
   <h1>🌐 The MADI AI Universe — Walkthrough</h1>
+  <p class="lede">3D orbital recon defense + sector warp hub. Survive <strong>all 10 waves</strong> to secure the universe — bosses strike on waves <strong>5</strong> and <strong>10</strong>.</p>
+
   <section>
-    <h2>2 Modes: Orbital Defense & Explore Hub</h2>
-    <p>Switch between wave-based 3D defense and an interactive 3D world selector linking directly to 6 MADI AI games.</p><ul>
-      <li><strong>Orbital Defense:</strong> Protect 6 worlds (100% Integrity) from Red Glitches (-12% integrity) and Wave 2+ Purple Elites (-20%). Your orbiting probe damages drones on contact, and Golden Data Packets restore +10% integrity.</li>
-      <li><strong>Explore & Warp:</strong> Click any glowing Sector Island (or bottom dock link) to warp into <em>The Revenue Jungle</em>, <em>Temple of Lost Revenue</em>, <em>The Pipeline Mountain</em>, <em>The Speed Portal</em>, <em>The Revenue Dragon</em>, or <em>Treasure Hunters</em>.</li>
+    <h2>Two modes</h2>
+    <ul>
+      <li><strong>Orbital Defense</strong> (default): your cyan probe orbits the core globe. Zap Glitch Drones with clicks/taps, ram them with the probe, and keep core <strong>Integrity</strong> above 0%. Breaches cost integrity per enemy kind (drones −12, shielded elites −20, boss −30); at 0% the run ends.</li>
+      <li><strong>Explore &amp; Warp</strong>: press <strong>Explore &amp; Warp</strong> (menu, game-over screen, or dock) to browse the hub. Click any glowing sector island or bottom dock link to launch that sector game. Your defense run ends when you warp.</li>
     </ul>
   </section>
+
   <section>
-    <h2>Controls & Saves</h2>
+    <h2>Controls</h2>
+    <table>
+      <tr><th>Input</th><th>Action</th></tr>
+      <tr><td><code>Click / Tap</code></td><td>Zap a drone (shielded foes need an extra hit), collect Data Packets, select sectors</td></tr>
+      <tr><td><code>WASD / Arrows</code></td><td>Steer the probe's orbit (angle + radius)</td></tr>
+      <tr><td><code>Space</code></td><td><strong>EMP pulse</strong> — damages every drone within radius 3.4; 2.6s cooldown (1.3s in Overdrive)</td></tr>
+      <tr><td><code>Q</code></td><td><strong>Overdrive</strong> — 6s of double score and faster EMP</td></tr>
+      <tr><td><code>F</code></td><td>Deploy a <strong>decoy</strong> that lures divers away</td></tr>
+      <tr><td><code>C / R</code></td><td>Drop a <strong>mine</strong> (starts with 3, +1 per wave up to 5)</td></tr>
+      <tr><td><code>1–6</code></td><td>Claim a <strong>home sector</strong> before a run for its bonus (see sectors)</td></tr>
+      <tr><td><code>Enter</code></td><td>Start defense from the menu</td></tr>
+      <tr><td><code>P / Esc</code></td><td>Pause / resume</td></tr>
+      <tr><td><code>M</code></td><td>Toggle the adaptive music (the 🔇/🔊 speaker button in the corner mutes everything)</td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2>Scoring, combo &amp; packets</h2>
     <ul>
-      <li><strong>Mouse & Touch:</strong> Click/tap Glitch Drones to zap, collect Data Packets, or select Sector Islands in Explore mode.</li>
-      <li><strong>Keyboard:</strong> <code>WASD</code>/<code>Arrows</code> adjust probe orbit velocity &amp; radius; <code>Space</code> triggers <strong>EMP Pulse</strong> (2.6s cooldown, 3.4 radius); <code>P</code>/<code>Esc</code> pause; <code>F</code> fullscreen.</li>
-      <li><strong>Saves:</strong> High score saves to <code>localStorage</code> (<code>the-madi-ai-universe:best</code>).</li>
+      <li><strong>Kills</strong> pay per kind (mite 50 → boss 1500), multiplied by your <strong>combo</strong> (up to <strong>x8</strong>). Chain kills/pickups inside the 3.2s combo window to climb; taking a breach resets combo to x1.</li>
+      <li><strong>Data Packets</strong>: gold cells repair <strong>+10%</strong> integrity, repair caches <strong>+15%</strong>, surge cells cut ability cooldowns. Everything also scores, scaled by combo.</li>
+      <li><strong>Data quota</strong>: collect 2 packets in a wave for a <strong>+300</strong> bonus. Clearing a wave restores <strong>+15%</strong> integrity.</li>
+      <li><strong>Bosses</strong> pay <strong>+500</strong> and <strong>+10%</strong> integrity. Winning (clearing wave 10) banks <strong>+2000 + 10/surviving integrity %</strong>.</li>
+      <li><strong>Elite bounty</strong>: every elite beyond the first in a wave pays <strong>+100</strong> each when the wave settles.</li>
+      <li><strong>Best score</strong> persists in this browser (<code>the-madi-ai-universe:best</code>).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Home sectors &amp; warp targets</h2>
+    <p>Claim one before a run (click its island or press <code>1–6</code>). The music re-colors per wave to match the sector cycle.</p>
+    <div class="grid">
+      <div class="card"><strong>Revenue Jungle</strong>Packets score +50%</div>
+      <div class="card"><strong>Temple of Lost Revenue</strong>Combo window +1.5s</div>
+      <div class="card"><strong>Pipeline Mountain</strong>EMP radius +0.9</div>
+      <div class="card"><strong>Speed Portal</strong>Probe speed +35%</div>
+      <div class="card"><strong>Revenue Dragon</strong>Kills +25%, foes +10% speed</div>
+      <div class="card"><strong>Treasure Hunters</strong>Packets repair +5 integrity</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>HUD &amp; music panel</h2>
+    <ul>
+      <li><strong>Wave</strong> shows the kill quota (<code>4/8</code>) and flashes <strong>BOSS</strong> on waves 5/10. <strong>Score</strong> carries the combo pill. <strong>Integrity</strong> has a bar that turns gold, then pulses red under 35%. <strong>EMP</strong> shows READY or its live cooldown.</li>
+      <li>The <strong>🎵 Music</strong> panel toggles the generative score, trims volume, and reports the current sector track, pad state (<code>ambient / battle / explore / RED ALERT</code>), combo, and lifetime elite bounty.</li>
+      <li>All audio is synthesized live — no downloads. Music ducks when the tab hides and resumes on return.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Tips &amp; troubleshooting</h2>
+    <ul>
+      <li><strong>Splitters</strong> burst into mites — zap the mites fast before they scatter to the core.</li>
+      <li>Save EMP for clumps; Overdrive doubles score, so pop it before a boss burn.</li>
+      <li>On small screens the HUD wraps, the warp dock scrolls sideways, and buttons go full-width. Everything is tap-first: no hover needed.</li>
+      <li>If motion bothers you, enable <strong>Reduce motion</strong> in your OS — screen shake and shell animation switch off automatically.</li>
+      <li>No sound? Click once (browsers require a gesture for audio), check the speaker button and <code>M</code>, then your system volume.</li>
     </ul>
   </section>
 </main>

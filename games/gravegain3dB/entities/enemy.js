@@ -10,6 +10,8 @@
             this.angle = 0;
             this.type = typeData.type || 'skeleton';
             this.isBoss = !!typeData.isBoss;
+            this.kindId = typeData.kindId || '';
+            this.modelId = typeData.modelId || '';
 
             this.maxHp = typeData.hp * difficultyScale * (typeData.hpMultiplier || 1);
             this.hp = this.maxHp;
@@ -22,6 +24,7 @@
             this.speed = typeData.speed;
             this.elite = !!typeData.elite;
             this.yElevation = typeData.elevation || 0;
+            this.gy = 0; // Terrace ground offset (3dA pattern; refreshed on move).
             this.isLookout = !!typeData.isLookout;
             this.grounded = true;
             this.arenaPursuer = !!typeData.arenaPursuer;
@@ -46,6 +49,9 @@
             this.attackTimer = 0;
             this.attackWindupTimer = 0;
             this.pendingAttack = null;
+            this.strikeTimer = 0;
+            this.spawnT = 0;
+            this.emberTimer = Math.random() * 0.4;
             this.attackInterval = typeData.attackInterval || 1.0;
             this.burnTimer = 0;
             this.burnFxTimer = 0;
@@ -72,31 +78,14 @@
         buildModel(typeData) {
             const catalog = Array.isArray(window.GGG_MODEL_CATALOG) ? window.GGG_MODEL_CATALOG : [];
             if (catalog.length) {
-                const nameLower = String(this.name || '').toLowerCase();
-                let modelId = 'gg-enemy-goblin-skeleton';
-                if (this.isBoss) {
-                    if (nameLower.includes('lucifer') || nameLower.includes('hades')) modelId = 'gg-enemy-lucifer-hades';
-                    else if (nameLower.includes('titan')) modelId = 'gg-enemy-necro-titan';
-                    else modelId = 'gg-enemy-bone-goliath';
-                } else if (this.type === 'skull' || nameLower.includes('skull')) {
-                    modelId = 'gg-enemy-flaming-skull';
-                } else if (this.type === 'mage' || nameLower.includes('necro') || nameLower.includes('elven')) {
-                    modelId = 'gg-enemy-elven-necromancer';
-                } else if (nameLower.includes('dwarf') || nameLower.includes('thane') || nameLower.includes('armored')) {
-                    modelId = 'gg-enemy-dwarven-thane';
-                } else if (nameLower.includes('orc') || nameLower.includes('berserk')) {
-                    modelId = 'gg-enemy-orc-berserker';
-                } else if (nameLower.includes('golem') || nameLower.includes('chem')) {
-                    modelId = 'gg-enemy-chem-golem';
-                } else if (nameLower.includes('spider')) {
-                    modelId = 'gg-enemy-tomb-spider';
-                }
+                const modelId = EnemyEntity.resolveModelId(typeData, this);
                 const entry = catalog.find(m => m && m.id === modelId && typeof m.build === 'function');
                 if (entry) {
                     try {
                         const sharedMesh = entry.build(THREE);
                         if (sharedMesh) {
                             this.sharedModel = sharedMesh;
+                            this.modelId = modelId;
                             sharedMesh.scale.setScalar(14);
                             this.group3d.add(sharedMesh);
                             return;
@@ -131,6 +120,13 @@
                 const jaw = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 6), boneMat);
                 jaw.position.set(0, -5, 1);
                 this.skull.add(jaw);
+                // Visual-only dressing: fangs + brow spikes on the skull rig.
+                [-1.8, 1.8].forEach(px => {
+                    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.2, 5), boneMat);
+                    fang.position.set(px, -2.4, 3.2);
+                    fang.rotation.x = Math.PI;
+                    this.skull.add(fang);
+                });
 
                 const le = new THREE.Mesh(new THREE.SphereGeometry(1.0, 6, 6), eyeMat);
                 le.position.set(-2, 1, 4.2);
@@ -194,6 +190,24 @@
                 const re = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 6), eyeMat);
                 re.position.set(1.8, 1, 3.1);
                 this.skull.add(re);
+                // Visual-only dressing: brow ridge, teeth + eye-glow sprite.
+                const brow = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.1, 1.2), boneMat);
+                brow.position.set(0, 2.2, 2.8);
+                this.skull.add(brow);
+                [-1.2, 0, 1.2].forEach(px => {
+                    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.4, 0.6), boneMat);
+                    tooth.position.set(px, -3.2, 2.9);
+                    this.skull.add(tooth);
+                });
+                try {
+                    if (ProceduralTextures && ProceduralTextures.createGlowSprite) {
+                        const css = '#' + Number(eyeColor).toString(16).padStart(6, '0');
+                        const eyeGlow = ProceduralTextures.createGlowSprite(css);
+                        eyeGlow.position.set(0, 1, 4.6);
+                        eyeGlow.scale.set(7, 7, 1);
+                        this.skull.add(eyeGlow);
+                    }
+                } catch (_) {}
 
                 // Place the pivots at the hips and shoulders.
                 const limb = (parent, x, y, width, length) => {
@@ -210,6 +224,22 @@
                 this.leftArm = limb(this.torso, -6, 8.5, 2, 11);
                 this.rightArm = limb(this.torso, 6, 8.5, 2, 11);
 
+                // Visual-only dressing: rib slats, belt + claw tips (no hitbox change).
+                [-3.4, -1.1, 1.1, 3.4].forEach(py => {
+                    const rib = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.9, 5.4), boneMat);
+                    rib.position.set(0, py - 2, 0);
+                    this.torso.add(rib);
+                });
+                const belt = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.6, 5.6), trimMat);
+                belt.position.set(0, -6.4, 0);
+                this.torso.add(belt);
+                [this.leftArm, this.rightArm].forEach(arm => {
+                    if (!arm) return;
+                    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.6, 5), trimMat);
+                    claw.position.set(0, -12.2, 0);
+                    claw.rotation.x = Math.PI;
+                    arm.add(claw);
+                });
                 // Variant headgear / accessories (THREE r128 primitives only)
                 this.applyVariantHeadgear(typeData, style, trimMat, eyeMat);
                 if (this.armorMax > 0) {
@@ -433,6 +463,16 @@
 
             // Attack cooldown
             if (this.attackTimer > 0) this.attackTimer -= dt;
+            if (this.strikeTimer > 0) this.strikeTimer = Math.max(0, this.strikeTimer - dt);
+            this.spawnT = Math.min(1, (this.spawnT || 0) + dt * 2.8);
+            // Bosses drip embers so big fights read as dangerous at a glance.
+            if (this.isBoss && game.vfx && game.vfx.spawnSparks) {
+                this.emberTimer -= dt;
+                if (this.emberTimer <= 0) {
+                    this.emberTimer = 0.33 + Math.random() * 0.2;
+                    game.vfx.spawnSparks(this.x + (Math.random() - 0.5) * 24, this.y + (Math.random() - 0.5) * 24, this.enraged ? 0xff3020 : 0xff9a3c, 3, this.yElevation + 26);
+                }
+            }
 
             let walkDistance = 0;
 
@@ -463,6 +503,7 @@
                 if (this.attackWindupTimer <= 0) {
                     const attack = this.pendingAttack;
                     this.pendingAttack = null;
+                    this.strikeTimer = 0.22;
                     if (this.eyeMaterial) this.eyeMaterial.color.setHex(this.eyeBaseColor);
                     if (attack === 'charge') {
                         // The Berserker commits to a straight, collision-aware
@@ -615,7 +656,26 @@
                 }
             }
 
-            this.group3d.position.set(this.x, this.yElevation, this.y);
+            // Render at the higher of the arena platform height and the
+            // terrace ground offset so enemies stand on raised room floors.
+            // Composite body language: spawn rise-and-pop, windup crouch,
+            // strike lunge with squash-and-stretch, elite breathing.
+            const windupK = this.attackWindupTimer > 0
+                ? Math.max(0, Math.min(1, 1 - this.attackWindupTimer / 0.45)) : 0;
+            const strikeK = this.strikeTimer > 0
+                ? Math.sin((1 - this.strikeTimer / 0.22) * Math.PI) : 0;
+            const spawnK = this.spawnT >= 1 ? 1 : (this.spawnT <= 0 ? 0 : 1 + 2.2 * Math.pow(this.spawnT - 1, 3) + 1.2 * Math.pow(this.spawnT - 1, 2));
+            const breathe = (this.elite || this.isBoss) ? Math.sin((this.animTime || 0) * 3.1) * 0.02 : 0;
+            const squishY = Math.max(0.6, (spawnK <= 0 ? 0.6 : spawnK) * (1 - windupK * 0.1 + strikeK * 0.14) + breathe);
+            const squishXZ = Math.max(0.6, (spawnK <= 0 ? 0.6 : (2 - spawnK) * 0.5 + 0.5) * (1 + windupK * 0.07 - strikeK * 0.05) + breathe);
+            this.group3d.scale.set(this.scale * squishXZ, this.scale * squishY, this.scale * squishXZ);
+            const lunge = strikeK * (this.isBoss ? 20 : 13);
+            const riseY = (1 - Math.min(1, this.spawnT || 0)) * -26;
+            this.group3d.position.set(
+                this.x + Math.cos(this.angle) * lunge,
+                Math.max(this.yElevation, this.gy || 0) + riseY,
+                this.y + Math.sin(this.angle) * lunge
+            );
             this.group3d.rotation.y = -this.angle + Math.PI / 2;
         }
 
@@ -637,26 +697,61 @@
     }
 
     class LootItem {
-        constructor(x, y, type = 'gold', value = 15, weaponData = null) {
+        constructor(x, y, type = 'gold', value = 15, weaponData = null, foodData = null) {
             const ProceduralTextures = window.GraveGainProceduralTextures;
             this.x = x;
             this.y = y;
             this.type = type;
             this.value = value;
             this.weaponData = weaponData ? { ...weaponData } : null;
+            this.foodData = foodData ? { ...foodData } : null;
             this.elevation = 0;
+            this.gy = 0; // Terrace ground offset (3dA pattern; refreshed below).
             this.pickupDelay = 0;
             this.radius = 12;
             this.pulse = Math.random() * Math.PI;
 
             this.group3d = new THREE.Group();
-            const emoji = type === 'gold' ? '🪙' : (type === 'potion' ? '🧪' : (type === 'ammo' ? '📦' : (type === 'grenade' ? '💣' : (type === 'weapon' ? '🔫' : '📜'))));
+            const emoji = type === 'food' && this.foodData?.emoji ? this.foodData.emoji :
+                type === 'gold' ? '🪙' : (type === 'potion' ? '🧪' : (type === 'ammo' ? '📦' : (type === 'grenade' ? '💣' : (type === 'weapon' ? '🔫' : '📜'))));
             this.sprite = ProceduralTextures.createEmojiSprite(emoji, 64);
+            if (type === 'weapon' && this.weaponData) this.sprite.visible = false;
             if (type === 'weapon' && this.weaponData?.rarityColor) {
                 this.sprite.material.color.setHex(this.weaponData.rarityColor);
             }
             this.sprite.position.y = 8;
             this.group3d.add(this.sprite);
+            const pickupRing = window.LevelDecor?.pickupRing(this.type);
+            if (pickupRing) this.group3d.add(pickupRing);
+            this.weaponModel = null;
+            if (type === 'weapon' && this.weaponData && window.GraveGainWeaponFactory) {
+                try {
+                    const model = window.GraveGainWeaponFactory.buildWeapon('warrior', this.weaponData.id, this.weaponData);
+                    if (model) {
+                        // The factory also builds first-person hands and muzzle FX; ground loot is just the gun.
+                        [model.supportHand, model.muzzleFlash, model.muzzleLight].forEach(part => {
+                            if (part?.parent) part.parent.remove(part);
+                        });
+                        model.scale.setScalar(0.72);
+                        model.rotation.y = Math.random() * Math.PI * 2;
+                        model.position.x = -2.25;
+                        model.updateMatrixWorld(true);
+                        const bounds = new THREE.Box3().setFromObject(model);
+                        model.position.x -= (bounds.min.x + bounds.max.x) * 0.5;
+                        model.position.y -= bounds.min.y;
+                        model.userData.baseY = model.position.y;
+                        model.traverse(part => {
+                            if (part.isMesh) {
+                                part.castShadow = true;
+                                part.receiveShadow = true;
+                            }
+                        });
+                        this.weaponModel = model;
+                        this.group3d.add(model);
+                    }
+                } catch (_) { /* Keep loot safe if an optional model cannot be built. */ }
+            }
+            if (type === 'weapon' && this.weaponData && !this.weaponModel) this.sprite.visible = true;
             this.rarityBeam = null;
             this.rarityRing = null;
             this.rarityLevel = 0;
@@ -687,9 +782,26 @@
             this.group3d.position.set(x, 0, y);
         }
 
+        get pickupHeight() {
+            const floor = window.GraveGainPhysicsController?.groundHeightAt(window.GraveGainGame?.dungeon, this.x, this.y) ?? this.gy;
+            return Math.max(this.elevation || 0, floor || 0);
+        }
+
         update(dt, player, range) {
+            // Terrace ground offset (3dA loot pattern): loot never moves via
+            // physics, so refresh the offset directly from the dungeon floor.
+            try {
+                const tilemap = window.GraveGainGame && window.GraveGainGame.dungeon;
+                const PC = window.GraveGainPhysicsController;
+                if (tilemap && PC && PC.groundHeightAt) this.gy = PC.groundHeightAt(tilemap, this.x, this.y);
+            } catch (_) { /* flat fallback */ }
             this.pulse += 5 * dt;
-            this.sprite.position.y = 8 + Math.sin(this.pulse) * 3;
+            if (this.weaponModel) {
+                this.weaponModel.position.y = this.weaponModel.userData.baseY + Math.sin(this.pulse) * 0.65;
+                this.weaponModel.rotation.y += dt * 0.18;
+            } else {
+                this.sprite.position.y = 8 + Math.sin(this.pulse) * 3;
+            }
             if (this.rarityBeam) {
                 const pulse = (Math.sin(this.pulse * (1.05 + this.rarityLevel * 0.2) + this.rarityLevel * 0.45) + 1) * 0.5;
                 this.rarityBeam.material.opacity = 0.05 + pulse * (0.12 + this.rarityLevel * 0.045);
@@ -697,15 +809,20 @@
             }
             if (this.rarityRing) this.rarityRing.rotation.y = this.pulse * (0.2 + this.rarityLevel * 0.08);
             this.pickupDelay = Math.max(0, this.pickupDelay - dt);
-            if (this.pickupDelay > 0 || this.elevation > 0 || Math.abs(player.yElevation - this.elevation) > 14) return;
+            // Ground loot rests on the terrace floor; arena drops keep their
+            // drop height. Either way the loot rides the higher of the two.
+            const baseY = this.pickupHeight;
+            this.group3d.position.y = baseY;
+            if (this.pickupDelay > 0 || this.elevation > (this.gy || 0) + 1 || Math.abs(player.yElevation - baseY) > 14) return;
 
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
-            if (dist < range) {
+            if (dist < range && window.GraveGainGame?.hasBlastLineOfSight(
+                player.x, player.y, this.x, this.y, player.yElevation + 8, baseY + 8)) {
                 const angle = Math.atan2(player.y - this.y, player.x - this.x);
-                const pullSpeed = 340 * dt;
+                const pullSpeed = Math.min(dist, 340 * dt);
                 this.x += Math.cos(angle) * pullSpeed;
                 this.y += Math.sin(angle) * pullSpeed;
-                this.group3d.position.set(this.x, 0, this.y);
+                this.group3d.position.set(this.x, this.pickupHeight, this.y);
             }
         }
 
@@ -740,11 +857,101 @@
         skull:      { eye: 0xff7722, aura: 0xff7722, blood: 0xff7722 }
     };
 
+    // GraveGain 3dE enemyKinds → shared catalog model ids (iconic + MoonRock).
+    EnemyEntity.KIND_MODELS = {
+        'goblin-skeleton': 'gg-enemy-goblin-skeleton',
+        'flaming-skull': 'gg-enemy-flaming-skull',
+        'elven-necromancer': 'gg-enemy-elven-necromancer',
+        'dwarven-thane': 'gg-enemy-dwarven-thane',
+        'orc-berserker': 'gg-enemy-orc-berserker',
+        'mire-beast': 'gg-enemy-chem-golem',
+        'tomb-spider': 'gg-enemy-tomb-spider',
+        'bone-goliath': 'gg-enemy-bone-goliath',
+        'necro-titan': 'gg-enemy-necro-titan',
+        'void-overlord': 'gg-enemy-lucifer-hades',
+        'ash-boar': 'gg-enemy-ash-boar',
+        'grave-wolf': 'gg-enemy-grave-wolf',
+        'moon-stag': 'gg-enemy-moon-stag',
+        'highland-ram': 'gg-enemy-highland-ram',
+        'waste-hyena': 'gg-enemy-waste-hyena',
+        'spore-bat': 'gg-enemy-spore-bat',
+        'crystal-moth': 'gg-enemy-crystal-moth',
+        'ash-raven': 'gg-enemy-ash-raven',
+        'briar-sprite': 'gg-enemy-briar-sprite',
+        'mire-toad': 'gg-enemy-mire-toad',
+        'iron-beetle': 'gg-enemy-iron-beetle',
+        'grotto-crab': 'gg-enemy-grotto-crab',
+        'foxglove-serpent': 'gg-enemy-foxglove-serpent',
+        'root-wurm': 'gg-enemy-root-wurm',
+        'ember-drake': 'gg-enemy-ember-drake',
+        'scrap-scavenger': 'gg-enemy-scrap-scavenger',
+        'orc-skirmisher': 'gg-enemy-orc-skirmisher',
+        'orc-raider': 'gg-enemy-orc-skirmisher',
+        'elf-scout': 'gg-enemy-elf-ranger',
+        'elf-ranger': 'gg-enemy-elf-ranger',
+        'dwarf-outcast': 'gg-enemy-dwarf-prospector',
+        'dwarf-prospector': 'gg-enemy-dwarf-prospector',
+        'void-shade': 'gg-enemy-void-shade'
+    };
+
+    // Ordered name → model fallbacks when kindId/modelId are absent.
+    EnemyEntity.MODEL_MATCH = [
+        [/lucifer|hades|void overlord/, 'gg-enemy-lucifer-hades'],
+        [/necro[\s-]*array titan|necro-titan|\btitan\b/, 'gg-enemy-necro-titan'],
+        [/bone goliath|goliath|warlord/, 'gg-enemy-bone-goliath'],
+        [/tomb spider|spider/, 'gg-enemy-tomb-spider'],
+        [/chem|golem|mire beast/, 'gg-enemy-chem-golem'],
+        [/elven necromancer|necromancer/, 'gg-enemy-elven-necromancer'],
+        [/dwarven (high )?thane|\bthane\b/, 'gg-enemy-dwarven-thane'],
+        [/orc berserker|berserker/, 'gg-enemy-orc-berserker'],
+        [/orc (skirmisher|raider)/, 'gg-enemy-orc-skirmisher'],
+        [/elf (scout|ranger)/, 'gg-enemy-elf-ranger'],
+        [/dwarf (outcast|prospector)/, 'gg-enemy-dwarf-prospector'],
+        [/scrap scavenger/, 'gg-enemy-scrap-scavenger'],
+        [/ash boar/, 'gg-enemy-ash-boar'],
+        [/grave wolf/, 'gg-enemy-grave-wolf'],
+        [/moon stag/, 'gg-enemy-moon-stag'],
+        [/highland ram/, 'gg-enemy-highland-ram'],
+        [/waste hyena/, 'gg-enemy-waste-hyena'],
+        [/spore bat/, 'gg-enemy-spore-bat'],
+        [/crystal moth/, 'gg-enemy-crystal-moth'],
+        [/ash raven/, 'gg-enemy-ash-raven'],
+        [/briar sprite/, 'gg-enemy-briar-sprite'],
+        [/mire toad/, 'gg-enemy-mire-toad'],
+        [/iron beetle/, 'gg-enemy-iron-beetle'],
+        [/grotto crab/, 'gg-enemy-grotto-crab'],
+        [/foxglove serpent/, 'gg-enemy-foxglove-serpent'],
+        [/root wurm/, 'gg-enemy-root-wurm'],
+        [/ember drake/, 'gg-enemy-ember-drake'],
+        [/void shade/, 'gg-enemy-void-shade'],
+        [/flaming skull|skull|wisp/, 'gg-enemy-flaming-skull'],
+        [/goblin/, 'gg-enemy-goblin-skeleton']
+    ];
+
+    EnemyEntity.resolveModelId = function (typeData, entity) {
+        var explicit = (typeData && typeData.modelId) || (entity && entity.modelId) || '';
+        if (explicit) return explicit;
+        var kindId = (typeData && typeData.kindId) || (entity && entity.kindId) || '';
+        if (kindId && EnemyEntity.KIND_MODELS[kindId]) return EnemyEntity.KIND_MODELS[kindId];
+        var nameLower = String((typeData && typeData.name) || (entity && entity.name) || '').toLowerCase();
+        if (entity && entity.isBoss) {
+            if (/lucifer|hades|void overlord/.test(nameLower)) return 'gg-enemy-lucifer-hades';
+            if (/titan/.test(nameLower)) return 'gg-enemy-necro-titan';
+            return 'gg-enemy-bone-goliath';
+        }
+        for (var i = 0; i < EnemyEntity.MODEL_MATCH.length; i++) {
+            if (EnemyEntity.MODEL_MATCH[i][0].test(nameLower)) return EnemyEntity.MODEL_MATCH[i][1];
+        }
+        if (entity && entity.type === 'mage') return 'gg-enemy-elven-necromancer';
+        if (entity && entity.type === 'skull') return 'gg-enemy-flaming-skull';
+        return 'gg-enemy-goblin-skeleton';
+    };
+
     // Ordered: first regex hit wins (Lucifer before generic mage, etc.)
     EnemyEntity.VARIANT_MATCH = [
-        [/lucifer|hades|consciousness overlord/, 'lucifer'],
+        [/lucifer|hades|consciousness overlord|void overlord/, 'lucifer'],
         [/necro[\s-]*array titan|necro-titan|\btitan\b/, 'titan'],
-        [/chem|golem/, 'golem'],
+        [/chem|golem|mire beast/, 'golem'],
         [/drone/, 'drone'],
         [/berserker/, 'berserker'],
         [/thane/, 'thane'],
@@ -806,49 +1013,109 @@
 
     // Per-theme trash-mob pools. Names route through matchVariant so mobs
     // reuse the boss visual language; elite:true adds x1.35 scale + gold eyes.
+    // Includes the full GraveGain 3dE roster (iconic + MoonRock living foes).
     EnemyEntity.THEME_MOBS = {
         metallic_ship: [
             { name: 'Rusted Hull Husk', hp: 30, dmg: 10, speed: 110, scale: 0.9, type: 'skeleton' },
-            { name: 'Sparking Wire Skull', hp: 18, dmg: 26, speed: 160, scale: 0.9, type: 'skull' },
-            { name: 'Shipboard Occultist', hp: 48, dmg: 20, speed: 70, scale: 1.0, type: 'mage' }
+            { name: 'Sparking Wire Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 26, speed: 160, scale: 0.9, type: 'skull' },
+            { name: 'Shipboard Occultist', hp: 48, dmg: 20, speed: 70, scale: 1.0, type: 'mage' },
+            { name: 'Scrap Scavenger', kindId: 'scrap-scavenger', modelId: 'gg-enemy-scrap-scavenger', hp: 42, dmg: 14, speed: 118, scale: 1.0, type: 'skeleton' },
+            { name: 'Iron Beetle', kindId: 'iron-beetle', modelId: 'gg-enemy-iron-beetle', hp: 58, dmg: 13, speed: 95, scale: 0.95, type: 'skeleton', armored: true },
+            { name: 'Grotto Crab', kindId: 'grotto-crab', modelId: 'gg-enemy-grotto-crab', hp: 50, dmg: 12, speed: 100, scale: 0.95, type: 'skeleton', armored: true },
+            { name: 'Spore Bat', kindId: 'spore-bat', modelId: 'gg-enemy-spore-bat', hp: 22, dmg: 16, speed: 150, scale: 0.85, type: 'skeleton' },
+            { name: 'Ash Raven', kindId: 'ash-raven', modelId: 'gg-enemy-ash-raven', hp: 20, dmg: 18, speed: 158, scale: 0.85, type: 'skeleton' }
         ],
         elven_grove: [
             { name: 'Elven Husk', hp: 28, dmg: 10, speed: 135, scale: 0.9, type: 'skeleton' },
-            { name: 'Grove Wisp Skull', hp: 18, dmg: 24, speed: 165, scale: 0.9, type: 'skull' },
-            { name: 'Elven Necromancer', hp: 60, dmg: 22, speed: 70, scale: 1.1, type: 'mage', elite: true }
+            { name: 'Grove Wisp Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 24, speed: 165, scale: 0.9, type: 'skull' },
+            { name: 'Elven Necromancer', kindId: 'elven-necromancer', modelId: 'gg-enemy-elven-necromancer', hp: 60, dmg: 22, speed: 70, scale: 1.1, type: 'mage', elite: true },
+            { name: 'Moon Stag', kindId: 'moon-stag', modelId: 'gg-enemy-moon-stag', hp: 48, dmg: 12, speed: 128, scale: 1.05, type: 'skeleton' },
+            { name: 'Foxglove Serpent', kindId: 'foxglove-serpent', modelId: 'gg-enemy-foxglove-serpent', hp: 44, dmg: 14, speed: 112, scale: 1.0, type: 'skeleton' },
+            { name: 'Briar Sprite', kindId: 'briar-sprite', modelId: 'gg-enemy-briar-sprite', hp: 26, dmg: 15, speed: 145, scale: 0.8, type: 'skeleton' },
+            { name: 'Elf Scout', kindId: 'elf-scout', modelId: 'gg-enemy-elf-ranger', hp: 40, dmg: 13, speed: 132, scale: 0.95, type: 'skeleton' },
+            { name: 'Elf Ranger', kindId: 'elf-ranger', modelId: 'gg-enemy-elf-ranger', hp: 55, dmg: 16, speed: 125, scale: 1.05, type: 'skeleton' },
+            { name: 'Crystal Moth', kindId: 'crystal-moth', modelId: 'gg-enemy-crystal-moth', hp: 18, dmg: 14, speed: 160, scale: 0.8, type: 'skeleton' },
+            { name: 'Tomb Spider', kindId: 'tomb-spider', modelId: 'gg-enemy-tomb-spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'skeleton' }
         ],
         dwarven_vault: [
             { name: 'Dwarven Husk', hp: 70, dmg: 14, speed: 85, scale: 1.1, type: 'skeleton', armored: true },
-            { name: 'Forge Skull', hp: 20, dmg: 26, speed: 155, scale: 1.0, type: 'skull' },
-            { name: 'Dwarven High Thane', hp: 120, dmg: 24, speed: 70, scale: 1.3, type: 'skeleton', armored: true, elite: true }
+            { name: 'Forge Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 20, dmg: 26, speed: 155, scale: 1.0, type: 'skull' },
+            { name: 'Dwarven High Thane', kindId: 'dwarven-thane', modelId: 'gg-enemy-dwarven-thane', hp: 120, dmg: 24, speed: 70, scale: 1.3, type: 'skeleton', armored: true, elite: true },
+            { name: 'Highland Ram', kindId: 'highland-ram', modelId: 'gg-enemy-highland-ram', hp: 62, dmg: 15, speed: 108, scale: 1.1, type: 'skeleton' },
+            { name: 'Dwarf Outcast', kindId: 'dwarf-outcast', modelId: 'gg-enemy-dwarf-prospector', hp: 68, dmg: 15, speed: 90, scale: 1.05, type: 'skeleton', armored: true },
+            { name: 'Dwarf Prospector', kindId: 'dwarf-prospector', modelId: 'gg-enemy-dwarf-prospector', hp: 78, dmg: 17, speed: 88, scale: 1.1, type: 'skeleton', armored: true },
+            { name: 'Iron Beetle', kindId: 'iron-beetle', modelId: 'gg-enemy-iron-beetle', hp: 58, dmg: 13, speed: 95, scale: 0.95, type: 'skeleton', armored: true },
+            { name: 'Root Wurm', kindId: 'root-wurm', modelId: 'gg-enemy-root-wurm', hp: 72, dmg: 16, speed: 85, scale: 1.1, type: 'skeleton' }
         ],
         orc_wastes: [
-            { name: 'Goblin Skeleton', hp: 25, dmg: 9, speed: 140, scale: 0.8, type: 'skeleton' },
-            { name: 'Crimson Skull', hp: 18, dmg: 28, speed: 160, scale: 1.0, type: 'skull' },
-            { name: 'Orc Berserker', hp: 110, dmg: 24, speed: 115, scale: 1.4, type: 'skeleton', elite: true }
+            { name: 'Goblin Skeleton', kindId: 'goblin-skeleton', modelId: 'gg-enemy-goblin-skeleton', hp: 25, dmg: 9, speed: 140, scale: 0.8, type: 'skeleton' },
+            { name: 'Crimson Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 28, speed: 160, scale: 1.0, type: 'skull' },
+            { name: 'Orc Berserker', kindId: 'orc-berserker', modelId: 'gg-enemy-orc-berserker', hp: 110, dmg: 24, speed: 115, scale: 1.4, type: 'skeleton', elite: true },
+            { name: 'Ash Boar', kindId: 'ash-boar', modelId: 'gg-enemy-ash-boar', hp: 55, dmg: 13, speed: 112, scale: 1.05, type: 'skeleton' },
+            { name: 'Waste Hyena', kindId: 'waste-hyena', modelId: 'gg-enemy-waste-hyena', hp: 42, dmg: 14, speed: 138, scale: 0.95, type: 'skeleton' },
+            { name: 'Grave Wolf', kindId: 'grave-wolf', modelId: 'gg-enemy-grave-wolf', hp: 48, dmg: 14, speed: 142, scale: 1.0, type: 'skeleton' },
+            { name: 'Orc Skirmisher', kindId: 'orc-skirmisher', modelId: 'gg-enemy-orc-skirmisher', hp: 52, dmg: 15, speed: 125, scale: 1.05, type: 'skeleton' },
+            { name: 'Orc Raider', kindId: 'orc-raider', modelId: 'gg-enemy-orc-skirmisher', hp: 64, dmg: 17, speed: 120, scale: 1.1, type: 'skeleton' },
+            { name: 'Ember Drake Whelp', kindId: 'ember-drake', modelId: 'gg-enemy-ember-drake', hp: 80, dmg: 20, speed: 105, scale: 1.15, type: 'skeleton', elite: true }
         ],
         toxic_catacombs: [
             { name: 'Chem Husk', hp: 40, dmg: 12, speed: 100, scale: 1.0, type: 'skeleton' },
-            { name: 'Toxic Skull', hp: 18, dmg: 26, speed: 155, scale: 0.9, type: 'skull' },
-            { name: 'Chem-Golem', hp: 140, dmg: 26, speed: 60, scale: 1.6, type: 'skeleton', elite: true }
+            { name: 'Toxic Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 18, dmg: 26, speed: 155, scale: 0.9, type: 'skull' },
+            { name: 'Chem-Golem', kindId: 'mire-beast', modelId: 'gg-enemy-chem-golem', hp: 140, dmg: 26, speed: 60, scale: 1.6, type: 'skeleton', elite: true },
+            { name: 'Mire Toad', kindId: 'mire-toad', modelId: 'gg-enemy-mire-toad', hp: 50, dmg: 13, speed: 95, scale: 1.0, type: 'skeleton' },
+            { name: 'Mire Beast', kindId: 'mire-beast', modelId: 'gg-enemy-chem-golem', hp: 95, dmg: 20, speed: 70, scale: 1.35, type: 'skeleton', elite: true },
+            { name: 'Root Wurm', kindId: 'root-wurm', modelId: 'gg-enemy-root-wurm', hp: 72, dmg: 16, speed: 85, scale: 1.1, type: 'skeleton' },
+            { name: 'Tomb Spider', kindId: 'tomb-spider', modelId: 'gg-enemy-tomb-spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'skeleton' },
+            { name: 'Briar Sprite', kindId: 'briar-sprite', modelId: 'gg-enemy-briar-sprite', hp: 26, dmg: 15, speed: 145, scale: 0.8, type: 'skeleton' }
         ],
         stone_crypt: [
-            { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' },
-            { name: 'Flying Fire Skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' },
+            { name: 'Goblin Skeleton', kindId: 'goblin-skeleton', modelId: 'gg-enemy-goblin-skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' },
+            { name: 'Flying Fire Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 16, dmg: 28, speed: 155, scale: 0.9, type: 'skull' },
             { name: 'Armored Skeleton', hp: 65, dmg: 14, speed: 85, scale: 1.1, type: 'skeleton', armored: true },
-            { name: 'Skeleton Necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' },
-            { name: 'Reanimated Patriarch Clint', hp: 130, dmg: 24, speed: 90, scale: 1.2, type: 'skeleton', elite: true }
+            { name: 'Skeleton Necromancer', kindId: 'elven-necromancer', modelId: 'gg-enemy-elven-necromancer', hp: 45, dmg: 18, speed: 70, scale: 1.0, type: 'mage' },
+            { name: 'Reanimated Patriarch Clint', hp: 130, dmg: 24, speed: 90, scale: 1.2, type: 'skeleton', elite: true },
+            { name: 'Tomb Spider', kindId: 'tomb-spider', modelId: 'gg-enemy-tomb-spider', hp: 36, dmg: 12, speed: 130, scale: 0.9, type: 'skeleton' },
+            { name: 'Void Shade', kindId: 'void-shade', modelId: 'gg-enemy-void-shade', hp: 40, dmg: 18, speed: 120, scale: 0.95, type: 'mage' },
+            { name: 'Bone Goliath', kindId: 'bone-goliath', modelId: 'gg-enemy-bone-goliath', hp: 160, dmg: 28, speed: 75, scale: 1.7, type: 'skeleton', elite: true }
         ],
         citadel_darkness: [
             { name: 'Citadel Husk', hp: 60, dmg: 16, speed: 110, scale: 1.1, type: 'skeleton', armored: true },
-            { name: 'Void Skull', hp: 24, dmg: 30, speed: 165, scale: 1.0, type: 'skull' },
-            { name: 'Necro-Array Titan', hp: 180, dmg: 30, speed: 70, scale: 1.6, type: 'mage', elite: true }
+            { name: 'Void Skull', kindId: 'flaming-skull', modelId: 'gg-enemy-flaming-skull', hp: 24, dmg: 30, speed: 165, scale: 1.0, type: 'skull' },
+            { name: 'Necro-Array Titan', kindId: 'necro-titan', modelId: 'gg-enemy-necro-titan', hp: 180, dmg: 30, speed: 70, scale: 1.6, type: 'mage', elite: true },
+            { name: 'Void Shade', kindId: 'void-shade', modelId: 'gg-enemy-void-shade', hp: 40, dmg: 18, speed: 120, scale: 0.95, type: 'mage' },
+            { name: 'Void Overlord', kindId: 'void-overlord', modelId: 'gg-enemy-lucifer-hades', hp: 200, dmg: 32, speed: 85, scale: 1.8, type: 'mage', elite: true },
+            { name: 'Crystal Moth', kindId: 'crystal-moth', modelId: 'gg-enemy-crystal-moth', hp: 18, dmg: 14, speed: 160, scale: 0.8, type: 'skeleton' },
+            { name: 'Spore Bat', kindId: 'spore-bat', modelId: 'gg-enemy-spore-bat', hp: 22, dmg: 16, speed: 150, scale: 0.85, type: 'skeleton' }
         ]
     };
 
     EnemyEntity.mobsForTheme = function (theme) {
         return EnemyEntity.THEME_MOBS[theme] || EnemyEntity.THEME_MOBS.stone_crypt;
     };
+
+    // Full 3dE roster as 3dB spawn specs (unique kindId).
+    EnemyEntity.GG3DE_ROSTER = (function () {
+        var seen = {};
+        var list = [];
+        Object.keys(EnemyEntity.THEME_MOBS).forEach(function (theme) {
+            EnemyEntity.THEME_MOBS[theme].forEach(function (mob) {
+                if (!mob || !mob.kindId || seen[mob.kindId]) return;
+                seen[mob.kindId] = true;
+                list.push(mob);
+            });
+        });
+        Object.keys(EnemyEntity.KIND_MODELS).forEach(function (kindId) {
+            if (seen[kindId]) return;
+            seen[kindId] = true;
+            list.push({
+                name: kindId.replace(/-/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); }),
+                kindId: kindId,
+                modelId: EnemyEntity.KIND_MODELS[kindId],
+                hp: 40, dmg: 12, speed: 110, scale: 1.0, type: 'skeleton'
+            });
+        });
+        return list;
+    })();
 
     window.GraveGainEnemyEntity = EnemyEntity;
     window.GraveGainLootItem = LootItem;

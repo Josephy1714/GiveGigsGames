@@ -322,6 +322,8 @@ const FRIDGE_SAVE_KEY = 'fridge-sim-save';
 
 let inventory = {};
 
+let inventoryLots = {};
+
 let countries = {};
 
 let currentShop = 'grocery';
@@ -335,6 +337,30 @@ let shopStocks = {};
 let mobileView = 'fridges';
 
 let shelfIndex = 0;
+
+let coolingLevel = 0;
+
+let endlessMode = false;
+
+let campaignWon = false;
+
+let quickStockMode = true;
+
+let showMealReactions = true;
+
+let shopNutrientFilter = 'all'; // all | pro | carb | vit | prefer
+
+let activeEvent = null;
+
+let activeModifiers = {
+    extraDecay: 0,
+    prefBonus: 1,
+    priceMult: {},
+    coolingOffline: false,
+    extraCharity: 0,
+    dumpsterBan: false,
+    inflation: 1
+};
 
 // Cloud-save hooks for the v2 panel (DS-FRIDGE-02 mounts): serialize() hands the
 // panel plain JSON, load(data) resumes it. No network calls from this bundle.
@@ -390,6 +416,16 @@ document.addEventListener('DOMContentLoaded', () => {
         pauseBtn.addEventListener('click', togglePause);
     }
 
+    const mealReactionsToggle = document.getElementById('showMealReactions');
+    if (mealReactionsToggle) {
+        mealReactionsToggle.checked = showMealReactions;
+        mealReactionsToggle.addEventListener('change', () => {
+            showMealReactions = mealReactionsToggle.checked;
+            persistSave();
+            render();
+        });
+    }
+
     document.addEventListener('keydown', (e) => {
         if (e.repeat || e.target.closest?.('button,input,select,textarea,[role="button"]')) return;
         if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
@@ -403,7 +439,64 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.key === ' ') e.preventDefault();
             nextDay();
         }
+        if (!gameRunning || gamePaused) return;
+        if (e.key === 'q' || e.key === 'Q') {
+            autoStockFridges();
+        }
+        if (e.key === 'e' || e.key === 'E') {
+            runFeedPreferred();
+        }
+        if (e.key === 'u' || e.key === 'U') {
+            buyCoolingUpgrade();
+        }
+        if (e.key === 'b' || e.key === 'B') {
+            quickStockMode = !quickStockMode;
+            showToast(quickStockMode ? '⚡ Quick-Stock ON — buys place into neediest fridge' : '🎒 Quick-Stock OFF — buys go to inventory', '#06b6d4');
+            render();
+        }
+        if (/^[1-5]$/.test(e.key)) {
+            const idx = Number(e.key) - 1;
+            if (mobileView === 'shop' || mobileView === 'inventory') {
+                const shopKeys = Object.keys(SHOPS);
+                if (shopKeys[idx]) {
+                    currentShop = shopKeys[idx];
+                    document.querySelectorAll('.shop-tab').forEach(t => {
+                        t.classList.toggle('active', t.dataset.source === currentShop);
+                    });
+                    setMobileView('shop');
+                    render();
+                }
+            } else {
+                const keys = Object.keys(countries);
+                if (keys[idx]) {
+                    shelfIndex = idx;
+                    if (typeof fridgePages !== 'undefined' && fridgePages.get('countriesContainer')) {
+                        fridgePages.get('countriesContainer').page = idx;
+                    }
+                    setMobileView('fridges');
+                    render();
+                }
+            }
+        }
     });
+
+    const feedPrefBtn = document.getElementById('btnFeedPreferred');
+    if (feedPrefBtn) feedPrefBtn.addEventListener('click', runFeedPreferred);
+
+    const upgradeBtn = document.getElementById('btnCoolingUpgrade');
+    if (upgradeBtn) upgradeBtn.addEventListener('click', buyCoolingUpgrade);
+
+    const endlessBtn = document.getElementById('btnEndless');
+    if (endlessBtn) endlessBtn.addEventListener('click', continueEndless);
+
+    const quickToggle = document.getElementById('btnQuickMode');
+    if (quickToggle) {
+        quickToggle.addEventListener('click', () => {
+            quickStockMode = !quickStockMode;
+            showToast(quickStockMode ? '⚡ Quick-Stock ON' : '🎒 Quick-Stock OFF', '#06b6d4');
+            render();
+        });
+    }
 
     document.querySelectorAll('.shop-tab').forEach(tab => {
         tab.addEventListener('click', (e) => {

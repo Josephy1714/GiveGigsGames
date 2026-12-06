@@ -58,14 +58,17 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 15px 25px 15px 155px;
-    gap: 15px;
+    padding: 10px 16px;
+    gap: 12px;
+    flex-wrap: wrap;
 }
 
 .hud-group {
     display: flex;
     align-items: center;
-    gap: 15px;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-width: 0;
 }
 
 .hud-stat {
@@ -83,8 +86,9 @@
 }
 
 .hud-bar-container {
-    width: 160px;
-    height: 10px;
+    width: 140px;
+    max-width: 32vw;
+    height: 9px;
     background: rgba(0, 0, 0, 0.5);
     border-radius: 5px;
     overflow: hidden;
@@ -167,9 +171,103 @@
 }
 
 .controls-hint {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     color: var(--grave-text-muted);
     line-height: 1.4;
+    opacity: 0.85;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1 1 220px;
+}
+
+.minimap-nav-btn {
+    margin-top: 4px;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: var(--grave-text-muted);
+    border-radius: 6px;
+    font-size: 0.72rem;
+    font-family: 'Orbitron', monospace;
+    font-weight: 700;
+    padding: 3px 8px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.minimap-nav-btn.nav-on {
+    border-color: #38bdf8;
+    color: #7dd3fc;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.4);
+}
+
+/* Companion panel docks into the HUD bar flow instead of floating over the minimap */
+.hud-companion-slot {
+    min-width: 0;
+    max-width: 240px;
+    justify-content: center;
+}
+
+#ggSquadSlot #gg-squad-panel > div {
+    width: auto !important;
+    max-width: 230px;
+}
+
+/* Weapon slots ride above the bottom action row instead of overlapping it */
+#hudWeaponSlots {
+    bottom: 74px !important;
+}
+
+body.touch-enabled #hudWeaponSlots {
+    bottom: 14px !important;
+}
+
+#cineVignette {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 5;
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(2, 2, 10, 0.38) 82%, rgba(0, 0, 0, 0.72) 100%);
+}
+
+#damageFlash {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(220, 20, 30, 0.08) 40%, rgba(190, 10, 20, 0.5) 100%);
+    transition: opacity 0.09s ease-out;
+}
+
+#damageFlash.hit {
+    opacity: 1;
+    transition: none;
+}
+
+#damageFlash.critical {
+    background: radial-gradient(ellipse at center, rgba(255, 60, 60, 0.22) 30%, rgba(160, 0, 10, 0.68) 100%);
+}
+
+.desktop-bottom-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 10px;
+    flex-wrap: wrap;
+    gap: 10px;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.desktop-bottom-row .bottom-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    align-items: center;
 }
 
 @media (max-width: 900px) {
@@ -1456,6 +1554,23 @@ body.touch-enabled .mobile-action-buttons {
     .hub-tabs {
         flex-wrap: wrap;
     }
+
+    /* Lore codex side-by-side row is inline-styled; stack it on narrow
+       screens so the reader pane is not crushed to a letter-wide column. */
+    #tab-lore > div {
+        flex-direction: column !important;
+        height: auto !important;
+        max-height: 56vh;
+    }
+
+    #tab-lore #loreList {
+        width: 100% !important;
+        max-height: 150px;
+    }
+
+    #tab-lore #loreReader {
+        min-height: 190px;
+    }
 }
 
 /* ===== FULLSCREEN MOBILE LAYOUT (body.touch-enabled) ===== */
@@ -1532,6 +1647,14 @@ body.touch-enabled .hud-minimap-container {
     left: 10px;
     width: 90px;
     height: 90px;
+}
+
+/* Minimap label must fit inside the small radar disc. */
+body.touch-enabled .minimap-label {
+    font-size: 0.42rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: hidden;
 }
 
 /* Screen overlays are fixed on mobile */
@@ -1885,6 +2008,71 @@ body.touch-enabled .mobile-action-buttons {
     background: rgba(220, 30, 80, 0.5);
 }
 
+/* ===== MOBILE TALK + YES/NO (companion conversation) ===== */
+.mobile-talk-btn {
+    display: none;
+    position: absolute;
+    top: calc(64px + env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    width: 44px;
+    height: 44px;
+    background: rgba(8, 5, 18, 0.82);
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    border-radius: 50%;
+    color: #f8fafc;
+    font-size: 1.2rem;
+    cursor: pointer;
+    z-index: 60;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.mobile-talk-btn:active {
+    background: rgba(217, 119, 6, 0.5);
+}
+
+body.touch-enabled .mobile-talk-btn {
+    display: flex !important;
+}
+
+/* The injected Bag button (bottom-left) lands inside the virtual
+   joystick zone on touch layouts, stealing drag starts. Lift it above
+   the stick; desktop keeps the injected position. */
+body.touch-enabled #btnInventoryToggle {
+    bottom: 170px !important;
+    left: 26px !important;
+}
+
+.mobile-answer-popup {
+    position: absolute;
+    top: calc(114px + env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 60;
+}
+
+body.touch-enabled .mobile-answer-popup:not(.hidden) {
+    display: flex !important;
+}
+
+.mobile-answer-btn {
+    width: 44px;
+    height: 44px;
+    background: rgba(8, 5, 18, 0.9);
+    border: 1px solid rgba(255,255,255,0.35);
+    border-radius: 50%;
+    font-size: 1.2rem;
+    cursor: pointer;
+    pointer-events: auto;
+    -webkit-tap-highlight-color: transparent;
+}
+
 /* ===== MOBILE STATUS BAR (turn/chrono indicator) ===== */
 .mobile-status-bar {
     position: absolute;
@@ -2051,5 +2239,9 @@ body.touch-enabled .mobile-action-btn.btn-wait {
 .mmp-speed-btn {
     flex-shrink: 0;
     white-space: nowrap;
+}
+/* Title keyart backdrop behind the main menu. */
+#mainMenuScreen {
+    background: linear-gradient(rgba(5, 4, 16, 0.7) 0%, rgba(5, 4, 16, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
 }
 

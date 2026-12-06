@@ -58,24 +58,41 @@
   const fullscreenStatus = byId("fullscreen-status");
   let timeout;
 
-  if (document.fullscreenEnabled && typeof document.body.requestFullscreen === "function") {
+  const isTouchDevice = window.matchMedia?.("(pointer: coarse)").matches
+    || (navigator.maxTouchPoints || 0) > 0;
+  if (isTouchDevice) {
     fullscreen.hidden = false;
+    const updateFullscreenLabel = () => {
+      const active = document.body.classList.contains("game-immersive");
+      const label = active ? "Exit fullscreen" : "Enter fullscreen";
+      fullscreen.setAttribute("aria-label", label);
+      fullscreen.title = label;
+    };
     fullscreen.addEventListener("click", async () => {
       fullscreenStatus.hidden = true;
       try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else await document.body.requestFullscreen();
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+          document.body.classList.remove("game-immersive");
+        } else if (document.body.classList.contains("game-immersive")) {
+          document.body.classList.remove("game-immersive");
+        } else {
+          document.body.classList.add("game-immersive");
+          if (document.fullscreenEnabled && typeof document.body.requestFullscreen === "function") {
+            try { await document.body.requestFullscreen(); } catch { /* CSS immersive mode still works. */ }
+          }
+        }
       } catch {
-        fullscreenStatus.textContent = "Fullscreen is unavailable. Try opening the game directly.";
-        fullscreenStatus.hidden = false;
+        document.body.classList.toggle("game-immersive");
       }
+      updateFullscreenLabel();
     });
     document.addEventListener("fullscreenchange", () => {
-      const label = document.fullscreenElement === document.body ? "Exit fullscreen" : "Enter fullscreen";
-      fullscreen.setAttribute("aria-label", label);
-      fullscreen.title = label;
+      // Escape should leave immersive layout as well as native fullscreen.
+      if (!document.fullscreenElement) document.body.classList.remove("game-immersive");
+      updateFullscreenLabel();
     });
-    fullscreen.title = "Enter fullscreen";
+    updateFullscreenLabel();
   }
 
   function launch() {

@@ -183,6 +183,13 @@
             doorAxis: 'x',
             wallHp: 0,
             maxWallHp: 0,
+            secretWall: false,
+            secretDiscovered: false,
+            secretOpened: false,
+            secretRoom: false,
+            treasureRoom: false,
+            secretCacheId: null,
+            treasureCacheId: null,
             rampDir: null,
             explored: false,
             visible: false,
@@ -212,6 +219,8 @@
         this.roofGroups = Object.create(null); // roofGroupId -> { id, roomId, cells: [{gx,gz}], elevation, collapsed }
         this.props = [];
         this.debris = [];
+        this.secretCaches = [];
+        this.treasureCaches = [];
         this.maxDebris = 1024;
         this.lightAnchors = [];
         this.pendingEvents = [];
@@ -284,15 +293,14 @@
         return true;
     };
 
-    TerrainGrid.prototype.canStepBetween = function (fromGx, fromGz, toGx, toGz, opts) {
+    TerrainGrid.prototype.canStepBetween = function (fromGx, fromGz, toGx, toGz) {
         var fromCell = this.getCell(fromGx, fromGz);
         var toCell = this.getCell(toGx, toGz);
         if (!fromCell || !toCell) return false;
         if (!this.isPassable(toGx, toGz)) return false;
-        var diff = toCell.elevation - fromCell.elevation;
-        if (diff === 0) return true;
-        if (opts && opts.allowDrop && diff < 0 && toCell.type !== 'chasm') return true;
-        if (Math.abs(diff) > 1) return false;
+        var delta = Math.abs(toCell.elevation - fromCell.elevation);
+        if (delta === 0) return true;
+        if (delta > 1) return false;
         return fromCell.type === 'ramp' || toCell.type === 'ramp';
     };
 
@@ -345,24 +353,10 @@
         var floorIndex = Math.max(1, Number(opts.floorIndex) || 1);
         var rng = makeRng((this.seed + floorIndex * 977) >>> 0).fork('terrain_' + this.biome);
 
-        var openWorld = opts.openWorld !== false;
-        var halfW = this.width * 0.5;
-        var halfH = this.height * 0.5;
         this.cells = new Array(this.width * this.height);
         for (var z = 0; z < this.height; z++) {
             for (var x = 0; x < this.width; x++) {
-                var cellBiome = this.biome;
-                if (openWorld) {
-                    var jitterX = Math.sin(z * 0.22 + this.seed) * 4.5;
-                    var jitterZ = Math.cos(x * 0.22 + this.seed) * 4.5;
-                    var east = (x + jitterX) >= halfW;
-                    var south = (z + jitterZ) >= halfH;
-                    if (!east && !south) cellBiome = 'cathedral';
-                    else if (east && !south) cellBiome = 'manufactorum';
-                    else if (!east && south) cellBiome = 'void_hull';
-                    else cellBiome = 'trench';
-                }
-                this.cells[z * this.width + x] = createCell(x, z, cellBiome);
+                this.cells[z * this.width + x] = createCell(x, z, this.biome);
             }
         }
         this.rooms = [];
@@ -370,6 +364,8 @@
         this.roofGroups = Object.create(null);
         this.props = [];
         this.debris = [];
+        this.secretCaches = [];
+        this.treasureCaches = [];
         this.lightAnchors = [];
         this.pendingEvents = [];
         this._visibleKeys = [];
@@ -378,18 +374,14 @@
 
         var cfg = BIOME_CONFIG[this.biome] || BIOME_CONFIG.cathedral;
 
-        // Torchlight II-inspired zone archetype: 'overworld' (18 chunks + river), 'pass' (10 chunks), 'dungeon' (14 chunks)
-        this.zoneArchetype = (opts && opts.zoneArchetype) || rng.pick(['overworld', 'pass', 'dungeon']);
-        this.riverAxis = this.zoneArchetype === 'overworld' ? (rng.chance(0.5) ? 'x' : 'z') : null;
-
-        // 1. Place non-overlapping tactical rooms/chunks
-        var targetRooms = this.zoneArchetype === 'overworld' ? 18 : (this.zoneArchetype === 'pass' ? 10 : 14);
+        // 1. Place 12 non-overlapping tactical rooms
+        var targetRooms = 12;
         var archetypes = ['catwalk_hall', 'pillared_sanctum', 'chokepoint_corridor', 'bunker_overlook', 'hazard_vat', 'interior_shrine', 'treasury', 'normal'];
         var attempts = 0;
         while (this.rooms.length < targetRooms && attempts < 220) {
             attempts++;
-            var rw = rng.int(8, 15);
-            var rh = rng.int(8, 15);
+            var rw = rng.int(7, 13);
+            var rh = rng.int(7, 13);
             var rx = rng.int(3, this.width - rw - 4);
             var rz = rng.int(3, this.height - rh - 4);
 
@@ -404,7 +396,7 @@
             if (overlaps) continue;
 
             var roomId = this.rooms.length;
-            var rType = roomId === 0 ? 'spawn' : (roomId === targetRooms - 1 ? 'safespace' : rng.pick(archetypes));
+            var rType = roomId === 0 ? 'spawn' : (roomId === targetRooms - 1 ? 'safespace' : (roomId === 1 ? 'healing_fountain' : (roomId === 2 ? 'blood_altar' : rng.pick(archetypes))));
             var isInterior = (rType === 'interior_shrine' || rType === 'pillared_sanctum' || rType === 'bunker_overlook');
             var room = {
                 id: roomId,
@@ -432,17 +424,8 @@
                 };
             }
 
-            var isCircular = (rType === 'safespace' || rType === 'interior_shrine');
-            var radiusX = rw * 0.5;
-            var radiusZ = rh * 0.5;
-
             for (var ix = rx; ix < rx + rw; ix++) {
                 for (var iz = rz; iz < rz + rh; iz++) {
-                    if (isCircular) {
-                        var nx = (ix + 0.5 - (rx + radiusX)) / radiusX;
-                        var nz = (iz + 0.5 - (rz + radiusZ)) / radiusZ;
-                        if (nx * nx + nz * nz > 1.05) continue;
-                    }
                     var cell = this.getCell(ix, iz);
                     cell.type = 'floor';
                     cell.roomId = roomId;
@@ -451,10 +434,9 @@
                     if (isInterior) {
                         this.roofGroups[room.roofGroupId].cells.push({ gx: ix, gz: iz });
                     }
-                    // Biome surface patches (respecting each cell's regional biome)
-                    if (rng.chance(0.24)) {
-                        var cellCfg = BIOME_CONFIG[cell.biome] || cfg;
-                        var surf = rng.pick(cellCfg.surfaces);
+                    // Biome surface patches
+                    if (rng.chance(0.18)) {
+                        var surf = rng.pick(cfg.surfaces);
                         cell.surface = surf;
                         cell.terrainPenalty = SURFACE_PENALTY[surf] || 1.0;
                     }
@@ -474,41 +456,14 @@
         this.spawnRoom = this.rooms[0];
         this.safespaceRoom = this.rooms[this.rooms.length - 1];
 
-        // 2. Connect rooms with 3-tile wide gothic-industrial main corridors + 2-tile tactical loops
+        // 2. Connect rooms with winding gothic-industrial corridors + branching loops
         for (var ci = 0; ci < this.rooms.length - 1; ci++) {
-            this._digCorridor(this.rooms[ci].cx, this.rooms[ci].cz, this.rooms[ci + 1].cx, this.rooms[ci + 1].cz, 3);
+            this._digCorridor(this.rooms[ci].cx, this.rooms[ci].cz, this.rooms[ci + 1].cx, this.rooms[ci + 1].cz, 2, rng);
         }
-        var loopCount = this.zoneArchetype === 'overworld' ? 7 : (this.zoneArchetype === 'dungeon' ? 6 : 3);
-        for (var li = 0; li < loopCount && this.rooms.length > 3; li++) {
+        for (var li = 0; li < 5 && this.rooms.length > 3; li++) {
             var ra = this.rooms[rng.int(0, this.rooms.length - 1)];
             var rb = this.rooms[rng.int(0, this.rooms.length - 1)];
-            if (ra !== rb) this._digCorridor(ra.cx, ra.cz, rb.cx, rb.cz, 2);
-        }
-
-        // Open-world biome plazas / ruined courtyards for varied sightlines
-        if (openWorld) {
-            var plazaCenters = [
-                { cx: Math.floor(this.width * 0.25), cz: Math.floor(this.height * 0.25) },
-                { cx: Math.floor(this.width * 0.75), cz: Math.floor(this.height * 0.25) },
-                { cx: Math.floor(this.width * 0.25), cz: Math.floor(this.height * 0.75) },
-                { cx: Math.floor(this.width * 0.75), cz: Math.floor(this.height * 0.75) }
-            ];
-            for (var pi = 0; pi < plazaCenters.length; pi++) {
-                var pc = plazaCenters[pi];
-                var rad = rng.int(4, 6);
-                for (var px = pc.cx - rad; px <= pc.cx + rad; px++) {
-                    for (var pz = pc.cz - rad; pz <= pc.cz + rad; pz++) {
-                        if (px <= 1 || pz <= 1 || px >= this.width - 2 || pz >= this.height - 2) continue;
-                        if ((px - pc.cx) * (px - pc.cx) + (pz - pc.cz) * (pz - pc.cz) <= rad * rad) {
-                            var pCell = this.getCell(px, pz);
-                            if (pCell && pCell.type === 'wall') {
-                                pCell.type = 'floor';
-                                pCell.zoneType = 'exterior';
-                            }
-                        }
-                    }
-                }
-            }
+            if (ra !== rb) this._digCorridor(ra.cx, ra.cz, rb.cx, rb.cz, 2, rng);
         }
 
         // 3. Multi-tier elevation (0..3) & walkable ramps (delta == 1)
@@ -535,6 +490,12 @@
         // 10. Verify connectivity from spawn to safespace (BFS); force fallback corridor if needed
         this._ensureConnectivity();
 
+        // Cut one compact reward nook into a corridor dead end when the layout allows it.
+        this._placeDeadEndTreasure(rng);
+
+        // A hidden breachable wall opens into a small reward alcove when space permits.
+        this._placeSecretCache(rng);
+
         // 11. Initial Fog of War around spawn
         var spawnWorld = this.gridToWorld(this.spawnRoom.cx, this.spawnRoom.cz);
         this.updateFogOfWar(spawnWorld, 16);
@@ -558,13 +519,16 @@
         }
     };
 
-    TerrainGrid.prototype._digCorridor = function (x1, z1, x2, z2, width) {
+    TerrainGrid.prototype._digCorridor = function (x1, z1, x2, z2, width, rng) {
         var w = width || 2;
         var cx = x1;
         var cz = z1;
-        var carveBrush = function (self, gx, gz) {
-            for (var ox = 0; ox < w; ox++) {
-                for (var oz = 0; oz < w; oz++) {
+        var maxX = this.width - w - 2;
+        var maxZ = this.height - w - 2;
+        var carveBrush = function (self, gx, gz, brushW) {
+            var bw = brushW || w;
+            for (var ox = 0; ox < bw; ox++) {
+                for (var oz = 0; oz < bw; oz++) {
                     var c = self.getCell(gx + ox, gz + oz);
                     if (c && c.type === 'wall') {
                         c.type = 'floor';
@@ -572,15 +536,68 @@
                 }
             }
         };
+
+        var steps = 0;
+        var maxSteps = (Math.abs(x2 - x1) + Math.abs(z2 - z1)) * 3 + 40;
+        var lastAxis = 0; // 0 = x, 1 = z
+        var runLen = 0;
+        while ((cx !== x2 || cz !== z2) && steps < maxSteps) {
+            steps++;
+            var bw = (rng && rng.chance(0.12)) ? w + 1 : w;
+            carveBrush(this, cx, cz, bw);
+
+            var dx = x2 - cx;
+            var dz = z2 - cz;
+            var dist = Math.abs(dx) + Math.abs(dz);
+
+            // Occasional perpendicular meander when far enough from target
+            if (rng && dist > 6 && runLen >= 2 && rng.chance(0.28)) {
+                var jog = rng.chance(0.5) ? 1 : -1;
+                if (lastAxis === 0) {
+                    cz = Math.max(2, Math.min(maxZ, cz + jog));
+                    lastAxis = 1;
+                } else {
+                    cx = Math.max(2, Math.min(maxX, cx + jog));
+                    lastAxis = 0;
+                }
+                runLen = 0;
+                continue;
+            }
+
+            // Choose axis weighted toward remaining distance, encouraging winding zig-zags
+            var moveX = false;
+            if (dx !== 0 && dz !== 0) {
+                var probX = Math.abs(dx) / dist;
+                if (rng) {
+                    moveX = rng.chance(probX);
+                } else {
+                    moveX = (steps % 3 !== 0) ? (Math.abs(dx) >= Math.abs(dz)) : (Math.abs(dx) < Math.abs(dz));
+                }
+            } else {
+                moveX = dx !== 0;
+            }
+
+            if (moveX) {
+                cx += dx > 0 ? 1 : -1;
+                runLen = (lastAxis === 0) ? runLen + 1 : 1;
+                lastAxis = 0;
+            } else {
+                cz += dz > 0 ? 1 : -1;
+                runLen = (lastAxis === 1) ? runLen + 1 : 1;
+                lastAxis = 1;
+            }
+        }
+
+        // Guarantee exact connection if maxSteps was reached
         while (cx !== x2) {
-            carveBrush(this, cx, cz);
+            carveBrush(this, cx, cz, w);
             cx += x2 > cx ? 1 : -1;
         }
         while (cz !== z2) {
-            carveBrush(this, cx, cz);
+            carveBrush(this, cx, cz, w);
             cz += z2 > cz ? 1 : -1;
         }
-        carveBrush(this, x2, z2);
+        carveBrush(this, x2, z2, w);
     };
 
     TerrainGrid.prototype._buildElevationsAndRamps = function (rng) {
@@ -592,9 +609,7 @@
             var wantPlat = (room.type === 'bunker_overlook' || room.type === 'catwalk_hall' || room.type === 'pillared_sanctum' || room.type === 'safespace' || rng.chance(0.55));
             if (!wantPlat || room.w < 7 || room.h < 7) continue;
 
-            var tier = (room.type === 'bunker_overlook' || room.type === 'catwalk_hall' || room.type === 'pillared_sanctum')
-                ? rng.int(2, 3)
-                : rng.int(1, 3);
+            var tier = room.type === 'catwalk_hall' ? 2 : (room.type === 'bunker_overlook' ? rng.int(1, 3) : 1);
             var px = room.x + 2;
             var pz = room.z + 2;
             var pw = Math.max(3, room.w - 4);
@@ -617,27 +632,20 @@
                         }
                     }
                 }
-                // Place a wider staircase/ramp (up to 3 tiles wide) connecting tier (t - 1) to tier t
+                // Place a ramp on one side connecting tier (t - 1) to tier t
                 var rampGx = sx - 1;
-                var midZ = sz + Math.floor(sh / 2);
-                var placedWide = false;
-                for (var rz = midZ - 1; rz <= midZ + 1; rz++) {
-                    var rampCell = this.getCell(rampGx, rz);
+                var rampGz = sz + Math.floor(sh / 2);
+                var rampCell = this.getCell(rampGx, rampGz);
+                if (rampCell && rampCell.type === 'floor' && rampCell.elevation === t - 1) {
+                    rampCell.type = 'ramp';
+                    rampCell.rampDir = 'e';
+                } else {
+                    rampGx = sx + Math.floor(sw / 2);
+                    rampGz = sz - 1;
+                    rampCell = this.getCell(rampGx, rampGz);
                     if (rampCell && rampCell.type === 'floor' && rampCell.elevation === t - 1) {
                         rampCell.type = 'ramp';
-                        rampCell.rampDir = 'e';
-                        placedWide = true;
-                    }
-                }
-                if (!placedWide) {
-                    var midX = sx + Math.floor(sw / 2);
-                    var rampGz = sz - 1;
-                    for (var rx = midX - 1; rx <= midX + 1; rx++) {
-                        var rampCell2 = this.getCell(rx, rampGz);
-                        if (rampCell2 && rampCell2.type === 'floor' && rampCell2.elevation === t - 1) {
-                            rampCell2.type = 'ramp';
-                            rampCell2.rampDir = 's';
-                        }
+                        rampCell.rampDir = 's';
                     }
                 }
             }
@@ -728,6 +736,117 @@
                 wc.maxWallHp = 80;
             }
         }
+    };
+
+    TerrainGrid.prototype._placeSecretCache = function (rng) {
+        var candidates = [];
+        var rooms = this.rooms;
+        for (var ri = 1; ri < rooms.length - 1; ri += 1) {
+            var room = rooms[ri];
+            var cx = room.cx;
+            var cz = room.cz;
+            var sides = [
+                { x0: cx - 2, x1: cx + 2, z0: room.z - 5, z1: room.z - 1, entryX: cx, entryZ: room.z - 1, ix0: cx - 1, ix1: cx + 1, iz0: room.z - 4, iz1: room.z - 2, gx: cx, gz: room.z - 3, side: 'north' },
+                { x0: cx - 2, x1: cx + 2, z0: room.z + room.h, z1: room.z + room.h + 4, entryX: cx, entryZ: room.z + room.h, ix0: cx - 1, ix1: cx + 1, iz0: room.z + room.h + 1, iz1: room.z + room.h + 3, gx: cx, gz: room.z + room.h + 2, side: 'south' },
+                { x0: room.x - 5, x1: room.x - 1, z0: cz - 2, z1: cz + 2, entryX: room.x - 1, entryZ: cz, ix0: room.x - 4, ix1: room.x - 2, iz0: cz - 1, iz1: cz + 1, gx: room.x - 3, gz: cz, side: 'west' },
+                { x0: room.x + room.w, x1: room.x + room.w + 4, z0: cz - 2, z1: cz + 2, entryX: room.x + room.w, entryZ: cz, ix0: room.x + room.w + 1, ix1: room.x + room.w + 3, iz0: cz - 1, iz1: cz + 1, gx: room.x + room.w + 2, gz: cz, side: 'east' }
+            ];
+            for (var si = 0; si < sides.length; si += 1) {
+                var side = sides[si];
+                if (side.x0 < 1 || side.z0 < 1 || side.x1 >= this.width - 1 || side.z1 >= this.height - 1) continue;
+                var valid = true;
+                for (var gz = side.z0; gz <= side.z1 && valid; gz += 1) {
+                    for (var gx = side.x0; gx <= side.x1; gx += 1) {
+                        var cell = this.getCell(gx, gz);
+                        var isEntry = gx === side.entryX && gz === side.entryZ;
+                        if (!cell || cell.roomId >= 0 || (isEntry ? (cell.type !== 'wall' && cell.type !== 'breachable') : cell.type !== 'wall')) {
+                            valid = false;
+                            break;
+                        }
+                    }
+                }
+                if (valid) candidates.push({ roomId: room.id, side: side });
+            }
+        }
+        if (!candidates.length) return null;
+
+        var chosen = candidates[rng.int(0, candidates.length - 1)];
+        var side = chosen.side;
+        var cacheId = 'secret_cache_' + chosen.roomId;
+        var entrance = this.getCell(side.entryX, side.entryZ);
+        entrance.type = 'breachable';
+        entrance.wallHp = 70;
+        entrance.maxWallHp = 70;
+        entrance.secretWall = true;
+        entrance.secretCacheId = cacheId;
+        for (var iz = side.iz0; iz <= side.iz1; iz += 1) {
+            for (var ix = side.ix0; ix <= side.ix1; ix += 1) {
+                var secretCell = this.getCell(ix, iz);
+                secretCell.type = 'floor';
+                secretCell.secretRoom = true;
+                secretCell.secretCacheId = cacheId;
+                secretCell.surface = 'rubble';
+                secretCell.terrainPenalty = SURFACE_PENALTY.rubble || 1;
+            }
+        }
+        var cache = {
+            id: cacheId,
+            kind: 'secret',
+            roomId: chosen.roomId,
+            side: side.side,
+            entranceGx: side.entryX,
+            entranceGz: side.entryZ,
+            gx: side.gx,
+            gz: side.gz,
+            discovered: false,
+            opened: false,
+            looted: false
+        };
+        this.secretCaches.push(cache);
+        return cache;
+    };
+
+    TerrainGrid.prototype._placeDeadEndTreasure = function (rng) {
+        var candidates = [];
+        var dirs = [{ dx: 0, dz: -1 }, { dx: 0, dz: 1 }, { dx: 1, dz: 0 }, { dx: -1, dz: 0 }];
+        for (var z = 3; z < this.height - 4; z++) {
+            for (var x = 3; x < this.width - 4; x++) {
+                var corridor = this.getCell(x, z);
+                if (!corridor || corridor.type !== 'floor' || corridor.roomId !== -1 || corridor.hazard) continue;
+                var origin = this.gridToWorld(x, z);
+                var spawn = this.gridToWorld(this.spawnRoom.cx, this.spawnRoom.cz);
+                var safe = this.gridToWorld(this.safespaceRoom.cx, this.safespaceRoom.cz);
+                if (Math.hypot(origin.x - spawn.x, origin.z - spawn.z) < 18 || Math.hypot(origin.x - safe.x, origin.z - safe.z) < 18) continue;
+                for (var di = 0; di < dirs.length; di++) {
+                    var d = dirs[di];
+                    var px = -d.dz;
+                    var pz = d.dx;
+                    var cells = [
+                        this.getCell(x + d.dx, z + d.dz),
+                        this.getCell(x + d.dx + px, z + d.dz + pz),
+                        this.getCell(x + d.dx * 2, z + d.dz * 2),
+                        this.getCell(x + d.dx * 2 + px, z + d.dz * 2 + pz)
+                    ];
+                    if (cells.every(function (c) { return c && c.type === 'wall' && c.roomId < 0 && !c.hazard; })) {
+                        candidates.push({ cells: cells, gx: x + d.dx * 1.5 + px * 0.5, gz: z + d.dz * 1.5 + pz * 0.5, guardGx: x - d.dx, guardGz: z - d.dz });
+                    }
+                }
+            }
+        }
+        if (!candidates.length) return null;
+        var pick = candidates[rng.int(0, candidates.length - 1)];
+        var cacheId = 'dead_end_cache_' + this.rooms.length;
+        for (var i = 0; i < pick.cells.length; i++) {
+            pick.cells[i].type = 'floor';
+            pick.cells[i].treasureRoom = true;
+            pick.cells[i].surface = 'rubble';
+            pick.cells[i].terrainPenalty = SURFACE_PENALTY.rubble || 1;
+            pick.cells[i].treasureCacheId = cacheId;
+        }
+        var center = { gx: pick.gx, gz: pick.gz };
+        var cache = { id: cacheId, kind: 'treasure', gx: center.gx, gz: center.gz, guardGx: pick.guardGx, guardGz: pick.guardGz, opened: false };
+        this.treasureCaches.push(cache);
+        return cache;
     };
 
     TerrainGrid.prototype._placeChasms = function (rng) {
@@ -1177,9 +1296,8 @@
         var effDmg = dmg * mult;
         var worldPos = this.gridToWorld(gx, gz);
 
-        // Destructible & breachable walls (allow tunneling anywhere inside map bounds)
-        if ((cell.type === 'breachable' || cell.type === 'wall') && gx > 0 && gz > 0 && gx < this.width - 1 && gz < this.height - 1) {
-            if (cell.wallHp === undefined || cell.wallHp === null) cell.wallHp = 60;
+        // Breachable wall
+        if (cell.type === 'breachable') {
             cell.wallHp = Math.max(0, cell.wallHp - effDmg);
             if (cell.wallHp <= 0) {
                 cell.type = 'floor';

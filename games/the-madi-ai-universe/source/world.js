@@ -1,5 +1,13 @@
 
 
+// The MADI AI Universe - source/world.js (module doc)
+// Role: hub-prototype world geometry + picking. setupRegions() builds the
+// four hexagonal sector islands (Revenue Jungle, Temple of Lost Revenue,
+// Pipeline Mountain, Speed Portal) with Phong materials and registers each
+// { mesh, name, url, defaultColor }. getIntersectedRegion() raycasts pointer
+// events against those meshes for hover/click. NOTE: prototype snapshot —
+// the shipped game.js uses 6 sectors with per-run home-sector bonuses
+// (SECTOR_MODS) and different island layout; see game.js setupRegions.
 function setupRegions() {
     const regionGeo = new THREE.CylinderGeometry(0.8, 1.0, 0.4, 6);
 

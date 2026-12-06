@@ -30,6 +30,7 @@ class SoundEngine {
     }
 
     playSfx(type, pitchMod = 1.0) {
+        if (this.muted) return;
         this.initCtx();
         if (!this.ctx) return;
 
@@ -170,6 +171,19 @@ class SoundEngine {
             thudGain.connect(this.ctx.destination);
             thud.start(now);
             thud.stop(now + 0.065);
+        } else if (type === 'ui_click') {
+            // Single shared UI click cue, reused by every menu/HUD button.
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(1900 * pitchMod, now);
+            osc.frequency.exponentialRampToValueAtTime(900 * pitchMod, now + 0.03);
+            gain.gain.setValueAtTime(0.1 * mainVol, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.05);
         } else if (type === 'reload') {
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
@@ -376,6 +390,13 @@ class SoundEngine {
 
     setMuted(muted) {
         this.muted = !!muted;
+        try {
+            if (this.muted && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+        } catch (e) {}
+        try {
+            const fw = window.FourWeirdMusic || window.FourweirdMusic;
+            if (fw && typeof fw.setMuted === 'function') fw.setMuted(this.muted);
+        } catch (e) {}
         this._applyAmbientGain();
         return this.muted;
     }
@@ -384,61 +405,30 @@ class SoundEngine {
         return this.setMuted(!this.muted);
     }
 
-    startAmbientMusic() {
-        // Constant background hum disabled
-        return;
-        this.initCtx();
-        if (!this.ctx) return;
-        if (this.ctx.state === 'closed') return;
-        // Restart guard: never stack oscillators.
-        if (this.ambientPlaying || this.ambientOsc1 || this.ambientOsc2) return;
+    setVolumes(opts) {
+        opts = opts || {};
+        if (typeof opts.master === 'number') this.masterVolume = Math.min(1, Math.max(0, opts.master));
+        if (typeof opts.music === 'number') this.musicVolume = Math.min(1, Math.max(0, opts.music));
+        if (typeof opts.sfx === 'number') this.sfxVolume = Math.min(1, Math.max(0, opts.sfx));
+        this._applyAmbientGain();
+        this._forwardVolumes();
+        return { master: this.masterVolume, music: this.musicVolume, sfx: this.sfxVolume, muted: this.muted };
+    }
 
+    _forwardVolumes() {
         try {
-            const now = this.ctx.currentTime;
-            const target = this._ambientTarget();
+            const fw = window.FourWeirdMusic || window.FourweirdMusic;
+            if (fw && typeof fw.setVolumes === 'function') {
+                fw.setVolumes({ master: this.masterVolume, music: this.musicVolume, sfx: this.sfxVolume });
+            }
+        } catch (e) {}
+    }
 
-            this.ambientGain = this.ctx.createGain();
-            // Slow attack: start silent, bloom to quiet bed (<=0.1).
-            this.ambientGain.gain.setValueAtTime(0.0001, now);
-            this.ambientGain.gain.linearRampToValueAtTime(Math.max(0.0001, target), now + 2.5);
+    click() { this.playSfx('ui_click'); }
 
-            this.ambientFilter = this.ctx.createBiquadFilter();
-            this.ambientFilter.type = 'lowpass';
-            this.ambientFilter.frequency.setValueAtTime(520, now);
-
-            // Quiet musical bed: detuned triangle/sine pair on A2 (110Hz).
-            this.ambientOsc1 = this.ctx.createOscillator();
-            this.ambientOsc1.type = 'triangle';
-            this.ambientOsc1.frequency.setValueAtTime(110, now);
-            this.ambientOsc1.detune.setValueAtTime(-6, now);
-
-            this.ambientOsc2 = this.ctx.createOscillator();
-            this.ambientOsc2.type = 'sine';
-            this.ambientOsc2.frequency.setValueAtTime(110, now);
-            this.ambientOsc2.detune.setValueAtTime(7, now);
-
-            // Gentle tremolo LFO on bed level.
-            this.ambientLfo = this.ctx.createOscillator();
-            this.ambientLfo.type = 'sine';
-            this.ambientLfo.frequency.setValueAtTime(3.5, now);
-            this.ambientLfoGain = this.ctx.createGain();
-            this.ambientLfoGain.gain.setValueAtTime(Math.max(0.0001, target * 0.3), now);
-            this.ambientLfo.connect(this.ambientLfoGain);
-            this.ambientLfoGain.connect(this.ambientGain.gain);
-
-            this.ambientOsc1.connect(this.ambientFilter);
-            this.ambientOsc2.connect(this.ambientFilter);
-            this.ambientFilter.connect(this.ambientGain);
-            this.ambientGain.connect(this.ctx.destination);
-
-            this.ambientOsc1.start(now);
-            this.ambientOsc2.start(now);
-            this.ambientLfo.start(now);
-            this.ambientPlaying = true;
-        } catch (e) {
-            // Audio autoplay might be blocked until user gesture: full cleanup.
-            this._teardownAmbientNodes();
-        }
+    startAmbientMusic() {
+        // Continuous passive ambient bed disabled; SFX and sequenced cues unchanged.
+        return;
     }
 
     _teardownAmbientNodes() {
@@ -471,6 +461,7 @@ class SoundEngine {
     }
 
     speak(text, speaker) {
+        if (this.muted) return;
         if ('speechSynthesis' in window) {
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(text);

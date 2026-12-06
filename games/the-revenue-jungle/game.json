@@ -1,9 +1,9 @@
 {
     "title": "The Revenue Jungle",
     "slug": "the-revenue-jungle",
-    "description": "Navigate the dense jungle of manual processes, bad data, and slow decisions. How far can you leap?",
+    "description": "Race twin explorer cats through a living bioluminescent canopy — leap vine gates, slide under spore drones, and bank revenue coins deep in the jungle.",
     "genre": "Arcade Runner",
-    "tags": ["HTML5", "Action", "Three.js", "Adventure"],
+    "tags": ["HTML5", "Action", "Three.js", "Adventure", "Jungle"],
     "maker": {
         "name": "Madi AI Creative Team",
         "bio": "Building the future of autonomous revenue engines.",
@@ -22,13 +22,14 @@
     ],
     "controls": {
         "keyboard": {
-            "Space / Up Arrow": "Jump",
+            "Space / W / Up": "Jump & Double-Jump (hold for height)",
+            "Down / S": "Slide / Fast-Fall",
             "P / Esc": "Pause"
         },
         "touch": true,
         "mouse": true
     },
-    "instructions": "Avoid vines (Manual Processes), quicksand (Bad Data), and fog (Slow Decisions) by jumping at the correct moment. Collect gold coins (Revenue) for points!",
+    "instructions": "Leap vine gates and quicksand, slide under spore drones, chain revenue coins for combo multipliers, and grab emerald shields. Clean clears earn bonus points!",
     "technical": {
         "canvasSize": {"width": 800, "height": 600},
         "targetFPS": 60,
@@ -45,7 +46,7 @@
         "local": ["game.js", "game.css"]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "2.0.0",
         "created": "2026-06-16",
         "license": "Private"
     }

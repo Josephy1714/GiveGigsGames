@@ -408,6 +408,23 @@
     }
 
     load();
+
+    if (root.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        cash: ["Add $1,000 in student funds", () => {
+          commit(s => { s.finances.cash += 1000; });
+        }],
+        energy: ["Restore student energy", () => {
+          commit(s => { s.condition.energy = 100; });
+        }],
+      }, () => {
+        state.condition.energy = 100;
+        state.condition.hunger = 100;
+        state.condition.stress = 0;
+        state.condition.wellbeing = 100;
+      });
+    }
+
     return Object.freeze({
       getState: getState, save: save, load: load, travel: travel, perform: perform,
       submitAssessment: submitAssessment, registerCourses: registerCourses, recordAssignmentSubmission: recordAssignmentSubmission, recordRelationship: recordRelationship, completeSemester: completeSemester,

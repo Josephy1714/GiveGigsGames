@@ -28,21 +28,24 @@
   <h1>👾 Neon Invaders — Walkthrough</h1>
   <section>
     <h2>Objective & Wave Structure</h2>
-    <p>Clear endless <strong>4×8</strong> formations of descending alien invaders before they reach the bottom line or reduce your 3 lives (max 5) to zero.</p><ul>
-      <li><strong>Invader Rows:</strong> Row 0 holds <em>Tank</em> invaders (3 HP, 30 pts), Row 1 holds <em>Zigzag</em> invaders (2 HP, 20 pts), and Rows 2–3 hold <em>Basic</em> invaders (1 HP, 10 pts). Formation speed scales up with each wave.</li>
+    <p>Clear endless formations of descending alien invaders before they break through your bunkers or reduce your 3 lives (max 5) to zero. Every 5th wave a <strong>Mothership</strong> boss arrives with radial barrages and minion spawns — beat the wave-10 Mothership to clear the sector, then push into endless mode.</p><ul>
+      <li><strong>Invader Types:</strong> <em>Basics</em> (1 HP, 10 pts) march in formation; <em>Weavers</em> (2 HP, 20 pts) sine-drift sideways; <em>Divers</em> (2 HP, 30 pts) peel off and dive at your ship; shield-ringed <em>Tanks</em> (4 HP, 40 pts) soak hits. Formation speed and fire rate scale up with each wave.</li>
+      <li><strong>Combos & Bombs:</strong> Chain kills within 2.5s to raise a score multiplier up to x8. Bombs (B key / bomb button, max 3) wipe enemy bullets and damage everything on screen.</li>
+      <li><strong>Bunkers:</strong> 4 destructible barriers block shots from both sides — enemy fire chews through them faster than yours.</li>
     </ul>
   </section>
   <section>
     <h2>Controls</h2>
     <ul>
-      <li><strong>Keyboard:</strong> <code>WASD</code> or <code>Arrow Keys</code> move your ship in the lower half of the arena; <code>Space</code> fires; <code>P</code>/<code>Esc</code> pause; <code>M</code> mute; <code>F</code> fullscreen.</li>
-      <li><strong>Touch:</strong> Drag anywhere to steer, hold <code>FIRE</code>, or toggle <code>AUTO: ON/OFF</code> (auto-fires while dragging by default).</li>
+      <li><strong>Keyboard:</strong> <code>WASD</code> or <code>Arrow Keys</code> move your ship in the lower half of the arena; <code>Space</code> fires; <code>B</code> detonates a bomb; <code>P</code>/<code>Esc</code> pause; <code>M</code> mute; <code>F</code> fullscreen.</li>
+      <li><strong>Mouse:</strong> Glide to steer, hold left-click to fire.</li>
+      <li><strong>Touch:</strong> Hold the left/right arrow buttons on the left edge to steer without covering your ship. You can also drag anywhere; hold <code>FIRE</code> or leave <code>AUTO: ON</code> to shoot. Tap the bomb button to detonate.</li>
     </ul>
   </section>
   <section>
     <h2>Power-Ups & Saves</h2>
     <ul>
-      <li><strong>4 Drops (15% chance):</strong> <em>Triple Shot</em> (10s 3-way spread), <em>Shield</em> (10s hit protection), <em>Rapid Fire</em> (8s high fire rate), and <em>Extra Life</em> (+1).</li>
+      <li><strong>5 Drops (~14% chance):</strong> <em>Spread Shot</em> (10s 3-way spread), <em>Shield</em> (10s hit protection), <em>Rapid Fire</em> (8s high fire rate), <em>+Bomb</em> ammo, and <em>Extra Life</em> (+1, max 5). A red UFO bonus ship crosses the top every ~20s — shoot it for 150 pts and a guaranteed drop.</li>
       <li><strong>Tip & Saves:</strong> Trim the outer columns early so the formation takes longer before dropping toward you. High score saves to <code>localStorage</code> (<code>neonInvadersHighScore</code>).</li>
     </ul>
   </section>

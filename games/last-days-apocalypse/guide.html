@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Last Days: Apocalypse — Field Guide</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "IBM Plex Sans", system-ui, sans-serif; background: #14110e; color: #e8dfd0; line-height: 1.65; padding: 24px; }
+    main { max-width: 860px; margin: 0 auto; }
+    h1, h2 { font-family: "Special Elite", "Courier New", serif; font-weight: 400; color: #c45c2a; margin-top: 0; }
+    section { background: #1c1814; border: 1px solid #e8dfd022; border-radius: 4px; padding: 18px 22px; margin-bottom: 16px; }
+    ul { padding-left: 20px; margin: 8px 0 0; }
+    li + li { margin-top: 6px; }
+    code { background: #0d0b09; padding: 2px 6px; border-radius: 3px; color: #c9a227; }
+    .tip { padding: 12px 14px; border-left: 3px solid #6b8f5a; background: #6b8f5a22; margin-top: 12px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Last Days: Apocalypse — Field Guide</h1>
+
+  <section>
+    <h2>Objective</h2>
+    <p>Survive Oakridge Suburbs in New Haven Valley. Manage calories, hydration, sleep, blood loss, and noise while scavenging and inventing gear. Zombies track you with vision cones, sound propagation, and scent when you bleed.</p>
+  </section>
+
+  <section>
+    <h2>Controls</h2>
+    <ul>
+      <li><code>WASD</code> move · <code>Shift</code> sprint · <code>C</code> crouch</li>
+      <li><code>E</code> loot ground scrap / interior crates / beds · enter or exit cars</li>
+      <li><code>F</code> melee strike</li>
+      <li><code>I</code> / <code>Tab</code> inventory &amp; Infinite Creation</li>
+      <li><code>M</code> medical body map · <code>B</code> place fortify creations · <code>U</code> mute audio</li>
+      <li>Alt-drag or right-drag orbit camera · scroll zoom · <code>Esc</code> pause / save</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Infinite Creation</h2>
+    <p>Inventory items drag freely between pockets. Invention happens only at a physical <strong>Creation Bench</strong> you seek in the world (Oakridge workbench indoors).</p>
+    <ul>
+      <li>Drag scrap onto the bench grid (or click item → click empty cell), then <strong>Combine / Experiment</strong>.</li>
+      <li>Successful experiments unlock a <strong>learned recipe</strong> on that survivor.</li>
+      <li>Failures surface gentle hints. Tools in your rig (hammer, knife) improve quality.</li>
+    </ul>
+    <div class="tip">
+      <strong>First lesson:</strong> enter the house, <code>E</code> at the workbench, drag wood + nails onto the bench → <em>Nailed Plank</em>.
+    </div>
+  </section>
+
+  <section>
+    <h2>Occupations &amp; traits</h2>
+    <p>Pick a job for starting skills and a trait-point budget, then spend points on beneficial traits or take disadvantages for more points. Every trait lists its live effect on the create screen — bleed, noise, stamina, illness, pack weight, and more.</p>
+  </section>
+
+  <section>
+    <h2>Survival basics</h2>
+    <ul>
+      <li>Noise pulls infected — sprinting, hammering, and fights travel far. The Meta-Director migrates distant hordes toward heat.</li>
+      <li>Walk into district buildings through the south doorway — roofs cut away so you can loot crates and sleep upstairs.</li>
+      <li>Sleep on an upstairs mattress (higher surface quality) in the starter house or landmark shells.</li>
+      <li>Treat bleeds in <code>M</code> before bacterial load turns septic; Ash-Strain can hitch a ride on deep wounds or Bloater spores.</li>
+      <li>Encumbrance slows you and raises footstep noise — pack the Tetris grid carefully.</li>
+      <li><code>B</code> places fortify creations. Municipal power/water fail between days 14–45 — house already has solar, generator, rain barrel, and cistern nodes.</li>
+      <li>All eight archetypes spawn around Oakridge; Screamers call packs, Alphas buff neighbors, Brutes smash barricades.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>New Haven Valley</h2>
+    <ul>
+      <li>Oakridge Suburbs (start) · Downtown Core north · Harbor east · Farmland west · Camp Vance south · Pinecrest southeast</li>
+      <li>District landmarks stream in as you approach (~380m). Travel north for towers, east for the rail yard, west for barns, south for Camp Vance.</li>
+      <li>Seasons rotate on a compressed calendar; fog cuts zombie vision to 6m.</li>
+      <li>Cars near Oakridge: <code>E</code> to enter, WASD to drive, Space to brake. Nine modular parts wear down; no fuel / dead battery / shredded tires will stall you.</li>
+      <li>Renderer prefers <strong>WebGPU</strong> and falls back to WebGL2. Havok physics and Recast nav WASM boot in the background; zombies steer with obstacle avoidance.</li>
+      <li>Saves use chunk-delta payloads (loot taken, builds, vehicles, utilities, meta-horde) in IndexedDB / <code>.lda-save</code>. Local beta telemetry records kills, crafts, wounds for balance.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

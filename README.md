@@ -45,7 +45,7 @@ Static games are built with portable relative links so they can run directly fro
 - **Arcade shell pages** (`index.html`, `play.html`, `game.html`, `ggg-guide.html`, `roadmap.html`, `models/index.html`, `tester/index.html`) use root-absolute `/...` paths designed for HTTP hosting (`npm run tester:bridge`, `npm run serve`, or Vercel) rather than `file://`.
 - **Mobile `file://` support varies**: Android browsers commonly open local `.html` files directly from the Files app; iOS/iPadOS may restrict local file execution and require Safari's share/open flow or a local HTTP server.
 - **ES modules & browser APIs**: Titles that use JavaScript ES modules (such as Starship Simulator at [`games/spaceships/index.html`](games/spaceships/index.html)) or browser features blocked on `file://` (such as storage or workers in strict browsers) should be opened over HTTP via `npm run tester:bridge` or `python -m http.server 4173`.
-- **Online-only entries & features**: `ecosystemic-evolver` is externally hosted (`https://mattyjacks.com/games/ecosystemic-evolver`) and requires an internet connection, as do optional multiplayer or third-party features inside specific games.
+- **Online-only features**: Optional cloud saves, multiplayer, and third-party features require an internet connection.
 
 ---
 
@@ -71,7 +71,7 @@ For example, `platform-wars` resolves at `/ggg/play/platform-wars`, `/ggg/test/p
 The main library (`index.html`) defaults to a **Grid** layout (10 games per page with **Show 10 more** and **Show all** controls) and includes a **List** toggle, plus:
 
 - **Typo-tolerant search** across game titles, genres, descriptions, and tags.
-- **Sort options**: Featured first, File size · largest first, Title A–Z, Genre A–Z, Tag A–Z, Most tags, and Fewest tags.
+- **Sort options**: Featured first, Recently Updated, File size · largest first, Title A–Z, Genre A–Z, Tag A–Z, Most tags, and Fewest tags.
 - **Collection filter**: All games, Favorites, Recently played, and Downloadable browser games (`runtimeType: "static"`).
 - **Input & mode filters**: Filter by `touch`, `keyboard`, or `gamepad`, and by `solo` or `multiplayer`.
 - **Multi-tag picker**: Search tags and match **any** or **all** selected tags.
@@ -144,7 +144,7 @@ node scripts/gameplay-tester.mjs --native "Window Title" --steps 8
 | [`templates/vanilla-game/`](templates/vanilla-game/) | Minimal plain HTML/CSS/JS starter template for new games. |
 | [`tester/`](tester/index.html) | Automated Gameplay Tester & AI Debugger Studio frontend and `tester/engine/` modules. |
 | `scripts/` | Catalog generator, CI validation checks, Playwright smoke test, gameplay tester CLI/bridge, and GiveGigs sync script. |
-| [`vercel.json`](vercel.json) | Redirect and rewrite rules for `/ggg/*` routes. |
+| [`vercel.json`](vercel.json) | Redirect and rewrite rules for `/ggg/*` routes and HTTP cache revalidation for files under `/games/` so browsers can reuse unchanged game files. |
 | `backup/mjgames1/` | Gitignored local snapshot directory (not tracked or published). |
 
 ---
@@ -195,3 +195,7 @@ The game library, the 3D model library and the devtools screens were rebuilt aro
 - **Legal & Privacy**: Review the [Terms of Use](terms.html) and [Privacy Policy](privacy.html) for details on per-game licenses, browser-local storage, and third-party requests.
 - **Analytics**: Vercel Web Analytics is wired into the arcade HTML pages and activates only on hosted HTTP/HTTPS deployments with Analytics enabled in Vercel (`file://` and `localhost`/`127.0.0.1` sessions are excluded).
 - **Public visibility**: Every tracked file in this repository is publicly readable, including previews and experiments. Review all code, third-party assets, and license notices before merging.
+
+## Rebuilding Ecosystemic Evolver
+
+The arcade ships the browser bundle under `games/ecosystemic-evolver/`. The game source lives in `website-dev/mattyjacks7`. Install that project's dependencies and install esbuild 0.25.12 in this arcade checkout with `npm install --no-save --package-lock=false esbuild@0.25.12`. Then run `node scripts/build-ecosystemic-evolver.mjs` followed by `npm run catalog:build`. The build script accepts a source directory as its first argument when the repositories are not siblings. Include the updated game bundle and catalog in the same change.

@@ -1,7 +1,7 @@
 /* GraveGain2D AAA - 60 tutorial.
    2D adaptation: first-run coach marks as bottom-center toasts teaching the
-   2D control scheme (WASD / click attack / right-click block / F or Shift
-   ability / loot + safespace goal). Shows once ever (localStorage),
+   2D control scheme (movement / fire / block / race ability / interact /
+   loot + safespace goal). Shows once ever (localStorage),
    fast-forwards to the goal tip on first blood. Dismissable by click. */
 (function () {
     'use strict';
@@ -9,24 +9,24 @@
     const AAA = window.GraveGainAAA;
     if (!AAA) return;
 
-    const FLAG = 'GraveGain2D_AAA_Tutorial';
+    const FLAG = 'GraveGain2DA_AAA_Tutorial';
 
     AAA.ready(() => {
         let seen = false;
-        try { seen = localStorage.getItem(FLAG) === 'done'; } catch (_) { seen = true; }
+        try { seen = localStorage.getItem(FLAG) === 'done' || localStorage.getItem('GraveGain2DC_AAA_Tutorial') === 'done'; } catch (_) { seen = true; }
         if (seen) return;
 
         const touch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
         const steps = touch
             ? [
-                'Use the <b>LEFT STICK</b> to move through the dungeon',
-                'Tap ⚔️ to attack · 🛡️ to block · ✦ for your race ability',
-                'Grab 🪙 gold & gear - find the <b>safespace terminal</b> to descend'
+                'Drag the <b>LEFT STICK</b> to move (one tile per gesture in Turn-Based); tap or drag the right side to aim',
+                'Tap ⚔️ attack · 💨 dodge (Realtime / Chrono) · 🛡️ block · ✦ ability · <b>B</b> interact',
+                'Grab 🪙 gold & gear · violet seams hide vaults - approach and break the wall · find the <b>safespace terminal</b> to descend'
             ]
             : [
-                '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows to move · <b>LEFT-CLICK</b> to attack',
-                '<b>RIGHT-CLICK</b> to block · <b>F</b> or <b>Shift</b> for your race ability',
-                'Loot 🪙 gold from the fallen - reach the <b>safespace terminal</b> to descend'
+                '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>SHIFT</kbd> sprint (Realtime / Chrono) · <b>LEFT-CLICK</b> fire · arrows dodge (Turn-Based: move)',
+                '<b>RIGHT-CLICK</b> block · <kbd>G</kbd> explosive / <kbd>K</kbd> shove (Realtime / Chrono) · <kbd>F</kbd> ability · <kbd>Q</kbd> weapon · <kbd>E</kbd> interact',
+                'Loot 🪙 gold · violet seams hide vaults - approach and break the wall with melee or fire · reach the <b>safespace terminal</b> to descend · <kbd>M</kbd> mute audio'
             ];
 
         const toast = AAA.mk('aaaToast', 'aaa-toast');

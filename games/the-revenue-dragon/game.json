@@ -1,9 +1,9 @@
 {
     "title": "The Revenue Dragon",
     "slug": "the-revenue-dragon",
-    "description": "Defeat the monsters slowing growth! Battle the massive Dragon of Delay made of Manual Work, Delayed Responses, and Data Silos.",
+    "description": "Pilot twin cat-ships through a volcano corridor from open crater air into enclosed magma tubes. Dodge lava pools, seams, and surges while battling Delay, Hydra, and Emperor bosses.",
     "genre": "Boss Battle / Shooter",
-    "tags": ["HTML5", "Action", "Three.js", "Shooting"],
+    "tags": ["HTML5", "Action", "Three.js", "Shooting", "Boss Rush"],
     "maker": {
         "name": "Madi AI Creative Team",
         "bio": "Building the future of autonomous revenue engines.",
@@ -23,13 +23,14 @@
     "controls": {
         "keyboard": {
             "A / D or Arrow Keys": "Move Left / Right",
-            "Space": "Fire Action Beams",
+            "Space (hold)": "Fire Action Beams",
+            "Shift / Tab": "Toggle Tight / Wide formation",
             "P / Esc": "Pause"
         },
         "touch": true,
         "mouse": true
     },
-    "instructions": "Command the Blue and Green cats at the bottom! Steer left/right and fire action beams to damage the Revenue Dragon. Avoid falling orange fireballs (Data Silos)!",
+    "instructions": "Steer the Blue and Green cats, hold Space to fire, and toggle Tight/Wide formation with Shift or Tab. Each boss tier has unique attacks — dodge lag spikes, dual Flame Breath, and Legacy bombs while grabbing power orbs!",
     "technical": {
         "canvasSize": {"width": 800, "height": 600},
         "targetFPS": 60,
@@ -43,10 +44,10 @@
                 "description": "Three.js Library"
             }
         ],
-        "local": ["game.js", "game.css"]
+        "local": ["realistic-assets.js", "game.js", "game.css", "dlc-systems.js", "dlc-music.js"]
     },
     "meta": {
-        "version": "1.0.0",
+        "version": "1.2.0",
         "created": "2026-06-16",
         "license": "Private"
     }

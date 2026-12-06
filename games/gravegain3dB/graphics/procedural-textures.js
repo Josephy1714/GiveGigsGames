@@ -5,6 +5,71 @@ class ProceduralTextures {
     // Base tile resolution (doubled 256 -> 512 for crisper walls/floors).
     static BASE_SIZE = 512;
 
+    // Quality hook: call setQualityPreset(name) when the graphics preset
+    // changes. Potato/balanced/low drop tile resolution to 256 to halve
+    // canvas fill + upload cost; anything else restores 512.
+    static qualityPreset = 'high';
+    static setQualityPreset(name) {
+        const n = String(name || '').toLowerCase();
+        this.qualityPreset = n || 'high';
+        const low = n === 'potato' || n === 'balanced' || n === 'low';
+        this.BASE_SIZE = low ? 256 : 512;
+        // Resolution change invalidates cached glow textures.
+        if (low !== (this._lowRes === true)) this.clearSharedCaches();
+        this._lowRes = low;
+        return this.BASE_SIZE;
+    }
+
+    // Shared glow CanvasTexture cache: one texture per color+size, reused
+    // across all glow sprites (embers/wisps/auras) instead of one canvas
+    // per particle spawn.
+    static _glowTexCache = new Map();
+    static sharedGlowTexture(color = '#ffcc4c', size = 128) {
+        const key = `${color}|${size}`;
+        let tex = this._glowTexCache.get(key);
+        if (tex) return tex;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const c = size / 2;
+        const grad = ctx.createRadialGradient(c, c, 1, c, c, c);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.25, color);
+        grad.addColorStop(0.6, 'rgba(0,0,0,0.35)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        tex = new THREE.CanvasTexture(canvas);
+        this._glowTexCache.set(key, tex);
+        return tex;
+    }
+
+    // Shared ring-geometry pool: one THREE.RingGeometry per dimension key,
+    // reused for aura rings instead of allocating per spawn. Geometries are
+    // never disposed while cached; call clearSharedCaches() on teardown.
+    static _ringGeoCache = new Map();
+    static sharedRingGeometry(inner = 8, outer = 11, segments = 40) {
+        const key = `${inner}|${outer}|${segments}`;
+        let geo = this._ringGeoCache.get(key);
+        if (!geo) {
+            geo = new THREE.RingGeometry(inner, outer, segments);
+            this._ringGeoCache.set(key, geo);
+        }
+        return geo;
+    }
+
+    static clearSharedCaches() {
+        try {
+            this._glowTexCache.forEach(t => { try { t.dispose(); } catch (_) {} });
+        } catch (_) {}
+        this._glowTexCache.clear();
+        try {
+            this._ringGeoCache.forEach(g => { try { g.dispose(); } catch (_) {} });
+        } catch (_) {}
+        this._ringGeoCache.clear();
+    }
+
     // --- Shared detail overlays (additive-only; safe to call on any ctx) ----
     // Fine film-grain noise. Alpha kept low so the base palette still reads.
     static _grainNoise(ctx, S, alpha = 0.06, dots = null) {
@@ -245,6 +310,7 @@ class ProceduralTextures {
 
         const tex = new THREE.CanvasTexture(canvas);
         const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending });
+        mat.userData.ownsMap = true;
         const sprite = new THREE.Sprite(mat);
         sprite.scale.set(16, 16, 1);
         return sprite;
@@ -262,6 +328,7 @@ class ProceduralTextures {
 
         const texture = new THREE.CanvasTexture(canvas);
         const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+        material.userData.ownsMap = true;
         const sprite = new THREE.Sprite(material);
         sprite.scale.set(24, 24, 1);
         return sprite;
@@ -361,6 +428,17 @@ class ProceduralTextures {
     // Soft radial glow sprite for embers / eyes / boss auras.
     // Returns a THREE.Sprite (additive); .material.map holds the CanvasTexture.
     static createGlowSprite(color = '#ffcc4c', size = 128) {
+        const tex = this.sharedGlowTexture(color, size);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(20, 20, 1);
+        return sprite;
+    }
+
+    // Cross-flare muzzle flash sprite: hot white core, colored mid-glow,
+    // and four short streaks so gunfire reads as a star pop, not a blob.
+    // Returns a THREE.Sprite (additive); .material.map holds the CanvasTexture.
+    static createMuzzleFlashSprite(color = '#ffc15a', size = 128) {
         const canvas = document.createElement('canvas');
         canvas.width = size;
         canvas.height = size;
@@ -368,15 +446,46 @@ class ProceduralTextures {
         const c = size / 2;
         const grad = ctx.createRadialGradient(c, c, 1, c, c, c);
         grad.addColorStop(0, 'rgba(255,255,255,1)');
-        grad.addColorStop(0.25, color);
-        grad.addColorStop(0.6, 'rgba(0,0,0,0.35)');
+        grad.addColorStop(0.22, '#ffffff');
+        grad.addColorStop(0.4, color);
+        grad.addColorStop(0.7, 'rgba(0,0,0,0.35)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        // Four flare streaks (additive light bars).
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.55;
+        const arm = size * 0.06;
+        ctx.fillRect(c - arm / 2, size * 0.06, arm, size * 0.88);
+        ctx.fillRect(size * 0.06, c - arm / 2, size * 0.88, arm);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        const tex = new THREE.CanvasTexture(canvas);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.scale.set(30, 30, 1);
+        return sprite;
+    }
+
+    // Small diamond hit-flash sprite for melee / impact frames.
+    // Returns a THREE.Sprite (additive).
+    static createHitFlashSprite(color = '#fff6e0', size = 96) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const c = size / 2;
+        const grad = ctx.createRadialGradient(c, c, 1, c, c, c);
+        grad.addColorStop(0, 'rgba(255,255,255,1)');
+        grad.addColorStop(0.35, color);
         grad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, size, size);
         const tex = new THREE.CanvasTexture(canvas);
         const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
         const sprite = new THREE.Sprite(mat);
-        sprite.scale.set(20, 20, 1);
+        sprite.scale.set(22, 22, 1);
         return sprite;
     }
 

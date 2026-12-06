@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import {
   launchWebGLBrowser,
   openGameContext,
@@ -10,6 +11,110 @@ import {
   checkNoRuntimeErrors,
 } from "./browser.mjs";
 import { startStaticServer } from "./server.mjs";
+
+/** @type {string|null|undefined} undefined = not probed yet */
+let cachedFfmpegPath;
+let warnedFfmpegMissing = false;
+
+function resolveFfmpeg() {
+  if (cachedFfmpegPath !== undefined) return cachedFfmpegPath;
+
+  const candidates = [
+    "ffmpeg",
+    process.env.FFMPEG_PATH,
+    "C:\\ffmpeg\\bin\\ffmpeg.exe",
+    "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe",
+    "C:\\Program Files (x86)\\ffmpeg\\bin\\ffmpeg.exe",
+    process.env.LOCALAPPDATA
+      ? path.join(process.env.LOCALAPPDATA, "Microsoft", "WinGet", "Links", "ffmpeg.exe")
+      : null,
+    process.env.USERPROFILE
+      ? path.join(process.env.USERPROFILE, "scoop", "shims", "ffmpeg.exe")
+      : null,
+    process.env.ProgramData
+      ? path.join(process.env.ProgramData, "chocolatey", "bin", "ffmpeg.exe")
+      : null,
+    "/usr/bin/ffmpeg",
+    "/usr/local/bin/ffmpeg",
+    "/opt/homebrew/bin/ffmpeg",
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    if (candidate !== "ffmpeg" && !fs.existsSync(candidate)) continue;
+    const probe = spawnSync(candidate, ["-version"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (probe.error || probe.status !== 0) continue;
+    cachedFfmpegPath = candidate;
+    return cachedFfmpegPath;
+  }
+
+  cachedFfmpegPath = null;
+  return null;
+}
+
+/**
+ * Soft-fail: write sibling .mp4 via libx264/yuv420p when ffmpeg is available.
+ * @returns {string|null} mp4 path on success
+ */
+export function maybeTranscodeWebmToMp4(webmPath) {
+  if (!webmPath || !fs.existsSync(webmPath)) return null;
+  const ffmpeg = resolveFfmpeg();
+  if (!ffmpeg) {
+    if (!warnedFfmpegMissing) {
+      warnedFfmpegMissing = true;
+      console.log("  (ffmpeg not found — keeping .webm only; install ffmpeg for sibling .mp4)");
+    }
+    return null;
+  }
+
+  const mp4Path = webmPath.replace(/\.webm$/i, ".mp4");
+  try {
+    const ff = spawnSync(
+      ffmpeg,
+      ["-y", "-i", webmPath, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an", mp4Path],
+      { encoding: "utf8", windowsHide: true }
+    );
+    if (ff.status === 0 && fs.existsSync(mp4Path)) {
+      console.log(`  🎥 mp4 ${path.basename(mp4Path)}`);
+      return mp4Path;
+    }
+    const detail = (ff.stderr || ff.stdout || "encode failed").trim().slice(0, 160);
+    console.log(`  (ffmpeg mp4 skip: ${detail})`);
+  } catch (err) {
+    console.log(`  (ffmpeg mp4 skip: ${err?.message || err})`);
+  }
+  return null;
+}
+
+/** Keep named artifacts; drop Playwright hash-named leftovers. */
+export function cleanupAnonymousWebms(videoDir) {
+  if (!videoDir || !fs.existsSync(videoDir)) return 0;
+  let removed = 0;
+  for (const name of fs.readdirSync(videoDir)) {
+    if (!/\.webm$/i.test(name)) continue;
+    if (/-PASS\.webm$/i.test(name)) continue;
+    if (/-FAIL\.webm$/i.test(name)) continue;
+    if (/^shared-session-.*\.webm$/i.test(name)) continue;
+    try {
+      fs.unlinkSync(path.join(videoDir, name));
+      removed += 1;
+      console.log(`  🗑 cleaned ${name}`);
+    } catch {
+      // ignore locked/missing
+    }
+  }
+  return removed;
+}
+
+function finalizeSavedVideo(webmPath, videoDir) {
+  if (webmPath && fs.existsSync(webmPath)) {
+    console.log(`  🎥 saved ${path.basename(webmPath)}`);
+    maybeTranscodeWebmToMp4(webmPath);
+  }
+  cleanupAnonymousWebms(videoDir);
+}
 
 export const ALL_FEATURES = [
   "F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08",
@@ -85,6 +190,7 @@ export function parseCliArgs(argv) {
     filter: null,
     jsonPath: null,
     screenshotsDir: null,
+    videoDir: null,
     headed: false,
     selfCheck: false,
   };
@@ -130,6 +236,12 @@ export function parseCliArgs(argv) {
       args.screenshotsDir = val;
     } else if (a.startsWith("--screenshots=")) {
       args.screenshotsDir = a.slice("--screenshots=".length);
+    } else if (a === "--video") {
+      const val = argv[++i];
+      if (!val) throw new Error("--video requires a directory");
+      args.videoDir = val;
+    } else if (a.startsWith("--video=")) {
+      args.videoDir = a.slice("--video=".length);
     } else {
       throw new Error(`Unknown CLI argument: ${a}`);
     }
@@ -212,6 +324,16 @@ export async function runTestSuite(repoRoot, options = {}) {
   let browserHandle = null;
   let sharedCtx = null;
   let sharedDirty = false;
+  const videoDir = options.videoDir
+    ? path.resolve(repoRoot, options.videoDir)
+    : null;
+  // Keep capture modest: full 1280x720 encode + SwiftShader saturates CPU and can stall city boot.
+  const videoSize = { width: 960, height: 540 };
+  if (videoDir) {
+    fs.mkdirSync(videoDir, { recursive: true });
+    console.log(`Recording Playwright videos → ${videoDir} (${videoSize.width}x${videoSize.height})`);
+  }
+  let sharedVideoSeq = 0;
 
   // Order execution phases: none -> shared -> fresh (ensures at most 1 WebGL context active at once)
   const orderMap = new Map(candidates.map((t, idx) => [t.id, idx]));
@@ -221,9 +343,13 @@ export async function runTestSuite(repoRoot, options = {}) {
     ...candidates.filter((t) => t.isolation === "fresh"),
   ];
 
-  const closeSharedPage = async () => {
+  const closeSharedPage = async (label = "shared-session") => {
     if (sharedCtx) {
-      await sharedCtx.close();
+      const saveAs = videoDir
+        ? path.join(videoDir, `${label}-${String(++sharedVideoSeq).padStart(2, "0")}.webm`)
+        : null;
+      await sharedCtx.close(saveAs);
+      finalizeSavedVideo(saveAs, videoDir);
       sharedCtx = null;
       sharedDirty = false;
     }
@@ -235,6 +361,8 @@ export async function runTestSuite(repoRoot, options = {}) {
         viewport: { width: 1280, height: 720 },
         clearStorage: true,
         offlineOrigin: serverHandle.baseUrl,
+        videoDir,
+        videoSize,
       });
       await bootAndEnterCity(sharedCtx.page, serverHandle.baseUrl);
       checkNoRuntimeErrors(sharedCtx.tracker, "shared boot");
@@ -299,6 +427,8 @@ export async function runTestSuite(repoRoot, options = {}) {
                   viewport: { width: 1280, height: 720 },
                   clearStorage: true,
                   offlineOrigin: serverHandle.baseUrl,
+                  videoDir,
+                  videoSize,
                   ...opts,
                 });
               freshHandle = await ctxFactory({
@@ -315,6 +445,7 @@ export async function runTestSuite(repoRoot, options = {}) {
                 openContext: ctxFactory,
                 diagnostics,
                 screenshotsDir: options.screenshotsDir || null,
+                videoDir,
               });
             })(),
             test.timeoutMs,
@@ -339,6 +470,7 @@ export async function runTestSuite(repoRoot, options = {}) {
                   },
                   diagnostics,
                   screenshotsDir: options.screenshotsDir || null,
+                  videoDir,
                 });
                 checkNoRuntimeErrors(session.tracker, test.id);
               } finally {
@@ -378,7 +510,18 @@ export async function runTestSuite(repoRoot, options = {}) {
         }
       } finally {
         if (freshHandle) {
-          await freshHandle.close();
+          const finalSave = videoDir
+            ? path.join(videoDir, `${test.id}-${errorMsg ? "FAIL" : "PASS"}.webm`)
+            : null;
+          await freshHandle.close(finalSave);
+          finalizeSavedVideo(finalSave, videoDir);
+          freshHandle = null;
+          // Timeout/orphan page ops can kill Chromium under SwiftShader+video; relaunch if needed.
+          if (browserHandle?.browser && !browserHandle.browser.isConnected()) {
+            console.warn("  ⚠ browser disconnected — relaunching WebGL Chromium");
+            await browserHandle.browser.close().catch(() => {});
+            browserHandle = await launchWebGLBrowser(repoRoot, { headed: options.headed });
+          }
         }
       }
 
@@ -407,6 +550,8 @@ export async function runTestSuite(repoRoot, options = {}) {
       await browserHandle.browser.close().catch(() => {});
     }
     await serverHandle.close();
+    // Sweep any hash-named leftovers left after the last context close.
+    cleanupAnonymousWebms(videoDir);
   }
 
   results.sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0));

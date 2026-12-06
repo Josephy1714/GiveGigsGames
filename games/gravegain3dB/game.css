@@ -280,6 +280,25 @@
     margin-bottom: 30px;
 }
 
+/* Art-director assets: title key art + HUD potion icon */
+.menu-keyart {
+    width: 100%;
+    max-height: 240px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid var(--grave-border);
+    box-shadow: 0 0 24px rgba(139, 92, 246, 0.25);
+    margin-bottom: 12px;
+}
+
+.hud-icon {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    vertical-align: -5px;
+    border-radius: 4px;
+}
+
 .btn-group {
     display: flex;
     flex-direction: column;
@@ -287,6 +306,7 @@
 }
 
 .btn-game {
+    text-decoration: none;
     font-family: var(--grave-font);
     font-weight: 700;
     font-size: 1rem;
@@ -306,6 +326,25 @@
     border-color: var(--grave-border-hover);
     transform: translateY(-2px);
     box-shadow: 0 4px 15px rgba(220, 60, 110, 0.3);
+}
+
+.btn-game:focus-visible {
+    outline: 3px solid #fde68a;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 5px rgba(253, 230, 138, 0.2);
+}
+
+/* Keep the adaptive-audio toggle clear of the bottom-right touch action grid. */
+body.touch-enabled #gg3dbAudioBtn {
+    right: 10px !important;
+    bottom: calc(230px + env(safe-area-inset-bottom)) !important;
+}
+
+@media (max-height: 520px) {
+    body.touch-enabled #gg3dbAudioBtn {
+        top: 70px !important;
+        bottom: auto !important;
+    }
 }
 
 .btn-primary {
@@ -1138,6 +1177,38 @@ body.touch-enabled .mobile-action-buttons {
 .perk-rarity-rare { background: rgba(56, 189, 248, 0.2); color: #38bdf8; border: 1px solid #0284c7; }
 .perk-rarity-epic { background: rgba(192, 132, 252, 0.2); color: #c084fc; border: 1px solid #9333ea; }
 .perk-rarity-legendary { background: rgba(251, 191, 36, 0.2); color: #fbbf24; border: 1px solid #d97706; }
+
+/* ===== DESCENT CHARACTER SHEET ===== */
+.sheet-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 18px;
+    margin: 6px auto 4px;
+    max-width: 640px;
+    text-align: left;
+}
+.sheet-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 10px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 8px;
+}
+.sheet-row > span { opacity: 0.65; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.sheet-row > strong { font-size: 0.95rem; }
+.sheet-row-wide { grid-column: 1 / -1; }
+#descentDrafts .descent-draft { margin-top: 14px; }
+#descentDrafts .descent-draft + .descent-draft { border-top: 1px dashed rgba(255, 255, 255, 0.15); padding-top: 14px; }
+.perk-card.picked { border-color: var(--grave-gold); box-shadow: 0 0 22px rgba(255, 204, 76, 0.45); }
+.perk-card.picked:not(:hover) { opacity: 0.55; }
+.descent-draft .perk-card.picked { cursor: default; }
+
+@media (max-width: 768px) {
+    .sheet-grid { grid-template-columns: 1fr; }
+}
 
 .perk-icon {
     font-size: 2.8rem;
@@ -3447,4 +3518,125 @@ body.touch-enabled .mobile-joystick-container:active {
     gap: 6px;
     font-size: 0.7rem;
     color: #fca5a5;
+}
+
+/* ===== B-COMBAT-CLARITY: legible crosshair, exclusive pause, collapsed footer ===== */
+/* Crosshair legibility on bright biomes (grove/vault): larger dot, brighter
+   ring, dark halo behind so it reads on snow/sand as well as crypt black. */
+.hud-crosshair {
+    width: 10px;
+    height: 10px;
+    border-color: rgba(255, 90, 90, 0.95);
+    outline: 2px solid rgba(0, 0, 0, 0.75);
+    outline-offset: 1px;
+}
+
+/* Pause and menu overlays are mutually exclusive: the pause screen always
+   paints above every other overlay, and hidden overlays never intercept
+   pointer input even if a stale class leaves them visible. */
+#pauseScreen {
+    z-index: 1010;
+}
+
+.screen-overlay.hidden {
+    pointer-events: none !important;
+}
+
+/* Collapse page footer/chrome while a run is active (pure CSS: whenever the
+   game root is shown, the footer placeholder is suppressed). */
+body:has(#gameMain:not(.hidden)) #TEMPLATE-4weird-footer-placeholder,
+body.game-in-run #TEMPLATE-4weird-footer-placeholder,
+body.game-in-run #TEMPLATE-4weird-nav-placeholder {
+    display: none !important;
+}
+
+/* ===== FULLSCREEN PLAY MODE: canvas fills the viewport, HUD floats transparently over it ===== */
+.game-main:not(.hidden) {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 0;
+    gap: 0;
+    background: #000;
+}
+.game-main:not(.hidden) .canvas-container {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+/* Top vitals strip: transparent, click-through except real controls. */
+.game-main:not(.hidden) .game-hud {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 60;
+    background: linear-gradient(180deg, rgba(2,2,8,0.72) 0%, rgba(2,2,8,0) 100%);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 10px 16px 22px;
+    pointer-events: none;
+}
+.game-main:not(.hidden) .game-hud button,
+.game-main:not(.hidden) .game-hud a,
+.game-main:not(.hidden) .game-hud input {
+    pointer-events: auto;
+}
+.game-main:not(.hidden) .game-hud .hud-value,
+.game-main:not(.hidden) .game-hud .hud-label {
+    text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,0.9);
+}
+/* Vitals clear the top-left radar. */
+.game-main:not(.hidden) .game-hud .hud-group:first-child {
+    margin-left: 152px;
+}
+/* Compact mode dock: translucent pill pinned bottom-left. */
+.game-main:not(.hidden) .control-modes-bar {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 60;
+    max-width: min(520px, 60vw);
+    background: rgba(8, 5, 18, 0.62);
+    border: 1px solid rgba(140, 40, 80, 0.35);
+    border-radius: 12px;
+    padding: 6px 10px;
+    gap: 8px;
+    font-size: 0.85em;
+}
+/* Bottom action row docks bottom-center over the canvas. */
+.game-main:not(.hidden) .desktop-bottom-row {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 12px;
+    z-index: 60;
+    width: auto;
+    max-width: 92vw;
+    background: rgba(5, 4, 12, 0.55);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 6px 12px;
+}
+/* Boss bar sits below the floating vitals strip. */
+.game-main:not(.hidden) .boss-bar-container {
+    top: 74px;
+}
+@media (max-width: 900px) {
+    .game-main:not(.hidden) .game-hud .hud-group:first-child {
+        margin-left: 0;
+    }
+    .game-main:not(.hidden) .control-modes-bar {
+        display: none;
+    }
 }

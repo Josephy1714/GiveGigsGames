@@ -218,6 +218,10 @@
             <button class="icon-btn icon-btn--raised gcard-fav${favorite ? " is-on" : ""}" type="button" data-fav="${escapeHTML(game.slug)}"
               aria-pressed="${favorite}" aria-label="${favorite ? "Remove from favorites" : "Add to favorites"}: ${escapeHTML(game.title)}"
               data-tip="${favorite ? "In favorites" : "Add to favorites"}">${icon("heart")}</button>
+            <a class="icon-btn icon-btn--raised gcard-action" href="/ggg/info/${encodeURIComponent(game.slug)}"
+              aria-label="Details: ${escapeHTML(game.title)}" data-tip="Game details">${icon("info")}</a>
+            <a class="icon-btn icon-btn--raised gcard-action" href="/ggg/test/${encodeURIComponent(game.slug)}"
+              aria-label="Test mode: ${escapeHTML(game.title)}" data-tip="Test mode">${icon("wrench")}</a>
           </div>
         </div>
         <div class="gcard-body">
@@ -469,10 +473,14 @@
     if (!track) return;
     const picks = games.filter((game, index) => index % 4 === 0).slice(0, 14);
     if (!picks.length) return;
-    const item = (game) => `<span class="ticker-item">${escapeHTML(game.title)}<span class="ticker-genre">${escapeHTML(game.genre || "")}</span></span>`;
-    const markup = picks.map(item).join("");
-    // Two identical passes make the -50% loop seamless.
-    track.innerHTML = markup + markup;
+    const label = (game) =>
+      `${escapeHTML(game.title)}<span class="ticker-genre">${escapeHTML(game.genre || "")}</span>`;
+    const link = (game) =>
+      `<a class="ticker-item" href="${playHref(game)}">${label(game)}</a>`;
+    // Duplicate pass is visual-only so the -50% loop stays seamless without a second tab stop.
+    const ghost = (game) =>
+      `<span class="ticker-item" aria-hidden="true">${label(game)}</span>`;
+    track.innerHTML = picks.map(link).join("") + picks.map(ghost).join("");
   }
 
   /* ------------------------------------------------------------------ *
@@ -523,6 +531,12 @@
           Number(Boolean(b.recommended)) - Number(Boolean(a.recommended)) ||
           compare(a.title, b.title);
       }
+      if (mode === "updated-desc") {
+        const aUpdated = Date.parse(a.updatedAt);
+        const bUpdated = Date.parse(b.updatedAt);
+        return (Number.isFinite(bUpdated) ? bUpdated : -Infinity) -
+          (Number.isFinite(aUpdated) ? aUpdated : -Infinity) || compare(a.title, b.title);
+      }
       if (mode === "size-desc") return (Number(b.packageBytes) || 0) - (Number(a.packageBytes) || 0) || compare(a.title, b.title);
       if (mode === "genre") return compare(a.genre || "", b.genre || "") || compare(a.title, b.title);
       if (mode === "tag") return compare(normalizedTags(a).sort(compare)[0] || "", normalizedTags(b).sort(compare)[0] || "") || compare(a.title, b.title);
@@ -532,10 +546,34 @@
     });
   }
 
+  function isSearching() {
+    return Boolean(state.query.trim());
+  }
+
+  let wasSearching = false;
+
+  function syncSearchMode() {
+    const searching = isSearching();
+    document.body.classList.toggle("is-searching", searching);
+    const title = byId("all-games-title");
+    if (title) title.textContent = searching ? "Search results" : "All games";
+    if (searching) {
+      stopHero();
+      if (!wasSearching) {
+        window.scrollTo({ top: 0, behavior: "instant" });
+      }
+    } else if (wasSearching && loaded) {
+      startHero();
+    }
+    wasSearching = searching;
+  }
+
   function renderGrid() {
     if (!loaded) return;
     const list = filteredGames();
-    count.textContent = `${list.length} ${list.length === 1 ? "game" : "games"}${activeFilterCount() || state.query ? ` of ${games.length}` : ""}`;
+    const searching = isSearching();
+    syncSearchMode();
+    count.textContent = `${list.length} ${list.length === 1 ? "game" : "games"}${activeFilterCount() || searching ? ` of ${games.length}` : ""}`;
     grid.setAttribute("aria-busy", "false");
     grid.classList.toggle("list-view", state.view === "list");
     grid.classList.toggle("grid-view", state.view !== "list");
@@ -839,6 +877,11 @@
       renderGrid();
     }, 90);
   });
+  search.addEventListener("search", () => {
+    clearTimeout(searchTimer);
+    state.query = search.value;
+    renderGrid();
+  });
 
   /* ------------------------------------------------------------------ *
    * Save backup & restore (unchanged storage keys and file format)
@@ -850,6 +893,9 @@
 
   function gameForStorageKey(key) {
     const normalizedKey = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (key.startsWith("mattyjacks-biome-ecology-roguelite-v1")) {
+      return games.find((game) => game.slug === "ecosystemic-evolver") || null;
+    }
     return games
       .filter((game) => normalizedKey.includes(game.slug.toLowerCase().replace(/[^a-z0-9]/g, "")))
       .sort((a, b) => b.slug.length - a.slug.length)[0] || null;

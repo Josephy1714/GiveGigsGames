@@ -1,14 +1,16 @@
 {
-  "title": "GraveGain3dD: Earth Civilian Simulator",
+  "title": "GraveGain 3dD: Earth Criminal Simulator",
   "slug": "gravegain3dD",
-  "description": "Experience what is happening back on Earth in the GraveGain Universe! Explore an open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Memorial Launchpad. Hijack hover-cars, run 5 Fixer gigs, drive Cyber-Cab fares, dodge 5-star Metro-Sec lockdowns, and uncover 12 Earth Exodus Lore Shards.",
+  "version": "0.15.2",
+  "notes": "Safehouse Rest clears heat; Call Starter / Stash ride; unlocked lofts on map FT. Unified aerials + indoor heat mute. ECONOMY kill/jack payouts wired. Career verbs clear/photo/channel, cyberware, landmark interiors, barricades, fleet favorites, campaign briefs.",
+  "description": "Experience what is happening back on Earth in the GraveGain Universe in 2847! Explore a hyper-detailed open-world futuristic Washington, D.C. built on the GraveGain3dC Babylon.js engine — cruise past the Washington Spire, Neo-Capitol Dome, Lincoln Cyber-Memorial, White House Citadel, Cherry Blossom Tidal Basin, Neo-Pentagon, and LuckyStarShip420 Memorial Launchpad. Dense street life: curb furniture, avenue canopy, storefronts, vendors, birds, and district weather. Hijack hover-cars, run Fixer gigs, drive Cyber-Cab fares, unlock Safehouses, Cyberware & Custom Paints, dodge 5-star Metro-Sec lockdowns, and uncover Earth Exodus Lore Shards. In a satirical alternate timeline, a November 2026 paperwork loophole makes you an envoy with automatic release after arrests and free healthcare.",
   "genre": "Open World",
   "tags": [
     "HTML5",
     "Open World",
     "Action",
     "Driving",
-    "GTA",
+    "Open-World",
     "Babylon.js",
     "WebGL",
     "3D"
@@ -22,16 +24,24 @@
   "controls": {
     "keyboard": {
       "WASD / Arrows": "Move / Drive",
-      "Mouse": "Look / Aim & Fire",
-      "F / E": "Enter / Hijack Vehicle or Resupply at Kiosk",
-      "Space": "Jump (On-Foot) / Drift Handbrake (Driving)",
-      "Shift": "Sprint (On-Foot) / Turbo Boost (Driving)",
-      "1-5": "Switch Weapons (Fist, Pulse Pistol, SMG, Shotgun, Rail Carbine)",
-      "V": "Toggle Third-Person / First-Person Camera",
-      "M": "Open Full Washington, D.C. Map, Fixer Gigs & Lore Codex",
-      "T": "Start / Cancel Cyber-Cab Fare",
-      "R": "Cycle In-Car Neo-DC Radio",
-      "L": "Shift Time of Day (Afternoon / Sunset / Neon Night)"
+      "Mouse": "Look, aim & fire (LMB); hold RMB to aim without pointer lock",
+      "F / E": "Enter, exit, or hijack a vehicle. E also talks to pedestrians and interacts with kiosks and garage bays.",
+      "Space": "Jump / vault / mantle (on foot) / handbrake drift (driving) / VTOL ascend (flying cars)",
+      "Shift": "Sprint (on foot) / turbo boost (driving)",
+      "Q": "VTOL descend while in a flying car",
+      "1–0 / [ ] / Mouse wheel / GUN": "Switch all 12 weapons; hold Tab for radial weapon wheel",
+      "V / C": "Toggle third-person / first-person camera",
+      "M": "Full city map, Fixer gigs & lore codex",
+      "U": "Smartphone — fleet, GPS, gigs, garage, radio, contacts",
+      "T": "Start / cancel Cyber-Cab fare",
+      "R": "Reload weapon (on foot) / cycle in-car Neo-DC radio (driving)",
+      "L": "Shift time of day (afternoon / sunset / neon night)",
+      "K": "Toggle neon rain",
+      "G": "Pay 'n' Cloak showroom when near a bay; otherwise set current ride as starter",
+      "X": "Recall your starter car to your position",
+      "H": "Controls / help modal (restart tutorial coach from help)",
+      "Esc / P": "Pause: resume, restart/abandon gig, save now, wipe save, help",
+      "+ / −": "Minimap zoom (persisted in settings)"
     },
     "touch": true,
     "mouse": true
@@ -43,5 +53,15 @@
     },
     "targetFPS": 120,
     "mobileOptimized": true
-  }
+  },
+  "save": {
+    "version": 3,
+    "key": "gravegain3dd_dc_save_v3",
+    "migratesFrom": "gravegain3dd_dc_save_v2",
+    "legacyKeys": ["gravegain3dd_dc_save_v1"],
+    "autosaveOn": ["mission step", "cash change", "kills", "shard pickup", "cloak", "vehicle custom", "busted/wasted", "pagehide"],
+    "manual": "Pause menu > SAVE NOW; reset via WIPE SAVE (confirm + reload)"
+  },
+  "tutorial": "First-run coach: move > enter car > drive > map > gig. Gated by save.tutorialDone, skippable via toast click, resumable across sessions, restartable from Help [H].",
+  "bootstrap": "index.html loads bootstrap.js only; bootstrap dynamic-imports main.js (all game modules)."
 }

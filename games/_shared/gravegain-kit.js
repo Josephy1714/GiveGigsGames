@@ -553,20 +553,29 @@
   function poseAction(parts, poses, phase, cls) {
     const guard = [0.06, -0.10, -0.30, -0.32, -0.42, -0.09, 0.12, 0];
     const frames = [guard, poses[0], poses[1], poses[1], guard];
-    const times = [0, 0.17, 0.32, 0.49, 1];
+    // Snappier windup → impact, slower recovery
+    const times = [0, 0.14, 0.28, 0.52, 1];
     const segment = phase < times[1] ? 0 : phase < times[2] ? 1 : phase < times[3] ? 2 : 3;
     const amount = (phase - times[segment]) / (times[segment + 1] - times[segment]);
-    const eased = amount * amount * (3 - 2 * amount);
+    // Ease-in to impact, ease-out on recovery
+    const eased = segment < 2
+      ? amount * amount * (2 - amount)
+      : amount * amount * (3 - 2 * amount);
     const pose = frames[segment].map((value, i) => value + (frames[segment + 1][i] - value) * eased);
     const [lean, twist, strike, elbow, offhand, leadLeg, rearLeg, height] = pose;
     const form = classForm[cls];
-    const accent = Math.sin(Math.PI * phase);
+    const accent = Math.sin(Math.PI * Math.min(1, phase * 1.15));
     const turn = twist * (form?.twist ?? 1);
     const stance = form?.stride ?? 1;
+    const impactSquash = phase > 0.25 && phase < 0.45 ? 1 - accent * 0.06 : 1;
     parts.rig.position.y += height - (cls === 'tank' ? 0.08 * accent : 0);
+    parts.rig.scale.y *= impactSquash;
+    parts.rig.scale.x *= 2 - impactSquash;
     parts.torso.rotation.x += lean;
     parts.torso.rotation.y += turn;
-    parts.head.rotation.y -= turn * 0.40;
+    parts.torso.rotation.z += turn * 0.12;
+    parts.head.rotation.y -= turn * 0.45;
+    parts.head.rotation.x += lean * 0.2;
     parts.rightArm.rotation.x += strike;
     parts.rightArm.rotation.z -= (form?.flare ?? 0) * accent;
     parts.rightForearm.rotation.x += elbow;
@@ -575,11 +584,20 @@
     parts.leftForearm.rotation.x -= cls === 'mage' ? 0.45 : 0.18;
     parts.leftLeg.rotation.x += leadLeg * stance;
     parts.rightLeg.rotation.x += rearLeg * stance;
-    parts.leftShin.rotation.x += Math.max(0, -leadLeg * stance * 0.75);
-    parts.rightShin.rotation.x += Math.max(0, -rearLeg * stance * 0.75);
+    parts.leftShin.rotation.x += Math.max(0, -leadLeg * stance * 0.8);
+    parts.rightShin.rotation.x += Math.max(0, -rearLeg * stance * 0.8);
+    if (parts.leftFoot) parts.leftFoot.rotation.x += leadLeg * stance * 0.25;
+    if (parts.rightFoot) parts.rightFoot.rotation.x += rearLeg * stance * 0.25;
     if (poses === actionPoses.cast_spell) {
       parts.leftForearm.rotation.y += accent * (cls === 'support' ? 0.78 : 0.35);
       parts.rightForearm.rotation.y -= accent * (cls === 'mage' ? 0.65 : 0.22);
+    }
+    if (poses === actionPoses.special_dash) {
+      parts.rig.position.z -= accent * 0.08;
+      parts.torso.rotation.x += 0.12 * accent;
+    }
+    if (poses === actionPoses.special_rise || poses === actionPoses.ultimate) {
+      parts.rig.position.y += accent * 0.06;
     }
   }
 
@@ -660,22 +678,33 @@
 
       switch (animName) {
         case 'fall':
-          torso.rotation.x = -0.14;
-          parts.leftArm.rotation.z += 0.58;
-          parts.rightArm.rotation.z -= 0.55;
-          parts.leftLeg.rotation.x = -0.48;
-          parts.rightLeg.rotation.x = 0.32;
-          parts.leftShin.rotation.x = 0.72;
+          torso.rotation.x = -0.22 + s * 0.04;
+          torso.rotation.z = c * 0.06;
+          parts.leftArm.rotation.z += 0.72 + s * 0.08;
+          parts.rightArm.rotation.z -= 0.68 + c * 0.08;
+          parts.leftArm.rotation.x -= 0.18;
+          parts.rightArm.rotation.x -= 0.12;
+          parts.leftLeg.rotation.x = -0.58;
+          parts.rightLeg.rotation.x = 0.42;
+          if (parts.leftShin) parts.leftShin.rotation.x = 0.88;
+          if (parts.rightShin) parts.rightShin.rotation.x = 0.35;
+          rig.scale.y = 1.06;
+          rig.scale.x = 0.96;
           break;
         case 'land':
         case 'crouch': {
           const depth = animName === 'land' ? Math.sin(Math.PI * (state?.phase ?? (t * 1.6) % 1)) : 1;
-          rig.position.y -= 0.25 * depth;
-          torso.rotation.x = 0.44 * depth;
-          parts.leftLeg.rotation.x = parts.rightLeg.rotation.x = -0.62 * depth;
-          parts.leftShin.rotation.x = parts.rightShin.rotation.x = 1.07 * depth;
-          parts.leftArm.rotation.x -= 0.48 * depth;
-          parts.rightArm.rotation.x -= 0.32 * depth;
+          rig.position.y -= 0.28 * depth;
+          rig.scale.y = 1 - 0.12 * depth;
+          rig.scale.x = 1 + 0.1 * depth;
+          torso.rotation.x = 0.52 * depth;
+          parts.leftLeg.rotation.x = parts.rightLeg.rotation.x = -0.72 * depth;
+          parts.leftShin.rotation.x = parts.rightShin.rotation.x = 1.18 * depth;
+          parts.leftArm.rotation.x -= 0.58 * depth;
+          parts.rightArm.rotation.x -= 0.42 * depth;
+          parts.leftArm.rotation.z += 0.22 * depth;
+          parts.rightArm.rotation.z -= 0.22 * depth;
+          if (head) head.rotation.x += 0.18 * depth;
           break;
         }
         case 'ledge':
@@ -692,59 +721,86 @@
           poseAction(parts, actionPoses[state?.direction === 'up' ? 'attack_up' : state?.direction === 'down' ? 'attack_down' : 'attack_heavy'], 0.16 + s * 0.008, state?.cls);
           break;
         case 'walk': {
-          const w = t * 5.8;
-          rig.position.y += Math.abs(Math.sin(w)) * 0.045;
-          pelvis.rotation.y = Math.sin(w) * 0.07;
-          torso.rotation.y = -Math.sin(w) * 0.1;
-          torso.rotation.x = 0.07;
-          if (head) head.rotation.y = Math.sin(w) * 0.05;
-          parts.leftLeg.rotation.x = Math.sin(w) * o.legSwing;
-          parts.rightLeg.rotation.x = -Math.sin(w) * o.legSwing;
-          if (parts.leftShin) parts.leftShin.rotation.x = Math.max(0, -Math.cos(w) * 0.62);
-          if (parts.rightShin) parts.rightShin.rotation.x = Math.max(0, Math.cos(w) * 0.62);
-          if (parts.leftFoot) parts.leftFoot.rotation.x = Math.sin(w) * 0.22;
-          if (parts.rightFoot) parts.rightFoot.rotation.x = -Math.sin(w) * 0.22;
-          parts.leftArm.rotation.x = -Math.sin(w) * o.armSwing;
-          parts.rightArm.rotation.x = Math.sin(w) * o.armSwing;
-          if (parts.leftForearm) parts.leftForearm.rotation.x = -0.35 - Math.max(0, Math.sin(w)) * 0.3;
-          if (parts.rightForearm) parts.rightForearm.rotation.x = -0.35 - Math.max(0, -Math.sin(w)) * 0.3;
-          if (o.cape) o.cape.rotation.x = 0.18 + Math.abs(Math.sin(w)) * 0.12;
+          const w = t * 6.4;
+          const bob = Math.abs(Math.sin(w));
+          rig.position.y += bob * 0.055;
+          rig.scale.y = 1 - bob * 0.025;
+          rig.scale.x = 1 + bob * 0.018;
+          pelvis.rotation.y = Math.sin(w) * 0.11;
+          pelvis.rotation.z = Math.sin(w) * 0.04;
+          torso.rotation.y = -Math.sin(w) * 0.14;
+          torso.rotation.x = 0.08 + bob * 0.03;
+          torso.rotation.z = -Math.sin(w) * 0.05;
+          if (head) {
+            head.rotation.y = Math.sin(w) * 0.08;
+            head.rotation.z = Math.sin(w) * 0.03;
+          }
+          parts.leftLeg.rotation.x = Math.sin(w) * o.legSwing * 1.08;
+          parts.rightLeg.rotation.x = -Math.sin(w) * o.legSwing * 1.08;
+          if (parts.leftShin) parts.leftShin.rotation.x = Math.max(0, -Math.cos(w) * 0.72);
+          if (parts.rightShin) parts.rightShin.rotation.x = Math.max(0, Math.cos(w) * 0.72);
+          if (parts.leftFoot) parts.leftFoot.rotation.x = Math.sin(w) * 0.28 - bob * 0.08;
+          if (parts.rightFoot) parts.rightFoot.rotation.x = -Math.sin(w) * 0.28 - bob * 0.08;
+          parts.leftArm.rotation.x = -Math.sin(w) * o.armSwing * 1.05;
+          parts.rightArm.rotation.x = Math.sin(w) * o.armSwing * 1.05;
+          parts.leftArm.rotation.z += Math.sin(w) * 0.08;
+          parts.rightArm.rotation.z -= Math.sin(w) * 0.08;
+          if (parts.leftForearm) parts.leftForearm.rotation.x = -0.38 - Math.max(0, Math.sin(w)) * 0.38;
+          if (parts.rightForearm) parts.rightForearm.rotation.x = -0.38 - Math.max(0, -Math.sin(w)) * 0.38;
+          if (o.cape) o.cape.rotation.x = 0.2 + bob * 0.16;
+          if (Array.isArray(o.tassets)) o.tassets.forEach((ta, i) => { ta.rotation.x += Math.sin(w + i) * 0.06; });
           break;
         }
         case 'run': {
-          const r = t * 10.0;
-          rig.position.y += Math.abs(Math.sin(r)) * 0.095;
-          torso.rotation.x = 0.26;
-          torso.rotation.y = -Math.sin(r) * 0.16;
-          pelvis.rotation.y = Math.sin(r) * 0.12;
-          if (head) head.rotation.x = -0.18;
-          parts.leftLeg.rotation.x = Math.sin(r) * (o.legSwing * 1.38);
-          parts.rightLeg.rotation.x = -Math.sin(r) * (o.legSwing * 1.38);
-          if (parts.leftShin) parts.leftShin.rotation.x = Math.max(0, -Math.cos(r) * 1.05);
-          if (parts.rightShin) parts.rightShin.rotation.x = Math.max(0, Math.cos(r) * 1.05);
-          parts.leftArm.rotation.x = -Math.sin(r) * (o.armSwing * 1.32);
-          parts.rightArm.rotation.x = Math.sin(r) * (o.armSwing * 1.32);
-          if (parts.leftForearm) parts.leftForearm.rotation.x = -0.95;
-          if (parts.rightForearm) parts.rightForearm.rotation.x = -0.95;
-          if (o.cape) o.cape.rotation.x = 0.48 + Math.sin(r * 2) * 0.12;
+          const r = t * 11.2;
+          const bob = Math.abs(Math.sin(r));
+          rig.position.y += bob * 0.12;
+          rig.scale.y = 1 - bob * 0.045;
+          rig.scale.x = 1 + bob * 0.03;
+          torso.rotation.x = 0.32;
+          torso.rotation.y = -Math.sin(r) * 0.22;
+          torso.rotation.z = -Math.sin(r) * 0.08;
+          pelvis.rotation.y = Math.sin(r) * 0.16;
+          pelvis.rotation.z = Math.sin(r) * 0.06;
+          if (head) {
+            head.rotation.x = -0.22;
+            head.rotation.y = Math.sin(r) * 0.1;
+          }
+          parts.leftLeg.rotation.x = Math.sin(r) * (o.legSwing * 1.55);
+          parts.rightLeg.rotation.x = -Math.sin(r) * (o.legSwing * 1.55);
+          if (parts.leftShin) parts.leftShin.rotation.x = Math.max(0, -Math.cos(r) * 1.18);
+          if (parts.rightShin) parts.rightShin.rotation.x = Math.max(0, Math.cos(r) * 1.18);
+          if (parts.leftFoot) parts.leftFoot.rotation.x = Math.sin(r) * 0.35;
+          if (parts.rightFoot) parts.rightFoot.rotation.x = -Math.sin(r) * 0.35;
+          parts.leftArm.rotation.x = -Math.sin(r) * (o.armSwing * 1.45);
+          parts.rightArm.rotation.x = Math.sin(r) * (o.armSwing * 1.45);
+          parts.leftArm.rotation.z += 0.12;
+          parts.rightArm.rotation.z -= 0.12;
+          if (parts.leftForearm) parts.leftForearm.rotation.x = -1.05;
+          if (parts.rightForearm) parts.rightForearm.rotation.x = -1.05;
+          if (o.cape) o.cape.rotation.x = 0.58 + Math.sin(r * 2) * 0.16;
           if (Array.isArray(o.jetpackFlames)) {
-            o.jetpackFlames.forEach((f, idx) => f.scale.set(0.95, 0.7 + 0.18 * Math.sin(t * 28 + idx), 0.95));
+            o.jetpackFlames.forEach((f, idx) => f.scale.set(1.05, 0.85 + 0.28 * Math.sin(t * 32 + idx), 1.05));
           }
           break;
         }
         case 'jump': {
-          const phase = (t * 1.5) % 1;
+          const phase = Math.max(0, Math.min(1, state?.phase ?? ((t * 1.5) % 1)));
           const arc = Math.sin(phase * Math.PI);
-          rig.position.y += arc * 0.42;
-          torso.rotation.x = -0.1 + arc * 0.22;
-          parts.leftLeg.rotation.x = -0.52 * arc;
-          parts.rightLeg.rotation.x = 0.32 * arc;
-          if (parts.leftShin) parts.leftShin.rotation.x = 0.92 * arc;
-          if (parts.rightShin) parts.rightShin.rotation.x = 0.42 * arc;
-          parts.leftArm.rotation.z += 0.45 + arc * 0.55;
-          parts.rightArm.rotation.z -= 0.45 + arc * 0.55;
+          rig.position.y += arc * 0.18;
+          rig.scale.y = 1 + arc * 0.08;
+          rig.scale.x = 1 - arc * 0.05;
+          torso.rotation.x = -0.16 + arc * 0.28;
+          parts.leftLeg.rotation.x = -0.62 * arc;
+          parts.rightLeg.rotation.x = 0.38 * arc;
+          if (parts.leftShin) parts.leftShin.rotation.x = 1.05 * arc;
+          if (parts.rightShin) parts.rightShin.rotation.x = 0.55 * arc;
+          parts.leftArm.rotation.z += 0.55 + arc * 0.7;
+          parts.rightArm.rotation.z -= 0.55 + arc * 0.7;
+          parts.leftArm.rotation.x -= 0.25 * arc;
+          parts.rightArm.rotation.x -= 0.25 * arc;
           if (Array.isArray(o.jetpackFlames)) {
-            o.jetpackFlames.forEach((f, idx) => f.scale.set(1.25, 1.05 + arc * 0.95 + Math.sin(t * 32 + idx) * 0.2, 1.25));
+            o.jetpackFlames.forEach((f, idx) => f.scale.set(1.35, 1.2 + arc * 1.15 + Math.sin(t * 34 + idx) * 0.25, 1.35));
           }
           break;
         }
@@ -823,24 +879,41 @@
           break;
         }
         case 'dodge': {
-          const d = t * 4.6;
-          rig.position.x += Math.sin(d) * 0.26;
-          rig.position.y -= Math.abs(Math.cos(d)) * 0.14;
-          torso.rotation.z = -Math.sin(d) * 0.38;
-          torso.rotation.x = 0.38;
-          parts.leftArm.rotation.x = -0.9;
-          parts.rightArm.rotation.x = -0.9;
-          parts.leftLeg.rotation.x = -0.45;
-          parts.rightLeg.rotation.x = 0.35;
+          const d = t * 5.2;
+          const spin = Math.sin(d);
+          rig.position.x += spin * 0.34;
+          rig.position.y -= Math.abs(Math.cos(d)) * 0.18;
+          rig.scale.y = 0.92;
+          rig.scale.x = 1.08;
+          torso.rotation.z = -spin * 0.55;
+          torso.rotation.x = 0.48;
+          torso.rotation.y = spin * 0.35;
+          parts.leftArm.rotation.x = -1.15;
+          parts.rightArm.rotation.x = -1.05;
+          parts.leftArm.rotation.z += 0.35;
+          parts.rightArm.rotation.z -= 0.35;
+          parts.leftLeg.rotation.x = -0.55;
+          parts.rightLeg.rotation.x = 0.48;
+          if (parts.leftShin) parts.leftShin.rotation.x = 0.7;
           break;
         }
         case 'hurt': {
-          const flinch = Math.abs(Math.sin(t * 5.5));
-          torso.rotation.x = -0.36 * flinch;
-          if (head) head.rotation.x = -0.32 * flinch;
-          parts.leftArm.rotation.z += 0.48 * flinch;
-          parts.rightArm.rotation.z -= 0.48 * flinch;
-          rig.position.z -= 0.12 * flinch;
+          const flinch = Math.abs(Math.sin(t * 6.2));
+          torso.rotation.x = -0.48 * flinch;
+          torso.rotation.z = Math.sin(t * 9) * 0.18 * flinch;
+          if (head) {
+            head.rotation.x = -0.42 * flinch;
+            head.rotation.z = Math.sin(t * 11) * 0.2 * flinch;
+          }
+          parts.leftArm.rotation.z += 0.72 * flinch;
+          parts.rightArm.rotation.z -= 0.72 * flinch;
+          parts.leftArm.rotation.x -= 0.35 * flinch;
+          parts.rightArm.rotation.x -= 0.28 * flinch;
+          rig.position.z -= 0.16 * flinch;
+          rig.scale.y = 1 - 0.08 * flinch;
+          rig.scale.x = 1 + 0.08 * flinch;
+          parts.leftLeg.rotation.x = -0.25 * flinch;
+          parts.rightLeg.rotation.x = 0.35 * flinch;
           break;
         }
         case 'victory': {
@@ -856,22 +929,45 @@
         }
         case 'idle':
         default: {
-          rig.position.y += s * 0.018;
-          torso.rotation.x = s * 0.032;
-          if (head) head.rotation.y = c * 0.065;
-          if (state?.cls) {
-            const guard = state.cls === 'tank' ? 0.68 : state.cls === 'support' ? 0.36 : 0.47;
-            parts.leftForearm.rotation.x -= guard;
-            parts.rightForearm.rotation.x -= state.cls === 'mage' ? 0.72 : 0.45;
-            parts.leftLeg.rotation.x -= 0.12;
-            parts.rightLeg.rotation.x += 0.10;
+          const breath = s * 0.028;
+          rig.position.y += breath;
+          rig.scale.y = 1 + breath * 0.35;
+          rig.scale.x = 1 - breath * 0.2;
+          torso.rotation.x = s * 0.045;
+          torso.rotation.z = c * 0.02;
+          if (head) {
+            head.rotation.y = c * 0.09;
+            head.rotation.x = s * 0.03;
           }
-          parts.leftArm.rotation.x = s * 0.055;
-          parts.rightArm.rotation.x = -s * 0.055;
-          if (o.cape) o.cape.rotation.x = 0.08 + s * 0.04;
-          if (o.beard) o.beard.rotation.x = s * 0.04;
-          if (Array.isArray(o.braids)) o.braids.forEach((b, i) => { b.rotation.z += Math.sin(t * 2 + i) * 0.05; });
-          if (Array.isArray(o.tassets)) o.tassets.forEach((ta, i) => { ta.rotation.x += s * 0.04 * (i % 2 === 0 ? 1 : -1); });
+          if (state?.cls) {
+            const guard = state.cls === 'tank' ? 0.72 : state.cls === 'support' ? 0.38 : 0.5;
+            parts.leftForearm.rotation.x -= guard;
+            parts.rightForearm.rotation.x -= state.cls === 'mage' ? 0.78 : 0.48;
+            parts.leftLeg.rotation.x -= 0.14;
+            parts.rightLeg.rotation.x += 0.12;
+            if (state.cls === 'warrior') {
+              parts.rightArm.rotation.z -= 0.08;
+              pelvis.rotation.y = 0.06;
+            } else if (state.cls === 'tank') {
+              torso.rotation.x += 0.06;
+              parts.leftArm.rotation.z -= 0.12;
+            } else if (state.cls === 'mage') {
+              rig.position.y += 0.03 + Math.abs(s) * 0.02;
+              parts.leftArm.rotation.z += 0.12;
+              parts.rightArm.rotation.z -= 0.12;
+            }
+          }
+          parts.leftArm.rotation.x = s * 0.08;
+          parts.rightArm.rotation.x = -s * 0.08;
+          if (o.cape) o.cape.rotation.x = 0.1 + s * 0.06;
+          if (o.beard) o.beard.rotation.x = s * 0.05;
+          if (Array.isArray(o.braids)) o.braids.forEach((b, i) => { b.rotation.z += Math.sin(t * 2.4 + i) * 0.07; });
+          if (Array.isArray(o.tassets)) o.tassets.forEach((ta, i) => { ta.rotation.x += s * 0.055 * (i % 2 === 0 ? 1 : -1); });
+          if (Array.isArray(o.auraRings)) {
+            o.auraRings.forEach((ring, idx) => {
+              ring.scale.setScalar(1.05 + Math.sin(t * 2.5 + idx) * 0.08);
+            });
+          }
           break;
         }
       }
@@ -909,50 +1005,79 @@
       pylons: null,
       halos: null,
       orbs: null,
-      flame: null
+      flame: null,
+      tail: null,
+      ears: null,
+      extras: null
     }, opts || {});
 
     const tracked = [
-      parts.rig, parts.torso, parts.head,
-      parts.leftArm, parts.rightArm, parts.leftLeg, parts.rightLeg,
-      o.rotor, o.jaw, o.flame
+      parts.rig, parts.torso, parts.head, parts.neck,
+      parts.leftArm, parts.rightArm, parts.leftForearm, parts.rightForearm,
+      parts.leftLeg, parts.rightLeg, parts.leftShin, parts.rightShin,
+      o.rotor, o.jaw, o.flame, o.tail
     ];
     if (Array.isArray(o.legs)) o.legs.forEach(l => tracked.push(l));
     if (Array.isArray(o.wings)) o.wings.forEach(w => tracked.push(w));
     if (Array.isArray(o.pylons)) o.pylons.forEach(p => tracked.push(p));
     if (Array.isArray(o.halos)) o.halos.forEach(h => tracked.push(h));
     if (Array.isArray(o.orbs)) o.orbs.forEach(orb => tracked.push(orb));
+    if (Array.isArray(o.ears)) o.ears.forEach(e => tracked.push(e));
+    if (Array.isArray(o.extras)) o.extras.forEach(e => tracked.push(e));
     tracked.forEach(saveDefaults);
 
     return function animate(t, animName) {
       tracked.forEach(restoreDefaults);
       const s = Math.sin(t * 2.8);
+      const c = Math.cos(t * 2.1);
       const rig = parts.rig;
+      const fierce = animName === 'attack' || animName === 'special';
 
-      if (o.rotor) o.rotor.rotation.y = t * 14.0;
+      if (o.rotor) o.rotor.rotation.y = t * (animName === 'death' ? 0 : animName === 'special' ? 22 : 14);
       if (o.flame && o.flame.userData.flameCore) {
         const sc = 0.9 + Math.sin(t * 19) * 0.16;
         o.flame.scale.set(sc, 0.95 + Math.cos(t * 23) * 0.2, sc);
       }
-      if (o.jaw) o.jaw.rotation.x = 0.08 + Math.abs(Math.sin(t * 4.5)) * 0.16;
+      if (o.jaw) {
+        const chatter = fierce ? 0.55 : animName === 'idle' ? 0.12 : 0.22;
+        o.jaw.rotation.x = 0.08 + Math.abs(Math.sin(t * (fierce ? 9 : 4.5))) * chatter;
+      }
+      if (o.tail) {
+        const wag = animName === 'move' ? 0.55 : fierce ? 0.7 : 0.22;
+        o.tail.rotation.y = Math.sin(t * (animName === 'move' ? 7 : 3.2)) * wag;
+        o.tail.rotation.x = Math.sin(t * 2.4) * 0.12 + (fierce ? -0.25 : 0);
+      }
+      if (Array.isArray(o.ears)) {
+        o.ears.forEach((ear, i) => {
+          ear.rotation.z += Math.sin(t * 5 + i) * (fierce ? 0.18 : 0.08) * (i ? -1 : 1);
+        });
+      }
       if (Array.isArray(o.halos)) {
-        o.halos.forEach((h, i) => { h.rotation.z = t * (i % 2 === 0 ? 1.3 : -1.7); });
+        o.halos.forEach((h, i) => { h.rotation.z = t * (i % 2 === 0 ? 1.3 : -1.7) * (fierce ? 1.6 : 1); });
       }
       if (Array.isArray(o.pylons)) {
         o.pylons.forEach((p, i) => {
-          p.position.y += Math.sin(t * 3 + i * 1.4) * 0.06;
+          p.position.y += Math.sin(t * 3 + i * 1.4) * (fierce ? 0.1 : 0.06);
           p.rotation.y = t * 0.9 + i;
         });
       }
       if (Array.isArray(o.orbs)) {
         o.orbs.forEach((orb, i) => {
-          const a = t * 2.2 + (i / o.orbs.length) * Math.PI * 2;
-          orb.position.set(Math.cos(a) * 0.45, orb.userData._defPos.y + Math.sin(t * 4 + i) * 0.06, Math.sin(a) * 0.45);
+          const a = t * (fierce ? 3.4 : 2.2) + (i / o.orbs.length) * Math.PI * 2;
+          const radius = fierce ? 0.58 : 0.45;
+          const baseY = orb.userData._defPos ? orb.userData._defPos.y : orb.position.y;
+          orb.position.set(Math.cos(a) * radius, baseY + Math.sin(t * 4 + i) * 0.06, Math.sin(a) * radius);
+        });
+      }
+      if (Array.isArray(o.extras)) {
+        o.extras.forEach((ex, i) => {
+          ex.rotation.y += Math.sin(t * 2.6 + i) * 0.04;
+          ex.position.y += Math.sin(t * 3.1 + i * 0.7) * 0.012;
         });
       }
 
       if (o.archetype === 'spider' && Array.isArray(o.legs)) {
-        const speed = animName === 'move' ? 9.5 : animName === 'attack' ? 12 : 3.2;
+        const speed = animName === 'move' ? 9.5 : animName === 'attack' ? 12 : animName === 'special' ? 14 : 3.2;
         if (animName === 'death') {
           rig.rotation.x = Math.PI;
           rig.position.y += 0.25;
@@ -961,30 +1086,78 @@
         }
         if (animName === 'hurt') {
           rig.rotation.x = -0.35 * Math.abs(Math.sin(t * 6));
+          rig.rotation.z = Math.sin(t * 11) * 0.12;
         } else if (animName === 'attack') {
           const lunge = Math.sin(t * 5);
-          rig.position.z += Math.max(0, lunge) * 0.24;
-          rig.rotation.x = -0.25 * Math.max(0, lunge);
+          rig.position.z += Math.max(0, lunge) * 0.28;
+          rig.rotation.x = -0.28 * Math.max(0, lunge);
         } else if (animName === 'special') {
-          rig.rotation.x = -0.32;
-          rig.position.y += 0.1 + Math.abs(Math.sin(t * 6)) * 0.08;
+          rig.rotation.x = -0.38;
+          rig.position.y += 0.12 + Math.abs(Math.sin(t * 7)) * 0.1;
+          o.legs.forEach((leg, i) => { leg.rotation.z += Math.sin(t * 10 + i) * 0.2; });
+        } else if (animName === 'idle') {
+          rig.position.y += s * 0.015;
         }
         o.legs.forEach((leg, i) => {
           const phase = (i % 2 === 0 ? 1 : -1) * (i < 4 ? 1 : -1);
-          leg.rotation.y += Math.sin(t * speed + i) * 0.24 * phase;
-          leg.rotation.z += Math.cos(t * speed + i) * 0.18;
+          leg.rotation.y += Math.sin(t * speed + i) * 0.28 * phase;
+          leg.rotation.z += Math.cos(t * speed + i) * 0.2;
+          leg.rotation.x += Math.sin(t * speed * 0.5 + i) * 0.08;
         });
         return;
       }
 
+      if (o.archetype === 'quadruped') {
+        const gait = animName === 'move' ? t * 7.2 : animName === 'attack' ? t * 9 : t * 2.4;
+        if (animName === 'death') {
+          rig.rotation.z = Math.PI * 0.5;
+          rig.position.y -= 0.22;
+          return;
+        }
+        if (animName === 'hurt') {
+          rig.rotation.x = -0.28 * Math.abs(Math.sin(t * 7));
+          rig.position.z -= 0.1;
+        } else if (animName === 'attack') {
+          const lunge = Math.max(0, Math.sin(t * 6));
+          rig.position.z += lunge * 0.32;
+          rig.rotation.x = -0.35 * lunge;
+          if (parts.head) parts.head.rotation.x = -0.4 * lunge;
+        } else if (animName === 'special') {
+          rig.position.y += 0.18 + Math.abs(Math.sin(t * 5)) * 0.1;
+          if (parts.head) parts.head.rotation.x = -0.45;
+        } else if (animName === 'move') {
+          rig.position.y += Math.abs(Math.sin(gait)) * 0.05;
+          if (parts.torso) parts.torso.rotation.x = 0.08;
+        } else {
+          rig.position.y += s * 0.018;
+          if (parts.head) parts.head.rotation.y = c * 0.12;
+        }
+        if (parts.leftLeg) parts.leftLeg.rotation.x = Math.sin(gait) * (animName === 'move' ? 0.7 : 0.2);
+        if (parts.rightLeg) parts.rightLeg.rotation.x = -Math.sin(gait) * (animName === 'move' ? 0.7 : 0.2);
+        if (parts.leftArm) parts.leftArm.rotation.x = -Math.sin(gait) * (animName === 'move' ? 0.65 : 0.18);
+        if (parts.rightArm) parts.rightArm.rotation.x = Math.sin(gait) * (animName === 'move' ? 0.65 : 0.18);
+        if (parts.leftShin) parts.leftShin.rotation.x = Math.max(0, -Math.sin(gait)) * 0.45;
+        if (parts.rightShin) parts.rightShin.rotation.x = Math.max(0, Math.sin(gait)) * 0.45;
+        return;
+      }
+
       if (o.archetype === 'floating') {
-        rig.position.y += Math.sin(t * 3.0) * 0.1;
-        if (animName === 'move') rig.rotation.x = 0.22;
-        else if (animName === 'attack') {
+        const hover = animName === 'special' ? 0.18 : 0.1;
+        rig.position.y += Math.sin(t * 3.0) * hover;
+        if (Array.isArray(o.wings)) {
+          const flap = animName === 'special' ? 8 : animName === 'move' ? 5 : 2.8;
+          o.wings.forEach((w, idx) => {
+            w.rotation.z += (idx === 0 ? 1 : -1) * Math.sin(t * flap) * (fierce ? 0.4 : 0.2);
+          });
+        }
+        if (animName === 'move') {
+          rig.rotation.x = 0.22;
+          rig.position.z += Math.sin(t * 4) * 0.04;
+        } else if (animName === 'attack') {
           const p = Math.sin(t * 6);
-          rig.position.z += p * 0.22;
-          rig.rotation.x = 0.25;
-          if (o.jaw) o.jaw.rotation.x = 0.45;
+          rig.position.z += p * 0.24;
+          rig.rotation.x = 0.28;
+          if (o.jaw) o.jaw.rotation.x = 0.5;
         } else if (animName === 'special') {
           rig.rotation.y = t * 4.5;
           rig.position.y += 0.16;
@@ -994,67 +1167,102 @@
           rig.position.y -= 0.45;
           rig.rotation.x = 1.25;
           if (o.rotor) o.rotor.rotation.y = 0;
+        } else if (parts.head) {
+          parts.head.rotation.y = c * 0.1;
         }
         return;
       }
 
       // Humanoid & Winged Boss
       if (Array.isArray(o.wings)) {
-        const flapFreq = animName === 'special' ? 7 : 2.6;
-        const flapAmp = animName === 'special' ? 0.45 : 0.18;
+        const flapFreq = animName === 'special' ? 7.5 : animName === 'move' ? 3.4 : 2.6;
+        const flapAmp = animName === 'special' ? 0.48 : animName === 'move' ? 0.26 : 0.18;
         o.wings.forEach((w, idx) => {
           w.rotation.y += (idx === 0 ? 1 : -1) * Math.sin(t * flapFreq) * flapAmp;
+          w.rotation.z += (idx === 0 ? 1 : -1) * Math.sin(t * flapFreq * 0.7) * flapAmp * 0.35;
         });
       }
 
       switch (animName) {
         case 'move': {
           const w = t * 5.8;
-          rig.position.y += Math.abs(Math.sin(w)) * 0.06;
-          if (parts.torso) parts.torso.rotation.x = 0.12;
-          if (parts.leftLeg) parts.leftLeg.rotation.x = Math.sin(w) * 0.62;
-          if (parts.rightLeg) parts.rightLeg.rotation.x = -Math.sin(w) * 0.62;
-          if (parts.leftArm) parts.leftArm.rotation.x = -Math.sin(w) * 0.6;
-          if (parts.rightArm) parts.rightArm.rotation.x = Math.sin(w) * 0.6;
+          const stride = Math.sin(w);
+          rig.position.y += Math.abs(stride) * 0.07;
+          if (parts.torso) {
+            parts.torso.rotation.x = 0.14;
+            parts.torso.rotation.y = stride * 0.08;
+          }
+          if (parts.head) parts.head.rotation.y = -stride * 0.06;
+          if (parts.leftLeg) parts.leftLeg.rotation.x = stride * 0.68;
+          if (parts.rightLeg) parts.rightLeg.rotation.x = -stride * 0.68;
+          if (parts.leftShin) parts.leftShin.rotation.x = Math.max(0, -stride) * 0.5;
+          if (parts.rightShin) parts.rightShin.rotation.x = Math.max(0, stride) * 0.5;
+          if (parts.leftArm) parts.leftArm.rotation.x = -stride * 0.65;
+          if (parts.rightArm) parts.rightArm.rotation.x = stride * 0.65;
+          if (parts.leftForearm) parts.leftForearm.rotation.x = -0.25;
+          if (parts.rightForearm) parts.rightForearm.rotation.x = -0.25;
           break;
         }
         case 'attack': {
-          const sw = Math.sin(t * 5.2);
-          if (parts.torso) parts.torso.rotation.y = sw * 0.6;
-          if (parts.rightArm) parts.rightArm.rotation.x = -1.35 + sw * 1.3;
-          if (parts.leftArm) parts.leftArm.rotation.x = -0.8 - sw * 0.5;
+          const cycle = (t * 2.4) % 1;
+          const wind = cycle < 0.35 ? cycle / 0.35 : 1 - (cycle - 0.35) / 0.65;
+          const strike = cycle < 0.35 ? 0 : Math.sin((cycle - 0.35) / 0.65 * Math.PI);
+          if (parts.torso) {
+            parts.torso.rotation.y = wind * 0.55 - strike * 0.85;
+            parts.torso.rotation.x = -0.08 + strike * 0.2;
+          }
+          if (parts.rightArm) parts.rightArm.rotation.x = -0.4 - wind * 1.5 + strike * 2.1;
+          if (parts.leftArm) parts.leftArm.rotation.x = -0.7 - strike * 0.45;
+          if (parts.rightForearm) parts.rightForearm.rotation.x = -0.3 - wind * 0.5;
+          if (parts.head) parts.head.rotation.y = strike * 0.2;
+          rig.position.z += strike * 0.12;
           break;
         }
         case 'special': {
-          const sp = Math.sin(t * 5);
-          rig.position.y += 0.12 + sp * 0.06;
-          if (parts.leftArm) { parts.leftArm.rotation.x = -2.1 + sp * 0.12; parts.leftArm.rotation.z += 0.35; }
-          if (parts.rightArm) { parts.rightArm.rotation.x = -2.1 - sp * 0.12; parts.rightArm.rotation.z -= 0.35; }
-          if (parts.torso) parts.torso.rotation.x = -0.18;
+          const sp = Math.sin(t * 5.4);
+          rig.position.y += 0.14 + sp * 0.07;
+          if (parts.leftArm) { parts.leftArm.rotation.x = -2.15 + sp * 0.14; parts.leftArm.rotation.z += 0.4; }
+          if (parts.rightArm) { parts.rightArm.rotation.x = -2.15 - sp * 0.14; parts.rightArm.rotation.z -= 0.4; }
+          if (parts.torso) parts.torso.rotation.x = -0.22;
+          if (parts.head) parts.head.rotation.x = -0.2 + sp * 0.05;
+          if (parts.leftLeg) parts.leftLeg.rotation.x = -0.25;
+          if (parts.rightLeg) parts.rightLeg.rotation.x = 0.2;
           break;
         }
         case 'hurt': {
-          const fl = Math.abs(Math.sin(t * 6));
-          if (parts.torso) parts.torso.rotation.x = -0.35 * fl;
-          if (parts.head) parts.head.rotation.x = -0.3 * fl;
-          rig.position.z -= 0.12 * fl;
+          const fl = Math.abs(Math.sin(t * 6.5));
+          if (parts.torso) parts.torso.rotation.x = -0.38 * fl;
+          if (parts.head) parts.head.rotation.x = -0.32 * fl;
+          if (parts.leftArm) parts.leftArm.rotation.z += 0.45 * fl;
+          if (parts.rightArm) parts.rightArm.rotation.z -= 0.45 * fl;
+          rig.position.z -= 0.14 * fl;
           break;
         }
         case 'death': {
           const settle = Math.sin(t * 2.5) * 0.025;
-          rig.rotation.x = -Math.PI * 0.48 + settle;
-          rig.position.y -= 0.38;
-          if (parts.leftArm) parts.leftArm.rotation.z += 0.6 + settle;
-          if (parts.rightArm) parts.rightArm.rotation.z -= 0.6 + settle;
+          const crumple = Math.min(1, t * 0.85);
+          rig.rotation.x = -Math.PI * 0.48 * crumple + settle;
+          rig.rotation.z = settle * 0.4;
+          rig.position.y -= 0.4 * crumple;
+          if (parts.leftArm) parts.leftArm.rotation.z += 0.65 + settle;
+          if (parts.rightArm) parts.rightArm.rotation.z -= 0.65 + settle;
+          if (parts.leftLeg) parts.leftLeg.rotation.x = -0.35 * crumple;
+          if (parts.rightLeg) parts.rightLeg.rotation.x = 0.4 * crumple;
           break;
         }
         case 'idle':
         default: {
-          rig.position.y += s * 0.02;
-          if (parts.torso) parts.torso.rotation.x = s * 0.035;
-          if (parts.head) parts.head.rotation.y = Math.cos(t * 1.9) * 0.08;
-          if (parts.leftArm) parts.leftArm.rotation.x = s * 0.06;
-          if (parts.rightArm) parts.rightArm.rotation.x = -s * 0.06;
+          rig.position.y += s * 0.022;
+          if (parts.torso) parts.torso.rotation.x = s * 0.04;
+          if (parts.neck) parts.neck.rotation.y = c * 0.05;
+          if (parts.head) {
+            parts.head.rotation.y = c * 0.1;
+            parts.head.rotation.x = s * 0.03;
+          }
+          if (parts.leftArm) parts.leftArm.rotation.x = s * 0.07;
+          if (parts.rightArm) parts.rightArm.rotation.x = -s * 0.07;
+          if (parts.leftForearm) parts.leftForearm.rotation.x = -0.15 + s * 0.04;
+          if (parts.rightForearm) parts.rightForearm.rotation.x = -0.15 - s * 0.04;
           break;
         }
       }

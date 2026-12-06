@@ -1,0 +1,152 @@
+import {
+  Engine,
+  WebGPUEngine,
+  Scene,
+  GlowLayer,
+  HemisphericLight,
+  DirectionalLight,
+  Color3,
+  Color4,
+  Vector3,
+  HavokPlugin,
+  PhysicsAggregate,
+  PhysicsShapeType,
+  PhysicsMotionType,
+} from '../vendor/babylon.js';
+
+export async function createEngineAndScene(canvas) {
+  const params = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+  const wantWebGPU = params?.get('gfx') === 'webgpu' && typeof navigator !== 'undefined' && !!navigator.gpu;
+  let engine = null;
+  let backend = 'webgl2';
+
+  if (wantWebGPU) {
+    try {
+      engine = new WebGPUEngine(canvas, {
+        antialias: true,
+        adaptToDeviceRatio: true,
+        powerPreference: 'high-performance',
+      });
+      await engine.initAsync();
+      backend = 'webgpu';
+    } catch (err) {
+      console.warn('WebGPU unavailable, falling back to WebGL2:', err);
+      engine = null;
+    }
+  }
+
+  if (!engine) {
+    engine = new Engine(canvas, true, {
+      stencil: false,
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: false,
+    }, true);
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+  engine.setHardwareScalingLevel(1 / dpr);
+
+  const scene = new Scene(engine);
+  scene.clearColor = new Color4(0.02, 0.035, 0.085, 1.0);
+  scene.ambientColor = new Color3(0.18, 0.22, 0.34);
+
+  const hemi = new HemisphericLight('hemiLight', new Vector3(0, 1, 0), scene);
+  hemi.intensity = 0.85;
+  hemi.diffuse = new Color3(0.88, 0.94, 1.0);
+  hemi.groundColor = new Color3(0.12, 0.16, 0.28);
+
+  const dir = new DirectionalLight('sunLight', new Vector3(-0.35, -0.88, 0.32).normalize(), scene);
+  dir.position = new Vector3(30, 55, -25);
+  dir.intensity = 1.05;
+  dir.diffuse = new Color3(1.0, 0.97, 0.93);
+
+  const glow = new GlowLayer('stadiumGlow', scene, {
+    mainTextureFixedSize: 512,
+    blurKernelSize: 24,
+  });
+  glow.intensity = 0.55;
+
+  return { engine, scene, glow, backend };
+}
+
+export async function initHavok(scene) {
+  try {
+    const mod = await import('../vendor/havok/HavokPhysics.js');
+    const HavokPhysics = mod.default || mod;
+    const wasmUrl = new URL('../vendor/havok/HavokPhysics.wasm', import.meta.url).href;
+    let wasmBinary = null;
+    try {
+      const resp = await fetch(wasmUrl);
+      if (resp.ok) wasmBinary = await resp.arrayBuffer();
+    } catch {
+      // Fallback to Havok's internal locateFile loader if fetch fails.
+    }
+
+    const havok = await HavokPhysics({
+      ...(wasmBinary ? { wasmBinary } : {}),
+      locateFile: (p) => (p.endsWith('.wasm') ? wasmUrl : p),
+    });
+
+    const plugin = new HavokPlugin(true, havok);
+    // Tuned arcade-realistic gravity matching Rocket League's responsive air/ground feel
+    scene.enablePhysics(new Vector3(0, -19.5, 0), plugin);
+
+    // Raise Havok max linear & angular speed caps so supersonic pinches and gadgets never clamp early
+    try {
+      if (typeof plugin.setVelocityLimits === 'function') {
+        plugin.setVelocityLimits(220, 60);
+      } else if (plugin._hknp?.HP_World_SetSpeedLimit) {
+        plugin._hknp.HP_World_SetSpeedLimit(plugin.world, 220, 60);
+      }
+    } catch (e) {
+      console.warn('Could not raise Havok speed limit:', e);
+    }
+
+    return {
+      ok: true,
+      plugin,
+      havok,
+      PhysicsAggregate,
+      PhysicsShapeType,
+      PhysicsMotionType,
+    };
+  } catch (err) {
+    console.error('Havok initialization failed:', err);
+    return {
+      ok: false,
+      plugin: null,
+      error: String(err),
+    };
+  }
+}
+
+/**
+ * Instantly moves a Havok body & its TransformNode/Mesh without interpolation lag.
+ */
+export function teleportBody(plugin, aggregate, pos, quat, linVel = null, angVel = null) {
+  if (!aggregate) return;
+  const tn = aggregate.transformNode;
+  if (tn) {
+    tn.position.copyFrom(pos);
+    if (!tn.rotationQuaternion) tn.rotationQuaternion = quat.clone();
+    else tn.rotationQuaternion.copyFrom(quat);
+  }
+  const body = aggregate.body;
+  if (!body) return;
+  let teleportedDirectly = false;
+  if (plugin?._hknp?.HP_Body_SetQTransform && body._pluginData?.hpBodyId !== undefined) {
+    try {
+      plugin._hknp.HP_Body_SetQTransform(body._pluginData.hpBodyId, [
+        [pos.x, pos.y, pos.z],
+        [quat.x, quat.y, quat.z, quat.w],
+      ]);
+      teleportedDirectly = true;
+    } catch { /* ignore */ }
+  }
+  try {
+    body.disablePreStep = teleportedDirectly;
+  } catch { /* ignore */ }
+  if (linVel) body.setLinearVelocity(linVel);
+  if (angVel) body.setAngularVelocity(angVel);
+}

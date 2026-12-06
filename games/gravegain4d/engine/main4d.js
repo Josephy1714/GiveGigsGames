@@ -544,4 +544,24 @@
     };
 
     try { window.GG4D_Main = Main4D; } catch (e) { /* ignore */ }
+
+    if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
+      window.parent.GGGTestCheats?.register(window, {
+        sand: ["Refill rewind sand", () => {
+          if (!(window.GG4D_Game?.timefold)) throw new Error("Start a run first.");
+          const fold = window.GG4D_Game.timefold;
+          fold.sand = fold.maxSand;
+        }],
+        heal: ["Restore HP", () => {
+          if (!(window.GG4D_Game?.state)) throw new Error("Start a run first.");
+          const state = window.GG4D_Game.state;
+          state.hp = state.maxHp;
+        }],
+      }, () => {
+        const game = window.GG4D_Game;
+        if (game?.timefold) game.timefold.sand = game.timefold.maxSand;
+        if (game?.state) game.state.hp = game.state.maxHp;
+      });
+    }
+
 })();

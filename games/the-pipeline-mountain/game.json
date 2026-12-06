@@ -1,7 +1,7 @@
 {
   "title": "The Pipeline Mountain",
   "slug": "the-pipeline-mountain",
-  "description": "Climb through moving platforms, spring jumps, and checkpoints to reach the summit.",
+  "description": "Climb six altitude biomes along a living pipeline—spring pads, ice decks, moving rails, checkpoints, jetpacks, and stomp-able bug drones.",
   "genre": "3D Platformer / Climber",
   "tags": [
     "HTML5",
@@ -29,12 +29,14 @@
     "keyboard": {
       "A / D or Arrow Keys": "Steer Left / Right (with screen wrap)",
       "P / Esc": "Pause",
+      "H": "Field Guide",
+      "M": "Toggle Music",
       "F": "Fullscreen"
     },
     "touch": true,
     "mouse": true
   },
-  "instructions": "Steer with A/D, arrows, or touch controls. Jumping is automatic on platform landing. Bounce off green springs, time cyan moving platforms, grab gold medals and jetpacks, and stomp purple Bug Drones from above.",
+  "instructions": "Steer with A/D, arrows, or touch. Jumping is automatic on landing. Bounce green springs, skate blue ice, time cyan rails, bank gold checkpoints, grab jetpacks, and stomp purple Bug Drones from above. Chain combos for bonus medals.",
   "technical": {
     "canvasSize": {
       "width": 800,
@@ -52,12 +54,16 @@
       }
     ],
     "local": [
+      "graphics-upgrade.js",
       "game.js",
-      "game.css"
+      "dlc-systems.js",
+      "dlc-music.js",
+      "game.css",
+      "assets/title-keyart.jpg"
     ]
   },
   "meta": {
-    "version": "1.0.0",
+    "version": "1.2.0",
     "created": "2026-06-16",
     "license": "Private"
   }

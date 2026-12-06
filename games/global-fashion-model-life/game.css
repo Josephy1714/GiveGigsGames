@@ -22,6 +22,7 @@ h1,h2,h3,p{margin:0}
 .navigation button,.segmented button{white-space:nowrap;border-color:transparent;background:transparent}
 .navigation button[aria-pressed=true],.segmented button[aria-pressed=true]{background:#513749;border-color:#80576e}
 .intro{display:flex;justify-content:space-between;align-items:end;gap:18px;padding-block:26px 22px}
+section.intro{background:linear-gradient(rgba(10,6,14,.55),rgba(10,6,14,.82)),url("assets/title-keyart.jpg") center/cover no-repeat;border-radius:18px;padding-inline:22px}
 .intro h1{font:400 clamp(42px,6vw,80px)/.98 var(--display);letter-spacing:-.06em;margin-top:7px}
 .intro>p{color:var(--sub);max-width:32ch;font-size:15px}
 .eyebrow{color:var(--accent)}

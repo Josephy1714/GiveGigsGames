@@ -138,6 +138,11 @@
     display: none;
 }
 
+/* Title keyart backdrop under a dark veil so the card stays readable. */
+#friendslop-4weird-start-screen {
+    background: linear-gradient(rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.85) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}
+
 .friendslop-4weird-overlay-content {
     text-align: center;
     background: rgba(15, 15, 30, 0.95);
@@ -147,6 +152,25 @@
     max-width: 400px;
     box-shadow: 0 0 30px rgba(255, 0, 255, 0.3);
 }
+.friendslop-how-to-play { font-weight: 650; }
+.friendslop-how-to-steps {
+    max-width: 440px;
+    margin: 0 auto 1rem;
+    padding-left: 1.4rem;
+    color: #dbeafe;
+    text-align: left;
+    line-height: 1.45;
+}
+.friendslop-how-to-steps li { margin: 0.4rem 0; }
+.friendslop-how-to-steps strong { color: #67e8f9; }
+.friendslop-mode-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: center;
+    margin-bottom: 0.5rem;
+}
+.friendslop-mode-buttons .btn { margin: 0.25rem; }
 
 .friendslop-4weird-overlay-content h2 {
     font-family: 'Orbitron', monospace;
@@ -506,13 +530,14 @@ body.is-touch .friendslop-touch-ui,
     touch-action: none;
 }
 .friendslop-stick-label {
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.08em;
     text-align: center;
     color: #00ffff;
     font-family: 'Orbitron', monospace;
     opacity: 0.85;
     line-height: 1.4;
+    text-shadow: 0 1px 4px #000;
 }
 .friendslop-touch-buttons {
     pointer-events: auto;
@@ -569,6 +594,11 @@ html, body {
     .friendslop-stick-base { width: 96px; height: 96px; }
     .friendslop-touch-btn { width: 66px; height: 66px; font-size: 23px; }
     .friendslop-yeet-btn { width: 76px; height: 76px; font-size: 27px; }
+    .friendslop-touch-buttons { gap: 8px; }
+    .friendslop-4weird-overlay-content { padding: 1rem; }
+    .friendslop-how-to-play { font-size: 0.9rem; line-height: 1.4; }
+    .friendslop-how-to-steps { font-size: 0.82rem; }
+    .friendslop-4weird-controls-hint { margin-top: 0.8rem; padding-top: 0.8rem; }
 }
 
 /* Mobile Responsive */

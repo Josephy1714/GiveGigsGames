@@ -14,6 +14,13 @@
 class InputManager {
     constructor() {
         this.keys = {};
+        this.keyboardKeys = {};
+        this.virtualKeys = {};
+        this.gamepadKeys = {};
+        this.gamepadButtons = [];
+        this.gamepadFrame = 0;
+        this.gamepadLastTime = 0;
+        this.gamepadFocused = true;
         this.mouse = { click: false, fireDown: false, rightClick: false, isBlocking: false, aiming: false, lookDrag: false, lastLookX: 0, lastLookY: 0, lookRebase: false };
         this.lookSensitivity = 0.0022;
         this.invertY = false;
@@ -21,6 +28,7 @@ class InputManager {
 
         // Mobile virtual analog joystick (docked base position)
         this.joystick = { active: false, x: 0, y: 0, originX: 0, originY: 0 };
+        this.touchJoystickActive = false;
 
         // Mobile touch look gesture
         this.touchLook = { active: false, lastX: 0, lastY: 0 };
@@ -36,6 +44,7 @@ class InputManager {
             (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
         this.setupDesktopControls();
+        this.setupGamepadControls();
         this.setupMobileControls();
         this.applyMobilePixelCap();
         this.setupCryptStick();
@@ -46,13 +55,207 @@ class InputManager {
         } catch (_) {}
     }
 
+    setupGamepadControls() {
+        const connected = () => {
+            if (this.gamepadFrame) return;
+            const poll = (time) => {
+                this.gamepadFrame = 0;
+                if (!this.pollGamepad(time)) return;
+                this.gamepadFrame = requestAnimationFrame(poll);
+            };
+            this.gamepadFrame = requestAnimationFrame(poll);
+        };
+        window.addEventListener('gamepadconnected', connected);
+        window.addEventListener('gamepaddisconnected', () => {
+            this.releaseGamepad();
+            if (this.gamepadFrame) cancelAnimationFrame(this.gamepadFrame);
+            this.gamepadFrame = 0;
+        });
+        window.addEventListener('focus', () => {
+            this.gamepadFocused = true;
+            connected();
+        });
+        window.addEventListener('blur', () => {
+            this.gamepadFocused = false;
+            this.releaseGamepad();
+            if (this.gamepadFrame) cancelAnimationFrame(this.gamepadFrame);
+            this.gamepadFrame = 0;
+        });
+        try {
+            if (navigator.getGamepads && Array.from(navigator.getGamepads()).some(Boolean)) connected();
+        } catch (_) { /* Gamepad API unavailable */ }
+    }
+
+    setGamepadKey(code, down) {
+        this.gamepadKeys[code] = !!down;
+        this.keys[code] = !!(this.keyboardKeys[code] || this.virtualKeys[code] || this.gamepadKeys[code]);
+    }
+
+    setVirtualKey(code, down) {
+        this.virtualKeys[code] = !!down;
+        this.keys[code] = !!(this.keyboardKeys[code] || this.virtualKeys[code] || this.gamepadKeys[code]);
+    }
+
+    releaseGamepad() {
+        for (const code of Object.keys(this.gamepadKeys)) this.setGamepadKey(code, false);
+        this.gamepadButtons = [];
+        this.gamepadLastTime = 0;
+        this.mouse.fireDown = false;
+        this.mouse.click = false;
+        this.mouse.aiming = false;
+        this.mouse.rightClick = false;
+        this.mouse.isBlocking = false;
+        if (!this.touchJoystickActive) {
+            this.joystick.active = false;
+            this.joystick.x = 0;
+            this.joystick.y = 0;
+            this.cryptStick.sprint = false;
+        }
+    }
+
+    pollGamepad(time) {
+        if (!this.gamepadFocused) return false;
+        let pad = null;
+        try {
+            const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+            pad = Array.from(pads || []).find(gamepad => gamepad && gamepad.connected) || null;
+        } catch (_) { return false; }
+        if (!pad) {
+            this.releaseGamepad();
+            return false;
+        }
+
+        const deadzone = 0.2;
+        const axis = (index) => {
+            const value = Number(pad.axes && pad.axes[index]);
+            return Number.isFinite(value) && Math.abs(value) >= deadzone ? value : 0;
+        };
+        const pressed = (index, threshold = 0.5) => {
+            const button = pad.buttons && pad.buttons[index];
+            return !!button && (button.pressed || Number(button.value) >= threshold);
+        };
+        const edge = (index) => pressed(index) && !this.gamepadButtons[index];
+        const buttons = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((index) => pressed(index));
+        const leftX = axis(0), leftY = axis(1);
+        if (!this.touchJoystickActive) {
+            this.joystick.x = leftX;
+            this.joystick.y = leftY;
+            this.joystick.active = !!(leftX || leftY);
+            this.cryptStick.sprint = Math.hypot(leftX, leftY) > 0.92;
+            this.setGamepadKey('ShiftLeft', this.cryptStick.sprint);
+        }
+        this.setGamepadKey('Space', buttons[0]);
+        this.setGamepadKey('KeyB', buttons[4]); // LB: hold block
+        this.setGamepadKey('KeyC', buttons[10]); // L3: slide / crouch
+        this.mouse.fireDown = buttons[7];
+        this.mouse.aiming = buttons[6];
+        this.mouse.rightClick = buttons[6];
+
+        const dt = this.gamepadLastTime ? Math.min(0.05, Math.max(0, (time - this.gamepadLastTime) / 1000)) : 0;
+        this.gamepadLastTime = time;
+        const game = window.GraveGainGame;
+        const pauseScreen = document.getElementById('pauseScreen');
+        const pauseVisible = !!(pauseScreen && !pauseScreen.classList.contains('hidden'));
+        if (edge(9) && game && game.player && !game.player.isDead && (!game.isPaused || pauseVisible)) {
+            game.togglePause(); // Start: pause or resume the active run.
+        }
+        const activeOverlay = this.visibleGamepadOverlay();
+        if (activeOverlay) {
+            if (edge(12) || edge(14)) this.moveGamepadFocus(activeOverlay, -1);
+            if (edge(13) || edge(15)) this.moveGamepadFocus(activeOverlay, 1);
+            if (edge(0)) this.activateGamepadFocus(activeOverlay);
+            if (edge(1)) this.backGamepadOverlay(activeOverlay);
+        }
+        if (game && game.player && !game.isPaused && dt > 0) {
+            const lookX = axis(2), lookY = axis(3);
+            if (lookX || lookY) {
+                game.player.yaw -= lookX * dt * 2.6;
+                const pitchDelta = -lookY * dt * 2.0 * (this.invertY ? -1 : 1);
+                game.player.pitch = Math.max(-1.15, Math.min(1.15, game.player.pitch + pitchDelta));
+                this.lastLookDelta = (this.lastLookDelta || 0) + (Math.abs(lookX) + Math.abs(lookY)) * dt * 120;
+            }
+        }
+        if (!activeOverlay && game && game.player && !game.player.isDead && !game.isPaused) {
+            if (edge(1)) game.handleGameplayKey('KeyM'); // B: dodge
+            if (edge(2)) game.reloadWeapon(); // X: reload
+            if (edge(3)) {
+                if (buttons[4]) game.handleGameplayKey('KeyV'); // LB + Y: class attack
+                else game.player.triggerAbility(); // Y: race ability
+            }
+            if (edge(4) && game.controlMode === 'turnbased') game.executeTurnAction('wait');
+            if (edge(5)) {
+                if (buttons[4]) game.companion?.pet(game); // LB + RB: pet companion
+                else game.cycleWeapon(1); // RB: next weapon
+            }
+            if (edge(10)) game.handleGameplayKey('KeyC'); // L3: start a sprint slide
+            if (edge(11)) game.handleGameplayKey('KeyN'); // R3: weapon bash
+            if (edge(8)) {
+                if (buttons[4]) game.usePotion(); // LB + View: potion
+                else game.handleGameplayKey('KeyG'); // View: grenade
+            }
+            if (edge(12)) game.selectWeapon(0); // D-pad: weapon slots
+            if (edge(13)) game.selectWeapon(1);
+            if (edge(14)) game.selectWeapon(2);
+            if (edge(15)) game.selectWeapon(3);
+            if (edge(7)) this.mouse.click = true;
+        }
+        this.gamepadButtons = buttons;
+        return true;
+    }
+
+    visibleGamepadOverlay() {
+        const overlays = Array.from(document.querySelectorAll('.screen-overlay:not(.hidden)'));
+        return overlays.length ? overlays[overlays.length - 1] : null;
+    }
+
+    gamepadFocusable(overlay) {
+        if (!overlay) return [];
+        return Array.from(overlay.querySelectorAll('button:not([disabled]), a[href], select:not([disabled]), input:not([disabled]), [role="button"], [tabindex="0"]'))
+            .filter(el => el.getAttribute('aria-disabled') !== 'true' && el.getClientRects().length > 0);
+    }
+
+    moveGamepadFocus(overlay, direction) {
+        const items = this.gamepadFocusable(overlay);
+        if (!items.length) return false;
+        const current = items.indexOf(document.activeElement);
+        const next = current < 0 ? (direction > 0 ? 0 : items.length - 1) : (current + direction + items.length) % items.length;
+        items[next].focus();
+        return true;
+    }
+
+    activateGamepadFocus(overlay) {
+        const items = this.gamepadFocusable(overlay);
+        if (!items.length) return false;
+        let current = items.indexOf(document.activeElement);
+        if (current < 0) {
+            items[0].focus();
+            return true;
+        }
+        if (typeof items[current].click === 'function') items[current].click();
+        return true;
+    }
+
+    backGamepadOverlay(overlay) {
+        const items = this.gamepadFocusable(overlay);
+        const back = items.find(el => /\b(back|close|cancel|resume|return to main menu)\b/i.test(
+            [el.textContent, el.getAttribute('aria-label'), el.title].filter(Boolean).join(' ')
+        ));
+        if (back && typeof back.click === 'function') {
+            back.click();
+            return true;
+        }
+        return false;
+    }
+
     setupDesktopControls() {
         window.addEventListener('keydown', (e) => {
             const target = e.target;
             if (target?.isContentEditable || target?.matches?.('input, textarea, select')) {
-                this.keys[e.code] = false;
+                this.keyboardKeys[e.code] = false;
+                this.keys[e.code] = !!(this.gamepadKeys[e.code] || this.virtualKeys[e.code]);
                 return;
             }
+            this.keyboardKeys[e.code] = true;
             this.keys[e.code] = true;
             if (!e.repeat && window.GraveGainGame && window.GraveGainGame.handleGameplayKey) {
                 window.GraveGainGame.handleGameplayKey(e.code);
@@ -66,7 +269,8 @@ class InputManager {
         });
 
         window.addEventListener('keyup', (e) => {
-            this.keys[e.code] = false;
+            this.keyboardKeys[e.code] = false;
+            this.keys[e.code] = !!(this.gamepadKeys[e.code] || this.virtualKeys[e.code]);
         });
 
         const container = document.getElementById('canvasContainer');
@@ -142,8 +346,8 @@ class InputManager {
                 this.castAbility();
                 return;
             }
-            this.keys[code] = true;
-            setTimeout(() => { this.keys[code] = false; }, holdMs || 220);
+            this.setVirtualKey(code, true);
+            setTimeout(() => this.setVirtualKey(code, false), holdMs || 220);
         };
 
         window.addEventListener('mouseup', (e) => {
@@ -165,7 +369,12 @@ class InputManager {
             this.mouse.isBlocking = false;
             this.mouse.lookDrag = false;
             this.mouse.lookRebase = true;
-            Object.keys(this.keys).forEach(code => { this.keys[code] = false; });
+            Object.keys(this.keys).forEach(code => {
+                this.keyboardKeys[code] = false;
+                this.virtualKeys[code] = false;
+                this.gamepadKeys[code] = false;
+                this.keys[code] = false;
+            });
             this.joystick.active = false;
             this.joystick.x = 0;
             this.joystick.y = 0;
@@ -238,6 +447,8 @@ class InputManager {
                 joystickPointerId = e.pointerId;
                 joystickContainer.setPointerCapture?.(e.pointerId);
                 const rect = joystickContainer.getBoundingClientRect();
+                this.touchJoystickActive = true;
+                this.setGamepadKey('ShiftLeft', false);
                 this.joystick.active = true;
                 this.joystick.originX = rect.left + rect.width / 2;
                 this.joystick.originY = rect.top + rect.height / 2;
@@ -269,6 +480,7 @@ class InputManager {
                 this.joystick.active = false;
                 this.joystick.x = 0;
                 this.joystick.y = 0;
+                this.touchJoystickActive = false;
                 joystickPointerId = null;
                 knob.style.transform = 'translate(-50%, -50%)';
             };
@@ -283,6 +495,7 @@ class InputManager {
                 this.joystick.active = false;
                 this.joystick.x = 0;
                 this.joystick.y = 0;
+                this.touchJoystickActive = false;
                 knob.style.transform = 'translate(-50%, -50%)';
             });
         }
@@ -456,16 +669,16 @@ class InputManager {
         if (slideBtn) {
             slideBtn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
-                this.keys['KeyC'] = true;
+                this.setVirtualKey('KeyC', true);
                 if (window.GraveGainGame) window.GraveGainGame.handleGameplayKey('KeyC');
             });
-            const releaseCrouch = () => { this.keys['KeyC'] = false; };
+            const releaseCrouch = () => { this.setVirtualKey('KeyC', false); };
             ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave'].forEach(eventName => {
                 slideBtn.addEventListener(eventName, releaseCrouch);
             });
             slideBtn.addEventListener('click', (e) => {
                 if (e.detail === 0) {
-                    this.keys['KeyC'] = true;
+                    this.setVirtualKey('KeyC', true);
                     if (window.GraveGainGame) window.GraveGainGame.handleGameplayKey('KeyC');
                     requestAnimationFrame(releaseCrouch);
                 }
@@ -556,15 +769,15 @@ class InputManager {
         if (jumpBtn) {
             jumpBtn.addEventListener('pointerdown', (e) => {
                 e.preventDefault();
-                this.keys['Space'] = true;
+                this.setVirtualKey('Space', true);
             });
-            const clearJump = () => { this.keys['Space'] = false; };
+            const clearJump = () => { this.setVirtualKey('Space', false); };
             jumpBtn.addEventListener('pointerup', clearJump);
             jumpBtn.addEventListener('pointercancel', clearJump);
             jumpBtn.addEventListener('lostpointercapture', clearJump);
             jumpBtn.addEventListener('click', (e) => {
                 if (e.detail === 0) {
-                    this.keys['Space'] = true;
+                    this.setVirtualKey('Space', true);
                     requestAnimationFrame(clearJump);
                 }
             });
@@ -723,6 +936,8 @@ class InputManager {
                 e.clientY >= baseRect.top - 8 && e.clientY <= baseRect.bottom + 8) return; // on the docked stick: let its own handler run
             cryptPointerId = e.pointerId;
             this.cryptStick.floating = true;
+            this.touchJoystickActive = true;
+            this.setGamepadKey('ShiftLeft', false);
             base.style.left = '0';
             base.style.top = '0';
             base.style.transform = `translate(${relX - baseRect.width / 2}px, ${e.clientY - rect.top - baseRect.height / 2}px)`;
@@ -764,6 +979,7 @@ class InputManager {
             this.joystick.active = false;
             this.joystick.x = 0;
             this.joystick.y = 0;
+            this.touchJoystickActive = false;
             this.cryptStick.sprint = false;
             this.keys['ShiftLeft'] = false;
             knob.style.transform = 'translate(-50%, -50%)';
@@ -774,6 +990,7 @@ class InputManager {
             this.joystick.active = false;
             this.joystick.x = 0;
             this.joystick.y = 0;
+            this.touchJoystickActive = false;
             this.cryptStick.sprint = false;
             this.keys['ShiftLeft'] = false;
             knob.style.transform = 'translate(-50%, -50%)';

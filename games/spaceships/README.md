@@ -20,6 +20,7 @@ A 3D arcade-sim starfighter, exploration, and pilot career sandbox built with **
 - **Asteroid Mining & Derelict Salvage**: 85 asteroids (35 glowing mineable ore asteroids that respawn on a timer) and 4 derelict salvage wrecks scattered across the system, plus tractor-beam loot collection.
 - **Star Map & Warp Drive (`N`)**: Interactive tactical chart displaying all 6 worlds, 3 stations, salvage wrecks, current coordinates, and 1-click warp navigation.
 - **Planetary Surface Rover (`L` to Land/Dock)**: Atmospheric descent onto planets/moons transitioning into an all-terrain rover with terrain-aligned suspension, jump jets (`Space`) under planetary gravity, site scanning, probe/mineral recovery (`E`), research outpost deployment, and orbital ascent.
+- **Flyable Surfaces on All 7 Worlds**: Every planet — `Ember` (lava pools, embers), `Azure` (lagoon shallows), `Viridian` (fireflies, glow-caps), `Cryo` (aurora ribbons), `Obsidian` (ash mounds, ember vents), `Aurelia` (storm decks, storm eye), and `Aurelia-IV` (craters under the looming giant) — has its own flyable atmosphere with per-world handling, fog, landing pad, touchdown (`L`), on-foot disembarkation (`F`), rover (`R`), and player bases with sky beacons saved at their build spots in your pilot record (each base earns 5 CR/s).
 
 ### Ship Progression, Squadron Command & Pilot Career
 - **6 Playable Ship Classes**:
@@ -33,6 +34,7 @@ A 3D arcade-sim starfighter, exploration, and pilot career sandbox built with **
 - **Station Services, Shipyard & Contracts**: Dock at any Space Station (`L` nearby or via Star Map) for repairs/refills, ship purchases, upgrades, liveries, and contract missions (`max 3 active`).
 - **Pilot Life Career & Stakes**: Persistent **Skills** (0–6) and **Connections** (0–8) scale weapon damage, mining yield, ship agility, shipyard discounts, and contract tiers. Hull failure triggers **Emergency Station Tow** (5% CR fee when credits ≥ 500, else free) while keeping career progress—or toggle **Ironman Mode** in Pilot Life for permadeath stakes.
 - **Persistent Squadron Command**: Shift between 4 fleet formations (`1`–`4`) and issue squadron tactical orders (`F1`–`F4`: Escort, Attack Target, Defend Station, Hunt Hostiles).
+- **Hireable Wingmen**: Sign up to 3 named aces at any station's Crew tab. Hired pilots fly your wing in gold-trim interceptors (220 hull, +25% cannon damage), obey squadron orders, run their own tractor beams to haul loot into your hold (+12t cargo each), and eject for refit instead of dying — dock or wait 45s to get them back.
 - **Starfleet Academy (`T`)**: 10 interactive tutorials covering flight controls, fleet tactics, dogfighting, homing missiles, shields, 3D cockpit avionics, camera director, orbital descent, surface rover operations, and pilot career commerce.
 - **Embed Mode (`?embed=true` / `?bg=true`)**: Autonomous muted background showcase on autopilot & cinematic camera sequence.
 
@@ -78,6 +80,6 @@ A 3D arcade-sim starfighter, exploration, and pilot career sandbox built with **
 - `fx-manager.js` — Particle explosions, thruster plumes, shield impacts, tractor beams, flare bursts, fireworks, and floating world text.
 - `sound-system.js` — Procedural Web Audio synthesizer (lasers, explosions, missiles, ion blasts, flares, docking chimes, engine hum, rover jump jets).
 - `celestial-effects.js` & `cosmic-backdrop.js` — Nebulae, starfield backdrop, and celestial visual shaders.
-- `mobile-controls.js` — Responsive virtual joystick and context-sensitive space/surface action buttons.
+- `mobile-controls.js` — Touch pad (stick + turret drag + ordnance), move-the-phone tilt steering, and a flight cluster (throttle, brake, camera, pause).
 - `tutorial-system.js` — Starfleet Academy 10-mission interactive training system with voice synthesis and step validation.
 - `parts/` — Modular Three.js geometry builders (`hulls.js`, `wings.js`, `cockpits.js`, `thrusters.js`, `weapons.js`, `details.js`, and 20 `parts/stations/*.js` modules).

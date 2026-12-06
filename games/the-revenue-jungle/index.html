@@ -90,7 +90,8 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <button id="mute-btn" class="hud-mute" type="button" aria-label="Toggle sound">🔊 SFX</button>
             </div>
             <div class="jungle-feed" id="jungle-status">Emerald Canopy · Double-Jump &amp; Slide Ready</div>
-            <div class="mobile-controls" aria-label="Touch controls">
+            <div class="jungle-race-banner hidden" id="jungle-race-banner" aria-live="polite"></div>
+            <div class="mobile-controls hidden" id="mobile-controls" aria-label="Touch controls">
                 <button id="btn-duck" class="mobile-btn" type="button">⬇ Slide</button>
                 <button id="btn-jump" class="mobile-btn" type="button">⬆ Jump</button>
             </div>
@@ -99,9 +100,9 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
             <div class="TEMPLATE-4weird-game-overlay" id="TEMPLATE-4weird-start-screen">
                 <div class="TEMPLATE-4weird-overlay-content">
                     <h2>The Revenue Jungle</h2>
-                    <p>Lead both explorer cats through the dense jungle! Leap over Vines &amp; Quicksand, slide under Overhead Fog Drones, chain Revenue Coins, and grab Emerald Shield Orbs.</p>
+                    <p>Race twin explorer cats through a living canopy — leap vine gates &amp; quicksand, slide under spore drones, chain Revenue Coins, and snatch Emerald Shields. Hold jump for height; release for a short hop.</p>
                     <button class="btn btn-primary" id="TEMPLATE-4weird-start-btn">
-                        <span class="btn-emoji">🎮</span> Start Game
+                        <span class="btn-emoji">🌴</span> Enter the Jungle
                     </button>
                     <div class="TEMPLATE-4weird-controls-hint">
                         <p><strong>Controls:</strong> <strong>Space / W / Up</strong> Jump &amp; Double-Jump &middot; <strong>Down / S</strong> Slide / Fast-Fall &middot; <strong>P / Esc</strong> Pause</p>
@@ -131,8 +132,9 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         </main>
     
     <!-- Scripts -->
-    <script src="../madi-touch-rig.js"></script>
     <script src="game.js"></script>
+    <script src="dlc-systems.js"></script>
+    <script src="dlc-music.js"></script>
     <style id="fourweird-fullscreen-patch">
 /* fourweird-fullscreen-patch: fullscreen sizing, centered black bg, no scrollbars, enlarged text */
 :fullscreen { background:#000 !important; }

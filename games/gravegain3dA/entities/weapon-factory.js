@@ -1,6 +1,54 @@
 (function() {
     'use strict';
 
+    // Visual-only trim helpers: edge highlights, glowing runes, kill-wear.
+    // These only add decorative meshes/materials; they never move the rig.
+    function edgeHighlightMat(hex) {
+        return new THREE.MeshStandardMaterial({
+            color: hex, emissive: hex, emissiveIntensity: 0.9,
+            metalness: 0.4, roughness: 0.25
+        });
+    }
+    function runeMat(hex) {
+        return new THREE.MeshStandardMaterial({
+            color: hex, emissive: hex, emissiveIntensity: 1.2,
+            metalness: 0.2, roughness: 0.3
+        });
+    }
+    // Thin bright strip along a blade edge (+Y length).
+    function addEdgeStrip(parent, hex, len, xOff, zOff) {
+        const strip = new THREE.Mesh(
+            new THREE.BoxGeometry(0.14, len, 0.34),
+            edgeHighlightMat(hex)
+        );
+        strip.position.set(xOff, len * 0.5, zOff || 0);
+        parent.add(strip);
+        return strip;
+    }
+    // Small glowing rune stud / inlay.
+    function addRuneStud(parent, hex, x, y, z, s) {
+        const stud = new THREE.Mesh(
+            new THREE.OctahedronGeometry(s || 0.45, 0),
+            runeMat(hex)
+        );
+        stud.position.set(x, y, z);
+        parent.add(stud);
+        return stud;
+    }
+    // Dark scuffed nicks near the edge: static kill-wear look.
+    var wearMat = null;
+    function addWearNicks(parent, spots) {
+        if (!wearMat) {
+            wearMat = new THREE.MeshStandardMaterial({ color: 0x27272a, metalness: 0.5, roughness: 0.9 });
+        }
+        for (const sp of spots) {
+            const nick = new THREE.Mesh(new THREE.BoxGeometry(0.2, sp[3] || 1.1, 0.36), wearMat);
+            nick.position.set(sp[0], sp[1], sp[2] || 0);
+            nick.rotation.z = 0.12;
+            parent.add(nick);
+        }
+    }
+
     class WeaponFactory {
         static buildWeapon(classType) {
             const ClassType = window.GraveGainGameData?.ClassType || {
@@ -24,6 +72,10 @@
                 const blade = new THREE.Mesh(new THREE.BoxGeometry(1.0, 14.0, 0.3), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.95, roughness: 0.15 }));
                 blade.position.set(0, 7.0, 0);
                 swordGroup.add(blade);
+                // Visual trim: bright cutting edge, guard rune, scuffed kill-wear.
+                addEdgeStrip(swordGroup, 0xf8fafc, 13.0, 0.52, 0);
+                addRuneStud(swordGroup, 0x7c3aed, 0, 0, 0.75, 0.42);
+                addWearNicks(swordGroup, [[-0.42, 4.5, 0, 1.2], [-0.42, 9.5, 0, 0.9]]);
 
                 swordGroup.position.set(2.8, -2.8, -6.5);
                 swordGroup.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
@@ -52,6 +104,13 @@
                 const tip = new THREE.Mesh(new THREE.OctahedronGeometry(1.6, 0), new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.8, roughness: 0.1 }));
                 tip.position.set(0, 9.5, 0);
                 staffGroup.add(tip);
+                // Visual trim: orbiting rune halo + shaft inlay studs.
+                const halo = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.16, 8, 24), runeMat(0xa855f7));
+                halo.position.set(0, 9.5, 0);
+                halo.rotation.x = Math.PI / 2.4;
+                staffGroup.add(halo);
+                addRuneStud(staffGroup, 0x22d3ee, 0, 4.5, 0.55, 0.38);
+                addRuneStud(staffGroup, 0x22d3ee, 0, 0.5, 0.55, 0.38);
 
                 staffGroup.position.set(2.6, -3.0, -7.0);
                 staffGroup.rotation.set(-Math.PI / 5, 0, -Math.PI / 9);
@@ -69,6 +128,15 @@
                 const hammerHead = new THREE.Mesh(new THREE.BoxGeometry(4.0, 4.0, 6.0), new THREE.MeshStandardMaterial({ color: 0x374151, metalness: 0.85, roughness: 0.3 }));
                 hammerHead.position.set(0, 4.0, 0);
                 hammerGroup.add(hammerHead);
+                // Visual trim: hot striking-face rims, rune stud, battered wear.
+                const rimT = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 6.2), edgeHighlightMat(0xfdba74));
+                rimT.position.set(0, 6.0, 0);
+                hammerGroup.add(rimT);
+                const rimB = rimT.clone();
+                rimB.position.set(0, 2.0, 0);
+                hammerGroup.add(rimB);
+                addRuneStud(hammerGroup, 0xef4444, 0, 4.0, 3.1, 0.5);
+                addWearNicks(hammerGroup, [[-1.6, 4.8, 2.9, 1.0], [1.4, 3.2, 2.9, 1.3]]);
 
                 hammerGroup.position.set(2.9, -2.9, -6.8);
                 hammerGroup.rotation.set(-Math.PI / 4.2, 0, -Math.PI / 6);
@@ -94,6 +162,15 @@
                 const flask = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 4.0, 8), new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.7, transparent: true, opacity: 0.8 }));
                 flask.position.set(0, 1.2, -1.0);
                 gunGroup.add(flask);
+                // Visual trim: glowing barrel rails + rune sight + worn grip patch.
+                const railL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 9.0), edgeHighlightMat(0x4ade80));
+                railL.position.set(0.95, 0.55, -0.5);
+                gunGroup.add(railL);
+                const railR = railL.clone();
+                railR.position.x = -0.95;
+                gunGroup.add(railR);
+                addRuneStud(gunGroup, 0xa3e635, 0, 1.35, -3.2, 0.36);
+                addWearNicks(gunGroup, [[0, -1.4, 2.2, 1.4]]);
 
                 gunGroup.position.set(2.4, -2.5, -6.5);
                 group.add(gunGroup);
@@ -110,6 +187,33 @@
             const rarityHex = weaponData?.rarityHex || 0xffffff;
             const arch = weaponData?.archetype || 'katana';
             const emissiveInt = weaponData?.rarity === 'legendary' ? 0.55 : (weaponData?.rarity === 'epic' ? 0.35 : 0.18);
+
+            const finish = () => {
+                addRuneStud(mainHand, rarityHex, 0, -0.6, 0.8, 0.4);
+                mainHand.position.set(2.8, -2.8, -6.5);
+                mainHand.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
+                group.add(mainHand);
+                group.mainHand = mainHand;
+                return group;
+            };
+            const entry = window.GGG_MODEL_CATALOG?.find(model => model.id === `gg3d-wpn-${arch}`);
+            if (entry) {
+                try {
+                    const model = entry.build(THREE);
+                    const ranged = arch === 'railgun' || arch === 'crossbow';
+                    if (ranged) model.rotation.y = Math.PI / 2;
+                    const bounds = new THREE.Box3().setFromObject(model);
+                    const size = bounds.getSize(new THREE.Vector3());
+                    const longest = Math.max(size.x, size.y, size.z);
+                    if (longest > 0 && Number.isFinite(longest)) {
+                        const length = arch === 'dagger' || arch === 'wand' ? 9 : ranged ? 12 : 17;
+                        model.scale.setScalar(length / longest);
+                        if (!ranged) model.position.y = -bounds.min.y * model.scale.y - 3;
+                        mainHand.add(model);
+                        return finish();
+                    }
+                } catch (_) { /* use the built-in mesh when the catalog model cannot load */ }
+            }
 
             const metalMat = new THREE.MeshStandardMaterial({ color: tint, metalness: 0.85, roughness: 0.22, emissive: rarityHex, emissiveIntensity: emissiveInt });
             const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
@@ -232,11 +336,19 @@
                 mainHand.add(body, coil);
             }
 
-            mainHand.position.set(2.8, -2.8, -6.5);
-            mainHand.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
-            group.add(mainHand);
-            group.mainHand = mainHand;
-            return group;
+            // Visual trim (no rig/layout change): rarity edge glow, hilt rune,
+            // and scuffed kill-wear nicks on bladed archetypes.
+            const bladeArches = ['katana', 'greatsword', 'battleaxe', 'scythe', 'twinblade', 'warhammer', 'dagger', 'halberd', 'claymore', 'rapier', 'spear', 'glaive'];
+            if (bladeArches.indexOf(arch) !== -1) {
+                addEdgeStrip(mainHand, rarityHex, 11.0, 0.55, 0);
+                addWearNicks(mainHand, [[-0.5, 3.5, 0, 1.1], [-0.5, 8.0, 0, 0.85]]);
+            } else {
+                const haloTrim = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.14, 8, 24), runeMat(rarityHex));
+                haloTrim.position.y = 6.2;
+                haloTrim.rotation.x = Math.PI / 2.2;
+                mainHand.add(haloTrim);
+            }
+            return finish();
         }
     }
 

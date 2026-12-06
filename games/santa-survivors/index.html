@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1a2a">
+  <meta name="description" content="Santa Survivors — defend Christmas Eve in a 3D Megabonk-style survivor. Smooth Babylon.js movement, auto weapons, and eight festive classes.">
+  <title>Santa Survivors — Christmas Eve</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link data-optional-fonts="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./game.css">
+  <script>
+    if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+      var vercelAnalyticsScript = document.createElement("script");
+      vercelAnalyticsScript.defer = true;
+      vercelAnalyticsScript.src = "/_vercel/insights/script.js";
+      document.head.appendChild(vercelAnalyticsScript);
+    }
+  </script>
+</head>
+<body>
+  <div id="snowfall" aria-hidden="true"></div>
+  <div id="garland" aria-hidden="true"></div>
+  <canvas id="renderCanvas" aria-label="Santa Survivors Christmas Eve arena"></canvas>
+  <div id="fx-frame" aria-hidden="true"></div>
+
+  <section id="title-screen" class="overlay" aria-label="Main menu">
+    <div class="hero-copy">
+      <p class="eyebrow">December 24 · North Pole Defense</p>
+      <h1>Santa <span>Survivors</span></h1>
+      <p class="lede">The naughty list broke loose on Christmas Eve. Pick a festive champion, dash through the snow, and keep the presents flying until dawn.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Choose your Christmas class</h2>
+      <div id="class-grid" class="class-grid" role="listbox" aria-label="Character classes"></div>
+      <div class="cta-row">
+        <button type="button" id="start-btn" class="btn primary">Save Christmas</button>
+        <button type="button" id="mute-btn" class="btn ghost">Mute Carols</button>
+      </div>
+      <p class="controls-hint">WASD move (diagonals faster) · Move mouse or swipe arena to look · Space jump · Hold Q slide · Shift dash/sprint · E/F dash · P/Esc pause</p>
+    </div>
+  </section>
+
+  <div id="hud" class="hidden" aria-live="polite">
+    <div class="top-left">
+      <div class="pill fest" id="class-label">Santa</div>
+      <div class="pill" id="level-text">Nice Lv 1</div>
+      <div class="pill" id="timer-text">Eve 0:00</div>
+      <div class="pill carol" id="carol-text">Carol</div>
+    </div>
+    <div class="top-right">
+      <div class="pill">Nice List <b id="kills-text">0</b></div>
+      <div class="pill" id="speed-text">0 u/s</div>
+      <div class="pill streak" id="streak-text">—</div>
+    </div>
+    <div id="boss-bar-wrap" class="boss-bar-wrap hidden">
+      <div class="boss-label" id="boss-name">BOSS</div>
+      <div class="boss-track"><div id="boss-bar"></div></div>
+    </div>
+    <div class="bars">
+      <div class="bar-wrap hp"><div id="hp-bar"></div><span id="hp-text">100 / 100</span></div>
+      <div class="bar-wrap xp"><div id="xp-bar"></div><span class="xp-label">Cheer</span></div>
+    </div>
+  </div>
+
+  <div id="upgrade-modal" class="overlay modal hidden" role="dialog" aria-labelledby="upgrade-title">
+    <p class="modal-kicker">Stocking Stuffer</p>
+    <h2 id="upgrade-title">Level Up!</h2>
+    <p>Unwrap a holiday upgrade</p>
+    <div id="upgrade-cards" class="upgrade-grid"></div>
+  </div>
+
+  <div id="pause-screen" class="overlay modal hidden">
+    <h2>Cocoa Break</h2>
+    <p>The snowball fight is on hold. Christmas can wait a second.</p>
+    <button type="button" id="resume-btn" class="btn primary">Back to the Eve</button>
+  </div>
+
+  <div id="gameover-screen" class="overlay modal hidden">
+    <h2>Nice List Denied</h2>
+    <p class="go-sub">Dawn arrived before the naughty swarm did. Try another Christmas Eve run!</p>
+    <div id="go-stats" class="go-stats"></div>
+    <div class="cta-row">
+      <button type="button" id="again-btn" class="btn primary">Another Eve</button>
+      <button type="button" id="menu-btn" class="btn ghost">Change Class</button>
+    </div>
+  </div>
+
+  <div id="touch-controls" class="hidden" aria-hidden="true">
+    <div id="move-stick"><div id="move-knob"></div></div>
+    <div class="touch-actions">
+      <button type="button" id="btn-dash">DASH</button>
+      <button type="button" id="btn-slide">SLIDE</button>
+      <button type="button" id="btn-jump">JUMP</button>
+    </div>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+  <script src="../_shared/game-select.js" defer></script>
+</body>
+</html>

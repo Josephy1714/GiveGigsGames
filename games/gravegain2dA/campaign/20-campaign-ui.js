@@ -165,7 +165,12 @@
                 });
                 html += '</div>';
             }
-            var bossName = (ex.bossDisplay && ex.bossDisplay.name) || m.bossType || null;
+            var bonus = ex.secondaryObjective;
+            if (bonus) {
+                html += '<div class="camp-obj camp-obj-bonus"><span>Bonus · ' + esc(bonus.desc || 'Optional objective') + '</span><strong>+' + esc(bonus.rewardGold || 0) + 'g / +' + esc(bonus.rewardXp || 0) + ' XP</strong></div>';
+            }
+            var hasBossObjective = objs.some(function (objective) { return objective && objective.id === 'slay_boss'; });
+            var bossName = hasBossObjective ? ((ex.bossDisplay && ex.bossDisplay.name) || m.bossType || null) : null;
             html += '<div class="camp-meta">';
             if (bossName) html += '<div class="camp-meta-row"><span>Boss</span><strong>' + esc(bossName) + '</strong></div>';
             if (m.minFloor !== undefined && m.minFloor !== null) {

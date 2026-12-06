@@ -220,3 +220,7 @@ html, body {
     box-shadow: 0 0 20px rgba(16, 185, 129, 0.6);
     transform: scale(0.95);
 }
+/* Title keyart backdrop behind the start screen. */
+#TEMPLATE-4weird-start-screen {
+    background: linear-gradient(rgba(4, 4, 14, 0.68) 0%, rgba(4, 4, 14, 0.88) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
+}

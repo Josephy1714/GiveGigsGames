@@ -159,13 +159,6 @@
         styleEl.id = "bs2-mobile-css";
         styleEl.textContent = [
           "#gameCanvas{touch-action:none!important}",
-          "body.bs2-touch .hud{flex-wrap:wrap!important;gap:10px!important;padding:10px 14px!important}",
-          "body.bs2-touch .hud-left,body.bs2-touch .hud-right{flex-wrap:wrap!important;gap:10px!important}",
-          "body.bs2-touch .action-row{flex-wrap:wrap!important;gap:10px!important}",
-          "body.bs2-touch .quick-tips{left:8px!important;right:8px!important;bottom:8px!important;",
-          " padding:4px 12px!important;font-size:.65rem!important;gap:8px!important;",
-          " white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}",
-          "body.bs2-touch .quick-tips .separator{display:none!important}",
           "body.bs2-touch #rdLabOverlay{justify-content:flex-end!important;padding:0!important}",
           "body.bs2-touch #rdLabOverlay .lab-modal{width:100%!important;max-width:100%!important;",
           " max-height:88dvh!important;border-radius:20px 20px 0 0!important;",
@@ -174,7 +167,7 @@
           " -webkit-overflow-scrolling:touch!important}",
           "#bs2-mobile-root{position:fixed!important;inset:auto 0 0 0!important;z-index:30!important;",
           " display:flex!important;justify-content:space-between!important;align-items:flex-end!important;",
-          " padding:0 14px calc(10px + env(safe-area-inset-bottom,0px))!important;",
+          " padding:0 14px calc(12px + env(safe-area-inset-bottom,0px))!important;",
           " pointer-events:none!important}",
           "#bs2-mobile-root .bs2-cluster{pointer-events:none!important;display:flex!important;",
           " align-items:flex-end!important;gap:12px!important}",
@@ -182,25 +175,25 @@
           " touch-action:none!important;-webkit-tap-highlight-color:transparent!important;",
           " -webkit-user-select:none!important;user-select:none!important}",
           "#bs2-mobile-root .bs2-btn{min-width:" + MIN_TARGET_PX + "px!important;",
-          " min-height:" + MIN_TARGET_PX + "px!important;width:68px!important;height:68px!important;",
-          " border-radius:50%!important;border:1px solid rgba(0,242,254,.5)!important;",
-          " background:rgba(3,3,13,.78)!important;color:#e2e8f0!important;",
-          " font-size:.6rem!important;font-weight:700!important;line-height:1.15!important;",
-          " backdrop-filter:blur(6px)!important;display:flex!important;flex-direction:column!important;",
-          " align-items:center!important;justify-content:center!important;gap:0!important}",
-          "#bs2-mobile-root .bs2-btn .bs2-ico{font-size:1.4rem!important;line-height:1!important}",
-          "#bs2-mobile-root .bs2-btn .bs2-lbl{font-size:.58rem!important;letter-spacing:.06em!important}",
+          " min-height:" + MIN_TARGET_PX + "px!important;width:54px!important;height:54px!important;",
+          " border-radius:50%!important;border:1.5px solid rgba(0,242,254,.48)!important;",
+          " background:rgba(3,10,24,.45)!important;color:#e2e8f0!important;",
+          " font-size:.56rem!important;font-weight:700!important;line-height:1.1!important;",
+          " backdrop-filter:blur(5px)!important;display:flex!important;flex-direction:column!important;",
+          " align-items:center!important;justify-content:center!important;gap:1px!important}",
+          "#bs2-mobile-root .bs2-btn .bs2-ico{font-size:1.25rem!important;line-height:1!important}",
+          "#bs2-mobile-root .bs2-btn .bs2-lbl{font-size:.54rem!important;letter-spacing:.05em!important}",
           "#bs2-mobile-root .bs2-btn:active{background:rgba(0,242,254,.35)!important}",
-          "#bs2-mobile-root .bs2-btn.bs2-fire{width:80px!important;height:80px!important;",
-          " border-color:rgba(255,59,48,.6)!important}",
-          "#bs2-mobile-root .bs2-btn.bs2-gyro[aria-pressed=\"true\"]{",
-          " background:rgba(0,242,254,.35)!important;border-color:#fff!important}",
-          "#bs2-mobile-root .bs2-stick{position:relative!important;width:128px!important;",
-          " height:128px!important;border-radius:50%!important;",
-          " border:1px solid rgba(0,242,254,.4)!important;background:rgba(3,3,13,.55)!important}",
+          "#bs2-mobile-root .bs2-btn.bs2-dash{margin-bottom:10px!important}",
+          "#bs2-mobile-root .bs2-btn.bs2-fire{width:68px!important;height:68px!important;",
+          " border-color:rgba(255,59,48,.65)!important;background:rgba(24,8,14,.48)!important}",
+          "#bs2-mobile-root .bs2-stick{position:relative!important;width:104px!important;",
+          " height:104px!important;border-radius:50%!important;",
+          " border:1.5px solid rgba(0,242,254,.42)!important;background:rgba(3,10,24,.38)!important;",
+          " backdrop-filter:blur(4px)!important}",
           "#bs2-mobile-root .bs2-knob{position:absolute!important;left:50%!important;top:50%!important;",
-          " width:56px!important;height:56px!important;border-radius:50%!important;",
-          " background:rgba(0,242,254,.35)!important;border:1px solid rgba(0,242,254,.7)!important;",
+          " width:44px!important;height:44px!important;border-radius:50%!important;",
+          " background:rgba(0,242,254,.34)!important;border:1.5px solid rgba(0,242,254,.72)!important;",
           " transform:translate(-50%,-50%)!important}"
         ].join("\n");
         document.head.appendChild(styleEl);
@@ -240,13 +233,8 @@
           b.setAttribute("aria-label", ariaLabel);
           return b;
         }
-        var labBtn = finButton("🧬", "EVO", "", "Evolve: open R&D lab");
-        var dashBtn = finButton("💨", "DASH", "", "Dash (needs Jet Engine)");
+        var dashBtn = finButton("💨", "DASH", "bs2-dash", "Dash (needs Jet Engine)");
         var fireBtn = finButton("🦈", "BITE", "bs2-fire", "Bite: chomp and fire (hold for sustained fire)");
-        var gyroBtn = finButton("📳", "GYRO", "bs2-gyro", "Toggle gyro tilt-to-swim");
-        gyroBtn.setAttribute("aria-pressed", "false");
-        right.appendChild(gyroBtn);
-        right.appendChild(labBtn);
         right.appendChild(dashBtn);
         right.appendChild(fireBtn);
 
@@ -274,7 +262,8 @@
         }
         function renderKnob(dx, dy) {
           try {
-            var R = stick.getBoundingClientRect().width / 2 - 28;
+            var knobR = (knob.offsetWidth || 44) / 2;
+            var R = stick.getBoundingClientRect().width / 2 - knobR;
             knob.style.transform = "translate(calc(-50% + " + (dx * R) + "px),calc(-50% + " + (dy * R) + "px))";
           } catch (e) { /* ignore */ }
         }
@@ -342,21 +331,16 @@
           try { ev.preventDefault(); dashOnce(); } catch (e) { /* ignore */ }
         });
 
-        // --- LAB: real DOM button clicks (buyUpgrade-safe: never called directly) ---
-        labBtn.addEventListener("touchstart", function (ev) {
-          try { ev.preventDefault(); labToggle(); } catch (e) { /* ignore */ }
-        }, { passive: false });
-        labBtn.addEventListener("click", function (ev) {
-          try { ev.preventDefault(); labToggle(); } catch (e) { /* ignore */ }
-        });
-
-        // --- GYRO: optional tilt-to-swim (off by default). Same aim path as
-        // the stick. Baselines on enable so holding the phone at any angle
-        // is neutral; tilt away from it steers.
+        // --- GYRO: optional tilt-to-swim (off by default), docked in Pause options ---
+        var gyroBtn = null;
+        var gyroWrap = null;
         function setGyro(on) {
           try {
             gyroOn = on;
-            gyroBtn.setAttribute("aria-pressed", on ? "true" : "false");
+            if (gyroBtn) {
+              gyroBtn.setAttribute("aria-pressed", on ? "true" : "false");
+              gyroBtn.textContent = on ? "📳 Gyro Tilt: ON" : "📳 Gyro Tilt: OFF";
+            }
             if (!on) {
               if (gyroHandler) window.removeEventListener("deviceorientation", gyroHandler);
               gyroHandler = null; gyroBase = null;
@@ -386,15 +370,32 @@
             }
           } catch (e) { /* ignore */ }
         }
-        gyroBtn.addEventListener("touchstart", function (ev) {
-          try { ev.preventDefault(); setGyro(!gyroOn); } catch (e) { /* ignore */ }
-        }, { passive: false });
-        gyroBtn.addEventListener("click", function (ev) {
-          try { ev.preventDefault(); setGyro(!gyroOn); } catch (e) { /* ignore */ }
-        });
+        try {
+          var pauseHost = document.getElementById("pauseOptionsHost");
+          if (pauseHost && !document.getElementById("bs2GyroOption")) {
+            gyroWrap = document.createElement("div");
+            gyroWrap.id = "bs2GyroOption";
+            gyroWrap.className = "bs2-gyro-option";
+            gyroWrap.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:#cbd5e1";
+            var gyroLbl = document.createElement("span");
+            gyroLbl.textContent = "Tilt Controls";
+            gyroBtn = document.createElement("button");
+            gyroBtn.type = "button";
+            gyroBtn.className = "bs2-gyro-chip";
+            gyroBtn.textContent = "📳 Gyro Tilt: OFF";
+            gyroBtn.setAttribute("aria-label", "Toggle gyro tilt-to-swim");
+            gyroBtn.setAttribute("aria-pressed", "false");
+            gyroBtn.addEventListener("click", function (ev) {
+              try { ev.preventDefault(); setGyro(!gyroOn); } catch (e) { /* ignore */ }
+            });
+            gyroWrap.appendChild(gyroLbl);
+            gyroWrap.appendChild(gyroBtn);
+            pauseHost.appendChild(gyroWrap);
+          }
+        } catch (e) { /* ignore */ }
 
         // Hide touch controls whenever a full-screen overlay (start / pause /
-        // game-over / lab) is up; show them again when gameplay resumes.
+        // game-over / lab / codex / field guide) is up; show when playing.
         try {
           var overlayIds = ["startScreen", "pauseScreen", "gameOverScreen", "rdLabOverlay"];
           var syncVisibility = function () {
@@ -404,6 +405,10 @@
                 var el = document.getElementById(overlayIds[i]);
                 if (el && !el.classList.contains("hidden")) { root.style.display = "none"; return; }
               }
+              var codex = document.getElementById("bs2-codex-panel");
+              if (codex && codex.classList.contains("open")) { root.style.display = "none"; return; }
+              var guide = document.getElementById("battlesharks2-dlc-guide");
+              if (guide && !guide.classList.contains("hidden-dlc")) { root.style.display = "none"; return; }
               root.style.display = "";
             } catch (e) { /* ignore */ }
           };
@@ -413,15 +418,13 @@
               var node = document.getElementById(overlayIds[k]);
               if (node) labObserver.observe(node, { attributes: true, attributeFilter: ["class"] });
             }
+            var codexNode = document.getElementById("bs2-codex-panel");
+            if (codexNode) labObserver.observe(codexNode, { attributes: true, attributeFilter: ["class"] });
+            var guideNode = document.getElementById("battlesharks2-dlc-guide");
+            if (guideNode) labObserver.observe(guideNode, { attributes: true, attributeFilter: ["class"] });
           }
           syncVisibility();
         } catch (e) { /* overlay watch is best-effort */ }
-
-        // Condense quick-tips for touch players.
-        try {
-          var tips = document.querySelector(".quick-tips");
-          if (tips) tips.textContent = "🕹️ Stick: swim · 🦈 BITE · 💨 DASH · 🧬 EVO · 👆 tap prey to devour · 📳 GYRO optional";
-        } catch (e) { /* ignore */ }
       } catch (e) { /* ignore */ }
     }
 
@@ -489,6 +492,10 @@
           }
         } catch (e) { /* ignore */ }
         try { if (root && root.parentNode) root.parentNode.removeChild(root); } catch (e) { /* ignore */ }
+        try {
+          var gOpt = document.getElementById("bs2GyroOption");
+          if (gOpt && gOpt.parentNode) gOpt.parentNode.removeChild(gOpt);
+        } catch (e) { /* ignore */ }
         try { if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl); } catch (e) { /* ignore */ }
         try {
           var css = document.getElementById("bs2-mobile-css");

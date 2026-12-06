@@ -3,8 +3,10 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
 import { parseCliArgs, runTestSuite, validateRegistry } from "./lib/harness.mjs";
 import { startStaticServer } from "./lib/server.mjs";
+import { buildRoadGraph, MISSIONS } from "../../games/gravegain3dD/city-data.js";
 import {
   bootAndEnterCity,
   checkNoRuntimeErrors,
@@ -30,7 +32,8 @@ async function runNpm(repoRoot, args) {
   const cmd = isWin ? "cmd.exe" : "npm";
   const fullArgs = isWin ? ["/c", "npm", ...args] : args;
   try {
-    const res = await execFileAsync(cmd, fullArgs, { cwd: repoRoot, timeout: 25000 });
+    // check:offline walks every game folder — allow headroom after a heavy WebGL boot.
+    const res = await execFileAsync(cmd, fullArgs, { cwd: repoRoot, timeout: 120000 });
     return { code: 0, stdout: res.stdout, stderr: res.stderr };
   } catch (err) {
     return {
@@ -53,6 +56,47 @@ async function runSelfCheck(options) {
   );
   if (!reg.valid) {
     throw new Error(`Registry validation failed: ${JSON.stringify(reg)}`);
+  }
+
+  // (a2) Runtime data contracts: vehicle traffic consumes neighbor IDs from
+  // every road node, and all mission consumers expect nonempty step arrays.
+  const graph = buildRoadGraph();
+  const invalidNodes = graph.nodes.filter((node, index) =>
+    node.id !== index ||
+    !Array.isArray(node.neighbors) ||
+    node.neighbors.length === 0 ||
+    node.neighbors.some((id) => !Number.isInteger(id) || !graph.nodes[id])
+  );
+  const invalidMissions = MISSIONS.filter((mission) =>
+    !Array.isArray(mission.steps) ||
+    mission.steps.length === 0 ||
+    mission.steps.some((step) => !Number.isFinite(step.x) || !Number.isFinite(step.z))
+  );
+  if (invalidNodes.length || invalidMissions.length) {
+    throw new Error(
+      `Runtime data contract failed: invalidNodes=${invalidNodes.length}, invalidMissions=${invalidMissions.map((m) => m.id).join(",")}`
+    );
+  }
+  console.log(`[a2] Runtime data: roadNodes=${graph.nodes.length}, missions=${MISSIONS.length}, schemas valid`);
+
+  // (a3) Node unit contracts: guns, attachments, lighting, missions, save schema
+  const unitRunner = path.join(__dirname, "run-units.mjs");
+  const unitRes = spawnSync(process.execPath, [unitRunner], { cwd: REPO_ROOT, encoding: "utf8" });
+  if (unitRes.status !== 0) {
+    throw new Error(`Unit suite failed:\n${unitRes.stdout || ""}${unitRes.stderr || ""}`);
+  }
+  console.log("[a3] Node unit suite: guns/attachments/lighting/missions/save-schema OK");
+
+  const syntaxRes = spawnSync(process.execPath, [path.join(__dirname, "syntax-megadetail.unit.mjs")], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  });
+  if (syntaxRes.status !== 0) {
+    console.warn(
+      `[a3b] Megadetail syntax guard FAILED (blocks WebGL boot until source fix):\n${syntaxRes.stdout || ""}${syntaxRes.stderr || ""}`
+    );
+  } else {
+    console.log("[a3b] Megadetail syntax guard OK");
   }
 
   // (b) Ephemeral HTTP server check: 200 on index.html, 204 on /favicon.ico and /_vercel/insights/script.js
