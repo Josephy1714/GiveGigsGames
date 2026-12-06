@@ -137,3 +137,16 @@ permitted file paths, and licence/attribution details. See
 [`mcp/README.md`](mcp/README.md) for setup and example agent instructions.
 The agent must have this repository checkout available locally; the server does not
 write into the game project or push changes on the developer's behalf.
+
+
+## ambientCG API v3 discovery
+
+ambientCG candidates can be refreshed without downloading binaries:
+
+```bash
+python asset-hub/scripts/discover_ambientcg.py
+# Narrow discovery or change the per-type candidate cap
+python asset-hub/scripts/discover_ambientcg.py --types material,hdri --limit-per-type 50
+```
+
+This writes `sources/ambientcg-candidates.json`. It is a metadata-only review queue, not a published catalogue: each candidate still needs a format/resolution decision, complete-map and dependency checks, file-size validation, checksum capture, and a reviewed import. The script uses the official v3 API and does not scrape pages or fetch asset archives. ambientCG notes that its API is operated as a small project and may not provide enterprise-level reliability; cache discovery results and avoid making the live API a hard runtime dependency.
