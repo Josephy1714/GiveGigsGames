@@ -1,0 +1,65 @@
+name: Publish Approved KayKit Characters
+
+on:
+  push:
+    branches: [feature/givegigs-asset-hub-foundation]
+    paths:
+      - ".github/workflows/asset-hub-publish-kaykit.yml"
+  workflow_dispatch:
+    inputs:
+      approved_candidate_ids:
+        description: "Comma-separated exact KayKit candidate IDs"
+        required: true
+        type: string
+        default: "kaykit-adventurers-barbarian,kaykit-adventurers-knight,kaykit-adventurers-mage,kaykit-adventurers-rogue"
+      confirmation:
+        description: "Type PUBLISH to confirm publication"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.event_name == 'push' || inputs.confirmation == 'PUBLISH'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install validation and optimisation tools
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          npm install --global @gltf-transform/cli@4.5.1
+      - name: Discover approved KayKit Adventurers
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python asset-hub/scripts/discover_kaykit_characters.py --pack adventurers
+      - name: Regenerate bounded optimisation derivatives
+        run: python asset-hub/scripts/optimise_kaykit_glb.py --apply
+      - name: Publish only the explicitly approved candidates
+        env:
+          APPROVED_IDS: ${{ github.event_name == 'push' && 'kaykit-adventurers-barbarian,kaykit-adventurers-knight,kaykit-adventurers-mage,kaykit-adventurers-rogue' || inputs.approved_candidate_ids }}
+        run: python asset-hub/scripts/publish_kaykit_candidates.py --approve "$APPROVED_IDS"
+      - name: Validate the complete catalogue
+        run: |
+          python -m py_compile asset-hub/scripts/publish_kaykit_candidates.py
+          node asset-hub/scripts/validate-catalog.mjs
+      - name: Commit reviewed assets and catalogue
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add asset-hub/catalog/assets.json asset-hub/assets/3d/characters asset-hub/previews
+          git commit -m "feat(asset-hub): publish approved KayKit characters"
+          git push origin "HEAD:${{ github.ref_name }}"
