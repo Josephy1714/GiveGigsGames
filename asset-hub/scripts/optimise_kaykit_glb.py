@@ -168,6 +168,9 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
             raise ValueError("Downloaded model Git blob SHA does not match discovery metadata")
         source_path.write_bytes(source_data)
         before = structural_signature(glb_json(source_path))
+        has_skin_attributes = any("JOINTS_0" in attributes and "WEIGHTS_0" in attributes for mesh in before["meshPrimitiveAttributes"] for attributes in mesh)
+        if before["skinCount"] < 1 or not has_skin_attributes:
+            raise ValueError("Source GLB does not contain a verifiable skinned character mesh")
         optimise_model(source_path, output_path)
         after = structural_signature(glb_json(output_path))
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
