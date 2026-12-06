@@ -15,6 +15,7 @@ OUTPUT = ROOT / "sources" / "polyhaven-candidates.json"
 API = "https://api.polyhaven.com/assets"
 HEADERS = {"User-Agent": "GiveGigsAssetHub/0.1 (open asset discovery; https://github.com/Josephy1714/GiveGigsGames)"}
 TYPE_MAP = {0: "hdri", 1: "texture", 2: "model"}
+MAX_CANDIDATES_PER_TYPE = 250
 
 
 def get_json(url):
@@ -57,11 +58,20 @@ def main():
             "status": "candidate-size-and-quality-review"
         })
     candidates.sort(key=lambda x: x.get("downloadCount", 0), reverse=True)
+    total_available = len(candidates)
+    candidates = [
+        item
+        for media_type in ("3d", "material", "vfx")
+        for item in [c for c in candidates if c["mediaType"] == media_type][:MAX_CANDIDATES_PER_TYPE]
+    ]
     payload = {
         "schemaVersion": "1.0.0",
         "source": "Poly Haven public API",
         "discoveredAt": datetime.now(timezone.utc).isoformat(),
         "candidateCount": len(candidates),
+        "totalAvailable": total_available,
+        "maxPerMediaType": MAX_CANDIDATES_PER_TYPE,
+        "selectionPolicy": "Top candidates by download count, capped per media type so models, materials and HDRIs remain represented.",
         "candidates": candidates
     }
     OUTPUT.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
