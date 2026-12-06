@@ -5,7 +5,7 @@ on:
     paths:
       - "asset-hub/**"
   push:
-    branches: [main]
+    branches: [main, feature/givegigs-asset-hub-foundation]
     paths:
       - "asset-hub/**"
 
