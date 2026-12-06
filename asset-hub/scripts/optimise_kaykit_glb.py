@@ -81,13 +81,23 @@ def structural_signature(doc: dict) -> dict:
     nodes = doc.get("nodes", [])
     skins = doc.get("skins", [])
     animations = doc.get("animations", [])
+    skin_bindings = []
+    for node_index, node in enumerate(nodes):
+        skin_index = node.get("skin")
+        if skin_index is None:
+            skin_bindings.append(None)
+        elif 0 <= skin_index < len(skins):
+            skin = skins[skin_index]
+            skin_bindings.append({"node": node_index, "joints": skin.get("joints", []), "skeleton": skin.get("skeleton")})
+        else:
+            skin_bindings.append({"node": node_index, "invalidSkinIndex": skin_index})
     return {
         "nodeCount": len(nodes),
         "nodeNames": [node.get("name") for node in nodes],
         "nodeChildren": [node.get("children", []) for node in nodes],
         "skinCount": len(skins),
-        "skinJoints": [skin.get("joints", []) for skin in skins],
-        "skinSkeletons": [skin.get("skeleton") for skin in skins],
+        "skinBindingCount": sum(binding is not None for binding in skin_bindings),
+        "skinBindings": skin_bindings,
         "animationCount": len(animations),
         "animationNames": [animation.get("name") for animation in animations],
         "animationChannels": [len(animation.get("channels", [])) for animation in animations],
@@ -114,8 +124,8 @@ def optimise_model(source: Path, output: Path, workdir: Path, expected: dict) ->
     # stage is checked before proceeding so scene/skin metadata cannot vanish.
     copied = workdir / "copied.glb"
     webp = workdir / "webp.glb"
-    protected = ("nodeCount", "nodeNames", "nodeChildren", "nodeSkins", "skinCount",
-                 "skinJoints", "skinSkeletons", "animationCount", "animationNames",
+    protected = ("nodeCount", "nodeNames", "nodeChildren", "skinBindingCount",
+                 "skinBindings", "animationCount", "animationNames",
                  "animationChannels", "animationSamplers", "animationTargets",
                  "meshCount", "meshNames", "meshPrimitiveAttributes")
     def check_stage(path: Path, stage: str) -> None:
