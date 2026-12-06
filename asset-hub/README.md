@@ -150,3 +150,26 @@ python asset-hub/scripts/discover_ambientcg.py --types material,hdri --limit-per
 ```
 
 This writes `sources/ambientcg-candidates.json`. It is a metadata-only review queue, not a published catalogue: each candidate still needs a format/resolution decision, complete-map and dependency checks, file-size validation, checksum capture, and a reviewed import. The script uses the official v3 API and does not scrape pages or fetch asset archives. ambientCG notes that its API is operated as a small project and may not provide enterprise-level reliability; cache discovery results and avoid making the live API a hard runtime dependency.
+
+
+## KayKit character discovery
+
+The official KayKit Adventurers and Skeletons repositories can be scanned for
+CC0 GLB character candidates and matching sample images:
+
+```bash
+python asset-hub/scripts/discover_kaykit_characters.py
+python asset-hub/scripts/discover_kaykit_characters.py --pack adventurers
+python asset-hub/scripts/discover_kaykit_characters.py --pack skeletons
+```
+
+The metadata-only scan writes `sources/kaykit-character-candidates.json`.
+It records the source repository commit, Git blob SHAs, exact file sizes,
+download URLs, CC0 evidence and pack-level animation counts. Pack-level
+animation counts are not misrepresented as per-character clip counts.
+
+The current character GLBs exceed the library's 2 MiB per-file limit, so they
+are marked `oversized-needs-optimisation`. They are not imported automatically.
+A future optimiser/importer must validate the resulting GLB and confirm that
+skin weights, skeleton hierarchy and animation tracks survive before a
+candidate can be promoted. This discovery adapter does not download binaries.
