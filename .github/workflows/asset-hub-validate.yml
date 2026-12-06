@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "asset-hub/**"
+      - ".github/workflows/asset-hub-validate.yml"
   push:
     branches: [main, feature/givegigs-asset-hub-foundation]
     paths:
