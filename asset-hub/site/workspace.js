@@ -1,0 +1,86 @@
+const assetRoot="https://raw.githubusercontent.com/Josephy1714/GiveGigsGames/feature/givegigs-asset-hub-foundation/asset-hub/";
+const assetFile=p=>assetRoot+p.split("/").map(encodeURIComponent).join("/");
+const byId=id=>document.getElementById(id);
+let localObjectUrl=null;
+let viewer=null;
+const originalOpen=window.openDetails;
+function closePreview(){
+  if(viewer){viewer.pause();viewer=null;}
+  byId("modal-backdrop").classList.remove("open");
+  document.body.style.overflow="";
+}
+function addViewerControls(){
+  const bar=document.createElement("div");
+  bar.className="viewer-tools";
+  bar.id="viewer-tools";
+  bar.innerHTML='<button class="play-control" id="viewer-play">Play</button><select id="viewer-animation" aria-label="Animation"><option>Loading animations…</option></select><button id="viewer-pause">Pause</button><button id="viewer-reset">Reset view</button><label><input id="viewer-spin" type="checkbox" checked> Auto rotate</label><span id="viewer-info" class="viewer-hint">Drag to orbit · scroll to zoom</span>';
+  const preview=byId("modal-preview");
+  preview.insertAdjacentElement("afterend",bar);
+  viewer=byId("asset-live-viewer");
+  viewer.addEventListener("load",()=>{
+    const names=viewer.availableAnimations||[];
+    const select=byId("viewer-animation");
+    select.innerHTML=names.length?names.map((name,index)=>'<option value="'+index+'">'+name.replace(/[&<>"]/g,"")+'</option>').join(""):'<option value="">No embedded animations</option>';
+    byId("viewer-info").textContent=names.length?names.length+" embedded animations":"Static model · no embedded animations";
+    if(names.length){viewer.animationName=names[0];viewer.play({repetitions:Infinity});}
+  });
+  byId("viewer-play").onclick=()=>{if(viewer&&viewer.availableAnimations.length){viewer.animationName=viewer.availableAnimations[Number(byId("viewer-animation").value||0)];viewer.play({repetitions:Infinity});}};
+  byId("viewer-pause").onclick=()=>viewer&&viewer.pause();
+  byId("viewer-animation").onchange=()=>{if(viewer&&viewer.availableAnimations.length){viewer.animationName=viewer.availableAnimations[Number(byId("viewer-animation").value)];viewer.play({repetitions:Infinity});}};
+  byId("viewer-reset").onclick=()=>viewer&&viewer.resetTurntableRotation();
+  byId("viewer-spin").onchange=e=>{if(viewer)viewer.autoRotate=e.target.checked;};
+}
+function showGlbPreview(asset){
+  const file=asset.localUrl||assetFile(asset.files.find(f=>/\.glb$/i.test(f.path)).path);
+  const preview=byId("modal-preview");
+  preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+file+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+asset.name+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+  const old=byId("viewer-tools");if(old)old.remove();
+  byId("modal-title").textContent=asset.name;
+  byId("modal-description").textContent=asset.localUrl?"Local preview only. Your model stays in this browser and is not uploaded.":"Rotate, zoom and inspect this model. Select an embedded animation to preview it.";
+  byId("modal-license").textContent=asset.localUrl?"LOCAL FILE":asset.license?.name||"Licence pending";
+  if(asset.localUrl){
+    byId("modal-meta").innerHTML='<div class="meta-card"><small>FILE</small><strong>'+asset.name+'</strong></div><div class="meta-card"><small>SIZE</small><strong>'+asset.localSize+'</strong></div>';
+    byId("modal-files").innerHTML='<p class="filter-hint">Temporary browser preview. Nothing has been uploaded or saved.</p>';
+    byId("modal-credit").textContent="Local file preview · GLB format.";
+  }
+  byId("modal-backdrop").classList.add("open");
+  document.body.style.overflow="hidden";
+  byId("modal-close").onclick=closePreview;
+  addViewerControls();
+}
+window.openDetails=function(asset){
+  if(!asset)return;
+  const glb=asset.files&&asset.files.find(f=>/\.glb$/i.test(f.path));
+  if(glb||asset.localUrl){showGlbPreview(asset);if(!asset.localUrl){const src=asset.source||{},lic=asset.license||{};const source=src.url?'<a href="'+src.url+'" target="_blank" rel="noopener">'+(src.name||"Creator")+'</a>':(src.name||"Creator details pending");const license=lic.url?'<a href="'+lic.url+'" target="_blank" rel="noopener">'+(lic.name||"Licence")+'</a>':(lic.name||"Licence details pending");byId("modal-meta").innerHTML='<div class="meta-card"><small>FORMAT</small><strong>GLB</strong></div><div class="meta-card"><small>PACKAGE SIZE</small><strong>'+Math.round((glb.sizeBytes||0)/1024)+' KB</strong></div><div class="meta-card"><small>COMPATIBILITY</small><strong>'+(asset.engines||[]).join(", ")+'</strong></div><div class="meta-card"><small>FILES</small><strong>'+asset.files.length+' file(s)</strong></div>';byId("modal-files").innerHTML=asset.files.map(f=>'<div class="file-row"><div><span class="file-name">'+f.path.split("/").pop()+'</span><span class="file-size">'+Math.round((f.sizeBytes||0)/1024)+' KB</span></div><a class="download" href="'+assetFile(f.path)+'" download>Download ↓</a></div>').join("");byId("modal-credit").innerHTML="CREATOR & LICENCE · "+source+"<br>Licence: "+license+(lic.notes?"<br>"+lic.notes:"");}return;}
+  originalOpen(asset);
+};
+document.addEventListener("click",event=>{
+  const card=event.target.closest(".asset-preview");
+  if(card){const article=card.closest(".asset-card");const button=article&&article.querySelector(".details");if(button)button.click();}
+});
+document.addEventListener("DOMContentLoaded",()=>{
+  const input=byId("local-model-file");
+  if(!input)return;
+  byId("choose-local-model").addEventListener("click",()=>input.click());
+  input.addEventListener("change",event=>{
+    const file=event.target.files&&event.target.files[0];if(!file)return;
+    if(!/\.glb$/i.test(file.name)){byId("local-model-status").textContent="Please choose a .GLB file.";return;}
+    if(localObjectUrl)URL.revokeObjectURL(localObjectUrl);
+    localObjectUrl=URL.createObjectURL(file);
+    const pseudo={name:file.name,localUrl:localObjectUrl,localSize:(file.size/1048576).toFixed(2)+" MB",files:[],license:{name:"Local file"}};
+    window.openDetails(pseudo);
+    byId("local-model-status").textContent=file.name+" · loaded locally";
+  });
+  document.querySelectorAll(".workspace-tab").forEach(tab=>tab.addEventListener("click",()=>{
+    document.querySelectorAll(".workspace-tab").forEach(x=>x.classList.toggle("active",x===tab));
+    const name=tab.dataset.workspace;
+    const category=byId("category-filter");
+    const media=document.querySelectorAll('input[name="media"]');
+    category.value="";
+    media.forEach(x=>x.checked=x.value==="");
+    if(name==="characters"){const option=[...category.options].find(x=>x.value==="characters");if(option)category.value="characters";else{const search=byId("search");search.value="character";}}
+    if(name==="environments"){const option=[...category.options].find(x=>x.value==="environments");if(option)category.value="environments";}
+    if(name==="props"){const option=[...category.options].find(x=>x.value==="props");if(option)category.value="props";}
+    byId("search").dispatchEvent(new Event("input",{bubbles:true}));
+  }));
+});
