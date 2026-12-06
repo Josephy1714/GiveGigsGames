@@ -23,6 +23,21 @@ class ArchiveCollectorTests(unittest.TestCase):
         target.mkdir()
         return archive, target
 
+    def test_curated_allowlist_extracts_only_requested_files(self):
+        archive, target = self.make_zip([("Preview.png", b"preview"), ("Tiles/tile_0001.png", b"tile"), ("ignore.png", b"ignore")])
+        files = COLLECTOR.safe_extract(archive, target, ["Preview.png", "Tiles/tile_0001.png"])
+        self.assertEqual({p.relative_to(target).as_posix() for p, _ in files}, {"Preview.png", "Tiles/tile_0001.png"})
+
+    def test_curated_allowlist_fails_when_a_required_file_is_missing(self):
+        archive, target = self.make_zip([("Preview.png", b"preview")])
+        with self.assertRaises(ValueError):
+            COLLECTOR.safe_extract(archive, target, ["Preview.png", "Missing.png"])
+
+    def test_archive_checksum_and_size_are_verified(self):
+        archive, _ = self.make_zip([("Preview.png", b"preview")])
+        COLLECTOR.verify_archive(archive, {"id": "fixture", "expectedArchiveSizeBytes": archive.stat().st_size, "expectedArchiveSha256": COLLECTOR.sha256(archive)})
+        with self.assertRaises(ValueError):
+            COLLECTOR.verify_archive(archive, {"id": "fixture", "expectedArchiveSha256": "0" * 64})
     def test_preserves_archive_folder_structure(self):
         archive, target = self.make_zip([("sprites/hero.png", b"image-data")])
         files = COLLECTOR.safe_extract(archive, target)
