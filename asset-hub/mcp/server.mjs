@@ -6,7 +6,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = process.env.GIVEGIGS_ASSET_HUB_ROOT || path.resolve(here, "..");
+const root = path.resolve(process.env.GIVEGIGS_ASSET_HUB_ROOT || path.resolve(here, ".."));
 const catalogPath = path.join(root, "catalog", "assets.json");
 
 function readCatalog() {
@@ -95,8 +95,14 @@ server.tool(
     if (!asset) return json({ error: "Asset not found", id });
     const directory = safeResolve(asset.delivery?.path);
     const manifestPath = directory ? safeResolve(path.relative(root, path.join(directory, "manifest.json"))) : null;
-    if (asset.delivery?.type === "hosted" && manifestPath && fs.existsSync(manifestPath)) {
-      return json(JSON.parse(fs.readFileSync(manifestPath, "utf8")));
+    if (asset.delivery?.type === "hosted") {
+      if (!directory || !fs.existsSync(directory)) return json({ error: "Hosted asset directory is missing or unsafe", id });
+      if (!manifestPath || !fs.existsSync(manifestPath)) return json({ error: "Hosted asset manifest is missing or unsafe", id });
+      try {
+        return json(JSON.parse(fs.readFileSync(manifestPath, "utf8")));
+      } catch {
+        return json({ error: "Hosted asset manifest is invalid JSON", id });
+      }
     }
     return json(asset);
   }
@@ -116,9 +122,13 @@ server.tool(
     if (!directory || !fs.existsSync(directory)) {
       return json({ error: "Hosted asset directory is missing or unsafe", id });
     }
+    const assetDirectory = fs.realpathSync(directory);
     const files = (asset.files || []).map((file) => {
       const resolved = safeResolve(file.path);
-      return resolved && fs.existsSync(resolved) ? file : null;
+      if (!resolved || !fs.existsSync(resolved)) return null;
+      const relative = path.relative(assetDirectory, resolved);
+      if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
+      return file;
     });
     if (files.some((file) => file === null)) {
       return json({ error: "One or more hosted asset files are missing or unsafe", id });
