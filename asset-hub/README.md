@@ -45,3 +45,34 @@ GiveGigs Asset Hub is a library, not a game engine. It helps developers discover
 ## Important
 
 Do not commit an asset merely because it is publicly downloadable. The source registry and each asset manifest must establish permission to redistribute the actual files. When rights are unclear, catalogue a link to the original source only if its terms permit that use; otherwise exclude it.
+
+## Poly Haven import
+
+Poly Haven assets are CC0 and may be redistributed. Its live API separately requires
+a unique User-Agent and clear Poly Haven credit in the interface; the catalogue UI
+includes that credit.
+
+The discovery job only builds a candidate queue. To inspect or import candidates,
+run `asset-hub/scripts/import_polyhaven.py`:
+
+```bash
+# Inspect the first 12 candidates without changing files
+python asset-hub/scripts/import_polyhaven.py --limit 12
+
+# Inspect one exact source asset
+python asset-hub/scripts/import_polyhaven.py --source-id wooden_crate_01
+
+# Import one exact asset after reviewing the dry-run output
+python asset-hub/scripts/import_polyhaven.py --source-id wooden_crate_01 --apply
+```
+
+The GitHub Actions workflow `.github/workflows/asset-hub-polyhaven-import.yml`
+provides the same process through a manual dispatch. It is intentionally not
+scheduled: importing binary assets requires a deliberate review. The importer
+prefers 1K files, falls back to 2K, rejects files above 2 MB, caps an asset at
+8 MB, verifies API sizes and MD5 checksums, and records SHA-256 hashes. Models
+with required dependencies above the file ceiling are skipped rather than
+silently importing an incomplete asset.
+
+The first import should be run as a dry run. Review the candidate IDs and output
+before dispatching with `apply=true`.
