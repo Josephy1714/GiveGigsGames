@@ -25,7 +25,12 @@ on:
         description: "Maximum candidates to inspect when source_id is empty (1-50)"
         required: true
         type: number
-        default: 12
+        default: 50
+      max_imports:
+        description: "Maximum assets to import (1-20)"
+        required: true
+        type: number
+        default: 8
 
 permissions:
   contents: read
@@ -43,8 +48,10 @@ jobs:
           python-version: "3.12"
       - name: Check importer syntax
         run: python -m py_compile asset-hub/scripts/import_polyhaven.py
-      - name: Dry-run selected Poly Haven candidate
-        run: python asset-hub/scripts/import_polyhaven.py --source-id sunset_jhbcentral
+      - name: Refresh live Poly Haven candidate catalogue
+        run: python asset-hub/scripts/discover_polyhaven.py
+      - name: Dry-run a bounded selection of live candidates
+        run: python asset-hub/scripts/import_polyhaven.py --limit 50 --max-imports 8
 
   seed-import:
     if: github.event_name == 'push'
@@ -56,15 +63,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate importer syntax
-        run: python -m py_compile asset-hub/scripts/import_polyhaven.py
-      - name: Import the reviewed CC0 starter HDRI
-        run: python asset-hub/scripts/import_polyhaven.py --source-id sunset_jhbcentral --apply
+      - name: Validate discovery and importer syntax
+        run: python -m py_compile asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py
+      - name: Refresh live Poly Haven candidates
+        run: python asset-hub/scripts/discover_polyhaven.py
+      - name: Import up to eight eligible CC0 assets within a 40 MB batch budget
+        run: python asset-hub/scripts/import_polyhaven.py --limit 50 --max-imports 8 --apply
       - name: Commit starter asset and catalogue
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json
+          git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): add first lightweight Poly Haven asset"
             git push
@@ -87,8 +96,9 @@ jobs:
           APPLY: ${{ inputs.apply }}
           SOURCE_ID: ${{ inputs.source_id }}
           LIMIT: ${{ inputs.limit }}
+          MAX_IMPORTS: ${{ inputs.max_imports }}
         run: |
-          ARGS="--limit $LIMIT"
+          ARGS="--limit $LIMIT --max-imports $MAX_IMPORTS"
           if [ -n "$SOURCE_ID" ]; then
             ARGS="$ARGS --source-id $SOURCE_ID"
           fi
