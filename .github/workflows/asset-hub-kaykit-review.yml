@@ -7,6 +7,7 @@ on:
       - "asset-hub/scripts/discover_kaykit_characters.py"
       - "asset-hub/scripts/optimise_kaykit_glb.py"
       - "asset-hub/scripts/publish_kaykit_candidates.py"
+      - "asset-hub/README.md"
       - ".github/workflows/asset-hub-kaykit-review.yml"
   workflow_dispatch:
     inputs:
