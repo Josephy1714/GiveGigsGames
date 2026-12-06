@@ -31,7 +31,7 @@ ALLOWED_HOSTS = {"raw.githubusercontent.com"}
 
 
 def git_blob_sha(data: bytes) -> str:
-    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest()
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
 
 
 def fetch_limited(url: str, limit: int) -> bytes:
@@ -72,7 +72,7 @@ def glb_json(path: Path) -> dict:
         if len(chunk) != chunk_length:
             raise ValueError("Truncated GLB chunk")
         if chunk_type == 0x4E4F534A:
-            return json.loads(chunk.decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+            return json.loads(chunk.decode("utf-8").rstrip(" \t\r\n\0"))
         offset += chunk_length
     raise ValueError("GLB JSON chunk is missing")
 
@@ -100,7 +100,7 @@ def run_checked(command: list[str], timeout: int = 240) -> None:
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     if result.returncode:
         detail = (result.stderr or result.stdout)[-5000:]
-        raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(command)}\\n{detail}")
+        raise RuntimeError(f"Command failed ({result.returncode}): {' '.join(command)}\n{detail}")
 
 
 def optimise_model(source: Path, output: Path) -> None:
@@ -240,7 +240,7 @@ def main() -> None:
     }
     STAGING.mkdir(parents=True, exist_ok=True)
     report_path = STAGING / "review-report.json"
-    report_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\\n", encoding="utf-8")
+    report_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Review report: {report_path.relative_to(ROOT)}")
 
 
