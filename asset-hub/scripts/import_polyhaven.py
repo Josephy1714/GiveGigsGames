@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Import carefully selected, small Poly Haven CC0 assets.
+"""Import small, redistributable Poly Haven CC0 assets.
 
-Dry-run is the default. Uses the documented /files/{id} API, selects low
-resolution variants, enforces per-file and per-asset limits, verifies MD5,
-keeps source attribution and creates a local preview when possible.
+Dry-run is the default. Model dependency paths are preserved so glTF references
+remain valid. A model is rejected rather than partially imported when a
+required dependency is too large, unsupported, unsafe, or missing.
 """
 from __future__ import annotations
 
@@ -11,10 +11,11 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 QUEUE = ROOT / "sources" / "polyhaven-candidates.json"
@@ -22,23 +23,26 @@ CATALOG = ROOT / "catalog" / "assets.json"
 ASSET_ROOT = ROOT / "assets"
 PREVIEW_ROOT = ROOT / "previews"
 API = "https://api.polyhaven.com"
-UA = "GiveGigsAssetHub/0.2 (+https://github.com/Josephy1714/GiveGigsGames)"
+UA = "GiveGigsAssetHub/0.3 (+https://github.com/Josephy1714/GiveGigsGames)"
 MAX_FILE = 2 * 1024 * 1024
 MAX_ASSET = 8 * 1024 * 1024
 MAX_FILES = 12
 ALLOWED_HOSTS = {"dl.polyhaven.org", "cdn.polyhaven.com"}
-EXTENSIONS = {".gltf", ".bin", ".jpg", ".jpeg", ".png", ".webp", ".hdr", ".exr", ".mtlx"}
+EXTENSIONS = {".gltf", ".glb", ".bin", ".jpg", ".jpeg", ".png", ".webp", ".hdr", ".exr", ".mtlx"}
+
+
+def checked_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
+        raise ValueError(f"Unapproved Poly Haven URL: {url}")
+    return url
 
 
 def request_bytes(url: str, limit: int) -> bytes:
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
-        raise ValueError(f"Unapproved download URL: {url}")
+    checked_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=45) as response:
-        final = urllib.parse.urlparse(response.geturl())
-        if final.scheme != "https" or final.hostname not in ALLOWED_HOSTS:
-            raise ValueError("Download redirected outside approved Poly Haven hosts")
+        checked_url(response.geturl())
         data = response.read(limit + 1)
     if len(data) > limit:
         raise ValueError(f"File exceeds limit ({limit} bytes)")
@@ -51,47 +55,38 @@ def get_json(url: str):
         return json.loads(response.read().decode("utf-8"))
 
 
-def terminal_files(node, prefix=""):
-    """Flatten nested API file trees, including explicitly listed dependencies."""
+def safe_relative_path(value: str) -> str:
+    normal = value.replace("\\", "/")
+    path = PurePosixPath(normal)
+    if path.is_absolute() or not path.parts or any(part in {"", ".", ".."} for part in path.parts):
+        raise ValueError(f"Unsafe dependency path: {value}")
+    return path.as_posix()
+
+
+def terminal_files(node, fallback_name=""):
+    """Return (relative path, API file record) pairs, preserving include $path keys."""
     found = []
     if isinstance(node, dict):
         if isinstance(node.get("url"), str) and isinstance(node.get("size"), int):
-            found.append((prefix, node))
-            includes = node.get("include")
-            if includes:
-                found.extend(terminal_files(includes, prefix + "/dependencies"))
+            url_name = Path(urllib.parse.unquote(urllib.parse.urlparse(node["url"]).path)).name
+            relative = safe_relative_path(fallback_name or url_name or "asset-file")
+            found.append((relative, node))
+            includes = node.get("include") or {}
+            if isinstance(includes, dict):
+                for include_path, include_node in includes.items():
+                    found.extend(terminal_files(include_node, include_path))
             return found
-        for key, value in node.items():
-            found.extend(terminal_files(value, f"{prefix}/{key}".strip("/")))
+        for value in node.values():
+            found.extend(terminal_files(value))
     elif isinstance(node, list):
-        for index, value in enumerate(node):
-            found.extend(terminal_files(value, f"{prefix}/{index}".strip("/")))
+        for value in node:
+            found.extend(terminal_files(value))
     return found
 
 
 def choose_branch(files_tree, asset_type):
-    if asset_type == 2:
-        return files_tree.get("gltf")
-    if asset_type == 1:
-        return files_tree.get("$map")
-    if asset_type == 0:
-        return files_tree.get("hdri")
-    return None
-
-
-def includes_within_limit(node):
-    """Reject a main asset when any required dependency exceeds the file ceiling."""
-    if isinstance(node, dict):
-        if isinstance(node.get("url"), str) and isinstance(node.get("size"), int):
-            includes = node.get("include")
-            if includes:
-                return all(item.get("size", MAX_FILE + 1) <= MAX_FILE
-                           for _, item in terminal_files(includes))
-            return True
-        return all(includes_within_limit(value) for value in node.values())
-    if isinstance(node, list):
-        return all(includes_within_limit(value) for value in node)
-    return True
+    # Poly Haven API: HDRIs=0, textures=1, models=2.
+    return {0: files_tree.get("hdri"), 1: files_tree.get("$map"), 2: files_tree.get("gltf")}.get(asset_type)
 
 
 def select_files(branch, asset_type):
@@ -101,33 +96,80 @@ def select_files(branch, asset_type):
         node = branch.get(resolution)
         if not isinstance(node, dict):
             continue
-        if not includes_within_limit(node):
-            print(f"SKIP: required dependency exceeds {MAX_FILE} bytes at {resolution}")
-            continue
         entries = terminal_files(node)
-        # Never keep only part of a texture set or a model plus missing files.
-        if any(item.get("size", MAX_FILE + 1) > MAX_FILE for _, item in entries):
+        if not entries:
             continue
-        selected = []
-        for label, item in entries:
-            url = item["url"]
-            ext = Path(urllib.parse.urlparse(url).path).suffix.lower()
-            if ext not in EXTENSIONS:
-                continue
-            if asset_type == 0 and ext not in {".hdr", ".exr"}:
-                continue
-            if asset_type == 1 and ext not in {".jpg", ".jpeg", ".png", ".webp"}:
-                continue
-            if item["size"] <= MAX_FILE:
-                selected.append((label, item))
-        if selected:
-            return selected
+
+        # HDRIs are delivered in one broadly supported format, not duplicate HDR/EXR copies.
+        if asset_type == 0:
+            entries = sorted(entries, key=lambda pair: (Path(pair[0]).suffix.lower() != ".hdr", pair[0]))
+            entries = [next((pair for pair in entries if Path(pair[0]).suffix.lower() == ext), None)
+                       for ext in (".hdr", ".exr")]
+            entries = [pair for pair in entries if pair]
+            if entries:
+                entries = [min(entries, key=lambda pair: pair[1]["size"])]
+        # Every dependency in a model must be retained; never filter a required file away.
+        normalised = []
+        seen_paths = set()
+        valid = True
+        for relative, item in entries:
+            ext = Path(relative).suffix.lower()
+            if ext not in EXTENSIONS or item["size"] < 1 or item["size"] > MAX_FILE:
+                valid = False
+                break
+            safe = safe_relative_path(relative)
+            if safe in seen_paths:
+                valid = False
+                break
+            seen_paths.add(safe)
+            normalised.append((safe, item))
+        if not valid:
+            continue
+        if asset_type == 0 and normalised:
+            return normalised
+        if normalised:
+            return normalised
     return []
 
 
 def safe_name(value):
     value = re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-")
     return value or "polyhaven-asset"
+
+
+def author_string(authors):
+    if isinstance(authors, dict):
+        names = []
+        for key, value in authors.items():
+            name = value.get("name") if isinstance(value, dict) else None
+            names.append(name or key)
+        return ", ".join(names)
+    return str(authors or "Poly Haven contributors")
+
+
+def discover_candidates():
+    raw = get_json(f"{API}/assets")
+    type_map = {0: ("vfx", "vfx"), 1: ("material", "materials"), 2: ("3d", "props")}
+    candidates = []
+    for source_id, item in raw.items():
+        mapped = type_map.get(item.get("type"))
+        if not mapped:
+            continue
+        media_type, category = mapped
+        candidates.append({
+            "id": "polyhaven-" + source_id.replace("_", "-"),
+            "sourceAssetId": source_id,
+            "name": item.get("name", source_id.replace("_", " ").title()),
+            "description": item.get("description", ""),
+            "mediaType": media_type,
+            "category": category,
+            "tags": item.get("tags", []),
+            "thumbnail": item.get("thumbnail_url"),
+            "source": {"authors": item.get("authors", {})},
+            "downloadCount": item.get("download_count", 0)
+        })
+    candidates.sort(key=lambda item: item.get("downloadCount", 0), reverse=True)
+    return candidates
 
 
 def main():
@@ -146,27 +188,8 @@ def main():
         candidates = queue.get("candidates", [])
     else:
         print("Candidate queue missing; discovering candidates from the official Poly Haven API.")
-        raw = get_json(f"{API}/assets")
-        type_map = {0: ("vfx", "vfx"), 1: ("material", "materials"), 2: ("3d", "props")}
-        candidates = []
-        for source_id, item in raw.items():
-            media_category = type_map.get(item.get("type"))
-            if not media_category:
-                continue
-            media_type, category = media_category
-            candidates.append({
-                "id": "polyhaven-" + source_id.replace("_", "-"),
-                "sourceAssetId": source_id,
-                "name": item.get("name", source_id.replace("_", " ").title()),
-                "description": item.get("description", ""),
-                "mediaType": media_type,
-                "category": category,
-                "tags": item.get("tags", []),
-                "thumbnail": item.get("thumbnail_url"),
-                "source": {"authors": item.get("authors", {})},
-                "downloadCount": item.get("download_count", 0)
-            })
-        candidates.sort(key=lambda item: item.get("downloadCount", 0), reverse=True)
+        candidates = discover_candidates()
+
     if args.source_id:
         candidates = [c for c in candidates if c.get("sourceAssetId") == args.source_id]
         if not candidates:
@@ -187,7 +210,7 @@ def main():
         branch = choose_branch(files_tree, asset_type)
         selected = select_files(branch, asset_type)
         if not selected:
-            print(f"SKIP {source_id}: no eligible 1k/2k files under 2 MB")
+            print(f"SKIP {source_id}: no complete eligible 1k/2k file set under 2 MB per file")
             continue
         if len(selected) > MAX_FILES:
             print(f"SKIP {source_id}: {len(selected)} files exceed the {MAX_FILES}-file cap")
@@ -201,24 +224,25 @@ def main():
             continue
 
         destination = ASSET_ROOT / candidate["mediaType"] / candidate["category"] / asset_id
-        destination.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            raise SystemExit(f"Refusing to overwrite existing asset directory: {destination}")
+        destination.mkdir(parents=True, exist_ok=False)
         file_records = []
         total_size = 0
+        preview_file = PREVIEW_ROOT / f"{asset_id}.webp"
         try:
-            for index, (label, item) in enumerate(selected):
-                url = item["url"]
-                filename = Path(urllib.parse.unquote(urllib.parse.urlparse(url).path)).name
-                if not filename:
-                    filename = f"asset-{index}{Path(url).suffix}"
+            for relative, item in selected:
+                url = checked_url(item["url"])
                 data = request_bytes(url, MAX_FILE)
                 if len(data) != item["size"]:
-                    raise ValueError(f"Size mismatch for {filename}: API={item['size']} downloaded={len(data)}")
+                    raise ValueError(f"Size mismatch for {relative}: API={item['size']} downloaded={len(data)}")
                 expected_md5 = item.get("md5")
                 if expected_md5 and hashlib.md5(data).hexdigest().lower() != expected_md5.lower():
-                    raise ValueError(f"MD5 mismatch for {filename}")
-                out = destination / filename
+                    raise ValueError(f"MD5 mismatch for {relative}")
+                out = destination / Path(*PurePosixPath(relative).parts)
+                out.parent.mkdir(parents=True, exist_ok=True)
                 if out.exists():
-                    out = destination / f"{index}-{filename}"
+                    raise ValueError(f"Duplicate output path: {relative}")
                 out.write_bytes(data)
                 total_size += len(data)
                 file_records.append({
@@ -227,20 +251,21 @@ def main():
                     "sizeBytes": len(data),
                     "sha256": hashlib.sha256(data).hexdigest()
                 })
+
             preview_path = ""
             thumbnail = info.get("thumbnail_url") or candidate.get("thumbnail")
             if thumbnail:
                 try:
                     preview_data = request_bytes(thumbnail, 256 * 1024)
+                    if not preview_data.startswith((b"RIFF", b"\x89PNG", b"\xff\xd8", b"GIF8")):
+                        raise ValueError("Thumbnail response is not a recognised image")
                     PREVIEW_ROOT.mkdir(parents=True, exist_ok=True)
-                    preview_file = PREVIEW_ROOT / f"{asset_id}.webp"
                     preview_file.write_bytes(preview_data)
                     preview_path = preview_file.relative_to(ROOT).as_posix()
                 except Exception as exc:
                     print(f"PREVIEW SKIP {source_id}: {exc}")
 
             authors = info.get("authors") or candidate.get("source", {}).get("authors") or {}
-            author_text = ", ".join(authors.keys()) if isinstance(authors, dict) else str(authors)
             record = {
                 "id": asset_id,
                 "name": info.get("name") or candidate["name"],
@@ -253,7 +278,7 @@ def main():
                 "source": {
                     "name": "Poly Haven",
                     "url": f"https://polyhaven.com/a/{source_id}",
-                    "author": author_text or "Poly Haven contributors",
+                    "author": author_string(authors),
                     "retrievedAt": datetime.now(timezone.utc).date().isoformat()
                 },
                 "license": {
@@ -262,7 +287,7 @@ def main():
                     "redistributionVerified": True,
                     "attributionRequired": False,
                     "attributionText": "",
-                    "notes": "Asset files are CC0. GiveGigs Asset Hub uses the live Poly Haven API and credits Poly Haven in its interface as required by the API terms."
+                    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
                 },
                 "delivery": {
                     "type": "hosted",
@@ -277,7 +302,12 @@ def main():
                 },
                 "dependencies": [],
                 "preview": preview_path,
-                "changes": ["Selected low-resolution API variant", "Excluded files above 2 MB", "Verified API file sizes and MD5 checksums", "Recorded SHA-256 checksums"]
+                "changes": [
+                    "Selected low-resolution API variant",
+                    "Preserved model dependency paths",
+                    "Verified API file sizes and MD5 checksums when supplied",
+                    "Recorded SHA-256 checksums"
+                ]
             }
             (destination / "manifest.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
             catalog.setdefault("assets", []).append(record)
@@ -285,8 +315,8 @@ def main():
             imported += 1
             print(f"ADDED {asset_id}: {len(file_records)} files, {total_size} bytes")
         except Exception:
-            import shutil
             shutil.rmtree(destination, ignore_errors=True)
+            preview_file.unlink(missing_ok=True)
             raise
 
     if args.apply and imported:
