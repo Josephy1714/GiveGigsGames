@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T12:18:35.281014+00:00",
+  "updatedAt": "2026-12-06T12:20:58.241296+00:00",
   "assets": [
     {
       "id": "polyhaven-sunset-jhbcentral",
@@ -2654,6 +2654,132 @@
         "Selected low-resolution API variant",
         "Preserved model dependency paths",
         "Verified API file sizes and MD5 checksums when supplied",
+        "Recorded SHA-256 checksums"
+      ]
+    },
+    {
+      "id": "kenney-tiny-town",
+      "name": "Kenney \u2014 Tiny Town (curated 2D subset)",
+      "description": "Curated source pack from Kenney.",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "rpg",
+        "roguelike",
+        "town",
+        "tiles",
+        "buildings",
+        "environment"
+      ],
+      "formats": [
+        "png",
+        "txt"
+      ],
+      "engines": [
+        "engine-neutral"
+      ],
+      "source": {
+        "name": "Kenney",
+        "url": "https://kenney.nl/assets/tiny-town",
+        "author": "Kenney",
+        "retrievedAt": "2026-12-06"
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": "",
+        "notes": "Source archive size: 182243 bytes. Included licence/readme files: License.txt"
+      },
+      "delivery": {
+        "type": "hosted",
+        "path": "assets/2d/environments/kenney-tiny-town",
+        "totalSizeBytes": 141913
+      },
+      "files": [
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Preview.png",
+          "format": "png",
+          "sizeBytes": 17645,
+          "sha256": "9a6a773a4e39bc2082b85f0778d8a106f644233b2b3612c5c2a6fd6e4ce2106b"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Sample.png",
+          "format": "png",
+          "sizeBytes": 112122,
+          "sha256": "cb909e46bf51deb2906eeeb14b323aa42e861a738a734f449dc460ad682e4ccc"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tilemap/tilemap.png",
+          "format": "png",
+          "sizeBytes": 5392,
+          "sha256": "b9e9fb80b95d0b90b52f12d914f000cf16f8b22c1faa815aa94500abfa57bc50"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tilemap/tilemap_packed.png",
+          "format": "png",
+          "sizeBytes": 5042,
+          "sha256": "3a54d99ecde790d4fdea207a3644cf130fc56fa838f1beb1507c185a95b8e902"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0000.png",
+          "format": "png",
+          "sizeBytes": 99,
+          "sha256": "d4c692ef80ee97b3395b885ae07020d42a106683ff3650df240f8e972bd5a041"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0001.png",
+          "format": "png",
+          "sizeBytes": 144,
+          "sha256": "cf3b3df8669e621af90944fb3155b15f13adf203dda464e6149d7318f3660713"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0002.png",
+          "format": "png",
+          "sizeBytes": 174,
+          "sha256": "ea524c6974ad6203f46a3e68a360883d0d53dbbdaa237f6cd81ac6fd5be6ea7c"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0003.png",
+          "format": "png",
+          "sizeBytes": 176,
+          "sha256": "05ae1d16efd39ec9ec7315d8dba74f3aa85d4a75780f768cbca584dc96e1d2f2"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0004.png",
+          "format": "png",
+          "sizeBytes": 175,
+          "sha256": "5de3dff614fb984dedcbfb7551d13a984f66d5a0a835df3048b51bc7cfddba57"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0005.png",
+          "format": "png",
+          "sizeBytes": 197,
+          "sha256": "5c09569d7e0351146e194d9beb7b573e0869978334cc9e093a57dea8705e81da"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/Tiles/tile_0006.png",
+          "format": "png",
+          "sizeBytes": 180,
+          "sha256": "d8046421ac4db5a824d642d26e9fc6532f1b3aa52033f569f7e56e0885b2776d"
+        },
+        {
+          "path": "assets/2d/environments/kenney-tiny-town/License.txt",
+          "format": "txt",
+          "sizeBytes": 567,
+          "sha256": "c483c167cc3bdfe17c15f957ff847d409f64d81b410b28783636cf3b2b7814c5"
+        }
+      ],
+      "technical": {
+        "fileCount": 12
+      },
+      "dependencies": [],
+      "preview": "assets/2d/environments/kenney-tiny-town/Preview.png",
+      "changes": [
+        "Filtered supported files",
+        "Excluded files above the 2 MB per-file limit",
         "Recorded SHA-256 checksums"
       ]
     }
