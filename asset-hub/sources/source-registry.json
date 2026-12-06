@@ -217,6 +217,219 @@
       "status": "api-approved-discovery",
       "notes": "The assets are CC0 and redistribution is allowed. When using the live API in a product/library, Poly Haven requires clear attribution and a unique User-Agent. This connector discovers metadata first; individual files are selected by resolution and size before mirroring.",
       "apiAttributionRequired": true
+    },
+    {
+      "id": "kaykit-character-pack-adventurers",
+      "name": "KayKit — Adventurers Character Pack",
+      "publisher": "KayKit / Kay Lousberg",
+      "sourcePage": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+      "description": "Rigged and animated low-poly character pack with accessories and animation clips; candidate for curated character and animation imports.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "characters",
+        "rigged",
+        "animated",
+        "humanoid",
+        "low-poly",
+        "fbx",
+        "gltf"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/main/LICENSE.txt",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "approved-source-awaiting-curation",
+      "notes": "Official repository identifies the pack as CC0 and documents rigged animated characters. Import only free repository contents; inspect archive, exclude paid EXTRA/SOURCE tiers, curate file allowlist and validate skeleton/animation clips before enabling ingestion."
+    },
+    {
+      "id": "kaykit-character-pack-skeletons",
+      "name": "KayKit — Skeletons Character Pack",
+      "publisher": "KayKit / Kay Lousberg",
+      "sourcePage": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+      "description": "Stylised skeleton characters suitable for enemy/NPC libraries; candidate for curated character imports.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "characters",
+        "skeleton",
+        "enemy",
+        "rigged",
+        "animated",
+        "low-poly"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/blob/main/LICENSE.txt",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "approved-source-awaiting-curation",
+      "notes": "Official repository includes a CC0 license. Curate a bounded subset, preserve LICENSE.txt, validate rigs and dependencies; do not include paid tiers."
+    },
+    {
+      "id": "ambientcg-public-api",
+      "name": "ambientCG public asset API",
+      "publisher": "ambientCG",
+      "sourcePage": "https://ambientcg.com",
+      "apiUrl": "https://ambientcg.com/api/v3/assets",
+      "description": "Searchable library of CC0 PBR materials, HDRIs and selected 3D assets; API v3 metadata discovery.",
+      "mediaTypes": [
+        "material",
+        "vfx",
+        "3d"
+      ],
+      "categories": [
+        "materials",
+        "environments",
+        "props"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://docs.ambientcg.com/license/",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "api-approved-discovery",
+      "notes": "Use official API v3. Select 1K/2K derivatives and all required maps; enforce per-file and per-asset limits. Verify each asset metadata and current API guidance before mirroring."
+    },
+    {
+      "id": "opengameart-community",
+      "name": "OpenGameArt community library",
+      "publisher": "OpenGameArt contributors",
+      "sourcePage": "https://opengameart.org",
+      "description": "Community submissions spanning sprites, tilesets, characters, 3D models, music and sound effects.",
+      "mediaTypes": [
+        "2d",
+        "3d",
+        "audio"
+      ],
+      "categories": [
+        "characters",
+        "environments",
+        "props",
+        "ui",
+        "audio",
+        "animation"
+      ],
+      "license": {
+        "name": "Per-submission licence",
+        "url": "https://opengameart.org/content/faq",
+        "evidenceUrl": "https://opengameart.org/content/faq",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "per-asset-review-only",
+      "notes": "Never apply a site-wide licence. Index candidates only; require exact item-level licence, creator, attribution, file provenance and commercial-use compatibility. Exclude NC and unclear submissions."
+    },
+    {
+      "id": "itchio-community-assets",
+      "name": "itch.io community game assets",
+      "publisher": "Independent creators on itch.io",
+      "sourcePage": "https://itch.io/game-assets",
+      "description": "Large creator marketplace for 2D sprites, characters, environments, UI, audio, animation and 3D packs.",
+      "mediaTypes": [
+        "2d",
+        "3d",
+        "audio"
+      ],
+      "categories": [
+        "characters",
+        "environments",
+        "props",
+        "ui",
+        "audio",
+        "animation"
+      ],
+      "license": {
+        "name": "Per-pack terms",
+        "url": "https://itch.io/docs/legal/terms",
+        "evidenceUrl": "https://itch.io/game-assets",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "status": "per-pack-review-only",
+      "notes": "Discovery/link-out only by default. Never mirror marketplace files unless the creator's exact licence explicitly permits redistribution and the package is individually verified."
+    },
+    {
+      "id": "sketchfab-downloadable-models",
+      "name": "Sketchfab downloadable models",
+      "publisher": "Individual Sketchfab creators",
+      "sourcePage": "https://sketchfab.com",
+      "description": "Broad 3D model discovery including characters, creatures, props and environments; downloadable status and licence vary per model.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "characters",
+        "creatures",
+        "props",
+        "environments",
+        "glb",
+        "gltf"
+      ],
+      "license": {
+        "name": "Per-model licence",
+        "url": "https://sketchfab.com/licenses",
+        "evidenceUrl": "https://sketchfab.com/licenses",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "per-model-review-only",
+      "notes": "Only downloadable models with a compatible exact licence can be considered. Capture creator, model URL, licence and download permission individually; exclude NC and unknown licences."
+    },
+    {
+      "id": "freesound-audio-library",
+      "name": "Freesound audio library",
+      "publisher": "Freesound contributors",
+      "sourcePage": "https://freesound.org",
+      "apiUrl": "https://freesound.org/apiv2/search/text/",
+      "description": "Community sound-effects library with searchable metadata and per-recording Creative Commons licences.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "sound-effects",
+        "foley",
+        "ambience",
+        "audio"
+      ],
+      "license": {
+        "name": "Per-sound licence",
+        "url": "https://freesound.org/help/faq/#licenses",
+        "evidenceUrl": "https://freesound.org/docs/api/resources_apiv2.html",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "api-commercial-approval-required",
+      "notes": "API requires an API key and Freesound states free API use is non-commercial; obtain commercial API permission before production use. If approved, query CC0 only by default and retain per-sound provenance."
+    },
+    {
+      "id": "mixamo-animation-workflow",
+      "name": "Adobe Mixamo animation workflow",
+      "publisher": "Adobe",
+      "sourcePage": "https://www.mixamo.com",
+      "description": "Humanoid auto-rigging and animation workflow for user-provided or eligible characters; integration/link-out rather than asset mirroring.",
+      "mediaType": "animation",
+      "category": "animation",
+      "tags": [
+        "humanoid",
+        "rigging",
+        "retargeting",
+        "animation"
+      ],
+      "license": {
+        "name": "Adobe service terms; per-download review",
+        "url": "https://www.adobe.com/legal/terms.html",
+        "evidenceUrl": "https://www.mixamo.com",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "status": "workflow-integration-only",
+      "notes": "Do not scrape, mirror or redistribute Mixamo character/animation files. Offer a documented user workflow and link to the service; verify current Adobe terms before any integration."
     }
   ]
 }
