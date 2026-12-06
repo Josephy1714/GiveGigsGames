@@ -15,7 +15,7 @@ GiveGigs Asset Hub is a library, not a game engine. It helps developers discover
 
 ## Working interfaces
 
-- Static catalogue UI: [`site/index.html`](site/index.html)
+- Static catalogue UI: [`site/index.html`](site/index.html)\n- Interactive model workspace: [`site/workspace.js`](site/workspace.js) — GLB orbit/zoom preview, embedded animation playback, and local-only GLB inspection.
 - Read-only MCP server: [`mcp/README.md`](mcp/README.md)
 - Source discovery and collection: [`scripts/`](scripts/)
 
@@ -63,7 +63,7 @@ Current hosted collection:
 - **3D:** lightweight Poly Haven glTF props with their required buffers and textures.
 - **VFX / lighting:** low-resolution Poly Haven HDRIs.
 
-The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`.
+The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`. The model workspace uses Google’s `<model-viewer>` web component to preview hosted GLB models with orbit/zoom controls and embedded animation selection/playback. Creators can also open a local `.glb` file for temporary in-browser inspection; local files are not uploaded or saved. This is a preview workflow, not an auto-rigging or animation-authoring service.
 
 Kenney's official asset pages are the licence evidence. Because the publisher's download URLs are dynamic, the selected archive binaries are retrieved from a community-maintained mirror. Each mirrored archive is pinned by expected byte size and SHA-256, and each asset manifest records the mirror URL and checksum. Only explicitly allowlisted files are imported.
 
