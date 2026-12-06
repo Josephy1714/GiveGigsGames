@@ -30,7 +30,7 @@ jobs:
           python-version: "3.12"
       - name: Dry run or collect approved assets
         env:
-          APPLY: ${{ inputs.apply || 'false' }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true }}
           SOURCE: ${{ inputs.source }}
         run: |
           if [ "$APPLY" = "true" ]; then
@@ -47,7 +47,7 @@ jobs:
             fi
           fi
       - name: Commit collected assets
-        if: inputs.apply == true
+        if: github.event_name == 'schedule' || inputs.apply == true
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
