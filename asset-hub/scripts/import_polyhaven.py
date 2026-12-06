@@ -173,6 +173,19 @@ def discover_candidates():
     return candidates
 
 
+def balance_candidates(candidates, limit):
+    """Interleave models, textures and HDRIs so the starter catalogue is varied."""
+    groups = {
+        media_type: [item for item in candidates if item.get("mediaType") == media_type]
+        for media_type in ("3d", "material", "vfx")
+    }
+    ordered = []
+    while len(ordered) < limit and any(groups.values()):
+        for media_type in ("3d", "material", "vfx"):
+            if groups[media_type] and len(ordered) < limit:
+                ordered.append(groups[media_type].pop(0))
+    return ordered
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apply", action="store_true", help="Download and write files; default is dry-run")
@@ -199,7 +212,7 @@ def main():
         if not candidates:
             raise SystemExit(f"Candidate not found: {args.source_id}")
     else:
-        candidates = candidates[:args.limit]
+        candidates = balance_candidates(candidates, args.limit)
 
     imported = 0
     planned_imports = 0
