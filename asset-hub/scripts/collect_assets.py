@@ -16,6 +16,7 @@ import mimetypes
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import urllib.parse
 import urllib.request
@@ -144,6 +145,36 @@ def safe_extract(archive: Path, target: Path):
     return extracted
 
 
+
+def create_optimised_derivative(source: Path):
+    """Return a smaller optimised derivative when a supported tool is available."""
+    suffix = source.suffix.lower()
+    if suffix in {".png", ".jpg", ".jpeg"}:
+        try:
+            from PIL import Image
+            candidate = source.with_name(source.stem + ".optimized.webp")
+            with Image.open(source) as image:
+                image.save(candidate, "WEBP", quality=82, method=6)
+            if candidate.stat().st_size < source.stat().st_size:
+                return candidate
+            candidate.unlink(missing_ok=True)
+        except Exception:
+            return None
+    if suffix == ".glb" and shutil.which("gltf-transform"):
+        candidate = source.with_name(source.stem + ".optimized.glb")
+        try:
+            subprocess.run(
+                ["gltf-transform", "optimize", str(source), str(candidate)],
+                check=True, capture_output=True, timeout=120
+            )
+            if candidate.exists() and candidate.stat().st_size < source.stat().st_size:
+                return candidate
+            candidate.unlink(missing_ok=True)
+        except Exception:
+            candidate.unlink(missing_ok=True)
+    return None
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -230,6 +261,16 @@ def main():
                 }
                 file_records.append(record)
                 total_size += record["sizeBytes"]
+                derivative = None if is_license else create_optimised_derivative(out)
+                if derivative:
+                    derivative_record = {
+                        "path": derivative.relative_to(ROOT).as_posix(),
+                        "format": derivative.suffix.lower().lstrip("."),
+                        "sizeBytes": derivative.stat().st_size,
+                        "sha256": sha256(derivative),
+                    }
+                    file_records.append(derivative_record)
+                    total_size += derivative_record["sizeBytes"]
                 if is_license:
                     license_files.append(out.name)
 
