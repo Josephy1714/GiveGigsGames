@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 const root = path.resolve(import.meta.dirname, "..");
 const catalogPath = path.join(root, "catalog", "assets.json");
@@ -51,7 +52,20 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
       const resolved = path.resolve(root, normal);
       if (!resolved.startsWith(root + path.sep)) errors.push(`${label}: hosted file escapes Asset Hub root`);
       else if (!fs.existsSync(resolved)) errors.push(`${label}: hosted file is missing: ${file.path}`);
-      else if (fs.statSync(resolved).size !== file.sizeBytes) errors.push(`${label}: recorded size does not match ${file.path}`);
+      else {
+        const actualSize = fs.statSync(resolved).size;
+        if (actualSize !== file.sizeBytes) errors.push(`${label}: recorded size does not match ${file.path}`);
+        if (actualSize > MAX_FILE) errors.push(`${label}: actual file exceeds the 2 MB limit: ${file.path}`);
+        if (asset.delivery?.path) {
+          const assetDirectory = path.resolve(root, asset.delivery.path);
+          const relativeToAsset = path.relative(assetDirectory, resolved);
+          if (relativeToAsset.startsWith("..") || path.isAbsolute(relativeToAsset)) errors.push(`${label}: file is outside its asset directory: ${file.path}`);
+        }
+        if (file.sha256) {
+          const digest = crypto.createHash("sha256").update(fs.readFileSync(resolved)).digest("hex");
+          if (digest.toLowerCase() !== file.sha256.toLowerCase()) errors.push(`${label}: SHA-256 mismatch for ${file.path}`);
+        }
+      }
     }
     if (file.sha256 && !/^[a-f0-9]{64}$/i.test(file.sha256)) errors.push(`${label}: invalid SHA-256 for ${file.path}`);
   }
@@ -67,6 +81,28 @@ for (const [index, asset] of (catalog.assets ?? []).entries()) {
         errors.push(`${label}: unsafe hosted asset directory path`);
       } else if (!fs.existsSync(resolvedDirectory) || !fs.statSync(resolvedDirectory).isDirectory()) {
         errors.push(`${label}: hosted asset directory is missing`);
+      } else {
+        const manifestPath = path.join(resolvedDirectory, "manifest.json");
+        if (!fs.existsSync(manifestPath)) errors.push(`${label}: hosted asset manifest is missing`);
+        else {
+          try {
+            const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+            if (manifest.id !== asset.id) errors.push(`${label}: manifest id does not match catalogue id`);
+            if (!Array.isArray(manifest.files) || manifest.files.length !== (asset.files ?? []).length) errors.push(`${label}: manifest file list does not match catalogue`);
+          } catch {
+            errors.push(`${label}: hosted asset manifest is invalid JSON`);
+          }
+        }
+      }
+    }
+    if (asset.preview) {
+      const preview = asset.preview.replaceAll(String.fromCharCode(92), "/");
+      const resolvedPreview = path.resolve(root, preview);
+      if (preview.startsWith("/") || preview.split("/").includes("..") || !resolvedPreview.startsWith(root + path.sep)) errors.push(`${label}: unsafe preview path`);
+      else if (!fs.existsSync(resolvedPreview) || !fs.statSync(resolvedPreview).isFile()) errors.push(`${label}: preview file is missing`);
+      else if (path.extname(resolvedPreview).toLowerCase() === ".webp") {
+        const header = fs.readFileSync(resolvedPreview).subarray(0, 12).toString("ascii");
+        if (!header.startsWith("RIFF") || header.slice(8, 12) !== "WEBP") errors.push(`${label}: preview is not a valid WebP image`);
       }
     }
   }
