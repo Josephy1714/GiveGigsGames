@@ -1,0 +1,47 @@
+{
+  "schemaVersion": "1.0.0",
+  "source": "Poly Haven public API",
+  "discoveredAt": "2026-12-06T00:00:00Z",
+  "candidateCount": 1,
+  "candidates": [
+    {
+      "id": "polyhaven-sunset-jhbcentral",
+      "sourceAssetId": "sunset_jhbcentral",
+      "name": "Joburg Central Sunset",
+      "description": "Free, unclipped HDRI of a rooftop sunset with a cool twilight skyline and soft warm light.",
+      "mediaType": "vfx",
+      "category": "vfx",
+      "source": {
+        "name": "Poly Haven",
+        "url": "https://polyhaven.com/a/sunset_jhbcentral",
+        "authors": {
+          "Dimitrios Savva": "Photography",
+          "Greg Zaal": "Processing"
+        }
+      },
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "tags": [
+        "city",
+        "roof",
+        "skyline",
+        "building",
+        "architecture",
+        "industrial",
+        "pink",
+        "twilight"
+      ],
+      "thumbnail": "https://cdn.polyhaven.com/asset_img/thumbs/sunset_jhbcentral.png?width=256&height=256&format=webp&v=8ff53777",
+      "maxResolution": [
+        24576,
+        12288
+      ],
+      "downloadCount": 276562,
+      "status": "candidate-size-and-quality-review"
+    }
+  ]
+}
