@@ -197,7 +197,7 @@ python asset-hub/scripts/optimise_kaykit_glb.py --candidate-id kaykit-adventurer
 The optimiser verifies each source against its Git blob SHA, limits source
 downloads to 10 MiB, uses glTF Transform quantization and WebP texture
 compression, and deliberately disables mesh simplification, scene flattening,
-mesh joining, instancing, palette conversion and animation resampling. It then
+mesh joining, instancing, palette conversion, animation resampling and pruning. Disabling pruning keeps skin objects and rig metadata intact even when a source GLB has unusual scene references. It then
 runs the glTF validator and compares node hierarchy, skin joints, skeleton
 references, animation names, channels and samplers before/after optimisation.
 Only models and previews that fit the existing delivery limits are written
