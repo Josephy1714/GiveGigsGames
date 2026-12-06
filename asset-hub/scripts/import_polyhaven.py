@@ -79,12 +79,30 @@ def choose_branch(files_tree, asset_type):
     return None
 
 
+def includes_within_limit(node):
+    """Reject a main asset when any required dependency exceeds the file ceiling."""
+    if isinstance(node, dict):
+        if isinstance(node.get("url"), str) and isinstance(node.get("size"), int):
+            includes = node.get("include")
+            if includes:
+                return all(item.get("size", MAX_FILE + 1) <= MAX_FILE
+                           for _, item in terminal_files(includes))
+            return True
+        return all(includes_within_limit(value) for value in node.values())
+    if isinstance(node, list):
+        return all(includes_within_limit(value) for value in node)
+    return True
+
+
 def select_files(branch, asset_type):
     if not isinstance(branch, dict):
         return []
     for resolution in ("1k", "2k"):
         node = branch.get(resolution)
         if not isinstance(node, dict):
+            continue
+        if not includes_within_limit(node):
+            print(f"SKIP: required dependency exceeds {MAX_FILE} bytes at {resolution}")
             continue
         entries = terminal_files(node)
         selected = []
