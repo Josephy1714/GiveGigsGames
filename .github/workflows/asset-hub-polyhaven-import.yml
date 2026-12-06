@@ -87,7 +87,7 @@ jobs:
           git add asset-hub/assets asset-hub/previews asset-hub/catalog/assets.json asset-hub/sources/polyhaven-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): import lightweight Poly Haven assets"
-              git fetch origin "$GITHUB_REF_NAME"
+            git fetch origin "$GITHUB_REF_NAME"
             git rebase "origin/$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
