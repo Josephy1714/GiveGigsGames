@@ -15,7 +15,8 @@ GiveGigs Asset Hub is a library, not a game engine. It helps developers discover
 
 ## Working interfaces
 
-- Static catalogue UI: [`site/index.html`](site/index.html)\n- Interactive model workspace: [`site/workspace.js`](site/workspace.js) — GLB orbit/zoom preview, embedded animation playback, and local-only GLB inspection.
+- Static catalogue UI: [`site/index.html`](site/index.html)
+- Interactive model workspace: [`site/workspace.js`](site/workspace.js) — GLB orbit/zoom preview, embedded animation playback, and local-only GLB inspection.
 - Read-only MCP server: [`mcp/README.md`](mcp/README.md)
 - Source discovery and collection: [`scripts/`](scripts/)
 
