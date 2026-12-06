@@ -95,6 +95,7 @@ def structural_signature(doc: dict) -> dict:
         "meshCount": len(doc.get("meshes", [])),
         "meshNames": [mesh.get("name") for mesh in doc.get("meshes", [])],
         "meshPrimitiveAttributes": [[sorted(primitive.get("attributes", {}).keys()) for primitive in mesh.get("primitives", [])] for mesh in doc.get("meshes", [])],
+        "nodeSkins": [node.get("skin") for node in nodes],
         "animationTargets": [[(channel.get("target", {}).get("node"), channel.get("target", {}).get("path")) for channel in animation.get("channels", [])] for animation in animations],
     }
 
@@ -171,7 +172,7 @@ def process_candidate(candidate: dict, apply: bool) -> dict:
         after = structural_signature(glb_json(output_path))
         for key in ("nodeCount", "nodeNames", "nodeChildren", "skinCount",
                     "skinJoints", "skinSkeletons", "animationCount",
-                    "animationNames", "animationChannels", "animationSamplers",\n                    "animationTargets", "meshNames", "meshPrimitiveAttributes"):
+                    "animationNames", "animationChannels", "animationSamplers",\n                    "animationTargets", "meshNames", "meshPrimitiveAttributes", "nodeSkins"):
             if before[key] != after[key]:
                 raise ValueError(f"Optimisation changed protected rig/animation structure: {key}")
         model_bytes = output_path.stat().st_size
