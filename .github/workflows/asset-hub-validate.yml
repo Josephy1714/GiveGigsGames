@@ -25,7 +25,9 @@ jobs:
         with:
           node-version: 20
       - name: Check Python source syntax
-        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py
+        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py asset-hub/scripts/inspect_kenney_mirror.py
+      - name: Verify Kenney CC0 mirror archive and inventory files
+        run: python asset-hub/scripts/inspect_kenney_mirror.py
       - name: Dry-run approved archive sources
         run: python asset-hub/scripts/collect_assets.py
       - name: Test importer and archive safety rules
