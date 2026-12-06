@@ -74,3 +74,25 @@ Add engine-aware packages and one-click exports for Godot, Unity, Unreal and Thr
 ## Success metrics
 
 Track unique providers, published assets per media type, hosted vs external-only counts, licence coverage, broken download rate, preview coverage, median bundle size, compatibility metadata coverage and successful agent-assisted asset integrations. Do not inflate the published asset count with search results that are not downloadable or rights-reviewed.
+
+## Implementation status — 2026-12-06
+
+- **Poly Haven:** existing API discovery and bounded importer.
+- **ambientCG:** official API v3 metadata discovery adapter added at
+  `scripts/discover_ambientcg.py`; execution and importer remain pending.
+- **KayKit Adventurers + Skeletons:** official GitHub tree discovery adapter
+  added at `scripts/discover_kaykit_characters.py`. It records model file
+  sizes, Git blob SHAs, source commit, sample-preview metadata and CC0 evidence.
+  The collection workflow refreshes this metadata on its scheduled run.
+- **KayKit character binaries:** the 9 free-tier GLB character models inspected
+  in the two repositories range from approximately 3.59 MB to 4.86 MB. These
+  exceed the current 2 MiB per-file ceiling and are flagged for optimisation;
+  they are not yet hosted or published. Pack-level animation counts documented
+  by KayKit (75 Adventurers; 90+ Skeletons) are stored as pack-level metadata,
+  not as verified per-character clip counts.
+
+The next technical gate is a reproducible GLB optimisation and validation stage:
+download only the exact CC0 GLB, optimise a derivative, validate that geometry,
+skin weights, skeleton hierarchy and animation tracks remain intact, then admit
+only outputs that satisfy the existing delivery limits. Do not weaken the
+catalogue validator or publish unverified derivatives to make the numbers fit.
