@@ -9,6 +9,7 @@ on:
     branches: [main, feature/givegigs-asset-hub-foundation]
     paths:
       - "asset-hub/**"
+      - ".github/workflows/asset-hub-validate.yml"
 
 permissions:
   contents: read
