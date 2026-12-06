@@ -209,3 +209,25 @@ runs the same process and uploads the derivatives plus a JSON report as a
 14-day workflow artifact. Inspect the model in a viewer/engine and complete
 human visual and animation review before any candidate is promoted to the
 published catalogue.
+
+
+## KayKit review and explicit publication
+
+The KayKit review workflow produces optimised derivatives as a downloadable review
+artifact. Successful optimisation is **not** automatic publication: a human must
+inspect the previews and approve the exact candidate IDs.
+
+After reviewing the candidates, use the manual
+[Publish Approved KayKit Characters workflow](../../actions/workflows/asset-hub-publish-kaykit.yml)
+on this feature branch. Supply only the approved comma-separated candidate IDs and
+type `PUBLISH` in the confirmation field. The workflow rediscovers the official
+Adventurers pack, rebuilds the review derivatives, verifies their checksums and
+final GLB validity, writes manifests and catalogue records, runs the complete
+catalogue validator, and commits the approved files. It cannot publish candidates
+that did not pass the review report, exceed the size limits, or have unverified
+redistribution rights.
+
+Current review result: four Adventurers models fit the 2 MiB file limit at 1K
+textures and are awaiting human approval. The hooded Rogue preview is not
+checksum-pinned, and the four Skeleton models remain above the current file limit;
+none of those five candidates is eligible for publication.
