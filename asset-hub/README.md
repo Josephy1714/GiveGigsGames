@@ -46,33 +46,67 @@ GiveGigs Asset Hub is a library, not a game engine. It helps developers discover
 
 Do not commit an asset merely because it is publicly downloadable. The source registry and each asset manifest must establish permission to redistribute the actual files. When rights are unclear, catalogue a link to the original source only if its terms permit that use; otherwise exclude it.
 
-## Poly Haven import
+## Current starter catalogue
+
+The current branch contains a verified starter collection across three media types:
+
+- **2D:** curated Kenney Tiny Town and 1-Bit Pack subsets.
+- **3D:** lightweight Poly Haven glTF props with their required buffers and textures.
+- **VFX / lighting:** low-resolution Poly Haven HDRIs.
+
+The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`.
+
+Kenney's official asset pages are the licence evidence. Because the publisher's download URLs are dynamic, the selected archive binaries are retrieved from a community-maintained mirror. Each mirrored archive is pinned by expected byte size and SHA-256, and each asset manifest records the mirror URL and checksum. Only explicitly allowlisted files are imported.
+
+## Preview the website locally
+
+Run a static server from the `asset-hub` directory so the browser can fetch the JSON catalogue and previews:
+
+```bash
+cd asset-hub
+python -m http.server 8000
+```
+
+Open `http://localhost:8000/site/` in a browser. The site is static and does not require a build step or API key.
+
+## Poly Haven discovery and import
 
 Poly Haven assets are CC0 and may be redistributed. Its live API separately requires
 a unique User-Agent and clear Poly Haven credit in the interface; the catalogue UI
 includes that credit.
 
-The discovery job only builds a candidate queue. To inspect or import candidates,
-run `asset-hub/scripts/import_polyhaven.py`:
+The discovery script refreshes the candidate queue from the official API. The importer balances models, materials and HDRIs, prefers 1K files, falls back to 2K, and rejects incomplete dependency sets. It verifies file sizes and MD5 checksums when supplied, then records SHA-256 hashes.
+
+Dry-run examples:
 
 ```bash
-# Inspect the first 12 candidates without changing files
-python asset-hub/scripts/import_polyhaven.py --limit 12
+# Inspect a balanced selection of up to 50 live candidates
+python asset-hub/scripts/discover_polyhaven.py
+python asset-hub/scripts/import_polyhaven.py --limit 50 --max-imports 8
 
 # Inspect one exact source asset
 python asset-hub/scripts/import_polyhaven.py --source-id wooden_crate_01
 
-# Import one exact asset after reviewing the dry-run output
+# Import only after reviewing the dry-run output
 python asset-hub/scripts/import_polyhaven.py --source-id wooden_crate_01 --apply
 ```
 
-The GitHub Actions workflow `.github/workflows/asset-hub-polyhaven-import.yml`
-provides the same process through a manual dispatch. It is intentionally not
-scheduled: importing binary assets requires a deliberate review. The importer
-prefers 1K files, falls back to 2K, rejects files above 2 MB, caps an asset at
-8 MB, verifies API sizes and MD5 checksums, and records SHA-256 hashes. Models
-with required dependencies above the file ceiling are skipped rather than
-silently importing an incomplete asset.
+## Automated collection and storage limits
 
-The first import should be run as a dry run. Review the candidate IDs and output
-before dispatching with `apply=true`.
+The feature-branch workflow refreshes candidate metadata, imports up to eight eligible
+Poly Haven assets per run, and imports the approved checksum-pinned Kenney subsets.
+It is not a timed bulk mirror. The workflow uses a **40 MB per-run import budget** and
+a **100 MB total hosted-library ceiling**. Each asset is limited to **2 MB per file**,
+**8 MB total**, and **12 files**. Assets with oversized required dependencies are
+skipped rather than partially imported.
+
+The manual workflow supports dry-run or apply mode. The default script behaviour is
+always dry-run; binary writes require the explicit `--apply` flag.
+
+## Coding-agent integration
+
+The read-only MCP server exposes search, asset details, technical manifests,
+permitted file paths, and licence/attribution details. See
+[`mcp/README.md`](mcp/README.md) for setup and example agent instructions.
+The agent must have this repository checkout available locally; the server does not
+write into the game project or push changes on the developer's behalf.
