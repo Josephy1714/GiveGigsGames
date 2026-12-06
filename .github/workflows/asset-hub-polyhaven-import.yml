@@ -1,6 +1,10 @@
 name: Poly Haven Asset Import
 
 on:
+  pull_request:
+    paths:
+      - "asset-hub/**"
+      - ".github/workflows/asset-hub-polyhaven-import.yml"
   workflow_dispatch:
     inputs:
       apply:
