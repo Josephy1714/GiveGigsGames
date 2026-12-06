@@ -49,13 +49,13 @@ Do not commit an asset merely because it is publicly downloadable. The source re
 
 ## Current starter catalogue
 
-As of this branch, the hosted catalogue contains **39 verified entries** across three media types:
+As of this branch, the hosted catalogue contains **43 verified entries** across three media types and 122 hosted files:
 
 - **2D:** 2 curated packs.
-- **3D:** 12 lightweight models.
+- **3D:** 16 models, including four animated KayKit adventurer characters.
 - **VFX / lighting:** 25 low-resolution HDRIs.
 
-The collection is intentionally a starter library; audio and animation categories are defined in the taxonomy but are not populated yet. The source registry now tracks 15 provider/source entries across hosted ingestion, API discovery, item-level review and workflow integrations. Registry entries do not count as published assets.
+All 43 entries have redistribution-verification metadata. The four KayKit character GLBs include embedded animation clips and are available for interactive browser preview. Audio is not yet populated. The source registry tracks 15 provider/source entries across hosted ingestion, API discovery, item-level review and workflow integrations. Registry entries do not count as published assets.
 
 Current hosted collection:
 
