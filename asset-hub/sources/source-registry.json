@@ -8,7 +8,13 @@
       "sourcePage": "https://kenney.nl/assets/game-icons",
       "mediaType": "2d",
       "category": "ui",
-      "tags": ["icons", "gamepad", "joystick", "prompt", "interface"],
+      "tags": [
+        "icons",
+        "gamepad",
+        "joystick",
+        "prompt",
+        "interface"
+      ],
       "license": {
         "name": "CC0 1.0",
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -27,7 +33,12 @@
       "sourcePage": "https://kenney.nl/assets/new-platformer-pack",
       "mediaType": "2d",
       "category": "environments",
-      "tags": ["platformer", "tiles", "characters", "sprites"],
+      "tags": [
+        "platformer",
+        "tiles",
+        "characters",
+        "sprites"
+      ],
       "license": {
         "name": "CC0 1.0",
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -46,7 +57,12 @@
       "sourcePage": "https://kenney.nl/assets/block-pack",
       "mediaType": "2d",
       "category": "environments",
-      "tags": ["blocks", "terrain", "town", "building"],
+      "tags": [
+        "blocks",
+        "terrain",
+        "town",
+        "building"
+      ],
       "license": {
         "name": "CC0 1.0",
         "url": "https://creativecommons.org/publicdomain/zero/1.0/",
@@ -65,7 +81,13 @@
       "sourcePage": "https://quaternius.com",
       "mediaType": "3d",
       "category": "environments",
-      "tags": ["low-poly", "characters", "environments", "props", "animations"],
+      "tags": [
+        "low-poly",
+        "characters",
+        "environments",
+        "props",
+        "animations"
+      ],
       "license": {
         "name": "Mixed; per-pack verification required",
         "url": "https://quaternius.com/license.html",
@@ -76,6 +98,33 @@
       "downloadUrl": null,
       "status": "discovery-only",
       "notes": "Current QAL prohibits redistribution of standalone asset files. Only individual packs whose own source pages explicitly grant CC0 may ever be considered; exclude QAL packs from mirrored storage."
+    },
+    {
+      "id": "poly-haven-public-api",
+      "name": "Poly Haven public asset API",
+      "publisher": "Poly Haven",
+      "sourcePage": "https://polyhaven.com",
+      "apiUrl": "https://api.polyhaven.com/assets",
+      "mediaTypes": [
+        "3d",
+        "material",
+        "vfx"
+      ],
+      "categories": [
+        "props",
+        "environments",
+        "materials"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://polyhaven.com/license",
+        "redistributionVerified": true,
+        "attributionRequired": true,
+        "attributionText": "Poly Haven"
+      },
+      "status": "api-approved-discovery",
+      "notes": "The assets are CC0 and redistribution is allowed. When using the live API in a product/library, Poly Haven requires clear attribution and a unique User-Agent. This connector discovers metadata first; individual files are selected by resolution and size before mirroring."
     }
   ]
 }
