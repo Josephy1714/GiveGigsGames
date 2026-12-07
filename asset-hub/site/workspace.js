@@ -83,7 +83,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     media.forEach(x=>x.checked=x.value==="");
     if(name==="characters"){const option=[...category.options].find(x=>x.value==="characters");if(option)category.value="characters";else{const search=byId("search");search.value="character";}}
     if(name==="environments"){const option=[...category.options].find(x=>x.value==="environments");if(option)category.value="environments";}
-    if(name==="props"){const option=[...category.options].find(x=>x.value==="props");if(option)category.value="props";}
+    if(name==="props"){const option=[...category.options].find(x=>x.value==="props");if(option)category.value="props";}if(["vehicles","buildings","roads","zombies","audio","animation"].includes(name)){const option=[...category.options].find(x=>x.value===name);if(option)category.value=name;else if(name==="audio")media.forEach(x=>x.checked=x.value==="audio");}
     byId("search").dispatchEvent(new Event("input",{bubbles:true}));
   }));
 });
