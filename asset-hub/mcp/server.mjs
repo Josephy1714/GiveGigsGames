@@ -326,7 +326,7 @@ server.tool(
         const response = await fetch(downloadUrl, { signal: AbortSignal.timeout(90000), headers: { "User-Agent": "GiveGigsAssetHub/1.0" } });
         if (!response.ok) throw new Error("ambientCG download failed with HTTP " + response.status);
         const finalHost = new URL(response.url || downloadUrl.toString()).hostname;
-        if (finalHost !== "ambientcg.com" && !finalHost.endsWith(".ambientcg.com")) throw new Error("ambientCG redirect left the approved provider domain.");
+        if (!["ambientcg.com", "www.ambientcg.com", "acg-download.struffelproductions.com"].includes(finalHost)) throw new Error("ambientCG redirect left the approved provider/CDN allowlist.");
         const bytes = Buffer.from(await response.arrayBuffer());
         if (!bytes.length || bytes.length > 100 * 1024 * 1024) throw new Error("ambientCG archive is empty or exceeds the 100 MB safety limit.");
         const rawName = downloadUrl.searchParams.get("file") || path.basename(downloadUrl.pathname) || String(asset.providerAssetId || asset.id);
