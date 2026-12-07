@@ -34,6 +34,11 @@ jobs:
           npm install --global @gltf-transform/cli
       - name: Refresh KayKit character candidate metadata
         run: python asset-hub/scripts/discover_kaykit_characters.py
+      - name: Discover audio packs and eligible external previews
+        env:
+          FREESOUND_API_TOKEN: ${{ secrets.FREESOUND_API_TOKEN }}
+          FREESOUND_COMMERCIAL_API_APPROVED: ${{ vars.FREESOUND_COMMERCIAL_API_APPROVED }}
+        run: python asset-hub/scripts/discover_audio_assets.py
       - name: Dry run or collect approved assets
         env:
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true }}
@@ -57,7 +62,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add asset-hub/assets asset-hub/catalog/assets.json asset-hub/sources/kaykit-character-candidates.json
+          git add asset-hub/assets asset-hub/catalog/assets.json asset-hub/sources/kaykit-character-candidates.json asset-hub/sources/audio-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): collect approved lightweight assets"
             git push
