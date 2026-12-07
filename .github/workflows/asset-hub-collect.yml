@@ -1,5 +1,9 @@
 name: Asset Hub Collection
 
+concurrency:
+  group: asset-hub-catalogue-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   push:
     branches:
@@ -48,7 +52,7 @@ jobs:
         run: python asset-hub/scripts/discover_audio_assets.py
       - name: Dry run or collect approved assets
         env:
-          APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true || contains(github.event.head_commit.message, '[asset-hub-collect]') }}
           SOURCE: ${{ inputs.source }}
         run: |
           if [ "$APPLY" = "true" ]; then
@@ -65,12 +69,14 @@ jobs:
             fi
           fi
       - name: Commit collected assets
-        if: github.event_name == 'schedule' || inputs.apply == true
+        if: github.event_name == 'schedule' || inputs.apply == true || contains(github.event.head_commit.message, '[asset-hub-collect]')
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add asset-hub/assets asset-hub/catalog/assets.json asset-hub/sources/kaykit-character-candidates.json asset-hub/sources/audio-candidates.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(asset-hub): collect approved lightweight assets"
-            git push
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
           fi
