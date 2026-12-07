@@ -1,6 +1,12 @@
 name: Discover Poly Haven Assets
 
 on:
+  push:
+    branches:
+      - feature/givegigs-asset-hub-foundation
+    paths:
+      - '.github/workflows/asset-hub-discover-polyhaven.yml'
+      - 'asset-hub/scripts/discover_polyhaven.py'
   workflow_dispatch:
   schedule:
     - cron: "41 4 * * 2"
