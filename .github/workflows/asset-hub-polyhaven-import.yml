@@ -1,7 +1,7 @@
 name: Poly Haven Asset Import
 
 concurrency:
-  group: asset-hub-import-${{ github.ref }}
+  group: asset-hub-catalogue-${{ github.ref }}
   cancel-in-progress: false
 
 on:
