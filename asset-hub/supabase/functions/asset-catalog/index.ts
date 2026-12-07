@@ -17,6 +17,29 @@ function flattenFiles(node:any,prefix:string[]=[],out:FileRecord[]=[]):FileRecor
  for(const [key,value] of Object.entries(node))if(key!=="include")flattenFiles(value,[...prefix,key],out);
  return out;
 }
+async function resolvePackPreview(sourceUrl:string):Promise<string|null>{
+ try{
+  const source=new URL(sourceUrl);
+  const allowed=["quaternius.com","www.quaternius.com","polyyai.itch.io","itch.io","github.com","www.github.com"];
+  if(!allowed.includes(source.hostname))return null;
+  const response=await fetch(source.toString(),{headers:{"User-Agent":"GiveGigsAssetHub/1.0 (preview metadata; https://github.com/Josephy1714/GiveGigsGames)","Accept":"text/html"},signal:AbortSignal.timeout(7000),redirect:"follow"});
+  if(!response.ok)return null;
+  const finalUrl=new URL(response.url||sourceUrl);
+  if(!allowed.includes(finalUrl.hostname))return null;
+  const html=(await response.text()).slice(0,1500000);
+  const tags=html.match(/<meta\b[^>]*>/gi)||[];
+  for(const tag of tags){
+   const property=tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)?.[1]?.toLowerCase();
+   if(property!=="og:image"&&property!=="twitter:image")continue;
+   const raw=tag.match(/content\s*=\s*["']([^"']+)["']/i)?.[1];
+   if(!raw)continue;
+   const decoded=raw.replace(/&amp;/g,"&").replace(/&#x2F;/gi,"/").replace(/&quot;/g,'"');
+   const image=new URL(decoded,finalUrl);
+   if(image.protocol==="https:")return image.toString();
+  }
+ }catch{/* Missing provider previews must not fail catalogue requests. */}
+ return null;
+}
 function sumKnownBytes(records:FileRecord[]):number|null{
  if(!records.length||records.some(file=>file.sizeBytes===null))return null;
  return records.reduce((sum,file)=>sum+(file.sizeBytes||0),0);
@@ -76,6 +99,13 @@ Deno.serve(async req=>{
  const from=(page-1)*limit;
  const {data,error,count}=await query.order("name",{ascending:true}).range(from,from+limit-1);
  if(error)return json({error:"Catalogue query failed",detail:error.message},500);
+ const missingPreviews=(data||[]).filter(a=>!a.preview_url&&["KayKit","Quaternius/Polyy.AI","Polyy.AI"].includes(String(a.metadata?.provider||""))&&a.source_url).slice(0,10);
+ const previewResults=await Promise.all(missingPreviews.map(async a=>({id:a.id,url:await resolvePackPreview(String(a.source_url))})));
+ for(const result of previewResults){
+  if(!result.url)continue;
+  const {error:previewError}=await db.from("asset_hub_assets").update({preview_url:result.url,updated_at:new Date().toISOString()}).eq("id",result.id);
+  if(!previewError){const row=(data||[]).find(a=>a.id===result.id);if(row)row.preview_url=result.url;}
+ }
  const rows=(data||[]).map(a=>({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type==="hdri"?"vfx":a.media_type,tags:a.tags||[],preview:a.preview_url,source:{name:a.metadata?.provider||"External provider",url:a.source_url,author:a.metadata?.author||Object.keys(a.metadata?.authors||{}).join(", ")},license:{name:a.license_name||"Licence review required",url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},delivery:{type:a.metadata?.provider==="Kenney"?"external-mirror-cc0":"external",url:a.download_url,totalSizeBytes:Number.isFinite(Number(a.metadata?.size_bytes))?Number(a.metadata.size_bytes):null,sizeStatus:a.metadata?.size_status||(a.metadata?.pack_item_count?"not_published_by_source":"load_on_details"),itemCount:a.metadata?.pack_item_count||null},downloadUrl:a.download_url,formats:a.metadata?.formats||(a.metadata?.provider==="Poly Haven"?(a.media_type==="3d"?["gltf","blend"]:a.media_type==="texture"?["jpg","png","exr"]:["hdr","exr"]):[a.metadata?.mime||a.media_type]),files:a.metadata?.file_url?[{path:a.metadata.mirror_file_path,sizeBytes:a.metadata.size_bytes,format:String(a.metadata?.format||"unknown")}]:[],fileCount:a.metadata?.file_url?1:(a.metadata?.pack_item_count||null),engines:a.metadata?.engines||["engine-neutral"],metadata:a.metadata||{},sourceUrl:a.source_url,lastVerifiedAt:a.last_verified_at})); 
  return json({assets:rows,total:count||0,page,limit,totalPages:Math.ceil((count||0)/limit),source:"GiveGigs Asset Intelligence",updatedAt:new Date().toISOString()});
 });

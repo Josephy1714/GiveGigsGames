@@ -96,3 +96,11 @@ download only the exact CC0 GLB, optimise a derivative, validate that geometry,
 skin weights, skeleton hierarchy and animation tracks remain intact, then admit
 only outputs that satisfy the existing delivery limits. Do not weaken the
 catalogue validator or publish unverified derivatives to make the numbers fit.
+
+
+## Specialist source implementation update — 2026-12-07
+
+- **Quaternius CC0 pack records:** added verified publisher-page entries for RPG Character Pack, Ultimate Animated Character Pack, Animated Zombie Pack, Cars Pack, Public Transport Pack and Modular Streets Pack. The live entries are external pack references, not binary mirrors. Each page's licence is recorded separately; newer QAL-licensed releases must not inherit an old CC0 label.
+- **Preview enrichment:** the live catalogue API resolves missing image metadata from Open Graph/Twitter image tags on allowlisted Quaternius and KayKit source pages and caches the result on the asset record. It does not scrape asset binaries or generate false preview images.
+- **Mixamo:** exposed as a workflow integration only. The developer signs in and exports from Mixamo; GiveGigs does not scrape or redistribute Mixamo files.
+- **Sketchfab:** exposed as a discovery destination. A future API adapter requires supported API access and per-model download/licence validation; no model is admitted merely because it is marked downloadable.

@@ -264,3 +264,12 @@ Active counts in the six requested discovery categories at this snapshot: **44 c
 - The catalogue endpoint reports file formats and byte sizes from source metadata; unknown sizes remain explicitly unverified.
 - Wikimedia discovery retries transient HTTP 429/5xx responses with backoff. Non-redistributable or unclear licences are quarantined for review.
 - To inspect source health, query `asset_hub_sources.last_success_at` and `last_error`; discovery runs are recorded in `asset_hub_discovery_runs` for the Poly Haven and Wikimedia connectors. Kenney records its last check/success directly on its source rows.
+
+
+## Specialist character, vehicle and environment sources — 2026-12-07
+
+The live catalogue now includes additional Quaternius packs whose individual official pages explicitly identify CC0, including RPG Character Pack (6 rigged/animated characters), Ultimate Animated Character Pack (52 characters), Animated Zombie Pack, Cars Pack (8 cars), Public Transport Pack (12 vehicles), and Modular Streets Pack (25 modular road pieces). These are catalogued as external packs: GiveGigs links to the publisher's own download page and does not claim to host the pack binaries. Pack-specific licence evidence is retained on each record; do not apply Quaternius' older CC0 terms to newer packs that use the Quaternius Asset License (QAL).
+
+The catalogue API now resolves missing pack thumbnails from the source page's Open Graph/Twitter image metadata for allowlisted KayKit and Quaternius pages, stores the discovered preview URL on the asset record, and returns it on subsequent catalogue requests. This is a metadata/preview fetch, not binary mirroring. The API limits enrichment to ten missing previews per request and leaves unresolved previews blank rather than fabricating artwork.
+
+The site has a specialist source studio with direct workflow links for Adobe Mixamo, Quaternius, Sketchfab and KayKit. Mixamo is a user-directed rigging/animation workflow: users sign in and export from Adobe themselves. GiveGigs does not scrape Mixamo or mirror its character/animation files. Sketchfab entries remain subject to each model's download and licence permissions; a downloadable flag alone is not a redistribution licence.
