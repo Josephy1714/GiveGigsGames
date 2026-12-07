@@ -28,6 +28,7 @@ export declare class Vector3 {
   copyFrom(source: Vector3): Vector3;
   normalize(): Vector3;
   static Zero(): Vector3;
+  static Project(vector: Vector3, world: Matrix, transform: Matrix, viewport: { x: number; y: number; width: number; height: number }): Vector3;
 }
 
 export declare class Quaternion {
@@ -39,7 +40,9 @@ export declare class Quaternion {
   static RotationYawPitchRoll(yaw: number, pitch: number, roll: number): Quaternion;
 }
 
-export declare class Matrix {}
+export declare class Matrix {
+  static Identity(): Matrix;
+}
 
 export declare const Axis: {
   X: Vector3;
@@ -83,6 +86,7 @@ export declare class Scene {
   fogEnd: number;
   fogDensity: number;
   constructor(engine: Engine);
+  getTransformMatrix(): Matrix;
   render(): void;
   dispose(): void;
 }
