@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0.0",
-  "updatedAt": "2026-12-06T19:53:06.961372+00:00",
+  "updatedAt": "2026-12-07T05:26:33.215608+00:00",
   "assets": [
     {
       "id": "kaykit-adventurers-barbarian",
@@ -296,7 +296,7 @@
     },
     {
       "id": "kenney-1-bit-pack",
-      "name": "Kenney — 1-Bit Pack (curated 2D subset)",
+      "name": "Kenney \u2014 1-Bit Pack (curated 2D subset)",
       "description": "A high-contrast 1-bit pixel-art starter pack with fantasy, interior, platformer and urban sample scenes plus colored and monochrome tilesheets.",
       "mediaType": "2d",
       "category": "environments",
@@ -427,8 +427,8 @@
     },
     {
       "id": "kenney-tiny-town",
-      "name": "Kenney — Tiny Town (curated 2D subset)",
-      "description": "A compact 16×16 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset.",
+      "name": "Kenney \u2014 Tiny Town (curated 2D subset)",
+      "description": "A compact 16\u00d716 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset.",
       "mediaType": "2d",
       "category": "environments",
       "tags": [
@@ -2959,7 +2959,7 @@
       "source": {
         "name": "Poly Haven",
         "url": "https://polyhaven.com/a/Television_01",
-        "author": "Gabriel Radić",
+        "author": "Gabriel Radi\u0107",
         "retrievedAt": "2026-12-06"
       },
       "license": {
