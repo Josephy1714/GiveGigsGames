@@ -115,6 +115,23 @@ window.openDetails=async function(asset){
     const credit=byId("modal-credit");
     if(credit&&detail.source?.url)credit.innerHTML='SOURCE · <a href="'+detail.source.url+'" target="_blank" rel="noopener">Poly Haven original asset</a><br>Licence: <a href="'+(detail.license?.url||"#")+'" target="_blank" rel="noopener">'+(detail.license?.name||"Licence details")+'</a>';
     const files=byId("modal-files");
-    if(files)files.innerHTML='<p class="filter-hint">Agent retrieval: use the GiveGigs MCP tool <strong>fetch_asset_to_workspace</strong> to fetch this asset and its dependencies directly into your active project workspace. Original provider files are not mirrored by this website.</p>';
+    const fmtBytes=value=>value===null||value===undefined||!Number.isFinite(Number(value))?"Size unverified":Number(value)===0?"0 B":Number(value)<1024?Number(value)+" B":Number(value)<1048576?(Number(value)/1024).toFixed(Number(value)<10240?1:0)+" KB":(Number(value)/1048576).toFixed(2)+" MB";
+    const records=Array.isArray(detail.fileRecords)?detail.fileRecords:[];
+    const known=records.length>0&&records.every(f=>f.sizeBytes!==null&&f.sizeBytes!==undefined&&Number.isFinite(Number(f.sizeBytes)));
+    const total=detail.delivery?.totalSizeBytes;
+    const meta=byId("modal-meta");
+    if(meta){
+      const existing=meta.innerHTML;
+      meta.innerHTML=existing+'<div class="meta-card"><small>VERIFIED PACKAGE SIZE</small><strong>'+fmtBytes(total)+'</strong></div><div class="meta-card"><small>PROVIDER FILES</small><strong>'+records.length+(records.length===1?' file':' files')+'</strong></div>';
+    }
+    if(files){
+      files.innerHTML=records.length?records.map(f=>{
+        const label=String(f.path||"Provider file").split("/").filter(Boolean).slice(-2).join("/");
+        const href=String(f.url||"");
+        const safeHref=/^https:\/\//i.test(href)?href:"";
+        return '<div class="file-row"><div><span class="file-name">'+label.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><span class="file-size">'+fmtBytes(f.sizeBytes)+' · '+(f.role==="dependency"?"dependency":"provider file")+(f.md5?' · MD5 '+f.md5:'')+'</span></div>'+(safeHref?'<a href="'+safeHref+'" target="_blank" rel="noopener">Source file ↗</a>':'')+'</div>';
+      }).join(""):'<p class="filter-hint">The provider did not return individual file sizes for this item. Size is unverified, not 0 KB. Open the source page to inspect available formats and downloads.</p>';
+      files.insertAdjacentHTML("beforeend",'<p class="filter-hint">'+(known?'All '+records.length+' listed files have provider-reported byte sizes.':'Some file sizes or variants are unavailable from the provider. Unknown values are not counted as zero.')+' GiveGigs agent retrieval remains available through the connected MCP tools.</p>');
+    }
   }catch(error){if(description)description.textContent="Live preview details unavailable: "+error.message}
 };
