@@ -154,7 +154,7 @@ server.prompt(
       "The review link contains a one-time session access token in its URL fragment. Do not log or repeat that token except when delivering the review link to the developer. The agent should retain only the returned session ID for status polling.",
       "",
       "IMPLEMENTATION",
-      "After approval or explicit autonomous authorisation, retrieve only the necessary files through get_asset_download, preserve dependencies and attribution, integrate into the existing project, and run relevant checks. Do not modify unrelated project areas.",
+      "After approval or explicit autonomous authorisation, retrieve only the necessary files: use fetch_asset_to_workspace for supported Poly Haven glTF and ambientCG CC0 archives, fetch_audio_to_workspace for verified Kenney CC0 sound files, fetch_media_to_workspace for approved Wikimedia media, and get_asset_download for other providers. Preserve dependencies and attribution, integrate into the existing project, and run relevant checks. Do not modify unrelated project areas.",
       "Do not present direct asset export, pack download or bundle export as the central user action. The agent uses selected assets as part of development.",
       "",
       "REQUIRED RESPONSE",
