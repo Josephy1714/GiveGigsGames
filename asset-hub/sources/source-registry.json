@@ -436,16 +436,14 @@
       "name": "Kenney — Impact Sounds",
       "publisher": "Kenney",
       "sourcePage": "https://kenney.nl/assets/impact-sounds",
-      "description": "Official Kenney audio pack containing approximately 130 sound files for game projects. Imported files are individually hashed and previewable.",
+      "description": "Official Kenney CC0 audio pack with 130 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
       "mediaType": "audio",
       "category": "audio",
       "tags": [
         "audio",
+        "game-audio",
         "sound-effects",
-        "impacts",
-        "foley",
-        "combat",
-        "collisions"
+        "impact-sounds"
       ],
       "license": {
         "name": "CC0 1.0",
@@ -454,27 +452,26 @@
         "redistributionVerified": true,
         "attributionRequired": false
       },
-      "status": "approved-source-awaiting-archive-url",
+      "downloadUrl": "https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip",
+      "status": "approved",
       "requireLicenseFile": true,
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
-      "notes": "Official Kenney asset page identifies the pack as CC0. Collector resolves a unique official ZIP link, requires an included licence/readme file, and applies per-file size and checksum validation. Do not guess or mirror a third-party archive."
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
     },
     {
       "id": "kenney-interface-sounds",
       "name": "Kenney — Interface Sounds",
       "publisher": "Kenney",
       "sourcePage": "https://kenney.nl/assets/interface-sounds",
-      "description": "Official Kenney audio pack containing approximately 100 sound files for game projects. Imported files are individually hashed and previewable.",
+      "description": "Official Kenney CC0 audio pack with 100 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
       "mediaType": "audio",
       "category": "audio",
       "tags": [
         "audio",
+        "game-audio",
         "sound-effects",
-        "ui",
-        "menus",
-        "buttons",
-        "interface"
+        "interface-sounds"
       ],
       "license": {
         "name": "CC0 1.0",
@@ -483,26 +480,26 @@
         "redistributionVerified": true,
         "attributionRequired": false
       },
-      "status": "approved-source-awaiting-archive-url",
+      "downloadUrl": "https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip",
+      "status": "approved",
       "requireLicenseFile": true,
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
-      "notes": "Official Kenney asset page identifies the pack as CC0. Collector resolves a unique official ZIP link, requires an included licence/readme file, and applies per-file size and checksum validation. Do not guess or mirror a third-party archive."
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
     },
     {
       "id": "kenney-ui-audio",
       "name": "Kenney — UI Audio",
       "publisher": "Kenney",
       "sourcePage": "https://kenney.nl/assets/ui-audio",
-      "description": "Official Kenney audio pack containing approximately 50 sound files for game projects. Imported files are individually hashed and previewable.",
+      "description": "Official Kenney CC0 audio pack with 50 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
       "mediaType": "audio",
       "category": "audio",
       "tags": [
         "audio",
+        "game-audio",
         "sound-effects",
-        "ui",
-        "clicks",
-        "menus"
+        "ui-audio"
       ],
       "license": {
         "name": "CC0 1.0",
@@ -511,27 +508,26 @@
         "redistributionVerified": true,
         "attributionRequired": false
       },
-      "status": "approved-source-awaiting-archive-url",
+      "downloadUrl": "https://kenney.nl/media/pages/assets/ui-audio/490d233f68-1677590494/kenney_ui-audio.zip",
+      "status": "approved",
       "requireLicenseFile": true,
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
-      "notes": "Official Kenney asset page identifies the pack as CC0. Collector resolves a unique official ZIP link, requires an included licence/readme file, and applies per-file size and checksum validation. Do not guess or mirror a third-party archive."
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
     },
     {
       "id": "kenney-sci-fi-sounds",
       "name": "Kenney — Sci-fi Sounds",
       "publisher": "Kenney",
       "sourcePage": "https://kenney.nl/assets/sci-fi-sounds",
-      "description": "Official Kenney audio pack containing approximately 70 sound files for game projects. Imported files are individually hashed and previewable.",
+      "description": "Official Kenney CC0 audio pack with 70 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
       "mediaType": "audio",
       "category": "audio",
       "tags": [
         "audio",
+        "game-audio",
         "sound-effects",
-        "sci-fi",
-        "lasers",
-        "engines",
-        "futuristic"
+        "sci-fi-sounds"
       ],
       "license": {
         "name": "CC0 1.0",
@@ -540,27 +536,26 @@
         "redistributionVerified": true,
         "attributionRequired": false
       },
-      "status": "approved-source-awaiting-archive-url",
+      "downloadUrl": "https://kenney.nl/media/pages/assets/sci-fi-sounds/6b296f9ecf-1677589334/kenney_sci-fi-sounds.zip",
+      "status": "approved",
       "requireLicenseFile": true,
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
-      "notes": "Official Kenney asset page identifies the pack as CC0. Collector resolves a unique official ZIP link, requires an included licence/readme file, and applies per-file size and checksum validation. Do not guess or mirror a third-party archive."
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
     },
     {
       "id": "kenney-digital-audio",
       "name": "Kenney — Digital Audio",
       "publisher": "Kenney",
       "sourcePage": "https://kenney.nl/assets/digital-audio",
-      "description": "Official Kenney audio pack containing approximately 60 sound files for game projects. Imported files are individually hashed and previewable.",
+      "description": "Official Kenney CC0 audio pack with 60 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
       "mediaType": "audio",
       "category": "audio",
       "tags": [
         "audio",
+        "game-audio",
         "sound-effects",
-        "digital",
-        "powerups",
-        "arcade",
-        "synth"
+        "digital-audio"
       ],
       "license": {
         "name": "CC0 1.0",
@@ -569,27 +564,28 @@
         "redistributionVerified": true,
         "attributionRequired": false
       },
-      "status": "approved-source-awaiting-archive-url",
+      "downloadUrl": "https://kenney.nl/media/pages/assets/digital-audio/216eac4753-1677590265/kenney_digital-audio.zip",
+      "status": "approved",
       "requireLicenseFile": true,
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
-      "notes": "Official Kenney asset page identifies the pack as CC0. Collector resolves a unique official ZIP link, requires an included licence/readme file, and applies per-file size and checksum validation. Do not guess or mirror a third-party archive."
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
     },
     {
       "id": "kenney-music-jingles",
       "name": "Kenney — Music Jingles",
       "publisher": "Kenney",
       "sourcePage": "https://kenney.nl/assets/music-jingles",
-      "description": "Official Kenney audio pack containing approximately 85 sound files for game projects. Imported files are individually hashed and previewable.",
+      "description": "Official Kenney CC0 audio pack with 85 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
       "mediaType": "audio",
       "category": "audio",
       "tags": [
         "audio",
+        "game-audio",
         "sound-effects",
+        "music-jingles",
         "music",
-        "jingles",
-        "stingers",
-        "loops"
+        "jingles"
       ],
       "license": {
         "name": "CC0 1.0",
@@ -598,11 +594,128 @@
         "redistributionVerified": true,
         "attributionRequired": false
       },
-      "status": "approved-source-awaiting-archive-url",
+      "downloadUrl": "https://kenney.nl/media/pages/assets/music-jingles/f37e530b9e-1677590399/kenney_music-jingles.zip",
+      "status": "approved",
       "requireLicenseFile": true,
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
-      "notes": "Official Kenney asset page identifies the pack as CC0. Collector resolves a unique official ZIP link, requires an included licence/readme file, and applies per-file size and checksum validation. Do not guess or mirror a third-party archive."
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
+    },
+    {
+      "id": "kenney-rpg-audio",
+      "name": "Kenney — RPG Audio",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/rpg-audio",
+      "description": "Official Kenney CC0 audio pack with 50 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "rpg-audio"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/rpg-audio/8e99002d76-1677590336/kenney_rpg-audio.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
+    },
+    {
+      "id": "kenney-casino-audio",
+      "name": "Kenney — Casino Audio",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/casino-audio",
+      "description": "Official Kenney CC0 audio pack with 50 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "casino-audio"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/casino-audio",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/casino-audio/2472606a04-1721639069/kenney_casino-audio.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
+    },
+    {
+      "id": "kenney-voiceover-pack",
+      "name": "Kenney — Voiceover Pack",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/voiceover-pack",
+      "description": "Official Kenney CC0 audio pack with 90 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "voiceover-pack",
+        "voiceover",
+        "character-voice"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/voiceover-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/voiceover-pack/3f7f168698-1677589897/kenney_voiceover-pack.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
+    },
+    {
+      "id": "kenney-voiceover-pack-fighter",
+      "name": "Kenney — Voiceover Pack Fighter",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/voiceover-pack-fighter",
+      "description": "Official Kenney CC0 audio pack with 45 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "voiceover-pack-fighter",
+        "voiceover",
+        "character-voice"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/voiceover-pack-fighter",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/voiceover-pack-fighter/6ceb77c6f1-1677589837/kenney_voiceover-pack-fighter.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted."
     }
   ]
 }
