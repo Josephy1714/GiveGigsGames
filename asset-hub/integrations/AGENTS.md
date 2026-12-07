@@ -32,3 +32,12 @@ This contract governs how a connected AI coding agent discovers, proposes, selec
 2. Run the project's existing validation/build/test commands.
 3. Report asset IDs used, files integrated, total size, licence, source and adaptations.
 4. Show the diff and wait for approval before committing or pushing changes.
+
+
+## Live GiveGigs Asset Hub access and direct working-fork fetch
+
+When the GiveGigs Asset Hub MCP server is connected and configured with the live catalogue API, use `search_assets`, `get_asset`, `get_asset_manifest`, `get_attribution` and `get_asset_download` to inspect current assets. The live catalogue includes new discoveries without requiring the repository JSON snapshot to be manually refreshed.
+
+For eligible Poly Haven CC0 3D models, use `fetch_asset_to_workspace` with the active project-relative destination. The MCP server writes the glTF and its declared textures/binary dependencies directly into the configured `GIVEGIGS_AGENT_WORKSPACE` (which must be the current working fork). Confirm that workspace root before fetching if the MCP process is shared across multiple projects. Never write outside it.
+
+Preview and inspect the model after fetching. Preserve the source URL and licence metadata in project credits where appropriate. This direct fetch capability is not blanket permission to copy assets from every provider: respect each provider's item-level licence and redistribution rules. Never fetch or mirror external-only, uncertain, expired or removed assets.
