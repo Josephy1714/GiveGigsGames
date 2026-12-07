@@ -101,7 +101,13 @@ window.openDetails=async function(asset){
     if(!response.ok)throw new Error(detail.error||"Preview manifest unavailable");
     const preview=byId("modal-preview");
     const modelUrl=detail.previewModelUrl;
-    if(modelUrl){
+    const audioUrl=detail.mediaType==="audio"?(detail.fileRecords||[]).find(f=>/^https:\/\//i.test(f.url||""))?.url:null;
+    if(audioUrl){
+      const safeAudio=audioUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;");
+      preview.innerHTML='<div style="display:grid;place-items:center;min-height:190px;padding:28px;background:#24231f;color:#f2efe8"><div style="width:min(100%,520px)"><div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#d6a43b;margin-bottom:14px">Audio preview</div><audio controls preload="metadata" style="width:100%" src="'+safeAudio+'"></audio></div></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      byId("modal-close").onclick=closePreview;
+      if(description)description.textContent="Listen to the provider-hosted sound preview. Use the source and licence details before integrating it.";
+    }else if(modelUrl){
       const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
       preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+modelUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
       byId("modal-close").onclick=closePreview;
@@ -122,7 +128,7 @@ window.openDetails=async function(asset){
     const meta=byId("modal-meta");
     if(meta){
       const existing=meta.innerHTML;
-      meta.innerHTML=existing+'<div class="meta-card"><small>VERIFIED PACKAGE SIZE</small><strong>'+fmtBytes(total)+'</strong></div><div class="meta-card"><small>PROVIDER FILES</small><strong>'+records.length+(records.length===1?' file':' files')+'</strong></div>';
+      meta.innerHTML=existing+'<div class="meta-card"><small>PACKAGE SIZE</small><strong>'+(detail.delivery?.sizeStatus==="not_published_by_source"?"Not published by source":fmtBytes(total))+'</strong></div><div class="meta-card"><small>'+(detail.delivery?.itemCount?"PACK CONTENTS":"PROVIDER FILES")+'</small><strong>'+(detail.delivery?.itemCount?detail.delivery.itemCount+" items":records.length+(records.length===1?' file':' files'))+'</strong></div>';
     }
     if(files){
       files.innerHTML=records.length?records.map(f=>{
@@ -130,7 +136,7 @@ window.openDetails=async function(asset){
         const href=String(f.url||"");
         const safeHref=/^https:\/\//i.test(href)?href:"";
         return '<div class="file-row"><div><span class="file-name">'+label.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><span class="file-size">'+fmtBytes(f.sizeBytes)+' · '+(f.role==="dependency"?"dependency":"provider file")+(f.md5?' · MD5 '+f.md5:'')+'</span></div>'+(safeHref?'<a href="'+safeHref+'" target="_blank" rel="noopener">Source file ↗</a>':'')+'</div>';
-      }).join(""):'<p class="filter-hint">The provider did not return individual file sizes for this item. Size is unverified, not 0 KB. Open the source page to inspect available formats and downloads.</p>';
+      }).join(""):(detail.delivery?.itemCount?'<p class="filter-hint">'+detail.delivery.itemCount+' items are listed in this external pack. The publisher does not publish per-file byte sizes in the catalogue, so the package size is shown as not published rather than 0 KB. <a href="'+String(detail.source?.url||detail.downloadUrl||"#")+'" target="_blank" rel="noopener">Open original source ↗</a></p>':'<p class="filter-hint">The provider did not return individual file sizes for this item. Size is unverified, not 0 KB. Open the source page to inspect available formats and downloads.</p>');
       files.insertAdjacentHTML("beforeend",'<p class="filter-hint">'+(known?'All '+records.length+' listed files have provider-reported byte sizes.':'Some file sizes or variants are unavailable from the provider. Unknown values are not counted as zero.')+' GiveGigs agent retrieval remains available through the connected MCP tools.</p>');
     }
   }catch(error){if(description)description.textContent="Live preview details unavailable: "+error.message}
