@@ -256,7 +256,7 @@ server.tool(
         const isAudio = asset.mediaType === "audio";
         const audioUrl = isAudio ? (asset.downloadUrl || asset.previewAudioUrl || asset.metadata?.file_url || null) : null;
         const downloadOptions = Array.isArray(asset.downloadOptions) ? asset.downloadOptions : (Array.isArray(asset.metadata?.downloads) ? asset.metadata.downloads : []);
-        const ambientOption = downloadOptions.find(option => /2K-(?:JPG|PNG)/i.test(option.attributes || "")) || downloadOptions.find(option => /1K-(?:JPG|PNG)/i.test(option.attributes || "")) || downloadOptions[0] || null;
+        const ambientOption = downloadOptions.find(option => /^HQ-2K-JPG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^HQ-2K-PNG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^SQ-2K-JPG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^LQ-2K-JPG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^HQ-1K-JPG$/i.test(option.attributes || "")) || downloadOptions[0] || null;
         const isAmbientCG = asset.source?.name === "ambientCG" || asset.metadata?.provider === "ambientCG";
         return json({ id: asset.id, type: isAudio ? "audio-file" : "provider-direct", provider: asset.source?.name,
           source: asset.source, license: asset.license, previewModelUrl: asset.previewModelUrl,
@@ -315,7 +315,7 @@ server.tool(
       }
       if (asset.source?.name === "ambientCG" || asset.metadata?.provider === "ambientCG") {
         const options = Array.isArray(asset.downloadOptions) ? asset.downloadOptions : (Array.isArray(asset.metadata?.downloads) ? asset.metadata.downloads : []);
-        const preferred = options.find(option => new RegExp("^" + resolution.toUpperCase() + "-(?:JPG|PNG)$", "i").test(option.attributes || "")) || options.find(option => /^1K-(?:JPG|PNG)$/i.test(option.attributes || "")) || options[0];
+        const preferred = options.find(option => new RegExp("^HQ-" + resolution.toUpperCase() + "-(?:JPG|PNG)$", "i").test(option.attributes || "")) || options.find(option => new RegExp("^(?:SQ|LQ)-" + resolution.toUpperCase() + "-(?:JPG|PNG)$", "i").test(option.attributes || "")) || options.find(option => /^HQ-1K-(?:JPG|PNG)$/i.test(option.attributes || "")) || options[0];
         if (!preferred?.url) return json({ error: "ambientCG did not provide a downloadable archive for this asset." });
         const downloadUrl = new URL(preferred.url);
         if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "ambientcg.com") throw new Error("Untrusted ambientCG download host rejected.");
