@@ -258,13 +258,15 @@ server.tool(
         const downloadOptions = Array.isArray(asset.downloadOptions) ? asset.downloadOptions : (Array.isArray(asset.metadata?.downloads) ? asset.metadata.downloads : []);
         const ambientOption = downloadOptions.find(option => /^HQ-2K-JPG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^HQ-2K-PNG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^SQ-2K-JPG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^LQ-2K-JPG$/i.test(option.attributes || "")) || downloadOptions.find(option => /^HQ-1K-JPG$/i.test(option.attributes || "")) || downloadOptions[0] || null;
         const isAmbientCG = asset.source?.name === "ambientCG" || asset.metadata?.provider === "ambientCG";
+        const isExternalPack = asset.metadata?.provider_type === "external-pack";
         return json({ id: asset.id, type: isAudio ? "audio-file" : "provider-direct", provider: asset.source?.name,
           source: asset.source, license: asset.license, previewModelUrl: asset.previewModelUrl,
           preferredFormat: isAudio ? ((asset.formats || [])[0] || asset.metadata?.format || "audio") : model ? "glTF " + model.resolution : ambientOption?.attributes || "provider-native",
           mainFileUrl: audioUrl || model?.url || ambientOption?.url || (isAmbientCG ? asset.downloadUrl : null),
+          externalPackUrl: isExternalPack ? (asset.source?.url || asset.downloadUrl || null) : null,
           downloadOptions: downloadOptions.map(option => ({ format: option.attributes || option.extension, url: option.url, sizeBytes: option.size || null })),
           dependencies: Object.entries(include).map(([file, info]) => ({ file, url: info.url, sizeBytes: info.size, md5: info.md5 })),
-          note: isAudio ? "Direct audio asset URL. Verify CC0/source metadata before using in the game; do not substitute the pack cover image for the sound file." : isAmbientCG ? "CC0 ambientCG asset. Preferred option is a 2K map/archive when available; download only the resolution and maps needed by the project." : "Files are retrieved directly from the original provider. Use fetch_asset_to_workspace to materialise a supported CC0 glTF model in the active agent workspace." });
+          note: isAudio ? "Direct audio asset URL. Verify CC0/source metadata before using in the game; do not substitute the pack cover image for the sound file." : isAmbientCG ? "CC0 ambientCG asset. Preferred option is a 2K map/archive when available; download only the resolution and maps needed by the project." : isExternalPack ? "External-only pack: open externalPackUrl after developer approval and download from the official creator page. Do not mirror or redistribute raw files unless that exact pack licence permits it." : "Files are retrieved directly from the original provider. Use fetch_asset_to_workspace to materialise a supported CC0 glTF model in the active agent workspace." });
       } catch (error) { return json({ error: error.message }); }
     }
     const asset = readCatalog().find((a) => a.id === id);
