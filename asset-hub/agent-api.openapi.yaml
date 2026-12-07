@@ -13,9 +13,13 @@ paths:
       parameters:
         - name: action
           in: query
-          schema: { type: string, enum: [search, resolve, health], default: search }
+          schema: { type: string, enum: [search, resolve, manifest, health], default: search }
         - name: q
           in: query
+          schema: { type: string }
+        - name: assetIds
+          in: query
+          description: Comma-separated UUIDs for manifest action (maximum 15).
           schema: { type: string }
         - name: id
           in: query
