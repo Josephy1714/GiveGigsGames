@@ -52,11 +52,13 @@ import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js
 import {RGBELoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/RGBELoader.js';
 import * as SkeletonUtils from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 
-const BRANCH='feature/givegigs-asset-hub-foundation';
-const RAW='https://raw.githubusercontent.com/Josephy1714/GiveGigsGames/'+BRANCH+'/asset-hub/';
+const ASSET_REV='78a50160b3c509b9e9c1d7e9b898bbf04794ee6c';
+const RAW='https://raw.githubusercontent.com/Josephy1714/GiveGigsGames/'+ASSET_REV+'/asset-hub/';
 const CATALOG=RAW+'catalog/assets.json';
 const $=id=>document.getElementById(id);
 const log=(msg,kind='')=>{$('log').innerHTML='<span class="'+kind+'">'+msg+'</span>'};
+window.addEventListener('error',e=>{log('Browser error: '+(e.message||'unknown error'),'bad');$('catalog-state').textContent='Runtime error'});
+window.addEventListener('unhandledrejection',e=>{log('Asset/runtime error: '+(e.reason?.message||String(e.reason)),'bad')});
 const toast=msg=>{$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),2100)};
 let scene,camera,renderer,clock,loader,player,playerMixer,playerActions={},activeAction=null,playerState='idle';
 let catalog=[],characters=[],props=[],hdris=[],loadedModels=0,spawned=[],keys={},yaw=0.25,pitch=0.34,drag=null;
@@ -103,7 +105,7 @@ async function loadModel(asset){
  const file=(asset.files||[]).find(f=>/\.glb$/i.test(f.path))||(asset.files||[]).find(f=>/\.gltf$/i.test(f.path));
  if(!file)throw new Error('No GLB/GLTF model in manifest');
  const url=RAW+file.path;
- const gltf=await loader.loadAsync(url);
+ const gltf=await loader.loadAsync(url,undefined,undefined,error=>{log('Download failed for '+asset.name+': '+(error?.message||'network/CORS error'),'bad')});
  const entry={gltf,url};modelCache.set(asset.id,entry);loadedModels++;$('m-loaded').textContent=loadedModels;$('loaded-count').textContent=loadedModels+' loaded';
  return entry;
 }
@@ -151,7 +153,7 @@ async function bootAssets(){
  $('catalog-state').textContent='Catalogue connected · '+catalog.length+' assets';$('catalog-state').classList.add('ok');
  $('m-catalog').textContent=catalog.length+' entries';$('m-characters').textContent=characters.length;$('m-props').textContent=props.length;
  renderAssetButtons();log('Catalogue connected. Loading real hosted character models…','ok');
- for(const a of characters){try{await loadModel(a);if(!player)makeActor(a,new THREE.Vector3(0,0,5),true);else{const angle=characters.indexOf(a)*Math.PI/2;const npc=makeActor(a,new THREE.Vector3(Math.cos(angle)*7,0,Math.sin(angle)*7),false);npc.root.scale.multiplyScalar(.78)}}catch(e){log(a.name+' failed to load: '+e.message,'bad')}}
+ const results=await Promise.allSettled(characters.map(a=>loadModel(a)));for(let i=0;i<characters.length;i++){const a=characters[i],r=results[i];if(r.status==='rejected'){log(a.name+' failed: '+r.reason.message,'bad');continue}try{if(!player)makeActor(a,new THREE.Vector3(0,0,5),true);else{const angle=i*Math.PI/2;const npc=makeActor(a,new THREE.Vector3(Math.cos(angle)*7,0,Math.sin(angle)*7),false);npc.root.scale.multiplyScalar(.78)}}catch(e){log(a.name+' render failed: '+e.message,'bad')}}
  if(player){$('avatar-name').textContent=player.asset.name;toast('Asset Store characters are in the playground')}
  log('Loaded '+loadedModels+' real 3D assets. Choose an avatar or spawn props.','ok');
  }catch(e){$('catalog-state').textContent='Catalogue unavailable';$('catalog-state').classList.add('bad');log('Could not read the live Asset Store catalogue: '+e.message,'bad');throw e}
