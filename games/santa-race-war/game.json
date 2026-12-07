@@ -1,0 +1,51 @@
+{
+  "title": "Santa Race War",
+  "slug": "santa-race-war",
+  "version": "1.0.0",
+  "description": "Offline-first 3D Babylon.js + Havok WASM holiday combat racer and battle arena with native 2-player split-screen versus (P1 WASD vs P2 Arrow Keys). Pilot 6 sleigh-racers with 24 drivers (16 North Pole Faction Drivers + all 8 playable Santa Survivors characters) across the North Pole Grand Prix and Snowglobe Colosseum using 12 holiday warfare items.",
+  "genre": "Racing",
+  "tags": [
+    "HTML5",
+    "Babylon.js",
+    "Havok",
+    "WebGL",
+    "3D",
+    "Racing",
+    "Combat",
+    "Holiday",
+    "Split-Screen",
+    "Offline-friendly"
+  ],
+  "emoji": "🎅",
+  "entrypoint": "index.html",
+  "guideEntrypoint": "guide.html",
+  "license": "MIT",
+  "controls": {
+    "keyboard": {
+      "P1 (or 1P Solo)": "WASD drive, C/Left Ctrl/Left Shift Drift, Space Nitro/Stunt, E/F Item, Q Rear-View, V Cam, R Recover, P/Esc Pause",
+      "P2 (2P Split-Screen)": "Arrow Keys drive, Right Shift / Slash Drift, Enter / Numpad0 Nitro/Stunt, Period / Right Ctrl Item, Comma Rear-View, Backslash Cam, Backspace Recover"
+    },
+    "touch": true,
+    "mouse": true,
+    "gamepad": true
+  },
+  "save": {
+    "keys": [
+      "santa-race-war:save:v1",
+      "santa-race-war:ghosts:v1"
+    ],
+    "notes": "Saves North Pole coins, unlocked vehicles/wraps/upgrades, 16 driver progression, 18 achievements, session challenges, settings, and Time Trial 3D ghost replays."
+  },
+  "credits": [
+    {
+      "name": "Babylon.js",
+      "role": "3D Rendering Engine (Apache-2.0)",
+      "url": "https://www.babylonjs.com/"
+    },
+    {
+      "name": "Havok Physics for Web",
+      "role": "WASM Rigid-Body Physics (MIT)",
+      "url": "https://www.havok.com/"
+    }
+  ]
+}

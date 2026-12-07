@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#071224">
+    <meta name="description" content="Santa Race War — 3D Babylon.js + Havok WASM holiday combat racer and battle arena.">
+    <title>Santa Race War</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
+    <link rel="stylesheet" href="./game.css">
+    <script>
+      if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+        window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+        var vercelAnalyticsScript = document.createElement("script");
+        vercelAnalyticsScript.defer = true;
+        vercelAnalyticsScript.src = "/_vercel/insights/script.js";
+        document.head.appendChild(vercelAnalyticsScript);
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="renderCanvas" aria-label="Santa Race War 3D World"></canvas>
+
+    <!-- Loading Splash -->
+    <div id="loading-overlay" class="overlay-backdrop">
+      <div class="loading-card">
+        <div class="brand-pill">BABYLON.JS 9 + HAVOK WASM</div>
+        <h1>SANTA <span>RACE WAR</span></h1>
+        <p id="loading-status">Igniting North Pole reactors &amp; Havok physics…</p>
+        <div class="loading-bar"><i id="loading-progress"></i></div>
+      </div>
+    </div>
+
+    <!-- Main Menu & In-World Lobby / Workshop / Drivers / Career -->
+    <section id="menu-screen" class="overlay-screen" aria-label="Santa Race War Menu" hidden>
+      <header class="topbar">
+        <div class="brand-block">
+          <span class="eyebrow">NORTH POLE COMBAT RACING</span>
+          <h1>SANTA <span>RACE WAR</span></h1>
+        </div>
+        <div class="topbar-stats">
+          <div class="coin-pill" title="North Pole Coins">🪙 <b id="menu-coins">0</b></div>
+          <div class="stat-chip">🏆 <b id="menu-wins">0</b> Wins</div>
+          <div class="stat-chip">💥 <b id="menu-kos">0</b> KOs</div>
+          <button type="button" class="nav-pill" data-nav="main">Play</button>
+          <button type="button" class="nav-pill" data-nav="garage">Garage</button>
+          <button type="button" class="nav-pill" data-nav="drivers">Drivers</button>
+          <button type="button" class="nav-pill" data-nav="career">Career</button>
+          <button type="button" class="nav-pill" data-nav="settings">Settings</button>
+        </div>
+      </header>
+
+      <!-- Tab: Main / Mode & Match Select -->
+      <div id="panel-main" class="menu-panel-wrap">
+        <div class="panel-card panel-wide">
+          <div class="panel-head">
+            <h2>Select Mode &amp; Operation</h2>
+            <span id="selected-loadout-badge" class="badge-pill">Sleigh Runner 90 · Nick Prime</span>
+          </div>
+
+          <div class="mode-grid" id="mode-grid" role="radiogroup" aria-label="Game Mode">
+            <button type="button" class="mode-card active" data-mode="grand-prix">
+              <span class="mode-icon">🏁</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-circuit">CIRCUIT</span><span class="mode-players">1P / 2P · 8–12</span></div>
+                <strong>Grand Prix</strong><small>3-lap 8-racer combat circuit on North Pole GP.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="time-trial">
+              <span class="mode-icon">⏱️</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-timed">TIMED</span><span class="mode-players">1P Solo · Ghost</span></div>
+                <strong>Time Trial + Ghost</strong><small>Solo 3-lap run with 3 Nitros/lap &amp; 3D Ghost replay.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="knockout">
+              <span class="mode-icon">💣</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-timed">TIMED</span><span class="mode-players">1P / 2P · 8–12</span></div>
+                <strong>Knockout</strong><small>Last racer eliminated at every 35s gate after Lap 1.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="endless">
+              <span class="mode-icon">🛷</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-timed">TIMED</span><span class="mode-players">1P / 2P · Traffic</span></div>
+                <strong>Endless Sleigh-Run</strong><small>Looping circuit with delivery traffic &amp; overtake timer refills.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="free-roam">
+              <span class="mode-icon">❄️</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-circuit">CIRCUIT</span><span class="mode-players">1P / 2P · Open</span></div>
+                <strong>Free Roam</strong><small>Open North Pole island practice &amp; stunt playground.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="ornament-war">
+              <span class="mode-icon">🎄</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-battle">COLOSSEUM BATTLE</span><span class="mode-players">1P / 2P · 8 Max</span></div>
+                <strong>Ornament War</strong><small>Pop rival ornaments in Snowglobe Colosseum.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="present-rush">
+              <span class="mode-icon">🎁</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-battle">COLOSSEUM BATTLE</span><span class="mode-players">1P / 2P · 8 Max</span></div>
+                <strong>Present Rush</strong><small>Hoard Golden Presents; hits blast loot everywhere.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="star-crown">
+              <span class="mode-icon">⭐</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-battle">COLOSSEUM BATTLE</span><span class="mode-players">1P / 2P · 8 Max</span></div>
+                <strong>Star Crown</strong><small>Hold the Star Crown to 45 pts while rivals hunt you.</small>
+              </div>
+            </button>
+            <button type="button" class="mode-card" data-mode="blizzard-derby">
+              <span class="mode-icon">🌪️</span>
+              <div class="mode-body">
+                <div class="mode-badges"><span class="mode-cat cat-battle">COLOSSEUM BATTLE</span><span class="mode-players">1P / 2P · 8 Max</span></div>
+                <strong>Blizzard Derby</strong><small>Shrinking cyan storm ring — shove rivals out!</small>
+              </div>
+            </button>
+          </div>
+
+          <div class="config-row" id="match-options">
+            <label class="field-group">
+              <span>Players</span>
+              <div class="segmented" data-opt="splitScreen">
+                <button type="button" class="active" data-value="false">1P Solo</button>
+                <button type="button" data-value="true">2P Split-Screen</button>
+              </div>
+            </label>
+            <label class="field-group">
+              <span>Difficulty</span>
+              <div class="segmented" data-opt="difficulty">
+                <button type="button" data-value="rookie">Rookie</button>
+                <button type="button" class="active" data-value="pro">Pro</button>
+                <button type="button" data-value="ace">Ace</button>
+              </div>
+            </label>
+            <label class="field-group">
+              <span>Direction</span>
+              <div class="segmented" data-opt="reverse">
+                <button type="button" class="active" data-value="false">Forward</button>
+                <button type="button" data-value="true">Reverse</button>
+              </div>
+            </label>
+            <label class="field-group">
+              <span>Combat Items</span>
+              <div class="segmented" data-opt="itemsEnabled">
+                <button type="button" class="active" data-value="true">Holiday Warfare</button>
+                <button type="button" data-value="false">Pure Race</button>
+              </div>
+            </label>
+            <label class="field-group">
+              <span>Racers</span>
+              <div class="segmented" data-opt="racerCount">
+                <button type="button" class="active" data-value="8">8</button>
+                <button type="button" data-value="10">10</button>
+                <button type="button" data-value="12">12</button>
+              </div>
+            </label>
+          </div>
+
+          <div class="p2-setup-row" id="p2-setup-row" hidden>
+            <div class="p2-badge">PLAYER 2 VERSUS (ARROW KEYS)</div>
+            <label>P2 Driver <select id="p2-driver-select"></select></label>
+            <label>P2 Sleigh <select id="p2-car-select"></select></label>
+            <span class="p2-controls-hint">P1: WASD + Space Nitro + C Drift + E Item · P2: Arrows + Enter Nitro + RShift Drift + . Item</span>
+          </div>
+
+          <div class="launch-bar">
+            <div class="challenge-strip" id="session-challenges-preview"></div>
+            <button type="button" id="btn-launch-match" class="btn-primary">LAUNCH RACE / BATTLE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: Live 3D Workshop Garage -->
+      <div id="panel-garage" class="menu-panel-wrap" hidden>
+        <div class="garage-dock">
+          <div class="panel-card garage-left">
+            <h2>Workshop Garage</h2>
+            <div id="garage-car-list" class="car-list"></div>
+            <div id="garage-car-stats" class="stat-bars"></div>
+            <div class="garage-actions">
+              <button type="button" id="btn-car-action" class="btn-primary">Select Vehicle</button>
+            </div>
+          </div>
+          <div class="panel-card garage-right">
+            <h3>Upgrades &amp; Festive Trim</h3>
+            <div id="garage-upgrades" class="upgrade-list"></div>
+            <h4>12 Wraps &amp; Paint</h4>
+            <div id="garage-wraps" class="swatch-grid"></div>
+            <div class="cosmetic-row">
+              <label>Wheels <select id="garage-wheels"></select></label>
+              <label>Underglow <select id="garage-underglow"></select></label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: 16 North Pole Faction Drivers -->
+      <div id="panel-drivers" class="menu-panel-wrap" hidden>
+        <div class="panel-card panel-wide">
+          <div class="panel-head">
+            <h2>North Pole &amp; Santa Survivors Drivers</h2>
+            <div id="faction-filter" class="segmented">
+              <button type="button" class="active" data-faction="all">All (24)</button>
+              <button type="button" data-faction="santa-survivors">Santa Survivors (8)</button>
+              <button type="button" data-faction="elves">Elves</button>
+              <button type="button" data-faction="santas">Santas</button>
+              <button type="button" data-faction="yetis">Yetis</button>
+              <button type="button" data-faction="nutcrackers">Nutcrackers</button>
+            </div>
+          </div>
+          <div id="driver-grid" class="driver-grid"></div>
+        </div>
+      </div>
+
+      <!-- Tab: Career & 18 Achievements -->
+      <div id="panel-career" class="menu-panel-wrap" hidden>
+        <div class="panel-card panel-wide">
+          <h2>Career Telemetry &amp; 18 Holiday Milestones</h2>
+          <div id="career-telemetry" class="telemetry-grid"></div>
+          <h3>Session Challenges</h3>
+          <div id="career-challenges" class="challenges-grid"></div>
+          <h3>Achievements</h3>
+          <div id="achievement-grid" class="achievement-grid"></div>
+        </div>
+      </div>
+
+      <!-- Tab: Settings & Accessibility -->
+      <div id="panel-settings" class="menu-panel-wrap" hidden>
+        <div class="panel-card panel-medium">
+          <h2>Graphics, Audio &amp; Accessibility</h2>
+          <div id="settings-form" class="settings-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- In-Game HUD -->
+    <div id="hud" class="hud-layer" hidden>
+      <div id="hud-speedlines" class="speedlines-overlay" hidden></div>
+      <div id="split-divider" class="split-divider" hidden></div>
+
+      <div class="hud-top-left">
+        <div class="hud-box rank-box">
+          <span class="hud-label" id="hud-mode-label">GRAND PRIX</span>
+          <div class="rank-row">
+            <b id="hud-place">1st</b>
+            <small id="hud-lap">LAP 1 / 3</small>
+          </div>
+          <div class="timer-row">
+            <span id="hud-timer">00:00.00</span>
+            <span id="hud-delta" class="split-delta"></span>
+          </div>
+        </div>
+        <div class="hud-box scoreboard-box" id="hud-scoreboard" hidden></div>
+      </div>
+
+      <div class="hud-top-center">
+        <div id="hud-countdown" class="countdown-banner" hidden>3</div>
+        <div id="hud-countdown-hint" class="countdown-hint" hidden>Hold Gas on 1 → GO! for Rocket Start</div>
+        <div id="hud-wrongway" class="warning-pill" hidden>WRONG WAY!</div>
+        <div id="hud-rear-threat" class="threat-pill" hidden>⚠ REAR THREAT</div>
+        <div id="hud-toast" class="toast-callout" hidden></div>
+      </div>
+
+      <div class="hud-top-right">
+        <canvas id="minimap-canvas" width="176" height="176" aria-label="3D Track Minimap"></canvas>
+        <div class="hud-quick-btns">
+          <button type="button" id="hud-btn-cam" class="hud-icon-btn" title="Camera (V)">📷</button>
+          <button type="button" id="hud-btn-pause" class="hud-icon-btn" title="Pause (P)">⏸</button>
+        </div>
+      </div>
+
+      <div class="hud-bottom-left">
+        <div class="item-slot" id="hud-item-slot">
+          <span class="item-emoji" id="hud-item-icon">🎁</span>
+          <div class="item-meta">
+            <b id="hud-item-name">NO ITEM</b>
+            <small id="hud-item-hint">Hit Item Box</small>
+          </div>
+        </div>
+        <div class="coin-counter">🪙 <b id="hud-coins">0</b>/10 <span id="hud-combo"></span></div>
+      </div>
+
+      <div class="hud-bottom-right">
+        <div id="hud-drift-badge" class="drift-tier-badge" hidden>BLUE TURBO</div>
+        <div class="tach-wrap" id="hud-tach-wrap">
+          <svg class="tach-svg" viewBox="0 0 140 90" aria-hidden="true">
+            <path d="M 16 76 A 54 54 0 1 1 124 76" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="10" stroke-linecap="round"/>
+            <path id="hud-nitro-arc" d="M 16 76 A 54 54 0 1 1 124 76" fill="none" stroke="#38bdf8" stroke-width="10" stroke-linecap="round" stroke-dasharray="235" stroke-dashoffset="0"/>
+            <path id="hud-drift-arc" d="M 26 76 A 44 44 0 1 1 114 76" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round" stroke-dasharray="192" stroke-dashoffset="192"/>
+          </svg>
+          <div class="tach-readout">
+            <b id="hud-speed">0</b>
+            <span id="hud-speed-unit">KM/H</span>
+            <em id="hud-gear">G1</em>
+          </div>
+        </div>
+      </div>
+
+      <!-- Player 2 Split-Screen HUD -->
+      <div id="hud-p2" class="hud-p2" hidden>
+        <div class="hud-box rank-box p2-rank-box">
+          <span class="hud-label p2-tag">PLAYER 2 · ARROWS</span>
+          <div class="rank-row">
+            <b id="hud-p2-place">2nd</b>
+            <small id="hud-p2-lap">LAP 1 / 3</small>
+          </div>
+          <div id="hud-p2-wrongway" class="warning-pill p2-warning" hidden>WRONG WAY!</div>
+        </div>
+        <div class="p2-bottom-bar">
+          <div class="p2-left-stack">
+            <div class="item-slot p2-item-slot" id="hud-p2-item-slot">
+              <span class="item-emoji" id="hud-p2-item-icon">🎁</span>
+              <div class="item-meta">
+                <b id="hud-p2-item-name">NO ITEM</b>
+                <small id="hud-p2-item-hint">Period (.) Use</small>
+              </div>
+            </div>
+            <div class="coin-counter p2-coin-counter">🪙 <b id="hud-p2-coins">0</b>/10</div>
+          </div>
+          <div class="p2-right-stack">
+            <div id="hud-p2-drift-badge" class="drift-tier-badge p2-drift-badge" hidden>BLUE TURBO</div>
+            <div class="hud-box p2-tach-box" id="hud-p2-tach-box">
+              <div class="p2-speed-row"><b id="hud-p2-speed">0</b> <span id="hud-p2-unit">KM/H</span> <em id="hud-p2-gear">G1</em></div>
+              <div class="p2-nitro-bar"><i id="hud-p2-nitro-fill" style="width:100%"></i></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Touch Controls (Mobile / Tablet) -->
+      <div id="touch-controls" class="touch-layer" hidden>
+        <div class="touch-left">
+          <button type="button" class="touch-btn" id="touch-left">◀</button>
+          <button type="button" class="touch-btn" id="touch-right">▶</button>
+        </div>
+        <div class="touch-right">
+          <button type="button" class="touch-btn touch-item" id="touch-item">🎁</button>
+          <button type="button" class="touch-btn touch-drift" id="touch-drift">DRIFT</button>
+          <button type="button" class="touch-btn touch-nitro" id="touch-nitro">NITRO</button>
+          <button type="button" class="touch-btn touch-brake" id="touch-brake">BRK</button>
+          <button type="button" class="touch-btn touch-gas" id="touch-gas">GAS</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pause-overlay" class="overlay-backdrop" hidden>
+      <div class="modal-card pause-card">
+        <h2>MATCH PAUSED</h2>
+        <div class="pause-controls-strip" aria-label="Controls Quick Reference">
+          <div class="pause-ctrl-col">
+            <span class="pause-ctrl-title">1P &amp; Gamepad</span>
+            <div class="pause-ctrl-list">
+              <span><kbd>WASD</kbd> / <kbd>L-Stick</kbd> Drive</span>
+              <span><kbd>Space</kbd> / <kbd>A</kbd> Nitro</span>
+              <span><kbd>C</kbd> / <kbd>R1</kbd> Drift</span>
+              <span><kbd>E</kbd> / <kbd>X</kbd> Item · <kbd>Q</kbd> Rear</span>
+              <span><kbd>V</kbd> Camera · <kbd>R</kbd> Recover</span>
+            </div>
+          </div>
+          <div class="pause-ctrl-col">
+            <span class="pause-ctrl-title">2P Split-Screen</span>
+            <div class="pause-ctrl-list">
+              <span><kbd>Arrows</kbd> Drive</span>
+              <span><kbd>Enter</kbd> Nitro</span>
+              <span><kbd>R-Shift</kbd> Drift</span>
+              <span><kbd>.</kbd> Item · <kbd>/</kbd> Rear</span>
+              <span><kbd>P</kbd> / <kbd>Esc</kbd> Pause</span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-resume" class="btn-primary">Resume</button>
+          <button type="button" id="btn-restart" class="btn-secondary">Restart Match</button>
+          <button type="button" id="btn-quit-menu" class="btn-secondary">Back to Plaza Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Post-Match Results Overlay -->
+    <div id="results-overlay" class="overlay-backdrop" hidden>
+      <div class="modal-card results-card">
+        <span class="eyebrow" id="results-subtitle">NORTH POLE GRAND PRIX</span>
+        <h2 id="results-title">1ST PLACE VICTORY!</h2>
+        <div id="results-duel-banner" class="duel-banner" hidden></div>
+        <div id="results-rewards" class="reward-banner"></div>
+        <div id="results-standings" class="standings-table"></div>
+        <div class="modal-actions">
+          <button type="button" id="btn-results-rematch" class="btn-primary">Race / Battle Again</button>
+          <button type="button" id="btn-results-menu" class="btn-secondary">Return to Plaza</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="../_shared/game-select.js" defer></script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
+

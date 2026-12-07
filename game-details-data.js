@@ -1,5 +1,13 @@
 /* Detailed per-game metadata for /ggg/info/<slug> (game-details.js). */
 window.GIVEGIGSGAMES_DETAILS = {
+  "santa-race-war": {
+    overview: "Santa Race War is a 100% offline-first, single-canvas Babylon.js 9 + Havok WASM 3D holiday combat racer and vehicular battle arena supporting solo play and native 2-player split-screen versus (P1 WASD vs P2 Arrow Keys). Race across the 2.45 km North Pole Grand Prix circuit or collide inside the 3-tier Snowglobe Colosseum inside one persistent Christmas island scene.",
+    objective: "Win Grand Prix circuits, beat your rival in 2P Split-Screen, set Platinum Time Trial 3D Ghost splits, survive Knockout elimination gates, or dominate 4 Battle Arena modes while earning North Pole Coins for Workshop Garage upgrades.",
+    modes: "9 Modes (1P Solo or 2P Split-Screen): Grand Prix, Time Trial + 3D Ghost, Knockout, Endless Sleigh-Run, Free Roam, Ornament War, Present Rush, Star Crown, and Blizzard Derby across Rookie/Pro/Ace difficulties and Forward/Reverse directions.",
+    systems: "4-wheel Havok raycast suspension, Pacejka-inspired slip-angle grip across 6 surfaces, 6-speed virtual gearbox, Rocket Start launch boost, 3-tier Drift Mini-Turbos, 3D slipstream drafting, mid-air stunt boosts, 6 customizable vehicles (5 upgrade tracks Lv 1-5 + 12 wraps), 24 playable drivers (16 North Pole Faction Drivers + all 8 Santa Survivors characters: Santa Claus, Elf, Reindeer, Snowman, Gingerbread Man, Candy-Cane Stickman, Carol Claus, Nutcracker), 12 holiday warfare items, 18 achievements, and full Web Audio synth.",
+    saves: "Browser localStorage: santa-race-war:save:v1, santa-race-war:ghosts:v1.",
+    platform: "Babylon.js 9 + Havok WASM single-canvas 3D engine with native 2P split-screen viewports (WASD vs Arrow Keys), safe-area touch (+ Gyro Tilt & Auto-Accelerate), and native gamepad support."
+  },
   "santa-survivors": {
     overview: "Santa Survivors is a full Christmas Eve North Pole defense: third-person Babylon.js movement with momentum, jumps, slides, and dashes while auto-firing festive weapons. Cheer gems fuel stocking-stuffer upgrades under aurora skies, candy-cane monuments, and falling snow.",
     objective: "Keep the Nice List growing through naughty hordes — coal lumps, frost imps, grinchlings, nutcrackers, and minute bosses like King Crackle, The Grinch, and Jack Frost — until dawn.",

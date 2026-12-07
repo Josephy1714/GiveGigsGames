@@ -2,6 +2,43 @@
   "version": 1,
   "games": [
     {
+      "slug": "santa-race-war",
+      "updatedAt": "2026-12-06T20:45:00.000Z",
+      "title": "Santa Race War",
+      "description": "Pilot armored, rocket-boosted North Pole sleigh-racers across a persistent 3D Christmas island—solo or in native 2-player split-screen versus (P1 WASD vs P2 Arrows)! Choose from 24 drivers (including all 8 Santa Survivors characters), drift 3-tier Mini-Turbos, and unleash 12 holiday warfare items powered by Babylon.js 9 and Havok WASM.",
+      "genre": "Racing",
+      "tags": [
+        "3D",
+        "Racing",
+        "Action",
+        "Combat",
+        "Holiday",
+        "Split-Screen",
+        "Babylon.js",
+        "Havok",
+        "Offline-friendly"
+      ],
+      "emoji": "🎅",
+      "featured": true,
+      "recommended": true,
+      "featuredPriority": 105,
+      "mobilePriority": 105,
+      "status": "preview",
+      "entrypoint": "santa-race-war/index.html",
+      "guideEntrypoint": "santa-race-war/guide.html",
+      "runtimeType": "static",
+      "inputs": [
+        "touch",
+        "keyboard",
+        "gamepad"
+      ],
+      "modes": [
+        "solo",
+        "multiplayer"
+      ],
+      "controls": "1P: WASD/Arrows drive, C/Ctrl Drift, Space/Shift Nitro, E/F Item, Q Rear-View, V Cam, R Recover, P/Esc Pause. 2P Split-Screen: P1 uses WASD + Space/C/E; P2 uses Arrow Keys + Enter/Right Shift/Period."
+    },
+    {
       "slug": "zombie-cave-clearer",
       "updatedAt": "2026-12-06T03:30:00.000Z",
       "title": "Zombie Cave Clearer",

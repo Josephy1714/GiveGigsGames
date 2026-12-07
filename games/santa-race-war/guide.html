@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Santa Race War — Official Driver’s &amp; Warfare Guide</title>
+    <link rel="stylesheet" href="./game.css">
+    <style>
+      html, body {
+        overflow: auto !important;
+        height: auto !important;
+        background: radial-gradient(circle at 18% 0%, #0d2247 0%, #040916 62%);
+        user-select: text !important;
+        -webkit-user-select: text !important;
+      }
+      .guide-wrap {
+        max-width: 1020px;
+        margin: 0 auto;
+        padding: 24px 18px 56px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      .guide-hero {
+        padding: 22px 24px;
+        border-radius: 20px;
+        background: var(--glass-strong);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+      }
+      .guide-hero h1 {
+        margin: 6px 0 8px;
+        font-size: clamp(1.9rem, 4.5vw, 3rem);
+        font-style: italic;
+        font-weight: 900;
+        line-height: 1;
+      }
+      .guide-hero h1 span { color: var(--crimson); }
+      .guide-hero p { margin: 0; color: var(--frost); max-width: 68ch; line-height: 1.55; }
+      .guide-nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      .guide-nav a {
+        text-decoration: none;
+        padding: 8px 14px;
+        border-radius: 10px;
+        background: rgba(56, 189, 248, 0.14);
+        border: 1px solid var(--border);
+        color: var(--ice-bright);
+        font-size: 13px;
+        font-weight: 800;
+      }
+      .guide-nav a.play-cta {
+        background: linear-gradient(135deg, #ef4444, #f97316);
+        border-color: transparent;
+        color: #fff;
+      }
+      .guide-section {
+        padding: 20px 22px;
+        border-radius: 18px;
+        background: var(--glass);
+        border: 1px solid var(--border);
+        box-shadow: var(--shadow);
+      }
+      .guide-section h2 {
+        margin: 0 0 10px;
+        font-size: 1.15rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ice-bright);
+      }
+      .guide-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .guide-card {
+        padding: 11px 13px;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        font-size: 13px;
+        line-height: 1.48;
+      }
+      .guide-card strong {
+        display: block;
+        color: #fff;
+        margin-bottom: 3px;
+      }
+      .guide-card small {
+        display: block;
+        color: var(--muted);
+      }
+      code {
+        background: rgba(255, 255, 255, 0.1);
+        color: #fde047;
+        padding: 2px 6px;
+        border-radius: 5px;
+        font-weight: 700;
+      }
+      ul.clean { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
+      .tip-box {
+        margin-top: 12px;
+        padding: 11px 14px;
+        border-left: 4px solid var(--gold);
+        border-radius: 8px;
+        background: rgba(251, 191, 36, 0.1);
+        font-size: 13.5px;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="guide-wrap">
+      <header class="guide-hero">
+        <span class="eyebrow">NORTH POLE MOTORSPORT · OFFLINE FIELD MANUAL</span>
+        <h1>SANTA <span>RACE WAR</span> — DRIVER’S GUIDE</h1>
+        <p>Master 3-tier Mini-Turbo drifting, Rocket Starts, native 2-Player Split-Screen Versus (WASD vs Arrow Keys), 12 Holiday Warfare items, 6 combat sleigh-racers, 24 drivers (including all 8 Santa Survivors characters), and the North Pole Grand Prix &amp; Snowglobe Colosseum.</p>
+        <nav class="guide-nav" aria-label="Guide Navigation">
+          <a class="play-cta" href="./index.html">← Launch Santa Race War</a>
+          <a href="#controls">Controls &amp; 2P</a>
+          <a href="#modes">9 Modes</a>
+          <a href="#vehicles">6 Vehicles</a>
+          <a href="#drivers">24 Drivers</a>
+          <a href="#items">12 Items</a>
+          <a href="#circuit">GP Sectors</a>
+          <a href="#arena">Colosseum</a>
+        </nav>
+      </header>
+
+      <section id="controls" class="guide-section">
+        <h2>1. Controls, 2-Player Split-Screen &amp; Drifting</h2>
+        <div class="guide-grid">
+          <div class="guide-card"><strong>Player 1 (or 1P Solo)</strong><code>WASD</code> drive &amp; steer, <code>C / L-Ctrl / L-Shift</code> Drift, <code>Space</code> Nitro/Stunt, <code>E / F</code> Item, <code>Q</code> Rear-View, <code>V</code> Cam, <code>R</code> Recover.</div>
+          <div class="guide-card"><strong>Player 2 (2P Split-Screen)</strong><code>↑ ↓ ← →</code> Arrow Keys drive &amp; steer, <code>R-Shift / /</code> Drift, <code>Enter / Numpad0</code> Nitro/Stunt, <code>. / R-Ctrl</code> Item, <code>,</code> Rear-View, <code>\</code> Cam, <code>Backspace</code> Recover.</div>
+          <div class="guide-card"><strong>Rocket Start &amp; 3-Tier Drift</strong>Hold throttle on <code>1 → GO!</code> for a Rocket Start surge. Drift into turns for Blue → Orange → Magenta Mini-Turbos.</div>
+          <div class="guide-card"><strong>Santa Survivors Crossover Roster</strong>All 8 playable characters from <em>Santa Survivors</em> (Santa Claus, Elf, Reindeer, Snowman, Gingerbread Man, Candy-Cane Stickman, Carol Claus, Nutcracker) are unlocked and ready in the Drivers tab!</div>
+        </div>
+        <div class="tip-box">
+          <strong>Slipstream &amp; Coins:</strong> Drafting behind a rival fills your Slipstream meter for a free speed surge. Collecting up to 10 on-track North Pole Coins boosts top speed!
+        </div>
+      </section>
+
+      <section id="modes" class="guide-section">
+        <h2>2. 9 Race &amp; Battle Modes</h2>
+        <div class="guide-grid">
+          <div class="guide-card"><strong>1. Grand Prix</strong>3-lap 8–12 racer combat circuit across North Pole GP with full Holiday Warfare items.</div>
+          <div class="guide-card"><strong>2. Time Trial + Ghost</strong>Solo 3-lap hotlap with 3 Nitro refills per lap and an offline 3D Ghost replay of your best run.</div>
+          <div class="guide-card"><strong>3. Knockout</strong>Survival racing: the last-place sleigh is eliminated at every 35-second gate after Lap 1.</div>
+          <div class="guide-card"><strong>4. Endless Sleigh-Run</strong>Continuous looping circuit with delivery traffic and overtake/checkpoint timer extensions.</div>
+          <div class="guide-card"><strong>5. Free Roam</strong>Open North Pole island &amp; Colosseum sandbox for drifting, shortcuts, and stunt practice.</div>
+          <div class="guide-card"><strong>6. Ornament War</strong>Snowglobe Colosseum elimination: each sleigh carries 3 Ornaments; last sleigh intact wins.</div>
+          <div class="guide-card"><strong>7. Present Rush</strong>Collect and hoard Golden Presents across 4 arena tiers; taking combat hits scatters your loot!</div>
+          <div class="guide-card"><strong>8. Star Crown</strong>Hold the radiant Star Crown to reach 45 points while the entire lobby hunts your sleigh.</div>
+          <div class="guide-card"><strong>9. Blizzard Derby</strong>Shrinking cyan blizzard ring closes around Snowglobe Colosseum — Heavy Ram rivals into the storm!</div>
+        </div>
+      </section>
+
+      <section id="vehicles" class="guide-section">
+        <h2>3. 6 Sleigh-Racers &amp; 5 Upgrade Tracks</h2>
+        <div class="guide-grid">
+          <div class="guide-card"><strong>Sleigh Runner 90 (Starter)</strong>Balanced North Pole all-rounder with forgiving drifts and reliable recovery.</div>
+          <div class="guide-card"><strong>Tinsel Turbo S (700 🪙)</strong>Featherweight twin-spool drift specialist built to carve tight hairpins.</div>
+          <div class="guide-card"><strong>Krampus GT (1,700 🪙)</strong>Heavy ironclad bruiser (1,380 kg) engineered to dominate Heavy Rams.</div>
+          <div class="guide-card"><strong>Polar Prototype (3,400 🪙)</strong>Active-wing aero ice racer with razor-sharp downforce grip on black ice.</div>
+          <div class="guide-card"><strong>Blizzard V12 (5,200 🪙)</strong>Twelve-cylinder snowstorm missile with blistering straight-line top speed.</div>
+          <div class="guide-card"><strong>North Star X (7,800 🪙)</strong>Aurora-reactor hyper-sleigh combining peak speed, grip, nitro, and armor.</div>
+        </div>
+        <ul class="clean">
+          <li><strong>5 Upgrade Tracks (Lv 1–5):</strong> <em>Cryo Engine</em> (Top Speed &amp; Accel), <em>Ice-Grip Skids</em> (Tire Grip), <em>Aurora Nitro</em> (Tank &amp; Boost Power), <em>Torsion Skis</em> (Suspension &amp; Handling), and <em>Tungsten Bumper</em> (Armor &amp; Ram Mass).</li>
+          <li><strong>Live 3D Workshop:</strong> Mix and match 12 festive wraps, 5 wheel styles, and 6 underglow rigs on the rotating workshop turntable.</li>
+        </ul>
+      </section>
+
+      <section id="drivers" class="guide-section">
+        <h2>4. 16 North Pole Faction Drivers (4 Factions × 4 Roles)</h2>
+        <div class="guide-grid">
+          <div class="guide-card"><strong>Workshop Elves (+18% Drift Charge)</strong>Jingle Spark (Striker), Anvil Pip (Bruiser), Tinsel Wisp (Scout), Gizmo Sprocket (Tinkerer).</div>
+          <div class="guide-card"><strong>Sleigh Command Santas (+15% Slipstream)</strong>Nick Prime (Striker), Klaus Ironbeard (Bruiser), Holly Claus (Scout), Noel Turbostar (Tinkerer).</div>
+          <div class="guide-card"><strong>Glacier Yetis (+22% Heavy Ram Knockback)</strong>Glacier Fang (Striker), Boulder Frost (Bruiser), Flurry Paws (Scout), Cryo Mammoth (Tinkerer).</div>
+          <div class="guide-card"><strong>Clockwork Nutcrackers (-25% Stun/Ice)</strong>Major Crunch (Striker), Baron Timber (Bruiser), Clockwork Claire (Scout), Captain Walnut (Tinkerer).</div>
+        </div>
+        <div class="tip-box">
+          <strong>Role Perks:</strong> <em>Striker</em> (+12% Launch Accel), <em>Bruiser</em> (+1s Battle Shield &amp; +12% Mass), <em>Scout</em> (+25% Pickup Radius), <em>Tinkerer</em> (+24% Nitro Duration).
+        </div>
+      </section>
+
+      <section id="items" class="guide-section">
+        <h2>5. 12 Holiday Warfare Items</h2>
+        <div class="guide-grid">
+          <div class="guide-card"><strong>🚀 Zipper Rocket</strong>High-velocity linear candy rocket that rebounds off track walls.</div>
+          <div class="guide-card"><strong>🍬 Candy Cane Missile</strong>Homing projectile that locks onto the rival directly ahead (or behind via <code>Q+E</code>).</div>
+          <div class="guide-card"><strong>🥛 Eggnog Slick</strong>Drops a slippery puddle trap; hold <code>E</code> to trail behind as missile cover.</div>
+          <div class="guide-card"><strong>🔮 Ornament Shield</strong>Orbiting crystal barrier that absorbs 1 incoming hit or rams rivals at close range.</div>
+          <div class="guide-card"><strong>🧲 Sleigh Magnet</strong>Pulls nearby North Pole Coins, Presents, and loose drops straight to your sleigh.</div>
+          <div class="guide-card"><strong>🌟 North Star Rush</strong>Invulnerable hyper-speed aurora surge — plough through traffic cleanly!</div>
+          <div class="guide-card"><strong>🦌 Reindeer Dash</strong>Three instant burst charges for sharp corner exits or arena dodges.</div>
+          <div class="guide-card"><strong>❄️ Freeze Ray</strong>Fires a forward cryo beam that encases targets in slowing frost.</div>
+          <div class="guide-card"><strong>🌪️ Blizzard Twister</strong>Launches a roaming snow vortex down the spline to spin out packs.</div>
+          <div class="guide-card"><strong>⛄ Snowball Quake</strong>Radial shockwave slam that knocks back every nearby challenger.</div>
+          <div class="guide-card"><strong>⚡ Aurora EMP</strong>Discharges an electromagnetic pulse disrupting rival nitro &amp; steering.</div>
+          <div class="guide-card"><strong>💥 Hyper Shunt</strong>Sideways magnetic ram impulse ideal for knocking opponents off bridges or into the storm.</div>
+        </div>
+      </section>
+
+      <section id="circuit" class="guide-section">
+        <h2>6. North Pole Grand Prix Sectors (~2.45 km)</h2>
+        <div class="guide-grid">
+          <div class="guide-card"><strong>Sector 1: Village Plaza &amp; Gingerbread Hairpin</strong>Fast asphalt start straight into snow-dusted plaza sweepers. Take the inside <em>Frost Shortcut</em> (black ice) to bypass the wide hairpin!</div>
+          <div class="guide-card"><strong>Sector 2: Glacier Viaduct &amp; Frozen Lake</strong>Climb +28m onto timber bridge decks, then drop onto pure <em>Black Ice</em> across the lake. Counter-steer early or take the <em>Ice Shelf Split</em>.</div>
+          <div class="guide-card"><strong>Sector 3: Aurora Ice Cavern &amp; Toy Workshop</strong>Technical cavern S-curves alternating snow and ice before banked asphalt chicane exits.</div>
+          <div class="guide-card"><strong>Sector 4: Starlight Mega-Ramp &amp; Finish Straight</strong>Hit the crest boost pad, tap <code>Space</code> mid-air for a Stunt Spin, and land onto the main straight at top speed.</div>
+        </div>
+      </section>
+
+      <section id="arena" class="guide-section">
+        <h2>7. Snowglobe Colosseum Tactics</h2>
+        <ul class="clean">
+          <li><strong>Four Elevation Tiers:</strong> Master transitions between the slippery <em>Lower Black-Ice Rink</em>, the <em>Central Rotating Turntable</em> (+2.5m, rich in gift spawns), the <em>Mid Snow-Dusted Ring</em> (4 cardinal boost pads), and the 4 elevated <em>Corner Gift Decks</em> (+6.5m timber platforms).</li>
+          <li><strong>Banked Octagon Walls:</strong> Use the 12° outer bowl banking to carry drift speed around the perimeter while scouting Star Crown carriers below.</li>
+          <li><strong>Blizzard Derby Survival:</strong> Upgrade <em>Tungsten Bumper</em> and pick a <em>Glacier Yeti</em> or <em>Bruiser</em> driver to win ring-out shoves as the cyan storm collapses inward.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

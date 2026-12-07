@@ -1,0 +1,369 @@
+import { SURFACE_IDS } from '../contracts.js';
+
+export const SURFACE_PROPERTIES = Object.freeze({
+  [SURFACE_IDS.ASPHALT]: {
+    grip: 1.0,
+    lateralGrip: 1.0,
+    rollingDrag: 0.01,
+    restitution: 0.04,
+    label: 'Festive Asphalt',
+  },
+  [SURFACE_IDS.SNOW_DUSTED]: {
+    grip: 0.88,
+    lateralGrip: 0.84,
+    rollingDrag: 0.016,
+    restitution: 0.04,
+    label: 'Snow-Dusted Road',
+  },
+  [SURFACE_IDS.BLACK_ICE]: {
+    grip: 0.36,
+    lateralGrip: 0.3,
+    rollingDrag: 0.004,
+    restitution: 0.06,
+    label: 'Glacier Black Ice',
+  },
+  [SURFACE_IDS.BRIDGE_TIMBER]: {
+    grip: 0.92,
+    lateralGrip: 0.9,
+    rollingDrag: 0.014,
+    restitution: 0.05,
+    label: 'Weathered Bridge Timber',
+  },
+  [SURFACE_IDS.RUMBLE_CURB]: {
+    grip: 0.82,
+    lateralGrip: 0.78,
+    rollingDrag: 0.025,
+    restitution: 0.08,
+    label: 'Candy-Cane Curb',
+  },
+  [SURFACE_IDS.DEEP_SNOW_OFFROAD]: {
+    grip: 0.62,
+    lateralGrip: 0.58,
+    rollingDrag: 0.065,
+    restitution: 0.02,
+    label: 'Deep Powder Snow',
+  },
+});
+
+export const TRACK_DEFS = Object.freeze({
+  'north-pole-gp': {
+    id: 'north-pole-gp',
+    name: 'North Pole Grand Prix',
+    closed: true,
+    sampleStepMeters: 4.0,
+    checkpointCount: 24,
+    defaultWidth: 20,
+    sectors: [
+      {
+        id: 'village-plaza',
+        name: 'Village Plaza & Gingerbread Hairpin',
+        tStart: 0.0,
+        tEnd: 0.28,
+        theme: 'village',
+      },
+      {
+        id: 'glacier-viaduct',
+        name: 'Glacier Viaduct & Frozen Lake',
+        tStart: 0.28,
+        tEnd: 0.56,
+        theme: 'glacier',
+      },
+      {
+        id: 'aurora-cavern',
+        name: 'Aurora Ice Cavern & Toy Workshop',
+        tStart: 0.56,
+        tEnd: 0.82,
+        theme: 'cavern',
+      },
+      {
+        id: 'starlight-ramp',
+        name: 'Starlight Mega-Ramp & Finish Straight',
+        tStart: 0.82,
+        tEnd: 1.0,
+        theme: 'starlight',
+      },
+    ],
+    // Closed 3D control loop (~2.45 km) wrapping around the Snowglobe Colosseum valley
+    nodes: [
+      // Sector 1: Start/Finish Straight -> Village Plaza -> Gingerbread Hairpin
+      { x: -65, y: 2.0, z: -290, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'village-plaza', zone: 'start-straight' },
+      { x: 55, y: 2.0, z: -290, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'village-plaza', zone: 'start-straight' },
+      { x: 175, y: 2.2, z: -286, width: 23, bankDeg: 2, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'village-plaza', zone: 'village-plaza' },
+      { x: 295, y: 3.0, z: -248, width: 22, bankDeg: 6, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'village-plaza', zone: 'village-plaza' },
+      { x: 380, y: 5.0, z: -152, width: 21, bankDeg: 9, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'village-plaza', zone: 'gingerbread-hairpin' },
+      { x: 428, y: 7.0, z: -32, width: 21, bankDeg: 11, surfaceId: SURFACE_IDS.ASPHALT, sector: 'village-plaza', zone: 'gingerbread-hairpin' },
+      { x: 390, y: 9.0, z: 80, width: 20, bankDeg: 10, surfaceId: SURFACE_IDS.ASPHALT, sector: 'village-plaza', zone: 'gingerbread-hairpin' },
+      { x: 284, y: 12.0, z: 132, width: 20, bankDeg: 6, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'village-plaza', zone: 'viaduct-approach' },
+
+      // Sector 2: +28m Glacier Viaduct -> Frozen Lake BLACK_ICE crossing
+      { x: 205, y: 21.0, z: 200, width: 18, bankDeg: 2, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'glacier-viaduct', zone: 'glacier-viaduct' },
+      { x: 116, y: 30.0, z: 268, width: 18, bankDeg: 0, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'glacier-viaduct', zone: 'glacier-viaduct' },
+      { x: 6, y: 30.0, z: 300, width: 18, bankDeg: 0, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'glacier-viaduct', zone: 'glacier-viaduct' },
+      { x: -105, y: 23.0, z: 300, width: 19, bankDeg: 3, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'glacier-viaduct', zone: 'glacier-viaduct' },
+      { x: -205, y: 7.5, z: 278, width: 22, bankDeg: 4, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'glacier-viaduct', zone: 'frozen-lake' },
+      { x: -295, y: 0.6, z: 226, width: 25, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'glacier-viaduct', zone: 'frozen-lake' },
+      { x: -368, y: 0.6, z: 142, width: 25, bankDeg: 2, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'glacier-viaduct', zone: 'frozen-lake' },
+
+      // Sector 3: Aurora Ice Cavern -> Toy Workshop S-Curves
+      { x: -405, y: 5.5, z: 38, width: 19, bankDeg: 5, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'aurora-cavern', zone: 'aurora-cavern' },
+      { x: -398, y: 9.0, z: -68, width: 19, bankDeg: 3, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'aurora-cavern', zone: 'aurora-cavern' },
+      { x: -350, y: 10.0, z: -162, width: 19, bankDeg: -6, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'aurora-cavern', zone: 'aurora-cavern' },
+      { x: -386, y: 8.5, z: -258, width: 20, bankDeg: 9, surfaceId: SURFACE_IDS.ASPHALT, sector: 'aurora-cavern', zone: 'toy-workshop-s' },
+      { x: -332, y: 10.5, z: -342, width: 20, bankDeg: -9, surfaceId: SURFACE_IDS.ASPHALT, sector: 'aurora-cavern', zone: 'toy-workshop-s' },
+
+      // Sector 4: Starlight Mega-Ramp & Finish Straight
+      { x: -236, y: 16.5, z: -348, width: 20, bankDeg: 0, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'starlight-ramp', zone: 'starlight-ramp' },
+      { x: -174, y: 22.0, z: -324, width: 21, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'starlight-ramp', zone: 'starlight-ramp-crest' },
+      { x: -118, y: 4.5, z: -295, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'starlight-ramp', zone: 'starlight-landing' },
+    ],
+    branches: {
+      frostShortcut: {
+        id: 'frost-shortcut',
+        name: 'Frost Shortcut',
+        entryT: 0.150,
+        exitT: 0.354,
+        surfaceId: SURFACE_IDS.BLACK_ICE,
+        side: 'inside',
+        nodes: [
+          { x: 295, y: 3.0, z: -248, width: 14, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: 248, y: 4.6, z: -142, width: 12, bankDeg: 4, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: 226, y: 6.8, z: -32, width: 12, bankDeg: 4, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: 242, y: 9.5, z: 66, width: 12, bankDeg: 3, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: 284, y: 12.0, z: 132, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.SNOW_DUSTED },
+        ],
+      },
+      iceShelf: {
+        id: 'ice-shelf',
+        name: 'Ice Shelf Split',
+        entryT: 0.490,
+        exitT: 0.667,
+        surfaceId: SURFACE_IDS.SNOW_DUSTED,
+        side: 'inside',
+        nodes: [
+          { x: 6, y: 30.0, z: 300, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.BRIDGE_TIMBER },
+          { x: -100, y: 17.8, z: 242, width: 13, bankDeg: -4, surfaceId: SURFACE_IDS.SNOW_DUSTED },
+          { x: -195, y: 8.6, z: 202, width: 13, bankDeg: -3, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: -286, y: 2.5, z: 176, width: 14, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: -368, y: 0.6, z: 142, width: 16, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+        ],
+      },
+    },
+    boostPads: [
+      { t: 0.03, lateralOffset: -3.5, width: 4.5, length: 9, power: 1.0 },
+      { t: 0.16, lateralOffset: 3.0, width: 4.5, length: 9, power: 1.0 },
+      { t: 0.34, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
+      { t: 0.51, lateralOffset: -4.0, width: 5.0, length: 10, power: 1.1 },
+      { t: 0.69, lateralOffset: 2.5, width: 4.5, length: 9, power: 1.0 },
+      { t: 0.88, lateralOffset: 0.0, width: 6.0, length: 12, power: 1.25 },
+    ],
+    itemBoxes: [
+      { t: 0.08, count: 4, spread: 13 },
+      { t: 0.24, count: 4, spread: 12 },
+      { t: 0.42, count: 4, spread: 11 },
+      { t: 0.58, count: 4, spread: 13 },
+      { t: 0.76, count: 4, spread: 12 },
+      { t: 0.94, count: 4, spread: 13 },
+    ],
+    startGrid: Array.from({ length: 8 }, (_, idx) => {
+      const row = Math.floor(idx / 2);
+      const col = idx % 2;
+      return {
+        slot: idx,
+        row,
+        col,
+        sOffset: -10 - row * 7.5,
+        lateralOffset: col === 0 ? -3.6 : 3.6,
+      };
+    }),
+  },
+});
+
+function buildArenaDefs() {
+  const center = { x: 0, y: 0, z: 0 };
+  const cornerAnglesDeg = [45, 135, 225, 315];
+
+  // 8 launch ramps: 2 per Corner Gift Deck (one ascending clockwise, one counter-clockwise along mid ring)
+  const ramps = [];
+  let rampId = 0;
+  for (let c = 0; c < cornerAnglesDeg.length; c++) {
+    const cornerDeg = cornerAnglesDeg[c];
+    const cornerRad = (cornerDeg * Math.PI) / 180;
+    const deckR = 60.5;
+    const deckX = Math.cos(cornerRad) * deckR;
+    const deckZ = Math.sin(cornerRad) * deckR;
+    const tangentX = -Math.sin(cornerRad);
+    const tangentZ = Math.cos(cornerRad);
+
+    for (const dir of [-1, 1]) {
+      const startX = deckX + tangentX * dir * 20;
+      const startZ = deckZ + tangentZ * dir * 20;
+      const endX = deckX + tangentX * dir * 7.5;
+      const endZ = deckZ + tangentZ * dir * 7.5;
+      ramps.push({
+        id: `corner-ramp-${rampId++}`,
+        cornerIndex: c,
+        start: { x: startX, y: 1.2, z: startZ },
+        end: { x: endX, y: 6.5, z: endZ },
+        width: 7.2,
+        length: Math.hypot(endX - startX, endZ - startZ),
+        yaw: Math.atan2(endX - startX, endZ - startZ),
+        surfaceId: SURFACE_IDS.BRIDGE_TIMBER,
+      });
+    }
+  }
+
+  // 8 radial spawn pads on the Mid Snow-Cobblestone Ring facing inward
+  const spawnPads = Array.from({ length: 8 }, (_, i) => {
+    const angle = (i * Math.PI * 2) / 8;
+    const r = 51;
+    const x = Math.cos(angle) * r;
+    const z = Math.sin(angle) * r;
+    const yaw = Math.atan2(-x, -z);
+    return { id: `spawn-${i}`, index: i, x, y: 1.3, z, yaw };
+  });
+
+  // 12 item box nodes (4 lower rink, 4 mid ring, 4 corner gift decks)
+  const itemBoxes = [];
+  for (let i = 0; i < 4; i++) {
+    const aLower = (i * Math.PI) / 2;
+    itemBoxes.push({
+      id: `item-lower-${i}`,
+      tier: 'lowerRink',
+      x: Math.cos(aLower) * 27,
+      y: 0.9,
+      z: Math.sin(aLower) * 27,
+    });
+    const aMid = (i * Math.PI) / 2 + Math.PI / 4;
+    itemBoxes.push({
+      id: `item-mid-${i}`,
+      tier: 'midRing',
+      x: Math.cos(aMid) * 46,
+      y: 2.1,
+      z: Math.sin(aMid) * 46,
+    });
+    const aDeck = (cornerAnglesDeg[i] * Math.PI) / 180;
+    itemBoxes.push({
+      id: `item-deck-${i}`,
+      tier: 'cornerDeck',
+      x: Math.cos(aDeck) * 60.5,
+      y: 7.4,
+      z: Math.sin(aDeck) * 60.5,
+    });
+  }
+
+  // 6 boost pads (4 on Mid Ring cardinal axes, 2 on Lower BLACK_ICE Rink)
+  const boostPads = [
+    { id: 'arena-boost-0', x: 52, y: 1.25, z: 0, yaw: 0, width: 5, length: 8, power: 1.15 },
+    { id: 'arena-boost-1', x: -52, y: 1.25, z: 0, yaw: Math.PI, width: 5, length: 8, power: 1.15 },
+    { id: 'arena-boost-2', x: 0, y: 1.25, z: 52, yaw: Math.PI / 2, width: 5, length: 8, power: 1.15 },
+    { id: 'arena-boost-3', x: 0, y: 1.25, z: -52, yaw: -Math.PI / 2, width: 5, length: 8, power: 1.15 },
+    { id: 'arena-boost-4', x: 27, y: 0.05, z: 0, yaw: 0, width: 4.5, length: 7.5, power: 1.2 },
+    { id: 'arena-boost-5', x: -27, y: 0.05, z: 0, yaw: Math.PI, width: 4.5, length: 7.5, power: 1.2 },
+  ];
+
+  // 24 gift/coin nodes (4 on turntable, 8 on lower rink, 8 on mid ring, 4 on corner decks)
+  const giftNodes = [];
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    giftNodes.push({
+      id: `gift-turntable-${i}`,
+      tier: 'centralTurntable',
+      x: Math.cos(a) * 11.5,
+      y: 3.1,
+      z: Math.sin(a) * 11.5,
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    giftNodes.push({
+      id: `gift-lower-${i}`,
+      tier: 'lowerRink',
+      x: Math.cos(a) * 29.5,
+      y: 0.65,
+      z: Math.sin(a) * 29.5,
+    });
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    giftNodes.push({
+      id: `gift-mid-${i}`,
+      tier: 'midRing',
+      x: Math.cos(a) * 58,
+      y: 1.85,
+      z: Math.sin(a) * 58,
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = (cornerAnglesDeg[i] * Math.PI) / 180;
+    giftNodes.push({
+      id: `gift-deck-${i}`,
+      tier: 'cornerDeck',
+      x: Math.cos(a) * 65,
+      y: 7.15,
+      z: Math.sin(a) * 65,
+    });
+  }
+
+  // 4 Corner Gift Deck definitions at Y = +6.5m
+  const cornerGiftDecks = cornerAnglesDeg.map((deg, i) => {
+    const rad = (deg * Math.PI) / 180;
+    const r = 60.5;
+    return {
+      id: `corner-deck-${i}`,
+      angleDeg: deg,
+      x: Math.cos(rad) * r,
+      y: 6.5,
+      z: Math.sin(rad) * r,
+      width: 17,
+      depth: 15,
+      yaw: Math.atan2(-Math.cos(rad), -Math.sin(rad)),
+      surfaceId: SURFACE_IDS.BRIDGE_TIMBER,
+    };
+  });
+
+  return Object.freeze({
+    'snowglobe-colosseum': {
+      id: 'snowglobe-colosseum',
+      name: 'Snowglobe Colosseum',
+      center,
+      size: 160,
+      apothem: 80,
+      outerRadius: 86.6,
+      sides: 8,
+      wallBankDeg: 12,
+      wallHeight: 16,
+      domeRadius: 84,
+      treeHeight: 90,
+      tiers: {
+        lowerRink: {
+          y: 0,
+          innerRadius: 16,
+          outerRadius: 38,
+          surfaceId: SURFACE_IDS.BLACK_ICE,
+        },
+        centralTurntable: {
+          y: 2.5,
+          innerRadius: 4.5,
+          outerRadius: 16,
+          apronOuterRadius: 23,
+          rpm: 1.5,
+          surfaceId: SURFACE_IDS.ASPHALT,
+        },
+        midRing: {
+          y: 1.2,
+          innerRadius: 38,
+          outerRadius: 74,
+          surfaceId: SURFACE_IDS.SNOW_DUSTED,
+        },
+        cornerGiftDecks,
+      },
+      ramps,
+      spawnPads,
+      itemBoxes,
+      boostPads,
+      giftNodes,
+    },
+  });
+}
+
+export const ARENA_DEFS = buildArenaDefs();

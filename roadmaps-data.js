@@ -1,5 +1,10 @@
 /* Tailored per-game roadmap proposals for /ggg/roadmap/<slug> (roadmap.js). */
 window.GIVEGIGSGAMES_ROADMAPS = {
+  "santa-race-war": [
+    { title: "Add Circuit 2: Gingerbread Gorge & Candy Canyon", text: "Expand the persistent island with a second alpine circuit featuring split-level caramel waterfalls and zero-G aurora loops." },
+    { title: "Add Split-Screen & Ghost Leaderboard Export", text: "Allow 2-player local split-screen races and JSON import/export of Time Trial 3D Ghost replays." },
+    { title: "Capture 3 featured gameplay screenshots", text: "Save North Pole Grand Prix launch, Glacier Viaduct drift, and Snowglobe Colosseum Star Crown battle shots in games/images/screenshots/." }
+  ],
   "santa-survivors": [
     { title: "Add shrine circles & present chests", text: "Scatter interactive shrines that grant temporary stat bursts and gold chests that roll random items mid-run." },
     { title: "Stage boss teleporter finale", text: "Spawn a candy-cane portal after the timer that leads to a Naughty King boss fight before the endless swarm." },
