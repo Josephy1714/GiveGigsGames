@@ -356,6 +356,48 @@ server.tool(
 );
 
 server.tool(
+  "fetch_audio_to_workspace",
+  "Fetch a verified CC0 Kenney sound file directly into the active agent working fork. Only individual audio files from the approved Kenney mirror are accepted; pack covers and unverified URLs are rejected.",
+  { id: z.string().uuid(), destination: z.string().min(1).max(180).default("public/audio/givegigs") },
+  async ({ id, destination }) => {
+    if (!catalogApi) return json({ error: "Live catalogue API is not configured." });
+    try {
+      const asset = await liveAsset(id);
+      if (!asset) return json({ error: "Audio asset not found or no longer available." });
+      if (asset.mediaType !== "audio" || asset.metadata?.provider_type !== "audio-file" || asset.license?.name !== "CC0 1.0" || asset.license?.redistributionVerified !== true) {
+        return json({ error: "Only individually indexed, redistribution-verified CC0 audio files can be fetched by this tool." });
+      }
+      const url = new URL(asset.downloadUrl || asset.metadata?.file_url || "");
+      if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com" || !url.pathname.startsWith("/eturner58/game-assets/main/kenney/Audio/")) {
+        throw new Error("Audio URL is outside the approved Kenney CC0 mirror.");
+      }
+      const extension = path.extname(decodeURIComponent(url.pathname)).toLowerCase();
+      if (![".ogg", ".wav", ".mp3", ".flac"].includes(extension)) throw new Error("Unsupported audio format: " + extension);
+      const { workspace, resolved: baseDir } = safeWorkspacePath(path.join(destination, String(asset.providerAssetId || asset.id).replace(/[^a-zA-Z0-9_-]/g, "-")));
+      await fsp.mkdir(baseDir, { recursive: true });
+      const realWorkspace = await fsp.realpath(workspace), realBase = await fsp.realpath(baseDir);
+      if (realBase !== realWorkspace && !realBase.startsWith(realWorkspace + path.sep)) throw new Error("Workspace symlink escape rejected.");
+      const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers: { "User-Agent": "GiveGigsAssetHub/1.0" } });
+      if (!response.ok) throw new Error("Audio download failed with HTTP " + response.status);
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!bytes.length || bytes.length > 20 * 1024 * 1024) throw new Error("Audio file is empty or exceeds the 20 MB safety limit.");
+      const filename = path.basename(decodeURIComponent(url.pathname)).replace(/[^a-zA-Z0-9._-]/g, "_");
+      if (!filename || filename === "." || filename === "..") throw new Error("Invalid audio filename.");
+      const target = path.join(baseDir, filename);
+      if ((await fsp.lstat(target).catch(() => null))?.isSymbolicLink()) throw new Error("Symlink target rejected.");
+      await fsp.writeFile(target, bytes);
+      const sha256 = await import("node:crypto").then(({ createHash }) => createHash("sha256").update(bytes).digest("hex"));
+      const attribution = {
+        assetId: asset.id, name: asset.name, provider: asset.source?.name || "Kenney",
+        sourceUrl: asset.source?.url, license: asset.license, file: filename, sha256
+      };
+      await fsp.writeFile(path.join(baseDir, "ASSET_ATTRIBUTION.json"), JSON.stringify(attribution, null, 2) + "\n");
+      return json({ ok: true, id: asset.id, name: asset.name, file: path.join(path.relative(workspace, baseDir), filename), bytes: bytes.length, sha256, mediaType: "audio", format: extension.slice(1), source: asset.source, license: asset.license, attribution: asset.license?.attributionRequired ? asset.license?.attributionText : null, note: "CC0 audio file fetched into the active agent workspace. Preview it and wire it to an appropriate game event." });
+    } catch (error) { return json({ error: error.message || String(error) }); }
+  }
+);
+
+server.tool(
   "fetch_media_to_workspace",
   "Fetch a verified, redistributable Wikimedia Commons image/audio/video file directly into the active agent working fork. External media only; writes inside GIVEGIGS_AGENT_WORKSPACE.",
   { id: z.string().uuid(), destination: z.string().min(1).max(180).default("public/assets/givegigs") },
