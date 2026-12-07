@@ -142,10 +142,10 @@ def safe_extract(archive: Path, target: Path, include_files=None, max_files=MAX_
             if info.file_size < 1:
                 continue
             if len(extracted) >= max_files:
-                raise ValueError("Archive exceeds the 12-file per-asset limit; refusing a partial import")
+                raise ValueError(f"Archive exceeds the configured {max_files}-file per-asset limit; refusing a partial import")
             total += info.file_size
             if total > max_total_bytes:
-                raise ValueError("Archive exceeds the 8 MB per-asset limit; refusing a partial import")
+                raise ValueError(f"Archive exceeds the configured {max_total_bytes} byte per-asset limit; refusing a partial import")
             if safe_path in seen_paths:
                 raise ValueError(f"Archive contains duplicate file paths: {safe_path}")
             seen_paths.add(safe_path)
@@ -295,7 +295,7 @@ def main():
                 file_records.append(record)
                 total_size += record["sizeBytes"]
                 derivative = None if is_license else create_optimised_derivative(out)
-                if derivative and len(file_records) + (len(extracted) - file_index - 1) < MAX_FILES_PER_SOURCE and total_size + derivative.stat().st_size <= MAX_TOTAL_EXTRACTED_BYTES:
+                if derivative and len(file_records) + (len(extracted) - file_index - 1) < source_file_limit and total_size + derivative.stat().st_size <= source_total_limit:
                     derivative_record = {
                         "path": derivative.relative_to(ROOT).as_posix(),
                         "format": derivative.suffix.lower().lstrip("."),
