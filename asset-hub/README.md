@@ -48,7 +48,7 @@ GiveGigs Asset Hub is an agent workflow, not a game engine or asset-export produ
 
 Do not commit an asset merely because it is publicly downloadable. The source registry and each asset manifest must establish permission to redistribute the actual files. When rights are unclear, catalogue a link to the original source only if its terms permit that use; otherwise exclude it.
 
-## Current starter catalogue
+## Original committed starter catalogue (static seed)
 
 As of this branch, the hosted catalogue contains **43 verified entries** across three media types and 122 hosted files:
 
@@ -56,7 +56,7 @@ As of this branch, the hosted catalogue contains **43 verified entries** across 
 - **3D:** 16 models, including four animated KayKit adventurer characters.
 - **VFX / lighting:** 25 low-resolution HDRIs.
 
-All 43 entries have redistribution-verification metadata. The four KayKit character GLBs include embedded animation clips and are available for interactive browser preview. Audio is not yet populated. The source registry tracks 15 provider/source entries across hosted ingestion, API discovery, item-level review and workflow integrations. Registry entries do not count as published assets.
+All 43 entries have redistribution-verification metadata. The four KayKit character GLBs include embedded animation clips and are available for interactive browser preview. The original committed starter catalogue is separate from the live Supabase discovery index described below. The source registry tracks provider/source entries across hosted ingestion, API discovery, item-level review and workflow integrations. Registry entries do not count as published assets.
 
 Current hosted collection:
 
@@ -64,7 +64,7 @@ Current hosted collection:
 - **3D:** lightweight Poly Haven glTF props with their required buffers and textures.
 - **VFX / lighting:** low-resolution Poly Haven HDRIs.
 
-The catalogue is data-driven; the website displays the current count and filters directly from `catalog/assets.json`. The model workspace uses Google’s `<model-viewer>` web component to preview hosted GLB models with orbit/zoom controls and embedded animation selection/playback. Creators can also open a local `.glb` file for temporary in-browser inspection; local files are not uploaded or saved. This is a preview workflow, not an auto-rigging or animation-authoring service. The catalogue UI now uses Add to project selections rather than direct asset download buttons. Persistent project review sessions are implemented as a Supabase migration and Edge Function. The connected agent creates a unique review link, the developer approves or rejects a selected subset, and the agent retrieves the recorded decision by session ID. Deployment and environment configuration are documented in `mcp/README.md`. Until a dedicated Supabase project is provisioned and configured, the persistent review flow remains unconnected.
+The original static seed is data-driven from `catalog/assets.json`; the deployed website now reads its live inventory and filters from the Supabase `asset-catalog` API. The model workspace uses Google’s `<model-viewer>` web component to preview hosted GLB models with orbit/zoom controls and embedded animation selection/playback. Creators can also open a local `.glb` file for temporary in-browser inspection; local files are not uploaded or saved. This is a preview workflow, not an auto-rigging or animation-authoring service. The catalogue UI now uses Add to project selections rather than direct asset download buttons. Persistent project review sessions are implemented as a Supabase migration and Edge Function. The connected agent creates a unique review link, the developer approves or rejects a selected subset, and the agent retrieves the recorded decision by session ID. Deployment and environment configuration are documented in `mcp/README.md`. Until a dedicated Supabase project is provisioned and configured, the persistent review flow remains unconnected.
 
 Kenney's official asset pages are the licence evidence. Because the publisher's download URLs are dynamic, the selected archive binaries are retrieved from a community-maintained mirror. Each mirrored archive is pinned by expected byte size and SHA-256, and each asset manifest records the mirror URL and checksum. Only explicitly allowlisted files are imported.
 
@@ -234,3 +234,33 @@ textures and are awaiting human approval: `kaykit-adventurers-barbarian`,
 `kaykit-adventurers-rogue`. The hooded Rogue preview is not
 checksum-pinned, and the four Skeleton models remain above the current file limit;
 none of those five candidates is eligible for publication.
+
+
+## Live automatic discovery
+
+The deployed Asset Hub has a separate, continuously refreshed Supabase catalogue. Discovery is scheduled daily (all times UTC) and is idempotent: provider IDs are upserted, and missing records are only reconciled when a complete provider inventory has been received or a source returns a definitive unavailable response.
+
+| Daily schedule (UTC) | Source | Discovery |
+| --- | --- | --- |
+| 02:17 | Poly Haven | HDRIs, textures and 3D models |
+| 02:47 | Wikimedia Commons | Bitmap, audio and video files; item-level licence checks and rate-limit retries |
+| 03:17 | Kenney | 3D model catalogue plus CC0 audio files |
+
+All source registry entries use a 24-hour poll interval. Provider binaries remain hosted by their publishers/mirrors; GiveGigs indexes metadata, previews, direct file URLs, published byte sizes, source links and licence evidence. It does not mirror files into GiveGigs storage by default.
+
+### Current live index snapshot — 7 December 2026
+
+- **Kenney CC0 3D:** 1,883 models from 19 packs. The upstream repository LICENSE and README state CC0 1.0.
+- **Kenney audio:** 1,286 individual audio files from 16 packs that explicitly declare CC0 and redistributability in the source pack catalogue.
+- **Poly Haven:** 2,397 HDRIs, textures and 3D models under CC0.
+- **Wikimedia Commons:** only item-level rights-cleared files are active; 306 candidates are held for licence review rather than being presented as approved assets.
+
+Active counts in the six requested discovery categories at this snapshot: **44 characters, 3 zombies, 83 buildings/architectural pieces, 58 vehicles, 117 road/street pieces and 1,302 audio items**. Counts can change on subsequent source refreshes. Category tiles and workspace tabs query the full server-side catalogue rather than only the currently loaded page.
+
+### Operations and verification
+
+- Edge Functions: `asset-discovery` (Poly Haven), `asset-discovery-wikimedia`, `asset-discovery-kenney`, and `asset-catalog`.
+- The discovery endpoints authenticate scheduled/manual triggers with a server-side secret; no service-role credential is shipped to the browser.
+- The catalogue endpoint reports file formats and byte sizes from source metadata; unknown sizes remain explicitly unverified.
+- Wikimedia discovery retries transient HTTP 429/5xx responses with backoff. Non-redistributable or unclear licences are quarantined for review.
+- To inspect source health, query `asset_hub_sources.last_success_at` and `last_error`; discovery runs are recorded in `asset_hub_discovery_runs` for the Poly Haven and Wikimedia connectors. Kenney records its last check/success directly on its source rows.
