@@ -102,9 +102,9 @@ function end(win){if(gameOver)return;gameOver=true;$('endTitle').textContent=win
 function dash(){if(!dashReady||gameOver)return;dashReady=false;const dir=move.lengthSq()?v(move.x,0,move.y).normalize():v(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));player.position.addScaledVector(dir,5);invuln=.55;setTimeout(()=>dashReady=true,1800)}
 function init(){
  scene=new THREE.Scene();scene.background=new THREE.Color('#83939a');scene.fog=new THREE.FogExp2('#83939a',.012);
- camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,220);camera.position.set(0,5,18);
- renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('game').appendChild(renderer.domElement);
- scene.add(new THREE.HemisphereLight('#d6e7ef','#27302c',2.0));const sun=new THREE.DirectionalLight('#ffe3b2',3.2);sun.position.set(-18,32,16);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
+ camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,220);camera.position.set(0,6,20);
+ renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;$('game').appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight('#ffffff','#66736a',2.8));const sun=new THREE.DirectionalLight('#fff1d5',2.2);sun.position.set(-18,32,16);scene.add(sun);scene.add(new THREE.AmbientLight('#ffffff',0.65));
  ground();clock=new THREE.Clock();setupAssets();
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.button===0&&!('ontouchstart'in window))shoot()});
  addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')dash()});addEventListener('keyup',e=>keys[e.code]=false);
@@ -129,10 +129,10 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  for(const b of bullets){b.life-=dt;b.mesh.position.lerp(b.to,Math.min(1,dt*17));if(b.life<=0)scene.remove(b.mesh)}bullets=bullets.filter(b=>b.life>0);
  for(const c of cells){if(c.got)continue;c.mesh.rotation.y+=dt*1.2;c.mesh.position.y=.9+Math.sin(elapsed*2+c.mesh.position.z)*.15;if(c.mesh.position.distanceTo(player.position)<2){c.got=true;scene.remove(c.mesh);collected++;$('cells').textContent=collected+' / 3';toast('POWER CELL '+collected+' / 3');if(collected===3){$('goal').textContent='HOLD OUT UNTIL EXTRACTION';toast('ALL CELLS SECURED · SURVIVE')}}}
  spawnClock+=dt;if(spawnClock>5.5){spawnClock=0;spawnEnemy(false)}
- const target=player.position.clone().add(v(-Math.sin(player.rotation.y)*8,5.2,-Math.cos(player.rotation.y)*8));camera.position.lerp(target,.09);camera.lookAt(player.position.clone().add(v(0,1.1,0)));
+ const target=player.position.clone().add(v(-Math.sin(player.rotation.y)*8,5.6,Math.cos(player.rotation.y)*8));camera.position.lerp(target,.12);camera.lookAt(player.position.clone().add(v(0,1.1,0)));
  }
  renderer.render(scene,camera)}
-init();
+try{init();$('hint').textContent=innerWidth<=700?'LEFT STICK MOVE · DRAG TO TURN · FIRE · DASH':'WASD MOVE · MOUSE AIM · CLICK FIRE · SHIFT DASH';}catch(err){console.error(err);$('hint').textContent='GAME START ERROR — RELOAD';$('toast').textContent=String(err?.message||err);$('toast').classList.add('show');}
 $('again').addEventListener('click',()=>location.reload());
 </script>
 </body>
