@@ -21,7 +21,7 @@ async function fetchPack(pack:any){
  const html=await r.text();
  const text=html.replace(/<script[\s\S]*?<\/script>/gi," ").replace(/<style[\s\S]*?<\/style>/gi," ").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/\s+/g," ");
  const cc0=/license\s*CC0|CC0\s*license/i.test(text),qal=/Quaternius Asset License|\bQAL\b/i.test(text);
- return {cc0:cc0&&!qal,preview:meta(html,"og:image")||meta(html,"twitter:image"),title:(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]?.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()};
+ const rawPreview=meta(html,"og:image")||meta(html,"twitter:image");const preview=rawPreview?new URL(rawPreview,pack.url).toString():null;return {cc0:cc0&&!qal,preview,title:(html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]?.replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim()};
 }
 async function upsert(rows:any[]){let n=0;for(let i=0;i<rows.length;i+=100){const {error}=await db.from("asset_hub_assets").upsert(rows.slice(i,i+100),{onConflict:"source_id,source_asset_id"});if(error)throw new Error("Quaternius upsert failed at "+i+": "+error.message);n+=Math.min(100,rows.length-i);}return n;}
 Deno.serve(async req=>{
