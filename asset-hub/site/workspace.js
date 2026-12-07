@@ -87,3 +87,32 @@ document.addEventListener("DOMContentLoaded",()=>{
     byId("search").dispatchEvent(new Event("input",{bubbles:true}));
   }));
 });
+
+const catalogApi=window.GIVEGIGS_ASSET_HUB_CATALOG_API_URL||"";
+const originalLiveOpen=window.openDetails;
+window.openDetails=async function(asset){
+  originalLiveOpen(asset);
+  if(!asset||!asset.id||!catalogApi)return;
+  const description=byId("modal-description");
+  if(description)description.textContent="Loading provider manifest and interactive preview…";
+  try{
+    const response=await fetch(catalogApi+"?id="+encodeURIComponent(asset.id));
+    const detail=await response.json();
+    if(!response.ok)throw new Error(detail.error||"Preview manifest unavailable");
+    const preview=byId("modal-preview");
+    const modelUrl=detail.previewModelUrl;
+    if(modelUrl){
+      preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+modelUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      byId("modal-close").onclick=closePreview;
+      const viewer=byId("asset-live-viewer");
+      viewer.addEventListener("error",()=>{if(description)description.textContent="The provider model preview failed to load. The source thumbnail and original asset link remain available."});
+      if(description)description.textContent="Interactive 3D preview · drag to orbit, scroll to zoom. This preview is streamed from the original provider.";
+    }else if(description){
+      description.textContent=detail.mediaType==="hdri"?"Environment HDRI · inspect the source thumbnail and retrieve the original HDR/EXR files from Poly Haven.":"Provider preview loaded. This asset does not expose a browser-compatible 3D preview file.";
+    }
+    const credit=byId("modal-credit");
+    if(credit&&detail.source?.url)credit.innerHTML='SOURCE · <a href="'+detail.source.url+'" target="_blank" rel="noopener">Poly Haven original asset</a><br>Licence: <a href="'+(detail.license?.url||"#")+'" target="_blank" rel="noopener">'+(detail.license?.name||"Licence details")+'</a>';
+    const files=byId("modal-files");
+    if(files)files.innerHTML='<p class="filter-hint">Agent retrieval: use the GiveGigs MCP tool <strong>fetch_asset_to_workspace</strong> to fetch this asset and its dependencies directly into your active project workspace. Original provider files are not mirrored by this website.</p>';
+  }catch(error){if(description)description.textContent="Live preview details unavailable: "+error.message}
+};
