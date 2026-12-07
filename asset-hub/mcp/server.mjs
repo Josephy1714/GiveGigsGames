@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(process.env.GIVEGIGS_ASSET_HUB_ROOT || path.resolve(here, ".."));
+const root = path.resolve(process.env.GIVEGIGS_ASSET_HUB_ROOT || path.resolve(here, ".."));\nconst workspaceRoot = path.resolve(process.env.GIVEGIGS_AGENT_WORKSPACE || process.cwd());
 const catalogPath = path.join(root, "catalog", "assets.json");
 
 function readCatalog() {
