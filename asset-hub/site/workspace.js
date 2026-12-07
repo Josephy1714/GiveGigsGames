@@ -1,4 +1,4 @@
-const assetRoot="https://raw.githubusercontent.com/Josephy1714/GiveGigsGames/feature/givegigs-asset-hub-foundation/asset-hub/";
+const assetRoot=new URL("./",window.location.href).href;
 const assetFile=p=>assetRoot+p.split("/").map(encodeURIComponent).join("/");
 const byId=id=>document.getElementById(id);
 let localObjectUrl=null;
@@ -24,6 +24,7 @@ function addViewerControls(){
     byId("viewer-info").textContent=names.length?names.length+" embedded animations":"Static model · no embedded animations";
     if(names.length){viewer.animationName=names[0];viewer.play({repetitions:Infinity});}
   });
+  viewer.addEventListener("error",()=>{byId("viewer-info").textContent="Preview could not load. Please retry or check the asset file.";byId("modal-description").textContent="The 3D model failed to load. The preview file may be unavailable or unsupported."});
   byId("viewer-play").onclick=()=>{if(viewer&&viewer.availableAnimations.length){viewer.animationName=viewer.availableAnimations[Number(byId("viewer-animation").value||0)];viewer.play({repetitions:Infinity});}};
   byId("viewer-pause").onclick=()=>viewer&&viewer.pause();
   byId("viewer-animation").onchange=()=>{if(viewer&&viewer.availableAnimations.length){viewer.animationName=viewer.availableAnimations[Number(byId("viewer-animation").value)];viewer.play({repetitions:Infinity});}};
