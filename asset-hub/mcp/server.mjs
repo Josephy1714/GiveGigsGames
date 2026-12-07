@@ -253,12 +253,14 @@ server.tool(
         if (!asset) return json({ error: "Asset not found", id });
         const model = providerGltf(asset.files);
         const include = model?.include || {};
-        return json({ id: asset.id, type: "provider-direct", provider: asset.source?.name,
+        const isAudio = asset.mediaType === "audio";
+        const audioUrl = isAudio ? (asset.downloadUrl || asset.previewAudioUrl || asset.metadata?.file_url || null) : null;
+        return json({ id: asset.id, type: isAudio ? "audio-file" : "provider-direct", provider: asset.source?.name,
           source: asset.source, license: asset.license, previewModelUrl: asset.previewModelUrl,
-          preferredFormat: model ? "glTF " + model.resolution : "provider-native",
-          mainFileUrl: model?.url || null,
+          preferredFormat: isAudio ? ((asset.formats || [])[0] || asset.metadata?.format || "audio") : model ? "glTF " + model.resolution : "provider-native",
+          mainFileUrl: audioUrl || model?.url || null,
           dependencies: Object.entries(include).map(([file, info]) => ({ file, url: info.url, sizeBytes: info.size, md5: info.md5 })),
-          note: "Files are retrieved directly from the original provider. Use fetch_asset_to_workspace to materialise a supported CC0 glTF model in the active agent workspace." });
+          note: isAudio ? "Direct audio asset URL. Verify CC0/source metadata before using in the game; do not substitute the pack cover image for the sound file." : "Files are retrieved directly from the original provider. Use fetch_asset_to_workspace to materialise a supported CC0 glTF model in the active agent workspace." });
       } catch (error) { return json({ error: error.message }); }
     }
     const asset = readCatalog().find((a) => a.id === id);
