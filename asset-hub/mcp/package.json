@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Read-only MCP server for GiveGigs Asset Hub",
+  "description": "Live GiveGigs Asset Hub MCP server with approved workspace asset retrieval",
   "scripts": {
     "start": "node server.mjs",
     "test": "node smoke-test.mjs"
