@@ -155,7 +155,7 @@ footer{background:#25292d}
 <script>
 const assetBase=new URL("./",location.href).href;
 const catalogApi=window.GIVEGIGS_ASSET_HUB_CATALOG_API_URL||"";
-const assetUrl=path=>{const value=String(path||"");if(/^https?:\\/\\//i.test(value))return value;return assetBase+value.split("/").map(encodeURIComponent).join("/")};
+const assetUrl=path=>{const value=String(path||"");if(value.startsWith("https://")||value.startsWith("http://"))return value;return assetBase+value.split("/").map(encodeURIComponent).join("/")};
 let assets=[];let activeWorkspace="all";let selectedAssetIds=new Set();const sessionMatch=location.hash.match(/(?:^|#|&)session=([a-f0-9]{64})(?:&|$)/i);const reviewToken=sessionMatch?sessionMatch[1]:null;const reviewApi=window.GIVEGIGS_ASSET_HUB_API_URL||"";window.isAssetSelected=id=>selectedAssetIds.has(id);window.toggleAssetSelection=id=>{if(selectedAssetIds.has(id))selectedAssetIds.delete(id);else selectedAssetIds.add(id);const active=selectedAssetIds.has(id);document.querySelectorAll(".select-asset[data-select-id]").forEach(b=>{if(b.dataset.selectId===id){b.textContent=active?"Selected ✓":"Add to project +";b.classList.toggle("selected",active)}});const n=selectedAssetIds.size;$("selection-count").textContent=n+" asset"+(n===1?"":"s")+" selected";return active};
 const labels={characters:"Characters & animation",animation:"Animation",environments:"Environments",props:"Props & objects",ui:"UI & icons",effects:"2D effects",architecture:"Architecture",vfx:"HDRIs & VFX",materials:"Materials & textures",audio:"Audio",fonts:"Fonts",shaders:"Shaders","complete-packs":"Complete packs"};
 const $=id=>document.getElementById(id);$("selection-count").textContent=selectedAssetIds.size+" asset"+(selectedAssetIds.size===1?"":"s")+" selected";
