@@ -66,6 +66,7 @@ function classify(type: string): { media: string; category: string } {
 async function fetchPage(offset: number) {
   const url = new URL(API);
   url.searchParams.set("limit", "500");
+  url.searchParams.set("type", "material,hdri,3d-model,decal,atlas,plain-image,terrain");
   url.searchParams.set("offset", String(offset));
   url.searchParams.set("sort", "popular");
   url.searchParams.set("include", "type,title,shortDescription,longDescription,url,tags,dimensions,technique,downloads,previews,thumbnails");
@@ -166,9 +167,13 @@ Deno.serve(async req => {
     } while (offset < totalAvailable && page < 12);
 
     if (discovered < 2000 || rows.length < 2000) throw new Error("ambientCG inventory unexpectedly small (" + discovered + "); refusing an incomplete scan.");
-    const { data: existing, error: existingError } = await db.from("asset_hub_assets").select("source_asset_id").eq("source_id", source.id).in("source_asset_id", rows.map(x => x.source_asset_id));
-    if (existingError) throw new Error("Could not check existing ambientCG assets: " + existingError.message);
-    const existingIds = new Set((existing || []).map(x => x.source_asset_id));
+    const existingIds = new Set<string>();
+    for (let i = 0; i < rows.length; i += 150) {
+      const batchIds = rows.slice(i, i + 150).map(x => x.source_asset_id);
+      const { data: existing, error: existingError } = await db.from("asset_hub_assets").select("source_asset_id").eq("source_id", source.id).in("source_asset_id", batchIds);
+      if (existingError) throw new Error("Could not check ambientCG batch at " + i + ": " + existingError.message);
+      for (const row of existing || []) existingIds.add(row.source_asset_id);
+    }
     inserted = rows.filter(x => !existingIds.has(x.source_asset_id)).length;
     updated = rows.length - inserted;
     const upserted = await upsertChunks(rows);
