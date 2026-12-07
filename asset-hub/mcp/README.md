@@ -9,7 +9,7 @@ The Asset Hub exposes its curated catalogue to compatible coding agents through 
 | search_assets | Search by keyword, media type, category, format, or engine |
 | get_asset | Return the complete catalogue record for an asset ID |
 | get_asset_manifest | Return technical details, files, dependencies, source and licence |
-| get_asset_download | Return permitted local hosted paths or original external publisher URL for agent integration |
+| get_asset_download | Return original provider manifest, supported formats and dependency URLs |\n| fetch_asset_to_workspace | Fetch a verified CC0 Poly Haven glTF model and dependencies directly into the agent's active workspace/fork |
 | get_attribution | Return licence and credit requirements |
 
 ## Persistent approval service
@@ -98,3 +98,22 @@ The workflow is not an asset-export flow. The developer is asking an agent to bu
 - Only assets with verified redistribution permission should appear as hosted downloads. Unclear licences are excluded or remain discovery-only.
 - Hosted file paths are relative to the Asset Hub checkout. The agent must have access to that checkout to copy hosted files locally.
 - No paid AI API or model call is made by this MCP server.
+
+
+## Live catalogue and working-fork retrieval
+
+The live catalogue endpoint is configured with `GIVEGIGS_ASSET_HUB_CATALOG_API_URL`. Search and detail tools query the current index (including assets discovered after the repository snapshot was created). The website uses the same API and streams provider previews where available.
+
+For a local coding agent, set `GIVEGIGS_AGENT_WORKSPACE` to the root of the active working tree or fork. After inspecting the asset record and licence, call:
+
+```json
+{
+  "id": "LIVE-ASSET-UUID",
+  "destination": "public/assets/givegigs",
+  "resolution": "1k"
+}
+```
+
+The `fetch_asset_to_workspace` tool returns the relative model path and writes the GLTF model plus all declared dependency files into that workspace. The agent must then inspect the model, integrate it into the existing project, run tests/builds, and report the source/licence. It must not commit or push unless the developer separately authorises that action.
+
+The fetcher deliberately refuses non-CC0 assets, untrusted hosts, path traversal and oversized files. It does not scrape providers that prohibit redistribution.
