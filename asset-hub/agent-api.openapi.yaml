@@ -1,0 +1,73 @@
+openapi: 3.1.0
+info:
+  title: GiveGigs Asset Agent API
+  version: 1.0.0
+  description: Read-only search and asset resolution API for AI coding agents.
+servers:
+  - url: https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-agent
+paths:
+  /:
+    get:
+      operationId: assetAgent
+      summary: Search, resolve or health-check the asset catalogue
+      parameters:
+        - name: action
+          in: query
+          schema: { type: string, enum: [search, resolve, health], default: search }
+        - name: q
+          in: query
+          schema: { type: string }
+        - name: id
+          in: query
+          description: Asset UUID returned by search; required for resolve.
+          schema: { type: string, format: uuid }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: mediaType
+          in: query
+          schema: { type: string }
+        - name: format
+          in: query
+          schema: { type: string }
+        - name: engine
+          in: query
+          schema: { type: string }
+        - name: redistributable
+          in: query
+          schema: { type: boolean }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        "200":
+          description: Search results, resolved asset details, or API health.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400": { description: Invalid request }
+        "404": { description: Asset not found }
+        "503": { description: Catalogue unavailable }
+    post:
+      operationId: assetAgentPost
+      summary: Same actions as GET, using a JSON request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Search results, resolved asset details, or API health.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
