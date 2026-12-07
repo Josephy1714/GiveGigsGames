@@ -1,0 +1,81 @@
+import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false}});
+const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type","Access-Control-Allow-Methods":"GET, OPTIONS","Cache-Control":"public, max-age=60, stale-while-revalidate=300","Content-Type":"application/json; charset=utf-8"};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
+const safeInt=(value:string|null,fallback:number,min:number,max:number)=>{const n=Number(value);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.floor(n))):fallback;};
+function pickGltf(data:any):string|null{for(const resolution of ["1k","2k","4k","8k"]){const url=data?.gltf?.[resolution]?.gltf?.url;if(typeof url==="string")return url;}return null;}
+type FileRecord={path:string;url:string;sizeBytes:number|null;md5:string|null;role:"file"|"dependency"};
+function flattenFiles(node:any,prefix:string[]=[],out:FileRecord[]=[]):FileRecord[]{
+ if(!node||typeof node!=="object")return out;
+ if(Array.isArray(node)){node.forEach((value,index)=>flattenFiles(value,[...prefix,String(index)],out));return out;}
+ if(typeof node.url==="string"){
+  const n=Number(node.size);
+  out.push({path:prefix.join("/"),url:node.url,sizeBytes:Number.isFinite(n)&&n>=0?n:null,md5:typeof node.md5==="string"?node.md5:null,role:prefix.includes("dependencies")?"dependency":"file"});
+  if(node.include&&typeof node.include==="object")for(const [name,value] of Object.entries(node.include))flattenFiles(value,[...prefix,"dependencies",name],out);
+  return out;
+ }
+ for(const [key,value] of Object.entries(node))if(key!=="include")flattenFiles(value,[...prefix,key],out);
+ return out;
+}
+function sumKnownBytes(records:FileRecord[]):number|null{
+ if(!records.length||records.some(file=>file.sizeBytes===null))return null;
+ return records.reduce((sum,file)=>sum+(file.sizeBytes||0),0);
+}
+async function wikimediaFile(a:any){
+ const u=new URL("https://commons.wikimedia.org/w/api.php");
+ u.searchParams.set("action","query");u.searchParams.set("format","json");u.searchParams.set("formatversion","2");
+ u.searchParams.set("pageids",String(a.source_asset_id));u.searchParams.set("prop","imageinfo");u.searchParams.set("iiprop","url|size|mime");
+ const response=await fetch(u,{headers:{"User-Agent":"GiveGigsAssetHub/1.0 (asset catalogue; https://github.com/Josephy1714/GiveGigsGames)","Accept":"application/json"},signal:AbortSignal.timeout(12000)});
+ if(!response.ok)return {fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
+ const payload=await response.json(),info=payload?.query?.pages?.[0]?.imageinfo?.[0];
+ if(!info)return {fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
+ const size=Number(info.size),record:FileRecord={path:String(a.name||"Wikimedia file"),url:String(info.url||a.download_url||""),sizeBytes:Number.isFinite(size)&&size>=0?size:null,md5:null,role:"file"};
+ return {fileRecords:record.url?[record]:[],totalSizeBytes:record.sizeBytes};
+}
+Deno.serve(async req=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers});
+ if(req.method!=="GET")return json({error:"GET required"},405);
+ const u=new URL(req.url),id=u.searchParams.get("id");
+ if(id){
+  const {data:a,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,redistribution_allowed,attribution_required,attribution_text,availability_status,metadata,last_verified_at").eq("id",id).maybeSingle();
+  if(error||!a||a.availability_status!=="active")return json({error:"Asset not found or unavailable"},404);
+  const provider=String(a.metadata?.provider||"");
+  if(provider==="Kenney"||provider==="Kenney Audio File"){
+   const size=Number(a.metadata?.size_bytes),hasSize=Number.isFinite(size)&&size>=0;
+   const fileUrl=String(a.metadata?.file_url||a.download_url||"");
+   const record:FileRecord={path:String(a.metadata?.mirror_file_path||a.name||"model.glb"),url:fileUrl,sizeBytes:hasSize?size:null,md5:null,role:"file"};
+   const records=fileUrl?[record]:[];
+   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,previewModelUrl:/\\.glb(?:$|\\?)/i.test(fileUrl)?fileUrl:null,downloadUrl:fileUrl,source:{name:provider,url:a.source_url,author:"Kenney"},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:records,fileRecords:records,delivery:{type:"external-mirror-cc0",totalSizeBytes:hasSize?size:null,sizeStatus:hasSize?"catalogued_bytes":"unverified",fileCount:records.length},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+  }
+  if(["Kenney Audio","Quaternius","KayKit","Polyy.AI"].includes(provider)){
+   const count=Number(a.metadata?.pack_item_count);
+   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,downloadUrl:a.source_url,source:{name:provider,url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:[],fileRecords:[],delivery:{type:"external-pack",totalSizeBytes:null,sizeStatus:"not_published_by_source",itemCount:Number.isFinite(count)?count:null},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+  }
+  if(provider==="Wikimedia Commons"){
+   let measured={fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
+   try{measured=await wikimediaFile(a);}catch{/* Keep an honest unknown size when provider metadata is unavailable. */}
+   return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.preview_url,downloadUrl:a.download_url,source:{name:provider,url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:measured.fileRecords,fileRecords:measured.fileRecords,delivery:{type:"external",totalSizeBytes:measured.totalSizeBytes,sizeStatus:measured.totalSizeBytes===null?"unverified":"verified"},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+  }
+  const r=await fetch("https://api.polyhaven.com/files/"+encodeURIComponent(a.source_asset_id),{headers:{"User-Agent":"GiveGigsAssetHub/1.0 (asset catalogue; https://github.com/Josephy1714/GiveGigsGames)"},signal:AbortSignal.timeout(20000)});
+  if(!r.ok)return json({error:"Provider file manifest unavailable",providerStatus:r.status},502);
+  const files=await r.json(),fileRecords=flattenFiles(files);
+  const gltf=files?.gltf||{},resolutions=["1k","2k","4k","8k"];
+  let preferred:any=null;
+  for(const resolution of resolutions){if(gltf?.[resolution]?.gltf?.url){preferred=gltf[resolution].gltf;break;}}
+  if(!preferred&&files?.hdri){for(const resolution of resolutions){const group=files.hdri[resolution];if(group?.hdr?.url){preferred=group.hdr;break;}if(group?.exr?.url){preferred=group.exr;break;}}}
+  const preferredRecords=preferred?flattenFiles(preferred):[];
+  const preferredSize=sumKnownBytes(preferredRecords);
+  return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type==="hdri"?"vfx":a.media_type,preview:a.preview_url,previewModelUrl:pickGltf(files),downloadUrl:a.download_url,source:{name:provider||"Poly Haven",url:a.source_url,author:Object.keys(a.metadata?.authors||{}).join(", ")},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files,fileRecords,delivery:{type:"external",totalSizeBytes:preferredSize,sizeStatus:preferredSize===null?"variants-listed":"verified",recommendedVariant:preferred?"lowest available GLTF/HDRI resolution":"choose a format and resolution"},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
+ }
+ const q=(u.searchParams.get("q")||"").trim().replace(/[%,_(),]/g," ").slice(0,100),category=u.searchParams.get("category"),media=u.searchParams.get("mediaType");
+ const page=safeInt(u.searchParams.get("page"),1,1,1000),limit=safeInt(u.searchParams.get("limit"),48,1,100);
+ let query=db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_seen_at,last_verified_at",{count:"exact"}).eq("availability_status","active");
+ if(category)query=query.eq("category",category);
+ if(media)query=query.eq("media_type",media==="vfx"?"hdri":media);
+ if(q)query=query.or("name.ilike.%"+q+"%,description.ilike.%"+q+"%,source_asset_id.ilike.%"+q+"%,metadata->>category_path.ilike.%"+q+"%");
+ const from=(page-1)*limit;
+ const {data,error,count}=await query.order("name",{ascending:true}).range(from,from+limit-1);
+ if(error)return json({error:"Catalogue query failed",detail:error.message},500);
+ const rows=(data||[]).map(a=>({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type==="hdri"?"vfx":a.media_type,tags:a.tags||[],preview:a.preview_url,source:{name:a.metadata?.provider||"External provider",url:a.source_url,author:a.metadata?.author||Object.keys(a.metadata?.authors||{}).join(", ")},license:{name:a.license_name||"Licence review required",url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},delivery:{type:a.metadata?.provider==="Kenney"?"external-mirror-cc0":"external",url:a.download_url,totalSizeBytes:Number.isFinite(Number(a.metadata?.size_bytes))?Number(a.metadata.size_bytes):null,sizeStatus:a.metadata?.size_status||(a.metadata?.pack_item_count?"not_published_by_source":"load_on_details"),itemCount:a.metadata?.pack_item_count||null},downloadUrl:a.download_url,formats:a.metadata?.formats||(a.metadata?.provider==="Poly Haven"?(a.media_type==="3d"?["gltf","blend"]:a.media_type==="texture"?["jpg","png","exr"]:["hdr","exr"]):[a.metadata?.mime||a.media_type]),files:a.metadata?.file_url?[{path:a.metadata.mirror_file_path,sizeBytes:a.metadata.size_bytes,format:String(a.metadata?.format||"unknown")}]:[],fileCount:a.metadata?.file_url?1:(a.metadata?.pack_item_count||null),engines:a.metadata?.engines||["engine-neutral"],metadata:a.metadata||{},sourceUrl:a.source_url,lastVerifiedAt:a.last_verified_at})); 
+ return json({assets:rows,total:count||0,page,limit,totalPages:Math.ceil((count||0)/limit),source:"GiveGigs Asset Intelligence",updatedAt:new Date().toISOString()});
+});
