@@ -45,16 +45,44 @@ function ground(){const g=new THREE.Mesh(new THREE.PlaneGeometry(150,150),materi
  for(let z=-70;z<75;z+=12)box(.18,.035,5,line,0,.08,z);
  for(let sideSign of [-1,1]){box(16,.12,150,material('#48534c'),sideSign*18,.02,0);for(let z=-65;z<70;z+=16){box(5,.08,5,material('#53614e'),sideSign*18,.1,z);}}
 }
-function fallbackHuman(color='#c5d4d1'){const g=new THREE.Group(),m=material(color),dark=material('#26313b');const torso=box(.62,.85,.34,m,0,1.15,0,g);box(.23,.65,.24,dark,-.18,.42,0,g);box(.23,.65,.24,dark,.18,.42,0,g);box(.25,.7,.22,m,-.43,1.15,0,g);box(.25,.7,.22,m,.43,1.15,0,g);const head=new THREE.Mesh(new THREE.SphereGeometry(.23,12,10),material('#d4b69a'));head.position.y=1.78;g.add(head);return g}
+function fallbackHuman(color='#b8c9c8'){
+ const g=new THREE.Group(),skin=material('#c99f7d'),shirt=material(color),pants=material('#26323b'),boots=material('#111820'),gear=material('#52656b',.45,.55);
+ box(.58,.72,.34,shirt,0,1.22,0,g);
+ box(.34,.22,.36,gear,0,1.52,-.015,g);
+ box(.2,.68,.23,pants,-.17,.52,0,g);box(.2,.68,.23,pants,.17,.52,0,g);
+ box(.22,.18,.34,boots,-.17,.13,.035,g);box(.22,.18,.34,boots,.17,.13,.035,g);
+ const left=box(.2,.66,.22,shirt,-.42,1.22,0,g),right=box(.2,.66,.22,shirt,.42,1.22,0,g);
+ left.rotation.z=-.12;right.rotation.z=.12;
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.22,16,12),skin);head.position.y=1.78;head.castShadow=true;g.add(head);
+ const helmet=new THREE.Mesh(new THREE.SphereGeometry(.235,16,10,0,Math.PI*2,0,Math.PI/2),gear);helmet.position.y=1.82;g.add(helmet);
+ const gun=box(.12,.13,.72,material('#151d24',.3,.8),.25,1.18,.34,g);gun.rotation.x=-.08;
+ box(.035,.07,.12,material('#75e7c1',.3,.5),.25,1.28,.55,g);
+ return g;
+}
 function normalise(model,height=1.8){const b=new THREE.Box3().setFromObject(model),size=b.getSize(v(0,0,0)),center=b.getCenter(v(0,0,0));const s=height/Math.max(size.y,.001);model.scale.multiplyScalar(s);model.position.x-=center.x*s;model.position.z-=center.z*s;model.position.y-=b.min.y*s;return model}
 function loadModel(url){return new Promise(resolve=>new GLTFLoader().load(url,g=>resolve(g),undefined,()=>resolve(null)))}
-async function setupAssets(){
- const [p,z,b,c,bar,po]=await Promise.all(Object.values(URLS).map(loadModel));
- player=p?normalise(p.scene.clone(),1.85):fallbackHuman();player.position.set(0,0,10);scene.add(player);
- if(p?.animations?.length){playerMixer=new THREE.AnimationMixer(player);playerAction=playerMixer.clipAction(p.animations[0]);playerAction.play()}
- zombieTemplate=z?normalise(z.scene.clone(),1.8):fallbackHuman('#8a9d88');
- buildingTemplate=b?b.scene:null;coneTemplate=c?c.scene:null;barrierTemplate=bar?bar.scene:null;poleTemplate=po?po.scene:null;
+function setupAssets(){
+ // Spawn a complete playable session immediately. Remote GLB downloads must never gate gameplay.
+ player=fallbackHuman();player.position.set(0,0,10);scene.add(player);
+ zombieTemplate=fallbackHuman('#899c91');
  buildCity();makeCells();for(let i=0;i<7;i++)spawnEnemy(true);
+ toast('SECURE THE POWER CELLS');
+ // Upgrade scenery and enemy visuals as library models arrive; failures leave the playable fallbacks intact.
+ const optional={};
+ for(const [key,url] of Object.entries(URLS)){
+  loadModel(url).then(g=>{
+   if(!g)return;
+   if(key==='player'&&player){
+    const replacement=normalise(g.scene.clone(),1.85);replacement.position.copy(player.position);replacement.rotation.copy(player.rotation);
+    scene.remove(player);player=replacement;scene.add(player);
+    if(g.animations?.length){playerMixer=new THREE.AnimationMixer(player);playerAction=playerMixer.clipAction(g.animations[0]);playerAction.play()}
+   }else if(key==='zombie')zombieTemplate=normalise(g.scene.clone(),1.8);
+   else if(key==='building')buildingTemplate=g.scene;
+   else if(key==='cone')coneTemplate=g.scene;
+   else if(key==='barrier')barrierTemplate=g.scene;
+   else if(key==='pole')poleTemplate=g.scene;
+  }).catch(()=>{});
+ }
 }
 function addClone(template,x,y,z,scale=1){if(!template)return null;const o=template.clone(true);o.position.set(x,y,z);o.scale.multiplyScalar(scale);o.traverse(n=>{if(n.isMesh){n.castShadow=true;n.receiveShadow=true}});scene.add(o);return o}
 function buildCity(){
@@ -77,7 +105,7 @@ function init(){
  camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,.1,220);camera.position.set(0,5,18);
  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;$('game').appendChild(renderer.domElement);
  scene.add(new THREE.HemisphereLight('#d6e7ef','#27302c',2.0));const sun=new THREE.DirectionalLight('#ffe3b2',3.2);sun.position.set(-18,32,16);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-55;sun.shadow.camera.right=55;sun.shadow.camera.top=65;sun.shadow.camera.bottom=-65;scene.add(sun);
- ground();clock=new THREE.Clock();setupAssets().then(()=>toast('SECURE THE POWER CELLS')).catch(()=>toast('FIELD DEPLOYMENT READY'));
+ ground();clock=new THREE.Clock();setupAssets();
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.button===0&&!('ontouchstart'in window))shoot()});
  addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')dash()});addEventListener('keyup',e=>keys[e.code]=false);
  renderer.domElement.addEventListener('pointermove',e=>{if(document.pointerLockElement===renderer.domElement&&player)player.rotation.y-=e.movementX*.0025});
