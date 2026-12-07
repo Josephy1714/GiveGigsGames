@@ -111,7 +111,7 @@ def fetch_archive(url: str, destination: Path) -> int:
     return total
 
 
-def safe_extract(archive: Path, target: Path, include_files=None):
+def safe_extract(archive: Path, target: Path, include_files=None, max_files=MAX_FILES_PER_SOURCE, max_total_bytes=MAX_TOTAL_EXTRACTED_BYTES):
     extracted = []
     seen_paths = set()
     total = 0
@@ -141,10 +141,10 @@ def safe_extract(archive: Path, target: Path, include_files=None):
                 raise ValueError(f"Archive contains a file above the 2 MB per-file limit: {info.filename}")
             if info.file_size < 1:
                 continue
-            if len(extracted) >= MAX_FILES_PER_SOURCE:
+            if len(extracted) >= max_files:
                 raise ValueError("Archive exceeds the 12-file per-asset limit; refusing a partial import")
             total += info.file_size
-            if total > MAX_TOTAL_EXTRACTED_BYTES:
+            if total > max_total_bytes:
                 raise ValueError("Archive exceeds the 8 MB per-asset limit; refusing a partial import")
             if safe_path in seen_paths:
                 raise ValueError(f"Archive contains duplicate file paths: {safe_path}")
@@ -258,13 +258,18 @@ def main():
                 raise ValueError(f"{source['id']}: downloaded file is not a ZIP archive")
             staged = tmp_path / "extracted"
             staged.mkdir()
+            source_file_limit = min(int(source.get("maxFiles", MAX_FILES_PER_SOURCE)), 200)
+            source_total_limit = min(int(source.get("maxTotalExtractedBytes", MAX_TOTAL_EXTRACTED_BYTES)), 32 * 1024 * 1024)
             try:
-                extracted = safe_extract(archive, staged, source.get("includeFiles"))
+                extracted = safe_extract(archive, staged, source.get("includeFiles"), source_file_limit, source_total_limit)
             except ValueError as exc:
                 print(f"SKIP {asset_id}: {exc}")
                 continue
             if not extracted:
                 print(f"SKIP {asset_id}: no supported files within size limits")
+                continue
+            if source.get("requireLicenseFile") and not any(is_license for _, is_license in extracted):
+                print(f"SKIP {asset_id}: source requires an included licence/readme file, but none was found")
                 continue
 
             destination = ASSET_ROOT / source["mediaType"] / source["category"] / asset_id
@@ -304,16 +309,16 @@ def main():
                 if is_license:
                     license_files.append(out.name)
 
-            if total_size > MAX_TOTAL_EXTRACTED_BYTES or len(file_records) > MAX_FILES_PER_SOURCE:
+            if total_size > source_total_limit or len(file_records) > source_file_limit:
                 shutil.rmtree(destination, ignore_errors=True)
-                print(f"SKIP {asset_id}: final asset exceeds the 8 MB / 12-file limit")
+                print(f"SKIP {asset_id}: final asset exceeds its configured {source_total_limit} byte / {source_file_limit}-file limit")
                 continue
             if existing_library_bytes + total_size > MAX_LIBRARY_BYTES:
                 shutil.rmtree(destination, ignore_errors=True)
                 print(f"SKIP {asset_id}: would exceed the 100 MB total library budget")
                 continue
 
-            if not any(Path(f["path"]).suffix.lower() in {".png", ".webp", ".jpg", ".jpeg", ".svg", ".glb", ".gltf"} for f in file_records):
+            if not any(Path(f["path"]).suffix.lower() in {".png", ".webp", ".jpg", ".jpeg", ".svg", ".glb", ".gltf", ".wav", ".ogg", ".mp3"} for f in file_records):
                 shutil.rmtree(destination, ignore_errors=True)
                 print(f"SKIP {asset_id}: no previewable game asset files")
                 continue
@@ -349,7 +354,7 @@ def main():
                 "files": file_records,
                 "technical": {"fileCount": len(file_records), "sourceArchiveSha256": source.get("expectedArchiveSha256", ""), "downloadMirror": source.get("downloadUrl", "")},
                 "dependencies": [],
-                "preview": next((f["path"] for f in file_records if Path(f["path"]).name.lower() == "preview.png"), ""),
+                "preview": next((f["path"] for f in file_records if Path(f["path"]).name.lower() == "preview.png"), next((f["path"] for f in file_records if Path(f["path"]).suffix.lower() in {".wav", ".ogg", ".mp3"}), "")),
                 "changes": ["Filtered supported files", "Excluded files above the 2 MB per-file limit", "Recorded SHA-256 checksums"],
             }
             manifest = destination / "manifest.json"
