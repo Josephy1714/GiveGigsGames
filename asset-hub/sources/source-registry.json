@@ -716,6 +716,34 @@
       "maxFiles": 160,
       "maxTotalExtractedBytes": 24000000,
       "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "quaternius-verified-packs",
+      "name": "Quaternius — individually verified CC0 packs",
+      "publisher": "Quaternius",
+      "sourcePage": "https://quaternius.com",
+      "description": "Official pack-page index for rigged characters, zombie enemies, vehicles and retargetable animation libraries. Every included pack is rechecked for its own CC0 badge; packs under QAL remain excluded.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "characters",
+        "vehicles",
+        "zombies",
+        "animation",
+        "enemies",
+        "rigged",
+        "retargetable"
+      ],
+      "license": {
+        "name": "CC0 1.0 per verified pack",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://quaternius.com/faq.html",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "status": "discovery-only",
+      "downloadUrl": null,
+      "notes": "External-only discovery. Eight individual pack pages currently pass CC0 verification. Do not mirror files through the collector. Quaternius QAL packs are not treated as CC0 and remain excluded."
     }
   ]
 }
