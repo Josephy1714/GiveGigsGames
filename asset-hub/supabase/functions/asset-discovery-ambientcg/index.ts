@@ -118,7 +118,7 @@ Deno.serve(async req => {
         const downloads = downloadOptions(item.downloads);
         const preview = findPreview(item.thumbnails) || findPreview(item.previews);
         const sourceUrl = typeof item.url === "string" && /^https:\/\//i.test(item.url) ? item.url : "https://ambientcg.com/a/" + encodeURIComponent(id);
-        const best = downloads.find(d => /2K-(?:JPG|PNG)/i.test(d.attributes)) || downloads.find(d => /1K-(?:JPG|PNG)/i.test(d.attributes)) || downloads[0] || null;
+        const best = downloads.find(d => /^HQ-2K-JPG$/i.test(d.attributes)) || downloads.find(d => /^HQ-2K-PNG$/i.test(d.attributes)) || downloads.find(d => /^SQ-2K-JPG$/i.test(d.attributes)) || downloads.find(d => /^LQ-2K-JPG$/i.test(d.attributes)) || downloads.find(d => /^HQ-1K-JPG$/i.test(d.attributes)) || downloads[0] || null;
         const tags = normaliseTags(item.tags);
         const formats = [...new Set(downloads.map(d => d.attributes || d.extension).filter(Boolean))];
         const dimensions = item.dimensions ?? null;
