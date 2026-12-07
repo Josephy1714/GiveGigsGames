@@ -102,8 +102,10 @@ window.openDetails=async function(asset){
     const preview=byId("modal-preview");
     const modelUrl=detail.previewModelUrl;
     if(modelUrl){
+      const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
       preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+modelUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
       byId("modal-close").onclick=closePreview;
+      addViewerControls();
       const viewer=byId("asset-live-viewer");
       viewer.addEventListener("error",()=>{if(description)description.textContent="The provider model preview failed to load. The source thumbnail and original asset link remain available."});
       if(description)description.textContent="Interactive 3D preview · drag to orbit, scroll to zoom. This preview is streamed from the original provider.";
