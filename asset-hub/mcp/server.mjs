@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -13,6 +14,46 @@ function readCatalog() {
   const parsed = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
   return Array.isArray(parsed.assets) ? parsed.assets : [];
 }
+
+const catalogApi = process.env.GIVEGIGS_ASSET_HUB_CATALOG_API_URL || "";
+async function liveSearch({ query = "", mediaType, category, format, engine, limit = 20 }) {
+  if (!catalogApi) return null;
+  const url = new URL(catalogApi);
+  if (query) url.searchParams.set("q", query);
+  if (mediaType) url.searchParams.set("mediaType", mediaType);
+  if (category) url.searchParams.set("category", category);
+  url.searchParams.set("limit", String(Math.min(100, Math.max(1, limit))));
+  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (!response.ok) throw new Error("Live Asset Hub catalogue returned HTTP " + response.status);
+  const data = await response.json();
+  let assets = data.assets || [];
+  if (format) assets = assets.filter(a => (a.formats || []).some(f => normalise(f) === normalise(format)));
+  if (engine) assets = assets.filter(a => (a.engines || []).some(e => normalise(e).includes(normalise(engine))));
+  return { ...data, assets };
+}
+async function liveAsset(id) {
+  if (!catalogApi) return null;
+  const url = new URL(catalogApi); url.searchParams.set("id", id);
+  const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error("Asset manifest request returned HTTP " + response.status);
+  return response.json();
+}
+function providerGltf(manifest) {
+  for (const resolution of ["1k", "2k", "4k"]) {
+    const item = manifest?.gltf?.[resolution]?.gltf;
+    if (item?.url) return { resolution, ...item };
+  }
+  return null;
+}
+function safeWorkspacePath(relative) {
+  if (!relative || typeof relative !== "string" || path.isAbsolute(relative)) throw new Error("Provide a relative destination inside the agent workspace.");
+  const workspace = path.resolve(process.env.GIVEGIGS_AGENT_WORKSPACE || process.cwd());
+  const resolved = path.resolve(workspace, relative);
+  if (resolved !== workspace && !resolved.startsWith(workspace + path.sep)) throw new Error("Destination escapes the configured agent workspace.");
+  return { workspace, resolved };
+}
+
 function normalise(value) {
   return String(value ?? "").toLowerCase().trim();
 }
@@ -136,16 +177,19 @@ server.tool(
     limit: z.number().int().min(1).max(50).default(20)
   },
   async ({ query = "", mediaType, category, format, engine, limit }) => {
+    if (catalogApi) {
+      try { const result = await liveSearch({ query, mediaType, category, format, engine, limit }); return json(result); }
+      catch (error) { return json({ error: error.message }); }
+    }
     const q = normalise(query);
     const results = readCatalog().filter((a) => {
       const haystack = normalise([a.id, a.name, a.description, ...(a.tags || []), ...(a.formats || [])].join(" "));
-      return (!q || haystack.includes(q))
-        && (!mediaType || a.mediaType === mediaType)
+      return (!q || haystack.includes(q)) && (!mediaType || a.mediaType === mediaType)
         && (!category || normalise(a.category) === normalise(category))
         && (!format || (a.formats || []).some((f) => normalise(f) === normalise(format)))
         && (!engine || (a.engines || []).some((e) => normalise(e).includes(normalise(engine))));
     }).slice(0, limit);
-    return json({ count: results.length, assets: results });
+    return json({ count: results.length, assets: results, source: "local manifest" });
   }
 );
 
@@ -154,6 +198,7 @@ server.tool(
   "Get the full catalogue record for one asset ID, including source, licence and file information.",
   { id: z.string().min(1) },
   async ({ id }) => {
+    if (catalogApi) { try { const asset = await liveAsset(id); return asset ? json(asset) : json({ error: "Asset not found", id }); } catch (error) { return json({ error: error.message }); } }
     const asset = readCatalog().find((a) => a.id === id);
     return asset ? json(asset) : json({ error: "Asset not found", id });
   }
@@ -164,15 +209,11 @@ server.tool(
   "Get required attribution and licence details for an asset.",
   { id: z.string().min(1) },
   async ({ id }) => {
-    const asset = readCatalog().find((a) => a.id === id);
+    const asset = catalogApi ? await liveAsset(id) : readCatalog().find((a) => a.id === id);
     if (!asset) return json({ error: "Asset not found", id });
-    return json({
-      id: asset.id,
-      license: asset.license,
-      source: asset.source,
+    return json({ id: asset.id, license: asset.license, source: asset.source,
       attributionRequired: asset.license?.attributionRequired ?? null,
-      attributionText: asset.license?.attributionText || ""
-    });
+      attributionText: asset.license?.attributionText || "" });
   }
 );
 
@@ -182,6 +223,7 @@ server.tool(
   "Get the technical manifest for an asset, including its files, technical properties, dependencies and provenance.",
   { id: z.string().min(1) },
   async ({ id }) => {
+    if (catalogApi) { try { const asset = await liveAsset(id); return asset ? json(asset) : json({ error: "Asset not found", id }); } catch (error) { return json({ error: error.message }); } }
     const asset = readCatalog().find((a) => a.id === id);
     if (!asset) return json({ error: "Asset not found", id });
     const directory = safeResolve(asset.delivery?.path);
@@ -204,6 +246,20 @@ server.tool(
   "Get the permitted retrieval location for an asset. Hosted paths are relative to the Asset Hub checkout; external assets link to their original publisher.",
   { id: z.string().min(1) },
   async ({ id }) => {
+    if (catalogApi) {
+      try {
+        const asset = await liveAsset(id);
+        if (!asset) return json({ error: "Asset not found", id });
+        const model = providerGltf(asset.files);
+        const include = model?.include || {};
+        return json({ id: asset.id, type: "provider-direct", provider: asset.source?.name,
+          source: asset.source, license: asset.license, previewModelUrl: asset.previewModelUrl,
+          preferredFormat: model ? "glTF " + model.resolution : "provider-native",
+          mainFileUrl: model?.url || null,
+          dependencies: Object.entries(include).map(([file, info]) => ({ file, url: info.url, sizeBytes: info.size, md5: info.md5 })),
+          note: "Files are retrieved directly from the original provider. Use fetch_asset_to_workspace to materialise a supported CC0 glTF model in the active agent workspace." });
+      } catch (error) { return json({ error: error.message }); }
+    }
     const asset = readCatalog().find((a) => a.id === id);
     if (!asset) return json({ error: "Asset not found", id });
     if (asset.delivery?.type === "external") {
@@ -231,6 +287,64 @@ server.tool(
       files,
       note: "Resolve these paths against the Asset Hub repository checkout. The MCP server is read-only and does not write into the caller's project."
     });
+  }
+);
+
+server.tool(
+  "fetch_asset_to_workspace",
+  "Fetch a verified CC0 Poly Haven glTF model and its referenced texture/binary dependencies directly into the configured agent working fork. Writes only inside GIVEGIGS_AGENT_WORKSPACE (defaults to the MCP process working directory).",
+  {
+    id: z.string().uuid(),
+    destination: z.string().min(1).max(180).default("public/assets/givegigs"),
+    resolution: z.enum(["1k", "2k", "4k"]).default("1k")
+  },
+  async ({ id, destination, resolution }) => {
+    if (!catalogApi) return json({ error: "Live catalogue API is not configured." });
+    try {
+      const asset = await liveAsset(id);
+      if (!asset) return json({ error: "Asset not found or no longer available." });
+      if (asset.license?.name !== "CC0 1.0" || asset.license?.redistributionVerified !== true) {
+        return json({ error: "This asset is not cleared for direct workspace copying. Use the original source link and review its terms." });
+      }
+      if (asset.mediaType !== "3d") return json({ error: "Direct workspace fetch currently supports 3D glTF models. For other asset types, use get_asset_download and the provider's permitted workflow." });
+      const model = asset.files?.gltf?.[resolution]?.gltf;
+      if (!model?.url || !model?.include) return json({ error: "The provider does not expose a glTF package at the selected resolution." });
+      const { workspace, resolved: baseDir } = safeWorkspacePath(path.join(destination, String(asset.providerAssetId || asset.id).replace(/[^a-zA-Z0-9_-]/g, "-")));
+      const mainUrl = new URL(model.url);
+      if (mainUrl.hostname !== "dl.polyhaven.org" || mainUrl.protocol !== "https:") throw new Error("Untrusted provider model URL rejected.");
+      await fsp.mkdir(baseDir, { recursive: true });
+      const mainResponse = await fetch(mainUrl, { signal: AbortSignal.timeout(60000) });
+      if (!mainResponse.ok) throw new Error("Model download failed with HTTP " + mainResponse.status);
+      const mainBytes = Buffer.from(await mainResponse.arrayBuffer());
+      if (mainBytes.length > 25 * 1024 * 1024) throw new Error("Model JSON exceeds the 25 MB safety limit.");
+      const mainName = path.basename(mainUrl.pathname);
+      await fsp.writeFile(path.join(baseDir, mainName), mainBytes);
+      let totalBytes = mainBytes.length;
+      const downloaded = [mainName];
+      for (const [relative, file] of Object.entries(model.include)) {
+        const target = path.resolve(baseDir, relative);
+        if (target !== baseDir && !target.startsWith(baseDir + path.sep)) throw new Error("Provider dependency path escapes destination.");
+        const url = new URL(file.url);
+        if (url.protocol !== "https:" || url.hostname !== "dl.polyhaven.org") throw new Error("Untrusted dependency host rejected.");
+        if (Number(file.size || 0) > 25 * 1024 * 1024) throw new Error("A dependency exceeds the 25 MB safety limit: " + relative);
+        const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
+        if (!response.ok) throw new Error("Dependency download failed (" + response.status + "): " + relative);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length > 25 * 1024 * 1024) throw new Error("Dependency exceeded the 25 MB safety limit: " + relative);
+        if (file.md5) {
+          const digest = await import("node:crypto").then(({ createHash }) => createHash("md5").update(bytes).digest("hex"));
+          if (digest !== file.md5) throw new Error("Checksum mismatch for " + relative);
+        }
+        await fsp.mkdir(path.dirname(target), { recursive: true });
+        await fsp.writeFile(target, bytes);
+        totalBytes += bytes.length; downloaded.push(relative);
+        if (totalBytes > 100 * 1024 * 1024) throw new Error("Asset package exceeds the 100 MB safety limit.");
+      }
+      return json({ ok: true, id: asset.id, name: asset.name, license: asset.license,
+        workspaceRelativePath: path.relative(workspace, baseDir), mainFile: path.join(path.relative(workspace, baseDir), mainName),
+        resolution, files: downloaded, totalBytes, attribution: asset.license?.attributionRequired ? asset.license?.attributionText : null,
+        note: "Downloaded into the active agent workspace. Inspect the model and dependencies before committing them to your fork." });
+    } catch (error) { return json({ error: error.message || String(error) }); }
   }
 );
 
