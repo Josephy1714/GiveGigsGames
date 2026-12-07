@@ -15,7 +15,7 @@ OUTPUT = ROOT / "sources" / "polyhaven-candidates.json"
 API = "https://api.polyhaven.com/assets"
 HEADERS = {"User-Agent": "GiveGigsAssetHub/0.1 (open asset discovery; https://github.com/Josephy1714/GiveGigsGames)"}
 TYPE_MAP = {0: "hdri", 1: "texture", 2: "model"}
-MAX_CANDIDATES_PER_TYPE = 250
+MAX_CANDIDATES_PER_TYPE = 2000
 
 
 def get_json(url):
