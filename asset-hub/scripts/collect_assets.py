@@ -111,7 +111,9 @@ def fetch_archive(url: str, destination: Path) -> int:
     return total
 
 
-def safe_extract(archive: Path, target: Path, include_files=None, max_files=MAX_FILES_PER_SOURCE, max_total_bytes=MAX_TOTAL_EXTRACTED_BYTES):
+def safe_extract(archive: Path, target: Path, include_files=None, max_files=None, max_total_bytes=None):
+    max_files = MAX_FILES_PER_SOURCE if max_files is None else max_files
+    max_total_bytes = MAX_TOTAL_EXTRACTED_BYTES if max_total_bytes is None else max_total_bytes
     extracted = []
     seen_paths = set()
     total = 0
