@@ -313,7 +313,34 @@ server.tool(
       if (asset.license?.name !== "CC0 1.0" || asset.license?.redistributionVerified !== true) {
         return json({ error: "This asset is not cleared for direct workspace copying. Use the original source link and review its terms." });
       }
-      if (asset.mediaType !== "3d") return json({ error: "Direct workspace fetch currently supports 3D glTF models. For other asset types, use get_asset_download and the provider's permitted workflow." });
+      if (asset.source?.name === "ambientCG" || asset.metadata?.provider === "ambientCG") {
+        const options = Array.isArray(asset.downloadOptions) ? asset.downloadOptions : (Array.isArray(asset.metadata?.downloads) ? asset.metadata.downloads : []);
+        const preferred = options.find(option => new RegExp("^" + resolution.toUpperCase() + "-(?:JPG|PNG)$", "i").test(option.attributes || "")) || options.find(option => /^1K-(?:JPG|PNG)$/i.test(option.attributes || "")) || options[0];
+        if (!preferred?.url) return json({ error: "ambientCG did not provide a downloadable archive for this asset." });
+        const downloadUrl = new URL(preferred.url);
+        if (downloadUrl.protocol !== "https:" || downloadUrl.hostname !== "ambientcg.com") throw new Error("Untrusted ambientCG download host rejected.");
+        const { workspace, resolved: baseDir } = safeWorkspacePath(path.join(destination, String(asset.providerAssetId || asset.id).replace(/[^a-zA-Z0-9_-]/g, "-")));
+        await fsp.mkdir(baseDir, { recursive: true });
+        const realWorkspace = await fsp.realpath(workspace), realBase = await fsp.realpath(baseDir);
+        if (realBase !== realWorkspace && !realBase.startsWith(realWorkspace + path.sep)) throw new Error("Workspace symlink escape rejected.");
+        const response = await fetch(downloadUrl, { signal: AbortSignal.timeout(90000), headers: { "User-Agent": "GiveGigsAssetHub/1.0" } });
+        if (!response.ok) throw new Error("ambientCG download failed with HTTP " + response.status);
+        const finalHost = new URL(response.url || downloadUrl.toString()).hostname;
+        if (finalHost !== "ambientcg.com" && !finalHost.endsWith(".ambientcg.com")) throw new Error("ambientCG redirect left the approved provider domain.");
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 100 * 1024 * 1024) throw new Error("ambientCG archive is empty or exceeds the 100 MB safety limit.");
+        const rawName = downloadUrl.searchParams.get("file") || path.basename(downloadUrl.pathname) || String(asset.providerAssetId || asset.id);
+        const filename = path.basename(decodeURIComponent(rawName)).replace(/[^a-zA-Z0-9._-]/g, "_");
+        if (!filename || filename === "." || filename === "..") throw new Error("Invalid ambientCG archive filename.");
+        const target = path.join(baseDir, filename.endsWith(".zip") ? filename : filename + ".zip");
+        if ((await fsp.lstat(target).catch(() => null))?.isSymbolicLink()) throw new Error("Symlink target rejected.");
+        await fsp.writeFile(target, bytes);
+        const sha256 = await import("node:crypto").then(({ createHash }) => createHash("sha256").update(bytes).digest("hex"));
+        const attribution = { assetId: asset.id, name: asset.name, provider: "ambientCG", sourceUrl: asset.source?.url, license: asset.license, archive: path.basename(target), variant: preferred.attributes, sha256 };
+        await fsp.writeFile(path.join(baseDir, "ASSET_ATTRIBUTION.json"), JSON.stringify(attribution, null, 2) + "\n");
+        return json({ ok: true, id: asset.id, name: asset.name, file: path.join(path.relative(workspace, baseDir), path.basename(target)), bytes: bytes.length, sha256, provider: "ambientCG", variant: preferred.attributes, license: asset.license, note: "CC0 archive fetched into the active agent workspace. Extract it, choose the maps required by the project, and preserve the attribution record." });
+      }
+      if (asset.mediaType !== "3d") return json({ error: "Direct workspace fetch supports Poly Haven glTF models, ambientCG CC0 archives and Kenney audio files. Use get_asset_download for other providers." });
       const model = asset.files?.gltf?.[resolution]?.gltf;
       if (!model?.url || !model?.include) return json({ error: "The provider does not expose a glTF package at the selected resolution." });
       const { workspace, resolved: baseDir } = safeWorkspacePath(path.join(destination, String(asset.providerAssetId || asset.id).replace(/[^a-zA-Z0-9_-]/g, "-")));
