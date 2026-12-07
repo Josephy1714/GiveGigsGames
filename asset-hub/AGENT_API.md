@@ -39,6 +39,20 @@ GET /functions/v1/asset-agent?action=resolve&id=ASSET_UUID
 
 Use the UUID returned by search. Resolve returns the latest catalogue record, direct file URLs when already recorded, source page, licence evidence, attribution requirements, formats, engine compatibility, rig/animation status and integration guidance.
 
+## 4. Build a project asset manifest
+
+Resolve up to 15 selected UUIDs in one request. The response includes direct file records and provider-aware file manifests where the existing catalogue resolver can obtain them.
+
+```http
+POST /functions/v1/asset-agent
+Content-Type: application/json
+
+{
+  "action": "manifest",
+  "assetIds": ["ASSET-UUID-1", "ASSET-UUID-2"]
+}
+```
+
 ## Delivery statuses
 
 - `direct_files_available`: the record includes one or more direct file URLs. The agent can attempt to fetch them, then must validate HTTP status, file type, size, dependencies and licence before importing.
