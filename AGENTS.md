@@ -19,3 +19,8 @@ The live public catalogue endpoint is:
 The local JSON manifest is an offline fallback, not the complete live catalogue. The public website and live database currently expose the Poly Haven discovery index. Other providers are added only through source-specific adapters and rights checks.
 
 If the MCP server is unavailable, do not pretend the tools are connected. Continue with ordinary repository context and ask before copying assets from an unverified source.
+
+
+## Repository MCP configuration
+
+Compatible Copilot CLI/local agents can load the committed `.github/mcp.json`. For GitHub Copilot cloud agent, a repository administrator must also add the documented configuration in **Settings → Copilot → MCP servers**; committing the file alone does not configure cloud-agent access. See `asset-hub/mcp/README.md` for the exact configuration and tool allowlist.
