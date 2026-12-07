@@ -80,7 +80,7 @@ function init(){
  ground();clock=new THREE.Clock();setupAssets().then(()=>toast('SECURE THE POWER CELLS')).catch(()=>toast('FIELD DEPLOYMENT READY'));
  renderer.domElement.addEventListener('pointerdown',e=>{if(e.button===0&&!('ontouchstart'in window))shoot()});
  addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='ShiftLeft'||e.code==='ShiftRight')dash()});addEventListener('keyup',e=>keys[e.code]=false);
- renderer.domElement.addEventListener('pointermove',e=>{if(document.pointerLockElement===renderer.domElement)look.x-=e.movementX*.0025});
+ renderer.domElement.addEventListener('pointermove',e=>{if(document.pointerLockElement===renderer.domElement&&player)player.rotation.y-=e.movementX*.0025});
  renderer.domElement.addEventListener('click',()=>{if(innerWidth>700&&document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.()});
  $('fire').addEventListener('pointerdown',e=>{e.preventDefault();fireHeld=true;shoot()});$('fire').addEventListener('pointerup',()=>fireHeld=false);$('fire').addEventListener('pointerleave',()=>fireHeld=false);$('dash').addEventListener('pointerdown',e=>{e.preventDefault();dash()});
  const stick=$('stick'),nub=$('nub');let stickId=null;stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);stickMove(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e)});stick.addEventListener('pointerup',()=>{stickId=null;move.set(0,0);nub.style.transform='translate(0,0)'});function stickMove(e){const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),k=Math.min(1,48/(len||1));move.set(dx*k/48,-dy*k/48);nub.style.transform='translate('+dx*k+'px,'+dy*k+'px)'}
@@ -94,7 +94,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(keys.KeyA||keys.ArrowLeft)move.x=-1;else if(keys.KeyD||keys.ArrowRight)move.x=1;else if(!stickId)move.x=0;
  const forward=v(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y)),right=v(forward.z,0,-forward.x),dir=right.multiplyScalar(move.x).add(forward.multiplyScalar(move.y));if(dir.lengthSq()>1)dir.normalize();
  const speed=(keys.ShiftLeft||keys.ShiftRight)?8.2:5.3;player.position.addScaledVector(dir,speed*dt);player.position.x=THREE.MathUtils.clamp(player.position.x,-8.2,8.2);player.position.z=THREE.MathUtils.clamp(player.position.z,-71,70);
- if(dir.lengthSq()>.01){player.rotation.y=Math.atan2(dir.x,dir.z);player.position.y=.035+Math.sin(elapsed*12)*.035}else player.position.y=0;
+ if(dir.lengthSq()>.01){if(innerWidth<=700)player.rotation.y=Math.atan2(dir.x,dir.z);player.position.y=.035+Math.sin(elapsed*12)*.035}else player.position.y=0;
  if(playerMixer)playerMixer.update(dt);
  invuln=Math.max(0,invuln-dt);if(fireHeld&&elapsed%0.19<dt)shoot();
  for(const e of enemies){const d=player.position.clone().sub(e.mesh.position);d.y=0;const dist=d.length();if(dist>.001){d.normalize();e.mesh.position.addScaledVector(d,e.speed*dt);e.mesh.rotation.y=Math.atan2(d.x,d.z);e.mesh.position.y=Math.sin(elapsed*5+e.phase)*.045}if(dist<1.45&&invuln<=0){health-=18*dt;invuln=.05;$('hp').style.width=Math.max(0,health)+'%';if(health<=0)end(false)}}
