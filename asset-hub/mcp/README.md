@@ -31,7 +31,7 @@ The Edge Function supports agent-authenticated session creation and status check
 5. Set these variables in the environment running the MCP server:
    - `GIVEGIGS_ASSET_HUB_API_URL=https://<project-ref>.supabase.co/functions/v1/asset-selection`
    - `GIVEGIGS_ASSET_HUB_AGENT_SECRET=<same secret as ASSET_HUB_AGENT_SECRET>`
-   - `GIVEGIGS_ASSET_HUB_CATALOGUE_URL=https://<deployed-catalogue-url>/`
+   - `GIVEGIGS_ASSET_HUB_CATALOGUE_URL=https://givegigs-asset-hub-six.vercel.app/`\n   - `GIVEGIGS_ASSET_HUB_CATALOG_API_URL=https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-catalog`\n   - `GIVEGIGS_AGENT_WORKSPACE=/absolute/path/to/the/current-working-fork`
 6. Set the public function URL in `site/config.js` as `window.GIVEGIGS_ASSET_HUB_API_URL`. This file must contain only the public endpoint; never put the agent secret or service-role key in browser code.
 
 The MCP tools `create_asset_selection_session` and `get_asset_selection_session` create and inspect persistent sessions. The browser review page reads the token from the URL fragment and submits review decisions to the function. The agent polls the session ID and receives only the approved asset IDs after approval.
@@ -54,11 +54,11 @@ npm install
 npm start
 ```
 
-The server reads asset-hub/catalog/assets.json by default. Set GIVEGIGS_ASSET_HUB_ROOT to the absolute asset-hub directory if you need another checkout.
+The server reads asset-hub/catalog/assets.json by default for offline fallback. When `GIVEGIGS_ASSET_HUB_CATALOG_API_URL` is set, live search and detail lookups use the current Supabase-backed catalogue. Set `GIVEGIGS_ASSET_HUB_ROOT` to the absolute asset-hub directory if you need another checkout.
 
 ## Connect a coding agent
 
-The server uses local stdio transport; it does not expose an unauthenticated public HTTP endpoint. Install dependencies first, then add an MCP server entry to the MCP configuration supported by your coding agent:
+The server uses local stdio transport; it does not expose an unauthenticated public HTTP endpoint. Install dependencies first, then add an MCP server entry to the MCP configuration supported by your coding agent. Point `GIVEGIGS_AGENT_WORKSPACE` at the active fork/worktree so the direct-fetch tool writes to the correct project:
 
 ```json
 {
