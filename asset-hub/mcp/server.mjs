@@ -293,7 +293,7 @@ server.tool(
 
 server.tool(
   "fetch_asset_to_workspace",
-  "Fetch a verified CC0 Poly Haven glTF model and its referenced texture/binary dependencies directly into the configured agent working fork. Writes only inside GIVEGIGS_AGENT_WORKSPACE (defaults to the MCP process working directory).",
+  "Fetch a verified CC0 Kenney GLB or Poly Haven glTF model and its referenced texture/binary dependencies directly into the configured agent working fork. Writes only inside GIVEGIGS_AGENT_WORKSPACE (defaults to the MCP process working directory).",
   {
     id: z.string().uuid(),
     destination: z.string().min(1).max(180).default("public/assets/givegigs"),
@@ -306,6 +306,26 @@ server.tool(
       if (!asset) return json({ error: "Asset not found or no longer available." });
       if (asset.license?.name !== "CC0 1.0" || asset.license?.redistributionVerified !== true) {
         return json({ error: "This asset is not cleared for direct workspace copying. Use the original source link and review its terms." });
+      }
+      if (asset.source?.name === "Kenney" && asset.mediaType === "3d") {
+        const url = new URL(asset.downloadUrl);
+        if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com" || !url.pathname.startsWith("/Hidencod/tge-assets/main/packs/") || !/\\.glb$/i.test(url.pathname)) throw new Error("Untrusted Kenney model URL rejected.");
+        const expected = Number(asset.metadata?.size_bytes || 0);
+        if (expected > 50 * 1024 * 1024) throw new Error("Model exceeds the 50 MB safety limit.");
+        const { workspace, resolved: baseDir } = safeWorkspacePath(path.join(destination, String(asset.providerAssetId || asset.id).replace(/[^a-zA-Z0-9_-]/g, "-")));
+        await fsp.mkdir(baseDir, { recursive: true });
+        const realWorkspace = await fsp.realpath(workspace), realBase = await fsp.realpath(baseDir);
+        if (realBase !== realWorkspace && !realBase.startsWith(realWorkspace + path.sep)) throw new Error("Workspace symlink escape rejected.");
+        const response = await fetch(url, { signal: AbortSignal.timeout(60000), headers: { "User-Agent": "GiveGigsAssetHub/1.0" } });
+        if (!response.ok) throw new Error("Kenney GLB fetch failed with HTTP " + response.status);
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (bytes.length > 50 * 1024 * 1024) throw new Error("Model exceeded the 50 MB safety limit.");
+        if (expected && bytes.length !== expected) throw new Error("Kenney model size verification failed: catalogue says " + expected + " bytes, fetched " + bytes.length + ".");
+        const filename = path.basename(decodeURIComponent(url.pathname)).replace(/[^a-zA-Z0-9._-]/g, "_");
+        const target = path.join(baseDir, filename);
+        if ((await fsp.lstat(target).catch(() => null))?.isSymbolicLink()) throw new Error("Symlink target rejected.");
+        await fsp.writeFile(target, bytes);
+        return json({ ok: true, id: asset.id, name: asset.name, file: path.join(path.relative(workspace, baseDir), filename), bytes: bytes.length, mediaType: asset.mediaType, source: asset.source, license: asset.license, attribution: null, note: "Fetched and size-verified Kenney CC0 GLB into the active agent workspace." });
       }
       if (asset.mediaType !== "3d") return json({ error: "Direct workspace fetch currently supports 3D glTF models. For other asset types, use get_asset_download and the provider's permitted workflow." });
       const model = asset.files?.gltf?.[resolution]?.gltf;
@@ -351,16 +371,23 @@ server.tool(
 
 server.tool(
   "fetch_media_to_workspace",
-  "Fetch a verified, redistributable Wikimedia Commons image/audio/video file directly into the active agent working fork. External media only; writes inside GIVEGIGS_AGENT_WORKSPACE.",
+  "Fetch verified, redistributable Kenney CC0 audio files or Wikimedia Commons media directly into the active agent working fork. Writes inside GIVEGIGS_AGENT_WORKSPACE.",
   { id: z.string().uuid(), destination: z.string().min(1).max(180).default("public/assets/givegigs") },
   async ({ id, destination }) => {
     if (!catalogApi) return json({ error: "Live catalogue API is not configured." });
     try {
       const asset = await liveAsset(id);
       if (!asset) return json({ error: "Asset not found or no longer available." });
-      if (asset.source?.name !== "Wikimedia Commons" || asset.license?.redistributionVerified !== true || !asset.license?.name) return json({ error: "This item is not cleared for direct retrieval. Inspect the original source and licence." });
+      if (asset.license?.redistributionVerified !== true || asset.license?.name !== "CC0 1.0") return json({ error: "This item is not cleared for direct retrieval. Inspect the original source and licence." });
+      const isKenneyAudio = asset.source?.name === "Kenney Audio File" && asset.mediaType === "audio";
       const url = new URL(asset.downloadUrl);
-      if (url.protocol !== "https:" || url.hostname !== "upload.wikimedia.org") throw new Error("Untrusted Wikimedia file host rejected.");
+      if (isKenneyAudio) {
+        if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com" || !url.pathname.startsWith("/eturner58/game-assets/main/kenney/Audio/") || !/\\.(wav|ogg|mp3|flac)$/i.test(url.pathname)) throw new Error("Untrusted Kenney audio URL rejected.");
+      } else if (asset.source?.name === "Wikimedia Commons") {
+        if (url.protocol !== "https:" || url.hostname !== "upload.wikimedia.org") throw new Error("Untrusted Wikimedia file host rejected.");
+      } else {
+        throw new Error("This media provider is not enabled for direct workspace retrieval.");
+      }
       const { workspace, resolved: baseDir } = safeWorkspacePath(path.join(destination, String(asset.providerAssetId || asset.id).replace(/[^a-zA-Z0-9_-]/g, "-")));
       await fsp.mkdir(baseDir, { recursive: true });
       const realWorkspace = await fsp.realpath(workspace), realBase = await fsp.realpath(baseDir);
@@ -369,12 +396,14 @@ server.tool(
       if (!response.ok) throw new Error("Wikimedia file fetch failed with HTTP " + response.status);
       const bytes = Buffer.from(await response.arrayBuffer());
       if (bytes.length > 50 * 1024 * 1024) throw new Error("Media file exceeds the 50 MB safety limit.");
+      const expectedSize = Number(asset.metadata?.size_bytes || 0);
+      if (isKenneyAudio && expectedSize && bytes.length !== expectedSize) throw new Error("Kenney audio size verification failed: catalogue says " + expectedSize + " bytes, fetched " + bytes.length + ".");
       const filename = path.basename(decodeURIComponent(url.pathname)).replace(/[^a-zA-Z0-9._-]/g, "_");
       if (!filename || filename === "." || filename === "..") throw new Error("Invalid media filename.");
       const target = path.join(baseDir, filename);
       if ((await fsp.lstat(target).catch(() => null))?.isSymbolicLink()) throw new Error("Symlink target rejected.");
       await fsp.writeFile(target, bytes);
-      return json({ ok: true, id: asset.id, name: asset.name, file: path.join(path.relative(workspace, baseDir), filename), bytes: bytes.length, mediaType: asset.mediaType, source: asset.source, license: asset.license, attribution: asset.license.attributionRequired ? asset.license.attributionText : null, note: "Fetched original media into the active agent workspace. Preserve source and licence details when integrating it." });
+      return json({ ok: true, id: asset.id, name: asset.name, file: path.join(path.relative(workspace, baseDir), filename), bytes: bytes.length, mediaType: asset.mediaType, source: asset.source, license: asset.license, attribution: asset.license.attributionRequired ? asset.license.attributionText : null, note: isKenneyAudio ? "Fetched and size-verified Kenney CC0 audio into the active agent workspace." : "Fetched original Wikimedia media into the active agent workspace. Preserve source and licence details when integrating it." });
     } catch (error) { return json({ error: error.message || String(error) }); }
   }
 );
