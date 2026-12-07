@@ -42,6 +42,7 @@ select{background:#17233a;color:#edf4ff;border:1px solid #334563;border-radius:9
 <aside id="right">
  <section class="group"><h3>World controls</h3><button id="reset" style="width:100%">↺ Reset playground</button><div style="height:8px"></div><label class="note" for="sky">Lighting asset (HDRI)</label><select id="sky"><option value="">Default studio lighting</option></select></section>
  <section class="group"><h3>Asset diagnostics</h3><div class="metric"><span>Catalogue</span><b id="m-catalog">—</b></div><div class="metric"><span>3D characters</span><b id="m-characters">—</b></div><div class="metric"><span>3D props</span><b id="m-props">—</b></div><div class="metric"><span>Loaded models</span><b id="m-loaded">0</b></div><div class="metric"><span>FPS</span><b id="fps">—</b></div></section>
+ <section class="group"><h3>Animation studio</h3><div class="metric"><span>Embedded clips</span><b id="clip-count">0</b></div><label class="note" for="clip-select">Choose animation</label><select id="clip-select" disabled><option value="">Select a character first</option></select><div style="display:flex;gap:6px;margin-top:8px"><button id="clip-play" class="small-btn" style="flex:1" disabled>▶ Play</button><button id="clip-stop" class="small-btn" style="flex:1" disabled>Ⅱ Pause</button></div><label class="note" for="clip-speed" style="display:block;margin-top:8px">Playback speed</label><select id="clip-speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1× Normal</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select><div class="note" id="clip-info" style="margin-top:7px">Animation clips are read from the loaded GLB file.</div></section>
  <section class="group"><h3>Live status</h3><div id="log" class="status">Starting renderer…</div></section>
  <section class="group"><h3>Controls</h3><div class="note">Desktop: WASD / arrows, Space to jump, Shift to sprint. Drag the scene to orbit the camera. Mobile: use the joystick and action buttons. Tap an avatar to play as it.</div></section>
 </aside>
@@ -115,16 +116,30 @@ function makeActor(asset,position,isPlayer=false){
  const root=new THREE.Group();const model=SkeletonUtils.clone(entry.gltf.scene);fitModel(model,isPlayer?2.35:2.05);root.add(model);root.position.copy(position);scene.add(root);
  const mixer=new THREE.AnimationMixer(model);mixers.push(mixer);
  const actions={};(entry.gltf.animations||[]).forEach(clip=>{actions[clip.name.toLowerCase()]=mixer.clipAction(clip)});
- const actor={root,model,mixer,actions,clips:entry.gltf.animations||[],asset};if(isPlayer){player=actor;playerMixer=mixer;playerActions=actions;$('avatar-name').textContent=asset.name;playAnimation('idle')}
+ const actor={root,model,mixer,actions,clips:entry.gltf.animations||[],asset};if(isPlayer){player=actor;playerMixer=mixer;playerActions=actions;$('avatar-name').textContent=asset.name;playAnimation('idle');renderAnimationControls()}
  return actor;
 }
+function renderAnimationControls(){
+ const select=$('clip-select'),count=$('clip-count');if(!select)return;
+ const clips=player?.clips||[];count.textContent=clips.length;
+ select.innerHTML='';if(!clips.length){select.innerHTML='<option value="">No embedded clips in this model</option>';select.disabled=true;$('clip-play').disabled=true;$('clip-stop').disabled=true;$('clip-info').textContent='This model has no embedded animation clips.';return}
+ clips.forEach((clip,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=clip.name+' · '+clip.duration.toFixed(2)+'s';select.appendChild(o)});
+ select.disabled=false;$('clip-play').disabled=false;$('clip-stop').disabled=false;
+ $('clip-info').textContent='Loaded directly from '+(player.asset.name||'the selected GLB')+'. '+clips.length+' embedded clip(s).';
+}
+function playSelectedClip(){
+ if(!player)return;const i=Number($('clip-select').value),clip=player.clips[i];if(!clip)return;
+ const next=player.mixer.clipAction(clip);if(activeAction&&activeAction!==next)activeAction.fadeOut(.12);
+ next.reset().fadeIn(.12).setLoop(THREE.LoopRepeat,Infinity).play();next.timeScale=Number($('clip-speed').value||1);activeAction=next;
+ playerState='manual';toast('Playing: '+clip.name);
+}
 function playAnimation(state){
- if(!player)return;const names=Object.keys(player.actions);let key=names.find(n=>state==='idle'?/idle|stand/.test(n):state==='run'?/run|sprint/.test(n):state==='jump'?/jump|fall/.test(n):/walk|move/.test(n));
+ if(!player||playerState==='manual')return;const names=Object.keys(player.actions);let key=names.find(n=>state==='idle'?/idle|stand/.test(n):state==='run'?/run|sprint/.test(n):state==='jump'?/jump|fall/.test(n):/walk|move/.test(n));
  if(!key)key=names.find(n=>/idle|walk|run/.test(n))||names[0];if(!key)return;
- const next=player.actions[key];if(activeAction!==next){if(activeAction)activeAction.fadeOut(.16);next.reset().fadeIn(.16).play();activeAction=next}
+ const next=player.actions[key];if(activeAction!==next){if(activeAction)activeAction.fadeOut(.16);next.reset().fadeIn(.16).play();activeAction=next}playerState=state;
 }
 async function chooseCharacter(asset){
- try{const entry=await loadModel(asset);if(player){scene.remove(player.root);mixers.splice(mixers.indexOf(player.mixer),1)}player=null;activeAction=null;makeActor(asset,new THREE.Vector3(0,0,5),true);document.querySelectorAll('[data-char]').forEach(b=>b.classList.toggle('active',b.dataset.char===asset.id));toast(asset.name+' selected');}
+ try{const entry=await loadModel(asset);if(player){scene.remove(player.root);mixers.splice(mixers.indexOf(player.mixer),1)}player=null;activeAction=null;playerState='idle';makeActor(asset,new THREE.Vector3(0,0,5),true);document.querySelectorAll('[data-char]').forEach(b=>b.classList.toggle('active',b.dataset.char===asset.id));toast(asset.name+' selected');}
  catch(e){log('Character failed: '+e.message,'bad');toast('Could not load '+asset.name)}
 }
 async function spawnProp(asset){
@@ -166,9 +181,9 @@ function animate(){
  const len=Math.hypot(ix,iz);if(len>1){ix/=len;iz/=len}
  const forward=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));const dir=right.multiplyScalar(ix).add(forward.multiplyScalar(-iz));
  const moving=len>.08;const fast=sprinting||keys.ShiftLeft||keys.ShiftRight;const speed=fast?8.1:playerSpeed;
- if(moving){player.root.position.addScaledVector(dir,speed*dt);player.root.rotation.y=Math.atan2(dir.x,dir.z);playAnimation(fast?'run':'walk')}else playAnimation('idle');
+ if(moving){player.root.position.addScaledVector(dir,speed*dt);player.root.rotation.y=Math.atan2(dir.x,dir.z);if(playerState!=='manual')playAnimation(fast?'run':'walk')}else if(playerState!=='manual')playAnimation('idle');
  velocityY-=19*dt;player.root.position.y+=velocityY*dt;if(player.root.position.y<=0){player.root.position.y=0;velocityY=0;onGround=true}
- if(player.root.position.y>.05)playAnimation('jump');
+ if(player.root.position.y>.05&&playerState!=='manual')playAnimation('jump');
  const target=player.root.position.clone().add(new THREE.Vector3(0,1.35,0));const offset=new THREE.Vector3(Math.sin(yaw)*10,3.8+pitch*3,Math.cos(yaw)*10);camera.position.lerp(target.clone().add(offset),.12);camera.lookAt(target);
  }
  renderer.render(scene,camera);
@@ -176,6 +191,7 @@ function animate(){
 }
 window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&onGround){velocityY=8.4;onGround=false;playAnimation('jump')}});
 window.addEventListener('keyup',e=>keys[e.code]=false);
+$('clip-play').onclick=()=>{playerState='manual';playSelectedClip()};$('clip-stop').onclick=()=>{if(activeAction){activeAction.paused=true;toast('Animation paused')}};$('clip-select').onchange=()=>{if(playerState==='manual')playSelectedClip()};$('clip-speed').onchange=()=>{if(activeAction)activeAction.timeScale=Number($('clip-speed').value)};
 $('reset').onclick=resetWorld;$('clear-props').onclick=()=>{spawned.forEach(a=>{scene.remove(a.root);const i=mixers.indexOf(a.mixer);if(i>=0)mixers.splice(i,1)});spawned=[];toast('Spawned props cleared')};
 $('sky').onchange=e=>loadSky(e.target.value);
 $('jump').onpointerdown=e=>{e.preventDefault();if(onGround){velocityY=8.4;onGround=false;playAnimation('jump')}};
