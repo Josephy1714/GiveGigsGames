@@ -83,7 +83,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     media.forEach(x=>x.checked=x.value==="");
     if(name==="characters"){const option=[...category.options].find(x=>x.value==="characters");if(option)category.value="characters";else{const search=byId("search");search.value="character";}}
     if(name==="environments"){const option=[...category.options].find(x=>x.value==="environments");if(option)category.value="environments";}
-    if(name==="props"){const option=[...category.options].find(x=>x.value==="props");if(option)category.value="props";}
+    if(name==="props"){const option=[...category.options].find(x=>x.value==="props");if(option)category.value="props";}if(["vehicles","buildings","roads","zombies","audio","animation"].includes(name)){const option=[...category.options].find(x=>x.value===name);if(option)category.value=name;else if(name==="audio")media.forEach(x=>x.checked=x.value==="audio");}
     byId("search").dispatchEvent(new Event("input",{bubbles:true}));
   }));
 });
@@ -101,7 +101,13 @@ window.openDetails=async function(asset){
     if(!response.ok)throw new Error(detail.error||"Preview manifest unavailable");
     const preview=byId("modal-preview");
     const modelUrl=detail.previewModelUrl;
-    if(modelUrl){
+    const audioUrl=detail.mediaType==="audio"?(detail.fileRecords||[]).find(f=>/^https:\/\//i.test(f.url||""))?.url:null;
+    if(audioUrl){
+      const safeAudio=audioUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;");
+      preview.innerHTML='<div style="display:grid;place-items:center;min-height:190px;padding:28px;background:#24231f;color:#f2efe8"><div style="width:min(100%,520px)"><div style="font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#d6a43b;margin-bottom:14px">Audio preview</div><audio controls preload="metadata" style="width:100%" src="'+safeAudio+'"></audio></div></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
+      byId("modal-close").onclick=closePreview;
+      if(description)description.textContent="Listen to the provider-hosted sound preview. Use the source and licence details before integrating it.";
+    }else if(modelUrl){
       const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
       preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+modelUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
       byId("modal-close").onclick=closePreview;
@@ -115,6 +121,23 @@ window.openDetails=async function(asset){
     const credit=byId("modal-credit");
     if(credit&&detail.source?.url)credit.innerHTML='SOURCE · <a href="'+detail.source.url+'" target="_blank" rel="noopener">Poly Haven original asset</a><br>Licence: <a href="'+(detail.license?.url||"#")+'" target="_blank" rel="noopener">'+(detail.license?.name||"Licence details")+'</a>';
     const files=byId("modal-files");
-    if(files)files.innerHTML='<p class="filter-hint">Agent retrieval: use the GiveGigs MCP tool <strong>fetch_asset_to_workspace</strong> to fetch this asset and its dependencies directly into your active project workspace. Original provider files are not mirrored by this website.</p>';
+    const fmtBytes=value=>value===null||value===undefined||!Number.isFinite(Number(value))?"Size unverified":Number(value)===0?"0 B":Number(value)<1024?Number(value)+" B":Number(value)<1048576?(Number(value)/1024).toFixed(Number(value)<10240?1:0)+" KB":(Number(value)/1048576).toFixed(2)+" MB";
+    const records=Array.isArray(detail.fileRecords)?detail.fileRecords:[];
+    const known=records.length>0&&records.every(f=>f.sizeBytes!==null&&f.sizeBytes!==undefined&&Number.isFinite(Number(f.sizeBytes)));
+    const total=detail.delivery?.totalSizeBytes;
+    const meta=byId("modal-meta");
+    if(meta){
+      const existing=meta.innerHTML;
+      meta.innerHTML=existing+'<div class="meta-card"><small>PACKAGE SIZE</small><strong>'+(detail.delivery?.sizeStatus==="not_published_by_source"?"Not published by source":fmtBytes(total))+'</strong></div><div class="meta-card"><small>'+(detail.delivery?.itemCount?"PACK CONTENTS":"PROVIDER FILES")+'</small><strong>'+(detail.delivery?.itemCount?detail.delivery.itemCount+" items":records.length+(records.length===1?' file':' files'))+'</strong></div>';
+    }
+    if(files){
+      files.innerHTML=records.length?records.map(f=>{
+        const label=String(f.path||"Provider file").split("/").filter(Boolean).slice(-2).join("/");
+        const href=String(f.url||"");
+        const safeHref=/^https:\/\//i.test(href)?href:"";
+        return '<div class="file-row"><div><span class="file-name">'+label.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))+'</span><span class="file-size">'+fmtBytes(f.sizeBytes)+' · '+(f.role==="dependency"?"dependency":"provider file")+(f.md5?' · MD5 '+f.md5:'')+'</span></div>'+(safeHref?'<a href="'+safeHref+'" target="_blank" rel="noopener">Source file ↗</a>':'')+'</div>';
+      }).join(""):(detail.delivery?.itemCount?'<p class="filter-hint">'+detail.delivery.itemCount+' items are listed in this external pack. '+(total!==null&&total!==undefined?'The total package size is indexed from the pack manifest; individual files are also searchable separately where available.':'The provider has not published a reliable package size, so it is marked unverified rather than 0 KB.')+' <a href="'+String(detail.source?.url||detail.downloadUrl||"#")+'" target="_blank" rel="noopener">Open original source ↗</a></p>':'<p class="filter-hint">The provider did not return individual file sizes for this item. Size is unverified, not 0 KB. Open the source page to inspect available formats and downloads.</p>');
+      files.insertAdjacentHTML("beforeend",'<p class="filter-hint">'+(known?'All '+records.length+' listed files have provider-reported byte sizes.':'Some file sizes or variants are unavailable from the provider. Unknown values are not counted as zero.')+' GiveGigs agent retrieval remains available through the connected MCP tools.</p>');
+    }
   }catch(error){if(description)description.textContent="Live preview details unavailable: "+error.message}
 };
