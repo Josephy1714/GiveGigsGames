@@ -1,6 +1,13 @@
 name: Asset Hub Collection
 
 on:
+  push:
+    branches:
+      - feature/givegigs-asset-hub-foundation
+    paths:
+      - '.github/workflows/asset-hub-collect.yml'
+      - 'asset-hub/scripts/**'
+      - 'asset-hub/sources/source-registry.json'
   workflow_dispatch:
     inputs:
       apply:
