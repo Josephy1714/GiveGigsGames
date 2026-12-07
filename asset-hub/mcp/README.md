@@ -1,6 +1,6 @@
 # GiveGigs Asset Hub — MCP integration
 
-The Asset Hub exposes its curated catalogue to compatible coding agents through a local, read-only Model Context Protocol (MCP) server. It is an agent-assisted discovery, selection and approval layer—not an asset-export product or game engine.
+The Asset Hub exposes its live catalogue to compatible coding agents through a local Model Context Protocol (MCP) server. Agents can search, inspect rights and technical manifests, create approval sessions, and (for explicitly cleared provider assets) fetch files directly into their active working fork. It is an agent-assisted development layer—not an asset-export product or game engine.
 
 ## Available tools
 
@@ -93,7 +93,7 @@ The workflow is not an asset-export flow. The developer is asking an agent to bu
 
 ## Security and permissions
 
-- The MCP server is read-only. It does not write into the developer's game, create Git commits, push to GitHub, or create approval sessions.
+- The catalogue and metadata tools are read-only. The two explicitly named workspace-fetch tools write permitted asset files only inside the configured agent workspace; they do not edit source code, create Git commits or push to GitHub.
 - The coding agent uses its own existing workspace and Git permissions when authorised to integrate assets. Review proposed changes before committing.
 - Only assets with verified redistribution permission should appear as hosted downloads. Unclear licences are excluded or remain discovery-only.
 - Hosted file paths are relative to the Asset Hub checkout. The agent must have access to that checkout to copy hosted files locally.
