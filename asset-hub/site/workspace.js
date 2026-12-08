@@ -88,19 +88,20 @@ document.addEventListener("DOMContentLoaded",()=>{
   }));
 });
 
-const catalogApi=window.GIVEGIGS_ASSET_HUB_CATALOG_API_URL||"";
+const agentApi=window.GIVEGIGS_ASSET_HUB_AGENT_API_URL||"";
 const originalLiveOpen=window.openDetails;
 window.openDetails=async function(asset){
   originalLiveOpen(asset);
-  if(!asset||!asset.id||!catalogApi)return;
+  if(!asset||!asset.id||!agentApi)return;
   const description=byId("modal-description");
   if(description)description.textContent="Loading provider manifest and interactive preview…";
   try{
-    const response=await fetch(catalogApi+"?id="+encodeURIComponent(asset.id));
-    const detail=await response.json();
-    if(!response.ok)throw new Error(detail.error||"Preview manifest unavailable");
+    const response=await fetch(agentApi+"?action=resolve&id="+encodeURIComponent(asset.id));
+    const payload=await response.json();
+    if(!response.ok)throw new Error(payload.error||"Asset manifest unavailable");
+    const detail=payload.asset||{};
     const preview=byId("modal-preview");
-    const modelUrl=detail.previewModelUrl;
+    const modelUrl=detail.previewModelUrl||detail.files?.find(file=>/\\.glb(?:$|\\?)/i.test(file.path||file.url||""))?.url;
     if(modelUrl){
       const oldTools=byId("viewer-tools");if(oldTools)oldTools.remove();
       preview.innerHTML='<div class="model-stage"><model-viewer id="asset-live-viewer" src="'+modelUrl.replace(/&/g,"&amp;").replace(/"/g,"&quot;")+'" camera-controls auto-rotate shadow-intensity="1" exposure="1" environment-image="neutral" alt="'+String(asset.name).replace(/[&<>"']/g,"")+' interactive 3D preview"></model-viewer></div><button class="modal-close" id="modal-close" aria-label="Close">×</button>';
@@ -113,8 +114,13 @@ window.openDetails=async function(asset){
       description.textContent=detail.mediaType==="hdri"?"Environment HDRI · inspect the source thumbnail and retrieve the original HDR/EXR files from Poly Haven.":"Provider preview loaded. This asset does not expose a browser-compatible 3D preview file.";
     }
     const credit=byId("modal-credit");
-    if(credit&&detail.source?.url)credit.innerHTML='SOURCE · <a href="'+detail.source.url+'" target="_blank" rel="noopener">Poly Haven original asset</a><br>Licence: <a href="'+(detail.license?.url||"#")+'" target="_blank" rel="noopener">'+(detail.license?.name||"Licence details")+'</a>';
+    if(credit)credit.innerHTML='SOURCE · <a href="'+String(detail.sourceUrl||"#").replace(/"/g,"&quot;")+'" target="_blank" rel="noopener">'+String(detail.provider||"Original provider").replace(/[&<>"]/g,"")+'</a><br>Licence: <a href="'+String(detail.license?.url||"#").replace(/"/g,"&quot;")+'" target="_blank" rel="noopener">'+String(detail.license?.name||"Licence details").replace(/[&<>"]/g,"") +'</a><br>Redistribution: '+String(detail.license?.redistribution||"unknown").replace(/[&<>"]/g,"")+'<br>Compatibility: '+String(detail.technical?.compatibilityStatus||"not tested").replace(/[&<>"]/g,"");
     const files=byId("modal-files");
-    if(files)files.innerHTML='<p class="filter-hint">Agent retrieval: use the GiveGigs MCP tool <strong>fetch_asset_to_workspace</strong> to fetch this asset and its dependencies directly into your active project workspace. Original provider files are not mirrored by this website.</p>';
+    if(files){
+      const rows=Array.isArray(detail.files)?detail.files:[];
+      files.innerHTML=rows.length?rows.map((file,index)=>'<div class="file-row"><div><span class="file-name">'+String(file.path||'Asset file').replace(/[&<>"]/g,'')+'</span><span class="file-size">'+String(file.format||'file').toUpperCase()+' · '+(file.sizeBytes?Math.round(file.sizeBytes/1024)+' KB':'size unverified')+'</span></div><a class="btn btn-ghost" href="'+String(file.url||'#').replace(/"/g,'&quot;')+'" target="_blank" rel="noopener" download>Open file ↗</a></div>').join(''):'<p class="filter-hint">No direct file is exposed for this record. Use the official source page below; this record is not a verified direct download.</p>';
+      const source=detail.sourceUrl||detail.integration?.instruction||'#';
+      files.insertAdjacentHTML('beforeend','<p class="filter-hint">Agent status: '+String(detail.deliveryStatus||'unknown').replace(/[&<>"]/g,'')+'. '+String(detail.integration?.instruction||'Validate the file and licence before importing.').replace(/[&<>"]/g,'')+'</p><a class="btn btn-primary" href="'+String(source).replace(/"/g,'&quot;')+'" target="_blank" rel="noopener">Open official source ↗</a>');
+    }
   }catch(error){if(description)description.textContent="Live preview details unavailable: "+error.message}
 };
