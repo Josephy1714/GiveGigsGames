@@ -5,6 +5,7 @@
       "slug": "santa-race-war",
       "updatedAt": "2026-12-06T20:45:00.000Z",
       "title": "Santa Race War",
+      "capsule": "images/capsules/santa-race-war.webp",
       "description": "Pilot armored, rocket-boosted North Pole sleigh-racers across a persistent 3D Christmas island—solo or in native 2-player split-screen versus (P1 WASD vs P2 Arrows)! Choose from 24 drivers (including all 8 Santa Survivors characters), drift 3-tier Mini-Turbos, and unleash 12 holiday warfare items powered by Babylon.js 9 and Havok WASM.",
       "genre": "Racing",
       "tags": [
