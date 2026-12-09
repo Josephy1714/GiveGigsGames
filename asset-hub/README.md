@@ -234,3 +234,7 @@ textures and are awaiting human approval: `kaykit-adventurers-barbarian`,
 `kaykit-adventurers-rogue`. The hooded Rogue preview is not
 checksum-pinned, and the four Skeleton models remain above the current file limit;
 none of those five candidates is eligible for publication.
+
+## AI-agent asset index and character library
+
+Start with [ASSET_INDEX.md](ASSET_INDEX.md) when a coding agent needs to reuse files from this repository. It lists the actual committed character GLBs, their manifests, and approved external character sources. The machine-readable shortlist is [catalog/character-sources.json](catalog/character-sources.json). For realistic rigged human avatars, the Microsoft Rocketbox MIT source is documented with an on-demand sparse importer at [scripts/fetch_rocketbox_avatars.py](scripts/fetch_rocketbox_avatars.py). The importer is dry-run by default and preserves the upstream MIT notice. External source candidates are not represented as hosted GiveGigs assets.
