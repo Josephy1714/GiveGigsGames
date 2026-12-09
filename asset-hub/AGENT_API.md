@@ -107,7 +107,7 @@ Content-Type: application/json
 
 - `objective_plan`: classify an objective into asset categories, search current catalogue records, and report sources due for refresh.
 - `asset_search`: run a durable, filterable catalogue search.
-- `source_discovery`: enqueue a refresh for a supported source slug: `poly-haven`, `wikimedia-commons`, `kenney-cc0-3d`, `kenney-audio`, `ambientcg`, or `quaternius-verified-packs`.
+- `source_discovery`: enqueue a refresh for a supported source slug: `poly-haven`, `wikimedia-commons`, `kenney-cc0-3d`, `kenney-audio`, `ambientcg`, or `quaternius-verified-packs`, or `open-assets-archive`.
 - `source_health`: inspect source freshness and recorded errors.
 
 The worker processes queued tasks every five minutes using the existing Supabase Cron, Vault and Edge Function infrastructure. Tasks are persisted, claimed atomically, recorded in an event history, retried with exponential backoff and recovered if a worker lease expires.
@@ -192,3 +192,8 @@ Content-Type: application/json
 ```
 
 The first acquisition adapter is deliberately restricted to single-file GLB assets with a CC0 1.0 licence, explicit redistribution approval, official Kenney licence evidence and an approved raw-file mirror URL. It checks the existing Supabase bucket quota and per-file limit, validates the GLB v2 binary header/declared length, calculates SHA-256, uploads to the configured bucket and records the storage path. It does not claim that the model's geometry, materials, skeleton, animation or engine compatibility has been validated.
+
+
+### 2D character and sprite discovery
+
+The `open-assets-archive` source refreshes the public Open Assets Archive metadata catalogue. It imports only `sprite`, `sprite-sheet` and `tileset` records where both the asset record and its pack declare CC0. Records preserve kind, art-style tags, inferred camera perspective, preview URL, frame metadata and direct source file URL. The archive currently describes its 2D support as early-stage, so imported counts and perspective/animation fields are evidence-based and may be incomplete. External files remain external until a compatible acquisition adapter validates and hosts them.
