@@ -2,11 +2,13 @@ import { MODE_IDS, createModeContext } from '../contracts.js';
 import { EVENT_TYPES } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { ARENA_DEFS } from '../data/tracks.js';
+import { clampPointToArena, querySurfaceHeight } from '../combat/hazards.js';
 import { getVehState } from './race-mode.js';
 
 export const BATTLE_DURATION_SEC = 120;
 export const ORNAMENT_WAR_STARTING_ORNAMENTS = 3;
 export const ORNAMENT_WAR_HEAVY_RAM_MPS = 22;
+export const COLLISION_HEAVY_RAM_MPS = 18;
 export const PRESENT_RUSH_DROP_RATIO = 0.4;
 export const STAR_CROWN_TARGET_POINTS = 45;
 export const STAR_CROWN_SPEED_MULT = 0.94; // -6% top speed
@@ -19,18 +21,27 @@ function getDisplayName(s) {
   return s?.driverName || s?.name || s?.id || 'Brawler';
 }
 
-function isHeavyRamHit(source) {
-  if (!source) return false;
+function isGentleBumpHit(source) {
+  return source === 'bump' || source?.type === 'bump';
+}
+
+function isHeavyRamHit(source, speedThreshold = ORNAMENT_WAR_HEAVY_RAM_MPS) {
+  if (!source || isGentleBumpHit(source)) return false;
   if (source === 'ram' || source?.type === 'ram') {
-    const speed = source?.relSpeed ?? source?.closingSpeed ?? source?.speed ?? 0;
-    return speed > ORNAMENT_WAR_HEAVY_RAM_MPS || (source?.isHeavyRam === true && speed === 0);
+    const hasSpeed = source?.relSpeed !== undefined || source?.closingSpeed !== undefined || source?.speed !== undefined;
+    if (hasSpeed) {
+      const speed = source?.relSpeed ?? source?.closingSpeed ?? source?.speed ?? 0;
+      if (speed > speedThreshold) return true;
+      return speedThreshold <= COLLISION_HEAVY_RAM_MPS && source?.isHeavyRam === true && speed === 0;
+    }
+    return true;
   }
-  return false;
+  return Boolean(source?.isHeavyRam === true && !source?.weapon);
 }
 
 function isWeaponHit(source) {
   if (!source) return true;
-  if (source === 'ram' || source?.type === 'ram') return false;
+  if (isGentleBumpHit(source) || source === 'ram' || source?.type === 'ram') return false;
   return true;
 }
 
@@ -64,7 +75,10 @@ function updateRanks(entries, scoreFn) {
   });
 }
 
-function stepBouncingPickups(pickups, dt, vehicles, onCollect, arenaRadius = 76) {
+function stepBouncingPickups(pickups, dt, vehicles, onCollect, arenaOrRadius = 74) {
+  const arena = typeof arenaOrRadius === 'object' && arenaOrRadius !== null ? arenaOrRadius : null;
+  const fallbackRadius = typeof arenaOrRadius === 'number' ? arenaOrRadius : (arena?.radius ?? 74);
+
   for (let i = pickups.length - 1; i >= 0; i--) {
     const p = pickups[i];
     p.pickupCooldown = Math.max(0, (p.pickupCooldown || 0) - dt);
@@ -74,26 +88,27 @@ function stepBouncingPickups(pickups, dt, vehicles, onCollect, arenaRadius = 76)
       continue;
     }
 
-    p.velocity.y -= 18 * dt;
-    p.position.x += p.velocity.x * dt;
-    p.position.y += p.velocity.y * dt;
-    p.position.z += p.velocity.z * dt;
+    if (p.magnetOwnerId && p.pickupCooldown <= 0) {
+      // Preserve Sleigh Magnet pull position when actively tethered
+      p.velocity.x = 0;
+      p.velocity.y = 0;
+      p.velocity.z = 0;
+    } else {
+      p.velocity.y -= 18 * dt;
+      p.position.x += p.velocity.x * dt;
+      p.position.y += p.velocity.y * dt;
+      p.position.z += p.velocity.z * dt;
+    }
 
-    if (p.position.y < 0.7) {
-      p.position.y = 0.7;
+    const floorY = querySurfaceHeight(p.position, null, arena) + 0.7;
+    if (p.position.y < floorY) {
+      p.position.y = floorY;
       p.velocity.y = Math.abs(p.velocity.y) * 0.52;
       p.velocity.x *= 0.84;
       p.velocity.z *= 0.84;
     }
 
-    const r = Math.hypot(p.position.x, p.position.z);
-    if (r > arenaRadius) {
-      const scale = arenaRadius / r;
-      p.position.x *= scale;
-      p.position.z *= scale;
-      p.velocity.x *= -0.5;
-      p.velocity.z *= -0.5;
-    }
+    clampPointToArena(p.position, p.velocity, arena, fallbackRadius, 0.7, 0.5);
 
     if (p.pickupCooldown <= 0) {
       for (const car of vehicles) {
@@ -134,6 +149,7 @@ export function createOrnamentWarMode() {
       this.ctx = createModeContext({ modeId: this.id, ...ctx });
       this.elapsed = 0;
       this.timeRemaining = ctx.duration ?? BATTLE_DURATION_SEC;
+      this.ctx.timeRemaining = this.timeRemaining;
       this.finished = false;
       this.droppedOrnaments = [];
       this.eliminationOrder = [];
@@ -159,6 +175,7 @@ export function createOrnamentWarMode() {
       this.elapsed += stepDt;
       this.ctx.elapsed = this.elapsed;
       this.timeRemaining = Math.max(0, this.timeRemaining - stepDt);
+      this.ctx.timeRemaining = this.timeRemaining;
 
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
@@ -170,7 +187,8 @@ export function createOrnamentWarMode() {
         this.droppedOrnaments,
         stepDt,
         this.ctx.vehicles || [],
-        (car, pickup) => this.onPickup(car, pickup)
+        (car, pickup) => this.onPickup(car, pickup),
+        this.ctx.arena || 74
       );
 
       this._updateRankings();
@@ -182,21 +200,37 @@ export function createOrnamentWarMode() {
       const v = getVehState(victim);
       if (!v || v.eliminated || this.finished) return { hit: false };
 
-      if (v.shieldTimer > 0) {
+      if (!source?.bypassShield && v.shieldTimer > 0) {
         v.shieldTimer = 0;
         return { hit: false, absorbed: true };
       }
-      if (v.invulnTimer > 0) {
+      if (!source?.instantKO && !source?.bypassShield && v.invulnTimer > 0) {
         return { hit: false, invulnerable: true };
       }
 
-      const ramHit = isHeavyRamHit(source);
+      const ramHit = isHeavyRamHit(source, ORNAMENT_WAR_HEAVY_RAM_MPS);
       const weaponHit = isWeaponHit(source);
       if (!ramHit && !weaponHit) {
         return { hit: false, reason: 'below-heavy-ram-threshold' };
       }
 
-      if (v.ornaments > 0) {
+      if (source?.instantKO) {
+        v.ornaments = 0;
+        v.score = 0;
+        if (a && a.id !== v.id) {
+          a.hits = (a.hits || 0) + 1;
+          a.kos = (a.kos || 0) + 1;
+        }
+        v.eliminated = true;
+        this.eliminationOrder.push(v.id);
+        this.ctx?.events?.emit?.(EVENT_TYPES.KO, {
+          modeId: this.id,
+          attackerId: a?.id || null,
+          attackerIsPlayer: Boolean(a?.isPlayer),
+          victimId: v.id,
+          victimName: getDisplayName(v),
+        });
+      } else if (v.ornaments > 0) {
         v.ornaments -= 1;
         v.score = v.ornaments;
         v.invulnTimer = 1.0;
@@ -236,6 +270,17 @@ export function createOrnamentWarMode() {
             victimName: getDisplayName(v),
           });
         }
+      }
+
+      if (!source?.fromEvent) {
+        this.ctx?.events?.emit?.(EVENT_TYPES.VEHICLE_HIT, {
+          attackerId: a?.id || null,
+          victimId: v.id,
+          source,
+          fromMode: true,
+          stolen: ramHit,
+          victimOrnaments: v.ornaments,
+        });
       }
 
       this._updateRankings();
@@ -345,10 +390,12 @@ export function createPresentRushMode() {
       this.ctx = createModeContext({ modeId: this.id, ...ctx });
       this.elapsed = 0;
       this.timeRemaining = ctx.duration ?? BATTLE_DURATION_SEC;
+      this.ctx.timeRemaining = this.timeRemaining;
       this.finished = false;
       this.droppedPresents = [];
+      this.externalArenaPresents = Boolean(ctx.externalArenaPresents);
 
-      const arenaDef = ARENA_DEFS['snowglobe-colosseum'];
+      const arenaDef = ctx.arena || ARENA_DEFS['snowglobe-colosseum'];
       this.arenaPresents = (arenaDef?.giftNodes || []).map((node, idx) => ({
         id: node.id,
         type: idx % 6 === 0 ? 'golden-present' : 'present',
@@ -379,29 +426,32 @@ export function createPresentRushMode() {
       this.elapsed += stepDt;
       this.ctx.elapsed = this.elapsed;
       this.timeRemaining = Math.max(0, this.timeRemaining - stepDt);
+      this.ctx.timeRemaining = this.timeRemaining;
 
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
         if (s) s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
       }
 
-      for (const node of this.arenaPresents) {
-        if (!node.active) {
-          node.respawnTimer = Math.max(0, node.respawnTimer - stepDt);
-          if (node.respawnTimer <= 0) node.active = true;
-          continue;
-        }
-        for (const car of this.ctx.vehicles || []) {
-          const s = getVehState(car);
-          if (!s || s.eliminated || !s.position) continue;
-          const dx = s.position.x - node.position.x;
-          const dy = s.position.y - node.position.y;
-          const dz = s.position.z - node.position.z;
-          if (dx * dx + dy * dy + dz * dz <= 7.5) {
-            this.onPickup(car, node);
-            node.active = false;
-            node.respawnTimer = node.value >= 5 ? 14 : 7;
-            break;
+      if (!this.externalArenaPresents) {
+        for (const node of this.arenaPresents) {
+          if (!node.active) {
+            node.respawnTimer = Math.max(0, node.respawnTimer - stepDt);
+            if (node.respawnTimer <= 0) node.active = true;
+            continue;
+          }
+          for (const car of this.ctx.vehicles || []) {
+            const s = getVehState(car);
+            if (!s || s.eliminated || !s.position) continue;
+            const dx = s.position.x - node.position.x;
+            const dy = s.position.y - node.position.y;
+            const dz = s.position.z - node.position.z;
+            if (dx * dx + dy * dy + dz * dz <= 7.5) {
+              this.onPickup(car, node);
+              node.active = false;
+              node.respawnTimer = node.value >= 5 ? 14 : 7;
+              break;
+            }
           }
         }
       }
@@ -410,7 +460,8 @@ export function createPresentRushMode() {
         this.droppedPresents,
         stepDt,
         this.ctx.vehicles || [],
-        (car, pickup) => this.onPickup(car, pickup)
+        (car, pickup) => this.onPickup(car, pickup),
+        this.ctx.arena || 74
       );
 
       this._updateRankings();
@@ -443,11 +494,18 @@ export function createPresentRushMode() {
       const a = getVehState(attacker);
       const v = getVehState(victim);
       if (!v || v.eliminated || this.finished) return { hit: false };
-      if (v.shieldTimer > 0) {
+      if (!source?.bypassShield && v.shieldTimer > 0) {
         v.shieldTimer = 0;
         return { hit: false, absorbed: true };
       }
-      if (v.invulnTimer > 0) return { hit: false, invulnerable: true };
+      if (!source?.instantKO && !source?.bypassShield && v.invulnTimer > 0) {
+        return { hit: false, invulnerable: true };
+      }
+      const ramHit = isHeavyRamHit(source, COLLISION_HEAVY_RAM_MPS);
+      const weaponHit = isWeaponHit(source);
+      if (!ramHit && !weaponHit) {
+        return { hit: false, reason: 'gentle-bump' };
+      }
 
       v.invulnTimer = 0.9;
       if (a && a.id !== v.id) {
@@ -687,25 +745,25 @@ export function createStarCrownMode() {
           this.crown.holderId = null;
         }
       } else {
-        // Loose crown physics in arena
-        this.crown.velocity.y -= 18 * stepDt;
-        this.crown.position.x += this.crown.velocity.x * stepDt;
-        this.crown.position.y += this.crown.velocity.y * stepDt;
-        this.crown.position.z += this.crown.velocity.z * stepDt;
-        if (this.crown.position.y < 1.2) {
-          this.crown.position.y = 1.2;
+        // Loose crown physics in arena (yield vertical gravity while Sleigh Magnet tethers it)
+        if (!this.crown.magnetOwnerId) {
+          this.crown.velocity.y -= 18 * stepDt;
+          this.crown.position.x += this.crown.velocity.x * stepDt;
+          this.crown.position.y += this.crown.velocity.y * stepDt;
+          this.crown.position.z += this.crown.velocity.z * stepDt;
+        } else {
+          this.crown.velocity.x = 0;
+          this.crown.velocity.y = 0;
+          this.crown.velocity.z = 0;
+        }
+        const crownFloorY = querySurfaceHeight(this.crown.position, null, this.ctx?.arena) + 1.2;
+        if (this.crown.position.y < crownFloorY) {
+          this.crown.position.y = crownFloorY;
           this.crown.velocity.y = Math.abs(this.crown.velocity.y) * 0.45;
           this.crown.velocity.x *= 0.85;
           this.crown.velocity.z *= 0.85;
         }
-        const r = Math.hypot(this.crown.position.x, this.crown.position.z);
-        if (r > 74) {
-          const scale = 74 / r;
-          this.crown.position.x *= scale;
-          this.crown.position.z *= scale;
-          this.crown.velocity.x *= -0.5;
-          this.crown.velocity.z *= -0.5;
-        }
+        clampPointToArena(this.crown.position, this.crown.velocity, this.ctx?.arena, 74, 0.7, 0.5);
 
         if (this.crown.pickupCooldown <= 0) {
           for (const car of this.ctx.vehicles || []) {
@@ -722,6 +780,7 @@ export function createStarCrownMode() {
         }
       }
 
+      this.ctx.crownPos = this.crown.position;
       this._updateRankings();
     },
 
@@ -736,6 +795,7 @@ export function createStarCrownMode() {
       } else if (type === 'item' && item?.itemId) {
         s.heldItem = item.itemId;
       }
+      this.ctx.crownPos = this.crown.position;
       this._updateRankings();
     },
 
@@ -743,11 +803,18 @@ export function createStarCrownMode() {
       const a = getVehState(attacker);
       const v = getVehState(victim);
       if (!v || v.eliminated || this.finished) return { hit: false };
-      if (v.shieldTimer > 0) {
+      if (!source?.bypassShield && v.shieldTimer > 0) {
         v.shieldTimer = 0;
         return { hit: false, absorbed: true };
       }
-      if (v.invulnTimer > 0) return { hit: false, invulnerable: true };
+      if (!source?.instantKO && !source?.bypassShield && v.invulnTimer > 0) {
+        return { hit: false, invulnerable: true };
+      }
+      const ramHit = isHeavyRamHit(source, COLLISION_HEAVY_RAM_MPS);
+      const weaponHit = isWeaponHit(source);
+      if (!ramHit && !weaponHit) {
+        return { hit: false, reason: 'gentle-bump' };
+      }
 
       v.invulnTimer = 0.8;
       if (a && a.id !== v.id) {
@@ -875,6 +942,12 @@ export function createBlizzardDerbyMode() {
       const stepDt = Math.max(0, dt || 0);
       this.elapsed += stepDt;
       this.ctx.elapsed = this.elapsed;
+      this.ctx.stormRadius = this.stormRadius;
+
+      for (const car of this.ctx.vehicles || []) {
+        const s = getVehState(car);
+        if (s) s.invulnTimer = Math.max(0, (s.invulnTimer || 0) - stepDt);
+      }
 
       this.stormShrinkTimer += stepDt;
       if (BLIZZARD_SHRINK_INTERVAL_SEC - this.stormShrinkTimer <= 4.0 && this._lastShrinkWarnPhase !== this.stormPhase && this.stormRadius > BLIZZARD_MIN_RADIUS) {
@@ -937,18 +1010,39 @@ export function createBlizzardDerbyMode() {
       const a = getVehState(attacker);
       const v = getVehState(victim);
       if (!v || v.eliminated || this.finished) return { hit: false };
-      if (v.shieldTimer > 0) {
+      if (!source?.bypassShield && v.shieldTimer > 0) {
         v.shieldTimer = 0;
         return { hit: false, absorbed: true };
+      }
+      if (!source?.instantKO && !source?.bypassShield && v.invulnTimer > 0) {
+        return { hit: false, invulnerable: true };
+      }
+      const ramHit = isHeavyRamHit(source, COLLISION_HEAVY_RAM_MPS);
+      const weaponHit = isWeaponHit(source);
+      if (!ramHit && !weaponHit) {
+        return { hit: false, reason: 'gentle-bump' };
       }
       if (a && a.id !== v.id) {
         a.hits = (a.hits || 0) + 1;
       }
-      const dmg = isHeavyRamHit(source) ? 24 : 16;
+      const rawDmg = source?.instantKO ? (v.health ?? 100) : (ramHit ? 24 : 16);
+      const armorMitigation = source?.instantKO ? 1 : Math.sqrt(clamp(v.armorRating || 1.0, 0.75, 2.2));
+      const dmg = source?.instantKO ? rawDmg : Math.max(8, Math.round(rawDmg / armorMitigation));
       v.health = Math.max(0, (v.health ?? 100) - dmg);
       v.score = Math.ceil(v.health);
+      v.invulnTimer = Math.max(v.invulnTimer || 0, 0.35);
       if (v.health <= 0) {
         this._eliminateCar(v, a, source?.type || 'combat');
+      }
+      if (!source?.fromEvent) {
+        this.ctx?.events?.emit?.(EVENT_TYPES.VEHICLE_HIT, {
+          attackerId: a?.id || null,
+          victimId: v.id,
+          source,
+          fromMode: true,
+          damage: dmg,
+          victimHealth: v.health,
+        });
       }
       this._updateRankings();
       this._checkWinCondition();

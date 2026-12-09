@@ -476,15 +476,16 @@ a:focus-visible {
   color: var(--muted);
 }
 
-/* Match Options */
+/* Match Options (5 configuration controls) */
 .config-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
 
 .field-group {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1984,6 +1985,12 @@ body.reduced-motion .speedlines-overlay {
   .hud-bottom-right {
     right: max(194px, calc(env(safe-area-inset-right) + 186px));
     bottom: max(14px, env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 1120px) {
+  .config-row {
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   }
 }
 

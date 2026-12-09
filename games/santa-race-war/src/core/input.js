@@ -56,6 +56,8 @@ export class InputManager {
       item: false,
     };
     this._touchPointers = new Map();
+    this._touchForced = null;
+    this._touchDetected = false;
     this._gyroSteerVal = 0;
 
     this._prevItemDown = [false, false];
@@ -173,14 +175,18 @@ export class InputManager {
       });
     }
 
-    // Show touch controls automatically on touch devices
-    const touchControls = document.getElementById('touch-controls');
-    if (touchControls) {
-      const isCoarse =
-        window.matchMedia?.('(pointer: coarse)')?.matches ||
-        ('ontouchstart' in window && window.innerWidth <= 1024);
-      if (isCoarse) touchControls.hidden = false;
-    }
+    // Detect touch/hybrid device capability dynamically without prematurely showing overlays on menu
+    const markTouchUsed = (e) => {
+      if (!e || e.pointerType === 'touch' || e.type === 'touchstart') {
+        this._touchDetected = true;
+      }
+    };
+    window.addEventListener('pointerdown', markTouchUsed, { passive: true });
+    window.addEventListener('touchstart', markTouchUsed, { passive: true });
+    this._cleanups.push(() => {
+      window.removeEventListener('pointerdown', markTouchUsed);
+      window.removeEventListener('touchstart', markTouchUsed);
+    });
 
     // Gyro orientation listener
     const onDeviceOrientation = (e) => {
@@ -215,6 +221,24 @@ export class InputManager {
   setKey(code, pressed) {
     if (pressed) this._keys.add(code);
     else this._keys.delete(code);
+  }
+
+  setTouchVisible(visible) {
+    this._touchForced = visible === null ? null : Boolean(visible);
+  }
+
+  shouldShowTouchControls() {
+    if (this._touchForced !== null) return this._touchForced;
+    if (this._touchDetected) return true;
+    if (typeof window === 'undefined') return false;
+    const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+    if (coarse) return true;
+    const anyCoarse = window.matchMedia?.('(any-pointer: coarse)')?.matches;
+    const hasTouch =
+      typeof navigator !== 'undefined' &&
+      (navigator.maxTouchPoints || 0) > 0 &&
+      ('ontouchstart' in window || anyCoarse);
+    return Boolean(hasTouch && (window.innerWidth <= 1280 || anyCoarse));
   }
 
   /**
@@ -436,6 +460,8 @@ export function createInputManager(options = {}) {
     consumePauseToggle: () => manager.consumePauseToggle(),
     setKey: (code, pressed) => manager.setKey(code, pressed),
     setTouch: (action, pressed) => manager.setTouch(action, pressed),
+    setTouchVisible: (visible) => manager.setTouchVisible(visible),
+    shouldShowTouchControls: () => manager.shouldShowTouchControls(),
     clear: () => manager.clear(),
     destroy: () => manager.destroy(),
   };

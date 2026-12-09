@@ -1,6 +1,8 @@
 import {
   DRIFT_TIERS,
+  FACTION_IDS,
   FIXED_DT,
+  ROLE_IDS,
   SURFACE_IDS,
   createVehicleState,
 } from '../contracts.js';
@@ -407,30 +409,52 @@ export class VehicleController {
     this.id = options.id ?? `vehicle-${Math.random().toString(36).slice(2, 8)}`;
     this.isPlayer = Boolean(options.isPlayer);
     this.events = options.eventBus ?? options.events ?? null;
+    const rawDriverStats = options.driverStats ?? {};
     this.driverStats = {
       topSpeedMult: 1.0,
       accelMult: 1.0,
       gripMult: 1.0,
       driftChargeMult: 1.0,
       boostMult: 1.0,
-      ramPower: 1.0,
+      slipstreamMult: 1.0,
+      launchAccelMult: 1.0,
+      nitroDurationMult: 1.0,
+      heavyRamKnockbackMult: 1.0,
+      massMult: 1.0,
       knockbackResist: 1.0,
-      ...(options.driverStats ?? {}),
+      ...rawDriverStats,
     };
 
-    this.mass = options.mass ?? options.driverStats?.mass ?? 650;
-    this.baseTopSpeed = (options.baseTopSpeed ?? 44) * this.driverStats.topSpeedMult;
-    this.baseEngineForce = (options.baseEngineForce ?? 12200) * this.driverStats.accelMult;
+    const rawMass = options.mass ?? rawDriverStats.mass ?? 650;
+    this.mass = rawMass * (this.driverStats.massMult ?? 1.0);
+    this.baseTopSpeed = (options.baseTopSpeed ?? 44) * (this.driverStats.topSpeedMult ?? 1.0);
+    this.baseEngineForce = (options.baseEngineForce ?? 12200) * (this.driverStats.accelMult ?? 1.0);
+    this.gripMult = (options.gripMult ?? 1.0) * (this.driverStats.gripMult ?? 1.0);
+    this.nitroCapacity = Math.max(40, options.nitroCapacity ?? 100);
+    this.nitroPowerMult = options.nitroPowerMult ?? 1.0;
+    this.armorRating = Math.max(0.5, options.armorRating ?? 1.0);
+
+    const isYeti = this.driverStats.faction === FACTION_IDS.YETIS || (this.driverStats.heavyRamKnockbackMult ?? 1.0) > 1.0;
+    const isBruiser = this.driverStats.role === ROLE_IDS.BRUISER;
+    const yetiRam = this.driverStats.heavyRamKnockbackMult > 1.0 ? this.driverStats.heavyRamKnockbackMult : (isYeti ? 1.22 : 1.0);
+    const bruiserRam = isBruiser ? 1.15 : 1.0;
+    this.ramPower = rawDriverStats.ramPower ?? (yetiRam * bruiserRam);
+    this.knockbackResist =
+      (rawDriverStats.knockbackResist ?? 1.0) *
+      (1 / clamp(this.armorRating, 0.75, 2.2)) *
+      (isBruiser ? 0.85 : 1.0) *
+      (isYeti ? 0.85 : 1.0);
+
     this.brakeForce = options.brakeForce ?? 16500;
     this.aeroDragCoeff = options.aeroDragCoeff ?? 0.42;
     this.rollingDragCoeff = options.rollingDragCoeff ?? 12.0;
     this.downforceCoeff = options.downforceCoeff ?? 2.8;
 
     this.wheelRadius = options.wheelRadius ?? 0.34;
-    this.restLength = options.restLength ?? 0.62;
-    this.springStiffness = options.springStiffness ?? 29500;
-    this.damperCompression = options.damperCompression ?? 3400;
-    this.damperRebound = options.damperRebound ?? 2700;
+    this.restLength = options.restLength ?? options.suspension?.restLength ?? 0.62;
+    this.springStiffness = options.springStiffness ?? options.suspension?.stiffness ?? 29500;
+    this.damperCompression = options.damperCompression ?? options.suspension?.damping ?? 3400;
+    this.damperRebound = options.damperRebound ?? Math.round(this.damperCompression * 0.8);
     this.maxSuspensionForce = options.maxSuspensionForce ?? 22000;
     this.antiRollStiffness = options.antiRollStiffness ?? 7800;
 
@@ -457,13 +481,19 @@ export class VehicleController {
     }
 
     this.state = createVehicleState(this.id, this.isPlayer);
+    this.state.position.x = startPos.x;
+    this.state.position.y = startPos.y;
+    this.state.position.z = startPos.z;
     this.state.carId = options.carId ?? this.state.carId;
     this.state.driverId = options.driverId ?? this.state.driverId;
+    this.state.factionId = this.driverStats.faction ?? null;
+    this.state.roleId = this.driverStats.role ?? null;
     this.state.coins = options.coins ?? 0;
     this.state.nitro = options.nitro ?? 1.0;
     this.state.mass = this.mass;
-    this.state.ramPower = this.driverStats.ramPower;
-    this.state.knockbackResist = this.driverStats.knockbackResist;
+    this.state.armorRating = this.armorRating;
+    this.state.ramPower = this.ramPower;
+    this.state.knockbackResist = this.knockbackResist;
     this.state.steerAngle = 0;
     this.state.snowSpray = 0;
     this.state.airTime = 0;
@@ -520,6 +550,7 @@ export class VehicleController {
     this._vWorldPt = Vector3.Zero();
     this._vImpulse = Vector3.Zero();
     this._qRot = new Quaternion(0, 0, 0, 1);
+    this._syncOrientationState();
 
     this.aggregate = null;
     if (scene?.getPhysicsEngine?.()) {
@@ -600,6 +631,20 @@ export class VehicleController {
     const forwardSpeed = Vector3.Dot(this._vVel, this._vForward);
     const lateralSpeed = Vector3.Dot(this._vVel, this._vRight);
     const speedMps = this._vVel.length();
+
+    // Spin-out status lock: temporarily removes throttle/steering/drift/nitro authority
+    const isSpinningOut = (this.state.spinOutTimer || 0) > 0;
+    this.state.spinOutTimer = Math.max(0, (this.state.spinOutTimer || 0) - stepDt);
+    this.state.spinOutGraceTimer = Math.max(0, (this.state.spinOutGraceTimer || 0) - stepDt);
+    const activeInput = isSpinningOut
+      ? { throttle: 0, brake: 0, steer: 0, drift: false, boost: false, nitro: false, stunt: false }
+      : input;
+    if (isSpinningOut && this._driftState?.isDrifting) {
+      this._driftState.isDrifting = false;
+      this._driftState.driftDir = 0;
+      this._driftState.driftTime = 0;
+      this._driftState.driftTier = DRIFT_TIERS.NONE;
+    }
 
     // 1. 4-Wheel Raycast Suspension
     let groundedWheels = 0;
@@ -719,21 +764,26 @@ export class VehicleController {
     const prevAirTime = this.state.airTime;
     if (!grounded) {
       this.state.airTime += stepDt;
-      if (
+      if (isSpinningOut) {
+        this.state.stuntArmed = false;
+        this.state.isStunting = false;
+      } else if (
         this.state.airTime >= 0.16 &&
         !this.state.stuntArmed &&
-        (input.stunt || input.drift)
+        (activeInput.stunt || activeInput.drift)
       ) {
         this.state.stuntArmed = true;
         this.state.isStunting = true;
-        this.state.stuntCount += 1;
+        this._stuntSpinTarget = Math.PI * 2;
+        this.state.stuntSpinRad = 0;
       }
       if (this.state.isStunting) {
-        const targetSpin = Math.PI * 2 * this.state.stuntCount;
+        const targetSpin = this._stuntSpinTarget || Math.PI * 2;
         this.state.stuntSpinRad = Math.min(targetSpin, this.state.stuntSpinRad + stepDt * 13.5);
       }
     } else {
-      if (groundedWheels >= 2 && prevAirTime >= 0.22 && this.state.stuntArmed) {
+      if (!isSpinningOut && groundedWheels >= 2 && prevAirTime >= 0.22 && this.state.stuntArmed) {
+        this.state.stuntCount += 1;
         this.applyBoost(0.9, 1.24);
         this.state.stuntBoostTimer = 0.9;
         this.state.nitro = clamp(this.state.nitro + 0.15, 0, 1);
@@ -749,8 +799,8 @@ export class VehicleController {
       this.state.stuntSpinRad = damp(this.state.stuntSpinRad, 0, 10, stepDt);
     }
 
-    // 3. Hop-to-Drift with 3-tier Mini-Turbo
-    const driftNext = updateDriftState(this._driftState, input, {
+    // 3. Hop-to-Drift with 3-tier Mini-Turbo (suppressed while spinning out)
+    const driftNext = updateDriftState(this._driftState, activeInput, {
       dt: stepDt,
       speed: forwardSpeed,
       grounded,
@@ -762,7 +812,7 @@ export class VehicleController {
       this._vImpulse.set(0, this.mass * 3.6, 0);
       body.applyImpulse(this._vImpulse, this._vPos);
       // Subtle yaw/roll entry kick into the turn for tactile hop-to-drift feel
-      const hopSteer = clamp(input.steer ?? 0, -1, 1);
+      const hopSteer = clamp(activeInput.steer ?? 0, -1, 1);
       if (Math.abs(hopSteer) >= 0.12) {
         const yawKick = hopSteer * 0.45;
         const rollKick = -hopSteer * 0.35;
@@ -807,32 +857,38 @@ export class VehicleController {
       this.state.boostMult = 1.0;
     }
 
-    // 5. 3D Slipstream Cone
+    // 5. 3D Slipstream Cone (scaled by Santa slipstreamMult perk)
+    const slipMult = Math.max(0.5, this.driverStats.slipstreamMult ?? 1.0);
     const slip = computeSlipstream(
       { id: this.id, position: this._vPos, forward: this._vForward, speedMps },
       allVehicles,
       this.state.slipstreamCharge,
-      stepDt
+      stepDt,
+      {
+        speedBonus: 0.14 * slipMult,
+        buildTime: 1.4 / Math.sqrt(slipMult),
+      }
     );
     this.state.slipstreamCharge = slip.charge;
     this.state.slipstreamActive = slip.active;
 
-    const wantsNitro = Boolean(input.nitro || input.boost) && this.state.nitro > 0.02;
+    const wantsNitro = !isSpinningOut && Boolean(activeInput.nitro || activeInput.boost) && this.state.nitro > 0.02;
     this.state.nitroActive = wantsNitro;
     if (wantsNitro) {
-      this.state.nitro = clamp(this.state.nitro - stepDt * 0.36, 0, 1);
+      const nitroDurationScale = Math.max(0.5, (this.nitroCapacity / 100) * (this.driverStats.nitroDurationMult ?? 1.0));
+      this.state.nitro = clamp(this.state.nitro - (stepDt * 0.36) / nitroDurationScale, 0, 1);
     } else if (driftNext.isDrifting || slip.inCone || slip.active) {
       // Smooth Nitro tank regeneration trickle (+2.5%/s while drifting or drafting)
       this.state.nitro = clamp(this.state.nitro + stepDt * 0.025, 0, 1);
     }
 
     // 6. Gearbox, Engine Drive, Aero Drag & Downforce
-    const throttleIn = clamp(input.throttle ?? 0, -1, 1);
-    const brakeIn = clamp(input.brake ?? 0, 0, 1);
+    const throttleIn = clamp(activeInput.throttle ?? 0, -1, 1);
+    const brakeIn = clamp(activeInput.brake ?? 0, 0, 1);
     const netThrottle = brakeIn > 0.05 ? -brakeIn : throttleIn;
 
     const coinMult = computeCoinSpeedMultiplier(this.state.coins);
-    const nitroMult = wantsNitro ? 1.26 * this.driverStats.boostMult : 1.0;
+    const nitroMult = wantsNitro ? 1.26 * this.nitroPowerMult * (this.driverStats.boostMult ?? 1.0) : 1.0;
     const activeBoostMult = Math.max(this.state.boostMult, nitroMult);
     const hazardScale =
       this.state.frozenTimer > 0 ? 0.55 : this.state.empTimer > 0 ? 0.72 : 1.0;
@@ -864,6 +920,9 @@ export class VehicleController {
           const capBlend = clamp((1.03 - speedRatio) / 0.11, 0, 1);
           if (capBlend > 0) {
             const headroom = clamp(1 - Math.pow(clamp(speedRatio, 0, 1), 3), 0.10, 1.25);
+            const launchWindow = Math.max(1, this.baseTopSpeed * 0.45);
+            const launchWeight = clamp(1 - Math.abs(forwardSpeed) / launchWindow, 0, 1);
+            const launchMult = lerp(1.0, this.driverStats.launchAccelMult ?? 1.0, launchWeight);
             longForce =
               this.baseEngineForce *
               netThrottle *
@@ -872,6 +931,7 @@ export class VehicleController {
               capBlend *
               activeBoostMult *
               miniTurboPunch *
+              launchMult *
               hazardScale;
           }
           if (forwardSpeed > cappedTopSpeed * 1.03) {
@@ -919,7 +979,7 @@ export class VehicleController {
     }
 
     // 7. Speed-Sensitive Steering + Pacejka Lateral Grip + Countersteer Assist + Air Leveling
-    const steerInput = clamp(input.steer ?? 0, -1, 1);
+    const steerInput = clamp(activeInput.steer ?? 0, -1, 1);
     const steerAngle = computeSteerAngleRad(steerInput, forwardSpeed, this.baseTopSpeed);
     this.state.steerAngle = steerAngle;
     this.state.wheels[0].steerAngle = steerAngle;
@@ -962,7 +1022,8 @@ export class VehicleController {
     } else if (body && grounded) {
       const normalLoad = Math.max(this.mass * 14, totalSusForce);
       const driftGripScale = lerp(1.0, 0.66, this._driftSlipBlend);
-      const effectiveGrip = avgSurf.grip * this.driverStats.gripMult * driftGripScale;
+      const spinGripScale = isSpinningOut ? 0.32 : 1.0;
+      const effectiveGrip = avgSurf.grip * this.gripMult * driftGripScale * spinGripScale;
 
       const slipAngle = Math.atan2(lateralSpeed, Math.max(3.0, Math.abs(forwardSpeed)));
       const latForceMag = -computePacejkaLateralForce(slipAngle, normalLoad, effectiveGrip);
@@ -989,7 +1050,11 @@ export class VehicleController {
 
       // Countersteer assist when sliding outside drift (e.g. black ice or snap oversteer)
       let yawGain = 9.5 * lowSpeedGain;
-      if (!driftNext.isDrifting && Math.abs(forwardSpeed) > 6 && Math.abs(lateralSpeed) > 1.8) {
+      if (isSpinningOut) {
+        const spinSign = Math.sign(Vector3.Dot(this._vAngVel, this._vUp) || 1);
+        targetYawRate = spinSign * (this.state.spinOutTimer > 0.25 ? 5.2 : 0.8);
+        yawGain = 2.0;
+      } else if (!driftNext.isDrifting && Math.abs(forwardSpeed) > 6 && Math.abs(lateralSpeed) > 1.8) {
         if (steerInput * lateralSpeed > 0.05) {
           const slideNorm = clamp(Math.abs(lateralSpeed) / 10, 0, 1);
           yawGain *= 1 + slideNorm * 0.52;
@@ -1072,6 +1137,50 @@ export class VehicleController {
     return this.state;
   }
 
+  _syncOrientationState() {
+    if (!this.node || !this.state) return;
+    if (this.node.position) {
+      this._vPos.copyFrom(this.node.position);
+      this.state.position.x = this._vPos.x;
+      this.state.position.y = this._vPos.y;
+      this.state.position.z = this._vPos.z;
+    }
+    if (this.node.rotationQuaternion) {
+      this._qRot.copyFrom(this.node.rotationQuaternion);
+    } else {
+      Quaternion.FromEulerAnglesToRef(
+        this.node.rotation?.x ?? 0,
+        this.node.rotation?.y ?? 0,
+        this.node.rotation?.z ?? 0,
+        this._qRot
+      );
+    }
+    if (!this.state.quaternion) {
+      this.state.quaternion = { x: 0, y: 0, z: 0, w: 1 };
+    }
+    this.state.quaternion.x = this._qRot.x;
+    this.state.quaternion.y = this._qRot.y;
+    this.state.quaternion.z = this._qRot.z;
+    this.state.quaternion.w = this._qRot.w;
+
+    Vector3.TransformNormalFromFloatsToRef(0, 0, 1, this._getRotationMatrix(this._qRot), this._vForward);
+    Vector3.TransformNormalFromFloatsToRef(1, 0, 0, this._rotMat, this._vRight);
+    Vector3.TransformNormalFromFloatsToRef(0, 1, 0, this._rotMat, this._vUp);
+    this._vForward.normalize();
+    this._vRight.normalize();
+    this._vUp.normalize();
+
+    this.state.forward.x = this._vForward.x;
+    this.state.forward.y = this._vForward.y;
+    this.state.forward.z = this._vForward.z;
+    this.state.right.x = this._vRight.x;
+    this.state.right.y = this._vRight.y;
+    this.state.right.z = this._vRight.z;
+    this.state.up.x = this._vUp.x;
+    this.state.up.y = this._vUp.y;
+    this.state.up.z = this._vUp.z;
+  }
+
   /**
    * Teleport vehicle safely via Havok HP_Body_SetQTransform and clear transient timers.
    */
@@ -1079,12 +1188,22 @@ export class VehicleController {
     const plugin = this.scene?.getPhysicsEngine?.()?.getPhysicsPlugin?.();
     if (this.aggregate) {
       teleportBody(plugin, this.aggregate, pos, quat, linVel, angVel);
-    } else if (this.node) {
-      this.node.position.set(pos.x, pos.y, pos.z);
-      if (quat && this.node.rotationQuaternion) {
-        this.node.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+    }
+    if (this.node) {
+      if (this.node.position?.set) {
+        this.node.position.set(pos.x, pos.y, pos.z);
+      } else {
+        this.node.position = new Vector3(pos.x, pos.y, pos.z);
+      }
+      if (quat) {
+        if (this.node.rotationQuaternion?.set) {
+          this.node.rotationQuaternion.set(quat.x, quat.y, quat.z, quat.w);
+        } else {
+          this.node.rotationQuaternion = new Quaternion(quat.x, quat.y, quat.z, quat.w);
+        }
       }
     }
+    this.node?.computeWorldMatrix?.(true);
 
     this.state.position.x = pos.x;
     this.state.position.y = pos.y;
@@ -1092,9 +1211,16 @@ export class VehicleController {
     this.state.velocity.x = linVel.x;
     this.state.velocity.y = linVel.y;
     this.state.velocity.z = linVel.z;
+    this._vVel.set(linVel.x, linVel.y, linVel.z);
+    this.state.speedMps = this._vVel.length();
+    this.state.speedKmh = this.state.speedMps * 3.6;
+    this._syncOrientationState();
+    this.state.forwardSpeedMps = Vector3.Dot(this._vVel, this._vForward);
+
     this.state.airTime = 0;
     this.state.isStunting = false;
     this.state.stuntArmed = false;
+    this.state.stuntSpinRad = 0;
     this._prevCompressions.fill(0);
     this._driftSlipBlend = 0;
     this._invertedTimer = 0;
@@ -1112,6 +1238,8 @@ export class VehicleController {
     this.state.driftDir = 0;
     this.state.driftTime = 0;
     this.state.driftTier = DRIFT_TIERS.NONE;
+    this.state.spinOutTimer = 0;
+    this.state.spinOutGraceTimer = 0;
   }
 
   /**

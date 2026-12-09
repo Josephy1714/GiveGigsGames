@@ -8,35 +8,66 @@ import {
   Color3,
 } from '../../vendor/babylon.js';
 import { clamp, damp, lerp } from '../core/math.js';
+import { CAR_WRAPS, WHEEL_STYLES, UNDERGLOW_STYLES } from '../data/cars.js';
 
-const WRAP_PALETTES = {
-  'candy-crimson': { primary: '#d91c2b', accent: '#f5c542', pattern: 'candy', metallic: 0.5, roughness: 0.24 },
-  'frost-cobalt': { primary: '#1565d8', accent: '#8cf4ff', pattern: 'racing', metallic: 0.65, roughness: 0.2 },
-  'emerald-pine': { primary: '#137a47', accent: '#e7b93c', pattern: 'racing', metallic: 0.55, roughness: 0.24 },
-  'obsidian-krampus': { primary: '#1a1d26', accent: '#ff3b30', pattern: 'frost', metallic: 0.72, roughness: 0.22 },
-  'solar-gold': { primary: '#e3a624', accent: '#ffffff', pattern: 'solid', metallic: 0.88, roughness: 0.16 },
-  'aurora-prism': { primary: '#2b45d8', accent: '#3ef5b8', pattern: 'frost', metallic: 0.7, roughness: 0.18 },
-  'mint-candy': { primary: '#2cc9a7', accent: '#ff425b', pattern: 'candy', metallic: 0.45, roughness: 0.26 },
-  'polar-white': { primary: '#e8f1fa', accent: '#2c8cff', pattern: 'racing', metallic: 0.38, roughness: 0.22 },
+const WRAP_PATTERNS = {
+  'candy-crimson': 'candy',
+  'frosted-mint': 'candy',
+  'glacier-cobalt': 'racing',
+  'aurora-violet': 'frost',
+  'krampus-obsidian': 'frost',
+  'gilded-sleigh': 'solid',
+  'gingerbread-rally': 'racing',
+  'blizzard-pearl': 'racing',
+  'peppermint-stripes': 'candy',
+  'evergreen-tactical': 'racing',
+  'polar-chrome': 'solid',
+  'starlight-prism': 'frost',
 };
 
-const UNDERGLOW_PALETTES = {
-  'frost-cyan': '#4cf5ff',
-  'candy-red': '#ff2e4c',
-  'aurora-green': '#42ff96',
-  'star-gold': '#ffd644',
-  'krampus-magenta': '#ff38d4',
-  'ice-white': '#dceeff',
-  none: null,
+export const WRAP_PALETTES = Object.fromEntries(
+  CAR_WRAPS.map((w) => [
+    w.id,
+    {
+      id: w.id,
+      primary: w.primary,
+      secondary: w.secondary,
+      accent: w.accent,
+      pattern: WRAP_PATTERNS[w.id] || 'racing',
+      metallic: w.metallic ?? 0.55,
+      roughness: w.roughness ?? 0.24,
+    },
+  ])
+);
+
+export const UNDERGLOW_PALETTES = Object.fromEntries(
+  UNDERGLOW_STYLES.map((u) => [
+    u.id,
+    u.id === 'none' || !u.intensity ? null : { color: u.color, intensity: u.intensity },
+  ])
+);
+
+const WHEEL_SURFACE = {
+  'alloy-star': { metallic: 0.94, roughness: 0.16 },
+  'candy-turbofan': { metallic: 0.84, roughness: 0.18 },
+  'gold-spoke': { metallic: 0.92, roughness: 0.18 },
+  'cryo-blade': { metallic: 0.90, roughness: 0.14 },
+  'krampus-claw': { metallic: 0.80, roughness: 0.26 },
 };
 
-const WHEEL_FINISHES = {
-  'alloy-star': { color: '#dce4ef', metallic: 0.94, roughness: 0.16 },
-  'chrome-spoke': { color: '#f3f7fc', metallic: 0.98, roughness: 0.1 },
-  'gold-turbine': { color: '#f2c144', metallic: 0.92, roughness: 0.18 },
-  'obsidian-blade': { color: '#242936', metallic: 0.82, roughness: 0.25 },
-  'ice-crystal': { color: '#8de9ff', metallic: 0.88, roughness: 0.12 },
-};
+export const WHEEL_FINISHES = Object.fromEntries(
+  WHEEL_STYLES.map((w) => [
+    w.id,
+    {
+      id: w.id,
+      color: w.rimColor,
+      tireColor: w.tireColor || '#111827',
+      glowColor: w.glowColor || null,
+      metallic: WHEEL_SURFACE[w.id]?.metallic ?? 0.9,
+      roughness: WHEEL_SURFACE[w.id]?.roughness ?? 0.18,
+    },
+  ])
+);
 
 const ARCHETYPE_DEFAULTS = {
   'sleigh-runner-90': {
@@ -55,7 +86,7 @@ const ARCHETYPE_DEFAULTS = {
     spoilerWidth: 1.54,
   },
   'tinsel-turbo-s': {
-    defaultWrap: 'emerald-pine',
+    defaultWrap: 'evergreen-tactical',
     length: 4.05,
     width: 1.96,
     wheelBase: 2.52,
@@ -70,7 +101,7 @@ const ARCHETYPE_DEFAULTS = {
     spoilerWidth: 1.66,
   },
   'krampus-gt': {
-    defaultWrap: 'obsidian-krampus',
+    defaultWrap: 'krampus-obsidian',
     length: 4.35,
     width: 2.12,
     wheelBase: 2.72,
@@ -85,7 +116,7 @@ const ARCHETYPE_DEFAULTS = {
     spoilerWidth: 1.78,
   },
   'polar-prototype': {
-    defaultWrap: 'frost-cobalt',
+    defaultWrap: 'glacier-cobalt',
     length: 4.45,
     width: 2.04,
     wheelBase: 2.82,
@@ -100,7 +131,7 @@ const ARCHETYPE_DEFAULTS = {
     spoilerWidth: 1.86,
   },
   'blizzard-v12': {
-    defaultWrap: 'polar-white',
+    defaultWrap: 'blizzard-pearl',
     length: 4.5,
     width: 2.08,
     wheelBase: 2.84,
@@ -115,7 +146,7 @@ const ARCHETYPE_DEFAULTS = {
     spoilerWidth: 1.9,
   },
   'north-star-x': {
-    defaultWrap: 'aurora-prism',
+    defaultWrap: 'starlight-prism',
     length: 4.55,
     width: 2.06,
     wheelBase: 2.86,
@@ -146,38 +177,40 @@ function parseHexColor(hex, fallback = '#d91c2b') {
   return new Color3(((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255);
 }
 
-function createWrapTexture(scene, primaryHex, accentHex, pattern) {
+function createWrapTexture(scene, primaryHex, secondaryHex, accentHex, pattern) {
   const tex = new DynamicTexture('carWrap_' + Math.random().toString(36).slice(2, 7), { width: 256, height: 256 }, scene, true);
   const ctx = tex.getContext();
   ctx.fillStyle = primaryHex;
   ctx.fillRect(0, 0, 256, 256);
 
   if (pattern === 'candy') {
-    ctx.fillStyle = accentHex;
+    ctx.fillStyle = secondaryHex || accentHex;
     for (let i = -256; i < 512; i += 44) {
       ctx.beginPath();
       ctx.moveTo(i, 0);
-      ctx.lineTo(i + 16, 0);
-      ctx.lineTo(i - 140, 256);
+      ctx.lineTo(i + 14, 0);
+      ctx.lineTo(i - 142, 256);
       ctx.lineTo(i - 156, 256);
       ctx.closePath();
       ctx.fill();
     }
-  } else if (pattern === 'racing') {
     ctx.fillStyle = accentHex;
+    ctx.fillRect(122, 0, 12, 256);
+  } else if (pattern === 'racing') {
+    ctx.fillStyle = secondaryHex || accentHex;
     ctx.fillRect(108, 0, 14, 256);
     ctx.fillRect(134, 0, 14, 256);
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.fillRect(98, 0, 4, 256);
-    ctx.fillRect(154, 0, 4, 256);
+    ctx.fillStyle = accentHex;
+    ctx.fillRect(98, 0, 5, 256);
+    ctx.fillRect(153, 0, 5, 256);
   } else if (pattern === 'frost') {
     const grad = ctx.createLinearGradient(0, 0, 256, 256);
     grad.addColorStop(0, primaryHex);
     grad.addColorStop(0.55, primaryHex);
-    grad.addColorStop(1, accentHex);
+    grad.addColorStop(1, secondaryHex || accentHex);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 256, 256);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillStyle = accentHex || 'rgba(255,255,255,0.4)';
     for (let i = 0; i < 24; i++) {
       const x = ((i * 73) % 240) + 8;
       const y = ((i * 137) % 240) + 8;
@@ -1016,7 +1049,8 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
     const merged = cust || {};
     const wrapDef = WRAP_PALETTES[merged.wrapId] || WRAP_PALETTES[layout.defaultWrap] || WRAP_PALETTES['candy-crimson'];
     const primaryHex = merged.primaryColor || merged.paintColor || merged.color || wrapDef.primary;
-    const accentHex = merged.accentColor || merged.secondaryColor || wrapDef.accent;
+    const secondaryHex = merged.secondaryColor || wrapDef.secondary || primaryHex;
+    const accentHex = merged.accentColor || wrapDef.accent || secondaryHex;
     const pattern = merged.pattern || wrapDef.pattern;
 
     bodyMat.albedoColor = parseHexColor(primaryHex);
@@ -1028,7 +1062,7 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
       wrapTex = null;
     }
     if (pattern && pattern !== 'solid') {
-      wrapTex = createWrapTexture(scene, primaryHex, accentHex, pattern);
+      wrapTex = createWrapTexture(scene, primaryHex, secondaryHex, accentHex, pattern);
       bodyMat.albedoTexture = wrapTex;
       bodyMat.albedoColor = new Color3(1, 1, 1);
     } else {
@@ -1042,18 +1076,25 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
     rimMat.albedoColor = parseHexColor(rimHex, '#e2eaf2');
     rimMat.metallic = wheelFinish.metallic;
     rimMat.roughness = wheelFinish.roughness;
+    if (wheelFinish.glowColor) {
+      const gc = parseHexColor(wheelFinish.glowColor);
+      rimMat.emissiveColor = new Color3(gc.r * 0.35, gc.g * 0.35, gc.b * 0.35);
+    } else {
+      rimMat.emissiveColor = new Color3(0, 0, 0);
+    }
+    tireMat.albedoColor = parseHexColor(wheelFinish.tireColor, '#111827');
 
-    const underglowHex =
-      merged.underglowColor ||
-      (merged.underglowId && UNDERGLOW_PALETTES[merged.underglowId] !== undefined
-        ? UNDERGLOW_PALETTES[merged.underglowId]
-        : UNDERGLOW_PALETTES['frost-cyan']);
+    const hasExplicitUnderglow = Boolean(merged.underglowId && merged.underglowId in UNDERGLOW_PALETTES);
+    const glowEntry = hasExplicitUnderglow ? UNDERGLOW_PALETTES[merged.underglowId] : UNDERGLOW_PALETTES['frost-cyan'];
+    const underglowHex = merged.underglowColor || glowEntry?.color || null;
+    const underglowIntensity = merged.underglowIntensity ?? glowEntry?.intensity ?? 1.0;
 
-    if (underglowHex) {
+    if (underglowHex && underglowIntensity > 0) {
       const uc = parseHexColor(underglowHex);
+      const scale = 1.15 * underglowIntensity;
       underglowStrip.isVisible = true;
       underglowMat.diffuseColor.copyFrom(uc);
-      underglowMat.emissiveColor.set(uc.r * 1.15, uc.g * 1.15, uc.b * 1.15);
+      underglowMat.emissiveColor.set(uc.r * scale, uc.g * scale, uc.b * scale);
     } else {
       underglowStrip.isVisible = false;
     }

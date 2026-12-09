@@ -396,12 +396,14 @@ export class CombatManager {
     this.modeId = options.modeId || MODE_IDS.GRAND_PRIX;
     this.rng = options.rng || Math.random;
     this.tapHoldDelay = options.tapHoldDelay ?? 0.22;
+    this.deferModeRules = Boolean(options.deferModeRules);
 
     this.hazards = options.hazards || new HazardManager(this.scene, {
       events: this.events,
       track: this.track,
       arena: this.arena,
       modeId: this.modeId,
+      deferModeRules: this.deferModeRules,
     });
     this.projectiles = options.projectiles || new ProjectileManager(this.scene, {
       events: this.events,
@@ -409,6 +411,7 @@ export class CombatManager {
       arena: this.arena,
       modeId: this.modeId,
       hazards: this.hazards,
+      deferModeRules: this.deferModeRules,
     });
 
     this._roulettePending = new Map(); // vehicleId -> { targetItem, duration, elapsed, cycleTimer, displayIndex }
@@ -533,7 +536,7 @@ export class CombatManager {
     } else {
       state.dashCharges = 0;
     }
-    this.events?.emit?.(EVENT_TYPES.ITEM_PICKUP, { vehicleId: state.id, itemId });
+    this.events?.emit?.(EVENT_TYPES.ITEM_PICKUP, { vehicleId: state.id, isPlayer: Boolean(state.isPlayer), itemId });
     return true;
   }
 
@@ -613,7 +616,7 @@ export class CombatManager {
                 velocityDelta: { x: push.x * 10, y: 4.5, z: push.z * 10 },
                 spinOutDuration: 0.7,
               },
-              { events: this.events, modeId, hazards: this.hazards, attackerVehicle: vehicle }
+              { events: this.events, modeId, hazards: this.hazards, attackerVehicle: vehicle, deferModeRules: context.deferModeRules ?? this.deferModeRules }
             );
           }
         }
@@ -795,8 +798,10 @@ export class CombatManager {
       state.northStarTimer = Math.max(0, (state.northStarTimer || 0) - stepDt);
       state.magnetTimer = Math.max(0, (state.magnetTimer || 0) - stepDt);
       state.rocketTimer = Math.max(0, (state.rocketTimer || 0) - stepDt);
-      state.spinOutTimer = Math.max(0, (state.spinOutTimer || 0) - stepDt);
-      state.spinOutGraceTimer = Math.max(0, (state.spinOutGraceTimer || 0) - stepDt);
+      if (context.tickStatusTimers || typeof veh?.step !== 'function') {
+        state.spinOutTimer = Math.max(0, (state.spinOutTimer || 0) - stepDt);
+        state.spinOutGraceTimer = Math.max(0, (state.spinOutGraceTimer || 0) - stepDt);
+      }
       if (context.tickStatusTimers) {
         state.frozenTimer = Math.max(0, (state.frozenTimer || 0) - stepDt);
         state.empTimer = Math.max(0, (state.empTimer || 0) - stepDt);
@@ -863,6 +868,7 @@ export class CombatManager {
         for (let c = 0; c < context.collectibles.length; c++) {
           const item = context.collectibles[c];
           if (!item || item.collected || !item.position) continue;
+          if ((item.pickupCooldown || 0) > 0 || (item.graceTimer || 0) > 0) continue;
           const d = dist3(item.position, state.position);
           if (d <= range && d > 0.5) {
             const pullDir = normalizeTo(
@@ -895,8 +901,10 @@ export class CombatManager {
       state.rearThreat = this.hasRearThreat(veh, vehicles);
     }
 
+    const deferModeRules = context.deferModeRules ?? this.deferModeRules;
+
     // 6. Active melee/aura collisions (North Star Rush KO, Zipper Rocket Heavy Ram, Ornament Shield melee)
-    this._stepAuraContacts(vehicles, modeId);
+    this._stepAuraContacts(vehicles, modeId, deferModeRules);
 
     // 7. Delegate to ProjectileManager & HazardManager
     this.projectiles.step(stepDt, vehicles, {
@@ -905,6 +913,7 @@ export class CombatManager {
       modeId,
       events: this.events,
       hazards: this.hazards,
+      deferModeRules,
     });
     const collectedDrops = this.hazards.step(stepDt, vehicles, {
       track,
@@ -912,6 +921,7 @@ export class CombatManager {
       modeId,
       events: this.events,
       spawnArenaHazards: context.spawnArenaHazards,
+      deferModeRules,
     });
 
     // 8. Sync Babylon visuals when running with a scene
@@ -922,7 +932,7 @@ export class CombatManager {
     return collectedDrops;
   }
 
-  _stepAuraContacts(vehicles, modeId) {
+  _stepAuraContacts(vehicles, modeId, deferModeRules = this.deferModeRules) {
     for (let i = 0; i < vehicles.length; i++) {
       const aVeh = vehicles[i];
       const a = getVehicleState(aVeh);
@@ -960,7 +970,7 @@ export class CombatManager {
               velocityDelta: { x: push.x * 14, y: 9.0, z: push.z * 14 },
               point: { ...b.position },
             },
-            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh }
+            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh, deferModeRules }
           );
         } else if (hasRocket) {
           resolveCombatHit(
@@ -972,7 +982,7 @@ export class CombatManager {
               velocityDelta: { x: push.x * 10, y: 5.5, z: push.z * 10 },
               point: { ...b.position },
             },
-            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh }
+            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh, deferModeRules }
           );
         } else if (hasShield) {
           a.shieldTimer = 0;
@@ -985,7 +995,7 @@ export class CombatManager {
               velocityDelta: { x: push.x * 9.5, y: 4.5, z: push.z * 9.5 },
               point: { ...b.position },
             },
-            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh }
+            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh, deferModeRules }
           );
         }
       }

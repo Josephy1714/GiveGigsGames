@@ -165,7 +165,7 @@ export const ACHIEVEMENTS = Object.freeze([
   },
 ]);
 
-const CHALLENGE_POOL = [
+export const CHALLENGE_POOL = [
   [
     { id: 'ch-podium', title: 'Podium Finish', description: 'Finish Top 3 in any event.', metric: 'podiums', target: 1, rewardCoins: 220 },
     { id: 'ch-win', title: 'Golden Wreath', description: 'Take 1st Place in any race or battle.', metric: 'wins', target: 1, rewardCoins: 340 },
@@ -291,4 +291,103 @@ export function evaluateAchievements(save, matchSummary = {}) {
   }
 
   return { unlocked, rewardCoins };
+}
+
+/**
+ * Commit end-of-match rewards, career statistics, best lap / Time Trial records,
+ * achievements, and all 9 session challenge metrics in one idempotent step.
+ *
+ * @param {object} save
+ * @param {object} matchSummary
+ */
+export function applyMatchProgression(save, matchSummary = {}) {
+  if (!save) return { rewards: computeMatchRewards(matchSummary), achievements: { unlocked: [], rewardCoins: 0 }, completedChallenges: [] };
+  if (!save.career || typeof save.career !== 'object') save.career = {};
+  if (!save.challenges || typeof save.challenges !== 'object') {
+    save.challenges = { seed: 1, progress: {}, completed: {} };
+  }
+  if (!save.challenges.progress) save.challenges.progress = {};
+  if (!save.challenges.completed) save.challenges.completed = {};
+
+  const rank = Number(matchSummary.rank) || 0;
+  const isBattle = Boolean(matchSummary.isBattle);
+  const rewards = computeMatchRewards(matchSummary);
+  save.coins = Math.max(0, Math.round((save.coins || 0) + (rewards.total || 0)));
+
+  if (isBattle) {
+    save.career.battlesPlayed = (save.career.battlesPlayed || 0) + 1;
+    if (rank === 1) save.career.battleWins = (save.career.battleWins || 0) + 1;
+  } else {
+    save.career.racesPlayed = (save.career.racesPlayed || 0) + 1;
+    if (rank === 1) save.career.wins = (save.career.wins || 0) + 1;
+    if (rank > 0 && rank <= 3) save.career.podiums = (save.career.podiums || 0) + 1;
+  }
+
+  const kos = Math.max(0, Number(matchSummary.kos) || 0);
+  const hitsLanded = Math.max(0, Number(matchSummary.hitsLanded ?? matchSummary.hits) || 0);
+  const stunts = Math.max(0, Number(matchSummary.stunts) || 0);
+  const overtakes = Math.max(0, Number(matchSummary.overtakes) || 0);
+  const driftsMagenta = Math.max(0, Number(matchSummary.driftsMagenta) || 0);
+  const itemsUsed = Math.max(0, Number(matchSummary.itemsUsed) || 0);
+  const coinsCollected = Math.max(0, Number(matchSummary.coinsCollected) || 0);
+  const distanceKm = Math.max(0, Number(matchSummary.distanceKm) || 0);
+
+  save.career.kos = (save.career.kos || 0) + kos;
+  save.career.hitsLanded = (save.career.hitsLanded || 0) + hitsLanded;
+  save.career.stunts = (save.career.stunts || 0) + stunts;
+  save.career.overtakes = (save.career.overtakes || 0) + overtakes;
+  save.career.driftsMagenta = (save.career.driftsMagenta || 0) + driftsMagenta;
+  save.career.itemsUsed = (save.career.itemsUsed || 0) + itemsUsed;
+  save.career.totalDistanceKm = Number(((save.career.totalDistanceKm || 0) + distanceKm).toFixed(3));
+
+  const bestLapMs = Number(matchSummary.bestLapMs);
+  if (Number.isFinite(bestLapMs) && bestLapMs > 0 && (!save.career.bestLapMs || bestLapMs < save.career.bestLapMs)) {
+    save.career.bestLapMs = Math.round(bestLapMs);
+  }
+
+  if (matchSummary.modeId === MODE_IDS.TIME_TRIAL) {
+    const ttMs = Math.round(Number(matchSummary.timeMs || ((matchSummary.elapsedSec || 0) * 1000)) || 0);
+    if (ttMs > 0 && (!save.career.bestTimeTrialMs || ttMs < save.career.bestTimeTrialMs)) {
+      save.career.bestTimeTrialMs = ttMs;
+    }
+  }
+
+  const achResult = evaluateAchievements(save, {
+    ...matchSummary,
+    hitsLanded,
+    stunts,
+    overtakes,
+    driftsMagenta,
+    itemsUsed,
+    coinsCollected,
+  });
+
+  const metricDeltas = {
+    podiums: rank > 0 && rank <= 3 ? 1 : 0,
+    wins: rank === 1 ? 1 : 0,
+    overtakes,
+    kos,
+    hitsLanded,
+    itemsUsed,
+    stunts,
+    driftsMagenta,
+    coinsCollected,
+  };
+
+  const challenges = generateSessionChallenges(save.challenges.seed || 1);
+  const completedChallenges = [];
+  for (const ch of challenges) {
+    if (save.challenges.completed[ch.id]) continue;
+    const delta = metricDeltas[ch.metric] || 0;
+    if (delta <= 0) continue;
+    save.challenges.progress[ch.id] = (save.challenges.progress[ch.id] || 0) + delta;
+    if (save.challenges.progress[ch.id] >= ch.target) {
+      save.challenges.completed[ch.id] = Date.now();
+      const chReward = ch.rewardCoins || 100;
+      save.coins = Math.max(0, Math.round((save.coins || 0) + chReward));
+      completedChallenges.push(ch);
+    }
+  }
+
+  return { rewards, achievements: achResult, completedChallenges };
 }
