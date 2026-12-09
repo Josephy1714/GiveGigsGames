@@ -179,3 +179,16 @@ Content-Type: application/json
 ```
 
 Use `{"action":"resume"}` to resume task claims. Pausing does not interrupt a provider request already in progress; queued tasks remain durable.
+
+
+### Queue a permitted asset acquisition
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{"action":"enqueue","taskType":"asset_acquisition","payload":{"assetId":"ASSET-UUID"}}
+```
+
+The first acquisition adapter is deliberately restricted to single-file GLB assets with a CC0 1.0 licence, explicit redistribution approval, official Kenney licence evidence and an approved raw-file mirror URL. It checks the existing Supabase bucket quota and per-file limit, validates the GLB v2 binary header/declared length, calculates SHA-256, uploads to the configured bucket and records the storage path. It does not claim that the model's geometry, materials, skeleton, animation or engine compatibility has been validated.
