@@ -143,3 +143,26 @@ Content-Type: application/json
 ### Current scope and limitations
 
 The objective planner is deterministic and catalogue-backed; it does not call a paid LLM or claim deep semantic understanding. It identifies likely categories and retrieves existing records. Source discovery is automated for the registered provider adapters. Asset acquisition, binary validation, rig inspection, animation retargeting and edits to a target game repository still require the appropriate MCP workspace tools and coding-agent execution. A successful discovery task is not proof that a model has been downloaded, hosted or integrated.
+
+
+### Inspect provider health
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{"action":"enqueue","taskType":"source_health","payload":{}}
+```
+
+### Cancel or retry a task
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{"action":"cancel","taskId":"TASK-UUID"}
+```
+
+Cancellation is supported for queued tasks. A provider request already running cannot be force-stopped. Failed tasks can be manually reset with `{"action":"retry","taskId":"TASK-UUID"}`.
