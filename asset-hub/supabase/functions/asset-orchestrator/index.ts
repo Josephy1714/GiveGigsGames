@@ -131,8 +131,151 @@ async function objectivePlan(payload: Record<string, unknown>) {
     ]
   };
 }
+
+async function acquireSingleGlb(payload: Record<string, unknown>) {
+  const assetId = clean(payload.assetId, 50);
+  if (!/^[0-9a-f-]{36}$/i.test(assetId)) throw new Error("A valid assetId UUID is required.");
+  const { data: asset, error: assetError } = await db.from("asset_hub_assets")
+    .select("id,name,category,media_type,source_url,license_name,license_url,redistribution_allowed,attribution_required,attribution_text,availability_status,metadata,storage_bucket,storage_path,file_size_bytes,sha256,download_status")
+    .eq("id", assetId).maybeSingle();
+  if (assetError || !asset) throw new Error("Asset record not found.");
+  if (asset.availability_status !== "active") throw new Error("Unavailable assets cannot be acquired.");
+  if (asset.download_status === "hosted" && asset.storage_bucket && asset.storage_path) {
+    const { data } = db.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path);
+    return { assetId, alreadyHosted: true, storageBucket: asset.storage_bucket, storagePath: asset.storage_path, publicUrl: data.publicUrl, sha256: asset.sha256, bytes: asset.file_size_bytes };
+  }
+  if (asset.redistribution_allowed !== true || asset.license_name !== "CC0 1.0" || !asset.license_url) {
+    throw new Error("Acquisition blocked: only records explicitly marked redistribution-verified CC0 1.0 are eligible for this importer.");
+  }
+  if (!asset.source_url || !asset.source_url.startsWith("https://kenney.nl/assets/")) {
+    throw new Error("Acquisition blocked: this first importer is restricted to official Kenney source records.");
+  }
+  const metadata = (asset.metadata ?? {}) as Record<string, unknown>;
+  const evidenceUrl = clean(metadata.license_evidence_url, 500);
+  if (!evidenceUrl.startsWith("https://kenney.nl/assets/")) throw new Error("Official source licence evidence URL is missing.");
+  const directUrl = typeof metadata.file_url === "string" ? metadata.file_url : "";
+  let url: URL;
+  try { url = new URL(directUrl); } catch { throw new Error("No valid direct file URL is recorded for this asset."); }
+  if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com" ||
+      !url.pathname.startsWith("/Hidencod/tge-assets/main/packs/")) {
+    throw new Error("Acquisition blocked: direct file host or repository path is not on the approved Kenney CC0 mirror allowlist.");
+  }
+  const filename = decodeURIComponent(url.pathname.split("/").pop() || "").replace(/[^a-zA-Z0-9._-]/g, "_");
+  if (!filename || filename.toLowerCase().endsWith(".glb") === false) {
+    throw new Error("The first acquisition adapter accepts single-file GLB assets only.");
+  }
+  const expectedSize = Number(metadata.size_bytes);
+  if (!Number.isFinite(expectedSize) || expectedSize <= 0) throw new Error("A verified positive file size is required before acquisition.");
+  const { data: config, error: configError } = await db.from("asset_hub_library_config")
+    .select("storage_bucket_id,current_plan_storage_quota_bytes,max_upload_bytes").eq("id", true).single();
+  if (configError || !config) throw new Error("Asset library storage configuration is unavailable.");
+  const bucket = String(config.storage_bucket_id || "givegigs-assets");
+  const quotaBytes = Number(config.current_plan_storage_quota_bytes);
+  const maxUploadBytes = Number(config.max_upload_bytes);
+  if (!Number.isFinite(quotaBytes) || quotaBytes <= 0 || !Number.isFinite(maxUploadBytes) || maxUploadBytes <= 0) {
+    throw new Error("Storage quota configuration is invalid.");
+  }
+  if (expectedSize > maxUploadBytes) throw new Error("Asset exceeds the configured per-file upload limit.");
+  const { data: usageRows, error: usageError } = await db.rpc("asset_hub_storage_usage", { p_bucket_id: bucket });
+  if (usageError) throw new Error("Could not verify storage usage: " + usageError.message);
+  const usage = Array.isArray(usageRows) ? usageRows[0] : usageRows;
+  const usedBytes = Number(usage?.total_bytes ?? 0);
+  if (!Number.isFinite(usedBytes) || usedBytes + expectedSize > quotaBytes) {
+    throw new Error("Acquisition blocked by the current Supabase storage quota. No plan upgrade or extra spend will be initiated.");
+  }
+
+  const now = new Date().toISOString();
+  await db.from("asset_hub_assets").update({ download_status: "downloading", updated_at: now }).eq("id", assetId);
+  try {
+    const response = await fetch(url.toString(), {
+      headers: { "User-Agent": "GiveGigsAssetHub/1.0", "Accept": "model/gltf-binary,application/octet-stream" },
+      signal: AbortSignal.timeout(60000),
+      redirect: "follow"
+    });
+    if (!response.ok) throw new Error("Source file request failed with HTTP " + response.status);
+    const finalUrl = new URL(response.url || url.toString());
+    if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "raw.githubusercontent.com") throw new Error("File redirect left the approved host.");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > maxUploadBytes) throw new Error("Downloaded file is empty or exceeds the configured upload limit.");
+    if (bytes.length < 20) throw new Error("GLB file is too small to be valid.");
+    const magic = new TextDecoder().decode(bytes.subarray(0, 4));
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const version = view.getUint32(4, true);
+    const declaredLength = view.getUint32(8, true);
+    if (magic !== "glTF" || version !== 2 || declaredLength !== bytes.length) {
+      throw new Error("Downloaded file failed GLB v2 signature, version or declared-length validation.");
+    }
+    const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
+    const { data: latestUsageRows, error: latestUsageError } = await db.rpc("asset_hub_storage_usage", { p_bucket_id: bucket });
+    if (latestUsageError) throw new Error("Could not recheck storage quota: " + latestUsageError.message);
+    const latestUsage = Array.isArray(latestUsageRows) ? latestUsageRows[0] : latestUsageRows;
+    const latestUsedBytes = Number(latestUsage?.total_bytes ?? 0);
+    if (latestUsedBytes + bytes.length > quotaBytes) throw new Error("Current storage quota would be exceeded by this file.");
+
+    const storagePath = "assets/" + assetId + "/" + filename;
+    const { error: uploadError } = await db.storage.from(bucket).upload(storagePath, bytes, {
+      contentType: "model/gltf-binary",
+      cacheControl: "3600",
+      upsert: false
+    });
+    if (uploadError) throw new Error("Storage upload failed: " + uploadError.message);
+    const acquiredAt = new Date().toISOString();
+    const acquisition = {
+      status: "hosted",
+      acquiredAt,
+      sourceFileUrl: directUrl,
+      sourcePageUrl: asset.source_url,
+      licenseEvidenceUrl: evidenceUrl,
+      licenseName: asset.license_name,
+      validatedFormat: "glb",
+      validation: { glbMagic: true, glbVersion: version, declaredLengthMatches: true },
+      fileSizeBytes: bytes.length,
+      sha256: sha
+    };
+    const updatedMetadata = { ...metadata, acquisition };
+    const { error: updateError } = await db.from("asset_hub_assets").update({
+      storage_bucket: bucket,
+      storage_path: storagePath,
+      file_size_bytes: bytes.length,
+      sha256: sha,
+      download_status: "hosted",
+      metadata: updatedMetadata,
+      updated_at: acquiredAt
+    }).eq("id", assetId);
+    if (updateError) {
+      await db.storage.from(bucket).remove([storagePath]);
+      throw new Error("Asset metadata update failed; uploaded object was rolled back: " + updateError.message);
+    }
+    const { data: publicData } = db.storage.from(bucket).getPublicUrl(storagePath);
+    return {
+      assetId,
+      name: asset.name,
+      hosted: true,
+      storageBucket: bucket,
+      storagePath,
+      publicUrl: publicData.publicUrl,
+      bytes: bytes.length,
+      sha256: sha,
+      format: "glb",
+      validation: acquisition.validation,
+      license: { name: asset.license_name, url: asset.license_url, redistributionVerified: true, attributionRequired: asset.attribution_required, attributionText: asset.attribution_text },
+      source: { url: asset.source_url, directFileUrl: directUrl, licenseEvidenceUrl: evidenceUrl },
+      note: "The GLB binary was signature-checked and stored. Mesh quality, materials, skeletons, animations and target-engine compatibility have not yet been validated."
+    };
+  } catch (error) {
+    const message = String((error as Error)?.message || error).slice(0, 1000);
+    await db.from("asset_hub_assets").update({
+      download_status: "failed",
+      metadata: { ...metadata, acquisition: { status: "failed", failedAt: new Date().toISOString(), error: message } },
+      updated_at: new Date().toISOString()
+    }).eq("id", assetId);
+    throw error;
+  }
+}
+
 async function runTask(task: any, discoverySecret: string) {
   const payload = (task.payload ?? {}) as Record<string, unknown>;
+  if (task.task_type === "asset_acquisition") return await acquireSingleGlb(payload);
   if (task.task_type === "asset_search") return await searchAssets(payload);
   if (task.task_type === "objective_plan") return await objectivePlan(payload);
   if (task.task_type === "source_health") {
@@ -167,6 +310,7 @@ async function enqueue(body: Record<string, unknown>) {
   if (JSON.stringify(payload).length > 20000) throw new Error("Task payload exceeds 20 KB.");
   if (taskType === "objective_plan" && !clean(payload.objective, 2000)) throw new Error("objective_plan requires payload.objective.");
   if (taskType === "source_discovery" && !discoveryFunctions[clean(payload.sourceSlug, 80)]) throw new Error("source_discovery requires a supported payload.sourceSlug.");
+  if (taskType === "asset_acquisition" && !/^[0-9a-f-]{36}$/i.test(clean(payload.assetId, 50))) throw new Error("asset_acquisition requires payload.assetId as a UUID.");
   if (taskType === "asset_search" && !clean(payload.q ?? payload.query, 100) && !clean(payload.category, 60)) throw new Error("asset_search requires a query or category.");
   const key = clean(body.idempotencyKey, 120) || null;
   if (key) {
