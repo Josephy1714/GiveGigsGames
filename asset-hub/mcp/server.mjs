@@ -17,6 +17,7 @@ function readCatalog() {
 }
 
 const catalogApi = process.env.GIVEGIGS_ASSET_HUB_CATALOG_API_URL || "";
+const orchestratorApi = process.env.GIVEGIGS_ASSET_HUB_ORCHESTRATOR_API_URL || "";
 async function liveSearch({ query = "", mediaType, category, format, engine, limit = 20 }) {
   if (!catalogApi) return null;
   const url = new URL(catalogApi);
@@ -116,6 +117,22 @@ server.tool(
   { sessionId: z.string().uuid() },
   async ({ sessionId }) => json(await callSelectionApi("agent_status", { sessionId }, true))
 );
+
+
+async function callOrchestrator(action, payload = {}) {
+  const secret = process.env.GIVEGIGS_ASSET_HUB_AGENT_SECRET || "";
+  if (!orchestratorApi) return { error: "Task orchestration is not configured. Set GIVEGIGS_ASSET_HUB_ORCHESTRATOR_API_URL." };
+  if (!secret) return { error: "Agent API secret is not configured. Set GIVEGIGS_ASSET_HUB_AGENT_SECRET." };
+  const response = await fetch(orchestratorApi, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + secret },
+    body: JSON.stringify({ action, ...payload }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const result = await response.json().catch(() => ({ error: "Orchestrator returned invalid JSON." }));
+  if (!response.ok) return { error: result.error || "Orchestrator request failed.", status: response.status };
+  return result;
+}
 
 server.prompt(
   "asset_selection_before_development",
@@ -454,6 +471,60 @@ server.tool(
       return json({ ok: true, id: asset.id, name: asset.name, file: path.join(path.relative(workspace, baseDir), filename), bytes: bytes.length, mediaType: asset.mediaType, source: asset.source, license: asset.license, attribution: asset.license.attributionRequired ? asset.license.attributionText : null, note: "Fetched original media into the active agent workspace. Preserve source and licence details when integrating it." });
     } catch (error) { return json({ error: error.message || String(error) }); }
   }
+);
+
+
+server.tool(
+  "submit_asset_objective",
+  "Queue a durable GiveGigs Asset Hub objective-planning task. The result includes likely asset categories, matching catalogue candidates and source refresh candidates. Poll get_asset_task until the task is complete.",
+  { objective: z.string().min(1).max(2000), idempotencyKey: z.string().max(120).optional() },
+  async ({ objective, idempotencyKey }) => json(await callOrchestrator("enqueue", {
+    taskType: "objective_plan", payload: { objective }, idempotencyKey
+  }))
+);
+
+server.tool(
+  "search_assets_async",
+  "Queue a durable catalogue search and retrieve its result later with get_asset_task.",
+  {
+    query: z.string().optional(),
+    category: z.string().optional(),
+    mediaType: z.string().optional(),
+    limit: z.number().int().min(1).max(50).default(20),
+    idempotencyKey: z.string().max(120).optional()
+  },
+  async ({ query, category, mediaType, limit, idempotencyKey }) => json(await callOrchestrator("enqueue", {
+    taskType: "asset_search", payload: { q: query, category, mediaType, limit }, idempotencyKey
+  }))
+);
+
+server.tool(
+  "request_source_refresh",
+  "Queue a provider discovery run through the Asset Hub background worker.",
+  {
+    sourceSlug: z.enum(["poly-haven", "wikimedia-commons", "kenney-cc0-3d", "kenney-audio", "ambientcg", "quaternius-verified-packs"]),
+    idempotencyKey: z.string().max(120).optional()
+  },
+  async ({ sourceSlug, idempotencyKey }) => json(await callOrchestrator("enqueue", {
+    taskType: "source_discovery", payload: { sourceSlug }, idempotencyKey
+  }))
+);
+
+server.tool(
+  "get_asset_task",
+  "Retrieve a durable background task's current state, result/error and execution event history.",
+  { taskId: z.string().uuid() },
+  async ({ taskId }) => json(await callOrchestrator("status", { taskId }))
+);
+
+server.tool(
+  "list_asset_tasks",
+  "List recent GiveGigs Asset Hub background tasks, optionally filtered by status.",
+  {
+    status: z.enum(["queued", "running", "succeeded", "failed", "cancelled"]).optional(),
+    limit: z.number().int().min(1).max(50).default(20)
+  },
+  async ({ status, limit }) => json(await callOrchestrator("list", { status, limit }))
 );
 
 const transport = new StdioServerTransport();
