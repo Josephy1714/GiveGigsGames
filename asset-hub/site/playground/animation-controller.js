@@ -1,15 +1,15 @@
 import * as THREE from 'three';
 
 const RULES = {
-  idle: [/\\bidle\\b/i, /stand(ing)?/i, /breath/i],
-  walk: [/\\bwalk(ing)?\\b/i, /locomotion.*walk/i],
-  run: [/\\brun(ning)?\\b/i, /sprint/i, /jog/i],
-  jump: [/\\bjump(ing)?\\b/i, /take.?off/i],
-  crouch: [/crouch/i, /sneak/i, /\\bduck\\b/i],
+  idle: [/\bidle\b/i, /stand(ing)?/i, /breath/i],
+  walk: [/\bwalk(ing)?\b/i, /locomotion.*walk/i],
+  run: [/\brun(ning)?\b/i, /sprint/i, /jog/i],
+  jump: [/\bjump(ing)?\b/i, /take.?off/i],
+  crouch: [/crouch/i, /sneak/i, /\bduck\b/i],
   interact: [/interact/i, /use.?object/i, /open.?door/i, /pick.?up/i, /wave/i],
   attack: [/attack/i, /punch/i, /kick/i, /slash/i, /shoot/i, /combat/i],
   hit: [/hit.?reaction/i, /hurt/i, /damage/i, /stagger/i],
-  death: [/death/i, /die\\b/i, /dying/i]
+  death: [/death/i, /die\b/i, /dying/i]
 };
 
 const ONE_SHOT = new Set(['jump', 'interact', 'attack', 'hit', 'death']);
