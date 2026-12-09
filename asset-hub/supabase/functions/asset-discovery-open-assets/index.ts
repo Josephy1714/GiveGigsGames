@@ -108,11 +108,40 @@ Deno.serve(async req => {
     }
     if (assets.length < 1000) throw new Error("Archive scan unexpectedly small (" + assets.length + "); refusing incomplete import.");
     const upserted = await upsert(rows);
+    // Queue acquisition for actual multi-frame character sheets; never bulk-download individual pose PNGs as if they were complete characters.
+    const { data: characterAssets, error: characterError } = await db.from("asset_hub_assets")
+      .select("id,metadata,download_status")
+      .eq("source_id", source.id).eq("category", "characters").eq("media_type", "2d");
+    if (characterError) throw new Error("Could not prepare character-sheet acquisition queue: " + characterError.message);
+    const candidates = (characterAssets || []).filter((a: any) =>
+      a.download_status !== "hosted" &&
+      a.metadata?.asset_kind === "sprite-sheet" &&
+      Number(a.metadata?.frame_count || 0) > 1
+    );
+    const { data: previousTasks, error: taskError } = await db.from("asset_hub_tasks")
+      .select("status,payload").eq("task_type", "asset_acquisition");
+    if (taskError) throw new Error("Could not inspect existing acquisition tasks: " + taskError.message);
+    const existingIds = new Set((previousTasks || [])
+      .filter((t: any) => ["queued", "running", "succeeded"].includes(t.status))
+      .map((t: any) => String(t.payload?.assetId || "")));
+    const toQueue = candidates.filter((a: any) => !existingIds.has(a.id));
+    let acquisitionTasksQueued = 0;
+    for (let i = 0; i < toQueue.length; i += 50) {
+      const taskRows = toQueue.slice(i, i + 50).map((a: any) => ({
+        task_type: "asset_acquisition",
+        payload: { assetId: a.id, provider: "open-assets-archive" },
+        priority: 20,
+        max_attempts: 3
+      }));
+      const { error: queueError } = await db.from("asset_hub_tasks").insert(taskRows);
+      if (queueError) throw new Error("Could not queue character-sheet acquisitions: " + queueError.message);
+      acquisitionTasksQueued += taskRows.length;
+    }
     await db.from("asset_hub_sources").update({
       last_checked_at: now, last_success_at: now, last_error: null,
-      config: { catalog: "all-assets.json", packs: "packs.json", manifest: "manifest.json", archive_assets: assets.length, two_d_cc0_records: rows.length, skipped_non_2d: non2d, skipped_non_cc0: nonCc0, skipped_missing_pack: missingPack, archive_generated_at: manifest.generatedAt, license_gate: "asset and pack must both declare CC0", poll_interval_hours: 24 }
+      config: { catalog: "all-assets.json", packs: "packs.json", manifest: "manifest.json", archive_assets: assets.length, two_d_cc0_records: rows.length, character_sheet_acquisition_tasks_queued: acquisitionTasksQueued, skipped_non_2d: non2d, skipped_non_cc0: nonCc0, skipped_missing_pack: missingPack, archive_generated_at: manifest.generatedAt, license_gate: "asset and pack must both declare CC0", poll_interval_hours: 24 }
     }).eq("id", source.id);
-    return json({ ok: true, trigger, source: "open-assets-archive", archiveAssetsScanned: assets.length, twoDCc0Discovered: rows.length, recordsUpserted: upserted, skippedNon2D: non2d, skippedNonCC0: nonCc0, skippedMissingPack: missingPack, archiveGeneratedAt: manifest.generatedAt, scannedAt: now });
+    return json({ ok: true, trigger, source: "open-assets-archive", archiveAssetsScanned: assets.length, twoDCc0Discovered: rows.length, recordsUpserted: upserted, characterSheetAcquisitionTasksQueued: acquisitionTasksQueued, skippedNon2D: non2d, skippedNonCC0: nonCc0, skippedMissingPack: missingPack, archiveGeneratedAt: manifest.generatedAt, scannedAt: now });
   } catch (error) {
     const message = String((error as Error)?.message || error).slice(0, 1000);
     await db.from("asset_hub_sources").update({ last_checked_at: now, last_error: message }).eq("id", source.id);
