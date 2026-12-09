@@ -31,7 +31,7 @@ Each character folder includes a `manifest.json` with source provenance, exact l
 - Important: rigged does not mean a full game animation set is included. Inspect and retarget/add animations before shipping.
 - Status in this repository: **external source; not mirrored into GiveGigs yet**.
 
-To bring selected avatars into a game project, run the helper script from the project root:
+To bring selected avatars into a game project, run the helper script from the project root. To make selected avatars part of the shared GiveGigs repository for every connected agent, run **Actions → Import Microsoft Rocketbox characters** on this branch. The workflow defaults to two sample adults; edit the comma-separated avatar folder IDs to choose more. It commits only the selected folders plus MIT notices and per-character manifests. The workflow is manual and does not bulk-import all 115 avatars.
 
 ```bash
 python asset-hub/scripts/fetch_rocketbox_avatars.py --avatars Female_Adult_01,Male_Adult_01 --destination public/assets/characters/rocketbox --apply
