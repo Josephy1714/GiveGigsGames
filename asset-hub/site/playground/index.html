@@ -129,11 +129,13 @@ function renderAnimationControls(){
  select.disabled=false;$('clip-play').disabled=false;$('clip-stop').disabled=false;
  $('clip-info').textContent='Loaded directly from '+(player.asset.name||'the selected GLB')+'. '+clips.length+' embedded clip(s).';
 }
+function stopRetargetAnimation(){if(!retargetMixer)return;retargetMixer.stopAllAction();const index=mixers.indexOf(retargetMixer);if(index>=0)mixers.splice(index,1);retargetMixer=null;playerController?.resume()}
 function playSelectedClip(){
- if(!player||!playerController)return;const i=Number($('clip-select').value),clip=player.clips[i];if(!clip)return;
+ if(!player||!playerController)return;stopRetargetAnimation();const i=Number($('clip-select').value),clip=player.clips[i];if(!clip)return;
  playerController.playClip(clip,{loop:true,timeScale:Number($('clip-speed').value||1)});activeAction=playerController.currentAction;playerState='manual';toast('Playing: '+clip.name);
 }
 function playAnimation(state,force=false){
+ if(retargetMixer&&(force||playerState==='manual'))stopRetargetAnimation();
  if(!player||!playerController||(!force&&playerState==='manual'))return;
  playerController.playState(state);activeAction=playerController.currentAction;playerState=state;
 }
