@@ -237,11 +237,27 @@ Deno.serve(async (req: Request) => {
   const action = clean(body.action, 30);
   if (action === "work") {
     if (!await workerAuth(req)) return json({ error: "Worker authentication failed." }, 401);
+    const { data: control, error: controlError } = await db.from("asset_hub_settings")
+      .select("worker_paused,worker_pause_reason").eq("id", true).single();
+    if (controlError) return json({ error: "Could not read worker controls." }, 500);
+    if (control?.worker_paused) return json({ worker: "asset-orchestrator", paused: true, reason: control.worker_pause_reason || null, message: "Worker is paused; queued tasks remain untouched." });
     const discoverySecret = req.headers.get("x-discovery-secret") ?? "";
     try { return json({ worker: "asset-orchestrator", ...await processOneTask(discoverySecret) }); }
     catch (error) { return json({ error: String((error as Error)?.message || error) }, 500); }
   }
   if (!await agentAuth(req)) return json({ error: "Agent authentication failed." }, 401);
+  if (action === "pause" || action === "resume") {
+    const paused = action === "pause";
+    const reason = clean(body.reason, 300) || null;
+    const { data: control, error } = await db.from("asset_hub_settings").update({
+      worker_paused: paused,
+      worker_paused_at: paused ? new Date().toISOString() : null,
+      worker_pause_reason: paused ? reason : null,
+      updated_at: new Date().toISOString()
+    }).eq("id", true).select("worker_paused,worker_paused_at,worker_pause_reason").single();
+    if (error) return json({ error: "Could not update worker controls." }, 500);
+    return json({ worker: "asset-orchestrator", ...control });
+  }
   if (action === "enqueue") {
     try { return json(await enqueue(body), 202); }
     catch (error) { return json({ error: String((error as Error)?.message || error) }, 400); }
