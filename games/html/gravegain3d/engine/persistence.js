@@ -65,7 +65,8 @@
                     quartersLevel: game.quartersLevel,
                     armoryRanks: game.armoryRanks,
                     botanyCrops: game.botanyCrops,
-                    difficulty: game.difficulty
+                    difficulty: game.difficulty,
+                    repairCalibrated: game.repairCalibrated === true
                 };
                 // Persist audio/difficulty settings alongside the run state so
                 // a reload restores the player's mix. Kept inside our own key.

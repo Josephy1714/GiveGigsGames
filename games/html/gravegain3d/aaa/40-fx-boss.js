@@ -1,7 +1,7 @@
 /* GraveGain3D AAA - 40 boss.
    Warden arrival gets a full boss-fight intro (letterbox + name slam + roar);
    a warden kill gets bullet-time slow-mo and a BOSS SLAIN callout.
-   Detection polls game.activeBoss - no core edits needed. */
+   The runtime emits a defeat event after a boss reaches zero HP. */
 (function () {
     'use strict';
 
@@ -21,7 +21,9 @@
             '<div class="aaa-boss-sub">SLAY IT · CLAIM THE DEPTHS</div>';
         const nameEl = intro.querySelector('.aaa-boss-name');
 
-        let hadBoss = false;
+        let previousBoss = null;
+        let roarTimer = 0;
+        let flashTimer = 0;
         let introTimer = 0;
         let slowmoTimer = 0;
         let savedSpeed = null;
@@ -75,7 +77,8 @@
             c.classList.add('aaa-cine');
             intro.classList.add('on');
             AAA.sfx(game, 'explode', 0.6);
-            setTimeout(() => AAA.sfx(game, 'spell', 0.7), 250);
+            clearTimeout(roarTimer);
+            roarTimer = setTimeout(() => AAA.sfx(game, 'spell', 0.7), 250);
             // Campaign boss banner (extras bossDisplay.banner) via combat text.
             try {
                 const display = campaignBossDisplay();
@@ -93,7 +96,7 @@
             introTimer = setTimeout(() => {
                 intro.classList.remove('on');
                 // Keep bars up only if another cinematic isn't running its own timers.
-                setTimeout(() => { if (!intro.classList.contains('on')) c.classList.remove('aaa-cine'); }, 100);
+                c.classList.remove('aaa-cine');
             }, 2400);
             AAA.emit('bossIntro', { name: nameEl.textContent });
         }
@@ -113,11 +116,11 @@
             flash.classList.remove('on');
             void flash.offsetWidth;
             flash.classList.add('on');
-            setTimeout(() => flash.classList.remove('on'), 700);
-            savedSpeed = null;
+            clearTimeout(flashTimer);
+            flashTimer = setTimeout(() => flash.classList.remove('on'), 700);
             try {
                 if (game.controlMode === 'realtime') {
-                    savedSpeed = String(game.gameSpeed !== undefined ? game.gameSpeed : '1.0');
+                    savedSpeed ??= String(game.gameSpeed ?? 1);
                     if (typeof game.setGameSpeed === 'function') game.setGameSpeed(SLOWMO_SPEED);
                     else game.gameSpeed = parseFloat(SLOWMO_SPEED);
                 }
@@ -133,37 +136,35 @@
                 if (typeof AAA.announce === 'function') AAA.announce('BOSS SLAIN', 'the depths yield');
             }
             AAA.sfx(game, 'levelup');
-            slowmoTimer = setTimeout(() => {
-                c.classList.remove('aaa-slowmo');
-                try {
-                    if (savedSpeed !== null) {
-                        if (typeof game.setGameSpeed === 'function') game.setGameSpeed(savedSpeed);
-                        else game.gameSpeed = parseFloat(savedSpeed) || 1.0;
-                    }
-                } catch (_) { /* restore best-effort */ }
-            }, SLOWMO_SECONDS * 1000);
+            slowmoTimer = setTimeout(restoreSpeed, SLOWMO_SECONDS * 1000);
             AAA.emit('bossDown', {});
         }
 
-        AAA.onTick((dt, game) => {
-            void dt;
-            const boss = game.activeBoss || null;
-            if (boss && !hadBoss) {
-                hadBoss = true;
-                playIntro(boss);
-            } else if (!boss && hadBoss) {
-                hadBoss = false;
-                // Only celebrate real slays: the player must be alive to brag.
-                if (game.player && !game.player.isDead) playSlay();
-            }
+        function restoreSpeed() {
+            clearTimeout(slowmoTimer);
+            c.classList.remove('aaa-slowmo');
+            if (savedSpeed !== null) game.setGameSpeed(savedSpeed);
+            savedSpeed = null;
+        }
+
+        AAA.onTick(() => {
+            const boss = game.activeBoss;
+            if (boss && boss !== previousBoss) playIntro(boss);
+            previousBoss = boss;
+        });
+        AAA.on('bossDefeated', event => {
+            if (event?.boss?.isBoss && event.boss.hp <= 0) playSlay();
         });
 
-        AAA.wrap(game, 'initRun', (orig, ...args) => {
-            hadBoss = false;
+        AAA.wrap(game, 'clearDungeon', (orig, ...args) => {
+            previousBoss = null;
             clearTimeout(introTimer);
-            clearTimeout(slowmoTimer);
+            clearTimeout(roarTimer);
+            clearTimeout(flashTimer);
+            restoreSpeed();
             intro.classList.remove('on');
-            c.classList.remove('aaa-slowmo');
+            document.getElementById('aaaBossSlay')?.classList.remove('on');
+            c.classList.remove('aaa-cine');
             return orig(...args);
         });
     });

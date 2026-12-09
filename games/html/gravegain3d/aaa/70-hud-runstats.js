@@ -45,6 +45,7 @@
 
         AAA.wrap(game, 'gameOver', (orig, victory, ...rest) => {
             const out = orig(victory, ...rest);
+            if (out === false) return out;
             try {
                 const screen = document.getElementById('gameOverScreen');
                 const box = screen ? screen.querySelector('.menu-content > div[style]') : null;

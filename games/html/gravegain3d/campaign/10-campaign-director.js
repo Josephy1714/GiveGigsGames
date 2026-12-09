@@ -110,6 +110,7 @@
         } catch (_) { /* ignore */ }
         try {
             spawnPhaseAdds(game, phase && phase.adds);
+            game.secondaryObjectives.onBossPhase(stage);
         } catch (_) { /* ignore */ }
         try {
             if (typeof AAA_REF.emit === 'function') {
@@ -129,9 +130,9 @@
 
     function checkBossPhases(game) {
         try {
-            if (!game || !game.currentMission) return; // endless mode: no-op
+            if (!game?.currentMission || !game.canPlay()) return; // endless mode: no-op
             var boss = game.activeBoss || null;
-            if (!boss || boss.hp === undefined || boss.maxHp === undefined) return;
+            if (!boss || boss.hp <= 0 || boss.campaignShield || boss.maxHp === undefined) return;
             if (game.player && game.player.isDead) return;
             // New boss (or new mission) → restart the phase ladder.
             try {
@@ -303,22 +304,6 @@
             });
         } catch (_) { /* ignore */ }
 
-        // (b) applyHitToEnemy: campaign damage multiplier.
-        try {
-            AAA.wrap(game, 'applyHitToEnemy', function (orig, enemy, baseDmg, dir) {
-                try {
-                    var mult = 1;
-                    if (game.currentMission) {
-                        mult = Number(game._campaignDmgMult);
-                        if (!isFinite(mult) || mult <= 0) mult = 1;
-                    }
-                    return orig(enemy, (Number(baseDmg) || 0) * mult, dir);
-                } catch (_) {
-                    try { return orig(enemy, baseDmg, dir); } catch (_) { return undefined; }
-                }
-            });
-        } catch (_) { /* ignore */ }
-
         // (c) buildDungeonLayer: themed boss override.
         try {
             AAA.wrap(game, 'buildDungeonLayer', function (orig) {
@@ -399,7 +384,7 @@
                 var rest = Array.prototype.slice.call(arguments, 1);
                 try {
                     var m = game.currentMission;
-                    if (victory === true && m && Number(m.id) === 10 && !game._epiloguePlayed) {
+                    if (victory === true && game.isRunVisible() && m && Number(m.id) === 10 && !game._epiloguePlayed) {
                         game._epiloguePlayed = true;
                         try {
                             if (typeof AAA.announce === 'function') {
@@ -428,11 +413,9 @@
         // (d) completeMission: star rating. The core runtime passes a
         // time-vs-par + deaths rating - honor it; compute the legacy
         // time + accuracy fallback only when the caller gives no stars.
-        // Emits are deduped: the core also emits missionComplete, and the
-        // codex/UI listeners are not idempotent announcers.
+        // The runtime emits missionComplete after persisting progression.
         try {
             var Engine = window.GraveGainStoryEngine;
-            var lastEmit = null;
             if (Engine && typeof Engine.completeMission === 'function') {
                 AAA.wrap(Engine, 'completeMission', function (orig, missionId, stars) {
                     var computed;
@@ -466,17 +449,6 @@
                     } catch (e) {
                         try { console.warn('[Campaign] completeMission orig failed', e); } catch (_) {}
                     }
-                    try {
-                        if (typeof AAA.emit === 'function') {
-                            var now = Date.now();
-                            var dup = lastEmit && lastEmit.id === missionId &&
-                                lastEmit.stars === computed && (now - lastEmit.t) < 5000;
-                            if (!dup) {
-                                lastEmit = { id: missionId, stars: computed, t: now };
-                                AAA.emit('missionComplete', { id: missionId, stars: computed });
-                            }
-                        }
-                    } catch (_) { /* ignore */ }
                 });
             }
         } catch (_) { /* ignore */ }

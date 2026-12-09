@@ -83,16 +83,12 @@
                 else this.shieldBubble = Math.min(25.0, this.shieldBubble + 2.5 * dt);
             }
 
-            if (this.stoneForm) {
-                this.stoneDuration -= dt;
-                if (this.stoneDuration <= 0) this.stoneForm = false;
-            }
+            this.tickAbilityTimers(dt);
 
             if (!this.isBlocking) this.parryWindow = 0;
             else if (!this.wasBlocking) this.parryWindow = 0.16;
             else this.parryWindow = Math.max(0, this.parryWindow - dt);
             this.wasBlocking = this.isBlocking;
-            if (this.abilityCooldown > 0) this.abilityCooldown -= dt;
 
             // Movement vector relative to look yaw
             let moveX = 0;
@@ -111,6 +107,7 @@
 
             let currentSpeed = this.speed;
             if (this.hasPerk('swift')) currentSpeed *= 1.25;
+            if (this.overclockTime > 0) currentSpeed *= 1.3;
 
             const isRunning = (input.keys['ShiftLeft'] || input.keys['ShiftRight']) && this.stamina > 5;
             if (isRunning) {
@@ -118,7 +115,7 @@
                 const cost = this.hasPerk('swift') ? 12 : 20;
                 this.stamina = Math.max(0, this.stamina - cost * dt);
             } else {
-                this.stamina = Math.min(this.maxStamina, this.stamina + 18 * dt);
+                this.stamina = Math.min(this.maxStamina, this.stamina + ((this.race === Race.HUMAN && !this.grounded && input.keys.Space) ? 0 : 18 * dt));
             }
 
             if (this.isBlocking) {
@@ -155,25 +152,24 @@
             }
 
             // Jump & Vertical physics
-            const jumpHeld = !!input.keys['Space'];
+            const jumpHeld = !!input.keys.Space;
+            const jumpPressed = jumpHeld && !this.jumpHeld;
+            this.jumpHeld = jumpHeld;
             const isElf = this.race === Race.ELF;
-            if (jumpHeld && this.grounded && (!isElf || !this.elfJumpHeld)) {
+            if (jumpPressed && this.grounded) {
                 this.platVy = 280;
                 this.grounded = false;
                 this.doubleJumpsLeft = this.race === Race.DWARF ? 1 : 0;
-                if (!isElf) input.keys['Space'] = false;
-                if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.4);
-            } else if (input.keys['Space'] && !this.grounded && this.race === Race.DWARF && this.doubleJumpsLeft > 0) {
+                window.GraveGainGame?.audio.playSfx('swing', 1.4);
+            } else if (jumpPressed && this.race === Race.DWARF && this.doubleJumpsLeft > 0) {
                 this.platVy = 230;
                 this.doubleJumpsLeft--;
-                input.keys['Space'] = false;
-                if (window.GraveGainGame) window.GraveGainGame.audio.playSfx('swing', 1.7);
-            } else if (input.keys['Space'] && !this.grounded && this.race === Race.HUMAN && this.stamina > 5) {
-                this.platVy = Math.min(180, this.platVy + 400 * dt);
+                window.GraveGainGame?.audio.playSfx('swing', 1.7);
+            } else if (jumpHeld && !this.grounded && this.race === Race.HUMAN && this.stamina > 5) {
+                this.platVy = Math.min(180, this.platVy + 1000 * dt);
                 this.stamina = Math.max(0, this.stamina - 30 * dt);
             }
 
-            if (isElf) this.elfJumpHeld = jumpHeld;
             if (!this.grounded) {
                 const gliding = isElf && jumpHeld && this.platVy <= 0;
                 this.platVy -= (gliding ? 240 : 750) * dt;
@@ -187,6 +183,15 @@
             }
 
             physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap);
+        }
+
+        tickAbilityTimers(dt) {
+            if (this.stoneForm) {
+                this.stoneDuration -= dt;
+                if (this.stoneDuration <= 0) this.stoneForm = false;
+            }
+
+            this.abilityCooldown = Math.max(0, this.abilityCooldown - dt);
         }
 
         hasPerk(id) {
@@ -263,7 +268,7 @@
         }
 
         triggerAbility() {
-            if (this.abilityCooldown > 0) return;
+            if (this.abilityCooldown > 0 || !window.GraveGainGame?.canPlay()) return;
             this.abilityCooldown = 7.0;
 
             const game = window.GraveGainGame;

@@ -29,13 +29,23 @@ class InputManager {
         this.setupMobileControls();
     }
 
+    clearGameplayInput() {
+        for (const key of Object.keys(this.keys)) this.keys[key] = false;
+        this.mouse.click = this.mouse.rightClick = this.mouse.isBlocking = false;
+        this.joystick.active = false;
+        this.joystick.x = this.joystick.y = 0;
+        this.touchLook.active = false;
+        this.lastLookDelta = 0;
+    }
+
     setupDesktopControls() {
         window.addEventListener('keydown', (e) => {
-            this.keys[e.code] = true;
             if (!e.repeat && (e.code === 'KeyP' || e.code === 'Escape')) {
                 if (window.GraveGainGame) window.GraveGainGame.togglePause();
             }
-            if (e.code === 'KeyQ') {
+            if (!window.GraveGainGame?.canPlay() || (e.repeat && ['KeyF', 'KeyR'].includes(e.code))) return;
+            this.keys[e.code] = true;
+            if (e.code === 'KeyQ' && !e.repeat) {
                 if (window.GraveGainGame) window.GraveGainGame.usePotion();
             }
         });
@@ -55,6 +65,7 @@ class InputManager {
         container.addEventListener('contextmenu', (e) => e.preventDefault());
 
         container.addEventListener('mousedown', (e) => {
+            if (!window.GraveGainGame?.canPlay() || e.target.closest?.('button, input, select, textarea, a')) return;
             // Bot/synthetic presses (virtual mouse, autoplay, playtests) must
             // act as real attacks even without pointer lock, which embedded
             // players and headless test windows routinely deny. Human first
@@ -81,15 +92,17 @@ class InputManager {
             return false;
         };
         this.botAttack = () => {
-            if (!window.GraveGainGame || !window.GraveGainGame.player) return false;
+            if (!window.GraveGainGame?.canPlay()) return false;
             this.mouse.click = true;
             return true;
         };
         this.botBlock = (on) => {
+            if (on !== false && !window.GraveGainGame?.canPlay()) return;
             this.mouse.isBlocking = on !== false;
             this.mouse.rightClick = on !== false;
         };
         this.botPress = (code, holdMs) => {
+            if (!window.GraveGainGame?.canPlay()) return;
             if (code === 'KeyQ' && window.GraveGainGame) {
                 window.GraveGainGame.usePotion();
                 return;
@@ -109,7 +122,7 @@ class InputManager {
         });
 
         document.addEventListener('mousemove', (e) => {
-            if (document.pointerLockElement === container && window.GraveGainGame && window.GraveGainGame.player) {
+            if (document.pointerLockElement === container && window.GraveGainGame?.canPlay()) {
                 const p = window.GraveGainGame.player;
                 p.yaw -= e.movementX * this.lookSensitivity;
                 const dy = this.invertY ? -e.movementY : e.movementY;
@@ -121,7 +134,7 @@ class InputManager {
     }
 
     setupMobileControls() {
-        const syncTouchMode = () => {
+        const syncTouchMode = this.syncTouchMode = () => {
             const touchMode = document.getElementById('settingsTouchMode')?.value || 'auto';
             if (touchMode === 'always') {
                 document.body.classList.add('touch-enabled');
@@ -148,6 +161,7 @@ class InputManager {
         if (joystickContainer && knob) {
             let joystickPointerId = null;
             const onJoyStart = (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 if (joystickPointerId !== null) return;
                 e.preventDefault();
                 joystickPointerId = e.pointerId;
@@ -200,7 +214,7 @@ class InputManager {
         if (lookZone) {
             let lookPointerId = null;
             lookZone.addEventListener('pointerdown', (e) => {
-                if (e.pointerType === 'mouse' || lookPointerId !== null) return;
+                if (!window.GraveGainGame?.canPlay() || e.pointerType === 'mouse' || lookPointerId !== null) return;
                 e.preventDefault();
                 lookPointerId = e.pointerId;
                 lookZone.setPointerCapture?.(e.pointerId);
@@ -240,22 +254,29 @@ class InputManager {
         const attackBtn = document.getElementById('mobileAttackBtn');
         const blockBtn = document.getElementById('mobileBlockBtn');
         const abilityBtn = document.getElementById('mobileAbilityBtn');
+        const classBtn = document.getElementById('mobileClassAbilityBtn');
+        classBtn?.addEventListener('click', () => {
+            if (window.GraveGainGame?.canPlay()) this.keys.KeyR = true;
+        });
         const jumpBtn = document.getElementById('mobileJumpBtn');
         const potionBtn = document.getElementById('mobilePotionBtn');
         const waitBtn = document.getElementById('mobileWaitBtn');
 
         if (attackBtn) {
             attackBtn.addEventListener('pointerdown', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 e.preventDefault();
                 this.mouse.click = true;
             });
             attackBtn.addEventListener('click', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 if (e.detail === 0) this.mouse.click = true;
             });
         }
 
         if (blockBtn) {
             blockBtn.addEventListener('pointerdown', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 e.preventDefault();
                 this.mouse.isBlocking = true;
                 this.mouse.rightClick = true;
@@ -267,6 +288,7 @@ class InputManager {
             blockBtn.addEventListener('pointercancel', endBlock);
             blockBtn.addEventListener('lostpointercapture', endBlock);
             blockBtn.addEventListener('click', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 if (e.detail !== 0) return;
                 this.mouse.rightClick = true;
                 this.mouse.isBlocking = true;
@@ -276,6 +298,7 @@ class InputManager {
 
         if (abilityBtn) {
             abilityBtn.addEventListener('pointerdown', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 e.preventDefault();
                 this.keys['KeyF'] = true;
             });
@@ -284,6 +307,7 @@ class InputManager {
             abilityBtn.addEventListener('pointercancel', clearAbility);
             abilityBtn.addEventListener('lostpointercapture', clearAbility);
             abilityBtn.addEventListener('click', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 if (e.detail === 0) {
                     this.keys['KeyF'] = true;
                     requestAnimationFrame(clearAbility);
@@ -293,6 +317,7 @@ class InputManager {
 
         if (jumpBtn) {
             jumpBtn.addEventListener('pointerdown', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 e.preventDefault();
                 this.keys['Space'] = true;
             });
@@ -301,6 +326,7 @@ class InputManager {
             jumpBtn.addEventListener('pointercancel', clearJump);
             jumpBtn.addEventListener('lostpointercapture', clearJump);
             jumpBtn.addEventListener('click', (e) => {
+                if (!window.GraveGainGame?.canPlay()) return;
                 if (e.detail === 0) {
                     this.keys['Space'] = true;
                     requestAnimationFrame(clearJump);

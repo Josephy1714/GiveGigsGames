@@ -20,7 +20,7 @@
                 const ty = Math.floor(py / 48);
                 if (tx < 0 || tx >= tilemap.gridSize || ty < 0 || ty >= tilemap.gridSize) return true;
                 const cell = tilemap.grid[tx][ty];
-                return cell === 1 || cell === 6;
+                return cell === 1;
             });
         }
     }

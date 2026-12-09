@@ -809,8 +809,8 @@ html, body {
 }
 
 @media (pointer: coarse) {
-    .neon-racer-btns { display: flex; }
-    .tilt-dock { display: flex; }
+    .neon-driving .neon-racer-btns { display: flex; }
+    .neon-driving .tilt-dock { display: flex; }
 }
 
 @media (max-width: 680px) {

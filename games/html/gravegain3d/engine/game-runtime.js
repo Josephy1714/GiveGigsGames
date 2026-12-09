@@ -164,6 +164,7 @@
             this.physics = new PhysicsController();
             this.vfx = new ParticleSystem(this.scene);
             this.combatText = new CombatTextManager(document.getElementById('combatTextContainer'), this.camera3d);
+            this.secondaryObjectives = new window.GraveGainSecondaryObjectives(this);
             this.hubController = window.GraveGainHubQuartersController ? new window.GraveGainHubQuartersController(this) : null;
 
             // Textures cache
@@ -214,6 +215,7 @@
             this.swingTime = 0;
             this.swingDuration = 0.26;
             this.swingCombo = 0;
+            this.lastSwingAt = -Infinity;
             this.hitstop = 0;
             this.isPaused = false;
             this.lastFrameTime = performance.now();
@@ -351,12 +353,37 @@
                 this.quartersLevel = data.quartersLevel || 1;
                 if (data.armoryRanks) this.armoryRanks = data.armoryRanks;
                 if (data.botanyCrops) this.botanyCrops = data.botanyCrops;
+                this.repairCalibrated = data.repairCalibrated === true;
                 if (DifficultyData[data.difficulty]) this.difficulty = data.difficulty;
             }
             const difficultySelect = document.getElementById('settingsDifficulty');
             if (difficultySelect) difficultySelect.value = this.difficulty;
+            const settings = SaveSystem.loadSettings() || {};
+            if (Number.isFinite(data?.settings?.masterVolume)) {
+                document.getElementById('settingsMasterVol').value = data.settings.masterVolume * 100;
+            }
+            for (const [id, property] of Object.entries(this.settingsFields())) {
+                const field = document.getElementById(id);
+                if (typeof settings[id] === typeof field[property]) field[property] = settings[id];
+            }
+            this.applyPlayerSettings();
             this.updateHubQuartersUI();
             this.renderArmory();
+        }
+
+        settingsFields() {
+            return {
+                settingsMasterVol: 'value', settingsMouseSens: 'value', settingsPickupRange: 'value',
+                settingsCameraShake: 'checked', settingsDynamicLights: 'checked',
+                settingsInvertY: 'checked', settingsTouchMode: 'value'
+            };
+        }
+
+        applyPlayerSettings() {
+            this.audio.masterVolume = document.getElementById('settingsMasterVol').value / 100;
+            this.input.lookSensitivity = Number(document.getElementById('settingsMouseSens').value) * 0.00065;
+            this.input.invertY = document.getElementById('settingsInvertY').checked;
+            this.input.syncTouchMode();
         }
 
         saveSave() {
@@ -370,7 +397,7 @@
                 this.lastFrameTime = t;
                 this.performance.sample(frameMs);
 
-                if (!this.isPaused) {
+                if (this.canPlay()) {
                     this.update(dt);
                     window.GraveGainEnemyVoxels.update(this.scene, dt);
                     this.render();
@@ -382,9 +409,25 @@
         }
 
         initRun(race, classType) {
+            this.clearRunOverlays();
+            this.input.clearGameplayInput();
+            this.isPaused = false;
+            this.container.classList.remove('paused');
+            this.swingTime = 0;
+            this.swingCombo = 0;
+            this.lastSwingAt = -Infinity;
+            this.hitstop = 0;
+            this.pendingBoons = 0;
             this.gigglesHelpUsed = false;
+            this.orbitAngle = 0;
+            for (const id of ['campVictoryCard', 'campNextBtn', 'campReplayBtn']) {
+                document.getElementById(id)?.remove();
+            }
             this.player = new PlayerEntity(race, classType, this.armoryRanks);
-            try { if (window.GigglesHelpDraft) setTimeout(() => window.GigglesHelpDraft.present('gravegain3dA', this, () => this.updateHUD(), true), 0); } catch (_) {}
+            clearTimeout(this.helpTimer);
+            this.helpTimer = setTimeout(() => {
+                if (this.canPlay()) this.openGigglesHelp(true);
+            }, 0);
             if (!this._gigglesHelpKeyBound) {
                 this._gigglesHelpKeyBound = true;
             }
@@ -401,7 +444,7 @@
 
             // Attach 3D First-Person Weapon
             if (this.weaponGroup) {
-                this.camera3d.remove(this.weaponGroup);
+                this.clearWeapon();
             }
             this.weaponGroup = WeaponFactory.buildWeapon(classType);
             this.camera3d.add(this.weaponGroup);
@@ -412,7 +455,7 @@
             // the run can start at mission depth with requisition buffs live.
             // A missing/unresolvable mission falls through to endless mode.
             let mission = null;
-            if (this.selectedStoryMissionId && window.GraveGainStoryMissions) {
+            if (this.selectedStoryMissionId && this.isStoryMissionUnlocked(this.selectedStoryMissionId)) {
                 try {
                     const def = window.GraveGainStoryEngine.getMission(this.selectedStoryMissionId);
                     if (def) mission = JSON.parse(JSON.stringify(def)); // Clone mission
@@ -429,6 +472,8 @@
                     }
                 } catch (_) { /* extra lookup is optional */ }
                 this.currentMission = mission;
+                const secondary = mission._campaign?.secondaryObjective || mission.secondaryObjective;
+                if (secondary) mission.secondaryObjective = { ...secondary, current: 0 };
                 // Start at mission depth.
                 try {
                     const depth = Math.floor(Number(mission.minFloor));
@@ -450,6 +495,7 @@
             this.buildDungeonLayer();
 
             if (this.currentMission) {
+                this.gigglesHelpUses = 3;
                 const m = this.currentMission;
                 const extra = (m._campaign && typeof m._campaign === 'object') ? m._campaign : {};
                 // Requisition: bonus HP (cap +300) + damage multiplier.
@@ -477,8 +523,8 @@
                 try {
                     const briefing = extra.briefing || m.briefing;
                     if (briefing) {
-                        setTimeout(() => {
-                            try { this.combatText.showBanner(String(briefing), 4500); } catch (_) {}
+                        this.briefingTimer = setTimeout(() => {
+                            if (this.isRunVisible()) this.combatText.showBanner(String(briefing), 4500);
                         }, 2600);
                     }
                 } catch (_) { /* ignore */ }
@@ -495,10 +541,34 @@
             this.audio.playSfx('spell', 1.0);
         }
 
+        clearWeapon() {
+            if (!this.weaponGroup) return;
+            this.camera3d.remove(this.weaponGroup);
+            this.weaponGroup.traverse(child => {
+                child.geometry?.dispose();
+                child.material?.dispose();
+            });
+            this.weaponGroup = null;
+        }
+
         clearDungeon() {
+            clearTimeout(this.turnTimer);
+            this.turnTimer = null;
+            this.isTurnProcessing = false;
+            this.dungeon = null;
+            this.meteorImpacts = [];
+            this._bossPhaseFor = null;
+            if (this.perkOrb) {
+                this.scene.remove(this.perkOrb);
+                this.perkOrb.geometry.dispose();
+                this.perkOrb.material.dispose();
+                this.perkOrb = null;
+            }
             this.mapMeshes.forEach(m => {
                 this.scene.remove(m);
-                if (m.geometry) m.geometry.dispose();
+                if (m.isInstancedMesh) m.dispose();
+                if (m.isSprite) m.material.map?.dispose();
+                if (m.geometry && !m.isSprite) m.geometry.dispose();
                 if (m.material) {
                     if (Array.isArray(m.material)) m.material.forEach(mat => mat.dispose());
                     else m.material.dispose();
@@ -508,7 +578,11 @@
 
             this.torches.forEach(t => {
                 if (t.light) this.scene.remove(t.light);
-                if (t.sprite) this.scene.remove(t.sprite);
+                if (t.sprite) {
+                    this.scene.remove(t.sprite);
+                    t.sprite.material.map.dispose();
+                    t.sprite.material.dispose();
+                }
             });
             this.torches = [];
 
@@ -526,6 +600,7 @@
             this.projectiles = [];
 
             this.vfx.clear();
+            this.secondaryObjectives.clear();
             this.activeBoss = null;
 
             const bossBar = document.getElementById('bossBarContainer');
@@ -550,7 +625,9 @@
                     this.dungeonBossType = this.currentMission.bossType || null;
                 }
             } catch (_) { /* offline/file:// without shared missions: classic crypt */ }
-            this.dungeon = this.generator.generate(this.floorIndex, missionTheme);
+            const needsBoss = this.currentMission?.objectives.some(objective =>
+                objective.id === 'slay_boss' && objective.current < objective.count);
+            this.dungeon = this.generator.generate(this.floorIndex, missionTheme, this.currentMission ? needsBoss : undefined);
             this.dungeonTheme = this.dungeon.theme;
             // Atmosphere hook: fog + background + ambient follow the theme.
             try {
@@ -565,6 +642,9 @@
             // Spawn player in spawn room
             this.player.x = this.dungeon.spawnRoom.cx * 48 + 24;
             this.player.y = this.dungeon.spawnRoom.cy * 48 + 24;
+            this.player.yElevation = 0;
+            this.player.platVy = 0;
+            this.player.grounded = true;
             this.player.vx = 0;
             this.player.vy = 0;
 
@@ -718,6 +798,8 @@
             // Soft cap: past depth 30 the curve plateaus so endless stays hard but finite.
             const diffScale = (1.0 + (Math.min(this.floorIndex, 30) * 0.18)) * this.getMissionScaleMult();
             const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
+            const campaign = this.currentMission?._campaign;
+            const density = campaign?.enemyDensityMult ?? 1;
 
             this.dungeon.rooms.forEach((room, roomIdx) => {
                 // Spawn torch on room wall. PointLights are capped by the
@@ -851,16 +933,24 @@
 
                 // Spawn enemies: per-theme mob pool (names route through the
                 // enemy variant visuals); legacy random table as fallback.
-                const mobCount = room.type === 'graveyard' ? 4 : 2;
+                const expectedMobs = (room.type === 'graveyard' ? 4 : 2) * density;
+                const wholeMobs = Math.floor(expectedMobs);
+                const mobCount = Math.max(1, wholeMobs + (Math.random() < expectedMobs - wholeMobs ? 1 : 0));
                 const mobPool = (EnemyEntity.mobsForTheme && this.dungeon.theme)
                     ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
+                const regularMobs = mobPool?.filter(mob => !mob.elite);
+                const eliteMobs = mobPool?.filter(mob => mob.elite);
                 for (let i = 0; i < mobCount; i++) {
                     const ex = (room.x + Math.floor(Math.random() * room.w)) * 48 + 24;
                     const ey = (room.y + Math.floor(Math.random() * room.h)) * 48 + 24;
 
                     let eData;
                     if (mobPool && mobPool.length) {
-                        eData = Object.assign({}, mobPool[Math.floor(Math.random() * mobPool.length)]);
+                        let candidates = mobPool;
+                        if (campaign && regularMobs.length && eliteMobs.length) {
+                            candidates = Math.random() < campaign.eliteChance ? eliteMobs : regularMobs;
+                        }
+                        eData = { ...candidates[Math.floor(Math.random() * candidates.length)] };
                     } else {
                         const rand = Math.random();
                         eData = { name: 'Goblin Skeleton', hp: 25, dmg: 8, speed: 120, scale: 0.8, type: 'skeleton' };
@@ -882,6 +972,8 @@
                 }
             });
 
+            this.secondaryObjectives.build();
+
             // Safespace exit portal
             const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
             if (safespace) {
@@ -902,13 +994,119 @@
             this.projectiles.push(p);
         }
 
+        updateProjectiles(dt) {
+            // Small steps keep turn-based shots from jumping over walls or targets.
+            for (const p of this.projectiles) {
+                if (p.isPlayer && p.type === 'magic') this.steerArcaneBolt(p, dt);
+                const speed = Math.hypot(p.vx, p.vy, p.vz);
+                const steps = Math.max(1, Math.ceil(dt * speed / 8));
+                for (let step = 0; step < steps && !p.dead; step++) {
+                    p.update(dt / steps, this.dungeon);
+                    if (!p.dead) this.checkProjectileImpact(p);
+                    if (this.player.isDead) return;
+                }
+                if (p.dead) {
+                    this.scene.remove(p.mesh);
+                    p.dispose();
+                }
+            }
+            this.projectiles = this.projectiles.filter(p => !p.dead);
+        }
+
+        steerArcaneBolt(shot, dt) {
+            const speed = Math.hypot(shot.vx, shot.vz);
+            if (speed < 1 || Math.abs(shot.vy) > speed * 0.5) return;
+            const forwardX = shot.vx / speed;
+            const forwardZ = shot.vz / speed;
+            const aimedAtProp = this.props.some(prop => {
+                if (prop.broken || prop.breakable === false) return false;
+                const x = prop.x - shot.x;
+                const z = prop.z - shot.z;
+                const ahead = x * forwardX + z * forwardZ;
+                return ahead > 0 && ahead < 190 && Math.abs(x * forwardZ - z * forwardX) < prop.radius + shot.radius;
+            });
+            if (aimedAtProp) return;
+
+            let target = null;
+            let nearest = 200;
+            for (const enemy of this.enemies) {
+                if (enemy.hp <= 0 || enemy.campaignShield) continue;
+                const x = enemy.x - shot.x;
+                const z = enemy.y - shot.z;
+                const distance = Math.hypot(x, z);
+                if (distance <= 1 || distance >= nearest || x * forwardX + z * forwardZ < distance * 0.88) continue;
+                let visible = true;
+                for (let travel = 16; travel < distance; travel += 16) {
+                    if (this.physics.isColliding(shot.x + x * travel / distance, shot.z + z * travel / distance, 0, this.dungeon)) {
+                        visible = false;
+                        break;
+                    }
+                }
+                if (visible) {
+                    nearest = distance;
+                    target = enemy;
+                }
+            }
+            if (!target) return;
+            const angle = Math.atan2(shot.vz, shot.vx);
+            const desired = Math.atan2(target.y - shot.z, target.x - shot.x);
+            const delta = Math.atan2(Math.sin(desired - angle), Math.cos(desired - angle));
+            const limit = Math.min(0.35, dt * 5);
+            const heading = angle + Math.max(-limit, Math.min(limit, delta));
+            shot.vx = Math.cos(heading) * speed;
+            shot.vz = Math.sin(heading) * speed;
+        }
+
+        checkProjectileImpact(p) {
+            if (!p.isPlayer) {
+                if (Math.hypot(this.player.x - p.x, this.player.y - p.z) < this.player.radius + p.radius &&
+                    Math.abs(this.player.yElevation + 18 - p.y) <= 18 + p.radius) {
+                    p.dead = true;
+                    this.player.takeDamage(p.dmg);
+                }
+                return;
+            }
+
+            const prop = this.props.find(target => !target.broken && target.breakable !== false &&
+                p.y >= 0 && p.y <= (target.type === 'chest' ? 16 : 20) + p.radius &&
+                Math.hypot(target.x - p.x, target.z - p.z) < target.radius + p.radius);
+            if (prop) {
+                p.dead = true;
+                prop.hp -= p.dmg * this.campaignDamageMultiplier();
+                if (prop.hp <= 0) this.breakProp(prop);
+                return;
+            }
+
+            const enemy = this.enemies.find(target => target.hp > 0 &&
+                p.y >= -p.radius && p.y <= (target.isBoss ? 64 : 38) + p.radius &&
+                Math.hypot(target.x - p.x, target.y - p.z) < target.radius + p.radius);
+            if (enemy) {
+                p.dead = true;
+                if (this.player.hasPerk('cleave')) {
+                    const length = Math.hypot(p.vx, p.vz) || 1;
+                    for (const target of this.enemies) {
+                        const dx = target.x - p.x;
+                        const dz = target.y - p.z;
+                        if (target !== enemy && dx * p.vx + dz * p.vz >= 0 && Math.hypot(dx, dz) <= 80) {
+                            this.applyPerkDamage(target, p.dmg * 0.5);
+                        }
+                    }
+                    this.vfx.spawnSparks(p.x, p.z, 0xfbbf24, 12);
+                }
+                this.applyHitToEnemy(enemy, p.dmg, new THREE.Vector3(p.vx, 0, p.vz).normalize(),
+                    { x: p.x, y: p.y, z: p.z });
+            }
+        }
+
         triggerMeleeAttack() {
             if (this.swingTime > 0 || !this.player) return;
 
             const cData = ClassData[this.player.classType];
-            this.swingDuration = cData.attackSpeed;
+            this.swingDuration = cData.attackSpeed / (this.player.overclockTime > 0 ? 1.4 : 1);
             this.swingTime = this.swingDuration;
-            this.swingCombo = (this.swingCombo + 1) % 3;
+            const now = performance.now();
+            this.swingCombo = now - this.lastSwingAt <= 1250 ? (this.swingCombo + 1) % 3 : 1;
+            this.lastSwingAt = now;
 
             this.cameraController.applyPunch(0.04, -0.02);
 
@@ -950,7 +1148,10 @@
             } else {
                 // Melee slash or hammer slam
                 this.audio.playSfx('swing');
-                const sweepRange = cData.range;
+                const cleave = this.player.hasPerk('cleave');
+                const finisher = this.player.classType === ClassType.WARRIOR && this.swingCombo === 0;
+                const sweepRange = cData.range * (cleave ? 1.35 : 1);
+                if (cleave) this.vfx.spawnSparks(this.player.x + forward.x * 35, this.player.y + forward.z * 35, 0xfbbf24, 12);
 
                 // Check enemies
                 this.enemies.forEach(e => {
@@ -962,15 +1163,15 @@
                         const toEnemy = new THREE.Vector3(dx, 0, dy).normalize();
                         const dot = forward.x * toEnemy.x + forward.z * toEnemy.z;
 
-                        if (dot > 0.45) { // 70-degree cone
-                            this.applyHitToEnemy(e, cData.baseDmg, forward);
+                        if (dot > (cleave ? 0.1 : 0.45)) {
+                            this.applyHitToEnemy(e, cData.baseDmg * (finisher ? 1.5 : 1), forward);
                         }
                     }
                 });
 
                 // Check breakable props
                 this.props.forEach(prop => {
-                    if (prop.broken) return;
+                    if (prop.broken || prop.breakable === false) return;
                     const dist = Math.hypot(prop.x - this.player.x, prop.z - this.player.y);
                     if (dist <= sweepRange) {
                         this.breakProp(prop);
@@ -984,7 +1185,8 @@
         }
 
         applyHitToEnemy(enemy, baseDmg, dir, impact) {
-            let dmg = baseDmg;
+            if (enemy.hp <= 0 || enemy.campaignShield) return;
+            let dmg = baseDmg * this.campaignDamageMultiplier();
             const dmgBonus = this.armoryRanks.damage ? (1.0 + this.armoryRanks.damage * 0.15) : 1.0;
             dmg *= dmgBonus;
 
@@ -992,11 +1194,12 @@
                 dmg *= (1.0 + (this.gold / 20) * 0.01);
             }
 
-            let isCrit = Math.random() < (ClassData[this.player.classType].critChance + (this.player.hasPerk('critfury') ? 0.20 : 0));
+            const isCrit = Math.random() < (ClassData[this.player.classType].critChance + (this.player.hasPerk('critfury') ? 0.20 : 0));
             if (isCrit) {
-                dmg *= ClassData[this.player.classType].critMult;
+                dmg *= ClassData[this.player.classType].critMult * (this.player.hasPerk('critfury') ? 1.5 : 1);
             }
 
+            const dealt = Math.min(dmg, enemy.hp);
             enemy.hp -= dmg;
             window.GraveGainEnemyVoxels.fracture(enemy, this.scene, dmg, dir, impact ? 'shot' : 'cut', impact);
             enemy.kx = dir.x * 160;
@@ -1018,10 +1221,9 @@
             this.combatText.spawnText(enemy.x, 20, enemy.y, `${isCrit ? 'CRIT! ' : ''}${Math.round(dmg)}`, isCrit ? 'crit' : 'damage');
 
             // Perks triggers
-            if (this.player.hasPerk('vampiric')) {
-                const leech = Math.max(1, dmg * 0.15);
-                this.player.hp = Math.min(this.player.maxHp, this.player.hp + leech);
-            }
+            this.leechDamage(dealt);
+            if (enemy.hp > 0 && this.player.hasPerk('pyromancy')) enemy.burnTime = 3;
+            if (enemy.hp > 0 && this.player.hasPerk('frostbite')) enemy.chillTime = 3;
 
             if (this.player.hasPerk('lightning')) {
                 this.triggerChainLightning(enemy, 18);
@@ -1036,10 +1238,10 @@
         triggerChainLightning(sourceEnemy, dmg) {
             let hits = 0;
             this.enemies.forEach(target => {
-                if (target !== sourceEnemy && hits < 2) {
+                if (target !== sourceEnemy && target.hp > 0 && hits < 2) {
                     const dist = Math.hypot(target.x - sourceEnemy.x, target.y - sourceEnemy.y);
                     if (dist < 200) {
-                        target.hp -= dmg;
+                        this.applyPerkDamage(target, dmg);
                         window.GraveGainEnemyVoxels.fracture(target, this.scene, dmg);
                         this.vfx.spawnSparks(target.x, target.y, 0x38bdf8, 15);
                         this.combatText.spawnText(target.x, 20, target.y, `⚡${dmg}`, 'block');
@@ -1051,8 +1253,14 @@
         }
 
         breakProp(prop) {
+            if (prop.broken) return;
             prop.broken = true;
-            this.scene.remove(prop.group3d);
+            prop.destroy();
+            if (prop.objectiveId) {
+                this.secondaryObjectives.advance(prop.objectiveId);
+                this.audio.playSfx('loot');
+                return;
+            }
             this.vfx.spawnSparks(prop.x, prop.z, 0xb45309, 20);
             this.audio.playSfx('hit', 1.2);
 
@@ -1099,10 +1307,152 @@
             } catch (_) { /* never break prop loot */ }
         }
 
+        triggerClassAbility(secondary = false) {
+            const player = this.player;
+            const abilities = {
+                warrior: { name: 'Whirlwind', radius: 115, damage: 45, color: 0xfbbf24 },
+                mage: { name: 'Meteor Storm', radius: 150, damage: 35, color: 0xf97316 },
+                support: { name: 'Nanite Swarm', radius: 135, damage: 36, color: 0x22c55e, poison: 3 },
+                tank: { name: 'Ground Stomp', radius: 110, damage: 50, color: 0xfbbf24, stun: 1.1 }
+            };
+            const secondaryAbilities = {
+                mage: { name: 'Frost Nova', radius: 105, damage: 18, color: 0x7dd3fc, stun: 1.5 },
+                support: { name: 'Mist Flask', radius: 90, damage: 16, color: 0x86efac, poison: 3, heal: 20 }
+            };
+            const ability = (secondary ? secondaryAbilities : abilities)[player.classType];
+            const cooldown = secondary ? 'secondaryCooldown' : 'classCooldown';
+            const cost = secondary ? 18 : 30;
+            if (!ability || player[cooldown] > 0 || player.stamina < cost) return false;
+            player[cooldown] = secondary ? 5 : 8;
+            player.stamina -= cost;
+            const ranged = !secondary && player.classType === ClassType.MAGE;
+            const x = player.x - (ranged ? Math.sin(player.yaw) * 100 : 0);
+            const y = player.y - (ranged ? Math.cos(player.yaw) * 100 : 0);
+            this.dealAoEDamage(x, y, ability.radius, ability.damage, 'class');
+            if (ranged) {
+                this.meteorImpacts.push(
+                    { x: x - 25, y, time: 0.22 },
+                    { x: x + 25, y, time: 0.44 }
+                );
+            }
+            for (const enemy of this.enemies) {
+                if (enemy.hp <= 0 || Math.hypot(enemy.x - x, enemy.y - y) > ability.radius) continue;
+                if (ability.stun) enemy.stunTime = Math.max(enemy.stunTime || 0, ability.stun);
+                if (ability.poison) enemy.poisonTime = ability.poison;
+            }
+            if (ability.heal) player.hp = Math.min(player.maxHp, player.hp + ability.heal);
+            this.audio.playSfx(ability.stun ? 'explode' : 'spell');
+            this.vfx.spawnSparks(x, y, ability.color, 36);
+            this.combatText.spawnText(x, 28, y, ability.name.toUpperCase(), 'crit');
+            return true;
+        }
+
+        collectDefeatedEnemies() {
+            const defeated = this.enemies.filter(enemy => enemy.hp <= 0);
+            if (!defeated.length) return;
+            this.enemies = this.enemies.filter(enemy => enemy.hp > 0);
+            const greed = 1 + (this.armoryRanks.greed || 0) * 0.25;
+            const magnet = this.player.hasPerk('magnet') ? 1.4 : 1;
+            const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
+            for (const enemy of defeated) {
+                const gold = Math.round((enemy.isBoss ? 150 : 15) * greed * magnet * difficulty.lootMultiplier);
+                const xp = Math.round((enemy.isBoss ? 120 : 25) * magnet * difficulty.xpMultiplier * this.getMissionScaleMult());
+                this.gold += gold;
+                this.kills++;
+                this.player.addXp(xp);
+                this.vfx.spawnBlood(enemy.x, enemy.y, enemy.bloodColor);
+                if (this.player.hasPerk('overclock')) this.player.overclockTime = 4;
+                if (this.player.hasPerk('alchemical')) {
+                    this.vfx.spawnSparks(enemy.x, enemy.y, 0x84cc16, 20);
+                    for (const target of this.enemies) {
+                        if (Math.hypot(target.x - enemy.x, target.y - enemy.y) <= 90) target.poisonTime = 3;
+                    }
+                }
+                const loot = new LootItem(enemy.x, enemy.y, Math.random() < 0.25 ? 'potion' : 'gold', gold);
+                this.scene.add(loot.group3d);
+                this.loot.push(loot);
+                if (enemy.isBoss) {
+                    this.activeBoss = null;
+                    window.GraveGainAAA?.emit('bossDefeated', { boss: enemy });
+                    this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
+                    document.getElementById('bossBarContainer')?.classList.add('hidden');
+                    this.vfx.spawnDeathBurst?.(enemy.x, enemy.y, enemy.name, 30);
+                }
+                enemy.destroy();
+            }
+            for (const enemy of defeated) this.checkStoryObjectives(enemy);
+        }
+
+        updateCombatEffects(dt) {
+            for (const meteor of this.meteorImpacts) {
+                meteor.time -= dt;
+                if (meteor.time > 0) continue;
+                this.dealAoEDamage(meteor.x, meteor.y, 135, 15, 'fire');
+                this.vfx.spawnSparks(meteor.x, meteor.y, 0xf97316, 30);
+            }
+            this.meteorImpacts = this.meteorImpacts.filter(meteor => meteor.time > 0);
+            const player = this.player;
+            player.overclockTime = Math.max(0, (player.overclockTime || 0) - dt);
+            player.classCooldown = Math.max(0, (player.classCooldown || 0) - dt);
+            player.secondaryCooldown = Math.max(0, (player.secondaryCooldown || 0) - dt);
+            if (player.hasPerk('orb_havoc')) {
+                if (!this.perkOrb) {
+                    this.perkOrb = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 8),
+                        new THREE.MeshBasicMaterial({ color: 0xb87dff }));
+                    this.scene.add(this.perkOrb);
+                }
+                this.orbitAngle = (this.orbitAngle || 0) + 3.5 * dt;
+                this.perkOrb.position.set(player.x + 45 * Math.cos(this.orbitAngle), player.yElevation + 17,
+                    player.y + 45 * Math.sin(this.orbitAngle));
+            }
+            for (const enemy of this.enemies) {
+                if (enemy.hp <= 0) continue;
+                for (const [timer, rate] of [['burnTime', 8], ['poisonTime', 6]]) {
+                    if (enemy[timer] > 0) {
+                        this.applyPerkDamage(enemy, rate * Math.min(enemy[timer], dt));
+                        enemy[timer] = Math.max(0, enemy[timer] - dt);
+                    }
+                }
+                for (const timer of ['chillTime', 'stunTime', 'orbHitTime']) {
+                    enemy[timer] = Math.max(0, (enemy[timer] || 0) - dt);
+                }
+                if (this.perkOrb && this.perkOrb.position.y < 42 && !enemy.orbHitTime &&
+                    Math.hypot(enemy.x - this.perkOrb.position.x, enemy.y - this.perkOrb.position.z) < enemy.radius + 6) {
+                    enemy.orbHitTime = 1;
+                    this.applyPerkDamage(enemy, 25);
+                }
+            }
+        }
+
+        applyPerkDamage(enemy, damage) {
+            if (enemy.hp <= 0 || enemy.campaignShield) return;
+            damage *= this.campaignDamageMultiplier();
+            this.leechDamage(Math.min(damage, enemy.hp));
+            enemy.hp -= damage;
+        }
+
+        leechDamage(damage) {
+            if (this.player.hasPerk('vampiric')) {
+                this.player.hp = Math.min(this.player.maxHp, this.player.hp + damage * 0.15);
+            }
+        }
+
+        pickupRange() {
+            const range = Number(document.getElementById('settingsPickupRange').value) * 24;
+            return range * (this.player.hasPerk('magnet') ? 2 : 1);
+        }
+
+        campaignDamageMultiplier() {
+            const multiplier = Number(this._campaignDmgMult);
+            return this.currentMission && Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1;
+        }
+
         dealAoEDamage(x, y, radius, dmg, type) {
+            dmg *= this.campaignDamageMultiplier();
             this.enemies.forEach(e => {
                 const dist = Math.hypot(e.x - x, e.y - y);
-                if (dist <= radius) {
+                if (e.hp > 0 && !e.campaignShield && dist <= radius) {
+                    this.leechDamage(Math.min(dmg, e.hp));
                     e.hp -= dmg;
                     window.GraveGainEnemyVoxels.fracture(e, this.scene, dmg, null, 'blast', { x, y: 12, z: y });
                     e.kx = (e.x - x) * 1.5;
@@ -1114,7 +1464,7 @@
         }
 
         usePotion() {
-            if (!this.player || this.player.isDead) return;
+            if (!this.canPlay() || this.player.isDead) return;
             if (this.player.potions > 0 && this.player.hp < this.player.maxHp) {
                 this.player.potions--;
                 const healAmt = Math.round(this.player.maxHp * 0.5);
@@ -1127,20 +1477,23 @@
         }
 
         triggerLevelUp() {
-            this.isPaused = true;
-            this.audio.playSfx('levelup');
-
             const screen = document.getElementById('levelUpScreen');
             const grid = document.getElementById('perkCardsGrid');
             if (!screen || !grid) return;
+            if (!screen.classList.contains('hidden')) {
+                this.pendingBoons++;
+                return;
+            }
 
             // Pick 3 random distinct perks (guard: exhausted pool must not softlock)
             const pool = RoguelikePerks.filter(p => !this.player.hasPerk(p.id));
             if (pool.length === 0) {
-                screen.classList.add('hidden');
-                this.isPaused = false;
+                this.pendingBoons = 0;
                 return;
             }
+            this.isPaused = true;
+            this.input.clearGameplayInput();
+            this.audio.playSfx('levelup');
             const shuffled = [...pool].sort(() => 0.5 - Math.random());
             const selected = shuffled.slice(0, 3);
 
@@ -1157,13 +1510,23 @@
             const cards = grid.querySelectorAll('.perk-card');
             cards.forEach(card => {
                 card.addEventListener('click', () => {
+                    if (screen.classList.contains('hidden')) return;
                     const perkId = card.dataset.perk;
                     const chosen = RoguelikePerks.find(p => p.id === perkId);
                     if (chosen) {
                         this.player.perks.push(chosen);
+                        if (chosen.id === 'titan') {
+                            this.player.maxHp += 50;
+                            this.player.hp = this.player.maxHp;
+                        }
                         this.combatText.showBanner(`BOON ACQUIRED: ${chosen.name}`);
                     }
                     screen.classList.add('hidden');
+                    if (this.pendingBoons > 0) {
+                        this.pendingBoons--;
+                        this.triggerLevelUp();
+                        if (!screen.classList.contains('hidden')) return;
+                    }
                     this.isPaused = false;
                     requestPointerLockSafely(this.container);
                 });
@@ -1209,7 +1572,7 @@
                 if (mmpSpeeds) mmpSpeeds.style.display = 'flex';
                 if (mmhModeBadge) mmhModeBadge.textContent = '⚡ RT';
                 if (mobileStatusBar) mobileStatusBar.classList.add('hidden');
-                if (controlsHint) controlsHint.textContent = 'Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block | F Ability | Space Jump | Q Potion';
+                if (controlsHint) controlsHint.textContent = 'Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block/Secondary | F Race Ability | R Class Ability | Space Jump | Q Potion';
             } else if (mode === 'chrono') {
                 if (speedGroup) speedGroup.classList.add('hidden');
                 if (turnGroup) turnGroup.classList.add('hidden');
@@ -1253,7 +1616,7 @@
         }
 
         executeTurnAction(action) {
-            if (this.controlMode !== 'turnbased' || this.isTurnProcessing || !this.player || this.player.isDead) return;
+            if (this.controlMode !== 'turnbased' || this.isTurnProcessing || !this.canPlay() || this.player.isDead) return;
 
             this.isTurnProcessing = true;
             const phaseBadge = document.getElementById('hudTurnPhase');
@@ -1264,7 +1627,7 @@
 
             // 1. Execute Player Action
             if (action === 'step_forward' || action === 'step_backward' || action === 'step_left' || action === 'step_right') {
-                const stepDist = 48;
+                const stepDist = 48 * (this.player.hasPerk('swift') ? 1.25 : 1) * (this.player.overclockTime > 0 ? 1.3 : 1);
                 let nx = 0, nz = 0;
                 if (action === 'step_forward') nz = -1;
                 else if (action === 'step_backward') nz = 1;
@@ -1282,6 +1645,11 @@
                 this.triggerMeleeAttack();
             } else if (action === 'ability') {
                 this.player.triggerAbility();
+            } else if (action === 'secondary' &&
+                (this.player.classType === ClassType.WARRIOR || this.player.classType === ClassType.TANK)) {
+                this.player.isBlocking = true;
+            } else if (action === 'classAbility' || action === 'secondary') {
+                this.triggerClassAbility(action === 'secondary');
             } else if (action === 'wait') {
                 // Recover stamina & defensive posture
                 this.player.stamina = Math.min(this.player.maxStamina, this.player.stamina + 35);
@@ -1295,7 +1663,7 @@
             }
 
             // Check loot pickups
-            const pickupRange = 55;
+            const pickupRange = this.pickupRange();
             this.loot.forEach(l => {
                 const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
                 if (dist < this.player.radius + l.radius + pickupRange) {
@@ -1349,7 +1717,8 @@
             const mobileStatusText2 = document.getElementById('mobileStatusText');
             if (mobileStatusText2) mobileStatusText2.textContent = 'ENEMY TURN ⚔️';
 
-            setTimeout(() => {
+            this.turnTimer = setTimeout(() => {
+                this.turnTimer = null;
                 if (!this.player || this.player.isDead) {
                     this.isTurnProcessing = false;
                     return;
@@ -1359,30 +1728,15 @@
                 // flight, stepped through the same update() the realtime
                 // loop uses so gravity, wall collision, and lifetime expiry
                 // behave identically in both modes.
-                this.projectiles.forEach(p => {
-                    p.update(0.35, this.dungeon);
-                    if (p.isPlayer) {
-                        this.enemies.forEach(e => {
-                            const dist = Math.hypot(e.x - p.x, e.y - p.z);
-                            if (dist < e.radius + p.radius) {
-                                p.dead = true;
-                                this.applyHitToEnemy(e, p.dmg, new THREE.Vector3(p.vx, 0, p.vz).normalize(), { x: p.x, y: p.y, z: p.z });
-                            }
-                        });
-                    } else {
-                        const dist = Math.hypot(this.player.x - p.x, this.player.y - p.z);
-                        if (dist < this.player.radius + p.radius) {
-                            p.dead = true;
-                            this.player.takeDamage(p.dmg);
-                        }
-                    }
-                });
-                this.projectiles.filter(p => p.dead).forEach(p => { this.scene.remove(p.mesh); p.dispose(); });
-                this.projectiles = this.projectiles.filter(p => !p.dead);
+                this.player.tickAbilityTimers(0.35);
+                this.updateCombatEffects(0.35);
+                this.updateProjectiles(0.35);
+                if (!this.isRunVisible()) return;
 
                 // Enemies take turn
                 this.enemies.forEach(e => {
-                    if (e.hp <= 0) return;
+                    if (e.hp <= 0 || e.campaignShield || this.player.isDead || e.stunTime > 0) return;
+                    const pace = e.chillTime > 0 ? 0.65 : 1;
                     const dist = Math.hypot(this.player.x - e.x, this.player.y - e.y);
 
                     if (dist < 450 && e.state === 'idle') {
@@ -1394,15 +1748,20 @@
 
                         if (dist < e.radius + this.player.radius + 18) {
                             // In melee range -> attack player
+                            e.attackTimer = Math.max(0, e.attackTimer - 0.35 * pace);
+                            if (e.attackTimer > 0) return;
+                            e.attackTimer = 0.35;
                             this.player.takeDamage(e.dmg);
+                            if (!this.isRunVisible()) return;
                             this.audio.playSfx('hit', 0.9);
                             this.combatText.spawnText(this.player.x, 20, this.player.y, `-${Math.round(e.dmg)}`, 'damage');
                             if (e.type === 'skull') {
                                 this.vfx.spawnSparks(e.x, e.y, 0xff4422, 25);
                                 this.audio.playSfx('explode');
+                                e.detonated = true;
                                 e.hp = 0;
                             }
-                        } else if (e.type === 'mage' && dist < 320 && Math.random() < 0.65) {
+                        } else if (e.type === 'mage' && dist < 320 && Math.random() < 0.65 * pace) {
                             // Spell projectile
                             const forwardX = Math.cos(e.angle);
                             const forwardY = Math.sin(e.angle);
@@ -1410,7 +1769,7 @@
                             this.audio.playSfx('spell', 0.8);
                         } else {
                             // Step toward player
-                            const stepSize = Math.min(38, dist - (e.radius + this.player.radius));
+                            const stepSize = Math.min(38 * pace, dist - (e.radius + this.player.radius));
                             if (stepSize > 0) {
                                 const evx = Math.cos(e.angle) * stepSize;
                                 const evy = Math.sin(e.angle) * stepSize;
@@ -1422,42 +1781,11 @@
                     }
                 });
 
-                // Clean dead enemies & drop loot
-                this.enemies.forEach(e => {
-                    if (e.hp <= 0) {
-                        const greedMult = this.armoryRanks.greed ? (1.0 + this.armoryRanks.greed * 0.25) : 1.0;
-                        const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
-                        const goldGain = Math.round((e.isBoss ? 150 : 15) * greedMult * difficulty.lootMultiplier);
-                        const xpGain = Math.round((e.isBoss ? 120 : 25) * difficulty.xpMultiplier * this.getMissionScaleMult());
-
-                        this.gold += goldGain;
-                        this.kills++;
-                        this.player.addXp(xpGain);
-                        this.vfx.spawnBlood(e.x, e.y, e.bloodColor);
-                        if (e.isBoss && this.vfx.spawnDeathBurst) this.vfx.spawnDeathBurst(e.x, e.y, e.name, 30);
-
-                        // Check Story Mission objectives
-                        if (this.currentMission) {
-                            this.checkStoryObjectives(e);
-                        }
-
-                        const loot = new LootItem(e.x, e.y, (Math.random() < 0.25 ? 'potion' : 'gold'), goldGain);
-                        this.scene.add(loot.group3d);
-                        this.loot.push(loot);
-
-                        if (e.isBoss) {
-                            this.activeBoss = null;
-                            this.audio.playSfx('levelup');
-                            this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
-                            const bossBar = document.getElementById('bossBarContainer');
-                            if (bossBar) bossBar.classList.add('hidden');
-                        }
-                        e.destroy();
-                    }
-                });
-                this.enemies = this.enemies.filter(e => e.hp > 0);
+                if (!this.isRunVisible()) return;
+                this.collectDefeatedEnemies();
 
                 // End of turn
+                this.player.isBlocking = false;
                 this.turnCount++;
                 const turnCounter = document.getElementById('hudTurnCounter');
                 if (turnCounter) turnCounter.textContent = `Turn ${this.turnCount}`;
@@ -1496,7 +1824,7 @@
                 const isJoyMoving = this.input.joystick.active && Math.hypot(this.input.joystick.x, this.input.joystick.y) > 0.08;
                 const isLooking = (this.input.lastLookDelta || 0) > 0.8;
                 const isAttacking = this.swingTime > 0 || this.input.mouse.click || this.input.mouse.isBlocking;
-                const isAbilOrPot = !!(this.input.keys['KeyF'] || this.input.keys['KeyQ']);
+                const isAbilOrPot = !!(this.input.keys.KeyF || this.input.keys.KeyQ || this.input.keys.KeyR || this.input.mouse.rightClick);
 
                 const hasActivity = isMovingKeys || isJoyMoving || isLooking || isAttacking || isAbilOrPot;
                 const targetScale = hasActivity ? 1.0 : 0.035;
@@ -1547,6 +1875,10 @@
                     } else if (this.input.mouse.click) {
                         this.input.mouse.click = false;
                         this.executeTurnAction('attack');
+                    } else if (this.input.keys.KeyR || this.input.mouse.rightClick) {
+                        const secondary = this.input.mouse.rightClick;
+                        this.input.keys.KeyR = this.input.mouse.rightClick = false;
+                        this.executeTurnAction(secondary ? 'secondary' : 'classAbility');
                     } else if (this.input.keys['KeyF']) {
                         this.input.keys['KeyF'] = false;
                         this.executeTurnAction('ability');
@@ -1566,14 +1898,22 @@
                 }
             }
 
+            this.secondaryObjectives.update();
+
             // 2. Realtime/Chrono updates
             if (this.controlMode !== 'turnbased') {
-                this.player.isBlocking = this.input.mouse.isBlocking;
+                this.player.isBlocking = this.input.mouse.isBlocking &&
+                    (this.player.classType === ClassType.WARRIOR || this.player.classType === ClassType.TANK);
 
                 // Handle primary attack
                 if (this.input.mouse.click) {
                     this.triggerMeleeAttack();
                     this.input.mouse.click = false;
+                }
+
+                if (this.input.keys.KeyR || this.input.mouse.rightClick) {
+                    this.triggerClassAbility(this.input.mouse.rightClick);
+                    this.input.keys.KeyR = this.input.mouse.rightClick = false;
                 }
 
                 // Handle ability
@@ -1583,9 +1923,14 @@
                 }
 
                 this.player.update(effectiveDt, this.input, this.physics, this.dungeon);
+                if (!this.isRunVisible()) return;
+                this.updateCombatEffects(effectiveDt);
 
                 // Update enemies
-                this.enemies.forEach(e => e.update(effectiveDt, this.player, this.physics, this.dungeon, this));
+                for (const enemy of this.enemies) {
+                    if (enemy.hp > 0) enemy.update(effectiveDt, this.player, this.physics, this.dungeon, this);
+                    if (!this.isRunVisible()) return;
+                }
 
                 if (!this.gigglesHelpUsed && this.floorIndex > 0 && this.player.hp / this.player.maxHp < 0.3) {
                     this.gigglesHelpUsed = true;
@@ -1594,42 +1939,10 @@
                     this.combatText.showBanner('▰ GG · Giggles’ emergency field kit restores ' + Math.round(restored) + ' health. Keep going only if you want to.');
                 }
 
-                // Clean dead enemies & drop loot
-                this.enemies.forEach(e => {
-                    if (e.hp <= 0) {
-                        const greedMult = this.armoryRanks.greed ? (1.0 + this.armoryRanks.greed * 0.25) : 1.0;
-                        const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
-                        const goldGain = Math.round((e.isBoss ? 150 : 15) * greedMult * difficulty.lootMultiplier);
-                        const xpGain = Math.round((e.isBoss ? 120 : 25) * difficulty.xpMultiplier * this.getMissionScaleMult());
-
-                        this.gold += goldGain;
-                        this.kills++;
-                        this.player.addXp(xpGain);
-                        this.vfx.spawnBlood(e.x, e.y, e.bloodColor);
-                        if (e.isBoss && this.vfx.spawnDeathBurst) this.vfx.spawnDeathBurst(e.x, e.y, e.name, 30);
-
-                        // Check Story Mission objectives (all modes, not just turn-based)
-                        if (this.currentMission) {
-                            this.checkStoryObjectives(e);
-                        }
-
-                        // Drop loot
-                        const loot = new LootItem(e.x, e.y, (Math.random() < 0.25 ? 'potion' : 'gold'), goldGain);
-                        this.scene.add(loot.group3d);
-                        this.loot.push(loot);
-
-                        if (e.isBoss) {
-                            this.activeBoss = null;
-                            this.audio.playSfx('levelup');
-                            this.combatText.showBanner('🏆 BOSS DEFEATED! 🏆');
-                            const bossBar = document.getElementById('bossBarContainer');
-                            if (bossBar) bossBar.classList.add('hidden');
-                        }
-
-                        e.destroy();
-                    }
-                });
-                this.enemies = this.enemies.filter(e => e.hp > 0);
+                this.updateProjectiles(effectiveDt);
+                if (!this.isRunVisible()) return;
+                this.collectDefeatedEnemies();
+                if (!this.canPlay()) return;
 
                 // Update Boss health bar
                 if (this.activeBoss) {
@@ -1638,30 +1951,8 @@
                     document.getElementById('bossHpText').textContent = `${Math.round(this.activeBoss.hp)} / ${Math.round(this.activeBoss.maxHp)}`;
                 }
 
-                // Update Projectiles
-                this.projectiles.forEach(p => {
-                    p.update(effectiveDt, this.dungeon);
-                    if (p.isPlayer) {
-                        this.enemies.forEach(e => {
-                            const dist = Math.hypot(e.x - p.x, e.y - p.z);
-                            if (dist < e.radius + p.radius) {
-                                p.dead = true;
-                                this.applyHitToEnemy(e, p.dmg, new THREE.Vector3(p.vx, 0, p.vz).normalize(), { x: p.x, y: p.y, z: p.z });
-                            }
-                        });
-                    } else {
-                        const dist = Math.hypot(this.player.x - p.x, this.player.y - p.z);
-                        if (dist < this.player.radius + p.radius) {
-                            p.dead = true;
-                            this.player.takeDamage(p.dmg);
-                        }
-                    }
-                });
-                this.projectiles.filter(p => p.dead).forEach(p => { this.scene.remove(p.mesh); p.dispose(); });
-                this.projectiles = this.projectiles.filter(p => !p.dead);
-
                 // Update Loot Pickups
-                const pickupRange = parseFloat(document.getElementById('settingsPickupRange').value) * 24 || 120;
+                const pickupRange = this.pickupRange();
                 this.loot.forEach(l => {
                     l.update(effectiveDt, this.player, pickupRange);
                     const dist = Math.hypot(this.player.x - l.x, this.player.y - l.y);
@@ -1705,7 +1996,8 @@
                     const arc = Math.sin(progress * Math.PI);
 
                     if (this.weaponGroup.mainHand) {
-                        this.weaponGroup.mainHand.position.x = 2.8 - arc * 4.5;
+                        const reverse = this.player.classType === ClassType.WARRIOR && this.swingCombo === 2;
+                        this.weaponGroup.mainHand.position.x = 2.8 + arc * (reverse ? 2.8 : -4.5);
                         this.weaponGroup.mainHand.position.y = -2.8 + arc * 1.8;
                         this.weaponGroup.mainHand.rotation.z = -Math.PI / 7 - arc * 1.5;
                     }
@@ -1924,7 +2216,47 @@
             );
         }
 
+        clearRunOverlays() {
+            clearTimeout(this.helpTimer);
+            clearTimeout(this.briefingTimer);
+            this.hubController.cancelDialogue();
+            const help = document.getElementById('gigglesHelpDraft');
+            help?._releaseGame?.();
+            help?.remove();
+            document.getElementById('gigglesHelpReopen')?.remove();
+            document.getElementById('gigglesHelpToast')?.remove();
+            for (const id of ['levelUpScreen', 'pauseScreen', 'mobileModePanel']) {
+                document.getElementById(id)?.classList.add('hidden');
+            }
+        }
+
+        openGigglesHelp(newRun = false) {
+            if (!this.canPlay()) return;
+            this.input.clearGameplayInput();
+            window.GigglesHelpDraft?.present('gravegain3dA', this, () => this.updateHUD(), newRun);
+        }
+
+        isRunVisible() {
+            return !!this.player &&
+                !document.getElementById('gameMain').classList.contains('hidden');
+        }
+
+        hasBlockingModal() {
+            return ['levelUpScreen', 'storyDialogueScreen', 'settingsScreen'].some(id => {
+                const screen = document.getElementById(id);
+                return screen && !screen.classList.contains('hidden');
+            }) || !!document.getElementById('gigglesHelpDraft');
+        }
+
+        canPlay() {
+            return this.isRunVisible() && !!this.dungeon && !this.player.isDead && !this.isPaused && !this.hasBlockingModal();
+        }
+
         togglePause() {
+            if (!this.isRunVisible() || this.hasBlockingModal() || this.isTurnProcessing) return;
+            const pauseScreen = document.getElementById('pauseScreen');
+            if (this.isPaused && pauseScreen.classList.contains('hidden')) return;
+            this.input.clearGameplayInput();
             if (this.isPaused) {
                 document.getElementById('pauseScreen').classList.add('hidden');
                 this.container.classList.remove('paused');
@@ -1942,6 +2274,7 @@
         }
 
         gameOver(victory = false) {
+            if (!this.isRunVisible()) return false;
             // Campaign death tracking feeds the 1-3 star rating. Endless
             // (no currentMission) is untouched.
             try {
@@ -1949,7 +2282,10 @@
                     this._missionDeaths = (Number(this._missionDeaths) || 0) + 1;
                 }
             } catch (_) { /* ignore */ }
+            this.clearRunOverlays();
             this.isPaused = true;
+            this.input.clearGameplayInput();
+            exitPointerLockSafely();
             document.getElementById('gameMain').classList.add('hidden');
             document.getElementById('gameOverScreen').classList.remove('hidden');
 
@@ -1964,8 +2300,10 @@
 
             this.audio.speak(victory ? 'Run Completed. Returning to Starship.' : 'Game Over. Run Terminated.');
             this.audio.stopAmbientMusic();
+            this.clearWeapon();
             this.clearDungeon();
             this.saveSave();
+            return true;
         }
 
         // =========================================================================
@@ -1973,6 +2311,12 @@
         // =========================================================================
         setupUI() {
             // Main menu buttons
+            document.getElementById('ggHelpButton').addEventListener('click', () => this.openGigglesHelp());
+            window.addEventListener('keydown', event => {
+                if (event.repeat) return;
+                if (event.code === 'KeyG') this.openGigglesHelp();
+                if (event.code === 'KeyE') this.secondaryObjectives.interact();
+            });
             const btnStoryMode = document.getElementById('btnStoryMode');
             if (btnStoryMode) {
                 btnStoryMode.addEventListener('click', () => {
@@ -1993,7 +2337,7 @@
             const btnStartStoryMission = document.getElementById('btnStartStoryMission');
             if (btnStartStoryMission) {
                 btnStartStoryMission.addEventListener('click', () => {
-                    if (!this.selectedStoryMissionId) return;
+                    if (!this.isStoryMissionUnlocked(this.selectedStoryMissionId)) return;
                     document.getElementById('storyMissionScreen').classList.add('hidden');
                     document.getElementById('charSelectScreen').classList.remove('hidden');
                     this.renderCharSelect();
@@ -2007,41 +2351,21 @@
                 this.renderCharSelect();
             });
 
-            document.getElementById('btnEnterHub').addEventListener('click', () => {
-                document.getElementById('mainMenuScreen').classList.add('hidden');
-                document.getElementById('hubScreen').classList.remove('hidden');
-                this.renderBotany();
-                this.renderArmory();
-                this.generateRepairMiniGame();
-            });
+            document.getElementById('btnEnterHub').addEventListener('click', () => this.enterHub());
 
             document.getElementById('btnOpenSettings').addEventListener('click', () => {
                 document.getElementById('settingsScreen').classList.remove('hidden');
             });
 
             document.getElementById('btnSaveSettings').addEventListener('click', () => {
-                this.audio.masterVolume = document.getElementById('settingsMasterVol').value / 100;
+                this.applyPlayerSettings();
                 const requestedDifficulty = document.getElementById('settingsDifficulty').value;
                 this.difficulty = DifficultyData[requestedDifficulty] ? requestedDifficulty : 'normal';
-                this.input.lookSensitivity = (parseFloat(document.getElementById('settingsMouseSens').value) || 3.5) * 0.00065;
-                this.input.invertY = document.getElementById('settingsInvertY').checked;
-
-                const touchMode = document.getElementById('settingsTouchMode').value;
-                if (touchMode === 'always') {
-                    document.body.classList.add('touch-enabled');
-                } else if (touchMode === 'never') {
-                    document.body.classList.remove('touch-enabled');
-                } else {
-                    const shouldUseTouchUi = ('ontouchstart' in window) ||
-                        navigator.maxTouchPoints > 0 ||
-                        window.innerWidth <= 900 ||
-                        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-                    if (shouldUseTouchUi) {
-                        document.body.classList.add('touch-enabled');
-                    } else {
-                        document.body.classList.remove('touch-enabled');
-                    }
+                const settings = {};
+                for (const [id, property] of Object.entries(this.settingsFields())) {
+                    settings[id] = document.getElementById(id)[property];
                 }
+                SaveSystem.saveSettings(settings);
 
                 document.getElementById('settingsScreen').classList.add('hidden');
                 this.saveSave();
@@ -2261,31 +2585,41 @@
             // Pause & Return Buttons
             document.getElementById('btnPause').addEventListener('click', () => this.togglePause());
             document.getElementById('btnResume').addEventListener('click', () => this.togglePause());
-            document.getElementById('btnAbandon').addEventListener('click', () => {
-                this.isPaused = false;
-                this.clearDungeon();
-                this.audio.stopAmbientMusic();
-                document.getElementById('pauseScreen').classList.add('hidden');
-                document.getElementById('gameMain').classList.add('hidden');
-                document.getElementById('mainMenuScreen').classList.remove('hidden');
-                exitPointerLockSafely();
-                this.saveSave();
-            });
-
-            document.getElementById('btnReturnToHub').addEventListener('click', () => {
-                this.isPaused = false;
-                this.clearDungeon();
-                this.audio.stopAmbientMusic();
-                document.getElementById('gameMain').classList.add('hidden');
-                document.getElementById('mainMenuScreen').classList.remove('hidden');
-                exitPointerLockSafely();
-                this.saveSave();
-            });
+            document.getElementById('btnAbandon').addEventListener('click', () => this.leaveRun(false));
+            document.getElementById('btnReturnToHub').addEventListener('click', () => this.leaveRun(true));
 
             document.getElementById('btnGoToMenu').addEventListener('click', () => {
                 document.getElementById('gameOverScreen').classList.add('hidden');
                 document.getElementById('mainMenuScreen').classList.remove('hidden');
             });
+        }
+
+        enterHub() {
+            document.getElementById('mainMenuScreen').classList.add('hidden');
+            document.getElementById('hubScreen').classList.remove('hidden');
+            this.updateHubQuartersUI();
+            this.renderBotany();
+            this.renderArmory();
+            this.generateRepairMiniGame();
+        }
+
+        leaveRun(toHub) {
+            if (!this.isRunVisible()) return;
+            this.clearRunOverlays();
+            this.input.clearGameplayInput();
+            this.container.classList.remove('paused');
+            this.isPaused = false;
+            this.clearWeapon();
+            this.clearDungeon();
+            this.audio.stopAmbientMusic();
+            this.audio.stopSpeech();
+            this.currentMission = null;
+            document.getElementById('gameMain').classList.add('hidden');
+            exitPointerLockSafely();
+            this.saveSave();
+            window.GraveGainAAA?.emit('runEnd', { victory: false, abandoned: true });
+            if (toHub) this.enterHub();
+            else document.getElementById('mainMenuScreen').classList.remove('hidden');
         }
 
         renderCharSelect() {
@@ -2376,7 +2710,7 @@
                     let hit = false;
                     if (id === 'slay_boss') hit = !!enemyKilled.isBoss;
                     else if (id === 'slay_skulls') hit = enemyKilled.type === 'skull';
-                    else if (id === 'slay_elites') hit = (Number(enemyKilled.scale) || 0) >= 1.1;
+                    else if (id === 'slay_elites') hit = !enemyKilled.isBoss && (enemyKilled.elite || enemyKilled.armored);
                     else if (id === 'collect_ore') {
                         // Sparkite pried from armored remains and wardens
                         // (prop caches also feed this - see breakProp).
@@ -2392,6 +2726,7 @@
                     }
                 });
             } catch (_) { /* never break the kill loop */ }
+            this.secondaryObjectives.onKill(enemyKilled);
             this.checkMissionComplete();
         }
 
@@ -2407,6 +2742,11 @@
             } catch (_) { return; }
             if (!allComplete) return;
             m.completed = true;
+            if (m.secondaryObjective?.id === 'tutorial_flawless') {
+                m.secondaryObjective.current = this._missionDeaths ? 0 : 1;
+            }
+            document.getElementById('levelUpScreen')?.classList.add('hidden');
+            this.isPaused = false;
             // Rewards (guarded numbers so a bad def can't NaN the economy).
             try {
                 const gold = Math.floor(Number(m.rewardGold)) || 0;
@@ -2464,6 +2804,16 @@
             } catch (_) {
                 try { this.gameOver(true); } catch (_) {}
             }
+        }
+
+        isStoryMissionUnlocked(missionId) {
+            const engine = window.GraveGainStoryEngine;
+            const mission = engine?.getMission(missionId);
+            if (!mission) return false;
+            if (!mission.unlockedBy) return true;
+            const progress = engine.getProgress();
+            return !!(progress?.completedMissions?.includes(mission.unlockedBy) ||
+                progress?.stars?.[mission.unlockedBy] > 0);
         }
 
         selectStoryMission(missionId) {
@@ -2529,8 +2879,7 @@
                 get floor() { return gg.floorIndex || 1; },
                 get kills() { return gg.kills || 0; },
                 get inDungeon() {
-                    const gameMain = document.getElementById('gameMain');
-                    return gameMain && !gameMain.classList.contains('hidden') && !gg.isPaused;
+                    return gg.canPlay();
                 },
                 startQuickRun: (race = 'human', classType = 'warrior', mode = 'realtime') => {
                     const mainMenu = document.getElementById('mainMenuScreen');
@@ -2544,7 +2893,7 @@
                     return true;
                 },
                 attack: () => {
-                    if (gg.player && !gg.isPaused) {
+                    if (gg.canPlay()) {
                         if (typeof gg.triggerMeleeAttack === 'function') {
                             gg.triggerMeleeAttack();
                         } else if (typeof gg.performMeleeAttack === 'function') {
@@ -2570,7 +2919,7 @@
                     return true;
                 },
                 ability: () => {
-                    if (gg.player && !gg.isPaused) {
+                    if (gg.canPlay()) {
                         gg.player.triggerAbility();
                         return true;
                     }

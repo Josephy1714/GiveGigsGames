@@ -203,68 +203,56 @@
         generateRepairMiniGame() {
             const area = document.getElementById('repairCircuitArea');
             if (!area) return;
-            area.innerHTML = '';
-            document.getElementById('repairStatus').textContent = 'Status: Ready for calibration';
-
-            const termX = 240;
-            const termY = 90;
+            const status = document.getElementById('repairStatus');
+            const button = document.getElementById('btnGenerateCircuit');
+            area.replaceChildren();
+            button.disabled = this.game.repairCalibrated === true;
+            if (button.disabled) {
+                status.textContent = 'Status: Circuit calibrated';
+                return;
+            }
+            status.textContent = 'Status: Ready for calibration';
 
             const target = document.createElement('div');
             target.className = 'circuit-node terminal';
-            target.style.left = `${termX}px`;
-            target.style.top = `${termY}px`;
+            target.style.left = '75%';
+            target.style.top = '50%';
             target.textContent = '🎯';
             area.appendChild(target);
 
             const comp = document.createElement('div');
             comp.className = 'circuit-node component';
-            comp.style.left = '40px';
-            comp.style.top = '90px';
+            comp.style.left = '15%';
+            comp.style.top = '50%';
+            comp.style.touchAction = 'none';
             comp.textContent = '💠';
             area.appendChild(comp);
 
-            let isDragging = false;
-            const startDrag = () => { isDragging = true; };
-            const moveDrag = (e) => {
-                if (!isDragging) return;
+            let pointerId = null;
+            comp.addEventListener('pointerdown', event => {
+                if (pointerId !== null || this.game.repairCalibrated) return;
+                pointerId = event.pointerId;
+                comp.setPointerCapture(pointerId);
+            });
+            comp.addEventListener('pointermove', event => {
+                if (event.pointerId !== pointerId || this.game.repairCalibrated) return;
                 const rect = area.getBoundingClientRect();
-                const clientX = e.clientX || (e.touches && e.touches[0].clientX);
-                const clientY = e.clientY || (e.touches && e.touches[0].clientY);
-                let px = Math.max(16, Math.min(rect.width - 16, clientX - rect.left));
-                let py = Math.max(16, Math.min(rect.height - 16, clientY - rect.top));
+                const x = Math.max(16, Math.min(rect.width - 16, event.clientX - rect.left));
+                const y = Math.max(16, Math.min(rect.height - 16, event.clientY - rect.top));
+                comp.style.left = x + 'px';
+                comp.style.top = y + 'px';
+                if (Math.hypot(x - target.offsetLeft, y - target.offsetTop) >= 22) return;
 
-                comp.style.left = `${px}px`;
-                comp.style.top = `${py}px`;
-
-                if (Math.hypot(px - termX, py - termY) < 22) {
-                    isDragging = false;
-                    comp.style.left = `${termX}px`;
-                    comp.style.top = `${termY}px`;
-                    document.getElementById('repairStatus').textContent = 'Status: Circuit calibrated! +50 $UUSD awarded!';
-                    this.game.uusd += 50;
-                    this.game.audio.playSfx('block');
-                    this.game.saveSave();
-                }
-            };
-            const stopDrag = () => { isDragging = false; };
-
-            if (this._repairCleanup) {
-                try { this._repairCleanup(); } catch (_) {}
-                this._repairCleanup = null;
-            }
-            comp.addEventListener('mousedown', startDrag);
-            window.addEventListener('mousemove', moveDrag);
-            window.addEventListener('mouseup', stopDrag);
-
-            comp.addEventListener('touchstart', startDrag, { passive: true });
-            window.addEventListener('touchmove', moveDrag, { passive: true });
-            window.addEventListener('touchend', stopDrag);
-            this._repairCleanup = () => {
-                window.removeEventListener('mousemove', moveDrag);
-                window.removeEventListener('mouseup', stopDrag);
-                window.removeEventListener('touchmove', moveDrag);
-                window.removeEventListener('touchend', stopDrag);
-            };
+                this.game.repairCalibrated = true;
+                button.disabled = true;
+                comp.style.left = target.style.left;
+                comp.style.top = target.style.top;
+                status.textContent = 'Status: Circuit calibrated! +50 $UUSD awarded!';
+                this.game.uusd += 50;
+                this.game.saveSave();
+                this.game.audio.playSfx('block');
+            });
+            comp.addEventListener('lostpointercapture', () => { pointerId = null; });
         }
 
         renderLoreList() {
@@ -315,7 +303,7 @@
             let progress = { stars: {}, completedMissions: [] };
             try { progress = storyEngine.getProgress() || progress; } catch (_) { /* ignore */ }
             grid.innerHTML = missions.map(m => {
-                const unlocked = storyEngine.isUnlocked(m.id);
+                const unlocked = this.game.isStoryMissionUnlocked(m.id);
                 const stars = (progress.stars && progress.stars[m.id]) || 0;
                 const completed = (progress.completedMissions || []).includes(m.id) || stars > 0;
                 const isSelected = this.game.selectedStoryMissionId === m.id;
@@ -341,7 +329,7 @@
 
             if (btnLaunch) {
                 const sel = this.game.selectedStoryMissionId;
-                const selUnlocked = sel ? storyEngine.isUnlocked(sel) : false;
+                const selUnlocked = this.game.isStoryMissionUnlocked(sel);
                 btnLaunch.disabled = !sel || !selUnlocked;
                 if (sel && selUnlocked) {
                     const m = missions.find(x => x.id === sel);
@@ -353,7 +341,7 @@
         }
 
         selectStoryMission(missionId) {
-            if (window.GraveGainStoryEngine && !window.GraveGainStoryEngine.isUnlocked(missionId)) return;
+            if (!this.game.isStoryMissionUnlocked(missionId)) return;
             this.game.selectedStoryMissionId = missionId;
             this.renderStoryMissionsList();
         }
@@ -370,6 +358,12 @@
             }
             this._dlgQueue.push({ list: dialogueList, done: onComplete });
             if (!this._dlgActive) this._pumpDialogue();
+        }
+
+        cancelDialogue() {
+            this._dlgQueue = [];
+            this._closeDialogue?.();
+            this._dlgActive = false;
         }
 
         _pumpDialogue() {
@@ -396,6 +390,11 @@
                 return;
             }
 
+            this.game.input.clearGameplayInput();
+            const previousLock = document.pointerLockElement;
+            if (previousLock) {
+                try { document.exitPointerLock?.()?.catch?.(() => {}); } catch (_) {}
+            }
             dialogueScreen.classList.remove('hidden');
             let idx = 0;
             let typeTimer = 0;
@@ -436,12 +435,21 @@
                 speakLine(item);
             };
 
-            const finishDialogue = () => {
+            const closeDialogue = this._closeDialogue = () => {
                 clearInterval(typeTimer);
                 nextBtn.onclick = null;
                 if (skipAllBtn) skipAllBtn.onclick = null;
                 dialogueScreen.classList.add('hidden');
+                this.game.audio.stopSpeech();
+                this._closeDialogue = null;
+            };
+
+            const finishDialogue = () => {
+                closeDialogue();
                 if (onComplete) onComplete();
+                if (this.game.canPlay() && previousLock?.requestPointerLock) {
+                    try { previousLock.requestPointerLock()?.catch?.(() => {}); } catch (_) {}
+                }
             };
 
             const handleNext = () => {

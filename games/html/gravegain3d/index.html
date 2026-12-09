@@ -6,9 +6,6 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='.9em' font-size='56'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E">
     <title>GraveGain3D - 4weird Games</title>
     <meta name="description" content="A premium 3D dark fantasy RPG action rogue-like featuring procedural levels, dynamic 3D lighting, combat systems, starship management hub, and botany station.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link data-optional-fonts="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800;900&family=Outfit:wght@300;400;500;600;700;800&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="game.css">
     <link rel="stylesheet" href="aaa/css/10-film.css">
     <link rel="stylesheet" href="aaa/css/20-titlecard.css">
@@ -232,7 +229,8 @@
                 <div class="mobile-action-buttons" id="mobileActionButtons">
                     <button class="mobile-action-btn btn-attack" id="mobileAttackBtn" title="Attack">⚔️</button>
                     <button class="mobile-action-btn btn-block" id="mobileBlockBtn" title="Block / Defend">🛡️</button>
-                    <button class="mobile-action-btn btn-ability" id="mobileAbilityBtn" title="Class Ability">⚡<span id="mobileAbilityCd"></span></button>
+                    <button class="mobile-action-btn btn-ability" id="mobileAbilityBtn" title="Race Ability">⚡<span id="mobileAbilityCd"></span></button>
+                    <button class="mobile-action-btn btn-class-ability" id="mobileClassAbilityBtn" title="Class Ability">✦</button>
                     <button class="mobile-action-btn btn-jump" id="mobileJumpBtn" title="Jump">🦘</button>
                     <button class="mobile-action-btn btn-potion" id="mobilePotionBtn" title="Drink Potion">🧪<span id="mobilePotionCount">1</span></button>
                     <button class="mobile-action-btn btn-wait hidden" id="mobileWaitBtn" title="Wait Turn (Turn-based mode)">⏳</button>
@@ -243,6 +241,9 @@
                     <span id="mobileStatusText">YOUR TURN</span>
                 </div>
 
+                <button type="button" id="ggHelpButton">Giggles Help</button>
+                <button type="button" class="hidden" id="btnMissionInteract">Interact · E</button>
+
                 <!-- Mobile Pause Button (top-right corner) -->
                 <button class="mobile-pause-btn" id="mobilePauseBtn" title="Pause">⏸</button>
             </div>
@@ -251,7 +252,7 @@
             <div class="desktop-bottom-row" style="display: flex; justify-content: space-between; align-items: center; margin-top: 10px; flex-wrap: wrap; gap: 10px; max-width: 100%;">
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; min-width: 0; max-width: 100%;">
                     <button class="btn-game" id="btnPause">⏸️ Pause</button>
-                    <span id="controlsHint" class="controls-hint desktop-only">Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block | F Ability | Space Jump | Q Potion</span>
+                    <span id="controlsHint" class="controls-hint desktop-only">Controls: WASD Move | Mouse Look | Left-Click Attack | Right-Click Block/Secondary | F Race Ability | R Class Ability | Space Jump | Q Potion</span>
                 </div>
                 <button class="btn-game btn-primary" id="btnReturnToHub">🚀 Return to Starship</button>
             </div>
@@ -262,14 +263,6 @@
             <div class="menu-content glass-panel">
                 <h1 class="menu-title">GRAVEGAIN3D</h1>
                 <p class="menu-subtitle">Dark Fantasy Action RPG in 3D</p>
-
-                <!-- Daily Challenges Panel -->
-                <div class="daily-challenges-container">
-                    <h3 style="margin-top: 0; font-family: 'Orbitron'; font-size: 1rem; color: var(--grave-gold);">📅 Daily Mission Logs</h3>
-                    <div id="dailyChallengesList">
-                        <!-- Filled by JS -->
-                    </div>
-                </div>
 
                 <div class="btn-group">
                     <button class="btn-game btn-primary" id="btnStoryMode" style="background: linear-gradient(135deg, #a855f7, #6366f1); border-color: #c084fc;">📜 10-Mission Campaign</button>
@@ -528,15 +521,7 @@
                         <div id="graphicsBenchmarkResult" style="font-size:0.8rem; color:var(--grave-text-muted); margin-top:6px;">Not benchmarked yet.</div>
                     </div>
 
-                    <div>
-                        <label style="display:block; font-size:0.85rem; margin-bottom:5px;">ElevenLabs API Key (TTS Synthesis Cache)</label>
-                        <input type="password" id="settingsElevenLabsKey" placeholder="sk-..." style="width:100%; padding:8px; background:rgba(0,0,0,0.5); border:1px solid var(--grave-border); color:white; border-radius:5px;">
-                    </div>
 
-                    <div>
-                        <label style="display:block; font-size:0.85rem; margin-bottom:5px;">OpenAI API Key (TTS Synthesis Cache)</label>
-                        <input type="password" id="settingsOpenAIKey" placeholder="sk-..." style="width:100%; padding:8px; background:rgba(0,0,0,0.5); border:1px solid var(--grave-border); color:white; border-radius:5px;">
-                    </div>
                 </div>
 
                 <div style="display: flex; justify-content: flex-end;">
@@ -617,6 +602,7 @@
     <script src="lore.js"></script>
     <script src="../../html/fourweird-graphics.js"></script>
     <script src="engine/graphics-settings.js"></script>
+    <script src="campaign/05-secondary-objectives.js"></script>
     <script src="engine/game-runtime.js"></script>
     <!-- AAA presentation layer: many focused modules, boot first. See aaa/ folder. -->
     <script src="aaa/00-aaa-boot.js"></script>
@@ -696,9 +682,6 @@
             document.addEventListener('fullscreenchange', gg3dRefit);
             window.addEventListener('resize', gg3dRefit);
         })();
-    </script>
-    <script>
-        (function(){function open(){var g=window.GraveGainGame;if(g&&g.player&&!g.isPaused&&!document.getElementById('gigglesHelpDraft')&&window.GigglesHelpDraft)window.GigglesHelpDraft.present('gravegain3dA',g,function(){g.updateHUD();});}document.addEventListener('keydown',function(e){if(e.key==='g'||e.key==='G')open();});var b=document.createElement('button');b.type='button';b.textContent='▰ GG · HELP';b.style.cssText='position:fixed;right:12px;top:12px;z-index:9999;padding:8px 12px;border:2px solid #cba55c;border-radius:9px;background:#241d14;color:#f3d487;font-weight:bold;cursor:pointer';b.addEventListener('click',open);document.body.appendChild(b);})();
     </script>
 <script src="../../_shared/game-select.js" defer></script></body>
 </html>

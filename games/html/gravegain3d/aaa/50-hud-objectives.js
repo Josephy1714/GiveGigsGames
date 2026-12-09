@@ -29,7 +29,6 @@
 
         let lastText = '';
         let acc = 0;
-        let fanfarePlayed = false;
 
         function bossHp(boss) {
             if (typeof boss.hp === 'number' && typeof boss.maxHp === 'number' && boss.maxHp > 0) {
@@ -46,7 +45,7 @@
             const mark = done ? '✔' : '○';
             const cls = `aaa-obj-row${done ? ' done' : ''}${isSecondary ? ' secondary' : ''}`;
             const tally = count !== null ? ` <span class="aaa-obj-count">${cur}/${count}</span>` : '';
-            return `<div class="${cls}"><span class="aaa-obj-mark">${mark}</span><span>${esc(desc)}${tally}</span></div>`;
+            return `<div class="${cls}"><span class="aaa-obj-mark">${mark}</span><span>${isSecondary ? 'Optional · ' : ''}${esc(desc)}${tally}</span></div>`;
         }
 
         function missionHtml(m) {
@@ -56,7 +55,8 @@
                 const what = 'Complete the objective';
                 return { title: '◈ CONTRACT', html: `<div class="aaa-obj-row"><span class="aaa-obj-mark">○</span><span>${esc(what)}</span></div>` };
             }
-            const rows = objs.map((o, i) => objRow(o, i > 0)).join('');
+            const rows = objs.map(o => objRow(o, false)).join('') +
+                (m.secondaryObjective ? objRow(m.secondaryObjective, true) : '');
             return { title: `◈ CONTRACT - ${m.title || 'Story Mission'}`, html: rows };
         }
 
@@ -66,20 +66,10 @@
             const m = game.currentMission || null;
             if (m) {
                 const completed = !!m.completed;
-                if (completed && !fanfarePlayed) {
-                    fanfarePlayed = true;
-                    try {
-                        if (typeof AAA.announce === 'function') AAA.announce('MISSION COMPLETE', '★ contract fulfilled ★');
-                        AAA.sfx(game, 'levelup');
-                    } catch (_) { /* garnish */ }
-                } else if (!completed) {
-                    fanfarePlayed = false;
-                }
                 const d = missionHtml(m);
                 const title = completed ? '★ MISSION COMPLETE' : d.title;
                 return { title, html: d.html, complete: completed };
             }
-            fanfarePlayed = false;
             if (game.activeBoss) {
                 const dom = document.getElementById('bossName');
                 const name = (dom && dom.textContent.trim()) || 'THE WARDEN';
@@ -119,7 +109,6 @@
 
         // New run (any mode) resets the fanfare latch + cached text.
         AAA.wrap(game, 'initRun', (orig, ...args) => {
-            fanfarePlayed = false;
             lastText = '';
             card.classList.remove('complete');
             return orig(...args);

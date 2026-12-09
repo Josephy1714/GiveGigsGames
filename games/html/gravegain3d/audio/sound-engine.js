@@ -4,7 +4,7 @@
 class SoundEngine {
     constructor() {
         this.ctx = null;
-        this.masterVolume = 0.8;
+        this._masterVolume = 0.8;
         this.musicVolume = 0.5;
         this.sfxVolume = 0.8;
         this.muted = false;
@@ -17,11 +17,35 @@ class SoundEngine {
         this.ambientPlaying = false;
     }
 
+    get masterVolume() { return this._masterVolume; }
+
+    set masterVolume(value) {
+        if (!Number.isFinite(value)) return;
+        this._masterVolume = Math.max(0, Math.min(1, value));
+        this.applyMasterGain();
+    }
+
+    applyMasterGain() {
+        const volume = this.muted ? 0 : this.masterVolume;
+        if (this.output) this.output.gain.value = volume;
+        if (volume === 0) this.stopSpeech();
+    }
+
+    stopSpeech() {
+        if (this.speech) {
+            window.speechSynthesis.cancel();
+            this.speech = null;
+        }
+    }
+
     initCtx() {
         if (!this.ctx) {
             const AudioCtx = window.AudioContext || window.webkitAudioContext;
             if (AudioCtx) {
                 this.ctx = new AudioCtx();
+                this.output = this.ctx.createGain();
+                this.output.connect(this.ctx.destination);
+                this.applyMasterGain();
             }
         }
         if (this.ctx && this.ctx.state === 'suspended') {
@@ -30,11 +54,12 @@ class SoundEngine {
     }
 
     playSfx(type, pitchMod = 1.0) {
+        if (this.muted || this.masterVolume === 0) return;
         this.initCtx();
         if (!this.ctx) return;
 
         const now = this.ctx.currentTime;
-        const mainVol = this.masterVolume * this.sfxVolume;
+        const mainVol = this.sfxVolume;
         if (mainVol <= 0.001) return;
 
         if (type === 'swing') {
@@ -60,7 +85,7 @@ class SoundEngine {
 
             noise.connect(filter);
             filter.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
 
             noise.start(now);
             noise.stop(now + 0.15);
@@ -74,7 +99,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.4 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.12);
         } else if (type === 'crit') {
@@ -87,7 +112,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.5 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.2);
         } else if (type === 'block') {
@@ -100,7 +125,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.45 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.25);
         } else if (type === 'spell') {
@@ -113,7 +138,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.35 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.01, now + 0.22);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.22);
         } else if (type === 'explode') {
@@ -126,7 +151,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.6 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.35);
         } else if (type === 'loot') {
@@ -139,7 +164,7 @@ class SoundEngine {
                 gain.gain.setValueAtTime(0.25 * mainVol, now + idx * 0.05);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.05 + 0.18);
                 osc.connect(gain);
-                gain.connect(this.ctx.destination);
+                gain.connect(this.output);
                 osc.start(now + idx * 0.05);
                 osc.stop(now + idx * 0.05 + 0.18);
             });
@@ -154,7 +179,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.3 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.2);
         } else if (type === 'levelup') {
@@ -167,7 +192,7 @@ class SoundEngine {
                 gain.gain.setValueAtTime(0.35 * mainVol, now + idx * 0.09);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.09 + 0.4);
                 osc.connect(gain);
-                gain.connect(this.ctx.destination);
+                gain.connect(this.output);
                 osc.start(now + idx * 0.09);
                 osc.stop(now + idx * 0.09 + 0.4);
             });
@@ -182,7 +207,7 @@ class SoundEngine {
             gain.gain.setValueAtTime(0.55 * mainVol, now);
             gain.gain.exponentialRampToValueAtTime(0.001, now + 0.7);
             osc.connect(gain);
-            gain.connect(this.ctx.destination);
+            gain.connect(this.output);
             osc.start(now);
             osc.stop(now + 0.7);
         }
@@ -190,7 +215,7 @@ class SoundEngine {
 
     _ambientTarget() {
         if (this.muted) return 0;
-        const t = 0.08 * this.masterVolume * this.musicVolume;
+        const t = 0.08 * this.musicVolume;
         return Math.min(0.1, Math.max(0, t));
     }
 
@@ -206,6 +231,7 @@ class SoundEngine {
 
     setMuted(muted) {
         this.muted = !!muted;
+        this.applyMasterGain();
         this._applyAmbientGain();
         return this.muted;
     }
@@ -249,7 +275,7 @@ class SoundEngine {
     }
 
     speak(text, speaker) {
-        if ('speechSynthesis' in window) {
+        if (!this.muted && this.masterVolume > 0 && window.speechSynthesis) {
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(text);
             u.volume = Math.min(1.0, this.masterVolume);
@@ -272,6 +298,10 @@ class SoundEngine {
                 u.pitch = 0.7 + ((h % 7) * 0.12);
                 u.rate = 0.9 + (((h >> 3) % 5) * 0.07);
             }
+            this.speech = u;
+            u.onend = u.onerror = () => {
+                if (this.speech === u) this.speech = null;
+            };
             window.speechSynthesis.speak(u);
         }
     }

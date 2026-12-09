@@ -16,6 +16,7 @@
             this.dmg = typeData.dmg * difficultyScale * (typeData.damageMultiplier || 1);
             this.speed = typeData.speed;
             this.elite = !!typeData.elite;
+            this.armored = !!typeData.armored;
             this.variantKey = EnemyEntity.matchVariant(typeData.variant || typeData.name || '');
             var styleScale = (EnemyEntity.STYLES[this.variantKey] || {}).scale || 1.0;
             this.scale = (typeData.scale || styleScale || 1.0) * (this.elite ? 1.35 : 1.0);
@@ -277,6 +278,7 @@
         }
 
         update(dt, player, physics, tilemap, game) {
+            if (this.campaignShield) return;
             const dist = Math.hypot(player.x - this.x, player.y - this.y);
 
             // Decay knockback
@@ -285,8 +287,11 @@
             this.kx -= this.kx * 8 * dt;
             this.ky -= this.ky * 8 * dt;
 
+            if (this.stunTime > 0) return;
+            const pace = this.chillTime > 0 ? 0.65 : 1;
+
             // Attack cooldown
-            if (this.attackTimer > 0) this.attackTimer -= dt;
+            if (this.attackTimer > 0) this.attackTimer -= dt * pace;
 
             let walkDistance = 0;
 
@@ -309,8 +314,8 @@
                     }
                 } else {
                     // Melee pursuit
-                    const vx = Math.cos(this.angle) * this.speed * dt;
-                    const vy = Math.sin(this.angle) * this.speed * dt;
+                    const vx = Math.cos(this.angle) * this.speed * dt * pace;
+                    const vy = Math.sin(this.angle) * this.speed * dt * pace;
                     const startX = this.x;
                     const startY = this.y;
                     physics.moveEntityWithCollision(this, vx, vy, tilemap);
@@ -326,6 +331,7 @@
                                 // Kamikaze explosion
                                 game.vfx.spawnSparks(this.x, this.y, 0xff4422, 30);
                                 game.audio.playSfx('explode');
+                                this.detonated = true;
                                 this.hp = 0;
                             }
                         }
@@ -357,14 +363,19 @@
                 if (this.hp <= 0) window.GraveGainEnemyVoxels.fracture(this, scene, this.maxHp);
                 scene.remove(this.group3d);
             }
-            this.group3d.traverse((child) => {
+            const geometries = new Set();
+            const materials = new Set();
+            this.group3d.traverse(child => {
                 if (child.isInstancedMesh) child.dispose();
-                if (child.geometry) child.geometry.dispose();
+                if (child.geometry && !child.isSprite) geometries.add(child.geometry);
+                if (child.isSprite) child.material.map?.dispose();
                 if (child.material) {
-                    if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
-                    else child.material.dispose();
+                    for (const material of [].concat(child.material)) materials.add(material);
                 }
             });
+            geometries.forEach(geometry => geometry.dispose());
+            materials.forEach(material => material.dispose());
+            this.group3d.clear();
         }
     }
 
@@ -401,7 +412,13 @@
         }
 
         destroy() {
-            if (window.GraveGainGame) window.GraveGainGame.scene.remove(this.group3d);
+            this.group3d.parent?.remove(this.group3d);
+            if (this.sprite) {
+                this.sprite.material.map.dispose();
+                this.sprite.material.dispose();
+                this.group3d.remove(this.sprite);
+                this.sprite = null;
+            }
         }
     }
 

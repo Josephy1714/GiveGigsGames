@@ -279,15 +279,15 @@ let muted = false;
 let musicTimer = null;
 let musicOutput = null;
 
-function setMuted(m) {
+function setSynthMuted(m) {
     muted = !!m;
     if (muted) stopSynthMusic();
-    else if (gameState === 'playing') startSynthMusic();
+    else if (canDrive()) startSynthMusic();
     syncAudioButtons();
     return muted;
 }
-function toggleMute() {
-    return setMuted(!muted);
+function toggleSynthMute() {
+    return setSynthMuted(!muted);
 }
 function syncAudioButtons() {
     if (btnMute) btnMute.textContent = muted ? '🔇' : '🔊';
@@ -461,7 +461,7 @@ function playVaporwaveStep(step, delay, output) {
 }
 
 function startSynthMusic() {
-    if (muted || musicTimer !== null || gameState !== 'playing') return;
+    if (muted || musicTimer !== null || !canDrive() || document.hidden) return;
     initAudio();
     if (!audioCtx) return;
 
@@ -499,10 +499,10 @@ function stopSynthMusic() {
 
 // ===== Miami Zones =====
 const MIAMI_ZONES = [
-    { dist: 0,    name: 'OCEAN DR',     fog: 0x260942, bg: 0x16052c, gridTint: 0xff2a85, sunY: 16.5 },
-    { dist: 500,  name: 'BISCAYNE BAY', fog: 0x300a4e, bg: 0x1a0636, gridTint: 0xff4fa3, sunY: 14.5 },
-    { dist: 1200, name: 'VICE OVERDRV', fog: 0x1e0844, bg: 0x0f0428, gridTint: 0x00f5d4, sunY: 12.2 },
-    { dist: 2200, name: 'MIDNIGHT 86',  fog: 0x12042e, bg: 0x08021a, gridTint: 0x9d4edd, sunY: 10.5 }
+    { dist: 0,    name: 'OCEAN DR',     fog: 0x260942, bg: 0x16052c, sunY: 16.5 },
+    { dist: 500,  name: 'BISCAYNE BAY', fog: 0x300a4e, bg: 0x1a0636, sunY: 14.5 },
+    { dist: 1200, name: 'VICE OVERDRV', fog: 0x1e0844, bg: 0x0f0428, sunY: 12.2 },
+    { dist: 2200, name: 'MIDNIGHT 86',  fog: 0x12042e, bg: 0x08021a, sunY: 10.5 }
 ];
 
 // ===== Three.js 3D Engine (with automatic 2D fallback) =====
@@ -987,8 +987,34 @@ function createMiamiSkyline() {
     return group;
 }
 
+function removeEntityMesh(root) {
+    if (!root) return;
+    scene.remove(root);
+
+    const geometries = new Set();
+    const materials = new Set();
+    const maps = new Set();
+    root.traverse(node => {
+        // Three.js owns the common Sprite geometry.
+        if (node.geometry && !node.isSprite) geometries.add(node.geometry);
+        if (node.material) {
+            materials.add(node.material);
+            if (node.material.map) maps.add(node.material.map);
+        }
+    });
+    Object.values(sharedGeo).forEach(geo => geometries.delete(geo));
+    Object.values(sharedMat).forEach(mat => {
+        materials.delete(mat);
+        maps.delete(mat.map);
+    });
+    Object.values(spriteTextures).forEach(map => maps.delete(map));
+    geometries.forEach(geo => geo.dispose());
+    materials.forEach(mat => mat.dispose());
+    maps.forEach(map => map.dispose());
+}
+
 function buildPlayerCar(skin) {
-    if (playerCarGroup) scene.remove(playerCarGroup);
+    removeEntityMesh(playerCarGroup);
     playerWheels = [];
     playerFlames = [];
 
@@ -1639,20 +1665,30 @@ function triggerFlash(kind) {
     }, 240);
 }
 
-// ===== 3D Particle Bursts =====
+// ===== Particle Bursts =====
+function removeBurstParticle(particle) {
+    if (!particle.mesh) return;
+    scene.remove(particle.mesh);
+    if (--particle.batch.remaining === 0) particle.batch.material.dispose();
+}
+
 function spawnBurst(x, y, z, colorHex, count = 12, spread = 0.25) {
-    if (!useWebGL) return;
-    const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+    if (count <= 0) return;
+    const batch = useWebGL ? {
+        material: new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 }),
+        remaining: count
+    } : null;
+    const color = '#' + colorHex.toString(16).padStart(6, '0');
+
     for (let i = 0; i < count; i++) {
-        if (burstParticles.length >= 90) {
-            const oldest = burstParticles.shift();
-            scene.remove(oldest.mesh);
+        if (burstParticles.length >= 90) removeBurstParticle(burstParticles.shift());
+        const mesh = batch ? new THREE.Mesh(sharedGeo.spark, batch.material) : null;
+        if (mesh) {
+            mesh.position.set(x, y, z);
+            scene.add(mesh);
         }
-        const mesh = new THREE.Mesh(sharedGeo.spark, mat);
-        mesh.position.set(x, y, z);
-        scene.add(mesh);
         burstParticles.push({
-            mesh,
+            mesh, batch, color, x, y, z,
             vx: (Math.random() - 0.5) * spread * 2,
             vy: Math.random() * spread * 1.4 + 0.04,
             vz: (Math.random() - 0.5) * spread * 2,
@@ -1838,10 +1874,13 @@ function renderGarage() {
 }
 
 function openGarage(returnTo) {
+    if (gameState !== returnTo) return;
+    releaseControls();
     garageReturnTo = returnTo;
     startScreenEl.classList.add('hidden');
     gameOverScreenEl.classList.add('hidden');
     garageScreenEl.classList.remove('hidden');
+    syncDrivingControls();
     renderGarage();
 }
 function closeGarage() {
@@ -1849,6 +1888,7 @@ function closeGarage() {
     refreshOverlayStats();
     if (garageReturnTo === 'gameOver') gameOverScreenEl.classList.remove('hidden');
     else startScreenEl.classList.remove('hidden');
+    syncDrivingControls();
 }
 
 // ===== Speed & Steering Helpers =====
@@ -1862,7 +1902,7 @@ function getEffectiveSpeed() {
 }
 
 function steerLane(dir) {
-    if (gameState !== 'playing') return;
+    if (!canDrive()) return;
     if (dir < 0 && player.lane > 0) {
         player.lane--;
     } else if (dir > 0 && player.lane < laneCount - 1) {
@@ -1891,11 +1931,29 @@ let tiltZeroGamma = 0;
 let latestGamma = 0;
 let gasHeld = false;
 let brakeHeld = false;
+let hostPaused = false;
+const controlsFrame = canvas.closest('.TEMPLATE-4weird-game-frame');
+
+function canDrive() {
+    return gameState === 'playing' && !hostPaused && garageScreenEl.classList.contains('hidden');
+}
+
+function syncDrivingControls() {
+    if (controlsFrame) controlsFrame.classList.toggle('neon-driving', canDrive());
+}
+
+function releaseControls() {
+    Object.keys(keys).forEach(key => { keys[key] = false; });
+    gasHeld = false;
+    brakeHeld = false;
+    steeringTouch = null;
+    steeringDragged = false;
+}
 
 document.addEventListener('keydown', (e) => {
     if (e.target && e.target.matches && e.target.matches('input, textarea, select, [contenteditable="true"]')) return;
     if (e.repeat && ['Space', 'KeyP', 'Escape', 'KeyM', 'KeyC'].includes(e.code)) return;
-    keys[e.code] = true;
+    if (canDrive() && !e.repeat) keys[e.code] = true;
 
     if (e.code === 'Space') {
         if (!garageScreenEl.classList.contains('hidden')) {
@@ -1911,14 +1969,14 @@ document.addEventListener('keydown', (e) => {
         else if (gameState === 'playing') pauseGame();
         else if (gameState === 'paused') resumeGame();
     }
-    if (e.code === 'KeyM') toggleMute();
+    if (e.code === 'KeyM') toggleSynthMute();
     if (e.code === 'KeyC') cycleCamera();
 
-    if (gameState === 'playing') {
+    if (canDrive()) {
         if (e.code === 'ArrowLeft' || e.code === 'KeyA') steerLane(-1);
         if (e.code === 'ArrowRight' || e.code === 'KeyD') steerLane(1);
-        if (e.code === 'ArrowUp' || e.code === 'KeyW') manualSpeedOffset = Math.min(manualSpeedOffset + 0.5, 3.0);
-        if (e.code === 'ArrowDown' || e.code === 'KeyS') manualSpeedOffset = Math.max(manualSpeedOffset - 0.5, -2.0);
+        if (!e.repeat && (e.code === 'ArrowUp' || e.code === 'KeyW')) manualSpeedOffset = Math.min(manualSpeedOffset + 0.5, 3.0);
+        if (!e.repeat && (e.code === 'ArrowDown' || e.code === 'KeyS')) manualSpeedOffset = Math.max(manualSpeedOffset - 0.5, -2.0);
     }
 
     if (['Space', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
@@ -1928,21 +1986,21 @@ document.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
 canvas.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    if (steeringTouch !== null) return;
+    if (hostPaused || !garageScreenEl.classList.contains('hidden')) return;
+    if (gameState === 'start') { startGame(); return; }
+    if (gameState === 'gameOver') { restartGame(); return; }
+    if (!canDrive() || steeringTouch !== null) return;
     initAudio();
     const touch = e.changedTouches[0];
     steeringTouch = touch.identifier;
-    steeringDragged = gameState !== 'playing';
+    steeringDragged = false;
     const rect = canvas.getBoundingClientRect();
     raceTouchSX = touch.clientX - rect.left;
-
-    if (gameState === 'start' && garageScreenEl.classList.contains('hidden')) startGame();
-    else if (gameState === 'gameOver' && garageScreenEl.classList.contains('hidden')) restartGame();
 }, { passive: false });
 
 canvas.addEventListener('touchmove', (e) => {
     e.preventDefault();
-    if (gameState !== 'playing') return;
+    if (!canDrive()) return;
     const touch = Array.from(e.changedTouches).find(contact => contact.identifier === steeringTouch);
     if (!touch) return;
     const rect = canvas.getBoundingClientRect();
@@ -1961,7 +2019,7 @@ canvas.addEventListener('touchend', (e) => {
     const touch = Array.from(e.changedTouches).find(contact => contact.identifier === steeringTouch);
     if (!touch) return;
     steeringTouch = null;
-    if (gameState !== 'playing' || steeringDragged) return;
+    if (!canDrive() || steeringDragged) return;
     const rect = canvas.getBoundingClientRect();
     const x = touch.clientX - rect.left;
     if (Math.abs(x - raceTouchSX) < 12) steerLane(x < rect.width / 2 ? -1 : 1);
@@ -1994,22 +2052,22 @@ canvas.addEventListener('touchcancel', (e) => {
 
     const tapSteer = (btn, dir) => {
         btn.addEventListener('touchstart', (ev) => {
-            ev.preventDefault(); ev.stopPropagation(); initAudio();
-            if (gameState === 'playing') steerLane(dir);
-            else if (gameState === 'start') startGame();
-            else if (gameState === 'gameOver') restartGame();
+            ev.preventDefault(); ev.stopPropagation();
+            if (!canDrive()) return;
+            initAudio();
+            steerLane(dir);
         }, { passive: false });
-        btn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); if (gameState === 'playing') steerLane(dir); });
+        btn.addEventListener('mousedown', (ev) => { ev.stopPropagation(); steerLane(dir); });
     };
     tapSteer(bl, -1);
     tapSteer(br, 1);
 
     const hold = (btn, set) => {
-        btn.addEventListener('touchstart', (ev) => { ev.preventDefault(); ev.stopPropagation(); initAudio(); set(true); }, { passive: false });
+        btn.addEventListener('touchstart', (ev) => { ev.preventDefault(); ev.stopPropagation(); if (canDrive()) { initAudio(); set(true); } }, { passive: false });
         const off = (ev) => { ev.preventDefault(); set(false); };
         btn.addEventListener('touchend', off, { passive: false });
         btn.addEventListener('touchcancel', off, { passive: false });
-        btn.addEventListener('mousedown', () => set(true));
+        btn.addEventListener('mousedown', () => { if (canDrive()) set(true); });
         btn.addEventListener('mouseup', () => set(false));
         btn.addEventListener('mouseleave', () => set(false));
     };
@@ -2046,19 +2104,20 @@ canvas.addEventListener('touchcancel', (e) => {
     };
     const handleTiltToggle = async (ev) => {
         ev.preventDefault(); ev.stopPropagation();
+        if (!canDrive()) return;
         try {
             if (!tiltEnabled && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                 const res = await DeviceOrientationEvent.requestPermission();
                 if (res !== 'granted') return;
             }
         } catch (_) {}
-        setTilt(!tiltEnabled);
+        if (canDrive()) setTilt(!tiltEnabled);
     };
-    tiltBtn.addEventListener('touchstart', handleTiltToggle, { passive: false });
-    tiltBtn.addEventListener('click', (ev) => { ev.stopPropagation(); setTilt(!tiltEnabled); });
+    tiltBtn.addEventListener('click', handleTiltToggle);
 
     const calibrateZero = (ev) => {
         ev.preventDefault(); ev.stopPropagation();
+        if (!canDrive()) return;
         tiltZeroGamma = latestGamma;
         showCallout('TILT ZEROED', '#00f5d4');
     };
@@ -2073,7 +2132,7 @@ canvas.addEventListener('touchcancel', (e) => {
     window.addEventListener('deviceorientation', (ev) => {
         if (ev.gamma == null) return;
         latestGamma = ev.gamma;
-        if (!tiltEnabled || gameState !== 'playing') return;
+        if (!tiltEnabled || !canDrive()) { lastTiltLane = 0; return; }
         const rel = ev.gamma - tiltZeroGamma;
         if (rel > 14 && lastTiltLane <= 0) { steerLane(1); lastTiltLane = 1; }
         else if (rel < -14 && lastTiltLane >= 0) { steerLane(-1); lastTiltLane = -1; }
@@ -2091,19 +2150,19 @@ document.getElementById('open-garage-over-btn').addEventListener('click', () => 
 document.getElementById('close-garage-btn').addEventListener('click', closeGarage);
 
 if (btnCam) btnCam.addEventListener('click', (e) => { e.stopPropagation(); cycleCamera(); });
-if (btnMute) btnMute.addEventListener('click', (e) => { e.stopPropagation(); toggleMute(); });
+if (btnMute) btnMute.addEventListener('click', (e) => { e.stopPropagation(); toggleSynthMute(); });
 if (btnPause) btnPause.addEventListener('click', (e) => { e.stopPropagation(); if (gameState === 'playing') pauseGame(); else if (gameState === 'paused') resumeGame(); });
 if (pauseCamBtn) pauseCamBtn.addEventListener('click', cycleCamera);
-if (pauseAudioBtn) pauseAudioBtn.addEventListener('click', toggleMute);
+if (pauseAudioBtn) pauseAudioBtn.addEventListener('click', toggleSynthMute);
 
 // ===== Entity Cleanup =====
 function clearWorldEntities() {
     if (useWebGL) {
-        enemies.forEach(e => { if (e.mesh) scene.remove(e.mesh); });
-        coinItems.forEach(c => { if (c.mesh) scene.remove(c.mesh); });
-        powerUps.forEach(p => { if (p.mesh) scene.remove(p.mesh); });
-        roadFeatures.forEach(f => { if (f.mesh) scene.remove(f.mesh); });
-        burstParticles.forEach(p => { if (p.mesh) scene.remove(p.mesh); });
+        enemies.forEach(e => removeEntityMesh(e.mesh));
+        coinItems.forEach(c => removeEntityMesh(c.mesh));
+        powerUps.forEach(p => removeEntityMesh(p.mesh));
+        roadFeatures.forEach(f => removeEntityMesh(f.mesh));
+        burstParticles.forEach(removeBurstParticle);
     }
     enemies = [];
     coinItems = [];
@@ -2117,6 +2176,8 @@ const CRASH_DURATION = 5;
 let wreck = null;
 
 function startGame() {
+    if (hostPaused || !garageScreenEl.classList.contains('hidden')) return;
+    releaseControls();
     clearWreckEffects();
     wreck = null;
     neonClock.reset();
@@ -2163,6 +2224,7 @@ function startGame() {
     gameOverScreenEl.classList.add('hidden');
     garageScreenEl.classList.add('hidden');
     miamiHudEl.classList.remove('hidden');
+    syncDrivingControls();
 
     if (calloutStackEl) calloutStackEl.innerHTML = '';
     if (shieldActive) showCallout('STARTER SHIELD READY!', '#00f5d4');
@@ -2176,15 +2238,18 @@ function startGame() {
 function pauseGame() {
     if (gameState !== 'playing') return;
     gameState = 'paused';
+    releaseControls();
+    syncDrivingControls();
     stopSynthMusic();
     pauseScreenEl.classList.remove('hidden');
 }
 
 function resumeGame() {
-    if (gameState !== 'paused') return;
+    if (gameState !== 'paused' || hostPaused) return;
     neonClock.reset();
     gameState = 'playing';
     pauseScreenEl.classList.add('hidden');
+    syncDrivingControls();
     startSynthMusic();
     ensureLoopRunning();
 }
@@ -2206,6 +2271,9 @@ function gameOver(rival = null) {
         rivalBody: rival ? createWreckBody(rival.x, rival.z, -direction, force * 0.72) : null
     };
     gameState = 'crashing';
+    releaseControls();
+    syncDrivingControls();
+    miamiHudEl.classList.add('hidden');
     pauseScreenEl.classList.add('hidden');
     stopSynthMusic();
     triggerFlash('crash');
@@ -2460,7 +2528,6 @@ function finishCrash() {
     if (nrBanner) nrBanner.classList.toggle('hidden', !isNewRecord);
 
     refreshOverlayStats();
-    miamiHudEl.classList.add('hidden');
     gameOverScreenEl.classList.remove('hidden');
 }
 
@@ -2479,27 +2546,49 @@ function isLaneBlockedNearZ(lane, zCenter, halfWindow) {
     return false;
 }
 
+const SPAWN_CLEARANCE = 14;
+const PICKUP_SPEED_RATIO = 0.92;
+
+function pathsOverlap(z, ratio, otherZ, otherRatio, clearance) {
+    const gap = z - otherZ;
+    if (Math.abs(gap) < clearance) return true;
+    const endZ = PLAYER_Z + 5;
+    const travel = Math.max(0, Math.min((endZ - z) / ratio, (endZ - otherZ) / otherRatio));
+    const finalGap = gap + travel * (ratio - otherRatio);
+    return gap > 0 ? finalGap < clearance : finalGap > -clearance;
+}
+
+function hasRoadObjectNear(lane, z, ratio, clearance) {
+    const overlaps = (item, itemRatio) => item.lane === lane
+        && pathsOverlap(z, ratio, item.z, itemRatio, clearance);
+    return coinItems.some(item => overlaps(item, PICKUP_SPEED_RATIO))
+        || powerUps.some(item => overlaps(item, PICKUP_SPEED_RATIO))
+        || roadFeatures.some(item => overlaps(item, 1));
+}
+
+function pickRoadObjectLane(zPositions, ratio) {
+    const open = [];
+    for (let lane = 0; lane < laneCount; lane++) {
+        if (zPositions.every(z => !hasRoadObjectNear(lane, z, ratio, SPAWN_CLEARANCE)
+            && !enemies.some(enemy => !enemy.blasted && (enemy.lane === lane || enemy.targetLane === lane)
+                && pathsOverlap(z, ratio, enemy.z, enemy.speedRatio, SPAWN_CLEARANCE)))) open.push(lane);
+    }
+    return open.length ? open[Math.floor(Math.random() * open.length)] : null;
+}
+
 function spawnEnemy() {
-    const effSpeed = getEffectiveSpeed();
-    const trafficWindow = Math.max(24, effSpeed * 4.4);
-    const occupied = new Set();
-    for (let l = 0; l < laneCount; l++) {
-        if (isLaneBlockedNearZ(l, SPAWN_Z, trafficWindow)) occupied.add(l);
-    }
-    if (occupied.size >= laneCount - 1) return;
-
-    const openLanes = [];
-    for (let l = 0; l < laneCount; l++) if (!occupied.has(l)) openLanes.push(l);
-    const lane = openLanes[Math.floor(Math.random() * openLanes.length)];
-
-    // Introduce telegraphing lane-swappers past 350m
-    let type = 'coupe';
+    // Introduce telegraphing lane-swappers past 350m.
     const roll = Math.random();
-    if (distance >= 350 && roll < 0.24) {
-        type = 'swapper';
-    } else if (roll > 0.72) {
-        type = 'van';
+    const type = distance >= 350 && roll < 0.24 ? 'swapper' : roll > 0.72 ? 'van' : 'coupe';
+    const speedRatio = type === 'van' ? 0.56 : (0.64 + Math.random() * 0.22);
+    const trafficWindow = Math.max(24, getEffectiveSpeed() * 4.4);
+    const open = [];
+    for (let lane = 0; lane < laneCount; lane++) {
+        if (!isLaneBlockedNearZ(lane, SPAWN_Z, trafficWindow)
+            && !hasRoadObjectNear(lane, SPAWN_Z, speedRatio, SPAWN_CLEARANCE)) open.push(lane);
     }
+    if (open.length < 2) return;
+    const lane = open[Math.floor(Math.random() * open.length)];
 
     const palette = type === 'swapper'
         ? [0x9d4edd, 0xff2a85]
@@ -2515,7 +2604,7 @@ function spawnEnemy() {
         length: type === 'van' ? 3.96 : 3.6,
         type,
         colorHex,
-        speedRatio: type === 'van' ? 0.56 : (0.64 + Math.random() * 0.22),
+        speedRatio,
         nearMissed: false,
         blasted: false,
         blastVx: 0,
@@ -2535,10 +2624,11 @@ function spawnEnemy() {
 }
 
 function spawnCoinLine() {
-    const lane = Math.floor(Math.random() * laneCount);
     const count = Math.random() < 0.55 ? 3 : 1;
-    for (let i = 0; i < count; i++) {
-        const z = SPAWN_Z - i * 4.4;
+    const positions = Array.from({ length: count }, (_, i) => SPAWN_Z - i * 4.4);
+    const lane = pickRoadObjectLane(positions, PICKUP_SPEED_RATIO);
+    if (lane === null) return;
+    for (const [i, z] of positions.entries()) {
         const coin = {
             lane,
             x: laneToWorldX(lane),
@@ -2556,7 +2646,8 @@ function spawnCoinLine() {
 }
 
 function spawnPowerUp() {
-    const lane = Math.floor(Math.random() * laneCount);
+    const lane = pickRoadObjectLane([SPAWN_Z], PICKUP_SPEED_RATIO);
+    if (lane === null) return;
     const types = ['speed', 'slow', 'shield', 'magnet'];
     const type = types[Math.floor(Math.random() * types.length)];
     const pu = {
@@ -2576,7 +2667,8 @@ function spawnPowerUp() {
 
 function spawnRoadFeature() {
     if (distance < 380) return;
-    const lane = Math.floor(Math.random() * laneCount);
+    const lane = pickRoadObjectLane([SPAWN_Z], 1);
+    if (lane === null) return;
     const isPad = Math.random() < 0.56;
     const kind = isPad ? 'speedpad' : 'oil';
     let mesh = null;
@@ -2728,15 +2820,16 @@ function update() {
             e.x += e.blastVx;
             e.z += e.blastVz;
             e.blastVy -= 0.022;
+            e.blastY = Math.max(0, e.blastY + e.blastVy);
             if (e.mesh) {
                 e.mesh.position.x = e.x;
-                e.mesh.position.y = Math.max(0, e.mesh.position.y + e.blastVy);
+                e.mesh.position.y = e.blastY;
                 e.mesh.position.z = e.z;
                 e.mesh.rotation.x += 0.18;
                 e.mesh.rotation.z += 0.24;
             }
-            if (e.z > DESPAWN_Z + 12 || (e.mesh && e.mesh.position.y > 35)) {
-                if (e.mesh) scene.remove(e.mesh);
+            if (++e.blastFrames >= 60 || Math.abs(e.x) > ROAD_WIDTH || e.z < SPAWN_Z || e.z > DESPAWN_Z) {
+                removeEntityMesh(e.mesh);
                 enemies.splice(i, 1);
             }
             continue;
@@ -2750,7 +2843,7 @@ function update() {
             if (e.lane > 0) candidates.push(e.lane - 1);
             if (e.lane < laneCount - 1) candidates.push(e.lane + 1);
             const safeTargets = candidates.filter(tl => {
-                if (isLaneBlockedNearZ(tl, e.z, 18)) return false;
+                if (isLaneBlockedNearZ(tl, e.z, 18) || hasRoadObjectNear(tl, e.z, e.speedRatio, SPAWN_CLEARANCE)) return false;
                 // Keep at least one alternate escape lane open (never create a full wall)
                 let otherOpen = 0;
                 for (let l = 0; l < laneCount; l++) {
@@ -2819,6 +2912,8 @@ function update() {
                 distance += 100;
                 shakeIntensity = 0.55;
                 e.blasted = true;
+                e.blastFrames = 0;
+                e.blastY = 0;
                 e.blastVx = (e.x >= player.x ? 1 : -1) * 0.32;
                 e.blastVy = 0.42;
                 e.blastVz = -0.38;
@@ -2845,7 +2940,7 @@ function update() {
         }
 
         if (e.z > DESPAWN_Z) {
-            if (e.mesh) scene.remove(e.mesh);
+            removeEntityMesh(e.mesh);
             enemies.splice(i, 1);
         }
     }
@@ -2854,7 +2949,7 @@ function update() {
     const magnetRangeZ = garageState.perks.hyperMagnet ? 34 : 23;
     for (let i = coinItems.length - 1; i >= 0; i--) {
         const c = coinItems[i];
-        c.z += worldAdvance * 0.92;
+        c.z += worldAdvance * PICKUP_SPEED_RATIO;
         c.rot += 0.08;
 
         if (magnetTimer > 0 && c.z > PLAYER_Z - magnetRangeZ && c.z < PLAYER_Z + 4) {
@@ -2874,13 +2969,13 @@ function update() {
             coins += value;
             playSfx('coin');
             spawnBurst(c.x, c.y, c.z, 0xffd166, 7, 0.18);
-            if (c.mesh) scene.remove(c.mesh);
+            removeEntityMesh(c.mesh);
             coinItems.splice(i, 1);
             continue;
         }
 
         if (c.z > DESPAWN_Z) {
-            if (c.mesh) scene.remove(c.mesh);
+            removeEntityMesh(c.mesh);
             coinItems.splice(i, 1);
         }
     }
@@ -2888,7 +2983,7 @@ function update() {
     // Update Power-Ups
     for (let i = powerUps.length - 1; i >= 0; i--) {
         const pu = powerUps[i];
-        pu.z += worldAdvance * 0.92;
+        pu.z += worldAdvance * PICKUP_SPEED_RATIO;
         if (pu.mesh) {
             pu.mesh.position.set(pu.x, pu.y + Math.sin(worldTime * 4 + i) * 0.18, pu.z);
             if (pu.mesh.userData) {
@@ -2902,12 +2997,12 @@ function update() {
         if (dx < 1.55 && dz < 2.4) {
             applyPowerUp(pu.type);
             spawnBurst(pu.x, pu.y, pu.z, 0x00f5d4, 14, 0.28);
-            if (pu.mesh) scene.remove(pu.mesh);
+            removeEntityMesh(pu.mesh);
             powerUps.splice(i, 1);
             continue;
         }
         if (pu.z > DESPAWN_Z) {
-            if (pu.mesh) scene.remove(pu.mesh);
+            removeEntityMesh(pu.mesh);
             powerUps.splice(i, 1);
         }
     }
@@ -2936,7 +3031,7 @@ function update() {
             }
         }
         if (f.z > DESPAWN_Z) {
-            if (f.mesh) scene.remove(f.mesh);
+            removeEntityMesh(f.mesh);
             roadFeatures.splice(i, 1);
         }
     }
@@ -2950,15 +3045,18 @@ function updateBurstParticles(worldAdvance, steps = 1) {
     for (let i = burstParticles.length - 1; i >= 0; i--) {
         const p = burstParticles[i];
         p.life -= steps;
-        p.mesh.position.x += p.vx * steps;
-        p.mesh.position.y = Math.max(0.05, p.mesh.position.y + p.vy * steps);
-        p.mesh.position.z += p.vz * steps + worldAdvance * 0.2;
-        p.vy -= 0.015 * steps;
-        const s = Math.max(0.05, p.life / p.maxLife);
-        p.mesh.scale.set(s, s, s);
         if (p.life <= 0) {
-            scene.remove(p.mesh);
+            removeBurstParticle(p);
             burstParticles.splice(i, 1);
+            continue;
+        }
+        p.x += p.vx * steps;
+        p.y = Math.max(0.05, p.y + p.vy * steps);
+        p.z += p.vz * steps + worldAdvance * 0.2;
+        p.vy -= 0.015 * steps;
+        if (p.mesh) {
+            p.mesh.position.set(p.x, p.y, p.z);
+            p.mesh.scale.setScalar(Math.max(0.05, p.life / p.maxLife));
         }
     }
 }
@@ -3190,13 +3288,72 @@ function renderFallback2D() {
         };
     };
 
-    enemies.forEach(e => {
+    roadFeatures.forEach(feature => {
+        const { x, y, scale } = proj(feature.x, feature.z);
+        g.save();
+        g.translate(x, y);
+        g.globalAlpha = feature.triggered ? 0.35 : 1;
+        if (feature.kind === 'speedpad') {
+            g.strokeStyle = '#00f5d4';
+            g.lineWidth = Math.max(1, 3 * scale);
+            for (const offset of [0, 7]) {
+                g.beginPath();
+                g.moveTo(-22 * scale, offset * scale);
+                g.lineTo(0, (offset - 7) * scale);
+                g.lineTo(22 * scale, offset * scale);
+                g.stroke();
+            }
+        } else {
+            g.fillStyle = '#080618';
+            g.strokeStyle = '#c084fc';
+            g.beginPath();
+            g.ellipse(0, 0, 25 * scale, 9 * scale, 0, 0, Math.PI * 2);
+            g.fill();
+            g.stroke();
+        }
+        g.restore();
+    });
+
+    const badges = {
+        speed: ['#ffd166', '⚡'],
+        slow: ['#38bdf8', '🐢'],
+        shield: ['#00f5d4', '🛡'],
+        magnet: ['#ff2a85', '🧲']
+    };
+    [...coinItems, ...powerUps, ...enemies].sort((a, b) => a.z - b.z).forEach(e => {
+        if (e.colorHex === undefined) {
+            const { x, y, scale } = proj(e.x, e.z);
+            const height = y - e.y * 16 * scale;
+            const badge = badges[e.type];
+            g.beginPath();
+            if (badge) {
+                g.moveTo(x, height - 15 * scale);
+                g.lineTo(x + 15 * scale, height);
+                g.lineTo(x, height + 15 * scale);
+                g.lineTo(x - 15 * scale, height);
+                g.closePath();
+                g.fillStyle = badge[0];
+            } else {
+                const spin = 0.25 + 0.75 * Math.abs(Math.cos(e.rot));
+                g.ellipse(x, height, 9 * scale * spin, 9 * scale, 0, 0, Math.PI * 2);
+                g.fillStyle = '#ffd166';
+            }
+            g.fill();
+            if (badge) {
+                g.textAlign = 'center';
+                g.textBaseline = 'middle';
+                g.font = Math.max(6, 15 * scale) + 'px sans-serif';
+                g.fillStyle = '#18102e';
+                g.fillText(badge[1], x, height);
+            }
+            return;
+        }
         const pt = proj(e.x, e.z);
         g.fillStyle = '#' + e.colorHex.toString(16).padStart(6, '0');
         const cw = 54 * pt.scale, ch = 36 * pt.scale;
         const body = wreck && e === wreck.rival ? wreck.rivalBody : null;
         g.save();
-        g.translate(pt.x, pt.y - ch / 2 - (body ? body.y * h * 0.055 : 0));
+        g.translate(pt.x, pt.y - ch / 2 - (body?.y || e.blastY || 0) * h * 0.055);
         if (body) g.rotate(body.roll + body.yaw * 0.25);
         g.fillRect(-cw / 2, -ch / 2, cw, ch);
         g.restore();
@@ -3209,11 +3366,22 @@ function renderFallback2D() {
     g.fillStyle = '#00f5d4';
     g.fillRect(-32, -14, 64, 28);
     g.restore();
+
+    g.save();
+    for (const particle of burstParticles) {
+        const { x, y, scale } = proj(particle.x, particle.z);
+        const remaining = particle.life / particle.maxLife;
+        const size = Math.max(1, 7 * scale * remaining);
+        g.globalAlpha = remaining;
+        g.fillStyle = particle.color;
+        g.fillRect(x - size / 2, y - particle.y * 16 * scale, size, size);
+    }
+    g.restore();
 }
 
 // ===== Main Animation Loop =====
 function frameLoop(timestamp) {
-    if (document.hidden) {
+    if (document.hidden || hostPaused) {
         animationId = null;
         lastFrameMs = 0;
         return;
@@ -3239,7 +3407,7 @@ function frameLoop(timestamp) {
 }
 
 function ensureLoopRunning() {
-    if (!animationId) {
+    if (!animationId && !hostPaused && !document.hidden) {
         lastFrameMs = 0;
         animationId = requestAnimationFrame(frameLoop);
     }
@@ -3283,6 +3451,28 @@ function ensureLoopRunning() {
     window.addEventListener('resize', handleResize);
 })();
 
+window.addEventListener('fourweird-pause', () => {
+    hostPaused = true;
+    releaseControls();
+    syncDrivingControls();
+    stopSynthMusic();
+    if (animationId !== null) cancelAnimationFrame(animationId);
+    animationId = null;
+    lastFrameMs = 0;
+    neonClock.reset();
+});
+window.addEventListener('fourweird-resume', () => {
+    if (!hostPaused) return;
+    hostPaused = false;
+    syncDrivingControls();
+    if (canDrive()) startSynthMusic();
+    if (gameState !== 'paused') ensureLoopRunning();
+});
+window.addEventListener('fourweird-mute', event => {
+    // Use the event exclusively so the bridge's legacy audio hooks cannot toggle it again.
+    if (typeof event.detail?.muted === 'boolean') setSynthMuted(event.detail.muted);
+});
+
 window.addEventListener('message', (event) => {
     if (!event.data) return;
     if (event.data.type === 'SET_GAME_SPEED') {
@@ -3290,7 +3480,7 @@ window.addEventListener('message', (event) => {
         if (!isNaN(s) && s > 0) window.speedMultiplier = s;
     }
     if (event.data.type === 'SET_MUTED') {
-        setMuted(!!event.data.muted);
+        setSynthMuted(!!event.data.muted);
     }
 });
 
@@ -3313,16 +3503,11 @@ window.gameDebug = {
 
 // ===== Session Lifecycle (pause cleanly & release controls on blur/hide) =====
 (function installSessionLifecycle() {
-    function releaseControls() {
-        Object.keys(keys).forEach(key => { keys[key] = false; });
-        gasHeld = false;
-        brakeHeld = false;
-        steeringTouch = null;
-    }
     function suspend() {
+        lastFrameMs = 0;
         releaseControls();
         stopSynthMusic();
-        if (gameState === 'playing') {
+        if (canDrive()) {
             pauseGame();
             const resume = document.getElementById('TEMPLATE-4weird-resume-btn');
             if (resume) resume.focus({ preventScroll: true });

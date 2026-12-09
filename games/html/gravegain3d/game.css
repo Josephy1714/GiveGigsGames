@@ -2012,3 +2012,85 @@ body.touch-enabled .mobile-action-btn.btn-wait {
     white-space: nowrap;
 }
 
+
+#ggHelpButton {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 65;
+    padding: 6px 10px;
+    border: 1px solid var(--grave-gold);
+    border-radius: 8px;
+    background: #241d14;
+    color: #f3d487;
+    cursor: pointer;
+}
+
+body.touch-enabled #ggHelpButton {
+    top: calc(50px + env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    min-height: 36px;
+}
+
+#gigglesHelpReopen {
+    display: none;
+}
+
+#gigglesHelpDraft {
+    overflow-y: auto;
+}
+
+#gigglesHelpDraft > section {
+    max-height: 100%;
+    overflow-y: auto;
+    box-sizing: border-box;
+}
+
+body.touch-enabled .mobile-action-btn.btn-class-ability {
+    bottom: 159px;
+    right: 3px;
+    width: 46px;
+    height: 46px;
+    color: #fff2c2;
+    background: #59385f;
+    font-size: 1.3rem;
+}
+
+#btnMissionInteract {
+    position: absolute;
+    top: calc(94px + env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 64;
+    min-height: 40px;
+    padding: 6px 12px;
+    border: 1px solid var(--grave-gold);
+    border-radius: 8px;
+    color: #f3d487;
+    background: #241d14;
+    cursor: pointer;
+}
+
+@media (max-width: 400px) {
+    .mobile-mini-hud {
+        gap: 5px;
+    }
+
+    .mobile-mini-hud .mmh-stat {
+        gap: 3px;
+    }
+
+    .mobile-mini-hud .mmh-bar-wrap {
+        width: clamp(12px, 8vw, 30px);
+    }
+
+    .mobile-mini-hud .mmh-mode-badge {
+        white-space: nowrap;
+    }
+
+    #mmhGold {
+        max-width: 40px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}

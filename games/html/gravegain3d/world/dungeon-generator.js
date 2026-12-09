@@ -111,7 +111,7 @@ class DungeonGenerator {
         this.tileSize = 48;
     }
 
-    generate(floorNum, theme) {
+    generate(floorNum, theme, forceBoss = floorNum % 3 === 0) {
         theme = resolveTheme(theme);
         var cfg = THEMES[theme];
         var grid = Array(this.gridSize).fill(null).map(() => Array(this.gridSize).fill(1));
@@ -135,7 +135,7 @@ class DungeonGenerator {
             if (!overlaps) {
                 let rType = 'normal';
                 if (rooms.length === 0) rType = 'spawn';
-                else if (i === roomCount - 1) rType = (floorNum % 3 === 0) ? 'boss' : 'safespace';
+                else if (i === roomCount - 1) rType = forceBoss ? 'boss' : 'safespace';
                 else rType = pickWeighted(cfg.roomWeights);
 
                 rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType });
@@ -150,7 +150,7 @@ class DungeonGenerator {
 
         const hasExit = rooms.some(r => r.type === 'safespace' || r.type === 'boss');
         if (!hasExit && rooms.length > 1) {
-            rooms[rooms.length - 1].type = (floorNum % 3 === 0) ? 'boss' : 'safespace';
+            rooms[rooms.length - 1].type = forceBoss ? 'boss' : 'safespace';
         }
 
         var widthRange = cfg.corridorWidth || [1, 1];

@@ -76,10 +76,8 @@
 
     function isUnlocked(id) {
         try {
-            var se = storyEngine();
-            if (se && typeof se.isUnlocked === 'function') return !!se.isUnlocked(id);
-        } catch (_) { /* ignore */ }
-        return true;
+            return !!window.GraveGainGame?.isStoryMissionUnlocked(id);
+        } catch (_) { return false; }
     }
 
     function progress() {

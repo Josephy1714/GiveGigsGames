@@ -4,6 +4,8 @@
 const ProceduralTextures = window.GraveGainProceduralTextures;
 
 class Projectile {
+    static physics = new window.GraveGainPhysicsController();
+
     constructor(x, y, z, vx, vy, vz, dmg, isPlayer, color = 0xa855f7, type = 'magic') {
         this.x = x;
         this.y = y;
@@ -38,12 +40,7 @@ class Projectile {
         this.z += this.vz * dt;
         this.mesh.position.set(this.x, this.y, this.z);
 
-        // Tile collision
-        const tx = Math.floor(this.x / 48);
-        const tz = Math.floor(this.z / 48);
-        if (tilemap && tilemap.grid && tilemap.grid[tx] && (tilemap.grid[tx][tz] === 1 || tilemap.grid[tx][tz] === 6)) {
-            this.dead = true;
-        }
+        this.dead = Projectile.physics.isColliding(this.x, this.z, 0, tilemap);
     }
 
     dispose() {
@@ -90,7 +87,13 @@ class DungeonProp {
     }
 
     destroy() {
-        if (window.GraveGainGame) window.GraveGainGame.scene.remove(this.group3d);
+        this.group3d.parent?.remove(this.group3d);
+        this.group3d.traverse(child => {
+            if (!child.isSprite) child.geometry?.dispose();
+            child.material?.map?.dispose();
+            child.material?.dispose();
+        });
+        this.group3d.clear();
     }
 }
 
