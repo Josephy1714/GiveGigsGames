@@ -70,3 +70,38 @@ Adobe says Mixamo characters and animations may be used royalty-free in personal
 - Agent API contract: `asset-hub/AGENT_API.md`
 - MCP setup: `asset-hub/mcp/README.md`
 - This index: `asset-hub/ASSET_INDEX.md`
+
+
+## Production asset sources beyond characters
+
+Read [catalog/production-assets.json](catalog/production-assets.json) for the structured source registry and [AGENT_GAME_ASSET_PIPELINE.md](AGENT_GAME_ASSET_PIPELINE.md) for the end-to-end import, rigging, animation, controller, city, road and vehicle workflow.
+
+### Animation sets for a Mixamo-style character
+
+- **Rocketbox:** the upstream README records 417 animation clips. The MIT library includes everyday interactions, gestures, sitting, turning, walking, running and idle clips. It is not a complete action-game combat set.
+- **Quaternius Universal Animation Library:** 120+ CC0 humanoid clips, including locomotion, combat, crawling, swimming, sitting and death; designed for retargeting.
+- **Mixamo:** user-selected characters can be auto-rigged and animated with thousands of motion-captured clips. The user downloads the exported files; GiveGigs must not redistribute Mixamo's standalone source files.
+
+To fetch a selected Rocketbox clip subset into a target game project, run:
+
+\`\`\`bash
+python asset-hub/scripts/fetch_rocketbox_animation_set.py --profile locomotion --destination public/assets/animations/rocketbox
+\`\`\`
+
+This is a dry run. Add \`--apply\` to download only matching clips and the MIT notice. Use \`--profile interaction\` for gestures and everyday actions. Retarget clips to the chosen character skeleton and test them before binding gameplay controls. Jump/combat/hit-reaction clips may need a different source such as Mixamo or Quaternius UAL.
+
+### Cities, highways and vehicles
+
+| Need | Source | Licence / notes |
+|---|---|---|
+| Downtown city blocks | [Quaternius Downtown City MegaKit](https://quaternius.com/packs/downtowncitymegakit.html) | CC0 pack; 300+ modular models, FBX/Blend/glTF |
+| Commercial buildings | [Kenney City Kit (Commercial)](https://kenney.nl/assets/city-kit-commercial) | CC0 |
+| Suburban buildings | [Kenney City Kit (Suburban)](https://kenney-assets.itch.io/city-kit-suburban) | CC0; 35+ models |
+| Roads and highways | [Kenney City Kit (Roads)](https://kenney-assets.itch.io/city-kit-roads) | CC0; highway pieces, barriers and street details |
+| Modular streets | [Quaternius Modular Streets](https://quaternius.com/packs/modularstreets.html) | CC0 pack |
+| Cars | [Kenney Car Kit](https://kenney.nl/assets/car-kit) | CC0; 45 models |
+| Toy vehicles | [Kenney Toy Car Kit](https://kenney.nl/assets/toy-car-kit) | CC0; 100 models |
+| Racing vehicles / track props | [Kenney Racing Kit](https://kenney.nl/assets/racing-kit) | CC0; 110 files |
+
+These are source references, not files already mirrored in GiveGigs. A static car mesh is not automatically drivable; inspect wheels, pivots, colliders and physics requirements first.
+
