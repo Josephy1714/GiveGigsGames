@@ -76,3 +76,70 @@ Content-Type: application/json
 This API exposes the live catalogue; it does not mean every catalogue record is hosted in Supabase Storage. At implementation time, the database has 8,347 active records, 3,169 records with a metadata `file_url`, and zero records with a populated Supabase Storage path. Direct links can still fail or change, and packs may require a provider download step. Rigging, animation and engine compatibility remain unverified unless the returned technical fields explicitly say otherwise.
 
 The API is read-only. It does not bulk-download assets, bypass provider restrictions, or automatically approve licence terms.
+
+
+## 5. Autonomous task orchestration
+
+The read-only catalogue API above remains unchanged. Durable agent jobs use a separate authenticated endpoint:
+
+`https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-orchestrator`
+
+The endpoint requires `Authorization: Bearer <ASSET_HUB_AGENT_SECRET>`. Keep this secret in the trusted coding-agent/MCP environment only; never expose it in browser configuration or a game client.
+
+### Enqueue an objective plan
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{
+  "action": "enqueue",
+  "taskType": "objective_plan",
+  "payload": {
+    "objective": "Find realistic human characters, locomotion animations and modular city assets for a third-person game."
+  },
+  "idempotencyKey": "project-alpha-initial-asset-plan"
+}
+```
+
+### Supported task types
+
+- `objective_plan`: classify an objective into asset categories, search current catalogue records, and report sources due for refresh.
+- `asset_search`: run a durable, filterable catalogue search.
+- `source_discovery`: enqueue a refresh for a supported source slug: `poly-haven`, `wikimedia-commons`, `kenney-cc0-3d`, `kenney-audio`, `ambientcg`, or `quaternius-verified-packs`.
+- `source_health`: inspect source freshness and recorded errors.
+
+The worker processes queued tasks every five minutes using the existing Supabase Cron, Vault and Edge Function infrastructure. Tasks are persisted, claimed atomically, recorded in an event history, retried with exponential backoff and recovered if a worker lease expires.
+
+### Read task status
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{"action":"status","taskId":"TASK-UUID"}
+```
+
+### List recent tasks
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{"action":"list","status":"queued","limit":20}
+```
+
+### Execution semantics
+
+- `202` means a task was accepted, not completed.
+- Only `status: succeeded` with a persisted result means the worker completed the task.
+- `queued` means pending or scheduled for retry; `running` means claimed by a worker; `failed` means retries were exhausted.
+- Reusing an idempotency key returns the existing task instead of intentionally creating a duplicate.
+- Discovery tasks call the existing provider-specific discovery functions and preserve their own source/discovery-run records where those adapters implement them.
+
+### Current scope and limitations
+
+The objective planner is deterministic and catalogue-backed; it does not call a paid LLM or claim deep semantic understanding. It identifies likely categories and retrieves existing records. Source discovery is automated for the registered provider adapters. Asset acquisition, binary validation, rig inspection, animation retargeting and edits to a target game repository still require the appropriate MCP workspace tools and coding-agent execution. A successful discovery task is not proof that a model has been downloaded, hosted or integrated.
