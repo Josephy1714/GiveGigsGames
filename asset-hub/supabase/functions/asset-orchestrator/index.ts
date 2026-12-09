@@ -55,11 +55,11 @@ const discoveryFunctions: Record<string, string> = {
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["characters", /character|human|realistic|npc|player|avatar|person|people|humanlike/i],
   ["zombies", /zombie|undead|infected/i],
-  ["animations", /animation|rig|retarget|walk cycle|run cycle|locomotion|motion capture/i],
+  ["animation", /animation|rig|retarget|walk cycle|run cycle|locomotion|motion capture/i],
   ["vehicles", /vehicle|car|truck|bus|motorcycle|traffic|ambulance|drivable/i],
   ["roads", /road|highway|street|interchange|bridge|junction|sidewalk/i],
   ["buildings", /building|city|urban|house|skyscraper|architecture/i],
-  ["environments", /environment|terrain|world|level|map|landscape|forest/i],
+  ["environments", /environment|city|urban|terrain|world|level|map|landscape|forest|modular/i],
   ["materials", /material|texture|pbr|surface|decal/i],
   ["audio", /audio|sound|music|sfx|footstep|ambience/i],
   ["props", /prop|object|furniture|weapon|decoration/i],
@@ -85,21 +85,30 @@ async function objectivePlan(payload: Record<string, unknown>) {
   const objective = clean(payload.objective, 2000);
   if (!objective) throw new Error("An objective is required.");
   const categories = CATEGORY_RULES.filter(([, pattern]) => pattern.test(objective)).map(([category]) => category);
-  const selected = categories.length ? categories : ["characters", "environments", "vehicles", "props"];
+  const selected = [...new Set(categories.length ? categories : ["characters", "environments", "vehicles", "props"])];
   const tokens = objective.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
-  const stop = new Set(["find", "build", "make", "create", "need", "with", "that", "this", "from", "into", "game", "asset", "assets", "high", "quality", "realistic", "suitable", "support", "using", "project"]);
-  const terms = [...new Set(tokens.filter(token => !stop.has(token)))].slice(0, 5);
+  const stop = new Set(["find","build","make","create","need","with","that","this","from","into","game","asset","assets","high","quality","realistic","suitable","support","using","project","human","humans","character","characters","locomotion","animation","animations","zombie","zombies","modular","city","third","person","action","npc","player","avatar"]);
+  const terms = [...new Set(tokens.filter(token => !stop.has(token)))].slice(0, 8);
   const searches = await Promise.all(selected.map(async category => {
-    let query = db.from("asset_hub_assets").select(ASSET_FIELDS).eq("availability_status", "active").eq("category", category).order("last_seen_at", { ascending: false }).limit(10);
-    if (terms.length) query = query.or(terms.map(term => "name.ilike.%" + clean(term, 40) + "%").join(","));
-    const { data, error } = await query;
+    const { data, error } = await db.from("asset_hub_assets").select(ASSET_FIELDS)
+      .eq("availability_status", "active").eq("category", category)
+      .order("last_seen_at", { ascending: false }).limit(30);
     if (error) throw new Error("Objective search failed for " + category + ": " + error.message);
-    return { category, candidates: data ?? [] };
+    const ranked = (data ?? []).map(asset => {
+      const haystack = [asset.name, asset.description, ...(asset.tags ?? [])].join(" ").toLowerCase();
+      const relevanceScore = terms.reduce((score, term) => score + (haystack.includes(term) ? 1 : 0), 0);
+      return { ...asset, relevanceScore };
+    }).sort((a, b) => b.relevanceScore - a.relevanceScore || String(b.last_seen_at).localeCompare(String(a.last_seen_at)));
+    return { category, candidateCount: ranked.length, candidates: ranked.slice(0, 10) };
   }));
-  const { data: sources, error: sourceError } = await db.from("asset_hub_sources").select("slug,name,adapter,enabled,poll_interval_hours,last_success_at,last_error").eq("enabled", true).order("name");
+  const { data: sources, error: sourceError } = await db.from("asset_hub_sources")
+    .select("slug,name,adapter,enabled,poll_interval_hours,last_success_at,last_error")
+    .eq("enabled", true).order("name");
   if (sourceError) throw new Error("Could not inspect source health: " + sourceError.message);
   const now = Date.now();
-  const dueSources = (sources ?? []).filter(source => !source.last_success_at || now - new Date(source.last_success_at).getTime() >= source.poll_interval_hours * 3600000).map(source => ({ slug: source.slug, name: source.name, lastSuccessAt: source.last_success_at, lastError: source.last_error }));
+  const dueSources = (sources ?? []).filter(source => !source.last_success_at ||
+    now - new Date(source.last_success_at).getTime() >= source.poll_interval_hours * 3600000)
+    .map(source => ({ slug: source.slug, name: source.name, lastSuccessAt: source.last_success_at, lastError: source.last_error }));
   const candidateCount = searches.reduce((sum, item) => sum + item.candidates.length, 0);
   return {
     objective,
@@ -114,10 +123,14 @@ async function objectivePlan(payload: Record<string, unknown>) {
       "Visual quality, skeleton compatibility, file integrity and game-engine integration require file-level validation.",
       "No external AI model is called and no paid model usage is incurred."
     ],
-    recommendedNextActions: ["Resolve the strongest candidate records and inspect exact licence evidence.", "Acquire only permitted files.", "Validate the actual model, dependencies, rig and target-engine import.", "Create an integration task only after the target project is inspected."]
+    recommendedNextActions: [
+      "Resolve the strongest candidate records and inspect exact licence evidence.",
+      "Acquire only permitted files.",
+      "Validate the actual model, dependencies, rig and target-engine import.",
+      "Create an integration task only after the target project is inspected."
+    ]
   };
 }
-
 async function runTask(task: any, discoverySecret: string) {
   const payload = (task.payload ?? {}) as Record<string, unknown>;
   if (task.task_type === "asset_search") return await searchAssets(payload);
