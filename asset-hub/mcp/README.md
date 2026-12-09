@@ -6,7 +6,7 @@ The Asset Hub exposes its live catalogue to compatible coding agents through a l
 
 | Tool | Purpose |
 |---|---|
-| search_assets | Search by keyword, media type, category, format, or engine |
+| search_assets | Search by keyword, media type, category, format, or engine |\n| submit_asset_objective | Queue a durable objective-planning task |\n| search_assets_async | Queue a durable catalogue search |\n| request_source_refresh | Queue a provider discovery run |\n| get_asset_task | Inspect task state, result and execution events |\n| list_asset_tasks | List recent background tasks |
 | get_asset | Return the complete catalogue record for an asset ID |
 | get_asset_manifest | Return technical details, files, dependencies, source and licence |
 | get_asset_download | Return original provider manifest, supported formats and dependency URLs |\n| fetch_asset_to_workspace | Fetch a verified CC0 Poly Haven glTF model and dependencies directly into the agent's active workspace/fork |
@@ -31,7 +31,7 @@ The Edge Function supports agent-authenticated session creation and status check
 5. Set these variables in the environment running the MCP server:
    - `GIVEGIGS_ASSET_HUB_API_URL=https://<project-ref>.supabase.co/functions/v1/asset-selection`
    - `GIVEGIGS_ASSET_HUB_AGENT_SECRET=<same secret as ASSET_HUB_AGENT_SECRET>`
-   - `GIVEGIGS_ASSET_HUB_CATALOGUE_URL=https://givegigs-asset-hub-six.vercel.app/`\n   - `GIVEGIGS_ASSET_HUB_CATALOG_API_URL=https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-catalog`\n   - `GIVEGIGS_AGENT_WORKSPACE=/absolute/path/to/the/current-working-fork`
+   - `GIVEGIGS_ASSET_HUB_CATALOGUE_URL=https://givegigs-asset-hub-six.vercel.app/`\n   - `GIVEGIGS_ASSET_HUB_CATALOG_API_URL=https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-catalog`\n   - `GIVEGIGS_ASSET_HUB_ORCHESTRATOR_API_URL=https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-orchestrator`\n   - `GIVEGIGS_AGENT_WORKSPACE=/absolute/path/to/the/current-working-fork`
 6. Set the public function URL in `site/config.js` as `window.GIVEGIGS_ASSET_HUB_API_URL`. This file must contain only the public endpoint; never put the agent secret or service-role key in browser code.
 
 The MCP tools `create_asset_selection_session` and `get_asset_selection_session` create and inspect persistent sessions. The browser review page reads the token from the URL fragment and submits review decisions to the function. The agent polls the session ID and receives only the approved asset IDs after approval.
@@ -117,3 +117,16 @@ For a local coding agent, set `GIVEGIGS_AGENT_WORKSPACE` to the root of the acti
 The `fetch_asset_to_workspace` tool returns the relative model path and writes the GLTF model plus all declared dependency files into that workspace. The agent must then inspect the model, integrate it into the existing project, run tests/builds, and report the source/licence. It must not commit or push unless the developer separately authorises that action.
 
 The fetcher deliberately refuses non-CC0 assets, untrusted hosts, path traversal and oversized files. It does not scrape providers that prohibit redistribution.
+
+
+## Autonomous task tools
+
+The MCP server also exposes durable task orchestration through `GIVEGIGS_ASSET_HUB_ORCHESTRATOR_API_URL` and the existing `GIVEGIGS_ASSET_HUB_AGENT_SECRET`:
+
+- `submit_asset_objective` queues a project objective for deterministic category planning and catalogue retrieval.
+- `search_assets_async` queues a background catalogue search.
+- `request_source_refresh` queues discovery through an enabled provider adapter.
+- `get_asset_task` returns the task, current status, result/error and event history.
+- `list_asset_tasks` returns recent task states.
+
+The worker runs every five minutes through Supabase Cron. Task acceptance is not task completion: agents must poll until a terminal state and inspect the persisted result. The current planner and search workers use catalogue metadata; they do not claim that an external asset has been downloaded or integrated.
