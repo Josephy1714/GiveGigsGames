@@ -613,6 +613,7 @@ export function createEndlessMode() {
       this.ctx = createModeContext({ modeId: this.id, ...ctx });
       this.elapsed = 0;
       this.timeRemaining = ctx.initialClockSec ?? ENDLESS_INITIAL_CLOCK_SEC;
+      this.ctx.timeRemaining = this.timeRemaining;
       this.finished = false;
       this.overtakes = 0;
       this.overtakeCombo = 0;
@@ -642,6 +643,7 @@ export function createEndlessMode() {
       this.overtakeCombo += 1;
       this.comboTimer = 6.0;
       this.timeRemaining += ENDLESS_OVERTAKE_BONUS_SEC;
+      if (this.ctx) this.ctx.timeRemaining = this.timeRemaining;
       s.score = (s.score || 0) + 100 * this.overtakeCombo;
       this.ctx?.events?.emit?.(EVENT_TYPES.OVERTAKE, {
         vehicleId: s.id,
@@ -666,6 +668,7 @@ export function createEndlessMode() {
       this.ctx.elapsed = this.elapsed;
 
       this.timeRemaining = Math.max(0, this.timeRemaining - stepDt);
+      this.ctx.timeRemaining = this.timeRemaining;
       if (this.comboTimer > 0) {
         this.comboTimer = Math.max(0, this.comboTimer - stepDt);
         if (this.comboTimer === 0) this.overtakeCombo = 0;
@@ -731,6 +734,7 @@ export function createEndlessMode() {
         s.totalProgress = s.lap - 1;
       }
       this.timeRemaining += ENDLESS_LAP_BONUS_SEC;
+      if (this.ctx) this.ctx.timeRemaining = this.timeRemaining;
       s.score = (s.score || 0) + 500;
       this.ctx?.events?.emit?.(EVENT_TYPES.LAP_COMPLETE, {
         vehicleId: s.id,
@@ -798,6 +802,7 @@ export function createEndlessMode() {
         isBattle: false,
         finished: this.finished,
         elapsed: this.elapsed,
+        elapsedSec: this.elapsed,
         timeRemaining: this.timeRemaining,
         overtakes: this.overtakes,
         rank: 1,
@@ -806,6 +811,95 @@ export function createEndlessMode() {
       };
     },
   };
+}
+
+/**
+ * Pure OBB collision check & impulse resolver for Endless Sleigh-Run traffic trucks.
+ * @param {Array<any>} vehicles
+ * @param {Array<object>} traffic
+ * @param {Map<string, number>} cooldowns
+ * @param {number} dt
+ * @param {object} [callbacks]
+ */
+export function resolveEndlessTrafficCollisions(vehicles = [], traffic = [], cooldowns = new Map(), dt = 1 / 60, callbacks = {}) {
+  const stepDt = Math.max(0, dt || 0);
+  for (const [k, cd] of cooldowns.entries()) {
+    if (cd - stepDt <= 0) cooldowns.delete(k);
+    else cooldowns.set(k, cd - stepDt);
+  }
+
+  const hits = [];
+  if (!Array.isArray(vehicles) || !Array.isArray(traffic) || traffic.length === 0) return hits;
+
+  const halfLen = 3.5;
+  const halfWidth = 2.1;
+
+  for (let i = 0; i < vehicles.length; i++) {
+    const veh = vehicles[i];
+    const vs = getVehState(veh);
+    if (!vs || vs.eliminated || !vs.position) continue;
+    const vid = vs.id ?? veh.id;
+
+    for (let j = 0; j < traffic.length; j++) {
+      const truck = traffic[j];
+      if (!truck?.pos) continue;
+      const dx = vs.position.x - truck.pos.x;
+      const dy = vs.position.y - truck.pos.y;
+      const dz = vs.position.z - truck.pos.z;
+      if (Math.abs(dy) > 2.4 || dx * dx + dz * dz > 22) continue;
+
+      const tDir = truck.direction || 1;
+      const tx = (truck.tangent?.x || 0) * tDir;
+      const tz = (truck.tangent?.z ?? 1) * tDir;
+      const len = Math.hypot(tx, tz) || 1;
+      const fx = tx / len;
+      const fz = tz / len;
+      const rx = fz;
+      const rz = -fx;
+
+      const along = dx * fx + dz * fz;
+      const lateral = dx * rx + dz * rz;
+      if (Math.abs(along) <= halfLen && Math.abs(lateral) <= halfWidth) {
+        const key = `${vid}|${truck.id}`;
+        if (cooldowns.has(key)) continue;
+        cooldowns.set(key, 0.9);
+
+        const latSign = lateral >= 0 ? 1 : -1;
+        const longSign = along >= 0 ? 0.45 : -0.85;
+        const pushLen = Math.hypot(rx * latSign + fx * longSign, rz * latSign + fz * longSign) || 1;
+        const nx = (rx * latSign + fx * longSign) / pushLen;
+        const nz = (rz * latSign + fz * longSign) / pushLen;
+
+        const mass = vs.mass || 1100;
+        const impulse = {
+          x: nx * mass * 9.0,
+          y: mass * 2.6,
+          z: nz * mass * 9.0,
+        };
+        if (typeof veh.applyImpulse === 'function') {
+          veh.applyImpulse(impulse);
+        } else if (typeof veh.aggregate?.body?.applyImpulse === 'function') {
+          veh.aggregate.body.applyImpulse(impulse, vs.position);
+        } else if (typeof veh.body?.applyImpulse === 'function') {
+          veh.body.applyImpulse(impulse, vs.position);
+        } else if (vs.velocity) {
+          vs.velocity.x = (vs.velocity.x || 0) * 0.55 + nx * 9.0;
+          vs.velocity.y = (vs.velocity.y || 0) + 2.6;
+          vs.velocity.z = (vs.velocity.z || 0) * 0.55 + nz * 9.0;
+        }
+
+        const contact = {
+          x: truck.pos.x + dx * 0.5,
+          y: truck.pos.y + 0.8,
+          z: truck.pos.z + dz * 0.5,
+        };
+        const hitInfo = { vehicle: veh, state: vs, truck, point: contact, normal: { x: nx, y: 0, z: nz }, impulse };
+        hits.push(hitInfo);
+        callbacks.onCollision?.(veh, truck, hitInfo);
+      }
+    }
+  }
+  return hits;
 }
 
 /**

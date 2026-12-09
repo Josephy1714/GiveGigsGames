@@ -223,7 +223,8 @@ export function createTimeTrialMode() {
       this.ghostSample = null;
       this.progressState = null;
 
-      this.ghostPlayer = new GhostPlayer(ctx.ghostFrames || []);
+      const fallbackFrames = ctx.ghostFrames || ctx.savedGhost?.frames || [];
+      this.ghostPlayer = new GhostPlayer(fallbackFrames);
       if (!this.ghostPlayer.hasFrames() && ctx.saveManager) {
         this.ghostPlayer.loadFromStorage(ctx.saveManager, this.id, Boolean(this.ctx.reverse));
       }
@@ -237,6 +238,7 @@ export function createTimeTrialMode() {
         player.rank = 1;
         player.nitro = 1.0;
         player.starterNitros = TIME_TRIAL_STARTER_NITROS;
+        player.splitDeltaSec = null;
         player.totalProgress = clamp(player.splineS || 0, 0, 1);
         this._recordGhostFrame(player, 0);
       }
@@ -318,11 +320,13 @@ export function createTimeTrialMode() {
         const ghostT = this.ghostPlayer.getTimeAtProgress(player.totalProgress);
         if (ghostT !== null) {
           this.splitDeltaSec = this.elapsed - ghostT;
+          player.splitDeltaSec = this.splitDeltaSec;
         }
       } else if (this.bestLapMs && player.splineS > 0.05) {
         const currentLapSec = this.elapsed - this.lapStartElapsed;
         const expectedSec = (this.bestLapMs / 1000) * clamp(player.splineS, 0, 1);
         this.splitDeltaSec = currentLapSec - expectedSec;
+        player.splitDeltaSec = this.splitDeltaSec;
       }
     },
 

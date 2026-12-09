@@ -100,6 +100,8 @@ export class HudController {
     this._eventBus = opts.eventBus || null;
     this._onPause = opts.onPause || null;
     this._onCameraToggle = opts.onCameraToggle || null;
+    this._shouldShowTouchFn = typeof opts.shouldShowTouch === 'function' ? opts.shouldShowTouch : null;
+    this._handleKoToast = Boolean(opts.handleKoToast);
 
     this._els = this._queryElements();
     this._cache = Object.create(null);
@@ -123,7 +125,6 @@ export class HudController {
     this._cleanups = [];
 
     this._bindButtons();
-    this._bindTouchControls();
     if (this._eventBus) this.bindEvents(this._eventBus);
   }
 
@@ -249,50 +250,21 @@ export class HudController {
     }
   }
 
-  _bindTouchControls() {
-    const map = [
-      [this._els.touchLeft, 'left'],
-      [this._els.touchRight, 'right'],
-      [this._els.touchGas, 'gas'],
-      [this._els.touchBrake, 'brake'],
-      [this._els.touchDrift, 'drift'],
-      [this._els.touchNitro, 'nitro'],
-      [this._els.touchItem, 'item'],
-    ];
-
-    for (const [el, prop] of map) {
-      if (!el || typeof el.addEventListener !== 'function') continue;
-      const down = (e) => {
-        if (e && typeof e.preventDefault === 'function') e.preventDefault();
-        this.touchState[prop] = true;
-        el.classList?.add('active');
-      };
-      const up = (e) => {
-        if (e && typeof e.preventDefault === 'function') e.preventDefault();
-        this.touchState[prop] = false;
-        el.classList?.remove('active');
-      };
-      el.addEventListener('pointerdown', down);
-      el.addEventListener('pointerup', up);
-      el.addEventListener('pointercancel', up);
-      el.addEventListener('pointerleave', up);
-      this._cleanups.push(() => {
-        el.removeEventListener('pointerdown', down);
-        el.removeEventListener('pointerup', up);
-        el.removeEventListener('pointercancel', up);
-        el.removeEventListener('pointerleave', up);
-      });
-    }
-  }
-
   setTouchVisible(visible) {
     this._touchForced = visible === null ? null : Boolean(visible);
+    if (this._els?.touchControls) {
+      this._setHidden('touchHidden', this._els.touchControls, !this._shouldShowTouch() || Boolean(this._els.hud?.hidden));
+    }
   }
 
   _shouldShowTouch() {
     if (this._touchForced !== null) return this._touchForced;
+    if (this._shouldShowTouchFn) return Boolean(this._shouldShowTouchFn());
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      return window.matchMedia('(pointer: coarse)').matches;
+      return (
+        window.matchMedia('(pointer: coarse)').matches ||
+        window.matchMedia('(any-pointer: coarse)').matches
+      );
     }
     return false;
   }
@@ -342,13 +314,17 @@ export class HudController {
     const unsubs = [
       eventBus.on(EVENT_TYPES.TOAST, (p) => this.showToast(p?.text || p?.message || '', p?.tone || 'info', p?.duration || 2.4)),
       eventBus.on(EVENT_TYPES.ACHIEVEMENT, (p) => this.showToast(`🏆 Unlocked: ${p?.name || p?.id || 'Milestone'}`, 'gold', 3.2)),
-      eventBus.on(EVENT_TYPES.KO, (p) => {
-        if (p?.attackerIsPlayer) this.showToast(`💥 KO! ${p?.victimName || 'Rival'}`, 'gold', 2.0);
-      }),
       eventBus.on(EVENT_TYPES.OVERTAKE, (p) => {
         if (p?.isPlayer) this.showToast(`⚡ Overtake! ${formatRank(p.newRank)}`, 'info', 1.4);
       }),
     ];
+    if (this._handleKoToast) {
+      unsubs.push(
+        eventBus.on(EVENT_TYPES.KO, (p) => {
+          if (p?.attackerIsPlayer) this.showToast(`💥 KO! ${p?.victimName || 'Rival'}`, 'gold', 2.0);
+        })
+      );
+    }
     this._cleanups.push(...unsubs);
     return () => unsubs.forEach((u) => u());
   }
@@ -382,10 +358,12 @@ export class HudController {
     const useMph = state.speedUnit === 'mph';
     const rawSpeed = Math.max(0, Number(state.speedKmh) || 0);
     const displaySpeed = Math.round(useMph ? kmhToMph(rawSpeed) : rawSpeed);
-    const gearNum = clamp(Math.round(state.gear ?? 1), 1, 6);
+    const isReverse = state.gear === 0 || state.gear === 'R';
+    const gearNum = isReverse ? 0 : clamp(Math.round(state.gear ?? 1), 1, 6);
+    const gearText = isReverse ? 'R' : `G${gearNum}`;
     this._setText('speed', els.speed, displaySpeed);
     this._setText('speedUnit', els.speedUnit, useMph ? 'MPH' : 'KM/H');
-    this._setText('gear', els.gear, `G${gearNum}`);
+    this._setText('gear', els.gear, gearText);
 
     const isRedline = gearNum >= 6 || rawSpeed >= 205;
     const isWarm = !isRedline && (gearNum >= 4 || rawSpeed >= 145);
@@ -523,10 +501,12 @@ export class HudController {
     const useMph = speedUnit === 'mph';
     const rawSpeed = Math.max(0, Number(p2.speedKmh) || 0);
     const displaySpeed = Math.round(useMph ? kmhToMph(rawSpeed) : rawSpeed);
-    const p2GearNum = clamp(Math.round(p2.gear ?? 1), 1, 6);
+    const p2Reverse = p2.gear === 0 || p2.gear === 'R';
+    const p2GearNum = p2Reverse ? 0 : clamp(Math.round(p2.gear ?? 1), 1, 6);
+    const p2GearText = p2Reverse ? 'R' : `G${p2GearNum}`;
     this._setText('p2Speed', els.p2Speed, displaySpeed);
     this._setText('p2Unit', els.p2Unit, useMph ? 'MPH' : 'KM/H');
-    this._setText('p2Gear', els.p2Gear, `G${p2GearNum}`);
+    this._setText('p2Gear', els.p2Gear, p2GearText);
 
     const p2Redline = p2GearNum >= 6 || rawSpeed >= 205;
     const p2Warm = !p2Redline && (p2GearNum >= 4 || rawSpeed >= 145);

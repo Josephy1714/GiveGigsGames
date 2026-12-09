@@ -285,6 +285,40 @@ export class VfxParticles {
     }
   }
 
+  emitWallSparks(point, normal = null, intensity = 0.7, tangentDir = null) {
+    if (!point) return;
+    const clamped = Math.max(0.15, Math.min(1.0, Number(intensity) || 0.7));
+    const count = Math.max(4, Math.min(16, Math.round(5 + clamped * 10)));
+    const nx = normal?.x ?? 0;
+    const ny = normal?.y ?? 0;
+    const nz = normal?.z ?? 1;
+    const tx = tangentDir?.x ?? -nz;
+    const ty = tangentDir?.y ?? 0;
+    const tz = tangentDir?.z ?? nx;
+
+    for (let i = 0; i < count; i++) {
+      const isCore = i < 2;
+      const outSpd = 3.5 + this._rand() * (5.5 * clamped + 2.5);
+      const tangSpd = (this._rand() * 0.8 + 0.35) * (6.5 + clamped * 8.5);
+      const upSpd = 1.8 + this._rand() * (3.6 + clamped * 2.2);
+      this.spawnParticle(
+        point.x + nx * 0.08,
+        point.y + 0.12,
+        point.z + nz * 0.08,
+        nx * outSpd + tx * tangSpd + (this._rand() - 0.5) * 2.2,
+        ny * outSpd + ty * tangSpd + upSpd,
+        nz * outSpd + tz * tangSpd + (this._rand() - 0.5) * 2.2,
+        isCore ? 1.0 : 1.0,
+        isCore ? 0.92 : (0.5 + this._rand() * 0.3),
+        isCore ? 0.55 : 0.08,
+        0.95,
+        (isCore ? 0.3 : 0.2) + this._rand() * 0.1,
+        0.18 + this._rand() * 0.16,
+        15.0
+      );
+    }
+  }
+
   emitNitroBurst(vehicleState, count = 4) {
     if (!vehicleState || !vehicleState.position) return;
     const pos = vehicleState.position;
