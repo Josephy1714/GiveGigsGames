@@ -181,7 +181,13 @@ async function enqueue(body: Record<string, unknown>) {
     priority: int(body.priority, 100, 0, 1000),
     max_attempts: int(body.maxAttempts, 5, 1, 10)
   }).select("id,task_type,status,priority,attempt_count,max_attempts,created_at,run_after").single();
-  if (error) throw new Error("Task enqueue failed: " + error.message);
+  if (error) {
+    if (key && error.code === "23505") {
+      const { data: existing } = await db.from("asset_hub_tasks").select("id,task_type,status,created_at").eq("idempotency_key", key).maybeSingle();
+      if (existing) return { task: existing, deduplicated: true };
+    }
+    throw new Error("Task enqueue failed: " + error.message);
+  }
   await event(data.id, "queued", "Task accepted and added to the durable queue.", { taskType });
   return { task: data, deduplicated: false };
 }
@@ -249,6 +255,30 @@ Deno.serve(async (req: Request) => {
     const { data: events, error: eventError } = await db.from("asset_hub_task_events").select("event_type,message,details,created_at").eq("task_id", id).order("created_at", { ascending: true }).limit(100);
     if (eventError) return json({ error: "Task event lookup failed." }, 500);
     return json({ task, events: events ?? [] });
+  }
+  if (action === "cancel") {
+    const id = clean(body.taskId, 50);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "A valid taskId is required." }, 400);
+    const { data: task, error } = await db.from("asset_hub_tasks")
+      .update({ status: "cancelled", finished_at: new Date().toISOString(), updated_at: new Date().toISOString(), locked_at: null, locked_by: null, heartbeat_at: null })
+      .eq("id", id).eq("status", "queued")
+      .select("id,task_type,status,finished_at").maybeSingle();
+    if (error) return json({ error: "Task cancellation failed." }, 500);
+    if (!task) return json({ error: "Only queued tasks can be cancelled; an already-running provider request cannot be force-stopped.", taskId: id }, 409);
+    await event(id, "cancelled", "Queued task cancelled by an authorised agent.");
+    return json({ task });
+  }
+  if (action === "retry") {
+    const id = clean(body.taskId, 50);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "A valid taskId is required." }, 400);
+    const { data: task, error } = await db.from("asset_hub_tasks")
+      .update({ status: "queued", attempt_count: 0, error: null, result: null, run_after: new Date().toISOString(), finished_at: null, locked_at: null, locked_by: null, heartbeat_at: null, updated_at: new Date().toISOString() })
+      .eq("id", id).eq("status", "failed")
+      .select("id,task_type,status,attempt_count,created_at,run_after").maybeSingle();
+    if (error) return json({ error: "Task retry failed." }, 500);
+    if (!task) return json({ error: "Only failed tasks can be manually retried.", taskId: id }, 409);
+    await event(id, "manually_requeued", "Failed task reset and returned to the queue.");
+    return json({ task });
   }
   if (action === "list") {
     const status = clean(body.status, 20);
