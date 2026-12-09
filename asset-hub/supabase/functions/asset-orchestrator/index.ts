@@ -133,6 +133,113 @@ async function objectivePlan(payload: Record<string, unknown>) {
   };
 }
 
+
+async function acquireOpenAssets2d(payload: Record<string, unknown>) {
+  const assetId = clean(payload.assetId, 50);
+  if (!/^[0-9a-f-]{36}$/i.test(assetId)) throw new Error("A valid assetId UUID is required.");
+  const { data: asset, error: assetError } = await db.from("asset_hub_assets")
+    .select("id,name,category,media_type,source_url,license_name,license_url,redistribution_allowed,attribution_required,attribution_text,availability_status,metadata,storage_bucket,storage_path,file_size_bytes,sha256,download_status")
+    .eq("id", assetId).maybeSingle();
+  if (assetError || !asset) throw new Error("Asset record not found.");
+  if (asset.availability_status !== "active") throw new Error("Unavailable assets cannot be acquired.");
+  if (asset.download_status === "hosted" && asset.storage_bucket && asset.storage_path) {
+    const { data } = db.storage.from(asset.storage_bucket).getPublicUrl(asset.storage_path);
+    return { assetId, alreadyHosted: true, storageBucket: asset.storage_bucket, storagePath: asset.storage_path, publicUrl: data.publicUrl, sha256: asset.sha256, bytes: asset.file_size_bytes };
+  }
+  const metadata = (asset.metadata ?? {}) as Record<string, unknown>;
+  if (asset.media_type !== "2d" || metadata.provider !== "Open Assets Archive" ||
+      asset.redistribution_allowed !== true || asset.license_name !== "CC0 1.0" ||
+      metadata.archive_license !== "CC0" || !asset.license_url) {
+    throw new Error("2D acquisition blocked: only Open Assets Archive records with explicit CC0 asset and pack metadata are eligible.");
+  }
+  const directUrl = typeof metadata.file_url === "string" ? metadata.file_url : "";
+  let url: URL;
+  try { url = new URL(directUrl); } catch { throw new Error("No valid direct image URL is recorded."); }
+  if (url.protocol !== "https:" || url.hostname !== "raw.githubusercontent.com" ||
+      !url.pathname.startsWith("/openassetsarchive/open-assets/main/assets/")) {
+    throw new Error("2D acquisition blocked: source host or path is not on the approved Open Assets Archive allowlist.");
+  }
+  const filename = decodeURIComponent(url.pathname.split("/").pop() || "").replace(/[^a-zA-Z0-9._-]/g, "_");
+  if (!filename || !filename.toLowerCase().endsWith(".png") || String(metadata.format).toLowerCase() !== "png") {
+    throw new Error("The first 2D acquisition adapter accepts PNG sprite, sprite-sheet and tileset files only.");
+  }
+  const { data: config, error: configError } = await db.from("asset_hub_library_config")
+    .select("storage_bucket_id,current_plan_storage_quota_bytes,max_upload_bytes").eq("id", true).single();
+  if (configError || !config) throw new Error("Asset library storage configuration is unavailable.");
+  const bucket = String(config.storage_bucket_id || "givegigs-assets");
+  const quotaBytes = Number(config.current_plan_storage_quota_bytes);
+  const maxUploadBytes = Number(config.max_upload_bytes);
+  if (!Number.isFinite(quotaBytes) || quotaBytes <= 0 || !Number.isFinite(maxUploadBytes) || maxUploadBytes <= 0) throw new Error("Storage quota configuration is invalid.");
+  const { data: usageRows, error: usageError } = await db.rpc("asset_hub_storage_usage", { p_bucket_id: bucket });
+  if (usageError) throw new Error("Could not verify storage usage: " + usageError.message);
+  const usage = Array.isArray(usageRows) ? usageRows[0] : usageRows;
+  if (Number(usage?.total_bytes ?? 0) >= quotaBytes) throw new Error("Acquisition blocked: storage quota is already full.");
+  const now = new Date().toISOString();
+  await db.from("asset_hub_assets").update({ download_status: "downloading", updated_at: now }).eq("id", assetId);
+  try {
+    const response = await fetch(url.toString(), {
+      headers: { "User-Agent": "GiveGigsAssetHub/1.0", "Accept": "image/png,application/octet-stream" },
+      signal: AbortSignal.timeout(60000), redirect: "follow"
+    });
+    if (!response.ok) throw new Error("Source image request failed with HTTP " + response.status);
+    const finalUrl = new URL(response.url || url.toString());
+    if (finalUrl.protocol !== "https:" || finalUrl.hostname !== "raw.githubusercontent.com" ||
+        !finalUrl.pathname.startsWith("/openassetsarchive/open-assets/")) throw new Error("Image redirect left the approved archive host.");
+    const declaredSize = Number(response.headers.get("content-length") || 0);
+    if (declaredSize > maxUploadBytes) throw new Error("Image exceeds the configured per-file upload limit.");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > maxUploadBytes || bytes.length < 24) throw new Error("Downloaded PNG is empty, too small or exceeds the per-file limit.");
+    const signature = [137,80,78,71,13,10,26,10];
+    if (!signature.every((value, index) => bytes[index] === value)) throw new Error("Downloaded image failed PNG signature validation.");
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const width = view.getUint32(16, false), height = view.getUint32(20, false);
+    if (!width || !height || width > 32768 || height > 32768) throw new Error("PNG dimensions are invalid or exceed safety bounds.");
+    const expectedWidth = Number(metadata.image_width || 0), expectedHeight = Number(metadata.image_height || 0);
+    if ((expectedWidth && expectedWidth !== width) || (expectedHeight && expectedHeight !== height)) throw new Error("PNG dimensions do not match the discovered catalogue metadata.");
+    const sha = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), b => b.toString(16).padStart(2, "0")).join("");
+    const { data: latestUsageRows, error: latestUsageError } = await db.rpc("asset_hub_storage_usage", { p_bucket_id: bucket });
+    if (latestUsageError) throw new Error("Could not recheck storage quota: " + latestUsageError.message);
+    const latestUsage = Array.isArray(latestUsageRows) ? latestUsageRows[0] : latestUsageRows;
+    if (Number(latestUsage?.total_bytes ?? 0) + bytes.length > quotaBytes) throw new Error("Current storage quota would be exceeded by this image.");
+    const storagePath = "assets/" + assetId + "/" + filename;
+    const { error: uploadError } = await db.storage.from(bucket).upload(storagePath, bytes, { contentType: "image/png", cacheControl: "3600", upsert: false });
+    if (uploadError) throw new Error("Storage upload failed: " + uploadError.message);
+    const acquiredAt = new Date().toISOString();
+    const acquisition = {
+      status: "hosted", acquiredAt, sourceFileUrl: directUrl, sourcePageUrl: asset.source_url,
+      licenseEvidenceUrl: metadata.license_evidence_url || asset.source_url, licenseName: asset.license_name,
+      validatedFormat: "png", validation: { pngSignature: true, dimensionsValid: true, width, height },
+      fileSizeBytes: bytes.length, sha256: sha
+    };
+    const { error: updateError } = await db.from("asset_hub_assets").update({
+      storage_bucket: bucket, storage_path: storagePath, file_size_bytes: bytes.length, sha256: sha,
+      download_status: "hosted", metadata: { ...metadata, acquisition }, updated_at: acquiredAt
+    }).eq("id", assetId);
+    if (updateError) {
+      await db.storage.from(bucket).remove([storagePath]);
+      throw new Error("Asset metadata update failed; uploaded object was rolled back: " + updateError.message);
+    }
+    const { data: publicData } = db.storage.from(bucket).getPublicUrl(storagePath);
+    return {
+      assetId, name: asset.name, hosted: true, storageBucket: bucket, storagePath,
+      publicUrl: publicData.publicUrl, bytes: bytes.length, sha256: sha, format: "png",
+      dimensions: { width, height }, kind: metadata.asset_kind, frameCount: metadata.frame_count || null,
+      animations: metadata.animations || [],
+      license: { name: asset.license_name, url: asset.license_url, redistributionVerified: true, attributionRequired: asset.attribution_required, attributionText: asset.attribution_text },
+      source: { url: asset.source_url, directFileUrl: directUrl, licenseEvidenceUrl: metadata.license_evidence_url || asset.source_url },
+      note: "PNG signature and dimensions were validated. Sprite frame slicing, animation reconstruction and in-engine playback are not yet validated."
+    };
+  } catch (error) {
+    const message = String((error as Error)?.message || error).slice(0, 1000);
+    await db.from("asset_hub_assets").update({
+      download_status: "failed",
+      metadata: { ...metadata, acquisition: { status: "failed", failedAt: new Date().toISOString(), error: message } },
+      updated_at: new Date().toISOString()
+    }).eq("id", assetId);
+    throw error;
+  }
+}
+
 async function acquireSingleGlb(payload: Record<string, unknown>) {
   const assetId = clean(payload.assetId, 50);
   if (!/^[0-9a-f-]{36}$/i.test(assetId)) throw new Error("A valid assetId UUID is required.");
@@ -276,7 +383,7 @@ async function acquireSingleGlb(payload: Record<string, unknown>) {
 
 async function runTask(task: any, discoverySecret: string) {
   const payload = (task.payload ?? {}) as Record<string, unknown>;
-  if (task.task_type === "asset_acquisition") return await acquireSingleGlb(payload);
+  if (task.task_type === "asset_acquisition") return payload.provider === "open-assets-archive" ? await acquireOpenAssets2d(payload) : await acquireSingleGlb(payload);
   if (task.task_type === "asset_search") return await searchAssets(payload);
   if (task.task_type === "objective_plan") return await objectivePlan(payload);
   if (task.task_type === "source_health") {
