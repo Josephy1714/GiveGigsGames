@@ -68,7 +68,7 @@ export function retargetAnimationClip(targetRoot, sourceRoot, clip, options = {}
   if (!report.compatible) throw new Error('Rig compatibility is too low. Missing required bones: ' + report.requiredMissing.join(', '));
   const sourceHip = report.sourceMesh.skeleton.bones.find(b => canonicalBoneName(b.name) === 'hips');
   const targetHip = report.targetMesh.skeleton.bones.find(b => canonicalBoneName(b.name) === 'hips');
-  const scale = options.scale ?? (targetHip && sourceHip ? Math.max(0.01, targetHip.position.length() / Math.max(0.01, sourceHip.position.length())) : 1);
+  const scale = options.scale ?? 1;
   const retargeted = SkeletonUtils.retargetClip(
     report.targetMesh,
     report.sourceMesh,
