@@ -190,12 +190,13 @@ This addendum supersedes earlier statements in this file that the platform had o
 - The provider reads the public Open Assets Archive `all-assets.json`, `packs.json` and `manifest.json` catalogues.
 - It imports only `sprite`, `sprite-sheet` and `tileset` records where both the asset and its pack declare CC0. It records art-style tags, inferred perspective, frame metadata, preview/source URLs and direct file URLs.
 - Live worker task `e598648d-101f-432b-ad82-d6fb531bb37a` completed successfully: 10,668 records scanned; 7,141 CC0 2D records discovered and upserted; 3,527 non-2D records skipped; zero non-CC0 or missing-pack records imported.
-- The live source catalogue currently has 7,141 2D records, including 671 records categorised as characters and 23 character sprite sheets. This is a metadata/discovery count, not a claim that every record is a distinct playable character.
+- The live source catalogue currently has 7,141 2D records, all with a usable preview URL (using the PNG itself where a separate thumbnail is absent), including 671 records categorised as characters and 23 character sprite sheets. This is a metadata/discovery count, not a claim that every record is a distinct playable character.
 
 ### Automatic PNG acquisition
 
 - The orchestrator now accepts CC0 PNG files from the Open Assets Archive allowlist, checks the source URL, PNG signature, dimensions, file-size cap and live storage quota, then calculates SHA-256 and uploads to the existing `givegigs-assets` bucket.
 - Discovery automatically queued 11 multi-frame character sprite sheets for acquisition. All 11 acquisition tasks succeeded.
+- The discovery refresh was run again after preview mapping was corrected; the provider successfully re-upserted all 7,141 records and confirmed all 7,141 now have a preview URL.
 - The live catalogue now reports 11 hosted character sprite sheets. Total bucket usage after this work: 12 objects / 460,317 bytes (including the earlier GLB smoke-test asset).
 - Verified sample: `Characters Sprite Sheet`, 1,798 × 1,798 PNG, 45 frames, 10 named animation sequences, 167,685 bytes, SHA-256 `83c92e5446c81e8a13d39a622661aaf71b8c27ec66f25b2eb91d1a59fe41c093`.
 - Hosted file URL: https://qgthixledlyumemyrxra.supabase.co/storage/v1/object/public/givegigs-assets/assets/85ccaa46-bd70-4c37-8c53-6638a80f6452/kenney-new-platformer-pack-spritesheets-spritesheet-characters.png
