@@ -166,3 +166,16 @@ Content-Type: application/json
 ```
 
 Cancellation is supported for queued tasks. A provider request already running cannot be force-stopped. Failed tasks can be manually reset with `{"action":"retry","taskId":"TASK-UUID"}`.
+
+
+### Pause or resume background processing
+
+```http
+POST /functions/v1/asset-orchestrator
+Authorization: Bearer <ASSET_HUB_AGENT_SECRET>
+Content-Type: application/json
+
+{"action":"pause","reason":"Maintenance window"}
+```
+
+Use `{"action":"resume"}` to resume task claims. Pausing does not interrupt a provider request already in progress; queued tasks remain durable.
