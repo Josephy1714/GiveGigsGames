@@ -1,0 +1,250 @@
+import { createClient } from "npm:@supabase/supabase-js@2.49.1";
+
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const AGENT_SECRET = Deno.env.get("ASSET_HUB_AGENT_SECRET") ?? "";
+const db = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-discovery-secret",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Cache-Control": "no-store",
+  "Content-Type": "application/json; charset=utf-8",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+const sha256 = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))), b => b.toString(16).padStart(2, "0")).join("");
+
+function sameSecret(a: string, b: string) {
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  if (left.length !== right.length) return false;
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+  return diff === 0;
+}
+function clean(value: unknown, max = 120): string {
+  return typeof value === "string" ? value.trim().slice(0, max).replace(/[%,_(),]/g, " ").replace(/\s+/g, " ") : "";
+}
+function int(value: unknown, fallback: number, min: number, max: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.floor(n))) : fallback;
+}
+async function agentAuth(req: Request) {
+  const supplied = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  return !!AGENT_SECRET && sameSecret(supplied, AGENT_SECRET);
+}
+async function workerAuth(req: Request) {
+  const supplied = req.headers.get("x-discovery-secret") ?? "";
+  if (!supplied) return false;
+  const { data, error } = await db.from("asset_hub_settings").select("discovery_secret_hash").eq("id", true).single();
+  return !error && !!data?.discovery_secret_hash && sameSecret(await sha256(supplied), data.discovery_secret_hash);
+}
+async function event(taskId: string, type: string, message: string, details: Record<string, unknown> = {}) {
+  const { error } = await db.from("asset_hub_task_events").insert({ task_id: taskId, event_type: type, message, details });
+  if (error) console.error("Task event write failed:", error.message);
+}
+const discoveryFunctions: Record<string, string> = {
+  "poly-haven": "asset-discovery",
+  "wikimedia-commons": "asset-discovery-wikimedia",
+  "kenney-cc0-3d": "asset-discovery-kenney",
+  "kenney-audio": "asset-discovery-kenney",
+  "ambientcg": "asset-discovery-ambientcg",
+  "quaternius-verified-packs": "asset-discovery-quaternius",
+};
+const CATEGORY_RULES: Array<[string, RegExp]> = [
+  ["characters", /character|human|realistic|npc|player|avatar|person|people|humanlike/i],
+  ["zombies", /zombie|undead|infected/i],
+  ["animations", /animation|rig|retarget|walk cycle|run cycle|locomotion|motion capture/i],
+  ["vehicles", /vehicle|car|truck|bus|motorcycle|traffic|ambulance|drivable/i],
+  ["roads", /road|highway|street|interchange|bridge|junction|sidewalk/i],
+  ["buildings", /building|city|urban|house|skyscraper|architecture/i],
+  ["environments", /environment|terrain|world|level|map|landscape|forest/i],
+  ["materials", /material|texture|pbr|surface|decal/i],
+  ["audio", /audio|sound|music|sfx|footstep|ambience/i],
+  ["props", /prop|object|furniture|weapon|decoration/i],
+];
+const ASSET_FIELDS = "id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,license_name,license_url,attribution_required,redistribution_allowed,download_status,metadata,last_seen_at,last_verified_at";
+
+async function searchAssets(payload: Record<string, unknown>) {
+  const q = clean(payload.q ?? payload.query, 100);
+  const category = clean(payload.category, 60).toLowerCase();
+  const mediaType = clean(payload.mediaType, 30).toLowerCase();
+  const limit = int(payload.limit, 20, 1, 50);
+  let query = db.from("asset_hub_assets").select(ASSET_FIELDS, { count: "exact" }).eq("availability_status", "active");
+  if (category) query = query.eq("category", category);
+  if (mediaType) query = query.eq("media_type", mediaType === "vfx" ? "hdri" : mediaType);
+  if (payload.redistributableOnly === true) query = query.eq("redistribution_allowed", true);
+  if (q) query = query.or("name.ilike.%" + q + "%,description.ilike.%" + q + "%,source_asset_id.ilike.%" + q + "%");
+  const { data, error, count } = await query.order("last_seen_at", { ascending: false }).limit(limit);
+  if (error) throw new Error("Asset search failed: " + error.message);
+  return { query: { q, category: category || null, mediaType: mediaType || null, limit }, totalMatchingRecords: count ?? 0, returned: data?.length ?? 0, assets: data ?? [] };
+}
+
+async function objectivePlan(payload: Record<string, unknown>) {
+  const objective = clean(payload.objective, 2000);
+  if (!objective) throw new Error("An objective is required.");
+  const categories = CATEGORY_RULES.filter(([, pattern]) => pattern.test(objective)).map(([category]) => category);
+  const selected = categories.length ? categories : ["characters", "environments", "vehicles", "props"];
+  const tokens = objective.toLowerCase().match(/[a-z0-9]{4,}/g) ?? [];
+  const stop = new Set(["find", "build", "make", "create", "need", "with", "that", "this", "from", "into", "game", "asset", "assets", "high", "quality", "realistic", "suitable", "support", "using", "project"]);
+  const terms = [...new Set(tokens.filter(token => !stop.has(token)))].slice(0, 5);
+  const searches = await Promise.all(selected.map(async category => {
+    let query = db.from("asset_hub_assets").select(ASSET_FIELDS).eq("availability_status", "active").eq("category", category).order("last_seen_at", { ascending: false }).limit(10);
+    if (terms.length) query = query.or(terms.map(term => "name.ilike.%" + clean(term, 40) + "%").join(","));
+    const { data, error } = await query;
+    if (error) throw new Error("Objective search failed for " + category + ": " + error.message);
+    return { category, candidates: data ?? [] };
+  }));
+  const { data: sources, error: sourceError } = await db.from("asset_hub_sources").select("slug,name,adapter,enabled,poll_interval_hours,last_success_at,last_error").eq("enabled", true).order("name");
+  if (sourceError) throw new Error("Could not inspect source health: " + sourceError.message);
+  const now = Date.now();
+  const dueSources = (sources ?? []).filter(source => !source.last_success_at || now - new Date(source.last_success_at).getTime() >= source.poll_interval_hours * 3600000).map(source => ({ slug: source.slug, name: source.name, lastSuccessAt: source.last_success_at, lastError: source.last_error }));
+  const candidateCount = searches.reduce((sum, item) => sum + item.candidates.length, 0);
+  return {
+    objective,
+    planningMode: "deterministic-catalogue-planner",
+    categories: selected,
+    terms,
+    candidateCount,
+    searches,
+    sourceRefreshCandidates: dueSources,
+    warnings: [
+      "This planner searches existing catalogue metadata; it does not claim that external files are hosted or validated.",
+      "Visual quality, skeleton compatibility, file integrity and game-engine integration require file-level validation.",
+      "No external AI model is called and no paid model usage is incurred."
+    ],
+    recommendedNextActions: ["Resolve the strongest candidate records and inspect exact licence evidence.", "Acquire only permitted files.", "Validate the actual model, dependencies, rig and target-engine import.", "Create an integration task only after the target project is inspected."]
+  };
+}
+
+async function runTask(task: any, discoverySecret: string) {
+  const payload = (task.payload ?? {}) as Record<string, unknown>;
+  if (task.task_type === "asset_search") return await searchAssets(payload);
+  if (task.task_type === "objective_plan") return await objectivePlan(payload);
+  if (task.task_type === "source_health") {
+    const { data, error } = await db.from("asset_hub_sources").select("slug,name,adapter,enabled,poll_interval_hours,last_checked_at,last_success_at,last_error").order("name");
+    if (error) throw new Error("Source health query failed: " + error.message);
+    const now = Date.now();
+    return { sources: (data ?? []).map(source => ({ ...source, due: source.enabled && (!source.last_success_at || now - new Date(source.last_success_at).getTime() >= source.poll_interval_hours * 3600000) })), checkedAt: new Date().toISOString() };
+  }
+  if (task.task_type === "source_discovery") {
+    const slug = clean(payload.sourceSlug, 80);
+    const functionName = discoveryFunctions[slug];
+    if (!functionName) throw new Error("Unsupported source slug: " + slug);
+    if (!discoverySecret) throw new Error("Worker did not receive its discovery credential.");
+    const endpoint = SUPABASE_URL.replace(/\/$/, "") + "/functions/v1/" + functionName;
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-discovery-secret": discoverySecret },
+      body: JSON.stringify({ trigger: "scheduled" }),
+      signal: AbortSignal.timeout(95000)
+    });
+    const body = await response.json().catch(() => ({ error: "Provider returned invalid JSON" }));
+    if (!response.ok || body?.ok === false) throw new Error("Provider discovery failed (" + response.status + "): " + String(body?.error || "unknown error").slice(0, 500));
+    return { sourceSlug: slug, functionName, httpStatus: response.status, providerResult: body };
+  }
+  throw new Error("Unsupported task type: " + task.task_type);
+}
+
+async function enqueue(body: Record<string, unknown>) {
+  const taskType = clean(body.taskType, 40);
+  if (!["objective_plan", "asset_search", "source_discovery", "source_health"].includes(taskType)) throw new Error("Unsupported taskType.");
+  const payload = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload as Record<string, unknown> : {};
+  if (JSON.stringify(payload).length > 20000) throw new Error("Task payload exceeds 20 KB.");
+  if (taskType === "objective_plan" && !clean(payload.objective, 2000)) throw new Error("objective_plan requires payload.objective.");
+  if (taskType === "source_discovery" && !discoveryFunctions[clean(payload.sourceSlug, 80)]) throw new Error("source_discovery requires a supported payload.sourceSlug.");
+  if (taskType === "asset_search" && !clean(payload.q ?? payload.query, 100) && !clean(payload.category, 60)) throw new Error("asset_search requires a query or category.");
+  const key = clean(body.idempotencyKey, 120) || null;
+  if (key) {
+    const { data: existing, error: lookupError } = await db.from("asset_hub_tasks").select("id,task_type,status,created_at").eq("idempotency_key", key).maybeSingle();
+    if (lookupError) throw new Error("Could not check idempotency key: " + lookupError.message);
+    if (existing) return { task: existing, deduplicated: true };
+  }
+  const { data, error } = await db.from("asset_hub_tasks").insert({
+    task_type: taskType,
+    payload,
+    idempotency_key: key,
+    priority: int(body.priority, 100, 0, 1000),
+    max_attempts: int(body.maxAttempts, 5, 1, 10)
+  }).select("id,task_type,status,priority,attempt_count,max_attempts,created_at,run_after").single();
+  if (error) throw new Error("Task enqueue failed: " + error.message);
+  await event(data.id, "queued", "Task accepted and added to the durable queue.", { taskType });
+  return { task: data, deduplicated: false };
+}
+
+async function processOneTask(discoverySecret: string) {
+  const { error: recoveryError } = await db.rpc("requeue_stale_asset_hub_tasks", { p_stale_after: "10 minutes" });
+  if (recoveryError) throw new Error("Stale-task recovery failed: " + recoveryError.message);
+  const { data, error } = await db.rpc("claim_asset_hub_task", { p_worker_id: "asset-orchestrator" });
+  if (error) throw new Error("Could not claim queued task: " + error.message);
+  const task = Array.isArray(data) ? data[0] : data;
+  if (!task) return { idle: true, message: "No queued tasks are ready." };
+  await event(task.id, "started", "Worker claimed task.", { attempt: task.attempt_count, worker: "asset-orchestrator" });
+  try {
+    const result = await runTask(task, discoverySecret);
+    const { error: updateError } = await db.from("asset_hub_tasks").update({
+      status: "succeeded", result, error: null, locked_at: null, locked_by: null,
+      heartbeat_at: null, finished_at: new Date().toISOString(), updated_at: new Date().toISOString()
+    }).eq("id", task.id).eq("status", "running");
+    if (updateError) throw new Error("Task result could not be saved: " + updateError.message);
+    await event(task.id, "succeeded", "Task completed successfully.", { resultKeys: Object.keys(result ?? {}) });
+    return { idle: false, taskId: task.id, status: "succeeded", result };
+  } catch (error) {
+    const message = String((error as Error)?.message || error).slice(0, 1200);
+    const retry = task.attempt_count < task.max_attempts;
+    const delaySeconds = Math.min(3600, 30 * (2 ** Math.max(0, task.attempt_count - 1)));
+    const now = new Date();
+    const update = {
+      status: retry ? "queued" : "failed",
+      error: message,
+      run_after: retry ? new Date(now.getTime() + delaySeconds * 1000).toISOString() : now.toISOString(),
+      locked_at: null, locked_by: null, heartbeat_at: null,
+      finished_at: retry ? null : now.toISOString(), updated_at: now.toISOString()
+    };
+    const { error: updateError } = await db.from("asset_hub_tasks").update(update).eq("id", task.id).eq("status", "running");
+    if (updateError) console.error("Failed to persist task failure:", updateError.message);
+    await event(task.id, retry ? "retry_scheduled" : "failed", message, { attempt: task.attempt_count, retryAfterSeconds: retry ? delaySeconds : null });
+    return { idle: false, taskId: task.id, status: retry ? "queued" : "failed", error: message, retryAfterSeconds: retry ? delaySeconds : null };
+  }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers });
+  if (req.method !== "POST") return json({ error: "POST required" }, 405);
+  if (!SUPABASE_URL || !SERVICE_KEY) return json({ error: "Orchestrator is not configured." }, 503);
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
+  const action = clean(body.action, 30);
+  if (action === "work") {
+    if (!await workerAuth(req)) return json({ error: "Worker authentication failed." }, 401);
+    const discoverySecret = req.headers.get("x-discovery-secret") ?? "";
+    try { return json({ worker: "asset-orchestrator", ...await processOneTask(discoverySecret) }); }
+    catch (error) { return json({ error: String((error as Error)?.message || error) }, 500); }
+  }
+  if (!await agentAuth(req)) return json({ error: "Agent authentication failed." }, 401);
+  if (action === "enqueue") {
+    try { return json(await enqueue(body), 202); }
+    catch (error) { return json({ error: String((error as Error)?.message || error) }, 400); }
+  }
+  if (action === "status") {
+    const id = clean(body.taskId, 50);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "A valid taskId is required." }, 400);
+    const { data: task, error } = await db.from("asset_hub_tasks").select("*").eq("id", id).maybeSingle();
+    if (error) return json({ error: "Task lookup failed." }, 500);
+    if (!task) return json({ error: "Task not found." }, 404);
+    const { data: events, error: eventError } = await db.from("asset_hub_task_events").select("event_type,message,details,created_at").eq("task_id", id).order("created_at", { ascending: true }).limit(100);
+    if (eventError) return json({ error: "Task event lookup failed." }, 500);
+    return json({ task, events: events ?? [] });
+  }
+  if (action === "list") {
+    const status = clean(body.status, 20);
+    const limit = int(body.limit, 20, 1, 50);
+    let query = db.from("asset_hub_tasks").select("id,task_type,status,priority,attempt_count,max_attempts,error,created_at,updated_at,started_at,finished_at").order("created_at", { ascending: false }).limit(limit);
+    if (status && ["queued", "running", "succeeded", "failed", "cancelled"].includes(status)) query = query.eq("status", status);
+    const { data, error } = await query;
+    if (error) return json({ error: "Task list failed." }, 500);
+    return json({ tasks: data ?? [], returned: data?.length ?? 0 });
+  }
+  return json({ error: "Unknown action. Use enqueue, status, list or work." }, 400);
+});
