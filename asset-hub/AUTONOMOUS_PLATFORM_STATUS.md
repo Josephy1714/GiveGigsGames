@@ -63,7 +63,8 @@ Supported task types:
 - `objective_plan`
 - `asset_search`
 - `source_discovery`
-- `source_health`\n- `asset_acquisition`
+- `source_health`
+- `asset_acquisition`
 
 Supported API actions:
 
@@ -76,7 +77,9 @@ Supported API actions:
 - `resume`
 - `work` (internal worker action)
 
-The initial acquisition worker supports a narrowly allowlisted Kenney CC0 single-file GLB import. It verifies the source page and redistribution metadata, enforces the existing Supabase per-file and storage quotas, checks the GLB v2 magic/version/declared length, calculates SHA-256, uploads to the existing bucket and records the hosted path.\n\nThe objective planner is deliberately deterministic and catalogue-backed. It routes objectives to likely categories, ranks current catalogue candidates and reports sources due for refresh. It does not call a paid LLM and does not claim that a candidate is downloaded, hosted, rig-compatible or integrated.
+The initial acquisition worker supports a narrowly allowlisted Kenney CC0 single-file GLB import. It verifies the source page and redistribution metadata, enforces the existing Supabase per-file and storage quotas, checks the GLB v2 magic/version/declared length, calculates SHA-256, uploads to the existing bucket and records the hosted path.
+
+The objective planner is deliberately deterministic and catalogue-backed. It routes objectives to likely categories, ranks current catalogue candidates and reports sources due for refresh. It does not call a paid LLM and does not claim that a candidate is downloaded, hosted, rig-compatible or integrated.
 
 ### Continuous execution
 
@@ -105,7 +108,8 @@ The repository MCP server now exposes these additional tools:
 - `cancel_asset_task`
 - `retry_asset_task`
 - `pause_asset_worker`
-- `resume_asset_worker`\n- `acquire_asset_file`
+- `resume_asset_worker`
+- `acquire_asset_file`
 
 The MCP runtime must be configured with:
 
@@ -130,7 +134,9 @@ The following were tested against the live project:
 6. **Provider discovery:** a queued Quaternius refresh called the real provider discovery Edge Function and completed successfully: 8 discovered, 8 updated, 0 inserted, 0 rejected.
 7. **Pause gate:** while the worker pause flag was set, a queued task remained queued and its attempt count stayed at zero. After resuming the flag, the worker claimed and completed it.
 8. **Cleanup:** all temporary smoke-test tasks and their event records were removed after testing.
-9. **Health checks:** Supabase security, performance and health issue checks returned no reported warnings after the schema deployment.\n10. **Asset acquisition:** a queued acquisition task fetched a 21,956-byte Kenney Food Kit GLB, verified the official Kenney page lists the pack as CC0, validated GLB v2 magic/version/declared length, calculated SHA-256 and uploaded it to `givegigs-assets`. The record now has `download_status=hosted`, and the storage usage RPC reports one object / 21,956 bytes. The source page is [Kenney Food Kit](https://kenney.nl/assets/food-kit).\n11. **Catalogue delivery:** the public `asset-catalog` detail and list endpoints return the hosted URL, storage path, file size and checksum. The `asset-agent` resolve endpoint returns `deliveryStatus=hosted` and `integration.status=hosted_unintegrated`, with `integration.ready=false`. Both endpoints returned HTTP 200 in live smoke tests.
+9. **Health checks:** Supabase security, performance and health issue checks returned no reported warnings after the schema deployment.
+10. **Asset acquisition:** a queued acquisition task fetched a 21,956-byte Kenney Food Kit GLB, verified the official Kenney page lists the pack as CC0, validated GLB v2 magic/version/declared length, calculated SHA-256 and uploaded it to `givegigs-assets`. The record now has `download_status=hosted`, and the storage usage RPC reports one object / 21,956 bytes. The source page is [Kenney Food Kit](https://kenney.nl/assets/food-kit).
+11. **Catalogue delivery:** the public `asset-catalog` detail and list endpoints return the hosted URL, storage path, file size and checksum. The `asset-agent` resolve endpoint returns `deliveryStatus=hosted` and `integration.status=hosted_unintegrated`, with `integration.ready=false`. Both endpoints returned HTTP 200 in live smoke tests.
 
 The worker was invoked through the same `pg_net` path used by the scheduled worker. The five-minute Cron job is active. The agent Bearer-secret API actions and MCP runtime tools have not yet been exercised end-to-end with a real configured MCP client.
 
@@ -150,7 +156,13 @@ The worker was invoked through the same `pg_net` path used by the scheduled work
 - The live Supabase migration history contains 12 entries, while the repository currently contains 6 migration files. Some earlier repository migration filenames/timestamps do not exactly match the applied live migration history. Migration-history reconciliation is still required before treating the repository as a fully reproducible database source of truth.
 - No Vercel frontend deployment was performed in this milestone because no frontend files were changed.
 
-## Storage and quota snapshot\n\nThe existing `givegigs-assets` bucket is public and has a 50 MiB per-file limit. The current Free-plan storage quota recorded in the library configuration is 1 GiB. After the smoke test, storage usage was one object totalling 21,956 bytes. The queue has no fixed total task-count cap, but binary storage is necessarily bounded by the existing plan quota; no upgrade or paid service was requested or initiated.\n\nThe smoke-test file is a small Kenney food prop used only to verify the acquisition pipeline. It is not a character-quality benchmark or a recommendation for the desired realistic-human character library. Kenney lists the Food Kit as CC0 on its official page: https://kenney.nl/assets/food-kit.\n\n## Next engineering priorities
+## Storage and quota snapshot
+
+The existing `givegigs-assets` bucket is public and has a 50 MiB per-file limit. The current Free-plan storage quota recorded in the library configuration is 1 GiB. After the smoke test, storage usage was one object totalling 21,956 bytes. The queue has no fixed total task-count cap, but binary storage is necessarily bounded by the existing plan quota; no upgrade or paid service was requested or initiated.
+
+The smoke-test file is a small Kenney food prop used only to verify the acquisition pipeline. It is not a character-quality benchmark or a recommendation for the desired realistic-human character library. Kenney lists the Food Kit as CC0 on its official page: https://kenney.nl/assets/food-kit.
+
+## Next engineering priorities
 
 1. Reconcile live migration history with source-controlled migrations.
 2. Add end-to-end MCP/API authentication tests and CI tests for the orchestrator.
