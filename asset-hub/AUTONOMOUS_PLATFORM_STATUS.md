@@ -50,7 +50,7 @@ Both task tables have RLS enabled and are not granted to `anon` or `authenticate
 
 ### New Edge Function
 
-`asset-orchestrator` is deployed and active (version 6 at this snapshot).
+`asset-orchestrator` is deployed and active (version 8 after the 2D acquisition expansion).
 
 Endpoint:
 
@@ -77,7 +77,7 @@ Supported API actions:
 - `resume`
 - `work` (internal worker action)
 
-The initial acquisition worker supports a narrowly allowlisted Kenney CC0 single-file GLB import. It verifies the source page and redistribution metadata, enforces the existing Supabase per-file and storage quotas, checks the GLB v2 magic/version/declared length, calculates SHA-256, uploads to the existing bucket and records the hosted path.
+The acquisition worker supports narrowly allowlisted Kenney CC0 single-file GLB imports and Open Assets Archive CC0 PNG sprite/sprite-sheet/tileset imports. The PNG path verifies asset and pack CC0 metadata, approved raw-host/path, PNG signature and dimensions, configured per-file and storage quotas, calculates SHA-256, uploads to the existing bucket and records the hosted path.
 
 The objective planner is deliberately deterministic and catalogue-backed. It routes objectives to likely categories, ranks current catalogue candidates and reports sources due for refresh. It does not call a paid LLM and does not claim that a candidate is downloaded, hosted, rig-compatible or integrated.
 
@@ -144,7 +144,7 @@ The worker was invoked through the same `pg_net` path used by the scheduled work
 
 - The objective planner is deterministic keyword/category routing, not an LLM-based semantic planner.
 - Source discovery is available for the existing registered provider adapters; not every source in the catalogue has a working acquisition adapter.
-- The first acquisition adapter only supports single-file Kenney CC0 GLB assets from one approved mirror. It does not yet support general provider downloads, ZIP extraction, FBX/OBJ/USD, multi-file dependencies or arbitrary binary formats.
+- Acquisition supports single-file Kenney CC0 GLB and Open Assets Archive CC0 PNG files only. It does not yet support general provider downloads, ZIP extraction, FBX/OBJ/USD, multi-file dependencies or arbitrary binary formats.
 - There is no complete automated archive extraction, malware scanning, full GLB structural parsing, material/texture dependency validation or broad model parsing pipeline. The initial GLB check validates the binary header, version and declared length only.
 - No universal asset quality scoring system is implemented.
 - Character skeleton inspection and retargeting remain an early Three.js playground capability; broad skeleton compatibility and actual game-ready animation validation are not complete.
@@ -176,3 +176,35 @@ The smoke-test file is a small Kenney food prop used only to verify the acquisit
 ## Engineering principle
 
 A task being queued is not completion. A discovery record is not a hosted file. A downloaded file is not a validated asset. A validated model is not an integrated game feature. Each transition must be backed by a persisted result and a reproducible check.
+
+
+## 2026-12-09 addendum — automatic 2D character discovery and acquisition
+
+This addendum supersedes earlier statements in this file that the platform had only a Kenney GLB acquisition path or no 2D sprite acquisition.
+
+### Live discovery provider
+
+- Added and deployed Edge Function `asset-discovery-open-assets` (version 2).
+- Added source `open-assets-archive` to `asset_hub_sources`, enabled with a 24-hour polling interval.
+- Added the source to the durable orchestrator's provider map; `asset-orchestrator` is now version 8.
+- The provider reads the public Open Assets Archive `all-assets.json`, `packs.json` and `manifest.json` catalogues.
+- It imports only `sprite`, `sprite-sheet` and `tileset` records where both the asset and its pack declare CC0. It records art-style tags, inferred perspective, frame metadata, preview/source URLs and direct file URLs.
+- Live worker task `e598648d-101f-432b-ad82-d6fb531bb37a` completed successfully: 10,668 records scanned; 7,141 CC0 2D records discovered and upserted; 3,527 non-2D records skipped; zero non-CC0 or missing-pack records imported.
+- The live source catalogue currently has 7,141 2D records, including 671 records categorised as characters and 23 character sprite sheets. This is a metadata/discovery count, not a claim that every record is a distinct playable character.
+
+### Automatic PNG acquisition
+
+- The orchestrator now accepts CC0 PNG files from the Open Assets Archive allowlist, checks the source URL, PNG signature, dimensions, file-size cap and live storage quota, then calculates SHA-256 and uploads to the existing `givegigs-assets` bucket.
+- Discovery automatically queued 11 multi-frame character sprite sheets for acquisition. All 11 acquisition tasks succeeded.
+- The live catalogue now reports 11 hosted character sprite sheets. Total bucket usage after this work: 12 objects / 460,317 bytes (including the earlier GLB smoke-test asset).
+- Verified sample: `Characters Sprite Sheet`, 1,798 × 1,798 PNG, 45 frames, 10 named animation sequences, 167,685 bytes, SHA-256 `83c92e5446c81e8a13d39a622661aaf71b8c27ec66f25b2eb91d1a59fe41c093`.
+- Hosted file URL: https://qgthixledlyumemyrxra.supabase.co/storage/v1/object/public/givegigs-assets/assets/85ccaa46-bd70-4c37-8c53-6638a80f6452/kenney-new-platformer-pack-spritesheets-spritesheet-characters.png
+- The worker currently queues multi-frame character sheets, not every isolated pose PNG. Individual sprite files are often a single pose and should not be represented as complete animated characters.
+
+### Remaining 2D and character limitations
+
+- PNG signature and dimensions are validated; sprite-sheet slicing, frame-to-animation reconstruction, playback and Phaser/Three.js/game-engine integration are not yet verified.
+- The Open Assets Archive reports its 2D support as early-stage. Its manifest snapshot was generated 2026-07-05; the provider refreshes the current published catalogue, but this source is not a substitute for broader provider coverage.
+- This initial source currently yields only a small number of shadow-warrior/ninja-tagged records. A much larger Ninja-Arashi-like side-scroller character collection still requires additional legally compatible sources and dedicated discovery adapters.
+- Realistic 3D human character coverage is not expanded by this 2D provider. The separate 3D realistic-human pipeline, rig validation and animation retargeting remain unfinished.
+- The hosted 2D files are source assets, not yet a complete visible animation gallery or playable character selector. The existing catalogue website can browse 2D records, but the dedicated 2D animation preview workflow remains future work.
