@@ -7,6 +7,8 @@ selected avatar folders. The upstream MIT licence is copied alongside assets.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import shutil
 import subprocess
 import sys
@@ -74,6 +76,52 @@ def main() -> int:
                     continue
                 shutil.rmtree(target_dir)
             shutil.copytree(source_dir, target_dir)
+            model_files = sorted(target_dir.glob("Export/*.fbx"))
+            if not model_files:
+                raise FileNotFoundError(f"No FBX model found in upstream avatar folder: {source}")
+            file_records = []
+            for asset_file in sorted(path for path in target_dir.rglob("*") if path.is_file()):
+                relative = asset_file.relative_to(destination).as_posix()
+                record = {
+                    "path": relative,
+                    "format": asset_file.suffix.lstrip(".").lower(),
+                    "sizeBytes": asset_file.stat().st_size,
+                }
+                if asset_file.suffix.lower() == ".fbx":
+                    record["sha256"] = hashlib.sha256(asset_file.read_bytes()).hexdigest()
+                file_records.append(record)
+            manifest = {
+                "schemaVersion": "1.0.0",
+                "id": f"microsoft-rocketbox-{name.lower()}",
+                "name": name.replace("_", " "),
+                "source": {
+                    "name": "Microsoft Rocketbox Avatar Library",
+                    "repository": "https://github.com/microsoft/Microsoft-Rocketbox",
+                    "commit": subprocess.check_output(
+                        ["git", "rev-parse", "HEAD"], cwd=checkout, text=True
+                    ).strip(),
+                    "licenseFile": "../ROCKETBOX_LICENSE.md",
+                },
+                "license": {
+                    "name": "MIT",
+                    "url": "https://opensource.org/license/mit",
+                    "evidenceUrl": "https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md",
+                    "redistributionVerified": True,
+                    "attributionRequired": True,
+                    "noticeRequired": "Preserve the Microsoft copyright and MIT permission notice in ROCKETBOX_LICENSE.md.",
+                },
+                "technical": {
+                    "primaryFormat": "fbx",
+                    "rigged": True,
+                    "animationIncluded": False,
+                    "animationNote": "The avatar is rigged; obtain and validate a separate animation set or retarget clips before use.",
+                    "validation": "Downloaded from the pinned upstream Git commit; engine import and animation playback still require project-side testing.",
+                },
+                "files": file_records,
+            }
+            (target_dir / "manifest.json").write_text(
+                json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+            )
 
         for filename in ("LICENSE.md", "README.md"):
             source_file = checkout / filename
