@@ -8,6 +8,7 @@ The Asset Hub exposes its live catalogue to compatible coding agents through a l
 |---|---|
 | search_assets | Search by keyword, media type, category, format, or engine |
 | submit_asset_objective | Queue a durable objective-planning task |
+| acquire_asset_file | Queue licence-gated single-file GLB acquisition |
 | search_assets_async | Queue a durable catalogue search |
 | request_source_refresh | Queue a provider discovery run |
 | inspect_asset_sources | Queue a health check for registered providers |
@@ -152,3 +153,6 @@ The worker runs every five minutes through Supabase Cron. Task acceptance is not
 
 
 The worker can be paused and resumed through the authenticated MCP controls. Pausing stops new task claims; it does not interrupt an already-running provider request. Queued tasks remain durable while paused.
+
+
+The initial acquisition worker is intentionally narrow: it accepts only single-file GLB assets with an explicit CC0 1.0 redistribution flag, official Kenney licence evidence and a file URL on the approved Kenney mirror. It checks the current storage quota and per-file limit before uploading. It does not infer rigging, animation compatibility or model quality from a successful upload.
