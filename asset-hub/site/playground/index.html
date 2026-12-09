@@ -131,8 +131,8 @@ function playSelectedClip(){
  if(!player||!playerController)return;const i=Number($('clip-select').value),clip=player.clips[i];if(!clip)return;
  playerController.playClip(clip,{loop:true,timeScale:Number($('clip-speed').value||1)});activeAction=playerController.currentAction;playerState='manual';toast('Playing: '+clip.name);
 }
-function playAnimation(state){
- if(!player||!playerController||playerState==='manual')return;
+function playAnimation(state,force=false){
+ if(!player||!playerController||(!force&&playerState==='manual'))return;
  playerController.playState(state);activeAction=playerController.currentAction;playerState=state;
 }
 async function chooseCharacter(asset){
@@ -178,15 +178,15 @@ function animate(){
  const len=Math.hypot(ix,iz);if(len>1){ix/=len;iz/=len}
  const forward=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));const dir=right.multiplyScalar(ix).add(forward.multiplyScalar(-iz));
  const moving=len>.08;const fast=sprinting||keys.ShiftLeft||keys.ShiftRight;const speed=fast?8.1:playerSpeed;
- if(moving){player.root.position.addScaledVector(dir,speed*dt);player.root.rotation.y=Math.atan2(dir.x,dir.z);if(playerState!=='manual')playAnimation(fast?'run':'walk')}else if(playerState!=='manual')playAnimation('idle');
+ if(moving){if(playerState==='manual'){playerController.manual=false;playerState='idle'}player.root.position.addScaledVector(dir,speed*dt);player.root.rotation.y=Math.atan2(dir.x,dir.z);playAnimation(fast?'run':'walk')}else if(playerState!=='manual')playAnimation('idle');
  velocityY-=19*dt;player.root.position.y+=velocityY*dt;if(player.root.position.y<=0){player.root.position.y=0;velocityY=0;onGround=true}
- if(player.root.position.y>.05&&playerState!=='manual')playAnimation('jump');
+ if(player.root.position.y>.05&&playerState!=='manual')playAnimation('jump',true);
  const target=player.root.position.clone().add(new THREE.Vector3(0,1.35,0));const offset=new THREE.Vector3(Math.sin(yaw)*10,3.8+pitch*3,Math.cos(yaw)*10);camera.position.lerp(target.clone().add(offset),.12);camera.lookAt(target);
  }
  renderer.render(scene,camera);
  frames++;fpsTime+=dt;if(fpsTime>=.75){$('fps').textContent=Math.round(frames/fpsTime);frames=0;fpsTime=0}
 }
-window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&onGround){velocityY=8.4;onGround=false;playAnimation('jump')}if(e.code==='KeyC')playAnimation('crouch');if(e.code==='KeyE')playAnimation('interact');if(e.code==='KeyF')playAnimation('attack')});
+window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&onGround){velocityY=8.4;onGround=false;playAnimation('jump')}if(e.code==='KeyC')playAnimation('crouch',true);if(e.code==='KeyE')playAnimation('interact',true);if(e.code==='KeyF')playAnimation('attack',true)});
 window.addEventListener('keyup',e=>keys[e.code]=false);
 $('clip-play').onclick=()=>{playerState='manual';playSelectedClip()};$('clip-stop').onclick=()=>{if(playerController){playerController.pause();toast('Animation paused')}};$('clip-select').onchange=()=>{if(playerState==='manual')playSelectedClip()};$('clip-speed').onchange=()=>{playerController?.setSpeed(Number($('clip-speed').value))};
 $('reset').onclick=resetWorld;$('clear-props').onclick=()=>{spawned.forEach(a=>{scene.remove(a.root);const i=mixers.indexOf(a.mixer);if(i>=0)mixers.splice(i,1)});spawned=[];toast('Spawned props cleared')};
