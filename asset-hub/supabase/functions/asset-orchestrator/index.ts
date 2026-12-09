@@ -51,6 +51,7 @@ const discoveryFunctions: Record<string, string> = {
   "kenney-audio": "asset-discovery-kenney",
   "ambientcg": "asset-discovery-ambientcg",
   "quaternius-verified-packs": "asset-discovery-quaternius",
+  "open-assets-archive": "asset-discovery-open-assets",
 };
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["characters", /character|human|realistic|npc|player|avatar|person|people|humanlike/i],
