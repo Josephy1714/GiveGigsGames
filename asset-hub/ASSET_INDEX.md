@@ -90,6 +90,14 @@ python asset-hub/scripts/fetch_rocketbox_animation_set.py --profile locomotion -
 
 This is a dry run. Add \`--apply\` to download only matching clips and the MIT notice. Use \`--profile interaction\` for gestures and everyday actions. Retarget clips to the chosen character skeleton and test them before binding gameplay controls. Jump/combat/hit-reaction clips may need a different source such as Mixamo or Quaternius UAL.
 
+
+### Characters, zombies and action animation packs
+
+- [Quaternius Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html): six humanoid bases with male/female and body-proportion variants, rigged for retargeting; CC0.
+- [Quaternius Zombie Apocalypse Kit](https://quaternius.com/packs/zombieapocalypsekit.html): four playable characters with 20 animations each, four enemies, two dogs, plus environment and vehicle models; CC0.
+- [Quaternius Animated Zombie Pack](https://quaternius.com/packs/animatedzombie.html): animated zombie character; CC0.
+- [Quaternius Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html): 130+ retarget-ready clips including melee/armed combos, parkour and zombie locomotion; CC0.
+
 ### Cities, highways and vehicles
 
 | Need | Source | Licence / notes |
