@@ -18,7 +18,7 @@ jobs:
       - name: Check out selected branch
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
           persist-credentials: true
 
       - name: Set up Python
@@ -29,7 +29,7 @@ jobs:
       - name: Fetch selected MIT-licensed avatars
         run: |
           python asset-hub/scripts/fetch_rocketbox_avatars.py \
-            --avatars "\${{ inputs.avatars }}" \
+            --avatars "${{ inputs.avatars }}" \
             --destination asset-hub/assets/3d/characters/microsoft-rocketbox \
             --apply
 
@@ -43,4 +43,4 @@ jobs:
             exit 0
           fi
           git commit -m "Import selected Microsoft Rocketbox character assets"
-          git push origin "HEAD:\${{ github.ref_name }}"
+          git push origin "HEAD:${{ github.ref_name }}"
