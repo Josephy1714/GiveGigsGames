@@ -129,3 +129,15 @@ An asset is "game-ready" only after:
 - performance is checked in the target scene.
 
 Use honest statuses: \`discovered\`, \`source-reviewed\`, \`downloaded\`, \`imported\`, \`validated\`, \`integrated\`. Never mark an external listing as hosted or a rigged-only model as fully animated.
+
+## Browser-based FBX animation retargeting
+
+The Three.js playground now includes an external FBX animation import path:
+
+- `site/playground/retargeting.js` inspects skinned meshes, normalizes common humanoid bone prefixes/names, builds a target-to-source bone map, and reports unmatched and missing core bones.
+- The Animation Studio accepts a rigged `.fbx` animation file, checks rig compatibility, then calls Three.js r160 `SkeletonUtils.retargetClip` and plays the resulting clip on the selected character's target skinned mesh.
+- The source file is parsed locally in the browser; it is not uploaded to GiveGigs or stored in the repository.
+- Retargeting is best-effort for compatible humanoid hierarchies. Different bind poses, axis conventions, proportions, root-motion expectations, and unusual bone naming can still require per-rig offsets or mapping overrides. A successful mapping report is not a substitute for visual validation of the resulting motion.
+- Switching back to built-in clips or gameplay states stops the external retargeted action.
+
+**Validation status:** the implementation is committed, but a real FBX-to-hosted-character playback test has not yet been run. Treat it as an implemented preview workflow pending that runtime test, not as production-certified universal retargeting.
