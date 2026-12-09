@@ -1,6 +1,6 @@
 import * as SkeletonUtils from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 
-const PREFIXES = /^(mixamorig|armature|root|rig|bip\\d*|bone)[_:\- ]*/i;
+const PREFIXES = /^(mixamorig|armature|root|rig|bip\d*|bone)[_:\- ]*/i;
 const SIDE = /^(left|right|l|r)[_:\- ]*/i;
 const ALIASES = new Map([
   ['pelvis','hips'], ['hip','hips'], ['hips','hips'], ['root','hips'],
