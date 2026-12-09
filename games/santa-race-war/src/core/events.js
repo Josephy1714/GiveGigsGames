@@ -57,6 +57,7 @@ export const EVENT_TYPES = Object.freeze({
   VEHICLE_HIT: 'vehicle:hit',
   HEAVY_RAM: 'vehicle:heavy_ram',
   OVERTAKE: 'vehicle:overtake',
+  STUNT_LAUNCH: 'vehicle:stunt_launch',
   STUNT_LAND: 'vehicle:stunt',
   DRIFT_TURBO: 'vehicle:drift_turbo',
   ITEM_PICKUP: 'item:pickup',

@@ -132,7 +132,7 @@ export class SynthAudio {
 
     this._musicTimer = null;
     this._musicStep = 0;
-    this._musicState = { playing: false, paused: false, finalLap: false, menu: true };
+    this._musicState = { playing: false, paused: false, finalLap: false, inMenu: true, menu: true };
     this._surfacePhase = 0;
     this._unsubs = [];
     this._unlockCleanup = null;
@@ -316,10 +316,27 @@ export class SynthAudio {
     if (!this._ctx) return;
     const now = this._ctx.currentTime || 0;
     const tc = 0.04;
+    const musicActive = !this._muted && !this._musicState.paused;
     this._masterGain?.gain?.setTargetAtTime(this._muted ? 0 : this._volumes.master, now, tc);
-    this._musicGain?.gain?.setTargetAtTime(this._volumes.music * 0.34, now, tc);
+    this._musicGain?.gain?.setTargetAtTime(musicActive ? this._volumes.music * 0.34 : 0, now, tc);
     this._engineBusGain?.gain?.setTargetAtTime(this._volumes.engine * 0.45, now, tc);
     this._sfxGain?.gain?.setTargetAtTime(this._volumes.sfx * 0.85, now, tc);
+  }
+
+  /**
+   * Immediately silence continuous oscillators and tire noise without losing volume settings.
+   */
+  stopContinuous() {
+    this._prevNitroActive = false;
+    this._prevBoosting = false;
+    this._prevDriftTier = 0;
+    this._lastTimberStep = -1;
+    this._shiftDip = 0;
+    if (!this._ctx) return;
+    const now = this._ctx.currentTime || 0;
+    this._engineOutGain?.gain?.setTargetAtTime(0, now, 0.02);
+    this._turboGain?.gain?.setTargetAtTime(0, now, 0.02);
+    this._tireGain?.gain?.setTargetAtTime(0, now, 0.02);
   }
 
   /**
@@ -367,20 +384,19 @@ export class SynthAudio {
     );
 
     if (!this._ctx || this._ctx.state !== 'running') {
-      this._prevNitroActive = nitroActive;
-      this._prevBoosting = boosting;
-      this._prevDriftTier = state.driftActive ? clamp(Number(state.driftTier) || 0, 0, 3) : 0;
+      if (!active || this._muted || this._musicState.paused) {
+        this.stopContinuous();
+      } else {
+        this._prevNitroActive = nitroActive;
+        this._prevBoosting = boosting;
+        this._prevDriftTier = state.driftActive ? clamp(Number(state.driftTier) || 0, 0, 3) : 0;
+      }
       return { engine: eng, surface: surf };
     }
 
     const now = this._ctx.currentTime || 0;
-    if (!active || this._muted) {
-      this._engineOutGain?.gain?.setTargetAtTime(0, now, 0.05);
-      this._turboGain?.gain?.setTargetAtTime(0, now, 0.05);
-      this._tireGain?.gain?.setTargetAtTime(0, now, 0.05);
-      this._prevNitroActive = false;
-      this._prevBoosting = false;
-      this._prevDriftTier = 0;
+    if (!active || this._muted || this._musicState.paused) {
+      this.stopContinuous();
       return { engine: eng, surface: surf };
     }
 
@@ -598,8 +614,34 @@ export class SynthAudio {
 
   setMusicState(next = {}) {
     const prevFinal = this._musicState.finalLap;
+    const prevPlaying = this._musicState.playing;
+    const prevMenu = this._musicState.menu;
+    const prevPaused = this._musicState.paused;
+
     Object.assign(this._musicState, next);
-    if (prevFinal !== this._musicState.finalLap && this._musicTimer) {
+    if (next.inMenu !== undefined) {
+      this._musicState.menu = Boolean(next.inMenu);
+      this._musicState.inMenu = Boolean(next.inMenu);
+    } else if (next.menu !== undefined) {
+      this._musicState.inMenu = Boolean(next.menu);
+    }
+
+    if (this._musicState.paused) {
+      this.stopContinuous();
+      this._syncGains();
+    } else if (prevPaused && !this._musicState.paused) {
+      this._syncGains();
+      if (this._unlocked && this._ctx && !this._musicTimer) {
+        this._startMusicLoop();
+      }
+    }
+
+    if (
+      this._musicTimer &&
+      (prevFinal !== this._musicState.finalLap ||
+        prevPlaying !== this._musicState.playing ||
+        prevMenu !== this._musicState.menu)
+    ) {
       this._stopMusicLoop();
       this._startMusicLoop();
     }
@@ -661,27 +703,72 @@ export class SynthAudio {
   }
 
   /**
-   * Bind EventBus events automatically.
+   * Bind EventBus events automatically with optional player ownership filtering.
    * @param {import('../core/events.js').EventBus} eventBus
+   * @param {{ isPlayerId?: (id: string) => boolean }} [options]
    */
-  bindEvents(eventBus) {
+  bindEvents(eventBus, options = {}) {
     if (!eventBus || typeof eventBus.on !== 'function') return () => {};
+    const isPlayerId = typeof options.isPlayerId === 'function' ? options.isPlayerId : null;
+    const isPlayerPayload = (p) => {
+      if (!p) return false;
+      if (p.isPlayer !== undefined) return Boolean(p.isPlayer);
+      if (isPlayerId && p.vehicleId !== undefined) return Boolean(isPlayerId(p.vehicleId));
+      return true;
+    };
+    const isInvolvedPlayerHit = (p) => {
+      if (!p) return false;
+      if (p.attackerIsPlayer || p.victimIsPlayer || p.isPlayer) return true;
+      if (!isPlayerId) return true;
+      const vid = p.victimId ?? p.targetId;
+      return Boolean((p.attackerId && isPlayerId(p.attackerId)) || (vid && isPlayerId(vid)));
+    };
+
     const unsubs = [
-      eventBus.on(EVENT_TYPES.ITEM_PICKUP, (p) => this.playPickup(p?.type || 'item')),
-      eventBus.on(EVENT_TYPES.ITEM_USE, (p) => this.playItemUse(p?.itemId || '')),
-      eventBus.on(EVENT_TYPES.DRIFT_TURBO, (p) => this.playDriftMiniTurbo(p?.tier || 1)),
-      eventBus.on(EVENT_TYPES.VEHICLE_HIT, (p) => this.playCombatHit(p?.strength || 0.7)),
-      eventBus.on(EVENT_TYPES.HEAVY_RAM, (p) => this.playHeavyRam(p?.strength || 1)),
-      eventBus.on(EVENT_TYPES.KO, () => this.playKO()),
-      eventBus.on(EVENT_TYPES.STUNT_LAND, () => this.playStuntLand()),
-      eventBus.on(EVENT_TYPES.LAP_COMPLETE, (p) => this.playLapComplete(Boolean(p?.isFinalLap))),
-      eventBus.on(EVENT_TYPES.RACE_FINISH, (p) => this.playRaceFinish(p?.rank || 1)),
+      eventBus.on(EVENT_TYPES.ITEM_PICKUP, (p) => {
+        if (!isPlayerPayload(p)) return;
+        this.playPickup(p?.type || 'item');
+      }),
+      eventBus.on(EVENT_TYPES.ITEM_USE, (p) => {
+        if (!isPlayerPayload(p)) return;
+        this.playItemUse(p?.itemId || '');
+      }),
+      eventBus.on(EVENT_TYPES.DRIFT_TURBO, (p) => {
+        if (!isPlayerPayload(p)) return;
+        this.playDriftMiniTurbo(p?.tier || 1);
+      }),
+      eventBus.on(EVENT_TYPES.VEHICLE_HIT, (p) => {
+        if (!p || p.isHeavyRam || p.source === 'heavy_ram' || p.source?.isHeavyRam) return;
+        if (!isInvolvedPlayerHit(p)) return;
+        this.playCombatHit(p?.strength || 0.7);
+      }),
+      eventBus.on(EVENT_TYPES.HEAVY_RAM, (p) => {
+        if (!isInvolvedPlayerHit(p)) return;
+        this.playHeavyRam(p?.strength || 1);
+      }),
+      eventBus.on(EVENT_TYPES.KO, (p) => {
+        if (!p) return;
+        const playerKO = Boolean(p.attackerIsPlayer || p.victimIsPlayer || (isPlayerId && p.victimId && isPlayerId(p.victimId)));
+        if (!playerKO) return;
+        this.playKO();
+      }),
+      eventBus.on(EVENT_TYPES.STUNT_LAND, (p) => {
+        if (!isPlayerPayload(p)) return;
+        this.playStuntLand();
+      }),
+      eventBus.on(EVENT_TYPES.LAP_COMPLETE, (p) => {
+        if (!p) return;
+        const playerLap = p.isPlayer === true || (isPlayerId && p.vehicleId && isPlayerId(p.vehicleId)) || (!isPlayerId && p.isPlayer !== false);
+        if (!playerLap) return;
+        this.playLapComplete(Boolean(p.finalLap ?? p.isFinalLap));
+      }),
     ];
     this._unsubs.push(...unsubs);
     return () => unsubs.forEach((u) => u());
   }
 
   dispose() {
+    this.stopContinuous();
     this._stopMusicLoop();
     this._unsubs.forEach((u) => u());
     this._unsubs.length = 0;

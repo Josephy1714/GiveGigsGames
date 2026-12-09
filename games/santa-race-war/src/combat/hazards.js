@@ -90,7 +90,8 @@ export function applyVehicleBoost(vehicle, duration, mult = 1.25) {
  */
 export function querySurfaceHeight(pos, track = null, arena = null) {
   if (arena && typeof arena.getGroundHeightAt === 'function') {
-    return arena.getGroundHeightAt(pos.x, pos.z);
+    const refY = Number.isFinite(pos?.y) ? pos.y : null;
+    return arena.getGroundHeightAt(pos.x, pos.z, refY);
   }
   if (track && typeof track.projectPoint === 'function') {
     const proj = track.projectPoint(pos);
@@ -99,6 +100,52 @@ export function querySurfaceHeight(pos, track = null, arena = null) {
     }
   }
   return arena?.floorY ?? 0;
+}
+
+/**
+ * Clamp and reflect a moving point against circular or regular polygonal arena bounds.
+ * @param {{x:number,y?:number,z:number}} pos
+ * @param {{x:number,y?:number,z:number}} vel
+ * @param {any} arena
+ * @param {number} [fallbackRadius=0]
+ * @param {number} [margin=0.5]
+ * @param {number} [restitution=0.7]
+ */
+export function clampPointToArena(pos, vel, arena = null, fallbackRadius = 0, margin = 0.5, restitution = 0.7) {
+  const baseRadius = arena?.radius || fallbackRadius || 0;
+  if (!pos || baseRadius <= 2) return false;
+
+  const r = Math.hypot(pos.x, pos.z);
+  if (r <= 1e-4) return false;
+
+  let maxR = baseRadius;
+  if (typeof arena?.getMaxRadiusAt === 'function') {
+    maxR = arena.getMaxRadiusAt(pos.x, pos.z);
+  } else if (arena?.sides === 8) {
+    const sectorAngle = Math.PI / 4;
+    const halfSector = Math.PI / 8;
+    const a = Math.atan2(pos.z, pos.x);
+    const local = (((a - halfSector) % sectorAngle) + sectorAngle) % sectorAngle - halfSector;
+    maxR = (baseRadius * Math.cos(halfSector)) / Math.max(0.5, Math.cos(local));
+  }
+
+  const limit = Math.max(2, maxR - margin);
+  if (r > limit) {
+    const nx = pos.x / r;
+    const nz = pos.z / r;
+    pos.x = nx * limit;
+    pos.z = nz * limit;
+    if (vel) {
+      const vn = (vel.x || 0) * nx + (vel.z || 0) * nz;
+      if (vn > 0) {
+        const bounce = 1 + restitution;
+        vel.x = (vel.x || 0) - bounce * vn * nx;
+        vel.z = (vel.z || 0) - bounce * vn * nz;
+      }
+    }
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -196,22 +243,8 @@ export function stepDroppedPickups(drops, dt = FIXED_DT, options = {}) {
       drop.velocity.z *= damp;
     }
 
-    // Optional circular arena wall bounce
-    if (arenaRadius > 2) {
-      const r = Math.hypot(drop.position.x, drop.position.z);
-      const limit = arenaRadius - (drop.radius ?? 0.45);
-      if (r > limit && r > 1e-4) {
-        const nx = drop.position.x / r;
-        const nz = drop.position.z / r;
-        drop.position.x = nx * limit;
-        drop.position.z = nz * limit;
-        const vn = drop.velocity.x * nx + drop.velocity.z * nz;
-        if (vn > 0) {
-          drop.velocity.x -= 1.7 * vn * nx;
-          drop.velocity.z -= 1.7 * vn * nz;
-        }
-      }
-    }
+    // Optional arena wall bounce (octagon-aware when arena has 8 sides)
+    clampPointToArena(drop.position, drop.velocity, arena, arenaRadius, drop.radius ?? 0.45, 0.7);
 
     // Vehicle pickup check
     const pickRadius = drop.pickupRadius ?? 2.4;
@@ -265,6 +298,7 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
         type: hit.type || 'hazard',
         attackerId,
         targetId: target.id,
+        victimId: target.id,
         absorbed: true,
         absorbedBy,
         point: hit.point || { ...target.position },
@@ -279,6 +313,7 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
         type: hit.type || 'hazard',
         attackerId,
         targetId: target.id,
+        victimId: target.id,
         absorbed: true,
         absorbedBy: 'ornament_shield',
         point: hit.point || { ...target.position },
@@ -342,57 +377,68 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
     applyVehicleImpulse(targetVehicle, hit.impulse);
   }
 
-  if (attacker && attacker.id !== target.id) {
-    attacker.hits = (attacker.hits || 0) + 1;
-  }
-
-  // 4. Battle drops / KO handling
   const modeId = context.modeId || null;
   const hazards = context.hazards || null;
+  const deferModeRules = Boolean(context.deferModeRules);
   let koTriggered = false;
 
-  if (modeId === MODE_IDS.ORNAMENT_WAR || hit.dropOrnament) {
-    if ((target.ornaments || 0) > 0) {
-      target.ornaments = Math.max(0, target.ornaments - 1);
-      hazards?.spawnDroppedPickup?.('ornament', target.position, {
-        ignoreVehicleId: target.id,
-        graceTimer: 0.65,
-      });
+  if (!deferModeRules) {
+    if (attacker && attacker.id !== target.id) {
+      attacker.hits = (attacker.hits || 0) + 1;
     }
-    if (target.ornaments <= 0 || hit.instantKO) {
+
+    // 4. Standalone battle drops / KO handling (skipped when ModeManager handles VEHICLE_HIT)
+    if (modeId === MODE_IDS.ORNAMENT_WAR || hit.dropOrnament) {
+      if ((target.ornaments || 0) > 0) {
+        target.ornaments = Math.max(0, target.ornaments - 1);
+        hazards?.spawnDroppedPickup?.('ornament', target.position, {
+          ignoreVehicleId: target.id,
+          graceTimer: 0.65,
+        });
+      }
+      if (target.ornaments <= 0 || hit.instantKO) {
+        target.eliminated = true;
+        koTriggered = true;
+      }
+    } else if (modeId === MODE_IDS.PRESENT_RUSH && (target.presents || 0) > 0) {
+      const dropCount = Math.min(3, Math.ceil(target.presents * 0.35));
+      target.presents = Math.max(0, target.presents - dropCount);
+      for (let k = 0; k < dropCount; k++) {
+        hazards?.spawnDroppedPickup?.('gift', target.position, {
+          ignoreVehicleId: target.id,
+          graceTimer: 0.6,
+        });
+      }
+    } else if (hit.instantKO) {
       target.eliminated = true;
       koTriggered = true;
     }
-  } else if (modeId === MODE_IDS.PRESENT_RUSH && (target.presents || 0) > 0) {
-    const dropCount = Math.min(3, Math.ceil(target.presents * 0.35));
-    target.presents = Math.max(0, target.presents - dropCount);
-    for (let k = 0; k < dropCount; k++) {
-      hazards?.spawnDroppedPickup?.('gift', target.position, {
+
+    if (target.hasCrown) {
+      target.hasCrown = false;
+      hazards?.spawnDroppedPickup?.('crown', target.position, {
         ignoreVehicleId: target.id,
-        graceTimer: 0.6,
+        graceTimer: 0.75,
+      });
+      events?.emit?.(EVENT_TYPES.CROWN_CHANGE, {
+        holderId: null,
+        previousHolderId: target.id,
       });
     }
-  } else if (hit.instantKO) {
-    target.eliminated = true;
-    koTriggered = true;
-  }
-
-  if (target.hasCrown) {
-    target.hasCrown = false;
-    hazards?.spawnDroppedPickup?.('crown', target.position, {
-      ignoreVehicleId: target.id,
-      graceTimer: 0.75,
-    });
-    events?.emit?.(EVENT_TYPES.CROWN_CHANGE, {
-      holderId: null,
-      previousHolderId: target.id,
-    });
   }
 
   const payload = {
     type: hit.type || 'hazard',
+    source: {
+      type: hit.type || 'hazard',
+      isHeavyRam: false,
+      instantKO: Boolean(hit.instantKO),
+      bypassShield: Boolean(hit.bypassShield),
+      weapon: true,
+    },
     attackerId,
     targetId: target.id,
+    victimId: target.id,
     absorbed: false,
     frozenTimer: target.frozenTimer || 0,
     empTimer: target.empTimer || 0,
@@ -401,7 +447,7 @@ export function resolveCombatHit(targetVehicle, hit = {}, context = {}) {
   };
   events?.emit?.(EVENT_TYPES.VEHICLE_HIT, payload);
 
-  if (koTriggered) {
+  if (!deferModeRules && koTriggered) {
     if (attacker && attacker.id !== target.id) {
       attacker.kos = (attacker.kos || 0) + 1;
     }
@@ -441,6 +487,7 @@ export class HazardManager {
     this.track = options.track || null;
     this.arena = options.arena || null;
     this.modeId = options.modeId || null;
+    this.deferModeRules = Boolean(options.deferModeRules);
     this.hitResolver = options.hitResolver || resolveCombatHit;
 
     this.slicks = [];
@@ -758,10 +805,13 @@ export class HazardManager {
     const modeId = context.modeId ?? this.modeId;
     const hitFn = context.hitResolver ?? this.hitResolver;
 
+    const deferModeRules = context.deferModeRules ?? this.deferModeRules;
+
     const hitContext = {
       events,
       modeId,
       hazards: this,
+      deferModeRules,
     };
 
     // Optional periodic arena environmental spawns
@@ -783,9 +833,11 @@ export class HazardManager {
       }
     }
 
-    // Decay spin-out recovery grace timers on vehicles
+    // Decay spin-out recovery grace timers only when physics controller does not tick them
     for (let v = 0; v < vehicles.length; v++) {
-      const vs = getVehicleState(vehicles[v]);
+      const veh = vehicles[v];
+      if (!context.tickStatusTimers && typeof veh?.step === 'function') continue;
+      const vs = getVehicleState(veh);
       if (vs && (vs.spinOutGraceTimer || 0) > 0) {
         vs.spinOutGraceTimer = Math.max(0, vs.spinOutGraceTimer - stepDt);
       }
@@ -937,21 +989,7 @@ export class HazardManager {
         sb.velocity.y = Math.max(5.5, Math.abs(sb.velocity.y) * sb.restitution);
       }
 
-      if (arenaRadius > 4) {
-        const r = Math.hypot(sb.position.x, sb.position.z);
-        const limit = arenaRadius - sb.radius;
-        if (r > limit && r > 1e-4) {
-          const nx = sb.position.x / r;
-          const nz = sb.position.z / r;
-          sb.position.x = nx * limit;
-          sb.position.z = nz * limit;
-          const vn = sb.velocity.x * nx + sb.velocity.z * nz;
-          if (vn > 0) {
-            sb.velocity.x -= 1.9 * vn * nx;
-            sb.velocity.z -= 1.9 * vn * nz;
-          }
-        }
-      }
+      clampPointToArena(sb.position, sb.velocity, arena, arenaRadius, sb.radius, 0.9);
 
       if (sb.mesh) {
         sb.mesh.position.set(sb.position.x, sb.position.y, sb.position.z);

@@ -16,6 +16,16 @@ import { clamp, lerp } from '../core/math.js';
 
 const DEFAULT_ARENA_RADIUS = 62;
 
+function resolveVehicleState(veh) {
+  if (!veh) return null;
+  if (typeof veh.getState === 'function') return veh.getState();
+  return veh.state || veh;
+}
+
+function resolveVehicleId(veh, state) {
+  return state?.id ?? veh?.id ?? null;
+}
+
 export const DEFAULT_TRAIN_CYCLE = Object.freeze({
   periodSec: 24,
   warningSec: 3.5,
@@ -406,45 +416,81 @@ export class InteractablesManager {
     const radius = arena.radius || DEFAULT_ARENA_RADIUS;
     const floorY = arena.floorY || 0;
 
-    // Ring of Item Boxes
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const r = i % 2 === 0 ? radius * 0.52 : radius * 0.28;
-      this.spawnItemBox(Math.cos(a) * r, floorY + 1.15, Math.sin(a) * r);
+    // 1. Item Boxes (use detailed arena node definitions when provided)
+    if (Array.isArray(arena.itemBoxes) && arena.itemBoxes.length > 0) {
+      for (let i = 0; i < arena.itemBoxes.length; i++) {
+        const b = arena.itemBoxes[i];
+        this.spawnItemBox(b.x, b.y, b.z);
+      }
+    } else {
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const r = i % 2 === 0 ? radius * 0.52 : radius * 0.28;
+        this.spawnItemBox(Math.cos(a) * r, floorY + 1.15, Math.sin(a) * r);
+      }
     }
 
-    // 4 Cardinal Boost Pads pointing inward/around
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const r = radius * 0.65;
-      this.spawnBoostPad(Math.cos(a) * r, floorY + 0.07, Math.sin(a) * r, a + Math.PI / 2);
+    // 2. Boost Pads
+    if (Array.isArray(arena.boostPads) && arena.boostPads.length > 0) {
+      for (let i = 0; i < arena.boostPads.length; i++) {
+        const bp = arena.boostPads[i];
+        this.spawnBoostPad(bp.x, bp.y, bp.z, bp.yaw || 0);
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const r = radius * 0.65;
+        this.spawnBoostPad(Math.cos(a) * r, floorY + 0.07, Math.sin(a) * r, a + Math.PI / 2);
+      }
     }
 
-    // 2 Central Stunt Ramps
-    this.spawnStuntRamp(-12, floorY, 0, Math.PI / 2);
-    this.spawnStuntRamp(12, floorY, 0, -Math.PI / 2);
+    // 3. Stunt Ramps
+    if (Array.isArray(arena.ramps) && arena.ramps.length > 0) {
+      for (let i = 0; i < arena.ramps.length; i++) {
+        const r = arena.ramps[i];
+        const rx = lerp(r.start.x, r.end.x, 0.78);
+        const ry = lerp(r.start.y, r.end.y, 0.78);
+        const rz = lerp(r.start.z, r.end.z, 0.78);
+        this.spawnStuntRamp(rx, ry, rz, r.yaw || 0);
+      }
+    } else {
+      this.spawnStuntRamp(-12, floorY, 0, Math.PI / 2);
+      this.spawnStuntRamp(12, floorY, 0, -Math.PI / 2);
+    }
 
-    // Arena Presents / Coins (for Present Rush & Coins)
+    // 4. Arena Presents / Coins
     const isPresentMode = options.modeId === MODE_IDS.PRESENT_RUSH;
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      const r = radius * (0.4 + (i % 3) * 0.16);
-      this.spawnCoin(
-        Math.cos(a) * r,
-        floorY + 0.9,
-        Math.sin(a) * r,
-        isPresentMode || i % 3 === 0 ? 'present' : 'coin'
-      );
+    if (Array.isArray(arena.giftNodes) && arena.giftNodes.length > 0) {
+      for (let i = 0; i < arena.giftNodes.length; i++) {
+        const gn = arena.giftNodes[i];
+        const isGolden = isPresentMode && i % 6 === 0;
+        const kind = isPresentMode || i % 3 === 0 ? 'present' : 'coin';
+        const value = isPresentMode ? (isGolden ? 5 : 1) : 1;
+        this.spawnCoin(gn.x, gn.y, gn.z, kind, value);
+      }
+    } else {
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const r = radius * (0.4 + (i % 3) * 0.16);
+        this.spawnCoin(
+          Math.cos(a) * r,
+          floorY + 0.9,
+          Math.sin(a) * r,
+          isPresentMode || i % 3 === 0 ? 'present' : 'coin',
+          1
+        );
+      }
     }
 
-    // Arena destructible snowmen & gift stacks
+    // 5. Arena destructible snowmen & gift stacks
+    const propR = radius * 0.68;
     for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const r = radius * 0.78;
+      const a = (i / 6) * Math.PI * 2 + Math.PI / 12;
+      const py = arena.getGroundHeightAt ? arena.getGroundHeightAt(Math.cos(a) * propR, Math.sin(a) * propR) : floorY;
       if (i % 2 === 0) {
-        this.spawnSnowman(Math.cos(a) * r, floorY, Math.sin(a) * r);
+        this.spawnSnowman(Math.cos(a) * propR, py, Math.sin(a) * propR);
       } else {
-        this.spawnGiftStack(Math.cos(a) * r, floorY, Math.sin(a) * r);
+        this.spawnGiftStack(Math.cos(a) * propR, py, Math.sin(a) * propR);
       }
     }
   }
@@ -537,12 +583,23 @@ export class InteractablesManager {
     }
   }
 
-  spawnCoin(x, y, z, kind = 'coin') {
+  spawnCoin(x, y, z, kind = 'coin', value = 1) {
     const idx = this.coins.length;
     const entry = {
       x, y, z,
+      homeX: x,
+      homeY: y,
+      homeZ: z,
+      position: { x, y, z },
       kind,
+      value: value || 1,
+      golden: value >= 5,
       active: true,
+      get collected() {
+        return !this.active;
+      },
+      magnetOwnerId: null,
+      _magnetVel: null,
       respawnTimer: 0,
       node: null,
       mesh: null,
@@ -1126,18 +1183,21 @@ export class InteractablesManager {
 
       for (let v = 0; v < vehicles.length; v++) {
         const veh = vehicles[v];
-        if (!veh || veh.eliminated || !veh.position) continue;
-        const dx = veh.position.x - box.x;
-        const dy = veh.position.y - box.y;
-        const dz = veh.position.z - box.z;
+        const vs = resolveVehicleState(veh);
+        if (!vs || vs.eliminated || !vs.position) continue;
+        const vid = resolveVehicleId(veh, vs);
+        const dx = vs.position.x - box.x;
+        const dy = vs.position.y - box.y;
+        const dz = vs.position.z - box.z;
         if (dx * dx + dy * dy + dz * dz < 2.35 * 2.35) {
           box.active = false;
           box.respawnTimer = this.itemBoxRespawnSec;
           this._setItemBoxVisible(box, false);
-          if (callbacks.onItemBoxPickup) {
-            callbacks.onItemBoxPickup(veh, box);
+          const itemBoxCb = callbacks.onItemBoxPickup || callbacks.onItemBox;
+          if (itemBoxCb) {
+            itemBoxCb(veh, box);
           }
-          this.events?.emit(EVENT_TYPES.ITEM_PICKUP, { vehicleId: veh.id, x: box.x, y: box.y, z: box.z });
+          this.events?.emit(EVENT_TYPES.ITEM_PICKUP, { vehicleId: vid, isPlayer: Boolean(vs.isPlayer), x: box.x, y: box.y, z: box.z });
           break;
         }
       }
@@ -1150,13 +1210,31 @@ export class InteractablesManager {
         p.respawnTimer -= safeDt;
         if (p.respawnTimer <= 0) {
           p.active = true;
-          if (p.node) p.node.setEnabled(true);
+          p.x = p.homeX;
+          p.y = p.homeY;
+          p.z = p.homeZ;
+          p.position.x = p.homeX;
+          p.position.y = p.homeY;
+          p.position.z = p.homeZ;
+          p.magnetOwnerId = null;
+          p._magnetVel = null;
+          if (p.node) {
+            p.node.position.set(p.x, p.y, p.z);
+            p.node.setEnabled(true);
+          }
         }
         continue;
       }
+      // Keep scalar coordinates synced if external tether (Sleigh Magnet) moved p.position
+      if (p.position) {
+        p.x = p.position.x;
+        p.y = p.position.y;
+        p.z = p.position.z;
+      }
       if (p.node) {
         p.node.rotation.y += safeDt * (p.kind === 'present' ? 2.1 : 3.0);
-        p.node.position.y = p.y + Math.sin(this.elapsed * 3.6 + p.phase) * (p.kind === 'present' ? 0.16 : 0.13);
+        const bobY = p.y + Math.sin(this.elapsed * 3.6 + p.phase) * (p.kind === 'present' ? 0.16 : 0.13);
+        p.node.position.set(p.x, bobY, p.z);
       }
       if (p.mesh && p.kind === 'present') {
         p.mesh.rotation.z = Math.sin(this.elapsed * 2.6 + p.phase) * 0.08;
@@ -1168,21 +1246,33 @@ export class InteractablesManager {
 
       for (let v = 0; v < vehicles.length; v++) {
         const veh = vehicles[v];
-        if (!veh || veh.eliminated || !veh.position) continue;
-        const dx = veh.position.x - p.x;
-        const dy = veh.position.y - p.y;
-        const dz = veh.position.z - p.z;
-        const magnetBonus = veh.magnetTimer && veh.magnetTimer > 0 ? 5.2 : 2.1;
+        const vs = resolveVehicleState(veh);
+        if (!vs || vs.eliminated || !vs.position) continue;
+        const dx = vs.position.x - p.x;
+        const dy = vs.position.y - p.y;
+        const dz = vs.position.z - p.z;
+        const basePick = p.kind === 'present' ? 2.75 : 2.1;
+        const magnetBonus = vs.magnetTimer && vs.magnetTimer > 0 ? 5.2 : basePick;
         if (dx * dx + dy * dy + dz * dz < magnetBonus * magnetBonus) {
           p.active = false;
-          p.respawnTimer = this.coinRespawnSec;
+          p.magnetOwnerId = null;
+          p._magnetVel = null;
+          p.respawnTimer = p.kind === 'present' && (p.value || 1) >= 5 ? 14 : this.coinRespawnSec;
           if (p.node) p.node.setEnabled(false);
           if (p.kind === 'present') {
-            veh.presents = (veh.presents || 0) + 1;
-            callbacks.onPresentPickup?.(veh, p);
+            if (callbacks.onPresentPickup) {
+              callbacks.onPresentPickup(veh, p);
+            } else {
+              vs.presents = (vs.presents || 0) + (p.value || 1);
+            }
           } else {
-            veh.coins = (veh.coins || 0) + 1;
-            callbacks.onCoinPickup?.(veh, p);
+            if (callbacks.onCoinPickup) {
+              callbacks.onCoinPickup(veh, p);
+            } else if (typeof veh.addCoins === 'function') {
+              veh.addCoins(p.value || 1);
+            } else {
+              vs.coins = (vs.coins || 0) + (p.value || 1);
+            }
           }
           break;
         }
@@ -1194,17 +1284,20 @@ export class InteractablesManager {
       const pad = this.boostPads[i];
       for (let v = 0; v < vehicles.length; v++) {
         const veh = vehicles[v];
-        if (!veh || veh.eliminated || !veh.position) continue;
-        const dx = veh.position.x - pad.x;
-        const dy = veh.position.y - pad.y;
-        const dz = veh.position.z - pad.z;
+        const vs = resolveVehicleState(veh);
+        if (!vs || vs.eliminated || !vs.position) continue;
+        const vid = resolveVehicleId(veh, vs);
+        const dx = vs.position.x - pad.x;
+        const dy = vs.position.y - pad.y;
+        const dz = vs.position.z - pad.z;
         if (dx * dx + dz * dz < 3.1 * 3.1 && Math.abs(dy) < 2.2) {
-          if (this._canTrigger(`boost_${i}_${veh.id}`, 0.75)) {
+          if (this._canTrigger(`boost_${i}_${vid}`, 0.75)) {
             if (callbacks.onBoostPad) {
               callbacks.onBoostPad(veh, pad);
             } else {
-              veh.stuntBoostTimer = Math.max(veh.stuntBoostTimer || 0, 1.0);
-              veh.nitro = clamp((veh.nitro || 0) + 0.15, 0, 1);
+              if (typeof veh.applyBoost === 'function') veh.applyBoost(1.0, 1.32);
+              vs.stuntBoostTimer = Math.max(vs.stuntBoostTimer || 0, 1.0);
+              vs.nitro = clamp((vs.nitro || 0) + 0.15, 0, 1);
             }
           }
         }
@@ -1216,18 +1309,21 @@ export class InteractablesManager {
       const ramp = this.stuntRamps[i];
       for (let v = 0; v < vehicles.length; v++) {
         const veh = vehicles[v];
-        if (!veh || veh.eliminated || !veh.position) continue;
-        const dx = veh.position.x - ramp.x;
-        const dy = veh.position.y - ramp.y;
-        const dz = veh.position.z - ramp.z;
-        if (dx * dx + dz * dz < 3.4 * 3.4 && Math.abs(dy) < 2.6 && (veh.speedMps || 0) > 10) {
-          if (this._canTrigger(`ramp_${i}_${veh.id}`, 1.1)) {
+        const vs = resolveVehicleState(veh);
+        if (!vs || vs.eliminated || !vs.position) continue;
+        const vid = resolveVehicleId(veh, vs);
+        const dx = vs.position.x - ramp.x;
+        const dy = vs.position.y - ramp.y;
+        const dz = vs.position.z - ramp.z;
+        if (dx * dx + dz * dz < 3.4 * 3.4 && Math.abs(dy) < 2.6 && (vs.speedMps || 0) > 10) {
+          if (this._canTrigger(`ramp_${i}_${vid}`, 1.1)) {
             if (callbacks.onStuntRamp) {
               callbacks.onStuntRamp(veh, ramp);
             } else {
-              veh.stuntBoostTimer = Math.max(veh.stuntBoostTimer || 0, 1.25);
+              if (typeof veh.applyBoost === 'function') veh.applyBoost(1.2, 1.24);
+              vs.stuntBoostTimer = Math.max(vs.stuntBoostTimer || 0, 1.25);
             }
-            this.events?.emit(EVENT_TYPES.STUNT_LAND, { vehicleId: veh.id });
+            this.events?.emit(EVENT_TYPES.STUNT_LAUNCH, { vehicleId: vid, isPlayer: Boolean(vs.isPlayer) });
           }
         }
       }
@@ -1310,18 +1406,28 @@ export class InteractablesManager {
           const wz = this.train.origin.z + this.train.axisZ * localX;
           for (let v = 0; v < vehicles.length; v++) {
             const veh = vehicles[v];
-            if (!veh || veh.eliminated || !veh.position) continue;
-            const dx = veh.position.x - wx;
-            const dy = veh.position.y - wy;
-            const dz = veh.position.z - wz;
+            const vs = resolveVehicleState(veh);
+            if (!vs || vs.eliminated || !vs.position) continue;
+            const vid = resolveVehicleId(veh, vs);
+            const dx = vs.position.x - wx;
+            const dy = vs.position.y - wy;
+            const dz = vs.position.z - wz;
             if (dx * dx + dy * dy + dz * dz < 2.8 * 2.8) {
-              if (this._canTrigger(`trainHit_${veh.id}`, 1.25)) {
-                callbacks.onTrainHit?.(veh, { x: wx, y: wy, z: wz });
-                this.events?.emit(EVENT_TYPES.VEHICLE_HIT, {
-                  targetId: veh.id,
-                  sourceId: 'north-pole-express',
-                  kind: 'train',
-                });
+              if (this._canTrigger(`trainHit_${vid}`, 1.25)) {
+                const hitPoint = { x: wx, y: wy, z: wz };
+                if (callbacks.onTrainHit) {
+                  callbacks.onTrainHit(veh, hitPoint);
+                } else {
+                  this.events?.emit(EVENT_TYPES.VEHICLE_HIT, {
+                    attackerId: null,
+                    targetId: vid,
+                    victimId: vid,
+                    sourceId: 'north-pole-express',
+                    source: { type: 'train', sourceId: 'north-pole-express', kind: 'train' },
+                    kind: 'train',
+                    point: hitPoint,
+                  });
+                }
               }
             }
           }

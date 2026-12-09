@@ -10,6 +10,7 @@ import { clamp, crossTo, dist3, dot3, lerp, normalizeTo } from '../core/math.js'
 import {
   applyVehicleBoost,
   applyVehicleImpulse,
+  clampPointToArena,
   getVehicleState,
   querySurfaceHeight,
   resolveCombatHit,
@@ -181,6 +182,7 @@ export class ProjectileManager {
     this.arena = options.arena || null;
     this.modeId = options.modeId || null;
     this.hazards = options.hazards || null;
+    this.deferModeRules = Boolean(options.deferModeRules);
     this.hitResolver = options.hitResolver || resolveCombatHit;
 
     this.active = [];
@@ -536,12 +538,14 @@ export class ProjectileManager {
     const modeId = context.modeId ?? this.modeId;
     const hazards = context.hazards ?? this.hazards;
     const hitFn = context.hitResolver ?? this.hitResolver;
+    const deferModeRules = context.deferModeRules ?? this.deferModeRules;
 
     const makeHitContext = (attackerVehicle) => ({
       events,
       modeId,
       hazards,
       attackerVehicle,
+      deferModeRules,
     });
 
     // Clear per-frame EMP warning flag before updating active EMP storms
@@ -693,21 +697,7 @@ export class ProjectileManager {
         p.position.z += p.velocity.z * stepDt;
         p.position.y = querySurfaceHeight(p.position, track, arena);
 
-        const arenaRadius = arena?.radius ?? 0;
-        if (arenaRadius > 6) {
-          const r = Math.hypot(p.position.x, p.position.z);
-          if (r > arenaRadius - 4) {
-            const nx = p.position.x / r;
-            const nz = p.position.z / r;
-            p.position.x = nx * (arenaRadius - 4);
-            p.position.z = nz * (arenaRadius - 4);
-            const vn = p.velocity.x * nx + p.velocity.z * nz;
-            if (vn > 0) {
-              p.velocity.x -= 2 * vn * nx;
-              p.velocity.z -= 2 * vn * nz;
-            }
-          }
-        }
+        clampPointToArena(p.position, p.velocity, arena, arena?.radius ?? 0, 4.0, 1.0);
 
         if (p.mesh) {
           const envIn = clamp(p.age / 0.35, 0.25, 1);

@@ -321,6 +321,101 @@ function buildArenaDefs() {
     };
   });
 
+  const colosseumTiers = {
+    lowerRink: {
+      y: 0,
+      innerRadius: 16,
+      outerRadius: 38,
+      surfaceId: SURFACE_IDS.BLACK_ICE,
+    },
+    centralTurntable: {
+      y: 2.5,
+      innerRadius: 4.5,
+      outerRadius: 16,
+      apronOuterRadius: 23,
+      rpm: 1.5,
+      surfaceId: SURFACE_IDS.ASPHALT,
+    },
+    midRing: {
+      y: 1.2,
+      innerRadius: 38,
+      outerRadius: 74,
+      surfaceId: SURFACE_IDS.SNOW_DUSTED,
+    },
+    cornerGiftDecks,
+  };
+
+  const bankTan = Math.tan((12 * Math.PI) / 180);
+  const sectorAngle = Math.PI / 4;
+  const halfSector = Math.PI / 8;
+  const cosHalfSector = Math.cos(halfSector);
+
+  function getGroundHeightAt(x, z, refY = null) {
+    const r = Math.hypot(x, z);
+    const localAngle = (((Math.atan2(z, x) - halfSector) % sectorAngle) + sectorAngle) % sectorAngle - halfSector;
+    const octScale = Math.cos(localAngle) / cosHalfSector;
+    const octR = r * octScale;
+
+    let baseY = colosseumTiers.lowerRink.y;
+    if (r <= colosseumTiers.centralTurntable.outerRadius) {
+      baseY = colosseumTiers.centralTurntable.y;
+    } else if (r <= colosseumTiers.centralTurntable.apronOuterRadius) {
+      const t = (colosseumTiers.centralTurntable.apronOuterRadius - r) /
+        Math.max(0.1, colosseumTiers.centralTurntable.apronOuterRadius - colosseumTiers.centralTurntable.outerRadius);
+      baseY = colosseumTiers.centralTurntable.y * t;
+    } else if (octR <= colosseumTiers.lowerRink.outerRadius - 2.5) {
+      baseY = colosseumTiers.lowerRink.y;
+    } else if (octR <= colosseumTiers.lowerRink.outerRadius + 1.5) {
+      const t = (octR - (colosseumTiers.lowerRink.outerRadius - 2.5)) / 4.0;
+      baseY = colosseumTiers.midRing.y * t;
+    } else if (octR <= colosseumTiers.midRing.outerRadius) {
+      baseY = colosseumTiers.midRing.y;
+    } else {
+      const wallGain = (octR - colosseumTiers.midRing.outerRadius) / Math.max(0.05, bankTan);
+      baseY = Math.min(colosseumTiers.midRing.y + 16, colosseumTiers.midRing.y + wallGain);
+    }
+
+    let bestY = baseY;
+
+    // 8 Launch Ramps connecting Mid Ring (Y = 1.2) up to Corner Gift Decks (Y = 6.5)
+    for (let i = 0; i < ramps.length; i++) {
+      const ramp = ramps[i];
+      const dx = ramp.end.x - ramp.start.x;
+      const dz = ramp.end.z - ramp.start.z;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = ((x - ramp.start.x) * dx + (z - ramp.start.z) * dz) / lenSq;
+      if (t < -0.02 || t > 1.02) continue;
+      const clampedT = Math.max(0, Math.min(1, t));
+      const px = ramp.start.x + dx * clampedT;
+      const pz = ramp.start.z + dz * clampedT;
+      const distLateral = Math.hypot(x - px, z - pz);
+      if (distLateral <= ramp.width * 0.5 + 0.4) {
+        const rampY = ramp.start.y + (ramp.end.y - ramp.start.y) * clampedT;
+        if ((refY === null || refY >= rampY - 1.5) && rampY > bestY) {
+          bestY = rampY;
+        }
+      }
+    }
+
+    // 4 Corner Gift Decks (Y = 6.5) - skip deck surface if query originates well underneath the deck
+    for (let i = 0; i < cornerGiftDecks.length; i++) {
+      const deck = cornerGiftDecks[i];
+      const rx = x - deck.x;
+      const rz = z - deck.z;
+      const c = Math.cos(-deck.yaw);
+      const s = Math.sin(-deck.yaw);
+      const lx = rx * c - rz * s;
+      const lz = rx * s + rz * c;
+      if (Math.abs(lx) <= deck.width * 0.5 && Math.abs(lz) <= deck.depth * 0.5) {
+        if ((refY === null || refY >= deck.y - 1.8) && deck.y > bestY) {
+          bestY = deck.y;
+        }
+      }
+    }
+
+    return bestY;
+  }
+
   return Object.freeze({
     'snowglobe-colosseum': {
       id: 'snowglobe-colosseum',
@@ -328,35 +423,16 @@ function buildArenaDefs() {
       center,
       size: 160,
       apothem: 80,
+      radius: 74,
+      floorY: 0,
       outerRadius: 86.6,
       sides: 8,
       wallBankDeg: 12,
       wallHeight: 16,
       domeRadius: 84,
       treeHeight: 90,
-      tiers: {
-        lowerRink: {
-          y: 0,
-          innerRadius: 16,
-          outerRadius: 38,
-          surfaceId: SURFACE_IDS.BLACK_ICE,
-        },
-        centralTurntable: {
-          y: 2.5,
-          innerRadius: 4.5,
-          outerRadius: 16,
-          apronOuterRadius: 23,
-          rpm: 1.5,
-          surfaceId: SURFACE_IDS.ASPHALT,
-        },
-        midRing: {
-          y: 1.2,
-          innerRadius: 38,
-          outerRadius: 74,
-          surfaceId: SURFACE_IDS.SNOW_DUSTED,
-        },
-        cornerGiftDecks,
-      },
+      getGroundHeightAt,
+      tiers: colosseumTiers,
       ramps,
       spawnPads,
       itemBoxes,

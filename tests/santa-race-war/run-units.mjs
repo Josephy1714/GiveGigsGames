@@ -12,6 +12,9 @@ const suites = [
   'ui-audio.test.mjs',
   'combat.test.mjs',
   'modes-ai.test.mjs',
+  'gameplay-fixes.test.mjs',
+  'batch2-fixes.test.mjs',
+  'batch3-fixes.test.mjs',
 ];
 
 let failed = 0;

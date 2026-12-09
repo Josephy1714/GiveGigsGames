@@ -13,7 +13,7 @@ function getRamModifier(state, explicitMod) {
   const isBruiser = Boolean(
     state?.isBruiser || state?.roleId === ROLE_IDS.BRUISER || state?.role === ROLE_IDS.BRUISER
   );
-  return (isYeti ? 1.35 : 1.0) * (isBruiser ? 1.20 : 1.0);
+  return (isYeti ? 1.22 : 1.0) * (isBruiser ? 1.15 : 1.0);
 }
 
 function getKnockbackResist(state, explicitResist) {
@@ -25,7 +25,8 @@ function getKnockbackResist(state, explicitResist) {
   const isBruiser = Boolean(
     state?.isBruiser || state?.roleId === ROLE_IDS.BRUISER || state?.role === ROLE_IDS.BRUISER
   );
-  return (isYeti ? 0.72 : 1.0) * (isBruiser ? 0.80 : 1.0);
+  const armorScale = 1 / clamp(state?.armorRating ?? 1.0, 0.75, 2.2);
+  return (isYeti ? 0.85 : 1.0) * (isBruiser ? 0.85 : 1.0) * armorScale;
 }
 
 /**
@@ -390,6 +391,7 @@ export class CollisionSystem {
       attackerId,
       targetId,
       victimId: targetId,
+      source: resolution.isHeavyRam ? 'ram' : 'bump',
       aId: idA,
       bId: idB,
       relSpeed: impactSpeed,
