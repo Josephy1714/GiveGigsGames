@@ -102,6 +102,27 @@
           "rigged": true,
           "animated": true,
           "notes": "Two animated male character models."
+        },
+        {
+          "name": "Quaternius Universal Base Characters",
+          "url": "https://quaternius.com/packs/universalbasecharacters.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "glTF"
+          ],
+          "rigged": true,
+          "retargetable": true,
+          "features": [
+            "six humanoid bases",
+            "male/female",
+            "teen/regular/superhero proportions",
+            "20 mix-and-match hairstyles",
+            "about 13k triangles average"
+          ],
+          "notes": "Designed to work with Quaternius Universal Animation Library."
         }
       ]
     },
@@ -191,6 +212,29 @@
             "interactions"
           ],
           "notes": "Download clips for the target character. User-driven export; do not rehost standalone Mixamo assets."
+        },
+        {
+          "name": "Quaternius Universal Animation Library 2",
+          "url": "https://quaternius.com/packs/universalanimationlibrary2.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "GLB",
+            "Blend"
+          ],
+          "retargetable": true,
+          "clipCount": "130+",
+          "coverage": [
+            "melee combos",
+            "armed combos",
+            "parkour",
+            "farming",
+            "fishing",
+            "zombie locomotion"
+          ],
+          "notes": "Complements UAL1; includes multi-hit combos and recoveries. Designed for Unity, Godot and Unreal humanoid retargeting."
         }
       ]
     },
@@ -347,6 +391,23 @@
           ],
           "modelCount": 110,
           "notes": "Racing and track assets."
+        },
+        {
+          "name": "Quaternius Zombie Apocalypse Kit vehicles",
+          "url": "https://quaternius.com/packs/zombieapocalypsekit.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "glTF",
+            "Blend"
+          ],
+          "features": [
+            "environment vehicle models"
+          ],
+          "notes": "Vehicle models are included, but check whether individual models have wheels/pivots and physics-ready structure before treating them as drivable."
         }
       ]
     },
@@ -375,6 +436,42 @@
           "license": "Check the exact pack page (CC0 or QAL)",
           "commercialUse": true,
           "notes": "Catalogue includes sci-fi enemies and robots; inspect exact pack and animation availability."
+        },
+        {
+          "name": "Quaternius Zombie Apocalypse Kit",
+          "url": "https://quaternius.com/packs/zombieapocalypsekit.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "glTF",
+            "Blend"
+          ],
+          "features": [
+            "4 playable characters",
+            "20 animations each",
+            "4 enemies",
+            "2 dogs",
+            "environment and vehicle models"
+          ],
+          "notes": "Pack page describes all assets and animations; check exact download contents and retarget/test before integration."
+        },
+        {
+          "name": "Quaternius Animated Zombie Pack",
+          "url": "https://quaternius.com/packs/animatedzombie.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "Blend"
+          ],
+          "rigged": true,
+          "animated": true,
+          "notes": "Atlas-textured zombie with multiple animations."
         }
       ]
     }
