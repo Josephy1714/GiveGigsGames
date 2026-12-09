@@ -32,7 +32,7 @@ function present(a:any){
  return {id:a.id,sourceAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,tags:a.tags||[],previewUrl:a.preview_url,provider:m.provider||"External provider",sourceUrl:a.source_url,deliveryStatus:delivery,files,downloadUrl:hosted?.url||files[0]?.url||null,hostedFileUrl:hosted?.url||null,storage:hosted,
  license:{name:a.license_name||null,url:a.license_url||null,attributionRequired:a.attribution_required,attributionText:a.attribution_text,redistribution,evidenceUrl:m.license_evidence_url||a.license_url||null,checkedAt:m.license_checked_at||null,projectUse:known?"check_exact_source_terms_before_release":"manual_review_required"},
  technical:{formats:m.formats||(m.format?[m.format]:[]),engines:m.engines||["engine-neutral"],rigStatus:m.rig_status||(m.rigged===true?"source-described-rigged":"not_verified"),animationStatus:m.animation_status||(m.animation_included===true?"source-described-animated":"not_verified"),animationCount:m.animation_count??null,retargetable:m.retargetable??null,compatibilityStatus:m.compatibility_status||"not_tested",sizeBytes:Number.isFinite(Number(m.size_bytes))?Number(m.size_bytes):null,itemCount:m.pack_item_count??null},
- integration:{ready:files.length>0,instruction:hosted?"Use the hosted file URL. Binary signature validation passed; still inspect model structure, materials, dependencies and target-engine compatibility.":files.length?"Download the listed file(s), inspect the actual format and dependencies, then import into the target engine.":delivery==="official_pack_page"?"Open the official pack page, obtain the pack under its licence, then select individual files for project import.":"Open the source page and verify that a usable downloadable file is available before integration.",requiresHumanLicenseReview:redistribution!=="verified_allowed"||!known,requiresRigTest:a.category==="characters"||a.category==="zombies"||a.category==="animations"},lastVerifiedAt:a.last_verified_at};
+ integration:{ready:false,fileAvailable:files.length>0,status:hosted?"hosted_unintegrated":files.length?"external_file_available":"source_page_only",instruction:hosted?"Use the hosted file URL. Binary signature validation passed; still inspect model structure, materials, dependencies and target-engine compatibility.":files.length?"Download the listed file(s), inspect the actual format and dependencies, then import into the target engine.":delivery==="official_pack_page"?"Open the official pack page, obtain the pack under its licence, then select individual files for project import.":"Open the source page and verify that a usable downloadable file is available before integration.",requiresHumanLicenseReview:redistribution!=="verified_allowed"||!known,requiresRigTest:a.category==="characters"||a.category==="zombies"||a.category==="animations"},lastVerifiedAt:a.last_verified_at};
 }
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -71,7 +71,7 @@ Deno.serve(async(req:Request)=>{
         role:f.role||"file",
         source:asset.provider
       }));
-      if(resolved.length){asset.files=resolved;asset.downloadUrl=resolved[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.ready=true;}
+      if(resolved.length){asset.files=resolved;asset.downloadUrl=resolved[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.fileAvailable=true;asset.integration.status=detail.hostedFileUrl?"hosted_unintegrated":"external_file_available";}
       asset.providerManifest=detail.delivery||null;
       asset.downloadOptions=detail.downloadOptions||[];
       asset.previewModelUrl=detail.previewModelUrl||null;
@@ -97,7 +97,7 @@ Deno.serve(async(req:Request)=>{
         if(detail.hostedFileUrl){asset.hostedFileUrl=detail.hostedFileUrl;asset.storage=detail.storage||null;asset.downloadUrl=detail.hostedFileUrl;asset.deliveryStatus="hosted";}
       const candidates=Array.isArray(detail.fileRecords)?detail.fileRecords:Array.isArray(detail.files)?detail.files:[];
         const files=candidates.filter((f:any)=>typeof f.url==="string"&&f.url.startsWith("https://")).map((f:any)=>({path:f.path||f.attributes||f.extension||row.name,url:f.url,format:f.format||f.extension||null,sizeBytes:Number.isFinite(Number(f.sizeBytes??f.size))?Number(f.sizeBytes??f.size):null,role:f.role||"file",source:asset.provider}));
-        if(files.length){asset.files=files;asset.downloadUrl=files[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.ready=true;}
+        if(files.length){asset.files=files;asset.downloadUrl=files[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.fileAvailable=true;asset.integration.status=detail.hostedFileUrl?"hosted_unintegrated":"external_file_available";}
         asset.providerManifest=detail.delivery||null;
         asset.downloadOptions=detail.downloadOptions||[];
       }
