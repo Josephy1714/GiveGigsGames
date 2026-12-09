@@ -24,3 +24,7 @@ If the MCP server is unavailable, do not pretend the tools are connected. Contin
 ## Repository MCP configuration
 
 Compatible Copilot CLI/local agents can load the committed `.github/mcp.json`. For GitHub Copilot cloud agent, a repository administrator must also add the documented configuration in **Settings → Copilot → MCP servers**; committing the file alone does not configure cloud-agent access. See `asset-hub/mcp/README.md` for the exact configuration and tool allowlist.
+
+## Character asset discovery
+
+For character requests, read `asset-hub/ASSET_INDEX.md` and `asset-hub/catalog/character-sources.json` first. The four committed KayKit GLBs are stylized low-poly fantasy characters; do not pass them off as realistic humans. For realistic rigged human NPCs, the index documents the Microsoft Rocketbox MIT-licensed upstream library and the sparse on-demand importer at `asset-hub/scripts/fetch_rocketbox_avatars.py`. Use the helper in dry-run mode first, then `--apply` only when the developer has approved fetching the selected avatars. Preserve the MIT notice. For stylized/cartoon characters, use the hosted KayKit files or inspect the listed KayKit/Quaternius sources and their exact pack licences. Do not claim external assets are hosted in this repository.
