@@ -197,3 +197,6 @@ The first acquisition adapter is deliberately restricted to single-file GLB asse
 ### 2D character and sprite discovery
 
 The `open-assets-archive` source refreshes the public Open Assets Archive metadata catalogue. It imports only `sprite`, `sprite-sheet` and `tileset` records where both the asset record and its pack declare CC0. Records preserve kind, art-style tags, inferred camera perspective, preview URL, frame metadata and direct source file URL. The archive currently describes its 2D support as early-stage, so imported counts and perspective/animation fields are evidence-based and may be incomplete. External files remain external until a compatible acquisition adapter validates and hosts them.
+
+
+The acquisition worker now also supports single-file PNG assets from `open-assets-archive` when the record is explicitly CC0 at both asset and pack level. It validates the raw-host allowlist, PNG signature, dimensions, configured per-file limit and current storage quota before upload. This does not yet slice sprite sheets, reconstruct animation timelines or prove gameplay playback.
