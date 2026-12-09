@@ -551,5 +551,20 @@ server.tool(
   async ({ taskId }) => json(await callOrchestrator("retry", { taskId }))
 );
 
+
+server.tool(
+  "pause_asset_worker",
+  "Pause the autonomous background worker. Queued tasks remain stored and are not claimed until the worker is resumed.",
+  { reason: z.string().max(300).optional() },
+  async ({ reason }) => json(await callOrchestrator("pause", { reason }))
+);
+
+server.tool(
+  "resume_asset_worker",
+  "Resume the autonomous background worker so queued tasks can be claimed again.",
+  {},
+  async () => json(await callOrchestrator("resume", {}))
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
