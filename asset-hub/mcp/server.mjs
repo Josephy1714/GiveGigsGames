@@ -527,5 +527,29 @@ server.tool(
   async ({ status, limit }) => json(await callOrchestrator("list", { status, limit }))
 );
 
+
+server.tool(
+  "inspect_asset_sources",
+  "Queue a background health check for all registered discovery providers and retrieve it with get_asset_task.",
+  { idempotencyKey: z.string().max(120).optional() },
+  async ({ idempotencyKey }) => json(await callOrchestrator("enqueue", {
+    taskType: "source_health", payload: {}, idempotencyKey
+  }))
+);
+
+server.tool(
+  "cancel_asset_task",
+  "Cancel a queued background task. Tasks already running cannot be force-stopped.",
+  { taskId: z.string().uuid() },
+  async ({ taskId }) => json(await callOrchestrator("cancel", { taskId }))
+);
+
+server.tool(
+  "retry_asset_task",
+  "Reset a failed background task and return it to the durable queue.",
+  { taskId: z.string().uuid() },
+  async ({ taskId }) => json(await callOrchestrator("retry", { taskId }))
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
