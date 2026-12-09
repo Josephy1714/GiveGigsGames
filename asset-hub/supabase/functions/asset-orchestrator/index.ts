@@ -305,7 +305,7 @@ async function runTask(task: any, discoverySecret: string) {
 
 async function enqueue(body: Record<string, unknown>) {
   const taskType = clean(body.taskType, 40);
-  if (!["objective_plan", "asset_search", "source_discovery", "source_health"].includes(taskType)) throw new Error("Unsupported taskType.");
+  if (!["objective_plan", "asset_search", "source_discovery", "source_health", "asset_acquisition"].includes(taskType)) throw new Error("Unsupported taskType.");
   const payload = body.payload && typeof body.payload === "object" && !Array.isArray(body.payload) ? body.payload as Record<string, unknown> : {};
   if (JSON.stringify(payload).length > 20000) throw new Error("Task payload exceeds 20 KB.");
   if (taskType === "objective_plan" && !clean(payload.objective, 2000)) throw new Error("objective_plan requires payload.objective.");
