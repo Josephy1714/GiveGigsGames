@@ -87,7 +87,7 @@ Deno.serve(async req => {
       const sourceUrl = String(asset.sourceUrl || pack.sourceUrl || "");
       rows.push({
         source_id: source.id, source_asset_id: "oaa-" + String(asset.id), name, description,
-        category, media_type: "2d", tags, preview_url: preview, source_url: sourceUrl,
+        category, media_type: "2d", tags, preview_url: preview || publicUrl, source_url: sourceUrl,
         download_url: publicUrl, license_name: "CC0 1.0", license_url: CC0,
         attribution_required: false, attribution_text: String(pack.creator || "Original creator") + " (CC0; optional credit)",
         redistribution_allowed: true, availability_status: "active",
@@ -98,7 +98,7 @@ Deno.serve(async req => {
           image_width: asset.imageWidth || null, image_height: asset.imageHeight || null,
           frame_count: asset.frameCount || null, animated: asset.animated === true,
           animation_count: asset.animationCount || 0, animations: asset.animations || [],
-          file_url: publicUrl, preview_image_url: preview, archive_manifest_generated_at: manifest.generatedAt,
+          file_url: publicUrl, preview_image_url: preview || publicUrl, archive_manifest_generated_at: manifest.generatedAt,
           archive_license: "CC0", license_evidence_url: sourceUrl || "https://github.com/openassetsarchive/open-assets",
           engines: ["engine-neutral", "godot", "unity", "unreal", "phaser", "threejs"],
           hosting: "external-cc0-archive", integration_status: "not_integrated"
