@@ -566,5 +566,15 @@ server.tool(
   async () => json(await callOrchestrator("resume", {}))
 );
 
+
+server.tool(
+  "acquire_asset_file",
+  "Queue acquisition of a single-file GLB only when the catalogue record is redistribution-verified CC0 1.0, has official Kenney licence evidence, and uses the approved Kenney mirror. The worker validates the GLB signature and checks the existing Supabase storage quota before hosting it. This does not validate model quality, rigging or engine compatibility.",
+  { assetId: z.string().uuid(), idempotencyKey: z.string().max(120).optional() },
+  async ({ assetId, idempotencyKey }) => json(await callOrchestrator("enqueue", {
+    taskType: "asset_acquisition", payload: { assetId }, idempotencyKey
+  }))
+);
+
 const transport = new StdioServerTransport();
 await server.connect(transport);
