@@ -7,8 +7,14 @@ const db=createClient(supabaseUrl,serviceKey,{auth:{persistSession:false,autoRef
 function clean(v:unknown,max=100):string{return typeof v==="string"?v.trim().slice(0,max).replace(/[%,_(),]/g," "):"";}
 function number(v:unknown,f:number,min:number,max:number):number{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,Math.floor(n))):f;}
 function trimSlash(v:string):string{return v.endsWith("/")?v.slice(0,-1):v;}
+function hostedFile(a:any){
+ if(a.download_status!=="hosted"||!a.storage_bucket||!a.storage_path)return null;
+ const {data}=db.storage.from(a.storage_bucket).getPublicUrl(a.storage_path);
+ return {bucket:a.storage_bucket,path:a.storage_path,url:data.publicUrl,sizeBytes:Number.isFinite(Number(a.file_size_bytes))?Number(a.file_size_bytes):null,sha256:a.sha256||null};
+}
 function fileRecords(a:any){
- const m=a.metadata??{},out:any[]=[];
+ const m=a.metadata??{},out:any[]=[],hosted=hostedFile(a);
+ if(hosted)return [{path:hosted.path,url:hosted.url,format:"glb",sizeBytes:hosted.sizeBytes,source:"GiveGigs Asset Hub",hosted:true}];
  const primary=typeof m.file_url==="string"?m.file_url:"";
  if(primary)out.push({path:m.mirror_file_path||a.name,url:primary,format:m.format||m.mime||null,sizeBytes:Number.isFinite(Number(m.size_bytes))?Number(m.size_bytes):null,source:m.provider||"external"});
  if(Array.isArray(m.downloads))for(const d of m.downloads)if(typeof d?.url==="string"&&d.url)out.push({path:d.attributes||d.extension||"download",url:d.url,format:d.extension||d.attributes||null,sizeBytes:Number.isFinite(Number(d.size))?Number(d.size):null,source:m.provider||"external"});
@@ -20,13 +26,13 @@ function fileRecords(a:any){
  return out;
 }
 function present(a:any){
- const m=a.metadata??{},files=fileRecords(a),known=Boolean(a.license_name);
+ const m=a.metadata??{},files=fileRecords(a),known=Boolean(a.license_name),hosted=hostedFile(a);
  const redistribution=a.redistribution_allowed===true?"verified_allowed":a.redistribution_allowed===false?"not_allowed_or_not_verified":"unknown";
- const delivery=files.length?"direct_files_available":(m.provider_type==="external-pack"||m.download_policy==="open-official-pack-page-after-selection"||(a.source_url&&a.download_url&&trimSlash(a.source_url)===trimSlash(a.download_url)))?"official_pack_page":a.download_url?"external_download_needs_validation":"source_page_only";
- return {id:a.id,sourceAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,tags:a.tags||[],previewUrl:a.preview_url,provider:m.provider||"External provider",sourceUrl:a.source_url,deliveryStatus:delivery,files,downloadUrl:files[0]?.url||null,
+ const delivery=hosted?"hosted":files.length?"direct_files_available":(m.provider_type==="external-pack"||m.download_policy==="open-official-pack-page-after-selection"||(a.source_url&&a.download_url&&trimSlash(a.source_url)===trimSlash(a.download_url)))?"official_pack_page":a.download_url?"external_download_needs_validation":"source_page_only";
+ return {id:a.id,sourceAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,tags:a.tags||[],previewUrl:a.preview_url,provider:m.provider||"External provider",sourceUrl:a.source_url,deliveryStatus:delivery,files,downloadUrl:hosted?.url||files[0]?.url||null,hostedFileUrl:hosted?.url||null,storage:hosted,
  license:{name:a.license_name||null,url:a.license_url||null,attributionRequired:a.attribution_required,attributionText:a.attribution_text,redistribution,evidenceUrl:m.license_evidence_url||a.license_url||null,checkedAt:m.license_checked_at||null,projectUse:known?"check_exact_source_terms_before_release":"manual_review_required"},
  technical:{formats:m.formats||(m.format?[m.format]:[]),engines:m.engines||["engine-neutral"],rigStatus:m.rig_status||(m.rigged===true?"source-described-rigged":"not_verified"),animationStatus:m.animation_status||(m.animation_included===true?"source-described-animated":"not_verified"),animationCount:m.animation_count??null,retargetable:m.retargetable??null,compatibilityStatus:m.compatibility_status||"not_tested",sizeBytes:Number.isFinite(Number(m.size_bytes))?Number(m.size_bytes):null,itemCount:m.pack_item_count??null},
- integration:{ready:files.length>0,instruction:files.length?"Download the listed file(s), inspect the actual format and dependencies, then import into the target engine.":delivery==="official_pack_page"?"Open the official pack page, obtain the pack under its licence, then select individual files for project import.":"Open the source page and verify that a usable downloadable file is available before integration.",requiresHumanLicenseReview:redistribution!=="verified_allowed"||!known,requiresRigTest:a.category==="characters"||a.category==="zombies"||a.category==="animations"},lastVerifiedAt:a.last_verified_at};
+ integration:{ready:files.length>0,instruction:hosted?"Use the hosted file URL. Binary signature validation passed; still inspect model structure, materials, dependencies and target-engine compatibility.":files.length?"Download the listed file(s), inspect the actual format and dependencies, then import into the target engine.":delivery==="official_pack_page"?"Open the official pack page, obtain the pack under its licence, then select individual files for project import.":"Open the source page and verify that a usable downloadable file is available before integration.",requiresHumanLicenseReview:redistribution!=="verified_allowed"||!known,requiresRigTest:a.category==="characters"||a.category==="zombies"||a.category==="animations"},lastVerifiedAt:a.last_verified_at};
 }
 Deno.serve(async(req:Request)=>{
  if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
@@ -44,7 +50,7 @@ Deno.serve(async(req:Request)=>{
  if(action==="resolve"){
   const id=clean(param("id"),80);
   if(!id||!/^[0-9a-f-]{36}$/i.test(id))return json({error:"A valid asset UUID is required"},400);
-  const {data,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_verified_at").eq("id",id).eq("availability_status","active").maybeSingle();
+  const {data,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_verified_at,download_status,storage_bucket,storage_path,file_size_bytes,sha256").eq("id",id).eq("availability_status","active").maybeSingle();
   if(error)return json({error:"Asset lookup failed"},500);
   if(!data)return json({error:"Asset not found or unavailable"},404);
   const asset=present(data);
@@ -55,6 +61,7 @@ Deno.serve(async(req:Request)=>{
     const detailResponse=await fetch(detailUrl,{headers:{"Authorization":"Bearer "+serviceKey,"apikey":serviceKey},signal:AbortSignal.timeout(22000)});
     if(detailResponse.ok){
       const detail=await detailResponse.json();
+      if(detail.hostedFileUrl){asset.hostedFileUrl=detail.hostedFileUrl;asset.storage=detail.storage||null;asset.downloadUrl=detail.hostedFileUrl;asset.deliveryStatus="hosted";}
       const candidates=Array.isArray(detail.fileRecords)?detail.fileRecords:Array.isArray(detail.files)?detail.files:[];
       const resolved=candidates.filter((f:any)=>typeof f.url==="string"&&f.url.startsWith("https://")).map((f:any)=>({
         path:f.path||f.attributes||f.extension||data.name,
@@ -64,7 +71,7 @@ Deno.serve(async(req:Request)=>{
         role:f.role||"file",
         source:asset.provider
       }));
-      if(resolved.length){asset.files=resolved;asset.downloadUrl=resolved[0].url;asset.deliveryStatus="direct_files_available";asset.integration.ready=true;}
+      if(resolved.length){asset.files=resolved;asset.downloadUrl=resolved[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.ready=true;}
       asset.providerManifest=detail.delivery||null;
       asset.downloadOptions=detail.downloadOptions||[];
       asset.previewModelUrl=detail.previewModelUrl||null;
@@ -79,7 +86,7 @@ Deno.serve(async(req:Request)=>{
   const ids=Array.isArray(rawIds)?rawIds:(typeof rawIds==="string"?rawIds.split(","):[]);
   if(ids.length<1||ids.length>15||ids.some((v:any)=>typeof v!=="string"||!/^[0-9a-f-]{36}$/i.test(v)))return json({error:"Provide 1 to 15 valid asset UUIDs in assetIds."},400);
   const unique=[...new Set(ids as string[])];
-  const {data,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_verified_at").in("id",unique).eq("availability_status","active");
+  const {data,error}=await db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_verified_at,download_status,storage_bucket,storage_path,file_size_bytes,sha256").in("id",unique).eq("availability_status","active");
   if(error)return json({error:"Manifest lookup failed"},500);
   const assets=await Promise.all((data||[]).map(async(row:any)=>{
     const asset=present(row);
@@ -87,9 +94,10 @@ Deno.serve(async(req:Request)=>{
       const response=await fetch(supabaseUrl+"/functions/v1/asset-catalog?id="+encodeURIComponent(row.id),{headers:{"Authorization":"Bearer "+serviceKey,"apikey":serviceKey},signal:AbortSignal.timeout(22000)});
       if(response.ok){
         const detail=await response.json();
-        const candidates=Array.isArray(detail.fileRecords)?detail.fileRecords:Array.isArray(detail.files)?detail.files:[];
+        if(detail.hostedFileUrl){asset.hostedFileUrl=detail.hostedFileUrl;asset.storage=detail.storage||null;asset.downloadUrl=detail.hostedFileUrl;asset.deliveryStatus="hosted";}
+      const candidates=Array.isArray(detail.fileRecords)?detail.fileRecords:Array.isArray(detail.files)?detail.files:[];
         const files=candidates.filter((f:any)=>typeof f.url==="string"&&f.url.startsWith("https://")).map((f:any)=>({path:f.path||f.attributes||f.extension||row.name,url:f.url,format:f.format||f.extension||null,sizeBytes:Number.isFinite(Number(f.sizeBytes??f.size))?Number(f.sizeBytes??f.size):null,role:f.role||"file",source:asset.provider}));
-        if(files.length){asset.files=files;asset.downloadUrl=files[0].url;asset.deliveryStatus="direct_files_available";asset.integration.ready=true;}
+        if(files.length){asset.files=files;asset.downloadUrl=files[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.ready=true;}
         asset.providerManifest=detail.delivery||null;
         asset.downloadOptions=detail.downloadOptions||[];
       }
@@ -101,7 +109,7 @@ Deno.serve(async(req:Request)=>{
  if(action!=="search")return json({error:"Unknown action. Use search, resolve or health."},400);
  const q=clean(param("q"),100),category=clean(param("category"),60).toLowerCase(),media=clean(param("mediaType"),30).toLowerCase(),format=clean(param("format"),20).toLowerCase(),engine=clean(param("engine"),30).toLowerCase();
  const redistributable=String(param("redistributable")??"").toLowerCase()==="true",limit=number(param("limit"),20,1,50),page=number(param("page"),1,1,1000);
- let query=db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_verified_at",{count:"exact"}).eq("availability_status","active");
+ let query=db.from("asset_hub_assets").select("id,source_asset_id,name,description,category,media_type,tags,preview_url,source_url,download_url,license_name,license_url,attribution_required,attribution_text,redistribution_allowed,availability_status,metadata,last_verified_at,download_status,storage_bucket,storage_path,file_size_bytes,sha256",{count:"exact"}).eq("availability_status","active");
  if(category)query=query.eq("category",category);
  if(media)query=query.eq("media_type",media==="vfx"?"hdri":media);
  if(q)query=query.or("name.ilike.%"+q+"%,description.ilike.%"+q+"%,source_asset_id.ilike.%"+q+"%");
