@@ -66,7 +66,7 @@ Deno.serve(async(req:Request)=>{
       const resolved=candidates.filter((f:any)=>typeof f.url==="string"&&f.url.startsWith("https://")).map((f:any)=>({
         path:f.path||f.attributes||f.extension||data.name,
         url:f.url,
-        format:f.format||f.extension||null,
+        format:f.format||f.extension||(String(f.path||"").split(".").pop()||null),
         sizeBytes:Number.isFinite(Number(f.sizeBytes??f.size))?Number(f.sizeBytes??f.size):null,
         role:f.role||"file",
         source:asset.provider
@@ -96,7 +96,7 @@ Deno.serve(async(req:Request)=>{
         const detail=await response.json();
         if(detail.hostedFileUrl){asset.hostedFileUrl=detail.hostedFileUrl;asset.storage=detail.storage||null;asset.downloadUrl=detail.hostedFileUrl;asset.deliveryStatus="hosted";}
       const candidates=Array.isArray(detail.fileRecords)?detail.fileRecords:Array.isArray(detail.files)?detail.files:[];
-        const files=candidates.filter((f:any)=>typeof f.url==="string"&&f.url.startsWith("https://")).map((f:any)=>({path:f.path||f.attributes||f.extension||row.name,url:f.url,format:f.format||f.extension||null,sizeBytes:Number.isFinite(Number(f.sizeBytes??f.size))?Number(f.sizeBytes??f.size):null,role:f.role||"file",source:asset.provider}));
+        const files=candidates.filter((f:any)=>typeof f.url==="string"&&f.url.startsWith("https://")).map((f:any)=>({path:f.path||f.attributes||f.extension||row.name,url:f.url,format:f.format||f.extension||(String(f.path||"").split(".").pop()||null),sizeBytes:Number.isFinite(Number(f.sizeBytes??f.size))?Number(f.sizeBytes??f.size):null,role:f.role||"file",source:asset.provider}));
         if(files.length){asset.files=files;asset.downloadUrl=files[0].url;asset.deliveryStatus=detail.hostedFileUrl?"hosted":"direct_files_available";asset.integration.fileAvailable=true;asset.integration.status=detail.hostedFileUrl?"hosted_unintegrated":"external_file_available";}
         asset.providerManifest=detail.delivery||null;
         asset.downloadOptions=detail.downloadOptions||[];
