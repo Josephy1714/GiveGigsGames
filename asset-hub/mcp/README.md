@@ -15,6 +15,8 @@ The Asset Hub exposes its live catalogue to compatible coding agents through a l
 | list_asset_tasks | List recent background tasks |
 | cancel_asset_task | Cancel a queued task |
 | retry_asset_task | Requeue a failed task |
+| pause_asset_worker | Pause background task processing |
+| resume_asset_worker | Resume background task processing |
 | submit_asset_objective | Queue a durable objective-planning task |
 | search_assets_async | Queue a durable catalogue search |
 | request_source_refresh | Queue a provider discovery run |
@@ -147,3 +149,6 @@ The MCP server also exposes durable task orchestration through `GIVEGIGS_ASSET_H
 - `list_asset_tasks` returns recent task states.
 
 The worker runs every five minutes through Supabase Cron. Task acceptance is not task completion: agents must poll until a terminal state and inspect the persisted result. The current planner and search workers use catalogue metadata; they do not claim that an external asset has been downloaded or integrated.
+
+
+The worker can be paused and resumed through the authenticated MCP controls. Pausing stops new task claims; it does not interrupt an already-running provider request. Queued tasks remain durable while paused.
