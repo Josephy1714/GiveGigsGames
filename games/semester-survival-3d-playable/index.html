@@ -317,7 +317,7 @@ const finishWithRevive=finish;finish=function(quit,why){if(!quit&&why==="Burnout
   if(g.d>=config.finishDistance){
    g.d=config.finishDistance;g.speed=0;g.spawn=999;g.obs=[];g.pick=[];g.bonus=[];
    if(g.bossCleared){
-    g.campaignComplete=true;g.campaignCelebration=true;g.campaignCelebrationElapsed=0;g.bossActive=false;g.bossQueue=[];g.bossClock=0;g.pendingFinish=null;g.vehicleImpact=false;g.hit=false;g.inv=999;g.carryState=null;g.rampState=null;g.lane=1;g.jump=0;g.slide=0;
+    g.campaignComplete=true;g.campaignCelebration=true;g.campaignCelebrationElapsed=0;g.bossActive=false;g.bossQueue=[];g.bossClock=0;g.pendingFinish=null;g.vehicleImpact=false;g.hit=false;g.inv=999;g.carryState=null;g.lane=1;g.jump=0;g.slide=0;
     $("#boss-warning").style.display="none";$("#celebration-kicker").textContent="SEMESTER "+String(config.number).padStart(2,"0")+" COMPLETED";overlay.classList.add("campaign-celebrating");
    }else finish(false,"FINAL BOSS NOT DEFEATED");
   }
@@ -395,28 +395,6 @@ if(new URLSearchParams(location.search).has("smoke"))window.__runnerSmoke={
   for(const key of Object.keys(g)){if(!(key in saved))delete g[key];}
   Object.assign(g,saved);
   return result;
- },
- probeRampVehicle:()=>{
-  if(!g||!g.on||!threeRenderer)return null;
-  const savedGame=g;
-  const lane=savedGame.lane;
-  g={...savedGame,d:0,speed:savedGame.baseSpeed,difficulty:getDifficultyProfile(0),spawn:999,obs:[{lane,z:.84,label:"RAMP LOADER",action:"ramp",ramp:true}],pick:[],bonus:[],energy:100,inv:999,hit:false,hitTimer:0,recoveryTimer:0,pendingFinish:null,jump:0,slide:0,slidePhase:null,rampState:null,bossAt:99999,bossActive:false,bossQueue:[]};
-  const snapshot=()=>({phase:g.rampState?.phase||"inactive",surfaceHeight:Number($("#three-world").dataset.jayRampSurfaceHeight),feetAligned:$("#three-world").dataset.jayRampFeetAligned==="true",animation:$("#three-world").dataset.activeAnimation,rampCount:Number($("#three-world").dataset.activeRampVehicles),rampActive:g.obs.some(o=>o.ramp&&o.rampActive),jump:g.jump});
-  tick(.016);render(g);
-  const boarding=snapshot();
-  for(let i=0;i<24;i++)tick(.02);
-  render(g);
-  const climbing=snapshot();
-  act("jump");tick(.016);render(g);
-  const jumpOff=snapshot();
-  for(let i=0;i<40;i++)tick(.02);
-  render(g);
-  const exited=snapshot();
-  for(let i=0;i<30;i++)tick(.04);
-  render(g);
-  const recycled=snapshot();
-  g=savedGame;render(g);
-  return {boarding,climbing,jumpOff,exited,recycled};
  },
  probeTrafficDensity:()=>{
   if(!g||!threeRenderer)return null;
