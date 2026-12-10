@@ -16,7 +16,6 @@ export const DEFAULT_DIFFICULTY_CONFIG = Object.freeze({
   obstacleChance: Object.freeze([0.14, 0.42]),
   vehicleChance: Object.freeze([0.14, 0.22]),
   multiLanePatternChance: Object.freeze([0, 0.12]),
-  rampVehicleChance: Object.freeze([0.015, 0.06])
 });
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -53,8 +52,7 @@ export function getDifficultyProfile(distance, config = DEFAULT_DIFFICULTY_CONFI
     spawnIntervalSeconds: interpolate(config.spawnIntervalSeconds, progress),
     obstacleChance: interpolate(config.obstacleChance, progress),
     vehicleChance: interpolate(config.vehicleChance, progress),
-    multiLanePatternChance: interpolate(config.multiLanePatternChance, progress),
-    rampVehicleChance: interpolate(config.rampVehicleChance, progress)
+    multiLanePatternChance: interpolate(config.multiLanePatternChance, progress)
   });
 }
 
@@ -75,8 +73,7 @@ export function getCampaignDifficultyProfile(semester, distance, finishDistance)
     spawnIntervalSeconds: lerp(lerp(2.05, 1.55, semesterRamp), lerp(1.02, .62, semesterRamp), progress),
     obstacleChance: lerp(lerp(.3, .42, semesterRamp), lerp(.7, .86, semesterRamp), progress),
     vehicleChance: lerp(.2, .25, semesterRamp) + progress * lerp(.08, .16, semesterRamp),
-    multiLanePatternChance: lerp(.06, .18, semesterRamp) + progress * lerp(.22, .34, semesterRamp),
-    rampVehicleChance: lerp(.025, .05, semesterRamp) + progress * lerp(.055, .09, semesterRamp)
+    multiLanePatternChance: lerp(.06, .18, semesterRamp) + progress * lerp(.22, .34, semesterRamp)
   });
 }
 
