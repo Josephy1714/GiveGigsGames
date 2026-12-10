@@ -5,7 +5,7 @@ import { resolveQualityProfile } from "./quality-profile.js";
 import { rampVehicleWorldZ, rampSurfaceHeightAtProgress, RAMP_VEHICLE } from "./ramp-vehicle.js";
 import { CARRY_VEHICLE, getCarryPlayerHeight, isCarryEventActive } from "./carry-vehicle.js";
 import { getTrafficSpawnLayout } from "../difficulty/difficulty-progression.js";
-import { VEHICLE_VAULT, getVehicleVaultPose, getVaultInputStatus, getVaultTakeoffGap, isVehicleVaultClear, isVaultTarget } from "./vehicle-vault.js";
+import { VEHICLE_VAULT, getVehicleVaultPose, getVaultInputStatus, getVaultTakeoffGap, isVehicleVaultClear, isVaultTarget, ownsReservedVaultVehicle } from "./vehicle-vault.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), laneX=[-4.68,0,4.68];
 const mat=(c,r=.82,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 function box(p,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
@@ -539,7 +539,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const previousZ=v.position.z;
    // Keep a reserved target in its current traffic generation while the buffered input waits for interception.
     // Without this reservation, the pooled car can recycle lanes and invalidate the player's early press.
-    const ownsVault=isVaultTarget(v,g.carVault)||isVaultTarget(v,g.vehicleVaultInput);
+    const ownsVault=ownsReservedVaultVehicle(v,g.carVault,g.vehicleVaultInput);
    if(ownsVault){
     v.position.z=previousZ+trafficDelta*2*trafficApproach;
    }else{
