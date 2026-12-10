@@ -53,6 +53,10 @@ export function isVaultTarget(vehicle, vault) {
   );
 }
 
+export function ownsReservedVaultVehicle(vehicle, activeVault, bufferedInput) {
+  return isVaultTarget(vehicle, activeVault) || isVaultTarget(vehicle, bufferedInput);
+}
+
 export function getVaultInputStatus({
   takeoffGap,
   approachSpeed,
