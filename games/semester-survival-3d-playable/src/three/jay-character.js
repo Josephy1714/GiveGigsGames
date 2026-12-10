@@ -386,6 +386,7 @@ export async function loadJayCharacter({
     runMotionUsedFallback: Boolean(runMotion.usedFallback),
     play,
     getClipDuration(state) { return actions[state]?.getClip()?.duration ?? 0; },
+    getRunLoopDuration() { return runLoopAction.getClip()?.duration ?? 0; },
     isFinished,
     reset,
     update,
