@@ -7,7 +7,8 @@ import {
   getVaultInputStatus,
   getVaultTakeoffGap,
   isVehicleVaultClear,
-  isVaultTarget
+  isVaultTarget,
+  ownsReservedVaultVehicle
 } from "../src/three/vehicle-vault.js";
 
 test("vault timing predicts a moving compact car at roof contact, not at keypress", () => {
@@ -158,10 +159,10 @@ test("a buffered input reserves its exact pooled vehicle generation until interc
   const vehicle = { userData: { generation: 7 } };
   const reservation = { targetVehicle: vehicle, targetGeneration: 7 };
 
-  // The renderer uses this same identity check to defer recycling while input is buffered.
-  assert.equal(isVaultTarget(vehicle, reservation), true);
+  assert.equal(ownsReservedVaultVehicle(vehicle, null, reservation), true);
+  assert.equal(ownsReservedVaultVehicle({ userData: { generation: 7 } }, null, reservation), false);
   vehicle.userData.generation += 1;
-  assert.equal(isVaultTarget(vehicle, reservation), false);
+  assert.equal(ownsReservedVaultVehicle(vehicle, null, reservation), false);
 });
 
 test("vault protection follows one traffic generation and never shields its recycled replacement", () => {
