@@ -312,7 +312,6 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   g.add(slide);g.userData.jump=jump;g.userData.slide=slide;scene.add(g);g.visible=false;return g;
 });
  const lateBuses=Array.from({length:8},(_,i)=>{const v=car(scene,0,-500,[0x315d78,0x9a4c39,0xc1a65e][i],m,["shuttle","matatu","car"][i]);v.visible=false;return v;});
- const rampVehicles=[];
  const carryVehicle=createCarryVehicle(scene,m);
  mount.dataset.vehicleObstacleModels=String(lateBuses.length);
  const coins=Array.from({length:36},()=>{const o=new THREE.Mesh(new THREE.TorusGeometry(.34,.105,10,20),m.gold);o.rotation.x=Math.PI/2;scene.add(o);o.visible=false;return o;});
@@ -337,30 +336,6 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  const crowdMaterials=[0x375c72,0x9a4c39,0x557c54,0x8b7b9a,0xc1a65e].map(color=>new THREE.MeshStandardMaterial({color,roughness:.85}));
  const crowdBodyGeometry=new THREE.CylinderGeometry(.17,.23,.72,7),crowdHeadGeometry=new THREE.SphereGeometry(.18,8,6),crowdArmGeometry=new THREE.CylinderGeometry(.065,.085,.62,6),crowdLegGeometry=new THREE.CylinderGeometry(.075,.09,.48,6);
  const crowd=Array.from({length:12},(_,i)=>{const group=new THREE.Group(),material=crowdMaterials[i%crowdMaterials.length];const body=new THREE.Mesh(crowdBodyGeometry,material);body.position.y=.82;group.add(body);const head=new THREE.Mesh(crowdHeadGeometry,crowdMaterials[(i+2)%crowdMaterials.length]);head.position.y=1.35;group.add(head);for(const side of [-1,1]){const leg=new THREE.Mesh(crowdLegGeometry,material);leg.position.set(side*.12,.25,0);group.add(leg);}const leftArm=new THREE.Group(),rightArm=new THREE.Group();leftArm.position.set(-.24,1.12,0);rightArm.position.set(.24,1.12,0);const leftMesh=new THREE.Mesh(crowdArmGeometry,material),rightMesh=new THREE.Mesh(crowdArmGeometry,material);leftMesh.position.y=.27;rightMesh.position.y=.27;leftArm.add(leftMesh);rightArm.add(rightMesh);leftArm.rotation.z=.68;rightArm.rotation.z=-.68;group.add(leftArm,rightArm);const side=i%2===0?-1:1,row=Math.floor(i/2);group.position.set(side*(6.1+(row%2)*.55),0,-4-row*3.25);group.scale.setScalar(.78+(row%3)*.045);group.visible=false;scene.add(group);return {group,leftArm,rightArm,seed:i};});
- function smashTrafficAgainstRampVehicles(){
-  let smashed=0;
-  for(const ramp of rampVehicles){
-   if(!ramp.visible)continue;
-   // Continuous steel envelope from the cab through the road-contact end of the ramp.
-   const rampHalfWidth=1.48,rampFrontZ=ramp.position.z-3.95,rampRearZ=ramp.position.z+5.9;
-   for(const vehicle of traffic){
-    if(!vehicle.visible||vehicle.userData.smash)continue;
-    const halfLength=(vehicle.userData.collisionLength||3.8)/2;
-    const halfWidth=vehicle.userData.collisionHalfWidth||1.1;
-    const overlapsX=Math.abs(vehicle.position.x-ramp.position.x)<rampHalfWidth+halfWidth;
-    const overlapsZ=vehicle.position.z+halfLength>=rampFrontZ&&vehicle.position.z-halfLength<=rampRearZ;
-    if(!overlapsX||!overlapsZ)continue;
-    const side=vehicle.position.x-ramp.position.x;
-    const direction=Math.abs(side)<.25?(vehicle.userData.trafficIndex%2===0?-1:1):Math.sign(side);
-    vehicle.userData.smash={life:2.15,vx:direction*(8.5+(vehicle.userData.trafficIndex%3)*1.2),vz:.8,vy:2.9,gravity:8.2,spinY:direction*5.8,spinZ:direction*3.8,spinX:direction*2.4};
-    vehicle.position.x=ramp.position.x+direction*(rampHalfWidth+halfWidth+.22);
-    vehicle.position.z=Math.max(rampFrontZ-halfLength-.12,Math.min(rampRearZ+halfLength+.12,vehicle.position.z));
-    vehicle.position.y=.05;smashed++;
-   }
-  }
-  mount.dataset.rampVehicleSmashes=String((Number(mount.dataset.rampVehicleSmashes)||0)+smashed);
-  return smashed;
- }
  function collideWithTraffic(g){
   if(!g||g.vehicleImpact||g.pendingFinish)return false;
   
@@ -518,22 +493,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;
   });
   advanceBufferedVehicleVault(g);
-  let rampN=0;
-  for(const obstacle of g.obs||[]){
-   if(!obstacle.ramp||rampN>=rampVehicles.length)continue;
-   const vehicle=rampVehicles[rampN++];vehicle.visible=true;vehicle.userData.obstacle=obstacle;
-   vehicle.position.set(laneX[obstacle.lane??1],0,rampVehicleWorldZ(obstacle.z));
-   for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=worldTravel/.35;
-  }
-  for(let i=rampN;i<rampVehicles.length;i++){rampVehicles[i].visible=false;rampVehicles[i].userData.obstacle=null;}
-  const bossArena=!!g.campaignCelebration||!!g.bossActive||(Number(g.bossDefeatTime)>=0&&g.t-Number(g.bossDefeatTime)<1.6);if(bossArena){carryVehicle.visible=false;for(const v of rampVehicles)v.visible=false;}const carrySurfaceY=getCarryPlayerHeight(g.carryState);let rampSurfaceY=0;
-  if(g.rampState?.phase==="climbing"){
-   rampSurfaceY=rampSurfaceHeightAtProgress(g.rampState.obstacle?.z??0);
-   g.rampState.surfaceHeight=rampSurfaceY;
-  }else if(g.rampState?.phase==="jumpingOff"){
-   const progress=clamp(g.rampState.elapsed/RAMP_VEHICLE.dismountDurationSeconds,0,1);
-   rampSurfaceY=(Number(g.rampState.startHeight)||0)*(1-progress)+Math.sin(progress*Math.PI)*.62;
-  }
+  const bossArena=!!g.campaignCelebration||!!g.bossActive||(Number(g.bossDefeatTime)>=0&&g.t-Number(g.bossDefeatTime)<1.6);if(bossArena)carryVehicle.visible=false;const carrySurfaceY=getCarryPlayerHeight(g.carryState);
   let vault=g.carVault;
   if(vault&&(!isVaultTarget(vault.targetVehicle,vault)||!traffic.includes(vault.targetVehicle)||!vault.targetVehicle.visible||vault.targetVehicle.userData.smash)){g.carVault=null;g.jump=0;vault=null;}
   const vaultTarget=vault?.targetVehicle;
@@ -569,7 +529,6 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    }
    mount.dataset.carryVehicleSmashes=String((Number(mount.dataset.carryVehicleSmashes)||0)+carrySmashes);
   // Resolve ramp-loader impacts before any traffic-versus-Jay collision check.
-  smashTrafficAgainstRampVehicles();
   if(!g.campaignCelebration)collideWithTraffic(g);
   const lateralSpeed=dt>0?(playerX-previousPlayerX)/dt:0;previousPlayerX=playerX;
   const laneLean=clamp(-lateralSpeed*.035,-.14,.14);
@@ -593,7 +552,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   camera.fov=57+impact*.8;camera.updateProjectionMatrix();camera.lookAt(cameraTrackX,1.8+jumpY*.055,-9.5);
   if(g.campaignCelebration){const time=Math.max(0,Number(g.campaignCelebrationElapsed)||0);camera.position.set(Math.sin(time*.34)*1.35,5.15+Math.sin(time*.55)*.18,11.5-Math.min(time,5)*.32);camera.fov=54-Math.min(time,8)*.35;camera.updateProjectionMatrix();camera.lookAt(0,1.45,-3.8);}
   impactRing.visible=impact>.015;impactRing.position.x=playerX;impactRing.scale.setScalar(.75+(1-impact)*1.8);impactRing.material.opacity=impact*.58;
-  const eventSurfaceY=carryActive?carrySurfaceY:rampSurfaceY;const jumpHeight=clamp(jumpY/1.12,0,1);jayShadow.position.y=.024+eventSurfaceY;jayShadow.position.x=playerX;jayShadow.scale.setScalar(1+jumpHeight*.42);jayShadow.material.opacity=.23*(1-jumpHeight*.58);
+  const eventSurfaceY=carryActive?carrySurfaceY:0;const jumpHeight=clamp(jumpY/1.12,0,1);jayShadow.position.y=.024+eventSurfaceY;jayShadow.position.x=playerX;jayShadow.scale.setScalar(1+jumpHeight*.42);jayShadow.material.opacity=.23*(1-jumpHeight*.58);
   const animationState=resolveRunnerAnimationState(g);
   {
    const celebration=!!g.campaignCelebration;const celebrationTime=Math.max(0,Number(g.campaignCelebrationElapsed)||0);
@@ -616,7 +575,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
     jayRig.root.scale.set(rigBaseScaleX,rigBaseScaleY,rigBaseScaleZ);
    }else{
     jayRig.root.position.x=playerX+(airborneImpact?Math.sin(vehicleElapsed*7)*.48:0);
-    jayRig.root.position.y=rigBaseY+(airborneImpact?(Number(g.vehicleImpactStartHeight)||0)+vehicleThrowHeight:(carryActive?carrySurfaceY:g.rampState?rampSurfaceY:jumpY-landingPulse*.045));
+    jayRig.root.position.y=rigBaseY+(airborneImpact?(Number(g.vehicleImpactStartHeight)||0)+vehicleThrowHeight:(carryActive?carrySurfaceY:jumpY-landingPulse*.045));
     jayRig.root.position.z=carryPoseActive?carryPlayerZ:vault?vaultPlayerZ:vehicleThrowZ;const carryDeckLocalZ=jayRig.root.position.z-carryVehicle.position.z;const onDeck=carryPoseActive&&carryDeckLocalZ>=CARRY_VEHICLE.deckCenterZ-CARRY_VEHICLE.deckLength/2&&carryDeckLocalZ<=CARRY_VEHICLE.deckCenterZ+CARRY_VEHICLE.deckLength/2;const onRamp=carryBoarding&&carryDeckLocalZ>=CARRY_VEHICLE.rampUpperZ&&carryDeckLocalZ<=CARRY_VEHICLE.rampLowerZ;mount.dataset.carryJayWorldZ=jayRig.root.position.z.toFixed(3);mount.dataset.carryJayWorldY=jayRig.root.position.y.toFixed(3);mount.dataset.carryDeckWorldZ=(carryVehicle.position.z+CARRY_VEHICLE.deckCenterZ).toFixed(3);mount.dataset.carryJayDeckLocalZ=carryDeckLocalZ.toFixed(3);mount.dataset.carryJayOnDeck=String(onDeck);mount.dataset.carryJayOnRamp=String(onRamp);
     jayRig.root.rotation.y=Math.PI+(airborneImpact?Math.sin(vehicleElapsed*5)*.42:0);
     jayRig.root.rotation.z=airborneImpact?Math.sin(vehicleElapsed*8)*1.15:laneLean+(carryBoarding||carryDismounting?Math.sin(carryT*Math.PI)*.055:0);
@@ -624,7 +583,6 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
     const slideScale=animationState.startsWith("slide-")?.94:1;
     jayRig.root.scale.set(rigBaseScaleX*(1+landingPulse*.035),rigBaseScaleY*slideScale*(1-landingPulse*.075),rigBaseScaleZ*(1+landingPulse*.035));
    }
-   mount.dataset.jayRampSurfaceHeight=rampSurfaceY.toFixed(3);mount.dataset.jayRampPhase=g.rampState?.phase||"inactive";mount.dataset.jayRampFeetAligned=String(!g.rampState||Math.abs(jayRig.root.position.y-(rigBaseY+rampSurfaceY))<.001);
    mount.dataset.jayVehicleThrow=String(!celebration&&airborneImpact);mount.dataset.jayVehicleThrowHeight=(celebration?0:vehicleThrowHeight).toFixed(4);mount.dataset.jayVehicleThrowZ=jayRig.root.position.z.toFixed(4);
    mount.dataset.jayLean=laneLean.toFixed(3);mount.dataset.jayImpact=impactPulse.toFixed(2);mount.dataset.jayLanding=landingPulse.toFixed(2);
    const vaultStepPhase=vaultPose?.phase==="single-roof-step";
@@ -634,7 +592,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const runTempo=clamp(.88+.42*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),1.15,1.9);const vaultStepDuration=vault?vault.duration*VEHICLE_VAULT.roofStepFraction:0;const clipTempo=vaultStepPhase&&vaultStepDuration>0?jayRig.getRunLoopDuration()/vaultStepDuration:celebration?1:g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:carryBoarding||carryDismounting?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;
    jayRig.play(chosen,{timeScale:clipTempo});const riderActive=carryPhase==="riding";jayRig.update(dt,celebration?{victoryTime:celebrationTime}:carryDismounting?{dismountTime:carryT}:riderActive?{rideTime:Number(g.carryState?.rideElapsed)||0}:{});
   }
-  let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp||bossArena&&!o.boss)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action!=="slide";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
+  let n=0,busN=0;for(const o of g.obs||[]){if(bossArena&&!o.boss)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action!=="slide";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
   // Show the semester's own 3D boss; its silhouette is built once and reused on retries.
   const activeBossSemester=Number(g.campaignConfig?.number)||Number(g.semester)||1;
   if(g.bossActive){
@@ -718,7 +676,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
  },resetRun(){
   lastGameT=0;worldTravel=0;trafficTravel=0;mount.dataset.carVault="inactive";mount.dataset.carVaultInput="inactive";playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
-  traffic.forEach((vehicle,index)=>{vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*58);vehicle.userData.previousCollisionZ=vehicle.position.z;vehicle.userData.generation=0;vehicle.userData.trafficLap=null;vehicle.userData.approachSpeed=0;vehicle.userData.smash=null;vehicle.rotation.set(0,0,0);for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
+  traffic.forEach((vehicle,index)=>{vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*58);vehicle.userData.previousCollisionZ=vehicle.position.z;vehicle.userData.generation=0;vehicle.userData.trafficLap=null;vehicle.userData.approachSpeed=0;vehicle.userData.smash=null;vehicle.rotation.set(0,0,0);for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
   jayRig.reset();jayRig.root.position.set(0,rigBaseY,2);jayRig.root.rotation.set(0,Math.PI,0);jayRig.root.scale.set(rigBaseScaleX,rigBaseScaleY,rigBaseScaleZ);jayRig.play("run",{fadeSeconds:0});
   crowd.forEach(person=>{person.group.visible=false;person.group.position.y=0;});confetti.forEach(piece=>piece.visible=false);fireworks.forEach(burst=>{burst.material.opacity=0;burst.particles.forEach(dot=>dot.visible=false);});mount.dataset.celebrationSemester="";
   camera.position.set(0,4.9,11.8);camera.fov=57;camera.updateProjectionMatrix();camera.lookAt(0,1.8,-9.5);impactRing.visible=false;impactRing.material.opacity=0;mount.dataset.trafficCollision="false";
