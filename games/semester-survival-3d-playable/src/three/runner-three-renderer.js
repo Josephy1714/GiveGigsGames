@@ -117,7 +117,7 @@ function car(scene,x,z,color,m,kind="car"){
   box(g,.14,.11,.24,m.dark,side*width*.51,cabinY-.05,length*.31);
  }
  // Wheels are grouped so their rotation can be driven by distance travelled.
- g.userData.collisionWidth=width;g.userData.collisionLength=length*1.03;g.userData.collisionHalfWidth=width*.54+.12;
+ g.userData.kind=kind;g.userData.roofHeight=baseY+bodyH*.48+cabinH*.46+cabinH/2;g.userData.collisionWidth=width;g.userData.collisionLength=length*1.03;g.userData.collisionHalfWidth=width*.54+.12;
  const wheels=[];
  for(const side of [-1,1])for(const wz of [-length*.31,length*.31]){
   const wheel=new THREE.Group();wheel.position.set(side*(width*.51),.42,wz);g.add(wheel);
@@ -414,6 +414,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const sweptLongitudinal=currentZ>=previousZ&&previousZ<contactBoundary&&currentZ>=contactBoundary;
    const overlapsLateral=Math.abs(vehicle.position.x-playerX)<=halfWidth+jayHalfWidth;
    if((!overlapsLongitudinal&&!sweptLongitudinal)||!overlapsLateral)continue;
+   if(g.carVault&&g.carVault.vehicleIndex===vehicle.userData.trafficIndex&&g.carVault.elapsed<g.carVault.duration)continue;
    const energyBefore=Number(g.energy)||0;
    const airborne=Number(g.jump)>0.02;
    // Stop the vehicle at the first safe contact plane; never let its geometry pass through Jay.
@@ -481,7 +482,10 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const progress=clamp(g.rampState.elapsed/RAMP_VEHICLE.dismountDurationSeconds,0,1);
    rampSurfaceY=(Number(g.rampState.startHeight)||0)*(1-progress)+Math.sin(progress*Math.PI)*.62;
   }
-  const jumpY=g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;
+  const vault=g.carVault, vaultProgress=vault?clamp(vault.elapsed/vault.duration,0,1):0;
+  const vaultRoof=vault?Number(vault.roofHeight)||1.585:1.585;
+  const vaultTakeoff=.24,vaultSteps=.34;
+  const jumpY=vault?(vaultProgress<vaultTakeoff?Math.sin((vaultProgress/vaultTakeoff)*Math.PI/2)*(vaultRoof+.18):vaultProgress<vaultTakeoff+vaultSteps?vaultRoof:Math.max(0,vaultRoof*(1-(vaultProgress-vaultTakeoff-vaultSteps)/(1-vaultTakeoff-vaultSteps)))):g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;
   if(g.vehicleImpact)playerX=Number.isFinite(Number(g.impactPlayerX))?Number(g.impactPlayerX):laneX[g.lane??1];else playerX=THREE.MathUtils.damp(playerX,laneX[g.lane??1],13,dt);const carryPhaseNow=g.carryState?.phase;const carryVisible=!bossArena&&!g.campaignCelebration&&!!g.carryState;const carryActive=!!(g.carryState&&isCarryEventActive(g.carryState));carryVehicle.visible=carryVisible;if(carryVisible){const carryX=laneX[1];carryVehicle.position.set(carryX,0,Number(g.carryState.vehicleZ)||0);for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=worldTravel/.35;}
    let carrySmashes=0;
    if(carryVisible&&["approaching","boarding","riding","clearing","dismounting"].includes(carryPhaseNow)){
@@ -562,10 +566,11 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    mount.dataset.jayRampSurfaceHeight=rampSurfaceY.toFixed(3);mount.dataset.jayRampPhase=g.rampState?.phase||"inactive";mount.dataset.jayRampFeetAligned=String(!g.rampState||Math.abs(jayRig.root.position.y-(rigBaseY+rampSurfaceY))<.001);
    mount.dataset.jayVehicleThrow=String(!celebration&&airborneImpact);mount.dataset.jayVehicleThrowHeight=(celebration?0:vehicleThrowHeight).toFixed(4);mount.dataset.jayVehicleThrowZ=jayRig.root.position.z.toFixed(4);
    mount.dataset.jayLean=laneLean.toFixed(3);mount.dataset.jayImpact=impactPulse.toFixed(2);mount.dataset.jayLanding=landingPulse.toFixed(2);
-   const rigState=celebration?(celebrationTime<1.7&&jayRig.availableClips.includes("jump")?"jump":"idle"):carryPhase==="boarding"?"jump":carryPhase==="dismounting"?"jump":carryPhase==="riding"?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
+   const vaultStepPhase=!!vault&&vaultProgress>=vaultTakeoff&&vaultProgress<vaultTakeoff+vaultSteps;
+   const rigState=vaultStepPhase&&jayRig.availableClips.includes("run")?"run":celebration?(celebrationTime<1.7&&jayRig.availableClips.includes("jump")?"jump":"idle"):carryPhase==="boarding"?"jump":carryPhase==="dismounting"?"jump":carryPhase==="riding"?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
    const chosen=jayRig.availableClips.includes(rigState)?rigState:(rigState==="slideStart"||rigState==="slideLoop"||rigState==="slideRecover"?"slide":jayRig.availableClips.includes("run")?"run":"idle");
    mount.dataset.activeAnimation=chosen;mount.dataset.jayRunPhase=jayRig.runApproachCompleted?"loop":"approach";mount.dataset.jayVictoryTime=celebration?celebrationTime.toFixed(2):"inactive";
-   const runTempo=clamp(.88+.42*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),1.15,1.9);const clipTempo=celebration?1:g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:carryBoarding||carryDismounting?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;
+   const runTempo=clamp(.88+.42*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),1.15,1.9);const clipTempo=vaultStepPhase?2.35:celebration?1:g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:carryBoarding||carryDismounting?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;
    jayRig.play(chosen,{timeScale:clipTempo});const riderActive=carryPhase==="riding";jayRig.update(dt,celebration?{victoryTime:celebrationTime}:carryDismounting?{dismountTime:carryT}:riderActive?{rideTime:Number(g.carryState?.rideElapsed)||0}:{});
   }
   let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp||bossArena&&!o.boss)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action!=="slide";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
@@ -630,7 +635,13 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   return best;
  }
 
- return {render,resize,setQuality:applyQuality,chooseSafeCarryLane,isCarryDismountClear,get quality(){return quality;},getClipDuration:state=>jayRig.getClipDuration(state),isAnimationFinished:state=>jayRig.isFinished(state),get activeAnimation(){return jayRig.activeState;},get runApproachCompleted(){return jayRig.runApproachCompleted;},probeImpactCamera(g){
+ return {render,resize,setQuality:applyQuality,requestJump(g){
+  if(!g||g.carVault||g.jump||g.slide||g.rampState?.phase==="climbing")return false;
+  const target=traffic.filter(v=>v.visible&&!v.userData.smash&&v.userData.kind==="car"&&Math.abs(v.position.x-laneX[g.lane??1])<1.25&&v.position.z>-8.5&&v.position.z<-1.2).sort((a,b)=>b.position.z-a.position.z)[0];
+  if(!target)return false;
+  g.carVault={elapsed:0,duration:.82,vehicleIndex:target.userData.trafficIndex,roofHeight:Math.max(1.58,Number(target.userData.roofHeight)||1.585)};
+  g.jump=1;mount.dataset.carVault="active";return true;
+ },chooseSafeCarryLane,isCarryDismountClear,get quality(){return quality;},getClipDuration:state=>jayRig.getClipDuration(state),isAnimationFinished:state=>jayRig.isFinished(state),get activeAnimation(){return jayRig.activeState;},get runApproachCompleted(){return jayRig.runApproachCompleted;},probeImpactCamera(g){
   if(!g)return null;
   const base=cameraBaseX,scale=Number.isFinite(Number(g.impactShakeScale))?Number(g.impactShakeScale):1;
   const sample=(hitTimer,time)=>{const impact=clamp(hitTimer/.62,0,1)*scale;const shakeX=Math.sin(time*48)*impact*.035,shakeY=Math.sin(time*36)*impact*.025;return {base,world:base+shakeX,shakeX,shakeY};};
@@ -638,7 +649,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   for(let i=0;i<24;i++){const candidate=g.t+.001+i*.035;const score=Math.abs(Math.sin(candidate*48))+.7*Math.abs(Math.sin(candidate*36));if(score>best){best=score;impactTime=candidate;}}
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
  },resetRun(){
-  lastGameT=0;worldTravel=0;trafficTravel=0;playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
+  lastGameT=0;worldTravel=0;trafficTravel=0;mount.dataset.carVault="inactive";playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
   traffic.forEach((vehicle,index)=>{vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*43);vehicle.userData.previousCollisionZ=vehicle.position.z;vehicle.userData.smash=null;vehicle.rotation.set(0,0,0);for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
   jayRig.reset();jayRig.root.position.set(0,rigBaseY,2);jayRig.root.rotation.set(0,Math.PI,0);jayRig.root.scale.set(rigBaseScaleX,rigBaseScaleY,rigBaseScaleZ);jayRig.play("run",{fadeSeconds:0});
   crowd.forEach(person=>{person.group.visible=false;person.group.position.y=0;});confetti.forEach(piece=>piece.visible=false);fireworks.forEach(burst=>{burst.material.opacity=0;burst.particles.forEach(dot=>dot.visible=false);});mount.dataset.celebrationSemester="";
