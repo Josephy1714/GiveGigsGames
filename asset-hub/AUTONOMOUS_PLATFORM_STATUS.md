@@ -209,3 +209,54 @@ This addendum supersedes earlier statements in this file that the platform had o
 - This initial source currently yields only a small number of shadow-warrior/ninja-tagged records. A much larger Ninja-Arashi-like side-scroller character collection still requires additional legally compatible sources and dedicated discovery adapters.
 - Realistic 3D human character coverage is not expanded by this 2D provider. The separate 3D realistic-human pipeline, rig validation and animation retargeting remain unfinished.
 - The hosted 2D files are source assets, not yet a complete visible animation gallery or playable character selector. The existing catalogue website can browse 2D records, but the dedicated 2D animation preview workflow remains future work.
+
+
+## 2026-12-10 addendum — dedicated stylised 3D character providers
+
+This work expands the 3D character catalogue only. It does not import city packs, architecture, generic props or unrelated environment assets.
+
+### Providers and live discovery
+
+- Added three enabled source records: `gobkit-cc0-characters`, `kaykit-adventurers` and `vuena-free-characters`.
+- Added and deployed `asset-discovery-game-characters` (version 5), connected to `asset-orchestrator` (version 9).
+- Added daily refresh at 02:37 UTC through Cron job `givegigs-asset-hub-character-sources-daily`.
+- The source adapter is strict about provider URLs and CC0 scope; it upserts individual models by stable provider/model IDs and does not create duplicates on refresh.
+
+#### Gobkit
+
+- Imported 232 individual rigged GLB records: 28 humanoid character packs (224 models) plus the eight-model Minion Pack.
+- All 232 have direct GLB URLs, source-declared CC0 1.0, rigged status and seven named animation clips per the current manifest.
+- Excluded the 41 static nature props and all unrelated animal/insect/creature packs from this character collection.
+- One direct file smoke test passed: `Archer.glb` returned HTTP 200, content type `model/gltf-binary`, 429,336 bytes. This verifies the source file is reachable, not full skeleton/material/animation compatibility.
+
+#### KayKit Adventurers
+
+- Imported five individual free-tier GLBs: Barbarian, Knight, Mage, Rogue and Rogue Hooded.
+- Verified the official repository tree contains exactly these five free-tier model files and checked its root licence file for CC0. Paid Extra and Source Files tiers are excluded.
+- Each record has an official raw GitHub GLB URL and a creator-provided sample image. Knight's GLB returned HTTP 206 for a 12-byte range request; the repository publishes a 3,659,532-byte file.
+- The source pack's 75-animation figure is pack-level metadata only. Per-character clip counts and retargeting have not yet been validated from the binaries.
+
+#### Vuena
+
+- Indexed one pack-level record for the free CC0 sample: eight blocky humanoids (Hero, Knight, Wizard, Astronaut, Pirate, Robot, Zombie and Princess), ten animations, GLB/FBX formats and a 22-bone skeleton as described by the official page.
+- The official itch.io page returned HTTP 429 to automated edge discovery. The pack record therefore uses the official page information previously inspected during research; the source metadata records that this was cached page evidence.
+- No individual Vuena GLBs are claimed or previewed yet. The 4.9 MB free ZIP must still be obtained, extracted and inspected before individual character records can be published. Paid starter/full packs remain excluded.
+
+### Live catalogue and preview verification
+
+- The live database now contains 304 active 3D character catalogue records: 232 Gobkit models, 5 KayKit models, 1 Vuena pack record, plus 66 pre-existing 3D character records.
+- The 237 new individual character models are external-provider files; none has been copied into Supabase Storage. The platform streams the original provider GLBs, preserving provenance and avoiding duplicate storage.
+- `asset-catalog?category=characters&mediaType=3d&page=1&limit=100` returned HTTP 200, total 304 and 100 records on the first page.
+- `asset-agent?action=resolve` returned HTTP 200 for Gobkit Archer and KayKit Knight and supplied direct `previewModelUrl` values. Unknown source file sizes remain null rather than being represented as zero.
+- The character workspace now defaults to media type `3d`, keeping this AJay-like character collection separate from the existing 2D sprite collection.
+- A Vercel preview deployment for branch `feature/givegigs-asset-hub-foundation` is READY: https://givegigs-asset-c9zl1c1fl-ombatijoseph913-3562.vercel.app
+- The production alias `givegigs-asset-hub.vercel.app` has not been promoted to this branch. Production remains unchanged.
+
+### Remaining validation and next work
+
+1. Verify actual browser rendering and animation playback for multiple Gobkit and KayKit characters, not just resolver URLs and HTTP file responses.
+2. Obtain and safely extract the Vuena free ZIP, then publish eight individual GLB previews.
+3. Run structural GLB validation for meshes, materials, textures, skeletons, clip names and missing dependencies; test Three.js first, then Unity/Godot/Unreal metadata.
+4. Add creator-specific character packs and additional legally compatible humanoid/enemy collections; avoid generic asset sources.
+5. Consider hosting selected CC0 GLBs only after file validation, size checks and storage quota checks.
+
