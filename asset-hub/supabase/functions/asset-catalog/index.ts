@@ -88,6 +88,57 @@ Deno.serve(async req=>{
    const count=Number(a.metadata?.pack_item_count);
    return json({id:a.id,providerAssetId:a.source_asset_id,name:a.name,description:a.description,category:a.category,mediaType:a.media_type,preview:a.media_type==="audio"?(a.metadata?.provider_type==="audio-file"?a.download_url:null):a.preview_url,downloadUrl:hosted?.url||a.source_url,hostedFileUrl:hosted?.url||null,storage:hosted,source:{name:provider,url:a.source_url,author:a.metadata?.author||""},license:{name:a.license_name,url:a.license_url,redistributionVerified:a.redistribution_allowed===true,attributionRequired:a.attribution_required,attributionText:a.attribution_text},files:hosted?[{path:hosted.path,url:hosted.url,sizeBytes:hosted.sizeBytes,md5:null,role:"file"}]:[],fileRecords:hosted?[{path:hosted.path,url:hosted.url,sizeBytes:hosted.sizeBytes,md5:null,role:"file"}]:[],delivery:{type:hosted?"hosted":"external-pack",url:hosted?.url||a.source_url,totalSizeBytes:null,sizeStatus:"not_published_by_source",itemCount:Number.isFinite(count)?count:null},metadata:a.metadata,lastVerifiedAt:a.last_verified_at});
   }
+  if (provider === "Gobkit" || provider === "KayKit Characters") {
+    const rawFileUrl = String(a.metadata?.file_url || a.download_url || "");
+    let approvedFileUrl = "";
+    try {
+      const candidate = new URL(rawFileUrl);
+      const gobkitAllowed = provider === "Gobkit" && candidate.protocol === "https:" &&
+        candidate.hostname === "gobkit.com" && candidate.pathname.startsWith("/freebies/") &&
+        candidate.pathname.toLowerCase().endsWith(".glb");
+      const kaykitAllowed = provider === "KayKit Characters" && candidate.protocol === "https:" &&
+        candidate.hostname === "raw.githubusercontent.com" &&
+        candidate.pathname.startsWith("/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/") &&
+        candidate.pathname.toLowerCase().endsWith(".glb");
+      if (gobkitAllowed || kaykitAllowed) approvedFileUrl = candidate.toString();
+    } catch { /* Invalid or unapproved provider URLs remain unavailable. */ }
+    const direct = hosted?.url || approvedFileUrl;
+    const record = direct ? [{
+      path: String(a.metadata?.source_file_path || rawFileUrl.split("/").pop() || a.name + ".glb"),
+      url: direct,
+      sizeBytes: hosted?.sizeBytes ?? (Number.isFinite(Number(a.metadata?.size_bytes)) ? Number(a.metadata.size_bytes) : null),
+      format: "glb",
+      role: "file"
+    }] : [];
+    return json({
+      id: a.id, providerAssetId: a.source_asset_id, name: a.name, description: a.description,
+      category: a.category, mediaType: a.media_type, preview: a.preview_url,
+      previewModelUrl: direct || null, downloadUrl: direct || a.source_url, hostedFileUrl: hosted?.url || null,
+      storage: hosted, source: { name: provider, url: a.source_url, author: a.metadata?.author || "" },
+      license: { name: a.license_name, url: a.license_url, redistributionVerified: a.redistribution_allowed === true,
+        attributionRequired: a.attribution_required, attributionText: a.attribution_text },
+      files: record, fileRecords: record,
+      delivery: { type: hosted ? "hosted" : (record.length ? "external-glb" : "external-pack"),
+        url: direct || a.source_url, totalSizeBytes: record[0]?.sizeBytes ?? null,
+        sizeStatus: record[0]?.sizeBytes ? "provider-published" : "unverified",
+        itemCount: Number(a.metadata?.pack_item_count) || null },
+      metadata: a.metadata, lastVerifiedAt: a.last_verified_at
+    });
+  }
+  if (provider === "Vuena") {
+    return json({
+      id: a.id, providerAssetId: a.source_asset_id, name: a.name, description: a.description,
+      category: a.category, mediaType: a.media_type, preview: a.preview_url,
+      previewModelUrl: null, downloadUrl: a.source_url, hostedFileUrl: null, storage: null,
+      source: { name: provider, url: a.source_url, author: "Vuena" },
+      license: { name: a.license_name, url: a.license_url, redistributionVerified: a.redistribution_allowed === true,
+        attributionRequired: a.attribution_required, attributionText: a.attribution_text },
+      files: [], fileRecords: [],
+      delivery: { type: "external-pack", url: a.source_url, totalSizeBytes: null,
+        sizeStatus: "archive-not-extracted", itemCount: Number(a.metadata?.pack_item_count) || null },
+      metadata: a.metadata, lastVerifiedAt: a.last_verified_at
+    });
+  }
   if(provider==="Wikimedia Commons"){
    let measured={fileRecords:[] as FileRecord[],totalSizeBytes:null as number|null};
    try{measured=await wikimediaFile(a);}catch{/* Keep an honest unknown size when provider metadata is unavailable. */}
