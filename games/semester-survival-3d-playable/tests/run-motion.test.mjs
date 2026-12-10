@@ -53,7 +53,11 @@ test("run approach ends at the forward-most root pose instead of playing the ret
     assert.equal(loopRoot.values[i], 2, "root X must remain at the forward endpoint");
     assert.equal(loopRoot.values[i + 2], 0, "root Z must remain at the forward endpoint");
   }
-  assert.notDeepEqual(Array.from(result.loopClip.tracks[1].values), Array.from(result.approachClip.tracks[1].values));
+  const loopLimb = result.loopClip.tracks[1];
+  assert.deepEqual(Array.from(loopLimb.values.slice(0, 3)), [0, 0.4, 0],
+    "the endless loop must start at the exact skeletal pose where the approach stops");
+  assert.deepEqual(Array.from(loopLimb.values.slice(-3)), [0, 0.4, 0],
+    "the endless loop must return to that same pose without a visible seam");
 });
 
 test("generic position channel fallback is reported instead of silently ignored", () => {
