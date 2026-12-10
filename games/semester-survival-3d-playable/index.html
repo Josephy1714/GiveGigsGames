@@ -3,7 +3,7 @@ window.addEventListener("load", () => {
   // Keep the arcade iframe's initial load independent of the optional web fonts.
   const fonts = document.createElement("link");
   fonts.rel = "stylesheet";
-  fonts.href = "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap";
+  fonts.href = "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Barlow+Condensed:wght@500;600;700;800;900&display=swap";
   document.head.append(fonts);
 }, { once: true });
 </script><style>
@@ -44,13 +44,124 @@ window.addEventListener("load", () => {
 @media(max-width:700px){.ss-intro{padding:22px;min-height:100svh}.ss-intro-main{grid-template-columns:1fr;gap:25px;padding:25px 0}.ss-intro-title{font-size:clamp(55px,15vw,86px);margin:18px 0}.ss-intro-description{font-size:12px}.ss-intro-art{min-height:190px;max-height:220px}.ss-intro-campus{inset:12% 12% 20%}.ss-intro-bottom{font-size:7px}.ss-intro-kicker{font-size:7px}}
 @media(prefers-reduced-motion:reduce){.ss-intro{transition:none}}
 
-</style></head><body><div class="ss-intro" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
-  <div class="ss-intro-top"><div class="ss-intro-mark"><b>SS</b><span>SEMESTER<br>SURVIVAL 3D</span></div><span class="ss-intro-kicker">A UNIVERSITY RUNNER · 8 SEMESTERS</span></div>
-  <div class="ss-intro-main">
-    <div class="ss-intro-copy"><div class="ss-intro-overline">YOUR STORY STARTS HERE</div><h1 class="ss-intro-title" id="ss-intro-title">EIGHT<br><span>SEMESTERS.</span><br>ONE RUN.</h1><p class="ss-intro-description">From your first lecture to the graduation line. The campus is waiting. Make every metre count.</p><button class="ss-intro-enter" id="ss-intro-enter" type="button">ENTER CAMPUS <span>↗</span></button><span class="ss-intro-status" id="ss-intro-status" aria-live="polite">PREPARING THE GAME…</span></div>
-    <div class="ss-intro-art" aria-hidden="true"><div class="ss-intro-campus"><div class="ss-intro-wing"></div><div class="ss-intro-wing secondary"></div></div><div class="ss-intro-road"></div><i class="ss-intro-pin"></i><span class="ss-intro-art-label">01 / CHIROMO CAMPUS · NAIROBI</span></div>
-  </div>
-  <div class="ss-intro-bottom"><span>AN ORIGINAL GAME BY <strong>JOSEPH OMBATI</strong></span><span>GIVEGIGSGAMES</span></div>
+
+/* SEMESTER SURVIVAL — editorial game identity system / v2 */
+:root{--bg:#111716;--panel:#202a25;--line:#ffffff24;--text:#f2eadb;--muted:#b6b2a5;--mint:#d66a4b;--lime:#e0b86e;--gold:#d9a85e;--d:"Barlow Condensed",Impact,sans-serif;--b:"Manrope",Arial,sans-serif}
+body{background:#111716;color:#f2eadb}
+.shell{max-width:1500px;padding-left:clamp(20px,5vw,76px);padding-right:clamp(20px,5vw,76px)}
+header{height:82px;border-color:#ffffff28}
+.brand{font-family:var(--d);font-size:16px;letter-spacing:.12em}
+.brand i{border:0;border-radius:0;background:#d66a4b;color:#171a17;font:900 19px var(--d);padding:8px 11px;transform:skew(-7deg)}
+.brand small{color:#c1b7a3;font:700 8px var(--b);letter-spacing:.25em}
+.wallet{color:#e0b86e;font:800 12px var(--b)}
+.wallet button{border-radius:2px;border:1px solid #e0b86e66;background:#202a25;color:#e0b86e}
+.page{padding:48px 0}
+.eyebrow,.heading .eyebrow{color:#e0b86e;letter-spacing:.24em}
+.hero{gap:clamp(26px,5vw,76px);padding:25px 0 48px}
+.hero h1,.heading h1{font-family:var(--d);font-weight:800;text-transform:uppercase;letter-spacing:-.025em;line-height:.91}
+.hero h1{font-size:clamp(58px,7.8vw,106px)}
+.hero h1 em,.heading h1 em,.modal h2 em{color:#d66a4b}
+p{color:#c0b9aa}
+.hero p{max-width:430px;font-size:14px;line-height:1.85}
+.primary,.ghost{border-radius:2px;font:800 10px var(--b);letter-spacing:.14em;text-transform:uppercase;padding:17px 22px}
+.primary{background:#d66a4b;color:#171a17;box-shadow:5px 5px 0 #8e3e30;transition:transform .16s,box-shadow .16s,background .16s}
+.primary:hover{background:#ed8060;transform:translate(-2px,-2px);box-shadow:7px 7px 0 #8e3e30}
+.primary:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #8e3e30}
+.ghost{border:1px solid #d9cbb4;color:#f2eadb;background:#202a25}
+.hero-art{border:1px solid #b99c7540;border-radius:2px;background-color:#26372e;background-image:linear-gradient(180deg,#151d1a20,#111716a8),url("assets/title-keyart.jpg");background-position:center;background-size:cover;box-shadow:16px 16px 0 #26342b}
+.hero-art .sun{background:#e0b86e;box-shadow:0 0 80px #e0b86e55}
+.cards article,.upgrade-card,.achievements,.settings,.semester-card,.stat,.shop-card{border-radius:2px;border:1px solid #ffffff26;background:linear-gradient(145deg,#27332c,#1a2420)}
+.cards article,.upgrade-card,.achievements,.settings{padding:24px}
+.cards h2,.upgrade-card h3{font-family:var(--d);font-size:25px;text-transform:uppercase;letter-spacing:.015em}
+.cards small,.achievements>small,.semester-card small,.stat small,.shop-card small{color:#d4a86c;letter-spacing:.16em}
+.bar{background:#465148}.bar i{background:#d66a4b}
+.link{color:#e0b86e}
+.heading h1{font-size:clamp(46px,6vw,76px)}
+.semester-card{position:relative;overflow:hidden;min-height:190px}
+.semester-card strong{font:800 48px var(--d);color:#d66a4b}
+.semester-card h3{font:700 20px var(--d);text-transform:uppercase}
+.semester-card.current{border-color:#d66a4b;box-shadow:inset 4px 0 #d66a4b}
+.semester-card.locked{opacity:.48}
+.portrait{border-radius:2px;background:radial-gradient(ellipse,#6b6048,#26372e 68%);border-color:#ffffff35}
+.character,.shop-card{border-radius:2px;background:#202a25}
+.character i{border-radius:2px;background:#d66a4b;color:#171a17}
+nav{background:#121a17f2;border-color:#ffffff2b}
+nav button{color:#9b9d90}nav button.chosen{color:#e0b86e}
+nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px 4px 0 #8e3e30}
+.game-head button{border-radius:2px}
+.runhud{border-radius:2px;background:#18231fe8;border-color:#ffffff38}
+.modal article{border-radius:2px;background:linear-gradient(145deg,#2b3930,#17211d);border-color:#d66a4b66}
+.modal .primary{box-shadow:4px 4px 0 #8e3e30}
+.ss-cinematic{--paper:#eee5d4;--ink:#151a17;--terracotta:#c85c3f;--ochre:#d5a85f;position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;overflow:hidden;padding:clamp(22px,4.2vw,62px) clamp(24px,5vw,76px);background:var(--ink);color:var(--paper);transition:opacity .5s ease,visibility .5s ease}
+.ss-cinematic.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.ss-cine-grain{position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.12;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E")}
+.ss-cine-header,.ss-cine-main,.ss-cine-footer{position:relative;z-index:1}
+.ss-cine-header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #f2eadb38;padding-bottom:17px}
+.ss-cine-brand{display:flex;align-items:center;gap:13px}
+.ss-cine-monogram{display:grid;place-items:center;width:44px;height:44px;background:var(--terracotta);color:var(--ink);font:900 22px var(--d);letter-spacing:-.08em;transform:skew(-5deg)}
+.ss-cine-monogram span{color:var(--paper)}
+.ss-cine-wordmark{font:700 10px/1.25 var(--b);letter-spacing:.17em}
+.ss-cine-wordmark b{font-weight:900;color:var(--ochre)}
+.ss-cine-edition{font:800 8px var(--b);letter-spacing:.18em;color:#c3bba9}
+.ss-cine-edition i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c85c3f;margin-right:9px}
+.ss-cine-edition span{color:var(--ochre);padding:0 7px}
+.ss-cine-main{width:min(1420px,100%);flex:1;margin:0 auto;display:grid;grid-template-columns:.9fr 1.1fr;align-items:center;gap:clamp(28px,6vw,90px);padding:34px 0}
+.ss-cine-copy{position:relative;z-index:2;padding-left:clamp(0px,3vw,40px)}
+.ss-cine-index{display:flex;gap:14px;align-items:center;font:800 8px var(--b);letter-spacing:.19em;color:#d1c5ad}
+.ss-cine-index span{color:var(--terracotta)}
+.ss-cine-index b{font-weight:700;color:#a8a596}
+.ss-cine-title{margin:27px 0 18px;font:900 clamp(82px,11vw,160px)/.72 var(--d);letter-spacing:-.045em;text-transform:uppercase;color:var(--paper)}
+.ss-cine-title em{font-style:normal;color:var(--terracotta)}
+.ss-cine-period{color:var(--ochre)}
+.ss-cine-deck{font:500 clamp(12px,1.2vw,15px)/1.9 var(--b);letter-spacing:.015em;color:#c7c0b1;margin:28px 0 0}
+.ss-cine-actions{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:28px}
+.ss-cinematic .ss-intro-enter{display:flex;align-items:center;justify-content:space-between;gap:32px;min-width:230px;margin:0;padding:18px 20px;border:0;border-radius:0;background:var(--terracotta);color:var(--ink);box-shadow:5px 5px 0 #753b2d;font:900 10px var(--b);letter-spacing:.15em;transition:transform .18s,box-shadow .18s,background .18s}
+.ss-cinematic .ss-intro-enter:hover{background:#e77856;transform:translate(-2px,-2px);box-shadow:7px 7px 0 #753b2d}
+.ss-cinematic .ss-intro-enter:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #753b2d}
+.ss-cinematic .ss-intro-enter:focus-visible{outline:2px solid var(--ochre);outline-offset:5px}
+.ss-cinematic .ss-intro-enter b{font:700 19px var(--b)}
+.ss-cinematic .ss-intro-enter:disabled{opacity:.6;cursor:wait;transform:none}
+.ss-cinematic .ss-intro-status{margin:0;min-height:12px;color:#b3ad9f;font:700 7px var(--b);letter-spacing:.13em}
+.ss-cine-art{position:relative;align-self:stretch;min-height:390px;overflow:hidden;background:#29362d;border:1px solid #d7b98255;box-shadow:15px 15px 0 #29362d}
+.ss-cine-art-image{position:absolute;inset:0;background-image:url("assets/title-keyart.jpg");background-size:cover;background-position:center 44%;filter:saturate(.78) contrast(1.08)}
+.ss-cine-art-wash{position:absolute;inset:0;background:linear-gradient(90deg,#11171635,#11171600 45%),linear-gradient(0deg,#111716b8,transparent 48%),linear-gradient(135deg,#bd65402b,transparent 55%)}
+.ss-cine-art:after{content:"";position:absolute;inset:16px;border:1px solid #f2eadb45;pointer-events:none}
+.ss-cine-art-stamp{position:absolute;top:26px;left:28px;display:flex;align-items:center;gap:10px;color:#f2eadb}
+.ss-cine-art-stamp b{font:900 42px/.8 var(--d);color:var(--ochre)}
+.ss-cine-art-stamp span{font:800 8px/1.5 var(--b);letter-spacing:.17em}
+.ss-cine-art-caption{position:absolute;bottom:27px;left:29px;right:29px;display:flex;align-items:center;gap:12px;color:#f2eadb;font:800 8px var(--b);letter-spacing:.17em}
+.ss-cine-art-caption i{height:1px;flex:1;background:#f2eadb8a}
+.ss-cine-vertical{position:absolute;right:27px;top:50%;writing-mode:vertical-rl;transform:translateY(-50%);font:800 7px var(--b);letter-spacing:.24em;color:#f2eadb}
+.ss-cine-footer{display:flex;align-items:end;justify-content:space-between;gap:16px;border-top:1px solid #f2eadb38;padding-top:15px;color:#bdb5a5;font:700 7px var(--b);letter-spacing:.16em}
+.ss-cine-footer div:first-child span,.ss-cine-footer div:first-child b{display:block}
+.ss-cine-footer div:first-child b{margin-top:5px;color:var(--paper);font-size:9px;letter-spacing:.2em}
+.ss-cine-footer-center{color:var(--ochre)}
+.ss-cine-footer-right{text-align:right}
+.ss-cine-footer-right b{color:var(--paper);margin-left:8px}
+@media(max-width:760px){.ss-cinematic{padding:20px 20px 18px}.ss-cine-header{padding-bottom:13px}.ss-cine-edition{font-size:6px;letter-spacing:.1em}.ss-cine-main{grid-template-columns:1fr;gap:20px;padding:20px 0;align-content:center}.ss-cine-copy{padding:0}.ss-cine-index{font-size:7px}.ss-cine-title{font-size:clamp(74px,17vw,112px);margin:19px 0 10px;line-height:.76}.ss-cine-deck{font-size:11px;line-height:1.65;margin-top:16px}.ss-cine-actions{margin-top:19px;gap:13px}.ss-cinematic .ss-intro-enter{min-width:205px;padding:15px 16px}.ss-cinematic .ss-intro-status{font-size:6px}.ss-cine-art{min-height:clamp(150px,26vh,230px);box-shadow:7px 7px 0 #29362d}.ss-cine-art:after{inset:10px}.ss-cine-art-stamp{top:17px;left:19px}.ss-cine-art-stamp b{font-size:30px}.ss-cine-art-caption{left:19px;right:19px;bottom:18px;font-size:6px}.ss-cine-vertical{right:17px;font-size:6px}.ss-cine-footer{padding-top:10px;font-size:6px}.ss-cine-footer-center{display:none}.ss-cine-footer div:first-child b{font-size:8px}}
+@media(max-height:690px) and (max-width:760px){.ss-cine-main{gap:12px;padding:12px 0}.ss-cine-title{font-size:68px;margin:14px 0 8px}.ss-cine-deck{margin-top:10px}.ss-cine-actions{margin-top:12px}.ss-cine-art{min-height:125px}}
+@media(prefers-reduced-motion:reduce){.ss-cinematic,.ss-cinematic *{transition:none!important}}
+</style></head><body><div class="ss-intro ss-cinematic" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
+  <div class="ss-cine-grain" aria-hidden="true"></div>
+  <header class="ss-cine-header">
+    <div class="ss-cine-brand"><span class="ss-cine-monogram">S<span>/</span>S</span><span class="ss-cine-wordmark">SEMESTER<br><b>SURVIVAL</b></span></div>
+    <div class="ss-cine-edition"><i></i> THE UNIVERSITY RUNNER <span>·</span> NAIROBI, KENYA</div>
+  </header>
+  <main class="ss-cine-main">
+    <section class="ss-cine-copy">
+      <div class="ss-cine-index"><span>ORIGINAL GAME</span><b>VOL. 01 — THE CAMPUS YEARS</b></div>
+      <h1 class="ss-cine-title" id="ss-intro-title">THE<br><em>LONG</em><br>RUN<span class="ss-cine-period">.</span></h1>
+      <p class="ss-cine-deck">Eight semesters. Countless detours.<br>One shot at making it to graduation.</p>
+      <div class="ss-cine-actions"><button class="ss-intro-enter" id="ss-intro-enter" type="button"><span>START YOUR STORY</span><b>↗</b></button><span class="ss-intro-status" id="ss-intro-status" aria-live="polite">INITIALISING GAME SYSTEMS</span></div>
+    </section>
+    <section class="ss-cine-art" aria-label="Semester Survival campus artwork">
+      <div class="ss-cine-art-image"></div><div class="ss-cine-art-wash"></div>
+      <div class="ss-cine-art-stamp"><b>01</b><span>CHIROMO<br>CAMPUS</span></div>
+      <div class="ss-cine-art-caption"><span>UNIVERSITY OF NAIROBI</span><i></i><span>EST. 1956</span></div>
+      <div class="ss-cine-vertical">A DIFFERENT KIND OF CAMPUS LIFE</div>
+    </section>
+  </main>
+  <footer class="ss-cine-footer"><div><span>CREATED & DIRECTED BY</span><b>JOSEPH OMBATI</b></div><div class="ss-cine-footer-center">A GIVEGIGSGAMES ORIGINAL</div><div class="ss-cine-footer-right">PRESS START <b>TO BEGIN&nbsp; ↗</b></div></footer>
 </div><div class="shell"><header><div class="brand"><i>SS</i><span>SEMESTER<small>SURVIVAL</small></span></div><div class="wallet">◈ <b id="coins">0</b><button data-page="settings" aria-label="Settings">⚙</button><button data-page="locker">J</button></div></header><main>
 <section class="page active" id="home"><div class="hero"><div><small class="eyebrow">✦ YOUR UNIVERSITY STORY STARTS HERE</small><h1>Eight semesters.<br><em>One shot</em> at graduation.</h1><p>Lectures won't wait. Deadlines won't forgive. Keep moving, Comrade.</p><button class="primary" id="play">START YOUR RUN <b>↗</b></button><button class="ghost" data-page="journey">VIEW JOURNEY →</button><div class="micro">● SEMESTER <b id="sem">01</b>　·　CURRENT GPA <b id="gpa">0.00</b></div></div><div class="hero-art"><div class="sun"></div><div class="building back"></div><div class="building front"></div><div class="ground"></div><div class="path"></div><div class="tree l"></div><div class="tree r"></div><img id="jay-home" alt="Jay, the fresher"><label>01 / THE FRESHER <b>CHIROMO CAMPUS</b></label></div></div><div class="cards"><article><small>YOUR PROGRESS</small><h2 id="semester-title">The Fresher</h2><p id="semester-copy">First lecture. First chance.</p><div class="bar"><i id="progress"></i></div><button class="link" data-page="journey">EXPLORE JOURNEY →</button></article><article><small>CAMPUS NOTICEBOARD</small><h2>Every run writes<br>your story.</h2><p>Collect coins, protect your GPA and earn your graduation.</p><button class="link" data-page="stats">VIEW YOUR RECORD →</button></article><article><small>YOUR LOADOUT</small><h2>Jay</h2><p>THE FRESHER · LEVEL 01</p><button class="link" data-page="locker">OPEN LOCKER →</button></article></div></section>
 <section class="page" id="journey"><div class="heading"><small class="eyebrow">THE LONG ROAD</small><h1>Your <em>eight-semester</em> journey.</h1><p>Every semester is a new challenge. Every finish line gets you closer.</p></div><div class="semester-grid" id="semester-grid"></div></section>
