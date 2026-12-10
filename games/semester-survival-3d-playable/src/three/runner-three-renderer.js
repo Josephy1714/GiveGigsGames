@@ -415,7 +415,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const sweptLongitudinal=currentZ>=previousZ&&previousZ<contactBoundary&&currentZ>=contactBoundary;
    const overlapsLateral=Math.abs(vehicle.position.x-playerX)<=halfWidth+jayHalfWidth;
    if((!overlapsLongitudinal&&!sweptLongitudinal)||!overlapsLateral)continue;
-   if(g.carVault&&g.carVault.vehicleIndex===vehicle.userData.trafficIndex&&g.carVault.elapsed<g.carVault.duration)continue;
+   if(g.carVault&&g.carVault.vehicleIndex===vehicle.userData.trafficIndex)continue;
    const energyBefore=Number(g.energy)||0;
    const airborne=Number(g.jump)>0.02;
    // Stop the vehicle at the first safe contact plane; never let its geometry pass through Jay.
