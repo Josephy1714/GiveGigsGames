@@ -40,7 +40,7 @@ test("semester cannot complete until boss is defeated and freezes at exact dista
   assert.equal(win.phase, CAMPAIGN_PHASES.VICTORY);
   assert.equal(win.distance, 500);
   assert.equal(win.unlockedThrough, 2);
-  assert.equal(advanceCampaign(win, 5000).distance, 1000);
+  assert.equal(advanceCampaign(win, 5000).distance, 500);
 });
 
 test("victory cinematic is a locked, ordered state transition", () => {
