@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { prepareRunClips } from "./run-motion.js";
+import { createAnimationCompletionTracker } from "./animation-completion.js";
 
 const CLIP_ALIASES = Object.freeze({
   idle: ["idle", "breathing", "breathingidle", "stand"],
@@ -184,6 +185,7 @@ export async function loadJayCharacter({
   });
 
   const mixer = new THREE.AnimationMixer(root);
+  const animationCompletion = createAnimationCompletionTracker();
   const actions = {};
   for (const [state, clip] of Object.entries(resolved)) {
     const action = mixer.clipAction(clip);
@@ -206,7 +208,11 @@ export async function loadJayCharacter({
   let disposed = false;
 
   mixer.addEventListener("finished", event => {
-    if (event.action !== actions.run || activeState !== "run" || disposed) return;
+    if (disposed) return;
+    for (const [state, action] of Object.entries(actions)) {
+      if (event.action === action) animationCompletion.markFinished(state);
+    }
+    if (event.action !== actions.run || activeState !== "run") return;
     runApproachCompleted = true;
     actions.run.stop();
     runLoopAction.reset();
@@ -247,6 +253,7 @@ export async function loadJayCharacter({
       runLoopAction.stop();
     }
     action.reset();
+    animationCompletion.markStarted(state);
     action.enabled = true;
     action.setEffectiveTimeScale(timeScale);
     action.setEffectiveWeight(1);
@@ -262,15 +269,13 @@ export async function loadJayCharacter({
   }
 
   function isFinished(state) {
-    const action = actions[state];
-    if (!action) return false;
-    const duration = action.getClip().duration;
-    return duration > 0 && action.paused && action.time >= duration - 1e-3;
+    return animationCompletion.isFinished(state);
   }
 
   function reset() {
     if (disposed) return;
     mixer.stopAllAction();
+    animationCompletion.reset();
     for (const action of Object.values(actions)) {
       action.reset(); action.enabled = true; action.paused = false; action.setEffectiveWeight(1);
     }
