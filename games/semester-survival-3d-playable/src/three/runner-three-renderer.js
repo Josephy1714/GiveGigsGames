@@ -407,10 +407,11 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    // Conservative animated-body envelope: include Jay's shoulders, hands and rearward lean.
    const jayHalfWidth=.82,jayHalfDepth=.82,clearance=.12;
    const contactRadius=halfLength+jayHalfDepth+clearance;
-   const contactBoundary=2-contactRadius;
+   const jayZ=Number(g.carVault?.playerZ)||2;
+   const contactBoundary=jayZ-contactRadius;
    const previousZ=Number(vehicle.userData.previousCollisionZ??vehicle.position.z);
    const currentZ=vehicle.position.z;
-   const overlapsLongitudinal=Math.abs(currentZ-2)<=contactRadius;
+   const overlapsLongitudinal=Math.abs(currentZ-jayZ)<=contactRadius;
    const sweptLongitudinal=currentZ>=previousZ&&previousZ<contactBoundary&&currentZ>=contactBoundary;
    const overlapsLateral=Math.abs(vehicle.position.x-playerX)<=halfWidth+jayHalfWidth;
    if((!overlapsLongitudinal&&!sweptLongitudinal)||!overlapsLateral)continue;
@@ -460,10 +461,12 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const lap=Math.floor(phase/cycle);
    const lane=((v.userData.baseLane+Math.max(0,lap))%3+3)%3;
    if(g.vehicleImpact&&g.impactTrafficIndex===i){for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;return;}
+   if(g.carVault&&g.carVault.vehicleIndex===i){v.userData.vaultHeld=true;return;}
+   const wasVaultHeld=!!v.userData.vaultHeld;v.userData.vaultHeld=false;
    const previousZ=v.position.z;
    v.position.x=laneX[lane];
    v.position.z=((phase%cycle)+cycle)%cycle-280;
-   v.userData.previousCollisionZ=previousZ;
+   v.userData.previousCollisionZ=wasVaultHeld?v.position.z:previousZ;
    for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;
   });
   let rampN=0;
@@ -486,6 +489,8 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   mount.dataset.carVault=vault?(vaultProgress<.20?"takeoff":vaultProgress<.62?"two-step-roof-run":"landing"):"inactive";
   const vaultRoof=vault?Number(vault.roofHeight)||1.585:1.585;
   const vaultTakeoff=.20,vaultSteps=.42;
+  const vaultPlayerZ=vault? (vaultProgress<vaultTakeoff?2+(vault.frontZ+.35-2)*(vaultProgress/vaultTakeoff):vaultProgress<vaultTakeoff+vaultSteps?(vault.frontZ+.35)+(vault.rearZ-.35-(vault.frontZ+.35))*((vaultProgress-vaultTakeoff)/vaultSteps):(vault.rearZ-.35)+(2-(vault.rearZ-.35))*((vaultProgress-vaultTakeoff-vaultSteps)/(1-vaultTakeoff-vaultSteps))):2;
+  if(vault)g.carVault.playerZ=vaultPlayerZ;
   const jumpY=vault?(vaultProgress<vaultTakeoff?Math.sin((vaultProgress/vaultTakeoff)*Math.PI/2)*(vaultRoof+.18):vaultProgress<vaultTakeoff+vaultSteps?vaultRoof:Math.max(0,vaultRoof*(1-(vaultProgress-vaultTakeoff-vaultSteps)/(1-vaultTakeoff-vaultSteps)))):g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;
   if(g.vehicleImpact)playerX=Number.isFinite(Number(g.impactPlayerX))?Number(g.impactPlayerX):laneX[g.lane??1];else playerX=THREE.MathUtils.damp(playerX,laneX[g.lane??1],13,dt);const carryPhaseNow=g.carryState?.phase;const carryVisible=!bossArena&&!g.campaignCelebration&&!!g.carryState;const carryActive=!!(g.carryState&&isCarryEventActive(g.carryState));carryVehicle.visible=carryVisible;if(carryVisible){const carryX=laneX[1];carryVehicle.position.set(carryX,0,Number(g.carryState.vehicleZ)||0);for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=worldTravel/.35;}
    let carrySmashes=0;
@@ -557,7 +562,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    }else{
     jayRig.root.position.x=playerX+(airborneImpact?Math.sin(vehicleElapsed*7)*.48:0);
     jayRig.root.position.y=rigBaseY+(airborneImpact?(Number(g.vehicleImpactStartHeight)||0)+vehicleThrowHeight:(carryActive?carrySurfaceY:g.rampState?rampSurfaceY:jumpY-landingPulse*.045));
-    jayRig.root.position.z=carryPoseActive?carryPlayerZ:vehicleThrowZ;const carryDeckLocalZ=jayRig.root.position.z-carryVehicle.position.z;const onDeck=carryPoseActive&&carryDeckLocalZ>=CARRY_VEHICLE.deckCenterZ-CARRY_VEHICLE.deckLength/2&&carryDeckLocalZ<=CARRY_VEHICLE.deckCenterZ+CARRY_VEHICLE.deckLength/2;const onRamp=carryBoarding&&carryDeckLocalZ>=CARRY_VEHICLE.rampUpperZ&&carryDeckLocalZ<=CARRY_VEHICLE.rampLowerZ;mount.dataset.carryJayWorldZ=jayRig.root.position.z.toFixed(3);mount.dataset.carryJayWorldY=jayRig.root.position.y.toFixed(3);mount.dataset.carryDeckWorldZ=(carryVehicle.position.z+CARRY_VEHICLE.deckCenterZ).toFixed(3);mount.dataset.carryJayDeckLocalZ=carryDeckLocalZ.toFixed(3);mount.dataset.carryJayOnDeck=String(onDeck);mount.dataset.carryJayOnRamp=String(onRamp);
+    jayRig.root.position.z=carryPoseActive?carryPlayerZ:vault?vaultPlayerZ:vehicleThrowZ;const carryDeckLocalZ=jayRig.root.position.z-carryVehicle.position.z;const onDeck=carryPoseActive&&carryDeckLocalZ>=CARRY_VEHICLE.deckCenterZ-CARRY_VEHICLE.deckLength/2&&carryDeckLocalZ<=CARRY_VEHICLE.deckCenterZ+CARRY_VEHICLE.deckLength/2;const onRamp=carryBoarding&&carryDeckLocalZ>=CARRY_VEHICLE.rampUpperZ&&carryDeckLocalZ<=CARRY_VEHICLE.rampLowerZ;mount.dataset.carryJayWorldZ=jayRig.root.position.z.toFixed(3);mount.dataset.carryJayWorldY=jayRig.root.position.y.toFixed(3);mount.dataset.carryDeckWorldZ=(carryVehicle.position.z+CARRY_VEHICLE.deckCenterZ).toFixed(3);mount.dataset.carryJayDeckLocalZ=carryDeckLocalZ.toFixed(3);mount.dataset.carryJayOnDeck=String(onDeck);mount.dataset.carryJayOnRamp=String(onRamp);
     jayRig.root.rotation.y=Math.PI+(airborneImpact?Math.sin(vehicleElapsed*5)*.42:0);
     jayRig.root.rotation.z=airborneImpact?Math.sin(vehicleElapsed*8)*1.15:laneLean+(carryBoarding||carryDismounting?Math.sin(carryT*Math.PI)*.055:0);
     jayRig.root.rotation.x=airborneImpact?vehicleElapsed*7.8:carryBoarding?-.12*Math.sin(carryT*Math.PI):carryDismounting?-.22:0;
@@ -638,9 +643,9 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
 
  return {render,resize,setQuality:applyQuality,requestJump(g){
   if(!g||g.carVault||g.jump||g.slide||g.rampState?.phase==="climbing")return false;
-  const target=traffic.filter(v=>v.visible&&!v.userData.smash&&v.userData.kind==="car"&&Math.abs(v.position.x-laneX[g.lane??1])<1.25&&v.position.z>-8.5&&v.position.z<-1.2).sort((a,b)=>b.position.z-a.position.z)[0];
+  const target=traffic.filter(v=>v.visible&&!v.userData.smash&&v.userData.kind==="car"&&Math.abs(v.position.x-laneX[g.lane??1])<1.25&&v.position.z>-4.5&&v.position.z<-1.2).sort((a,b)=>b.position.z-a.position.z)[0];
   if(!target)return false;
-  g.carVault={elapsed:0,duration:.82,vehicleIndex:target.userData.trafficIndex,roofHeight:Math.max(1.58,Number(target.userData.roofHeight)||1.585)};
+  g.carVault={elapsed:0,duration:.82,vehicleIndex:target.userData.trafficIndex,roofHeight:Math.max(1.58,Number(target.userData.roofHeight)||1.585),frontZ:target.position.z+(target.userData.collisionLength||3.8)/2,rearZ:target.position.z-(target.userData.collisionLength||3.8)/2,playerZ:2};
   g.jump=1;mount.dataset.carVault="active";return true;
  },chooseSafeCarryLane,isCarryDismountClear,get quality(){return quality;},getClipDuration:state=>jayRig.getClipDuration(state),isAnimationFinished:state=>jayRig.isFinished(state),get activeAnimation(){return jayRig.activeState;},get runApproachCompleted(){return jayRig.runApproachCompleted;},probeImpactCamera(g){
   if(!g)return null;
