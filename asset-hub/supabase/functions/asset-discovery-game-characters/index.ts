@@ -150,13 +150,13 @@ async function discoverKayKit(sourceId: string) {
   if (!/CC0|Creative Commons Zero|public domain/i.test(licenseText)) throw new Error("KayKit repository license did not verify as CC0.");
   const prefix = "addons/kaykit_character_pack_adventures/Characters/gltf/";
   const allowed = new Set(["barbarian.glb", "knight.glb", "mage.glb", "rogue.glb", "rogue_hooded.glb"]);
-  const models = tree.tree.filter((item: any) => item.type === "blob" && item.path.startsWith(prefix) && allowed.has(item.path.split("/").pop().toLowerCase()));
+  const models = tree.tree.filter((item: any) => item.type === "blob" && item.path.startsWith(prefix) && allowed.has(String(item.path.split("/").pop() || "").toLowerCase()));
   if (models.length !== 5) throw new Error("KayKit free Adventurers model allowlist changed; expected exactly five files, found " + models.length + ".");
   const samplePrefix = "addons/kaykit_character_pack_adventures/Samples/";
   const samples = tree.tree.filter((item: any) => item.type === "blob" && item.path.startsWith(samplePrefix) && /\.(png|webp|jpg|jpeg)$/i.test(item.path));
-  const sampleByName = new Map(samples.map((item: any) => [item.path.split("/").pop().replace(/\.[^.]+$/, "").toLowerCase(), item]));
+  const sampleByName = new Map(samples.map((item: any) => [String(item.path.split("/").pop() || "").replace(/\.[^.]+$/, "").toLowerCase(), item]));
   const rows = models.map((model: any) => {
-    const filename = model.path.split("/").pop();
+    const filename = String(model.path.split("/").pop() || "");
     const stem = filename.replace(/\.glb$/i, "");
     const previewStem = stem.toLowerCase() === "rogue_hooded" ? "rogue" : stem.toLowerCase();
     const sample: any = sampleByName.get(previewStem);
