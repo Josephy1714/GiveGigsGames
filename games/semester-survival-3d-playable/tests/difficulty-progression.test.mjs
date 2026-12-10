@@ -80,7 +80,7 @@ test("traffic frequency and density increase without spawning vehicles on top of
   assert.equal(master.activeVehicleCount, 8);
   assert.ok(master.spacing < expert.spacing && expert.spacing < advanced.spacing && advanced.spacing < beginner.spacing);
   assert.ok(master.spacing >= 44, "Traffic spacing must retain a safe minimum at the Master cap.");
-s  assert.equal("rampVehicleChance" in getDifficultyProfile(0), false, "Ramp vehicles are no longer part of obstacle spawning.");
+  assert.equal("rampVehicleChance" in getDifficultyProfile(0), false, "Ramp vehicles are no longer part of obstacle spawning.");
   const custom = getDifficultyProfile(1000, { ...DEFAULT_DIFFICULTY_CONFIG, milestones: [{ distance: 0, progress: 0, band: "Start" }, { distance: 1000, progress: 1, band: "Peak" }] });
   assert.equal(getTrafficSpawnLayout(custom).activeVehicleCount, 8, "Traffic density should follow configurable progression milestones.");
 });
