@@ -154,6 +154,16 @@ test("collision protection persists until the grounded player and target no long
   assert.equal(isVehicleVaultClear({ ...common, vehicleVisible: false }), true);
 });
 
+test("a buffered input reserves its exact pooled vehicle generation until interception", () => {
+  const vehicle = { userData: { generation: 7 } };
+  const reservation = { targetVehicle: vehicle, targetGeneration: 7 };
+
+  // The renderer uses this same identity check to defer recycling while input is buffered.
+  assert.equal(isVaultTarget(vehicle, reservation), true);
+  vehicle.userData.generation += 1;
+  assert.equal(isVaultTarget(vehicle, reservation), false);
+});
+
 test("vault protection follows one traffic generation and never shields its recycled replacement", () => {
   const vehicle = { userData: { generation: 4 } };
   const vault = { targetVehicle: vehicle, targetGeneration: 4 };
