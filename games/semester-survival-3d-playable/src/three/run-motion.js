@@ -49,9 +49,38 @@ function copyTrackUntil(track, endTime) {
   }
   const endpoint = sampleTrack(track, endTime);
   times.push(endTime);
-  for (let component = 0; component < size; component += 1) {
-    values.push(endpoint[component]);
+  values.push(...endpoint);
+  return new track.constructor(track.name, times, values, track.getInterpolation());
+}
+
+// Rotate every skeletal channel to the exact pose where the one-time run
+// approach stops. The loop therefore begins and ends on that same pose,
+// rather than snapping the limbs back to the source clip's first frame.
+function rotateTrackAtTime(track, startTime, duration) {
+  const size = track.getValueSize();
+  const times = [0];
+  const values = [...sampleTrack(track, startTime)];
+  const appendKey = (sourceIndex, shiftedTime) => {
+    if (shiftedTime <= 1e-7 || shiftedTime >= duration - 1e-7) return;
+    times.push(shiftedTime);
+    const offset = sourceIndex * size;
+    for (let component = 0; component < size; component += 1) {
+      values.push(track.values[offset + component]);
+    }
+  };
+
+  for (let key = 0; key < track.times.length; key += 1) {
+    const time = track.times[key];
+    if (time > startTime + 1e-7) appendKey(key, time - startTime);
   }
+  const wrappedDuration = duration - startTime;
+  for (let key = 0; key < track.times.length; key += 1) {
+    const time = track.times[key];
+    if (time < startTime - 1e-7) appendKey(key, time + wrappedDuration);
+  }
+
+  times.push(duration);
+  values.push(...sampleTrack(track, startTime));
   return new track.constructor(track.name, times, values, track.getInterpolation());
 }
 
@@ -122,12 +151,14 @@ export function prepareRunClips(clip, THREE, authoredInPlaceClip = null) {
 
   const loopClip = clip.clone();
   loopClip.name = "Run_In_Place";
+  const rootTrackNames = new Set(rootTracks.map(track => track.name));
   loopClip.tracks = loopClip.tracks.map(track => {
-    if (!rootTracks.includes(track) && !rootTracks.some(candidate => candidate.name === track.name)) return track;
-    const size = track.getValueSize();
-    if (size < 3) return track;
+    const rotated = rotateTrackAtTime(track, endpointTime, clip.duration);
+    if (!rootTrackNames.has(track.name)) return rotated;
+    const size = rotated.getValueSize();
+    if (size < 3) return rotated;
     const endpoint = sampleTrack(track, endpointTime);
-    const values = Array.from(track.values);
+    const values = Array.from(rotated.values);
     const keyCount = Math.floor(values.length / size);
     const hips = /(hips|pelvis|waist)/i.test(nodeName(track));
     for (let key = 0; key < keyCount; key += 1) {
@@ -136,7 +167,7 @@ export function prepareRunClips(clip, THREE, authoredInPlaceClip = null) {
       values[offset + 2] = endpoint[2];
       if (!hips) values[offset + 1] = endpoint[1];
     }
-    return new track.constructor(track.name, track.times, values, track.getInterpolation());
+    return new track.constructor(rotated.name, rotated.times, values, rotated.getInterpolation());
   });
   loopClip.resetDuration();
 
