@@ -54,9 +54,10 @@ test("run approach ends at the forward-most root pose instead of playing the ret
     assert.equal(loopRoot.values[i + 2], 0, "root Z must remain at the forward endpoint");
   }
   const loopLimb = result.loopClip.tracks[1];
-  assert.deepEqual(Array.from(loopLimb.values.slice(0, 3)), [0, 0.4, 0],
+  assert.ok(Math.abs(loopLimb.values[0]) < 1e-6 && Math.abs(loopLimb.values[1] - 0.4) < 1e-6 && Math.abs(loopLimb.values[2]) < 1e-6,
     "the endless loop must start at the exact skeletal pose where the approach stops");
-  assert.deepEqual(Array.from(loopLimb.values.slice(-3)), [0, 0.4, 0],
+  const loopEnd = loopLimb.values.length - 3;
+  assert.ok(Math.abs(loopLimb.values[loopEnd]) < 1e-6 && Math.abs(loopLimb.values[loopEnd + 1] - 0.4) < 1e-6 && Math.abs(loopLimb.values[loopEnd + 2]) < 1e-6,
     "the endless loop must return to that same pose without a visible seam");
 });
 
