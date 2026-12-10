@@ -4,6 +4,7 @@ import {
   VEHICLE_VAULT,
   canStartVehicleVault,
   getVehicleVaultPose,
+  getVaultInputStatus,
   getVaultTakeoffGap,
   isVehicleVaultClear,
   isVaultTarget
@@ -41,6 +42,54 @@ test("large or unrelated vehicles are never eligible for a roof vault", () => {
   assert.equal(canStartVehicleVault({ ...valid, kind: "car", laneAligned: false }), false);
   assert.equal(canStartVehicleVault({ ...valid, kind: "car", smashed: true }), false);
   assert.equal(canStartVehicleVault({ ...valid, kind: "car", active: true }), false);
+});
+
+test("early jump input stays buffered until the geometry-based interception window", () => {
+  const playerZ = 2;
+  const vehicleHalfLength = 1.957;
+  const initialGap = 12;
+
+  for (const approachSpeed of [25.3, 50.6, 101.2]) {
+    const timeToRoof = VEHICLE_VAULT.durationSeconds * VEHICLE_VAULT.takeoffFraction;
+    let vehicleZ = playerZ - initialGap - vehicleHalfLength -
+      VEHICLE_VAULT.roofClearance - approachSpeed * timeToRoof;
+    const gapAtInput = getVaultTakeoffGap({
+      vehicleZ,
+      vehicleHalfLength,
+      approachSpeed,
+      playerZ
+    });
+    assert.equal(getVaultInputStatus({ takeoffGap: gapAtInput, approachSpeed }), "buffered");
+
+    vehicleZ += approachSpeed * ((initialGap - 2) / approachSpeed);
+    const gapAtInterception = getVaultTakeoffGap({
+      vehicleZ,
+      vehicleHalfLength,
+      approachSpeed,
+      playerZ
+    });
+    assert.ok(Math.abs(gapAtInterception - 2) < 1e-9);
+    assert.equal(getVaultInputStatus({
+      takeoffGap: gapAtInterception,
+      approachSpeed
+    }), "ready");
+  }
+});
+
+test("late presses and presses without approaching traffic do not arm a vault", () => {
+  assert.equal(getVaultInputStatus({
+    takeoffGap: VEHICLE_VAULT.minimumTakeoffGap - 0.01,
+    approachSpeed: 50.6
+  }), "late");
+  assert.equal(getVaultInputStatus({
+    takeoffGap: 1.5,
+    approachSpeed: 0
+  }), "not-approaching");
+  assert.equal(getVaultInputStatus({
+    takeoffGap: 1.5,
+    approachSpeed: 50.6,
+    laneAligned: false
+  }), "lane-changed");
 });
 
 test("the moving roof trajectory has one roof-step phase and lands beyond the vehicle", () => {
@@ -112,4 +161,9 @@ test("vault protection follows one traffic generation and never shields its recy
   assert.equal(isVaultTarget({ userData: { generation: 4 } }, vault), false);
   vehicle.userData.generation += 1;
   assert.equal(isVaultTarget(vehicle, vault), false);
+  assert.equal(getVaultInputStatus({
+    takeoffGap: 1.5,
+    approachSpeed: 50.6,
+    targetValid: isVaultTarget(vehicle, vault)
+  }), "target-lost");
 });

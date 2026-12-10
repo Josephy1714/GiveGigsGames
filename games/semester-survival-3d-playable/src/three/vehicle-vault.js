@@ -53,6 +53,22 @@ export function isVaultTarget(vehicle, vault) {
   );
 }
 
+export function getVaultInputStatus({
+  takeoffGap,
+  approachSpeed,
+  laneAligned = true,
+  targetValid = true
+}) {
+  if (!targetValid) return "target-lost";
+  if (!laneAligned) return "lane-changed";
+  if (!Number.isFinite(takeoffGap) || !Number.isFinite(approachSpeed) || approachSpeed <= 0) {
+    return "not-approaching";
+  }
+  if (takeoffGap < VEHICLE_VAULT.minimumTakeoffGap) return "late";
+  if (takeoffGap <= VEHICLE_VAULT.maximumTakeoffGap) return "ready";
+  return "buffered";
+}
+
 export function getVehicleVaultPose({
   vehicleZ,
   vehicleHalfLength,

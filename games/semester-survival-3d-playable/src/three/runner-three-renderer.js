@@ -5,7 +5,7 @@ import { resolveQualityProfile } from "./quality-profile.js";
 import { rampVehicleWorldZ, rampSurfaceHeightAtProgress, RAMP_VEHICLE } from "./ramp-vehicle.js";
 import { CARRY_VEHICLE, getCarryPlayerHeight, isCarryEventActive } from "./carry-vehicle.js";
 import { getTrafficSpawnLayout } from "../difficulty/difficulty-progression.js";
-import { VEHICLE_VAULT, canStartVehicleVault, getVehicleVaultPose, getVaultTakeoffGap, isVehicleVaultClear, isVaultTarget } from "./vehicle-vault.js";
+import { VEHICLE_VAULT, getVehicleVaultPose, getVaultInputStatus, getVaultTakeoffGap, isVehicleVaultClear, isVaultTarget } from "./vehicle-vault.js";
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), laneX=[-4.68,0,4.68];
 const mat=(c,r=.82,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 function box(p,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
@@ -433,6 +433,80 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   }
   return false;
  }
+ function startVehicleVault(g,vehicle,halfLength){
+  g.vehicleVaultInput=null;
+  g.carVault={
+   elapsed:0,
+   duration:VEHICLE_VAULT.durationSeconds,
+   targetVehicle:vehicle,
+   targetGeneration:vehicle.userData.generation,
+   vehicleIndex:vehicle.userData.trafficIndex,
+   halfLength,
+   roofHeight:Math.max(1.58,Number(vehicle.userData.roofHeight)||1.585),
+   landingZ:Number(jayRig.root.position.z)||2,
+   playerZ:Number(jayRig.root.position.z)||2,
+   playerHeight:0
+  };
+  g.jump=1;
+  mount.dataset.carVault="active";
+  mount.dataset.carVaultInput="started";
+  mount.dataset.carVaultInputStatus="started";
+  mount.dataset.carVaultInputTarget=String(vehicle.userData.trafficIndex);
+ }
+ function getVaultCandidate(g){
+  const playerZ=Number(jayRig.root.position.z)||2;
+  const candidates=traffic.map(vehicle=>{
+   const halfLength=(vehicle.userData.collisionLength||3.8)/2;
+   const takeoffGap=getVaultTakeoffGap({
+    vehicleZ:vehicle.position.z,
+    vehicleHalfLength:halfLength,
+    approachSpeed:vehicle.userData.approachSpeed,
+    playerZ
+   });
+   const laneAligned=Math.abs(vehicle.position.x-playerX)<=
+    (vehicle.userData.collisionHalfWidth||1.15)+VEHICLE_VAULT.playerHalfWidth;
+   const status=getVaultInputStatus({takeoffGap,approachSpeed:vehicle.userData.approachSpeed,laneAligned});
+   return {vehicle,halfLength,takeoffGap,status};
+  }).filter(({vehicle,status})=>
+   vehicle.visible&&vehicle.userData.kind==="car"&&!vehicle.userData.smash&&
+   (status==="ready"||status==="buffered")
+  );
+  return candidates.sort((a,b)=>a.takeoffGap-b.takeoffGap)[0]||null;
+ }
+ function advanceBufferedVehicleVault(g){
+  const input=g?.vehicleVaultInput;
+  if(!input)return false;
+  const vehicle=input.targetVehicle;
+  if(!isVaultTarget(vehicle,input)||!traffic.includes(vehicle)||!vehicle.visible||vehicle.userData.smash){
+   g.vehicleVaultInput=null;
+   mount.dataset.carVaultInput="missed";
+   mount.dataset.carVaultInputStatus="target-lost";
+   return false;
+  }
+  const halfLength=(vehicle.userData.collisionLength||3.8)/2;
+  const playerZ=Number(jayRig.root.position.z)||2;
+  const takeoffGap=getVaultTakeoffGap({
+   vehicleZ:vehicle.position.z,
+   vehicleHalfLength:halfLength,
+   approachSpeed:vehicle.userData.approachSpeed,
+   playerZ
+  });
+  const laneAligned=Math.abs(vehicle.position.x-playerX)<=
+   (vehicle.userData.collisionHalfWidth||1.15)+VEHICLE_VAULT.playerHalfWidth;
+  const status=getVaultInputStatus({
+   takeoffGap,
+   approachSpeed:vehicle.userData.approachSpeed,
+   laneAligned,
+   targetValid:true
+  });
+  mount.dataset.carVaultInputStatus=status;
+  mount.dataset.carVaultInputTarget=String(vehicle.userData.trafficIndex);
+  mount.dataset.carVaultInputGap=takeoffGap.toFixed(3);
+  mount.dataset.carVaultInputSpeed=String(vehicle.userData.approachSpeed);
+  if(status==="ready")startVehicleVault(g,vehicle,halfLength);
+  else if(status!=="buffered"){g.vehicleVaultInput=null;mount.dataset.carVaultInput="missed";}
+  return status==="ready";
+ }
  function resize(){const w=mount.clientWidth||innerWidth,h=mount.clientHeight||innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}
  const ro=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;if(ro)ro.observe(mount);else addEventListener("resize",resize);
  function render(g){
@@ -476,6 +550,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    v.userData.approachSpeed=dt>0?trafficDelta*2*trafficApproach/dt:0;
    for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;
   });
+  advanceBufferedVehicleVault(g);
   let rampN=0;
   for(const obstacle of g.obs||[]){
    if(!obstacle.ramp||rampN>=rampVehicles.length)continue;
@@ -497,8 +572,10 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   const vaultTarget=vault?.targetVehicle;
   const vaultHalfLength=vaultTarget?(vaultTarget.userData.collisionLength||3.8)/2:vault?.halfLength??1.9;
   const vaultPose=vault?getVehicleVaultPose({vehicleZ:vaultTarget.position.z,vehicleHalfLength:vaultHalfLength,roofHeight:vault.roofHeight,elapsed:vault.elapsed,durationSeconds:vault.duration,landingZ:vault.landingZ}):null;
+  const vaultPlayerZ=vaultPose?.playerZ??2;
   const vaultProgress=vaultPose?.progress??0;
   mount.dataset.carVault=vaultPose?.phase||"inactive";
+  if(!g.vehicleVaultInput&&!vault)mount.dataset.carVaultInput="inactive";
   mount.dataset.carVaultTargetIndex=vault?String(vault.vehicleIndex):"";
   mount.dataset.carVaultElapsed=vault?String(vault.elapsed):"";
   if(vault){vault.playerZ=vaultPose.playerZ;vault.playerHeight=vaultPose.height;}
@@ -654,21 +731,17 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
 
  return {render,resize,setQuality:applyQuality,requestJump(g){
   if(!g||g.carVault||g.jump||g.slide||g.rampState?.phase==="climbing")return false;
-  const target=traffic.map(vehicle=>{
-   const halfLength=(vehicle.userData.collisionLength||3.8)/2;
-   const takeoffGap=getVaultTakeoffGap({vehicleZ:vehicle.position.z,vehicleHalfLength:halfLength,approachSpeed:vehicle.userData.approachSpeed});
-   return {vehicle,halfLength,takeoffGap};
-  }).filter(({vehicle,takeoffGap})=>canStartVehicleVault({
-   active:!!g.carVault,
-   kind:vehicle.userData.kind,
-   visible:vehicle.visible,
-   smashed:vehicle.userData.smash,
-   laneAligned:Math.abs(vehicle.position.x-laneX[g.lane??1])<1.25,
-   takeoffGap
-  })).sort((a,b)=>Math.abs(a.takeoffGap-1.5)-Math.abs(b.takeoffGap-1.5))[0];
+  if(g.vehicleVaultInput)return true;
+  const target=getVaultCandidate(g);
   if(!target)return false;
-  g.carVault={elapsed:0,duration:VEHICLE_VAULT.durationSeconds,targetVehicle:target.vehicle,targetGeneration:target.vehicle.userData.generation,vehicleIndex:target.vehicle.userData.trafficIndex,halfLength:target.halfLength,roofHeight:Math.max(1.58,Number(target.vehicle.userData.roofHeight)||1.585),landingZ:2,playerZ:2,playerHeight:0};
-  g.jump=1;mount.dataset.carVault="active";return true;
+  mount.dataset.carVaultInputTarget=String(target.vehicle.userData.trafficIndex);
+  mount.dataset.carVaultInputStatus=target.status;
+  mount.dataset.carVaultInputGap=target.takeoffGap.toFixed(3);
+  mount.dataset.carVaultInputSpeed=String(target.vehicle.userData.approachSpeed);
+  const input={targetVehicle:target.vehicle,targetGeneration:target.vehicle.userData.generation};
+  if(target.status==="ready")startVehicleVault(g,target.vehicle,target.halfLength);
+  else{g.vehicleVaultInput=input;mount.dataset.carVaultInput="buffered";}
+  return true;
  },isCarVaultClear(g){const vault=g?.carVault;if(!vault)return true;const vehicle=vault.targetVehicle;if(!isVaultTarget(vehicle,vault)||!traffic.includes(vehicle)||!vehicle.visible||vehicle.userData.smash)return true;const halfLength=(vehicle.userData.collisionLength||3.8)/2;const pose=getVehicleVaultPose({vehicleZ:vehicle.position.z,vehicleHalfLength:halfLength,roofHeight:vault.roofHeight,elapsed:vault.elapsed,durationSeconds:vault.duration,landingZ:vault.landingZ});return isVehicleVaultClear({elapsed:vault.elapsed,durationSeconds:vault.duration,pose,vehicleVisible:vehicle.visible,vehicleZ:vehicle.position.z,vehicleHalfLength:halfLength,vehicleX:vehicle.position.x,vehicleHalfWidth:vehicle.userData.collisionHalfWidth||((vehicle.userData.collisionWidth||1.9)/2),playerX,playerZ:pose.playerZ});},chooseSafeCarryLane,isCarryDismountClear,get quality(){return quality;},getClipDuration:state=>jayRig.getClipDuration(state),isAnimationFinished:state=>jayRig.isFinished(state),get activeAnimation(){return jayRig.activeState;},probeImpactCamera(g){
   if(!g)return null;
   const base=cameraBaseX,scale=Number.isFinite(Number(g.impactShakeScale))?Number(g.impactShakeScale):1;
@@ -677,7 +750,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   for(let i=0;i<24;i++){const candidate=g.t+.001+i*.035;const score=Math.abs(Math.sin(candidate*48))+.7*Math.abs(Math.sin(candidate*36));if(score>best){best=score;impactTime=candidate;}}
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
  },resetRun(){
-  lastGameT=0;worldTravel=0;trafficTravel=0;mount.dataset.carVault="inactive";playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
+  lastGameT=0;worldTravel=0;trafficTravel=0;mount.dataset.carVault="inactive";mount.dataset.carVaultInput="inactive";playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
   traffic.forEach((vehicle,index)=>{vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*43);vehicle.userData.previousCollisionZ=vehicle.position.z;vehicle.userData.generation=0;vehicle.userData.trafficLap=null;vehicle.userData.approachSpeed=0;vehicle.userData.smash=null;vehicle.rotation.set(0,0,0);for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
   jayRig.reset();jayRig.root.position.set(0,rigBaseY,2);jayRig.root.rotation.set(0,Math.PI,0);jayRig.root.scale.set(rigBaseScaleX,rigBaseScaleY,rigBaseScaleZ);jayRig.play("run",{fadeSeconds:0});
   crowd.forEach(person=>{person.group.visible=false;person.group.position.y=0;});confetti.forEach(piece=>piece.visible=false);fireworks.forEach(burst=>{burst.material.opacity=0;burst.particles.forEach(dot=>dot.visible=false);});mount.dataset.celebrationSemester="";
