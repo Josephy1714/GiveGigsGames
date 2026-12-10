@@ -665,10 +665,10 @@ const introButton=document.querySelector("#ss-intro-enter");
 const introStatus=document.querySelector("#ss-intro-status");
 if(intro&&introButton&&introStatus){
  let rendererReady=false;
- const enter=()=>{if(!rendererReady)return;intro.classList.add("is-leaving");intro.setAttribute("aria-hidden","true");window.setTimeout(()=>intro.remove(),480);};
+ const enter=()=>{if(introButton.dataset.retry==="true"){location.reload();return;}if(!rendererReady)return;intro.classList.add("is-leaving");intro.setAttribute("aria-hidden","true");window.setTimeout(()=>{intro.remove();document.querySelector("#play")?.focus();},480);};
  introButton.disabled=true;
  introButton.addEventListener("click",enter);
  window.addEventListener("ss-renderer-ready",()=>{rendererReady=true;introStatus.textContent="GAME SYSTEMS READY";introButton.disabled=false;introButton.focus();},{once:true});
- window.addEventListener("ss-renderer-error",()=>{introStatus.textContent="3D INITIALIZATION FAILED · RELOAD TO RETRY";introButton.textContent="3D WORLD UNAVAILABLE";introButton.disabled=true;},{once:true});
+ window.addEventListener("ss-renderer-error",()=>{introStatus.textContent="3D INITIALIZATION FAILED · CHECK CONNECTION OR WEBGL";introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
 }
 })();</script></body></html>
