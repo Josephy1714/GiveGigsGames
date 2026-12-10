@@ -81,7 +81,7 @@ document.addEventListener("DOMContentLoaded",()=>{
     const media=document.querySelectorAll('input[name="media"]');
     category.value="";
     media.forEach(x=>x.checked=x.value==="");
-    if(name==="characters"){const option=[...category.options].find(x=>x.value==="characters");if(option)category.value="characters";else{const search=byId("search");search.value="character";}}
+    if(name==="characters"){const option=[...category.options].find(x=>x.value==="characters");if(option)category.value="characters";else{const search=byId("search");search.value="character";}document.querySelectorAll("input[name=media]").forEach(x=>x.checked=x.value==="3d");}
     if(name==="environments"){const option=[...category.options].find(x=>x.value==="environments");if(option)category.value="environments";}
     if(name==="props"){const option=[...category.options].find(x=>x.value==="props");if(option)category.value="props";}
     byId("search").dispatchEvent(new Event("input",{bubbles:true}));
