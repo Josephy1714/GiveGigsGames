@@ -649,7 +649,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   if(!target)return false;
   g.carVault={elapsed:0,duration:.82,vehicleIndex:target.userData.trafficIndex,roofHeight:Math.max(1.58,Number(target.userData.roofHeight)||1.585),frontZ:target.position.z+(target.userData.collisionLength||3.8)/2,rearZ:target.position.z-(target.userData.collisionLength||3.8)/2,playerZ:2};
   g.jump=1;mount.dataset.carVault="active";return true;
- },chooseSafeCarryLane,isCarryDismountClear,get quality(){return quality;},getClipDuration:state=>jayRig.getClipDuration(state),isAnimationFinished:state=>jayRig.isFinished(state),get activeAnimation(){return jayRig.activeState;},get runApproachCompleted(){return jayRig.runApproachCompleted;},probeImpactCamera(g){
+ },isCarVaultClear(g){const vault=g?.carVault;if(!vault)return true;const vehicle=traffic[vault.vehicleIndex];if(!vehicle||!vehicle.visible)return true;const halfLength=(vehicle.userData.collisionLength||3.8)/2;const playerZ=Number(vault.playerZ)||2;return vehicle.position.z+halfLength<playerZ-.82;},chooseSafeCarryLane,isCarryDismountClear,get quality(){return quality;},getClipDuration:state=>jayRig.getClipDuration(state),isAnimationFinished:state=>jayRig.isFinished(state),get activeAnimation(){return jayRig.activeState;},get runApproachCompleted(){return jayRig.runApproachCompleted;},probeImpactCamera(g){
   if(!g)return null;
   const base=cameraBaseX,scale=Number.isFinite(Number(g.impactShakeScale))?Number(g.impactShakeScale):1;
   const sample=(hitTimer,time)=>{const impact=clamp(hitTimer/.62,0,1)*scale;const shakeX=Math.sin(time*48)*impact*.035,shakeY=Math.sin(time*36)*impact*.025;return {base,world:base+shakeX,shakeX,shakeY};};
