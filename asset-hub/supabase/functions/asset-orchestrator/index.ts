@@ -52,6 +52,9 @@ const discoveryFunctions: Record<string, string> = {
   "ambientcg": "asset-discovery-ambientcg",
   "quaternius-verified-packs": "asset-discovery-quaternius",
   "open-assets-archive": "asset-discovery-open-assets",
+  "gobkit-cc0-characters": "asset-discovery-game-characters",
+  "kaykit-adventurers": "asset-discovery-game-characters",
+  "vuena-free-characters": "asset-discovery-game-characters",
 };
 const CATEGORY_RULES: Array<[string, RegExp]> = [
   ["characters", /character|human|realistic|npc|player|avatar|person|people|humanlike/i],
@@ -401,7 +404,7 @@ async function runTask(task: any, discoverySecret: string) {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-discovery-secret": discoverySecret },
-      body: JSON.stringify({ trigger: "scheduled" }),
+      body: JSON.stringify({ trigger: "scheduled", sourceSlug: slug }),
       signal: AbortSignal.timeout(95000)
     });
     const body = await response.json().catch(() => ({ error: "Provider returned invalid JSON" }));
