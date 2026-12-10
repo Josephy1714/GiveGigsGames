@@ -1,0 +1,59 @@
+{
+  "id": "polyhaven-kiara-1-dawn",
+  "name": "Kiara 1 Dawn",
+  "description": "Free 16K unclipped HDRI of a rocky mountain valley at dawn, soft pastel sunrise glow, partly cloudy sky, medium-contrast natural light with cool violet tones.",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "mountain",
+    "valley",
+    "rock",
+    "backplates"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/kiara_1_dawn",
+    "author": "Greg Zaal",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-kiara-1-dawn",
+    "totalSizeBytes": 1475077
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-kiara-1-dawn/kiara_1_dawn_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1475077,
+      "sha256": "ee70fb8c8fb3e34566802191d83b299e179ecc392b97639e6c750f66e161c8e2"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "kiara_1_dawn",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-kiara-1-dawn.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

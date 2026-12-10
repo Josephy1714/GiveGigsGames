@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "1.0.0",
+  "id": "kaykit-adventurers-barbarian",
+  "name": "Barbarian",
+  "source": {
+    "name": "KayKit",
+    "publisher": "KayKit / Kay Lousberg",
+    "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "repository": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+    "branch": "main",
+    "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+    "licenseFile": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/main/LICENSE.txt",
+    "licenseBlobSha": "877e44735b5869c10e17a59e3b757905aa390626"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "evidenceUrl": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/main/LICENSE.txt",
+    "redistributionVerified": true,
+    "attributionRequired": false
+  },
+  "files": [
+    {
+      "path": "assets/3d/characters/kaykit-adventurers-barbarian/model.glb",
+      "format": "glb",
+      "sizeBytes": 1834608,
+      "sha256": "430d0cca1599db0e01a2331bfa69f4f96e8e710fc2c2a4b36912c43063194dc2"
+    }
+  ],
+  "preview": {
+    "path": "previews/kaykit-adventurers-barbarian.webp",
+    "format": "webp",
+    "sizeBytes": 29378,
+    "sha256": "d8037ea97369554204771fb29b98d549b120181f9d5dbdf70c0020a70bc68a79"
+  },
+  "technical": {
+    "primaryFormat": "glb",
+    "animationCount": 76,
+    "textureResolution": 1024,
+    "optimisation": "copy, 1024/512 texture resize + WebP, geometry quantization, Meshopt high, then Draco fallback; rig/animation structure checked at every stage",
+    "validation": "gltf-transform validate passed; protected rig/animation structure unchanged"
+  },
+  "publishedAt": "2026-12-06T19:53:06.961372+00:00"
+}

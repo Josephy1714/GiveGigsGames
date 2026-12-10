@@ -1,0 +1,490 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-09",
+  "purpose": "Production game-asset source registry for AI coding agents. status=external means files are not hosted in this repository. Every imported item must retain its exact source licence and pass format/engine validation.",
+  "assetTypes": [
+    {
+      "id": "characters-realistic",
+      "label": "Realistic human characters",
+      "targets": [
+        "player characters",
+        "NPCs",
+        "crowds",
+        "cinematics"
+      ],
+      "sources": [
+        {
+          "name": "Microsoft Rocketbox Avatar Library",
+          "url": "https://github.com/microsoft/Microsoft-Rocketbox",
+          "status": "external-source",
+          "license": "MIT",
+          "commercialUse": true,
+          "formats": [
+            "FBX"
+          ],
+          "rigged": true,
+          "animationSource": "Same upstream repository includes 417 animation clips (README release note) in Assets/Animations; choose compatible clips and retarget/test per skeleton.",
+          "features": [
+            "115 high-definition rigged avatars",
+            "multiple LODs",
+            "facial blendshape variants"
+          ],
+          "notes": "Archived upstream repository; preserve LICENSE.md notice. Not all animations are combat/action clips."
+        },
+        {
+          "name": "Adobe Mixamo",
+          "url": "https://www.mixamo.com/",
+          "status": "user-download-source",
+          "license": "Adobe Mixamo terms",
+          "commercialUse": true,
+          "formats": [
+            "FBX"
+          ],
+          "rigging": "Upload a custom humanoid mesh for automatic rigging; or choose a ready-rigged character.",
+          "animationSource": "Thousands of motion-captured full-body animations; download selected clips for target character.",
+          "features": [
+            "auto-rig",
+            "animation retarget to selected Mixamo character",
+            "downloadable clips"
+          ],
+          "notes": "User must sign in and download through Mixamo. Do not mirror standalone Mixamo source files. Confirm Adobe terms for exact workflow."
+        }
+      ]
+    },
+    {
+      "id": "characters-stylized",
+      "label": "Stylized and cartoon characters",
+      "targets": [
+        "cartoon games",
+        "stylized NPCs",
+        "fantasy heroes"
+      ],
+      "sources": [
+        {
+          "name": "KayKit Adventurers",
+          "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+          "status": "hosted-subset",
+          "license": "CC0 1.0",
+          "commercialUse": true,
+          "formats": [
+            "GLB"
+          ],
+          "rigged": true,
+          "notes": "Four GLBs already committed under asset-hub/assets/3d/characters/."
+        },
+        {
+          "name": "Quaternius RPG Character Pack",
+          "url": "https://quaternius.com/packs/rpgcharacters.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "Blend",
+            "glTF"
+          ],
+          "rigged": true,
+          "animated": true,
+          "notes": "Six textured, rigged and animated fantasy characters."
+        },
+        {
+          "name": "Quaternius Animated Man Pack",
+          "url": "https://quaternius.com/packs/animatedman.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "Blend"
+          ],
+          "rigged": true,
+          "animated": true,
+          "notes": "Two animated male character models."
+        },
+        {
+          "name": "Quaternius Universal Base Characters",
+          "url": "https://quaternius.com/packs/universalbasecharacters.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "glTF"
+          ],
+          "rigged": true,
+          "retargetable": true,
+          "features": [
+            "six humanoid bases",
+            "male/female",
+            "teen/regular/superhero proportions",
+            "20 mix-and-match hairstyles",
+            "about 13k triangles average"
+          ],
+          "notes": "Designed to work with Quaternius Universal Animation Library."
+        }
+      ]
+    },
+    {
+      "id": "animations-humanoid",
+      "label": "Humanoid animation libraries",
+      "targets": [
+        "idle",
+        "walk",
+        "run",
+        "sprint",
+        "jump",
+        "crouch",
+        "combat",
+        "death",
+        "emotes",
+        "interactions"
+      ],
+      "sources": [
+        {
+          "name": "Quaternius Universal Animation Library",
+          "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "GLB",
+            "Blend"
+          ],
+          "retargetable": true,
+          "clipCount": "120+",
+          "coverage": [
+            "8-direction locomotion",
+            "jog",
+            "sprint",
+            "push",
+            "crawl",
+            "swim",
+            "sit",
+            "death",
+            "combat",
+            "gun",
+            "emotes"
+          ],
+          "notes": "Universal humanoid rig; retarget and test against each target skeleton. Pack page says tested exports for Godot, Unity and Unreal."
+        },
+        {
+          "name": "Microsoft Rocketbox Animations",
+          "url": "https://github.com/microsoft/Microsoft-Rocketbox/tree/master/Assets/Animations",
+          "status": "external-source",
+          "license": "MIT",
+          "commercialUse": true,
+          "formats": [
+            "FBX"
+          ],
+          "clipCount": 417,
+          "coverage": [
+            "walk",
+            "run",
+            "idle",
+            "turn",
+            "sit",
+            "gesture",
+            "phone",
+            "door interaction",
+            "work"
+          ],
+          "notes": "Same MIT notice as Rocketbox. Clip names and skeleton compatibility must be checked; not a substitute for a full combat animation set."
+        },
+        {
+          "name": "Adobe Mixamo",
+          "url": "https://www.mixamo.com/",
+          "status": "user-download-source",
+          "license": "Adobe Mixamo terms",
+          "commercialUse": true,
+          "formats": [
+            "FBX"
+          ],
+          "retargetable": true,
+          "coverage": [
+            "locomotion",
+            "jump",
+            "combat",
+            "dance",
+            "emotes",
+            "interactions"
+          ],
+          "notes": "Download clips for the target character. User-driven export; do not rehost standalone Mixamo assets."
+        },
+        {
+          "name": "Quaternius Universal Animation Library 2",
+          "url": "https://quaternius.com/packs/universalanimationlibrary2.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "GLB",
+            "Blend"
+          ],
+          "retargetable": true,
+          "clipCount": "130+",
+          "coverage": [
+            "melee combos",
+            "armed combos",
+            "parkour",
+            "farming",
+            "fishing",
+            "zombie locomotion"
+          ],
+          "notes": "Complements UAL1; includes multi-hit combos and recoveries. Designed for Unity, Godot and Unreal humanoid retargeting."
+        }
+      ]
+    },
+    {
+      "id": "environments-city",
+      "label": "Cities and urban environments",
+      "targets": [
+        "downtown",
+        "commercial districts",
+        "suburbs",
+        "city blocks",
+        "buildings",
+        "street props"
+      ],
+      "sources": [
+        {
+          "name": "Quaternius Downtown City MegaKit",
+          "url": "https://quaternius.com/packs/downtowncitymegakit.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "Blend",
+            "glTF"
+          ],
+          "modelCount": "300+",
+          "modular": true,
+          "notes": "Modular Boston/NYC-style city blocks, streets and buildings. Free tier is a subset; source tier adds engine projects."
+        },
+        {
+          "name": "Kenney City Kit (Commercial)",
+          "url": "https://kenney.nl/assets/city-kit-commercial",
+          "status": "external-source",
+          "license": "CC0",
+          "commercialUse": true,
+          "formats": [
+            "3D models"
+          ],
+          "modelCount": 50,
+          "notes": "Commercial buildings and skyscrapers."
+        },
+        {
+          "name": "Kenney City Kit (Suburban)",
+          "url": "https://kenney-assets.itch.io/city-kit-suburban",
+          "status": "external-source",
+          "license": "CC0 1.0",
+          "commercialUse": true,
+          "formats": [
+            "OBJ",
+            "FBX",
+            "DAE",
+            "STL",
+            "glTF"
+          ],
+          "modelCount": "35+",
+          "notes": "Suburban buildings, fences, trees and driveways."
+        }
+      ]
+    },
+    {
+      "id": "roads-highways",
+      "label": "Roads and highways",
+      "targets": [
+        "highway lanes",
+        "barriers",
+        "interchanges",
+        "street networks",
+        "traffic props"
+      ],
+      "sources": [
+        {
+          "name": "Kenney City Kit (Roads)",
+          "url": "https://kenney-assets.itch.io/city-kit-roads",
+          "status": "external-source",
+          "license": "CC0 1.0",
+          "commercialUse": true,
+          "formats": [
+            "OBJ",
+            "FBX",
+            "DAE",
+            "STL",
+            "glTF"
+          ],
+          "modelCount": "65+",
+          "features": [
+            "highways",
+            "separate barriers",
+            "lightposts",
+            "construction fences"
+          ],
+          "notes": "Official pack description explicitly includes highways."
+        },
+        {
+          "name": "Quaternius Modular Streets Pack",
+          "url": "https://quaternius.com/packs/modularstreets.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "Blend"
+          ],
+          "modelCount": 25,
+          "modular": true,
+          "notes": "Modular road pieces for combining into city streets."
+        }
+      ]
+    },
+    {
+      "id": "vehicles-cars",
+      "label": "Cars and vehicles",
+      "targets": [
+        "traffic cars",
+        "player vehicles",
+        "sports cars",
+        "utility vehicles",
+        "vehicle props"
+      ],
+      "sources": [
+        {
+          "name": "Kenney Car Kit",
+          "url": "https://kenney.nl/assets/car-kit",
+          "status": "external-source",
+          "license": "CC0",
+          "commercialUse": true,
+          "formats": [
+            "3D models"
+          ],
+          "modelCount": 45,
+          "notes": "Stylized game vehicles; verify per-model geometry and whether wheels are separate before promising drivable rigs."
+        },
+        {
+          "name": "Kenney Toy Car Kit",
+          "url": "https://kenney.nl/assets/toy-car-kit",
+          "status": "external-source",
+          "license": "CC0",
+          "commercialUse": true,
+          "formats": [
+            "3D models"
+          ],
+          "modelCount": 100,
+          "notes": "Toy-scale vehicles and variations."
+        },
+        {
+          "name": "Kenney Racing Kit",
+          "url": "https://kenney.nl/assets/racing-kit",
+          "status": "external-source",
+          "license": "CC0",
+          "commercialUse": true,
+          "formats": [
+            "3D models"
+          ],
+          "modelCount": 110,
+          "notes": "Racing and track assets."
+        },
+        {
+          "name": "Quaternius Zombie Apocalypse Kit vehicles",
+          "url": "https://quaternius.com/packs/zombieapocalypsekit.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "glTF",
+            "Blend"
+          ],
+          "features": [
+            "environment vehicle models"
+          ],
+          "notes": "Vehicle models are included, but check whether individual models have wheels/pivots and physics-ready structure before treating them as drivable."
+        }
+      ]
+    },
+    {
+      "id": "creatures-zombies",
+      "label": "Zombies, monsters and creatures",
+      "targets": [
+        "zombie enemies",
+        "bosses",
+        "fantasy monsters",
+        "sci-fi enemies"
+      ],
+      "sources": [
+        {
+          "name": "Quaternius Bestiary - Dungeon Monsters Kit",
+          "url": "https://quaternius.com/",
+          "status": "external-source-discovery",
+          "license": "Check the exact pack page (CC0 or QAL)",
+          "commercialUse": true,
+          "notes": "Quaternius current catalogue marks Bestiary/Dungeon Monsters as rigged and retargetable. Open the exact pack page and verify the licence before importing."
+        },
+        {
+          "name": "Quaternius Sci-Fi Essentials Kit",
+          "url": "https://quaternius.com/",
+          "status": "external-source-discovery",
+          "license": "Check the exact pack page (CC0 or QAL)",
+          "commercialUse": true,
+          "notes": "Catalogue includes sci-fi enemies and robots; inspect exact pack and animation availability."
+        },
+        {
+          "name": "Quaternius Zombie Apocalypse Kit",
+          "url": "https://quaternius.com/packs/zombieapocalypsekit.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "glTF",
+            "Blend"
+          ],
+          "features": [
+            "4 playable characters",
+            "20 animations each",
+            "4 enemies",
+            "2 dogs",
+            "environment and vehicle models"
+          ],
+          "notes": "Pack page describes all assets and animations; check exact download contents and retarget/test before integration."
+        },
+        {
+          "name": "Quaternius Animated Zombie Pack",
+          "url": "https://quaternius.com/packs/animatedzombie.html",
+          "status": "external-source",
+          "license": "CC0 (this pack page)",
+          "commercialUse": true,
+          "formats": [
+            "FBX",
+            "OBJ",
+            "Blend"
+          ],
+          "rigged": true,
+          "animated": true,
+          "notes": "Atlas-textured zombie with multiple animations."
+        }
+      ]
+    }
+  ],
+  "agentRules": [
+    "Search by visual style and asset role, not only generic word matches.",
+    "Separate ready-to-use animated characters from static meshes and rigged-but-unanimated meshes.",
+    "Never label a rigged mesh as animated unless animation clips are present and verified.",
+    "Build an animation map per character: idle, walk, run, sprint, jump, crouch, turn, interact, attack, hit-react, death, and optional emotes.",
+    "Retarget only after matching humanoid bone hierarchy, bind pose, scale, forward axis and root-motion convention; then preview each clip on the actual target mesh.",
+    "Create a game-ready controller/state machine that binds movement/combat/interactions to animation actions; do not merely dump clips into the project.",
+    "For vehicles, distinguish static prop models from drivable vehicles. A drivable vehicle needs separate wheels/pivots, wheelbase/axle metadata, collider setup, steering, suspension and physics integration.",
+    "For city/highway kits, preserve modular dimensions, snap/grid metadata, collision meshes, LODs and texture atlases; provide scene prefabs or instancing for performance.",
+    "Never claim an external source is hosted in GiveGigs. Record the exact item licence, source URL, file hash and import validation."
+  ]
+}

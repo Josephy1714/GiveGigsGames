@@ -1,0 +1,131 @@
+{
+  "id": "kenney-1-bit-pack",
+  "name": "Kenney \u2014 1-Bit Pack (curated 2D subset)",
+  "description": "A high-contrast 1-bit pixel-art starter pack with fantasy, interior, platformer and urban sample scenes plus colored and monochrome tilesheets.",
+  "mediaType": "2d",
+  "category": "environments",
+  "tags": [
+    "pixel-art",
+    "1-bit",
+    "roguelike",
+    "rpg",
+    "platformer",
+    "tiles",
+    "tilemap",
+    "monochrome",
+    "fantasy",
+    "urban"
+  ],
+  "formats": [
+    "png",
+    "txt"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Kenney",
+    "url": "https://kenney.nl/assets/1-bit-pack",
+    "author": "Kenney",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Source archive size: 657579 bytes. Included licence/readme files: License.txt Publisher rights source: Kenney's official 1-Bit Pack page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/2d/environments/kenney-1-bit-pack",
+    "totalSizeBytes": 594619
+  },
+  "files": [
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Preview.png",
+      "format": "png",
+      "sizeBytes": 99808,
+      "sha256": "54fb9d7ccc07e0451f5734c9df1fe052a6ab0272bad2ba33ff3c350866b2b9cd"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Sample_fantasy.png",
+      "format": "png",
+      "sizeBytes": 129343,
+      "sha256": "974528ba1ff2b939f94943f1e06fbce5d3d0aeb39ffac944264c85344f41ac70"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Sample_interior.png",
+      "format": "png",
+      "sizeBytes": 58609,
+      "sha256": "e057e68d2c411b89fcb36287e0c9a0cd4843869b0ab79a1c2dcbe2f62aa073ee"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Sample_platformer.png",
+      "format": "png",
+      "sizeBytes": 15489,
+      "sha256": "671ab1ddf98f783f8dc3252ff3ebf6a82d21c288608d69dcb11828832b636128"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Sample_urban.png",
+      "format": "png",
+      "sizeBytes": 145462,
+      "sha256": "bd6aa308061a4ca304399796aaea2022d12a60418984884d56a4121cac6cba4c"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Tilemap/tileset_legacy.png",
+      "format": "png",
+      "sizeBytes": 26124,
+      "sha256": "d55ccfd9b71be7e80dd4b392fe8079bfe622e674303748e9c0065b2fe1278e63"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored-transparent.png",
+      "format": "png",
+      "sizeBytes": 25199,
+      "sha256": "532cf2ec79419cfabc6a757611737bcba43e24aed61d810aa6dda7ce69307b9b"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored-transparent_packed.png",
+      "format": "png",
+      "sizeBytes": 23516,
+      "sha256": "801243b8b35bcfde727bd52447bcae5c2abf36b0ae2f3ac7ee54f91791575e74"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored.png",
+      "format": "png",
+      "sizeBytes": 27443,
+      "sha256": "06f133b865280f0aaa942f963025a85a388c5278ee6be924f2259541cf6abfe7"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/colored_packed.png",
+      "format": "png",
+      "sizeBytes": 23606,
+      "sha256": "a170748de557329ed875a88490461e216c12b32e1dc34d41d16ad4803d9c5956"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/Tilesheet/monochrome-transparent.png",
+      "format": "png",
+      "sizeBytes": 19451,
+      "sha256": "888b96cef0777ce03e9a9f3eb2c7afc02b2eed9c8f4e9e36e9871f8b624d2d00"
+    },
+    {
+      "path": "assets/2d/environments/kenney-1-bit-pack/License.txt",
+      "format": "txt",
+      "sizeBytes": 569,
+      "sha256": "d861f208cd550a54e6e59be553ef6ac93a84f4a2966d0371d21331b70e54f33d"
+    }
+  ],
+  "technical": {
+    "fileCount": 12,
+    "sourceArchiveSha256": "129a0e74e1dc9091a769d5118be5c88780484c7a3771ee33ac9ef0df02583a9a",
+    "downloadMirror": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/1-bit-pack.zip"
+  },
+  "dependencies": [],
+  "preview": "assets/2d/environments/kenney-1-bit-pack/Preview.png",
+  "changes": [
+    "Filtered supported files",
+    "Excluded files above the 2 MB per-file limit",
+    "Recorded SHA-256 checksums"
+  ]
+}

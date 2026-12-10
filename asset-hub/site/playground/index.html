@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#111827"><title>GiveGigs Playground — Asset Store Test</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a2d;--line:#26334d;--muted:#91a0ba;--blue:#58a6ff;--cyan:#57e3d1;--gold:#ffc76a}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font:14px/1.4 Inter,system-ui,Arial;color:#edf4ff}button,select{font:inherit}button{border:1px solid #334563;background:#1a2943;color:#edf4ff;border-radius:10px;padding:9px 11px;cursor:pointer}button:active{transform:scale(.98)}button.active{background:#164c77;border-color:var(--blue)}button:disabled{opacity:.45;cursor:wait}
+#app{height:100dvh;display:grid;grid-template-rows:58px 1fr;grid-template-columns:250px 1fr 255px;grid-template-areas:"top top top" "left game right"}
+header{grid-area:top;display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid var(--line);background:#0e1628;z-index:5}
+.brand{font-weight:850;letter-spacing:.06em}.brand span{color:var(--cyan)}.sub{color:var(--muted);font-size:11px;margin-left:10px;font-weight:500;letter-spacing:0}
+.pill{font-size:11px;color:#c7d6ee;border:1px solid #31415d;border-radius:30px;padding:5px 9px}
+aside{background:var(--panel);overflow:auto;padding:15px 13px;border-color:var(--line);z-index:3}#left{grid-area:left;border-right:1px solid var(--line)}#right{grid-area:right;border-left:1px solid var(--line)}
+h3{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:#9eb0cc;margin:4px 0 10px}
+.group{margin-bottom:19px}.asset-btn{display:flex;align-items:center;gap:9px;width:100%;text-align:left;margin:6px 0;background:#17233a}.asset-btn small{display:block;color:#9eacc3;font-size:10px}.asset-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:8px;background:#253955;font-size:18px;flex:none}
+#game{grid-area:game;position:relative;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 35%,#1e3851,#0b1425 72%)}canvas{display:block;width:100%;height:100%;touch-action:none}
+#overlay{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:15px}
+.hudtop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.hudcard{background:#0b1425cc;border:1px solid #ffffff20;border-radius:12px;padding:9px 12px;backdrop-filter:blur(10px)}.hudcard strong{display:block;font-size:14px}.hudcard small{color:#a9b8d0;font-size:10px}
+#toast{position:absolute;top:65px;left:50%;transform:translateX(-50%);background:#122a3c;border:1px solid #3d7793;border-radius:20px;padding:8px 13px;font-size:12px;opacity:0;transition:.2s;white-space:nowrap}
+#toast.show{opacity:1}.hint{align-self:center;background:#0b1425b8;border:1px solid #ffffff1c;border-radius:20px;padding:7px 12px;color:#c0cce0;font-size:11px}
+.metric{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #26334d;color:#a9b8d0;font-size:12px}.metric b{color:#edf4ff;font-weight:650;text-align:right}
+.status{font-size:11px;color:#9eacc3;line-height:1.55;overflow-wrap:anywhere}.ok{color:#6de0b4}.bad{color:#ff8e8e}.warn{color:#ffd17a}
+#mobile{display:none;position:absolute;bottom:18px;left:15px;right:15px;justify-content:space-between;align-items:end;pointer-events:none}
+#stick{width:112px;height:112px;border:1px solid #ffffff55;background:#13243b99;border-radius:50%;pointer-events:auto;position:relative;touch-action:none}
+#nub{position:absolute;width:42px;height:42px;border-radius:50%;background:#64b6e8cc;left:34px;top:34px}
+.mobile-actions{display:flex;gap:10px;pointer-events:auto}.mobile-actions button{width:62px;height:62px;border-radius:50%;background:#164c77dd;border-color:#79c6ef;font-weight:800}
+select{background:#17233a;color:#edf4ff;border:1px solid #334563;border-radius:9px;padding:8px;width:100%}
+.note{font-size:10px;color:#8393ae;line-height:1.5}.small-btn{font-size:11px;padding:7px 9px}
+@media(max-width:900px){#app{grid-template-columns:205px 1fr;grid-template-rows:54px 1fr 145px;grid-template-areas:"top top" "game game" "left right"}aside{padding:10px}#left,#right{border:0;border-top:1px solid var(--line)}#left{display:flex;gap:16px;overflow-x:auto}#left .group{min-width:190px;margin:0}#right{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}#right .group{margin:0}#mobile{display:flex}.hint{display:none}.sub{display:none}}
+@media(max-width:520px){#app{grid-template-rows:50px 1fr 136px}header{padding:0 10px}.brand{font-size:12px}.pill{font-size:9px;padding:4px 7px}#left{gap:8px}#left .group{min-width:175px}#right{grid-template-columns:1fr 1fr}.metric{font-size:10px;padding:5px 0}.status{font-size:10px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="app">
+<header><div><span class="brand">GIVEGIGS <span>PLAYGROUND</span></span><span class="sub">ASSET STORE GAMEPLAY TEST</span></div><div style="display:flex;gap:8px;align-items:center"><span class="pill" id="catalog-state">Connecting to catalogue…</span><span class="pill">3D · MOBILE READY</span></div></header>
+<aside id="left">
+ <section class="group"><h3>Playable avatars</h3><div id="characters"><div class="status">Loading character assets…</div></div></section>
+ <section class="group"><h3>Spawn from store</h3><div id="props"><div class="status">Finding 3D props…</div></div><button id="clear-props" class="small-btn" style="width:100%;margin-top:7px">Clear spawned props</button></section>
+</aside>
+<main id="game"><div id="stage"></div><div id="overlay"><div class="hudtop"><div class="hudcard"><small>PLAYGROUND MODE</small><strong id="avatar-name">Loading avatar</strong></div><div class="hudcard"><small>WORLD ASSETS</small><strong id="loaded-count">0 loaded</strong></div></div><div class="hint">WASD move · SPACE jump · SHIFT sprint · C crouch · E interact · F attack</div></div><div id="toast"></div><div id="mobile"><div id="stick"><div id="nub"></div></div><div class="mobile-actions"><button id="jump">JUMP</button><button id="sprint">RUN</button></div></div></main>
+<aside id="right">
+ <section class="group"><h3>World controls</h3><button id="reset" style="width:100%">↺ Reset playground</button><div style="height:8px"></div><label class="note" for="sky">Lighting asset (HDRI)</label><select id="sky"><option value="">Default studio lighting</option></select></section>
+ <section class="group"><h3>Asset diagnostics</h3><div class="metric"><span>Catalogue</span><b id="m-catalog">—</b></div><div class="metric"><span>3D characters</span><b id="m-characters">—</b></div><div class="metric"><span>3D props</span><b id="m-props">—</b></div><div class="metric"><span>Loaded models</span><b id="m-loaded">0</b></div><div class="metric"><span>FPS</span><b id="fps">—</b></div></section>
+ <section class="group"><h3>Animation studio</h3><div class="metric"><span>Embedded clips</span><b id="clip-count">0</b></div><label class="note" for="clip-select">Choose animation</label><select id="clip-select" disabled><option value="">Select a character first</option></select><div style="display:flex;gap:6px;margin-top:8px"><button id="clip-play" class="small-btn" style="flex:1" disabled>▶ Play</button><button id="clip-stop" class="small-btn" style="flex:1" disabled>Ⅱ Pause</button></div><label class="note" for="clip-speed" style="display:block;margin-top:8px">Playback speed</label><select id="clip-speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1× Normal</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select><div class="note" id="clip-info" style="margin-top:7px">Animation clips are read from the loaded GLB file.</div><div style="height:10px"></div><label class="note" for="retarget-file">Retarget an external humanoid FBX animation</label><input id="retarget-file" type="file" accept=".fbx" style="display:none"><button id="retarget-upload" class="small-btn" style="width:100%;margin-top:6px">＋ Import FBX animation</button><div class="note" id="retarget-info" style="margin-top:7px">Select a rigged FBX animation. The source skeleton is checked before retargeting.</div></section>
+ <section class="group"><h3>Live status</h3><div id="log" class="status">Starting renderer…</div></section>
+ <section class="group"><h3>Controls</h3><div class="note">Desktop: WASD / arrows, Space jump, Shift sprint, C crouch, E interact, F attack. Drag to orbit. Mobile: use the joystick and action buttons. Tap an avatar to play as it.</div></section>
+</aside>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/meshopt_decoder.module.js';
+import {RGBELoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/RGBELoader.js';
+import * as SkeletonUtils from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';\nimport {AnimationStateController} from './animation-controller.js';
+import {FBXLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/FBXLoader.js';
+import {retargetAnimationClip, buildRetargetMap} from './retargeting.js';
+
+const ASSET_REV='78a50160b3c509b9e9c1d7e9b898bbf04794ee6c';
+const RAW='https://raw.githubusercontent.com/Josephy1714/GiveGigsGames/'+ASSET_REV+'/asset-hub/';
+const CATALOG=RAW+'catalog/assets.json';
+const $=id=>document.getElementById(id);
+const log=(msg,kind='')=>{$('log').innerHTML='<span class="'+kind+'">'+msg+'</span>'};
+window.addEventListener('error',e=>{log('Browser error: '+(e.message||'unknown error'),'bad');$('catalog-state').textContent='Runtime error'});
+window.addEventListener('unhandledrejection',e=>{log('Asset/runtime error: '+(e.reason?.message||String(e.reason)),'bad')});
+const toast=msg=>{$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('show'),2100)};
+let scene,camera,renderer,clock,loader,player,playerMixer,playerActions={},activeAction=null,playerState='idle',playerController=null,retargetMixer=null;
+let catalog=[],characters=[],props=[],hdris=[],loadedModels=0,spawned=[],keys={},yaw=0.25,pitch=0.34,drag=null;
+let velocityY=0,onGround=true,moveInput={x:0,y:0},sprinting=false,lastFrame=0,frames=0,fpsTime=0;
+const modelCache=new Map(), mixers=[];
+const playerSpeed=5.2;
+function init3D(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x91b7c8);scene.fog=new THREE.Fog(0x91b7c8,42,105);
+ camera=new THREE.PerspectiveCamera(58,1,0.1,220);
+ renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
+ renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.6));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+ $('stage').appendChild(renderer.domElement);
+ clock=new THREE.Clock();loader=new GLTFLoader();loader.setCrossOrigin('anonymous');loader.setMeshoptDecoder(MeshoptDecoder);
+ scene.add(new THREE.HemisphereLight(0xe3f4ff,0x566070,2.0));
+ const sun=new THREE.DirectionalLight(0xffedcf,3.0);sun.position.set(-12,24,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;scene.add(sun);
+ buildWorld();resize();window.addEventListener('resize',resize);renderer.domElement.addEventListener('pointerdown',pointerDown);window.addEventListener('pointermove',pointerMove);window.addEventListener('pointerup',()=>drag=null);
+ requestAnimationFrame(animate);
+}
+function mat(color,roughness=.82){return new THREE.MeshStandardMaterial({color,roughness})}
+function box(w,h,d,x,y,z,color,cast=true){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;scene.add(m);return m}
+function buildWorld(){
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(150,150),mat(0x526b62));floor.rotation.x=-Math.PI/2;floor.position.y=-.18;floor.receiveShadow=true;scene.add(floor);
+ const plaza=new THREE.Mesh(new THREE.CylinderGeometry(15,15,.3,64),mat(0x9aa8a7));plaza.position.y=-.02;plaza.receiveShadow=true;plaza.castShadow=true;scene.add(plaza);
+ const inner=new THREE.Mesh(new THREE.CylinderGeometry(10,10,.12,64),mat(0xc1c9c4));inner.position.y=.17;scene.add(inner);
+ for(let i=0;i<18;i++){const a=i*Math.PI*2/18,x=Math.cos(a)*19,z=Math.sin(a)*19;const h=3+(i%4)*1.3;box(2.4,h,2.4,x,h/2-.1,z,[0x52677d,0x6b7888,0x596d80,0x7d8790][i%4]);box(2.6,.16,2.6,x,h+.02,z,0x34485d,false)}
+ for(let i=0;i<8;i++){const a=i*Math.PI/4,x=Math.cos(a)*12,z=Math.sin(a)*12;const p=new THREE.Mesh(new THREE.CylinderGeometry(.75,.75,.22,24),mat(0x3b6e87));p.position.set(x,.35,z);scene.add(p);const ring=new THREE.Mesh(new THREE.TorusGeometry(.9,.06,8,32),new THREE.MeshStandardMaterial({color:0x55dfd0,emissive:0x145d61,emissiveIntensity:.8}));ring.rotation.x=Math.PI/2;ring.position.set(x,.52,z);scene.add(ring)}
+ // Obby lane and jump pads
+ for(let i=0;i<7;i++){const x=-5+i*1.7,z=-20-(i%2)*1.2,y=.35+(i%3)*.45;const p=box(1.6,.35,1.6,x,y,z,[0x4a91b9,0x4b9b91,0xd29b56][i%3]);p.userData.obby=true}
+ box(10,.3,3,0,.12,-28,0x263b52);box(2,.5,2,0,.45,-31,0xf2b65c);
+ const spawnPad=new THREE.Mesh(new THREE.CylinderGeometry(2,2,.3,32),new THREE.MeshStandardMaterial({color:0x1c7890,emissive:0x0d3a4b,emissiveIntensity:.6}));spawnPad.position.set(0,.2,5);scene.add(spawnPad);
+ const labelRing=new THREE.Mesh(new THREE.TorusGeometry(2.1,.08,8,48),new THREE.MeshStandardMaterial({color:0x62e4d0,emissive:0x2c8e85,emissiveIntensity:.6}));labelRing.rotation.x=Math.PI/2;labelRing.position.set(0,.38,5);scene.add(labelRing);
+ // small stylized trees
+ for(let i=0;i<12;i++){const a=i*Math.PI/6,x=Math.cos(a)*25,z=Math.sin(a)*25;const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.3,2.1,8),mat(0x76563e));trunk.position.set(x,1,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.35,1),mat(0x387b68));crown.position.set(x,2.55,z);crown.castShadow=true;scene.add(crown)}
+}
+function resize(){if(!renderer)return;const r=$('stage').getBoundingClientRect();camera.aspect=Math.max(.2,r.width/Math.max(1,r.height));camera.updateProjectionMatrix();renderer.setSize(r.width,r.height,false)}
+function pointerDown(e){drag={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture?.(e.pointerId)}
+function pointerMove(e){if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};yaw-=dx*.006;pitch=THREE.MathUtils.clamp(pitch+dy*.004,.12,.78)}
+function fitModel(root,targetHeight=2.25){
+ const b=new THREE.Box3().setFromObject(root);const size=b.getSize(new THREE.Vector3());const center=b.getCenter(new THREE.Vector3());const scale=targetHeight/Math.max(.001,size.y);root.scale.setScalar(scale);root.position.set(-center.x*scale,-b.min.y*scale,-center.z*scale);
+ root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material.side=THREE.FrontSide}}});return root;
+}
+async function loadModel(asset){
+ if(modelCache.has(asset.id))return modelCache.get(asset.id);
+ const file=(asset.files||[]).find(f=>/\.glb$/i.test(f.path))||(asset.files||[]).find(f=>/\.gltf$/i.test(f.path));
+ if(!file)throw new Error('No GLB/GLTF model in manifest');
+ const url=RAW+file.path;
+ const gltf=await loader.loadAsync(url,undefined,undefined,error=>{log('Download failed for '+asset.name+': '+(error?.message||'network/CORS error'),'bad')});
+ const entry={gltf,url};modelCache.set(asset.id,entry);loadedModels++;$('m-loaded').textContent=loadedModels;$('loaded-count').textContent=loadedModels+' loaded';
+ return entry;
+}
+function makeActor(asset,position,isPlayer=false){
+ const entry=modelCache.get(asset.id);if(!entry)throw new Error('Model not loaded: '+asset.name);
+ const root=new THREE.Group();const model=SkeletonUtils.clone(entry.gltf.scene);fitModel(model,isPlayer?2.35:2.05);root.add(model);root.position.copy(position);scene.add(root);
+ const mixer=new THREE.AnimationMixer(model);mixers.push(mixer);
+ const actions={};(entry.gltf.animations||[]).forEach(clip=>{actions[clip.name.toLowerCase()]=mixer.clipAction(clip)});
+ const actor={root,model,mixer,actions,clips:entry.gltf.animations||[],asset};if(isPlayer){player=actor;playerMixer=mixer;playerActions=actions;playerController=new AnimationStateController(mixer,actor.clips,diag=>{const missing=diag.missingStates.length?('Missing: '+diag.missingStates.join(', ')): 'All core states mapped';$('clip-info').textContent=diag.clipCount+' clips · '+missing});$('avatar-name').textContent=asset.name;playAnimation('idle');renderAnimationControls()}
+ return actor;
+}
+function renderAnimationControls(){
+ const select=$('clip-select'),count=$('clip-count');if(!select)return;
+ const clips=player?.clips||[];count.textContent=clips.length;
+ select.innerHTML='';if(!clips.length){select.innerHTML='<option value="">No embedded clips in this model</option>';select.disabled=true;$('clip-play').disabled=true;$('clip-stop').disabled=true;$('clip-info').textContent='This model has no embedded animation clips.';return}
+ clips.forEach((clip,i)=>{const o=document.createElement('option');o.value=String(i);o.textContent=clip.name+' · '+clip.duration.toFixed(2)+'s';select.appendChild(o)});
+ select.disabled=false;$('clip-play').disabled=false;$('clip-stop').disabled=false;
+ $('clip-info').textContent='Loaded directly from '+(player.asset.name||'the selected GLB')+'. '+clips.length+' embedded clip(s).';
+}
+function stopRetargetAnimation(){if(!retargetMixer)return;retargetMixer.stopAllAction();const index=mixers.indexOf(retargetMixer);if(index>=0)mixers.splice(index,1);retargetMixer=null;playerController?.resume()}
+function playSelectedClip(){
+ if(!player||!playerController)return;stopRetargetAnimation();const i=Number($('clip-select').value),clip=player.clips[i];if(!clip)return;
+ playerController.playClip(clip,{loop:true,timeScale:Number($('clip-speed').value||1)});activeAction=playerController.currentAction;playerState='manual';toast('Playing: '+clip.name);
+}
+function playAnimation(state,force=false){
+ if(retargetMixer&&(force||playerState==='manual'))stopRetargetAnimation();
+ if(!player||!playerController||(!force&&playerState==='manual'))return;
+ playerController.playState(state);activeAction=playerController.currentAction;playerState=state;
+}
+async function chooseCharacter(asset){
+ try{const entry=await loadModel(asset);if(player){scene.remove(player.root);const mi=mixers.indexOf(player.mixer);if(mi>=0)mixers.splice(mi,1);playerController?.dispose()}if(retargetMixer){retargetMixer.stopAllAction();const ri=mixers.indexOf(retargetMixer);if(ri>=0)mixers.splice(ri,1);retargetMixer=null}$('retarget-info').textContent='Select a rigged FBX animation. The source skeleton is checked before retargeting.';player=null;playerController=null;activeAction=null;playerState='idle';makeActor(asset,new THREE.Vector3(0,0,5),true);document.querySelectorAll('[data-char]').forEach(b=>b.classList.toggle('active',b.dataset.char===asset.id));toast(asset.name+' selected');}
+ catch(e){log('Character failed: '+e.message,'bad');toast('Could not load '+asset.name)}
+}
+async function spawnProp(asset){
+ const btn=document.querySelector('[data-prop="'+asset.id+'"]');if(btn)btn.disabled=true;
+ try{await loadModel(asset);const a=Math.random()*Math.PI*2;const pos=player?player.root.position.clone():new THREE.Vector3();pos.x+=Math.cos(a)*3.3;pos.z+=Math.sin(a)*3.3;
+ const actor=makeActor(asset,pos,false);actor.root.scale.multiplyScalar(.75);actor.root.rotation.y=Math.random()*Math.PI*2;spawned.push(actor);toast(asset.name+' spawned from Asset Store');}
+ catch(e){log('Prop failed: '+asset.name+' — '+e.message,'bad');toast('Asset load failed')}
+ finally{if(btn)btn.disabled=false}
+}
+function renderAssetButtons(){
+ $('characters').innerHTML='';characters.forEach((a,i)=>{const b=document.createElement('button');b.className='asset-btn'+(i===0?' active':'');b.dataset.char=a.id;b.innerHTML='<span class="asset-icon">🧍</span><span>'+a.name+'<small>Animated 3D avatar</small></span>';b.onclick=()=>chooseCharacter(a);$('characters').appendChild(b)});
+ $('props').innerHTML='';props.slice(0,10).forEach(a=>{const b=document.createElement('button');b.className='asset-btn';b.dataset.prop=a.id;b.innerHTML='<span class="asset-icon">📦</span><span>'+a.name+'<small>Spawn 3D store asset</small></span>';b.onclick=()=>spawnProp(a);$('props').appendChild(b)});
+ hdris.forEach(a=>{const f=(a.files||[]).find(x=>/\.hdr$/i.test(x.path));if(f){const o=document.createElement('option');o.value=a.id;o.textContent=a.name;$('sky').appendChild(o)}});
+}
+async function loadSky(id){
+ if(!id){scene.environment=null;scene.background=new THREE.Color(0x91b7c8);toast('Default lighting restored');return}
+ const asset=hdris.find(a=>a.id===id);const file=asset&&asset.files.find(f=>/\.hdr$/i.test(f.path));if(!file)return;
+ try{const tex=await new RGBELoader().loadAsync(RAW+file.path);tex.mapping=THREE.EquirectangularReflectionMapping;scene.environment=tex;scene.background=new THREE.Color(0x8299a7);toast(asset.name+' lighting loaded')}
+ catch(e){toast('HDRI could not load');log('HDRI error: '+e.message,'bad')}
+}
+async function bootAssets(){
+ try{
+ const res=await fetch(CATALOG,{cache:'no-store'});if(!res.ok)throw new Error('Catalogue HTTP '+res.status);const data=await res.json();catalog=data.assets||[];
+ characters=catalog.filter(a=>a.mediaType==='3d'&&a.category==='characters'&&(a.files||[]).some(f=>/\.glb$/i.test(f.path)));
+ props=catalog.filter(a=>a.mediaType==='3d'&&a.category==='props'&&(a.files||[]).some(f=>/\.gltf?$/i.test(f.path)));
+ hdris=catalog.filter(a=>a.mediaType==='vfx'&&(a.files||[]).some(f=>/\.hdr$/i.test(f.path)));
+ $('catalog-state').textContent='Catalogue connected · '+catalog.length+' assets';$('catalog-state').classList.add('ok');
+ $('m-catalog').textContent=catalog.length+' entries';$('m-characters').textContent=characters.length;$('m-props').textContent=props.length;
+ renderAssetButtons();log('Catalogue connected. Loading real hosted character models…','ok');
+ const results=await Promise.allSettled(characters.map(a=>loadModel(a)));for(let i=0;i<characters.length;i++){const a=characters[i],r=results[i];if(r.status==='rejected'){log(a.name+' failed: '+r.reason.message,'bad');continue}try{if(!player)makeActor(a,new THREE.Vector3(0,0,5),true);else{const angle=i*Math.PI/2;const npc=makeActor(a,new THREE.Vector3(Math.cos(angle)*7,0,Math.sin(angle)*7),false);npc.root.scale.multiplyScalar(.78)}}catch(e){log(a.name+' render failed: '+e.message,'bad')}}
+ if(player){$('avatar-name').textContent=player.asset.name;toast('Asset Store characters are in the playground')}
+ log('Loaded '+loadedModels+' real 3D assets. Choose an avatar or spawn props.','ok');
+ }catch(e){$('catalog-state').textContent='Catalogue unavailable';$('catalog-state').classList.add('bad');log('Could not read the live Asset Store catalogue: '+e.message,'bad');throw e}
+}
+function resetWorld(){if(player){player.root.position.set(0,0,5);velocityY=0;onGround=true}spawned.forEach(a=>{scene.remove(a.root);const i=mixers.indexOf(a.mixer);if(i>=0)mixers.splice(i,1)});spawned=[];toast('Playground reset')}
+function animate(){
+ requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);mixers.forEach(m=>m.update(dt));
+ if(player){let ix=moveInput.x,iz=moveInput.y;if(keys.KeyA||keys.ArrowLeft)ix-=1;if(keys.KeyD||keys.ArrowRight)ix+=1;if(keys.KeyW||keys.ArrowUp)iz-=1;if(keys.KeyS||keys.ArrowDown)iz+=1;
+ const len=Math.hypot(ix,iz);if(len>1){ix/=len;iz/=len}
+ const forward=new THREE.Vector3(Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));const dir=right.multiplyScalar(ix).add(forward.multiplyScalar(-iz));
+ const moving=len>.08;const fast=sprinting||keys.ShiftLeft||keys.ShiftRight;const speed=fast?8.1:playerSpeed;
+ if(moving){if(playerState==='manual'){playerController.manual=false;playerState='idle'}player.root.position.addScaledVector(dir,speed*dt);player.root.rotation.y=Math.atan2(dir.x,dir.z);playAnimation(fast?'run':'walk')}else if(playerState!=='manual')playAnimation('idle');
+ velocityY-=19*dt;player.root.position.y+=velocityY*dt;if(player.root.position.y<=0){player.root.position.y=0;velocityY=0;onGround=true}
+ if(player.root.position.y>.05&&playerState!=='manual')playAnimation('jump',true);
+ const target=player.root.position.clone().add(new THREE.Vector3(0,1.35,0));const offset=new THREE.Vector3(Math.sin(yaw)*10,3.8+pitch*3,Math.cos(yaw)*10);camera.position.lerp(target.clone().add(offset),.12);camera.lookAt(target);
+ }
+ renderer.render(scene,camera);
+ frames++;fpsTime+=dt;if(fpsTime>=.75){$('fps').textContent=Math.round(frames/fpsTime);frames=0;fpsTime=0}
+}
+window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Space'&&onGround){velocityY=8.4;onGround=false;playAnimation('jump')}if(e.code==='KeyC')playAnimation('crouch',true);if(e.code==='KeyE')playAnimation('interact',true);if(e.code==='KeyF')playAnimation('attack',true)});
+window.addEventListener('keyup',e=>keys[e.code]=false);
+$('retarget-upload').onclick=()=>$('retarget-file').click();
+$('retarget-file').onchange=async e=>{
+ const file=e.target.files?.[0];if(!file)return;
+ if(!player?.model){$('retarget-info').textContent='Load a playable character first.';return}
+ $('retarget-info').textContent='Reading '+file.name+'…';
+ try{
+  const buffer=await file.arrayBuffer();
+  const source=new FBXLoader().parse(buffer,'');
+  if(!source.animations?.length)throw new Error('No animation clips found in this FBX.');
+  const preview=buildRetargetMap(player.model,source);
+  $('retarget-info').textContent='Rig check: '+preview.matched.length+'/'+preview.targetBoneCount+' target bones matched. Missing core: '+(preview.requiredMissing.join(', ')||'none')+'.';
+  const result=retargetAnimationClip(player.model,source,source.animations[0]);
+  if(retargetMixer){retargetMixer.stopAllAction();const oldIndex=mixers.indexOf(retargetMixer);if(oldIndex>=0)mixers.splice(oldIndex,1)}
+  playerController?.pause();
+  retargetMixer=new THREE.AnimationMixer(result.target);mixers.push(retargetMixer);
+  const action=retargetMixer.clipAction(result.clip);action.reset();action.setLoop(THREE.LoopRepeat);action.fadeIn(.18).play();
+  playerState='manual';activeAction=action;
+  $('retarget-info').textContent='Retargeted '+source.animations[0].name+' successfully · '+result.report.matched.length+'/'+result.report.targetBoneCount+' bones mapped. Source: '+file.name;
+  toast('External animation retargeted');
+ }catch(error){$('retarget-info').textContent='Retarget failed: '+error.message;log('Retargeting error: '+error.message,'bad')}
+ finally{e.target.value=''}
+};
+$('clip-play').onclick=()=>{playerState='manual';playSelectedClip()};$('clip-stop').onclick=()=>{if(playerController){playerController.pause();toast('Animation paused')}};$('clip-select').onchange=()=>{if(playerState==='manual')playSelectedClip()};$('clip-speed').onchange=()=>{playerController?.setSpeed(Number($('clip-speed').value))};
+$('reset').onclick=resetWorld;$('clear-props').onclick=()=>{spawned.forEach(a=>{scene.remove(a.root);const i=mixers.indexOf(a.mixer);if(i>=0)mixers.splice(i,1)});spawned=[];toast('Spawned props cleared')};
+$('sky').onchange=e=>loadSky(e.target.value);
+$('jump').onpointerdown=e=>{e.preventDefault();if(onGround){velocityY=8.4;onGround=false;playAnimation('jump')}};
+$('sprint').onpointerdown=()=>sprinting=true;$('sprint').onpointerup=()=>sprinting=false;$('sprint').onpointerleave=()=>sprinting=false;
+const stick=$('stick'),nub=$('nub');let stickPointer=null;
+stick.addEventListener('pointerdown',e=>{stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e)});
+stick.addEventListener('pointermove',e=>{if(stickPointer===e.pointerId)updateStick(e)});
+function updateStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy;const max=37,l=Math.hypot(dx,dy);if(l>max){dx=dx/l*max;dy=dy/l*max}nub.style.transform='translate('+dx+'px,'+dy+'px)';moveInput={x:dx/max,y:dy/max}}
+function endStick(){stickPointer=null;nub.style.transform='';moveInput={x:0,y:0}}
+stick.addEventListener('pointerup',endStick);stick.addEventListener('pointercancel',endStick);
+init3D();bootAssets().catch(()=>{});
+</script>
+</body></html>

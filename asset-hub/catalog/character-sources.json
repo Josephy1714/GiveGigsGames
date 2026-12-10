@@ -1,0 +1,181 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-12-09",
+  "purpose": "Machine-readable source shortlist. An external source is not a hosted asset; re-check its exact licence and files before import.",
+  "sources": [
+    {
+      "id": "givegigs-kaykit-adventurers",
+      "name": "KayKit Adventurers",
+      "style": [
+        "stylized",
+        "low-poly",
+        "fantasy"
+      ],
+      "status": "hosted",
+      "license": {
+        "name": "CC0 1.0",
+        "commercialUse": true,
+        "redistribution": true,
+        "attributionRequired": false,
+        "evidence": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0"
+      },
+      "hostedAssets": [
+        "kaykit-adventurers-barbarian",
+        "kaykit-adventurers-knight",
+        "kaykit-adventurers-mage",
+        "kaykit-adventurers-rogue"
+      ],
+      "formats": [
+        "glb"
+      ],
+      "rigged": true,
+      "animations": "76 embedded clips recorded in each hosted manifest",
+      "notes": "Four character GLBs committed in asset-hub/assets/3d/characters/."
+    },
+    {
+      "id": "microsoft-rocketbox",
+      "name": "Microsoft Rocketbox Avatar Library",
+      "style": [
+        "realistic",
+        "human",
+        "high-definition"
+      ],
+      "status": "external-source-not-mirrored",
+      "source": "https://github.com/microsoft/Microsoft-Rocketbox",
+      "license": {
+        "name": "MIT",
+        "commercialUse": true,
+        "redistribution": true,
+        "attributionRequired": true,
+        "noticeRequired": "Include upstream LICENSE.md copyright and permission notice",
+        "evidence": "https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md"
+      },
+      "inventory": {
+        "publisherDeclaredAvatarCount": 115,
+        "formats": [
+          "fbx"
+        ],
+        "rigged": true,
+        "facialVariants": "Separate facial FBX variants exist for many avatars"
+      },
+      "recommendedUse": [
+        "realistic NPCs",
+        "crowds",
+        "VR/social avatars"
+      ],
+      "limitations": [
+        "Rigged does not mean a complete game animation set is included",
+        "Inspect textures/materials and skeleton before engine integration",
+        "Keep MIT notice with copied files"
+      ],
+      "samplePaths": [
+        "Assets/Avatars/Adults/Female_Adult_01/",
+        "Assets/Avatars/Adults/Male_Adult_01/",
+        "Assets/Avatars/Adults/Female_Adult_02/",
+        "Assets/Avatars/Adults/Male_Adult_02/"
+      ],
+      "importHelper": "asset-hub/scripts/fetch_rocketbox_avatars.py"
+    },
+    {
+      "id": "kaykit-skeletons",
+      "name": "KayKit Skeletons",
+      "style": [
+        "stylized",
+        "low-poly",
+        "fantasy",
+        "enemy"
+      ],
+      "status": "external-source-not-mirrored",
+      "source": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+      "license": {
+        "name": "CC0 1.0",
+        "commercialUse": true,
+        "redistribution": true,
+        "attributionRequired": false,
+        "evidence": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0"
+      },
+      "formats": [
+        "fbx",
+        "gltf"
+      ],
+      "rigged": true,
+      "animations": "Pack README describes 90+ animations",
+      "notes": "Confirm the downloaded archive and included licence before importing."
+    },
+    {
+      "id": "quaternius-ultimate-animated-character-pack",
+      "name": "Quaternius Ultimate Animated Character Pack",
+      "style": [
+        "stylized",
+        "low-poly",
+        "cartoon"
+      ],
+      "status": "external-source-review-required",
+      "source": "https://quaternius.com/packs/ultimatedanimatedcharacter.html",
+      "license": {
+        "name": "Pack page identifies CC0 for this legacy pack",
+        "commercialUse": true,
+        "redistribution": "Verify the exact downloaded archive's included licence before mirroring",
+        "attributionRequired": false,
+        "evidence": "https://quaternius.com/packs/ultimatedanimatedcharacter.html"
+      },
+      "formats": [
+        "fbx",
+        "obj",
+        "blend"
+      ],
+      "rigged": true,
+      "animations": "Pack page describes animated characters; verify per-model clips",
+      "notes": "Quaternius has introduced a newer QAL licence for newer releases. Do not apply CC0 to every Quaternius pack."
+    },
+    {
+      "id": "quaternius-universal-animation-library",
+      "name": "Quaternius Universal Animation Library",
+      "style": [
+        "animation",
+        "humanoid"
+      ],
+      "status": "external-source-review-required",
+      "source": "https://quaternius.com/packs/universalanimationlibrary.html",
+      "license": {
+        "name": "Check exact current pack licence",
+        "commercialUse": "Verify current pack page and included licence",
+        "redistribution": "Do not mirror until exact licence confirms it",
+        "evidence": "https://quaternius.com/packs/universalanimationlibrary.html"
+      },
+      "formats": [
+        "fbx",
+        "gltf",
+        "glb",
+        "blend"
+      ],
+      "rigged": false,
+      "animations": "Source describes 120+ retarget-friendly humanoid clips",
+      "notes": "Animation library, not a character model pack. Validate retargeting against each target skeleton."
+    },
+    {
+      "id": "adobe-mixamo",
+      "name": "Adobe Mixamo",
+      "style": [
+        "realistic",
+        "stylized",
+        "humanoid",
+        "animation"
+      ],
+      "status": "external-user-download-not-mirrored",
+      "source": "https://www.mixamo.com/",
+      "license": {
+        "name": "Adobe Mixamo royalty-free terms",
+        "commercialUse": true,
+        "redistribution": "Use in the user's project; do not mirror standalone source files without separate permission",
+        "evidence": "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html"
+      },
+      "formats": [
+        "fbx"
+      ],
+      "rigged": true,
+      "animations": "Large biped humanoid animation library",
+      "notes": "Requires Adobe ID and user-driven download. Adobe FAQ explicitly includes video games among allowed commercial uses."
+    }
+  ]
+}

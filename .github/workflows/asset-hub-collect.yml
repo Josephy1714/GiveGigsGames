@@ -1,0 +1,82 @@
+name: Asset Hub Collection
+
+concurrency:
+  group: asset-hub-catalogue-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches:
+      - feature/givegigs-asset-hub-foundation
+    paths:
+      - '.github/workflows/asset-hub-collect.yml'
+      - 'asset-hub/scripts/**'
+      - 'asset-hub/sources/source-registry.json'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Actually fetch and commit approved assets (otherwise dry run)"
+        required: true
+        type: boolean
+        default: false
+      source:
+        description: "Optional source ID; leave empty to process all eligible sources"
+        required: false
+        type: string
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install optional asset optimisers
+        run: |
+          python -m pip install --disable-pip-version-check Pillow
+          npm install --global @gltf-transform/cli
+      - name: Refresh KayKit character candidate metadata
+        run: python asset-hub/scripts/discover_kaykit_characters.py
+      - name: Discover audio packs and eligible external previews
+        env:
+          FREESOUND_API_TOKEN: ${{ secrets.FREESOUND_API_TOKEN }}
+          FREESOUND_COMMERCIAL_API_APPROVED: ${{ vars.FREESOUND_COMMERCIAL_API_APPROVED }}
+        run: python asset-hub/scripts/discover_audio_assets.py
+      - name: Dry run or collect approved assets
+        env:
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply == true || contains(github.event.head_commit.message, '[asset-hub-collect]') }}
+          SOURCE: ${{ inputs.source }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            if [ -n "$SOURCE" ]; then
+              python asset-hub/scripts/collect_assets.py --apply --source "$SOURCE"
+            else
+              python asset-hub/scripts/collect_assets.py --apply
+            fi
+          else
+            if [ -n "$SOURCE" ]; then
+              python asset-hub/scripts/collect_assets.py --source "$SOURCE"
+            else
+              python asset-hub/scripts/collect_assets.py
+            fi
+          fi
+      - name: Commit collected assets
+        if: github.event_name == 'schedule' || inputs.apply == true || contains(github.event.head_commit.message, '[asset-hub-collect]')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add asset-hub/assets asset-hub/catalog/assets.json asset-hub/sources/kaykit-character-candidates.json asset-hub/sources/audio-candidates.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(asset-hub): collect approved lightweight assets"
+            git fetch origin "$GITHUB_REF_NAME"
+            git rebase "origin/$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi

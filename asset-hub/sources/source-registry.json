@@ -1,0 +1,749 @@
+{
+  "schemaVersion": "1.0.0",
+  "sources": [
+    {
+      "id": "kenney-1-bit-pack",
+      "name": "Kenney — 1-Bit Pack (curated 2D subset)",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/1-bit-pack",
+      "description": "A high-contrast 1-bit pixel-art starter pack with fantasy, interior, platformer and urban sample scenes plus colored and monochrome tilesheets.",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "1-bit",
+        "roguelike",
+        "rpg",
+        "platformer",
+        "tiles",
+        "tilemap",
+        "monochrome",
+        "fantasy",
+        "urban"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/1-bit-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/1-bit-pack.zip",
+      "expectedArchiveSizeBytes": 657579,
+      "expectedArchiveSha256": "129a0e74e1dc9091a769d5118be5c88780484c7a3771ee33ac9ef0df02583a9a",
+      "includeFiles": [
+        "Preview.png",
+        "Sample_fantasy.png",
+        "Sample_interior.png",
+        "Sample_platformer.png",
+        "Sample_urban.png",
+        "Tilemap/tileset_legacy.png",
+        "Tilesheet/colored-transparent.png",
+        "Tilesheet/colored-transparent_packed.png",
+        "Tilesheet/colored.png",
+        "Tilesheet/colored_packed.png",
+        "Tilesheet/monochrome-transparent.png",
+        "License.txt"
+      ],
+      "status": "approved",
+      "notes": "Publisher rights source: Kenney's official 1-Bit Pack page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported."
+    },
+    {
+      "id": "kenney-tiny-town",
+      "name": "Kenney — Tiny Town (curated 2D subset)",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/tiny-town",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "pixel-art",
+        "rpg",
+        "roguelike",
+        "town",
+        "tiles",
+        "buildings",
+        "environment"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/tiny-town",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://raw.githubusercontent.com/bill2432/kenney-2d-mirror/main/packs/tiny-town.zip",
+      "expectedArchiveSizeBytes": 182243,
+      "expectedArchiveSha256": "9768692dccff1d706408a5aedd6ca4f6cd1409506cbc84cb2f862919764be977",
+      "includeFiles": [
+        "Preview.png",
+        "Sample.png",
+        "Tilemap/tilemap.png",
+        "Tilemap/tilemap_packed.png",
+        "Tiles/tile_0000.png",
+        "Tiles/tile_0001.png",
+        "Tiles/tile_0002.png",
+        "Tiles/tile_0003.png",
+        "Tiles/tile_0004.png",
+        "Tiles/tile_0005.png",
+        "Tiles/tile_0006.png",
+        "License.txt"
+      ],
+      "status": "approved",
+      "notes": "Publisher rights source: Kenney's official Tiny Town page. Binary delivery uses a community-maintained mirror pinned to its published archive size and SHA-256; only the explicitly listed files are imported.",
+      "description": "A compact 16×16 pixel-art town environment pack with tilemaps, sample scenes and individual tiles. This curated mirror contains only a lightweight starter subset."
+    },
+    {
+      "id": "kenney-game-icons",
+      "name": "Kenney — Game Icons",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/game-icons",
+      "mediaType": "2d",
+      "category": "ui",
+      "tags": [
+        "icons",
+        "gamepad",
+        "joystick",
+        "prompt",
+        "interface"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/game-icons",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "approved-source-awaiting-archive-url",
+      "notes": "Official Kenney asset page explicitly lists CC0. Do not ingest until the direct archive URL and included licence file are captured and checked."
+    },
+    {
+      "id": "kenney-new-platformer-pack",
+      "name": "Kenney — New Platformer Pack",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/new-platformer-pack",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "platformer",
+        "tiles",
+        "characters",
+        "sprites"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/new-platformer-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "approved-source-awaiting-archive-url",
+      "notes": "Official Kenney asset page explicitly lists CC0. Do not ingest until the direct archive URL and included licence file are captured and checked."
+    },
+    {
+      "id": "kenney-block-pack",
+      "name": "Kenney — Block Pack",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/block-pack",
+      "mediaType": "2d",
+      "category": "environments",
+      "tags": [
+        "blocks",
+        "terrain",
+        "town",
+        "building"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/block-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "approved-source-awaiting-archive-url",
+      "notes": "Official Kenney asset page explicitly lists CC0. Do not ingest until the direct archive URL and included licence file are captured and checked."
+    },
+    {
+      "id": "quaternius-current-library",
+      "name": "Quaternius — current asset library",
+      "publisher": "Quaternius",
+      "sourcePage": "https://quaternius.com",
+      "mediaType": "3d",
+      "category": "environments",
+      "tags": [
+        "low-poly",
+        "characters",
+        "environments",
+        "props",
+        "animations"
+      ],
+      "license": {
+        "name": "Mixed; per-pack verification required",
+        "url": "https://quaternius.com/license.html",
+        "evidenceUrl": "https://quaternius.com/faq.html",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "downloadUrl": null,
+      "status": "discovery-only",
+      "notes": "Current QAL prohibits redistribution of standalone asset files. Only individual packs whose own source pages explicitly grant CC0 may ever be considered; exclude QAL packs from mirrored storage."
+    },
+    {
+      "id": "poly-haven-public-api",
+      "name": "Poly Haven public asset API",
+      "publisher": "Poly Haven",
+      "sourcePage": "https://polyhaven.com",
+      "apiUrl": "https://api.polyhaven.com/assets",
+      "mediaTypes": [
+        "3d",
+        "material",
+        "vfx"
+      ],
+      "categories": [
+        "props",
+        "environments",
+        "materials"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://polyhaven.com/license",
+        "redistributionVerified": true,
+        "attributionRequired": false,
+        "attributionText": ""
+      },
+      "status": "api-approved-discovery",
+      "notes": "The assets are CC0 and redistribution is allowed. When using the live API in a product/library, Poly Haven requires clear attribution and a unique User-Agent. This connector discovers metadata first; individual files are selected by resolution and size before mirroring.",
+      "apiAttributionRequired": true
+    },
+    {
+      "id": "kaykit-character-pack-adventurers",
+      "name": "KayKit — Adventurers Character Pack",
+      "publisher": "KayKit / Kay Lousberg",
+      "sourcePage": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+      "description": "Rigged and animated low-poly character pack with accessories and animation clips; candidate for curated character and animation imports.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "characters",
+        "rigged",
+        "animated",
+        "humanoid",
+        "low-poly",
+        "fbx",
+        "gltf"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/main/LICENSE.txt",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "approved-source-awaiting-curation",
+      "notes": "Official repository identifies the pack as CC0 and documents rigged animated characters. Import only free repository contents; inspect archive, exclude paid EXTRA/SOURCE tiers, curate file allowlist and validate skeleton/animation clips before enabling ingestion."
+    },
+    {
+      "id": "kaykit-character-pack-skeletons",
+      "name": "KayKit — Skeletons Character Pack",
+      "publisher": "KayKit / Kay Lousberg",
+      "sourcePage": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+      "description": "Stylised skeleton characters suitable for enemy/NPC libraries; candidate for curated character imports.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "characters",
+        "skeleton",
+        "enemy",
+        "rigged",
+        "animated",
+        "low-poly"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0/blob/main/LICENSE.txt",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "approved-source-awaiting-curation",
+      "notes": "Official repository includes a CC0 license. Curate a bounded subset, preserve LICENSE.txt, validate rigs and dependencies; do not include paid tiers."
+    },
+    {
+      "id": "ambientcg-public-api",
+      "name": "ambientCG public asset API",
+      "publisher": "ambientCG",
+      "sourcePage": "https://ambientcg.com",
+      "apiUrl": "https://ambientcg.com/api/v3/assets",
+      "description": "Searchable library of CC0 PBR materials, HDRIs and selected 3D assets; API v3 metadata discovery.",
+      "mediaTypes": [
+        "material",
+        "vfx",
+        "3d"
+      ],
+      "categories": [
+        "materials",
+        "environments",
+        "props"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://docs.ambientcg.com/license/",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "status": "api-approved-discovery",
+      "notes": "Use official API v3. Select 1K/2K derivatives and all required maps; enforce per-file and per-asset limits. Verify each asset metadata and current API guidance before mirroring."
+    },
+    {
+      "id": "opengameart-community",
+      "name": "OpenGameArt community library",
+      "publisher": "OpenGameArt contributors",
+      "sourcePage": "https://opengameart.org",
+      "description": "Community submissions spanning sprites, tilesets, characters, 3D models, music and sound effects.",
+      "mediaTypes": [
+        "2d",
+        "3d",
+        "audio"
+      ],
+      "categories": [
+        "characters",
+        "environments",
+        "props",
+        "ui",
+        "audio",
+        "animation"
+      ],
+      "license": {
+        "name": "Per-submission licence",
+        "url": "https://opengameart.org/content/faq",
+        "evidenceUrl": "https://opengameart.org/content/faq",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "per-asset-review-only",
+      "notes": "Never apply a site-wide licence. Index candidates only; require exact item-level licence, creator, attribution, file provenance and commercial-use compatibility. Exclude NC and unclear submissions."
+    },
+    {
+      "id": "itchio-community-assets",
+      "name": "itch.io community game assets",
+      "publisher": "Independent creators on itch.io",
+      "sourcePage": "https://itch.io/game-assets",
+      "description": "Large creator marketplace for 2D sprites, characters, environments, UI, audio, animation and 3D packs.",
+      "mediaTypes": [
+        "2d",
+        "3d",
+        "audio"
+      ],
+      "categories": [
+        "characters",
+        "environments",
+        "props",
+        "ui",
+        "audio",
+        "animation"
+      ],
+      "license": {
+        "name": "Per-pack terms",
+        "url": "https://itch.io/docs/legal/terms",
+        "evidenceUrl": "https://itch.io/game-assets",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "status": "per-pack-review-only",
+      "notes": "Discovery/link-out only by default. Never mirror marketplace files unless the creator's exact licence explicitly permits redistribution and the package is individually verified."
+    },
+    {
+      "id": "sketchfab-downloadable-models",
+      "name": "Sketchfab downloadable models",
+      "publisher": "Individual Sketchfab creators",
+      "sourcePage": "https://sketchfab.com",
+      "description": "Broad 3D model discovery including characters, creatures, props and environments; downloadable status and licence vary per model.",
+      "mediaType": "3d",
+      "category": "props",
+      "tags": [
+        "characters",
+        "creatures",
+        "props",
+        "environments",
+        "glb",
+        "gltf"
+      ],
+      "license": {
+        "name": "Per-model licence",
+        "url": "https://sketchfab.com/licenses",
+        "evidenceUrl": "https://sketchfab.com/licenses",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "per-model-review-only",
+      "notes": "Only downloadable models with a compatible exact licence can be considered. Capture creator, model URL, licence and download permission individually; exclude NC and unknown licences."
+    },
+    {
+      "id": "freesound-audio-library",
+      "name": "Freesound audio library",
+      "publisher": "Freesound contributors",
+      "sourcePage": "https://freesound.org",
+      "apiUrl": "https://freesound.org/apiv2/search/text/",
+      "description": "Community sound-effects library with searchable metadata and per-recording Creative Commons licences.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "sound-effects",
+        "foley",
+        "ambience",
+        "audio"
+      ],
+      "license": {
+        "name": "Per-sound licence",
+        "url": "https://freesound.org/help/faq/#licenses",
+        "evidenceUrl": "https://freesound.org/docs/api/resources_apiv2.html",
+        "redistributionVerified": false,
+        "attributionRequired": true
+      },
+      "status": "api-commercial-approval-required",
+      "notes": "API requires an API key and Freesound states free API use is non-commercial; obtain commercial API permission before production use. If approved, query CC0 only by default and retain per-sound provenance."
+    },
+    {
+      "id": "mixamo-animation-workflow",
+      "name": "Adobe Mixamo animation workflow",
+      "publisher": "Adobe",
+      "sourcePage": "https://www.mixamo.com",
+      "description": "Humanoid auto-rigging and animation workflow for user-provided or eligible characters; integration/link-out rather than asset mirroring.",
+      "mediaType": "animation",
+      "category": "animation",
+      "tags": [
+        "humanoid",
+        "rigging",
+        "retargeting",
+        "animation"
+      ],
+      "license": {
+        "name": "Adobe service terms; per-download review",
+        "url": "https://www.adobe.com/legal/terms.html",
+        "evidenceUrl": "https://www.mixamo.com",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "status": "workflow-integration-only",
+      "notes": "Do not scrape, mirror or redistribute Mixamo character/animation files. Offer a documented user workflow and link to the service; verify current Adobe terms before any integration."
+    },
+    {
+      "id": "kenney-impact-sounds",
+      "name": "Kenney — Impact Sounds",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/impact-sounds",
+      "description": "Official Kenney CC0 audio pack with 130 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "impact-sounds"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/impact-sounds",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/impact-sounds/87b4ddecda-1677589768/kenney_impact-sounds.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-interface-sounds",
+      "name": "Kenney — Interface Sounds",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/interface-sounds",
+      "description": "Official Kenney CC0 audio pack with 100 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "interface-sounds"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/interface-sounds",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-ui-audio",
+      "name": "Kenney — UI Audio",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/ui-audio",
+      "description": "Official Kenney CC0 audio pack with 50 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "ui-audio"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/ui-audio",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/ui-audio/490d233f68-1677590494/kenney_ui-audio.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-sci-fi-sounds",
+      "name": "Kenney — Sci-fi Sounds",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/sci-fi-sounds",
+      "description": "Official Kenney CC0 audio pack with 70 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "sci-fi-sounds"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/sci-fi-sounds",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/sci-fi-sounds/6b296f9ecf-1677589334/kenney_sci-fi-sounds.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-digital-audio",
+      "name": "Kenney — Digital Audio",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/digital-audio",
+      "description": "Official Kenney CC0 audio pack with 60 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "digital-audio"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/digital-audio",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/digital-audio/216eac4753-1677590265/kenney_digital-audio.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-music-jingles",
+      "name": "Kenney — Music Jingles",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/music-jingles",
+      "description": "Official Kenney CC0 audio pack with 85 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "music-jingles",
+        "music",
+        "jingles"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/music-jingles",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/music-jingles/f37e530b9e-1677590399/kenney_music-jingles.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-rpg-audio",
+      "name": "Kenney — RPG Audio",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/rpg-audio",
+      "description": "Official Kenney CC0 audio pack with 50 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "rpg-audio"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/rpg-audio",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/rpg-audio/8e99002d76-1677590336/kenney_rpg-audio.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-casino-audio",
+      "name": "Kenney — Casino Audio",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/casino-audio",
+      "description": "Official Kenney CC0 audio pack with 50 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "casino-audio"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/casino-audio",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/casino-audio/2472606a04-1721639069/kenney_casino-audio.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-voiceover-pack",
+      "name": "Kenney — Voiceover Pack",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/voiceover-pack",
+      "description": "Official Kenney CC0 audio pack with 90 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "voiceover-pack",
+        "voiceover",
+        "character-voice"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/voiceover-pack",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/voiceover-pack/3f7f168698-1677589897/kenney_voiceover-pack.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "kenney-voiceover-pack-fighter",
+      "name": "Kenney — Voiceover Pack Fighter",
+      "publisher": "Kenney",
+      "sourcePage": "https://kenney.nl/assets/voiceover-pack-fighter",
+      "description": "Official Kenney CC0 audio pack with 45 publisher-listed sound files for game audio, UI, foley, music or voice effects.",
+      "mediaType": "audio",
+      "category": "audio",
+      "tags": [
+        "audio",
+        "game-audio",
+        "sound-effects",
+        "voiceover-pack-fighter",
+        "voiceover",
+        "character-voice"
+      ],
+      "license": {
+        "name": "CC0 1.0",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://kenney.nl/assets/voiceover-pack-fighter",
+        "redistributionVerified": true,
+        "attributionRequired": false
+      },
+      "downloadUrl": "https://kenney.nl/media/pages/assets/voiceover-pack-fighter/6ceb77c6f1-1677589837/kenney_voiceover-pack-fighter.zip",
+      "status": "approved",
+      "requireLicenseFile": true,
+      "maxFiles": 160,
+      "maxTotalExtractedBytes": 24000000,
+      "notes": "Official Kenney pack page identifies this pack as CC0. The archive URL is on the official kenney.nl domain. Collector requires an included licence/readme file, safe paths, file-size limits and SHA-256 hashes. Publisher file count is a source-page count, not a claim that every file is already hosted. Audio collection enabled in the automated Asset Hub workflow."
+    },
+    {
+      "id": "quaternius-verified-packs",
+      "name": "Quaternius — individually verified CC0 packs",
+      "publisher": "Quaternius",
+      "sourcePage": "https://quaternius.com",
+      "description": "Official pack-page index for rigged characters, zombie enemies, vehicles and retargetable animation libraries. Every included pack is rechecked for its own CC0 badge; packs under QAL remain excluded.",
+      "mediaType": "3d",
+      "category": "characters",
+      "tags": [
+        "characters",
+        "vehicles",
+        "zombies",
+        "animation",
+        "enemies",
+        "rigged",
+        "retargetable"
+      ],
+      "license": {
+        "name": "CC0 1.0 per verified pack",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "evidenceUrl": "https://quaternius.com/faq.html",
+        "redistributionVerified": false,
+        "attributionRequired": false
+      },
+      "status": "discovery-only",
+      "downloadUrl": null,
+      "notes": "External-only discovery. Eight individual pack pages currently pass CC0 verification. Do not mirror files through the collector. Quaternius QAL packs are not treated as CC0 and remain excluded."
+    }
+  ]
+}

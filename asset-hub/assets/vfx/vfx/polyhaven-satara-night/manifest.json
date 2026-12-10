@@ -1,0 +1,61 @@
+{
+  "id": "polyhaven-satara-night",
+  "name": "Satara Night",
+  "description": "Free 16K unclipped HDRI: clear, starry night with the Milky Way and bright village lamps, high-contrast warm highlights and silhouetted trees and huts.",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "stars",
+    "tree",
+    "lamp",
+    "milky way",
+    "galaxy",
+    "hut"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/satara_night",
+    "author": "Greg Zaal",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-satara-night",
+    "totalSizeBytes": 1873456
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-satara-night/satara_night_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1873456,
+      "sha256": "a9d162774e33b07b5af2079f8a1b35f08b689591b59af86ea6e3959072d7ae78"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "satara_night",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-satara-night.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

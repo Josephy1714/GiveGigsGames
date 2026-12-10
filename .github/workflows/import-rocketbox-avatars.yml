@@ -1,0 +1,46 @@
+name: Import Microsoft Rocketbox characters
+
+on:
+  workflow_dispatch:
+    inputs:
+      avatars:
+        description: "Comma-separated folder IDs from upstream Assets/Avatars/Adults"
+        required: true
+        default: "Female_Adult_01,Male_Adult_01"
+
+permissions:
+  contents: write
+
+jobs:
+  import-selected-avatars:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch selected MIT-licensed avatars
+        run: |
+          python asset-hub/scripts/fetch_rocketbox_avatars.py \
+            --avatars "${{ inputs.avatars }}" \
+            --destination asset-hub/assets/3d/characters/microsoft-rocketbox \
+            --apply
+
+      - name: Commit imported characters to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add asset-hub/assets/3d/characters/microsoft-rocketbox
+          if git diff --cached --quiet; then
+            echo "No new character files to commit."
+            exit 0
+          fi
+          git commit -m "Import selected Microsoft Rocketbox character assets"
+          git push origin "HEAD:${{ github.ref_name }}"

@@ -1,0 +1,25 @@
+{
+  "mcpServers": {
+    "givegigs-asset-hub": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "-lc",
+        "cd asset-hub/mcp && npm install --no-save --no-package-lock && node server.mjs"
+      ],
+      "env": {
+        "GIVEGIGS_ASSET_HUB_CATALOG_API_URL": "https://qgthixledlyumemyrxra.supabase.co/functions/v1/asset-catalog",
+        "GIVEGIGS_AGENT_WORKSPACE": "../.."
+      },
+      "tools": [
+        "search_assets",
+        "get_asset",
+        "get_asset_manifest",
+        "get_asset_download",
+        "get_attribution",
+        "fetch_asset_to_workspace",
+        "fetch_media_to_workspace"
+      ]
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "id": "polyhaven-lilienstein",
+  "name": "Lilienstein",
+  "description": "Free 19K unclipped HDRI of a sunlit meadow at sunset: soft warm sun, partly cloudy sky, medium-contrast natural light with long shadows and forest.",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "sun",
+    "grass",
+    "field",
+    "forest",
+    "meadow"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/lilienstein",
+    "author": "Andreas Mischok",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-lilienstein",
+    "totalSizeBytes": 1726218
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-lilienstein/lilienstein_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1726218,
+      "sha256": "07edff9b407e97cd380e5b7aa4b22675d65305693a67379f28ad893634e45b05"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "lilienstein",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-lilienstein.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}

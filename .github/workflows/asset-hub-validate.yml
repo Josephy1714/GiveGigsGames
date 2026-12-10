@@ -1,0 +1,44 @@
+name: Validate Asset Hub Catalogue
+
+on:
+  pull_request:
+    paths:
+      - "asset-hub/**"
+      - ".github/workflows/asset-hub-validate.yml"
+  push:
+    branches: [main, feature/givegigs-asset-hub-foundation]
+    paths:
+      - "asset-hub/**"
+      - ".github/workflows/asset-hub-validate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check Python source syntax
+        run: python -m py_compile asset-hub/scripts/collect_assets.py asset-hub/scripts/discover_polyhaven.py asset-hub/scripts/import_polyhaven.py asset-hub/scripts/inspect_kenney_mirror.py
+      - name: Verify Kenney CC0 mirror archive and inventory files
+        run: python asset-hub/scripts/inspect_kenney_mirror.py
+      - name: Dry-run approved archive sources
+        run: python asset-hub/scripts/collect_assets.py
+      - name: Test importer and archive safety rules
+        run: python -m unittest discover -s asset-hub/tests -v
+      - name: Validate catalogue and hosted files
+        run: node asset-hub/scripts/validate-catalog.mjs
+      - name: Validate catalogue website script
+        run: node asset-hub/scripts/validate-site.mjs
+      - name: Install MCP server dependencies
+        working-directory: asset-hub/mcp
+        run: npm install --no-audit --no-fund
+      - name: Smoke-test MCP tools
+        working-directory: asset-hub/mcp
+        run: npm test

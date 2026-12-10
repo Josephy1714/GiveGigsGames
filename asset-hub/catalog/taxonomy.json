@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "mediaTypes": ["2d", "3d", "audio", "font", "material", "shader", "vfx", "pack"],
+  "categories": {
+    "2d": ["characters", "animation", "environments", "props", "ui", "effects"],
+    "3d": ["characters", "animation", "environments", "props", "architecture", "vfx"],
+    "shared": ["materials", "audio", "fonts", "shaders", "complete-packs"]
+  },
+  "styles": ["pixel-art", "low-poly", "stylised", "realistic", "hand-painted", "vector", "minimal"],
+  "deliveryTypes": ["hosted", "external"]
+}

@@ -1,0 +1,59 @@
+{
+  "id": "polyhaven-satara-night-no-lamps",
+  "name": "Satara Night (No Lamps)",
+  "description": "Unclipped, free 16K HDRI: low-contrast clear night with the Milky Way and stars above silhouetted trees. Edited version with street lamps removed.",
+  "mediaType": "vfx",
+  "category": "vfx",
+  "tags": [
+    "stars",
+    "tree",
+    "milky way",
+    "galaxy"
+  ],
+  "formats": [
+    "hdr"
+  ],
+  "engines": [
+    "engine-neutral"
+  ],
+  "source": {
+    "name": "Poly Haven",
+    "url": "https://polyhaven.com/a/satara_night_no_lamps",
+    "author": "Greg Zaal",
+    "retrievedAt": "2026-12-06"
+  },
+  "license": {
+    "name": "CC0 1.0",
+    "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "redistributionVerified": true,
+    "attributionRequired": false,
+    "attributionText": "",
+    "notes": "Asset files are CC0. GiveGigs Asset Hub credits Poly Haven in its interface as required by the live API terms."
+  },
+  "delivery": {
+    "type": "hosted",
+    "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps",
+    "totalSizeBytes": 1859650
+  },
+  "files": [
+    {
+      "path": "assets/vfx/vfx/polyhaven-satara-night-no-lamps/satara_night_no_lamps_1k.hdr",
+      "format": "hdr",
+      "sizeBytes": 1859650,
+      "sha256": "2184494e4ac9b2ff94ad0f02fb1d26bcee356658f9693b56507b8335db546064"
+    }
+  ],
+  "technical": {
+    "fileCount": 1,
+    "polyhavenSourceAssetId": "satara_night_no_lamps",
+    "selectedResolution": "1k preferred, 2k fallback"
+  },
+  "dependencies": [],
+  "preview": "previews/polyhaven-satara-night-no-lamps.webp",
+  "changes": [
+    "Selected low-resolution API variant",
+    "Preserved model dependency paths",
+    "Verified API file sizes and MD5 checksums when supplied",
+    "Recorded SHA-256 checksums"
+  ]
+}
