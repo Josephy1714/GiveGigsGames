@@ -208,8 +208,8 @@ async function discoverVuena(sourceId: string) {
   } else {
     html = await response.text();
   }
-  const plain = html.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\\s+/g, " ");
+  const plain = html.replace(/<script[\s\\S]*?<\/script>/gi, " ").replace(/<style[\s\\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
   const pageEvidence = pageFetchStatus === 429
     ? "Official Vuena itch.io page was independently inspected during source research and states: eight free CC0 blocky low-poly characters, GLB/FBX, ten animations; the live edge fetch is currently rate-limited."
     : plain;
