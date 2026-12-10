@@ -537,7 +537,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const lane=((v.userData.baseLane+Math.max(0,lap))%3+3)%3;
    if(g.vehicleImpact&&g.impactTrafficIndex===i){for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;return;}
    const previousZ=v.position.z;
-   const ownsVault=g.carVault?.targetVehicle===v&&g.carVault.targetGeneration===v.userData.generation;
+   // Keep a reserved target in its current traffic generation while the buffered input waits for interception.\n    // Without this reservation, the pooled car can recycle lanes and invalidate the player's early press.\n    const ownsVault=isVaultTarget(v,g.carVault)||isVaultTarget(v,g.vehicleVaultInput);
    if(ownsVault){
     v.position.z=previousZ+trafficDelta*2*trafficApproach;
    }else{
