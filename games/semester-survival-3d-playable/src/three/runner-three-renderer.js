@@ -461,12 +461,10 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const lap=Math.floor(phase/cycle);
    const lane=((v.userData.baseLane+Math.max(0,lap))%3+3)%3;
    if(g.vehicleImpact&&g.impactTrafficIndex===i){for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;return;}
-   if(g.carVault&&g.carVault.vehicleIndex===i){v.userData.vaultHeld=true;return;}
-   const wasVaultHeld=!!v.userData.vaultHeld;v.userData.vaultHeld=false;
    const previousZ=v.position.z;
    v.position.x=laneX[lane];
    v.position.z=((phase%cycle)+cycle)%cycle-280;
-   v.userData.previousCollisionZ=wasVaultHeld?v.position.z:previousZ;
+   v.userData.previousCollisionZ=previousZ;
    for(const wheel of v.userData.wheels||[])wheel.rotation.x=trafficTravel/.35;
   });
   let rampN=0;
@@ -486,12 +484,16 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    rampSurfaceY=(Number(g.rampState.startHeight)||0)*(1-progress)+Math.sin(progress*Math.PI)*.62;
   }
   const vault=g.carVault, vaultProgress=vault?clamp(vault.elapsed/vault.duration,0,1):0;
-  mount.dataset.carVault=vault?(vaultProgress<.20?"takeoff":vaultProgress<.62?"two-step-roof-run":"landing"):"inactive";
+  const vaultTarget=vault?traffic[vault.vehicleIndex]:null;
+  const vaultHalfLength=vaultTarget?(vaultTarget.userData.collisionLength||3.8)/2:1.9;
+  const vaultFrontZ=vaultTarget?vaultTarget.position.z+vaultHalfLength:vault?.frontZ??0;
+  const vaultRearZ=vaultTarget?vaultTarget.position.z-vaultHalfLength:vault?.rearZ??0;
+  const vaultTakeoff=.22,vaultStep=.18;
+  mount.dataset.carVault=vault?(vaultProgress<vaultTakeoff?"takeoff":vaultProgress<vaultTakeoff+vaultStep?"single-roof-step":"landing"):"inactive";
   const vaultRoof=vault?Number(vault.roofHeight)||1.585:1.585;
-  const vaultTakeoff=.20,vaultSteps=.42;
-  const vaultPlayerZ=vault? (vaultProgress<vaultTakeoff?2+(vault.frontZ+.35-2)*(vaultProgress/vaultTakeoff):vaultProgress<vaultTakeoff+vaultSteps?(vault.frontZ+.35)+(vault.rearZ-.35-(vault.frontZ+.35))*((vaultProgress-vaultTakeoff)/vaultSteps):(vault.rearZ-.35)+(2-(vault.rearZ-.35))*((vaultProgress-vaultTakeoff-vaultSteps)/(1-vaultTakeoff-vaultSteps))):2;
+  const vaultPlayerZ=vault?(vaultProgress<vaultTakeoff?2+(vaultFrontZ+.28-2)*(vaultProgress/vaultTakeoff):vaultProgress<vaultTakeoff+vaultStep?(vaultFrontZ+.28)+(vaultRearZ-.28-(vaultFrontZ+.28))*((vaultProgress-vaultTakeoff)/vaultStep):(vaultRearZ-.28)+(2-(vaultRearZ-.28))*((vaultProgress-vaultTakeoff-vaultStep)/(1-vaultTakeoff-vaultStep))):2;
   if(vault)g.carVault.playerZ=vaultPlayerZ;
-  const jumpY=vault?(vaultProgress<vaultTakeoff?Math.sin((vaultProgress/vaultTakeoff)*Math.PI/2)*vaultRoof:vaultProgress<vaultTakeoff+vaultSteps?vaultRoof:Math.max(0,vaultRoof*(1-(vaultProgress-vaultTakeoff-vaultSteps)/(1-vaultTakeoff-vaultSteps)))):g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;
+  const jumpY=vault?(vaultProgress<vaultTakeoff?Math.sin((vaultProgress/vaultTakeoff)*Math.PI/2)*vaultRoof:vaultProgress<vaultTakeoff+vaultStep?vaultRoof:Math.max(0,vaultRoof*(1-(vaultProgress-vaultTakeoff-vaultStep)/(1-vaultTakeoff-vaultStep)))):g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;
   if(g.vehicleImpact)playerX=Number.isFinite(Number(g.impactPlayerX))?Number(g.impactPlayerX):laneX[g.lane??1];else playerX=THREE.MathUtils.damp(playerX,laneX[g.lane??1],13,dt);const carryPhaseNow=g.carryState?.phase;const carryVisible=!bossArena&&!g.campaignCelebration&&!!g.carryState;const carryActive=!!(g.carryState&&isCarryEventActive(g.carryState));carryVehicle.visible=carryVisible;if(carryVisible){const carryX=laneX[1];carryVehicle.position.set(carryX,0,Number(g.carryState.vehicleZ)||0);for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=worldTravel/.35;}
    let carrySmashes=0;
    if(carryVisible&&["approaching","boarding","riding","clearing","dismounting"].includes(carryPhaseNow)){
@@ -572,11 +574,11 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    mount.dataset.jayRampSurfaceHeight=rampSurfaceY.toFixed(3);mount.dataset.jayRampPhase=g.rampState?.phase||"inactive";mount.dataset.jayRampFeetAligned=String(!g.rampState||Math.abs(jayRig.root.position.y-(rigBaseY+rampSurfaceY))<.001);
    mount.dataset.jayVehicleThrow=String(!celebration&&airborneImpact);mount.dataset.jayVehicleThrowHeight=(celebration?0:vehicleThrowHeight).toFixed(4);mount.dataset.jayVehicleThrowZ=jayRig.root.position.z.toFixed(4);
    mount.dataset.jayLean=laneLean.toFixed(3);mount.dataset.jayImpact=impactPulse.toFixed(2);mount.dataset.jayLanding=landingPulse.toFixed(2);
-   const vaultStepPhase=!!vault&&vaultProgress>=vaultTakeoff&&vaultProgress<vaultTakeoff+vaultSteps;
+   const vaultStepPhase=!!vault&&vaultProgress>=vaultTakeoff&&vaultProgress<vaultTakeoff+vaultStep;
    const rigState=vaultStepPhase&&jayRig.availableClips.includes("run")?"run":celebration?(celebrationTime<1.7&&jayRig.availableClips.includes("jump")?"jump":"idle"):carryPhase==="boarding"?"jump":carryPhase==="dismounting"?"jump":carryPhase==="riding"?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
    const chosen=jayRig.availableClips.includes(rigState)?rigState:(rigState==="slideStart"||rigState==="slideLoop"||rigState==="slideRecover"?"slide":jayRig.availableClips.includes("run")?"run":"idle");
    mount.dataset.activeAnimation=chosen;mount.dataset.jayRunPhase=jayRig.runApproachCompleted?"loop":"approach";mount.dataset.jayVictoryTime=celebration?celebrationTime.toFixed(2):"inactive";
-   const runTempo=clamp(.88+.42*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),1.15,1.9);const clipTempo=vaultStepPhase?3.0:celebration?1:g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:carryBoarding||carryDismounting?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;
+   const runTempo=clamp(.88+.42*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),1.15,1.9);const clipTempo=vaultStepPhase?2.4:celebration?1:g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:carryBoarding||carryDismounting?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;
    jayRig.play(chosen,{timeScale:clipTempo});const riderActive=carryPhase==="riding";jayRig.update(dt,celebration?{victoryTime:celebrationTime}:carryDismounting?{dismountTime:carryT}:riderActive?{rideTime:Number(g.carryState?.rideElapsed)||0}:{});
   }
   let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp||bossArena&&!o.boss)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action!=="slide";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
