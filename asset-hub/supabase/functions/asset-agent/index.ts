@@ -10,7 +10,7 @@ function trimSlash(v:string):string{return v.endsWith("/")?v.slice(0,-1):v;}
 function hostedFile(a:any){
  if(a.download_status!=="hosted"||!a.storage_bucket||!a.storage_path)return null;
  const {data}=db.storage.from(a.storage_bucket).getPublicUrl(a.storage_path);
- return {bucket:a.storage_bucket,path:a.storage_path,url:data.publicUrl,a.file_size_bytes!=null&&Number.isFinite(Number(a.file_size_bytes))&&Number(a.file_size_bytes)>0?Number(a.file_size_bytes):null,sha256:a.sha256||null};
+ return {bucket:a.storage_bucket,path:a.storage_path,url:data.publicUrl,sizeBytes:a.file_size_bytes!=null&&Number.isFinite(Number(a.file_size_bytes))&&Number(a.file_size_bytes)>0?Number(a.file_size_bytes):null,sha256:a.sha256||null};
 }
 function fileRecords(a:any){
  const m=a.metadata??{},out:any[]=[],hosted=hostedFile(a);
