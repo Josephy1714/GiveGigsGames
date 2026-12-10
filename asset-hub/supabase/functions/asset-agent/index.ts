@@ -16,7 +16,7 @@ function fileRecords(a:any){
  const m=a.metadata??{},out:any[]=[],hosted=hostedFile(a);
  if(hosted)return [{path:hosted.path,url:hosted.url,format:"glb",sizeBytes:hosted.sizeBytes,source:"GiveGigs Asset Hub",hosted:true}];
  const primary=typeof m.file_url==="string"?m.file_url:"";
- if(primary)out.push({path:m.mirror_file_path||a.name,url:primary,format:m.format||m.mime||null,sizeBytes:Number.isFinite(Number(m.size_bytes))?Number(m.size_bytes):null,source:m.provider||"external"});
+ if(primary)out.push({path:m.mirror_file_path||a.name,url:primary,format:m.format||m.mime||null,sizeBytes:m.size_bytes!=null&&Number.isFinite(Number(m.size_bytes))&&Number(m.size_bytes)>0?Number(m.size_bytes):null,source:m.provider||"external"});
  if(Array.isArray(m.downloads))for(const d of m.downloads)if(typeof d?.url==="string"&&d.url)out.push({path:d.attributes||d.extension||"download",url:d.url,format:d.extension||d.attributes||null,sizeBytes:Number.isFinite(Number(d.size))?Number(d.size):null,source:m.provider||"external"});
  if(!out.length&&typeof a.download_url==="string"&&a.download_url.startsWith("https://")){
   const same=!!a.source_url&&trimSlash(a.download_url)===trimSlash(a.source_url);
