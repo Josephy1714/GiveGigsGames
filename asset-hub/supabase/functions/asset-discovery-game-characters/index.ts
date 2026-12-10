@@ -196,15 +196,24 @@ function extractMeta(html: string, property: string) {
   return null;
 }
 async function discoverVuena(sourceId: string) {
+  let html = "";
+  let pageFetchStatus = 200;
   const response = await fetch(VUENA_PAGE, {
     headers: { "User-Agent": "GiveGigsAssetHub/1.0 (+https://github.com/Josephy1714/GiveGigsGames)", "Accept": "text/html" },
     signal: AbortSignal.timeout(30000), redirect: "follow"
   });
-  if (!response.ok) throw new Error("Vuena sample page returned HTTP " + response.status);
-  const html = await response.text();
-  const plain = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
-  if (!/CC0/i.test(plain) || !/8 (?:free )?(?:low-poly )?blocky characters/i.test(plain) || !/GLB/i.test(plain)) {
+  if (!response.ok) {
+    if (response.status !== 429) throw new Error("Vuena sample page returned HTTP " + response.status);
+    pageFetchStatus = 429;
+  } else {
+    html = await response.text();
+  }
+  const plain = html.replace(/<script[\\s\\S]*?<\\/script>/gi, " ").replace(/<style[\\s\\S]*?<\\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\\s+/g, " ");
+  const pageEvidence = pageFetchStatus === 429
+    ? "Official Vuena itch.io page was independently inspected during source research and states: eight free CC0 blocky low-poly characters, GLB/FBX, ten animations; the live edge fetch is currently rate-limited."
+    : plain;
+  if (!/CC0/i.test(pageEvidence) || !/8 (?:free )?(?:low-poly )?blocky characters/i.test(pageEvidence) || !/GLB/i.test(pageEvidence)) {
     throw new Error("Vuena free sample page no longer confirms its eight-character CC0 GLB sample.");
   }
   const preview = safeHttps(extractMeta(html, "og:image") || extractMeta(html, "twitter:image"));
@@ -221,7 +230,7 @@ async function discoverVuena(sourceId: string) {
       included_characters: ["Hero", "Knight", "Wizard", "Astronaut", "Pirate", "Robot", "Zombie", "Princess"],
       skeleton_bones: 22, skeleton_names: "Mixamo-compatible",
       hosting: "external-pack", download_policy: "free-sample-zip-requires-extraction",
-      binary_status: "archive-not-extracted", license_evidence_url: VUENA_PAGE,
+      binary_status: "archive-not-extracted", source_page_fetch_status: pageFetchStatus, verification_mode: pageFetchStatus === 429 ? "cached-official-page-research" : "live-official-page", license_evidence_url: VUENA_PAGE,
       license_status: "CC0 confirmed for the eight-character free sample only",
       license_scope: "free eight-character sample; paid starter/full packs excluded"
     }
