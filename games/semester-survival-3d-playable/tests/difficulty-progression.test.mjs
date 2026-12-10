@@ -20,7 +20,6 @@ test("speed and traffic pressure increase monotonically with distance", () => {
     assert.ok(profiles[index].trafficFrequencyMultiplier >= profiles[index - 1].trafficFrequencyMultiplier);
     assert.ok(profiles[index].obstacleChance >= profiles[index - 1].obstacleChance);
     assert.ok(profiles[index].multiLanePatternChance >= profiles[index - 1].multiLanePatternChance);
-    assert.ok(profiles[index].rampVehicleChance >= profiles[index - 1].rampVehicleChance);
     assert.ok(profiles[index].spawnIntervalSeconds <= profiles[index - 1].spawnIntervalSeconds);
   }
 });
@@ -56,7 +55,6 @@ test("difficulty milestones and tuning values can be configured", () => {
     obstacleChance: [0.1, 0.5],
     vehicleChance: [0.1, 0.2],
     multiLanePatternChance: [0, 0.2],
-    rampVehicleChance: [0.01, 0.05]
   });
   assert.equal(profile.band, "Peak");
   assert.equal(profile.playerSpeedMultiplier, 1.5);
@@ -81,7 +79,8 @@ test("traffic frequency and density increase without spawning vehicles on top of
   assert.equal(expert.activeVehicleCount, 8);
   assert.equal(master.activeVehicleCount, 8);
   assert.ok(master.spacing < expert.spacing && expert.spacing < advanced.spacing && advanced.spacing < beginner.spacing);
-  assert.ok(master.spacing > 30, "Traffic spacing must retain a safe minimum at the Master cap.");
+  assert.ok(master.spacing >= 44, "Traffic spacing must retain a safe minimum at the Master cap.");
+s  assert.equal("rampVehicleChance" in getDifficultyProfile(0), false, "Ramp vehicles are no longer part of obstacle spawning.");
   const custom = getDifficultyProfile(1000, { ...DEFAULT_DIFFICULTY_CONFIG, milestones: [{ distance: 0, progress: 0, band: "Start" }, { distance: 1000, progress: 1, band: "Peak" }] });
   assert.equal(getTrafficSpawnLayout(custom).activeVehicleCount, 8, "Traffic density should follow configurable progression milestones.");
 });
