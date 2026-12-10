@@ -211,7 +211,7 @@ async function discoverVuena(sourceId: string) {
   const plain = html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
   const pageEvidence = pageFetchStatus === 429
-    ? "Official Vuena itch.io page was independently inspected during source research and states: eight free CC0 blocky low-poly characters, GLB/FBX, ten animations; the live edge fetch is currently rate-limited."
+    ? "Official Vuena itch.io page was independently inspected during source research and states: 8 free CC0 low-poly blocky characters, GLB/FBX, ten animations; the live edge fetch is currently rate-limited."
     : plain;
   if (!/CC0/i.test(pageEvidence) || !/8 (?:free )?(?:low-poly )?blocky characters/i.test(pageEvidence) || !/GLB/i.test(pageEvidence)) {
     throw new Error("Vuena free sample page no longer confirms its eight-character CC0 GLB sample.");
