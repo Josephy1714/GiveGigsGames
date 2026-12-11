@@ -60,14 +60,14 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const campusSign=makeLabel("SEMESTER SURVIVAL  •  THE CAMPUS YEARS");scene.add(campusSign);
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
  jayRig.root.position.set(0,.23,3.1);jayRig.root.rotation.set(0,Math.PI,0);jayRig.play("idle",{fadeSeconds:.35});
- const bones={head:null,spine:null,leftArm:null,rightArm:null};
+ const bones={head:null,spine:null,leftArm:null,rightArm:null,leftForearm:null,rightForearm:null};
  jayRig.root.traverse(node=>{
   if(!node.isBone)return;
   const name=node.name.toLowerCase().replace(/[^a-z0-9]/g,"");
   if(!bones.head&&/(head|mixamorighead)$/.test(name))bones.head=node;
   if(!bones.spine&&/(spine2|upperchest|chest)$/.test(name))bones.spine=node;
   if(!bones.leftArm&&/(leftarm|leftshoulder|mixamorigleftarm)$/.test(name))bones.leftArm=node;
-  if(!bones.rightArm&&/(rightarm|rightshoulder|mixamorigrightarm)$/.test(name))bones.rightArm=node;
+  if(!bones.rightArm&&/(rightarm|rightshoulder|mixamorigrightarm)$/.test(name))bones.rightArm=node;\n  if(!bones.leftForearm&&/leftforearm$/.test(name))bones.leftForearm=node;\n  if(!bones.rightForearm&&/rightforearm$/.test(name))bones.rightForearm=node;
  });
  const base={head:bones.head?.rotation.clone(),spine:bones.spine?.rotation.clone(),leftArm:bones.leftArm?.rotation.clone(),rightArm:bones.rightArm?.rotation.clone()};
  const clips=jayRig.availableClips;
@@ -83,17 +83,21 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   const lookWeight=look?Math.sin(Math.PI*fade(5,9)):0;
   const stretchWeight=stretch?Math.sin(Math.PI*fade(11,14)):0;
   const gearWeight=gear?Math.sin(Math.PI*fade(17,20)):0;
-  if(bones.head&&base.head){bones.head.rotation.copy(base.head);bones.head.rotation.y+=Math.sin(t*.55)*.045+lookWeight*Math.sin(t*1.1)*.28;bones.head.rotation.x+=lookWeight*.055;}
-  if(bones.spine&&base.spine){bones.spine.rotation.copy(base.spine);bones.spine.rotation.z+=Math.sin(t*.7)*.018+stretchWeight*.12;bones.spine.rotation.x+=stretchWeight*.06;}
-  if(bones.leftArm&&base.leftArm){bones.leftArm.rotation.copy(base.leftArm);bones.leftArm.rotation.z+=stretchWeight*.48+gearWeight*.26;}
-  if(bones.rightArm&&base.rightArm){bones.rightArm.rotation.copy(base.rightArm);bones.rightArm.rotation.z-=stretchWeight*.42+gearWeight*.12;}
+  // Capture the freshly evaluated authored idle pose, then layer small secondary gestures on top.
+  const pose={head:bones.head?.rotation.clone(),spine:bones.spine?.rotation.clone(),leftArm:bones.leftArm?.rotation.clone(),rightArm:bones.rightArm?.rotation.clone(),leftForearm:bones.leftForearm?.rotation.clone(),rightForearm:bones.rightForearm?.rotation.clone()};
+  if(bones.head&&pose.head){bones.head.rotation.copy(pose.head);bones.head.rotation.y+=Math.sin(t*.55)*.045+lookWeight*Math.sin(t*1.1)*.28;bones.head.rotation.x+=lookWeight*.055;}
+  if(bones.spine&&pose.spine){bones.spine.rotation.copy(pose.spine);bones.spine.rotation.z+=Math.sin(t*.7)*.018+stretchWeight*.12;bones.spine.rotation.x+=Math.sin(t*1.35)*.012+stretchWeight*.06;}
+  if(bones.leftArm&&pose.leftArm){bones.leftArm.rotation.copy(pose.leftArm);bones.leftArm.rotation.z+=stretchWeight*.48+gearWeight*.3;}
+  if(bones.rightArm&&pose.rightArm){bones.rightArm.rotation.copy(pose.rightArm);bones.rightArm.rotation.z-=stretchWeight*.42+gearWeight*.24;}
+  if(bones.leftForearm&&pose.leftForearm){bones.leftForearm.rotation.copy(pose.leftForearm);bones.leftForearm.rotation.x+=gearWeight*.55+stretchWeight*.12;}
+  if(bones.rightForearm&&pose.rightForearm){bones.rightForearm.rotation.copy(pose.rightForearm);bones.rightForearm.rotation.x-=gearWeight*.5+stretchWeight*.12;}
   jayRig.root.position.y=.23;
   jayRig.root.rotation.y=Math.PI+Math.sin(t*.24)*.035+(lookWeight*.12);
  }
  function frame(now){
   if(disposed)return;raf=requestAnimationFrame(frame);
   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;elapsed+=dt;
-  updateShowcase(elapsed);jayRig.update(dt);
+  jayRig.update(dt);updateShowcase(elapsed);
   camera.position.x=Math.sin(elapsed*.16)*.22;
   camera.position.y=6.7+Math.sin(elapsed*.21)*.10;
   camera.lookAt(Math.sin(elapsed*.12)*.16,3.0,-8);
