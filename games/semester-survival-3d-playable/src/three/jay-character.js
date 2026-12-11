@@ -78,6 +78,52 @@ function neutralizeOpenMouthMorphs(root) {
   return [...new Set(neutralized)];
 }
 
+function prepareJayFace(root) {
+  let eyes = null, mouth = null, brows = null;
+  root.traverse(node => {
+    if (!node.isSkinnedMesh) return;
+    const name = String(node.name || "").toLowerCase();
+    if (name.includes("eyes")) eyes = node;
+    else if (name.includes("brow")) brows = node;
+    else if (name.includes("mouth") || name === "h_geo") mouth = node;
+  });
+  for (const [mesh, role] of [[eyes, "eyes"], [mouth, "mouth"], [brows, "brows"]]) {
+    if (!mesh?.material) continue;
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      material.color?.set(role === "mouth" ? 0xffeee9 : 0xffffff);
+      material.roughness = role === "eyes" ? 0.3 : 0.48;
+      material.metalness = 0;
+      if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+      if (role === "mouth") { material.transparent = true; material.depthWrite = false; material.alphaTest = Math.max(material.alphaTest || 0, 0.015); }
+      material.needsUpdate = true;
+    }
+  }
+  const addMorphs = (mesh, names) => {
+    if (!mesh?.isSkinnedMesh) return false;
+    const g = mesh.geometry; g.computeBoundingBox();
+    const b = g.boundingBox, c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3());
+    if (z.x < 1e-5 || z.y < 1e-5) return false;
+    const p = g.attributes.position, attrs = [];
+    for (const name of names) {
+      const d = new Float32Array(p.count * 3);
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i) - c.x, y = p.getY(i) - c.y;
+        const nx = THREE.MathUtils.clamp(x / (z.x * .5), -1, 1);
+        const ny = THREE.MathUtils.clamp(y / (z.y * .5), -1, 1), k = i * 3;
+        if (name === "smile") d[k + 1] = z.y * .2 * Math.pow(Math.abs(nx), 1.7);
+        if (name === "laugh") { d[k + 1] = z.y * (-.2 * Math.max(0, -ny) + .06 * Math.max(0, ny)); d[k] = Math.sign(nx) * z.x * .04 * Math.abs(nx); }
+        if (name === "blink") d[k + 1] = -y * .88;
+      }
+      const a = new THREE.Float32BufferAttribute(d, 3); a.name = name; attrs.push(a);
+    }
+    g.morphAttributes.position = [...(g.morphAttributes.position || []), ...attrs];
+    g.morphTargetsRelative = true; mesh.updateMorphTargets();
+    return true;
+  };
+  return { eyes, mouth, brows, mouthMorphs: addMorphs(mouth, ["smile", "laugh"]), eyeMorphs: addMorphs(eyes, ["blink"]) };
+}
+
 function resolveClips(clips) {
   const byName = new Map(clips.map(clip => [normaliseClipName(clip.name), clip]));
   const resolved = {};
@@ -148,6 +194,11 @@ export async function loadJayCharacter({
   delete resolved.runInPlace;
   resolved.run = runMotion.approachClip;
   const neutralizedMouthMorphs = neutralizeOpenMouthMorphs(root);
+  const face = prepareJayFace(root);
+  const expressionTargets = { happy: { smile: 0.9 }, laugh: { smile: 0.72, laugh: 0.92 } };
+  const expressionCurrent = { smile: 0, laugh: 0, blink: 0 };
+  const expressionTarget = { smile: 0, laugh: 0, blink: 0 };
+  let blinkClock = 1.8, blinkPulse = 0;
   // A reverse of the authored fall clip provides a grounded get-up transition
   // when no dedicated recovery FBX was supplied.
   if (resolved.fall && !resolved.getUp) {
