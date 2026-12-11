@@ -136,7 +136,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  let openingComplete=false;
  const campusSign=null;
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
- jayRig.root.position.set(heroSpot.x,heroSpot.y+.025,heroSpot.z);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});
+ jayRig.root.position.set(heroSpot.x,heroSpot.y+.025,heroSpot.z);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});mount.dataset.jayFaceRig=JSON.stringify(jayRig.faceRig);mount.dataset.jayExpressions=jayRig.availableExpressions.join(",");
  const bones={head:null,spine:null,leftArm:null,rightArm:null,leftForearm:null,rightForearm:null};
  jayRig.root.traverse(node=>{
   if(!node.isBone)return;
