@@ -8,7 +8,7 @@ const root=document.createElement("section");root.id="ss-game-screens";root.clas
 root.innerHTML='<header class="ss-screen-top"><button class="ss-screen-back" type="button" data-screen-close><i></i><span>CAMPUS</span></button><div class="ss-screen-brand"><b>S/S</b><span>SEMESTER SURVIVAL<small>THE CAMPUS YEARS</small></span></div><div class="ss-screen-wallet"><span>◈ <b data-screen-coins>0</b></span><span>SEM <b data-screen-sem>01</b></span></div></header><div class="ss-screen-scroll"><div class="ss-screen-heading"><small data-screen-kicker></small><h1 data-screen-title></h1><p data-screen-subtitle></p></div><div class="ss-screen-content"></div></div>';
 document.body.append(root);
 const content=$(".ss-screen-content",root);
-const text=(el,sel)=>$(sel,el)?.textContent?.trim()||"";
+const text=(el,sel)=>el?($(sel,el)?.textContent?.trim()||""):"";
 const original=(selector)=>$(selector);
 const proxy=(sourceButton)=>{if(!sourceButton)return;sourceButton.click();setTimeout(()=>render(active),40);};
 let active=null,closeTimer=0;
