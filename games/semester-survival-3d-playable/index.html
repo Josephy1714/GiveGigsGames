@@ -244,10 +244,16 @@ function renderDailyCampusReward(){
  mount.innerHTML='<article class="ss-daily-card"><div class="ss-daily-emblem">◈</div><small>DAILY CAMPUS STIPEND</small><h2>'+(claimed?"GOOD TO SEE YOU AGAIN.":"YOUR CAMPUS CHECK-IN.")+'</h2><p>'+(claimed?"Today's stipend has already been collected. Come back tomorrow to keep the streak alive.":"Collect your daily campus coins. Consecutive check-ins increase the stipend up to 110 coins.")+'</p><div class="ss-daily-amount">+'+(claimed?(save.dailyRewardAmount||amount):amount)+' <span>COINS</span></div><div class="ss-daily-streak">CURRENT STREAK · '+(claimed?(save.dailyRewardStreak||1):streak)+' DAY'+((claimed?(save.dailyRewardStreak||1):streak)===1?"":"S")+'</div><button class="primary" id="ss-claim-daily" '+(claimed?"disabled":"")+'>'+(claimed?"COLLECTED TODAY ✓":"COLLECT DAILY STIPEND")+'</button></article>';
  $("#ss-claim-daily")?.addEventListener("click",()=>{if(save.dailyRewardDate===todayKey)return;save.coins+=amount;save.dailyRewardDate=todayKey;save.dailyRewardLastDate=todayKey;save.dailyRewardStreak=streak;save.dailyRewardAmount=amount;saveNow();drawPages();renderDailyCampusReward();});
 }
+function updateCampusNoticeIndicator(){
+ const todayKey=localDayKey(new Date()),claims=Array.isArray(save.missionClaims)?save.missionClaims:[];
+ const missionReady=(Number(save.totalDistance)>=500&&!claims.includes("first-500"))||(Number(save.collected)>=100&&!claims.includes("coin-100"))||(Number(save.cats)>=1&&!claims.includes("first-cat"));
+ const available=save.dailyRewardDate!==todayKey||missionReady;
+ document.querySelector('[data-ss-menu-page="notifications"]')?.classList.toggle("has-notice",available);
+}
 const originalGo=go;
 go=function(id){originalGo(id);if(id==="missions")renderCampusMissions();if(id==="rewards")renderDailyCampusReward();if(id==="notifications")renderCampusNotifications();};
 const originalDrawPages=drawPages;
-drawPages=function(){originalDrawPages();$("#ss-menu-coins")&&($("#ss-menu-coins").textContent=n(save.coins));};
+drawPages=function(){originalDrawPages();$("#ss-menu-coins")&&($("#ss-menu-coins").textContent=n(save.coins));updateCampusNoticeIndicator();};
 drawPages();
 let animator=null;
 const jayPortrait=new Image();
