@@ -59,17 +59,26 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  scene.add(campusRoot);
  const campusRaycaster=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0),up=new THREE.Vector3(0,1,0);
  const normal=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
- // Only accept terrain-level surfaces. Upward-facing roofs and balconies are
- // deliberately rejected even when they look like valid horizontal ground.
- const terrainCeiling=campusBounds.min.y+Math.max(2.4,(campusBounds.max.y-campusBounds.min.y)*.045);
+ // The campus GLB has a dedicated Ground mesh and a separately named Fountain_4.
+ // Use the authored ground only for foot placement: this makes rooftops, ledges,
+ // fountain rims and decorative horizontal surfaces impossible spawn targets.
+ const groundNode=campusRoot.getObjectByName("Ground");
+ const groundMeshes=[];
+ groundNode?.traverse(node=>{if(node.isMesh)groundMeshes.push(node);});
+ if(!groundMeshes.length)throw Error("Campus GLB is missing its authored Ground mesh.");
+ const fountain=campusRoot.getObjectByName("Fountain_4");
+ if(!fountain)throw Error("Campus GLB is missing Fountain_4; cannot place Jay at the fountain hero mark.");
+ fountain.updateWorldMatrix(true,false);
+ const fountainBounds=new THREE.Box3().setFromObject(fountain);
+ const fountainCenter=fountainBounds.getCenter(new THREE.Vector3());
  const surfaceAt=(x,z)=>{
   campusRaycaster.set(new THREE.Vector3(x,campusBounds.max.y+8,z),down);
   campusRaycaster.far=campusBounds.max.y-campusBounds.min.y+24;
-  for(const hit of campusRaycaster.intersectObjects(campusMeshes,false)){
-   if(!hit.face||hit.point.y>terrainCeiling)continue;
+  for(const hit of campusRaycaster.intersectObjects(groundMeshes,false)){
+   if(!hit.face)continue;
    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
    normal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
-   if(normal.y>.82)return {y:hit.point.y,n:normal.clone()};
+   if(normal.y>.88)return {y:hit.point.y,n:normal.clone()};
   }
   return null;
  };
@@ -83,19 +92,30 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   return !campusRaycaster.intersectObjects(campusMeshes,false).some(h=>h.distance>.12);
  };
  const findHeroSpot=()=>{
-  const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z;
-  for(const [z0,z1] of [[campusBounds.max.z-sz*.06,campusBounds.max.z-sz*.48],[campusBounds.max.z-sz*.1,campusBounds.max.z-sz*.9]]){
-   let best=null,score=-Infinity;
-   for(let z=z0;z>=z1;z-=Math.max(1.8,sz/28))for(let x=campusBounds.min.x+sx*.08;x<=campusBounds.max.x-sx*.08;x+=Math.max(1.8,sx/28)){
-    const h=surfaceAt(x,z);if(!h||h.n.y<.9)continue;
-    const near=[[1.25,0],[-1.25,0],[0,1.25],[0,-1.25]].map(([dx,dz])=>surfaceAt(x+dx,z+dz));
-    if(near.some(v=>!v||Math.abs(v.y-h.y)>.22||v.n.y<.88)||!clearAt(x,h.y,z))continue;
-    const q=z*.8+h.y*1.4+near.reduce((a,v)=>a+v.n.y,0)*.6-Math.abs(x)*.08;
-    if(q>score){score=q;best={x,y:h.y,z};}
-   }
-   if(best)return best;
+  // The lobby camera approaches from +Z. The hero mark is therefore on the
+  // +Z/front side of the fountain, with the fountain behind Jay in the shot.
+  // Search a compact, deterministic fan on the actual ground immediately in
+  // front of the fountain; never roam to unrelated lawns or building roofs.
+  const frontZ=fountainBounds.max.z;
+  const xOffsets=[0,-.65,.65,-1.25,1.25,-1.85,1.85];
+  const zOffsets=[1.65,2.05,2.45,2.9,3.4];
+  let best=null,bestScore=Infinity;
+  for(const dz of zOffsets)for(const dx of xOffsets){
+   const x=fountainCenter.x+dx,z=frontZ+dz;
+   const h=surfaceAt(x,z);
+   if(!h||h.n.y<.94)continue;
+   // Keep Jay's full standing footprint clear of the fountain structure.
+   const radius=.58;
+   if(x+radius>fountainBounds.min.x&&x-radius<fountainBounds.max.x&&
+      z+radius>fountainBounds.min.z&&z-radius<fountainBounds.max.z)continue;
+   const near=[[.55,0],[-.55,0],[0,.55],[0,-.55]].map(([ox,oz])=>surfaceAt(x+ox,z+oz));
+   if(near.some(v=>!v||Math.abs(v.y-h.y)>.12||v.n.y<.9))continue;
+   if(!clearAt(x,h.y,z))continue;
+   const score=Math.abs(dx)*1.25+Math.abs(dz-2.05)*.8+Math.abs(h.y-fountainBounds.min.y)*.1;
+   if(score<bestScore){bestScore=score;best={x,y:h.y,z};}
   }
-  throw Error("No level, open campus surface found for Jay's lobby position.");
+  if(!best)throw Error("No clear walkable ground was found directly in front of Fountain_4.");
+  return best;
  };
  const heroSpot=findHeroSpot();
  const heroLookTarget=new THREE.Vector3(heroSpot.x,heroSpot.y+1.02,heroSpot.z);
@@ -132,7 +152,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const clips=jayRig.availableClips;
  mount.dataset.campusModel="loaded";mount.dataset.campusMeshes=String(campusMeshes.length);
  mount.dataset.campusCollisionMeshes=String(campusMeshes.length);
- mount.dataset.jayLobbyPosition=[heroSpot.x.toFixed(2),heroSpot.y.toFixed(2),heroSpot.z.toFixed(2)].join(",");
+ mount.dataset.jayLobbyPosition=[heroSpot.x.toFixed(2),heroSpot.y.toFixed(2),heroSpot.z.toFixed(2)].join(",");\n mount.dataset.jayLobbyLandmark="Fountain_4_front_ground";
  mount.dataset.campusBounds=[size.x.toFixed(2),size.y.toFixed(2),size.z.toFixed(2)].join("x");
  mount.dataset.jayShowcaseClips=clips.join(",");
  const resize=()=>{if(disposed)return;const w=mount.clientWidth||innerWidth,h=mount.clientHeight||innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));};
