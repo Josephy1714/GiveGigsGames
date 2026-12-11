@@ -164,6 +164,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
   <footer class="ss-cine-footer"><div><span>CREATED & DIRECTED BY</span><b>JOSEPH OMBATI</b></div><div class="ss-cine-footer-center">A GIVEGIGSGAMES ORIGINAL</div><div class="ss-cine-footer-right">PRESS START <b>TO BEGIN&nbsp; ↗</b></div></footer>
 </div><div class="shell"><header><div class="brand"><i>SS</i><span>SEMESTER<small>SURVIVAL</small></span></div><div class="wallet">◈ <b id="coins">0</b><button data-page="settings" aria-label="Settings">⚙</button><button data-page="locker">J</button></div></header><main>
 <section class="page active" id="home"><div class="hero"><div><small class="eyebrow">✦ YOUR UNIVERSITY STORY STARTS HERE</small><h1>Eight semesters.<br><em>One shot</em> at graduation.</h1><p>Lectures won't wait. Deadlines won't forgive. Keep moving, Comrade.</p><button class="primary" id="play">START YOUR RUN <b>↗</b></button><button class="ghost" data-page="journey">VIEW JOURNEY →</button><div class="micro">● SEMESTER <b id="sem">01</b>　·　CURRENT GPA <b id="gpa">0.00</b></div></div><div class="hero-art"><div class="sun"></div><div class="building back"></div><div class="building front"></div><div class="ground"></div><div class="path"></div><div class="tree l"></div><div class="tree r"></div><img id="jay-home" alt="Jay, the fresher"><label>01 / THE FRESHER <b>CHIROMO CAMPUS</b></label></div></div><div class="cards"><article><small>YOUR PROGRESS</small><h2 id="semester-title">The Fresher</h2><p id="semester-copy">First lecture. First chance.</p><div class="bar"><i id="progress"></i></div><button class="link" data-page="journey">EXPLORE JOURNEY →</button></article><article><small>CAMPUS NOTICEBOARD</small><h2>Every run writes<br>your story.</h2><p>Collect coins, protect your GPA and earn your graduation.</p><button class="link" data-page="stats">VIEW YOUR RECORD →</button></article><article><small>YOUR LOADOUT</small><h2>Jay</h2><p>THE FRESHER · LEVEL 01</p><button class="link" data-page="locker">OPEN LOCKER →</button></article></div></section>
+<section class="page" id="notifications"><div class="heading"><small class="eyebrow">CAMPUS NOTICEBOARD</small><h1>What needs <em>your attention.</em></h1><p>Updates based on your actual progress, available rewards and campus milestones.</p></div><div class="ss-board-grid" id="ss-notice-list"></div></section>
 <section class="page" id="missions"><div class="heading"><small class="eyebrow">CAMPUS CHALLENGES</small><h1>Earn your <em>next break.</em></h1><p>Complete real milestones from your runs and collect campus credits.</p></div><div class="ss-board-grid" id="ss-mission-board"></div></section>
 <section class="page" id="rewards"><div class="heading"><small class="eyebrow">CAMPUS BENEFITS</small><h1>Your daily <em>stipend.</em></h1><p>Check in, build your streak and collect coins for the next run.</p></div><div id="ss-daily-reward"></div></section>
 <section class="page" id="journey"><div class="heading"><small class="eyebrow">THE LONG ROAD</small><h1>Your <em>eight-semester</em> journey.</h1><p>Every semester is a new challenge. Every finish line gets you closer.</p></div><div class="semester-grid" id="semester-grid"></div></section>
@@ -184,6 +185,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
   <button type="button" data-ss-menu-page="achievements"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.4 5 5.5.8-4 3.9.9 5.5-4.8-2.6-4.8 2.6.9-5.5-4-3.9 5.5-.8Z"/><path d="M8 20h8"/></svg><small>RECORDS</small></button>
  </aside>
  <aside class="ss-menu-shortcuts ss-menu-right" aria-label="More game areas">
+  <button type="button" data-ss-menu-page="notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg><small>NOTICES</small></button>
   <button type="button" data-ss-menu-page="rewards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10h16v10H4zM3 6h18v4H3zM12 6v14"/><path d="M12 6H8.5a2 2 0 1 1 2-2c0 1.1 1.5 2 1.5 2Zm0 0h3.5a2 2 0 1 0-2-2c0 1.1-1.5 2-1.5 2Z"/></svg><small>REWARDS</small></button>
   <button type="button" data-ss-menu-page="settings"><span>⚙</span><small>OPTIONS</small></button>
  </aside>
@@ -221,6 +223,18 @@ function renderCampusMissions(){
  mount.querySelectorAll("[data-claim-mission]").forEach(button=>button.addEventListener("click",()=>{const mission=missions.find(item=>item.id===button.dataset.claimMission);if(!mission||save.missionClaims.includes(mission.id)||Number(mission.value)<mission.target)return;save.coins+=mission.reward;save.missionClaims.push(mission.id);saveNow();drawPages();renderCampusMissions();}));
 }
 function localDayKey(date){return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");}
+function renderCampusNotifications(){
+ const mount=$("#ss-notice-list");if(!mount)return;
+ const todayKey=localDayKey(new Date());
+ const notices=[];
+ if(save.dailyRewardDate!==todayKey)notices.push({title:"DAILY CAMPUS STIPEND",detail:"Your daily coin collection is ready.",target:"rewards",label:"COLLECT STIPEND",kind:"REWARD"});
+ const missions=[{id:"first-500",title:"FIRST STEPS",detail:"Reach 500 metres across your runs.",ready:Number(save.totalDistance)>=500,reward:40},{id:"coin-100",title:"COIN COLLECTOR",detail:"Collect 100 coins in total.",ready:Number(save.collected)>=100,reward:60},{id:"first-cat",title:"CAT CRUSHER",detail:"Complete your first CAT.",ready:Number(save.cats)>=1,reward:80}];
+ save.missionClaims=Array.isArray(save.missionClaims)?save.missionClaims:[];
+ missions.forEach(m=>{if(m.ready&&!save.missionClaims.includes(m.id))notices.push({title:m.title,detail:"A mission reward of "+m.reward+" coins is waiting.",target:"missions",label:"VIEW MISSION",kind:"MISSION"});});
+ if(!notices.length)notices.push({title:"YOU'RE ALL CAUGHT UP",detail:"No unclaimed campus rewards or urgent milestones right now.",target:"stats",label:"VIEW YOUR RECORD",kind:"STATUS"});
+ mount.innerHTML=notices.map(n=>'<article class="ss-board-card"><small>'+n.kind+'</small><h2>'+n.title+'</h2><p>'+n.detail+'</p><button class="primary" data-ss-notice-target="'+n.target+'">'+n.label+'</button></article>').join("");
+ mount.querySelectorAll("[data-ss-notice-target]").forEach(button=>button.addEventListener("click",()=>go(button.dataset.ssNoticeTarget)));
+}
 function renderDailyCampusReward(){
  const mount=$("#ss-daily-reward");if(!mount)return;
  const today=new Date(),todayKey=localDayKey(today),claimed=save.dailyRewardDate===todayKey;
@@ -231,7 +245,7 @@ function renderDailyCampusReward(){
  $("#ss-claim-daily")?.addEventListener("click",()=>{if(save.dailyRewardDate===todayKey)return;save.coins+=amount;save.dailyRewardDate=todayKey;save.dailyRewardLastDate=todayKey;save.dailyRewardStreak=streak;save.dailyRewardAmount=amount;saveNow();drawPages();renderDailyCampusReward();});
 }
 const originalGo=go;
-go=function(id){originalGo(id);if(id==="missions")renderCampusMissions();if(id==="rewards")renderDailyCampusReward();};
+go=function(id){originalGo(id);if(id==="missions")renderCampusMissions();if(id==="rewards")renderDailyCampusReward();if(id==="notifications")renderCampusNotifications();};
 const originalDrawPages=drawPages;
 drawPages=function(){originalDrawPages();$("#ss-menu-coins")&&($("#ss-menu-coins").textContent=n(save.coins));};
 drawPages();
@@ -840,7 +854,7 @@ if(intro&&introButton&&introStatus){
 }
 const campusMenuElement=$("#ss-campus-menu"),shell=document.querySelector(".shell");
 $("#ss-menu-play-button")?.addEventListener("click",()=>$("#play")?.click());
-const menuPageMap={missions:"missions",characters:"locker",store:"shop",achievements:"stats",rewards:"rewards",settings:"settings"};
+const menuPageMap={missions:"missions",characters:"locker",store:"shop",achievements:"stats",rewards:"rewards",notifications:"notifications",settings:"settings"};
 document.querySelectorAll("[data-ss-menu-page]").forEach(button=>button.addEventListener("click",()=>{const target=menuPageMap[button.dataset.ssMenuPage];if(!target)return;campusMenuElement.classList.add("is-browsing");document.body.classList.add("ss-menu-browsing");if(shell)shell.style.display="block";go(target);}));
 $("#ss-menu-return")?.addEventListener("click",()=>{campusMenuElement.classList.remove("is-browsing");document.body.classList.remove("ss-menu-browsing");if(shell)shell.style.display="none";});
 })();</script><script type="module" src="./presentation-redesign.js?v=3"></script></body></html>
