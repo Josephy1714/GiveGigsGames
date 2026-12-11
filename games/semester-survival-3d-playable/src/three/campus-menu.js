@@ -32,7 +32,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const key=new THREE.DirectionalLight(0xffdfb2,2.35);key.position.set(-24,34,18);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-42;key.shadow.camera.right=42;key.shadow.camera.top=42;key.shadow.camera.bottom=-42;key.shadow.bias=-.0003;scene.add(key);
  const fill=new THREE.DirectionalLight(0xc5d9e5,.65);fill.position.set(22,12,-18);scene.add(fill);
  const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
- let campusRoot=null,jayRig=null,raf=0,disposed=false,elapsed=0,last=0,openingStart=null,openingResolve=null;
+ let campusRoot=null,jayRig=null,raf=0,disposed=false,elapsed=0,last=0,showcaseEpoch=null,openingStart=null,openingResolve=null;
  const progress=(event,label)=>{if(event?.total)onProgress(Math.round(event.loaded/event.total*100),label);else onProgress(null,label);};
  const gltf=await new Promise((resolve,reject)=>loader.load(CAMPUS_URL,resolve,e=>progress(e,"campus"),reject));
  if(disposed)throw new Error("Campus menu was disposed while loading.");
@@ -137,18 +137,14 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const campusSign=null;
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
  jayRig.root.position.set(heroSpot.x,heroSpot.y+.025,heroSpot.z);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});mount.dataset.jayFaceRig=JSON.stringify(jayRig.faceRig);mount.dataset.jayExpressions=jayRig.availableExpressions.join(",");
- const bones={head:null,spine:null,leftArm:null,rightArm:null,leftForearm:null,rightForearm:null};
- jayRig.root.traverse(node=>{
-  if(!node.isBone)return;
-  const name=node.name.toLowerCase().replace(/[^a-z0-9]/g,"");
-  if(!bones.head&&/(head|mixamorighead)$/.test(name))bones.head=node;
-  if(!bones.spine&&/(spine2|upperchest|chest)$/.test(name))bones.spine=node;
-  if(!bones.leftArm&&/(leftarm|leftshoulder|mixamorigleftarm)$/.test(name))bones.leftArm=node;
-  if(!bones.rightArm&&/(rightarm|rightshoulder|mixamorigrightarm)$/.test(name))bones.rightArm=node;
-  if(!bones.leftForearm&&/leftforearm$/.test(name))bones.leftForearm=node;
-  if(!bones.rightForearm&&/rightforearm$/.test(name))bones.rightForearm=node;
- });
- const base={head:bones.head?.rotation.clone(),spine:bones.spine?.rotation.clone(),leftArm:bones.leftArm?.rotation.clone(),rightArm:bones.rightArm?.rotation.clone()};
+ const bones={};
+ const aliases={hips:"hips",spine:"spine",spine1:"spine1",spine2:"spine2",neck:"neck",head:"head",leftShoulder:"leftshoulder",rightShoulder:"rightshoulder",leftArm:"leftarm",rightArm:"rightarm",leftForearm:"leftforearm",rightForearm:"rightforearm",leftHand:"lefthand",rightHand:"righthand",leftUpLeg:"leftupleg",rightUpLeg:"rightupleg",leftLeg:"leftleg",rightLeg:"rightleg"};
+ const fingers=["thumb","index","middle","ring","pinky"];
+ for(const side of ["left","right"])for(const f of fingers)for(let j=1;j<=3;j++)aliases[side+f+j]=side+"hand"+f+j;
+ jayRig.root.traverse(node=>{if(!node.isBone)return;const name=node.name.toLowerCase().replace(/[^a-z0-9]/g,"").replace(/^mixamorig/,"");for(const [key,value] of Object.entries(aliases))if(!bones[key]&&value===name)bones[key]=node;});
+ const coverage={core:["hips","spine","spine1","spine2","neck","head"].filter(k=>bones[k]).length,arms:["leftArm","rightArm","leftForearm","rightForearm","leftHand","rightHand"].filter(k=>bones[k]).length,fingerChains:fingers.filter(f=>["left","right"].every(side=>bones[side+f+1]&&bones[side+f+2]&&bones[side+f+3])).length};
+ mount.dataset.jayBoneRig=JSON.stringify(coverage);
+ jayRig.root.updateMatrixWorld(true);const rootBasePosition=jayRig.root.position.clone(),rootBaseQuaternion=jayRig.root.quaternion.clone();const flipPivot=bones.hips.getWorldPosition(new THREE.Vector3());const flipAxis=new THREE.Vector3(1,0,0),flipQuaternion=new THREE.Quaternion();
  const clips=jayRig.availableClips;
  mount.dataset.campusModel="loaded";mount.dataset.campusMeshes=String(campusMeshes.length);
  mount.dataset.campusCollisionMeshes=String(campusMeshes.length);
@@ -158,30 +154,100 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  mount.dataset.jayShowcaseClips=clips.join(",");
  const resize=()=>{if(disposed)return;const w=mount.clientWidth||innerWidth,h=mount.clientHeight||innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));};
  const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;if(observer)observer.observe(mount);else window.addEventListener("resize",resize);
+ const smooth=v=>{v=clamp(v,0,1);return v*v*(3-2*v);};
+ const pulse=(t,a,b,e=.6)=>smooth((t-a)/e)*(1-smooth((t-b)/e));
+ const fingerKeys=["thumb","index","middle","ring","pinky"];
+ function aimBone(bone,child,direction,weight){
+  if(!bone||!child||weight<=.001)return;
+  jayRig.root.updateMatrixWorld(true);
+  const from=bone.getWorldPosition(new THREE.Vector3()),to=child.getWorldPosition(new THREE.Vector3());
+  const current=to.sub(from).normalize(),desired=direction.clone().normalize();
+  const delta=new THREE.Quaternion().setFromUnitVectors(current,desired);
+  const blend=new THREE.Quaternion().identity().slerp(delta,clamp(weight,0,1));
+  const world=bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(blend);
+  const parent=bone.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+  bone.quaternion.copy(parent.multiply(world));jayRig.root.updateMatrixWorld(true);
+ }
  function updateShowcase(t){
-  const expressionCycle=t%24;
-  jayRig.setExpression(expressionCycle>20&&expressionCycle<22?"laugh":"happy");
-  // Keep Jay planted. Secondary motion is applied only to bones that exist in the authored rig.
-  const cycle=t%24,look=cycle>5&&cycle<9,stretch=cycle>11&&cycle<14,gear=cycle>17&&cycle<20;
-  const fade=(start,end)=>clamp(Math.min((cycle-start)/.65,(end-cycle)/.65),0,1);
-  const lookWeight=look?Math.sin(Math.PI*fade(5,9)):0;
-  const stretchWeight=stretch?Math.sin(Math.PI*fade(11,14)):0;
-  const gearWeight=gear?Math.sin(Math.PI*fade(17,20)):0;
-  // Capture the freshly evaluated authored idle pose, then layer small secondary gestures on top.
-  const pose={head:bones.head?.rotation.clone(),spine:bones.spine?.rotation.clone(),leftArm:bones.leftArm?.rotation.clone(),rightArm:bones.rightArm?.rotation.clone(),leftForearm:bones.leftForearm?.rotation.clone(),rightForearm:bones.rightForearm?.rotation.clone()};
-  if(bones.head&&pose.head){bones.head.rotation.copy(pose.head);bones.head.rotation.y+=Math.sin(t*.55)*.045+lookWeight*Math.sin(t*1.1)*.28;bones.head.rotation.x+=lookWeight*.055;}
-  if(bones.spine&&pose.spine){bones.spine.rotation.copy(pose.spine);bones.spine.rotation.z+=Math.sin(t*.7)*.018+stretchWeight*.12;bones.spine.rotation.x+=Math.sin(t*1.35)*.012+stretchWeight*.06;}
-  if(bones.leftArm&&pose.leftArm){bones.leftArm.rotation.copy(pose.leftArm);bones.leftArm.rotation.z+=stretchWeight*.48+gearWeight*.3;}
-  if(bones.rightArm&&pose.rightArm){bones.rightArm.rotation.copy(pose.rightArm);bones.rightArm.rotation.z-=stretchWeight*.42+gearWeight*.24;}
-  if(bones.leftForearm&&pose.leftForearm){bones.leftForearm.rotation.copy(pose.leftForearm);bones.leftForearm.rotation.x+=gearWeight*.55+stretchWeight*.12;}
-  if(bones.rightForearm&&pose.rightForearm){bones.rightForearm.rotation.copy(pose.rightForearm);bones.rightForearm.rotation.x-=gearWeight*.5+stretchWeight*.12;}
-  jayRig.root.position.y=heroSpot.y+.025;
-  // Keep the character oriented toward the lobby camera; only allow a restrained idle sway.
-  jayRig.root.rotation.y=Math.sin(t*.24)*.018;
+  const c=t%42,flipT=c-29.5,flipping=flipT>=0&&flipT<2.25;
+  mount.dataset.jayShowcaseTime=t.toFixed(2);mount.dataset.jayShowcasePhase=flipping?"backflip":c>=31.7&&c<34.2?"celebration":c>=23&&c<29?"pre-run":c>=13&&c<17?"sleeve-adjust":"natural-idle";
+  jayRig.setExpression((flipping&&flipT>1.2)||(c>31.7&&c<34.2)?"laugh":"happy");
+  const d={};
+  const add=(key,x=0,y=0,z=0)=>{const v=d[key]||(d[key]=[0,0,0]);v[0]+=x;v[1]+=y;v[2]+=z;};
+  const glance=pulse(c,5.1,8.5,.75),loosen=pulse(c,9.4,11.8,.65);
+  const sleeve=pulse(c,13.1,16.7,.55),shift=pulse(c,18.2,21.6,.8),ready=pulse(c,23,28.9,.7);
+  add("spine2",Math.sin(t*1.55)*.009,0,Math.sin(t*.72)*.008);
+  add("spine1",Math.sin(t*1.55)*.006,0,Math.sin(t*.52)*.006);
+  add("neck",Math.sin(t*.61)*.012,Math.sin(t*.43)*.018);
+  add("head",Math.sin(t*.48)*.018+glance*.045,Math.sin(t*.34)*.025+glance*Math.sin(t*1.1)*.17);
+  add("leftShoulder",0,0,loosen*.12+Math.sin(t*.7)*.008);
+  add("rightShoulder",0,0,-loosen*.12-Math.sin(t*.7)*.008);
+  add("leftArm",0,0,loosen*.16);add("rightArm",0,0,-loosen*.16);
+  // Independent finger joints give the hands a relaxed, non-mannequin pose.
+  for(let i=0;i<fingerKeys.length;i++)for(let j=1;j<=3;j++){
+   const f=fingerKeys[i],k=j===1?1:j===2?.72:.48,curl=.035+Math.sin(t*1.1+i*.83)*.018;
+   add("left"+f+j,curl*k,0,(i===0?-.015:.008)*k);
+   add("right"+f+j,curl*k*.92,0,-(i===0?-.015:.008)*k);
+  }
+  // Look-around, shoulder loosening and a deliberate sleeve adjustment.
+  add("head",glance*.035,glance*Math.sin(t*1.35)*.14);
+  add("rightArm",sleeve*.34,0,-sleeve*.48);add("rightForearm",-sleeve*.82,0,sleeve*.12);
+  add("rightHand",sleeve*.08,0,sleeve*.12);add("leftArm",-sleeve*.10,0,sleeve*.12);
+  add("leftForearm",-sleeve*.18,0,-sleeve*.08);
+  for(const f of fingerKeys)for(let j=1;j<=3;j++)add("right"+f+j,sleeve*(f==="thumb"?.08:.14)/j);
+  // Balance shift followed by a recognisable ready-to-run anticipation pose.
+  add("hips",0,Math.sin(t*.36)*.012,shift*.025);
+  add("leftUpLeg",shift*.035,0,shift*.025);add("rightUpLeg",-shift*.035,0,-shift*.025);
+  add("leftLeg",shift*.055);add("rightLeg",shift*.055);
+  add("hips",ready*.18);add("spine",ready*-.15);add("spine1",ready*-.10);add("spine2",ready*-.035);
+  add("leftLeg",ready*.24);add("rightLeg",ready*.24);
+  // Crouch, take-off, tuck, one complete backward rotation and controlled landing.
+  if(flipping){
+   const crouch=1-smooth(flipT/.32),takeoff=smooth((flipT-.20)/.32);
+   const r=clamp((flipT-.30)/1.48,0,1),land=smooth((flipT-1.72)/.38),tuck=Math.sin(Math.PI*r),landingBend=Math.sin(Math.PI*smooth((flipT-1.72)/.53))*.30;
+   add("hips",-crouch*.20);
+   for(const side of ["left","right"]){
+    add(side+"UpLeg",crouch*.28+tuck*1.05-land*.12);
+    add(side+"Leg",crouch*.48+tuck*1.48+landingBend);
+    add(side+"Arm",-takeoff*.85-tuck*.42+land*.48,0,(side==="left"?-1:1)*takeoff*.32);
+    add(side+"Forearm",-tuck*.68+land*.18);
+   }
+   add("spine2",tuck*.12);
+  }
+  const cheer=pulse(c,31.7,34.2,.28);
+  if(cheer>0){add("spine2",-cheer*.035);add("head",-cheer*.07,0,0);}
+  // Apply offsets once, relative to the freshly evaluated authored idle pose.
+  for(const [key,bone] of Object.entries(bones)){
+   const v=d[key]||[0,0,0],r=bone.rotation;
+   r.set(r.x+v[0],r.y+v[1],r.z+v[2],r.order);
+  }
+  if(ready>0){
+   aimBone(bones.leftArm,bones.leftForearm,new THREE.Vector3(-.12,-.34,.93),ready);
+   aimBone(bones.rightArm,bones.rightForearm,new THREE.Vector3(.12,-.34,.93),ready);
+   aimBone(bones.leftForearm,bones.leftHand,new THREE.Vector3(.10,.58,.81),ready);
+   aimBone(bones.rightForearm,bones.rightHand,new THREE.Vector3(-.10,.58,.81),ready);
+  }
+  if(cheer>0){
+   aimBone(bones.leftArm,bones.leftForearm,new THREE.Vector3(-.65,.72,.25),cheer);
+   aimBone(bones.rightArm,bones.rightForearm,new THREE.Vector3(.65,.72,.25),cheer);
+   aimBone(bones.leftForearm,bones.leftHand,new THREE.Vector3(-.35,.82,.40),cheer);
+   aimBone(bones.rightForearm,bones.rightHand,new THREE.Vector3(.35,.82,.40),cheer);
+  }
+  jayRig.root.position.copy(rootBasePosition);jayRig.root.quaternion.copy(rootBaseQuaternion);
+  if(flipping){
+   const r=clamp((flipT-.30)/1.48,0,1);
+   flipQuaternion.setFromAxisAngle(flipAxis,-Math.PI*2*r);
+   jayRig.root.position.sub(flipPivot).applyQuaternion(flipQuaternion).add(flipPivot);
+   jayRig.root.position.y+=Math.sin(Math.PI*r)*.38+smooth(flipT/.30)*(1-smooth((flipT-1.78)/.42))*.10;
+   jayRig.root.quaternion.premultiply(flipQuaternion);
+  }else{
+   const yaw=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.sin(t*.19)*.012);
+   jayRig.root.quaternion.multiply(yaw);
+  }
  }
  function frame(now){
   if(disposed)return;raf=requestAnimationFrame(frame);
-  const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;elapsed+=dt;
+  const rawDelta=last?Math.max(0,(now-last)/1000):0;const dt=Math.min(.05,rawDelta);last=now;if(showcaseEpoch===null)showcaseEpoch=now;elapsed=(now-showcaseEpoch)/1000;
   jayRig.update(dt);updateShowcase(elapsed);
   if(openingStart!==null){
    const t=Math.max(0,(now-openingStart)/1000);
