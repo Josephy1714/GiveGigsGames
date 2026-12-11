@@ -48,3 +48,28 @@
  .ss-splash-footer span:nth-child(2){display:none}
 }
 @media(prefers-reduced-motion:reduce){.ss-splash,.ss-splash *{transition:none!important;animation:none!important}}
+
+
+/* Browsing pages own the screen; lobby controls must not bleed through. */
+#ss-campus-menu.is-browsing .ss-menu-top,
+#ss-campus-menu.is-browsing .ss-menu-left,
+#ss-campus-menu.is-browsing .ss-menu-right,
+#ss-campus-menu.is-browsing .ss-menu-play,
+#ss-campus-menu.is-browsing .ss-menu-bottom{
+ display:none!important;
+ visibility:hidden!important;
+ opacity:0!important;
+ pointer-events:none!important;
+}
+#ss-campus-menu.is-browsing #ss-campus-world{
+ display:none!important;
+ visibility:hidden!important;
+}
+#ss-campus-menu.is-browsing .ss-menu-return{
+ display:block!important;
+ visibility:visible!important;
+ opacity:1!important;
+ pointer-events:auto!important;
+}
+#ss-campus-menu.is-browsing{background:transparent!important;pointer-events:none}
+#ss-campus-menu.is-browsing .ss-menu-return{pointer-events:auto}
