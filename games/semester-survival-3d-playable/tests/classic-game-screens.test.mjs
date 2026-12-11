@@ -80,9 +80,9 @@ test("screen assets use the refreshed cache version", () => {
 });
 
 test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
-  assert.match(html, /window\\.SemesterDailySpin=\\{status:dailySpinStatus,begin:beginDailySpin,claim:claimDailySpin\\}/);
-  assert.match(html, /save\\.dailySpinDate=status\\.date;save\\.dailySpinReward=prize\\.coins;save\\.dailySpinClaimed=false/);
-  assert.match(html, /save\\.dailySpinClaimed=true/);
+  assert.ok(html.includes("window.SemesterDailySpin={status:dailySpinStatus,begin:beginDailySpin,claim:claimDailySpin}"));
+  assert.ok(html.includes("save.dailySpinDate=status.date;save.dailySpinReward=prize.coins;save.dailySpinClaimed=false"));
+  assert.ok(html.includes("save.dailySpinClaimed=true"));
   const leftStart = html.indexOf('<aside class="ss-menu-shortcuts ss-menu-left"');
   const leftEnd = html.indexOf("</aside>", leftStart);
   const left = html.slice(leftStart, leftEnd);
@@ -106,7 +106,7 @@ test("permanent floating screen dock is removed from player-facing pages", () =>
 });
 
 test("lottery screen heading safely handles screens without a legacy page", () => {
-  assert.match(js, /const text=\\(el,sel\\)=>el\\?\\(\\$\\(sel,el\\)\\?\\.textContent\\?\\.trim\\(\\)\\|\\|""\\):"";/);
+  assert.ok(js.includes('const text=(el,sel)=>el?($(sel,el)?.textContent?.trim()||""):"";'));
 });
 
 test("daily spin is not left in the header wallet", () => {
@@ -116,6 +116,6 @@ test("daily spin is not left in the header wallet", () => {
 });
 
 test("daily lottery opening survives script-load ordering around the campus cinematic", () => {
-  assert.match(html, /window\\.__ssCampusOpeningComplete=true;window\\.dispatchEvent\\(new Event\\("ss-campus-opening-complete"\\)\\)/);
-  assert.match(js, /if\\(window\\.__ssCampusOpeningComplete\\)openDailyLotteryIfReady\\(\\)/);
+  assert.ok(html.includes('window.__ssCampusOpeningComplete=true;window.dispatchEvent(new Event("ss-campus-opening-complete"))'));
+  assert.ok(js.includes("if(window.__ssCampusOpeningComplete)openDailyLotteryIfReady()"));
 });
