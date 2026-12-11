@@ -178,7 +178,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
  <div id="ss-campus-world" aria-label="Interactive 3D university campus"></div>
  <header class="ss-menu-top">
   <div class="ss-menu-brand"><span class="ss-menu-brand-mark">S/S</span><span>SEMESTER SURVIVAL<small>THE CAMPUS YEARS · NAIROBI</small></span></div>
-  <div class="ss-menu-wallet"><span class="ss-menu-coin">◈ <b id="ss-menu-coins">0</b></span><button class="ss-menu-icon" type="button" data-ss-menu-page="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19 13.5 1.2 1-.9 1.6-1.5-.4a7 7 0 0 1-1.5.9l-.3 1.6h-1.9l-.3-1.6a7 7 0 0 1-1.7 0l-.9 1.4-1.7-.8.4-1.6a7 7 0 0 1-1.2-1.3l-1.6.2-.5-1.8 1.5-.7a7 7 0 0 1 0-1.7l-1.3-1 .9-1.6 1.5.4a7 7 0 0 1 1.5-.9l.3-1.6h1.9l.3 1.6a7 7 0 0 1 1.7 0l.9-1.4 1.7.8-.4 1.6a7 7 0 0 1 1.2 1.3l1.6-.2.5 1.8-1.5.7a7 7 0 0 1 0 1.7Z"/></svg></button></div>
+  <div class="ss-menu-wallet"><span class="ss-menu-coin"><b id="ss-menu-coins">0</b></span><span class="ss-menu-gems">SEM <b id="ss-menu-semester">01</b></span><span class="ss-menu-gpa">GPA <b id="ss-menu-gpa">0.00</b></span><button class="ss-menu-icon" type="button" data-ss-menu-page="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19 13.5 1.2 1-.9 1.6-1.5-.4a7 7 0 0 1-1.5.9l-.3 1.6h-1.9l-.3-1.6a7 7 0 0 1-1.7 0l-.9 1.4-1.7-.8.4-1.6a7 7 0 0 1-1.2-1.3l-1.6.2-.5-1.8 1.5-.7a7 7 0 0 1 0-1.7l-1.3-1 .9-1.6 1.5.4a7 7 0 0 1 1.5-.9l.3-1.6h1.9l.3 1.6a7 7 0 0 1 1.7 0l.9-1.4 1.7.8-.4 1.6a7 7 0 0 1 1.2 1.3l1.6-.2.5 1.8-1.5.7a7 7 0 0 1 0 1.7Z"/></svg></button></div>
  </header>
  <aside class="ss-menu-shortcuts ss-menu-left" aria-label="Campus shortcuts">
   <button type="button" data-ss-menu-page="missions"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h12a1.5 1.5 0 0 1 1.5 1.5v13H4.5V6A1.5 1.5 0 0 1 6 4.5Z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><small>MISSIONS</small></button>
@@ -192,7 +192,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
  <div class="ss-menu-play"><div class="ss-menu-overline">YOUR NEXT CHAPTER STARTS HERE</div><button id="ss-menu-play-button" type="button">TAP TO PLAY　↗</button></div>
  <nav class="ss-menu-bottom" aria-label="Main menu">
   <button type="button" data-ss-menu-page="missions"><span>▤</span><small>MISSIONS</small></button>
-  <button type="button" data-ss-menu-page="characters"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="3.2"/><path d="M5 20a7 7 0 0 1 14 0Z"/></svg><small>CHARACTERS</small></button>
+  <button type="button" data-ss-menu-page="characters"><img src="./assets/3d/jay/jay-portrait.webp" alt="Jay character portrait" loading="eager"><small>JAY</small></button>
   <button type="button" data-ss-menu-page="store"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1 12H5L4 8Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg><small>STORE</small></button>
  </nav>
  <button class="ss-menu-return" id="ss-menu-return" type="button">← BACK TO CAMPUS MENU</button>
@@ -253,7 +253,7 @@ function updateCampusNoticeIndicator(){
 const originalGo=go;
 go=function(id){originalGo(id);if(id==="missions")renderCampusMissions();if(id==="rewards")renderDailyCampusReward();if(id==="notifications")renderCampusNotifications();};
 const originalDrawPages=drawPages;
-drawPages=function(){originalDrawPages();$("#ss-menu-coins")&&($("#ss-menu-coins").textContent=n(save.coins));updateCampusNoticeIndicator();};
+drawPages=function(){originalDrawPages();$("#ss-menu-coins")&&($("#ss-menu-coins").textContent=n(save.coins));$("#ss-menu-semester")&&($("#ss-menu-semester").textContent=String(Math.min(8,save.semester)).padStart(2,"0"));$("#ss-menu-gpa")&&($("#ss-menu-gpa").textContent=Number(save.gpa||0).toFixed(2));updateCampusNoticeIndicator();};
 drawPages();
 let animator=null;
 const jayPortrait=new Image();
