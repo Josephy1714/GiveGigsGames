@@ -47,6 +47,9 @@
 #ss-campus-menu.is-cinematic .ss-menu-top,#ss-campus-menu.is-cinematic .ss-menu-left,#ss-campus-menu.is-cinematic .ss-menu-right,#ss-campus-menu.is-cinematic .ss-menu-play,#ss-campus-menu.is-cinematic .ss-menu-bottom{opacity:0;pointer-events:none;transform:translateY(12px);transition:opacity .75s ease,transform .75s ease}
 #ss-campus-menu:not(.is-cinematic) .ss-menu-top,#ss-campus-menu:not(.is-cinematic) .ss-menu-left,#ss-campus-menu:not(.is-cinematic) .ss-menu-right,#ss-campus-menu:not(.is-cinematic) .ss-menu-play,#ss-campus-menu:not(.is-cinematic) .ss-menu-bottom{opacity:1;transform:none;transition:opacity .75s ease,transform .75s ease}
 #ss-campus-menu.is-cinematic .ss-menu-top{transform:translateY(-10px)}
+/* Preserve the centered play-button anchor while the other lobby layers animate. */
+#ss-campus-menu.is-cinematic .ss-menu-play{transform:translate(-50%,12px)}
+#ss-campus-menu:not(.is-cinematic) .ss-menu-play{transform:translateX(-50%)}
 @media(max-width:700px){
  .ss-splash{padding:20px 20px max(18px,env(safe-area-inset-bottom))}
  .ss-splash-main{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:7px;padding:2.5vh 0 1.5vh}
