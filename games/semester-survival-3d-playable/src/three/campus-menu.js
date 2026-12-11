@@ -59,11 +59,14 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  scene.add(campusRoot);
  const campusRaycaster=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0),up=new THREE.Vector3(0,1,0);
  const normal=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
+ // Only accept terrain-level surfaces. Upward-facing roofs and balconies are
+ // deliberately rejected even when they look like valid horizontal ground.
+ const terrainCeiling=campusBounds.min.y+Math.max(2.4,(campusBounds.max.y-campusBounds.min.y)*.045);
  const surfaceAt=(x,z)=>{
   campusRaycaster.set(new THREE.Vector3(x,campusBounds.max.y+8,z),down);
   campusRaycaster.far=campusBounds.max.y-campusBounds.min.y+24;
   for(const hit of campusRaycaster.intersectObjects(campusMeshes,false)){
-   if(!hit.face)continue;
+   if(!hit.face||hit.point.y>terrainCeiling)continue;
    normalMatrix.getNormalMatrix(hit.object.matrixWorld);
    normal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
    if(normal.y>.82)return {y:hit.point.y,n:normal.clone()};
@@ -95,6 +98,22 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   throw Error("No level, open campus surface found for Jay's lobby position.");
  };
  const heroSpot=findHeroSpot();
+ const heroLookTarget=new THREE.Vector3(heroSpot.x,heroSpot.y+1.02,heroSpot.z);
+ const finalCameraCandidates=[
+  [heroSpot.x,heroSpot.y+2.55,heroSpot.z+6.8],
+  [heroSpot.x,heroSpot.y+2.75,heroSpot.z+8.6],
+  [heroSpot.x+4.2,heroSpot.y+2.8,heroSpot.z+7.2],
+  [heroSpot.x-4.2,heroSpot.y+2.8,heroSpot.z+7.2]
+ ];
+ let finalCameraPosition=null;
+ for(const candidate of finalCameraCandidates){
+  const origin=new THREE.Vector3(...candidate);
+  const ray=origin.clone().sub(heroLookTarget);
+  campusRaycaster.set(heroLookTarget,ray.clone().normalize());campusRaycaster.far=ray.length()-.18;
+  if(!campusRaycaster.intersectObjects(campusMeshes,false).length){finalCameraPosition=origin;break;}
+ }
+ if(!finalCameraPosition)finalCameraPosition=new THREE.Vector3(heroSpot.x,campusBounds.max.y+3,heroSpot.z+9);
+ let openingComplete=false;
  const campusSign=null;
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
  jayRig.root.position.set(heroSpot.x,heroSpot.y+.025,heroSpot.z);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});
@@ -150,7 +169,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
     {t:0,p:[heroX,roof+5,front],a:[heroX,heroY+1,heroSpot.z]},
     {t:2.35,p:[campusBounds.min.x-Math.max(8,sx*.16),roof+2,campusBounds.max.z+sz*.08],a:[0,heroY+1,centerZ]},
     {t:4.75,p:[heroX+sx*.12,roof+1,heroSpot.z+Math.max(9,sz*.14)],a:[heroX,heroY+1,heroSpot.z]},
-    {t:7.15,p:[heroX,heroY+2.75,heroSpot.z+5.55],a:[heroX,heroY+1.08,heroSpot.z]}
+    {t:7.15,p:finalCameraPosition.toArray(),a:heroLookTarget.toArray()}
    ];
    let k=0;while(k<shots.length-2&&t>shots[k+1].t)k++;
    const from=shots[k],to=shots[k+1],u=clamp((t-from.t)/(to.t-from.t),0,1),ease=u*u*(3-2*u);
@@ -159,7 +178,15 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
    camera.lookAt(target);
    campusRaycaster.set(target,camera.position.clone().sub(target).normalize());campusRaycaster.far=target.distanceTo(camera.position);
    if(campusRaycaster.intersectObjects(campusMeshes,false).length){camera.position.y=Math.max(camera.position.y,campusBounds.max.y+2.5);camera.lookAt(target);}
-   if(t>=7.15){openingStart=null;mount.closest("#ss-campus-menu")?.classList.remove("is-cinematic");openingResolve?.();openingResolve=null;}
+   if(t>=7.15){
+    openingStart=null;openingComplete=true;
+    camera.position.copy(finalCameraPosition);camera.lookAt(heroLookTarget);
+    mount.closest("#ss-campus-menu")?.classList.remove("is-cinematic");
+    openingResolve?.();openingResolve=null;
+   }
+  }else if(openingComplete){
+   // Hold the final hero composition. Do not reset to the old default camera.
+   camera.position.copy(finalCameraPosition);camera.lookAt(heroLookTarget);
   }else{
    camera.position.x=Math.sin(elapsed*.13)*.10;
    camera.position.y=2.75+Math.sin(elapsed*.19)*.045;
