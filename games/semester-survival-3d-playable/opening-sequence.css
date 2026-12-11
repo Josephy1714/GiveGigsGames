@@ -13,7 +13,18 @@
 .ss-splash .ss-cine-wordmark b{color:var(--ss-brass)}
 .ss-splash .ss-cine-edition{font:800 8px Manrope,Arial,sans-serif;letter-spacing:.18em;color:#d2c8b6}
 .ss-splash .ss-cine-edition i{display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:#d56d4a;box-shadow:0 0 13px #e38a5b}
-.ss-splash-main{width:min(820px,100%);margin:auto 0;padding:clamp(30px,8vh,100px) 0 clamp(30px,7vh,84px)}
+.ss-splash-main{position:relative;display:grid;grid-template-columns:minmax(0,.88fr) minmax(320px,1.12fr);align-items:center;gap:clamp(20px,4vw,72px);width:min(1320px,100%);margin:auto;padding:clamp(18px,4vh,54px) 0}
+.ss-splash-copy{position:relative;z-index:3;max-width:690px}
+.ss-splash-stage{position:relative;isolation:isolate;align-self:stretch;min-height:min(68vh,690px);overflow:hidden;background:radial-gradient(ellipse at 52% 42%,#687b5b 0%,#344b3a 36%,#1b2c25 68%,#111a16 100%);border:1px solid #d7b47755;box-shadow:16px 16px 0 #0a110d}
+.ss-splash-stage:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#101713aa,transparent 38%,#10171355),linear-gradient(0deg,#101713dd,transparent 45%),url("./assets/title-keyart.jpg") center/cover;opacity:.65;mix-blend-mode:soft-light}
+.ss-splash-stage:after{content:"";position:absolute;inset:14px;z-index:2;border:1px solid #f3ead82a;pointer-events:none}
+.ss-splash-stage-glow{position:absolute;left:50%;top:27%;width:min(30vw,330px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;background:#e7c58a35;filter:blur(40px)}
+.ss-splash-runner{position:absolute;inset:2% 0 8%;z-index:1}
+.ss-splash-runner canvas{display:block;width:100%;height:100%}
+.ss-splash-stage-mark,.ss-splash-stage-caption{position:absolute;z-index:3;left:25px;right:25px;display:flex;align-items:center;justify-content:space-between;color:#f3ead8;font:800 8px Manrope,Arial,sans-serif;letter-spacing:.17em;text-shadow:0 2px 10px #000}
+.ss-splash-stage-mark{top:25px}.ss-splash-stage-mark span{color:#e0bd87}.ss-splash-stage-mark b{font-size:7px}
+.ss-splash-stage-caption{bottom:27px;justify-content:flex-start;color:#e0bd87}
+
 .ss-splash-kicker{display:flex;align-items:center;gap:13px;color:#e0bd87;font:900 8px Manrope,Arial,sans-serif;letter-spacing:.22em}
 .ss-splash-kicker i{width:42px;height:1px;background:#d7b477}
 .ss-splash-main h1{margin:27px 0 15px;color:#f3ead8;font:1000 clamp(66px,12vw,154px)/.78 "Barlow Condensed",Impact,sans-serif;letter-spacing:-.035em;text-transform:uppercase;text-shadow:0 8px 36px #0008}
@@ -36,6 +47,19 @@
 #ss-campus-menu.is-cinematic .ss-menu-top,#ss-campus-menu.is-cinematic .ss-menu-left,#ss-campus-menu.is-cinematic .ss-menu-right,#ss-campus-menu.is-cinematic .ss-menu-play,#ss-campus-menu.is-cinematic .ss-menu-bottom{opacity:0;pointer-events:none;transform:translateY(12px);transition:opacity .75s ease,transform .75s ease}
 #ss-campus-menu:not(.is-cinematic) .ss-menu-top,#ss-campus-menu:not(.is-cinematic) .ss-menu-left,#ss-campus-menu:not(.is-cinematic) .ss-menu-right,#ss-campus-menu:not(.is-cinematic) .ss-menu-play,#ss-campus-menu:not(.is-cinematic) .ss-menu-bottom{opacity:1;transform:none;transition:opacity .75s ease,transform .75s ease}
 #ss-campus-menu.is-cinematic .ss-menu-top{transform:translateY(-10px)}
+@media(max-width:700px){
+ .ss-splash{padding:20px 20px max(18px,env(safe-area-inset-bottom))}
+ .ss-splash-main{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:7px;padding:2.5vh 0 1.5vh}
+ .ss-splash-copy{order:1}
+ .ss-splash-stage{order:2;min-height:clamp(190px,31vh,290px);max-height:290px;box-shadow:7px 7px 0 #0a110d}
+ .ss-splash-runner{inset:0 0 3%}
+ .ss-splash-stage-mark{top:15px;left:17px;right:17px}
+ .ss-splash-stage-caption{left:17px;bottom:17px}
+ .ss-splash-main h1{font-size:clamp(60px,15vw,92px);margin:17px 0 11px}
+ .ss-splash-main p{margin:15px 0 21px;font-size:11px}
+ .ss-splash-loading{width:min(330px,100%)}
+ .ss-splash .ss-intro-enter{margin-top:16px;padding:10px 14px}
+}
 @media(max-width:600px){
  .ss-splash{padding:20px 20px max(18px,env(safe-area-inset-bottom))}
  .ss-splash-header{padding-bottom:13px}
