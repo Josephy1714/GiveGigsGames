@@ -1,0 +1,50 @@
+/* Cinematic opening system: authored splash, campus fly-through and hero reveal. */
+.shell{display:none}
+.ss-splash{--ss-paper:#f3ead8;--ss-ink:#101713;--ss-copper:#c86b48;--ss-brass:#d7b477;position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;padding:clamp(22px,4vw,54px) clamp(22px,5vw,72px);background:radial-gradient(ellipse at 76% 45%,#435b46 0%,#1d3028 38%,#101713 76%);color:var(--ss-paper);transition:opacity .8s cubic-bezier(.22,.8,.25,1),visibility .8s}
+.ss-splash:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#101713 0%,#101713ed 32%,#10171350 72%,#101713a8),linear-gradient(0deg,#101713 0%,transparent 28%,#10171355 100%),url("./assets/title-keyart.jpg") center/cover;opacity:.46;mix-blend-mode:screen;pointer-events:none}
+.ss-splash:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.14;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.25'/%3E%3C/svg%3E")}
+.ss-splash.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.ss-splash-header,.ss-splash-main,.ss-splash-footer{position:relative;z-index:2}
+.ss-splash-header{display:flex;align-items:center;justify-content:space-between;padding-bottom:18px;border-bottom:1px solid #f3ead82c}
+.ss-splash .ss-cine-brand{display:flex;align-items:center;gap:13px}
+.ss-splash .ss-cine-monogram{display:grid;place-items:center;width:48px;height:48px;border:1px solid #f5dfb6;background:linear-gradient(145deg,#e5c38b,#9a583a);box-shadow:inset 0 2px 3px #fff8,0 4px 0 #633c2b;color:#172019;font:1000 21px Manrope,Arial,sans-serif;letter-spacing:-.1em}
+.ss-splash .ss-cine-monogram span{color:#fff2d9}
+.ss-splash .ss-cine-wordmark{font:900 11px/1.2 Manrope,Arial,sans-serif;letter-spacing:.17em}
+.ss-splash .ss-cine-wordmark b{color:var(--ss-brass)}
+.ss-splash .ss-cine-edition{font:800 8px Manrope,Arial,sans-serif;letter-spacing:.18em;color:#d2c8b6}
+.ss-splash .ss-cine-edition i{display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:#d56d4a;box-shadow:0 0 13px #e38a5b}
+.ss-splash-main{width:min(820px,100%);margin:auto 0;padding:clamp(30px,8vh,100px) 0 clamp(30px,7vh,84px)}
+.ss-splash-kicker{display:flex;align-items:center;gap:13px;color:#e0bd87;font:900 8px Manrope,Arial,sans-serif;letter-spacing:.22em}
+.ss-splash-kicker i{width:42px;height:1px;background:#d7b477}
+.ss-splash-main h1{margin:27px 0 15px;color:#f3ead8;font:1000 clamp(66px,12vw,154px)/.78 "Barlow Condensed",Impact,sans-serif;letter-spacing:-.035em;text-transform:uppercase;text-shadow:0 8px 36px #0008}
+.ss-splash-main h1 em{color:#d77a53;font-style:normal}
+.ss-splash-main p{margin:25px 0 42px;color:#ded5c4;font:500 clamp(12px,1.6vw,16px) Manrope,Arial,sans-serif;letter-spacing:.02em}
+.ss-splash-loading{width:min(370px,100%)}
+.ss-splash-track{height:4px;overflow:hidden;background:#f2e7d52a;box-shadow:0 1px #0006}
+.ss-splash-track i{display:block;width:4%;height:100%;background:linear-gradient(90deg,#b45b40,#e1bf82);box-shadow:0 0 14px #e2b477;transition:width .45s ease}
+.ss-splash-meta{display:flex;justify-content:space-between;gap:12px;margin-top:11px;color:#c9c0af;font:800 7px Manrope,Arial,sans-serif;letter-spacing:.16em}
+.ss-splash-meta b{color:#e2c18d;font-variant-numeric:tabular-nums}
+.ss-splash .ss-intro-enter{display:flex;align-items:center;gap:24px;margin-top:24px;padding:12px 16px;border:1px solid #d7b47788;background:linear-gradient(180deg,#d9b778,#98603d);box-shadow:inset 0 2px 2px #fff8,0 4px 0 #533522;color:#1b211a;font:1000 8px Manrope,Arial,sans-serif;letter-spacing:.15em}
+.ss-splash .ss-intro-enter:disabled{opacity:0;pointer-events:none}
+.ss-splash .ss-intro-enter b{font-size:17px}
+.ss-splash-footer{display:flex;justify-content:space-between;gap:14px;padding-top:15px;border-top:1px solid #f3ead82c;color:#b9b09f;font:800 7px Manrope,Arial,sans-serif;letter-spacing:.15em}
+.ss-splash-footer b{color:#e0bd87}
+.ss-splash-atmosphere{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.ss-splash-atmosphere i{position:absolute;bottom:-18%;width:1px;height:70%;background:linear-gradient(transparent,#c7aa7b38,transparent);transform:rotate(23deg)}
+.ss-splash-atmosphere i:nth-child(1){left:58%}.ss-splash-atmosphere i:nth-child(2){left:73%;height:90%}.ss-splash-atmosphere i:nth-child(3){left:88%;height:65%}
+.ss-splash-atmosphere span{position:absolute;right:9%;top:20%;width:22vw;height:22vw;max-width:270px;max-height:270px;border:1px solid #e1c18a1e;border-radius:50%;box-shadow:0 0 0 25px #e1c18a08,0 0 0 55px #e1c18a05}
+#ss-campus-menu.is-cinematic .ss-menu-top,#ss-campus-menu.is-cinematic .ss-menu-left,#ss-campus-menu.is-cinematic .ss-menu-right,#ss-campus-menu.is-cinematic .ss-menu-play,#ss-campus-menu.is-cinematic .ss-menu-bottom{opacity:0;pointer-events:none;transform:translateY(12px);transition:opacity .75s ease,transform .75s ease}
+#ss-campus-menu:not(.is-cinematic) .ss-menu-top,#ss-campus-menu:not(.is-cinematic) .ss-menu-left,#ss-campus-menu:not(.is-cinematic) .ss-menu-right,#ss-campus-menu:not(.is-cinematic) .ss-menu-play,#ss-campus-menu:not(.is-cinematic) .ss-menu-bottom{opacity:1;transform:none;transition:opacity .75s ease,transform .75s ease}
+#ss-campus-menu.is-cinematic .ss-menu-top{transform:translateY(-10px)}
+@media(max-width:600px){
+ .ss-splash{padding:20px 20px max(18px,env(safe-area-inset-bottom))}
+ .ss-splash-header{padding-bottom:13px}
+ .ss-splash .ss-cine-monogram{width:40px;height:40px}
+ .ss-splash .ss-cine-edition{max-width:125px;text-align:right;font-size:6px;line-height:1.6}
+ .ss-splash-main{padding:12vh 0 9vh}
+ .ss-splash-main h1{font-size:clamp(72px,19vw,112px);margin:22px 0 13px}
+ .ss-splash-main p{margin:20px 0 34px;font-size:11px}
+ .ss-splash-footer{flex-wrap:wrap;font-size:6px}
+ .ss-splash-footer span:nth-child(2){display:none}
+}
+@media(prefers-reduced-motion:reduce){.ss-splash,.ss-splash *{transition:none!important;animation:none!important}}
