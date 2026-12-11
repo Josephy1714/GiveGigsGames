@@ -165,3 +165,9 @@ body.ss-screen-open .shell{display:none!important}
 .ss-dock-route{background:linear-gradient(145deg,#344236,#202c23);border:1px solid #ffffff36!important;color:#e8dfcc;box-shadow:3px 3px 0 #0a100c}
 .ss-dock-route:hover{border-color:#e7bb70!important;color:var(--ss-gold)}
 .ss-shop-hero .ss-game-action{margin-top:13px;min-height:38px;font-size:8px}
+
+.ss-mission-art svg,.ss-upgrade-icon svg{width:56px;height:56px;color:var(--accent);filter:drop-shadow(0 5px 9px #0007)}
+.ss-upgrade-icon svg{width:38px;height:38px}
+.ss-store-visual>span{z-index:1;display:grid;place-items:center;color:var(--accent)}
+.ss-store-visual svg{width:72px;height:72px;filter:drop-shadow(0 8px 14px #0008)}
+@media(max-width:620px){.ss-mission-art svg{width:45px;height:45px}.ss-upgrade-icon svg{width:32px;height:32px}.ss-store-visual svg{width:58px;height:58px}}
