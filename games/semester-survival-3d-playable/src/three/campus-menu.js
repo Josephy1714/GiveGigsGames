@@ -159,6 +159,8 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const resize=()=>{if(disposed)return;const w=mount.clientWidth||innerWidth,h=mount.clientHeight||innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));};
  const observer=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;if(observer)observer.observe(mount);else window.addEventListener("resize",resize);
  function updateShowcase(t){
+  const expressionCycle=t%24;
+  jayRig.setExpression(expressionCycle>20&&expressionCycle<22?"laugh":"happy");
   // Keep Jay planted. Secondary motion is applied only to bones that exist in the authored rig.
   const cycle=t%24,look=cycle>5&&cycle<9,stretch=cycle>11&&cycle<14,gear=cycle>17&&cycle<20;
   const fade=(start,end)=>clamp(Math.min((cycle-start)/.65,(end-cycle)/.65),0,1);
