@@ -187,7 +187,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  }
  raf=requestAnimationFrame(frame);
  onProgress(100,"ready");
- window.dispatchEvent(new CustomEvent("ss-campus-menu-ready",{detail:{meshes:mount.dataset.campusMeshes,bounds:mount.dataset.campusBounds,clips}}));
+ window.dispatchEvent(new CustomEvent("ss-campus-menu-ready",{detail:{meshes:mount.dataset.campusMeshes,bounds:mount.dataset.campusBounds,clips:jayRig.availableClips}}));
  let active=true;
  function playOpening(){
   if(disposed)return Promise.reject(new Error("Campus menu is disposed."));
@@ -198,5 +198,5 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");dispose();mount.dataset.menuDisposed="true";}
  function show(){if(disposed||active)return;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();raf=requestAnimationFrame(frame);}
  function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
- return Object.freeze({leave,show,playOpening,dispose,get clips(){return clips;},get campusBounds(){return mount.dataset.campusBounds;}});
+ return Object.freeze({leave,show,playOpening,dispose,get clips(){return jayRig.availableClips;},get campusBounds(){return mount.dataset.campusBounds;}});
 }
