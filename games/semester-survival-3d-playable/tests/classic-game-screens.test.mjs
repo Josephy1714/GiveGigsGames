@@ -78,3 +78,22 @@ test("screen assets use the refreshed cache version", () => {
   assert.match(html, /game-ui-aaa\.css\?v=6/);
   assert.match(html, /game-ui-aaa\.js\?v=6/);
 });
+
+test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
+  assert.match(html, /window\.SemesterDailySpin=\{status:dailySpinStatus,begin:beginDailySpin,claim:claimDailySpin\}/);
+  assert.match(html, /save\.dailySpinDate=status\.date;save\.dailySpinReward=prize\.coins;save\.dailySpinClaimed=false/);
+  assert.match(html, /save\.dailySpinClaimed=true/);
+  assert.match(html, /data-ss-menu-page="lottery">✦ DAILY SPIN/);
+});
+test("lottery screen uses the prize-grid chest presentation and cinematic sequence", () => {
+  assert.match(js, /function startLotterySpin\(/);
+  assert.match(js, /function claimLotteryPrize\(/);
+  assert.match(js, /ss-lottery-grid/);
+  assert.match(js, /ss-lottery-reveal/);
+  assert.match(js, /ss-campus-opening-complete/);
+  assert.match(css, /\.ss-lottery-tile\.is-selected/);
+  assert.match(css, /@keyframes ssLotteryRays/);
+});
+test("permanent floating screen dock is removed from player-facing pages", () => {
+  assert.doesNotMatch(js, /<footer class="ss-screen-dock">/);
+});
