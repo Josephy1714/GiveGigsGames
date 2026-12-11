@@ -87,7 +87,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   if(bones.spine&&base.spine){bones.spine.rotation.copy(base.spine);bones.spine.rotation.z+=Math.sin(t*.7)*.018+stretchWeight*.12;bones.spine.rotation.x+=stretchWeight*.06;}
   if(bones.leftArm&&base.leftArm){bones.leftArm.rotation.copy(base.leftArm);bones.leftArm.rotation.z+=stretchWeight*.48+gearWeight*.26;}
   if(bones.rightArm&&base.rightArm){bones.rightArm.rotation.copy(base.rightArm);bones.rightArm.rotation.z-=stretchWeight*.42+gearWeight*.12;}
-  jayRig.root.position.y=.23+Math.sin(t*1.35)*.012;
+  jayRig.root.position.y=.23;
   jayRig.root.rotation.y=Math.PI+Math.sin(t*.24)*.035+(lookWeight*.12);
  }
  function frame(now){
