@@ -26,7 +26,7 @@ const setup = () => {
    button.setAttribute('aria-label',label==='RUN'?'Start a run':label.toLowerCase());
    if(page==='run')button.title='Start a run';
   });
-  nav.querySelectorAll('button[data-page="shop"],button[data-page="upgrades"]').forEach(el=>el.remove());
+
  }
  const home=document.querySelector('#home');
  const hero=home?.querySelector('.hero');
