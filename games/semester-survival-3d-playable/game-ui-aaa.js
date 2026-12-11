@@ -99,7 +99,7 @@ function startLotterySpin(){
  if(lotteryBusy)return;const result=window.SemesterDailySpin?.begin?.();if(!result)return;
  lotteryBusy=true;const status=content.querySelector("[data-lottery-status]"),button=content.querySelector("[data-lottery-spin]");if(button){button.disabled=true;button.textContent="GOOD LUCK!";}
  if(status)status.textContent="THE CAMPUS CHEST IS DRAWING YOUR REWARD…";
- const prizeIndex=Math.max(0,lotteryPrizes.indexOf(result.reward)),totalSteps=32+prizeIndex;
+ const prizeIndex=Math.max(0,lotteryPrizes.indexOf(result.reward)),totalSteps=33+prizeIndex;
  let step=0,delay=48,previous=-1;
  const tick=()=>{if(!content.isConnected){lotteryBusy=false;return;}const index=lotteryOrder[step%8];content.querySelectorAll(".ss-lottery-tile").forEach(el=>el.classList.toggle("is-selected",Number(el.dataset.lotteryTile)===index));if(index!==previous)lotterySound("tick");previous=index;step++;
   if(step>=totalSteps){lotteryBusy=false;content.querySelectorAll(".ss-lottery-tile").forEach(el=>el.classList.remove("is-selected"));content.querySelector('[data-lottery-tile="'+prizeIndex+'"]')?.classList.add("is-winning");lotterySound("win");if(status)status.textContent="LUCKY DRAW COMPLETE · YOU’VE WON";const actions=content.querySelector(".ss-lottery-actions");if(actions)actions.innerHTML='<button class="ss-lottery-spin" type="button" data-lottery-claim>CLAIM YOUR PRIZE</button>';content.querySelector("[data-lottery-claim]")?.addEventListener("click",claimLotteryPrize);return;}
