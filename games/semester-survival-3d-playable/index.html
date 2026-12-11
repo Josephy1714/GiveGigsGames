@@ -142,7 +142,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
 @media(max-height:690px) and (max-width:760px){.ss-cine-main{gap:12px;padding:12px 0}.ss-cine-title{font-size:68px;margin:14px 0 8px}.ss-cine-deck{margin-top:10px}.ss-cine-actions{margin-top:12px}.ss-cine-art{min-height:125px}}
 @media(prefers-reduced-motion:reduce){.ss-cinematic,.ss-cinematic *{transition:none!important}}
  .ss-jay-menu-mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #d8f0cf;border-radius:50%;background:linear-gradient(145deg,#314b3b,#14251d);color:#f1dfb5;font:800 18px/1 "Space Grotesk",sans-serif;box-shadow:0 0 0 3px #d8f0cf18,0 5px 14px #0008}
-</style><link rel="stylesheet" href="./presentation-redesign.css?v=3"><link rel="stylesheet" href="./campus-menu.css?v=1"><link rel="stylesheet" href="./opening-sequence.css?v=2"><link rel="stylesheet" href="./game-ui-aaa.css?v=10"></head><body><div class="ss-intro ss-cinematic ss-splash" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
+</style><link rel="stylesheet" href="./presentation-redesign.css?v=3"><link rel="stylesheet" href="./campus-menu.css?v=1"><link rel="stylesheet" href="./opening-sequence.css?v=2"><link rel="stylesheet" href="./game-ui-aaa.css?v=11"></head><body><div class="ss-intro ss-cinematic ss-splash" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
  <div class="ss-splash-atmosphere" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
  <header class="ss-splash-header">
   <div class="ss-cine-brand"><span class="ss-cine-monogram">S<span>/</span>S</span><span class="ss-cine-wordmark">SEMESTER<br><b>SURVIVAL</b></span></div>
@@ -925,4 +925,4 @@ $("#ss-menu-play-button")?.addEventListener("click",()=>$("#play")?.click());
 const menuPageMap={missions:"missions",store:"shop",achievements:"stats",rewards:"rewards",notifications:"notifications",settings:"settings"};
  document.querySelectorAll("[data-ss-menu-page]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.ssMenuPage==="characters"){campusMenuElement.classList.remove("is-browsing");document.body.classList.remove("ss-menu-browsing");if(shell)shell.style.display="none";campusMenu?.focusJay();return;}const target=menuPageMap[button.dataset.ssMenuPage];if(!target)return;campusMenuElement.classList.add("is-browsing");document.body.classList.add("ss-menu-browsing");if(shell)shell.style.display="block";go(target);}));
 $("#ss-menu-return")?.addEventListener("click",()=>{campusMenuElement.classList.remove("is-browsing");document.body.classList.remove("ss-menu-browsing");if(shell)shell.style.display="none";});
-})();</script><script type="module" src="./presentation-redesign.js?v=3"></script><script src="./game-ui-aaa.js?v=9" defer></script></body></html>
+})();</script><script type="module" src="./presentation-redesign.js?v=3"></script><script src="./game-ui-aaa.js?v=10" defer></script></body></html>
