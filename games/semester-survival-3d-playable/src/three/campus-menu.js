@@ -38,10 +38,11 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  if(disposed)throw new Error("Campus menu was disposed while loading.");
  campusRoot=gltf.scene;
  campusRoot.name="SemesterSurvival_University_Campus";
+ const campusMeshes=[];
  campusRoot.traverse(node=>{
   if(!node.isMesh)return;
-  node.castShadow=true;node.receiveShadow=true;
-  node.frustumCulled=true;
+  node.castShadow=true;node.receiveShadow=true;node.frustumCulled=true;
+  node.userData.staticCampusCollider=true;campusMeshes.push(node);
   const mats=Array.isArray(node.material)?node.material:[node.material];
   mats.forEach(material=>{if(!material)return;material.needsUpdate=true;});
  });
@@ -53,11 +54,50 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  campusRoot.updateMatrixWorld(true);
  const fitted=new THREE.Box3().setFromObject(campusRoot),center=new THREE.Vector3();fitted.getCenter(center);
  campusRoot.position.x-=center.x;campusRoot.position.z-=center.z;campusRoot.position.y-=fitted.min.y;
+ campusRoot.updateMatrixWorld(true);
+ const campusBounds=new THREE.Box3().setFromObject(campusRoot);
  scene.add(campusRoot);
- // Jay stands directly on the campus surface. No raised circular plinth, rim or fountain-like stage.
+ const campusRaycaster=new THREE.Raycaster(),down=new THREE.Vector3(0,-1,0),up=new THREE.Vector3(0,1,0);
+ const normal=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
+ const surfaceAt=(x,z)=>{
+  campusRaycaster.set(new THREE.Vector3(x,campusBounds.max.y+8,z),down);
+  campusRaycaster.far=campusBounds.max.y-campusBounds.min.y+24;
+  for(const hit of campusRaycaster.intersectObjects(campusMeshes,false)){
+   if(!hit.face)continue;
+   normalMatrix.getNormalMatrix(hit.object.matrixWorld);
+   normal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+   if(normal.y>.82)return {y:hit.point.y,n:normal.clone()};
+  }
+  return null;
+ };
+ const clearAt=(x,y,z)=>{
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1],[.707,.707],[-.707,.707],[.707,-.707],[-.707,-.707]];
+  for(const [dx,dz] of dirs){
+   campusRaycaster.set(new THREE.Vector3(x,y+1,z),new THREE.Vector3(dx,0,dz).normalize());campusRaycaster.far=1.05;
+   if(campusRaycaster.intersectObjects(campusMeshes,false).some(h=>h.distance>.04))return false;
+  }
+  campusRaycaster.set(new THREE.Vector3(x,y+.12,z),up);campusRaycaster.far=2.2;
+  return !campusRaycaster.intersectObjects(campusMeshes,false).some(h=>h.distance>.12);
+ };
+ const findHeroSpot=()=>{
+  const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z;
+  for(const [z0,z1] of [[campusBounds.max.z-sz*.48,campusBounds.max.z-sz*.06],[campusBounds.max.z-sz*.9,campusBounds.min.z+sz*.9]]){
+   let best=null,score=-Infinity;
+   for(let z=z0;z>=z1;z-=Math.max(.7,sz/72))for(let x=campusBounds.min.x+sx*.08;x<=campusBounds.max.x-sx*.08;x+=Math.max(.7,sx/72)){
+    const h=surfaceAt(x,z);if(!h||h.n.y<.9)continue;
+    const near=[[1.25,0],[-1.25,0],[0,1.25],[0,-1.25]].map(([dx,dz])=>surfaceAt(x+dx,z+dz));
+    if(near.some(v=>!v||Math.abs(v.y-h.y)>.22||v.n.y<.88)||!clearAt(x,h.y,z))continue;
+    const q=z*.8+h.y*1.4+near.reduce((a,v)=>a+v.n.y,0)*.6-Math.abs(x)*.08;
+    if(q>score){score=q;best={x,y:h.y,z};}
+   }
+   if(best)return best;
+  }
+  throw Error("No level, open campus surface found for Jay's lobby position.");
+ };
+ const heroSpot=findHeroSpot();
  const campusSign=null;
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
- jayRig.root.position.set(0,.015,3.1);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});
+ jayRig.root.position.set(heroSpot.x,heroSpot.y+.025,heroSpot.z);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});
  const bones={head:null,spine:null,leftArm:null,rightArm:null,leftForearm:null,rightForearm:null};
  jayRig.root.traverse(node=>{
   if(!node.isBone)return;
@@ -71,7 +111,9 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  });
  const base={head:bones.head?.rotation.clone(),spine:bones.spine?.rotation.clone(),leftArm:bones.leftArm?.rotation.clone(),rightArm:bones.rightArm?.rotation.clone()};
  const clips=jayRig.availableClips;
- mount.dataset.campusModel="loaded";mount.dataset.campusMeshes=String((()=>{let n=0;campusRoot.traverse(o=>{if(o.isMesh)n++;});return n;})());
+ mount.dataset.campusModel="loaded";mount.dataset.campusMeshes=String(campusMeshes.length);
+ mount.dataset.campusCollisionMeshes=String(campusMeshes.length);
+ mount.dataset.jayLobbyPosition=[heroSpot.x.toFixed(2),heroSpot.y.toFixed(2),heroSpot.z.toFixed(2)].join(",");
  mount.dataset.campusBounds=[size.x.toFixed(2),size.y.toFixed(2),size.z.toFixed(2)].join("x");
  mount.dataset.jayShowcaseClips=clips.join(",");
  const resize=()=>{if(disposed)return;const w=mount.clientWidth||innerWidth,h=mount.clientHeight||innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));};
@@ -91,7 +133,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   if(bones.rightArm&&pose.rightArm){bones.rightArm.rotation.copy(pose.rightArm);bones.rightArm.rotation.z-=stretchWeight*.42+gearWeight*.24;}
   if(bones.leftForearm&&pose.leftForearm){bones.leftForearm.rotation.copy(pose.leftForearm);bones.leftForearm.rotation.x+=gearWeight*.55+stretchWeight*.12;}
   if(bones.rightForearm&&pose.rightForearm){bones.rightForearm.rotation.copy(pose.rightForearm);bones.rightForearm.rotation.x-=gearWeight*.5+stretchWeight*.12;}
-  jayRig.root.position.y=.015;
+  jayRig.root.position.y=heroSpot.y+.025;
   // Keep the character oriented toward the lobby camera; only allow a restrained idle sway.
   jayRig.root.rotation.y=Math.sin(t*.24)*.018;
  }
@@ -101,18 +143,22 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   jayRig.update(dt);updateShowcase(elapsed);
   if(openingStart!==null){
    const t=Math.max(0,(now-openingStart)/1000);
-   const farZ=Math.max(22,size.z*.46),highY=Math.max(9,size.y*.34);
+   const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z,sy=campusBounds.max.y-campusBounds.min.y;
+   const roof=campusBounds.max.y+Math.max(7,sy*.08),front=campusBounds.max.z+Math.max(12,sz*.24);
+   const heroX=heroSpot.x,heroY=heroSpot.y,centerZ=campusBounds.getCenter(new THREE.Vector3()).z;
    const shots=[
-    {t:0,p:[0,highY,farZ],a:[0,Math.max(2,size.y*.10),0]},
-    {t:2.35,p:[-farZ*.34,highY*.70,farZ*.68],a:[0,Math.max(2,size.y*.13),0]},
-    {t:4.75,p:[farZ*.16,Math.max(4,highY*.38),12],a:[0,1.55,2.5]},
-    {t:7.15,p:[0,2.75,8.65],a:[0,1.08,3.1]}
+    {t:0,p:[heroX,roof+5,front],a:[heroX,heroY+1,heroSpot.z]},
+    {t:2.35,p:[campusBounds.min.x-Math.max(8,sx*.16),roof+2,campusBounds.max.z+sz*.08],a:[0,heroY+1,centerZ]},
+    {t:4.75,p:[heroX+sx*.12,roof+1,heroSpot.z+Math.max(9,sz*.14)],a:[heroX,heroY+1,heroSpot.z]},
+    {t:7.15,p:[heroX,heroY+2.75,heroSpot.z+5.55],a:[heroX,heroY+1.08,heroSpot.z]}
    ];
    let k=0;while(k<shots.length-2&&t>shots[k+1].t)k++;
    const from=shots[k],to=shots[k+1],u=clamp((t-from.t)/(to.t-from.t),0,1),ease=u*u*(3-2*u);
    camera.position.set(...from.p).lerp(new THREE.Vector3(...to.p),ease);
    const target=new THREE.Vector3(...from.a).lerp(new THREE.Vector3(...to.a),ease);
    camera.lookAt(target);
+   campusRaycaster.set(target,camera.position.clone().sub(target).normalize());campusRaycaster.far=target.distanceTo(camera.position);
+   if(campusRaycaster.intersectObjects(campusMeshes,false).length){camera.position.y=Math.max(camera.position.y,campusBounds.max.y+2.5);camera.lookAt(target);}
    if(t>=7.15){openingStart=null;mount.closest("#ss-campus-menu")?.classList.remove("is-cinematic");openingResolve?.();openingResolve=null;}
   }else{
    camera.position.x=Math.sin(elapsed*.13)*.10;
