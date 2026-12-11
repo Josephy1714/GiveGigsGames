@@ -113,6 +113,7 @@ function startLotterySpin(){
  scheduleTick();
  window.setTimeout(()=>{if(!content.isConnected){lotteryBusy=false;return;}lotteryBusy=false;rotor.classList.remove("is-spinning");rotor.classList.add("has-winner");rotor.style.setProperty("--wheel-rest-angle",rotation+"deg");lotterySound("win");if(status)status.textContent="THE WHEEL HAS SPOKEN · YOU WON";const actions=content.querySelector(".ss-lottery-actions");if(actions)actions.innerHTML='<button class="ss-lottery-spin" type="button" data-lottery-claim>CLAIM YOUR PRIZE</button>';content.querySelector("[data-lottery-claim]")?.addEventListener("click",claimLotteryPrize);},6100);
 }
+function lotteryChest(){return '<div class="ss-lottery-chest" aria-hidden="true"><div class="ss-chest-lid"></div><div class="ss-chest-body"><span>SS</span></div><i></i><b>✦</b></div>';}
 function claimLotteryPrize(){
  if(!window.SemesterDailySpin?.claim?.())return;
  const reward=window.SemesterDailySpin.status().reward;
