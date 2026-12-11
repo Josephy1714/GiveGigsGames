@@ -841,6 +841,6 @@ if(intro&&introButton&&introStatus){
 const campusMenuElement=$("#ss-campus-menu"),shell=document.querySelector(".shell");
 $("#ss-menu-play-button")?.addEventListener("click",()=>$("#play")?.click());
 const menuPageMap={missions:"missions",characters:"locker",store:"shop",achievements:"stats",rewards:"rewards",settings:"settings"};
-document.querySelectorAll("[data-ss-menu-page]").forEach(button=>button.addEventListener("click",()=>{const target=menuPageMap[button.dataset.ssMenuPage];if(!target)return;campusMenuElement.classList.add("is-browsing");document.body.classList.add("ss-menu-browsing");if(shell)shell.style.display="block";document.querySelector(`[data-page="${target}"]`)?.click();}));
+document.querySelectorAll("[data-ss-menu-page]").forEach(button=>button.addEventListener("click",()=>{const target=menuPageMap[button.dataset.ssMenuPage];if(!target)return;campusMenuElement.classList.add("is-browsing");document.body.classList.add("ss-menu-browsing");if(shell)shell.style.display="block";go(target);}));
 $("#ss-menu-return")?.addEventListener("click",()=>{campusMenuElement.classList.remove("is-browsing");document.body.classList.remove("ss-menu-browsing");if(shell)shell.style.display="none";});
 })();</script><script type="module" src="./presentation-redesign.js?v=3"></script></body></html>
