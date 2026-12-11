@@ -71,7 +71,9 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   if(!bones.head&&/(head|mixamorighead)$/.test(name))bones.head=node;
   if(!bones.spine&&/(spine2|upperchest|chest)$/.test(name))bones.spine=node;
   if(!bones.leftArm&&/(leftarm|leftshoulder|mixamorigleftarm)$/.test(name))bones.leftArm=node;
-  if(!bones.rightArm&&/(rightarm|rightshoulder|mixamorigrightarm)$/.test(name))bones.rightArm=node;\n  if(!bones.leftForearm&&/leftforearm$/.test(name))bones.leftForearm=node;\n  if(!bones.rightForearm&&/rightforearm$/.test(name))bones.rightForearm=node;
+  if(!bones.rightArm&&/(rightarm|rightshoulder|mixamorigrightarm)$/.test(name))bones.rightArm=node;
+  if(!bones.leftForearm&&/leftforearm$/.test(name))bones.leftForearm=node;
+  if(!bones.rightForearm&&/rightforearm$/.test(name))bones.rightForearm=node;
  });
  const base={head:bones.head?.rotation.clone(),spine:bones.spine?.rotation.clone(),leftArm:bones.leftArm?.rotation.clone(),rightArm:bones.rightArm?.rotation.clone()};
  const clips=jayRig.availableClips;
@@ -113,6 +115,6 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  let active=true;
  function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");dispose();mount.dataset.menuDisposed="true";}
  function show(){if(disposed||active)return;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();raf=requestAnimationFrame(frame);}
- function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(platform);disposeObject(rim);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
+ function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(platform);disposeObject(rim);disposeObject(innerRim);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
  return Object.freeze({leave,show,dispose,get clips(){return clips;},get campusBounds(){return mount.dataset.campusBounds;}});
 }
