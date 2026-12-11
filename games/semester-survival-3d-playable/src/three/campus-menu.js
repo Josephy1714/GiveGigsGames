@@ -54,16 +54,10 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const fitted=new THREE.Box3().setFromObject(campusRoot),center=new THREE.Vector3();fitted.getCenter(center);
  campusRoot.position.x-=center.x;campusRoot.position.z-=center.z;campusRoot.position.y-=fitted.min.y;
  scene.add(campusRoot);
- const platformMat=new THREE.MeshStandardMaterial({color:0x796c55,roughness:.86});
- const platform=new THREE.Mesh(new THREE.CylinderGeometry(1.7,1.86,.28,64),platformMat);
- platform.position.set(0,.14,3.1);platform.receiveShadow=true;platform.castShadow=true;scene.add(platform);
- const rim=new THREE.Mesh(new THREE.TorusGeometry(1.72,.045,10,72),new THREE.MeshStandardMaterial({color:0xd7b477,metalness:.28,roughness:.42}));
- rim.rotation.x=Math.PI/2;rim.position.set(0,.29,3.1);scene.add(rim);
- const innerRim=new THREE.Mesh(new THREE.TorusGeometry(1.53,.018,8,72),new THREE.MeshStandardMaterial({color:0xf1dfb7,metalness:.18,roughness:.5}));
- innerRim.rotation.x=Math.PI/2;innerRim.position.set(0,.292,3.1);scene.add(innerRim);
- const campusSign=makeLabel("SEMESTER SURVIVAL  •  THE CAMPUS YEARS");scene.add(campusSign);
+ // Jay stands directly on the campus surface. No raised circular plinth, rim or fountain-like stage.
+ const campusSign=null;
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
- jayRig.root.position.set(0,.23,3.1);jayRig.root.rotation.set(0,Math.PI,0);jayRig.play("idle",{fadeSeconds:.35});
+ jayRig.root.position.set(0,.015,3.1);jayRig.root.rotation.set(0,0,0);jayRig.play("idle",{fadeSeconds:.35});
  const bones={head:null,spine:null,leftArm:null,rightArm:null,leftForearm:null,rightForearm:null};
  jayRig.root.traverse(node=>{
   if(!node.isBone)return;
@@ -97,8 +91,9 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   if(bones.rightArm&&pose.rightArm){bones.rightArm.rotation.copy(pose.rightArm);bones.rightArm.rotation.z-=stretchWeight*.42+gearWeight*.24;}
   if(bones.leftForearm&&pose.leftForearm){bones.leftForearm.rotation.copy(pose.leftForearm);bones.leftForearm.rotation.x+=gearWeight*.55+stretchWeight*.12;}
   if(bones.rightForearm&&pose.rightForearm){bones.rightForearm.rotation.copy(pose.rightForearm);bones.rightForearm.rotation.x-=gearWeight*.5+stretchWeight*.12;}
-  jayRig.root.position.y=.23;
-  jayRig.root.rotation.y=Math.PI+Math.sin(t*.24)*.035+(lookWeight*.12);
+  jayRig.root.position.y=.015;
+  // Keep the character oriented toward the lobby camera; only allow a restrained idle sway.
+  jayRig.root.rotation.y=Math.sin(t*.24)*.018;
  }
  function frame(now){
   if(disposed)return;raf=requestAnimationFrame(frame);
@@ -138,6 +133,6 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  }
  function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");dispose();mount.dataset.menuDisposed="true";}
  function show(){if(disposed||active)return;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();raf=requestAnimationFrame(frame);}
- function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(platform);disposeObject(rim);disposeObject(innerRim);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
+ function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
  return Object.freeze({leave,show,playOpening,dispose,get clips(){return clips;},get campusBounds(){return mount.dataset.campusBounds;}});
 }
