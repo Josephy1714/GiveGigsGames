@@ -81,7 +81,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  };
  const findHeroSpot=()=>{
   const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z;
-  for(const [z0,z1] of [[campusBounds.max.z-sz*.48,campusBounds.max.z-sz*.06],[campusBounds.max.z-sz*.9,campusBounds.min.z+sz*.9]]){
+  for(const [z0,z1] of [[campusBounds.max.z-sz*.06,campusBounds.max.z-sz*.48],[campusBounds.max.z-sz*.1,campusBounds.max.z-sz*.9]]){
    let best=null,score=-Infinity;
    for(let z=z0;z>=z1;z-=Math.max(.7,sz/72))for(let x=campusBounds.min.x+sx*.08;x<=campusBounds.max.x-sx*.08;x+=Math.max(.7,sx/72)){
     const h=surfaceAt(x,z);if(!h||h.n.y<.9)continue;
