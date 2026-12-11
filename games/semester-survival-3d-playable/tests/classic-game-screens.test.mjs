@@ -75,8 +75,8 @@ test("classic mobile game styling is present and responsive", () => {
 });
 
 test("screen assets use the refreshed cache version", () => {
-  assert.match(html, /game-ui-aaa\.css\?v=9/);
-  assert.match(html, /game-ui-aaa\.js\?v=8/);
+  assert.match(html, /game-ui-aaa\\.css\\?v=10/);
+  assert.match(html, /game-ui-aaa\\.js\\?v=9/);
 });
 
 test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
@@ -90,10 +90,10 @@ test("daily lottery is integrated with the saved game profile and once-per-day r
   assert.ok(left.indexOf('data-ss-menu-page="missions"') < left.indexOf('data-ss-menu-page="achievements"'));
   assert.ok(left.indexOf('data-ss-menu-page="achievements"') < left.indexOf('data-ss-menu-page="lottery"'));
 });
-test("lottery screen uses the prize-grid chest presentation and cinematic sequence", () => {
+test("lottery screen uses a 3D prize wheel with a fixed pointer and cinematic sequence", () => {
   assert.match(js, /function startLotterySpin\(/);
   assert.match(js, /function claimLotteryPrize\(/);
-  assert.match(js, /ss-lottery-grid/);
+  assert.match(js, /function lotteryWheel\(/);\n  assert.match(js, /ss-wheel-rotor/);\n  assert.match(js, /ss-prize-wheel/);\n  assert.match(js, /data-wheel-rotor/);\n  assert.match(js, /rotation=360\*6-prizeIndex\*45/);
   assert.match(js, /ss-lottery-reveal/);
   assert.match(js, /ss-campus-opening-complete/);
   assert.match(css, /\.ss-lottery-tile\.is-selected/);
