@@ -141,6 +141,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
 @media(max-width:760px){.ss-cinematic{padding:20px 20px 18px}.ss-cine-header{padding-bottom:13px}.ss-cine-edition{font-size:6px;letter-spacing:.1em}.ss-cine-main{grid-template-columns:1fr;gap:20px;padding:20px 0;align-content:center}.ss-cine-copy{padding:0}.ss-cine-index{font-size:7px}.ss-cine-title{font-size:clamp(74px,17vw,112px);margin:19px 0 10px;line-height:.76}.ss-cine-deck{font-size:11px;line-height:1.65;margin-top:16px}.ss-cine-actions{margin-top:19px;gap:13px}.ss-cinematic .ss-intro-enter{min-width:205px;padding:15px 16px}.ss-cinematic .ss-intro-status{font-size:6px}.ss-cine-art{min-height:clamp(150px,26vh,230px);box-shadow:7px 7px 0 #29362d}.ss-cine-art:after{inset:10px}.ss-cine-art-stamp{top:17px;left:19px}.ss-cine-art-stamp b{font-size:30px}.ss-cine-art-caption{left:19px;right:19px;bottom:18px;font-size:6px}.ss-cine-vertical{right:17px;font-size:6px}.ss-cine-footer{padding-top:10px;font-size:6px}.ss-cine-footer-center{display:none}.ss-cine-footer div:first-child b{font-size:8px}}
 @media(max-height:690px) and (max-width:760px){.ss-cine-main{gap:12px;padding:12px 0}.ss-cine-title{font-size:68px;margin:14px 0 8px}.ss-cine-deck{margin-top:10px}.ss-cine-actions{margin-top:12px}.ss-cine-art{min-height:125px}}
 @media(prefers-reduced-motion:reduce){.ss-cinematic,.ss-cinematic *{transition:none!important}}
+ .ss-jay-menu-mark{display:grid;place-items:center;width:34px;height:34px;border:1px solid #d8f0cf;border-radius:50%;background:linear-gradient(145deg,#314b3b,#14251d);color:#f1dfb5;font:800 18px/1 "Space Grotesk",sans-serif;box-shadow:0 0 0 3px #d8f0cf18,0 5px 14px #0008}
 </style><link rel="stylesheet" href="./presentation-redesign.css?v=3"><link rel="stylesheet" href="./campus-menu.css?v=1"><link rel="stylesheet" href="./opening-sequence.css?v=2"></head><body><div class="ss-intro ss-cinematic ss-splash" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
  <div class="ss-splash-atmosphere" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
  <header class="ss-splash-header">
@@ -193,7 +194,7 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
  <div class="ss-menu-play"><div class="ss-menu-overline">YOUR NEXT CHAPTER STARTS HERE</div><button id="ss-menu-play-button" type="button">TAP TO PLAY　↗</button></div>
  <nav class="ss-menu-bottom" aria-label="Main menu">
   <button type="button" data-ss-menu-page="missions"><span>▤</span><small>MISSIONS</small></button>
-  <button type="button" data-ss-menu-page="characters"><img src="./assets/3d/jay/jay-portrait.webp" alt="Jay character portrait" loading="eager"><small>JAY</small></button>
+  <button type="button" data-ss-menu-page="characters" aria-label="Focus on Jay in the campus scene"><span class="ss-jay-menu-mark" aria-hidden="true">J</span><small>JAY</small></button>
   <button type="button" data-ss-menu-page="store"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l-1 12H5L4 8Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/></svg><small>STORE</small></button>
  </nav>
  <button class="ss-menu-return" id="ss-menu-return" type="button">← BACK TO CAMPUS MENU</button>
@@ -898,7 +899,7 @@ window.addEventListener("ss-renderer-ready",()=>{rendererReady=true;setProgress(
 }
 const campusMenuElement=$("#ss-campus-menu"),shell=document.querySelector(".shell");
 $("#ss-menu-play-button")?.addEventListener("click",()=>$("#play")?.click());
-const menuPageMap={missions:"missions",characters:"locker",store:"shop",achievements:"stats",rewards:"rewards",notifications:"notifications",settings:"settings"};
-document.querySelectorAll("[data-ss-menu-page]").forEach(button=>button.addEventListener("click",()=>{const target=menuPageMap[button.dataset.ssMenuPage];if(!target)return;campusMenuElement.classList.add("is-browsing");document.body.classList.add("ss-menu-browsing");if(shell)shell.style.display="block";go(target);}));
+const menuPageMap={missions:"missions",store:"shop",achievements:"stats",rewards:"rewards",notifications:"notifications",settings:"settings"};
+ document.querySelectorAll("[data-ss-menu-page]").forEach(button=>button.addEventListener("click",()=>{if(button.dataset.ssMenuPage==="characters"){campusMenuElement.classList.remove("is-browsing");document.body.classList.remove("ss-menu-browsing");if(shell)shell.style.display="none";campusMenu?.focusJay();return;}const target=menuPageMap[button.dataset.ssMenuPage];if(!target)return;campusMenuElement.classList.add("is-browsing");document.body.classList.add("ss-menu-browsing");if(shell)shell.style.display="block";go(target);}));
 $("#ss-menu-return")?.addEventListener("click",()=>{campusMenuElement.classList.remove("is-browsing");document.body.classList.remove("ss-menu-browsing");if(shell)shell.style.display="none";});
 })();</script><script type="module" src="./presentation-redesign.js?v=3"></script></body></html>
