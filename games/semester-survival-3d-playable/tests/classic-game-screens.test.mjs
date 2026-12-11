@@ -93,13 +93,18 @@ test("daily lottery is integrated with the saved game profile and once-per-day r
 test("lottery screen uses a 3D prize wheel with a fixed pointer and cinematic sequence", () => {
   assert.match(js, /function startLotterySpin\(/);
   assert.match(js, /function claimLotteryPrize\(/);
-  assert.match(js, /function lotteryWheel\(/);\n  assert.match(js, /ss-wheel-rotor/);\n  assert.match(js, /ss-prize-wheel/);\n  assert.match(js, /data-wheel-rotor/);\n  assert.match(js, /rotation=360\*6-prizeIndex\*45/);
+  assert.match(js, /function lotteryWheel\\(/);
+  assert.match(js, /ss-wheel-rotor/);
+  assert.match(js, /ss-prize-wheel/);
+  assert.match(js, /data-wheel-rotor/);
+  assert.match(js, /rotation=360\\*6-prizeIndex\\*45/);
   assert.match(js, /ss-lottery-reveal/);
   assert.match(js, /ss-campus-opening-complete/);
   assert.match(css, /\.ss-lottery-tile\.is-selected/);
   assert.match(css, /@keyframes ssLotteryRays/);
   assert.match(css, /@keyframes ssChestOpen/);
-  assert.match(js, /totalSteps=33\+prizeIndex/);
+  assert.match(js, /setTimeout/);
+  assert.doesNotMatch(js, /ss-lottery-grid/);
 });
 test("permanent floating screen dock is removed from player-facing pages", () => {
   assert.doesNotMatch(js, /<footer class="ss-screen-dock">/);
