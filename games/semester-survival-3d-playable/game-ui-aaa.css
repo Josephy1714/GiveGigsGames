@@ -421,3 +421,31 @@ body.ss-screen-open .shell{display:none!important}
 @keyframes ssChestOpen{0%{transform:rotateX(0)}65%{transform:rotateX(-72deg) translateY(-4px)}100%{transform:rotateX(-62deg) translateY(-3px)}}
 @keyframes ssChestBurst{0%{opacity:0;scale:.35}45%{opacity:1;scale:1.35}100%{opacity:0;scale:1.8}}
 @media(max-width:420px){.ss-menu-wallet{gap:4px}.ss-menu-gpa{display:none}.ss-menu-brand{gap:5px}.ss-menu-brand>span:last-child{font-size:7px;letter-spacing:.08em}.ss-menu-brand>span:last-child small{font-size:5px}}
+
+/* Premium campus prize wheel — compact in-page feature, campus UI remains visible. */
+.ss-lottery-wheel-layout{display:flex;flex-direction:column;align-items:center;gap:0;padding:clamp(13px,2.4vw,24px) 12px 17px;background:radial-gradient(ellipse at 50% 32%,#315e64 0,#173e50 44%,#0c2d43 100%);border:1px solid #d8aa6888;box-shadow:inset 0 1px #fff3c7,0 12px 32px #071b26aa}
+.ss-lottery-wheel-layout .ss-lottery-banner{width:100%;padding-bottom:5px}
+.ss-wheel-stage{position:relative;width:min(100%,min(430px,66vh));aspect-ratio:1;margin:9px auto 3px;display:grid;place-items:center;perspective:1100px;isolation:isolate}
+.ss-wheel-shadow{position:absolute;left:13%;right:13%;bottom:5%;height:13%;border-radius:50%;background:#020b12c9;filter:blur(12px);transform:rotateX(65deg);z-index:-1}
+.ss-wheel-housing{position:absolute;inset:5% 3% 13%;display:grid;place-items:center;transform:rotateX(11deg);transform-style:preserve-3d}
+.ss-wheel-bezel{position:relative;width:100%;aspect-ratio:1;padding:3.2%;border-radius:50%;background:linear-gradient(145deg,#fff0b5 0%,#bd8844 17%,#684323 34%,#e9c27a 53%,#80512c 74%,#f4d795 100%);box-shadow:0 10px 0 #51351f,0 18px 25px #020c14a8,inset 0 3px 4px #fff8d9;transform:translateZ(0)}
+.ss-wheel-bezel:before{content:"";position:absolute;inset:1.5%;border:2px solid #ffe7a2;border-radius:50%;box-shadow:inset 0 0 0 3px #80532c,0 0 0 1px #392718}
+.ss-wheel-rotor{position:relative;width:100%;height:100%;border-radius:50%;transform:rotateZ(var(--wheel-rest-angle,0deg));transition:none;filter:drop-shadow(0 5px 3px #061722aa)}
+.ss-wheel-rotor.is-spinning{transform:rotateZ(var(--wheel-target));transition:transform 6s cubic-bezier(.075,.78,.12,1)}
+.ss-wheel-rotor.has-winner:not(.is-spinning) .ss-prize-wheel{filter:drop-shadow(0 0 13px #ffe49b99)}
+.ss-prize-wheel{display:block;width:100%;height:100%;overflow:visible}
+.ss-wheel-bolts{position:absolute;inset:0;pointer-events:none}
+.ss-wheel-bolts i{position:absolute;left:50%;top:50%;width:3.2%;height:3.2%;margin:-1.6%;border:1px solid #fff0bd;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff7d2,#b07a3d 65%,#51331e);box-shadow:0 1px 2px #27170e;transform:rotate(var(--bolt-angle)) translateY(-46.5%)}
+.ss-wheel-pointer{position:absolute;z-index:5;top:1%;left:50%;width:12%;height:19%;transform:translateX(-50%);filter:drop-shadow(0 5px 3px #07131bcc)}
+.ss-wheel-pointer:before{content:"";position:absolute;left:50%;top:0;width:48%;height:42%;transform:translateX(-50%);border:2px solid #fff0b6;border-radius:50%;background:radial-gradient(circle at 35% 25%,#fff7d2,#d49b4c 60%,#774a25)}
+.ss-wheel-pointer span{position:absolute;left:50%;top:27%;width:0;height:0;transform:translateX(-50%);border-left:clamp(11px,3vw,17px) solid transparent;border-right:clamp(11px,3vw,17px) solid transparent;border-top:clamp(28px,7vw,43px) solid #f6d88e;filter:drop-shadow(0 3px 0 #805126)}
+.ss-wheel-plinth{position:absolute;bottom:0;left:50%;width:42%;min-height:12%;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:translateX(-50%) perspective(500px) rotateX(8deg);border:2px solid #e8c27c;border-radius:5px 5px 12px 12px;background:linear-gradient(180deg,#315f64,#173744 60%,#0d2530);box-shadow:0 6px 0 #071923,0 12px 18px #020b12aa,inset 0 1px #fff5c8;color:#f5d997}
+.ss-wheel-plinth b{font:900 clamp(9px,2.5vw,13px) Barlow Condensed,Impact;letter-spacing:.18em}
+.ss-wheel-plinth small{margin-top:2px;color:#c3d4c8;font:800 clamp(5px,1.4vw,7px) Manrope,Arial;letter-spacing:.13em}
+.ss-lottery-wheel-layout .ss-lottery-status{min-height:14px;margin:10px 0 9px}
+.ss-lottery-wheel-layout .ss-lottery-actions{width:min(100%,300px)}
+.ss-lottery-wheel-layout .ss-lottery-spin{width:100%;min-height:48px;border-radius:4px;font-size:17px;box-shadow:inset 0 2px #fff4c8,0 4px 0 #285d25,0 8px 15px #041b2c88}
+.ss-lottery-wheel-layout .ss-lottery-footnote{margin:9px 0 3px;text-align:center}
+@media(max-width:620px){.ss-wheel-stage{width:min(100%,min(370px,55vh));margin-top:8px}.ss-wheel-housing{inset:5% 3% 13%}.ss-lottery-wheel-layout{padding:11px 8px 13px}.ss-wheel-plinth{width:45%}}
+@media(max-width:370px){.ss-wheel-stage{width:min(100%,min(330px,48vh))}.ss-wheel-plinth{min-height:11%}.ss-wheel-pointer span{border-top-width:25px}}
+@media(prefers-reduced-motion:reduce){.ss-wheel-rotor.is-spinning{transition-duration:.01ms}}
