@@ -5,7 +5,7 @@ if(!shell||!campus)return;
 const map={missions:"missions",achievements:"stats",records:"stats",notifications:"notifications",rewards:"rewards",settings:"settings",store:"shop",shop:"shop",upgrades:"upgrades",journey:"journey",characters:"locker",lottery:"lottery","super-lottery":"lottery"};
 const titles={lottery:["SUPER LOTTERY","SUPER LOTTERY"],missions:["CAMPUS CHALLENGES","MISSIONS"],stats:["YOUR UNIVERSITY RECORD","HALL OF FAME"],notifications:["CAMPUS BULLETIN","NOTICES"],rewards:["DAILY CAMPUS BENEFITS","DAILY SCORE"],settings:["PERSONAL PREFERENCES","GAME OPTIONS"],shop:["CAMPUS MARKET","STORE"],upgrades:["PREPARATION ROOM","UPGRADES"],journey:["THE LONG ROAD","SEMESTER JOURNEY"],locker:["CHARACTER SELECT","JAY · THE FRESHER"]};
 const root=document.createElement("section");root.id="ss-game-screens";root.className="ss-game-screens";root.hidden=true;root.setAttribute("aria-label","Semester Survival game screens");
-root.innerHTML='<header class="ss-screen-top"><button class="ss-screen-back" type="button" data-screen-close><i></i><span>CAMPUS</span></button><div class="ss-screen-brand"><b>S/S</b><span>SEMESTER SURVIVAL<small>THE CAMPUS YEARS</small></span></div><div class="ss-screen-wallet"><span>◈ <b data-screen-coins>0</b></span><span>SEM <b data-screen-sem>01</b></span></div></header><div class="ss-screen-scroll"><div class="ss-screen-heading"><small data-screen-kicker></small><h1 data-screen-title></h1><p data-screen-subtitle></p></div><div class="ss-screen-content"></div></div><footer class="ss-screen-dock"><button type="button" class="ss-dock-campus" data-screen-close><i>⌂</i><span>CAMPUS</span></button><button type="button" class="ss-dock-route" data-screen-route="journey"><i>◎</i><span>JOURNEY</span></button><button type="button" class="ss-dock-route" data-screen-route="upgrades"><i>✦</i><span>UPGRADES</span></button><button type="button" class="ss-dock-run" data-screen-run><i>▶</i><span>START RUN</span></button></footer>';
+root.innerHTML='<header class="ss-screen-top"><button class="ss-screen-back" type="button" data-screen-close><i></i><span>CAMPUS</span></button><div class="ss-screen-brand"><b>S/S</b><span>SEMESTER SURVIVAL<small>THE CAMPUS YEARS</small></span></div><div class="ss-screen-wallet"><span>◈ <b data-screen-coins>0</b></span><span>SEM <b data-screen-sem>01</b></span></div></header><div class="ss-screen-scroll"><div class="ss-screen-heading"><small data-screen-kicker></small><h1 data-screen-title></h1><p data-screen-subtitle></p></div><div class="ss-screen-content"></div></div>';
 document.body.append(root);
 const content=$(".ss-screen-content",root);
 const text=(el,sel)=>$(sel,el)?.textContent?.trim()||"";
@@ -67,12 +67,61 @@ function renderJourney(){const items=$$("#semester-grid .semester-card");content
 function renderLocker(){
  content.innerHTML='<div class="classic-character-screen"><div class="classic-character-stage"><div class="classic-character-halo"></div><div class="classic-character-ground"></div><div class="classic-character-tag"><small>YOUR RUNNER</small><h2>JAY</h2><span>THE FRESHER · CHIROMO CAMPUS</span></div></div><div class="classic-character-panel"><small>CHARACTER PROFILE</small><h2>MEET <em>JAY.</em></h2><p>Your campus journey starts here. Complete runs, earn coins and build your legacy across eight semesters.</p><div class="classic-character-stats"><span>STATUS<b>AVAILABLE</b></span><span>SEMESTER<b>01 / 08</b></span></div><button class="classic-green-button" data-screen-close>BACK TO CAMPUS</button></div></div>';
 }
-function renderLottery(){const stats=original("#stats-grid .stat:nth-child(2) b")?.textContent||"0 m";content.innerHTML='<div class="classic-lottery-hero"><div class="classic-lottery-glow"></div><div class="classic-lottery-chest">♜<span>✦ ◈ ✦</span></div><small>SUPER LOTTERY</small><h2>YOUR NEXT<br><em>BIG PRIZE.</em></h2><p>Special campus rewards will appear here when a real lottery event is available.</p><div class="classic-lottery-note">PERSONAL BEST · '+safe(stats)+'</div></div><div class="classic-lottery-prize-grid"><article>'+iconSvg("coin")+'<b>COINS</b><small>RUN REWARDS</small></article><article>'+iconSvg("badge")+'<b>BADGES</b><small>CAMPUS MILESTONES</small></article><article>'+iconSvg("star")+'<b>UPGRADES</b><small>PERMANENT BOOSTS</small></article></div>';}
+const lotteryPrizes=[50,75,100,150,200,300,500,1000];
+const lotteryLabels=["50 COINS","75 COINS","100 COINS","150 COINS","200 COINS","300 COINS","500 COINS","1,000 COINS"];
+const lotteryOrder=[0,1,2,3,4,5,6,7];
+let lotteryBusy=false,lotteryAudio=null;
+function lotterySound(kind){
+ try{
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  lotteryAudio=lotteryAudio||new Ctx();if(lotteryAudio.state==="suspended")lotteryAudio.resume();
+  const now=lotteryAudio.currentTime,osc=lotteryAudio.createOscillator(),gain=lotteryAudio.createGain();
+  osc.connect(gain);gain.connect(lotteryAudio.destination);
+  if(kind==="tick"){osc.type="triangle";osc.frequency.setValueAtTime(780,now);osc.frequency.exponentialRampToValueAtTime(510,now+.035);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.055,now+.006);gain.gain.exponentialRampToValueAtTime(.0001,now+.055);osc.start(now);osc.stop(now+.06);}
+  else{osc.type="sine";osc.frequency.setValueAtTime(523,now);osc.frequency.exponentialRampToValueAtTime(784,now+.16);osc.frequency.exponentialRampToValueAtTime(1046,now+.34);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.12,now+.035);gain.gain.exponentialRampToValueAtTime(.0001,now+.72);osc.start(now);osc.stop(now+.74);}
+ }catch(error){console.debug("Lottery audio unavailable",error);}
+}
+function lotteryTile(i,selected){return '<article class="ss-lottery-tile '+(selected?"is-selected":"")+'" data-lottery-tile="'+i+'"><span class="ss-lottery-gem">◈</span><b>'+lotteryLabels[i]+'</b><small>'+(i===7?"GRAND PRIZE":i>=5?"RARE REWARD":"CAMPUS BONUS")+'</small></article>';}
+function lotteryChest(){return '<div class="ss-lottery-chest" aria-hidden="true"><div class="ss-chest-lid"></div><div class="ss-chest-body"><span>SS</span></div><i></i><b>✦</b></div>';}
+function renderLottery(){
+ const api=window.SemesterDailySpin,status=api?.status?.()||{available:true,pending:false,claimed:false,reward:0};
+ const today=new Date(),tomorrow=new Date(today);tomorrow.setHours(24,0,0,0);
+ const remaining=Math.max(0,tomorrow.getTime()-today.getTime());
+ const hours=String(Math.floor(remaining/3600000)).padStart(2,"0"),mins=String(Math.floor(remaining%3600000/60000)).padStart(2,"0");
+ const tiles=lotteryOrder.map((n,i)=>lotteryTile(n,false)).join("");
+ content.innerHTML='<section class="ss-lottery-shell"><div class="ss-lottery-banner"><small>CHIROMO CAMPUS PRESENTS</small><h2>SUPER <em>LOTTERY</em></h2><p>ONE DAILY CHANCE. A NEW CAMPUS REWARD.</p></div><div class="ss-lottery-board"><div class="ss-lottery-grid">'+tiles+'</div><div class="ss-lottery-centre">'+lotteryChest()+'<small>LUCKY CHEST</small><b>DAILY DRAW</b></div><div class="ss-lottery-pointer" aria-hidden="true">◆</div></div><div class="ss-lottery-status" data-lottery-status>'+(status.pending?"YOUR PRIZE IS READY TO COLLECT":status.claimed?"TODAY’S DRAW HAS BEEN COMPLETED":"YOUR FREE DAILY DRAW IS READY")+'</div><div class="ss-lottery-actions">'+(status.available?'<button class="ss-lottery-spin" type="button" data-lottery-spin>SPIN FREE</button>':status.pending?'<button class="ss-lottery-spin" type="button" data-lottery-claim>CLAIM YOUR PRIZE</button>':'<button class="ss-lottery-spin is-used" type="button" data-lottery-close>COME BACK TOMORROW</button>')+'</div><p class="ss-lottery-footnote">'+(status.claimed?"THANK YOU FOR PLAYING · YOUR NEXT FREE DRAW IS TOMORROW":status.pending?"YOUR WIN IS SAVED · IT WILL BE HERE WHEN YOU RETURN":"ONE FREE SPIN EVERY DAY · LOCAL DAILY RESET")+'</p><div class="ss-lottery-countdown">NEXT DAILY RESET <b>'+hours+':'+mins+'</b></div></section>';
+ if(status.pending){const idx=lotteryPrizes.indexOf(status.reward);const tile=content.querySelector('[data-lottery-tile="'+(idx<0?0:idx)+'"]');tile?.classList.add("is-winning");}
+ content.querySelector("[data-lottery-spin]")?.addEventListener("click",startLotterySpin);
+ content.querySelector("[data-lottery-claim]")?.addEventListener("click",claimLotteryPrize);
+ content.querySelector("[data-lottery-close]")?.addEventListener("click",close);
+}
+function startLotterySpin(){
+ if(lotteryBusy)return;const result=window.SemesterDailySpin?.begin?.();if(!result)return;
+ lotteryBusy=true;const status=content.querySelector("[data-lottery-status]"),button=content.querySelector("[data-lottery-spin]");if(button){button.disabled=true;button.textContent="GOOD LUCK!";}
+ if(status)status.textContent="THE CAMPUS CHEST IS DRAWING YOUR REWARD…";
+ const prizeIndex=Math.max(0,lotteryPrizes.indexOf(result.reward)),totalSteps=32+prizeIndex;
+ let step=0,delay=48,previous=-1;
+ const tick=()=>{if(!content.isConnected){lotteryBusy=false;return;}const index=lotteryOrder[step%8];content.querySelectorAll(".ss-lottery-tile").forEach(el=>el.classList.toggle("is-selected",Number(el.dataset.lotteryTile)===index));if(index!==previous)lotterySound("tick");previous=index;step++;
+  if(step>=totalSteps){lotteryBusy=false;content.querySelectorAll(".ss-lottery-tile").forEach(el=>el.classList.remove("is-selected"));content.querySelector('[data-lottery-tile="'+prizeIndex+'"]')?.classList.add("is-winning");lotterySound("win");if(status)status.textContent="LUCKY DRAW COMPLETE · YOU’VE WON";const actions=content.querySelector(".ss-lottery-actions");if(actions)actions.innerHTML='<button class="ss-lottery-spin" type="button" data-lottery-claim>CLAIM YOUR PRIZE</button>';content.querySelector("[data-lottery-claim]")?.addEventListener("click",claimLotteryPrize);return;}
+  const progress=step/totalSteps;delay=48+Math.pow(progress,3)*330;window.setTimeout(tick,delay);
+ };tick();
+}
+function claimLotteryPrize(){
+ if(!window.SemesterDailySpin?.claim?.())return;
+ const reward=window.SemesterDailySpin.status().reward;
+ lotterySound("win");
+ content.innerHTML='<section class="ss-lottery-reveal"><div class="ss-lottery-reveal-rays"></div><small>DAILY REWARD UNLOCKED</small><h2>WELL <em>PLAYED!</em></h2>'+lotteryChest()+'<div class="ss-lottery-reward-value">+'+reward.toLocaleString("en-US")+' <span>COINS</span></div><p>YOUR REWARD HAS BEEN ADDED TO YOUR CAMPUS WALLET.</p><div class="ss-lottery-collected">✦ REWARD COLLECTED ✦</div><h3>THANK YOU FOR PLAYING</h3><p class="ss-lottery-return-copy">Your next free spin will be waiting tomorrow. Keep your campus journey moving!</p><button class="ss-lottery-spin" type="button" data-lottery-close>BACK TO CAMPUS</button></section>';
+ content.querySelector("[data-lottery-close]")?.addEventListener("click",close);
+ updateWallet();
+}
+
 function showResetConfirm(){const modal=document.createElement("div");modal.className="ss-reset-confirm";modal.innerHTML='<section><small>ACCOUNT CONTROL</small><h2>RESET YOUR JOURNEY?</h2><p>This erases your saved coins, semester progress, upgrades and records on this device. This cannot be undone.</p><div><button type="button" data-cancel>KEEP PROGRESS</button><button type="button" data-confirm>RESET GAME</button></div></section>';root.append(modal);modal.querySelector("[data-cancel]").onclick=()=>modal.remove();modal.addEventListener("click",e=>{if(e.target===modal)modal.remove();});modal.querySelector("[data-confirm]").onclick=()=>{localStorage.removeItem("semester-survival-runner-3d-v1");location.reload();};}function render(id){heading(id);updateWallet();content.innerHTML="";({missions:renderMissions,shop:renderShop,upgrades:renderUpgrades,stats:renderRecords,notifications:renderNotices,rewards:renderRewards,settings:renderSettings,journey:renderJourney,locker:renderLocker,lottery:renderLottery}[id]||renderMissions)();}
 function open(key){clearTimeout(closeTimer);const id=map[key]||key;if(!titles[id])return;active=id;window.SemesterGoPage?.(id);if(id==="locker")window.SemesterCampusMenu?.focusJay?.();render(id);root.hidden=false;root.classList.remove("ss-screen-exit");root.classList.add("ss-screen-enter");root.classList.toggle("ss-character-mode",id==="locker");document.body.classList.add("ss-screen-open");campus.setAttribute("aria-hidden","false");}
 function close(){if(root.hidden)return;clearTimeout(closeTimer);root.classList.remove("ss-screen-enter");root.classList.add("ss-screen-exit");closeTimer=setTimeout(()=>{root.hidden=true;root.classList.remove("ss-screen-exit");document.body.classList.remove("ss-screen-open");$("#ss-menu-return")?.click();active=null;},180);}
 root.addEventListener("click",e=>{const route=e.target.closest("[data-screen-route]");if(route){open(route.dataset.screenRoute);return;}if(e.target.closest("[data-screen-close]"))close();if(e.target.closest("[data-screen-run]")){close();setTimeout(()=>$("#play")?.click(),200);}});
 document.addEventListener("click",e=>{const btn=e.target.closest("[data-ss-menu-page]");if(!btn)return;const key=btn.dataset.ssMenuPage;if(map[key]){e.preventDefault();e.stopImmediatePropagation();open(key);}},true);
 window.SSGameScreens={open,close,render,get active(){return active;}};
-document.documentElement.dataset.ssGameScreens="v2";
+let lotteryAutoShown=false;
+window.addEventListener("ss-campus-opening-complete",()=>{window.setTimeout(()=>{const state=window.SemesterDailySpin?.status?.();if(state?.available&&!lotteryAutoShown){lotteryAutoShown=true;open("lottery");}},650);},{once:true});
+document.documentElement.dataset.ssGameScreens="v3";
 })();
