@@ -75,8 +75,8 @@ test("classic mobile game styling is present and responsive", () => {
 });
 
 test("screen assets use the refreshed cache version", () => {
-  assert.match(html, /game-ui-aaa\.css\?v=6/);
-  assert.match(html, /game-ui-aaa\.js\?v=6/);
+  assert.match(html, /game-ui-aaa\.css\?v=7/);
+  assert.match(html, /game-ui-aaa\.js\?v=7/);
 });
 
 test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
