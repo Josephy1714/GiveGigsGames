@@ -161,3 +161,7 @@ body.ss-screen-open .shell{display:none!important}
 .ss-reset-confirm>section>div{display:flex;gap:10px;margin-top:22px}
 .ss-reset-confirm button{flex:1;min-height:43px;border:1px solid #ffffff2c;border-radius:3px;background:#29372d;color:var(--ss-cream);font:900 8px var(--b,Arial);letter-spacing:.1em}
 .ss-reset-confirm button[data-confirm]{border:0;background:var(--ss-orange);color:#171b16;box-shadow:4px 4px 0 #843d2d}
+
+.ss-dock-route{background:linear-gradient(145deg,#344236,#202c23);border:1px solid #ffffff36!important;color:#e8dfcc;box-shadow:3px 3px 0 #0a100c}
+.ss-dock-route:hover{border-color:#e7bb70!important;color:var(--ss-gold)}
+.ss-shop-hero .ss-game-action{margin-top:13px;min-height:38px;font-size:8px}
