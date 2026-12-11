@@ -20,8 +20,10 @@ function makeLabel(text){
 export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  if(!mount)throw new TypeError("Campus menu mount is required.");
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x9eafa5);scene.fog=new THREE.Fog(0x9eafa5,48,125);
- const camera=new THREE.PerspectiveCamera(39,1,.1,240);
- camera.position.set(0,6.7,17.5);camera.lookAt(0,3.0,-8);
+ const camera=new THREE.PerspectiveCamera(34,1,.1,240);
+ // Portrait lobby composition: bring Jay forward to read as the hero, while keeping
+ // the loaded campus architecture visible behind his full silhouette.
+ camera.position.set(0,2.75,8.65);camera.lookAt(0,1.08,3.1);
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});
  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(mount.clientWidth||innerWidth,mount.clientHeight||innerHeight);
@@ -52,11 +54,13 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const fitted=new THREE.Box3().setFromObject(campusRoot),center=new THREE.Vector3();fitted.getCenter(center);
  campusRoot.position.x-=center.x;campusRoot.position.z-=center.z;campusRoot.position.y-=fitted.min.y;
  scene.add(campusRoot);
- const platformMat=new THREE.MeshStandardMaterial({color:0x35463a,roughness:.72});
- const platform=new THREE.Mesh(new THREE.CylinderGeometry(1.65,1.82,.22,64),platformMat);
- platform.position.set(0,.11,3.1);platform.receiveShadow=true;platform.castShadow=true;scene.add(platform);
- const rim=new THREE.Mesh(new THREE.TorusGeometry(1.68,.035,8,64),new THREE.MeshStandardMaterial({color:0xc8a46b,metalness:.42,roughness:.38}));
- rim.rotation.x=Math.PI/2;rim.position.set(0,.235,3.1);scene.add(rim);
+ const platformMat=new THREE.MeshStandardMaterial({color:0x796c55,roughness:.86});
+ const platform=new THREE.Mesh(new THREE.CylinderGeometry(1.7,1.86,.28,64),platformMat);
+ platform.position.set(0,.14,3.1);platform.receiveShadow=true;platform.castShadow=true;scene.add(platform);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(1.72,.045,10,72),new THREE.MeshStandardMaterial({color:0xd7b477,metalness:.28,roughness:.42}));
+ rim.rotation.x=Math.PI/2;rim.position.set(0,.29,3.1);scene.add(rim);
+ const innerRim=new THREE.Mesh(new THREE.TorusGeometry(1.53,.018,8,72),new THREE.MeshStandardMaterial({color:0xf1dfb7,metalness:.18,roughness:.5}));
+ innerRim.rotation.x=Math.PI/2;innerRim.position.set(0,.292,3.1);scene.add(innerRim);
  const campusSign=makeLabel("SEMESTER SURVIVAL  •  THE CAMPUS YEARS");scene.add(campusSign);
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
  jayRig.root.position.set(0,.23,3.1);jayRig.root.rotation.set(0,Math.PI,0);jayRig.play("idle",{fadeSeconds:.35});
@@ -98,9 +102,9 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   if(disposed)return;raf=requestAnimationFrame(frame);
   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;elapsed+=dt;
   jayRig.update(dt);updateShowcase(elapsed);
-  camera.position.x=Math.sin(elapsed*.16)*.22;
-  camera.position.y=6.7+Math.sin(elapsed*.21)*.10;
-  camera.lookAt(Math.sin(elapsed*.12)*.16,3.0,-8);
+  camera.position.x=Math.sin(elapsed*.13)*.10;
+  camera.position.y=2.75+Math.sin(elapsed*.19)*.045;
+  camera.lookAt(Math.sin(elapsed*.10)*.07,1.08,3.1);
   renderer.render(scene,camera);
  }
  raf=requestAnimationFrame(frame);
