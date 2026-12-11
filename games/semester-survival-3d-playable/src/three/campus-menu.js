@@ -32,7 +32,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const key=new THREE.DirectionalLight(0xffdfb2,2.35);key.position.set(-24,34,18);key.castShadow=true;key.shadow.mapSize.set(1024,1024);key.shadow.camera.left=-42;key.shadow.camera.right=42;key.shadow.camera.top=42;key.shadow.camera.bottom=-42;key.shadow.bias=-.0003;scene.add(key);
  const fill=new THREE.DirectionalLight(0xc5d9e5,.65);fill.position.set(22,12,-18);scene.add(fill);
  const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
- let campusRoot=null,jayRig=null,raf=0,disposed=false,elapsed=0,last=0,phase=0;
+ let campusRoot=null,jayRig=null,raf=0,disposed=false,elapsed=0,last=0,openingStart=null,openingResolve=null;
  const progress=(event,label)=>{if(event?.total)onProgress(Math.round(event.loaded/event.total*100),label);else onProgress(null,label);};
  const gltf=await new Promise((resolve,reject)=>loader.load(CAMPUS_URL,resolve,e=>progress(e,"campus"),reject));
  if(disposed)throw new Error("Campus menu was disposed while loading.");
@@ -104,17 +104,40 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   if(disposed)return;raf=requestAnimationFrame(frame);
   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;elapsed+=dt;
   jayRig.update(dt);updateShowcase(elapsed);
-  camera.position.x=Math.sin(elapsed*.13)*.10;
-  camera.position.y=2.75+Math.sin(elapsed*.19)*.045;
-  camera.lookAt(Math.sin(elapsed*.10)*.07,1.08,3.1);
+  if(openingStart!==null){
+   const t=Math.max(0,(now-openingStart)/1000);
+   const farZ=Math.max(22,size.z*.46),highY=Math.max(9,size.y*.34);
+   const shots=[
+    {t:0,p:[0,highY,farZ],a:[0,Math.max(2,size.y*.10),0]},
+    {t:2.35,p:[-farZ*.34,highY*.70,farZ*.68],a:[0,Math.max(2,size.y*.13),0]},
+    {t:4.75,p:[farZ*.16,Math.max(4,highY*.38),12],a:[0,1.55,2.5]},
+    {t:7.15,p:[0,2.75,8.65],a:[0,1.08,3.1]}
+   ];
+   let k=0;while(k<shots.length-2&&t>shots[k+1].t)k++;
+   const from=shots[k],to=shots[k+1],u=clamp((t-from.t)/(to.t-from.t),0,1),ease=u*u*(3-2*u);
+   camera.position.set(...from.p).lerp(new THREE.Vector3(...to.p),ease);
+   const target=new THREE.Vector3(...from.a).lerp(new THREE.Vector3(...to.a),ease);
+   camera.lookAt(target);
+   if(t>=7.15){openingStart=null;mount.closest("#ss-campus-menu")?.classList.remove("is-cinematic");openingResolve?.();openingResolve=null;}
+  }else{
+   camera.position.x=Math.sin(elapsed*.13)*.10;
+   camera.position.y=2.75+Math.sin(elapsed*.19)*.045;
+   camera.lookAt(Math.sin(elapsed*.10)*.07,1.08,3.1);
+  }
   renderer.render(scene,camera);
  }
  raf=requestAnimationFrame(frame);
  onProgress(100,"ready");
  window.dispatchEvent(new CustomEvent("ss-campus-menu-ready",{detail:{meshes:mount.dataset.campusMeshes,bounds:mount.dataset.campusBounds,clips}}));
  let active=true;
+ function playOpening(){
+  if(disposed)return Promise.reject(new Error("Campus menu is disposed."));
+  const root=mount.closest("#ss-campus-menu");root?.classList.add("is-cinematic");
+  openingStart=performance.now();last=openingStart;
+  return new Promise(resolve=>{openingResolve=resolve;});
+ }
  function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");dispose();mount.dataset.menuDisposed="true";}
  function show(){if(disposed||active)return;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();raf=requestAnimationFrame(frame);}
  function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(platform);disposeObject(rim);disposeObject(innerRim);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
- return Object.freeze({leave,show,dispose,get clips(){return clips;},get campusBounds(){return mount.dataset.campusBounds;}});
+ return Object.freeze({leave,show,playOpening,dispose,get clips(){return clips;},get campusBounds(){return mount.dataset.campusBounds;}});
 }
