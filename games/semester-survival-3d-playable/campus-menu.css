@@ -91,3 +91,6 @@
 .ss-menu-shortcuts button:hover,.ss-menu-bottom button:hover{color:#f0d39d}
 
 #ss-campus-menu.is-browsing .ss-menu-shortcuts{display:none}
+
+.ss-menu-shortcuts button.has-notice{position:relative}
+.ss-menu-shortcuts button.has-notice:after{content:"";position:absolute;top:7px;right:7px;width:7px;height:7px;border:1px solid #17251d;border-radius:50%;background:#d66b4c;box-shadow:0 0 0 3px #d66b4c30}
