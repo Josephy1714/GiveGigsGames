@@ -83,7 +83,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   const sx=campusBounds.max.x-campusBounds.min.x,sz=campusBounds.max.z-campusBounds.min.z;
   for(const [z0,z1] of [[campusBounds.max.z-sz*.06,campusBounds.max.z-sz*.48],[campusBounds.max.z-sz*.1,campusBounds.max.z-sz*.9]]){
    let best=null,score=-Infinity;
-   for(let z=z0;z>=z1;z-=Math.max(.7,sz/72))for(let x=campusBounds.min.x+sx*.08;x<=campusBounds.max.x-sx*.08;x+=Math.max(.7,sx/72)){
+   for(let z=z0;z>=z1;z-=Math.max(1.8,sz/28))for(let x=campusBounds.min.x+sx*.08;x<=campusBounds.max.x-sx*.08;x+=Math.max(1.8,sx/28)){
     const h=surfaceAt(x,z);if(!h||h.n.y<.9)continue;
     const near=[[1.25,0],[-1.25,0],[0,1.25],[0,-1.25]].map(([dx,dz])=>surfaceAt(x+dx,z+dz));
     if(near.some(v=>!v||Math.abs(v.y-h.y)>.22||v.n.y<.88)||!clearAt(x,h.y,z))continue;
