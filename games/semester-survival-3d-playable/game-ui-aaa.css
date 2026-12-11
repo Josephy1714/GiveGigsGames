@@ -127,3 +127,25 @@ body.ss-ui-back:hover{background:#3d4839;transform:translate(-1px,-1px)}
 @media(max-width:900px){body.ss-menu-browsing .shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body.ss-menu-browsing .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body.ss-menu-browsing #achievements{grid-template-columns:repeat(2,minmax(0,1fr))}body.ss-menu-browsing .semester-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){body.ss-menu-browsing .shell>header{flex-basis:66px;height:66px;padding:0 15px}body.ss-menu-browsing .brand{font-size:13px}body.ss-menu-browsing .brand i{width:34px;height:34px;font-size:16px}body.ss-menu-browsing .wallet{font-size:11px}body.ss-menu-browsing .wallet button{width:34px;height:34px}body.ss-menu-browsing .shell>main{padding:0 16px calc(24px + env(safe-area-inset-bottom))}body.ss-menu-browsing .page{padding:25px 0 38px}body.ss-menu-browsing .page .heading{margin-bottom:24px;padding-bottom:18px}body.ss-menu-browsing .page .heading h1{font-size:clamp(38px,11vw,58px)}body.ss-menu-browsing .page .heading p{font-size:11px}body.ss-menu-browsing .page .ss-board-grid{grid-template-columns:1fr;gap:12px}body.ss-menu-browsing .ss-board-card{min-height:215px;padding:21px}body.ss-menu-browsing .semester-grid{gap:9px}body.ss-menu-browsing .semester-card{min-height:180px;padding:15px}body.ss-menu-browsing .semester-card strong{font-size:38px;margin:18px 0 6px}body.ss-menu-browsing .semester-card h3{font-size:15px}body.ss-menu-browsing .semester-card p{font-size:9px}body.ss-menu-browsing .upgrade-grid{grid-template-columns:1fr 1fr;gap:10px}body.ss-menu-browsing .upgrade-card{min-height:220px;padding:15px}body.ss-menu-browsing .upgrade-card h3{font-size:18px}body.ss-menu-browsing .upgrade-card p{font-size:9px}body.ss-menu-browsing .upgrade-card button{padding:12px 8px;font-size:8px}body.ss-menu-browsing .shop-grid{gap:10px}body.ss-menu-browsing .shop-card{min-height:280px;padding:11px}body.ss-menu-browsing .shop-card .shop-art{height:112px;flex-basis:112px;font-size:43px}body.ss-menu-browsing .shop-card h3{font-size:15px}body.ss-menu-browsing .shop-card p{font-size:9px}body.ss-menu-browsing .shop-card button{padding:12px 7px;font-size:8px}body.ss-menu-browsing .locker{grid-template-columns:1fr}body.ss-menu-browsing .portrait{min-height:380px}body.ss-menu-browsing .portrait img{height:270px}body.ss-menu-browsing .character-grid{grid-template-columns:1fr 1fr}body.ss-menu-browsing .character{padding:10px 8px;gap:7px}body.ss-menu-browsing .character b{font-size:10px}body.ss-menu-browsing .settings{padding:17px}body.ss-menu-browsing .settings>label{font-size:10px;gap:10px}body.ss-menu-browsing .audio-row{grid-template-columns:75px minmax(70px,1fr) 35px;gap:8px}body.ss-ui-back{min-height:36px;padding:8px 10px;font-size:8px}body.ss-menu-browsing .wallet button{margin-left:0}}
 @media(prefers-reduced-motion:reduce){body.ss-menu-browsing .page{animation:none}body.ss-menu-browsing .page button{transition:none}}
+
+/* In-run overlays use the same sculpted game-button language. */
+.game-head button{width:44px;height:44px;border:1px solid #e0b86e99;border-radius:4px;background:linear-gradient(145deg,#354338,#1b261f);color:#f0d8a1;box-shadow:3px 3px 0 #101713;font-size:17px;cursor:pointer}
+.game-head button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #101713}
+.runhud{border:1px solid #e0b86e66;border-radius:4px;background:linear-gradient(110deg,#1a2b22ed,#303b2be8);box-shadow:0 8px 26px #0005;color:#eee6d5}
+.runhud b{color:#f1d28a}
+.runhud i{background:#49594a;border-radius:2px;overflow:hidden}
+.runhud i b{background:linear-gradient(90deg,#76c9bb,#e0b86e,#d66a4b)}
+.modal{background:#080e0bdc;backdrop-filter:blur(14px)}
+.modal article{position:relative;overflow:hidden;border:1px solid #e0b86e88;border-radius:5px;background:radial-gradient(ellipse at 85% 0,#5b4b35 0,transparent 50%),linear-gradient(145deg,#344236,#1a241e);box-shadow:0 30px 90px #0009}
+.modal article:before{content:"";position:absolute;inset:10px;border:1px solid #e0b86e35;pointer-events:none}
+.modal small{color:#e0b86e;font:900 9px var(--b);letter-spacing:.2em}
+.modal h2{color:#f1eadb;font:900 42px/.95 var(--d);text-transform:uppercase}
+.modal h2 em{color:#ef8765}
+.modal p{color:#d0c9b8}
+.modal .primary,.modal .ghost{min-height:48px;border-radius:3px;clip-path:polygon(0 0,calc(100% - 9px) 0,100% 9px,100% 100%,9px 100%,0 calc(100% - 9px))}
+.modal .primary{background:linear-gradient(135deg,#ef8765,#d66a4b);color:#171a17;box-shadow:4px 4px 0 #843d2d}
+.modal .ghost{border:1px solid #e0b86e88;background:#29352d;color:#f0d9bd;box-shadow:3px 3px 0 #111714}
+.result-stats{gap:12px}
+.result-stats span{color:#c9c4b7;font:900 8px var(--b);letter-spacing:.12em}
+.result-stats b{color:#e0b86e;font:900 23px var(--d)}
+@media(max-width:600px){.game-head button{width:40px;height:40px}.modal article{padding:24px}.modal h2{font-size:36px}}
