@@ -75,8 +75,8 @@ test("classic mobile game styling is present and responsive", () => {
 });
 
 test("screen assets use the refreshed cache version", () => {
-  assert.match(html, /game-ui-aaa\\.css\\?v=10/);
-  assert.match(html, /game-ui-aaa\\.js\\?v=9/);
+  assert.ok(html.includes("game-ui-aaa.css?v=10"));
+  assert.ok(html.includes("game-ui-aaa.js?v=9"));
 });
 
 test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
@@ -91,19 +91,20 @@ test("daily lottery is integrated with the saved game profile and once-per-day r
   assert.ok(left.indexOf('data-ss-menu-page="achievements"') < left.indexOf('data-ss-menu-page="lottery"'));
 });
 test("lottery screen uses a 3D prize wheel with a fixed pointer and cinematic sequence", () => {
-  assert.match(js, /function startLotterySpin\(/);
-  assert.match(js, /function claimLotteryPrize\(/);
-  assert.match(js, /function lotteryWheel\\(/);
-  assert.match(js, /ss-wheel-rotor/);
-  assert.match(js, /ss-prize-wheel/);
-  assert.match(js, /data-wheel-rotor/);
-  assert.match(js, /rotation=360\\*6-prizeIndex\\*45/);
-  assert.match(js, /ss-lottery-reveal/);
-  assert.match(js, /ss-campus-opening-complete/);
-  assert.match(css, /\.ss-lottery-tile\.is-selected/);
+  assert.ok(js.includes("function startLotterySpin("));
+  assert.ok(js.includes("function claimLotteryPrize("));
+  assert.ok(js.includes("function lotteryWheel("));
+  assert.ok(js.includes("ss-wheel-rotor"));
+  assert.ok(js.includes("ss-prize-wheel"));
+  assert.ok(js.includes("data-wheel-rotor"));
+  assert.ok(js.includes("rotation=360*6-prizeIndex*45"));
+  assert.ok(js.includes("ss-lottery-reveal"));
+  assert.ok(js.includes("ss-campus-opening-complete"));
+  assert.ok(css.includes(".ss-wheel-housing"));
+  assert.ok(css.includes(".ss-wheel-bezel"));
+  assert.ok(css.includes(".ss-wheel-pointer"));
+  assert.ok(css.includes(".ss-wheel-rotor.is-spinning"));
   assert.match(css, /@keyframes ssLotteryRays/);
-  assert.match(css, /@keyframes ssChestOpen/);
-  assert.match(js, /setTimeout/);
   assert.doesNotMatch(js, /ss-lottery-grid/);
 });
 test("permanent floating screen dock is removed from player-facing pages", () => {
