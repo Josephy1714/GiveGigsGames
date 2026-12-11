@@ -313,12 +313,33 @@ export async function loadJayCharacter({
     mixer.update(0);
   }
 
+  function setExpression(expression = "neutral") {
+    const values = expressionTargets[expression] || {};
+    for (const key of Object.keys(expressionTarget)) expressionTarget[key] = values[key] || 0;
+    return { ok: true, expression: expressionTargets[expression] ? expression : "neutral", supported: ["neutral", "happy", "laugh"] };
+  }
+
   function update(deltaSeconds) {
     if (disposed) return;
-    // Keep gameplay-owned placement (lane, jump height and hit response)
-    // independent from any residual FBX/GLTF root translation channel.
+    const dt = Math.min(Math.max(deltaSeconds || 0, 0), 0.05);
+    blinkClock -= dt;
+    if (blinkClock <= 0 && blinkPulse <= 0) { blinkPulse = 0.13; blinkClock = 2.4 + Math.random() * 2.2; }
+    if (blinkPulse > 0) { blinkPulse = Math.max(0, blinkPulse - dt); expressionTarget.blink = blinkPulse > 0.055 ? 0.92 : 0.25; }
+    else expressionTarget.blink = 0;
+    const ease = 1 - Math.exp(-dt * 11);
+    for (const key of Object.keys(expressionCurrent)) expressionCurrent[key] += (expressionTarget[key] - expressionCurrent[key]) * ease;
+    if (face.mouthMorphs && face.mouth?.morphTargetDictionary) {
+      for (const key of ["smile", "laugh"]) {
+        const index = face.mouth.morphTargetDictionary[key];
+        if (index !== undefined) face.mouth.morphTargetInfluences[index] = expressionCurrent[key];
+      }
+    }
+    if (face.eyeMorphs && face.eyes?.morphTargetDictionary) {
+      const index = face.eyes.morphTargetDictionary.blink;
+      if (index !== undefined) face.eyes.morphTargetInfluences[index] = expressionCurrent.blink;
+    }
     const gameplayPosition = root.position.clone();
-    mixer.update(Math.min(Math.max(deltaSeconds || 0, 0), 0.05));
+    mixer.update(dt);
     root.position.copy(gameplayPosition);
   }
 
@@ -340,6 +361,9 @@ export async function loadJayCharacter({
     mixer,
     fit,
     availableClips: Object.freeze(Object.keys(actions)),
+    availableExpressions: Object.freeze(["neutral", "happy", "laugh"]),
+    faceRig: Object.freeze({ mouthMorphs: face.mouthMorphs, eyeMorphs: face.eyeMorphs, hasBrows: Boolean(face.brows) }),
+    setExpression,
     missingClips: Object.freeze(missing),
     neutralizedMouthMorphs: Object.freeze(neutralizedMouthMorphs),
     runMotionTracksRemoved: runMotion.rootMotionTrackNames.length,
