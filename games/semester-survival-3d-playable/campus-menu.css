@@ -46,6 +46,7 @@
 .ss-menu-bottom button small{font-size:9px;font-weight:1000;letter-spacing:.07em}
 .ss-menu-bottom button:nth-child(2){transform:translateY(-11px);min-width:92px;min-height:79px;border:1px solid #ffe5a7;border-radius:16px;background:linear-gradient(180deg,#ffe0a0 0%,#d89548 45%,#8b4b29 100%);box-shadow:inset 0 2px 2px #fff9,0 5px 0 #512d1d,0 8px 14px #0007;color:#fff7e8}
 .ss-menu-bottom button:nth-child(2) svg{width:34px;height:34px}
+.ss-menu-bottom button:nth-child(2) img{width:48px;height:48px;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 3px #3b2116);border-radius:50%;background:radial-gradient(circle,#ffe4b5,#b97a43 72%);border:2px solid #fff0c6;box-shadow:0 2px 0 #754323}
 .ss-menu-bottom button:active{transform:translateY(3px) scale(.97)}
 .ss-menu-bottom button:nth-child(2):active{transform:translateY(-7px) scale(.97)}
 .ss-menu-return{display:none;top:max(68px,calc(env(safe-area-inset-top) + 58px));left:14px;padding:11px 15px;border:1px solid #fff0ce;border-radius:12px;background:linear-gradient(#f6dca8,#b57b45);box-shadow:0 4px 0 #593820,0 8px 16px #0008;color:#3b291d;font-size:9px;font-weight:1000;letter-spacing:.1em}
@@ -81,6 +82,7 @@
  .ss-menu-bottom button small{font-size:7px}
  .ss-menu-bottom button:nth-child(2){min-width:78px;min-height:70px;transform:translateY(-9px)}
  .ss-menu-bottom button:nth-child(2) svg{width:30px;height:30px}
+ .ss-menu-bottom button:nth-child(2) img{width:42px;height:42px}
  .ss-menu-bottom button:nth-child(2):active{transform:translateY(-5px) scale(.97)}
 }
 @media(max-height:650px) and (orientation:landscape){
