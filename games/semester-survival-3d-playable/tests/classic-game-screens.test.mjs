@@ -80,10 +80,15 @@ test("screen assets use the refreshed cache version", () => {
 });
 
 test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
-  assert.match(html, /window\.SemesterDailySpin=\{status:dailySpinStatus,begin:beginDailySpin,claim:claimDailySpin\}/);
-  assert.match(html, /save\.dailySpinDate=status\.date;save\.dailySpinReward=prize\.coins;save\.dailySpinClaimed=false/);
-  assert.match(html, /save\.dailySpinClaimed=true/);
-  const leftShortcuts = html.match(/<aside class="ss-menu-shortcuts ss-menu-left"[\\s\\S]*?<\\/aside>/)?.[0] || "";\n  assert.match(leftShortcuts, /data-ss-menu-page="lottery"/);\n  assert.ok(leftShortcuts.indexOf("data-ss-menu-page=\\"missions\\"") < leftShortcuts.indexOf("data-ss-menu-page=\\"achievements\\""));\n  assert.ok(leftShortcuts.indexOf("data-ss-menu-page=\\"achievements\\"") < leftShortcuts.indexOf("data-ss-menu-page=\\"lottery\\""));
+  assert.match(html, /window\\.SemesterDailySpin=\\{status:dailySpinStatus,begin:beginDailySpin,claim:claimDailySpin\\}/);
+  assert.match(html, /save\\.dailySpinDate=status\\.date;save\\.dailySpinReward=prize\\.coins;save\\.dailySpinClaimed=false/);
+  assert.match(html, /save\\.dailySpinClaimed=true/);
+  const leftStart = html.indexOf('<aside class="ss-menu-shortcuts ss-menu-left"');
+  const leftEnd = html.indexOf("</aside>", leftStart);
+  const left = html.slice(leftStart, leftEnd);
+  assert.ok(left.includes('data-ss-menu-page="lottery"'));
+  assert.ok(left.indexOf('data-ss-menu-page="missions"') < left.indexOf('data-ss-menu-page="achievements"'));
+  assert.ok(left.indexOf('data-ss-menu-page="achievements"') < left.indexOf('data-ss-menu-page="lottery"'));
 });
 test("lottery screen uses the prize-grid chest presentation and cinematic sequence", () => {
   assert.match(js, /function startLotterySpin\(/);
@@ -101,17 +106,13 @@ test("permanent floating screen dock is removed from player-facing pages", () =>
 });
 
 test("lottery screen heading safely handles screens without a legacy page", () => {
-  assert.match(js, /const text=\(el,sel\)=>el\?\(\$\(sel,el\)\?\.textContent\?\.trim\(\)\|\|""\):"";/);
+  assert.match(js, /const text=\\(el,sel\\)=>el\\?\\(\\$\\(sel,el\\)\\?\\.textContent\\?\\.trim\\(\\)\\|\\|""\\):"";/);
 });
 
-test("daily spin is the third left shortcut, matching the right-side stack", () => {
-  const left = html.match(/<aside class="ss-menu-shortcuts ss-menu-left"[\\s\\S]*?<\\/aside>/)?.[0] || "";
-  assert.match(left, /data-ss-menu-page="missions"/);
-  assert.match(left, /data-ss-menu-page="achievements"/);
-  assert.match(left, /data-ss-menu-page="lottery"/);
-  assert.ok(left.indexOf('data-ss-menu-page="missions"') < left.indexOf('data-ss-menu-page="achievements"'));
-  assert.ok(left.indexOf('data-ss-menu-page="achievements"') < left.indexOf('data-ss-menu-page="lottery"'));
-  assert.doesNotMatch(html.match(/<div class="ss-menu-wallet"[\\s\\S]*?<\\/div>/)?.[0] || "", /DAILY SPIN/);
+test("daily spin is not left in the header wallet", () => {
+  const walletStart = html.indexOf('<div class="ss-menu-wallet"');
+  const walletEnd = html.indexOf("</div>", walletStart);
+  assert.doesNotMatch(html.slice(walletStart, walletEnd), /DAILY SPIN/);
 });
 
 test("daily lottery opening survives script-load ordering around the campus cinematic", () => {
