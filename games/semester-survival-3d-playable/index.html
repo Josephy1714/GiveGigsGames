@@ -254,7 +254,7 @@ function updateCampusNoticeIndicator(){
  document.querySelector('[data-ss-menu-page="notifications"]')?.classList.toggle("has-notice",available);
 }
 const originalGo=go;
-go=function(id){originalGo(id);if(id==="missions")renderCampusMissions();if(id==="rewards")renderDailyCampusReward();if(id==="notifications")renderCampusNotifications();};
+go=function(id){originalGo(id);if(id==="missions")renderCampusMissions();if(id==="rewards")renderDailyCampusReward();if(id==="notifications")renderCampusNotifications();};window.SemesterGoPage=go;
 const originalDrawPages=drawPages;
 drawPages=function(){originalDrawPages();$("#ss-menu-coins")&&($("#ss-menu-coins").textContent=n(save.coins));$("#ss-menu-semester")&&($("#ss-menu-semester").textContent=String(Math.min(8,save.semester)).padStart(2,"0"));$("#ss-menu-gpa")&&($("#ss-menu-gpa").textContent=Number(save.gpa||0).toFixed(2));updateCampusNoticeIndicator();};
 drawPages();
