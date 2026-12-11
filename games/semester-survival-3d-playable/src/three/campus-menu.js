@@ -21,7 +21,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  if(!mount)throw new TypeError("Campus menu mount is required.");
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x9eafa5);scene.fog=new THREE.Fog(0x9eafa5,48,125);
  const camera=new THREE.PerspectiveCamera(39,1,.1,240);
- camera.position.set(0,7.4,24);camera.lookAt(0,3.2,-9);
+ camera.position.set(0,6.7,17.5);camera.lookAt(0,3.0,-8);
  const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:"high-performance"});
  renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(mount.clientWidth||innerWidth,mount.clientHeight||innerHeight);
@@ -41,7 +41,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   node.castShadow=true;node.receiveShadow=true;
   node.frustumCulled=true;
   const mats=Array.isArray(node.material)?node.material:[node.material];
-  mats.forEach(material=>{if(!material)return;material.side=THREE.FrontSide;material.needsUpdate=true;});
+  mats.forEach(material=>{if(!material)return;material.needsUpdate=true;});
  });
  campusRoot.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(campusRoot),size=new THREE.Vector3();bounds.getSize(size);
@@ -57,7 +57,7 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  platform.position.set(0,.11,3.1);platform.receiveShadow=true;platform.castShadow=true;scene.add(platform);
  const rim=new THREE.Mesh(new THREE.TorusGeometry(1.68,.035,8,64),new THREE.MeshStandardMaterial({color:0xc8a46b,metalness:.42,roughness:.38}));
  rim.rotation.x=Math.PI/2;rim.position.set(0,.235,3.1);scene.add(rim);
- const campusSign=makeLabel("SEMESTER SURVIVAL  •  CHIROMO CAMPUS");scene.add(campusSign);
+ const campusSign=makeLabel("SEMESTER SURVIVAL  •  THE CAMPUS YEARS");scene.add(campusSign);
  jayRig=await loadJayCharacter({url:JAY_URL,scene,targetHeight:1.83,strictClips:false});
  jayRig.root.position.set(0,.23,3.1);jayRig.root.rotation.set(0,Math.PI,0);jayRig.play("idle",{fadeSeconds:.35});
  const bones={head:null,spine:null,leftArm:null,rightArm:null};
@@ -95,15 +95,15 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;elapsed+=dt;
   updateShowcase(elapsed);jayRig.update(dt);
   camera.position.x=Math.sin(elapsed*.16)*.22;
-  camera.position.y=7.4+Math.sin(elapsed*.21)*.10;
-  camera.lookAt(Math.sin(elapsed*.12)*.16,3.15,-9);
+  camera.position.y=6.7+Math.sin(elapsed*.21)*.10;
+  camera.lookAt(Math.sin(elapsed*.12)*.16,3.0,-8);
   renderer.render(scene,camera);
  }
  raf=requestAnimationFrame(frame);
  onProgress(100,"ready");
  window.dispatchEvent(new CustomEvent("ss-campus-menu-ready",{detail:{meshes:mount.dataset.campusMeshes,bounds:mount.dataset.campusBounds,clips}}));
  let active=true;
- function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");cancelAnimationFrame(raf);if(jayRig){jayRig.dispose();jayRig=null;}if(observer)observer.disconnect();else window.removeEventListener("resize",resize);renderer.dispose();renderer.domElement.remove();mount.dataset.menuDisposed="true";}
+ function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");dispose();mount.dataset.menuDisposed="true";}
  function show(){if(disposed||active)return;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();raf=requestAnimationFrame(frame);}
  function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(platform);disposeObject(rim);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
  return Object.freeze({leave,show,dispose,get clips(){return clips;},get campusBounds(){return mount.dataset.campusBounds;}});
