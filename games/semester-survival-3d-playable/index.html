@@ -141,27 +141,20 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
 @media(max-width:760px){.ss-cinematic{padding:20px 20px 18px}.ss-cine-header{padding-bottom:13px}.ss-cine-edition{font-size:6px;letter-spacing:.1em}.ss-cine-main{grid-template-columns:1fr;gap:20px;padding:20px 0;align-content:center}.ss-cine-copy{padding:0}.ss-cine-index{font-size:7px}.ss-cine-title{font-size:clamp(74px,17vw,112px);margin:19px 0 10px;line-height:.76}.ss-cine-deck{font-size:11px;line-height:1.65;margin-top:16px}.ss-cine-actions{margin-top:19px;gap:13px}.ss-cinematic .ss-intro-enter{min-width:205px;padding:15px 16px}.ss-cinematic .ss-intro-status{font-size:6px}.ss-cine-art{min-height:clamp(150px,26vh,230px);box-shadow:7px 7px 0 #29362d}.ss-cine-art:after{inset:10px}.ss-cine-art-stamp{top:17px;left:19px}.ss-cine-art-stamp b{font-size:30px}.ss-cine-art-caption{left:19px;right:19px;bottom:18px;font-size:6px}.ss-cine-vertical{right:17px;font-size:6px}.ss-cine-footer{padding-top:10px;font-size:6px}.ss-cine-footer-center{display:none}.ss-cine-footer div:first-child b{font-size:8px}}
 @media(max-height:690px) and (max-width:760px){.ss-cine-main{gap:12px;padding:12px 0}.ss-cine-title{font-size:68px;margin:14px 0 8px}.ss-cine-deck{margin-top:10px}.ss-cine-actions{margin-top:12px}.ss-cine-art{min-height:125px}}
 @media(prefers-reduced-motion:reduce){.ss-cinematic,.ss-cinematic *{transition:none!important}}
-</style><link rel="stylesheet" href="./presentation-redesign.css?v=3"><link rel="stylesheet" href="./campus-menu.css?v=1"></head><body><div class="ss-intro ss-cinematic" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
-  <div class="ss-cine-grain" aria-hidden="true"></div>
-  <header class="ss-cine-header">
-    <div class="ss-cine-brand"><span class="ss-cine-monogram">S<span>/</span>S</span><span class="ss-cine-wordmark">SEMESTER<br><b>SURVIVAL</b></span></div>
-    <div class="ss-cine-edition"><i></i> THE UNIVERSITY RUNNER <span>·</span> NAIROBI, KENYA</div>
-  </header>
-  <main class="ss-cine-main">
-    <section class="ss-cine-copy">
-      <div class="ss-cine-index"><span>ORIGINAL GAME</span><b>VOL. 01 — THE CAMPUS YEARS</b></div>
-      <h1 class="ss-cine-title" id="ss-intro-title">THE<br><em>LONG</em><br>RUN<span class="ss-cine-period">.</span></h1>
-      <p class="ss-cine-deck">Eight semesters. Countless detours.<br>One shot at making it to graduation.</p>
-      <div class="ss-cine-actions"><button class="ss-intro-enter" id="ss-intro-enter" type="button"><span>START YOUR STORY</span><b>↗</b></button><span class="ss-intro-status" id="ss-intro-status" aria-live="polite">INITIALISING GAME SYSTEMS</span></div>
-    </section>
-    <section class="ss-cine-art" aria-label="Semester Survival campus artwork">
-      <div class="ss-cine-art-image"></div><div class="ss-cine-art-wash"></div>
-      <div class="ss-cine-art-stamp"><b>01</b><span>CHIROMO<br>CAMPUS</span></div>
-      <div class="ss-cine-art-caption"><span>UNIVERSITY OF NAIROBI</span><i></i><span>EST. 1956</span></div>
-      <div class="ss-cine-vertical">A DIFFERENT KIND OF CAMPUS LIFE</div>
-    </section>
-  </main>
-  <footer class="ss-cine-footer"><div><span>CREATED & DIRECTED BY</span><b>JOSEPH OMBATI</b></div><div class="ss-cine-footer-center">A GIVEGIGSGAMES ORIGINAL</div><div class="ss-cine-footer-right">PRESS START <b>TO BEGIN&nbsp; ↗</b></div></footer>
+</style><link rel="stylesheet" href="./presentation-redesign.css?v=3"><link rel="stylesheet" href="./campus-menu.css?v=1"></head><body><div class="ss-intro ss-cinematic ss-splash" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
+ <div class="ss-splash-atmosphere" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
+ <header class="ss-splash-header">
+  <div class="ss-cine-brand"><span class="ss-cine-monogram">S<span>/</span>S</span><span class="ss-cine-wordmark">SEMESTER<br><b>SURVIVAL</b></span></div>
+  <div class="ss-cine-edition"><i></i> AN ORIGINAL UNIVERSITY ADVENTURE · NAIROBI</div>
+ </header>
+ <main class="ss-splash-main">
+  <div class="ss-splash-kicker"><span>UNIVERSITY OF NAIROBI</span><i></i><span>VOL. 01 · THE CAMPUS YEARS</span></div>
+  <h1 id="ss-intro-title">YOUR<br><em>CAMPUS</em><br>STORY.</h1>
+  <p>Eight semesters. One unforgettable journey.</p>
+  <div class="ss-splash-loading"><div class="ss-splash-track"><i id="ss-splash-progress"></i></div><div class="ss-splash-meta"><span id="ss-intro-status" aria-live="polite">PREPARING YOUR WORLD</span><b id="ss-splash-percent">00%</b></div></div>
+  <button class="ss-intro-enter" id="ss-intro-enter" type="button" disabled><span>SKIP INTRO</span><b>↗</b></button>
+ </main>
+ <footer class="ss-splash-footer"><span>CREATED & DIRECTED BY <b>JOSEPH OMBATI</b></span><span>CHIROMO CAMPUS · KENYA</span><span>SEMESTER SURVIVAL <b>© 2026</b></span></footer>
 </div><div class="shell"><header><div class="brand"><i>SS</i><span>SEMESTER<small>SURVIVAL</small></span></div><div class="wallet">◈ <b id="coins">0</b><button data-page="settings" aria-label="Settings">⚙</button><button data-page="locker">J</button></div></header><main>
 <section class="page active" id="home"><div class="hero"><div><small class="eyebrow">✦ YOUR UNIVERSITY STORY STARTS HERE</small><h1>Eight semesters.<br><em>One shot</em> at graduation.</h1><p>Lectures won't wait. Deadlines won't forgive. Keep moving, Comrade.</p><button class="primary" id="play">START YOUR RUN <b>↗</b></button><button class="ghost" data-page="journey">VIEW JOURNEY →</button><div class="micro">● SEMESTER <b id="sem">01</b>　·　CURRENT GPA <b id="gpa">0.00</b></div></div><div class="hero-art"><div class="sun"></div><div class="building back"></div><div class="building front"></div><div class="ground"></div><div class="path"></div><div class="tree l"></div><div class="tree r"></div><img id="jay-home" alt="Jay, the fresher"><label>01 / THE FRESHER <b>CHIROMO CAMPUS</b></label></div></div><div class="cards"><article><small>YOUR PROGRESS</small><h2 id="semester-title">The Fresher</h2><p id="semester-copy">First lecture. First chance.</p><div class="bar"><i id="progress"></i></div><button class="link" data-page="journey">EXPLORE JOURNEY →</button></article><article><small>CAMPUS NOTICEBOARD</small><h2>Every run writes<br>your story.</h2><p>Collect coins, protect your GPA and earn your graduation.</p><button class="link" data-page="stats">VIEW YOUR RECORD →</button></article><article><small>YOUR LOADOUT</small><h2>Jay</h2><p>THE FRESHER · LEVEL 01</p><button class="link" data-page="locker">OPEN LOCKER →</button></article></div></section>
 <section class="page" id="notifications"><div class="heading"><small class="eyebrow">CAMPUS NOTICEBOARD</small><h1>What needs <em>your attention.</em></h1><p>Updates based on your actual progress, available rewards and campus milestones.</p></div><div class="ss-board-grid" id="ss-notice-list"></div></section>
@@ -844,19 +837,47 @@ if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.sea
 }
 
 
-/* Opening experience: wait for the real Three.js initialization result. */
+/* Opening experience: splash -> cinematic campus fly-through -> Jay lobby. */
 const intro=document.querySelector("#ss-intro");
 const introButton=document.querySelector("#ss-intro-enter");
 const introStatus=document.querySelector("#ss-intro-status");
+const splashProgress=document.querySelector("#ss-splash-progress");
+const splashPercent=document.querySelector("#ss-splash-percent");
 if(intro&&introButton&&introStatus){
- let rendererReady=false,campusReady=false,campusFailed=false;
- const ready=()=>{if(!rendererReady||!campusReady||campusFailed)return;introStatus.textContent="CAMPUS READY · JAY IS WAITING";introButton.disabled=false;introButton.focus();};
- const enter=()=>{if(introButton.dataset.retry==="true"){location.reload();return;}if(!rendererReady||!campusReady)return;intro.classList.add("is-leaving");intro.setAttribute("aria-hidden","true");$("#ss-campus-menu").classList.add("is-active");$("#ss-campus-menu").setAttribute("aria-hidden","false");window.setTimeout(()=>{intro.remove();$("#ss-menu-play-button")?.focus();},480);};
- introButton.disabled=true;
+ let rendererReady=false,campusReady=false,campusFailed=false,entered=false,autoStartQueued=false;
+ const setProgress=(value,label)=>{
+  if(label&&introStatus)introStatus.textContent=label;
+  if(value!==null&&value!==undefined){
+   const percent=Math.max(0,Math.min(100,Math.round(value)));
+   if(splashProgress)splashProgress.style.width=percent+"%";
+   if(splashPercent)splashPercent.textContent=String(percent).padStart(2,"0")+"%";
+  }
+ };
+ const enter=()=>{
+  if(entered)return;
+  if(introButton.dataset.retry==="true"){location.reload();return;}
+  if(!rendererReady||!campusReady||campusFailed)return;
+  entered=true;introButton.disabled=true;
+  introStatus.textContent="ENTERING CHIROMO CAMPUS";
+  setProgress(100,"ENTERING CHIROMO CAMPUS");
+  intro.classList.add("is-leaving");intro.setAttribute("aria-hidden","true");
+  campusMenuElement.classList.add("is-active");
+  campusMenuElement.setAttribute("aria-hidden","false");
+  const reveal=()=>{intro.remove();$("#ss-menu-play-button")?.focus();};
+  const sequence=campusMenu?.playOpening?.();
+  if(sequence&&typeof sequence.then==="function")sequence.then(reveal).catch(error=>{console.error("Campus opening sequence failed",error);reveal();});
+  else reveal();
+ };
+ const ready=()=>{
+  if(!rendererReady||!campusReady||campusFailed||autoStartQueued)return;
+  autoStartQueued=true;setProgress(100,"CAMPUS READY · JAY IS WAITING");
+  introButton.disabled=false;
+  window.setTimeout(enter,1100);
+ };
  introButton.addEventListener("click",enter);
- window.addEventListener("ss-renderer-ready",()=>{rendererReady=true;ready();},{once:true});
- window.addEventListener("ss-campus-menu-ready",()=>{campusReady=true;ready();},{once:true});
- window.addEventListener("ss-renderer-error",()=>{introStatus.textContent="3D INITIALIZATION FAILED · CHECK CONNECTION OR WEBGL";introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
+ window.addEventListener("ss-renderer-ready",()=>{rendererReady=true;setProgress(30,"3D WORLD INITIALISED");ready();},{once:true});
+ window.addEventListener("ss-campus-menu-ready",()=>{campusReady=true;setProgress(100,"CAMPUS ENVIRONMENT READY");ready();},{once:true});
+ window.addEventListener("ss-renderer-error",()=>{introStatus.textContent="3D INITIALISATION FAILED · RELOAD TO RETRY";introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
  window.addEventListener("ss-campus-menu-error",event=>{campusFailed=true;introStatus.textContent="CAMPUS LOAD FAILED · "+(event.detail?.message||"CHECK CONNECTION");introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
 }
 const campusMenuElement=$("#ss-campus-menu"),shell=document.querySelector(".shell");
