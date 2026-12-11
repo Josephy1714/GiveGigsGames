@@ -152,3 +152,12 @@ body.ss-screen-open .shell{display:none!important}
 .ss-game-screens.ss-character-mode{background:linear-gradient(90deg,#101914d9,#101914a8),radial-gradient(ellipse at 50% 35%,#5c6e4e55,transparent 60%);backdrop-filter:blur(2px)}
 .ss-game-screens.ss-character-mode:before{opacity:.08}
 .ss-game-screens.ss-character-mode .ss-screen-top,.ss-game-screens.ss-character-mode .ss-screen-dock{background:#18231be8}
+
+.ss-reset-confirm{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:#080e0bdd;backdrop-filter:blur(10px)}
+.ss-reset-confirm>section{width:min(430px,100%);padding:28px;border:1px solid #e2765499;border-radius:4px;background:linear-gradient(145deg,#344236,#1a241e);box-shadow:0 30px 80px #0009}
+.ss-reset-confirm small{color:var(--ss-gold);font:900 8px var(--b,Arial);letter-spacing:.2em}
+.ss-reset-confirm h2{margin:12px 0;color:var(--ss-cream);font:900 30px var(--d,Arial)}
+.ss-reset-confirm p{color:#cbc8bb;font:500 11px/1.7 var(--b,Arial)}
+.ss-reset-confirm>section>div{display:flex;gap:10px;margin-top:22px}
+.ss-reset-confirm button{flex:1;min-height:43px;border:1px solid #ffffff2c;border-radius:3px;background:#29372d;color:var(--ss-cream);font:900 8px var(--b,Arial);letter-spacing:.1em}
+.ss-reset-confirm button[data-confirm]{border:0;background:var(--ss-orange);color:#171b16;box-shadow:4px 4px 0 #843d2d}
