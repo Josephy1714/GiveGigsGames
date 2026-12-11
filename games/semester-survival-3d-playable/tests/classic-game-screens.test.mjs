@@ -75,15 +75,15 @@ test("classic mobile game styling is present and responsive", () => {
 });
 
 test("screen assets use the refreshed cache version", () => {
-  assert.match(html, /game-ui-aaa\.css\?v=8/);
-  assert.match(html, /game-ui-aaa\.js\?v=7/);
+  assert.match(html, /game-ui-aaa\.css\?v=9/);
+  assert.match(html, /game-ui-aaa\.js\?v=8/);
 });
 
 test("daily lottery is integrated with the saved game profile and once-per-day reservation", () => {
   assert.match(html, /window\.SemesterDailySpin=\{status:dailySpinStatus,begin:beginDailySpin,claim:claimDailySpin\}/);
   assert.match(html, /save\.dailySpinDate=status\.date;save\.dailySpinReward=prize\.coins;save\.dailySpinClaimed=false/);
   assert.match(html, /save\.dailySpinClaimed=true/);
-  assert.match(html, /data-ss-menu-page="lottery">✦ DAILY SPIN/);
+  const leftShortcuts = html.match(/<aside class="ss-menu-shortcuts ss-menu-left"[\\s\\S]*?<\\/aside>/)?.[0] || "";\n  assert.match(leftShortcuts, /data-ss-menu-page="lottery"/);\n  assert.ok(leftShortcuts.indexOf("data-ss-menu-page=\\"missions\\"") < leftShortcuts.indexOf("data-ss-menu-page=\\"achievements\\""));\n  assert.ok(leftShortcuts.indexOf("data-ss-menu-page=\\"achievements\\"") < leftShortcuts.indexOf("data-ss-menu-page=\\"lottery\\""));
 });
 test("lottery screen uses the prize-grid chest presentation and cinematic sequence", () => {
   assert.match(js, /function startLotterySpin\(/);
@@ -98,4 +98,23 @@ test("lottery screen uses the prize-grid chest presentation and cinematic sequen
 });
 test("permanent floating screen dock is removed from player-facing pages", () => {
   assert.doesNotMatch(js, /<footer class="ss-screen-dock">/);
+});
+
+test("lottery screen heading safely handles screens without a legacy page", () => {
+  assert.match(js, /const text=\(el,sel\)=>el\?\(\$\(sel,el\)\?\.textContent\?\.trim\(\)\|\|""\):"";/);
+});
+
+test("daily spin is the third left shortcut, matching the right-side stack", () => {
+  const left = html.match(/<aside class="ss-menu-shortcuts ss-menu-left"[\\s\\S]*?<\\/aside>/)?.[0] || "";
+  assert.match(left, /data-ss-menu-page="missions"/);
+  assert.match(left, /data-ss-menu-page="achievements"/);
+  assert.match(left, /data-ss-menu-page="lottery"/);
+  assert.ok(left.indexOf('data-ss-menu-page="missions"') < left.indexOf('data-ss-menu-page="achievements"'));
+  assert.ok(left.indexOf('data-ss-menu-page="achievements"') < left.indexOf('data-ss-menu-page="lottery"'));
+  assert.doesNotMatch(html.match(/<div class="ss-menu-wallet"[\\s\\S]*?<\\/div>/)?.[0] || "", /DAILY SPIN/);
+});
+
+test("daily lottery opening survives script-load ordering around the campus cinematic", () => {
+  assert.match(html, /window\\.__ssCampusOpeningComplete=true;window\\.dispatchEvent\\(new Event\\("ss-campus-opening-complete"\\)\\)/);
+  assert.match(js, /if\\(window\\.__ssCampusOpeningComplete\\)openDailyLotteryIfReady\\(\\)/);
 });
