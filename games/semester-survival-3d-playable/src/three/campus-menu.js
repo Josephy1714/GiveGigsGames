@@ -152,7 +152,8 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
  const clips=jayRig.availableClips;
  mount.dataset.campusModel="loaded";mount.dataset.campusMeshes=String(campusMeshes.length);
  mount.dataset.campusCollisionMeshes=String(campusMeshes.length);
- mount.dataset.jayLobbyPosition=[heroSpot.x.toFixed(2),heroSpot.y.toFixed(2),heroSpot.z.toFixed(2)].join(",");\n mount.dataset.jayLobbyLandmark="Fountain_4_front_ground";
+ mount.dataset.jayLobbyPosition=[heroSpot.x.toFixed(2),heroSpot.y.toFixed(2),heroSpot.z.toFixed(2)].join(",");
+ mount.dataset.jayLobbyLandmark="Fountain_4_front_ground";
  mount.dataset.campusBounds=[size.x.toFixed(2),size.y.toFixed(2),size.z.toFixed(2)].join("x");
  mount.dataset.jayShowcaseClips=clips.join(",");
  const resize=()=>{if(disposed)return;const w=mount.clientWidth||innerWidth,h=mount.clientHeight||innerHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));};
