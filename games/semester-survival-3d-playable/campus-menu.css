@@ -51,3 +51,11 @@
  .ss-menu-bottom button small{font-size:6px}
 }
 @media(prefers-reduced-motion:reduce){#ss-campus-menu *{transition:none!important;animation:none!important}}
+
+/* Existing game pages remain available behind the campus overlay. */
+.ss-menu-browsing .shell{position:relative;z-index:90}
+#ss-campus-menu.is-browsing{z-index:100;background:transparent}
+#ss-campus-menu.is-browsing:after{opacity:0}
+#ss-campus-menu.is-browsing #ss-campus-world{opacity:0;pointer-events:none}
+#ss-campus-menu.is-browsing .ss-menu-top{display:none}
+#ss-campus-menu.is-browsing .ss-menu-return{z-index:110}
