@@ -248,3 +248,43 @@ nav button:hover{transform:translateY(-2px)}
 }
 
 nav button[data-page="shop"],nav button[data-page="upgrades"]{display:none}
+
+/* Portrait home composition: treat the first screen as a game title scene, not a web landing page. */
+@media(max-width:640px){
+ #home.page.active{padding-top:12px}
+ #home .hero{
+  position:relative;display:block;isolation:isolate;overflow:hidden;
+  min-height:calc(100svh - 102px);padding:0;margin:0 0 15px;
+ }
+ #home .hero-art{
+  position:absolute;z-index:0;inset:0 -17px 0 4%;
+  width:auto;height:100%;min-height:0;max-height:none;
+  background-position:58% center;box-shadow:none;
+ }
+ #home .hero-art:before{
+  background:linear-gradient(90deg,#101713 0%,#101713e8 18%,#10171355 68%,#10171318 100%),
+   linear-gradient(0deg,#101713 0%,#101713b8 22%,transparent 62%),
+   linear-gradient(135deg,#b96b4633,transparent 62%);
+ }
+ #home .hero-art:after{inset:9px 9px 9px 18px;border-color:#f0eadc32}
+ #home .hero-art img{left:64%;bottom:5%;height:82%;max-width:88%;opacity:.96}
+ #home .hero-art label{left:24px;right:20px;top:20px;bottom:auto;font-size:6px;letter-spacing:.15em}
+ #home .hero>div:first-child{
+  position:absolute;z-index:2;left:0;right:0;bottom:28px;width:min(88%,430px);
+  padding:0 0 18px;pointer-events:none;
+ }
+ #home .hero>div:first-child>*{pointer-events:auto}
+ #home .hero .eyebrow{font-size:7px;letter-spacing:.19em}
+ #home .hero h1{max-width:390px;font-size:clamp(64px,15vw,91px);line-height:.76;margin:16px 0 14px;text-shadow:0 3px 18px #0009}
+ #home .hero p{max-width:265px;color:#e0d8c8;font-size:10px;line-height:1.65;text-shadow:0 2px 8px #000}
+ #home .hero .primary{min-width:190px;margin-top:15px}
+ #home .hero .ghost{min-height:43px;margin-top:15px;padding:0 12px;font-size:7px}
+ #home .hero .micro{margin-top:17px;color:#e2d9c6;font-size:7px}
+ #home .ss-home-quicklinks{margin-top:0}
+}
+@media(min-width:641px){
+ #home .hero{isolation:isolate}
+ #home .hero>div:first-child{z-index:2}
+ #home .hero-art{z-index:1}
+ #home .hero-art img{left:53%;height:91%;max-width:85%}
+}
