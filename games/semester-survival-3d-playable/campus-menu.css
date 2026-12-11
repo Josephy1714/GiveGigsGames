@@ -89,3 +89,5 @@
 .ss-menu-shortcuts svg,.ss-menu-bottom svg,.ss-menu-icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
 .ss-menu-icon{display:grid;place-items:center}
 .ss-menu-shortcuts button:hover,.ss-menu-bottom button:hover{color:#f0d39d}
+
+#ss-campus-menu.is-browsing .ss-menu-shortcuts{display:none}
