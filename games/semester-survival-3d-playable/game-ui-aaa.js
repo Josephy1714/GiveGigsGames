@@ -122,6 +122,8 @@ root.addEventListener("click",e=>{const route=e.target.closest("[data-screen-rou
 document.addEventListener("click",e=>{const btn=e.target.closest("[data-ss-menu-page]");if(!btn)return;const key=btn.dataset.ssMenuPage;if(map[key]){e.preventDefault();e.stopImmediatePropagation();open(key);}},true);
 window.SSGameScreens={open,close,render,get active(){return active;}};
 let lotteryAutoShown=false;
-window.addEventListener("ss-campus-opening-complete",()=>{window.setTimeout(()=>{const state=window.SemesterDailySpin?.status?.();if(state?.available&&!lotteryAutoShown){lotteryAutoShown=true;open("lottery");}},650);},{once:true});
+const openDailyLotteryIfReady=()=>{window.setTimeout(()=>{const state=window.SemesterDailySpin?.status?.();if(state?.available&&!lotteryAutoShown&&root.hidden){lotteryAutoShown=true;open("lottery");}},650);};
+window.addEventListener("ss-campus-opening-complete",openDailyLotteryIfReady,{once:true});
+if(window.__ssCampusOpeningComplete)openDailyLotteryIfReady();
 document.documentElement.dataset.ssGameScreens="v3";
 })();
