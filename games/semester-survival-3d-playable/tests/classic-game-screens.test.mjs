@@ -75,7 +75,7 @@ test("classic mobile game styling is present and responsive", () => {
 });
 
 test("screen assets use the refreshed cache version", () => {
-  assert.match(html, /game-ui-aaa\.css\?v=7/);
+  assert.match(html, /game-ui-aaa\.css\?v=8/);
   assert.match(html, /game-ui-aaa\.js\?v=7/);
 });
 
@@ -92,7 +92,7 @@ test("lottery screen uses the prize-grid chest presentation and cinematic sequen
   assert.match(js, /ss-lottery-reveal/);
   assert.match(js, /ss-campus-opening-complete/);
   assert.match(css, /\.ss-lottery-tile\.is-selected/);
-  assert.match(css, /@keyframes ssLotteryRays/);
+  assert.match(css, /@keyframes ssLotteryRays/);\n  assert.match(css, /@keyframes ssChestOpen/);\n  assert.match(js, /totalSteps=33\+prizeIndex/);
 });
 test("permanent floating screen dock is removed from player-facing pages", () => {
   assert.doesNotMatch(js, /<footer class="ss-screen-dock">/);
