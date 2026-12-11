@@ -778,6 +778,7 @@ start=function(){
  audioOriginalStart();
  if(g&&g.on)audioManager.startRun();
 };
+$("#play").onclick=start;$("#nav-play").onclick=start;
 const audioOriginalFinish=finish;
 finish=function(quit,why){
  const wasRunning=!!(g&&g.on);
