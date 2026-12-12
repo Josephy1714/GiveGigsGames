@@ -76,11 +76,12 @@ try{
  }
  await page.locator('[data-ss-menu-page="settings"]').click({timeout:10000});
  await page.waitForFunction(()=>document.querySelector("#ss-game-screens")?.hidden===false,undefined,{timeout:10000});
+ await page.screenshot({path:resolve(out,"10-settings-replay-option.png"),fullPage:false});
  await page.locator("#ss-game-screens #ss-replay-tutorial").click({timeout:10000});
  await page.waitForFunction(()=>{const state=window.SemesterSurvivalQA.getState();return state.environmentId==="tutorial-playground"&&state.tutorial?.guide?.action==="lane-left";},undefined,{timeout:15000});
- await page.screenshot({path:resolve(out,"10-settings-replay-starts-tutorial.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"11-settings-replay-starts-tutorial.png"),fullPage:false});
  if(pageErrors.length)throw new Error("Browser page errors: "+pageErrors.join(" | "));
- console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-daily-spin-screen.png","02-campus-menu.png","03-first-statue-cue.png","04-lane-switch.png","05-independent-skills-check.png","06-tutorial-fireworks.png","07-tutorial-complete-cta.png","08-semester-one-campus-road.png","09-reload-skips-tutorial.png","10-settings-replay-starts-tutorial.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
+ console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-daily-spin-screen.png","02-campus-menu.png","03-first-statue-cue.png","04-lane-switch.png","05-independent-skills-check.png","06-tutorial-fireworks.png","07-tutorial-complete-cta.png","08-semester-one-campus-road.png","09-reload-skips-tutorial.png","10-settings-replay-option.png","11-settings-replay-starts-tutorial.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
 }catch(error){
  await page.screenshot({path:resolve(out,"failure.png"),fullPage:false}).catch(()=>{});
  console.error("Tutorial browser smoke failed:",error);
