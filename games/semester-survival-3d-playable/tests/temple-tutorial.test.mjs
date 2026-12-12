@@ -24,7 +24,7 @@ test("wrong inputs do not advance the lesson; correct actions advance in order",
  assert.equal(tutorial.snapshot().holdActive,true);
 });
 
-test("the independent trial hides arrows and only completes after all five moves",()=>{
+test("the independent trial hides arrows and completes after four core moves",()=>{
  let completed=0;
  const tutorial=createTempleTutorial({onComplete:()=>completed++});
  for(const action of ["lane-left","lane-right","jump","slide","collect"]){
@@ -46,7 +46,7 @@ test("the independent trial hides arrows and only completes after all five moves
 
 test("an incorrect independent-trial action can be retried without resetting progress",()=>{
  const tutorial=createTempleTutorial();
- for(const action of ["lane-left","lane-right","jump","slide"]){tutorial.update(1.1);tutorial.record(action);}
+ for(const action of ["lane-left","lane-right","jump","slide","collect"]){tutorial.update(1.1);tutorial.record(action);}
  tutorial.update(1.1);
  assert.equal(tutorial.record("slide").accepted,false);
  assert.equal(tutorial.snapshot().trialIndex,0);
