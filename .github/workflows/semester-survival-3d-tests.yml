@@ -1,0 +1,50 @@
+name: Semester Survival 3D runtime QA
+on:
+  pull_request:
+    paths:
+      - 'games/semester-survival-3d-playable/**'
+      - '.github/workflows/semester-survival-3d-tests.yml'
+  push:
+    branches: [feat/temple-run-style-tutorial]
+    paths:
+      - 'games/semester-survival-3d-playable/**'
+      - '.github/workflows/semester-survival-3d-tests.yml'
+permissions:
+  contents: read
+jobs:
+  runner-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run all runner module and campus asset tests
+        working-directory: games/semester-survival-3d-playable
+        run: npm run test:runner-modules
+      - name: Check JavaScript syntax
+        run: |
+          find games/semester-survival-3d-playable/src -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --check games/semester-survival-3d-playable/presentation-redesign.js
+          node --check games/semester-survival-3d-playable/game-ui-aaa.js
+          node --input-type=module -e 'import fs from "node:fs"; const html=fs.readFileSync("games/semester-survival-3d-playable/index.html","utf8"); const match=html.match(/<script type="module">([\\s\\S]*?)<\\/script>/); if(!match) throw new Error("Inline module script not found"); fs.writeFileSync("/tmp/semester-survival-inline.mjs",match[1]);'
+          node --check /tmp/semester-survival-inline.mjs
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Start local web server and verify tutorial to Semester One
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 > /tmp/semester-survival-http.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --fail --silent --retry 10 --retry-connrefused http://127.0.0.1:4173/games/semester-survival-3d-playable/index.html >/dev/null
+          node games/semester-survival-3d-playable/tests/tutorial-browser-smoke.mjs
+      - name: Upload tutorial screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semester-survival-3d-tutorial-qa
+          path: games/semester-survival-3d-playable/artifacts/tutorial-qa/
+          if-no-files-found: warn
+          retention-days: 14
