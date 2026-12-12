@@ -14,7 +14,7 @@ export function createTempleTutorial({ completed=false, onChange=()=>{}, onCompl
   function publish(){onChange(snapshot());return snapshot();}
   function cue(){
     if(state==="guided"&&index<LESSONS.length)guide={...LESSONS[index],mode:"guided"};
-    else if(state==="trial"&&trialIndex<TRIAL.length)guide={id:"trial-"+trialIndex,action:TRIAL[trialIndex],mode:"trial",title:"SKILLS CHECK",instruction:"",arrow:""};
+    else if(state==="trial"&&trialIndex<TRIAL.length)guide={id:"trial-"+trialIndex,action:TRIAL[trialIndex],mode:"trial",title:"SKILLS CHECK",instruction:"REPEAT THE FIVE MOVES YOU JUST LEARNED",arrow:""};
     else guide=null;
     hold=guide?HOLD_SECONDS:0;
     return publish();
