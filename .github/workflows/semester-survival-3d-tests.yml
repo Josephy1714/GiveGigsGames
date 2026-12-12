@@ -9,6 +9,9 @@ on:
     paths:
       - 'games/semester-survival-3d-playable/**'
       - '.github/workflows/semester-survival-3d-tests.yml'
+concurrency:
+  group: semester-survival-3d-qa-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
