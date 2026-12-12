@@ -6,13 +6,14 @@ const baseUrl=process.env.SS_BASE_URL||"http://127.0.0.1:4173/games/semester-sur
 const out=resolve("artifacts/tutorial-qa");
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:["--no-sandbox","--enable-webgl","--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader"]});
-const page=await browser.newPage({viewport:{width:430,height:900},deviceScaleFactor:1});
+const page=await browser.newPage({viewport:{width:430,height:900},deviceScaleFactor:1,isMobile:true,hasTouch:true});
 const pageErrors=[];
 page.on("pageerror",error=>pageErrors.push(error.message));
 async function waitForGuide(action){await page.waitForFunction(expected=>window.SemesterSurvivalQA?.getState()?.tutorial?.guide?.action===expected,action,{timeout:15000});}
 async function waitForHold(){await page.waitForFunction(()=>window.SemesterSurvivalQA&&!window.SemesterSurvivalQA.getState().tutorialHold,undefined,{timeout:10000});}
-async function performLane(action,key,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.68;},action,{timeout:12000});await page.keyboard.press(key);await waitForGuide(next);}
-async function performTimedAction(action,key,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.7&&s.obstacle.z<=.82;},action,{timeout:15000});await page.keyboard.press(key);await waitForGuide(next);}
+async function swipe(direction){const points={left:[320,450,80,450],right:[80,450,320,450],up:[215,650,215,350],down:[215,350,215,650]}[direction];await page.evaluate(([x1,y1,x2,y2])=>{const target=document.querySelector("#game"),start=new Touch({identifier:7,target,clientX:x1,clientY:y1}),end=new Touch({identifier:7,target,clientX:x2,clientY:y2});target.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,cancelable:true,touches:[start],changedTouches:[start]}));target.dispatchEvent(new TouchEvent("touchend",{bubbles:true,cancelable:true,touches:[],changedTouches:[end]}));},points);}
+async function performLane(action,direction,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.68;},action,{timeout:12000});await swipe(direction);await waitForGuide(next);}
+async function performTimedAction(action,direction,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.7&&s.obstacle.z<=.82;},action,{timeout:15000});await swipe(direction);await waitForGuide(next);}
 try{
  await page.addInitScript(()=>localStorage.clear());
  await page.goto(baseUrl,{waitUntil:"domcontentloaded",timeout:60000});
@@ -21,17 +22,17 @@ try{
  await page.locator("#ss-menu-play-button").click({timeout:15000});
  await page.waitForFunction(()=>document.querySelector("#game")?.classList.contains("open")&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
  await page.screenshot({path:resolve(out,"02-first-statue-cue.png"),fullPage:false});
- await performLane("lane-left","ArrowLeft","lane-right");
+ await performLane("lane-left","left","lane-right");
  await page.screenshot({path:resolve(out,"03-lane-switch.png"),fullPage:false});
- await performLane("lane-right","ArrowRight","jump");
- await performTimedAction("jump","ArrowUp","slide");
- await performTimedAction("slide","ArrowDown","collect");
+ await performLane("lane-right","right","jump");
+ await performTimedAction("jump","up","slide");
+ await performTimedAction("slide","down","collect");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="trial"&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
  await page.screenshot({path:resolve(out,"04-independent-skills-check.png"),fullPage:false});
- await performLane("lane-left","ArrowLeft","lane-right");
- await performLane("lane-right","ArrowRight","jump");
- await performTimedAction("jump","ArrowUp","slide");
- await performTimedAction("slide","ArrowDown","collect");
+ await performLane("lane-left","left","lane-right");
+ await performLane("lane-right","right","jump");
+ await performTimedAction("jump","up","slide");
+ await performTimedAction("slide","down","collect");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete"&&window.SemesterSurvivalQA.getState().tutorialVictory,undefined,{timeout:15000});
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorialVictoryReady,undefined,{timeout:10000});
  await page.screenshot({path:resolve(out,"05-tutorial-victory.png"),fullPage:false});
