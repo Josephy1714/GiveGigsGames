@@ -3,7 +3,7 @@ const LESSONS = Object.freeze([
   { id:"lane-right", action:"lane-right", title:"CHANGE LANES", instruction:"SWIPE RIGHT", arrow:"→", laneDelta:1 },
   { id:"jump", action:"jump", title:"CLEAR THE HURDLE", instruction:"SWIPE UP TO JUMP", arrow:"↑" },
   { id:"slide", action:"slide", title:"SLIDE UNDER", instruction:"SWIPE DOWN TO SLIDE", arrow:"↓" },
-  { id:"collect", action:"collect", title:"COLLECT CAMPUS COINS", instruction:"RUN THROUGH THE COIN TRAIL", arrow:"◈" }
+  { id:"collect", action:"collect", title:"COLLECT CAMPUS COINS", instruction:"SWIPE RIGHT TO COLLECT COINS", arrow:"→", laneDelta:1 }
 ]);
 const TRIAL = Object.freeze(["lane-left","lane-right","jump","slide","collect"]);
 const HOLD_SECONDS = 1.05;
@@ -14,7 +14,7 @@ export function createTempleTutorial({ completed=false, onChange=()=>{}, onCompl
   function publish(){onChange(snapshot());return snapshot();}
   function cue(){
     if(state==="guided"&&index<LESSONS.length)guide={...LESSONS[index],mode:"guided"};
-    else if(state==="trial"&&trialIndex<TRIAL.length)guide={id:"trial-"+trialIndex,action:TRIAL[trialIndex],mode:"trial",title:"SKILLS CHECK",instruction:"REPEAT THE FIVE MOVES YOU JUST LEARNED",arrow:""};
+    else if(state==="trial"&&trialIndex<TRIAL.length){const action=TRIAL[trialIndex];guide={id:"trial-"+trialIndex,action,mode:"trial",title:"SKILLS CHECK",instruction:"",arrow:"",...(action==="collect"?{laneDelta:-1}:{})};}
     else guide=null;
     hold=guide?.mode==="guided"?HOLD_SECONDS:0;
     return publish();
