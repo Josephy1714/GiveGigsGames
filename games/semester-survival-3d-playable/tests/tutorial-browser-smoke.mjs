@@ -18,6 +18,7 @@ try{
  await page.addInitScript(()=>localStorage.clear());
  await page.goto(baseUrl,{waitUntil:"domcontentloaded",timeout:60000});
  await page.waitForFunction(()=>window.SemesterSurvivalQA&&window.__ssCampusOpeningComplete===true,undefined,{timeout:90000});
+ await page.waitForFunction(()=>document.querySelector("#ss-game-screens")?.hidden===false,undefined,{timeout:5000}).catch(()=>{});
  const screens=page.locator("#ss-game-screens");
  if(await screens.count()&&await screens.isVisible()){
   await page.screenshot({path:resolve(out,"01-daily-spin-screen.png"),fullPage:false});
