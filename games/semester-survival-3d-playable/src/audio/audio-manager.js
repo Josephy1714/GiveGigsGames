@@ -5,12 +5,12 @@ const clamp=value=>Math.max(0,Math.min(1,Number(value)||0));
 const ROOT="https://sfxmint.com/dl/";
 const SOURCES=Object.freeze({
  jump:ROOT+"retro-game-jump-01.mp3",
- slide:ROOT+"retro-game-jump-01.mp3",
+ slide:ROOT+"ui-swipe-37.mp3",
  landing:ROOT+"impact-thud-65.mp3",
  collision:ROOT+"impact-thud-65.mp3",
  coin:ROOT+"retro-game-coin-52.mp3",
  powerup:ROOT+"feedback-level-up-71.mp3",
- passby:ROOT+"retro-game-jump-01.mp3",
+ passby:ROOT+"ui-swipe-37.mp3",
  gameover:ROOT+"feedback-buzzer-16.mp3",
  ui:ROOT+"ui-click-56.mp3",
  victory:ROOT+"feedback-level-up-71.mp3"
