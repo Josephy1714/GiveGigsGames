@@ -41,3 +41,10 @@ test("steel roadwork obstacles are partially embedded below the asphalt plane",(
  assert.match(renderer,/v\.position\.set\(laneX\[o\.lane\?\?1\],-OBSTACLE_BURY_DEPTH,/);
  assert.match(renderer,/dataset\.obstacleBurialDepth=String\(OBSTACLE_BURY_DEPTH\)/);
 });
+
+test("tutorial victory drives a visible timed jump arc instead of freezing at takeoff",()=>{
+ const renderer=readFileSync(fileURLToPath(new URL("../src/three/runner-three-renderer.js",import.meta.url)),"utf8");
+ assert.match(renderer,/victoryJumpElapsed\/1\.35/);
+ assert.match(renderer,/Math\.sin\(clamp\(victoryJumpElapsed\/1\.35,0,1\)\*Math\.PI\)\*1\.42/);
+ assert.match(renderer,/dataset\.tutorialVictoryJumpHeight=jumpY\.toFixed\(3\)/);
+});
