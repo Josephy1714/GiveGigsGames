@@ -5,7 +5,7 @@ const LESSONS = Object.freeze([
   { id:"slide", action:"slide", title:"SLIDE UNDER", instruction:"SWIPE DOWN TO SLIDE", arrow:"↓" },
   { id:"collect", action:"collect", title:"COLLECT CAMPUS COINS", instruction:"SWIPE RIGHT TO COLLECT COINS", arrow:"→", laneDelta:1 }
 ]);
-const TRIAL = Object.freeze(["lane-left","lane-right","jump","slide","collect"]);
+const TRIAL = Object.freeze(["lane-left","lane-right","jump","slide"]);
 const HOLD_SECONDS = 1.05;
 export function createTempleTutorial({ completed=false, onChange=()=>{}, onComplete=()=>{} }={}) {
   let state = completed ? "complete" : "guided";
