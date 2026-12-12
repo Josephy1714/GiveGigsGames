@@ -102,7 +102,8 @@ export function createAudioManager({legacySfxEnabled=()=>true}={}){
   powerup:()=>{tone(420,0,.24,"sine",.075,620);tone(630,.09,.25,"triangle",.055,560)},
   passby:()=>{noiseBurst(0,.3,.02,"bandpass",850);tone(280,0,.28,"sine",.012,-180)},
   gameover:()=>{tone(310,0,.25,"triangle",.08,-120);tone(190,.18,.42,"sine",.055,-75)},
-  ui:()=>{tone(720,0,.045,"sine",.035,-90)}
+  ui:()=>{tone(720,0,.045,"sine",.035,-90)},
+  victory:()=>{tone(523.25,0,.22,"sine",.09,0);tone(659.25,.13,.24,"sine",.1,0);tone(783.99,.27,.28,"triangle",.12,0);tone(1046.5,.43,.62,"sine",.13,0);tone(1318.5,.52,.55,"triangle",.07,0);noiseBurst(.45,.52,.045,"highpass",1800)}
  };
  const cooldowns=new Map();
  function play(name,{priority=3}={}){

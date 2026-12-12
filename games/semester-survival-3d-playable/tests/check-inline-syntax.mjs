@@ -1,0 +1,12 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+const html=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+const marker='<script type="module">';
+const start=html.indexOf(marker);
+const end=html.indexOf("</script>",start);
+if(start<0||end<0)throw new Error("Inline game module script not found.");
+const temp="/tmp/semester-survival-inline.mjs";
+writeFileSync(temp,html.slice(start+marker.length,end));
+const result=spawnSync(process.execPath,["--check",temp],{stdio:"inherit"});
+if(result.status!==0)process.exit(result.status||1);
+console.log("Inline game module syntax passed.");

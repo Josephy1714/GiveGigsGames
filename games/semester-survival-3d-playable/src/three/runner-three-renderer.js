@@ -1,11 +1,14 @@
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { CAMPUS_LANE_X, PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_GROUND_LONGITUDINAL_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
 import { loadJayCharacter } from "./jay-character.js";
 import { resolveRunnerAnimationState } from "../animation/three-character-animation.js";
 import { resolveQualityProfile } from "./quality-profile.js";
 import { rampVehicleWorldZ, rampSurfaceHeightAtProgress, RAMP_VEHICLE } from "./ramp-vehicle.js";
 import { CARRY_VEHICLE, getCarryPlayerHeight, isCarryEventActive } from "./carry-vehicle.js";
 import { getTrafficSpawnLayout } from "../difficulty/difficulty-progression.js";
-const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), laneX=[-4.68,0,4.68];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));let laneX=[...PLAYGROUND_LANE_X];
 const mat=(c,r=.82,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
 function box(p,w,h,d,m,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o;}
 function asphaltTexture(renderer){
@@ -256,9 +259,58 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  for(let i=0;i<5;i++){const z=-32-i*48,s=i%2?1:-1,x=s*9.15;const bench=new THREE.Group();bench.position.set(x,0,z);world.add(bench);box(bench,1.55,.12,.42,m.warm,0,.56,0);box(bench,1.55,.12,.42,m.warm,0,.82,-.12);for(const dx of [-.58,.58])box(bench,.1,.58,.1,m.dark,dx,.3,0);const bin=new THREE.Mesh(new THREE.CylinderGeometry(.26,.3,.75,10),m.dark);bin.position.set(x+s*.75,.38,z);world.add(bin);}
  // A second 300-unit scenery segment follows the first so the road never runs out as the world scrolls.
  const repeatWorld=world.clone(true);repeatWorld.position.z=-300;scene.add(repeatWorld);
+ // Semester One uses the imported University Campus GLB and its authored asphalt.
+ // The campus road runs across local X; rotate it into the runner's forward Z axis.
+ const campusLoader=new GLTFLoader();campusLoader.setMeshoptDecoder(MeshoptDecoder);
+ const CAMPUS_URL=new URL("../../assets/campus/university-campus%20(1).glb",import.meta.url).href;
+ const campusGltf=await new Promise((resolve,reject)=>campusLoader.load(CAMPUS_URL,resolve,undefined,reject));
+ const campusTemplate=campusGltf.scene;
+ campusTemplate.traverse(node=>{
+  if(!node.isMesh)return;
+  node.castShadow=true;node.receiveShadow=true;
+  if(["Car_104","Car_105","Car_106","Car_107","City_Bus_108"].includes(node.name))node.visible=false;
+ });
+ const campusGround=campusTemplate.getObjectByName("Ground");
+ if(!campusGround)throw new Error("Semester One campus is missing its authored road/ground mesh.");
+ // Stretch the campus ground/road along its authored travel axis, while leaving buildings and props at their original proportions.
+ campusGround.scale.x=CAMPUS_GROUND_LONGITUDINAL_SCALE;
+ const campusRoots=[];
+ for(let i=0;i<2;i++){
+  const root=i===0?campusTemplate:campusTemplate.clone(true);
+  const transform=getCampusRoadTransform(i,0);
+  root.scale.setScalar(CAMPUS_ROAD_SCALE);root.rotation.y=Math.PI/2;root.position.set(transform.x,transform.y,transform.z);
+  root.updateMatrixWorld(true);scene.add(root);campusRoots.push(root);
+ }
+ // A ground-only third segment keeps the actual campus road continuous at the far clip
+ // without tripling all of the campus buildings and props on mobile GPUs.
+ const campusGroundOnly=new THREE.Group();
+ const campusSceneRoot=campusTemplate.getObjectByName("University_Campus");
+ if(!campusSceneRoot)throw new Error("Semester One campus scene root is missing.");
+ const campusGroundOnlyRoot=campusSceneRoot.clone(true);
+ campusGroundOnlyRoot.children.slice().forEach(child=>{if(child.name!=="Ground")campusGroundOnlyRoot.remove(child);});
+ campusGroundOnly.add(campusGroundOnlyRoot);
+ const farGroundTransform=getCampusRoadTransform(2,0);
+ campusGroundOnly.scale.setScalar(CAMPUS_ROAD_SCALE);campusGroundOnly.rotation.y=Math.PI/2;
+ campusGroundOnly.position.set(farGroundTransform.x,farGroundTransform.y,farGroundTransform.z);
+ scene.add(campusGroundOnly);campusRoots.push(campusGroundOnly);
+ mount.dataset.campusRoadMeshLoaded="true";mount.dataset.campusRoadSource="university-campus-glb";mount.dataset.campusRoadSegmentLength=String(CAMPUS_ROAD_SEGMENT_LENGTH);mount.dataset.campusRoadLaneCount=String(CAMPUS_LANE_X.length);
+ campusRoots.forEach(root=>root.visible=false);
  const jayShadow=new THREE.Mesh(new THREE.CircleGeometry(.68,28),new THREE.MeshBasicMaterial({color:0x101816,transparent:true,opacity:.23,depthWrite:false}));jayShadow.rotation.x=-Math.PI/2;jayShadow.position.set(0,.024,2.06);jayShadow.renderOrder=2;scene.add(jayShadow);
  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(.56,.055,8,36),new THREE.MeshBasicMaterial({color:0xffd28b,transparent:true,opacity:0,depthWrite:false}));
  impactRing.rotation.x=-Math.PI/2;impactRing.position.set(0,.035,2.06);impactRing.visible=false;impactRing.renderOrder=3;scene.add(impactRing);
+ const tutorialArrow=new THREE.Group();tutorialArrow.name="TempleTutorialWorldArrow";
+ const tutorialArrowMaterial=new THREE.MeshStandardMaterial({color:0xd8f27b,emissive:0x667a24,emissiveIntensity:1.15,roughness:.28,metalness:.12});
+ const tutorialShaft=new THREE.Mesh(new THREE.CylinderGeometry(.075,.095,.9,12),tutorialArrowMaterial);tutorialShaft.position.y=.48;tutorialShaft.castShadow=true;tutorialArrow.add(tutorialShaft);
+ const tutorialHead=new THREE.Mesh(new THREE.ConeGeometry(.34,.58,12),tutorialArrowMaterial);tutorialHead.position.y=1.16;tutorialHead.castShadow=true;tutorialArrow.add(tutorialHead);
+ const tutorialGlow=new THREE.Mesh(new THREE.TorusGeometry(.48,.035,8,32),new THREE.MeshBasicMaterial({color:0xd8f27b,transparent:true,opacity:.72}));
+ tutorialGlow.rotation.x=-Math.PI/2;tutorialGlow.position.y=.035;tutorialArrow.add(tutorialGlow);tutorialArrow.visible=false;scene.add(tutorialArrow);
+ const tutorialFireworks=[-5.4,0,5.4].map((x,index)=>{
+  const count=34,positions=new Float32Array(count*3),velocities=new Float32Array(count*3);
+  for(let i=0;i<count;i++){const a=Math.random()*Math.PI*2,speed=2.2+Math.random()*3.8,vertical=(Math.random()*.95+.25)*speed;velocities[i*3]=Math.cos(a)*speed;velocities[i*3+1]=vertical;velocities[i*3+2]=(Math.random()-.5)*2.4;}
+  const geometry=new THREE.BufferGeometry();geometry.setAttribute("position",new THREE.BufferAttribute(positions,3));
+  const material=new THREE.PointsMaterial({color:[0xf4c95d,0xd8f27b,0xb9f4d4][index],size:.19,transparent:true,opacity:0,depthWrite:false,sizeAttenuation:true});
+  const points=new THREE.Points(geometry,material);points.position.set(x,4.4,-13-index*.8);points.visible=false;points.userData.velocities=velocities;points.userData.origin=points.position.clone();scene.add(points);return points;
+ });
  let jayRig=null,rigBaseY=0,rigBaseScaleX=1,rigBaseScaleY=1,rigBaseScaleZ=1,lastGameT=0,playerX=0,previousPlayerX=0,cameraBaseX=0,impactPulse=0,wasHit=false,landingPulse=0,previousJump=0,worldTravel=0,trafficTravel=0;
  jayRig=await loadJayCharacter({url:new URL("../../assets/3d/jay/jay-unified.glb",import.meta.url).href,scene,targetHeight:1.78,strictClips:false});
  rigBaseY=jayRig.root.position.y;rigBaseScaleX=jayRig.root.scale.x;rigBaseScaleY=jayRig.root.scale.y;rigBaseScaleZ=jayRig.root.scale.z;
@@ -273,12 +325,12 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  mount.dataset.jayRunApproachEndpoint=String(jayRig.runApproachEndpointSeconds);
  mount.dataset.jayRunMotionFallback=String(jayRig.runMotionUsedFallback);
  const obstacles=Array.from({length:18},()=>{
-  const g=new THREE.Group(),jump=new THREE.Group(),slide=new THREE.Group();
+  const g=new THREE.Group(),jump=new THREE.Group(),slide=new THREE.Group(),lane=new THREE.Group();
   box(jump,2.55,.66,.72,m.obstacle,0,.36,0);box(jump,2.62,.1,.78,m.warning,0,.72,0);box(jump,.9,.12,.08,m.white,0,.42,.38);
   g.add(jump);
   box(slide,3.05,.28,.62,m.warning,0,1.58,0);box(slide,3.12,.08,.68,m.white,0,1.4,.02);
   for(const x of [-1.42,1.42])box(slide,.22,1.48,.58,m.obstacle,x,.74,0);
-  g.add(slide);g.userData.jump=jump;g.userData.slide=slide;scene.add(g);g.visible=false;return g;
+  g.add(slide);box(lane,4.05,1.2,.62,m.warning,0,.6,0);box(lane,4.12,.1,.7,m.white,0,1.23,0);g.add(lane);lane.visible=false;g.userData.jump=jump;g.userData.slide=slide;g.userData.lane=lane;scene.add(g);g.visible=false;return g;
 });
  const lateBuses=Array.from({length:8},(_,i)=>{const v=car(scene,0,-500,[0x315d78,0x9a4c39,0xc1a65e][i],m,["shuttle","matatu","car"][i]);v.visible=false;return v;});
  const rampVehicles=Array.from({length:2},()=>createRampVehicle(scene,m));
@@ -288,6 +340,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  const bonuses=Array.from({length:16},()=>{const o=new THREE.Mesh(new THREE.OctahedronGeometry(.48,1),m.bonus);scene.add(o);o.visible=false;return o;});
  function collideWithTraffic(g){
   if(!g||g.vehicleImpact||g.pendingFinish)return false;
+  if(g.environmentId==="tutorial-playground")return false;
   if(g.rampState?.phase==="climbing")return false;
   if(g.carryState&&isCarryEventActive(g.carryState)&&["boarding","riding","slowing_down","stopped","dismounting"].includes(g.carryState.phase))return false;
   if(new URLSearchParams(location.search).has("smoke")&&!g.forceTrafficCollision)return false;
@@ -325,15 +378,23 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  const ro=typeof ResizeObserver!=="undefined"?new ResizeObserver(resize):null;if(ro)ro.observe(mount);else addEventListener("resize",resize);
  function render(g){
   if(!g)return;
+  const campusMode=g.environmentId==="semester-one-campus";
+  mount.dataset.activeEnvironment=campusMode?"semester-one-campus":"tutorial-playground";
+  laneX=campusMode?[...CAMPUS_LANE_X]:[...PLAYGROUND_LANE_X];
+  world.visible=!campusMode;repeatWorld.visible=!campusMode;
   const dt=clamp(g.t-lastGameT,0,.05);lastGameT=g.t;
   // Obstacles advance 0.55 normalized units per second across a 46-unit depth span.
   // Scroll every piece of campus scenery at that exact same world-space speed.
   const renderSpeed=Number.isFinite(Number(g.speed))?Math.max(0,Number(g.speed)):367;
   const travelDelta=dt*(46*.55)*renderSpeed/(Number(g.baseSpeed)||367);
   worldTravel+=travelDelta;
+  if(campusMode){const offset=worldTravel%CAMPUS_ROAD_SEGMENT_LENGTH;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,offset);root.position.set(transform.x,transform.y,transform.z);root.visible=true;});}else campusRoots.forEach(root=>{root.visible=false;});
   const difficulty=g.difficulty||{};const trafficLayout=getTrafficSpawnLayout(difficulty);const trafficApproach=clamp(Number(difficulty.trafficSpeedMultiplier)||1,1,1.18);const carryPhase=g.carryState?.phase;const independentTrafficDelta=dt*46*.55*(Number(g.baseSpeed)||367)/367;const trafficDelta=carryPhase==="stopped"||carryPhase==="dismounting"?independentTrafficDelta:carryPhase==="slowing_down"?Math.max(travelDelta,independentTrafficDelta*.45):travelDelta;trafficTravel+=trafficDelta*2*trafficApproach;mount.dataset.difficultyBand=difficulty.band||"Beginner";mount.dataset.difficultyProgress=String(Number(difficulty.progress)||0);mount.dataset.trafficApproachMultiplier=trafficApproach.toFixed(3);mount.dataset.trafficActiveCount=String(trafficLayout.activeVehicleCount);mount.dataset.trafficSpacing=trafficLayout.spacing.toFixed(3);
-  world.position.z=worldTravel%300;repeatWorld.position.z=world.position.z-300;
-  traffic.forEach((v,i)=>{
+  if(!campusMode){world.position.z=worldTravel%300;repeatWorld.position.z=world.position.z-300;}
+  if(g.environmentId==="tutorial-playground"){
+   traffic.forEach(vehicle=>{vehicle.visible=false;});
+   mount.dataset.trafficActiveCount="0";mount.dataset.trafficSpacing="0";
+  }else traffic.forEach((v,i)=>{
    if(i>=trafficLayout.activeVehicleCount){v.visible=false;return;}
    v.visible=true;
    // Extra vehicles enter from far ahead as density grows; spacing stays validated and recycling remains behind Jay.
@@ -380,14 +441,16 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   cameraBaseX=THREE.MathUtils.damp(cameraBaseX,cameraTrackX,7.5,dt);
   const cameraShakeX=Math.sin(g.t*48)*impact*.035;
   const cameraShakeY=Math.sin(g.t*36)*impact*.025;
+  const victoryZoom=g.tutorialVictory?clamp(tutorialVictoryElapsed/.8,0,1):0;
   camera.position.x=cameraBaseX+cameraShakeX;
-  camera.position.y=4.9+cameraShakeY;
+  camera.position.y=4.9+cameraShakeY-victoryZoom*1.35;
+  camera.position.z=11.8-victoryZoom*4.8;
   mount.dataset.cameraTrackX=cameraTrackX.toFixed(5);
   mount.dataset.cameraBaseX=cameraBaseX.toFixed(5);
   mount.dataset.cameraShakeX=cameraShakeX.toFixed(5);
   mount.dataset.cameraShakeY=cameraShakeY.toFixed(5);
   mount.dataset.cameraWorldX=camera.position.x.toFixed(5);
-  camera.fov=57+impact*.8;camera.updateProjectionMatrix();camera.lookAt(cameraTrackX,1.8+jumpY*.055,-9.5);
+  camera.fov=57+impact*.8-victoryZoom*8;camera.updateProjectionMatrix();camera.lookAt(cameraTrackX,1.8+jumpY*.055,-9.5+victoryZoom*11.5);
   impactRing.visible=impact>.015;impactRing.position.x=playerX;impactRing.scale.setScalar(.75+(1-impact)*1.8);impactRing.material.opacity=impact*.58;
   const eventSurfaceY=carryActive?carrySurfaceY:rampSurfaceY;const jumpHeight=clamp(jumpY/1.12,0,1);jayShadow.position.y=.024+eventSurfaceY;jayShadow.position.x=playerX;jayShadow.scale.setScalar(1+jumpHeight*.42);jayShadow.material.opacity=.23*(1-jumpHeight*.58);
   const animationState=resolveRunnerAnimationState(g);
@@ -409,15 +472,32 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const slideScale=animationState.startsWith("slide-")?.94:1;
    jayRig.root.scale.set(rigBaseScaleX*(1+landingPulse*.035),rigBaseScaleY*slideScale*(1-landingPulse*.075),rigBaseScaleZ*(1+landingPulse*.035));
    mount.dataset.jayLean=laneLean.toFixed(3);mount.dataset.jayImpact=impactPulse.toFixed(2);mount.dataset.jayLanding=landingPulse.toFixed(2);
-   const carryPhase=g.carryState?.phase;const rigState=carryPhase==="boarding"||carryPhase==="dismounting"?"jump":["riding","slowing_down","stopped"].includes(carryPhase)?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
+   const carryPhase=g.carryState?.phase;const rigState=g.tutorialVictory?"jump":g.tutorialHold?"idle":carryPhase==="boarding"||carryPhase==="dismounting"?"jump":["riding","slowing_down","stopped"].includes(carryPhase)?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
    const chosen=jayRig.availableClips.includes(rigState)?rigState:(rigState==="slideStart"||rigState==="slideLoop"||rigState==="slideRecover"?"slide":jayRig.availableClips.includes("run")?"run":"idle");
    mount.dataset.activeAnimation=chosen;
    mount.dataset.jayRunPhase=jayRig.runApproachCompleted?"loop":"approach";
-   const runTempo=clamp(.82+.18*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),.82,1.12);const clipTempo=g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;jayRig.play(chosen,{timeScale:clipTempo});jayRig.update(dt);
+   const runTempo=clamp(.82+.18*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),.82,1.12);const clipTempo=g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;jayRig.play(chosen,{timeScale:clipTempo});if(g.tutorialVictory)jayRig.setExpression("happy");jayRig.update(g.tutorialVictory?Math.min(Number(g.tutorialFrameDt)||0,.05):g.tutorialHold?0:dt);
   }
-  let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action!=="slide";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
+  let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action==="jump";if(v.userData.lane)v.userData.lane.visible=o.action==="lane";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
   n=0;for(const p of g.pick||[]){if(n>=coins.length)break;const v=coins[n++];v.visible=true;v.position.set(laneX[p.lane??1],1.15,-42+clamp(p.z,0,1.1)*46);v.rotation.y=g.t*1.8;}for(let i=n;i<coins.length;i++)coins[i].visible=false;
   n=0;for(const p of g.bonus||[]){if(n>=bonuses.length)break;const v=bonuses[n++];v.visible=true;v.position.set(laneX[p.lane??1],1.35,-42+clamp(p.z,0,1.1)*46);v.rotation.set(g.t*.8,g.t*1.5,0);}for(let i=n;i<bonuses.length;i++)bonuses[i].visible=false;
+  const tutorialVictoryElapsed=g.tutorialVictory?Math.max(0,(Number(g.tutorialAnimTime)||0)-(Number(g.tutorialVictoryAnimAt)||0)):0;
+  tutorialFireworks.forEach(points=>{
+   const elapsed=clamp(tutorialVictoryElapsed,0,3);
+   points.visible=!!g.tutorialVictory&&elapsed<2.8;
+   points.material.opacity=points.visible?Math.max(0,1-elapsed/2.8):0;
+   const positions=points.geometry.attributes.position.array,velocities=points.userData.velocities;
+   for(let i=0;i<velocities.length/3;i++){const t=elapsed;positions[i*3]=velocities[i*3]*t;positions[i*3+1]=velocities[i*3+1]*t-1.45*t*t;positions[i*3+2]=velocities[i*3+2]*t;}
+   points.geometry.attributes.position.needsUpdate=true;
+  });
+  const guide=g.tutorialGuide;
+  if(guide&&guide.mode!=="trial"&&guide.action){
+   tutorialArrow.visible=true;
+   const arrowLane=guide.action==="collect"?clamp((g.lane??1)+(guide.laneDelta||0),0,2):(g.lane??1);
+   tutorialArrow.position.set(laneX[arrowLane],2.55+Math.sin((Number(g.tutorialAnimTime)||g.t)*4.2)*.13,-5.6);
+   tutorialArrow.rotation.set(0,0,guide.action==="lane-left"?Math.PI/2:guide.action==="lane-right"?-Math.PI/2:guide.action==="slide"?Math.PI:guide.action==="collect"?(guide.laneDelta<0?Math.PI/2:-Math.PI/2):0);
+   const pulse=1+Math.sin((Number(g.tutorialAnimTime)||g.t)*5.5)*.055;tutorialArrow.scale.setScalar(pulse);
+  }else tutorialArrow.visible=false;
   renderer.render(scene,camera);
  }
  function chooseSafeCarryLane(currentLane=1,vehicleZ=-3.2,obstacles=[]){
@@ -448,11 +528,14 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   let impactTime=g.t+.001,best=-1;
   for(let i=0;i<24;i++){const candidate=g.t+.001+i*.035;const score=Math.abs(Math.sin(candidate*48))+.7*Math.abs(Math.sin(candidate*36));if(score>best){best=score;impactTime=candidate;}}
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
- },resetRun(){
+ },resetRun(environmentId="tutorial-playground"){
+  laneX=environmentId==="semester-one-campus"?[...CAMPUS_LANE_X]:[...PLAYGROUND_LANE_X];
+  const campusMode=environmentId==="semester-one-campus";world.visible=!campusMode;repeatWorld.visible=!campusMode;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,0);root.position.set(transform.x,transform.y,transform.z);root.visible=campusMode;});
   lastGameT=0;worldTravel=0;trafficTravel=0;playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
-  traffic.forEach((vehicle,index)=>{vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*43);vehicle.userData.previousCollisionZ=vehicle.position.z;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
+  mount.dataset.trafficActiveCount=environmentId==="tutorial-playground"?"0":"6";
+  traffic.forEach((vehicle,index)=>{vehicle.visible=environmentId!=="tutorial-playground"&&index<6;vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*43);vehicle.userData.previousCollisionZ=vehicle.position.z;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
   jayRig.reset();jayRig.root.position.set(0,rigBaseY,2);jayRig.root.rotation.set(0,Math.PI,0);jayRig.root.scale.set(rigBaseScaleX,rigBaseScaleY,rigBaseScaleZ);jayRig.play("run",{fadeSeconds:0});
-  camera.position.set(0,4.9,11.8);camera.fov=57;camera.updateProjectionMatrix();camera.lookAt(0,1.8,-9.5);impactRing.visible=false;impactRing.material.opacity=0;mount.dataset.trafficCollision="false";
+  camera.position.set(0,4.9,11.8);camera.fov=57;camera.updateProjectionMatrix();camera.lookAt(0,1.8,-9.5);impactRing.visible=false;impactRing.material.opacity=0;tutorialArrow.visible=false;tutorialFireworks.forEach(points=>{points.visible=false;points.material.opacity=0;});jayRig.setExpression("neutral");mount.dataset.trafficCollision="false";
  },probeTrafficCollision(g,{lane=1,jump=1,vehicleIndex=0}={}){
   if(!g)return null;
   const vehicle=traffic[vehicleIndex]||traffic[0],savedPositions=traffic.map(item=>item.position.clone()),savedPlayerX=playerX;
@@ -476,5 +559,5 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   mount.dataset.trafficCollision="false";
   render(g);
   return {hit,vehicle:!!(g.lastCollision?.vehicle||saved.lastCollision?.vehicle||hit),energy:hit?0:saved.energy,impactType,impactAnimation,speed:impactSpeed,vehicleVisible:vehicleStayedVisible,thrown:impactType==="airborne"&&throwHeight>0,throwHeight,throwZ,safeGap,hitDuration,fallClipDuration};
- },dispose(){ro?.disconnect();removeEventListener("resize",resize);jayRig.dispose();impactRing.geometry.dispose();impactRing.material.dispose();renderer.dispose();mount.replaceChildren();}};
+ },dispose(){ro?.disconnect();removeEventListener("resize",resize);jayRig.dispose();impactRing.geometry.dispose();impactRing.material.dispose();tutorialArrowMaterial.dispose();tutorialFireworks.forEach(points=>{points.geometry.dispose();points.material.dispose();});campusRoots.forEach(root=>{root.traverse(node=>{if(node.isMesh){node.geometry?.dispose?.();}});});renderer.dispose();mount.replaceChildren();}};
 }
