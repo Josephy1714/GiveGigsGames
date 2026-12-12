@@ -234,7 +234,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   return profile;
  }
  applyQuality(quality);
- const m={asphalt:new THREE.MeshStandardMaterial({color:0xb8b8b0,map:asphaltTexture(renderer),roughness:.96}),grass:mat(0x536e4d),concrete:mat(0xbab8aa),curb:mat(0xe2dac8),warm:mat(0xcbb99a),stone:mat(0x9b9c91),sand:mat(0xd6c9ad),trim:mat(0xe4dac5),dark:mat(0x26373c),glass:mat(0x294b5a,.25,.2),tank:mat(0x6d8581),bark:mat(0x69503a),leaves:mat(0x557c54),lamp:mat(0xffe3a8,.3),tire:mat(0x171b1e),red:mat(0x9d3c34),white:mat(0xf3ecd9),gold:mat(0xf4c95d,.2,.65),obstacle:mat(0x805a45),warning:mat(0xe5b957),bonus:new THREE.MeshStandardMaterial({color:0x8ce6c5,emissive:0x164c40,metalness:.3,roughness:.25})};
+ const m={asphalt:new THREE.MeshStandardMaterial({color:0xb8b8b0,map:asphaltTexture(renderer),roughness:.96}),grass:mat(0x536e4d),concrete:mat(0xbab8aa),curb:mat(0xe2dac8),warm:mat(0xcbb99a),stone:mat(0x9b9c91),sand:mat(0xd6c9ad),trim:mat(0xe4dac5),dark:mat(0x26373c),glass:mat(0x294b5a,.25,.2),tank:mat(0x6d8581),bark:mat(0x69503a),leaves:mat(0x557c54),lamp:mat(0xffe3a8,.3),tire:mat(0x171b1e),red:mat(0x9d3c34),white:mat(0xf3ecd9),gold:mat(0xf4c95d,.2,.65),obstacle:mat(0x68777f,.28,.88),warning:mat(0xd5a84b,.34,.72),bonus:new THREE.MeshStandardMaterial({color:0x8ce6c5,emissive:0x164c40,metalness:.3,roughness:.25})};
  const world=new THREE.Group();scene.add(world);
  const ground=new THREE.Mesh(new THREE.PlaneGeometry(190,300),m.grass);ground.rotation.x=-Math.PI/2;ground.position.set(0,-.16,-112);ground.receiveShadow=true;world.add(ground);
  const road=new THREE.Mesh(new THREE.PlaneGeometry(14,300),m.asphalt);road.rotation.x=-Math.PI/2;road.position.set(0,0,-112);road.receiveShadow=true;world.add(road);
@@ -326,11 +326,21 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  mount.dataset.jayRunMotionFallback=String(jayRig.runMotionUsedFallback);
  const obstacles=Array.from({length:18},()=>{
   const g=new THREE.Group(),jump=new THREE.Group(),slide=new THREE.Group(),lane=new THREE.Group();
-  box(jump,2.55,.66,.72,m.obstacle,0,.36,0);box(jump,2.62,.1,.78,m.warning,0,.72,0);box(jump,.9,.12,.08,m.white,0,.42,.38);
-  g.add(jump);
-  box(slide,3.05,.28,.62,m.warning,0,1.58,0);box(slide,3.12,.08,.68,m.white,0,1.4,.02);
-  for(const x of [-1.42,1.42])box(slide,.22,1.48,.58,m.obstacle,x,.74,0);
-  g.add(slide);box(lane,4.05,1.2,.62,m.warning,0,.6,0);box(lane,4.12,.1,.7,m.white,0,1.23,0);g.add(lane);lane.visible=false;g.userData.jump=jump;g.userData.slide=slide;g.userData.lane=lane;scene.add(g);g.visible=false;return g;
+  const steel=mat(0x7e8d94,.24,.94),darkSteel=mat(0x35434a,.32,.86),reflective=mat(0xe2bd68,.3,.62);
+  // Solid fabricated steel roadwork hurdle: square tube frame, feet, cross-bracing and visible fasteners.
+  box(jump,2.55,.58,.72,steel,0,.35,0);box(jump,2.62,.12,.78,reflective,0,.7,0);
+  box(jump,2.42,.09,.76,darkSteel,0,.12,0);
+  for(const x of [-1.12,1.12]){box(jump,.11,.78,.82,darkSteel,x,.38,0);for(const y of [.2,.48,.66]){const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,.025,10),m.gold);bolt.rotation.x=Math.PI/2;bolt.position.set(x,y,.42);jump.add(bolt);}}
+  box(jump,.88,.1,.08,m.white,0,.39,.4);g.add(jump);
+  // Overhead beam is a heavy steel gantry with reflective warning plates and anchored uprights.
+  box(slide,3.05,.3,.62,steel,0,1.58,0);box(slide,3.12,.09,.68,reflective,0,1.4,.02);
+  for(const x of [-1.42,1.42]){box(slide,.24,1.48,.62,darkSteel,x,.74,0);box(slide,.34,.12,.72,steel,x,.12,0);}
+  g.add(slide);
+  // Lane barrier is a steel crowd-control barricade, not a flat painted block.
+  box(lane,4.05,.22,.62,steel,0,.6,0);box(lane,4.12,.1,.7,reflective,0,.74,0);
+  for(const x of [-1.82,-.92,0,.92,1.82])box(lane,.09,1.12,.68,darkSteel,x,.58,0);
+  for(const x of [-1.82,1.82])box(lane,.22,.14,1.0,steel,x,.08,0);
+  g.add(lane);lane.visible=false;g.userData.jump=jump;g.userData.slide=slide;g.userData.lane=lane;scene.add(g);g.visible=false;return g;
 });
  const lateBuses=Array.from({length:8},(_,i)=>{const v=car(scene,0,-500,[0x315d78,0x9a4c39,0xc1a65e][i],m,["shuttle","matatu","car"][i]);v.visible=false;return v;});
  const rampVehicles=Array.from({length:2},()=>createRampVehicle(scene,m));
