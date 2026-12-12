@@ -1,0 +1,48 @@
+import { chromium } from "playwright";
+import { mkdir } from "node:fs/promises";
+import { resolve } from "node:path";
+
+const baseUrl=process.env.SS_BASE_URL||"http://127.0.0.1:4173/games/semester-survival-3d-playable/index.html?qa=1";
+const out=resolve("artifacts/tutorial-qa");
+await mkdir(out,{recursive:true});
+const browser=await chromium.launch({headless:true,args:["--no-sandbox","--enable-webgl","--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader"]});
+const page=await browser.newPage({viewport:{width:430,height:900},deviceScaleFactor:1});
+const pageErrors=[];
+page.on("pageerror",error=>pageErrors.push(error.message));
+async function waitForGuide(action){await page.waitForFunction(expected=>window.SemesterSurvivalQA?.getState()?.tutorial?.guide?.action===expected,action,{timeout:15000});}
+async function waitForHold(){await page.waitForFunction(()=>window.SemesterSurvivalQA&&!window.SemesterSurvivalQA.getState().tutorialHold,{timeout:10000});}
+async function performLane(action,key,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.68;},action,{timeout:12000});await page.keyboard.press(key);await waitForGuide(next);}
+async function performTimedAction(action,key,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.7&&s.obstacle.z<=.82;},action,{timeout:15000});await page.keyboard.press(key);await waitForGuide(next);}
+try{
+ await page.addInitScript(()=>localStorage.clear());
+ await page.goto(baseUrl,{waitUntil:"domcontentloaded",timeout:60000});
+ await page.waitForFunction(()=>window.SemesterSurvivalQA&&window.__ssCampusOpeningComplete===true,{timeout:90000});
+ await page.screenshot({path:resolve(out,"01-campus-menu.png"),fullPage:false});
+ await page.locator("#ss-menu-play-button").click({timeout:15000});
+ await page.waitForFunction(()=>document.querySelector("#game")?.classList.contains("open")&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",{timeout:15000});
+ await page.screenshot({path:resolve(out,"02-first-statue-cue.png"),fullPage:false});
+ await performLane("lane-left","ArrowLeft","lane-right");
+ await page.screenshot({path:resolve(out,"03-lane-switch.png"),fullPage:false});
+ await performLane("lane-right","ArrowRight","jump");
+ await performTimedAction("jump","ArrowUp","slide");
+ await performTimedAction("slide","ArrowDown","collect");
+ await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="trial"&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",{timeout:15000});
+ await page.screenshot({path:resolve(out,"04-independent-skills-check.png"),fullPage:false});
+ await performLane("lane-left","ArrowLeft","lane-right");
+ await performLane("lane-right","ArrowRight","jump");
+ await performTimedAction("jump","ArrowUp","slide");
+ await performTimedAction("slide","ArrowDown","collect");
+ await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete"&&window.SemesterSurvivalQA.getState().tutorialVictory,{timeout:15000});
+ await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorialVictoryReady,{timeout:10000});
+ await page.screenshot({path:resolve(out,"05-tutorial-victory.png"),fullPage:false});
+ await page.locator("#ss-tutorial-enter").click({timeout:10000});
+ await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().environmentId==="semester-one-campus"&&window.SemesterSurvivalQA.getState().rendererEnvironment==="semester-one-campus"&&window.SemesterSurvivalQA.getState().campusRoadLoaded,{timeout:20000});
+ await page.screenshot({path:resolve(out,"06-semester-one-campus-road.png"),fullPage:false});
+ if(pageErrors.length)throw new Error("Browser page errors: "+pageErrors.join(" | "));
+ console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-campus-menu.png","02-first-statue-cue.png","03-lane-switch.png","04-independent-skills-check.png","05-tutorial-victory.png","06-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
+}catch(error){
+ await page.screenshot({path:resolve(out,"failure.png"),fullPage:false}).catch(()=>{});
+ console.error("Tutorial browser smoke failed:",error);
+ console.error("Current state:",await page.evaluate(()=>window.SemesterSurvivalQA?.getState?.()).catch(()=>null));
+ throw error;
+}finally{await browser.close();}
