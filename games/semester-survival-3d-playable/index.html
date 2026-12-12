@@ -153,79 +153,6 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
 @keyframes ss-tutorial-bob{to{transform:translateY(-13px) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){#ss-tutorial-guide .ss-tutorial-arrow{animation:none}}
 </style>
-<style id="ss-loading-screen-responsive-v1">
-/* Approved Semester Survival loading-screen direction: responsive 16:9 desktop / 9:16 phone. */
-#ss-intro.ss-cinematic.ss-splash{width:100%;height:100%;min-height:100svh;inset:0;overflow:hidden;padding:clamp(14px,2.4vw,34px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(12px,2vh,24px);background:#101716;color:#f7edda}
-#ss-intro .ss-splash-header{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 12px;border-bottom:1px solid #e8d5b24a}
-#ss-intro .ss-cine-brand{display:flex;align-items:center;gap:11px}
-#ss-intro .ss-cine-monogram{width:42px;height:42px;display:grid;place-items:center;border:1px solid #f3d29a;border-radius:11px;background:linear-gradient(145deg,#f4d69a,#a96732);box-shadow:inset 0 1px #fff9,0 4px 10px #0007;color:#3a2114;font:900 15px var(--d)}
-#ss-intro .ss-cine-wordmark{font:900 15px/1.02 var(--d);letter-spacing:.08em;color:#fff5df}
-#ss-intro .ss-cine-wordmark b{color:#efbd66}
-#ss-intro .ss-cine-edition{font:800 8px var(--b);letter-spacing:.15em;color:#e4d2b4}
-#ss-intro .ss-splash-pause{width:44px;height:44px;flex:0 0 44px;border:1px solid #f6dfb9;border-radius:12px;background:linear-gradient(145deg,#f5d79c,#a96530);color:#2d1b11;box-shadow:inset 0 1px #fff9,0 4px 10px #0008;font:900 17px var(--b);cursor:pointer}
-#ss-intro .ss-splash-main{width:min(1500px,100%);min-height:0;height:100%;margin:0 auto;display:grid;grid-template-columns:minmax(300px,.82fr) minmax(0,1.18fr);align-items:stretch;gap:clamp(18px,3vw,46px);padding:clamp(8px,1.5vh,20px) 0}
-#ss-intro .ss-splash-copy{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:center;max-width:none;padding:clamp(8px,2vw,28px)}
-#ss-intro .ss-splash-kicker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:#f0c778;font:800 8px var(--b);letter-spacing:.16em}
-#ss-intro #ss-intro-title{margin:clamp(12px,2.5vh,28px) 0 12px;font:900 clamp(58px,7vw,112px)/.82 var(--d);letter-spacing:-.025em;text-transform:uppercase;color:#fff5e4;text-shadow:0 4px 0 #3a241a,0 10px 28px #0009}
-#ss-intro #ss-intro-title em{font-style:normal;color:#f0b94e;text-shadow:0 3px 0 #743b1c,0 8px 24px #0009}
-#ss-intro .ss-splash-copy>p{margin:0;color:#eadcc5;font:700 clamp(10px,1vw,14px) var(--b);letter-spacing:.08em}
-#ss-intro .ss-splash-loading{margin-top:clamp(18px,4vh,42px);max-width:540px}
-#ss-intro .ss-splash-track{height:13px;padding:2px;border:1px solid #f5dfbd;border-radius:20px;background:#151918;box-shadow:inset 0 2px 5px #000b,0 2px 12px #0007}
-#ss-intro .ss-splash-track i{display:block;height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,#f6d77d,#e89a2e);box-shadow:0 0 12px #f3b94d99;transition:width .35s ease}
-#ss-intro .ss-splash-meta{display:flex;justify-content:space-between;gap:12px;margin-top:9px;color:#e5d7c1;font:800 8px var(--b);letter-spacing:.12em}
-#ss-intro .ss-splash-meta b{color:#f4c36b;font-variant-numeric:tabular-nums}
-#ss-intro .ss-intro-enter{margin-top:20px;min-width:0;width:min(290px,100%);padding:15px 19px;border:1px solid #fff1cf;border-radius:12px;background:linear-gradient(180deg,#f8d995,#c77b36);color:#332014;box-shadow:inset 0 2px #fff9,0 6px 0 #713e20,0 12px 24px #0007;font:900 10px var(--b);letter-spacing:.16em}
-#ss-intro .ss-intro-enter:disabled{opacity:.72}
-#ss-intro .ss-splash-tip{display:flex;align-items:center;gap:11px;max-width:540px;margin-top:clamp(14px,2.5vh,25px);padding:12px 14px;border:1px solid #f3d49a55;border-radius:10px;background:#141b18d9;box-shadow:0 8px 22px #0005;color:#f3e7d2;font:600 10px/1.45 var(--b)}
-#ss-intro .ss-splash-tip b{color:#f2bd5b}
-#ss-intro .ss-splash-tip i{font-style:normal;font-size:19px}
-#ss-intro .ss-splash-stage{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden;border:1px solid #e8d2a04a;border-radius:18px;background:radial-gradient(ellipse at 50% 32%,#607b68 0,#263f37 42%,#101b19 100%);box-shadow:0 18px 55px #0008,inset 0 0 0 1px #ffffff12}
-#ss-intro .ss-splash-stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#0c171a1c 45%,#0c171a99 100%)}
-#ss-intro .ss-splash-stage-glow{background:radial-gradient(ellipse at 50% 42%,#f0c77a55,transparent 58%)}
-#ss-intro #ss-splash-runner{position:absolute;z-index:2;inset:0;width:100%;height:100%}
-#ss-intro .ss-splash-stage-mark,#ss-intro .ss-splash-stage-caption{z-index:3;color:#fff0d4;text-shadow:0 2px 8px #000}
-#ss-intro .ss-splash-stage-mark{top:16px;left:18px;right:18px}
-#ss-intro .ss-splash-stage-caption{bottom:18px;left:18px;right:18px;font:900 9px var(--b);letter-spacing:.2em}
-#ss-intro .ss-splash-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid #e8d5b23a;color:#c9bda8;font:800 7px var(--b);letter-spacing:.14em}
-#ss-intro .ss-splash-footer b{color:#efc16e}
-#ss-intro.ss-splash-paused .ss-splash-atmosphere i,#ss-intro.ss-splash-paused .ss-splash-atmosphere span{animation-play-state:paused!important}
-#ss-intro.ss-splash-paused .ss-splash-stage-glow{opacity:.45}
-@media(orientation:portrait) and (max-width:700px){
- #ss-intro.ss-cinematic.ss-splash{padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
- #ss-intro .ss-splash-header{padding-bottom:9px}
- #ss-intro .ss-cine-edition{display:none}
- #ss-intro .ss-cine-monogram{width:38px;height:38px}
- #ss-intro .ss-cine-wordmark{font-size:13px}
- #ss-intro .ss-splash-main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:0;min-height:0}
- #ss-intro .ss-splash-copy{padding:4px 3px 0;justify-content:flex-start}
- #ss-intro .ss-splash-kicker{font-size:7px;letter-spacing:.12em}
- #ss-intro #ss-intro-title{font-size:clamp(34px,9.4vw,54px);line-height:.82;margin:7px 0 5px}
- #ss-intro .ss-splash-copy>p{font-size:8px}
- #ss-intro .ss-splash-loading{margin-top:10px}
- #ss-intro .ss-splash-track{height:10px}
- #ss-intro .ss-splash-meta{font-size:7px;margin-top:6px}
- #ss-intro .ss-intro-enter{display:none}
- #ss-intro .ss-splash-tip{margin-top:8px;padding:7px 9px;font-size:8px;gap:8px}
- #ss-intro .ss-splash-tip i{font-size:15px}
- #ss-intro .ss-splash-stage{height:100%;min-height:0;border-radius:13px}
- #ss-intro .ss-splash-stage-mark{top:10px;left:12px;right:12px}
- #ss-intro .ss-splash-stage-caption{bottom:10px;left:12px;right:12px;font-size:7px}
- #ss-intro .ss-splash-footer{padding-top:8px;font-size:6px;letter-spacing:.08em}
- #ss-intro .ss-splash-footer span:nth-child(2){display:none}
-}
-@media(orientation:landscape) and (min-width:701px){
- #ss-intro .ss-splash-main{aspect-ratio:16/9;max-height:calc(100svh - 130px)}
- #ss-intro .ss-splash-stage{min-height:0}
-}
-@media(max-height:650px) and (orientation:landscape){
- #ss-intro.ss-cinematic.ss-splash{padding:10px 22px;gap:8px}
- #ss-intro .ss-splash-header{padding-bottom:6px}
- #ss-intro .ss-splash-main{padding:0;gap:18px}
- #ss-intro #ss-intro-title{font-size:clamp(42px,6vw,72px);margin:10px 0}
- #ss-intro .ss-splash-loading{margin-top:12px}
- #ss-intro .ss-splash-tip{margin-top:10px;padding:8px 10px}
- #ss-intro .ss-splash-footer{padding-top:6px}
-}
 </style></head><body><div class="ss-intro ss-cinematic ss-splash" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
  <div class="ss-splash-atmosphere" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
  <header class="ss-splash-header">
@@ -292,7 +219,6 @@ import { rollPowerup } from "./src/powerups/powerup-catalog.js";
 import { createSaveStore } from "./src/save/save-store.js";
 import { createRunnerRenderer } from "./src/three/runner-three-renderer.js";
 import { createCampusMenu } from "./src/three/campus-menu.js";
-import { createSplashRunner } from "./src/three/splash-runner.js";
 import { buildCollisionReport } from "./src/three/collision-report.js";
 import { createTempleTutorial } from "./src/tutorial/temple-tutorial.js";
 
@@ -374,7 +300,7 @@ jayPortrait.onerror=()=>console.warn("Jay UI portrait unavailable; the 3D charac
 jayPortrait.src=new URL("./assets/3d/jay/jay-portrait.webp",import.meta.url).href;
 const canvas=$("#world"),ctx=canvas.getContext("2d"),W=540,H=960,L=[77,270,463];let g=null,raf=0,last=0,overlay=$("#game"),threeRenderer=null,campusMenu=null,tutorial=null;function renderTutorial(state){audioManager?.setRunMuted?.(state.guide?.mode==="trial");const panel=$("#ss-tutorial-guide"),arrow=$("#ss-tutorial-arrow"),instruction=$("#ss-tutorial-instruction"),sub=$("#ss-tutorial-sub"),enter=$("#ss-tutorial-enter");if(!panel)return;const victory=!!(g&&g.tutorialVictory),visible=!!(state.guide&&state.guide.mode!=="trial")||victory;panel.classList.toggle("is-visible",visible);panel.classList.toggle("is-victory",victory);const controlsHint=$(".hint");if(controlsHint)controlsHint.hidden=!!(state.guide?.mode==="trial"||victory);if(enter)enter.hidden=!(victory&&g.tutorialVictoryReady);if(victory){arrow.style.display="";arrow.textContent="✦";instruction.textContent="TUTORIAL COMPLETE";sub.textContent="JAY IS READY FOR SEMESTER ONE";}else if(state.guide){const trial=state.guide.mode==="trial";arrow.textContent=trial?"":(state.guide.arrow||"✦");arrow.style.display=trial?"none":"";instruction.textContent=state.guide.instruction||state.guide.title;sub.textContent=trial?"NO ARROWS. NO HINTS. SHOW WHAT YOU LEARNED.":"WATCH THE ARROW · THEN MAKE YOUR MOVE";}else{arrow.style.display="";}if(g){g.tutorialHold=!!state.holdActive||!!g.tutorialVictory;g.tutorialGuide=state.guide||null;if(state.guide&&g.tutorialAudioCue!==state.guide.id){g.tutorialAudioCue=state.guide.id;try{audioManager.play("ui");}catch{}}}}
 const splashRunnerPromise=createSplashRunner({mount:$("#ss-splash-runner")}).then(runner=>{window.SemesterSplashRunner=runner;return runner;}).catch(error=>{console.error("Jay splash runner failed to initialise",error);return null;});
-const campusMenuPromise=createCampusMenu({mount:$("#ss-campus-world"),onProgress:(percent,label)=>{const status=$("#ss-intro-status"),bar=$("#ss-splash-progress"),readout=$("#ss-splash-percent");if(status&&label==="campus"&&percent!==null){status.textContent="LOADING CAMPUS ENVIRONMENT";if(bar)bar.style.width=Math.max(4,Math.min(100,percent))+"%";if(readout)readout.textContent=String(Math.max(0,Math.min(100,percent))).padStart(2,"0")+"%";}}}).then(menu=>{campusMenu=menu;window.SemesterCampusMenu=menu;const coins=$("#coins")?.textContent||"0";$("#ss-menu-coins").textContent=coins;return menu;}).catch(error=>{console.error("Campus menu failed to initialise",error);window.dispatchEvent(new CustomEvent("ss-campus-menu-error",{detail:{message:error.message}}));const mount=$("#ss-campus-world");if(mount)mount.textContent="Campus environment could not load. Please reload.";throw error;});
+const campusMenuPromise=createCampusMenu({mount:$("#ss-campus-world")}).then(menu=>{campusMenu=menu;window.SemesterCampusMenu=menu;const coins=$("#coins")?.textContent||"0";$("#ss-menu-coins").textContent=coins;const root=$("#ss-campus-menu");root?.classList.add("is-active");root?.classList.remove("is-leaving");root?.setAttribute("aria-hidden","false");menu.show?.();window.__ssCampusOpeningComplete=true;window.dispatchEvent(new Event("ss-campus-opening-complete"));return menu;}).catch(error=>{console.error("Campus menu failed to initialise",error);const mount=$("#ss-campus-world");if(mount)mount.textContent="Campus environment could not load. Please reload.";throw error;});
 campusMenuPromise.catch(()=>{});
 const runnerRendererPromise=createRunnerRenderer({mount:$("#three-world"),quality:save.quality}).then(renderer=>{window.dispatchEvent(new Event("ss-renderer-ready"));threeRenderer=renderer;if(g){threeRenderer.resetRun?.(g.environmentId);threeRenderer.render(g)}return renderer;}).catch(error=>{window.dispatchEvent(new Event("ss-renderer-error"));console.error("Three.js renderer failed to initialise",error);$("#three-world").textContent="3D world could not load. Check WebGL support and reload.";throw error;});function start(){campusMenu?.leave();$("#ss-campus-menu")?.classList.remove("is-active");$("#ss-campus-menu")?.setAttribute("aria-hidden","true");overlay.classList.add("open");$("#pause-modal").classList.remove("show");$("#result-modal").classList.remove("show");$("#retry").textContent="RUN IT BACK →";g={on:true,paused:false,environmentId:save.tutorialComplete?"semester-one-campus":"tutorial-playground",t:0,d:save.up.head*18,coins:0,lane:1,jump:0,slide:0,slidePhase:null,slideAnim:0,slideElapsed:0,runPhase:0,energy:100,inv:0,spawn:2.1,obs:[],pick:[],baseSpeed:345+save.semester*22,speed:345+save.semester*22,hit:false,shield:save.up.shield>0};tutorial=null;if(!save.tutorialComplete){tutorial=createTempleTutorial({onChange:renderTutorial,onComplete:()=>{save.tutorialComplete=true;saveNow();if(g){g.tutorialVictory=true;g.tutorialVictoryAnimAt=g.tutorialAnimTime||0;g.tutorialVictoryReady=false;g.tutorialHold=true;g.jump=1;}renderTutorial({state:"complete",guide:null,holdActive:false});try{if(audioManager.play("victory",{priority:9})){const audioSettings=audioManager.getSettings();tutorialApplause.volume=.62*audioSettings.volumes.master*audioSettings.volumes.sfx;tutorialApplause.currentTime=0;tutorialApplause.play().catch(error=>console.warn("Tutorial applause could not play",error));}}catch{}}});g.tutorialHold=true;g.tutorialGuide=tutorial.snapshot().guide;renderTutorial(tutorial.snapshot());}else renderTutorial({state:"complete",guide:null});g.difficulty=getDifficultyProfile(g.d);$("#run-sem").textContent=String(Math.min(8,save.semester)).padStart(2,"0");$("#run-gpa").textContent=save.gpa.toFixed(2);$("#district").textContent=g.environmentId==="tutorial-playground"?"TUTORIAL PLAYGROUND":"CHIROMO CAMPUS";threeRenderer?.resetRun?.(g.environmentId);last=performance.now();cancelAnimationFrame(raf);raf=requestAnimationFrame(loop)}$("#play").onclick=start;$("#nav-play").onclick=start;$("#ss-tutorial-enter").onclick=()=>start();$("#pause").onclick=()=>{if(g){g.paused=true;$("#pause-modal").classList.add("show")}};$("#fullscreen").onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen()}else if(overlay.requestFullscreen){await overlay.requestFullscreen()}else{$("#fullscreen").title="Fullscreen is not supported by this browser"}}catch(error){$("#fullscreen").title="Fullscreen unavailable: "+error.message}};document.addEventListener("fullscreenchange",()=>{$("#fullscreen").textContent=document.fullscreenElement?"⛶":"⛶";$("#fullscreen").title=document.fullscreenElement?"Exit fullscreen":"Enter fullscreen";$("#fullscreen").setAttribute("aria-label",$("#fullscreen").title)});$("#resume").onclick=()=>{g.paused=false;$("#pause-modal").classList.remove("show");last=performance.now();raf=requestAnimationFrame(loop)};$("#quit").onclick=()=>finish(true);$("#retry").onclick=start;$("#back").onclick=()=>{overlay.classList.remove("open");$("#result-modal").classList.remove("show");$("#pause-modal").classList.remove("show");go("home");drawPages();const menuRoot=$("#ss-campus-menu");if(menuRoot){menuRoot.classList.add("is-active");menuRoot.classList.remove("is-leaving");menuRoot.setAttribute("aria-hidden","false");}campusMenu?.show?.();window.dispatchEvent(new CustomEvent("ss-returned-to-campus"));};function bg(){
  const phase=(g.t*.92)%1;
@@ -963,55 +889,6 @@ if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.sea
 }
 
 
-/* Opening experience: splash -> cinematic campus fly-through -> Jay lobby. */
-const intro=document.querySelector("#ss-intro");
-const introButton=document.querySelector("#ss-intro-enter");
-const introStatus=document.querySelector("#ss-intro-status");
-const splashProgress=document.querySelector("#ss-splash-progress");
-const splashPercent=document.querySelector("#ss-splash-percent");
-if(intro&&introButton&&introStatus){
- let rendererReady=false,campusReady=false,campusFailed=false,splashRunnerReady=false,entered=false,autoStartQueued=false;
- const setProgress=(value,label)=>{
-  if(label&&introStatus)introStatus.textContent=label;
-  if(value!==null&&value!==undefined){
-   const percent=Math.max(0,Math.min(100,Math.round(value)));
-   if(splashProgress)splashProgress.style.width=percent+"%";
-   if(splashPercent)splashPercent.textContent=String(percent).padStart(2,"0")+"%";
-  }
- };
- const enter=()=>{
-  if(entered)return;
-  if(introButton.dataset.retry==="true"){location.reload();return;}
-  if(!rendererReady||!campusReady||!splashRunnerReady||campusFailed)return;
-  entered=true;introButton.disabled=true;
-  introStatus.textContent="ENTERING CHIROMO CAMPUS";
-  setProgress(100,"ENTERING CHIROMO CAMPUS");
-  intro.classList.add("is-leaving");intro.setAttribute("aria-hidden","true");
-  campusMenuElement.classList.add("is-active");
-  campusMenuElement.setAttribute("aria-hidden","false");
-  const reveal=()=>{window.SemesterSplashRunner?.dispose?.();intro.remove();$("#ss-menu-play-button")?.focus();window.__ssCampusOpeningComplete=true;window.dispatchEvent(new Event("ss-campus-opening-complete"));};
-  const sequence=campusMenu?.playOpening?.();
-  if(sequence&&typeof sequence.then==="function")sequence.then(reveal).catch(error=>{console.error("Campus opening sequence failed",error);reveal();});
-  else reveal();
- };
- const ready=()=>{
-  if(!rendererReady||!campusReady||!splashRunnerReady||campusFailed||autoStartQueued)return;
-  autoStartQueued=true;setProgress(100,"CAMPUS READY · JAY IS WAITING");
-  introButton.disabled=false;
-  window.setTimeout(enter,1100);
- };
- Promise.all([splashRunnerPromise,campusMenuPromise,runnerRendererPromise]).then(([splash])=>{
-  if(!splash||campusFailed)return;
-  splashRunnerReady=true;campusReady=true;rendererReady=true;ready();
- }).catch(error=>{console.error("Opening experience readiness check failed",error);campusFailed=true;introStatus.textContent="OPENING EXPERIENCE FAILED · RELOAD TO RETRY";introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;});
- introButton.addEventListener("click",enter);
- window.addEventListener("ss-splash-runner-ready",()=>{splashRunnerReady=true;setProgress(25,"JAY IS READY · RUNNING ANIMATION LOADED");ready();},{once:true});
-window.addEventListener("ss-renderer-ready",()=>{rendererReady=true;setProgress(30,"3D WORLD INITIALISED");ready();},{once:true});
- window.addEventListener("ss-campus-menu-ready",()=>{campusReady=true;setProgress(100,"CAMPUS ENVIRONMENT READY");ready();},{once:true});
- window.addEventListener("ss-splash-runner-error",event=>{introStatus.textContent="JAY ANIMATION FAILED · "+(event.detail?.message||"CHECK CONNECTION");introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
- window.addEventListener("ss-renderer-error",()=>{introStatus.textContent="3D INITIALISATION FAILED · RELOAD TO RETRY";introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
- window.addEventListener("ss-campus-menu-error",event=>{campusFailed=true;introStatus.textContent="CAMPUS LOAD FAILED · "+(event.detail?.message||"CHECK CONNECTION");introButton.textContent="RELOAD GAME";introButton.dataset.retry="true";introButton.disabled=false;},{once:true});
-}
 const campusMenuElement=$("#ss-campus-menu"),shell=document.querySelector(".shell");
 $("#ss-menu-play-button")?.addEventListener("click",()=>$("#play")?.click());
 const menuPageMap={missions:"missions",store:"shop",achievements:"stats",rewards:"rewards",notifications:"notifications",settings:"settings"};
