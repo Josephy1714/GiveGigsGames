@@ -49,7 +49,7 @@ try{
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().environmentId==="semester-one-campus"&&window.SemesterSurvivalQA.getState().rendererEnvironment==="semester-one-campus"&&window.SemesterSurvivalQA.getState().campusRoadLoaded,undefined,{timeout:20000});
  await page.screenshot({path:resolve(out,"08-semester-one-campus-road.png"),fullPage:false});
  if(pageErrors.length)throw new Error("Browser page errors: "+pageErrors.join(" | "));
- console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-campus-menu.png","02-first-statue-cue.png","03-lane-switch.png","04-independent-skills-check.png","05-tutorial-fireworks.png","06-tutorial-complete-cta.png","07-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
+ console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-daily-spin-screen.png","02-campus-menu.png","03-first-statue-cue.png","04-lane-switch.png","05-independent-skills-check.png","06-tutorial-fireworks.png","07-tutorial-complete-cta.png","08-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
 }catch(error){
  await page.screenshot({path:resolve(out,"failure.png"),fullPage:false}).catch(()=>{});
  console.error("Tutorial browser smoke failed:",error);
