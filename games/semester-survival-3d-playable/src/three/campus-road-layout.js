@@ -23,8 +23,8 @@ export function campusLanesFitRoad() {
 export function getCampusRoadBounds(segment = 0, travelOffset = 0) {
   const transform = getCampusRoadTransform(segment, travelOffset);
   return {
-    minX: transform.x - CAMPUS_ROAD_HALF_WIDTH,
-    maxX: transform.x + CAMPUS_ROAD_HALF_WIDTH,
+    minX: transform.x - 65 * CAMPUS_ROAD_SCALE - CAMPUS_ROAD_HALF_WIDTH,
+    maxX: transform.x - 65 * CAMPUS_ROAD_SCALE + CAMPUS_ROAD_HALF_WIDTH,
     minZ: transform.z - CAMPUS_ROAD_SEGMENT_LENGTH / 2,
     maxZ: transform.z + CAMPUS_ROAD_SEGMENT_LENGTH / 2
   };
