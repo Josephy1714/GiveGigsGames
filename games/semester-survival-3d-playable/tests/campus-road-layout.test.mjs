@@ -12,8 +12,8 @@ test("three gameplay lanes fit within the imported campus asphalt width",()=>{
 test("campus road segment ends join the next segment without a gap",()=>{
  const a=getCampusRoadTransform(0,0);
  const b=getCampusRoadTransform(1,0);
- assert.equal(a.z-60,b.z+60);
- assert.equal(a.z-60,CAMPUS_ROAD_BASE_Z-60);
+ assert.equal(a.z-150,b.z+150);
+ assert.equal(a.z-150,CAMPUS_ROAD_BASE_Z-150);
 });
 
 test("scrolling wraps smoothly and keeps segment ordering",()=>{
@@ -28,6 +28,6 @@ test("transformed GLB asphalt bounds contain all three gameplay lane centers",()
  assert.equal(bounds.minX,-3.75);
  assert.equal(bounds.maxX,3.75);
  assert.ok(CAMPUS_LANE_X.every(x=>x>bounds.minX&&x<bounds.maxX));
- assert.equal(bounds.maxZ,5);
- assert.equal(bounds.minZ,-115);
+ assert.equal(bounds.maxZ,0);
+ assert.equal(bounds.minZ,-300);
 });
