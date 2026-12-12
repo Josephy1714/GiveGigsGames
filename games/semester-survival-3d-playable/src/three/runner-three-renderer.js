@@ -436,7 +436,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const progress=clamp(g.rampState.elapsed/RAMP_VEHICLE.dismountDurationSeconds,0,1);
    rampSurfaceY=(Number(g.rampState.startHeight)||0)*(1-progress)+Math.sin(progress*Math.PI)*.62;
   }
-  const jumpY=g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;
+  const victoryJumpElapsed=g.tutorialVictory?Math.max(0,(Number(g.tutorialAnimTime)||0)-(Number(g.tutorialVictoryAnimAt)||0)):0;const jumpY=g.tutorialVictory?Math.sin(clamp(victoryJumpElapsed/1.35,0,1)*Math.PI)*1.42:g.jump>0?Math.sin((1-g.jump)*Math.PI)*1.12:0;mount.dataset.tutorialVictoryJumpHeight=jumpY.toFixed(3);
   if(g.vehicleImpact)playerX=Number.isFinite(Number(g.impactPlayerX))?Number(g.impactPlayerX):laneX[g.lane??1];else playerX=THREE.MathUtils.damp(playerX,laneX[g.lane??1],13,dt);const carryVisible=!!g.carryState;const carryActive=!!(g.carryState&&isCarryEventActive(g.carryState));carryVehicle.visible=carryVisible;if(carryVisible){const carryX=carryActive?playerX:laneX[g.carryState.lane??g.lane??1];carryVehicle.position.set(carryX,0,Number(g.carryState.vehicleZ)||0);for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=worldTravel/.35;}
   collideWithTraffic(g);
   const lateralSpeed=dt>0?(playerX-previousPlayerX)/dt:0;previousPlayerX=playerX;
