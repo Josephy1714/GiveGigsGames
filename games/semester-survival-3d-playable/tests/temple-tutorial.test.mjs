@@ -36,6 +36,7 @@ test("the independent trial hides arrows and only completes after all five moves
   const state=tutorial.snapshot();
   assert.equal(state.guide.mode,"trial");
   assert.equal(state.guide.arrow,"");
+  assert.equal(state.holdActive,false,"independent trial must not pause the run");
   tutorial.update(1.1);
   assert.equal(tutorial.record(action).accepted,true);
  }
