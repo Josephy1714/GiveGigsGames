@@ -15,6 +15,7 @@ async function swipe(direction){const points={left:[320,450,80,450],right:[80,45
 async function performLane(action,direction,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.68;},action,{timeout:12000});await swipe(direction);await waitForGuide(next);}
 async function performTimedAction(action,direction,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.7&&s.obstacle.z<=.82;},action,{timeout:15000});await swipe(direction);await waitForGuide(next);}
 async function performCollect(direction,next){await waitForGuide("collect");await waitForHold();await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().pickups>0,undefined,{timeout:5000});await swipe(direction);if(next==="complete")await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete",undefined,{timeout:15000});else await waitForGuide(next);}
+async function performTrialAction(action,direction,next){await waitForGuide(action);await swipe(direction);await waitForGuide(next);}
 try{
  await page.addInitScript(()=>localStorage.clear());
  await page.goto(baseUrl,{waitUntil:"domcontentloaded",timeout:60000});
@@ -32,6 +33,13 @@ try{
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().trafficActiveCount===0,undefined,{timeout:5000});
  const initialTraffic=await page.evaluate(()=>window.SemesterSurvivalQA.getState().trafficActiveCount);if(initialTraffic!==0)throw new Error("Tutorial playground must suppress ambient traffic; got "+initialTraffic+" vehicles.");
  await page.screenshot({path:resolve(out,"03-first-statue-cue.png"),fullPage:false});
+ // Deliberately fail the first guided move; the run must stop and offer a clean restart.
+ await swipe("right");
+ await page.waitForFunction(()=>document.querySelector("#result-modal")?.classList.contains("show")&&document.querySelector("#result-title")?.textContent==="TUTORIAL FAILED",undefined,{timeout:20000});
+ if(await page.locator("#retry").textContent()!=="RESTART TUTORIAL →")throw new Error("Tutorial failure must offer a fresh restart.");
+ await page.screenshot({path:resolve(out,"03a-tutorial-failed-restart.png"),fullPage:false});
+ await page.locator("#retry").click();
+ await waitForGuide("lane-left");
  await performLane("lane-left","left","lane-right");
  await page.screenshot({path:resolve(out,"04-lane-switch.png"),fullPage:false});
  await performLane("lane-right","right","jump");
@@ -42,10 +50,10 @@ try{
  const trialUi=await page.evaluate(()=>({panelVisible:document.querySelector("#ss-tutorial-guide")?.classList.contains("is-visible"),controlsHidden:document.querySelector(".hint")?.hidden,held:window.SemesterSurvivalQA.getState().tutorialHold}));
  if(trialUi.panelVisible||!trialUi.controlsHidden||trialUi.held)throw new Error("Independent trial must have no tutorial panel, no control legend and no pause: "+JSON.stringify(trialUi));
  await page.screenshot({path:resolve(out,"05-independent-skills-check.png"),fullPage:false});
- await performLane("lane-left","left","lane-right");
- await performLane("lane-right","right","jump");
- await performTimedAction("jump","up","slide");
- await performTimedAction("slide","down","collect");
+ await performTrialAction("lane-left","left","lane-right");
+ await performTrialAction("lane-right","right","jump");
+ await performTrialAction("jump","up","slide");
+ await performTrialAction("slide","down","collect");
  await performCollect("left","complete");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete"&&window.SemesterSurvivalQA.getState().tutorialVictory,undefined,{timeout:15000});
  await page.waitForFunction(()=>{const state=window.SemesterSurvivalQA.getState();return state.tutorialVictoryElapsed>=.7&&state.tutorialVictoryElapsed<2.2;},undefined,{timeout:5000});
