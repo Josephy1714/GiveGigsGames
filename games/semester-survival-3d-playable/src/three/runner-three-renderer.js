@@ -280,7 +280,17 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   const root=i===0?campusTemplate:campusTemplate.clone(true);
   const transform=getCampusRoadTransform(i,0);
   root.scale.setScalar(CAMPUS_ROAD_SCALE);root.rotation.y=Math.PI/2;root.position.set(transform.x,transform.y,transform.z);
-  root.updateMatrixWorld(true);scene.add(root);campusRoots.push(root);
+  root.updateMatrixWorld(true);
+  // Imported campus props were authored around a different road alignment. Keep the
+  // roadside scenery, but remove any named tree/vehicle prop whose transformed bounds
+  // intrude into the runner's 7.5-unit road corridor.
+  const hideRoadIntrusions=node=>{
+   if(!node.name||!/(tree|palm|plant|shrub|vegetation|foliage|car|vehicle|bus|truck|van|motorcycle)/i.test(node.name))return;
+   const bounds=new THREE.Box3().setFromObject(node);
+   if(!bounds.isEmpty()&&bounds.max.x>-3.75&&bounds.min.x<3.75)node.visible=false;
+  };
+  root.traverse(hideRoadIntrusions);
+  scene.add(root);campusRoots.push(root);
  }
  // A ground-only third segment keeps the actual campus road continuous at the far clip
  // without tripling all of the campus buildings and props on mobile GPUs.
@@ -391,7 +401,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   if(!g)return;
   const campusMode=g.environmentId==="semester-one-campus";
   mount.dataset.activeEnvironment=campusMode?"semester-one-campus":"tutorial-playground";
-  laneX=[...PLAYGROUND_LANE_X];
+  laneX=[...(campusMode?CAMPUS_LANE_X:PLAYGROUND_LANE_X)];
   world.visible=true;repeatWorld.visible=true;
   const dt=clamp(g.t-lastGameT,0,.05);lastGameT=g.t;
   // Obstacles advance 0.55 normalized units per second across a 46-unit depth span.
@@ -540,8 +550,9 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   for(let i=0;i<24;i++){const candidate=g.t+.001+i*.035;const score=Math.abs(Math.sin(candidate*48))+.7*Math.abs(Math.sin(candidate*36));if(score>best){best=score;impactTime=candidate;}}
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
  },resetRun(environmentId="tutorial-playground"){
-  laneX=[...PLAYGROUND_LANE_X];
-  const campusMode=environmentId==="semester-one-campus";world.visible=true;repeatWorld.visible=true;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,0);root.position.set(transform.x,transform.y,transform.z);root.visible=campusMode;});
+  const campusMode=environmentId==="semester-one-campus";
+  laneX=[...(campusMode?CAMPUS_LANE_X:PLAYGROUND_LANE_X)];
+  world.visible=true;repeatWorld.visible=true;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,0);root.position.set(transform.x,transform.y,transform.z);root.visible=campusMode;});
   lastGameT=0;worldTravel=0;trafficTravel=0;playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
   mount.dataset.trafficActiveCount=environmentId==="tutorial-playground"?"0":"6";
   traffic.forEach((vehicle,index)=>{vehicle.visible=environmentId!=="tutorial-playground"&&index<6;vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*43);vehicle.userData.previousCollisionZ=vehicle.position.z;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
