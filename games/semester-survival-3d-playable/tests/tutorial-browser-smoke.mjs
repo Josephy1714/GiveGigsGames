@@ -28,6 +28,7 @@ try{
  await page.screenshot({path:resolve(out,"02-campus-menu.png"),fullPage:false});
  await page.locator("#ss-menu-play-button").click({timeout:15000});
  await page.waitForFunction(()=>document.querySelector("#game")?.classList.contains("open")&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
+ await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().trafficActiveCount===0,undefined,{timeout:5000});
  const initialTraffic=await page.evaluate(()=>window.SemesterSurvivalQA.getState().trafficActiveCount);if(initialTraffic!==0)throw new Error("Tutorial playground must suppress ambient traffic; got "+initialTraffic+" vehicles.");
  await page.screenshot({path:resolve(out,"03-first-statue-cue.png"),fullPage:false});
  await performLane("lane-left","left","lane-right");
