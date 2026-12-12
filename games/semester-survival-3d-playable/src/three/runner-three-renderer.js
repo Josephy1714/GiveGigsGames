@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { CAMPUS_LANE_X, PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
+import { CAMPUS_LANE_X, PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_GROUND_LONGITUDINAL_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
 import { loadJayCharacter } from "./jay-character.js";
 import { resolveRunnerAnimationState } from "../animation/three-character-animation.js";
 import { resolveQualityProfile } from "./quality-profile.js";
@@ -272,6 +272,8 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  });
  const campusGround=campusTemplate.getObjectByName("Ground");
  if(!campusGround)throw new Error("Semester One campus is missing its authored road/ground mesh.");
+ // Stretch the campus ground/road along its authored travel axis, while leaving buildings and props at their original proportions.
+ campusGround.scale.x=CAMPUS_GROUND_LONGITUDINAL_SCALE;
  const campusRoots=[];
  for(let i=0;i<2;i++){
   const root=i===0?campusTemplate:campusTemplate.clone(true);
