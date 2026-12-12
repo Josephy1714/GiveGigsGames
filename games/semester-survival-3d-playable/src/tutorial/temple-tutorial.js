@@ -3,7 +3,7 @@ const LESSONS = Object.freeze([
   { id:"lane-right", action:"lane-right", title:"CHANGE LANES", instruction:"SWIPE RIGHT", arrow:"→", laneDelta:1 },
   { id:"jump", action:"jump", title:"CLEAR THE HURDLE", instruction:"SWIPE UP TO JUMP", arrow:"↑" },
   { id:"slide", action:"slide", title:"SLIDE UNDER", instruction:"SWIPE DOWN TO SLIDE", arrow:"↓" },
-  { id:"collect", action:"collect", title:"COLLECT CAMPUS COINS", instruction:"MOVE INTO THE COIN TRAIL", arrow:"◈" }
+  { id:"collect", action:"collect", title:"COLLECT CAMPUS COINS", instruction:"RUN THROUGH THE COIN TRAIL", arrow:"◈" }
 ]);
 const TRIAL = Object.freeze(["lane-left","lane-right","jump","slide","collect"]);
 const HOLD_SECONDS = 1.05;
