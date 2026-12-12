@@ -35,3 +35,19 @@ test("the independent skills check removes the always-on control legend as well 
  assert.match(html,/controlsHint\.hidden=!!\(state\.guide\?\.mode==="trial"\|\|victory\)/);
  assert.match(html,/visible=!!\(state\.guide&&state\.guide\.mode!=="trial"\)\|\|victory|visible=!!\(\(state\.guide&&state\.guide\.mode!=="trial"\)\|\|victory\)/);
 });
+
+
+test("a failed tutorial move stops the run and exposes a restart instead of dragging the obstacle along",()=>{
+ assert.match(html,/g\.pendingFinish="TUTORIAL FAILED"/);
+ assert.match(html,/g\.speed=0;g\.inv=999/);
+ assert.match(html,/o\.hitHold=Infinity/);
+ assert.match(html,/\$\("#retry"\)\.textContent="RESTART TUTORIAL →"/);
+ assert.match(html,/tutorialAwareFinish\(false,why\)/);
+});
+
+test("the independent skills check records lane, jump and slide actions immediately without spawning more hurdles",()=>{
+ assert.match(html,/if\(state\.guide\.mode==="trial"\)\{g\.tutorialPendingAction=null;tutorial\.record\(action\);\}/);
+ assert.match(html,/trialAction=tutorial\.snapshot\(\)\.state!=="complete"/);
+ assert.match(html,/if\(trialAction\)tutorial\.record\(k\)/);
+ assert.match(html,/state\.guide\.mode!=="trial"&&\(a==="jump"/);
+});
