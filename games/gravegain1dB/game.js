@@ -708,12 +708,18 @@
         try {
             if (!G || !G.canvas) return;
             var q = G.preset;
-            var cssW = G.canvas.clientWidth || 960;
-            var cssH = Math.round(cssW * 540 / 960);
-            var dpr = Math.min(window.devicePixelRatio || 1, q.pixelRatioMax);
-            G.canvas.width = Math.round(cssW * dpr);
-            G.canvas.height = Math.round(cssH * dpr);
-            G.dpr = dpr;
+            var surface = G.overlay || G.canvas;
+            var bounds = surface.getBoundingClientRect();
+            var cssW = Math.min(bounds.width, bounds.height * 960 / 540) || 960;
+            var dpr = Math.min(window.devicePixelRatio || 1, q.pixelRatioMax || 1);
+            var width = Math.max(1, Math.round(cssW * dpr));
+            var height = Math.max(1, Math.round(width * 540 / 960));
+            if (G.three && (G.canvas.width !== width || G.canvas.height !== height)) {
+                G.three.renderer.setSize(width, height, false);
+            }
+            if (surface.width !== width) surface.width = width;
+            if (surface.height !== height) surface.height = height;
+            G.dpr = width / 960;
             G.viewW = 960; G.viewH = 540;
         } catch (e) { /* ignore */ }
     }
@@ -950,6 +956,7 @@
             var cl = el('gg1dCryptLine');
             if (cl) cl.hidden = true;
             renderCodex();
+            renderMenuBackdrop();
         } catch (e) { /* ignore */ }
     }
 
@@ -1439,7 +1446,8 @@
 
     function renderMenuBackdrop() {
         try {
-            var c = el('gg1dCanvas');
+            // Leave the main canvas available for WebGL when a run starts.
+            var c = el('gg1dOverlayCanvas');
             if (!c) return;
             var ctx = c.getContext('2d');
             if (!ctx) return;
@@ -1447,7 +1455,7 @@
             ctx.fillStyle = '#05030d';
             ctx.fillRect(0, 0, c.width, c.height);
             ctx.fillStyle = 'rgba(168,85,247,0.25)';
-            ctx.beginPath(); ctx.arc(c.width * 0.8, c.height * 0.2, 60, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(c.width * 0.8, c.height * 0.2, c.width / 16, 0, Math.PI * 2); ctx.fill();
         } catch (e) { /* ignore */ }
     }
 

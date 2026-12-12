@@ -226,7 +226,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                 <div class="menu-buttons">
                     <button class="btn btn-menu btn-pulse" id="btnGoToCharSelect">⚡ INITIATE CONTRACT</button>
                     <button class="btn btn-menu btn-secondary" id="btnOpenGuide">📚 TACTICAL FIELD MANUAL</button>
-                    <button class="btn btn-menu btn-secondary" id="btnMenuCredits" onclick="document.getElementById('TEMPLATE-4weird-credits').scrollIntoView({behavior: 'smooth'})">👥 CREDITS</button>
+                    <button class="btn btn-menu btn-secondary" id="btnMenuCredits" type="button">👥 CREDITS</button>
                 </div>
 
                 <div class="menu-footer-tag">
@@ -461,7 +461,13 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
         </div>
     </div>
 
-    <!-- Credits Section -->
+    <dialog id="creditsDialog" aria-labelledby="creditsTitle">
+        <h2 id="creditsTitle">Credits &amp; Personnel</h2>
+        <div id="gameCredits"></div>
+        <form method="dialog">
+            <button class="btn btn-secondary" type="submit">Close</button>
+        </form>
+    </dialog>
     <!-- Maker Bio Section -->
     <!-- More Games -->
     <script src="assassin_contracts.js"></script>
@@ -476,16 +482,12 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <script src="fx/70-menu.js"></script>
     <script src="../html/game-meta.js"></script>
     <script>
-        // Load game metadata and populate credits
         (function() {
+            const creditsDialog = document.getElementById('creditsDialog');
+            document.getElementById('btnMenuCredits').addEventListener('click', () => creditsDialog.showModal());
             fetch('game.json')
                 .then(r => r.json())
-                .then(data => {
-                    // Security: bio/credits go through FourWeirdMeta
-                    // (textContent + http(s)-only URLs), never innerHTML.
-                    window.FourWeirdMeta.setBio('TEMPLATE-4weird-maker-bio', data.maker && data.maker.bio);
-                    window.FourWeirdMeta.renderCredits('TEMPLATE-4weird-credits-grid', data.credits);
-                })
+                .then(data => window.FourWeirdMeta.renderCredits('gameCredits', data.credits))
                 .catch(err => console.log('Metadata load fallback:', err));
         })();
     </script>

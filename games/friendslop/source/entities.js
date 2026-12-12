@@ -52,17 +52,16 @@ class Player {
         this.flash = 0;
     }
 
-    update(speedMul = 1) {
+    moveTo(x, y) {
+        this.x = Math.max(0, Math.min(canvas.width - this.width, x));
+        // Keep the robots below the friends so upward throws can still reach them.
+        this.y = Math.max(150, Math.min(canvas.height - this.height, y));
+    }
+
+    update(speedMul = 1, stickX = 0, stickY = 0) {
         const spd = this.speed * speedMul;
-        if (this.moveLeft && this.x > 0) this.x -= spd;
-        if (this.moveRight && this.x < canvas.width - this.width) this.x += spd;
-        // Slop-stick feed/move: analog drift from the left joystick (-1..1)
-        const stick = (game && typeof game.stickX === 'number') ? game.stickX : 0;
-        if (stick) {
-            this.x += stick * spd * 1.2;
-            if (this.x < 0) this.x = 0;
-            if (this.x > canvas.width - this.width) this.x = canvas.width - this.width;
-        }
+        const keyboardX = Number(this.moveRight) - Number(this.moveLeft);
+        this.moveTo(this.x + (keyboardX + stickX * 1.2) * spd, this.y + stickY * 1.2 * spd);
         if (this.flash > 0) this.flash--;
     }
 

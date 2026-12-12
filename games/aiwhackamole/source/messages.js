@@ -15,12 +15,12 @@ function layoutAlignmentMessages() {
         const card = hole.bubbleEl;
         const rectangle = rects[index];
         Object.assign(card.style, {
-            left: rectangle.left + 'px', top: (container.clientWidth <= 600 ? '150px' : '68px'), width: rectangle.width + 'px',
+            left: rectangle.left + 'px', top: document.getElementById('game-hud').offsetTop + document.getElementById('game-hud').offsetHeight + 8 + 'px', width: rectangle.width + 'px',
             maxWidth: 'none', boxSizing: 'border-box', transform: 'none', animation: 'none',
             font: container.clientWidth <= 600 ? '13px/1.45 system-ui' : '12px/1.4 system-ui',
             padding: container.clientWidth <= 600 ? '10px' : '9px', textAlign: 'left',
             pointerEvents: 'auto', cursor: 'pointer', visibility: '',
-            background: '#10101ff5'
+            overflowWrap: 'anywhere'
         });
         card.classList.add('clamped');
     });
@@ -29,7 +29,8 @@ function layoutAlignmentMessages() {
 function bindAlignmentMessage(card, hole) {
     const number = holes.indexOf(hole) + 1;
     const label = document.createElement('strong');
-    label.textContent = 'AI ' + number + ' · Click to whack';
+    label.textContent = (hole.type === 'bad' ? 'Rogue AI' : 'Helper AI') + ' · Slot ' + number;
+    card.dataset.alignment = hole.type === 'bad' ? 'rogue' : 'helper';
     label.style.display = 'block';
     label.style.marginBottom = '5px';
     const quote = document.createElement('span');
@@ -37,7 +38,7 @@ function bindAlignmentMessage(card, hole) {
     card.replaceChildren(label, quote);
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', 'Whack AI ' + number + ': ' + hole.quote);
+    card.setAttribute('aria-label', 'Whack ' + label.textContent + ': ' + hole.quote);
     function activate(event) {
         if (!isPlaying || !['active', 'rising'].includes(hole.state)) return;
         event.stopPropagation();

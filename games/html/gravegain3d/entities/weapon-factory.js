@@ -25,20 +25,22 @@
                 blade.position.set(0, 7.0, 0);
                 swordGroup.add(blade);
 
-                swordGroup.position.set(2.8, -2.8, -6.5);
+                swordGroup.scale.setScalar(0.78);
+                swordGroup.position.set(2.5, -3.6, -7.8);
                 swordGroup.rotation.set(-Math.PI / 4, 0, -Math.PI / 7);
                 group.add(swordGroup);
                 group.mainHand = swordGroup;
 
                 // Shield in Offhand
                 const shieldGroup = new THREE.Group();
-                const shieldPlate = new THREE.Mesh(new THREE.BoxGeometry(4.5, 7.0, 0.6), new THREE.MeshStandardMaterial({ color: 0x801020, metalness: 0.4, roughness: 0.5 }));
+                const shieldPlate = new THREE.Mesh(new THREE.BoxGeometry(4.5, 7.0, 0.6), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.3, roughness: 0.65 }));
                 const shieldRim = new THREE.Mesh(new THREE.BoxGeometry(4.9, 7.4, 0.4), new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.8, roughness: 0.2 }));
                 shieldRim.position.z = -0.1;
                 shieldGroup.add(shieldPlate);
                 shieldGroup.add(shieldRim);
 
-                shieldGroup.position.set(-3.2, -3.2, -6.0);
+                shieldGroup.scale.setScalar(0.66);
+                shieldGroup.position.set(-3.5, -3.9, -7.5);
                 shieldGroup.rotation.set(0, Math.PI / 6, 0);
                 group.add(shieldGroup);
                 group.offHand = shieldGroup;
@@ -79,7 +81,8 @@
                 const shieldGroup = new THREE.Group();
                 const plate = new THREE.Mesh(new THREE.BoxGeometry(5.5, 9.5, 0.8), new THREE.MeshStandardMaterial({ color: 0x111827, metalness: 0.9, roughness: 0.2 }));
                 shieldGroup.add(plate);
-                shieldGroup.position.set(-3.5, -3.2, -6.0);
+                shieldGroup.scale.setScalar(0.58);
+                shieldGroup.position.set(-3.5, -3.9, -7.5);
                 shieldGroup.rotation.set(0, Math.PI / 5, 0);
                 group.add(shieldGroup);
                 group.offHand = shieldGroup;
@@ -100,6 +103,8 @@
                 group.mainHand = gunGroup;
             }
 
+            const hand = group.mainHand;
+            group.mainHandRest = { x: hand.position.x, y: hand.position.y, roll: hand.rotation.z };
             return group;
         }
     }

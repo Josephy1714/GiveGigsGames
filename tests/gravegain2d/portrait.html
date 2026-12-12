@@ -1,0 +1,143 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>GraveGain 2D portrait regression</title>
+<pre id="result">Waiting for game</pre>
+<iframe title="GraveGain 2D game" width="390" height="844"></iframe>
+<script>
+const frame = document.querySelector('iframe');
+const result = document.querySelector('#result');
+const compact = location.hash === '#compact';
+if (compact) {
+    frame.width = 320;
+    frame.height = 568;
+}
+
+function assert(condition, message) {
+    if (!condition) throw new Error(message);
+}
+
+frame.onload = async () => {
+    try {
+        const win = frame.contentWindow;
+        const doc = win.document;
+        const game = win.GraveGainGame;
+        const find = selector => doc.querySelector(selector);
+        const dismiss = () => [...doc.querySelectorAll('#gigglesHelpDraft button')]
+            .find(button => button.textContent === 'Maybe later');
+
+        assert(win.innerWidth === Number(frame.width) && win.innerHeight === Number(frame.height), 'Expected a portrait viewport');
+        game.input.setTapMove(true);
+        find('#btnPlay').click();
+        find('#btnCharSelectStart').click();
+        await new Promise(resolve => setTimeout(resolve, 50));
+
+        const later = dismiss();
+        const cards = [...find('#gigglesHelpDraft > section > div:last-child').children];
+        const laterRect = later.getBoundingClientRect();
+        assert(cards.length === 3 && cards.every(card => card.offsetHeight >= 44), 'Three touch-size reward cards');
+        assert(laterRect.height >= 44 && cards.every(card => card.getBoundingClientRect().bottom < laterRect.top),
+            'Dismissal is a touch-size target beneath the cards');
+        later.scrollIntoView({ block: 'nearest' });
+        assert(later.getBoundingClientRect().bottom <= win.innerHeight, 'Dismissal can scroll fully into view');
+        assert(game.loop.isPaused, 'Help Case suspends the run');
+        later.click();
+        assert(!find('#gigglesHelpDraft') && !game.loop.isPaused && game.gigglesHelpUses === 3,
+            'Dismissal resumes play without spending help');
+        find('#gigglesHelpReopen').click();
+        assert(dismiss() && game.loop.isPaused, 'Help Case can be reopened');
+        win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        assert(!dismiss() && !game.loop.isPaused && game.gigglesHelpUses === 3,
+            'Escape dismisses Help Case without spending help');
+
+        game.loop.stop();
+        const random = win.Math.random;
+        try {
+            win.Math.random = () => 0.5;
+            const floor = game.generator.generate(1);
+            const stairs = floor.rooms.find(room => room.type === 'safespace');
+            assert(stairs && stairs !== floor.spawnRoom && floor.grid[stairs.cx][stairs.cy] === 0,
+                'Overlapping placements still create stairs in a separate room');
+        } finally {
+            win.Math.random = random;
+        }
+        game.enemies = [];
+        game.loot = [];
+        const player = game.player;
+        game.camera.x = player.x - 500;
+        game.camera.y = player.y - 300;
+        game.render();
+        assert(!game.loop.frameErrors, 'The game renders without frame errors');
+        assert(/[↖↑↗←→↙↓↘] Find the stairs/.test(find('#dungeonObjective').textContent), 'Endless runs show the stairs bearing');
+        assert(game.lightCtx.getImageData(0, 599, 1, 1).data[3] < 128, 'Unlit tiles retain contrast');
+        game.currentMission = { objectives: [{ id: 'collect_ore', current: 0, count: 1 }] };
+        game.loot = [{ x: player.x + 90, y: player.y, type: 'item', getEmoji: () => '📜' }];
+        game.render();
+        assert(find('#dungeonObjective').textContent === '→ Collect ore', 'Mission cue points to the relevant pickup');
+        game.currentMission = null;
+        game.loot = [];
+
+        const field = find('#canvasContainer');
+        const pad = find('#cryptStickBase');
+        const world = field.getBoundingClientRect();
+        const control = pad.getBoundingClientRect();
+        const centerX = world.left + world.width / 2;
+        const centerY = world.top + world.height / 2;
+        const padX = control.left + control.width / 2;
+        const padY = control.top + control.height / 2;
+        assert(control.right < centerX && control.top > centerY, 'Movement pad is below and left of the player');
+        assert([...doc.querySelectorAll('#runeCluster button')].every(button =>
+            !button.offsetWidth || button.getBoundingClientRect().left >= control.right), 'Combat buttons leave the pad clear');
+
+        function touch(type, target, id, x, y) {
+            const point = new win.Touch({ identifier: id, target, clientX: x, clientY: y });
+            target.dispatchEvent(new win.TouchEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                changedTouches: [point],
+                touches: type === 'touchend' || type === 'touchcancel' ? [] : [point]
+            }));
+        }
+
+        touch('touchstart', field, 1, centerX, centerY);
+        assert(!game.input.joystick.active && !pad.classList.contains('on'), 'A field touch never activates the stick');
+        touch('touchcancel', field, 1, centerX, centerY);
+        assert(!game.input.tapMove.active, 'A canceled tap leaves no destination');
+        touch('touchstart', field, 2, centerX + 26, centerY);
+        touch('touchend', field, 2, centerX + 26, centerY);
+        assert(game.input.tapMove.active && game.input.tapMove.x > player.x, 'Tap ON selects a world destination');
+        const startX = player.x;
+        game.update(0.04);
+        assert(player.x > startX, 'The player moves toward the tapped destination');
+
+        find('#thumbTapBtn').click();
+        assert(!game.input.tapMoveEnabled, 'The Tap toggle disables destinations');
+        touch('touchstart', field, 3, centerX + 26, centerY);
+        touch('touchend', field, 3, centerX + 26, centerY);
+        assert(!game.input.tapMove.active, 'Tap OFF ignores a field tap');
+
+        const startY = player.y;
+        touch('touchstart', pad, 4, padX, padY);
+        touch('touchmove', pad, 4, padX, padY - 56);
+        assert(game.input.joystick.y < -0.9 && pad.classList.contains('on'), 'Pad drag supplies directional input with Tap OFF');
+        game.update(0.04);
+        assert(player.y < startY, 'The player moves in the drag direction');
+        touch('touchcancel', pad, 4, padX, padY - 56);
+        assert(!game.input.joystick.active && game.input.joystick.y === 0 && !pad.classList.contains('on'),
+            'Cancel releases the stick and resets its visual state');
+
+        find('#thumbTapBtn').click();
+        touch('touchstart', pad, 5, padX, padY);
+        touch('touchmove', pad, 5, padX + 56, padY);
+        assert(game.input.joystick.x > 0.9, 'Pad drag also works with Tap ON');
+        touch('touchend', pad, 5, padX + 56, padY);
+        assert(!game.input.joystick.active && game.input.joystick.x === 0, 'Release clears movement input');
+        touch('touchstart', pad, 5, padX, padY);
+        touch('touchend', pad, 5, padX, padY);
+        assert(!game.input.joystick.active && !game.input.tapMove.active, 'A pad tap releases the stick without setting a destination');
+        result.textContent = 'PASS';
+    } catch (error) {
+        result.textContent = 'FAIL ' + error.message;
+    }
+};
+frame.src = '../../games/html/gravegain2d/index.html';
+</script>

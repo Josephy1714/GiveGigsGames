@@ -60,10 +60,6 @@ html, body {
 #gg1dTouch {
     display: flex; flex-direction: column; gap: 8px; margin-top: 8px;
 }
-#gg1dRitualLabel {
-    text-align: center; font-size: 0.72rem; letter-spacing: 0.12em;
-    color: var(--gg1d-dim); font-family: Orbitron, Outfit, sans-serif;
-}
 #gg1dRitualRow, #gg1dRitualRow2 { display: flex; gap: 8px; }
 #gg1dTouch button {
     flex: 1 1 0; min-width: 0; min-height: 64px; padding: 16px 4px;
@@ -103,7 +99,7 @@ html, body {
 #gg1dChargeFill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gg1d-purple), var(--gg1d-gold)); }
 /* ---- Portrait / coarse-pointer: big ritual buttons, full-width vertical stack ---- */
 @media (max-width: 640px), (pointer: coarse) {
-    #gg1dWrap { padding: 8px 8px max(12px, env(safe-area-inset-bottom)); }
+    #gg1dWrap { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
     #gg1dHud { font-size: 0.95rem; gap: 8px 12px; }
     #gg1dHud .bar { width: 110px; height: 14px; }
     #gg1dStage { aspect-ratio: 16/10; }
@@ -117,12 +113,6 @@ html, body {
     #gg1dGoBtn { width: 100%; min-height: 60px; font-size: 1.1rem; }
     #gg1dBannerCard { max-width: 92vw; padding: 14px 14px; }
     #gg1dBannerText { font-size: 0.95rem; }
-}
-@media (orientation: portrait) and (max-width: 640px) {
-    /* vertical portrait layout: stage first, controls docked to thumb reach */
-    #gg1dStage { order: 1; }
-    #gg1dCryptLine { position: sticky; bottom: 0; }
-    #gg1dTouch { position: sticky; bottom: 0; z-index: 5; background: rgba(0,0,0,.55); backdrop-filter: blur(2px); padding-bottom: env(safe-area-inset-bottom); }
 }
 #gg1dMenu {
     background: rgba(10, 8, 24, 0.94); border: 1px solid rgba(168, 85, 247, 0.5);
@@ -148,7 +138,43 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
     #gg1dBannerCard { box-shadow: none; }
 }
-/* Fullscreen contract: black stage, centered canvas, overlay button. */
-#gg1dStage:fullscreen { background: #000; display: flex; align-items: center; justify-content: center; width: 100vw; }
-#gg1dStage:fullscreen #gg1dCanvas { width: min(100vw, 177.78vh); height: auto; }
-#gg1dFsBtn { position: absolute; top: 8px; right: 8px; z-index: 5; background: rgba(10,8,24,.8); color: #e2e8f0; border: 1px solid rgba(168,85,247,.5); border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: .8rem; }
+#gg1dFsBtn {
+    position: absolute; top: 8px; left: 8px; z-index: 5;
+    min-width: 44px; min-height: 44px; background: #151023; color: #f5f3ff;
+    border: 1px solid #a78bfa; border-radius: 8px; font-size: 1.25rem;
+}
+#gg1dFeedback, #gg1dEvent {
+    margin-top: 6px; padding: 7px 10px; border: 1px solid #76619c; border-radius: 8px;
+    background: #151023; color: #fff; font: 600 0.9rem/1.3 Outfit, system-ui, sans-serif;
+}
+#gg1dFeedback { min-height: 34px; border-left: 4px solid #c4b5fd; }
+#gg1dFeedback[data-tone="danger"] { border-left-color: #fda4af; }
+#gg1dFeedback[data-tone="success"] { border-left-color: #86efac; }
+#gg1dEvent { text-align: left; color: #fde68a; }
+#gg1dWrap [hidden] { display: none; }
+#gg1dWrap.is-fullscreen {
+    max-width: none; width: 100%; height: 100dvh; min-height: 0;
+    background: #05030d; overflow: auto;
+}
+#gg1dWrap.fills-window { position: fixed; inset: 0; z-index: 1000; }
+#gg1dWrap.is-fullscreen #gg1dStage { flex: 1 0 180px; aspect-ratio: auto; }
+#gg1dWrap.is-playing #gg1dCanvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto;
+}
+#gg1dWrap.is-playing #gg1dCryptLine { height: 48px; }
+#gg1dWrap.is-playing #gg1dTouch button { min-height: 44px; padding: 6px 4px; }
+#gg1dBanner { z-index: 4; }
+#gg1dBanner.on #gg1dBannerCard { pointer-events: auto; }
+#gg1dBannerCard { max-height: calc(100% - 30px); overflow: auto; }
+@media (orientation: portrait) and (max-width: 640px) {
+    #gg1dWrap.is-playing { height: 100dvh; }
+    #gg1dWrap.is-playing #gg1dStage { flex: 1 0 210px; aspect-ratio: auto; }
+    #gg1dHud { font-size: .85rem; gap: 4px 8px; padding: 6px 8px; margin-bottom: 4px; }
+    #gg1dHud .bar { width: clamp(48px, 16vw, 88px); height: 8px; }
+    #gg1dTouch { gap: 4px; margin-top: 4px; }
+    #gg1dWrap.is-fullscreen { padding: max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left)); }
+}
+/* This game has its own Giggles button beside the fullscreen control. */
+#gigglesHelpReopen { display: none; }
+#gigglesHelpToast { pointer-events: none; top: 66px; bottom: auto !important; }
+#gg1dEvent::after { content: ' ×'; color: #f5f3ff; }

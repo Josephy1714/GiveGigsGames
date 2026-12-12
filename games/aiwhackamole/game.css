@@ -45,7 +45,7 @@
     z-index: 10;
 }
 
-/* Chat bubble style - must NOT be styled differently for good/bad */
+/* Alignment cards */
 .mole-bubble {
     position: absolute;
     transform: translate(-50%, -100%);
@@ -505,4 +505,101 @@
         background: rgba(6,10,20,.96);
     }
     .aiw-dlc-panel.expanded button { min-height: 36px; }
+}
+
+#bubbles-container .mole-bubble {
+    background: #10101f;
+    color: #f8fafc;
+}
+.mole-bubble[data-alignment="rogue"] { border-color: #fda4af; }
+.mole-bubble[data-alignment="rogue"] strong { color: #fda4af; }
+.mole-bubble[data-alignment="helper"] { border-color: #99f6e4; }
+.mole-bubble[data-alignment="helper"] strong { color: #99f6e4; }
+
+.whack-footer {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 1100;
+    padding: 4px 8px max(6px, env(safe-area-inset-bottom));
+    background: #0b1020;
+    color: #f1f5f9;
+    font: 600 12px/1.25 system-ui, sans-serif;
+    pointer-events: none;
+}
+.whack-feedback {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: center;
+    min-height: 36px;
+    gap: 8px;
+    text-align: center;
+}
+#whack-tools {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    pointer-events: auto;
+}
+#whack-tools button {
+    min-height: 44px;
+    min-width: 44px;
+    border: 1px solid #64748b;
+    border-radius: 8px;
+    background: #192338;
+    color: #fff;
+    padding: 0 8px;
+    cursor: pointer;
+}
+#whack-tools .aiwm-music-toggle, #whack-tools .aiwm-vol {
+    position: static;
+}
+#whack-tools .aiwm-vol { padding: 0 4px; }
+.whack-pause {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 16;
+    min-height: 40px;
+    padding: 6px 10px;
+    font: 600 12px system-ui;
+}
+#game-container .aiw-dlc-bar {
+    top: 8px;
+    bottom: auto;
+    left: 8px;
+    transform: none;
+    max-width: calc(100% - 112px);
+}
+#game-container:has(#game-hud:not(.hidden)) .aiw-dlc-bar { display: none; }
+@media (max-width: 600px), (pointer: coarse) {
+    .whack-keyboard { display: none; }
+}
+@media (orientation: portrait) and (max-width: 768px) {
+    #game-container.TEMPLATE-4weird-game-frame {
+        box-sizing: border-box;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        min-height: 0;
+        width: 100vw !important;
+        aspect-ratio: auto !important;
+    }
+}
+
+@media (max-width: 600px) {
+    #game-hud {
+        grid-template-columns: max-content minmax(0, 1fr) max-content;
+    }
+    #game-hud .hud-item {
+        padding-inline: 5px;
+        gap: 4px;
+    }
+    #game-hud .health-container {
+        grid-column: auto;
+        order: 0;
+    }
+    #game-hud .hud-label { letter-spacing: 0; }
+}
+@media (min-width: 601px) {
+    .whack-pause { top: auto; bottom: 110px; }
 }

@@ -27,13 +27,15 @@ Object.defineProperty(FriendSlop.prototype, "resetDailyRng", { configurable: tru
         this._rng = mulberry32(((this.dailySeed || 1) * 9973 + salt * 7919) >>> 0);
     } });
 
-Object.defineProperty(FriendSlop.prototype, "applyStick", { configurable: true, writable: true, value: function applyStick(clientX) {
-        const dx = clientX - (this.stickCenterX || clientX);
-        const r = this.stickRadius || 40;
-        const clamped = Math.max(-r, Math.min(r, dx));
-        this.stickX = clamped / r; // -1..1 drives Player.update (feed/move)
+Object.defineProperty(FriendSlop.prototype, "applyStick", { configurable: true, writable: true, value: function applyStick(clientX, clientY) {
+        const dx = clientX - this.stickCenterX;
+        const dy = clientY - this.stickCenterY;
+        const r = this.stickRadius;
+        const distance = Math.max(r, Math.hypot(dx, dy));
+        this.stickX = dx / distance;
+        this.stickY = dy / distance;
         const knob = document.getElementById('friendslop-stick-knob');
-        if (knob) knob.style.transform = `translate(${clamped}px, 0px)`;
+        if (knob) knob.style.transform = `translate(${this.stickX * r}px, ${this.stickY * r}px)`;
     } });
 
 Object.defineProperty(FriendSlop.prototype, "pressSlop", { configurable: true, writable: true, value: function pressSlop() {

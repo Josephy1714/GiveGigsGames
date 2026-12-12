@@ -4,12 +4,17 @@
     class PhysicsController {
         moveEntityWithCollision(entity, dx, dy, tilemap) {
             if (!tilemap) { entity.x += dx; entity.y += dy; return; }
-            const oldX = entity.x;
-            const oldY = entity.y;
-            entity.x += dx;
-            if (this.isColliding(entity.x, entity.y, entity.radius, tilemap)) entity.x = oldX;
-            entity.y += dy;
-            if (this.isColliding(entity.x, entity.y, entity.radius, tilemap)) entity.y = oldY;
+            // Sample the path so a sprint, long frame, or turn-based step
+            // cannot skip a wall tile. Keep the axes independent for sliding.
+            const steps = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / 16);
+            const stepX = dx / steps;
+            const stepY = dy / steps;
+            for (let step = 0; step < steps; step++) {
+                const x = entity.x + stepX;
+                if (!this.isColliding(x, entity.y, entity.radius, tilemap)) entity.x = x;
+                const y = entity.y + stepY;
+                if (!this.isColliding(entity.x, y, entity.radius, tilemap)) entity.y = y;
+            }
         }
 
         isColliding(x, y, radius, tilemap) {

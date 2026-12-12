@@ -697,20 +697,19 @@
     // ==========================================
     function resizeCanvas() {
         if (!canvas) return;
-        const container = canvas.parentElement;
-        if (!container) return;
-
-        const rect = container.getBoundingClientRect();
+        const rect = canvas.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.round(rect.width * dpr);
+        const height = Math.round(rect.height * dpr);
+        if (!width || !height || (canvas.width === width && canvas.height === height &&
+            ctx.getTransform().a === dpr)) return;
 
-        // Logical internal resolution maintains crisp aspect ratio
-        canvas.width = rect.width * dpr;
-        canvas.height = rect.height * dpr;
-        canvas.style.width = rect.width + 'px';
-        canvas.style.height = rect.height + 'px';
+        canvas.width = width;
+        canvas.height = height;
 
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
+    new ResizeObserver(resizeCanvas).observe(canvas);
     window.addEventListener('resize', resizeCanvas);
     window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 100));
     // Bug sweep: entering/exiting fullscreen resizes the container without a

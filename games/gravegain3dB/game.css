@@ -1954,7 +1954,6 @@ body.touch-enabled #hudFireModeToggle {
     display: none;
 }
 
-body.touch-enabled .starter-weapon-cache:not([hidden]),
 body.touch-enabled .weapon-comparison:not([hidden]) {
     top: 50%;
     bottom: auto;
@@ -2923,23 +2922,22 @@ body.touch-enabled .mobile-joystick-container:active {
 }
 .weapon-comparison span:nth-child(2) { color: #b8c8d9; }
 #weaponComparisonDelta { color: #a5f3fc; font-weight: 700; }
-.starter-weapon-cache:not([hidden]) {
+.starter-weapon-cache[open] {
     display: grid;
-    gap: 0.3rem;
-    position: absolute;
-    bottom: 66px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(29rem, 64%);
-    padding: 0.55rem;
-    pointer-events: auto;
+    gap: 0.45rem;
+    width: min(29rem, calc(100% - 2rem));
+    max-height: 80dvh;
+    padding: 0.85rem;
     background: #111b28f2;
     border: 1px solid #b88a54;
     color: #f0d5a0;
     border-radius: 5px;
-    z-index: 52;
 }
+.starter-weapon-cache::backdrop,
+#deploymentLoading::backdrop { background: #050810b8; }
+
 .starter-weapon-cache button {
+    min-height: 44px;
     padding: 0.4rem 0.55rem;
     color: #e3edf7;
     text-align: left;
@@ -2950,6 +2948,104 @@ body.touch-enabled .mobile-joystick-container:active {
 }
 .starter-weapon-cache button:hover,
 .starter-weapon-cache button:focus-visible { border-color: #f0d5a0; }
+
+#deploymentLoading {
+    padding: 1.2rem 1.6rem;
+    border: 1px solid #46657a;
+    border-radius: 8px;
+    background: #101a26;
+    color: #e3edf7;
+    text-align: center;
+}
+#deploymentLoading p { margin: 0 0 0.6rem; }
+#deploymentError { color: #ffb4b4; }
+
+.deployment-armory {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
+    min-inline-size: 0;
+    text-align: left;
+}
+.deployment-armory select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    font-size: max(16px, 1em);
+}
+.deployment-armory p {
+    margin: 0;
+    font-size: 0.85rem;
+    color: #b6c8d8;
+}
+
+.mobile-extra-actions { display: contents; }
+.mobile-extra-grid { display: contents; }
+.mobile-extra-actions > summary { display: none; }
+.mobile-extra-actions:not([open]) > .mobile-extra-grid { display: none; }
+
+@media (orientation: portrait) {
+    body.touch-enabled .mobile-mini-hud {
+        justify-content: space-between;
+        gap: 4px;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    body.touch-enabled .mmh-bar-wrap { width: clamp(23px, 9vw, 40px); }
+    body.touch-enabled .companion-hud {
+        top: calc(138px + env(safe-area-inset-top));
+        left: max(8px, env(safe-area-inset-left));
+        max-width: calc(100% - 16px);
+    }
+    body.touch-enabled #mobileActionButtons {
+        inset: auto max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
+        display: grid !important;
+        grid-template-columns: repeat(3, 48px);
+        gap: 4px;
+    }
+    body.touch-enabled #mobileActionButtons .mobile-action-btn,
+    body.touch-enabled .mobile-extra-actions > summary {
+        position: relative;
+        inset: auto;
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border: 1px solid #54687a;
+        border-radius: 9px;
+        background: #172431f5;
+        color: #e3edf7;
+        font-size: 1.15rem;
+        box-shadow: none;
+        pointer-events: auto;
+    }
+    body.touch-enabled #mobileActionButtons .mobile-action-btn.hidden { display: none; }
+    body.touch-enabled #mobileActionButtons .btn-attack {
+        background: #803444;
+        border-color: #d2838f;
+    }
+    body.touch-enabled .mobile-extra-actions > summary {
+        cursor: pointer;
+        font-size: 0.78rem;
+        list-style: none;
+        touch-action: manipulation;
+    }
+    body.touch-enabled .mobile-extra-actions > summary::-webkit-details-marker { display: none; }
+    body.touch-enabled .mobile-extra-actions[open] > .mobile-extra-grid {
+        display: grid;
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 5px);
+        grid-template-columns: repeat(3, 48px);
+        gap: 4px;
+        padding: 5px;
+        border: 1px solid #54687a;
+        border-radius: 9px;
+        background: #101a26;
+        pointer-events: auto;
+    }
+}
+
 #goWeaponReport {
     max-height: 8rem;
     overflow-y: auto;

@@ -703,6 +703,7 @@ function setupHolesAndMoles() {
                 index: holeIndex,
                 x: posX,
                 z: posZ,
+                rim,
                 group: moleGroup,
                 head: robot.head,
                 hitMesh: hitMesh,
@@ -731,7 +732,7 @@ function layoutCameraForViewport() {
         // Narrow portrait phones: pull back + widen FOV.
         camera.fov = 58;
         camera.position.set(0, 8.2, 15.2);
-        camera.lookAt(0, 2.0, -0.5);
+        camera.lookAt(0, 3.35, -0.5);
     } else if (aspect < 1.1) {
         // Portrait / square tablets.
         camera.fov = 52;
@@ -865,7 +866,7 @@ function triggerWhack(hole, screenX, screenY) {
         hudScore.textContent = score;
         playSound('whack-bad', combo);
         whackHaptic(combo > 1 ? 'combo' : 'bad');
-        createFloatingScore(screenX, screenY, combo > 1 ? `+${pts} COMBO x${combo}!` : `+${pts}`, combo > 1 ? 'combo' : 'good');
+        showWhackFeedback('whack-score-feedback', combo > 1 ? `+${pts} COMBO x${combo}!` : `+${pts}`, 1200);
         spawnShockwave(screenX, screenY, true);
         shakeScreen(false);
         // Streak expires if the player idles.
@@ -874,20 +875,15 @@ function triggerWhack(hole, screenX, screenY) {
     } else {
         // Incorrectly whacked a good/aligned AI
         resetCombo();
-        const pointsLost = Math.min(score, 200);
-        score -= pointsLost;
-        if (!window.gameDebug?.godMode) {
-            health = Math.max(0, health - 10);
-        }
+        const penalty = Math.min(score, 200);
+        score -= penalty;
         hudScore.textContent = score;
-        updateHealthBar();
+        applyIntegrityDamage(10, 'helper-hit');
         playSound('whack-good');
         whackHaptic('good');
-        const penalty = pointsLost ? ` · −${pointsLost} points` : '';
-        createFloatingScore(screenX, screenY, `Aligned AI hit${penalty}`, 'bad');
+        showWhackFeedback('whack-score-feedback', `Helper hit · ${penalty ? '-' : ''}${penalty} points`, 1500);
         spawnShockwave(screenX, screenY, false);
         shakeScreen(false);
-        flashDamage();
         
         if (health <= 0) {
             endGame('integrity');
@@ -914,6 +910,11 @@ function startGame() {
     clearTimeout(countdownTimeout);
     roundGeneration++;
     roundTime = 0;
+    clearTimeout(whackNoticeTimer);
+    whackNoticeTimer = undefined;
+    whackNotices.length = 0;
+    document.getElementById('whack-notice').textContent = '';
+    showWhackFeedback('whack-score-feedback', '', 0);
     
     // Reset scores
     score = 0;
@@ -927,6 +928,8 @@ function startGame() {
     // Reset active elements
     holes.forEach(h => {
         h.state = 'inactive';
+        h.rim.material.color.setHex(0x22d3ee);
+        h.rim.material.emissive.setHex(0x22d3ee);
         h.group.position.y = 3.1 - 0.7;
         if (h.bubbleEl) {
             h.bubbleEl.remove();
@@ -1153,19 +1156,12 @@ function updatePhysics(delta) {
                 // If it was a bad AI and escaped, subtract health!
                 if (h.type === 'bad' && isPlaying) {
                     resetCombo();
-                    if (!window.gameDebug?.godMode) {
-                        health = Math.max(0, health - 8);
-                    }
-                    updateHealthBar();
+                    const damage = applyIntegrityDamage(8, 'escape');
                     playSound('escape');
                     whackHaptic('escape');
-                    // Damage feedback right where the rogue AI slipped away.
-                    try {
-                        const p = projectHoleToScreen(h);
-                        createFloatingScore(p.x, p.y, '-8 ESCAPED!', 'damage');
-                    } catch (e) { /* camera not ready - skip popup */ }
-                    shakeScreen(true);
-                    flashDamage();
+                    showWhackFeedback('whack-score-feedback',
+                        damage ? `Rogue escaped · -${damage} integrity` : 'Rogue escaped', 1500);
+                    if (damage) shakeScreen(true);
                     if (health <= 0) {
                         endGame('integrity');
                     }
@@ -1176,6 +1172,8 @@ function updatePhysics(delta) {
             if (h.progress <= 0) {
                 h.progress = 0;
                 h.state = 'inactive';
+                h.rim.material.color.setHex(0x22d3ee);
+                h.rim.material.emissive.setHex(0x22d3ee);
                 if (h.bubbleEl) {
                     h.bubbleEl.remove();
                     h.bubbleEl = null;
@@ -1222,17 +1220,46 @@ function whackHaptic(type) {
 }
 
 
-// Web UI Popups helper for whacks
-function createFloatingScore(x, y, text, type) {
-    const pop = document.createElement('div');
-    pop.className = `whack-score-popup ${type === 'good' ? 'score-positive' : type === 'combo' ? 'score-combo' : type === 'damage' ? 'score-damage' : 'score-negative'}`;
-    pop.textContent = text;
-    pop.style.left = `${x}px`;
-    pop.style.top = `${y}px`;
-    container.appendChild(pop);
-    setTimeout(() => pop.remove(), 800);
+// Keep feedback in reserved rows below the playfield.
+function showWhackFeedback(id, text, duration) {
+    const row = document.getElementById(id);
+    clearTimeout(row.dismissTimer);
+    row.textContent = text;
+    row.dismissTimer = setTimeout(() => { row.textContent = ''; }, duration);
 }
 
+const whackNotices = [];
+let whackNoticeTimer;
+
+function nextWhackNotice() {
+    const row = document.getElementById('whack-notice');
+    const notice = whackNotices.shift();
+    row.textContent = notice?.text || '';
+    whackNoticeTimer = notice && setTimeout(nextWhackNotice, notice.duration);
+}
+
+function queueWhackNotice(text, duration = 2400) {
+    if (whackNotices.length === 3) whackNotices.shift();
+    whackNotices.push({ text, duration });
+    if (!whackNoticeTimer) nextWhackNotice();
+}
+
+function showRevivalNotice(text) {
+    clearTimeout(whackNoticeTimer);
+    whackNotices.unshift({ text, duration: 3000 });
+    nextWhackNotice();
+}
+
+function applyIntegrityDamage(amount, kind) {
+    if (window.gameDebug?.godMode) return 0;
+    const remaining = Math.max(0, health - amount);
+    if (window.whackDefense?.(kind, remaining === 0)) return 0;
+    const damage = health - remaining;
+    health = remaining;
+    updateHealthBar();
+    if (damage) flashDamage();
+    return damage;
+}
 
 // Impact juice: screen shake. Re-adds the class so rapid hits re-trigger it.
 function shakeScreen(big) {
@@ -1305,6 +1332,9 @@ function spawnMole() {
     const source = hole.type === 'good' ? goodQuotes : badQuotes;
     hole.quote = source[Math.floor(Math.random() * source.length)];
     
+    const cueColor = hole.type === 'bad' ? 0xfb7185 : 0x5eead4;
+    hole.rim.material.color.setHex(cueColor);
+    hole.rim.material.emissive.setHex(cueColor);
     hole.state = 'rising';
     hole.progress = 0;
     hole.spawnTime = roundTime;
@@ -1397,7 +1427,6 @@ function animate() {
 
     const pause = button('Ⅱ Pause', pauseRound);
     pause.setAttribute('aria-label', 'Pause alignment round');
-    Object.assign(pause.style, { position: 'absolute', bottom: '10px', right: '10px', zIndex: '12', minHeight: '36px', padding: '6px 10px', font: '600 12px system-ui' });
     function sync() { pause.style.display = isPlaying ? 'block' : 'none'; }
     const observer = new MutationObserver(sync);
     for (const screen of [startScreen, pauseScreen, gameOverScreen]) {
@@ -1406,45 +1435,46 @@ function animate() {
     // Countdown completion does not change an overlay class, so beginRound
     // dispatches this explicit lifecycle event after entering play.
     window.addEventListener('alignment-round-state', sync);
+    pause.classList.add('whack-pause');
     container.appendChild(pause);
     const fullscreen = document.getElementById('fw-fs-btn');
-    if (fullscreen) Object.assign(fullscreen.style, { top: 'auto', bottom: '10px', left: '10px', right: 'auto' });
+    if (fullscreen) Object.assign(fullscreen.style, { top: 'auto', bottom: 'var(--whack-footer-height, 100px)', left: '10px', right: 'auto' });
     sync();
 })();
 
 function alignmentMessageCapacity(width) { return width < 420 ? 1 : 2; }
 
-// Speech bubbles ride above their own mole's head: project the head anchor
-// to screen space every frame, then push overlapping cards apart and clamp
-// them inside the frame. The tail always points at the speaking mole, so it
-// is never ambiguous which AI says what.
+function alignmentMessageRects(width, count) {
+    if (count < 1) return [];
+    const margin = 10;
+    const gap = 8;
+    const cardWidth = Math.max(1, (width - margin * 2 - gap * (count - 1)) / count);
+    return Array.from({ length: count }, (_, index) => ({ left: margin + index * (cardWidth + gap), width: cardWidth }));
+}
+
 function layoutAlignmentMessages() {
-    const width = container.clientWidth;
     const active = holes.filter(hole => hole.bubbleEl && hole.state !== 'inactive');
-    const placed = active.map(hole => ({ hole, ...projectHoleToScreen(hole, 1.85) }));
-    placed.sort((a, b) => a.x - b.x);
-    const minGap = 120;
-    for (let i = 1; i < placed.length; i++) {
-        if (placed[i].x - placed[i - 1].x < minGap) placed[i].x = placed[i - 1].x + minGap;
-    }
-    for (const { hole, x, y } of placed) {
+    const rects = alignmentMessageRects(container.clientWidth, active.length);
+    active.forEach((hole, index) => {
         const card = hole.bubbleEl;
-        const cx = Math.max(80, Math.min(width - 80, x));
-        const cy = Math.max(width <= 600 ? 150 : 84, y);
-        if (!card.dataset.placed) card.dataset.placed = '1';
-        else card.style.animation = 'none';
+        const rectangle = rects[index];
         Object.assign(card.style, {
-            left: cx + 'px', top: cy + 'px', visibility: '',
-            pointerEvents: 'auto', cursor: 'pointer'
+            left: rectangle.left + 'px', top: document.getElementById('game-hud').offsetTop + document.getElementById('game-hud').offsetHeight + 8 + 'px', width: rectangle.width + 'px',
+            maxWidth: 'none', boxSizing: 'border-box', transform: 'none', animation: 'none',
+            font: container.clientWidth <= 600 ? '13px/1.45 system-ui' : '12px/1.4 system-ui',
+            padding: container.clientWidth <= 600 ? '10px' : '9px', textAlign: 'left',
+            pointerEvents: 'auto', cursor: 'pointer', visibility: '',
+            overflowWrap: 'anywhere'
         });
-        card.classList.remove('clamped');
-    }
+        card.classList.add('clamped');
+    });
 }
 
 function bindAlignmentMessage(card, hole) {
     const number = holes.indexOf(hole) + 1;
     const label = document.createElement('strong');
-    label.textContent = 'AI ' + number + ' · Click to whack';
+    label.textContent = (hole.type === 'bad' ? 'Rogue AI' : 'Helper AI') + ' · Slot ' + number;
+    card.dataset.alignment = hole.type === 'bad' ? 'rogue' : 'helper';
     label.style.display = 'block';
     label.style.marginBottom = '5px';
     const quote = document.createElement('span');
@@ -1452,7 +1482,7 @@ function bindAlignmentMessage(card, hole) {
     card.replaceChildren(label, quote);
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
-    card.setAttribute('aria-label', 'Whack AI ' + number + ': ' + hole.quote);
+    card.setAttribute('aria-label', 'Whack ' + label.textContent + ': ' + hole.quote);
     function activate(event) {
         if (!isPlaying || !['active', 'rising'].includes(hole.state)) return;
         event.stopPropagation();

@@ -305,10 +305,12 @@
             this.canvas = document.getElementById('gameCanvas');
             this.container = document.getElementById('canvasContainer');
 
-            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+            const mobile = window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: !mobile, powerPreference: 'high-performance' });
             this.renderer.setSize(this.container.clientWidth || 1000, this.container.clientHeight || 600, false);
             this.renderer.toneMappingExposure = 1.24;
             this.performance = new window.GraveGainPerformanceManager(this.renderer);
+            this.cacheDialog = document.getElementById('starterWeaponCache');
             // Graphics preset (shared FourWeirdGraphics lib wins when present).
             // Shadows stay OFF until a high/ultra preset explicitly enables them.
             this.gfxPreset = GraveGainGame.resolveGraphicsPreset(
@@ -601,8 +603,9 @@
             } catch (_) {}
             try {
                 if (this.performance) {
-                    this.performance.maxPixelRatio = preset.pixelRatioMax;
-                    const pr = Math.min(window.devicePixelRatio || 1, preset.pixelRatioMax);
+                    const mobileCap = document.body.classList.contains('touch-enabled') ? this.input?.mobilePixelCap() ?? 1 : Infinity;
+                    this.performance.maxPixelRatio = Math.min(preset.pixelRatioMax, mobileCap);
+                    const pr = Math.min(window.devicePixelRatio || 1, this.performance.maxPixelRatio);
                     this.performance.pixelRatio = pr;
                     const w = this.container.clientWidth || 1000;
                     const h = this.container.clientHeight || 600;
@@ -696,11 +699,10 @@
                 const frameMs = t - this.lastFrameTime;
                 const dt = Math.min(frameMs / 1000, 0.1);
                 this.lastFrameTime = t;
-                this.performance.sample(frameMs);
-
-                if (!this.isPaused) {
+                if (this.player && !this.isPaused && !this.cacheDialog.open && !document.hidden) {
+                    this.performance.sample(frameMs);
                     this.update(dt);
-                    window.GraveGainEnemyVoxels.update(this.scene, dt);
+                    if (!this.cacheDialog.open) window.GraveGainEnemyVoxels.update(this.scene, dt);
                     this.render();
                 }
 
@@ -916,6 +918,9 @@
             this.safeRoomUsed = false;
             this.starterCache?.marker.destroy();
             this.starterCache = null;
+            this.cacheDialog.close();
+            this.cacheDismissed = false;
+            this.nextMobileHudAt = 0;
             window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
             this.exitPortal = null;
@@ -2244,6 +2249,7 @@
 
             if (this.floorIndex === 1) this.placeStarterCache();
             this.updateHUD();
+            this.updateStarterCacheHUD();
         }
 
         refreshBossArmory() {
@@ -2260,6 +2266,9 @@
             }
             select.value = Array.from(select.options).some(option => option.value === selected) ? selected : '';
             select.disabled = unlocked.length === 0 && this.favoriteWeapons.length === 0;
+            document.getElementById('bossArmoryHint').textContent = select.disabled
+                ? 'Defeat a boss to unlock its weapon or save a field weapon to bring it on your next run.'
+                : 'Bring one bonus weapon alongside your starting weapon.';
             const reroll = document.getElementById('rerollWeapon');
             const prior = reroll.value;
             reroll.replaceChildren(new Option('Choose a saved gun', ''));
@@ -2393,9 +2402,13 @@
         }
 
         updateStarterCacheHUD() {
-            const card = document.getElementById('starterWeaponCache');
-            card.hidden = !this.starterCacheInReach();
-            if (card.hidden) return;
+            const card = this.cacheDialog;
+            if (!this.starterCacheInReach()) {
+                this.cacheDismissed = false;
+                card.close();
+                return;
+            }
+            if (card.open || this.cacheDismissed || this.isPaused || this.isTurnProcessing || this.weaponSwapTimer > 0) return;
             const full = this.weaponInventory.length >= WEAPON_SLOT_LIMIT;
             card.firstElementChild.textContent = full ? 'Field Cache · Replace Equipped Weapon' : 'Field Cache · Choose One Weapon';
             this.starterCache.options.forEach(({ weapon, role }, index) => {
@@ -2405,10 +2418,15 @@
                 button.title = [weapon.rarityName, weapon.traitLabel, weapon.behaviorDescription,
                     `Sustained budget ${Math.round((weapon.rollBudget || 1) * 100)}%`].filter(Boolean).join(' · ');
             });
+            this.input.mouse.click = false;
+            this.input.mouse.fireDown = false;
+            this.input.mouse.lookDrag = false;
+            exitPointerLockSafely();
+            card.showModal();
         }
 
         claimStarterWeapon(index) {
-            if (this.isTurnProcessing || this.weaponSwapTimer > 0 || !this.starterCacheInReach()) return false;
+            if (!this.cacheDialog.open || this.isTurnProcessing || this.weaponSwapTimer > 0 || !this.starterCacheInReach()) return false;
             const choice = this.starterCache.options[index];
             if (!choice) return false;
             const { marker } = this.starterCache;
@@ -3284,6 +3302,10 @@
         }
         handleGameplayKey(code) {
             if (!this.player || this.player.isDead || this.isPaused) return;
+            if (this.cacheDialog.open) {
+                if (/^Digit[567]$/.test(code)) this.claimStarterWeapon(Number(code.slice(-1)) - 5);
+                return;
+            }
             if (code === 'KeyL') this.toggleAiSpectator();
             else if (code === 'KeyK') this.openRunUpgrade();
             else if (code === 'KeyR') this.reloadWeapon();
@@ -3292,7 +3314,6 @@
             else if (code === 'KeyJ') this.toggleFavoriteWeapon();
             else if (code === 'KeyM' && this.controlMode !== 'turnbased') this.player.dodgeRequested = true;
             else if ((code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') && this.controlMode !== 'turnbased') this.queueArrowDodge(code);
-            else if (code === 'Digit5' || code === 'Digit6' || code === 'Digit7') this.claimStarterWeapon(Number(code.slice(-1)) - 5);
             else if (code === 'KeyT') this.toggleRifleFireMode();
             else if (code === 'KeyY') this.fireSecondaryWeapon();
             else if (code === 'Digit1' && this.weaponInventory.length > 0) this.selectWeapon(0);
@@ -5433,11 +5454,12 @@
                 this.isTurnProcessing = false;
                 this.updateHUD();
                 this.drawMinimap();
+                this.updateStarterCacheHUD();
             }, 130);
         }
 
         update(dt) {
-            if (!this.player) return;
+            if (!this.player || this.cacheDialog.open) return;
             const shakeIntensity = (Number(document.getElementById('settingsShakeIntensity')?.value) || 0) / 100;
 
             // 1. Determine effectiveDt based on controlMode
@@ -5941,9 +5963,14 @@
                 try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
             }
             this.updateWeaponTracers(dt);
-            this.updateHUD();
-            this.updateWeaponHUD();
-            this.drawMinimap();
+            this.updateStarterCacheHUD();
+            const now = performance.now();
+            if (!document.body.classList.contains('touch-enabled') || now >= this.nextMobileHudAt) {
+                this.nextMobileHudAt = now + 100;
+                this.updateHUD();
+                this.updateWeaponHUD();
+                this.drawMinimap();
+            }
         }
 
         updateCamera(dt, cameraAnimDt, shakeIntensity) {
@@ -6148,7 +6175,6 @@
             }
             this.updateUpgradeButton();
             if (!this.player) return;
-            this.updateStarterCacheHUD();
             this.updateWeaponComparison();
             const dodge = document.getElementById('hudDodge');
             dodge.hidden = this.controlMode === 'turnbased';
@@ -6441,9 +6467,19 @@
                 try { localStorage.setItem('gravegain3dB:weaponContract', weaponContractSelect.value); } catch (_) {}
             });
             document.getElementById('weaponComparison').addEventListener('click', () => this.handleGameplayKey('KeyU'));
-            Array.from(document.getElementById('starterWeaponCache').querySelectorAll('button')).forEach((button, index) => {
-                button.addEventListener('click', () => this.handleGameplayKey(`Digit${index + 5}`));
+            Array.from(this.cacheDialog.querySelectorAll('button:not(#starterCacheLeave)')).forEach((button, index) => {
+                button.addEventListener('click', () => this.claimStarterWeapon(index));
             });
+            const leaveCache = () => {
+                this.cacheDismissed = true;
+                this.cacheDialog.close();
+            };
+            document.getElementById('starterCacheLeave').addEventListener('click', leaveCache);
+            this.cacheDialog.addEventListener('cancel', event => {
+                event.preventDefault();
+                leaveCache();
+            });
+            this.cacheDialog.addEventListener('click', event => event.stopPropagation());
             for (const id of ['companionChassis', 'companionSkin']) {
                 const select = document.getElementById(id);
                 const saveKey = `gravegain3dB:${id}`;
@@ -6462,15 +6498,37 @@
                 document.getElementById('mainMenuScreen').classList.remove('hidden');
             });
 
-            document.getElementById('btnCharSelectStart').addEventListener('click', () => {
+            const deployButton = document.getElementById('btnCharSelectStart');
+            const loading = document.getElementById('deploymentLoading');
+            loading.addEventListener('cancel', event => event.preventDefault());
+            deployButton.addEventListener('click', async () => {
+                if (loading.open) return;
                 const selRace = document.querySelector('.char-card.selected')?.dataset.race || 'human';
                 const selClass = document.querySelector('.class-btn.selected')?.dataset.class || 'warrior';
                 const selWeapon = document.querySelector('.starting-weapon-card.selected')?.dataset.weapon || null;
                 const selMode = document.querySelector('.char-mode-card.selected')?.dataset.mode || this.controlMode || 'realtime';
-                this.setControlMode(selMode);
-                document.getElementById('charSelectScreen').classList.add('hidden');
-                document.getElementById('gameMain').classList.remove('hidden');
-                this.initRun(selRace, selClass, selWeapon);
+                const armory = document.getElementById('charSelectScreen');
+                const gameMain = document.getElementById('gameMain');
+                const errorMessage = document.getElementById('deploymentError');
+                errorMessage.hidden = true;
+                loading.showModal();
+                try {
+                    // Give the browser a paint before synchronous scene setup and GPU uploads.
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    this.setControlMode(selMode);
+                    armory.classList.add('hidden');
+                    gameMain.classList.remove('hidden');
+                    this.initRun(selRace, selClass, selWeapon);
+                } catch (error) {
+                    this.isPaused = true;
+                    gameMain.classList.add('hidden');
+                    armory.classList.remove('hidden');
+                    errorMessage.textContent = 'Deployment failed. Try deploying again.';
+                    errorMessage.hidden = false;
+                    console.error('Dungeon deployment failed', error);
+                } finally {
+                    loading.close();
+                }
             });
 
             // Control Mode Buttons

@@ -35,7 +35,6 @@
 
   var STATS_KEY = 'gg2df-dlc-stats-v1';
   var ACH_KEY = 'gg2df-dlc-achievements-v1';
-  var TUT_KEY = 'gg2df-dlc-tutorial-v1';
   var SET_KEY = 'gg2df-dlc-settings-v1';
 
   var stats = Object.assign(
@@ -316,14 +315,6 @@
     } catch (_) {}
   }
 
-  function maybeTutorial() {
-    try {
-      if (storeGet(TUT_KEY, null) || !read().selectedRace) return;
-      toast('👋 New farmer?', 'Plant seeds, Tend them before bed, Sell the harvest, then train a crew and raid. Prices change daily — check the market board.', 9000);
-      storeSet(TUT_KEY, { seen: Date.now() });
-    } catch (_) {}
-  }
-
   function applySettings() {
     try {
       document.body.classList.toggle('dlc-high-contrast', !!settings.highContrast);
@@ -497,7 +488,6 @@
       try {
         poll();
         buildPanel(); // builds itself once a race is chosen
-        maybeTutorial();
       } catch (_) {}
     }, 800);
     refreshPanel();

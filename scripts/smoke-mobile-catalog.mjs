@@ -20,7 +20,8 @@ assert.ok(catalog.length, "No matching games");
 
 const contentTypes = {
   ".css": "text/css", ".html": "text/html", ".js": "text/javascript",
-  ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp"
+  ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".webp": "image/webp",
+  ".jpg": "image/jpeg"
 };
 const launchButtons = {
   aiwhackamole: "#TEMPLATE-4weird-start-btn",
@@ -43,7 +44,8 @@ for (const slug of [
 
 async function serveFiles(route) {
   const { pathname } = new URL(route.request().url());
-  const page = pathname.startsWith("/ggg/play/") ? "/play.html" : decodeURIComponent(pathname);
+  const page = pathname.startsWith("/ggg/play/") ? "/play.html" :
+    pathname === "/ggg/" ? "/index.html" : decodeURIComponent(pathname);
   const file = path.resolve(root, `.${page}`);
   if (path.relative(root, file).startsWith("..")) return route.fulfill({ status: 404 });
   if (pathname === "/_vercel/insights/script.js") return route.fulfill({ contentType: "text/javascript", body: "" });
@@ -57,6 +59,123 @@ async function serveFiles(route) {
 }
 
 const activate = (target, options) => desktop ? target.click(options) : target.tap(options);
+
+async function verifyAssassinAnimalsPortrait(frame) {
+  async function assertFits(selector, minimumHeight = 1) {
+    const problems = await frame.locator(selector).evaluateAll((elements, minHeight) => {
+      const stage = document.querySelector(".game-wrapper").getBoundingClientRect();
+      return elements.filter(element => {
+        const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+        return width <= 0 || height < minHeight || left < stage.left - 1 ||
+          right > stage.right + 1 || top < stage.top - 1 || bottom > stage.bottom + 1;
+      }).map(element => element.id || element.textContent.trim());
+    }, minimumHeight);
+    assert.deepEqual(problems, [], `Portrait elements outside the stage or too small (${selector})`);
+  }
+
+  const stageFill = await frame.locator(".game-wrapper").evaluate(stage => {
+    const { width, height } = stage.getBoundingClientRect();
+    return Math.abs(width - innerWidth) <= 1 && Math.abs(height - innerHeight) <= 1;
+  });
+  assert.ok(stageFill, "Portrait stage must fill the frame");
+  assert.equal(await frame.locator("#mainMenuScreen .menu-buttons button").count(), 3);
+  await assertFits("#mainMenuScreen .menu-buttons button", 44);
+  await activate(frame.locator("#btnMenuCredits"), { timeout: 5000 });
+  await frame.locator("#creditsDialog[open] #gameCredits h3").waitFor({ timeout: 5000 });
+  await activate(frame.locator("#creditsDialog button"), { timeout: 5000 });
+  await activate(frame.locator("#btnOpenGuide"), { timeout: 5000 });
+  await activate(frame.locator("#btnCloseGuide"), { timeout: 5000 });
+  await activate(frame.locator("#btnGoToCharSelect"), { timeout: 5000 });
+
+  const roster = frame.locator("#charRosterGrid .char-card");
+  assert.equal(await roster.count(), 9);
+  await assertFits("#aaContractSelect, #charRosterGrid .char-card, #operativePickStep .btn", 44);
+  assert.ok(await roster.evaluateAll(cards => cards.every(card => {
+    const bounds = card.getBoundingClientRect();
+    return [".card-emoji", ".card-name"].every(selector => {
+      const part = card.querySelector(selector).getBoundingClientRect();
+      return part.height > 0 && part.top >= bounds.top && part.bottom <= bounds.bottom;
+    });
+  })), "Operative portraits and names must fit their cards");
+  await activate(roster.last(), { timeout: 5000 });
+  assert.equal(await roster.last().getAttribute("aria-pressed"), "true");
+  await activate(frame.locator("#btnReviewOperative"), { timeout: 5000 });
+  await activate(frame.locator("#btnLaunchRun"), { timeout: 5000 });
+
+  await frame.locator("#gameCanvas").waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(await frame.locator("#gadgetBar .gadget-slot").count(), 5);
+  await assertFits("#gadgetBar .gadget-slot, .action-row .btn", 44);
+  await assertFits(".hud-label, .hud-value, .ability-status-text, .slot-name, .run-stats-brief > span");
+  assert.ok(await frame.evaluate(() => {
+    const canvas = document.querySelector("#gameCanvas");
+    const playfield = canvas.getBoundingClientRect();
+    const gadgets = document.querySelector(".tactical-subbar").getBoundingClientRect();
+    const footer = document.querySelector(".action-row").getBoundingClientRect();
+    return playfield.height >= innerHeight * 0.5 &&
+      playfield.top >= gadgets.bottom && playfield.bottom <= footer.top;
+  }), "The playfield must own at least half the portrait frame, between the HUD and footer");
+  await frame.waitForFunction(() => {
+    const canvas = document.querySelector("#gameCanvas");
+    const { width, height } = canvas.getBoundingClientRect();
+    const dpr = Math.min(devicePixelRatio, 2);
+    return canvas.width === Math.round(width * dpr) && canvas.height === Math.round(height * dpr);
+  }, null, { timeout: 5000 });
+  assert.equal(await frame.locator(".ability-hint-panel").isVisible(), false);
+  await frame.locator("#afxMinimap").waitFor({ state: "visible", timeout: 5000 });
+  await assertFits("#afxMinimap, #afxObjectives, #afxVipPips");
+  await assertFits("#touchJoystickZone, #btnTouchAbility, #btnTouchAttack", 44);
+  assert.ok(await frame.evaluate(() => {
+    const objectives = document.querySelector("#afxObjectives").getBoundingClientRect();
+    const vitals = document.querySelector("#afxVipPips").getBoundingClientRect();
+    return objectives.right <= vitals.left;
+  }), "The objective tracker and target vitals must not overlap");
+}
+
+async function verifyLeyLineStartup(page, frame) {
+  async function playMarch(gameFrame) {
+    const title = gameFrame.locator("#gg1dMenu h1");
+    await title.waitFor({ state: "visible", timeout: 5000 });
+    assert.ok(await title.evaluate(heading => {
+      const { x, y, width, height } = heading.getBoundingClientRect();
+      return heading.textContent.trim() &&
+        heading.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), "The title must be visible above the stage");
+    assert.equal(await gameFrame.evaluate(() => window.GraveGain1D.getState()), null,
+      "Opening the title should start with no active run");
+
+    await activate(gameFrame.getByRole("button", { name: "4. Guide", exact: true }), { timeout: 5000 });
+    await activate(gameFrame.locator("#gg1dGoBtn"), { timeout: 5000 });
+    await gameFrame.locator("#gg1dHud").waitFor({ state: "visible", timeout: 5000 });
+    assert.match(await gameFrame.locator("#gg1dHpText").textContent(), /^\d+\/\d+/);
+    assert.ok(await gameFrame.locator("#gg1dTouch").isVisible(), "March controls are hidden");
+    await gameFrame.waitForFunction(() => {
+      const game = window.GraveGain1D.getState();
+      const bounds = game.overlay.getBoundingClientRect();
+      if (!bounds.width || !bounds.height || !game.overlay.width || !game.overlay.height) return false;
+      if (game.three) return game.three.renderer.info.render.calls > 0;
+      // Sample the lane away from the decorative circle in the startup backdrop.
+      const x = Math.floor(game.overlay.width / 4);
+      const sky = game.ctx.getImageData(x, 5, 1, 1).data;
+      const lane = game.ctx.getImageData(x, Math.floor(game.overlay.height * 0.66), 1, 1).data;
+      return sky[3] === 255 && lane[3] === 255 && lane.some((value, index) => value !== sky[index]);
+    }, null, { timeout: 5000 });
+    const later = gameFrame.locator("#gigglesHelpDraft").getByRole("button", { name: "Maybe later", exact: true });
+    await activate(later, { timeout: 5000 });
+    const step = gameFrame.locator('#gg1dTouch [data-act="step"]');
+    await activate(step, { timeout: 5000 });
+    await activate(step, { timeout: 5000 });
+    await gameFrame.waitForFunction(() => window.GraveGain1D.getState().run.x > 0, null, { timeout: 5000 });
+  }
+
+  await playMarch(frame);
+  await activate(page.getByRole("link", { name: "Back to game select" }), { timeout: 5000 });
+  await activate(page.locator('#all-games .gcard-play[data-launch="gravegain1dB"]'), { timeout: 10000 });
+  await page.locator("#player-loading").waitFor({ state: "hidden", timeout: 12000 });
+  await page.frameLocator("#game-frame").locator("#gg1dMenu").waitFor({ state: "visible", timeout: 5000 });
+  const reopened = page.frame({ url: frame.url() });
+  assert.ok(reopened && reopened !== frame, "Catalog relaunch must load a fresh game frame");
+  await playMarch(reopened);
+}
 
 async function exerciseNeon(frame, page, slug) {
   await activate(frame.locator("#TEMPLATE-4weird-start-btn"));
@@ -238,6 +357,16 @@ try {
           return { overflow, elements };
         });
         assert.ok(layout.overflow <= 1, `Game overflows the viewport by ${layout.overflow}px (${layout.elements})`);
+        if (game.slug === "assassinanimals" && !desktop && !landscape) {
+          await verifyAssassinAnimalsPortrait(frame);
+          await page.setViewportSize({ width: 320, height: 568 });
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await page.locator("#player-loading").waitFor({ state: "hidden", timeout: 12000 });
+          const narrowFrame = page.frames().find(item => item.url().endsWith(`/games/${game.entrypoint}`));
+          assert.ok(narrowFrame, "Game did not load in the narrower portrait launcher");
+          await verifyAssassinAnimalsPortrait(narrowFrame);
+        }
+        if (game.slug === "gravegain1dB") await verifyLeyLineStartup(page, frame);
         if (game.slug === "template-demo") await verifyControllerKeys(frame);
         if (game.slug === "platform-wars") {
           await activate(frame.locator("#practice"));

@@ -42,7 +42,9 @@ try {
         if (!port) await delay(100);
     }
     assert(port, 'Chromium DevTools failed to start.\n' + diagnostics);
-    const [page] = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+    const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+    const page = targets.find(target => target.type === 'page' && target.url === 'about:blank');
+    assert(page, 'Expected the blank game test tab');
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await new Promise((done, fail) => {
         ws.addEventListener('open', done, { once: true });
@@ -96,7 +98,10 @@ try {
             if (await evaluate(() => !!window.GraveGainGame && !!window.GraveGainAAA?._game)) return;
             await delay(100);
         }
-        throw new Error('GraveGain boot timed out: ' + JSON.stringify(errors));
+        throw new Error('GraveGain boot timed out: ' + JSON.stringify({
+            errors, consoleErrors, failures,
+            page: await evaluate(() => ({ url: location.href, title: document.title, three: !!window.THREE }))
+        }));
     };
     const check = async (name, fn) => {
         assert.equal(await evaluate(fn), true, name);
@@ -549,6 +554,53 @@ try {
 
         });
         if (width === 390) {
+            await check('Portrait collision blocks a long step and allows wall sliding', () => {
+                const g = window.GraveGainGame;
+                const dungeon = { gridSize: 4, grid: [
+                    [0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]
+                ] };
+                const player = { x: 31, y: 72, radius: g.player.radius };
+                g.physics.moveEntityWithCollision(player, 96, 12, dungeon);
+                return player.x < 48 && player.y === 84;
+            });
+            await evaluate(() => document.getElementById('aaaTitlecard').click());
+            const start = { x: 350, y: 290 };
+            const yaw = await evaluate(({ x, y }) => {
+                if (document.elementFromPoint(x, y)?.id !== 'mobileTouchLookZone') {
+                    throw new Error('Swipe start hit ' + document.elementFromPoint(x, y)?.outerHTML.slice(0, 200));
+                }
+                return window.GraveGainGame.player.yaw;
+            }, start);
+            await command('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+            await command('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 165, y: start.y }] });
+            await command('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            assert(await evaluate(initial => window.GraveGainGame.player.yaw - initial > 2.5, yaw),
+                'A half-screen portrait swipe can turn to face a rear attacker');
+            console.log('PASS portrait touch swipe');
+
+            await check('Portrait shield parry shows a distinct guard cue', () => {
+                const g = window.GraveGainGame;
+                const hp = g.player.hp;
+                g.player.isBlocking = true;
+                g.player.parryWindow = 0.2;
+                g.player.takeDamage(20);
+                const crosshair = document.getElementById('hudCrosshair');
+                g.player.isBlocking = false;
+                return g.player.hp === hp && crosshair.classList.contains('guard') &&
+                    !crosshair.classList.contains('hit');
+            });
+
+            await check('Endless portal descends and leaves campaign state empty', () => {
+                const g = window.GraveGainGame;
+                const dungeon = g.dungeon;
+                const room = g.getDescentRoom();
+                g.player.x = room.cx * 48 + 24;
+                g.player.y = room.cy * 48 + 24;
+                g.update(0.016);
+                return g.floorIndex === 2 && g.dungeon !== dungeon && g.currentMission === null &&
+                    g.player.x === g.dungeon.spawnRoom.cx * 48 + 24 &&
+                    g.player.y === g.dungeon.spawnRoom.cy * 48 + 24;
+            });
             const point = await evaluate(() => {
                 window.GigglesHelpDraft = window.ggTestHelp;
                 const rect = document.getElementById('ggHelpButton').getBoundingClientRect();
@@ -576,8 +628,7 @@ try {
     }
     assert(Math.max(...geometryCounts) - Math.min(...geometryCounts) <= 2, 'GPU geometries accumulated: ' + geometryCounts);
     console.log('PASS three run/restart teardown cycles, renderer geometry counts ' + geometryCounts.join(', '));
-    await command('Emulation.clearDeviceMetricsOverride');
-    await command('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await check('GG3D-13 actual campaign menu deployment, dialogue, and return to hub', () => {
         const g = window.GraveGainGame;
         const field = id => document.getElementById(id);
@@ -589,11 +640,33 @@ try {
         field('btnRaceNext').click();
         document.querySelector('.class-btn[data-class=warrior]')?.click();
         field('btnClassNext').click();
-        field('btnCharSelectStart').click();
-        if (g.currentMission?.id !== 1 || g.activeBoss || g.canPlay()) return false;
+        const banners = [];
+        const showBanner = g.combatText.showBanner;
+        g.combatText.showBanner = function (text, ...args) {
+            banners.push(text);
+            return showBanner.call(this, text, ...args);
+        };
+        try {
+            field('btnCharSelectStart').click();
+        } finally {
+            g.combatText.showBanner = showBanner;
+        }
+        if (!banners.some(text => text.includes('LZ CRASH SITE')) ||
+            banners.some(text => text.includes('[object Object]'))) return false;
+        if (g.currentMission?.id !== 1 || g.activeBoss || g.canPlay() ||
+            field('dialogueSpeaker').textContent !== 'Valley Net' || g.enemies.length !== 15) return false;
         if (g.currentMission.secondaryObjective?.id !== 'tutorial_flawless') return false;
         field('btnSkipAllDialogue').click();
         if (!g.canPlay()) return false;
+        const objective = g.currentMission.objectives[0];
+        objective.current = 2;
+        const portal = g.dungeon.rooms.find(room => room.type === 'safespace');
+        g.player.x = portal.cx * 48 + 24;
+        g.player.y = portal.cy * 48 + 24;
+        g.update(0.016);
+        g.setControlMode('turnbased');
+        g.executeTurnAction('wait');
+        if (g.floorIndex !== 1 || objective.current !== 2 || g.getDescentRoom()) return false;
         field('btnReturnToHub').click();
         return !field('hubScreen').classList.contains('hidden') &&
             field('btnGenerateCircuit').disabled && g.dungeon === null;

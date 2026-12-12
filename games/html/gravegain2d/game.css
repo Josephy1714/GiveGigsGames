@@ -162,6 +162,11 @@
 .chrono-badge { border:1px solid var(--grave-gold); border-radius:999px; padding:4px 8px; color:var(--grave-gold); }
 .mission-tracker { display:flex; justify-content:space-between; gap:12px; padding:9px 13px; border:1px solid rgba(255,204,76,.35); border-radius:8px; background:rgba(255,204,76,.08); color:var(--grave-text); font-size:.78rem; }
 .mission-tracker > span:first-child { color:var(--grave-gold); font-weight:800; white-space:nowrap; }
+.dungeon-objective {
+    margin: 0; padding: 8px 12px; border-radius: 8px;
+    background: #242033; color: #ffdf85; font: 700 .9rem system-ui, sans-serif;
+}
+.dungeon-objective:empty { display: none; }
 .btn-wait-turn { min-height:0; padding:7px 10px; font-size:.7rem; }
 .hidden { display:none !important; }
 
@@ -680,7 +685,7 @@
     .mobile-wait-button { bottom: 88px; right: 88px; }
 }
 
-/* ===== Floating crypt-stick + A/B runes + tap-to-loot (mobile playable) ===== */
+/* ===== Movement pad, combat runes and tap-to-loot ===== */
 html, body { overscroll-behavior: none; }
 .TEMPLATE-4weird-game-page { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .canvas-container { touch-action: none; -webkit-user-select: none; user-select: none; }
@@ -689,18 +694,23 @@ html, body { overscroll-behavior: none; }
 
 .crypt-stick-layer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
 .crypt-stick-base {
-    position: absolute; width: 112px; height: 112px; border-radius: 50%;
-    border: 2px solid rgba(168, 85, 247, 0.75); background: radial-gradient(circle, rgba(30,10,50,.55) 0%, rgba(168,85,247,.16) 70%);
-    box-shadow: 0 0 18px rgba(168,85,247,.35), inset 0 0 18px rgba(0,0,0,.6);
-    display: none; transform: translate(-50%, -50%); pointer-events: none;
+    position: absolute; left: 12px; bottom: 12px; z-index: 50;
+    width: 88px; height: 88px; border-radius: 50%;
+    border: 2px solid #a78bfa; background: rgba(28, 19, 48, .78);
+    display: none; touch-action: none;
 }
-.crypt-stick-base.on { display: block; }
-.crypt-stick-base::after { content: '🪦'; position: absolute; top: -14px; left: 50%; transform: translateX(-50%); font-size: 1rem; opacity: .9; }
+.crypt-stick-base.on { border-color: #e9d5ff; }
+.crypt-stick-base span {
+    position: absolute; inset: auto 0 6px; text-align: center;
+    font: 700 .68rem system-ui, sans-serif; color: #f3e8ff; pointer-events: none;
+}
+.crypt-stick-base.on span { visibility: hidden; }
 .crypt-stick-knob {
-    position: absolute; top: 50%; left: 50%; width: 48px; height: 48px; border-radius: 50%;
+    position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; border-radius: 50%;
     background: radial-gradient(circle at 35% 35%, #e9d5ff, #a855f7 65%, #581c87);
     border: 2px solid rgba(255,255,255,.55); transform: translate(-50%, -50%);
     box-shadow: 0 2px 10px rgba(0,0,0,.6);
+    pointer-events: none;
 }
 .crypt-tap-marker {
     position: absolute; display: none; transform: translate(-50%, -100%); font-size: 1.5rem;
@@ -752,11 +762,52 @@ html, body { overscroll-behavior: none; }
 .drawer-row button { min-height: 44px; padding: 8px 12px; font-size: .78rem; }
 
 @media (max-width: 800px), (pointer: coarse) {
-    .rune-cluster { display: flex; }
+    .crypt-stick-base { display: block; }
+    .rune-cluster { display: flex; justify-content: flex-end; flex-wrap: wrap; max-width: calc(100% - 124px); }
     .thumb-tabs { display: flex; flex-wrap: wrap; max-width: 60%; }
     .mobile-action-button { display: none !important; }
     .mobile-joystick-container { display: none !important; }
     .canvas-container { overscroll-behavior: contain; }
+}
+
+#gigglesHelpDraft {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+#gigglesHelpDraft > section {
+    box-sizing: border-box;
+    min-width: 0;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    reading-flow: flex-visual;
+}
+#gigglesHelpDraft > section > * { flex-shrink: 0; }
+#gigglesHelpDraft h2,
+#gigglesHelpDraft > section > p { margin: 0; }
+#gigglesHelpDraft > section > div:first-of-type { margin: 0 !important; }
+#gigglesHelpDraft > section > button {
+    order: 1;
+    min-height: 44px;
+    margin: 0 !important;
+    align-self: flex-end;
+}
+#gigglesHelpDraft button:focus-visible {
+    outline: 2px solid #fff1bb;
+    outline-offset: -4px;
+}
+@media (max-width: 600px) {
+    #gigglesHelpDraft { padding: 12px !important; }
+    #gigglesHelpDraft > section {
+        max-height: calc(100dvh - 24px);
+        padding: 14px !important;
+    }
+    #gigglesHelpDraft h2 { font-size: 1.25rem; }
+    #gigglesHelpDraft > section > div:last-child { grid-template-columns: minmax(0, 1fr) !important; }
+    #gigglesHelpDraft > section > div:last-child > button { min-height: 64px !important; }
+    #gigglesHelpDraft > section > button { align-self: stretch; }
 }
 @media (min-width: 801px) and (pointer: fine) {
     .rune-cluster, .thumb-tabs, .mobile-drawer, .crypt-stick-layer { display: none !important; }

@@ -186,6 +186,7 @@ class FriendSlop {
         this.floatTexts = [];
         // Slop-stick + YEET + tap-to-feed mobile state (unique scheme)
         this.stickX = 0;
+        this.stickY = 0;
         this.yeetCooldownUntil = 0;
         this.lastTapAt = 0;
         this.tapStreak = 0;
@@ -202,12 +203,6 @@ class FriendSlop {
         this.setupEventListeners();
         this.gameLoop();
     }
-
-// ===== FriendSlop mobile: "Slop-stick + YEET button + tap-to-feed" =====
-
-// Tap rhythm -> combo shake: fast rhythmic taps shake harder + bonus combo
-
-// (handleTouchMove removed: Slop-stick owns movement; canvas touchmove only blocks scroll)
 
 }
 
@@ -308,17 +303,16 @@ class Player {
         this.flash = 0;
     }
 
-    update(speedMul = 1) {
+    moveTo(x, y) {
+        this.x = Math.max(0, Math.min(canvas.width - this.width, x));
+        // Keep the robots below the friends so upward throws can still reach them.
+        this.y = Math.max(150, Math.min(canvas.height - this.height, y));
+    }
+
+    update(speedMul = 1, stickX = 0, stickY = 0) {
         const spd = this.speed * speedMul;
-        if (this.moveLeft && this.x > 0) this.x -= spd;
-        if (this.moveRight && this.x < canvas.width - this.width) this.x += spd;
-        // Slop-stick feed/move: analog drift from the left joystick (-1..1)
-        const stick = (game && typeof game.stickX === 'number') ? game.stickX : 0;
-        if (stick) {
-            this.x += stick * spd * 1.2;
-            if (this.x < 0) this.x = 0;
-            if (this.x > canvas.width - this.width) this.x = canvas.width - this.width;
-        }
+        const keyboardX = Number(this.moveRight) - Number(this.moveLeft);
+        this.moveTo(this.x + (keyboardX + stickX * 1.2) * spd, this.y + stickY * 1.2 * spd);
         if (this.flash > 0) this.flash--;
     }
 
@@ -742,7 +736,6 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
 
         const stickZone = document.getElementById('friendslop-stick-zone');
         const stickBase = document.getElementById('friendslop-stick-base');
-        const stickKnob = document.getElementById('friendslop-stick-knob');
         const slopBtn = document.getElementById('friendslop-slop-btn');
         const yeetBtn = document.getElementById('friendslop-yeet-btn');
         if (!stickZone || !stickBase || !slopBtn || !yeetBtn) return;
@@ -751,25 +744,27 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
         this.stickCenterX = 0;
         this.stickRadius = 40;
 
-        const setKnob = (dx) => {
-            if (stickKnob) stickKnob.style.transform = `translate(${dx}px, 0px)`;
+        const beginStick = (clientX, clientY) => {
+            const rect = stickBase.getBoundingClientRect();
+            this.stickCenterX = rect.left + rect.width / 2;
+            this.stickCenterY = rect.top + rect.height / 2;
+            this.stickRadius = Math.max(28, rect.width / 2 - 8);
+            this.applyStick(clientX, clientY);
         };
 
         stickZone.addEventListener('touchstart', (e) => {
             e.preventDefault();
             markTouch();
             const t = e.changedTouches[0];
-            const rect = stickBase.getBoundingClientRect();
+            if (this.state !== GAME_STATE.PLAYING || this.stickTouchId !== null) return;
             this.stickTouchId = t.identifier;
-            this.stickCenterX = rect.left + rect.width / 2;
-            this.stickRadius = Math.max(28, rect.width / 2 - 8);
-            this.applyStick(t.clientX);
+            beginStick(t.clientX, t.clientY);
         }, { passive: false });
 
         stickZone.addEventListener('touchmove', (e) => {
             e.preventDefault();
             for (const t of e.changedTouches) {
-                if (t.identifier === this.stickTouchId) this.applyStick(t.clientX);
+                if (t.identifier === this.stickTouchId) this.applyStick(t.clientX, t.clientY);
             }
         }, { passive: false });
 
@@ -777,8 +772,7 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
             for (const t of e.changedTouches) {
                 if (t.identifier === this.stickTouchId) {
                     this.stickTouchId = null;
-                    this.stickX = 0;
-                    setKnob(0);
+                    this.applyStick(this.stickCenterX, this.stickCenterY);
                 }
             }
         };
@@ -786,25 +780,23 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
         stickZone.addEventListener('touchcancel', releaseStick);
 
         // Pointer fallback (mouse / pen drag on the stick)
-        let stickPointerDown = false;
+        this.stickPointerId = null;
         stickZone.addEventListener('pointerdown', (e) => {
-            if (e.pointerType === 'touch') return;
-            stickPointerDown = true;
-            const rect = stickBase.getBoundingClientRect();
-            this.stickCenterX = rect.left + rect.width / 2;
-            this.stickRadius = Math.max(28, rect.width / 2 - 8);
-            this.applyStick(e.clientX);
+            if (e.pointerType === 'touch' || e.button !== 0 || this.state !== GAME_STATE.PLAYING) return;
+            this.stickPointerId = e.pointerId;
+            beginStick(e.clientX, e.clientY);
         });
         window.addEventListener('pointermove', (e) => {
-            if (stickPointerDown && e.pointerType !== 'touch') this.applyStick(e.clientX);
+            if (e.pointerId === this.stickPointerId) this.applyStick(e.clientX, e.clientY);
         });
-        window.addEventListener('pointerup', () => {
-            if (stickPointerDown) {
-                stickPointerDown = false;
-                this.stickX = 0;
-                setKnob(0);
+        const releasePointer = (e) => {
+            if (e.pointerId === this.stickPointerId) {
+                this.stickPointerId = null;
+                this.applyStick(this.stickCenterX, this.stickCenterY);
             }
-        });
+        };
+        window.addEventListener('pointerup', releasePointer);
+        window.addEventListener('pointercancel', releasePointer);
 
         // SLOP = normal throw; YEET = 3-way spread with cooldown
         slopBtn.addEventListener('touchstart', (e) => { e.preventDefault(); markTouch(); this.pressSlop(); }, { passive: false });
@@ -898,8 +890,7 @@ Object.defineProperty(FriendSlop.prototype, "handleTouchMove", { configurable: t
             if (this.canvasTouchMoved) {
                 const point = this.canvasPoint(touch.clientX, touch.clientY);
                 const player = this.players[0];
-                if (player) player.x = Math.max(0, Math.min(canvas.width - player.width, point.x - player.width / 2));
-                this.stickX = 0;
+                if (player) player.moveTo(point.x - player.width / 2, point.y - player.height / 2);
             }
         }
     } });
@@ -930,7 +921,7 @@ Object.defineProperty(FriendSlop.prototype, "start", { configurable: true, writa
     } });
 Object.defineProperty(FriendSlop.prototype, "togglePause", { configurable: true, writable: true, value: function togglePause() {
         if (this.state === GAME_STATE.PLAYING) {
-            this.stickX = 0;
+            this.resetMovementInput();
             this.players.forEach(player => { player.moveLeft = false; player.moveRight = false; });
             this.state = GAME_STATE.PAUSED;
             document.getElementById('friendslop-4weird-pause-screen').classList.remove('hidden');
@@ -950,8 +941,7 @@ Object.defineProperty(FriendSlop.prototype, "resetRunState", { configurable: tru
         this.vibeMeter = 100;
         this.time = 0;
         this.wave = 1;
-        this.stickX = 0;
-        this.stickTouchId = null;
+        this.resetMovementInput();
         this.yeetCooldownUntil = 0;
         this.lastTapAt = 0;
         this.tapStreak = 0;
@@ -970,6 +960,15 @@ Object.defineProperty(FriendSlop.prototype, "resetRunState", { configurable: tru
         this.resetDailyRng();
         this.spawnFriends();
     } });
+Object.defineProperty(FriendSlop.prototype, "resetMovementInput", { configurable: true, writable: true, value: function resetMovementInput() {
+        this.stickX = 0;
+        this.stickY = 0;
+        this.stickTouchId = null;
+        this.stickPointerId = null;
+        this.canvasTouchId = null;
+        this.canvasTouchMoved = false;
+        document.getElementById('friendslop-stick-knob')?.style.removeProperty('transform');
+    } });
 Object.defineProperty(FriendSlop.prototype, "restart", { configurable: true, writable: true, value: function restart() {
         neonClock.reset();
         console.log("FriendSlop game restarted.");
@@ -977,8 +976,18 @@ Object.defineProperty(FriendSlop.prototype, "restart", { configurable: true, wri
         this.state = GAME_STATE.PLAYING;
         this.resetRunState();
         this.initPlayers();
-        document.getElementById('friendslop-4weird-game-over-screen').classList.add('hidden');
+        const gameOver = document.getElementById('friendslop-4weird-game-over-screen');
+        gameOver.scrollTop = 0;
+        const details = document.getElementById('friendslop-run-details');
+        if (details) details.open = false;
+        gameOver.classList.add('hidden');
         document.getElementById('friendslop-4weird-pause-screen').classList.add('hidden');
+
+        const frame = canvas.closest('.friendslop-4weird-game-frame');
+        for (let container = frame; container; container = container.parentElement) {
+            container.scrollTop = 0;
+        }
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     } });
 Object.defineProperty(FriendSlop.prototype, "gameOver", { configurable: true, writable: true, value: function gameOver() {
         this.state = GAME_STATE.GAME_OVER;
@@ -1017,9 +1026,8 @@ Object.defineProperty(FriendSlop.prototype, "update", { configurable: true, writ
         if (this.stormTimer > 0) this.stormTimer--;
 
         // Update players
-        for (let player of this.players) {
-            player.update(speedMul);
-        }
+        this.players[0].update(speedMul, this.stickX, this.stickY);
+        for (const player of this.players.slice(1)) player.update(speedMul);
 
         // Spawn entities (storms amp hazard rate)
         this.spawnSlop();
@@ -1270,13 +1278,15 @@ Object.defineProperty(FriendSlop.prototype, "resetDailyRng", { configurable: tru
         this._rng = mulberry32(((this.dailySeed || 1) * 9973 + salt * 7919) >>> 0);
     } });
 
-Object.defineProperty(FriendSlop.prototype, "applyStick", { configurable: true, writable: true, value: function applyStick(clientX) {
-        const dx = clientX - (this.stickCenterX || clientX);
-        const r = this.stickRadius || 40;
-        const clamped = Math.max(-r, Math.min(r, dx));
-        this.stickX = clamped / r; // -1..1 drives Player.update (feed/move)
+Object.defineProperty(FriendSlop.prototype, "applyStick", { configurable: true, writable: true, value: function applyStick(clientX, clientY) {
+        const dx = clientX - this.stickCenterX;
+        const dy = clientY - this.stickCenterY;
+        const r = this.stickRadius;
+        const distance = Math.max(r, Math.hypot(dx, dy));
+        this.stickX = dx / distance;
+        this.stickY = dy / distance;
         const knob = document.getElementById('friendslop-stick-knob');
-        if (knob) knob.style.transform = `translate(${clamped}px, 0px)`;
+        if (knob) knob.style.transform = `translate(${this.stickX * r}px, ${this.stickY * r}px)`;
     } });
 
 Object.defineProperty(FriendSlop.prototype, "pressSlop", { configurable: true, writable: true, value: function pressSlop() {
@@ -1485,22 +1495,25 @@ Object.defineProperty(FriendSlop.prototype, "draw", { configurable: true, writab
 
 Object.defineProperty(FriendSlop.prototype, "drawHUD", { configurable: true, writable: true, value: function drawHUD() {
         ctx.fillStyle = '#00ffff';
-        ctx.font = 'bold 20px Orbitron, sans-serif';
+        const compact = canvas.clientWidth <= 480;
+        const rowGap = compact ? 40 : 30;
+        const top = compact ? 38 : 30;
+        ctx.font = `bold ${compact ? 26 : 20}px Orbitron, sans-serif`;
         ctx.textAlign = 'left';
         ctx.shadowColor = '#00ffff';
         ctx.shadowBlur = 6;
 
-        ctx.fillText(`Score: ${Math.floor(this.score)}`, 20, 30);
-        ctx.fillText(`Wave: ${this.wave}`, 20, 60);
+        ctx.fillText(`Score: ${Math.floor(this.score)}`, 20, top);
+        ctx.fillText(`Wave: ${this.wave}`, 20, top + rowGap);
 
         const comboColor = this.combo >= 15 ? '#ff66cc' : this.combo >= 8 ? '#ffaa44' : '#00ffff';
         ctx.fillStyle = comboColor;
         ctx.shadowColor = comboColor;
-        ctx.fillText(`Combo: ${this.combo}x`, 20, 90);
+        ctx.fillText(`Combo: ${this.combo}x`, 20, top + rowGap * 2);
         ctx.shadowBlur = 0;
 
         // Power-up chips
-        let chipY = 118;
+        let chipY = top + rowGap * 2 + 28;
         ctx.font = 'bold 12px Orbitron, sans-serif';
         if (this.chillTimer > 0) {
             ctx.fillStyle = '#66ffaa';

@@ -74,22 +74,25 @@ Object.defineProperty(FriendSlop.prototype, "draw", { configurable: true, writab
 
 Object.defineProperty(FriendSlop.prototype, "drawHUD", { configurable: true, writable: true, value: function drawHUD() {
         ctx.fillStyle = '#00ffff';
-        ctx.font = 'bold 20px Orbitron, sans-serif';
+        const compact = canvas.clientWidth <= 480;
+        const rowGap = compact ? 40 : 30;
+        const top = compact ? 38 : 30;
+        ctx.font = `bold ${compact ? 26 : 20}px Orbitron, sans-serif`;
         ctx.textAlign = 'left';
         ctx.shadowColor = '#00ffff';
         ctx.shadowBlur = 6;
 
-        ctx.fillText(`Score: ${Math.floor(this.score)}`, 20, 30);
-        ctx.fillText(`Wave: ${this.wave}`, 20, 60);
+        ctx.fillText(`Score: ${Math.floor(this.score)}`, 20, top);
+        ctx.fillText(`Wave: ${this.wave}`, 20, top + rowGap);
 
         const comboColor = this.combo >= 15 ? '#ff66cc' : this.combo >= 8 ? '#ffaa44' : '#00ffff';
         ctx.fillStyle = comboColor;
         ctx.shadowColor = comboColor;
-        ctx.fillText(`Combo: ${this.combo}x`, 20, 90);
+        ctx.fillText(`Combo: ${this.combo}x`, 20, top + rowGap * 2);
         ctx.shadowBlur = 0;
 
         // Power-up chips
-        let chipY = 118;
+        let chipY = top + rowGap * 2 + 28;
         ctx.font = 'bold 12px Orbitron, sans-serif';
         if (this.chillTimer > 0) {
             ctx.fillStyle = '#66ffaa';

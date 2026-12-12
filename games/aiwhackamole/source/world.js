@@ -35,17 +35,46 @@ function whackHaptic(type) {
 }
 
 
-// Web UI Popups helper for whacks
-function createFloatingScore(x, y, text, type) {
-    const pop = document.createElement('div');
-    pop.className = `whack-score-popup ${type === 'good' ? 'score-positive' : type === 'combo' ? 'score-combo' : type === 'damage' ? 'score-damage' : 'score-negative'}`;
-    pop.textContent = text;
-    pop.style.left = `${x}px`;
-    pop.style.top = `${y}px`;
-    container.appendChild(pop);
-    setTimeout(() => pop.remove(), 800);
+// Keep feedback in reserved rows below the playfield.
+function showWhackFeedback(id, text, duration) {
+    const row = document.getElementById(id);
+    clearTimeout(row.dismissTimer);
+    row.textContent = text;
+    row.dismissTimer = setTimeout(() => { row.textContent = ''; }, duration);
 }
 
+const whackNotices = [];
+let whackNoticeTimer;
+
+function nextWhackNotice() {
+    const row = document.getElementById('whack-notice');
+    const notice = whackNotices.shift();
+    row.textContent = notice?.text || '';
+    whackNoticeTimer = notice && setTimeout(nextWhackNotice, notice.duration);
+}
+
+function queueWhackNotice(text, duration = 2400) {
+    if (whackNotices.length === 3) whackNotices.shift();
+    whackNotices.push({ text, duration });
+    if (!whackNoticeTimer) nextWhackNotice();
+}
+
+function showRevivalNotice(text) {
+    clearTimeout(whackNoticeTimer);
+    whackNotices.unshift({ text, duration: 3000 });
+    nextWhackNotice();
+}
+
+function applyIntegrityDamage(amount, kind) {
+    if (window.gameDebug?.godMode) return 0;
+    const remaining = Math.max(0, health - amount);
+    if (window.whackDefense?.(kind, remaining === 0)) return 0;
+    const damage = health - remaining;
+    health = remaining;
+    updateHealthBar();
+    if (damage) flashDamage();
+    return damage;
+}
 
 // Impact juice: screen shake. Re-adds the class so rapid hits re-trigger it.
 function shakeScreen(big) {
@@ -118,6 +147,9 @@ function spawnMole() {
     const source = hole.type === 'good' ? goodQuotes : badQuotes;
     hole.quote = source[Math.floor(Math.random() * source.length)];
     
+    const cueColor = hole.type === 'bad' ? 0xfb7185 : 0x5eead4;
+    hole.rim.material.color.setHex(cueColor);
+    hole.rim.material.emissive.setHex(cueColor);
     hole.state = 'rising';
     hole.progress = 0;
     hole.spawnTime = roundTime;

@@ -55,7 +55,6 @@
 
     const pause = button('Ⅱ Pause', pauseRound);
     pause.setAttribute('aria-label', 'Pause alignment round');
-    Object.assign(pause.style, { position: 'absolute', bottom: '10px', right: '10px', zIndex: '12', minHeight: '36px', padding: '6px 10px', font: '600 12px system-ui' });
     function sync() { pause.style.display = isPlaying ? 'block' : 'none'; }
     const observer = new MutationObserver(sync);
     for (const screen of [startScreen, pauseScreen, gameOverScreen]) {
@@ -64,8 +63,9 @@
     // Countdown completion does not change an overlay class, so beginRound
     // dispatches this explicit lifecycle event after entering play.
     window.addEventListener('alignment-round-state', sync);
+    pause.classList.add('whack-pause');
     container.appendChild(pause);
     const fullscreen = document.getElementById('fw-fs-btn');
-    if (fullscreen) Object.assign(fullscreen.style, { top: 'auto', bottom: '10px', left: '10px', right: 'auto' });
+    if (fullscreen) Object.assign(fullscreen.style, { top: 'auto', bottom: 'var(--whack-footer-height, 100px)', left: '10px', right: 'auto' });
     sync();
 })();

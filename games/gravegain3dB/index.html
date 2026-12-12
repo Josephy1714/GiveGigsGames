@@ -206,12 +206,13 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
                     <i class="hit-arm hit-arm-bottom"></i><i class="hit-arm hit-arm-left"></i>
                 </div>
                 <button type="button" id="petCompanion" class="companion-hud hidden"></button>
-                <section id="starterWeaponCache" class="starter-weapon-cache" aria-label="Field cache" hidden>
-                    <strong>Field Cache · Choose One Weapon</strong>
+                <dialog id="starterWeaponCache" class="starter-weapon-cache" aria-labelledby="starterCacheTitle">
+                    <strong id="starterCacheTitle">Field Cache · Choose One Weapon</strong>
                     <button type="button"></button>
                     <button type="button"></button>
                     <button type="button"></button>
-                </section>
+                    <button type="button" id="starterCacheLeave">Leave cache</button>
+                </dialog>
                 <button type="button" id="weaponComparison" class="weapon-comparison" hidden>
                     <span></span>
                     <span></span>
@@ -329,17 +330,22 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
                     <button class="mobile-action-btn btn-ability" id="mobileAbilityBtn" title="Cast (tap) · Spell wheel (hold)">🔮<span id="mobileAbilityCd"></span></button>
                     <button class="mobile-action-btn btn-jump" id="mobileJumpBtn" title="Jump">🦘</button>
                     <button class="mobile-action-btn btn-reload" id="mobileReloadBtn" title="Reload">↻</button>
-                    <button class="mobile-action-btn btn-grenade" id="mobileGrenadeBtn" title="Throw grenade (G)">💣<span id="mobileGrenadeCount">3</span></button>
-                    <button class="mobile-action-btn btn-melee" id="mobileMeleeBtn" title="Class attack (V)" aria-label="Use class attack">🗡️</button>
-                    <button class="mobile-action-btn btn-weapon-melee" id="mobileWeaponMeleeBtn" title="Weapon bash (N / middle mouse)" aria-label="Bash with current weapon">🥊</button>
-                    <button class="mobile-action-btn btn-slide" id="mobileSlideBtn" title="Hold to crouch · tap while sprinting to slide">⇩</button>
-                    <button class="mobile-action-btn btn-launcher hidden" id="mobileLauncherBtn" title="Fire M4 underbarrel grenade launcher (Y)">💥<span id="mobileLauncherAmmo">2</span></button>
-                    <button class="mobile-action-btn btn-weapon-prev" id="mobileWeaponPrevBtn" title="Previous weapon">◀</button>
-                    <button class="mobile-action-btn btn-weapon-next" id="mobileWeaponNextBtn" title="Next weapon">▶</button>
                     <button class="mobile-action-btn btn-aim" id="mobileAimBtn" title="Hold to aim down sights">🎯</button>
-                    <button class="mobile-action-btn btn-drop-weapon" id="mobileDropWeaponBtn" title="Drop current weapon (H)">⤵</button>
                     <button class="mobile-action-btn btn-potion" id="mobilePotionBtn" title="Drink Potion"><img class="hud-icon" src="assets/icon-potion.png" alt="Healing potion"><span id="mobilePotionCount">1</span></button>
-                    <button class="mobile-action-btn btn-wait hidden" id="mobileWaitBtn" title="Wait Turn (Turn-based mode)">⏳</button>
+                    <button class="mobile-action-btn btn-grenade" id="mobileGrenadeBtn" title="Throw grenade (G)">💣<span id="mobileGrenadeCount">3</span></button>
+                    <details class="mobile-extra-actions">
+                        <summary aria-label="More actions">More</summary>
+                        <div class="mobile-extra-grid">
+                            <button class="mobile-action-btn btn-melee" id="mobileMeleeBtn" title="Class attack (V)" aria-label="Use class attack">🗡️</button>
+                            <button class="mobile-action-btn btn-weapon-melee" id="mobileWeaponMeleeBtn" title="Weapon bash (N / middle mouse)" aria-label="Bash with current weapon">🥊</button>
+                            <button class="mobile-action-btn btn-slide" id="mobileSlideBtn" title="Hold to crouch · tap while sprinting to slide">⇩</button>
+                            <button class="mobile-action-btn btn-launcher hidden" id="mobileLauncherBtn" title="Fire M4 underbarrel grenade launcher (Y)">💥<span id="mobileLauncherAmmo">2</span></button>
+                            <button class="mobile-action-btn btn-weapon-prev" id="mobileWeaponPrevBtn" title="Previous weapon">◀</button>
+                            <button class="mobile-action-btn btn-weapon-next" id="mobileWeaponNextBtn" title="Next weapon">▶</button>
+                            <button class="mobile-action-btn btn-drop-weapon" id="mobileDropWeaponBtn" title="Drop current weapon (H)">⤵</button>
+                            <button class="mobile-action-btn btn-wait hidden" id="mobileWaitBtn" title="Wait Turn (Turn-based mode)">⏳</button>
+                        </div>
+                    </details>
                 </div>
 
                 <!-- Mobile Turn/Chrono Status Badge (bottom center) -->
@@ -522,12 +528,15 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
                         <option value="deepsea">Deepsea</option>
                     </select></label>
                 </fieldset>
-                <fieldset class="companion-designer">
+                <fieldset class="companion-designer deployment-armory">
                     <legend>Deployment armory</legend>
-                    <label>Bonus weapon <select id="bossArmoryWeapon" disabled>
+                    <label for="bossArmoryWeapon">Bonus weapon</label>
+                    <select id="bossArmoryWeapon" aria-describedby="bossArmoryHint" disabled>
                         <option value="">Standard loadout</option>
-                    </select></label>
+                    </select>
+                    <p id="bossArmoryHint"></p>
                 </fieldset>
+                <p id="deploymentError" role="alert" hidden></p>
                 <div style="display: flex; gap: 15px; justify-content: center; margin-top: 20px; flex-wrap: wrap;">
                     <button class="btn-game" id="btnCharSelectBack">← Main Menu</button>
                     <button class="btn-game" id="btnCharSelectHub">🌳 Skill Trees &amp; Armory</button>
@@ -535,6 +544,11 @@ html{scrollbar-color:rgba(255,255,255,.25) #000}
                 </div>
             </div>
         </div>
+
+        <dialog id="deploymentLoading" aria-label="Dungeon deployment">
+            <p role="status">Deploying to dungeon…</p>
+            <progress aria-label="Preparing dungeon"></progress>
+        </dialog>
 
         <!-- 3. LUCKYSTARSHIP HUB SCREEN -->
         <div class="screen-overlay hidden" id="hubScreen">

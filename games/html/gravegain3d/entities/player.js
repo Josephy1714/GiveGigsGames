@@ -213,6 +213,7 @@
                     if (window.GraveGainGame) {
                         window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, 'PARRIED!', 'block');
                         window.GraveGainGame.audio.playSfx('block', 1.3);
+                        window.GraveGainGame.showCombatCue('guard');
                         window.GraveGainGame.vfx.spawnSparks(this.x, this.y, 0x38bdf8, 20);
                     }
                     return;
@@ -222,6 +223,7 @@
                 if (window.GraveGainGame) {
                     window.GraveGainGame.combatText.spawnText(this.x, 20, this.y, 'BLOCKED!', 'block');
                     window.GraveGainGame.audio.playSfx('block');
+                    window.GraveGainGame.showCombatCue('guard');
                 }
             }
 

@@ -765,15 +765,11 @@ function appendReport(g) {
   try {
     if (typeof document === 'undefined') return;
     clearReport();
-    var screen = $('friendslop-4weird-game-over-screen');
-    if (!screen) return;
+    var details = $('friendslop-run-details');
+    if (!details) return;
     var box = document.createElement('div');
     box.id = 'friendslop-dlc-report';
-    try {
-      box.style.cssText = 'margin-top:12px;max-width:420px;background:rgba(10,16,32,.9);' +
-        'border:1px solid #f5c518;border-radius:10px;padding:10px 14px;color:#e2e8f0;' +
-        'font:500 12px/1.6 system-ui;text-align:left;';
-    } catch (e) {}
+    box.className = 'friendslop-dlc-result';
     var score = 0, wave = 1;
     try { score = Math.floor(num(g.score, 0)); } catch (e) {}
     try { wave = Math.floor(num(g.wave, 1)); } catch (e) {}
@@ -798,9 +794,7 @@ function appendReport(g) {
         ' · ' + total + '/' + ACH.length + ' achievements.');
     } catch (e) {}
     try { box.innerHTML = lines.join('<br>'); } catch (e) { return; }
-    try { screen.appendChild(box); } catch (e) {
-      try { screen.querySelector('.friendslop-4weird-overlay-content').appendChild(box); } catch (e2) {}
-    }
+    details.appendChild(box);
   } catch (e) {}
 }
 

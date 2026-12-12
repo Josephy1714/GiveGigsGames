@@ -638,7 +638,7 @@ function ensureTutorialBar() {
     bar.innerHTML = '<strong>\u2726 Welcome to the Studio!</strong> ' +
       '<span>Style a look, take bookings, today\u2019s Muse: ' + escHtml(mode.label) + '. Press H for the field guide.</span> ' +
       '<button type="button" id="dlc-tutorial-ok">Got it</button>';
-    document.body.appendChild(bar);
+    document.querySelector('footer').before(bar);
     var ok = document.getElementById('dlc-tutorial-ok');
     if (ok) {
       ok.addEventListener('click', function () {

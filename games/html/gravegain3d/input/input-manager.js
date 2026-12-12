@@ -232,10 +232,11 @@ class InputManager {
                 this.touchLook.lastY = e.clientY;
 
                 const p = window.GraveGainGame.player;
-                const sens = this.lookSensitivity * 1.5;
-                p.yaw -= dx * sens;
+                const viewportWidth = Math.max(320, Math.min(window.innerWidth, 800));
+                const yawSensitivity = (2 * Math.PI / viewportWidth) * (this.lookSensitivity / (3.5 * 0.00065));
+                p.yaw -= dx * yawSensitivity;
                 const moveY = this.invertY ? -dy : dy;
-                p.pitch -= moveY * sens;
+                p.pitch -= moveY * this.lookSensitivity * 1.5;
                 p.pitch = Math.max(-Math.PI / 2.3, Math.min(Math.PI / 2.3, p.pitch));
                 this.lastLookDelta = (this.lastLookDelta || 0) + Math.abs(dx) + Math.abs(dy);
             });

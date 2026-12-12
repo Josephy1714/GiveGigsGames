@@ -17,9 +17,8 @@ Object.defineProperty(FriendSlop.prototype, "update", { configurable: true, writ
         if (this.stormTimer > 0) this.stormTimer--;
 
         // Update players
-        for (let player of this.players) {
-            player.update(speedMul);
-        }
+        this.players[0].update(speedMul, this.stickX, this.stickY);
+        for (const player of this.players.slice(1)) player.update(speedMul);
 
         // Spawn entities (storms amp hazard rate)
         this.spawnSlop();

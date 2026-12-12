@@ -200,25 +200,16 @@
             });
             container.addEventListener('contextmenu', (e) => e.preventDefault());
 
-            // Floating crypt-stick + tap-to-move / tap-to-loot (mobile playable)
-            const joystickEl = document.getElementById('mobileJoystick');
-            const joystickKnob = joystickEl ? joystickEl.querySelector('.mobile-joystick-knob') : null;
+            // Start a drag only on the movement pad; the dungeon remains a tap surface.
             const stickBase = document.getElementById('cryptStickBase');
             const stickKnob = document.getElementById('cryptStickKnob');
             const tapMarker = document.getElementById('cryptTapMarker');
             const isOnButton = (t) => !!(t.target && t.target.closest && t.target.closest('.rune-cluster,.thumb-tabs,.mobile-drawer,button'));
-            const showStick = (cx, cy) => {
-                if (!stickBase) return;
-                stickBase.style.left = cx + 'px';
-                stickBase.style.top = cy + 'px';
-                stickBase.classList.add('on');
-            };
             const moveStickKnob = () => {
                 if (!stickKnob) return;
                 stickKnob.style.left = (50 + this.joystick.x * 32) + '%';
                 stickKnob.style.top = (50 + this.joystick.y * 32) + '%';
             };
-            const hideStick = () => { if (stickBase) stickBase.classList.remove('on'); };
             const flashTap = (cx, cy) => {
                 if (!tapMarker || !container) return;
                 tapMarker.style.left = cx + 'px';
@@ -242,20 +233,17 @@
                 if (window.GraveGainGame && window.GraveGainGame.isDialogueActive) return;
                 for (const t of Array.from(e.changedTouches)) {
                     if (isOnButton(t)) continue;
-                    const rect = container.getBoundingClientRect();
-                    const cx = t.clientX - rect.left;
-                    const cy = t.clientY - rect.top;
-                    // Floating stick: left 60% of the viewport, spawns where the thumb lands
-                    if (!this.joystick.active && cx < rect.width * 0.6) {
+                    if (stickBase.contains(t.target)) {
+                        if (this.joystick.active) continue;
                         this.joystick.active = true;
                         this.joystick.touchId = t.identifier;
                         this.joystick.startX = t.clientX;
                         this.joystick.startY = t.clientY;
                         this.joystick.x = 0; this.joystick.y = 0;
                         this.tapMove.active = false;
-                        showStick(cx, cy);
+                        this._tapDown = null;
+                        stickBase.classList.add('on');
                         moveStickKnob();
-                        this._tapDown = { id: t.identifier, x: t.clientX, y: t.clientY, at: performance.now() };
                     } else if (this.tapMoveEnabled && !this._tapDown) {
                         this._tapDown = { id: t.identifier, x: t.clientX, y: t.clientY, at: performance.now() };
                     }
@@ -269,7 +257,6 @@
                         const dx = touch.clientX - this.joystick.startX;
                         const dy = touch.clientY - this.joystick.startY;
                         const raw = Math.hypot(dx, dy);
-                        if (raw > 8 && this._tapDown && this._tapDown.id === touch.identifier) this._tapDown.moved = true;
                         const maxR = 56;
                         const dist = Math.min(raw, maxR);
                         const angle = Math.atan2(dy, dx);
@@ -283,7 +270,7 @@
                         if (raw > 4) this.tapMove.active = false;
                     }
                 }
-                if (this._tapDown && !this.joystick.active) {
+                if (this._tapDown) {
                     const t = Array.from(e.touches).find(tt => tt.identifier === this._tapDown.id);
                     if (t && Math.hypot(t.clientX - this._tapDown.x, t.clientY - this._tapDown.y) > 14) this._tapDown.moved = true;
                 }
@@ -293,21 +280,14 @@
             const endTouch = (e) => {
                 for (const t of Array.from(e.changedTouches)) {
                     if (t.identifier === this.joystick.touchId) {
-                        // Quick clean tap on the stick zone with no drag = tap-to-move/loot too
-                        if (this._tapDown && !this._tapDown.moved && performance.now() - this._tapDown.at < 260 && this.tapMoveEnabled) {
-                            const rect = container.getBoundingClientRect();
-                            const w = toWorld(t.clientX, t.clientY);
-                            this.tapMove.active = true; this.tapMove.x = w.x; this.tapMove.y = w.y;
-                            flashTap(t.clientX - rect.left, t.clientY - rect.top);
-                        }
                         this.joystick.active = false;
                         this.joystick.touchId = null;
                         this.joystick.x = 0; this.joystick.y = 0;
-                        hideStick();
-                        if (joystickEl) joystickEl.style.display = 'none';
+                        stickBase.classList.remove('on');
+                        moveStickKnob();
                     } else if (this._tapDown && t.identifier === this._tapDown.id) {
-                        // Tap-to-move / tap-to-loot fallback on the right side
-                        const quick = performance.now() - this._tapDown.at < 280 && !this._tapDown.moved;
+                        const quick = e.type === 'touchend' && performance.now() - this._tapDown.at < 280 &&
+                            !this._tapDown.moved && !this.joystick.active;
                         if (quick && this.tapMoveEnabled && !isOnButton(t)) {
                             const rect = container.getBoundingClientRect();
                             const w = toWorld(t.clientX, t.clientY);
@@ -456,18 +436,22 @@
 
                 if (!overlaps) {
                     const roomTypes = ['normal', 'graveyard', 'treasury', 'shrine', 'lab', 'normal'];
-                    let rType = roomTypes[Math.floor(Math.random() * roomTypes.length)];
-                    if (rooms.length === 0) rType = 'spawn';
-                    else if (i === roomCount - 1) rType = 'safespace';
+                    const type = rooms.length === 0 ? 'spawn' : roomTypes[Math.floor(Math.random() * roomTypes.length)];
+                    rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type });
+                }
+            }
 
-                    rooms.push({ x, y, w, h, cx: x + Math.floor(w / 2), cy: y + Math.floor(h / 2), type: rType });
+            // Even if every later placement overlaps, the floor needs a room for its stairs.
+            if (rooms.length === 1) {
+                const x = rooms[0].cx < this.gridSize / 2 ? this.gridSize - 8 : 2;
+                const y = 2;
+                rooms.push({ x, y, w: 6, h: 6, cx: x + 3, cy: y + 3 });
+            }
+            rooms[rooms.length - 1].type = 'safespace';
 
-                    // Dig room
-                    for (let rx = x; rx < x + w; rx++) {
-                        for (let ry = y; ry < y + h; ry++) {
-                            grid[rx][ry] = 0; // 0 = floor
-                        }
-                    }
+            for (const { x, y, w, h } of rooms) {
+                for (let rx = x; rx < x + w; rx++) {
+                    for (let ry = y; ry < y + h; ry++) grid[rx][ry] = 0;
                 }
             }
 
@@ -701,7 +685,7 @@
             if (keys['KeyA'] || keys['ArrowLeft']) dx -= 1;
             if (keys['KeyD'] || keys['ArrowRight']) dx += 1;
 
-            // Virtual joystick override (floating crypt-stick)
+            // Virtual joystick override
             if (input.joystick.active && (Math.abs(input.joystick.x) > 0.02 || Math.abs(input.joystick.y) > 0.02)) {
                 dx = input.joystick.x;
                 dy = input.joystick.y;
@@ -2654,9 +2638,9 @@
                         if (screenX < -size || screenX > w || screenY < -size || screenY > h) continue;
 
                         if (tile === 1) {
-                            ctx.fillStyle = '#1e1b4b';
+                            ctx.fillStyle = '#282044';
                             ctx.fillRect(screenX, screenY, size, size);
-                            ctx.strokeStyle = '#312e81';
+                            ctx.strokeStyle = '#7d6a9e';
                             ctx.strokeRect(screenX, screenY, size, size);
                         } else if (tile === 2) {
                             ctx.fillStyle = '#1e40af'; // Water
@@ -2689,7 +2673,7 @@
                             ctx.font = '16px serif';
                             ctx.fillText('⚡', screenX + 16, screenY + 30);
                         } else {
-                            ctx.fillStyle = '#334155'; // Standard floor (Slate Blue)
+                            ctx.fillStyle = '#485870'; // Walkable floor
                             ctx.fillRect(screenX, screenY, size, size);
                             ctx.strokeStyle = 'rgba(255,255,255,0.05)';
                             ctx.strokeRect(screenX, screenY, size, size);
@@ -2719,39 +2703,6 @@
                 if (sweep.life <= 0) this.attackSweep = null;
             }
 
-            // Exit stairs beacon: pulsing marker + offscreen edge arrow so players always know the goal
-            const safe = this.dungeon && this.dungeon.rooms.find(r => r.type === 'safespace');
-            if (safe) {
-                const sx = safe.cx * 48 + 24 - offset.x;
-                const sy = safe.cy * 48 + 24 - offset.y;
-                const pulse = 3 + Math.sin(performance.now() / 300) * 2;
-                ctx.save();
-                ctx.strokeStyle = '#facc15';
-                ctx.lineWidth = 2 + pulse * 0.4;
-                ctx.beginPath();
-                ctx.arc(sx, sy, 22 + pulse, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.fillStyle = '#facc15';
-                ctx.font = 'bold 15px Orbitron, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.fillText('▼ EXIT', sx, sy - 30);
-                ctx.restore();
-                if (sx < 0 || sx > w || sy < 0 || sy > h) {
-                    const cx = Math.max(30, Math.min(w - 30, sx));
-                    const cy = Math.max(50, Math.min(h - 30, sy));
-                    const ang = Math.atan2(sy - h / 2, sx - w / 2);
-                    ctx.save();
-                    ctx.translate(cx, cy);
-                    ctx.rotate(ang);
-                    ctx.fillStyle = 'rgba(250, 204, 21, 0.9)';
-                    ctx.font = '18px serif';
-                    ctx.textAlign = 'center';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText('➤', 0, 0);
-                    ctx.restore();
-                }
-            }
-
             // Shockwave rings (abilities, blocks, explosions)
             this.vfx.rings.forEach(r => {
                 ctx.save();
@@ -2766,8 +2717,21 @@
 
             // Draw Loot items
             this.loot.forEach(l => {
+                const x = l.x - offset.x;
+                const y = l.y - offset.y;
+                ctx.save();
+                ctx.fillStyle = '#17152a';
+                ctx.strokeStyle = l.type === 'item' ? '#c4b5fd' : '#fcd978';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(x, y, 14, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
                 ctx.font = '18px Arial';
-                ctx.fillText(l.getEmoji(), l.x - offset.x - 8, l.y - offset.y + 8);
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(l.getEmoji(), x, y);
+                ctx.restore();
             });
 
             // Draw player
@@ -2817,8 +2781,11 @@
                 ctx.translate(e.x - offset.x, e.y - offset.y);
                 ctx.fillStyle = 'rgba(0,0,0,0.45)';
                 ctx.beginPath();
-                ctx.ellipse(1, 10, 14, 6, 0, 0, Math.PI * 2);
+                ctx.ellipse(1, 10, 16, 8, 0, 0, Math.PI * 2);
                 ctx.fill();
+                ctx.strokeStyle = '#ff9ba5';
+                ctx.lineWidth = 2;
+                ctx.stroke();
                 ctx.rotate(e.angle);
 
                 ctx.font = '26px Arial';
@@ -2869,8 +2836,63 @@
                 ctx.restore();
             });
 
+            this.renderDungeonObjective(offset);
+
             // RENDER 2.5D LIGHTING PASS
             this.renderLightingOverlay();
+        }
+
+        renderDungeonObjective(offset) {
+            const hint = document.getElementById('dungeonObjective');
+            const player = this.player;
+            if (!player || player.isDead || !this.dungeon) {
+                hint.textContent = '';
+                return;
+            }
+
+            const objective = this.currentMission?.objectives.find(obj => obj.current < obj.count);
+            let target;
+            let label = 'Find the stairs';
+            if (objective) {
+                const enemyTypes = { slay_boss: 'boss', slay_skulls: 'exploding', slay_elites: 'elite' };
+                const type = enemyTypes[objective.id];
+                const collecting = objective.id === 'collect_ore';
+                const candidates = collecting ? this.loot : this.enemies;
+                let nearest = Infinity;
+                for (const candidate of candidates) {
+                    if (collecting ? candidate.type !== 'item' : type && candidate.type !== type) continue;
+                    const distance = Math.hypot(candidate.x - player.x, candidate.y - player.y);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        target = candidate;
+                    }
+                }
+                label = collecting ? 'Collect ore' : objective.desc;
+            } else {
+                const exit = this.dungeon.rooms.find(room => room.type === 'safespace');
+                if (exit) target = { x: exit.cx * 48 + 24, y: exit.cy * 48 + 24 };
+            }
+
+            let message = label;
+            if (target) {
+                const dx = target.x - player.x;
+                const dy = target.y - player.y;
+                const directions = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+                const direction = directions[(Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8];
+                if (Math.hypot(dx, dy) >= 24) message = direction + ' ' + label;
+
+                const ctx = this.ctx;
+                const x = target.x - offset.x;
+                const y = target.y - offset.y;
+                ctx.save();
+                ctx.strokeStyle = '#ffe18b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(x, y, 25, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+            if (hint.textContent !== message) hint.textContent = message;
         }
 
         renderLightingOverlay() {
@@ -2880,7 +2902,7 @@
             ctx.clearRect(0, 0, w, h);
 
             // Ambient darkness
-            ctx.fillStyle = 'rgba(5, 5, 15, 0.82)'; // dark environment
+            ctx.fillStyle = 'rgba(12, 10, 26, 0.38)';
             ctx.fillRect(0, 0, w, h);
 
             // Point lights (Flashlight or points lights)
@@ -2893,12 +2915,12 @@
                 ctx.globalCompositeOperation = 'destination-out';
 
                 // Radial gradient around player (point light)
-                const rad = ctx.createRadialGradient(px, py, 10, px, py, 130);
+                const rad = ctx.createRadialGradient(px, py, 10, px, py, 176);
                 rad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
                 rad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
                 ctx.fillStyle = rad;
                 ctx.beginPath();
-                ctx.arc(px, py, 130, 0, Math.PI * 2);
+                ctx.arc(px, py, 176, 0, Math.PI * 2);
                 ctx.fill();
 
                 // Directional flashlight cone

@@ -468,7 +468,6 @@
     -webkit-touch-callout: none;
 }
 .friendslop-4weird-game-frame {
-    touch-action: none;
     overscroll-behavior: none;
     -webkit-user-select: none;
     user-select: none;
@@ -530,6 +529,7 @@ body.is-touch .friendslop-touch-ui,
     touch-action: none;
 }
 .friendslop-stick-label {
+    display: none;
     font-size: 11px;
     letter-spacing: 0.08em;
     text-align: center;
@@ -591,7 +591,8 @@ html, body {
 }
 /* Keep touch UI clear of the HUD on tiny screens */
 @media (max-width: 480px) {
-    .friendslop-stick-base { width: 96px; height: 96px; }
+    .friendslop-stick-base { width: 76px; height: 76px; }
+    .friendslop-stick-knob { width: 42px; height: 42px; margin: -21px 0 0 -21px; }
     .friendslop-touch-btn { width: 66px; height: 66px; font-size: 23px; }
     .friendslop-yeet-btn { width: 76px; height: 76px; font-size: 27px; }
     .friendslop-touch-buttons { gap: 8px; }
@@ -636,5 +637,85 @@ html, body {
     .btn {
         padding: 0.6rem 1.2rem;
         font-size: 0.9rem;
+    }
+}
+
+#friendslop-4weird-game-over-screen {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 12px;
+    overscroll-behavior: contain;
+}
+
+#friendslop-4weird-game-over-screen .friendslop-4weird-overlay-content {
+    flex: none;
+    width: min(100%, 420px);
+    max-width: 100%;
+    max-height: none;
+    margin: auto 0;
+    padding: 12px;
+    overflow: visible;
+}
+
+#friendslop-4weird-game-over-screen h2,
+#friendslop-4weird-game-over-screen p {
+    margin: 0 0 5px;
+}
+
+.friendslop-results-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    margin: 8px 0;
+}
+
+.friendslop-results-actions .btn {
+    margin: 0;
+}
+
+#friendslop-run-details {
+    text-align: left;
+    font: 500 13px/1.45 system-ui, sans-serif;
+    color: #e2e8f0;
+}
+
+#friendslop-run-details summary {
+    cursor: pointer;
+    text-align: center;
+    padding: 6px;
+}
+
+.friendslop-dlc-result {
+    border-top: 1px solid #484360;
+    padding: 8px 0 0;
+    margin-top: 8px;
+    overflow-wrap: anywhere;
+}
+
+
+@media (max-width: 600px) and (orientation: portrait) {
+    .friendslop-4weird-game-main > .friendslop-4weird-game-frame {
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        aspect-ratio: auto !important;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+    }
+
+    #friendslop-4weird-gameCanvas {
+        height: auto;
+        aspect-ratio: 4 / 3;
+    }
+
+    .friendslop-touch-ui {
+        position: relative;
+        flex: none;
+        background: #0f0f1e;
+    }
+
+    .friendslop-stick-label {
+        display: block;
     }
 }

@@ -42,7 +42,8 @@
             const style = EnemyEntity.STYLES[this.variantKey] || {};
             const bodyColor = (style.body !== undefined) ? style.body : this.bloodColor;
             const boneMat = new THREE.MeshStandardMaterial({
-                color: bodyColor, roughness: 0.8, metalness: style.metalness || 0
+                color: bodyColor, emissive: bodyColor, emissiveIntensity: 0.15,
+                roughness: 0.8, metalness: style.metalness || 0
             });
             const trimMat = new THREE.MeshStandardMaterial({
                 color: (style.trim !== undefined) ? style.trim : 0x475569,

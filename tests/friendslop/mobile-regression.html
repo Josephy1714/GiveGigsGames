@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>FriendSlop mobile regressions</title>
+<pre id="result">Running</pre>
+<iframe id="game" width="390" height="640" title="FriendSlop at a portrait viewport"></iframe>
+<script>
+    const frame = document.querySelector('#game');
+    const result = document.querySelector('#result');
+    const assert = (condition, message) => {
+        if (!condition) throw new Error(message);
+    };
+
+    frame.onload = () => {
+        try {
+            const win = frame.contentWindow;
+            const doc = win.document;
+            const game = win.game;
+            const get = (id) => doc.getElementById(id);
+            const canvas = get('friendslop-4weird-gameCanvas');
+            const stick = get('friendslop-stick-zone');
+            const knob = get('friendslop-stick-knob');
+            const label = stick.querySelector('.friendslop-stick-label');
+            const gameOver = get('friendslop-4weird-game-over-screen');
+            const playAgain = get('friendslop-4weird-play-again-btn');
+            const details = get('friendslop-run-details');
+
+            function touch(target, type, x, y) {
+                const event = new win.Event(type, { bubbles: true, cancelable: true });
+                event.changedTouches = [{ identifier: 1, clientX: x, clientY: y, target }];
+                target.dispatchEvent(event);
+            }
+
+            const coop = get('friendslop-4weird-coop-btn');
+            const stickBox = get('friendslop-stick-base');
+            touch(coop, 'touchstart', 0, 0);
+            coop.click();
+            const [robot, fox] = game.players;
+            assert(fox.x - robot.x >= robot.width * 2, 'Co-op players should spawn apart');
+            const robotStart = { x: robot.x, y: robot.y };
+            const foxStart = { x: fox.x, y: fox.y };
+            const rect = stickBox.getBoundingClientRect();
+            const midX = rect.left + rect.width / 2;
+            const midY = rect.top + rect.height / 2;
+            touch(stick, 'touchstart', midX, midY);
+            touch(stick, 'touchmove', midX, midY - 80);
+            game.update();
+            assert(robot.y < robotStart.y && robot.x === robotStart.x, 'Vertical joystick drag should move only Y');
+            assert(fox.x === foxStart.x && fox.y === foxStart.y, 'Joystick must leave player two in place');
+
+            touch(stick, 'touchmove', midX + 80, midY + 80);
+            assert(Math.abs(Math.hypot(game.stickX, game.stickY) - 1) < 1e-6, 'Normalize diagonal input');
+            game.update();
+            assert(robot.x > robotStart.x && robot.y > robotStart.y - 6, 'Diagonal input should move both axes');
+            touch(stick, 'touchcancel', midX, midY);
+            const stopped = { x: robot.x, y: robot.y };
+            game.update();
+            assert(robot.x === stopped.x && robot.y === stopped.y, 'Cancel must stop movement on both axes');
+
+            const court = canvas.getBoundingClientRect();
+            touch(canvas, 'touchstart', court.left + 30, court.top + 120);
+            touch(canvas, 'touchmove', court.right + 40, court.top - 40);
+            touch(canvas, 'touchend', court.right + 40, court.top - 40);
+            assert(robot.x + robot.width === canvas.width && robot.y < robotStart.y, 'Canvas drag should clamp movement on both axes');
+            assert(label.getBoundingClientRect().top >= court.bottom, 'Joystick prompt should sit below the canvas');
+
+            const context = canvas.getContext('2d');
+            const hudRows = [];
+            const fillText = context.fillText;
+            context.fillText = function (text, x, y) {
+                if (/^(Score|Wave|Combo):/.test(text)) hudRows.push(y);
+                fillText.call(this, text, x, y);
+            };
+            game.drawHUD();
+            context.fillText = fillText;
+            assert(hudRows.length === 3 && hudRows[1] - hudRows[0] >= 40 && hudRows[2] - hudRows[1] >= 40,
+                'Mobile HUD should leave more room between telemetry rows');
+
+            touch(stick, 'touchstart', midX, midY);
+            touch(stick, 'touchmove', midX + 80, midY - 80);
+            game.gameOver();
+            if (game.state === 'playing') game.gameOver(); // Second Serving can revive once.
+            assert(gameOver.scrollHeight <= gameOver.clientHeight, 'Collapsed results should fit the portrait viewport');
+            const action = playAgain.getBoundingClientRect();
+            assert(action.top >= 0 && action.bottom <= win.innerHeight, 'Play Again should be visible on entry');
+            assert(details.querySelector('#friendslop-dlc-report') && details.querySelector('#friendslop-music-report-line'),
+                'Both reports should render in the results disclosure');
+
+            // Force a long report and a scrolled hosting page to exercise both scroll resets.
+            details.open = true;
+            details.lastElementChild.style.minHeight = '900px';
+            gameOver.scrollTop = 100;
+            doc.documentElement.style.setProperty('overflow', 'auto', 'important');
+            doc.documentElement.style.setProperty('display', 'block', 'important');
+            doc.body.style.setProperty('min-height', '1500px', 'important');
+            win.scrollTo(0, 100);
+            assert(gameOver.scrollTop > 0, 'Expanded results fixture must actually scroll');
+            assert(win.scrollY > 0, 'Window fixture must actually scroll');
+            playAgain.click();
+            assert(game.state === 'playing' && gameOver.classList.contains('hidden'), 'Play Again should start a run');
+            assert(win.scrollY === 0 && !details.open, 'Restart should reset page scroll and close report details');
+            assert(game.stickX === 0 && game.stickY === 0 && !knob.style.transform, 'Restart should clear held movement');
+
+            game.gameOver();
+            if (game.state === 'playing') game.gameOver(); // Second Serving can revive once.
+            assert(gameOver.scrollTop === 0, 'Results should reopen at the top');
+            result.textContent = 'PASS FriendSlop mobile regressions';
+        } catch (error) {
+            result.textContent = 'FAIL ' + error.stack;
+        }
+    };
+    const viewportWidth = new URLSearchParams(location.search).get('width');
+    if (viewportWidth) frame.width = viewportWidth;
+    frame.src = '../../games/friendslop/index.html';
+</script>
+

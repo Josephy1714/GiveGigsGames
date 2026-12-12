@@ -15,7 +15,16 @@ var DETECT_MS = 400;
 function safe(fn) { try { return fn(); } catch (e) { return undefined; } }
 function $(id) { var el = document.getElementById(id); return el || null; }
 function hasFn(name) { try { return typeof window[name] === 'function'; } catch (e) { return false; } }
-function getGlobal(name) { try { if (typeof window[name] !== 'undefined') return window[name]; } catch (e) {} return undefined; }
+function getGlobal(name) {
+  switch (name) {
+    case 'score': return score;
+    case 'health': return health;
+    case 'combo': return combo;
+    case 'timeLeft': return timeLeft;
+    case 'isPlaying': return isPlaying;
+    case 'countdownActive': return countdownActive;
+  }
+  try { if (typeof window[name] !== 'undefined') return window[name]; } catch (e) {} return undefined; }
 
 function load(key, fallback) {
   try {
@@ -66,8 +75,6 @@ reseedDaily();
 
 /* ---------- styles ---------- */
 var cssText = [
-  '.aiw-dlc-toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:1200;pointer-events:none;display:flex;flex-direction:column;gap:6px;align-items:center}',
-  '.aiw-dlc-toastitem{background:rgba(8,12,24,.94);border:1px solid rgba(56,189,248,.7);color:#e2f4ff;font:700 12px/1.4 system-ui,sans-serif;padding:8px 14px;border-radius:10px;box-shadow:0 0 18px rgba(56,189,248,.45);animation:aiwDlcIn .25s ease-out}',
   '.aiw-dlc-bar{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:1150;max-width:92%;background:rgba(6,10,20,.9);border:1px solid rgba(139,92,246,.6);color:#cbd5e1;font:500 12px/1.5 system-ui,sans-serif;padding:7px 12px;border-radius:10px;text-align:center}',
   '.aiw-dlc-bar button{margin-left:8px;font:700 11px system-ui;background:#1e293b;color:#fff;border:1px solid #475569;border-radius:8px;padding:3px 9px;cursor:pointer}',
   '.aiw-dlc-guide{position:absolute;inset:8% 6%;z-index:1300;background:rgba(4,8,18,.97);border:1px solid rgba(56,189,248,.6);border-radius:14px;color:#e2e8f0;font:400 13px/1.6 system-ui,sans-serif;padding:18px 20px;overflow-y:auto;display:none}',
@@ -109,31 +116,8 @@ function applyA11y() {
 applyA11y();
 
 /* ---------- toast feed ---------- */
-var toastBox = null;
-function ensureToastBox() {
-  if (toastBox && toastBox.isConnected) return toastBox;
-  toastBox = safe(function () {
-    var c = $('game-container');
-    if (!c) return null;
-    var box = document.createElement('div');
-    box.className = 'aiw-dlc-toast';
-    box.setAttribute('aria-live', 'polite');
-    c.appendChild(box);
-    return box;
-  });
-  return toastBox || null;
-}
 function toast(msg, ms) {
-  safe(function () {
-    var box = ensureToastBox();
-    if (!box) return;
-    var item = document.createElement('div');
-    item.className = 'aiw-dlc-toastitem';
-    item.textContent = String(msg).slice(0, 140);
-    box.appendChild(item);
-    while (box.children.length > 3) box.removeChild(box.firstChild);
-    setTimeout(function () { safe(function () { item.remove(); }); }, ms || 2600);
-  });
+  queueWhackNotice(msg, ms);
 }
 function feed(text) {
   safe(function () {
@@ -181,17 +165,16 @@ function checkAchievements(ev) {
 }
 
 /* ---------- ONE new safe mechanic: Integrity Shield + streak bonus ----------
- * (a) Streak bonus: every 5th consecutive bad-AI whack grants +50, purely
+ * (a) Streak bonus: reaching a five-hit combo grants +50, purely
  *     additive score via the debug-safe HUD path; never alters base points.
  * (b) Integrity Shield: 2 charges per run (key S or HUD button). Each charge
- *     blocks ONE integrity loss (a helper-hit -10 or an escape -8) by
- *     snapshotting health around the original call and restoring it.
+ *     blocks ONE integrity loss (a helper-hit -10 or an escape -8).
  * (c) Once-per-run revive: if integrity hits 0 with a shield charge left,
  *     restore to 25 once instead of ending the run.
  */
 var shield = { charges: 2, max: 2 };
 function refillShield() { shield.charges = shield.max; syncShieldBtn(); }
-function shieldBtnLabel() { return 'Shield (' + shield.charges + ') [S]'; }
+function shieldBtnLabel() { return 'Shield (' + shield.charges + ')'; }
 var shieldBtn = null;
 function syncShieldBtn() {
   safe(function () {
@@ -224,6 +207,25 @@ function tryShieldBlock(kind) {
   checkAchievements();
   return true;
 }
+// Resolve defense before the HUD or end-of-round logic observes damage.
+window.whackDefense = function (kind, lethal) {
+  if (!run.active || !isPlaying) return false;
+  if (kind === 'escape') {
+    run.escapes++; stats.escapes++; persistStats();
+  }
+  if (!lethal) return tryShieldBlock(kind);
+  if (run.revived || shield.charges === 0) return false;
+  shield.charges--;
+  run.revived = true;
+  gameDebug.setHealth(25);
+  stats.revivesUsed++;
+  persistStats();
+  syncShieldBtn();
+  showRevivalNotice('Revival! Integrity restored to 25 (once per run)');
+  checkAchievements();
+  return true;
+};
+
 // Wrap triggerWhack call-through: count events, grant streak bonus, shield helper-hits.
 function hookTriggerWhack() {
   safe(function () {
@@ -232,34 +234,23 @@ function hookTriggerWhack() {
     window.__aiwDlcWhackHooked = true;
     window.triggerWhack = function (hole, sx, sy) {
       try {
-        var hBefore = cur('health');
         var type = hole && hole.type;
+        var previousCombo = combo;
+        var active = run.active;
+        if (active && type === 'good') { run.good++; stats.goodWhacks++; persistStats(); }
         orig(hole, sx, sy);
         if (!run.active) return;
         if (type === 'bad') {
           run.bad++; stats.badWhacks++;
           var c = cur('combo');
           if (c > run.maxCombo) run.maxCombo = c;
-          if (c > 0 && c % 5 === 0) bonusScore(50, 'Streak bonus x' + c);
+          if (c === 5 && previousCombo < 5) bonusScore(50, 'Streak bonus x' + c);
           if (c > stats.bestCombo) { stats.bestCombo = c; }
           persistStats();
-        } else {
-          run.good++; stats.goodWhacks++;
-          persistStats();
-          var hAfter = cur('health');
-          if (hAfter < hBefore && tryShieldBlock('helper-hit')) {
-            safe(function () {
-              var dbg = getGlobal('gameDebug');
-              if (dbg && typeof dbg.setHealth === 'function') dbg.setHealth(hBefore);
-              else if (typeof window.health === 'number') window.health = hBefore;
-              var upd = getGlobal('updateHealthBar');
-              if (typeof upd === 'function') upd();
-            });
-          }
         }
         checkAchievements();
       } catch (e) {
-        try { orig(hole, sx, sy); } catch (e2) {}
+        console.error(e);
       }
     };
   });
@@ -271,22 +262,8 @@ function hookLifecycle() {
     if (typeof origEnd === 'function' && !window.__aiwDlcEndHooked) {
       window.__aiwDlcEndHooked = true;
       window.endGame = function (reason) {
-        var blocked = false;
         try {
-          // Once-per-run revive: integrity death with a shield charge left.
-          if (reason === 'integrity' && !run.revived && shield.charges > 0) {
-            try {
-              shield.charges--;
-              run.revived = true;
-              stats.revivesUsed++;
-              persistStats(); syncShieldBtn();
-              var dbg = getGlobal('gameDebug');
-              if (dbg && typeof dbg.setHealth === 'function') dbg.setHealth(25);
-              toast('Revive! Integrity restored to 25 (once per run)', 3000);
-              checkAchievements();
-              return; // skip original endGame: run continues
-            } catch (e) {}
-          }
+          if (!run.active) return origEnd(reason);
           if (settings.daily) { stats.dailyRuns++; }
           stats.runs++;
           var sc = cur('score');
@@ -311,14 +288,14 @@ function hookLifecycle() {
       window.__aiwDlcStartHooked = true;
       window.startGame = function () {
         try {
+          if (getGlobal('isPlaying') || getGlobal('countdownActive')) return;
           reseedDaily();
-          refillShield();
           var r = origStart();
           // origStart is async-gated by countdown; mark run active now.
           resetRun();
           refillShield();
           hideReport();
-          setTutorial('Round started: whack RED/rogue AIs, spare helpers. S = shield (' + shield.charges + ').');
+          setTutorial('Whack rogue AIs. Spare helpers.');
           return r;
         } catch (e) {
           try { return origStart(); } catch (e2) {}
@@ -327,24 +304,6 @@ function hookLifecycle() {
     }
   });
 }
-// Shield escape damage: updatePhysics decrements health on bad escapes.
-// Wrap updateHealthBar is too late; instead poll-guard is unsafe, so wrap
-// the escape path by snapshotting in the detector (below): if health drops
-// by exactly 8 with no whack, offer shield. Implemented in detector.
-var lastSeenHealth = 100;
-function detectorShieldForEscape(hBefore, hAfter) {
-  if (hAfter >= hBefore) return;
-  var drop = hBefore - hAfter;
-  if (drop === 8 && tryShieldBlock('escape')) {
-    safe(function () {
-      var dbg = getGlobal('gameDebug');
-      if (dbg && typeof dbg.setHealth === 'function') dbg.setHealth(hBefore);
-      var upd = getGlobal('updateHealthBar');
-      if (typeof upd === 'function') upd();
-    });
-  }
-}
-
 /* ---------- seeded daily challenge (toggle) ---------- */
 function hookSpawnMole() {
   safe(function () {
@@ -412,13 +371,13 @@ function toggleGuide(force) {
       guideEl.setAttribute('role', 'dialog');
       guideEl.setAttribute('aria-label', 'AI field guide');
       guideEl.innerHTML =
-        '<h3>Field Guide — read, then whack (H to close)</h3>' +
+        '<h3>Field Guide</h3>' +
         '<table>' +
         '<tr><td><b>Rogue (whack)</b></td><td>Threats, leaks, sabotage, control talk, disabling safety. Red/creepy tone. Escape costs 8 integrity.</td></tr>' +
         '<tr><td><b>Helper (spare)</b></td><td>Study help, recipes, translations, reminders, summaries. Warm tone. Whacking costs 200 pts + 10 integrity.</td></tr>' +
         '<tr><td><b>Combo</b></td><td>Chain rogue whacks within 2.5s: 100 x streak (max x5). DLC bonus +50 every 5th streak hit.</td></tr>' +
-        '<tr><td><b>Shield [S]</b></td><td>2 charges per run. Blocks one helper-hit or escape. Last charge auto-revives at 0 integrity (to 25, once).</td></tr>' +
-        '<tr><td><b>Keys</b></td><td>1–9 whack holes · S shield · H guide · P/Esc pause · F fullscreen.</td></tr>' +
+        '<tr><td><b>Shield</b></td><td>2 charges per run. Charges block helper-hit or escape damage. A remaining charge revives you to 25 on a lethal hit, once per round.</td></tr>' +
+        '<tr class="whack-keyboard"><td><b>Keys</b></td><td>Enter/Space whack a focused card · S shield status · H guide · P/Esc pause.</td></tr>' +
         '<tr><td><b>Daily</b></td><td>Toggle seeds rogue/helper order from the calendar date. Same seed all day.</td></tr>' +
         '</table>';
       c.appendChild(guideEl);
@@ -474,12 +433,12 @@ function buildPanel() {
       contrastBtn.textContent = 'Contrast:' + (settings.highContrast ? 'HIGH' : 'STD');
       contrastBtn.setAttribute('aria-pressed', settings.highContrast ? 'true' : 'false');
     });
-    var guideBtn = mkBtn('Guide [H]', false, function () { toggleGuide(); });
+    var guideBtn = mkBtn('Guide', false, function () { toggleGuide(); });
     p.appendChild(shieldBtn);
     p.appendChild(dailyBtn);
     p.appendChild(motionBtn);
     p.appendChild(contrastBtn);
-    p.appendChild(guideBtn);
+    $('whack-tools').appendChild(guideBtn);
     c.appendChild(p);
   });
 }
@@ -538,22 +497,12 @@ function hookRenderPause() {
 var lastScore = 0, lastTime = 60, lastCombo = 0;
 function snapshot() {
   lastScore = cur('score'); lastTime = cur('timeLeft');
-  lastCombo = cur('combo'); lastSeenHealth = cur('health');
+  lastCombo = cur('combo');
 }
 function detector() {
   safe(function () {
     var sc = cur('score'), hp = cur('health'), tl = cur('timeLeft'), cb = cur('combo');
     var playing = !!getGlobal('isPlaying');
-    // Escape detection: health fell by 8 outside triggerWhack.
-    if (hp < lastSeenHealth && playing) {
-      var drop = lastSeenHealth - hp;
-      if (drop === 8) {
-        run.escapes++; stats.escapes++; persistStats();
-        detectorShieldForEscape(lastSeenHealth, hp);
-        hp = cur('health');
-      }
-    }
-    lastSeenHealth = hp;
     if (cb > run.maxCombo) run.maxCombo = cb;
     if (cb > stats.bestCombo && playing) { stats.bestCombo = cb; persistStats(); }
     // Milestone toasts (score crossings).
@@ -561,7 +510,7 @@ function detector() {
     if (playing && lastScore < 1000 && sc >= 1000) { toast('1000 points!', 2200); checkAchievements(); }
     if (playing && lastScore < 2000 && sc >= 2000) { toast('2000 points — overclocked!', 2200); checkAchievements(); }
     // Low-integrity + countdown feed on key events.
-    if (playing && hp <= 30 && lastSeenHealth !== -1 && hp !== lastScore) {
+    if (playing && hp <= 30 && hp !== lastScore) {
       var c = $('game-container');
       if (c && !c.classList.contains('low-hp')) { /* base class handles vignette */ }
     }
@@ -607,16 +556,16 @@ function init() {
   safe(buildPanel);
   safe(snapshot);
   safe(function () {
-    if (settings.tutorial) setTutorial('Read each message: whack ROGUE, spare helpers. Keys 1–9 · S shield · H guide.');
+    if (settings.tutorial) setTutorial('Whack rogue AIs. Spare helpers.');
   });
   // Re-assert hooks in case base script re-ran; cheap and idempotent.
   safe(function () { setTimeout(function () { safe(hookTriggerWhack); safe(hookLifecycle); safe(hookSpawnMole); }, 3000); });
   try { setInterval(detector, DETECT_MS); } catch (e) {}
 }
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', function () { setTimeout(init, 300); });
+  document.addEventListener('DOMContentLoaded', init);
 } else {
-  setTimeout(init, 300);
+  init();
 }
 
 })();
