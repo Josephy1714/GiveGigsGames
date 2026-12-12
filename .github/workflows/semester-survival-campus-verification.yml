@@ -1,0 +1,24 @@
+name: Semester Survival campus verification
+on:
+  push:
+    branches:
+      - fix/gameplay-collision-control-audio
+  workflow_dispatch:
+jobs:
+  campus-environment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: games/semester-survival-3d-playable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: |
+          node --check src/three/runner-three-renderer.js
+          node --check tests/runner-environment.test.mjs
+      - name: Run campus and environment tests
+        run: node --test tests/campus-road-layout.test.mjs tests/campus-asset.test.mjs tests/runner-environment.test.mjs
