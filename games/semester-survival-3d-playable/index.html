@@ -819,6 +819,7 @@ start=function(){
  audioPreviousCollision=null;
  audioOriginalStart();
  if(g&&g.on)audioManager.startRun();
+ try{const settings=audioManager.getSettings();if(settings.volumes.master>0&&settings.volumes.sfx>0&&tutorialApplause.paused){tutorialApplause.muted=true;const unlock=tutorialApplause.play();if(unlock?.then)unlock.then(()=>{tutorialApplause.pause();tutorialApplause.currentTime=0;tutorialApplause.muted=false;}).catch(()=>{tutorialApplause.muted=false;});}}catch{}
 };
 $("#play").onclick=start;$("#nav-play").onclick=start;
 const audioOriginalFinish=finish;
