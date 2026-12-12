@@ -1,0 +1,18 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+const html=readFileSync(fileURLToPath(new URL("../index.html",import.meta.url)),"utf8");
+const renderer=readFileSync(fileURLToPath(new URL("../src/three/runner-three-renderer.js",import.meta.url)),"utf8");
+test("first-run onboarding uses the old road and post-tutorial gameplay selects the campus road",()=>{
+ assert.match(html,/environmentId:save\.tutorialComplete\?"semester-one-campus":"tutorial-playground"/);
+ assert.match(html,/ss-tutorial-enter/);
+ assert.match(renderer,/CAMPUS_URL=new URL\("\.\.\/\.\.\/assets\/campus\/university-campus%20\(1\)\.glb"/);
+ assert.match(renderer,/dataset\.activeEnvironment=campusMode\?"semester-one-campus":"tutorial-playground"/);
+});
+test("tutorial celebration holds the run and offers Semester One only after its sequence",()=>{
+ assert.match(html,/g\.tutorialVictoryReady=false/);
+ assert.match(html,/g\.tutorialVictoryAnimAt/);
+ assert.match(html,/g\.tutorialVictoryReady=true/);
+ assert.match(html,/enter\.hidden=!\(victory&&g\.tutorialVictoryReady\)/);
+});
