@@ -11,7 +11,9 @@ test("Tutorial and Semester One share the original road while Semester One keeps
  assert.match(renderer,/CAMPUS_URL=new URL\("\.\.\/\.\.\/assets\/campus\/university-campus%20\(1\)\.glb"/);
  assert.match(renderer,/campusGround\.visible=false/);
  assert.match(renderer,/campusRoadSource="legacy-procedural-road"/);
- assert.match(renderer,/laneX=\[\.\.\.\(campusMode\?CAMPUS_LANE_X:PLAYGROUND_LANE_X\)\]/);\n assert.match(renderer,/tree\|palm\|plant\|shrub\|vegetation\|foliage\|car\|vehicle\|bus\|truck\|van\|motorcycle/);\n assert.match(renderer,/bounds\.max\.x>-3\.75&&bounds\.min\.x<3\.75/);
+ assert.match(renderer,/laneX=\[\.\.\.\(campusMode\?CAMPUS_LANE_X:PLAYGROUND_LANE_X\)\]/);
+ assert.match(renderer,/tree\|palm\|plant\|shrub\|vegetation\|foliage\|car\|vehicle\|bus\|truck\|van\|motorcycle/);
+ assert.match(renderer,/bounds\.max\.x>-3\.75&&bounds\.min\.x<3\.75/);
  assert.match(renderer,/world\.visible=true;repeatWorld\.visible=true/);
  assert.match(renderer,/dataset\.activeEnvironment=campusMode\?"semester-one-campus":"tutorial-playground"/);
 });
