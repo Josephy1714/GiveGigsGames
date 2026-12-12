@@ -30,3 +30,7 @@ test("tutorial playground suppresses ambient traffic and vehicle collision check
  assert.match(renderer,/if\(g\.environmentId==="tutorial-playground"\)return false/);
  assert.match(renderer,/traffic\.forEach\(vehicle=>\{vehicle\.visible=false;\}\)/);
 });
+
+test("the independent skills check removes the always-on control legend as well as tutorial arrows",()=>{
+ assert.match(html,/controlsHint\.hidden=!!\(state\.guide\?\.mode==="trial"\|\|victory\)/);
+});
