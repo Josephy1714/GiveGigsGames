@@ -1,5 +1,5 @@
 name: Semester Survival 3D runtime QA
-# Re-run QA after the tutorial guide visibility assertion update.
+# Verify tutorial failure/restart, silent trial flow, and Semester One entry.
 on:
   pull_request:
     paths:
