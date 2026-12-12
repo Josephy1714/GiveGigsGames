@@ -33,7 +33,21 @@ export function createAudioManager({legacySfxEnabled=()=>true}={}){
   }
   return pools.get(name);
  }
- function unlock(){unlocked=true;for(const pool of pools.values())for(const audio of pool){try{audio.load()}catch{}}}
+ function unlock(){
+  unlocked=true;
+  for(const name of Object.keys(SOURCES)){
+   const pool=poolFor(name);
+   for(const audio of pool){
+    try{
+     audio.load();
+     audio.muted=true;
+     const started=audio.play();
+     if(started?.then)started.then(()=>{audio.pause();audio.currentTime=0;audio.muted=false;}).catch(()=>{audio.muted=false;});
+     else audio.muted=false;
+    }catch{audio.muted=false;}
+   }
+  }
+ }
  function applyVolumes(){}
  function startAmbience(){}
  function startRun(){runActive=true;runPaused=false;tabSuspended=false;unlock()}
