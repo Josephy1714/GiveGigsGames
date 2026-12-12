@@ -17,7 +17,7 @@ const SOURCES=Object.freeze({
 });
 export const EXTERNAL_AUDIO_SOURCES=SOURCES;
 export function createAudioManager({legacySfxEnabled=()=>true}={}){
- let settings=loadSettings(),runActive=false,runPaused=false,tabSuspended=false,unlocked=false;
+ let settings=loadSettings(),runActive=false,runPaused=false,tabSuspended=false,runMuted=false,unlocked=false;
  const pools=new Map(),cooldowns=new Map();
  function loadSettings(){
   try{const raw=JSON.parse(globalThis.localStorage?.getItem(STORAGE_KEY)||"null");return{volumes:Object.fromEntries(CHANNELS.map(c=>[c,clamp(raw?.volumes?.[c]??DEFAULTS.volumes[c])])),muted:{master:!!raw?.muted?.master,sfx:!!raw?.muted?.sfx}}}
@@ -57,6 +57,7 @@ export function createAudioManager({legacySfxEnabled=()=>true}={}){
  function suspendForTab(){tabSuspended=true;pauseRun()}
  function resumeAfterTab(){if(runActive&&!runPaused){tabSuspended=false;unlock()}}
  function play(name,{priority=3}={}){
+  if(runMuted)return false;
   if(!runActive&&name!=="ui"&&name!=="spin")return false;
   const channel=name==="ui"||name==="spin"?"ui":"sfx";
   if(level(channel)<=0||!unlocked||runPaused||tabSuspended)return false;
@@ -69,7 +70,8 @@ export function createAudioManager({legacySfxEnabled=()=>true}={}){
  function setVolume(channel,value){if(!CHANNELS.includes(channel))return;settings.volumes[channel]=clamp(value);persist();applyVolumes()}
  function setMuted(channel,value){if(!(channel in settings.muted))return;settings.muted[channel]=!!value;persist();applyVolumes()}
  function setLegacySfxEnabled(){applyVolumes()}
+ function setRunMuted(value){runMuted=!!value;}
  function getSettings(){return{volumes:{...settings.volumes},muted:{...settings.muted}}}
  function destroy(){endRun();pools.clear()}
- return{startRun,pauseRun,resumeRun,endRun,suspendForTab,resumeAfterTab,play,setVolume,setMuted,setLegacySfxEnabled,getSettings,destroy};
+ return{startRun,pauseRun,resumeRun,endRun,suspendForTab,resumeAfterTab,play,setVolume,setMuted,setLegacySfxEnabled,setRunMuted,getSettings,destroy};
 }
