@@ -52,3 +52,15 @@ test("gameplay audio is sourced from external CC0 files, not synthesized oscilla
  assert.match(EXTERNAL_AUDIO_SOURCES.coin,/sfxmint\.com\/dl\/retro-game-coin-52\.mp3$/);
  assert.match(EXTERNAL_AUDIO_SOURCES.victory,/sfxmint\.com\/dl\/feedback-level-up-71\.mp3$/);
 });
+
+
+test("trial mute silences all cues without mutating saved audio preferences",()=>{
+ const manager=createAudioManager();
+ const before=manager.getSettings();
+ manager.setRunMuted(true);
+ assert.equal(manager.play("ui"),false);
+ assert.equal(manager.play("jump"),false);
+ manager.setRunMuted(false);
+ assert.deepEqual(manager.getSettings(),before);
+ manager.destroy();
+});
