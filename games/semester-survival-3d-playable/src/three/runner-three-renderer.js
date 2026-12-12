@@ -493,8 +493,9 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   const guide=g.tutorialGuide;
   if(guide&&guide.mode!=="trial"&&guide.action){
    tutorialArrow.visible=true;
-   tutorialArrow.position.set(laneX[g.lane??1],2.55+Math.sin((Number(g.tutorialAnimTime)||g.t)*4.2)*.13,-5.6);
-   tutorialArrow.rotation.set(0,0,guide.action==="lane-left"?Math.PI/2:guide.action==="lane-right"?-Math.PI/2:guide.action==="slide"?Math.PI:0);
+   const arrowLane=guide.action==="collect"?clamp((g.lane??1)+(guide.laneDelta||0),0,2):(g.lane??1);
+   tutorialArrow.position.set(laneX[arrowLane],2.55+Math.sin((Number(g.tutorialAnimTime)||g.t)*4.2)*.13,-5.6);
+   tutorialArrow.rotation.set(0,0,guide.action==="lane-left"?Math.PI/2:guide.action==="lane-right"?-Math.PI/2:guide.action==="slide"?Math.PI:guide.action==="collect"?(guide.laneDelta<0?Math.PI/2:-Math.PI/2):0);
    const pulse=1+Math.sin((Number(g.tutorialAnimTime)||g.t)*5.5)*.055;tutorialArrow.scale.setScalar(pulse);
   }else tutorialArrow.visible=false;
   renderer.render(scene,camera);
