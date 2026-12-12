@@ -340,6 +340,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  const bonuses=Array.from({length:16},()=>{const o=new THREE.Mesh(new THREE.OctahedronGeometry(.48,1),m.bonus);scene.add(o);o.visible=false;return o;});
  function collideWithTraffic(g){
   if(!g||g.vehicleImpact||g.pendingFinish)return false;
+  if(g.environmentId==="tutorial-playground")return false;
   if(g.rampState?.phase==="climbing")return false;
   if(g.carryState&&isCarryEventActive(g.carryState)&&["boarding","riding","slowing_down","stopped","dismounting"].includes(g.carryState.phase))return false;
   if(new URLSearchParams(location.search).has("smoke")&&!g.forceTrafficCollision)return false;
@@ -390,7 +391,10 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   if(campusMode){const offset=worldTravel%CAMPUS_ROAD_SEGMENT_LENGTH;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,offset);root.position.set(transform.x,transform.y,transform.z);root.visible=true;});}else campusRoots.forEach(root=>{root.visible=false;});
   const difficulty=g.difficulty||{};const trafficLayout=getTrafficSpawnLayout(difficulty);const trafficApproach=clamp(Number(difficulty.trafficSpeedMultiplier)||1,1,1.18);const carryPhase=g.carryState?.phase;const independentTrafficDelta=dt*46*.55*(Number(g.baseSpeed)||367)/367;const trafficDelta=carryPhase==="stopped"||carryPhase==="dismounting"?independentTrafficDelta:carryPhase==="slowing_down"?Math.max(travelDelta,independentTrafficDelta*.45):travelDelta;trafficTravel+=trafficDelta*2*trafficApproach;mount.dataset.difficultyBand=difficulty.band||"Beginner";mount.dataset.difficultyProgress=String(Number(difficulty.progress)||0);mount.dataset.trafficApproachMultiplier=trafficApproach.toFixed(3);mount.dataset.trafficActiveCount=String(trafficLayout.activeVehicleCount);mount.dataset.trafficSpacing=trafficLayout.spacing.toFixed(3);
   if(!campusMode){world.position.z=worldTravel%300;repeatWorld.position.z=world.position.z-300;}
-  traffic.forEach((v,i)=>{
+  if(g.environmentId==="tutorial-playground"){
+   traffic.forEach(vehicle=>{vehicle.visible=false;});
+   mount.dataset.trafficActiveCount="0";mount.dataset.trafficSpacing="0";
+  }else traffic.forEach((v,i)=>{
    if(i>=trafficLayout.activeVehicleCount){v.visible=false;return;}
    v.visible=true;
    // Extra vehicles enter from far ahead as density grows; spacing stays validated and recycling remains behind Jay.
