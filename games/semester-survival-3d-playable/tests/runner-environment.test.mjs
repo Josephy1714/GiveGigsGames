@@ -17,10 +17,8 @@ test("Tutorial and Semester One share the original road while Semester One keeps
  assert.match(renderer,/world\.visible=true;repeatWorld\.visible=true/);
  assert.match(renderer,/dataset\.activeEnvironment=campusMode\?"semester-one-campus":"tutorial-playground"/);
 });
-test("tutorial celebration holds the run and offers Semester One only after its sequence",()=>{
- assert.match(html,/g\.tutorialVictoryReady=false/);
- assert.match(html,/g\.tutorialVictoryAnimAt/);
- assert.match(html,/g\.tutorialVictoryReady=true/);
+test("tutorial completion stops the run and unlocks the Semester One entry control",()=>{
+ assert.match(html,/g\.tutorialVictory=true;g\.tutorialVictoryReady=true;g\.tutorialHold=true;g\.on=false;cancelAnimationFrame\(raf\)/);
  assert.match(html,/enter\.hidden=!\(victory&&g\.tutorialVictoryReady\)/);
 });
 
