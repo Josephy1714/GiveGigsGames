@@ -20,7 +20,7 @@ test("scrolling wraps smoothly and keeps segment ordering",()=>{
  const first=getCampusRoadTransform(0,35);
  const second=getCampusRoadTransform(1,35);
  assert.equal(second.z,first.z-CAMPUS_ROAD_SEGMENT_LENGTH);
- assert.equal(getCampusRoadTransform(0,155).z,getCampusRoadTransform(0,35).z);
+ assert.equal(getCampusRoadTransform(0,335).z,getCampusRoadTransform(0,35).z);
 });
 
 test("transformed GLB asphalt bounds contain all three gameplay lane centers",()=>{
