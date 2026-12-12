@@ -28,6 +28,7 @@ try{
  await page.screenshot({path:resolve(out,"02-campus-menu.png"),fullPage:false});
  await page.locator("#ss-menu-play-button").click({timeout:15000});
  await page.waitForFunction(()=>document.querySelector("#game")?.classList.contains("open")&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
+ const initialTraffic=await page.evaluate(()=>window.SemesterSurvivalQA.getState().trafficActiveCount);if(initialTraffic!==0)throw new Error("Tutorial playground must suppress ambient traffic; got "+initialTraffic+" vehicles.");
  await page.screenshot({path:resolve(out,"03-first-statue-cue.png"),fullPage:false});
  await performLane("lane-left","left","lane-right");
  await page.screenshot({path:resolve(out,"04-lane-switch.png"),fullPage:false});
@@ -46,7 +47,7 @@ try{
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorialVictoryReady,undefined,{timeout:10000});
  await page.screenshot({path:resolve(out,"07-tutorial-complete-cta.png"),fullPage:false});
  await page.locator("#ss-tutorial-enter").click({timeout:10000});
- await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().environmentId==="semester-one-campus"&&window.SemesterSurvivalQA.getState().rendererEnvironment==="semester-one-campus"&&window.SemesterSurvivalQA.getState().campusRoadLoaded,undefined,{timeout:20000});
+ await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().environmentId==="semester-one-campus"&&window.SemesterSurvivalQA.getState().rendererEnvironment==="semester-one-campus"&&window.SemesterSurvivalQA.getState().campusRoadLoaded&&window.SemesterSurvivalQA.getState().trafficActiveCount>0,undefined,{timeout:20000});
  await page.screenshot({path:resolve(out,"08-semester-one-campus-road.png"),fullPage:false});
  if(pageErrors.length)throw new Error("Browser page errors: "+pageErrors.join(" | "));
  console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-daily-spin-screen.png","02-campus-menu.png","03-first-statue-cue.png","04-lane-switch.png","05-independent-skills-check.png","06-tutorial-fireworks.png","07-tutorial-complete-cta.png","08-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
