@@ -66,6 +66,14 @@ try{
  await page.locator("#ss-menu-play-button").click({timeout:15000});
  await page.waitForFunction(()=>{const state=window.SemesterSurvivalQA.getState();return state.environmentId==="semester-one-campus"&&state.tutorial===null&&state.campusRoadLoaded;},undefined,{timeout:20000});
  await page.screenshot({path:resolve(out,"09-reload-skips-tutorial.png"),fullPage:false});
+ await page.reload({waitUntil:"domcontentloaded"});
+ await page.waitForFunction(()=>window.SemesterSurvivalQA&&window.__ssCampusOpeningComplete===true,undefined,{timeout:90000});
+ await page.waitForFunction(()=>document.querySelector("#ss-game-screens")?.hidden===false,undefined,{timeout:5000}).catch(()=>{});
+ const replayScreens=page.locator("#ss-game-screens");
+ if(await replayScreens.count()&&await replayScreens.isVisible()){
+  await replayScreens.locator("[data-screen-close]").click({timeout:10000});
+  await page.waitForFunction(()=>document.querySelector("#ss-game-screens")?.hidden===true,undefined,{timeout:5000});
+ }
  await page.locator('[data-ss-menu-page="settings"]').click({timeout:10000});
  await page.waitForFunction(()=>document.querySelector("#ss-game-screens")?.hidden===false,undefined,{timeout:10000});
  await page.locator("#ss-game-screens #ss-replay-tutorial").click({timeout:10000});
