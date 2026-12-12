@@ -19,3 +19,13 @@ export function campusLanesFitRoad() {
   return CAMPUS_LANE_X.every(x => Math.abs(x) < CAMPUS_ROAD_HALF_WIDTH) &&
     CAMPUS_LANE_X[0] < 0 && CAMPUS_LANE_X[1] === 0 && CAMPUS_LANE_X[2] > 0;
 }
+
+export function getCampusRoadBounds(segment = 0, travelOffset = 0) {
+  const transform = getCampusRoadTransform(segment, travelOffset);
+  return {
+    minX: transform.x - CAMPUS_ROAD_HALF_WIDTH,
+    maxX: transform.x + CAMPUS_ROAD_HALF_WIDTH,
+    minZ: transform.z - CAMPUS_ROAD_SEGMENT_LENGTH / 2,
+    maxZ: transform.z + CAMPUS_ROAD_SEGMENT_LENGTH / 2
+  };
+}
