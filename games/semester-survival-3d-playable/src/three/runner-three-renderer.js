@@ -428,14 +428,16 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   cameraBaseX=THREE.MathUtils.damp(cameraBaseX,cameraTrackX,7.5,dt);
   const cameraShakeX=Math.sin(g.t*48)*impact*.035;
   const cameraShakeY=Math.sin(g.t*36)*impact*.025;
+  const victoryZoom=g.tutorialVictory?clamp(tutorialVictoryElapsed/.8,0,1):0;
   camera.position.x=cameraBaseX+cameraShakeX;
-  camera.position.y=4.9+cameraShakeY;
+  camera.position.y=4.9+cameraShakeY-victoryZoom*1.35;
+  camera.position.z=11.8-victoryZoom*4.8;
   mount.dataset.cameraTrackX=cameraTrackX.toFixed(5);
   mount.dataset.cameraBaseX=cameraBaseX.toFixed(5);
   mount.dataset.cameraShakeX=cameraShakeX.toFixed(5);
   mount.dataset.cameraShakeY=cameraShakeY.toFixed(5);
   mount.dataset.cameraWorldX=camera.position.x.toFixed(5);
-  camera.fov=57+impact*.8;camera.updateProjectionMatrix();camera.lookAt(cameraTrackX,1.8+jumpY*.055,-9.5);
+  camera.fov=57+impact*.8-victoryZoom*8;camera.updateProjectionMatrix();camera.lookAt(cameraTrackX,1.8+jumpY*.055,-9.5+victoryZoom*11.5);
   impactRing.visible=impact>.015;impactRing.position.x=playerX;impactRing.scale.setScalar(.75+(1-impact)*1.8);impactRing.material.opacity=impact*.58;
   const eventSurfaceY=carryActive?carrySurfaceY:rampSurfaceY;const jumpHeight=clamp(jumpY/1.12,0,1);jayShadow.position.y=.024+eventSurfaceY;jayShadow.position.x=playerX;jayShadow.scale.setScalar(1+jumpHeight*.42);jayShadow.material.opacity=.23*(1-jumpHeight*.58);
   const animationState=resolveRunnerAnimationState(g);
@@ -457,23 +459,24 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const slideScale=animationState.startsWith("slide-")?.94:1;
    jayRig.root.scale.set(rigBaseScaleX*(1+landingPulse*.035),rigBaseScaleY*slideScale*(1-landingPulse*.075),rigBaseScaleZ*(1+landingPulse*.035));
    mount.dataset.jayLean=laneLean.toFixed(3);mount.dataset.jayImpact=impactPulse.toFixed(2);mount.dataset.jayLanding=landingPulse.toFixed(2);
-   const carryPhase=g.carryState?.phase;const rigState=g.tutorialHold?"idle":carryPhase==="boarding"||carryPhase==="dismounting"?"jump":["riding","slowing_down","stopped"].includes(carryPhase)?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
+   const carryPhase=g.carryState?.phase;const rigState=g.tutorialVictory?"jump":g.tutorialHold?"idle":carryPhase==="boarding"||carryPhase==="dismounting"?"jump":["riding","slowing_down","stopped"].includes(carryPhase)?"idle":g.vehicleImpactType==="front"?"fall":g.vehicleImpactType==="airborne"?"jump":animationState==="slide-start"?"slideStart":animationState==="slide-loop"?"slideLoop":animationState==="slide-recover"?"slideRecover":animationState==="jump-running"?"jump":animationState==="fall-accidental"?"fall":animationState==="get-up"?"getUp":animationState;
    const chosen=jayRig.availableClips.includes(rigState)?rigState:(rigState==="slideStart"||rigState==="slideLoop"||rigState==="slideRecover"?"slide":jayRig.availableClips.includes("run")?"run":"idle");
    mount.dataset.activeAnimation=chosen;
    mount.dataset.jayRunPhase=jayRig.runApproachCompleted?"loop":"approach";
-   const runTempo=clamp(.82+.18*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),.82,1.12);const clipTempo=g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;jayRig.play(chosen,{timeScale:clipTempo});if(g.tutorialVictory)jayRig.setExpression("happy");jayRig.update(g.tutorialHold?Math.min(Number(g.tutorialFrameDt)||0,.05):dt);
+   const runTempo=clamp(.82+.18*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),.82,1.12);const clipTempo=g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;jayRig.play(chosen,{timeScale:clipTempo});if(g.tutorialVictory)jayRig.setExpression("happy");jayRig.update(g.tutorialVictory?dt:g.tutorialHold?0:dt);
   }
   let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action==="jump";if(v.userData.lane)v.userData.lane.visible=o.action==="lane";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
   n=0;for(const p of g.pick||[]){if(n>=coins.length)break;const v=coins[n++];v.visible=true;v.position.set(laneX[p.lane??1],1.15,-42+clamp(p.z,0,1.1)*46);v.rotation.y=g.t*1.8;}for(let i=n;i<coins.length;i++)coins[i].visible=false;
   n=0;for(const p of g.bonus||[]){if(n>=bonuses.length)break;const v=bonuses[n++];v.visible=true;v.position.set(laneX[p.lane??1],1.35,-42+clamp(p.z,0,1.1)*46);v.rotation.set(g.t*.8,g.t*1.5,0);}for(let i=n;i<bonuses.length;i++)bonuses[i].visible=false;
   tutorialFireworks.forEach(points=>{
-   const elapsed=clamp((Number(g.tutorialVictoryAt)||0)>=0?g.t-(Number(g.tutorialVictoryAt)||0):99,0,3);
+   const elapsed=clamp(tutorialVictoryElapsed,0,3);
    points.visible=!!g.tutorialVictory&&elapsed<2.8;
    points.material.opacity=points.visible?Math.max(0,1-elapsed/2.8):0;
    const positions=points.geometry.attributes.position.array,velocities=points.userData.velocities;
    for(let i=0;i<velocities.length/3;i++){const t=elapsed;positions[i*3]=velocities[i*3]*t;positions[i*3+1]=velocities[i*3+1]*t-1.45*t*t;positions[i*3+2]=velocities[i*3+2]*t;}
    points.geometry.attributes.position.needsUpdate=true;
   });
+  const tutorialVictoryElapsed=g.tutorialVictory?Math.max(0,(Number(g.tutorialAnimTime)||0)-(Number(g.tutorialVictoryAnimAt)||0)):0;
   const guide=g.tutorialGuide;
   if(guide&&guide.mode!=="trial"&&guide.action){
    tutorialArrow.visible=true;
