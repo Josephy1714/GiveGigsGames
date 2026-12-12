@@ -10,7 +10,7 @@ on:
       - 'games/semester-survival-3d-playable/**'
       - '.github/workflows/semester-survival-3d-tests.yml'
 concurrency:
-  group: semester-survival-3d-qa-${{ github.head_ref || github.ref }}
+  group: semester-survival-3d-qa-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 permissions:
   contents: read
