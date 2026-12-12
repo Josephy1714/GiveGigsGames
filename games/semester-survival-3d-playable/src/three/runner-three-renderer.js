@@ -272,8 +272,9 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  });
  const campusGround=campusTemplate.getObjectByName("Ground");
  if(!campusGround)throw new Error("Semester One campus is missing its authored road/ground mesh.");
- // Stretch the campus ground/road along its authored travel axis, while leaving buildings and props at their original proportions.
- campusGround.scale.x=CAMPUS_GROUND_LONGITUDINAL_SCALE;
+ // Keep the campus buildings, but disable the imported 2.3 campus road.
+ // Tutorial and Semester One both run on the original procedural Chiromo road above.
+ campusGround.visible=false;
  const campusRoots=[];
  for(let i=0;i<2;i++){
   const root=i===0?campusTemplate:campusTemplate.clone(true);
@@ -293,7 +294,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  campusGroundOnly.scale.setScalar(CAMPUS_ROAD_SCALE);campusGroundOnly.rotation.y=Math.PI/2;
  campusGroundOnly.position.set(farGroundTransform.x,farGroundTransform.y,farGroundTransform.z);
  scene.add(campusGroundOnly);campusRoots.push(campusGroundOnly);
- mount.dataset.campusRoadMeshLoaded="true";mount.dataset.campusRoadSource="university-campus-glb";mount.dataset.campusRoadSegmentLength=String(CAMPUS_ROAD_SEGMENT_LENGTH);mount.dataset.campusRoadLaneCount=String(CAMPUS_LANE_X.length);
+ mount.dataset.campusRoadMeshLoaded="false";mount.dataset.campusRoadSource="legacy-procedural-road";mount.dataset.campusRoadSegmentLength=String(CAMPUS_ROAD_SEGMENT_LENGTH);mount.dataset.campusRoadLaneCount=String(CAMPUS_LANE_X.length);
  campusRoots.forEach(root=>root.visible=false);
  const jayShadow=new THREE.Mesh(new THREE.CircleGeometry(.68,28),new THREE.MeshBasicMaterial({color:0x101816,transparent:true,opacity:.23,depthWrite:false}));jayShadow.rotation.x=-Math.PI/2;jayShadow.position.set(0,.024,2.06);jayShadow.renderOrder=2;scene.add(jayShadow);
  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(.56,.055,8,36),new THREE.MeshBasicMaterial({color:0xffd28b,transparent:true,opacity:0,depthWrite:false}));
@@ -390,8 +391,8 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   if(!g)return;
   const campusMode=g.environmentId==="semester-one-campus";
   mount.dataset.activeEnvironment=campusMode?"semester-one-campus":"tutorial-playground";
-  laneX=campusMode?[...CAMPUS_LANE_X]:[...PLAYGROUND_LANE_X];
-  world.visible=!campusMode;repeatWorld.visible=!campusMode;
+  laneX=[...PLAYGROUND_LANE_X];
+  world.visible=true;repeatWorld.visible=true;
   const dt=clamp(g.t-lastGameT,0,.05);lastGameT=g.t;
   // Obstacles advance 0.55 normalized units per second across a 46-unit depth span.
   // Scroll every piece of campus scenery at that exact same world-space speed.
@@ -400,7 +401,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   worldTravel+=travelDelta;
   if(campusMode){const offset=worldTravel%CAMPUS_ROAD_SEGMENT_LENGTH;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,offset);root.position.set(transform.x,transform.y,transform.z);root.visible=true;});}else campusRoots.forEach(root=>{root.visible=false;});
   const difficulty=g.difficulty||{};const trafficLayout=getTrafficSpawnLayout(difficulty);const trafficApproach=clamp(Number(difficulty.trafficSpeedMultiplier)||1,1,1.18);const carryPhase=g.carryState?.phase;const independentTrafficDelta=dt*46*.55*(Number(g.baseSpeed)||367)/367;const trafficDelta=carryPhase==="stopped"||carryPhase==="dismounting"?independentTrafficDelta:carryPhase==="slowing_down"?Math.max(travelDelta,independentTrafficDelta*.45):travelDelta;trafficTravel+=trafficDelta*2*trafficApproach;mount.dataset.difficultyBand=difficulty.band||"Beginner";mount.dataset.difficultyProgress=String(Number(difficulty.progress)||0);mount.dataset.trafficApproachMultiplier=trafficApproach.toFixed(3);mount.dataset.trafficActiveCount=String(trafficLayout.activeVehicleCount);mount.dataset.trafficSpacing=trafficLayout.spacing.toFixed(3);
-  if(!campusMode){world.position.z=worldTravel%300;repeatWorld.position.z=world.position.z-300;}
+  world.position.z=worldTravel%300;repeatWorld.position.z=world.position.z-300;
   if(g.environmentId==="tutorial-playground"){
    traffic.forEach(vehicle=>{vehicle.visible=false;});
    mount.dataset.trafficActiveCount="0";mount.dataset.trafficSpacing="0";
@@ -539,8 +540,8 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   for(let i=0;i<24;i++){const candidate=g.t+.001+i*.035;const score=Math.abs(Math.sin(candidate*48))+.7*Math.abs(Math.sin(candidate*36));if(score>best){best=score;impactTime=candidate;}}
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
  },resetRun(environmentId="tutorial-playground"){
-  laneX=environmentId==="semester-one-campus"?[...CAMPUS_LANE_X]:[...PLAYGROUND_LANE_X];
-  const campusMode=environmentId==="semester-one-campus";world.visible=!campusMode;repeatWorld.visible=!campusMode;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,0);root.position.set(transform.x,transform.y,transform.z);root.visible=campusMode;});
+  laneX=[...PLAYGROUND_LANE_X];
+  const campusMode=environmentId==="semester-one-campus";world.visible=true;repeatWorld.visible=true;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,0);root.position.set(transform.x,transform.y,transform.z);root.visible=campusMode;});
   lastGameT=0;worldTravel=0;trafficTravel=0;playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
   mount.dataset.trafficActiveCount=environmentId==="tutorial-playground"?"0":"6";
   traffic.forEach((vehicle,index)=>{vehicle.visible=environmentId!=="tutorial-playground"&&index<6;vehicle.position.set(laneX[vehicle.userData.baseLane],0,-36-index*43);vehicle.userData.previousCollisionZ=vehicle.position.z;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});rampVehicles.forEach(vehicle=>{vehicle.visible=false;vehicle.userData.obstacle=null;for(const wheel of vehicle.userData.wheels||[])wheel.rotation.x=0;});carryVehicle.visible=false;for(const wheel of carryVehicle.userData.wheels||[])wheel.rotation.x=0;
