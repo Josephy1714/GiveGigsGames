@@ -152,6 +152,80 @@ nav button.run{border-radius:2px;background:#d66a4b;color:#171a17;box-shadow:4px
 #ss-tutorial-enter{pointer-events:auto;margin:18px auto 0;padding:13px 20px;border:1px solid #e5ca83;border-radius:7px;background:linear-gradient(135deg,#d8f27b,#b8d96b);color:#10251f;font:900 11px var(--d);letter-spacing:.12em;box-shadow:0 7px 24px #d8f27b44;cursor:pointer}#ss-tutorial-enter[hidden]{display:none!important}
 @keyframes ss-tutorial-bob{to{transform:translateY(-13px) scale(1.08)}}
 @media(prefers-reduced-motion:reduce){#ss-tutorial-guide .ss-tutorial-arrow{animation:none}}
+</style>
+<style id="ss-loading-screen-responsive-v1">
+/* Approved Semester Survival loading-screen direction: responsive 16:9 desktop / 9:16 phone. */
+#ss-intro.ss-cinematic.ss-splash{width:100%;height:100%;min-height:100svh;inset:0;overflow:hidden;padding:clamp(14px,2.4vw,34px);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:clamp(12px,2vh,24px);background:#101716;color:#f7edda}
+#ss-intro .ss-splash-header{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:0 0 12px;border-bottom:1px solid #e8d5b24a}
+#ss-intro .ss-cine-brand{display:flex;align-items:center;gap:11px}
+#ss-intro .ss-cine-monogram{width:42px;height:42px;display:grid;place-items:center;border:1px solid #f3d29a;border-radius:11px;background:linear-gradient(145deg,#f4d69a,#a96732);box-shadow:inset 0 1px #fff9,0 4px 10px #0007;color:#3a2114;font:900 15px var(--d)}
+#ss-intro .ss-cine-wordmark{font:900 15px/1.02 var(--d);letter-spacing:.08em;color:#fff5df}
+#ss-intro .ss-cine-wordmark b{color:#efbd66}
+#ss-intro .ss-cine-edition{font:800 8px var(--b);letter-spacing:.15em;color:#e4d2b4}
+#ss-intro .ss-splash-pause{width:44px;height:44px;flex:0 0 44px;border:1px solid #f6dfb9;border-radius:12px;background:linear-gradient(145deg,#f5d79c,#a96530);color:#2d1b11;box-shadow:inset 0 1px #fff9,0 4px 10px #0008;font:900 17px var(--b);cursor:pointer}
+#ss-intro .ss-splash-main{width:min(1500px,100%);min-height:0;height:100%;margin:0 auto;display:grid;grid-template-columns:minmax(300px,.82fr) minmax(0,1.18fr);align-items:stretch;gap:clamp(18px,3vw,46px);padding:clamp(8px,1.5vh,20px) 0}
+#ss-intro .ss-splash-copy{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:center;max-width:none;padding:clamp(8px,2vw,28px)}
+#ss-intro .ss-splash-kicker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:#f0c778;font:800 8px var(--b);letter-spacing:.16em}
+#ss-intro #ss-intro-title{margin:clamp(12px,2.5vh,28px) 0 12px;font:900 clamp(58px,7vw,112px)/.82 var(--d);letter-spacing:-.025em;text-transform:uppercase;color:#fff5e4;text-shadow:0 4px 0 #3a241a,0 10px 28px #0009}
+#ss-intro #ss-intro-title em{font-style:normal;color:#f0b94e;text-shadow:0 3px 0 #743b1c,0 8px 24px #0009}
+#ss-intro .ss-splash-copy>p{margin:0;color:#eadcc5;font:700 clamp(10px,1vw,14px) var(--b);letter-spacing:.08em}
+#ss-intro .ss-splash-loading{margin-top:clamp(18px,4vh,42px);max-width:540px}
+#ss-intro .ss-splash-track{height:13px;padding:2px;border:1px solid #f5dfbd;border-radius:20px;background:#151918;box-shadow:inset 0 2px 5px #000b,0 2px 12px #0007}
+#ss-intro .ss-splash-track i{display:block;height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,#f6d77d,#e89a2e);box-shadow:0 0 12px #f3b94d99;transition:width .35s ease}
+#ss-intro .ss-splash-meta{display:flex;justify-content:space-between;gap:12px;margin-top:9px;color:#e5d7c1;font:800 8px var(--b);letter-spacing:.12em}
+#ss-intro .ss-splash-meta b{color:#f4c36b;font-variant-numeric:tabular-nums}
+#ss-intro .ss-intro-enter{margin-top:20px;min-width:0;width:min(290px,100%);padding:15px 19px;border:1px solid #fff1cf;border-radius:12px;background:linear-gradient(180deg,#f8d995,#c77b36);color:#332014;box-shadow:inset 0 2px #fff9,0 6px 0 #713e20,0 12px 24px #0007;font:900 10px var(--b);letter-spacing:.16em}
+#ss-intro .ss-intro-enter:disabled{opacity:.72}
+#ss-intro .ss-splash-tip{display:flex;align-items:center;gap:11px;max-width:540px;margin-top:clamp(14px,2.5vh,25px);padding:12px 14px;border:1px solid #f3d49a55;border-radius:10px;background:#141b18d9;box-shadow:0 8px 22px #0005;color:#f3e7d2;font:600 10px/1.45 var(--b)}
+#ss-intro .ss-splash-tip b{color:#f2bd5b}
+#ss-intro .ss-splash-tip i{font-style:normal;font-size:19px}
+#ss-intro .ss-splash-stage{position:relative;min-width:0;min-height:0;height:100%;overflow:hidden;border:1px solid #e8d2a04a;border-radius:18px;background:radial-gradient(ellipse at 50% 32%,#607b68 0,#263f37 42%,#101b19 100%);box-shadow:0 18px 55px #0008,inset 0 0 0 1px #ffffff12}
+#ss-intro .ss-splash-stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#0c171a1c 45%,#0c171a99 100%)}
+#ss-intro .ss-splash-stage-glow{background:radial-gradient(ellipse at 50% 42%,#f0c77a55,transparent 58%)}
+#ss-intro #ss-splash-runner{position:absolute;z-index:2;inset:0;width:100%;height:100%}
+#ss-intro .ss-splash-stage-mark,#ss-intro .ss-splash-stage-caption{z-index:3;color:#fff0d4;text-shadow:0 2px 8px #000}
+#ss-intro .ss-splash-stage-mark{top:16px;left:18px;right:18px}
+#ss-intro .ss-splash-stage-caption{bottom:18px;left:18px;right:18px;font:900 9px var(--b);letter-spacing:.2em}
+#ss-intro .ss-splash-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid #e8d5b23a;color:#c9bda8;font:800 7px var(--b);letter-spacing:.14em}
+#ss-intro .ss-splash-footer b{color:#efc16e}
+#ss-intro.ss-splash-paused .ss-splash-atmosphere i,#ss-intro.ss-splash-paused .ss-splash-atmosphere span{animation-play-state:paused!important}
+#ss-intro.ss-splash-paused .ss-splash-stage-glow{opacity:.45}
+@media(orientation:portrait) and (max-width:700px){
+ #ss-intro.ss-cinematic.ss-splash{padding:max(12px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
+ #ss-intro .ss-splash-header{padding-bottom:9px}
+ #ss-intro .ss-cine-edition{display:none}
+ #ss-intro .ss-cine-monogram{width:38px;height:38px}
+ #ss-intro .ss-cine-wordmark{font-size:13px}
+ #ss-intro .ss-splash-main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr);gap:8px;padding:0;min-height:0}
+ #ss-intro .ss-splash-copy{padding:4px 3px 0;justify-content:flex-start}
+ #ss-intro .ss-splash-kicker{font-size:7px;letter-spacing:.12em}
+ #ss-intro #ss-intro-title{font-size:clamp(34px,9.4vw,54px);line-height:.82;margin:7px 0 5px}
+ #ss-intro .ss-splash-copy>p{font-size:8px}
+ #ss-intro .ss-splash-loading{margin-top:10px}
+ #ss-intro .ss-splash-track{height:10px}
+ #ss-intro .ss-splash-meta{font-size:7px;margin-top:6px}
+ #ss-intro .ss-intro-enter{display:none}
+ #ss-intro .ss-splash-tip{margin-top:8px;padding:7px 9px;font-size:8px;gap:8px}
+ #ss-intro .ss-splash-tip i{font-size:15px}
+ #ss-intro .ss-splash-stage{height:100%;min-height:0;border-radius:13px}
+ #ss-intro .ss-splash-stage-mark{top:10px;left:12px;right:12px}
+ #ss-intro .ss-splash-stage-caption{bottom:10px;left:12px;right:12px;font-size:7px}
+ #ss-intro .ss-splash-footer{padding-top:8px;font-size:6px;letter-spacing:.08em}
+ #ss-intro .ss-splash-footer span:nth-child(2){display:none}
+}
+@media(orientation:landscape) and (min-width:701px){
+ #ss-intro .ss-splash-main{aspect-ratio:16/9;max-height:calc(100svh - 130px)}
+ #ss-intro .ss-splash-stage{min-height:0}
+}
+@media(max-height:650px) and (orientation:landscape){
+ #ss-intro.ss-cinematic.ss-splash{padding:10px 22px;gap:8px}
+ #ss-intro .ss-splash-header{padding-bottom:6px}
+ #ss-intro .ss-splash-main{padding:0;gap:18px}
+ #ss-intro #ss-intro-title{font-size:clamp(42px,6vw,72px);margin:10px 0}
+ #ss-intro .ss-splash-loading{margin-top:12px}
+ #ss-intro .ss-splash-tip{margin-top:10px;padding:8px 10px}
+ #ss-intro .ss-splash-footer{padding-top:6px}
+}
 </style></head><body><div class="ss-intro ss-cinematic ss-splash" id="ss-intro" role="dialog" aria-modal="true" aria-labelledby="ss-intro-title">
  <div class="ss-splash-atmosphere" aria-hidden="true"><i></i><i></i><i></i><span></span></div>
  <header class="ss-splash-header">
@@ -951,4 +1025,44 @@ if(new URLSearchParams(location.search).get("qa")==="1"){
  });
 }
 
-})();</script><script type="module" src="./presentation-redesign.js?v=3"></script><script src="./game-ui-aaa.js?v=10" defer></script></body></html>
+})();</script><script type="module" src="./presentation-redesign.js?v=3"></script><script src="./game-ui-aaa.js?v=10" defer></script>
+<script id="ss-loading-screen-behavior-v1">
+(()=> {
+ const root=document.getElementById("ss-intro");
+ if(!root||root.dataset.loadingScreenEnhanced==="true")return;
+ root.dataset.loadingScreenEnhanced="true";
+ const title=document.getElementById("ss-intro-title");
+ if(title)title.innerHTML="SEMESTER<br><em>SURVIVAL</em><br>3D";
+ const copy=root.querySelector(".ss-splash-copy");
+ const description=copy?.querySelector(":scope > p");
+ if(description)description.textContent="THE CAMPUS YEARS · NAIROBI";
+ const loading=copy?.querySelector(".ss-splash-loading");
+ if(loading&&!copy.querySelector(".ss-splash-tip")){
+  const tip=document.createElement("div");
+  tip.className="ss-splash-tip";
+  tip.innerHTML="<i aria-hidden=\"true\">✦</i><span><b>TIP:</b> Collect coins along the campus route to unlock rewards and upgrades.</span>";
+  loading.insertAdjacentElement("afterend",tip);
+ }
+ const header=root.querySelector(".ss-splash-header");
+ if(header&&!header.querySelector(".ss-splash-pause")){
+  const pause=document.createElement("button");
+  pause.type="button";pause.className="ss-splash-pause";pause.textContent="Ⅱ";
+  pause.setAttribute("aria-label","Pause loading-screen animation");
+  pause.setAttribute("aria-pressed","false");
+  header.append(pause);
+  pause.addEventListener("click",()=>{
+   const paused=root.classList.toggle("ss-splash-paused");
+   pause.textContent=paused?"▶":"Ⅱ";
+   pause.setAttribute("aria-pressed",String(paused));
+   pause.setAttribute("aria-label",paused?"Resume loading-screen animation":"Pause loading-screen animation");
+   const animations=root.getAnimations({subtree:true});
+   animations.forEach(animation=>{try{paused?animation.pause():animation.play();}catch{}});
+   try{
+    if(paused)window.SemesterSplashRunner?.pause?.();
+    else window.SemesterSplashRunner?.resume?.();
+   }catch{}
+   root.dispatchEvent(new CustomEvent("ss-loading-animation-toggle",{detail:{paused}}));
+  });
+ }
+})();
+</script></body></html>
