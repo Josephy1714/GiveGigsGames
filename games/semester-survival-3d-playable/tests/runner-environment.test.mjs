@@ -20,6 +20,8 @@ test("tutorial celebration holds the run and offers Semester One only after its 
 
 test("the visible options screen wires the replay tutorial control to the saved replay action",()=>{
  assert.match(html,/id="ss-replay-tutorial"/);
+ assert.match(html,/SFXMint Small Group Crowd Applause 58.*CC0 1\.0/);
+ assert.match(html,/University Campus.*CC BY 4\.0/);
  assert.match(html,/\$\("#ss-replay-tutorial"\)\.onclick=\(\)=>\{save\.tutorialComplete=false;saveNow\(\);start\(\);\}/);
  assert.match(screens,/const replay=\$\("#ss-replay-tutorial",dest\);replay\?\.addEventListener\("click",\(\)=>\{close\(\);setTimeout\(\(\)=>original\("#ss-replay-tutorial"\)\?\.click\(\),220\);\}\)/);
 });
