@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { CAMPUS_LANE_X, PLAYGROUND_LANE_X, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
+import { CAMPUS_LANE_X, PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
 import { loadJayCharacter } from "./jay-character.js";
 import { resolveRunnerAnimationState } from "../animation/three-character-animation.js";
 import { resolveQualityProfile } from "./quality-profile.js";
@@ -276,7 +276,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  for(let i=0;i<2;i++){
   const root=i===0?campusTemplate:campusTemplate.clone(true);
   const transform=getCampusRoadTransform(i,0);
-  root.scale.setScalar(.75);root.rotation.y=Math.PI/2;root.position.set(transform.x,transform.y,transform.z);
+  root.scale.setScalar(CAMPUS_ROAD_SCALE);root.rotation.y=Math.PI/2;root.position.set(transform.x,transform.y,transform.z);
   root.updateMatrixWorld(true);scene.add(root);campusRoots.push(root);
  }
  // A ground-only third segment keeps the actual campus road continuous at the far clip
@@ -288,9 +288,10 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  campusGroundOnlyRoot.children.slice().forEach(child=>{if(child.name!=="Ground")campusGroundOnlyRoot.remove(child);});
  campusGroundOnly.add(campusGroundOnlyRoot);
  const farGroundTransform=getCampusRoadTransform(2,0);
- campusGroundOnly.scale.setScalar(.75);campusGroundOnly.rotation.y=Math.PI/2;
+ campusGroundOnly.scale.setScalar(CAMPUS_ROAD_SCALE);campusGroundOnly.rotation.y=Math.PI/2;
  campusGroundOnly.position.set(farGroundTransform.x,farGroundTransform.y,farGroundTransform.z);
  scene.add(campusGroundOnly);campusRoots.push(campusGroundOnly);
+ mount.dataset.campusRoadMeshLoaded="true";mount.dataset.campusRoadSource="university-campus-glb";mount.dataset.campusRoadSegmentLength=String(CAMPUS_ROAD_SEGMENT_LENGTH);mount.dataset.campusRoadLaneCount=String(CAMPUS_LANE_X.length);
  campusRoots.forEach(root=>root.visible=false);
  const jayShadow=new THREE.Mesh(new THREE.CircleGeometry(.68,28),new THREE.MeshBasicMaterial({color:0x101816,transparent:true,opacity:.23,depthWrite:false}));jayShadow.rotation.x=-Math.PI/2;jayShadow.position.set(0,.024,2.06);jayShadow.renderOrder=2;scene.add(jayShadow);
  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(.56,.055,8,36),new THREE.MeshBasicMaterial({color:0xffd28b,transparent:true,opacity:0,depthWrite:false}));
@@ -375,6 +376,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  function render(g){
   if(!g)return;
   const campusMode=g.environmentId==="semester-one-campus";
+  mount.dataset.activeEnvironment=campusMode?"semester-one-campus":"tutorial-playground";
   laneX=campusMode?[...CAMPUS_LANE_X]:[...PLAYGROUND_LANE_X];
   world.visible=!campusMode;repeatWorld.visible=!campusMode;
   const dt=clamp(g.t-lastGameT,0,.05);lastGameT=g.t;
