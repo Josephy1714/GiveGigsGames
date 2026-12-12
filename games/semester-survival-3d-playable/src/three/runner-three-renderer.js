@@ -281,7 +281,12 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  }
  // A ground-only third segment keeps the actual campus road continuous at the far clip
  // without tripling all of the campus buildings and props on mobile GPUs.
- const campusGroundOnly=new THREE.Group();campusGroundOnly.add(campusGround.clone(true));
+ const campusGroundOnly=new THREE.Group();
+ const campusSceneRoot=campusTemplate.getObjectByName("University_Campus");
+ if(!campusSceneRoot)throw new Error("Semester One campus scene root is missing.");
+ const campusGroundOnlyRoot=campusSceneRoot.clone(true);
+ campusGroundOnlyRoot.children.slice().forEach(child=>{if(child.name!=="Ground")campusGroundOnlyRoot.remove(child);});
+ campusGroundOnly.add(campusGroundOnlyRoot);
  const farGroundTransform=getCampusRoadTransform(2,0);
  campusGroundOnly.scale.setScalar(.75);campusGroundOnly.rotation.y=Math.PI/2;
  campusGroundOnly.position.set(farGroundTransform.x,farGroundTransform.y,farGroundTransform.z);
