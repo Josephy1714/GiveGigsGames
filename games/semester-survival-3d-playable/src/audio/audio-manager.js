@@ -70,7 +70,7 @@ export function createAudioManager({legacySfxEnabled=()=>true}={}){
  function setVolume(channel,value){if(!CHANNELS.includes(channel))return;settings.volumes[channel]=clamp(value);persist();applyVolumes()}
  function setMuted(channel,value){if(!(channel in settings.muted))return;settings.muted[channel]=!!value;persist();applyVolumes()}
  function setLegacySfxEnabled(){applyVolumes()}
- function setRunMuted(value){runMuted=!!value;}
+ function setRunMuted(value){runMuted=!!value;if(runMuted)for(const pool of pools.values())for(const audio of pool)audio.pause();}
  function getSettings(){return{volumes:{...settings.volumes},muted:{...settings.muted}}}
  function destroy(){endRun();pools.clear()}
  return{startRun,pauseRun,resumeRun,endRun,suspendForTab,resumeAfterTab,play,setVolume,setMuted,setLegacySfxEnabled,setRunMuted,getSettings,destroy};
