@@ -8,6 +8,7 @@ test("tutorial starts with a brief statue cue and a live left arrow",()=>{
  assert.equal(state.state,"guided");
  assert.equal(state.guide.action,"lane-left");
  assert.equal(state.holdActive,true);
+ assert.equal(tutorial.lessons.find(lesson=>lesson.id==="collect").laneDelta,1);
  tutorial.update(1.1);
  state=tutorial.snapshot();
  assert.equal(state.holdActive,false);
@@ -37,6 +38,7 @@ test("the independent trial hides arrows and only completes after all five moves
   assert.equal(state.guide.mode,"trial");
   assert.equal(state.guide.arrow,"");
   assert.equal(state.holdActive,false,"independent trial must not pause the run");
+  if(action==="collect")assert.equal(state.guide.laneDelta,-1,"trial coin trail should require a lane change without an arrow");
   tutorial.update(1.1);
   assert.equal(tutorial.record(action).accepted,true);
  }
