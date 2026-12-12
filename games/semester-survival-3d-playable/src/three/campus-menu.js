@@ -195,8 +195,8 @@ export async function createCampusMenu({mount,onProgress=()=>{}}={}){
   openingStart=performance.now();last=openingStart;
   return new Promise(resolve=>{openingResolve=resolve;});
  }
- function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");dispose();mount.dataset.menuDisposed="true";}
- function show(){if(disposed||active)return;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();raf=requestAnimationFrame(frame);}
+ function leave(){if(!active)return;active=false;mount.closest("#ss-campus-menu")?.classList.add("is-leaving");}
+ function show(){if(disposed)return false;active=true;mount.closest("#ss-campus-menu")?.classList.remove("is-leaving");last=performance.now();if(!raf)raf=requestAnimationFrame(frame);return true;}
  function dispose(){if(disposed)return;disposed=true;cancelAnimationFrame(raf);if(jayRig)jayRig.dispose();if(observer)observer.disconnect();else window.removeEventListener("resize",resize);const disposeObject=(root)=>root?.traverse?.(node=>{if(node.geometry)node.geometry.dispose();const materials=Array.isArray(node.material)?node.material:[node.material];materials.forEach(m=>{if(!m)return;for(const value of Object.values(m))if(value?.isTexture)value.dispose();m.dispose?.();});});disposeObject(campusRoot);disposeObject(campusSign);renderer.dispose();renderer.domElement.remove();}
  function focusJay(){if(disposed)return false;active=true;show();const root=mount.closest("#ss-campus-menu");root?.classList.remove("is-leaving","is-browsing","is-cinematic");openingStart=null;openingComplete=true;camera.position.copy(finalCameraPosition);camera.lookAt(heroLookTarget);return true;}
   return Object.freeze({leave,show,playOpening,focusJay,dispose,get clips(){return jayRig.availableClips;},get campusBounds(){return mount.dataset.campusBounds;}});

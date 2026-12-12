@@ -73,12 +73,16 @@ const lotteryOrder=[0,1,2,3,4,5,6,7];
 let lotteryBusy=false,lotteryAudio=null;
 function lotterySound(kind){
  try{
-  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
-  lotteryAudio=lotteryAudio||new Ctx();if(lotteryAudio.state==="suspended")lotteryAudio.resume();
-  const now=lotteryAudio.currentTime,osc=lotteryAudio.createOscillator(),gain=lotteryAudio.createGain();
-  osc.connect(gain);gain.connect(lotteryAudio.destination);
-  if(kind==="tick"){osc.type="triangle";osc.frequency.setValueAtTime(780,now);osc.frequency.exponentialRampToValueAtTime(510,now+.035);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.055,now+.006);gain.gain.exponentialRampToValueAtTime(.0001,now+.055);osc.start(now);osc.stop(now+.06);}
-  else{osc.type="sine";osc.frequency.setValueAtTime(523,now);osc.frequency.exponentialRampToValueAtTime(784,now+.16);osc.frequency.exponentialRampToValueAtTime(1046,now+.34);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.12,now+.035);gain.gain.exponentialRampToValueAtTime(.0001,now+.72);osc.start(now);osc.stop(now+.74);}
+  if(!lotteryAudio){
+   lotteryAudio={
+    tick:new Audio("https://sfxmint.com/dl/ui-click-56.mp3"),
+    start:new Audio("https://sfxmint.com/dl/spin-09.mp3"),
+    win:new Audio("https://sfxmint.com/dl/feedback-level-up-71.mp3")
+   };
+   Object.values(lotteryAudio).forEach(audio=>{audio.preload="auto";audio.volume=.48;});
+  }
+  const audio=lotteryAudio[kind];if(!audio)return;
+  audio.pause();audio.currentTime=0;audio.play().catch(error=>console.debug("Lottery audio unavailable",error));
  }catch(error){console.debug("Lottery audio unavailable",error);}
 }
 function lotteryWheel(){
@@ -108,7 +112,7 @@ function startLotterySpin(){
  if(!rotor){lotteryBusy=false;return;}
  const prizeIndex=Math.max(0,lotteryPrizes.indexOf(result.reward)),rotation=360*6-prizeIndex*45;
  rotor.style.setProperty("--wheel-target",rotation+"deg");rotor.classList.add("is-spinning");
- const ticks=34;let tick=0;
+ lotterySound("start");const ticks=34;let tick=0;
  const scheduleTick=()=>{if(tick>=ticks)return;const progress=tick/(ticks-1),delay=35+Math.pow(progress,2.5)*190;window.setTimeout(()=>{if(!content.isConnected)return;lotterySound("tick");tick++;scheduleTick();},delay);};
  scheduleTick();
  window.setTimeout(()=>{if(!content.isConnected){lotteryBusy=false;return;}lotteryBusy=false;rotor.classList.remove("is-spinning");rotor.classList.add("has-winner");rotor.style.setProperty("--wheel-rest-angle",rotation+"deg");lotterySound("win");if(status)status.textContent="THE WHEEL HAS SPOKEN · YOU WON";const actions=content.querySelector(".ss-lottery-actions");if(actions)actions.innerHTML='<button class="ss-lottery-spin" type="button" data-lottery-claim>CLAIM YOUR PRIZE</button>';content.querySelector("[data-lottery-claim]")?.addEventListener("click",claimLotteryPrize);},6100);
