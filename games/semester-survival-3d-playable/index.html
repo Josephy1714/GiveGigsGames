@@ -943,7 +943,7 @@ $("#ss-menu-return")?.addEventListener("click",()=>{campusMenuElement.classList.
 if(new URLSearchParams(location.search).get("qa")==="1"){
  window.SemesterSurvivalQA=Object.freeze({
   start:()=>start(),
-  getState:()=>({environmentId:g?.environmentId||null,tutorial:tutorial?.snapshot()||null,tutorialHold:!!g?.tutorialHold,tutorialVictory:!!g?.tutorialVictory,tutorialVictoryReady:!!g?.tutorialVictoryReady,obstacle:g?.obs?.find(item=>item.tutorial&&!item.collided)?{z:g.obs.find(item=>item.tutorial&&!item.collided).z,action:g.obs.find(item=>item.tutorial&&!item.collided).tutorialExpectedAction}:null,pickups:g?.pick?.filter(item=>item.tutorial).length||0,rendererEnvironment:$("#three-world")?.dataset.activeEnvironment||null,campusRoadLoaded:$("#three-world")?.dataset.campusRoadMeshLoaded==="true"}),
+  getState:()=>({environmentId:g?.environmentId||null,tutorial:tutorial?.snapshot()||null,tutorialHold:!!g?.tutorialHold,tutorialVictory:!!g?.tutorialVictory,tutorialVictoryReady:!!g?.tutorialVictoryReady,tutorialVictoryElapsed:g?.tutorialVictory?Math.max(0,(Number(g.tutorialAnimTime)||0)-(Number(g.tutorialVictoryAnimAt)||0)):0,obstacle:g?.obs?.find(item=>item.tutorial&&!item.collided)?{z:g.obs.find(item=>item.tutorial&&!item.collided).z,action:g.obs.find(item=>item.tutorial&&!item.collided).tutorialExpectedAction}:null,pickups:g?.pick?.filter(item=>item.tutorial).length||0,rendererEnvironment:$("#three-world")?.dataset.activeEnvironment||null,campusRoadLoaded:$("#three-world")?.dataset.campusRoadMeshLoaded==="true"}),
   dispose:()=>{if(g?.on)finish(true,"QA teardown");}
  });
 }
