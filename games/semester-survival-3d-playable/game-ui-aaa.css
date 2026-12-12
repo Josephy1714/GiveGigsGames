@@ -120,6 +120,7 @@ body.ss-screen-open .shell{display:none!important}
 .ss-settings-panel h3{color:var(--ss-gold);font:900 17px var(--d,Arial)}
 .ss-settings-panel #ss-replay-tutorial{display:flex;align-items:center;justify-content:center;width:100%;min-height:42px;margin:14px 0;padding:0 18px;border:1px solid #e7bb70;border-radius:3px;background:linear-gradient(135deg,#354338,#1b261f);box-shadow:3px 3px 0 #090f0b;color:var(--ss-cream);font:900 9px var(--b,Arial);letter-spacing:.15em;cursor:pointer;transition:transform .15s,filter .15s}.ss-settings-panel #ss-replay-tutorial:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #090f0b}
 .ss-settings-panel p{color:#c7c4b8;font:500 10px/1.6 var(--b,Arial)}
+.ss-settings-panel .ss-asset-credit{margin:8px 0;color:#9da99e;font:700 8px/1.5 var(--b,Arial)}.ss-settings-panel .ss-asset-credit a{color:var(--ss-teal);text-decoration:underline;text-underline-offset:2px}
 .ss-journey-hero{margin-bottom:23px;padding:26px;border:1px solid #ffffff28;border-radius:4px;background:linear-gradient(110deg,#354338,#202e26)}
 .ss-journey-hero p{color:#c9c4b8;font:500 11px var(--b,Arial)}
 .ss-journey-track{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
