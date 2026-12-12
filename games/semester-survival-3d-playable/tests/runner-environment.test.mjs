@@ -5,10 +5,14 @@ import { fileURLToPath } from "node:url";
 const html=readFileSync(fileURLToPath(new URL("../index.html",import.meta.url)),"utf8");
 const renderer=readFileSync(fileURLToPath(new URL("../src/three/runner-three-renderer.js",import.meta.url)),"utf8");
 const screens=readFileSync(fileURLToPath(new URL("../game-ui-aaa.js",import.meta.url)),"utf8");
-test("first-run onboarding uses the old road and post-tutorial gameplay selects the campus road",()=>{
+test("Tutorial and Semester One share the original road while Semester One keeps campus scenery",()=>{
  assert.match(html,/environmentId:save\.tutorialComplete\?"semester-one-campus":"tutorial-playground"/);
  assert.match(html,/ss-tutorial-enter/);
  assert.match(renderer,/CAMPUS_URL=new URL\("\.\.\/\.\.\/assets\/campus\/university-campus%20\(1\)\.glb"/);
+ assert.match(renderer,/campusGround\.visible=false/);
+ assert.match(renderer,/campusRoadSource="legacy-procedural-road"/);
+ assert.match(renderer,/laneX=\[\.\.\.PLAYGROUND_LANE_X\]/);
+ assert.match(renderer,/world\.visible=true;repeatWorld\.visible=true/);
  assert.match(renderer,/dataset\.activeEnvironment=campusMode\?"semester-one-campus":"tutorial-playground"/);
 });
 test("tutorial celebration holds the run and offers Semester One only after its sequence",()=>{
