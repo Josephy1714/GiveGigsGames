@@ -34,6 +34,7 @@ test("tutorial playground suppresses ambient traffic and vehicle collision check
 test("the independent skills check removes the always-on control legend as well as tutorial arrows",()=>{
  assert.match(html,/controlsHint\.hidden=!!\(state\.guide\?\.mode==="trial"\|\|victory\)/);
  assert.match(html,/visible=!!\(state\.guide&&state\.guide\.mode!=="trial"\)\|\|victory/);
+ assert.match(html,/panel\.hidden=trial&&!victory/);
 });
 
 test("coin collection lessons seed an adjacent lane and require entering it",()=>{
