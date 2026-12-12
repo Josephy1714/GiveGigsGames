@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { CAMPUS_LANE_X, CAMPUS_ROAD_BASE_Z, CAMPUS_ROAD_HALF_WIDTH, CAMPUS_ROAD_SEGMENT_LENGTH, CAMPUS_ROAD_SCALE, getCampusRoadTransform, getCampusRoadBounds, campusLanesFitRoad } from "../src/three/campus-road-layout.js";
 
 test("three gameplay lanes fit within the imported campus asphalt width",()=>{
@@ -30,4 +32,12 @@ test("transformed GLB asphalt bounds contain all three gameplay lane centers",()
  assert.ok(CAMPUS_LANE_X.every(x=>x>bounds.minX&&x<bounds.maxX));
  assert.equal(bounds.maxZ,0);
  assert.equal(bounds.minZ,-300);
+});
+
+
+test("steel roadwork obstacles are partially embedded below the asphalt plane",()=>{
+ const renderer=readFileSync(fileURLToPath(new URL("../src/three/runner-three-renderer.js",import.meta.url)),"utf8");
+ assert.match(renderer,/const OBSTACLE_BURY_DEPTH=\.22/);
+ assert.match(renderer,/v\.position\.set\(laneX\[o\.lane\?\?1\],-OBSTACLE_BURY_DEPTH,/);
+ assert.match(renderer,/dataset\.obstacleBurialDepth=String\(OBSTACLE_BURY_DEPTH\)/);
 });
