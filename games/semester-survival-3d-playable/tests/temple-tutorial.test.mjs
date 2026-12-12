@@ -32,7 +32,7 @@ test("the independent trial hides arrows and only completes after all five moves
   assert.equal(tutorial.record(action).accepted,true);
  }
  assert.equal(tutorial.snapshot().state,"trial");
- for(const action of ["lane-left","lane-right","jump","slide","collect"]){
+ for(const action of ["lane-left","lane-right","jump","slide"]){
   const state=tutorial.snapshot();
   assert.equal(state.guide.mode,"trial");
   assert.equal(state.guide.arrow,"");
@@ -46,10 +46,22 @@ test("the independent trial hides arrows and only completes after all five moves
 
 test("an incorrect independent-trial action can be retried without resetting progress",()=>{
  const tutorial=createTempleTutorial();
- for(const action of ["lane-left","lane-right","jump","slide","collect"]){tutorial.update(1.1);tutorial.record(action);}
+ for(const action of ["lane-left","lane-right","jump","slide"]){tutorial.update(1.1);tutorial.record(action);}
  tutorial.update(1.1);
  assert.equal(tutorial.record("slide").accepted,false);
  assert.equal(tutorial.snapshot().trialIndex,0);
  assert.equal(tutorial.record("lane-left").accepted,true);
  assert.equal(tutorial.snapshot().trialIndex,1);
+});
+
+test("tutorial completion callback fires once after the final trial action",()=>{
+ let completed=0;
+ const tutorial=createTempleTutorial({onComplete:()=>completed++});
+ for(const action of ["lane-left","lane-right","jump","slide","collect"]){tutorial.update(1.1);tutorial.record(action);}
+ for(const action of ["lane-left","lane-right","jump","slide"]){tutorial.update(1.1);tutorial.record(action);}
+ assert.equal(tutorial.snapshot().state,"complete");
+ assert.equal(tutorial.snapshot().guide,null);
+ assert.equal(completed,1);
+ tutorial.record("jump");
+ assert.equal(completed,1);
 });
