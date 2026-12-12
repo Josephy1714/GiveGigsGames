@@ -14,6 +14,7 @@ async function waitForHold(){await page.waitForFunction(()=>window.SemesterSurvi
 async function swipe(direction){const points={left:[320,450,80,450],right:[80,450,320,450],up:[215,650,215,350],down:[215,350,215,650]}[direction];await page.evaluate(([x1,y1,x2,y2])=>{const target=document.querySelector("#game"),start=new Touch({identifier:7,target,clientX:x1,clientY:y1}),end=new Touch({identifier:7,target,clientX:x2,clientY:y2});target.dispatchEvent(new TouchEvent("touchstart",{bubbles:true,cancelable:true,touches:[start],changedTouches:[start]}));target.dispatchEvent(new TouchEvent("touchend",{bubbles:true,cancelable:true,touches:[],changedTouches:[end]}));},points);}
 async function performLane(action,direction,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.68;},action,{timeout:12000});await swipe(direction);await waitForGuide(next);}
 async function performTimedAction(action,direction,next){await waitForGuide(action);await waitForHold();await page.waitForFunction(expected=>{const s=window.SemesterSurvivalQA?.getState();return s?.obstacle?.action===expected&&s.obstacle.z>=.7&&s.obstacle.z<=.82;},action,{timeout:15000});await swipe(direction);await waitForGuide(next);}
+async function performCollect(direction,next){await waitForGuide("collect");await waitForHold();await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().pickups>0,undefined,{timeout:5000});await swipe(direction);if(next==="complete")await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete",undefined,{timeout:15000});else await waitForGuide(next);}
 try{
  await page.addInitScript(()=>localStorage.clear());
  await page.goto(baseUrl,{waitUntil:"domcontentloaded",timeout:60000});
@@ -36,6 +37,7 @@ try{
  await performLane("lane-right","right","jump");
  await performTimedAction("jump","up","slide");
  await performTimedAction("slide","down","collect");
+ await performCollect("right","lane-left");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="trial"&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
  const trialUi=await page.evaluate(()=>({panelVisible:document.querySelector("#ss-tutorial-guide")?.classList.contains("is-visible"),controlsHidden:document.querySelector(".hint")?.hidden,held:window.SemesterSurvivalQA.getState().tutorialHold}));
  if(trialUi.panelVisible||!trialUi.controlsHidden||trialUi.held)throw new Error("Independent trial must have no tutorial panel, no control legend and no pause: "+JSON.stringify(trialUi));
@@ -44,6 +46,7 @@ try{
  await performLane("lane-right","right","jump");
  await performTimedAction("jump","up","slide");
  await performTimedAction("slide","down","collect");
+ await performCollect("left","complete");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete"&&window.SemesterSurvivalQA.getState().tutorialVictory,undefined,{timeout:15000});
  await page.waitForFunction(()=>{const state=window.SemesterSurvivalQA.getState();return state.tutorialVictoryElapsed>=.7&&state.tutorialVictoryElapsed<2.2;},undefined,{timeout:5000});
  await page.screenshot({path:resolve(out,"06-tutorial-fireworks.png"),fullPage:false});
