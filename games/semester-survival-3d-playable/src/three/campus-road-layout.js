@@ -1,7 +1,8 @@
 export const CAMPUS_ROAD_SCALE = 0.75;
-export const CAMPUS_ROAD_SEGMENT_LENGTH = 120;
+export const CAMPUS_ROAD_SEGMENT_LENGTH = 300;
 export const CAMPUS_ROAD_CENTER_X = 48.75;
-export const CAMPUS_ROAD_BASE_Z = -55;
+export const CAMPUS_ROAD_BASE_Z = -150;
+export const CAMPUS_GROUND_LONGITUDINAL_SCALE = 2.5;
 export const CAMPUS_LANE_X = Object.freeze([-2.4, 0, 2.4]);
 export const PLAYGROUND_LANE_X = Object.freeze([-4.68, 0, 4.68]);
 export const CAMPUS_ROAD_HALF_WIDTH = 3.75;
