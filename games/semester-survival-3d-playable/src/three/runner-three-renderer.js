@@ -281,15 +281,24 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   const transform=getCampusRoadTransform(i,0);
   root.scale.setScalar(CAMPUS_ROAD_SCALE);root.rotation.y=Math.PI/2;root.position.set(transform.x,transform.y,transform.z);
   root.updateMatrixWorld(true);
-  // Imported campus props were authored around a different road alignment. Keep the
-  // roadside scenery, but remove any named tree/vehicle prop whose transformed bounds
-  // intrude into the runner's 7.5-unit road corridor.
-  const hideRoadIntrusions=node=>{
-   if(!node.name||!/(tree|palm|plant|shrub|vegetation|foliage|car|vehicle|bus|truck|van|motorcycle)/i.test(node.name))return;
-   const bounds=new THREE.Box3().setFromObject(node);
-   if(!bounds.isEmpty()&&bounds.max.x>-3.75&&bounds.min.x<3.75)node.visible=false;
-  };
-  root.traverse(hideRoadIntrusions);
+  // The GLB was authored around a different road alignment. Preserve its roadside
+  // trees and planters by nudging only those that overlap the runner's 7.5-unit corridor.
+  // Parked vehicles are scenery, not traffic, so hide them if their bounds enter the road.
+  const roadBoundsOverlap=bounds=>!bounds.isEmpty()&&bounds.max.x>-3.75&&bounds.min.x<3.75;
+  root.traverse(node=>{
+   if(!node.name)return;
+   const vegetation=/(tree|palm|plant|shrub|vegetation|foliage)/i.test(node.name);
+   const parkedVehicle=/(car|vehicle|bus|truck|van|motorcycle)/i.test(node.name);
+   if(!vegetation&&!parkedVehicle)return;
+   let bounds=new THREE.Box3().setFromObject(node);
+   if(!roadBoundsOverlap(bounds))return;
+   if(parkedVehicle){node.visible=false;return;}
+   const outwardShift=(bounds.getCenter(new THREE.Vector3()).x>=0?3.75-bounds.min.x+.35:-3.75-bounds.max.x-.35);
+   node.position.z+=outwardShift/CAMPUS_ROAD_SCALE;
+   root.updateMatrixWorld(true);
+   bounds=new THREE.Box3().setFromObject(node);
+   if(roadBoundsOverlap(bounds))node.visible=false;
+  });
   scene.add(root);campusRoots.push(root);
  }
  // A ground-only third segment keeps the actual campus road continuous at the far clip
