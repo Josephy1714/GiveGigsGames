@@ -47,7 +47,7 @@ test("a failed tutorial move stops the run and exposes a restart instead of drag
 
 test("the independent skills check records lane, jump and slide actions immediately without spawning more hurdles",()=>{
  assert.match(html,/if\(state\.guide\.mode==="trial"\)\{g\.tutorialPendingAction=null;tutorial\.record\(action\);\}/);
- assert.match(html,/trialAction=state\.guide\.mode==="trial"/);
+ assert.match(html,/trialAction=state\.guide\.mode==="trial";if\(trialAction\)\{g\.jump=0;g\.slide=0;g\.slidePhase=null;\}/);
  assert.match(html,/if\(trialAction\)tutorial\.record\(k\)/);
  assert.match(html,/state\.guide\.mode!=="trial"&&\(a==="jump"/);
 });
