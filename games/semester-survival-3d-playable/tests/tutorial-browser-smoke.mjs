@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const baseUrl=process.env.SS_BASE_URL||"http://127.0.0.1:4173/games/semester-survival-3d-playable/index.html?qa=1";
-const out=resolve("artifacts/tutorial-qa");
+const out=resolve("games/semester-survival-3d-playable/artifacts/tutorial-qa");
 await mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true,args:["--no-sandbox","--enable-webgl","--ignore-gpu-blocklist","--use-gl=angle","--use-angle=swiftshader"]});
 const page=await browser.newPage({viewport:{width:430,height:900},deviceScaleFactor:1,isMobile:true,hasTouch:true});
@@ -18,29 +18,35 @@ try{
  await page.addInitScript(()=>localStorage.clear());
  await page.goto(baseUrl,{waitUntil:"domcontentloaded",timeout:60000});
  await page.waitForFunction(()=>window.SemesterSurvivalQA&&window.__ssCampusOpeningComplete===true,undefined,{timeout:90000});
- await page.screenshot({path:resolve(out,"01-campus-menu.png"),fullPage:false});
+ const screens=page.locator("#ss-game-screens");
+ if(await screens.count()&&await screens.isVisible()){
+  await page.screenshot({path:resolve(out,"01-daily-spin-screen.png"),fullPage:false});
+  await screens.locator("[data-screen-close]").click({timeout:10000});
+  await page.waitForFunction(()=>document.querySelector("#ss-game-screens")?.hidden===true,undefined,{timeout:5000});
+ }
+ await page.screenshot({path:resolve(out,"02-campus-menu.png"),fullPage:false});
  await page.locator("#ss-menu-play-button").click({timeout:15000});
  await page.waitForFunction(()=>document.querySelector("#game")?.classList.contains("open")&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
- await page.screenshot({path:resolve(out,"02-first-statue-cue.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"03-first-statue-cue.png"),fullPage:false});
  await performLane("lane-left","left","lane-right");
- await page.screenshot({path:resolve(out,"03-lane-switch.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"04-lane-switch.png"),fullPage:false});
  await performLane("lane-right","right","jump");
  await performTimedAction("jump","up","slide");
  await performTimedAction("slide","down","collect");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="trial"&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
- await page.screenshot({path:resolve(out,"04-independent-skills-check.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"05-independent-skills-check.png"),fullPage:false});
  await performLane("lane-left","left","lane-right");
  await performLane("lane-right","right","jump");
  await performTimedAction("jump","up","slide");
  await performTimedAction("slide","down","collect");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete"&&window.SemesterSurvivalQA.getState().tutorialVictory,undefined,{timeout:15000});
  await page.waitForFunction(()=>{const state=window.SemesterSurvivalQA.getState();return state.tutorialVictoryElapsed>=.7&&state.tutorialVictoryElapsed<2.2;},undefined,{timeout:5000});
- await page.screenshot({path:resolve(out,"05-tutorial-fireworks.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"06-tutorial-fireworks.png"),fullPage:false});
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorialVictoryReady,undefined,{timeout:10000});
- await page.screenshot({path:resolve(out,"06-tutorial-complete-cta.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"07-tutorial-complete-cta.png"),fullPage:false});
  await page.locator("#ss-tutorial-enter").click({timeout:10000});
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().environmentId==="semester-one-campus"&&window.SemesterSurvivalQA.getState().rendererEnvironment==="semester-one-campus"&&window.SemesterSurvivalQA.getState().campusRoadLoaded,undefined,{timeout:20000});
- await page.screenshot({path:resolve(out,"07-semester-one-campus-road.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"08-semester-one-campus-road.png"),fullPage:false});
  if(pageErrors.length)throw new Error("Browser page errors: "+pageErrors.join(" | "));
  console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-campus-menu.png","02-first-statue-cue.png","03-lane-switch.png","04-independent-skills-check.png","05-tutorial-fireworks.png","06-tutorial-complete-cta.png","07-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
 }catch(error){
