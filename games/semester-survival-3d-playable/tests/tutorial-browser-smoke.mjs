@@ -34,13 +34,15 @@ try{
  await performTimedAction("jump","up","slide");
  await performTimedAction("slide","down","collect");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="complete"&&window.SemesterSurvivalQA.getState().tutorialVictory,undefined,{timeout:15000});
+ await page.waitForFunction(()=>{const state=window.SemesterSurvivalQA.getState();return state.tutorialVictoryElapsed>=.7&&state.tutorialVictoryElapsed<2.2;},undefined,{timeout:5000});
+ await page.screenshot({path:resolve(out,"05-tutorial-fireworks.png"),fullPage:false});
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorialVictoryReady,undefined,{timeout:10000});
- await page.screenshot({path:resolve(out,"05-tutorial-victory.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"06-tutorial-complete-cta.png"),fullPage:false});
  await page.locator("#ss-tutorial-enter").click({timeout:10000});
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().environmentId==="semester-one-campus"&&window.SemesterSurvivalQA.getState().rendererEnvironment==="semester-one-campus"&&window.SemesterSurvivalQA.getState().campusRoadLoaded,undefined,{timeout:20000});
- await page.screenshot({path:resolve(out,"06-semester-one-campus-road.png"),fullPage:false});
+ await page.screenshot({path:resolve(out,"07-semester-one-campus-road.png"),fullPage:false});
  if(pageErrors.length)throw new Error("Browser page errors: "+pageErrors.join(" | "));
- console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-campus-menu.png","02-first-statue-cue.png","03-lane-switch.png","04-independent-skills-check.png","05-tutorial-victory.png","06-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
+ console.log(JSON.stringify({status:"passed",pageErrors,screenshots:["01-campus-menu.png","02-first-statue-cue.png","03-lane-switch.png","04-independent-skills-check.png","05-tutorial-fireworks.png","06-tutorial-complete-cta.png","07-semester-one-campus-road.png"],finalState:await page.evaluate(()=>window.SemesterSurvivalQA.getState())},null,2));
 }catch(error){
  await page.screenshot({path:resolve(out,"failure.png"),fullPage:false}).catch(()=>{});
  console.error("Tutorial browser smoke failed:",error);
