@@ -25,3 +25,8 @@ test("the visible options screen wires the replay tutorial control to the saved 
  assert.match(html,/\$\("#ss-replay-tutorial"\)\.onclick=\(\)=>\{save\.tutorialComplete=false;saveNow\(\);start\(\);\}/);
  assert.match(screens,/const replay=\$\("#ss-replay-tutorial",dest\);replay\?\.addEventListener\("click",\(\)=>\{close\(\);setTimeout\(\(\)=>original\("#ss-replay-tutorial"\)\?\.click\(\),220\);\}\)/);
 });
+
+test("tutorial playground suppresses ambient traffic and vehicle collision checks",()=>{
+ assert.match(renderer,/if\(g\.environmentId==="tutorial-playground"\)return false/);
+ assert.match(renderer,/traffic\.forEach\(vehicle=>\{vehicle\.visible=false;\}\)/);
+});
