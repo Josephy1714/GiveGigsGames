@@ -426,7 +426,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
    const chosen=jayRig.availableClips.includes(rigState)?rigState:(rigState==="slideStart"||rigState==="slideLoop"||rigState==="slideRecover"?"slide":jayRig.availableClips.includes("run")?"run":"idle");
    mount.dataset.activeAnimation=chosen;
    mount.dataset.jayRunPhase=jayRig.runApproachCompleted?"loop":"approach";
-   const runTempo=clamp(.82+.18*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),.82,1.12);const clipTempo=g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;jayRig.play(chosen,{timeScale:clipTempo});if(g.tutorialVictory)jayRig.setExpression("happy");jayRig.update(dt);
+   const runTempo=clamp(.82+.18*((Number(g.speed)||345)/(Number(g.baseSpeed)||345)),.82,1.12);const clipTempo=g.vehicleImpactType==="front"?1:g.vehicleImpactType==="airborne"?1.12:chosen==="run"?runTempo:animationState==="fall-accidental"?1.45:animationState==="get-up"?1.08:1;jayRig.play(chosen,{timeScale:clipTempo});if(g.tutorialVictory)jayRig.setExpression("happy");jayRig.update(g.tutorialHold?Math.min(Number(g.tutorialFrameDt)||0,.05):dt);
   }
   let n=0,busN=0;for(const o of g.obs||[]){if(o.ramp)continue;if(/(?:late bus|matatu|campus shuttle)/i.test(o.label||"")&&busN<lateBuses.length){const bus=lateBuses[busN++];bus.visible=true;bus.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+1.65);bus.scale.setScalar(.82);for(const wheel of bus.userData.wheels||[])wheel.rotation.x=worldTravel/.35;continue;}if(n>=obstacles.length)break;const v=obstacles[n++];v.visible=true;v.position.set(laneX[o.lane??1],0,-42+clamp(o.z,0,1.12)*46+3.1);const scale=o.boss?1.25:1;v.scale.setScalar(scale);v.userData.slide.visible=o.action==="slide";v.userData.jump.visible=o.action!=="slide";}for(let i=n;i<obstacles.length;i++)obstacles[i].visible=false;for(let i=busN;i<lateBuses.length;i++)lateBuses[i].visible=false;mount.dataset.activeVehicleObstacles=String(lateBuses.filter(v=>v.visible).length);mount.dataset.activeRampVehicles=String(rampVehicles.filter(v=>v.visible).length);mount.dataset.carryEventPhase=g.carryState?.phase||"inactive";mount.dataset.carryVehicleVisible=String(carryVehicle.visible);mount.dataset.carryVehicleLane=String(g.carryState?.lane??-1);mount.dataset.worldTravel=worldTravel.toFixed(3);mount.dataset.trafficTravel=trafficTravel.toFixed(3);
   n=0;for(const p of g.pick||[]){if(n>=coins.length)break;const v=coins[n++];v.visible=true;v.position.set(laneX[p.lane??1],1.15,-42+clamp(p.z,0,1.1)*46);v.rotation.y=g.t*1.8;}for(let i=n;i<coins.length;i++)coins[i].visible=false;
@@ -442,9 +442,9 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   const guide=g.tutorialGuide;
   if(guide&&guide.mode!=="trial"&&guide.action){
    tutorialArrow.visible=true;
-   tutorialArrow.position.set(laneX[g.lane??1],2.55+Math.sin(g.t*4.2)*.13,-5.6);
+   tutorialArrow.position.set(laneX[g.lane??1],2.55+Math.sin((Number(g.tutorialAnimTime)||g.t)*4.2)*.13,-5.6);
    tutorialArrow.rotation.set(0,0,guide.action==="lane-left"?Math.PI/2:guide.action==="lane-right"?-Math.PI/2:guide.action==="slide"?Math.PI:0);
-   const pulse=1+Math.sin(g.t*5.5)*.055;tutorialArrow.scale.setScalar(pulse);
+   const pulse=1+Math.sin((Number(g.tutorialAnimTime)||g.t)*5.5)*.055;tutorialArrow.scale.setScalar(pulse);
   }else tutorialArrow.visible=false;
   renderer.render(scene,camera);
  }
