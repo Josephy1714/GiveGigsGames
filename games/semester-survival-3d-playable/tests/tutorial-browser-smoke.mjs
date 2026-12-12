@@ -39,8 +39,8 @@ try{
  await performTimedAction("slide","down","collect");
  await performCollect("right","lane-left");
  await page.waitForFunction(()=>window.SemesterSurvivalQA.getState().tutorial?.state==="trial"&&window.SemesterSurvivalQA.getState().tutorial?.guide?.action==="lane-left",undefined,{timeout:15000});
- const trialUi=await page.evaluate(()=>({panelVisible:document.querySelector("#ss-tutorial-guide")?.classList.contains("is-visible"),controlsHidden:document.querySelector(".hint")?.hidden,held:window.SemesterSurvivalQA.getState().tutorialHold}));
- if(trialUi.panelVisible||!trialUi.controlsHidden||trialUi.held)throw new Error("Independent trial must have no tutorial panel, no control legend and no pause: "+JSON.stringify(trialUi));
+ const trialUi=await page.evaluate(()=>({panelVisible:document.querySelector("#ss-tutorial-guide")?.classList.contains("is-visible"),panelHidden:document.querySelector("#ss-tutorial-guide")?.hidden,controlsHidden:document.querySelector(".hint")?.hidden,held:window.SemesterSurvivalQA.getState().tutorialHold}));
+ if(trialUi.panelVisible||!trialUi.panelHidden||!trialUi.controlsHidden||trialUi.held)throw new Error("Independent trial must have no tutorial panel, no control legend and no pause: "+JSON.stringify(trialUi));
  await page.screenshot({path:resolve(out,"05-independent-skills-check.png"),fullPage:false});
  await performLane("lane-left","left","lane-right");
  await performLane("lane-right","right","jump");
