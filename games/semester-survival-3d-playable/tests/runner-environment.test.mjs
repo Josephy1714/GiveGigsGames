@@ -35,3 +35,9 @@ test("the independent skills check removes the always-on control legend as well 
  assert.match(html,/controlsHint\.hidden=!!\(state\.guide\?\.mode==="trial"\|\|victory\)/);
  assert.match(html,/visible=!!\(state\.guide&&state\.guide\.mode!=="trial"\)\|\|victory/);
 });
+
+test("coin collection lessons seed an adjacent lane and require entering it",()=>{
+ assert.match(html,/const coinLane=g\.tutorialPendingAction==="collect"\?g\.lane:Math\.max\(0,Math\.min\(2,g\.lane\+\(state\.guide\.laneDelta\|\|0\)\)\)/);
+ assert.match(html,/!o\.tutorial&&Math\.abs\(o\.lane-g\.lane\)===1/);
+ assert.match(renderer,/guide\.action==="collect"\?clamp\(\(g\.lane\?\?1\)\+\(guide\.laneDelta\|\|0\),0,2\)/);
+});
