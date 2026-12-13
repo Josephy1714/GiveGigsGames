@@ -265,10 +265,13 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  const CAMPUS_URL=new URL("../../assets/campus/university-campus%20(1).glb",import.meta.url).href;
  const campusGltf=await new Promise((resolve,reject)=>campusLoader.load(CAMPUS_URL,resolve,undefined,reject));
  const campusTemplate=campusGltf.scene;
+ // Keep the imported campus as architectural/background scenery only. Its embedded
+ // trees and parked vehicles duplicate the original road's own roadside scenery
+ // and traffic, so remove those imported nodes by asset identity, not road position.
+ const CAMPUS_DECORATION_TO_REMOVE=/(tree|palm|plant|shrub|vegetation|foliage|car|vehicle|bus|truck|van|motorcycle)/i;
  campusTemplate.traverse(node=>{
-  if(!node.isMesh)return;
-  node.castShadow=true;node.receiveShadow=true;
-  if(["Car_104","Car_105","Car_106","Car_107","City_Bus_108"].includes(node.name))node.visible=false;
+  if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}
+  if(node.name&&CAMPUS_DECORATION_TO_REMOVE.test(node.name))node.visible=false;
  });
  const campusGround=campusTemplate.getObjectByName("Ground");
  if(!campusGround)throw new Error("Semester One campus is missing its authored road/ground mesh.");
@@ -281,24 +284,6 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   const transform=getCampusRoadTransform(i,0);
   root.scale.setScalar(CAMPUS_ROAD_SCALE);root.rotation.y=Math.PI/2;root.position.set(transform.x,transform.y,transform.z);
   root.updateMatrixWorld(true);
-  // The GLB was authored around a different road alignment. Preserve its roadside
-  // trees and planters by nudging only those that overlap the runner's 7.5-unit corridor.
-  // Parked vehicles are scenery, not traffic, so hide them if their bounds enter the road.
-  const roadBoundsOverlap=bounds=>!bounds.isEmpty()&&bounds.max.x>-3.75&&bounds.min.x<3.75;
-  root.traverse(node=>{
-   if(!node.name)return;
-   const vegetation=/(tree|palm|plant|shrub|vegetation|foliage)/i.test(node.name);
-   const parkedVehicle=/(car|vehicle|bus|truck|van|motorcycle)/i.test(node.name);
-   if(!vegetation&&!parkedVehicle)return;
-   let bounds=new THREE.Box3().setFromObject(node);
-   if(!roadBoundsOverlap(bounds))return;
-   if(parkedVehicle){node.visible=false;return;}
-   const outwardShift=(bounds.getCenter(new THREE.Vector3()).x>=0?3.75-bounds.min.x+.35:-3.75-bounds.max.x-.35);
-   node.position.z+=outwardShift/CAMPUS_ROAD_SCALE;
-   root.updateMatrixWorld(true);
-   bounds=new THREE.Box3().setFromObject(node);
-   if(roadBoundsOverlap(bounds))node.visible=false;
-  });
   scene.add(root);campusRoots.push(root);
  }
  // A ground-only third segment keeps the actual campus road continuous at the far clip
