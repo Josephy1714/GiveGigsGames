@@ -12,10 +12,11 @@ test("Tutorial and Semester One share the original road while Semester One keeps
  assert.match(renderer,/campusGround\.visible=false/);
  assert.match(renderer,/campusRoadSource="legacy-procedural-road"/);
  assert.match(renderer,/laneX=\[\.\.\.\(campusMode\?CAMPUS_LANE_X:PLAYGROUND_LANE_X\)\]/);
- assert.match(renderer,/tree\|palm\|plant\|shrub\|vegetation\|foliage/);
- assert.match(renderer,/car\|vehicle\|bus\|truck\|van\|motorcycle/);
- assert.match(renderer,/node\.position\.z\+=outwardShift\/CAMPUS_ROAD_SCALE/);
- assert.match(renderer,/bounds\.max\.x>-3\.75&&bounds\.min\.x<3\.75/);
+ assert.match(renderer,/CAMPUS_DECORATION_TO_REMOVE=\/\(tree\|palm\|plant\|shrub\|vegetation\|foliage\|car\|vehicle\|bus\|truck\|van\|motorcycle\)\/i/);
+ assert.match(renderer,/if\(node\.name&&CAMPUS_DECORATION_TO_REMOVE\.test\(node\.name\)\)node\.visible=false/);
+ assert.match(renderer,/for\(let i=0;i<16;i\+\+\)\{tree\(world,-10\.8/);
+ assert.match(renderer,/const trafficSpecs=\[/);
+ assert.doesNotMatch(renderer,/outwardShift|roadBoundsOverlap/);
  assert.match(renderer,/world\.visible=true;repeatWorld\.visible=true/);
  assert.match(renderer,/dataset\.activeEnvironment=campusMode\?"semester-one-campus":"tutorial-playground"/);
 });
