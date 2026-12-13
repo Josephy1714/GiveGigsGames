@@ -1,0 +1,14 @@
+/* Immersive runner result screen: keep the frozen 3D impact scene visible. */
+#result-modal{z-index:8;align-items:flex-end;justify-content:center;padding:0;background:linear-gradient(180deg,rgba(5,10,9,.06) 0%,rgba(5,10,9,.10) 28%,rgba(5,10,9,.78) 66%,rgba(5,10,9,.96) 100%);-webkit-backdrop-filter:none;backdrop-filter:none}
+#result-modal article{position:relative;width:100%;max-width:620px;max-height:min(70dvh,620px);overflow:auto;padding:clamp(20px,5vw,34px) clamp(22px,6vw,38px) calc(env(safe-area-inset-bottom,0px) + 22px);border:0;border-top:1px solid rgba(240,229,205,.22);border-radius:0;background:linear-gradient(145deg,rgba(21,32,26,.94),rgba(9,17,14,.97));box-shadow:0 -18px 54px rgba(0,0,0,.34);text-align:left}
+#result-modal article:before{content:"";position:absolute;top:0;left:0;bottom:0;width:4px;background:#d66a4b}
+#result-modal article>small{display:block;color:#e0b86e;font:800 9px var(--b);letter-spacing:.24em}
+#result-modal h2{margin:10px 0 7px;color:#f2eadb;font:900 clamp(36px,9vw,54px)/.92 var(--d);letter-spacing:-.025em;text-transform:uppercase}
+#result-modal p{margin:10px 0 18px;max-width:48ch;color:#d0cbbd;font:500 13px/1.55 var(--b);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+#result-modal .result-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 18px;padding:15px 0;border-top:1px solid rgba(242,234,219,.18);border-bottom:1px solid rgba(242,234,219,.18)}
+#result-modal .result-stats span{color:#b8b7a9;font:800 8px var(--b);letter-spacing:.13em}
+#result-modal .result-stats b{margin-top:6px;color:#f2eadb;font:900 clamp(21px,6vw,28px)/1 var(--d)}
+#result-modal .primary,#result-modal .ghost{min-height:48px;margin:7px 0 0;border-radius:0;font:900 10px var(--b);letter-spacing:.15em}
+#result-modal .primary{border:0;background:#d66a4b;color:#171a17;box-shadow:6px 6px 0 rgba(125,48,34,.72)}
+#result-modal .ghost{border:1px solid rgba(242,234,219,.5);background:transparent;color:#f2eadb}
+@media(min-width:760px){#result-modal{align-items:flex-end;padding:0 7vw 5vh}#result-modal article{max-width:560px}}
