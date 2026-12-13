@@ -3,8 +3,8 @@
 ## Result
 
 - Baseline: **6,203,885 bytes** (5.916 MiB), 82 tracked files before optimization.
-- Optimized: **3,085,381 bytes** (2.942 MiB), 85 tracked files.
-- Saved: **3,118,504 bytes** (**50.27%**).
+- Optimized: **3,087,840 bytes** (2.945 MiB), 86 tracked files.
+- Saved: **3,116,045 bytes** (**50.23%**).
 - The game folder is now approximately **3 MB** without removing the Jay character, authored animations, campus scene, road, fountain, or gameplay source.
 
 ## Main asset changes
@@ -27,10 +27,11 @@
 - Jay GLB validation: **passed**.
 - Campus GLB validation: **passed**.
 - The campus asset regression test still verifies the authored road, ground, and fountain.
+- Headless Chromium browser smoke passed: the Three.js renderer reached ready state, WebGL2 initialized, Jay's five authored clips loaded, and no uncaught page errors were reported. Renderer-ready is reached only after the campus GLB loader resolves.
 - No other games or catalogue entries were changed.
 
 ## Scope and remaining QA
 
 Changes are isolated to the Semester Survival 3D game and its dedicated optimization workflow. The original 2D runner and the rest of GiveGigsGames remain untouched.
 
-The automated module and glTF validations passed. A full visual browser/device pass on the newly compressed models is still separate from those automated checks.
+The automated module tests, glTF processing, and focused browser asset-load smoke passed. A full visual inspection on physical Android devices and a deployment-preview review remain separate QA steps.
