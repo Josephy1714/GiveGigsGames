@@ -95,7 +95,7 @@ jobs:
           SERVER_PID=$!
           trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
           for attempt in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          PLAYWRIGHT_MODULE=/tmp/playwright/node_modules/playwright node tests/three-browser-smoke.mjs
+          PLAYWRIGHT_MODULE=/tmp/playwright/node_modules/playwright/index.js node tests/three-browser-smoke.mjs
