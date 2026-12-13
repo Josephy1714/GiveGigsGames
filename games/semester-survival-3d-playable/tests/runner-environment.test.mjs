@@ -39,11 +39,6 @@ test("tutorial playground suppresses ambient traffic and vehicle collision check
  assert.match(renderer,/traffic\.forEach\(vehicle=>\{vehicle\.visible=false;\}\)/);
 });
 
-test("the independent skills check removes the always-on control legend as well as tutorial arrows",()=>{
- assert.match(html,/controlsHint\.hidden=!!\(state\.guide\?\.mode==="trial"\|\|victory\)/);
- assert.match(html,/visible=!!\(state\.guide&&state\.guide\.mode!=="trial"\)\|\|victory|visible=!!\(\(state\.guide&&state\.guide\.mode!=="trial"\)\|\|victory\)/);
-});
-
 
 test("a failed tutorial move stops the run and exposes a restart instead of dragging the obstacle along",()=>{
  assert.match(html,/g\.pendingFinish="TUTORIAL FAILED"/);
@@ -53,9 +48,4 @@ test("a failed tutorial move stops the run and exposes a restart instead of drag
  assert.match(html,/tutorialAwareFinish\(false,why\)/);
 });
 
-test("the independent skills check records lane, jump and slide actions immediately without spawning more hurdles",()=>{
- assert.match(html,/if\(state\.guide\.mode==="trial"\)\{g\.tutorialPendingAction=null;tutorial\.record\(action\);\}/);
- assert.match(html,/trialAction=state\.guide\.mode==="trial";if\(trialAction\)\{g\.jump=0;g\.slide=0;g\.slidePhase=null;\}/);
- assert.match(html,/if\(trialAction\)tutorial\.record\(k\)/);
- assert.match(html,/state\.guide\.mode!=="trial"&&\(a==="jump"/);
-});
+test("the tutorial has no separate skills-check phase after coin collection",()=>{\n assert.match(html,/index>=LESSONS\\.length\\)complete\\(\\)/);\n assert.doesNotMatch(html,/mode===\\"trial\\"/);\n});\n
