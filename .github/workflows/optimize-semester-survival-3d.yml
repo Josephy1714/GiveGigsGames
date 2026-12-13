@@ -82,3 +82,20 @@ jobs:
           du -sh .
           echo "Largest assets:"
           find assets -type f -printf '%s %p\n' | sort -nr | head -15
+      - name: Install Playwright browser smoke dependencies
+        run: |
+          npm install --prefix /tmp/playwright playwright
+          /tmp/playwright/node_modules/.bin/playwright install chromium --with-deps
+      - name: Run 3D browser smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd games/semester-survival-3d-playable
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/semester-survival-http.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          PLAYWRIGHT_MODULE=/tmp/playwright/node_modules/playwright node tests/three-browser-smoke.mjs
