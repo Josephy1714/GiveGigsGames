@@ -52,17 +52,7 @@ jobs:
           test -s assets/title-keyart.webp
           sed -i 's/title-keyart\.jpg/title-keyart.webp/g' index.html
           rm assets/title-keyart.jpg
-      - name: Run gameplay and asset validation
-        run: |
-          cd games/semester-survival-3d-playable
-          npm run test:runner-modules
-          gltf-transform validate assets/3d/jay/jay-unified.glb
-          gltf-transform validate "assets/campus/university-campus (1).glb"
-          echo "Optimized game-folder size:"
-          du -sh .
-          echo "Largest assets:"
-          find assets -type f -printf '%s %p\n' | sort -nr | head -15
-      - name: Commit optimized assets
+      - name: Commit optimized candidate assets for inspection
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
@@ -74,3 +64,13 @@ jobs:
           fi
           git commit -m "Optimize Semester Survival 3D asset payload"
           git push origin HEAD:optimize/semester-survival-3d-3mb
+      - name: Run gameplay and asset validation
+        run: |
+          cd games/semester-survival-3d-playable
+          npm run test:runner-modules
+          gltf-transform validate assets/3d/jay/jay-unified.glb
+          gltf-transform validate "assets/campus/university-campus (1).glb"
+          echo "Optimized game-folder size:"
+          du -sh .
+          echo "Largest assets:"
+          find assets -type f -printf '%s %p\n' | sort -nr | head -15
