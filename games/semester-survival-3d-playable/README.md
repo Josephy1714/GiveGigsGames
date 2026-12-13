@@ -18,7 +18,9 @@ This is a playable development release, not the final game. The campaign structu
 
 ## Technical notes
 - Rendering: Three.js WebGL.
-- Character: `assets/3d/jay/jay-unified.glb`, including the retained animation clips.
+- Character: `assets/3d/jay/jay-unified.glb`, with the authored animation clips retained and geometry quantized for transmission.
+- Campus model: Draco-compressed GLB, decoded locally with the bundled WebAssembly decoder in `assets/draco/`.
+- The game keeps the Meshopt decoder for compatible assets and uses local Draco decoder files for the compressed campus model.
 - Entry point: `index.html`.
 - The original 2D game remains separate and untouched at `games/semester-survival-runner/`.
 
