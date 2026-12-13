@@ -15,6 +15,7 @@ const suites = [
   'gameplay-fixes.test.mjs',
   'batch2-fixes.test.mjs',
   'batch3-fixes.test.mjs',
+  'sunday-event.test.mjs',
 ];
 
 let failed = 0;

@@ -31,23 +31,25 @@ function writeScaleTranslateMatrix(out, offset, sx, sy, sz, x, y, z) {
   out[offset + 15] = 1;
 }
 
-function writeYawMatrix(out, offset, yaw, sx, sy, sz, x, y, z) {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
+function writeSegmentMatrix(out, offset, yaw, pitch, sx, sy, sz, x, y, z) {
+  const cy = Math.cos(yaw);
+  const syaw = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
 
-  out[offset] = c * sx;
+  out[offset] = cy * sx;
   out[offset + 1] = 0;
-  out[offset + 2] = -s * sx;
+  out[offset + 2] = -syaw * sx;
   out[offset + 3] = 0;
 
-  out[offset + 4] = 0;
-  out[offset + 5] = sy;
-  out[offset + 6] = 0;
+  out[offset + 4] = syaw * sp * sy;
+  out[offset + 5] = cp * sy;
+  out[offset + 6] = cy * sp * sy;
   out[offset + 7] = 0;
 
-  out[offset + 8] = s * sz;
-  out[offset + 9] = 0;
-  out[offset + 10] = c * sz;
+  out[offset + 8] = syaw * cp * sz;
+  out[offset + 9] = -sp * sz;
+  out[offset + 10] = cy * cp * sz;
   out[offset + 11] = 0;
 
   out[offset + 12] = x;
@@ -173,7 +175,7 @@ export class VfxParticles {
     // 3. Ring-buffered world-space tire skidmarks & snow ruts
     const skidMat = new StandardMaterial('vfxSkidMat', s);
     skidMat.diffuseColor = Color3.White();
-    skidMat.emissiveColor = new Color3(0.18, 0.22, 0.28);
+    skidMat.emissiveColor = new Color3(0.46, 0.52, 0.60);
     skidMat.hasVertexAlpha = true;
     skidMat.disableLighting = true;
     this._materials.push(skidMat);
@@ -228,7 +230,7 @@ export class VfxParticles {
     writeScaleTranslateMatrix(this._pMatrices, idx * 16, size, size, size, x, y, z);
   }
 
-  emitSkidSegment(x, y, z, yaw, length, r, g, b, a) {
+  emitSkidSegment(x, y, z, yaw, length, r, g, b, a, pitch = 0) {
     const idx = this._skidCursor;
     this._skidCursor = (this._skidCursor + 1) % this.maxSkidmarks;
     const i4 = idx * 4;
@@ -239,7 +241,7 @@ export class VfxParticles {
     this._skidBaseAlpha[idx] = a;
     this._skidAge[idx] = 0;
 
-    writeYawMatrix(this._skidMatrices, idx * 16, yaw, 1, 1, Math.max(0.75, length / 0.64), x, y + 0.025, z);
+    writeSegmentMatrix(this._skidMatrices, idx * 16, yaw, pitch, 0.92, 1, Math.max(0.75, length / 0.66), x, y + 0.025, z);
     this._skidDirty = true;
   }
 
@@ -261,10 +263,13 @@ export class VfxParticles {
     }
 
     const perTireCount = Math.min(5, 2 + Math.floor(tier * 0.65) + burstBonus);
-    for (let side = -1; side <= 1; side += 2) {
-      const wx = pos.x - fwd.x * 1.28 + right.x * (side * 0.84);
-      const wy = pos.y + 0.14;
-      const wz = pos.z - fwd.z * 1.28 + right.z * (side * 0.84);
+    for (let sideIdx = 0; sideIdx < 2; sideIdx++) {
+      const side = sideIdx === 0 ? -1 : 1;
+      const rw = vehicleState.wheels?.[2 + sideIdx];
+      const useContact = Boolean(rw?.grounded && rw?.contactPoint);
+      const wx = useContact ? rw.contactPoint.x : pos.x - fwd.x * 1.28 + right.x * (side * 0.84);
+      const wy = useContact ? rw.contactPoint.y + 0.07 : pos.y - 0.34;
+      const wz = useContact ? rw.contactPoint.z : pos.z - fwd.z * 1.28 + right.z * (side * 0.84);
 
       for (let k = 0; k < perTireCount; k++) {
         const isCore = k === 0;
@@ -351,18 +356,21 @@ export class VfxParticles {
     const right = vehicleState.right || { x: 1, y: 0, z: 0 };
 
     for (let i = 0; i < count; i++) {
-      const side = i % 2 === 0 ? -0.88 : 0.88;
-      const wx = pos.x - fwd.x * 1.2 + right.x * side;
-      const wy = pos.y + 0.18;
-      const wz = pos.z - fwd.z * 1.2 + right.z * side;
+      const sideIdx = i % 2;
+      const side = sideIdx === 0 ? -0.88 : 0.88;
+      const rw = vehicleState.wheels?.[2 + sideIdx];
+      const useContact = Boolean(rw?.grounded && rw?.contactPoint);
+      const wx = useContact ? rw.contactPoint.x : pos.x - fwd.x * 1.2 + right.x * side;
+      const wy = useContact ? rw.contactPoint.y + 0.09 : pos.y - 0.32;
+      const wz = useContact ? rw.contactPoint.z : pos.z - fwd.z * 1.2 + right.z * side;
       this.spawnParticle(
         wx, wy, wz,
         -fwd.x * 3.8 + right.x * side * 1.1 + (this._rand() - 0.5) * 2.2,
         1.8 + this._rand() * 2.1,
         -fwd.z * 3.8 + right.z * side * 1.1 + (this._rand() - 0.5) * 2.2,
-        0.84, 0.91, 0.98, 0.42 + this._rand() * 0.14,
-        0.28 + this._rand() * 0.24,
-        0.28 + this._rand() * 0.18,
+        0.88, 0.94, 1.0, 0.48 + this._rand() * 0.14,
+        0.24 + this._rand() * 0.20,
+        0.26 + this._rand() * 0.16,
         8.2
       );
     }
@@ -370,6 +378,14 @@ export class VfxParticles {
 
   emitExplosion(pos, colorTuple = null, count = 28) {
     if (!pos) return;
+    const rawCol = colorTuple?.color || colorTuple;
+    const parsed = Array.isArray(rawCol)
+      ? rawCol
+      : (rawCol && typeof rawCol === 'object' && 'r' in rawCol)
+        ? [rawCol.r, rawCol.g, rawCol.b]
+        : null;
+    const hasCustom = Boolean(parsed && Number.isFinite(parsed[0]) && Number.isFinite(parsed[1]) && Number.isFinite(parsed[2]));
+
     for (let i = 0; i < count; i++) {
       const theta = this._rand() * Math.PI * 2;
       const phi = (this._rand() - 0.25) * Math.PI * 0.75;
@@ -379,10 +395,10 @@ export class VfxParticles {
       const vz = Math.sin(theta) * Math.cos(phi) * spd;
 
       let r = 1.0, g = 0.52 + this._rand() * 0.38, b = 0.12;
-      if (colorTuple) {
-        r = colorTuple[0];
-        g = colorTuple[1];
-        b = colorTuple[2];
+      if (hasCustom) {
+        r = clamp(parsed[0], 0, 1);
+        g = clamp(parsed[1], 0, 1);
+        b = clamp(parsed[2], 0, 1);
       } else if (i % 3 === 0) {
         r = 1.0; g = 0.2; b = 0.14;
       }
@@ -391,8 +407,8 @@ export class VfxParticles {
         pos.x, pos.y + 0.6, pos.z,
         vx, vy, vz,
         r, g, b, 0.96,
-        1.1 + this._rand() * 1.0,
-        0.42 + this._rand() * 0.35,
+        0.95 + this._rand() * 0.85,
+        0.40 + this._rand() * 0.32,
         8.0
       );
     }
@@ -433,13 +449,10 @@ export class VfxParticles {
       this.emitSnowSpray(vehicleState, 2);
     }
 
-    // 4-wheel world-space tire skidmarks & snow ruts
-    const leaveMark = grounded && speed > 5 && (
-      vehicleState.driftActive ||
-      surf === SURFACE_IDS.SNOW_DUSTED ||
-      surf === SURFACE_IDS.DEEP_SNOW_OFFROAD ||
-      surf === SURFACE_IDS.BLACK_ICE
-    );
+    // 4-wheel world-space tire skidmarks & snow ruts grounded to wheel contactPoint
+    const isSnowSurface = surf === SURFACE_IDS.SNOW_DUSTED || surf === SURFACE_IDS.DEEP_SNOW_OFFROAD;
+    const isIceSlide = surf === SURFACE_IDS.BLACK_ICE && (vehicleState.driftActive || (vehicleState.spinOutTimer || 0) > 0);
+    const leaveMark = grounded && speed > 5 && (vehicleState.driftActive || isSnowSurface || isIceSlide);
 
     if (leaveMark) {
       let prevArr = this._vehicleWheelPrev.get(id);
@@ -453,21 +466,28 @@ export class VfxParticles {
       const fwd = vehicleState.forward || { x: 0, y: 0, z: 1 };
       const right = vehicleState.right || { x: 1, y: 0, z: 0 };
       const yaw = Math.atan2(fwd.x, fwd.z);
-      const isSnow = surf === SURFACE_IDS.SNOW_DUSTED || surf === SURFACE_IDS.DEEP_SNOW_OFFROAD;
-      const r = isSnow ? 0.62 : 0.12;
-      const g = isSnow ? 0.76 : 0.14;
-      const b = isSnow ? 0.90 : 0.18;
-      const a = vehicleState.driftActive ? 0.48 : 0.32;
+      const r = isSnowSurface ? 0.76 : 0.22;
+      const g = isSnowSurface ? 0.86 : 0.26;
+      const b = isSnowSurface ? 0.96 : 0.34;
+      const a = vehicleState.driftActive ? 0.34 : 0.20;
 
       for (let w = 0; w < 4; w++) {
+        const wheelState = vehicleState.wheels?.[w];
+        const base = w * 4;
+        if (wheelState && wheelState.grounded === false) {
+          prevArr[base + 3] = 0;
+          continue;
+        }
+        const cp = wheelState?.contactPoint;
+        const hasValidContact = cp && Number.isFinite(cp.x) && Number.isFinite(cp.y) && Number.isFinite(cp.z) &&
+          (cp.x !== 0 || cp.y !== 0 || cp.z !== 0);
         const isFront = w < 2;
         const side = w % 2 === 0 ? -0.84 : 0.84;
         const fOff = isFront ? 1.28 : -1.28;
-        const wx = pos.x + fwd.x * fOff + right.x * side;
-        const wy = pos.y;
-        const wz = pos.z + fwd.z * fOff + right.z * side;
+        const wx = hasValidContact ? cp.x : pos.x + fwd.x * fOff + right.x * side;
+        const wy = hasValidContact ? cp.y : pos.y - 0.45;
+        const wz = hasValidContact ? cp.z : pos.z + fwd.z * fOff + right.z * side;
 
-        const base = w * 4;
         if (prevArr[base + 3] === 0) {
           prevArr[base] = wx;
           prevArr[base + 1] = wy;
@@ -477,19 +497,23 @@ export class VfxParticles {
         }
 
         const dx = wx - prevArr[base];
+        const dy = wy - prevArr[base + 1];
         const dz = wz - prevArr[base + 2];
-        const distSq = dx * dx + dz * dz;
-        if (distSq >= 0.34 * 0.34) {
-          const dist = Math.sqrt(distSq);
-          if (dist < 4.0) {
+        const horizSq = dx * dx + dz * dz;
+        if (horizSq >= 0.34 * 0.34) {
+          const horiz = Math.sqrt(horizSq);
+          const dist3D = Math.sqrt(horizSq + dy * dy);
+          if (dist3D < 4.0 && Math.abs(dy) < 1.25) {
             const segYaw = Math.atan2(dx, dz);
+            const segPitch = Math.atan2(dy, horiz);
             this.emitSkidSegment(
               (wx + prevArr[base]) * 0.5,
               (wy + prevArr[base + 1]) * 0.5,
               (wz + prevArr[base + 2]) * 0.5,
               Number.isFinite(segYaw) ? segYaw : yaw,
-              dist,
-              r, g, b, a
+              dist3D,
+              r, g, b, a,
+              Number.isFinite(segPitch) ? segPitch : 0
             );
           }
           prevArr[base] = wx;
@@ -508,17 +532,18 @@ export class VfxParticles {
     }
   }
 
-  update(dt = 1 / 60, cameraPos = null, vehicles = []) {
+  update(dt = 1 / 60, cameraPos = null, vehicles = [], heightAt = null) {
     const safeDt = clamp(dt || 1 / 60, 0, 0.08);
     this._elapsed += safeDt;
 
-    // 1. Update falling snow wrapped around camera
+    // 1. Update falling snow wrapped around camera & kept cleanly above ground/snow terrain
     const cx = cameraPos ? cameraPos.x : 0;
     const cy = cameraPos ? cameraPos.y : 4;
     const cz = cameraPos ? cameraPos.z : 0;
     const windX = Math.sin(this._elapsed * 0.6) * 2.2;
     const windZ = Math.cos(this._elapsed * 0.45) * 1.4;
     const activeSnow = this._activeSnowCount ?? this.snowCount;
+    const hasHeight = typeof heightAt === 'function';
 
     for (let i = 0; i < activeSnow; i++) {
       const s4 = i * 4;
@@ -528,14 +553,34 @@ export class VfxParticles {
       let z = this._snowState[s4 + 2] + windZ * safeDt;
 
       x = wrapCoord(x, cx, SNOW_BOX_XZ);
-      y = wrapCoord(y, cy, SNOW_BOX_Y);
       z = wrapCoord(z, cz, SNOW_BOX_XZ);
+
+      // Push flakes out of a 1.9m XZ cylinder around camera lens so they never appear as blurry cubes near camera
+      const camDx = x - cx;
+      const camDz = z - cz;
+      const camDistXZ = Math.hypot(camDx, camDz);
+      if (camDistXZ < 1.9) {
+        const pushScale = camDistXZ > 0.05 ? 2.4 / camDistXZ : 1;
+        x = camDistXZ > 0.05 ? cx + camDx * pushScale : cx + 2.4 * Math.cos(i);
+        z = camDistXZ > 0.05 ? cz + camDz * pushScale : cz + 2.4 * Math.sin(i);
+      }
+
+      if (hasHeight) {
+        const gy = heightAt(x, z);
+        const minFlakeY = gy + 0.35;
+        const maxFlakeY = Math.max(cy + SNOW_BOX_Y * 0.5, gy + SNOW_BOX_Y * 0.85);
+        if (y < minFlakeY || y > maxFlakeY) {
+          y = minFlakeY + (((i * 0.6180339) + this._elapsed * 0.13) % 1) * (maxFlakeY - minFlakeY);
+        }
+      } else {
+        y = wrapCoord(y, cy, SNOW_BOX_Y);
+      }
 
       this._snowState[s4] = x;
       this._snowState[s4 + 1] = y;
       this._snowState[s4 + 2] = z;
 
-      const sc = 0.45 + (i % 5) * 0.11;
+      const sc = 0.42 + (i % 5) * 0.095;
       writeScaleTranslateMatrix(this._snowMatrices, i * 16, sc, sc, sc, x, y, z);
     }
 

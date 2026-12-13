@@ -93,10 +93,42 @@ export function querySurfaceHeight(pos, track = null, arena = null) {
     const refY = Number.isFinite(pos?.y) ? pos.y : null;
     return arena.getGroundHeightAt(pos.x, pos.z, refY);
   }
-  if (track && typeof track.projectPoint === 'function') {
-    const proj = track.projectPoint(pos);
-    if (proj && proj.isOnTrack && proj.pos) {
-      return proj.pos.y;
+  if (track) {
+    let bestProj = null;
+    let bestHorizDist = Infinity;
+
+    if (typeof track.projectPoint === 'function') {
+      const mp = track.projectPoint(pos);
+      if (mp && mp.pos) {
+        bestProj = mp;
+        bestHorizDist = Math.hypot(pos.x - mp.pos.x, pos.z - mp.pos.z);
+      }
+    }
+
+    if (typeof track.getAllBranches === 'function' && typeof track.projectToBranch === 'function') {
+      const branches = track.getAllBranches();
+      for (let i = 0; i < branches.length; i++) {
+        const bp = track.projectToBranch(branches[i].id, pos);
+        if (!bp || !bp.pos) continue;
+        const bDist = Math.hypot(pos.x - bp.pos.x, pos.z - bp.pos.z);
+        if (bDist <= (bp.halfWidth || 7) + 4.0 && bDist < bestHorizDist) {
+          bestProj = bp;
+          bestHorizDist = bDist;
+        }
+      }
+    }
+
+    if (bestProj && bestProj.pos) {
+      const hw = bestProj.halfWidth || 10;
+      if (bestHorizDist <= hw + 6.5) {
+        return bestProj.pos.y;
+      }
+    }
+    if (typeof track.heightAt === 'function') {
+      return track.heightAt(pos.x, pos.z);
+    }
+    if (bestProj && bestProj.pos) {
+      return bestProj.pos.y;
     }
   }
   return arena?.floorY ?? 0;
@@ -1047,7 +1079,8 @@ export class HazardManager {
         collector.presents = (collector.presents || 0) + 1;
         collector.score = (collector.score || 0) + 1;
       } else if (drop.kind === 'coin') {
-        collector.coins = (collector.coins || 0) + 1;
+        collector.coinsCollected = (collector.coinsCollected || 0) + 1;
+        collector.coins = clamp((collector.coins || 0) + 1, 0, 10);
       } else if (drop.kind === 'crown') {
         collector.hasCrown = true;
         events?.emit?.(EVENT_TYPES.CROWN_CHANGE, {

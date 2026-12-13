@@ -345,6 +345,75 @@ export class CollisionSystem {
     const attackerIsA = aSpeed >= bSpeed;
     const attackerId = attackerIsA ? idA : idB;
     const targetId = attackerIsA ? idB : idA;
+    const attackerVeh = attackerIsA ? vehA : vehB;
+    const victimVeh = attackerIsA ? vehB : vehA;
+    const victimState = attackerIsA ? bState : aState;
+
+    const point = evt.point
+      ? { x: evt.point.x, y: evt.point.y, z: evt.point.z }
+      : {
+          x: ((aState.position?.x ?? 0) + (bState.position?.x ?? 0)) * 0.5,
+          y: ((aState.position?.y ?? 0) + (bState.position?.y ?? 0)) * 0.5,
+          z: ((aState.position?.z ?? 0) + (bState.position?.z ?? 0)) * 0.5,
+        };
+
+    // Respect shields, trailing bumper items, and invulnerability frames on Heavy Rams
+    if (resolution.isHeavyRam) {
+      const victimInvuln =
+        (victimState.invulnTimer || 0) > 0 ||
+        (victimState.northStarTimer || 0) > 0 ||
+        (victimState.hyperShuntTimer || 0) > 0 ||
+        victimState.hyperShuntActive;
+      const victimShielded = (victimState.shieldTimer || 0) > 0 || Boolean(victimState.trailingItem);
+
+      if (victimShielded || victimInvuln) {
+        let absorbedBy = null;
+        if (victimShielded) {
+          if (victimState.trailingItem) {
+            absorbedBy = victimState.trailingItem;
+            victimState.trailingItem = null;
+            victimState.heldItem = null;
+          } else {
+            absorbedBy = 'ornament_shield';
+            victimState.shieldTimer = 0;
+          }
+          victimState.invulnTimer = Math.max(victimState.invulnTimer || 0, 0.65);
+          this.events?.emit?.(EVENT_TYPES.ITEM_BLOCKED, {
+            targetId,
+            attackerId,
+            absorbedBy,
+          });
+        }
+        // Gentle separation impulse; push attacker back slightly if absorbed
+        const atkScale = victimShielded ? 0.55 : 0.25;
+        const vicScale = 0.2;
+        vehA.applyImpulse?.({
+          x: resolution.impulseOnA.x * (attackerIsA ? atkScale : vicScale),
+          y: resolution.impulseOnA.y * 0.15,
+          z: resolution.impulseOnA.z * (attackerIsA ? atkScale : vicScale),
+        });
+        vehB.applyImpulse?.({
+          x: resolution.impulseOnB.x * (attackerIsA ? vicScale : atkScale),
+          y: resolution.impulseOnB.y * 0.15,
+          z: resolution.impulseOnB.z * (attackerIsA ? vicScale : atkScale),
+        });
+        this.events?.emit?.(EVENT_TYPES.VEHICLE_HIT, {
+          attackerId,
+          targetId,
+          victimId: targetId,
+          source: 'ram',
+          relSpeed: resolution.relSpeed,
+          impactSpeed: resolution.relSpeed,
+          isHeavyRam: false,
+          absorbed: true,
+          invulnerable: victimInvuln && !victimShielded,
+          absorbedBy,
+          point,
+          contactPos: { ...point },
+        });
+        return;
+      }
+    }
 
     // Apply extra radial knockback pulse with attacker momentum retention on Heavy Rams
     const scaleA = resolution.isHeavyRam ? (attackerIsA ? 0.38 : 0.68) : 0.25;
@@ -357,24 +426,16 @@ export class CollisionSystem {
     const retainX = atkSpd > 1e-4 ? (atkVel.x / atkSpd) * retentionMag : 0;
     const retainZ = atkSpd > 1e-4 ? (atkVel.z / atkSpd) * retentionMag : 0;
 
-    vehA.applyImpulse?.({
-      x: resolution.impulseOnA.x * scaleA + (attackerIsA ? retainX : 0),
-      y: resolution.impulseOnA.y * scaleA,
-      z: resolution.impulseOnA.z * scaleA + (attackerIsA ? retainZ : 0),
+    attackerVeh.applyImpulse?.({
+      x: (attackerIsA ? resolution.impulseOnA.x : resolution.impulseOnB.x) * (attackerIsA ? scaleA : scaleB) + retainX,
+      y: (attackerIsA ? resolution.impulseOnA.y : resolution.impulseOnB.y) * (attackerIsA ? scaleA : scaleB),
+      z: (attackerIsA ? resolution.impulseOnA.z : resolution.impulseOnB.z) * (attackerIsA ? scaleA : scaleB) + retainZ,
     });
-    vehB.applyImpulse?.({
-      x: resolution.impulseOnB.x * scaleB + (!attackerIsA ? retainX : 0),
-      y: resolution.impulseOnB.y * scaleB,
-      z: resolution.impulseOnB.z * scaleB + (!attackerIsA ? retainZ : 0),
+    victimVeh.applyImpulse?.({
+      x: (attackerIsA ? resolution.impulseOnB.x : resolution.impulseOnA.x) * (attackerIsA ? scaleB : scaleA),
+      y: (attackerIsA ? resolution.impulseOnB.y : resolution.impulseOnA.y) * (attackerIsA ? scaleB : scaleA),
+      z: (attackerIsA ? resolution.impulseOnB.z : resolution.impulseOnA.z) * (attackerIsA ? scaleB : scaleA),
     });
-
-    const point = evt.point
-      ? { x: evt.point.x, y: evt.point.y, z: evt.point.z }
-      : {
-          x: ((aState.position?.x ?? 0) + (bState.position?.x ?? 0)) * 0.5,
-          y: ((aState.position?.y ?? 0) + (bState.position?.y ?? 0)) * 0.5,
-          z: ((aState.position?.z ?? 0) + (bState.position?.z ?? 0)) * 0.5,
-        };
 
     const impactSpeed = resolution.relSpeed;
     const contactPos = { ...point };
@@ -419,6 +480,27 @@ export class CollisionSystem {
     if (Math.abs(normal.y) >= 0.55) return;
 
     const state = vehicle.getState ? vehicle.getState() : vehicle.state ?? vehicle;
+    vehicle._wallContactTimer = 0.18;
+    if (state) state.wallContactTimer = 0.18;
+
+    const body = vehicle.aggregate?.body ?? vehicle.body;
+    if (body?.getLinearVelocity && body?.setLinearVelocity) {
+      const lv = body.getLinearVelocity();
+      if (lv && lv.y > 0.45 && !state.isStunting) {
+        lv.y = 0.45;
+        body.setLinearVelocity(lv);
+      }
+    }
+    if (body?.getAngularVelocity && body?.setAngularVelocity) {
+      const av = body.getAngularVelocity();
+      if (av) {
+        av.x = 0;
+        av.y = clamp(av.y || 0, -3.6, 3.6);
+        av.z = 0;
+        body.setAngularVelocity(av);
+      }
+    }
+
     const vehicleId = String(state.id ?? vehicle.id ?? 'veh');
     if (this._scrapeCooldowns.has(vehicleId)) return;
 

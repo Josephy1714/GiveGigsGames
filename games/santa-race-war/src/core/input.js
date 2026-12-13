@@ -395,6 +395,11 @@ export class InputManager {
       this._prevPauseDown = pauseDown;
     }
 
+    // SR-01: Pressing Nitro automatically activates acceleration unless braking/reversing
+    if (nitro && brake <= 0.05) {
+      throttle = Math.max(throttle, 1);
+    }
+
     // Edge-triggered actions per player
     const itemPress = itemDown && !this._prevItemDown[idx];
     if (itemDown) {
@@ -420,6 +425,7 @@ export class InputManager {
     outInput.stunt = !!stunt;
     outInput.itemPress = !!itemPress;
     outInput.itemHold = !!itemHold;
+    outInput.itemDown = !!itemDown;
     outInput.rearView = !!rearView;
     outInput.cameraToggle = !!cameraToggle;
     outInput.reset = !!reset;

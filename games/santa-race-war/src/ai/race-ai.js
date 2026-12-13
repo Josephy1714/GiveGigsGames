@@ -19,6 +19,12 @@ export const RACE_AI_DIFFICULTIES = Object.freeze({
       behindThrottle: 0.90,
       aheadGap: 0.06,
       behindGap: 0.12,
+      baseSpeedCap: 0.92,
+      aheadSpeedCap: 0.85,
+      behindSpeedCap: 0.99,
+      aheadMeters: 75,
+      behindMeters: 95,
+      nitroSuppressMeters: 10,
       nitroThreshold: 0.35,
       draftBias: 0.0,
     }),
@@ -35,10 +41,16 @@ export const RACE_AI_DIFFICULTIES = Object.freeze({
     useNitro: true,
     useItems: true,
     rubberBand: Object.freeze({
-      aheadThrottle: 0.87,
-      behindThrottle: 1.0,
+      aheadThrottle: 0.86,
+      behindThrottle: 0.99,
       aheadGap: 0.08,
       behindGap: 0.09,
+      baseSpeedCap: 0.97,
+      aheadSpeedCap: 0.89,
+      behindSpeedCap: 1.04,
+      aheadMeters: 75,
+      behindMeters: 95,
+      nitroSuppressMeters: 16,
       nitroThreshold: 0.22,
       draftBias: 0.35,
     }),
@@ -55,10 +67,16 @@ export const RACE_AI_DIFFICULTIES = Object.freeze({
     useNitro: true,
     useItems: true,
     rubberBand: Object.freeze({
-      aheadThrottle: 0.94,
+      aheadThrottle: 0.93,
       behindThrottle: 1.0,
       aheadGap: 0.12,
       behindGap: 0.06,
+      baseSpeedCap: 1.01,
+      aheadSpeedCap: 0.93,
+      behindSpeedCap: 1.07,
+      aheadMeters: 85,
+      behindMeters: 100,
+      nitroSuppressMeters: 22,
       nitroThreshold: 0.14,
       draftBias: 0.85,
     }),
@@ -231,8 +249,9 @@ export class RaceAIController {
       };
     };
 
-    const rb = this._computeRubberBand(s, allVehicles);
+    const rb = this._computeRubberBand(s, allVehicles, totalLen);
     this.lastRubberBandThrottle = rb.throttleCap;
+    out.speedCapMult = rb.speedCapMult;
 
     const penaltyItems = [];
     for (let k = 0; k < obstacles.length; k++) {
@@ -374,6 +393,7 @@ export class RaceAIController {
       : (this.profile.rubberBand?.nitroThreshold ?? 0.22);
     if (
       this.profile.useNitro &&
+      !rb.suppressNitro &&
       (s.nitro ?? 0) > nitroMin &&
       out.brake === 0 &&
       maxCurvature < 0.022 &&
@@ -384,7 +404,7 @@ export class RaceAIController {
 
     // 8. Item usage
     if (this.profile.useItems && s.heldItem && this._itemCooldown <= 0 && context.itemsEnabled !== false) {
-      const shouldUse = this._shouldFireItem(s, pos, forward, otherVehicles);
+      const shouldUse = this._shouldFireItem(s, pos, forward, otherVehicles, rb);
       if (shouldUse) {
         out.itemPress = true;
         this._itemCooldown = 0.6;
@@ -398,45 +418,71 @@ export class RaceAIController {
     return this.step(dt, vehicle, context);
   }
 
-  _computeRubberBand(selfState, allVehicles = []) {
+  _computeRubberBand(selfState, allVehicles = [], trackLength = 2400) {
     const baseCap = this.profile.throttleCap;
     const rb = this.profile.rubberBand;
+    const baseSpeedCap = rb?.baseSpeedCap ?? 1.0;
     if (!rb || !Array.isArray(allVehicles) || allVehicles.length === 0 || selfState.isPlayer) {
-      return { throttleCap: baseCap, gap: 0, behindPlayer: false };
+      return {
+        throttleCap: baseCap,
+        speedCapMult: baseSpeedCap,
+        gap: 0,
+        gapMeters: 0,
+        behindPlayer: false,
+        suppressNitro: false,
+      };
     }
 
-    let playerState = null;
+    let bestPlayer = null;
     for (let i = 0; i < allVehicles.length; i++) {
       const vs = getVehState(allVehicles[i]);
       if (vs && vs.isPlayer && !vs.eliminated) {
-        playerState = vs;
-        break;
+        if (!bestPlayer || (vs.totalProgress || 0) > (bestPlayer.totalProgress || 0)) {
+          bestPlayer = vs;
+        }
       }
     }
-    if (!playerState || playerState.id === selfState.id) {
-      return { throttleCap: baseCap, gap: 0, behindPlayer: false };
+    if (!bestPlayer || bestPlayer.id === selfState.id) {
+      return {
+        throttleCap: baseCap,
+        speedCapMult: baseSpeedCap,
+        gap: 0,
+        gapMeters: 0,
+        behindPlayer: false,
+        suppressNitro: false,
+      };
     }
 
-    const gap = (selfState.totalProgress || 0) - (playerState.totalProgress || 0);
+    const gap = (selfState.totalProgress || 0) - (bestPlayer.totalProgress || 0);
+    const gapMeters = gap * Math.max(400, trackLength || 2400);
     let throttleCap = baseCap;
-    if (gap > 0.015) {
-      const aheadT = clamp((gap - 0.015) / Math.max(0.02, rb.aheadGap), 0, 1);
+    let speedCapMult = baseSpeedCap;
+    if (gapMeters > 12) {
+      const aheadT = clamp((gapMeters - 12) / Math.max(20, rb.aheadMeters ?? 75), 0, 1);
       throttleCap = lerp(baseCap, rb.aheadThrottle, aheadT);
-    } else if (gap < -0.015) {
-      const behindT = clamp((-gap - 0.015) / Math.max(0.02, rb.behindGap), 0, 1);
+      speedCapMult = lerp(baseSpeedCap, rb.aheadSpeedCap ?? baseSpeedCap, aheadT);
+    } else if (gapMeters < -15) {
+      const behindT = clamp((-gapMeters - 15) / Math.max(20, rb.behindMeters ?? 95), 0, 1);
       throttleCap = lerp(baseCap, rb.behindThrottle, behindT);
+      speedCapMult = lerp(baseSpeedCap, rb.behindSpeedCap ?? baseSpeedCap, behindT);
     }
 
     return {
       throttleCap,
+      speedCapMult,
       gap,
-      behindPlayer: gap < -0.015,
+      gapMeters,
+      behindPlayer: gapMeters < -15,
+      suppressNitro: gapMeters > (rb.nitroSuppressMeters ?? 16),
     };
   }
 
-  _shouldFireItem(selfState, pos, forward, otherVehicles) {
+  _shouldFireItem(selfState, pos, forward, otherVehicles, rb = null) {
     const item = selfState.heldItem;
     if (!item) return false;
+    if (rb?.suppressNitro && (item === ITEM_IDS.ZIPPER_ROCKET || item === ITEM_IDS.NORTH_STAR_RUSH || item === ITEM_IDS.HYPER_SHUNT)) {
+      return false;
+    }
     if (SELF_BUFF_ITEMS.has(item)) return true;
 
     let rivalAhead = false;

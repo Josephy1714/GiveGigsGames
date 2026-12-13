@@ -489,6 +489,10 @@ export class VehicleController {
     this.state.factionId = this.driverStats.faction ?? null;
     this.state.roleId = this.driverStats.role ?? null;
     this.state.coins = options.coins ?? 0;
+    this.state.coinsCollected = options.coins ?? 0;
+    this.state.throttle = 0;
+    this.state.brake = 0;
+    this.state.reversing = false;
     this.state.nitro = options.nitro ?? 1.0;
     this.state.mass = this.mass;
     this.state.armorRating = this.armorRating;
@@ -528,6 +532,7 @@ export class VehicleController {
     };
     this._driftSlipBlend = 0;
     this._invertedTimer = 0;
+    this._wallContactTimer = 0;
     this._smoothedTopSpeed = this.baseTopSpeed;
     this._prevCompressions = [0, 0, 0, 0];
     this._rayResults = [
@@ -575,10 +580,15 @@ export class VehicleController {
       const body = this.aggregate.body;
       body.setMotionType(PhysicsMotionType.DYNAMIC);
       const computed = body.computeMassProperties?.();
+      const baseI = computed?.inertia;
       body.setMassProperties({
         mass: this.mass,
-        centerOfMass: new Vector3(0, -0.32, 0),
-        inertia: computed?.inertia ?? new Vector3(this.mass * 1.15, this.mass * 1.45, this.mass * 0.75),
+        centerOfMass: new Vector3(0, -0.06, 0),
+        inertia: new Vector3(
+          Math.max(baseI?.x ?? 0, this.mass * 2.4),
+          Math.max(baseI?.y ?? 0, this.mass * 1.45),
+          Math.max(baseI?.z ?? 0, this.mass * 2.8)
+        ),
       });
       body.setLinearDamping(0.04);
       body.setAngularDamping(1.9);
@@ -636,6 +646,12 @@ export class VehicleController {
     const isSpinningOut = (this.state.spinOutTimer || 0) > 0;
     this.state.spinOutTimer = Math.max(0, (this.state.spinOutTimer || 0) - stepDt);
     this.state.spinOutGraceTimer = Math.max(0, (this.state.spinOutGraceTimer || 0) - stepDt);
+    this._wallContactTimer = Math.max(0, (this._wallContactTimer || 0) - stepDt);
+    this.state.wallContactTimer = this._wallContactTimer;
+    this.state.coins = clamp(Math.floor(this.state.coins || 0), 0, 10);
+    if ((this.state.coinsCollected || 0) < this.state.coins) {
+      this.state.coinsCollected = this.state.coins;
+    }
     const activeInput = isSpinningOut
       ? { throttle: 0, brake: 0, steer: 0, drift: false, boost: false, nitro: false, stunt: false }
       : input;
@@ -679,7 +695,10 @@ export class VehicleController {
         }
       }
 
-      const validHit = rayRes.hasHit && rayRes.body !== body;
+      const hn = rayRes.hitNormalWorld;
+      const hnLenSq = hn ? hn.x * hn.x + hn.y * hn.y + hn.z * hn.z : 0;
+      const slopeOk = hnLenSq < 0.01 || (hn.y / Math.sqrt(hnLenSq)) >= 0.58;
+      const validHit = rayRes.hasHit && rayRes.body !== body && slopeOk;
       const sus = computeSuspensionForce({
         hit: validHit,
         hitDistance: rayRes.hitDistance,
@@ -872,19 +891,37 @@ export class VehicleController {
     this.state.slipstreamCharge = slip.charge;
     this.state.slipstreamActive = slip.active;
 
-    const wantsNitro = !isSpinningOut && Boolean(activeInput.nitro || activeInput.boost) && this.state.nitro > 0.02;
+    const throttleRaw = clamp(activeInput.throttle ?? 0, -1, 1);
+    const brakeIn = clamp(activeInput.brake ?? 0, 0, 1);
+    const empBlocked = (this.state.empTimer ?? 0) > 0 && !(this.state.northStarTimer > 0);
+    const rawNitroHeld = !isSpinningOut && !this.state.eliminated && !empBlocked && Boolean(activeInput.nitro || activeInput.boost);
+    const canBurnNitro = rawNitroHeld && brakeIn <= 0.05;
+    // Ignition hysteresis prevents empty-tank flicker when drifting/slipstreaming refills trickle
+    const minNitroThreshold = this.state.nitroActive ? 0.004 : 0.06;
+    const wantsNitro = canBurnNitro && this.state.nitro >= minNitroThreshold;
     this.state.nitroActive = wantsNitro;
     if (wantsNitro) {
-      const nitroDurationScale = Math.max(0.5, (this.nitroCapacity / 100) * (this.driverStats.nitroDurationMult ?? 1.0));
-      this.state.nitro = clamp(this.state.nitro - (stepDt * 0.36) / nitroDurationScale, 0, 1);
-    } else if (driftNext.isDrifting || slip.inCone || slip.active) {
-      // Smooth Nitro tank regeneration trickle (+2.5%/s while drifting or drafting)
+      if (grounded) {
+        const nitroDurationScale = Math.max(0.5, (this.nitroCapacity / 100) * (this.driverStats.nitroDurationMult ?? 1.0));
+        this.state.nitro = clamp(this.state.nitro - (stepDt * 0.36) / nitroDurationScale, 0, 1);
+      }
+    } else if (!rawNitroHeld && (driftNext.isDrifting || slip.inCone || slip.active)) {
+      // Smooth Nitro tank regeneration trickle (+2.5%/s while drifting or drafting when Nitro is released)
       this.state.nitro = clamp(this.state.nitro + stepDt * 0.025, 0, 1);
     }
 
     // 6. Gearbox, Engine Drive, Aero Drag & Downforce
-    const throttleIn = clamp(activeInput.throttle ?? 0, -1, 1);
-    const brakeIn = clamp(activeInput.brake ?? 0, 0, 1);
+    // Nitro and active speed-boost items automatically drive forward unless braking/reversing
+    const boostAutoThrottle =
+      !isSpinningOut &&
+      !this.state.eliminated &&
+      brakeIn <= 0.05 &&
+      (wantsNitro ||
+        this.state.boostTimer > 0 ||
+        this.state.hyperShuntActive ||
+        (this.state.northStarTimer ?? 0) > 0 ||
+        (this.state.rocketTimer ?? 0) > 0);
+    const throttleIn = boostAutoThrottle ? Math.max(throttleRaw, 1) : throttleRaw;
     const netThrottle = brakeIn > 0.05 ? -brakeIn : throttleIn;
 
     const coinMult = computeCoinSpeedMultiplier(this.state.coins);
@@ -892,9 +929,13 @@ export class VehicleController {
     const activeBoostMult = Math.max(this.state.boostMult, nitroMult);
     const hazardScale =
       this.state.frozenTimer > 0 ? 0.55 : this.state.empTimer > 0 ? 0.72 : 1.0;
+    const speedCapMult = activeInput.speedCapMult !== undefined
+      ? clamp(activeInput.speedCapMult, 0.68, 1.15)
+      : 1.0;
 
     const effectiveTopSpeed =
       this.baseTopSpeed *
+      speedCapMult *
       coinMult *
       slip.topSpeedMult *
       activeBoostMult *
@@ -1023,7 +1064,8 @@ export class VehicleController {
       const normalLoad = Math.max(this.mass * 14, totalSusForce);
       const driftGripScale = lerp(1.0, 0.66, this._driftSlipBlend);
       const spinGripScale = isSpinningOut ? 0.32 : 1.0;
-      const effectiveGrip = avgSurf.grip * this.gripMult * driftGripScale * spinGripScale;
+      const freezeGripScale = this.state.frozenTimer > 0 ? 0.32 : 1.0;
+      const effectiveGrip = avgSurf.grip * this.gripMult * driftGripScale * spinGripScale * freezeGripScale;
 
       const slipAngle = Math.atan2(lateralSpeed, Math.max(3.0, Math.abs(forwardSpeed)));
       const latForceMag = -computePacejkaLateralForce(slipAngle, normalLoad, effectiveGrip);
@@ -1039,14 +1081,29 @@ export class VehicleController {
       const speedTurnFactor = clamp(Math.abs(forwardSpeed) / 4.2, 0, 1);
       const lowSpeedGain = lerp(1.38, 1.0, clamp(Math.abs(forwardSpeed) / 18, 0, 1));
       const revSign = forwardSpeed < -1.0 ? -1 : 1;
+      const freezeSteerScale = this.state.frozenTimer > 0 ? 0.30 : 1.0;
 
       const normalYawRate =
-        (steerAngle / (32 * DEG2RAD)) * 2.45 * lowSpeedGain * revSign * speedTurnFactor;
+        (steerAngle / (32 * DEG2RAD)) * 2.45 * lowSpeedGain * revSign * speedTurnFactor * freezeSteerScale;
       const baseDriftYaw = driftNext.driftDir * 1.48;
       const modYaw = steerInput * 0.74;
-      const driftYawRate = (baseDriftYaw + modYaw) * speedTurnFactor;
+      const driftYawRate = (baseDriftYaw + modYaw) * speedTurnFactor * freezeSteerScale;
 
       let targetYawRate = lerp(normalYawRate, driftYawRate, this._driftSlipBlend);
+
+      // Hyper Shunt autopilot smooth yaw alignment along track tangent
+      if (this.state.hyperShuntActive && this.state.hyperShuntDir && !isSpinningOut) {
+        const hd = this.state.hyperShuntDir;
+        const hLen = Math.hypot(hd.x || 0, hd.z || 0);
+        if (hLen > 1e-4) {
+          const hx = hd.x / hLen;
+          const hz = hd.z / hLen;
+          const crossY = this._vForward.z * hx - this._vForward.x * hz;
+          const dotXZ = this._vForward.x * hx + this._vForward.z * hz;
+          const yawErr = Math.atan2(crossY, dotXZ);
+          targetYawRate = clamp(yawErr * 5.2, -3.4, 3.4) + steerInput * 0.45;
+        }
+      }
 
       // Countersteer assist when sliding outside drift (e.g. black ice or snap oversteer)
       let yawGain = 9.5 * lowSpeedGain;
@@ -1065,11 +1122,11 @@ export class VehicleController {
 
       const currentYawRate = Vector3.Dot(this._vAngVel, this._vUp);
       const yawCorrection = clamp((targetYawRate - currentYawRate) * yawGain, -22, 22);
-      const rollDamp = -Vector3.Dot(this._vAngVel, this._vForward) * 4.2;
-      const pitchDamp = -Vector3.Dot(this._vAngVel, this._vRight) * 3.5;
+      const rollDamp = -Vector3.Dot(this._vAngVel, this._vForward) * 8.5;
+      const pitchDamp = -Vector3.Dot(this._vAngVel, this._vRight) * 6.5;
 
       // Uprightness spring: cross(chassisUp, worldUp) = (-up.z, 0, +up.x)
-      const antiFlip = this._vUp.y < 0.7 ? 9.5 : 2.6;
+      const antiFlip = this._vUp.y < 0.85 ? 20.0 : 5.5;
 
       this._vAngVel.set(
         this._vAngVel.x + this._vUp.x * yawCorrection * stepDt * 60 * 0.17 + this._vForward.x * rollDamp * stepDt + this._vRight.x * pitchDamp * stepDt - this._vUp.z * antiFlip * stepDt,
@@ -1084,9 +1141,9 @@ export class VehicleController {
       const pitchRate = Vector3.Dot(this._vAngVel, this._vRight);
       const rollRate = Vector3.Dot(this._vAngVel, this._vForward);
 
-      const pitchLevel = pitchError * 3.4 - pitchRate * 3.2;
-      const rollLevel = this._vRight.y * 4.6 - rollRate * 3.6;
-      const antiFlipAir = this._vUp.y < 0.45 ? 7.2 : 2.8;
+      const pitchLevel = pitchError * 5.2 - pitchRate * 5.5;
+      const rollLevel = this._vRight.y * 9.0 - rollRate * 7.5;
+      const antiFlipAir = this._vUp.y < 0.82 ? 18.0 : 5.0;
 
       this._vAngVel.set(
         this._vAngVel.x + this._vRight.x * pitchLevel * stepDt + this._vForward.x * rollLevel * stepDt - this._vUp.z * antiFlipAir * stepDt,
@@ -1094,6 +1151,34 @@ export class VehicleController {
         this._vAngVel.z + this._vRight.z * pitchLevel * stepDt + this._vForward.z * rollLevel * stepDt + this._vUp.x * antiFlipAir * stepDt
       );
       body.setAngularVelocity(this._vAngVel);
+    }
+
+    // Clamp excessive non-stunt chassis tilt on barrier/curb slams so vehicles deflect along rails (BUG-09)
+    if (body && !this.state.isStunting && (this._vUp.y < 0.85 || this._wallContactTimer > 0)) {
+      if (this._vUp.y < 0.85) {
+        const horizLen = Math.hypot(this._vForward.x, this._vForward.z);
+        const fx = horizLen > 0.15 ? this._vForward.x : this._vRight.z;
+        const fz = horizLen > 0.15 ? this._vForward.z : -this._vRight.x;
+        const safeYaw = Math.atan2(fx, fz);
+        const safePitch = clamp(-Math.asin(clamp(this._vForward.y, -0.45, 0.45)), -0.38, 0.38);
+        const safeQuat = Quaternion.FromEulerAngles(safePitch, safeYaw, 0);
+        Quaternion.SlerpToRef(this._qRot, safeQuat, 0.65, safeQuat);
+        const yawVelY = clamp(this._vAngVel.y, -4.2, 4.2);
+        const maxUpVel = this._wallContactTimer > 0 ? 0.45 : (grounded ? 1.5 : this._vVel.y);
+        this._vVel.y = Math.min(this._vVel.y, maxUpVel);
+        this._vAngVel.set(0, yawVelY, 0);
+        if (this.aggregate) {
+          teleportBody(plugin, this.aggregate, this._vPos, safeQuat, this._vVel, this._vAngVel);
+        }
+        if (this.node) {
+          if (this.node.rotationQuaternion?.copyFrom) this.node.rotationQuaternion.copyFrom(safeQuat);
+          else this.node.rotationQuaternion = safeQuat;
+        }
+        this._syncOrientationState();
+      } else if (this._wallContactTimer > 0 && this._vVel.y > 0.45) {
+        this._vVel.y = 0.45;
+        body.setLinearVelocity?.(this._vVel);
+      }
     }
 
     // 8. Update Telemetry Snapshot
@@ -1115,7 +1200,13 @@ export class VehicleController {
 
     this.state.speedMps = speedMps;
     this.state.forwardSpeedMps = forwardSpeed;
-    this.state.speedKmh = speedMps * 3.6;
+    // Clamp sub-0.6 km/h Havok resting micro-jitter to clean 0 KM/H while idle (BUG-07)
+    const rawKmh = speedMps * 3.6;
+    const isIdlingAtRest = Math.abs(netThrottle) < 0.02 && rawKmh < 0.65 && grounded;
+    this.state.speedKmh = isIdlingAtRest ? 0 : rawKmh;
+    this.state.throttle = clamp(netThrottle, 0, 1);
+    this.state.brake = clamp(Math.max(brakeIn, netThrottle < 0 ? -netThrottle : 0), 0, 1);
+    this.state.reversing = forwardSpeed < -0.35 || gearbox.gear === 0 || gearbox.gear === 'R';
     this.state.gear = gearbox.gear;
     this.state.rpmNorm = gearbox.rpmNorm;
     this.state.grounded = grounded;
@@ -1182,6 +1273,46 @@ export class VehicleController {
   }
 
   /**
+   * Post-Havok barrier/tilt stabilization across all modes so steep wall impulses
+   * cannot tip or launch the vehicle over perimeter rails (BUG-09).
+   */
+  postPhysicsStabilize() {
+    const body = this.aggregate?.body;
+    if (!body || !this.node || this.state?.eliminated || this.state?.isStunting) return;
+    this._syncOrientationState();
+    if (body.getLinearVelocityToRef) body.getLinearVelocityToRef(this._vVel);
+    if (body.getAngularVelocityToRef) body.getAngularVelocityToRef(this._vAngVel);
+
+    const needsTiltClamp = this._vUp.y < 0.85;
+    const needsWallVelClamp = (this._wallContactTimer || 0) > 0 && this._vVel.y > 0.45;
+    if (!needsTiltClamp && !needsWallVelClamp) return;
+
+    const plugin = this.scene?.getPhysicsEngine?.()?.getPhysicsPlugin?.();
+    if (needsWallVelClamp) {
+      this._vVel.y = 0.45;
+    }
+
+    let nextQuat = this._qRot;
+    if (needsTiltClamp) {
+      const horizLen = Math.hypot(this._vForward.x, this._vForward.z);
+      const fx = horizLen > 0.15 ? this._vForward.x : this._vRight.z;
+      const fz = horizLen > 0.15 ? this._vForward.z : -this._vRight.x;
+      const safeYaw = Math.atan2(fx, fz);
+      const safePitch = clamp(-Math.asin(clamp(this._vForward.y, -0.45, 0.45)), -0.38, 0.38);
+      nextQuat = Quaternion.FromEulerAngles(safePitch, safeYaw, 0);
+      Quaternion.SlerpToRef(this._qRot, nextQuat, 0.72, nextQuat);
+      this._vAngVel.set(0, clamp(this._vAngVel.y, -4.0, 4.0), 0);
+      if (this.node.rotationQuaternion?.copyFrom) this.node.rotationQuaternion.copyFrom(nextQuat);
+      else this.node.rotationQuaternion = nextQuat;
+    }
+
+    if (this.aggregate) {
+      teleportBody(plugin, this.aggregate, this._vPos, nextQuat, this._vVel, this._vAngVel);
+    }
+    this._syncOrientationState();
+  }
+
+  /**
    * Teleport vehicle safely via Havok HP_Body_SetQTransform and clear transient timers.
    */
   teleport(pos, quat, linVel = { x: 0, y: 0, z: 0 }, angVel = { x: 0, y: 0, z: 0 }) {
@@ -1224,6 +1355,7 @@ export class VehicleController {
     this._prevCompressions.fill(0);
     this._driftSlipBlend = 0;
     this._invertedTimer = 0;
+    this._wallContactTimer = 0;
     this._smoothedTopSpeed = this.baseTopSpeed;
     this._driftState = {
       isDrifting: false,
@@ -1238,6 +1370,9 @@ export class VehicleController {
     this.state.driftDir = 0;
     this.state.driftTime = 0;
     this.state.driftTier = DRIFT_TIERS.NONE;
+    this.state.nitroActive = false;
+    this.state.hyperShuntActive = false;
+    this.state.hyperShuntDir = null;
     this.state.spinOutTimer = 0;
     this.state.spinOutGraceTimer = 0;
   }
@@ -1273,11 +1408,17 @@ export class VehicleController {
   }
 
   setCoins(count) {
-    this.state.coins = Math.max(0, Math.floor(count || 0));
+    const val = Math.max(0, Math.floor(Number(count) || 0));
+    this.state.coins = Math.min(10, val);
+    return this.state.coins;
   }
 
   addCoins(delta) {
-    this.setCoins((this.state.coins || 0) + (delta || 0));
+    const d = Math.floor(Number(delta) || 0);
+    if (d > 0) {
+      this.state.coinsCollected = (this.state.coinsCollected || 0) + d;
+    }
+    return this.setCoins((this.state.coins || 0) + d);
   }
 
   dispose() {

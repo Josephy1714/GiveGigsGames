@@ -251,10 +251,10 @@ export class InteractablesManager {
     this._mats.boost.emissiveColor = new Color3(0.35, 1.25, 1.45);
     this._mats.boost.disableLighting = true;
 
-    this._mats.ramp.albedoColor = new Color3(0.18, 0.76, 0.95);
-    this._mats.ramp.emissiveColor = new Color3(0.06, 0.24, 0.35);
-    this._mats.ramp.metallic = 0.25;
-    this._mats.ramp.roughness = 0.25;
+    this._mats.ramp.albedoColor = new Color3(0.16, 0.2, 0.28);
+    this._mats.ramp.emissiveColor = new Color3(0.03, 0.06, 0.1);
+    this._mats.ramp.metallic = 0.45;
+    this._mats.ramp.roughness = 0.28;
 
     this._mats.itemOuter.diffuseColor = new Color3(0.45, 0.88, 1.0);
     this._mats.itemOuter.emissiveColor = new Color3(0.25, 0.7, 1.0);
@@ -335,26 +335,46 @@ export class InteractablesManager {
       }
     }
 
-    // 2. Boost Pads (chevrons)
-    const boostSpots = [
-      { t: 0.08, lat: 2.5 },
-      { t: 0.26, lat: -2.8 },
-      { t: 0.48, lat: 0 },
-      { t: 0.66, lat: 3.0 },
-      { t: 0.91, lat: -2.0 },
-    ];
-    for (const b of boostSpots) {
-      const s = getSampleAtNormalizedT(samples, b.t);
-      if (!s) continue;
-      this.spawnBoostPad(
-        s.pos.x + s.binormal.x * b.lat,
-        s.pos.y + 0.07,
-        s.pos.z + s.binormal.z * b.lat,
-        yawFromTangent(s.tangent)
-      );
+    // 2. Boost Pads (animated chevrons aligned directly to 3D track surface & track.boostPads when present)
+    if (Array.isArray(track?.boostPads) && track.boostPads.length > 0) {
+      for (const b of track.boostPads) {
+        const s = typeof track.sampleAtT === 'function'
+          ? track.sampleAtT(b.t)
+          : getSampleAtNormalizedT(samples, b.t);
+        if (!s) continue;
+        const lat = b.lateralOffset || 0;
+        const n = s.normal || { x: 0, y: 1, z: 0 };
+        this.spawnBoostPad(
+          s.pos.x + s.binormal.x * lat + n.x * 0.06,
+          s.pos.y + (s.binormal?.y || 0) * lat + n.y * 0.06,
+          s.pos.z + s.binormal.z * lat + n.z * 0.06,
+          yawFromTangent(s.tangent),
+          { width: b.width, length: b.length, power: b.power, sample: s }
+        );
+      }
+    } else {
+      const boostSpots = [
+        { t: 0.08, lat: 2.5 },
+        { t: 0.26, lat: -2.8 },
+        { t: 0.48, lat: 0 },
+        { t: 0.66, lat: 3.0 },
+        { t: 0.91, lat: -2.0 },
+      ];
+      for (const b of boostSpots) {
+        const s = getSampleAtNormalizedT(samples, b.t);
+        if (!s) continue;
+        const n = s.normal || { x: 0, y: 1, z: 0 };
+        this.spawnBoostPad(
+          s.pos.x + s.binormal.x * b.lat + n.x * 0.06,
+          s.pos.y + (s.binormal?.y || 0) * b.lat + n.y * 0.06,
+          s.pos.z + s.binormal.z * b.lat + n.z * 0.06,
+          yawFromTangent(s.tangent),
+          { sample: s }
+        );
+      }
     }
 
-    // 3. Stunt Ramps
+    // 3. Stunt Ramps (surface-aligned so downhill viaduct ramps still incline +16 deg upward cleanly)
     const rampSpots = [
       { t: 0.22, lat: 0 },
       { t: 0.56, lat: -3.2 },
@@ -365,9 +385,10 @@ export class InteractablesManager {
       if (!s) continue;
       this.spawnStuntRamp(
         s.pos.x + s.binormal.x * r.lat,
-        s.pos.y,
+        s.pos.y + (s.binormal?.y || 0) * r.lat,
         s.pos.z + s.binormal.z * r.lat,
-        yawFromTangent(s.tangent)
+        yawFromTangent(s.tangent),
+        { sample: s }
       );
     }
 
@@ -387,19 +408,32 @@ export class InteractablesManager {
       }
     }
 
-    // 5. Destructible Snowmen & Gift Stacks along shoulders & shortcuts
-    const propSpots = [0.11, 0.19, 0.34, 0.44, 0.59, 0.79, 0.94];
+    // 5. Destructible Snowmen & Gift Stacks kept safely inside drivable bounds & off viaduct rails (BUG-10 & BUG-17)
+    const propSpots = [0.11, 0.20, 0.28, 0.34, 0.60, 0.79, 0.93];
     for (let i = 0; i < propSpots.length; i++) {
-      const s = getSampleAtNormalizedT(samples, propSpots[i]);
+      let t = propSpots[i];
+      let s = getSampleAtNormalizedT(samples, t);
+      if (s && (s.pos.y > 14.5 || s.zone === 'glacier-viaduct')) {
+        t = (t + 0.16) % 1;
+        s = getSampleAtNormalizedT(samples, t);
+      }
       if (!s) continue;
       const side = i % 2 === 0 ? 1 : -1;
-      const lat = side * ((s.width || 16) * 0.44);
-      const px = s.pos.x + s.binormal.x * lat;
-      const py = s.pos.y;
-      const pz = s.pos.z + s.binormal.z * lat;
+      const hw = (s.width || 16) * 0.5;
       if (i % 2 === 0) {
+        // Place snowmen on flat shoulders inside the barrier clearance without curb clipping
+        const lat = Math.abs(s.binormal?.y || 0) < 0.07
+          ? side * Math.max(4.5, hw - 1.35)
+          : side * Math.max(3.5, hw * 0.42);
+        const px = s.pos.x + s.binormal.x * lat;
+        const py = s.pos.y + (s.binormal?.y || 0) * lat;
+        const pz = s.pos.z + s.binormal.z * lat;
         this.spawnSnowman(px, py, pz);
       } else {
+        const lat = side * Math.min(hw - 3.0, (s.width || 16) * 0.32);
+        const px = s.pos.x + s.binormal.x * lat;
+        const py = s.pos.y + (s.binormal?.y || 0) * lat;
+        const pz = s.pos.z + s.binormal.z * lat;
         this.spawnGiftStack(px, py, pz);
       }
     }
@@ -431,18 +465,7 @@ export class InteractablesManager {
     }
 
     // 2. Boost Pads
-    if (Array.isArray(arena.boostPads) && arena.boostPads.length > 0) {
-      for (let i = 0; i < arena.boostPads.length; i++) {
-        const bp = arena.boostPads[i];
-        this.spawnBoostPad(bp.x, bp.y, bp.z, bp.yaw || 0);
-      }
-    } else {
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-        const r = radius * 0.65;
-        this.spawnBoostPad(Math.cos(a) * r, floorY + 0.07, Math.sin(a) * r, a + Math.PI / 2);
-      }
-    }
+    this.addArenaBoostPads(arena);
 
     // 3. Stunt Ramps
     if (Array.isArray(arena.ramps) && arena.ramps.length > 0) {
@@ -677,11 +700,30 @@ export class InteractablesManager {
     return entry;
   }
 
-  spawnBoostPad(x, y, z, yaw = 0) {
+  _orientNodeToSample(node, sample, yaw = 0) {
+    if (!node) return;
+    if (sample?.binormal && sample?.normal && sample?.tangent && typeof Quaternion.RotationQuaternionFromAxis === 'function') {
+      const xAxis = new Vector3(sample.binormal.x, sample.binormal.y, sample.binormal.z).normalize();
+      const yAxis = new Vector3(sample.normal.x, sample.normal.y, sample.normal.z).normalize();
+      const zAxis = new Vector3(sample.tangent.x, sample.tangent.y, sample.tangent.z).normalize();
+      node.rotationQuaternion = Quaternion.RotationQuaternionFromAxis(xAxis, yAxis, zAxis);
+    } else {
+      node.rotation.y = yaw;
+    }
+  }
+
+  spawnBoostPad(x, y, z, yaw = 0, opts = {}) {
+    const padW = opts.width || 3.8;
+    const padL = opts.length || 5.8;
+    const tangent = opts.sample?.tangent;
+    const tLenXZ = tangent ? Math.hypot(tangent.x, tangent.z) || 1 : 1;
     const entry = {
       x, y, z, yaw,
-      dirX: Math.sin(yaw),
-      dirZ: Math.cos(yaw),
+      width: padW,
+      length: padL,
+      power: opts.power || 1.32,
+      dirX: tangent ? tangent.x / tLenXZ : Math.sin(yaw),
+      dirZ: tangent ? tangent.z / tLenXZ : Math.cos(yaw),
       node: null,
       chevrons: [],
     };
@@ -690,26 +732,38 @@ export class InteractablesManager {
       const node = new TransformNode(`boostPad_${this.boostPads.length}`, this.scene);
       node.parent = this.root;
       node.position.set(x, y, z);
-      node.rotation.y = yaw;
+      this._orientNodeToSample(node, opts.sample, yaw);
 
       const base = this._trackMesh(MeshBuilder.CreateBox(`boostBase_${this.boostPads.length}`, {
-        width: 3.4,
-        height: 0.05,
-        depth: 5.2,
+        width: padW,
+        height: 0.08,
+        depth: padL,
       }, this.scene));
       base.parent = node;
       base.material = this._mats.trainDark;
 
+      for (const side of [-1, 1]) {
+        const trim = this._trackMesh(MeshBuilder.CreateBox(`boostRail_${this.boostPads.length}_${side}`, {
+          width: 0.16,
+          height: 0.1,
+          depth: padL,
+        }, this.scene));
+        trim.parent = node;
+        trim.position.set(side * (padW * 0.5 - 0.08), 0.02, 0);
+        trim.material = this._mats.boost;
+      }
+
+      const chevHalf = Math.min(padW * 0.38, 1.55);
       for (let i = 0; i < 3; i++) {
-        const cz = -1.5 + i * 1.5;
+        const cz = (-0.28 + i * 0.28) * padL;
         for (const side of [-1, 1]) {
           const bar = this._trackMesh(MeshBuilder.CreateBox(`chevron_${this.boostPads.length}_${i}_${side}`, {
-            width: 1.45,
-            height: 0.07,
-            depth: 0.42,
+            width: chevHalf,
+            height: 0.11,
+            depth: 0.46,
           }, this.scene));
           bar.parent = node;
-          bar.position.set(side * 0.55, 0.03, cz);
+          bar.position.set(side * chevHalf * 0.42, 0.065, cz);
           bar.rotation.y = side * 0.55;
           bar.material = this._boostWaveMats ? this._boostWaveMats[i] : this._mats.boost;
           entry.chevrons.push(bar);
@@ -722,11 +776,33 @@ export class InteractablesManager {
     return entry;
   }
 
-  spawnStuntRamp(x, y, z, yaw = 0) {
+  addArenaBoostPads(arena = {}) {
+    const radius = arena.radius || DEFAULT_ARENA_RADIUS;
+    const floorY = arena.floorY || 0;
+    if (Array.isArray(arena.boostPads) && arena.boostPads.length > 0) {
+      for (let i = 0; i < arena.boostPads.length; i++) {
+        const bp = arena.boostPads[i];
+        this.spawnBoostPad(bp.x, bp.y + 0.02, bp.z, bp.yaw || 0, {
+          width: bp.width,
+          length: bp.length,
+        });
+      }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const r = radius * 0.65;
+        this.spawnBoostPad(Math.cos(a) * r, floorY + 0.08, Math.sin(a) * r, a + Math.PI / 2);
+      }
+    }
+  }
+
+  spawnStuntRamp(x, y, z, yaw = 0, opts = {}) {
+    const tangent = opts.sample?.tangent;
+    const tLenXZ = tangent ? Math.hypot(tangent.x, tangent.z) || 1 : 1;
     const entry = {
       x, y, z, yaw,
-      dirX: Math.sin(yaw),
-      dirZ: Math.cos(yaw),
+      dirX: tangent ? tangent.x / tLenXZ : Math.sin(yaw),
+      dirZ: tangent ? tangent.z / tLenXZ : Math.cos(yaw),
       node: null,
       chevrons: [],
     };
@@ -735,29 +811,29 @@ export class InteractablesManager {
       const node = new TransformNode(`stuntRamp_${this.stuntRamps.length}`, this.scene);
       node.parent = this.root;
       node.position.set(x, y, z);
-      node.rotation.y = yaw;
+      this._orientNodeToSample(node, opts.sample, yaw);
 
       const rampDeck = this._trackMesh(MeshBuilder.CreateBox(`rampDeck_${this.stuntRamps.length}`, {
-        width: 4.2,
-        height: 0.25,
-        depth: 5.4,
+        width: 4.4,
+        height: 0.28,
+        depth: 5.8,
       }, this.scene), true);
       rampDeck.parent = node;
-      rampDeck.position.set(0, 0.7, 0);
-      rampDeck.rotation.x = -0.26;
+      rampDeck.position.set(0, 0.78, 0);
+      rampDeck.rotation.x = -0.28;
       rampDeck.material = this._mats.ramp;
 
       // Animated pulsing neon chevron strips up the stunt ramp deck
       for (let i = 0; i < 3; i++) {
-        const cz = -1.55 + i * 1.55;
+        const cz = -1.6 + i * 1.6;
         for (const side of [-1, 1]) {
           const chev = this._trackMesh(MeshBuilder.CreateBox(`rampChevron_${this.stuntRamps.length}_${i}_${side}`, {
-            width: 1.45,
-            height: 0.06,
-            depth: 0.36,
+            width: 1.5,
+            height: 0.08,
+            depth: 0.4,
           }, this.scene));
           chev.parent = rampDeck;
-          chev.position.set(side * 0.58, 0.14, cz);
+          chev.position.set(side * 0.6, 0.16, cz);
           chev.rotation.y = side * 0.55;
           chev.material = this._boostWaveMats ? this._boostWaveMats[i] : this._mats.boost;
           entry.chevrons.push(chev);
@@ -766,14 +842,24 @@ export class InteractablesManager {
 
       for (const side of [-1, 1]) {
         const rail = this._trackMesh(MeshBuilder.CreateBox(`rampRail_${this.stuntRamps.length}_${side}`, {
-          width: 0.16,
-          height: 0.32,
-          depth: 5.4,
+          width: 0.18,
+          height: 0.34,
+          depth: 5.8,
         }, this.scene));
         rail.parent = rampDeck;
-        rail.position.set(side * 2.05, 0.18, 0);
+        rail.position.set(side * 2.15, 0.2, 0);
         rail.material = this._mats.gold;
       }
+
+      // Solid launch lip skirt beneath elevated front edge
+      const skirt = this._trackMesh(MeshBuilder.CreateBox(`rampSkirt_${this.stuntRamps.length}`, {
+        width: 4.3,
+        height: 1.45,
+        depth: 0.45,
+      }, this.scene));
+      skirt.parent = node;
+      skirt.position.set(0, 0.72, 2.55);
+      skirt.material = this._mats.gold;
 
       if (this._hasHavok()) {
         const agg = new PhysicsAggregate(rampDeck, PhysicsShapeType.BOX, {
@@ -1189,7 +1275,7 @@ export class InteractablesManager {
         const dx = vs.position.x - box.x;
         const dy = vs.position.y - box.y;
         const dz = vs.position.z - box.z;
-        if (dx * dx + dy * dy + dz * dz < 2.35 * 2.35) {
+        if (dx * dx + dz * dz < 2.65 * 2.65 && Math.abs(dy) < 2.4) {
           box.active = false;
           box.respawnTimer = this.itemBoxRespawnSec;
           this._setItemBoxVisible(box, false);
@@ -1271,7 +1357,9 @@ export class InteractablesManager {
             } else if (typeof veh.addCoins === 'function') {
               veh.addCoins(p.value || 1);
             } else {
-              vs.coins = (vs.coins || 0) + (p.value || 1);
+              const add = Math.max(0, Number(p.value || 1) || 0);
+              vs.coinsCollected = (vs.coinsCollected || 0) + add;
+              vs.coins = clamp((vs.coins || 0) + add, 0, 10);
             }
           }
           break;
@@ -1279,9 +1367,11 @@ export class InteractablesManager {
       }
     }
 
-    // 3. Boost Pads
+    // 3. Boost Pads (rectangular trigger volume matched to pad width/length)
     for (let i = 0; i < this.boostPads.length; i++) {
       const pad = this.boostPads[i];
+      const halfW = (pad.width || 3.8) * 0.5 + 1.05;
+      const halfL = (pad.length || 5.8) * 0.5 + 1.05;
       for (let v = 0; v < vehicles.length; v++) {
         const veh = vehicles[v];
         const vs = resolveVehicleState(veh);
@@ -1290,12 +1380,15 @@ export class InteractablesManager {
         const dx = vs.position.x - pad.x;
         const dy = vs.position.y - pad.y;
         const dz = vs.position.z - pad.z;
-        if (dx * dx + dz * dz < 3.1 * 3.1 && Math.abs(dy) < 2.2) {
+        const fwdDot = dx * (pad.dirX || 0) + dz * (pad.dirZ || 1);
+        const latDot = dx * (pad.dirZ || 1) - dz * (pad.dirX || 0);
+        const hitPad = (Math.abs(latDot) <= halfW && Math.abs(fwdDot) <= halfL) || (dx * dx + dz * dz < 3.1 * 3.1);
+        if (hitPad && Math.abs(dy) < 2.4) {
           if (this._canTrigger(`boost_${i}_${vid}`, 0.75)) {
             if (callbacks.onBoostPad) {
               callbacks.onBoostPad(veh, pad);
             } else {
-              if (typeof veh.applyBoost === 'function') veh.applyBoost(1.0, 1.32);
+              if (typeof veh.applyBoost === 'function') veh.applyBoost(1.0, pad.power || 1.32);
               vs.stuntBoostTimer = Math.max(vs.stuntBoostTimer || 0, 1.0);
               vs.nitro = clamp((vs.nitro || 0) + 0.15, 0, 1);
             }
@@ -1304,7 +1397,7 @@ export class InteractablesManager {
       }
     }
 
-    // 4. Stunt Ramps
+    // 4. Stunt Ramps (oriented footprint matching ramp width/depth)
     for (let i = 0; i < this.stuntRamps.length; i++) {
       const ramp = this.stuntRamps[i];
       for (let v = 0; v < vehicles.length; v++) {
@@ -1315,7 +1408,10 @@ export class InteractablesManager {
         const dx = vs.position.x - ramp.x;
         const dy = vs.position.y - ramp.y;
         const dz = vs.position.z - ramp.z;
-        if (dx * dx + dz * dz < 3.4 * 3.4 && Math.abs(dy) < 2.6 && (vs.speedMps || 0) > 10) {
+        const fwdDot = dx * (ramp.dirX || 0) + dz * (ramp.dirZ || 1);
+        const latDot = dx * (ramp.dirZ || 1) - dz * (ramp.dirX || 0);
+        const hitRamp = (Math.abs(latDot) <= 2.6 && Math.abs(fwdDot) <= 3.2) || (dx * dx + dz * dz < 3.4 * 3.4);
+        if (hitRamp && Math.abs(dy) < 2.8 && (vs.speedMps || 0) > 6) {
           if (this._canTrigger(`ramp_${i}_${vid}`, 1.1)) {
             if (callbacks.onStuntRamp) {
               callbacks.onStuntRamp(veh, ramp);
@@ -1329,21 +1425,117 @@ export class InteractablesManager {
       }
     }
 
-    // 5. Dynamic Snowmen & Gift Stack Respawns
+    // 5. Dynamic Snowmen: shatter cleanly instead of lingering toppled inside curbs (BUG-17)
     for (let i = 0; i < this.snowmen.length; i++) {
       const sm = this.snowmen[i];
       if (!sm.node) continue;
-      const distSq = (sm.node.position.x - sm.homeX) ** 2 + (sm.node.position.z - sm.homeZ) ** 2;
-      if (distSq > 9 || sm.node.position.y < sm.homeY - 6) {
-        sm.respawnTimer += safeDt;
-        if (sm.respawnTimer >= this.propRespawnSec) {
+      if (!sm.active) {
+        sm.respawnTimer -= safeDt;
+        if (sm.respawnTimer <= 0) {
+          sm.active = true;
           sm.respawnTimer = 0;
+          sm.node.setEnabled?.(true);
+          sm.node.isVisible = false; // collider proxy stays invisible while children render
+          const children = sm.node.getChildMeshes?.() || [];
+          for (let c = 0; c < children.length; c++) children[c].isVisible = true;
           sm.node.position.set(sm.homeX, sm.homeY + 1.2, sm.homeZ);
           sm.node.rotationQuaternion = Quaternion.Identity();
           if (sm.aggregate?.body) {
             sm.aggregate.body.setLinearVelocity(Vector3.Zero());
             sm.aggregate.body.setAngularVelocity(Vector3.Zero());
           }
+        }
+        continue;
+      }
+      const rq = sm.node.rotationQuaternion;
+      const upY = rq ? 1 - 2 * (rq.x * rq.x + rq.z * rq.z) : 1;
+      const distSq = (sm.node.position.x - sm.homeX) ** 2 + (sm.node.position.z - sm.homeZ) ** 2;
+      if (upY < 0.62 || distSq > 4 || sm.node.position.y < sm.homeY - 4) {
+        sm.active = false;
+        sm.respawnTimer = this.propRespawnSec;
+        sm.node.setEnabled?.(false);
+        const children = sm.node.getChildMeshes?.() || [];
+        for (let c = 0; c < children.length; c++) children[c].isVisible = false;
+        if (sm.aggregate?.body) {
+          sm.aggregate.body.setLinearVelocity(Vector3.Zero());
+          sm.aggregate.body.setAngularVelocity(Vector3.Zero());
+        }
+      }
+    }
+
+    // 5b. Gift Stacks: smash/collect on contact instead of pushing endlessly across the road/arena
+    for (let i = 0; i < this.giftStacks.length; i++) {
+      const gs = this.giftStacks[i];
+      if (!gs.active) {
+        gs.respawnTimer -= safeDt;
+        if (gs.respawnTimer <= 0) {
+          gs.active = true;
+          gs.respawnTimer = 0;
+          for (let b = 0; b < gs.boxes.length; b++) {
+            const gb = gs.boxes[b];
+            if (gb.mesh) {
+              gb.mesh.setEnabled?.(true);
+              gb.mesh.isVisible = true;
+              gb.mesh.position.set(gs.homeX + gb.dx, gs.homeY + gb.dy, gs.homeZ + gb.dz);
+              gb.mesh.rotationQuaternion = Quaternion.Identity();
+            }
+            if (gb.aggregate?.body) {
+              gb.aggregate.body.setLinearVelocity(Vector3.Zero());
+              gb.aggregate.body.setAngularVelocity(Vector3.Zero());
+            }
+          }
+        }
+        continue;
+      }
+
+      let collector = null;
+      for (let v = 0; v < vehicles.length; v++) {
+        const veh = vehicles[v];
+        const vs = resolveVehicleState(veh);
+        if (!vs || vs.eliminated || !vs.position) continue;
+        const dxh = vs.position.x - gs.homeX;
+        const dzh = vs.position.z - gs.homeZ;
+        const dyh = Math.abs(vs.position.y - (gs.homeY + 0.7));
+        if (dxh * dxh + dzh * dzh < 2.75 * 2.75 && dyh < 2.4) {
+          collector = veh;
+          break;
+        }
+        for (let b = 0; b < gs.boxes.length; b++) {
+          const bm = gs.boxes[b].mesh;
+          if (!bm) continue;
+          const dxb = vs.position.x - bm.position.x;
+          const dzb = vs.position.z - bm.position.z;
+          const dyb = Math.abs(vs.position.y - bm.position.y);
+          if (dxb * dxb + dzb * dzb < 2.1 * 2.1 && dyb < 2.2) {
+            collector = veh;
+            break;
+          }
+        }
+        if (collector) break;
+      }
+
+      if (collector) {
+        gs.active = false;
+        gs.respawnTimer = this.propRespawnSec;
+        for (let b = 0; b < gs.boxes.length; b++) {
+          const gb = gs.boxes[b];
+          if (gb.aggregate?.body) {
+            gb.aggregate.body.setLinearVelocity(Vector3.Zero());
+            gb.aggregate.body.setAngularVelocity(Vector3.Zero());
+          }
+          if (gb.mesh) {
+            gb.mesh.position.set(gs.homeX, -999, gs.homeZ);
+            gb.mesh.isVisible = false;
+            gb.mesh.setEnabled?.(false);
+          }
+        }
+        if (callbacks.onGiftStackCollect) {
+          callbacks.onGiftStackCollect(collector, gs);
+        } else {
+          const cs = resolveVehicleState(collector);
+          if (typeof collector.addCoins === 'function') collector.addCoins(1);
+          else if (cs) cs.coins = (cs.coins || 0) + 1;
+          if (cs) cs.nitro = clamp((cs.nitro || 0) + 0.18, 0, 1);
         }
       }
     }

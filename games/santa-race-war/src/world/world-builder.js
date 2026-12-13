@@ -4,7 +4,7 @@ import {
 } from '../../vendor/babylon.js';
 import { SURFACE_IDS } from '../contracts.js';
 import { clamp, lerp } from '../core/math.js';
-import { ARENA_DEFS, TRACK_DEFS } from '../data/tracks.js';
+import { ARENA_DEFS, TRACK_DEFS, WORLD_CONNECTOR_ROADS } from '../data/tracks.js';
 import { buildChristmasMap, createCustomMesh } from './christmas-map.js';
 import { buildChristmasProps } from './props-christmas.js';
 import { getWorldMaterials } from './textures.js';
@@ -15,12 +15,37 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+function projectToPolylineXZ(x, z, nodes) {
+  let bestDistSq = Infinity;
+  let bestY = 0;
+  let bestWidth = 16;
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const a = nodes[i];
+    const b = nodes[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const lenSq = dx * dx + dz * dz || 1;
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / lenSq, 0, 1);
+    const px = a.x + dx * t;
+    const pz = a.z + dz * t;
+    const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestY = lerp(a.y, b.y, t);
+      bestWidth = lerp(a.width ?? 16, b.width ?? 16, t);
+    }
+  }
+  return { dist: Math.sqrt(bestDistSq), y: bestY, halfWidth: bestWidth * 0.5 };
+}
+
 /**
  * Pure analytical terrain heightfield function for the 1400m x 1400m North Pole valley.
  * Carves the Snowglobe Colosseum & Frozen Lake basins, sculpts roadbed clearance, and raises alpine perimeter ridges.
  * @param {TrackSpline} trackSpline
+ * @param {{ carveConnectors?: boolean }} [options]
  */
-export function createTerrainHeightSampler(trackSpline) {
+export function createTerrainHeightSampler(trackSpline, options = {}) {
+  const carveConnectors = Boolean(options.carveConnectors);
   return function heightAt(x, z) {
     // 1. Base rolling snow hills
     const hillA = Math.sin(x * 0.011) * Math.cos(z * 0.013) * 7.5;
@@ -53,15 +78,20 @@ export function createTerrainHeightSampler(trackSpline) {
       h = lerp(h, -1.8, arenaCarve);
     }
 
-    // 5. Sculpt roadbed clearance for ground-level GP track & branches (skip elevated viaduct & ramp jump)
+    // 5. Sculpt roadbed clearance for ground-level GP track & branches (bank-aware + smooth viaduct transition)
     const proj = trackSpline.projectPoint({ x, y: 0, z });
     const roadDist = Math.hypot(x - proj.pos.x, z - proj.pos.z);
-    if (roadDist < proj.halfWidth + 32) {
-      const isViaductSpan = proj.zone === 'glacier-viaduct' && proj.pos.y > 14;
-      const isRampAir = proj.zone === 'starlight-ramp-crest' && proj.pos.y > 16;
-      if (!isViaductSpan && !isRampAir) {
-        const w = 1.0 - smoothstep(proj.halfWidth + 3, proj.halfWidth + 30, roadDist);
-        const roadTarget = proj.pos.y - 0.72;
+    if (roadDist < proj.halfWidth + 36) {
+      let spanFade = 1.0;
+      if (proj.zone === 'glacier-viaduct') {
+        spanFade = 1.0 - smoothstep(14.5, 21.0, proj.pos.y);
+      } else if (proj.zone === 'starlight-ramp-crest' || proj.zone === 'starlight-ramp') {
+        spanFade = 1.0 - smoothstep(16.0, 21.0, proj.pos.y);
+      }
+      if (spanFade > 0.001) {
+        const bankDrop = Math.abs(proj.binormal?.y || 0) * (proj.halfWidth + 4.0);
+        const w = (1.0 - smoothstep(proj.halfWidth + 8.5, proj.halfWidth + 34, roadDist)) * spanFade;
+        const roadTarget = proj.pos.y - bankDrop - 0.95;
         h = lerp(h, roadTarget, w);
       }
     }
@@ -70,9 +100,23 @@ export function createTerrainHeightSampler(trackSpline) {
       const bp = trackSpline.projectToBranch(branch.id, { x, y: 0, z });
       if (!bp) continue;
       const bDist = Math.hypot(x - bp.pos.x, z - bp.pos.z);
-      if (bDist < bp.halfWidth + 24 && bp.pos.y < 14) {
-        const bw = 1.0 - smoothstep(bp.halfWidth + 2, bp.halfWidth + 22, bDist);
-        h = lerp(h, bp.pos.y - 0.72, bw);
+      if (bDist < bp.halfWidth + 28 && bp.pos.y < 14.5) {
+        const bBankDrop = Math.abs(bp.binormal?.y || 0) * (bp.halfWidth + 3.0);
+        const bw = 1.0 - smoothstep(bp.halfWidth + 6.5, bp.halfWidth + 26, bDist);
+        const branchCarved = lerp(h, bp.pos.y - bBankDrop - 0.95, bw);
+        h = Math.min(h, branchCarved);
+      }
+    }
+
+    if (carveConnectors) {
+      for (let i = 0; i < WORLD_CONNECTOR_ROADS.length; i++) {
+        const road = WORLD_CONNECTOR_ROADS[i];
+        const rp = projectToPolylineXZ(x, z, road.nodes);
+        const hw = (road.width ?? 16) * 0.5;
+        if (rp.dist < hw + 22) {
+          const cw = 1.0 - smoothstep(hw + 5.5, hw + 21, rp.dist);
+          h = Math.min(h, lerp(h, rp.y - 0.95, cw));
+        }
       }
     }
 
@@ -83,7 +127,7 @@ export function createTerrainHeightSampler(trackSpline) {
 function buildSculptedTerrain(scene, heightAt, mats) {
   const size = 1400;
   const half = size * 0.5;
-  const segs = 112;
+  const segs = 176;
   const cols = segs + 1;
   const step = size / segs;
 
@@ -216,22 +260,27 @@ function buildSculptedTerrain(scene, heightAt, mats) {
 export function buildWorld(scene, options = {}) {
   const trackId = options.trackId || 'north-pole-gp';
   const arenaId = options.arenaId || 'snowglobe-colosseum';
+  const openWorld = Boolean(options.openWorld);
   const trackDef = TRACK_DEFS[trackId] || TRACK_DEFS['north-pole-gp'];
   const arenaData = ARENA_DEFS[arenaId] || ARENA_DEFS['snowglobe-colosseum'];
 
   const trackSpline = new TrackSpline(trackDef);
   const mats = getWorldMaterials(scene);
-  const heightAt = createTerrainHeightSampler(trackSpline);
+  const heightAt = createTerrainHeightSampler(trackSpline, { carveConnectors: openWorld });
+  trackSpline.heightAt = heightAt;
 
   const { terrainMesh, terrainCollider } = buildSculptedTerrain(scene, heightAt, mats);
-  const mapHandle = buildChristmasMap(scene, trackSpline, arenaData);
-  const propsHandle = buildChristmasProps(scene, trackSpline, heightAt, options);
+  const mapHandle = buildChristmasMap(scene, trackSpline, arenaData, { openWorld });
+  const propsHandle = buildChristmasProps(scene, trackSpline, heightAt, { ...options, openWorld });
 
   let elapsed = 0;
 
   return {
+    trackId: trackDef.id,
+    openWorld,
     trackSpline,
     arenaData,
+    connectorRoads: WORLD_CONNECTOR_ROADS,
     terrainMesh,
     heightAt,
     skyDome: propsHandle.skyDome,

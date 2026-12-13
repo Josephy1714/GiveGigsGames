@@ -3,6 +3,8 @@ import {
   TransformNode,
   Vector3,
 } from '../../vendor/babylon.js';
+import { WORLD_CONNECTOR_ROADS } from '../data/tracks.js';
+import { EXPLORE_RING_SPOTS } from '../modes/explore-world.js';
 import { getWorldMaterials } from './textures.js';
 
 function makeRng(seed) {
@@ -80,7 +82,40 @@ function localOffsetToWorld(p, lx, ly, lz) {
   };
 }
 
+function isInsideGatewayOrRingCorridor(x, z) {
+  // Keep all 4 cardinal Snowglobe Colosseum entrance/exit corridors completely clear (+-16m wide)
+  if ((Math.abs(x) < 16 && Math.abs(z) >= 44 && Math.abs(z) <= 118) ||
+      (Math.abs(z) < 16 && Math.abs(x) >= 44 && Math.abs(x) <= 118)) {
+    return true;
+  }
+  // Keep all 8 Aurora Stunt & Speed Ring approach/exit corridors unobstructed (+-13m lateral, +-26m long)
+  for (let i = 0; i < EXPLORE_RING_SPOTS.length; i++) {
+    const rg = EXPLORE_RING_SPOTS[i];
+    const sy = Math.sin(rg.yaw || 0);
+    const cy = Math.cos(rg.yaw || 0);
+    const dx = x - rg.x;
+    const dz = z - rg.z;
+    const along = Math.abs(dx * sy + dz * cy);
+    const across = Math.abs(dx * cy - dz * sy);
+    if (along <= 26 && across <= 13) return true;
+  }
+  // Keep all Open World connector road surfaces & shoulders clear
+  for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
+    const nodes = WORLD_CONNECTOR_ROADS[r].nodes;
+    const hw = (WORLD_CONNECTOR_ROADS[r].width ?? 16) * 0.5;
+    for (let n = 0; n < nodes.length - 1; n++) {
+      const a = nodes[n], b = nodes[n + 1];
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq));
+      if (Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) < hw + 6.5) return true;
+    }
+  }
+  return false;
+}
+
 function isClearOfTrackAndArena(x, z, trackSpline, minClearance = 19) {
+  if (isInsideGatewayOrRingCorridor(x, z)) return false;
   // Keep out of Snowglobe Colosseum (r <= 90m)
   if (x * x + z * z < 92 * 92) return false;
   // Keep out of Frozen Lake basin
@@ -96,6 +131,20 @@ function isClearOfTrackAndArena(x, z, trackSpline, minClearance = 19) {
       return false;
     }
   }
+  for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
+    const nodes = WORLD_CONNECTOR_ROADS[r].nodes;
+    const hw = (WORLD_CONNECTOR_ROADS[r].width ?? 16) * 0.5;
+    for (let n = 0; n < nodes.length - 1; n++) {
+      const a = nodes[n];
+      const b = nodes[n + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq));
+      const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+      if (d < hw + 11) return false;
+    }
+  }
   return true;
 }
 
@@ -103,7 +152,13 @@ function createAuroraRibbonMesh(name, scene, radius, baseY, arcStart, arcEnd, he
   const positions = [];
   const normals = [];
   const uvs = [];
+  const colors = [];
   const indices = [];
+
+  const smoothstep01 = (e0, e1, t) => {
+    const k = Math.max(0, Math.min(1, (t - e0) / (e1 - e0)));
+    return k * k * (3 - 2 * k);
+  };
 
   for (let i = 0; i <= segments; i++) {
     const u = i / segments;
@@ -117,10 +172,13 @@ function createAuroraRibbonMesh(name, scene, radius, baseY, arcStart, arcEnd, he
 
     const nx = -Math.cos(angle);
     const nz = -Math.sin(angle);
+    // Feather both horizontal arc endpoints so scrolling UVs never create a sharp vertical seam (BUG-15)
+    const edgeAlpha = smoothstep01(0.0, 0.22, u) * (1.0 - smoothstep01(0.78, 1.0, u));
 
     positions.push(x, y0, z, x, y1, z);
     normals.push(nx, 0, nz, nx, 0, nz);
     uvs.push(u * 2, 0, u * 2, 1);
+    colors.push(1, 1, 1, edgeAlpha, 1, 1, 1, edgeAlpha);
   }
 
   for (let i = 0; i < segments; i++) {
@@ -135,6 +193,8 @@ function createAuroraRibbonMesh(name, scene, radius, baseY, arcStart, arcEnd, he
   mesh.setVerticesData('position', positions, false);
   mesh.setVerticesData('normal', normals, false);
   mesh.setVerticesData('uv', uvs, false);
+  mesh.setVerticesData('color', colors, false);
+  mesh.hasVertexAlpha = true;
   mesh.setIndices(indices);
   mesh.refreshBoundingInfo();
   mesh.isPickable = false;
@@ -346,7 +406,30 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
   chimneySmoke.parent = root;
   applyThinInstances(chimneySmoke, smokePlacements);
 
-  // 5. Glowing Street Lamps along GP circuit & Snowglobe Colosseum rim
+  // 5. Glowing Street Lamps along GP circuit & flanking Snowglobe Colosseum gateways (BUG-02)
+  const isNearConnectorOrBranch = (px, pz, sample) => {
+    for (const branch of trackSpline.getAllBranches()) {
+      if (Math.abs(sample.t - branch.entryT) < 0.026 || Math.abs(sample.t - branch.exitT) < 0.026) {
+        return true;
+      }
+    }
+    if (!isClearOfTrackAndArena(px, pz, trackSpline, -2)) {
+      // Only skip if near connector causeways
+      for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
+        const nodes = WORLD_CONNECTOR_ROADS[r].nodes;
+        const hw = (WORLD_CONNECTOR_ROADS[r].width ?? 16) * 0.5;
+        for (let n = 0; n < nodes.length - 1; n++) {
+          const a = nodes[n], b = nodes[n + 1];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const lenSq = dx * dx + dz * dz || 1;
+          const u = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / lenSq));
+          if (Math.hypot(px - (a.x + dx * u), pz - (a.z + dz * u)) < hw + 5) return true;
+        }
+      }
+    }
+    return false;
+  };
+
   const lampPlacements = [];
   const lampStep = options.quality === 'low' ? 18 : 13;
   for (let i = 0; i < trackSpline.samples.length; i += lampStep) {
@@ -354,26 +437,36 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
     if (s.zone === 'aurora-cavern' || s.zone === 'frozen-lake') continue;
     const side = (i / lampStep) % 2 === 0 ? 1 : -1;
     const offset = s.halfWidth + 2.6;
+    const lx = s.pos.x + s.binormal.x * side * offset;
+    const lz = s.pos.z + s.binormal.z * side * offset;
+    if (isInsideGatewayOrRingCorridor(lx, lz)) continue;
+    if (options.openWorld && side < 0 && isNearConnectorOrBranch(lx, lz, s)) continue;
     lampPlacements.push({
-      x: s.pos.x + s.binormal.x * side * offset,
+      x: lx,
       y: s.pos.y,
-      z: s.pos.z + s.binormal.z * side * offset,
+      z: lz,
       yaw: s.yaw,
       sx: 1,
       sy: 1,
     });
   }
-  // 8 lamps on Colosseum perimeter rim
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4;
-    lampPlacements.push({
-      x: Math.cos(a) * 73,
-      y: 1.2,
-      z: Math.sin(a) * 73,
-      yaw: a,
-      sx: 1.1,
-      sy: 1.1,
-    });
+  // 8 lamps on Colosseum perimeter rim flanking the 4 cardinal gateways well outside +-16m corridors (BUG-02/19)
+  for (let g = 0; g < 4; g++) {
+    const baseA = g * (Math.PI / 2);
+    for (const dA of [-0.36, 0.36]) {
+      const a = baseA + dA;
+      const lx = Math.cos(a) * 72;
+      const lz = Math.sin(a) * 72;
+      if (isInsideGatewayOrRingCorridor(lx, lz)) continue;
+      lampPlacements.push({
+        x: lx,
+        y: 1.2,
+        z: lz,
+        yaw: a,
+        sx: 1.1,
+        sy: 1.1,
+      });
+    }
   }
 
   const lampPost = MeshBuilder.CreateCylinder('propLampPost', { diameterTop: 0.25, diameterBottom: 0.4, height: 6.2, tessellation: 6 }, scene);
@@ -393,10 +486,14 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
     if (s.sector !== 'village-plaza' && s.sector !== 'starlight-ramp') continue;
     for (const side of [-1, 1]) {
       const off = s.halfWidth + 2.3;
+      const cx = s.pos.x + s.binormal.x * side * off;
+      const cz = s.pos.z + s.binormal.z * side * off;
+      if (isInsideGatewayOrRingCorridor(cx, cz)) continue;
+      if (options.openWorld && side < 0 && isNearConnectorOrBranch(cx, cz, s)) continue;
       candyPlacements.push({
-        x: s.pos.x + s.binormal.x * side * off,
+        x: cx,
         y: s.pos.y + 2.0,
-        z: s.pos.z + s.binormal.z * side * off,
+        z: cz,
         yaw: s.yaw,
         sx: 1,
         sy: 1,
@@ -452,26 +549,24 @@ export function buildChristmasProps(scene, trackSpline, heightAt, options = {}) 
   stringLightBulbs.parent = root;
   applyThinInstances(stringLightBulbs, stringBulbPlacements);
 
-  // 7. Gift Stacks (Red & Green wrapped boxes around Village Plaza & Arena Decks)
+  // 7. Decorative Gift Stacks (placed around central Colosseum tree plinth & far village hillside, never trapped right behind guardrails)
   const redGifts = [];
   const greenGifts = [];
-  for (let i = 0; i < 24; i++) {
-    const t = 0.005 + (i / 24) * 0.11;
-    const sp = trackSpline.sampleAtT(t);
-    const side = i % 2 === 0 ? 1 : -1;
-    const gx = sp.pos.x + sp.binormal.x * side * (sp.halfWidth + 5.0);
-    const gz = sp.pos.z + sp.binormal.z * side * (sp.halfWidth + 5.0);
-    const gy = heightAt(gx, gz);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2;
+    const r = 8.4 + (i % 2) * 1.8;
+    const gx = Math.cos(a) * r;
+    const gz = Math.sin(a) * r;
     const target = i % 2 === 0 ? redGifts : greenGifts;
-    target.push({ x: gx, y: gy + 0.9, z: gz, yaw: rng() * Math.PI, sx: 1.6, sy: 1.6 });
+    target.push({ x: gx, y: 3.15, z: gz, yaw: a + 0.4, sx: 1.35, sy: 1.35 });
   }
-  // Decorative giant gift stacks near Colosseum corners
+  // Decorative giant gift stacks cleanly atop the 4 Colosseum Corner Gift Decks
   for (let c = 0; c < 4; c++) {
     const a = ((45 + c * 90) * Math.PI) / 180;
-    const gx = Math.cos(a) * 69;
-    const gz = Math.sin(a) * 69;
-    redGifts.push({ x: gx, y: 7.3, z: gz, yaw: a, sx: 1.8, sy: 1.8 });
-    greenGifts.push({ x: gx + Math.cos(a + 0.4) * 2.5, y: 7.1, z: gz + Math.sin(a + 0.4) * 2.5, yaw: a + 0.5, sx: 1.4, sy: 1.4 });
+    const gx = Math.cos(a) * 57.5;
+    const gz = Math.sin(a) * 57.5;
+    redGifts.push({ x: gx, y: 7.45, z: gz, yaw: a, sx: 1.5, sy: 1.5 });
+    greenGifts.push({ x: gx + Math.cos(a + 0.4) * 2.2, y: 7.25, z: gz + Math.sin(a + 0.4) * 2.2, yaw: a + 0.5, sx: 1.25, sy: 1.25 });
   }
 
   const giftBoxRed = MeshBuilder.CreateBox('propGiftRed', { size: 1.2 }, scene);

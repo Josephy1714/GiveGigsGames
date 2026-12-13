@@ -270,7 +270,9 @@ export function createGrandPrixMode() {
       if (!s) return;
       const type = typeof item === 'string' ? item : item?.type;
       if (type === 'coin') {
-        s.coins = (s.coins || 0) + (item?.value ?? 1);
+        const add = Math.max(0, Number(item?.value ?? 1) || 0);
+        s.coinsCollected = (s.coinsCollected || 0) + add;
+        s.coins = clamp((s.coins || 0) + add, 0, 10);
       } else if (type === 'item' && item?.itemId) {
         s.heldItem = item.itemId;
       }
@@ -534,7 +536,11 @@ export function createKnockoutMode() {
       const s = getVehState(car);
       if (!s || s.eliminated) return;
       const type = typeof item === 'string' ? item : item?.type;
-      if (type === 'coin') s.coins = (s.coins || 0) + (item?.value ?? 1);
+      if (type === 'coin') {
+        const add = Math.max(0, Number(item?.value ?? 1) || 0);
+        s.coinsCollected = (s.coinsCollected || 0) + add;
+        s.coins = clamp((s.coins || 0) + add, 0, 10);
+      }
       else if (type === 'item' && item?.itemId) s.heldItem = item.itemId;
     },
 
@@ -766,7 +772,9 @@ export function createEndlessMode() {
       if (!s) return;
       const type = typeof item === 'string' ? item : item?.type;
       if (type === 'coin') {
-        s.coins = (s.coins || 0) + (item?.value ?? 1);
+        const add = Math.max(0, Number(item?.value ?? 1) || 0);
+        s.coinsCollected = (s.coinsCollected || 0) + add;
+        s.coins = clamp((s.coins || 0) + add, 0, 10);
         s.score = (s.score || 0) + 25;
       }
     },
@@ -963,6 +971,11 @@ export function createFreeRoamMode() {
       s.score = (s.score || 0) + 100;
     },
 
+    completeExploration() {
+      this.finished = true;
+      if (this.ctx) this.ctx.finished = true;
+    },
+
     onVehicleHit() {
       return { hit: true };
     },
@@ -972,7 +985,9 @@ export function createFreeRoamMode() {
       if (!s) return;
       const type = typeof item === 'string' ? item : item?.type;
       if (type === 'coin' || type === 'present') {
-        s.coins = (s.coins || 0) + (item?.value ?? 1);
+        const add = Math.max(0, Number(item?.value ?? 1) || 0);
+        s.coinsCollected = (s.coinsCollected || 0) + add;
+        s.coins = clamp((s.coins || 0) + add, 0, 10);
         s.score = (s.score || 0) + 25;
       }
     },

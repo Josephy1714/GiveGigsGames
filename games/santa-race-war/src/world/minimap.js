@@ -199,6 +199,35 @@ export class MinimapRenderer {
       ctx.strokeStyle = '#7ec8ff';
       ctx.stroke();
 
+      // Open-world connector causeways + central Colosseum ring
+      if (Array.isArray(state.connectorRoads) && state.connectorRoads.length > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+        for (let r = 0; r < state.connectorRoads.length; r++) {
+          const nodes = state.connectorRoads[r]?.nodes;
+          if (!nodes || nodes.length < 2) continue;
+          ctx.beginPath();
+          for (let n = 0; n < nodes.length; n++) {
+            const pt = this.project(nodes[n].x, nodes[n].z);
+            if (n === 0) ctx.moveTo(pt.px, pt.py);
+            else ctx.lineTo(pt.px, pt.py);
+          }
+          ctx.stroke();
+        }
+        const cPt = this.project(0, 0);
+        const arenaR = 72 * this._bounds.scale;
+        ctx.beginPath();
+        ctx.arc(cPt.px, cPt.py, arenaR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Checkered start/finish line tick perpendicular to track spline
       const p0 = this._trackPoints[0]?.pos || this._trackPoints[0];
       const p1 = this._trackPoints[1]?.pos || this._trackPoints[1];
@@ -312,6 +341,30 @@ export class MinimapRenderer {
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
       ctx.restore();
+    }
+
+    // 4b. Open World Explore Markers (Golden Presents, Aurora Rings, Undiscovered Landmarks)
+    if (Array.isArray(state.exploreMarkers)) {
+      for (let i = 0; i < state.exploreMarkers.length; i++) {
+        const m = state.exploreMarkers[i];
+        const { px, py } = this.project(m.x, m.z);
+        if (m.kind === 'present') {
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(px - 2, py - 2, 4, 4);
+        } else if (m.kind === 'ring') {
+          ctx.beginPath();
+          ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else if (m.kind === 'landmark') {
+          ctx.beginPath();
+          ctx.arc(px, py, 3.6 + pulse * 1.2, 0, Math.PI * 2);
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = 1.3;
+          ctx.stroke();
+        }
+      }
     }
 
     // 5. Vehicles (directional triangle chevrons: P1 cyan, P2 gold, AI rivals; draw P1/P2 on top)

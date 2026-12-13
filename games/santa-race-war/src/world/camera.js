@@ -343,7 +343,22 @@ export class CameraRig {
     this._shakeTime = this._shakeDuration;
   }
 
+  resetMotionState(playerIndex = 0) {
+    if (playerIndex === 1) {
+      this._landingDipP2 = 0;
+      this._landingDipVelP2 = 0;
+      this._wasGroundedP2 = true;
+      return;
+    }
+    this._landingDip = 0;
+    this._landingDipVel = 0;
+    this._wasGrounded = true;
+    this._shakeTime = 0;
+    this._shakeIntensity = 0;
+  }
+
   snapTo(pos, target) {
+    this.resetMotionState(0);
     this._curPos.x = pos.x;
     this._curPos.y = pos.y;
     this._curPos.z = pos.z;
@@ -355,6 +370,7 @@ export class CameraRig {
   }
 
   snapPlayer2To(pos, target) {
+    this.resetMotionState(1);
     this._curPosP2.x = pos.x;
     this._curPosP2.y = pos.y;
     this._curPosP2.z = pos.z;
@@ -559,6 +575,20 @@ export class CameraRig {
       this._curRollRad = damp(this._curRollRad, desiredRollRad, 9.0, safeDt);
     }
 
+    if (this.mode === 'chase' && typeof context.groundHeightAt === 'function') {
+      const vp = vehicleState.position || this._curTarget;
+      const midX = (this._curPos.x + vp.x) * 0.5;
+      const midZ = (this._curPos.z + vp.z) * 0.5;
+      const refY = Number.isFinite(vp.y) ? vp.y : 2;
+      const maxRoofGuard = refY + 3.8;
+      const gCam = Math.min(maxRoofGuard, Number(context.groundHeightAt(this._curPos.x, this._curPos.z, refY + 1.5)) || -100);
+      const gMid = Math.min(maxRoofGuard, Number(context.groundHeightAt(midX, midZ, refY + 1.5)) || -100);
+      const minCamY = Math.max(gCam + 1.15, gMid + 0.55);
+      if (Number.isFinite(minCamY) && this._curPos.y < minCamY) {
+        this._curPos.y = minCamY;
+      }
+    }
+
     let shake = null;
     if (this._shakeTime > 0) {
       this._shakeTime = Math.max(0, this._shakeTime - safeDt);
@@ -686,6 +716,20 @@ export class CameraRig {
       this._curTargetP2.z = damp(this._curTargetP2.z, desiredTarget.z, 14.0, safeDt);
       this._curFovRadP2 = damp(this._curFovRadP2, desiredFovRad, fovLambdaP2, safeDt);
       this._curRollRadP2 = damp(this._curRollRadP2, desiredRollRad, 9.0, safeDt);
+    }
+
+    if (driveMode === 'chase' && typeof context.groundHeightAt === 'function') {
+      const vp = vehicleState.position || this._curTargetP2;
+      const midX = (this._curPosP2.x + vp.x) * 0.5;
+      const midZ = (this._curPosP2.z + vp.z) * 0.5;
+      const refY = Number.isFinite(vp.y) ? vp.y : 2;
+      const maxRoofGuard = refY + 3.8;
+      const gCam = Math.min(maxRoofGuard, Number(context.groundHeightAt(this._curPosP2.x, this._curPosP2.z, refY + 1.5)) || -100);
+      const gMid = Math.min(maxRoofGuard, Number(context.groundHeightAt(midX, midZ, refY + 1.5)) || -100);
+      const minCamY = Math.max(gCam + 1.15, gMid + 0.55);
+      if (Number.isFinite(minCamY) && this._curPosP2.y < minCamY) {
+        this._curPosP2.y = minCamY;
+      }
     }
 
     this.cameraP2.position.set(this._curPosP2.x, this._curPosP2.y, this._curPosP2.z);

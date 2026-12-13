@@ -50,6 +50,7 @@ import { InteractablesManager } from './entities/interactables.js';
 import { CombatManager } from './combat/items.js';
 import { resolveCombatHit } from './combat/hazards.js';
 import { ModeManager } from './modes/mode-manager.js';
+import { ExploreWorldManager } from './modes/explore-world.js';
 import { resolveEndlessTrafficCollisions } from './modes/race-mode.js';
 import { RaceAIController } from './ai/race-ai.js';
 import { BattleAIController } from './ai/battle-ai.js';
@@ -70,7 +71,7 @@ const MODE_DISPLAY_NAMES = Object.freeze({
   [MODE_IDS.TIME_TRIAL]: 'TIME TRIAL',
   [MODE_IDS.KNOCKOUT]: 'KNOCKOUT',
   [MODE_IDS.ENDLESS]: 'ENDLESS SLEIGH-RUN',
-  [MODE_IDS.FREE_ROAM]: 'FREE ROAM',
+  [MODE_IDS.FREE_ROAM]: 'OPEN WORLD EXPLORE',
   [MODE_IDS.ORNAMENT_WAR]: 'ORNAMENT WAR',
   [MODE_IDS.PRESENT_RUSH]: 'PRESENT RUSH',
   [MODE_IDS.STAR_CROWN]: 'STAR CROWN',
@@ -163,10 +164,14 @@ class SantaRaceWarApp {
     this.previewCarMesh = null;
     this.previewDriverMesh = null;
     this.previewAngle = 0;
+    this._worldTrackId = 'north-pole-gp';
+    this._worldOpenWorld = false;
 
     // Active match runtime
     this.matchConfig = null;
     this.matchContext = null;
+    this.exploreWorld = null;
+    this._battleVisuals = null;
     this.vehicles = [];
     this.vehicleMeshes = new Map();
     this.driverMeshes = new Map();
@@ -213,6 +218,16 @@ class SantaRaceWarApp {
       handleKoToast: false,
       shouldShowTouch: () => Boolean(this.inputManager?.shouldShowTouchControls?.()),
       onPause: () => this.togglePause(),
+      onRecover: () => {
+        if (this.state === GAME_STATES.PLAYING && this.playerVehicle) {
+          this._recoverVehicle(this.playerVehicle);
+        }
+      },
+      onFinishExplore: () => {
+        if (this.matchConfig?.modeId === MODE_IDS.FREE_ROAM) {
+          this.finishExploration();
+        }
+      },
       onCameraToggle: () => {
         if (this.cameraRig) {
           const mode = this.cameraRig.cycleDriveMode();
@@ -252,6 +267,8 @@ class SantaRaceWarApp {
 
     this.menus.setLoadingProgress(64, 'Sculpting North Pole GP & Snowglobe Colosseum…');
     this.world = buildWorld(this.engineCtx.scene, { quality });
+    this._worldTrackId = this.world.trackId || 'north-pole-gp';
+    this._worldOpenWorld = Boolean(this.world.openWorld);
 
     // Place garage turntable in Christmas Plaza overlooking Start Gantry & Giant Tree
     const plazaStart = this.world.trackSpline.sampleAtS(0);
@@ -345,7 +362,7 @@ class SantaRaceWarApp {
           }
           const fxPos = p.contactPos || vic?.state?.position;
           if (fxPos) {
-            this.particles?.emitExplosion(fxPos, { color: { r: 1, g: 0.72, b: 0.25 } });
+            this.particles?.emitExplosion(fxPos, [1.0, 0.72, 0.25], 24);
           }
         }
       }),
@@ -625,7 +642,163 @@ class SantaRaceWarApp {
     this.ghostCarMesh.updateVisuals({ speedMps: 24, grounded: true, nitroActive: false }, dt);
   }
 
+  _ensureWorld(trackId = 'north-pole-gp', openWorld = false) {
+    const targetTrack = trackId || 'north-pole-gp';
+    const targetOpen = Boolean(openWorld);
+    if (this.world && this._worldTrackId === targetTrack && this._worldOpenWorld === targetOpen) {
+      return;
+    }
+    const scene = this.engineCtx?.scene;
+    if (!scene) return;
+    const quality = this.saveManager?.data?.settings?.quality || 'medium';
+    this.turntableMesh?.dispose?.();
+    this.turntableMesh = null;
+    this.world?.dispose?.();
+    this.world = buildWorld(scene, {
+      trackId: targetTrack,
+      openWorld: targetOpen,
+      quality,
+    });
+    this._worldTrackId = this.world.trackId || targetTrack;
+    this._worldOpenWorld = Boolean(this.world.openWorld);
+
+    const plazaStart = this.world.trackSpline.sampleAtS(0);
+    const tx = plazaStart.pos.x + plazaStart.binormal.x * 19;
+    const tz = plazaStart.pos.z + plazaStart.binormal.z * 19;
+    const ty = (this.world.heightAt ? this.world.heightAt(tx, tz) : plazaStart.pos.y) + 0.35;
+    this.turntablePos = { x: tx, y: ty, z: tz };
+    this.turntableMesh = buildGarageTurntable(scene, this.turntablePos);
+    this.cameraRig?.setTurntableTarget?.(this.turntablePos);
+  }
+
+  _clearBattleWorldVisuals() {
+    if (!this._battleVisuals) return;
+    const bv = this._battleVisuals;
+    bv.crownMesh?.dispose?.();
+    bv.crownBeam?.dispose?.();
+    bv.stormMesh?.dispose?.();
+    for (const m of bv.dropMeshes) m?.dispose?.();
+    for (const mat of Object.values(bv.mats || {})) mat?.dispose?.();
+    this._battleVisuals = null;
+  }
+
+  _initBattleWorldVisuals(scene, modeId) {
+    this._clearBattleWorldVisuals();
+    if (!scene) return;
+    const crownMat = new StandardMaterial('battleCrownMat', scene);
+    crownMat.diffuseColor = new Color3(1.0, 0.84, 0.18);
+    crownMat.emissiveColor = new Color3(1.0, 0.72, 0.1);
+    crownMat.disableLighting = true;
+
+    const beamMat = new StandardMaterial('battleCrownBeamMat', scene);
+    beamMat.diffuseColor = new Color3(1.0, 0.88, 0.25);
+    beamMat.emissiveColor = new Color3(1.0, 0.8, 0.16);
+    beamMat.alpha = 0.24;
+    beamMat.disableLighting = true;
+
+    const ornMat = new StandardMaterial('battleDropOrnMat', scene);
+    ornMat.diffuseColor = new Color3(1.0, 0.24, 0.36);
+    ornMat.emissiveColor = new Color3(0.85, 0.18, 0.28);
+
+    const presMat = new StandardMaterial('battleDropPresMat', scene);
+    presMat.diffuseColor = new Color3(1.0, 0.82, 0.22);
+    presMat.emissiveColor = new Color3(0.72, 0.54, 0.12);
+
+    const stormMat = new StandardMaterial('battleStormRingMat', scene);
+    stormMat.diffuseColor = new Color3(0.18, 0.92, 1.0);
+    stormMat.emissiveColor = new Color3(0.15, 0.85, 1.0);
+    stormMat.alpha = 0.22;
+    stormMat.backFaceCulling = false;
+    stormMat.disableLighting = true;
+
+    let crownMesh = null;
+    let crownBeam = null;
+    if (modeId === MODE_IDS.STAR_CROWN) {
+      crownMesh = MeshBuilder.CreateCylinder('battleStarCrownMesh', { diameterTop: 2.2, diameterBottom: 1.4, height: 1.3, tessellation: 5 }, scene);
+      crownMesh.material = crownMat;
+      crownMesh.isPickable = false;
+
+      crownBeam = MeshBuilder.CreateCylinder('battleCrownBeamMesh', { diameter: 2.6, height: 22, tessellation: 10 }, scene);
+      crownBeam.material = beamMat;
+      crownBeam.isPickable = false;
+    }
+
+    let stormMesh = null;
+    if (modeId === MODE_IDS.BLIZZARD_DERBY) {
+      stormMesh = MeshBuilder.CreateCylinder('battleStormCylinder', { diameter: 2.0, height: 20, tessellation: 32, hasRings: false }, scene);
+      stormMesh.material = stormMat;
+      stormMesh.isPickable = false;
+    }
+
+    this._battleVisuals = {
+      time: 0,
+      crownMesh,
+      crownBeam,
+      stormMesh,
+      dropMeshes: [],
+      mats: { crownMat, beamMat, ornMat, presMat, stormMat },
+    };
+  }
+
+  _syncBattleWorldVisuals(dt) {
+    const bv = this._battleVisuals;
+    const activeMode = this.modeManager?.activeMode;
+    if (!bv || !activeMode) return;
+    bv.time += dt;
+
+    // 1. Star Crown 3D beacon / overhead crown
+    if (bv.crownMesh && activeMode.crown?.position) {
+      const cp = activeMode.crown.position;
+      bv.crownMesh.position.set(cp.x, cp.y + Math.sin(bv.time * 4.5) * 0.25, cp.z);
+      bv.crownMesh.rotation.y = bv.time * 2.4;
+      const held = Boolean(activeMode.crown.holderId);
+      bv.crownMesh.scaling.set(held ? 0.72 : 1.05, held ? 0.72 : 1.05, held ? 0.72 : 1.05);
+      if (bv.crownBeam) {
+        bv.crownBeam.setEnabled?.(!held);
+        if (!held) bv.crownBeam.position.set(cp.x, cp.y + 10.5, cp.z);
+      }
+    }
+
+    // 2. Blizzard Derby 3D shrinking storm cylinder
+    if (bv.stormMesh && typeof activeMode.stormRadius === 'number') {
+      const r = Math.max(4, activeMode.stormRadius);
+      bv.stormMesh.position.set(0, 9.5, 0);
+      bv.stormMesh.scaling.set(r, 1, r);
+    }
+
+    // 3. Dropped Ornaments / Dropped Presents
+    const drops = activeMode.droppedOrnaments || activeMode.droppedPresents || [];
+    const isOrn = Boolean(activeMode.droppedOrnaments);
+    const scene = this.engineCtx?.scene;
+    if (scene) {
+      for (let i = 0; i < drops.length; i++) {
+        const d = drops[i];
+        let mesh = bv.dropMeshes[i];
+        if (!mesh) {
+          mesh = isOrn
+            ? MeshBuilder.CreateSphere(`battleDropOrn_${i}`, { diameter: 1.15, segments: 8 }, scene)
+            : MeshBuilder.CreateBox(`battleDropPres_${i}`, { size: 1.15 }, scene);
+          mesh.material = isOrn ? bv.mats.ornMat : bv.mats.presMat;
+          mesh.isPickable = false;
+          bv.dropMeshes.push(mesh);
+        }
+        const active = !d.collected && Boolean(d.position);
+        mesh.setEnabled?.(active);
+        if (active) {
+          mesh.position.set(d.position.x, d.position.y, d.position.z);
+          mesh.rotation.y = bv.time * 3.0 + i;
+        }
+      }
+      for (let i = drops.length; i < bv.dropMeshes.length; i++) {
+        bv.dropMeshes[i]?.setEnabled?.(false);
+      }
+    }
+  }
+
   _clearMatchEntities() {
+    this._clearBattleWorldVisuals();
+    this.exploreWorld?.dispose?.();
+    this.exploreWorld = null;
     for (const v of this.vehicles) {
       this.collisions?.unregisterVehicle(v);
       v.dispose?.();
@@ -668,9 +841,13 @@ class SantaRaceWarApp {
     const modeId = cfg.modeId || MODE_IDS.GRAND_PRIX;
     const isBattle = BATTLE_MODES.has(modeId);
     const isTimeTrial = modeId === MODE_IDS.TIME_TRIAL;
+    const isExplore = modeId === MODE_IDS.FREE_ROAM;
+    const requestedTrackId = (isBattle || isExplore) ? 'north-pole-gp' : (cfg.trackId || 'north-pole-gp');
+    this._ensureWorld(requestedTrackId, isExplore);
+
     const splitScreen = !isTimeTrial && Boolean(cfg.splitScreen);
-    const racerCount = isTimeTrial
-      ? 1
+    const racerCount = (isTimeTrial || isExplore)
+      ? (splitScreen ? 2 : 1)
       : Math.max(splitScreen ? 2 : 1, isBattle ? Math.min(8, Number(cfg.racerCount) || 8) : (Number(cfg.racerCount) || 8));
     const reverse = Boolean(cfg.reverse);
     const difficulty = cfg.difficulty || 'pro';
@@ -678,7 +855,7 @@ class SantaRaceWarApp {
     const p2CarId = cfg.p2CarId || 'tinsel-turbo-s';
     const p2DriverId = cfg.p2DriverId || 'ss-carol';
 
-    this.matchConfig = { modeId, splitScreen, difficulty, reverse, itemsEnabled, racerCount, p2CarId, p2DriverId };
+    this.matchConfig = { modeId, trackId: this._worldTrackId, splitScreen, difficulty, reverse, itemsEnabled, racerCount, p2CarId, p2DriverId };
     this._matchCommitted = false;
     this._goBannerTimer = 0;
     this._countdownLaunchPrimed = [false, false];
@@ -709,6 +886,9 @@ class SantaRaceWarApp {
       arena: isBattle ? arena : null,
       modeId,
     });
+    if (isExplore && arena) {
+      this.interactables.addArenaBoostPads?.(arena);
+    }
     this.combat = new CombatManager(scene, {
       events: this.events,
       track: isBattle ? null : track,
@@ -721,6 +901,12 @@ class SantaRaceWarApp {
     const playerCarId = save.selectedCar || 'sleigh-runner-90';
     const playerDriverId = save.selectedDriver || 'nick-prime';
     const playerCust = this._getCarCustomization(playerCarId);
+    const playerRefSpecs = getComputedCarSpecs(playerCarId, playerCust.upgrades);
+    const playerRefMods = getDriverModifiers(playerDriverId);
+    const playerEffTopSpeed = playerRefSpecs.topSpeedMps * (playerRefMods.topSpeedMult ?? 1.0);
+    const playerAccelPerKg =
+      (playerRefSpecs.accelForce * (playerRefMods.accelMult ?? 1.0)) /
+      Math.max(400, (playerRefSpecs.mass || 1080) * (playerRefMods.massMult ?? 1.0));
 
     const spawns = [];
     if (isBattle) {
@@ -744,7 +930,7 @@ class SantaRaceWarApp {
         ? getCarById(playerCarId)
         : isP2
           ? getCarById(p2CarId)
-          : CARS[(i * 2 + 1) % CARS.length];
+          : CARS[(i + 1) % CARS.length];
       const driverDef = isP1
         ? getDriverById(playerDriverId)
         : isP2
@@ -754,7 +940,7 @@ class SantaRaceWarApp {
         ? playerCust.upgrades
         : isP2
           ? this._getCarCustomization(p2CarId).upgrades
-          : { engine: 2, tires: 2, nitro: 2, suspension: 2, armor: 2 };
+          : { engine: 1, tires: 1, nitro: 1, suspension: 1, armor: 1 };
       const cust = isP1
         ? playerCust
         : isP2
@@ -766,6 +952,21 @@ class SantaRaceWarApp {
             };
       const carSpecs = getComputedCarSpecs(carDef.id, upgrades);
       const driverMods = getDriverModifiers(driverDef.id);
+
+      // SR-03: Class-match AI performance relative to the player's loadout & chosen difficulty
+      let vehBaseTopSpeed = carSpecs.topSpeedMps;
+      let vehBaseEngineForce = carSpecs.accelForce;
+      if (!isPlayer) {
+        const slotFrac = racerCount > 2 ? ((i - 1) % 7) / 6 : 0.5;
+        const speedBands = { rookie: [0.86, 0.91], pro: [0.93, 0.98], ace: [0.97, 1.015] };
+        const [minBand, maxBand] = speedBands[difficulty] || speedBands.pro;
+        const scale = minBand + slotFrac * (maxBand - minBand);
+        const aiMass = (carSpecs.mass || 1080) * (driverMods.massMult ?? 1.0);
+        const dTop = Math.max(0.5, driverMods.topSpeedMult ?? 1.0);
+        const dAcc = Math.max(0.5, driverMods.accelMult ?? 1.0);
+        vehBaseTopSpeed = (playerEffTopSpeed * scale) / dTop;
+        vehBaseEngineForce = (playerAccelPerKg * scale * aiMass) / dAcc;
+      }
 
       const carMesh = buildCarMesh(scene, carSpecs, cust, this.engineCtx.shadowGenerator);
       const driverMesh = buildDriverMesh(scene, driverDef);
@@ -785,8 +986,8 @@ class SantaRaceWarApp {
         position: spawn.pos,
         rotationQuaternion: quat,
         mass: carSpecs.mass || 1080,
-        baseTopSpeed: carSpecs.topSpeedMps,
-        baseEngineForce: carSpecs.accelForce,
+        baseTopSpeed: vehBaseTopSpeed,
+        baseEngineForce: vehBaseEngineForce,
         gripMult: carSpecs.gripMult,
         suspension: carSpecs.suspension,
         springStiffness: carSpecs.suspension.stiffness,
@@ -852,6 +1053,20 @@ class SantaRaceWarApp {
       this._initTimeTrialGhostVisual(scene, pSpecs, playerCust);
     } else if (modeId === MODE_IDS.ENDLESS) {
       this._initEndlessTrafficPool(scene, this.modeManager.activeMode?.getTrafficObstacles?.() || []);
+    } else if (isBattle) {
+      this._initBattleWorldVisuals(scene, modeId);
+    } else if (isExplore) {
+      this.exploreWorld = new ExploreWorldManager(scene, {
+        track,
+        arena,
+        heightAt: this.world.heightAt,
+        events: this.events,
+        audio: this.audio,
+        particles: this.particles,
+        saveManager: this.saveManager,
+        onToast: (txt, tone, dur) => this.hud.showToast(txt, tone, dur),
+      });
+      this.hud.showToast('🧭 Explore North Pole Valley — Find 12 Gifts, 6 Landmarks & 8 Rings!', 'gold', 3.4);
     }
 
     if (isBattle) {
@@ -919,6 +1134,7 @@ class SantaRaceWarApp {
     if (this.state !== GAME_STATES.PLAYING && this.state !== GAME_STATES.COUNTDOWN) return;
     this._prePauseState = this.state;
     this.state = GAME_STATES.PAUSED;
+    this.audio.unlock?.();
     this.audio.setMusicState({ paused: true });
     this.audio.updateEngine({ active: false, speedKmh: 0, dt: 1 / 60 });
     this.menus.showPause();
@@ -954,30 +1170,178 @@ class SantaRaceWarApp {
     this.audio.setMusicState({ paused: false, playing: true, finalLap: false, inMenu: true });
   }
 
+  finishExploration() {
+    if (this.matchConfig?.modeId !== MODE_IDS.FREE_ROAM) return;
+    this.modeManager?.activeMode?.completeExploration?.();
+    if (!this._matchCommitted) {
+      this._onMatchFinished();
+    }
+  }
+
+  _sampleCameraGroundHeight(x, z, refY = 2) {
+    let groundY = -100;
+    if (typeof this.world?.heightAt === 'function') {
+      groundY = this.world.heightAt(x, z);
+    }
+    const r = Math.hypot(x, z);
+    if (r < 76 && typeof this.world?.arenaData?.getGroundHeightAt === 'function') {
+      const arenaY = this.world.arenaData.getGroundHeightAt(x, z, refY);
+      if (Number.isFinite(arenaY)) {
+        groundY = Math.max(groundY, arenaY);
+      }
+    }
+    const conns = this.world?.connectorRoads;
+    if (Array.isArray(conns)) {
+      for (let i = 0; i < conns.length; i++) {
+        const c = conns[i];
+        const pts = c.points || [];
+        for (let k = 0; k < pts.length - 1; k++) {
+          const a = pts[k], b = pts[k + 1];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const len2 = dx * dx + dz * dz || 1;
+          const u = clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1);
+          const cx = a.x + dx * u, cz = a.z + dz * u;
+          if (Math.hypot(x - cx, z - cz) <= (c.width || 15) * 0.55) {
+            groundY = Math.max(groundY, a.y + (b.y - a.y) * u);
+          }
+        }
+      }
+    }
+    return groundY;
+  }
+
   _recoverVehicle(veh) {
     if (!veh) return;
     const isBattle = BATTLE_MODES.has(this.matchConfig?.modeId);
+    const isExplore = this.matchConfig?.modeId === MODE_IDS.FREE_ROAM;
     let pos;
     let yaw = 0;
     if (isBattle) {
       const pads = this.world.arenaData.spawnPads || [];
       const pad = pads[0] || { x: 0, y: 2.0, z: 38, yaw: Math.PI };
-      pos = { x: pad.x, y: pad.y + 0.8, z: pad.z };
+      pos = { x: pad.x, y: pad.y + 0.85, z: pad.z };
       yaw = pad.yaw ?? Math.atan2(-pad.x, -pad.z);
+    } else if (isExplore) {
+      const vp = veh.state.position;
+      const distCenter = Math.hypot(vp.x, vp.z);
+      let handled = false;
+      if (distCenter < 76) {
+        const pads = this.world.arenaData.spawnPads || [];
+        let bestPad = pads[0] || { x: 0, y: 2.0, z: -48, yaw: 0 };
+        let bestD = Infinity;
+        for (let i = 0; i < pads.length; i++) {
+          const d = Math.hypot(vp.x - pads[i].x, vp.z - pads[i].z);
+          if (d < bestD) { bestD = d; bestPad = pads[i]; }
+        }
+        const gPad = this.world.arenaData.getGroundHeightAt?.(bestPad.x, bestPad.z, bestPad.y + 1.5) ?? bestPad.y;
+        pos = { x: bestPad.x, y: Math.max(bestPad.y, gPad) + 0.85, z: bestPad.z };
+        yaw = bestPad.yaw ?? Math.atan2(-bestPad.x, -bestPad.z);
+        handled = true;
+      }
+
+      // Check Open World connector roads & Frozen Lake basin before falling back to outer GP spline
+      let bestConn = null;
+      const conns = this.world?.connectorRoads || [];
+      for (let i = 0; i < conns.length; i++) {
+        const c = conns[i];
+        const pts = c.points || [];
+        for (let k = 0; k < pts.length - 1; k++) {
+          const a = pts[k], b = pts[k + 1];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const len2 = dx * dx + dz * dz || 1;
+          const u = clamp(((vp.x - a.x) * dx + (vp.z - a.z) * dz) / len2, 0, 1);
+          const cx = a.x + dx * u, cz = a.z + dz * u;
+          const d = Math.hypot(vp.x - cx, vp.z - cz);
+          if (d < 32 && (!bestConn || d < bestConn.dist)) {
+            bestConn = {
+              dist: d,
+              x: cx,
+              y: a.y + (b.y - a.y) * u,
+              z: cz,
+              yaw: Math.atan2(dx, dz),
+            };
+          }
+        }
+      }
+
+      if (!handled && bestConn) {
+        pos = { x: bestConn.x, y: bestConn.y + 0.85, z: bestConn.z };
+        yaw = bestConn.yaw;
+        handled = true;
+      }
+
+      if (!handled && Math.hypot(vp.x + 125, vp.z - 225) < 95 && vp.y < 8) {
+        const iceX = clamp(vp.x, -295, 45);
+        const iceZ = clamp(vp.z, 130, 305);
+        const iceY = Math.max(0.05, this.world?.heightAt?.(iceX, iceZ) ?? 0.05);
+        const fwd = veh.state.forward || { x: 0, z: 1 };
+        pos = { x: iceX, y: iceY + 0.85, z: iceZ };
+        yaw = Math.atan2(fwd.x, fwd.z);
+        handled = true;
+      }
+
+      if (!handled) {
+        const bp = this.world.trackSpline.projectWithBranches?.(vp);
+        const rec = bp && bp.source !== 'main' && bp.distanceToCenterline < 45
+          ? {
+              pos: { x: bp.pos.x, y: bp.pos.y + 0.85, z: bp.pos.z },
+              yaw: Math.atan2(bp.tangent.x, bp.tangent.z),
+            }
+          : this.world.trackSpline.getRecoveryTransform(vp, 1, 0.85);
+        const terrY = this.world?.heightAt?.(rec.pos.x, rec.pos.z) ?? -100;
+        pos = {
+          x: rec.pos.x,
+          y: Math.max(rec.pos.y + 0.85, terrY + 0.9),
+          z: rec.pos.z,
+        };
+        yaw = rec.yaw;
+      }
     } else {
       const rec = this.world.trackSpline.getRecoveryTransform(
         veh.state.position,
         this.matchConfig?.reverse ? -1 : 1,
         0.85
       );
-      pos = { x: rec.pos.x, y: rec.pos.y + 0.85, z: rec.pos.z };
+      const terrY = this.world?.heightAt?.(rec.pos.x, rec.pos.z) ?? -100;
+      pos = {
+        x: rec.pos.x,
+        y: Math.max(rec.pos.y + 0.85, terrY + 0.9),
+        z: rec.pos.z,
+      };
       yaw = rec.yaw;
     }
     const quat = yawToQuat(yaw);
     veh.teleport(pos, quat);
     veh.state.invulnTimer = Math.max(veh.state.invulnTimer || 0, 1.5);
+
+    // Snap camera immediately so damp() never drags underground between old & recovered spots (BUG-03)
+    const isP1 = veh === this.playerVehicle;
+    const isP2 = this.matchConfig?.splitScreen && veh === this.player2Vehicle;
+    if ((isP1 || isP2) && this.cameraRig) {
+      const engine = this.engineCtx?.scene?.getEngine?.();
+      const rawAspect = engine ? engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()) : 16 / 9;
+      const splitScreen = Boolean(this.matchConfig?.splitScreen);
+      const camAspect = splitScreen ? (rawAspect >= 1 ? rawAspect * 0.5 : rawAspect * 2) : rawAspect;
+      const st = veh.getState();
+      const snap = computeChaseCameraTarget({
+        pos: st.position,
+        forward: st.forward,
+        velocity: { x: 0, y: 0, z: 0 },
+        speed: 0,
+        aspect: camAspect,
+        fovBaseDeg: this.cameraRig.fovBaseDeg,
+        fovNitroDeg: this.cameraRig.fovNitroDeg,
+      });
+      const minCamY = this._sampleCameraGroundHeight(snap.position.x, snap.position.z, st.position.y + 1.5) + 1.35;
+      if (Number.isFinite(minCamY) && snap.position.y < minCamY) {
+        snap.position.y = minCamY;
+      }
+      if (isP1) this.cameraRig.snapTo(snap.position, snap.target);
+      else this.cameraRig.snapPlayer2To(snap.position, snap.target);
+    }
+
     if (veh.isPlayer) {
-      this.hud.showToast('🔄 Recovered to Track', 'info', 1.4);
+      this.hud.showToast(isExplore ? '🔄 Recovered to Safe Ground' : '🔄 Recovered to Track', 'info', 1.4);
     }
   }
 
@@ -1011,6 +1375,8 @@ class SantaRaceWarApp {
       this.inputsById[this.player2Vehicle.id] = this.player2Input;
     }
 
+    const activeModeForAi = this.modeManager?.activeMode;
+    const modeCtxForAi = activeModeForAi?.ctx;
     const aiContext = {
       track: this.world.trackSpline,
       arena: this.world.arenaData,
@@ -1020,9 +1386,9 @@ class SantaRaceWarApp {
       boostPads: this.interactables?.boostPads || [],
       presents: this.interactables?.presents || [],
       hazards: this.combat?.hazards?.slicks || [],
-      stormRadius: this.matchContext?.stormRadius ?? 80,
-      crownPos: this.matchContext?.crownPos || null,
-      crownHolderId: this.matchContext?.crownHolderId || null,
+      stormRadius: activeModeForAi?.stormRadius ?? modeCtxForAi?.stormRadius ?? 80,
+      crownPos: activeModeForAi?.crown?.position || modeCtxForAi?.crownPos || null,
+      crownHolderId: activeModeForAi?.crown?.holderId || modeCtxForAi?.crownHolderId || null,
     };
 
     for (let i = 0; i < this.vehicles.length; i++) {
@@ -1033,8 +1399,9 @@ class SantaRaceWarApp {
           this.inputsById[veh.id] = ai.step(dt, veh, aiContext);
         }
       }
-      // Recover if vehicle falls out of world bounds
-      if (veh.state.position.y < -35) {
+      // Recover if vehicle falls out of world bounds or exits valley perimeter
+      const vp = veh.state.position;
+      if (vp.y < -15 || Math.hypot(vp.x, vp.z) > 615) {
         this._recoverVehicle(veh);
       }
     }
@@ -1047,6 +1414,9 @@ class SantaRaceWarApp {
     }
     stepPhysics(this.engineCtx.scene, dt);
     this.collisions.step(dt);
+    for (let i = 0; i < this.vehicles.length; i++) {
+      this.vehicles[i].postPhysicsStabilize?.();
+    }
 
     const scrapes = this.collisions.consumeWallScrapes?.();
     if (scrapes && scrapes.length > 0 && this.particles) {
@@ -1069,8 +1439,11 @@ class SantaRaceWarApp {
 
     // 3. Interactables (Item Boxes, Coins, Presents, Boost Pads, Train, Snowmen)
     this.interactables.update(dt, this.vehicles, {
-      onItemBox: (veh) => {
+      onItemBox: (veh, box) => {
         if (!itemsEnabled) return;
+        if (box) {
+          this.particles?.emitExplosion?.({ x: box.x, y: box.y, z: box.z }, [0.35, 0.92, 1.0], 14);
+        }
         this.combat.pickupItemBox(veh, {
           modeId: this.matchConfig.modeId,
           isBattle,
@@ -1091,9 +1464,31 @@ class SantaRaceWarApp {
         });
         if (vehState.isPlayer) this.audio.playPickup('coin');
       },
-      onBoostPad: (veh) => {
+      onGiftStackCollect: (veh, gs) => {
         const vehState = veh.getState?.() ?? (veh.state || veh);
-        veh.applyBoost(1.0, 1.32);
+        if (this.matchConfig?.modeId === MODE_IDS.PRESENT_RUSH) {
+          this.modeManager.handlePickup(veh, { type: 'present', value: 1, golden: false });
+        } else {
+          veh.addCoins?.(1);
+        }
+        vehState.nitro = clamp((vehState.nitro || 0) + 0.18, 0, 1);
+        this.particles?.emitExplosion?.(
+          { x: gs.homeX, y: gs.homeY + 0.7, z: gs.homeZ },
+          [1.0, 0.84, 0.22],
+          18
+        );
+        if (vehState.isPlayer) {
+          this.audio.playPickup('coin');
+          this.hud.showToast(
+            this.matchConfig?.modeId === MODE_IDS.PRESENT_RUSH ? '🎁 Gift Collected! (+1 Present)' : '🎁 Gift Box Smashed! (+1 💰 · +Nitro)',
+            'gold',
+            1.6
+          );
+        }
+      },
+      onBoostPad: (veh, pad) => {
+        const vehState = veh.getState?.() ?? (veh.state || veh);
+        veh.applyBoost(1.0, pad?.power || 1.32);
         vehState.nitro = clamp((vehState.nitro || 0) + 0.16, 0, 1);
       },
       onStuntRamp: (veh) => {
@@ -1145,11 +1540,17 @@ class SantaRaceWarApp {
       this.combat.step(dt, this.vehicles, this.inputsById, {
         modeId: this.matchConfig.modeId,
         isBattle,
+        reverse: Boolean(this.matchConfig?.reverse),
         track: isBattle ? null : this.world.trackSpline,
         arena: isBattle ? this.world.arenaData : null,
         collectibles,
         deferModeRules: true,
       });
+    }
+
+    // 4b. Open World Explore Activities
+    if (this.exploreWorld) {
+      this.exploreWorld.step(dt, this.vehicles);
     }
 
     // 5. Mode rules (Laps, Checkpoints, Knockout, Endless, Time Trial Ghost, 4 Battle modes)
@@ -1218,13 +1619,14 @@ class SantaRaceWarApp {
       driftsMagenta: this._matchDriftsMagenta || 0,
       overtakes: this._matchOvertakes || 0,
       itemsUsed: this._matchItemsUsed || 0,
-      coinsCollected: pState.coins || 0,
+      coinsCollected: Math.max(pState.coinsCollected || 0, pState.coins || 0),
       distanceKm: (this._matchDistanceMeters || 0) / 1000,
       rocketStart: Boolean(this._playerRocketStarted),
       splitScreen: Boolean(this.matchConfig?.splitScreen),
       elapsedSec: endResult.elapsedSec ?? endResult.elapsed ?? this.matchContext?.elapsed ?? 0,
       timeMs: endResult.timeMs || null,
       bestLapMs: endResult.bestLapMs || null,
+      exploreSummary: this.exploreWorld?.getSummary?.() || null,
       standings,
     };
 
@@ -1250,7 +1652,8 @@ class SantaRaceWarApp {
       p2Rank,
       bestLapMs: matchSummary.bestLapMs,
       rewards,
-      coinsEarned: rewards.total,
+      coinsEarned: rewards.total + (matchSummary.exploreSummary?.coinsEarned || 0),
+      exploreSummary: matchSummary.exploreSummary,
       unlockedAchievements: newlyUnlocked,
       standings,
     });
@@ -1365,6 +1768,8 @@ class SantaRaceWarApp {
       this._updateTimeTrialGhostVisual(dt);
     } else if (this.matchConfig?.modeId === MODE_IDS.ENDLESS) {
       this._updateEndlessTrafficPool();
+    } else if (BATTLE_MODES.has(this.matchConfig?.modeId)) {
+      this._syncBattleWorldVisuals(dt);
     }
 
     // Battle Lock-On target for camera
@@ -1387,13 +1792,19 @@ class SantaRaceWarApp {
       }
     }
 
-    this.cameraRig.update(pState, dt, { lockOnTarget: lockTarget });
+    const groundHeightAt = (x, z, refY) => this._sampleCameraGroundHeight(x, z, refY);
+    this.cameraRig.update(pState, dt, { lockOnTarget: lockTarget, groundHeightAt });
     const p2State = this.matchConfig?.splitScreen ? this.player2Vehicle?.getState() : null;
     if (p2State) {
-      this.cameraRig.updatePlayer2(p2State, dt, { lockOnTarget: lockTarget });
+      this.cameraRig.updatePlayer2(p2State, dt, { lockOnTarget: lockTarget, groundHeightAt });
     }
     this.engineCtx.updateShadowCenter(pState.position);
-    this.particles.update(dt, this.cameraRig.camera?.position || pState.position, this.vehicles.map((v) => v.getState()));
+    this.particles.update(
+      dt,
+      this.cameraRig.camera?.position || pState.position,
+      this.vehicles.map((v) => v.getState()),
+      this.world?.heightAt || null
+    );
 
     // Audio telemetry (SynthAudio.updateEngine owns P1 engine + drift-tier chimes + nitro ignite/blow-off)
     this.audio.updateEngine({ ...pState, dt });
@@ -1407,31 +1818,37 @@ class SantaRaceWarApp {
 
     // Minimap
     const isBattle = BATTLE_MODES.has(this.matchConfig?.modeId);
+    const isExplore = this.matchConfig?.modeId === MODE_IDS.FREE_ROAM;
+    const activeMode = this.modeManager?.activeMode;
+    const modeCtx = activeMode?.ctx;
+    const exploreSummary = isExplore ? this.exploreWorld?.getSummary?.() : null;
+
     this.minimap.render({
       vehicles: this.vehicles.map((v) => v.getState()),
       itemBoxes: this.interactables?.itemBoxes || [],
       presents: this.interactables?.presents || [],
-      crownPos: this.matchContext?.crownPos || null,
-      stormRadius: isBattle ? (this.matchContext?.stormRadius ?? null) : null,
+      crownPos: activeMode?.crown?.position || modeCtx?.crownPos || null,
+      stormRadius: isBattle ? (activeMode?.stormRadius ?? modeCtx?.stormRadius ?? null) : null,
+      connectorRoads: isExplore ? (this.world?.connectorRoads || null) : null,
+      exploreMarkers: exploreSummary?.minimapMarkers || null,
     });
 
     // HUD
     const scoreboard = this.modeManager.getScoreboard();
     const rearThreat = Boolean(pState.rearThreat);
-    const p1Boosting = pState.nitroActive || pState.miniTurboTimer > 0 || pState.stuntBoostTimer > 0 || pState.rocketTimer > 0;
-    const p2Boosting = p2State && (p2State.nitroActive || p2State.miniTurboTimer > 0 || p2State.stuntBoostTimer > 0 || p2State.rocketTimer > 0);
+    const p1Boosting = pState.nitroActive || pState.miniTurboTimer > 0 || pState.stuntBoostTimer > 0 || pState.rocketTimer > 0 || pState.northStarTimer > 0;
+    const p2Boosting = p2State && (p2State.nitroActive || p2State.miniTurboTimer > 0 || p2State.stuntBoostTimer > 0 || p2State.rocketTimer > 0 || p2State.northStarTimer > 0);
     const speedlineIntensity = (p1Boosting || p2Boosting)
       ? clamp((Math.max(pState.speedKmh || 0, p2State?.speedKmh || 0) - 90) / 140, 0.35, 1)
       : clamp(((pState.speedKmh || 0) - 180) / 120, 0, 0.5);
 
-    const activeMode = this.modeManager?.activeMode;
     const isTimedCountdown =
       this.matchConfig?.modeId === MODE_IDS.ENDLESS ||
       this.matchConfig?.modeId === MODE_IDS.ORNAMENT_WAR ||
       this.matchConfig?.modeId === MODE_IDS.PRESENT_RUSH;
     const displayTimeSec = isTimedCountdown
-      ? (this.matchContext?.timeRemaining ?? activeMode?.timeRemaining ?? 0)
-      : (this.matchContext?.elapsed || 0);
+      ? (activeMode?.timeRemaining ?? modeCtx?.timeRemaining ?? 0)
+      : (modeCtx?.elapsed || this.matchContext?.elapsed || 0);
 
     this.hud.update({
       dt,
@@ -1444,7 +1861,9 @@ class SantaRaceWarApp {
       totalLaps: this.matchContext?.totalLaps || 3,
       lapLabel: isBattle
         ? `SCORE ${Math.floor(pState.score || 0)}`
-        : `LAP ${pState.lap || 1} / ${this.matchContext?.totalLaps || 3}`,
+        : isExplore
+          ? 'FREE EXPLORE'
+          : `LAP ${pState.lap || 1} / ${this.matchContext?.totalLaps || 3}`,
       elapsedSec: displayTimeSec,
       splitDeltaSec: pState.splitDeltaSec ?? activeMode?.splitDeltaSec ?? null,
       speedKmh: pState.speedKmh || 0,
@@ -1455,12 +1874,17 @@ class SantaRaceWarApp {
       driftTime: pState.driftTime,
       driftTier: pState.driftTier,
       heldItem: pState.heldItem,
+      heldItemCharges: pState.dashCharges || 0,
+      rouletteActive: (pState.rouletteTimer || 0) > 0,
+      rouletteDisplayItem: pState.rouletteDisplayItem || null,
+      empWarning: (pState.empWarningTimer || 0) > 0,
+      exploreProgress: exploreSummary,
       coins: pState.coins || 0,
       comboText: pState.slipstreamActive ? 'SLIPSTREAM' : (pState.miniTurboTimer > 0 ? 'TURBO' : ''),
       scoreboard: isBattle || this.matchConfig?.modeId === MODE_IDS.KNOCKOUT ? scoreboard : null,
       countdownText,
       rocketHint: this.state === GAME_STATES.COUNTDOWN,
-      wrongWay: pState.wrongWay,
+      wrongWay: isExplore ? false : pState.wrongWay,
       rearThreat,
       p2: p2State ? {
         rank: p2State.rank || 2,
@@ -1468,7 +1892,9 @@ class SantaRaceWarApp {
         totalLaps: this.matchContext?.totalLaps || 3,
         lapLabel: isBattle
           ? `SCORE ${Math.floor(p2State.score || 0)}`
-          : `LAP ${p2State.lap || 1} / ${this.matchContext?.totalLaps || 3}`,
+          : isExplore
+            ? 'FREE EXPLORE'
+            : `LAP ${p2State.lap || 1} / ${this.matchContext?.totalLaps || 3}`,
         speedKmh: p2State.speedKmh || 0,
         gear: p2State.gear || 1,
         nitroRatio: p2State.nitro ?? 1,
@@ -1477,7 +1903,10 @@ class SantaRaceWarApp {
         driftTime: p2State.driftTime,
         driftTier: p2State.driftTier,
         heldItem: p2State.heldItem,
-        wrongWay: p2State.wrongWay,
+        heldItemCharges: p2State.dashCharges || 0,
+        rouletteActive: (p2State.rouletteTimer || 0) > 0,
+        rouletteDisplayItem: p2State.rouletteDisplayItem || null,
+        wrongWay: isExplore ? false : p2State.wrongWay,
       } : null,
     });
   }

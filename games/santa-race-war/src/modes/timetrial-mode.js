@@ -410,7 +410,9 @@ export function createTimeTrialMode() {
       if (!s) return;
       const type = typeof item === 'string' ? item : item?.type;
       if (type === 'coin') {
-        s.coins = (s.coins || 0) + (item?.value ?? 1);
+        const add = Math.max(0, Number(item?.value ?? 1) || 0);
+        s.coinsCollected = (s.coinsCollected || 0) + add;
+        s.coins = clamp((s.coins || 0) + add, 0, 10);
       }
     },
 

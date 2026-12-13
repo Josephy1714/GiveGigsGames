@@ -9,7 +9,53 @@
     <meta name="description" content="Santa Race War — 3D Babylon.js + Havok WASM holiday combat racer and battle arena.">
     <title>Santa Race War</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
-    <link rel="stylesheet" href="./game.css">
+    <link rel="stylesheet" href="./game.css?v=20261212b">
+    <script type="importmap">
+      {
+        "imports": {
+          "./src/ai/battle-ai.js": "./src/ai/battle-ai.js?v=20261212b",
+          "./src/ai/race-ai.js": "./src/ai/race-ai.js?v=20261212b",
+          "./src/audio/synth-audio.js": "./src/audio/synth-audio.js?v=20261212b",
+          "./src/combat/hazards.js": "./src/combat/hazards.js?v=20261212b",
+          "./src/combat/items.js": "./src/combat/items.js?v=20261212b",
+          "./src/combat/projectiles.js": "./src/combat/projectiles.js?v=20261212b",
+          "./src/contracts.js": "./src/contracts.js?v=20261212b",
+          "./src/core/engine.js": "./src/core/engine.js?v=20261212b",
+          "./src/core/events.js": "./src/core/events.js?v=20261212b",
+          "./src/core/input.js": "./src/core/input.js?v=20261212b",
+          "./src/core/math.js": "./src/core/math.js?v=20261212b",
+          "./src/core/save.js": "./src/core/save.js?v=20261212b",
+          "./src/data/cars.js": "./src/data/cars.js?v=20261212b",
+          "./src/data/drivers.js": "./src/data/drivers.js?v=20261212b",
+          "./src/data/progression.js": "./src/data/progression.js?v=20261212b",
+          "./src/data/survivor-drivers.js": "./src/data/survivor-drivers.js?v=20261212b",
+          "./src/data/tracks.js": "./src/data/tracks.js?v=20261212b",
+          "./src/entities/car-mesh.js": "./src/entities/car-mesh.js?v=20261212b",
+          "./src/entities/driver-mesh.js": "./src/entities/driver-mesh.js?v=20261212b",
+          "./src/entities/interactables.js": "./src/entities/interactables.js?v=20261212b",
+          "./src/main.js": "./src/main.js?v=20261212b",
+          "./src/modes/battle-mode.js": "./src/modes/battle-mode.js?v=20261212b",
+          "./src/modes/explore-world.js": "./src/modes/explore-world.js?v=20261212b",
+          "./src/modes/mode-manager.js": "./src/modes/mode-manager.js?v=20261212b",
+          "./src/modes/race-mode.js": "./src/modes/race-mode.js?v=20261212b",
+          "./src/modes/timetrial-mode.js": "./src/modes/timetrial-mode.js?v=20261212b",
+          "./src/physics/collisions.js": "./src/physics/collisions.js?v=20261212b",
+          "./src/physics/havok-init.js": "./src/physics/havok-init.js?v=20261212b",
+          "./src/physics/surfaces.js": "./src/physics/surfaces.js?v=20261212b",
+          "./src/physics/vehicle.js": "./src/physics/vehicle.js?v=20261212b",
+          "./src/ui/hud.js": "./src/ui/hud.js?v=20261212b",
+          "./src/ui/menus.js": "./src/ui/menus.js?v=20261212b",
+          "./src/world/camera.js": "./src/world/camera.js?v=20261212b",
+          "./src/world/christmas-map.js": "./src/world/christmas-map.js?v=20261212b",
+          "./src/world/minimap.js": "./src/world/minimap.js?v=20261212b",
+          "./src/world/particles.js": "./src/world/particles.js?v=20261212b",
+          "./src/world/props-christmas.js": "./src/world/props-christmas.js?v=20261212b",
+          "./src/world/textures.js": "./src/world/textures.js?v=20261212b",
+          "./src/world/track-spline.js": "./src/world/track-spline.js?v=20261212b",
+          "./src/world/world-builder.js": "./src/world/world-builder.js?v=20261212b"
+        }
+      }
+    </script>
     <script>
       if ((location.protocol === "https:" || location.protocol === "http:") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
         window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
@@ -41,7 +87,7 @@
           <h1>SANTA <span>RACE WAR</span></h1>
         </div>
         <div class="topbar-stats">
-          <div class="coin-pill" title="North Pole Coins">🪙 <b id="menu-coins">0</b></div>
+          <div class="coin-pill" title="North Pole Coins">💰 <b id="menu-coins">0</b></div>
           <div class="stat-chip">🏆 <b id="menu-wins">0</b> Wins</div>
           <div class="stat-chip">💥 <b id="menu-kos">0</b> KOs</div>
           <button type="button" class="nav-pill" data-nav="main">Play</button>
@@ -65,7 +111,7 @@
               <span class="mode-icon">🏁</span>
               <div class="mode-body">
                 <div class="mode-badges"><span class="mode-cat cat-circuit">CIRCUIT</span><span class="mode-players">1P / 2P · 8–12</span></div>
-                <strong>Grand Prix</strong><small>3-lap 8-racer combat circuit on North Pole GP.</small>
+                <strong>Grand Prix</strong><small>3-lap combat racing across 3 interconnected North Pole circuits.</small>
               </div>
             </button>
             <button type="button" class="mode-card" data-mode="time-trial">
@@ -90,10 +136,10 @@
               </div>
             </button>
             <button type="button" class="mode-card" data-mode="free-roam">
-              <span class="mode-icon">❄️</span>
+              <span class="mode-icon">🧭</span>
               <div class="mode-body">
-                <div class="mode-badges"><span class="mode-cat cat-circuit">CIRCUIT</span><span class="mode-players">1P / 2P · Open</span></div>
-                <strong>Free Roam</strong><small>Open North Pole island practice &amp; stunt playground.</small>
+                <div class="mode-badges"><span class="mode-cat cat-explore">OPEN WORLD</span><span class="mode-players">1P / 2P · Explore</span></div>
+                <strong>Open World Explore</strong><small>Roam the connected North Pole, Colosseum &amp; Lake — 12 Gifts, 6 Landmarks &amp; 8 Rings!</small>
               </div>
             </button>
             <button type="button" class="mode-card" data-mode="ornament-war">
@@ -126,15 +172,24 @@
             </button>
           </div>
 
+          <div class="circuit-selector-row" id="opt-group-track">
+            <span class="circuit-sel-label">Circuit Map</span>
+            <div class="segmented" id="track-selector-seg" data-opt="trackId">
+              <button type="button" class="active" data-value="village-colosseum-dash" title="Compact 1.16 km Candy Plaza &amp; Colosseum Dash">Candy Plaza Dash (1.2 km)</button>
+              <button type="button" data-value="glacier-cavern-sprint" title="Compact 1.30 km Frozen Lake &amp; Cavern Sprint">Frozen Lake Sprint (1.3 km)</button>
+              <button type="button" data-value="north-pole-gp" title="Full 2.45 km North Pole Grand Prix">North Pole GP (2.4 km)</button>
+            </div>
+          </div>
+
           <div class="config-row" id="match-options">
-            <label class="field-group">
+            <label class="field-group" id="opt-group-players">
               <span>Players</span>
               <div class="segmented" data-opt="splitScreen">
                 <button type="button" class="active" data-value="false">1P Solo</button>
                 <button type="button" data-value="true">2P Split-Screen</button>
               </div>
             </label>
-            <label class="field-group">
+            <label class="field-group" id="opt-group-difficulty">
               <span>Difficulty</span>
               <div class="segmented" data-opt="difficulty">
                 <button type="button" data-value="rookie">Rookie</button>
@@ -142,21 +197,21 @@
                 <button type="button" data-value="ace">Ace</button>
               </div>
             </label>
-            <label class="field-group">
+            <label class="field-group" id="opt-group-reverse">
               <span>Direction</span>
               <div class="segmented" data-opt="reverse">
                 <button type="button" class="active" data-value="false">Forward</button>
                 <button type="button" data-value="true">Reverse</button>
               </div>
             </label>
-            <label class="field-group">
+            <label class="field-group" id="opt-group-items">
               <span>Combat Items</span>
               <div class="segmented" data-opt="itemsEnabled">
                 <button type="button" class="active" data-value="true">Holiday Warfare</button>
                 <button type="button" data-value="false">Pure Race</button>
               </div>
             </label>
-            <label class="field-group">
+            <label class="field-group" id="opt-group-racers">
               <span>Racers</span>
               <div class="segmented" data-opt="racerCount">
                 <button type="button" class="active" data-value="8">8</button>
@@ -260,12 +315,16 @@
             <span id="hud-delta" class="split-delta"></span>
           </div>
         </div>
+        <div class="hud-box explore-tracker-box" id="hud-explore-box" hidden>
+          <span class="explore-zone-title" id="hud-explore-zone">📍 Christmas Village Plaza</span>
+          <div class="explore-stats-row" id="hud-explore-stats">🎁 0/12 · 📍 0/6 · 🌀 0/8</div>
+        </div>
         <div class="hud-box scoreboard-box" id="hud-scoreboard" hidden></div>
       </div>
 
       <div class="hud-top-center">
         <div id="hud-countdown" class="countdown-banner" hidden>3</div>
-        <div id="hud-countdown-hint" class="countdown-hint" hidden>Hold Gas on 1 → GO! for Rocket Start</div>
+        <div id="hud-countdown-hint" class="countdown-hint" hidden>Hold Gas or Nitro on 1 → GO! for Rocket Start</div>
         <div id="hud-wrongway" class="warning-pill" hidden>WRONG WAY!</div>
         <div id="hud-rear-threat" class="threat-pill" hidden>⚠ REAR THREAT</div>
         <div id="hud-toast" class="toast-callout" hidden></div>
@@ -274,6 +333,8 @@
       <div class="hud-top-right">
         <canvas id="minimap-canvas" width="176" height="176" aria-label="3D Track Minimap"></canvas>
         <div class="hud-quick-btns">
+          <button type="button" id="hud-btn-finish-explore" class="hud-pill-btn" title="Finish Exploration &amp; Save Summary" hidden>🏁 Finish</button>
+          <button type="button" id="hud-btn-recover" class="hud-icon-btn" title="Recover Sleigh (R)">🔄</button>
           <button type="button" id="hud-btn-cam" class="hud-icon-btn" title="Camera (V)">📷</button>
           <button type="button" id="hud-btn-pause" class="hud-icon-btn" title="Pause (P)">⏸</button>
         </div>
@@ -287,7 +348,7 @@
             <small id="hud-item-hint">Hit Item Box</small>
           </div>
         </div>
-        <div class="coin-counter">🪙 <b id="hud-coins">0</b>/10 <span id="hud-combo"></span></div>
+        <div class="coin-counter">💰 <b id="hud-coins">0</b>/10 <span id="hud-combo"></span></div>
       </div>
 
       <div class="hud-bottom-right">
@@ -325,7 +386,7 @@
                 <small id="hud-p2-item-hint">Period (.) Use</small>
               </div>
             </div>
-            <div class="coin-counter p2-coin-counter">🪙 <b id="hud-p2-coins">0</b>/10</div>
+            <div class="coin-counter p2-coin-counter">💰 <b id="hud-p2-coins">0</b>/10</div>
           </div>
           <div class="p2-right-stack">
             <div id="hud-p2-drift-badge" class="drift-tier-badge p2-drift-badge" hidden>BLUE TURBO</div>
@@ -362,7 +423,7 @@
             <span class="pause-ctrl-title">1P &amp; Gamepad</span>
             <div class="pause-ctrl-list">
               <span><kbd>WASD</kbd> / <kbd>L-Stick</kbd> Drive</span>
-              <span><kbd>Space</kbd> / <kbd>A</kbd> Nitro</span>
+              <span><kbd>Space</kbd> / <kbd>B</kbd> Nitro (Auto-Gas)</span>
               <span><kbd>C</kbd> / <kbd>R1</kbd> Drift</span>
               <span><kbd>E</kbd> / <kbd>X</kbd> Item · <kbd>Q</kbd> Rear</span>
               <span><kbd>V</kbd> Camera · <kbd>R</kbd> Recover</span>
@@ -403,7 +464,7 @@
     </div>
 
     <script src="../_shared/game-select.js" defer></script>
-    <script type="module" src="./src/main.js"></script>
+    <script type="module" src="./src/main.js?v=20261212b"></script>
   </body>
 </html>
 

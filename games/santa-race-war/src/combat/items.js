@@ -423,6 +423,9 @@ export class CombatManager {
     this._shieldMeshes = new Map();
     this._iceMeshes = new Map();
     this._trailMeshes = new Map();
+    this._northStarMeshes = new Map();
+    this._rocketMeshes = new Map();
+    this._empMeshes = new Map();
     this._tetherMeshes = [];
     this._mats = null;
     if (this.scene) {
@@ -474,7 +477,25 @@ export class CombatManager {
     tether.alpha = 0.72;
     tether.disableLighting = true;
 
-    this._mats = { shield, shieldWarn, ice, trail, trailSlick, trailShield, tether };
+    const northStarAura = new StandardMaterial('combatNorthStarMat', s);
+    northStarAura.diffuseColor = new Color3(1.0, 0.86, 0.22);
+    northStarAura.emissiveColor = new Color3(1.0, 0.75, 0.14);
+    northStarAura.alpha = 0.42;
+    northStarAura.disableLighting = true;
+
+    const rocketFlame = new StandardMaterial('combatRocketMat', s);
+    rocketFlame.diffuseColor = new Color3(1.0, 0.36, 0.14);
+    rocketFlame.emissiveColor = new Color3(1.0, 0.48, 0.12);
+    rocketFlame.alpha = 0.68;
+    rocketFlame.disableLighting = true;
+
+    const empRing = new StandardMaterial('combatEmpMat', s);
+    empRing.diffuseColor = new Color3(0.72, 0.35, 1.0);
+    empRing.emissiveColor = new Color3(0.65, 0.28, 1.0);
+    empRing.alpha = 0.56;
+    empRing.disableLighting = true;
+
+    this._mats = { shield, shieldWarn, ice, trail, trailSlick, trailShield, tether, northStarAura, rocketFlame, empRing };
   }
 
   /**
@@ -569,13 +590,20 @@ export class CombatManager {
 
     switch (itemId) {
       case ITEM_IDS.ZIPPER_ROCKET: {
+        state.spinOutTimer = 0;
+        state.slickTimer = 0;
         state.rocketTimer = Math.max(state.rocketTimer || 0, def.duration);
         applyVehicleBoost(vehicle, def.duration, 1 + def.speedBonus);
+        if ((state.speedMps || 0) < 18) {
+          const mass = Math.max(1, state.mass ?? vehicle?.mass ?? 650);
+          applyVehicleImpulse(vehicle, { x: fwd.x * mass * 10, y: 0, z: fwd.z * mass * 10 });
+        }
         break;
       }
       case ITEM_IDS.CANDY_CANE_MISSILE: {
         this.projectiles.spawnCandyMissile(vehicle, {
           rearAim,
+          reverse: Boolean(context.reverse),
           vehicles: allVehicles,
           forward: fwd,
           position: state.position,
@@ -631,8 +659,13 @@ export class CombatManager {
         state.invulnTimer = Math.max(state.invulnTimer || 0, def.duration);
         state.frozenTimer = 0;
         state.empTimer = 0;
+        state.slickTimer = 0;
         state.spinOutTimer = 0;
         applyVehicleBoost(vehicle, def.duration, 1 + def.speedBonus);
+        if ((state.speedMps || 0) < 16) {
+          const mass = Math.max(1, state.mass ?? vehicle?.mass ?? 650);
+          applyVehicleImpulse(vehicle, { x: fwd.x * mass * 10, y: 0, z: fwd.z * mass * 10 });
+        }
         break;
       }
       case ITEM_IDS.REINDEER_DASH: {
@@ -640,6 +673,8 @@ export class CombatManager {
           state.dashCharges = def.charges || 3;
         }
         state.dashCharges -= 1;
+        state.spinOutTimer = 0;
+        state.slickTimer = 0;
         const steer = clamp(input.steer ?? 0, -1, 1);
         const longSign = rearAim ? -0.75 : 0.85;
         const dashDir = normalizeTo(
@@ -674,6 +709,8 @@ export class CombatManager {
       case ITEM_IDS.BLIZZARD_TWISTER: {
         this.projectiles.spawnBlizzardTwister(vehicle, {
           rearAim,
+          reverse: Boolean(context.reverse),
+          track: context.track ?? this.track,
           forward: fwd,
           position: state.position,
           radius: def.radius,
@@ -700,6 +737,7 @@ export class CombatManager {
       case ITEM_IDS.HYPER_SHUNT: {
         this.projectiles.startHyperShunt(vehicle, {
           duration: def.duration,
+          reverse: Boolean(context.reverse),
         });
         break;
       }
@@ -842,15 +880,16 @@ export class CombatManager {
           }
         }
 
-        // Resolve pending tap-vs-hold disambiguation
+        // Resolve pending tap-vs-hold disambiguation (fire immediately when button released!)
         const pendingTap = this._pendingTaps.get(vid);
         if (pendingTap) {
           if (input.itemHold && isHoldable) {
             this._pendingTaps.delete(vid);
             state.trailingItem = state.heldItem;
           } else {
+            const releasedQuickTap = input.itemDown === false;
             pendingTap.timer -= stepDt;
-            if (pendingTap.timer <= 0) {
+            if (releasedQuickTap || pendingTap.timer <= 0) {
               this._pendingTaps.delete(vid);
               if (state.heldItem) {
                 this.useItem(veh, pendingTap.input, vehicles, context);
@@ -911,6 +950,7 @@ export class CombatManager {
       track,
       arena,
       modeId,
+      reverse: Boolean(context.reverse),
       events: this.events,
       hazards: this.hazards,
       deferModeRules,
@@ -940,8 +980,7 @@ export class CombatManager {
 
       const hasNorthStar = (a.northStarTimer || 0) > 0;
       const hasRocket = (a.rocketTimer || 0) > 0;
-      const hasShield = (a.shieldTimer || 0) > 0;
-      if (!hasNorthStar && !hasRocket && !hasShield) continue;
+      if (!hasNorthStar && !hasRocket) continue;
 
       for (let j = 0; j < vehicles.length; j++) {
         if (i === j) continue;
@@ -980,19 +1019,6 @@ export class CombatManager {
               attackerId: a.id,
               spinOutDuration: 1.1,
               velocityDelta: { x: push.x * 10, y: 5.5, z: push.z * 10 },
-              point: { ...b.position },
-            },
-            { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh, deferModeRules }
-          );
-        } else if (hasShield) {
-          a.shieldTimer = 0;
-          resolveCombatHit(
-            bVeh,
-            {
-              type: ITEM_IDS.ORNAMENT_SHIELD,
-              attackerId: a.id,
-              spinOutDuration: 0.9,
-              velocityDelta: { x: push.x * 9.5, y: 4.5, z: push.z * 9.5 },
               point: { ...b.position },
             },
             { events: this.events, modeId, hazards: this.hazards, attackerVehicle: aVeh, deferModeRules }
@@ -1157,6 +1183,65 @@ export class CombatManager {
           }
         }
       }
+
+      // North Star Rush Golden Orbit Ring
+      let nsMesh = this._northStarMeshes.get(id);
+      if ((vs.northStarTimer || 0) > 0 && !vs.eliminated) {
+        if (!nsMesh) {
+          nsMesh = MeshBuilder.CreateTorus(`northstar-${id}`, { diameter: 3.9, thickness: 0.24, tessellation: 18 }, this.scene);
+          nsMesh.material = this._mats.northStarAura;
+          nsMesh.isPickable = false;
+          if (this._visualRoot) nsMesh.parent = this._visualRoot;
+          this._northStarMeshes.set(id, nsMesh);
+        }
+        nsMesh.position.set(vs.position.x, vs.position.y + 0.72, vs.position.z);
+        nsMesh.rotation.y = this._visualTime * 5.4;
+        const sc = 1 + Math.sin(this._visualTime * 12) * 0.08;
+        nsMesh.scaling.set(sc, sc, sc);
+        nsMesh.setEnabled?.(true);
+      } else if (nsMesh) {
+        nsMesh.setEnabled?.(false);
+      }
+
+      // Zipper Rocket Rear Afterburner Ring
+      let rkMesh = this._rocketMeshes.get(id);
+      if ((vs.rocketTimer || 0) > 0 && !vs.eliminated) {
+        if (!rkMesh) {
+          rkMesh = MeshBuilder.CreateCylinder(`rocket-${id}`, { diameterTop: 0.35, diameterBottom: 1.4, height: 2.2, tessellation: 10 }, this.scene);
+          rkMesh.material = this._mats.rocketFlame;
+          rkMesh.isPickable = false;
+          if (this._visualRoot) rkMesh.parent = this._visualRoot;
+          this._rocketMeshes.set(id, rkMesh);
+        }
+        const fwd = normalizeTo({ x: 0, y: 0, z: 1 }, vs.forward || { x: 0, y: 0, z: 1 });
+        rkMesh.position.set(vs.position.x - fwd.x * 2.4, vs.position.y + 0.55, vs.position.z - fwd.z * 2.4);
+        rkMesh.rotation.y = Math.atan2(fwd.x, fwd.z);
+        rkMesh.rotation.x = Math.PI * 0.5;
+        const fScale = 0.85 + Math.sin(this._visualTime * 28) * 0.25;
+        rkMesh.scaling.set(1, fScale, 1);
+        rkMesh.setEnabled?.(true);
+      } else if (rkMesh) {
+        rkMesh.setEnabled?.(false);
+      }
+
+      // EMP Incoming / Shock Ring
+      let empMesh = this._empMeshes.get(id);
+      const hasEmp = (vs.empWarningTimer || 0) > 0 || (vs.empTimer || 0) > 0;
+      if (hasEmp && !vs.eliminated) {
+        if (!empMesh) {
+          empMesh = MeshBuilder.CreateTorus(`emp-${id}`, { diameter: 3.4, thickness: 0.16, tessellation: 16 }, this.scene);
+          empMesh.material = this._mats.empRing;
+          empMesh.isPickable = false;
+          if (this._visualRoot) empMesh.parent = this._visualRoot;
+          this._empMeshes.set(id, empMesh);
+        }
+        empMesh.position.set(vs.position.x, vs.position.y + 1.05 + Math.sin(this._visualTime * 16) * 0.22, vs.position.z);
+        empMesh.rotation.y = -this._visualTime * 7.5;
+        empMesh.rotation.z = Math.sin(this._visualTime * 9) * 0.28;
+        empMesh.setEnabled?.(true);
+      } else if (empMesh) {
+        empMesh.setEnabled?.(false);
+      }
     }
 
     for (let t = tetherCursor; t < this._tetherMeshes.length; t++) {
@@ -1180,10 +1265,16 @@ export class CombatManager {
     for (const m of this._shieldMeshes.values()) m?.dispose?.();
     for (const m of this._iceMeshes.values()) m?.dispose?.();
     for (const m of this._trailMeshes.values()) m?.dispose?.();
+    for (const m of this._northStarMeshes.values()) m?.dispose?.();
+    for (const m of this._rocketMeshes.values()) m?.dispose?.();
+    for (const m of this._empMeshes.values()) m?.dispose?.();
     for (const m of this._tetherMeshes) m?.dispose?.();
     this._shieldMeshes.clear();
     this._iceMeshes.clear();
     this._trailMeshes.clear();
+    this._northStarMeshes.clear();
+    this._rocketMeshes.clear();
+    this._empMeshes.clear();
     this._tetherMeshes.length = 0;
     if (this._mats) {
       for (const m of Object.values(this._mats)) m?.dispose?.();

@@ -1181,9 +1181,14 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
       (vehicleState.miniTurboTimer && vehicleState.miniTurboTimer > 0) ||
       (vehicleState.stuntBoostTimer && vehicleState.stuntBoostTimer > 0)
     );
+    const hyperBoostActive = Boolean(
+      (vehicleState.northStarTimer && vehicleState.northStarTimer > 0) ||
+      vehicleState.hyperShuntActive
+    );
     const nitroOrRocket = Boolean(
       vehicleState.nitroActive ||
-      (vehicleState.rocketTimer && vehicleState.rocketTimer > 0)
+      (vehicleState.rocketTimer && vehicleState.rocketTimer > 0) ||
+      hyperBoostActive
     );
     const boosting = Boolean(nitroOrRocket || miniTurboActive);
     const targetPitch = braking ? 0.048 : boosting ? -0.042 : 0;
@@ -1223,11 +1228,13 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
       brakeFlares[i].scaling.set(bScale, bScale, 1 + brakeFlareMix * 0.4);
     }
 
+    const fwdSpd = vehicleState.forwardSpeedMps ?? speed;
     const reversing = Boolean(
       vehicleState.reversing ||
       vehicleState.gear === 'R' ||
+      vehicleState.gear === 0 ||
       vehicleState.gear === -1 ||
-      (speed < -0.6)
+      (fwdSpd < -0.3)
     );
     reverseFlareMix = damp(reverseFlareMix, reversing ? 1 : 0, 16, safeDt);
     reverseMat.emissiveColor.set(
@@ -1242,9 +1249,10 @@ export function buildCarMesh(scene, carSpec = {}, customization = {}, shadowGen 
       reverseFlares[i].scaling.set(rScale, rScale, 1 + reverseFlareMix * 0.3);
     }
 
-    // Dual-core nitro exhaust flames scaling smoothly with boost/mini-turbo
-    const throttleAmt = clamp(vehicleState.throttle ?? (Math.abs(speed) > 2 ? 0.5 : 0), 0, 1);
-    const targetFlame = nitroOrRocket ? 1.0 : miniTurboActive ? 0.84 : (throttleAmt > 0.25 ? 0.32 + throttleAmt * 0.24 : 0);
+    // Dual-core nitro exhaust flames scaling smoothly with boost/mini-turbo (never during reverse without nitro)
+    const rawThrottle = clamp(vehicleState.throttle ?? (fwdSpd > 2 ? 0.5 : 0), 0, 1);
+    const throttleAmt = (reversing && !nitroOrRocket) ? 0 : rawThrottle;
+    const targetFlame = nitroOrRocket ? 1.0 : miniTurboActive ? 0.84 : (!reversing && throttleAmt > 0.25 ? 0.32 + throttleAmt * 0.24 : 0);
     flameScaleMix = damp(flameScaleMix, targetFlame, 14, safeDt);
     if (flameScaleMix > 0.03) {
       if (nitroOrRocket) {

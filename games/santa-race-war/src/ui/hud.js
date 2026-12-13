@@ -100,6 +100,8 @@ export class HudController {
     this._eventBus = opts.eventBus || null;
     this._onPause = opts.onPause || null;
     this._onCameraToggle = opts.onCameraToggle || null;
+    this._onRecover = opts.onRecover || null;
+    this._onFinishExplore = opts.onFinishExplore || null;
     this._shouldShowTouchFn = typeof opts.shouldShowTouch === 'function' ? opts.shouldShowTouch : null;
     this._handleKoToast = Boolean(opts.handleKoToast);
 
@@ -186,6 +188,11 @@ export class HudController {
       minimap: this._byId('minimap-canvas'),
       btnCam: this._byId('hud-btn-cam'),
       btnPause: this._byId('hud-btn-pause'),
+      btnRecover: this._byId('hud-btn-recover'),
+      btnFinishExplore: this._byId('hud-btn-finish-explore'),
+      exploreBox: this._byId('hud-explore-box'),
+      exploreZone: this._byId('hud-explore-zone'),
+      exploreStats: this._byId('hud-explore-stats'),
       touchControls: this._byId('touch-controls'),
       touchLeft: this._byId('touch-left'),
       touchRight: this._byId('touch-right'),
@@ -247,6 +254,16 @@ export class HudController {
       const fn = () => this._onCameraToggle?.();
       this._els.btnCam.addEventListener('click', fn);
       this._cleanups.push(() => this._els.btnCam.removeEventListener('click', fn));
+    }
+    if (this._els.btnRecover && typeof this._els.btnRecover.addEventListener === 'function') {
+      const fn = () => this._onRecover?.();
+      this._els.btnRecover.addEventListener('click', fn);
+      this._cleanups.push(() => this._els.btnRecover.removeEventListener('click', fn));
+    }
+    if (this._els.btnFinishExplore && typeof this._els.btnFinishExplore.addEventListener === 'function') {
+      const fn = () => this._onFinishExplore?.();
+      this._els.btnFinishExplore.addEventListener('click', fn);
+      this._cleanups.push(() => this._els.btnFinishExplore.removeEventListener('click', fn));
     }
   }
 
@@ -389,16 +406,27 @@ export class HudController {
     this._setAttr('driftStroke', els.driftArc, 'stroke', driftColor);
     this._updateDriftBadge('p1Drift', els.driftBadge, tier);
 
-    // Item Slot
-    const itemId = state.heldItem || null;
-    const itemMeta = itemId ? (ITEM_HUD_META[itemId] || state.heldItemMeta || { icon: '🎁', name: String(itemId), hint: 'Press E to use' }) : null;
-    this._setClass('hasItem', els.itemSlot, 'has-item', Boolean(itemMeta));
-    this._setText('itemIcon', els.itemIcon, itemMeta ? itemMeta.icon : '🎁');
-    this._setText('itemName', els.itemName, itemMeta ? itemMeta.name : 'NO ITEM');
-    this._setText('itemHint', els.itemHint, itemMeta ? itemMeta.hint : 'Hit Item Box');
+    // Item Slot (shows live 1.1s roulette roll, held item, and multi-charge count)
+    const isRolling = Boolean(state.rouletteActive && state.rouletteDisplayItem);
+    const activeItemId = isRolling ? state.rouletteDisplayItem : (state.heldItem || null);
+    const baseItemMeta = activeItemId
+      ? (ITEM_HUD_META[activeItemId] || state.heldItemMeta || { icon: '🎁', name: String(activeItemId), hint: 'Press E to use' })
+      : null;
+    const charges = !isRolling && activeItemId === ITEM_IDS.REINDEER_DASH ? (Number(state.heldItemCharges) || 0) : 0;
+    const itemNameText = baseItemMeta
+      ? (charges > 0 ? `${baseItemMeta.name} ×${charges}` : baseItemMeta.name)
+      : 'NO ITEM';
+    const itemHintText = isRolling
+      ? 'Rolling item…'
+      : (baseItemMeta ? baseItemMeta.hint : 'Hit Item Box');
+    this._setClass('hasItem', els.itemSlot, 'has-item', Boolean(baseItemMeta) && !isRolling);
+    this._setClass('itemRolling', els.itemSlot, 'is-rolling', isRolling);
+    this._setText('itemIcon', els.itemIcon, baseItemMeta ? baseItemMeta.icon : '🎁');
+    this._setText('itemName', els.itemName, itemNameText);
+    this._setText('itemHint', els.itemHint, itemHintText);
 
-    // Coins & Slipstream/Turbo/Combo Callout
-    this._setText('coins', els.coins, Math.max(0, Math.floor(Number(state.coins) || 0)));
+    // Coins & Slipstream/Turbo/Combo Callout (in-match top-speed meter caps cleanly at 10/10)
+    this._setText('coins', els.coins, clamp(Math.floor(Number(state.coins) || 0), 0, 10));
     const comboStr = state.comboText
       ? String(state.comboText)
       : (state.combo > 1 ? `x${state.combo} COMBO` : '');
@@ -419,7 +447,26 @@ export class HudController {
     this._setHidden('countdownHintHidden', els.countdownHint, !showHint);
 
     this._setHidden('wrongWay', els.wrongway, !state.wrongWay);
-    this._setHidden('rearThreat', els.rearThreat, !state.rearThreat);
+    const showEmpWarn = Boolean(state.empWarning);
+    const showThreat = Boolean(state.rearThreat) || showEmpWarn;
+    this._setHidden('rearThreat', els.rearThreat, !showThreat);
+    if (showThreat) {
+      this._setText('rearThreatText', els.rearThreat, showEmpWarn ? '⚡ EMP INCOMING!' : '⚠ REAR THREAT');
+      this._setClass('rearThreatEmp', els.rearThreat, 'is-emp', showEmpWarn);
+    }
+
+    // Open World Explore Tracker & Exit button
+    const explore = state.exploreProgress || null;
+    this._setHidden('exploreBtnHidden', els.btnFinishExplore, !explore);
+    this._setHidden('exploreBoxHidden', els.exploreBox, !explore);
+    if (explore) {
+      this._setText('exploreZone', els.exploreZone, explore.currentZoneName ? `📍 ${explore.currentZoneName}` : '🧭 North Pole Valley');
+      this._setText(
+        'exploreStats',
+        els.exploreStats,
+        `🎁 ${explore.presentsCollected}/${explore.presentsTotal} · 📍 ${explore.landmarksDiscovered}/${explore.landmarksTotal} · 🌀 ${explore.ringsCleared}/${explore.ringsTotal}`
+      );
+    }
 
     // Split-screen & AAA speedlines
     const splitActive = Boolean(state.splitScreen);
@@ -520,14 +567,18 @@ export class HudController {
       this._domWriteCount++;
     }
 
-    const itemId = p2.heldItem || null;
+    const isP2Rolling = Boolean(p2.rouletteActive && p2.rouletteDisplayItem);
+    const itemId = isP2Rolling ? p2.rouletteDisplayItem : (p2.heldItem || null);
     const itemMeta = itemId ? (ITEM_HUD_META[itemId] || { icon: '🎁', name: String(itemId), hint: 'Press . to use' }) : null;
-    this._setClass('p2HasItem', els.p2ItemSlot, 'has-item', Boolean(itemMeta));
+    const p2Charges = !isP2Rolling && itemId === ITEM_IDS.REINDEER_DASH ? (Number(p2.heldItemCharges) || 0) : 0;
+    const p2ItemName = itemMeta ? (p2Charges > 0 ? `${itemMeta.name} ×${p2Charges}` : itemMeta.name) : 'NO ITEM';
+    this._setClass('p2HasItem', els.p2ItemSlot, 'has-item', Boolean(itemMeta) && !isP2Rolling);
+    this._setClass('p2ItemRolling', els.p2ItemSlot, 'is-rolling', isP2Rolling);
     this._setText('p2ItemIcon', els.p2ItemIcon, itemMeta ? itemMeta.icon : '🎁');
-    this._setText('p2ItemName', els.p2ItemName, itemMeta ? itemMeta.name : 'NO ITEM');
-    this._setText('p2ItemHint', els.p2ItemHint, itemMeta ? 'Period (.) Use' : 'Hit Item Box');
+    this._setText('p2ItemName', els.p2ItemName, p2ItemName);
+    this._setText('p2ItemHint', els.p2ItemHint, isP2Rolling ? 'Rolling…' : (itemMeta ? 'Period (.) Use' : 'Hit Item Box'));
 
-    this._setText('p2Coins', els.p2Coins, Math.max(0, Math.floor(Number(p2.coins) || 0)));
+    this._setText('p2Coins', els.p2Coins, clamp(Math.floor(Number(p2.coins) || 0), 0, 10));
     this._updateDriftBadge('p2Drift', els.p2DriftBadge, p2.driftTier ?? DRIFT_TIERS.NONE);
   }
 

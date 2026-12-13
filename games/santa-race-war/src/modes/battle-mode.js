@@ -619,7 +619,7 @@ export function createStarCrownMode() {
     targetPoints: STAR_CROWN_TARGET_POINTS,
     crown: {
       holderId: null,
-      position: { x: 0, y: 2.8, z: 0 },
+      position: { x: 0, y: 1.4, z: 24 },
       velocity: { x: 0, y: 0, z: 0 },
       pickupCooldown: 0,
     },
@@ -629,12 +629,17 @@ export function createStarCrownMode() {
       this.elapsed = 0;
       this.finished = false;
       this.targetPoints = ctx.targetPoints ?? STAR_CROWN_TARGET_POINTS;
+      // Spawn on open Lower Black-Ice Rink outside the 4.2m Giant Christmas Tree trunk collider
+      const initialCrownPos = ctx.arena?.crownSpawn
+        ? { ...ctx.arena.crownSpawn }
+        : { x: 0, y: 1.4, z: 24 };
       this.crown = {
         holderId: null,
-        position: { x: 0, y: 2.8, z: 0 },
+        position: initialCrownPos,
         velocity: { x: 0, y: 0, z: 0 },
         pickupCooldown: 0,
       };
+      this.ctx.crownPos = this.crown.position;
 
       for (const car of this.ctx.vehicles || []) {
         const s = getVehState(car);
@@ -762,6 +767,13 @@ export function createStarCrownMode() {
           this.crown.velocity.y = Math.abs(this.crown.velocity.y) * 0.45;
           this.crown.velocity.x *= 0.85;
           this.crown.velocity.z *= 0.85;
+        }
+        // Push loose crown outside the central Giant Christmas Tree trunk (r < 4.6m) when not magnet-pulled
+        const cr = Math.hypot(this.crown.position.x, this.crown.position.z);
+        if (this.ctx?.arena && !this.crown.magnetOwnerId && cr < 4.6) {
+          const ang = cr > 1e-3 ? Math.atan2(this.crown.position.z, this.crown.position.x) : 0;
+          this.crown.position.x = Math.cos(ang) * 4.8;
+          this.crown.position.z = Math.sin(ang) * 4.8;
         }
         clampPointToArena(this.crown.position, this.crown.velocity, this.ctx?.arena, 74, 0.7, 0.5);
 

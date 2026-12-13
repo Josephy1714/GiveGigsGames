@@ -99,6 +99,7 @@ export class SynthAudio {
     this._ctx = null;
     this._masterGain = null;
     this._musicGain = null;
+    this._ambientGain = null;
     this._engineBusGain = null;
     this._sfxGain = null;
 
@@ -132,6 +133,8 @@ export class SynthAudio {
 
     this._musicTimer = null;
     this._musicStep = 0;
+    this._calmStep = 0;
+    this._activeMusicMode = 'calm-menu';
     this._musicState = { playing: false, paused: false, finalLap: false, inMenu: true, menu: true };
     this._surfacePhase = 0;
     this._unsubs = [];
@@ -165,6 +168,10 @@ export class SynthAudio {
     this._musicGain = ctx.createGain();
     this._musicGain.gain.value = this._volumes.music * 0.34;
     this._musicGain.connect(this._masterGain);
+
+    this._ambientGain = ctx.createGain();
+    this._ambientGain.gain.value = 0;
+    this._ambientGain.connect(this._masterGain);
 
     this._engineBusGain = ctx.createGain();
     this._engineBusGain.gain.value = this._volumes.engine * 0.45;
@@ -316,9 +323,12 @@ export class SynthAudio {
     if (!this._ctx) return;
     const now = this._ctx.currentTime || 0;
     const tc = 0.04;
-    const musicActive = !this._muted && !this._musicState.paused;
+    const paused = Boolean(this._musicState.paused);
+    const musicActive = !this._muted && !paused;
+    const pauseAmbientActive = !this._muted && paused;
     this._masterGain?.gain?.setTargetAtTime(this._muted ? 0 : this._volumes.master, now, tc);
     this._musicGain?.gain?.setTargetAtTime(musicActive ? this._volumes.music * 0.34 : 0, now, tc);
+    this._ambientGain?.gain?.setTargetAtTime(pauseAmbientActive ? this._volumes.music * 0.24 : 0, now, 0.08);
     this._engineBusGain?.gain?.setTargetAtTime(this._volumes.engine * 0.45, now, tc);
     this._sfxGain?.gain?.setTargetAtTime(this._volumes.sfx * 0.85, now, tc);
   }
@@ -462,9 +472,37 @@ export class SynthAudio {
     g.gain.linearRampToValueAtTime(gainVal, start + 0.012);
     g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(g);
-    g.connect(bus === 'music' ? this._musicGain : this._sfxGain);
+    const targetBus = bus === 'ambient'
+      ? (this._ambientGain || this._musicGain)
+      : bus === 'music'
+        ? this._musicGain
+        : this._sfxGain;
+    g.connect(targetBus);
     osc.start(start);
     osc.stop(start + dur + 0.025);
+  }
+
+  _calmNote(freq, dur, type = 'sine', gainVal = 0.06, bus = 'ambient', delay = 0, attackSec = 0.08, cutoffHz = 1200) {
+    const ctx = this._ctx;
+    if (!ctx || ctx.state !== 'running' || this._muted) return;
+    const start = (ctx.currentTime || 0) + delay;
+    const atk = Math.min(attackSec, dur * 0.42);
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(Math.max(20, freq), start);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(cutoffHz, start);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(gainVal, start + atk);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(filter);
+    filter.connect(g);
+    const targetBus = bus === 'ambient' ? (this._ambientGain || this._musicGain) : this._musicGain;
+    g.connect(targetBus);
+    osc.start(start);
+    osc.stop(start + dur + 0.05);
   }
 
   _noiseBurst(dur, filterFreq = 2400, filterType = 'highpass', gainVal = 0.12, bus = 'sfx', delay = 0) {
@@ -510,11 +548,25 @@ export class SynthAudio {
   }
 
   playItemUse(itemId = '') {
-    if (itemId.includes('freeze') || itemId.includes('blizzard')) {
+    if (itemId === 'emp_aurora') {
+      this._tone(960, 0.14, 'sawtooth', 0.16, 420);
+      this._tone(540, 0.24, 'sine', 0.18, 1280, 'sfx', 0.08);
+      this._noiseBurst(0.24, 3800, 'bandpass', 0.15);
+    } else if (itemId === 'snowball_quake') {
+      this._tone(135, 0.34, 'triangle', 0.24, 48);
+      this._noiseBurst(0.26, 720, 'lowpass', 0.20);
+    } else if (itemId === 'eggnog_slick') {
+      this._tone(420, 0.12, 'sine', 0.14, 240);
+      this._noiseBurst(0.11, 1400, 'bandpass', 0.10, 'sfx', 0.04);
+    } else if (itemId === 'zipper_rocket' || itemId === 'hyper_shunt') {
+      this._tone(210, 0.32, 'sawtooth', 0.18, 860);
+      this._noiseBurst(0.28, 1300, 'bandpass', 0.18);
+    } else if (itemId.includes('freeze') || itemId.includes('blizzard')) {
       this._tone(1180, 0.24, 'sine', 0.18, 1760);
       this._noiseBurst(0.22, 3200, 'bandpass', 0.14);
     } else if (itemId.includes('shield') || itemId.includes('magnet')) {
       this._tone(340, 0.25, 'triangle', 0.18, 680);
+      this._tone(510, 0.2, 'sine', 0.12, 820, 'sfx', 0.06);
     } else if (itemId.includes('rush') || itemId.includes('dash')) {
       this._tone(240, 0.3, 'sawtooth', 0.16, 740);
       this._noiseBurst(0.25, 900, 'bandpass', 0.16);
@@ -612,10 +664,24 @@ export class SynthAudio {
     this._tone(680, 0.05, 'sine', 0.09, 820);
   }
 
+  _resolveMusicMode() {
+    if (this._musicState.paused) return 'calm-pause';
+    if (this._musicState.inMenu || !this._musicState.playing) return 'calm-menu';
+    return this._musicState.finalLap ? 'race-final' : 'race';
+  }
+
+  getMusicMode() {
+    return {
+      mode: this._activeMusicMode || this._resolveMusicMode(),
+      timerActive: Boolean(this._musicTimer),
+      calmStep: this._calmStep,
+      raceStep: this._musicStep,
+      muted: this._muted,
+    };
+  }
+
   setMusicState(next = {}) {
-    const prevFinal = this._musicState.finalLap;
-    const prevPlaying = this._musicState.playing;
-    const prevMenu = this._musicState.menu;
+    const prevMode = this._activeMusicMode || this._resolveMusicMode();
     const prevPaused = this._musicState.paused;
 
     Object.assign(this._musicState, next);
@@ -626,30 +692,93 @@ export class SynthAudio {
       this._musicState.inMenu = Boolean(next.menu);
     }
 
+    const nextMode = this._resolveMusicMode();
+    this._activeMusicMode = nextMode;
+
     if (this._musicState.paused) {
       this.stopContinuous();
-      this._syncGains();
-    } else if (prevPaused && !this._musicState.paused) {
-      this._syncGains();
-      if (this._unlocked && this._ctx && !this._musicTimer) {
+    }
+    this._syncGains();
+
+    if (this._unlocked && this._ctx && (!this._musicTimer || prevMode !== nextMode || prevPaused !== this._musicState.paused)) {
+      if (prevMode !== nextMode) {
+        this._stopMusicLoop();
+      }
+      if (!this._musicTimer) {
         this._startMusicLoop();
       }
-    }
-
-    if (
-      this._musicTimer &&
-      (prevFinal !== this._musicState.finalLap ||
-        prevPlaying !== this._musicState.playing ||
-        prevMenu !== this._musicState.menu)
-    ) {
-      this._stopMusicLoop();
-      this._startMusicLoop();
     }
   }
 
   _startMusicLoop() {
     if (this._musicTimer || typeof setInterval === 'undefined') return;
-    // Richer 16-step festive holiday minor/major synthwave progression
+    const mode = this._resolveMusicMode();
+    this._activeMusicMode = mode;
+
+    // 1. Calm Original Winter Ambient Suite (used smoothly across Pause & Menus, Fmaj7 -> C/E -> Dm9 -> Bbmaj7 -> Gm9 -> F/A -> Bb6 -> C9sus4)
+    if (mode === 'calm-pause' || mode === 'calm-menu') {
+      const bus = mode === 'calm-pause' ? 'ambient' : 'music';
+      const padChords = [
+        [174.61, 261.63, 329.63], // Fmaj7 low pad
+        [164.81, 261.63, 392.0],  // C/E pad
+        [146.83, 220.0, 329.63],  // Dm9 pad
+        [116.54, 233.08, 293.66], // Bbmaj7 pad
+        [196.0, 293.66, 349.23],  // Gm9 pad
+        [110.0, 220.0, 329.63],   // Fmaj7/A pad
+        [116.54, 174.61, 293.66], // Bb6 pad
+        [130.81, 196.0, 293.66],  // C9sus4 pad
+      ];
+      // Original gentle felt-piano / winter celesta arpeggio phrases (8 bars x 4 steps = 32 steps)
+      const pianoNotes = [
+        349.23, 440.0, 523.25, 659.25,
+        392.0, 523.25, 659.25, 587.33,
+        329.63, 440.0, 587.33, 698.46,
+        349.23, 466.16, 587.33, 523.25,
+        293.66, 392.0, 466.16, 587.33,
+        329.63, 440.0, 523.25, 698.46,
+        349.23, 466.16, 587.33, 783.99,
+        392.0, 523.25, 587.33, 659.25,
+      ];
+      const bellOvertones = [
+        1046.5, 0, 0, 1318.51,
+        0, 0, 1174.66, 0,
+        1046.5, 0, 0, 0,
+        932.33, 0, 1174.66, 0,
+        0, 0, 1046.5, 0,
+        1318.51, 0, 0, 0,
+        1174.66, 0, 1567.98, 0,
+        0, 1046.5, 0, 0,
+      ];
+
+      this._musicTimer = setInterval(() => {
+        if (!this._ctx || this._ctx.state !== 'running' || this._muted || this._volumes.music <= 0.005) return;
+        const curMode = this._resolveMusicMode();
+        if (curMode !== 'calm-pause' && curMode !== 'calm-menu') return;
+        const activeBus = curMode === 'calm-pause' ? 'ambient' : 'music';
+
+        const step = this._calmStep++;
+        const chordIdx = Math.floor((step % 32) / 4);
+        if (step % 4 === 0) {
+          const chord = padChords[chordIdx];
+          for (let k = 0; k < chord.length; k++) {
+            this._calmNote(chord[k], 1.75, k === 0 ? 'sine' : 'triangle', 0.042, activeBus, k * 0.03, 0.3, 760);
+          }
+        }
+
+        const pFreq = pianoNotes[step % pianoNotes.length];
+        if (pFreq > 0) {
+          this._calmNote(pFreq, 0.88, 'triangle', 0.064, activeBus, 0, 0.055, 1320);
+        }
+
+        const bFreq = bellOvertones[step % bellOvertones.length];
+        if (bFreq > 0) {
+          this._calmNote(bFreq, 1.05, 'sine', 0.026, activeBus, 0.14, 0.03, 2100);
+        }
+      }, 420);
+      return;
+    }
+
+    // 2. High-energy gameplay synthwave loop (active racing & final-lap boost)
     const bassLoop = [
       130.81, 130.81, 155.56, 174.61, 146.83, 146.83, 174.61, 196.0,
       110.0, 110.0, 174.61, 196.0, 130.81, 196.0, 174.61, 196.0,
@@ -662,7 +791,7 @@ export class SynthAudio {
       392.0, 466.16, 440.0, 392.0, 523.25, 440.0, 392.0, 349.23,
       392.0, 523.25, 659.25, 523.25, 440.0, 493.88, 523.25, 587.33,
     ];
-    const intervalMs = this._musicState.finalLap ? 155 : this._musicState.playing ? 200 : 255;
+    const intervalMs = mode === 'race-final' ? 155 : 200;
 
     this._musicTimer = setInterval(() => {
       if (!this._ctx || this._ctx.state !== 'running' || this._muted || this._volumes.music <= 0.005) return;

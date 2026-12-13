@@ -248,8 +248,8 @@ export class ProjectileManager {
     const speed = options.speed ?? 58;
     const vehicles = options.vehicles || [];
     const targetVeh = options.target || (rearAim
-      ? findBestTarget(startPos, fwd, ownerId, vehicles, { rearAim: true, maxRange: 65, minDot: 0.35 })
-      : findBestTarget(startPos, fwd, ownerId, vehicles, { rearAim: false, maxRange: 140, minDot: -0.1 }));
+      ? findBestTarget(origin, fwd, ownerId, vehicles, { rearAim: true, maxRange: 65, minDot: 0.35 })
+      : findBestTarget(origin, fwd, ownerId, vehicles, { rearAim: false, maxRange: 140, minDot: -0.1 }));
 
     const id = `missile-${this._nextId++}`;
     const proj = {
@@ -260,6 +260,7 @@ export class ProjectileManager {
       targetId: targetVeh ? getVehicleState(targetVeh)?.id : null,
       targetVehicle: targetVeh || null,
       rearAim,
+      reverse: Boolean(options.reverse),
       position: startPos,
       velocity: {
         x: launchDir.x * speed,
@@ -365,6 +366,20 @@ export class ProjectileManager {
       z: origin.z + dir.z * 5.0,
     };
     const speed = options.speed ?? 26;
+    const track = options.track ?? this.track;
+    let travelSign = rearAim ? -1 : 1;
+    if (track) {
+      const initProj =
+        typeof track.projectWithBranches === 'function'
+          ? track.projectWithBranches(origin)
+          : typeof track.projectPoint === 'function'
+            ? track.projectPoint(origin)
+            : null;
+      if (initProj?.tangent) {
+        const d = dot3(dir, initProj.tangent);
+        if (Math.abs(d) > 0.05) travelSign = d >= 0 ? 1 : -1;
+      }
+    }
 
     const id = `twister-${this._nextId++}`;
     const vortex = {
@@ -372,6 +387,8 @@ export class ProjectileManager {
       type: ITEM_IDS.BLIZZARD_TWISTER,
       ownerId,
       ownerVehicle: owner || null,
+      rearAim,
+      travelSign,
       position: startPos,
       velocity: {
         x: dir.x * speed,
@@ -475,8 +492,13 @@ export class ProjectileManager {
     const ownerState = getVehicleState(owner);
     if (!ownerState) return null;
     const duration = options.duration ?? 4.0;
+    const dirSign = options.reverse ? -1 : 1;
     ownerState.hyperShuntTimer = Math.max(ownerState.hyperShuntTimer || 0, duration);
     ownerState.invulnTimer = Math.max(ownerState.invulnTimer || 0, duration);
+    ownerState.spinOutTimer = 0;
+    ownerState.frozenTimer = 0;
+    ownerState.empTimer = 0;
+    ownerState.slickTimer = 0;
     applyVehicleBoost(owner, duration, options.speedMult ?? 1.42);
 
     const shunt = {
@@ -484,6 +506,7 @@ export class ProjectileManager {
       type: ITEM_IDS.HYPER_SHUNT,
       ownerId: ownerState.id,
       ownerVehicle: owner,
+      dirSign,
       age: 0,
       remaining: duration,
       speed: options.speed ?? 58,
@@ -568,9 +591,21 @@ export class ProjectileManager {
         const validTarget = targetState && !targetState.eliminated ? targetState : null;
 
         let splineTangent = null;
-        if (track && typeof track.projectPoint === 'function') {
-          const proj = track.projectPoint(p.position);
-          if (proj?.tangent) splineTangent = proj.tangent;
+        if (track) {
+          const proj =
+            typeof track.projectWithBranches === 'function'
+              ? track.projectWithBranches(p.position)
+              : typeof track.projectPoint === 'function'
+                ? track.projectPoint(p.position)
+                : null;
+          if (proj?.tangent) {
+            const mSign = (p.rearAim ? -1 : 1) * ((p.reverse || context.reverse) ? -1 : 1);
+            splineTangent = {
+              x: proj.tangent.x * mSign,
+              y: proj.tangent.y * mSign,
+              z: proj.tangent.z * mSign,
+            };
+          }
         }
 
         const nextVel = computeHomingVelocity(
@@ -646,9 +681,36 @@ export class ProjectileManager {
           }
         }
       } else if (p.type === ITEM_IDS.FREEZE_RAY) {
-        p.position.x += p.velocity.x * stepDt;
-        p.position.y += p.velocity.y * stepDt;
-        p.position.z += p.velocity.z * stepDt;
+        if (track || arena) {
+          const curDir = normalizeTo({ x: 0, y: 0, z: 1 }, p.velocity);
+          const aimTarget = findBestTarget(p.position, curDir, p.ownerId, vehicles, {
+            rearAim: false,
+            maxRange: 50,
+            minDot: 0.94,
+          });
+          if (aimTarget) {
+            const ts = getVehicleState(aimTarget);
+            if (ts?.position) {
+              p.velocity = computeHomingVelocity(
+                p.position,
+                p.velocity,
+                { x: ts.position.x, y: ts.position.y + 0.7, z: ts.position.z },
+                ts.velocity || { x: 0, y: 0, z: 0 },
+                { speed: p.speed, dt: stepDt, maxTurnRate: 2.2, navGain: 2.4 }
+              );
+            }
+          }
+          p.position.x += p.velocity.x * stepDt;
+          p.position.y += p.velocity.y * stepDt;
+          p.position.z += p.velocity.z * stepDt;
+          const surfY = querySurfaceHeight(p.position, track, arena);
+          p.position.y = clamp(p.position.y, surfY + 0.55, surfY + 3.2);
+          p.position.y = lerp(p.position.y, surfY + 0.85, 1 - Math.exp(-10 * stepDt));
+        } else {
+          p.position.x += p.velocity.x * stepDt;
+          p.position.y += p.velocity.y * stepDt;
+          p.position.z += p.velocity.z * stepDt;
+        }
         if (p.mesh) {
           p.mesh.position.set(p.position.x, p.position.y, p.position.z);
           p.mesh.rotation.y = Math.atan2(p.velocity.x, p.velocity.z);
@@ -680,14 +742,20 @@ export class ProjectileManager {
           else p.victimCooldowns.set(vid, cd - stepDt);
         }
 
-        // Gently follow track tangent or bounce off arena bounds
-        if (track && typeof track.projectPoint === 'function') {
-          const proj = track.projectPoint(p.position);
-          if (proj?.isOnTrack && proj.tangent) {
+        // Gently follow track tangent (in launch travelSign direction) or bounce off arena bounds
+        if (track) {
+          const proj =
+            typeof track.projectWithBranches === 'function'
+              ? track.projectWithBranches(p.position)
+              : typeof track.projectPoint === 'function'
+                ? track.projectPoint(p.position)
+                : null;
+          if (proj?.tangent) {
+            const sign = p.travelSign || (dot3(p.velocity, proj.tangent) >= 0 ? 1 : -1);
             const desired = {
-              x: proj.tangent.x * p.speed,
+              x: proj.tangent.x * sign * p.speed,
               y: 0,
-              z: proj.tangent.z * p.speed,
+              z: proj.tangent.z * sign * p.speed,
             };
             p.velocity.x = p.velocity.x * 0.92 + desired.x * 0.08;
             p.velocity.z = p.velocity.z * 0.92 + desired.z * 0.08;
@@ -712,12 +780,12 @@ export class ProjectileManager {
           p.mesh.rotation.z = -clamp(p.velocity.x / Math.max(1, p.speed), -1, 1) * 0.08;
         }
 
-        // Lift cars inside 10m vortex with smoother helical orbital lift
+        // Lift cars inside 10m vortex with smoother helical orbital lift (never hit caster)
         for (let v = 0; v < vehicles.length; v++) {
           const veh = vehicles[v];
           const vs = getVehicleState(veh);
           if (!vs || vs.eliminated || !vs.position) continue;
-          if (vs.id === p.ownerId && p.age < 0.7) continue;
+          if (vs.id === p.ownerId) continue;
           const dx = vs.position.x - p.position.x;
           const dz = vs.position.z - p.position.z;
           const horizDist = Math.hypot(dx, dz);
@@ -869,6 +937,7 @@ export class ProjectileManager {
         if (vs) {
           vs.hyperShuntTimer = 0;
           vs.hyperShuntActive = false;
+          vs.hyperShuntDir = null;
         }
         shunt.auraMesh?.dispose?.();
         this.shunts.delete(ownerId);
@@ -877,6 +946,9 @@ export class ProjectileManager {
       vs.hyperShuntTimer = shunt.remaining;
       vs.hyperShuntActive = true;
       vs.invulnTimer = Math.max(vs.invulnTimer || 0, shunt.remaining);
+      vs.spinOutTimer = 0;
+      vs.frozenTimer = 0;
+      vs.empTimer = 0;
 
       for (const [vid, cd] of shunt.victimCooldowns.entries()) {
         if (cd - stepDt <= 0) shunt.victimCooldowns.delete(vid);
@@ -905,8 +977,9 @@ export class ProjectileManager {
         }
       } else if (typeof track.projectPoint === 'function') {
         const proj = track.projectPoint(vs.position);
+        const dirSign = shunt.dirSign || (context.reverse ? -1 : 1);
         if (proj) {
-          const ahead = typeof track.sampleAtS === 'function' ? track.sampleAtS(proj.s + 14) : null;
+          const ahead = typeof track.sampleAtS === 'function' ? track.sampleAtS(proj.s + 14 * dirSign) : null;
           const aimPt = ahead?.pos || proj.pos;
           const toAim = normalizeTo(
             { x: 0, y: 0, z: 1 },
@@ -921,9 +994,9 @@ export class ProjectileManager {
           trackDir = normalizeTo(
             { x: 0, y: 0, z: 1 },
             {
-              x: proj.tangent.x * 0.55 + toAim.x * 0.45 + centerPullX,
-              y: proj.tangent.y * 0.5 + toAim.y * 0.5,
-              z: proj.tangent.z * 0.55 + toAim.z * 0.45 + centerPullZ,
+              x: proj.tangent.x * dirSign * 0.55 + toAim.x * 0.45 + centerPullX,
+              y: proj.tangent.y * dirSign * 0.5 + toAim.y * 0.5,
+              z: proj.tangent.z * dirSign * 0.55 + toAim.z * 0.45 + centerPullZ,
             }
           );
         }
@@ -945,6 +1018,7 @@ export class ProjectileManager {
         }
 
         const dir = shunt.smoothedDir;
+        vs.hyperShuntDir = { x: dir.x, z: dir.z };
         const mass = Math.max(1, vs.mass ?? veh?.mass ?? 650);
         const curVel = vs.velocity || { x: 0, y: 0, z: 0 };
         const launchRamp = clamp(shunt.age / 0.25, 0.55, 1.0);

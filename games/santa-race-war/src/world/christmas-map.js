@@ -6,7 +6,7 @@ import {
   Vector3,
 } from '../../vendor/babylon.js';
 import { SURFACE_IDS } from '../contracts.js';
-import { SURFACE_PROPERTIES } from '../data/tracks.js';
+import { SURFACE_PROPERTIES, WORLD_CONNECTOR_ROADS } from '../data/tracks.js';
 import { getWorldMaterials } from './textures.js';
 
 /**
@@ -286,10 +286,22 @@ function isInBranchOpening(t, branch, side) {
   return Math.abs(t - entry) < windowHalf || Math.abs(t - exit) < windowHalf;
 }
 
-function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
+function isInOpenWorldPortal(sample, sideName, openWorld) {
+  if (!openWorld || sideName !== 'inside' || !sample) return false;
+  if (sample.zone === 'frozen-lake') return true;
+  for (let i = 0; i < WORLD_CONNECTOR_ROADS.length; i++) {
+    const end0 = WORLD_CONNECTOR_ROADS[i].nodes[0];
+    const d = Math.hypot(sample.pos.x - end0.x, sample.pos.z - end0.z);
+    if (d < 22) return true;
+  }
+  return false;
+}
+
+function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, options = {}) {
   const samples = trackSpline.samples;
   const N = samples.length;
   const branches = trackSpline.getAllBranches();
+  const openWorld = Boolean(options.openWorld);
 
   // 1. Group main track road ribbons by surfaceId (contiguous runs with 1-sample overlap)
   const surfaceBuffers = new Map();
@@ -394,12 +406,12 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
   finishStrip.parent = root;
   meshes.push(finishStrip);
 
-  // 3. Candy-Cane Rumble Curbs (left & right raised inner strips)
+  // 3. Candy-Cane Rumble Curbs (low-profile shoulder strips so curbs never act as launch ramps into walls)
   const curbBuf = createBuffer();
   appendRibbonRange(curbBuf, samples, 0, N, true, {
     latLeftFn: (s) => -s.halfWidth - 1.5,
     latRightFn: (s) => -s.halfWidth + 0.15,
-    yOffsetLeft: 0.16,
+    yOffsetLeft: 0.05,
     yOffsetRight: 0.01,
     vScale: 0.14,
   });
@@ -407,14 +419,17 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
     latLeftFn: (s) => s.halfWidth - 0.15,
     latRightFn: (s) => s.halfWidth + 1.5,
     yOffsetLeft: 0.01,
-    yOffsetRight: 0.16,
+    yOffsetRight: 0.05,
     vScale: 0.14,
   });
   const curbMesh = createCustomMesh('gpCurbs', curbBuf, scene);
   curbMesh.material = mats.candyCurb;
   curbMesh.receiveShadows = true;
   curbMesh.parent = root;
-  const curbAgg = attachStaticMeshCollider(curbMesh, SURFACE_IDS.RUMBLE_CURB, 'gp-curb', scene);
+  const curbAgg = attachStaticMeshCollider(curbMesh, SURFACE_IDS.RUMBLE_CURB, 'gp-curb', scene, {
+    friction: 0.05,
+    restitution: 0.02,
+  });
   if (curbAgg) colliders.push(curbAgg);
   meshes.push(curbMesh);
 
@@ -430,7 +445,8 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
         (s.zone === 'glacier-viaduct' && s.pos.y > 14) ||
         (s.zone === 'starlight-ramp-crest' && s.pos.y > 16) ||
         s.zone === 'aurora-cavern' ||
-        branches.some((b) => isInBranchOpening(s.t, b, sideName))
+        branches.some((b) => isInBranchOpening(s.t, b, sideName)) ||
+        isInOpenWorldPortal(s, sideName, openWorld)
       );
       if (!skip && segStart < 0) {
         segStart = i;
@@ -484,7 +500,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
     meshes.push(bermMesh);
   }
 
-  // 4. Low-friction angled perimeter guardrails (tilted 15 deg outward, opens at shortcut forks)
+  // 4. Closed 3D box-profile vertical containment guardrails (0.90m thick, 2.65m tall, opens at shortcut forks)
   const railBuf = createBuffer();
   const buildRailSide = (sideSign) => {
     const sideName = sideSign < 0 ? 'inside' : 'outside';
@@ -492,16 +508,39 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
     for (let i = 0; i <= N; i++) {
       const idx = i % N;
       const t = samples[idx].t;
-      const open = i < N && branches.some((b) => isInBranchOpening(t, b, sideName));
+      const open = i < N && (
+        branches.some((b) => isInBranchOpening(t, b, sideName)) ||
+        isInOpenWorldPortal(samples[idx], sideName, openWorld)
+      );
       if (!open && segStart < 0) {
         segStart = i;
       } else if ((open || i === N) && segStart >= 0) {
         if (i - segStart >= 2) {
-          appendRibbonRange(railBuf, samples, segStart, Math.min(i, N), true, {
-            latLeftFn: (s) => sideSign * (s.halfWidth + 1.5),
-            latRightFn: (s) => sideSign * (s.halfWidth + 2.2),
-            yOffsetLeft: 0.05,
-            yOffsetRight: 2.35,
+          const endIdx = Math.min(i, N);
+          // Inner vertical road-facing containment face
+          appendRibbonRange(railBuf, samples, segStart, endIdx, true, {
+            latLeftFn: (s) => sideSign * (s.halfWidth + 1.46),
+            latRightFn: (s) => sideSign * (s.halfWidth + 1.46),
+            yOffsetLeft: -0.3,
+            yOffsetRight: 2.65,
+            vScale: 0.12,
+            flipWinding: sideSign < 0,
+          });
+          // Solid top cap
+          appendRibbonRange(railBuf, samples, segStart, endIdx, true, {
+            latLeftFn: (s) => sideSign * (s.halfWidth + 1.46),
+            latRightFn: (s) => sideSign * (s.halfWidth + 2.36),
+            yOffsetLeft: 2.65,
+            yOffsetRight: 2.65,
+            vScale: 0.12,
+            flipWinding: sideSign < 0,
+          });
+          // Outer back face
+          appendRibbonRange(railBuf, samples, segStart, endIdx, true, {
+            latLeftFn: (s) => sideSign * (s.halfWidth + 2.36),
+            latRightFn: (s) => sideSign * (s.halfWidth + 2.36),
+            yOffsetLeft: 2.65,
+            yOffsetRight: -0.3,
             vScale: 0.12,
             flipWinding: sideSign < 0,
           });
@@ -517,8 +556,8 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
   railMesh.material = mats.guardrail;
   railMesh.parent = root;
   const railAgg = attachStaticMeshCollider(railMesh, SURFACE_IDS.BLACK_ICE, 'gp-guardrail', scene, {
-    friction: 0.02,
-    restitution: 0.35,
+    friction: 0.01,
+    restitution: 0.03,
   });
   if (railAgg) colliders.push(railAgg);
   meshes.push(railMesh);
@@ -550,58 +589,63 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
   }
 
   // 5. Glacier Viaduct underside trusses, cross-girders, X-braces & guard rails (merged buffer)
+  // Keep rails/posts outside the smooth gpGuardrails barrier (halfWidth + 1.78) and keep all
+  // sub-deck beams strictly below the banked road underside (BUG-09 & BUG-11).
   const trussBuf = createBuffer();
   const isViaductSample = (s) =>
-    (s.zone === 'glacier-viaduct' || s.pos.y >= 14) &&
-    s.zone !== 'starlight-ramp' &&
-    s.zone !== 'starlight-ramp-crest';
+    (s.zone === 'glacier-viaduct' && s.pos.y >= 15.5) ||
+    (s.pos.y >= 16.5 && s.zone !== 'starlight-ramp' && s.zone !== 'starlight-ramp-crest');
+  const getBankSafeUndersideY = (s) =>
+    s.pos.y - Math.abs(s.binormal?.y || 0) * (s.halfWidth + 2.0);
 
   for (let i = 0; i < N; i++) {
     const s = samples[i];
     if (!isViaductSample(s)) continue;
     const next = samples[(i + 1) % N];
+    const sLowY = getBankSafeUndersideY(s);
 
     // Longitudinal steel/timber under-deck stringer girders & deck guard rails
     if (isViaductSample(next)) {
+      const nLowY = getBankSafeUndersideY(next);
       for (const latFrac of [-0.66, 0, 0.66]) {
         const ax = s.pos.x + s.binormal.x * (s.halfWidth * latFrac);
-        const ay = s.pos.y - 1.1;
+        const ay = sLowY - 1.2;
         const az = s.pos.z + s.binormal.z * (s.halfWidth * latFrac);
         const bx = next.pos.x + next.binormal.x * (next.halfWidth * latFrac);
-        const by = next.pos.y - 1.1;
+        const by = nLowY - 1.2;
         const bz = next.pos.z + next.binormal.z * (next.halfWidth * latFrac);
-        appendBeamBetween(trussBuf, ax, ay, az, bx, by, bz, 0.72, 1.05);
+        appendBeamBetween(trussBuf, ax, ay, az, bx, by, bz, 0.72, 1.0);
       }
-      // Viaduct top & mid safety guard rails (open at branch forks)
+      // Viaduct outer decorative & top/mid timber guard rails placed cleanly behind gpGuardrails (halfWidth + 1.78)
       for (const side of [-1, 1]) {
         const sideName = side < 0 ? 'inside' : 'outside';
         if (branches.some((b) => isInBranchOpening(s.t, b, sideName) || isInBranchOpening(next.t, b, sideName))) {
           continue;
         }
-        const ax = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.3);
-        const az = s.pos.z + s.binormal.z * side * (s.halfWidth + 1.3);
-        const bx = next.pos.x + next.binormal.x * side * (next.halfWidth + 1.3);
-        const bz = next.pos.z + next.binormal.z * side * (next.halfWidth + 1.3);
-        appendBeamBetween(trussBuf, ax, s.pos.y + 1.35, az, bx, next.pos.y + 1.35, bz, 0.34, 0.36);
-        appendBeamBetween(trussBuf, ax, s.pos.y + 0.65, az, bx, next.pos.y + 0.65, bz, 0.28, 0.24);
+        const ax = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.78);
+        const az = s.pos.z + s.binormal.z * side * (s.halfWidth + 1.78);
+        const bx = next.pos.x + next.binormal.x * side * (next.halfWidth + 1.78);
+        const bz = next.pos.z + next.binormal.z * side * (next.halfWidth + 1.78);
+        appendBeamBetween(trussBuf, ax, s.pos.y + 1.45, az, bx, next.pos.y + 1.45, bz, 0.34, 0.36);
+        appendBeamBetween(trussBuf, ax, s.pos.y + 0.75, az, bx, next.pos.y + 0.75, bz, 0.28, 0.24);
       }
     }
 
-    // Rail vertical posts every 2 samples
+    // Rail vertical posts every 2 samples (outside gpGuardrails)
     if (i % 2 === 0) {
       for (const side of [-1, 1]) {
         const sideName = side < 0 ? 'inside' : 'outside';
         if (branches.some((b) => isInBranchOpening(s.t, b, sideName))) continue;
-        const px = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.3);
-        const pz = s.pos.z + s.binormal.z * side * (s.halfWidth + 1.3);
-        appendBoxToBuffer(trussBuf, px, s.pos.y + 0.72, pz, 0.4, 1.65, 0.4, s.yaw);
+        const px = s.pos.x + s.binormal.x * side * (s.halfWidth + 1.78);
+        const pz = s.pos.z + s.binormal.z * side * (s.halfWidth + 1.78);
+        appendBoxToBuffer(trussBuf, px, s.pos.y + 0.78, pz, 0.4, 1.65, 0.4, s.yaw);
       }
     }
 
-    // Support piers, cross-girders, X-braces, and cantilevered knee-braces every 4 samples
-    if (i % 4 === 0) {
-      const pierHeight = s.pos.y + 6.0;
-      const pierY = s.pos.y - pierHeight * 0.5 - 0.35;
+    // Support piers, cross-girders, X-braces, and cantilevered knee-braces every 4 samples (bank-safe Y)
+    if (i % 4 === 0 && s.pos.y >= 17.0) {
+      const pierHeight = Math.max(4.0, sLowY + 5.2);
+      const pierY = sLowY - pierHeight * 0.5 - 0.65;
       const pierOffset = s.halfWidth - 1.6;
       const lx = s.pos.x - s.binormal.x * pierOffset;
       const lz = s.pos.z - s.binormal.z * pierOffset;
@@ -610,12 +654,12 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
 
       appendBoxToBuffer(trussBuf, lx, pierY, lz, 1.55, pierHeight, 1.55, s.yaw);
       appendBoxToBuffer(trussBuf, rx, pierY, rz, 1.55, pierHeight, 1.55, s.yaw);
-      // Cross deck girder beam
-      appendBoxToBuffer(trussBuf, s.pos.x, s.pos.y - 1.15, s.pos.z, s.width + 2.2, 1.45, 1.85, s.yaw);
+      // Cross deck girder beam safely below lowest banked lane underside
+      appendBoxToBuffer(trussBuf, s.pos.x, sLowY - 1.38, s.pos.z, s.width + 1.6, 1.05, 1.75, s.yaw);
 
       // Diagonal X-brace struts between twin piers
-      const braceTopY = s.pos.y - 2.2;
-      const braceBotY = Math.max(2.0, s.pos.y - 13.5);
+      const braceTopY = sLowY - 2.3;
+      const braceBotY = Math.max(2.0, sLowY - 13.5);
       if (braceTopY - braceBotY > 3.5) {
         appendBeamBetween(trussBuf, lx, braceTopY, lz, rx, braceBotY, rz, 0.55, 0.55);
         appendBeamBetween(trussBuf, rx, braceTopY, rz, lx, braceBotY, lz, 0.55, 0.55);
@@ -626,9 +670,9 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
       for (const side of [-1, 1]) {
         const px = s.pos.x + s.binormal.x * side * pierOffset;
         const pz = s.pos.z + s.binormal.z * side * pierOffset;
-        const ex = s.pos.x + s.binormal.x * side * (s.halfWidth + 0.8);
-        const ez = s.pos.z + s.binormal.z * side * (s.halfWidth + 0.8);
-        appendBeamBetween(trussBuf, px, s.pos.y - 4.4, pz, ex, s.pos.y - 1.0, ez, 0.5, 0.5);
+        const ex = s.pos.x + s.binormal.x * side * (s.halfWidth + 0.6);
+        const ez = s.pos.z + s.binormal.z * side * (s.halfWidth + 0.6);
+        appendBeamBetween(trussBuf, px, sLowY - 4.4, pz, ex, sLowY - 1.15, ez, 0.5, 0.5);
       }
     }
   }
@@ -756,49 +800,36 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes) {
   gantryStar.parent = gantryNode;
   meshes.push(gantryStar);
 
-  // Star Arch over Starlight Mega-Ramp crest
-  const rampSample = trackSpline.sampleAtT(0.90);
-  const archSpan = rampSample.width + 5;
-  for (const side of [-1, 1]) {
-    const pillar = MeshBuilder.CreateCylinder(`starArchPillar_${side}`, { diameter: 1.4, height: 11, tessellation: 10 }, scene);
-    pillar.position = new Vector3(
-      rampSample.pos.x + rampSample.binormal.x * side * (archSpan * 0.5),
-      rampSample.pos.y + 5.5,
-      rampSample.pos.z + rampSample.binormal.z * side * (archSpan * 0.5)
-    );
-    pillar.material = mats.goldGlow;
-    pillar.parent = root;
-    meshes.push(pillar);
+  // Star Arch over Starlight Mega-Ramp crest (only if circuit includes a starlight ramp)
+  if (samples.some((s) => s.zone === 'starlight-ramp-crest' || s.zone === 'starlight-ramp')) {
+    const rampSample = trackSpline.sampleAtT(0.90);
+    const archSpan = rampSample.width + 5;
+    for (const side of [-1, 1]) {
+      const pillar = MeshBuilder.CreateCylinder(`starArchPillar_${side}`, { diameter: 1.4, height: 11, tessellation: 10 }, scene);
+      pillar.position = new Vector3(
+        rampSample.pos.x + rampSample.binormal.x * side * (archSpan * 0.5),
+        rampSample.pos.y + 5.5,
+        rampSample.pos.z + rampSample.binormal.z * side * (archSpan * 0.5)
+      );
+      pillar.material = mats.goldGlow;
+      pillar.parent = root;
+      meshes.push(pillar);
+    }
+    const starBeam = MeshBuilder.CreateBox('starArchBeam', { width: archSpan + 2, height: 1.5, depth: 1.4 }, scene);
+    starBeam.position = new Vector3(rampSample.pos.x, rampSample.pos.y + 11.2, rampSample.pos.z);
+    starBeam.rotation.y = rampSample.yaw;
+    starBeam.material = mats.goldGlow;
+    starBeam.parent = root;
+    meshes.push(starBeam);
   }
-  const starBeam = MeshBuilder.CreateBox('starArchBeam', { width: archSpan + 2, height: 1.5, depth: 1.4 }, scene);
-  starBeam.position = new Vector3(rampSample.pos.x, rampSample.pos.y + 11.2, rampSample.pos.z);
-  starBeam.rotation.y = rampSample.yaw;
-  starBeam.material = mats.goldGlow;
-  starBeam.parent = root;
-  meshes.push(starBeam);
 
-  // 8. Merged GP Boost Pad glow strips
-  const gpBoostBuf = createBuffer();
-  for (const pad of trackSpline.boostPads) {
-    const sp = trackSpline.sampleAtT(pad.t);
-    const px = sp.pos.x + sp.binormal.x * pad.lateralOffset + sp.normal.x * 0.09;
-    const py = sp.pos.y + sp.binormal.y * pad.lateralOffset + sp.normal.y * 0.09;
-    const pz = sp.pos.z + sp.binormal.z * pad.lateralOffset + sp.normal.z * 0.09;
-    appendBoxToBuffer(gpBoostBuf, px, py, pz, pad.width, 0.14, pad.length, sp.yaw);
-  }
-  if (gpBoostBuf.positions.length > 0) {
-    const gpBoostMesh = createCustomMesh('gpBoostPads', gpBoostBuf, scene);
-    gpBoostMesh.material = mats.boostPad;
-    gpBoostMesh.parent = root;
-    gpBoostMesh.isPickable = false;
-    meshes.push(gpBoostMesh);
-  }
+  // 8. Boost pads are rendered & triggered directly by InteractablesManager (BUG-14: no static non-functional flat cyan slabs)
 }
 
 /**
  * Build an octagonal flat or sloped ring buffer around (0, 0) in XZ.
  */
-function appendOctagonRing(buf, innerR, outerR, yInner, yOuter, sides = 8, subdivsPerSide = 4, uvScale = 0.06) {
+function appendOctagonRing(buf, innerR, outerR, yInner, yOuter, sides = 8, subdivsPerSide = 4, uvScale = 0.06, skipCardinalCenters = false, flipWinding = false) {
   const totalCols = sides * subdivsPerSide;
   const base = buf.positions.length / 3;
   const angleOffset = Math.PI / sides; // flat faces on N/S/E/W
@@ -826,22 +857,36 @@ function appendOctagonRing(buf, innerR, outerR, yInner, yOuter, sides = 8, subdi
     const ny = dr / slopeLen;
     const nr = -dy / slopeLen;
 
+    const nSign = flipWinding ? -1 : 1;
     buf.positions.push(ix, yInner, iz, ox, yOuter, oz);
-    buf.normals.push(ux * nr, ny, uz * nr, ux * nr, ny, uz * nr);
+    buf.normals.push(ux * nr * nSign, ny * nSign, uz * nr * nSign, ux * nr * nSign, ny * nSign, uz * nr * nSign);
     buf.uvs.push(i * 0.4, 0, i * 0.4, dr * uvScale);
   }
 
   for (let i = 0; i < totalCols; i++) {
+    if (skipCardinalCenters) {
+      const seg = Math.floor(i / subdivsPerSide);
+      const sub = i % subdivsPerSide;
+      const isCardinalSide = seg === 1 || seg === 3 || seg === 5 || seg === 7;
+      if (isCardinalSide && (sub === 1 || sub === 2)) {
+        continue;
+      }
+    }
     const a = base + i * 2;
     const b = base + (i + 1) * 2;
     const c = b + 1;
     const d = a + 1;
-    buf.indices.push(a, b, c, a, c, d);
+    if (flipWinding) {
+      buf.indices.push(a, c, b, a, d, c);
+    } else {
+      buf.indices.push(a, b, c, a, c, d);
+    }
   }
 }
 
-function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes) {
+function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, options = {}) {
   const { tiers, wallBankDeg, wallHeight, ramps, boostPads } = arenaDef;
+  const openWorld = Boolean(options.openWorld);
 
   // 1. Lower BLACK_ICE Rink (Y = 0)
   const lowerBuf = createBuffer();
@@ -893,26 +938,72 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes) {
   if (midAgg) colliders.push(midAgg);
   meshes.push(midMesh);
 
-  // 4. 12-deg Banked Candy-Cane Ice Walls
+  // 4. Solid 3D closed Candy-Cane Perimeter Walls (inward wall + top cap + back wall; cardinal gateways open in Explore)
   const wallBuf = createBuffer();
-  const bankOut = Math.tan((wallBankDeg * Math.PI) / 180) * wallHeight;
-  appendOctagonRing(wallBuf, tiers.midRing.outerRadius - 0.5, tiers.midRing.outerRadius + bankOut, tiers.midRing.y, tiers.midRing.y + wallHeight, 8, 4, 0.14);
+  const wallInnerR = tiers.midRing.outerRadius - 0.55;
+  const wallOuterR = tiers.midRing.outerRadius + 1.25;
+  const wallBottomY = tiers.midRing.y - 2.2;
+  const wallTopY = tiers.midRing.y + wallHeight;
+  appendOctagonRing(wallBuf, wallInnerR, wallInnerR, wallBottomY, wallTopY, 8, 4, 0.14, openWorld, false);
+  appendOctagonRing(wallBuf, wallInnerR, wallOuterR, wallTopY, wallTopY, 8, 4, 0.14, openWorld, false);
+  appendOctagonRing(wallBuf, wallOuterR, wallOuterR, wallBottomY, wallTopY, 8, 4, 0.14, openWorld, true);
   const wallMesh = createCustomMesh('arenaBankedWalls', wallBuf, scene);
   wallMesh.material = mats.guardrail;
   wallMesh.receiveShadows = true;
   wallMesh.parent = root;
   const wallAgg = attachStaticMeshCollider(wallMesh, SURFACE_IDS.RUMBLE_CURB, 'arena-wall', scene, {
-    friction: 0.02,
-    restitution: 0.35,
+    friction: 0.01,
+    restitution: 0.04,
   });
   if (wallAgg) colliders.push(wallAgg);
   meshes.push(wallMesh);
 
-  // 5. 4 Corner Gift Decks (Y = +6.5m) + support gift pillars
+  if (openWorld) {
+    // Frame the 4 cardinal Colosseum entrances with Golden Festive Gateway Pillars (wide +-12.4m clear corridor)
+    const gateBuf = createBuffer();
+    const gateAngles = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+    const gateR = tiers.midRing.outerRadius - 2.0;
+    for (let g = 0; g < gateAngles.length; g++) {
+      const a = gateAngles[g];
+      const gx = Math.cos(a) * gateR;
+      const gz = Math.sin(a) * gateR;
+      const tx = -Math.sin(a);
+      const tz = Math.cos(a);
+      for (const s of [-1, 1]) {
+        appendBoxToBuffer(gateBuf, gx + tx * s * 12.4, 6.2, gz + tz * s * 12.4, 2.0, 10.5, 2.0, a);
+      }
+      appendBoxToBuffer(gateBuf, gx, 11.4, gz, 2.2, 1.5, 27.0, a);
+    }
+    const gateMesh = createCustomMesh('arenaOpenGateways', gateBuf, scene);
+    gateMesh.material = mats.goldGlow;
+    gateMesh.isPickable = false;
+    gateMesh.parent = root;
+    meshes.push(gateMesh);
+  }
+
+  // 5. 4 Corner Gift Decks (Y = +6.5m) + support pillars + solid Launch Ramp support abutments (BUG-04)
   const deckBuf = createBuffer();
   for (const deck of tiers.cornerGiftDecks) {
     appendBoxToBuffer(deckBuf, deck.x, deck.y - 0.4, deck.z, deck.width, 0.8, deck.depth, deck.yaw);
     appendBoxToBuffer(deckBuf, deck.x, (deck.y - 0.8 + tiers.midRing.y) * 0.5, deck.z, 5.5, deck.y - tiers.midRing.y - 0.8, 5.5, deck.yaw);
+  }
+  for (const r of ramps) {
+    const dx = r.end.x - r.start.x;
+    const dz = r.end.z - r.start.z;
+    const suppX = r.start.x + dx * 0.82;
+    const suppZ = r.start.z + dz * 0.82;
+    const topY = r.start.y + (r.end.y - r.start.y) * 0.82;
+    const suppH = Math.max(0.8, topY - tiers.midRing.y - 0.18);
+    appendBoxToBuffer(
+      deckBuf,
+      suppX,
+      tiers.midRing.y + suppH * 0.5,
+      suppZ,
+      Math.max(2.5, r.width - 0.8),
+      suppH,
+      Math.max(2.5, Math.hypot(dx, dz) * 0.28),
+      Math.atan2(dx, dz)
+    );
   }
   const deckMesh = createCustomMesh('arenaCornerGiftDecks', deckBuf, scene);
   deckMesh.material = mats.bridgeTimber;
@@ -959,16 +1050,7 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes) {
   if (rampAgg) colliders.push(rampAgg);
   meshes.push(rampMesh);
 
-  // 7. Arena Boost Pads
-  const arenaBoostBuf = createBuffer();
-  for (const bp of boostPads) {
-    appendBoxToBuffer(arenaBoostBuf, bp.x, bp.y, bp.z, bp.width, 0.14, bp.length, bp.yaw);
-  }
-  const arenaBoostMesh = createCustomMesh('arenaBoostPads', arenaBoostBuf, scene);
-  arenaBoostMesh.material = mats.boostPad;
-  arenaBoostMesh.parent = root;
-  arenaBoostMesh.isPickable = false;
-  meshes.push(arenaBoostMesh);
+  // 7. Arena Boost Pads are rendered & triggered directly by InteractablesManager (BUG-14)
 
   // 8. Snowglobe Glass Ring + Rim Beacon Spotlight Pylons
   const glassRing = MeshBuilder.CreateTorus('snowglobeGlassRing', {
@@ -1171,12 +1253,14 @@ function buildGiantChristmasTree(scene, mats, root, colliders, meshes) {
 }
 
 function buildFrozenLakeSheet(scene, mats, root, colliders, meshes) {
+  // Keep Frozen Lake strictly inside the inner basin (x: [-315, +75], z: [127.5, 322.5]) so its
+  // slab edges never slice across the banked Frozen Lake -> Aurora Cavern GP curve (BUG-18).
   const lake = MeshBuilder.CreateBox('frozenLakeIceSheet', {
-    width: 560,
+    width: 390,
     height: 0.8,
-    depth: 260,
+    depth: 195,
   }, scene);
-  lake.position = new Vector3(-135, -0.35, 225);
+  lake.position = new Vector3(-120, -0.35, 225);
   lake.material = mats.blackIce;
   lake.receiveShadows = true;
   lake.parent = root;
@@ -1192,16 +1276,110 @@ function buildFrozenLakeSheet(scene, mats, root, colliders, meshes) {
  * Build the persistent 3D meshes and Havok static colliders for both North Pole GP
  * and Snowglobe Colosseum inside one unified 3D world.
  */
-export function buildChristmasMap(scene, trackSpline, arenaDef) {
+function buildConnectorCauseways(scene, mats, root, colliders, meshes) {
+  const bySurface = new Map();
+  const archBuf = createBuffer();
+
+  for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
+    const road = WORLD_CONNECTOR_ROADS[r];
+    const hw = (road.width ?? 16) * 0.5;
+    const pts = [];
+    for (let n = 0; n < road.nodes.length - 1; n++) {
+      const a = road.nodes[n];
+      const b = road.nodes[n + 1];
+      const steps = 6;
+      for (let s = 0; s < steps; s++) {
+        const u = s / steps;
+        pts.push({
+          x: a.x + (b.x - a.x) * u,
+          y: a.y + (b.y - a.y) * u,
+          z: a.z + (b.z - a.z) * u,
+        });
+      }
+    }
+    pts.push({ ...road.nodes[road.nodes.length - 1] });
+
+    const samples = pts.map((p, idx) => {
+      const prev = pts[Math.max(0, idx - 1)];
+      const next = pts[Math.min(pts.length - 1, idx + 1)];
+      const dx = next.x - prev.x;
+      const dz = next.z - prev.z;
+      const len = Math.hypot(dx, dz) || 1;
+      const tx = dx / len;
+      const tz = dz / len;
+      return {
+        pos: p,
+        tangent: { x: tx, y: 0, z: tz },
+        normal: { x: 0, y: 1, z: 0 },
+        binormal: { x: -tz, y: 0, z: tx },
+        halfWidth: hw,
+      };
+    });
+
+    let buf = bySurface.get(road.surfaceId);
+    if (!buf) {
+      buf = createBuffer();
+      bySurface.set(road.surfaceId, buf);
+    }
+    appendRibbonRange(buf, samples, 0, samples.length - 1, false, {
+      latLeftFn: (s) => -s.halfWidth,
+      latRightFn: (s) => s.halfWidth,
+      yOffsetLeft: 0.0,
+      yOffsetRight: 0.0,
+      uvWidth: 1,
+      vScale: 0.06,
+    });
+
+    // Portal archway near the outer GP turn-off so the connector road is unmistakable
+    const portalSample = samples[Math.min(2, samples.length - 1)];
+    const yaw = Math.atan2(portalSample.tangent.x, portalSample.tangent.z);
+    for (const side of [-1, 1]) {
+      appendBoxToBuffer(
+        archBuf,
+        portalSample.pos.x + portalSample.binormal.x * side * (hw + 1.8),
+        portalSample.pos.y + 4.4,
+        portalSample.pos.z + portalSample.binormal.z * side * (hw + 1.8),
+        1.2,
+        8.8,
+        1.2,
+        yaw
+      );
+    }
+    appendBoxToBuffer(archBuf, portalSample.pos.x, portalSample.pos.y + 9.0, portalSample.pos.z, hw * 2 + 5.0, 1.3, 1.3, yaw);
+  }
+
+  for (const [surfaceId, buf] of bySurface.entries()) {
+    const mesh = createCustomMesh(`worldConnector_${surfaceId}`, buf, scene);
+    mesh.material = mats.getMaterialForSurface(surfaceId);
+    mesh.receiveShadows = true;
+    mesh.parent = root;
+    const agg = attachStaticMeshCollider(mesh, surfaceId, 'world-connector', scene);
+    if (agg) colliders.push(agg);
+    meshes.push(mesh);
+  }
+
+  if (archBuf.positions.length > 0) {
+    const archMesh = createCustomMesh('worldConnectorArches', archBuf, scene);
+    archMesh.material = mats.goldGlow;
+    archMesh.isPickable = false;
+    archMesh.parent = root;
+    meshes.push(archMesh);
+  }
+}
+
+export function buildChristmasMap(scene, trackSpline, arenaDef, options = {}) {
   const mats = getWorldMaterials(scene);
   const root = new TransformNode('christmasWorldMap', scene);
   const meshes = [];
   const colliders = [];
 
-  buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes);
-  buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes);
+  buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, options);
+  buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, options);
   const tree = buildGiantChristmasTree(scene, mats, root, colliders, meshes);
   buildFrozenLakeSheet(scene, mats, root, colliders, meshes);
+  if (options.openWorld) {
+    buildConnectorCauseways(scene, mats, root, colliders, meshes);
+  }
 
   return {
     root,

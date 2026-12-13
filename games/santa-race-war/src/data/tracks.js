@@ -176,7 +176,283 @@ export const TRACK_DEFS = Object.freeze({
       };
     }),
   },
+
+  'village-colosseum-dash': {
+    id: 'village-colosseum-dash',
+    name: 'Candy Plaza & Colosseum Dash',
+    closed: true,
+    sampleStepMeters: 4.0,
+    checkpointCount: 18,
+    defaultWidth: 21,
+    sectors: [
+      {
+        id: 'village-plaza',
+        name: 'Candy Plaza & Festive Straight',
+        tStart: 0.0,
+        tEnd: 0.34,
+        theme: 'village',
+      },
+      {
+        id: 'colosseum-esplanade',
+        name: 'Colosseum Esplanade Sweep',
+        tStart: 0.34,
+        tEnd: 0.68,
+        theme: 'glacier',
+      },
+      {
+        id: 'starlight-chicane',
+        name: 'Toymaker Chicane & Mini-Ramp',
+        tStart: 0.68,
+        tEnd: 1.0,
+        theme: 'starlight',
+      },
+    ],
+    // Compact (~1.16 km) interconnected circuit weaving between Village Plaza & Snowglobe Colosseum
+    nodes: [
+      { x: -60, y: 2.0, z: -268, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'village-plaza', zone: 'start-straight' },
+      { x: 60, y: 2.0, z: -268, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'village-plaza', zone: 'start-straight' },
+      { x: 175, y: 2.4, z: -242, width: 22, bankDeg: 5, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'village-plaza', zone: 'village-plaza' },
+      { x: 228, y: 3.6, z: -158, width: 21, bankDeg: 8, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'village-plaza', zone: 'gingerbread-hairpin' },
+      { x: 182, y: 4.2, z: -84, width: 21, bankDeg: 8, surfaceId: SURFACE_IDS.ASPHALT, sector: 'colosseum-esplanade', zone: 'colosseum-esplanade' },
+      { x: 65, y: 2.6, z: -108, width: 22, bankDeg: 3, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'colosseum-esplanade', zone: 'colosseum-esplanade' },
+      { x: -65, y: 2.6, z: -110, width: 22, bankDeg: 3, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'colosseum-esplanade', zone: 'colosseum-esplanade' },
+      { x: -178, y: 3.6, z: -116, width: 20, bankDeg: 7, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'starlight-chicane', zone: 'toy-workshop-s' },
+      { x: -222, y: 4.4, z: -188, width: 20, bankDeg: 7, surfaceId: SURFACE_IDS.ASPHALT, sector: 'starlight-chicane', zone: 'toy-workshop-s' },
+      { x: -162, y: 6.2, z: -255, width: 21, bankDeg: 2, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'starlight-chicane', zone: 'starlight-ramp' },
+    ],
+    branches: {
+      gingerbreadAlley: {
+        id: 'gingerbread-alley',
+        name: 'Gingerbread Market Cut',
+        entryT: 0.145,
+        exitT: 0.415,
+        surfaceId: SURFACE_IDS.BLACK_ICE,
+        side: 'inside',
+        nodes: [
+          { x: 175, y: 2.4, z: -242, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: 162, y: 3.1, z: -162, width: 13, bankDeg: 3, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: 182, y: 4.2, z: -84, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT },
+        ],
+      },
+      esplanadeShortcut: {
+        id: 'esplanade-shortcut',
+        name: 'Toymaker Timber Pass',
+        entryT: 0.670,
+        exitT: 0.905,
+        surfaceId: SURFACE_IDS.BRIDGE_TIMBER,
+        side: 'inside',
+        nodes: [
+          { x: -178, y: 3.6, z: -116, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.BRIDGE_TIMBER },
+          { x: -158, y: 4.4, z: -188, width: 13, bankDeg: 3, surfaceId: SURFACE_IDS.SNOW_DUSTED },
+          { x: -162, y: 6.2, z: -255, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.BRIDGE_TIMBER },
+        ],
+      },
+    },
+    boostPads: [
+      { t: 0.04, lateralOffset: -3.0, width: 4.5, length: 9, power: 1.05 },
+      { t: 0.24, lateralOffset: 2.5, width: 4.5, length: 9, power: 1.05 },
+      { t: 0.48, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
+      { t: 0.72, lateralOffset: -2.5, width: 4.5, length: 9, power: 1.05 },
+      { t: 0.91, lateralOffset: 0.0, width: 5.5, length: 11, power: 1.2 },
+    ],
+    itemBoxes: [
+      { t: 0.11, count: 4, spread: 13 },
+      { t: 0.34, count: 4, spread: 12 },
+      { t: 0.56, count: 4, spread: 13 },
+      { t: 0.79, count: 4, spread: 12 },
+    ],
+    startGrid: Array.from({ length: 8 }, (_, idx) => {
+      const row = Math.floor(idx / 2);
+      const col = idx % 2;
+      return {
+        slot: idx,
+        row,
+        col,
+        sOffset: -10 - row * 7.2,
+        lateralOffset: col === 0 ? -3.5 : 3.5,
+      };
+    }),
+  },
+
+  'glacier-cavern-sprint': {
+    id: 'glacier-cavern-sprint',
+    name: 'Frozen Lake & Cavern Sprint',
+    closed: true,
+    sampleStepMeters: 4.0,
+    checkpointCount: 20,
+    defaultWidth: 21,
+    sectors: [
+      {
+        id: 'north-promenade',
+        name: 'Colosseum North Promenade',
+        tStart: 0.0,
+        tEnd: 0.32,
+        theme: 'village',
+      },
+      {
+        id: 'frozen-lake',
+        name: 'Lakeside Viaduct & Ice Basin',
+        tStart: 0.32,
+        tEnd: 0.68,
+        theme: 'glacier',
+      },
+      {
+        id: 'aurora-cavern',
+        name: 'Aurora Crystal Cavern',
+        tStart: 0.68,
+        tEnd: 1.0,
+        theme: 'cavern',
+      },
+    ],
+    // Compact (~1.30 km) interconnected northern lake, bridge & cavern sprint circuit
+    nodes: [
+      { x: -62, y: 2.0, z: 112, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'north-promenade', zone: 'start-straight' },
+      { x: 58, y: 2.0, z: 112, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.ASPHALT, sector: 'north-promenade', zone: 'start-straight' },
+      { x: 162, y: 4.5, z: 142, width: 20, bankDeg: 6, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'north-promenade', zone: 'glacier-viaduct' },
+      { x: 204, y: 12.5, z: 222, width: 19, bankDeg: 4, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'frozen-lake', zone: 'glacier-viaduct' },
+      { x: 124, y: 15.5, z: 286, width: 19, bankDeg: 0, surfaceId: SURFACE_IDS.BRIDGE_TIMBER, sector: 'frozen-lake', zone: 'glacier-viaduct' },
+      { x: 18, y: 4.5, z: 278, width: 22, bankDeg: 2, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'frozen-lake', zone: 'frozen-lake' },
+      { x: -96, y: 0.9, z: 252, width: 25, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'frozen-lake', zone: 'frozen-lake' },
+      { x: -214, y: 1.0, z: 242, width: 24, bankDeg: 4, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'aurora-cavern', zone: 'frozen-lake' },
+      { x: -272, y: 4.6, z: 168, width: 20, bankDeg: 6, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'aurora-cavern', zone: 'aurora-cavern' },
+      { x: -222, y: 5.5, z: 108, width: 20, bankDeg: 4, surfaceId: SURFACE_IDS.BLACK_ICE, sector: 'aurora-cavern', zone: 'aurora-cavern' },
+      { x: -138, y: 2.8, z: 110, width: 22, bankDeg: 0, surfaceId: SURFACE_IDS.SNOW_DUSTED, sector: 'north-promenade', zone: 'start-straight' },
+    ],
+    branches: {
+      iceIslandCut: {
+        id: 'ice-island-cut',
+        name: 'Ice Island Direct Cut',
+        entryT: 0.425,
+        exitT: 0.695,
+        surfaceId: SURFACE_IDS.BLACK_ICE,
+        side: 'inside',
+        nodes: [
+          { x: 18, y: 4.5, z: 278, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: -85, y: 0.9, z: 206, width: 14, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+          { x: -214, y: 1.0, z: 242, width: 16, bankDeg: 0, surfaceId: SURFACE_IDS.BLACK_ICE },
+        ],
+      },
+      cavernRidgeCut: {
+        id: 'cavern-ridge-cut',
+        name: 'Cavern South Chute',
+        entryT: 0.720,
+        exitT: 0.915,
+        surfaceId: SURFACE_IDS.SNOW_DUSTED,
+        side: 'inside',
+        nodes: [
+          { x: -272, y: 4.6, z: 168, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.SNOW_DUSTED },
+          { x: -195, y: 3.4, z: 148, width: 13, bankDeg: 0, surfaceId: SURFACE_IDS.SNOW_DUSTED },
+          { x: -138, y: 2.8, z: 110, width: 15, bankDeg: 0, surfaceId: SURFACE_IDS.SNOW_DUSTED },
+        ],
+      },
+    },
+    boostPads: [
+      { t: 0.04, lateralOffset: -3.0, width: 4.5, length: 9, power: 1.05 },
+      { t: 0.30, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.15 },
+      { t: 0.52, lateralOffset: -3.5, width: 5.0, length: 10, power: 1.1 },
+      { t: 0.76, lateralOffset: 2.0, width: 4.5, length: 9, power: 1.08 },
+      { t: 0.92, lateralOffset: 0.0, width: 5.0, length: 10, power: 1.18 },
+    ],
+    itemBoxes: [
+      { t: 0.12, count: 4, spread: 13 },
+      { t: 0.38, count: 4, spread: 12 },
+      { t: 0.60, count: 4, spread: 13 },
+      { t: 0.84, count: 4, spread: 12 },
+    ],
+    startGrid: Array.from({ length: 8 }, (_, idx) => {
+      const row = Math.floor(idx / 2);
+      const col = idx % 2;
+      return {
+        slot: idx,
+        row,
+        col,
+        sOffset: -10 - row * 7.2,
+        lateralOffset: col === 0 ? -3.5 : 3.5,
+      };
+    }),
+  },
 });
+
+export const TRACK_ORDER = Object.freeze([
+  'village-colosseum-dash',
+  'glacier-cavern-sprint',
+  'north-pole-gp',
+]);
+
+export const TRACK_META = Object.freeze({
+  'village-colosseum-dash': {
+    id: 'village-colosseum-dash',
+    shortName: 'Candy Plaza Dash',
+    lengthLabel: '~1.1 km',
+    description: 'Compact village, esplanade & mini-ramp loop',
+  },
+  'glacier-cavern-sprint': {
+    id: 'glacier-cavern-sprint',
+    shortName: 'Frozen Lake Sprint',
+    lengthLabel: '~1.1 km',
+    description: 'Timber bridge, Frozen Lake ice & aurora tunnel',
+  },
+  'north-pole-gp': {
+    id: 'north-pole-gp',
+    shortName: 'North Pole GP',
+    lengthLabel: '~2.45 km',
+    description: 'Full 4-sector valley tour & 30m Glacier Viaduct',
+  },
+});
+
+export const WORLD_CONNECTOR_ROADS = Object.freeze([
+  {
+    id: 'south-royal-boulevard',
+    name: 'Royal South Boulevard',
+    surfaceId: SURFACE_IDS.ASPHALT,
+    width: 18,
+    nodes: [
+      { x: 0, y: 2.02, z: -288 },
+      { x: 0, y: 2.25, z: -210 },
+      { x: 0, y: 1.85, z: -140 },
+      { x: 0, y: 1.20, z: -76 },
+      { x: 0, y: 1.17, z: -61 },
+    ],
+  },
+  {
+    id: 'east-gingerbread-causeway',
+    name: 'Gingerbread East Causeway',
+    surfaceId: SURFACE_IDS.SNOW_DUSTED,
+    width: 16,
+    nodes: [
+      { x: 422, y: 6.95, z: -12 },
+      { x: 286, y: 5.6, z: -8 },
+      { x: 168, y: 3.3, z: -2 },
+      { x: 76, y: 1.20, z: 0 },
+      { x: 61, y: 1.17, z: 0 },
+    ],
+  },
+  {
+    id: 'north-lake-causeway',
+    name: 'North Lake Timber Link',
+    surfaceId: SURFACE_IDS.BRIDGE_TIMBER,
+    width: 16,
+    nodes: [
+      { x: 0, y: 0.08, z: 228 },
+      { x: 0, y: 1.45, z: 152 },
+      { x: 0, y: 1.20, z: 76 },
+      { x: 0, y: 1.17, z: 61 },
+    ],
+  },
+  {
+    id: 'west-workshop-causeway',
+    name: 'Workshop West Causeway',
+    surfaceId: SURFACE_IDS.SNOW_DUSTED,
+    width: 16,
+    nodes: [
+      { x: -400, y: 6.2, z: 18 },
+      { x: -275, y: 4.5, z: 10 },
+      { x: -162, y: 2.8, z: 4 },
+      { x: -76, y: 1.20, z: 0 },
+      { x: -61, y: 1.17, z: 0 },
+    ],
+  },
+]);
 
 function buildArenaDefs() {
   const center = { x: 0, y: 0, z: 0 };

@@ -24,7 +24,7 @@ const MODE_LABELS = Object.freeze({
   [MODE_IDS.TIME_TRIAL]: 'Time Trial + Ghost',
   [MODE_IDS.KNOCKOUT]: 'Knockout Elimination',
   [MODE_IDS.ENDLESS]: 'Endless Sleigh-Run',
-  [MODE_IDS.FREE_ROAM]: 'Free Roam',
+  [MODE_IDS.FREE_ROAM]: 'Open World Explore',
   [MODE_IDS.ORNAMENT_WAR]: 'Ornament War',
   [MODE_IDS.PRESENT_RUSH]: 'Present Rush',
   [MODE_IDS.STAR_CROWN]: 'Star Crown',
@@ -89,6 +89,7 @@ export class MenuController {
     this._previewCarId = this._getSave().selectedCar || 'sleigh-runner-90';
     this._matchConfig = {
       modeId: MODE_IDS.GRAND_PRIX,
+      trackId: 'village-colosseum-dash',
       splitScreen: false,
       difficulty: 'pro',
       reverse: false,
@@ -107,6 +108,7 @@ export class MenuController {
     this._bindOverlays();
     this.applyBodyAccessibilityClasses();
     this.refresh();
+    this._syncModeOptionVisibility();
   }
 
   _getSave() {
@@ -144,6 +146,11 @@ export class MenuController {
       },
       modeGrid: this._byId('mode-grid'),
       matchOptions: this._byId('match-options'),
+      optGroupTrack: this._byId('opt-group-track'),
+      optGroupDifficulty: this._byId('opt-group-difficulty'),
+      optGroupReverse: this._byId('opt-group-reverse'),
+      optGroupItems: this._byId('opt-group-items'),
+      optGroupRacers: this._byId('opt-group-racers'),
       p2SetupRow: this._byId('p2-setup-row'),
       p2DriverSelect: this._byId('p2-driver-select'),
       p2CarSelect: this._byId('p2-car-select'),
@@ -238,32 +245,39 @@ export class MenuController {
         modeGrid.querySelectorAll('[data-mode]').forEach((el) => {
           el.classList.toggle('active', el === card);
         });
+        this._syncModeOptionVisibility();
       });
     }
 
+    const handleSegmentedClick = (e) => {
+      const btn = e.target?.closest?.('button[data-value]');
+      const seg = btn?.closest?.('[data-opt]');
+      if (!btn || !seg) return;
+      this._audio?.playUiClick?.();
+      const key = seg.dataset.opt;
+      const raw = btn.dataset.value;
+      if (key === 'reverse' || key === 'itemsEnabled' || key === 'splitScreen') {
+        this._matchConfig[key] = raw === 'true';
+      } else if (key === 'racerCount') {
+        this._matchConfig[key] = Number(raw) || 8;
+      } else {
+        this._matchConfig[key] = raw;
+      }
+      seg.querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      if (key === 'splitScreen') {
+        this._renderP2Selectors();
+      }
+    };
+
     const opts = this._els.matchOptions;
     if (opts && typeof opts.addEventListener === 'function') {
-      this._on(opts, 'click', (e) => {
-        const btn = e.target?.closest?.('button[data-value]');
-        const seg = btn?.closest?.('[data-opt]');
-        if (!btn || !seg) return;
-        this._audio?.playUiClick?.();
-        const key = seg.dataset.opt;
-        const raw = btn.dataset.value;
-        if (key === 'reverse' || key === 'itemsEnabled' || key === 'splitScreen') {
-          this._matchConfig[key] = raw === 'true';
-        } else if (key === 'racerCount') {
-          this._matchConfig[key] = Number(raw) || 8;
-        } else {
-          this._matchConfig[key] = raw;
-        }
-        seg.querySelectorAll('button').forEach((b) => {
-          b.classList.toggle('active', b === btn);
-        });
-        if (key === 'splitScreen') {
-          this._renderP2Selectors();
-        }
-      });
+      this._on(opts, 'click', handleSegmentedClick);
+    }
+    const trackGroup = this._els.optGroupTrack;
+    if (trackGroup && typeof trackGroup.addEventListener === 'function') {
+      this._on(trackGroup, 'click', handleSegmentedClick);
     }
 
     if (this._els.p2DriverSelect) {
@@ -288,6 +302,33 @@ export class MenuController {
         driverId: save.selectedDriver || 'nick-prime',
       });
     });
+  }
+
+  _syncModeOptionVisibility() {
+    const mode = this._matchConfig.modeId;
+    const isBattle =
+      mode === MODE_IDS.ORNAMENT_WAR ||
+      mode === MODE_IDS.PRESENT_RUSH ||
+      mode === MODE_IDS.STAR_CROWN ||
+      mode === MODE_IDS.BLIZZARD_DERBY;
+    const isExplore = mode === MODE_IDS.FREE_ROAM;
+    const isTimeTrial = mode === MODE_IDS.TIME_TRIAL;
+
+    if (this._els.optGroupTrack) this._els.optGroupTrack.hidden = isBattle || isExplore;
+    if (this._els.optGroupDifficulty) this._els.optGroupDifficulty.hidden = isExplore || isTimeTrial;
+    if (this._els.optGroupReverse) this._els.optGroupReverse.hidden = isBattle || isExplore;
+    if (this._els.optGroupItems) this._els.optGroupItems.hidden = isTimeTrial;
+    if (this._els.optGroupRacers) this._els.optGroupRacers.hidden = isExplore || isTimeTrial;
+
+    if (this._els.btnLaunch) {
+      this._els.btnLaunch.textContent = isExplore
+        ? 'EXPLORE NORTH POLE'
+        : isBattle
+          ? 'ENTER COLOSSEUM BATTLE'
+          : isTimeTrial
+            ? 'START TIME TRIAL'
+            : 'LAUNCH CIRCUIT RACE';
+    }
   }
 
   _renderP2Selectors() {
@@ -547,7 +588,7 @@ export class MenuController {
       .map((ch) => {
         const prog = save.challenges?.progress?.[ch.id] || 0;
         const done = Boolean(save.challenges?.completed?.[ch.id]);
-        return `<div class="challenge-chip ${done ? 'done' : ''}"><strong>${ch.title}</strong> (${Math.min(prog, ch.target)}/${ch.target}) · +${ch.rewardCoins}🪙</div>`;
+        return `<div class="challenge-chip ${done ? 'done' : ''}"><strong>${ch.title}</strong> (${Math.min(prog, ch.target)}/${ch.target}) · +${ch.rewardCoins}💰</div>`;
       })
       .join('');
   }
@@ -569,7 +610,7 @@ export class MenuController {
           ? '<span class="car-tag equipped">Equipped</span>'
           : isOwned
             ? '<span class="car-tag">Owned</span>'
-            : `<span class="car-tag price">${c.price} 🪙</span>`;
+            : `<span class="car-tag price">${c.price} 💰</span>`;
         return `<button type="button" class="car-item ${isPreview ? 'active' : ''}" data-car-id="${c.id}">
           <div><strong>${c.name}</strong><small>${c.tagline}</small></div>
           ${tag}
@@ -588,7 +629,7 @@ export class MenuController {
         btn.textContent = `Equip ${car.name}`;
         btn.disabled = false;
       } else {
-        btn.textContent = `Unlock ${car.name} (${car.price} 🪙)`;
+        btn.textContent = `Unlock ${car.name} (${car.price} 💰)`;
         btn.disabled = (save.coins || 0) < car.price;
       }
     }
@@ -599,7 +640,7 @@ export class MenuController {
         const lvl = custom.upgrades[part] || 1;
         const cost = getUpgradeCost(part, lvl);
         const pips = Array.from({ length: MAX_UPGRADE_LEVEL }, (_, i) => `<i class="${i < lvl ? 'filled' : ''}"></i>`).join('');
-        const btnLabel = cost === null ? 'MAX' : `Lv.${lvl + 1} (${cost}🪙)`;
+        const btnLabel = cost === null ? 'MAX' : `Lv.${lvl + 1} (${cost}💰)`;
         const canBuy = owned && cost !== null && (save.coins || 0) >= cost;
         return `<div class="upgrade-row">
           <div><strong>${track.label}</strong> (Lv.${lvl})<div class="upgrade-pips">${pips}</div></div>
@@ -612,7 +653,7 @@ export class MenuController {
       this._els.garageWraps.innerHTML = CAR_WRAPS.map((w) => {
         const unlocked = this._hasCosmeticUnlocked(w.id, w.price);
         const active = custom.wrapId === w.id;
-        const title = unlocked ? w.name : `${w.name} (${w.price} 🪙)`;
+        const title = unlocked ? w.name : `${w.name} (${w.price} 💰)`;
         return `<button type="button" class="swatch-btn ${active ? 'active' : ''}" data-wrap-id="${w.id}" title="${title}" aria-label="${title}" style="--sw: linear-gradient(135deg, ${w.primary} 55%, ${w.secondary} 55%)"></button>`;
       }).join('');
     }
@@ -620,7 +661,7 @@ export class MenuController {
     if (this._els.garageWheels) {
       this._els.garageWheels.innerHTML = WHEEL_STYLES.map((w) => {
         const unlocked = this._hasCosmeticUnlocked(w.id, w.price);
-        const label = unlocked ? w.name : `${w.name} (${w.price} 🪙)`;
+        const label = unlocked ? w.name : `${w.name} (${w.price} 💰)`;
         return `<option value="${w.id}" ${custom.wheelId === w.id ? 'selected' : ''}>${label}</option>`;
       }).join('');
     }
@@ -628,7 +669,7 @@ export class MenuController {
     if (this._els.garageUnderglow) {
       this._els.garageUnderglow.innerHTML = UNDERGLOW_STYLES.map((u) => {
         const unlocked = this._hasCosmeticUnlocked(u.id, u.price);
-        const label = unlocked ? u.name : `${u.name} (${u.price} 🪙)`;
+        const label = unlocked ? u.name : `${u.name} (${u.price} 💰)`;
         return `<option value="${u.id}" ${custom.underglowId === u.id ? 'selected' : ''}>${label}</option>`;
       }).join('');
     }
@@ -693,7 +734,7 @@ export class MenuController {
         ? '<span class="car-tag equipped">Active</span>'
         : unlocked
           ? `<span class="driver-role">${role.name}</span>`
-          : `<span class="car-tag price">${d.unlockCost} 🪙</span>`;
+          : `<span class="car-tag price">${d.unlockCost} 💰</span>`;
 
       return `<button type="button" class="driver-card ${selected ? 'active' : ''} ${unlocked ? '' : 'locked'}" data-driver-id="${d.id}" style="border-left: 4px solid ${faction.color}">
         <div class="driver-top">
@@ -743,7 +784,7 @@ export class MenuController {
           return `<div class="ach-card ${done ? 'unlocked' : ''}">
             <span class="ach-icon">${done ? '✅' : '🎯'}</span>
             <div style="flex:1">
-              <strong>${ch.title} (+${ch.rewardCoins} 🪙)</strong>
+              <strong>${ch.title} (+${ch.rewardCoins} 💰)</strong>
               <small>${ch.description} (${prog}/${ch.target})</small>
               <div class="mini-progress"><i style="width:${pct}%"></i></div>
             </div>
@@ -758,7 +799,7 @@ export class MenuController {
         return `<div class="ach-card ${unlocked ? 'unlocked' : ''}">
           <span class="ach-icon">${unlocked ? '🏆' : '🔒'}</span>
           <div>
-            <strong>${a.name} (+${a.rewardCoins} 🪙)</strong>
+            <strong>${a.name} (+${a.rewardCoins} 💰)</strong>
             <small>${a.description}</small>
           </div>
         </div>`;
@@ -865,7 +906,9 @@ export class MenuController {
     const rank = summary.rank || 1;
     if (this._els.resultsSubtitle) this._els.resultsSubtitle.textContent = modeLabel.toUpperCase();
     if (this._els.resultsTitle) {
-      if (summary.splitScreen && summary.p2Rank) {
+      if (summary.modeId === MODE_IDS.FREE_ROAM) {
+        this._els.resultsTitle.textContent = 'NORTH POLE EXPLORATION COMPLETE!';
+      } else if (summary.splitScreen && summary.p2Rank) {
         const p1r = rank;
         const p2r = summary.p2Rank;
         this._els.resultsTitle.textContent = p1r < p2r
@@ -898,8 +941,19 @@ export class MenuController {
       const achCount = summary.unlockedAchievements?.length || 0;
       const achTag = achCount > 0 ? `<span class="ach-unlock-pill">🏆 ${achCount} Achievement${achCount > 1 ? 's' : ''} Unlocked!</span>` : '';
       const bestLapMs = summary.bestLapMs || this._getSave().career?.bestLapMs;
-      const bestLapTag = bestLapMs ? `<span class="best-lap-pill">⏱ Best Lap: ${formatTime(bestLapMs / 1000)}</span>` : '';
-      this._els.resultsRewards.innerHTML = `<span>+${coins} North Pole Coins Earned</span>${bestLapTag}${achTag}`;
+      const bestLapTag = bestLapMs && summary.modeId !== MODE_IDS.FREE_ROAM
+        ? `<span class="best-lap-pill">⏱ Best Lap: ${formatTime(bestLapMs / 1000)}</span>`
+        : '';
+      const exp = summary.exploreSummary;
+      const expTag = exp
+        ? `<span class="best-lap-pill">🎁 ${exp.presentsCollected}/${exp.presentsTotal} · 📍 ${exp.landmarksDiscovered}/${exp.landmarksTotal} · 🌀 ${exp.ringsCleared}/${exp.ringsTotal}</span>`
+        : '';
+      this._els.resultsRewards.innerHTML = `<span>+${coins} North Pole Coins Earned</span>${expTag}${bestLapTag}${achTag}`;
+    }
+    if (this._els.btnResultsRematch) {
+      this._els.btnResultsRematch.textContent = summary.modeId === MODE_IDS.FREE_ROAM
+        ? 'Explore Again'
+        : 'Race / Battle Again';
     }
     if (this._els.resultsStandings) {
       const rows = summary.standings || [];
