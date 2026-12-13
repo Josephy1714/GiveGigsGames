@@ -201,6 +201,10 @@
 
             physics.moveEntityWithCollision(this, this.vx * dt, this.vy * dt, tilemap, [], 42);
 
+            // Re-sample after the XZ move so terrace landings use destination height.
+            if (PC && typeof PC.supportHeightAt === 'function') {
+                this.gy = PC.supportHeightAt(tilemap, this.x, this.y, this.radius);
+            }
             const groundY = (typeof this.gy === 'number')
                 ? this.gy
                 : (PC && PC.supportHeightAt ? PC.supportHeightAt(tilemap, this.x, this.y, this.radius) : 0);
@@ -297,6 +301,12 @@
             if (this.yElevation < groundY) {
                 this.yElevation = groundY;
                 if (this.platVy < 0) this.platVy = 0;
+                this.grounded = true;
+            }
+            // Void failsafe for deep clips under terraced courtyard floors.
+            if (Number.isFinite(this.yElevation) && Number.isFinite(groundY) && this.yElevation < groundY - 48) {
+                this.yElevation = groundY;
+                this.platVy = 0;
                 this.grounded = true;
             }
         }

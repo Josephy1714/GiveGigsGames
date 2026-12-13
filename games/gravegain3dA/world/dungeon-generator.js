@@ -71,14 +71,18 @@
         },
         stone_crypt: {
             label: 'Stone Crypt',
-            roomBonus: 1,
-            roomWeights: { normal: 4, graveyard: 3, treasury: 2, lab: 1 },
-            hazards: [7, 2],
+            roomBonus: 2,
+            roomWeights: { normal: 3, graveyard: 3, treasury: 2, lab: 1, armory: 1, sanctum: 1 },
+            hazards: [7, 2, 7],
             graveHazards: [7, 7, 2],
             corridorWidth: [1, 2],
-            ceilingRange: [144, 216],
+            ceilingRange: [152, 232],
             terrain: { maxLevel: 3, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x0f1a24, fogDensity: 0.0030, ambientColor: 0x6b8299 }
+            // Cool slate fog + warm torch accents (courtyard / keep concept art).
+            atmosphere: {
+                fogColor: 0x0a1218, fogDensity: 0.0034, ambientColor: 0x3d5566,
+                accentColor: 0xe8a060, glowColor: 0xffb070
+            }
         },
         citadel_darkness: {
             label: 'Citadel of Darkness',
@@ -89,7 +93,10 @@
             corridorWidth: [2, 3],
             ceilingRange: [168, 248],
             terrain: { maxLevel: 4, tierDivisor: 2 },
-            atmosphere: { fogColor: 0x150826, fogDensity: 0.0033, ambientColor: 0x8b5cf6 }
+            atmosphere: {
+                fogColor: 0x10061c, fogDensity: 0.0033, ambientColor: 0x6b4fa0,
+                accentColor: 0xd4a574, glowColor: 0xc4b5fd
+            }
         }
     };
 
@@ -148,6 +155,20 @@
                 h: 11 + Math.floor(Math.random() * 5)
             };
         }
+        if (archetype === 'courtyard') {
+            // Wide vaulted yard (concept-art cavern courtyard).
+            return {
+                w: 12 + Math.floor(Math.random() * 5), // 12..16
+                h: 12 + Math.floor(Math.random() * 5)
+            };
+        }
+        if (archetype === 'keep') {
+            // Multi-zone keep footprint (great hall scale).
+            return {
+                w: 10 + Math.floor(Math.random() * 4), // 10..13
+                h: 9 + Math.floor(Math.random() * 4)
+            };
+        }
         if (archetype === 'compact') {
             return {
                 w: 6 + Math.floor(Math.random() * 3), // 6..8
@@ -183,7 +204,11 @@
 
             // Place varied room archetypes with a >= 2-tile wall buffer so
             // corridors always have room to ramp smoothly between heights.
-            const archetypes = ['standard', 'gallery', 'cathedral', 'compact', 'standard', 'gallery'];
+            // courtyard/keep mirror the cavern-yard and cutaway-keep concept art.
+            const archetypes = [
+                'standard', 'gallery', 'cathedral', 'courtyard',
+                'compact', 'keep', 'gallery', 'standard'
+            ];
             for (let attempt = 0; attempt < roomCount * 10 && rooms.length < roomCount; attempt++) {
                 const archetype = rooms.length === 0
                     ? 'standard'
@@ -403,13 +428,25 @@
                 }
             }
 
-            // Dig main spanning tree corridors using local biome corridor width
+            // Dig main spanning tree corridors using local biome corridor width.
+            // Occasional doglegs keep routes from reading as sterile L-elbows.
             for (const edge of roomEdges) {
                 const from = rooms[edge.from], to = rooms[edge.to];
                 const bCfg = themeConfig(from.biome || theme);
                 const widthRange = bCfg.corridorWidth || [1, 2];
                 const cw = widthRange[0] + Math.floor(Math.random() * (widthRange[1] - widthRange[0] + 1));
-                this.digCorridor(grid, heights, from.cx, from.cy, to.cx, to.cy, cw, from.level, to.level, roomTiles, maxLevel);
+                const manhattan = Math.abs(from.cx - to.cx) + Math.abs(from.cy - to.cy);
+                if (manhattan >= 12 && Math.random() < 0.4) {
+                    const midX = Math.max(2, Math.min(gridSize - 3,
+                        Math.floor((from.cx + to.cx) / 2) + (Math.floor(Math.random() * 5) - 2)));
+                    const midY = Math.max(2, Math.min(gridSize - 3,
+                        Math.floor((from.cy + to.cy) / 2) + (Math.floor(Math.random() * 5) - 2)));
+                    const midH = Math.round(((from.level || 0) + (to.level || 0)) / 2);
+                    this.digCorridor(grid, heights, from.cx, from.cy, midX, midY, cw, from.level, midH, roomTiles, maxLevel);
+                    this.digCorridor(grid, heights, midX, midY, to.cx, to.cy, cw, midH, to.level, roomTiles, maxLevel);
+                } else {
+                    this.digCorridor(grid, heights, from.cx, from.cy, to.cx, to.cy, cw, from.level, to.level, roomTiles, maxLevel);
+                }
             }
 
             // Optional tactical loop corridors between nearby non-exit rooms
@@ -423,15 +460,15 @@
                     if (adjacency[from].includes(to)) continue;
                     if (Math.abs((source.level || 0) - (target.level || 0)) > 2) continue;
                     const distance = Math.abs(source.cx - target.cx) + Math.abs(source.cy - target.cy);
-                    if (distance >= 7 && distance <= 26) routeCandidates.push({ from, to, distance });
+                    if (distance >= 7 && distance <= 30) routeCandidates.push({ from, to, distance });
                 }
             }
             routeCandidates.sort((a, b) => a.distance - b.distance);
             const linkedRooms = new Set();
-            const linkLimit = Math.min(3, Math.max(1, Math.floor(rooms.length / 6)));
+            const linkLimit = Math.min(5, Math.max(2, Math.floor(rooms.length / 4)));
             for (const link of routeCandidates) {
                 if (linkedRooms.size / 2 >= linkLimit) break;
-                if (linkedRooms.has(link.from) || linkedRooms.has(link.to)) continue;
+                if (linkedRooms.has(link.from) && linkedRooms.has(link.to)) continue;
                 const source = rooms[link.from], target = rooms[link.to];
                 this.digCorridor(grid, heights, source.cx, source.cy, target.cx, target.cy, 2,
                     source.level || 0, target.level || 0, roomTiles, maxLevel);
@@ -452,11 +489,36 @@
             };
 
             // Grand hall & moat landmarks
-            const grandHall = rooms.filter(r => !r.hasStairsDown && (r.type === 'normal' || r.type === 'lab' || r.type === 'sanctum') && r.w >= 10 && r.h >= 8)
+            const grandHall = rooms.filter(r => !r.hasStairsDown &&
+                (r.type === 'normal' || r.type === 'lab' || r.type === 'sanctum' || r.archetype === 'keep') &&
+                r.w >= 10 && r.h >= 8)
                 .sort((a, b) => b.w * b.h - a.w * a.h)[0];
             if (grandHall) grandHall.epic = 'grandhall';
 
-            const moatRooms = rooms.filter(r => r !== grandHall && !r.hasStairsDown && r.type !== 'spawn' && (r.type === 'normal' || r.type === 'lab') && r.w >= 8 && r.h >= 8);
+            // Concept-art epic tags: courtyard yard, keep hall, torture, nave, grotto, walkway.
+            const epicPool = rooms.filter(r => r !== grandHall && !r.hasStairsDown &&
+                r.type !== 'spawn' && !r.epic);
+            const shuffle = (arr) => {
+                for (let i = arr.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+                }
+                return arr;
+            };
+            const tagged = shuffle(epicPool.slice());
+            for (let ei = 0; ei < Math.min(4, tagged.length); ei++) {
+                const room = tagged[ei];
+                if (room.archetype === 'courtyard') room.epic = 'courtyard';
+                else if (room.archetype === 'keep' || room.type === 'armory') room.epic = room.type === 'armory' ? 'armory' : 'great_hall';
+                else if (room.archetype === 'gallery') room.epic = 'crypt_nave';
+                else if (room.w >= 8 && room.h >= 8 && ei % 4 === 0) room.epic = 'torture';
+                else if (room.w >= 9 && room.h >= 9 && ei % 4 === 1) room.epic = 'cave_grotto';
+                else if (room.w >= 8 && room.h >= 7) room.epic = 'walkway';
+                else room.epic = 'raised_dais';
+            }
+
+            const moatRooms = rooms.filter(r => r !== grandHall && !r.hasStairsDown &&
+                r.type !== 'spawn' && !r.epic && (r.type === 'normal' || r.type === 'lab') && r.w >= 8 && r.h >= 8);
             if (moatRooms.length && floorNum >= 2) {
                 const moat = moatRooms[Math.floor(Math.random() * moatRooms.length)];
                 const horizontal = moat.w >= moat.h;
@@ -480,13 +542,15 @@
                 moat.epic = 'moat';
             }
 
-            // Interior room architecture: chamfered corners, colonnade pillars, raised dais / sunken basin
+            // Interior room architecture: chamfered corners, colonnade pillars,
+            // courtyard terraces, raised dais / sunken basin / walkway strips.
             for (const room of rooms) {
                 if (room.type === 'spawn' || room.hasStairsDown || room.epic === 'moat') continue;
                 const clearOfCenter = (tx, ty) => Math.abs(tx - room.cx) > 1 || Math.abs(ty - room.cy) > 1;
 
-                // Chamfered corners on large cathedral rooms
-                if (room.archetype === 'cathedral' && room.w >= 11 && room.h >= 11) {
+                // Chamfered corners on large cathedral / courtyard rooms
+                if ((room.archetype === 'cathedral' || room.archetype === 'courtyard') &&
+                    room.w >= 11 && room.h >= 11) {
                     const corners = [
                         [room.x, room.y],
                         [room.x + room.w - 1, room.y],
@@ -500,8 +564,10 @@
                     }
                 }
 
-                // Colonnade pillars in wide halls/cathedrals
-                if ((room.archetype === 'gallery' || room.archetype === 'cathedral' || room.epic === 'grandhall') &&
+                // Colonnade pillars in wide halls/cathedrals/courtyards/keeps
+                if ((room.archetype === 'gallery' || room.archetype === 'cathedral' ||
+                    room.archetype === 'courtyard' || room.archetype === 'keep' ||
+                    room.epic === 'grandhall' || room.epic === 'crypt_nave') &&
                     room.w >= 10 && room.h >= 8) {
                     const pxL = room.x + 2;
                     const pxR = room.x + room.w - 3;
@@ -509,6 +575,66 @@
                         if (clearOfCenter(pxL, py) && !isDoorwayZone(pxL, py)) grid[pxL][py] = TILE.WALL;
                         if (pxR !== pxL && clearOfCenter(pxR, py) && !isDoorwayZone(pxR, py)) grid[pxR][py] = TILE.WALL;
                     }
+                }
+
+                // Courtyard: raised perimeter terraces + lower center yard
+                // (matches the tiered cavern-courtyard concept art).
+                if ((room.epic === 'courtyard' || room.archetype === 'courtyard') &&
+                    room.w >= 11 && room.h >= 11 && room.level < maxLevel) {
+                    const rim = room.level + 1;
+                    for (let tx = room.x; tx < room.x + room.w; tx++) {
+                        for (let ty = room.y; ty < room.y + room.h; ty++) {
+                            if (grid[tx][ty] === TILE.WALL) continue;
+                            const onRim = tx <= room.x + 1 || tx >= room.x + room.w - 2 ||
+                                ty <= room.y + 1 || ty >= room.y + room.h - 2;
+                            // Leave doorway approaches at room level.
+                            if (onRim && !isDoorwayZone(tx, ty)) {
+                                heights[ty * gridSize + tx] = rim;
+                            }
+                        }
+                    }
+                    // Corner stair pads so rim is reachable from the yard.
+                    const stairs = [
+                        [room.x + 2, room.y + 2],
+                        [room.x + room.w - 3, room.y + 2],
+                        [room.x + 2, room.y + room.h - 3],
+                        [room.x + room.w - 3, room.y + room.h - 3]
+                    ];
+                    for (const [sx, sy] of stairs) {
+                        if (grid[sx]?.[sy] !== TILE.WALL) heights[sy * gridSize + sx] = room.level;
+                    }
+                    room.epic = room.epic || 'courtyard';
+                    continue;
+                }
+
+                // Walkway: raised central bridge strip with lower flanks.
+                if (room.epic === 'walkway' && room.w >= 8 && room.h >= 7 && room.level < maxLevel) {
+                    const midY = room.y + Math.floor(room.h / 2);
+                    const pad = room.level + 1;
+                    for (let tx = room.x + 1; tx < room.x + room.w - 1; tx++) {
+                        if (grid[tx][midY] !== TILE.WALL) heights[midY * gridSize + tx] = pad;
+                        if (midY + 1 < room.y + room.h - 1 && grid[tx][midY + 1] !== TILE.WALL) {
+                            heights[(midY + 1) * gridSize + tx] = pad;
+                        }
+                    }
+                    continue;
+                }
+
+                // Raised dais / great-hall center platform
+                if ((room.epic === 'raised_dais' || room.epic === 'great_hall' || room.epic === 'grandhall') &&
+                    room.w >= 8 && room.h >= 8 && room.level < maxLevel) {
+                    const padW = Math.max(2, Math.floor(room.w / 3));
+                    const padH = Math.max(2, Math.floor(room.h / 3));
+                    const ox = room.x + Math.floor((room.w - padW) / 2);
+                    const oy = room.y + Math.floor((room.h - padH) / 2);
+                    for (let tx = ox; tx < ox + padW; tx++) {
+                        for (let ty = oy; ty < oy + padH; ty++) {
+                            if (grid[tx][ty] !== TILE.WALL) {
+                                heights[ty * gridSize + tx] = room.level + 1;
+                            }
+                        }
+                    }
+                    continue;
                 }
 
                 // Interior 1-level dais or sunken pit in select rooms
@@ -680,7 +806,9 @@
                 const lo = cRange[0];
                 const hi = cRange[1];
                 let ceilH;
-                if (rm.hasStairsDown || rm.epic === 'grandhall' || rm.archetype === 'cathedral' ||
+                if (rm.hasStairsDown || rm.epic === 'grandhall' || rm.epic === 'courtyard' ||
+                    rm.epic === 'great_hall' || rm.archetype === 'cathedral' ||
+                    rm.archetype === 'courtyard' || rm.archetype === 'keep' ||
                     rm.archetype === 'gallery' || rm.type === 'boss' || rm.type === 'sanctum') {
                     ceilH = Math.round(lo + (hi - lo) * (0.65 + Math.random() * 0.35));
                 } else if (rm.archetype === 'compact') {
@@ -771,7 +899,9 @@
                 atmosphere: {
                     fogColor: cfg.atmosphere.fogColor,
                     fogDensity: cfg.atmosphere.fogDensity,
-                    ambientColor: cfg.atmosphere.ambientColor
+                    ambientColor: cfg.atmosphere.ambientColor,
+                    accentColor: cfg.atmosphere.accentColor,
+                    glowColor: cfg.atmosphere.glowColor
                 },
                 hazardLegend: HAZARD_LEGEND
             };

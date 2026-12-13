@@ -45,6 +45,7 @@ html, body {
 #gg1dBossFill { background: linear-gradient(90deg, #7f1d1d, #ef4444); }
 #gg1dStage { position: relative; width: 100%; overflow: hidden; border-radius: 10px; }
 #gg1dCanvas { display: block; width: 100%; height: auto; aspect-ratio: 16/9; border-radius: 10px; border: 1px solid rgba(168, 85, 247, 0.35); background: #05030d; touch-action: none; }
+#gg1dOverlayCanvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 2; }
 #gg1dBanner {
     position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
     text-align: center; pointer-events: none; padding: 0 8%;
@@ -124,6 +125,8 @@ html, body {
     #gg1dTouch { position: sticky; bottom: 0; z-index: 5; background: rgba(0,0,0,.55); backdrop-filter: blur(2px); padding-bottom: env(safe-area-inset-bottom); }
 }
 #gg1dMenu {
+    /* Keep setup above the portrait stage and its positioned overlays. */
+    position: relative; z-index: 10;
     background: linear-gradient(rgba(10, 8, 24, 0.82) 0%, rgba(10, 8, 24, 0.94) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important; border: 1px solid rgba(168, 85, 247, 0.5);
     border-radius: 12px; padding: 22px; margin-top: 8px; text-align: center;
 }

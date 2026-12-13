@@ -100,7 +100,10 @@ export function buildTerrainHills(api) {
   } catch { /* headless */ }
   terrain.material = makeTerrainMaterial(BABYLON, scene, M.grass) || M.grass;
   terrain.isPickable = false;
-  terrain.receiveShadows = true;
+  // Soft contact shadows come from AO blobs + vehicle discs; a city-scale
+  // heightfield receiving blur-ESM shadows speckles every plaza with acne.
+  terrain.receiveShadows = false;
+  try { terrain.renderingGroupId = 0; } catch { /* optional */ }
   terrain.freezeWorldMatrix();
 
   let trees = 0;

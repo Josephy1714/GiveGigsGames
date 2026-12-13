@@ -34,7 +34,7 @@
         try {
             var cv = FX.el('gameCanvas');
             var rect = cv.getBoundingClientRect();
-            var dpr = window.devicePixelRatio || 1;
+            var dpr = Math.min(window.devicePixelRatio || 1, 2);
             var lw = cv.width / dpr, lh = cv.height / dpr;
             var sx = (x - s.camera.x) / lw * rect.width;
             var sy = (y - s.camera.y) / lh * rect.height;

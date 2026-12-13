@@ -122,4 +122,49 @@ function boxedArena(n, heights) {
   assert.ok(ent.x >= 48 + 12, `held outside the wall face (x=${ent.x.toFixed(1)})`);
 }
 
+// --- supportFloorAt: terrace always bases arena rooms; thin decks catch falls ---
+{
+  const heights = new Int8Array(100);
+  // Elevated terrace at tile (5,5) = level 1 (24 units).
+  heights[5 * 10 + 5] = 1;
+  const t = boxedArena(10, heights);
+  const tilemap = makeTilemap(t.grid, t.heights);
+  const x = 5 * 48 + 24, z = 5 * 48 + 24;
+  tilemap.arena = {
+    room: { x: 3, y: 3, w: 5, h: 5 },
+    overlookRooms: [],
+    surfaces: [
+      // Deck gap at this xz: only a thin high platform nearby, not under feet.
+      { minX: x + 40, maxX: x + 80, minZ: z - 20, maxZ: z + 20, top: 42 + 24, bottom: 34 + 24, level: 1 },
+      // Thin deck that a fast fall can skip without sweep.
+      { minX: x - 20, maxX: x + 20, minZ: z - 20, maxZ: z + 20, top: 42 + 24, bottom: 34 + 24, level: 1 }
+    ]
+  };
+  // Standing in an arena room with no deck underfoot must land on terrace 24,
+  // never absolute 0 (the old phasing bug).
+  assert.equal(PCS.supportFloorAt(tilemap, x, z, 30), 24, 'arena room keeps terrace base');
+  // Fall sweep: feet crossed the thin deck top this frame.
+  assert.equal(
+    PCS.supportFloorAt(tilemap, x, z, 60, { prevY: 72 }),
+    42 + 24,
+    'thin deck catches a crossed fall'
+  );
+  // Drop-through ignores the current deck.
+  assert.equal(
+    PCS.supportFloorAt(tilemap, x, z, 65, { ignoreAbove: 66 }),
+    24,
+    'drop-through skips the current deck'
+  );
+  // Window sill absolute-at-0 must not pull elevated players under terrace.
+  tilemap.arena.surfaces.push({
+    minX: x - 10, maxX: x + 10, minZ: z - 10, maxZ: z + 10,
+    top: 22, bottom: 0, level: 1
+  });
+  assert.equal(
+    PCS.supportFloorAt(tilemap, x, z, 30),
+    24,
+    'low sill under terrace does not replace terrace floor'
+  );
+}
+
 console.log('collision.unit: all assertions passed');

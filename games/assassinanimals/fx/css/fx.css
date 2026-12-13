@@ -98,3 +98,28 @@
 @media (prefers-reduced-motion: reduce) {
   .afx-titlecard .afx-title, .logo-title, .afx-floater, .afx-lowhp.on { animation: none !important; }
 }
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .afx-objectives {
+    top: 8px;
+    left: 8px;
+    min-width: 100px;
+    padding: 4px 6px;
+    font-size: .63rem;
+    transform: none;
+  }
+  .afx-obj-title { letter-spacing: .08em; }
+  .afx-obj-row { gap: 4px; }
+  .afx-vip-pips {
+    top: 8px;
+    bottom: auto;
+    left: auto;
+    right: 60px;
+    padding: 4px;
+    transform: none;
+  }
+  .afx-pips-title, .afx-pip-row { font-size: .6rem; letter-spacing: 0; }
+  .afx-pip-row { gap: 3px; }
+  .afx-pips i { width: 8px; height: 5px; }
+  .afx-minimap { top: 74px; right: 8px; width: 64px; height: 64px; }
+}

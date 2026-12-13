@@ -1225,3 +1225,201 @@ body.mode-human #crosshair .crosshair-ring {
 #startScreen {
     background: linear-gradient(rgba(3, 10, 18, 0.7) 0%, rgba(3, 10, 18, 0.9) 100%), url("assets/title-keyart.jpg") center / cover no-repeat !important;
 }
+
+.start-touch-hint { display: none; }
+
+.touch-device .start-touch-hint {
+    display: block;
+    font-size: .85rem;
+    color: #bae6fd;
+    margin: 10px 0;
+}
+
+.touch-device .start-controls-grid,
+.touch-device .controls-hint,
+.touch-device #pointerLockBanner {
+    display: none;
+}
+
+#joystickZone,
+.touch-buttons {
+    touch-action: none;
+}
+
+.radar-wrap canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.event-feed {
+    position: absolute;
+    top: 156px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(92%, 430px);
+    text-align: center;
+    display: grid;
+    gap: 3px;
+}
+
+.event-line {
+    background: rgba(4, 23, 41, .92);
+    border: 1px solid #3c696f;
+    border-radius: 8px;
+    color: #dcfce7;
+    font-weight: 700;
+    font-size: .8rem;
+    padding: 4px 7px;
+}
+
+#event-damage { color: #fecaca; border-color: #a96161; }
+#event-growth { color: #a5f3fc; border-color: #3c818a; }
+#event-reward { color: #fef3c7; border-color: #967a48; }
+
+@media (orientation: portrait) {
+    .touch-device { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    .touch-device #gameContainer { height: 100dvh; }
+
+    .touch-device #startScreen {
+        overflow: auto;
+        align-items: start;
+        padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+    }
+
+    .touch-device .start-card {
+        flex-direction: column;
+        padding: 12px;
+        gap: 10px;
+        margin-block: auto;
+    }
+
+    .touch-device .cover-wrap {
+        flex: none;
+        height: clamp(75px, 19dvh, 180px);
+    }
+
+    .touch-device #hud {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-areas: "stats resources" "stats score" "actions actions" "boss boss" "dock dock" "events events";
+        align-content: start;
+        align-items: start;
+        justify-items: stretch;
+        column-gap: 6px;
+        row-gap: 4px;
+        padding: max(6px, env(safe-area-inset-top)) 8px 0;
+        --control-bottom: max(8px, env(safe-area-inset-bottom));
+        --stick-size: clamp(80px, 25vw, 112px);
+    }
+
+    .touch-device :is(.hud-top-left, .hud-top-right, .hud-top-center, .dock-banner, .event-feed) {
+        position: static;
+        inset: auto;
+        transform: none;
+        width: auto;
+        min-width: 0;
+    }
+
+    .touch-device .hud-top-left { grid-area: stats; }
+    .touch-device :is(.hud-top-right, .hud-top-center) { display: contents; }
+    .touch-device .resource-panel { grid-area: resources; }
+    .touch-device .score-panel { grid-area: score; text-align: center; }
+    .touch-device #bossHud { grid-area: boss; justify-self: center; }
+    .touch-device .hud-actions {
+        grid-area: actions;
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 3px;
+        width: 100%;
+        max-width: none;
+    }
+
+    .touch-device .hud-btn {
+        min-height: 34px;
+        padding: 2px 0;
+        font-size: .62rem;
+    }
+    .touch-device .dock-banner {
+        grid-area: dock;
+        justify-self: center;
+        padding: 3px 8px;
+        border-radius: 8px;
+        font-size: .68rem;
+        text-align: center;
+    }
+
+    .touch-device .event-feed { grid-area: events; justify-self: center; }
+    .touch-device .event-line { font-size: .68rem; padding: 3px 6px; }
+    .touch-device .resource-panel { flex-wrap: wrap; }
+    .touch-device .score-best { line-height: 1.15; }
+    .touch-device .level-badge { line-height: 1.1; }
+    .touch-device .dock-banner { line-height: 1.15; }
+    .touch-device .event-feed { max-width: 100%; }
+    .touch-device .event-line { line-height: 1.15; }
+    .touch-device .stat-panel,
+    .touch-device .resource-panel,
+    .touch-device .tutorial-banner { backdrop-filter: none; }
+
+    .touch-device .radar-wrap {
+        top: auto;
+        bottom: calc(var(--control-bottom) + 11px);
+        right: 50%;
+        transform: translateX(50%);
+        width: clamp(56px, 16vw, 82px);
+        height: clamp(56px, 16vw, 82px);
+    }
+
+    .touch-device .radar-label { font-size: .46rem; letter-spacing: .06em; }
+    .touch-device #joystickZone {
+        width: var(--stick-size);
+        height: var(--stick-size);
+        bottom: var(--control-bottom);
+        left: 8px;
+    }
+
+    .touch-device #joystickKnob { width: 42%; height: 42%; }
+    .touch-device .touch-buttons {
+        bottom: var(--control-bottom);
+        right: 8px;
+        grid-template-columns: repeat(2, clamp(44px, 13vw, 62px));
+        gap: 4px;
+    }
+
+    .touch-device .touch-btn { height: 44px; font-size: .72rem; }
+    .touch-device .tutorial-banner {
+        width: min(calc(100% - 16px), 380px);
+        min-width: 0;
+        bottom: calc(var(--control-bottom) + max(var(--stick-size), 92px) + 6px);
+    }
+
+    .touch-device .tut-skip { min-height: 32px; }
+    .touch-device .rail-hud {
+        top: auto;
+        bottom: calc(max(8px, env(safe-area-inset-bottom)) + 188px);
+    }
+}
+
+.touch-device .bs-float-text { z-index: 9; }
+
+@media (orientation: portrait) and (max-height: 630px) {
+    .touch-device #hud { row-gap: 2px; }
+
+    .touch-device .stat-panel { padding: 4px; }
+    .touch-device .level-row { margin-bottom: 2px; }
+    .touch-device .status-pills { margin-top: 2px; }
+    .touch-device .pill { padding: 1px 3px; line-height: 1.1; white-space: nowrap; }
+
+    .touch-device .event-feed {
+        width: 100%;
+        grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+        align-items: start;
+    }
+
+    .touch-device .event-line { padding: 2px 4px; }
+    .touch-device .event-line:not(.hidden):nth-child(1 of :not(.hidden)):nth-last-child(1 of :not(.hidden)) {
+        grid-column: 1 / -1;
+        justify-self: center;
+    }
+}

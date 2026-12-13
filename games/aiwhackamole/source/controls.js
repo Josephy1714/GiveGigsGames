@@ -103,7 +103,7 @@ function triggerWhack(hole, screenX, screenY) {
         hudScore.textContent = score;
         playSound('whack-bad', combo);
         whackHaptic(combo > 1 ? 'combo' : 'bad');
-        createFloatingScore(screenX, screenY, combo > 1 ? `+${pts} COMBO x${combo}!` : `+${pts}`, combo > 1 ? 'combo' : 'good');
+        showWhackFeedback('whack-score-feedback', combo > 1 ? `+${pts} COMBO x${combo}!` : `+${pts}`, 1200);
         spawnShockwave(screenX, screenY, true);
         shakeScreen(false);
         // Streak expires if the player idles.
@@ -112,18 +112,15 @@ function triggerWhack(hole, screenX, screenY) {
     } else {
         // Incorrectly whacked a good/aligned AI
         resetCombo();
-        score = Math.max(0, score - 200);
-        if (!window.gameDebug?.godMode) {
-            health = Math.max(0, health - 10);
-        }
+        const penalty = Math.min(score, 200);
+        score -= penalty;
         hudScore.textContent = score;
-        updateHealthBar();
+        applyIntegrityDamage(10, 'helper-hit');
         playSound('whack-good');
         whackHaptic('good');
-        createFloatingScore(screenX, screenY, '-200 Penalty!', 'bad');
+        showWhackFeedback('whack-score-feedback', `Helper hit · ${penalty ? '-' : ''}${penalty} points`, 1500);
         spawnShockwave(screenX, screenY, false);
         shakeScreen(false);
-        flashDamage();
         
         if (health <= 0) {
             endGame('integrity');

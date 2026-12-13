@@ -516,8 +516,8 @@
                 // Intro titlecard override when the campaign pack provides one.
                 try {
                     const titlecard = extra.introTitlecard || m.introTitlecard;
-                    if (titlecard) this.combatText.showBanner(String(titlecard));
-                    else this.combatText.showBanner(`STORY: ${m.title}`);
+                    const title = typeof titlecard === 'string' ? titlecard : titlecard?.title;
+                    this.combatText.showBanner(title || `STORY: ${m.title}`);
                 } catch (_) { /* ignore */ }
                 // Briefing in the HUD notification (queued after the title).
                 try {
@@ -552,6 +552,8 @@
         }
 
         clearDungeon() {
+            clearTimeout(this.combatCueTimer);
+            document.getElementById('hudCrosshair')?.classList.remove('hit', 'guard');
             clearTimeout(this.turnTimer);
             this.turnTimer = null;
             this.isTurnProcessing = false;
@@ -800,6 +802,12 @@
             const difficulty = DifficultyData[this.difficulty] || DifficultyData.normal;
             const campaign = this.currentMission?._campaign;
             const density = campaign?.enemyDensityMult ?? 1;
+            const layerQuota = campaign?.singleLayer
+                ? this.currentMission.objectives.find(objective => objective.id === 'slay_all')?.count
+                : null;
+            const combatRooms = this.dungeon.rooms.filter(room => room.type !== 'spawn' && room.type !== 'boss');
+            if (!combatRooms.length) combatRooms.push(this.dungeon.spawnRoom);
+            let allocatedMobs = 0;
 
             this.dungeon.rooms.forEach((room, roomIdx) => {
                 // Spawn torch on room wall. PointLights are capped by the
@@ -821,7 +829,7 @@
 
                 this.torches.push({ light: torchLight, sprite: torchSprite, baseIntensity: 1.8, seed: Math.random() * 10 });
 
-                if (room.type === 'spawn') return;
+                if (room.type === 'spawn' && !(layerQuota && combatRooms.includes(room))) return;
 
                 if (room.type === 'boss') {
                     // Mission boss override: shared-mission bossType plus the
@@ -935,7 +943,10 @@
                 // enemy variant visuals); legacy random table as fallback.
                 const expectedMobs = (room.type === 'graveyard' ? 4 : 2) * density;
                 const wholeMobs = Math.floor(expectedMobs);
-                const mobCount = Math.max(1, wholeMobs + (Math.random() < expectedMobs - wholeMobs ? 1 : 0));
+                const quotaThroughRoom = Math.round(layerQuota * (combatRooms.indexOf(room) + 1) / combatRooms.length);
+                const mobCount = layerQuota ? quotaThroughRoom - allocatedMobs
+                    : Math.max(1, wholeMobs + (Math.random() < expectedMobs - wholeMobs ? 1 : 0));
+                allocatedMobs += mobCount;
                 const mobPool = (EnemyEntity.mobsForTheme && this.dungeon.theme)
                     ? EnemyEntity.mobsForTheme(this.dungeon.theme) : null;
                 const regularMobs = mobPool?.filter(mob => !mob.elite);
@@ -975,7 +986,7 @@
             this.secondaryObjectives.build();
 
             // Safespace exit portal
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+            const safespace = this.getDescentRoom();
             if (safespace) {
                 const sx = safespace.cx * 48 + 24;
                 const sy = safespace.cy * 48 + 24;
@@ -986,6 +997,24 @@
             }
 
             this.updateHUD();
+        }
+
+        getDescentRoom() {
+            if (this.currentMission?._campaign?.singleLayer) return null;
+            return this.dungeon?.rooms.find(room => room.type === 'safespace' || room.type === 'boss');
+        }
+
+        tryDescend() {
+            const room = this.getDescentRoom();
+            if (!room || this.activeBoss?.hp > 0) return false;
+            const dx = this.player.x - (room.cx * 48 + 24);
+            const dy = this.player.y - (room.cy * 48 + 24);
+            if (Math.hypot(dx, dy) >= 45) return false;
+            this.floorIndex++;
+            this.buildDungeonLayer();
+            this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
+            this.audio.playSfx('spell', 1.3);
+            return true;
         }
 
         spawnProjectile(x, y, z, vx, vy, vz, dmg, isPlayer, color, type) {
@@ -1211,12 +1240,7 @@
             this.emitGraphicsBurst(enemy.x, enemy.y, isCrit ? '#fbbf24' : '#ef4444', isCrit ? 1.5 : 0.8);
             this.audio.playSfx(isCrit ? 'crit' : 'hit');
 
-            // Crosshair hit indicator
-            const crosshair = document.getElementById('hudCrosshair');
-            if (crosshair) {
-                crosshair.classList.add('hit');
-                setTimeout(() => crosshair.classList.remove('hit'), 120);
-            }
+            this.showCombatCue('hit');
 
             this.combatText.spawnText(enemy.x, 20, enemy.y, `${isCrit ? 'CRIT! ' : ''}${Math.round(dmg)}`, isCrit ? 'crit' : 'damage');
 
@@ -1694,20 +1718,7 @@
                 }
             }
 
-            // Portal Descent check
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-            if (safespace && (!this.activeBoss || this.activeBoss.hp <= 0)) {
-                const sx = safespace.cx * 48 + 24;
-                const sy = safespace.cy * 48 + 24;
-                if (Math.hypot(this.player.x - sx, this.player.y - sy) < 45) {
-                    this.floorIndex++;
-                    this.buildDungeonLayer();
-                    this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
-                    this.audio.playSfx('spell', 1.3);
-                    this.isTurnProcessing = false;
-                    return;
-                }
-            }
+            if (this.tryDescend()) return;
 
             // 2. Enemy Phase
             if (phaseBadge) {
@@ -1799,6 +1810,15 @@
                 this.updateHUD();
                 this.drawMinimap();
             }, 130);
+        }
+
+        showCombatCue(cue) {
+            const crosshair = document.getElementById('hudCrosshair');
+            if (!crosshair) return;
+            clearTimeout(this.combatCueTimer);
+            crosshair.classList.remove('hit', 'guard');
+            crosshair.classList.add(cue);
+            this.combatCueTimer = setTimeout(() => crosshair.classList.remove(cue), 190);
         }
 
         update(dt) {
@@ -1972,50 +1992,30 @@
                 });
                 this.loot = this.loot.filter(l => !l.picked);
 
-                // Portal Descent check
-                const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
-                if (safespace && (!this.activeBoss || this.activeBoss.hp <= 0)) {
-                    const sx = safespace.cx * 48 + 24;
-                    const sy = safespace.cy * 48 + 24;
-                    if (Math.hypot(this.player.x - sx, this.player.y - sy) < 45) {
-                        this.floorIndex++;
-                        this.buildDungeonLayer();
-                        this.combatText.showBanner(`DESCENDED TO LAYER ${this.floorIndex}`);
-                        this.audio.playSfx('spell', 1.3);
-                    }
-                }
+                this.tryDescend();
             }
 
             // Update weapon viewmodel animation
             if (this.weaponGroup) {
                 const animDt = effectiveDt > 0 ? effectiveDt : dt * 1.5;
                 this.weaponBobPhase = ((this.weaponBobPhase || 0) + animDt * 3) % (Math.PI * 20);
-                if (this.swingTime > 0) {
-                    this.swingTime = Math.max(0, this.swingTime - animDt);
-                    const progress = (this.swingDuration - this.swingTime) / this.swingDuration;
-                    const arc = Math.sin(progress * Math.PI);
-
-                    if (this.weaponGroup.mainHand) {
-                        const reverse = this.player.classType === ClassType.WARRIOR && this.swingCombo === 2;
-                        this.weaponGroup.mainHand.position.x = 2.8 + arc * (reverse ? 2.8 : -4.5);
-                        this.weaponGroup.mainHand.position.y = -2.8 + arc * 1.8;
-                        this.weaponGroup.mainHand.rotation.z = -Math.PI / 7 - arc * 1.5;
-                    }
-                } else {
-                    // Idle bobbing
-                    const idleBob = Math.sin(this.weaponBobPhase) * 0.15;
-                    if (this.weaponGroup.mainHand) {
-                        this.weaponGroup.mainHand.position.y = -2.8 + idleBob;
-                    }
+                this.swingTime = Math.max(0, this.swingTime - animDt);
+                const main = this.weaponGroup.mainHand;
+                if (main) {
+                    const arc = this.swingTime > 0 ? Math.sin(Math.PI * this.swingTime / this.swingDuration) : 0;
+                    const reverse = this.player.classType === ClassType.WARRIOR && this.swingCombo === 2;
+                    const rest = this.weaponGroup.mainHandRest;
+                    main.position.x = rest.x + arc * (reverse ? 1.8 : -3);
+                    main.position.y = rest.y + arc * 1.25 + Math.sin(this.weaponBobPhase) * 0.15;
+                    main.rotation.z = rest.roll + arc * (reverse ? 1.2 : -1.35);
                 }
                 if (this.weaponGroup.offHand) {
                     const hand = this.weaponGroup.offHand;
                     const blocking = this.player.isBlocking;
                     const blend = 1 - Math.exp(-16 * animDt);
-                    hand.position.x += ((blocking ? -1 : -3.2) - hand.position.x) * blend;
-                    hand.position.y += ((blocking ? -1.8 : -3.2) - hand.position.y) * blend;
-                    hand.position.z += ((blocking ? -4.5 : -6) - hand.position.z) * blend;
-                    hand.rotation.y += ((blocking ? 0 : Math.PI / 6) - hand.rotation.y) * blend;
+                    hand.position.x += ((blocking ? -2.1 : -3.5) - hand.position.x) * blend;
+                    hand.position.y += ((blocking ? -3.05 : -3.9) - hand.position.y) * blend;
+                    hand.rotation.y += ((blocking ? 0.18 : Math.PI / 6) - hand.rotation.y) * blend;
                 }
             }
 
@@ -2075,6 +2075,7 @@
 
             // Centered on player
             const scale = 0.45;
+            const tileSize = 48 * scale;
             const cx = w / 2;
             const cy = h / 2;
 
@@ -2088,13 +2089,13 @@
                     if (this.dungeon.grid[x][y] !== 1) {
                         const mx = (x * 48 + 24 - this.player.x) * scale;
                         const my = (y * 48 + 24 - this.player.y) * scale;
-                        ctx.fillRect(mx - 4, my - 4, 8, 8);
+                        ctx.fillRect(mx - tileSize / 2, my - tileSize / 2, tileSize, tileSize);
                     }
                 }
             }
 
             // Draw portal
-            const safespace = this.dungeon.rooms.find(r => r.type === 'safespace' || r.type === 'boss');
+            const safespace = this.getDescentRoom();
             if (safespace) {
                 const sx = (safespace.cx * 48 + 24 - this.player.x) * scale;
                 const sy = (safespace.cy * 48 + 24 - this.player.y) * scale;
@@ -2105,8 +2106,9 @@
             }
 
             // Draw enemies
-            ctx.fillStyle = '#ef4444';
+            ctx.fillStyle = '#ff7169';
             this.enemies.forEach(e => {
+                if (e.hp <= 0) return;
                 const ex = (e.x - this.player.x) * scale;
                 const ey = (e.y - this.player.y) * scale;
                 ctx.beginPath();
@@ -2118,7 +2120,7 @@
             ctx.restore();
             ctx.save();
             ctx.translate(cx, cy);
-            ctx.rotate(-this.player.yaw + Math.PI / 2);
+            ctx.rotate(-this.player.yaw);
 
             ctx.fillStyle = '#4ade80';
             ctx.beginPath();

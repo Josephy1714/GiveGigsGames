@@ -305,10 +305,12 @@
             this.canvas = document.getElementById('gameCanvas');
             this.container = document.getElementById('canvasContainer');
 
-            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+            const mobile = window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches;
+            this.renderer = new window.GraveGainBabylon.Renderer({ canvas: this.canvas, antialias: !mobile, powerPreference: 'high-performance' });
             this.renderer.setSize(this.container.clientWidth || 1000, this.container.clientHeight || 600, false);
             this.renderer.toneMappingExposure = 1.24;
             this.performance = new window.GraveGainPerformanceManager(this.renderer);
+            this.cacheDialog = document.getElementById('starterWeaponCache');
             // Graphics preset (shared FourWeirdGraphics lib wins when present).
             // Shadows stay OFF until a high/ultra preset explicitly enables them.
             this.gfxPreset = GraveGainGame.resolveGraphicsPreset(
@@ -328,22 +330,23 @@
             this.aimRaycaster = new THREE.Raycaster();
             this.aimHudTimer = 0;
 
-            // Enhanced 3D Atmospheric Lighting
-            this.ambientLight = new THREE.AmbientLight(0x2d1f4d, 0.65);
+            // Concept-art lighting: cool slate fill + warm torch/lantern contrast.
+            this.ambientLight = new THREE.AmbientLight(0x1a2430, 0.42);
             this.scene.add(this.ambientLight);
             // Cool overhead light picks out silhouettes and floor edges in dark rooms.
-            this.scene.add(new THREE.HemisphereLight(0x9ec5e8, 0x1b262c, 0.68));
+            this.hemiLight = new THREE.HemisphereLight(0x7aa0b8, 0x12181e, 0.48);
+            this.scene.add(this.hemiLight);
             // Directional rim light for crisp stone & enemy silhouettes
-            this.rimLight = new THREE.DirectionalLight(0x88bbee, 0.75);
+            this.rimLight = new THREE.DirectionalLight(0x6a8aaa, 0.55);
             this.rimLight.position.set(120, 240, 80);
             this.scene.add(this.rimLight);
 
             // Player lantern with subtle warm dynamic aura
-            this.playerLantern = new THREE.PointLight(0xffecd2, 2.4, 210, 1.2);
+            this.playerLantern = new THREE.PointLight(0xffc078, 3.2, 230, 1.15);
             this.scene.add(this.playerLantern);
 
             // Tactical flashlight with smooth penumbra & specular reach
-            this.flashlight = new THREE.SpotLight(0xfff7e6, 4.2, 360, Math.PI / 5.5, 0.75, 1.1);
+            this.flashlight = new THREE.SpotLight(0xffe8c8, 4.8, 380, Math.PI / 5.5, 0.7, 1.05);
             this.scene.add(this.flashlight);
             this.flashlightTarget = new THREE.Object3D();
             this.scene.add(this.flashlightTarget);
@@ -443,7 +446,7 @@
             this._muzzlePoolTimer = 0;
             this._muzzlePoolDuration = 0.09;
             this._killFlash = 0;               // kill pulse 0..1, decayed in tick
-            this._ambientBaseIntensity = 0.65; // matches the ambient light built above
+            this._ambientBaseIntensity = 0.42; // matches the ambient light built above
             this._pulseMats = [];             // emissive materials animated in tick
             this._glowConeGeo = null;         // shared torch glow-cone resources
             this._glowConeMat = null;
@@ -601,8 +604,9 @@
             } catch (_) {}
             try {
                 if (this.performance) {
-                    this.performance.maxPixelRatio = preset.pixelRatioMax;
-                    const pr = Math.min(window.devicePixelRatio || 1, preset.pixelRatioMax);
+                    const mobileCap = document.body.classList.contains('touch-enabled') ? this.input?.mobilePixelCap() ?? 1 : Infinity;
+                    this.performance.maxPixelRatio = Math.min(preset.pixelRatioMax, mobileCap);
+                    const pr = Math.min(window.devicePixelRatio || 1, this.performance.maxPixelRatio);
                     this.performance.pixelRatio = pr;
                     const w = this.container.clientWidth || 1000;
                     const h = this.container.clientHeight || 600;
@@ -696,11 +700,10 @@
                 const frameMs = t - this.lastFrameTime;
                 const dt = Math.min(frameMs / 1000, 0.1);
                 this.lastFrameTime = t;
-                this.performance.sample(frameMs);
-
-                if (!this.isPaused) {
+                if (this.player && !this.isPaused && !this.cacheDialog.open && !document.hidden) {
+                    this.performance.sample(frameMs);
                     this.update(dt);
-                    window.GraveGainEnemyVoxels.update(this.scene, dt);
+                    if (!this.cacheDialog.open) window.GraveGainEnemyVoxels.update(this.scene, dt);
                     this.render();
                 }
 
@@ -916,6 +919,9 @@
             this.safeRoomUsed = false;
             this.starterCache?.marker.destroy();
             this.starterCache = null;
+            this.cacheDialog.close();
+            this.cacheDismissed = false;
+            this.nextMobileHudAt = 0;
             window.LevelDecor.clearFloor(this.scene, this.mapMeshes);
             this.mapMeshes = [];
             this.exitPortal = null;
@@ -1573,13 +1579,16 @@
 
             const wallHeight = this.dungeon.arena?.ceiling || this.dungeon.ceiling;
             const wallGeo = new THREE.BoxGeometry(48, wallHeight, 48);
-            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.64, metalness: 0.22 });
+            const wallMat = new THREE.MeshStandardMaterial({ map: this.textures.wall, roughness: 0.86, metalness: 0.06 });
 
-            const floorGeo = new THREE.PlaneGeometry(48, 48);
-            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.58, metalness: 0.28 });
+            // Thick flagstone slabs (not paper planes) so floors read solid
+            // and match the chunky concept-art masonry.
+            const FLOOR_THICK = 6;
+            const floorGeo = new THREE.BoxGeometry(48, FLOOR_THICK, 48);
+            const floorMat = new THREE.MeshStandardMaterial({ map: this.textures.floor, roughness: 0.9, metalness: 0.04 });
 
             const ceilGeo = new THREE.PlaneGeometry(48, 48);
-            const ceilMat = new THREE.MeshStandardMaterial({ map: this.textures.ceiling, roughness: 0.85, metalness: 0.08 });
+            const ceilMat = new THREE.MeshStandardMaterial({ map: this.textures.ceiling, roughness: 0.92, metalness: 0.04 });
 
             const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.55, transparent: true, opacity: 0.75, roughness: 0.12, metalness: 0.35 });
             const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, emissive: 0x16a34a, emissiveIntensity: 0.5, transparent: true, opacity: 0.7, roughness: 0.22, metalness: 0.2 });
@@ -1611,11 +1620,12 @@
                 }
             }
 
+            const overlayGeo = new THREE.PlaneGeometry(48, 48);
             const wallInst = wallCount > 0 ? new THREE.InstancedMesh(wallGeo, wallMat, wallCount) : null;
             const floorInst = openCount > 0 ? new THREE.InstancedMesh(floorGeo, floorMat, openCount) : null;
             const ceilInst = openCount > 0 ? new THREE.InstancedMesh(ceilGeo, ceilMat, openCount) : null;
-            const waterInst = waterCount > 0 ? new THREE.InstancedMesh(floorGeo, waterMat, waterCount) : null;
-            const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(floorGeo, poisonMat, poisonCount) : null;
+            const waterInst = waterCount > 0 ? new THREE.InstancedMesh(overlayGeo, waterMat, waterCount) : null;
+            const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(overlayGeo, poisonMat, poisonCount) : null;
             // Extended theme hazard overlays (tiles 4-9), colored from the
             // generator's hazardLegend export; emissive for lava/crystal/sparkite.
             const hazardLegend = this.dungeon.hazardLegend || {};
@@ -1629,7 +1639,7 @@
                     emissiveIntensity: entry.emissive ? 0.9 : 0,
                     transparent: true, opacity: 0.85
                 });
-                const inst = new THREE.InstancedMesh(floorGeo, hMat, hazardCodes[code]);
+                const inst = new THREE.InstancedMesh(overlayGeo, hMat, hazardCodes[code]);
                 inst.frustumCulled = false;
                 hazardInsts.push({ code, inst, i: 0 });
             });
@@ -1662,8 +1672,10 @@
                 if (lo === Infinity) { lo = 0; hiCeil = wallHeight; }
                 return { base: lo - 4, top: Math.max(lo + wallHeight, hiCeil) + 4 };
             };
-            const riserGeo = new THREE.BoxGeometry(48, 1, 4);
-            const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
+            const riserGeo = new THREE.BoxGeometry(48, 1, 5);
+            const riserMat = new THREE.MeshStandardMaterial({
+                map: this.textures.wall, color: 0x3a4550, roughness: 0.92, metalness: 0.05
+            });
             const riserInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, openCount * 4) : null;
             const soffitInst = openCount > 0 ? new THREE.InstancedMesh(riserGeo, wallMat, openCount * 4) : null;
             if (riserInst) { riserInst.frustumCulled = false; riserInst.count = 0; }
@@ -1687,9 +1699,9 @@
                         dummy.scale.set(1, 1, 1);
                         wallInst.setMatrixAt(wi++, dummy.matrix);
                     } else {
-                        // Floor
-                        dummy.position.set(tx, gh, ty);
-                        dummy.rotation.set(-Math.PI / 2, 0, 0);
+                        // Floor slab: top face sits on terrace height.
+                        dummy.position.set(tx, gh - FLOOR_THICK / 2, ty);
+                        dummy.rotation.set(0, 0, 0);
                         dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
                         floorInst.setMatrixAt(oi, dummy.matrix);
@@ -1784,7 +1796,7 @@
                         dungeon: this.dungeon,
                         mapMeshes: this.mapMeshes,
                         gfxPreset: this.gfxPreset,
-                        lightBudget: Math.max(2, Math.floor(((this.gfxPreset?.lightCount) || 8) * 0.45))
+                        lightBudget: Math.max(4, Math.floor(((this.gfxPreset?.lightCount) || 8) * 0.7))
                     });
                     const heights = this.dungeon.heights;
                     const size = this.dungeon.gridSize;
@@ -1801,11 +1813,19 @@
             }
 
             if (this.dungeon.arena) {
-                const colors = [0x678d9a, 0xbd8a54, 0x8b6f9e];
+                // Weathered stone decks (no neon emissive boxes).
+                const deckMats = [
+                    new THREE.MeshStandardMaterial({ map: this.textures.floor, color: 0x6a7884, roughness: 0.9, metalness: 0.05 }),
+                    new THREE.MeshStandardMaterial({ map: this.textures.floor, color: 0x7a6a58, roughness: 0.88, metalness: 0.06 }),
+                    new THREE.MeshStandardMaterial({ map: this.textures.wall, color: 0x5c6570, roughness: 0.91, metalness: 0.05 })
+                ];
                 for (const surface of this.dungeon.arena.surfaces) {
-                    const geometry = new THREE.BoxGeometry(surface.maxX - surface.minX, surface.top - surface.bottom, surface.maxZ - surface.minZ);
-                    const color = colors[Math.max(0, (surface.level || 1) - 1) % colors.length];
-                    const material = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.17, roughness: 0.72 });
+                    const geometry = new THREE.BoxGeometry(
+                        Math.max(2, surface.maxX - surface.minX),
+                        Math.max(4, surface.top - surface.bottom),
+                        Math.max(2, surface.maxZ - surface.minZ)
+                    );
+                    const material = deckMats[Math.max(0, (surface.level || 1) - 1) % deckMats.length];
                     const mesh = new THREE.Mesh(geometry, material);
                     mesh.position.set((surface.minX + surface.maxX) / 2, (surface.top + surface.bottom) / 2, (surface.minZ + surface.maxZ) / 2);
                     this.scene.add(mesh);
@@ -1815,28 +1835,31 @@
                 const balcony = this.dungeon.arena.surfaces[1];
                 this.spawnWeaponLoot((balcony.minX + balcony.maxX) / 2, (balcony.minZ + balcony.maxZ) / 2, balcony.top);
                 for (const room of this.dungeon.arena.overlookRooms) {
+                    const roomBase = (room.level || 0) * (this.dungeon.stepH || 24);
                     const x = (room.x + room.w / 2) * 48 + 100;
                     const z = (room.y + room.h / 2) * 48;
                     const supply = new LootItem(x, z, 'ammo', 28);
-                    supply.elevation = 84;
+                    supply.elevation = 84 + roomBase;
                     supply.group3d.position.y = supply.elevation;
                     this.scene.add(supply.group3d);
                     this.loot.push(supply);
                 }
                 for (const [roomIndex, room] of this.dungeon.arena.overlookRooms.entries()) {
                     if (roomIndex % 4 === 2) continue;
+                    const roomBase = (room.level || 0) * (this.dungeon.stepH || 24);
                     const roomX = (room.x + room.w / 2) * 48;
                     const roomZ = (room.y + room.h / 2) * 48;
                     const x = roomIndex % 2 === 0 ? roomX + 7 : roomX - 96;
                     const z = roomIndex % 2 === 0 ? roomZ - 88 : roomZ + 86;
                     const highSupply = new LootItem(x, z, 'ammo', 42);
-                    highSupply.elevation = 126;
+                    highSupply.elevation = 126 + roomBase;
                     highSupply.verticalRouteSupply = true;
                     highSupply.group3d.position.y = highSupply.elevation;
                     this.scene.add(highSupply.group3d);
                     this.loot.push(highSupply);
                 }
                 const pad = this.dungeon.arena.launchPad;
+                const padBase = pad.baseY || 0;
                 const addPadMark = (geometry, x, y, z, color) => {
                     const marker = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
                     marker.rotation.x = -Math.PI / 2;
@@ -1844,26 +1867,17 @@
                     this.scene.add(marker);
                     this.mapMeshes.push(marker);
                 };
-                addPadMark(new THREE.RingGeometry(8, pad.radius, 24), pad.x, 1.2, pad.z, 0x7df5dd);
-                addPadMark(new THREE.CircleGeometry(5, 3, Math.PI / 2), pad.x, 1.3, pad.z, 0x7df5dd);
-                addPadMark(new THREE.RingGeometry(7, 10, 24), pad.landingX, pad.landingHeight + 0.35, pad.landingZ, 0x7df5dd);
+                addPadMark(new THREE.RingGeometry(8, pad.radius, 24), pad.x, padBase + 1.2, pad.z, 0xc4a070);
+                addPadMark(new THREE.CircleGeometry(5, 3, Math.PI / 2), pad.x, padBase + 1.3, pad.z, 0xc4a070);
+                addPadMark(new THREE.RingGeometry(7, 10, 24), pad.landingX, pad.landingHeight + 0.35, pad.landingZ, 0xc4a070);
             }
 
-            // Ground-plane grid + ceiling vignette (skipped on potato).
-            // GridHelper is one draw call; it gives the flagstones scale at
-            // distance. The ceiling gets a dark multiply so corridors fall
-            // off overhead even where fog is thin.
+            // Soft ceiling vignette only — skip the debug GridHelper so the
+            // crypt reads like concept art instead of a greybox prototype.
             try {
                 const presetName = (this.gfxPreset && this.gfxPreset.name) || 'balanced';
                 if (presetName !== 'potato' && presetName !== 'low') {
-                    const span = this.dungeon.gridSize * 48;
-                    const grid = new THREE.GridHelper(span, this.dungeon.gridSize * 2, 0x334155, 0x1e293b);
-                    grid.position.set(span / 2, 0.6, span / 2);
-                    grid.material.transparent = true;
-                    grid.material.opacity = 0.18;
-                    this.scene.add(grid);
-                    this.mapMeshes.push(grid);
-                    try { ceilMat.color.setHex(0x9a9ab0); } catch (_) {}
+                    try { ceilMat.color.setHex(0x4a4a58); } catch (_) {}
                 }
             } catch (_) { /* garnish only */ }
 
@@ -2244,6 +2258,7 @@
 
             if (this.floorIndex === 1) this.placeStarterCache();
             this.updateHUD();
+            this.updateStarterCacheHUD();
         }
 
         refreshBossArmory() {
@@ -2260,6 +2275,9 @@
             }
             select.value = Array.from(select.options).some(option => option.value === selected) ? selected : '';
             select.disabled = unlocked.length === 0 && this.favoriteWeapons.length === 0;
+            document.getElementById('bossArmoryHint').textContent = select.disabled
+                ? 'Defeat a boss to unlock its weapon or save a field weapon to bring it on your next run.'
+                : 'Bring one bonus weapon alongside your starting weapon.';
             const reroll = document.getElementById('rerollWeapon');
             const prior = reroll.value;
             reroll.replaceChildren(new Option('Choose a saved gun', ''));
@@ -2393,9 +2411,13 @@
         }
 
         updateStarterCacheHUD() {
-            const card = document.getElementById('starterWeaponCache');
-            card.hidden = !this.starterCacheInReach();
-            if (card.hidden) return;
+            const card = this.cacheDialog;
+            if (!this.starterCacheInReach()) {
+                this.cacheDismissed = false;
+                card.close();
+                return;
+            }
+            if (card.open || this.cacheDismissed || this.isPaused || this.isTurnProcessing || this.weaponSwapTimer > 0) return;
             const full = this.weaponInventory.length >= WEAPON_SLOT_LIMIT;
             card.firstElementChild.textContent = full ? 'Field Cache · Replace Equipped Weapon' : 'Field Cache · Choose One Weapon';
             this.starterCache.options.forEach(({ weapon, role }, index) => {
@@ -2405,10 +2427,15 @@
                 button.title = [weapon.rarityName, weapon.traitLabel, weapon.behaviorDescription,
                     `Sustained budget ${Math.round((weapon.rollBudget || 1) * 100)}%`].filter(Boolean).join(' · ');
             });
+            this.input.mouse.click = false;
+            this.input.mouse.fireDown = false;
+            this.input.mouse.lookDrag = false;
+            exitPointerLockSafely();
+            card.showModal();
         }
 
         claimStarterWeapon(index) {
-            if (this.isTurnProcessing || this.weaponSwapTimer > 0 || !this.starterCacheInReach()) return false;
+            if (!this.cacheDialog.open || this.isTurnProcessing || this.weaponSwapTimer > 0 || !this.starterCacheInReach()) return false;
             const choice = this.starterCache.options[index];
             if (!choice) return false;
             const { marker } = this.starterCache;
@@ -3284,6 +3311,10 @@
         }
         handleGameplayKey(code) {
             if (!this.player || this.player.isDead || this.isPaused) return;
+            if (this.cacheDialog.open) {
+                if (/^Digit[567]$/.test(code)) this.claimStarterWeapon(Number(code.slice(-1)) - 5);
+                return;
+            }
             if (code === 'KeyL') this.toggleAiSpectator();
             else if (code === 'KeyK') this.openRunUpgrade();
             else if (code === 'KeyR') this.reloadWeapon();
@@ -3292,7 +3323,6 @@
             else if (code === 'KeyJ') this.toggleFavoriteWeapon();
             else if (code === 'KeyM' && this.controlMode !== 'turnbased') this.player.dodgeRequested = true;
             else if ((code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight') && this.controlMode !== 'turnbased') this.queueArrowDodge(code);
-            else if (code === 'Digit5' || code === 'Digit6' || code === 'Digit7') this.claimStarterWeapon(Number(code.slice(-1)) - 5);
             else if (code === 'KeyT') this.toggleRifleFireMode();
             else if (code === 'KeyY') this.fireSecondaryWeapon();
             else if (code === 'Digit1' && this.weaponInventory.length > 0) this.selectWeapon(0);
@@ -5433,11 +5463,12 @@
                 this.isTurnProcessing = false;
                 this.updateHUD();
                 this.drawMinimap();
+                this.updateStarterCacheHUD();
             }, 130);
         }
 
         update(dt) {
-            if (!this.player) return;
+            if (!this.player || this.cacheDialog.open) return;
             const shakeIntensity = (Number(document.getElementById('settingsShakeIntensity')?.value) || 0) / 100;
 
             // 1. Determine effectiveDt based on controlMode
@@ -5941,9 +5972,14 @@
                 try { window.LevelDecor.tick(effectiveDt > 0 ? effectiveDt : dt * 0.1, locked, this.animatedRoomProps); } catch (_) {}
             }
             this.updateWeaponTracers(dt);
-            this.updateHUD();
-            this.updateWeaponHUD();
-            this.drawMinimap();
+            this.updateStarterCacheHUD();
+            const now = performance.now();
+            if (!document.body.classList.contains('touch-enabled') || now >= this.nextMobileHudAt) {
+                this.nextMobileHudAt = now + 100;
+                this.updateHUD();
+                this.updateWeaponHUD();
+                this.drawMinimap();
+            }
         }
 
         updateCamera(dt, cameraAnimDt, shakeIntensity) {
@@ -6148,7 +6184,6 @@
             }
             this.updateUpgradeButton();
             if (!this.player) return;
-            this.updateStarterCacheHUD();
             this.updateWeaponComparison();
             const dodge = document.getElementById('hudDodge');
             dodge.hidden = this.controlMode === 'turnbased';
@@ -6441,9 +6476,19 @@
                 try { localStorage.setItem('gravegain3dB:weaponContract', weaponContractSelect.value); } catch (_) {}
             });
             document.getElementById('weaponComparison').addEventListener('click', () => this.handleGameplayKey('KeyU'));
-            Array.from(document.getElementById('starterWeaponCache').querySelectorAll('button')).forEach((button, index) => {
-                button.addEventListener('click', () => this.handleGameplayKey(`Digit${index + 5}`));
+            Array.from(this.cacheDialog.querySelectorAll('button:not(#starterCacheLeave)')).forEach((button, index) => {
+                button.addEventListener('click', () => this.claimStarterWeapon(index));
             });
+            const leaveCache = () => {
+                this.cacheDismissed = true;
+                this.cacheDialog.close();
+            };
+            document.getElementById('starterCacheLeave').addEventListener('click', leaveCache);
+            this.cacheDialog.addEventListener('cancel', event => {
+                event.preventDefault();
+                leaveCache();
+            });
+            this.cacheDialog.addEventListener('click', event => event.stopPropagation());
             for (const id of ['companionChassis', 'companionSkin']) {
                 const select = document.getElementById(id);
                 const saveKey = `gravegain3dB:${id}`;
@@ -6462,15 +6507,37 @@
                 document.getElementById('mainMenuScreen').classList.remove('hidden');
             });
 
-            document.getElementById('btnCharSelectStart').addEventListener('click', () => {
+            const deployButton = document.getElementById('btnCharSelectStart');
+            const loading = document.getElementById('deploymentLoading');
+            loading.addEventListener('cancel', event => event.preventDefault());
+            deployButton.addEventListener('click', async () => {
+                if (loading.open) return;
                 const selRace = document.querySelector('.char-card.selected')?.dataset.race || 'human';
                 const selClass = document.querySelector('.class-btn.selected')?.dataset.class || 'warrior';
                 const selWeapon = document.querySelector('.starting-weapon-card.selected')?.dataset.weapon || null;
                 const selMode = document.querySelector('.char-mode-card.selected')?.dataset.mode || this.controlMode || 'realtime';
-                this.setControlMode(selMode);
-                document.getElementById('charSelectScreen').classList.add('hidden');
-                document.getElementById('gameMain').classList.remove('hidden');
-                this.initRun(selRace, selClass, selWeapon);
+                const armory = document.getElementById('charSelectScreen');
+                const gameMain = document.getElementById('gameMain');
+                const errorMessage = document.getElementById('deploymentError');
+                errorMessage.hidden = true;
+                loading.showModal();
+                try {
+                    // Give the browser a paint before synchronous scene setup and GPU uploads.
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    this.setControlMode(selMode);
+                    armory.classList.add('hidden');
+                    gameMain.classList.remove('hidden');
+                    this.initRun(selRace, selClass, selWeapon);
+                } catch (error) {
+                    this.isPaused = true;
+                    gameMain.classList.add('hidden');
+                    armory.classList.remove('hidden');
+                    errorMessage.textContent = 'Deployment failed. Try deploying again.';
+                    errorMessage.hidden = false;
+                    console.error('Dungeon deployment failed', error);
+                } finally {
+                    loading.close();
+                }
             });
 
             // Control Mode Buttons

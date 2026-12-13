@@ -37,19 +37,12 @@ function updatePhysics(delta) {
                 // If it was a bad AI and escaped, subtract health!
                 if (h.type === 'bad' && isPlaying) {
                     resetCombo();
-                    if (!window.gameDebug?.godMode) {
-                        health = Math.max(0, health - 8);
-                    }
-                    updateHealthBar();
+                    const damage = applyIntegrityDamage(8, 'escape');
                     playSound('escape');
                     whackHaptic('escape');
-                    // Damage feedback right where the rogue AI slipped away.
-                    try {
-                        const p = projectHoleToScreen(h);
-                        createFloatingScore(p.x, p.y, '-8 ESCAPED!', 'damage');
-                    } catch (e) { /* camera not ready - skip popup */ }
-                    shakeScreen(true);
-                    flashDamage();
+                    showWhackFeedback('whack-score-feedback',
+                        damage ? `Rogue escaped · -${damage} integrity` : 'Rogue escaped', 1500);
+                    if (damage) shakeScreen(true);
                     if (health <= 0) {
                         endGame('integrity');
                     }
@@ -60,6 +53,8 @@ function updatePhysics(delta) {
             if (h.progress <= 0) {
                 h.progress = 0;
                 h.state = 'inactive';
+                h.rim.material.color.setHex(0x22d3ee);
+                h.rim.material.emissive.setHex(0x22d3ee);
                 if (h.bubbleEl) {
                     h.bubbleEl.remove();
                     h.bubbleEl = null;

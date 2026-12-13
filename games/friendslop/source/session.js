@@ -10,7 +10,7 @@ Object.defineProperty(FriendSlop.prototype, "start", { configurable: true, writa
     } });
 Object.defineProperty(FriendSlop.prototype, "togglePause", { configurable: true, writable: true, value: function togglePause() {
         if (this.state === GAME_STATE.PLAYING) {
-            this.stickX = 0;
+            this.resetMovementInput();
             this.players.forEach(player => { player.moveLeft = false; player.moveRight = false; });
             this.state = GAME_STATE.PAUSED;
             document.getElementById('friendslop-4weird-pause-screen').classList.remove('hidden');
@@ -30,8 +30,7 @@ Object.defineProperty(FriendSlop.prototype, "resetRunState", { configurable: tru
         this.vibeMeter = 100;
         this.time = 0;
         this.wave = 1;
-        this.stickX = 0;
-        this.stickTouchId = null;
+        this.resetMovementInput();
         this.yeetCooldownUntil = 0;
         this.lastTapAt = 0;
         this.tapStreak = 0;
@@ -50,6 +49,15 @@ Object.defineProperty(FriendSlop.prototype, "resetRunState", { configurable: tru
         this.resetDailyRng();
         this.spawnFriends();
     } });
+Object.defineProperty(FriendSlop.prototype, "resetMovementInput", { configurable: true, writable: true, value: function resetMovementInput() {
+        this.stickX = 0;
+        this.stickY = 0;
+        this.stickTouchId = null;
+        this.stickPointerId = null;
+        this.canvasTouchId = null;
+        this.canvasTouchMoved = false;
+        document.getElementById('friendslop-stick-knob')?.style.removeProperty('transform');
+    } });
 Object.defineProperty(FriendSlop.prototype, "restart", { configurable: true, writable: true, value: function restart() {
         neonClock.reset();
         console.log("FriendSlop game restarted.");
@@ -57,8 +65,18 @@ Object.defineProperty(FriendSlop.prototype, "restart", { configurable: true, wri
         this.state = GAME_STATE.PLAYING;
         this.resetRunState();
         this.initPlayers();
-        document.getElementById('friendslop-4weird-game-over-screen').classList.add('hidden');
+        const gameOver = document.getElementById('friendslop-4weird-game-over-screen');
+        gameOver.scrollTop = 0;
+        const details = document.getElementById('friendslop-run-details');
+        if (details) details.open = false;
+        gameOver.classList.add('hidden');
         document.getElementById('friendslop-4weird-pause-screen').classList.add('hidden');
+
+        const frame = canvas.closest('.friendslop-4weird-game-frame');
+        for (let container = frame; container; container = container.parentElement) {
+            container.scrollTop = 0;
+        }
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     } });
 Object.defineProperty(FriendSlop.prototype, "gameOver", { configurable: true, writable: true, value: function gameOver() {
         this.state = GAME_STATE.GAME_OVER;

@@ -17,6 +17,7 @@ import { createGunKit, buildGun, buildAttachments, applyGunAttachments, disposeR
 import {
   MICRO_CIVILIAN_FRACTION, pickMicroType, syncNpcToMicroMount
 } from './npc-micro-riders.js';
+import { facingDot, shouldRenderInView } from './view-cull.js';
 import {
   SWIMMER_COUNT, SWIM_SUIT_COLORS, allocateSwimmerSlots, findShallowWaterNear,
   stepSwimmer, waterRootY, nudgeOffStreet, isIllegalLandFooting
@@ -42,6 +43,8 @@ export function createCharacterManager(scene, city, camera = null) {
   const copVisor = mkMat('ch-cvisor', [1.0, 0.22, 0.18], [1.0, 0.22, 0.15]);
   const shadowMat = mkMat('ch-shadow', [0.02, 0.03, 0.05], [0, 0, 0]);
   shadowMat.alpha = 0.48;
+  shadowMat.disableDepthWrite = true;
+  shadowMat.backFaceCulling = false;
   const weaponBodyMat = mkMat('ch-wbody', [0.14, 0.18, 0.25], [0.03, 0.05, 0.09]);
   const weaponGlowMat = mkMat('ch-wglow', [0.15, 0.92, 1.0], [0.18, 0.92, 1.0]);
   // Detailed procedural gun kit: per-gun rigs + visible attachment fits.
@@ -53,12 +56,16 @@ export function createCharacterManager(scene, city, camera = null) {
   const droneAccentMat = mkMat('ch-dacc', [0.15, 0.85, 1.0], [0.18, 0.88, 1.0]);
   const droneBeamMat = mkMat('ch-dbeam', [1.0, 0.22, 0.18], [1.0, 0.20, 0.15]);
   droneBeamMat.alpha = 0.20;
+  droneBeamMat.disableDepthWrite = true;
+  try { droneBeamMat.alphaMode = BABYLON.Engine.ALPHA_ADD; } catch { /* older bundles */ }
 
   // Slice 3: player muzzle-flash + cop shoulder strobes (vehicle siren hues) + ped outfits
   const muzzleFlashMat = mkMat('ch-mflash', [1.0, 0.98, 0.9], [1.0, 0.95, 0.75]);
   muzzleFlashMat.disableLighting = true;
   muzzleFlashMat.backFaceCulling = false;
+  muzzleFlashMat.disableDepthWrite = true;
   muzzleFlashMat.alpha = 0.92;
+  try { muzzleFlashMat.alphaMode = BABYLON.Engine.ALPHA_ADD; } catch { /* older bundles */ }
   const copStrobeRed = mkMat('ch-sred', [1, 0.1, 0.1], [1, 0.15, 0.1]);
   const copStrobeBlue = mkMat('ch-sblu', [0.1, 0.45, 1], [0.15, 0.55, 1]);
   const exodusOrange = mkMat('civ-exodus', [0.98, 0.45, 0.10], [0.35, 0.12, 0.02]);
@@ -71,8 +78,10 @@ export function createCharacterManager(scene, city, camera = null) {
     [1.0, 0.46, 0.14]
   ].map((rgb, idx) => {
     const m = mkMat('ch-holosign-' + idx, rgb, rgb);
-    m.alpha = 0.62;
+    m.alpha = 0.42;
     m.backFaceCulling = false;
+    m.disableDepthWrite = true;
+    try { m.alphaMode = BABYLON.Engine.ALPHA_ADD; } catch { /* older bundles */ }
     return m;
   });
   const holoBarMat = mkMat('ch-holobar', [0.95, 0.98, 1.0], [0.92, 0.96, 1.0]);
@@ -1454,14 +1463,21 @@ export function createCharacterManager(scene, city, camera = null) {
     robots.push(bot);
   });
 
-  function updateRobots(dt, t, playerPos) {
+  function updateRobots(dt, t, playerPos, viewForward = null) {
+    const fx = viewForward?.x ?? 0;
+    const fz = viewForward?.z ?? 1;
     for (const r of robots) {
       const root = r.rig ? r.rig.root : r.root;
       const dx = r.pos.x - playerPos.x;
       const dz = r.pos.z - playerPos.z;
       const distSq = dx * dx + dz * dz;
       if (r.shadow) r.shadow.setEnabled(distSq < 1600);
-      if (distSq > 22500) { root.setEnabled(false); continue; }
+      const facing = facingDot(playerPos.x, playerPos.z, fx, fz, r.pos.x, r.pos.z);
+      const keep = shouldRenderInView({
+        distSq, facing, range: 150, visible: root.isEnabled(),
+        keepClose: 40, frontDot: -0.3, keepDot: -0.6, rangeHysteresis: 20,
+      });
+      if (!keep) { root.setEnabled(false); continue; }
       root.setEnabled(true);
       if (distSq > 3600 && ((aiFrame + ((r.phase * 7) | 0)) & 1) === 0) {
         root.position.copyFrom(r.pos);
@@ -2111,6 +2127,8 @@ export function createCharacterManager(scene, city, camera = null) {
     // Lazy-bind vehicle manager when main/Agent 3 passes it on heatCtx.
     if (!vehicleMgrRef && ctx.vehicleMgr) bindVehicleManager(ctx.vehicleMgr);
     else if (vehicleMgrRef && !microRidersSeeded) seedCivilianMicroRiders();
+    const viewFx = ctx.viewForward?.x ?? 0;
+    const viewFz = ctx.viewForward?.z ?? 1;
     // Slice 3 trailing context: heat search state, noise, last-known position, witness/evade hooks
     const heat = ctx.heat ?? wantedLevel / 5;
     const heatState = ctx.heatState || (wantedLevel >= 3 ? 'hot' : wantedLevel >= 1 ? 'warm' : 'cold');
@@ -2229,7 +2247,14 @@ export function createCharacterManager(scene, city, camera = null) {
           const lodDzR = c.pos.z - playerPos.z;
           const lodR = lodDxR * lodDxR + lodDzR * lodDzR;
           if (c.rig.shadow) c.rig.shadow.setEnabled(lodR < 1600);
-          if (lodR > 22500) { c.rig.root.setEnabled(false); continue; }
+          {
+            const facingR = facingDot(playerPos.x, playerPos.z, viewFx, viewFz, c.pos.x, c.pos.z);
+            const keepR = shouldRenderInView({
+              distSq: lodR, facing: facingR, range: 150, visible: c.rig.root.isEnabled(),
+              keepClose: 40, frontDot: -0.3, keepDot: -0.6, rangeHysteresis: 20,
+            });
+            if (!keepR) { c.rig.root.setEnabled(false); continue; }
+          }
           c.rig.root.setEnabled(true);
           // Impact / player vehicle still hurts mounted peds via shared hit checks below
           // only when close — sync first so distance tests use live mount coords.
@@ -2245,13 +2270,21 @@ export function createCharacterManager(scene, city, camera = null) {
         }
       }
 
-      // Slice 3 ped LOD: hide far peds entirely, keep ground shadows only within 40m
-      // Diet: squared-distance early-outs; ambient walkers beyond 60m tick every 2nd frame.
+      // Ped LOD: distance + camera-front cone. Close / engaged peds always keep.
       const lodDx = c.pos.x - playerPos.x;
       const lodDz = c.pos.z - playerPos.z;
       const lodDistSq = lodDx * lodDx + lodDz * lodDz;
       if (c.rig.shadow) c.rig.shadow.setEnabled(lodDistSq < 1600);
-      if (lodDistSq > 22500) { c.rig.root.setEnabled(false); continue; }
+      {
+        const engaged = c.state === 'flee' || c.state === 'fight' || c.state === 'calling'
+          || c.state === 'down' || c.state === 'cower' || c.state === 'robbed';
+        const facing = facingDot(playerPos.x, playerPos.z, viewFx, viewFz, c.pos.x, c.pos.z);
+        const keep = engaged || shouldRenderInView({
+          distSq: lodDistSq, facing, range: 150, visible: c.rig.root.isEnabled(),
+          keepClose: 42, frontDot: -0.3, keepDot: -0.6, rangeHysteresis: 22,
+        });
+        if (!keep) { c.rig.root.setEnabled(false); continue; }
+      }
       c.rig.root.setEnabled(true);
       if (lodDistSq > 3600 && (c.state === 'walk' || c.state === 'swim') &&
           ((aiFrame + ((c.phase * 7) | 0)) & 1) === 0) {
@@ -2649,7 +2682,7 @@ export function createCharacterManager(scene, city, camera = null) {
 
     // Update City Automatons (biped patrol/porters, wheeled couriers/sweepers,
     // spider maintenance bots, hover traffic cam) on the civilian tick.
-    updateRobots(dt, t, playerPos);
+    updateRobots(dt, t, playerPos, ctx.viewForward || null);
 
     // Update Metro-Sec Enforcers based on Wanted Level
     // Slice 3: cop budget comes from WANTED_TUNING instead of wanted*2.

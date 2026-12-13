@@ -90,6 +90,7 @@
             <div class="mission-tracker hidden" id="missionTracker" aria-live="polite">
                 <span>📜 CAMPAIGN</span><span id="missionObjectiveText">Objective</span>
             </div>
+            <p class="dungeon-objective" id="dungeonObjective"></p>
 
             <!-- Double Canvas Viewport -->
             <div class="canvas-container" id="canvasContainer">
@@ -97,14 +98,12 @@
                 <canvas id="gameCanvas" width="1000" height="600"></canvas>
                 <canvas id="lightingCanvas" width="1000" height="600"></canvas>
 
-                <!-- Mobile controls overlays: Floating crypt-stick + A/B runes + tap-to-loot -->
-                <div class="mobile-joystick-container" id="mobileJoystick" aria-hidden="true">
-                    <div class="mobile-joystick-knob"></div>
+                <!-- Movement pad, destination marker and combat controls -->
+                <div class="crypt-stick-base" id="cryptStickBase" aria-hidden="true">
+                    <div class="crypt-stick-knob" id="cryptStickKnob"></div>
+                    <span>Move</span>
                 </div>
-                <div class="crypt-stick-layer" id="cryptStickLayer" aria-hidden="true">
-                    <div class="crypt-stick-base" id="cryptStickBase">
-                        <div class="crypt-stick-knob" id="cryptStickKnob"></div>
-                    </div>
+                <div class="crypt-stick-layer" aria-hidden="true">
                     <div class="crypt-tap-marker" id="cryptTapMarker" aria-hidden="true">👆</div>
                 </div>
                 <div class="rune-cluster" id="runeCluster" aria-label="Touch attack controls">

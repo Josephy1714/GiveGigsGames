@@ -233,18 +233,28 @@ function canDeploy() {
   return state.lastRaid !== state.day && !state.wins.includes(rivalIndex);
 }
 
+function hasDeployment() {
+  return deployment.some(({ scout, breaker }) => scout > 0 || breaker > 0);
+}
+
+function canAdjustDeployment(index, unit, delta) {
+  return canDeploy() && (delta > 0 ? available(unit) > 0 : deployment[index][unit] > 0);
+}
+
 const lanes = deployment.map((_, index) => {
   const card = document.createElement("article");
   card.className = "lane";
-  card.innerHTML = "<h3>Lane " + (index + 1) + "</h3><p></p><p></p>";
+  card.innerHTML = '<div class="lane-heading"><h3>Lane ' + (index + 1) + "</h3><p></p><p></p></div>";
   const [defense, tally] = card.querySelectorAll("p");
+  const unitControls = document.createElement("div");
+  unitControls.className = "lane-units";
   const controls = Object.entries(units).map(([unit, spec]) => {
     const row = document.createElement("div");
     row.className = "unit-row";
     const count = document.createElement("span");
     row.append(count);
     const change = (delta) => {
-      if (!canDeploy() || (delta > 0 ? !available(unit) : !deployment[index][unit])) return;
+      if (!canAdjustDeployment(index, unit, delta)) return;
       deployment[index][unit] += delta;
       render();
     };
@@ -252,9 +262,10 @@ const lanes = deployment.map((_, index) => {
     const add = button("+", () => change(1), row);
     remove.setAttribute("aria-label", "Remove " + spec.name + " from lane " + (index + 1));
     add.setAttribute("aria-label", "Deploy " + spec.name + " to lane " + (index + 1));
-    card.append(row);
+    unitControls.append(row);
     return { unit, count, remove, add };
   });
+  card.append(unitControls);
   $("lanes").append(card);
   return { card, defense, tally, controls };
 });
@@ -269,10 +280,13 @@ Object.entries(units).forEach(([unit, spec]) => {
 });
 
 $("launch").onclick = () => {
-  if (!canDeploy() || !deployment.some((lane) => lane.scout || lane.breaker)) return;
+  if (!canDeploy() || !hasDeployment()) return;
   const rival = rivals[rivalIndex];
   window.farmScene?.action("attack_melee");
-  results = rival.defenses.map(([, strength], index) => power(index) >= strength ? "won" : "lost");
+  results = rival.defenses.map(([, strength], index) => {
+    const attack = power(index);
+    return attack > 0 && attack >= strength ? "won" : "lost";
+  });
   let losses = 0;
   for (const [index, result] of results.entries()) {
     if (result === "won") continue;
@@ -319,29 +333,31 @@ function renderFarm() {
 
 function renderRaid() {
   const rival = rivals[rivalIndex];
-  $("rival-name").textContent = rival.name;
-  $("reward").textContent = rival.reward + " coins";
+  $("reward").textContent = "Win " + rival.reward + " coins";
   $("campaign").textContent = state.wins.length === rivals.length
     ? "You defeated every rival farm."
     : state.wins.length + "/" + rivals.length + " rival farms defeated";
   for (const [unit, spec] of Object.entries(units)) {
-    $(unit).textContent = "Train " + spec.name + " · " + spec.cost + " coins (" + available(unit) + " free)";
+    $(unit).textContent = "Train " + spec.name + " · " + spec.cost + " coins";
+    $(unit + "-reserve").textContent = available(unit) + " in reserve";
     $(unit).disabled = state.coins < spec.cost || state.crew[unit] >= 8;
   }
   for (const [index, lane] of lanes.entries()) {
     const [name, strength] = rival.defenses[index];
     lane.card.dataset.result = results[index] || "";
     lane.defense.textContent = name + " · " + strength + " defense";
-    lane.tally.textContent = results[index] ? (results[index] === "won" ? "Lane captured" : "Lane held") : power(index) + " attack power";
+    lane.tally.textContent = results[index] ? (results[index] === "won" ? "Captured" : "Held") : "Attack " + power(index);
     for (const { unit, count, remove, add } of lane.controls) {
       count.textContent = units[unit].name + " ×" + deployment[index][unit];
-      remove.disabled = !canDeploy() || !deployment[index][unit];
-      add.disabled = !canDeploy() || !available(unit);
+      remove.disabled = !canAdjustDeployment(index, unit, -1);
+      add.disabled = !canAdjustDeployment(index, unit, 1);
     }
   }
   $("launch").textContent = state.wins.includes(rivalIndex) ? "Farm defeated"
     : state.lastRaid === state.day ? "Next raid tomorrow" : "Launch raid";
-  $("launch").disabled = !canDeploy() || !deployment.some((lane) => lane.scout || lane.breaker);
+  const needsCrew = canDeploy() && !hasDeployment();
+  $("launch").disabled = !canDeploy() || needsCrew;
+  $("raid-hint").textContent = needsCrew ? "Assign at least 1 unit." : "";
 }
 
 function render() {
@@ -353,8 +369,9 @@ function render() {
   $("game-content").hidden = !selectedRace;
   $("race-description").textContent = selectedRace ? race.description : "Choose a race to start. Each race has its own saved farm.";
   document.body.dataset.race = selectedRace;
+  document.body.dataset.view = view;
   $("day").textContent = selectedRace ? race.label + " · Day " + state.day : "Choose your race";
-  $("resources").textContent = [
+  $("resources").textContent = view === "raids" ? state.coins + " coins" : [
     state.coins + " coins", ...cropKeys.map((key) => state.seeds[key] + " " + crops[key].name + " supplies"),
     cropKeys.reduce((total, key) => total + state.stock[key], 0) + " harvest in storage"
   ].join("  ·  ");

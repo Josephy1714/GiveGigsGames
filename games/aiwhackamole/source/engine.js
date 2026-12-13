@@ -250,6 +250,7 @@ function setupHolesAndMoles() {
                 index: holeIndex,
                 x: posX,
                 z: posZ,
+                rim,
                 group: moleGroup,
                 hitMesh: hitMesh,
                 state: 'inactive', // inactive, rising, active, retracting
@@ -277,7 +278,7 @@ function layoutCameraForViewport() {
         // Narrow portrait phones: pull back + widen FOV.
         camera.fov = 58;
         camera.position.set(0, 8.2, 15.2);
-        camera.lookAt(0, 2.0, -0.5);
+        camera.lookAt(0, 3.35, -0.5);
     } else if (aspect < 1.1) {
         // Portrait / square tablets.
         camera.fov = 52;

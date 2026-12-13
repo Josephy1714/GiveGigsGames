@@ -2,15 +2,16 @@
 
 function createStudio(canvas) {
   const T = window.THREE;
-  const renderer = new T.WebGLRenderer({canvas, antialias:true, preserveDrawingBuffer:true, powerPreference:"high-performance"});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(640,760,false);
+  const aspect=640/760;
+  const mobile=matchMedia("(max-width: 800px) and (pointer: coarse)").matches;
+  const renderer = new T.WebGLRenderer({canvas, antialias:!mobile, preserveDrawingBuffer:true, powerPreference:"high-performance"});
   renderer.outputEncoding = T.sRGBEncoding;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.physicallyCorrectLights = true;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene();
   scene.fog = new T.FogExp2(0x1f141e, 0.042);
 
@@ -39,18 +40,20 @@ function createStudio(canvas) {
   envTex.dispose();
   pmrem.dispose();
 
-  const camera = new T.PerspectiveCamera(32,640/760,.05,100);
+  const camera = new T.PerspectiveCamera(32,aspect,.05,100);
   const world = new T.Group();
-  const model = new T.Group();
+  let model = new T.Group();
   scene.add(world, model, new T.HemisphereLight(0xffe8ed,0x6e5682,.85));
   function light(color, strength, pos, cast=false) {
     const lamp = new T.DirectionalLight(color,strength);
     lamp.position.set(...pos);
     if (cast) {
       lamp.castShadow = true;
-      lamp.shadow.mapSize.set(2048, 2048);
+      const size=mobile?512:2048;
+      lamp.shadow.mapSize.set(size,size);
       lamp.shadow.radius = 2.5;
       lamp.shadow.bias = -0.0004;
+      lamp.shadow.normalBias = mobile?.012:0;
       lamp.shadow.camera.near = 0.5;
       lamp.shadow.camera.far = 15;
       lamp.shadow.camera.left = -1.6;
@@ -77,8 +80,10 @@ function createStudio(canvas) {
   const clamp = (v) => Math.max(0,Math.min(1,v));
 
   function material(color, roughness=.67, metalness=0, map=null) {
+    const options={color:new T.Color(color).convertSRGBToLinear(),roughness,metalness,map,envMapIntensity:1.15,side:T.DoubleSide};
+    if(mobile)return new T.MeshStandardMaterial(options);
     const clearcoat = roughness < 0.45 ? (0.45 - roughness) * 1.4 : 0.04;
-    return new T.MeshPhysicalMaterial({color:new T.Color(color).convertSRGBToLinear(),roughness,metalness,map,clearcoat,clearcoatRoughness:0.32,envMapIntensity:1.15,side:T.DoubleSide});
+    return new T.MeshPhysicalMaterial({...options,clearcoat,clearcoatRoughness:0.32});
   }
 
   function add(group, geometry, surface, position=[0,0,0], scale=[1,1,1]) {
@@ -92,7 +97,7 @@ function createStudio(canvas) {
   }
 
   function oval(group,surface,x,y,z,rx,ry,rz) {
-    return add(group,new T.SphereGeometry(1,28,20),surface,[x,y,z],[rx,ry,rz]);
+    return add(group,new T.SphereGeometry(1,mobile?16:28,mobile?12:20),surface,[x,y,z],[rx,ry,rz]);
   }
 
   function limb(group,surface,start,end,radii) {
@@ -105,7 +110,7 @@ function createStudio(canvas) {
     mesh.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),b.sub(a).normalize());
   }
 
-  function rings(group,surface,profile,shape=()=>0,segments=64,subdivisions=5) {
+  function rings(group,surface,profile,shape=()=>0,segments=mobile?40:64,subdivisions=mobile?4:5) {
     const vertex=[],uv=[],tri=[];
     const rows=(profile.length-1)*subdivisions;
     for(let j=0;j<=rows;j++){
@@ -137,9 +142,13 @@ function createStudio(canvas) {
     return add(group,geometry,surface);
   }
 
-  function curve(group,surface,coords,thickness, tubular=32) {
+  function tube(coords,thickness,tubular) {
     const points=coords.map(p=>new T.Vector3(...p));
-    return add(group,new T.TubeGeometry(new T.CatmullRomCurve3(points),tubular,thickness,7,false),surface);
+    return new T.TubeGeometry(new T.CatmullRomCurve3(points),mobile?Math.min(tubular,16):tubular,thickness,mobile?5:7,false);
+  }
+
+  function curve(group,surface,coords,thickness,tubular=32) {
+    return add(group,tube(coords,thickness,tubular),surface);
   }
 
   function clean(group) {
@@ -326,9 +335,7 @@ function createStudio(canvas) {
     texture.needsUpdate=true;
   }
 
-  function head(group,a,skin,neckTop,pose) {
-    const f=faceGeometry(a);
-    paintFace(a,f);
+  function head(group,a,skin,neckTop,pose,f,hairSurfaces) {
     const pivot=new T.Group();
     pivot.position.y=neckTop-.013;
     pivot.rotation.y=pose==="turn"?-.37:pose==="angle"?-.2:0;
@@ -344,7 +351,7 @@ function createStudio(canvas) {
         +.022*gaussian(angle,y-f.noseY-.036,f.noseWidth*.85,.072)
         -.020*eye+.026*gaussian(angle,y-f.lipY,.33,.029)
         +.024*gaussian(Math.abs(angle)-.52,y-.217,.30,.047));
-    },96,8);
+    },mobile?72:96,mobile?6:8);
     for(const side of [-1,1]){
       oval(pivot,skin,side*f.width*.973,.193,-.024,.034,.062,.026);
       if(a.jewelry!=="none"){
@@ -357,27 +364,35 @@ function createStudio(canvas) {
         }
       }
     }
-    makeHair(pivot,a,f.width);
+    makeHair(pivot,a.hair,f.width,hairSurfaces);
   }
 
-  function makeHair(group,a,width) {
-    const color=new T.Color(palette("hairColor",a.hairColor));
-    const sideColor=material(color.clone().multiplyScalar(.82),.43);
-    const shine=material(color.clone().lerp(new T.Color("#ba8873"),.18),.36);
+  function makeHair(group,cut,width,[sideColor,shine]) {
+    // The strands share two surfaces and move with the head as a single piece.
+    const batches=new Map([[sideColor,[]],[shine,[]]]);
+    const strand=(surface,points,radius,segments=32)=>batches.get(surface).push(tube(points,radius,segments));
     const x=width*1.16;
     const crown=.263;
     const hairDepth=.221;
-    const cut=a.hair;
     const cap=new T.BufferGeometry();
     const coords=[],indices=[];
-    const rows=30,cols=72;
+    const rows=mobile?22:30,cols=mobile?64:96;
+    const hairline=phi=>{
+      const front=Math.max(0,Math.cos(phi));
+      return 1.17+(1-front)*.99+Math.sin(phi*2)*front*.19;
+    };
+    const capPoint=(phi,t,lift=0)=>{
+      const rear=(1-Math.cos(phi))*.5;
+      const relief=(.0015+.003*rear)*Math.sin(t)*Math.cos(18*(phi+.16*t));
+      const offset=relief+lift;
+      return [(x+offset)*Math.sin(phi)*Math.sin(t),.29+(crown+offset)*Math.cos(t),
+        -.022+(hairDepth+offset)*Math.cos(phi)*Math.sin(t)];
+    };
     for(let row=0;row<=rows;row++){
       for(let col=0;col<=cols;col++){
         const phi=(col/cols-.5)*Math.PI*2;
-        const front=Math.max(0,Math.cos(phi));
-        const edge=1.17+(1-front)*.99+Math.sin(phi*2)*front*.19;
-        const t=Math.max(.003,row/rows)*edge;
-        coords.push(x*Math.sin(phi)*Math.sin(t),.29+crown*Math.cos(t),-.022+hairDepth*Math.cos(phi)*Math.sin(t));
+        const t=Math.max(.003,row/rows)*hairline(phi);
+        coords.push(...capPoint(phi,t));
         if(row<rows&&col<cols){
           const i=row*(cols+1)+col;
           indices.push(i,i+cols+1,i+1,i+1,i+cols+1,i+cols+2);
@@ -387,13 +402,21 @@ function createStudio(canvas) {
     cap.setAttribute("position",new T.Float32BufferAttribute(coords,3));
     cap.setIndex(indices);
     cap.computeVertexNormals();
+    const normals=cap.getAttribute("normal");
+    const seamNormal=new T.Vector3();
+    for(let row=0;row<=rows;row++){
+      const first=row*(cols+1),last=first+cols;
+      seamNormal.set(normals.getX(first)+normals.getX(last),normals.getY(first)+normals.getY(last),
+        normals.getZ(first)+normals.getZ(last)).normalize();
+      for(const index of [first,last])normals.setXYZ(index,seamNormal.x,seamNormal.y,seamNormal.z);
+    }
     add(group,cap,sideColor);
     if(cut==="bun"||cut==="pony"){
       oval(group,sideColor,0,.435,-.214,.132,.117,.105);
       if(cut==="pony"){
         for(let i=0;i<15;i++){
           const offset=(i-7)*.012;
-          curve(group,i%5===0?shine:sideColor,[[offset,.44,-.225],[offset+.09,.36,-.26],[offset+.11,.16,-.31],[offset+.07,-.12,-.29]],.022);
+          strand(i%5===0?shine:sideColor,[[offset,.44,-.225],[offset+.09,.36,-.26],[offset+.11,.16,-.31],[offset+.07,-.12,-.29]],.022);
         }
       }
     }
@@ -409,7 +432,7 @@ function createStudio(canvas) {
             }
           }else{
             const thickness=cut==="braids"?.016:.026;
-            curve(group,i%4===0?shine:sideColor,[[side*(x*.65-offset*.35),.435,z-.02],[side*(x+offset*.14),.299,z],[side*(x*.94+offset*.34),.10,z+.027],[side*(x*1.13+offset*.40),end,z+.04]],thickness);
+            strand(i%4===0?shine:sideColor,[[side*(x*.50-offset*.27),.429,z*.80],[side*(x+offset*.14),.299,z],[side*(x*.94+offset*.34),.10,z+.027],[side*(x*1.13+offset*.40),end,z+.04]],thickness);
             if(cut==="braids"){
               for(let j=0;j<12;j++){
                 const t=j/12;
@@ -420,24 +443,40 @@ function createStudio(canvas) {
         }
       }
     }
-    for(let i=0;i<28;i++){
-      const phi=-2.6+i*.19;
+    for(let i=0;i<24;i++){
+      const phi=i*Math.PI/12;
       const points=[];
       for(let j=0;j<11;j++){
-        const t=.09+j*.098;
-        const twist=phi+.18*(1-t);
-        points.push([(x+.001)*Math.sin(twist)*Math.sin(t),.291+(crown+.001)*Math.cos(t),-.021+(hairDepth+.002)*Math.cos(twist)*Math.sin(t)]);
+        const twist=phi+.15*(1-j/10);
+        const t=.11+(hairline(twist)-.15)*j/10;
+        points.push(capPoint(twist,t,.001));
       }
-      curve(group,i%3===0?shine:sideColor,points,cut==="pixie"?.0045:.0025,16);
+      strand(i%3===0?shine:sideColor,points,cut==="pixie"?.003:.0016,16);
+    }
+    for(const [surface,strands] of batches){
+      const vertexCount=strands.reduce((count,strand)=>count+strand.attributes.position.count,0);
+      const positions=new Float32Array(vertexCount*3),normals=new Float32Array(vertexCount*3),indices=[];
+      let offset=0;
+      for(const geometry of strands){
+        const {position,normal}=geometry.attributes;
+        positions.set(position.array,offset*3);
+        normals.set(normal.array,offset*3);
+        for(const index of geometry.index.array)indices.push(index+offset);
+        offset+=position.count;
+      }
+      const geometry=new T.BufferGeometry();
+      geometry.setAttribute("position",new T.BufferAttribute(positions,3));
+      geometry.setAttribute("normal",new T.BufferAttribute(normals,3));
+      geometry.setIndex(indices);
+      add(group,geometry,surface);
     }
   }
 
-  function outfit(group,a,pose,walk) {
-    const skin=material(palette("skin",a.skin),.72);
-    const color=new T.Color(palette("fabricColor",a.fabricColor));
-    const fabric=material(color,a.fabric==="satin"?.29:a.fabric==="metallic"?.32:.74,a.fabric==="metallic"?.62:a.fabric==="satin"?.17:0);
-    const trim=material(color.clone().lerp(new T.Color("#eec9bd"),.31),.5,.19);
-    const shade=material(color.clone().multiplyScalar(.60),.65);
+  function outfit(group,a,pose,f) {
+    const skin=material("#ffffff",.72);
+    const fabric=material("#ffffff",a.fabric==="satin"?.29:a.fabric==="metallic"?.32:.74,a.fabric==="metallic"?.62:a.fabric==="satin"?.17:0);
+    const trim=material("#ffffff",.5,.19);
+    const hairSurfaces=[material("#ffffff",.48),material("#ffffff",.42)];
     const shoe=material(a.shoes==="nude"?"#b17f70":a.shoes==="silver"?"#b7a7bf":"#2c2231",.31,.30);
     const id=a.garment;
     const pants=["suit","casual","coat","street","woven","resort","y2k","barong","tux","vest","blazer","pleat_pant","wrap_suit","hoodie","varsity","crochet","denim_set","track","monochrome","tunic","batik","embroidered","cyber","sculpt","vinyl"].includes(id);
@@ -455,8 +494,11 @@ function createStudio(canvas) {
     const leg=.105+variants(a.leg,.036);
     const calf=.076+variants(a.calf,.027);
 
-    rings(group,skin,[[shoulderY-.14,.197,.121,0],[shoulderY-.045,shoulders,.123,0],[shoulderY+.012,.20,.101,0],[shoulderY+.063,.088,.079,0],[neckTop+.038,.085,.081,0]]);
     const bodiceTop=sleeves?shoulderY-.006:id==="terno"?shoulderY-.078:id==="column"?shoulderY-.21:shoulderY-.135;
+    const collarWidth=sleeves?shoulders+.009:shoulders*.69;
+    rings(group,skin,[[bodiceTop-.035,collarWidth*.93,.102,0],[bodiceTop+.008,collarWidth*.98,.115,0],
+      ...(!sleeves?[[shoulderY-.045,shoulders,.123,0]]:[]),[shoulderY+.012,.20,.101,0],
+      [shoulderY+.063,.088,.079,0],[neckTop+.038,.085,.081,0]]);
     const skirtBottom={slip:.22,column:.68,terno:.10,petal:.14,flare:.23,gala:.12,bomber:.76,sequin:.14,mermaid:.10,tulle:.12,cape:.18,halter:.16,corset:.11,cocktail:.56,trench:.52,pencil:.58,sundress:.48,knit:.44,sheath:.46,asym:.36,poplin:.54,tube:.18,piña:.24,inabel:.42,linen_wrap:.46,metallic_mini:.74,mesh:.14,feather:.50,drape_asym:.26}[id]??hipY-.06;
     const skirtWidth={slip:.235,column:.215,terno:.46,petal:.39,flare:.49,gala:.44,bomber:.23,sequin:.23,mermaid:.38,tulle:.50,cape:.30,halter:.27,corset:.48,cocktail:.25,trench:.26,pencil:.21,sundress:.32,knit:.22,sheath:.215,asym:.26,poplin:.28,tube:.22,piña:.34,inabel:.28,linen_wrap:.30,metallic_mini:.22,mesh:.42,feather:.29,drape_asym:.36}[id]??hips+.025;
     const profile=id==="coat"?[[hipY-.40,hips+.065,.169,0],[hipY-.08,hips+.046,.164,0],[hipY+.035,hips+.025,.158,0]]:
@@ -465,7 +507,7 @@ function createStudio(canvas) {
       [skirtBottom,skirtWidth,skirtWidth*.55,0],[(skirtBottom+hipY)*.5,(skirtWidth+hips)*.51,skirtWidth*.24+.075,0],
       [hipY-.09,hips+.026,.155,0],[hipY+.065,hips+.012,.157,0]];
     profile.push([waistY,waist+(id==="street"?.092:id==="coat"?.039:.012),id==="street"?.149:.112,0],
-      [bustY,shoulders*.76,bust,0],[bodiceTop,sleeves?shoulders+.009:shoulders*.69,.119,0]);
+      [Math.min(bustY,bodiceTop-.025),shoulders*.76,bust,0],[bodiceTop,collarWidth,.119,0]);
     const folds=(p,x,y)=>{
       const skirt=Math.max(0,Math.min(1,(hipY-y)/.7));
       const gather=(id==="flare"||id==="tulle"||id==="corset")?0.042:(id==="petal"||id==="feather")?0.058:(id==="terno"||id==="gala"||id==="mermaid"||id==="mesh"||id==="drape_asym")?0.026:0.012;
@@ -522,8 +564,8 @@ function createStudio(canvas) {
     for(const side of [-1,1]){
       const shoulder=[side*(shoulders-.025),shoulderY-.064,0];
       const akimbo=(pose==="hip"&&side===1)||(pose==="turn"&&side===-1);
-      const elbow=[side*(shoulders+(akimbo?.25:.073)),shoulderY-.40,akimbo?.065:-walk*.09*side];
-      const hand=[side*(akimbo?waist+.041:hips+.105),akimbo?waistY+.034:hipY-.08,akimbo?.123:.012+walk*.15*side];
+      const elbow=[side*(shoulders+(akimbo?.25:.073)),shoulderY-.40,akimbo?.065:0];
+      const hand=[side*(akimbo?waist+.041:hips+.105),akimbo?waistY+.034:hipY-.08,akimbo?.123:.012];
       const sleeveMat=sleeves?fabric:skin;
       const armPivot=new T.Group();
       const armParts=new T.Group();
@@ -537,7 +579,7 @@ function createStudio(canvas) {
       const palm=oval(armParts,skin,...hand,.040,.064,.028);
       palm.rotation.z=side*.045;
       oval(armParts,skin,hand[0]-side*.033,hand[1]-.012,hand[2]+.01,.012,.036,.016).rotation.z=-side*.31;
-      const step=(pose==="stride"?.22:pose==="angle"?.08:0)+walk*.28;
+      const step=pose==="stride"?.22:pose==="angle"?.08:0;
       const thigh=[side*hips*.55,hipY+.10,0];
       const knee=[side*hips*.51,hipY*.55,step*side*.60+.012];
       const ankle=[side*hips*.58,.109,step*side];
@@ -561,8 +603,8 @@ function createStudio(canvas) {
         }
       }
     }
-    head(group,a,skin,neckTop,pose);
-    return {neckTop,rig};
+    head(group,a,skin,neckTop,pose,f,hairSurfaces);
+    return {neckTop,rig,skin,fabric,trim,hairSurfaces};
   }
 
   function backdrop(kind,hub) {
@@ -635,20 +677,69 @@ function createStudio(canvas) {
     }
   }
 
-  let cachedAvatar, cachedScene, character, shift=0;
+  const geometryFields=["hair","garment","fabric","jewelry","belt","shoes","nails",
+    ...sliderGroups.Body.map(([key])=>key),...sliderGroups.Face.map(([key])=>key).filter(key=>key!=="freckles")];
+  const faceFields=["skin","hairColor","iris","lip","shadow","blush","customLip","customShadow","customBlush",
+    "shadowShape","blushPlacement","finish","freckles",...sliderGroups.Makeup.map(([key])=>key)];
+  const values=(avatar,fields)=>fields.map(key=>avatar[key]);
+  let cachedGeometry, cachedFace, cachedColors, cachedScene, cachedMotion, cachedFrame, character, shift=0;
+  let sizeDirty=true,bufferHeight,ratio;
   function draw(a, options) {
     const {frame="full",pose="front",hub,kind="studio",walking=0,travel=0}=options;
-    const sceneKey=kind+hub.city;
-    if(sceneKey!==cachedScene){
+    let resized=false;
+    if(sizeDirty){
+      sizeDirty=false;
+      const height=Math.max(1,Math.min(760,canvas.clientHeight,canvas.clientWidth/aspect));
+      const pixelRatio=Math.min(window.devicePixelRatio||1,mobile?1.5:2);
+      if(height!==bufferHeight||pixelRatio!==ratio){
+        bufferHeight=height;
+        ratio=pixelRatio;
+        renderer.setPixelRatio(ratio);
+        renderer.setSize(height*aspect,height,false);
+        resized=true;
+      }
+    }
+    const sceneKey=kind+":"+hub.city;
+    const sceneChanged=sceneKey!==cachedScene;
+    if(sceneChanged){
       backdrop(kind,hub);
       cachedScene=sceneKey;
     }
-    const key=JSON.stringify([a,pose]);
-    if(key!==cachedAvatar){
-      clean(model);
-      character=outfit(model,a,pose,0);
-      cachedAvatar=key;
+    const geometryKey=JSON.stringify([pose,...values(a,geometryFields)]);
+    const geometryChanged=geometryKey!==cachedGeometry;
+    let previousModel;
+    if(geometryChanged){
+      previousModel=model;
+      scene.remove(previousModel);
+      model=new T.Group();
+      scene.add(model);
+      character=outfit(model,a,pose,faceGeometry(a));
+      cachedGeometry=geometryKey;
     }
+    const faceKey=JSON.stringify(values(a,faceFields));
+    const faceChanged=faceKey!==cachedFace;
+    if(geometryChanged||faceChanged){
+      paintFace(a,faceGeometry(a));
+      cachedFace=faceKey;
+    }
+    const colorKey=JSON.stringify([a.skin,a.fabricColor,a.hairColor]);
+    const colorsChanged=colorKey!==cachedColors;
+    if(geometryChanged||colorsChanged){
+      const {skin,fabric,trim,hairSurfaces}=character;
+      const dye=new T.Color(palette("fabricColor",a.fabricColor));
+      const hair=new T.Color(palette("hairColor",a.hairColor));
+      skin.color.set(palette("skin",a.skin)).convertSRGBToLinear();
+      fabric.color.copy(dye).convertSRGBToLinear();
+      trim.color.copy(dye).lerp(new T.Color("#eec9bd"),.31).convertSRGBToLinear();
+      hairSurfaces[0].color.copy(hair).multiplyScalar(.82).convertSRGBToLinear();
+      hairSurfaces[1].color.copy(hair).lerp(new T.Color("#ba8873"),.18).convertSRGBToLinear();
+      cachedColors=colorKey;
+    }
+    const motionKey=JSON.stringify([shift,walking,travel]);
+    const shadowsChanged=sceneChanged||geometryChanged||motionKey!==cachedMotion;
+    if(!shadowsChanged&&!faceChanged&&!colorsChanged&&!resized&&frame===cachedFrame)return;
+    cachedMotion=motionKey;
+    cachedFrame=frame;
     const {neckTop:neck,rig}=character;
     for(const {side,armPivot,legPivot,pants} of rig){
       const stride=kind==="runway"?Math.sin(walking*Math.PI*8)*side:0;
@@ -664,8 +755,11 @@ function createStudio(canvas) {
     camera.lookAt(0,eye,0);
     if(kind==="flight") world.position.x=Math.sin(travel*Math.PI)*.24;
     else world.position.x=0;
+    renderer.shadowMap.needsUpdate=shadowsChanged;
     renderer.render(scene,camera);
+    // Keep shared shader programs alive until the replacement meshes are drawn.
+    if(previousModel)clean(previousModel);
   }
 
-  return {draw,rotate(degrees){shift+=degrees*Math.PI/180;},resetRotation(){shift=0;}};
+  return {draw,invalidateSize(){sizeDirty=true;},rotate(degrees){shift+=degrees*Math.PI/180;},resetRotation(){shift=0;}};
 }

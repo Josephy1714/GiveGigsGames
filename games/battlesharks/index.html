@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>BattleSharks - 3D Cyber-Shark Action</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0d10'/%3E%3Ctext x='32' y='44' font-family='Verdana,sans-serif' font-size='26' font-weight='700' text-anchor='middle' fill='%235865f2'%3EBS%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%232ebd6b'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="game.css?v=9">
+    <link rel="stylesheet" href="game.css?v=10">
     <script src="../html/vendor/three-r128.min.js"></script>
     <script>
         if (!window.THREE) {
@@ -117,6 +117,13 @@
                 </div>
             </div>
 
+            <div class="event-feed" aria-live="polite">
+                <div id="event-damage" class="event-line hidden"></div>
+                <div id="event-food" class="event-line hidden"></div>
+                <div id="event-growth" class="event-line hidden"></div>
+                <div id="event-reward" class="event-line hidden"></div>
+            </div>
+
             <!-- 3D Radar / Minimap -->
             <div class="radar-wrap">
                 <canvas id="radarCanvas" width="140" height="140"></canvas>
@@ -143,8 +150,8 @@
                     </div>
                 </div>
                 <div class="touch-buttons">
-                    <button id="touchUp" class="touch-btn">▲</button>
-                    <button id="touchDown" class="touch-btn">▼</button>
+                    <button id="touchUp" class="touch-btn" aria-label="Climb">▲</button>
+                    <button id="touchDown" class="touch-btn" aria-label="Dive">▼</button>
                     <button id="touchLaser" class="touch-btn accent">LASER</button>
                     <button id="touchDash" class="touch-btn primary">DASH</button>
                 </div>
@@ -177,6 +184,7 @@
                         <div><b>RMB / R</b> Fire Torpedoes</div>
                         <div><b>Esc</b> Unlock / Pause</div>
                     </div>
+                    <p class="start-touch-hint">Use the stick to swim and turn. Hold Climb or Dive to pitch, and use Laser or Dash while steering.</p>
                     <div class="skin-selector" id="skinSelector">
                         <span class="skin-label">SHARK SKIN:</span>
                         <button class="skin-swatch active" data-skin="slate" title="Default Slate" style="background:#16385c;"></button>
@@ -371,9 +379,9 @@
     <script src="base-builder.js?v=1"></script>
     <script src="colosseum.js?v=1"></script>
     <script src="ocean-hunter.js?v=7"></script>
-    <script src="world.js?v=10"></script>
+    <script src="world.js?v=11"></script>
     <script src="creatures.js?v=8"></script>
-    <script src="game.js?v=29"></script>
+    <script src="game.js?v=30"></script>
     <script>
         window.addEventListener('DOMContentLoaded', () => {
             if (window.BSAquarium) BSAquarium.bindEvents();

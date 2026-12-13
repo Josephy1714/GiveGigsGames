@@ -53,6 +53,7 @@ class FriendSlop {
         this.floatTexts = [];
         // Slop-stick + YEET + tap-to-feed mobile state (unique scheme)
         this.stickX = 0;
+        this.stickY = 0;
         this.yeetCooldownUntil = 0;
         this.lastTapAt = 0;
         this.tapStreak = 0;
@@ -69,12 +70,6 @@ class FriendSlop {
         this.setupEventListeners();
         this.gameLoop();
     }
-
-// ===== FriendSlop mobile: "Slop-stick + YEET button + tap-to-feed" =====
-
-// Tap rhythm -> combo shake: fast rhythmic taps shake harder + bonus combo
-
-// (handleTouchMove removed: Slop-stick owns movement; canvas touchmove only blocks scroll)
 
 }
 

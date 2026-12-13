@@ -102,3 +102,42 @@ html body #gg-game-select{inset:auto max(8px,env(safe-area-inset-right)) max(8px
 .milestone small{color:var(--sub);font-size:12px}
 .mute-btn{min-height:34px;padding:.35rem .65rem;font-size:13px;border-radius:99px}
 .combo-tag{color:var(--accent);font-weight:700;font-size:14px}
+@media(max-width:800px) and (orientation:portrait){
+  .studio-active .masthead{min-height:0;display:grid;gap:8px;padding-block:7px}
+  .studio-active .wordmark{font-size:clamp(11px,3.2vw,14px)}
+  .studio-active .wordmark small{display:inline;margin:0 0 0 .45em;letter-spacing:.14em}
+  .studio-active .monogram{display:none}
+  .studio-active .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:6px;text-align:left}
+  .studio-active .stats strong{font-size:13px}
+  .studio-active .stats small{display:block;font-size:9px;letter-spacing:.02em}
+  .studio-active .mute-btn{padding-inline:.4rem;font-size:11px}
+  .studio-active .navigation{gap:2px;padding-block:3px}
+  .studio-active .navigation button{min-height:40px;padding:4px clamp(4px,1.5vw,12px);font-size:clamp(11px,3.25vw,14px)}
+  .studio-active .intro{padding:8px 12px;margin-block:5px;gap:4px}
+  .studio-active .intro h1{font-size:29px;margin-top:2px}
+  .studio-active .intro>p{display:none}
+  .studio-active .workspace{gap:6px}
+  .studio-active .stage canvas{height:clamp(140px,34dvh,330px)}
+  .studio-active .stage-head,.studio-active .stage-foot{padding:4px 8px}
+  .studio-active .stage-mark{font-size:20px}
+  .studio-active .stage-foot .segmented button{min-height:34px;padding:4px 6px;font-size:12px}
+  .studio-active .panel{padding:8px}
+  .studio-active .panel>.strip:first-child{gap:2px;padding-bottom:5px;margin-bottom:6px;flex-wrap:nowrap}
+  .studio-active .panel>.strip:first-child button{min-height:38px;padding:4px 2px;font-size:clamp(11px,3.4vw,14px)}
+  .studio-active .fields{gap:6px}
+  .studio-active .palette legend{margin-bottom:2px}
+  .studio-active .swatches{gap:3px}
+  .studio-active .swatch{width:clamp(21px,calc((100% - 33px)/12),34px);min-height:27px}
+  html body #dlc-tutorial{position:static;margin:8px clamp(16px,4vw,60px)}
+  html body.studio-active #dlc-gear,
+  html body.studio-active #gfm-music-toggle{
+    position:absolute;top:3px;bottom:auto;left:auto;width:26px;height:24px;min-height:0;
+    padding:0;font-size:14px
+  }
+  html body.studio-active #dlc-gear{right:46px}
+  html body.studio-active #gfm-music-toggle{right:16px}
+}
+@media(max-width:800px) and (max-height:600px) and (orientation:portrait){
+  .studio-active .stage canvas{height:27dvh}
+  .studio-active .intro .eyebrow{display:none}
+}

@@ -927,19 +927,15 @@ function musicAppendReport(g) {
     var stateOK = false;
     try { stateOK = g && g.state === musicStateOf('GAME_OVER'); } catch (e) {}
     if (!stateOK) return; /* revived by Second Serving: no report yet */
-    var screen = musicGet('friendslop-4weird-game-over-screen');
-    if (!screen) return;
+    var details = musicGet('friendslop-run-details');
+    if (!details) return;
     try {
       var old = musicGet('friendslop-music-report-line');
       if (old && old.parentNode) old.parentNode.removeChild(old);
     } catch (e) {}
     var box = document.createElement('div');
     box.id = 'friendslop-music-report-line';
-    try {
-      box.style.cssText = 'margin-top:10px;max-width:420px;background:rgba(24,16,48,.92);' +
-        'border:1px solid #a78bfa;border-radius:10px;padding:8px 14px;color:#e9e4ff;' +
-        'font:500 12px/1.6 system-ui;text-align:left;';
-    } catch (e) {}
+    box.className = 'friendslop-dlc-result';
     var catches = 0, fevers = 0;
     try { catches = fever ? Math.floor(musicNum(fever.catches, 0)) : 0; } catch (e) {}
     try { fevers = fever ? Math.floor(musicNum(fever.fevers, 0)) : 0; } catch (e) {}
@@ -949,12 +945,7 @@ function musicAppendReport(g) {
       html += '<br>Catches: <b>' + catches + '</b> · Fever Time x2: <b>' + fevers + '</b> this run';
     } catch (e) { html = '🎵 Music DLC'; }
     try { box.innerHTML = html; } catch (e) { return; }
-    try { screen.appendChild(box); } catch (e) {
-      try {
-        var inner = screen.querySelector('.friendslop-4weird-overlay-content');
-        if (inner) inner.appendChild(box);
-      } catch (e2) {}
-    }
+    details.appendChild(box);
   } catch (e) {}
 }
 

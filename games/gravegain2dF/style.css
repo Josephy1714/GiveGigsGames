@@ -32,16 +32,51 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 #tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .status { margin-bottom: 0; color: #465b43; }
 .battlefield { background: #f2f3e2; }
+.quick-start { margin: 0 0 12px; }
+.training-options { display: grid; gap: 6px; }
+.training-options span { display: block; margin-top: 2px; font-size: .85rem; }
+.raid-target, .raid-actions { display: flex; align-items: center; gap: 8px; }
+.raid-target select { flex: 1; width: auto; min-width: 0; margin: 0; }
+.raid-target .pill, #raid-hint { font-size: .85rem; }
+.raid-rules { margin-top: 8px; font-size: .85rem; }
+.raid-rules summary { cursor: pointer; }
+#raid-status:empty { display: none; }
+#raids:not([hidden]) + .scene-wrap { margin-top: 12px; }
 #lanes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
 .lane { border: 1px solid var(--border); background: var(--paper); border-radius: 9px; padding: 10px; }
 .lane[data-result="won"] { border: 2px solid #497849; }
 .lane[data-result="lost"] { border: 2px solid #975138; }
 .lane p { margin: 6px 0; font-size: .86rem; }
 .unit-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 4px; margin-bottom: 4px; }
-.unit-row button { padding: 2px; min-width: 30px; min-height: 36px; }
+.unit-row button { padding: 2px; min-width: 36px; min-height: 40px; }
 footer { margin-top: 12px; font-size: .85rem; color: #465b43; }
-@media (max-width: 740px) { .farm-layout, .raid-layout { grid-template-columns: 1fr; } }
-@media (max-width: 480px) { #lanes { grid-template-columns: 1fr; } }
+@media (max-width: 740px) { .farm-layout { grid-template-columns: 1fr; } }
+@media (max-width: 950px) { .raid-layout { grid-template-columns: 1fr; } }
+@media (max-width: 740px) {
+  body[data-view="raids"] main { padding-top: 12px; }
+  body[data-view="raids"] header { margin-bottom: 6px; }
+  body[data-view="raids"] h1 { font-size: clamp(1.5rem, 5.8vw, 2.5rem); letter-spacing: -.035em; }
+  body[data-view="raids"] :is(.eyebrow, #race-description) { display: none; }
+  body[data-view="raids"] #day { padding-block: 2px; font-size: .8rem; }
+  body[data-view="raids"] .race-picker { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .85rem; }
+  body[data-view="raids"] .race-picker select { margin: 0; }
+  body[data-view="raids"] #resources { padding-block: 6px; }
+  .raid-layout { gap: 8px; }
+  .raid-layout .card { padding: 10px; }
+  .training h2 { font-size: 1.2rem; }
+  .training-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .training-options button { font-size: .78rem; padding-inline: 4px; }
+}
+@media (max-width: 640px) {
+  #lanes { grid-template-columns: 1fr; margin: 8px 0; gap: 5px; }
+  .lane { padding: 5px 7px; }
+  .lane-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; }
+  .lane-heading h3 { font-size: 1rem; }
+  .lane-heading p { font-size: .75rem; margin: 0; }
+  .lane-units { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .unit-row { font-size: .75rem; gap: 3px; margin: 0; }
+  .unit-row button { min-width: 32px; }
+}
 .race-picker { margin-bottom: 14px; }
 .race-picker label { font-weight: 700; }
 .race-picker select { width: auto; }

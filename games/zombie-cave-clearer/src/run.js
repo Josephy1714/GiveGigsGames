@@ -152,13 +152,20 @@ class Shift {
     this.player._arm = 2;
     this.poseGun();
     this.secretMeshes = this.secrets.map((secret) => {
-      const mesh = MeshBuilder.CreateBox(`secret-${secret.kind}`, { size: 0.38 }, opts.scene);
+      const size = secret.kind === "walkman"
+        ? { width: 0.46, height: 0.2, depth: 0.1 }
+        : secret.kind === "vhs"
+          ? { width: 0.16, height: 0.32, depth: 0.07 }
+          : { size: 0.3 };
+      const mesh = MeshBuilder.CreateBox(`secret-${secret.kind}`, size, opts.scene);
       const mat = new StandardMaterial(`secret-mat-${secret.kind}`, opts.scene);
       mat.emissiveColor = secret.kind === "cube" ? new Color3(0.9, 0.25, 0.3) : secret.kind === "vhs" ? new Color3(0.2, 0.75, 0.95) : new Color3(0.95, 0.55, 0.2);
       mat.diffuseColor = mat.emissiveColor.clone().scale(0.4);
+      mat.disableLighting = true;
       mesh.material = mat;
       mesh.position.set(secret.x, secret.y, secret.z);
       mesh.isPickable = false;
+      if (this.view.glow) this.view.glow.addExcludedMesh(mesh);
       secret.mesh = mesh;
       secret.mat = mat;
       return mesh;

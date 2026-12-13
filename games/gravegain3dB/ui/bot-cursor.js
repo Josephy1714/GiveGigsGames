@@ -135,7 +135,7 @@
     function game() { return window.GraveGainGame || null; }
     function inputOf(g) { return (g && g.input) ? g.input : null; }
     function playerAlive(g) {
-        return !!(g && g.player && !g.player.isDead && !g.isPaused &&
+        return !!(g && g.player && !g.player.isDead && !g.isPaused && !g.cacheDialog.open &&
             document.getElementById('gameMain') &&
             !document.getElementById('gameMain').classList.contains('hidden'));
     }

@@ -15,6 +15,7 @@
         ],
         briefing: 'Colony LZ Sector Alpha is overrun in the first hours after the NecroGenesis: the memorial-garden dead - including James Wright, the first colonist ever buried on MoonRock - have risen with red eyes alongside skeletons crawling from the impact craters. Sweep the crash site and put all 15 hostiles back to rest; rifles off stun, aim for the joints, and keep your helmet sealed.',
         threat: '15 freshly-risen at the crash site',
+        singleLayer: true,
         bossDisplay: { name: 'GOBLIN ZED LEADER', banner: '⚔️ WARDEN: GOBLIN ZED LEADER ⚔️' },
         loreUnlocks: ['world_first_grave', 'necro_survivor', 'human_orientation'],
         parSeconds: 360,
@@ -24,6 +25,6 @@
         introTitlecard: { title: 'MISSION 1 - LZ CRASH SITE DEFENSE', subtitle: 'The Descent on MoonRock' },
         minimapTheme: '#4dd0e1',
         enemyDensityMult: 0.7,
-        eliteChance: 0.02
+        eliteChance: 0
     });
 })();

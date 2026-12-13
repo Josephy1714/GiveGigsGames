@@ -81,9 +81,19 @@ function persist(message){
   const stored=save();
   if(message||!stored) say((message||"")+(stored?"":" Progress could not be saved on this device."));
 }
-function draw(walking=0,travel=0){
+let pendingDraw=0;
+function drawNow(walking=0,travel=0){
+  cancelAnimationFrame(pendingDraw);
+  pendingDraw=0;
   renderer?.draw(state.avatar,{frame,pose,hub:hubs[state.city],kind:page==="Camera"?photoLight:scene,walking,travel});
 }
+function draw(){
+  if(renderer&&!pendingDraw)pendingDraw=requestAnimationFrame(()=>drawNow());
+}
+if(renderer)new ResizeObserver(()=>{
+  renderer.invalidateSize();
+  draw();
+}).observe(canvas);
 function btn(label,action,value="",selected=null,extra=""){
   return '<button type="button" data-action="'+action+'" data-value="'+esc(value)+'"'+(selected===null?"":' aria-pressed="'+selected+'"')+' '+extra+'>'+esc(label)+'</button>';
 }
@@ -110,6 +120,10 @@ function renderChrome(){
   $("subtitle").textContent=state.home?pages[page][1]:"Begin in the United States or the Philippines. Your first market shapes the jobs, collaborators and shows that launch your career.";
   $("model-name").textContent=state.name;
   $("scene-label").textContent=page==="Camera"?"Live 3D view":sceneNames[scene];
+  document.body.classList.toggle("studio-active",Boolean(state.home&&page==="Studio"&&!session&&!wrap));
+  renderFraming();
+}
+function renderFraming(){
   $("camera").innerHTML=[["Full","full"],["Half","mid"],["Beauty","beauty"]].map(([label,id])=>btn(label,"frame",id,frame===id)).join("");
 }
 function studioPanel(){
@@ -119,8 +133,8 @@ function studioPanel(){
     const lipHex=state.avatar.customLip||colors.lip[state.avatar.lip][1];
     const shadowHex=state.avatar.customShadow||colors.shadow[state.avatar.shadow][1];
     const blushHex=state.avatar.customBlush||colors.blush[state.avatar.blush][1];
-    controls=choices("Makeup presets","preset",presets.map(([n],i)=>[n,i]),-1)+
-      swatch("lip","Lip color")+swatch("shadow","Eyeshadow")+swatch("blush","Blush")+
+    controls=swatch("lip","Lip color")+swatch("shadow","Eyeshadow")+swatch("blush","Blush")+
+      choices("Makeup presets","preset",presets.map(([n],i)=>[n,i]),-1)+
       '<div class="slider-grid">'+
       '<label class="field"><span>Custom lip pigment</span><input type="color" data-custom="customLip" value="'+lipHex+'"></label>'+
       '<label class="field"><span>Custom shadow pigment</span><input type="color" data-custom="customShadow" value="'+shadowHex+'"></label>'+
@@ -135,10 +149,10 @@ function studioPanel(){
   }else if(tab==="Body"){
     controls='<p class="muted">Shape your own proportions. Bookings judge your styling, timing and response to the brief.</p>'+sliders("Body");
   }else if(tab==="Wardrobe"){
-    controls='<div class="choice-grid">'+garments.map(g=>{
+    controls=swatch("fabricColor","Garment dye")+'<div class="choice-grid">'+garments.map(g=>{
       const owned=state.owned.includes(g.id);
       return '<button type="button" class="look-card" style="--tone:'+g.tone+'" data-action="garment" data-value="'+g.id+'" aria-pressed="'+(state.avatar.garment===g.id)+'"><strong>'+g.name+'</strong><small>'+g.style+(owned?"":" · "+money(g.cost))+'</small></button>';
-    }).join("")+'</div>'+swatch("fabricColor","Garment dye")+
+    }).join("")+'</div>'+
       '<div class="slider-grid">'+select("fabric","Fabric finish",[["Satin","satin"],["Matte weave","matte"],["Metallic","metallic"]])+select("jewelry","Earrings",[["Gold drops","drop"],["Gold hoops","hoops"],["Pearl studs","pearl"],["None","none"]])+select("belt","Waist accessory",[["None","none"],["Chain belt","chain"],["Leather belt","leather"]])+select("shoes","Footwear",[["Ink pumps","ink"],["Nude pumps","nude"],["Silver heels","silver"],["Ankle boots","boots"]])+select("nails","Manicure",[["Bare","bare"],["Rose red","red"],["Pearl pink","pearl"]])+'</div>';
   }else{
     controls='<label class="field"><span>Model name</span><input type="text" id="name-input" maxlength="28" value="'+esc(state.name)+'"></label>'+primary("Save current look","look-save","",state.looks.length>=12)+
@@ -499,18 +513,19 @@ function tick(now){
     }
     const bar=$("flight-progress");
     if(bar)bar.value=t*100;
-    draw(0,t);
+    drawNow(0,t);
   }else if(session.job?.[1]==="Runway"){
     const cycle=((now-session.started)/[1500,1280,1100,960][session.step])%2;
     session.phase=cycle<=1?cycle:2-cycle;
     const needle=$("needle");
     if(needle)needle.style.left="calc("+session.phase*100+"% - 2px)";
-    draw(session.phase);
+    drawNow(session.phase);
   }else return;
   animation=requestAnimationFrame(tick);
 }
 function takePhoto(){
   if(!renderer||state.photos.length>=photoLimit)return;
+  drawNow();
   if(typeof soundFX!=="undefined")soundFX.shutter();
   flash();
   const snapshot=document.createElement("canvas");
@@ -557,8 +572,9 @@ function handle(action,value){
     return;
   }
   if(action==="frame"){
+    if(frame===value)return;
     frame=value;
-    renderChrome();
+    renderFraming();
     draw();
     return;
   }
@@ -570,6 +586,7 @@ function handle(action,value){
     state.avatar.garment="column";
     addLog("Started modeling in "+hubs[value].city+".");
     render();
+    window.scrollTo(0,0);
     persist("Welcome to "+hubs[value].city+". Visit Bookings for your first call sheet.");
     return;
   }
@@ -644,6 +661,7 @@ function handle(action,value){
     frame="full";
     renderer?.resetRotation();
     render();
+    if(page==="Studio")window.scrollTo(0,0);
     return;
   }
   if(action==="rotate"){
@@ -653,10 +671,16 @@ function handle(action,value){
     return;
   }
   if(action==="tab"){
+    const tabChanged=tab!==value;
+    const previousFrame=frame;
     tab=value;
     if(value==="Face"||value==="Makeup")frame="beauty";
     if(value==="Body"||value==="Wardrobe")frame="full";
-    render();
+    if(tabChanged)studioPanel();
+    if(frame!==previousFrame){
+      renderFraming();
+      draw();
+    }
     return;
   }
   if(action==="randomize"){
@@ -682,10 +706,17 @@ function handle(action,value){
   }
   if(action==="swatch"){
     const [key,index]=value.split(":");
+    const customKey={lip:"customLip",shadow:"customShadow",blush:"customBlush"}[key];
+    if(state.avatar[key]===Number(index)&&!(customKey&&state.avatar[customKey]))return;
     state.avatar[key]=Number(index);
-    if(key==="lip")state.avatar.customLip="";
-    if(key==="shadow")state.avatar.customShadow="";
-    if(key==="blush")state.avatar.customBlush="";
+    if(customKey)state.avatar[customKey]="";
+    persist();
+    for(const button of panel.querySelectorAll('[data-action="swatch"][data-value^="'+key+':"]')){
+      button.setAttribute("aria-pressed",String(button.dataset.value===value));
+    }
+    if(customKey)panel.querySelector('[data-custom="'+customKey+'"]').value=colors[key][Number(index)][1];
+    draw();
+    return;
   }
   if(action==="garment"){
     const garment=garments.find(item=>item.id===value);
@@ -796,16 +827,19 @@ document.addEventListener("keydown",e=>{
 });
 let drag;
 canvas.addEventListener("pointerdown",e=>{
-  drag=e.clientX;
+  if(drag||e.button!==0)return;
+  drag={id:e.pointerId,x:e.clientX};
   canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener("pointermove",e=>{
-  if(drag===undefined)return;
-  renderer?.rotate((e.clientX-drag)*.47);
-  drag=e.clientX;
+  if(drag?.id!==e.pointerId||drag.x===e.clientX)return;
+  renderer?.rotate((e.clientX-drag.x)*.47);
+  drag.x=e.clientX;
   draw();
 });
-canvas.addEventListener("lostpointercapture",()=>{drag=undefined;});
+canvas.addEventListener("lostpointercapture",e=>{
+  if(drag?.id===e.pointerId)drag=undefined;
+});
 render();
 
 if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {

@@ -141,9 +141,6 @@ function paintBlockCell(ctx, ox, oy, cell, id, base, shade) {
         if (Math.abs(n) > 3) dot(gx, gy, n, n, n);
       }
     }
-    if (id === 2 || id === 4 || id === 16) {
-      for (let i = 2; i < 12; i++) dot(i, (i >> 1) + 4, -20, -20, -20);
-    }
   }
 }
 
@@ -215,9 +212,9 @@ export function createView(scene) {
   highlightMat.disableLighting = true;
 
   const gunMat = new StandardMaterial("zcc-gun", scene);
-  gunMat.diffuseColor = new Color3(0.045, 0.042, 0.038);
-  gunMat.specularColor = new Color3(0.05, 0.045, 0.035);
-  gunMat.emissiveColor = new Color3(0.32, 0.28, 0.22);
+  gunMat.diffuseColor = new Color3(0.04, 0.045, 0.05);
+  gunMat.specularColor = new Color3(0.08, 0.09, 0.1);
+  gunMat.emissiveColor = new Color3(0.28, 0.31, 0.36);
 
   const glow = new GlowLayer("zcc-glow-layer", scene, { mainTextureFixedSize: 256, blurKernelSize: 16 });
   glow.intensity = 0.1;
@@ -496,9 +493,24 @@ export function makeCreep(scene, material, def, glow) {
   }
   const armL = part("armL", def.radius * 0.32, tall * 0.4, def.radius * 0.3, -wide * 0.58, 0.02, 0.08);
   const armR = part("armR", def.radius * 0.32, tall * 0.4, def.radius * 0.3, wide * 0.58, 0.02, 0.08);
-  armL.rotation.x = 1.15;
-  armR.rotation.x = 1.15;
-  root.metadata = { armL, armR, legL, legR, baseArmX: 1.15 };
+  const hang = (mesh, height) => {
+    const data = mesh.getVerticesData("position");
+    const next = new Float32Array(data.length);
+    for (let i = 0; i < data.length; i += 3) {
+      next[i] = data[i];
+      next[i + 1] = data[i + 1] - height / 2;
+      next[i + 2] = data[i + 2];
+    }
+    mesh.setVerticesData("position", next);
+    mesh.position.y += height / 2;
+  };
+  hang(armL, tall * 0.4);
+  hang(armR, tall * 0.4);
+  if (legL) hang(legL, tall * 0.34);
+  if (legR) hang(legR, tall * 0.34);
+  armL.rotation.x = 0.45;
+  armR.rotation.x = 0.45;
+  root.metadata = { armL, armR, legL, legR, baseArmX: 0.45 };
   if (def.id === "jogger") {
     part("band", def.radius * 1.35, 0.045, 0.07, 0, eyeY + def.radius * 0.42, 0.02, eye);
     part("cupL", 0.06, 0.09, 0.06, -def.radius * 0.62, eyeY, 0.04, eye);
@@ -615,7 +627,7 @@ const GUN_KITS = {
     at: [0.2, -0.16, 0.34],
     parts: [
       ["receiver", 0.055, 0.06, 0.4, 0, 0, 0.02],
-      ["barrel", 0.03, 0.03, 0.95, -0.16, 0.03, 0.42, false, 0.55],
+      ["barrel", 0.03, 0.03, 0.95, 0, 0.03, 0.42],
       ["stock", 0.05, 0.08, 0.3, 0.04, 0, -0.28],
       ["scope", 0.04, 0.045, 0.16, 0, 0.07, 0.02],
       ["grip", 0.045, 0.11, 0.05, 0, -0.08, -0.04],

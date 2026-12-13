@@ -321,7 +321,7 @@ window.BSWorld = (() => {
         { a: [56, -236, 28],  b: [0, -238, 0],     r: 16 }
     ];
 
-    function buildVoxelWorld(scene, AQUARIUM_POS) {
+    function buildVoxelWorld(scene, AQUARIUM_POS, { lowDetail = false } = {}) {
         const total = NX * NY * NZ;
         const voxels = new Uint8Array(total);
         const voxelHP = new Uint8Array(total);
@@ -1080,7 +1080,7 @@ window.BSWorld = (() => {
         // Glowing Subnautica Jellyshrooms inside the Jellyshroom Caverns
         const capMat = new THREE.MeshBasicMaterial({ color: 0xe879f9 });
         const stalkMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.7 });
-        for (let i = 0; i < 28; i++) {
+        for (let i = 0; i < (lowDetail ? 14 : 28); i++) {
             const spot = findOpenSpot(-114, -56, 18, 126, 3.5);
             const shroom = new THREE.Group();
             shroom.position.copy(spot);
@@ -1096,7 +1096,7 @@ window.BSWorld = (() => {
         // Kelp forest ribbons in the sunlit shallows
         const kelpMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.85, metalness: 0.05 });
         const kelpTipMat = new THREE.MeshBasicMaterial({ color: 0x4ade80 });
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < (lowDetail ? 16 : 40); i++) {
             const spot = findOpenSpot(-16, -4, 42, 120, 2.2);
             const kelp = new THREE.Group();
             kelp.position.copy(spot);
@@ -1140,6 +1140,7 @@ window.BSWorld = (() => {
             );
             orb.position.copy(spot);
             scene.add(orb);
+            if (lowDetail) continue;
             const light = new THREE.PointLight(deep ? 0xff6b2d : 0xa3e635, 1.4, 28);
             light.position.copy(spot);
             scene.add(light);

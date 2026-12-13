@@ -216,7 +216,7 @@
         amount = Math.max(1, Math.round(amount));
         if (!isPlayer) {
             target.hp -= amount;
-            events.push({ t: 'hit', x: target.x, dmg: amount, foe: true });
+            events.push({ t: 'hit', x: target.x, dmg: amount, foe: true, id: target.id, name: target.name });
         } else {
             // SPD dodge: fast couriers slip blows. Shared core, both modes.
             var dodgeCh = Math.max(0, (s.spd - 2) * 0.10);
@@ -359,8 +359,9 @@
         if (s.potions <= 0) { events.push({ t: 'nopotion' }); return; }
         s.potions -= 1;
         s.potionsUsed += 1;
+        var before = s.hp;
         s.hp = Math.min(s.maxHp, s.hp + Math.ceil(s.maxHp / 2));
-        events.push({ t: 'potion', hp: s.hp });
+        events.push({ t: 'potion', hp: s.hp, healed: s.hp - before });
     }
 
     function enemyAct(s, e, events) {
@@ -679,7 +680,12 @@
         };
         try { G.ctx = G.canvas.getContext('2d'); } catch (e) { G.ctx = null; }
         try {
+            el('gg1dWrap').classList.add('is-playing');
             el('gg1dMenu').style.display = 'none';
+            el('gg1dFeedback').hidden = false;
+            el('gg1dFeedback').removeAttribute('data-tone');
+            setText('gg1dFeedback', 'Ready · Choose an action');
+            dismissEvent();
             el('gg1dHud').hidden = false;
             el('gg1dTouch').hidden = false;
             var cl = el('gg1dCryptLine');
@@ -697,37 +703,80 @@
     }
 
     function sizeCanvas() {
-        try {
-            if (!G || !G.canvas) return;
-            var q = G.preset;
-            var cssW = G.canvas.clientWidth || 960;
-            var cssH = Math.round(cssW * 540 / 960);
-            var dpr = Math.min(window.devicePixelRatio || 1, q.pixelRatioMax);
-            G.canvas.width = Math.round(cssW * dpr);
-            G.canvas.height = Math.round(cssH * dpr);
-            G.dpr = dpr;
-            G.viewW = 960; G.viewH = 540;
-        } catch (e) { /* ignore */ }
+        if (!G || !G.canvas) return;
+        var canvas = G.canvas;
+        var width = canvas.clientWidth;
+        var height = canvas.clientHeight;
+        if (!width || !height) return;
+        var dpr = Math.min(window.devicePixelRatio || 1, G.preset.pixelRatioMax);
+        var pixelsWide = Math.max(1, Math.round(width * dpr));
+        var pixelsHigh = Math.max(1, Math.round(height * dpr));
+        if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
+        if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
+        G.viewW = width;
+        G.viewH = height;
+        render();
     }
 
-    // Fullscreen contract: shell helper first, native request with
-    // webkit fallback otherwise. Never throws; safe when absent.
+    function fullscreenElement() {
+        return document.fullscreenElement || document.webkitFullscreenElement;
+    }
+
+    function syncFullscreen() {
+        var wrap = el('gg1dWrap');
+        var active = !!fullscreenElement() || wrap.classList.contains('fills-window');
+        wrap.classList.toggle('is-fullscreen', active);
+        el('gg1dFsBtn').setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+        requestAnimationFrame(sizeCanvas);
+    }
+
     function toggleFullscreen() {
-        try {
-            if (typeof window.__fourweirdToggleFullscreen === 'function') { window.__fourweirdToggleFullscreen(); return; }
-            var st = document.getElementById('gg1dStage') || document.documentElement;
-            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-                var p = st.requestFullscreen ? st.requestFullscreen() : (st.webkitRequestFullscreen ? st.webkitRequestFullscreen() : null);
-                if (p && p.catch) p.catch(function () { /* denied */ });
-            } else if (document.exitFullscreen) document.exitFullscreen();
-            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
-        } catch (e) { /* ignore */ }
+        var wrap = el('gg1dWrap');
+        var request = wrap.requestFullscreen || wrap.webkitRequestFullscreen;
+        var exit = document.exitFullscreen || document.webkitExitFullscreen;
+        function fallback() {
+            if (typeof window.__fourweirdToggleFullscreen === 'function') {
+                window.__fourweirdToggleFullscreen();
+            } else {
+                wrap.classList.add('fills-window');
+                syncFullscreen();
+            }
+        }
+        if (wrap.classList.contains('fills-window')) {
+            wrap.classList.remove('fills-window');
+            syncFullscreen();
+        } else if (fullscreenElement() && exit) {
+            exit.call(document);
+        } else if (request) {
+            try {
+                var result = request.call(wrap);
+                if (result && result.catch) result.catch(fallback);
+            } catch (e) { fallback(); }
+        } else {
+            fallback();
+        }
+    }
+
+    var eventTimer;
+    function dismissEvent() {
+        clearTimeout(eventTimer);
+        el('gg1dEvent').hidden = true;
+    }
+
+    function announce(title, detail) {
+        if (!G || G.run.over) return;
+        dismissEvent();
+        var notice = el('gg1dEvent');
+        notice.textContent = detail ? title + ' · ' + detail : title;
+        notice.hidden = false;
+        eventTimer = setTimeout(dismissEvent, 3200);
     }
 
     // ---- Banner (briefings, boss intros, death, victory) ----
     function showBanner(title, text, actions) {
         try {
             if (!G) return;
+            clearTimeout(G.bannerTimer);
             G.banner = true;
             setText('gg1dBannerTitle', title);
             setText('gg1dBannerText', text);
@@ -755,7 +804,7 @@
             }
             b.className = 'on';
             if (G.run.mode === 'realtime' && !actions) {
-                setTimeout(function () { try { if (G && G.banner) hideBanner(); } catch (e) { /* ignore */ } }, 4200);
+                G.bannerTimer = setTimeout(hideBanner, 4200);
             }
         } catch (e) { /* ignore */ }
     }
@@ -763,6 +812,7 @@
     function hideBanner() {
         try {
             if (!G) return;
+            clearTimeout(G.bannerTimer);
             G.banner = false;
             var b = el('gg1dBanner');
             if (b) { b.className = ''; b.style.pointerEvents = 'none'; }
@@ -773,8 +823,9 @@
     function doAction(kind) {
         try {
             if (!G || !G.run || G.run.over) return;
-            if (G.banner) { hideBanner(); if (G.run.mode === 'turn') return; }
+            if (G.banner) { hideBanner(); if (G.run.mode === 'turn' || kind === 'dismiss') return; }
             if (G.paused) return;
+            dismissEvent();
             var a = { wait: true };
             if (kind === 'step') a = { move: 1 };
             else if (kind === 'attack') a = { attack: true };
@@ -783,12 +834,46 @@
             else if (kind === 'wait') a = { wait: true };
             if (G.run.mode === 'turn') {
                 var ev = tick(G.run, a);
+                showActionResult(kind, ev);
                 onEvents(ev);
                 render();
             } else {
                 G.intent = a; // consumed by the clock
+                G.intentKind = kind;
             }
         } catch (e) { /* never break on input */ }
+    }
+
+    function showActionResult(kind, events) {
+        var s = G.run;
+        var hit = events.find(function (e) { return e.t === 'hit' && e.foe; });
+        var potion = events.find(function (e) { return e.t === 'potion'; });
+        var ritual = events.find(function (e) { return e.t === 'ability'; });
+        var text, tone = '';
+        if (kind === 'step') {
+            var moved = events.some(function (e) { return e.t === 'step'; });
+            var blocked = events.some(function (e) { return e.t === 'blocked'; });
+            text = 'STEP · ' + (moved ? 'Advanced east to x' + s.x : blocked ? 'Blocked by an enemy' : 'Gate blocks the way');
+            tone = moved ? 'success' : 'danger';
+        } else if (kind === 'attack') {
+            text = 'ATK · ' + (hit ? hit.name + ' took ' + hit.dmg + ' damage' : 'Miss · No target in range');
+            tone = hit ? 'success' : 'danger';
+        } else if (kind === 'potion') {
+            text = 'POT · ' + (potion ? (potion.healed ? '+' + potion.healed + ' HP' : 'Already at full HP') : 'No potions left');
+            tone = potion ? 'success' : 'danger';
+        } else if (kind === 'ability') {
+            text = 'RITUAL · ' + (ritual ? ritual.name : 'On cooldown');
+        } else {
+            text = 'WAIT · Held position';
+        }
+        var damageTaken = events.reduce(function (total, e) {
+            return total + (e.t === 'hit' && !e.foe ? e.dmg : 0);
+        }, 0);
+        if (damageTaken) text += ' · −' + damageTaken + ' HP from enemies';
+        var feedback = el('gg1dFeedback');
+        feedback.dataset.tone = tone;
+        feedback.textContent = (s.mode === 'turn' ? 'Turn ' : 'Tick ') + s.ticks + ' · ' + text;
+        G.struck = hit ? { id: hit.id, x: hit.x, damage: hit.dmg, until: performance.now() + 850 } : null;
     }
 
     function onEvents(events) {
@@ -797,17 +882,17 @@
                 var e = events[i];
                 if (e.t === 'hit') {
                     if (e.dodged) { addFloater(e.x, 'DODGE!', '#a5b4fc'); continue; }
-                    addFloater(e.x, (e.dmg > 0 ? '-' : '') + e.dmg, e.foe ? '#fbbf24' : '#ef4444');
+                    if (!e.foe || !G.struck || G.struck.id !== e.id) addFloater(e.x, e.dmg ? '−' + e.dmg + ' HP' : 'BLOCK', e.foe ? '#fbbf24' : '#fda4af');
                     burst(e.x, e.foe ? '#fbbf24' : '#ef4444', 6);
                     sfx(e.foe ? 'hit' : 'hurt');
                 } else if (e.t === 'swing') { if (e.crit) addFloater(e.x, 'CRIT!', '#f472b6'); sfx('swing'); }
                 else if (e.t === 'kill') { addFloater(e.x, '+' + e.gold + 'g', '#fbbf24'); sfx('kill'); }
                 else if (e.t === 'level') { addFloater(G.run.x, 'LEVEL ' + e.level + '!', '#22c55e'); sfx('level'); }
-                else if (e.t === 'miss') addFloater(G.run.x, 'no target', '#94a3b8');
+                else if (e.t === 'miss') addFloater(G.run.x, 'MISS', '#fda4af');
                 else if (e.t === 'blocked') addFloater(G.run.x + 1, 'blocked!', '#94a3b8');
                 else if (e.t === 'wall') addFloater(G.run.x, 'the Array holds', '#a855f7');
                 else if (e.t === 'step') sfx('step');
-                else if (e.t === 'potion') { addFloater(G.run.x, '+' + 'HP', '#22c55e'); sfx('potion'); }
+                else if (e.t === 'potion') { if (e.healed) addFloater(G.run.x, '+' + e.healed + ' HP', '#86efac'); sfx('potion'); }
                 else if (e.t === 'ability') addFloater(G.run.x, e.name + '!', '#a855f7');
                 else if (e.t === 'giggles_guard') addFloater(e.x, '▰ GG · GUARD', '#f3d487');
                 else if (e.t === 'giggles_hint') addFloater(e.x, '▰ GG · ' + e.text, '#f3d487');
@@ -920,6 +1005,9 @@
         try {
             hideBanner();
             G = null;
+            el('gg1dWrap').classList.remove('is-playing');
+            el('gg1dFeedback').hidden = true;
+            dismissEvent();
             el('gg1dMenu').style.display = '';
             el('gg1dHud').hidden = true;
             el('gg1dTouch').hidden = true;
@@ -970,7 +1058,6 @@
     }
 
     // ---------------- Render ----------------
-    var VIEW_TILES = 40;
 
     function drawFallbackAtmosphere(ctx, width, height, horizon, color) {
         ctx.save();
@@ -996,39 +1083,43 @@
         try {
             if (!G || !G.ctx) { renderMenuBackdrop(); return; }
             var ctx = G.ctx, s = G.run;
-            var W = 960, H = 540;
-            ctx.setTransform(G.dpr || 1, 0, 0, G.dpr || 1, 0, 0);
+            var W = G.viewW, H = G.viewH;
+            if (!W || !H) return;
+            ctx.setTransform(G.canvas.width / W, 0, 0, G.canvas.height / H, 0, 0);
             var sec = SECTORS[Math.min(s.sector, 4)];
-            // Camera: keep the player left-of-center, looking east.
-            var cam = clamp(s.x - 12, 0, Math.max(0, xCap(s) - VIEW_TILES));
-            var scale = W / VIEW_TILES;
-            function sx(x) { return (x - cam) * scale; }
-            var trackY = H * 0.66;
+            // Keep the next few tiles and the full attack range readable in portrait.
+            var spacing = clamp(W / 11, 26, 34);
+            var tiles = W / spacing;
+            var cam = clamp(s.x - Math.min(12, tiles * 0.35), -1, Math.max(-1, xCap(s) - tiles + 1));
+            function sx(x) { return (x - cam) * spacing; }
+            var trackY = clamp(H * 0.58, 88, H - 60);
+            var target = nearestFoe(s, s.range);
+            var struck = G.struck && G.struck.until > performance.now() ? G.struck : null;
             // The shared art layer is optional in embedded/offline/mobile builds.
             // Never let a missing script abort the whole frame after the menu closes.
             var worldArt = window.GraveGainWorldArt;
             if (worldArt && typeof worldArt.atmosphere === 'function') {
-                try { worldArt.atmosphere(ctx, W, H, trackY, sec.theme, cam * scale); }
+                try { worldArt.atmosphere(ctx, W, H, trackY, sec.theme, cam * spacing); }
                 catch (artError) { drawFallbackAtmosphere(ctx, W, H, trackY, sec.theme); }
             } else drawFallbackAtmosphere(ctx, W, H, trackY, sec.theme);
-            // Ley-line + range bands.
-            ctx.fillStyle = 'rgba(168,85,247,0.10)';
-            ctx.fillRect(sx(s.x - s.range), trackY - 46, s.range * 2 * scale, 92);
-            ctx.strokeStyle = 'rgba(168,85,247,0.6)';
-            ctx.lineWidth = 3;
-            ctx.beginPath(); ctx.moveTo(0, trackY); ctx.lineTo(W, trackY); ctx.stroke();
-            ctx.fillStyle = 'rgba(148,163,184,0.5)';
-            for (var txi = Math.floor(cam); txi < cam + VIEW_TILES; txi++) {
-                if (txi % 5 === 0) ctx.fillRect(sx(txi), trackY - 6, 2, 12);
+            // Mark every tile, with a brighter band inside weapon range.
+            ctx.fillStyle = '#201536';
+            ctx.fillRect(0, trackY - 24, W, 46);
+            ctx.fillStyle = '#503482';
+            ctx.fillRect(sx(s.x - s.range) - spacing / 2, trackY - 24, (s.range * 2 + 1) * spacing, 46);
+            ctx.fillStyle = '#c4b5fd';
+            ctx.fillRect(0, trackY, W, 2);
+            for (var tile = Math.max(0, Math.ceil(cam)); tile <= cam + tiles; tile++) {
+                ctx.fillRect(sx(tile) - 1, trackY - 3, 2, tile % 5 === 0 ? 16 : 9);
             }
             // Sector progress notch.
             var prog = s.endless
                 ? clamp((s.x - (s.chunkBase || 0)) / SECTOR_LEN, 0, 1)
                 : clamp(s.x / (WORLD_LEN - 1), 0, 1);
             ctx.fillStyle = '#1e1b2e';
-            ctx.fillRect(40, 18, W - 80, 8);
+            ctx.fillRect(12, 60, W - 24, 4);
             ctx.fillStyle = '#a855f7';
-            ctx.fillRect(40, 18, (W - 80) * prog, 8);
+            ctx.fillRect(12, 60, (W - 24) * prog, 4);
             // Boss gate wall.
             if (!s.gateOpen && s.boss) {
                 ctx.font = '28px sans-serif';
@@ -1042,35 +1133,33 @@
                 if (e.hp <= 0) continue;
                 var ex = sx(e.x);
                 if (ex < -40 || ex > W + 40) continue;
-                var size = e.isBoss ? 40 : 28;
+                var size = e.isBoss ? 34 : 26;
                 ctx.font = size + 'px sans-serif';
-                // Aggro ring.
-                var d = Math.abs(e.x - s.x);
-                if (d <= e.aggro) {
-                    ctx.strokeStyle = e.isBoss ? 'rgba(239,68,68,0.8)' : 'rgba(239,68,68,0.35)';
-                    ctx.lineWidth = e.isBoss ? 3 : 1.5;
-                    ctx.beginPath(); ctx.arc(ex, trackY - 20, size * 0.75, 0, Math.PI * 2); ctx.stroke();
-                }
+                var wasHit = struck && e.id === struck.id;
+                ctx.fillStyle = wasHit ? '#853348' : e === target ? '#61432b' : '#352337';
+                ctx.beginPath(); ctx.arc(ex, trackY - 18, size / 2 + 2, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = wasHit ? '#fda4af' : e === target ? '#fde68a' : '#a86e86';
+                ctx.lineWidth = wasHit || e === target ? 2.5 : 1;
+                ctx.stroke();
                 ctx.fillText(e.emoji, ex, trackY - 8);
                 // HP bar.
-                var bw = e.isBoss ? 64 : 34;
+                var bw = spacing - 6;
                 ctx.fillStyle = '#111';
-                ctx.fillRect(ex - bw / 2, trackY - 58, bw, 6);
+                ctx.fillRect(ex - bw / 2, trackY - 42, bw, 6);
                 ctx.fillStyle = e.isBoss ? '#ef4444' : '#f97316';
-                ctx.fillRect(ex - bw / 2, trackY - 58, bw * clamp(e.hp / e.maxHp, 0, 1), 6);
+                ctx.fillRect(ex - bw / 2, trackY - 42, bw * clamp(e.hp / e.maxHp, 0, 1), 6);
             }
             // Player.
             var px = sx(s.x);
-            ctx.font = '36px sans-serif';
+            ctx.fillStyle = '#144d43';
+            ctx.beginPath(); ctx.arc(px, trackY - 18, 16, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#6ee7b7'; ctx.lineWidth = 2.5; ctx.stroke();
+            ctx.font = '28px sans-serif';
             var cls = CLASSES[s.cls] || CLASSES.rifleman;
             ctx.fillText(cls.emoji, px, trackY - 8);
-            ctx.font = 'bold 17px monospace';
-            ctx.fillStyle = '#f3d487';
-            ctx.fillText('▰ GG', px + 34, trackY - 35);
-            ctx.fillStyle = '#22c55e';
-            ctx.beginPath();
-            ctx.moveTo(px + 26, trackY - 30); ctx.lineTo(px + 38, trackY - 22); ctx.lineTo(px + 26, trackY - 14);
-            ctx.closePath(); ctx.fill();
+            ctx.font = 'bold 12px system-ui, sans-serif';
+            ctx.fillStyle = '#a7f3d0';
+            ctx.fillText('YOU', px, trackY + 19);
             if (s.shieldT > 0) {
                 ctx.strokeStyle = 'rgba(34,197,94,0.9)';
                 ctx.lineWidth = 3;
@@ -1087,11 +1176,29 @@
             }
             ctx.globalAlpha = 1;
             // Floaters.
-            ctx.font = 'bold 15px Outfit, sans-serif';
+            ctx.font = 'bold 14px Outfit, sans-serif';
+            ctx.lineWidth = 4;
+            ctx.strokeStyle = '#100b1b';
             for (var fi = G.floaters.length - 1; fi >= 0; fi--) {
                 var f = G.floaters[fi];
                 ctx.fillStyle = f.color;
-                ctx.fillText(f.text, sx(f.x), trackY - 80 - (1 - f.ttl) * 40);
+                var half = Math.min(W / 2, ctx.measureText(f.text).width / 2 + 5);
+                var fx = clamp(sx(f.x), half, W - half);
+                var fy = trackY - 48 - (1 - f.ttl) * 25;
+                ctx.strokeText(f.text, fx, fy, W - 10);
+                ctx.fillText(f.text, fx, fy, W - 10);
+            }
+            if (struck) {
+                var struckFoe = s.enemies.find(function (e) { return e.id === struck.id && e.hp > 0; });
+                var hitX = clamp(sx(struckFoe ? struckFoe.x : struck.x), 24, W - 24);
+                if (struckFoe) {
+                    ctx.strokeStyle = '#fda4af'; ctx.lineWidth = 2;
+                    ctx.strokeRect(hitX - 14, trackY - 36, 28, 34);
+                }
+                ctx.fillStyle = '#fecdd3';
+                ctx.strokeStyle = '#100b1b'; ctx.lineWidth = 4;
+                ctx.strokeText('−' + struck.damage, hitX, trackY - 49);
+                ctx.fillText('−' + struck.damage, hitX, trackY - 49);
             }
             updateHud();
         } catch (e) { /* render must never throw */ }
@@ -1179,8 +1286,11 @@
                     G.acc -= STEP_MS;
                     guard += 1;
                     var a = G.intent || { wait: true };
+                    var kind = G.intentKind;
                     G.intent = null;
+                    G.intentKind = null;
                     var ev = tick(s, a);
+                    if (kind) showActionResult(kind, ev);
                     onEvents(ev);
                 }
                 if (guard >= 4) G.acc = 0;
@@ -1306,9 +1416,11 @@
                     var btns = tb.querySelectorAll ? tb.querySelectorAll('[data-hold]') : [];
                     for (var i = 0; i < btns.length; i++) (function (btn) {
                         var kind = btn.getAttribute('data-hold');
-                        var t = 0, iv = 0, fired = false;
+                        var pointer = null, t = 0, iv = 0, fired = false;
                         btn.addEventListener('pointerdown', function (ev) {
                             try {
+                                if (pointer !== null || ev.button !== 0) return;
+                                pointer = ev.pointerId;
                                 ev.preventDefault();
                                 try { btn.setPointerCapture(ev.pointerId); } catch (e2) { /* ignore */ }
                                 t = performance.now(); fired = false;
@@ -1326,17 +1438,21 @@
                         });
                         function end(ev2) {
                             try {
+                                if (ev2.pointerId !== pointer) return;
+                                pointer = null;
                                 var wasHold = fired;
                                 if (iv) { clearInterval(iv); iv = 0; }
                                 t = 0; fired = false;
                                 btn.classList.remove('charging');
-                                if (!wasHold) { vibrate(8); doAction(btn.getAttribute('data-act')); }
+                                if (!wasHold && ev2.type === 'pointerup') { vibrate(8); doAction(kind); }
                             } catch (e) { /* ignore */ }
                         }
                         ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (tt) {
                             try { btn.addEventListener(tt, end); } catch (e) { /* ignore */ }
                         });
-                        btn.addEventListener('click', function (ev) { try { ev.preventDefault(); } catch (e) { /* ignore */ } });
+                        btn.addEventListener('click', function (ev) {
+                            if (ev.detail === 0) doAction(kind); // Keyboard and assistive activation.
+                        });
                     })(btns[i]);
                 }
             } catch (e) { /* ignore */ }
@@ -1425,6 +1541,7 @@
                             addFloater(G.run.x, 'x' + G.speed, '#a5b4fc');
                         }
                     }
+                    else if (k === 'Escape' && el('gg1dWrap').classList.contains('fills-window')) toggleFullscreen();
                     else if (k === 'p' || k === 'P' || k === 'Escape') {
                         if (G.run.mode === 'realtime') {
                             G.paused = !G.paused;
@@ -1446,7 +1563,14 @@
                 } catch (e) { /* ignore */ }
             });
             if (cv) cv.addEventListener('fw-dblclick-disabled', function () { try { toggleFullscreen(); } catch (e) { /* ignore */ } });
-            document.addEventListener('fullscreenchange', function () { try { sizeCanvas(); } catch (e) { /* ignore */ } });
+            el('gg1dFsBtn').addEventListener('click', toggleFullscreen);
+            el('gg1dEvent').addEventListener('click', dismissEvent);
+            el('gg1dBannerCard').addEventListener('click', function () {
+                if (G && !G.run.over) hideBanner();
+            });
+            document.addEventListener('fullscreenchange', syncFullscreen);
+            document.addEventListener('webkitfullscreenchange', syncFullscreen);
+            if (typeof ResizeObserver === 'function' && cv) new ResizeObserver(sizeCanvas).observe(cv);
             document.addEventListener('visibilitychange', function () {
                 try { if (document.hidden && G && G.run && G.run.mode === 'realtime') G.paused = true; } catch (e) { /* ignore */ }
             });
@@ -1485,6 +1609,7 @@
         window.GraveGain1D = {
             VERSION: VERSION,
             newRun: newRun,
+            announce: announce,
             tick: tick,
             score: score,
             CLASSES: CLASSES,

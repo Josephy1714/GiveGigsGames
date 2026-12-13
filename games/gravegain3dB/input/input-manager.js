@@ -136,6 +136,18 @@ class InputManager {
         };
         const edge = (index) => pressed(index) && !this.gamepadButtons[index];
         const buttons = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((index) => pressed(index));
+        const game = window.GraveGainGame;
+        if (game?.cacheDialog.open || document.getElementById('deploymentLoading').open) {
+            if (game?.cacheDialog.open) {
+                if (edge(12) || edge(14)) this.moveGamepadFocus(game.cacheDialog, -1);
+                if (edge(13) || edge(15)) this.moveGamepadFocus(game.cacheDialog, 1);
+                if (edge(0)) this.activateGamepadFocus(game.cacheDialog);
+                if (edge(1)) document.getElementById('starterCacheLeave').click();
+            }
+            this.gamepadButtons = buttons;
+            this.gamepadLastTime = time;
+            return true;
+        }
         const leftX = axis(0), leftY = axis(1);
         if (!this.touchJoystickActive) {
             this.joystick.x = leftX;
@@ -153,7 +165,6 @@ class InputManager {
 
         const dt = this.gamepadLastTime ? Math.min(0.05, Math.max(0, (time - this.gamepadLastTime) / 1000)) : 0;
         this.gamepadLastTime = time;
-        const game = window.GraveGainGame;
         const pauseScreen = document.getElementById('pauseScreen');
         const pauseVisible = !!(pauseScreen && !pauseScreen.classList.contains('hidden'));
         if (edge(9) && game && game.player && !game.player.isDead && (!game.isPaused || pauseVisible)) {
@@ -249,6 +260,14 @@ class InputManager {
 
     setupDesktopControls() {
         window.addEventListener('keydown', (e) => {
+            if (window.GraveGainGame?.cacheDialog.open) {
+                if (!e.repeat && /^Digit[567]$/.test(e.code)) {
+                    e.preventDefault();
+                    window.GraveGainGame.handleGameplayKey(e.code);
+                }
+                return;
+            }
+            if (document.getElementById('deploymentLoading').open) return;
             const target = e.target;
             if (target?.isContentEditable || target?.matches?.('input, textarea, select')) {
                 this.keyboardKeys[e.code] = false;
@@ -288,7 +307,7 @@ class InputManager {
         }, { passive: false });
 
         container.addEventListener('mousedown', (e) => {
-            if (e.target?.closest?.('button, input, select, textarea, [role="button"]')) return;
+            if (e.target?.closest?.('button, input, select, textarea, summary, dialog, [role="button"]')) return;
             if (e.button === 1) {
                 e.preventDefault();
                 if (window.GraveGainGame) window.GraveGainGame.handleGameplayKey('KeyN');
@@ -316,6 +335,7 @@ class InputManager {
             }
         });
         container.addEventListener('click', (e) => {
+            if (e.target?.closest?.('.mobile-extra-actions')) return;
             if (e.isTrusted === false) return;
             if (window.GraveGainBotInput && window.GraveGainBotInput.isBotControl()) return;
             if (document.pointerLockElement !== container) requestPointerLockSafely(container);
@@ -387,7 +407,7 @@ class InputManager {
         document.addEventListener('mousemove', (e) => {
             const game = window.GraveGainGame;
             const locked = document.pointerLockElement === container;
-            if (game && game.player && (locked || this.mouse.lookDrag)) {
+            if (game && game.player && !game.cacheDialog.open && (locked || this.mouse.lookDrag)) {
                 if (locked) {
                     this.mouse.lastLookX = e.clientX;
                     this.mouse.lastLookY = e.clientY;
@@ -415,6 +435,12 @@ class InputManager {
     }
 
     setupMobileControls() {
+        const extraActions = document.querySelector('.mobile-extra-actions');
+        const portrait = window.matchMedia('(orientation: portrait)');
+        const syncExtraActions = () => { extraActions.open = !portrait.matches; };
+        syncExtraActions();
+        portrait.addEventListener('change', syncExtraActions);
+
         const syncTouchMode = () => {
             const touchMode = document.getElementById('settingsTouchMode')?.value || 'auto';
             if (touchMode === 'always') {
@@ -505,7 +531,7 @@ class InputManager {
         if (lookZone) {
             let lookPointerId = null;
             lookZone.addEventListener('pointerdown', (e) => {
-                if (e.pointerType === 'mouse' || lookPointerId !== null) return;
+                if (e.pointerType === 'mouse' || lookPointerId !== null || window.GraveGainGame?.cacheDialog.open) return;
                 e.preventDefault();
                 lookPointerId = e.pointerId;
                 lookZone.setPointerCapture?.(e.pointerId);
@@ -515,14 +541,15 @@ class InputManager {
             });
 
             lookZone.addEventListener('pointermove', (e) => {
-                if (e.pointerId !== lookPointerId || !this.touchLook.active || !window.GraveGainGame || !window.GraveGainGame.player) return;
+                const game = window.GraveGainGame;
+                if (e.pointerId !== lookPointerId || !this.touchLook.active || !game?.player || game.cacheDialog.open) return;
                 e.preventDefault();
                 const dx = e.clientX - this.touchLook.lastX;
                 const dy = e.clientY - this.touchLook.lastY;
                 this.touchLook.lastX = e.clientX;
                 this.touchLook.lastY = e.clientY;
 
-                const p = window.GraveGainGame.player;
+                const p = game.player;
                 const sens = this.lookSensitivity * 1.5;
                 p.yaw -= dx * sens;
                 const moveY = this.invertY ? -dy : dy;
@@ -918,10 +945,10 @@ class InputManager {
         };
 
         container.addEventListener('pointerdown', (e) => {
-            if (!document.body.classList.contains('touch-enabled')) return;
+            if (!document.body.classList.contains('touch-enabled') || window.GraveGainGame?.cacheDialog.open) return;
             if (e.pointerType !== 'touch' && e.pointerType !== 'pen') return;
             if (this.joystick.active) return;
-            if (e.target && e.target.closest && e.target.closest('.mobile-action-btn, .mobile-mode-panel, .mobile-mini-hud, button')) return;
+            if (e.target?.closest?.('.mobile-extra-actions, .mobile-action-btn, .mobile-mode-panel, .mobile-mini-hud, button')) return;
             const rect = container.getBoundingClientRect();
             const relX = e.clientX - rect.left;
             if (relX > rect.width * 0.45) return; // right side is drag-look territory

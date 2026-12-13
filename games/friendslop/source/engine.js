@@ -43,7 +43,6 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
 
         const stickZone = document.getElementById('friendslop-stick-zone');
         const stickBase = document.getElementById('friendslop-stick-base');
-        const stickKnob = document.getElementById('friendslop-stick-knob');
         const slopBtn = document.getElementById('friendslop-slop-btn');
         const yeetBtn = document.getElementById('friendslop-yeet-btn');
         if (!stickZone || !stickBase || !slopBtn || !yeetBtn) return;
@@ -52,25 +51,27 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
         this.stickCenterX = 0;
         this.stickRadius = 40;
 
-        const setKnob = (dx) => {
-            if (stickKnob) stickKnob.style.transform = `translate(${dx}px, 0px)`;
+        const beginStick = (clientX, clientY) => {
+            const rect = stickBase.getBoundingClientRect();
+            this.stickCenterX = rect.left + rect.width / 2;
+            this.stickCenterY = rect.top + rect.height / 2;
+            this.stickRadius = Math.max(28, rect.width / 2 - 8);
+            this.applyStick(clientX, clientY);
         };
 
         stickZone.addEventListener('touchstart', (e) => {
             e.preventDefault();
             markTouch();
             const t = e.changedTouches[0];
-            const rect = stickBase.getBoundingClientRect();
+            if (this.state !== GAME_STATE.PLAYING || this.stickTouchId !== null) return;
             this.stickTouchId = t.identifier;
-            this.stickCenterX = rect.left + rect.width / 2;
-            this.stickRadius = Math.max(28, rect.width / 2 - 8);
-            this.applyStick(t.clientX);
+            beginStick(t.clientX, t.clientY);
         }, { passive: false });
 
         stickZone.addEventListener('touchmove', (e) => {
             e.preventDefault();
             for (const t of e.changedTouches) {
-                if (t.identifier === this.stickTouchId) this.applyStick(t.clientX);
+                if (t.identifier === this.stickTouchId) this.applyStick(t.clientX, t.clientY);
             }
         }, { passive: false });
 
@@ -78,8 +79,7 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
             for (const t of e.changedTouches) {
                 if (t.identifier === this.stickTouchId) {
                     this.stickTouchId = null;
-                    this.stickX = 0;
-                    setKnob(0);
+                    this.applyStick(this.stickCenterX, this.stickCenterY);
                 }
             }
         };
@@ -87,25 +87,23 @@ Object.defineProperty(FriendSlop.prototype, "setupMobileControls", { configurabl
         stickZone.addEventListener('touchcancel', releaseStick);
 
         // Pointer fallback (mouse / pen drag on the stick)
-        let stickPointerDown = false;
+        this.stickPointerId = null;
         stickZone.addEventListener('pointerdown', (e) => {
-            if (e.pointerType === 'touch') return;
-            stickPointerDown = true;
-            const rect = stickBase.getBoundingClientRect();
-            this.stickCenterX = rect.left + rect.width / 2;
-            this.stickRadius = Math.max(28, rect.width / 2 - 8);
-            this.applyStick(e.clientX);
+            if (e.pointerType === 'touch' || e.button !== 0 || this.state !== GAME_STATE.PLAYING) return;
+            this.stickPointerId = e.pointerId;
+            beginStick(e.clientX, e.clientY);
         });
         window.addEventListener('pointermove', (e) => {
-            if (stickPointerDown && e.pointerType !== 'touch') this.applyStick(e.clientX);
+            if (e.pointerId === this.stickPointerId) this.applyStick(e.clientX, e.clientY);
         });
-        window.addEventListener('pointerup', () => {
-            if (stickPointerDown) {
-                stickPointerDown = false;
-                this.stickX = 0;
-                setKnob(0);
+        const releasePointer = (e) => {
+            if (e.pointerId === this.stickPointerId) {
+                this.stickPointerId = null;
+                this.applyStick(this.stickCenterX, this.stickCenterY);
             }
-        });
+        };
+        window.addEventListener('pointerup', releasePointer);
+        window.addEventListener('pointercancel', releasePointer);
 
         // SLOP = normal throw; YEET = 3-way spread with cooldown
         slopBtn.addEventListener('touchstart', (e) => { e.preventDefault(); markTouch(); this.pressSlop(); }, { passive: false });

@@ -17,6 +17,11 @@ function startGame() {
     clearTimeout(countdownTimeout);
     roundGeneration++;
     roundTime = 0;
+    clearTimeout(whackNoticeTimer);
+    whackNoticeTimer = undefined;
+    whackNotices.length = 0;
+    document.getElementById('whack-notice').textContent = '';
+    showWhackFeedback('whack-score-feedback', '', 0);
     
     // Reset scores
     score = 0;
@@ -30,6 +35,8 @@ function startGame() {
     // Reset active elements
     holes.forEach(h => {
         h.state = 'inactive';
+        h.rim.material.color.setHex(0x22d3ee);
+        h.rim.material.emissive.setHex(0x22d3ee);
         h.group.position.y = 3.1 - 0.7;
         if (h.bubbleEl) {
             h.bubbleEl.remove();

@@ -251,10 +251,13 @@
     // ==================== THREE.JS SETUP ====================
     const canvas = document.getElementById('gameCanvas');
     const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0;
-    const mobileFrameInterval = isTouchDevice ? 1000 / 30 : 0;
-    let lastRenderedAt = 0;
+    document.body.classList.toggle('touch-device', isTouchDevice);
+    let lastSurfaceUpdate = -Infinity;
+    let lastSurfaceNormals = -Infinity;
+    let nextRadarUpdate = 0;
+    let nextLavaSound = 0;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isTouchDevice, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1 : 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 0.8 : 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = false;
 
@@ -316,7 +319,7 @@
     function buildEnvironment() {
         // Subnautica-Inspired Multi-Biome Voxel Ocean & Complex Cave Systems
         if (window.BSWorld && window.BSWorld.buildVoxelWorld) {
-            voxelWorld = window.BSWorld.buildVoxelWorld(scene, AQUARIUM_POS);
+            voxelWorld = window.BSWorld.buildVoxelWorld(scene, AQUARIUM_POS, { lowDetail: isTouchDevice });
         }
 
         // Abyssal Lava Zone Hydrothermal Vents (inside deep volcanic cavern) — scalding hot
@@ -1393,6 +1396,7 @@
         boss.hp = boss.maxHp;
         boss.pos.set(0, 10, -ARENA_RADIUS + 18);
 
+        boss.name = 'Leviathan Mecha-Sub';
         let group;
         let anim = null;
         const rosterIdx = Math.floor(Math.random() * BOSS_ROSTER.length);
@@ -1401,6 +1405,7 @@
             group = built.group;
             anim = built.anim;
             if (built.entry) {
+                boss.name = built.entry.name;
                 const nameEl = document.querySelector('#bossHud .boss-name');
                 if (nameEl) nameEl.textContent = built.entry.name;
             }
@@ -1485,7 +1490,7 @@
         laserBeams.push({ mesh: ring, coreMat: ringMat, haloMat: null, age: 0, maxAge: 0.2, isRing: true });
     }
 
-    function spawnProjectile(pos, dir, speed, color, isPlayer, isMissile = false, damage = 25, isLaser = false) {
+    function spawnProjectile(pos, dir, speed, color, isPlayer, isMissile = false, damage = 25, isLaser = false, source) {
         let mesh;
         if (isMissile) {
             // Homing torpedo: tube body + glowing nose + fin
@@ -1542,6 +1547,7 @@
             isMissile,
             isLaser,
             damage,
+            source,
             life: isMissile ? 5.5 : (isLaser ? 1.4 : 2.5),
             homing: !!isMissile,
             turnRate: isMissile ? 3.2 : 0
@@ -1626,9 +1632,23 @@
         }
     }
 
+    function particleCount(count) {
+        return isTouchDevice ? Math.min(Math.ceil(count / 2), Math.max(0, 64 - particles.length)) : count;
+    }
+
+    function releaseParticle(particle) {
+        scene.remove(particle.mesh);
+        if (particle.batch && --particle.batch.remaining > 0) return;
+        particle.mesh.geometry.dispose();
+        particle.mesh.material.dispose();
+    }
+
     function spawnParticles(pos, color, count = 12, speed = 10) {
+        count = particleCount(count);
+        if (!count) return;
         const geo = new THREE.SphereGeometry(0.24, 6, 6);
         const mat = new THREE.MeshBasicMaterial({ color });
+        const batch = { remaining: count };
         for (let i = 0; i < count; i++) {
             const mesh = new THREE.Mesh(geo, mat);
             mesh.position.copy(pos);
@@ -1638,16 +1658,17 @@
                 (Math.random() - 0.5) * speed,
                 (Math.random() - 0.5) * speed
             );
-            particles.push({ mesh, vel, life: 0.5 + Math.random() * 0.4 });
+            particles.push({ mesh, vel, batch, life: 0.5 + Math.random() * 0.4 });
         }
     }
 
     function spawnVoxelDebris(pos, color, opts = {}) {
-        const count = opts.count || (10 + Math.floor(Math.random() * 6));
+        const requestedCount = opts.count || (10 + Math.floor(Math.random() * 6));
         const blast = opts.blast || 1;
         // Flash burst
         spawnParticles(pos, 0xfff7ed, 10, 16 * blast);
         spawnParticles(pos, color, 8, 12 * blast);
+        const count = particleCount(requestedCount);
         for (let i = 0; i < count; i++) {
             const s = 0.35 + Math.random() * 1.1;
             const geo = new THREE.BoxGeometry(s, s * (0.5 + Math.random()), s * (0.5 + Math.random()));
@@ -1686,7 +1707,8 @@
             });
         }
         // Fine dust motes
-        for (let i = 0; i < 8; i++) {
+        const dustCount = particleCount(8);
+        for (let i = 0; i < dustCount; i++) {
             const dust = new THREE.Mesh(
                 new THREE.SphereGeometry(0.12 + Math.random() * 0.18, 5, 5),
                 new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55 })
@@ -1704,7 +1726,8 @@
     }
 
     function spawnBlockChips(pos, color) {
-        for (let i = 0; i < 4; i++) {
+        const count = particleCount(4);
+        for (let i = 0; i < count; i++) {
             const s = 0.18 + Math.random() * 0.28;
             const mesh = new THREE.Mesh(
                 new THREE.BoxGeometry(s, s, s),
@@ -1728,7 +1751,7 @@
     // Pointer-lock mouse look + WASD thrust/strafe (Subnautica-style).
     // Keyboard-only fallback: A/D turn, Q/E pitch when lock is unavailable.
     const keys = {};
-    const touchState = { x: 0, y: 0, up: false, down: false };
+    const touchState = { x: 0, y: 0, up: false, down: false, laser: false, dash: false };
     let mouseDownLeft = false;
     let mouseDownRight = false;
     let pointerLocked = false;
@@ -1927,6 +1950,7 @@
     window.addEventListener('blur', () => {
         mouseDownLeft = false;
         mouseDownRight = false;
+        resetTouchControls();
         exitGamePointerLock();
     });
 
@@ -2128,6 +2152,7 @@
             state.shieldTimer = 10;
             player.invulnTimer = 0.8;
             sfx.electric();
+            showEvent('damage', `Shield blocked ${opts.source || 'a hit'}`);
             spawnParticles(player.pos, 0x00e5ff, 18, 12);
             return;
         }
@@ -2138,18 +2163,25 @@
             player.invulnTimer = 0.35;
             sfx.electric();
             spawnParticles(player.pos, 0xf97316, 14, 12);
-            spawnFloatingText(player.pos, 'SHIELD MELTED!', '#f97316');
+            showEvent('damage', 'Lava melted the shield');
             return;
         }
         const mult = state.upgrades.scales ? 0.6 : 1.0;
         if ((window.frameElement?.id === "game-frame" && window.parent.GGGTestCheats?.isGodMode(window))) return;
-        player.health -= amount * mult;
+        const previousHealth = player.health;
+        player.health = Math.max(0, previousHealth - amount * mult);
+        const hpLost = Math.round((previousHealth - player.health) * 10) / 10;
+        if (hpLost > 0) showEvent('damage', `${opts.source || 'Enemy hit'} · −${hpLost} HP`);
         state.combo = 1;
         state.comboTimer = 0;
         if (amount * mult >= 15) addSharkScar();
         player.invulnTimer = environmental ? 0.16 : 0.45;
         state.cameraShake = environmental ? Math.max(state.cameraShake, 0.2) : 0.55;
-        if (!environmental || Math.random() < 0.25) sfx.hit();
+        const now = performance.now();
+        if (!environmental || now >= nextLavaSound) {
+            sfx.hit();
+            if (environmental) nextLavaSound = now + 650;
+        }
 
         const vig = document.getElementById('vignette');
         vig.classList.add('damage');
@@ -2162,6 +2194,7 @@
     }
 
     function gainXp(amount) {
+        const previousMax = player.maxHealth;
         updateMutationVisuals();
         player.xp += amount;
         while (player.xp >= player.nextLevelXp) {
@@ -2175,10 +2208,13 @@
             sfx.upgrade();
             spawnParticles(player.pos, 0x00f5a0, 20, 14);
         }
+        if (player.maxHealth !== previousMax) {
+            showEvent('growth', `Level ${player.level} · +${player.maxHealth - previousMax} max HP · HP restored`);
+        }
     }
 
     // ==================== GAME LOOP ====================
-    function update(dt) {
+    function update(dt, present = true) {
         if (!state.running || state.paused) return;
 
         state.difficultyTimer += dt;
@@ -2199,7 +2235,7 @@
                 if (keys['KeyQ'] || keys['ArrowDown']) player.pitch -= 1.8 * dt;
                 if (keys['KeyE'] || keys['ArrowUp']) player.pitch += 1.8 * dt;
                 player.yaw -= touchState.x * 2.2 * dt;
-                player.pitch -= touchState.y * 1.8 * dt;
+                player.pitch += ((Number(touchState.up) - Number(touchState.down)) - touchState.y) * 1.8 * dt;
             }
             // Wider aim cone than shark swim — ball turret sweeps nearly a hemisphere
             player.pitch = Math.max(-1.35, Math.min(1.25, player.pitch));
@@ -2223,27 +2259,25 @@
             if (keys['KeyE']) pitchInput += 1;
             if (touchState.up) pitchInput += 1;
             if (touchState.down) pitchInput -= 1;
-            if (!usingMouseLook && Math.abs(touchState.y) > 0.35) {
-                pitchInput -= touchState.y * 0.55;
-            }
             pitchInput = Math.max(-1.1, Math.min(1.1, pitchInput));
             player.pitch = Math.max(-1.15, Math.min(1.15, player.pitch + pitchInput * 2.1 * dt));
 
             let moveInput = 0;
             if (keys['KeyW'] || keys['ArrowUp']) moveInput += 1;
             if (keys['KeyS'] || keys['ArrowDown']) moveInput -= 0.65;
-            if (!usingMouseLook) moveInput -= touchState.y * 0.85;
-            if (player.isDashing) {
-                moveInput = Math.max(moveInput, 1);
-            } else if (Math.abs(moveInput) < 0.05 && Math.abs(strafeInput) < 0.05) {
-                moveInput = 0.42;
+            if (Math.abs(moveInput) < 0.05 && Math.abs(strafeInput) < 0.05) moveInput = 0.42;
+            if (!usingMouseLook && touchState.y) {
+                const stickThrottle = touchState.y < 0 ? 1 : -0.75;
+                moveInput += (stickThrottle - moveInput) * Math.abs(touchState.y);
             }
+            if (player.isDashing) moveInput = Math.max(moveInput, 1);
 
             const frenzyMult = state.frenzyTimer > 0 ? 1.3 : 1.0;
             const maxSpd = (player.isDashing ? player.baseMaxSpeed * 2.2 : player.baseMaxSpeed) * frenzyMult;
             const targetSpeed = moveInput * maxSpd;
             prevSpeed = player.speed;
-            player.speed += (targetSpeed - player.speed) * Math.min(1, dt * 7.5);
+            const speedBlend = isTouchDevice ? 1 - Math.exp(-dt * 13) : Math.min(1, dt * 7.5);
+            player.speed += (targetSpeed - player.speed) * speedBlend;
 
             const euler = new THREE.Euler(player.pitch, player.yaw, 0, 'YXZ');
             forward = new THREE.Vector3(0, 0, -1).applyEuler(euler);
@@ -2286,7 +2320,7 @@
         }
 
         // Hold-to-fire
-        if (mouseDownLeft || keys['KeyF']) {
+        if (mouseDownLeft || keys['KeyF'] || touchState.laser) {
             fireLasers();
         }
         if (state.mode === 'shark' && (mouseDownRight || keys['KeyR'])) {
@@ -2437,7 +2471,7 @@
                 }
             }
             if (lavaDps > 0) {
-                damagePlayer(lavaDps * dt, { environmental: true });
+                damagePlayer(lavaDps * dt, { environmental: true, source: 'Lava' });
                 if (Math.random() < 0.55) spawnParticles(player.pos, 0xff6b2d, 2, 7);
                 if (Math.random() < 0.08) spawnFloatingText(player.pos, 'LAVA!', '#f97316');
             }
@@ -2465,7 +2499,7 @@
         }
         // Jet fuel: hold Space drains, release refills
         if (state.mode === 'shark' && state.upgrades.thruster) {
-            const holdingJet = player.jetHold && (keys['Space'] || false);
+            const holdingJet = player.jetHold && (keys['Space'] || touchState.dash);
             if (holdingJet && player.jetFuel > 0) {
                 player.isDashing = true;
                 player.dashTimer = 0.15;
@@ -2582,11 +2616,11 @@
             if (camCurrentPos.distanceTo(player.pos) > clippedDist + 0.5) {
                 camCurrentPos.copy(desiredPos);
             } else {
-                camCurrentPos.lerp(desiredPos, Math.min(1, dt * 10));
+                camCurrentPos.lerp(desiredPos, Math.min(1, dt * (isTouchDevice ? 16 : 10)));
             }
 
             const lookTarget = player.pos.clone().add(forward.clone().multiplyScalar(8));
-            camCurrentLook.lerp(lookTarget, Math.min(1, dt * 10));
+            camCurrentLook.lerp(lookTarget, Math.min(1, dt * (isTouchDevice ? 16 : 10)));
 
             camera.position.copy(camCurrentPos);
             if (state.cameraShake > 0) {
@@ -2600,6 +2634,7 @@
         // BS-07 Aquarium Base Regen & Defense Turret
         const inAquarium = state.mode === 'shark' && player.pos.distanceTo(AQUARIUM_POS) < 12;
         const dockBanner = document.getElementById('dockBanner');
+        let dockStatus = '';
         if (inAquarium) {
             // Docking bay: soft regen + jet refill; Bio-Regen Tank turbo-heals
             const healRate = state.upgrades.aquariumRegen ? 28 : 10;
@@ -2607,16 +2642,11 @@
                 player.health = Math.min(player.maxHealth, player.health + healRate * dt);
             }
             player.jetFuel = Math.min(player.jetMax, player.jetFuel + 35 * dt);
-            if (dockBanner) {
-                dockBanner.classList.remove('hidden');
-                dockBanner.textContent = state.upgrades.aquariumRegen
-                    ? 'BS-07 DOCK · REPAIRING · PRESS U FOR LAB UPGRADES'
-                    : 'BS-07 DOCK · REPAIRING · PRESS U TO MUTATE';
-            }
-            if (Math.random() < 0.015) spawnFloatingText(player.pos, 'DOCKED · REPAIRING', '#4ade80');
-        } else if (dockBanner) {
-            dockBanner.classList.add('hidden');
+            const status = player.health < player.maxHealth ? 'Repairing HP' : 'HP full';
+            dockStatus = `BS-07 Dock · ${status} · ${isTouchDevice ? 'Tap Lab' : 'U for Lab'}`;
         }
+        dockBanner.classList.toggle('hidden', !dockStatus);
+        if (dockStatus && dockStatus !== dockBanner.textContent) dockBanner.textContent = dockStatus;
         if (state.upgrades.aquariumTurret && enemies.length > 0) {
             state.turretTimer = (state.turretTimer || 0) - dt;
             if (state.turretTimer <= 0) {
@@ -2666,7 +2696,7 @@
                     f.biteCooldown = 0.7;
                     enemies[targetIdx].hp -= 35;
                     spawnParticles(targetPos, 0x00f5a0, 8, 8);
-                    if (enemies[targetIdx].hp <= 0) destroyEnemy(targetIdx);
+                    if (enemies[targetIdx].hp <= 0) destroyEnemy(targetIdx, 'Guard shark');
                 }
             } else {
                 f.angle += dt * 0.45;
@@ -2717,12 +2747,14 @@
                 state.coins += coinGain;
                 localStorage.setItem('battlesharks_coins', String(state.coins));
                 state.score += scoreGain;
+                const previousHealth = player.health;
                 player.health = Math.min(player.maxHealth, player.health + healAmt);
+                const healed = Math.round((player.health - previousHealth) * 10) / 10;
+                showEvent('food', `Devoured ${p.type.name} · +${p.type.biomass} Biomass · +${scoreGain} score · +${coinGain} coins${healed ? ` · +${healed} HP` : ''}`);
                 player.jawTimer = 0.25;
                 gainXp(p.type.score * 1.4);
                 sfx.chomp();
                 spawnParticles(p.pos, p.type.color, 8, 8);
-                spawnFloatingText(p.pos, `+${healAmt} HP  ·  +${coinGain}c${state.combo > 1 ? ` (${state.combo}x)` : ''}`, '#4ade80');
 
                 // #3 Blood-in-the-Water Frenzy
                 const nowMs = performance.now();
@@ -2739,7 +2771,7 @@
                     tutorial.preyEaten++;
                     if (tutorial.preyEaten >= 2) {
                         tutorial.step = 2;
-                        document.getElementById('tutText').textContent = 'Step 3: Bite or Laser (Click/F) an enemy mine or diver!';
+                        document.getElementById('tutText').textContent = isTouchDevice ? 'Step 3: Tap Laser to defeat a mine or diver.' : 'Step 3: Bite or Laser (Click/F) an enemy mine or diver!';
                         sfx.upgrade();
                     }
                 }
@@ -2769,10 +2801,10 @@
                         const fireCd = Math.max(0.85, 1.8 - state.difficulty * 0.15 - (e.type.elite ? 0.35 : 0));
                         e.shootTimer = fireCd;
                         const boltSpd = 32 + state.difficulty * 3;
-                        spawnProjectile(e.pos.clone(), dir, boltSpd, 0xff4d6d, false, false, Math.round(e.type.damage * 1.1));
+                        spawnProjectile(e.pos.clone(), dir, boltSpd, 0xff4d6d, false, false, Math.round(e.type.damage * 1.1), false, e.type.name);
                         if (e.type.elite && Math.random() < 0.45) {
                             const side = dir.clone().cross(new THREE.Vector3(0, 1, 0)).normalize();
-                            spawnProjectile(e.pos.clone(), dir.clone().addScaledVector(side, 0.25).normalize(), boltSpd * 0.9, 0xfb7185, false, false, e.type.damage);
+                            spawnProjectile(e.pos.clone(), dir.clone().addScaledVector(side, 0.25).normalize(), boltSpd * 0.9, 0xfb7185, false, false, e.type.damage, false, e.type.name);
                         }
                     }
                 } else if (e.type.elite && dist < 50) {
@@ -2801,7 +2833,7 @@
                     if (e.hp <= 0) {
                         destroyEnemy(i);
                     } else {
-                        damagePlayer(e.type.damage * 0.5);
+                        damagePlayer(e.type.damage * 0.5, { source: e.type.name });
                     }
                 }
             }
@@ -2819,11 +2851,11 @@
             if (boss.shootTimer <= 0) {
                 boss.shootTimer = 1.6;
                 const dir = player.pos.clone().sub(boss.pos).normalize();
-                spawnProjectile(boss.pos.clone(), dir, 34, 0xff0044, false, false, 28);
+                spawnProjectile(boss.pos.clone(), dir, 34, 0xff0044, false, false, 28, false, boss.name);
             }
 
             if (boss.pos.distanceTo(player.pos) < 6.5 + eatRadius) {
-                damagePlayer(35);
+                damagePlayer(35, { source: 'Boss collision' });
             }
         }
 
@@ -2895,6 +2927,8 @@
                             state.coins += bonusCoins;
                             localStorage.setItem('battlesharks_coins', String(state.coins));
                             state.score += bonusCoins * 2;
+                            sfx.tone(600, 'sine', 0.12, 0.15);
+                            showEvent('reward', `Ore mined · +${bonusDebris} Debris · +${bonusCoins} coins · +${bonusCoins * 2} score`);
                         }
                     } else {
                         spawnBlockChips(hitPoint, pr.color || 0x94a3b8);
@@ -2922,7 +2956,7 @@
                 }
             } else if (!hit) {
                 if (pr.pos.distanceTo(player.pos) < 2.2 * player.scale) {
-                    damagePlayer(pr.damage);
+                    damagePlayer(pr.damage, { source: pr.source ? `${pr.source} projectile` : 'Enemy projectile' });
                     hit = true;
                 }
             }
@@ -2982,7 +3016,7 @@
             const lifeScale = pt.debris ? Math.max(0.15, Math.min(1, pt.life / (pt.maxLife || 1.2))) : Math.max(0.01, pt.life * 1.5);
             pt.mesh.scale.setScalar(lifeScale);
             if (pt.life <= 0) {
-                scene.remove(pt.mesh);
+                releaseParticle(pt);
                 particles.splice(i, 1);
             }
         }
@@ -3016,11 +3050,14 @@
                 ch.mesh.visible = false;
                 state.coins += 35;
                 state.score += 100;
+                showEvent('reward', 'Treasure found · +35 coins · +100 score');
                 localStorage.setItem('battlesharks_coins', String(state.coins));
                 sfx.upgrade();
                 spawnParticles(ch.pos, 0xfacc15, 20, 14);
             }
         }
+
+        if (!present) return;
 
         // Atmosphere: underwater biomes vs open sky when breaching / near surface
         const depthBelow = SURFACE_Y - player.pos.y;
@@ -3105,10 +3142,11 @@
         }
 
         // Dynamic vertex waves — big rolling swells + choppy whitecap noise
-        if (waterSurfaceGeo) {
+        const updateSurface = !isTouchDevice || (nearSurface && t - lastSurfaceUpdate >= 1 / 24);
+        if (updateSurface) lastSurfaceUpdate = t;
+        if (waterSurfaceGeo && updateSurface) {
             const posAttr = waterSurfaceGeo.attributes.position;
-            const normalUpdateRate = isTouchDevice ? 8 : 24;
-            const doNormals = (Math.floor(t * normalUpdateRate) % 2) === 0;
+            const doNormals = t - lastSurfaceNormals >= 1 / (isTouchDevice ? 8 : 24);
             for (let i = 0; i < posAttr.count; i++) {
                 const x = posAttr.getX(i);
                 const z = posAttr.getZ(i);
@@ -3122,12 +3160,15 @@
                 posAttr.setY(i, wave);
             }
             posAttr.needsUpdate = true;
-            if (doNormals) waterSurfaceGeo.computeVertexNormals();
+            if (doNormals) {
+                waterSurfaceGeo.computeVertexNormals();
+                lastSurfaceNormals = t;
+            }
             waterSurface.position.y = SURFACE_Y;
         }
         // Shimmer sheet tracks a faster, lower-amp chop
         const shimGeo = waterSurface && waterSurface.userData.shimmerGeo;
-        if (shimGeo) {
+        if (shimGeo && updateSurface) {
             const sp = shimGeo.attributes.position;
             for (let i = 0; i < sp.count; i++) {
                 const x = sp.getX(i);
@@ -3176,16 +3217,21 @@
         }
 
         updateHUD();
-        drawRadar();
+        if (!isTouchDevice || t >= nextRadarUpdate) {
+            drawRadar();
+            nextRadarUpdate = t + 1 / 15;
+        }
     }
 
-    function destroyEnemy(index) {
+    function destroyEnemy(index, attacker) {
         const e = enemies[index];
         state.debris += e.type.debris;
         state.coins += e.type.debris * 3;
         localStorage.setItem('battlesharks_coins', String(state.coins));
         state.score += e.type.debris * 15;
-        if (Math.random() < 0.35) state.mutagens += 1;
+        const mutagen = Math.random() < 0.35;
+        if (mutagen) state.mutagens += 1;
+        showEvent('reward', `${e.type.name} defeated${attacker ? ` by ${attacker}` : ''} · +${e.type.debris * 15} score · +${e.type.debris} Debris · +${e.type.debris * 3} coins${mutagen ? ' · +1 Mutagen' : ''}`);
         gainXp(35);
         sfx.explosion();
         spawnParticles(e.pos, 0xff7b54, 16, 15);
@@ -3207,6 +3253,7 @@
         boss.active = false;
         state.bossActive = false;
         state.score += 1000;
+        showEvent('reward', 'Boss defeated · +1000 score · +25 Debris · +4 Mutagens');
         state.debris += 25;
         state.mutagens += 4;
         state.nextBossScore = state.score + 1200;
@@ -3218,6 +3265,20 @@
     }
 
     // ==================== HUD & RADAR ====================
+    const eventTimers = new Map();
+    function showEvent(kind, message) {
+        const row = document.getElementById(`event-${kind}`);
+        if (row.textContent !== message || row.classList.contains('hidden')) {
+            row.textContent = message;
+            row.classList.remove('hidden');
+        }
+        clearTimeout(eventTimers.get(kind));
+        eventTimers.set(kind, setTimeout(() => {
+            row.classList.add('hidden');
+            eventTimers.delete(kind);
+        }, 3200));
+    }
+
     const radarCanvas = document.getElementById('radarCanvas');
     const rCtx = radarCanvas.getContext('2d');
 
@@ -3520,7 +3581,7 @@
         }
         const lockBanner = document.getElementById('pointerLockBanner');
         if (lockBanner) {
-            lockBanner.classList.toggle('hidden', state.paused || !state.running || pointerLocked);
+            lockBanner.classList.toggle('hidden', isTouchDevice || state.paused || !state.running || pointerLocked);
         }
     }
 
@@ -3530,7 +3591,7 @@
         for (const e of enemies) scene.remove(e.mesh);
         for (const pr of projectiles) scene.remove(pr.mesh);
         for (const lb of laserBeams) scene.remove(lb.mesh);
-        for (const pt of particles) scene.remove(pt.mesh);
+        for (const pt of particles) releaseParticle(pt);
         for (const c of acidClouds) scene.remove(c.mesh);
         if (boss.mesh) scene.remove(boss.mesh);
 
@@ -3580,6 +3641,7 @@
         }
         mouseDownLeft = false;
         mouseDownRight = false;
+        resetTouchControls();
         exitGamePointerLock();
         if (voxelWorld && voxelWorld.resetTerrain) voxelWorld.resetTerrain();
         tutorial.active = localStorage.getItem('battlesharks_tut_done') !== 'true';
@@ -3587,9 +3649,15 @@
         tutorial.preyEaten = 0;
         tutorial.enemiesKilled = 0;
         const tutEl = document.getElementById('tutorialBanner');
+        for (const [kind, timer] of eventTimers) {
+            clearTimeout(timer);
+            document.getElementById(`event-${kind}`).classList.add('hidden');
+        }
+        eventTimers.clear();
+        nextLavaSound = 0;
         if (tutorial.active) {
             tutEl.classList.remove('hidden');
-            document.getElementById('tutText').textContent = 'Step 1: Swim forward (W) out of BS-07 Aquarium Bay!';
+            document.getElementById('tutText').textContent = isTouchDevice ? 'Step 1: Push the stick up to leave BS-07 Aquarium Bay.' : 'Step 1: Swim forward (W) out of BS-07 Aquarium Bay!';
         } else {
             tutEl.classList.add('hidden');
         }
@@ -3844,7 +3912,7 @@
         const railHud = document.getElementById('railHud');
         if (railHud) railHud.classList.toggle('hidden', mode !== 'human');
 
-        const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+        const isTouch = isTouchDevice;
         if (isTouch) {
             document.getElementById('touchControls').classList.remove('hidden');
         }
@@ -3878,11 +3946,16 @@
 
     function animate(now) {
         requestAnimationFrame(animate);
-        if (mobileFrameInterval && now - lastRenderedAt < mobileFrameInterval) return;
-        const dt = Math.min(0.05, (now - state.lastTime) / 1000 || 0.016);
+        const elapsed = state.lastTime ? (now - state.lastTime) / 1000 : 0.016;
         state.lastTime = now;
-        lastRenderedAt = now;
-        update(dt);
+        // Catch up after a short mobile hitch without extending collision steps or redrawing the HUD.
+        const dt = Math.min(isTouchDevice ? 0.1 : 0.05, elapsed);
+        if (dt > 0.05) {
+            update(dt / 2, false);
+            update(dt / 2);
+        } else {
+            update(dt);
+        }
         renderer.render(scene, camera);
     }
 
@@ -3956,27 +4029,63 @@
     });
     const joyZone = document.getElementById('joystickZone');
     const joyKnob = document.getElementById('joystickKnob');
-    joyZone.addEventListener('touchmove', (e) => {
-        e.preventDefault();
+    function bindTouchControl(element, onPress, onRelease, onMove) {
+        let activePointer = null;
+        element.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'touch' || activePointer !== null || !state.running || state.paused) return;
+            event.preventDefault();
+            activePointer = event.pointerId;
+            element.setPointerCapture(activePointer);
+            onPress(event);
+        });
+        if (onMove) element.addEventListener('pointermove', event => {
+            if (event.pointerId === activePointer) onMove(event);
+        });
+        const release = event => {
+            if (event.pointerId !== activePointer) return;
+            activePointer = null;
+            onRelease();
+        };
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            element.addEventListener(type, release);
+        }
+    }
+
+    function moveStick(event) {
         const rect = joyZone.getBoundingClientRect();
-        const t = e.touches[0];
-        const dx = Math.max(-45, Math.min(45, t.clientX - (rect.left + rect.width / 2)));
-        const dy = Math.max(-45, Math.min(45, t.clientY - (rect.top + rect.height / 2)));
-        joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-        touchState.x = dx / 45;
-        touchState.y = dy / 45;
-    }, { passive: false });
-    joyZone.addEventListener('touchend', () => {
+        const radius = rect.width * 0.35;
+        const dx = event.clientX - (rect.left + rect.width / 2);
+        const dy = event.clientY - (rect.top + rect.height / 2);
+        const distance = Math.hypot(dx, dy);
+        const scale = Math.min(1, radius / Math.max(1, distance));
+        touchState.x = dx * scale / radius;
+        touchState.y = dy * scale / radius;
+        joyKnob.style.transform = `translate(calc(-50% + ${dx * scale}px), calc(-50% + ${dy * scale}px))`;
+    }
+
+    function resetStick() {
         joyKnob.style.transform = 'translate(-50%, -50%)';
         touchState.x = 0;
         touchState.y = 0;
-    });
-    document.getElementById('touchDash').addEventListener('touchstart', (e) => { e.preventDefault(); triggerDash(); });
-    document.getElementById('touchLaser').addEventListener('touchstart', (e) => { e.preventDefault(); fireLasers(); });
-    document.getElementById('touchUp').addEventListener('touchstart', () => touchState.up = true);
-    document.getElementById('touchUp').addEventListener('touchend', () => touchState.up = false);
-    document.getElementById('touchDown').addEventListener('touchstart', () => touchState.down = true);
-    document.getElementById('touchDown').addEventListener('touchend', () => touchState.down = false);
+    }
+
+    function resetTouchControls() {
+        resetStick();
+        touchState.up = touchState.down = touchState.laser = touchState.dash = false;
+    }
+
+    bindTouchControl(joyZone, moveStick, resetStick, moveStick);
+    for (const [id, action, press] of [
+        ['touchDash', 'dash', triggerDash],
+        ['touchLaser', 'laser', fireLasers],
+        ['touchUp', 'up'],
+        ['touchDown', 'down']
+    ]) {
+        bindTouchControl(document.getElementById(id), () => {
+            touchState[action] = true;
+            press?.();
+        }, () => touchState[action] = false);
+    }
 
     // Init
     const hs = localStorage.getItem('battlesharks_highscore') || '0';

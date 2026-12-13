@@ -70,8 +70,7 @@ Object.defineProperty(FriendSlop.prototype, "handleTouchMove", { configurable: t
             if (this.canvasTouchMoved) {
                 const point = this.canvasPoint(touch.clientX, touch.clientY);
                 const player = this.players[0];
-                if (player) player.x = Math.max(0, Math.min(canvas.width - player.width, point.x - player.width / 2));
-                this.stickX = 0;
+                if (player) player.moveTo(point.x - player.width / 2, point.y - player.height / 2);
             }
         }
     } });

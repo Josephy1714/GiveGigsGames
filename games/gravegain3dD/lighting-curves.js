@@ -206,11 +206,12 @@ export function tuneShadowGenerator(sg, daylight = 1, dayPhase = null, stormCove
       }
     } catch { /* read-only build: skip */ }
   };
-  set('bias', 0.0016 + s * 0.0018);
+  // Higher bias — low values speckled every flat plaza/road with shadow acne.
+  set('bias', 0.0045 + s * 0.0025);
   if (!('normalBias' in Object(sg)) || typeof sg.normalBias !== 'number') {
     // blur-exponential path: keep blurKernel where the host set it.
   } else {
-    set('normalBias', 0.018);
+    set('normalBias', 0.035);
   }
   set('darkness', computeShadowDarkness(daylight, dayPhase));
   if (typeof sg.blurKernel === 'number') {
