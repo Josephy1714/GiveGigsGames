@@ -625,9 +625,11 @@ export class SynthAudio {
 
   playHeavyRam(strength = 1) {
     const s = clamp(Number(strength) || 1, 0.4, 1.5);
-    this._tone(110, 0.28, 'sawtooth', 0.24 * s, 32);
-    this._tone(220, 0.16, 'square', 0.14 * s, 68);
-    this._noiseBurst(0.22, 950, 'lowpass', 0.2 * s);
+    this._tone(95, 0.31, 'triangle', 0.3 * s, 29);
+    this._tone(240, 0.13, 'sawtooth', 0.15 * s, 69);
+    this._tone(690, 0.11, 'triangle', 0.075 * s, 340, 'sfx', 0.024);
+    this._noiseBurst(0.065, 2600, 'bandpass', 0.23 * s);
+    this._noiseBurst(0.24, 880, 'lowpass', 0.17 * s);
   }
 
   playKO() {

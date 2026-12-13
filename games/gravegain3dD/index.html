@@ -303,7 +303,8 @@
         <div><strong>Space / Q</strong> Ascend &amp; Descend (Flying Cars)</div>
         <div><strong>V / C</strong> 3rd / 1st Person Camera</div>
         <div><strong>R</strong> Reload Weapon (on foot)</div>
-        <div><strong>M / U / I / T / R / L</strong> Map · Phone · Hypercube Inv · Summon car / Cab fare · Reload / Radio · Time</div>
+        <div><strong>M / U / I / T / R / L</strong> Detailed city map (shops / missions / side quests) · Phone · Hypercube Inv · Cab · Reload / Radio · Time</div>
+        <div><strong>E</strong> near a Grocery Mart buys any of the 69 Hypercube foods · Gun shops / clinics / kiosks / cloak bays</div>
         <div><strong>Tab</strong> Hold for weapon wheel · <strong>G / X</strong> Showcase / starter · <strong>H</strong> Help · <strong>O</strong> Photo mode · <strong>Esc / P</strong> Pause</div>
         <div><strong>Y / N</strong> Agree / Disagree with civilians · <strong>E</strong> Pick up dropped food into Hypercube</div>
         <div><strong>Funny lines</strong> 25k bank — radio DJ, taxi chatter, food quips, wanted banners, world PA, NPC ambient</div>
@@ -318,7 +319,7 @@
       <div class="map-header">
         <div>
           <h3>NEO-WASHINGTON D.C. · TACTICAL CITY MAP</h3>
-          <span class="map-sub">Tap or click to set a GPS pin · Drag to pan · Pinch or scroll to zoom · Green = Pay 'n' Cloak · Orange = Gear · Blue = You</span>
+          <span class="map-sub">Click a pin for GPS · Drag to pan · Scroll to zoom · Lime = Grocery · Cyan = Guns · Gold = Gigs · Orange △ = Side quests · Green = Cloak · Blue = You</span>
         </div>
         <div class="map-actions">
           <button id="map-zoom-out" type="button" aria-label="Zoom out">−</button>
@@ -328,11 +329,15 @@
         </div>
       </div>
       <div class="map-body">
-        <canvas id="fullmap-canvas" width="540" height="460"></canvas>
+        <canvas id="fullmap-canvas" width="960" height="720"></canvas>
         <div class="map-sidebar">
-          <details class="map-services">
-            <summary>City services</summary>
+          <details class="map-services" open>
+            <summary>City services &amp; shops</summary>
             <div id="map-service-list"></div>
+          </details>
+          <details class="map-services" open>
+            <summary>Mission &amp; gig waypoints</summary>
+            <div id="map-mission-pins"></div>
           </details>
           <section class="career-dossier" aria-label="Criminal career dossier">
             <div class="career-heading">
@@ -356,8 +361,12 @@
           </section>
           <div id="map-legend" aria-label="Map legend">
             <span><i class="dot green"></i>Pay 'n' Cloak</span>
-            <span><i class="dot orange"></i>Gear shop</span>
-            <span><i class="dot cyan"></i>Fixer gig</span>
+            <span><i class="dot lime"></i>Grocery</span>
+            <span><i class="dot orange"></i>Gear kiosk</span>
+            <span><i class="dot cyan"></i>Gun shop / active</span>
+            <span><i class="dot gold"></i>Gig start</span>
+            <span><i class="dot violet"></i>Story mission</span>
+            <span><i class="dot orange"></i>△ Side quest</span>
             <span><i class="dot blue"></i>You</span>
             <span><i class="dot red"></i>Metro-Sec</span>
           </div>
@@ -442,8 +451,12 @@
       <button id="pause-resume" type="button" class="primary-btn">RESUME [ESC]</button>
       <button id="pause-restart-gig" type="button">RESTART GIG</button>
       <button id="pause-abandon-gig" type="button">ABANDON GIG</button>
-      <button id="pause-save" type="button">SAVE NOW</button>
-      <button id="pause-wipe-save" type="button">WIPE SAVE</button>
+      <button id="pause-manage-saves" type="button" aria-expanded="false">MANAGE SAVES</button>
+      <div id="pause-saves-panel" class="pause-saves-panel hidden" role="group" aria-label="Manage saves">
+        <button id="pause-save" type="button">SAVE NOW</button>
+        <button id="pause-wipe-save" type="button">WIPE SAVE…</button>
+        <p id="pause-wipe-status" class="pause-wipe-status hidden" aria-live="polite"></p>
+      </div>
       <button id="pause-help" type="button">HELP [H]</button>
     </div>
   </div>

@@ -27,15 +27,16 @@ export const GENDER_OPTIONS = [
     id: 'trans-woman',
     label: 'Trans Woman',
     pronouns: 'she/her',
-    desc: 'Transfeminine — feminine frame, long hair, pride pin.',
+    desc: 'Same feminine frame & face pool as Female — that is the joke.',
     voice: 'af_bella',
   },
 ];
 
+/** Plastic surgery / affirmation centers (gender, skin, face). */
 export const GENDER_CLINICS = [
   {
     id: 'gc-dupont',
-    name: 'DUPONT AFFIRMATION CLINIC',
+    name: 'DUPONT PLASTIC SURGERY',
     short: 'DUPONT',
     x: -120,
     z: 620,
@@ -44,7 +45,7 @@ export const GENDER_CLINICS = [
   },
   {
     id: 'gc-downtown',
-    name: 'PENN QUARTER CARE CENTER',
+    name: 'PENN QUARTER SURGERY CENTER',
     short: 'PENN QTR',
     x: 240,
     z: 320,
@@ -53,12 +54,21 @@ export const GENDER_CLINICS = [
   },
   {
     id: 'gc-tidal',
-    name: 'TIDAL BASIN AFFIRMATION WARD',
+    name: 'TIDAL BASIN FACE LAB',
     short: 'TIDAL BASIN',
     x: -108,
     z: -248,
     rotY: Math.PI / 2,
     district: 'tidal',
+  },
+  {
+    id: 'gc-capitol',
+    name: 'SPIRE COSMETIC WING',
+    short: 'SPIRE',
+    x: 680,
+    z: 120,
+    rotY: -Math.PI / 2,
+    district: 'capitol',
   },
 ];
 
@@ -68,19 +78,24 @@ for (const c of GENDER_CLINICS) registerTerrainPad(c.x, c.z, 20, 16);
 /** Per-clinic overlay copy (main.js openClinicMenu — optional accent lines). */
 export const GENDER_CLINIC_COPY = {
   'gc-dupont': {
-    tagline: 'Dupont Circle — discreet med-drone suites, rainbow lobby.',
+    tagline: 'Dupont Circle — plastic surgery + affirmation suites.',
     accent: '#f472b6',
-    plaque: 'Open 24/7 · Diplomatic Envoy Plan · gender-affirming care ₡0',
+    plaque: 'Open 24/7 · gender · skin · face kits · ₡0 under envoy plan',
   },
   'gc-downtown': {
-    tagline: 'Penn Quarter — federal-adjacent care under envoy treaty Article 12.',
+    tagline: 'Penn Quarter — federal-adjacent face lab under Article 12.',
     accent: '#67e8f9',
-    plaque: 'Metro-Sec cleared · no paperwork · walk in anytime',
+    plaque: 'Metro-Sec cleared · skin tone · animated faces · walk in',
   },
   'gc-tidal': {
-    tagline: 'Tidal Basin — blossom med-wing; EMS golden-hour handoffs welcome.',
+    tagline: 'Tidal Basin — blossom med-wing for full face rebuilds.',
     accent: '#a7f3d0',
-    plaque: 'Jefferson rotunda line-of-sight · medevac pad out back',
+    plaque: '5 male faces · 5 shared feminine faces · free for envoys',
+  },
+  'gc-capitol': {
+    tagline: 'Spire cosmetic wing — Senate selfie lighting included.',
+    accent: '#fde68a',
+    plaque: 'Jaw kits · brow morphs · same look for women & trans women',
   },
 };
 
@@ -315,7 +330,8 @@ function mkPridePin(scene, layer, mk, x, y, z) {
 
 // Swap feminine/masculine presentation on the box-built avatar without
 // touching its rig (armL/armR/legL/torso pivots stay intact for animation).
-export function applyGenderToAvatar(charMgr, genderId) {
+// Female + trans-woman share the identical feminine frame (unifyFeminine).
+export function applyGenderToAvatar(charMgr, genderId, opts = {}) {
   const avatar = charMgr?.playerAvatar;
   const id = normalizeGenderId(genderId);
   if (!avatar?.root) return id;
@@ -326,16 +342,17 @@ export function applyGenderToAvatar(charMgr, genderId) {
     layer.parent = avatar.root;
   }
   for (const child of [...layer.getChildren()]) child.dispose();
-  try {
-    const face = scene.getTransformNodeByName('face-realism');
-    if (face) for (const child of [...face.getChildren()]) {
-      if (child.name === 'rf-hair') child.dispose();
-    }
-  } catch (e) { /* headless */ }
+  if (!opts.skipHair) {
+    try {
+      const face = scene.getTransformNodeByName('face-realism');
+      if (face) for (const child of [...face.getChildren()]) {
+        if (child.name === 'rf-hair') child.dispose();
+      }
+    } catch (e) { /* headless */ }
+  }
 
   const skin = scene.getMaterialByName('ch-skin');
   const jacket = scene.getMaterialByName('ch-pjacket');
-  const visor = scene.getMaterialByName('ch-pvisor');
   const mk = (mat, x, y, z, w, h, d) => {
     const m = BABYLON.MeshBuilder.CreateBox('gfea', { size: 1 }, scene);
     m.material = mat || skin;
@@ -343,32 +360,37 @@ export function applyGenderToAvatar(charMgr, genderId) {
     m.scaling.set(w, h, d);
     m.isPickable = false;
     m.parent = layer;
+    m.metadata = { ...(m.metadata || {}), playerCloth: mat === jacket ? 'jacket' : null };
     return m;
   };
 
-  const hairKey = id === 'male' ? 'noir' : id === 'trans-woman' ? 'pink' : 'brown';
-  const hairMat = (typeof getHairMaterial === 'function' && BABYLON.PBRMaterial)
-    ? getHairMaterial(scene, hairKey)
-    : new BABYLON.StandardMaterial('gender-hair-' + id, scene);
-
-  if (id === 'male') {
+  // Feminine pool is shared — no separate trans-woman silhouette or pride pin.
+  const feminine = id !== 'male';
+  if (!feminine) {
     avatar.torso.scaling.set(0.56, 0.66, 0.32);
-    mk(hairMat, 0, 1.93, -0.02, 0.38, 0.12, 0.38);
+    if (!opts.skipHair) {
+      const hairMat = (typeof getHairMaterial === 'function' && BABYLON.PBRMaterial)
+        ? getHairMaterial(scene, 'noir')
+        : new BABYLON.StandardMaterial('gender-hair-m', scene);
+      mk(hairMat, 0, 1.93, -0.02, 0.38, 0.12, 0.38);
+    }
     mk(jacket, 0, 1.18, 0.17, 0.5, 0.5, 0.06);
   } else {
     avatar.torso.scaling.set(0.48, 0.62, 0.3);
-    mk(hairMat, 0, 1.82, -0.22, 0.4, 0.55, 0.16);
-    mk(hairMat, -0.22, 1.7, 0.02, 0.1, 0.35, 0.34);
-    mk(hairMat, 0.22, 1.7, 0.02, 0.1, 0.35, 0.34);
+    if (!opts.skipHair) {
+      const hairMat = (typeof getHairMaterial === 'function' && BABYLON.PBRMaterial)
+        ? getHairMaterial(scene, 'brown')
+        : new BABYLON.StandardMaterial('gender-hair-f', scene);
+      mk(hairMat, 0, 1.82, -0.22, 0.4, 0.55, 0.16);
+      mk(hairMat, -0.22, 1.7, 0.02, 0.1, 0.35, 0.34);
+      mk(hairMat, 0.22, 1.7, 0.02, 0.1, 0.35, 0.34);
+    }
     mk(skin, 0, 1.28, 0.18, 0.42, 0.22, 0.1);
     mk(jacket, -0.2, 1.32, 0.16, 0.2, 0.16, 0.08);
     mk(jacket, 0.2, 1.32, 0.16, 0.2, 0.16, 0.08);
-    if (id === 'trans-woman') {
-      mkPridePin(scene, layer, mk, 0.18, 1.5, 0.17);
-      void visor;
-    }
   }
   avatar.genderId = id;
+  void mkPridePin; // kept for optional lore props; not used on feminine unify path
   return id;
 }
 

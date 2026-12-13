@@ -38,7 +38,7 @@ import { initHavok, stepPhysics } from './physics/havok-init.js';
 import { VehicleController } from './physics/vehicle.js';
 import { CollisionSystem } from './physics/collisions.js';
 
-import { buildWorld } from './world/world-builder.js';
+import { buildWorld, projectToConnector, sampleArenaFloor, sampleRecoveryFloor } from './world/world-builder.js';
 import { CameraRig, computeChaseCameraTarget } from './world/camera.js';
 import { VfxParticles } from './world/particles.js';
 import { MinimapRenderer } from './world/minimap.js';
@@ -134,7 +134,7 @@ function yawToQuat(yawRad) {
   return Quaternion.FromEulerAngles(0, yawRad, 0);
 }
 
-class SantaRaceWarApp {
+export class SantaRaceWarApp {
   constructor() {
     this.canvas = document.getElementById('renderCanvas');
     this.events = new EventBus();
@@ -356,13 +356,18 @@ class SantaRaceWarApp {
             this._handlingHit = false;
           }
         }
-        if (p.source === 'heavy_ram' || p.isHeavyRam) {
+        const heavyRam = p.source === 'heavy_ram' || p.isHeavyRam;
+        if (heavyRam || p.source === 'bump') {
           if (atk?.isPlayer || vic?.isPlayer) {
-            this.cameraRig?.triggerShake(p.shakeIntensity || 0.35, p.shakeDuration || 0.25);
+            this.cameraRig?.triggerShake(p.shakeIntensity ?? 0.35, p.shakeDuration ?? 0.25);
           }
           const fxPos = p.contactPos || vic?.state?.position;
           if (fxPos) {
-            this.particles?.emitExplosion(fxPos, [1.0, 0.72, 0.25], 24);
+            if (heavyRam) {
+              this.particles?.emitExplosion(fxPos, [1.0, 0.72, 0.25], p.sparkCount ?? 24);
+            } else {
+              this.particles?.emitWallSparks(fxPos, p.normal, clamp(p.impactSpeed / 20, 0.15, 0.75));
+            }
           }
         }
       }),
@@ -1179,33 +1184,13 @@ class SantaRaceWarApp {
   }
 
   _sampleCameraGroundHeight(x, z, refY = 2) {
-    let groundY = -100;
-    if (typeof this.world?.heightAt === 'function') {
-      groundY = this.world.heightAt(x, z);
-    }
-    const r = Math.hypot(x, z);
-    if (r < 76 && typeof this.world?.arenaData?.getGroundHeightAt === 'function') {
-      const arenaY = this.world.arenaData.getGroundHeightAt(x, z, refY);
-      if (Number.isFinite(arenaY)) {
-        groundY = Math.max(groundY, arenaY);
-      }
-    }
-    const conns = this.world?.connectorRoads;
-    if (Array.isArray(conns)) {
-      for (let i = 0; i < conns.length; i++) {
-        const c = conns[i];
-        const pts = c.points || [];
-        for (let k = 0; k < pts.length - 1; k++) {
-          const a = pts[k], b = pts[k + 1];
-          const dx = b.x - a.x, dz = b.z - a.z;
-          const len2 = dx * dx + dz * dz || 1;
-          const u = clamp(((x - a.x) * dx + (z - a.z) * dz) / len2, 0, 1);
-          const cx = a.x + dx * u, cz = a.z + dz * u;
-          if (Math.hypot(x - cx, z - cz) <= (c.width || 15) * 0.55) {
-            groundY = Math.max(groundY, a.y + (b.y - a.y) * u);
-          }
-        }
-      }
+    let groundY = Math.max(
+      this.world?.meshHeightAt(x, z) ?? -100,
+      sampleArenaFloor(this.world?.arenaData, x, z, refY)
+    );
+    for (const road of this.world?.connectorRoads ?? []) {
+      const p = projectToConnector(x, z, road);
+      if (p.dist <= road.width * 0.5) groundY = Math.max(groundY, p.y);
     }
     return groundY;
   }
@@ -1214,6 +1199,9 @@ class SantaRaceWarApp {
     if (!veh) return;
     const isBattle = BATTLE_MODES.has(this.matchConfig?.modeId);
     const isExplore = this.matchConfig?.modeId === MODE_IDS.FREE_ROAM;
+    const current = veh.node?.position ?? veh.state.position;
+    const vp = [current.x, current.y, current.z].every(Number.isFinite)
+      ? current : this.world.trackSpline.samples[0].pos;
     let pos;
     let yaw = 0;
     if (isBattle) {
@@ -1222,7 +1210,6 @@ class SantaRaceWarApp {
       pos = { x: pad.x, y: pad.y + 0.85, z: pad.z };
       yaw = pad.yaw ?? Math.atan2(-pad.x, -pad.z);
     } else if (isExplore) {
-      const vp = veh.state.position;
       const distCenter = Math.hypot(vp.x, vp.z);
       let handled = false;
       if (distCenter < 76) {
@@ -1241,26 +1228,10 @@ class SantaRaceWarApp {
 
       // Check Open World connector roads & Frozen Lake basin before falling back to outer GP spline
       let bestConn = null;
-      const conns = this.world?.connectorRoads || [];
-      for (let i = 0; i < conns.length; i++) {
-        const c = conns[i];
-        const pts = c.points || [];
-        for (let k = 0; k < pts.length - 1; k++) {
-          const a = pts[k], b = pts[k + 1];
-          const dx = b.x - a.x, dz = b.z - a.z;
-          const len2 = dx * dx + dz * dz || 1;
-          const u = clamp(((vp.x - a.x) * dx + (vp.z - a.z) * dz) / len2, 0, 1);
-          const cx = a.x + dx * u, cz = a.z + dz * u;
-          const d = Math.hypot(vp.x - cx, vp.z - cz);
-          if (d < 32 && (!bestConn || d < bestConn.dist)) {
-            bestConn = {
-              dist: d,
-              x: cx,
-              y: a.y + (b.y - a.y) * u,
-              z: cz,
-              yaw: Math.atan2(dx, dz),
-            };
-          }
+      for (const road of this.world.connectorRoads) {
+        const candidate = projectToConnector(vp.x, vp.z, road);
+        if (candidate.dist < 32 && (!bestConn || candidate.dist < bestConn.dist)) {
+          bestConn = candidate;
         }
       }
 
@@ -1298,7 +1269,7 @@ class SantaRaceWarApp {
       }
     } else {
       const rec = this.world.trackSpline.getRecoveryTransform(
-        veh.state.position,
+        vp,
         this.matchConfig?.reverse ? -1 : 1,
         0.85
       );
@@ -1399,9 +1370,9 @@ class SantaRaceWarApp {
           this.inputsById[veh.id] = ai.step(dt, veh, aiContext);
         }
       }
-      // Recover if vehicle falls out of world bounds or exits valley perimeter
-      const vp = veh.state.position;
-      if (vp.y < -15 || Math.hypot(vp.x, vp.z) > 615) {
+      const vp = veh.node?.position ?? veh.state.position;
+      if (![vp.x, vp.y, vp.z].every(Number.isFinite) || vp.y < -15 ||
+          Math.hypot(vp.x, vp.z) > 615 || vp.y < sampleRecoveryFloor(this.world, vp) - 0.55) {
         this._recoverVehicle(veh);
       }
     }
@@ -1425,6 +1396,14 @@ class SantaRaceWarApp {
         const pt = sc?.point || sc?.pos;
         if (pt) {
           this.particles.emitWallSparks(pt, sc.normal, sc.intensity ?? 0.6, sc.tangentDir);
+          if (sc.hardImpact) {
+            const strength = clamp(sc.impactSpeed / 26, 0.35, 1.5);
+            this.particles.emitExplosion(pt, [1, 0.77, 0.36], Math.round(12 + strength * 12));
+            if (sc.isPlayer) {
+              this.audio.playHeavyRam(strength);
+              this.cameraRig?.triggerShake(0.28 + strength * 0.23, 0.24);
+            }
+          }
         }
       }
     }
@@ -1734,16 +1713,20 @@ class SantaRaceWarApp {
     } else if (this.state === GAME_STATES.PLAYING) {
       this._accumulator += rawDt;
       let steps = 0;
-      while (this._accumulator >= FIXED_DT && steps < MAX_SUBSTEPS) {
+      while (this.state === GAME_STATES.PLAYING && this._accumulator >= FIXED_DT && steps < MAX_SUBSTEPS) {
         this._stepSimulation(FIXED_DT);
         this._accumulator -= FIXED_DT;
         steps++;
       }
-      if (steps >= MAX_SUBSTEPS) this._accumulator = 0;
-      if (this._goBannerTimer > 0) {
-        this._goBannerTimer = Math.max(0, this._goBannerTimer - rawDt);
+      if (this.state === GAME_STATES.PLAYING) {
+        if (steps >= MAX_SUBSTEPS) this._accumulator = 0;
+        if (this._goBannerTimer > 0) {
+          this._goBannerTimer = Math.max(0, this._goBannerTimer - rawDt);
+        }
+        this._updatePlayingVisuals(rawDt, this._goBannerTimer > 0 ? 'GO!' : null);
+      } else {
+        this._accumulator = 0;
       }
-      this._updatePlayingVisuals(rawDt, this._goBannerTimer > 0 ? 'GO!' : null);
     }
 
     this.engineCtx?.scene?.render();

@@ -15,10 +15,10 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-function projectToPolylineXZ(x, z, nodes) {
+export function projectToConnector(x, z, road) {
+  const { nodes } = road;
   let bestDistSq = Infinity;
-  let bestY = 0;
-  let bestWidth = 16;
+  let closest;
   for (let i = 0; i < nodes.length - 1; i++) {
     const a = nodes[i];
     const b = nodes[i + 1];
@@ -31,11 +31,44 @@ function projectToPolylineXZ(x, z, nodes) {
     const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
     if (dSq < bestDistSq) {
       bestDistSq = dSq;
-      bestY = lerp(a.y, b.y, t);
-      bestWidth = lerp(a.width ?? 16, b.width ?? 16, t);
+      closest = { x: px, y: lerp(a.y, b.y, t), z: pz, yaw: Math.atan2(dx, dz) };
     }
   }
-  return { dist: Math.sqrt(bestDistSq), y: bestY, halfWidth: bestWidth * 0.5 };
+  return { ...closest, dist: Math.sqrt(bestDistSq) };
+}
+
+export function sampleArenaFloor(arena, x, z, refY) {
+  if (!arena) return -Infinity;
+  const sector = Math.PI / 4;
+  const halfSector = sector / 2;
+  const angle = Math.atan2(z, x);
+  const localAngle = angle - Math.round(angle / sector) * sector;
+  const octRadius = Math.hypot(x, z) * Math.cos(localAngle) / Math.cos(halfSector);
+  return octRadius <= arena.tiers.midRing.outerRadius
+    ? arena.getGroundHeightAt(x, z, refY)
+    : -Infinity;
+}
+
+export function sampleRecoveryFloor(world, position) {
+  const { x, y, z } = position;
+  const terrain = world.meshHeightAt(x, z);
+  let floor = Math.max(terrain, sampleArenaFloor(world.arenaData, x, z, -Infinity));
+  if (x >= -315 && x <= 75 && z >= 127.5 && z <= 322.5) floor = Math.max(floor, 0.05);
+  for (const road of world.connectorRoads) {
+    const p = projectToConnector(x, z, road);
+    if (p.dist < road.width * 0.5 - 0.5) floor = Math.max(floor, p.y);
+  }
+  // Only recover through supported roadbeds. There is intentional driveable space
+  // below the viaduct, ramp crest and other elevated structures.
+  if (y < terrain + 2.5) {
+    const road = world.trackSpline.projectWithBranches(position);
+    const { normal, pos, halfWidth, lateralOffset } = road;
+    const roadY = pos.y - ((x - pos.x) * normal.x + (z - pos.z) * normal.z) / normal.y;
+    if (Math.abs(lateralOffset) < halfWidth - 0.5 && roadY - terrain < 2.5) {
+      floor = Math.max(floor, roadY);
+    }
+  }
+  return floor;
 }
 
 /**
@@ -75,7 +108,7 @@ export function createTerrainHeightSampler(trackSpline, options = {}) {
     // 4. Carve Snowglobe Colosseum basin at (0, 0)
     const arenaCarve = 1.0 - smoothstep(78, 122, r);
     if (arenaCarve > 0) {
-      h = lerp(h, -1.8, arenaCarve);
+      h = lerp(h, lerp(-1.8, -0.65, smoothstep(38, 58, r)), arenaCarve);
     }
 
     // 5. Sculpt roadbed clearance for ground-level GP track & branches (bank-aware + smooth viaduct transition)
@@ -111,7 +144,7 @@ export function createTerrainHeightSampler(trackSpline, options = {}) {
     if (carveConnectors) {
       for (let i = 0; i < WORLD_CONNECTOR_ROADS.length; i++) {
         const road = WORLD_CONNECTOR_ROADS[i];
-        const rp = projectToPolylineXZ(x, z, road.nodes);
+        const rp = projectToConnector(x, z, road);
         const hw = (road.width ?? 16) * 0.5;
         if (rp.dist < hw + 22) {
           const cw = 1.0 - smoothstep(hw + 5.5, hw + 21, rp.dist);
@@ -248,7 +281,21 @@ function buildSculptedTerrain(scene, heightAt, mats) {
     );
   }
 
-  return { terrainMesh, terrainCollider };
+  function meshHeightAt(x, z) {
+    const gx = clamp((x + half) / step, 0, segs);
+    const gz = clamp((z + half) / step, 0, segs);
+    const col = Math.min(Math.floor(gx), segs - 1);
+    const row = Math.min(Math.floor(gz), segs - 1);
+    const u = gx - col;
+    const v = gz - row;
+    const a = (row * cols + col) * 3 + 1;
+    const b = a + cols * 3;
+    const c = b + 3;
+    const d = a + 3;
+    return positions[a] * (1 - Math.max(u, v)) + positions[c] * Math.min(u, v) +
+      (u > v ? positions[d] * (u - v) : positions[b] * (v - u));
+  }
+  return { terrainMesh, terrainCollider, meshHeightAt };
 }
 
 /**
@@ -269,8 +316,8 @@ export function buildWorld(scene, options = {}) {
   const heightAt = createTerrainHeightSampler(trackSpline, { carveConnectors: openWorld });
   trackSpline.heightAt = heightAt;
 
-  const { terrainMesh, terrainCollider } = buildSculptedTerrain(scene, heightAt, mats);
-  const mapHandle = buildChristmasMap(scene, trackSpline, arenaData, { openWorld });
+  const { terrainMesh, terrainCollider, meshHeightAt } = buildSculptedTerrain(scene, heightAt, mats);
+  const mapHandle = buildChristmasMap(scene, trackSpline, arenaData, { openWorld, heightAt });
   const propsHandle = buildChristmasProps(scene, trackSpline, heightAt, { ...options, openWorld });
 
   let elapsed = 0;
@@ -280,9 +327,10 @@ export function buildWorld(scene, options = {}) {
     openWorld,
     trackSpline,
     arenaData,
-    connectorRoads: WORLD_CONNECTOR_ROADS,
+    connectorRoads: openWorld ? WORLD_CONNECTOR_ROADS : [],
     terrainMesh,
     heightAt,
+    meshHeightAt,
     skyDome: propsHandle.skyDome,
     moonMesh: propsHandle.moonMesh,
     auroraMeshes: propsHandle.auroraMeshes,

@@ -354,6 +354,7 @@ export class CameraRig {
     this._landingDipVel = 0;
     this._wasGrounded = true;
     this._shakeTime = 0;
+    this._shakeDuration = 0;
     this._shakeIntensity = 0;
   }
 
@@ -581,8 +582,8 @@ export class CameraRig {
       const midZ = (this._curPos.z + vp.z) * 0.5;
       const refY = Number.isFinite(vp.y) ? vp.y : 2;
       const maxRoofGuard = refY + 3.8;
-      const gCam = Math.min(maxRoofGuard, Number(context.groundHeightAt(this._curPos.x, this._curPos.z, refY + 1.5)) || -100);
-      const gMid = Math.min(maxRoofGuard, Number(context.groundHeightAt(midX, midZ, refY + 1.5)) || -100);
+      const gCam = Math.min(maxRoofGuard, context.groundHeightAt(this._curPos.x, this._curPos.z, refY + 1.5) ?? -100);
+      const gMid = Math.min(maxRoofGuard, context.groundHeightAt(midX, midZ, refY + 1.5) ?? -100);
       const minCamY = Math.max(gCam + 1.15, gMid + 0.55);
       if (Number.isFinite(minCamY) && this._curPos.y < minCamY) {
         this._curPos.y = minCamY;
@@ -600,7 +601,10 @@ export class CameraRig {
         y: Math.cos(t * 2.3) * mag * 0.7,
         z: Math.sin(t * 1.1) * mag * 0.5,
       };
-      if (this._shakeTime === 0) this._shakeIntensity = 0;
+      if (this._shakeTime === 0) {
+        this._shakeDuration = 0;
+        this._shakeIntensity = 0;
+      }
     }
 
     this._syncBabylon(shake);
@@ -724,8 +728,8 @@ export class CameraRig {
       const midZ = (this._curPosP2.z + vp.z) * 0.5;
       const refY = Number.isFinite(vp.y) ? vp.y : 2;
       const maxRoofGuard = refY + 3.8;
-      const gCam = Math.min(maxRoofGuard, Number(context.groundHeightAt(this._curPosP2.x, this._curPosP2.z, refY + 1.5)) || -100);
-      const gMid = Math.min(maxRoofGuard, Number(context.groundHeightAt(midX, midZ, refY + 1.5)) || -100);
+      const gCam = Math.min(maxRoofGuard, context.groundHeightAt(this._curPosP2.x, this._curPosP2.z, refY + 1.5) ?? -100);
+      const gMid = Math.min(maxRoofGuard, context.groundHeightAt(midX, midZ, refY + 1.5) ?? -100);
       const minCamY = Math.max(gCam + 1.15, gMid + 0.55);
       if (Number.isFinite(minCamY) && this._curPosP2.y < minCamY) {
         this._curPosP2.y = minCamY;

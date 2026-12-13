@@ -232,7 +232,7 @@ export function createWorldSystems(scene, city = null) {
       spot,
       pos: new BABYLON.Vector3(0, 16, 0),
       active: false,
-      hp: 85,
+      hp: 45,
       hovering: false,
       fireCd: 1.2,
       phase: i * 1.57,
@@ -1108,7 +1108,7 @@ export function createWorldSystems(scene, city = null) {
       drone.root.position.copyFrom(drone.pos);
       drone.root.setEnabled(true);
       drone.active = true;
-      drone.hp = 70 + wantedLevel * 12;
+      drone.hp = 40 + wantedLevel * 8;
       drone.hovering = false;
       drone.fireCd = 1.2;
       droneDispatchTimer = DRONE_REINFORCEMENT_DELAY;

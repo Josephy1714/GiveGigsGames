@@ -6,7 +6,7 @@ import {
   Vector3,
 } from '../../vendor/babylon.js';
 import { SURFACE_IDS } from '../contracts.js';
-import { SURFACE_PROPERTIES, WORLD_CONNECTOR_ROADS } from '../data/tracks.js';
+import { sampleArenaRampHeight, SURFACE_PROPERTIES, WORLD_CONNECTOR_ROADS } from '../data/tracks.js';
 import { getWorldMaterials } from './textures.js';
 
 /**
@@ -67,13 +67,15 @@ function appendRibbonRange(buf, samples, startIdx, endIdx, closed, {
     const latL = latLeftFn(s);
     const latR = latRightFn(s);
 
-    const lx = s.pos.x + s.binormal.x * latL + s.normal.x * yOffsetLeft;
-    const ly = s.pos.y + s.binormal.y * latL + s.normal.y * yOffsetLeft;
-    const lz = s.pos.z + s.binormal.z * latL + s.normal.z * yOffsetLeft;
+    const offsetL = typeof yOffsetLeft === 'function' ? yOffsetLeft(s) : yOffsetLeft;
+    const offsetR = typeof yOffsetRight === 'function' ? yOffsetRight(s) : yOffsetRight;
+    const lx = s.pos.x + s.binormal.x * latL + s.normal.x * offsetL;
+    const ly = s.pos.y + s.binormal.y * latL + s.normal.y * offsetL;
+    const lz = s.pos.z + s.binormal.z * latL + s.normal.z * offsetL;
 
-    const rx = s.pos.x + s.binormal.x * latR + s.normal.x * yOffsetRight;
-    const ry = s.pos.y + s.binormal.y * latR + s.normal.y * yOffsetRight;
-    const rz = s.pos.z + s.binormal.z * latR + s.normal.z * yOffsetRight;
+    const rx = s.pos.x + s.binormal.x * latR + s.normal.x * offsetR;
+    const ry = s.pos.y + s.binormal.y * latR + s.normal.y * offsetR;
+    const rz = s.pos.z + s.binormal.z * latR + s.normal.z * offsetR;
 
     buf.positions.push(lx, ly, lz, rx, ry, rz);
     buf.normals.push(s.normal.x, s.normal.y, s.normal.z, s.normal.x, s.normal.y, s.normal.z);
@@ -95,6 +97,25 @@ function appendRibbonRange(buf, samples, startIdx, endIdx, closed, {
 
 function createBuffer() {
   return { positions: [], normals: [], uvs: [], indices: [] };
+}
+
+function appendRailEnd(buf, s, side, facing, innerBottom, outerBottom) {
+  const base = buf.positions.length / 3;
+  for (const [width, height] of [
+    [1.46, innerBottom], [2.36, outerBottom], [2.36, 2.65], [1.46, 2.65],
+  ]) {
+    const lat = side * (s.halfWidth + width);
+    buf.positions.push(
+      s.pos.x + s.binormal.x * lat + s.normal.x * height,
+      s.pos.y + s.binormal.y * lat + s.normal.y * height,
+      s.pos.z + s.binormal.z * lat + s.normal.z * height
+    );
+    buf.normals.push(s.tangent.x * facing, s.tangent.y * facing, s.tangent.z * facing);
+  }
+  buf.uvs.push(0, 0, 1, 0, 1, 1, 0, 1);
+  const a = base, b = base + 1, c = base + 2, d = base + 3;
+  if (side * facing > 0) buf.indices.push(a, c, b, a, d, c);
+  else buf.indices.push(a, b, c, a, c, d);
 }
 
 function appendBoxToBuffer(buf, cx, cy, cz, sx, sy, sz, yaw = 0) {
@@ -504,14 +525,20 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
   const railBuf = createBuffer();
   const buildRailSide = (sideSign) => {
     const sideName = sideSign < 0 ? 'inside' : 'outside';
+    const isOpen = (s) => branches.some((b) => isInBranchOpening(s.t, b, sideName)) ||
+      isInOpenWorldPortal(s, sideName, openWorld);
+    const bottomAt = (s, width) => {
+      const lat = sideSign * (s.halfWidth + width);
+      const terrain = options.heightAt?.(s.pos.x + s.binormal.x * lat, s.pos.z + s.binormal.z * lat);
+      const offset = (terrain - s.pos.y - s.binormal.y * lat) / s.normal.y;
+      return offset > -2.5 ? Math.min(-0.3, offset - 0.4) : -0.3;
+    };
+    const innerBottom = (s) => bottomAt(s, 1.46);
+    const outerBottom = (s) => bottomAt(s, 2.36);
     let segStart = -1;
     for (let i = 0; i <= N; i++) {
       const idx = i % N;
-      const t = samples[idx].t;
-      const open = i < N && (
-        branches.some((b) => isInBranchOpening(t, b, sideName)) ||
-        isInOpenWorldPortal(samples[idx], sideName, openWorld)
-      );
+      const open = i < N && isOpen(samples[idx]);
       if (!open && segStart < 0) {
         segStart = i;
       } else if ((open || i === N) && segStart >= 0) {
@@ -521,7 +548,7 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
           appendRibbonRange(railBuf, samples, segStart, endIdx, true, {
             latLeftFn: (s) => sideSign * (s.halfWidth + 1.46),
             latRightFn: (s) => sideSign * (s.halfWidth + 1.46),
-            yOffsetLeft: -0.3,
+            yOffsetLeft: innerBottom,
             yOffsetRight: 2.65,
             vScale: 0.12,
             flipWinding: sideSign < 0,
@@ -540,10 +567,18 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
             latLeftFn: (s) => sideSign * (s.halfWidth + 2.36),
             latRightFn: (s) => sideSign * (s.halfWidth + 2.36),
             yOffsetLeft: 2.65,
-            yOffsetRight: -0.3,
+            yOffsetRight: outerBottom,
             vScale: 0.12,
             flipWinding: sideSign < 0,
           });
+          if (segStart > 0 || isOpen(samples[N - 1])) {
+            const s = samples[segStart];
+            appendRailEnd(railBuf, s, sideSign, -1, innerBottom(s), outerBottom(s));
+          }
+          if (open || isOpen(samples[0])) {
+            const s = samples[endIdx % N];
+            appendRailEnd(railBuf, s, sideSign, 1, innerBottom(s), outerBottom(s));
+          }
         }
         segStart = -1;
       }
@@ -942,7 +977,7 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, option
   const wallBuf = createBuffer();
   const wallInnerR = tiers.midRing.outerRadius - 0.55;
   const wallOuterR = tiers.midRing.outerRadius + 1.25;
-  const wallBottomY = tiers.midRing.y - 2.2;
+  const wallBottomY = tiers.midRing.y - 4.2;
   const wallTopY = tiers.midRing.y + wallHeight;
   appendOctagonRing(wallBuf, wallInnerR, wallInnerR, wallBottomY, wallTopY, 8, 4, 0.14, openWorld, false);
   appendOctagonRing(wallBuf, wallInnerR, wallOuterR, wallTopY, wallTopY, 8, 4, 0.14, openWorld, false);
@@ -992,8 +1027,10 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, option
     const dz = r.end.z - r.start.z;
     const suppX = r.start.x + dx * 0.82;
     const suppZ = r.start.z + dz * 0.82;
-    const topY = r.start.y + (r.end.y - r.start.y) * 0.82;
-    const suppH = Math.max(0.8, topY - tiers.midRing.y - 0.18);
+    const supportDepth = r.length * 0.28;
+    // Fit the whole support under the uphill surface, including its downhill edge.
+    const topY = sampleArenaRampHeight(r, 0.82 - supportDepth / (2 * r.length));
+    const suppH = topY - tiers.midRing.y - 0.18;
     appendBoxToBuffer(
       deckBuf,
       suppX,
@@ -1001,7 +1038,7 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, option
       suppZ,
       Math.max(2.5, r.width - 0.8),
       suppH,
-      Math.max(2.5, Math.hypot(dx, dz) * 0.28),
+      supportDepth,
       Math.atan2(dx, dz)
     );
   }
@@ -1017,30 +1054,29 @@ function buildArenaMeshes(scene, arenaDef, mats, root, colliders, meshes, option
   const rampBuf = createBuffer();
   for (const r of ramps) {
     const dx = r.end.x - r.start.x;
-    const dy = r.end.y - r.start.y;
     const dz = r.end.z - r.start.z;
-    const len = Math.hypot(dx, dy, dz) || 1;
-    const horiz = Math.hypot(dx, dz) || 1;
-    const ux = dx / horiz;
-    const uz = dz / horiz;
-    const rx = -uz;
-    const rz = ux;
-    const hw = r.width * 0.5;
-    const ny = horiz / len;
-    const nx = -(dx / horiz) * (dy / len);
-    const nz = -(dz / horiz) * (dy / len);
-
-    const b = rampBuf.positions.length / 3;
-    // Left-start, Right-start, Left-end, Right-end
-    rampBuf.positions.push(
-      r.start.x - rx * hw, r.start.y, r.start.z - rz * hw,
-      r.start.x + rx * hw, r.start.y, r.start.z + rz * hw,
-      r.end.x - rx * hw, r.end.y, r.end.z - rz * hw,
-      r.end.x + rx * hw, r.end.y, r.end.z + rz * hw
-    );
-    for (let k = 0; k < 4; k++) rampBuf.normals.push(nx, ny, nz);
-    rampBuf.uvs.push(0, 0, 1, 0, 0, 2, 1, 2);
-    rampBuf.indices.push(b, b + 2, b + 3, b, b + 3, b + 1);
+    const ux = dx / r.length;
+    const uz = dz / r.length;
+    const segments = 20;
+    const samples = Array.from({ length: segments + 1 }, (_, i) => {
+      const t = i / segments;
+      const before = Math.max(0, t - 1 / segments);
+      const after = Math.min(1, t + 1 / segments);
+      const rise = sampleArenaRampHeight(r, after) - sampleArenaRampHeight(r, before);
+      const run = (after - before) * r.length;
+      const len = Math.hypot(rise, run);
+      return {
+        pos: { x: r.start.x + dx * t, y: sampleArenaRampHeight(r, t), z: r.start.z + dz * t },
+        normal: { x: -ux * rise / len, y: run / len, z: -uz * rise / len },
+        binormal: { x: uz, y: 0, z: -ux },
+        halfWidth: r.width * 0.5,
+      };
+    });
+    appendRibbonRange(rampBuf, samples, 0, segments, false, {
+      latLeftFn: (s) => -s.halfWidth,
+      latRightFn: (s) => s.halfWidth,
+      vScale: 0.16,
+    });
   }
   const rampMesh = createCustomMesh('arenaLaunchRamps', rampBuf, scene);
   rampMesh.material = mats.bridgeTimber;
@@ -1276,9 +1312,10 @@ function buildFrozenLakeSheet(scene, mats, root, colliders, meshes) {
  * Build the persistent 3D meshes and Havok static colliders for both North Pole GP
  * and Snowglobe Colosseum inside one unified 3D world.
  */
-function buildConnectorCauseways(scene, mats, root, colliders, meshes) {
+function buildConnectorCauseways(scene, mats, root, colliders, meshes, heightAt) {
   const bySurface = new Map();
   const archBuf = createBuffer();
+  const shoulderBuf = createBuffer();
 
   for (let r = 0; r < WORLD_CONNECTOR_ROADS.length; r++) {
     const road = WORLD_CONNECTOR_ROADS[r];
@@ -1311,7 +1348,7 @@ function buildConnectorCauseways(scene, mats, root, colliders, meshes) {
         pos: p,
         tangent: { x: tx, y: 0, z: tz },
         normal: { x: 0, y: 1, z: 0 },
-        binormal: { x: -tz, y: 0, z: tx },
+        binormal: { x: tz, y: 0, z: -tx },
         halfWidth: hw,
       };
     });
@@ -1329,6 +1366,24 @@ function buildConnectorCauseways(scene, mats, root, colliders, meshes) {
       uvWidth: 1,
       vScale: 0.06,
     });
+    if (heightAt) {
+      const shoulderWidth = 11;
+      for (const side of [-1, 1]) {
+        const edge = () => side * hw;
+        const outer = () => side * (hw + shoulderWidth);
+        const drop = (s) => {
+          const x = s.pos.x + s.binormal.x * outer();
+          const z = s.pos.z + s.binormal.z * outer();
+          return Math.min(-0.35, heightAt(x, z) - s.pos.y - 0.5);
+        };
+        appendRibbonRange(shoulderBuf, samples, 0, samples.length - 1, false, {
+          latLeftFn: side < 0 ? outer : edge,
+          latRightFn: side < 0 ? edge : outer,
+          yOffsetLeft: side < 0 ? drop : -0.02,
+          yOffsetRight: side < 0 ? -0.02 : drop,
+        });
+      }
+    }
 
     // Portal archway near the outer GP turn-off so the connector road is unmistakable
     const portalSample = samples[Math.min(2, samples.length - 1)];
@@ -1346,6 +1401,16 @@ function buildConnectorCauseways(scene, mats, root, colliders, meshes) {
       );
     }
     appendBoxToBuffer(archBuf, portalSample.pos.x, portalSample.pos.y + 9.0, portalSample.pos.z, hw * 2 + 5.0, 1.3, 1.3, yaw);
+  }
+
+  if (shoulderBuf.positions.length > 0) {
+    const mesh = createCustomMesh('worldConnectorSnowShoulders', shoulderBuf, scene);
+    mesh.material = mats.snowTerrain;
+    mesh.receiveShadows = true;
+    mesh.parent = root;
+    const agg = attachStaticMeshCollider(mesh, SURFACE_IDS.DEEP_SNOW_OFFROAD, 'world-connector-shoulder', scene);
+    if (agg) colliders.push(agg);
+    meshes.push(mesh);
   }
 
   for (const [surfaceId, buf] of bySurface.entries()) {
@@ -1378,7 +1443,7 @@ export function buildChristmasMap(scene, trackSpline, arenaDef, options = {}) {
   const tree = buildGiantChristmasTree(scene, mats, root, colliders, meshes);
   buildFrozenLakeSheet(scene, mats, root, colliders, meshes);
   if (options.openWorld) {
-    buildConnectorCauseways(scene, mats, root, colliders, meshes);
+    buildConnectorCauseways(scene, mats, root, colliders, meshes, options.heightAt);
   }
 
   return {

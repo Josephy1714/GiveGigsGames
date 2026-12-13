@@ -3,6 +3,7 @@ import {
   ROADS, LANDMARKS, GARAGES, KIOSKS, SAFEHOUSES, WORLD_BOUNDS, ECONOMY, MISSIONS, buildRoadGraph,
   DISTRICTS, POTOMAC_CURVE, TIDAL_BASIN, REFLECTING_POOL, GEORGETOWN_CANAL, CIRCLES
 } from './city-data.js';
+import { QUEST_GIVERS } from './quests.js';
 
 const DISTRICT_LABELS = DISTRICTS
   .filter((d) => d.id !== 'potomac')
@@ -505,6 +506,9 @@ export function createMinimap(miniCanvas, fullCanvas) {
   // vendor chain. Last-seen lists also back click/fast-travel lookup.
   let lastGunShops = [];
   let lastRanges = [];
+  let lastGroceryStores = [];
+  let lastQuestGivers = [];
+  let lastMissionPins = [];
   let lastUnlockedSafehouses = [];
 
   function listOf(state, key) {
@@ -514,6 +518,10 @@ export function createMinimap(miniCanvas, fullCanvas) {
   function rememberShops(state) {
     lastGunShops = listOf(state, 'gunShops');
     lastRanges = listOf(state, 'firingRanges');
+    lastGroceryStores = listOf(state, 'groceryStores');
+    lastQuestGivers = listOf(state, 'questGivers');
+    if (!lastQuestGivers.length) lastQuestGivers = QUEST_GIVERS;
+    lastMissionPins = listOf(state, 'missionPins');
     lastUnlockedSafehouses = listOf(state, 'unlockedSafehouses');
   }
 
@@ -545,6 +553,166 @@ export function createMinimap(miniCanvas, fullCanvas) {
       }
       ctx.restore();
     }
+  }
+
+  function drawGroceryStores(ctx, state, toScreen, withLabels, W, H) {
+    const shops = listOf(state, 'groceryStores');
+    const list = shops.length ? shops : lastGroceryStores;
+    const visible = (p) => W == null || (p.x >= -10 && p.x <= W + 10 && p.y >= -10 && p.y <= H + 10);
+    for (const s of list) {
+      if (typeof s.x !== 'number' || typeof s.z !== 'number') continue;
+      const p = toScreen(s.x, s.z);
+      if (!visible(p)) continue;
+      ctx.save();
+      ctx.fillStyle = '#86efac';
+      ctx.strokeStyle = '#022c22';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.rect(p.x - 5, p.y - 5, 10, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#14532d';
+      ctx.font = 'bold 9px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('G', p.x, p.y + 0.5);
+      ctx.restore();
+      if (withLabels && s.name) {
+        ctx.save();
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#bbf7d0';
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.75)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(s.name, p.x, p.y + 14);
+        ctx.fillText(s.name, p.x, p.y + 14);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawQuestGivers(ctx, state, toScreen, withLabels, W, H) {
+    const givers = listOf(state, 'questGivers');
+    const list = givers.length ? givers : lastQuestGivers;
+    const visible = (p) => W == null || (p.x >= -10 && p.x <= W + 10 && p.y >= -10 && p.y <= H + 10);
+    for (const g of list) {
+      const x = g.post?.x ?? g.x;
+      const z = g.post?.z ?? g.z;
+      if (typeof x !== 'number' || typeof z !== 'number') continue;
+      const p = toScreen(x, z);
+      if (!visible(p)) continue;
+      const color = g.color || '#fb923c';
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - 7);
+      ctx.lineTo(p.x + 6, p.y + 5);
+      ctx.lineTo(p.x - 6, p.y + 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      if (withLabels) {
+        ctx.save();
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = color;
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.8)';
+        ctx.lineWidth = 3;
+        const label = g.name || 'SIDE QUEST';
+        ctx.strokeText(label, p.x, p.y - 10);
+        ctx.fillText(label, p.x, p.y - 10);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawMissionPins(ctx, state, toScreen, withLabels, W, H) {
+    const pins = listOf(state, 'missionPins');
+    const list = pins.length ? pins : lastMissionPins;
+    const visible = (p) => W == null || (p.x >= -12 && p.x <= W + 12 && p.y >= -12 && p.y <= H + 12);
+    for (const m of list) {
+      if (typeof m.x !== 'number' || typeof m.z !== 'number') continue;
+      const p = toScreen(m.x, m.z);
+      if (!visible(p)) continue;
+      const color = m.active ? '#38bdf8' : m.kind === 'gig' ? '#facc15' : '#a5b4fc';
+      const r = m.active ? 6.5 : 4.5;
+      ctx.save();
+      ctx.globalAlpha = m.done && !m.active ? 0.45 : 1;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = '#020617';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      if (m.active) {
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r + 4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (withLabels && (m.active || fullZoom >= 1.35)) {
+        ctx.save();
+        ctx.font = `${m.active ? 'bold 11px' : '9px'} system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = color;
+        ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.lineWidth = 3;
+        const label = (m.name || m.id || 'MISSION').slice(0, 22);
+        ctx.strokeText(label, p.x, p.y + (m.active ? 16 : 12));
+        ctx.fillText(label, p.x, p.y + (m.active ? 16 : 12));
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawDistrictBorders(ctx, toScreen, scale) {
+    ctx.save();
+    ctx.lineWidth = Math.max(1, 1.2 * Math.min(2.2, scale * 40));
+    ctx.setLineDash([6, 5]);
+    for (const d of DISTRICTS) {
+      if (d.id === 'potomac') continue;
+      const a = toScreen(d.x0, d.z1);
+      const b = toScreen(d.x1, d.z0);
+      ctx.strokeStyle = `${d.accentColor || '#38bdf8'}55`;
+      ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawDetailedRoads(ctx, toScreen, scale) {
+    if (scale < 0.09) return;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.22)';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([4, 10]);
+    for (const r of ROADS) {
+      if ((r.width || 0) < 18) continue;
+      const p1 = toScreen(r.x1, r.z1);
+      const p2 = toScreen(r.x2, r.z2);
+      ctx.lineWidth = Math.max(0.8, Math.min(2.4, r.width * scale * 0.08));
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    if (scale >= 0.12) {
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+      for (const c of CIRCLES) {
+        const p = toScreen(c.x, c.z);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(2, c.innerR * scale * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   // Shops: filled cyan squares; ranges: hollow cyan diamonds.
@@ -1070,8 +1238,10 @@ export function createMinimap(miniCanvas, fullCanvas) {
       drawLandmarkMarker(mctx, lm, p, 'radar');
     }
 
-    // QA-20: gun shops (cyan squares) + firing ranges (hollow diamonds).
+    // Gun shops, groceries, side-quest posts, safehouses on the radar.
     drawGunShops(mctx, state, toScreen, false, W, H);
+    drawGroceryStores(mctx, state, toScreen, false, W, H);
+    drawQuestGivers(mctx, state, toScreen, false, W, H);
     drawSafehouses(mctx, toScreen, false);
 
     let instruction = null;
@@ -1199,7 +1369,20 @@ export function createMinimap(miniCanvas, fullCanvas) {
     const scale = baseMapScale() * fullZoom;
     let nearest = null;
     let best = 13;
-    for (const service of [...GARAGES, ...KIOSKS, ...lastGunShops, ...lastRanges]) {
+    const groceryHits = lastGroceryStores.map((s) => ({ ...s, kind: 'grocery' }));
+    const questHits = lastQuestGivers.map((g) => ({
+      id: `qg-${g.id}`,
+      name: g.name || 'Side quest',
+      x: g.post?.x ?? g.x,
+      z: g.post?.z ?? g.z,
+      kind: 'sidequest',
+    }));
+    const missionHits = lastMissionPins.map((m) => ({ ...m, kind: m.kind || 'mission' }));
+    for (const service of [
+      ...GARAGES, ...KIOSKS, ...lastGunShops, ...lastRanges,
+      ...groceryHits, ...questHits, ...missionHits,
+    ]) {
+      if (typeof service.x !== 'number' || typeof service.z !== 'number') continue;
       const x = fullCanvas.width / 2 + fullOffsetX + service.x * scale;
       const y = fullCanvas.height / 2 + fullOffsetY - service.z * scale;
       const distance = Math.hypot((point.x - x) * rect.width / fullCanvas.width, (point.y - y) * rect.height / fullCanvas.height);
@@ -1224,6 +1407,15 @@ export function createMinimap(miniCanvas, fullCanvas) {
       ...KIOSKS.map((k) => ({ ...k, name: k.name || 'Gear Kiosk', kind: 'kiosk' })),
       ...lastGunShops.map((s) => ({ ...s, kind: 'gunshop' })),
       ...lastRanges.map((s) => ({ ...s, kind: 'range' })),
+      ...lastGroceryStores.map((s) => ({ ...s, kind: 'grocery' })),
+      ...lastQuestGivers.map((g) => ({
+        id: `qg-${g.id}`,
+        name: `${g.name || 'Side quest'} · ${g.title || ''}`.trim(),
+        x: g.post?.x ?? g.x,
+        z: g.post?.z ?? g.z,
+        kind: 'sidequest',
+      })),
+      ...lastMissionPins.map((m) => ({ ...m, kind: m.kind || 'mission' })),
       ...unlockedSafehouseMarkers()
     ];
     for (const item of candidates) {
@@ -1251,18 +1443,20 @@ export function createMinimap(miniCanvas, fullCanvas) {
 
     fctx.save();
     drawWorldGeometry(fctx, toScreen, scale);
+    drawDistrictBorders(fctx, toScreen, scale);
+    drawDetailedRoads(fctx, toScreen, scale);
 
     // Slice 9: affordability overlays carry over to the tactical map.
     drawServiceStates(fctx, state || {}, toScreen);
 
     // Crisp District Zone Labels
     fctx.save();
-    fctx.font = '700 11px system-ui, sans-serif';
+    fctx.font = scale >= 0.14 ? '700 12px system-ui, sans-serif' : '700 10px system-ui, sans-serif';
     fctx.textAlign = 'center';
     fctx.textBaseline = 'middle';
     fctx.strokeStyle = 'rgba(2, 6, 23, 0.82)';
     fctx.lineWidth = 3;
-    fctx.fillStyle = 'rgba(125, 211, 252, 0.68)';
+    fctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
     for (const d of DISTRICT_LABELS) {
       const p = toScreen(d.x, d.z);
       fctx.strokeText(d.name, p.x, p.y);
@@ -1275,8 +1469,11 @@ export function createMinimap(miniCanvas, fullCanvas) {
       drawLandmarkMarker(fctx, lm, p, 'tactical');
     }
 
-    // QA-20: gun shops + firing ranges with name labels.
+    // POIs: guns, groceries, side-quest posts, missions, safehouses.
     drawGunShops(fctx, state, toScreen, true);
+    drawGroceryStores(fctx, state, toScreen, true);
+    drawQuestGivers(fctx, state, toScreen, true);
+    drawMissionPins(fctx, state, toScreen, true);
     drawSafehouses(fctx, toScreen, true);
 
     // Active Drones on Tactical Map

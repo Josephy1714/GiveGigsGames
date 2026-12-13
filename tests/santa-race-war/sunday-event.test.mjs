@@ -7,6 +7,7 @@ import { Vector3, Quaternion } from '../../games/santa-race-war/vendor/babylon.j
 import {
   DRIFT_TIERS,
   FIXED_DT,
+  GAME_STATES,
   ITEM_IDS,
   MODE_IDS,
   SURFACE_IDS,
@@ -34,6 +35,7 @@ import { createGrandPrixMode } from '../../games/santa-race-war/src/modes/race-m
 import { createTimeTrialMode } from '../../games/santa-race-war/src/modes/timetrial-mode.js';
 import { SynthAudio } from '../../games/santa-race-war/src/audio/synth-audio.js';
 import { VfxParticles } from '../../games/santa-race-war/src/world/particles.js';
+import { SantaRaceWarApp } from '../../games/santa-race-war/src/main.js';
 
 function makeController(id, {
   isPlayer = false,
@@ -53,6 +55,8 @@ function makeController(id, {
   const linVel = new Vector3(vel.x, vel.y, vel.z);
   const angVel = new Vector3(0, 0, 0);
   let isGrounded = grounded;
+  let rayIndex = 0;
+  const forces = [];
 
   const body = {
     id: `body-${id}`,
@@ -62,7 +66,8 @@ function makeController(id, {
     getAngularVelocityToRef: (out) => out.copyFrom(angVel),
     setAngularVelocity: (v) => angVel.copyFrom(v),
     getAngularVelocity: () => angVel.clone(),
-    applyForce: (f) => {
+    applyForce: (f, point) => {
+      forces.push({ force: f.clone(), point: point.clone() });
       linVel.x += (f.x / mass) * FIXED_DT;
       linVel.z += (f.z / mass) * FIXED_DT;
     },
@@ -88,19 +93,16 @@ function makeController(id, {
     rotationQuaternion: rotQuat,
   });
   vc.aggregate = { body };
+  const raycast = (from, _to, res) => {
+    const wheel = rayIndex++ % 4;
+    if (!(Array.isArray(isGrounded) ? isGrounded.includes(wheel) : isGrounded)) return;
+    res.setHitData({ x: 0, y: 1, z: 0 }, { x: from.x, y: 0, z: from.z });
+    res._hitDistance = 0.45;
+    res._body = { transformNode: { metadata: { surfaceId: 'asphalt' } } };
+  };
   mockScene.getPhysicsEngine = () => ({
-    raycastToRef: (_from, _to, res) => {
-      res._hasHit = isGrounded;
-      res._hitDistance = 0.45;
-      res._body = { transformNode: { metadata: { surfaceId: 'asphalt' } } };
-    },
-    getPhysicsPlugin: () => ({
-      raycast: (_from, _to, res) => {
-        res._hasHit = isGrounded;
-        res._hitDistance = 0.45;
-        res._body = { transformNode: { metadata: { surfaceId: 'asphalt' } } };
-      },
-    }),
+    raycastToRef: raycast,
+    getPhysicsPlugin: () => ({ raycast }),
   });
 
   const integrate = () => {
@@ -119,6 +121,7 @@ function makeController(id, {
     node,
     linVel,
     angVel,
+    forces,
     integrate,
     setGrounded: (v) => { isGrounded = v; },
   };
@@ -237,6 +240,7 @@ test('SR-02: Every item activation, collision, shield, reverse projectile, and h
     const cs = new CollisionSystem({ onCollisionObservable: { add: (fn) => { collisionCb = fn; return fn; }, remove: () => {} } }, events);
     cs.registerVehicle(a.vc);
     cs.registerVehicle(b.vc);
+    a.vc.state.velocity.x = 26;
     let blockedCount = 0;
     events.on(EVENT_TYPES.ITEM_BLOCKED, () => { blockedCount++; });
     collisionCb({
@@ -765,21 +769,24 @@ test('Round 2 BUG-19 & BUG-02: Connector roads meet Colosseum ring flush and lam
   assert.ok(rejected >= 0);
 });
 
-test('Round 2 BUG-09: Wall contact + postPhysicsStabilize clamp upward climb & pitch/roll without blocking ramp stunts', () => {
+test('Wall contact limits climbing while preserving collision roll and ramp stunts', () => {
   const { vc, linVel, angVel, node } = makeController('wall-r2', { isPlayer: true, pos: { x: 0, y: 1.0, z: 0 } });
   node.rotationQuaternion.copyFrom(Quaternion.FromEulerAngles(0.55, 0.2, -0.45));
 
   const cs = new CollisionSystem();
-  // Repeated wall hits inside the scrape cooldown must each clamp climb velocity and pitch/roll spin
+  // Repeated contacts must damp climb without turning a graze into a boost.
   for (let i = 0; i < 3; i++) {
-    linVel.set(8, 4.9, 6);
+    linVel.set(11, 4.9, 6);
     angVel.set(2.5, 1.0, -2.5);
+    Object.assign(vc.state.velocity, { x: 11, y: 0, z: 6 });
     cs._resolveWallContact(vc, { x: -1, y: 0.05, z: 0 }, { x: 0, y: 1, z: 0 }, 0.35);
     assert.ok(vc._wallContactTimer > 0.1, 'Wall contact must arm wall-contact timer every tick');
     assert.ok(linVel.y <= 0.45 + 1e-5, `Upward wall climb velocity (${linVel.y}) must be clamped <= 0.45`);
-    assert.equal(angVel.x, 0, 'Wall contact must zero pitch angular velocity');
-    assert.equal(angVel.z, 0, 'Wall contact must zero roll angular velocity');
+    assert.equal(angVel.x, 2.5);
+    assert.equal(angVel.z, -2.5);
+    assert.equal(linVel.z, 6, 'Wall contact must not add tangential speed');
   }
+  assert.equal(cs.consumeWallScrapes().filter((scrape) => scrape.hardImpact).length, 1);
 
   // Ground/ramp contacts (|normal.y| >= 0.55) are NOT treated as walls
   vc._wallContactTimer = 0;
@@ -788,17 +795,14 @@ test('Round 2 BUG-09: Wall contact + postPhysicsStabilize clamp upward climb & p
   assert.equal(vc._wallContactTimer, 0, 'Ramp surface contact must not arm wall clamp');
   assert.equal(linVel.y, 6, 'Ramp surface contact must keep upward launch velocity');
 
-  // Post-Havok stabilization after a wall hit restores upright pose and clamps climb
+  // Post-Havok stabilization after a wall hit clamps climb without snapping pose upright.
   vc._wallContactTimer = 0.18;
   linVel.set(6, 3.8, 6);
-  const q0 = node.rotationQuaternion;
-  const upBefore = 1 - 2 * (q0.x * q0.x + q0.z * q0.z);
+  const q0 = node.rotationQuaternion.clone();
   vc.postPhysicsStabilize();
   vc.postPhysicsStabilize();
   assert.ok(linVel.y <= 0.45 + 1e-5, `postPhysicsStabilize must clamp upward wall velocity (got ${linVel.y})`);
-  const q = node.rotationQuaternion;
-  const upAfter = 1 - 2 * (q.x * q.x + q.z * q.z);
-  assert.ok(upAfter > upBefore && upAfter > 0.85, `postPhysicsStabilize must right the car (upY ${upBefore.toFixed(3)} -> ${upAfter.toFixed(3)})`);
+  assert.deepEqual(node.rotationQuaternion.asArray(), q0.asArray());
 
   // Legit stunt launch: isStunting skips stabilization entirely
   vc._wallContactTimer = 0;
@@ -806,6 +810,68 @@ test('Round 2 BUG-09: Wall contact + postPhysicsStabilize clamp upward climb & p
   linVel.set(0, 9.5, 22);
   vc.postPhysicsStabilize();
   assert.ok(linVel.y > 9.0, 'Stunt ramp launch upward velocity must NOT be clamped');
+});
+
+test('Only contacting wheels apply drive and lateral traction', () => {
+  const input = { ...createVehicleInput(), throttle: 1 };
+  const run = (grounded) => {
+    const car = makeController('traction', { grounded, vel: { x: 4, y: 0, z: 15 } });
+    car.vc.step(FIXED_DT, input);
+    return car;
+  };
+  const air = run([]);
+  const one = run([0]);
+  const four = run([0, 1, 2, 3]);
+  const atContact = ({ forces }) => forces.filter(({ point }) => point.y === 0);
+  assert.equal(air.vc.state.groundCount, 0);
+  assert.equal(one.vc.state.groundCount, 1);
+  assert.equal(four.vc.state.groundCount, 4);
+  assert.equal(atContact(air).length, 0);
+  assert.equal(atContact(one).length, 2);
+  assert.equal(atContact(four).length, 8);
+  assert.ok(air.linVel.x > one.linVel.x && one.linVel.x > four.linVel.x);
+  assert.ok(air.linVel.z < one.linVel.z && one.linVel.z < four.linVel.z);
+});
+
+test('A large solver impulse on separating cars cannot trigger another ram', () => {
+  const a = makeController('separating-a', { vel: { x: -8, y: 0, z: 0 } });
+  const b = makeController('separating-b', { pos: { x: 3, y: 0.62, z: 0 } });
+  a.vc.state.velocity.x = -8;
+  const collisions = new CollisionSystem();
+  collisions._resolveVehiclePair(a.vc, b.vc, { normal: { x: 1, y: 0, z: 0 }, impulse: 80000 });
+  assert.equal(a.linVel.x, -8);
+  assert.equal(b.linVel.length(), 0);
+});
+
+test('The race finish frame skips subsequent simulation and live engine telemetry', () => {
+  const previous = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = () => 1;
+  try {
+    let steps = 0;
+    let telemetry = 0;
+    let renders = 0;
+    const app = {
+      state: GAME_STATES.PLAYING,
+      _loop() {},
+      _lastTime: 0,
+      _accumulator: FIXED_DT * 3,
+      _stepSimulation() {
+        steps++;
+        this.state = GAME_STATES.RESULTS;
+      },
+      _updatePlayingVisuals() { telemetry++; },
+      engineCtx: { scene: { render() { renders++; } } },
+    };
+    SantaRaceWarApp.prototype._loop.call(app, 50);
+    SantaRaceWarApp.prototype._loop.call(app, 65);
+    assert.equal(steps, 1);
+    assert.equal(telemetry, 0);
+    assert.equal(app._accumulator, 0);
+    assert.equal(renders, 2);
+  } finally {
+    if (previous) globalThis.requestAnimationFrame = previous;
+    else delete globalThis.requestAnimationFrame;
+  }
 });
 
 test('Round 2 BUG-14 & BUG-16: Track-aligned boost pads/non-cyan stunt ramps + strict /10 meter across 25 coins', () => {

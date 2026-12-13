@@ -9,6 +9,7 @@ import {
   isInRockCreek, getDistrictAt, getTrafficSignalPhase,
   terrainHeight, overlapsDrivableRoad
 } from './city-data.js';
+import { GROCERY_STORES } from './grocery.js';
 import { applyHyperDensity } from './world-density.js';
 import { buildTerrainHills } from './terrain-hills.js';
 import { facingDot, streamPriority } from './view-cull.js';
@@ -356,8 +357,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   // ---- Spatial Chunking Pool (160m x 160m streaming chunks for 4x DC) ----
   const CHUNK_SIZE = 160;
-  // Tighter rings than before — behind-camera cull + forward bias do the rest.
-  const chunkRadii = [280, 340, 400, 460];
+  // Distance rings for outer streaming. Generation order is still front-biased;
+  // enable/disable stays omnidirectional so set dressing doesn't vanish behind you.
+  const chunkRadii = [320, 390, 460, 520];
   const chunks = new Map();
   const megaBatches = new Map();
   let megaBatchIndex = 0;
@@ -369,7 +371,6 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   let lastChunkRadius = 0;
   let chunkRadius = 0;
   let pendingOuterChunks = [];
-  let chunkFreezeArmMs = 0;
   let chunkViewFx = 0;
   let chunkViewFz = 1;
   let fadeFrame = 0;
@@ -440,6 +441,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
     for (let i = 0; i < SAFEHOUSES.length; i++) {
       const p = SAFEHOUSES[i];
+      if (Math.hypot(midX - p.x, midZ - p.z) < 72) return true;
+    }
+    for (let i = 0; i < GROCERY_STORES.length; i++) {
+      const p = GROCERY_STORES[i];
       if (Math.hypot(midX - p.x, midZ - p.z) < 72) return true;
     }
     return false;
@@ -584,21 +589,13 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     }
   }
 
-  function armChunkFreeze(ms = 220) {
-    chunkFreezeArmMs = Math.max(chunkFreezeArmMs, ms);
+  // Never freezeActiveMeshes while streaming — a frozen active list ignores
+  // later setEnabled(true) on cars/set-dressing (looked like "water shows more"
+  // because swimming bounced the freeze arm more often).
+  function bumpActiveList() {
     if (scene.isActiveMeshesFrozen) {
       try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
     }
-  }
-
-  function tickChunkFreeze(dt) {
-    if (chunkFreezeArmMs <= 0) return;
-    chunkFreezeArmMs -= dt * 1000;
-    if (chunkFreezeArmMs > 0) return;
-    chunkFreezeArmMs = 0;
-    try {
-      if (!scene.isActiveMeshesFrozen) scene.freezeActiveMeshes();
-    } catch { /* optional on lean builds */ }
   }
 
   let hasChunksToUnload = false;
@@ -619,14 +616,13 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const baseRadius = Math.round(chunkRadius / 8) * 8;
     const dxv = vx - lastChunkViewX;
     const dzv = vz - lastChunkViewZ;
-    tickChunkFreeze(dt);
 
     // Steady cruise: only stream the next pending chunk (front-biased queue).
     if (!hasChunksToUnload && baseRadius === lastChunkRadius && dxv * dxv + dzv * dzv < 64) {
       const next = pendingOuterChunks.pop();
       if (next) {
         generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
-        armChunkFreeze(180);
+        bumpActiveList();
       }
       return;
     }
@@ -635,13 +631,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     lastChunkRadius = baseRadius;
 
     const onSq = baseRadius * baseRadius;
-    const offSq = (baseRadius + 50) * (baseRadius + 50);
-    const unloadSq = (baseRadius + 200) * (baseRadius + 200);
-    const keepCloseSq = 50 * 50;
-    const behindOnSq = (baseRadius * 0.42) * (baseRadius * 0.42);
-    const behindOffSq = (baseRadius * 0.55) * (baseRadius * 0.55);
+    const offSq = (baseRadius + 60) * (baseRadius + 60);
+    const unloadSq = (baseRadius + 220) * (baseRadius + 220);
 
-    // Rebuild pending in front-first order so zone entry fills the view cone first.
+    // Front-first generation only — every in-range cell still streams eventually.
     pendingOuterChunks = [];
     const cRad = Math.ceil(baseRadius / CHUNK_SIZE);
     const vcx = Math.floor(vx / CHUNK_SIZE);
@@ -656,8 +649,6 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         const dSq = (midX - vx) * (midX - vx) + (midZ - vz) * (midZ - vz);
         if (dSq > onSq) continue;
         const facing = facingDot(vx, vz, fx, fz, midX, midZ);
-        // Skip far-behind empties — player isn't looking that way.
-        if (facing < -0.35 && dSq > keepCloseSq) continue;
         pendingOuterChunks.push({
           cx, cz, dSq,
           score: streamPriority(dSq, facing),
@@ -668,21 +659,19 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const next = pendingOuterChunks.pop();
     if (next) {
       generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
-      armChunkFreeze(200);
+      bumpActiveList();
     }
 
     let changed = false;
     const removedColliders = new Set();
     let unloadedChunk = false;
     let toggles = 0;
-    const MAX_TOGGLES = 5;
+    const MAX_TOGGLES = 12;
     hasChunksToUnload = false;
     for (const [k, ch] of chunks.entries()) {
       const dx = ch.x - vx;
       const dz = ch.z - vz;
       const dSq = dx * dx + dz * dz;
-      const facing = facingDot(vx, vz, fx, fz, ch.x, ch.z);
-      const behind = facing < -0.22 && dSq > keepCloseSq;
 
       if (ch.isOuter && dSq > unloadSq && unloadedChunk) hasChunksToUnload = true;
       if (ch.isOuter && dSq > unloadSq && !unloadedChunk) {
@@ -694,26 +683,24 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         continue;
       }
 
-      const offLimit = behind ? behindOffSq : offSq;
-      const onLimit = behind ? behindOnSq : onSq;
-      if (ch.active && dSq > offLimit) {
+      // Omnidirectional show/hide — set dressing must stay up beside/behind you.
+      if (ch.active && dSq > offSq) {
         if (toggles >= MAX_TOGGLES) { hasChunksToUnload = true; continue; }
         toggles++;
         ch.active = false;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(false);
         changed = true;
-      } else if (!ch.active && dSq < onLimit && (!behind || dSq < keepCloseSq * 1.4)) {
+      } else if (!ch.active && dSq < onSq) {
         if (toggles >= MAX_TOGGLES) { hasChunksToUnload = true; continue; }
         toggles++;
         ch.active = true;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(true);
         changed = true;
       }
-      // Fade edge meshes every 4th frame to cut per-frame visibility writes.
       if (fadeFrame === 0) fadeChunk(ch, dSq, baseRadius);
     }
     if (removedColliders.size) removeChunkColliders(removedColliders);
-    if (changed) armChunkFreeze(240);
+    if (changed) bumpActiveList();
   }
 
   const landscapedGround = [];
@@ -2468,7 +2455,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         chunkingActive = false;
         lastChunkRadius = 0; // Apply the current camera and quality radius on the next update.
         lastMegaDetail = -1;
-        armChunkFreeze(320);
+        bumpActiveList();
       } catch (err) {
         chunkingActive = false;
         if (typeof console !== 'undefined' && console.warn) {
@@ -2519,6 +2506,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
             const b = list[i];
             if (b.visited === vid) continue;
             b.visited = vid;
+            if (opts && opts.ignoreCollider && b === opts.ignoreCollider) continue;
             // Vehicles can clear low vaultable street furniture (bollards, jersey barriers, benches).
             if (skipLowVaultable && b.vaultable !== false && b.maxY <= 1.45) continue;
             if (pos.y >= b.maxY - 0.05 || pos.y + height <= b.minY + 0.05) continue;
@@ -2880,7 +2868,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const fx = forwardDir.x / fLen;
     const fz = forwardDir.z / fLen;
 
-    const maxScan = 2.2;
+    const maxScan = 2.55;
     const vid = ++visitCounter;
     const endX = pos.x + fx * (maxScan + playerRadius);
     const endZ = pos.z + fz * (maxScan + playerRadius);
@@ -2953,8 +2941,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         return {
           kind: 'hurdle',
           obstacleTopY: b.maxY,
+          relTop,
           landPos: new BABYLON.Vector3(lx, landY, lz),
-          obstacleDepth
+          obstacleDepth,
+          collider: b
         };
       }
     }
@@ -2967,8 +2957,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     return {
       kind: 'mantle',
       obstacleTopY: b.maxY,
+      relTop,
       landPos: new BABYLON.Vector3(mx, b.maxY, mz),
-      obstacleDepth
+      obstacleDepth,
+      collider: b
     };
   }
 

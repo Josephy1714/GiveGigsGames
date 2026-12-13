@@ -535,7 +535,99 @@ function partInst(scene, layer, kind, mat, meshKind, seg, x, y, z, sx, sy, sz, i
   return inst;
 }
 
-const HAIR_STYLES = ['crop', 'mop', 'bun', 'fade', 'long'];
+export const HAIR_STYLES = ['crop', 'mop', 'bun', 'fade', 'long'];
+export { IRIS_COLORS };
+
+/**
+ * Rebuild the player's face-realism layer (skin tone, eyes, hair, face detail).
+ * Used by creation, clothing/surgery menus, and boot.
+ */
+export function applyPlayerFaceRebuild(scene, avatar, opts = {}) {
+  if (!scene || !avatar?.root) return false;
+  const skinTone = Math.max(0, Math.min(SKIN_TONES.length - 1, Number(opts.skinTone) | 0));
+  const hairStyle = HAIR_STYLES.includes(opts.hairStyle) ? opts.hairStyle : 'crop';
+  const hairColor = HAIR_COLORS[opts.hairColor] ? opts.hairColor : 'noir';
+  const iris = Math.max(0, Math.min(IRIS_COLORS.length - 1, Number(opts.iris) | 0));
+  const jawScale = Number.isFinite(opts.jawScale) ? opts.jawScale : 1;
+  const browHeavy = Number.isFinite(opts.browHeavy) ? opts.browHeavy : 1;
+  const gender = opts.gender === 'f' || opts.gender === 'female' || opts.gender === 'trans-woman'
+    ? 'f' : (opts.gender === 'm' || opts.gender === 'male' ? 'm' : (avatar.genderId === 'male' ? 'm' : 'f'));
+
+  let layer = null;
+  try {
+    const kids = avatar.root.getChildren?.() || [];
+    layer = kids.find((n) => n?.name === 'face-realism') || null;
+  } catch { layer = null; }
+  if (layer) {
+    for (const child of [...layer.getChildren()]) {
+      try { child.dispose(); } catch { /* ok */ }
+    }
+  } else {
+    layer = new BABYLON.TransformNode('face-realism', scene);
+    layer.parent = avatar.root;
+  }
+  avatar.root.metadata = { ...(avatar.root.metadata || {}), realism: true, presenceLayer: layer };
+
+  graftToneCap(scene, layer, skinTone);
+  graftEyes(scene, layer, iris);
+  graftFaceDetails(scene, layer, skinTone);
+  graftHair(scene, layer, hairStyle, hairColor);
+  graftHandsShoes(scene, avatar, skinTone, { gender });
+
+  // Face kit morph: jaw / brow scaling on grafted parts.
+  try {
+    for (const child of layer.getChildren()) {
+      const n = child?.name || '';
+      if (/chin|jaw|tonejaw/i.test(n) && child.scaling) {
+        child.scaling.x *= jawScale;
+        child.scaling.z *= jawScale;
+      }
+      if (/brow/i.test(n) && child.scaling) {
+        child.scaling.y *= browHeavy;
+        child.scaling.x *= 0.95 + browHeavy * 0.05;
+      }
+    }
+  } catch { /* morph optional */ }
+
+  // Animated lids/brows/jaw for updateFace (realistic-animation).
+  try {
+    ensureAnimatedFaceParts(scene, avatar, layer, skinTone);
+  } catch { /* animated face optional */ }
+
+  return true;
+}
+
+function ensureAnimatedFaceParts(scene, avatar, layer, skinTone) {
+  if (avatar.face?.lidL && avatar.face?.lidR) return;
+  const skin = getSkinMaterial(scene, skinTone);
+  const hy = RIG_CONTRACT.headY;
+  const mk = (name, mat, x, y, z, sx, sy, sz) => {
+    const m = BABYLON.MeshBuilder.CreateBox(name, { size: 1 }, scene);
+    m.material = mat;
+    m.position.set(x, y, z);
+    m.scaling.set(sx, sy, sz);
+    m.isPickable = false;
+    m.parent = layer;
+    m.metadata = { baseY: sy };
+    return m;
+  };
+  const lidL = mk('anim-lid-L', skin, -0.072, hy + 0.035, 0.175, 0.07, 0.035, 0.025);
+  const lidR = mk('anim-lid-R', skin, 0.072, hy + 0.035, 0.175, 0.07, 0.035, 0.025);
+  const browL = mk('anim-brow-L', skin, -0.07, hy + 0.07, 0.155, 0.09, 0.02, 0.03);
+  const browR = mk('anim-brow-R', skin, 0.07, hy + 0.07, 0.155, 0.09, 0.02, 0.03);
+  browL.metadata.baseY = hy + 0.07;
+  browR.metadata.baseY = hy + 0.07;
+  const jaw = mk('anim-jaw', skin, 0, hy - 0.18, 0.08, 0.16, 0.07, 0.12);
+  avatar.face = {
+    ...(avatar.face || {}),
+    layer,
+    lidL,
+    lidR,
+    browL,
+    browR,
+    jaw,
+  };
+}
 
 export function graftHair(scene, layer, style = 'crop', colorKey = 'noir') {
   const hair = getHairMaterial(scene, colorKey);
@@ -796,20 +888,18 @@ export function applyRealisticHumanGraphics(scene, charMgr) {
     return true;
   };
 
-  // Player: full detail (eyes even under the visor band read as glow depth).
+  // Player: full detail — initial mid tone; creation / surgery rebuilds via applyPlayerFaceRebuild.
   const avatar = charMgr?.playerAvatar;
-  if (avatar) {
-    if (avatar.root) {
-      avatar.root.metadata = { ...(avatar.root.metadata || {}), realism: true };
-      const layer = new BABYLON.TransformNode('face-realism', scene);
-      layer.parent = avatar.root;
-      graftToneCap(scene, layer, 2);
-      graftEyes(scene, layer, 2);
-      graftFaceDetails(scene, layer, 2);
-      graftHair(scene, layer, 'crop', 'noir');
-      graftHandsShoes(scene, avatar, 2, { gender: avatar.genderId || avatar.gender || 'm' });
-      faces++;
-    }
+  if (avatar?.root) {
+    avatar.root.metadata = { ...(avatar.root.metadata || {}), realism: true };
+    applyPlayerFaceRebuild(scene, avatar, {
+      skinTone: 2,
+      hairStyle: 'crop',
+      hairColor: 'noir',
+      iris: 2,
+      gender: avatar.genderId || avatar.gender || 'm',
+    });
+    faces++;
   }
 
   // Civilians: deterministic variety by index (stable across respawns).

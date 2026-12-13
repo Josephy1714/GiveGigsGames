@@ -359,17 +359,50 @@ export function createCharacterManager(scene, city, camera = null) {
   rebuildFpArms();
   fpRigRoot.setEnabled(false);
   playerAvatar.fpRig = fpRig;
-  function setPlayerOutfit(outfitId) {
-    const id = applyArmHandVariant(playerAvatar, outfitId);
+  const OUTFIT_MAT_NAMES = new Set([
+    'ch-pjacket', 'civ-kstreet', 'civ-gtown', 'civ-tourist', 'civ-exodus', 'ch-cop',
+    'civ-0', 'civ-1', 'civ-2', 'civ-3', 'civ-4', 'civ-metro',
+  ]);
+  function visitClothMeshes(node, fn) {
+    if (!node) return;
+    if (node.material) fn(node);
+    const kids = node.getChildren?.() || [];
+    for (const c of kids) visitClothMeshes(c, fn);
+  }
+  /** Full-body outfit: sleeves + torso/trim/detail jacket meshes all use outfit sleeve mat. */
+  function setPlayerOutfit(outfitId, opts = {}) {
+    const outfit = PLAYER_OUTFITS.find((o) => o.id === outfitId) || PLAYER_OUTFITS[0];
+    const id = applyArmHandVariant(playerAvatar, outfit.id);
     fpRig.armVariant = id;
     rebuildFpArms();
+    if (opts.fullBody !== false) {
+      const sleeve = outfit.sleeve || playerJacket;
+      const cuff = outfit.cuff || playerVisor;
+      visitClothMeshes(playerAvatar.root, (mesh) => {
+        const n = mesh.material?.name || '';
+        if (mesh.metadata?.playerCloth === 'jacket' || OUTFIT_MAT_NAMES.has(n) || n === playerJacket.name) {
+          // Keep pants / skin / visor accents; only body cloth + prior outfit jackets.
+          if (/pants|skin|pvisor|cvisor|hair|shadow|wbody|wglow|boot|shoe/i.test(n)) return;
+          if (n === cuff.name) return;
+          mesh.material = sleeve;
+          mesh.metadata = { ...(mesh.metadata || {}), playerCloth: 'jacket' };
+        }
+      });
+      // Shoulder pads / backpack built with playerJacket at spawn.
+      visitClothMeshes(playerAvatar.root, (mesh) => {
+        if (mesh.material === playerJacket) {
+          mesh.material = sleeve;
+          mesh.metadata = { ...(mesh.metadata || {}), playerCloth: 'jacket' };
+        }
+      });
+    }
+    playerAvatar.outfitId = id;
     return id;
   }
-  // Binds visibility to camera mode. Call after every firstPerson toggle,
-  // enter/exit vehicle, and hotwire finish. fpRig visible IFF firstPerson;
-  // third-person avatar rule is left to the caller (car/micro/on-foot).
+  // Phone/inventory sleeve arms only — not the normal FPS viewmodel (firstPersonRig).
+  // Keeping these off in plain FP stops giant sleeve boxes from filling the lens.
   function setFirstPersonVisible(isFP) {
-    fpRigRoot.setEnabled(!!isFP);
+    if (!isFP) fpRigRoot.setEnabled(false);
   }
   function attachFpRig(camera) {
     fpRigRoot.parent = camera;
@@ -492,7 +525,8 @@ export function createCharacterManager(scene, city, camera = null) {
   // swaps, gender and realism retunes all carry over automatically.
   const fpRoot = new BABYLON.TransformNode('fp-rig', scene);
   if (camera) fpRoot.parent = camera;
-  fpRoot.position.set(0.25, -0.24, 0.55);
+  // Low in the frame so hands/gun never cover the center of the screen.
+  fpRoot.position.set(0.28, -0.32, 0.62);
   fpRoot.setEnabled(false);
   const fpGun = new BABYLON.TransformNode('fp-gun', scene);
   fpGun.parent = fpRoot;
@@ -541,6 +575,8 @@ export function createCharacterManager(scene, city, camera = null) {
   playerAvatar.rollDir = { x: 0, z: 1 };
   playerAvatar.isInvulnerable = false;
   playerAvatar.vaultTimer = 0;
+  playerAvatar.vaultDuration = 0.42;
+  playerAvatar.vaultStyle = null;
   playerAvatar.isSwimming = false;
   playerAvatar.swimSpeed = 0;
   playerAvatar.swimStyle = 'auto';
@@ -767,7 +803,15 @@ export function createCharacterManager(scene, city, camera = null) {
     return true;
   }
 
-  function tryVaultOrMantle(playerPos, forwardX, forwardZ) {
+  function startVaultAnim(style = 'hurdle', duration = 0.42) {
+    if (playerAvatar.isSwimming) return false;
+    playerAvatar.vaultStyle = style;
+    playerAvatar.vaultDuration = Math.max(0.28, duration);
+    playerAvatar.vaultTimer = playerAvatar.vaultDuration;
+    return true;
+  }
+
+  function tryVaultOrMantle(playerPos, forwardX, forwardZ, style = 'hurdle', duration = 0.42) {
     if (playerAvatar.vaultTimer > 0 || playerAvatar.isSwimming) return false;
     if (city?.raycastOcclusion) {
       const origin = new BABYLON.Vector3(playerPos.x, playerPos.y + 0.6, playerPos.z);
@@ -775,8 +819,54 @@ export function createCharacterManager(scene, city, camera = null) {
       const hit = city.raycastOcclusion(origin, tgt, 0.1, false);
       if (!hit) return false;
     }
-    playerAvatar.vaultTimer = 0.42;
-    return true;
+    return startVaultAnim(style, duration);
+  }
+
+  function poseVault(p, style) {
+    const a = playerAvatar;
+    a.torso.rotation.y = 0;
+    a.armL.rotation.z = 0;
+    a.armR.rotation.z = 0;
+    const k = Math.sin(p * Math.PI);
+    if (style === 'mantle') {
+      const reach = p < 0.32 ? p / 0.32 : p < 0.72 ? 1 : 1 - (p - 0.72) / 0.28;
+      const pull = p < 0.28 ? 0 : p < 0.78 ? (p - 0.28) / 0.5 : 1;
+      a.torso.rotation.x = 0.55 * reach - 0.22 * pull;
+      a.armL.rotation.x = -1.85 * reach + 0.4 * pull;
+      a.armR.rotation.x = -1.7 * reach + 0.35 * pull;
+      a.armL.rotation.z = 0.28 * reach;
+      a.armR.rotation.z = -0.22 * reach;
+      a.legL.rotation.x = 1.15 * pull * (p < 0.7 ? 1 : 1 - (p - 0.7) / 0.3);
+      a.legR.rotation.x = 0.55 * reach + 0.7 * pull * (p < 0.82 ? 1 : 0.2);
+      return;
+    }
+    if (style === 'kong') {
+      a.torso.rotation.x = 0.95 * k;
+      a.armL.rotation.x = 0.85 * k;
+      a.armR.rotation.x = 0.85 * k;
+      a.legL.rotation.x = 1.35 * k;
+      a.legR.rotation.x = 1.2 * k;
+      return;
+    }
+    if (style === 'lazy') {
+      a.torso.rotation.x = 0.32 * k;
+      a.torso.rotation.y = 0.42 * k;
+      a.armL.rotation.x = -1.55 * k;
+      a.armR.rotation.x = 0.45 * k;
+      a.armL.rotation.z = 0.35 * k;
+      a.legL.rotation.x = 1.05 * k;
+      a.legR.rotation.x = -0.35 * k;
+      return;
+    }
+    // Speed hurdle: lead knee + opposite arm, trailing leg snaps through.
+    const lead = Math.sin(Math.min(1, p * 1.35) * Math.PI);
+    const trail = Math.sin(Math.max(0, p - 0.18) / 0.82 * Math.PI);
+    a.torso.rotation.x = 0.38 * k;
+    a.torso.rotation.y = -0.28 * lead + 0.18 * trail;
+    a.armL.rotation.x = -1.25 * lead;
+    a.armR.rotation.x = -0.35 * k + 0.7 * trail;
+    a.legL.rotation.x = 1.25 * lead;
+    a.legR.rotation.x = -0.55 * lead + 0.95 * trail;
   }
 
   /**
@@ -799,6 +889,7 @@ export function createCharacterManager(scene, city, camera = null) {
       playerAvatar.slideTimer = 0;
       playerAvatar.rollTimer = 0;
       playerAvatar.vaultTimer = 0;
+      playerAvatar.vaultStyle = null;
       playerAvatar.isInvulnerable = false;
       playerAvatar.torso.rotation.set(0, 0, 0);
       playerAvatar.armL.rotation.set(0, 0, 0);
@@ -874,12 +965,16 @@ export function createCharacterManager(scene, city, camera = null) {
     }
     if (playerAvatar.vaultTimer > 0) {
       playerAvatar.vaultTimer = Math.max(0, playerAvatar.vaultTimer - dt);
-      const arc = Math.sin((playerAvatar.vaultTimer / 0.42) * Math.PI);
-      playerAvatar.torso.rotation.x = 0.45 * arc;
-      playerAvatar.armL.rotation.x = -1.4 * arc;
-      playerAvatar.armR.rotation.x = -1.4 * arc;
-      playerAvatar.legL.rotation.x = 0.9 * arc;
-      playerAvatar.legR.rotation.x = -0.5 * arc;
+      const dur = playerAvatar.vaultDuration || 0.42;
+      const p = 1 - playerAvatar.vaultTimer / dur;
+      poseVault(Math.max(0, Math.min(1, p)), playerAvatar.vaultStyle || 'hurdle');
+      if (playerAvatar.vaultTimer <= 0) {
+        playerAvatar.torso.rotation.set(0, 0, 0);
+        playerAvatar.armL.rotation.set(0, 0, 0);
+        playerAvatar.armR.rotation.set(0, 0, 0);
+        playerAvatar.legL.rotation.set(0, 0, 0);
+        playerAvatar.legR.rotation.set(0, 0, 0);
+      }
       return;
     }
     if (playerAvatar.isSwimming) {
@@ -1242,7 +1337,7 @@ export function createCharacterManager(scene, city, camera = null) {
       active: false,
       role: i < 2 ? 'interceptor' : 'foot',
       targetPos: null,
-      hp: 90,
+      hp: 40,
       fireCd: 0.8 + Math.random(),
       phase: i * 1.3
     });
@@ -1294,7 +1389,7 @@ export function createCharacterManager(scene, city, camera = null) {
       rotY: 0,
       active: false,
       isDrone: true,
-      hp: 85,
+      hp: 45,
       fireCd: 1.1 + i * 0.4,
       orbitAngle: (i / 4) * Math.PI * 2,
       orbitSpeed: (i % 2 === 0 ? 1 : -1) * (0.62 + i * 0.08),
@@ -1474,8 +1569,8 @@ export function createCharacterManager(scene, city, camera = null) {
       if (r.shadow) r.shadow.setEnabled(distSq < 1600);
       const facing = facingDot(playerPos.x, playerPos.z, fx, fz, r.pos.x, r.pos.z);
       const keep = shouldRenderInView({
-        distSq, facing, range: 150, visible: root.isEnabled(),
-        keepClose: 40, frontDot: -0.3, keepDot: -0.6, rangeHysteresis: 20,
+        distSq, facing, range: 160, visible: root.isEnabled(),
+        keepClose: 70, frontDot: -0.7, keepDot: -0.9, rangeHysteresis: 30,
       });
       if (!keep) { root.setEnabled(false); continue; }
       root.setEnabled(true);
@@ -2118,7 +2213,7 @@ export function createCharacterManager(scene, city, camera = null) {
 
   // Dismount target: an interceptor driver getting out next to their car.
   // Prefers a fully recycled unit so fresh kills still read as corpses.
-  function spawnCopAt(x, z, hp = 90, shout) {
+  function spawnCopAt(x, z, hp = 40, shout) {
     const cop = cops.find((c) => !c.active && (c.corpseTimer ?? 0) <= 0 && !c.ragdoll?.active);
     return deployCop(cop || null, x, z, hp, shout);
   }
@@ -2250,8 +2345,8 @@ export function createCharacterManager(scene, city, camera = null) {
           {
             const facingR = facingDot(playerPos.x, playerPos.z, viewFx, viewFz, c.pos.x, c.pos.z);
             const keepR = shouldRenderInView({
-              distSq: lodR, facing: facingR, range: 150, visible: c.rig.root.isEnabled(),
-              keepClose: 40, frontDot: -0.3, keepDot: -0.6, rangeHysteresis: 20,
+              distSq: lodR, facing: facingR, range: 160, visible: c.rig.root.isEnabled(),
+              keepClose: 70, frontDot: -0.7, keepDot: -0.9, rangeHysteresis: 30,
             });
             if (!keepR) { c.rig.root.setEnabled(false); continue; }
           }
@@ -2280,8 +2375,8 @@ export function createCharacterManager(scene, city, camera = null) {
           || c.state === 'down' || c.state === 'cower' || c.state === 'robbed';
         const facing = facingDot(playerPos.x, playerPos.z, viewFx, viewFz, c.pos.x, c.pos.z);
         const keep = engaged || shouldRenderInView({
-          distSq: lodDistSq, facing, range: 150, visible: c.rig.root.isEnabled(),
-          keepClose: 42, frontDot: -0.3, keepDot: -0.6, rangeHysteresis: 22,
+          distSq: lodDistSq, facing, range: 160, visible: c.rig.root.isEnabled(),
+          keepClose: 70, frontDot: -0.7, keepDot: -0.9, rangeHysteresis: 30,
         });
         if (!keep) { c.rig.root.setEnabled(false); continue; }
       }
@@ -2932,7 +3027,7 @@ export function createCharacterManager(scene, city, camera = null) {
           const sx = Math.max(WORLD_BOUNDS.minX + 16, Math.min(WORLD_BOUNDS.maxX - 16, playerPos.x + Math.cos(ang) * spawnDist));
           const sz = Math.max(WORLD_BOUNDS.minZ + 16, Math.min(WORLD_BOUNDS.maxZ - 16, playerPos.z + Math.sin(ang) * spawnDist));
           d.pos.set(sx, d.hoverBaseY, sz);
-          d.hp = 75 + wantedLevel * 15;
+          d.hp = 40 + wantedLevel * 8;
           d.fireCd = 0.9 + Math.random() * 0.8;
           d.active = true;
           d.root.setEnabled(true);
@@ -3002,6 +3097,7 @@ export function createCharacterManager(scene, city, camera = null) {
     updatePlayerAvatarAnim,
     startSlide,
     startDodgeRoll,
+    startVaultAnim,
     tryVaultOrMantle,
     updateSwimState,
     getWeaponNoiseRadius,

@@ -149,60 +149,6 @@ export function resolveCarCollisionImpulse(
 }
 
 /**
- * Compute gentle glancing wall-scrape deflection impulse so cars slide smoothly
- * along candy-cane barriers instead of dead-stopping on grazing contact.
- *
- * @param {{x:number,y:number,z:number}} velocity
- * @param {{x:number,y:number,z:number}} normal
- * @param {number} [mass=650]
- * @returns {{ deflected: boolean, scrapeSpeed: number, normalImpact: number, tangentDir: {x:number,y:number,z:number}, impulse: {x:number,y:number,z:number} }}
- */
-export function computeWallGlanceDeflection(velocity = {}, normal = { x: 0, y: 0, z: 1 }, mass = 650) {
-  const vx = velocity.x || 0;
-  const vy = velocity.y || 0;
-  const vz = velocity.z || 0;
-  const nLen = Math.hypot(normal.x || 0, normal.y || 0, normal.z || 0) || 1;
-  const nx = (normal.x || 0) / nLen;
-  const ny = (normal.y || 0) / nLen;
-  const nz = (normal.z || 0) / nLen;
-
-  const vn = vx * nx + vy * ny + vz * nz;
-  const tx = vx - vn * nx;
-  const ty = vy - vn * ny;
-  const tz = vz - vn * nz;
-  const scrapeSpeed = Math.hypot(tx, ty, tz);
-  const normalImpact = Math.abs(vn);
-
-  if (scrapeSpeed < 3.5 || scrapeSpeed < normalImpact * 0.65) {
-    return {
-      deflected: false,
-      scrapeSpeed,
-      normalImpact,
-      tangentDir: { x: 0, y: 0, z: 0 },
-      impulse: { x: 0, y: 0, z: 0 },
-    };
-  }
-
-  const tDir = { x: tx / scrapeSpeed, y: ty / scrapeSpeed, z: tz / scrapeSpeed };
-  const safeMass = Math.max(1, mass);
-  const slidePreserve = clamp(scrapeSpeed, 3.5, 28) * safeMass * 0.14;
-  const cushionMag = clamp(normalImpact, 0, 14) * safeMass * 0.25;
-  const vnSign = vn >= 0 ? 1 : -1;
-
-  return {
-    deflected: true,
-    scrapeSpeed,
-    normalImpact,
-    tangentDir: tDir,
-    impulse: {
-      x: tDir.x * slidePreserve - nx * vnSign * cushionMag,
-      y: 0,
-      z: tDir.z * slidePreserve - nz * vnSign * cushionMag,
-    },
-  };
-}
-
-/**
  * Hooks Havok collision observables (plus optional pairwise fallback) to handle
  * vehicle-vs-vehicle Heavy Rams, radial knockback, and wall-scrape spark detection.
  */
@@ -324,21 +270,13 @@ export class CollisionSystem {
     const normal = evt.normal ?? { x: 1, y: 0, z: 0 };
     const vA = aState.velocity ?? { x: 0, y: 0, z: 0 };
     const vB = bState.velocity ?? { x: 0, y: 0, z: 0 };
-    const velClosing = Math.abs(
-      (vA.x - vB.x) * normal.x + (vA.y - vB.y) * normal.y + (vA.z - vB.z) * normal.z
-    );
-
-    const minMass = Math.min(aState.mass ?? 650, bState.mass ?? 650);
-    const impulseSpeedEst = Math.abs(evt.impulse ?? 0) / Math.max(1, minMass * 0.65);
-    const relSpeed = Math.max(velClosing, impulseSpeedEst);
-
-    if (relSpeed < 2.0) return;
-
-    this._pairCooldowns.set(pairKey, this.options.hitCooldown);
-
-    const resolution = resolveCarCollisionImpulse(aState, bState, normal, relSpeed, {
+    // State velocities precede the solver step. Its reported impulse can include
+    // overlap correction and must not be converted into another collision hit.
+    const resolution = resolveCarCollisionImpulse(aState, bState, normal, undefined, {
       heavyRamThreshold: this.options.heavyRamThreshold,
     });
+    if (resolution.relSpeed < 2.0) return;
+    this._pairCooldowns.set(pairKey, this.options.hitCooldown);
 
     const aSpeed = Math.hypot(vA.x, vA.y, vA.z) * getRamModifier(aState);
     const bSpeed = Math.hypot(vB.x, vB.y, vB.z) * getRamModifier(bState);
@@ -347,6 +285,7 @@ export class CollisionSystem {
     const targetId = attackerIsA ? idB : idA;
     const attackerVeh = attackerIsA ? vehA : vehB;
     const victimVeh = attackerIsA ? vehB : vehA;
+    const attackerState = attackerIsA ? aState : bState;
     const victimState = attackerIsA ? bState : aState;
 
     const point = evt.point
@@ -426,27 +365,38 @@ export class CollisionSystem {
     const retainX = atkSpd > 1e-4 ? (atkVel.x / atkSpd) * retentionMag : 0;
     const retainZ = atkSpd > 1e-4 ? (atkVel.z / atkSpd) * retentionMag : 0;
 
+    // Apply the knockback at bumper height so a side hit can load the outside
+    // wheels and lift the inside wheels. The impulse strength stays the same.
+    const bumperPoint = (state) => {
+      const p = state.position;
+      if (!p) return point;
+      return {
+        x: p.x + clamp(point.x - p.x, -1.0, 1.0),
+        y: p.y + clamp(point.y - p.y, resolution.isHeavyRam ? 0.45 : 0.18, 0.65),
+        z: p.z + clamp(point.z - p.z, -1.65, 1.65),
+      };
+    };
     attackerVeh.applyImpulse?.({
       x: (attackerIsA ? resolution.impulseOnA.x : resolution.impulseOnB.x) * (attackerIsA ? scaleA : scaleB) + retainX,
       y: (attackerIsA ? resolution.impulseOnA.y : resolution.impulseOnB.y) * (attackerIsA ? scaleA : scaleB),
       z: (attackerIsA ? resolution.impulseOnA.z : resolution.impulseOnB.z) * (attackerIsA ? scaleA : scaleB) + retainZ,
-    });
+    }, bumperPoint(attackerState));
     victimVeh.applyImpulse?.({
       x: (attackerIsA ? resolution.impulseOnB.x : resolution.impulseOnA.x) * (attackerIsA ? scaleB : scaleA),
       y: (attackerIsA ? resolution.impulseOnB.y : resolution.impulseOnA.y) * (attackerIsA ? scaleB : scaleA),
       z: (attackerIsA ? resolution.impulseOnB.z : resolution.impulseOnA.z) * (attackerIsA ? scaleB : scaleA),
-    });
+    }, bumperPoint(victimState));
 
     const impactSpeed = resolution.relSpeed;
     const contactPos = { ...point };
     const strength = clamp(impactSpeed / 30, 0.7, 1.85);
     const shakeIntensity = resolution.isHeavyRam
-      ? clamp(0.28 + (impactSpeed - this.options.heavyRamThreshold) * 0.018, 0.28, 0.65)
-      : clamp(impactSpeed * 0.01, 0.05, 0.2);
-    const shakeDuration = resolution.isHeavyRam ? 0.28 : 0.12;
+      ? clamp(0.38 + (impactSpeed - this.options.heavyRamThreshold) * 0.018, 0.38, 0.75)
+      : clamp(impactSpeed * 0.015, 0.05, 0.25);
+    const shakeDuration = resolution.isHeavyRam ? 0.32 : 0.14;
     const sparkCount = resolution.isHeavyRam
-      ? Math.round(clamp(16 + (impactSpeed - this.options.heavyRamThreshold) * 1.25, 16, 36))
-      : 6;
+      ? Math.round(clamp(24 + (impactSpeed - this.options.heavyRamThreshold) * 1.25, 24, 48))
+      : Math.round(clamp(impactSpeed, 4, 16));
 
     const payload = {
       attackerId,
@@ -480,6 +430,7 @@ export class CollisionSystem {
     if (Math.abs(normal.y) >= 0.55) return;
 
     const state = vehicle.getState ? vehicle.getState() : vehicle.state ?? vehicle;
+    const newContact = !(vehicle._wallContactTimer > 0);
     vehicle._wallContactTimer = 0.18;
     if (state) state.wallContactTimer = 0.18;
 
@@ -489,15 +440,6 @@ export class CollisionSystem {
       if (lv && lv.y > 0.45 && !state.isStunting) {
         lv.y = 0.45;
         body.setLinearVelocity(lv);
-      }
-    }
-    if (body?.getAngularVelocity && body?.setAngularVelocity) {
-      const av = body.getAngularVelocity();
-      if (av) {
-        av.x = 0;
-        av.y = clamp(av.y || 0, -3.6, 3.6);
-        av.z = 0;
-        body.setAngularVelocity(av);
       }
     }
 
@@ -516,11 +458,9 @@ export class CollisionSystem {
 
     this._scrapeCooldowns.set(vehicleId, this.options.wallScrapeCooldown);
 
-    const deflection = computeWallGlanceDeflection(v, normal, state.mass ?? 650);
-    if (deflection.deflected) {
-      vehicle.applyImpulse?.(deflection.impulse);
-    }
-
+    // Havok already resolves wall contact. A second tangential impulse turns
+    // sustained scrapes into repeated acceleration.
+    const glancing = scrapeSpeed >= 3.5 && scrapeSpeed >= Math.abs(vn) * 0.65;
     const spark = {
       vehicleId,
       point: point
@@ -529,8 +469,10 @@ export class CollisionSystem {
       normal: { x: normal.x, y: normal.y, z: normal.z },
       scrapeSpeed,
       impactSpeed,
-      deflected: deflection.deflected,
-      tangentDir: deflection.tangentDir,
+      hardImpact: newContact && Math.abs(vn) >= 9,
+      isPlayer: Boolean(vehicle.isPlayer),
+      deflected: glancing,
+      tangentDir: glancing ? { x: tx / scrapeSpeed, y: ty / scrapeSpeed, z: tz / scrapeSpeed } : { x: 0, y: 0, z: 0 },
       intensity: clamp(Math.max(scrapeSpeed / 30, impactSpeed / 25), 0.15, 1.0),
     };
 

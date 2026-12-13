@@ -584,10 +584,11 @@ export class VehicleController {
       body.setMassProperties({
         mass: this.mass,
         centerOfMass: new Vector3(0, -0.06, 0),
+        // Havok scales this unit-mass inertia by body mass internally.
         inertia: new Vector3(
-          Math.max(baseI?.x ?? 0, this.mass * 2.4),
-          Math.max(baseI?.y ?? 0, this.mass * 1.45),
-          Math.max(baseI?.z ?? 0, this.mass * 2.8)
+          Math.max(baseI?.x ?? 0, 2.4),
+          Math.max(baseI?.y ?? 0, 1.45),
+          Math.max(baseI?.z ?? 0, 2.8)
         ),
       });
       body.setLinearDamping(0.04);
@@ -664,8 +665,6 @@ export class VehicleController {
 
     // 1. 4-Wheel Raycast Suspension
     let groundedWheels = 0;
-    let totalSusForce = 0;
-    let gripSum = 0;
     let dragSum = 0;
     let maxCapSum = 0;
     let driftBonusSum = 0;
@@ -732,7 +731,6 @@ export class VehicleController {
         }
         const surf = getSurfaceProps(surfaceId);
         if (i === 0 || groundedWheels === 1) primarySurfaceId = surf.id;
-        gripSum += surf.grip;
         dragSum += surf.drag;
         maxCapSum += surf.maxSpeedCap;
         driftBonusSum += surf.driftBonus;
@@ -753,7 +751,6 @@ export class VehicleController {
     const avgSurf = grounded
       ? {
           id: primarySurfaceId,
-          grip: gripSum / groundedWheels,
           drag: dragSum / groundedWheels,
           maxSpeedCap: maxCapSum / groundedWheels,
           driftBonus: driftBonusSum / groundedWheels,
@@ -772,9 +769,10 @@ export class VehicleController {
         if (!suspResults[i].grounded) continue;
         const w = WHEEL_OFFSETS[i];
         const fMag = clamp(suspResults[i].force + axleAntiRoll[i], 0, this.maxSuspensionForce);
-        totalSusForce += fMag;
+        suspResults[i].normalLoad = fMag;
         this._localToWorld(w.x, w.y, w.z, this._vWorldPt);
-        this._vForce.set(this._vUp.x * fMag, this._vUp.y * fMag, this._vUp.z * fMag);
+        const normal = this._rayResults[i].hitNormalWorld;
+        this._vForce.set(normal.x * fMag, normal.y * fMag, normal.z * fMag);
         body.applyForce(this._vForce, this._vWorldPt);
       }
     }
@@ -987,16 +985,21 @@ export class VehicleController {
           }
         }
 
-        // Rolling resistance scaled by surface drag (e.g. deep snow 2.40x)
-        const rollingDrag = -forwardSpeed * this.rollingDragCoeff * avgSurf.drag;
-        longForce += rollingDrag;
-
-        this._vForce.set(
-          this._vForward.x * longForce,
-          this._vForward.y * longForce,
-          this._vForward.z * longForce
-        );
-        body.applyForce(this._vForce, this._vPos);
+        for (let i = 0; i < WHEEL_OFFSETS.length; i++) {
+          if (!suspResults[i].grounded) continue;
+          const wheel = this.state.wheels[i];
+          const drag = getSurfaceProps(wheel.surfaceId).drag;
+          const force = (longForce - forwardSpeed * this.rollingDragCoeff * drag) / WHEEL_OFFSETS.length;
+          const ray = this._rayResults[i];
+          const n = ray.hitNormalWorld;
+          const slope = Vector3.Dot(this._vForward, n);
+          this._vForce.set(
+            (this._vForward.x - n.x * slope) * force,
+            (this._vForward.y - n.y * slope) * force,
+            (this._vForward.z - n.z * slope) * force
+          );
+          body.applyForce(this._vForce, ray.hitPointWorld);
+        }
       }
 
       // Quadratic aerodynamic drag & downforce
@@ -1011,11 +1014,7 @@ export class VehicleController {
       }
 
       const downForceMag = this.downforceCoeff * forwardSpeed * forwardSpeed;
-      this._vForce.set(
-        -this._vUp.x * downForceMag,
-        -this._vUp.y * downForceMag,
-        -this._vUp.z * downForceMag
-      );
+      this._vForce.set(0, -downForceMag, 0);
       body.applyForce(this._vForce, this._vPos);
     }
 
@@ -1061,21 +1060,28 @@ export class VehicleController {
       this._vAngVel.set(0, 0, 0);
       this.state.invulnTimer = Math.max(this.state.invulnTimer || 0, 0.6);
     } else if (body && grounded) {
-      const normalLoad = Math.max(this.mass * 14, totalSusForce);
       const driftGripScale = lerp(1.0, 0.66, this._driftSlipBlend);
       const spinGripScale = isSpinningOut ? 0.32 : 1.0;
       const freezeGripScale = this.state.frozenTimer > 0 ? 0.32 : 1.0;
-      const effectiveGrip = avgSurf.grip * this.gripMult * driftGripScale * spinGripScale * freezeGripScale;
+      const gripScale = this.gripMult * driftGripScale * spinGripScale * freezeGripScale;
 
       const slipAngle = Math.atan2(lateralSpeed, Math.max(3.0, Math.abs(forwardSpeed)));
-      const latForceMag = -computePacejkaLateralForce(slipAngle, normalLoad, effectiveGrip);
-
-      this._vForce.set(
-        this._vRight.x * latForceMag,
-        this._vRight.y * latForceMag,
-        this._vRight.z * latForceMag
-      );
-      body.applyForce(this._vForce, this._vPos);
+      for (let i = 0; i < WHEEL_OFFSETS.length; i++) {
+        if (!suspResults[i].grounded) continue;
+        const wheel = this.state.wheels[i];
+        const normalLoad = Math.max(this.mass * 14 / WHEEL_OFFSETS.length, suspResults[i].normalLoad);
+        const grip = getSurfaceProps(wheel.surfaceId).grip * gripScale;
+        const force = -computePacejkaLateralForce(slipAngle, normalLoad, grip);
+        const ray = this._rayResults[i];
+        const n = ray.hitNormalWorld;
+        const slope = Vector3.Dot(this._vRight, n);
+        this._vForce.set(
+          (this._vRight.x - n.x * slope) * force,
+          (this._vRight.y - n.y * slope) * force,
+          (this._vRight.z - n.z * slope) * force
+        );
+        body.applyForce(this._vForce, ray.hitPointWorld);
+      }
 
       // Crisper low-speed yaw steering, countersteer assist & progressive drift yaw blend
       const speedTurnFactor = clamp(Math.abs(forwardSpeed) / 4.2, 0, 1);
@@ -1121,7 +1127,8 @@ export class VehicleController {
       }
 
       const currentYawRate = Vector3.Dot(this._vAngVel, this._vUp);
-      const yawCorrection = clamp((targetYawRate - currentYawRate) * yawGain, -22, 22);
+      const yawCorrection = clamp((targetYawRate - currentYawRate) * yawGain, -22, 22) *
+        (groundedWheels / WHEEL_OFFSETS.length);
       const rollDamp = -Vector3.Dot(this._vAngVel, this._vForward) * 8.5;
       const pitchDamp = -Vector3.Dot(this._vAngVel, this._vRight) * 6.5;
 
@@ -1153,34 +1160,6 @@ export class VehicleController {
       body.setAngularVelocity(this._vAngVel);
     }
 
-    // Clamp excessive non-stunt chassis tilt on barrier/curb slams so vehicles deflect along rails (BUG-09)
-    if (body && !this.state.isStunting && (this._vUp.y < 0.85 || this._wallContactTimer > 0)) {
-      if (this._vUp.y < 0.85) {
-        const horizLen = Math.hypot(this._vForward.x, this._vForward.z);
-        const fx = horizLen > 0.15 ? this._vForward.x : this._vRight.z;
-        const fz = horizLen > 0.15 ? this._vForward.z : -this._vRight.x;
-        const safeYaw = Math.atan2(fx, fz);
-        const safePitch = clamp(-Math.asin(clamp(this._vForward.y, -0.45, 0.45)), -0.38, 0.38);
-        const safeQuat = Quaternion.FromEulerAngles(safePitch, safeYaw, 0);
-        Quaternion.SlerpToRef(this._qRot, safeQuat, 0.65, safeQuat);
-        const yawVelY = clamp(this._vAngVel.y, -4.2, 4.2);
-        const maxUpVel = this._wallContactTimer > 0 ? 0.45 : (grounded ? 1.5 : this._vVel.y);
-        this._vVel.y = Math.min(this._vVel.y, maxUpVel);
-        this._vAngVel.set(0, yawVelY, 0);
-        if (this.aggregate) {
-          teleportBody(plugin, this.aggregate, this._vPos, safeQuat, this._vVel, this._vAngVel);
-        }
-        if (this.node) {
-          if (this.node.rotationQuaternion?.copyFrom) this.node.rotationQuaternion.copyFrom(safeQuat);
-          else this.node.rotationQuaternion = safeQuat;
-        }
-        this._syncOrientationState();
-      } else if (this._wallContactTimer > 0 && this._vVel.y > 0.45) {
-        this._vVel.y = 0.45;
-        body.setLinearVelocity?.(this._vVel);
-      }
-    }
-
     // 8. Update Telemetry Snapshot
     this.state.position.x = this._vPos.x;
     this.state.position.y = this._vPos.y;
@@ -1201,7 +1180,7 @@ export class VehicleController {
     this.state.speedMps = speedMps;
     this.state.forwardSpeedMps = forwardSpeed;
     // Clamp sub-0.6 km/h Havok resting micro-jitter to clean 0 KM/H while idle (BUG-07)
-    const rawKmh = speedMps * 3.6;
+    const rawKmh = Math.hypot(this._vVel.x, this._vVel.z) * 3.6;
     const isIdlingAtRest = Math.abs(netThrottle) < 0.02 && rawKmh < 0.65 && grounded;
     this.state.speedKmh = isIdlingAtRest ? 0 : rawKmh;
     this.state.throttle = clamp(netThrottle, 0, 1);
@@ -1272,44 +1251,15 @@ export class VehicleController {
     this.state.up.z = this._vUp.z;
   }
 
-  /**
-   * Post-Havok barrier/tilt stabilization across all modes so steep wall impulses
-   * cannot tip or launch the vehicle over perimeter rails (BUG-09).
-   */
+  /** Limit upward wall climb while retaining collision pitch and roll. */
   postPhysicsStabilize() {
     const body = this.aggregate?.body;
-    if (!body || !this.node || this.state?.eliminated || this.state?.isStunting) return;
-    this._syncOrientationState();
-    if (body.getLinearVelocityToRef) body.getLinearVelocityToRef(this._vVel);
-    if (body.getAngularVelocityToRef) body.getAngularVelocityToRef(this._vAngVel);
-
-    const needsTiltClamp = this._vUp.y < 0.85;
-    const needsWallVelClamp = (this._wallContactTimer || 0) > 0 && this._vVel.y > 0.45;
-    if (!needsTiltClamp && !needsWallVelClamp) return;
-
-    const plugin = this.scene?.getPhysicsEngine?.()?.getPhysicsPlugin?.();
-    if (needsWallVelClamp) {
+    if (!body || this.state.eliminated || this.state.isStunting || this._wallContactTimer <= 0) return;
+    body.getLinearVelocityToRef(this._vVel);
+    if (this._vVel.y > 0.45) {
       this._vVel.y = 0.45;
+      body.setLinearVelocity(this._vVel);
     }
-
-    let nextQuat = this._qRot;
-    if (needsTiltClamp) {
-      const horizLen = Math.hypot(this._vForward.x, this._vForward.z);
-      const fx = horizLen > 0.15 ? this._vForward.x : this._vRight.z;
-      const fz = horizLen > 0.15 ? this._vForward.z : -this._vRight.x;
-      const safeYaw = Math.atan2(fx, fz);
-      const safePitch = clamp(-Math.asin(clamp(this._vForward.y, -0.45, 0.45)), -0.38, 0.38);
-      nextQuat = Quaternion.FromEulerAngles(safePitch, safeYaw, 0);
-      Quaternion.SlerpToRef(this._qRot, nextQuat, 0.72, nextQuat);
-      this._vAngVel.set(0, clamp(this._vAngVel.y, -4.0, 4.0), 0);
-      if (this.node.rotationQuaternion?.copyFrom) this.node.rotationQuaternion.copyFrom(nextQuat);
-      else this.node.rotationQuaternion = nextQuat;
-    }
-
-    if (this.aggregate) {
-      teleportBody(plugin, this.aggregate, this._vPos, nextQuat, this._vVel, this._vAngVel);
-    }
-    this._syncOrientationState();
   }
 
   /**
@@ -1344,7 +1294,7 @@ export class VehicleController {
     this.state.velocity.z = linVel.z;
     this._vVel.set(linVel.x, linVel.y, linVel.z);
     this.state.speedMps = this._vVel.length();
-    this.state.speedKmh = this.state.speedMps * 3.6;
+    this.state.speedKmh = Math.hypot(linVel.x, linVel.z) * 3.6;
     this._syncOrientationState();
     this.state.forwardSpeedMps = Vector3.Dot(this._vVel, this._vForward);
 

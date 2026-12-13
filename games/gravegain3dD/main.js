@@ -35,6 +35,17 @@ import {
 } from './perf-governor.js';
 import { forwardFromCamera } from './view-cull.js';
 import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS, shopCopyFor } from './gunshop.js';
+import {
+  buildGroceryStores, findNearestGrocery, GROCERY_CATALOG, GROCERY_STORES, groceryCopyFor,
+} from './grocery.js';
+import {
+  buildClothingStores, findNearestClothingStore, CLOTHING_STORES, clothingCopyFor,
+  OUTFIT_PRICES, DYE_PRICE,
+} from './clothing-store.js';
+import {
+  applyPlayerAppearance, normalizeAppearance, defaultAppearance, facesForGender,
+  CLOTHES_COLORS, ACCENT_COLORS, SKIN_TONES, HAIR_COLOR_IDS, HAIR_STYLE_IDS,
+} from './appearance.js';
 import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
 import {
   GUN_ITEMS, gunItemByIdx, createGunState, canFire, consumeShot,
@@ -580,7 +591,9 @@ const bootStage = async (key, label, pct) => {
 await bootStage('city', 'Raising the city grid + landmarks…', 12);
 const city = buildFuturisticDC(scene, undefined, { megaDetail: resolveMegaDetail() });
 await city.detailReady;
-try { if (!scene.isActiveMeshesFrozen) scene.freezeActiveMeshes(); } catch { /* optional */ }
+// Do not freezeActiveMeshes — streaming cars/dressing call setEnabled often and a
+// frozen list would keep them invisible until an accidental unfreeze (e.g. water).
+try { if (scene.isActiveMeshesFrozen) scene.unfreezeActiveMeshes(); } catch { /* optional */ }
 await bootStage('traffic', 'Spawning traffic + vehicles…', 55);
 const vehicleMgr = createVehicleManager(scene, city);
 await bootStage('people', 'Waking civilians + Metro-Sec…', 65);
@@ -594,6 +607,8 @@ let fpUiShift = 0; // eased lateral shift: implant panels dock right, so the vie
 await bootStage('services', 'Stocking shops, clinics, ranges…', 76);
 const gunShopSys = buildGunShops(scene, city);
 const firingRangeSys = buildFiringRanges(scene, city);
+const grocerySys = buildGroceryStores(scene, city);
+const clothingSys = buildClothingStores(scene, city);
 const genderClinicSys = buildGenderClinics(scene, city);
 const safehouseSys = buildSafehouses(scene, city, () => state.unlockedSafehouses);
 applyRealisticHumanGraphics(scene, charMgr);
@@ -695,21 +710,17 @@ function updateSlice7Quality(dt, daylight) {
     slice7QualityHidden = false;
   }
 
-  // Distance + behind-camera cull for far shimmers/beams/pods.
+  // Distance-cull far shimmers/beams/pods (keep sides/rear within mid range).
   if (refresh) {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-    const fwd = forwardFromCamera(camera);
     const cullFar = (arr) => {
       for (const m of arr) {
         const wp = m.getAbsolutePosition();
         const dx = wp.x - cx, dy = wp.y - cy, dz = wp.z - cz;
         const d2 = dx * dx + dy * dy + dz * dz;
-        const horiz = Math.hypot(dx, dz) || 1;
-        const facing = (dx / horiz) * fwd.x + (dz / horiz) * fwd.z;
-        const tooFar = d2 > 260 * 260 || (facing < -0.25 && d2 > 70 * 70);
-        if (tooFar) {
+        if (d2 > 300 * 300) {
           if (m.isEnabled()) { m.setEnabled(false); m._slice7Culled = true; }
-        } else if (m._slice7Culled && d2 < 240 * 240 && facing > -0.45) {
+        } else if (m._slice7Culled && d2 < 280 * 280) {
           m.setEnabled(true);
           m._slice7Culled = false;
         }
@@ -941,6 +952,7 @@ const state = {
   hypercube: createEmptyInventory(),
   hypercubeOpen: false,
   foodDrops: [], // world pickups { foodId, x, y, z, mesh, ttl }
+  cashDrops: [], // world pickups { amount, x, y, z, mesh, ttl }
   activeBuffs: null, // last tickBuffs() snapshot (movement/combat read this)
   playerPos: mallSpawnPosition.clone(),
   playerVel: new BABYLON.Vector3(0, 0, 0),
@@ -1002,6 +1014,8 @@ const state = {
   photoTime: null, // photo-mode pinned time-of-day 0..1 (null = live cycle)
   photoGrid: false, // photo-mode rule-of-thirds overlay
   outfitId: 'street',
+  appearance: defaultAppearance('male'),
+  creationOpen: true,
   playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0, diplomaticReleases: 0 },
   careerXP: {}, // gigId -> xp; drives CAREERS ranks + rank pay in city-data.js
   gigOffers: [],
@@ -1131,6 +1145,23 @@ function loadSave() {
     if (raw.boardFinishes && typeof raw.boardFinishes === 'object') state.boardFinishes = raw.boardFinishes;
     if (typeof raw.phoneTab === 'string' && ['fleet', 'map', 'gigs', 'garage', 'radio', 'contacts'].includes(raw.phoneTab)) state.phoneTab = raw.phoneTab;
     if (typeof raw.outfitId === 'string') state.outfitId = raw.outfitId;
+    if (raw.appearance && typeof raw.appearance === 'object') {
+      state.appearance = normalizeAppearance({ ...raw.appearance, genderId: raw.genderId || raw.appearance.genderId || state.genderId, outfitId: raw.outfitId || raw.appearance.outfitId || state.outfitId }, state.genderId);
+      state.outfitId = state.appearance.outfitId;
+      state.genderId = state.appearance.genderId;
+    } else {
+      state.appearance = normalizeAppearance({
+        genderId: state.genderId,
+        outfitId: state.outfitId,
+        skinTone: raw.skinTone,
+        hairStyle: raw.hairStyle,
+        hairColor: raw.hairColor,
+        faceId: raw.faceId,
+        iris: raw.iris,
+        clothesColor: raw.clothesColor,
+        accentColor: raw.accentColor,
+      }, state.genderId);
+    }
     // v2 -> v3 reconciliation: numeric ids resolve against live spawns (vehicleMgr
     // exists here: created before loadSave is called). Unknown ids stay valid via
     // the legacy includes() path. Starter fleet is granted idempotently.
@@ -1343,6 +1374,7 @@ function buildSavePayload() {
     boardFinishes: state.boardFinishes,
     phoneTab: state.phoneTab,
     outfitId: state.outfitId,
+    appearance: normalizeAppearance({ ...state.appearance, genderId: state.genderId, outfitId: state.outfitId }, state.genderId),
     playerStats: state.playerStats,
     careerXP: state.careerXP,
     gigOffers: state.gigOffers,
@@ -1386,9 +1418,15 @@ function reapplyGunMods() {
   }
 }
 reapplyGunMods();
-applyGenderToAvatar(charMgr, state.genderId);
+state.appearance = normalizeAppearance({
+  ...state.appearance,
+  genderId: state.genderId,
+  outfitId: state.outfitId || state.appearance?.outfitId || 'street',
+}, state.genderId);
+state.appearance = applyPlayerAppearance(charMgr, state.appearance);
+state.genderId = state.appearance.genderId;
+state.outfitId = state.appearance.outfitId;
 if (typeof charMgr.setOwnedCyberware === 'function') charMgr.setOwnedCyberware(state.cyberwareOwned);
-if (typeof charMgr.setPlayerOutfit === 'function') state.outfitId = charMgr.setPlayerOutfit(state.outfitId || 'street');
 if (typeof charMgr.setFirstPersonVisible === 'function') charMgr.setFirstPersonVisible(state.firstPerson);
 // FP eye-projector: camera-parented so it stays visible while the avatar hides in FP.
 const eyePhone = (typeof charMgr.buildEyePhone === 'function') ? charMgr.buildEyePhone(camera) : null;
@@ -1522,6 +1560,43 @@ function dropCivilianFood(civ, atX, atY, atZ) {
   showBanner(`${food.emoji} DROPPED · ${food.name}`, '#fbbf24', 1.6);
 }
 
+let cashDropMat = null;
+function cashDropMaterial() {
+  if (cashDropMat) return cashDropMat;
+  const texture = new BABYLON.DynamicTexture('cash-drop-tex', 128, scene, false);
+  const ctx = texture.getContext();
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.font = '92px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('💵', 64, 66);
+  texture.hasAlpha = true;
+  texture.update();
+
+  cashDropMat = new BABYLON.StandardMaterial('cash-drop-mat', scene);
+  cashDropMat.diffuseTexture = texture;
+  cashDropMat.emissiveTexture = texture;
+  cashDropMat.useAlphaFromDiffuseTexture = true;
+  cashDropMat.disableLighting = true;
+  cashDropMat.specularColor.set(0, 0, 0);
+  cashDropMat.backFaceCulling = false;
+  return cashDropMat;
+}
+
+/** Street loot: 💵 billboard the player walks over to collect. */
+function dropCivilianCash(atX, atY, atZ, amount) {
+  const pay = Math.max(1, Math.round(amount || economyPayout(ECONOMY.killPayout, 40)));
+  const x = atX + (Math.random() - 0.5) * 1.1;
+  const z = atZ + (Math.random() - 0.5) * 1.1;
+  const y = city.getSurfaceHeight(x, z, atY ?? 0.12, 0.2) + 0.55;
+  const mesh = BABYLON.MeshBuilder.CreatePlane(`cash-drop-${state.cashDrops.length}`, { size: 0.85 }, scene);
+  mesh.position.set(x, y, z);
+  mesh.isPickable = false;
+  mesh.billboardMode = 7;
+  mesh.material = cashDropMaterial();
+  state.cashDrops.push({ amount: pay, x, y, z, ttl: 75, mesh });
+}
+
 function updateFoodDrops(dt) {
   if (!state.started || state.mapOpen || state.paused || state.helpOpen || !state.foodDrops.length) return;
   const radius = 2.4 + (getFoodBuffs().pickupMagnet || 0) * 0.35;
@@ -1542,6 +1617,32 @@ function updateFoodDrops(dt) {
   if (pickedUp) {
     showBanner(`${pickedUp.emoji} STORED IN HYPERCUBE · ${pickedUp.name}`, '#67e8f9', 2.2);
     refreshHypercubePanel();
+    saveProgress();
+  }
+}
+
+function updateCashDrops(dt) {
+  if (!state.started || state.mapOpen || state.paused || state.helpOpen || !state.cashDrops.length) return;
+  const radius = 2.6 + (getFoodBuffs().pickupMagnet || 0) * 0.35;
+  let collected = 0;
+  for (let i = state.cashDrops.length - 1; i >= 0; i--) {
+    const drop = state.cashDrops[i];
+    drop.ttl -= dt;
+    drop.mesh.position.y = drop.y + Math.sin(state.time * 4 + i) * 0.1;
+    drop.mesh.rotation.z = Math.sin(state.time * 2.2 + i) * 0.15;
+    if (drop.ttl > 0) {
+      const near = state.flatlineTimer <= 0 && Math.abs(drop.y - state.playerPos.y) < 1.8 &&
+        (drop.x - state.playerPos.x) ** 2 + (drop.z - state.playerPos.z) ** 2 < radius ** 2;
+      if (!near) continue;
+      collected += drop.amount;
+    }
+    drop.mesh.dispose();
+    state.cashDrops.splice(i, 1);
+  }
+  if (collected > 0) {
+    addCash(collected);
+    audio.playCash();
+    showBanner(`💵 ₡${collected.toLocaleString()} PICKED UP`, '#4ade80', 1.8);
     saveProgress();
   }
 }
@@ -2175,7 +2276,7 @@ window.GraveGainGame.arrestState = () => ({
 window.GraveGainGame.debugGrab = () => {
   try {
     addWanted(Math.max(3, state.wanted));
-    const cop = charMgr.spawnCopAt?.(state.playerPos.x + 1.5, state.playerPos.z, 70, (c) => handleNpcVoice(c, 'cop'));
+    const cop = charMgr.spawnCopAt?.(state.playerPos.x + 1.5, state.playerPos.z, 40, (c) => handleNpcVoice(c, 'cop'));
     return { spawned: !!cop, ...window.GraveGainGame.arrestState() };
   } catch (e) { return { spawned: false, err: String(e && e.message || e).slice(0, 120) }; }
 };
@@ -2886,29 +2987,75 @@ function toggleTaxiJob() {
 }
 
 // ---- Vehicle Enter / Exit / Hijack ----
+function classifyVaultStyle(obstacle, speed) {
+  if (obstacle.kind === 'mantle') return 'mantle';
+  const rise = obstacle.relTop ?? 1;
+  const depth = obstacle.obstacleDepth || 1;
+  if (speed >= 11 && rise <= 1.28 && depth <= 1.85) return 'kong';
+  if (speed < 6.2) return 'lazy';
+  return 'hurdle';
+}
+
 function beginTraversal(vx, vz) {
-  const length = Math.hypot(vx, vz);
-  if (length < 0.01) return false;
+  const wishLen = Math.hypot(vx, vz);
+  const carry = Math.hypot(feel.onFootVx, feel.onFootVz);
+  let fx;
+  let fz;
+  if (wishLen > 0.35) {
+    fx = vx / wishLen;
+    fz = vz / wishLen;
+  } else if (carry > 0.8) {
+    fx = feel.onFootVx / carry;
+    fz = feel.onFootVz / carry;
+  } else {
+    fx = Math.sin(state.playerYaw);
+    fz = Math.cos(state.playerYaw);
+  }
   const origin = state.playerPos;
-  const obstacle = city.probeVaultOrMantle(origin, { x: vx / length, z: vz / length });
+  const obstacle = city.probeVaultOrMantle(origin, { x: fx, z: fz });
   if (!obstacle) return false;
   const landing = obstacle.landPos.clone();
-  landing.y += 0.12;
-  const apex = Math.max(origin.y, landing.y, obstacle.obstacleTopY + 0.18);
-  const highStart = new BABYLON.Vector3(origin.x, apex + 1.5, origin.z);
-  const highEnd = new BABYLON.Vector3(landing.x, apex + 1.5, landing.z);
-  if (BABYLON.Vector3.DistanceSquared(highEnd, city.raycastOcclusion(highStart, highEnd, 0.1, false)) > 0.001) return false;
+  landing.y += PLAYER_FOOT_CLEARANCE;
+  const apex = Math.max(origin.y, landing.y, obstacle.obstacleTopY + 0.22);
+  if (obstacle.kind === 'hurdle') {
+    const highStart = new BABYLON.Vector3(origin.x, apex + 1.5, origin.z);
+    const highEnd = new BABYLON.Vector3(landing.x, apex + 1.5, landing.z);
+    if (BABYLON.Vector3.DistanceSquared(highEnd, city.raycastOcclusion(highStart, highEnd, 0.1, false)) > 0.001) {
+      return false;
+    }
+  }
+  const speed = Math.max(wishLen, carry);
+  const style = classifyVaultStyle(obstacle, speed);
+  const rise = Math.max(0.18, obstacle.obstacleTopY - origin.y + (style === 'mantle' ? 0.38 : 0.26));
+  const gravity = 28;
+  const launchVy = Math.sqrt(Math.max(4, 2 * gravity * rise)) * (style === 'kong' ? 0.82 : style === 'lazy' ? 0.88 : 0.9);
+  const cruise = style === 'mantle' ? Math.max(5.2, speed * 0.72)
+    : style === 'kong' ? Math.max(12.5, speed * 1.08)
+    : style === 'lazy' ? Math.max(6.4, speed * 0.9)
+    : Math.max(9.4, speed * 1.02);
+
   feel.traversal = {
-    origin: origin.clone(), landing, apex, elapsed: 0,
-    duration: obstacle.kind === 'mantle' ? 0.52 : 0.43
+    origin: origin.clone(),
+    landing,
+    apex,
+    elapsed: 0,
+    duration: style === 'mantle' ? 0.64 : style === 'kong' ? 0.46 : style === 'lazy' ? 0.56 : 0.4,
+    kind: obstacle.kind,
+    style,
+    fx,
+    fz,
+    obstacleTopY: obstacle.obstacleTopY,
+    collider: obstacle.collider || null,
   };
   feel.jumpBufferTimer = 0;
   feel.coyoteTimer = 0;
-  feel.onFootVx = 0;
-  feel.onFootVz = 0;
+  feel.onFootVx = fx * cruise;
+  feel.onFootVz = fz * cruise;
   state.playerGrounded = false;
-  state.playerVel.set(0, 0, 0);
+  state.playerVel.y = Math.max(state.playerVel.y, launchVy);
   audio.playJump();
+  worldSys.spawnDustBurst?.(state.playerPos, 4, 1.8);
+  charMgr.startVaultAnim?.(style, feel.traversal.duration);
   return true;
 }
 
@@ -2916,23 +3063,73 @@ function advanceTraversal(dt) {
   const move = feel.traversal;
   move.elapsed += dt;
   const progress = Math.min(1, move.elapsed / move.duration);
-  const across = Math.max(0, Math.min(1, (progress - 0.15) / 0.72));
-  const travel = across * across * (3 - 2 * across);
-  BABYLON.Vector3.LerpToRef(move.origin, move.landing, travel, state.playerPos);
-  if (progress < 0.24) {
-    state.playerPos.y = move.origin.y + (move.apex - move.origin.y) * (progress / 0.24);
-  } else if (progress < 0.78) {
-    state.playerPos.y = move.apex;
-  } else {
-    state.playerPos.y = move.apex + (move.landing.y - move.apex) * ((progress - 0.78) / 0.22);
+  const dx = move.landing.x - state.playerPos.x;
+  const dz = move.landing.z - state.playerPos.z;
+  const dist = Math.hypot(dx, dz);
+  const nx = dist > 1e-4 ? dx / dist : move.fx;
+  const nz = dist > 1e-4 ? dz / dist : move.fz;
+  const cruise = move.style === 'mantle' ? 7.2 : move.style === 'kong' ? 13.2 : move.style === 'lazy' ? 6.8 : 10.6;
+  const steer = move.style === 'mantle' ? 10 : 7.5;
+  feel.onFootVx += (nx * cruise - feel.onFootVx) * Math.min(1, steer * dt);
+  feel.onFootVz += (nz * cruise - feel.onFootVz) * Math.min(1, steer * dt);
+
+  state.playerPos.x += feel.onFootVx * dt;
+  state.playerPos.z += feel.onFootVz * dt;
+
+  const pulling = move.style === 'mantle' && progress > 0.22 && progress < 0.82;
+  const gravity = pulling ? 11 : 28;
+  state.playerVel.y -= gravity * dt;
+  if (pulling) {
+    const lift = move.landing.y + 0.06 - state.playerPos.y;
+    if (lift > 0) state.playerVel.y = Math.max(state.playerVel.y, Math.min(11, lift * 9 + 2.4));
   }
-  if (progress < 1) return 1.7;
-  state.playerPos.copyFrom(move.landing);
-  state.playerGrounded = true;
+  state.playerPos.y += state.playerVel.y * dt;
+
+  const overLip = state.playerPos.y < move.obstacleTopY + 0.14;
+  const stillCrossing = dist > 0.42 && progress < 0.92;
+  if (overLip && stillCrossing && move.style !== 'mantle') {
+    state.playerPos.y = Math.max(state.playerPos.y, move.obstacleTopY + 0.1);
+    if (state.playerVel.y < 0.4) state.playerVel.y = 0.4;
+  }
+
+  city.resolveCircleCollision(state.playerPos, 0.65, 1.9, {
+    ignoreCollider: move.collider,
+    skipLowVaultable: true,
+  });
+
+  const fromY = state.playerPos.y;
+  const floorY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, fromY, 0.55, 0.85) + PLAYER_FOOT_CLEARANCE;
+  const allowLand = move.style === 'mantle'
+    ? progress > 0.36
+    : progress > 0.7 || dist < 0.4;
+  if (allowLand && state.playerPos.y <= floorY && state.playerVel.y <= 0.35) {
+    state.playerPos.y = floorY;
+    state.playerVel.y = 0;
+    state.playerGrounded = true;
+  } else {
+    state.playerGrounded = false;
+  }
+
+  const landed = state.playerGrounded && allowLand;
+  const arrived = dist < 0.32 && progress > 0.55 && state.playerPos.y <= move.landing.y + 0.45;
+  const timedOut = move.elapsed > move.duration + 0.28;
+  if (!(landed || arrived || timedOut || (progress >= 1 && state.playerGrounded))) {
+    return Math.hypot(feel.onFootVx, feel.onFootVz);
+  }
+
+  if (arrived || timedOut) {
+    state.playerPos.x = move.landing.x;
+    state.playerPos.z = move.landing.z;
+    const snapY = city.getSurfaceHeight(move.landing.x, move.landing.z, move.landing.y, 0.55, 0.85) + PLAYER_FOOT_CLEARANCE;
+    state.playerPos.y = snapY;
+    state.playerVel.y = 0;
+    state.playerGrounded = true;
+  }
   feel.traversal = null;
-  feel.landDip = 0.11;
-  audio.playLand(0.65, city.getFootstepSurface(state.playerPos));
-  return 0;
+  feel.landDip = move.style === 'kong' ? 0.16 : 0.11;
+  audio.playLand(move.style === 'kong' ? 0.8 : 0.62, city.getFootstepSurface(state.playerPos));
+  worldSys.spawnDustBurst?.(state.playerPos, 5, 2.1);
+  return Math.hypot(feel.onFootVx, feel.onFootVz);
 }
 
 function toggleVehicle() {
@@ -3982,66 +4179,279 @@ function fireWeapon() {
   }
 }
 
-// Napalm aftermath: layered gel fire (white core, yellow mid, orange outer),
-// a rising smoke column, and a scorch disc that outlives the flames. Patches
-// tick damage in 0.5s chunks so flinch/blood/decals fire at a sane rate.
+// Napalm aftermath: soft additive flame billboards + embers + heat glow + smoke.
+// No solid orange cones — crossed sprite sheets read as real fire from any angle.
 const firePatches = [];
 const scorchMarks = [];
 let napalmMats = null;
+let napalmFireTex = null;
+let napalmSmokeTex = null;
+let napalmLightPool = [];
+
+function paintSoftBlob(ctx, w, h, stops) {
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.55, 0, w * 0.5, h * 0.5, w * 0.48);
+  for (const [t, c] of stops) g.addColorStop(t, c);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function paintFlameTongue(ctx, w, h) {
+  ctx.clearRect(0, 0, w, h);
+  // Tall soft teardrop: white core → yellow → orange → transparent edge.
+  const g = ctx.createRadialGradient(w * 0.5, h * 0.72, w * 0.04, w * 0.5, h * 0.35, w * 0.42);
+  g.addColorStop(0, 'rgba(255,255,240,1)');
+  g.addColorStop(0.18, 'rgba(255,230,120,0.95)');
+  g.addColorStop(0.42, 'rgba(255,140,30,0.75)');
+  g.addColorStop(0.7, 'rgba(220,50,5,0.35)');
+  g.addColorStop(1, 'rgba(40,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, h * 0.08);
+  ctx.bezierCurveTo(w * 0.78, h * 0.28, w * 0.92, h * 0.55, w * 0.72, h * 0.92);
+  ctx.bezierCurveTo(w * 0.58, h * 0.99, w * 0.42, h * 0.99, w * 0.28, h * 0.92);
+  ctx.bezierCurveTo(w * 0.08, h * 0.55, w * 0.22, h * 0.28, w * 0.5, h * 0.08);
+  ctx.closePath();
+  ctx.fill();
+  // Hot core streak.
+  const core = ctx.createLinearGradient(w * 0.5, h * 0.85, w * 0.5, h * 0.2);
+  core.addColorStop(0, 'rgba(255,255,255,0.9)');
+  core.addColorStop(0.45, 'rgba(255,210,80,0.45)');
+  core.addColorStop(1, 'rgba(255,120,0,0)');
+  ctx.fillStyle = core;
+  ctx.fillRect(w * 0.42, h * 0.18, w * 0.16, h * 0.7);
+}
+
+function napalmTextures() {
+  if (napalmFireTex && napalmSmokeTex) return;
+  if (typeof BABYLON.DynamicTexture !== 'function') return;
+  napalmFireTex = new BABYLON.DynamicTexture('napalm-flame-tex', { width: 128, height: 192 }, scene, false);
+  paintFlameTongue(napalmFireTex.getContext(), 128, 192);
+  napalmFireTex.hasAlpha = true;
+  napalmFireTex.update();
+  napalmSmokeTex = new BABYLON.DynamicTexture('napalm-smoke-tex', { width: 96, height: 96 }, scene, false);
+  paintSoftBlob(napalmSmokeTex.getContext(), 96, 96, [
+    [0, 'rgba(50,48,46,0.55)'],
+    [0.45, 'rgba(30,28,28,0.28)'],
+    [1, 'rgba(0,0,0,0)'],
+  ]);
+  napalmSmokeTex.hasAlpha = true;
+  napalmSmokeTex.update();
+}
+
 function napalmMaterials() {
   if (napalmMats) return napalmMats;
-  const mk = (name, diff, emis, alpha = 1) => {
+  napalmTextures();
+  const mk = (name, emis, alpha = 1, tex = null, additive = false) => {
     const m = new BABYLON.StandardMaterial(name, scene);
-    m.diffuseColor = new BABYLON.Color3(...diff);
+    m.diffuseColor = new BABYLON.Color3(0, 0, 0);
     m.emissiveColor = new BABYLON.Color3(...emis);
     m.disableLighting = true;
-    if (alpha < 1) m.alpha = alpha;
+    m.backFaceCulling = false;
+    m.alpha = alpha;
+    if (tex) {
+      m.diffuseTexture = tex;
+      m.emissiveTexture = tex;
+      m.opacityTexture = tex;
+      m.diffuseTexture.hasAlpha = true;
+      m.useAlphaFromDiffuseTexture = true;
+    }
+    if (additive) {
+      try { m.alphaMode = BABYLON.Engine.ALPHA_ADD; } catch { /* older bundles */ }
+    }
+    m.disableDepthWrite = true;
     return m;
   };
   napalmMats = {
-    outer: mk('napalm-outer', [0.25, 0.05, 0.01], [1.0, 0.30, 0.03]),
-    mid: mk('napalm-mid', [0.35, 0.12, 0.01], [1.0, 0.62, 0.08]),
-    core: mk('napalm-core', [0.5, 0.25, 0.05], [1.0, 0.92, 0.55]),
-    smoke: mk('napalm-smoke', [0.05, 0.05, 0.06], [0.02, 0.02, 0.02], 0.5),
-    scorch: mk('napalm-scorch', [0.02, 0.02, 0.02], [0, 0, 0], 0.85),
+    flameA: mk('napalm-flame-a', [1.0, 0.55, 0.12], 0.95, napalmFireTex, true),
+    flameB: mk('napalm-flame-b', [1.0, 0.35, 0.05], 0.85, napalmFireTex, true),
+    core: mk('napalm-core-glow', [1.0, 0.95, 0.7], 0.9, null, true),
+    ember: mk('napalm-ember', [1.0, 0.7, 0.2], 1, null, true),
+    smoke: mk('napalm-smoke', [0.18, 0.17, 0.16], 0.45, napalmSmokeTex, false),
+    glow: mk('napalm-glow', [1.0, 0.35, 0.05], 0.55, null, true),
+    scorch: (() => {
+      const m = new BABYLON.StandardMaterial('napalm-scorch', scene);
+      m.diffuseColor = new BABYLON.Color3(0.04, 0.03, 0.02);
+      m.emissiveColor = new BABYLON.Color3(0.02, 0.01, 0);
+      m.alpha = 0.82;
+      m.backFaceCulling = false;
+      return m;
+    })(),
   };
   return napalmMats;
 }
+
+function acquireNapalmLight(x, y, z) {
+  let light = napalmLightPool.find((L) => !L._inUse);
+  if (!light && napalmLightPool.length < 4 && typeof BABYLON.PointLight === 'function') {
+    light = new BABYLON.PointLight('napalm-pl', new BABYLON.Vector3(x, y + 1.2, z), scene);
+    light.diffuse = new BABYLON.Color3(1.0, 0.45, 0.12);
+    light.specular = new BABYLON.Color3(0.4, 0.15, 0.05);
+    light.range = 18;
+    light.intensity = 0;
+    napalmLightPool.push(light);
+  }
+  if (!light) return null;
+  light._inUse = true;
+  light.position.set(x, y + 1.4, z);
+  light.intensity = 1.35;
+  light.setEnabled(true);
+  return light;
+}
+
+function releaseNapalmLight(light) {
+  if (!light) return;
+  light._inUse = false;
+  light.intensity = 0;
+  try { light.setEnabled(false); } catch { /* ok */ }
+}
+
 function buildFireVisual(mats, x, y, z, scale) {
-  // Three nested cones read as one turbulent flame from any angle.
-  const mk = (name, dia, h, mat, yOff) => {
-    const mesh = BABYLON.MeshBuilder.CreateCylinder(name, { diameterTop: dia * 0.25, diameterBottom: dia, height: h, tessellation: 9 }, scene);
-    mesh.position.set(x, y + yOff, z);
-    mesh.material = mat;
-    mesh.isPickable = false;
-    return mesh;
-  };
-  const layers = [
-    mk('napalm-outer', 5.4 * scale, 3.2 * scale, mats.outer, 1.6 * scale),
-    mk('napalm-mid', 3.4 * scale, 2.4 * scale, mats.mid, 1.2 * scale),
-    mk('napalm-core', 1.7 * scale, 1.6 * scale, mats.core, 0.8 * scale),
-  ];
-  const smoke = BABYLON.MeshBuilder.CreateCylinder('napalm-smoke', { diameterTop: 3.6 * scale, diameterBottom: 1.6 * scale, height: 7 * scale, tessellation: 8 }, scene);
-  smoke.position.set(x, y + (3.5 + 3.5) * scale, z);
-  smoke.material = mats.smoke;
-  smoke.isPickable = false;
-  const scorch = BABYLON.MeshBuilder.CreateCylinder('napalm-scorch', { diameterTop: 7 * scale, diameterBottom: 7 * scale, height: 0.06, tessellation: 12 }, scene);
-  scorch.position.set(x, y + 0.05, z);
+  const root = new BABYLON.TransformNode('napalm-fire', scene);
+  root.position.set(x, y, z);
+
+  const tongues = [];
+  // Crossed billboard pairs + a few offset tongues = volumetric flame read.
+  for (let i = 0; i < 5; i++) {
+    const plane = BABYLON.MeshBuilder.CreatePlane('napalm-tongue-' + i, {
+      width: (1.1 + (i % 3) * 0.35) * scale,
+      height: (2.2 + (i % 2) * 0.8) * scale,
+    }, scene);
+    plane.parent = root;
+    plane.material = i % 2 === 0 ? mats.flameA : mats.flameB;
+    plane.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+    plane.position.set(
+      (Math.random() - 0.5) * 0.55 * scale,
+      (0.9 + Math.random() * 0.5) * scale,
+      (Math.random() - 0.5) * 0.55 * scale
+    );
+    plane.rotation.z = (Math.random() - 0.5) * 0.25;
+    plane.isPickable = false;
+    tongues.push({ mesh: plane, phase: Math.random() * 6.28, baseY: plane.position.y, baseH: plane.scaling.y || 1 });
+  }
+  // Extra crossed fixed planes (not full billboard) for thickness when viewed edge-on.
+  for (let i = 0; i < 2; i++) {
+    const sheet = BABYLON.MeshBuilder.CreatePlane('napalm-sheet-' + i, {
+      width: 2.0 * scale,
+      height: 2.8 * scale,
+    }, scene);
+    sheet.parent = root;
+    sheet.material = mats.flameB;
+    sheet.position.set(0, 1.1 * scale, 0);
+    sheet.rotation.y = i * Math.PI * 0.5 + 0.2;
+    sheet.isPickable = false;
+    tongues.push({ mesh: sheet, phase: i * 1.7, baseY: sheet.position.y, baseH: 1, sheet: true });
+  }
+
+  // White-hot core orb (tiny — sells heat without reading as a cone).
+  const core = BABYLON.MeshBuilder.CreateSphere('napalm-core', { diameter: 0.55 * scale, segments: 6 }, scene);
+  core.parent = root;
+  core.position.y = 0.45 * scale;
+  core.material = mats.core;
+  core.isPickable = false;
+
+  // Ground heat bloom.
+  const glow = BABYLON.MeshBuilder.CreateDisc('napalm-glow', { radius: 2.2 * scale, tessellation: 20 }, scene);
+  glow.parent = root;
+  glow.rotation.x = Math.PI / 2;
+  glow.position.y = 0.06;
+  glow.material = mats.glow;
+  glow.isPickable = false;
+
+  // Embers that rise and die.
+  const embers = [];
+  for (let i = 0; i < 10; i++) {
+    const e = BABYLON.MeshBuilder.CreateSphere('napalm-ember-' + i, { diameter: 0.08 + Math.random() * 0.1, segments: 4 }, scene);
+    e.parent = root;
+    e.material = mats.ember;
+    e.position.set((Math.random() - 0.5) * 1.4 * scale, 0.2 + Math.random() * 0.6, (Math.random() - 0.5) * 1.4 * scale);
+    e.isPickable = false;
+    embers.push({
+      mesh: e,
+      vx: (Math.random() - 0.5) * 0.6,
+      vy: 1.4 + Math.random() * 2.2,
+      vz: (Math.random() - 0.5) * 0.6,
+      life: 0.4 + Math.random() * 1.2,
+      age: Math.random() * 1.2,
+    });
+  }
+
+  // Soft smoke puffs (billboards drifting up).
+  const smokes = [];
+  for (let i = 0; i < 4; i++) {
+    const s = BABYLON.MeshBuilder.CreatePlane('napalm-smk-' + i, { size: (1.6 + i * 0.35) * scale }, scene);
+    s.parent = root;
+    s.material = mats.smoke;
+    s.billboardMode = BABYLON.Mesh.BILLBOARDMODE_ALL;
+    s.position.set((Math.random() - 0.5) * 0.8, (1.8 + i * 0.55) * scale, (Math.random() - 0.5) * 0.8);
+    s.isPickable = false;
+    smokes.push({ mesh: s, phase: Math.random() * 6.28, baseY: s.position.y });
+  }
+
+  const scorch = BABYLON.MeshBuilder.CreateDisc('napalm-scorch', { radius: 2.6 * scale, tessellation: 18 }, scene);
+  scorch.position.set(x, y + 0.04, z);
+  scorch.rotation.x = Math.PI / 2;
   scorch.material = mats.scorch;
   scorch.isPickable = false;
-  return { layers, smoke, scorch };
+
+  return { root, tongues, core, glow, embers, smokes, scorch, layers: tongues.map((t) => t.mesh) };
 }
+
+function disposeFireVisual(f) {
+  try {
+    releaseNapalmLight(f.light);
+    f.root?.dispose(false, true);
+    f.scorch && !f.scorchKept && f.scorch.dispose();
+  } catch { /* already gone */ }
+}
+
 function igniteAt(pos, directDmg) {
+  void directDmg;
   const mats = napalmMaterials();
-  worldSys.spawnSparks(pos, 'fire', 8);
-  const groundY = city.getSurfaceHeight(pos.x, pos.z, pos.y, 0.55) + 0.15;
+  worldSys.spawnSparks(pos, 'fire', 14);
+  const groundY = city.getSurfaceHeight(pos.x, pos.z, pos.y, 0.55) + 0.12;
   const gy = Math.min(pos.y, groundY);
-  if (firePatches.length >= 12) {
-    const old = firePatches.shift();
-    try { for (const m of [...old.layers, old.smoke]) m.dispose(); } catch { /* already gone */ }
+  // Merge with a nearby living patch instead of stacking giant fires.
+  for (const existing of firePatches) {
+    const dx = existing.x - pos.x;
+    const dz = existing.z - pos.z;
+    if (dx * dx + dz * dz < 2.8 * 2.8) {
+      existing.ttl = Math.min(10, existing.ttl + 2.2);
+      existing.intensity = Math.min(1.6, (existing.intensity || 1) + 0.18);
+      worldSys.spawnSparks(pos, 'fire', 6);
+      return;
+    }
   }
-  const vis = buildFireVisual(mats, pos.x, gy, pos.z, 0.9 + Math.random() * 0.3);
-  firePatches.push({ ...vis, x: pos.x, z: pos.z, ground: gy, ttl: 7, acc: 0, seed: Math.random() * 6.28 });
+  if (firePatches.length >= 10) {
+    const old = firePatches.shift();
+    old.scorchKept = true;
+    scorchMarks.push({ mesh: old.scorch, ttl: 22 });
+    disposeFireVisual(old);
+  }
+  const scale = 0.75 + Math.random() * 0.35;
+  const vis = buildFireVisual(mats, pos.x, gy, pos.z, scale);
+  const light = acquireNapalmLight(pos.x, gy, pos.z);
+  firePatches.push({
+    ...vis,
+    light,
+    x: pos.x,
+    z: pos.z,
+    ground: gy,
+    ttl: 6.5 + Math.random() * 1.5,
+    acc: 0,
+    seed: Math.random() * 6.28,
+    intensity: 1,
+    scale,
+  });
+  // Ignition whoosh particles.
+  for (let i = 0; i < 10; i++) {
+    const a = Math.random() * Math.PI * 2;
+    worldSys.spawnSparks(
+      new BABYLON.Vector3(pos.x + Math.cos(a) * 0.4, gy + 0.4, pos.z + Math.sin(a) * 0.4),
+      'fire',
+      1
+    );
+  }
 }
 function burnPatchVictims(f, dmg) {
   const r2 = 3.4 * 3.4;
@@ -4078,28 +4488,69 @@ function tickFirePatches(dt) {
   for (let i = firePatches.length - 1; i >= 0; i--) {
     const f = firePatches[i];
     f.ttl -= dt;
-    // Turbulent flicker: each layer breathes out of phase, smoke climbs.
-    for (let li = 0; li < f.layers.length; li++) {
-      const layer = f.layers[li];
-      const ph = f.seed + li * 2.1;
-      layer.scaling.y = 0.75 + Math.abs(Math.sin(t * (9 + li * 2.3) + ph)) * 0.7;
-      layer.scaling.x = layer.scaling.z = 0.9 + Math.sin(t * 5.1 + ph) * 0.12;
-      layer.rotation.y += dt * (0.6 + li * 0.5);
+    const life = Math.max(0, Math.min(1, f.ttl / 6.5));
+    const punch = (f.intensity || 1) * (0.55 + 0.45 * life);
+    // Tongue flicker — stretch, sway, pulse alpha via emissive.
+    for (let li = 0; li < f.tongues.length; li++) {
+      const tongue = f.tongues[li];
+      const ph = f.seed + tongue.phase + li;
+      const flicker = 0.72 + Math.abs(Math.sin(t * (11 + li * 1.7) + ph)) * 0.55;
+      const sway = Math.sin(t * (3.2 + li * 0.4) + ph) * 0.18;
+      tongue.mesh.scaling.y = flicker * punch;
+      tongue.mesh.scaling.x = (0.85 + Math.sin(t * 6.5 + ph) * 0.2) * punch;
+      tongue.mesh.position.y = tongue.baseY * (0.85 + flicker * 0.2);
+      if (!tongue.sheet) tongue.mesh.rotation.z = sway;
+      else tongue.mesh.rotation.y += dt * (0.35 + li * 0.15);
     }
-    f.smoke.position.y += dt * 2.2;
-    f.smoke.rotation.y -= dt * 0.4;
-    const smokeFade = Math.min(1, f.ttl / 2);
-    f.smoke.scaling.x = f.smoke.scaling.z = 1 + (1 - smokeFade) * 0.6;
+    if (f.core) {
+      const beat = 0.85 + Math.sin(t * 14 + f.seed) * 0.25;
+      f.core.scaling.setAll(beat * punch);
+      f.core.position.y = 0.35 * f.scale + Math.sin(t * 9 + f.seed) * 0.08;
+    }
+    if (f.glow) {
+      const g = 0.9 + Math.sin(t * 7 + f.seed) * 0.15;
+      f.glow.scaling.set(g * punch, 1, g * punch);
+      if (f.glow.material?.emissiveColor) {
+        f.glow.material.emissiveColor.set(1.0 * punch, 0.32 * punch, 0.04 * punch);
+      }
+    }
+    if (f.light) {
+      f.light.intensity = (1.0 + Math.sin(t * 16 + f.seed) * 0.35) * punch;
+      f.light.position.y = f.ground + 1.2 + Math.sin(t * 8) * 0.15;
+    }
+    // Embers rise and recycle.
+    for (const e of f.embers) {
+      e.age += dt;
+      if (e.age >= e.life) {
+        e.age = 0;
+        e.mesh.position.set((Math.random() - 0.5) * 1.2 * f.scale, 0.15, (Math.random() - 0.5) * 1.2 * f.scale);
+        e.vy = 1.5 + Math.random() * 2.4;
+        continue;
+      }
+      const u = e.age / e.life;
+      e.mesh.position.x += e.vx * dt;
+      e.mesh.position.y += e.vy * dt;
+      e.mesh.position.z += e.vz * dt;
+      e.mesh.scaling.setAll(Math.max(0.05, (1 - u) * punch));
+      e.mesh.setEnabled(u < 0.95 && life > 0.08);
+    }
+    for (const s of f.smokes) {
+      s.mesh.position.y = s.baseY + (1 - life) * 2.5 + Math.sin(t * 1.4 + s.phase) * 0.15;
+      s.mesh.rotation.z = Math.sin(t * 0.7 + s.phase) * 0.2;
+      const grow = 1 + (1 - life) * 1.4;
+      s.mesh.scaling.setAll(grow);
+      if (s.mesh.material) s.mesh.material.alpha = 0.18 + life * 0.28;
+    }
     f.acc += dt;
-    if (f.acc >= 0.5) {
-      const dmg = 9 * f.acc;
+    if (f.acc >= 0.45) {
+      const dmg = 9 * f.acc * (f.intensity || 1);
       f.acc = 0;
       burnPatchVictims(f, dmg);
     }
     if (f.ttl <= 0) {
-      try { for (const m of [...f.layers, f.smoke]) m.dispose(); } catch { /* already gone */ }
-      // The scorch disc stays behind as a fading reminder.
-      scorchMarks.push({ mesh: f.scorch, ttl: 25 });
+      f.scorchKept = true;
+      scorchMarks.push({ mesh: f.scorch, ttl: 24 });
+      disposeFireVisual(f);
       firePatches.splice(i, 1);
     }
   }
@@ -4245,9 +4696,7 @@ function damageCivilian(c, dmg, dirX = 0, dirZ = 0, melee = false) {
     c.respawnTimer = 15;
     charMgr.beginRagdoll(c, dirX, dirZ, 16);
     state.activeRagdolls += 1;
-    const drop = 35 + Math.floor(Math.random() * 55);
-    addCash(drop);
-    audio.playCash();
+    dropCivilianCash(c.pos.x, c.pos.y, c.pos.z, 35 + Math.floor(Math.random() * 55));
     dropCivilianFood(c, c.pos.x, c.pos.y, c.pos.z);
     addTrauma(0.28);
     // Murder only counts if a cop sees it or a witness phones it in.
@@ -4857,9 +5306,55 @@ function ensureMenuRoot() {
   return el;
 }
 
+function openGroceryMenu(shop) {
+  const root = ensureMenuRoot();
+  const card = root.querySelector('#ggd-shop-card');
+  card.style.maxWidth = '560px';
+  card.style.maxHeight = '78vh';
+  card.style.overflow = 'auto';
+  const copy = groceryCopyFor(shop.id);
+  const rows = GROCERY_CATALOG.map((g) => {
+    const owned = state.hypercube.slots[g.id] | 0;
+    const afford = state.cash >= g.price;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(148,163,184,0.18);align-items:center">
+      <div style="display:flex;gap:10px;align-items:flex-start">
+        <span style="font-size:22px;line-height:1">${g.emoji}</span>
+        <div><strong>${g.name}</strong> <small style="color:#94a3b8">${g.rarity}${owned ? ` · HAVE ${owned}` : ''}</small><br/>
+        <small style="color:#86efac">${g.desc}</small></div>
+      </div>
+      <button data-food="${g.id}" ${!afford ? 'disabled' : ''} style="min-width:108px">${afford ? `BUY ₡${g.price}` : `₡${g.price}`}</button>
+    </div>`;
+  }).join('');
+  card.innerHTML = `<h3 style="margin:0 0 4px;color:${copy.accent || '#86efac'}">${shop.name}</h3>
+    <p style="margin:0 0 4px;color:#94a3b8">${copy.tagline || 'Full Hypercube aisle.'}</p>
+    <p style="margin:0 0 8px;color:#94a3b8">Cash ₡${state.cash} · ${GROCERY_CATALOG.length} foods · beams into Hypercube [I] · click outside / E closes</p>
+    <div id="ggd-grocery-rows">${rows}</div>`;
+  root.classList.remove('hidden');
+  if (document.pointerLockElement === canvas) { try { document.exitPointerLock(); } catch { /* ignore */ } }
+  releaseGameplayInputs();
+  card.querySelectorAll('[data-food]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const g = GROCERY_CATALOG.find((x) => x.id === btn.dataset.food);
+      if (!g || state.cash < g.price) return;
+      if (!addFood(state.hypercube, g.id, 1)) {
+        showBanner('HYPERCUBE REJECTED THAT SNACK', '#f97316', 2.0);
+        return;
+      }
+      addCash(-g.price);
+      audio.playCash();
+      saveProgress();
+      showBanner(`${g.emoji} ${g.name.toUpperCase()} · STOWED IN HYPERCUBE`, '#86efac', 2.2);
+      openGroceryMenu(shop);
+    });
+  });
+}
+
 function openGunShopMenu(shop) {
   const root = ensureMenuRoot();
   const card = root.querySelector('#ggd-shop-card');
+  card.style.maxWidth = '460px';
+  card.style.maxHeight = '';
+  card.style.overflow = '';
   const copy = shopCopyFor(shop.id);
   const rows = GUN_CATALOG.map((g) => {
     const owned = state.ownedGuns.includes(g.id);
@@ -5344,6 +5839,8 @@ function openSafehouseMenu(sh) {
 function tryGunShopOrClinic() {
   const shop = findNearestGunShop(state.playerPos.x, state.playerPos.z, 9);
   if (shop) { openGunShopMenu(shop); return true; }
+  const grocery = findNearestGrocery(state.playerPos.x, state.playerPos.z, 9);
+  if (grocery) { openGroceryMenu(grocery); return true; }
   const clinic = findNearestGenderClinic(state.playerPos.x, state.playerPos.z, 9);
   if (clinic) { openClinicMenu(clinic); return true; }
   const safehouse = findNearestSafehouse(state.playerPos.x, state.playerPos.z, 8.5);
@@ -5522,7 +6019,12 @@ window.addEventListener('keydown', (e) => {
 
   if (code === 'KeyF') toggleVehicle();
   else if (code === 'KeyE') {
-    if (!tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) toggleVehicle();
+    const shopMenu = document.getElementById('ggd-shop-menu');
+    if (shopMenu && !shopMenu.classList.contains('hidden')) {
+      shopMenu.classList.add('hidden');
+    } else if (!tryInteriorPortal() && !tryGunShopOrClinic() && !tryGarageMenu() && !buyAtKiosk() && !tryTalkPedestrian()) {
+      toggleVehicle();
+    }
   } else if (code === 'KeyX' && !e.repeat) {
     toggleWaypointAutopilot();
   } else if (code === 'KeyV' || code === 'KeyC') {
@@ -5879,9 +6381,54 @@ function drawCurrentFullMap() {
     waypoint: getActiveWaypoint(),
     gunShops: GUN_SHOPS,
     firingRanges: FIRING_RANGES,
+    groceryStores: GROCERY_STORES,
+    questGivers: QUEST_GIVERS,
+    missionPins: collectMapMissionPins(),
+    gigSteps: collectActiveMissionSteps(),
     unlockedSafehouses: state.unlockedSafehouses,
-    drones: [...(worldSys.drones || [])]
+    drones: [...(worldSys.drones || [])],
+    cash: state.cash,
+    wanted: state.wanted,
+    heatState: state.heatState,
+    garageCooldown: state.garageCooldown,
+    time: state.time,
+    lastKnownPos: state.lastKnownPos,
+    searchTimer: state.searchTimer,
   });
+}
+
+/** Pins for story + gig mission starts (and active step) on the tactical map. */
+function collectMapMissionPins() {
+  return MISSIONS.map((m, i) => {
+    const step = m.steps?.[0];
+    if (!step || !Number.isFinite(step.x) || !Number.isFinite(step.z)) return null;
+    const active = state.activeMissionIdx === i;
+    const done = state.completedMissions.includes(m.id);
+    return {
+      id: m.id,
+      name: m.title,
+      x: active && m.steps[state.missionStep] ? m.steps[state.missionStep].x : step.x,
+      z: active && m.steps[state.missionStep] ? m.steps[state.missionStep].z : step.z,
+      kind: m.type === 'gig' ? 'gig' : 'story',
+      active,
+      done,
+      giver: m.giver,
+      reward: m.reward,
+    };
+  }).filter(Boolean);
+}
+
+/** Remaining steps of the active mission for multi-dot GPS preview. */
+function collectActiveMissionSteps() {
+  if (state.activeMissionIdx < 0) return [];
+  const m = MISSIONS[state.activeMissionIdx];
+  if (!m?.steps?.length) return [];
+  return m.steps.slice(state.missionStep).map((step, i) => ({
+    x: step.x,
+    z: step.z,
+    color: i === 0 ? '#38bdf8' : '#7dd3fc',
+    label: step.prompt || m.title,
+  }));
 }
 
 function toggleFullMap(force) {
@@ -6014,7 +6561,14 @@ function renderPhoneFleet() {
 function renderPhoneServices() {
   const host = ui.phoneServiceList;
   if (!host || host.childElementCount) return;
-  for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS], ['Safehouse', SAFEHOUSES]]) {
+  for (const [type, locations] of [
+    ['Garage', GARAGES],
+    ['Gear kiosk', KIOSKS],
+    ['Gun shop', GUN_SHOPS],
+    ['Grocery', GROCERY_STORES],
+    ['Safehouse', SAFEHOUSES],
+    ['Side quest', QUEST_GIVERS.map((g) => ({ id: `qg-${g.id}`, name: `${g.name} · ${g.title}`, x: g.post.x, z: g.post.z }))],
+  ]) {
     for (const location of locations) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -6189,8 +6743,23 @@ function togglePause(force) {
     try { audio.playPause?.(); } catch { /* optional cue */ }
     saveProgress();
     flushSave();
+  } else {
+    // Close Manage Saves drawer + wipe arming when resuming.
+    try { resetPauseSavesUi?.(); } catch { /* wired below */ }
   }
   updateAudioPause();
+}
+
+let wipeConfirmStep = 0;
+function resetPauseSavesUi() {
+  wipeConfirmStep = 0;
+  document.getElementById('pause-saves-panel')?.classList.add('hidden');
+  document.getElementById('pause-manage-saves')?.setAttribute('aria-expanded', 'false');
+  const wipe = document.getElementById('pause-wipe-save');
+  wipe?.classList.remove('wipe-armed', 'wipe-final');
+  if (wipe) wipe.textContent = 'WIPE SAVE…';
+  const st = document.getElementById('pause-wipe-status');
+  if (st) { st.textContent = ''; st.classList.add('hidden'); }
 }
 
 // Slice 13: abandon = fail path without a destruction penalty (same 60s board cooldown).
@@ -6214,18 +6783,48 @@ function minimapZoomStep(delta) {
 function updateMapLists() {
   updateCareerDossier();
   const services = document.getElementById('map-service-list');
-  if (!services.childElementCount) {
-    for (const [type, locations] of [['Garage', GARAGES], ['Gear kiosk', KIOSKS], ['Gun shop', GUN_SHOPS], ['Safehouse', SAFEHOUSES]]) {
-      for (const location of locations) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'gig-btn';
-        button.dataset.mapService = location.id;
-        button.textContent = type + ' · ' + location.name;
-        button.addEventListener('click', () => selectMapWaypoint(location));
-        services.append(button);
-      }
+  // Rebuild services each open so grocery / side-quest pins stay current.
+  if (services) {
+  services.innerHTML = '';
+  for (const [type, locations] of [
+    ['Garage', GARAGES],
+    ['Gear kiosk', KIOSKS],
+    ['Gun shop', GUN_SHOPS],
+    ['Grocery', GROCERY_STORES],
+    ['Safehouse', SAFEHOUSES],
+    ['Side quest', QUEST_GIVERS.map((g) => ({
+      id: `qg-${g.id}`,
+      name: `${g.name} · ${g.title}`,
+      x: g.post.x,
+      z: g.post.z,
+    }))],
+  ]) {
+    for (const location of locations) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'gig-btn';
+      button.dataset.mapService = location.id;
+      button.textContent = type + ' · ' + location.name;
+      button.addEventListener('click', () => selectMapWaypoint(location));
+      services.append(button);
     }
+  }
+  }
+  const missionPinsHost = document.getElementById('map-mission-pins');
+  if (missionPinsHost) {
+    const pins = collectMapMissionPins();
+    missionPinsHost.innerHTML = pins.map((p) => {
+      const tag = p.active ? 'ACTIVE' : p.done ? 'DONE' : p.kind === 'gig' ? 'GIG' : 'STORY';
+      return `<button type="button" class="gig-btn ${p.active ? 'active' : ''} ${p.done ? 'done' : ''}" data-mpin="${p.id}">
+        <strong>${p.name}</strong><span>${tag} · ${p.giver || 'Fixer'} · ₡${p.reward || 0} · SET GPS</span>
+      </button>`;
+    }).join('');
+    missionPinsHost.querySelectorAll('[data-mpin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pin = pins.find((p) => p.id === btn.dataset.mpin);
+        if (pin) selectMapWaypoint(pin);
+      });
+    });
   }
   if (ui.missionList) {
     // Slice 5: Fixer board — gig states offered / active / failed-cooldown via GIG_BOARD.
@@ -6523,8 +7122,7 @@ document.getElementById('start-btn').addEventListener('click', () => {
   state.started = true;
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
-  // Re-freeze after the title→play transition so Babylon stops rescanning the city every frame.
-  try { if (!scene.isActiveMeshesFrozen) scene.freezeActiveMeshes(); } catch { /* optional */ }
+  try { if (scene.isActiveMeshesFrozen) scene.unfreezeActiveMeshes(); } catch { /* optional */ }
   // Preload 25k funny-line banks; merge into NPC ambient once ready.
   ensureFunnyLines().then(() => {
     mergeFunnyNpcInto(NPC_LINES);
@@ -6743,12 +7341,69 @@ document.getElementById('pause-abandon-gig')?.addEventListener('click', () => {
   abandonGig();
   togglePause(false);
 });
+const pauseSavesPanel = document.getElementById('pause-saves-panel');
+const pauseManageSaves = document.getElementById('pause-manage-saves');
+const pauseWipeBtn = document.getElementById('pause-wipe-save');
+const pauseWipeStatus = document.getElementById('pause-wipe-status');
+
+function setPauseSavesOpen(open) {
+  if (!pauseSavesPanel || !pauseManageSaves) return;
+  pauseSavesPanel.classList.toggle('hidden', !open);
+  pauseManageSaves.setAttribute('aria-expanded', String(!!open));
+  if (!open) resetPauseSavesUi();
+  else {
+    // Opening keeps panel visible; only clear wipe arming.
+    wipeConfirmStep = 0;
+    pauseWipeBtn?.classList.remove('wipe-armed', 'wipe-final');
+    if (pauseWipeBtn) pauseWipeBtn.textContent = 'WIPE SAVE…';
+    if (pauseWipeStatus) { pauseWipeStatus.textContent = ''; pauseWipeStatus.classList.add('hidden'); }
+    pauseSavesPanel.classList.remove('hidden');
+    pauseManageSaves.setAttribute('aria-expanded', 'true');
+  }
+}
+
+pauseManageSaves?.addEventListener('click', () => {
+  const open = pauseSavesPanel?.classList.contains('hidden');
+  setPauseSavesOpen(open);
+});
+
 document.getElementById('pause-save')?.addEventListener('click', () => {
   saveProgress();
   showBanner('PROGRESS SAVED · CASH · GIG · SHARDS · SETTINGS', '#22c55e', 2.5);
 });
-document.getElementById('pause-wipe-save')?.addEventListener('click', () => {
-  if (!window.confirm('WIPE SAVE? Cash, gigs, shards, tutorial & settings reset to defaults.')) return;
+
+pauseWipeBtn?.addEventListener('click', () => {
+  wipeConfirmStep += 1;
+  if (wipeConfirmStep === 1) {
+    pauseWipeBtn.classList.add('wipe-armed');
+    pauseWipeBtn.textContent = 'CLICK AGAIN · THIS ERASES EVERYTHING';
+    if (pauseWipeStatus) {
+      pauseWipeStatus.textContent = 'Step 1/3 — wipe is irreversible (cash, gigs, shards, settings).';
+      pauseWipeStatus.classList.remove('hidden');
+    }
+    return;
+  }
+  if (wipeConfirmStep === 2) {
+    pauseWipeBtn.classList.remove('wipe-armed');
+    pauseWipeBtn.classList.add('wipe-final');
+    pauseWipeBtn.textContent = 'FINAL CLICK · THEN CONFIRM DIALOG';
+    if (pauseWipeStatus) {
+      pauseWipeStatus.textContent = 'Step 2/3 — one more click, then a browser confirm.';
+      pauseWipeStatus.classList.remove('hidden');
+    }
+    return;
+  }
+  // Step 3: two browser confirms still required (5 total gated actions).
+  if (!window.confirm('WIPE SAVE PERMANENTLY?\n\nCash, gigs, shards, tutorial & settings reset to defaults.\nThis cannot be undone.')) {
+    resetPauseSavesUi();
+    setPauseSavesOpen(true);
+    return;
+  }
+  if (!window.confirm('Last chance: wipe this save and reload Neo-D.C. from scratch?')) {
+    resetPauseSavesUi();
+    setPauseSavesOpen(true);
+    return;
+  }
   try {
     localStorage.removeItem(SAVE_KEY);
     localStorage.removeItem(SAVE_KEY_V2);
@@ -6959,6 +7614,7 @@ engine.runRenderLoop(() => {
   state.activeBuffs = tickBuffs(state.hypercube, state.time);
   if (state.hp > effectiveMaxHp()) state.hp = effectiveMaxHp();
   updateFoodDrops(dt);
+  updateCashDrops(dt);
   if (state.hypercubeOpen && (state.time * 2 | 0) !== ((state.time - dt) * 2 | 0)) refreshHypercubePanel();
   // World ambient funny PA / pigeon / drone lines (~every 18–28s while playing).
   if (state.started && !state.paused && !state.mapOpen && funnyReady()) {
@@ -7000,6 +7656,7 @@ engine.runRenderLoop(() => {
   );
   try { gunShopSys.update(state.time); } catch { /* ignore */ }
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
+  try { grocerySys.update(state.time); } catch { /* ignore */ }
   try { genderClinicSys.update(state.time); } catch { /* ignore */ }
   try { safehouseSys.update(state.time); } catch { /* ignore */ }
   if (shouldUpdateEnv) skySys.updateSky(state.dayPhase, state.time, skyPosition, districtFog, stormCover, renderScaleIndex);
@@ -7209,9 +7866,10 @@ engine.runRenderLoop(() => {
       targetVz = (cos * nz - sin * nx) * spd;
     }
 
-    // No vault / mantle while swimming (avatar gate also blocks tryVaultOrMantle).
-    const wantsTraversal = !swimming && controls.jump && !feel.wasJumpHeld && state.playerGrounded;
-    if (!feel.traversal && wantsTraversal) beginTraversal(targetVx, targetVz);
+    // Jump into a vault/mantle when a ledge is in front (grounded or air).
+    if (!swimming && !feel.traversal && controls.jump && !feel.wasJumpHeld) {
+      beginTraversal(targetVx, targetVz);
+    }
     if (feel.traversal) {
       feel.wasJumpHeld = controls.jump;
       onFootSpeed = advanceTraversal(dt);
@@ -7480,6 +8138,14 @@ engine.runRenderLoop(() => {
         }
       } catch { /* cosmetic only */ }
     }
+    // First-person: never leave the third-person body in the lens.
+    try {
+      if (state.firstPerson || (state.playerVehicle && !state.playerVehicle.spec?.isMicro)) {
+        charMgr.playerAvatar.root.setEnabled(false);
+      } else if (state.started && !state.playerVehicle) {
+        charMgr.playerAvatar.root.setEnabled(true);
+      }
+    } catch { /* avatar optional */ }
     // First-person viewmodel: hip pose, ADS center, look sway, sprint
     // carry, reload dip, draw rise, fire kick. Flash auto-hides.
     if (fpRig) {
@@ -7508,9 +8174,9 @@ engine.runRenderLoop(() => {
       const uiShiftTarget = (state.phoneOpen || state.hypercubeOpen) ? -0.15 : 0;
       fpUiShift += (uiShiftTarget - fpUiShift) * Math.min(1, dt * 8);
       fpRig.root.position.set(
-        0.25 + fpUiShift + (0.0 - 0.25) * b + fpSwayX * 0.05 * swayDamp,
-        -0.24 + (-0.185 + 0.24) * b + fpSwayY * 0.04 * swayDamp - fpDip * 0.12 - fpRig.draw * 0.18 - fpLower * 0.1 + fk * 0.18,
-        0.55 + (0.42 - 0.55) * b - fk * 0.55 + fpLower * 0.08
+        0.28 + fpUiShift + (0.02 - 0.28) * b + fpSwayX * 0.05 * swayDamp,
+        -0.32 + (-0.22 + 0.32) * b + fpSwayY * 0.04 * swayDamp - fpDip * 0.12 - fpRig.draw * 0.18 - fpLower * 0.1 + fk * 0.18,
+        0.62 + (0.48 - 0.62) * b - fk * 0.55 + fpLower * 0.08
       );
       fpRig.root.rotation.x = fk * 0.9 - fpDip * 0.55 - fpRig.draw * 0.7;
       fpRig.root.rotation.z = -fpLower * 0.35;
@@ -7595,6 +8261,7 @@ engine.runRenderLoop(() => {
     charMgr.civilians,
     { onVehicleDamaged: damageVehicle, audio, viewPosition: camera.position,
       viewForward: (typeof viewFwd !== 'undefined' ? viewFwd : forwardFromCamera(camera)),
+      playerInVehicle: !!state.playerVehicle,
       onPoliceRam: (veh, speed = 0) => {
         // A chasing interceptor connected with the on-foot player: PIT damage +
         // shove along the car's travel direction (cooldown lives on the car).
@@ -7616,7 +8283,7 @@ engine.runRenderLoop(() => {
         if (state.playerVehicle) { veh.driver = 'police'; veh.dismountCd = 6; return; }
         const sx = veh.pos.x - Math.cos(veh.rotY) * 1.6;
         const sz = veh.pos.z + Math.sin(veh.rotY) * 1.6;
-        const cop = charMgr.spawnCopAt?.(sx, sz, 70 + state.wanted * 18, (c) => handleNpcVoice(c, 'cop'));
+        const cop = charMgr.spawnCopAt?.(sx, sz, 40 + state.wanted * 6, (c) => handleNpcVoice(c, 'cop'));
         if (cop) {
           showBanner('METRO-SEC DISMOUNT — OFFICER OUT OF THE CAR', '#f87171', 2.2);
         } else {
@@ -7776,9 +8443,6 @@ engine.runRenderLoop(() => {
         charMgr.witnessCrime(victim.pos.x, victim.pos.z, 'vehicular');
         return;
       }
-      const killPay = economyPayout(ECONOMY.killPayout, 40);
-      addCash(killPay);
-      audio.playCash();
       addTrauma(0.32);
       if (victim?.pos) {
         const vx = state.playerVehicle ? Math.sin(state.playerVehicle.rotY) : 0;
@@ -7790,6 +8454,7 @@ engine.runRenderLoop(() => {
         audio.playFleshHit?.(true);
         // Vehicular manslaughter only counts if witnessed or phoned in.
         charMgr.witnessCrime(victim.pos.x, victim.pos.z, 'vehicular');
+        dropCivilianCash(victim.pos.x, victim.pos.y, victim.pos.z, economyPayout(ECONOMY.killPayout, 40));
         dropCivilianFood(victim, victim.pos.x, victim.pos.y, victim.pos.z);
         state.playerStats.kills++;
         noteMissionKill(victim.pos.x, victim.pos.z);
@@ -8536,9 +9201,9 @@ engine.runRenderLoop(() => {
     targetCamRoll = -steerInput * Math.min(1, isFlyer ? 0.85 : absSpd / 25) * (isFlyer ? 0.045 : v.isDrifting ? 0.055 : 0.022);
 
     if (state.firstPerson) {
-      // Cockpit view: driver head inside the streamed interior, shell hidden.
+      // Cockpit cam: keep the full exterior (cabin/roof) rendered while flying or driving.
       const cockpit = v.cockpit && v.cockpit.layout ? v.cockpit : null;
-      try { vehicleMgr.setCockpitView(v, !cockpit); } catch (e) { /* cosmetic only */ }
+      try { vehicleMgr.setCockpitView(v, true); } catch (e) { /* cosmetic only */ }
       if (cockpit) {
         const le = cockpit.layout.eye;
         const sy = Math.sin(v.rotY);
@@ -8605,10 +9270,13 @@ engine.runRenderLoop(() => {
     const lookH = swimmingCam ? SWIM.TP_LOOK_Y : 1.72;
 
     if (state.firstPerson) {
+      // Nudge the eye slightly forward so any residual body mesh stays behind the lens.
+      const fwdX = Math.sin(state.playerYaw) * 0.12;
+      const fwdZ = Math.cos(state.playerYaw) * 0.12;
       slice7FpPos.set(
-        state.playerPos.x + shakeX * 0.25,
+        state.playerPos.x + fwdX + shakeX * 0.25,
         state.playerPos.y + eyeH + bobY - feel.landDip + shakeY * 0.25,
-        state.playerPos.z + shakeZ * 0.25
+        state.playerPos.z + fwdZ + shakeZ * 0.25
       );
       if (camTransition > 0) {
         BABYLON.Vector3.LerpToRef(camera.position, slice7FpPos, 1 - Math.exp(-dt * 14), camera.position);
@@ -8625,8 +9293,10 @@ engine.runRenderLoop(() => {
         const wantPhone = !!state.firstPerson && !state.playerVehicle;
         const spd = (typeof onFootSpeed !== 'undefined' ? onFootSpeed : 0) || 0;
         if (charMgr.updateFpPhoneArm && charMgr.fpRig) {
+          // Sleeve arms only while phone/hypercube is up — never in plain FPS.
+          const showPhoneArms = wantPhone && !!(state.phoneOpen || state.hypercubeOpen);
           charMgr.updateFpPhoneArm(charMgr.fpRig, state.time, {
-            visible: wantPhone,
+            visible: showPhoneArms,
             bobY: (typeof bobY !== 'undefined' ? bobY : 0),
             moving: Math.min(1, spd / 7),
             tap: state.phoneTap || 0,
@@ -8837,14 +9507,17 @@ engine.runRenderLoop(() => {
     const nearKiosk = KIOSKS.find(k => Math.hypot(k.x - state.playerPos.x, k.z - state.playerPos.z) < 6.5);
     const nearGarage = GARAGES.find(g => Math.hypot(g.x - state.playerPos.x, g.z - state.playerPos.z) < 7.2);
     const nearGunShop = findNearestGunShop(state.playerPos.x, state.playerPos.z, 9);
-    const nearClinic = nearGunShop ? null : findNearestGenderClinic(state.playerPos.x, state.playerPos.z, 9);
-    const nearSafehouse = (nearGunShop || nearClinic) ? null : findNearestSafehouse(state.playerPos.x, state.playerPos.z, 8.5);
+    const nearGrocery = nearGunShop ? null : findNearestGrocery(state.playerPos.x, state.playerPos.z, 9);
+    const nearClinic = (nearGunShop || nearGrocery) ? null : findNearestGenderClinic(state.playerPos.x, state.playerPos.z, 9);
+    const nearSafehouse = (nearGunShop || nearGrocery || nearClinic) ? null : findNearestSafehouse(state.playerPos.x, state.playerPos.z, 8.5);
     if (interiorPortal) {
       prompt = interiorPortal.mode === 'enter'
         ? `[E] ENTER ${interiorPortal.site.name.toUpperCase()}`
         : `[E] EXIT ${interiorPortal.site.name.toUpperCase()}`;
     } else if (nearGunShop) {
       prompt = `[E] ${nearGunShop.name} — BUY GUNS · RANGE BEHIND SHOP (BEST ${state.rangeBest})`;
+    } else if (nearGrocery) {
+      prompt = `[E] ${nearGrocery.name} — BUY ALL ${GROCERY_CATALOG.length} FOODS · HYPERCUBE AISLE`;
     } else if (nearClinic) {
       prompt = `[E] ${nearClinic.name} — AFFIRM GENDER (CURRENT: ${state.genderId.toUpperCase()}) · FREE`;
     } else if (nearSafehouse) {
@@ -9003,6 +9676,8 @@ engine.runRenderLoop(() => {
       waypoint: wp,
       gunShops: GUN_SHOPS,
       firingRanges: FIRING_RANGES,
+      groceryStores: GROCERY_STORES,
+      questGivers: QUEST_GIVERS,
       unlockedSafehouses: state.unlockedSafehouses,
       time: state.time
     });

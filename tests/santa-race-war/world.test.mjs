@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 
 import { SURFACE_IDS } from '../../games/santa-race-war/src/contracts.js';
 import { dot3, dist3, len3 } from '../../games/santa-race-war/src/core/math.js';
-import { TRACK_DEFS, ARENA_DEFS } from '../../games/santa-race-war/src/data/tracks.js';
+import { TRACK_DEFS, ARENA_DEFS, WORLD_CONNECTOR_ROADS, sampleArenaRampHeight } from '../../games/santa-race-war/src/data/tracks.js';
 import { TrackSpline } from '../../games/santa-race-war/src/world/track-spline.js';
-import { createTerrainHeightSampler } from '../../games/santa-race-war/src/world/world-builder.js';
+import { createTerrainHeightSampler, projectToConnector, sampleRecoveryFloor } from '../../games/santa-race-war/src/world/world-builder.js';
 
 test('North Pole GP TrackSpline: closed loop, ~2.45 km arc length, ~600 samples, smooth seam', () => {
   const def = TRACK_DEFS['north-pole-gp'];
@@ -196,4 +196,38 @@ test('Terrain height sampler carves lake & arena basins and raises alpine perime
   // Start straight roadbed sits cleanly just under road surface (Y=2.0)
   const hStart = heightAt(0, -290);
   assert.ok(hStart > 0.5 && hStart < 1.9, `Expected roadbed under Y=2.0, got ${hStart}`);
+});
+
+test('Recovery sees all connector and Colosseum floors while preserving clearance under the viaduct', () => {
+  const trackSpline = new TrackSpline(TRACK_DEFS['north-pole-gp']);
+  const world = {
+    trackSpline,
+    arenaData: ARENA_DEFS['snowglobe-colosseum'],
+    connectorRoads: WORLD_CONNECTOR_ROADS,
+    meshHeightAt: createTerrainHeightSampler(trackSpline, { carveConnectors: true }),
+  };
+  for (const road of WORLD_CONNECTOR_ROADS) {
+    const { x, y, z } = road.nodes[1];
+    assert.ok(Math.abs(projectToConnector(x, z, road).y - y) < 0.001);
+    assert.ok(sampleRecoveryFloor(world, { x, y: y - 1, z }) >= y - 0.001);
+    const gate = road.nodes.at(-1);
+    assert.ok(sampleRecoveryFloor(world, { ...gate, y: -1 }) >= 1.17);
+  }
+  assert.equal(sampleRecoveryFloor(world, { x: 0, y: -1, z: -25 }), 0);
+  const bridge = trackSpline.samples.find((s) => s.zone === 'glacier-viaduct' && s.pos.y > 22);
+  const under = { ...bridge.pos, y: bridge.pos.y - 5 };
+  assert.ok(sampleRecoveryFloor(world, under) < under.y);
+});
+
+test('Colosseum ramps ease into the ring and overlap the deck edge at matching height', () => {
+  const arena = ARENA_DEFS['snowglobe-colosseum'];
+  for (const ramp of arena.ramps) {
+    const deck = arena.tiers.cornerGiftDecks[ramp.cornerIndex];
+    const endDist = Math.hypot(ramp.end.x - deck.x, ramp.end.z - deck.z);
+    assert.ok(endDist < deck.width * 0.5 && endDist > deck.width * 0.5 - 0.1);
+    assert.equal(sampleArenaRampHeight(ramp, 0), arena.tiers.midRing.y);
+    assert.ok(Math.abs(sampleArenaRampHeight(ramp, 1) - deck.y) < 1e-6);
+    assert.ok(sampleArenaRampHeight(ramp, 0.01) - ramp.start.y < 0.01);
+    assert.ok(deck.y - sampleArenaRampHeight(ramp, 0.99) < 0.01);
+  }
 });

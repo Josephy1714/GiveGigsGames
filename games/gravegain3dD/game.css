@@ -461,8 +461,13 @@ body.reduced-effects { --hud-blur: none; }
   margin-right: 4px;
 }
 .dot.green { background: var(--green); }
+.dot.lime { background: #86efac; }
 .dot.orange { background: #f97316; }
 .dot.cyan { background: var(--cyan); }
+.dot.gold { background: #facc15; }
+.dot.violet { background: #a5b4fc; }
+.dot.blue { background: #38bdf8; }
+.dot.red { background: #ef4444; }
 
 /* Bottom-Center Mission Bar */
 #mission-bar {
@@ -684,8 +689,8 @@ body.reduced-effects { --hud-blur: none; }
 }
 
 .map-shell {
-  width: min(940px, 96vw);
-  max-height: 92vh;
+  width: min(1280px, 98vw);
+  max-height: 94vh;
   background: #081222;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -718,16 +723,22 @@ body.reduced-effects { --hud-blur: none; }
 
 .map-body {
   display: grid;
-  grid-template-columns: minmax(280px, 1.25fr) 1fr;
+  grid-template-columns: minmax(420px, 1.55fr) minmax(280px, 1fr);
   gap: 14px;
   overflow: auto;
+  flex: 1;
+  min-height: 0;
 }
 
 #fullmap-canvas {
   width: 100%;
   height: auto;
+  max-height: min(78vh, 720px);
+  object-fit: contain;
   border-radius: 10px;
   border: 1px solid var(--border);
+  background: #0d1522;
+  image-rendering: auto;
 }
 
 .map-sidebar {
@@ -735,8 +746,23 @@ body.reduced-effects { --hud-blur: none; }
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
-  max-height: 460px;
+  max-height: min(78vh, 720px);
   padding-right: 4px;
+}
+
+#map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+#map-mission-pins {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  overflow: auto;
 }
 
 .map-sidebar h4 {
@@ -1388,6 +1414,23 @@ body.reduced-effects { --hud-blur: none; }
   margin-bottom: 4px;
 }
 
+.pause-saves-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(2, 8, 18, 0.55);
+}
+
+.pause-saves-panel.hidden { display: none !important; }
+
+#pause-manage-saves[aria-expanded="true"] {
+  border-color: var(--cyan);
+  background: rgba(14, 116, 144, 0.35);
+}
+
 #pause-wipe-save {
   border-color: rgba(248, 113, 113, 0.55);
   color: #fecaca;
@@ -1398,6 +1441,33 @@ body.reduced-effects { --hud-blur: none; }
   border-color: var(--metro-sec);
   background: rgba(127, 29, 29, 0.55);
 }
+
+#pause-wipe-save.wipe-armed {
+  border-color: #facc15;
+  color: #fef08a;
+  background: rgba(113, 63, 18, 0.55);
+}
+
+#pause-wipe-save.wipe-final {
+  border-color: #ef4444;
+  color: #fff;
+  background: rgba(153, 27, 27, 0.75);
+  animation: wipePulse 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes wipePulse {
+  from { filter: brightness(1); }
+  to { filter: brightness(1.15); }
+}
+
+.pause-wipe-status {
+  margin: 0;
+  font-size: 11px;
+  color: #fca5a5;
+  letter-spacing: 0.04em;
+}
+
+.pause-wipe-status.hidden { display: none !important; }
 
 #help-controls {
   text-align: left;
@@ -2085,6 +2155,8 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   padding: 10px 14px 12px;
   box-shadow: var(--shadow-panel);
   z-index: 40;
+  /* #hud is pointer-events:none — re-enable so YES/NO/LEAVE are clickable. */
+  pointer-events: auto;
 }
 #npc-dialogue-head {
   display: flex;
@@ -2108,6 +2180,8 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   border: 1px solid var(--cyan);
   background: rgba(56, 189, 248, 0.12);
   color: var(--cyan);
+  pointer-events: auto;
+  touch-action: manipulation;
 }
 #npc-dialogue-choices #npc-no { border-color: var(--pink); background: rgba(244, 114, 182, 0.10); color: var(--pink); }
 #npc-dialogue-choices #npc-leave { border-color: var(--gold); background: rgba(250, 204, 21, 0.10); color: var(--gold); }

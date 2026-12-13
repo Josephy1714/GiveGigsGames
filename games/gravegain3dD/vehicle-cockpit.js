@@ -436,16 +436,21 @@ export function cockpitStreamDecision(vehicles, playerPos, playerVehicle) {
   return { build, drop };
 }
 
-// Hide the exterior cabin glass + roof shell while the driver camera is inside.
+// Cabin/roof stay rendered at all times (ground + flying). Earlier builds hid
+// the shell in cockpit cam, which made flyers look half-missing.
 const SHELL_NAMES = new Set(['cabin', 'roof']);
-export function setCockpitShellVisible(v, visible) {
+export function setCockpitShellVisible(v, visible = true) {
   if (!v || !v.root || typeof v.root.getChildMeshes !== 'function') return false;
-  if (v._shellHidden === !visible) return true;
-  v._shellHidden = !visible;
+  // Always force exterior shell on — ignore requests to hide.
+  const show = true;
+  void visible;
+  if (v._shellHidden === !show && v._shellForced) return true;
+  v._shellHidden = false;
+  v._shellForced = true;
   let found = false;
   for (const m of v.root.getChildMeshes(false)) {
     if (SHELL_NAMES.has(m.name)) {
-      m.setEnabled(visible);
+      m.setEnabled(show);
       found = true;
     }
   }

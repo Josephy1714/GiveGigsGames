@@ -1933,6 +1933,10 @@ export function createVehicleManager(scene, city) {
     const view = hooks.viewPosition ?? playerPos;
     const viewFx = hooks.viewForward?.x ?? 0;
     const viewFz = hooks.viewForward?.z ?? 1;
+    const driving = !!(playerVehicle || hooks.playerInVehicle);
+    // While driving: full 360° traffic bubble (rear/side cars must stay visible).
+    // On foot: mild behind cull only for far cars.
+    const driveRange = visualRange + (driving ? 70 : 0);
     // Staggered dispatch: only a few interceptors join the chase at once, so
     // the first crime pulls 1-2 units instead of the whole fleet. Slots free
     // up when a chaser dismounts, is stolen, or heat drops.
@@ -1944,23 +1948,37 @@ export function createVehicleManager(scene, city) {
       const fromZ = v.pos.z;
       const distanceSq = (fromX - view.x) ** 2 + (fromZ - view.z) ** 2;
       const visible = v.root.isEnabled();
-      const renderRange = visualRange + (v.spec.canFly ? 75 : 0);
-      // The active ride is gameplay-critical: never distance-cull it (the
-      // rider and deck mount share this root, especially on microvehicles).
-      // Everyone else: distance + camera-front cone (hysteresis while visible).
-      const facing = facingDot(view.x, view.z, viewFx, viewFz, fromX, fromZ);
-      const inView = shouldRenderInView({
-        distSq: distanceSq,
-        facing,
-        range: renderRange,
-        visible,
-        keepClose: 55,
-        frontDot: -0.32,
-        keepDot: -0.62,
-        rangeHysteresis: 30,
-      });
+      const renderRange = driveRange + (v.spec.canFly ? 75 : 0);
+      // Active ride is never culled. In a vehicle, nearby traffic is distance-only
+      // so mirrors/sides don't pop out. On foot, a soft front cone trims far rear.
+      let inView = distanceSq <= renderRange ** 2;
+      if (!driving && inView) {
+        const facing = facingDot(view.x, view.z, viewFx, viewFz, fromX, fromZ);
+        inView = shouldRenderInView({
+          distSq: distanceSq,
+          facing,
+          range: renderRange,
+          visible,
+          keepClose: 90,
+          frontDot: -0.75,
+          keepDot: -0.92,
+          rangeHysteresis: 40,
+        });
+      }
       const renderNear = v === playerVehicle || v.driver === 'player' || v.chaser || inView;
       if (renderNear !== visible) v.root.setEnabled(renderNear);
+      // Occupied ride: root + cabin/roof always on (flyers included).
+      if (v === playerVehicle || v.driver === 'player') {
+        if (!v.root.isEnabled()) v.root.setEnabled(true);
+        v._shellHidden = false;
+        try {
+          if (typeof v.root.getChildMeshes === 'function') {
+            for (const m of v.root.getChildMeshes(false)) {
+              if (m?.name === 'cabin' || m?.name === 'roof') m.setEnabled(true);
+            }
+          }
+        } catch { /* mesh walk optional */ }
+      }
       let isBoosting = false;
       const hullRatio = v.hp / v.maxHp;
       const engineWear = Math.max(0, Math.min(1, (0.60 - hullRatio) / 0.60));

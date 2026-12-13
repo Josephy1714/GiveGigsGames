@@ -454,9 +454,21 @@ export const WORLD_CONNECTOR_ROADS = Object.freeze([
   },
 ]);
 
+// Ease the grade at both joints so a low chassis can enter the ramp and
+// transition onto the deck without catching on a hard change in slope.
+export function sampleArenaRampHeight(ramp, t) {
+  const ease = 0.2;
+  const u = Math.max(0, Math.min(1, t));
+  let rise = u - ease * 0.5;
+  if (u < ease) rise = u * u / (2 * ease);
+  if (u > 1 - ease) rise = 1 - ease - (1 - u) ** 2 / (2 * ease);
+  return ramp.start.y + (ramp.end.y - ramp.start.y) * rise / (1 - ease);
+}
+
 function buildArenaDefs() {
   const center = { x: 0, y: 0, z: 0 };
   const cornerAnglesDeg = [45, 135, 225, 315];
+  const deckWidth = 17;
 
   // 8 launch ramps: 2 per Corner Gift Deck (one ascending clockwise, one counter-clockwise along mid ring)
   const ramps = [];
@@ -473,8 +485,8 @@ function buildArenaDefs() {
     for (const dir of [-1, 1]) {
       const startX = deckX + tangentX * dir * 20;
       const startZ = deckZ + tangentZ * dir * 20;
-      const endX = deckX + tangentX * dir * 7.5;
-      const endZ = deckZ + tangentZ * dir * 7.5;
+      const endX = deckX + tangentX * dir * (deckWidth * 0.5 - 0.05);
+      const endZ = deckZ + tangentZ * dir * (deckWidth * 0.5 - 0.05);
       ramps.push({
         id: `corner-ramp-${rampId++}`,
         cornerIndex: c,
@@ -590,7 +602,7 @@ function buildArenaDefs() {
       x: Math.cos(rad) * r,
       y: 6.5,
       z: Math.sin(rad) * r,
-      width: 17,
+      width: deckWidth,
       depth: 15,
       yaw: Math.atan2(-Math.cos(rad), -Math.sin(rad)),
       surfaceId: SURFACE_IDS.BRIDGE_TIMBER,
@@ -666,7 +678,7 @@ function buildArenaDefs() {
       const pz = ramp.start.z + dz * clampedT;
       const distLateral = Math.hypot(x - px, z - pz);
       if (distLateral <= ramp.width * 0.5 + 0.4) {
-        const rampY = ramp.start.y + (ramp.end.y - ramp.start.y) * clampedT;
+        const rampY = sampleArenaRampHeight(ramp, clampedT);
         if ((refY === null || refY >= rampY - 1.5) && rampY > bestY) {
           bestY = rampY;
         }
