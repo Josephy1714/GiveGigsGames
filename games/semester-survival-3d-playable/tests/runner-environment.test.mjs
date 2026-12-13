@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const html=readFileSync(fileURLToPath(new URL("../index.html",import.meta.url)),"utf8");
-const renderer=readFileSync(fileURLToPath(new URL("../src/three/runner-three-renderer.js",import.meta.url)),"utf8");
+const tutorial=readFileSync(fileURLToPath(new URL("../src/tutorial/temple-tutorial.js",import.meta.url)),"utf8");\nconst renderer=readFileSync(fileURLToPath(new URL("../src/three/runner-three-renderer.js",import.meta.url)),"utf8");
 const screens=readFileSync(fileURLToPath(new URL("../game-ui-aaa.js",import.meta.url)),"utf8");
 test("Tutorial and Semester One share the original road while Semester One keeps campus scenery",()=>{
  assert.match(html,/environmentId:save\.tutorialComplete\?"semester-one-campus":"tutorial-playground"/);
