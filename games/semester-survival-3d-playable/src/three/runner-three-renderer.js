@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { CAMPUS_LANE_X, PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_GROUND_LONGITUDINAL_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
+import { PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_GROUND_LONGITUDINAL_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
 import { loadJayCharacter } from "./jay-character.js";
 import { resolveRunnerAnimationState } from "../animation/three-character-animation.js";
 import { resolveQualityProfile } from "./quality-profile.js";
@@ -298,7 +298,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  campusGroundOnly.scale.setScalar(CAMPUS_ROAD_SCALE);campusGroundOnly.rotation.y=Math.PI/2;
  campusGroundOnly.position.set(farGroundTransform.x,farGroundTransform.y,farGroundTransform.z);
  scene.add(campusGroundOnly);campusRoots.push(campusGroundOnly);
- mount.dataset.campusRoadMeshLoaded="false";mount.dataset.campusRoadSource="legacy-procedural-road";mount.dataset.campusRoadSegmentLength=String(CAMPUS_ROAD_SEGMENT_LENGTH);mount.dataset.campusRoadLaneCount=String(CAMPUS_LANE_X.length);
+ mount.dataset.campusRoadMeshLoaded="false";mount.dataset.campusRoadSource="legacy-procedural-road";mount.dataset.campusRoadSegmentLength=String(CAMPUS_ROAD_SEGMENT_LENGTH);mount.dataset.campusRoadLaneCount=String(PLAYGROUND_LANE_X.length);
  campusRoots.forEach(root=>root.visible=false);
  const jayShadow=new THREE.Mesh(new THREE.CircleGeometry(.68,28),new THREE.MeshBasicMaterial({color:0x101816,transparent:true,opacity:.23,depthWrite:false}));jayShadow.rotation.x=-Math.PI/2;jayShadow.position.set(0,.024,2.06);jayShadow.renderOrder=2;scene.add(jayShadow);
  const impactRing=new THREE.Mesh(new THREE.TorusGeometry(.56,.055,8,36),new THREE.MeshBasicMaterial({color:0xffd28b,transparent:true,opacity:0,depthWrite:false}));
@@ -395,7 +395,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   if(!g)return;
   const campusMode=g.environmentId==="semester-one-campus";
   mount.dataset.activeEnvironment=campusMode?"semester-one-campus":"tutorial-playground";
-  laneX=[...(campusMode?CAMPUS_LANE_X:PLAYGROUND_LANE_X)];
+  laneX=[...PLAYGROUND_LANE_X];
   world.visible=true;repeatWorld.visible=true;
   const dt=clamp(g.t-lastGameT,0,.05);lastGameT=g.t;
   // Obstacles advance 0.55 normalized units per second across a 46-unit depth span.
@@ -545,7 +545,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
   return {impact:sample(.62,impactTime),recovered:sample(0,impactTime+.031)};
  },resetRun(environmentId="tutorial-playground"){
   const campusMode=environmentId==="semester-one-campus";
-  laneX=[...(campusMode?CAMPUS_LANE_X:PLAYGROUND_LANE_X)];
+  laneX=[...PLAYGROUND_LANE_X];
   world.visible=true;repeatWorld.visible=true;campusRoots.forEach((root,index)=>{const transform=getCampusRoadTransform(index,0);root.position.set(transform.x,transform.y,transform.z);root.visible=campusMode;});
   lastGameT=0;worldTravel=0;trafficTravel=0;playerX=0;previousPlayerX=0;cameraBaseX=0;impactPulse=0;wasHit=false;landingPulse=0;previousJump=0;
   mount.dataset.trafficActiveCount=environmentId==="tutorial-playground"?"0":"6";
