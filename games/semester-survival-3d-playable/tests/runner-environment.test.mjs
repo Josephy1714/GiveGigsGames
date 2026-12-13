@@ -11,7 +11,7 @@ test("Tutorial and Semester One share the original road while Semester One keeps
  assert.match(renderer,/CAMPUS_URL=new URL\("\.\.\/\.\.\/assets\/campus\/university-campus%20\(1\)\.glb"/);
  assert.match(renderer,/campusGround\.visible=false/);
  assert.match(renderer,/campusRoadSource="legacy-procedural-road"/);
- assert.match(renderer,/laneX=\[\.\.\.\(campusMode\?CAMPUS_LANE_X:PLAYGROUND_LANE_X\)\]/);
+ assert.match(renderer,/let laneX=\[\.\.\.PLAYGROUND_LANE_X\]/);\n assert.match(renderer,/laneX=\[\.\.\.PLAYGROUND_LANE_X\]/);
  assert.match(renderer,/CAMPUS_DECORATION_TO_REMOVE=\/\(tree\|palm\|plant\|shrub\|vegetation\|foliage\|car\|vehicle\|bus\|truck\|van\|motorcycle\)\/i/);
  assert.match(renderer,/if\(node\.name&&CAMPUS_DECORATION_TO_REMOVE\.test\(node\.name\)\)node\.visible=false/);
  assert.match(renderer,/for\(let i=0;i<16;i\+\+\)\{tree\(world,-10\.8/);
