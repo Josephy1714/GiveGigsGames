@@ -46,7 +46,7 @@ jobs:
       - name: Convert title artwork to WebP
         run: |
           cd games/semester-survival-3d-playable
-          sharp -i assets/title-keyart.jpg -o assets/title-keyart.webp --format webp --quality 88 --reductionEffort 6
+          sharp -i assets/title-keyart.jpg -o assets/title-keyart.webp --format webp --quality 88
           test -s assets/title-keyart.webp
           sed -i 's/title-keyart\.jpg/title-keyart.webp/g' index.html
           rm assets/title-keyart.jpg
