@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { prepareRunClips } from "./run-motion.js";
 
 const CLIP_ALIASES = Object.freeze({
@@ -155,6 +156,9 @@ export async function loadJayCharacter({
 
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(new URL("../../assets/draco/", import.meta.url).href);
+  loader.setDRACOLoader(dracoLoader);
   const gltf = await new Promise((resolve, reject) => {
     loader.load(url, resolve, onProgress, reject);
   });

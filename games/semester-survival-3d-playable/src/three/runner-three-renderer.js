@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { PLAYGROUND_LANE_X, CAMPUS_ROAD_SCALE, CAMPUS_GROUND_LONGITUDINAL_SCALE, CAMPUS_ROAD_SEGMENT_LENGTH, getCampusRoadTransform } from "./campus-road-layout.js";
 import { loadJayCharacter } from "./jay-character.js";
 import { resolveRunnerAnimationState } from "../animation/three-character-animation.js";
@@ -261,7 +262,7 @@ export async function createRunnerRenderer({mount,quality="High"}={}){
  const repeatWorld=world.clone(true);repeatWorld.position.z=-300;scene.add(repeatWorld);
  // Semester One uses the imported University Campus GLB and its authored asphalt.
  // The campus road runs across local X; rotate it into the runner's forward Z axis.
- const campusLoader=new GLTFLoader();campusLoader.setMeshoptDecoder(MeshoptDecoder);
+ const campusLoader=new GLTFLoader();campusLoader.setMeshoptDecoder(MeshoptDecoder);const campusDracoLoader=new DRACOLoader();campusDracoLoader.setDecoderPath(new URL("../../assets/draco/",import.meta.url).href);campusLoader.setDRACOLoader(campusDracoLoader);
  const CAMPUS_URL=new URL("../../assets/campus/university-campus%20(1).glb",import.meta.url).href;
  const campusGltf=await new Promise((resolve,reject)=>campusLoader.load(CAMPUS_URL,resolve,undefined,reject));
  const campusTemplate=campusGltf.scene;
