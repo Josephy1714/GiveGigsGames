@@ -17,14 +17,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: optimize/semester-survival-3d-3mb
-          fetch-depth: 0
+          fetch-depth: 1
+          sparse-checkout: |
+            games/semester-survival-3d-playable
+            .github/workflows/optimize-semester-survival-3d.yml
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Install asset optimization tools
         run: |
-          npm install --global @gltf-transform/cli@4.5.1
-          npm install --global sharp-cli
+          npm install --global @gltf-transform/cli@4.5.1 sharp-cli
       - name: Record original asset sizes
         run: |
           du -h games/semester-survival-3d-playable/assets/3d/jay/jay-unified.glb
@@ -35,10 +37,8 @@ jobs:
         run: |
           set -euo pipefail
           cd games/semester-survival-3d-playable
-          gltf-transform inspect assets/3d/jay/jay-unified.glb
           gltf-transform optimize assets/3d/jay/jay-unified.glb /tmp/jay-optimized.glb --compress quantize --texture-compress webp --texture-size 1024 --flatten false --join false
           gltf-transform validate /tmp/jay-optimized.glb
-          gltf-transform inspect "assets/campus/university-campus (1).glb"
           gltf-transform optimize "assets/campus/university-campus (1).glb" "/tmp/campus-optimized.glb" --compress quantize --texture-compress webp --texture-size 1024 --flatten false --join false
           gltf-transform validate /tmp/campus-optimized.glb
           if [ "$(stat -c%s /tmp/jay-optimized.glb)" -lt "$(stat -c%s assets/3d/jay/jay-unified.glb)" ]; then cp /tmp/jay-optimized.glb assets/3d/jay/jay-unified.glb; fi
@@ -46,7 +46,7 @@ jobs:
       - name: Convert title artwork to WebP
         run: |
           cd games/semester-survival-3d-playable
-          sharp -i assets/title-keyart.jpg -o assets/title-keyart.webp webp --quality 88 --effort 6
+          sharp -i assets/title-keyart.jpg -o assets/title-keyart.webp --format webp --quality 88 --reductionEffort 6
           test -s assets/title-keyart.webp
           sed -i 's/title-keyart\.jpg/title-keyart.webp/g' index.html
           rm assets/title-keyart.jpg
