@@ -40,6 +40,6 @@ export function createTempleTutorial({ completed=false, onChange=()=>{}, onCompl
   function restart(){state="guided";index=0;failures=0;completionNotified=false;return cue();}
   function dispose(){guide=null;hold=0;}
   if(!completed)cue();
-  return Object.freeze({start,update,record,restart,dispose,snapshot,lessons:LESSONS,trial:Object.freeze([])});
+  return Object.freeze({start,update,record,restart,dispose,snapshot,lessons:LESSONS});
 }
 export const TEMPLE_TUTORIAL_HOLD_SECONDS=HOLD_SECONDS;
