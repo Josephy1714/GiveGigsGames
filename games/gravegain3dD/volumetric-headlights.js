@@ -151,6 +151,7 @@ export function createVolumetricHeadlights(scene) {
     b.mesh.thinInstanceSetBuffer('matrix', b.buf, 16, false);
     b.mesh.thinInstanceCount = 0;
     b.mesh.alwaysSelectAsActiveMesh = true;
+    b.mesh.renderingGroupId = 1;
     b.mesh.setEnabled(false);
   }
 
@@ -186,13 +187,16 @@ export function createVolumetricHeadlights(scene) {
     const nightF = Math.pow(1 - daylight, 1.35);
     const storm = clamp01(Number(stormCover) || 0);
     const haze = Math.min(0.35, Math.max(0, Number(districtHaze) || 0) * 420);
-    const fogFactor = Math.min(1, 0.32 + nightF * 0.62 + storm * 0.48 + haze);
+    // No daylight floor — afternoon used to keep ~32% fog and paint solid cone walls
+    // through cars/trees. Match spot-light gating: beams only when night/storm matter.
+    // Square the night term so late-afternoon (dayPhase≈0.38) drops under the cutoff.
+    const fogFactor = Math.min(1, nightF * nightF * 1.35 + storm * 0.55 + haze * 0.85);
     lastFogFactor = fogFactor;
 
     // Softer scatter so beams read as mist, not neon walls.
-    civOuterMat.alpha = 0.30 * fogFactor;
-    civCoreMat.alpha = 0.26 * fogFactor;
-    polOuterMat.alpha = 0.34 * fogFactor;
+    civOuterMat.alpha = 0.18 * fogFactor;
+    civCoreMat.alpha = 0.14 * fogFactor;
+    polOuterMat.alpha = 0.22 * fogFactor;
 
     const budget = Math.max(0, Math.min(MAX_CARS, quality?.volumetricCarBudget ?? 32));
     const maxRange = Math.max(30, quality?.volumetricRange ?? 160);
@@ -202,7 +206,7 @@ export function createVolumetricHeadlights(scene) {
     const vz = viewPos?.z ?? playerVehicle?.pos?.z ?? 0;
 
     candidateCount = 0;
-    if (vehicles && budget > 0 && fogFactor > 0.02) {
+    if (vehicles && budget > 0 && fogFactor > 0.05) {
       for (let i = 0; i < vehicles.length; i++) {
         const v = vehicles[i];
         if (!v || !v.root || !v.root.isEnabled()) continue;

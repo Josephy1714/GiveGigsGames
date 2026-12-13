@@ -298,96 +298,6 @@ const FACES = [
   { dir: [0, 0, -1], verts: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], row: 1 },
 ];
 
-// Cave rock is sampled on the voxel lattice and polygonized as a continuous
-// iso-surface. The source cells remain discrete, so mining and save data keep
-// their voxel precision while rock silhouettes stop reading as stacked boxes.
-const TETRAHEDRA = [
-  [0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6],
-  [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6],
-];
-const CORNERS = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
-const SMOOTH_CAVE_ROCK = new Set([BEDROCK, STONE, DIRT, GRAVEL]);
-
-function smoothCaveGeometry(world, x0, y0, z0, x1, y1, z1) {
-  const positions = [], normals = [], uvs = [], indices = [];
-  const nx = x1 - x0 + 1, ny = y1 - y0 + 1, nz = z1 - z0 + 1;
-  const samples = new Array(nx * ny * nz);
-  const sampleIndex = (x, y, z) => (x - x0) + nx * ((y - y0) + ny * (z - z0));
-  const idAt = (x, y, z) => world.get(x, y, z);
-  const solidAt = (x, y, z) => SMOOTH_CAVE_ROCK.has(idAt(x, y, z)) ? 1 : 0;
-  const gradientAt = (x, y, z) => {
-    const gx = solidAt(x + 1, y, z) - solidAt(x - 1, y, z);
-    const gy = solidAt(x, y + 1, z) - solidAt(x, y - 1, z);
-    const gz = solidAt(x, y, z + 1) - solidAt(x, y, z - 1);
-    const length = Math.hypot(gx, gy, gz) || 1;
-    return [-gx / length, -gy / length, -gz / length];
-  };
-  const sample = (x, y, z, id = idAt(x, y, z)) => {
-    const index = sampleIndex(x, y, z);
-    if (samples[index]) return samples[index];
-    const value = { p: [x + 0.5, y + 0.5, z + 0.5], n: gradientAt(x, y, z), inside: SMOOTH_CAVE_ROCK.has(id), id };
-    samples[index] = value;
-    return value;
-  };
-  const edge = (a, b) => {
-    const p = a.p.map((v, i) => (v + b.p[i]) * 0.5);
-    const n = a.n.map((v, i) => v + b.n[i]);
-    const len = Math.hypot(...n) || 1;
-    return { p, n: n.map((v) => v / len), id: a.inside ? a.id : b.id };
-  };
-  const emit = (a, b, c, outward, origin) => {
-    const cross = [
-      (b.p[1] - a.p[1]) * (c.p[2] - a.p[2]) - (b.p[2] - a.p[2]) * (c.p[1] - a.p[1]),
-      (b.p[2] - a.p[2]) * (c.p[0] - a.p[0]) - (b.p[0] - a.p[0]) * (c.p[2] - a.p[2]),
-      (b.p[0] - a.p[0]) * (c.p[1] - a.p[1]) - (b.p[1] - a.p[1]) * (c.p[0] - a.p[0]),
-    ];
-    const facing = cross.reduce((sum, value, axis) => sum + value * outward[axis], 0);
-    // Babylon's left-handed meshes wind clockwise when viewed from the front.
-    if (facing > 0) [b, c] = [c, b];
-    const length = Math.hypot(...cross);
-    const faceNormal = cross.map((value) => (facing > 0 ? value : -value) / length);
-    const id = a.id;
-    const [nx, ny, nz] = faceNormal.map(Math.abs);
-    const horizontal = ny >= Math.max(nx, nz);
-    const uAxis = !horizontal && nx > nz ? 2 : 0;
-    const vAxis = horizontal ? 2 : 1;
-    const row = horizontal ? (faceNormal[1] > 0 ? 0 : 2) : 1;
-    const base = positions.length / 3;
-    for (const v of [a, b, c]) {
-      positions.push(...v.p);
-      normals.push(...(v.n.some(Boolean) ? v.n : faceNormal));
-      const u = (id + 0.12 + (v.p[uAxis] - origin[uAxis]) * 0.76) / 18;
-      const texV = (row + 0.18 + (1 - v.p[vAxis] + origin[vAxis]) * 0.64) / 3;
-      uvs.push(u, texV);
-    }
-    indices.push(base, base + 1, base + 2);
-  };
-  for (let z = z0; z < z1; z++) for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-    const ids = CORNERS.map(([dx, dy, dz]) => idAt(x + dx, y + dy, z + dz));
-    const firstSolid = SMOOTH_CAVE_ROCK.has(ids[0]);
-    if (ids.every((id) => SMOOTH_CAVE_ROCK.has(id) === firstSolid)) continue;
-    const cube = CORNERS.map(([dx, dy, dz], i) => sample(x + dx, y + dy, z + dz, ids[i]));
-    for (const tet of TETRAHEDRA) {
-      const inside = tet.filter((i) => cube[i].inside).map((i) => cube[i]);
-      const outside = tet.filter((i) => !cube[i].inside).map((i) => cube[i]);
-      if (!inside.length || !outside.length) continue;
-      const outward = [0, 1, 2].map((axis) =>
-        outside.reduce((sum, v) => sum + v.p[axis], 0) / outside.length -
-        inside.reduce((sum, v) => sum + v.p[axis], 0) / inside.length);
-      const origin = cube[0].p;
-      if (inside.length === 1) emit(edge(inside[0], outside[0]), edge(inside[0], outside[1]), edge(inside[0], outside[2]), outward, origin);
-      else if (inside.length === 3) emit(edge(outside[0], inside[0]), edge(outside[0], inside[1]), edge(outside[0], inside[2]), outward, origin);
-      else if (inside.length === 2) {
-        const ac = edge(inside[0], outside[0]), ad = edge(inside[0], outside[1]);
-        const bc = edge(inside[1], outside[0]), bd = edge(inside[1], outside[1]);
-        emit(ac, ad, bc, outward, origin);
-        emit(ad, bd, bc, outward, origin);
-      }
-    }
-  }
-  return { positions, normals, uvs, indices };
-}
-
 export function chunkGeometry(world, key) {
   const { x0, y0, z0 } = chunkOrigin(key);
   const x1 = Math.min(world.sx, x0 + CS);
@@ -424,9 +334,7 @@ export function chunkGeometry(world, key) {
   const indices = [];
   const glowIndices = [];
   const sludgeIndices = [];
-  const smooth = world.biome === "cave"
-    ? smoothCaveGeometry(world, x0, y0, z0, x1, y1, z1)
-    : { positions: [], normals: [], uvs: [], indices: [] };
+  const smooth = { positions: [], normals: [], uvs: [], indices: [] };
 
   for (let z = z0; z < z1; z++) {
     for (let y = y0; y < y1; y++) {
@@ -434,7 +342,6 @@ export function chunkGeometry(world, key) {
         const id = world.get(x, y, z);
         const info = BLOCKS[id];
         if (!info || id === AIR) continue;
-        if (world.biome === "cave" && SMOOTH_CAVE_ROCK.has(id)) continue;
         if (info.sludge) {
           const yTop = y + 0.22;
           const quad = [[0.08, yTop, 0.92], [0.92, yTop, 0.92], [0.92, yTop, 0.08], [0.08, yTop, 0.08]];
@@ -610,8 +517,11 @@ function placeProps(world, rng, preferY) {
   world.secrets = [];
   const kinds = ["walkman", "vhs", "cube"];
   for (let i = 0; i < 3; i++) {
+    // Two finds near the shift floor; the cube can sit one deck up.
+    const targetY = preferY + (i === 2 ? 8 : 0);
     for (let attempt = 0; attempt < 40; attempt++) {
-      const spot = world.randomSurface(rng, preferY + (i === 2 ? 8 : 0));
+      const spot = world.randomSurface(rng, targetY);
+      if (Math.abs(spot.y - targetY) > 3.5) continue;
       const farSpawn = Math.hypot(spot.x - world.spawn.x, spot.z - world.spawn.z) > 9;
       const farOther = world.secrets.every((s) => Math.hypot(s.x - spot.x, s.z - spot.z) > 8);
       if (!farSpawn || !farOther) continue;
@@ -926,13 +836,6 @@ function genFoundry(world, rng) {
   world.fill(STONE);
   world.carveBox(4, 8, 4, 44, 13, 44);
   world.paintFloor(4, 4, 44, 44, 7, ASPHALT);
-  // Crucible channels: one-block uranium lines. Standing on them burns.
-  for (let x = 4; x <= 44; x += 10) {
-    world.paintBox(x, 7, 4, x, 7, 44, URANIUM);
-  }
-  for (let z = 4; z <= 44; z += 10) {
-    world.paintBox(4, 7, z, 44, 7, z, URANIUM);
-  }
   // Catwalk ribs: narrow metal walkways on support posts, hop up for a vantage.
   for (let x = 8; x <= 32; x += 8) {
     world.paintFloor(x, 10, x, 38, 9, METAL);
@@ -955,6 +858,13 @@ function genFoundry(world, rng) {
   vein(world, rng, IRON, 16);
   vein(world, rng, GOLD, 8);
   vein(world, rng, URANIUM, 12);
+  // Crucible channels last so gold/iron veins cannot paint over the hot lines.
+  for (let x = 4; x <= 44; x += 10) {
+    world.paintBox(x, 7, 4, x, 7, 44, URANIUM);
+  }
+  for (let z = 4; z <= 44; z += 10) {
+    world.paintBox(4, 7, z, 44, 7, z, URANIUM);
+  }
   world.shell();
   world.spawn = world.findSurfaceNear(10, 10, 9);
   const sx = Math.floor(world.spawn.x);

@@ -52,9 +52,13 @@
                 // blocked (the move is rejected); drops are always allowed.
                 if (!PhysicsController.stepReachable(tilemap, entity.x, entity.y, x, z, groundRef)) return;
                 if (hasArena) {
-                    const feet = entity.yElevation;
+                    const feet = Number.isFinite(entity.yElevation) ? entity.yElevation : 0;
+                    const terrace = PhysicsController.groundHeightAt(tilemap, x, z);
                     const stepLimit = feet + (entity.grounded ? 7 : 0);
-                    let stepTop = feet;
+                    // Always keep the terrace as a floor candidate. Arena
+                    // rooms used to start at 0 and ignore raised flagstone,
+                    // which let players fall through the visible floor.
+                    let stepTop = Math.max(terrace, feet);
                     const surfaces = this.arenaSurfacesAt(tilemap, x, z);
                     for (const surface of surfaces) {
                         if (surface.top <= stepLimit) stepTop = Math.max(stepTop, surface.top);
@@ -154,6 +158,40 @@
                 x >= room.x * 48 && x < (room.x + room.w) * 48 &&
                 z >= room.y * 48 && z < (room.y + room.h) * 48);
         } catch (_) { return false; }
+    };
+
+    // Combined support: terrace flagstone is ALWAYS the base floor. Arena
+    // decks / sills stack on top. Optional prevY enables a fall sweep so thin
+    // decks still catch a body that crossed their top during the frame.
+    // ignoreAbove (drop-through) skips decks at or above that height.
+    PhysicsController.supportFloorAt = function (tilemap, x, z, feetY, opts = {}) {
+        try {
+            const groundY = PhysicsController.groundHeightAt(tilemap, x, z) || 0;
+            const feet = Number.isFinite(feetY) ? feetY : groundY;
+            const prevY = opts.prevY;
+            const ignoreAbove = opts.ignoreAbove;
+            const loft = Math.max(feet, Number.isFinite(prevY) ? prevY : feet);
+            let floor = groundY;
+            const arena = tilemap?.arena;
+            if (!arena?.surfaces?.length) return floor;
+            for (let i = 0; i < arena.surfaces.length; i++) {
+                const s = arena.surfaces[i];
+                if (!s) continue;
+                if (x < s.minX || x >= s.maxX || z < s.minZ || z >= s.maxZ) continue;
+                if (Number.isFinite(ignoreAbove) && s.top >= ignoreAbove - 0.5) continue;
+                if (s.top <= loft + 0.75) {
+                    floor = Math.max(floor, s.top);
+                    continue;
+                }
+                // Thin-deck catch: gravity stepped past the top this frame.
+                if (Number.isFinite(prevY) && prevY > s.top && feet <= s.top + 0.75) {
+                    floor = Math.max(floor, s.top);
+                }
+            }
+            return floor;
+        } catch (_) {
+            return PhysicsController.groundHeightAt(tilemap, x, z) || 0;
+        }
     };
 
     window.GraveGainPhysicsController = PhysicsController;

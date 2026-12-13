@@ -33,6 +33,7 @@ import { createLightingRig, attachCharacterAO, updateLightingRig, setRigQualityT
 import {
   TARGET_FRAME_MS, HARDWARE_FRAME_MS, QUALITY_PROFILES, computePixelBudgetScales, createFramePacer, createQualityGovernor
 } from './perf-governor.js';
+import { forwardFromCamera } from './view-cull.js';
 import { buildGunShops, findNearestGunShop, GUN_CATALOG, GUN_SHOPS, shopCopyFor } from './gunshop.js';
 import { SLOTS, slotOptions, attachmentById, equipAttachment, unequipSlot, applyToRow, resetRow, sanitizeLoad, describeBuild, captureBase, adsSpreadMultiplier, adsSensitivityMultiplier } from './gun-attachments.js';
 import {
@@ -100,7 +101,7 @@ const WEAPONS = [
   { name: "CONFETTI CANNON", damage: 6, cooldown: 0.64, range: 24, speed: 62, pellets: 13, spread: 0.33, color: [1,0.73,0.2], ammo: 40, resupply: 55, recoil: 0.024, shake: 0.15, bloom: 0.55, rainbow: true, confetti: true },
   { name: "MOONBALL LAUNCHER", damage: 24, cooldown: 0.75, range: 56, speed: 37, pellets: 1, spread: 0.02, color: [0.68,0.61,1], ammo: 30, resupply: 42, recoil: 0.024, shake: 0.15, bloom: 0.55, lob: true, splash: true },
   { name: "GLITCH GLITTER", damage: 15, cooldown: 0.13, range: 46, speed: 71, pellets: 1, spread: 0.01, color: [0.99,0.22,0.65], ammo: 105, resupply: 145, recoil: 0.024, shake: 0.15, bloom: 0.55, wave: true },
-  { name: "NAPALM THROWER", damage: 9, cooldown: 0.05, range: 22, speed: 36, pellets: 7, spread: 0.15, color: [1,0.42,0.08], ammo: 300, recoil: 0.02, shake: 0.2, bloom: 0.9, napalm: true },
+  { name: "NAPALM THROWER", damage: 9, cooldown: 0.05, range: 22, speed: 36, pellets: 7, spread: 0.15, color: [1,0.42,0.08], ammo: 300, resupply: 400, recoil: 0.02, shake: 0.2, bloom: 0.9, napalm: true },
 ];
 
 // BUILD-11: merge canonical gun-item defs (id/price/magSize/reloadTime) onto each
@@ -319,6 +320,11 @@ function applyRenderScaleDetail(idx) {
   glow.intensity = profile.glowIntensity;
   if (typeof camera !== 'undefined' && camera) {
     camera.maxZ = profile.cameraMaxZ;
+    // Keep fog band inside the far clip so the GPU never shades far-behind fill.
+    if (typeof scene !== 'undefined' && scene) {
+      scene.fogStart = Math.min(scene.fogStart || 180, profile.cameraMaxZ * 0.22);
+      scene.fogEnd = Math.min(profile.cameraMaxZ * 0.92, profile.cameraMaxZ - 20);
+    }
   }
   if (typeof shadowGen !== 'undefined' && shadowGen) {
     const sm = shadowGen.getShadowMap?.();
@@ -574,6 +580,7 @@ const bootStage = async (key, label, pct) => {
 await bootStage('city', 'Raising the city grid + landmarks…', 12);
 const city = buildFuturisticDC(scene, undefined, { megaDetail: resolveMegaDetail() });
 await city.detailReady;
+try { if (!scene.isActiveMeshesFrozen) scene.freezeActiveMeshes(); } catch { /* optional */ }
 await bootStage('traffic', 'Spawning traffic + vehicles…', 55);
 const vehicleMgr = createVehicleManager(scene, city);
 await bootStage('people', 'Waking civilians + Metro-Sec…', 65);
@@ -688,17 +695,21 @@ function updateSlice7Quality(dt, daylight) {
     slice7QualityHidden = false;
   }
 
-  // Distance-cull far shimmers/beams/pods beyond 300m (hysteresis re-enable at 280m).
+  // Distance + behind-camera cull for far shimmers/beams/pods.
   if (refresh) {
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    const fwd = forwardFromCamera(camera);
     const cullFar = (arr) => {
       for (const m of arr) {
         const wp = m.getAbsolutePosition();
         const dx = wp.x - cx, dy = wp.y - cy, dz = wp.z - cz;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 > 300 * 300) {
+        const horiz = Math.hypot(dx, dz) || 1;
+        const facing = (dx / horiz) * fwd.x + (dz / horiz) * fwd.z;
+        const tooFar = d2 > 260 * 260 || (facing < -0.25 && d2 > 70 * 70);
+        if (tooFar) {
           if (m.isEnabled()) { m.setEnabled(false); m._slice7Culled = true; }
-        } else if (m._slice7Culled && d2 < 280 * 280) {
+        } else if (m._slice7Culled && d2 < 240 * 240 && facing > -0.45) {
           m.setEnabled(true);
           m._slice7Culled = false;
         }
@@ -1971,6 +1982,7 @@ window.GraveGainGame.fire = (opts = {}) => {
 };
 window.GraveGainGame.selectWeapon = (idx) => selectWeapon(idx);
 window.GraveGainGame.buyKiosk = () => buyAtKiosk();
+window.GraveGainGame.flushSave = () => { flushSave(); return true; };
 window.GraveGainGame.toggleVehicle = () => toggleVehicle();
 window.GraveGainGame.cancelHotwire = () => cancelHotwire();
 window.GraveGainGame.tryTalkPedestrian = () => tryTalkPedestrian();
@@ -2072,6 +2084,12 @@ window.GraveGainGame.forceWanted = (stars) => {
     state.heatState = 'clean';
     state.searchTimer = 0;
     state.wantedCooldown = 0;
+    // Drop any in-progress cuff/grab — leftover arrestOfficer kept the player
+    // movement-slowed and "grabbed" after heat was cleared.
+    state.arrestOfficer = null;
+    state.arrestTime = 0;
+    state.arrestEscape = 0;
+    state.cuffTimer = 0;
     return getTelemetrySnapshot();
   }
   addWanted(target);
@@ -2089,6 +2107,29 @@ window.GraveGainGame.teleport = (x, y, z) => {
     state.playerVehicle = null;
   }
   state.playerPos.set(Number(x) || 0, Number.isFinite(y) ? y : 0.2, Number(z) || 0);
+  state.playerVel.set(0, 0, 0);
+  return getTelemetrySnapshot();
+};
+/** Harness helper: move the driven car (or the player) onto a map point without exiting. */
+window.GraveGainGame.snapTo = (x, z) => {
+  const tx = Number(x) || 0;
+  const tz = Number(z) || 0;
+  const v = state.playerVehicle;
+  if (v) {
+    try { vehicleMgr.cancelAutopilot(v, true); } catch (e) { /* noop */ }
+    const clear = v.spec?.canFly ? 0.85 : (v.spec?.isMicro ? 0.35 : 0.2);
+    const floor = city.getSurfaceHeight(tx, tz, Math.max(2, v.pos.y || 2), 1.8) + clear;
+    v.pos.set(tx, floor, tz);
+    if (v.vel) v.vel.set(0, 0, 0);
+    v.speed = 0;
+    v.vy = 0;
+    state.playerPos.set(tx, floor + 0.55, tz);
+    state.playerVel.set(0, 0, 0);
+    if (v.root) v.root.position.copyFrom(v.pos);
+    return getTelemetrySnapshot();
+  }
+  const py = city.getSurfaceHeight(tx, tz, 2, 0.55) + PLAYER_FOOT_CLEARANCE;
+  state.playerPos.set(tx, py, tz);
   state.playerVel.set(0, 0, 0);
   return getTelemetrySnapshot();
 };
@@ -4739,19 +4780,21 @@ function repairShowcaseCar() {
 }
 
 // Slice 5: kiosk bribe — ECONOMY.bribeCost for wanted-1, only search/evaded, never pursuit.
+// Returns true only when a bribe is actually paid. Refusals return false so buyAtKiosk
+// can still run the gear resupply path (wanted must not soft-lock ammo/HP tops).
 function tryBribeAtKiosk(near) {
   if (state.wanted <= 0) return false;
   if (state.heatState === 'pursuit') {
     showBanner('BRIBE REFUSED — SHAKE THE PURSUIT FIRST (SEARCH/EVADED ONLY)', '#f97316', 2.6);
-    return true;
+    return false;
   }
   if (state.heatState !== 'search' && state.heatState !== 'evaded') {
     showBanner('BRIBE REFUSED — LAY LOW UNTIL METRO-SEC SEARCHES', '#f97316', 2.6);
-    return true;
+    return false;
   }
   if (state.cash < ECONOMY.bribeCost) {
     showBanner(`BRIBE NEEDS ₡${ECONOMY.bribeCost} — HIT A GIG OR FARE FIRST`, '#f97316', 2.4);
-    return true;
+    return false;
   }
   addCash(-ECONOMY.bribeCost);
   state.heat = state.wanted > 1 ? WANTED_TUNING.thresholds[state.wanted - 2] + 1 : 0;
@@ -4775,8 +4818,13 @@ function tryBribeAtKiosk(near) {
 function buyAtKiosk() {
   const near = KIOSKS.find(k => Math.hypot(k.x - state.playerPos.x, k.z - state.playerPos.z) < 6.5);
   if (!near) return false;
-  // Slice 5: wanted players get the bribe path first (search/evaded only, never pursuit).
-  if (state.wanted > 0 && tryBribeAtKiosk(near)) return true;
+  // Bribe only while Metro-Sec is searching/evaded. Pursuit (and any refused bribe)
+  // falls through so gear resupply still works — wanted must not soft-lock ammo.
+  if (
+    state.wanted > 0 &&
+    (state.heatState === 'search' || state.heatState === 'evaded') &&
+    tryBribeAtKiosk(near)
+  ) return true;
   if (state.cash < 100) {
     showBanner('NEED ₡100 FOR GEAR RESUPPLY (HP + ARMOR + AMMO)', '#f97316', 2.4);
     return true;
@@ -4846,9 +4894,11 @@ function openGunShopMenu(shop) {
       if (!g || state.ownedGuns.includes(g.id) || state.cash < g.price) return;
       addCash(-g.price);
       if (!state.ownedGuns.includes(g.id)) state.ownedGuns.push(g.id);
-      WEAPONS[g.weaponIdx].ammo = Math.max(WEAPONS[g.weaponIdx].ammo, WEAPONS[g.weaponIdx].ammo + g.ammoRefill);
       const row = WEAPONS[g.weaponIdx];
-      if (Number.isFinite(row.reserve)) row.reserve += g.ammoRefill;
+      // ammo is aliased to reserve — add the refill once, then top the mag.
+      const refill = Number(g.ammoRefill) || 0;
+      if (Number.isFinite(row.reserve)) row.reserve += refill;
+      else if (Number.isFinite(row.ammo)) row.ammo += refill;
       if (Number.isFinite(row.mag) && Number.isFinite(row.magSize)) row.mag = row.magSize;
       selectWeapon(g.weaponIdx);
       audio.playCash();
@@ -6473,6 +6523,8 @@ document.getElementById('start-btn').addEventListener('click', () => {
   state.started = true;
   overlay.classList.add('hidden');
   hud.classList.remove('hidden');
+  // Re-freeze after the title→play transition so Babylon stops rescanning the city every frame.
+  try { if (!scene.isActiveMeshesFrozen) scene.freezeActiveMeshes(); } catch { /* optional */ }
   // Preload 25k funny-line banks; merge into NPC ambient once ready.
   ensureFunnyLines().then(() => {
     mergeFunnyNpcInto(NPC_LINES);
@@ -6938,7 +6990,14 @@ engine.runRenderLoop(() => {
   const shouldUpdateEnv = state.photoOpen || envUpdateAcc >= 0.1;
   if (shouldUpdateEnv) envUpdateAcc = 0;
   if (shouldUpdateEnv) city.updateTimeOfDay(state.dayPhase, hemi, dirLight, districtFog, districtHaze, stormCover, camera.position.y, isIndoors());
-  city.update(state.time, dt, camera.position, isSoftwareGL ? 0 : Math.max(0, 3 - renderScaleIndex));
+  // Camera-front streaming: chunks prefer the view cone so zone crosses fill ahead first.
+  const viewFwd = forwardFromCamera(camera);
+  city.update(
+    state.time,
+    dt,
+    { x: camera.position.x, y: camera.position.y, z: camera.position.z, fx: viewFwd.x, fz: viewFwd.z },
+    isSoftwareGL ? 0 : Math.max(0, 3 - renderScaleIndex),
+  );
   try { gunShopSys.update(state.time); } catch { /* ignore */ }
   try { firingRangeSys.update(state.time, dt); } catch { /* ignore */ }
   try { genderClinicSys.update(state.time); } catch { /* ignore */ }
@@ -7535,6 +7594,7 @@ engine.runRenderLoop(() => {
     worldSys.getRoadWetness(),
     charMgr.civilians,
     { onVehicleDamaged: damageVehicle, audio, viewPosition: camera.position,
+      viewForward: (typeof viewFwd !== 'undefined' ? viewFwd : forwardFromCamera(camera)),
       onPoliceRam: (veh, speed = 0) => {
         // A chasing interceptor connected with the on-foot player: PIT damage +
         // shove along the car's travel direction (cooldown lives on the car).
@@ -7747,7 +7807,9 @@ engine.runRenderLoop(() => {
       heatCtx.onCrimeWitnessed = handleCrimeWitnessed, heatCtx.onNpcVoice = handleNpcVoice,
       heatCtx.onPhoneStarted = handlePhoneStarted, heatCtx.onPhoneReported = handlePhoneReported,
       heatCtx.onPhoneStopped = handlePhoneStopped,
-      heatCtx.vehicleMgr = vehicleMgr, heatCtx)
+      heatCtx.vehicleMgr = vehicleMgr,
+      heatCtx.viewForward = (typeof viewFwd !== 'undefined' ? viewFwd : forwardFromCamera(camera)),
+      heatCtx)
   );
 
   // BUILD-13: hologram firing-range targets (scanline/flicker shader look,

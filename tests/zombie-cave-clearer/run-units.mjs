@@ -241,12 +241,28 @@ function countFiles() {
   {
     const cave = voxels.generateWorld("cave", 424242);
     const caveGeos = [...voxels.eachChunkKey(cave)].map((key) => voxels.chunkGeometry(cave, key));
-    assert.ok(caveGeos.some((geo) => geo.smooth.indices.length > 0), "natural cave rock uses a continuous voxel isosurface");
-    assert.ok(caveGeos.every((geo) => geo.smooth.positions.length === geo.smooth.normals.length), "smooth cave mesh has one normal per vertex");
+    assert.ok(caveGeos.every((geo) => geo.smooth.indices.length === 0), "cave rock uses the same solid block faces as the other shifts");
+    assert.ok(caveGeos.some((geo) => geo.opaque.indices.length > 0), "cave stone renders as block faces");
     assert.ok(caveGeos.some((geo) => geo.opaque.indices.length > 0 || geo.glow.indices.length > 0), "cave keeps separate hard-surface voxel details");
     const subway = voxels.generateWorld("subway", 424242);
+    const floorFinds = subway.secrets.filter((s) => s.kind !== "cube");
+    const loftFind = subway.secrets.find((s) => s.kind === "cube");
+    assert.ok(floorFinds.length >= 1 && floorFinds.every((s) => Math.abs(s.y - subway.spawn.y) < 4), "walkman/vhs stay on the shift floor");
+    assert.ok(loftFind && loftFind.y - subway.spawn.y > 5, "rubik cube can sit one deck up");
     const roomGeo = voxels.chunkGeometry(subway, voxels.chunkKey(subway.spawn.x, subway.spawn.y, subway.spawn.z));
     assert.equal(roomGeo.smooth.indices.length, 0, "architectural rooms keep their crisp block construction");
+    const foundry = voxels.generateWorld("foundry", 7);
+    let hot = 0;
+    let goldOnHot = 0;
+    for (let x = 4; x <= 44; x += 10) {
+      for (let z = 4; z <= 44; z++) {
+        const id = foundry.get(x, 7, z);
+        if (id === voxels.URANIUM) hot++;
+        if (id === voxels.GOLD) goldOnHot++;
+      }
+    }
+    assert.ok(hot > 200, "foundry crucible channels stay uranium");
+    assert.equal(goldOnHot, 0, "gold veins do not paint over the hot channels");
   }
   // Spawn robustness across layouts: no spawn is ever fully walled in —
   // a pocket with zero exits soft-locks a run before it starts.

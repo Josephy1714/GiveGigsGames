@@ -122,18 +122,22 @@
 
             this.camera3d = new THREE.PerspectiveCamera(68, (this.container.clientWidth || 1000) / (this.container.clientHeight || 600), 2, 1200);
 
-            // Enhanced 3D Atmospheric Lighting
-            this.ambientLight = new THREE.AmbientLight(0x2d1f4d, 0.65);
+            // Concept-art lighting: cool slate fill + warm torch/lantern contrast.
+            this.ambientLight = new THREE.AmbientLight(0x1a2430, 0.42);
             this.scene.add(this.ambientLight);
             // Cool overhead light picks out silhouettes and floor edges in dark rooms.
-            this.scene.add(new THREE.HemisphereLight(0xa2caff, 0x392448, 0.52));
+            this.hemiLight = new THREE.HemisphereLight(0x7aa0b8, 0x12181e, 0.48);
+            this.scene.add(this.hemiLight);
+            this.rimLight = new THREE.DirectionalLight(0x6a8aaa, 0.55);
+            this.rimLight.position.set(120, 240, 80);
+            this.scene.add(this.rimLight);
 
             // Player lantern with subtle warm dynamic aura
-            this.playerLantern = new THREE.PointLight(0xffecd2, 2.4, 210, 1.2);
+            this.playerLantern = new THREE.PointLight(0xffc078, 3.2, 230, 1.15);
             this.scene.add(this.playerLantern);
 
             // Tactical flashlight with smooth penumbra & specular reach
-            this.flashlight = new THREE.SpotLight(0xfff7e6, 4.2, 360, Math.PI / 5.5, 0.75, 1.1);
+            this.flashlight = new THREE.SpotLight(0xffe8c8, 4.8, 380, Math.PI / 5.5, 0.7, 1.05);
             this.scene.add(this.flashlight);
             this.flashlightTarget = new THREE.Object3D();
             this.scene.add(this.flashlightTarget);
@@ -682,6 +686,11 @@
                     if (this.scene.fog) { this.scene.fog.color.setHex(atm.fogColor); this.scene.fog.density = atm.fogDensity; }
                     this.scene.background = new THREE.Color(atm.fogColor);
                     if (this.ambientLight) this.ambientLight.color.setHex(atm.ambientColor);
+                    if (this.rimLight && atm.accentColor !== undefined) {
+                        try {
+                            this.rimLight.color.setHex(0x6a8aaa).lerp(new THREE.Color(atm.accentColor), 0.35);
+                        } catch (_) {}
+                    }
                 }
             } catch (_) {}
 
@@ -778,9 +787,12 @@
             };
 
             const wallGeo = new THREE.BoxGeometry(48, 1, 48);
-            const floorGeo = new THREE.PlaneGeometry(48, 48);
+            // Thick flagstone slabs so terraced courtyards read solid.
+            const FLOOR_THICK = 6;
+            const floorGeo = new THREE.BoxGeometry(48, FLOOR_THICK, 48);
+            const overlayGeo = new THREE.PlaneGeometry(48, 48);
             const ceilGeo = new THREE.PlaneGeometry(48, 48);
-            const riserGeo = new THREE.BoxGeometry(48, 1, 4);
+            const riserGeo = new THREE.BoxGeometry(48, 1, 5);
 
             const waterMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, transparent: true, opacity: 0.75, roughness: 0.1 });
             const poisonMat = new THREE.MeshStandardMaterial({ color: 0x15803d, transparent: true, opacity: 0.7, roughness: 0.2 });
@@ -793,9 +805,9 @@
                 const tex = (ProceduralTextures.texturesForBiome)
                     ? ProceduralTextures.texturesForBiome(bName, this.textures)
                     : { wall: this.textures.wall, floor: this.textures.floor, ceiling: this.textures.ceiling, tint: ProceduralTextures.themeTint?.(bName) };
-                const wallMat = new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.85 });
-                const floorMat = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.9 });
-                const ceilMat = new THREE.MeshStandardMaterial({ map: tex.ceiling, roughness: 0.95 });
+                const wallMat = new THREE.MeshStandardMaterial({ map: tex.wall, roughness: 0.88, metalness: 0.05 });
+                const floorMat = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.92, metalness: 0.04 });
+                const ceilMat = new THREE.MeshStandardMaterial({ map: tex.ceiling, roughness: 0.95, metalness: 0.03 });
                 if (tex.tint) {
                     wallMat.color.setHex(tex.tint.wall);
                     floorMat.color.setHex(tex.tint.floor);
@@ -864,7 +876,9 @@
                 return inst;
             });
 
-            const riserMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 });
+            const riserMat = new THREE.MeshStandardMaterial({
+                map: this.textures.wall, color: 0x3a4550, roughness: 0.92, metalness: 0.05
+            });
             const riserInst = totalOpen > 0 ? new THREE.InstancedMesh(riserGeo, riserMat, totalOpen * 4) : null;
             if (riserInst) {
                 riserInst.frustumCulled = false;
@@ -882,8 +896,8 @@
                 this.scene.add(baseInst);
                 this.mapMeshes.push(baseInst);
             }
-            const waterInst = waterCount > 0 ? new THREE.InstancedMesh(floorGeo, waterMat, waterCount) : null;
-            const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(floorGeo, poisonMat, poisonCount) : null;
+            const waterInst = waterCount > 0 ? new THREE.InstancedMesh(overlayGeo, waterMat, waterCount) : null;
+            const poisonInst = poisonCount > 0 ? new THREE.InstancedMesh(overlayGeo, poisonMat, poisonCount) : null;
             const hazardLegend = this.dungeon.hazardLegend || {};
             const hazardInsts = [];
             this.animOverlayMats = [];
@@ -899,7 +913,7 @@
                 if (entry.emissive) {
                     this.animOverlayMats.push({ mat: hMat, base: 0.7, amp: 0.3, speed: 1.4 + Math.random() * 0.9, phase: Math.random() * 6.28 });
                 }
-                const inst = new THREE.InstancedMesh(floorGeo, hMat, hazardCodes[code]);
+                const inst = new THREE.InstancedMesh(overlayGeo, hMat, hazardCodes[code]);
                 inst.frustumCulled = false;
                 hazardInsts.push({ code, inst, i: 0 });
             });
@@ -946,9 +960,9 @@
                             }
                         }
                     } else {
-                        // Floor
-                        dummy.position.set(tx, gh, ty);
-                        dummy.rotation.set(-Math.PI / 2, 0, 0);
+                        // Floor slab: top face sits on terrace height.
+                        dummy.position.set(tx, gh - FLOOR_THICK / 2, ty);
+                        dummy.rotation.set(0, 0, 0);
                         dummy.scale.set(1, 1, 1);
                         dummy.updateMatrix();
                         if (floorInsts[bi]) floorInsts[bi].setMatrixAt(oi[bi], dummy.matrix);
@@ -1064,7 +1078,7 @@
                         dungeon: this.dungeon,
                         mapMeshes: this.mapMeshes,
                         gfxPreset: this.gfxPreset,
-                        lightBudget: Math.max(2, Math.floor(((this.gfxPreset && this.gfxPreset.lightCount) || 8) * 0.5))
+                        lightBudget: Math.max(4, Math.floor(((this.gfxPreset && this.gfxPreset.lightCount) || 8) * 0.7))
                     });
                 }
                 // Use the shared GraveGain prop models in each generated floor.
@@ -1153,8 +1167,8 @@
                 const roomBiome = room.biome || this.dungeon.theme;
                 const torchPalette = {
                     metallic_ship: 0xbcd7ff, elven_grove: 0xd9f99d, dwarven_vault: 0xffb84d,
-                    orc_wastes: 0xff5a2b, toxic_catacombs: 0x9dff57, stone_crypt: 0xc4b5fd,
-                    citadel_darkness: 0x8b5cf6
+                    orc_wastes: 0xff5a2b, toxic_catacombs: 0x9dff57, stone_crypt: 0xffa050,
+                    citadel_darkness: 0xd4a574, sunken_chapel: 0x5eead4
                 };
                 const torchColor = torchPalette[roomBiome] || 0xff9922;
                 const lightBudget = (this.gfxPreset && this.gfxPreset.lightCount) || 8;

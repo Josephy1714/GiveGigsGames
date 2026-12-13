@@ -2,6 +2,7 @@
 import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
 import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS, NEON_OPTIONS } from './city-data.js';
 import { createVolumetricHeadlights } from './volumetric-headlights.js';
+import { facingDot, shouldRenderInView } from './view-cull.js';
 import {
   cockpitLayoutFor,
   buildCockpit,
@@ -581,6 +582,8 @@ export function createVehicleManager(scene, city) {
   const headGlowMat = mkMat('veh-headglow', [0.92, 0.97, 1.0], [0.85, 0.94, 1.0]);
   headGlowMat.alpha = 0.22;
   headGlowMat.backFaceCulling = false;
+  headGlowMat.disableDepthWrite = true;
+  try { headGlowMat.alphaMode = BABYLON.Engine.ALPHA_ADD; } catch { /* older bundles */ }
 
   const boostCyanMat = mkMat('veh-boost-cyan', [0.12, 0.95, 1.0], [0.18, 1.0, 1.0]);
   boostCyanMat.alpha = 0.86;
@@ -1928,6 +1931,8 @@ export function createVehicleManager(scene, city) {
 
     const visualRange = hooks.vehicleVisualRange ?? 250;
     const view = hooks.viewPosition ?? playerPos;
+    const viewFx = hooks.viewForward?.x ?? 0;
+    const viewFz = hooks.viewForward?.z ?? 1;
     // Staggered dispatch: only a few interceptors join the chase at once, so
     // the first crime pulls 1-2 units instead of the whole fleet. Slots free
     // up when a chaser dismounts, is stolen, or heat drops.
@@ -1939,10 +1944,22 @@ export function createVehicleManager(scene, city) {
       const fromZ = v.pos.z;
       const distanceSq = (fromX - view.x) ** 2 + (fromZ - view.z) ** 2;
       const visible = v.root.isEnabled();
-      const renderRange = visualRange + (v.spec.canFly ? 75 : 0) + (visible ? 25 : 0);
+      const renderRange = visualRange + (v.spec.canFly ? 75 : 0);
       // The active ride is gameplay-critical: never distance-cull it (the
       // rider and deck mount share this root, especially on microvehicles).
-      const renderNear = v === playerVehicle || v.driver === 'player' || distanceSq <= renderRange ** 2;
+      // Everyone else: distance + camera-front cone (hysteresis while visible).
+      const facing = facingDot(view.x, view.z, viewFx, viewFz, fromX, fromZ);
+      const inView = shouldRenderInView({
+        distSq: distanceSq,
+        facing,
+        range: renderRange,
+        visible,
+        keepClose: 55,
+        frontDot: -0.32,
+        keepDot: -0.62,
+        rangeHysteresis: 30,
+      });
+      const renderNear = v === playerVehicle || v.driver === 'player' || v.chaser || inView;
       if (renderNear !== visible) v.root.setEnabled(renderNear);
       let isBoosting = false;
       const hullRatio = v.hp / v.maxHp;

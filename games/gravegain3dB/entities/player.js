@@ -669,16 +669,17 @@
             }
 
             const surfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
-            // Terrace landing level (3dA gy pattern): outside the authored
-            // arena set-piece (absolute surface heights over floor 0) the
-            // dungeon floor itself is the landing level. Statics live on the
-            // controller class, so reach them via the constructor.
-            const groundY = (typeof this.gy === 'number') ? this.gy : 0;
+            // Terrace + arena decks share one support sampler. Terrace
+            // flagstone is always the base (never zeroed inside arena rooms),
+            // and a prevY sweep catches thin decks gravity would otherwise skip.
             const PC = physics?.constructor || window.GraveGainPhysicsController;
-            const inArena = PC?.inArenaComplex
-                ? PC.inArenaComplex(tilemap, this.x, this.y)
-                : surfaces.length > 0;
-            const floorHeight = surfaces.reduce((floor, s) => s.top <= this.yElevation ? Math.max(floor, s.top) : floor, inArena ? 0 : groundY);
+            const supportOpts = {
+                prevY: this.yElevation,
+                ignoreAbove: (this.dropThroughTimer || 0) > 0 ? this.yElevation + 3 : undefined
+            };
+            const floorHeight = PC?.supportFloorAt
+                ? PC.supportFloorAt(tilemap, this.x, this.y, this.yElevation, supportOpts)
+                : ((typeof this.gy === 'number') ? this.gy : 0);
             if (this.mantleMotion) {
                 const mantle = this.mantleMotion;
                 mantle.elapsed = Math.min(mantle.duration, mantle.elapsed + dt);
@@ -715,18 +716,26 @@
                     : 1;
                 // Wallrunning cuts gravity to a fifth: entry momentum arcs
                 // up, over, and down the wall instead of dropping away.
+                const elevBeforeFall = this.yElevation;
                 this.platVy -= 750 * glideScale * (this.isWallRunning ? 0.2 : 1) * dt;
                 this.yElevation += this.platVy * dt;
+                // Re-sample after integration so a deck crossed mid-frame still lands.
+                const landedFloor = PC?.supportFloorAt
+                    ? PC.supportFloorAt(tilemap, this.x, this.y, this.yElevation, {
+                        prevY: elevBeforeFall,
+                        ignoreAbove: (this.dropThroughTimer || 0) > 0 ? elevBeforeFall + 3 : undefined
+                    })
+                    : floorHeight;
                 const roomCeiling = physics.ceilingAt(tilemap, this.x, this.y);
-                const ceilingHeight = surfaces.reduce((ceiling, s) => s.bottom >= floorHeight + bodyHeight ? Math.min(ceiling, s.bottom) : ceiling, roomCeiling);
+                const ceilingHeight = surfaces.reduce((ceiling, s) => s.bottom >= landedFloor + bodyHeight ? Math.min(ceiling, s.bottom) : ceiling, roomCeiling);
                 const ceilingLimit = ceilingHeight - bodyHeight;
                 if (this.yElevation > ceilingLimit) {
                     this.yElevation = ceilingLimit;
                     if (this.platVy > 0) this.platVy = 0;
                 }
-                if (this.yElevation <= floorHeight) {
+                if (this.yElevation <= landedFloor) {
                     const impact = Math.min(1, Math.max(0, -this.platVy) / 420);
-                    this.yElevation = floorHeight;
+                    this.yElevation = landedFloor;
                     this.platVy = 0;
                     this.grounded = true;
                     const game = window.GraveGainGame;
@@ -748,20 +757,23 @@
                 }
             }
 
-            if (this.grounded && !this.mantleMotion && this.yElevation < floorHeight) {
+            const liveFloor = PC?.supportFloorAt
+                ? PC.supportFloorAt(tilemap, this.x, this.y, this.yElevation, {
+                    ignoreAbove: (this.dropThroughTimer || 0) > 0 ? this.yElevation + 3 : undefined
+                })
+                : floorHeight;
+            if (this.grounded && !this.mantleMotion && this.yElevation < liveFloor) {
                 // Terrace climb: the entity walked up a height step, so ease
                 // up to the new floor instead of hovering under it (mirrors
                 // 3dA's grounded gy easing). Never pulls down; falling does.
-                this.yElevation += (floorHeight - this.yElevation) * Math.min(1, dt * 14);
-                if (Math.abs(floorHeight - this.yElevation) < 0.5) this.yElevation = floorHeight;
+                this.yElevation += (liveFloor - this.yElevation) * Math.min(1, dt * 14);
+                if (Math.abs(liveFloor - this.yElevation) < 0.5) this.yElevation = liveFloor;
             }
-            // Void failsafe: no legitimate fall in these dungeons exceeds a
-            // few hundred units, so anything far below the floor means a clip
-            // slipped through — snap back onto the floor instead of falling
-            // forever through the world.
-            if (!this.mantleMotion && Number.isFinite(this.yElevation) && Number.isFinite(floorHeight)
-                && this.yElevation < floorHeight - 320) {
-                this.yElevation = floorHeight;
+            // Void failsafe: anything clearly under the terrace/deck means a
+            // clip slipped through — snap back instead of falling forever.
+            if (!this.mantleMotion && Number.isFinite(this.yElevation) && Number.isFinite(liveFloor)
+                && this.yElevation < liveFloor - 48) {
+                this.yElevation = liveFloor;
                 this.platVy = 0;
                 this.grounded = true;
             }
@@ -792,14 +804,12 @@
             // Re-evaluate the floor under the post-collision position. A
             // landing that crosses a terrace edge during this frame must use
             // the destination floor, or the player can clip beneath it.
-            const movedSurfaces = physics.arenaSurfacesAt(tilemap, this.x, this.y);
-            const movedInArena = PC?.inArenaComplex
-                ? PC.inArenaComplex(tilemap, this.x, this.y)
-                : movedSurfaces.length > 0;
-            const movedGround = (PC?.groundHeightAt ? PC.groundHeightAt(tilemap, this.x, this.y) : this.gy) || 0;
-            const movedFloor = movedSurfaces.reduce((floor, surface) =>
-                surface.top <= Math.max(elevationBeforeMove, this.yElevation) ? Math.max(floor, surface.top) : floor,
-                movedInArena ? 0 : movedGround);
+            const movedFloor = PC?.supportFloorAt
+                ? PC.supportFloorAt(tilemap, this.x, this.y, this.yElevation, {
+                    prevY: elevationBeforeMove,
+                    ignoreAbove: (this.dropThroughTimer || 0) > 0 ? elevationBeforeMove + 3 : undefined
+                })
+                : ((PC?.groundHeightAt ? PC.groundHeightAt(tilemap, this.x, this.y) : this.gy) || 0);
             if (!this.mantleMotion && this.yElevation <= movedFloor && this.platVy <= 0) {
                 this.yElevation = movedFloor;
                 this.platVy = 0;

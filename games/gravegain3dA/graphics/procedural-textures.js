@@ -56,7 +56,8 @@ class ProceduralTextures {
         canvas.height = S;
         const ctx = canvas.getContext('2d');
 
-        ctx.fillStyle = '#1c1830';
+        // Cool damp crypt stone (courtyard / keep concept art).
+        ctx.fillStyle = '#12161c';
         ctx.fillRect(0, 0, S, S);
 
         const rows = 8;
@@ -70,38 +71,43 @@ class ProceduralTextures {
                 const bx = c * bw + offset;
                 const by = r * bh;
 
-                // Brick base color with subtle noise
-                const lightness = 22 + Math.floor(Math.random() * 8);
-                ctx.fillStyle = `hsl(255, 20%, ${lightness}%)`;
+                const lightness = 24 + Math.floor(Math.random() * 10);
+                const hue = 205 + Math.floor(Math.random() * 12);
+                ctx.fillStyle = `hsl(${hue}, 12%, ${lightness}%)`;
                 ctx.fillRect(bx + 2, by + 2, bw - 4, bh - 4);
 
-                // Top/left highlight
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+                ctx.fillStyle = 'rgba(210, 225, 235, 0.10)';
                 ctx.fillRect(bx + 2, by + 2, bw - 4, 3);
                 ctx.fillRect(bx + 2, by + 2, 3, bh - 4);
 
-                // Bottom/right shadow
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
                 ctx.fillRect(bx + 2, by + bh - 5, bw - 4, 3);
                 ctx.fillRect(bx + bw - 5, by + 2, 3, bh - 4);
 
-                // Per-brick speckle (extra detail at 512px).
-                for (let s = 0; s < 26; s++) {
+                if (Math.random() < 0.28) {
+                    ctx.fillStyle = `rgba(40, 70, 45, ${(0.12 + Math.random() * 0.18).toFixed(3)})`;
+                    ctx.fillRect(bx + 4, by + bh * 0.35, bw - 8, bh * 0.45);
+                }
+                if (Math.random() < 0.12) {
+                    ctx.fillStyle = `rgba(70, 28, 28, ${(0.08 + Math.random() * 0.12).toFixed(3)})`;
+                    ctx.fillRect(bx + 6, by + 6, bw * 0.4, bh * 0.5);
+                }
+
+                for (let s = 0; s < 30; s++) {
                     const v = Math.random() < 0.5 ? '255,255,255' : '0,0,0';
-                    ctx.fillStyle = `rgba(${v},${(Math.random() * 0.07).toFixed(3)})`;
+                    ctx.fillStyle = `rgba(${v},${(Math.random() * 0.08).toFixed(3)})`;
                     ctx.fillRect(bx + 4 + Math.random() * (bw - 8), by + 4 + Math.random() * (bh - 8), 2, 2);
                 }
             }
         }
 
-        // Mortar grit
-        ctx.fillStyle = 'rgba(10, 8, 20, 0.8)';
+        ctx.fillStyle = 'rgba(8, 10, 14, 0.85)';
         for (let r = 0; r <= rows; r++) {
             ctx.fillRect(0, r * bh - 1, S, 2);
         }
 
-        ProceduralTextures._grainNoise(ctx, S);
-        ProceduralTextures._vignette(ctx, S);
+        ProceduralTextures._grainNoise(ctx, S, 0.08);
+        ProceduralTextures._vignette(ctx, S, 0.34);
         ProceduralTextures._edgeWear(ctx, S);
 
         return ProceduralTextures._finishTile(canvas);
@@ -114,46 +120,60 @@ class ProceduralTextures {
         canvas.height = S;
         const ctx = canvas.getContext('2d');
 
-        ctx.fillStyle = '#141724';
+        ctx.fillStyle = '#0e1218';
         ctx.fillRect(0, 0, S, S);
 
-        // Large flagstone pavers
         const stones = 4;
         const size = S / stones;
 
         for (let i = 0; i < stones; i++) {
             for (let j = 0; j < stones; j++) {
-                const shade = 18 + Math.floor(Math.random() * 7);
-                ctx.fillStyle = `hsl(220, 18%, ${shade}%)`;
-                ctx.fillRect(i * size + 3, j * size + 3, size - 6, size - 6);
+                const shade = 16 + Math.floor(Math.random() * 11);
+                const hue = 210 + Math.floor(Math.random() * 14);
+                const inset = 2 + Math.floor(Math.random() * 3);
+                ctx.fillStyle = `hsl(${hue}, 14%, ${shade}%)`;
+                ctx.fillRect(i * size + inset, j * size + inset, size - inset * 2, size - inset * 2);
 
-                // Bevel highlights
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
-                ctx.fillRect(i * size + 3, j * size + 3, size - 6, 2);
-                ctx.fillRect(i * size + 3, j * size + 3, 2, size - 6);
+                ctx.fillStyle = 'rgba(200, 215, 230, 0.06)';
+                ctx.fillRect(i * size + inset, j * size + inset, size - inset * 2, 2);
+                ctx.fillRect(i * size + inset, j * size + inset, 2, size - inset * 2);
 
-                ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-                ctx.fillRect(i * size + 3, j * size + size - 5, size - 6, 2);
-                ctx.fillRect(i * size + size - 5, j * size + 3, 2, size - 6);
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+                ctx.fillRect(i * size + inset, j * size + size - inset - 2, size - inset * 2, 2);
+                ctx.fillRect(i * size + size - inset - 2, j * size + inset, 2, size - inset * 2);
 
-                // Cracks + speckle detail (visible at 512px).
-                ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+                ctx.strokeStyle = 'rgba(0,0,0,0.4)';
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
-                const cx0 = i * size + size * (0.3 + Math.random() * 0.4);
+                const cx0 = i * size + size * (0.25 + Math.random() * 0.5);
                 ctx.moveTo(cx0, j * size + 6);
-                ctx.lineTo(cx0 + (Math.random() * 20 - 10), j * size + size - 6);
+                ctx.lineTo(cx0 + (Math.random() * 24 - 12), j * size + size - 6);
                 ctx.stroke();
-                for (let s = 0; s < 30; s++) {
+                if (Math.random() < 0.22) {
+                    const puddle = ctx.createRadialGradient(
+                        i * size + size * 0.5, j * size + size * 0.55, 2,
+                        i * size + size * 0.5, j * size + size * 0.55, size * 0.28
+                    );
+                    puddle.addColorStop(0, 'rgba(40, 70, 90, 0.28)');
+                    puddle.addColorStop(1, 'rgba(40, 70, 90, 0)');
+                    ctx.fillStyle = puddle;
+                    ctx.fillRect(i * size, j * size, size, size);
+                }
+                // Occasional moss/grass patch (courtyard concept art).
+                if (Math.random() < 0.14) {
+                    ctx.fillStyle = `rgba(55, 95, 48, ${(0.14 + Math.random() * 0.16).toFixed(3)})`;
+                    ctx.fillRect(i * size + 10, j * size + 10, size * 0.45, size * 0.35);
+                }
+                for (let s = 0; s < 34; s++) {
                     const v = Math.random() < 0.5 ? '255,255,255' : '0,0,0';
-                    ctx.fillStyle = `rgba(${v},${(Math.random() * 0.08).toFixed(3)})`;
+                    ctx.fillStyle = `rgba(${v},${(Math.random() * 0.09).toFixed(3)})`;
                     ctx.fillRect(i * size + 6 + Math.random() * (size - 12), j * size + 6 + Math.random() * (size - 12), 2, 2);
                 }
             }
         }
 
-        ProceduralTextures._grainNoise(ctx, S);
-        ProceduralTextures._vignette(ctx, S, 0.22);
+        ProceduralTextures._grainNoise(ctx, S, 0.07);
+        ProceduralTextures._vignette(ctx, S, 0.28);
         ProceduralTextures._edgeWear(ctx, S);
 
         return ProceduralTextures._finishTile(canvas);
@@ -592,9 +612,9 @@ class ProceduralTextures {
             dwarven_vault:   { floor: 0xfbbf24, wall: 0xf59e0b },
             orc_wastes:      { floor: 0xfca5a5, wall: 0xef4444 },
             toxic_catacombs: { floor: 0x86efac, wall: 0x22c55e },
-            stone_crypt:     { floor: 0xffffff, wall: 0xd6d3d1 },
-            citadel_darkness:{ floor: 0xc4b5fd, wall: 0x8b5cf6 },
-            sunken_chapel:   { floor: 0x99f6e4, wall: 0x5eead4 }
+            stone_crypt:     { floor: 0x7a8c98, wall: 0x5e707c },
+            citadel_darkness:{ floor: 0xa898c8, wall: 0x7a6a98 },
+            sunken_chapel:   { floor: 0x7ab8b0, wall: 0x5a9890 }
         };
         return TINTS[theme] || TINTS.stone_crypt;
     }

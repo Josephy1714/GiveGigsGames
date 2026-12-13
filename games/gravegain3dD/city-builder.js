@@ -11,6 +11,7 @@ import {
 } from './city-data.js';
 import { applyHyperDensity } from './world-density.js';
 import { buildTerrainHills } from './terrain-hills.js';
+import { facingDot, streamPriority } from './view-cull.js';
 
 // Deterministic PRNG for 2847 Neo-DC skyline
 function mulberry32(seed) {
@@ -355,7 +356,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   // ---- Spatial Chunking Pool (160m x 160m streaming chunks for 4x DC) ----
   const CHUNK_SIZE = 160;
-  const chunkRadii = [340, 415, 485, 540];
+  // Tighter rings than before — behind-camera cull + forward bias do the rest.
+  const chunkRadii = [280, 340, 400, 460];
   const chunks = new Map();
   const megaBatches = new Map();
   let megaBatchIndex = 0;
@@ -367,6 +369,10 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   let lastChunkRadius = 0;
   let chunkRadius = 0;
   let pendingOuterChunks = [];
+  let chunkFreezeArmMs = 0;
+  let chunkViewFx = 0;
+  let chunkViewFz = 1;
+  let fadeFrame = 0;
 
   function registerChunkMesh(mesh, x, z, fade = false) {
     if (!chunkingActive) return;
@@ -459,8 +465,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const ch = { cx, cz, x: midX, z: midZ, meshes, fadingMeshes: meshes, colliders: [], lawns: [], active: true, isOuter: true };
     const box = (material, x, y, z, w, h, d) => {
       if (material === M.grass) ch.lawns.push({ x, z, w, d });
-      const roadSurface = material === M.ground || material === M.sidewalk || material === M.asphalt;
-      const groundY = roadSurface ? 0 : terrainHeight(x, z);
+      // Always drape onto the heightfield — roads used to stay at y≈0 and
+      // vanish under rolling terrain (or z-fight the mesh at the seams).
+      const groundY = terrainHeight(x, z) || 0;
       if (!blocksRoad(x, y, z, w, h, d)) pushMegaThin('box', material, x, y + groundY, z, w, h, d);
     };
     const sphere = (material, x, y, z, w, h, d) => {
@@ -572,26 +579,55 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const edge = Math.max(0, Math.min(1, (radius - Math.sqrt(distanceSq)) / 150));
     const opacity = edge * edge * (3 - 2 * edge);
     for (const mesh of chunk.fadingMeshes) {
-      if (mesh.visibility !== opacity) mesh.visibility = opacity;
+      if (Math.abs((mesh.visibility || 0) - opacity) > 0.04) mesh.visibility = opacity;
       if (mesh.isEnabled() !== (opacity > 0.01)) mesh.setEnabled(opacity > 0.01);
     }
+  }
+
+  function armChunkFreeze(ms = 220) {
+    chunkFreezeArmMs = Math.max(chunkFreezeArmMs, ms);
+    if (scene.isActiveMeshesFrozen) {
+      try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
+    }
+  }
+
+  function tickChunkFreeze(dt) {
+    if (chunkFreezeArmMs <= 0) return;
+    chunkFreezeArmMs -= dt * 1000;
+    if (chunkFreezeArmMs > 0) return;
+    chunkFreezeArmMs = 0;
+    try {
+      if (!scene.isActiveMeshesFrozen) scene.freezeActiveMeshes();
+    } catch { /* optional on lean builds */ }
   }
 
   let hasChunksToUnload = false;
   function updateChunks(view, detail, dt) {
     const vx = view.x || 0;
     const vz = view.z || 0;
+    const fx = Number.isFinite(view.fx) ? view.fx : chunkViewFx;
+    const fz = Number.isFinite(view.fz) ? view.fz : chunkViewFz;
+    chunkViewFx = fx;
+    chunkViewFz = fz;
+    fadeFrame = (fadeFrame + 1) & 3;
+
     const desiredRadius = chunkRadii[detail] ?? chunkRadii[0];
-    const radiusStep = 48 * dt;
+    const radiusStep = 64 * dt;
     chunkRadius = chunkRadius
       ? chunkRadius + Math.max(-radiusStep, Math.min(radiusStep, desiredRadius - chunkRadius))
       : desiredRadius;
     const baseRadius = Math.round(chunkRadius / 8) * 8;
     const dxv = vx - lastChunkViewX;
     const dzv = vz - lastChunkViewZ;
+    tickChunkFreeze(dt);
+
+    // Steady cruise: only stream the next pending chunk (front-biased queue).
     if (!hasChunksToUnload && baseRadius === lastChunkRadius && dxv * dxv + dzv * dzv < 64) {
       const next = pendingOuterChunks.pop();
-      if (next) generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
+      if (next) {
+        generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
+        armChunkFreeze(180);
+      }
       return;
     }
     lastChunkViewX = vx;
@@ -599,10 +635,13 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     lastChunkRadius = baseRadius;
 
     const onSq = baseRadius * baseRadius;
-    const offSq = (baseRadius + 60) * (baseRadius + 60);
-    const unloadSq = (baseRadius + 240) * (baseRadius + 240);
+    const offSq = (baseRadius + 50) * (baseRadius + 50);
+    const unloadSq = (baseRadius + 200) * (baseRadius + 200);
+    const keepCloseSq = 50 * 50;
+    const behindOnSq = (baseRadius * 0.42) * (baseRadius * 0.42);
+    const behindOffSq = (baseRadius * 0.55) * (baseRadius * 0.55);
 
-    // Stream one nearby chunk per frame to spread out mesh and collider creation.
+    // Rebuild pending in front-first order so zone entry fills the view cone first.
     pendingOuterChunks = [];
     const cRad = Math.ceil(baseRadius / CHUNK_SIZE);
     const vcx = Math.floor(vx / CHUNK_SIZE);
@@ -615,21 +654,36 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         const midX = (cx + 0.5) * CHUNK_SIZE;
         const midZ = (cz + 0.5) * CHUNK_SIZE;
         const dSq = (midX - vx) * (midX - vx) + (midZ - vz) * (midZ - vz);
-        if (dSq <= onSq) pendingOuterChunks.push({ cx, cz, dSq });
+        if (dSq > onSq) continue;
+        const facing = facingDot(vx, vz, fx, fz, midX, midZ);
+        // Skip far-behind empties — player isn't looking that way.
+        if (facing < -0.35 && dSq > keepCloseSq) continue;
+        pendingOuterChunks.push({
+          cx, cz, dSq,
+          score: streamPriority(dSq, facing),
+        });
       }
     }
-    pendingOuterChunks.sort((a, b) => b.dSq - a.dSq);
+    pendingOuterChunks.sort((a, b) => b.score - a.score);
     const next = pendingOuterChunks.pop();
-    if (next) generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
+    if (next) {
+      generateOuterChunk(next.cx, next.cz, vx, vz, baseRadius);
+      armChunkFreeze(200);
+    }
 
     let changed = false;
     const removedColliders = new Set();
     let unloadedChunk = false;
+    let toggles = 0;
+    const MAX_TOGGLES = 5;
     hasChunksToUnload = false;
     for (const [k, ch] of chunks.entries()) {
       const dx = ch.x - vx;
       const dz = ch.z - vz;
       const dSq = dx * dx + dz * dz;
+      const facing = facingDot(vx, vz, fx, fz, ch.x, ch.z);
+      const behind = facing < -0.22 && dSq > keepCloseSq;
+
       if (ch.isOuter && dSq > unloadSq && unloadedChunk) hasChunksToUnload = true;
       if (ch.isOuter && dSq > unloadSq && !unloadedChunk) {
         unloadedChunk = true;
@@ -639,21 +693,27 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         changed = true;
         continue;
       }
-      if (ch.active && dSq > offSq) {
+
+      const offLimit = behind ? behindOffSq : offSq;
+      const onLimit = behind ? behindOnSq : onSq;
+      if (ch.active && dSq > offLimit) {
+        if (toggles >= MAX_TOGGLES) { hasChunksToUnload = true; continue; }
+        toggles++;
         ch.active = false;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(false);
         changed = true;
-      } else if (!ch.active && dSq < onSq) {
+      } else if (!ch.active && dSq < onLimit && (!behind || dSq < keepCloseSq * 1.4)) {
+        if (toggles >= MAX_TOGGLES) { hasChunksToUnload = true; continue; }
+        toggles++;
         ch.active = true;
         for (let i = 0; i < ch.meshes.length; i++) ch.meshes[i].setEnabled(true);
         changed = true;
       }
-      fadeChunk(ch, dSq, baseRadius);
+      // Fade edge meshes every 4th frame to cut per-frame visibility writes.
+      if (fadeFrame === 0) fadeChunk(ch, dSq, baseRadius);
     }
     if (removedColliders.size) removeChunkColliders(removedColliders);
-    if (changed && scene.isActiveMeshesFrozen) {
-      try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
-    }
+    if (changed) armChunkFreeze(240);
   }
 
   const landscapedGround = [];
@@ -725,35 +785,41 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   }
 
   // ---- 1. Base Ground, Distinct Biome Plates & Curved Water Bodies (4x Massive DC) ----
+  // Biome plates + base ground sit well below the draped terrain mesh (buildTerrainHills).
+  // Keeping them near y≈0 used to z-fight the heightfield wherever terrainHeight≈0–0.4.
+  // landscapedGround still records footprints for soft/hard footstep queries.
   const baseGround = BABYLON.MeshBuilder.CreateGround('base-ground', { width: 2050, height: 1900 }, scene);
   baseGround.material = M.ground;
-  baseGround.position.set(0, -0.06, 0);
+  baseGround.position.set(0, -2.4, 0);
   baseGround.isPickable = false;
   baseGround.freezeWorldMatrix();
+  try { baseGround.isVisible = false; } catch { /* optional */ }
 
   // Distinct ground plates for each 2847 biome (condensed Neo-DC, clear of rivers & Reflecting Pool)
+  // Buried under the heightfield — footprint-only for soft ground; not rendered.
+  const BIOME_PLATE_Y = -2.2;
   // (1) Eco-Mall & Executive Quarter Lawns — mall soft-extends toward Capitol (~600)
-  addBox(M.grass, -50, 0.015, 0, 1300, 0.07, 272);
-  addBox(M.grass, -68, 0.015, 312, 264, 0.07, 272);
+  addBox(M.grass, -50, BIOME_PLATE_Y, 0, 1300, 0.07, 272);
+  addBox(M.grass, -68, BIOME_PLATE_Y, 312, 264, 0.07, 272);
   // (2) Capitol Marble Plaza (seam softens where mall maxX meets capitol minX ≈ 600)
-  addBox(M.capitolPlaza, 760, 0.015, 0, 320, 0.07, 368);
+  addBox(M.capitolPlaza, 760, BIOME_PLATE_Y, 0, 320, 0.07, 368);
   // (3) K Street / Logan / U Street Neon Arcology (no longer swallows all of NE)
-  addBox(M.arcologyFloor, 244, 0.014, 556, 312, 0.07, 168);
-  addBox(M.arcologyFloor, 244, 0.014, 700, 312, 0.07, 120);
-  addBox(M.arcologyFloor, 244, 0.014, 810, 312, 0.07, 100);
+  addBox(M.arcologyFloor, 244, BIOME_PLATE_Y, 556, 312, 0.07, 168);
+  addBox(M.arcologyFloor, 244, BIOME_PLATE_Y, 700, 312, 0.07, 120);
+  addBox(M.arcologyFloor, 244, BIOME_PLATE_Y, 810, 312, 0.07, 100);
   // (3b) NoMa + Northeast plates
-  addBox(M.concrete, 550, 0.014, 586, 300, 0.07, 228);
-  addBox(M.concrete, 660, 0.014, 780, 520, 0.07, 160);
+  addBox(M.concrete, 550, BIOME_PLATE_Y, 586, 300, 0.07, 228);
+  addBox(M.concrete, 660, BIOME_PLATE_Y, 780, 520, 0.07, 160);
   // (4) Georgetown Canal Quarter Cobblestone
-  addBox(M.cobble, -684, 0.014, 504, 472, 0.07, 704);
+  addBox(M.cobble, -684, BIOME_PLATE_Y, 504, 472, 0.07, 704);
   // (4b) Rock Creek Park lawn strip
-  addBox(M.grass, ROCK_CREEK.x, 0.012, (ROCK_CREEK.z0 + ROCK_CREEK.z1) * 0.5, ROCK_CREEK.halfW * 2 + 18, 0.06, ROCK_CREEK.z1 - ROCK_CREEK.z0);
+  addBox(M.grass, ROCK_CREEK.x, BIOME_PLATE_Y, (ROCK_CREEK.z0 + ROCK_CREEK.z1) * 0.5, ROCK_CREEK.halfW * 2 + 18, 0.06, ROCK_CREEK.z1 - ROCK_CREEK.z0);
   // (5) Tidal Basin Blossom Bio-Dome Promenade (north of curved Potomac)
-  addBox(M.blossomGround, TIDAL_BASIN.x, 0.015, TIDAL_BASIN.z + 16, 480, 0.07, 240);
+  addBox(M.blossomGround, TIDAL_BASIN.x, BIOME_PLATE_Y, TIDAL_BASIN.z + 16, 480, 0.07, 240);
   // (6) Neo-Pentagon Fortified Defense Deck (south of South Bank Pkwy)
-  addBox(M.armorDeck, -488, 0.015, -700, 800, 0.07, 304);
+  addBox(M.armorDeck, -488, BIOME_PLATE_Y, -700, 800, 0.07, 304);
   // (7) Pad 420 Spaceport Blast Concrete
-  addBox(M.blastPad, 512, 0.015, -672, 784, 0.07, 352);
+  addBox(M.blastPad, 512, BIOME_PLATE_Y, -672, 784, 0.07, 352);
 
   // (8) 3D terrain hills ringing the flat monumental core (analytic height
   // field + instanced dome meshes; ground queries ride them automatically).
@@ -905,15 +971,25 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const cz = (r.z1 + r.z2) * 0.5;
     const isDiag = r.type === 'diagonal';
     const rotY = Math.atan2(dx, dz); // local +Z points along road vector (dx, dz)
-    const ySide = isDiag ? 0.055 : 0.050;
-    const yAsph = isDiag ? 0.118 : 0.110;
-    const yDash = isDiag ? 0.188 : 0.180;
+    // Drape sidewalk/asphalt onto the heightfield in short segments. A single
+    // flat slab at y≈0.11 used to sit under rolling terrain (cars drove on
+    // invisible green hills with buried grey roads).
+    const ySide0 = isDiag ? 0.055 : 0.050;
+    const yAsph0 = isDiag ? 0.118 : 0.110;
+    const yDash0 = isDiag ? 0.188 : 0.180;
+    const SEG = 18;
+    const segs = Math.max(1, Math.ceil(len / SEG));
+    const segLen = len / segs;
+    for (let s = 0; s < segs; s++) {
+      const t = (s + 0.5) / segs;
+      const sx = r.x1 + dx * t;
+      const sz = r.z1 + dz * t;
+      const lift = terrainHeight(sx, sz) || 0;
+      addBox(M.sidewalk, sx, ySide0 + lift, sz, r.width + 4.4, 0.13, segLen + 0.35, rotY, false);
+      addBox(M.asphalt, sx, yAsph0 + lift, sz, r.width, 0.12, segLen + 0.25, rotY, false);
+    }
 
-    // Sidewalk apron & Asphalt road surface (aligned along local Z with rotY)
-    addBox(M.sidewalk, cx, ySide, cz, r.width + 4.4, 0.13, len, rotY, false);
-    addBox(M.asphalt, cx, yAsph, cz, r.width, 0.12, len, rotY, false);
-
-    // Center glowing lane dashes
+    // Center glowing lane dashes (also terrain-draped)
     const dashStep = 14;
     const count = Math.floor(len / dashStep);
     for (let i = 1; i < count; i++) {
@@ -921,7 +997,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       const px = r.x1 + dx * t;
       const pz = r.z1 + dz * t;
       if (isPointInAnyCircle(px, pz, 1)) continue;
-      addBox(M.laneDash, px, yDash, pz, 0.35, 0.03, 5.2, rotY, false);
+      const lift = terrainHeight(px, pz) || 0;
+      addBox(M.laneDash, px, yDash0 + lift, pz, 0.35, 0.03, 5.2, rotY, false);
     }
 
     // Streetlamps perpendicular to road direction
@@ -944,11 +1021,12 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
       const lx = px + perpX * side * off;
       const lz = pz + perpZ * side * off;
       if (isPointInAnyCircle(lx, lz, 1.5)) continue;
-      addCyl(M.steel, lx, 3.6, lz, 0.28, 7.2);
-      addBox(M.steel, lx - perpX * side * 0.9, 7.1, lz - perpZ * side * 0.9, 0.22, 0.22, 2.0, rotY + Math.PI * 0.5);
+      const lampLift = terrainHeight(lx, lz) || 0;
+      addCyl(M.steel, lx, 3.6 + lampLift, lz, 0.28, 7.2);
+      addBox(M.steel, lx - perpX * side * 0.9, 7.1 + lampLift, lz - perpZ * side * 0.9, 0.22, 0.22, 2.0, rotY + Math.PI * 0.5);
       const lightX = lx - perpX * side * 1.6;
       const lightZ = lz - perpZ * side * 1.6;
-      addBox(M.lampGlow, lightX, 6.95, lightZ, 0.7, 0.16, 0.7, rotY);
+      addBox(M.lampGlow, lightX, 6.95 + lampLift, lightZ, 0.7, 0.16, 0.7, rotY);
       streetlightPositions.push({ x: lightX - perpX * side * 1.2, z: lightZ - perpZ * side * 1.2, rotation: rotY });
     }
 
@@ -978,15 +1056,18 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
 
   // L'Enfant Traffic Circles (4 circular ring roads + central monument islands)
   for (const c of CIRCLES) {
-    // Outer ring asphalt & sidewalk border
-    addCyl(M.sidewalk, c.x, 0.06, c.z, c.outerR * 2 + 2.4, 0.12);
-    addCyl(M.asphalt, c.x, 0.125, c.z, c.outerR * 2, 0.12);
+    const circleLift = terrainHeight(c.x, c.z) || 0;
+    // Outer ring asphalt & sidewalk border (draped onto heightfield)
+    addCyl(M.sidewalk, c.x, 0.06 + circleLift, c.z, c.outerR * 2 + 2.4, 0.12);
+    addCyl(M.asphalt, c.x, 0.125 + circleLift, c.z, c.outerR * 2, 0.12);
     // Dashed orbital lane ring
     const ringSegs = 24;
     const rMid = (c.innerR + c.outerR) * 0.5;
     for (let k = 0; k < ringSegs; k++) {
       const a = (k / ringSegs) * Math.PI * 2;
-      addBox(M.laneDash, c.x + Math.cos(a) * rMid, 0.195, c.z + Math.sin(a) * rMid, 0.35, 0.03, 2.2, -a);
+      const dx = Math.cos(a) * rMid, dz = Math.sin(a) * rMid;
+      const lift = terrainHeight(c.x + dx, c.z + dz) || 0;
+      addBox(M.laneDash, c.x + dx, 0.195 + lift, c.z + dz, 0.35, 0.03, 2.2, -a);
     }
     if (c.id !== 'lincoln_circle') {
       // Inner monument island + vaultable low rim + 2847 monument
@@ -1812,7 +1893,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   // ---- 7. PAY 'N' CLOAK GARAGES ----
   chunkingActive = false;
   for (const g of GARAGES) {
-    addBox(M.asphalt, g.x, 0.11, g.z, 15, 0.12, 15, g.rotY);
+    addBox(M.asphalt, g.x, 0.11 + (terrainHeight(g.x, g.z) || 0), g.z, 15, 0.12, 15, g.rotY);
     addSurfaceBox(g.x, 0.14, g.z, 14, 0.22, 14, g.rotY, { kind: 'garage_bay' });
     addBox(M.steel, g.x, 3.4, g.z, 12, 6.8, 12, g.rotY, false, { kind: 'garage', vaultable: false });
     addBox(M.neonGreen, g.x, 7.0, g.z, 12.6, 0.55, 12.6, g.rotY);
@@ -2387,9 +2468,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
         chunkingActive = false;
         lastChunkRadius = 0; // Apply the current camera and quality radius on the next update.
         lastMegaDetail = -1;
-        if (scene.isActiveMeshesFrozen) {
-          try { scene.unfreezeActiveMeshes(); } catch { /* ignore */ }
-        }
+        armChunkFreeze(320);
       } catch (err) {
         chunkingActive = false;
         if (typeof console !== 'undefined' && console.warn) {
@@ -2645,6 +2724,21 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     return landscapedGround.some(overlaps) || chunk?.lawns?.some(overlaps) ? 'soft' : 'hard';
   }
 
+  // Floor queries must not treat tall props (arcade shafts, pillars, towers) as
+  // walkable decks — that used to report K Street at y≈11 and lift cars onto
+  // column tops. Ceilings still see every collider for headroom / occlusion.
+  function isWalkableFloorCollider(b) {
+    if (!b) return false;
+    const kind = String(b.kind || '');
+    if (/^(surface|bridge|plaza|steps|parking|courtyard|garage_bay|kiosk_pad|pier|walk|park-path|circle_island|deck|pad|road)$/i.test(kind)) {
+      return true;
+    }
+    const thickness = (b.maxY || 0) - (b.minY || 0);
+    if (b.vaultable && thickness < 2.6 && (b.maxY || 0) < 6) return true;
+    if (thickness < 1.35 && (b.maxY || 0) < 3.2) return true;
+    return false;
+  }
+
   function findSurfaceHeight(x, z, radius, limitY, ceiling) {
     let bestY = ceiling ? Infinity : 0;
     const vid = ++visitCounter;
@@ -2662,6 +2756,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
           for (const b of list) {
             if (b.visited === vid) continue;
             b.visited = vid;
+            if (!ceiling && grid === colliderGrid && !isWalkableFloorCollider(b)) continue;
             const y = ceiling ? b.minY : b.maxY;
             const isCloser = ceiling ? y >= limitY && y < bestY : y <= limitY && y > bestY;
             if (isCloser && pointInsideColliderFootprint(x, z, b, radius)) bestY = y;
@@ -2921,14 +3016,15 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
   // round-robin). Plain material alpha — no vertex colors — riding 5cm above
   // the surface so they survive grazing angles. Culled with the lamp pools.
   const spillTintDefs = [
-    { name: 'spill-cyan', emis: [0.10, 0.55, 0.75], alpha: 0.9 },
-    { name: 'spill-pink', emis: [0.65, 0.15, 0.45], alpha: 0.9 },
-    { name: 'spill-amber', emis: [0.70, 0.45, 0.12], alpha: 0.9 },
+    { name: 'spill-cyan', emis: [0.10, 0.55, 0.75], alpha: 0.28 },
+    { name: 'spill-pink', emis: [0.65, 0.15, 0.45], alpha: 0.26 },
+    { name: 'spill-amber', emis: [0.70, 0.45, 0.12], alpha: 0.26 },
   ];
   // Neon spills: crossed vertical glow cards that hop between the nearest
   // lamp/road positions. Ground quads never rasterize in this fork, but
   // vertical planes do (ad banners prove it) — a crossed pair reads as a
-  // neon halo from every angle.
+  // neon halo from every angle. Keep them additive + depth-write-off so they
+  // don't cut opaque cars/trees into translucent shards.
   const SPILL_FOLLOW_N = 12;
   const spillDecals = [];
   for (let i = 0; i < SPILL_FOLLOW_N; i++) {
@@ -2938,10 +3034,14 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     mat.emissiveColor = new BABYLON.Color3(...def.emis);
     mat.diffuseColor = new BABYLON.Color3(...def.emis);
     mat.alpha = def.alpha;
+    mat.disableDepthWrite = true;
+    mat.backFaceCulling = false;
+    mat.alphaMode = BABYLON.Engine.ALPHA_ADD;
     for (let arm = 0; arm < 2; arm++) {
       const m = BABYLON.MeshBuilder.CreatePlane('neon-spill-' + i + '-' + arm, { width: 5, height: 6 }, scene);
       m.material = mat;
       m.rotation.y = arm * Math.PI / 2;
+      m.renderingGroupId = 1;
       m.isVisible = false;
       m.isPickable = false;
       spillDecals.push(m);
@@ -3205,6 +3305,7 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     setTimeOfDay,
     update(t, dt, view = null, detail = 0, platformTime = t) {
       if (view) {
+        // view may be a Vector3 or {x,y,z,fx,fz} — forward optional.
         updateChunks(view, detail, dt);
         updateStreetlightPools(view, detail);
       }

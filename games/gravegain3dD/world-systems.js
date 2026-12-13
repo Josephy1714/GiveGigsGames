@@ -832,7 +832,11 @@ export function createWorldSystems(scene, city = null) {
   // ---- Slice 8: 2 pooled headlight SpotLights + translucent cones (alpha 0.20) ----
   // Slot 0 follows the player vehicle, slot 1 the nearest cop car. Reuses the
   // existing shuttle/drone palette; no new imports.
-  const headConeMat = mkMat('ws-headcone', [1.0, 0.95, 0.82], [1.0, 0.92, 0.72], 0.20);
+  const headConeMat = mkMat('ws-headcone', [1.0, 0.95, 0.82], [1.0, 0.92, 0.72], 0.14);
+  headConeMat.disableLighting = true;
+  headConeMat.disableDepthWrite = true;
+  headConeMat.backFaceCulling = false;
+  try { headConeMat.alphaMode = BABYLON.Engine.ALPHA_ADD; } catch { /* older bundles */ }
   const headSpots = [];
   const headCones = [];
   for (let i = 0; i < 2; i++) {
@@ -847,6 +851,7 @@ export function createWorldSystems(scene, city = null) {
     }, scene);
     cone.material = headConeMat;
     cone.isPickable = false;
+    cone.renderingGroupId = 1;
     cone.setEnabled(false);
     headSpots.push(spot);
     headCones.push(cone);

@@ -149,9 +149,14 @@ export function createLightingRig(scene, { dirLight = null, shadowGen = null, ca
     mat.specularColor = new BABYLON.Color3(0, 0, 0);
     mat.disableLighting = true;
     mat.backFaceCulling = false;
+    // Depth-write-off — otherwise contact discs punch jagged holes in the
+    // heightfield wherever feet rest (classic transparent-plane acne).
+    mat.disableDepthWrite = true;
+    try { mat.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND; } catch { /* older */ }
     if (rig.blobTex) {
       mat.diffuseTexture = rig.blobTex;
       mat.opacityTexture = rig.blobTex;
+      try { mat.diffuseTexture.hasAlpha = true; } catch { /* optional */ }
     } else {
       mat.alpha = 0.4;
     }

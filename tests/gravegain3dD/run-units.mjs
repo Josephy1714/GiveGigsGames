@@ -13,6 +13,7 @@ const units = [
   'attachments.unit.mjs',
   'lighting-curves.unit.mjs',
   'perf-governor.unit.mjs',
+  'view-cull.unit.mjs',
   'missions.unit.mjs',
   'quiet-audio.unit.mjs',
   'save-schema.unit.mjs',

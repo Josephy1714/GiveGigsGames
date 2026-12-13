@@ -211,8 +211,8 @@
                 dwarven_vault: { stone: 0x514033, dark: 0x302319, metal: 0xa3732e, accent: 0xf0b94f, glow: 0xffd36b, flora: 0x8f7037 },
                 orc_wastes: { stone: 0x503b38, dark: 0x2b201f, metal: 0x70443c, accent: 0xc64435, glow: 0xff6735, flora: 0x9a4931 },
                 toxic_catacombs: { stone: 0x354333, dark: 0x1c291c, metal: 0x51663c, accent: 0x8ccc39, glow: 0xc7ff54, flora: 0x82b93f },
-                stone_crypt: { stone: 0x3b4958, dark: 0x25303b, metal: 0x72502e, accent: 0xb6a27c, glow: 0x83e8d4, flora: 0x789444 },
-                citadel_darkness: { stone: 0x413650, dark: 0x241d31, metal: 0x554276, accent: 0x9b72e8, glow: 0xc7a5ff, flora: 0x8b6ab8 }
+                stone_crypt: { stone: 0x3a4654, dark: 0x1c242c, metal: 0x6a4a2e, accent: 0xd4a06a, glow: 0xffb070, flora: 0x5a7048 },
+                citadel_darkness: { stone: 0x3a3048, dark: 0x1c1628, metal: 0x554276, accent: 0xd4a574, glow: 0xc7a5ff, flora: 0x6a5080 }
             }[theme] || { stone: 0x3b4958, dark: 0x25303b, metal: 0x72502e, accent: 0xb6a27c, glow: 0x83e8d4, flora: 0x789444 };
             const isSandSolid = !dungeon.biomes;
             const floorSamples = [];
@@ -1044,6 +1044,105 @@
                     }
                 }
 
+                // Concept-art epic rooms: torture gear, nave arches, cave debris,
+                // and raised-dais markers (decorative only — no new colliders).
+                if (room.epic === 'courtyard' && !isLow) {
+                    // Cached yard silhouette: colonnade stubs + warm braziers + moss.
+                    for (let i = 0; i < 6; i++) {
+                        const a = (i / 6) * Math.PI * 2;
+                        const px = cx + Math.cos(a) * Math.min(70, (maxX - minX) * 0.32);
+                        const pz = cz + Math.sin(a) * Math.min(70, (maxZ - minZ) * 0.32);
+                        const col = new THREE.Mesh(pillarGeo, darkStoneMat);
+                        col.scale.set(0.9, ceilScale * 1.1, 0.9);
+                        col.position.set(px, 32 * ceilScale, pz);
+                        addMesh(col);
+                        const arch = new THREE.Mesh(new THREE.TorusGeometry(10, 1.6, 6, 12, Math.PI), stoneMat);
+                        arch.rotation.y = a + Math.PI / 2;
+                        arch.position.set(px, 52 * ceilScale, pz);
+                        addMesh(arch);
+                    }
+                    spawnGoldBrazier(minX + 18, minZ + 18);
+                    spawnGoldBrazier(maxX - 18, maxZ - 18);
+                    spawnMossyTerrace(cx, cz - 24);
+                    spawnChargePlant(maxX - 20, minZ + 20, 1.05);
+                    addPointLight(0xffa050, 1.7, 160, cx, 28, cz);
+                } else if ((room.epic === 'great_hall' || room.epic === 'armory') && !isLow) {
+                    // Keep cutaway: long table / weapon racks / fireplace glow.
+                    const table = new THREE.Mesh(new THREE.BoxGeometry(54, 5, 16), bronzeMat);
+                    table.position.set(cx, 6, cz);
+                    addMesh(table);
+                    for (let i = -2; i <= 2; i++) {
+                        const rack = new THREE.Mesh(new THREE.BoxGeometry(3, 22, 10), darkStoneMat);
+                        rack.position.set(minX + 16, 14, cz + i * 14);
+                        addMesh(rack);
+                    }
+                    const hearth = new THREE.Mesh(new THREE.BoxGeometry(22, 18, 8), emberMat);
+                    hearth.position.set(cx, 12, minZ + 14);
+                    addMesh(hearth);
+                    addPointLight(0xff7a30, 2.0, 170, cx, 20, minZ + 18);
+                    if (room.epic === 'armory') {
+                        spawnBarrelCluster(maxX - 14, maxZ - 14);
+                        spawnUrnCluster(maxX - 18, minZ + 16);
+                    } else {
+                        spawnChandelier(cx, cz, ceilOffset);
+                        spawnBackwallStatue(cx, maxZ - 12);
+                    }
+                } else if (room.epic === 'torture' && !isLow) {
+                    const rack = new THREE.Mesh(new THREE.BoxGeometry(28, 4, 10), bronzeMat);
+                    rack.position.set(cx - 30, 6, cz + 18);
+                    addMesh(rack);
+                    for (let i = 0; i < 4; i++) {
+                        const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 22, 5), darkStoneMat);
+                        spoke.position.set(cx - 40 + i * 7, 14, cz + 18);
+                        addMesh(spoke);
+                    }
+                    const wheel = new THREE.Mesh(new THREE.TorusGeometry(10, 1.4, 6, 16), bronzeMat);
+                    wheel.rotation.x = Math.PI / 2;
+                    wheel.position.set(cx + 36, 3, cz - 20);
+                    addMesh(wheel);
+                    spawnHangingChains(cx + 20, cz - 28, ceilOffset);
+                    spawnBonePile(cx - 18, cz - 22);
+                } else if (room.epic === 'crypt_nave' && !isLow) {
+                    const alongX = room.w >= room.h;
+                    for (let i = 1; i < (alongX ? room.w : room.h) - 1; i += 2) {
+                        const px = alongX ? (room.x + i) * TILE_SIZE + 24 : minX + 10;
+                        const pz = alongX ? minZ + 10 : (room.y + i) * TILE_SIZE + 24;
+                        const col = new THREE.Mesh(pillarGeo, darkStoneMat);
+                        col.scale.set(0.85, ceilScale * 1.05, 0.85);
+                        col.position.set(px, 30 * ceilScale, pz);
+                        addMesh(col);
+                        const col2 = col.clone();
+                        col2.position.set(
+                            alongX ? px : maxX - 10,
+                            30 * ceilScale,
+                            alongX ? maxZ - 10 : pz
+                        );
+                        addMesh(col2);
+                    }
+                    spawnHangingChains(cx, cz, ceilOffset);
+                } else if (room.epic === 'cave_grotto' && !isLow) {
+                    for (let i = 0; i < 5; i++) {
+                        const rock = new THREE.Mesh(
+                            new THREE.DodecahedronGeometry(5 + Math.random() * 6, 0),
+                            stoneMat
+                        );
+                        rock.position.set(
+                            minX + 16 + Math.random() * Math.max(20, maxX - minX - 32),
+                            4 + Math.random() * 4,
+                            minZ + 16 + Math.random() * Math.max(20, maxZ - minZ - 32)
+                        );
+                        rock.rotation.set(Math.random(), Math.random(), Math.random());
+                        addMesh(rock);
+                    }
+                    spawnMossyTerrace(cx, cz - 20);
+                    spawnChargePlant(maxX - 16, maxZ - 16, 1.1);
+                } else if ((room.epic === 'raised_dais' || room.epic === 'walkway') && !isLow) {
+                    spawnFloorMosaic(cx, cz, false);
+                    spawnRuneObelisk(minX + 16, minZ + 16, amberRuneMat);
+                    spawnRuneObelisk(maxX - 16, maxZ - 16, amberRuneMat);
+                    if (room.epic === 'raised_dais') spawnChandelier(cx, cz, ceilOffset);
+                }
+
                 // Moat rooms keep the bridge visible from across the chamber:
                 // twin rune pylons and a suspended stone lintel mark the safe
                 // crossing without adding any new collision blockers.
@@ -1264,7 +1363,8 @@
                         : theme === 'elven_grove' ? 0xd9f99d
                         : theme === 'metallic_ship' ? 0xbcd7ff
                         : theme === 'orc_wastes' ? 0xff5a2b
-                        : theme === 'dwarven_vault' ? 0xffb84d : 0xff9922;
+                        : theme === 'dwarven_vault' ? 0xffb84d
+                        : theme === 'stone_crypt' ? 0xffa050 : 0xff9922;
 
                     const pilasterGeo = new THREE.BoxGeometry(7, 62, 5);
                     const pilasterCapGeo = new THREE.BoxGeometry(10, 4, 7);
@@ -1296,7 +1396,7 @@
                     // Reservoir-style spread: acceptance odds track remaining
                     // budget over remaining candidates so garnish spreads evenly.
                     let trimBudget = isLow ? 14 : 32;
-                    let sconceBudget = isLow ? 6 : 16;
+                    let sconceBudget = isLow ? 8 : 22;
                     let rubbleBudget = isLow ? 10 : 24;
                     let remaining = faces.length;
                     faces.forEach((f) => {
@@ -1357,7 +1457,7 @@
                                     addMesh(flame);
                                     animFlicker(flame, 5, false);
                                 }
-                                addPointLight(sconceLightColor, 1.2, 110, sx, 40, sz);
+                                addPointLight(sconceLightColor, theme === 'stone_crypt' ? 1.85 : 1.45, 140, sx, 40, sz);
                             }
                         } else if (r < trimBudget + sconceBudget + rubbleBudget) {
                             // Crack plane on the face + rubble chunk at the base.
