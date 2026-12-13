@@ -37,9 +37,9 @@ jobs:
         run: |
           set -euo pipefail
           cd games/semester-survival-3d-playable
-          gltf-transform optimize assets/3d/jay/jay-unified.glb /tmp/jay-optimized.glb --compress quantize --texture-compress webp --texture-size 1024 --flatten false --join false
+          gltf-transform optimize assets/3d/jay/jay-unified.glb /tmp/jay-optimized.glb --compress meshopt --texture-compress webp --texture-size 1024 --flatten false --join false
           gltf-transform validate /tmp/jay-optimized.glb
-          gltf-transform optimize "assets/campus/university-campus (1).glb" "/tmp/campus-optimized.glb" --compress quantize --texture-compress webp --texture-size 1024 --flatten false --join false
+          gltf-transform optimize "assets/campus/university-campus (1).glb" "/tmp/campus-optimized.glb" --compress meshopt --texture-compress webp --texture-size 1024 --flatten false --join false
           gltf-transform validate /tmp/campus-optimized.glb
           if [ "$(stat -c%s /tmp/jay-optimized.glb)" -lt "$(stat -c%s assets/3d/jay/jay-unified.glb)" ]; then cp /tmp/jay-optimized.glb assets/3d/jay/jay-unified.glb; fi
           if [ "$(stat -c%s /tmp/campus-optimized.glb)" -lt "$(stat -c%s "assets/campus/university-campus (1).glb")" ]; then cp /tmp/campus-optimized.glb "assets/campus/university-campus (1).glb"; fi
