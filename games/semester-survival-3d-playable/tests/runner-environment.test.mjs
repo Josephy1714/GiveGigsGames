@@ -48,4 +48,7 @@ test("a failed tutorial move stops the run and exposes a restart instead of drag
  assert.match(html,/tutorialAwareFinish\(false,why\)/);
 });
 
-test("the tutorial has no separate skills-check phase after coin collection",()=>{\n assert.match(html,/index>=LESSONS\\.length\\)complete\\(\\)/);\n assert.doesNotMatch(html,/mode===\\"trial\\"/);\n});\n
+test("the tutorial has no separate skills-check phase after coin collection",()=>{
+ assert.match(tutorial,/index>=LESSONS.length/);
+ assert.doesNotMatch(tutorial,/trial/);
+});
