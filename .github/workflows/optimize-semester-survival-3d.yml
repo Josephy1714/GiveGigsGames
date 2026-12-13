@@ -1,0 +1,74 @@
+name: Optimize Semester Survival 3D assets
+
+on:
+  push:
+    branches:
+      - optimize/semester-survival-3d-3mb
+    paths:
+      - ".github/workflows/optimize-semester-survival-3d.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: optimize/semester-survival-3d-3mb
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install asset optimization tools
+        run: |
+          npm install --global @gltf-transform/cli@4.5.1
+          npm install --global sharp-cli
+      - name: Record original asset sizes
+        run: |
+          du -h games/semester-survival-3d-playable/assets/3d/jay/jay-unified.glb
+          du -h "games/semester-survival-3d-playable/assets/campus/university-campus (1).glb"
+          du -h games/semester-survival-3d-playable/assets/title-keyart.jpg
+      - name: Optimize GLB assets without flattening or joining scene nodes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd games/semester-survival-3d-playable
+          gltf-transform inspect assets/3d/jay/jay-unified.glb
+          gltf-transform optimize assets/3d/jay/jay-unified.glb /tmp/jay-optimized.glb --compress quantize --texture-compress webp --texture-size 1024 --flatten false --join false
+          gltf-transform validate /tmp/jay-optimized.glb
+          gltf-transform inspect "assets/campus/university-campus (1).glb"
+          gltf-transform optimize "assets/campus/university-campus (1).glb" "/tmp/campus-optimized.glb" --compress quantize --texture-compress webp --texture-size 1024 --flatten false --join false
+          gltf-transform validate /tmp/campus-optimized.glb
+          if [ "$(stat -c%s /tmp/jay-optimized.glb)" -lt "$(stat -c%s assets/3d/jay/jay-unified.glb)" ]; then cp /tmp/jay-optimized.glb assets/3d/jay/jay-unified.glb; fi
+          if [ "$(stat -c%s /tmp/campus-optimized.glb)" -lt "$(stat -c%s "assets/campus/university-campus (1).glb")" ]; then cp /tmp/campus-optimized.glb "assets/campus/university-campus (1).glb"; fi
+      - name: Convert title artwork to WebP
+        run: |
+          cd games/semester-survival-3d-playable
+          sharp -i assets/title-keyart.jpg -o assets/title-keyart.webp webp --quality 88 --effort 6
+          test -s assets/title-keyart.webp
+          sed -i 's/title-keyart\.jpg/title-keyart.webp/g' index.html
+          rm assets/title-keyart.jpg
+      - name: Run gameplay and asset validation
+        run: |
+          cd games/semester-survival-3d-playable
+          npm run test:runner-modules
+          gltf-transform validate assets/3d/jay/jay-unified.glb
+          gltf-transform validate "assets/campus/university-campus (1).glb"
+          echo "Optimized game-folder size:"
+          du -sh .
+          echo "Largest assets:"
+          find assets -type f -printf '%s %p\n' | sort -nr | head -15
+      - name: Commit optimized assets
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add games/semester-survival-3d-playable/assets games/semester-survival-3d-playable/index.html
+          if git diff --cached --quiet; then
+            echo "No smaller optimized assets were produced."
+            exit 1
+          fi
+          git commit -m "Optimize Semester Survival 3D asset payload"
+          git push origin HEAD:optimize/semester-survival-3d-3mb
