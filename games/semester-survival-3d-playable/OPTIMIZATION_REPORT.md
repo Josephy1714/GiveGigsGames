@@ -2,9 +2,9 @@
 
 ## Result
 
-- Baseline: **6,203,885 bytes** (5.916 MiB), 82 tracked files.
-- Optimized: **3,083,431 bytes** (2.941 MiB), 82 tracked files.
-- Saved: **3,120,454 bytes** (**50.3%**).
+- Baseline: **6,203,885 bytes** (5.916 MiB), 82 tracked files before optimization.
+- Optimized: **3,085,381 bytes** (2.942 MiB), 85 tracked files.
+- Saved: **3,118,504 bytes** (**50.27%**).
 - The game folder is now approximately **3 MB** without removing the Jay character, authored animations, campus scene, road, fountain, or gameplay source.
 
 ## Main asset changes
