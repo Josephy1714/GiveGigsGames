@@ -63,7 +63,14 @@ function scaledDT() { return DT * (Number(window.speedMultiplier) > 0 ? Number(w
 let audioCtx = null;
 let masterGain = null;
 let musicGain = null;
-function setMuted(m) { settings.muted = !!m; saveSettings(); applyAudioState(); return settings.muted; }
+let gameShell;
+function setMuted(m, fromShell = false) {
+  settings.muted = !!m;
+  if (!fromShell) gameShell?.setting("muted", settings.muted);
+  saveSettings();
+  applyAudioState();
+  return settings.muted;
+}
 function toggleMute() { return setMuted(!settings.muted); }
 function applyAudioState() {
   if (!audioCtx || !masterGain) return;
@@ -967,6 +974,7 @@ function startGame() {
   attractMode = false;
   gameState = 'playing';
   resetRun();
+  gameShell?.update('start');
   spawnWave();
   updateHUD();
   gameLoop();
@@ -974,6 +982,7 @@ function startGame() {
 function pauseGame() {
   if (gameState !== 'playing') return;
   gameState = 'paused';
+  gameShell?.update('pause');
   document.getElementById('TEMPLATE-4weird-pause-screen').classList.remove('hidden');
   if (animationId) cancelAnimationFrame(animationId);
 }
@@ -983,12 +992,14 @@ function resumeGame() {
   initAudio();
   playUiSound();
   gameState = 'playing';
+  gameShell?.update('resume');
   document.getElementById('TEMPLATE-4weird-pause-screen').classList.add('hidden');
   gameLoop();
 }
 function gameOver(reason) {
   if (gameState === 'gameOver') return;
   gameState = 'gameOver';
+  const previousBest = highScore;
   MUSIC.intensity = 0;
   showBossBar(false);
   const reasonDisplay = document.getElementById('invaders-game-over-reason');
@@ -1003,6 +1014,8 @@ function gameOver(reason) {
   document.getElementById('TEMPLATE-4weird-game-over-screen').classList.remove('hidden');
   if (animationId) cancelAnimationFrame(animationId);
   updateHUD();
+  gameShell?.finished({ score, legacyBest: previousBest, detail: 'Wave ' + wave });
+  gameShell?.update();
 }
 function restartGame() { hideVictory(); startGame(); }
 function doVictory() {
@@ -1027,6 +1040,7 @@ function continueEndless() {
   hideVictory();
   neonClock.reset();
   gameState = 'playing';
+  gameShell?.update();
   wave++;
   spawnWave();
   updateHUD();
@@ -1817,7 +1831,7 @@ window.addEventListener('message', (event) => {
       if (resume) resume.focus({ preventScroll: true });
     }
   }
-  window.addEventListener('blur', suspend);
+  window.addEventListener('blur', () => { if (!gameShell) suspend(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); });
   window.addEventListener('pagehide', suspend);
 })();
@@ -1946,3 +1960,9 @@ boot();
 
 
 
+
+if (webglOK) gameShell = window.GGGShellAdapter?.connect('neoninvaders', {
+  hint: 'Move sideways and shoot the invaders.',
+  state: () => gameState, pause: pauseGame, resume: resumeGame, restart: restartGame,
+  getScore: () => score, isMuted: () => settings.muted, mute: (value) => setMuted(value, true)
+});

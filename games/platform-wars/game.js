@@ -42,6 +42,8 @@
   };
 
   let run = false, localVersus = false, isMuted = false;
+  let shell;
+  let pauseTime = 0;
   let started = 0, activeMs = 0, lastFrame = 0, lastInput = 0, hitStop = 0, shakeTime = 0;
   let scores = { phone: 0, desktop: 0 };
   let keys = {}, p2Keys = {};
@@ -201,10 +203,12 @@
     fitArena();
 
     run = true;
+    pauseTime = 0;
     started = Date.now();
     activeMs = 0;
     lastFrame = performance.now();
     lastInput = Date.now();
+    shell?.update("start");
     const diffName = ($('#aiDiff').value || 'pro').toUpperCase();
     $('#role').textContent = localVersus
       ? `2P VERSUS · ${ARENAS[mapKey].name.toUpperCase()}`
@@ -245,6 +249,9 @@
     $('#matchWinner').textContent = headline;
     $('#matchSummary').textContent = `Phone ${scores.phone} — ${scores.desktop} Desktop · Map: ${ARENAS[$('#arenaMap').value || 'sky'].name}`;
     $('#matchOver').hidden = false;
+    if (!localVersus) shell?.finished({ score: p1Score, unit: "KOs", won: p1Score > p2Score,
+      title: p1Score === p2Score ? "Draw" : undefined, detail: `Rival KOs: ${p2Score}` });
+    shell?.update();
   }
 
   $('#quick').onclick = () => startMatch('quick');
@@ -266,6 +273,7 @@
   };
   $('#muteBtn').onclick = () => {
     isMuted = !isMuted;
+    shell?.setting("muted", isMuted);
     $('#muteBtn').textContent = isMuted ? '🔇' : '🔊';
   };
   // Input listeners
@@ -806,6 +814,35 @@
     }
     rafId = requestAnimationFrame(loop);
   }
+  shell = window.GGGShellAdapter?.connect("platform-wars", {
+    hint: "Jump and knock your rival off the arena.",
+    state: () => run ? "playing" : pauseTime ? "paused" : "start",
+    get autoPause() { return !localVersus; },
+    pause() {
+      if (!run) return;
+      pauseTime = Date.now();
+      run = false;
+      clearPlayerInput();
+      stopLoop();
+      shell?.update("pause");
+    },
+    resume() {
+      if (!pauseTime) return;
+      started += Date.now() - pauseTime;
+      pauseTime = 0;
+      lastFrame = performance.now();
+      run = true;
+      rafId = requestAnimationFrame(loop);
+      shell?.update("resume");
+    },
+    restart: () => startMatch(currentModeLabel),
+    getScore: () => scores[player?.team] || 0,
+    isMuted: () => isMuted,
+    mute(muted) {
+      isMuted = muted;
+      $('#muteBtn').textContent = muted ? '🔇' : '🔊';
+    }
+  });
   if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
     window.parent.GGGTestCheats?.register(window, {
       hyper: ["Give Player 1 hyper mode", () => {

@@ -52,7 +52,7 @@
         },
         [Race.ORC]: {
             name: 'Orc',
-            emoji: '🟢👹',
+            emoji: '👹',
             color: 0x4cff4c,
             maxHp: 210,
             hpRegen: 3.0,

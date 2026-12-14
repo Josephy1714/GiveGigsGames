@@ -5,9 +5,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#0c0d10">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/icons/arcade-192.png">
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0d10'/%3E%3Ctext x='31' y='44' font-family='Verdana,Geneva,sans-serif' font-size='27' font-weight='700' text-anchor='middle' fill='%235865f2'%3EGG%3C/text%3E%3Ccircle cx='53' cy='13' r='5' fill='%232ebd6b'/%3E%3C/svg%3E">
     <meta name="description" content="Browse and play the GiveGigsGames browser game library. Filter by genre, input, and mode, then play in your browser.">
     <title>GiveGigsGames — Game library</title>
+    <link rel="canonical" href="https://games.givegigs.com/ggg/">
     <script>document.documentElement.classList.add("is-booting");setTimeout(function(){document.documentElement.classList.remove("is-booting")},2500);</script>
     <style>html.is-booting{background:#0c0d10}html.is-booting body{visibility:hidden}</style>
     <link rel="preload" as="font" type="font/woff2" href="/fonts/space-grotesk.woff2" crossorigin>
@@ -152,6 +155,36 @@
             <div class="ticker-track" id="ticker-track"></div>
           </div>
 
+          <section class="row-section" aria-labelledby="daily-game-title" id="daily-game" hidden>
+            <div class="row-head">
+              <h2 id="daily-game-title">Daily Game</h2>
+              <p id="daily-game-status" aria-live="polite"></p>
+            </div>
+            <a class="btn btn-primary" id="daily-game-play"></a>
+            <details><summary>Past challenges</summary><ul id="daily-archive"></ul></details>
+          </section>
+          <section class="row-section" id="weekly-challenge" aria-labelledby="weekly-title" hidden>
+            <div class="row-head">
+              <h2 id="weekly-title">Weekly challenge</h2>
+              <p id="weekly-status"></p>
+            </div>
+            <a class="btn btn-primary" id="weekly-play"></a>
+          </section>
+          <section class="row-section" id="passport-section" aria-labelledby="passport-title" hidden>
+            <div class="row-head">
+              <h2 id="passport-title">Player passport</h2>
+              <p id="passport-summary"></p>
+            </div>
+            <button class="btn btn-secondary" id="passport-open" type="button">View passport</button>
+            <p id="passport-toast" role="status"></p>
+          </section>
+          <section class="row-section" aria-labelledby="collections-title">
+            <h2 id="collections-title">Collections</h2>
+            <a class="btn btn-secondary" href="/leaderboards">Leaderboards</a>
+            <div class="collection-links" id="library-collections"></div>
+            <details><summary>All collections</summary><ul id="all-collections"></ul></details>
+          </section>
+
           <section class="row-section" id="row-recent-section" aria-labelledby="row-recent-title" hidden>
             <div class="row-head">
               <h2 id="row-recent-title">Continue playing</h2>
@@ -159,6 +192,13 @@
             </div>
             <div class="row-track" id="row-recent"></div>
           </section>
+          <section class="state-box" id="arcade-install" aria-label="Install GiveGigs Games" hidden>
+            <h2>Install GiveGigs Games</h2>
+            <p id="arcade-install-ios" hidden>In Safari, tap Share, then Add to Home Screen.</p>
+            <button class="btn btn-primary" id="arcade-install-button" type="button" hidden>Install</button>
+            <button class="btn btn-ghost" id="arcade-install-dismiss" type="button">Maybe later</button>
+          </section>
+          <button class="btn btn-secondary" id="arcade-update" type="button" hidden>Update available · Refresh library</button>
 
           <section class="row-section" id="row-favorites-section" aria-labelledby="row-favorites-title" hidden>
             <div class="row-head">
@@ -178,11 +218,19 @@
 
           <section id="all-games" class="catalog" aria-labelledby="all-games-title">
             <div class="row-head">
-              <h2 id="all-games-title">All games</h2>
+              <h2 id="all-games-title">Game library</h2>
               <p id="catalog-count" class="catalog-count" aria-live="polite">Loading catalog…</p>
             </div>
 
             <div class="toolbar">
+              <label class="select-wrap">Shelf
+                <select id="catalog-shelf" class="select">
+                  <option value="canonical">Game library</option>
+                  <option value="lab">The Lab</option>
+                  <option value="all">Library and Lab</option>
+                </select>
+              </label>
+              <button class="btn btn-secondary" id="catalog-surprise" type="button" disabled>Surprise me</button>
               <label class="select-wrap">Sort
                 <select id="catalog-sort" class="select">
                   <option value="featured">Featured first</option>
@@ -200,6 +248,7 @@
                 <button type="button" class="icon-btn icon-btn--raised" data-view="list" aria-pressed="false" aria-label="List view" data-tip="List view"><svg class="icon" aria-hidden="true"><use href="#i-list"></use></svg></button>
               </div>
             </div>
+            <p id="catalog-lab-note" hidden>The Lab has prototypes, earlier versions, and works in progress.</p>
 
             <div id="active-filters" class="active-filters" aria-live="polite" hidden></div>
 
@@ -255,11 +304,13 @@
           <a class="brand" href="/ggg/"><span class="brand-mark" aria-hidden="true"><svg class="brand-glyph" viewBox="0 0 32 32"><use href="#i-logo"></use></svg></span><span>GiveGigs<span class="brand-light">Games</span></span></a>
           <a href="/models/">3D Models</a>
           <a href="/tester/">Developer tools</a>
+          <a href="/ggg/#business-brain">Business Brain</a>
           <a href="#contribute">Contribute</a>
           <a href="https://github.com/mattyjacks/GiveGigsGames">GitHub<svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"></use></svg></a>
           <a href="https://givegigs.com/games/">Curated catalog<svg class="icon icon-sm" aria-hidden="true"><use href="#i-external"></use></svg></a>
           <a href="/terms.html">Terms</a>
           <a href="/privacy.html">Privacy</a>
+          <a href="/llms.txt">Catalog for assistants</a>
         </footer>
       </div>
     </div>
@@ -313,6 +364,19 @@
       </div>
     </section>
 
+    <dialog id="passport-dialog" aria-labelledby="passport-dialog-title">
+      <h2 id="passport-dialog-title">Player passport</h2>
+      <p id="passport-detail"></p>
+      <h3>Genre stamps</h3>
+      <ul id="passport-genres"></ul>
+      <h3>Collection stamps</h3>
+      <ul id="passport-collections"></ul>
+      <h3>Badges</h3>
+      <ul id="passport-badges"></ul>
+      <button class="btn btn-primary" id="passport-share" type="button">Share passport</button>
+      <p id="passport-share-status" role="status"></p>
+      <form method="dialog"><button class="btn btn-secondary">Close</button></form>
+    </dialog>
     <dialog id="restore-dialog" aria-labelledby="restore-title">
       <form method="dialog">
         <h2 id="restore-title">Restore saves</h2>
@@ -324,7 +388,12 @@
     </dialog>
 
     <script src="/games/catalog-data.js" defer></script>
+    <script src="/games/_shared/arcade-events.js" defer></script>
+    <script src="/games/_shared/daily-game.js" defer></script>
+    <script src="/games/_shared/arcade-progress.js" defer></script>
+    <script src="/games/_shared/result-share.js" defer></script>
     <script src="/index.js" defer></script>
+    <script src="/pwa.js" defer></script>
     <script src="/games/_shared/gamepad-adapter.js" defer></script>
   </body>
 </html>

@@ -1,0 +1,7 @@
+{
+  "neonsnake": { "minScore": 1, "maxScore": 200000, "maxScorePerSecond": 250, "minRunSeconds": 1 },
+  "aiwhackamole": { "minScore": 1, "maxScore": 50000, "maxScorePerSecond": 1100, "minRunSeconds": 1 },
+  "treasure-hunters": { "minScore": 1, "maxScore": 5000000, "maxScorePerSecond": 5000, "minRunSeconds": 3 },
+  "neonbreaker": { "minScore": 1, "maxScore": 4000000, "maxScorePerSecond": 18000, "minRunSeconds": 1 },
+  "gridlock-city-escape": { "minScore": 1, "maxScore": 30, "maxScorePerSecond": 30, "minRunSeconds": 1, "unit": "stage" }
+}

@@ -44,14 +44,27 @@ const rivals = [
   { name: "Stonebrook Farm", reward: 75, defenses: [["Watchtower", 5], ["Patrol", 6], ["Barricade", 6]] }
 ];
 const storageKey = "gravegain2dF-v1-" + selectedRace;
+const maxRaidEnergy = 6;
+const freeRaids = 3;
 let state = {
   day: 1, energy: 12, coins: 6, seeds: { ...race.seeds },
   stock: Object.fromEntries(cropKeys.map((key) => [key, 0])), crew: { scout: 0, breaker: 0 },
-  plots: Array.from({ length: 12 }, (_, index) => index >= 12 - race.blocked ? { rock: true } : null), lastRaid: 0, wins: []
+  plots: Array.from({ length: 12 }, (_, index) => index >= 12 - race.blocked ? { rock: true } : null),
+  raidEnergy: maxRaidEnergy, lifetimeRaids: 0, marketRefillDay: 0, pityDay: 0,
+  tutorialStep: "plant", wins: []
 };
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
-  if (saved?.plots?.length === state.plots.length) state = saved;
+  if (saved?.plots?.length === state.plots.length) {
+    const { lastRaid, ...progress } = saved;
+    state = {
+      ...state,
+      ...progress,
+      // Old saves tracked only the last raid day, so wins provide a lower bound.
+      lifetimeRaids: progress.lifetimeRaids ?? Math.max(saved.wins.length, lastRaid ? 1 : 0),
+      tutorialStep: progress.tutorialStep ?? "done"
+    };
+  }
 } catch {
   $("save-status").textContent = "Progress could not be loaded from this browser.";
 }
@@ -61,6 +74,9 @@ let tool = cropKeys[0];
 let rivalIndex = 0;
 let deployment = emptyDeployment();
 let results = [];
+let raidRecap = null;
+let raidCard = null;
+let raidImage = null;
 const rain = (day) => day % 4 === 3;
 
 function emptyDeployment() {
@@ -68,6 +84,13 @@ function emptyDeployment() {
 }
 
 function commit() {
+  advanceTutorial();
+  const hasRipeCrop = state.plots.some((plot) => crops[plot?.crop]?.nights <= plot?.age);
+  if (state.raidEnergy < 2 && !hasRipeCrop && state.coins < 8 && state.pityDay !== state.day) {
+    refillRaidEnergy(3);
+    state.pityDay = state.day;
+    $("raid-status").textContent += " Giantess granted 3 raid energy.";
+  }
   try {
     localStorage.setItem(storageKey, JSON.stringify(state));
     $("save-status").textContent = "Progress saves in this browser.";
@@ -75,6 +98,54 @@ function commit() {
     $("save-status").textContent = "Browser storage is unavailable. Progress could not be saved.";
   }
   render();
+}
+
+function advanceTutorial() {
+  const basicCrop = cropKeys[0];
+  const planted = state.plots.filter((plot) => plot?.crop === basicCrop);
+  if (state.tutorialStep === "plant" && planted.length >= 2) state.tutorialStep = "tend";
+  if (state.tutorialStep === "tend" && planted.filter((plot) => plot.wet).length >= 2) {
+    state.tutorialStep = "sleep";
+  }
+  if (["plant", "tend", "sleep"].includes(state.tutorialStep) &&
+      planted.filter((plot) => plot.age >= crops[basicCrop].nights).length >= 2) {
+    state.tutorialStep = "harvest";
+  }
+  if (["plant", "tend", "sleep", "harvest"].includes(state.tutorialStep) && harvestValue() >= 10) {
+    state.tutorialStep = "sell";
+  }
+  const recruits = Object.entries(units).filter(([unit]) => !state.crew[unit]);
+  const trainingCost = recruits.reduce((cost, [, unit]) => cost + unit.cost, 0);
+  if (state.tutorialStep !== "done" && trainingCost > 0 && state.coins >= trainingCost) {
+    state.tutorialStep = "train";
+  }
+  if (state.tutorialStep !== "done" && state.crew.scout && state.crew.breaker) {
+    state.tutorialStep = "deploy";
+  }
+  if (state.lifetimeRaids > 0) state.tutorialStep = "done";
+}
+
+$("skip-tutorial").onclick = () => {
+  state.tutorialStep = "done";
+  commit();
+};
+
+function renderTutorial() {
+  const instructions = {
+    plant: "Choose your basic crop, then plant it in two empty plots.",
+    tend: "Select " + race.care + " and tend both planted plots.",
+    sleep: "Select Sleep to grow your tended crops overnight.",
+    harvest: "Select your harvest tool, then collect two ripe crops.",
+    sell: "Sell your harvest at the farm store to fund your crew.",
+    train: "Open Rival farms. Train one Scout and one Breaker. If you need more coins, grow and sell another crop.",
+    deploy: "Select Willow Acre. Send your Scout to the Patrol lane and your Breaker to the Barricade lane, then launch."
+  };
+  $("tutorial").hidden = !selectedRace || state.tutorialStep === "done";
+  $("tutorial-instruction").textContent = instructions[state.tutorialStep] || "";
+}
+
+function refillRaidEnergy(amount) {
+  state.raidEnergy = Math.min(maxRaidEnergy, state.raidEnergy + amount);
 }
 
 const tabs = document.querySelectorAll("[data-view]");
@@ -134,6 +205,7 @@ function work(index) {
       return;
     }
     state.stock[plot.crop]++;
+    refillRaidEnergy(1);
     if (selectedRace === "elf") { plot.age = 0; plot.wet = false; }
     else state.plots[index] = null;
     status.textContent = "Harvest stored. Sell it at the farm store for coins.";
@@ -166,6 +238,10 @@ $("sell").onclick = () => {
   const value = harvestValue();
   if (!value) return;
   state.coins += value;
+  if (value >= 20 && state.marketRefillDay !== state.day) {
+    refillRaidEnergy(1);
+    state.marketRefillDay = state.day;
+  }
   state.stock = Object.fromEntries(cropKeys.map((key) => [key, 0]));
   $("farm-status").textContent = "Sold your harvest for " + value + " coins.";
   commit();
@@ -192,12 +268,14 @@ $("supplies").onclick = () => {
 $("sleep").onclick = () => {
   state.day++;
   state.energy = 12;
+  state.raidEnergy = maxRaidEnergy;
   for (const plot of state.plots) {
     if (!plot || plot.rock || plot.age >= crops[plot.crop].nights) continue;
     if (plot.wet) plot.age++;
     plot.wet = plot.age < crops[plot.crop].nights && selectedRace !== "dwarf" && rain(state.day);
   }
   results = [];
+  raidRecap = null;
   $("raid-status").textContent = "";
   $("farm-status").textContent = selectedRace !== "dwarf" && rain(state.day) ? "Rain watered your growing crops." : "Good morning. Your energy is full.";
   commit();
@@ -215,6 +293,7 @@ rivalSelect.onchange = () => {
   rivalIndex = Number(rivalSelect.value);
   deployment = emptyDeployment();
   results = [];
+  raidRecap = null;
   $("raid-status").textContent = "";
   render();
 };
@@ -230,7 +309,12 @@ function power(laneIndex) {
 }
 
 function canDeploy() {
-  return state.lastRaid !== state.day && !state.wins.includes(rivalIndex);
+  return !state.wins.includes(rivalIndex);
+}
+
+function raidCost() {
+  if (state.lifetimeRaids < freeRaids) return 0;
+  return rivalIndex > state.wins.length ? 2 : 3;
 }
 
 function hasDeployment() {
@@ -255,6 +339,7 @@ const lanes = deployment.map((_, index) => {
     row.append(count);
     const change = (delta) => {
       if (!canAdjustDeployment(index, unit, delta)) return;
+      if (raidRecap) results = [];
       deployment[index][unit] += delta;
       render();
     };
@@ -280,11 +365,13 @@ Object.entries(units).forEach(([unit, spec]) => {
 });
 
 $("launch").onclick = () => {
-  if (!canDeploy() || !hasDeployment()) return;
+  const cost = raidCost();
+  if (!canDeploy() || !hasDeployment() || state.raidEnergy < cost) return;
   const rival = rivals[rivalIndex];
   window.farmScene?.action("attack_melee");
+  const attacks = rival.defenses.map((_, index) => power(index));
   results = rival.defenses.map(([, strength], index) => {
-    const attack = power(index);
+    const attack = attacks[index];
     return attack > 0 && attack >= strength ? "won" : "lost";
   });
   let losses = 0;
@@ -300,11 +387,48 @@ $("launch").onclick = () => {
     state.wins.push(rivalIndex);
     state.coins += rival.reward;
   }
-  state.lastRaid = state.day;
+  state.raidEnergy -= cost;
+  state.lifetimeRaids++;
+  try { localStorage.setItem("arcade:completed-game", "yes"); } catch {}
   deployment = emptyDeployment();
   const outcome = captured >= 2 ? "Victory! Earned " + rival.reward + " coins." : "The rival farm held.";
   $("raid-status").textContent = outcome + " Captured " + captured + " of 3 lanes. Crew lost: " + losses + ".";
+  if (state.lifetimeRaids === freeRaids) {
+    $("raid-status").textContent += " Your next raid uses energy. Harvest crops to refill.";
+  }
+  raidRecap = {
+    title: races[selectedRace].label + " raided " + rival.name,
+    score: captured + " of 3 lanes captured · " + (captured >= 2 ? rival.reward : 0) + " coins · " + losses + " crew lost",
+    lanes: rival.defenses.map(([defense, strength], index) =>
+      defense + ": " + attacks[index] + " attack vs " + strength + " defense · " + results[index]
+    ),
+    day: state.day
+  };
+  raidCard = {
+    title: "Fight of Farms",
+    result: raidRecap.title,
+    detail: "Day " + raidRecap.day + " · " + raidRecap.score,
+    url: "https://games.givegigs.com/ggg/info/gravegain2dF",
+    filename: "fight-of-farms.png",
+    accent: "#aaff96"
+  };
+  raidImage = null;
+  const preparing = raidCard;
+  window.GGGResultShare?.createCard(preparing).then((image) => {
+    if (raidCard === preparing) raidImage = image;
+  }).catch(() => {});
   commit();
+};
+
+$("share-raid").onclick = async () => {
+  if (!raidRecap) return;
+  const card = raidCard;
+  try {
+    const status = await window.GGGResultShare.share(card, raidImage);
+    if (raidRecap && card === raidCard) $("share-status").textContent = status;
+  } catch {
+    if (raidRecap && card === raidCard) $("share-status").textContent = card.detail + " " + card.url;
+  }
 };
 
 function renderFarm() {
@@ -346,18 +470,24 @@ function renderRaid() {
     const [name, strength] = rival.defenses[index];
     lane.card.dataset.result = results[index] || "";
     lane.defense.textContent = name + " · " + strength + " defense";
-    lane.tally.textContent = results[index] ? (results[index] === "won" ? "Captured" : "Held") : "Attack " + power(index);
+    lane.tally.textContent = raidRecap && results[index] ? raidRecap.lanes[index] : "Attack " + power(index);
     for (const { unit, count, remove, add } of lane.controls) {
       count.textContent = units[unit].name + " ×" + deployment[index][unit];
       remove.disabled = !canAdjustDeployment(index, unit, -1);
       add.disabled = !canAdjustDeployment(index, unit, 1);
     }
   }
+  const cost = raidCost();
+  const needsEnergy = state.raidEnergy < cost;
+  $("raid-energy").textContent = "Raid energy " + state.raidEnergy + "/" + maxRaidEnergy;
   $("launch").textContent = state.wins.includes(rivalIndex) ? "Farm defeated"
-    : state.lastRaid === state.day ? "Next raid tomorrow" : "Launch raid";
+    : cost ? "Launch raid · " + cost + " energy" : "Launch raid · free";
   const needsCrew = canDeploy() && !hasDeployment();
-  $("launch").disabled = !canDeploy() || needsCrew;
-  $("raid-hint").textContent = needsCrew ? "Assign at least 1 unit." : "";
+  $("launch").disabled = !canDeploy() || needsCrew || needsEnergy;
+  $("raid-hint").textContent = !canDeploy() ? "" : needsEnergy
+    ? "Harvest crops to feed your crew (+1 per plot)." : needsCrew ? "Assign at least 1 unit." : "";
+  $("share-raid").hidden = !raidRecap;
+  $("share-status").textContent = "";
 }
 
 function render() {
@@ -377,6 +507,7 @@ function render() {
   ].join("  ·  ");
   renderFarm();
   renderRaid();
+  renderTutorial();
   window.farmScene?.update({ race: selectedRace, view, plots: state.plots, crew: state.crew, deployment, results, rival: rivalIndex });
 }
 

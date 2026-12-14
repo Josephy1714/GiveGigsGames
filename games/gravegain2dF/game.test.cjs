@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "game.js"), "utf8");
 
-function loadGame({ coins } = {}) {
+function loadGame({ coins, saved } = {}) {
   const element = () => ({
     children: [],
     dataset: {},
@@ -25,6 +25,7 @@ function loadGame({ coins } = {}) {
     },
   };
   const storage = new Map([["gravegain2dF-race", "orc"]]);
+  if (saved) storage.set("gravegain2dF-v1-orc", saved);
   const context = vm.createContext({
     document,
     window: {},
@@ -75,7 +76,7 @@ test("an empty launch leaves the raid and saved state untouched", () => {
   assert.equal(get("launch").disabled, true);
   assert.equal(get("raid-hint").textContent, "Assign at least 1 unit.");
   get("launch").onclick();
-  assert.equal(read("state.lastRaid"), 0);
+  assert.equal(read("state.lifetimeRaids"), 0);
   assert.equal(read("results.length"), 0);
   assert.equal(read("localStorage.getItem(storageKey)"), null);
 });
@@ -112,4 +113,51 @@ test("an empty lane cannot capture even if its defense is zero", () => {
   get("launch").onclick();
   assert.equal(read("results.join(',')"), "won,lost,lost");
   assert.equal(read("state.wins.length"), 0);
+});
+
+test("the first raid guide can be followed with ordinary crops and recruits", () => {
+  const { get, read } = loadGame();
+  read("work(0); work(1);");
+  assert.equal(read("state.tutorialStep"), "tend");
+  read('tool = "water"; work(0); work(1);');
+  assert.equal(read("state.tutorialStep"), "sleep");
+  get("sleep").onclick();
+  assert.equal(read("state.tutorialStep"), "harvest");
+  read('tool = "harvest"; work(0); work(1);');
+  assert.equal(read("state.tutorialStep"), "sell");
+  get("sell").onclick();
+  assert.equal(read("state.tutorialStep"), "train");
+  get("scout").onclick();
+  get("breaker").onclick();
+  assert.equal(read("state.tutorialStep"), "deploy");
+  read("lanes[0].controls[0].add.onclick(); lanes[1].controls[1].add.onclick();");
+  get("launch").onclick();
+  assert.equal(read("state.tutorialStep"), "done");
+  assert.equal(read("state.wins.length"), 1);
+});
+
+test("first three raids are free and a fourth can spend energy on the same day", () => {
+  const { get, read } = loadGame();
+  for (let raid = 1; raid <= 4; raid++) {
+    read("state.crew.scout = 1; lanes[2].controls[0].add.onclick();");
+    get("launch").onclick();
+    assert.equal(read("state.lifetimeRaids"), raid);
+    assert.equal(read("state.day"), 1);
+    assert.equal(read("state.raidEnergy"), raid <= 3 ? 6 : 3);
+  }
+});
+
+test("legacy saves retain progress and get raid energy without relaunching the guide", () => {
+  const { read } = loadGame();
+  const saved = read(`JSON.stringify({
+    ...state, day: 8, coins: 80, wins: [0, 1], lastRaid: 8,
+    raidEnergy: undefined, lifetimeRaids: undefined, tutorialStep: undefined
+  })`);
+  const legacy = loadGame({ saved });
+  assert.equal(legacy.read("state.coins"), 80);
+  assert.equal(legacy.read("state.day"), 8);
+  assert.equal(legacy.read("state.wins.join(',')"), "0,1");
+  assert.equal(legacy.read("state.raidEnergy"), 6);
+  assert.equal(legacy.read("state.lifetimeRaids"), 2);
+  assert.equal(legacy.read("state.tutorialStep"), "done");
 });

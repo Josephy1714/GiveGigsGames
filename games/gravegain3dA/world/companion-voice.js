@@ -64,23 +64,25 @@
         ]
     };
 
+    // Race/class slots are bare noun phrases (no leading articles) so the
+    // templates below do not produce "a a free soldier" / "A answering…".
     var MIDDLES = [
-        '{race} steel never dulls, {class} craft never fails.',
-        'I have fought beside worse, {race} pride demands better.',
-        'A {class} knows when to strike, and a {race} knows why.',
-        '{race} blood runs hot; {class} hands stay steady.',
-        'Mark my words, {class} to {race}: we walk out of this.'
+        '{race} steel never dulls while {class}.',
+        'I have fought beside worse — {race} pride demands better.',
+        'I know when to strike by {class}, and a {race} knows why.',
+        '{race} blood runs hot while {class}.',
+        'Mark my words — {class} suits a {race}: we walk out of this.'
     ];
 
     var RACE_WORDS = {
-        human: ['a free soldier of the compagnies', 'a stubborn son of the plains', 'a oath-bound blade of the cities', 'a veteran of the border wars', 'a shield of mortal folk'],
-        elf: ['a swift warden of the elder groves', 'a patient hunter of the moonlit boughs', 'a Elynn-born blade-dancer', 'a whisper of the deep woods', 'a star-eyed sentinel'],
-        dwarf: ['a granite-hewn son of the deep holds', 'a beard-sworn warrior of the vaults', 'a forge-tempered shield of the karak', 'an ale-loving veteran of the deeps', 'a rune-etched defender of stone'],
-        orc: ['a blooded brute of the wastes', 'a scarred champion of the horde', 'a tusked terror of the ashlands', 'a war-born breaker of shields', 'a pit-born brawler of the clans']
+        human: ['free soldier of the companies', 'stubborn son of the plains', 'oath-bound blade of the cities', 'veteran of the border wars', 'shield of mortal folk'],
+        elf: ['swift warden of the elder groves', 'patient hunter of the moonlit boughs', 'Elynn-born blade-dancer', 'whisper of the deep woods', 'star-eyed sentinel'],
+        dwarf: ['granite-hewn son of the deep holds', 'beard-sworn warrior of the vaults', 'forge-tempered shield of the karak', 'ale-loving veteran of the deeps', 'rune-etched defender of stone'],
+        orc: ['blooded brute of the wastes', 'scarred champion of the horde', 'tusked terror of the ashlands', 'war-born breaker of shields', 'pit-born brawler of the clans']
     };
 
     var CLASS_WORDS = {
-        dps: ['cutting edge first into the fray', 'ending fights before they start', 'answering steel with steel', 'dancing where the blades are thickest', 'collecting ears and favors'],
+        dps: ['cutting edge-first into the fray', 'ending fights before they start', 'answering steel with steel', 'dancing where the blades are thickest', 'collecting ears and favors'],
         tank: ['holding the line so you do not have to', 'eating blows for breakfast', 'standing where cowards will not', 'turning aside axe and fang alike', 'being the wall you lean on'],
         support: ['keeping your heart beating and your blade sharp', 'stitching wounds mid-battle', 'watching your back while you swing', 'turning pain into purpose', 'carrying remedies for every ruin'],
         mage: ['weaving storm and shadow into ruin', 'speaking the old words of unmaking', 'calling fire where I point', 'unraveling the enemy thread by thread', 'bending the veil to our cause']
@@ -198,7 +200,19 @@
         return lineAt(raceId, classId, mood, Math.floor(Math.random() * LINES_PER_STATE));
     }
 
+    function coachBlocking() {
+        try {
+            var c = document.getElementById('gg3da-ux-coach');
+            return !!(c && c.classList.contains('gg3da-ux-on'));
+        } catch (_) { return false; }
+    }
+
     function bark(ally, raceId, classId, mood) {
+        // Don't stack companion subtitles on top of the first-run coach tour.
+        if (coachBlocking()) {
+            voice.barkTimer = 4 + Math.random() * 3;
+            return;
+        }
         showLine(ally.name, randomLine(raceId, classId, mood), mood);
         poseFace(ally, mood);
         voice.barkTimer = 14 + Math.random() * 8;

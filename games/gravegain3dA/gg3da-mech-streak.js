@@ -153,13 +153,17 @@
       if (STATS.unlocked && STATS.unlocked[id]) return false;
       STATS.unlocked[id] = now();
       saveStats();
-      try { toast('ACHIEVEMENT: ' + String(label || id), '#ffd54f'); } catch (_) {}
+      // Single channel only — dual toast+banner stacked the same message twice.
       try {
         var g = getGame();
-        if (g && g.combatText && isFn(g.combatText.showBanner)) {
+        if (g && g.combatText && isFn(g.combatText.showBanner) && g.player && !g.player.isDead) {
           g.combatText.showBanner('ACHIEVEMENT: ' + String(label || id));
+        } else {
+          toast('ACHIEVEMENT: ' + String(label || id), '#ffd54f');
         }
-      } catch (_) {}
+      } catch (_) {
+        try { toast('ACHIEVEMENT: ' + String(label || id), '#ffd54f'); } catch (_) {}
+      }
       return true;
     } catch (_) { return false; }
   }
@@ -240,10 +244,13 @@
           el = document.createElement('div');
           el.id = TOAST_ID;
           el.setAttribute('role', 'status');
-          el.style.cssText = 'position:fixed;left:50%;bottom:76px;transform:translateX(-50%);' +
+          // Top-center keeps toasts clear of menu CTAs (LuckyStarShip / Deploy)
+          // and the in-run coach + AI Spectator controls along the bottom.
+          el.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);' +
             'z-index:99999;pointer-events:none;max-width:min(92vw,560px);text-align:center;' +
-            'font:600 14px/1.5 system-ui,sans-serif;color:#fff;background:rgba(10,10,18,.88);' +
-            'border:1px solid #555;border-radius:10px;padding:10px 14px;display:none;';
+            'font:600 14px/1.5 system-ui,sans-serif;color:#fff;background:rgba(10,10,18,.92);' +
+            'border:1px solid #555;border-radius:10px;padding:10px 14px;display:none;' +
+            'box-shadow:0 8px 24px rgba(0,0,0,.45);';
           host.appendChild(el);
         } catch (_) { return; }
       }

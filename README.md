@@ -58,13 +58,35 @@ The hosted Vercel deployment ([`vercel.json`](vercel.json)) and `npm run tester:
 | `/ggg/` (and `/`) | `index.html` | Full searchable game library and save backup/restore manager. |
 | `/ggg/play/<slug>` | `play.html?game=<slug>` | Framed game player with Game Info modal, controls summary, fullscreen toggle, and links to Guide, Roadmap, and direct launch. |
 | `/ggg/test/<slug>` | `tester/index.html?game=<slug>` | Automated Gameplay Tester & AI Debugger Studio with responsive viewport presets. |
-| `/ggg/info/<slug>` | `game.html?game=<slug>` | Game details, runtime requirements, controls, and featured gameplay screenshots. |
-| `/ggg/guide/<slug>` | `ggg-guide.html?game=<slug>` | Walkthrough page — embeds the game's authored `guideEntrypoint` when available, or displays a generated starter guide. |
+| `/ggg/info/<slug>` | Generated from `game.html` | Game details, runtime requirements, controls, and featured gameplay screenshots. |
+| `/ggg/guide/<slug>` | Generated from `ggg-guide.html` | Walkthrough page — embeds the game's authored `guideEntrypoint` when available, or displays a generated starter guide. |
 | `/ggg/roadmap/<slug>` | `roadmap.html?game=<slug>` | Living improvement ideas generated from the game's catalog profile (genre, inputs, modes, tags). |
 | `/models/` | `models/index.html` | **Shared 3D Model Library** for inspecting and copying procedural Three.js assets. |
 | `/tester/` | `tester/index.html` | Standalone Automated Gameplay Tester Studio (catalog games, custom URLs, screen capture, native windows). |
 
 For example, `platform-wars` resolves at `/ggg/play/platform-wars`, `/ggg/test/platform-wars`, `/ggg/info/platform-wars`, `/ggg/guide/platform-wars`, and `/ggg/roadmap/platform-wars`.
+
+The `shelf` field in `games/catalog.json` controls visibility. `canonical` is the default 30-game library, `lab` is visible through the shelf selector, and `hidden` keeps an existing URL available without listing it. The initial shelf uses catalog status, package size, genre coverage, and one representative per overlapping family. The main shelf uses GraveGain 1dA, Moonlit Run, GraveGain 3dA, GraveGain 4dA and GraveGain 5dA, plus Semester Survival 3D, Sound Painter 2 and BattleSharks. Fight of Farms is in the Lab during its preview.
+
+`npm run catalog:build` generates the offline catalog, discovery pages, sitemap, and `llms.txt`. Submit `https://games.givegigs.com/sitemap.xml` to Search Console and Bing after verifying it on the deployed site.
+
+The service worker caches the library and recently requested game files on HTTPS and localhost. Game files enter the cache as the browser loads them, so a title may require a connection for stages or assets it hasn't loaded yet. Earth Criminal Simulator's runtime is served over the network. To disable offline caching in a deployment, set `enabled` to `false` in `sw.js` so the worker clears its caches and unregisters.
+
+The Vercel Analytics pilot emits `game_card_click` from the library and `game_start`, `first_input`, `alive_30s`, `game_over`, `replay`, and share events from Neon Breaker. Custom events require a Vercel plan that supports them. Verify the event counts in the deployed project's Analytics tab before using them to rank games.
+
+Daily Game rolls over at midnight Eastern. Starting December 15, 2026, it cycles through CountryGeneralizer, AI Whack-a-Mole, Neon Snake, GRIDLOCK City Escape, and Neon Breaker in that order. Each date has a fixed seed and one saved result per browser. The previous seven dates are available for practice. Daily results are included in the library's existing save backup, and streaks are rebuilt from those results. Run `node --test tests/daily-game.test.mjs` to check the rotation and rollover.
+
+Weekly challenges change on Monday at midnight Eastern. The first eight targets are provisional until player results support calibration. Playlist pages under `/collections/<id>` use the order in `games/catalog.json`. The passport tracks curated library coverage, genres, collection stamps, and earned badges. Local weekly and passport saves are included in the library backup. Run `node --test tests/arcade-progress.test.mjs` to check the weekly rollover and badge rules.
+
+### Shared arcade player v1
+
+The Play route loads `ggg/shell/shell.v1.js` and `shell.v1.css`. The first adapters cover Neon Breaker, Neon Snake, Neon Invaders, Neon Racer, Neon Void Runner, AI Whack-a-Mole, GRIDLOCK, Platform Wars, Santa Survivors, and The Revenue Dragon.
+
+Games opt in with `games/_shared/shell-adapter.v1.js`. Call `GGGShellAdapter.connect(slug, adapter)` after game initialization. Provide a `state()` method and add pause, resume, restart, mute, and settings methods where supported. Call the returned session’s `update("start" | "pause" | "resume")` after transitions and `finished({ score, unit, legacyBest, detail })` when a run ends. The adapter returns no session in standalone pages, so retain the game's own controls. Keep Daily result cards, campaign progression, and local multiplayer result screens in the game where they provide mode-specific actions.
+
+The shell stores shared audio settings in `arcade:settings` and normal-run bests in `arcade:<slug>:best`. Both are included in backups. The shell's expanded audio and motion settings currently apply to Neon Breaker. Other adapters expose the controls their games implement.
+
+The optional online leaderboard service uses Supabase for daily, weekly, all-time, and friend-link boards. See [the leaderboard runbook](servers/leaderboards.md) for deployment, moderation, and verification.
 
 ### Catalog search, filtering & sorting
 

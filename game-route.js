@@ -1,6 +1,9 @@
 (() => {
   function candidates(view) {
-    const values = [new URLSearchParams(location.search).get("game")];
+    const values = [
+      document.querySelector('meta[name="ggg-game"]')?.content,
+      new URLSearchParams(location.search).get("game")
+    ];
     const match = location.pathname.match(new RegExp(`^/ggg/${view}/([^/]+)/?$`, "i"));
     if (match) {
       try { values.push(decodeURIComponent(match[1])); }

@@ -2,6 +2,7 @@
 import { lstat, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildDiscovery } from "./build-discovery.mjs";
 
 const catalogUrl = new URL("../games/catalog.json", import.meta.url);
 const outputUrl = new URL("../games/catalog-data.js", import.meta.url);
@@ -42,6 +43,12 @@ for (const game of catalog.games) {
   if (game.status !== undefined && !["stable", "preview", "experimental"].includes(game.status)) {
     fail("Set status to stable, preview, or experimental.");
   }
+  if (!["canonical", "lab", "hidden"].includes(game.shelf)) {
+    fail("Set shelf to canonical, lab, or hidden.");
+  }
+  if (game.shelf === "canonical" && game.status === "experimental") {
+    fail("Move experimental builds to the Lab.");
+  }
   if (game.inputs !== undefined && (!Array.isArray(game.inputs) ||
       game.inputs.some((input) => !["touch", "keyboard", "gamepad"].includes(input)))) {
     fail("List supported inputs from touch, keyboard, and gamepad.");
@@ -61,6 +68,9 @@ for (const game of catalog.games) {
     const entrypointPath = fileURLToPath(new URL(game.entrypoint, catalogUrl));
     registeredFolders.add(path.posix.dirname(game.entrypoint));
     game.packageBytes = await folderSize(path.dirname(entrypointPath));
+    if (game.shelf === "canonical" && game.packageBytes >= 10_000_000) {
+      fail("Games on the main shelf must stay under 10 MB.");
+    }
     if (game.guideEntrypoint !== undefined) {
       if (!/^(?:[\w-]+\/)+[\w-]+\.html$/.test(game.guideEntrypoint)) fail("Use a relative HTML guide path inside games/.");
       const guide = await stat(new URL(game.guideEntrypoint, catalogUrl)).catch(() => null);
@@ -95,6 +105,19 @@ if (missing.length) {
   throw new Error(`Register these game folders in games/catalog.json: ${missing.join(", ")}`);
 }
 
+const collectionIds = new Set();
+for (const { id, title, description, slugs: lineup } of catalog.collections) {
+  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(id) || collectionIds.has(id) || !title?.trim() || !description?.trim()) {
+    throw new Error(`Invalid collection: ${id}`);
+  }
+  collectionIds.add(id);
+  if (!Array.isArray(lineup) || lineup.length < 4 || lineup.length > 8 ||
+      new Set(lineup).size !== lineup.length || lineup.some((slug) =>
+        !catalog.games.some((game) => game.slug === slug && game.shelf !== "hidden"))) {
+    throw new Error(`${id}: List four to eight distinct public games with exact catalog slugs.`);
+  }
+}
+
 const output = `/* Generated from catalog.json by scripts/build-browser-catalog.mjs. */\nwindow.GIVEGIGSGAMES_CATALOG = ${JSON.stringify(catalog).replace(/</g, "\\u003c")};\n`;
 
 if (process.argv.includes("--check")) {
@@ -106,5 +129,6 @@ if (process.argv.includes("--check")) {
   console.log("Offline catalog data is current.");
 } else {
   await writeFile(outputUrl, output, "utf8");
+  await buildDiscovery(catalog.games, catalog.collections);
   console.log(`Wrote offline catalog data for ${catalog.games.length} titles.`);
 }

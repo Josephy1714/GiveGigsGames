@@ -63,6 +63,7 @@ let engine; let scene; let camera; let vfx;
 let world; let movement; let playerMesh; let combat; let enemies; let gems;
 let running = false;
 let paused = false;
+let santaShell;
 let leveling = false;
 let player;
 let camPos = new Vector3(0, 8, -12);
@@ -113,6 +114,7 @@ function show(screen) {
   el.pause.classList.toggle('hidden', screen !== 'pause');
   const held = screen === 'upgrade' || screen === 'pause' || screen === 'gameover';
   document.body.classList.toggle('ss-hold', held);
+  santaShell?.update();
 }
 
 function initEngine() {
@@ -221,6 +223,7 @@ function startRun() {
     streakTimer = 0;
     window.__ssBestStreak = 0;
     window.__ssElapsed = 0;
+    santaShell?.update("start");
 
     const classDef = getClass(selectedId);
     player = resetPlayerStats(classDef);
@@ -370,6 +373,8 @@ function endRun() {
   `;
   vfx.toast(player.kills >= 50 ? '🎄 MERRY ENOUGH!' : 'Naughty dawn…');
   show('gameover');
+  santaShell?.finished({ score: player.kills, unit: "KOs",
+    detail: `${player.classDef.name} · ${formatTime(survived)} survived` });
 }
 
 function updateHud(elapsed, speed) {
@@ -622,7 +627,33 @@ document.getElementById('resume-btn')?.addEventListener('click', () => {
 
 document.getElementById('mute-btn')?.addEventListener('click', (e) => {
   const m = audio.toggleMute();
+  santaShell?.setting("muted", m);
   e.currentTarget.textContent = m ? 'Unmute Carols' : 'Mute Carols';
+});
+
+santaShell = window.GGGShellAdapter?.connect("santa-survivors", {
+  hint: "Keep moving while your attacks fend off enemies.",
+  state: () => !running || leveling ? "start" : paused ? "paused" : "playing",
+  pause() {
+    if (!running || leveling || paused) return;
+    paused = true;
+    show("pause");
+    santaShell?.update("pause");
+  },
+  resume() {
+    if (!paused || leveling) return;
+    paused = false;
+    show("play");
+    santaShell?.update("resume");
+  },
+  restart: startRun,
+  getScore: () => player?.kills || 0,
+  isMuted: audio.isMuted,
+  mute(value) {
+    if (audio.isMuted() !== value) audio.toggleMute();
+    const button = document.getElementById("mute-btn");
+    if (button) button.textContent = value ? "Unmute Carols" : "Mute Carols";
+  }
 });
 
 window.addEventListener('keydown', (e) => {

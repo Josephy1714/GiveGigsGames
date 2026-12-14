@@ -13,7 +13,9 @@ function getAudioContext() {
 }
 
 
+let whackShell;
 function playSound(type, pitchStep) {
+    if (window.gameMuted) return;
     const ctx = getAudioContext();
     if (!ctx) return;
     // Combo raises the pitch: each streak step adds ~6% for a rising reward feel.
@@ -216,7 +218,7 @@ window.addEventListener('keydown', (e) => {
         else resumeRound();
     }
 });
-window.addEventListener('blur', pauseRound);
+window.addEventListener('blur', () => { if (!whackShell) pauseRound(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRound(); });
 
 // Run Init sequence
@@ -903,8 +905,11 @@ function resetCombo() {
 
 
 // Game Core Loops
+const whackDaily = window.GGGDaily?.forGame('aiwhackamole', 'AI Whack-a-Mole');
+const whackRandom = whackDaily?.random || Math.random;
 function startGame() {
     if (isPlaying || countdownActive) return;
+    whackDaily?.start();
     clearInterval(gameTimerInterval);
     clearTimeout(spawnInterval);
     clearTimeout(countdownTimeout);
@@ -979,7 +984,9 @@ function runCountdown(done) {
 
 
 function beginRound() {
+    whackBoard?.start();
     isPlaying = true;
+    whackShell?.update("start");
     window.dispatchEvent(new Event('alignment-round-state'));
     playSound('start');
 
@@ -1008,6 +1015,7 @@ function pauseRound() {
     clearTimeout(spawnInterval);
     resetCombo();
     pauseScreen.classList.remove('hidden');
+    whackShell?.update("pause");
     document.getElementById('TEMPLATE-4weird-resume-btn').focus({ preventScroll: true });
 }
 
@@ -1016,11 +1024,13 @@ function resumeRound() {
     pauseScreen.classList.add('hidden');
     clock.getDelta();
     isPlaying = true;
+    whackShell?.update("resume");
     spawnLoop();
 }
 
 
 function endGame(reason) {
+    const previousBest = highscore;
     isPlaying = false;
     countdownActive = false;
     roundGeneration++;
@@ -1038,14 +1048,23 @@ function endGame(reason) {
     }
 
     // Save highscore
-    if (score > highscore) {
+    if (!whackDaily && score > highscore) {
         highscore = score;
         try { localStorage.setItem('ai_whack_a_mole_highscore', String(highscore)); } catch (_) { /* Keep the in-memory record. */ }
         highscoreDisplay.textContent = highscore;
     }
 
     finalScoreVal.textContent = score;
+    window.GGGProgress?.reportWeekly('aiwhackamole', 'points', score,
+        gameOverScreen.querySelector('.TEMPLATE-4weird-overlay-content'),
+        !whackDaily || !window.GGGDaily.read(whackDaily.entry.date));
+    const eligibleScore = !whackDaily || !window.GGGDaily.read(whackDaily.entry.date);
+    whackDaily?.finish(score, score.toLocaleString() + ' points');
     gameOverScreen.classList.remove('hidden');
+    whackShell?.finished({ score, legacyBest: previousBest, daily: Boolean(whackDaily),
+        title: reason === 'time' ? "Server defended" : "System overloaded" });
+    whackShell?.update();
+    whackBoard?.finish(score, gameOverScreen.querySelector('.TEMPLATE-4weird-overlay-content'), eligibleScore);
     hud.classList.add('hidden');
 
     // Clean up DOM bubbles
@@ -1323,14 +1342,14 @@ function spawnMole() {
     const available = holes.filter(h => h.state === 'inactive');
     if (available.length === 0) return;
 
-    const hole = available[Math.floor(Math.random() * available.length)];
+    const hole = available[Math.floor(whackRandom() * available.length)];
     
     // Choose randomly good (50%) or bad (50%)
-    hole.type = Math.random() < 0.5 ? 'good' : 'bad';
+    hole.type = whackRandom() < 0.5 ? 'good' : 'bad';
     
     // Fetch quotes list
     const source = hole.type === 'good' ? goodQuotes : badQuotes;
-    hole.quote = source[Math.floor(Math.random() * source.length)];
+    hole.quote = source[Math.floor(whackRandom() * source.length)];
     
     const cueColor = hole.type === 'bad' ? 0xfb7185 : 0x5eead4;
     hole.rim.material.color.setHex(cueColor);
@@ -1497,3 +1516,13 @@ function bindAlignmentMessage(card, hole) {
         activate(event);
     });
 }
+
+whackShell = window.GGGShellAdapter?.connect('aiwhackamole', {
+    hint: 'Tap rogue outputs and let the helpful ones pass.',
+    state: () => isPlaying ? 'playing' : !pauseScreen.classList.contains('hidden') ? 'paused' : 'start',
+    pause: pauseRound, resume: resumeRound, restart: () => startGame(),
+    getScore: () => score, isMuted: () => Boolean(window.gameMuted),
+    mute(value) { window.gameMuted = value; window.dispatchEvent(new Event('ggg-audio-change')); }
+});
+
+const whackBoard = window.GGGLeaderboard?.forGame("aiwhackamole");

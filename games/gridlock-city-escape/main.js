@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
+const gridBoard = window.GGGLeaderboard?.forGame("gridlock-city-escape");
 const $=s=>document.querySelector(s), root=$('#world'), toast=$('#toast');
 const N=6,CELL=1.9,HALF=N*CELL/2,ROAD_EXTRA=4.8;
 let scene,camera,renderer,clock,raycaster,mouse,environmentTarget=null,vehicles=[],occupancy=[],level=1,moves=0,escaped=0,audioCtx=null,sfxOn=true,musicOn=false,ambienceNode=null,ambienceTimer=null,activeAnimations=0,exitQueue=[],roadTrafficBusy=false,gamePaused=false,hapticsOn=true,ambienceVolume=.55,quality='high',settingsReturnToPause=false,restartFromPause=false;
@@ -233,7 +234,12 @@ function cellList(orient,len,lane,start){return Array.from({length:len},(_,i)=>o
 function pathList(car){const {orient,len,lane,start,dir}=car;if(orient==='h')return dir<0?Array.from({length:start},(_,i)=>[lane,i]):Array.from({length:N-start-len},(_,i)=>[lane,start+len+i]);return dir<0?Array.from({length:start},(_,i)=>[i,lane]):Array.from({length:N-start-len},(_,i)=>[start+len+i,lane])}
 function candidateCars(){const out=[];for(const orient of ['h','v'])for(const len of [2,3])for(let lane=0;lane<N;lane++)for(let start=0;start<=N-len;start++)for(const dir of [-1,1])out.push({orient,len,lane,start,dir,cells:cellList(orient,len,lane,start)});return out}
 const ALL_CANDIDATES=candidateCars();
+const gridDaily = window.GGGDaily?.forGame('gridlock-city-escape', 'GRIDLOCK City Escape');
+const dailyStage = gridDaily ? 6 + gridDaily.entry.seed % 10 : null;
+let blockedDailyMoves = 0;
+let gridShell;
 function generatePuzzle(n){
+ const random = gridDaily ? window.GGGDaily.random(gridDaily.entry.seed + n) : Math.random;
  const target=Math.min(14,8+Math.floor((n-1)/2));
  for(let attempt=0;attempt<100;attempt++){
   const occ=Array.from({length:N},()=>Array(N).fill(-1)),cars=[];
@@ -245,11 +251,11 @@ function generatePuzzle(n){
     let score=0;
     for(const old of cars){const oldPath=pathList(old);if(oldPath.some(([r,col])=>c.cells.some(([cr,cc])=>cr===r&&cc===col)))score++}
     const longBonus=(c.len===3?Math.min(2,n/9):0);
-    choices.push({...c,score:score+longBonus+Math.random()*.25});
+    choices.push({...c,score:score+longBonus+random()*.25});
    }
    if(!choices.length)break;
    choices.sort((a,b)=>b.score-a.score);
-   const pick=choices[Math.floor(Math.random()*Math.min(3,choices.length))];
+   const pick=choices[Math.floor(random()*Math.min(3,choices.length))];
    const id=cars.length;pick.id=id;
    pick.cells.forEach(([r,col])=>occ[r][col]=id);cars.push(pick);
   }
@@ -402,11 +408,15 @@ function animateExit(v){
  };requestAnimationFrame(animate)
 }
 function winLevel(){
- const c=audio();[523.25,659.25,783.99].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,c.currentTime+i*.14);g.gain.linearRampToValueAtTime(.045,c.currentTime+i*.14+.03);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+i*.14+.42);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.14);o.stop(c.currentTime+i*.14+.45)});
+ if(sfxOn){const c=audio();[523.25,659.25,783.99].forEach((f,i)=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,c.currentTime+i*.14);g.gain.linearRampToValueAtTime(.045,c.currentTime+i*.14+.03);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+i*.14+.42);o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*.14);o.stop(c.currentTime+i*.14+.45)});}
  $('#winTitle').textContent='DISTRICT CLEARED';$('#winText').textContent='You freed '+vehicles.length+' vehicles in '+moves+' moves.';$('#win').classList.remove('hide');
+ gridShell?.update();
+ if(gridDaily){gridDaily.finish(Math.max(0,100-blockedDailyMoves*10),vehicles.length+' vehicles freed · '+blockedDailyMoves+' blocked attempts');return;}
+ window.GGGProgress?.reportWeekly('gridlock-city-escape', 'stage', level, $('#win .panel'));
+ gridBoard?.finish(level, $('#win .panel'));
  localStorage.gridlockProgress=Math.max(+localStorage.gridlockProgress||1,level+1);let cleared=[];try{cleared=JSON.parse(localStorage.gridlockClearedStages||'[]')}catch{}if(!cleared.includes(level))cleared.push(level);localStorage.gridlockClearedStages=JSON.stringify(cleared);localStorage.gridlockCompleted=cleared.length;localStorage.gridlockBestStage=Math.max(+localStorage.gridlockBestStage||1,Math.min(30,level+1));localStorage.gridlockTotalMoves=(+localStorage.gridlockTotalMoves||0)+moves;updateMenuStats();
 }
-function load(n){gamePaused=false;$('#pauseModal').classList.add('hide');$('#restartConfirm').classList.add('hide');$('#win').classList.add('hide');level=n;moves=0;escaped=0;activeAnimations=0;exitQueue=[];roadTrafficBusy=false;$('#home').classList.add('hide');const themeIndex=Math.floor((n-1)/5)%themes.length;buildEnvironment(themeIndex);spawnLevel(n);stopMusic();startAmbience(themeIndex);refreshSoundUI();}
+function load(n){if(!gridDaily)gridBoard?.start();if(gridDaily){gridDaily.start();n=dailyStage;blockedDailyMoves=0;}gamePaused=false;$('#pauseModal').classList.add('hide');$('#restartConfirm').classList.add('hide');$('#win').classList.add('hide');level=n;moves=0;escaped=0;activeAnimations=0;exitQueue=[];roadTrafficBusy=false;$('#home').classList.add('hide');const themeIndex=Math.floor((n-1)/5)%themes.length;buildEnvironment(themeIndex);spawnLevel(n);stopMusic();startAmbience(themeIndex);refreshSoundUI();gridShell?.update('start');}
 function resize(){
  const aspect=innerWidth/innerHeight,base=N*CELL+1.45,viewW=base*Math.max(1,aspect),viewH=viewW/aspect;
  camera.left=-viewW/2;camera.right=viewW/2;camera.top=viewH/2;camera.bottom=-viewH/2;camera.updateProjectionMatrix();
@@ -418,7 +428,7 @@ function pick(e){
  for(const hit of hits){let o=hit.object;while(o&&o.userData.vehicle===undefined)o=o.parent;if(o&&o.userData.vehicle!==undefined){id=o.userData.vehicle;break}}
  if(gamePaused||id===null)return;const v=vehicles.find(x=>x.id===id);if(!v||v.exiting||v.moving)return;
  const blocker=firstBlocker(v);
- if(blocker){vibrate(18);if(v.jammed){hornSound();blockedSound();say('STILL BLOCKED — remove vehicle '+(blocker.id+1)+' first');return}bumpIntoBlocker(v,blocker);return}
+ if(blocker){if(gridDaily)blockedDailyMoves++;vibrate(18);if(v.jammed){hornSound();blockedSound();say('STILL BLOCKED — remove vehicle '+(blocker.id+1)+' first');return}bumpIntoBlocker(v,blocker);return}
  queueExit(v);
 }
 function makeLevelPicker(){
@@ -427,8 +437,8 @@ function makeLevelPicker(){
  $('#levels').classList.remove('hide');
 }
 function loop(){requestAnimationFrame(loop);renderer.render(scene,camera)}
-function openPause(){if(gamePaused)return;gamePaused=true;$('#pauseModal').classList.remove('hide');vibrate(18)}
-function closePause(){if(!gamePaused)return;gamePaused=false;$('#pauseModal').classList.add('hide');vibrate(10)}
+function openPause(){if(gamePaused)return;gamePaused=true;$('#pauseModal').classList.remove('hide');vibrate(18);gridShell?.update('pause')}
+function closePause(){if(!gamePaused)return;gamePaused=false;$('#pauseModal').classList.add('hide');vibrate(10);gridShell?.update('resume')}
 function showRestartConfirm(){restartFromPause=gamePaused;gamePaused=true;$('#pauseModal').classList.add('hide');$('#restartConfirm').classList.remove('hide')}
 function showAchievements(){const list=achievementList();$('#achievementList').innerHTML=list.map(a=>'<div class="achievement '+(a.ok?'unlocked':'locked')+'"><b>'+(a.ok?'✓ ':'◇ ')+a.name+'</b><small>'+a.desc+'</small></div>').join('');$('#achievementsModal').classList.remove('hide')}
 $('#continue').onclick=()=>load(Math.min(30,+localStorage.gridlockProgress||1));
@@ -439,9 +449,10 @@ $('#ambienceVolume').oninput=e=>{ambienceVolume=+e.target.value;if(ambienceNode)
 $('#resetProgress').onclick=()=>$('#resetConfirm').classList.remove('hide');$('#cancelReset').onclick=()=>$('#resetConfirm').classList.add('hide');$('#confirmReset').onclick=()=>{['gridlockProgress','gridlockCompleted','gridlockBestStage','gridlockTotalMoves','gridlockClearedStages'].forEach(k=>localStorage.removeItem(k));$('#resetConfirm').classList.add('hide');updateMenuStats();say('Progress reset')};
 $('#achievementsBtn').onclick=showAchievements;$('#closeAchievements').onclick=()=>$('#achievementsModal').classList.add('hide');$('#confirmRestart').onclick=()=>{const n=level;$('#restartConfirm').classList.add('hide');load(n)};$('#cancelRestart').onclick=()=>{$('#restartConfirm').classList.add('hide');gamePaused=restartFromPause;if(restartFromPause)$('#pauseModal').classList.remove('hide');restartFromPause=false};
 $('#next').onclick=()=>load(level===30?1:level+1);
+if(gridDaily){$('#next').textContent='PRACTICE AGAIN';$('#levelsBtn').hidden=true;}
 $('#levelsBtn').onclick=makeLevelPicker;
 $('#closeLevels').onclick=()=>$('#levels').classList.add('hide');
-$('#sound').onclick=()=>{sfxOn=!sfxOn;saveSettings();if(sfxOn){audio();startAmbience(Math.floor((level-1)/5)%themes.length)}else stopAmbience();refreshSoundUI()};
+$('#sound').onclick=()=>{sfxOn=!sfxOn;gridShell?.setting('muted',!sfxOn);saveSettings();if(sfxOn){audio();startAmbience(Math.floor((level-1)/5)%themes.length)}else stopAmbience();refreshSoundUI()};
 
 $('#homeBtn').onclick=()=>{gamePaused=true;$('#home').classList.remove('hide');stopAmbience()};$('#restart').onclick=showRestartConfirm;
 $('#how').onclick=()=>$('#howModal').classList.remove('hide');
@@ -457,3 +468,13 @@ renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performa
 clock=new THREE.Clock();raycaster=new THREE.Raycaster();mouse=new THREE.Vector2();resize();
 buildEnvironment(0);spawnLevel(1);renderer.domElement.addEventListener('pointerdown',pick,{passive:true});$('#home').classList.remove('hide');setQuality(quality);refreshSoundUI();updateMenuStats();loop();
 setTimeout(()=>$('#splash')?.classList.add('splash-out'),2000);setTimeout(()=>$('#splash')?.remove(),2500);
+gridShell = window.GGGShellAdapter?.connect('gridlock-city-escape', {
+ hint: 'Tap cars with a clear path to the road.',
+ state: () => !$('#home').classList.contains('hide') || !$('#win').classList.contains('hide') ? 'start' : gamePaused ? 'paused' : 'playing',
+ pause: openPause, resume: closePause, restart: () => load(level),
+ getScore: () => moves, isMuted: () => !sfxOn,
+ mute(muted) { sfxOn = !muted; if (muted) stopAmbience(); refreshSoundUI(); }
+});
+if (window.parent !== window && location.protocol !== 'file:') {
+ window.parent.postMessage({ type: 'givegigsgames:game-ready' }, location.origin);
+}

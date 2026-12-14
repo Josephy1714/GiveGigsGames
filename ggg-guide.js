@@ -6,7 +6,9 @@
     document.getElementById("guide-description").textContent = "Choose a game from the library to find its walkthrough.";
     return;
   }
-  document.title = `${game.title} walkthrough · GiveGigsGames`;
+  if (!document.querySelector('meta[name="ggg-game"]')) {
+    document.title = `${game.title} walkthrough · GiveGigsGames`;
+  }
   title.textContent = `${game.title} walkthrough`;
   document.getElementById("guide-description").textContent = game.description;
   const tags = document.getElementById("guide-tags");
@@ -28,6 +30,7 @@
 
   const authored = game.guideEntrypoint;
   if (authored) {
+    if (document.querySelector("#authored-guide iframe")) return;
     const frame = document.createElement("iframe");
     frame.className = "guide-frame";
     frame.title = `${game.title} detailed walkthrough`;

@@ -10,6 +10,8 @@
   const retry = byId("catalog-retry");
   const search = byId("catalog-search");
   const sort = byId("catalog-sort");
+  const shelf = byId("catalog-shelf");
+  const labNote = byId("catalog-lab-note");
   const activeFilters = byId("active-filters");
   const filtersToggle = byId("filters-toggle");
   const filtersPanel = byId("filters-panel");
@@ -61,6 +63,8 @@
     tagMatch: "any",
     view: "grid",
   };
+  const requestedShelf = new URLSearchParams(location.search).get("shelf");
+  if (requestedShelf === "lab" || requestedShelf === "all") shelf.value = requestedShelf;
 
   let games = [];
   let loaded = false;
@@ -74,11 +78,14 @@
   } catch {}
 
   const COLLECTIONS = [
-    { value: "", label: "All games" },
+    { value: "", label: "Any collection" },
     { value: "favorites", label: "Favorites" },
     { value: "recent", label: "Recently played" },
     { value: "offline", label: "Downloadable" },
+    { value: "business-brain", label: "Business Brain" },
   ];
+  const collections = window.GIVEGIGSGAMES_CATALOG?.collections || [];
+  const businessBrain = new Set(collections.find(({ id }) => id === "business-brain")?.slugs);
   const INPUTS = [
     { value: "", label: "Any" },
     { value: "touch", label: "Touch" },
@@ -191,6 +198,16 @@
     const favorite = state.favorites.has(game.slug);
     const multiplayer = (game.modes || []).includes("multiplayer");
     const size = formatPackageSize(game.packageBytes);
+    let best = 0;
+    try {
+      const legacy = {
+        neonbreaker: "neonBreakerHighScore", neonsnake: "neonSnakeHighScore",
+        neoninvaders: "neonInvadersHighScore", neonracer: "neonRacerHighScore",
+        neonvoidrunner: "neonVoidRunnerHighScore", aiwhackamole: "ai_whack_a_mole_highscore"
+      }[game.slug];
+      best = Math.max(Number(localStorage.getItem(`arcade:${game.slug}:best`)) || 0,
+        legacy ? Number(localStorage.getItem(legacy)) || 0 : 0);
+    } catch {}
     const cover = game.capsule
       ? `<img src="${escapeHTML(new URL(game.capsule, gamesRoot).href)}" alt="" loading="lazy" decoding="async" width="512" height="288">`
       : "";
@@ -230,6 +247,8 @@
             <span>${escapeHTML(game.genre || "Uncategorized")}</span>
             <span>${multiplayer ? "Multiplayer" : "Solo"}</span>
             ${size ? `<span>${size}</span>` : ""}
+            ${game.shelf === "lab" ? `<span>Lab${game.status ? ` · ${escapeHTML(game.status)}` : ""}</span>` : ""}
+            ${Number.isSafeInteger(best) && best > 0 ? `<span>Best: ${best.toLocaleString()}${["neonracer", "neonvoidrunner"].includes(game.slug) ? " m" : ""}</span>` : ""}
           </p>
         </div>
       </article>`;
@@ -347,11 +366,12 @@
   }
 
   function setupHero() {
-    featured = games.filter((game) => game.featured)
+    const mainShelf = games.filter((game) => game.shelf === "canonical");
+    featured = mainShelf.filter((game) => game.featured)
       .sort((a, b) => Number(b.featuredPriority || 0) - Number(a.featuredPriority || 0))
       .slice(0, 6);
-    if (!featured.length) featured = games.filter((game) => game.recommended).slice(0, 5);
-    if (!featured.length) featured = games.slice(0, 3);
+    if (!featured.length) featured = mainShelf.filter((game) => game.recommended).slice(0, 5);
+    if (!featured.length) featured = mainShelf.slice(0, 3);
     hero.hidden = !featured.length;
     heroDots.innerHTML = featured.map((game, index) =>
       `<button class="hero-dot" type="button" aria-label="Show ${escapeHTML(game.title)}" aria-current="${index === 0}"></button>`).join("");
@@ -471,7 +491,8 @@
   function setupTicker() {
     const track = byId("ticker-track");
     if (!track) return;
-    const picks = games.filter((game, index) => index % 4 === 0).slice(0, 14);
+    const picks = games.filter((game) => game.shelf === "canonical")
+      .filter((_, index) => index % 3 === 0);
     if (!picks.length) return;
     const label = (game) =>
       `${escapeHTML(game.title)}<span class="ticker-genre">${escapeHTML(game.genre || "")}</span>`;
@@ -494,10 +515,13 @@
   function filteredGames() {
     const query = state.query.trim().toLowerCase();
     const list = games.filter((game) => {
+      const personal = ["favorites", "recent", "business-brain"].includes(state.collection);
+      if (!personal && shelf.value !== "all" && game.shelf !== shelf.value) return false;
       const tags = normalizedTags(game);
       if (state.collection === "favorites" && !state.favorites.has(game.slug)) return false;
       if (state.collection === "recent" && !state.recent.includes(game.slug)) return false;
       if (state.collection === "offline" && game.runtimeType !== "static") return false;
+      if (state.collection === "business-brain" && !businessBrain.has(game.slug)) return false;
       if (state.input && !(game.inputs || []).includes(state.input)) return false;
       if (state.mode && !(game.modes || []).includes(state.mode)) return false;
       if (!state.tags.size) return true;
@@ -556,7 +580,12 @@
     const searching = isSearching();
     document.body.classList.toggle("is-searching", searching);
     const title = byId("all-games-title");
-    if (title) title.textContent = searching ? "Search results" : "All games";
+    if (title) {
+      title.textContent = searching ? "Search results"
+        : shelf.value === "lab" ? "The Lab"
+        : shelf.value === "all" ? "Library and Lab" : "Game library";
+    }
+    labNote.hidden = shelf.value !== "lab";
     if (searching) {
       stopHero();
       if (!wasSearching) {
@@ -571,6 +600,7 @@
   function renderGrid() {
     if (!loaded) return;
     const list = filteredGames();
+    byId("catalog-surprise").disabled = !list.length;
     const searching = isSearching();
     syncSearchMode();
     count.textContent = `${list.length} ${list.length === 1 ? "game" : "games"}${activeFilterCount() || searching ? ` of ${games.length}` : ""}`;
@@ -582,8 +612,9 @@
       grid.innerHTML = `
         <div class="state-box">
           <h3>No games match</h3>
-          <p>Try a different search, or clear the filters to see the whole library.</p>
+          <p>Try a different search, clear the filters, or choose Library and Lab to include more games.</p>
           <button class="btn btn-secondary" type="button" data-clear-all>Clear filters</button>
+          <a class="btn btn-ghost" href="https://github.com/mattyjacks/GiveGigsGames/issues/new">Suggest a game</a>
         </div>`;
     } else {
       grid.innerHTML = list.map(cardHTML).join("");
@@ -596,7 +627,7 @@
     const recent = state.recent.map((slug) => bySlug.get(slug)).filter(Boolean).slice(0, 8);
     const favorites = games.filter((game) => state.favorites.has(game.slug)).slice(0, 8);
     const eligibleInProgress = games.filter(
-      (game) => game.status === "preview" || game.status === "experimental"
+      (game) => game.shelf === "canonical" && game.status === "preview"
     );
     const originalEight = eligibleInProgress
       .filter((game) => game.slug !== "semester-survival-3d-playable")
@@ -621,6 +652,110 @@
     fill("recent", recent);
     fill("favorites", favorites);
     fill("new", inProgress, rowNewNote);
+  }
+
+  function renderDailyGame() {
+    const service = window.GGGDaily;
+    const date = service.today();
+    const entry = service.challenge(date);
+    const game = games.find((candidate) => candidate.slug === entry.slug);
+    if (!game) return;
+    const result = service.read(date);
+    const { current, best, freezes } = service.streak(date);
+    const hour = Number(new Intl.DateTimeFormat('en', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' }).format());
+    const prompt = result ? 'Today’s challenge is complete.' : current && hour >= 18
+      ? 'Play before midnight Eastern to keep your streak going.' : 'New challenge at midnight Eastern.';
+    const status = [prompt, current ? current + '-day streak.' : '', best ? 'Best: ' + best + '.' : '',
+      freezes ? freezes + ' streak ' + (freezes === 1 ? 'freeze.' : 'freezes.') : ''];
+    byId('daily-game-status').textContent = status.filter(Boolean).join(' ');
+    const action = byId('daily-game-play');
+    action.href = service.href(entry);
+    action.dataset.launch = game.slug;
+    action.textContent = (result ? 'Practice ' : 'Play ') + game.title;
+    byId('daily-game').hidden = false;
+    const archive = byId('daily-archive');
+    if (archive.dataset.date === date) return;
+    archive.dataset.date = date;
+    archive.replaceChildren();
+    for (let offset = 1; offset <= 7; offset++) {
+      const past = service.challenge(service.dateAt(service.dayNumber(date) - offset));
+      const previous = games.find((candidate) => candidate.slug === past.slug);
+      if (!previous) continue;
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = service.href(past);
+      link.textContent = past.date + ' · ' + previous.title;
+      item.append(link);
+      archive.append(item);
+    }
+  }
+
+  function renderPassport() {
+    if (!games.length) return null;
+    const passport = window.GGGProgress.passport(games, state.recent, collections);
+    const { explored, shelfSize, genres, completed, streak, plays, badges, newlyEarned, stamps } = passport;
+    const percent = shelfSize ? Math.round(explored * 100 / shelfSize) : 0;
+    const summary = `${percent}% of the main library explored · ${genres.length} genre stamps`;
+    byId("passport-summary").textContent = summary;
+    byId("passport-detail").textContent =
+      `${explored} of ${shelfSize} main-library games played · ${plays} launches · ${completed} Daily completions · Best streak ${streak.best} days`;
+    for (const [id, values, empty] of [
+      ["passport-genres", genres, "Play a game to collect its genre stamp."],
+      ["passport-collections", stamps.map(({ title }) => title), "Play every game in a collection to earn its stamp."],
+      ["passport-badges", badges.map(([, title]) => title), "Badges appear here as you earn them."]
+    ]) {
+      const items = (values.length ? values : [empty]).map((label) => {
+        const item = document.createElement("li");
+        item.textContent = label;
+        return item;
+      });
+      byId(id).replaceChildren(...items);
+    }
+    if (newlyEarned.length) {
+      byId("passport-toast").textContent = "New badges · " + newlyEarned.map(([, title]) => title).join(", ");
+    }
+    byId("passport-section").hidden = false;
+    return passport;
+  }
+
+  function renderRetention() {
+    renderDailyGame();
+    const challenge = window.GGGProgress.weekly();
+    const game = games.find(({ slug }) => slug === challenge.slug);
+    if (game) {
+      const target = challenge.unit === "stage" ? `Clear stage ${challenge.target} in`
+        : `Score ${challenge.target.toLocaleString()} points in`;
+      byId("weekly-status").textContent =
+        `${target} ${game.title} by Sunday night Eastern. ${challenge.done ? "Challenge complete!" : window.GGGProgress.formatWeekly(challenge) + "."}`;
+      const link = byId("weekly-play");
+      link.href = playHref(game);
+      link.dataset.launch = game.slug;
+      link.textContent = `Play ${game.title}`;
+      byId("weekly-challenge").hidden = false;
+    }
+    renderPassport();
+    const showcase = byId("library-collections");
+    if (collections.length && showcase.dataset.week !== challenge.start) {
+      const offset = Math.floor(window.GGGDaily.dayNumber(challenge.start) / 7);
+      const selected = Array.from({ length: Math.min(3, collections.length) }, (_, index) =>
+        collections[(offset + index) % collections.length]);
+      showcase.replaceChildren(...selected.map(({ id, title }) => {
+        const link = document.createElement("a");
+        link.className = "btn btn-secondary";
+        link.href = "/collections/" + id;
+        link.textContent = title;
+        return link;
+      }));
+      byId("all-collections").replaceChildren(...collections.map(({ id, title }) => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = "/collections/" + id;
+        link.textContent = title;
+        item.append(link);
+        return item;
+      }));
+      showcase.dataset.week = challenge.start;
+    }
   }
 
   function syncControls() {
@@ -652,8 +787,7 @@
     const chips = [];
     const push = (key, label) => chips.push(
       `<span class="chip">${escapeHTML(label)}<button type="button" data-remove="${key}" aria-label="Remove filter: ${escapeHTML(label)}">${icon("x", "icon icon-sm")}</button></span>`);
-    const collectionLabels = { favorites: "Favorites", recent: "Recently played", offline: "Downloadable" };
-    if (state.collection) push("collection", collectionLabels[state.collection] || state.collection);
+    if (state.collection) push("collection", COLLECTIONS.find(({ value }) => value === state.collection)?.label || state.collection);
     if (state.input) push("input", `Input: ${state.input}`);
     if (state.mode) push("mode", `Mode: ${state.mode}`);
     for (const tag of state.tags) push(`tag:${tag}`, tag);
@@ -788,6 +922,7 @@
       localStorage.setItem(STORAGE.recent, JSON.stringify(state.recent));
       sessionStorage.setItem(STORAGE.catalog, JSON.stringify({
         version: 2,
+        shelf: shelf.value,
         search: state.query,
         sort: state.sort,
         tagMatch: state.tagMatch,
@@ -836,7 +971,13 @@
       return;
     }
     const launch = event.target.closest("[data-launch]");
-    if (launch) rememberLaunch(launch.dataset.launch);
+    if (launch) {
+      const slug = launch.dataset.launch;
+      const rail = launch.closest("#daily-game") ? "daily"
+        : launch.closest("#row-recent") ? "continue" : launch.closest("#featured") ? "featured" : "library";
+      window.GGGArcadeEvent?.("game_card_click", slug, { rail });
+      rememberLaunch(slug);
+    }
   });
 
   grid.addEventListener("error", (event) => {
@@ -927,12 +1068,16 @@
     downloadFile(payload, `givegigsgames-${safeFilename(game?.slug || "browser")}-${safeFilename(key)}-${timestamp.replace(/[:.]/g, "-")}-${uniqueId}.txt`);
   }
 
+  function exportableKey(key) {
+    return !key.startsWith("arcade:") || key === "arcade:settings" || /^arcade:[a-z0-9-]+:best$/i.test(key);
+  }
+
   function downloadAllSaves() {
     try {
       const saves = [];
       for (let index = 0; index < localStorage.length; index += 1) {
         const key = localStorage.key(index);
-        if (key === null || key.startsWith("arcade:")) continue;
+        if (key === null || !exportableKey(key)) continue;
         const value = localStorage.getItem(key);
         if (value !== null) saves.push({ type: "localStorage", key, value });
       }
@@ -952,7 +1097,7 @@
       const entries = Array.from({ length: localStorage.length }, (_, index) => {
         const key = localStorage.key(index);
         return key === null ? null : { key, value: localStorage.getItem(key) };
-      }).filter((entry) => entry && entry.value !== null && !entry.key.startsWith("arcade:"))
+      }).filter((entry) => entry && entry.value !== null && exportableKey(entry.key))
         .sort((a, b) => compare(gameForStorageKey(a.key)?.title || "", gameForStorageKey(b.key)?.title || "") || compare(a.key, b.key));
 
       saveManagerStatus.textContent = entries.length
@@ -993,7 +1138,7 @@
           : payload?.version === 1 && payload.format === SAVE_FILE_FORMAT ? [payload.storage] : null;
         if (!Array.isArray(saves) || !saves.length || saves.some((save) =>
           save?.type !== "localStorage" || typeof save.key !== "string" ||
-          !save.key.trim() || save.key.startsWith("arcade:") || typeof save.value !== "string")) {
+          !save.key.trim() || !exportableKey(save.key) || typeof save.value !== "string")) {
           throw new Error("This is not a supported GiveGigsGames save file.");
         }
         for (const { key, value } of saves) parsed.push({ file, key, value });
@@ -1046,6 +1191,7 @@
       }
     }
     renderSaveFiles();
+    renderRetention();
     const summary = `${restored} save file${restored === 1 ? "" : "s"} restored. Reload the game to apply its save.`;
     saveManagerStatus.textContent = errors.length ? `${summary} ${errors.join(" ")}` : summary;
   }
@@ -1063,8 +1209,9 @@
 
   function handleHash(scroll = true) {
     const hash = location.hash.replace("#", "");
-    if (hash === "favorites" || hash === "recent") {
+    if (hash === "favorites" || hash === "recent" || hash === "business-brain") {
       state.collection = hash;
+      if (hash === "business-brain") shelf.value = "canonical";
       syncControls();
       renderGrid();
       if (scroll) byId("all-games").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
@@ -1092,11 +1239,12 @@
     try {
       const saved = JSON.parse(sessionStorage.getItem(STORAGE.catalog) || "null");
       if (!saved || saved.version !== 2) return null;
+      if (!requestedShelf && ["canonical", "lab", "all"].includes(saved.shelf)) shelf.value = saved.shelf;
       state.query = typeof saved.search === "string" ? saved.search : "";
       const sortValues = [...sort.options].map((option) => option.value);
       if (sortValues.includes(saved.sort)) state.sort = saved.sort;
       state.tagMatch = saved.tagMatch === "all" ? "all" : "any";
-      state.collection = ["favorites", "recent", "offline"].includes(saved.collection) ? saved.collection : "";
+      state.collection = COLLECTIONS.some(({ value }) => value === saved.collection) ? saved.collection : "";
       state.input = ["touch", "keyboard", "gamepad"].includes(saved.input) ? saved.input : "";
       state.mode = ["solo", "multiplayer"].includes(saved.mode) ? saved.mode : "";
       state.tags = new Set((saved.tags || []).filter((tag) => typeof tag === "string"));
@@ -1124,10 +1272,11 @@
       }
       if (!catalog) catalog = window.GIVEGIGSGAMES_CATALOG;
       if (!catalog || !Array.isArray(catalog.games)) throw new Error("Catalog data is missing.");
-      games = catalog.games.filter((game) => !game.hiddenFromCatalog);
+      games = catalog.games.filter((game) => !game.hiddenFromCatalog && game.shelf !== "hidden");
       loaded = true;
       setupHero();
       setupTicker();
+      renderRetention();
       buildFilterControls();
       const restored = restoreSession();
       renderAll();
@@ -1148,6 +1297,53 @@
   }
 
   retry.addEventListener("click", loadCatalog);
+  byId("passport-open").addEventListener("click", () => {
+    renderPassport();
+    byId("passport-dialog").showModal();
+  });
+  byId("passport-share").addEventListener("click", async () => {
+    const passport = renderPassport();
+    if (!passport) return;
+    const { explored, shelfSize, genres, completed, streak, badges } = passport;
+    const card = {
+      title: "Player passport",
+      result: `${explored}/${shelfSize} games · ${genres.length} genre stamps`,
+      detail: `${completed} Dailies · Best streak ${streak.best} days · ${badges.length} badges`,
+      url: "https://games.givegigs.com/ggg/",
+      filename: "givegigs-passport.png",
+      accent: "#7ef0a8"
+    };
+    try {
+      byId("passport-share-status").textContent = await window.GGGResultShare.share(card);
+      renderPassport();
+    } catch {
+      byId("passport-share-status").textContent = "Could not create the passport image.";
+    }
+  });
+  window.addEventListener("pageshow", renderRetention);
+  window.setInterval(() => {
+    if (!document.hidden) renderRetention();
+  }, 60_000);
+  window.addEventListener("storage", (event) => {
+    if (event.key === null || event.key.startsWith("gg:")) renderRetention();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) renderRetention();
+  });
+  shelf.addEventListener("change", () => {
+    const url = new URL(location.href);
+    if (shelf.value === "canonical") url.searchParams.delete("shelf");
+    else url.searchParams.set("shelf", shelf.value);
+    history.replaceState(history.state, "", url);
+    renderGrid();
+  });
+  byId("catalog-surprise").addEventListener("click", () => {
+    const choices = filteredGames();
+    if (!choices.length) return;
+    const game = choices[Math.floor(Math.random() * choices.length)];
+    rememberLaunch(game.slug);
+    location.assign(playHref(game));
+  });
 
   setupFilters();
   setupPreviews();

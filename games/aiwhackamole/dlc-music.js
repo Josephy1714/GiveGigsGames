@@ -259,6 +259,7 @@ function applyAudibility() {
     } catch (e) { try { master.gain.value = target; } catch (e2) {} }
   } catch (e) {}
 }
+window.addEventListener("ggg-audio-change", applyAudibility);
 /* Hidden duck: dip the music bus briefly under every SFX so hits stay clear. */
 function duck() {
   safe(function () {
@@ -806,7 +807,6 @@ function init() {
   safe(hookVisibility);
   safe(hookPauseResume);
   safe(buildMusicControls);
-  safe(ensureBanner);
   safe(armGestureStart);
   safe(snapshot);
   safe(function () {

@@ -4,9 +4,14 @@ __pycache__/
 node_modules/
 .env.local
 .npm-cache-mcp/
+/_discovery/
+/sitemap.xml
+/llms.txt
 
 /tests/gravegain3dD/artifacts
 /generated_images
 /generated_images
 generated_images/gg3de-night.png
 /generated_images
+/.tmp-playthrough
+/artifacts

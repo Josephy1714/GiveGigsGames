@@ -11,6 +11,7 @@
   <script src="../_shared/gravegain-props.js" defer></script>
   <script src="../_shared/gravegain-weapons.js" defer></script>
   <script src="scene.js" defer></script>
+  <script src="../_shared/result-share.js" defer></script>
   <script src="game.js" defer></script>
   <script src="dlc-farm.js" defer></script>
   <script src="dlc-music.js" defer></script>
@@ -24,6 +25,10 @@
     </header>
     <div class="race-picker"><label for="race">Choose your people</label> <select id="race"><option value="">Choose a race</option><option value="dwarf">Dwarves</option><option value="orc">Orcs</option><option value="elf">Elves</option></select><p id="race-description"></p></div>
     <div id="game-content" hidden>
+    <aside id="tutorial" class="card" aria-label="First raid guide" hidden>
+      <p id="tutorial-instruction" role="status"></p>
+      <button id="skip-tutorial" type="button">Skip guide</button>
+    </aside>
     <nav aria-label="Game view">
       <button type="button" data-view="farm" aria-controls="farm">Farmstead</button>
       <button type="button" data-view="raids" aria-controls="raids">Rival farms</button>
@@ -45,13 +50,17 @@
           </div>
           <div id="lanes"></div>
           <div class="raid-actions">
+            <p id="raid-energy"></p>
             <button id="launch" class="primary" type="button" aria-describedby="raid-hint">Launch raid</button>
             <span id="raid-hint"></span>
           </div>
           <p id="raid-status" class="status" role="status"></p>
+          <button id="share-raid" type="button" hidden>Share raid result</button>
+          <p id="share-status" role="status"></p>
           <details class="raid-rules">
             <summary>Raid rules</summary>
-            <p>Match or beat the defense in two lanes to win. Scouts have 2 power against patrols and Breakers have 2 against barricades. Otherwise, each has 1 power. Units in failed lanes are lost. You can raid once per day.</p>
+            <p>Match or beat the defense in two lanes to win. Scouts have 2 power against patrols and Breakers have 2 against barricades. Otherwise, each has 1 power. Units in failed lanes are lost. Your first three raids are free. Harvest crops or sleep to replenish raid energy.</p>
+            <a href="./guide.html">Fight of Farms field guide</a>
             <p id="campaign"></p>
           </details>
         </div>

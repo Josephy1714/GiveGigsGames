@@ -540,6 +540,7 @@ function resumeGame() {
 }
 
 function resetGame() {
+    treasureBoard?.start();
     stage = 1;
     value = 0;
     quota = 2500;
@@ -591,6 +592,7 @@ function endGame() {
     finalScoreSpan.textContent = '$' + value;
     finalStageSpan.textContent = String(stage);
     gameOverScreen.classList.remove('hidden');
+    treasureBoard?.finish(Math.floor(value), gameOverScreen.querySelector('.TEMPLATE-4weird-overlay-content'));
     playSfx('boom');
 }
 
@@ -974,3 +976,5 @@ if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.sea
     if (gameActive) timeLeft = Math.max(timeLeft, 30);
   });
 }
+
+const treasureBoard = window.GGGLeaderboard?.forGame("treasure-hunters");

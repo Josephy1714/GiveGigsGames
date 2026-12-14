@@ -15,6 +15,10 @@ const landscape = process.env.ARCADE_SMOKE_ORIENTATION === "landscape";
 const origin = "http://arcade.test";
 const focus = process.env.ARCADE_SMOKE_GAMES?.split(",");
 const catalog = focus ? games.filter(game => focus.includes(game.slug)) : games;
+const shellGames = new Set([
+  "aiwhackamole", "gridlock-city-escape", "neonbreaker", "neoninvaders", "neonracer",
+  "neonsnake", "neonvoidrunner", "platform-wars", "santa-survivors", "the-revenue-dragon"
+]);
 assert.ok(engines[engine], "ARCADE_BROWSER must be chromium, firefox, or webkit");
 assert.ok(catalog.length, "No matching games");
 
@@ -337,6 +341,10 @@ try {
         await page.locator("#player-loading").waitFor({ state: "hidden", timeout: 12000 });
         const frame = page.frames().find(item => item.url().endsWith(`/games/${game.entrypoint}`));
         assert.ok(frame, "Game did not load in the launcher");
+        if (shellGames.has(game.slug)) {
+          await page.locator("#shell-pause").waitFor({ state: "visible" });
+          await page.locator("#shell-mute").waitFor({ state: "visible" });
+        }
         if (["gravegain3d", "gravegain3dB", "gravegain4d"].includes(game.slug)) {
           await activate(frame.locator("#btnPlay"), { timeout: 5000 });
           await frame.locator("#charSelectScreen").waitFor({ state: "visible", timeout: 5000 });
@@ -463,14 +471,9 @@ try {
           await frame.locator("#overlay").waitFor({ state: "hidden" });
         }
         if (game.slug === "gravegain3dD") {
-          const startBtn = frame.locator("#start-btn");
-          await startBtn.waitFor({ state: "visible", timeout: 20000 });
-          await frame.waitForFunction(() => {
-            const btn = document.querySelector("#start-btn");
-            return btn && !btn.disabled;
-          }, null, { timeout: 20000 });
-          await startBtn.evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
-          await activate(startBtn);
+          const quickStart = frame.locator("#creation-quick-start");
+          await quickStart.waitFor({ state: "visible", timeout: 20000 });
+          await activate(quickStart);
           await frame.locator("#hud:not(.hidden)").waitFor({ state: "visible", timeout: 15000 });
           if (!desktop) {
             await frame.locator("#touch-move").waitFor({ state: "visible", timeout: 5000 });
@@ -530,6 +533,13 @@ try {
         }
         if (["neonracer", "neonvoidrunner", "neoninvaders", "neonbreaker", "neonsnake"].includes(game.slug)) {
           await exerciseNeon(frame, page, game.slug);
+          if (game.slug === "neonbreaker") {
+            await activate(page.locator("#shell-pause"));
+            await page.getByRole("dialog", { name: "Paused", exact: true }).waitFor();
+            assert.equal(await frame.evaluate(() => gameState), "paused");
+            await activate(page.locator("#shell-resume"));
+            assert.equal(await frame.evaluate(() => gameState), "playing");
+          }
         }
         if (launchButtons[game.slug]) {
           if (game.slug === "orbitaldrift") {

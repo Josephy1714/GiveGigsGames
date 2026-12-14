@@ -44,6 +44,7 @@
         lightOn: false,
         raceLight: null,
         hudEl: null,
+        hudExpanded: false,
         fxEl: null,
         buyModalEl: null,
         buyOpen: false,
@@ -87,6 +88,7 @@
                     const game = window.GraveGainGame;
                     if (e.code === 'KeyC') this.toggleRaceLight(game);
                     else if (e.code === 'KeyQ') this.tagNearestEnemy(game);
+                    else if (e.code === 'Backquote') this.toggleHudPanel(game);
                     else if (e.code === 'KeyE' && (!game || !game.weaponLoot || !game.weaponLoot.nearbyDrop)) {
                         this.toggleBuyMenu();
                     }
@@ -95,16 +97,28 @@
             this.renderHud(window.GraveGainGame);
         },
 
+        toggleHudPanel(game) {
+            this.hudExpanded = !this.hudExpanded;
+            this.renderHud(game || window.GraveGainGame);
+        },
+
         ensureHud() {
             if (this.hudEl) return;
             const el = document.createElement('div');
             el.id = 'gg-devdoc-hud';
+            // Compact by default — the old always-on KillCredits panel stacked
+            // on the objective chip and looked like a stuck enemy tooltip.
             el.style.cssText = [
                 'position:fixed', 'right:16px', 'top:88px', 'background:rgba(14,12,18,0.88)',
-                'border:1px solid #4a3f31', 'padding:7px 11px', 'font-family:Georgia,serif',
-                'font-size:11px', 'color:#e5dfd3', 'z-index:15', 'min-width:190px',
-                'box-shadow:0 4px 14px rgba(0,0,0,0.65)'
+                'border:1px solid #4a3f31', 'padding:5px 9px', 'font-family:Georgia,serif',
+                'font-size:11px', 'color:#e5dfd3', 'z-index:15', 'min-width:0',
+                'box-shadow:0 4px 14px rgba(0,0,0,0.65)', 'cursor:pointer', 'user-select:none'
             ].join(';');
+            el.title = 'DevDoc status (click or ` to expand)';
+            el.addEventListener('click', (ev) => {
+                if (ev.target && ev.target.closest && ev.target.closest('button')) return;
+                this.toggleHudPanel(window.GraveGainGame);
+            });
             document.body.appendChild(el);
             this.hudEl = el;
         },
@@ -284,6 +298,15 @@
             const shd = p ? Math.round(p.shieldBubble || 0) : 0;
             const wnd = p && p.wounded ? '<span style="color:#ef4444;font-weight:bold;"> [WOUNDED]</span>' : '';
 
+            if (!this.hudExpanded) {
+                this.hudEl.style.minWidth = '0';
+                this.hudEl.style.padding = '5px 9px';
+                this.hudEl.innerHTML = `<div style="color:#fbbf24;font-weight:bold;font-size:10px;">📜 ${sub} · KC ${this.killCredits} <span style="opacity:.55">[\`]</span></div>`;
+                return;
+            }
+
+            this.hudEl.style.minWidth = '190px';
+            this.hudEl.style.padding = '7px 11px';
             this.hudEl.innerHTML = `
                 <div style="color:#fbbf24;font-weight:bold;margin-bottom:2px;">${sub}${wnd}</div>
                 <div>⏱️ ${mins}:${secs} <span style="color:#f59e0b;">(${scale}x)</span> · Lv.${this.prog.playerLevel}</div>
@@ -293,12 +316,13 @@
                     <button id="gg-btn-supply" style="flex:1;background:#1e293b;color:#38bdf8;border:1px solid #475569;padding:2px;cursor:pointer;">[E] Supply</button>
                     <button id="gg-btn-fx" style="flex:1;background:#1e293b;color:#e2e8f0;border:1px solid #475569;padding:2px;cursor:pointer;">FX: ${this.prog.screenFx ? 'ON' : 'OFF'}</button>
                 </div>
-                <div style="font-size:9px;color:#a89882;margin-top:2px;">[C] Light: ${this.lightOn ? 'ON' : 'OFF'} · [Q] Tag</div>
+                <div style="font-size:9px;color:#a89882;margin-top:2px;">[C] Light: ${this.lightOn ? 'ON' : 'OFF'} · [Q] Tag · [\`] Collapse</div>
             `;
             const supBtn = document.getElementById('gg-btn-supply');
-            if (supBtn) supBtn.onclick = () => this.toggleBuyMenu();
+            if (supBtn) supBtn.onclick = (ev) => { ev.stopPropagation(); this.toggleBuyMenu(); };
             const fxBtn = document.getElementById('gg-btn-fx');
-            if (fxBtn) fxBtn.onclick = () => {
+            if (fxBtn) fxBtn.onclick = (ev) => {
+                ev.stopPropagation();
                 this.prog.screenFx = !this.prog.screenFx;
                 this.saveProg();
                 this.renderHud(game);

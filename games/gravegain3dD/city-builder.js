@@ -1192,6 +1192,9 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const cx = 632, cz = 0;
     addBox(M.marbleDark, cx, 0.85, cz, 76, 1.7, 148, 0, true, { kind: 'plaza', vaultable: true });
     addSurfaceBox(cx, 0.85, cz, 76, 1.7, 148, 0, { kind: 'plaza' });
+    // West approach pad: closes the mall↔capitol biome seam where the rotunda portal sits.
+    addBox(M.marbleDark, 598, 0.42, cz, 28, 0.84, 42, 0, true, { kind: 'plaza', vaultable: true });
+    addSurfaceBox(598, 0.42, cz, 28, 0.84, 42, 0, { kind: 'plaza' });
     // Central Building + North (Senate) & South (House) Wings
     addBox(M.marble, cx, 10.5, cz, 42, 18, 60, 0, true, { kind: 'landmark', vaultable: false });
     addBox(M.marble, cx + 4, 9.0, cz - 50, 34, 15, 36, 0, true, { kind: 'landmark', vaultable: false });

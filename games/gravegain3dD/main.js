@@ -58,6 +58,10 @@ import {
   purchaseCyberware, cyberwareMods, maxArmorFor, CYBERWARE_UPGRADES, SAFEHOUSES
 } from './safehouse-cyber.js';
 import { CAMPAIGN } from './campaign/campaign.js';
+import {
+  GAME_MODES, STORY_IDS, nextStoryMissionId, travelTargetFor,
+  epicTravelBanner, epicBriefingLines, campaignRow, campaignActFor, storyIndex,
+} from './game-modes.js';
 import { applyRealisticHumanGraphics, tickHumanPresence } from './human-realism.js';
 import {
   FOOD_BY_ID, addFood, consumeFood, createEmptyInventory, deserializeInventory,
@@ -178,8 +182,9 @@ function segmentPointDistanceSq(pointX, pointY, pointZ, start, end) {
 const LANDMARK_INTERIOR_SITES = [
   {
     id: 'capitol-rotunda', name: 'Capitol Holo-Rotunda',
-    outdoor: { x: 586, z: 0, r: 6.5 },
-    indoor: { x: 598, z: 0, y: 2.35, floorY: 1.15, r: 20, yaw: -Math.PI / 2 }
+    // Sit on the west steps / plaza (cx=632, halfW≈38 → edge ~594), not the mall/capitol seam void.
+    outdoor: { x: 598, z: 0, r: 6.5 },
+    indoor: { x: 612, z: 0, y: 2.35, floorY: 1.15, r: 20, yaw: -Math.PI / 2 }
   },
   {
     id: 'smithsonian-holo', name: 'Smithsonian Holo-Hall',
@@ -1016,6 +1021,10 @@ const state = {
   outfitId: 'street',
   appearance: defaultAppearance('male'),
   creationOpen: true,
+  gameMode: 'openworld', // 'campaign' | 'openworld' | 'battleroyale'
+  campaignPhase: 'idle', // idle | mission | travel | briefing | complete
+  campaignTravel: null, // { missionId, x, z, radius, title, ... }
+  campaignBriefingOpen: false,
   playerStats: { kills: 0, hijacks: 0, faresCompleted: 0, cloaksUsed: 0, distanceDriven: 0, timeWanted: 0, diplomaticReleases: 0 },
   careerXP: {}, // gigId -> xp; drives CAREERS ranks + rank pay in city-data.js
   gigOffers: [],
@@ -1161,6 +1170,11 @@ function loadSave() {
         clothesColor: raw.clothesColor,
         accentColor: raw.accentColor,
       }, state.genderId);
+    }
+    if (raw.gameMode === 'campaign' || raw.gameMode === 'openworld') state.gameMode = raw.gameMode;
+    if (typeof raw.campaignPhase === 'string') state.campaignPhase = raw.campaignPhase;
+    if (typeof raw.campaignTravelId === 'string' && STORY_IDS.includes(raw.campaignTravelId)) {
+      state.campaignTravel = travelTargetFor(raw.campaignTravelId, MISSIONS);
     }
     // v2 -> v3 reconciliation: numeric ids resolve against live spawns (vehicleMgr
     // exists here: created before loadSave is called). Unknown ids stay valid via
@@ -1375,6 +1389,9 @@ function buildSavePayload() {
     phoneTab: state.phoneTab,
     outfitId: state.outfitId,
     appearance: normalizeAppearance({ ...state.appearance, genderId: state.genderId, outfitId: state.outfitId }, state.genderId),
+    gameMode: state.gameMode === 'campaign' ? 'campaign' : 'openworld',
+    campaignPhase: state.campaignPhase || 'idle',
+    campaignTravelId: state.campaignTravel?.missionId || null,
     playerStats: state.playerStats,
     careerXP: state.careerXP,
     gigOffers: state.gigOffers,
@@ -1548,15 +1565,18 @@ function dropCivilianFood(civ, atX, atY, atZ) {
   if (civ) civ.carriedFood = null;
   const food = FOOD_BY_ID[foodId];
   if (!food) return;
-  const x = atX + (Math.random() - 0.5) * 0.8;
-  const z = atZ + (Math.random() - 0.5) * 0.8;
+  const awayX = atX - state.playerPos.x;
+  const awayZ = atZ - state.playerPos.z;
+  const awayLen = Math.hypot(awayX, awayZ) || 1;
+  const x = atX + (awayX / awayLen) * (0.55 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.45;
+  const z = atZ + (awayZ / awayLen) * (0.55 + Math.random() * 0.5) + (Math.random() - 0.5) * 0.45;
   const y = city.getSurfaceHeight(x, z, atY ?? 0.12, 0.2) + 0.6;
   const mesh = BABYLON.MeshBuilder.CreatePlane(`food-drop-${foodId}`, { size: 0.9 }, scene);
   mesh.position.set(x, y, z);
   mesh.isPickable = false;
   mesh.billboardMode = 7;
   mesh.material = foodDropMaterial(food);
-  state.foodDrops.push({ foodId, x, y, z, ttl: 90, mesh });
+  state.foodDrops.push({ foodId, x, y, z, ttl: 90, mesh, pickupAt: state.time + 0.45 });
   showBanner(`${food.emoji} DROPPED · ${food.name}`, '#fbbf24', 1.6);
 }
 
@@ -1586,15 +1606,20 @@ function cashDropMaterial() {
 /** Street loot: 💵 billboard the player walks over to collect. */
 function dropCivilianCash(atX, atY, atZ, amount) {
   const pay = Math.max(1, Math.round(amount || economyPayout(ECONOMY.killPayout, 40)));
-  const x = atX + (Math.random() - 0.5) * 1.1;
-  const z = atZ + (Math.random() - 0.5) * 1.1;
+  // Bias away from the player so the billboard isn't under the camera/feet.
+  const awayX = atX - state.playerPos.x;
+  const awayZ = atZ - state.playerPos.z;
+  const awayLen = Math.hypot(awayX, awayZ) || 1;
+  const x = atX + (awayX / awayLen) * (0.7 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.5;
+  const z = atZ + (awayZ / awayLen) * (0.7 + Math.random() * 0.6) + (Math.random() - 0.5) * 0.5;
   const y = city.getSurfaceHeight(x, z, atY ?? 0.12, 0.2) + 0.55;
   const mesh = BABYLON.MeshBuilder.CreatePlane(`cash-drop-${state.cashDrops.length}`, { size: 0.85 }, scene);
   mesh.position.set(x, y, z);
   mesh.isPickable = false;
   mesh.billboardMode = 7;
   mesh.material = cashDropMaterial();
-  state.cashDrops.push({ amount: pay, x, y, z, ttl: 75, mesh });
+  // Brief pickup grace so point-blank kills still show the 💵 before magnetizing.
+  state.cashDrops.push({ amount: pay, x, y, z, ttl: 75, mesh, pickupAt: state.time + 0.45 });
 }
 
 function updateFoodDrops(dt) {
@@ -1606,7 +1631,8 @@ function updateFoodDrops(dt) {
     drop.ttl -= dt;
     drop.mesh.position.y = drop.y + Math.sin(state.time * 3 + i) * 0.08;
     if (drop.ttl > 0) {
-      const near = state.flatlineTimer <= 0 && Math.abs(drop.y - state.playerPos.y) < 1.7 &&
+      const ready = !(drop.pickupAt > state.time);
+      const near = ready && state.flatlineTimer <= 0 && Math.abs(drop.y - state.playerPos.y) < 1.7 &&
         (drop.x - state.playerPos.x) ** 2 + (drop.z - state.playerPos.z) ** 2 < radius ** 2;
       if (!near || !addFood(state.hypercube, drop.foodId, 1)) continue;
       pickedUp = FOOD_BY_ID[drop.foodId];
@@ -1631,7 +1657,8 @@ function updateCashDrops(dt) {
     drop.mesh.position.y = drop.y + Math.sin(state.time * 4 + i) * 0.1;
     drop.mesh.rotation.z = Math.sin(state.time * 2.2 + i) * 0.15;
     if (drop.ttl > 0) {
-      const near = state.flatlineTimer <= 0 && Math.abs(drop.y - state.playerPos.y) < 1.8 &&
+      const ready = !(drop.pickupAt > state.time);
+      const near = ready && state.flatlineTimer <= 0 && Math.abs(drop.y - state.playerPos.y) < 1.8 &&
         (drop.x - state.playerPos.x) ** 2 + (drop.z - state.playerPos.z) ** 2 < radius ** 2;
       if (!near) continue;
       collected += drop.amount;
@@ -2013,6 +2040,10 @@ function getTelemetrySnapshot() {
     stamina: Math.round(state.stamina),
     isSprinting: !!state.isSprinting,
     isVaulting: !!feel.traversal,
+    gameMode: state.gameMode || 'openworld',
+    campaignPhase: state.campaignPhase || 'idle',
+    campaignMissionId: state.campaignTravel?.missionId
+      || (state.activeMissionIdx >= 0 ? MISSIONS[state.activeMissionIdx]?.id : null),
     wanted: state.wanted,
     heat: state.heat,
     heatState: state.heatState,
@@ -2163,6 +2194,35 @@ window.GraveGainGame.faceToward = (x, z) => {
   }
 };
 window.GraveGainGame.startMission = (idx) => startMission(idx);
+window.GraveGainGame.setGameMode = (mode) => {
+  if (mode === 'campaign' || mode === 'openworld') {
+    setSelectedGameMode(mode);
+    saveProgress();
+  }
+  return state.gameMode;
+};
+window.GraveGainGame.campaignState = () => ({
+  mode: state.gameMode,
+  phase: state.campaignPhase,
+  travel: state.campaignTravel ? {
+    id: state.campaignTravel.missionId,
+    x: state.campaignTravel.x,
+    z: state.campaignTravel.z,
+    title: state.campaignTravel.title,
+  } : null,
+  briefingOpen: !!state.campaignBriefingOpen,
+  activeId: state.activeMissionIdx >= 0 ? MISSIONS[state.activeMissionIdx]?.id : null,
+  completedStory: STORY_IDS.filter((id) => state.completedMissions.includes(id)),
+});
+window.GraveGainGame.beginCampaignTravel = (id) => {
+  beginCampaignTravel(id || nextStoryMissionId(state.completedMissions) || 'm1');
+  return window.GraveGainGame.campaignState();
+};
+window.GraveGainGame.startCampaignMission = (id) => startCampaignMission(id || 'm1');
+window.GraveGainGame.openCampaignBriefing = () => {
+  if (state.campaignTravel) openCampaignBriefing(state.campaignTravel);
+  return !!state.campaignBriefingOpen;
+};
 window.GraveGainGame.touchJump = () => {
   touchState.jumpPressed = true;
   touchState.ascend = true;
@@ -2194,6 +2254,21 @@ window.GraveGainGame.forceWanted = (stars) => {
     return getTelemetrySnapshot();
   }
   addWanted(target);
+  state.lastKnownPos = { x: state.playerPos.x, z: state.playerPos.z, t: state.time };
+  // Harness/debug: seed one nearby unit so pursuits are testable without waiting the full response delay.
+  try {
+    charMgr.accelerateHeatResponse?.(2.5);
+    if (!(charMgr.cops || []).some((c) => c.active)) {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = 14 + Math.random() * 6;
+      charMgr.spawnCopAt?.(
+        state.playerPos.x + Math.cos(ang) * dist,
+        state.playerPos.z + Math.sin(ang) * dist,
+        40 + target * 6,
+        (c) => handleNpcVoice(c, 'cop')
+      );
+    }
+  } catch { /* optional */ }
   return getTelemetrySnapshot();
 };
 window.GraveGainGame.damagePlayer = (dmg) => {
@@ -2370,6 +2445,27 @@ window.GraveGainGame.vehicleDebug = () => {
     wanted: state.wanted,
   };
 };
+window.GraveGainGame.lootCensus = () => ({
+  cashDrops: state.cashDrops.length,
+  foodDrops: state.foodDrops.length,
+  cash: state.cash,
+  nearestCash: state.cashDrops.reduce((best, d) => {
+    const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
+    return best == null || dist < best.dist ? { dist, amount: d.amount, x: d.x, z: d.z } : best;
+  }, null),
+  nearestFood: state.foodDrops.reduce((best, d) => {
+    const dist = Math.hypot(d.x - state.playerPos.x, d.z - state.playerPos.z);
+    return best == null || dist < best.dist ? { dist, foodId: d.foodId, x: d.x, z: d.z } : best;
+  }, null),
+});
+window.GraveGainGame.vaultDebug = () => ({
+  active: !!feel.traversal,
+  style: feel.traversal?.style || charMgr.playerAvatar?.vaultStyle || null,
+  kind: feel.traversal?.kind || null,
+  elapsed: feel.traversal?.elapsed ?? 0,
+  duration: feel.traversal?.duration ?? charMgr.playerAvatar?.vaultDuration ?? 0,
+  vaultTimer: charMgr.playerAvatar?.vaultTimer ?? 0,
+});
 
 // Reuses the single state.noiseEvent object — no per-frame allocation.
 function emitNoiseEvent(x, z, radius, level, kind = null) {
@@ -2609,6 +2705,16 @@ function getActiveObjective() {
       label: state.taxiJob.pickup ? `TAXI PICKUP: ${state.taxiJob.spot.name}` : `TAXI DROP-OFF: ${state.taxiJob.spot.name}`
     };
   }
+  if (isCampaignMode() && (state.campaignPhase === 'travel' || state.campaignPhase === 'briefing') && state.campaignTravel) {
+    const t = state.campaignTravel;
+    return {
+      x: t.x,
+      z: t.z,
+      color: '#facc15',
+      label: `CAMPAIGN TRAVEL · ${t.title}`,
+      step: { type: 'reach', radius: t.radius, prompt: `Travel to ${t.title}`, requireVehicle: 'none' },
+    };
+  }
   if (state.activeMissionIdx >= 0 && state.activeMissionIdx < MISSIONS.length) {
     const m = MISSIONS[state.activeMissionIdx];
     if (m.steps[0].type === 'checkpoint' && state.raceElapsed === null) {
@@ -2623,10 +2729,156 @@ function getActiveObjective() {
   return null;
 }
 
+function isCampaignMode() {
+  return state.gameMode === 'campaign';
+}
+
+function storyMissionIndex(id) {
+  return MISSIONS.findIndex((m) => m.id === id);
+}
+
+function updateCampaignRibbon() {
+  const ribbon = document.getElementById('campaign-ribbon');
+  if (!ribbon) return;
+  if (!isCampaignMode() || !state.started) {
+    ribbon.classList.add('hidden');
+    return;
+  }
+  ribbon.classList.remove('hidden');
+  const actEl = document.getElementById('campaign-act');
+  const titleEl = document.getElementById('campaign-title');
+  const phaseEl = document.getElementById('campaign-phase');
+  let id = null;
+  if (state.campaignPhase === 'travel' || state.campaignPhase === 'briefing') {
+    id = state.campaignTravel?.missionId || null;
+  } else if (state.activeMissionIdx >= 0) {
+    id = MISSIONS[state.activeMissionIdx]?.id || null;
+  } else if (state.campaignPhase === 'complete') {
+    id = 'm10';
+  }
+  const act = id ? campaignActFor(id) : null;
+  const row = id ? campaignRow(id) : null;
+  if (actEl) actEl.textContent = state.campaignPhase === 'complete' ? 'FINALE' : `ACT ${act?.act || 1}`;
+  if (titleEl) {
+    titleEl.textContent = state.campaignPhase === 'complete'
+      ? 'Orbital Reckoning'
+      : (row?.title || state.campaignTravel?.title || 'Campaign');
+  }
+  if (phaseEl) {
+    phaseEl.textContent = ({
+      mission: 'MISSION',
+      travel: 'TRAVEL · OPEN WORLD',
+      briefing: 'BRIEFING',
+      complete: 'SAGA COMPLETE',
+      idle: 'READY',
+    })[state.campaignPhase] || 'CAMPAIGN';
+  }
+}
+
+function closeCampaignBriefing() {
+  state.campaignBriefingOpen = false;
+  document.getElementById('campaign-briefing')?.classList.add('hidden');
+}
+
+function openCampaignBriefing(target) {
+  if (!target) return;
+  state.campaignTravel = target;
+  state.campaignBriefingOpen = true;
+  state.campaignPhase = 'briefing';
+  const lines = epicBriefingLines(target);
+  const kicker = document.getElementById('campaign-brief-kicker');
+  const title = document.getElementById('campaign-brief-title');
+  const giver = document.getElementById('campaign-brief-giver');
+  const body = document.getElementById('campaign-brief-body');
+  const codex = document.getElementById('campaign-brief-codex');
+  if (kicker) kicker.textContent = `ACT ${target.act} · ${target.actTitle}`.toUpperCase();
+  if (title) title.textContent = lines.headline;
+  if (giver) giver.textContent = lines.giver ? `HANDLER · ${lines.giver}` : '';
+  if (body) body.textContent = lines.body;
+  if (codex) {
+    codex.textContent = lines.codex || '';
+    codex.classList.toggle('hidden', !lines.codex);
+  }
+  document.getElementById('campaign-briefing')?.classList.remove('hidden');
+  updateCampaignRibbon();
+}
+
+function beginCampaignTravel(nextId) {
+  const target = travelTargetFor(nextId, MISSIONS);
+  if (!target) {
+    state.campaignPhase = 'complete';
+    state.campaignTravel = null;
+    state.customWaypoint = null;
+    state.activeMissionIdx = -1;
+    showBanner('SAGA COMPLETE — ORBITAL RECKONING · YOU ARE LEGEND IN 2847', '#facc15', 6.0);
+    updateCampaignRibbon();
+    saveProgress();
+    return;
+  }
+  state.campaignPhase = 'travel';
+  state.campaignTravel = target;
+  state.activeMissionIdx = -1;
+  state.missionStep = 0;
+  state.customWaypoint = { x: target.x, z: target.z, name: target.title };
+  showBanner(epicTravelBanner(target), '#38bdf8', 5.0);
+  const lines = epicBriefingLines(target);
+  pushToast(`${lines.giver || 'FIXER'}: ${target.objective || 'Get to the marker when you are ready.'}`, '#e2e8f0');
+  updateCampaignRibbon();
+  saveProgress();
+}
+
+function startCampaignMission(missionId) {
+  const idx = storyMissionIndex(missionId);
+  if (idx < 0) return false;
+  closeCampaignBriefing();
+  state.campaignTravel = null;
+  state.campaignPhase = 'mission';
+  startMission(idx);
+  updateCampaignRibbon();
+  return true;
+}
+
+function onCampaignMissionComplete(completedId) {
+  if (!isCampaignMode()) return false;
+  const nextId = nextStoryMissionId(state.completedMissions);
+  if (!nextId) {
+    state.campaignPhase = 'complete';
+    state.campaignTravel = null;
+    state.customWaypoint = null;
+    state.activeMissionIdx = -1;
+    state.missionStep = 0;
+    showBanner('ORBITAL RECKONING COMPLETE — THE COMPACT STILL WRITES LAWS. YOU WRITE EXITS.', '#facc15', 7.0);
+    updateCampaignRibbon();
+    return true;
+  }
+  // Optional open-world travel leg to the next chapter marker.
+  beginCampaignTravel(nextId);
+  return true;
+}
+
+function tickCampaignTravel() {
+  if (!isCampaignMode() || state.campaignPhase !== 'travel' || !state.campaignTravel) return;
+  if (state.campaignBriefingOpen) return;
+  const t = state.campaignTravel;
+  const dist = Math.hypot(state.playerPos.x - t.x, state.playerPos.z - t.z);
+  if (dist < t.radius) {
+    openCampaignBriefing(t);
+  }
+}
+
 function startMission(idx) {
   if (idx < 0 || idx >= MISSIONS.length) return;
   if (state.dialogueOpen) closeNpcDialogue(); // map/phone replay starts clean
   const m = MISSIONS[idx];
+  // Campaign locks the player onto the story track (m1–m10); side gigs stay Open World.
+  if (isCampaignMode() && m.type === 'story' && !STORY_IDS.includes(m.id)) {
+    showBanner('CAMPAIGN MODE · STORY TRACK ONLY', '#f97316', 2.4);
+    return;
+  }
+  if (isCampaignMode() && m.type !== 'story') {
+    showBanner('SIDE GIGS ARE OPEN WORLD — FINISH THE SAGA OR SWITCH MODE', '#facc15', 3.0);
+    return;
+  }
   // Slice 5: taxi fare blocks gig pickup except the m7 race — prompt cancel-first.
   if (state.taxiJob && m.id !== 'm7') {
     showBanner('FINISH OR CANCEL THE FARE FIRST (T) BEFORE THE NEXT GIG', '#facc15', 3.0);
@@ -2634,12 +2886,13 @@ function startMission(idx) {
   }
   // Slice 5: gig states — offered/active/failed/cooldown. Cooldown gigs refuse pickup.
   const cd = state.activeGigTimers[m.id];
-  if (cd > 0) {
+  if (cd > 0 && !isCampaignMode()) {
     showBanner(`${m.title} COOLING DOWN · ${Math.ceil(cd)}S — CHECK THE FIXER BOARD`, '#94a3b8', 2.5);
     return;
   }
   state.taxiJob = null;
   state.customWaypoint = null;
+  if (isCampaignMode() && STORY_IDS.includes(m.id)) state.campaignPhase = 'mission';
   state.activeMissionIdx = idx;
   state.missionStep = 0;
   state.missionStepKills = 0;
@@ -2688,7 +2941,8 @@ function failMission(reason) {
   if (state.activeMissionIdx < 0 || state.activeMissionIdx >= MISSIONS.length) return;
   const m = MISSIONS[state.activeMissionIdx];
   const label = { destroyed: 'VEHICLE DESTROYED', killed: 'FLATLINED', timeout: 'METER EXPIRED', busted: 'BUSTED', abandoned: 'ABANDONED' }[reason] || 'FAILED';
-  state.activeGigTimers[m.id] = GIG_BOARD.cooldownSec;
+  const campaignStory = isCampaignMode() && STORY_IDS.includes(m.id);
+  if (!campaignStory) state.activeGigTimers[m.id] = GIG_BOARD.cooldownSec;
   state.activeMissionIdx = -1;
   state.missionStep = 0;
   state.missionStepKills = 0;
@@ -2699,7 +2953,12 @@ function failMission(reason) {
   state.raceGateLock = null;
   state.raceCountdownTick = -1;
   state.missionTimeLeft = null;
-  showBanner(`GIG FAILED: ${m.title} · ${label} — RE-OFFER IN ${GIG_BOARD.cooldownSec}S (FIXER BOARD)`, '#ef4444', 4.2);
+  if (campaignStory) {
+    showBanner(`CHAPTER FAILED: ${m.title} · ${label} — RETURN TO THE MARKER TO RETRY`, '#ef4444', 4.5);
+    beginCampaignTravel(m.id);
+  } else {
+    showBanner(`GIG FAILED: ${m.title} · ${label} — RE-OFFER IN ${GIG_BOARD.cooldownSec}S (FIXER BOARD)`, '#ef4444', 4.2);
+  }
   saveProgress();
   updateMapLists();
 }
@@ -3124,6 +3383,13 @@ function advanceTraversal(dt) {
     state.playerPos.y = snapY;
     state.playerVel.y = 0;
     state.playerGrounded = true;
+  }
+  // Re-collide without ignoring the vaulted prop so we never rest inside it
+  // (FP camera was clipping into barriers after hurdle landings).
+  city.resolveCircleCollision(state.playerPos, 0.65, 1.9);
+  {
+    const solidY = city.getSurfaceHeight(state.playerPos.x, state.playerPos.z, state.playerPos.y + 0.5, 0.55, 0.85) + PLAYER_FOOT_CLEARANCE;
+    if (state.playerPos.y < solidY) state.playerPos.y = solidY;
   }
   feel.traversal = null;
   feel.landDip = move.style === 'kong' ? 0.16 : 0.11;
@@ -7106,6 +7372,11 @@ function initCreationScreen() {
       overlay.classList.remove('hidden');
       document.getElementById('start-btn')?.focus();
     });
+    document.getElementById('creation-quick-start')?.addEventListener('click', () => {
+      screen.classList.add('hidden');
+      setSelectedGameMode('openworld');
+      launchSelectedMode({ forceStarter: true });
+    });
     // Creation is the entry point: title menu waits behind it.
     overlay.classList.add('hidden');
     screen.classList.remove('hidden');
@@ -7115,8 +7386,42 @@ function initCreationScreen() {
 }
 initCreationScreen();
 
+// ---- Mode select (Campaign / Open World / Battle Royale) ----
+function setSelectedGameMode(modeId) {
+  if (modeId === 'battleroyale') return; // navigates away via href
+  if (modeId !== 'campaign' && modeId !== 'openworld') modeId = 'openworld';
+  state.gameMode = modeId;
+  const meta = GAME_MODES[modeId];
+  for (const btn of document.querySelectorAll('.mode-choices [data-mode]')) {
+    const on = btn.getAttribute('data-mode') === modeId;
+    btn.classList.toggle('mode-selected', on);
+    if (btn.tagName === 'BUTTON') btn.setAttribute('aria-pressed', String(on));
+  }
+  const blurb = document.getElementById('mode-blurb');
+  if (blurb && meta) blurb.textContent = meta.blurb;
+  const start = document.getElementById('start-btn');
+  if (start) start.textContent = modeId === 'campaign' ? '▶ Launch Campaign' : '▶ Launch Open World';
+}
+
+for (const btn of document.querySelectorAll('.mode-choices [data-mode]')) {
+  if (btn.tagName !== 'BUTTON') continue;
+  btn.addEventListener('click', () => setSelectedGameMode(btn.getAttribute('data-mode')));
+}
+setSelectedGameMode(state.gameMode === 'campaign' ? 'campaign' : 'openworld');
+
+document.getElementById('campaign-brief-start')?.addEventListener('click', () => {
+  const id = state.campaignTravel?.missionId || nextStoryMissionId(state.completedMissions) || 'm1';
+  startCampaignMission(id);
+});
+document.getElementById('campaign-brief-travel')?.addEventListener('click', () => {
+  closeCampaignBriefing();
+  state.campaignPhase = 'travel';
+  showBanner('OPEN WORLD LEG — REACH THE MARKER WHEN READY · OR OPEN THE BRIEFING FROM THE RIBBON', '#94a3b8', 3.6);
+  updateCampaignRibbon();
+});
+
 // ---- HUD & Title Buttons ----
-document.getElementById('start-btn').addEventListener('click', () => {
+function launchSelectedMode({ forceStarter = false } = {}) {
   audio.ensureCtx();
   state.genderId = applyGenderToAvatar(charMgr, state.genderId);
   state.started = true;
@@ -7130,15 +7435,38 @@ document.getElementById('start-btn').addEventListener('click', () => {
     if (world) pushToast(world, '#67e8f9');
   }).catch(() => { /* funny banks optional */ });
   autoAdoptStarter();
-  if (state.spawnWithStarter) {
+  if (forceStarter || state.spawnWithStarter) {
     const s = placeStarterNearPlayer(6);
     if (s) showBanner(`${s.spec.name.toUpperCase()} READY BESIDE YOU · F TO DRIVE · G TO CHANGE STARTER`, '#38bdf8', 4.0);
     else showBanner('WELCOME TO NEO-WASHINGTON D.C. · PRESS F NEAR A CAR TO DRIVE', '#38bdf8', 4.5);
   } else {
     showBanner('WELCOME TO NEO-WASHINGTON D.C. · PRESS F NEAR A CAR TO DRIVE', '#38bdf8', 4.5);
   }
-  startTutorial(false); // Slice 13: first-run coach resumes at the saved step; no-op when done.
-});
+  if (isCampaignMode()) {
+    const nextId = nextStoryMissionId(state.completedMissions) || 'm1';
+    const idx = storyMissionIndex(nextId);
+    // Don't leave the default activeMissionIdx=0 tracking m1 until the player confirms the briefing.
+    state.activeMissionIdx = -1;
+    state.missionStep = 0;
+    if (state.campaignPhase === 'travel' && state.campaignTravel) {
+      showBanner(epicTravelBanner(state.campaignTravel), '#38bdf8', 4.5);
+      state.customWaypoint = {
+        x: state.campaignTravel.x,
+        z: state.campaignTravel.z,
+        name: state.campaignTravel.title,
+      };
+    } else if (idx >= 0) {
+      const target = travelTargetFor(nextId, MISSIONS);
+      openCampaignBriefing(target);
+      showBanner(`CAMPAIGN · ${CAMPAIGN.logline}`, '#facc15', 5.5);
+    }
+    updateCampaignRibbon();
+  } else {
+    startTutorial(false); // Slice 13: first-run coach resumes at the saved step; no-op when done.
+  }
+  saveProgress();
+}
+document.getElementById('start-btn').addEventListener('click', () => launchSelectedMode());
 document.getElementById('btn-map').addEventListener('click', () => toggleFullMap());
 document.getElementById('close-map-btn').addEventListener('click', () => toggleFullMap(false));
 document.getElementById('btn-radio').addEventListener('click', () => {
@@ -9125,14 +9453,18 @@ engine.runRenderLoop(() => {
           }
           if (gigInfo) grantCareerXP(m.id, 60 + 20 * m.steps.length);
           if (m.questGiver) advanceQuestCycle(m.questGiver);
-          const nextUnfinished = MISSIONS.findIndex((_, offset) => {
-            const next = MISSIONS[(state.activeMissionIdx + 1 + offset) % MISSIONS.length];
-            return !state.completedMissions.includes(next.id);
-          });
-          state.activeMissionIdx = nextUnfinished < 0 ? -1 : (state.activeMissionIdx + 1 + nextUnfinished) % MISSIONS.length;
-          state.missionStep = 0;
-          state.missionTimeLeft = state.activeMissionIdx >= 0 && Number.isFinite(MISSIONS[state.activeMissionIdx].timeLimit)
-            ? MISSIONS[state.activeMissionIdx].timeLimit : null;
+          if (isCampaignMode() && STORY_IDS.includes(m.id) && onCampaignMissionComplete(m.id)) {
+            // Campaign owns the next beat (travel / finale). Do not auto-chain gigs.
+          } else {
+            const nextUnfinished = MISSIONS.findIndex((_, offset) => {
+              const next = MISSIONS[(state.activeMissionIdx + 1 + offset) % MISSIONS.length];
+              return !state.completedMissions.includes(next.id);
+            });
+            state.activeMissionIdx = nextUnfinished < 0 ? -1 : (state.activeMissionIdx + 1 + nextUnfinished) % MISSIONS.length;
+            state.missionStep = 0;
+            state.missionTimeLeft = state.activeMissionIdx >= 0 && Number.isFinite(MISSIONS[state.activeMissionIdx].timeLimit)
+              ? MISSIONS[state.activeMissionIdx].timeLimit : null;
+          }
         } else {
           audio.playCash();
           const nextStep = m.steps[state.missionStep];
@@ -9154,6 +9486,8 @@ engine.runRenderLoop(() => {
 
   if (!state.taxiJob) charMgr.updateTaxiPassenger(dt, state.time, null);
   updateTaxiBay(state.taxiJob);
+  tickCampaignTravel();
+  if (isCampaignMode() && (state.time * 2 | 0) !== ((state.time - dt) * 2 | 0)) updateCampaignRibbon();
 
   // ---- Smooth Open-World Third-Person / First-Person Camera + Dynamic FOV, Shake & Banking ----
   feel.trauma = Math.max(0, feel.trauma - dt * 1.45);
@@ -9708,6 +10042,8 @@ window.addEventListener('resize', () => {
 (function initHudUxUpgrades() {
   const startBtnEl = document.getElementById('start-btn');
   if (startBtnEl) startBtnEl.disabled = false;
+  const quickStart = document.getElementById('creation-quick-start');
+  if (quickStart) quickStart.disabled = false;
   const wheelEl = ui.weaponWheel;
   const wheelSlotsEl = document.getElementById('weapon-wheel-slots');
   const wheelNameEl = document.getElementById('wheel-selected-name');

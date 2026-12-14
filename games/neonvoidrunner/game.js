@@ -562,8 +562,10 @@ function activeWeapon() {
 let audioCtx = null;
 let noiseBuffer = null;
 let muted = false;
-function setMuted(m) {
+let gameShell;
+function setMuted(m, fromShell = false) {
     muted = !!m;
+    if (!fromShell) gameShell?.setting("muted", muted);
     document.querySelectorAll('.nvr-chrome-btn.nvr-mute').forEach((btn) => {
         btn.textContent = muted ? '🔇' : '🔊';
         btn.setAttribute('aria-pressed', muted ? 'true' : 'false');
@@ -4094,9 +4096,9 @@ function moveLane(dir) {
     const minX = laneWidth * 0.5 - player.width * 0.5;
     const maxX = (laneCount - 0.5) * laneWidth - player.width * 0.5;
     if (dir < 0) {
-        player.x = Math.max(minX, player.x - laneWidth * 0.92);
+        player.x = Math.max(minX, player.x - laneWidth);
     } else {
-        player.x = Math.min(maxX, player.x + laneWidth * 0.92);
+        player.x = Math.min(maxX, player.x + laneWidth);
     }
     player.animStrafeLean = dir * 0.22;
     player.vxBoost += dir * 1.8;
@@ -7322,6 +7324,7 @@ function startGame(keepCurrentBiome = false) {
 
     resetPlayerState(keepCurrentBiome === true && gameState === 'start');
     gameState = 'playing';
+    gameShell?.update('start');
 
     const dailyName = (BIOME_INFO[nvrDailyBiome] || BIOME_INFO.roof).name;
     addTrickCallout('SECTOR CHALLENGE', dailyName, '#00f5ff'); // NVR+42 daily sector tip
@@ -7343,6 +7346,7 @@ function startGame(keepCurrentBiome = false) {
 function pauseGame() {
     if (gameState !== 'playing') return;
     gameState = 'paused';
+    gameShell?.update('pause');
     document.documentElement.style.setProperty('--nvr-pause-blur', '14px'); // NVRBIG+066
     if (pauseScreenEl) pauseScreenEl.classList.remove('hidden');
     if (animationId) cancelAnimationFrame(animationId);
@@ -7353,6 +7357,7 @@ function resumeGame() {
     if (gameState !== 'paused') return;
     neonClock.reset();
     gameState = 'playing';
+    gameShell?.update('resume');
     document.documentElement.style.setProperty('--nvr-pause-blur', '0px'); // NVRBIG+066
     if (pauseScreenEl) pauseScreenEl.classList.add('hidden');
     animationId = requestAnimationFrame(gameLoop);
@@ -7376,6 +7381,7 @@ function rankForRun(meters, peakFlow, tricks) {
 function gameOver() {
     gameState = 'gameOver';
     const finalMeters = Math.floor(distance);
+    const previousBest = highScore;
     const isNewBest = finalMeters > highScore;
     if (isNewBest) {
         highScore = finalMeters;
@@ -7428,6 +7434,8 @@ function gameOver() {
 
     if (animationId) cancelAnimationFrame(animationId);
     drawHud();
+    gameShell?.finished({ score: finalMeters, unit: 'm', legacyBest: previousBest, detail: 'Rank ' + rank + ' · ' + player.tricks + ' tricks' });
+    gameShell?.update();
     // NVR+50 AAA runEnd hook
     try { window.NeonVoidAAA && window.NeonVoidAAA.emit('runEnd', { meters: finalMeters, rank, newBest: isNewBest }); } catch (_) {}
 }
@@ -7607,9 +7615,15 @@ window.gameDebug = {
             if (resume) resume.focus({ preventScroll: true });
         }
     }
-    window.addEventListener('blur', suspend);
+    window.addEventListener('blur', () => { if (!gameShell) suspend(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) suspend();
     });
     window.addEventListener('pagehide', suspend);
 })();
+
+gameShell = window.GGGShellAdapter?.connect('neonvoidrunner', {
+  hint: 'Change lanes and jump over obstacles.',
+  state: () => gameState, pause: pauseGame, resume: resumeGame,
+  restart: restartGame, getScore: () => Math.floor(distance), isMuted: () => muted, mute: (value) => setMuted(value, true)
+});

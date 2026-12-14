@@ -1,0 +1,20 @@
+#player-shell-controls { display: contents; }
+.shell-buttons { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.shell-preferences { display: grid; gap: .9rem; margin: 1.15rem 0; }
+.shell-preferences label { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.shell-preferences input[type="range"] { width: min(48%, 14rem); }
+.shell-score { font-size: 1.65rem; font-weight: 700; }
+#shell-target, #shell-hint { margin: 0; color: var(--accent); font-size: .75rem; }
+.player-identity:has(#shell-target:not([hidden]), #shell-hint:not([hidden])) { flex-wrap: wrap; }
+@media (max-width: 540px) {
+  body.game-immersive .player-actions { flex-wrap: wrap; }
+  body:not(.game-immersive) .player-bar:has(.shell-active) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  body:not(.game-immersive) .player-bar:has(.shell-active) .player-actions {
+    grid-column: 1 / -1;
+    justify-content: start;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+}

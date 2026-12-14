@@ -35,6 +35,7 @@ let dragonHP = 100;
 let dragonMaxHP = 100;
 let hearts = 3;
 let gameActive = false;
+let dragonShell;
 let isMuted = false;
 let battleTime = 0;
 let fireHeld = false;
@@ -1271,6 +1272,7 @@ function startGame() {
     gameOverScreen.classList.add('hidden');
     clock.getDelta();
     gameActive = true;
+    dragonShell?.update("start");
 }
 window.startGame = startGame;
 
@@ -1283,6 +1285,7 @@ function pauseGame() {
     if (!gameActive) return;
     gameActive = false;
     pauseScreen.classList.remove('hidden');
+    dragonShell?.update("pause");
 }
 window.pauseGame = pauseGame;
 
@@ -1291,6 +1294,7 @@ function resumeGame() {
     clock.getDelta();
     pauseScreen.classList.add('hidden');
     gameActive = true;
+    dragonShell?.update("resume");
 }
 window.resumeGame = resumeGame;
 
@@ -1343,6 +1347,7 @@ function endBattle(won) {
     gameActive = false;
     syncFireHeld(false);
     hideBreathVisuals();
+    const previousBest = bestScore;
     saveBest();
     const kind = bossKind();
     if (won) {
@@ -1359,9 +1364,40 @@ function endBattle(won) {
     finalScoreSpan.textContent = String(score);
     finalTierSpan.textContent = String(tier);
     if (finalBestTierSpan) finalBestTierSpan.textContent = String(bestTier);
+    dragonShareStatus.textContent = '';
+    dragonCard = {
+        title: 'The Revenue Dragon',
+        result: score.toLocaleString() + ' points',
+        detail: 'Boss tier ' + tier + (won ? ' cleared' : ' reached'),
+        url: 'https://games.givegigs.com/ggg/info/the-revenue-dragon',
+        filename: 'revenue-dragon-score.png',
+        accent: '#ffc66e'
+    };
+    dragonImage = null;
+    const preparing = dragonCard;
+    window.GGGResultShare.createCard(preparing).then((image) => {
+        if (dragonCard === preparing) dragonImage = image;
+    }).catch(() => {});
     gameOverScreen.classList.remove('hidden');
+    dragonShell?.finished({ score, won, keepNative: won, legacyBest: previousBest,
+        detail: 'Boss tier ' + tier });
+    dragonShell?.update();
 }
 window.endBattle = endBattle;
+
+let dragonCard = null;
+let dragonImage = null;
+const dragonShareStatus = document.getElementById('dragon-share-status');
+document.getElementById('dragon-share-score').addEventListener('click', async () => {
+    if (!dragonCard) return;
+    const card = dragonCard;
+    try {
+        const status = await window.GGGResultShare.share(card, dragonImage);
+        if (dragonCard === card) dragonShareStatus.textContent = status;
+    } catch {
+        if (dragonCard === card) dragonShareStatus.textContent = card.detail + ' · ' + card.url;
+    }
+});
 
 function syncKeyMoveDir() {
     if (leftHeld && !rightHeld) moveDir = -1;
@@ -1941,6 +1977,7 @@ function installSessionControls() {
 
     const muteBtn = document.createElement('button');
     muteBtn.type = 'button';
+    muteBtn.id = 'dragon-sound-toggle';
     muteBtn.className = 'hud-action-btn';
     muteBtn.textContent = '🔊';
     muteBtn.title = 'Toggle sound';
@@ -1948,6 +1985,7 @@ function installSessionControls() {
     muteBtn.addEventListener('click', function (e) {
         e.stopPropagation();
         isMuted = !isMuted;
+        dragonShell?.setting("muted", isMuted);
         muteBtn.textContent = isMuted ? '🔇' : '🔊';
     });
 
@@ -2017,7 +2055,7 @@ function installSessionControls() {
         moveDir = 0; window.moveDir = 0; syncFireHeld(false);
         if (gameActive) { pauseGame(); resumeBtn.focus({ preventScroll: true }); }
     }
-    window.addEventListener('blur', suspend);
+    window.addEventListener('blur', () => { if (!dragonShell) suspend(); });
     window.addEventListener('pagehide', suspend);
     document.addEventListener('visibilitychange', function () { if (document.hidden) suspend(); });
 })();
@@ -2032,3 +2070,15 @@ if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.sea
     if (gameActive) hearts = 3;
   });
 }
+
+dragonShell = window.GGGShellAdapter?.connect('the-revenue-dragon', {
+    hint: 'Move sideways and fire at the dragon.',
+    state: () => gameActive ? 'playing' : !pauseScreen.classList.contains('hidden') ? 'paused' : 'start',
+    pause: pauseGame, resume: resumeGame, restart: () => resetRun(1, 0),
+    getScore: () => score, isMuted: () => isMuted,
+    mute(value) {
+        isMuted = value;
+        const button = document.getElementById('dragon-sound-toggle');
+        if (button) button.textContent = value ? '🔇' : '🔊';
+    }
+});

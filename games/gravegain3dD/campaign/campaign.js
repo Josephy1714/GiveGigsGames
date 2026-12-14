@@ -54,14 +54,23 @@ function buildMissionRows(scripts) {
 }
 
 export const CAMPAIGN = {
-  version: '0.15.2',
-  saga: 'future crime',
+  version: '0.16.0',
+  saga: 'Orbital Reckoning',
   logline:
-    'From stolen diplomatic immunity to Pad 420 reckoning — ten gigs across Neo-DC where orbitals, senators, and fixers rent your wanted level.',
+    'Eight centuries after LuckyStarShip420, you weaponize a 2026 paperwork loophole into diplomatic immunity — then burn a path from K Street to Pad 420 while orbitals, senators, and Metro-Sec rent your wanted level.',
   acts: [
-    { act: 1, title: 'District Contracts', missions: ['m1', 'm2', 'm3'] },
-    { act: 2, title: 'Heat & Orbit', missions: ['m4', 'm5', 'm6', 'm7'] },
-    { act: 3, title: 'Undercity & Reckoning', missions: ['m8', 'm9', 'm10'] },
+    {
+      act: 1, title: 'District Contracts', missions: ['m1', 'm2', 'm3'],
+      interstitial: 'The Citadel pays cash. The Mall still pretends it is a park. Your first three contracts teach Neo-DC that Article 847 has teeth.',
+    },
+    {
+      act: 2, title: 'Heat & Orbit', missions: ['m4', 'm5', 'm6', 'm7'],
+      interstitial: 'South Bank goes dark. Cryo-fuel manifests walk. Neon rain covers a snitch run and a Ghost Convoy that was never legal.',
+    },
+    {
+      act: 3, title: 'Undercity & Reckoning', missions: ['m8', 'm9', 'm10'],
+      interstitial: 'Warlords, Precinct 9, and a traitor on the shuttle pad. Finish it before the Compact writes you out of history.',
+    },
   ],
   missions: buildMissionRows(SCRIPTS),
 };

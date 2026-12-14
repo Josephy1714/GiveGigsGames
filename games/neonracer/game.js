@@ -279,8 +279,10 @@ let muted = false;
 let musicTimer = null;
 let musicOutput = null;
 
-function setSynthMuted(m) {
+let gameShell;
+function setSynthMuted(m, fromShell = false) {
     muted = !!m;
+    if (!fromShell) gameShell?.setting("muted", muted);
     if (muted) stopSynthMusic();
     else if (canDrive()) startSynthMusic();
     syncAudioButtons();
@@ -2185,6 +2187,7 @@ function startGame() {
     clearWorldEntities();
 
     gameState = 'playing';
+    gameShell?.update('start');
     distance = 0;
     coins = 0;
     speed = 3.2;
@@ -2238,6 +2241,7 @@ function startGame() {
 function pauseGame() {
     if (gameState !== 'playing') return;
     gameState = 'paused';
+    gameShell?.update('pause');
     releaseControls();
     syncDrivingControls();
     stopSynthMusic();
@@ -2248,6 +2252,7 @@ function resumeGame() {
     if (gameState !== 'paused' || hostPaused) return;
     neonClock.reset();
     gameState = 'playing';
+    gameShell?.update('resume');
     pauseScreenEl.classList.add('hidden');
     syncDrivingControls();
     startSynthMusic();
@@ -2506,6 +2511,7 @@ function finishCrash() {
     shakeIntensity = 0;
 
     const finalDist = Math.floor(distance);
+    const previousBest = highScore;
     const isNewRecord = finalDist > highScore;
     if (isNewRecord) {
         highScore = finalDist;
@@ -2529,6 +2535,8 @@ function finishCrash() {
 
     refreshOverlayStats();
     gameOverScreenEl.classList.remove('hidden');
+    gameShell?.finished({ score: finalDist, unit: 'm', legacyBest: previousBest, detail: coins + ' coins · ' + topMph + ' MPH' });
+    gameShell?.update();
 }
 
 function restartGame() {
@@ -3513,7 +3521,7 @@ window.gameDebug = {
             if (resume) resume.focus({ preventScroll: true });
         }
     }
-    window.addEventListener('blur', suspend);
+    window.addEventListener('blur', () => { if (gameShell) releaseControls(); else suspend(); });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) suspend();
         else if (gameState !== 'paused') ensureLoopRunning();
@@ -3526,3 +3534,9 @@ init3D();
 refreshOverlayStats();
 syncAudioButtons();
 ensureLoopRunning();
+
+gameShell = window.GGGShellAdapter?.connect('neonracer', {
+  hint: 'Change lanes to dodge traffic.',
+  state: () => gameState, pause: pauseGame, resume: resumeGame, restart: restartGame,
+  getScore: () => Math.floor(distance), isMuted: () => muted, mute: (value) => setSynthMuted(value, true)
+});

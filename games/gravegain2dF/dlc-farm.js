@@ -275,7 +275,7 @@
     '<b>1 · Plant</b> — pick a seed tool, then a plot. Tend (water) crops before bed or they stall.',
     '<b>2 · Market</b> — prices swing daily (see the market board). Sell high; fertilizer keeps crops growing.',
     '<b>3 · Crew</b> — train scouts (beat Patrols) and breakers (beat Barricades). Countered units fight at double power.',
-    '<b>4 · Raids</b> — win 2 of 3 lanes. One raid per day; losers in failed lanes are lost. Scout with 🔍 intel first.',
+    '<b>4 · Raids</b> — win 2 of 3 lanes. Your first three raids are free. Harvest or sleep to refill raid energy. Units in failed lanes are lost.',
     '<b>5 · Sleep</b> — sleeping grows watered crops and resets energy. H opens this guide.'
   ];
   function toggleGuide(show) {

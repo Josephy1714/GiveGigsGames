@@ -48,7 +48,12 @@ document.getElementById('TEMPLATE-4weird-high-score').textContent = highScore;
 let audioCtx = null;
 // Live mute (AUDIO SPEC): SFX one-shots only, no ambient drone; gate output.
 let muted = false;
-function setMuted(m) { muted = !!m; return muted; }
+let snakeShell;
+function setMuted(m, fromShell = false) {
+    muted = !!m;
+    if (!fromShell) snakeShell?.setting("muted", muted);
+    return muted;
+}
 function toggleMute() { return setMuted(!muted); }
 function initAudio() {
     const Audio = window.AudioContext || window.webkitAudioContext;
@@ -227,11 +232,16 @@ document.getElementById('TEMPLATE-4weird-fullscreen-btn').addEventListener('clic
     }
 });
 
+const snakeDaily = window.GGGDaily?.forGame('neonsnake', 'Neon Snake');
+const snakeRandom = snakeDaily?.random || Math.random;
 function startGame() {
+    snakeBoard?.start();
+    snakeDaily?.start();
     if (animationId) cancelAnimationFrame(animationId);
     document.getElementById('TEMPLATE-4weird-pause-screen').classList.add('hidden');
     initAudio();
     gameState = 'playing';
+    snakeShell?.update("start");
     score = 0;
     snakeTurns.length = 0;
     baseGameSpeed = 120;
@@ -263,6 +273,7 @@ function startGame() {
 function pauseGame() {
     if (gameState !== 'playing') return;
     gameState = 'paused';
+    snakeShell?.update("pause");
     document.getElementById('TEMPLATE-4weird-pause-screen').classList.remove('hidden');
     if (animationId) cancelAnimationFrame(animationId);
 }
@@ -270,6 +281,7 @@ function pauseGame() {
 function resumeGame() {
     if (gameState !== 'paused') return;
     gameState = 'playing';
+    snakeShell?.update("resume");
     document.getElementById('TEMPLATE-4weird-pause-screen').classList.add('hidden');
     lastMoveTime = performance.now();
     gameLoop();
@@ -277,8 +289,9 @@ function resumeGame() {
 
 function gameOver() {
     gameState = 'gameOver';
+    const previousBest = highScore;
     
-    if (score > highScore) {
+    if (!snakeDaily && score > highScore) {
         highScore = score;
         neonWriteRecord('neonSnakeHighScore', highScore);
         document.getElementById('TEMPLATE-4weird-high-score').textContent = highScore;
@@ -287,6 +300,14 @@ function gameOver() {
     document.getElementById('TEMPLATE-4weird-final-score').textContent = score;
     document.getElementById('TEMPLATE-4weird-high-score-final').textContent = highScore;
     document.getElementById('TEMPLATE-4weird-game-over-screen').classList.remove('hidden');
+    window.GGGProgress?.reportWeekly('neonsnake', 'points', score,
+        document.querySelector('#TEMPLATE-4weird-game-over-screen .TEMPLATE-4weird-overlay-content'),
+        !snakeDaily || !window.GGGDaily.read(snakeDaily.entry.date));
+    const eligibleScore = !snakeDaily || !window.GGGDaily.read(snakeDaily.entry.date);
+    snakeDaily?.finish(score, score.toLocaleString() + ' points');
+    snakeShell?.finished({ score, legacyBest: previousBest, daily: Boolean(snakeDaily) });
+    snakeShell?.update();
+    snakeBoard?.finish(score, document.querySelector('#TEMPLATE-4weird-game-over-screen .TEMPLATE-4weird-overlay-content'), eligibleScore);
     
     if (animationId) cancelAnimationFrame(animationId);
     
@@ -314,10 +335,10 @@ function spawnFood() {
         }
     }
     if (!free.length) { gameOver(); return; }
-    food = free[Math.floor(Math.random() * free.length)];
+    food = free[Math.floor(snakeRandom() * free.length)];
     
     // Determine food type
-    const rand = Math.random();
+    const rand = snakeRandom();
     let cumulative = 0;
     for (const ft of foodTypes) {
         cumulative += ft.chance;
@@ -724,7 +745,19 @@ window.gameDebug = {
       if (resume) resume.focus({ preventScroll: true });
     }
   }
-  window.addEventListener('blur', suspend);
+  window.addEventListener('blur', () => { if (!snakeShell) suspend(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); });
   window.addEventListener('pagehide', suspend);
 })();
+snakeShell = window.GGGShellAdapter?.connect('neonsnake', {
+    hint: 'Steer with the arrow keys or swipe to reach food.',
+    state: () => gameState,
+    pause: pauseGame,
+    resume: resumeGame,
+    restart: restartGame,
+    getScore: () => score,
+    isMuted: () => muted,
+    mute: (value) => setMuted(value, true)
+});
+
+const snakeBoard = window.GGGLeaderboard?.forGame("neonsnake");

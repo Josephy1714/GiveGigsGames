@@ -28,7 +28,8 @@
         <li data-stage="ready">Ready</li>
       </ol>
       <span class="loading-note">This city is large. The game will be ready shortly.</span>
-      <a class="royale-loading-link" href="?mode=battle-royale">Play Battle Royale</a>
+      <p class="loading-mode-note">Modes: Campaign · Open World · Battle Royale</p>
+      <a class="royale-loading-link" href="?mode=battle-royale">Jump to Battle Royale</a>
     </div>
   </div>
 
@@ -67,7 +68,7 @@
           <circle class="ring-bg" cx="18" cy="18" r="15" />
           <circle id="wanted-ring-fill" class="ring-fill" cx="18" cy="18" r="15" stroke-dasharray="94.25" stroke-dashoffset="94.25" />
         </svg>
-        <img id="wanted-badge" src="assets/hud-wanted-badge.png" alt="" aria-hidden="true" />
+        <img id="wanted-badge" src="assets/hud-wanted-badge.webp" alt="" aria-hidden="true" />
         <div id="wanted-stars" aria-label="Wanted level">☆☆☆☆☆</div>
         <span id="heat-state" class="hidden" title="Heat state">CLEAR</span>
       </div>
@@ -115,6 +116,24 @@
     <progress id="hotwire-bar" class="hidden" value="0" max="100" aria-label="Hotwire progress"></progress>
     <div id="dmg-direction" class="hidden" aria-hidden="true"></div>
     <span id="combo" class="hidden" title="Style combo">x1</span>
+    <div id="campaign-ribbon" class="hidden" role="status" aria-live="polite">
+      <span id="campaign-act">ACT 1</span>
+      <strong id="campaign-title">Diplomatic Immunity</strong>
+      <em id="campaign-phase">MISSION</em>
+    </div>
+    <div id="campaign-briefing" class="hidden" role="dialog" aria-modal="false" aria-label="Campaign briefing">
+      <div class="campaign-brief-card">
+        <span id="campaign-brief-kicker" class="gig-card-kicker">CAMPAIGN</span>
+        <h3 id="campaign-brief-title">—</h3>
+        <p id="campaign-brief-giver"></p>
+        <p id="campaign-brief-body"></p>
+        <p id="campaign-brief-codex" class="campaign-codex"></p>
+        <div class="campaign-brief-actions">
+          <button id="campaign-brief-start" type="button" class="primary-btn">BEGIN MISSION</button>
+          <button id="campaign-brief-travel" type="button">KEEP EXPLORING</button>
+        </div>
+      </div>
+    </div>
     <div id="objective-toast" class="hidden" aria-hidden="true"></div>
     <div id="tutorial-toast" class="hidden" role="status"></div>
     <div id="mobile-mission-pill" class="hidden" aria-live="polite">
@@ -219,6 +238,7 @@
       <div class="creation-kicker">GRAVEGAIN UNIVERSE · EARTH 2847</div>
       <h1 class="creation-title">CREATE YOUR ENVOY</h1>
       <p class="creation-sub">Who rolls into Neo-Washington D.C.? Pick everything — change gender anytime at a clinic, free.</p>
+      <button id="creation-quick-start" class="primary-btn creation-enter" type="button" disabled>Quick Start · Drive</button>
       <div class="creation-steps">
         <section class="creation-card" aria-label="Choose your envoy">
           <div class="creation-step"><span>01</span><h2>ENVOY</h2></div>
@@ -234,7 +254,7 @@
           <label class="creation-spawn"><input id="creation-spawn-check" type="checkbox" checked /> Spawn with starter beside me</label>
         </section>
       </div>
-      <button id="creation-enter" class="primary-btn creation-enter" type="button">ENTER NEO-D.C. →</button>
+      <button id="creation-enter" class="primary-btn creation-enter" type="button">Continue to mode selection</button>
     </div>
   </section>
 
@@ -242,7 +262,7 @@
   <div id="overlay">
     <div class="title-card title-spread">
       <div class="tsec t-hero">
-        <img class="title-keyart" src="assets/title-keyart.jpg" alt="Neon-noir Neo-Washington D.C. skyline keyart" />
+        <img class="title-keyart" src="assets/title-keyart.webp" alt="Neon-noir Neo-Washington D.C. skyline keyart" />
         <div class="t-hero-text">
           <div class="eyebrow">GRAVEGAIN UNIVERSE · EARTH 2847</div>
           <h1>GRAVEGAIN 3DD</h1>
@@ -272,9 +292,21 @@
         <div class="tcol" id="tcol-modes">
           <div class="tcol-title">DEPLOY</div>
           <div class="mode-choices" role="group" aria-label="Game modes">
-            <button id="start-btn" class="primary-btn" disabled>▶ Open World</button>
-            <a class="primary-btn royale-link" href="?mode=battle-royale">Battle Royale</a>
+            <button id="mode-campaign" class="mode-btn" type="button" data-mode="campaign" aria-pressed="false">
+              <strong>Campaign</strong>
+              <span>Orbital Reckoning saga · 10 missions · optional open-world travel between chapters</span>
+            </button>
+            <button id="mode-openworld" class="mode-btn mode-selected" type="button" data-mode="openworld" aria-pressed="true">
+              <strong>Open World</strong>
+              <span>Free roam Neo-DC · Fixer board · taxi · shards · 5★ lockdowns</span>
+            </button>
+            <a id="mode-battleroyale" class="mode-btn royale-link" href="?mode=battle-royale" data-mode="battleroyale">
+              <strong>Battle Royale</strong>
+              <span>Storm ring over the live city · loot · outlast 15 rivals</span>
+            </a>
+            <button id="start-btn" class="primary-btn" disabled>▶ Launch Open World</button>
           </div>
+          <p id="mode-blurb" class="mode-blurb">Cruise the full city. Hijack, run gigs, taxi fares, lore shards — your wanted level, your rules.</p>
         </div>
         <div class="tcol" id="tcol-pickers">
           <div class="tcol-title">ENVOY LOADOUT</div>
@@ -465,7 +497,7 @@
   <div id="showcase-modal" class="hidden" role="dialog" aria-modal="false" aria-label="Starter car showcase">
     <div class="showcase-shell">
       <span class="gig-card-kicker">PAY 'N' CLOAK SHOWROOM</span>
-      <img class="showcase-thumb" src="assets/vehicle-hover-coupe.jpg" alt="Hover-coupe showroom preview" />
+      <img class="showcase-thumb" src="assets/vehicle-hover-coupe.webp" alt="Hover-coupe showroom preview" />
       <h3 id="showcase-name">STARTER CAR</h3>
       <p id="showcase-garage" class="showcase-garage"></p>
       <p id="showcase-stats" class="showcase-stats"></p>
@@ -524,7 +556,7 @@
       <div class="royale-card">
         <small>GRAVEGAIN 3DD · RAILYARD DISTRICT</small>
         <h2 id="royale-title">Battle Royale</h2>
-        <p id="royale-description">Drop into the rail yard, grab supplies, and stay inside the storm ring. Outlast 15 AI rivals to win.</p>
+        <p id="royale-description">Drop into the live Neo-DC cityscape, loot rare guns, and survive the closing storm. Outlast 15 rivals — third mode alongside Campaign and Open World.</p>
         <p class="royale-desktop-hint">WASD to move · Shift to sprint · Mouse to look and fire · Space to jump · R to reload · 1 / 2 to switch · Esc to pause</p>
         <p class="royale-touch-hint">Use the left stick to move. Drag the arena to look. Walk over glowing supplies to collect them.</p>
         <button id="royale-deploy" type="button" class="primary-btn" disabled>Loading arena…</button>

@@ -12,7 +12,9 @@
     if (!value) return "";
     return value >= 1_000_000 ? `${(value / 1_000_000).toFixed(2)} MB` : `${Math.max(1, Math.round(value / 1_000))} KB`;
   };
-  document.title = `${game.title} · GiveGigsGames`;
+  if (!document.querySelector('meta[name="ggg-game"]')) {
+    document.title = `${game.title} · GiveGigsGames`;
+  }
   document.getElementById("title").textContent = game.title;
   description.textContent = game.description;
 

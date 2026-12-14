@@ -5277,3 +5277,8 @@ a.ticker-item:focus-visible {
     animation: none !important;
   }
 }
+.collection-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}

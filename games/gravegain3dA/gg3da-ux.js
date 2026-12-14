@@ -27,6 +27,7 @@
         var CRIT_HP = 0.18;
         var BOSS_BANNER_MS = 4500;
 
+        var COACH_STEP_MS = 7000;
         var S = {
             inRun: false,
             runStart: 0,
@@ -36,6 +37,7 @@
             coachStep: 0,
             coachDone: false,
             coachOpen: false,
+            coachOpenedAt: 0,
             reportDone: false,
             lastTick: 0
         };
@@ -123,7 +125,9 @@
             + 'font:700 15px/1.4 system-ui,sans-serif;box-shadow:0 0 30px rgba(239,68,68,.55);'
             + 'max-width:90vw;text-align:center}'
             + '#gg3da-ux-bossbanner.gg3da-ux-on{display:block}'
-            + '#gg3da-ux-coach{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);'
+            // Sit above the bottom control strip / AI Spectator button so the
+            // tour does not bury Take Over [V] or RETURN TO STARSHIP.
+            + '#gg3da-ux-coach{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);'
             + 'z-index:9030;display:none;width:min(430px,92vw);background:rgba(12,8,24,.96);'
             + 'border:1px solid #a855f7;border-radius:12px;color:#efe9fb;'
             + 'font:13px/1.55 system-ui,sans-serif;padding:14px 16px;'
@@ -135,8 +139,10 @@
             + '#gg3da-ux-coach button{cursor:pointer;border:1px solid #a855f7;border-radius:8px;'
             + 'background:#2e1065;color:#f3e8ff;font:12px system-ui,sans-serif;padding:6px 14px}'
             + '#gg3da-ux-coach button.gg3da-ux-primary{background:#7c3aed;border-color:#7c3aed}'
+            // Soft local glow only — a full-screen 4000px dim made HP text look
+            // double-printed and buried the dungeon for the whole stuck tour.
             + '#gg3da-ux-coachring{position:fixed;z-index:9029;display:none;pointer-events:none;'
-            + 'border:2px solid #e9d5ff;border-radius:8px;box-shadow:0 0 0 4000px rgba(0,0,0,.45),'
+            + 'border:2px solid #e9d5ff;border-radius:8px;box-shadow:0 0 0 3px rgba(168,85,247,.35),'
             + '0 0 18px rgba(233,213,255,.9)}'
             + '#gg3da-ux-coachring.gg3da-ux-on{display:block}'
             + '#gg3da-ux-report{margin:14px 0 4px;padding:12px 14px;border:1px solid #6d28d9;'
@@ -419,6 +425,7 @@
             try {
                 S.coachDone = true;
                 S.coachOpen = false;
+                S.coachOpenedAt = 0;
                 storeSet(KEY_COACH, 'done');
                 var c = $('gg3da-ux-coach');
                 if (c) c.className = '';
@@ -446,6 +453,7 @@
                 if (n) n.textContent = (S.coachStep >= coachSteps().length - 1) ? 'Got it' : 'Next';
                 c.className = 'gg3da-ux-on';
                 S.coachOpen = true;
+                try { S.coachOpenedAt = Date.now(); } catch (_) { S.coachOpenedAt = 0; }
                 positionRing(step.target);
             } catch (_) {}
         }
@@ -469,6 +477,11 @@
                 if (!inRun || S.coachDone || S.coachOpen) return;
                 if (coachDismissed()) { S.coachDone = true; return; }
                 if (visible('pauseScreen') || visible('levelUpScreen')) return;
+                // Mobile / AI-first boots skip the tour — the pilot is already driving.
+                try {
+                    var g0 = game();
+                    if (g0 && g0.aiSpectator) { dismissCoach(); return; }
+                } catch (_) {}
                 S.coachStep = 0;
                 renderCoach(coachSteps()[0]);
             } catch (_) {}
@@ -589,9 +602,20 @@
                 }
                 if (S.coachOpen) {
                     try {
-                        var steps = coachSteps();
-                        var cur = steps[Math.min(S.coachStep, steps.length - 1)];
-                        if (cur) positionRing(cur.target);
+                        // AI Spectator owns the viewport — dismiss the tour so it
+                        // cannot sit on Step 1 forever while the pilot is fighting.
+                        if (g && g.aiSpectator) {
+                            dismissCoach();
+                        } else {
+                            var steps = coachSteps();
+                            var cur = steps[Math.min(S.coachStep, steps.length - 1)];
+                            if (cur) positionRing(cur.target);
+                            var nowMs = 0;
+                            try { nowMs = Date.now(); } catch (_) { nowMs = 0; }
+                            if (S.coachOpenedAt && nowMs && (nowMs - S.coachOpenedAt) >= COACH_STEP_MS) {
+                                coachAdvance();
+                            }
+                        }
                     } catch (_) {}
                 }
                 updateChip(g, inRun);

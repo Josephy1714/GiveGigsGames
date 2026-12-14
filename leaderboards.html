@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,follow">
+  <title>Leaderboards · GiveGigs Games</title>
+  <link rel="stylesheet" href="/index.css">
+  <link rel="stylesheet" href="/ggg-guide.css">
+  <script src="/games/_shared/leaderboards.js" defer></script>
+  <script src="/leaderboards-page.js" defer></script>
+</head>
+<body>
+  <header class="topbar"><a href="/ggg/">← Game library</a></header>
+  <main class="guide-page">
+    <h1>Leaderboards</h1>
+    <p>Names and scores are public. Posting a score is optional.</p>
+    <form id="board-controls">
+      <label>Game <select id="board-game"></select></label>
+      <label>Board <select id="board-period">
+        <option value="daily">Today</option><option value="weekly">This week</option>
+        <option value="all">All time</option><option value="friends" hidden>Friends</option>
+      </select></label>
+      <a class="button primary" id="board-play">Play game</a>
+      <button class="button secondary" id="board-share" type="button">Challenge friends</button>
+    </form>
+    <p id="board-status" role="status"></p>
+    <label id="board-link-label" hidden>Friend link <input id="board-link" type="url" readonly></label>
+    <table id="board-scores" hidden>
+      <thead><tr><th scope="col">Rank</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Report</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </main>
+</body>
+</html>

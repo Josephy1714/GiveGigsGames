@@ -67,6 +67,9 @@ function createNeonClock() {
   };
 }
 const neonClock = createNeonClock();
+let breakerShell;
+const breakerDaily = window.GGGDaily?.forGame('neonbreaker', 'Neon Breaker');
+const breakerRandom = breakerDaily?.random || Math.random;
 
 // ---------- Constants & state ----------
 const W = 800, H = 600;
@@ -176,8 +179,13 @@ const AudioSys = {
   },
   applySettings() {
     if (!this.ctx) return;
-    const v = settings.muted ? 0 : settings.volume / 100;
-    this.master.gain.setTargetAtTime(v * v, this.ctx.currentTime, 0.02);
+    const v = settings.volume / 100;
+    const separate = Number.isFinite(settings.musicVol) || Number.isFinite(settings.sfxVol);
+    this.master.gain.setTargetAtTime(settings.muted ? 0 : separate ? 1 : v * v, this.ctx.currentTime, 0.02);
+    const sfx = (settings.sfxVol ?? settings.volume) / 100;
+    const music = (settings.musicVol ?? settings.volume) / 100;
+    this.sfxBus.gain.setTargetAtTime(separate ? sfx * sfx : 1, this.ctx.currentTime, 0.02);
+    this.musicBus.gain.setTargetAtTime(separate ? 0.5 * music * music : 0.5, this.ctx.currentTime, 0.02);
     if (elMuted) elMuted.classList.toggle('hidden', !settings.muted);
     const mb = $('nb-mute-btn');
     if (mb) mb.textContent = settings.muted ? '🔇 Muted' : '🔊 Sound';
@@ -561,7 +569,7 @@ function spawnBall(stuck) {
   const ball = {
     grp: grp, core: core, glow: glow, trail: trail,
     tHead: 0,
-    x: paddle.x, y: PADDLE_Y + 16, dx: (Math.random() < 0.5 ? -1 : 1) * speed * 0.55,
+    x: paddle.x, y: PADDLE_Y + 16, dx: (breakerRandom() < 0.5 ? -1 : 1) * speed * 0.55,
     dy: stuck ? 0 : speed, r: 8, stuck: !!stuck, fire: fx.fire > 0
   };
   if (stuck) { ball.dx = speed * 0.55; ball.dy = 0; }
@@ -843,7 +851,8 @@ function buildLevel(lv) {
   updateHUD(true);
 }
 function buildPatternBricks(lv, x0, yTop, bw, bh, gap, armored, weaver, rowOffset) {
-  const pattern = LEVEL_PATTERNS[(lv - 1) % LEVEL_PATTERNS.length];
+  const offset = breakerDaily ? breakerDaily.entry.seed % LEVEL_PATTERNS.length : 0;
+  const pattern = LEVEL_PATTERNS[(lv - 1 + offset) % LEVEL_PATTERNS.length];
   const rows = pattern.length;
   for (let r = 0; r < rows; r++) {
     const row = pattern[r];
@@ -947,10 +956,10 @@ const POWER_DEFS = {
 function spawnDrop(x, y, forceKind) {
   let kind = forceKind;
   if (!kind) {
-    if (Math.random() > 0.24) return;
+    if (breakerRandom() > 0.24) return;
     const pool = ['multiball', 'multiball', 'wide', 'wide', 'laser', 'laser',
       'slow', 'shield', 'fire', 'fire', 'life'];
-    kind = pool[Math.floor(Math.random() * pool.length)];
+    kind = pool[Math.floor(breakerRandom() * pool.length)];
   }
   const hazard = kind === 'virus';
   const color = hazard ? '#f43f5e' : POWER_DEFS[kind].color;
@@ -1014,7 +1023,7 @@ function multiplier() { return Math.min(8, 1 + Math.floor(combo / 4)); }
 function addScore(base, x, y, color) {
   const pts = base * multiplier();
   score += pts;
-  if (score > highScore) {
+  if (!breakerDaily && score > highScore) {
     highScore = score;
     neonWriteRecord('neonBreakerHighScore', highScore);
     if (hisEl) hisEl.textContent = highScore;
@@ -1172,10 +1181,14 @@ canvas.addEventListener('touchend', (e) => {
 function launchStuck() {
   const s = balls.find((b) => b.stuck);
   if (s) {
+    if (!runInput && !demoMode) {
+      runInput = true;
+      trackNeon('first_input', { ms_since_interactive: Math.round(performance.now() - runStarted) });
+    }
     s.stuck = false;
     const speed = Math.min(9, 5.4 + level * 0.28);
     s.dy = speed;
-    s.dx = (Math.random() < 0.5 ? -1 : 1) * speed * 0.4;
+    s.dx = (breakerRandom() < 0.5 ? -1 : 1) * speed * 0.4;
     AudioSys.tone(700, 0.08, 'square', 0.06);
   } else if (fx.laser > 0 && fx.laserCd <= 0 && gameState === 'playing') {
     fireLasers();
@@ -1187,13 +1200,30 @@ function launchStuck() {
 function hideAllOverlays() {
   [elStart, elPause, elOver, elWin].forEach((el) => el && el.classList.add('hidden'));
 }
+let runStartingBest = 0;
+let runStarted = 0;
+let runInput = false;
+let runFrames = 0;
+let scoreCard = null;
+let scoreCardImage = null;
+function trackNeon(event, data) {
+  if (!demoMode) window.GGGArcadeEvent?.(event, 'neonbreaker', data);
+}
 function startGame() {
+  breakerBoard?.start();
+  breakerDaily?.start();
   levelTransitionToken++;
   neonClock.reset();
   AudioSys.ensure();
   Music.start();
   sfxClick();
   gameState = 'playing';
+  breakerShell?.update("start");
+  runStartingBest = highScore;
+  runStarted = performance.now();
+  runInput = false;
+  runFrames = 0;
+  trackNeon('game_start');
   score = 0; level = 1; lives = 3; combo = 0;
   stagesCleared = 0;
   runBestMultiBallTime = 0;
@@ -1213,35 +1243,67 @@ function startGame() {
   updateHUD(true);
   toast('SMASH THE GRID!', 1.4);
 }
-function restartGame() { hideAllOverlays(); startGame(); }
+function restartGame() {
+  trackNeon('replay', { from: gameState === 'paused' ? 'pause' : 'game_over' });
+  hideAllOverlays();
+  startGame();
+}
 function pauseGame() {
   if (gameState !== 'playing') return;
   gameState = 'paused';
+  Music.stop();
   elPause.classList.remove('hidden');
+  breakerShell?.update("pause");
 }
 function resumeGame() {
   if (gameState !== 'paused') return;
   neonClock.reset();
   gameState = 'playing';
+  Music.start();
   elPause.classList.add('hidden');
+  breakerShell?.update("resume");
 }
-function gameOver() {
+function gameOver(dailyWon = false) {
+  if (gameState === 'gameOver') return;
   gameState = 'gameOver';
+  trackNeon('game_over', { score });
+  if (!demoMode) neonWriteRecord('arcade:completed-game', 'yes');
   Music.stop();
   sfxLose();
   resetActiveMultiBallStreak(false);
   hideHype();
-  if (score > highScore) {
+  if (!breakerDaily && score > highScore) {
     highScore = score;
     neonWriteRecord('neonBreakerHighScore', highScore);
   }
-  if (stagesCleared > bestStagesCleared) {
+  if (!breakerDaily && stagesCleared > bestStagesCleared) {
     bestStagesCleared = stagesCleared;
     neonWriteRecord('neonBreakerBestStagesCleared', bestStagesCleared);
   }
   if (hisEl) hisEl.textContent = highScore;
+  elOver.querySelector('h2').textContent = dailyWon ? 'Daily Sector cleared' : 'Game Over';
   $('TEMPLATE-4weird-final-score').textContent = score;
   $('TEMPLATE-4weird-final-level').textContent = level;
+  $('nb-over-best').textContent = breakerDaily ? 'Daily challenge' :
+    (score > runStartingBest ? 'New best! ' : 'Best: ') + highScore.toLocaleString();
+  $('nb-share-status').textContent = '';
+  const weekly = !demoMode && window.GGGProgress?.reportWeekly('neonbreaker', 'points', score,
+    elOver.querySelector('.TEMPLATE-4weird-overlay-content'),
+    !breakerDaily || !window.GGGDaily.read(breakerDaily.entry.date));
+  scoreCard = {
+    title: 'Neon Breaker',
+    result: score.toLocaleString() + ' points',
+    detail: 'Sector ' + level + ' · ' + getRankInfo(stagesCleared).title +
+      (weekly?.done ? ' · Weekly challenge complete' : ''),
+    url: 'https://games.givegigs.com/ggg/info/neonbreaker',
+    filename: 'neon-breaker-score.png',
+    accent: '#22d3ee'
+  };
+  scoreCardImage = null;
+  const preparing = scoreCard;
+  window.GGGResultShare.createCard(preparing).then((image) => {
+    if (scoreCard === preparing) scoreCardImage = image;
+  }).catch(() => {});
   if (elOverRank) elOverRank.textContent = 'Rank: ' + getRankInfo(stagesCleared).title;
   if (elOverMultiBall) {
     let mbText = '';
@@ -1255,11 +1317,21 @@ function gameOver() {
     elOverMultiBall.classList.toggle('hidden', !mbText);
   }
   elOver.classList.remove('hidden');
+  if (!demoMode) {
+    breakerShell?.finished({
+      score, legacyBest: runStartingBest, daily: Boolean(breakerDaily), won: dailyWon,
+      detail: 'Sector ' + level + ' · ' + getRankInfo(stagesCleared).title
+    });
+    breakerShell?.update();
+  }
+  if (!demoMode) breakerBoard?.finish(score, elOver.querySelector('.TEMPLATE-4weird-overlay-content'), !breakerDaily || !window.GGGDaily.read(breakerDaily.entry.date));
+  if (!demoMode) breakerDaily?.finish(score, score.toLocaleString() + ' points · ' + stagesCleared + '/4 sectors cleared');
   updateStartRecords();
   updateHUD(true);
 }
 function victory() {
   gameState = 'win';
+  if (!demoMode) neonWriteRecord('arcade:completed-game', 'yes');
   won = true;
   Music.stop();
   resetActiveMultiBallStreak(false);
@@ -1276,6 +1348,9 @@ function victory() {
       (bestMultiBallTime > 0 ? ' · Multi-Ball Record: ' + formatDuration(bestMultiBallTime) + (multiBallRunBeatRecord ? ' ★' : '') : '');
   }
   elWin.classList.remove('hidden');
+  breakerShell?.update();
+  if (!demoMode) window.GGGProgress?.reportWeekly('neonbreaker', 'points', score,
+    elWin.querySelector('.TEMPLATE-4weird-overlay-content'));
   burst(W / 2, H / 2, '#22d3ee', 80, 420);
   burst(W / 2, H / 2, '#f0abfc', 60, 360);
   shockwave(W / 2, H / 2, '#22d3ee', 0.8);
@@ -1297,13 +1372,14 @@ function resetEntities() {
 function levelComplete() {
   if (gameState !== 'playing') return;
   gameState = 'levelClear';
+  breakerShell?.update();
   resetActiveMultiBallStreak(false);
   hideHype();
   const clearedLevel = level;
   const bonus = 250 + clearedLevel * 50;
   const prevRank = getRankInfo(stagesCleared);
   stagesCleared = Math.max(stagesCleared, clearedLevel);
-  if (stagesCleared > bestStagesCleared) {
+  if (!breakerDaily && stagesCleared > bestStagesCleared) {
     bestStagesCleared = stagesCleared;
     neonWriteRecord('neonBreakerBestStagesCleared', bestStagesCleared);
   }
@@ -1311,6 +1387,10 @@ function levelComplete() {
   const promoted = rank.tier > prevRank.tier;
   sfxClear();
   addScore(bonus, W / 2, H / 2, '#4ade80');
+  if (breakerDaily && clearedLevel === 4) {
+    gameOver(true);
+    return;
+  }
   floater(W / 2, H / 2 + 30, 'SECTOR CLEAR! +' + bonus, '#4ade80');
   const banner = $('nb-clear-banner');
   if (banner) {
@@ -1344,11 +1424,13 @@ function beginNextLevel() {
   spawnBall(true);
   buildLevel(level);
   gameState = 'playing';
+  breakerShell?.update();
   neonClock.reset();
   toast('SECTOR ' + level, 1.5);
 }
-function setMuted(m) {
+function setMuted(m, fromShell = false) {
   settings.muted = !!m;
+  if (!fromShell) breakerShell?.setting("muted", settings.muted);
   try { localStorage.setItem('neonBreakerSettings', JSON.stringify(settings)); } catch (_) {}
   AudioSys.ensure();
   AudioSys.applySettings();
@@ -1371,7 +1453,7 @@ function applyPowerUp(kind) {
         if (!nb) return;
         nb.x = s.x; nb.y = s.y;
         const sp = Math.hypot(s.dx, s.dy);
-        const ang = Math.atan2(s.dy, s.dx) + (Math.random() < 0.5 ? 0.5 : -0.5);
+        const ang = Math.atan2(s.dy, s.dx) + (breakerRandom() < 0.5 ? 0.5 : -0.5);
         nb.dx = Math.cos(ang) * sp;
         nb.dy = Math.sin(ang) * sp;
         nb.fire = s.fire;
@@ -1413,6 +1495,7 @@ function applyHazard() {
 
 // ---------- Multi-ball streak & records ----------
 function persistMultiBallBest(force) {
+  if (breakerDaily) return;
   const rounded = Math.round(bestMultiBallTime * 10) / 10;
   const tenths = Math.round(rounded * 10);
   if (tenths > 0 && (force || tenths >= multiBallLastSavedTenths + 10)) {
@@ -1487,6 +1570,7 @@ function updateMultiBallTracker(rawDt) {
 // ---------- Simulation (fixed 60Hz step) ----------
 function update() {
   const rawDt = 1 / 60;
+  if (runInput && !demoMode && ++runFrames === 1800) trackNeon('alive_30s', { score });
   const speedMul = window.speedMultiplier && window.speedMultiplier > 0 ? window.speedMultiplier : 1;
   timeScale += ((fx.slow > 0 ? 0.55 : 1) - timeScale) * 0.12;
   const dt = rawDt * timeScale * speedMul;
@@ -1757,7 +1841,7 @@ function updateBoss(dt) {
   boss.dropT -= dt;
   if (boss.dropT <= 0) {
     boss.dropT = 5.5;
-    if (Math.random() < 0.55) spawnDrop(boss.x + (Math.random() - 0.5) * 120, boss.y - 30, 'virus');
+    if (breakerRandom() < 0.55) spawnDrop(boss.x + (breakerRandom() - 0.5) * 120, boss.y - 30, 'virus');
     else spawnDrop(boss.x, boss.y - 30, null);
     AudioSys.tone(180, 0.2, 'sawtooth', 0.05, 0, 90);
   }
@@ -1799,6 +1883,20 @@ function frame(timestamp) {
 
 // ---------- UI bindings ----------
 function bindUI() {
+  $('nb-share-score').addEventListener('click', async () => {
+    if (!scoreCard) return;
+    const card = scoreCard;
+    trackNeon('share_click', { score });
+    try {
+      const status = await window.GGGResultShare.share(card, scoreCardImage);
+      if (["Result shared.", "Score card downloaded."].includes(status)) {
+        trackNeon('share_completed', { method: status === "Result shared." ? 'webshare' : 'download' });
+      }
+      if (scoreCard === card) $('nb-share-status').textContent = status;
+    } catch {
+      if (scoreCard === card) $('nb-share-status').textContent = card.result + ' · ' + card.url;
+    }
+  });
   const on = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', () => { AudioSys.ensure(); fn(); }); };
   on('TEMPLATE-4weird-start-btn', startGame);
   on('TEMPLATE-4weird-resume-btn', resumeGame);
@@ -1813,6 +1911,7 @@ function bindUI() {
     stagesCleared = Math.max(stagesCleared, WIN_LEVEL);
     elWin.classList.add('hidden');
     gameState = 'playing';
+    breakerShell?.update();
     Music.start();
     neonClock.reset();
     level = WIN_LEVEL + 1;
@@ -1853,6 +1952,7 @@ function bindUI() {
     mot.checked = !!settings.reduceMotion;
     mot.addEventListener('change', () => {
       settings.reduceMotion = mot.checked;
+      breakerShell?.setting("reduceMotion", settings.reduceMotion);
       try { localStorage.setItem('neonBreakerSettings', JSON.stringify(settings)); } catch (_) {}
     });
   }
@@ -1860,6 +1960,7 @@ function bindUI() {
     shk.checked = !!settings.shake;
     shk.addEventListener('change', () => {
       settings.shake = shk.checked;
+      breakerShell?.setting("screenShake", settings.shake);
       try { localStorage.setItem('neonBreakerSettings', JSON.stringify(settings)); } catch (_) {}
     });
   }
@@ -1933,7 +2034,7 @@ window.gameDebug = {
       if (resume) resume.focus({ preventScroll: true });
     }
   }
-  window.addEventListener('blur', suspend);
+  window.addEventListener('blur', () => { if (breakerShell) releaseControls(); else suspend(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) suspend(); });
   window.addEventListener('pagehide', suspend);
 })();
@@ -1981,3 +2082,34 @@ function boot() {
   }
 }
 boot();
+if (webglOK) breakerShell = window.GGGShellAdapter?.connect('neonbreaker', {
+  hint: 'Move the paddle, then press Space or tap to launch.',
+  state: () => gameState,
+  pause: pauseGame,
+  resume: resumeGame,
+  restart: restartGame,
+  getScore: () => score,
+  isMuted: () => settings.muted,
+  mute: (muted) => setMuted(muted, true),
+  preferences: () => ({
+    musicVol: settings.musicVol ?? settings.volume,
+    sfxVol: settings.sfxVol ?? settings.volume,
+    reduceMotion: settings.reduceMotion,
+    screenShake: settings.shake
+  }),
+  applySettings(next) {
+    if (typeof next.musicVol === "number") settings.musicVol = next.musicVol;
+    if (typeof next.sfxVol === "number") settings.sfxVol = next.sfxVol;
+    if (typeof next.reduceMotion === "boolean") {
+      settings.reduceMotion = next.reduceMotion;
+      $('nb-motion').checked = settings.reduceMotion;
+    }
+    if (typeof next.screenShake === "boolean") {
+      settings.shake = next.screenShake;
+      $('nb-shake').checked = settings.shake;
+    }
+    AudioSys.applySettings();
+  }
+});
+
+const breakerBoard = window.GGGLeaderboard?.forGame("neonbreaker");

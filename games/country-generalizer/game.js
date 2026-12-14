@@ -372,8 +372,10 @@
     return CG.COUNTRY_SETS.find((s) => s.id === state.activeRun.setId) || CG.COUNTRY_SETS[0];
   }
 
+  const countryDaily = window.GGGDaily?.forGame("country-generalizer", "CountryGeneralizer");
   function getCurrentPeriodKey(cadence = state.cadence) {
     if (cadence === "practice") return `p-${state.practiceSession}-${state.practiceSeed}`;
+    if (cadence === "daily" && countryDaily) return countryDaily.entry.date;
     return getPeriodKeys()[cadence];
   }
 
@@ -411,8 +413,10 @@
 
   function loadOrCreateRun(previousTarget) {
     const periodKey = getCurrentPeriodKey();
-    const { setId, deckId, purist } = state.profile;
-    const runKey = makeRunKey(state.cadence, periodKey, setId, deckId, purist);
+    const libraryDaily = state.cadence === "daily" && countryDaily;
+    const { setId, deckId, purist } = libraryDaily ? defaultProfile : state.profile;
+    const baseRunKey = makeRunKey(state.cadence, periodKey, setId, deckId, purist);
+    const runKey = state.cadence === "daily" && countryDaily ? "arcade:" + baseRunKey : baseRunKey;
 
     const practice = state.cadence === "practice";
     const setup = makeRunKey("practice", "", setId, deckId, purist);
@@ -558,7 +562,15 @@
     run.totalScore = run.rounds.reduce((s, r) => s + r.score, 0);
     if (run.currentRound === run.totalRounds - 1) {
       run.completed = true;
-      recordRunToLeaderboard(run);
+      window.GGGProgress?.reportWeekly("country-generalizer", "points", run.totalScore,
+        document.getElementById("btn-next-challenge")?.parentElement,
+        run.cadence === "daily" && (!countryDaily || !window.GGGDaily.read(countryDaily.entry.date)));
+      if (countryDaily && run.cadence === "daily") {
+        const tiles = "🟨".repeat(Math.max(0, round.guesses.length - Number(won))) + (won ? "🟩" : "");
+        countryDaily.finish(run.totalScore, tiles + " · " + formatRunResult(run));
+      }
+      if (!countryDaily || run.cadence !== "daily") recordRunToLeaderboard(run);
+      try { localStorage.setItem("arcade:completed-game", "yes"); } catch {}
     }
   }
 

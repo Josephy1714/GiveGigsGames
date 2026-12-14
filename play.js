@@ -17,6 +17,18 @@
   byId("game-icon").textContent = game.emoji || "🎮";
   document.title = `${game.title} · GiveGigsGames`;
   const slug = encodeURIComponent(game.slug);
+  const playlistId = new URLSearchParams(location.search).get("collection");
+  const playlist = window.GIVEGIGSGAMES_CATALOG.collections?.find(({ id }) => id === playlistId);
+  const playlistIndex = playlist?.slugs.indexOf(game.slug) ?? -1;
+  if (playlistIndex >= 0) {
+    const next = playlist.slugs[playlistIndex + 1];
+    const button = byId("playlist-next");
+    button.href = next
+      ? `/ggg/play/${encodeURIComponent(next)}?collection=${encodeURIComponent(playlist.id)}`
+      : `/collections/${encodeURIComponent(playlist.id)}`;
+    if (!next) button.textContent = "Collection";
+    button.hidden = false;
+  }
   const info = byId("game-info");
   const infoButton = byId("open-game-info");
   const direct = byId("direct-link");
@@ -27,6 +39,11 @@
   byId("controls-copy").textContent = game.controls || "";
   byId("play-guide").href = `/ggg/guide/${slug}`;
   byId("play-roadmap").href = `/ggg/roadmap/${slug}`;
+  if (window.GGGLeaderboard?.titles[game.slug]) {
+    const board = byId("play-leaderboard");
+    board.href = window.GGGLeaderboard.boardUrl(game.slug);
+    board.hidden = false;
+  }
   direct.hidden = true;
   if (typeof info.showModal === "function") {
     infoButton.hidden = false;
@@ -39,6 +56,7 @@
     byId("hosted-genre").textContent = game.genre;
     byId("hosted-description").textContent = game.description;
     byId("hosted-link").href = game.externalUrl;
+    byId("hosted-link").addEventListener("click", () => window.GGGProgress.recordPlay(game.slug));
     byId("hosted-game").hidden = false;
     return;
   }
@@ -50,17 +68,20 @@
     return;
   }
   frame.title = game.title;
-  const url = `/games/${game.entrypoint.split("/").map(encodeURIComponent).join("/")}`;
+  const daily = window.GGGDaily.selected(game.slug);
+  const entrypoint = `/games/${game.entrypoint.split("/").map(encodeURIComponent).join("/")}`;
+  const url = daily ? `${entrypoint}#daily-${daily.date}` : entrypoint;
   const loading = byId("player-loading");
   const status = byId("loading-status");
   const retry = byId("retry-game");
   const fullscreen = byId("fullscreen-game");
   const fullscreenStatus = byId("fullscreen-status");
   let timeout;
+  let recordedPlay = false;
 
   const isTouchDevice = window.matchMedia?.("(pointer: coarse)").matches
     || (navigator.maxTouchPoints || 0) > 0;
-  if (isTouchDevice) {
+  if (isTouchDevice || document.fullscreenEnabled) {
     fullscreen.hidden = false;
     const updateFullscreenLabel = () => {
       const active = document.body.classList.contains("game-immersive");
@@ -76,14 +97,16 @@
           document.body.classList.remove("game-immersive");
         } else if (document.body.classList.contains("game-immersive")) {
           document.body.classList.remove("game-immersive");
-        } else {
+        } else if (isTouchDevice) {
           document.body.classList.add("game-immersive");
           if (document.fullscreenEnabled && typeof document.body.requestFullscreen === "function") {
             try { await document.body.requestFullscreen(); } catch { /* CSS immersive mode still works. */ }
           }
+        } else {
+          await document.body.requestFullscreen();
         }
       } catch {
-        document.body.classList.toggle("game-immersive");
+        if (isTouchDevice) document.body.classList.toggle("game-immersive");
       }
       updateFullscreenLabel();
     });
@@ -94,8 +117,13 @@
     });
     updateFullscreenLabel();
   }
+  const shell = window.GGGPlayerShellV1?.mount({
+    game, frame, fullscreen, info, back: document.querySelector(".player-back")
+  });
+  window.GGGPlayerShell = shell;
 
   function launch() {
+    shell?.reset();
     loading.hidden = false;
     retry.hidden = true;
     status.textContent = "Loading game…";
@@ -112,6 +140,11 @@
   function showGame() {
     clearTimeout(timeout);
     loading.hidden = true;
+    shell?.frameReady();
+    if (!recordedPlay) {
+      recordedPlay = true;
+      window.GGGProgress.recordPlay(game.slug);
+    }
   }
   frame.addEventListener("load", showGame);
   retry.addEventListener("click", launch);

@@ -561,7 +561,7 @@ body.reduced-effects { --hud-blur: none; }
   z-index: 20;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at center, rgba(5, 11, 22, 0.35), rgba(3, 7, 16, 0.88)), url('assets/texture-neon-rain.jpg') center / cover no-repeat;
+  background: radial-gradient(circle at center, rgba(5, 11, 22, 0.35), rgba(3, 7, 16, 0.88)), url('assets/texture-neon-rain.webp') center / cover no-repeat;
   padding: 20px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
@@ -1924,7 +1924,7 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
 #overlay {
   background:
     linear-gradient(rgba(5, 11, 22, 0.72), rgba(3, 7, 16, 0.9)),
-    url("assets/title-keyart.jpg") center / cover no-repeat;
+    url("assets/title-keyart.webp") center / cover no-repeat;
 }
 .title-keyart {
   width: 100%;
@@ -1957,7 +1957,7 @@ body.photo-hide-ui #hud > :not(#photo-mode-hud) { opacity: 0; pointer-events: no
   height: 10px;
   margin: 6px auto 2px;
   max-width: 260px;
-  background: url('assets/menu-blossom-divider.png') center / contain no-repeat;
+  background: url('assets/menu-blossom-divider.webp') center / contain no-repeat;
   opacity: 0.72;
 }
 .showcase-thumb {
@@ -2378,6 +2378,51 @@ body.retina-open #toast-stack {
 }
 .title-spread .mode-choices { display: grid; gap: 10px; }
 .title-spread .mode-choices .primary-btn { width: 100%; }
+.title-spread .mode-btn {
+  display: grid; gap: 4px; text-align: left; width: 100%;
+  padding: 12px 14px; border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(8, 15, 28, 0.72); color: #e2e8f0;
+  cursor: pointer; text-decoration: none; font: inherit;
+}
+.title-spread .mode-btn strong { font-size: 1.05rem; letter-spacing: 0.04em; color: #f8fafc; }
+.title-spread .mode-btn span { font-size: 0.78rem; line-height: 1.35; color: #94a3b8; }
+.title-spread .mode-btn:hover { border-color: #38bdf8; background: rgba(14, 28, 48, 0.9); }
+.title-spread .mode-btn.mode-selected {
+  border-color: #facc15; box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.35);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(15, 23, 42, 0.85));
+}
+.title-spread .mode-btn.mode-selected strong { color: #facc15; }
+.title-spread .mode-blurb { margin: 8px 0 0; font-size: 0.8rem; color: #94a3b8; line-height: 1.4; }
+#campaign-ribbon {
+  position: absolute; top: 78px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 12px; align-items: baseline;
+  padding: 8px 16px; border-radius: 999px;
+  background: rgba(5, 12, 24, 0.78); border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #e2e8f0; font-size: 0.78rem; letter-spacing: 0.06em; z-index: 18;
+  pointer-events: none; white-space: nowrap;
+}
+#campaign-ribbon.hidden { display: none; }
+#campaign-ribbon #campaign-act { color: #facc15; font-weight: 700; }
+#campaign-ribbon #campaign-title { font-size: 0.9rem; letter-spacing: 0.04em; }
+#campaign-ribbon #campaign-phase { color: #67e8f9; font-style: normal; opacity: 0.9; }
+#campaign-briefing {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(2, 6, 14, 0.62); z-index: 40; pointer-events: auto;
+}
+#campaign-briefing.hidden { display: none; }
+.campaign-brief-card {
+  width: min(520px, 92vw); padding: 22px 24px; border-radius: 16px;
+  background: linear-gradient(160deg, rgba(12, 22, 40, 0.96), rgba(6, 10, 20, 0.94));
+  border: 1px solid rgba(56, 189, 248, 0.4); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  color: #e2e8f0;
+}
+.campaign-brief-card h3 { margin: 6px 0 4px; font-size: 1.35rem; letter-spacing: 0.03em; }
+.campaign-brief-card #campaign-brief-giver { color: #facc15; font-size: 0.85rem; margin: 0 0 10px; }
+.campaign-brief-card #campaign-brief-body { margin: 0 0 10px; line-height: 1.45; color: #cbd5e1; }
+.campaign-brief-card .campaign-codex { margin: 0 0 14px; font-size: 0.82rem; color: #67e8f9; line-height: 1.4; }
+.campaign-brief-actions { display: grid; gap: 8px; }
+.campaign-brief-actions .primary-btn { width: 100%; }
 .title-spread .t-controls .controls-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2409,7 +2454,7 @@ body.retina-open #toast-stack {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   align-content: safe center;
-  background: radial-gradient(circle at 50% 20%, rgba(56, 189, 248, 0.14), rgba(3, 7, 16, 0.94) 65%), url('assets/texture-neon-rain.jpg') center / cover no-repeat;
+  background: radial-gradient(circle at 50% 20%, rgba(56, 189, 248, 0.14), rgba(3, 7, 16, 0.94) 65%), url('assets/texture-neon-rain.webp') center / cover no-repeat;
 }
 .creation-shell {
   width: min(1180px, 100%);

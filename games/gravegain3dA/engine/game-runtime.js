@@ -477,6 +477,7 @@
             } else {
                 this._syncAiBadge();
             }
+            this._syncSpectatorButtonVisibility();
         } catch (_) {}
 
             // Attach 3D First-Person Weapon
@@ -1741,9 +1742,22 @@
             btn.id = 'btnAiSpectator';
             btn.type = 'button';
             btn.textContent = '🤖 AI Spectator [V]';
-            btn.style.cssText = 'position:fixed;bottom:68px;right:16px;z-index:90;padding:8px 14px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(12,10,24,0.88);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:0.74rem;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.5);';
+            // z-index above the first-run coach (9030) so Take Over stays clickable.
+            // Hidden until a run is live — otherwise it floats over race/class menus.
+            btn.style.cssText = 'position:fixed;bottom:68px;right:16px;z-index:9040;padding:8px 14px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(12,10,24,0.88);color:#e0f2fe;font-family:Orbitron,sans-serif;font-size:0.74rem;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,0.5);display:none;';
             btn.addEventListener('click', () => this.toggleAiSpectator());
             document.body.appendChild(btn);
+        }
+
+        _syncSpectatorButtonVisibility() {
+            const btn = document.getElementById('btnAiSpectator');
+            if (!btn) return;
+            const main = document.getElementById('gameMain');
+            const over = document.getElementById('gameOverScreen');
+            const live = !!(main && !main.classList.contains('hidden') &&
+                (!over || over.classList.contains('hidden')) &&
+                this.player && !this.player.isDead);
+            btn.style.display = live ? 'block' : 'none';
         }
 
         toggleAiSpectator(force) {
@@ -1755,6 +1769,21 @@
                 btn.style.background = this.aiSpectator ? 'rgba(20,83,45,0.92)' : 'rgba(12,10,24,0.88)';
             }
             this._syncAiBadge();
+            try { this._syncSpectatorButtonVisibility(); } catch (_) {}
+            // Clear the first-run coach immediately when the AI takes the wheel
+            // so Step 1 cannot sit on the viewport for the whole spectator run.
+            if (this.aiSpectator) {
+                try {
+                    const coach = document.getElementById('gg3da-ux-coach');
+                    const ring = document.getElementById('gg3da-ux-coachring');
+                    if (coach) coach.className = '';
+                    if (ring) ring.className = '';
+                    try { localStorage.setItem('gg3da-ux-coach-v1', 'done'); } catch (_) {}
+                    if (window.GG3DAUx && typeof window.GG3DAUx.dismissCoach === 'function') {
+                        window.GG3DAUx.dismissCoach();
+                    }
+                } catch (_) {}
+            }
             if (this.combatText && this.player) {
                 this.combatText.spawnText(this.player.x, 24, this.player.y, this.aiSpectator ? 'AI SPECTATOR ON' : 'MANUAL CONTROL', 'heal');
             }
@@ -3857,6 +3886,7 @@
 
         updateHUD() {
             this.updateUpgradeButton();
+            try { this._syncSpectatorButtonVisibility(); } catch (_) {}
             if (!this.player) return;
 
             document.getElementById('hudHpBar').style.width = `${Math.max(0, (this.player.hp / this.player.maxHp) * 100)}%`;
@@ -4382,6 +4412,7 @@
                     btn.style.background = 'rgba(12,10,24,0.88)';
                 }
                 this._syncAiBadge();
+                this._syncSpectatorButtonVisibility();
             } catch (_) {}
 
             document.getElementById('gameOverTitle').textContent = victory ? 'RUN COMPLETED' : 'RUN TERMINATED';

@@ -2026,6 +2026,12 @@ export function createCharacterManager(scene, city, camera = null) {
   let ambTimer = 0;
   let copSpawnTimer = 0;
   let heatElapsed = 0;
+
+  /** Debug/harness: pretend heat has already been live for `seconds` so spawns arm sooner. */
+  function accelerateHeatResponse(seconds = 8) {
+    heatElapsed = Math.max(heatElapsed, Number(seconds) || 0);
+    copSpawnTimer = 0;
+  }
   // Live spawn-gate readout for the debug census (tuning aid, no gameplay use).
   const spawnDbg = { heatElapsed: 0, desired: 0, firstDelay: 0, ready: false, active: 0, timer: 0, wanted: 0 };
 
@@ -2789,8 +2795,9 @@ export function createCharacterManager(scene, city, camera = null) {
     if (wantedLevel > 0) heatElapsed += dt;
     else { heatElapsed = 0; copSpawnTimer = 0; }
     if (copSpawnTimer > 0) copSpawnTimer -= dt;
-    const firstDelay = Math.max(6, 14 - clampedWanted * 1.6);
-    const spawnInterval = Math.max(4, 11 - clampedWanted * 1.4);
+    // Snappy first response so 1–3★ pursuits don't feel empty for ~10s.
+    const firstDelay = Math.max(2.0, 6.2 - clampedWanted * 1.15);
+    const spawnInterval = Math.max(2.4, 7.5 - clampedWanted * 1.1);
     const heatReady = wantedLevel > 0 && heatElapsed >= firstDelay;
     let activeCount = 0;
     for (const cop of cops) if (cop.active) activeCount++;
@@ -2833,7 +2840,7 @@ export function createCharacterManager(scene, city, camera = null) {
           const sx = Math.max(WORLD_BOUNDS.minX + 20, Math.min(WORLD_BOUNDS.maxX - 20, playerPos.x + Math.cos(ang) * dist));
           const sz = Math.max(WORLD_BOUNDS.minZ + 20, Math.min(WORLD_BOUNDS.maxZ - 20, playerPos.z + Math.sin(ang) * dist));
           if (sz > -100 || sz < -134) {
-            deployCop(cop, sx, sz, 70 + wantedLevel * 18, (c) => ctx.onNpcVoice?.(c, 'cop'));
+            deployCop(cop, sx, sz, 40 + wantedLevel * 6, (c) => ctx.onNpcVoice?.(c, 'cop'));
             activeCount++;
             copSpawnTimer = spawnInterval;
           }
@@ -3130,6 +3137,7 @@ export function createCharacterManager(scene, city, camera = null) {
     spawnDriver,
     setCopTarget,
     spawnCopAt,
+    accelerateHeatResponse,
     bindVehicleManager,
     mountCivilianOnMicro,
     dismountMicro,

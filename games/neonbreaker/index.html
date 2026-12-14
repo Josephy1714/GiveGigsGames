@@ -130,8 +130,12 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
                     <p class="TEMPLATE-4weird-final-score">Score: <span id="TEMPLATE-4weird-final-score">0</span></p>
                     <p style="margin: 8px 0; color: #aaa; font-size: 0.9em;">Level: <span id="TEMPLATE-4weird-final-level">1</span></p>
                     <p id="nb-over-rank" class="nb-overlay-meta"></p>
+                    <p id="nb-over-best" class="nb-overlay-meta"></p>
                     <p id="nb-over-multiball" class="nb-overlay-meta"></p>
                     <button class="btn btn-primary" id="TEMPLATE-4weird-play-again-btn">Play Again</button>
+                    <button class="btn btn-secondary" id="nb-share-score" type="button">Share score</button>
+                    <a class="btn btn-secondary" href="../neonsnake/index.html" target="_top">Next game: Neon Snake</a>
+                    <p id="nb-share-status" class="nb-overlay-meta" role="status"></p>
                 </div>
             </div>
         </div>
@@ -319,6 +323,10 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     </style>
 
     <script src="vendor/three.min.js"></script>
-    <script src="game.js"></script>
+    <script src="../_shared/arcade-events.js"></script>
+    <script src="../_shared/result-share.js"></script>
+    <script src="../_shared/daily-game.js"></script><script src="../_shared/arcade-progress.js"></script>
+    <script src="../_shared/shell-adapter.v1.js"></script>
+    <script src="../_shared/leaderboards.js"></script><script src="game.js"></script>
 <script src="../html/runtime-bridge.js" data-slug="neonbreaker"></script><script src="../html/fourweird-workers.js" data-slug="neonbreaker"></script><script src="../html/fourweird-music.js" data-slug="neonbreaker"></script><script src="../_shared/game-select.js" defer></script></body>
 </html>
