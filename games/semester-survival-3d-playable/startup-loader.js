@@ -71,13 +71,15 @@
     root.querySelector(".ss-load-retry").addEventListener("click", () => window.location.reload());
 
     let campusReady = !!window.__ssCampusOpeningComplete;
+    let campusMenuReady = !!window.__ssCampusMenuReady;
     let rendererReady = !!window.__ssRunnerRendererReady;
     let failed = false;
     const update = () => {
       let progress = 8;
       let message = "SETTING THE SCENE…";
-      if (rendererReady) { progress = 58; message = "CAMPUS ENVIRONMENT READY"; }
-      if (campusReady) { progress = 88; message = "JAY IS IN POSITION"; }
+      if (rendererReady) { progress = 58; message = "3D RUNNER READY · PREPARING CAMPUS"; }
+      if (campusMenuReady) { progress = 82; message = "CAMPUS ASSETS READY · INTRODUCING JAY"; }
+      if (campusReady) { progress = 96; message = "JAY IS IN POSITION"; }
       if (campusReady && rendererReady) {
         progress = 100; message = "ALL SYSTEMS READY";
         bar.style.width = "100%"; number.textContent = "100%"; status.textContent = message;
@@ -88,8 +90,10 @@
       number.textContent = String(progress).padStart(2, "0") + "%";
       status.textContent = message;
     };
+    window.addEventListener("ss-campus-menu-ready", () => { campusMenuReady = true; update(); }, { once: true });
     window.addEventListener("ss-campus-opening-complete", () => { campusReady = true; update(); }, { once: true });
     window.addEventListener("ss-renderer-ready", () => { rendererReady = true; update(); }, { once: true });
+    window.addEventListener("ss-campus-error", event => { failed = true; root.classList.add("is-error"); status.textContent = "CAMPUS LOAD FAILED: " + (event.detail?.message || "CHECK ASSETS AND RELOAD"); }, { once: true });
     window.addEventListener("ss-renderer-error", () => { failed = true; root.classList.add("is-error"); status.textContent = "THE 3D WORLD COULD NOT START — CHECK WEBGL AND RELOAD"; }, { once: true });
     window.setTimeout(() => {
       if (root.isConnected && !(campusReady && rendererReady) && !failed) {
