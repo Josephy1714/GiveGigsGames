@@ -5,43 +5,83 @@
       "id": "start-here",
       "title": "Start Here",
       "description": "Try five different arcade games with simple controls and a clear first objective.",
-      "slugs": ["neonbreaker", "gridlock-city-escape", "country-generalizer", "soundpainter2", "aiwhackamole"]
+      "slugs": [
+        "neonbreaker",
+        "gridlock-city-escape",
+        "country-generalizer",
+        "soundpainter2",
+        "aiwhackamole"
+      ]
     },
     {
       "id": "valleys-picks",
       "title": "Valley’s Picks",
       "description": "Play the four games featured in Valley's GiveGigs Games improvement audit.",
-      "slugs": ["neonbreaker", "the-revenue-dragon", "gravegain2dF", "gravegain3dD"]
+      "slugs": [
+        "neonbreaker",
+        "the-revenue-dragon",
+        "gravegain2dF",
+        "gravegain3dD"
+      ]
     },
     {
       "id": "business-brain",
       "title": "Business Brain",
       "description": "Face bottlenecks, budget trade-offs, and dragons in six games about how work gets done.",
-      "slugs": ["temple-of-lost-revenue", "the-revenue-dragon", "the-pipeline-mountain", "venturemechanically", "financialfreedom", "serversavershield"]
+      "slugs": [
+        "temple-of-lost-revenue",
+        "the-revenue-dragon",
+        "the-pipeline-mountain",
+        "venturemechanically",
+        "financialfreedom",
+        "serversavershield"
+      ]
     },
     {
       "id": "couch-night",
       "title": "2-Player Couch Night",
       "description": "Share a screen for split-screen racing, arena duels, or arcade co-op.",
-      "slugs": ["santa-race-war", "platform-wars", "gravegain2dE", "friendslop"]
+      "slugs": [
+        "santa-race-war",
+        "platform-wars",
+        "gravegain2dE",
+        "friendslop"
+      ]
     },
     {
       "id": "five-minute-break",
       "title": "5-Minute Break",
       "description": "Start a short round of snake, whack-a-mole, deduction, or a traffic puzzle.",
-      "slugs": ["neonsnake", "aiwhackamole", "country-generalizer", "gridlock-city-escape"]
+      "slugs": [
+        "neonsnake",
+        "aiwhackamole",
+        "country-generalizer",
+        "gridlock-city-escape"
+      ]
     },
     {
       "id": "neon-series",
       "title": "Neon Series",
       "description": "Break bricks, fly through hostile space, and chase arcade scores under neon lights.",
-      "slugs": ["neonbreaker", "neonsnake", "neoninvaders", "neonracer", "neonvoidrunner"]
+      "slugs": [
+        "neonbreaker",
+        "neonsnake",
+        "neoninvaders",
+        "neonracer",
+        "neonvoidrunner"
+      ]
     },
     {
       "id": "daily-rotation",
       "title": "Daily Rotation",
       "description": "Practice the five games featured in the arcade's midnight Eastern rotation.",
-      "slugs": ["country-generalizer", "aiwhackamole", "neonsnake", "gridlock-city-escape", "neonbreaker"]
+      "slugs": [
+        "country-generalizer",
+        "aiwhackamole",
+        "neonsnake",
+        "gridlock-city-escape",
+        "neonbreaker"
+      ]
     }
   ],
   "games": [
@@ -49,7 +89,10 @@
       "slug": "santa-race-war",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["hardcore","couch-2p"],
+      "moods": [
+        "hardcore",
+        "couch-2p"
+      ],
       "localMultiplayer": true,
       "updatedAt": "2026-12-06T20:45:00.000Z",
       "title": "Santa Race War",
@@ -91,27 +134,47 @@
       "slug": "zombie-cave-clearer",
       "shelf": "canonical",
       "sessionMinutes": 15,
-      "moods": ["hardcore","spooky"],
+      "moods": [
+        "hardcore",
+        "spooky"
+      ],
       "updatedAt": "2026-12-06T03:30:00.000Z",
       "title": "Zombie Cave Clearer",
       "description": "A first-person voxel survivor below the city streets. Dig and blast subway, sewer, shelter, morgue, and foundry contracts — then the Warden's cavern, the Morgue Mother, and an endless descent — while a relentless horde drops XP and three upgrade choices. Babylon.js and Havok carry the bodies, the bombs, and the broken ground.",
       "genre": "Shooter",
-      "tags": ["3D", "Babylon.js", "Havok", "Voxel", "Survivor", "Zombies", "Action", "Mobile"],
+      "tags": [
+        "3D",
+        "Babylon.js",
+        "Havok",
+        "Voxel",
+        "Survivor",
+        "Zombies",
+        "Action",
+        "Mobile"
+      ],
       "emoji": "🧟",
       "capsule": "images/capsules/zombie-cave-clearer.webp",
       "status": "preview",
       "entrypoint": "zombie-cave-clearer/index.html",
       "guideEntrypoint": "zombie-cave-clearer/guide.html",
       "runtimeType": "static",
-      "inputs": ["touch", "keyboard"],
-      "modes": ["solo"],
+      "inputs": [
+        "touch",
+        "keyboard"
+      ],
+      "modes": [
+        "solo"
+      ],
       "controls": "Desktop: click to lock the mouse and look, WASD move, Shift sprint, Space jump, hold Left-click to fire, Right-click or E/F dig, R place a wood barricade, Q/G grenade, V auto-fire, 1-3 pick an upgrade, P/Esc pause, M mute. Touch: left stick moves, drag right side to look, FIRE/JUMP/DIG/NADE/PLACE/AUTO buttons with AUTO-fire toggle."
     },
     {
       "slug": "gridlock-city-escape",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["chill","brainy"],
+      "moods": [
+        "chill",
+        "brainy"
+      ],
       "updatedAt": "2026-12-05T00:00:00.000Z",
       "title": "GRIDLOCK: CITY ESCAPE",
       "description": "A polished 3D traffic-escape puzzle across six city districts and 30 handcrafted challenges. Tap vehicles with a clear straight exit, clear blockers in the right order, and free the entire grid.",
@@ -143,7 +206,9 @@
       "slug": "santa-survivors",
       "shelf": "canonical",
       "sessionMinutes": 15,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-05T01:55:58.000Z",
       "title": "Santa Survivors",
       "capsule": "images/capsules/santa-survivors.webp",
@@ -177,7 +242,9 @@
       "slug": "nitro-strikers",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "Nitro Strikers",
       "capsule": "images/capsules/nitro-strikers.webp",
@@ -242,13 +309,18 @@
         "solo"
       ],
       "runtimeType": "static",
-      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Drag across the arena to aim; hold Fire to keep shooting at the reticle, or tap the arena to aim and fire once. Hold Shield with your other thumb. Desktop: Click fires every gun, right click or Space guards every shield."
+      "controls": "Quest: Each trigger fires that hand's gun, each grip guards that hand's shield — time it to reflect. Mobile: Drag across the arena to aim; hold Fire to keep shooting at the reticle, or tap the arena to aim and fire once. Hold Shield with your other thumb. Desktop: Click fires every gun, right click or Space guards every shield.",
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "last-days-apocalypse",
       "shelf": "canonical",
       "sessionMinutes": 30,
-      "moods": ["spooky"],
+      "moods": [
+        "spooky"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Last Days: Apocalypse",
       "capsule": "images/capsules/last-days-apocalypse.webp",
@@ -303,13 +375,20 @@
         "solo"
       ],
       "runtimeType": "static",
-      "controls": "Click or tap farm tools, plots, and deployment buttons. On keyboard, use Tab and Enter to operate the controls."
+      "controls": "Click or tap farm tools, plots, and deployment buttons. On keyboard, use Tab and Enter to operate the controls.",
+      "moods": [
+        "chill",
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain2dD",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["hardcore","spooky"],
+      "moods": [
+        "hardcore",
+        "spooky"
+      ],
       "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "GraveGain2dD: Moonlit Run",
       "capsule": "images/capsules/gravegain2dD.webp",
@@ -378,13 +457,20 @@
         "multiplayer"
       ],
       "runtimeType": "static",
-      "packageBytes": 156700
+      "packageBytes": 156700,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "ecosystemic-evolver",
       "shelf": "canonical",
       "sessionMinutes": 30,
-      "moods": ["chill","brainy","creative"],
+      "moods": [
+        "chill",
+        "brainy",
+        "creative"
+      ],
       "updatedAt": "2026-12-02T16:36:20.000Z",
       "title": "Ecosystemic Evolver",
       "capsule": "images/capsules/ecosystemic-evolver.webp",
@@ -416,7 +502,9 @@
       "slug": "platform-wars",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["couch-2p"],
+      "moods": [
+        "couch-2p"
+      ],
       "localMultiplayer": true,
       "updatedAt": "2026-12-04T02:07:48.000Z",
       "title": "Platform Wars: Phone vs Desktop",
@@ -457,7 +545,10 @@
       "slug": "lastwordszombies",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["hardcore","spooky"],
+      "moods": [
+        "hardcore",
+        "spooky"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Last Words Zombies",
       "capsule": "images/capsules/lastwordszombies.webp",
@@ -495,7 +586,11 @@
       "slug": "venturemechanically",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["chill","brainy","business"],
+      "moods": [
+        "chill",
+        "brainy",
+        "business"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Venture Mechanically",
       "capsule": "images/capsules/venturemechanically.webp",
@@ -533,7 +628,11 @@
       "slug": "financialfreedom",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["chill","brainy","business"],
+      "moods": [
+        "chill",
+        "brainy",
+        "business"
+      ],
       "updatedAt": "2026-12-04T17:39:22.000Z",
       "title": "Financial Freedom",
       "capsule": "images/capsules/financialfreedom.webp",
@@ -574,7 +673,9 @@
       "slug": "serversavershield",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["business"],
+      "moods": [
+        "business"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Server Saver Shield",
       "capsule": "images/capsules/serversavershield.webp",
@@ -611,7 +712,9 @@
       "slug": "overtake",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-04T02:10:09.000Z",
       "title": "Overtake",
       "capsule": "images/capsules/overtake.webp",
@@ -649,7 +752,10 @@
       "slug": "assassinanimals",
       "shelf": "canonical",
       "sessionMinutes": 15,
-      "moods": ["hardcore","spooky"],
+      "moods": [
+        "hardcore",
+        "spooky"
+      ],
       "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "AssassinAnimals",
       "capsule": "images/capsules/assassinanimals.webp",
@@ -685,7 +791,9 @@
       "slug": "battlesharks",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "BattleSharks",
       "capsule": "images/capsules/battlesharks.webp",
@@ -749,7 +857,11 @@
         "games/images/screenshots/battlesharks2-3.jpg"
       ],
       "mobilePriority": 48,
-      "packageBytes": 141355
+      "packageBytes": 141355,
+      "moods": [
+        "hardcore",
+        "couch-2p"
+      ]
     },
     {
       "slug": "gravegain2dA",
@@ -789,7 +901,10 @@
         "games/images/screenshots/gravegain2dA-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 4200000
+      "packageBytes": 4200000,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain2dC",
@@ -829,7 +944,10 @@
         "games/images/screenshots/gravegain2dC-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 620000
+      "packageBytes": 620000,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain2dB",
@@ -866,13 +984,19 @@
         "games/images/screenshots/gravegain2dB-3.jpg"
       ],
       "mobilePriority": 55,
-      "packageBytes": 531817
+      "packageBytes": 531817,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain3dA",
       "shelf": "canonical",
       "sessionMinutes": 30,
-      "moods": ["hardcore","spooky"],
+      "moods": [
+        "hardcore",
+        "spooky"
+      ],
       "updatedAt": "2026-12-05T00:09:40.000Z",
       "title": "GraveGain3DA",
       "capsule": "images/capsules/gravegain3dA.webp",
@@ -909,7 +1033,10 @@
       "slug": "gravegain1dA",
       "shelf": "canonical",
       "sessionMinutes": 15,
-      "moods": ["hardcore","spooky"],
+      "moods": [
+        "hardcore",
+        "spooky"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "GraveGain1DA: The Ley-Line March",
       "capsule": "images/capsules/gravegain1dA.webp",
@@ -948,7 +1075,10 @@
       "slug": "demolichdom",
       "shelf": "canonical",
       "sessionMinutes": 15,
-      "moods": ["brainy","spooky"],
+      "moods": [
+        "brainy",
+        "spooky"
+      ],
       "updatedAt": "2026-11-29T18:52:22.000Z",
       "title": "Demo Lichdom",
       "capsule": "images/capsules/demolichdom.webp",
@@ -1014,13 +1144,20 @@
         "games/images/screenshots/fridgesimulator-3.jpg"
       ],
       "mobilePriority": 74,
-      "packageBytes": 190889
+      "packageBytes": 190889,
+      "moods": [
+        "chill",
+        "creative"
+      ]
     },
     {
       "slug": "discoveramerica",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["chill","creative"],
+      "moods": [
+        "chill",
+        "creative"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Madi AI: Discover America",
       "capsule": "images/capsules/discoveramerica.webp",
@@ -1086,13 +1223,18 @@
         "games/images/screenshots/orbitaldrift-3.jpg"
       ],
       "mobilePriority": 86,
-      "packageBytes": 269699
+      "packageBytes": 269699,
+      "moods": [
+        "chill"
+      ]
     },
     {
       "slug": "aiwhackamole",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["brainy"],
+      "moods": [
+        "brainy"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "AI-whack-a-mole",
       "capsule": "images/capsules/aiwhackamole.webp",
@@ -1129,7 +1271,10 @@
       "slug": "soundpainter2",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["chill","creative"],
+      "moods": [
+        "chill",
+        "creative"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Sound Painter 2",
       "capsule": "images/capsules/soundpainter2.webp",
@@ -1196,7 +1341,11 @@
         "games/images/screenshots/soundpainter-3.jpg"
       ],
       "mobilePriority": 70,
-      "packageBytes": 85680
+      "packageBytes": 85680,
+      "moods": [
+        "creative",
+        "chill"
+      ]
     },
     {
       "slug": "friendslop",
@@ -1234,13 +1383,20 @@
         "games/images/screenshots/friendslop-3.jpg"
       ],
       "mobilePriority": 78,
-      "packageBytes": 114499
+      "packageBytes": 114499,
+      "moods": [
+        "couch-2p",
+        "chill"
+      ]
     },
     {
       "slug": "gravegain5dA",
       "shelf": "canonical",
       "sessionMinutes": 30,
-      "moods": ["hardcore","brainy"],
+      "moods": [
+        "hardcore",
+        "brainy"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain5DA",
       "capsule": "images/capsules/gravegain5dA.webp",
@@ -1279,7 +1435,10 @@
       "slug": "gravegain4dA",
       "shelf": "canonical",
       "sessionMinutes": 30,
-      "moods": ["hardcore","brainy"],
+      "moods": [
+        "hardcore",
+        "brainy"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "GraveGain4DA",
       "capsule": "images/capsules/gravegain4dA.webp",
@@ -1354,13 +1513,18 @@
         "games/images/screenshots/starship-simulator-3.jpg"
       ],
       "mobilePriority": 82,
-      "packageBytes": 632650
+      "packageBytes": 632650,
+      "moods": [
+        "chill"
+      ]
     },
     {
       "slug": "neonbreaker",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "Neon Breaker",
       "capsule": "images/capsules/neonbreaker.webp",
@@ -1426,7 +1590,10 @@
         "games/images/screenshots/neoninvaders-3.jpg"
       ],
       "mobilePriority": 84,
-      "packageBytes": 89478
+      "packageBytes": 89478,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "neonracer",
@@ -1463,13 +1630,18 @@
         "games/images/screenshots/neonracer-3.jpg"
       ],
       "mobilePriority": 84,
-      "packageBytes": 178609
+      "packageBytes": 178609,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "neonsnake",
       "shelf": "canonical",
       "sessionMinutes": 2,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Neon Snake",
       "capsule": "images/capsules/neonsnake.webp",
@@ -1538,13 +1710,19 @@
         "games/images/screenshots/neonvoidrunner-3.jpg"
       ],
       "mobilePriority": 84,
-      "packageBytes": 80669
+      "packageBytes": 80669,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "temple-of-lost-revenue",
       "shelf": "canonical",
       "sessionMinutes": 15,
-      "moods": ["brainy","business"],
+      "moods": [
+        "brainy",
+        "business"
+      ],
       "updatedAt": "2026-12-03T22:34:52.000Z",
       "title": "Temple of Lost Revenue",
       "capsule": "images/capsules/temple-of-lost-revenue.webp",
@@ -1609,7 +1787,10 @@
         "games/images/screenshots/the-ai-expedition-3.jpg"
       ],
       "mobilePriority": 68,
-      "packageBytes": 56935
+      "packageBytes": 56935,
+      "moods": [
+        "brainy"
+      ]
     },
     {
       "slug": "the-cave-of-bottlenecks",
@@ -1644,7 +1825,11 @@
         "games/images/screenshots/the-cave-of-bottlenecks-3.jpg"
       ],
       "mobilePriority": 42,
-      "packageBytes": 63244
+      "packageBytes": 63244,
+      "moods": [
+        "business",
+        "brainy"
+      ]
     },
     {
       "slug": "the-lost-city-of-customers",
@@ -1679,7 +1864,10 @@
         "games/images/screenshots/the-lost-city-of-customers-3.jpg"
       ],
       "mobilePriority": 68,
-      "packageBytes": 55529
+      "packageBytes": 55529,
+      "moods": [
+        "business"
+      ]
     },
     {
       "slug": "the-madi-ai-universe",
@@ -1714,7 +1902,10 @@
         "games/images/screenshots/the-madi-ai-universe-3.jpg"
       ],
       "mobilePriority": 68,
-      "packageBytes": 1395679
+      "packageBytes": 1395679,
+      "moods": [
+        "chill"
+      ]
     },
     {
       "slug": "the-pipeline-mountain",
@@ -1749,13 +1940,20 @@
         "games/images/screenshots/the-pipeline-mountain-3.jpg"
       ],
       "mobilePriority": 42,
-      "packageBytes": 63140
+      "packageBytes": 63140,
+      "moods": [
+        "business",
+        "brainy"
+      ]
     },
     {
       "slug": "the-revenue-dragon",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["hardcore","business"],
+      "moods": [
+        "hardcore",
+        "business"
+      ],
       "updatedAt": "2026-12-04T21:05:36.000Z",
       "title": "The Revenue Dragon",
       "capsule": "images/capsules/the-revenue-dragon.webp",
@@ -1820,7 +2018,10 @@
         "games/images/screenshots/the-revenue-jungle-3.jpg"
       ],
       "mobilePriority": 40,
-      "packageBytes": 77911
+      "packageBytes": 77911,
+      "moods": [
+        "business"
+      ]
     },
     {
       "slug": "the-speed-portal",
@@ -1855,7 +2056,10 @@
         "games/images/screenshots/the-speed-portal-3.jpg"
       ],
       "mobilePriority": 50,
-      "packageBytes": 67393
+      "packageBytes": 67393,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "treasure-hunters",
@@ -1890,7 +2094,11 @@
         "games/images/screenshots/treasure-hunters-3.jpg"
       ],
       "mobilePriority": 40,
-      "packageBytes": 61881
+      "packageBytes": 61881,
+      "moods": [
+        "chill",
+        "brainy"
+      ]
     },
     {
       "slug": "global-fashion-model-life",
@@ -1919,7 +2127,11 @@
       ],
       "guideEntrypoint": "global-fashion-model-life/guide.html",
       "mobilePriority": 80,
-      "packageBytes": 124643
+      "packageBytes": 124643,
+      "moods": [
+        "chill",
+        "creative"
+      ]
     },
     {
       "slug": "gravegain1d",
@@ -1949,7 +2161,10 @@
       ],
       "guideEntrypoint": "gravegain1d/guide.html",
       "mobilePriority": 58,
-      "packageBytes": 158234
+      "packageBytes": 158234,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain1dB",
@@ -1978,7 +2193,10 @@
       ],
       "guideEntrypoint": "gravegain1dB/guide.html",
       "mobilePriority": 58,
-      "packageBytes": 182648
+      "packageBytes": 182648,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain2d",
@@ -2006,7 +2224,10 @@
         "solo"
       ],
       "guideEntrypoint": "html/gravegain2d/guide.html",
-      "packageBytes": 281090
+      "packageBytes": 281090,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain3d",
@@ -2035,7 +2256,10 @@
         "multiplayer"
       ],
       "guideEntrypoint": "html/gravegain3d/guide.html",
-      "packageBytes": 763941
+      "packageBytes": 763941,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain3dB",
@@ -2065,7 +2289,10 @@
         "multiplayer"
       ],
       "guideEntrypoint": "gravegain3dB/guide.html",
-      "packageBytes": 1269725
+      "packageBytes": 1269725,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain3dC",
@@ -2100,7 +2327,10 @@
         "solo"
       ],
       "guideEntrypoint": "gravegain3dC/guide.html",
-      "packageBytes": 2786715
+      "packageBytes": 2786715,
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain3dD",
@@ -2133,7 +2363,10 @@
       "modes": [
         "solo"
       ],
-      "guideEntrypoint": "gravegain3dD/guide.html"
+      "guideEntrypoint": "gravegain3dD/guide.html",
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain-rpg-podcast-bot",
@@ -2164,7 +2397,10 @@
       "modes": [
         "solo"
       ],
-      "controls": "Choose Automatic or Custom, set tone, Start Episode. Optional: Take Manual Control or tap a hero pill to play their turns (Attack / Ability / Check / Auto)."
+      "controls": "Choose Automatic or Custom, set tone, Start Episode. Optional: Take Manual Control or tap a hero pill to play their turns (Attack / Ability / Check / Auto).",
+      "moods": [
+        "chill"
+      ]
     },
     {
       "slug": "gravegain3dE",
@@ -2195,7 +2431,10 @@
       "modes": [
         "solo"
       ],
-      "guideEntrypoint": "gravegain3dE/guide.html"
+      "guideEntrypoint": "gravegain3dE/guide.html",
+      "moods": [
+        "hardcore"
+      ]
     },
     {
       "slug": "gravegain4d",
@@ -2225,7 +2464,10 @@
         "solo",
         "multiplayer"
       ],
-      "packageBytes": 708091
+      "packageBytes": 708091,
+      "moods": [
+        "couch-2p"
+      ]
     },
     {
       "slug": "gravegain5d",
@@ -2255,7 +2497,10 @@
         "multiplayer"
       ],
       "guideEntrypoint": "gravegain5d/guide.html",
-      "packageBytes": 122882
+      "packageBytes": 122882,
+      "moods": [
+        "couch-2p"
+      ]
     },
     {
       "slug": "template-demo",
@@ -2281,13 +2526,20 @@
         "solo"
       ],
       "guideEntrypoint": "html/template-demo/guide.html",
-      "packageBytes": 24431
+      "packageBytes": 24431,
+      "moods": [
+        "chill"
+      ],
+      "sessionMinutes": 2
     },
     {
       "slug": "country-generalizer",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["chill","brainy"],
+      "moods": [
+        "chill",
+        "brainy"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "CountryGeneralizer",
       "description": "Deduce the mystery nation from the Top 100 most populous countries across 36 generalization dimensions—food, fauna, flora, exports, demographics, and geography—with Hourly, Daily, Weekly 3x, and Practice resets.",
@@ -2322,7 +2574,9 @@
       "slug": "semester-survival-3d-playable",
       "shelf": "canonical",
       "sessionMinutes": 5,
-      "moods": ["hardcore"],
+      "moods": [
+        "hardcore"
+      ],
       "updatedAt": "2026-12-01T03:30:53.000Z",
       "title": "Semester Survival 3D: Playable Version",
       "description": "Play a 3D Kenyan university campus runner as Jay. Dodge campus traffic and obstacles, collect coins and power-ups, unlock upgrades, and test the playable preview. The full eight-semester campaign and proper level endings are still in development.",
@@ -2391,7 +2645,11 @@
       ],
       "mobilePriority": 52,
       "packageBytes": 5368898,
-      "hiddenFromCatalog": true
+      "hiddenFromCatalog": true,
+      "moods": [
+        "chill"
+      ],
+      "sessionMinutes": 15
     },
     {
       "slug": "semester-survival-runner",
@@ -2425,7 +2683,11 @@
       "guideEntrypoint": "semester-survival-runner/guide.html",
       "mobilePriority": 95,
       "packageBytes": 6448472,
-      "hiddenFromCatalog": true
+      "hiddenFromCatalog": true,
+      "moods": [
+        "hardcore"
+      ],
+      "sessionMinutes": 5
     }
   ]
 }

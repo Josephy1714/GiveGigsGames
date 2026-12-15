@@ -12,8 +12,8 @@
 // Pure logic: DOM-free, no side effects on import.
 import { PERSONAS, TOPICS, YES_FRAMES, NO_FRAMES } from './civilian-talk-bank.js';
 import * as BANK from './civilian-talk-bank.js';
-import { CIVILIAN_TALK_10K } from './civilian-talk-10k.js';
-import { CIVILIAN_TALK_YESNO_10K } from './civilian-talk-yesno-10k.js';
+import { CIVILIAN_TALK_10K } from '../_stream/gravegain3dD/civilian-talk-10k.js';
+import { CIVILIAN_TALK_YESNO_10K } from '../_stream/gravegain3dD/civilian-talk-yesno-10k.js';
 
 const CONNECTORS = BANK.CONNECTORS || (BANK.LEXICON && BANK.LEXICON.connectors) || [];
 const INTENSIFIERS = BANK.INTENSIFIERS || (BANK.LEXICON && BANK.LEXICON.intensifiers) || [];

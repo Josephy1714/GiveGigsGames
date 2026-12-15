@@ -7,7 +7,7 @@ import { strict as assert } from 'node:assert';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MEGADIR = path.resolve(__dirname, '../../games/gravegain3dD/megadetail');
+const MEGADIR = path.resolve(__dirname, '../../games/_stream/gravegain3dD/megadetail');
 const BAD_LINE =
   /^\s*add(?:Box|Cyl|Sphere)\([^;]+\)\);\s*$/;
 
@@ -28,7 +28,7 @@ if (offenders.length) {
     .join('\n  ');
   assert.fail(
     `${offenders.length} megadetail lines have an extra ')' before ';' (browser SyntaxError). ` +
-      `Fix in source (e.g. games/gravegain3dD/megadetail/nightdressing.js): change \`));' to \`);' on bare add* calls.\n  ${sample}`
+      `Fix in source (e.g. games/_stream/gravegain3dD/megadetail/nightdressing.js): change \`));' to \`);' on bare add* calls.\n  ${sample}`
   );
 }
 

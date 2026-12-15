@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // GraveGain 3dD - Navy Yard megadetail emitter.
 // Deterministic: mulberry32 seeded RNG, fixed SEED below. No Math.random, no Date.
-// Run: `node scripts/gen-navy-yard.mjs` — emits games/gravegain3dD/megadetail/navy-yard.js
+// Run: `node scripts/gen-navy-yard.mjs` — emits games/_stream/gravegain3dD/megadetail/navy-yard.js
 // and prints bytes written. Re-running yields a byte-identical file.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';

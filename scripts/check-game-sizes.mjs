@@ -6,13 +6,10 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const gamesRoot = path.join(repoRoot, "games");
 const limit = 10_000_000;
-// Exemptions: slugs with a documented reason to exceed the 10 MB package cap.
-// - gravegain3dD ships ~10 MB+ of generated district detail megadetail
-//   modules (kstreet-canyon, georgetown-canal, capitol-grounds, union-depot,
-//   navy-yard, street-nav, parks-grove) plus 3D terrain hills.
-//   Voices now use shared Kokoro 82M TTS (games/_shared/kokoro-tts.js) instead
-//   of bundled MP3 banks.
-const limitOverrides = { gravegain3dD: 50_000_000 };
+// Exemptions: only dated waivers belong here. gravegain3dD boot package is
+// under 10 MB; optional megadetail + talk banks live in games/_stream/gravegain3dD
+// and load on demand (lazy districts / dialogue).
+const limitOverrides = {};
 const catalog = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(gamesRoot, "catalog.json"), "utf8"));
 const slugs = new Set();
 const folders = new Map();

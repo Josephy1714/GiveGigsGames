@@ -1,5 +1,5 @@
 // scripts/gen-capitol-grounds.mjs — deterministic generator for
-// games/gravegain3dD/megadetail/capitol-grounds.js (Capitol marble plaza + approaches).
+// games/_stream/gravegain3dD/megadetail/capitol-grounds.js (Capitol marble plaza + approaches).
 // Authoring-time only. Run: node scripts/gen-capitol-grounds.mjs (repo root CWD).
 // RNG: mulberry32, SEED = 28470704. Fixed loop order, no Math.random/Date —
 // identical bytes on every run. Canon: Neo-DC 2847 satire, civilian-safe.
@@ -341,7 +341,7 @@ W(`export default buildCapitolGrounds;`);
 W(``);
 
 const bytes = Buffer.byteLength(out.join('\n') + '\n', 'utf8');
-writeFileSync('games/gravegain3dD/megadetail/capitol-grounds.js', out.join('\n') + '\n');
+writeFileSync('games/_stream/gravegain3dD/megadetail/capitol-grounds.js', out.join('\n') + '\n');
 console.log('wrote bytes=' + bytes);
 
 

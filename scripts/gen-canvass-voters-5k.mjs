@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // GraveGain 3dD — canvass voter bank generator (5000 unique voter paragraphs).
 // Reads: games/gravegain3dD/canvass-voter-frames.js (hand-written frames).
-// Writes: games/gravegain3dD/canvass-voters-5k.js (CANVASS_VOTERS_5K + meta).
+// Writes: games/_stream/gravegain3dD/canvass-voters-5k.js (CANVASS_VOTERS_5K + meta).
 // Deterministic: mulberry32 seeded 0xCA3. Balance: 8 issues x 2 tones,
 // ~312-313 entries per cell. process.exit(1) unless all gates pass.
 import fs from 'node:fs';

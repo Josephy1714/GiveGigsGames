@@ -1,6 +1,6 @@
-// Generator for games/gravegain3dD/megadetail/parks-grove.js (deterministic, authoring-time only).
+// Generator for games/_stream/gravegain3dD/megadetail/parks-grove.js (deterministic, authoring-time only).
 // Seed: 28470417 (mulberry32). Run: node scripts/gen-parks-grove.mjs
-// Emits: games/gravegain3dD/megadetail/parks-grove.js (~1.2-1.6MB), entry buildParksGrove(api).
+// Emits: games/_stream/gravegain3dD/megadetail/parks-grove.js (~1.2-1.6MB), entry buildParksGrove(api).
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

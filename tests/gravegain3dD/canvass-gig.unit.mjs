@@ -13,7 +13,7 @@ import {
 import {
   CANVASS_VOTERS_5K,
   CANVASS_VOTERS_5K_META,
-} from '../../games/gravegain3dD/canvass-voters-5k.js';
+} from '../../games/_stream/gravegain3dD/canvass-voters-5k.js';
 import {
   assignSide,
   pickVoter,

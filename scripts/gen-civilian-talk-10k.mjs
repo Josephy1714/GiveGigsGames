@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // GraveGain 3dD — civilian talk generator (staging: scripts/civ-talk-staging/).
 // Reads a-personas.json, b-topics.json, c-openers.json, d-replies.json and emits
-// EXACTLY 10000 unique civilian talk lines to games/gravegain3dD/civilian-talk-10k.js.
+// EXACTLY 10000 unique civilian talk lines to games/_stream/gravegain3dD/civilian-talk-10k.js.
 // Voice: short punchy Neo-DC street slang matching games/gravegain3dD/npc-lines.js;
 // single-banner lines consumed by the talk flow in main.js (tryTalkPedestrian).
 // Balance: persona cycles of 12 shuffled per block, topic = (i*7+floor(i/36))%24,

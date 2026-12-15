@@ -4,8 +4,8 @@
 // Run: node tests/gravegain3dD/civilian-talk.unit.mjs
 import { strict as assert } from 'node:assert';
 import { PERSONAS, TOPICS, YES_FRAMES, NO_FRAMES, LEXICON } from '../../games/gravegain3dD/civilian-talk-bank.js';
-import { CIVILIAN_TALK_10K, CIVILIAN_TALK_META } from '../../games/gravegain3dD/civilian-talk-10k.js';
-import { CIVILIAN_TALK_YESNO_10K, CIVILIAN_TALK_YESNO_META } from '../../games/gravegain3dD/civilian-talk-yesno-10k.js';
+import { CIVILIAN_TALK_10K, CIVILIAN_TALK_META } from '../../games/_stream/gravegain3dD/civilian-talk-10k.js';
+import { CIVILIAN_TALK_YESNO_10K, CIVILIAN_TALK_YESNO_META } from '../../games/_stream/gravegain3dD/civilian-talk-yesno-10k.js';
 import { pickOpener, createTalkSession, replyTo } from '../../games/gravegain3dD/civilian-talk.js';
 
 const GTYPES = ['declarative', 'interrogative', 'exclamatory', 'imperative', 'conditional', 'rant'];

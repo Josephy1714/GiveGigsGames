@@ -1,5 +1,5 @@
 // scripts/gen-georgetown-canal.mjs — deterministic authoring-time generator for
-// games/gravegain3dD/megadetail/georgetown-canal.js (canal-quarter rowhouse dressing).
+// games/_stream/gravegain3dD/megadetail/georgetown-canal.js (canal-quarter rowhouse dressing).
 // Authored style: explicit addBox/addCyl/addSphere/addSurfaceBox/addAABBCollider calls
 // with MM-xxxx comments, deterministic mulberry32 RNG (fixed seed 2847 = canon year
 // Neo-DC 2847), DETAIL-gated extras via H()/heavyDetail/BD pattern, NO new materials

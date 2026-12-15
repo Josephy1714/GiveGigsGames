@@ -101,7 +101,13 @@ Add an entry to the `games` array in [`games/catalog.json`](games/catalog.json):
 | `guideEntrypoint` | Optional | Relative HTML path inside `games/` matching `/^(?:[\w-]+\/)+[\w-]+\.html$/` (e.g., `"<slug>/guide.html"`). |
 | `featuredScreenshots` | Optional | Array of repo-relative paths such as `["games/images/screenshots/<slug>-1.jpg"]`. |
 | `featured` / `recommended` | Maintainer-curated | Omit or set to `false` in new PRs. |
+| `shelf` | Yes | `"canonical"` (default library), `"lab"` (prototypes/variants), or `"hidden"`. New games usually start as `"lab"` or `"canonical"` with `status: "preview"`. See [`docs/canonical-map.md`](docs/canonical-map.md). |
+| `sessionMinutes` | Recommended | Typical run length: `2`, `5`, `15`, or `30`. Used by filters and `llms.txt`. |
+| `moods` | Recommended | Closed vocabulary: `chill`, `hardcore`, `brainy`, `couch-2p`, `business`, `spooky`, `creative`. |
+| `localMultiplayer` | Optional | `true` when verified local couch multiplayer (not online-only). |
 | `packageBytes` | Auto-generated | **Never set manually.** Computed automatically into [`games/catalog-data.js`](games/catalog-data.js). |
+
+Optional heavy assets that must not count toward the 10 MB boot package (for example Earth Criminal Simulator megadetail / talk banks) live under [`games/_stream/<slug>/`](games/_stream/) and are loaded with dynamic `import()` only after first play.
 
 ### 5. Rebuild the offline catalog & run validation checks
 

@@ -26,6 +26,10 @@ const browser = await engines[engine].launch(engine === "chromium" && channel ? 
 try {
   const page = await browser.newPage();
   await page.addInitScript((entries) => {
+    // Static smoke rewrites /ggg/* itself; a registered service worker would
+    // intercept those navigations and return 404s outside Vercel.
+    navigator.serviceWorker?.getRegistrations?.().then((regs) => regs.forEach((r) => r.unregister()));
+    try { Object.defineProperty(navigator, "serviceWorker", { get: () => undefined }); } catch {}
     for (const { date, slug } of entries) {
       localStorage.setItem("gg:daily:" + date, JSON.stringify({ slug, score: 100 }));
     }
@@ -41,13 +45,15 @@ try {
       await route.fulfill({ path: path.join(rootDir, "index.html"), contentType: "text/html; charset=utf-8" });
       return;
     }
-    let destination = "/" + parts.slice(1).join("/");
     if (parts[1] === "play" && parts[2]) {
-      requested.searchParams.set("game", parts[2]);
-      destination = "/play.html" + requested.search;
+      // Keep the /ggg/play/<slug> URL (game-route.js reads the path) while serving play.html.
+      await route.fulfill({ path: path.join(rootDir, "play.html"), contentType: "text/html; charset=utf-8" });
+      return;
     }
-    else if (["info", "guide"].includes(parts[1]) && parts[2]) destination = `/_discovery/${parts[1]}/${encodeURIComponent(parts[2])}.html`;
+    let destination = "/" + parts.slice(1).join("/");
+    if (["info", "guide"].includes(parts[1]) && parts[2]) destination = `/_discovery/${parts[1]}/${encodeURIComponent(parts[2])}.html`;
     else if (parts[1] === "test" && parts[2]) destination = `/tester/index.html?game=${encodeURIComponent(parts[2])}`;
+    else if (parts[1] === "roadmap") destination = "/roadmap.html" + requested.search;
     await route.fallback({ url: requested.origin + destination });
   });
   await page.route("**/collections/*", async (route) => {

@@ -1,4 +1,4 @@
-// Generator for games/gravegain3dD/megadetail/union-depot.js (deterministic, authoring-time only).
+// Generator for games/_stream/gravegain3dD/megadetail/union-depot.js (deterministic, authoring-time only).
 // Seed 2847713 (mulberry32). Run: node scripts/gen-union-depot.mjs
 // Emits Union Station transit-hub dressing south of the headhouse: concourse deck,
 // entry stairs, ticket kiosks, departure boards, benches, luggage carts, island

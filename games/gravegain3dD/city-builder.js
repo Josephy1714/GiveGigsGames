@@ -2393,8 +2393,8 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
     const loadMegaDetail = async () => {
       try {
         const specs = [
-          ['mall-monuments', () => import('./megadetail/mall-monuments.js'), (m) => [m.buildMallMonuments]],
-          ['capitol-complex', () => import('./megadetail/capitol-complex.js'), (m) => [
+          ['mall-monuments', () => import('../_stream/gravegain3dD/megadetail/mall-monuments.js'), (m) => [m.buildMallMonuments]],
+          ['capitol-complex', () => import('../_stream/gravegain3dD/megadetail/capitol-complex.js'), (m) => [
             ['capitol-complex', m.buildCapitolComplex],
             ['capitol-boulevard', m.buildCapitolBoulevard],
             ['capitol-annex1', m.buildCapitolAnnex1],
@@ -2402,30 +2402,30 @@ export function buildFuturisticDC(scene, seed = CITY_SEED, options = {}) {
             ['capitol-annex3', m.buildCapitolAnnex3],
             ['capitol-annex4', m.buildCapitolAnnex4],
           ]],
-          ['kstreet-canyon', () => import('./megadetail/kstreet-canyon.js'), (m) => [m.buildKStreetCanyon]],
-          ['georgetown-row', () => import('./megadetail/georgetown-row.js'), (m) => [(a) => m.buildGeorgetownRow(a, { detail: MEGA_DETAIL })]],
-          ['tidal-basin', () => import('./megadetail/tidal-basin.js'), (m) => [m.buildTidalBasin]],
-          ['pentagon-fortress', () => import('./megadetail/pentagon-fortress.js'), (m) => [m.buildPentagonFortress]],
-          ['union-station', () => import('./megadetail/union-station.js'), (m) => [m.buildUnionStation]],
-          ['waterways', () => import('./megadetail/waterways.js'), (m) => [(a) => m.buildWaterways(a, { detail: MEGA_DETAIL })]],
-          ['spaceport-pad', () => import('./megadetail/spaceport-pad.js'), (m) => [(a) => m.buildSpaceportPad(a, MEGA_DETAIL)]],
-          ['interiors', () => import('./megadetail/interiors.js'), (m) => [m.buildInteriors]],
+          ['kstreet-canyon', () => import('../_stream/gravegain3dD/megadetail/kstreet-canyon.js'), (m) => [m.buildKStreetCanyon]],
+          ['georgetown-row', () => import('../_stream/gravegain3dD/megadetail/georgetown-row.js'), (m) => [(a) => m.buildGeorgetownRow(a, { detail: MEGA_DETAIL })]],
+          ['tidal-basin', () => import('../_stream/gravegain3dD/megadetail/tidal-basin.js'), (m) => [m.buildTidalBasin]],
+          ['pentagon-fortress', () => import('../_stream/gravegain3dD/megadetail/pentagon-fortress.js'), (m) => [m.buildPentagonFortress]],
+          ['union-station', () => import('../_stream/gravegain3dD/megadetail/union-station.js'), (m) => [m.buildUnionStation]],
+          ['waterways', () => import('../_stream/gravegain3dD/megadetail/waterways.js'), (m) => [(a) => m.buildWaterways(a, { detail: MEGA_DETAIL })]],
+          ['spaceport-pad', () => import('../_stream/gravegain3dD/megadetail/spaceport-pad.js'), (m) => [(a) => m.buildSpaceportPad(a, MEGA_DETAIL)]],
+          ['interiors', () => import('../_stream/gravegain3dD/megadetail/interiors.js'), (m) => [m.buildInteriors]],
           ...(MEGA_DETAIL >= 2 ? [
-            ['streetlife', () => import('./megadetail/streetlife.js'), (m) => [m.buildStreetlife], degreeApi],
+            ['streetlife', () => import('../_stream/gravegain3dD/megadetail/streetlife.js'), (m) => [m.buildStreetlife], degreeApi],
           ] : []),
-          ['parks-plazas', () => import('./megadetail/parks-plazas.js'), (m) => [m.buildParksPlazas]],
+          ['parks-plazas', () => import('../_stream/gravegain3dD/megadetail/parks-plazas.js'), (m) => [m.buildParksPlazas]],
           ...(MEGA_DETAIL >= 2 ? [
-            ['nightdressing', () => import('./megadetail/nightdressing.js'), (m) => [m.buildNightDressing], degreeApi],
-            ['fleet-variety', () => import('./megadetail/fleet-variety.js'), (m) => [m.buildFleetVariety], degreeApi],
-            ['crowd-props', () => import('./megadetail/crowd-props.js'), (m) => [m.buildCrowdProps], degreeApi],
+            ['nightdressing', () => import('../_stream/gravegain3dD/megadetail/nightdressing.js'), (m) => [m.buildNightDressing], degreeApi],
+            ['fleet-variety', () => import('../_stream/gravegain3dD/megadetail/fleet-variety.js'), (m) => [m.buildFleetVariety], degreeApi],
+            ['crowd-props', () => import('../_stream/gravegain3dD/megadetail/crowd-props.js'), (m) => [m.buildCrowdProps], degreeApi],
           ] : []),
-          ['skyline', () => import('./megadetail/skyline.js'), (m) => [(a) => m.buildSkyline(a, MEGA_DETAIL)]],
-        ['georgetown-canal-10mb', () => import('./megadetail/georgetown-canal.js'), (m) => [m.buildGeorgetownCanal]],
-        ['capitol-grounds-10mb', () => import('./megadetail/capitol-grounds.js'), (m) => [m.buildCapitolGrounds]],
-        ['union-depot-10mb', () => import('./megadetail/union-depot.js'), (m) => [m.buildUnionDepot]],
-        ['navy-yard-10mb', () => import('./megadetail/navy-yard.js'), (m) => [m.buildNavyYard]],
-        ['street-nav-10mb', () => import('./megadetail/street-nav.js'), (m) => [m.buildStreetNav]],
-        ['parks-grove-10mb', () => import('./megadetail/parks-grove.js'), (m) => [m.buildParksGrove]],
+          ['skyline', () => import('../_stream/gravegain3dD/megadetail/skyline.js'), (m) => [(a) => m.buildSkyline(a, MEGA_DETAIL)]],
+        ['georgetown-canal-10mb', () => import('../_stream/gravegain3dD/megadetail/georgetown-canal.js'), (m) => [m.buildGeorgetownCanal]],
+        ['capitol-grounds-10mb', () => import('../_stream/gravegain3dD/megadetail/capitol-grounds.js'), (m) => [m.buildCapitolGrounds]],
+        ['union-depot-10mb', () => import('../_stream/gravegain3dD/megadetail/union-depot.js'), (m) => [m.buildUnionDepot]],
+        ['navy-yard-10mb', () => import('../_stream/gravegain3dD/megadetail/navy-yard.js'), (m) => [m.buildNavyYard]],
+        ['street-nav-10mb', () => import('../_stream/gravegain3dD/megadetail/street-nav.js'), (m) => [m.buildStreetNav]],
+        ['parks-grove-10mb', () => import('../_stream/gravegain3dD/megadetail/parks-grove.js'), (m) => [m.buildParksGrove]],
         ];
         const selected = previewSection ? specs.filter(([name]) =>
           name === previewSection || (name === 'capitol-complex' && previewSection.startsWith('capitol-') && previewSection !== 'capitol-grounds-10mb')

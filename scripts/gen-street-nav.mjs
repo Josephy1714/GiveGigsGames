@@ -1,4 +1,4 @@
-// scripts/gen-street-nav.mjs — Generator for games/gravegain3dD/megadetail/street-nav.js
+// scripts/gen-street-nav.mjs — Generator for games/_stream/gravegain3dD/megadetail/street-nav.js
 // (deterministic, authoring-time only; run with: node scripts/gen-street-nav.mjs)
 // SEED = 28470704 (mulberry32-style LCG below). Emitted geometry is derived from the
 // live ROADS table imported from games/gravegain3dD/city-data.js, so the navigation

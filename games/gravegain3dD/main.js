@@ -2910,7 +2910,7 @@ function startMission(idx) {
     state.gigCanvassStepStart = 0; // startMission always resets missionStep to 0 above
     // Preload the 5000-line voter bank while the player walks to precinct 1;
     // encounters fall back to the hand-written bank until it lands.
-    import('./canvass-voters-5k.js').then(
+    import('../_stream/gravegain3dD/canvass-voters-5k.js').then(
       (mod) => { canvassVoters5k = mod.CANVASS_VOTERS_5K; },
       () => { /* fallback bank covers offline play */ },
     );
@@ -5101,7 +5101,7 @@ async function ensureCivTalk() {
     const [engine, bank, data] = await Promise.all([
       import('./civilian-talk.js'),
       import('./civilian-talk-bank.js'),
-      import('./civilian-talk-10k.js'),
+      import('../_stream/gravegain3dD/civilian-talk-10k.js'),
     ]);
     civTalkEngine = engine;
     civTalkBank = bank;

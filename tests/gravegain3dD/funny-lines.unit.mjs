@@ -2,16 +2,16 @@
 // Run: node tests/gravegain3dD/funny-lines.unit.mjs
 import { strict as assert } from 'node:assert';
 import { FUNNY_LINES_META } from '../../games/gravegain3dD/funny-lines-meta.js';
-import { FUNNY_TALK_OPENERS_5K } from '../../games/gravegain3dD/funny-talk-openers-5k.js';
-import { FUNNY_NPC_LINES, FUNNY_NPC_META } from '../../games/gravegain3dD/funny-npc-5k.js';
-import { FUNNY_RADIO_DJ_3K } from '../../games/gravegain3dD/funny-radio-3k.js';
-import { FUNNY_TAXI_2K } from '../../games/gravegain3dD/funny-taxi-2k.js';
-import { FUNNY_FOOD_2K } from '../../games/gravegain3dD/funny-food-2k.js';
-import { FUNNY_WANTED_2K } from '../../games/gravegain3dD/funny-wanted-2k.js';
-import { FUNNY_VEHICLE_2K } from '../../games/gravegain3dD/funny-vehicle-2k.js';
-import { FUNNY_WORLD_3K } from '../../games/gravegain3dD/funny-world-3k.js';
-import { FUNNY_ARREST_1K } from '../../games/gravegain3dD/funny-arrest-1k.js';
-import { FUNNY_PLAYER_BARK_TEXT } from '../../games/gravegain3dD/funny-player-bark-1k.js';
+import { FUNNY_TALK_OPENERS_5K } from '../../games/_stream/gravegain3dD/funny-talk-openers-5k.js';
+import { FUNNY_NPC_LINES, FUNNY_NPC_META } from '../../games/_stream/gravegain3dD/funny-npc-5k.js';
+import { FUNNY_RADIO_DJ_3K } from '../../games/_stream/gravegain3dD/funny-radio-3k.js';
+import { FUNNY_TAXI_2K } from '../../games/_stream/gravegain3dD/funny-taxi-2k.js';
+import { FUNNY_FOOD_2K } from '../../games/_stream/gravegain3dD/funny-food-2k.js';
+import { FUNNY_WANTED_2K } from '../../games/_stream/gravegain3dD/funny-wanted-2k.js';
+import { FUNNY_VEHICLE_2K } from '../../games/_stream/gravegain3dD/funny-vehicle-2k.js';
+import { FUNNY_WORLD_3K } from '../../games/_stream/gravegain3dD/funny-world-3k.js';
+import { FUNNY_ARREST_1K } from '../../games/_stream/gravegain3dD/funny-arrest-1k.js';
+import { FUNNY_PLAYER_BARK_TEXT } from '../../games/_stream/gravegain3dD/funny-player-bark-1k.js';
 import {
   ensureFunnyLines, pickFunnyRadio, pickFunnyFood, mergeFunnyNpcInto, funnyMeta,
 } from '../../games/gravegain3dD/funny-lines.js';

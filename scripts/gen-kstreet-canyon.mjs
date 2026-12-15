@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generator for games/gravegain3dD/megadetail/kstreet-canyon.js
+// Generator for games/_stream/gravegain3dD/megadetail/kstreet-canyon.js
 // K-Street neon arcology canyon dressing along the K-Street corridor reserve.
 // Deterministic: mulberry32 with fixed seed 28470135. No Date/Math.random.
 // Run: node scripts/gen-kstreet-canyon.mjs  (prints bytes written)

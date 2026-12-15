@@ -38,16 +38,16 @@ export async function ensureFunnyLines() {
   if (cache.radio && cache.npc && cache.talkOpeners) return cache;
   if (loadPromise) return loadPromise;
   loadPromise = Promise.all([
-    import('./funny-talk-openers-5k.js'),
-    import('./funny-npc-5k.js'),
-    import('./funny-radio-3k.js'),
-    import('./funny-taxi-2k.js'),
-    import('./funny-food-2k.js'),
-    import('./funny-wanted-2k.js'),
-    import('./funny-vehicle-2k.js'),
-    import('./funny-world-3k.js'),
-    import('./funny-arrest-1k.js'),
-    import('./funny-player-bark-1k.js'),
+    import('../_stream/gravegain3dD/funny-talk-openers-5k.js'),
+    import('../_stream/gravegain3dD/funny-npc-5k.js'),
+    import('../_stream/gravegain3dD/funny-radio-3k.js'),
+    import('../_stream/gravegain3dD/funny-taxi-2k.js'),
+    import('../_stream/gravegain3dD/funny-food-2k.js'),
+    import('../_stream/gravegain3dD/funny-wanted-2k.js'),
+    import('../_stream/gravegain3dD/funny-vehicle-2k.js'),
+    import('../_stream/gravegain3dD/funny-world-3k.js'),
+    import('../_stream/gravegain3dD/funny-arrest-1k.js'),
+    import('../_stream/gravegain3dD/funny-player-bark-1k.js'),
   ]).then(([talk, npc, radio, taxi, food, wanted, vehicle, world, arrest, bark]) => {
     cache.talkOpeners = talk.FUNNY_TALK_OPENERS_5K;
     cache.npc = npc.FUNNY_NPC_LINES;
