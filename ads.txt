@@ -1,1 +1,4 @@
+# Publisher setup: the active record below already matches the site's AdSense tag.
+# If your publisher changes, replace its second field (pub-XXXXXXXXXXXXXXXX)
+# with your AdSense publisher ID and update the client ID in the site's AdSense tags.
 google.com, pub-3430068432135682, DIRECT, f08c47fec0942fa0

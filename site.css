@@ -5282,3 +5282,29 @@ a.ticker-item:focus-visible {
   flex-wrap: wrap;
   gap: .5rem;
 }
+
+.topbar-network {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.topbar-network a:hover,
+.topbar-network a:focus-visible {
+  text-decoration: underline;
+}
+
+@media (max-width: 680px) {
+  .page-games .topbar {
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .topbar-network {
+    order: 5;
+    flex-basis: 100%;
+    padding-bottom: 0.25rem;
+  }
+}
