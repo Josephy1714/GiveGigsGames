@@ -1,5 +1,5 @@
 // GraveGain3dD: Playable genders + Sex-Change Clinic (Envoy healthcare covers it — free, anytime)
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { getHairMaterial } from './human-realism.js';
 import { registerTerrainPad } from './city-data.js';
 

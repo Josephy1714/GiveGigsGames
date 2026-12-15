@@ -1,5 +1,5 @@
 // GraveGain3dD: Futuristic DC Vehicles, Arcade Open-World Driving Physics & AI Traffic
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { buildRoadGraph, WORLD_BOUNDS, getTrafficSignalPhase, RAMP_TRUCK_ROUTES, CUSTOM_PAINTS, PERF_MODS, NEON_OPTIONS } from './city-data.js';
 import { createVolumetricHeadlights } from './volumetric-headlights.js';
 import { facingDot, shouldRenderInView } from './view-cull.js';

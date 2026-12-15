@@ -1,6 +1,6 @@
 // GraveGain3dD: 2847 Neo-Washington, D.C. 3D City Builder (Babylon.js)
 // Strict babylon-arena.entry.js compatibility + Rotated OBB / Spatial Hash / Vault / Occlusion / Water Physics
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, ROADS, CIRCLES, DISTRICTS, BUILDING_ZONES, GARAGES, KIOSKS, LORE_SHARDS, SAFEHOUSES,
   LANDMARKS, POTOMAC_CURVE, GEORGETOWN_CANAL, TIDAL_BASIN, REFLECTING_POOL,

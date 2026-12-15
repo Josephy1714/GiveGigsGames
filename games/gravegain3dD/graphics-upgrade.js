@@ -1,7 +1,7 @@
 // GraveGain3dD: 2847 Atmospheric Graphics Engine (100% verified babylon-arena.js exports)
 // Atmospheric Sky, Celestial Sun/Moon, Twinkling Starfield, Dual Orbital Mega-Rings & Station Pods,
 // Spaceport Tether Climber, Ionospheric Aurora, Horizon Mega-Citadel, Curved Water Shimmers & ACES Post-Processing
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { getPotomacCenterZ, TIDAL_BASIN, REFLECTING_POOL } from './city-data.js';
 import { ACES_EXPOSURE, ACES_CONTRAST, computeDaylight, computeSunsetFactor } from './lighting-curves.js';
 import { upgradeEnvironmentMaterials, updateEnvironmentMaterials } from './env-materials.js';

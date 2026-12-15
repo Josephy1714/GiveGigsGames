@@ -863,6 +863,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
     let selectedMapId = DEFAULT_MAP_ID;
     let selectedRaceDirection = "forward";
     let mode = "menu";
+    let lastOvertakeScore = 0;
     let menuView = "main";
     let disposeModelPreview;
     let menuPageIndex = 0;
@@ -4572,6 +4573,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         selectedRaceDirection = direction;
         resetRace();
         mode = "countdown";
+        window.overtakeShell?.update("start");
         countdownRemaining = COUNTDOWN_TOTAL_SECONDS;
         countdownLabel = "";
         menuPanel.hidden = true;
@@ -4636,6 +4638,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         syncMapBgm();
         renderMenu();
         updateHud();
+        window.overtakeShell?.update("pause");
     }
     function resumeRace() {
         if (mode !== "paused") {
@@ -4646,6 +4649,7 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         panelStatus.textContent = "Racing";
         syncMapBgm();
         updateHud();
+        window.overtakeShell?.update("resume");
     }
     function finishRace() {
         if (mode === "finished") {
@@ -4668,6 +4672,9 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         }
         showPostRaceSummary(place, breakdown);
         updateHud();
+        lastOvertakeScore = Number.isSafeInteger(breakdown.total) ? breakdown.total : 0;
+        window.overtakeShell?.finished({ score: lastOvertakeScore });
+        window.overtakeShell?.update();
     }
     function awardRaceRewards(place) {
         const empty = {
@@ -8615,6 +8622,18 @@ import * as BABYLON from "./vendor/babylon-overtake.js";
         hideLoadingScreen();
         requestAnimationFrame(frame);
     }
+    // Host shell (play.html iframe) integration: pause/resume/restart + score.
+    // window.overtakeShell is the session; null when standalone. Safe no-ops everywhere.
+    window.overtakeShell = window.GGGShellAdapter?.connect('overtake', {
+        hint: 'Hold throttle to launch, steer with arrows or WASD, and tap Space for nitro.',
+        state: () => (mode === "race" || mode === "countdown"
+            ? "playing"
+            : mode === "paused" ? "paused" : mode === "finished" ? "game_over" : "menu"),
+        pause: () => pauseRace(),
+        resume: () => resumeRace(),
+        restart: () => startRace(),
+        getScore: () => lastOvertakeScore
+    }) ?? null;
     void loadAssets().then(() => {
         init();
         if (window.parent !== window && window.location.origin !== "null") {

@@ -13,7 +13,7 @@
 // game stays fully offline-friendly. If the vendor bundle ever lacks
 // PBRMaterial/DynamicTexture, the pass falls back to tuned StandardMaterials
 // so the game never breaks.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { RIG_CONTRACT, HUMAN_PROP, resolveProps } from './human-model.js';
 
 const PBR_OK = typeof BABYLON.PBRMaterial === 'function'

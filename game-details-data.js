@@ -415,5 +415,68 @@ window.GIVEGIGSGAMES_DETAILS = {
     systems: "8 obstacle types, 7 power-ups (Coffee, Shield, Magnet, 2x, Boost, Notes, Mega-Coffee), 8 telegraphed Semester Bosses (every 1,600m from 1,800m), 10 characters, 10 upgrades, and 16 achievements.",
     saves: "Browser localStorage: semester-survival-runner-v1.",
     platform: "540×960 portrait 2.5D runner with swipe lane/jump/slide controls."
+  },
+  "zombie-cave-clearer": {
+    objective: "Survive the clock on timed subway, sewer, shelter, morgue, and foundry contracts — then the Brood Warden's cavern, the Morgue Mother, and an endless descent. Mine walls for scrap, grab XP gems, and pick 1 of 3 upgrades every level.",
+    modes: "Solo shift-based first-person voxel survivor: timed contracts plus an endless descent mode.",
+    systems: "Wall mining for scrap and loot, XP-driven 3-choice level-ups, wood barricades at chokepoints, bombs for crowds, minimap, unlockable cleaners and guns, and cavern boss fights.",
+    saves: "Browser localStorage: zcc-save-v1 (career progress, unlocks, and settings).",
+    platform: "Babylon.js + Havok WASM first-person voxel shooter with click-to-lock mouse look, WASD movement, and touch stick plus FIRE/JUMP/DIG/NADE/PLACE/AUTO buttons."
+  },
+  "gridlock-city-escape": {
+    objective: "Free the grid across 30 handcrafted traffic-escape challenges in six city districts: tap each vehicle with a clear straight exit, clearing blockers in the right order.",
+    modes: "Solo 3D traffic-escape puzzle with staged challenge progression.",
+    systems: "Exit-path vehicle dispatch, blocker ordering puzzles, Stages jump to unlocked challenges, and graphics, sound, and haptics settings.",
+    saves: "Progress and settings persist in this browser via localStorage.",
+    platform: "Touch-first 3D puzzle with tap/click dispatch and keyboard-accessible controls."
+  },
+  gravegainvrA: {
+    objective: "Fight rhythm-driven dungeon runs and challenge the Warden: dual-wield pistol, revolver, buckler, or kite shield, return enemy bolts, and tune each run with score modifiers.",
+    modes: "Solo arena combat runs with score modifiers across Quest, mobile, and desktop.",
+    systems: "Per-hand trigger fire and grip guard timing for bolt reflection, arena aiming, and Warden boss encounters.",
+    saves: "Records and run history persist in this browser via localStorage.",
+    platform: "Quest VR plus mobile drag-to-aim touch and desktop click-to-fire with touch, keyboard, and gamepad inputs."
+  },
+  "last-days-apocalypse": {
+    objective: "Survive hardcore 3D isometric zombie survival in New Haven Valley: loot a spatial grid, manage 12-zone wounds, outsmart tri-modal infected senses, and invent tools through Infinite Creation.",
+    modes: "Solo open-ended survival simulation in New Haven Valley.",
+    systems: "Spatial grid looting, 12-zone wound model, tri-modal infected senses, scrap combining with learn-by-doing recipes, crouch, melee, inventory, medical, orbit camera, and pause/save.",
+    saves: "Survival progress persists in this browser via localStorage.",
+    platform: "3D isometric survival sim with WASD keyboard and mouse orbit plus touch controls."
+  },
+  gravegain2dF: {
+    objective: "Farm by day, raid by dusk: pick Dwarves, Orcs, or Elves, grow crops on MoonRock, train Scouts and Breakers, and raid three rival farms under the Giantess's shadow.",
+    modes: "Solo farm-and-raid strategy: day-phase farming, dusk-phase raids across rival farms and seasons.",
+    systems: "Race picks, crop plots and farm tools, Scout and Breaker training, raid deployment, loot, and upgrade progression.",
+    saves: "Farm progress persists in this browser via localStorage.",
+    platform: "Click or tap farm tools, plots, and deployment buttons; Tab and Enter operate the controls on keyboard."
+  },
+  "gravegain-rpg-podcast-bot": {
+    objective: "Run an automatic or custom Compact d6 actual-play podcast: combat, roleplay, meta-banter, merchants, and rest activities on a necromantic-relay main quest with side quests.",
+    modes: "Automatic or Custom episode generation with optional manual control of hero turns.",
+    systems: "d6 combat, roleplay scenes, merchants, rest activities, Kokoro voices, and per-turn Attack, Ability, Check, or Auto play.",
+    saves: "Episodes, settings, and progress persist in this browser via localStorage.",
+    platform: "Browser audio experience with button-driven play and touch plus keyboard controls."
+  },
+  gravegain3dE: {
+    objective: "Cross MoonRock before the first humans: clear four shrine fights, trade in three warded towns, work the Sparkite forge, ride mounts, and take down the Bone Crown — banking packs in town wards, dropping them when you fall outside.",
+    modes: "Solo action RPG: shrine campaign plus errand chronicle, repeatable hunts, mounts, and waystones.",
+    systems: "Racial specials, dodge, shrine starts, town banking and forging, mount and waystone travel, journal, hero sheet, and codex.",
+    saves: "Hero progress persists in this browser via localStorage.",
+    platform: "3D action RPG with WASD keyboard and drag-look mouse controls plus touch controls."
+  },
+  "country-generalizer": {
+    objective: "Deduce the mystery nation from the Top 100 most populous countries across 36 generalization dimensions — food, fauna, flora, exports, demographics, and geography.",
+    modes: "Solo deduction with Hourly, Daily, Weekly 3x, and Practice resets.",
+    systems: "Top-100 country guessing with score penalties, dimension unlocks per miss, and Geo-Radar distance and bearing hints.",
+    saves: "Scores and streaks persist in this browser via localStorage.",
+    platform: "Type or tap guessing with slash-to-focus and arrow-key navigation on touch and keyboard."
+  },
+  "semester-survival-3d-playable": {
+    objective: "Play Jay's 3D Kenyan university campus runner preview: dodge traffic and obstacles, collect coins and power-ups, and unlock upgrades. The full eight-semester campaign and proper level endings are still in development.",
+    modes: "Solo 3D endless-runner preview with lanes, jumps, and slides.",
+    systems: "Lane changes, jumps, slides, coins, power-ups, unlockable upgrades, and pause.",
+    saves: "Preview progress persists in this browser via localStorage.",
+    platform: "Keyboard lane/jump/slide controls with swipe touch controls."
   }
 };

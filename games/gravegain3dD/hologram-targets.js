@@ -11,7 +11,7 @@
 //   holoRange.damageFromSegment(a, b, dmg);                   // player projectiles
 //   holoRange.damageMelee(center, range, dmg, dirX, dirZ);    // melee swings
 //   holoRange.findAimTarget(origin, maxDist);                 // mobile aim-lock assist
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 
 // Firing-range anchor: open plaza ground south-east of the Neo-Capitol district,
 // clear of the Tidal Basin water band (z in -98..-133) and the Mall crowds.

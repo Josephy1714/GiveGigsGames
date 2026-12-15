@@ -1,4 +1,4 @@
-import * as B from '../gravegain3dC/vendor/babylon-arena.js';
+import * as B from './vendor/babylon-arena.js';
 import { createAudioEngine } from './audio.js';
 import {
   ammoLabel, cancelReload, consumeShot, createGunState, gunItemById, startReload, updateReload,

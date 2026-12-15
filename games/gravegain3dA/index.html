@@ -119,6 +119,65 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <link rel="stylesheet" href="../_shared/gravegain.css">
 </head>
 <body class="TEMPLATE-4weird-game-page">
+    <!-- Boot progress: determinate, moves only on completed script groups. -->
+    <div id="gg3da-loading" role="status" aria-live="polite" aria-label="Loading GraveGain 3D">
+        <div class="gg3da-loading-card">
+            <span class="gg3da-loading-kicker">GRAVEGAIN UNIVERSE · MOONROCK</span>
+            <strong>GRAVEGAIN3D</strong>
+            <span id="gg3da-loading-message">Fetching game code…</span>
+            <div class="gg3da-loading-track"><span id="gg3da-loading-fill"></span></div>
+            <div id="gg3da-loading-pct">0%</div>
+            <ol id="gg3da-loading-stages">
+                <li data-stage="engine">World engine</li>
+                <li data-stage="systems">Combat systems</li>
+                <li data-stage="presentation">Presentation layer</li>
+                <li data-stage="campaign">MoonRock campaign</li>
+                <li data-stage="ready">Ready</li>
+            </ol>
+        </div>
+    </div>
+    <style>
+        #gg3da-loading{position:fixed;inset:0;z-index:9000;display:flex;align-items:center;justify-content:center;background:#04030a;color:#f5e6c8;font-family:sans-serif}
+        #gg3da-loading.hidden{display:none}
+        .gg3da-loading-card{display:flex;flex-direction:column;gap:.5rem;align-items:center;max-width:26rem;padding:2rem;text-align:center}
+        .gg3da-loading-kicker{font-size:.7rem;letter-spacing:.2em;opacity:.7}
+        .gg3da-loading-track{width:16rem;max-width:70vw;height:.5rem;border-radius:.25rem;background:#2a2438;overflow:hidden}
+        #gg3da-loading-fill{display:block;height:100%;width:0;background:#c9a227}
+        #gg3da-loading-stages{list-style:none;margin:.5rem 0 0;padding:0;font-size:.8rem;opacity:.85}
+        #gg3da-loading-stages li.done{text-decoration:line-through;opacity:.6}
+        #gg3da-loading-stages li.active{font-weight:700}
+    </style>
+    <script>
+        // Determinate boot progress (same __ggBootStage pattern as gravegain3dD):
+        // the bar only moves when a script group has finished parsing.
+        (function () {
+            var order = ['engine', 'systems', 'presentation', 'campaign', 'ready'];
+            window.__ggBootStage = function (key, label, pct) {
+                try {
+                    var msg = document.getElementById('gg3da-loading-message');
+                    if (msg && label) msg.textContent = label;
+                    var clamped = Math.max(0, Math.min(100, Math.round(pct)));
+                    var fill = document.getElementById('gg3da-loading-fill');
+                    if (fill) fill.style.width = clamped + '%';
+                    var pctEl = document.getElementById('gg3da-loading-pct');
+                    if (pctEl) pctEl.textContent = clamped + '%';
+                    var items = document.querySelectorAll('#gg3da-loading-stages li');
+                    for (var i = 0; i < items.length; i++) {
+                        var k = items[i].getAttribute('data-stage');
+                        items[i].classList.toggle('done', order.indexOf(k) < order.indexOf(key));
+                        items[i].classList.toggle('active', k === key);
+                    }
+                } catch (_) { /* loading UI is best-effort */ }
+            };
+            window.addEventListener('error', function (ev) {
+                var overlay = document.getElementById('gg3da-loading');
+                var msg = document.getElementById('gg3da-loading-message');
+                if (overlay && msg && !overlay.classList.contains('hidden')) {
+                    msg.textContent = 'A game file failed to load. Reload to try again.';
+                }
+            }, true);
+        }());
+    </script>
     <div class="game-wrapper">
         <!-- Main Game Screen (HUD + Canvas) -->
         <div class="game-main hidden" id="gameMain">
@@ -742,6 +801,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <script src="../html/fourweird-graphics.js"></script>
     <script src="engine/graphics-settings.js"></script>
     <script src="engine/game-runtime.js"></script>
+    <script>window.__ggBootStage && window.__ggBootStage('engine', 'World engine loaded…', 20);</script>
     <script>
         // Offline play: cache same-folder assets on first visit (http/https only).
         if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
@@ -752,6 +812,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     </script>
     <script src="gg3da-mech-streak.js"></script>
     <script src="gg3da-ux.js"></script>
+    <script>window.__ggBootStage && window.__ggBootStage('systems', 'Combat systems loaded…', 45);</script>
     <!-- AAA presentation layer: many focused modules, boot first. See aaa/ folder. -->
     <script src="aaa/00-aaa-boot.js"></script>
     <script src="aaa/10-fx-film.js"></script>
@@ -763,6 +824,7 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <script src="aaa/70-hud-runstats.js"></script>
     <script src="aaa/80-audio-director.js"></script>
     <script src="aaa/90-menu-upgrade.js"></script>
+    <script>window.__ggBootStage && window.__ggBootStage('presentation', 'Presentation layer loaded…', 70);</script>
     <!-- Lore campaign: 10-mission MoonRock saga. Boot/registry first, packs, systems last. -->
     <script src="campaign/00-campaign-boot.js"></script>
     <script src="campaign/m01.js"></script>
@@ -778,6 +840,27 @@ html,body{width:100%!important;height:100%!important;min-height:0!important;max-
     <script src="campaign/10-campaign-director.js"></script>
     <script src="campaign/20-campaign-ui.js"></script>
     <script src="campaign/30-campaign-codex.js"></script>
+    <script>window.__ggBootStage && window.__ggBootStage('campaign', 'MoonRock campaign loaded…', 85);</script>
+    <script>
+        // Hide the boot overlay once the live game instance exists (built on
+        // DOMContentLoaded by engine/game-runtime.js). Best-effort like 3dD.
+        (function () {
+            var tries = 0;
+            var timer = setInterval(function () {
+                tries += 1;
+                if (window.GraveGainGame) {
+                    clearInterval(timer);
+                    if (window.__ggBootStage) window.__ggBootStage('ready', 'MoonRock is ready', 100);
+                    var overlay = document.getElementById('gg3da-loading');
+                    if (overlay) overlay.classList.add('hidden');
+                } else if (tries >= 120) {
+                    clearInterval(timer);
+                    var msg = document.getElementById('gg3da-loading-message');
+                    if (msg) msg.textContent = 'Still starting… if the menu never appears, reload the game.';
+                }
+            }, 250);
+        }());
+    </script>
     <script src="../html/game-meta.js"></script>
     <script>
         (function() {

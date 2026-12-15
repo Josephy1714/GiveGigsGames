@@ -1849,6 +1849,7 @@ class GameApp {
     const hud = document.getElementById('game-hud');
     if (hud) hud.classList.remove('hidden');
     this.state.setGameState(GameState.PLAYING);
+    window.lwzShell?.update("start");
     this.audio.setIntensity(1);
     this.showWaveBanner(1, false);
     this.updateWaveProgress();
@@ -1953,8 +1954,10 @@ class GameApp {
       // Cryo-freeze pause compensation lives in StateManager._trackStateClock
       // (shifts freezeUntil on resume); nothing to stash here.
       this.state.setGameState(GameState.PAUSED);
+      window.lwzShell?.update("pause");
     } else if (this.state.currentState === GameState.PAUSED) {
       this.state.setGameState(GameState.PLAYING);
+      window.lwzShell?.update("resume");
       const pauseScreen = document.getElementById('TEMPLATE-4weird-pause-screen');
       if (pauseScreen) pauseScreen.classList.add('hidden');
       const hud = document.getElementById('game-hud');
@@ -2193,6 +2196,8 @@ class GameApp {
       this._gameOverPending = false;
       this.gameTimeScale = 1;
       this.state.setGameState(GameState.GAME_OVER);
+      window.lwzShell?.finished({ score: Number(this.state.score) || 0 });
+      window.lwzShell?.update();
       this.blurMobileInput();
       this.unlockFrameHeight();
       this.audio.stopAll();
@@ -2608,6 +2613,23 @@ window.addEventListener('load', () => {
     }
   }
 });
+
+// Host shell (play.html iframe) integration: pause/resume/restart + score.
+// window.lwzShell is the session; null when standalone. Safe no-ops everywhere.
+window.lwzShell = window.GGGShellAdapter?.connect('lastwordszombies', {
+  hint: 'Type the decryption words to banish each wave before they breach the shield.',
+  state: () => window.game?.state?.currentState ?? 'menu',
+  pause: () => {
+    const app = window.game;
+    if (app && app.state.currentState === GameState.PLAYING) app.togglePause();
+  },
+  resume: () => {
+    const app = window.game;
+    if (app && app.state.currentState === GameState.PAUSED) app.togglePause();
+  },
+  restart: () => window.game?.startGame(),
+  getScore: () => Number(window.game?.state?.score) || 0
+}) ?? null;
 
 if (window.frameElement?.id === "game-frame" && new URLSearchParams(location.search).get("ggTester") === "1") {
   window.parent.GGGTestCheats?.register(window, {

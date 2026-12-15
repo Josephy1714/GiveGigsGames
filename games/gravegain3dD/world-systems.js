@@ -1,5 +1,5 @@
 // GraveGain3dD: Skyline Flying Traffic, Metro-Sec Pursuit Drones, Neon Rain & Pooled 3D VFX
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { WORLD_BOUNDS, ROADS } from './city-data.js';
 
 const FULL_TURN = Math.PI * 2;

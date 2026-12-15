@@ -173,6 +173,7 @@ async function verifyLeyLineStartup(page, frame) {
 
   await playMarch(frame);
   await activate(page.getByRole("link", { name: "Back to game select" }), { timeout: 5000 });
+  await page.locator("#catalog-shelf").selectOption("lab");
   await activate(page.locator('#all-games .gcard-play[data-launch="gravegain1dB"]'), { timeout: 10000 });
   await page.locator("#player-loading").waitFor({ state: "hidden", timeout: 12000 });
   await page.frameLocator("#game-frame").locator("#gg1dMenu").waitFor({ state: "visible", timeout: 5000 });
@@ -463,10 +464,25 @@ try {
           await frame.waitForFunction(previous => document.querySelector("#weapon-val").textContent !== previous, weapon);
           await activate(frame.locator("#menu-btn"));
           await activate(frame.locator('[data-mode="rts"]'));
-          const field = await frame.locator("#renderCanvas").boundingBox();
-          await activate(frame.locator("#renderCanvas"), { position: { x: field.width / 2, y: field.height * 0.55 } });
-          await frame.getByText("Squad rally point set", { exact: true }).waitFor({ timeout: 5000 });
-          await activate(frame.locator("#menu-btn"));
+          // First-run coach auto-hides outside the menu on the game's 500ms poll;
+          // wait for that instead of racing its dismiss button mid-transition.
+          await frame.locator("#gg3dc-ux-coach").waitFor({ state: "hidden", timeout: 5000 });
+          await activate(frame.locator("#rts-select-army"));
+          const tap = await frame.evaluate(() => {
+            const canvas = document.querySelector("#renderCanvas");
+            const rect = canvas.getBoundingClientRect();
+            for (const fy of [0.3, 0.42, 0.55, 0.68, 0.8]) {
+              for (const fx of [0.2, 0.35, 0.5, 0.65, 0.8]) {
+                const x = rect.left + rect.width * fx, y = rect.top + rect.height * fy;
+                if (document.elementFromPoint(x, y) === canvas) return { dx: x - rect.left, dy: y - rect.top };
+              }
+            }
+            return null;
+          });
+          assert.ok(tap, "No unobstructed canvas pixel for the rally-point tap");
+          await activate(frame.locator("#renderCanvas"), { position: { x: tap.dx, y: tap.dy } });
+          await frame.locator("#rts-hint").getByText(/(Move|Attack-Move|Focus fire): \d+ units/i).waitFor({ timeout: 5000 });
+          await activate(frame.locator("#rts-menu-btn"));
           await activate(frame.locator('[data-mode="autobattler"]'));
           await frame.locator("#overlay").waitFor({ state: "hidden" });
         }
@@ -513,11 +529,15 @@ try {
         }
         if (game.slug === "overtake") {
           await frame.locator("#loadingScreen").waitFor({ state: "hidden", timeout: 6000 });
-          await activate(frame.getByRole("button", { name: /Start.*Choose a race level/i }));
-          await activate(frame.getByRole("button", { name: "Forward", exact: true }));
+          await activate(frame.getByRole("button", { name: /Quick Race/i }));
           await frame.locator(desktop ? '#app[data-mode="race"]' : '#app[data-mode="race"] #touchControls').waitFor();
-          await frame.waitForFunction(() => Number(document.querySelector("#hudSpeed").textContent) >= 40,
-            undefined, { timeout: 12000 });
+          await frame.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" })));
+          try {
+            await frame.waitForFunction(() => Number(document.querySelector("#hudSpeed").textContent) >= 40,
+              undefined, { timeout: 12000 });
+          } finally {
+            await frame.evaluate(() => window.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowUp" })));
+          }
           await activate(frame.locator("#pauseButton"));
           await frame.locator('#app[data-mode="paused"]').waitFor();
           const speed = await frame.locator("#hudSpeed").textContent();

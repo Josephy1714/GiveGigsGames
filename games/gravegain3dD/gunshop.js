@@ -1,6 +1,6 @@
 // GraveGain3dD: Gun Shops — purchasable arsenal + firing-range anchors
 // Self-contained: defines shop data, builds 3D shops, exposes shop logic for main.js
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { GUN_ITEMS, gunShopDesc, isInfiniteAmmo } from './guns.js';
 import { registerTerrainPad } from './city-data.js';
 

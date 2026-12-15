@@ -1,5 +1,5 @@
 // GraveGain3dD: Grocery Marts — full Hypercube food catalog for sale across Neo-DC.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { FOOD_CATALOG, describeFoodEffects } from './inventory.js';
 import { registerTerrainPad } from './city-data.js';
 

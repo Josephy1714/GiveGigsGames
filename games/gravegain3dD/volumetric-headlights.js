@@ -1,7 +1,7 @@
 // GraveGain3dD: GPU-instanced volumetric fog headlight cones for all cars.
 // Uses only 3 Babylon thin-instanced draw calls total (civilian outer fog cone,
 // civilian forward-scattering inner core, and police cyan-white fog cone).
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 
 const MAX_CARS = 48;
 const CONES_PER_CAR = 2;

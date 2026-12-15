@@ -375,7 +375,7 @@
         "solo"
       ],
       "runtimeType": "static",
-      "controls": "Click or tap farm tools, plots, and deployment buttons. On keyboard, use Tab and Enter to operate the controls.",
+      "controls": "Click or tap farm tools, plots, and deployment buttons to plant, tend, harvest, train Scouts and Breakers, and launch raids. On keyboard: Tab moves between controls, Enter or Space activates. Win 2 of 3 lanes to take a rival farm; progress saves automatically.",
       "moods": [
         "chill",
         "hardcore"

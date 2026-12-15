@@ -956,6 +956,7 @@ body.mode-rts.rts-console-collapsed #rts-console {
 @media (max-width: 420px) {
     #rts-console { grid-template-columns: 1fr; grid-template-areas: "inspector" "cmd"; max-height: min(48dvh, 360px); }
     #rts-map-panel { display: none; }
+    #rts-mobile-bar { left: 8px; right: auto; transform: none; max-width: calc(100vw - 110px); overflow-x: auto; }
     #rts-mobile-bar button { min-width: 42px; padding: 6px 8px; font-size: 10px; }
 }
 

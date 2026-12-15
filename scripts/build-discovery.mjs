@@ -99,7 +99,7 @@ function renderGuide(template, game) {
     const source = `/games/${game.guideEntrypoint}`;
     html = html.replace('<div id="authored-guide" hidden></div>', () => [
       '<div id="authored-guide">',
-      `<noscript><p><a href="${source}">Open the ${escape(game.title)} walkthrough</a></p></noscript>`,
+      `<noscript><p><a href="${source}">Open the ${escape(game.title.replace(/^The\s+/i, ""))} walkthrough</a></p></noscript>`,
       `<iframe class="guide-frame" title="${escape(game.title)} detailed walkthrough" src="${source}"></iframe>`,
       "</div>"
     ].join("\n"));

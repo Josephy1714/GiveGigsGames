@@ -15,7 +15,7 @@
 // Runtime terrain drape: generated Y values assume grade≈0; wrap addBox/addCyl/
 // addSurfaceBox/addAABBCollider with terrainHeight(x,z) so paint/ramps/totems
 // sit on Agent 1 hills without regenerating the entire SN coordinate table.
-import { terrainHeight } from '../city-data.js';
+import { terrainHeight } from '../../../gravegain3dD/city-data.js';
 
 export function buildStreetNav(api) {
   const {

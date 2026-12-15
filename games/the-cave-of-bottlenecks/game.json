@@ -2,7 +2,7 @@
     "title": "The Cave of Bottlenecks",
     "slug": "the-cave-of-bottlenecks",
     "description": "Identify bottlenecks, remove them, grow! Shine the Green Cat's AI light cone on stalactites of Hiring Delays and CRM Complexity to clear the cave path.",
-    "genre": "Puzzler",
+    "genre": "Puzzle",
     "tags": ["HTML5", "Puzzle", "Three.js", "Adventure"],
     "maker": {
         "name": "Madi AI Creative Team",
@@ -38,8 +38,8 @@
         "external": [
             {
                 "type": "script",
-                "url": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
-                "description": "Three.js Library"
+                "url": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
+                "description": "Three.js Library (fallback; primary is the local ../html/vendor/three-r128.min.js)"
             }
         ],
         "local": ["game.js", "game.css"]

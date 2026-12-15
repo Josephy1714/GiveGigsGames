@@ -1,6 +1,6 @@
 // GraveGain 3dD: Earth Criminal Simulator — Futuristic Washington, D.C.
 // Built on the GraveGain3dC Babylon.js 9.37.0 Engine
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, DISTRICTS, LANDMARKS, GARAGES, KIOSKS, MISSIONS, LORE_SHARDS, getDistrictAt,
   WANTED_TUNING, ECONOMY, GIG_BOARD, CANVASS, CAREERS, CAREER_XP_RANKS, CUSTOM_PAINTS,

@@ -7,7 +7,7 @@
 // toggle with the gunsmith state (optic / muzzle / grip / magazine / ammo).
 // Rebuilds are cheap (boxes/cylinders) and happen only on weapon switch or
 // equip/strip, never per frame.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 
 const AMMO_TINT = {
   'ap-rounds': [1.0, 0.55, 0.15],

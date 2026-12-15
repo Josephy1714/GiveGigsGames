@@ -40,8 +40,8 @@
         "external": [
             {
                 "type": "script",
-                "url": "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
-                "description": "Three.js Library"
+                "url": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js",
+                "description": "Three.js Library (fallback; primary is the local ../html/vendor/three-r128.min.js)"
             }
         ],
         "local": ["realistic-assets.js", "game.js", "game.css", "dlc-systems.js", "dlc-music.js"]

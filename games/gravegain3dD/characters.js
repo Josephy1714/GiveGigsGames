@@ -1,5 +1,5 @@
 // GraveGain3dD: Articulated 3D Player Avatar, Earth Civilians & Metro-Sec Enforcers
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import {
   WORLD_BOUNDS, WANTED_TUNING, getTrafficSignalPhase, CYBERWARE_UPGRADES, terrainSlope,
   overlapsDrivableRoad

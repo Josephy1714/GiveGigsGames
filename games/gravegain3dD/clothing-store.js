@@ -1,5 +1,5 @@
 // GraveGain3dD: Clothing boutiques — full outfit swaps + dye colors.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { registerTerrainPad } from './city-data.js';
 
 export const CLOTHING_STORES = [

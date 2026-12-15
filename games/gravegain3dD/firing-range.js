@@ -1,7 +1,7 @@
 // GraveGain3dD: Firing Ranges + Hologram-People test targets
 // Builds one range per gun shop: booths, lanes, backstop, distance markers,
 // animated hologram humans with head/torso/limb hit zones + scoring API.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { GUN_SHOPS } from './gunshop.js';
 
 const RANGE_BEHIND_SHOP = 22;

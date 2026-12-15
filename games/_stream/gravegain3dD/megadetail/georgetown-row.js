@@ -8,7 +8,7 @@
 // helpers (shared instanced sources); seeded api.rand() only (no Math.random); LOD/cull via registerChunkMesh +
 // returned setDetail(d) handle for HEAVY meshes; DETAIL flag gates MED (detail>=1) and HEAVY (detail>=2) blocks;
 // per-frame sign sway pushed into animated[] (consumed by city update); module exports no update of its own.
-import { GEORGETOWN_CANAL } from '../city-data.js';
+import { GEORGETOWN_CANAL } from '../../../gravegain3dD/city-data.js';
 const CANAL = GEORGETOWN_CANAL || { x0: -904, x1: -504, z: 264, halfW: 9.6 };
 export function buildGeorgetownRow(api, opts) {
   opts = opts || {};

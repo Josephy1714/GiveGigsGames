@@ -1,6 +1,6 @@
 // GraveGain3dD: Envoy appearance — faces, skin, hair, clothes colors.
 // Female + trans-woman share one face/body pool (same look — the woke joke).
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import {
   SKIN_TONES, HAIR_COLORS, getSkinMaterial, getHairMaterial, getEyeMaterials,
   graftHair, applyPlayerFaceRebuild,

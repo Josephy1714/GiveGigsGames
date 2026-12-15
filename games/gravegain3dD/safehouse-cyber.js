@@ -1,6 +1,6 @@
 // GraveGain 3dD — Safehouses + Cyberware (playable progression hub).
 // Builds enterable loft markers from SAFEHOUSES and sells CYBERWARE_UPGRADES.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import { SAFEHOUSES, CYBERWARE_UPGRADES } from './city-data.js';
 
 export { SAFEHOUSES, CYBERWARE_UPGRADES };

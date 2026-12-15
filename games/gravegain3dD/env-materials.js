@@ -2,7 +2,7 @@
 // Upgrades shared city StandardMaterials in place with PBR when the vendor
 // ships it, else enriched StandardMaterial specular + procedural bump.
 // Soft-GL and high quality tiers fall back to lightweight color/specular only.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 
 const PBR_OK = typeof BABYLON.PBRMaterial === 'function'
   && typeof BABYLON.DynamicTexture === 'function';

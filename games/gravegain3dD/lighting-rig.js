@@ -2,7 +2,7 @@
 // ACES (or equivalent) tone mapping, and contact AO for humans.
 // Additive by design: the hemi key + dir sun stay owned by city-builder /
 // main.js; this module only adds lights and drives their intensities.
-import * as BABYLON from '../gravegain3dC/vendor/babylon-arena.js';
+import * as BABYLON from './vendor/babylon-arena.js';
 import {
   computeDaylight,
   computeRimIntensity,
