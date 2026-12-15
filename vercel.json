@@ -30,7 +30,7 @@
     { "source": "/collections/:collection", "destination": "/_discovery/collections/:collection.html" },
     { "source": "/ggg/", "destination": "/index.html" },
     { "source": "/ggg/test/:game", "destination": "/tester/index.html?game=:game" },
-    { "source": "/ggg/play/:game", "destination": "/play.html?game=:game" },
+    { "source": "/ggg/play/:game", "destination": "/_discovery/play/:game.html" },
     { "source": "/ggg/info/:game", "destination": "/_discovery/info/:game.html" },
     { "source": "/ggg/guide/:game", "destination": "/_discovery/guide/:game.html" },
     { "source": "/ggg/roadmap/:game", "destination": "/roadmap.html" }

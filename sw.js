@@ -89,9 +89,10 @@ self.addEventListener("fetch", (event) => {
     cacheResource(event, shell, {
       cacheKey: "/index.html", cacheFirst: true, refresh: true, maxBytes: 1_000_000, maxEntries: 25
     });
-  } else if (path === "/play.html" || path.startsWith("/ggg/play/")) {
-    // The player resolves the title from the current URL.
+  } else if (path === "/play.html") {
     cacheResource(event, shell, { cacheKey: "/play.html", maxBytes: 1_000_000, maxEntries: 25 });
+  } else if (path.startsWith("/ggg/play/")) {
+    cacheResource(event, pages, { cacheKey: path, maxBytes: 150_000, maxEntries: 70, fallback: "/play.html" });
   } else if (precache.includes(path)) {
     cacheResource(event, shell, { cacheKey: path, maxBytes: 1_000_000, maxEntries: 25 });
   } else if (path.startsWith("/ggg/info/") || path.startsWith("/ggg/guide/") || path.startsWith("/collections/")) {

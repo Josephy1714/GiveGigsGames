@@ -11,11 +11,14 @@ const markdown = (value) => oneLine(value).replace(/[\\\[\]<>]/g, "\\$&");
 
 function metadata(view, game) {
   const isGuide = view === "guide";
+  const isPlay = view === "play";
   const title = isGuide
     ? `${game.title} Guide: Controls & Tips | GiveGigs Games`
+    : isPlay ? `Play ${game.title} | GiveGigs Games`
     : game.metaTitle || `${game.title} — Play Online | GiveGigs Games`;
   const summary = isGuide
     ? `Learn the controls and how to play ${game.title}. ${game.controls || game.description || ""}`
+    : isPlay ? `Play ${game.title} in your browser. ${game.description || ""}`
     : game.metaDescription || game.description || `Play ${game.title} on GiveGigs Games.`;
   const characters = Array.from(oneLine(summary));
   const description = characters.length > 160
@@ -35,7 +38,7 @@ function metadata(view, game) {
       "@type": "ListItem", position: index + 1, ...entry
     }))
   }];
-  if (!isGuide) {
+  if (view === "info") {
     const modes = (game.modes || []).map((mode) => mode === "solo" ? "SinglePlayer" : "MultiPlayer");
     structured.push({
       "@context": "https://schema.org",
@@ -56,7 +59,7 @@ function metadata(view, game) {
     `<title>${escape(title)}</title>`,
     `<meta name="ggg-game" content="${escape(game.slug)}">`,
     `<meta name="description" content="${escape(description)}">`,
-    `<link rel="canonical" href="${escape(url)}">`
+    `<link rel="canonical" href="${escape(isPlay ? origin + route("info", game) : url)}">`
   ];
   for (const [prefix, attribute, properties] of [["og", "property", openGraph], ["twitter", "name", twitter]]) {
     for (const [key, value] of Object.entries(properties)) {
@@ -156,12 +159,14 @@ function collectionPage(collection, entries) {
 }
 
 export async function buildDiscovery(games, collections = []) {
-  const [infoTemplate, guideTemplate] = await Promise.all(
-    ["game.html", "ggg-guide.html"].map((file) => readFile(new URL(file, root), "utf8"))
+  const [infoTemplate, guideTemplate, playTemplate] = await Promise.all(
+    ["game.html", "ggg-guide.html", "play.html"].map((file) => readFile(new URL(file, root), "utf8"))
   );
   const views = [
     { name: "info", template: infoTemplate, render: renderInfo },
-    { name: "guide", template: guideTemplate, render: renderGuide }
+    { name: "guide", template: guideTemplate, render: renderGuide },
+    { name: "play", template: playTemplate, render: (template, game) =>
+      template.replace('id="game-title">Loading game…', () => `id="game-title">${escape(game.title)}`) }
   ];
   const sitemap = [{ url: library }];
   const titles = new Set();
@@ -170,7 +175,8 @@ export async function buildDiscovery(games, collections = []) {
     await mkdir(folder, { recursive: true });
     for (const game of games) {
       const meta = metadata(view.name, game);
-      const indexable = game.shelf !== "hidden" && (view.name === "info" || Boolean(game.guideEntrypoint));
+      const indexable = view.name === "info" ||
+        (view.name === "guide" && game.shelf !== "hidden" && Boolean(game.guideEntrypoint));
       const titleKey = meta.title.toLowerCase();
       if (titles.has(titleKey)) throw new Error(`Duplicate discovery page title: ${meta.title}`);
       titles.add(titleKey);
@@ -222,6 +228,8 @@ export async function buildDiscovery(games, collections = []) {
     `- [The Lab](${library}?shelf=lab#all-games)`,
     ...collections.map(({ id, title, description }) => `- [${markdown(title)}](${origin}/collections/${id}): ${markdown(description)}`),
     `- [Daily Game](${library}#daily-game): One seeded game per date in America/New_York. From December 15, 2026 the five-day rotation is CountryGeneralizer, AI Whack-a-Mole, Neon Snake, GRIDLOCK City Escape, then Neon Breaker.`,
+    "- [GiveGigs](https://givegigs.com/)",
+    "- [MattyJacks](https://mattyjacks.com/)",
     `- [Catalog JSON](${origin}/games/catalog.json)`,
     `- [Catalog usage guide](${origin}/skill.md)`, "",
     "## Games", "", ...listedGames.filter((game) => game.shelf === "canonical").map(entry), "",

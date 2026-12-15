@@ -1,4 +1,12 @@
 User-agent: *
 Disallow: /api/
 
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: CCBot
+Allow: /
+Disallow: /api/
+
 Sitemap: https://games.givegigs.com/sitemap.xml
