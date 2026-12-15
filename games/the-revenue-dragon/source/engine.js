@@ -53,12 +53,14 @@ function init() {
     btnLeft.addEventListener('touchstart', setLeft);
     btnLeft.addEventListener('mouseup', clearMove);
     btnLeft.addEventListener('touchend', clearMove);
+    btnLeft.addEventListener('touchcancel', clearMove);
     btnLeft.addEventListener('mouseleave', clearMove);
 
     btnRight.addEventListener('mousedown', setRight);
     btnRight.addEventListener('touchstart', setRight);
     btnRight.addEventListener('mouseup', clearMove);
     btnRight.addEventListener('touchend', clearMove);
+    btnRight.addEventListener('touchcancel', clearMove);
     btnRight.addEventListener('mouseleave', clearMove);
 
     btnFire.addEventListener('click', (e) => {

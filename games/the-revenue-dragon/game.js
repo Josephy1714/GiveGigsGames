@@ -381,6 +381,7 @@ function init() {
         btnLeft.addEventListener('touchstart', setLeft, { passive: false });
         btnLeft.addEventListener('mouseup', clearMove);
         btnLeft.addEventListener('touchend', clearMove);
+        btnLeft.addEventListener('touchcancel', clearMove);
         btnLeft.addEventListener('mouseleave', clearMove);
     }
     if (btnRight) {
@@ -388,6 +389,7 @@ function init() {
         btnRight.addEventListener('touchstart', setRight, { passive: false });
         btnRight.addEventListener('mouseup', clearMove);
         btnRight.addEventListener('touchend', clearMove);
+        btnRight.addEventListener('touchcancel', clearMove);
         btnRight.addEventListener('mouseleave', clearMove);
     }
 

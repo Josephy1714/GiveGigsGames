@@ -1768,7 +1768,7 @@
         });
         function finishCanvasPointer(e) {
             if (e.pointerId !== canvasPointerId) return;
-            if (!canvasSwipeDone && isPlaying && !isPaused) {
+            if (e.type === "pointerup" && !canvasSwipeDone && isPlaying && !isPaused) {
                 jump();
             } else if (canvasSwipeDone) {
                 setDuck(false);
