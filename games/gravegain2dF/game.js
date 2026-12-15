@@ -19,19 +19,29 @@ const races = {
   }
 };
 const raceSelect = $("race");
-let selectedRace = "";
-try { selectedRace = localStorage.getItem("gravegain2dF-race") || ""; } catch { /* A race can still be chosen for this session. */ }
-if (!races[selectedRace]) selectedRace = "";
+const raceHash = "#race=";
+const raceFromUrl = location.hash.startsWith(raceHash) ? location.hash.slice(raceHash.length) : "";
+let selectedRace = raceFromUrl;
+try {
+  selectedRace ||= localStorage.getItem("gravegain2dF-race") || "";
+} catch {
+  // A race can still be chosen without access to persistent storage.
+}
+if (!Object.hasOwn(races, selectedRace)) selectedRace = "";
 const race = races[selectedRace] || races.orc;
 const crops = race.crops;
 const cropKeys = Object.keys(crops);
 raceSelect.value = selectedRace;
 raceSelect.onchange = () => {
-  if (!races[raceSelect.value]) return;
-  try { localStorage.setItem("gravegain2dF-race", raceSelect.value); } catch {
-    $("race-description").textContent = "Browser storage is unavailable. Enable it to select and save a race.";
-    return;
+  if (!Object.hasOwn(races, raceSelect.value)) return;
+  const url = new URL(location.href);
+  try {
+    localStorage.setItem("gravegain2dF-race", raceSelect.value);
+    if (url.hash.startsWith(raceHash)) url.hash = "";
+  } catch {
+    url.hash = raceHash + raceSelect.value;
   }
+  history.replaceState(null, "", url);
   location.reload();
 };
 const units = {
