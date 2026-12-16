@@ -1520,8 +1520,23 @@ export class SantaRaceWarApp {
       },
       onBoostPad: (veh, pad) => {
         const vehState = veh.getState?.() ?? (veh.state || veh);
-        veh.applyBoost(1.0, pad?.power || 1.32);
-        vehState.nitro = clamp((vehState.nitro || 0) + 0.16, 0, 1);
+        const power = Math.max(pad?.power || 1.32, 1.32);
+        veh.applyBoost(1.45, power);
+        vehState.stuntBoostTimer = Math.max(vehState.stuntBoostTimer || 0, 1.45);
+        vehState.nitro = clamp((vehState.nitro || 0) + 0.18, 0, 1);
+        const mass = Math.max(400, vehState?.mass ?? veh.mass ?? 1080);
+        const dirX = pad?.dirX || vehState.forward?.x || 0;
+        const dirZ = pad?.dirZ || vehState.forward?.z || 1;
+        const dirLen = Math.hypot(dirX, dirZ) || 1;
+        veh.applyImpulse?.({
+          x: (dirX / dirLen) * mass * 7.5,
+          y: 0,
+          z: (dirZ / dirLen) * mass * 7.5,
+        });
+        if (vehState.isPlayer) {
+          this.audio.playNitroIgnite?.();
+          this.hud.showToast('⚡ BOOST PAD!', 'gold', 1.1);
+        }
       },
       onStuntRamp: (veh) => {
         const vehState = veh.getState?.() ?? (veh.state || veh);

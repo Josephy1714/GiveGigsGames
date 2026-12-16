@@ -5,7 +5,7 @@ import { SURFACE_IDS } from '../../games/santa-race-war/src/contracts.js';
 import { dot3, dist3, len3 } from '../../games/santa-race-war/src/core/math.js';
 import { TRACK_DEFS, ARENA_DEFS, WORLD_CONNECTOR_ROADS, sampleArenaRampHeight } from '../../games/santa-race-war/src/data/tracks.js';
 import { TrackSpline } from '../../games/santa-race-war/src/world/track-spline.js';
-import { createTerrainHeightSampler, projectToConnector, sampleRecoveryFloor } from '../../games/santa-race-war/src/world/world-builder.js';
+import { createTerrainHeightSampler, createTerrainMeshSampler, projectToConnector, sampleRecoveryFloor } from '../../games/santa-race-war/src/world/world-builder.js';
 
 test('North Pole GP TrackSpline: closed loop, ~2.45 km arc length, ~600 samples, smooth seam', () => {
   const def = TRACK_DEFS['north-pole-gp'];
@@ -217,6 +217,67 @@ test('Recovery sees all connector and Colosseum floors while preserving clearanc
   const bridge = trackSpline.samples.find((s) => s.zone === 'glacier-viaduct' && s.pos.y > 22);
   const under = { ...bridge.pos, y: bridge.pos.y - 5 };
   assert.ok(sampleRecoveryFloor(world, under) < under.y);
+});
+
+test('Ground-level shortcuts sit on the terrain and join the parent road', () => {
+  for (const tid of Object.keys(TRACK_DEFS)) {
+    const spline = new TrackSpline(TRACK_DEFS[tid]);
+    const heightAt = createTerrainHeightSampler(spline);
+    for (const branch of spline.getAllBranches()) {
+      const start = branch.samples[0];
+      const end = branch.samples[branch.samples.length - 1];
+      const startProj = spline.projectPoint(start.pos);
+      const endProj = spline.projectPoint(end.pos);
+      assert.ok(Math.hypot(start.pos.x - startProj.pos.x, start.pos.z - startProj.pos.z) < 1.2, `${tid} ${branch.id} entry must meet the parent road`);
+      assert.ok(Math.hypot(end.pos.x - endProj.pos.x, end.pos.z - endProj.pos.z) < 1.2, `${tid} ${branch.id} exit must meet the parent road`);
+      const startSurf = startProj.pos.y + (startProj.binormal?.y || 0) * (startProj.lateralOffset || 0);
+      const endSurf = endProj.pos.y + (endProj.binormal?.y || 0) * (endProj.lateralOffset || 0);
+      assert.ok(Math.abs(start.pos.y - startSurf) < 0.25, `${tid} ${branch.id} entry height must match the parent road`);
+      assert.ok(Math.abs(end.pos.y - endSurf) < 0.25, `${tid} ${branch.id} exit height must match the parent road`);
+      for (const join of [start, end]) {
+        for (const lat of [-join.halfWidth, join.halfWidth]) {
+          const x = join.pos.x + join.binormal.x * lat;
+          const y = join.pos.y + join.binormal.y * lat;
+          const z = join.pos.z + join.binormal.z * lat;
+          const edgeProj = spline.projectPoint({ x, y, z });
+          const edgeSurf = edgeProj.pos.y + (edgeProj.binormal?.y || 0) * (edgeProj.lateralOffset || 0);
+          assert.ok(
+            Math.abs(y - edgeSurf) < 0.16,
+            `${tid} ${branch.id} join edge floats ${(y - edgeSurf).toFixed(2)}m off the parent road`
+          );
+        }
+      }
+
+      for (const sample of branch.samples) {
+        if (sample.pos.y > 14.2) continue;
+        const terr = heightAt(sample.pos.x, sample.pos.z);
+        const gap = sample.pos.y - terr;
+        assert.ok(gap >= 0.14 && gap <= 0.62, `${tid} ${branch.id} t=${sample.t.toFixed(2)} floats ${gap.toFixed(2)}m above terrain`);
+      }
+    }
+  }
+});
+
+test('Rendered snow stays under shortcut pavement so the road can be driven cleanly', () => {
+  for (const tid of Object.keys(TRACK_DEFS)) {
+    const spline = new TrackSpline(TRACK_DEFS[tid]);
+    const heightAt = createTerrainHeightSampler(spline);
+    const meshHeightAt = createTerrainMeshSampler(heightAt, spline);
+    for (const branch of spline.getAllBranches()) {
+      for (const sample of branch.samples) {
+        for (const lat of [-sample.halfWidth, 0, sample.halfWidth]) {
+          const x = sample.pos.x + (sample.binormal?.x || 0) * lat;
+          const y = sample.pos.y + (sample.binormal?.y || 0) * lat;
+          const z = sample.pos.z + (sample.binormal?.z || 0) * lat;
+          const mesh = meshHeightAt(x, z);
+          assert.ok(
+            mesh <= y - 0.06,
+            `${tid} ${branch.id} snow mesh cuts ${ (mesh - y).toFixed(2) }m through the shortcut`
+          );
+        }
+      }
+    }
+  }
 });
 
 test('Colosseum ramps ease into the ring and overlap the deck edge at matching height', () => {

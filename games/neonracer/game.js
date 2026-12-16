@@ -2795,11 +2795,14 @@ function update() {
         showCallout('ENTERING ' + MIAMI_ZONES[currentZoneIdx].name, '#ffd166');
     }
 
-    // Spawners
+    // Spawners — traffic keeps thickening a little the longer the run lasts,
+    // then levels off so the highway never becomes a wall of cars.
     enemySpawnTimer++;
-    const spawnRate = Math.max(30, 82 - distance * 0.022);
+    const spawnRate = Math.max(18, Math.max(28, 82 - distance * 0.022) - Math.min(10, Math.max(0, (distance - 1800) / 400)));
     if (enemySpawnTimer >= spawnRate) {
         spawnEnemy();
+        const extraChance = Math.min(0.22, Math.max(0, (distance - 1200) / 8000));
+        if (Math.random() < extraChance) spawnEnemy();
         enemySpawnTimer = 0;
     }
 

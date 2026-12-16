@@ -397,10 +397,11 @@ export class InteractablesManager {
     }
 
     // 3. Stunt Ramps (surface-aligned so downhill viaduct ramps still incline +16 deg upward cleanly)
+    // Keep stunt ramps off shortcut mouths and shortcut spans on every circuit.
     const rampSpots = [
-      { t: 0.22, lat: 0 },
-      { t: 0.56, lat: -3.2 },
-      { t: 0.82, lat: 2.8 },
+      { t: 0.10, lat: 0 },
+      { t: 0.44, lat: -2.4 },
+      { t: 0.96, lat: 2.2 },
     ];
     for (const r of rampSpots) {
       const s = getSampleAtNormalizedT(samples, r.t);
@@ -795,7 +796,7 @@ export class InteractablesManager {
           }, this.scene));
           bar.parent = node;
           bar.position.set(side * chevHalf * 0.42, 0.065, cz);
-          bar.rotation.y = side * 0.55;
+          bar.rotation.y = -side * 0.55;
           bar.material = this._boostWaveMats ? this._boostWaveMats[i] : this._mats.boost;
           entry.chevrons.push(bar);
         }
@@ -1404,8 +1405,8 @@ export class InteractablesManager {
     // 3. Boost Pads (rectangular trigger volume matched to pad width/length)
     for (let i = 0; i < this.boostPads.length; i++) {
       const pad = this.boostPads[i];
-      const halfW = (pad.width || 3.8) * 0.5 + 1.05;
-      const halfL = (pad.length || 5.8) * 0.5 + 1.05;
+      const halfW = (pad.width || 3.8) * 0.5 + 1.7;
+      const halfL = (pad.length || 5.8) * 0.5 + 1.6;
       for (let v = 0; v < vehicles.length; v++) {
         const veh = vehicles[v];
         const vs = resolveVehicleState(veh);
@@ -1417,14 +1418,15 @@ export class InteractablesManager {
         const fwdDot = dx * (pad.dirX || 0) + dz * (pad.dirZ || 1);
         const latDot = dx * (pad.dirZ || 1) - dz * (pad.dirX || 0);
         const hitPad = (Math.abs(latDot) <= halfW && Math.abs(fwdDot) <= halfL) || (dx * dx + dz * dz < 3.1 * 3.1);
-        if (hitPad && Math.abs(dy) < 2.4) {
+        if (hitPad && Math.abs(dy) < 3.2) {
           if (this._canTrigger(`boost_${i}_${vid}`, 0.75)) {
             if (callbacks.onBoostPad) {
               callbacks.onBoostPad(veh, pad);
-            } else {
-              if (typeof veh.applyBoost === 'function') veh.applyBoost(1.0, pad.power || 1.32);
-              vs.stuntBoostTimer = Math.max(vs.stuntBoostTimer || 0, 1.0);
-              vs.nitro = clamp((vs.nitro || 0) + 0.15, 0, 1);
+            } else if (typeof veh.applyBoost === 'function') {
+              const power = Math.max(pad.power || 1.32, 1.32);
+              veh.applyBoost(1.45, power);
+              vs.stuntBoostTimer = Math.max(vs.stuntBoostTimer || 0, 1.45);
+              vs.nitro = clamp((vs.nitro || 0) + 0.18, 0, 1);
             }
           }
         }

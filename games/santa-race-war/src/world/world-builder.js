@@ -77,6 +77,24 @@ export function sampleRecoveryFloor(world, position) {
  * @param {TrackSpline} trackSpline
  * @param {{ carveConnectors?: boolean }} [options]
  */
+function nearestBranchOnGround(branch, x, z) {
+  const samples = branch?.samples;
+  if (!samples || samples.length === 0) return null;
+  let best = samples[0];
+  let bestD = Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    const dx = x - s.pos.x;
+    const dz = z - s.pos.z;
+    const d = dx * dx + dz * dz;
+    if (d < bestD) {
+      bestD = d;
+      best = s;
+    }
+  }
+  return { pos: best.pos, halfWidth: best.halfWidth, dist: Math.sqrt(bestD) };
+}
+
 export function createTerrainHeightSampler(trackSpline, options = {}) {
   const carveConnectors = Boolean(options.carveConnectors);
   return function heightAt(x, z) {
@@ -130,14 +148,21 @@ export function createTerrainHeightSampler(trackSpline, options = {}) {
     }
 
     for (const branch of trackSpline.getAllBranches()) {
-      const bp = trackSpline.projectToBranch(branch.id, { x, y: 0, z });
+      const bp = nearestBranchOnGround(branch, x, z);
       if (!bp) continue;
-      const bDist = Math.hypot(x - bp.pos.x, z - bp.pos.z);
+      const bDist = bp.dist;
       if (bDist < bp.halfWidth + 28 && bp.pos.y < 14.5) {
-        const bBankDrop = Math.abs(bp.binormal?.y || 0) * (bp.halfWidth + 3.0);
-        const bw = 1.0 - smoothstep(bp.halfWidth + 6.5, bp.halfWidth + 26, bDist);
-        const branchCarved = lerp(h, bp.pos.y - bBankDrop - 0.95, bw);
-        h = Math.min(h, branchCarved);
+        const bed = bp.pos.y - 0.26;
+        // Seat the snow up to the shortcut. A lower-only carve left the ribbon
+        // hanging over pits, so the road looked like it was hovering.
+        const seat = 1.0 - smoothstep(bp.halfWidth + 0.6, bp.halfWidth + 8.5, bDist);
+        if (seat > 0.001) h = lerp(h, bed, seat);
+        const ceiling = bp.pos.y - 0.18;
+        if (bDist <= bp.halfWidth + 1.2 && h > ceiling) h = ceiling;
+        if (roadDist < proj.halfWidth + 1.4) {
+          const mainSurf = proj.pos.y + (proj.binormal?.y || 0) * (proj.lateralOffset || 0);
+          if (h > mainSurf - 0.2) h = mainSurf - 0.2;
+        }
       }
     }
 
@@ -157,12 +182,120 @@ export function createTerrainHeightSampler(trackSpline, options = {}) {
   };
 }
 
-function buildSculptedTerrain(scene, heightAt, mats) {
-  const size = 1400;
+export const TERRAIN_MESH_SIZE = 1400;
+export const TERRAIN_MESH_SEGS = 176;
+
+function terrainGridMetrics(segs = TERRAIN_MESH_SEGS) {
+  const size = TERRAIN_MESH_SIZE;
   const half = size * 0.5;
-  const segs = 176;
   const cols = segs + 1;
   const step = size / segs;
+  return { size, half, segs, cols, step };
+}
+
+function sampleTerrainGrid(positions, cols, segs, half, step, x, z) {
+  const gx = clamp((x + half) / step, 0, segs);
+  const gz = clamp((z + half) / step, 0, segs);
+  const col = Math.min(Math.floor(gx), segs - 1);
+  const row = Math.min(Math.floor(gz), segs - 1);
+  const u = gx - col;
+  const v = gz - row;
+  const a = (row * cols + col) * 3 + 1;
+  const b = a + cols * 3;
+  const c = b + 3;
+  const d = a + 3;
+  return positions[a] * (1 - Math.max(u, v)) + positions[c] * Math.min(u, v) +
+    (u > v ? positions[d] * (u - v) : positions[b] * (v - u));
+}
+
+function triangleVertices(cols, segs, half, step, x, z) {
+  const gx = clamp((x + half) / step, 0, segs);
+  const gz = clamp((z + half) / step, 0, segs);
+  const col = Math.min(Math.floor(gx), segs - 1);
+  const row = Math.min(Math.floor(gz), segs - 1);
+  const u = gx - col;
+  const v = gz - row;
+  const a = row * cols + col;
+  const b = a + cols;
+  const c = b + 1;
+  const d = a + 1;
+  return u > v ? [a, d, c] : [a, b, c];
+}
+
+function roadSurfaceY(sample, lat) {
+  return sample.pos.y + (sample.binormal?.y || 0) * lat;
+}
+
+function collectRoadClearanceSamples(trackSpline) {
+  const out = [];
+  const pushSample = (sample) => {
+    if (!sample?.pos) return;
+    out.push(sample);
+  };
+  for (const sample of trackSpline.samples || []) pushSample(sample);
+  for (const branch of trackSpline.getAllBranches?.() || []) {
+    for (const sample of branch.samples || []) pushSample(sample);
+  }
+  return out;
+}
+
+/**
+ * The coarse snow mesh interpolates between carved roadbed vertices and nearby
+ * hills. That interpolation can rise through a shortcut edge, or leave the
+ * rendered snow well below the road. Pull the covering triangle down wherever
+ * the mesh would otherwise cut through the drivable surface.
+ */
+function seatTerrainUnderRoads(positions, trackSpline, metrics) {
+  if (!trackSpline) return;
+  const { cols, segs, half, step } = metrics;
+  const samples = collectRoadClearanceSamples(trackSpline);
+  const clearance = 0.1;
+  for (let iter = 0; iter < 5; iter++) {
+    let changed = false;
+    for (let i = 0; i < samples.length; i++) {
+      const sample = samples[i];
+      const halfW = sample.halfWidth || 8;
+      for (const lat of [-halfW, 0, halfW]) {
+        const x = sample.pos.x + (sample.binormal?.x || 0) * lat;
+        const z = sample.pos.z + (sample.binormal?.z || 0) * lat;
+        const roadY = roadSurfaceY(sample, lat);
+        const meshY = sampleTerrainGrid(positions, cols, segs, half, step, x, z);
+        const limit = roadY - clearance;
+        if (meshY <= limit) continue;
+        const drop = meshY - limit;
+        const verts = triangleVertices(cols, segs, half, step, x, z);
+        for (let v = 0; v < verts.length; v++) {
+          positions[verts[v] * 3 + 1] -= drop;
+        }
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+}
+
+export function createTerrainMeshSampler(heightAt, trackSpline) {
+  const metrics = terrainGridMetrics();
+  const { cols, segs, half, step } = metrics;
+  const positions = new Array(cols * cols * 3);
+  for (let i = 0; i <= segs; i++) {
+    const z = -half + i * step;
+    for (let j = 0; j <= segs; j++) {
+      const x = -half + j * step;
+      const vIdx = i * cols + j;
+      positions[vIdx * 3] = x;
+      positions[vIdx * 3 + 1] = heightAt(x, z);
+      positions[vIdx * 3 + 2] = z;
+    }
+  }
+  seatTerrainUnderRoads(positions, trackSpline, metrics);
+  return function meshHeightAt(x, z) {
+    return sampleTerrainGrid(positions, cols, segs, half, step, x, z);
+  };
+}
+
+function buildSculptedTerrain(scene, heightAt, mats, trackSpline) {
+  const { half, segs, cols, step } = terrainGridMetrics();
 
   const positions = new Array(cols * cols * 3);
   const normals = new Array(cols * cols * 3);
@@ -184,21 +317,25 @@ function buildSculptedTerrain(scene, heightAt, mats) {
     }
   }
 
+  seatTerrainUnderRoads(positions, trackSpline, { cols, segs, half, step });
+
   // Central-difference terrain normals + alpine ridge snow-sparkle & lakeside frosted shoreline shading
-  const eps = step;
   for (let i = 0; i <= segs; i++) {
     const z = -half + i * step;
     for (let j = 0; j <= segs; j++) {
       const x = -half + j * step;
       const vIdx = i * cols + j;
       const y = positions[vIdx * 3 + 1];
-      const hL = heightAt(x - eps, z);
-      const hR = heightAt(x + eps, z);
-      const hD = heightAt(x, z - eps);
-      const hU = heightAt(x, z + eps);
-      let nx = hL - hR;
-      let ny = 2 * eps;
-      let nz = hD - hU;
+      const iL = i * cols + Math.max(0, j - 1);
+      const iR = i * cols + Math.min(segs, j + 1);
+      const iD = Math.max(0, i - 1) * cols + j;
+      const iU = Math.min(segs, i + 1) * cols + j;
+      const spanX = Math.max(step, (Math.min(segs, j + 1) - Math.max(0, j - 1)) * step);
+      const spanZ = Math.max(step, (Math.min(segs, i + 1) - Math.max(0, i - 1)) * step);
+      let nx = positions[iL * 3 + 1] - positions[iR * 3 + 1];
+      let ny = spanX;
+      let nz = positions[iD * 3 + 1] - positions[iU * 3 + 1];
+      ny = Math.max(ny, spanZ);
       const inv = 1 / (Math.hypot(nx, ny, nz) || 1);
       nx *= inv;
       ny *= inv;
@@ -282,18 +419,7 @@ function buildSculptedTerrain(scene, heightAt, mats) {
   }
 
   function meshHeightAt(x, z) {
-    const gx = clamp((x + half) / step, 0, segs);
-    const gz = clamp((z + half) / step, 0, segs);
-    const col = Math.min(Math.floor(gx), segs - 1);
-    const row = Math.min(Math.floor(gz), segs - 1);
-    const u = gx - col;
-    const v = gz - row;
-    const a = (row * cols + col) * 3 + 1;
-    const b = a + cols * 3;
-    const c = b + 3;
-    const d = a + 3;
-    return positions[a] * (1 - Math.max(u, v)) + positions[c] * Math.min(u, v) +
-      (u > v ? positions[d] * (u - v) : positions[b] * (v - u));
+    return sampleTerrainGrid(positions, cols, segs, half, step, x, z);
   }
   return { terrainMesh, terrainCollider, meshHeightAt };
 }
@@ -316,8 +442,8 @@ export function buildWorld(scene, options = {}) {
   const heightAt = createTerrainHeightSampler(trackSpline, { carveConnectors: openWorld });
   trackSpline.heightAt = heightAt;
 
-  const { terrainMesh, terrainCollider, meshHeightAt } = buildSculptedTerrain(scene, heightAt, mats);
-  const mapHandle = buildChristmasMap(scene, trackSpline, arenaData, { openWorld, heightAt });
+  const { terrainMesh, terrainCollider, meshHeightAt } = buildSculptedTerrain(scene, heightAt, mats, trackSpline);
+  const mapHandle = buildChristmasMap(scene, trackSpline, arenaData, { openWorld, heightAt, meshHeightAt });
   const propsHandle = buildChristmasProps(scene, trackSpline, heightAt, { ...options, openWorld });
 
   let elapsed = 0;

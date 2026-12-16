@@ -303,44 +303,11 @@ function isInBranchOpening(t, branch, side, totalLength = 1200) {
   if (!branch || branch.side !== side) return false;
   const entry = branch.entryT;
   const exit = branch.exitT;
-  // Keep a real fork gap (~42m) so the inside line can leave without riding the parent lane.
-  const windowHalf = Math.min(0.046, Math.max(0.02, 42 / Math.max(200, totalLength)));
+  // Open the inside rail across the seated join and the peel (~36m).
+  const windowHalf = Math.min(0.055, Math.max(0.024, 36 / Math.max(200, totalLength)));
   const dEntry = Math.abs(t - entry);
   const dExit = Math.abs(t - exit);
   return Math.min(dEntry, 1 - dEntry) < windowHalf || Math.min(dExit, 1 - dExit) < windowHalf;
-}
-
-/**
- * True when a shortcut sample is off the parent pavement.
- * Samples that sit on the main road are omitted so the two ribbons do not stack.
- * A tall crossing (viaduct over the lake) is kept.
- */
-function branchSampleClearsParent(trackSpline, sample) {
-  const proj = trackSpline.projectPoint?.(sample.pos);
-  if (!proj?.pos) return true;
-  const dist = Math.hypot(sample.pos.x - proj.pos.x, sample.pos.z - proj.pos.z);
-  const dy = Math.abs((sample.pos.y || 0) - (proj.pos.y || 0));
-  if (dy > 3.2) return true;
-  // Keep the shortcut ribbon once its inner edge has left the parent lane.
-  // The fork lip (one extra sample) is what actually meets the main road.
-  return dist > (proj.halfWidth || 10) + (sample.halfWidth || 6) - 1.2;
-}
-
-/** Contiguous shortcut spans that are clear of the parent road, plus one sample of fork lip. */
-function branchClearRuns(trackSpline, samples) {
-  const clear = samples.map((s) => branchSampleClearsParent(trackSpline, s));
-  const keep = clear.map((on, i) => on || clear[i - 1] === true || clear[i + 1] === true);
-  const runs = [];
-  let start = -1;
-  for (let i = 0; i <= samples.length; i++) {
-    if (i < samples.length && keep[i]) {
-      if (start < 0) start = i;
-    } else if (start >= 0) {
-      if (i - start >= 2) runs.push([start, i - 1]);
-      start = -1;
-    }
-  }
-  return runs;
 }
 
 function isInOpenWorldPortal(sample, sideName, openWorld) {
@@ -401,34 +368,55 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     meshes.push(mesh);
   }
 
-  // 2. Shortcut ribbons. Skip the span that still lies on the parent road so the
-  //    fork is a short lip instead of a second road stacked on the racing line.
+  // 2. Shortcut ribbons, including the seated join onto the parent road.
   const branchBufs = new Map();
+  const branchBermBuf = createBuffer();
   for (const branch of branches) {
     const bs = branch.samples;
-    const runs = branchClearRuns(trackSpline, bs);
-    for (let r = 0; r < runs.length; r++) {
-      const [runStart, runEnd] = runs[r];
-      let bStart = runStart;
-      while (bStart < runEnd) {
-        const surf = bs[bStart].surfaceId;
-        let bEnd = bStart + 1;
-        while (bEnd < runEnd && bs[bEnd].surfaceId === surf) bEnd++;
-        let buf = branchBufs.get(surf);
-        if (!buf) {
-          buf = createBuffer();
-          branchBufs.set(surf, buf);
-        }
-        appendRibbonRange(buf, bs, bStart, bEnd, false, {
-          latLeftFn: (s) => -s.halfWidth,
-          latRightFn: (s) => s.halfWidth,
-          yOffsetLeft: 0.045,
-          yOffsetRight: 0.045,
-          uvWidth: 1,
-          vScale: 0.06,
-        });
-        bStart = bEnd;
+    let bStart = 0;
+    while (bStart < bs.length - 1) {
+      const surf = bs[bStart].surfaceId;
+      let bEnd = bStart + 1;
+      while (bEnd < bs.length - 1 && bs[bEnd].surfaceId === surf) bEnd++;
+      let buf = branchBufs.get(surf);
+      if (!buf) {
+        buf = createBuffer();
+        branchBufs.set(surf, buf);
       }
+      appendRibbonRange(buf, bs, bStart, bEnd, false, {
+        latLeftFn: (s) => -s.halfWidth,
+        latRightFn: (s) => s.halfWidth,
+        yOffsetLeft: 0.02,
+        yOffsetRight: 0.02,
+        uvWidth: 1,
+        vScale: 0.06,
+      });
+      bStart = bEnd;
+    }
+    if (bs.length >= 2) {
+      const shoulderDrop = (s, lat) => {
+        const x = s.pos.x + s.binormal.x * lat;
+        const z = s.pos.z + s.binormal.z * lat;
+        const ground = options.meshHeightAt?.(x, z) ?? options.heightAt?.(x, z);
+        if (!Number.isFinite(ground)) return -0.28;
+        const edgeY = s.pos.y + (s.binormal?.y || 0) * Math.sign(lat) * s.halfWidth;
+        return Math.min(-0.08, ground - edgeY - 0.03);
+      };
+      const shoulderReach = 4.8;
+      appendRibbonRange(branchBermBuf, bs, 0, bs.length - 1, false, {
+        latLeftFn: (s) => -(s.halfWidth + shoulderReach),
+        latRightFn: (s) => -s.halfWidth,
+        yOffsetLeft: (s) => shoulderDrop(s, -(s.halfWidth + shoulderReach)),
+        yOffsetRight: 0.0,
+        vScale: 0.08,
+      });
+      appendRibbonRange(branchBermBuf, bs, 0, bs.length - 1, false, {
+        latLeftFn: (s) => s.halfWidth,
+        latRightFn: (s) => s.halfWidth + shoulderReach,
+        yOffsetLeft: 0.0,
+        yOffsetRight: (s) => shoulderDrop(s, s.halfWidth + shoulderReach),
+        vScale: 0.08,
+      });
     }
   }
   for (const [surfaceId, buf] of branchBufs.entries()) {
@@ -439,6 +427,14 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
     const agg = attachStaticMeshCollider(mesh, surfaceId, 'gp-branch', scene);
     if (agg) colliders.push(agg);
     meshes.push(mesh);
+  }
+  if (branchBermBuf.positions.length > 0) {
+    const branchBerm = createCustomMesh('gpBranchShoulders', branchBermBuf, scene);
+    branchBerm.material = mats.snowTerrain;
+    branchBerm.receiveShadows = true;
+    branchBerm.isPickable = false;
+    branchBerm.parent = root;
+    meshes.push(branchBerm);
   }
 
   // 2b. Checkered Finish-Line Strip at s = 0
@@ -469,21 +465,44 @@ function buildCircuitMeshes(scene, trackSpline, mats, root, colliders, meshes, o
   meshes.push(finishStrip);
 
   // 3. Candy-Cane Rumble Curbs (low-profile shoulder strips so curbs never act as launch ramps into walls)
+  // Open the curb wherever a shortcut joins so the mouth is a flush road, not a lip.
   const curbBuf = createBuffer();
-  appendRibbonRange(curbBuf, samples, 0, N, true, {
-    latLeftFn: (s) => -s.halfWidth - 1.5,
-    latRightFn: (s) => -s.halfWidth + 0.15,
-    yOffsetLeft: 0.05,
-    yOffsetRight: 0.01,
-    vScale: 0.14,
-  });
-  appendRibbonRange(curbBuf, samples, 0, N, true, {
-    latLeftFn: (s) => s.halfWidth - 0.15,
-    latRightFn: (s) => s.halfWidth + 1.5,
-    yOffsetLeft: 0.01,
-    yOffsetRight: 0.05,
-    vScale: 0.14,
-  });
+  const appendCurbSide = (sideSign) => {
+    const sideName = sideSign < 0 ? 'inside' : 'outside';
+    let segStart = -1;
+    for (let i = 0; i <= N; i++) {
+      const idx = i % N;
+      const s = samples[idx];
+      const skip = i < N && branches.some((b) => isInBranchOpening(s.t, b, sideName, trackSpline.totalLength));
+      if (!skip && segStart < 0) {
+        segStart = i;
+      } else if ((skip || i === N) && segStart >= 0) {
+        if (i - segStart >= 2) {
+          const end = Math.min(i, N);
+          if (sideSign < 0) {
+            appendRibbonRange(curbBuf, samples, segStart, end, true, {
+              latLeftFn: (sp) => -sp.halfWidth - 1.5,
+              latRightFn: (sp) => -sp.halfWidth + 0.15,
+              yOffsetLeft: 0.05,
+              yOffsetRight: 0.01,
+              vScale: 0.14,
+            });
+          } else {
+            appendRibbonRange(curbBuf, samples, segStart, end, true, {
+              latLeftFn: (sp) => sp.halfWidth - 0.15,
+              latRightFn: (sp) => sp.halfWidth + 1.5,
+              yOffsetLeft: 0.01,
+              yOffsetRight: 0.05,
+              vScale: 0.14,
+            });
+          }
+        }
+        segStart = -1;
+      }
+    }
+  };
+  appendCurbSide(-1);
+  appendCurbSide(1);
   const curbMesh = createCustomMesh('gpCurbs', curbBuf, scene);
   curbMesh.material = mats.candyCurb;
   curbMesh.receiveShadows = true;

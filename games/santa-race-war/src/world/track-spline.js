@@ -4,6 +4,7 @@ import {
   catmullRomPointTo,
   catmullRomTangentTo,
   clamp,
+  crossTo,
   dist3,
   distSq3,
   dot3,
@@ -256,6 +257,133 @@ export class TrackSpline {
     }
   }
 
+  /**
+   * Pull each shortcut onto the parent road for the first and last stretch.
+   * The join then shares the circuit height and centerline, and peels away
+   * over a short ramp instead of starting as a separate slab beside the road.
+   */
+  _seatBranchEndsOnParent(samples) {
+    if (!Array.isArray(samples) || samples.length < 3 || this.samples.length < 2) return;
+    const joinMeters = 36;
+    const last = samples.length - 1;
+    const total = Math.max(1e-3, samples[last].s || 0);
+    for (let i = 0; i <= last; i++) {
+      const sample = samples[i];
+      const fromStart = sample.s || 0;
+      const fromEnd = total - fromStart;
+      const edge = Math.min(fromStart, fromEnd);
+      const nearEnd = 1 - smoothstep01(edge / joinMeters);
+      const proj = this.projectPoint(sample.pos);
+      if (!proj?.pos) continue;
+      const dist = Math.hypot(sample.pos.x - proj.pos.x, sample.pos.z - proj.pos.z);
+      const overlap = 1 - smoothstep01((dist - (proj.halfWidth || 10)) / 10);
+      const w = Math.max(nearEnd, overlap);
+      if (w <= 0.001) continue;
+      sample.pos.x = lerp(sample.pos.x, proj.pos.x, nearEnd);
+      sample.pos.z = lerp(sample.pos.z, proj.pos.z, nearEnd);
+      const seated = this.projectPoint(sample.pos);
+      const surfY = seated.pos.y + (seated.binormal?.y || 0) * (seated.lateralOffset || 0);
+      sample.pos.y = lerp(sample.pos.y, surfY, w);
+      sample.x = sample.pos.x;
+      sample.y = sample.pos.y;
+      sample.z = sample.pos.z;
+    }
+
+    for (let i = 0; i <= last; i++) {
+      const sample = samples[i];
+      const seated = this.projectPoint(sample.pos);
+      if (!seated?.pos) continue;
+      const dist = Math.hypot(sample.pos.x - seated.pos.x, sample.pos.z - seated.pos.z);
+      if (dist > (seated.halfWidth || 10) + 8) continue;
+      const surfY = seated.pos.y + (seated.binormal?.y || 0) * (seated.lateralOffset || 0);
+      const w = 1 - smoothstep01((dist - (seated.halfWidth || 10)) / 8);
+      sample.pos.y = lerp(sample.pos.y, surfY, Math.max(0, w));
+      sample.y = sample.pos.y;
+    }
+
+    for (let i = 0; i <= last; i++) {
+      const prev = samples[Math.max(0, i - 1)];
+      const next = samples[Math.min(last, i + 1)];
+      const tx = next.pos.x - prev.pos.x;
+      const ty = next.pos.y - prev.pos.y;
+      const tz = next.pos.z - prev.pos.z;
+      normalizeTo(samples[i].tangent, { x: tx, y: ty, z: tz }, samples[i].tangent);
+      samples[i].yaw = Math.atan2(samples[i].tangent.x, samples[i].tangent.z);
+    }
+    buildParallelTransportFrames(samples);
+    this._alignBranchFramesToParent(samples);
+    for (const s of samples) delete s._baseNormal;
+  }
+
+  /**
+   * Lay the shortcut ribbon on the parent road plane at each join.
+   * Matching only the centerline left a flat shortcut crossing a banked road,
+   * so one edge hovered and the other cut into the circuit.
+   */
+  _alignBranchFramesToParent(samples) {
+    if (!Array.isArray(samples) || samples.length < 2 || this.samples.length < 2) return;
+    const joinMeters = 36;
+    const last = samples.length - 1;
+    const total = Math.max(1e-3, samples[last].s || 0);
+    const targetBin = vec3();
+    const targetNrm = vec3();
+    const blendedBin = vec3();
+    const blendedNrm = vec3();
+
+    for (let i = 0; i <= last; i++) {
+      const sample = samples[i];
+      const edge = Math.min(sample.s || 0, total - (sample.s || 0));
+      const nearEnd = 1 - smoothstep01(edge / joinMeters);
+      const proj = this.projectPoint(sample.pos);
+      if (!proj?.normal || !proj?.binormal || !sample.tangent) continue;
+      const dist = Math.hypot(sample.pos.x - proj.pos.x, sample.pos.z - proj.pos.z);
+      const half = proj.halfWidth || 10;
+      const overlap = 1 - smoothstep01((dist - half) / 8);
+      const peel = nearEnd * (1 - smoothstep01(Math.max(0, dist - half) / 14));
+      const blend = Math.max(dist <= half + 0.75 ? 1 : 0, peel);
+      if (blend <= 0.001) continue;
+
+      crossTo(targetBin, proj.normal, sample.tangent);
+      normalizeTo(targetBin, targetBin, sample.binormal);
+      if (dot3(targetBin, sample.binormal) < 0) {
+        targetBin.x *= -1;
+        targetBin.y *= -1;
+        targetBin.z *= -1;
+      }
+      crossTo(targetNrm, sample.tangent, targetBin);
+      normalizeTo(targetNrm, targetNrm, sample.normal);
+      if (targetNrm.y < 0 && sample.normal.y >= 0) {
+        targetNrm.x *= -1;
+        targetNrm.y *= -1;
+        targetNrm.z *= -1;
+        targetBin.x *= -1;
+        targetBin.y *= -1;
+        targetBin.z *= -1;
+      }
+
+      blendedBin.x = lerp(sample.binormal.x, targetBin.x, blend);
+      blendedBin.y = lerp(sample.binormal.y, targetBin.y, blend);
+      blendedBin.z = lerp(sample.binormal.z, targetBin.z, blend);
+      const along = dot3(blendedBin, sample.tangent);
+      blendedBin.x -= sample.tangent.x * along;
+      blendedBin.y -= sample.tangent.y * along;
+      blendedBin.z -= sample.tangent.z * along;
+      normalizeTo(sample.binormal, blendedBin, sample.binormal);
+
+      crossTo(sample.normal, sample.tangent, sample.binormal);
+      normalizeTo(sample.normal, sample.normal, sample.normal.y < 0 ? blendedNrm : sample.normal);
+      if (sample.normal.y < 0) {
+        sample.normal.x *= -1;
+        sample.normal.y *= -1;
+        sample.normal.z *= -1;
+        sample.binormal.x *= -1;
+        sample.binormal.y *= -1;
+        sample.binormal.z *= -1;
+      }
+      sample.bankRad = Math.atan2(sample.binormal.y, Math.max(0.15, sample.normal.y));
+    }
+  }
+
   _buildBranches(branchDefs) {
     this.branches.clear();
     for (const [key, def] of Object.entries(branchDefs)) {
@@ -345,6 +473,7 @@ export class TrackSpline {
 
     buildParallelTransportFrames(samples);
     for (const s of samples) delete s._baseNormal;
+    this._seatBranchEndsOnParent(samples);
 
     let entryT = def.entryT ?? 0;
     let exitT = def.exitT ?? 0;
