@@ -1134,11 +1134,16 @@ const RESPAWN_SPOTS = [
         }
         elCenterCallout.hidden = true;
         setupKickoffPositions();
-        scene.physicsEnabled = false;
-        phase = 'countdown';
-        countdownTimer = 2.6;
-        lastBeepSecond = 3;
-        showCallout('3', '', '#ffffff');
+        if (settings.mode === 'freeplay') {
+          scene.physicsEnabled = true;
+          phase = 'playing';
+        } else {
+          scene.physicsEnabled = false;
+          phase = 'countdown';
+          countdownTimer = 2.6;
+          lastBeepSecond = 3;
+          showCallout('3', '', '#ffffff');
+        }
       }
       scene.render();
       return;

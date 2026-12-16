@@ -155,6 +155,13 @@ export function teleportBody(plugin, aggregate, pos, quat, linVel = null, angVel
   }
   try {
     body.disablePreStep = teleportedDirectly;
+    if (!teleportedDirectly) {
+      const scene = tn?.getScene?.();
+      const obs = scene?.onAfterPhysicsObservable || scene?.onAfterAnimationsObservable || scene?.onBeforeRenderObservable;
+      obs?.addOnce?.(() => {
+        try { body.disablePreStep = true; } catch { /* ignore */ }
+      });
+    }
   } catch { /* ignore */ }
   if (linVel) body.setLinearVelocity(linVel);
   if (angVel) body.setAngularVelocity(angVel);
