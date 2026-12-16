@@ -3109,6 +3109,7 @@ function update() {
             distance += bonus;
             nitroCharge = Math.min(1, nitroCharge + 0.28 + combo * 0.04);
             shakeIntensity = Math.max(shakeIntensity, 0.14);
+            triggerFlash('near-miss');
             playSfx('nearmiss', combo);
             spawnBurst(player.x + (e.x > player.x ? 1.0 : -1.0), 0.7, PLAYER_Z, 0x00f5d4, 10, 0.22);
             showCallout(combo > 1 ? `NEAR MISS x${combo}! +${bonus}m` : `NEAR MISS! +${bonus}m`, combo >= 4 ? '#ffd166' : '#00f5d4');

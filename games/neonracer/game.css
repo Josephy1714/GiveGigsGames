@@ -84,6 +84,13 @@ html, body {
     background: radial-gradient(circle, rgba(255, 209, 102, 0) 35%, rgba(0, 245, 212, 0.28) 100%);
     opacity: 1;
 }
+.damage-flash.near-miss {
+    background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 245, 212, 0.32) 100%);
+    opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+    .damage-flash.near-miss { opacity: 0.45; }
+}
 
 /* ===== Live Synthwave HUD ===== */
 .miami-hud {
