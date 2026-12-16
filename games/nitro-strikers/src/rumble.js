@@ -303,8 +303,11 @@ export function createBattleManager(scene, physics, audio, onToast) {
           const reelVel = dir.scale(43);
           car.grounded = false;
           car.jumpGrace = 0.15;
-          car.vel.copyFrom(reelVel);
-          if (car.aggregate?.body) car.aggregate.body.setLinearVelocity(reelVel);
+          const reelDelta = reelVel.subtract(car.vel).scale(Math.min(1, 10 * dt));
+          car.vel.addInPlace(reelDelta);
+          if (car.aggregate?.body) {
+            applyBodyImpulse(car.aggregate.body, reelDelta.scale(car.mass), car.pos);
+          }
           spawnBeamEffect(car.pos.add(car.up.scale(0.6)), ball.pos, matCyan, 0.04, 0.12);
         }
       }
@@ -321,7 +324,7 @@ export function createBattleManager(scene, physics, audio, onToast) {
         const dist = toCar.length();
         if (dist > 0.5 && ball.aggregate?.body) {
           const pullDir = toCar.scale(1 / dist);
-          const pullDelta = pullDir.scale(52 * dt).subtract(ball.vel.scale(Math.min(0.4, 4.8 * dt)));
+          const pullDelta = pullDir.scale(52 * dt);
           applyBodyImpulse(ball.aggregate.body, pullDelta.scale(ball.mass), ball.pos);
           ball.vel.addInPlace(pullDelta);
           ball.recordTouch(car);

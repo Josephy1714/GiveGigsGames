@@ -532,22 +532,38 @@ export function createArena(scene, physics) {
   padMatRing.diffuseColor = new Color3(0.1, 0.15, 0.25);
 
   const padCoords = [
-    // 4 Big 100-Boost Orbs (deep corners only)
+    // 6 Big 100-Boost Orbs: corners + midfield sidelines
     { x: -46, z: -67, big: true },
     { x: 46, z: -67, big: true },
     { x: -46, z: 67, big: true },
     { x: 46, z: 67, big: true },
-    // 10 Small +12 Boost Pads (widely spaced symmetric layout)
+    { x: -50, z: 0, big: true },
+    { x: 50, z: 0, big: true },
+    // Small +12 pads across both halves
     { x: 0, z: -66, big: false },
     { x: 0, z: 66, big: false },
+    { x: -18, z: -58, big: false },
+    { x: 18, z: -58, big: false },
+    { x: -18, z: 58, big: false },
+    { x: 18, z: 58, big: false },
     { x: -32, z: -42, big: false },
     { x: 32, z: -42, big: false },
     { x: -32, z: 42, big: false },
     { x: 32, z: 42, big: false },
-    { x: -46, z: 0, big: false },
-    { x: 46, z: 0, big: false },
+    { x: -46, z: -28, big: false },
+    { x: 46, z: -28, big: false },
+    { x: -46, z: 28, big: false },
+    { x: 46, z: 28, big: false },
     { x: 0, z: -24, big: false },
     { x: 0, z: 24, big: false },
+    { x: -18, z: 0, big: false },
+    { x: 18, z: 0, big: false },
+    { x: -32, z: 0, big: false },
+    { x: 32, z: 0, big: false },
+    { x: -18, z: -24, big: false },
+    { x: 18, z: -24, big: false },
+    { x: -18, z: 24, big: false },
+    { x: 18, z: 24, big: false },
   ];
 
   const boostPads = padCoords.map((cfg, idx) => {
