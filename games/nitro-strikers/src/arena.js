@@ -517,7 +517,7 @@ export function createArena(scene, physics) {
     }
   }
 
-  // 5. 28 Nitro Boost Pads (6 Big 100-Boost Orbs + 22 Small +12 Pads)
+  // 5. 14 Nitro Boost Pads (4 Big 100-Boost Orbs + 10 Small +12 Pads)
   const padMatActive = new StandardMaterial('padActive', scene);
   padMatActive.emissiveColor = new Color3(1.0, 0.72, 0.12);
   padMatActive.diffuseColor = new Color3(1.0, 0.85, 0.3);
@@ -531,36 +531,22 @@ export function createArena(scene, physics) {
   padMatRing.diffuseColor = new Color3(0.1, 0.15, 0.25);
 
   const padCoords = [
-    // 6 Big 100-Boost Orbs
-    { x: -34, z: -46, big: true },
-    { x: 34, z: -46, big: true },
-    { x: -34, z: 46, big: true },
-    { x: 34, z: 46, big: true },
-    { x: -36, z: 0, big: true },
-    { x: 36, z: 0, big: true },
-    // 22 Small +12 Boost Pads (symmetric layout)
-    { x: 0, z: -48, big: false },
-    { x: -16, z: -44, big: false },
-    { x: 16, z: -44, big: false },
-    { x: -24, z: -26, big: false },
-    { x: 0, z: -28, big: false },
-    { x: 24, z: -26, big: false },
-    { x: -14, z: -14, big: false },
-    { x: 14, z: -14, big: false },
-    { x: -20, z: 0, big: false },
-    { x: 0, z: 0, big: false },
-    { x: 20, z: 0, big: false },
-    { x: -14, z: 14, big: false },
-    { x: 14, z: 14, big: false },
-    { x: -24, z: 26, big: false },
-    { x: 0, z: 28, big: false },
-    { x: 24, z: 26, big: false },
-    { x: -16, z: 44, big: false },
-    { x: 16, z: 44, big: false },
-    { x: 0, z: 48, big: false },
-    { x: -32, z: -20, big: false },
-    { x: 32, z: 20, big: false },
-    { x: -32, z: 20, big: false },
+    // 4 Big 100-Boost Orbs (deep corners only)
+    { x: -35, z: -49, big: true },
+    { x: 35, z: -49, big: true },
+    { x: -35, z: 49, big: true },
+    { x: 35, z: 49, big: true },
+    // 10 Small +12 Boost Pads (widely spaced symmetric layout)
+    { x: 0, z: -50, big: false },
+    { x: 0, z: 50, big: false },
+    { x: -24, z: -32, big: false },
+    { x: 24, z: -32, big: false },
+    { x: -24, z: 32, big: false },
+    { x: 24, z: 32, big: false },
+    { x: -35, z: 0, big: false },
+    { x: 35, z: 0, big: false },
+    { x: 0, z: -18, big: false },
+    { x: 0, z: 18, big: false },
   ];
 
   const boostPads = padCoords.map((cfg, idx) => {
