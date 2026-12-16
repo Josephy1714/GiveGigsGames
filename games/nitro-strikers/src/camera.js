@@ -4,7 +4,7 @@ import { ARENA } from './arena.js';
 export function createArenaCamera(scene) {
   const camera = new UniversalCamera('arenaCam', new Vector3(0, 8, -42), scene);
   camera.minZ = 0.4;
-  camera.maxZ = 340;
+  camera.maxZ = 460;
   camera.fov = 0.96;
 
   let ballCam = true;
@@ -36,9 +36,9 @@ export function createArenaCamera(scene) {
       camera.setTarget(smoothTarget);
     },
     updateOrbitLobby(t) {
-      const r = 46;
+      const r = 62;
       const a = t * 0.22;
-      camera.position.set(Math.sin(a) * r, 15 + Math.sin(t * 0.4) * 2.5, Math.cos(a) * r);
+      camera.position.set(Math.sin(a) * r, 20 + Math.sin(t * 0.4) * 2.5, Math.cos(a) * r);
       camera.setTarget(new Vector3(0, 3.2, 0));
       camera.fov = 0.92;
     },
@@ -80,7 +80,7 @@ export function createArenaCamera(scene) {
 
       // Clamp camera inside outer translucent arena shell so camera never gets clipped by floor/ceiling
       desiredPos.x = Math.max(-ARENA.HX + 0.6, Math.min(ARENA.HX - 0.6, desiredPos.x));
-      desiredPos.z = Math.max(-ARENA.HZ - 5.5, Math.min(ARENA.HZ + 5.5, desiredPos.z));
+      desiredPos.z = Math.max(-ARENA.HZ - ARENA.GOAL_DEPTH + 1.2, Math.min(ARENA.HZ + ARENA.GOAL_DEPTH - 1.2, desiredPos.z));
       desiredPos.y = Math.max(1.15, Math.min(ARENA.H - 0.9, desiredPos.y));
 
       const lerpAlpha = 1 - Math.exp(-13.5 * dt);

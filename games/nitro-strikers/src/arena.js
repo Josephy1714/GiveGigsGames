@@ -10,15 +10,15 @@ import {
 } from '../vendor/babylon.js';
 
 export const ARENA = {
-  HX: 42,
-  HZ: 60,
-  H: 22,
-  CORNER_R: 14,
-  WALL_FILLET: 6.0,
-  CEIL_FILLET: 5.5,
-  GOAL_HALF_W: 9.25,
-  GOAL_H: 7.4,
-  GOAL_DEPTH: 7.5,
+  HX: 56,
+  HZ: 80,
+  H: 34,
+  CORNER_R: 18,
+  WALL_FILLET: 7.0,
+  CEIL_FILLET: 6.5,
+  GOAL_HALF_W: 11.2,
+  GOAL_H: 9.0,
+  GOAL_DEPTH: 10.0,
 };
 
 function clamp(v, min, max) {
@@ -70,7 +70,8 @@ export function sampleStadiumSurface(p) {
     inX = x >= 0 ? -1 : 1;
     inZ = 0;
   } else {
-    dXZ = HZ - absZ;
+    const inOpenGoalCorridor = absX < GOAL_HALF_W - 0.15 && y < GOAL_H - 0.15;
+    dXZ = inOpenGoalCorridor ? ((HZ + GOAL_DEPTH) - absZ) : (HZ - absZ);
     inX = 0;
     inZ = z >= 0 ? -1 : 1;
   }
@@ -452,17 +453,17 @@ export function createArena(scene, physics) {
     roofWall.material = netMat;
 
     // Rounded Goalposts & Crossbar (physical + neon)
-    const postL = MeshBuilder.CreateCylinder(`postL_${teamIdx}`, { diameter: 0.9, height: GOAL_H + 0.4, tessellation: 12 }, scene);
-    postL.position = new Vector3(-GOAL_HALF_W - 0.15, GOAL_H * 0.5, zFront);
+    const postL = MeshBuilder.CreateCylinder(`postL_${teamIdx}`, { diameter: 1.1, height: GOAL_H + 0.5, tessellation: 12 }, scene);
+    postL.position = new Vector3(-GOAL_HALF_W - 0.25, GOAL_H * 0.5, zFront);
     postL.material = frameMat;
 
-    const postR = MeshBuilder.CreateCylinder(`postR_${teamIdx}`, { diameter: 0.9, height: GOAL_H + 0.4, tessellation: 12 }, scene);
-    postR.position = new Vector3(GOAL_HALF_W + 0.15, GOAL_H * 0.5, zFront);
+    const postR = MeshBuilder.CreateCylinder(`postR_${teamIdx}`, { diameter: 1.1, height: GOAL_H + 0.5, tessellation: 12 }, scene);
+    postR.position = new Vector3(GOAL_HALF_W + 0.25, GOAL_H * 0.5, zFront);
     postR.material = frameMat;
 
-    const crossbar = MeshBuilder.CreateCylinder(`crossbar_${teamIdx}`, { diameter: 0.9, height: GOAL_HALF_W * 2 + 1.2, tessellation: 12 }, scene);
+    const crossbar = MeshBuilder.CreateCylinder(`crossbar_${teamIdx}`, { diameter: 1.1, height: GOAL_HALF_W * 2 + 1.6, tessellation: 12 }, scene);
     crossbar.rotation.z = Math.PI / 2;
-    crossbar.position = new Vector3(0, GOAL_H + 0.1, zFront);
+    crossbar.position = new Vector3(0, GOAL_H + 0.15, zFront);
     crossbar.material = frameMat;
 
     // Goal-line neon floor strip
@@ -492,10 +493,10 @@ export function createArena(scene, physics) {
   rimMatS.disableLighting = true;
 
   // Overhead sky truss arches
-  for (let i = -2; i <= 2; i++) {
-    const z = i * 22;
-    const beam = MeshBuilder.CreateBox(`truss_${i}`, { width: HX * 2 + 12, height: 0.8, depth: 1.4 }, scene);
-    beam.position = new Vector3(0, H + 3.2, z);
+  for (let i = -3; i <= 3; i++) {
+    const z = i * 24;
+    const beam = MeshBuilder.CreateBox(`truss_${i}`, { width: HX * 2 + 12, height: 0.9, depth: 1.6 }, scene);
+    beam.position = new Vector3(0, H + 3.6, z);
     beam.material = i < 0 ? rimMatC : i > 0 ? rimMatS : rimMatC;
     beam.isPickable = false;
   }
@@ -506,13 +507,13 @@ export function createArena(scene, physics) {
   pylonMat.emissiveColor = new Color3(0.08, 0.16, 0.32);
 
   for (const sx of [-1, 1]) {
-    for (const sz of [-40, 0, 40]) {
-      const pylon = MeshBuilder.CreateBox(`pylon_${sx}_${sz}`, { width: 2.2, height: 28, depth: 3.4 }, scene);
-      pylon.position = new Vector3(sx * (HX + 7), 14, sz);
+    for (const sz of [-56, 0, 56]) {
+      const pylon = MeshBuilder.CreateBox(`pylon_${sx}_${sz}`, { width: 2.4, height: H + 8, depth: 3.6 }, scene);
+      pylon.position = new Vector3(sx * (HX + 7), (H + 8) * 0.5, sz);
       pylon.material = pylonMat;
 
-      const lightPanel = MeshBuilder.CreateBox(`lightPanel_${sx}_${sz}`, { width: 0.5, height: 5.5, depth: 2.6 }, scene);
-      lightPanel.position = new Vector3(sx * (HX + 5.7), 23, sz);
+      const lightPanel = MeshBuilder.CreateBox(`lightPanel_${sx}_${sz}`, { width: 0.5, height: 6.5, depth: 2.8 }, scene);
+      lightPanel.position = new Vector3(sx * (HX + 5.7), H + 1.5, sz);
       lightPanel.material = sz < 0 ? rimMatC : sz > 0 ? rimMatS : rimMatC;
     }
   }
@@ -532,21 +533,21 @@ export function createArena(scene, physics) {
 
   const padCoords = [
     // 4 Big 100-Boost Orbs (deep corners only)
-    { x: -35, z: -49, big: true },
-    { x: 35, z: -49, big: true },
-    { x: -35, z: 49, big: true },
-    { x: 35, z: 49, big: true },
+    { x: -46, z: -67, big: true },
+    { x: 46, z: -67, big: true },
+    { x: -46, z: 67, big: true },
+    { x: 46, z: 67, big: true },
     // 10 Small +12 Boost Pads (widely spaced symmetric layout)
-    { x: 0, z: -50, big: false },
-    { x: 0, z: 50, big: false },
-    { x: -24, z: -32, big: false },
-    { x: 24, z: -32, big: false },
-    { x: -24, z: 32, big: false },
-    { x: 24, z: 32, big: false },
-    { x: -35, z: 0, big: false },
-    { x: 35, z: 0, big: false },
-    { x: 0, z: -18, big: false },
-    { x: 0, z: 18, big: false },
+    { x: 0, z: -66, big: false },
+    { x: 0, z: 66, big: false },
+    { x: -32, z: -42, big: false },
+    { x: 32, z: -42, big: false },
+    { x: -32, z: 42, big: false },
+    { x: 32, z: 42, big: false },
+    { x: -46, z: 0, big: false },
+    { x: 46, z: 0, big: false },
+    { x: 0, z: -24, big: false },
+    { x: 0, z: 24, big: false },
   ];
 
   const boostPads = padCoords.map((cfg, idx) => {

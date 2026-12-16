@@ -266,7 +266,7 @@ export function createBall(scene, physics) {
       // Update ground reticle
       groundRing.position.set(this.pos.x, 0.05, this.pos.z);
       groundDisc.position.set(this.pos.x, 0.04, this.pos.z);
-      const heightScale = Math.max(0.45, 1.0 - (this.pos.y - BALL_RADIUS) / 28);
+      const heightScale = Math.max(0.45, 1.0 - (this.pos.y - BALL_RADIUS) / (ARENA.H + 8));
       groundRing.scaling.set(heightScale, 1, heightScale);
       groundDisc.scaling.set(heightScale, 1, heightScale);
 

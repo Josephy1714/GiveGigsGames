@@ -103,14 +103,14 @@ const BOT_NAMES_SOLAR = ['Blaze', 'Magma', 'Fury'];
 
 const KICKOFF_SLOTS = [
   // Center diagonal / offset slots per team (Z sign applied)
-  { x: -16, z: -26, yaw: 0.42 },
-  { x: 16, z: -26, yaw: -0.42 },
-  { x: 0, z: -42, yaw: 0 },
+  { x: -20, z: -34, yaw: 0.48 },
+  { x: 20, z: -34, yaw: -0.48 },
+  { x: 0, z: -56, yaw: 0 },
 ];
 
 const RESPAWN_SPOTS = [
-  { x: -24, z: -50 },
-  { x: 24, z: -50 },
+  { x: -32, z: -66 },
+  { x: 32, z: -66 },
 ];
 
 (async function boot() {
